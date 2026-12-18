@@ -10,6 +10,10 @@ type Draft<T> =
 
 export type DraftState = Draft<TableState>;
 
+export type DraftRound = NonNullable<DraftState["round"]>;
+
+export type DraftHand = DraftRound["hands"][number];
+
 /** One reducer call: a private copy of the state, the events so far and the time. */
 export type Context = {
   readonly state: DraftState;

@@ -4,6 +4,7 @@ import type { CardName, Rank } from "../cards.ts";
 export const BLACKJACK_TOTAL = 21;
 
 const ACE_HIGH_BONUS = 10;
+const TEN_VALUE = 10;
 
 const RANK_VALUES: Readonly<Record<Rank, number>> = {
   "2": 2,
@@ -43,6 +44,10 @@ export function cardValue(card: CardName): number {
 
 export function isAce(card: CardName): boolean {
   return card.endsWith("A");
+}
+
+export function isTenValue(card: CardName): boolean {
+  return cardValue(card) === TEN_VALUE;
 }
 
 export function handValue(cards: ReadonlyArray<CardName>): HandValue {

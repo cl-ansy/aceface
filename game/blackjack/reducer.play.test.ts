@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+
+import { DEFAULT_TABLE_RULES } from "./rules.ts";
+import type { TableState } from "./state.ts";
+import { applied, eventTypes, seatedTable } from "./testing/tables.ts";
+
+const BET_START = 1_000_000;
+const HIT_TIME = BET_START + 5000;
+const BET_CENTS = 1000;
+
+// Seat 1 gets S5 and S6 for 11 against a dealer 7, so no peek, and hits a 2.
+const SHOE_TOP = ["S5", "H7", "S6", "D9", "C2"] as const;
+
+function onFirstTurn(): TableState {
+  return applied(
+    seatedTable([1], { shoeTop: SHOE_TOP }),
+    { type: "bet", seat: 1, amountCents: BET_CENTS },
+    BET_START,
+  ).state;
+}
+
+describe("turn deadlines", () => {
+  it("opens the first turn at bet time plus the turn timeout", () => {
+    const state = onFirstTurn();
+
+    expect(state.nextDeadline).toMatchObject({
+      timer: "turn",
+      at: BET_START + DEFAULT_TABLE_RULES.turnTimeoutMs,
+    });
+  });
+
+  it("moves the deadline to the hit's time plus the timeout, with a new id", () => {
+    const state = onFirstTurn();
+
+    const { state: next, events } = applied(
+      state,
+      { type: "hit", seat: 1 },
+      HIT_TIME,
+    );
+
+    const turnStarted = events.find((event) => event.type === "turnStarted");
+    expect(next.nextDeadline).toEqual({
+      id: turnStarted?.seq,
+      timer: "turn",
+      at: HIT_TIME + DEFAULT_TABLE_RULES.turnTimeoutMs,
+    });
+    expect(next.nextDeadline?.id).not.toBe(state.nextDeadline?.id);
+  });
+
+  it("ignores the previous turn's timer after a hit", () => {
+    const state = onFirstTurn();
+    const staleId = state.nextDeadline?.id ?? -1;
+    const afterHit = applied(state, { type: "hit", seat: 1 }, HIT_TIME).state;
+
+    const result = applied(afterHit, {
+      type: "timerExpired",
+      deadlineId: staleId,
+    });
+
+    expect(result).toEqual({ kind: "applied", state: afterHit, events: [] });
+  });
+
+  it("stands the hand when its own turn's timer expires", () => {
+    const state = onFirstTurn();
+
+    const { events } = applied(state, {
+      type: "timerExpired",
+      deadlineId: state.nextDeadline?.id ?? -1,
+    });
+
+    expect(eventTypes(events)).toContain("handStood");
+    expect(eventTypes(events).at(-1)).toBe("roundEnded");
+  });
+
+  it("keeps the acting hand's turn when another seat leaves", () => {
+    const state = applied(onFirstTurn(), {
+      type: "join",
+      seat: 2,
+      balanceCents: BET_CENTS,
+    }).state;
+
+    const { state: next, events } = applied(state, { type: "leave", seat: 2 });
+
+    expect(eventTypes(events)).toEqual(["seatLeft"]);
+    expect(next.nextDeadline).toEqual(state.nextDeadline);
+  });
+});

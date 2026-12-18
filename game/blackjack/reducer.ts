@@ -15,6 +15,13 @@ import type { Context } from "./draft.ts";
 import type { TableEvent } from "./events.ts";
 import type { RejectReason, TableIntent } from "./intents.ts";
 import type { SeatNumber } from "./rules.ts";
+import {
+  applyHit,
+  applyLeaveDuringRound,
+  applyStand,
+  turnRejection,
+} from "./play.ts";
+import { advanceRound } from "./round.ts";
 import { applyShuffle, shuffleRejection } from "./shoe.ts";
 import type { TableState, TimerName } from "./state.ts";
 
@@ -30,9 +37,6 @@ function leaveRejection(
   state: TableState,
   seat: SeatNumber,
 ): RejectReason | null {
-  if (state.phase !== "waiting" && state.phase !== "betting") {
-    return "wrongPhase";
-  }
   return state.seats[seat] ? null : "notSeated";
 }
 
@@ -56,10 +60,11 @@ export function rejection(
       return shuffleRejection(state);
     case "timerExpired":
       return null;
-    case "insurance":
-    case "evenMoney":
     case "hit":
     case "stand":
+      return turnRejection(state, intent.seat);
+    case "insurance":
+    case "evenMoney":
     case "double":
     case "split":
     case "surrender":
@@ -72,8 +77,10 @@ function applyTimer(context: Context, timer: TimerName): void {
     case "betting":
       closeBetting(context);
       return;
-    case "insurance":
     case "turn":
+      applyStand(context);
+      return;
+    case "insurance":
       throw new Error(`No ${timer} window opens yet`);
   }
 }
@@ -93,7 +100,11 @@ function apply(context: Context, intent: TableIntent): void {
       applySitOut(context, intent.seat);
       return;
     case "leave":
-      applyLeaveBeforeLock(context, intent.seat);
+      if (context.state.round === null) {
+        applyLeaveBeforeLock(context, intent.seat);
+      } else {
+        applyLeaveDuringRound(context, intent.seat);
+      }
       return;
     case "shuffle":
       applyShuffle(context, intent.order);
@@ -105,10 +116,14 @@ function apply(context: Context, intent: TableIntent): void {
       }
       return;
     }
+    case "hit":
+      applyHit(context);
+      return;
+    case "stand":
+      applyStand(context);
+      return;
     case "insurance":
     case "evenMoney":
-    case "hit":
-    case "stand":
     case "double":
     case "split":
     case "surrender":
@@ -133,5 +148,6 @@ export function reduce(
   }
   const context = createContext(state, now);
   apply(context, intent);
+  advanceRound(context);
   return { kind: "applied", state: context.state, events: context.events };
 }

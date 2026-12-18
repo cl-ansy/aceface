@@ -6,6 +6,7 @@ export const CENTS_PER_CREDIT = 100;
 export const BLACKJACK_PAYOUT = 1.5;
 export const INSURANCE_PAYOUT = 2;
 export const INSURANCE_SHARE_OF_BET = 0.5;
+export const SURRENDER_LOSS_SHARE = 0.5;
 export const MISSED_WINDOWS_BEFORE_RELEASE = 3;
 
 export type SeatNumber = (typeof SEAT_NUMBERS)[number];

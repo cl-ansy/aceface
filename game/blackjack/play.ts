@@ -1,0 +1,164 @@
+import { emit } from "./draft.ts";
+import type { Context, DraftHand } from "./draft.ts";
+import { BLACKJACK_TOTAL, handValue } from "./hand.ts";
+import type { RejectReason } from "./intents.ts";
+import type { SeatNumber } from "./rules.ts";
+import { drawCard } from "./shoe.ts";
+import type { PlayerHand, TableState } from "./state.ts";
+
+export function actingHand<Hand extends PlayerHand>(round: {
+  readonly hands: ReadonlyArray<Hand>;
+}): Hand | undefined {
+  return round.hands.find((hand) => hand.status === "acting");
+}
+
+/** The acting hand has had its turnStarted and waits for its player. */
+function isAwaitingDecision(state: TableState): boolean {
+  return state.nextDeadline?.timer === "turn";
+}
+
+function finishHand(
+  context: Context,
+  hand: DraftHand,
+  status: "stood" | "busted",
+): void {
+  hand.status = status;
+  emit(context, {
+    type: status === "stood" ? "handStood" : "handBusted",
+    seat: hand.seat,
+    hand: hand.id,
+  });
+}
+
+function startTurn(context: Context, hand: DraftHand): void {
+  const { state, now } = context;
+  const deadlineAt = now + state.rules.turnTimeoutMs;
+  const seq = emit(context, {
+    type: "turnStarted",
+    seat: hand.seat,
+    hand: hand.id,
+    deadlineAt,
+  });
+  state.nextDeadline = { id: seq, timer: "turn", at: deadlineAt };
+}
+
+function dealToHand(context: Context, hand: DraftHand): void {
+  const card = drawCard(context);
+  hand.cards.push(card);
+  hand.drawPending = false;
+  emit(context, {
+    type: "cardDealt",
+    to: { seat: hand.seat, hand: hand.id },
+    card,
+  });
+}
+
+export function playStep(context: Context): boolean {
+  const { state } = context;
+  const { round } = state;
+  if (round === null) {
+    return false;
+  }
+  const hand =
+    actingHand(round) ?? round.hands.find(({ status }) => status === "waiting");
+  if (hand === undefined) {
+    state.phase = "dealerPlay";
+    return true;
+  }
+  hand.status = "acting";
+
+  if (hand.cards.length < 2 || hand.drawPending) {
+    dealToHand(context, hand);
+    return true;
+  }
+  if (isAwaitingDecision(state)) {
+    return false;
+  }
+
+  const { total } = handValue(hand.cards);
+  if (total > BLACKJACK_TOTAL) {
+    finishHand(context, hand, "busted");
+  } else if (
+    total === BLACKJACK_TOTAL ||
+    round.departedSeats.includes(hand.seat)
+  ) {
+    finishHand(context, hand, "stood");
+  } else {
+    startTurn(context, hand);
+    return false;
+  }
+  return true;
+}
+
+/** Shared by every action on a hand: hit, stand, double, split, surrender. */
+export function turnRejection(
+  state: TableState,
+  seat: SeatNumber,
+): RejectReason | null {
+  const { round } = state;
+  if (
+    round === null ||
+    state.phase !== "playing" ||
+    state.pendingShuffle !== null
+  ) {
+    return "wrongPhase";
+  }
+  if (!state.seats[seat]) {
+    return "notSeated";
+  }
+  const hand = actingHand(round);
+  if (
+    hand?.seat !== seat ||
+    round.departedSeats.includes(seat) ||
+    !isAwaitingDecision(state)
+  ) {
+    return "notYourTurn";
+  }
+  return null;
+}
+
+function decidingHand(context: Context): DraftHand {
+  const { round } = context.state;
+  const hand = round && actingHand(round);
+  if (!hand) {
+    throw new Error("No hand is acting");
+  }
+  context.state.nextDeadline = null;
+  return hand;
+}
+
+export function applyHit(context: Context): void {
+  decidingHand(context).drawPending = true;
+}
+
+export function applyStand(context: Context): void {
+  finishHand(context, decidingHand(context), "stood");
+}
+
+/**
+ * The seat frees at once. Its hands stay in the round, stand when their turn
+ * comes and settle to the player's wallet.
+ */
+export function applyLeaveDuringRound(
+  context: Context,
+  seat: SeatNumber,
+): void {
+  const { state } = context;
+  const { round } = state;
+  const seatState = state.seats[seat];
+  if (!seatState || round === null) {
+    throw new Error(`Seat ${seat} can't leave a round it isn't in`);
+  }
+  delete state.seats[seat];
+  emit(context, {
+    type: "seatLeft",
+    seat,
+    balanceCents: seatState.balanceCents,
+  });
+  if (round.hands.some((hand) => hand.seat === seat)) {
+    round.departedSeats.push(seat);
+  }
+  if (actingHand(round)?.seat === seat && isAwaitingDecision(state)) {
+    state.nextDeadline = null;
+  }
+}

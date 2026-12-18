@@ -1,4 +1,5 @@
 import { DECK } from "../cards.ts";
+import type { CardName } from "../cards.ts";
 import { emit } from "./draft.ts";
 import type { Context } from "./draft.ts";
 import type { Hand, TableState } from "./state.ts";
@@ -39,4 +40,15 @@ export function applyShuffle(context: Context, order: Hand): void {
   }
   state.pendingShuffle = null;
   emit(context, { type: "shoeShuffled", cardCount: order.length });
+}
+
+/** The next card from the shoe. */
+export function drawCard(context: Context): CardName {
+  const { shoe } = context.state;
+  const card = shoe.cards[shoe.dealt];
+  if (card === undefined) {
+    throw new Error("The shoe is empty");
+  }
+  shoe.dealt += 1;
+  return card;
 }
