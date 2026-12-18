@@ -48,7 +48,7 @@ One PR in thirteen commits. A pure reducer in `game/` plays blackjack from the p
 
 ### 5. Models and scene
 
-Two repos. `aceface-assets` gets a scripted pipeline: a card build that cuts the 52 faces and the back from the tykryk sheets into per-card KTX2 files (first, since phase 6's card layer needs it), the table rebuilt from the 4096 maps as KTX2 with one single-sided material and the dealer rule painted off the felt, and the bar stool and chips. This repo serves only models the scene renders, so the chips wait for phase 6. It drops the Editorial cards, renders the new ones through the existing `Merged` path until phase 6, self-hosts the KTX2 transcoder, places a stool at each of the seven betting boxes, fixes the camera and controls, and adds image-based lighting and shadows.
+Two repos. `aceface-assets` gets a scripted pipeline: a card build that cuts the 52 faces and the back from the tykryk sheets into per-card KTX2 files (first, since phase 6's card layer needs it), the table rebuilt from the original maps as 2048 KTX2 with one single-sided material and the dealer rule painted off the felt, and the bar stool and chips. This repo serves only models the scene renders, so the chips wait for phase 6. It drops the Editorial cards, renders the new ones through the existing `Merged` path until phase 6, self-hosts the KTX2 transcoder, places a stool at each of the seven betting boxes, fixes the camera and controls, and adds image-based lighting, shadows and a plain floor.
 
 - [ ] [Phase 5 plan](plans/phase-5-models.md)
 
