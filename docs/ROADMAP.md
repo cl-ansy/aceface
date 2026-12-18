@@ -1,6 +1,6 @@
 # AceFace roadmap
 
-Each phase or large item gets its own implementation plan in `docs/plans/` before work starts. Check items off here as they land.
+Each phase or large item gets its own implementation plan in `docs/plans/` before work starts. Once a plan exists, its section here shrinks to a brief overview and a link, with one checkbox for the whole phase, and the plan holds the detailed steps. Check items off here as they land.
 
 ## Order
 
@@ -13,23 +13,18 @@ Each phase or large item gets its own implementation plan in `docs/plans/` befor
 
 ## 0. Baseline: pnpm, install and typecheck
 
-The code hasn't been installed or built since 2024. Get a known starting point before the migration moves files around. The stricter compiler and lint settings land in 1a, so they guard the new code instead of the Next code that's about to go.
+A known starting point before the migration moves files around. Switch to pnpm at the same resolved versions, pin Node 26, drop the Firebase deploy tooling, get `next dev` and `tsc --noEmit` working, and add a typecheck CI job. Stricter types wait for 1a.
 
-- [ ] Switch to pnpm. `pnpm import` builds `pnpm-lock.yaml` from `package-lock.json` at the same resolved versions, so the baseline doesn't drift. Set `packageManager` in `package.json` and delete `package-lock.json`.
-  - [ ] pnpm's strict `node_modules` fails on imports of packages that aren't declared. Declare them.
-  - [ ] pnpm 10 and later skip dependency install scripts until they're allowed (esbuild, sharp and workerd later on). Allow them in the workspace config.
-- [ ] `pnpm install` on the current code, then confirm `next dev` renders the table and `tsc --noEmit` passes
-- [ ] Add a `typecheck` script
-- [ ] Add a CI workflow that runs typecheck on every PR and push to `main`, separate from deploy
+- [ ] [Phase 0 plan](plans/phase-0-baseline.md)
 
 ## 1. Migrate from Firebase to Cloudflare
 
 ### Code layout
 
-This repo stays a single package, shaped like Cloudflare's Vite + React template. `@cloudflare/vite-plugin` expects the Worker and its wrangler config inside the Vite project, so splitting them into workspaces would fight it.
+This repo stays a single package, shaped like what `cf init` scaffolds for a Vite + React app. It follows Cloudflare's path for new projects: the `cf` CLI, `@cloudflare/vite-plugin` v2 and a typed `cloudflare.config.ts`, not Wrangler. The plugin expects the Worker and its config inside the Vite project, so splitting them into workspaces would fight it.
 
 - `app/` is the Vite + React client (replacing Next), moved from today's `src/`.
-- `worker/` holds the Worker: auth, API and the table Durable Objects. One `wrangler.jsonc` at the root.
+- `worker/` holds the Worker: auth, API and the table Durable Objects. One `cloudflare.config.ts` at the root.
 - `game/` holds the pure reducer, types and card logic, shared by the client and the Worker through a path alias. It must not import from `app/` or `worker/`. Split it into a workspace package only if something forces it.
 
 The private repo `aceface-assets` (`~/Code/aceface-assets`) holds the purchased source art and will hold the scripts that build web-ready assets. This repo only gets the built output (card textures, KTX2, optimized GLBs).
@@ -38,28 +33,14 @@ The private repo `aceface-assets` (`~/Code/aceface-assets`) holds the purchased 
 
 ### 1a. Frontend first, working without a backend
 
-- [ ] Drop Next for Vite with `@cloudflare/vite-plugin`, which decides the layout above. It needs Vite 6+ and Wrangler 4; `package.json` pins `wrangler ^3.29.0`. Only three Next imports exist (`next/font`, the `Metadata`/`Viewport` types, `next/link`).
-  - [ ] Move `src/` to `app/` and point the `@/*` alias at it
-  - [ ] Swap `@svgr/webpack` for `vite-plugin-svgr`
-  - [ ] Remove the `"use client"` directives
-  - [ ] Drop the zoom lock in the new `index.html`. Today's viewport sets `maximumScale: 1` and `userScalable: false`.
-- [ ] Stricter types:
-  - [ ] A shared `tsconfig.base.json` that the client, worker and game configs extend, with `noUncheckedIndexedAccess` on top of `strict`
-  - [ ] Lint with typescript-eslint's type-aware rules (`recommended-type-checked`), including `no-explicit-any` and `no-floating-promises`, and add lint to the phase 0 CI workflow
-- [ ] Add Vitest and run it in CI
-- [ ] Add a `TableConnection` interface for the UI: send intents, receive the table view and events
-  - [ ] `LocalTable` runs the `game/` reducer in the browser with a local shuffle and a local play-money balance. It's used until the dealer exists, then kept for dev, tests and a possible practice mode. Until phase 3 lands, it keeps today's mock behavior. Once it does, `LocalTable` passes its output through the phase 3 redaction functions, so the UI only ever sees what `RemoteTable` will send.
-  - [ ] Pick the implementation from a build flag or env var. Nothing else in the UI changes.
-- [ ] Guest play with no auth. Remove Firebase from this repo entirely: the SDK, `firebase-tools`, `src/firebase/`, the wallet listener, `.firebaserc`, `firebase.json` and the hosting workflow. The local balance replaces the wallet.
-- [ ] Deploy:
-  - [ ] Serve the static build from Workers Static Assets, replacing Firebase Hosting
-  - [ ] Workers Builds or `wrangler-action` replaces the Firebase deploy workflow
-  - [ ] Separate preview and production environments
+Seven PRs, each leaving the app deployable. Guest play with Firebase removed. Next becomes Vite with `cf init`, plugin v2 and `cloudflare.config.ts`, with the `src/` to `app/` move and Tailwind 4. Workers Builds deploys production and previews with the `cf` commands. Vite+ replaces ESLint, Prettier and a standalone Vitest, with Cloudflare's type-aware lint preset and TypeScript 7. Then the `TableConnection` interface with a `LocalTable` that keeps today's mock behavior until phase 3.
+
+- [ ] [Phase 1a plan](plans/phase-1a-frontend.md)
 
 ### 1b. Backend
 
 - [ ] **Hosting:** the same Worker serves the static assets and the API. Same origin means no CORS, and cookies work for auth.
-- [ ] **Storage:** D1 for users, wallets, a ledger and hand history, with migrations through `wrangler d1 migrations`. Pick Drizzle or raw SQL.
+- [ ] **Storage:** D1 for users, wallets, a ledger and hand history, with migrations through `cf d1 migrations`. Pick Drizzle or raw SQL.
 - [ ] **Money:** ledger rows plus conditional debits in `db.batch()`. D1 has no interactive transactions.
   - [ ] `CHECK (balance >= 0)` on wallets. A conditional `UPDATE ... WHERE balance >= ?` that matches zero rows isn't an error, so without the check the ledger insert in the same batch still commits. A failed check rolls back the whole batch.
   - [ ] A unique ledger key on (round id, user id, kind). The Durable Object commits table state and writes D1 as two steps, so it retries settlements against that key instead of risking a double debit or payout.
@@ -78,7 +59,8 @@ The private repo `aceface-assets` (`~/Code/aceface-assets`) holds the purchased 
 - [ ] **Dealer:** one Durable Object per table, running the same reducer as `LocalTable`
   - [ ] WebSocket Hibernation for connections
   - [ ] One alarm, set from the reducer's `nextDeadline`. A Durable Object holds one alarm at a time and `setAlarm` overwrites it.
-  - [ ] SQLite storage for the shoe and table state
+  - [ ] SQLite storage for the shoe and table state. Declare the class in `cloudflare.config.ts` with the `exports` model (`storage: "sqlite"`), not the legacy `migrations` list.
+  - [ ] Previews: Workers with Durable Objects get no per-version preview URLs. Decide how previews isolate their tables.
   - [ ] Table configs (stable name plus rules) live in D1 or a config file. A table's Durable Object loads its rules on first start, and the view sends them to clients.
   - [ ] Sends each client the redacted view and events from `game/`
   - [ ] Shuffles with `crypto.getRandomValues` Fisher-Yates and passes the order in as an intent
@@ -87,16 +69,13 @@ The private repo `aceface-assets` (`~/Code/aceface-assets`) holds the purchased 
   - [ ] The table socket accepts spectators, and sitting down is a `join` message on the same socket
   - [ ] Spectators get the same public view as seated players
   - [ ] Tables are addressed by a stable name, so a future Floor object can refer to them
-- [ ] **Worker tests:** `@cloudflare/vitest-pool-workers`
+- [ ] **Worker tests:** run Durable Object and D1 tests in the Workers runtime with `@cloudflare/vitest-plugin`, which a fresh `cf init` scaffolds as `cloudflareTest({ config: true })`. `@cloudflare/vitest-pool-workers` is deprecated and renamed to it. Seen in a scratch `cf init`, not yet in Cloudflare's docs, so confirm when writing the 1b plan. See "Notes for 1b" in the 1a plan.
 
 ## 2. Blackjack rules
 
-Research and writing, no code. The output is the spec phase 3 checks the state machine against and writes its tests from.
+Research and writing, no code. Write the real casino rules up in `docs/rules.md` from regulator texts, pick the default table rules (7 seats, one per betting box on the felt), decide which ones a table can override, and turn them into scenario files that phase 3's tests run.
 
-- [ ] Research the real rules of casino blackjack and write them up in `docs/rules.md` with sources: order of play, the dealer peek, insurance and even money, surrender (late and early), splitting and resplitting, doubling, dealer play (S17 and H17), payouts, and shoe and penetration conventions
-- [ ] Pick the default table rules from that doc. The felt art already says blackjack pays 3 to 2, insurance pays 2 to 1, and the dealer stands on all 17s. Still decide the deck count, penetration, double after split, resplitting aces, the split limit, surrender, bet limits and turn timeouts, and check that the seat count matches the felt.
-- [ ] Decide which rules a table can override and which stay fixed. The seat count, for one, is tied to the table model.
-- [ ] Turn the rules into test scenarios: a seeded shoe, the rules in effect, the actions taken, and the expected outcome and payout for each. Cover the edge cases (split aces, dealer blackjack under insurance, soft 17, a bust after a double), and run the rule-sensitive ones under each variant, such as the same deal under S17 and H17.
+- [ ] [Phase 2 plan](plans/phase-2-rules.md)
 
 ## 3. Evaluate and finish the state machine
 
@@ -161,6 +140,7 @@ Animation problems are part of why the project stalled, so this gets its own pha
 - [ ] Instant mode, including `prefers-reduced-motion`
 - [ ] HUD reads from `displayedSeq`
 - [ ] An `aria-live` region fed from the `displayedSeq` HUD state: cards dealt, totals, results
+- [ ] Seat slots for 7 seats. `getHandPositionBySeat` only has 5 today.
 - [ ] Card layer: one `InstancedMesh` with a per-instance card index, shaped by `RoundedBoxFlat.ts`. This removes the `scale-y={2}` hack. It uses the textures from the phase 5 card build script. The phase 4 plan picks a texture array (one layer per card) or a padded atlas. Either way the per-instance index needs an `onBeforeCompile` patch on `MeshStandardMaterial`.
 - [ ] Hole card: dealt showing the back. On `holeCardRevealed` a flip track runs, and the card index swaps to the real face at the midpoint while the card is edge-on. The face is never on the client before the reveal.
 - [ ] Unit tests for the queue and track timing with a fake clock: ordering, staggering, `displayedSeq` and instant mode
@@ -222,7 +202,7 @@ Clean up credentials first, then delete the project. A deleted Google Cloud proj
 - [ ] Play money only: state that chips have no cash value, and never sell chips
 - [ ] Set a mobile performance budget: load time and frame rate on a mid-range phone
 - [ ] Observability: Workers logs, plus an error trail for failed table actions
-- [ ] Keep `CLAUDE.md`, the README and this roadmap current as each phase lands
+- [ ] Keep `AGENTS.md`, the README and this roadmap current as each phase lands
 
 ### Later
 
