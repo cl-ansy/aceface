@@ -1,6 +1,6 @@
 ## Deploys
 
-GitHub workflows are setup to auto deploy on merge/push to `main` branch.
+Nothing deploys until the Workers deploy lands in roadmap phase 1. The old Firebase Hosting workflow is disabled. CI runs `pnpm typecheck` on every PR and push to `main`.
 
 ## Firebase
 
