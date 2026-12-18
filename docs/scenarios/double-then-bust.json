@@ -1,0 +1,40 @@
+{
+  "id": "double-then-bust",
+  "title": "A double that busts loses twice the bet, and with no live hand the dealer doesn't draw",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["S8", "HT", "C4", "D8", "SK"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "double"
+    }
+  ],
+  "expect": {
+    "dealer": ["HT", "D8"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["S8", "C4", "SK"],
+        "result": "bust",
+        "netCents": -2000
+      }
+    ],
+    "balances": {
+      "1": 98000
+    },
+    "events": [
+      "handDoubled",
+      "cardDealt",
+      "handBusted",
+      "holeCardRevealed",
+      "handSettled"
+    ]
+  }
+}

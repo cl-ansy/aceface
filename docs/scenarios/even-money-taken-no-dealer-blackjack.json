@@ -1,0 +1,42 @@
+{
+  "id": "even-money-taken-no-dealer-blackjack",
+  "title": "Even money pays 1 to 1 even when the dealer turns out not to have blackjack",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["SA", "HA", "SK", "C9"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "evenMoney",
+      "take": true
+    }
+  ],
+  "expect": {
+    "dealer": ["HA", "C9"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["SA", "SK"],
+        "result": "evenMoney",
+        "netCents": 1000
+      }
+    ],
+    "balances": {
+      "1": 101000
+    },
+    "events": [
+      "insuranceOffered",
+      "handSettled",
+      "insuranceClosed",
+      "dealerPeeked",
+      "holeCardRevealed",
+      "roundEnded"
+    ]
+  }
+}

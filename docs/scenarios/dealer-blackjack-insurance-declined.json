@@ -1,0 +1,59 @@
+{
+  "id": "dealer-blackjack-insurance-declined",
+  "title": "Declining insurance and even money against a dealer blackjack: the 19 loses and the blackjack pushes",
+  "seats": {
+    "1": 100000,
+    "2": 100000
+  },
+  "shoeTop": ["ST", "SA", "HA", "D9", "CK", "HK"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 2,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "insurance",
+      "take": false
+    },
+    {
+      "seat": 2,
+      "type": "evenMoney",
+      "take": false
+    }
+  ],
+  "expect": {
+    "dealer": ["HA", "HK"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["ST", "D9"],
+        "result": "lose",
+        "netCents": -1000
+      },
+      {
+        "seat": 2,
+        "cards": ["SA", "CK"],
+        "result": "push",
+        "netCents": 0
+      }
+    ],
+    "balances": {
+      "1": 99000,
+      "2": 100000
+    },
+    "events": [
+      "insuranceOffered",
+      "insuranceClosed",
+      "dealerPeeked",
+      "holeCardRevealed",
+      "handSettled"
+    ]
+  }
+}

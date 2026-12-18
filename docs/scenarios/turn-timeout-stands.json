@@ -1,0 +1,38 @@
+{
+  "id": "turn-timeout-stands",
+  "title": "A turn that times out stands, and a stale turn timer is ignored",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["ST", "H7", "S2", "DT"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "type": "timerExpired",
+      "timer": "turn"
+    },
+    {
+      "type": "timerExpired",
+      "timer": "turn"
+    }
+  ],
+  "expect": {
+    "dealer": ["H7", "DT"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["ST", "S2"],
+        "result": "lose",
+        "netCents": -1000
+      }
+    ],
+    "balances": {
+      "1": 99000
+    },
+    "events": ["turnStarted", "handStood", "holeCardRevealed", "handSettled"]
+  }
+}

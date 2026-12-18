@@ -58,7 +58,7 @@ Clean up credentials first, then delete the project. A deleted Google Cloud proj
 
 Research and writing, no code. Write the real casino rules up in `docs/rules.md` from regulator texts, pick the default table rules (7 seats, one per betting box on the felt), decide which ones a table can override, and turn them into scenario files that phase 4's tests run.
 
-- [ ] [Phase 3 plan](plans/phase-3-rules.md)
+- [x] [Phase 3 plan](plans/phase-3-rules.md)
 
 ## 4. Evaluate and finish the state machine
 

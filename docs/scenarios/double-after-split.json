@@ -1,0 +1,130 @@
+{
+  "id": "double-after-split",
+  "title": "Doubling a split hand is allowed only when the table allows double after split",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["S9", "H6", "D9", "HT", "C2", "ST", "H7", "SK"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "split"
+    },
+    {
+      "seat": 1,
+      "type": "double"
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    }
+  ],
+  "variants": {
+    "on": {
+      "rules": {
+        "doubleAfterSplit": true
+      },
+      "expect": {
+        "dealer": ["H6", "HT", "SK"],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["S9", "C2", "ST"],
+            "result": "win",
+            "netCents": 2000
+          },
+          {
+            "seat": 1,
+            "cards": ["D9", "H7"],
+            "result": "win",
+            "netCents": 1000
+          }
+        ],
+        "balances": {
+          "1": 103000
+        },
+        "events": [
+          "handSplit",
+          "cardDealt",
+          "handDoubled",
+          "cardDealt",
+          "cardDealt",
+          "handStood",
+          "holeCardRevealed",
+          "cardDealt",
+          "handSettled"
+        ]
+      }
+    },
+    "off": {
+      "rules": {
+        "doubleAfterSplit": false
+      },
+      "intents": [
+        {
+          "seat": 1,
+          "type": "bet",
+          "amountCents": 1000
+        },
+        {
+          "seat": 1,
+          "type": "split"
+        },
+        {
+          "seat": 1,
+          "type": "double"
+        },
+        {
+          "seat": 1,
+          "type": "hit"
+        },
+        {
+          "seat": 1,
+          "type": "stand"
+        }
+      ],
+      "expect": {
+        "dealer": ["H6", "HT", "SK"],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["S9", "C2", "ST"],
+            "result": "win",
+            "netCents": 1000
+          },
+          {
+            "seat": 1,
+            "cards": ["D9", "H7"],
+            "result": "win",
+            "netCents": 1000
+          }
+        ],
+        "balances": {
+          "1": 102000
+        },
+        "rejects": [
+          {
+            "intent": 2,
+            "reason": "notAllowed"
+          }
+        ],
+        "events": [
+          "handSplit",
+          "cardDealt",
+          "cardDealt",
+          "handStood",
+          "cardDealt",
+          "handStood",
+          "holeCardRevealed",
+          "cardDealt",
+          "handSettled"
+        ]
+      }
+    }
+  }
+}

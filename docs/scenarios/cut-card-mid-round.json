@@ -1,0 +1,329 @@
+{
+  "id": "cut-card-mid-round",
+  "title": "When the cut card comes out mid-round the round finishes and the shoe is reshuffled before the next one",
+  "rules": {
+    "deckCount": 1
+  },
+  "seats": {
+    "1": 100000,
+    "2": 100000,
+    "3": 100000,
+    "4": 100000,
+    "5": 100000,
+    "6": 100000,
+    "7": 100000
+  },
+  "shoeTop": [
+    "HT",
+    "HJ",
+    "HQ",
+    "HK",
+    "ST",
+    "SJ",
+    "SQ",
+    "S9",
+    "SK",
+    "CT",
+    "CJ",
+    "CQ",
+    "CK",
+    "DT",
+    "DJ",
+    "DQ",
+    "DK",
+    "H9",
+    "C9",
+    "D9",
+    "H8",
+    "S8",
+    "C8",
+    "D8",
+    "H7",
+    "S7",
+    "C7",
+    "D7",
+    "H6",
+    "S6",
+    "C6",
+    "HA"
+  ],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 2,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 3,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 4,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 5,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 6,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 7,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    },
+    {
+      "seat": 2,
+      "type": "stand"
+    },
+    {
+      "seat": 3,
+      "type": "stand"
+    },
+    {
+      "seat": 4,
+      "type": "stand"
+    },
+    {
+      "seat": 5,
+      "type": "stand"
+    },
+    {
+      "seat": 6,
+      "type": "stand"
+    },
+    {
+      "seat": 7,
+      "type": "stand"
+    },
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 2,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 3,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 4,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 5,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 6,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 7,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    },
+    {
+      "seat": 2,
+      "type": "stand"
+    },
+    {
+      "seat": 3,
+      "type": "stand"
+    },
+    {
+      "seat": 4,
+      "type": "stand"
+    },
+    {
+      "seat": 5,
+      "type": "stand"
+    },
+    {
+      "seat": 6,
+      "type": "stand"
+    },
+    {
+      "seat": 7,
+      "type": "stand"
+    },
+    {
+      "type": "shuffle",
+      "top": []
+    }
+  ],
+  "variants": {
+    "half": {
+      "rules": {
+        "penetration": 0.5
+      },
+      "expect": {
+        "dealer": ["D8", "HA"],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["DK", "H7"],
+            "result": "lose",
+            "netCents": -1000
+          },
+          {
+            "seat": 2,
+            "cards": ["H9", "S7"],
+            "result": "lose",
+            "netCents": -1000
+          },
+          {
+            "seat": 3,
+            "cards": ["C9", "C7"],
+            "result": "lose",
+            "netCents": -1000
+          },
+          {
+            "seat": 4,
+            "cards": ["D9", "D7"],
+            "result": "lose",
+            "netCents": -1000
+          },
+          {
+            "seat": 5,
+            "cards": ["H8", "H6"],
+            "result": "lose",
+            "netCents": -1000
+          },
+          {
+            "seat": 6,
+            "cards": ["S8", "S6"],
+            "result": "lose",
+            "netCents": -1000
+          },
+          {
+            "seat": 7,
+            "cards": ["C8", "C6"],
+            "result": "lose",
+            "netCents": -1000
+          }
+        ],
+        "balances": {
+          "1": 100000,
+          "2": 100000,
+          "3": 100000,
+          "4": 100000,
+          "5": 100000,
+          "6": 100000,
+          "7": 100000
+        },
+        "events": [
+          "roundEnded",
+          "betsLocked",
+          "cutCardReached",
+          "holeCardRevealed",
+          "handSettled",
+          "roundEnded",
+          "shuffleNeeded",
+          "shoeShuffled"
+        ]
+      }
+    },
+    "threeQuarters": {
+      "rules": {
+        "penetration": 0.75
+      },
+      "expect": {
+        "dealer": ["D8", "HA"],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["DK", "H7"],
+            "result": "lose",
+            "netCents": -1000
+          },
+          {
+            "seat": 2,
+            "cards": ["H9", "S7"],
+            "result": "lose",
+            "netCents": -1000
+          },
+          {
+            "seat": 3,
+            "cards": ["C9", "C7"],
+            "result": "lose",
+            "netCents": -1000
+          },
+          {
+            "seat": 4,
+            "cards": ["D9", "D7"],
+            "result": "lose",
+            "netCents": -1000
+          },
+          {
+            "seat": 5,
+            "cards": ["H8", "H6"],
+            "result": "lose",
+            "netCents": -1000
+          },
+          {
+            "seat": 6,
+            "cards": ["S8", "S6"],
+            "result": "lose",
+            "netCents": -1000
+          },
+          {
+            "seat": 7,
+            "cards": ["C8", "C6"],
+            "result": "lose",
+            "netCents": -1000
+          }
+        ],
+        "balances": {
+          "1": 100000,
+          "2": 100000,
+          "3": 100000,
+          "4": 100000,
+          "5": 100000,
+          "6": 100000,
+          "7": 100000
+        },
+        "rejects": [
+          {
+            "intent": 28,
+            "reason": "wrongPhase"
+          }
+        ],
+        "events": [
+          "roundEnded",
+          "betsLocked",
+          "holeCardRevealed",
+          "handSettled",
+          "roundEnded"
+        ]
+      }
+    }
+  }
+}

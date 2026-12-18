@@ -1,0 +1,52 @@
+{
+  "id": "split-21-is-not-blackjack",
+  "title": "A split ten that draws an ace is 21, paid 1 to 1, not a blackjack",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["SK", "H9", "DK", "CT", "SA", "C9"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "split"
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    }
+  ],
+  "expect": {
+    "dealer": ["H9", "CT"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["SK", "SA"],
+        "result": "win",
+        "netCents": 1000
+      },
+      {
+        "seat": 1,
+        "cards": ["DK", "C9"],
+        "result": "push",
+        "netCents": 0
+      }
+    ],
+    "balances": {
+      "1": 101000
+    },
+    "events": [
+      "handSplit",
+      "cardDealt",
+      "handStood",
+      "cardDealt",
+      "handStood",
+      "holeCardRevealed",
+      "handSettled"
+    ]
+  }
+}

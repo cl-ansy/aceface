@@ -1,0 +1,30 @@
+{
+  "id": "blackjack-against-low-card",
+  "title": "A player blackjack against a 2 to 9 is paid 3 to 2 with no peek, and the dealer doesn't draw",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["SA", "H9", "SK", "C5"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    }
+  ],
+  "expect": {
+    "dealer": ["H9", "C5"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["SA", "SK"],
+        "result": "blackjack",
+        "netCents": 1500
+      }
+    ],
+    "balances": {
+      "1": 101500
+    },
+    "events": ["betsLocked", "holeCardRevealed", "handSettled"]
+  }
+}

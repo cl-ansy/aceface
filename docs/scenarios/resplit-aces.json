@@ -1,0 +1,109 @@
+{
+  "id": "resplit-aces",
+  "title": "A second ace on a split ace can be split again only when the table allows resplitting aces",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["SA", "C9", "DA", "C8", "HA", "S9", "ST", "H7"],
+  "variants": {
+    "on": {
+      "rules": {
+        "resplitAces": true
+      },
+      "intents": [
+        {
+          "seat": 1,
+          "type": "bet",
+          "amountCents": 1000
+        },
+        {
+          "seat": 1,
+          "type": "split"
+        },
+        {
+          "seat": 1,
+          "type": "split"
+        }
+      ],
+      "expect": {
+        "dealer": ["C9", "C8"],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["SA", "S9"],
+            "result": "win",
+            "netCents": 1000
+          },
+          {
+            "seat": 1,
+            "cards": ["HA", "ST"],
+            "result": "win",
+            "netCents": 1000
+          },
+          {
+            "seat": 1,
+            "cards": ["DA", "H7"],
+            "result": "win",
+            "netCents": 1000
+          }
+        ],
+        "balances": {
+          "1": 103000
+        },
+        "events": [
+          "handSplit",
+          "cardDealt",
+          "handSplit",
+          "cardDealt",
+          "cardDealt",
+          "cardDealt",
+          "holeCardRevealed",
+          "handSettled"
+        ]
+      }
+    },
+    "off": {
+      "rules": {
+        "resplitAces": false
+      },
+      "intents": [
+        {
+          "seat": 1,
+          "type": "bet",
+          "amountCents": 1000
+        },
+        {
+          "seat": 1,
+          "type": "split"
+        }
+      ],
+      "expect": {
+        "dealer": ["C9", "C8"],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["SA", "HA"],
+            "result": "lose",
+            "netCents": -1000
+          },
+          {
+            "seat": 1,
+            "cards": ["DA", "S9"],
+            "result": "win",
+            "netCents": 1000
+          }
+        ],
+        "balances": {
+          "1": 100000
+        },
+        "events": [
+          "handSplit",
+          "cardDealt",
+          "cardDealt",
+          "holeCardRevealed",
+          "handSettled"
+        ]
+      }
+    }
+  }
+}

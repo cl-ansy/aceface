@@ -1,0 +1,47 @@
+{
+  "id": "blackjack-against-ten-peek-clears",
+  "title": "A player blackjack against a ten waits for the peek, then is paid 3 to 2",
+  "seats": {
+    "1": 100000,
+    "2": 100000
+  },
+  "shoeTop": ["HA", "ST", "DT", "CK", "SQ", "C6", "H5"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 2,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 2,
+      "type": "stand"
+    }
+  ],
+  "expect": {
+    "dealer": ["DT", "C6", "H5"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["HA", "CK"],
+        "result": "blackjack",
+        "netCents": 1500
+      },
+      {
+        "seat": 2,
+        "cards": ["ST", "SQ"],
+        "result": "lose",
+        "netCents": -1000
+      }
+    ],
+    "balances": {
+      "1": 101500,
+      "2": 99000
+    },
+    "events": ["dealerPeeked", "holeCardRevealed", "cardDealt", "handSettled"]
+  }
+}

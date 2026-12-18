@@ -1,0 +1,68 @@
+{
+  "id": "dealer-bust-pays-every-live-hand",
+  "title": "A dealer bust pays every hand still standing, whatever its total",
+  "seats": {
+    "1": 100000,
+    "2": 100000,
+    "3": 100000
+  },
+  "shoeTop": ["ST", "S5", "HT", "D6", "C2", "DT", "SK", "CT", "S9"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 2,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 3,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    },
+    {
+      "seat": 2,
+      "type": "stand"
+    },
+    {
+      "seat": 3,
+      "type": "stand"
+    }
+  ],
+  "expect": {
+    "dealer": ["D6", "CT", "S9"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["ST", "C2"],
+        "result": "win",
+        "netCents": 1000
+      },
+      {
+        "seat": 2,
+        "cards": ["S5", "DT"],
+        "result": "win",
+        "netCents": 1000
+      },
+      {
+        "seat": 3,
+        "cards": ["HT", "SK"],
+        "result": "win",
+        "netCents": 1000
+      }
+    ],
+    "balances": {
+      "1": 101000,
+      "2": 101000,
+      "3": 101000
+    },
+    "events": ["holeCardRevealed", "cardDealt", "handSettled"]
+  }
+}

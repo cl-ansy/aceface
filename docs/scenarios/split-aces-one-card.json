@@ -1,0 +1,48 @@
+{
+  "id": "split-aces-one-card",
+  "title": "Split aces get one card each, and A-T after a split pays 1 to 1",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["SA", "H6", "DA", "C9", "ST", "HA", "S2"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "split"
+    }
+  ],
+  "expect": {
+    "dealer": ["H6", "C9", "S2"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["SA", "ST"],
+        "result": "win",
+        "netCents": 1000
+      },
+      {
+        "seat": 1,
+        "cards": ["DA", "HA"],
+        "result": "lose",
+        "netCents": -1000
+      }
+    ],
+    "balances": {
+      "1": 100000
+    },
+    "events": [
+      "cardDealt",
+      "handSplit",
+      "cardDealt",
+      "cardDealt",
+      "holeCardRevealed",
+      "cardDealt",
+      "handSettled"
+    ]
+  }
+}

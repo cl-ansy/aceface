@@ -1,0 +1,44 @@
+{
+  "id": "double-refused-short-balance",
+  "title": "A double the balance can't cover is refused",
+  "seats": {
+    "1": 1500
+  },
+  "shoeTop": ["S6", "HT", "C5", "D8"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "double"
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    }
+  ],
+  "expect": {
+    "dealer": ["HT", "D8"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["S6", "C5"],
+        "result": "lose",
+        "netCents": -1000
+      }
+    ],
+    "balances": {
+      "1": 500
+    },
+    "rejects": [
+      {
+        "intent": 1,
+        "reason": "insufficientBalance"
+      }
+    ],
+    "events": ["turnStarted", "handStood", "holeCardRevealed", "handSettled"]
+  }
+}

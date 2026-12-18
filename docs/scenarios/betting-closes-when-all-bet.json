@@ -1,0 +1,62 @@
+{
+  "id": "betting-closes-when-all-bet",
+  "title": "The betting window closes as soon as every seated player has bet, and its stale timer is ignored",
+  "seats": {
+    "1": 100000,
+    "2": 100000
+  },
+  "shoeTop": ["ST", "H7", "C8", "S9", "HT", "D9"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 2,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "type": "timerExpired",
+      "timer": "betting"
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    },
+    {
+      "seat": 2,
+      "type": "stand"
+    }
+  ],
+  "expect": {
+    "dealer": ["C8", "D9"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["ST", "S9"],
+        "result": "win",
+        "netCents": 1000
+      },
+      {
+        "seat": 2,
+        "cards": ["H7", "HT"],
+        "result": "push",
+        "netCents": 0
+      }
+    ],
+    "balances": {
+      "1": 101000,
+      "2": 100000
+    },
+    "events": [
+      "betPlaced",
+      "betPlaced",
+      "betsLocked",
+      "cardDealt",
+      "handSettled",
+      "handSettled"
+    ]
+  }
+}

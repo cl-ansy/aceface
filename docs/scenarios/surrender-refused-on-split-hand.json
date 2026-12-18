@@ -1,0 +1,66 @@
+{
+  "id": "surrender-refused-on-split-hand",
+  "title": "A split hand can't be surrendered",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["S8", "HT", "D8", "C7", "ST", "H9"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "split"
+    },
+    {
+      "seat": 1,
+      "type": "surrender"
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    }
+  ],
+  "expect": {
+    "dealer": ["HT", "C7"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["S8", "ST"],
+        "result": "win",
+        "netCents": 1000
+      },
+      {
+        "seat": 1,
+        "cards": ["D8", "H9"],
+        "result": "push",
+        "netCents": 0
+      }
+    ],
+    "balances": {
+      "1": 101000
+    },
+    "rejects": [
+      {
+        "intent": 2,
+        "reason": "notAllowed"
+      }
+    ],
+    "events": [
+      "handSplit",
+      "cardDealt",
+      "handStood",
+      "cardDealt",
+      "handStood",
+      "holeCardRevealed",
+      "handSettled"
+    ]
+  }
+}

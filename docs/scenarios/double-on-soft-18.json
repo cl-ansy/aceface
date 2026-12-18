@@ -1,0 +1,141 @@
+{
+  "id": "double-on-soft-18",
+  "title": "Doubling on soft 18 is allowed only when the table allows doubling on any two cards",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["SA", "S6", "H7", "HT", "C2", "D9"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "double"
+    }
+  ],
+  "variants": {
+    "anyTwo": {
+      "rules": {
+        "doubleOn": "anyTwo"
+      },
+      "expect": {
+        "dealer": ["S6", "HT", "D9"],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["SA", "H7", "C2"],
+            "result": "win",
+            "netCents": 2000
+          }
+        ],
+        "balances": {
+          "1": 102000
+        },
+        "events": [
+          "handDoubled",
+          "cardDealt",
+          "holeCardRevealed",
+          "cardDealt",
+          "handSettled"
+        ]
+      }
+    },
+    "nineToEleven": {
+      "rules": {
+        "doubleOn": "nineToEleven"
+      },
+      "intents": [
+        {
+          "seat": 1,
+          "type": "bet",
+          "amountCents": 1000
+        },
+        {
+          "seat": 1,
+          "type": "double"
+        },
+        {
+          "seat": 1,
+          "type": "stand"
+        }
+      ],
+      "expect": {
+        "dealer": ["S6", "HT", "C2"],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["SA", "H7"],
+            "result": "push",
+            "netCents": 0
+          }
+        ],
+        "balances": {
+          "1": 100000
+        },
+        "rejects": [
+          {
+            "intent": 1,
+            "reason": "notAllowed"
+          }
+        ],
+        "events": [
+          "turnStarted",
+          "handStood",
+          "holeCardRevealed",
+          "cardDealt",
+          "handSettled"
+        ]
+      }
+    },
+    "tenToEleven": {
+      "rules": {
+        "doubleOn": "tenToEleven"
+      },
+      "intents": [
+        {
+          "seat": 1,
+          "type": "bet",
+          "amountCents": 1000
+        },
+        {
+          "seat": 1,
+          "type": "double"
+        },
+        {
+          "seat": 1,
+          "type": "stand"
+        }
+      ],
+      "expect": {
+        "dealer": ["S6", "HT", "C2"],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["SA", "H7"],
+            "result": "push",
+            "netCents": 0
+          }
+        ],
+        "balances": {
+          "1": 100000
+        },
+        "rejects": [
+          {
+            "intent": 1,
+            "reason": "notAllowed"
+          }
+        ],
+        "events": [
+          "turnStarted",
+          "handStood",
+          "holeCardRevealed",
+          "cardDealt",
+          "handSettled"
+        ]
+      }
+    }
+  }
+}
