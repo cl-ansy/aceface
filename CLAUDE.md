@@ -19,7 +19,7 @@ npm run deploy   # manual firebase hosting deploy to project aceface-49d4b
 
 There is no test runner or test suite yet.
 
-**Pushing to `main` deploys to production.** `.github/workflows/firebase-hosting-merge.yml` runs on every push to `main` and deploys via Firebase Hosting's webframeworks backend.
+Pushes to `main` don't deploy. The Firebase Hosting workflow (`.github/workflows/firebase-hosting-merge.yml`) is disabled in GitHub, and `npm run deploy` is the only way to deploy until the Workers deploy lands (roadmap phase 1a).
 
 ## Firebase setup
 
@@ -46,25 +46,25 @@ Card names are a suit letter plus a rank: suits `H S C D`, ranks `2-9 T J Q K A`
 
 ### Animation and the demand frameloop
 
-The Canvas uses `frameloop="demand"`, so nothing re-renders unless invalidated. `CardMesh` drives position/rotation through `@react-spring/three` and calls `invalidate()` in `useFrame` only while its spring is animating. Any new animated thing must do the same or it will freeze. Known flaw: `Player.tsx` calls `getCardSpring` on every render, which returns a new config object (with a new random rotation), so any re-render restarts a card's deal. `memo` only hides this. Don't build new animation on that pattern; `docs/ROADMAP.md` phase 3 moves motion out of React into `useFrame` and an animation event queue. Card paths (shoe → lift → seat position) are computed in `lib/animations.ts` from `TABLE_HEIGHT` and per-seat offsets in `getHandPositionBySeat` (seats 1-5).
+The Canvas uses `frameloop="demand"`, so nothing re-renders unless invalidated. `CardMesh` drives position/rotation through `@react-spring/three` and calls `invalidate()` in `useFrame` only while its spring is animating. Any new animated thing must do the same or it will freeze. Known flaw: `Player.tsx` calls `getCardSpring` on every render, which returns a new config object (with a new random rotation), so any re-render restarts a card's deal. `memo` only hides this. Don't build new animation on that pattern; `docs/ROADMAP.md` phase 4 moves motion out of React into `useFrame` and an animation event queue. Card paths (shoe → lift → seat position) are computed in `lib/animations.ts` from `TABLE_HEIGHT` and per-seat offsets in `getHandPositionBySeat` (seats 1-5).
 
 ### State (Jotai)
 
 - One explicit store, `atomStore` in `state/userAtoms.ts`, provided by `state/AtomStoreProvider.tsx` in the root layout. Keep the explicit Provider; provider-less mode would share state across Next.js server requests.
 - `state/userAtoms.ts`: auth user (fed by `Subscribers` → `onAuthStateChanged`) and wallet. A store subscription on `userUidAtom` opens a Firestore `onSnapshot` on `wallets/{uid}` and swaps out the previous unsubscribe via `replaceWalletUnsubAtom`.
 - `state/blackjackAtoms.ts`: `gameAtom` holds the whole game shape (`Game` in `game/blackjack/blackjackTypes.ts`), with derived read-only atoms per section and per seat. It is currently seeded with hardcoded mock data and not synced to Firestore. `HitButton` appends a hardcoded card to seat 3 as a placeholder.
-- `Hand` is an object keyed by card index (`{0: "HA", 1: "HQ"}`), not an array, because Firestore didn't preserve array order. Keep that shape when writing hand logic. Note the mock `dealer.hand` is still an array.
+- `Hand` is an object keyed by card index (`{0: "HA", 1: "HQ"}`), not an array, because Firestore didn't preserve array order. The new `game/` code goes back to `readonly CardName[]` (roadmap phase 3), so don't build on the object shape. The mock `dealer.hand` is still an array.
 - `Player.tsx` memoizes each card component so existing cards don't re-animate when a new card is added.
 
 ### Backend: the `aceface.firebase` repo
 
-The backend is being moved off Firebase, as of December 2026. The plan is Postgres plus a dealer hosted outside the browser that does the shuffling and runs the game. The new architecture isn't chosen yet. Until it is, treat everything below as the old setup and don't build new features on Firebase.
+The backend is being moved off Firebase, as of December 2026. The roadmap moves it to Cloudflare: D1 for storage and one Durable Object per table as the dealer, which shuffles and runs the game. Until that lands, treat everything below as the old setup and don't build new features on Firebase.
 
 Firestore rules, indexes and Cloud Functions live in a separate repo, `~/Code/aceface.firebase`. Deploy with `firebase deploy --only firestore` or `--only functions` from there.
 
-- Deployed functions: `createUserWallet` (auth `onCreate` trigger that writes `wallets/{uid}` with a balance of 1000) and a `createUser` callable.
+- `functions/src/index.ts` exports one function, `createUserWallet`: an auth `onCreate` trigger that writes `wallets/{uid}` with a balance of 1000. `callables.ts` also has a `createUser` callable, but `index.ts` doesn't export it, so a deploy from this source leaves it out.
 - `firestore/SCHEMA.md` is the current data model and matches this repo's `Game` type: a denormalized `games/{gameUid}` doc (rules, shoe summary, current round, seats 1-5, dealer) plus `rounds`, `hands`, `shoes` and `wallets/{userUid}` collections.
-- The dealer and game flow are designed but not implemented. `SCHEMA.md` has the trigger tables, and `firestore/StateDiagram.drawio.xml` has the full state machine (join/leave, wager countdown, deal order, yield, hit/stand/split/double, dealer reveal, payout).
+- The dealer and game flow are designed but not implemented. `SCHEMA.md` has the trigger tables, and `firestore/StateDiagram.drawio.xml` has the full state machine (join/leave, wager countdown, deal order, yield (which looks like the insurance window on an Ace upcard), hit/stand/split/double, dealer reveal, payout).
 
 The user's Obsidian vault folder `~/Documents/Personal/Blackjack/` is a scratchpad, not a source of truth. Its `Ideas.md` has a few product intentions: minimum $1 balance, display names only on hover, and a game manager that owns hands and passes actions down as callbacks.
 
