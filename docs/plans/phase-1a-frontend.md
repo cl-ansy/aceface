@@ -43,13 +43,14 @@ This one is big because a half-migrated app doesn't build. Do the moves as their
 - **Scripts.** `dev: cf dev`, `build: cf build`, `deploy: cf deploy`, `preview: cf build && vite preview`, and `typecheck: cf workers types && tsc -b`. A `verify` script runs `typecheck` for now. Commits 4 and 5 extend it, and both CI and Workers Builds call it.
 - **Firebase hosting.** Delete `firebase.json`, `.firebaserc` and `.github/workflows/firebase-hosting-merge.yml`.
 - **CI.** `.github/workflows/ci.yml` runs `pnpm run verify` and `pnpm run build`.
-- **First deploy.** `cf auth login`, then `pnpm run deploy` creates the `aceface` Worker on `workers.dev`. This needs your Cloudflare account. `cf` keeps its own login, separate from Wrangler's (**checked**, docs).
+- **You: first deploy.** From the worktree, run `! pnpm exec cf auth login`, then `! pnpm run deploy`, which creates the `aceface` Worker on `workers.dev`. Agents can't run either; the cloud guard hook denies both. `cf` keeps its own login, separate from Wrangler's (**checked**, docs).
 - Verify: `pnpm dev` and `pnpm preview` show the table, the H button still adds a card, and a reload on `/anything` serves the app. **Checked** in scratch: TypeScript 7.1.2 `tsc` passes with no errors before commit 4's stricter flags, `cf build` succeeds (1.14 MB JS, 320 KB gzipped, with a chunk-size warning), and `cf deploy --dry-run` reads 14 asset files and the Worker bundle. **Unchecked**: the dev server, HMR with R3F, the GLB loading in dev, and the Tailwind 4 output by eye.
 
 ### Commit 3: Workers Builds, production and previews
 
-- In the dashboard, connect `cl-ansy/aceface` to the `aceface` Worker. Production branch `main`, preview builds on. Build command `pnpm run verify`, deploy command `pnpm exec cf deploy`, Preview command `pnpm exec cf previews deploy`. The defaults are Wrangler's, so all three need setting (**checked**, Workers Builds configuration docs; `cf previews deploy` needs `cf` 1.0 or later). Each `cf` command builds the project itself, so the build command only runs checks. `cf previews deploy` builds with `isPreview` set, and `cf deploy` refuses preview build output, which is why the build isn't shared between them (**checked**, `cf` docs).
-- A red `verify` fails the build, so a broken `main` doesn't deploy. Branch protection on `main` is still worth turning on so PRs can't merge red.
+- **You:** in the Cloudflare dashboard (Workers & Pages, `aceface`, Settings, Build), connect `cl-ansy/aceface` to the `aceface` Worker. Production branch `main`, preview builds on. Build command `pnpm run verify`, deploy command `pnpm exec cf deploy`, Preview command `pnpm exec cf previews deploy`. The defaults are Wrangler's, so all three need setting (**checked**, Workers Builds configuration docs; `cf previews deploy` needs `cf` 1.0 or later). Each `cf` command builds the project itself, so the build command only runs checks. `cf previews deploy` builds with `isPreview` set, and `cf deploy` refuses preview build output, which is why the build isn't shared between them (**checked**, `cf` docs).
+- A red `verify` fails the build, so a broken `main` doesn't deploy.
+- **You:** turn on branch protection for `main` in the GitHub repo settings, requiring the CI check, so PRs can't merge red.
 - Repo changes are docs only. Update the README "Deploys" section and the deploy notes in `AGENTS.md`, including the dashboard settings above, since they don't live in the repo.
 - Verify: the PR's next push gets a preview URL comment, and merging the PR deploys production.
 
