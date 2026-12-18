@@ -36,23 +36,9 @@ One PR in eight commits. Guest play with Firebase removed. Next becomes Vite wit
 
 ## 2. Retire Firebase
 
-Runs once the phase 1 deploy is live. Nothing gets migrated: chips are play money, and players start fresh on the new backend.
+Runs once the phase 1 deploy is live. Nothing gets migrated: chips are play money, and players start fresh on the new backend. Delete the GitHub secret, the deploy service account and the web API key first, then turn off billing and shut the project down, since a shut-down project sits 30 days before it's gone. Archive `aceface.firebase`; nothing later needs it. Nearly every step is in the owner's accounts; the repo change is one docs commit.
 
-Clean up credentials first, then delete the project. A deleted Google Cloud project sits in a 30-day pending state before it's gone, so don't count on deletion alone to kill keys.
-
-- [ ] Secrets and keys:
-  - [ ] Delete the `FIREBASE_SERVICE_ACCOUNT_ACEFACE_49D4B` Actions secret from `cl-ansy/aceface`
-  - [ ] Check `cl-ansy/aceface.firebase` for Actions secrets and delete any
-  - [ ] Delete the keys, then the deploy service account itself, in the Google Cloud project's IAM (created by `firebase init hosting:github`)
-  - [ ] Delete or restrict the Firebase web API key under Google Cloud credentials. It's public by design and committed in `next.config.mjs`, but it shouldn't outlive the project.
-  - [ ] Delete the local `.env.development` with the Firebase test config
-  - [ ] Run `firebase logout` to remove the CLI token from this machine
-- [ ] Data and billing:
-  - [ ] Check Firebase Auth for real user accounts (emails) and decide whether anyone needs notice before deletion
-  - [ ] Unlink the billing account if the project was on the Blaze plan
-- [ ] Remove the `aceface.io` custom domain from Firebase Hosting (phase 1 moved the domain to the Worker)
-- [ ] Delete the Firebase functions, then the project
-- [ ] Archive the `aceface.firebase` repo
+- [ ] [Phase 2 plan](plans/phase-2-retire-firebase.md)
 
 ## 3. Blackjack rules
 
