@@ -14,8 +14,9 @@ pnpm dev         # cf dev (Vite with the Cloudflare plugin)
 pnpm build       # cf build, output in .cloudflare/output/
 pnpm preview     # cf build, then vite preview
 pnpm typecheck   # cf workers types, then tsc -b over the per-folder tsconfigs
-pnpm verify      # what CI runs before the build; typecheck for now
+pnpm lint        # oxlint with @cloudflare/oxlint-config and type-aware rules (oxlint.config.ts)
 pnpm format      # prettier --write over the repo (tailwind + classnames plugins)
+pnpm verify      # format:check, lint, typecheck: what CI and Workers Builds run
 ```
 
 There is no test runner or test suite yet. `.cloudflare/types/index.d.ts` is generated and gitignored, so run `pnpm typecheck` (not bare `tsc -b`) on a fresh checkout.
@@ -43,7 +44,7 @@ Source art (purchased CGTrader packs) lives in the private repo `~/Code/aceface-
 
 All meshes come from one GLB, `public/assets/models/Blackjack.glb` (~13 MB, preloaded). `InstanceProvider` loads it with drei `useGLTF` and wraps nodes in `<Merged>` for instanced rendering, exposing them via context. `MeshInstance name="..."` renders an instance by key.
 
-Card names are a suit letter plus a rank: suits `H S C D`, ranks `2-9 T J Q K A` (e.g. `HA`, `ST`, `DK`), matching `DECK` in `game/cards.ts`. The GLB nodes are numbered (`H1`..`H13`), and `InstanceProvider` maps them to these names (1 → A, 10 → T, 11-13 → J/Q/K). `Joker` is used as the shoe/card-back placeholder. Adding a mesh to the GLB means updating both the `GLTFResult` type and the instance map.
+Card names are a suit letter plus a rank: suits `H S C D`, ranks `2-9 T J Q K A` (e.g. `HA`, `ST`, `DK`), matching `DECK` in `game/cards.ts`. The GLB nodes are numbered (`H1`..`H13`), and `InstanceProvider` maps them to these names (1 → A, 10 → T, 11-13 → J/Q/K). `Joker` is used as the shoe/card-back placeholder. Adding a mesh to the GLB means adding it to the instance map, where `meshNode` throws if the GLB has no mesh by that name.
 
 ### Animation and the demand frameloop
 

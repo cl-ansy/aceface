@@ -1,9 +1,12 @@
 import { useEffect, useRef } from "react";
+import type { ComponentProps } from "react";
 import { invalidate, useFrame, useThree } from "@react-three/fiber";
 import { CameraControls } from "@react-three/drei";
 import CameraControlsPrimitive from "camera-controls";
 
-export default function TableControls(props: any) {
+export default function TableControls(
+  props: ComponentProps<typeof CameraControls>,
+) {
   const ref = useRef<CameraControlsPrimitive>(null);
 
   const camera = useThree((state) => state.camera);
@@ -15,8 +18,8 @@ export default function TableControls(props: any) {
     // currentCam?.lookInDirectionOf(0, -9.5, -1);
     // currentCam?.setOrbitPoint(0, 9.5, 1);
 
-    currentCam?.setPosition(0, 20, 4);
-    currentCam?.setTarget(0, -1, -4);
+    void currentCam?.setPosition(0, 20, 4);
+    void currentCam?.setTarget(0, -1, -4);
 
     if (currentCam) {
       currentCam.mouseButtons = {
@@ -39,7 +42,7 @@ export default function TableControls(props: any) {
     return () => {
       currentCam?.removeAllEventListeners();
     };
-  });
+  }, []);
 
   useFrame((_, delta) => ref.current?.update(delta));
 

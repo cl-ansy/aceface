@@ -1,8 +1,4 @@
-import {
-  degreesToRadians,
-  randomInRange,
-  toRenderPrecision,
-} from "@/lib/utils";
+import { degreesToRadians, randomInRange } from "@/lib/utils";
 import { TABLE_HEIGHT } from "@/lib/constants";
 
 export const getShoePosition = () => ({
@@ -14,29 +10,20 @@ export const getShoePosition = () => ({
 });
 
 export const getHandPositionBySeat = (seat: number) => {
-  let x, z;
-
   switch (seat) {
     case 1:
-      ((x = 4), (z = 0));
-      break;
+      return { x: 4, z: 0 };
     case 2:
-      ((x = 2), (z = 0.5));
-      break;
+      return { x: 2, z: 0.5 };
     case 3:
-      ((x = 0), (z = 1));
-      break;
+      return { x: 0, z: 1 };
     case 4:
-      ((x = -2), (z = 0.5));
-      break;
+      return { x: -2, z: 0.5 };
     case 5:
-      ((x = -4), (z = 0));
-      break;
+      return { x: -4, z: 0 };
     default:
-      ((x = 0), (z = 0));
+      return { x: 0, z: 0 };
   }
-
-  return { x, z };
 };
 
 export const getCardSpring = (height: number, seat: number) => {

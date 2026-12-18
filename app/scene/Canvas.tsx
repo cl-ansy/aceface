@@ -1,18 +1,5 @@
 import { Canvas as ThreeCanvas } from "@react-three/fiber";
-import { Grid, Stats } from "@react-three/drei";
-import { Perf } from "r3f-perf";
-
-function Helpers() {
-  return (
-    <>
-      <arrowHelper />
-      <axesHelper args={[50]} />
-      <gridHelper args={[2000, 40]} />
-      <Perf position="top-left" />
-      <Stats />
-    </>
-  );
-}
+import { Grid } from "@react-three/drei";
 
 function Ground() {
   const gridConfig = {
@@ -40,7 +27,6 @@ export default function Canvas({ children }: { children: React.ReactNode }) {
       >
         <Ground />
         {children}
-        {/* <Helpers /> */}
       </ThreeCanvas>
     </div>
   );

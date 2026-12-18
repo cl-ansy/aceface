@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import type { ReactNode } from "react";
 import { OrthographicCamera } from "@react-three/drei";
 
 export default function FloorCamera({ children }: { children?: ReactNode }) {

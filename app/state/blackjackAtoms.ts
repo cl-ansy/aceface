@@ -1,6 +1,4 @@
 import { atom } from "jotai";
-import { atomFamily } from "jotai/utils";
-import { focusAtom } from "jotai-optics";
 
 import type { Player } from "@/scene/blackjack/blackjackTypes";
 

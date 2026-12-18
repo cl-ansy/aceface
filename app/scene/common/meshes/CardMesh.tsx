@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { useSpring, SpringConfig } from "@react-spring/three";
+import type { SpringConfig } from "@react-spring/three";
+import { useSpring } from "@react-spring/three";
 
 import { MeshInstance } from "@/scene/common/meshes/gltf/InstanceProvider";
 
@@ -15,7 +16,7 @@ type CardSpringValues = {
 
 type CardSpring = {
   from: CardSpringValues;
-  to?: CardSpringValues | CardSpringValues[];
+  to?: CardSpringValues | Array<CardSpringValues>;
   config?: SpringConfig;
 };
 

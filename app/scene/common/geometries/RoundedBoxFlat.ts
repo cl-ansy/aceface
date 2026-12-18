@@ -10,9 +10,17 @@ export function RoundedBoxFlat(
 ) {
   let qu = q || 1; // qu: start quadrant regarding u, optional
   const pi = Math.PI;
-  let indices: number[] = [];
-  let positions: number[] = [];
-  let uvs: number[] = [];
+  const indices: Array<number> = [];
+  const positions: Array<number> = [];
+  const uvs: Array<number> = [];
+
+  const positionAt = (index: number) => {
+    const position = positions[index];
+    if (position === undefined) {
+      throw new Error(`RoundedBoxFlat: no position at ${index}`);
+    }
+    return position;
+  };
 
   makeFronts(s, 1, 0); // smoothness, front is 1, start index  center front
   makeFronts(s, -1, 4 * (s + 3) + 1); // smoothness, back is -1, start index center back
@@ -131,13 +139,13 @@ export function RoundedBoxFlat(
       u = qu / 4;
 
       for (let j = 0; j < s + 3; j++) {
-        xf = positions[pif + idx];
-        yf = positions[pif + idx + 1];
-        zf = positions[pif + idx + 2];
+        xf = positionAt(pif + idx);
+        yf = positionAt(pif + idx + 1);
+        zf = positionAt(pif + idx + 2);
 
-        xb = positions[pib + idx];
-        yb = positions[pib + idx + 1];
-        zb = positions[pib + idx + 2];
+        xb = positionAt(pib + idx);
+        yb = positionAt(pib + idx + 1);
+        zb = positionAt(pib + idx + 2);
 
         positions.push(xf, yf, zf, xb, yb, zb);
 

@@ -30,15 +30,17 @@ const MemoizedCard = memo(Card);
 export default function Player({ seat, playerAtom }: PlayerProps) {
   const player = useAtomValue(playerAtom);
 
-  if (!player || !player.hand) return null;
+  if (!player || !player.hand) {
+    return null;
+  }
 
   return (
     <>
-      {Object.keys(player.hand).map((cardNumber) => (
+      {Object.entries(player.hand).map(([cardNumber, name]) => (
         <MemoizedCard
           key={cardNumber}
           index={Number(cardNumber)}
-          name={player.hand[Number(cardNumber)]}
+          name={name}
           seat={seat}
         />
       ))}

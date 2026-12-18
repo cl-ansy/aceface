@@ -10,8 +10,10 @@
     "deploy": "cf deploy",
     "preview": "cf build && vite preview",
     "typecheck": "cf workers types && tsc -b",
-    "verify": "pnpm run typecheck",
-    "format": "prettier . --write"
+    "lint": "oxlint .",
+    "format": "prettier . --write",
+    "format:check": "prettier . --check",
+    "verify": "pnpm run format:check && pnpm run lint && pnpm run typecheck"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
@@ -30,9 +32,6 @@
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.0",
     "jotai": "^2.8.0",
-    "jotai-optics": "^0.3.2",
-    "optics-ts": "^2.4.1",
-    "r3f-perf": "^7.2.1",
     "react": "^18",
     "react-dom": "^18",
     "react-hook-form": "^7.51.3",
@@ -44,6 +43,7 @@
     "zod": "^3.23.4"
   },
   "devDependencies": {
+    "@cloudflare/oxlint-config": "^0.3.0",
     "@cloudflare/vite-plugin": "^2.1.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
@@ -52,11 +52,13 @@
     "@types/three": "~0.163.0",
     "@vitejs/plugin-react": "^6.3.1",
     "cf": "^1.1.0",
+    "oxlint": "^1.98.0",
     "prettier": "^3.10.3",
     "prettier-plugin-classnames": "^0.10.5",
     "prettier-plugin-merge": "^0.10.2",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "^4.3.5",
+    "tsrs": "7.1.0-rc.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.4"
   }

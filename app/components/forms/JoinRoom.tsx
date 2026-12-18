@@ -1,11 +1,11 @@
 import { useState } from "react";
 
+const handleSubmit = (e: React.SyntheticEvent) => {
+  e.nativeEvent.preventDefault();
+};
+
 export default function JoinRoom() {
   const [roomId, setRoomId] = useState("");
-
-  const handleSubmit = (e: React.SyntheticEvent) => {
-    e.nativeEvent.preventDefault();
-  };
 
   return (
     <form
