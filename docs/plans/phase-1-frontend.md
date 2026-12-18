@@ -43,7 +43,7 @@ This one is big because a half-migrated app doesn't build. Do the moves as their
 - **Scripts.** `dev: cf dev`, `build: cf build`, `deploy: cf deploy`, `preview: cf build && vite preview`, and `typecheck: cf workers types && tsc -b`. A `verify` script runs `typecheck` for now. Commits 4 and 5 extend it, and both CI and Workers Builds call it.
 - **Firebase hosting.** Delete `firebase.json`, `.firebaserc` and `.github/workflows/firebase-hosting-merge.yml`.
 - **CI.** `.github/workflows/ci.yml` runs `pnpm run verify` and `pnpm run build`.
-- **You: first deploy.** From the worktree, run `! pnpm exec cf auth login`, then `! pnpm run deploy`, which creates the `aceface` Worker on `workers.dev`. Agents can't run either; the cloud guard hook denies both. `cf` keeps its own login, separate from Wrangler's (**checked**, docs).
+- **You: first deploy.** From the worktree, run `! pnpm exec cf auth login`, then `! pnpm run deploy`, which creates the `aceface` Worker on `workers.dev`. Agents don't run either; the cloud guard hook would ask you first anyway. `cf` keeps its own login, separate from Wrangler's (**checked**, docs).
 - Verify: `pnpm dev` and `pnpm preview` show the table, the H button still adds a card, and a reload on `/anything` serves the app. **Checked** in scratch: TypeScript 7.1.2 `tsc` passes with no errors before commit 4's stricter flags, `cf build` succeeds (1.14 MB JS, 320 KB gzipped, with a chunk-size warning), and `cf deploy --dry-run` reads 14 asset files and the Worker bundle. **Unchecked**: the dev server, HMR with R3F, the GLB loading in dev, and the Tailwind 4 output by eye.
 
 ### Commit 3: Workers Builds, production and previews
