@@ -53,10 +53,13 @@
     },
     "events": [
       "insuranceOffered",
+      "handSettled",
       "insuranceClosed",
       "dealerPeeked",
       "holeCardRevealed",
-      "handSettled"
+      "handSettled",
+      "insuranceSettled",
+      "roundEnded"
     ]
   }
 }

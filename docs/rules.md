@@ -117,17 +117,17 @@ Each player's hand is announced in turn, and the player chooses to surrender, do
   - **H17**: draw until a hard 17 to 21 or a soft 18 to 21, so the dealer hits soft 17 ([NJ 2.12(b)(2)][nj-2.12]; [MA 12(b)(2)][ma]).
 - PA's chapter allows only S17 ([PA 633a.7(m)][pa-7]; its variations section, [633a.12][pa-12], covers only Blackjack Switch and hand-dealt games), and its layout must read "Dealer shall draw to 16 and stand on all 17s" ([PA 633a.2(b)(3)(iii)][pa-2]). The AceFace felt prints the same wording.
 - Wizard: hitting soft 17 costs the player 0.22% ([rule variations][woo-rules]).
-- **No live hands.** The dealer draws no more cards "if decisions have been made on all players' hands and the point count of the dealer's hand will have no effect on the outcome" ([NJ 2.12(c)][nj-2.12]; [PA 633a.7(n)][pa-7]; [MA 12(c)][ma]). AceFace reads a busted, surrendered, even-money or already-paid blackjack hand as one whose decision is made. So when no hand is left that the dealer's total could change, the dealer draws nothing. AceFace still reveals the hole card at that point, so every player sees the dealer's hand **(house decision)**.
+- **No live hands.** The dealer draws no more cards "if decisions have been made on all players' hands and the point count of the dealer's hand will have no effect on the outcome" ([NJ 2.12(c)][nj-2.12]; [PA 633a.7(n)][pa-7]; [MA 12(c)][ma]). AceFace reads a busted, surrendered, even-money or natural blackjack hand as one whose decision is made, since the dealer's total can't change its result. So when no hand is left that the dealer's total could change, the dealer draws nothing. AceFace still reveals the hole card at that point, so every player sees the dealer's hand **(house decision)**.
 - The texts don't spell out the case where every other hand is settled and one standing hand remains. The dealer's total affects that hand, so it isn't covered by the no-draw rule and the dealer draws ([NJ 2.12(c)][nj-2.12]; [PA 633a.7(n)][pa-7]; [MA 12(c)][ma]).
 
 ## 9. Settlement and payouts
 
 - A player's wager wins if the player has 21 or less and the dealer busts, if the player beats the dealer without either busting, or if a player blackjack meets a dealer 21 of three or more cards ([NJ 2.3(a)][nj-2.3]; [PA 633a.7(p)][pa-7]; [MA 3(a)][ma]).
 - A tie is "void" (NJ, MA) or is "returned to the player" (PA): a push ([NJ 2.3(b)][nj-2.3]; [PA 633a.7(q)][pa-7]; [MA 3(b)][ma]). A player blackjack against a dealer blackjack is a "stand off" ([NJ 2.7(b)][nj-2.7]; [MA 7(b)][ma]).
-- **A player who busts loses, even if the dealer busts later.** No text says it in one sentence, but every win condition requires the player to have 21 or less ([NJ 2.3(a)][nj-2.3]; [PA 633a.7(p)][pa-7]; [MA 3(a)][ma]), and the player's cards are settled when they bust.
+- **A player who busts loses, even if the dealer busts later.** No text says it in one sentence, but every win condition requires the player to have 21 or less ([NJ 2.3(a)][nj-2.3]; [PA 633a.7(p)][pa-7]; [MA 3(a)][ma]), and a hand that busts takes no further part in the round.
 - Winning bets pay 1 to 1, and a blackjack pays 3 to 2 ([NJ 2.3(e)][nj-2.3]; [PA 633a.13(a)][pa-13]; [MA 3(e)][ma]). NJ and MA also allow 6 to 5 ([NJ 2.3(e)][nj-2.3]; [MA 3(e)][ma]).
 - Insurance pays 2 to 1, and even money pays 1 to 1 (section 5). Surrender returns half the wager (section 7).
-- Settlement order: NJ and MA collect losing wagers and then pay winners ([NJ 2.3(e)][nj-2.3]; [MA 3(e)][ma]). PA lets the casino pick that order or the reverse ([PA 633a.7(r)][pa-7]). AceFace settles every hand at the end of the round, so the order doesn't change any balance **(house decision)**.
+- Settlement order: NJ and MA collect losing wagers and then pay winners ([NJ 2.3(e)][nj-2.3]; [MA 3(e)][ma]). PA lets the casino pick that order or the reverse ([PA 633a.7(r)][pa-7]). AceFace settles every hand at the end of the round, so the order doesn't change any balance. The one exception is even money, which settles the moment the player takes it, before the peek, as in PA ([PA 633a.8(e)][pa-8]). A blackjack, a bust, a surrender and insurance all settle at the end of the round, even where a casino would pay or collect earlier **(house decision)**.
 
 ### Outcomes
 
@@ -305,7 +305,7 @@ Scenarios live in `docs/scenarios/`, one JSON file each. Phase 4 writes a zod sc
 - `title`: what the scenario shows.
 - `rules`: overrides on top of `DEFAULT_TABLE_RULES`, applied to every variant.
 - `seats`: seat number to starting balance in cents. These players are seated before the first intent, and the table is waiting for the first bet.
-- `shoeTop`: the first cards in the shoe, in draw order. The loader appends the rest of `deckCount` decks in `DECK` order (`H2` to `HA`, then `S`, `C`, `D`), minus one copy of each card already in `shoeTop`. Every scenario gets a full, deterministic shoe. There's no burn card, so `shoeTop[0]` is the first card dealt. An explicit order beats an RNG seed, because a seed ties fixtures to one shuffle implementation and hides which cards come out.
+- `shoeTop`: the first cards in the shoe, in draw order. The loader appends the rest of `deckCount` decks in `DECK` order (`H2` to `HA`, then `S2` to `SA`, `C2` to `CA` and `D2` to `DA`), minus one copy of each card already in `shoeTop`. A `shoeTop` with more copies of a card than the decks hold is an invalid scenario. Every scenario gets a full, deterministic shoe. There's no burn card, so `shoeTop[0]` is the first card dealt. An explicit order beats an RNG seed, because a seed ties fixtures to one shuffle implementation and hides which cards come out.
 - `cutCardAt`: optional. The number of cards dealt before the cut card. Without it, it's `penetration × 52 × deckCount`, rounded down. The cut card comes out when a card is drawn after that many cards have been dealt.
 - `intents`: the intents in order. A variant may replace them with its own `intents`.
 - `variants`: an optional map from variant name to `{ rules, intents?, expect }`. A variant's `rules` go on top of the scenario's. Without variants, `expect` sits at the top level.
@@ -325,8 +325,8 @@ Intent names are provisional. Phase 4 can rename them in one pass.
 ### Expectations
 
 - `expect.dealer`: the dealer's cards in the last round.
-- `expect.hands`: every player hand in the last round, in play order (seat order, split hands in the order they were played), each with `seat`, `cards`, `result` and `netCents`. Results are those in section 9: `blackjack`, `win`, `push`, `lose`, `bust`, `surrender` and `evenMoney`. `netCents` counts the hand's whole stake, including a double.
-- `expect.insurance`: insurance net in cents by seat, in the last round, where insurance was taken.
+- `expect.hands`: every player hand in the last round, in play order (seat order, split hands in the order they were played), each with `seat`, `cards`, `result` and `netCents`. Results are those in section 9: `blackjack`, `win`, `push`, `lose`, `bust`, `surrender` and `evenMoney`. `netCents` counts the hand's whole stake, including a double. An even money hand is listed too, though it settled before the peek.
+- `expect.insurance`: insurance net in cents by seat, in the last round, where insurance was taken. Left out when nobody took insurance.
 - `expect.rounds`: used when earlier rounds matter. One `{ dealer, hands, insurance? }` per round, in order, in place of the three fields above.
 - `expect.balances`: each listed seat's balance after the last intent. A player who left is still listed, with what their wallet received.
 - `expect.seated`: optional, the seats still occupied after the last intent.
@@ -344,6 +344,29 @@ Provisional names, used by `expect.events`:
 - Turns: `turnStarted` each time a hand waits for a decision, then `handSplit`, `handDoubled`, `handSurrendered`, `handStood` or `handBusted`. A hand that reaches 21, or a split ace that can't act, emits `handStood` with no `turnStarted`.
 - Settlement: `handSettled` per hand, `insuranceSettled` per insurance bet, then `roundEnded`.
 - Shoe: `cutCardReached`, `shuffleNeeded`, `shoeShuffled`.
+
+### Event order
+
+The three second readers each had to guess at some of these, so they're fixed here **(house decision)**.
+
+- Players in `seats` are set up before the scenario starts and emit no `seatJoined`.
+- Missing a betting window emits nothing. A seat released on its third missed window emits `seatReleased` right after `betsLocked`.
+- A player who leaves before bets lock emits `seatLeft` only. The refund needs no event of its own. A player who leaves during their own turn emits `seatLeft`, then `handStood`.
+- `insuranceOffered` and `insuranceClosed` come once per window, not per seat. Taking or declining insurance emits nothing, except that taking even money emits that hand's `handSettled` at once.
+- The peek runs on every ace or ten-value up card, even when no hand is left that depends on it.
+- A dealer blackjack at the peek emits `dealerPeeked`, then `holeCardRevealed`, then settlement. No player hand gets a turn.
+- A natural blackjack takes no turn and emits no `turnStarted` or `handStood`.
+- `turnStarted` comes each time a hand waits for a decision, so again after a hit that leaves the hand under 21. A refused intent emits nothing and doesn't restart the turn timer.
+- A hit emits `cardDealt`, then `turnStarted`, `handStood` (at 21) or `handBusted`.
+- A double emits `handDoubled`, `cardDealt`, then `handStood` or `handBusted`.
+- A split emits `handSplit`, then `cardDealt` for the first hand, which carries on with its turn. Each later split hand gets `cardDealt` when its turn starts, then `turnStarted` if it can act. A split ace that can still be resplit can act, so it waits for a split or a stand.
+- `cutCardReached` comes just before the `cardDealt` of the first card behind the cut card.
+- `shuffleNeeded` comes when a card is needed from an empty shoe, and after `roundEnded` when the cut card came out. Each is answered by one `shuffle` intent and one `shoeShuffled`. A `shuffle` the reducer didn't ask for is refused with `wrongPhase`.
+- Settlement emits `handSettled` per hand in play order (skipping an even money hand, already settled), then `insuranceSettled` per insurance bet, then `roundEnded`.
+
+### Refusal order
+
+When more than one reason applies, the first in this list wins: `wrongPhase`, `notSeated`, `notYourTurn`, `notAllowed`, `betOutOfRange`, `insufficientBalance`. A double or split the table allows but the balance can't cover is `insufficientBalance`. An action from a seat whose hands are finished, while another hand is acting, is `notYourTurn`.
 
 Deal order with seats 1 and 2 betting is seat 1, seat 2, dealer up, seat 1, seat 2, dealer hole. Later cards go out in turn order. A split hand gets its second card when its turn starts, so each hand finishes before the next gets its second card.
 
