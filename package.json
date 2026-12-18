@@ -32,7 +32,7 @@
     "camera-controls": "^2.8.3",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.0",
-    "jotai": "^2.8.0",
+    "jotai": "^3.1.0",
     "react": "^18",
     "react-dom": "^18",
     "react-hook-form": "^7.51.3",

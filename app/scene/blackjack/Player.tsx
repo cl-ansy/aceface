@@ -5,11 +5,11 @@ import CardMesh from "@/scene/common/meshes/CardMesh";
 import { getCardSpring } from "@/lib/animations";
 
 import type { Atom } from "jotai";
-import type { Player } from "@/scene/blackjack/blackjackTypes";
+import type { Player } from "@game/protocol";
 
 type PlayerProps = {
   seat: number;
-  playerAtom: Atom<Player>;
+  playerAtom: Atom<Player | null>;
 };
 
 function Card({

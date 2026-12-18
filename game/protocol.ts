@@ -46,3 +46,10 @@ export type Game = {
   players: Players;
   dealer: Dealer;
 };
+
+// Phase 1 placeholders. Phase 4 replaces them with the reducer's real types.
+export type TableView = Game;
+
+export type TableIntent = { type: "hit" } | { type: "stand" };
+
+export type TableEvent = never;

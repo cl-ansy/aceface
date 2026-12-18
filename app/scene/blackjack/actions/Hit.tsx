@@ -1,32 +1,13 @@
-import { useAtom } from "jotai";
+import { useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
-import { gameAtom } from "@/state/blackjackAtoms";
-
-// import { DECK } from "@game/cards";
+import { sendIntentAtom } from "@/state/blackjackAtoms";
 
 export const HitButton = () => {
-  const [game, setGame] = useAtom(gameAtom);
-
-  const handleClick = () => {
-    const updatedGame = {
-      ...game,
-      players: {
-        ...game.players,
-        3: {
-          ...game.players[3],
-          hand: {
-            ...game.players[3].hand,
-            [Object.keys(game.players[3].hand).length]: "S3",
-          },
-        },
-      },
-    };
-    setGame(updatedGame);
-  };
+  const sendIntent = useSetAtom(sendIntentAtom);
 
   return (
-    <Button size="xs" onClick={handleClick}>
+    <Button size="xs" onClick={() => sendIntent({ type: "hit" })}>
       H
     </Button>
   );

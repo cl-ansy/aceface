@@ -53,9 +53,10 @@ The Canvas uses `frameloop="demand"`, so nothing re-renders unless invalidated. 
 
 ### State (Jotai)
 
-- One explicit store, `atomStore` in `state/store.ts`, provided by `state/AtomStoreProvider.tsx` in `main.tsx`. With SSR gone, the old cross-request reason is moot. Keep the explicit store anyway: phase 1 binds the table connection to it from outside React, and tests can give each case a fresh `createStore()`.
+- One explicit store, `atomStore` in `state/store.ts`, provided by `state/AtomStoreProvider.tsx` in `main.tsx`. With SSR gone, the old cross-request reason is moot. Keep the explicit store anyway: `main.tsx` binds the table connection to it from outside React, so Strict Mode's double effects can't double-subscribe, and tests can give each case a fresh `createStore()`.
 - `state/wallet.ts`: `balanceAtom`, in memory, starting at `STARTING_BALANCE` (1000, what the old `createUserWallet` granted). Nothing spends it until phase 4.
-- `state/blackjackAtoms.ts`: `gameAtom` holds the whole game shape (`Game` in `scene/blackjack/blackjackTypes.ts`), with derived read-only atoms per section and per seat. It is currently seeded with hardcoded mock data and not synced to Firestore. `HitButton` appends a hardcoded card to seat 3 as a placeholder.
+- The UI talks to the table only through a `TableConnection` (`connection/TableConnection.ts`): `send(intent)` returns nothing, and results arrive as messages, a `snapshot` first for every subscriber and `update`s after. `createTableConnection` picks the implementation from `VITE_TABLE_CONNECTION`; `local` (the default) is the only one until phase 7's `RemoteTable`. `LocalTable` holds the mock view and delivers on a microtask, so the UI never relies on synchronous results. Hit appends `S3` to seat 3 and Stand does nothing, as placeholders until phase 4's reducer.
+- `state/blackjackAtoms.ts`: `bindTableConnection` writes each message's view into `tableViewAtom` (`TableView`, today's `Game` shape in `game/protocol.ts`), with derived read-only atoms per section and per seat, null until the first snapshot. `sendIntentAtom` forwards an intent to the bound connection.
 - `Hand` is an object keyed by card index (`{0: "HA", 1: "HQ"}`), not an array, because Firestore didn't preserve array order. The new `game/` code goes back to `readonly CardName[]` (roadmap phase 4), so don't build on the object shape. The mock `dealer.hand` is still an array.
 - `Player.tsx` memoizes each card component so existing cards don't re-animate when a new card is added.
 

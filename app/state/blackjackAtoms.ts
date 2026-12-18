@@ -1,63 +1,45 @@
 import { atom } from "jotai";
+import type { Store } from "jotai";
 
-import type { Player } from "@/scene/blackjack/blackjackTypes";
+import type { TableIntent, TableView } from "@game/protocol";
 
-const initialGameData = {
-  type: "blackjack",
-  rules: {
-    deckCount: 6,
-    penetration: 0.65,
-  },
-  shoe: {
-    shoeUid: "",
-    remaining: 20,
-  },
-  round: {
-    roundUid: "",
-    status: "new",
-    turn: 1,
-  },
-  players: {
-    1: { hand: {} },
-    2: { hand: {} },
-    3: {
-      userUid: "asdf",
-      handUid: "",
-      displayName: "Wowza",
-      hand: {
-        0: "HA",
-        1: "HQ",
-      },
-    },
-    4: { hand: {} },
-    5: { hand: {} },
-  },
-  dealer: {
-    handUid: "",
-    hand: ["0", "SK"],
-  },
-};
+import type { TableConnection } from "@/connection/TableConnection";
 
-export const gameAtom = atom(initialGameData);
+export const tableViewAtom = atom<TableView | null>(null);
 
-export const gameUidAtom = atom("");
+const connectionAtom = atom<TableConnection | null>(null);
 
-export const rulesAtom = atom((get) => get(gameAtom).rules);
+export const sendIntentAtom = atom(null, (get, _set, intent: TableIntent) => {
+  get(connectionAtom)?.send(intent);
+});
 
-export const shoeAtom = atom((get) => get(gameAtom).shoe);
+export function bindTableConnection(
+  store: Store,
+  connection: TableConnection,
+): () => void {
+  store.set(connectionAtom, connection);
+  const unsubscribe = connection.subscribe((message) => {
+    store.set(tableViewAtom, message.view);
+  });
 
-export const roundAtom = atom((get) => get(gameAtom).round);
+  return () => {
+    unsubscribe();
+    store.set(connectionAtom, null);
+  };
+}
 
-export const playersAtom = atom((get) => get(gameAtom).players);
+export const rulesAtom = atom((get) => get(tableViewAtom)?.rules ?? null);
 
-export const playerOneAtom = atom((get) => get(playersAtom)[1]);
-export const playerTwoAtom = atom((get) => get(playersAtom)[2]);
-export const playerThreeAtom = atom<Player>((get) => get(playersAtom)[3]);
-export const playerFourAtom = atom((get) => get(playersAtom)[4]);
-export const playerFiveAtom = atom((get) => get(playersAtom)[5]);
+export const shoeAtom = atom((get) => get(tableViewAtom)?.shoe ?? null);
 
-// export const playerFamily = atomFamily((playerNum) =>
-//   atom((get) => get(playersAtom)[playerNum as keyof Players]),
-// );
+export const roundAtom = atom((get) => get(tableViewAtom)?.round ?? null);
 
-export const dealerAtom = atom((get) => get(gameAtom).dealer);
+export const playersAtom = atom((get) => get(tableViewAtom)?.players ?? null);
+
+export const playerOneAtom = atom((get) => get(playersAtom)?.[1] ?? null);
+export const playerTwoAtom = atom((get) => get(playersAtom)?.[2] ?? null);
+export const playerThreeAtom = atom((get) => get(playersAtom)?.[3] ?? null);
+export const playerFourAtom = atom((get) => get(playersAtom)?.[4] ?? null);
+export const playerFiveAtom = atom((get) => get(playersAtom)?.[5] ?? null);
+
+export const dealerAtom = atom((get) => get(tableViewAtom)?.dealer ?? null);
