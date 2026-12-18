@@ -46,16 +46,8 @@ Research and writing, no code. Write the real casino rules up in `docs/rules.md`
 
 - [x] [Phase 3 plan](plans/phase-3-rules.md)
 
-## 4. Evaluate and finish the state machine
+## 4. Build the state machine
 
-- [ ] Review `StateDiagram.drawio.xml` against `docs/rules.md`, `SCHEMA.md` (both in `aceface.firebase`) and the gameplay checklist below
-- [ ] Settle the known gaps:
-  - [ ] "Yield" looks like the insurance and even money window, not surrender. In the diagram it opens only on an Ace upcard, before the dealer checks for blackjack. Surrender isn't in the diagram at all.
-  - [ ] The diagram never peeks on a ten-value upcard
-  - [ ] The diagram has no dealer draw step. `More hands (false)` goes straight to `Calculate wagers`, and `Reveal dealer cards` only happens on the dealer blackjack branch.
-  - [ ] How bet limits and turn timeouts (auto-stand) play out
-  - [ ] A player who disconnects or leaves mid-hand with a bet out
-  - [ ] When to reshuffle once penetration is reached
 - [ ] Table rules are a `TableRules` config, not constants: the phase 3 defaults, with per-table overrides. A table's rules are set when it's created and live in its state, so they never change mid-round. Every rule decision in the reducer reads from them.
 - [ ] Reducer contract: `(state, intent) => { state, events }`, pure.
   - [ ] Events carry a sequence number (`cardDealt`, `holeCardRevealed`, `handSettled`, ...) and are what phase 6 animates
