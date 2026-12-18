@@ -50,6 +50,7 @@ Clean up credentials first, then delete the project. A deleted Google Cloud proj
 - [ ] Data and billing:
   - [ ] Check Firebase Auth for real user accounts (emails) and decide whether anyone needs notice before deletion
   - [ ] Unlink the billing account if the project was on the Blaze plan
+- [ ] Remove the `aceface.io` custom domain from Firebase Hosting (phase 1 moved the domain to the Worker)
 - [ ] Delete the Firebase functions, then the project
 - [ ] Archive the `aceface.firebase` repo
 

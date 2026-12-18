@@ -13,11 +13,11 @@ Every claim is marked **checked** (with what was read or run) or **unchecked**. 
 - Camera, controls, lighting and the debug `Ground` grid. Phase 5.
 - `RemoteTable`, auth, D1, Durable Objects and Workers-runtime tests. Phase 7.
 - Deleting the Firebase project, its keys and the Actions secret. Phase 2.
-- A client router and a custom domain.
+- A client router.
 
 ## Steps
 
-One PR, seven commits, each passing its own "Verify" line. Commit 1 still runs on Next and nothing deploys from it: there are no more Firebase deploys, and phase 0 already removed `firebase-tools` and the `deploy` script. Commit 2's first deploy runs by hand from the PR branch, which is safe because the new `workers.dev` site has no users yet. Connect Workers Builds (commit 3) once that Worker exists, so the rest of the PR gets preview builds and the merge is the first production build. None of this needs a second PR. Commits 4 to 6 only depend on commit 2, though 5 is simpler after 4. Each commit updates the `AGENTS.md` sections it invalidates. The roadmap has one box for the whole phase, checked in commit 7.
+One PR, eight commits, each passing its own "Verify" line. Commit 1 still runs on Next and nothing deploys from it: there are no more Firebase deploys, and phase 0 already removed `firebase-tools` and the `deploy` script. Commit 2's first deploy runs by hand from the PR branch, which is safe because the new `workers.dev` site has no users yet. Connect Workers Builds (commit 3) once that Worker exists, so the rest of the PR gets preview builds and the merge is the first production build. None of this needs a second PR. Commits 4 to 6 only depend on commit 2, though 5 is simpler after 4. Each commit updates the `AGENTS.md` sections it invalidates. The roadmap has one box for the whole phase, checked in commit 7.
 
 ### Commit 1: Guest play, Firebase out of the app code
 
@@ -53,6 +53,14 @@ This one is big because a half-migrated app doesn't build. Do the moves as their
 - **You:** turn on branch protection for `main` in the GitHub repo settings, requiring the CI check, so PRs can't merge red.
 - Repo changes are docs only. Update the README "Deploys" section and the deploy notes in `AGENTS.md`, including the dashboard settings above, since they don't live in the repo.
 - Verify: the PR's next push gets a preview URL comment, and merging the PR deploys production.
+
+### Commit 3b: `aceface.io` on the Worker
+
+`aceface.io` is a Cloudflare zone with two records for Firebase Hosting: an `A` record to `199.36.158.100` (DNS only) and a `hosting-site=aceface-49d4b` `TXT` record. Phase 2 deletes that site, so the domain moves to the Worker in this PR.
+
+- `cloudflare.config.ts` gets `domains: ["aceface.io"]`, a Workers Custom Domain serving production only. Setting `domains` turns the `workers.dev` default off, so `workersDev: true` keeps it, and `previewUrls` depends on it (**checked**, `cf/config` types). Domain settings apply on `cf deploy`, and Preview uploads leave them alone (**checked**, same).
+- **You:** before merging, in the Cloudflare dashboard (`aceface.io`, DNS, Records), delete both records: the `A` record for `aceface.io` (`199.36.158.100`) and the `hosting-site` `TXT` record. Cloudflare creates the Custom Domain's own DNS record and certificate when it attaches, so no new records are needed (**checked**, Custom Domains docs). The docs say a Custom Domain can't go on a hostname with a `CNAME` record and don't say whether an `A` record blocks it (**checked**), but the `A` record has to go either way, since it routes the name to Firebase. The `TXT` record doesn't conflict, but nothing reads it once the `A` record is gone. There's no `www` record, so `www.aceface.io` doesn't resolve today either. The site is down from the delete until that deploy finishes.
+- Verify: after the merge, `aceface.io` serves the app, and the Custom Domain shows under the Worker's Settings, Domains & Routes.
 
 ### Commit 4: Vite+, stricter types and type-aware lint
 
@@ -183,7 +191,7 @@ What's left:
 - `pnpm install --frozen-lockfile`, `pnpm run verify` and `pnpm run build` exit 0 locally, in CI and in Workers Builds.
 - `pnpm dev` and `pnpm preview` show the table with no console errors, the H button adds a card to seat 3 through `LocalTable`, the badge reads 1000, and there's no login UI.
 - `grep -rE 'firebase|from "next|"use client"' app game worker` finds nothing, and `package.json` lists no `next`, `firebase`, `wrangler`, `eslint` or `prettier`.
-- The production `workers.dev` URL serves the app, a reload on a deep path serves the app, and a PR gets a working preview URL.
+- `aceface.io` and the production `workers.dev` URL serve the app, a reload on a deep path serves the app, and a PR gets a working preview URL.
 - On a phone, pinch zoom works on the page and pinching the table moves the camera.
 - The phase 1 box in `docs/ROADMAP.md` is checked, and `AGENTS.md` describes the new layout and commands.
 
@@ -195,6 +203,7 @@ What's left:
 - Vite+: https://viteplus.dev/guide/migrate, `/guide/lint`, `/guide/check`, `/guide/fmt`, `/guide/test`
 - `@cloudflare/oxlint-config`: https://github.com/cloudflare/oxlint-config
 - SPA routing: https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/
+- Custom Domains: https://developers.cloudflare.com/workers/configuration/routing/custom-domains/
 - Workers Builds: https://developers.cloudflare.com/workers/ci-cd/builds/configuration/, `/build-branches/`, `/build-image/`, `/troubleshoot/`
 - Previews: https://developers.cloudflare.com/workers/previews/, `/custom-domains/`, `/compare-workflows/`
 - Limits: https://developers.cloudflare.com/workers/platform/limits/ (25 MiB per asset; the GLB is 13 MB)

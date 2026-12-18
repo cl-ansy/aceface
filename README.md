@@ -1,6 +1,6 @@
 ## Deploys
 
-The app is the `aceface` Worker, served from Workers Static Assets on its `workers.dev` URL. Workers Builds deploys it from GitHub: a merge to `main` deploys production, and every other branch gets a Preview with its own URL, posted on the PR. Nothing deploys from GitHub Actions.
+The app is the `aceface` Worker, served from Workers Static Assets on `aceface.io` (a Workers Custom Domain set in `cloudflare.config.ts`) and its `workers.dev` URL. Workers Builds deploys it from GitHub: a merge to `main` deploys production, and every other branch gets a Preview with its own URL, posted on the PR. Nothing deploys from GitHub Actions.
 
 The build settings live in the Cloudflare dashboard (Workers & Pages, `aceface`, Settings, Build), not in the repo:
 

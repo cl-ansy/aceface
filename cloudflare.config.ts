@@ -9,7 +9,9 @@ export default defineConfig({
     observability: {
       enabled: true,
     },
+    workersDev: true,
     previewUrls: true,
+    domains: ["aceface.io"],
     assets: {
       notFoundHandling: "single-page-application",
     },
