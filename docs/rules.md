@@ -115,7 +115,7 @@ Each player's hand is announced in turn, and the player chooses to surrender, do
 - The dealer draws to 17 under one of two options ([NJ 2.12(b)][nj-2.12]; [MA 12(b)][ma]):
   - **S17**: draw until a hard or soft 17 to 21, so the dealer stands on soft 17 ([NJ 2.12(b)(1)][nj-2.12]; [MA 12(b)(1)][ma]).
   - **H17**: draw until a hard 17 to 21 or a soft 18 to 21, so the dealer hits soft 17 ([NJ 2.12(b)(2)][nj-2.12]; [MA 12(b)(2)][ma]).
-- PA allows only S17 in the base game ([PA 633a.7(m)][pa-7]), and its layout must read "Dealer shall draw to 16 and stand on all 17s" ([PA 633a.2(b)(3)(iii)][pa-2]). The AceFace felt prints the same wording.
+- PA's chapter allows only S17 ([PA 633a.7(m)][pa-7]; its variations section, [633a.12][pa-12], covers only Blackjack Switch and hand-dealt games), and its layout must read "Dealer shall draw to 16 and stand on all 17s" ([PA 633a.2(b)(3)(iii)][pa-2]). The AceFace felt prints the same wording.
 - Wizard: hitting soft 17 costs the player 0.22% ([rule variations][woo-rules]).
 - **No live hands.** The dealer draws no more cards "if decisions have been made on all players' hands and the point count of the dealer's hand will have no effect on the outcome" ([NJ 2.12(c)][nj-2.12]; [PA 633a.7(n)][pa-7]; [MA 12(c)][ma]). AceFace reads a busted, surrendered, even-money or already-paid blackjack hand as one whose decision is made. So when no hand is left that the dealer's total could change, the dealer draws nothing. AceFace still reveals the hole card at that point, so every player sees the dealer's hand **(house decision)**.
 - The texts don't spell out the case where every other hand is settled and one standing hand remains. The dealer's total affects that hand, so it isn't covered by the no-draw rule and the dealer draws ([NJ 2.12(c)][nj-2.12]; [PA 633a.7(n)][pa-7]; [MA 12(c)][ma]).
@@ -159,6 +159,141 @@ Each costs or gives the player the amount Wizard of Odds lists ([rule variations
 - **Double for less.** Allowed by the "not in excess of" wording ([NJ 2.10(a)][nj-2.10]). Wizard's calculator doesn't model it. AceFace requires the full amount (section 12).
 - **More than one player on a box, multiple action, side bets, progressive wagers, five-card 21 bonuses.** All exist in the regulator texts ([NJ 2.13][nj-2.13]; [MA 13, 16 to 30][ma]) and are out of scope.
 
+## 11. Multiplayer rules
+
+A casino rules page assumes people sitting at a table. Most of what follows is about an online table, so most of it is a house decision.
+
+### Seats and order
+
+- A table has 7 seats, one per betting box on the felt (section 12). Seat 1 is first base, at the dealer's left (section 4).
+- Cards go out and players act in seat order, from the dealer's left clockwise ([NJ 2.6(e)][nj-2.6]; [PA 633a.7(f), (i)][pa-7]; [MA 6(d), (e)][ma]). A seat with no bet is skipped.
+- Within a seat, split hands play in the order they were made, each to completion before the next ([NJ 2.11(b)][nj-2.11]; [PA 633a.11(b)][pa-11]; [MA 11(b)][ma]). A hand made by a split, or a resplit, goes right after the hand it came from **(house decision)**.
+- A player bets on one box. NJ and MA allow more only when the casino permits ([NJ 2.14][nj-2.14]; [MA 14][ma]), and PA leaves the number to the casino ([PA 633a.6(f)][pa-6]). Whether one user may hold two seats, or play from two tabs, is a phase 7 decision.
+
+### Joining, sitting out and leaving
+
+- A player may sit down at any time, but is dealt in only from the next betting window. Nobody is dealt into a round already in progress **(house decision)**.
+- In the betting window a seated player bets, changes their bet, withdraws it, or sits out the round. Bets lock when the window closes, matching the rule that no wager is made, increased or withdrawn once the first card is dealt ([NJ 2.3(c)][nj-2.3]; [MA 3(c)][ma]).
+- A seated player who places no bet in 3 betting windows in a row loses the seat when the third window closes. Sitting out counts as no bet **(house decision)**.
+- A player who leaves before bets lock takes their bet back and frees the seat. A player who leaves or disconnects after bets lock keeps the round in play: their turns time out to stand, their insurance and even money time out to decline, and the result settles to their wallet. The seat frees when the round ends **(house decision)**.
+
+### Windows and timeouts
+
+Each window has a timer, and a timer that runs out picks the action that never costs the player more money **(house decision)**.
+
+- **Betting window.** It opens when a seated player places the first bet of the round and runs for `bettingWindowMs`. It closes early once every seated player has bet or sat out. If nobody bets, nothing is dealt and the table waits.
+- **Insurance window.** On an ace up card, one window opens for every seat at once, matching the rule that all insurance is placed before the hole card goes into the reader ([NJ 2.9(b)][nj-2.9]; [PA 633a.8(b)][pa-8]; [MA 9(b)][ma]). Each seat with a blackjack is offered even money, and each other seat is offered insurance. A seat that can't cover half its bet isn't offered insurance. The window closes once every offered seat has answered, or after `insuranceWindowMs`, and a seat that hasn't answered declines.
+- **Turns.** Each hand gets `turnTimeoutMs` for its next decision, reset after every card. When it runs out the hand stands.
+- A timer only counts for the window or turn it was started for. An expiry that arrives after its window has closed changes nothing. This matters for phase 4: the host's timers race the players' intents, and the reducer has to ignore a stale one instead of applying it to the next window.
+
+### Money
+
+- Money is integer cents. Bets are whole dollars **(house decision)**. Insurance is exactly half the bet (section 12), so with whole-dollar bets a blackjack payout and an insurance bet are always whole multiples of 50 cents, and no rounding rule is needed. The regulators' round-up to the next chip ([NJ 2.9(b)][nj-2.9]; [MA 9(b)][ma]) never applies.
+- A bet leaves the player's balance when it's placed and comes back if it's withdrawn. Double, split and insurance bets leave the balance when they're made. Settlement credits each hand's stake plus winnings. So a balance after settlement is the starting balance plus the net of every hand and insurance bet **(house decision)**.
+- A bet, double, split or insurance the balance can't cover is refused or isn't offered (section 12, double for less) **(house decision)**.
+
+### Rejected intents
+
+An intent the reducer can't apply is refused with a reason and changes nothing **(house decision)**. Provisional reasons, which phase 4 can rename:
+
+- `wrongPhase`: the action isn't open now, such as a bet after the lock or a hit during insurance.
+- `notYourTurn`: another hand is acting.
+- `notSeated` and `seatTaken`.
+- `notAllowed`: the table's rules forbid it, such as surrender after a hit, doubling on 18 under `nineToEleven`, or a fourth split hand when the table allows three.
+- `insufficientBalance`.
+- `betOutOfRange`: under the minimum or over the maximum.
+
+### Hidden information
+
+- The hole card never reaches a client before it's revealed. The peek runs on the server, and clients learn only the result (section 6) **(house decision)**.
+- The shoe order never reaches a client.
+
+## 12. Defaults and overrides
+
+### Defaults
+
+Every table starts from these. "Per table" rules can be overridden when the table is created, within the listed range. Fixed rules are constants in `game/`.
+
+| Rule                              | Default                                                                         | Per table                                             | Reason                                                                                                                                                                                                                                                                 |
+| --------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deck count                        | 6                                                                               | 1, 2, 4, 6 or 8                                       | A standard shoe game, and it keeps a later card counting trainer meaningful. Wizard puts 6 decks 0.02% better for the player than 8 ([rule variations][woo-rules]). Old `SCHEMA.md` used 2.                                                                            |
+| Penetration                       | 0.75                                                                            | 0.5 to 0.75                                           | The regulators put the cut card at least about a quarter in from the back ([NJ 2.5(d)][nj-2.5]; [PA 633a.5(d)][pa-5]; [MA 5(d)][ma]), so 0.75 is the most a casino deals. The old design used 0.65 (`SCHEMA.md`).                                                      |
+| Dealer on soft 17                 | Stands (S17)                                                                    | Yes                                                   | The only option in PA's chapter ([PA 633a.7(m)][pa-7]), and what the felt prints. H17 is the other regulated option ([NJ 2.12(b)(2)][nj-2.12]) and costs the player 0.22% ([rule variations][woo-rules]).                                                              |
+| Doubling                          | Any first two cards                                                             | Any two, 9 to 11, 10 to 11                            | All three regulators' standard rule ([NJ 2.10(a)][nj-2.10]; [PA 633a.10(a)][pa-10]; [MA 10(a)][ma]). 9 to 11 costs 0.09% and 10 to 11 costs 0.18% ([rule variations][woo-rules]). "9 to 11" means the hand's total is 9, 10 or 11, which no two-card soft hand can be. |
+| Double after split                | Allowed                                                                         | Yes                                                   | Allowed by all three ([NJ 2.10(a)][nj-2.10]; [PA 633a.10(a)][pa-10]; [MA 10(a)][ma]). Barring it costs 0.14% ([rule variations][woo-rules]).                                                                                                                           |
+| Split limit                       | 3 hands                                                                         | 2 or 3                                                | NJ and MA allow four hands only at tables of up to six boxes, and three at a seven-box table ([NJ 2.11(e)][nj-2.11]; [MA 11(e)][ma]). AceFace has seven. Four hands instead of three is worth 0.01% ([rule variations][woo-rules]).                                    |
+| Resplit aces                      | No                                                                              | Yes                                                   | A casino may bar it ([NJ 2.11(e)][nj-2.11]; [MA 11(e)][ma]) and often does ([basics][woo-basics]). Allowing it is worth +0.08% ([rule variations][woo-rules]). Only matters when the split limit is 3.                                                                 |
+| Hit split aces                    | No                                                                              | Yes                                                   | NJ and MA forbid it ([NJ 2.11(c)(2)][nj-2.11]; [MA 11(c)(2)][ma]). Worth +0.19% when allowed ([rule variations][woo-rules]).                                                                                                                                           |
+| Unlike ten-value split (K with Q) | Allowed                                                                         | Fixed                                                 | "Identical in value" covers it ([NJ 2.11(a)][nj-2.11]; [MA 11(a)][ma]), and PA's example is a king and a 10 ([PA 633a.11(a)][pa-11]). One fewer setting to test.                                                                                                       |
+| Surrender                         | Late                                                                            | None or late                                          | A casino option in all three (section 7). It's a real decision for players to learn, worth +0.07% against a ten ([rule variations][woo-rules]). Early surrender would need a second surrender window before the peek.                                                  |
+| Surrender on a split hand         | No                                                                              | Fixed                                                 | Surrender comes before any other decision (section 7).                                                                                                                                                                                                                 |
+| Insurance                         | Ace up, exactly half the bet, pays 2 to 1                                       | Fixed                                                 | The felt prints 2 to 1, and the regulators allow "not more than half" ([NJ 2.9(b)][nj-2.9]; [PA 633a.8(b)][pa-8]; [MA 9(b)][ma]). A fixed half keeps the UI to one button **(house decision)**.                                                                        |
+| Even money                        | Offered on a player blackjack against an ace, paid before the peek              | Fixed                                                 | A casino option in all three ([NJ 2.7(c)][nj-2.7]; [PA 633a.8(e)][pa-8]; [MA 7(c)][ma]), paid at once as in PA. It's the same bet as insurance on a blackjack.                                                                                                         |
+| Peek                              | Face-down hole card, peek on ace and ten-value up cards, after insurance closes | Fixed                                                 | PA's procedure ([PA 633a.7(f), (h)][pa-7]) and NJ's and MA's card reader option ([NJ 2.6(j)][nj-2.6]; [MA 6(i)][ma]). Phases 4 and 6 already plan around a hidden hole card and a flip on reveal.                                                                      |
+| Blackjack pays                    | 3 to 2                                                                          | Fixed                                                 | The felt says so, and PA's chapter has no other payout ([PA 633a.13(a)][pa-13]). 6 to 5 costs 1.39% ([rule variations][woo-rules]), and play money gives no reason to offer a worse game. Adding it later is one field.                                                |
+| Double for less                   | Not offered                                                                     | Fixed                                                 | Double and split need the full extra amount. If the balance can't cover it, the action isn't offered. This keeps the bet intents to one amount each **(house decision)**.                                                                                              |
+| Burn card                         | None                                                                            | Fixed                                                 | Section 2 **(house decision)**.                                                                                                                                                                                                                                        |
+| Bet limits                        | $1 min, $500 max                                                                | Within $1 to $10,000, whole dollars, min not over max | The old starting wallet is 1000 (`aceface.firebase/functions/src/triggers.ts`), `Ideas.md` wants play down to a $1 balance, and chip denominations run 1 to 50 (roadmap phase 5) **(house decision)**.                                                                 |
+| Betting window                    | 15 s from the first bet, or until every seated player has bet or sat out        | 5 to 60 s                                             | The old design used 10 s after the first bet (`SCHEMA.md`). 15 s is a guess at what's comfortable online **(house decision)**.                                                                                                                                         |
+| Insurance window                  | 10 s, then decline                                                              | 5 to 30 s                                             | The old "yield" countdown was 10 s (`StateDiagram.drawio.xml`) **(house decision)**.                                                                                                                                                                                   |
+| Turn timeout                      | 20 s per decision, then stand                                                   | 10 to 60 s                                            | Standing never costs the player more money **(house decision)**.                                                                                                                                                                                                       |
+| Seats                             | 7                                                                               | Fixed                                                 | One per betting box on the felt (below). Phase 6 adds slots for seats 6 and 7.                                                                                                                                                                                         |
+| Seat release                      | After 3 betting windows in a row without a bet                                  | Fixed                                                 | Section 11 **(house decision)**.                                                                                                                                                                                                                                       |
+
+### Seat count
+
+The felt is baked into the table's base color texture (`BlackJackTable_BaseColor` in `public/assets/models/Blackjack.glb`). The texture holds two mirrored halves of the felt, each with three full betting boxes and half of the centre box: 7 boxes. The felt also prints "Blackjack pays 3 to 2", "Dealer must draw to 16, and stand on all 17's" and "Insurance pays 2 to 1". The code has seats 1 to 5 today (`Players` in `src/game/blackjack/blackjackTypes.ts`, `getHandPositionBySeat` in `src/lib/animations.ts`).
+
+### House edge
+
+For the default rules, Wizard of Odds' house edge calculator gives **0.3392%** with perfect play and **0.3623%** with basic strategy and a cut card ([calculator][woo-calc]). The calculator's rule set: 6 decks, dealer stands on soft 17, double after split, double on any first two cards, resplit to 3 hands, no resplitting aces, no hitting split aces, player loses only the original bet against a dealer blackjack (the peek), late surrender, blackjack pays 3 to 2.
+
+The calculator is a lookup table in the page's own script, so the numbers are read from it rather than estimated. The perfect-play figure is `edgeTable[4][0][1][0][1][0][0][1][1] = 0.339159`, and the cut card figure adds the script's 6-deck adjustment of 0.0231. For comparison, splitting to 4 hands gives 0.3305% and 0.3536%.
+
+### `TableRules`
+
+Phase 4 owns the real type. This is the shape phase 3 hands over. Fixed rules aren't in it.
+
+```ts
+type TableRules = {
+  deckCount: 1 | 2 | 4 | 6 | 8;
+  penetration: number; // 0.5 to 0.75, share of the shoe dealt before the cut card
+  dealerHitsSoft17: boolean;
+  doubleOn: "anyTwo" | "nineToEleven" | "tenToEleven";
+  doubleAfterSplit: boolean;
+  maxSplitHands: 2 | 3;
+  resplitAces: boolean;
+  hitSplitAces: boolean;
+  surrender: "none" | "late";
+  minBetCents: number; // whole dollars, 100 to 1_000_000
+  maxBetCents: number; // whole dollars, at least minBetCents, at most 1_000_000
+  bettingWindowMs: number; // 5_000 to 60_000
+  insuranceWindowMs: number; // 5_000 to 30_000
+  turnTimeoutMs: number; // 10_000 to 60_000
+};
+
+const DEFAULT_TABLE_RULES: TableRules = {
+  deckCount: 6,
+  penetration: 0.75,
+  dealerHitsSoft17: false,
+  doubleOn: "anyTwo",
+  doubleAfterSplit: true,
+  maxSplitHands: 3,
+  resplitAces: false,
+  hitSplitAces: false,
+  surrender: "late",
+  minBetCents: 100,
+  maxBetCents: 50_000,
+  bettingWindowMs: 15_000,
+  insuranceWindowMs: 10_000,
+  turnTimeoutMs: 20_000,
+};
+```
+
+A table's config is `Partial<TableRules>` merged over `DEFAULT_TABLE_RULES`, validated once when the table is created against the ranges above, then frozen in table state for the life of the table. Rules never change mid-round.
+
+A small shoe with seven seats can run out mid-round. That's allowed: section 2's mid-round shuffle handles it, so no deck count is rejected for running short.
+
 ## Open questions
 
 - The official NJ text. The Division of Gaming Enforcement's regulations page returned a "page has been replaced" notice and then a 404, so the NJ citations rest on Cornell LII. As a cross-check, the MA text (read in full) has the same wording as every NJ passage quoted here. Recheck NJ against the official code when a link is found.
@@ -201,6 +336,7 @@ All read on December 18, 2026.
 [pa-9]: https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/058/chapter633a/s633a.9.html&d=
 [pa-10]: https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/058/chapter633a/s633a.10.html&d=
 [pa-11]: https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/058/chapter633a/s633a.11.html&d=
+[pa-12]: https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/058/chapter633a/s633a.12.html&d=
 [pa-13]: https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/058/chapter633a/s633a.13.html&d=
 [pa-14]: https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/058/chapter633a/s633a.14.html&d=
 [ma]: https://massgaming.com/wp-content/uploads/RULES-Blackjack-4-9-26.pdf
