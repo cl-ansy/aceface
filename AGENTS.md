@@ -20,7 +20,7 @@ pnpm format      # prettier --write over the repo (tailwind + classnames plugins
 
 There is no test runner or test suite yet. `.cloudflare/types/index.d.ts` is generated and gitignored, so run `pnpm typecheck` (not bare `tsc -b`) on a fresh checkout.
 
-Nothing deploys until the Workers deploy lands in roadmap phase 1. The Firebase Hosting workflow (`.github/workflows/firebase-hosting-merge.yml`) is disabled in GitHub, and there are no more Firebase deploys. Agents never deploy or touch a cloud account: after phase 1, deploys come from Workers Builds when a PR merges, and anything else on Cloudflare or Firebase is a **You:** step. A global hook asks the owner before `cf` deploys, logins and remote commands, the `deploy` script, and any `firebase`, `gcloud` or `wrangler` command.
+Deploys come from Workers Builds: a merge to `main` deploys production, and every PR branch gets a Preview URL. Its settings (build `pnpm run verify`, deploy `pnpm exec cf deploy`, preview `pnpm exec cf previews deploy`) live in the Cloudflare dashboard and are copied in the README's Deploys section, so change both together. The Firebase Hosting workflow is gone, and there are no more Firebase deploys. Agents never deploy or touch a cloud account: anything on Cloudflare or Firebase outside a merge is a **You:** step. A global hook asks the owner before `cf` deploys, logins and remote commands, the `deploy` script, and any `firebase`, `gcloud` or `wrangler` command.
 
 ## Architecture
 
