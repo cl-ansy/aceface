@@ -9,11 +9,12 @@ AceFace is a browser-based multiplayer casino game, currently a single 3D blackj
 ## Commands
 
 ```sh
-npm install
-npm run dev      # next dev
-npm run build    # next build
-npm run lint     # next lint (eslint-config-next)
-npm run format   # prettier --write over the repo (tailwind + classnames plugins)
+pnpm install
+pnpm dev         # next dev
+pnpm build       # next build
+pnpm lint        # next lint (eslint-config-next)
+pnpm typecheck   # tsc --noEmit, also run by CI on every PR and push to main
+pnpm format      # prettier --write over the repo (tailwind + classnames plugins)
 ```
 
 There is no test runner or test suite yet.

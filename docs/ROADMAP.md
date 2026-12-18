@@ -26,7 +26,7 @@ The private repo `aceface-assets` (`~/Code/aceface-assets`) holds the purchased 
 
 A known starting point before the migration moves files around. Switch to pnpm at the same resolved versions, pin Node 26, drop the Firebase deploy tooling, get `next dev` and `tsc --noEmit` working, and add a typecheck CI job. Stricter types wait for phase 1.
 
-- [ ] [Phase 0 plan](plans/phase-0-baseline.md)
+- [x] [Phase 0 plan](plans/phase-0-baseline.md)
 
 ## 1. Frontend first, working without a backend
 
