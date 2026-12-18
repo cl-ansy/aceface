@@ -4,7 +4,7 @@ This file provides guidance to coding agents working in this repository.
 
 ## Project
 
-AceFace is a browser-based multiplayer casino game, currently a single 3D blackjack table. A Vite + React SPA served from Cloudflare Workers Static Assets, React Three Fiber for rendering, Jotai for state. There is no backend or login yet: everyone plays as a guest. `docs/ROADMAP.md` is the plan of record (Next to Vite, the state machine, the frontend and model refresh). Implementation plans for individual phases or items go in `docs/plans/`. A plan lands as one PR. Split its buildable work into commit-sized sections under stable headings (`### Commit 1: ...`), each ending with a "Verify" line, and build it with `/work docs/plans/<plan>.md`. Split a plan into separate PRs (`### PR 1: ...`) only when CI/CD needs it, such as a setting that has to be on `main` before the next step can build. Start any step that needs the owner's account (a dashboard or console setting, a login, a manual deploy, creating or deleting a cloud resource, a remote D1 migration) with **You:**, and give the exact console path or `!` command; agents stop at those steps. Once a plan exists, replace that phase's roadmap section with a brief overview, a link to the plan and one checkbox; the detailed steps live in the plan. Check items off as they land. The project was paused partway through, and most gameplay (shoe, wagers, dealing, payouts) isn't built yet.
+AceFace is a browser-based multiplayer casino game, currently a single 3D blackjack table. A Vite + React SPA served from Cloudflare Workers Static Assets, React Three Fiber for rendering, Jotai for state. There is no backend or login yet: everyone plays as a guest. `docs/ROADMAP.md` is the plan of record. It groups work into initiatives, each a numbered run of phases, plus a backlog. The active initiative, Rebuild, runs from Next to Vite through the state machine, the backend and the frontend and model refresh, and "phase N" in these docs means a Rebuild phase. Implementation plans for individual phases or items go in `docs/plans/`, named as the roadmap says. A plan lands as one PR. Split its buildable work into commit-sized sections under stable headings (`### Commit 1: ...`), each ending with a "Verify" line, and build it with `/work docs/plans/<plan>.md`. Split a plan into separate PRs (`### PR 1: ...`) only when CI/CD needs it, such as a setting that has to be on `main` before the next step can build. Start any step that needs the owner's account (a dashboard or console setting, a login, a manual deploy, creating or deleting a cloud resource, a remote D1 migration) with **You:**, and give the exact console path or `!` command; agents stop at those steps. Once a plan exists, replace that phase's roadmap section with a brief overview, a link to the plan and one checkbox; the detailed steps live in the plan. Check items off as they land. The project was paused partway through, and most gameplay (shoe, wagers, dealing, payouts) isn't built yet.
 
 ## Commands
 
@@ -26,11 +26,13 @@ Production serves on `aceface.io` (a Workers Custom Domain in `cloudflare.config
 
 ## Architecture
 
+The repo is a single package, shaped like what `cf init` scaffolds for a Vite + React app, with the `cf` CLI, `@cloudflare/vite-plugin` v2 and a typed `cloudflare.config.ts` instead of Wrangler. The plugin expects the Worker and its config inside the Vite project, so don't split the repo into workspaces. `game/` becomes a workspace package only if something forces it.
+
 - `app/`: the React app. `app/main.tsx` is the entry, loaded by the root `index.html`. Path alias `@/*`.
 - `app/scene/`: the R3F scene. `oxlint.config.ts` turns off `react/no-unknown-property` here, since it flags R3F props such as `args`.
 - `app/connection/`: the `TableConnection` interface, `LocalTable` and the factory that picks one (see State below).
 - `game/`: game logic with no DOM, alias `@game/*`. `tsconfig.game.json` has no DOM libs and no `@/*`, so the typecheck rejects browser or app imports there, and `oxlint.config.ts` bans imports from `@/`, `app/` and `worker/`.
-- `worker/`: the Worker entry, a 404 stub until phase 7. `cloudflare.config.ts` configures the Worker and serves the app in SPA mode, and typechecks with `tsconfig.worker.json`.
+- `worker/`: the Worker entry, a 404 stub until phase 7 adds auth, the API and the table Durable Objects. `cloudflare.config.ts` configures the Worker and serves the app in SPA mode, and typechecks with `tsconfig.worker.json`.
 - Tailwind 4 through `@tailwindcss/vite`. The theme is the `@theme` block in `app/styles/globals.css`.
 
 ### Rendering pipeline

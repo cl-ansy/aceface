@@ -1,8 +1,14 @@
 # AceFace roadmap
 
-Each phase or large item gets its own implementation plan in `docs/plans/` before work starts. Once a plan exists, its section here shrinks to a brief overview and a link, with one checkbox for the whole phase, and the plan holds the detailed steps. A plan lands as one PR, with a commit per section, and splits into more PRs only when CI/CD needs it. Check items off here as they land.
+The roadmap is a list of initiatives. An initiative is a run of numbered phases toward one outcome, and one runs at a time. Each phase gets its own implementation plan in `docs/plans/` before work starts. Once a plan exists, its section here shrinks to a brief overview and a link, with one checkbox for the whole phase, and the plan holds the detailed steps. A plan lands as one PR, with a commit per section, and splits into more PRs only when CI/CD needs it. Check items off here as they land.
 
-## Order
+When every item in an initiative is checked, its section shrinks to one line under Done that links its plans. The next initiative comes from the Backlog. Its phases are numbered from 1, and its plan files are named `<initiative>-<n>-<topic>.md`, such as `lobby-1-table-list.md`. Rebuild's plans keep their `phase-<n>-` names.
+
+## Rebuild
+
+Take the paused Next and Firebase app to blackjack that plays online on Cloudflare. It's done when one table plays a full round end to end, first on `LocalTable` and then with anonymous players online.
+
+### Order
 
 Phases run in number order, with two that can overlap. Phase 3 is research with no code dependencies, so it can start any time, as long as it finishes before phase 4. Phase 5 can start any time after phase 1 and runs alongside the rest; its card build script comes first, because the phase 6 card layer needs it, and its asset pipeline lives in its own repo.
 
@@ -10,43 +16,31 @@ Phases run in number order, with two that can overlap. Phase 3 is research with 
 - The reducer from phase 4 is what makes `LocalTable` playable, and the phase 7 dealer reuses it unchanged. Phase 6 animates the events phase 4 produces, so by phase 7 the game is playable and animated locally.
 - Phase 8 comes after phases 4, 5 and 6, so the redesign lands on a working, animated game with fixed models.
 
-## Code layout
-
-This repo stays a single package, shaped like what `cf init` scaffolds for a Vite + React app. It follows Cloudflare's path for new projects: the `cf` CLI, `@cloudflare/vite-plugin` v2 and a typed `cloudflare.config.ts`, not Wrangler. The plugin expects the Worker and its config inside the Vite project, so splitting them into workspaces would fight it.
-
-- `app/` is the Vite + React client (replacing Next), moved from today's `src/`.
-- `worker/` holds the Worker: auth, API and the table Durable Objects. One `cloudflare.config.ts` at the root.
-- `game/` holds the pure reducer, types and card logic, shared by the client and the Worker through a path alias. It must not import from `app/` or `worker/`. Split it into a workspace package only if something forces it.
-
-The private repo `aceface-assets` (`~/Code/aceface-assets`) holds the purchased source art and will hold the scripts that build web-ready assets. This repo only gets the built output (card textures, KTX2, optimized GLBs).
-
-- [x] Create the private `aceface-assets` repo with the source art and license notes
-
-## 0. Baseline: pnpm, install and typecheck
+### 0. Baseline: pnpm, install and typecheck
 
 A known starting point before the migration moves files around. Switch to pnpm at the same resolved versions, pin Node 26, drop the Firebase deploy tooling, get `next dev` and `tsc --noEmit` working, and add a typecheck CI job. Stricter types wait for phase 1.
 
 - [x] [Phase 0 plan](plans/phase-0-baseline.md)
 
-## 1. Frontend first, working without a backend
+### 1. Frontend first, working without a backend
 
 One PR in eight commits. Guest play with Firebase removed. Next becomes Vite with `cf init`, plugin v2 and `cloudflare.config.ts`, with the `src/` to `app/` move and Tailwind 4. Workers Builds deploys production and previews with the `cf` commands, and `aceface.io` moves from Firebase Hosting to the Worker. Oxlint with Cloudflare's type-aware preset replaces ESLint, next to Prettier, `tsc` on TypeScript 7 and Vitest, each with its own config. Then the `TableConnection` interface with a `LocalTable` that keeps today's mock behavior until phase 4.
 
 - [x] [Phase 1 plan](plans/phase-1-frontend.md)
 
-## 2. Retire Firebase
+### 2. Retire Firebase
 
 Runs once the phase 1 deploy is live. Nothing gets migrated: chips are play money, and players start fresh on the new backend. Delete the GitHub secret, the deploy service account and the web API key first, then turn off billing and shut the project down, since a shut-down project sits 30 days before it's gone. Archive `aceface.firebase`; nothing later needs it. Nearly every step is in the owner's accounts; the repo change is one docs commit.
 
 - [x] [Phase 2 plan](plans/phase-2-retire-firebase.md)
 
-## 3. Blackjack rules
+### 3. Blackjack rules
 
 Research and writing, no code. Write the real casino rules up in `docs/rules.md` from regulator texts, pick the default table rules (7 seats, one per betting box on the felt), decide which ones a table can override, and turn them into scenario files that phase 4's tests run.
 
 - [x] [Phase 3 plan](plans/phase-3-rules.md)
 
-## 4. Build the state machine
+### 4. Build the state machine
 
 - [ ] Table rules are a `TableRules` config, not constants: the phase 3 defaults, with per-table overrides. A table's rules are set when it's created and live in its state, so they never change mid-round. Every rule decision in the reducer reads from them.
 - [ ] Reducer contract: `(state, intent) => { state, events }`, pure.
@@ -73,7 +67,7 @@ Research and writing, no code. Write the real casino rules up in `docs/rules.md`
   - [ ] Calculate winnings
   - [ ] Start a new round
 
-## 5. Models and scene
+### 5. Models and scene
 
 Textures are the problem, not polygon count: about 167 MB of GPU memory for card textures, and 53 materials. The pipeline lives in `aceface-assets`; this repo gets the built files and the rendering changes.
 
@@ -97,17 +91,17 @@ Textures are the problem, not polygon count: about 167 MB of GPU memory for card
   - [ ] Contact shadows under the cards
 - [ ] Remove the debug `Ground` grid from `Canvas.tsx`. It renders in production.
 
-## 6. Table animation
+### 6. Table animation
 
 Animation problems are part of why the project stalled, so this gets its own phase, with a fixed flow and tests.
 
-### Rules
+#### Rules
 
 - **Motion runs outside React.** React owns structure and state. It mounts the card layer once and never re-renders per card.
 - **No react-spring.** Choreographed moves (deal, flip, collect, chips) are timed tweens with a known duration and easing, so the queue knows when each one ends. Reactive motion (hover lift, camera follow) uses `maath`'s `easing.damp3`; drei already depends on `maath`.
 - Per-card random values, like the rotation jitter, are seeded from the card's id and created once.
 
-### Flow
+#### Flow
 
 1. **Events in.** `LocalTable` or the dealer sends each event with the new state. Joining mid-round sends only a snapshot, and cards are placed at rest with no animation.
 2. **Events become tracks.** A plain store outside React maps each event to tracks: card instance, waypoints (shoe, lift, seat slot), duration and start time. Deals are staggered so they land one at a time.
@@ -115,7 +109,7 @@ Animation problems are part of why the project stalled, so this gets its own pha
 4. **The HUD follows what's been shown.** Totals and action buttons read the state as of the last finished event (`displayedSeq`), not the newest one received, so "21" never shows before the card lands.
 5. **Instant mode.** It skips straight to rest when the tab is hidden, on reconnect, when the queue falls too far behind, or when the player prefers reduced motion.
 
-### Checklist
+#### Checklist
 
 - [ ] Remove react-spring and `getCardSpring` first
 - [ ] Then upgrade React 19, R3F v9, drei v10 and three, before any new rendering code. R3F v9 requires React 19 and moves the element types to `ThreeElements`. `@react-spring/three` v9 doesn't support React 19, which is why it goes first.
@@ -131,7 +125,7 @@ Animation problems are part of why the project stalled, so this gets its own pha
 - [ ] Unit tests for the queue and track timing with a fake clock: ordering, staggering, `displayedSeq` and instant mode
 - [ ] A dev page that replays scripted event sequences (a full round, a split, a dealer blackjack, a reconnect mid-deal) to tune timing by eye
 
-## 7. Backend
+### 7. Backend
 
 - [ ] **Hosting:** the same Worker serves the static assets and the API. Same origin means no CORS, and cookies work for auth.
 - [ ] **Storage:** D1 for users, wallets, a ledger and hand history, with migrations through `cf d1 migrations`. Pick Drizzle or raw SQL.
@@ -165,22 +159,25 @@ Animation problems are part of why the project stalled, so this gets its own pha
   - [ ] Tables are addressed by a stable name, so a future Floor object can refer to them
 - [ ] **Worker tests:** run Durable Object and D1 tests in the Workers runtime with `@cloudflare/vitest-plugin`, which a fresh `cf init` scaffolds as `cloudflareTest({ config: true })`. `@cloudflare/vitest-pool-workers` is deprecated and renamed to it. Seen in a scratch `cf init`, not yet in Cloudflare's docs, so confirm when writing the phase 7 plan. See "Notes for phase 7" in the phase 1 plan.
 
-## 8. Frontend refresh
+### 8. Frontend refresh
 
 - [ ] Overhaul the design and UI. Rework or replace the neobrutalism theme.
 - [ ] Show the table's rules in the UI
 - [ ] Keyboard shortcuts for the table actions
 - [ ] Improve branding: name, logo, favicon, domain. The felt texture and card back from phase 5 are branding surfaces too.
 
-## 9. What else
+### Across phases
 
-- [ ] Define the MVP: one table, a full round playable end to end, first on `LocalTable` and then with anonymous players online
 - [ ] Play money only: state that chips have no cash value, and never sell chips
 - [ ] Set a mobile performance budget: load time and frame rate on a mid-range phone
 - [ ] Observability: Workers logs, plus an error trail for failed table actions
 - [ ] Keep `AGENTS.md`, the README and this roadmap current as each phase lands
 
-### Later
+## Done
+
+Nothing yet. Rebuild is the first initiative.
+
+## Backlog
 
 - [ ] Lobby: a table list from D1, once there's a second table
 - [ ] A client router (React Router or TanStack Router), once there's a lobby
@@ -191,7 +188,7 @@ Animation problems are part of why the project stalled, so this gets its own pha
 - [ ] Custom draw animations
 - [ ] Card counting trainer
 
-## Stretch: walkable casino floor
+### Stretch: walkable casino floor
 
 - [ ] A Floor Durable Object per floor for avatar presence (about 10 position updates a second, smoothed on the client), pushing a summary of each table
 - [ ] The client opens table sockets for the two or three nearest tables and closes them when the player walks away
