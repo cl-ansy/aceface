@@ -42,30 +42,9 @@ Research and writing, no code. Write the real casino rules up in `docs/rules.md`
 
 ### 4. Build the state machine
 
-- [ ] Table rules are a `TableRules` config, not constants: the phase 3 defaults, with per-table overrides. A table's rules are set when it's created and live in its state, so they never change mid-round. Every rule decision in the reducer reads from them.
-- [ ] Reducer contract: `(state, intent) => { state, events }`, pure.
-  - [ ] Events carry a sequence number (`cardDealt`, `holeCardRevealed`, `handSettled`, ...) and are what phase 6 animates
-  - [ ] Randomness comes from the host: `LocalTable` or the Durable Object shuffles and passes the order in as an intent
-  - [ ] Time comes from the host: timeouts arrive as `timerExpired` intents, and the state exposes `nextDeadline`. The Durable Object sets its alarm from it, and `LocalTable` uses `setTimeout`.
-- [ ] Redaction: `game/` exports a view function and an event redactor for each viewer (a seat or a spectator). The hole card is `CardName | "hidden"` in the client types, and a `cardDealt` for it never carries the face. Both hosts use these.
-- [ ] Types:
-  - [ ] Card names are bare `string` today. Derive a `CardName` type (`${Suit}${Rank}`) from `SUITS`/`RANKS` declared `as const`.
-  - [ ] `Hand` becomes `readonly CardName[]`. The index-keyed object was a Firestore workaround.
-- [ ] Gameplay, each covered by tests built from the phase 3 scenarios:
-  - [ ] Join table
-  - [ ] Create and shuffle the shoe
-  - [ ] Place a wager
-  - [ ] Deal the round
-  - [ ] Dealer peek on Ace and ten-value upcards
-  - [ ] Insurance and even money
-  - [ ] Surrender
-  - [ ] Hit
-  - [ ] Stand
-  - [ ] Split
-  - [ ] Double
-  - [ ] Dealer plays out to 17
-  - [ ] Calculate winnings
-  - [ ] Start a new round
+One PR in thirteen commits. A pure reducer in `game/` plays blackjack from the phase 3 rules, with a validated `TableRules` frozen into table state, host-supplied time and shuffles, and numbered events. All 48 phase 3 scenarios run as tests. `game/` exports the per-viewer view and event redaction that keep the hole card and shoe order off the client. `LocalTable` runs the reducer with real timers and shuffles, and a bare HUD makes a round playable.
+
+- [ ] [Phase 4 plan](plans/phase-4-state-machine.md)
 
 ### 5. Models and scene
 
