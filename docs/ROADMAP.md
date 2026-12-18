@@ -1,6 +1,6 @@
 # AceFace roadmap
 
-Each phase or large item gets its own implementation plan in `docs/plans/` before work starts. Once a plan exists, its section here shrinks to a brief overview and a link, with one checkbox for the whole phase, and the plan holds the detailed steps. Check items off here as they land.
+Each phase or large item gets its own implementation plan in `docs/plans/` before work starts. Once a plan exists, its section here shrinks to a brief overview and a link, with one checkbox for the whole phase, and the plan holds the detailed steps. A plan lands as one PR, with a commit per section, and splits into more PRs only when CI/CD needs it. Check items off here as they land.
 
 ## Order
 
@@ -33,7 +33,7 @@ The private repo `aceface-assets` (`~/Code/aceface-assets`) holds the purchased 
 
 ### 1a. Frontend first, working without a backend
 
-Seven PRs, each leaving the app deployable. Guest play with Firebase removed. Next becomes Vite with `cf init`, plugin v2 and `cloudflare.config.ts`, with the `src/` to `app/` move and Tailwind 4. Workers Builds deploys production and previews with the `cf` commands. Vite+ replaces ESLint, Prettier and a standalone Vitest, with Cloudflare's type-aware lint preset and TypeScript 7. Then the `TableConnection` interface with a `LocalTable` that keeps today's mock behavior until phase 3.
+One PR in seven commits. Guest play with Firebase removed. Next becomes Vite with `cf init`, plugin v2 and `cloudflare.config.ts`, with the `src/` to `app/` move and Tailwind 4. Workers Builds deploys production and previews with the `cf` commands. Vite+ replaces ESLint, Prettier and a standalone Vitest, with Cloudflare's type-aware lint preset and TypeScript 7. Then the `TableConnection` interface with a `LocalTable` that keeps today's mock behavior until phase 3.
 
 - [ ] [Phase 1a plan](plans/phase-1a-frontend.md)
 
