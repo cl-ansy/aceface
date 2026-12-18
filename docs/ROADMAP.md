@@ -6,7 +6,7 @@ Each phase or large item gets its own implementation plan in `docs/plans/` befor
 
 Phases run in number order, with two that can overlap. Phase 3 is research with no code dependencies, so it can start any time, as long as it finishes before phase 4. Phase 5 can start any time after phase 1 and runs alongside the rest; its card build script comes first, because the phase 6 card layer needs it, and its asset pipeline lives in its own repo.
 
-- Phase 2 runs as soon as the phase 1 deploy is live. After that nothing uses Firebase, so there's no reason to keep the project, its keys or its sign-in trigger around.
+- Phase 2 ran as soon as the phase 1 deploy was live. After that nothing used Firebase, so there was no reason to keep the project, its keys or its sign-in trigger around.
 - The reducer from phase 4 is what makes `LocalTable` playable, and the phase 7 dealer reuses it unchanged. Phase 6 animates the events phase 4 produces, so by phase 7 the game is playable and animated locally.
 - Phase 8 comes after phases 4, 5 and 6, so the redesign lands on a working, animated game with fixed models.
 
@@ -38,7 +38,7 @@ One PR in eight commits. Guest play with Firebase removed. Next becomes Vite wit
 
 Runs once the phase 1 deploy is live. Nothing gets migrated: chips are play money, and players start fresh on the new backend. Delete the GitHub secret, the deploy service account and the web API key first, then turn off billing and shut the project down, since a shut-down project sits 30 days before it's gone. Archive `aceface.firebase`; nothing later needs it. Nearly every step is in the owner's accounts; the repo change is one docs commit.
 
-- [ ] [Phase 2 plan](plans/phase-2-retire-firebase.md)
+- [x] [Phase 2 plan](plans/phase-2-retire-firebase.md)
 
 ## 3. Blackjack rules
 
