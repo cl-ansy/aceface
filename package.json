@@ -8,8 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "format": "npx prettier . --write",
-    "deploy": "firebase deploy --only hosting --project aceface-49d4b --debug"
+    "format": "npx prettier . --write"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.3.4",
@@ -50,7 +49,6 @@
     "autoprefixer": "^10.0.1",
     "eslint": "^8",
     "eslint-config-next": "^14.2.2",
-    "firebase-tools": "13.7.4",
     "postcss": "^8",
     "prettier": "^3.2.5",
     "prettier-plugin-classnames": "^0.6.6",
