@@ -1,0 +1,144 @@
+import { DECK } from "../cards.ts";
+import type { CardName } from "../cards.ts";
+import type { SeatNumber, TableRules } from "./rules.ts";
+
+export type Hand = ReadonlyArray<CardName>;
+
+export type TimerName = "betting" | "insurance" | "turn";
+
+export type Deadline = {
+  /** The seq of the event that opened the window. */
+  readonly id: number;
+  readonly timer: TimerName;
+  readonly at: number;
+};
+
+export type Seat = {
+  readonly balanceCents: number;
+  /** The bet placed in the open betting window, already out of the balance. */
+  readonly betCents: number | null;
+  readonly satOut: boolean;
+  readonly missedWindows: number;
+};
+
+export const HAND_RESULTS = [
+  "blackjack",
+  "win",
+  "push",
+  "lose",
+  "bust",
+  "surrender",
+  "evenMoney",
+] as const;
+
+export type HandResult = (typeof HAND_RESULTS)[number];
+
+export type HandStatus =
+  | "waiting"
+  | "acting"
+  | "stood"
+  | "busted"
+  | "surrendered"
+  | "natural"
+  | "evenMoney";
+
+export type Settlement = {
+  readonly result: HandResult;
+  readonly netCents: number;
+};
+
+export type PlayerHand = {
+  /** Stable within the round. A split hand gets the next id. */
+  readonly id: number;
+  readonly seat: SeatNumber;
+  readonly cards: Hand;
+  /** A doubled hand holds the doubled amount. */
+  readonly betCents: number;
+  readonly fromSplit: boolean;
+  readonly doubled: boolean;
+  /** A hit or double waiting on its card, which a mid-round shuffle can delay. */
+  readonly drawPending: boolean;
+  readonly status: HandStatus;
+  readonly settlement: Settlement | null;
+};
+
+export type InsuranceAnswer = "pending" | "taken" | "declined";
+
+export type InsuranceOffer =
+  | {
+      readonly seat: SeatNumber;
+      readonly kind: "insurance";
+      readonly amountCents: number;
+      readonly answer: InsuranceAnswer;
+    }
+  | {
+      readonly seat: SeatNumber;
+      readonly kind: "evenMoney";
+      readonly answer: InsuranceAnswer;
+    };
+
+export type Round = {
+  readonly dealer: Hand;
+  readonly holeCardRevealed: boolean;
+  /** Play order: seat order, each split hand right after its source. */
+  readonly hands: ReadonlyArray<PlayerHand>;
+  readonly insurance: ReadonlyArray<InsuranceOffer>;
+  /** Seats whose player left mid-round. Their hands settle to the wallet. */
+  readonly departedSeats: ReadonlyArray<SeatNumber>;
+};
+
+/**
+ * `dealing` and `dealerPlay` only last while a mid-round shuffle is pending,
+ * since the reducer runs both through in the call that starts them.
+ */
+export type Phase =
+  "waiting" | "betting" | "dealing" | "insurance" | "playing" | "dealerPlay";
+
+export type Shoe = {
+  readonly cards: Hand;
+  readonly dealt: number;
+  readonly cutCardAt: number;
+  readonly cutCardReached: boolean;
+  /** Cards from earlier rounds of this shoe, for a mid-round shuffle. */
+  readonly discards: Hand;
+};
+
+export type TableState = {
+  readonly rules: TableRules;
+  /** The last event's seq. */
+  readonly seq: number;
+  readonly phase: Phase;
+  readonly seats: Readonly<Partial<Record<SeatNumber, Seat>>>;
+  readonly shoe: Shoe;
+  /** Cards the host must shuffle and send back as a `shuffle` intent. */
+  readonly pendingShuffle: Hand | null;
+  readonly round: Round | null;
+  readonly nextDeadline: Deadline | null;
+};
+
+export function fullShoe(deckCount: number): Hand {
+  return Array.from({ length: deckCount }, () => DECK).flat();
+}
+
+export function cutCardPosition(rules: TableRules): number {
+  return Math.floor(rules.penetration * DECK.length * rules.deckCount);
+}
+
+export function createTable(rules: TableRules): TableState {
+  return {
+    rules,
+    seq: 0,
+    phase: "waiting",
+    seats: {},
+    shoe: {
+      cards: [],
+      dealt: 0,
+      cutCardAt: cutCardPosition(rules),
+      cutCardReached: false,
+      discards: [],
+    },
+    pendingShuffle: fullShoe(rules.deckCount),
+    round: null,
+    nextDeadline: null,
+  };
+}

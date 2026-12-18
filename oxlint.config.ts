@@ -29,6 +29,32 @@ export default defineConfig({
             ],
           },
         ],
+        "no-restricted-globals": [
+          "error",
+          {
+            name: "Date",
+            message: "The reducer takes the time as an input: pass now.",
+          },
+          {
+            name: "crypto",
+            message: "Randomness comes from the host as a shuffle intent.",
+          },
+        ],
+        "no-restricted-properties": [
+          "error",
+          {
+            object: "Math",
+            property: "random",
+            message: "Randomness comes from the host as a shuffle intent.",
+          },
+        ],
+      },
+    },
+    {
+      files: ["game/**/*.test.ts", "game/**/testing/**"],
+      rules: {
+        "no-restricted-globals": "off",
+        "no-restricted-properties": "off",
       },
     },
   ],

@@ -1,7 +1,8 @@
 import { atom } from "jotai";
 import type { Store } from "jotai";
 
-import type { TableIntent, TableView } from "@game/protocol";
+import type { PlayerAction } from "@game/blackjack/intents";
+import type { TableView } from "@game/protocol";
 
 import type { TableConnection } from "@/connection/TableConnection";
 
@@ -9,8 +10,8 @@ export const tableViewAtom = atom<TableView | null>(null);
 
 const connectionAtom = atom<TableConnection | null>(null);
 
-export const sendIntentAtom = atom(null, (get, _set, intent: TableIntent) => {
-  get(connectionAtom)?.send(intent);
+export const sendIntentAtom = atom(null, (get, _set, action: PlayerAction) => {
+  get(connectionAtom)?.send(action);
 });
 
 export function bindTableConnection(

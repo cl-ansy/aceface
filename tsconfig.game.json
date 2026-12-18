@@ -4,5 +4,6 @@
     "lib": ["es2024"],
     "types": []
   },
-  "include": ["game"]
+  "include": ["game"],
+  "exclude": ["game/**/*.test.ts", "game/**/testing"]
 }

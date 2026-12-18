@@ -1,4 +1,5 @@
-import type { TableIntent, TableView } from "@game/protocol";
+import type { PlayerAction } from "@game/blackjack/intents";
+import type { TableView } from "@game/protocol";
 
 import type {
   TableConnection,
@@ -65,13 +66,8 @@ function applyHit(view: TableView): TableView {
   };
 }
 
-function applyIntent(view: TableView, intent: TableIntent): TableView {
-  switch (intent.type) {
-    case "hit":
-      return applyHit(view);
-    case "stand":
-      return view;
-  }
+function applyAction(view: TableView, action: PlayerAction): TableView {
+  return action.type === "hit" ? applyHit(view) : view;
 }
 
 export function createLocalTable(
@@ -82,12 +78,12 @@ export function createLocalTable(
   const listeners = new Set<TableListener>();
 
   return {
-    send(intent) {
+    send(action) {
       queueMicrotask(() => {
         if (isClosed) {
           return;
         }
-        const nextView = applyIntent(view, intent);
+        const nextView = applyAction(view, action);
         if (nextView === view) {
           return;
         }

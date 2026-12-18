@@ -47,9 +47,5 @@ export type Game = {
   dealer: Dealer;
 };
 
-// Phase 1 placeholders. Phase 4 replaces them with the reducer's real types.
+// Phase 1 placeholder. Phase 4 replaces it with the reducer's view.
 export type TableView = Game;
-
-export type TableIntent = { type: "hit" } | { type: "stand" };
-
-export type TableEvent = never;

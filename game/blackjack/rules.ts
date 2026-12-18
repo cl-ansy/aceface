@@ -1,11 +1,18 @@
 import { z } from "zod";
 
-export const SEAT_COUNT = 7;
+export const SEAT_NUMBERS = [1, 2, 3, 4, 5, 6, 7] as const;
+export const SEAT_COUNT = SEAT_NUMBERS.length;
 export const CENTS_PER_CREDIT = 100;
 export const BLACKJACK_PAYOUT = 1.5;
 export const INSURANCE_PAYOUT = 2;
 export const INSURANCE_SHARE_OF_BET = 0.5;
 export const MISSED_WINDOWS_BEFORE_RELEASE = 3;
+
+export type SeatNumber = (typeof SEAT_NUMBERS)[number];
+
+export function isSeatNumber(value: number): value is SeatNumber {
+  return Number.isInteger(value) && value >= 1 && value <= SEAT_COUNT;
+}
 
 const MIN_BET_LIMIT_CENTS = 100;
 const MAX_BET_LIMIT_CENTS = 1_000_000;
