@@ -1,0 +1,82 @@
+import { z } from "zod";
+
+export const SEAT_COUNT = 7;
+export const CENTS_PER_CREDIT = 100;
+export const BLACKJACK_PAYOUT = 1.5;
+export const INSURANCE_PAYOUT = 2;
+export const INSURANCE_SHARE_OF_BET = 0.5;
+export const MISSED_WINDOWS_BEFORE_RELEASE = 3;
+
+const MIN_BET_LIMIT_CENTS = 100;
+const MAX_BET_LIMIT_CENTS = 1_000_000;
+
+const betLimitCents = z
+  .number()
+  .int()
+  .min(MIN_BET_LIMIT_CENTS)
+  .max(MAX_BET_LIMIT_CENTS)
+  .multipleOf(CENTS_PER_CREDIT);
+
+const windowMs = (min: number, max: number) =>
+  z.number().int().min(min).max(max);
+
+// A plain object, not a .refine: refining turns it into a ZodEffects, which
+// has no .partial(), and the scenario schema needs .partial().
+export const tableRulesSchema = z
+  .object({
+    deckCount: z.union([
+      z.literal(1),
+      z.literal(2),
+      z.literal(4),
+      z.literal(6),
+      z.literal(8),
+    ]),
+    penetration: z.number().min(0.5).max(0.75),
+    dealerHitsSoft17: z.boolean(),
+    doubleOn: z.enum(["anyTwo", "nineToEleven", "tenToEleven"]),
+    doubleAfterSplit: z.boolean(),
+    maxSplitHands: z.union([z.literal(2), z.literal(3)]),
+    resplitAces: z.boolean(),
+    hitSplitAces: z.boolean(),
+    surrender: z.enum(["none", "late"]),
+    minBetCents: betLimitCents,
+    maxBetCents: betLimitCents,
+    bettingWindowMs: windowMs(5000, 60_000),
+    insuranceWindowMs: windowMs(5000, 30_000),
+    turnTimeoutMs: windowMs(10_000, 60_000),
+  })
+  .strict();
+
+export type TableRules = Readonly<z.infer<typeof tableRulesSchema>>;
+
+export const DEFAULT_TABLE_RULES: TableRules = {
+  deckCount: 6,
+  penetration: 0.75,
+  dealerHitsSoft17: false,
+  doubleOn: "anyTwo",
+  doubleAfterSplit: true,
+  maxSplitHands: 3,
+  resplitAces: false,
+  hitSplitAces: false,
+  surrender: "late",
+  minBetCents: 100,
+  maxBetCents: 50_000,
+  bettingWindowMs: 15_000,
+  insuranceWindowMs: 10_000,
+  turnTimeoutMs: 20_000,
+};
+
+export function createTableRules(
+  overrides: Partial<TableRules> = {},
+): TableRules {
+  const rules = tableRulesSchema.parse({
+    ...DEFAULT_TABLE_RULES,
+    ...overrides,
+  });
+  if (rules.minBetCents > rules.maxBetCents) {
+    throw new Error(
+      `minBetCents ${rules.minBetCents} is over maxBetCents ${rules.maxBetCents}`,
+    );
+  }
+  return rules;
+}
