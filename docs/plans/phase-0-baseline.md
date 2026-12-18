@@ -60,19 +60,20 @@ Each step ends in something you can run. Commit after each one if you want a cle
    ```
 
    `pnpm/action-setup` runs first so `setup-node` can find pnpm for its cache. With no `version` input it reads `packageManager` from `package.json`. **Checked**: latest releases are checkout v7.0.1, action-setup v6.1.1 and setup-node v7.2.0 (GitHub releases API), and their `action.yml` files document `packageManager` lookup, pnpm 12 support, `node-version-file` and `cache: pnpm`. **Unchecked**: the workflow itself. The first PR is its test.
+
 9. **Docs and roadmap.** In `AGENTS.md`, switch the Commands block to pnpm and add `pnpm typecheck`. Rewrite the README "Deploys" section, which still says pushes to `main` deploy: nothing deploys until phase 1. Check off the phase 0 box in `docs/ROADMAP.md`. Touches `AGENTS.md`, `README.md`, `docs/ROADMAP.md`.
 
 ## Roadmap mapping
 
-| Roadmap checkbox | Steps |
-| --- | --- |
-| Switch to pnpm (`pnpm import`, `packageManager`, delete `package-lock.json`) | 2 |
-| Declare undeclared packages | 5 |
-| Allow dependency install scripts in the workspace config | 4 |
-| `pnpm install`, `next dev` renders the table, `tsc --noEmit` passes | 4, 5, 7 |
-| Add a `typecheck` script | 6 |
-| CI workflow for typecheck on PRs and pushes to `main` | 1, 8 |
-| (Not a roadmap item) No Firebase deploys | 3 |
+| Roadmap checkbox                                                             | Steps   |
+| ---------------------------------------------------------------------------- | ------- |
+| Switch to pnpm (`pnpm import`, `packageManager`, delete `package-lock.json`) | 2       |
+| Declare undeclared packages                                                  | 5       |
+| Allow dependency install scripts in the workspace config                     | 4       |
+| `pnpm install`, `next dev` renders the table, `tsc --noEmit` passes          | 4, 5, 7 |
+| Add a `typecheck` script                                                     | 6       |
+| CI workflow for typecheck on PRs and pushes to `main`                        | 1, 8    |
+| (Not a roadmap item) No Firebase deploys                                     | 3       |
 
 ## Decisions
 

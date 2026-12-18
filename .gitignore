@@ -9,9 +9,8 @@
 # testing
 /coverage
 
-# next.js
-/.next/
-/out/
+# vite
+/dist/
 
 # production
 /build
@@ -29,10 +28,10 @@ yarn-error.log*
 .env*.local
 .env*.development
 
-# firebase
-.firebase
-firebase-debug.log*
-
 # typescript
 *.tsbuildinfo
-next-env.d.ts
+
+# cloudflare
+.cloudflare/
+.dev.vars*
+!.dev.vars.example

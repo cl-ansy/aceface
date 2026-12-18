@@ -93,28 +93,28 @@ Each section has to answer its questions with a source or a "house decision" tag
 
 Money is integer cents, so a 3 to 2 payout on a $5 bet (750 cents) needs no rounding. Bets are whole dollars. Then blackjack payouts and insurance are always whole multiples of 50 cents (house decision).
 
-| Rule | Recommended default | Per table? | Reason |
-| --- | --- | --- | --- |
-| Deck count | 6 | Yes: 1, 2, 4, 6 or 8 | A standard shoe game, and it keeps a trainer for counting cards (a later roadmap item) meaningful. Old `SCHEMA.md` used 2. Wizard puts 6 decks within 0.02% of 8 (rule-variations page, checked). |
-| Penetration | 0.75 | Yes: 0.5 to 0.85 | A common shoe game cut (unchecked). The old design used 0.65 (`SCHEMA.md`). |
-| Dealer on soft 17 | Stands (S17) | Yes | The felt says so (per the roadmap). H17 costs the player 0.22% (Wizard, checked) and is common, so tables should be able to use it. |
-| Doubling | Any first two cards | Yes: any two, 9 to 11, 10 to 11 | Wizard's baseline. NJ lets a casino restrict it to 9, 10 and 11 (2.10(a)(1), checked). |
-| Double after split | Allowed | Yes | Wizard's baseline. Barring it costs 0.14% (checked). |
-| Split limit | 4 hands | Yes: 2 to 4 | NJ caps a six-box table at four hands (2.11(e), checked). Wizard calls four the usual limit (checked). |
-| Resplit aces | No | Yes | NJ allows barring it (2.11(e), checked), and it's commonly barred (Wizard basics, checked). |
-| Hit split aces | No | Yes | One card per split ace is the NJ rule (2.11(c)(2), checked). Allowing draws is worth +0.19% (Wizard, checked). |
-| Unlike ten-value split (K with Q) | Allowed | Fixed | Wizard basics, checked. It's one fewer setting to test. |
-| Surrender | Late | Yes: none or late | It's a real decision for players to learn, worth +0.07% against a ten (Wizard, checked). Early surrender isn't offered. It only makes sense before the peek, and it would add a second surrender window to the state machine. |
-| Insurance | Offered on ace, exactly half the bet, pays 2 to 1 | Fixed | The felt prints 2 to 1. The rules allow "not more than half" (NJ 2.9(b), checked). A fixed half keeps the UI to one button, which I believe is how most online tables work (unchecked). |
-| Even money | Offered to a player blackjack against an ace | Fixed | NJ 2.7(c), checked. It's the same bet as insurance on a blackjack. |
-| Peek | Face-down hole card, peek on ace and ten-value upcards, after insurance closes | Fixed | The PA procedure (633a.7(h), checked) and Wizard's description (checked). Phases 4 and 6 already plan around a hidden hole card and a flip on reveal. No-hole-card play would change double and split settlement for one rare case. |
-| Blackjack pays | 3 to 2 | Fixed | The felt says so. 6 to 5 costs 1.39% (Wizard, checked), and play money gives no reason to offer a worse game. Adding it later is one field. |
-| Double for less | Not offered | Fixed | Double and split need the full extra amount. If the balance can't cover it, the action isn't offered. This is a house decision that keeps the bet intents simple. |
-| Bet limits | $1 min, $500 max | Yes, within $1 to $10,000 | The old starting wallet is 1000 (`aceface.firebase/functions/src/triggers.ts`, checked), and `Ideas.md` wants play down to a $1 balance (per `AGENTS.md`). Chip denominations run 1 to 50 (roadmap phase 5). |
-| Betting window | 15 s from the first bet, or until every seated player has bet or sat out | Yes | The old design used 10 s after the first bet (`SCHEMA.md`). 15 s is my read of what's comfortable online. |
-| Insurance window | 10 s, then decline | Yes | The old "yield" countdown was 10 s (`StateDiagram.drawio.xml`). |
-| Turn timeout | 20 s per hand, then stand | Yes | The roadmap already says auto-stand. Standing is the only action that never costs the player more money. |
-| Seats | 7 | Fixed | One per betting box on the felt. Code has 5 today, and phase 6 adds the slots. Can drop later if it feels cramped. |
+| Rule                              | Recommended default                                                            | Per table?                      | Reason                                                                                                                                                                                                                              |
+| --------------------------------- | ------------------------------------------------------------------------------ | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deck count                        | 6                                                                              | Yes: 1, 2, 4, 6 or 8            | A standard shoe game, and it keeps a trainer for counting cards (a later roadmap item) meaningful. Old `SCHEMA.md` used 2. Wizard puts 6 decks within 0.02% of 8 (rule-variations page, checked).                                   |
+| Penetration                       | 0.75                                                                           | Yes: 0.5 to 0.85                | A common shoe game cut (unchecked). The old design used 0.65 (`SCHEMA.md`).                                                                                                                                                         |
+| Dealer on soft 17                 | Stands (S17)                                                                   | Yes                             | The felt says so (per the roadmap). H17 costs the player 0.22% (Wizard, checked) and is common, so tables should be able to use it.                                                                                                 |
+| Doubling                          | Any first two cards                                                            | Yes: any two, 9 to 11, 10 to 11 | Wizard's baseline. NJ lets a casino restrict it to 9, 10 and 11 (2.10(a)(1), checked).                                                                                                                                              |
+| Double after split                | Allowed                                                                        | Yes                             | Wizard's baseline. Barring it costs 0.14% (checked).                                                                                                                                                                                |
+| Split limit                       | 4 hands                                                                        | Yes: 2 to 4                     | NJ caps a six-box table at four hands (2.11(e), checked). Wizard calls four the usual limit (checked).                                                                                                                              |
+| Resplit aces                      | No                                                                             | Yes                             | NJ allows barring it (2.11(e), checked), and it's commonly barred (Wizard basics, checked).                                                                                                                                         |
+| Hit split aces                    | No                                                                             | Yes                             | One card per split ace is the NJ rule (2.11(c)(2), checked). Allowing draws is worth +0.19% (Wizard, checked).                                                                                                                      |
+| Unlike ten-value split (K with Q) | Allowed                                                                        | Fixed                           | Wizard basics, checked. It's one fewer setting to test.                                                                                                                                                                             |
+| Surrender                         | Late                                                                           | Yes: none or late               | It's a real decision for players to learn, worth +0.07% against a ten (Wizard, checked). Early surrender isn't offered. It only makes sense before the peek, and it would add a second surrender window to the state machine.       |
+| Insurance                         | Offered on ace, exactly half the bet, pays 2 to 1                              | Fixed                           | The felt prints 2 to 1. The rules allow "not more than half" (NJ 2.9(b), checked). A fixed half keeps the UI to one button, which I believe is how most online tables work (unchecked).                                             |
+| Even money                        | Offered to a player blackjack against an ace                                   | Fixed                           | NJ 2.7(c), checked. It's the same bet as insurance on a blackjack.                                                                                                                                                                  |
+| Peek                              | Face-down hole card, peek on ace and ten-value upcards, after insurance closes | Fixed                           | The PA procedure (633a.7(h), checked) and Wizard's description (checked). Phases 4 and 6 already plan around a hidden hole card and a flip on reveal. No-hole-card play would change double and split settlement for one rare case. |
+| Blackjack pays                    | 3 to 2                                                                         | Fixed                           | The felt says so. 6 to 5 costs 1.39% (Wizard, checked), and play money gives no reason to offer a worse game. Adding it later is one field.                                                                                         |
+| Double for less                   | Not offered                                                                    | Fixed                           | Double and split need the full extra amount. If the balance can't cover it, the action isn't offered. This is a house decision that keeps the bet intents simple.                                                                   |
+| Bet limits                        | $1 min, $500 max                                                               | Yes, within $1 to $10,000       | The old starting wallet is 1000 (`aceface.firebase/functions/src/triggers.ts`, checked), and `Ideas.md` wants play down to a $1 balance (per `AGENTS.md`). Chip denominations run 1 to 50 (roadmap phase 5).                        |
+| Betting window                    | 15 s from the first bet, or until every seated player has bet or sat out       | Yes                             | The old design used 10 s after the first bet (`SCHEMA.md`). 15 s is my read of what's comfortable online.                                                                                                                           |
+| Insurance window                  | 10 s, then decline                                                             | Yes                             | The old "yield" countdown was 10 s (`StateDiagram.drawio.xml`).                                                                                                                                                                     |
+| Turn timeout                      | 20 s per hand, then stand                                                      | Yes                             | The roadmap already says auto-stand. Standing is the only action that never costs the player more money.                                                                                                                            |
+| Seats                             | 7                                                                              | Fixed                           | One per betting box on the felt. Code has 5 today, and phase 6 adds the slots. Can drop later if it feels cramped.                                                                                                                  |
 
 ### `TableRules` sketch
 
@@ -123,7 +123,7 @@ Phase 4 owns the real type. This is the shape phase 3 hands over. Fixed rules ar
 ```ts
 type TableRules = {
   deckCount: 1 | 2 | 4 | 6 | 8;
-  penetration: number;              // 0.5 to 0.85, share of the shoe dealt before the cut card
+  penetration: number; // 0.5 to 0.85, share of the shoe dealt before the cut card
   dealerHitsSoft17: boolean;
   doubleOn: "anyTwo" | "nineToEleven" | "tenToEleven";
   doubleAfterSplit: boolean;
@@ -131,8 +131,8 @@ type TableRules = {
   resplitAces: boolean;
   hitSplitAces: boolean;
   surrender: "none" | "late";
-  minBetCents: number;              // whole dollars, 100 to 1_000_000
-  maxBetCents: number;              // at least minBetCents
+  minBetCents: number; // whole dollars, 100 to 1_000_000
+  maxBetCents: number; // at least minBetCents
   bettingWindowMs: number;
   insuranceWindowMs: number;
   turnTimeoutMs: number;
@@ -181,18 +181,45 @@ The player has 18 and the dealer has A-6. The ace offers insurance, the player d
       "rules": { "dealerHitsSoft17": false },
       "expect": {
         "dealer": ["HA", "D6"],
-        "hands": [{ "seat": 1, "cards": ["ST", "C8"], "result": "win", "netCents": 1000 }],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["ST", "C8"],
+            "result": "win",
+            "netCents": 1000
+          }
+        ],
         "balances": { "1": 101000 },
-        "events": ["cardDealt", "insuranceOffered", "dealerPeeked", "holeCardRevealed", "handSettled"]
+        "events": [
+          "cardDealt",
+          "insuranceOffered",
+          "dealerPeeked",
+          "holeCardRevealed",
+          "handSettled"
+        ]
       }
     },
     "H17": {
       "rules": { "dealerHitsSoft17": true },
       "expect": {
         "dealer": ["HA", "D6", "S4"],
-        "hands": [{ "seat": 1, "cards": ["ST", "C8"], "result": "lose", "netCents": -1000 }],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["ST", "C8"],
+            "result": "lose",
+            "netCents": -1000
+          }
+        ],
         "balances": { "1": 99000 },
-        "events": ["cardDealt", "insuranceOffered", "dealerPeeked", "holeCardRevealed", "cardDealt", "handSettled"]
+        "events": [
+          "cardDealt",
+          "insuranceOffered",
+          "dealerPeeked",
+          "holeCardRevealed",
+          "cardDealt",
+          "handSettled"
+        ]
       }
     }
   }
@@ -221,7 +248,15 @@ Each ace gets one card. Ace-ten after a split is 21, not a blackjack, so it pays
       { "seat": 1, "cards": ["DA", "HA"], "result": "lose", "netCents": -1000 }
     ],
     "balances": { "1": 100000 },
-    "events": ["cardDealt", "handSplit", "cardDealt", "cardDealt", "holeCardRevealed", "cardDealt", "handSettled"]
+    "events": [
+      "cardDealt",
+      "handSplit",
+      "cardDealt",
+      "cardDealt",
+      "holeCardRevealed",
+      "cardDealt",
+      "handSettled"
+    ]
   }
 }
 ```
@@ -247,11 +282,21 @@ Seat 1 has 19 and takes insurance. Seat 2 has a blackjack and takes even money. 
     "dealer": ["HA", "HK"],
     "hands": [
       { "seat": 1, "cards": ["ST", "D9"], "result": "lose", "netCents": -1000 },
-      { "seat": 2, "cards": ["SA", "CK"], "result": "evenMoney", "netCents": 1000 }
+      {
+        "seat": 2,
+        "cards": ["SA", "CK"],
+        "result": "evenMoney",
+        "netCents": 1000
+      }
     ],
     "insurance": { "1": 1000 },
     "balances": { "1": 100000, "2": 101000 },
-    "events": ["insuranceOffered", "dealerPeeked", "holeCardRevealed", "handSettled"]
+    "events": [
+      "insuranceOffered",
+      "dealerPeeked",
+      "holeCardRevealed",
+      "handSettled"
+    ]
   }
 }
 ```
@@ -298,9 +343,9 @@ Each scenario is also a path through the machine. If phase 4 can't trace a scena
 
 Each roadmap checkbox closes when its check passes.
 
-| Roadmap item | Done when |
-| --- | --- |
-| Research the rules into `docs/rules.md` with sources | Sections 1 to 11 answer every question in the outline. Every rule statement has a citation or a "house decision" tag, and the Sources list has read dates. |
-| Pick the default table rules, and check the seat count | Section 12 lists every rule in the decisions table with a default and a reason, the house edge for the default set is recorded, and the felt's seat count is confirmed. |
-| Decide which rules a table can override | Section 12 marks each rule as per-table or fixed, with ranges, and includes the `TableRules` shape. |
-| Turn the rules into test scenarios | Every scenario in the list exists in `docs/scenarios/` and parses as JSON, rule-sensitive ones have one variant per setting, and a second reader has re-derived every expected result. |
+| Roadmap item                                           | Done when                                                                                                                                                                              |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Research the rules into `docs/rules.md` with sources   | Sections 1 to 11 answer every question in the outline. Every rule statement has a citation or a "house decision" tag, and the Sources list has read dates.                             |
+| Pick the default table rules, and check the seat count | Section 12 lists every rule in the decisions table with a default and a reason, the house edge for the default set is recorded, and the felt's seat count is confirmed.                |
+| Decide which rules a table can override                | Section 12 marks each rule as per-table or fixed, with ranges, and includes the `TableRules` shape.                                                                                    |
+| Turn the rules into test scenarios                     | Every scenario in the list exists in `docs/scenarios/` and parses as JSON, rule-sensitive ones have one variant per setting, and a second reader has re-derived every expected result. |

@@ -30,9 +30,9 @@ A known starting point before the migration moves files around. Switch to pnpm a
 
 ## 1. Frontend first, working without a backend
 
-One PR in seven commits. Guest play with Firebase removed. Next becomes Vite with `cf init`, plugin v2 and `cloudflare.config.ts`, with the `src/` to `app/` move and Tailwind 4. Workers Builds deploys production and previews with the `cf` commands. Vite+ replaces ESLint, Prettier and a standalone Vitest, with Cloudflare's type-aware lint preset and TypeScript 7. Then the `TableConnection` interface with a `LocalTable` that keeps today's mock behavior until phase 4.
+One PR in eight commits. Guest play with Firebase removed. Next becomes Vite with `cf init`, plugin v2 and `cloudflare.config.ts`, with the `src/` to `app/` move and Tailwind 4. Workers Builds deploys production and previews with the `cf` commands, and `aceface.io` moves from Firebase Hosting to the Worker. Oxlint with Cloudflare's type-aware preset replaces ESLint, next to Prettier, `tsc` on TypeScript 7 and Vitest, each with its own config. Then the `TableConnection` interface with a `LocalTable` that keeps today's mock behavior until phase 4.
 
-- [ ] [Phase 1 plan](plans/phase-1-frontend.md)
+- [x] [Phase 1 plan](plans/phase-1-frontend.md)
 
 ## 2. Retire Firebase
 
@@ -50,6 +50,7 @@ Clean up credentials first, then delete the project. A deleted Google Cloud proj
 - [ ] Data and billing:
   - [ ] Check Firebase Auth for real user accounts (emails) and decide whether anyone needs notice before deletion
   - [ ] Unlink the billing account if the project was on the Blaze plan
+- [ ] Remove the `aceface.io` custom domain from Firebase Hosting (phase 1 moved the domain to the Worker)
 - [ ] Delete the Firebase functions, then the project
 - [ ] Archive the `aceface.firebase` repo
 
