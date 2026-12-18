@@ -48,27 +48,9 @@ One PR in thirteen commits. A pure reducer in `game/` plays blackjack from the p
 
 ### 5. Models and scene
 
-Textures are the problem, not polygon count: about 167 MB of GPU memory for card textures, and 53 materials. The pipeline lives in `aceface-assets`; this repo gets the built files and the rendering changes.
+Two repos. `aceface-assets` gets a scripted pipeline: a card build that cuts the 52 faces and the back from the tykryk sheets into per-card KTX2 files (first, since phase 6's card layer needs it), the table rebuilt from the 4096 maps as KTX2 with one single-sided material and the dealer rule painted off the felt, and the bar stool and chips. This repo drops the Editorial cards, renders the new ones through the existing `Merged` path until phase 6, self-hosts the KTX2 transcoder, places a stool at each of the seven betting boxes, fixes the camera and controls, and adds image-based lighting and shadows.
 
-- [ ] **Card build script, first.** The phase 6 card layer depends on it. Build the 52 faces and the back from the tykryk sheets: PNG output first, KTX2 once the pipeline has `toktx`. The SVG set can't ship, because its origin is unknown. If it's an atlas, pad the cells so they don't bleed at low mips.
-- [ ] **Replace the current cards** in the shipped GLB. They're the Editorial-licensed pack, which allows no modification and no use in a product.
-- [ ] Table: build from the original 4096 PBR maps in the YuriBarinov pack (AO, roughness and metalness included)
-  - [ ] Resize the maps to a power of two
-  - [ ] Convert them to KTX2
-  - [ ] Switch to a single-sided `MeshStandardMaterial`
-- [ ] Decide on a custom felt texture with AceFace branding. The felt gets little texture space in the current layout. Today's felt prints the rules (3 to 2, insurance 2 to 1, stands on all 17s), which goes wrong once tables have their own rules. Either keep the rule text off the baked felt, or draw it from the table's config.
-- [ ] Bring in the bar stool for the seats and the chips (1/5/10/25/50) for wagers, from the separate objects in `BlackJack_OBJ.obj`
-- [ ] Script the pipeline with `gltf-transform` plus `toktx`. Use Blender only if the table's geometry needs fixes.
-- [ ] Fix cameras and controls:
-  - [ ] `TableControls` resets the camera on every render (its effect has no deps)
-  - [ ] It aims at y = -1, below the table at 9.5
-  - [ ] It calls `update()` alongside drei's own call, and `removeAllEventListeners()` strips drei's listeners
-  - [ ] `near={0.01}` wastes depth precision, so cards stacked 0.01 apart will z-fight. Use about 0.5.
-- [ ] Fix lighting. Today there's one straight-down directional light and no environment, so PBR materials render flat and dark.
-  - [ ] Image-based lighting: drei `Environment` with Lightformers or a self-hosted HDR
-  - [ ] A key light with shadows
-  - [ ] Contact shadows under the cards
-- [ ] Remove the debug `Ground` grid from `Canvas.tsx`. It renders in production.
+- [ ] [Phase 5 plan](plans/phase-5-models.md)
 
 ### 6. Table animation
 
