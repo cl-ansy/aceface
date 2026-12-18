@@ -22,13 +22,14 @@ pnpm verify      # format:check, lint, typecheck, test: what CI and Workers Buil
 
 Tests import from `vitest` and run in Node; the Cloudflare plugin is skipped under Vitest. `.cloudflare/types/index.d.ts` is generated and gitignored, so run `pnpm typecheck` (not bare `tsc -b`) on a fresh checkout.
 
-Deploys come from Workers Builds: a merge to `main` deploys production, and every PR branch gets a Preview URL. Its settings (build `pnpm run verify`, deploy `pnpm exec cf deploy`, preview `pnpm exec cf previews deploy`) live in the Cloudflare dashboard and are copied in the README's Deploys section, so change both together. The Firebase Hosting workflow is gone, and there are no more Firebase deploys. Agents never deploy or touch a cloud account: anything on Cloudflare or Firebase outside a merge is a **You:** step. A global hook asks the owner before `cf` deploys, logins and remote commands, the `deploy` script, and any `firebase`, `gcloud` or `wrangler` command.
+Production serves on `aceface.io` (a Workers Custom Domain in `cloudflare.config.ts`) and the Worker's `workers.dev` URL. Deploys come from Workers Builds: a merge to `main` deploys production, and every PR branch gets a Preview URL. Its settings (build `pnpm run verify`, deploy `pnpm exec cf deploy`, preview `pnpm exec cf previews deploy`) live in the Cloudflare dashboard and are copied in the README's Deploys section, so change both together. The Firebase Hosting workflow is gone, and there are no more Firebase deploys. Agents never deploy or touch a cloud account: anything on Cloudflare or Firebase outside a merge is a **You:** step. A global hook asks the owner before `cf` deploys, logins and remote commands, the `deploy` script, and any `firebase`, `gcloud` or `wrangler` command.
 
 ## Architecture
 
 - `app/`: the React app. `app/main.tsx` is the entry, loaded by the root `index.html`. Path alias `@/*`.
-- `app/scene/`: the R3F scene.
-- `game/`: game logic with no DOM, alias `@game/*`. `tsconfig.game.json` has no DOM libs and no `@/*`, so the typecheck rejects browser or app imports there.
+- `app/scene/`: the R3F scene. `oxlint.config.ts` turns off `react/no-unknown-property` here, since it flags R3F props such as `args`.
+- `app/connection/`: the `TableConnection` interface, `LocalTable` and the factory that picks one (see State below).
+- `game/`: game logic with no DOM, alias `@game/*`. `tsconfig.game.json` has no DOM libs and no `@/*`, so the typecheck rejects browser or app imports there, and `oxlint.config.ts` bans imports from `@/`, `app/` and `worker/`.
 - `worker/`: the Worker entry, a 404 stub until phase 7. `cloudflare.config.ts` configures the Worker and serves the app in SPA mode, and typechecks with `tsconfig.worker.json`.
 - Tailwind 4 through `@tailwindcss/vite`. The theme is the `@theme` block in `app/styles/globals.css`.
 
@@ -74,4 +75,4 @@ The user's Obsidian vault folder `~/Documents/Personal/Blackjack/` is a scratchp
 
 ### UI components
 
-`components/ui/` are shadcn-style Radix wrappers styled with a neobrutalism theme (https://neobrutalism-components.vercel.app/docs). Forms use react-hook-form + zod. Nothing imports SVGs as components; add `vite-plugin-svgr` when something does.
+`components/ui/` are shadcn-style Radix wrappers (`import * as` allowed here by `oxlint.config.ts`) styled with a neobrutalism theme (https://neobrutalism-components.vercel.app/docs). Forms use react-hook-form + zod. Nothing imports SVGs as components; add `vite-plugin-svgr` when something does.
