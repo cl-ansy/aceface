@@ -1,4 +1,4 @@
-# Phase 1a plan: frontend on Vite and Workers, no backend
+# Phase 1 plan: frontend on Vite and Workers, no backend
 
 ## Goal
 
@@ -8,11 +8,11 @@ Every claim is marked **checked** (with what was read or run) or **unchecked**. 
 
 ## Out of scope
 
-- The reducer, game state, redaction, `CardName` and the `Hand` array change. Phase 3.
-- React 19, R3F v9, drei v10, and removing react-spring. Phase 4.
+- The reducer, game state, redaction, `CardName` and the `Hand` array change. Phase 4.
+- React 19, R3F v9, drei v10, and removing react-spring. Phase 6.
 - Camera, controls, lighting and the debug `Ground` grid. Phase 5.
-- `RemoteTable`, auth, D1, Durable Objects and Workers-runtime tests. Phase 1b.
-- Deleting the Firebase project, its keys and the Actions secret. Phase 7.
+- `RemoteTable`, auth, D1, Durable Objects and Workers-runtime tests. Phase 7.
+- Deleting the Firebase project, its keys and the Actions secret. Phase 2.
 - A client router and a custom domain.
 
 ## Steps
@@ -70,20 +70,20 @@ This one is big because a half-migrated app doesn't build. Do the moves as their
 
 ### Commit 6: `TableConnection` and `LocalTable`
 
-- `game/protocol.ts` holds the 1a placeholder types below. `TableView` is today's `Game` type, moved from `app/scene/blackjack/blackjackTypes.ts` along with its parts.
-- `app/connection/TableConnection.ts` (the interface), `LocalTable.ts`, `createTableConnection.ts` (reads `import.meta.env.VITE_TABLE_CONNECTION`, defaults to `local`, throws on anything else in 1a), and `app/vite-env.d.ts` typing that variable.
+- `game/protocol.ts` holds the phase 1 placeholder types below. `TableView` is today's `Game` type, moved from `app/scene/blackjack/blackjackTypes.ts` along with its parts.
+- `app/connection/TableConnection.ts` (the interface), `LocalTable.ts`, `createTableConnection.ts` (reads `import.meta.env.VITE_TABLE_CONNECTION`, defaults to `local`, throws on anything else in phase 1), and `app/vite-env.d.ts` typing that variable.
 - `app/state/blackjackAtoms.ts`: `gameAtom` becomes `tableViewAtom`, written by a `bindTableConnection(store, connection)` that `main.tsx` calls once before rendering, outside React so Strict Mode's double effects don't double-subscribe. The per-seat atoms read from it. A `sendIntentAtom` holds the send. Jotai 3 is out and accepts React 18 (**checked**, npm peer deps). This commit rewrites the atoms anyway, so read its changelog and move to it here unless something breaks (**unchecked** what changed).
 - `Hit.tsx` sends `{ type: "hit" }`, and `LocalTable` appends `S3` to seat 3, which is today's behavior. `Stand.tsx` sends `{ type: "stand" }`, a no-op as today.
 - Tests: the first message is a snapshot, a hit produces an update with the extra card, delivery is async, unsubscribe stops delivery, and the factory picks `local` by default and throws on an unknown value (`vi.stubEnv`).
 
 ### Commit 7: Docs sweep
 
-Rewrite `AGENTS.md` Commands and Architecture for `app/`, `app/scene/`, `game/`, `worker/`, the connection and the `cf` and `vp` commands, delete its Firebase setup section, and check off the 1a box in the roadmap.
+Rewrite `AGENTS.md` Commands and Architecture for `app/`, `app/scene/`, `game/`, `worker/`, the connection and the `cf` and `vp` commands, delete its Firebase setup section, and check off the phase 1 box in the roadmap.
 
 ## `TableConnection`
 
 ```ts
-// game/protocol.ts: placeholders until phase 3 defines real ones
+// game/protocol.ts: placeholders until phase 4 defines real ones
 export type TableView = Game; // today's mock shape
 export type TableIntent = { type: "hit" } | { type: "stand" };
 export type TableEvent = never;
@@ -100,16 +100,16 @@ export interface TableConnection {
 }
 ```
 
-- **Snapshot first.** Every new subscriber gets a `snapshot`, and 1b's `RemoteTable` sends another after a reconnect. Phase 4 places snapshot cards at rest and animates `update` events, so the split is already in the type.
+- **Snapshot first.** Every new subscriber gets a `snapshot`, and phase 7's `RemoteTable` sends another after a reconnect. Phase 6 places snapshot cards at rest and animates `update` events, so the split is already in the type.
 - **`send` returns nothing.** Results arrive as messages. A WebSocket can't answer synchronously, so `LocalTable` delivers on a microtask and the UI never learns to expect otherwise.
 - **Intents carry no actor.** The host adds it. `LocalTable` uses its local seat, and the Worker uses the session, which is where the roadmap puts actor validation.
-- **The view is already for this viewer.** In phase 3, `LocalTable` runs `reduce(state, intent)`, then passes the state and events through the redaction functions before emitting. The shuffle, the `setTimeout` on `nextDeadline` and the reducer all stay inside `LocalTable`, so none of them touch this interface.
-- **`TableEvent = never`** so nothing builds on an event shape before phase 3 picks one.
-- **No connection status yet.** Nothing in 1a would show it. 1b can add a `status` field without breaking callers.
+- **The view is already for this viewer.** In phase 4, `LocalTable` runs `reduce(state, intent)`, then passes the state and events through the redaction functions before emitting. The shuffle, the `setTimeout` on `nextDeadline` and the reducer all stay inside `LocalTable`, so none of them touch this interface.
+- **`TableEvent = never`** so nothing builds on an event shape before phase 4 picks one.
+- **No connection status yet.** Nothing in phase 1 would show it. Phase 7 can add a `status` field without breaking callers.
 
 ## Scope mapping
 
-The roadmap now has one box for 1a. This maps the scope it summarizes to commits.
+The roadmap now has one box for phase 1. This maps the scope it summarizes to commits.
 
 | Scope item | Commit |
 | --- | --- |
@@ -132,19 +132,19 @@ The roadmap now has one box for 1a. This maps the scope it summarizes to commits
 - **Adopt Vite+ in commit 4, replacing ESLint, typescript-eslint, Prettier and a standalone Vitest.** Cloudflare's `cf init` scaffold uses it for format, lint, typecheck and tests (**checked**, a fresh `cf init` in scratch). It answers the three questions this plan had:
   - Type-aware rules: `@cloudflare/oxlint-config` turns on `no-floating-promises`, `no-misused-promises`, `no-explicit-any` and the five `no-unsafe-*` rules, plus `no-unsafe-type-assertion` and `switch-exhaustiveness-check` (**checked**, read the preset, and the run found real hits for several). React hooks rules come through the `react` plugin, including `exhaustive-deps` (**checked**, read the nkzw preset it extends).
   - Typechecking: `vp check` runs it through `tsrs`, a Rust port of the TypeScript 7 compiler, and it respects the per-folder tsconfigs (**checked**, Vite+ docs, and a `window` reference in `game/` failed it). This is what removes the TypeScript pin.
-  - Tests: `vp test` is Vitest 5.1.2 and ran the `game/` test (**checked**). The 1a tests need only the Node environment. A React component test would need jsdom or browser mode, which Vite+ bundles (**unchecked**, not run).
+  - Tests: `vp test` is Vitest 5.1.2 and ran the `game/` test (**checked**). The phase 1 tests need only the Node environment. A React component test would need jsdom or browser mode, which Vite+ bundles (**unchecked**, not run).
   - What's lost: Oxfmt has no equivalent of `prettier-plugin-classnames` or `prettier-plugin-merge` (**checked**, migration warnings). Tailwind class sorting carries over as `sortTailwindcss`. Long class strings stop wrapping automatically, which I'd accept.
   - Risk: Vite+ is at 1.x and swaps `vite` for its own core package. The config format for Cloudflare doesn't change, so backing out means restoring the tools, not the deploy setup (**checked**, Cloudflare's Vite+ page).
 - **Rename `app/game/` to `app/scene/`.** Root `game/` is the pure reducer. Leaving the R3F folder at `app/game/` puts `@/game/...` and `@game/...` one character apart with different meanings. Every import line changes in this move anyway.
 - **Drop svgr and Sass instead of porting them.** No file imports an `.svg` or a `.scss` (**checked**, grep). Add `vite-plugin-svgr` when something does.
-- **Tailwind 4 in commit 2, not later.** The v3 PostCSS config would need rewriting for `"type": "module"` anyway (**checked**, it fails as CommonJS). The upgrade tool did the migration on this codebase, and v4's Vite plugin replaces PostCSS and autoprefixer (**checked**). Phase 6 redesigns the UI on top of it.
+- **Tailwind 4 in commit 2, not later.** The v3 PostCSS config would need rewriting for `"type": "module"` anyway (**checked**, it fails as CommonJS). The upgrade tool did the migration on this codebase, and v4's Vite plugin replaces PostCSS and autoprefixer (**checked**). Phase 8 redesigns the UI on top of it.
 - **`@fontsource-variable/inter` replaces `next/font`.** It self-hosts, as `next/font` did. All subsets ship in the build, but `unicode-range` means a browser only fetches the ones it renders (**checked**, scratch build output).
 - **Keep the explicit Jotai store and Provider, for different reasons.** With SSR gone, the cross-request concern in `layout.tsx` and `AGENTS.md` is moot (**checked**, Jotai Provider docs: provider-less mode uses one default store). The store stays because `bindTableConnection` writes to it from outside React, and tests can give each case a fresh `createStore()`. Rewrite the comment and the `AGENTS.md` note.
 - **tunnel-rat needs nothing.** It's a zustand-based portal with no Next coupling (**checked**, npm deps, and the converted copy built).
-- **Balance is an in-memory atom.** `wallet.ts` starts at 1000 and nothing spends it until phase 3, which decides whether it moves into `LocalTable`'s state. No `localStorage` until there's something to lose.
-- **Deploy with Workers Builds, not GitHub Actions.** No Cloudflare API token goes into GitHub secrets, which fits phase 7 deleting the Firebase service-account secret. Builds reads `packageManager` and `.nvmrc`, and posts the preview URL on the PR (**checked**, Workers Builds docs). The cost is that build settings live in the dashboard, so commit 3 writes them into the README.
-- **Worker Previews for branch testing.** Cloudflare recommends Previews over Version URLs and named environments for branch testing, and each Preview gets its own Durable Object namespace, which 1b's tables want (**checked**, Previews and Compare workflows docs). Preview-specific settings branch on `isPreview` in `cloudflare.config.ts`. 1a needs none. `workers.dev` preview URLs send `X-Robots-Tag: noindex` (**checked**, docs).
-- **A stub Worker in 1a.** An assets-only Worker would work, but the stub means the Worker build, its tsconfig and its generated types exist before 1b adds routes. With SPA mode and a compatibility date after 2025-04-01, navigations never invoke it (**checked**, SPA routing docs). 1b can route `/api/*` to it with `runWorkerFirst` (the option exists, **checked**, config explorer).
+- **Balance is an in-memory atom.** `wallet.ts` starts at 1000 and nothing spends it until phase 4, which decides whether it moves into `LocalTable`'s state. No `localStorage` until there's something to lose.
+- **Deploy with Workers Builds, not GitHub Actions.** No Cloudflare API token goes into GitHub secrets, which fits phase 2 deleting the Firebase service-account secret. Builds reads `packageManager` and `.nvmrc`, and posts the preview URL on the PR (**checked**, Workers Builds docs). The cost is that build settings live in the dashboard, so commit 3 writes them into the README.
+- **Worker Previews for branch testing.** Cloudflare recommends Previews over Version URLs and named environments for branch testing, and each Preview gets its own Durable Object namespace, which phase 7's tables want (**checked**, Previews and Compare workflows docs). Preview-specific settings branch on `isPreview` in `cloudflare.config.ts`. Phase 1 needs none. `workers.dev` preview URLs send `X-Robots-Tag: noindex` (**checked**, docs).
+- **A stub Worker in phase 1.** An assets-only Worker would work, but the stub means the Worker build, its tsconfig and its generated types exist before phase 7 adds routes. With SPA mode and a compatibility date after 2025-04-01, navigations never invoke it (**checked**, SPA routing docs). Phase 7 can route `/api/*` to it with `runWorkerFirst` (the option exists, **checked**, config explorer).
 
 ## Pins and old majors
 
@@ -162,7 +162,7 @@ The earlier draft of this plan pinned plugin `~1.72`, Wrangler `^4.175`, TypeScr
 What's left:
 
 - **Vite+ lockstep versions.** `vp migrate` and `cf init` write an exact `vite-plus` version, a `vite` alias to `@voidzero-dev/vite-plus-core` at the matching version, and a `vitest` override (**checked**, both). These aren't old versions; they move together, and Cloudflare's docs say to keep the alias and override aligned with the Vite+ release (**checked**). Update them together through Vite+'s upgrade flow (https://viteplus.dev/guide/upgrade), never one at a time.
-- **Baseline packages 1a doesn't touch.** React 18, R3F 8, drei 9, react-spring 9 and three 0.163 stay at the phase 0 baseline because the roadmap upgrades them in phase 4, and react-spring 9 has to go before React 19 can land. `zod` 3, `react-hook-form` and the Radix packages only serve `components/ui`, which phase 6 reworks.
+- **Baseline packages phase 1 doesn't touch.** React 18, R3F 8, drei 9, react-spring 9 and three 0.163 stay at the phase 0 baseline because the roadmap upgrades them in phase 6, and react-spring 9 has to go before React 19 can land. `zod` 3, `react-hook-form` and the Radix packages only serve `components/ui`, which phase 8 reworks.
 
 ## Risks
 
@@ -171,9 +171,9 @@ What's left:
 - **Preview command details.** How `cf previews deploy` names a Preview under Workers Builds (branch or PR) is **unchecked**. If the PR comment says "No Preview URL", the Builds troubleshooting page lists the causes.
 - **Pinch zoom.** camera-controls sets `touch-action: none` on the canvas while connected (**checked**, `camera-controls.module.js` line 1092), so pinching the table should drive the camera and pinching the HTML UI zooms the page (**unchecked** on a phone).
 - **The commit 2 rename touches nearly every file.** Keeping the `git mv` in a commit of its own, ahead of the edits, keeps history readable. Other open PRs against `src/` will conflict, so land this PR with nothing else in flight.
-- **Two live sites.** The old Firebase Hosting site stays up, frozen at its last deploy with the login dialog, until phase 7 deletes the project.
+- **Two live sites.** The old Firebase Hosting site stays up, frozen at its last deploy with the login dialog, until phase 2 deletes the project.
 
-## Notes for 1b
+## Notes for phase 7
 
 - Workers-runtime tests: `cf init` scaffolds them with `@cloudflare/vitest-plugin` and `cloudflareTest({ config: true })` in a `vitest.config.ts`, importing from `vite-plus/test` and `cloudflare:workers` (**checked**, fresh `cf init` in scratch). That's the replacement for `vitest-pool-workers`.
 - Durable Objects are declared with the `exports` model in `cloudflare.config.ts`, not Wrangler's `migrations` list (**checked**, `cf migrate` docs).
@@ -185,7 +185,7 @@ What's left:
 - `grep -rE 'firebase|from "next|"use client"' app game worker` finds nothing, and `package.json` lists no `next`, `firebase`, `wrangler`, `eslint` or `prettier`.
 - The production `workers.dev` URL serves the app, a reload on a deep path serves the app, and a PR gets a working preview URL.
 - On a phone, pinch zoom works on the page and pinching the table moves the camera.
-- The 1a box in `docs/ROADMAP.md` is checked, and `AGENTS.md` describes the new layout and commands.
+- The phase 1 box in `docs/ROADMAP.md` is checked, and `AGENTS.md` describes the new layout and commands.
 
 ## Sources
 

@@ -18,7 +18,7 @@ npm run format   # prettier --write over the repo (tailwind + classnames plugins
 
 There is no test runner or test suite yet.
 
-Nothing deploys until the Workers deploy lands in roadmap phase 1a. The Firebase Hosting workflow (`.github/workflows/firebase-hosting-merge.yml`) is disabled in GitHub, and there are no more Firebase deploys. Agents never deploy or touch a cloud account: after 1a, deploys come from Workers Builds when a PR merges, and anything else on Cloudflare or Firebase is a **You:** step. A global hook denies `cf` deploys, logins and remote commands, the `deploy` script, and any `firebase`, `gcloud` or `wrangler` command.
+Nothing deploys until the Workers deploy lands in roadmap phase 1. The Firebase Hosting workflow (`.github/workflows/firebase-hosting-merge.yml`) is disabled in GitHub, and there are no more Firebase deploys. Agents never deploy or touch a cloud account: after phase 1, deploys come from Workers Builds when a PR merges, and anything else on Cloudflare or Firebase is a **You:** step. A global hook denies `cf` deploys, logins and remote commands, the `deploy` script, and any `firebase`, `gcloud` or `wrangler` command.
 
 ## Firebase setup
 
@@ -45,14 +45,14 @@ Card names are a suit letter plus a rank: suits `H S C D`, ranks `2-9 T J Q K A`
 
 ### Animation and the demand frameloop
 
-The Canvas uses `frameloop="demand"`, so nothing re-renders unless invalidated. `CardMesh` drives position/rotation through `@react-spring/three` and calls `invalidate()` in `useFrame` only while its spring is animating. Any new animated thing must do the same or it will freeze. Known flaw: `Player.tsx` calls `getCardSpring` on every render, which returns a new config object (with a new random rotation), so any re-render restarts a card's deal. `memo` only hides this. Don't build new animation on that pattern; `docs/ROADMAP.md` phase 4 moves motion out of React into `useFrame` and an animation event queue. Card paths (shoe → lift → seat position) are computed in `lib/animations.ts` from `TABLE_HEIGHT` and per-seat offsets in `getHandPositionBySeat` (seats 1-5).
+The Canvas uses `frameloop="demand"`, so nothing re-renders unless invalidated. `CardMesh` drives position/rotation through `@react-spring/three` and calls `invalidate()` in `useFrame` only while its spring is animating. Any new animated thing must do the same or it will freeze. Known flaw: `Player.tsx` calls `getCardSpring` on every render, which returns a new config object (with a new random rotation), so any re-render restarts a card's deal. `memo` only hides this. Don't build new animation on that pattern; `docs/ROADMAP.md` phase 6 moves motion out of React into `useFrame` and an animation event queue. Card paths (shoe → lift → seat position) are computed in `lib/animations.ts` from `TABLE_HEIGHT` and per-seat offsets in `getHandPositionBySeat` (seats 1-5).
 
 ### State (Jotai)
 
 - One explicit store, `atomStore` in `state/userAtoms.ts`, provided by `state/AtomStoreProvider.tsx` in the root layout. Keep the explicit Provider; provider-less mode would share state across Next.js server requests.
 - `state/userAtoms.ts`: auth user (fed by `Subscribers` → `onAuthStateChanged`) and wallet. A store subscription on `userUidAtom` opens a Firestore `onSnapshot` on `wallets/{uid}` and swaps out the previous unsubscribe via `replaceWalletUnsubAtom`.
 - `state/blackjackAtoms.ts`: `gameAtom` holds the whole game shape (`Game` in `game/blackjack/blackjackTypes.ts`), with derived read-only atoms per section and per seat. It is currently seeded with hardcoded mock data and not synced to Firestore. `HitButton` appends a hardcoded card to seat 3 as a placeholder.
-- `Hand` is an object keyed by card index (`{0: "HA", 1: "HQ"}`), not an array, because Firestore didn't preserve array order. The new `game/` code goes back to `readonly CardName[]` (roadmap phase 3), so don't build on the object shape. The mock `dealer.hand` is still an array.
+- `Hand` is an object keyed by card index (`{0: "HA", 1: "HQ"}`), not an array, because Firestore didn't preserve array order. The new `game/` code goes back to `readonly CardName[]` (roadmap phase 4), so don't build on the object shape. The mock `dealer.hand` is still an array.
 - `Player.tsx` memoizes each card component so existing cards don't re-animate when a new card is added.
 
 ### Backend: the `aceface.firebase` repo

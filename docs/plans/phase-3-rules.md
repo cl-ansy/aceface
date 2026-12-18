@@ -1,12 +1,12 @@
-# Phase 2 plan: blackjack rules
+# Phase 3 plan: blackjack rules
 
-Plan for roadmap phase 2. Phase 2 is research and writing. It produces `docs/rules.md` and a set of scenario files that phase 3 turns into Vitest tests and uses to review the state machine.
+Plan for roadmap phase 3. Phase 3 is research and writing. It produces `docs/rules.md` and a set of scenario files that phase 4 turns into Vitest tests and uses to review the state machine.
 
-Claims are tagged. **Checked** means I read the source at the linked URL while writing this plan (December 2026). **Unchecked** means it's my understanding or a convention that phase 2 still has to source. Codebase claims cite the file I read.
+Claims are tagged. **Checked** means I read the source at the linked URL while writing this plan (December 2026). **Unchecked** means it's my understanding or a convention that phase 3 still has to source. Codebase claims cite the file I read.
 
 ## Goal
 
-Write down how casino blackjack is played, with sources, then pick the AceFace table rules from it. The output is concrete enough that phase 3 can review `StateDiagram.drawio.xml` against it and write tests without asking a rules question.
+Write down how casino blackjack is played, with sources, then pick the AceFace table rules from it. The output is concrete enough that phase 4 can review `StateDiagram.drawio.xml` against it and write tests without asking a rules question.
 
 The phase is done when these exist:
 
@@ -15,12 +15,12 @@ The phase is done when these exist:
 
 ## Out of scope
 
-- Any code. The `TableRules` type, the scenario loader and its zod schema, and the reducer are phase 3. This plan sketches the type so phase 3 starts from an agreed shape.
+- Any code. The `TableRules` type, the scenario loader and its zod schema, and the reducer are phase 4. This plan sketches the type so phase 4 starts from an agreed shape.
 - Side bets, bonus payouts, five-card Charlie, Blackjack Switch and other variant games. The regulator texts are full of these. Leave them out of `rules.md`.
 - European no-hole-card play as a supported mode. `rules.md` documents it as a variation and says why AceFace doesn't use it.
 - More than one player on a box, and bet-behind.
-- One user in two seats. Phase 1b decides that. `rules.md` records how regulators handle it so 1b has the facts.
-- The felt art and showing rules in the UI (phases 5 and 6).
+- One user in two seats. Phase 7 decides that. `rules.md` records how regulators handle it so phase 7 has the facts.
+- The felt art and showing rules in the UI (phases 5 and 8).
 
 ## Sources and citation
 
@@ -82,12 +82,12 @@ Each section has to answer its questions with a source or a "house decision" tag
 1. **Collect sources** (roadmap 2, item 1). Read NJ 13:69F-2.1 to 2.16 and PA 633a in full from the official publishers, find the third state, and save the Wizard pages. Record the read date for each.
 2. **Write `rules.md` sections 1 to 10** (item 1). These are the casino rules, cited as described above.
 3. **Write section 11, the multiplayer rules** (item 1). These are mostly house decisions.
-4. **Seats: 7** (item 2, decided). The felt has 7 betting boxes (phase 0's headless screenshot), so the default is 7, one per box. It can drop later if the table feels cramped. The code has seats 1 to 5 today (`Players` in `blackjackTypes.ts` and `BlackjackGameManager.tsx`, checked), and phase 4 adds the slots. Confirm which side seat 1 is on.
+4. **Seats: 7** (item 2, decided). The felt has 7 betting boxes (phase 0's headless screenshot), so the default is 7, one per box. It can drop later if the table feels cramped. The code has seats 1 to 5 today (`Players` in `blackjackTypes.ts` and `BlackjackGameManager.tsx`, checked), and phase 6 adds the slots. Confirm which side seat 1 is on.
 5. **Settle the defaults** (item 2). Use the table below. Run the Wizard of Odds calculator on the default set and record the house edge in `rules.md`.
 6. **Write the override list and the `TableRules` shape** (item 3) into section 12.
 7. **Write the scenario format** into section 13, then the scenario files in `docs/scenarios/` (item 4). Rule-sensitive scenarios get one variant per setting.
 8. **Hand-check every scenario.** There's no code to run them, so a second reader (a person or a fresh agent given only `rules.md`) re-derives each expected result from the shoe and intents. Any mismatch is fixed in the scenario or in `rules.md` before the phase closes.
-9. **Check off** the four phase 2 boxes in `docs/ROADMAP.md`.
+9. **Check off** the four phase 3 boxes in `docs/ROADMAP.md`.
 
 ## Decisions
 
@@ -107,18 +107,18 @@ Money is integer cents, so a 3 to 2 payout on a $5 bet (750 cents) needs no roun
 | Surrender | Late | Yes: none or late | It's a real decision for players to learn, worth +0.07% against a ten (Wizard, checked). Early surrender isn't offered. It only makes sense before the peek, and it would add a second surrender window to the state machine. |
 | Insurance | Offered on ace, exactly half the bet, pays 2 to 1 | Fixed | The felt prints 2 to 1. The rules allow "not more than half" (NJ 2.9(b), checked). A fixed half keeps the UI to one button, which I believe is how most online tables work (unchecked). |
 | Even money | Offered to a player blackjack against an ace | Fixed | NJ 2.7(c), checked. It's the same bet as insurance on a blackjack. |
-| Peek | Face-down hole card, peek on ace and ten-value upcards, after insurance closes | Fixed | The PA procedure (633a.7(h), checked) and Wizard's description (checked). Phases 3 and 4 already plan around a hidden hole card and a flip on reveal. No-hole-card play would change double and split settlement for one rare case. |
+| Peek | Face-down hole card, peek on ace and ten-value upcards, after insurance closes | Fixed | The PA procedure (633a.7(h), checked) and Wizard's description (checked). Phases 4 and 6 already plan around a hidden hole card and a flip on reveal. No-hole-card play would change double and split settlement for one rare case. |
 | Blackjack pays | 3 to 2 | Fixed | The felt says so. 6 to 5 costs 1.39% (Wizard, checked), and play money gives no reason to offer a worse game. Adding it later is one field. |
 | Double for less | Not offered | Fixed | Double and split need the full extra amount. If the balance can't cover it, the action isn't offered. This is a house decision that keeps the bet intents simple. |
 | Bet limits | $1 min, $500 max | Yes, within $1 to $10,000 | The old starting wallet is 1000 (`aceface.firebase/functions/src/triggers.ts`, checked), and `Ideas.md` wants play down to a $1 balance (per `AGENTS.md`). Chip denominations run 1 to 50 (roadmap phase 5). |
 | Betting window | 15 s from the first bet, or until every seated player has bet or sat out | Yes | The old design used 10 s after the first bet (`SCHEMA.md`). 15 s is my read of what's comfortable online. |
 | Insurance window | 10 s, then decline | Yes | The old "yield" countdown was 10 s (`StateDiagram.drawio.xml`). |
 | Turn timeout | 20 s per hand, then stand | Yes | The roadmap already says auto-stand. Standing is the only action that never costs the player more money. |
-| Seats | 7 | Fixed | One per betting box on the felt. Code has 5 today, and phase 4 adds the slots. Can drop later if it feels cramped. |
+| Seats | 7 | Fixed | One per betting box on the felt. Code has 5 today, and phase 6 adds the slots. Can drop later if it feels cramped. |
 
 ### `TableRules` sketch
 
-Phase 3 owns the real type. This is the shape phase 2 hands over. Fixed rules aren't in it. They're constants in `game/`.
+Phase 4 owns the real type. This is the shape phase 3 hands over. Fixed rules aren't in it. They're constants in `game/`.
 
 ```ts
 type TableRules = {
@@ -139,23 +139,23 @@ type TableRules = {
 };
 ```
 
-A table's config is `Partial<TableRules>` merged over `DEFAULT_TABLE_RULES`, validated once when the table is created (ranges above, min not over max), then frozen in table state for the life of the table. That matches the phase 3 item that rules never change mid-round.
+A table's config is `Partial<TableRules>` merged over `DEFAULT_TABLE_RULES`, validated once when the table is created (ranges above, min not over max), then frozen in table state for the life of the table. That matches the phase 4 item that rules never change mid-round.
 
 ## Scenario format
 
-One JSON file per scenario in `docs/scenarios/`. JSON keeps phase 2 free of code and lets the files sit next to the spec they come from. Phase 3 writes a zod schema for the shape and a Vitest file that runs every scenario through the reducer, once per variant, with `test.each`.
+One JSON file per scenario in `docs/scenarios/`. JSON keeps phase 3 free of code and lets the files sit next to the spec they come from. Phase 4 writes a zod schema for the shape and a Vitest file that runs every scenario through the reducer, once per variant, with `test.each`.
 
 - `rules`: overrides on top of the defaults, applied to every variant.
 - `seats`: seat number to starting balance in cents.
 - `shoeTop`: the first cards dealt, in draw order. The loader appends the rest of `deckCount` decks in `DECK` order, minus one copy of each card already used, so every scenario has a full, deterministic shoe. An explicit order beats an RNG seed, because a seed ties fixtures to one shuffle implementation and hides which cards come out.
 - `cutCardAt`: optional, for penetration scenarios. Otherwise it comes from `penetration`.
-- `intents`: in order. Intent names are provisional (`bet`, `insurance`, `evenMoney`, `hit`, `stand`, `double`, `split`, `surrender`, `leave`, `timerExpired`). Phase 3 renames them in one pass if it settles on others.
+- `intents`: in order. Intent names are provisional (`bet`, `insurance`, `evenMoney`, `hit`, `stand`, `double`, `split`, `surrender`, `leave`, `timerExpired`). Phase 4 renames them in one pass if it settles on others.
 - `variants`: an optional map from variant name to `{ rules, intents?, expect }`. Without variants, `expect` sits at the top level.
 - `expect.hands`: each player hand in play order, with its cards, result (`blackjack`, `win`, `push`, `lose`, `bust`, `surrender`, `evenMoney`) and net in cents.
 - `expect.insurance`: the net in cents per seat, where insurance was taken.
 - `expect.dealer`: the dealer's cards.
 - `expect.balances`: each seat's balance after settlement.
-- `expect.events`: an ordered subsequence of event types. Other events may appear in between, so phase 3 is free to design payloads.
+- `expect.events`: an ordered subsequence of event types. Other events may appear in between, so phase 4 is free to design payloads.
 - `expect.rejects`: optional, `{ intent: index, reason }` for intents the reducer must refuse.
 
 Deal order with seats 1 and 2 betting is seat 1, seat 2, dealer up, seat 1, seat 2, dealer hole. Later cards go out in turn order. With split hands, each hand finishes before the next gets its second card.
@@ -274,25 +274,25 @@ Rule-sensitive scenarios list their variants in brackets.
 - **Multiplayer:** a player leaves mid-hand and their hand auto-stands and settles; a player joins mid-round and is dealt in next round; out-of-turn intent refused; a seat released after missing N rounds.
 - **Shoe:** the cut card comes out mid-round, the round finishes and the shoe reshuffles before the next [penetration 0.5, 0.75]; a one-deck shoe runs out mid-round.
 
-## How phase 3 uses this
+## How phase 4 uses this
 
-The phase 3 review walks the state diagram with `rules.md` open. Every decision point in sections 4 to 9 and 11 has to map to a state or transition, and anything without one is a gap to fix. The three known gaps map to rules and scenarios.
+The phase 4 review walks the state diagram with `rules.md` open. Every decision point in sections 4 to 9 and 11 has to map to a state or transition, and anything without one is a gap to fix. The three known gaps map to rules and scenarios.
 
 - **"Yield" is the insurance window.** Section 5 places insurance on an ace before the peek, and section 7 places late surrender after it. The diagram needs both windows, in that order. The insurance, even money and surrender scenarios pin the order through `expect.events`.
 - **No peek on a ten.** Section 6 and the ten-upcard dealer blackjack scenario.
 - **No dealer draw step.** Section 8 and the dealer play scenarios, which expect `cardDealt` events after `holeCardRevealed`.
 
-Each scenario is also a path through the machine. If phase 3 can't trace a scenario's intents through the diagram, the diagram has a gap. Once the reducer exists, the same files become its tests. When a test fails, check the scenario against `rules.md` before changing the reducer, since phase 2 computed the expected results by hand.
+Each scenario is also a path through the machine. If phase 4 can't trace a scenario's intents through the diagram, the diagram has a gap. Once the reducer exists, the same files become its tests. When a test fails, check the scenario against `rules.md` before changing the reducer, since phase 3 computed the expected results by hand.
 
 ## Risks
 
-- **Hand-computed expectations can be wrong.** Step 8's second reader is the guard. Phase 3 should treat a failing scenario as possibly a fixture bug.
-- **Provisional intent and event names.** Phase 3 will rename some. The events assertion is an ordered list of types only, so a rename is a mechanical find-and-replace.
+- **Hand-computed expectations can be wrong.** Step 8's second reader is the guard. Phase 4 should treat a failing scenario as possibly a fixture bug.
+- **Provisional intent and event names.** Phase 4 will rename some. The events assertion is an ordered list of types only, so a rename is a mechanical find-and-replace.
 - **Too many overrides.** Every overridable rule multiplies the test matrix. The list above keeps the ones real tables vary on. Anything else stays fixed until a table needs it.
 - **Mirror text drifts from the official code.** LII and Justia lag behind amendments. Step 1 checks the official publishers.
 - **Regulators describe options, not one game.** It's tempting to copy one state's defaults wholesale. NJ's default no-hole-card procedure is the example. Each default needs its own reason.
 - **Shoe exhaustion.** One deck with seven seats and splits can run out. `rules.md` has to pick a behavior, either reshuffling the discards mid-round or rejecting configs that allow it, and the one-deck scenario tests it.
-- **Seat count.** Seven seats may feel cramped once cards and chips are on the table. The count is one constant, so phase 4 or 5 can lower it.
+- **Seat count.** Seven seats may feel cramped once cards and chips are on the table. The count is one constant, so phase 5 or 6 can lower it.
 
 ## Verifying the phase is done
 
