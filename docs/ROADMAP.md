@@ -42,7 +42,7 @@ Research and writing, no code. Write the real casino rules up in `docs/rules.md`
 
 ### 4. Build the state machine
 
-One PR in thirteen commits. A pure reducer in `game/` plays blackjack from the phase 3 rules, with a validated `TableRules` kept in table state, host-supplied time and shuffles, and numbered events. All 48 phase 3 scenarios run as tests. `game/` exports the per-viewer view and event redaction that keep the hole card and shoe order off the client. `LocalTable` runs the reducer with real timers and shuffles, and a bare HUD makes a round playable.
+One PR in thirteen commits. A pure reducer in `game/blackjack/` plays blackjack from the phase 3 rules, with a validated `TableRules` kept in table state, host-supplied time and shuffles, and numbered events. All 48 phase 3 scenarios run as tests. It also exports the per-viewer view and event redaction that keep the hole card and shoe order off the client. `LocalTable` runs the reducer with real timers and shuffles, and a bare HUD makes a round playable.
 
 - [ ] [Phase 4 plan](plans/phase-4-state-machine.md)
 
@@ -80,7 +80,7 @@ Animation problems are part of why the project stalled, so this gets its own pha
 - [ ] Instant mode, including `prefers-reduced-motion`
 - [ ] HUD reads from `displayedSeq`
 - [ ] An `aria-live` region fed from the `displayedSeq` HUD state: cards dealt, totals, results
-- [ ] Chips: add them from the phase 5 pipeline to the shipped GLB and the instance map
+- [ ] Chips: add them from the phase 5 pipeline to the shipped GLB and the instance map. Check the chip art first: nothing on it may show `$`.
 - [ ] Seat slots for 7 seats. `getHandPositionBySeat` only has 5 today.
 - [ ] Card layer: one `InstancedMesh` with a per-instance card index, shaped by `RoundedBoxFlat.ts`. This removes the `scale-y={2}` hack. It uses the textures from the phase 5 card build script. The phase 6 plan picks a texture array (one layer per card) or a padded atlas. Either way the per-instance index needs an `onBeforeCompile` patch on `MeshStandardMaterial`.
 - [ ] Hole card: dealt showing the back. On `holeCardRevealed` a flip track runs, and the card index swaps to the real face at the midpoint while the card is edge-on. The face is never on the client before the reveal.
@@ -93,7 +93,8 @@ Animation problems are part of why the project stalled, so this gets its own pha
 - [ ] **Storage:** D1 for users, wallets, a ledger and hand history, with migrations through `cf d1 migrations`. Pick Drizzle or raw SQL.
 - [ ] **Money:** ledger rows plus conditional debits in `db.batch()`. D1 has no interactive transactions.
   - [ ] `CHECK (balance >= 0)` on wallets. A conditional `UPDATE ... WHERE balance >= ?` that matches zero rows isn't an error, so without the check the ledger insert in the same batch still commits. A failed check rolls back the whole batch.
-  - [ ] A unique ledger key on (round id, user id, kind). The Durable Object commits table state and writes D1 as two steps, so it retries settlements against that key instead of risking a double debit or payout.
+  - [ ] A unique ledger key on (table id, round id, user id, kind). The Durable Object commits table state and writes D1 as two steps, so it retries settlements against that key instead of risking a double debit or payout.
+  - [ ] Nothing in the wallet or ledger knows blackjack. A balance moves into a table when a player sits and back when they leave, and the table id in each ledger row is what ties it to a game, so another game reuses them as they are.
 - [ ] **Auth:** evaluate options first (Better Auth, others, or something hand-rolled). It needs anonymous and email sign-in on Workers and D1.
   - [ ] Whatever gets picked, check these gaps (seen in Better Auth, unverified):
     - [ ] Upgrading an anonymous user to email keeps their wallet. Better Auth creates a new user and deletes the anonymous one unless the data moves in `onLinkAccount`.
@@ -126,11 +127,11 @@ Animation problems are part of why the project stalled, so this gets its own pha
 - [ ] Overhaul the design and UI. Rework or replace the neobrutalism theme.
 - [ ] Show the table's rules in the UI
 - [ ] Keyboard shortcuts for the table actions
-- [ ] Improve branding: name, logo, favicon, domain. The felt texture and card back from phase 5 are branding surfaces too.
+- [ ] Improve branding: name, logo, favicon, domain, and the play currency's name and symbol, which replace the placeholder `CURRENCY_NAME` (credits). The felt texture and card back from phase 5 are branding surfaces too.
 
 ### Across phases
 
-- [ ] Play money only: state that chips have no cash value, and never sell chips
+- [ ] Play money only: a made-up currency worth the same as dollars, decimals included, that's never called dollars or shown with `$`. State that it has no cash value, and never sell it.
 - [ ] Set a mobile performance budget: load time and frame rate on a mid-range phone
 - [ ] Observability: Workers logs, plus an error trail for failed table actions
 - [ ] Keep `AGENTS.md`, the README and this roadmap current as each phase lands
@@ -141,7 +142,8 @@ Nothing yet. Rebuild is the first initiative.
 
 ## Backlog
 
-- [ ] Lobby: a table list from D1, once there's a second table
+- [ ] More games, after blackjack. House-banked games such as roulette or baccarat fit the table model as it is: each gets its own reducer under `game/`, next to `game/blackjack/`, and its own scene under `app/scene/`. Player-against-player poker (a pot, no house bank, collusion) would be an initiative of its own.
+- [ ] Lobby: a table list from D1, once there's a second table or a second game
 - [ ] A client router (React Router or TanStack Router), once there's a lobby
 - [ ] Provable fairness: commit to a hash at shuffle time and reveal it at the end
 - [ ] Stats

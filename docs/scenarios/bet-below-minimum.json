@@ -1,6 +1,6 @@
 {
   "id": "bet-below-minimum",
-  "title": "A bet under the minimum, or not in whole dollars, is refused",
+  "title": "A bet under the minimum, or not in whole credits, is refused",
   "seats": {
     "1": 100000
   },

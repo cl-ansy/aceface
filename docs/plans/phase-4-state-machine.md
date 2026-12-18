@@ -1,12 +1,12 @@
 # Phase 4 plan: the state machine
 
-Plan for roadmap phase 4. It builds the blackjack reducer in `game/`, runs every phase 3 scenario against it, adds the view and event redaction both hosts share, and puts `LocalTable` on the reducer so one table plays a full round in the browser.
+Plan for roadmap phase 4. It builds the blackjack reducer in `game/blackjack/`, runs every phase 3 scenario against it, adds the view and event redaction both hosts share, and puts `LocalTable` on the reducer so one table plays a full round in the browser.
 
 Codebase claims come from reading the repo at `389a90a`. Claims about library or tool behavior are marked **checked** with what was run, or **unchecked**.
 
 ## Goal
 
-`game/` exports a pure reducer that plays blackjack as `docs/rules.md` describes, reading every rule decision from a validated `TableRules` that's fixed in table state when the table is created. Every scenario in `docs/scenarios/` passes, once per variant. `game/` also exports the per-viewer view and the event redactor, and neither ever carries the hole card before its reveal or the shoe order. `LocalTable` runs the reducer, shuffles, and drives the timers, and a bare HUD lets the local player bet and play rounds.
+`game/blackjack/` exports a pure reducer that plays blackjack as `docs/rules.md` describes, reading every rule decision from a validated `TableRules` that's fixed in table state when the table is created. Every scenario in `docs/scenarios/` passes, once per variant. It also exports the per-viewer view and the event redactor, and neither ever carries the hole card before its reveal or the shoe order. `LocalTable` runs the reducer, shuffles, and drives the timers, and a bare HUD lets the local player bet and play rounds.
 
 ## Out of scope
 
@@ -27,48 +27,49 @@ Until a commit implements an action, the reducer refuses it with `wrongPhase`.
 
 ### Commit 1: `CardName` and hand values
 
-- `game/cards.ts`: `SUITS` and `RANKS` become `as const`, with `Suit`, `Rank` and `` CardName = `${Suit}${Rank}` `` derived from them. `DECK` becomes `readonly CardName[]`. Add `isCardName`, `cardValue`, `handValue(cards)` returning `{ total, soft }`, and `isTwoCardTwentyOne(cards)`. Whether a two-card 21 is a blackjack depends on whether the hand came from a split, so that check lives with the hand state in commit 3. Delete the `Card` type; nothing imports it.
-- Tests: A-6 is soft 17, A-6-T is hard 17, A-A-9 is soft 21, A-A is soft 12, every ten-value card counts 10, a three-card 21 isn't a two-card 21, and `isCardName` refuses `"0"`, `"H1"` and `"HA "`.
+- `game/cards.ts`: `SUITS` and `RANKS` become `as const`, with `Suit`, `Rank` and `` CardName = `${Suit}${Rank}` `` derived from them. `DECK` becomes `readonly CardName[]`. Add `isCardName`. Delete the `Card` type; nothing imports it. These stay in `game/cards.ts`, since any card game uses them (see Decisions).
+- `game/blackjack/hand.ts`: `cardValue`, `handValue(cards)` returning `{ total, soft }`, and `isTwoCardTwentyOne(cards)`. Whether a two-card 21 is a blackjack depends on whether the hand came from a split, so that check lives with the hand state in commit 3.
+- Tests, in `game/cards.test.ts` and `game/blackjack/hand.test.ts`: A-6 is soft 17, A-6-T is hard 17, A-A-9 is soft 21, A-A is soft 12, every ten-value card counts 10, a three-card 21 isn't a two-card 21, and `isCardName` refuses `"0"`, `"H1"` and `"HA "`.
 - Verify: `pnpm verify`.
 
 ### Commit 2: `TableRules`
 
-- `game/rules.ts`: the `TableRules` type and `DEFAULT_TABLE_RULES` from `rules.md` section 12, every field `readonly`. `tableRulesSchema` is a plain `z.object` with the section 12 ranges per field. `createTableRules(overrides: Partial<TableRules>): TableRules` merges the overrides over the defaults, parses them with the schema, then checks `minBetCents` against `maxBetCents` itself. The cross-field check stays out of the schema because `.refine` turns a zod 3 object into a `ZodEffects`, which has no `.partial()`, and the scenario schema needs `.partial()` (**checked**, zod 3.23.4: `.partial` is `undefined` after `.refine`).
+- `game/blackjack/rules.ts`: the `TableRules` type and `DEFAULT_TABLE_RULES` from `rules.md` section 12, every field `readonly`. `tableRulesSchema` is a plain `z.object` with the section 12 ranges per field. `createTableRules(overrides: Partial<TableRules>): TableRules` merges the overrides over the defaults, parses them with the schema, then checks `minBetCents` against `maxBetCents` itself. The cross-field check stays out of the schema because `.refine` turns a zod 3 object into a `ZodEffects`, which has no `.partial()`, and the scenario schema needs `.partial()` (**checked**, zod 3.23.4: `.partial` is `undefined` after `.refine`).
 - The fixed rules are named constants in the same file: `SEAT_COUNT` (7), blackjack pays 3 to 2, insurance pays 2 to 1, insurance is half the bet, and 3 missed windows release a seat.
-- Tests: the defaults validate, each range's edges pass and one past each edge fails, `minBetCents` over `maxBetCents` fails, and a bet limit that isn't whole dollars fails.
+- Tests: the defaults validate, each range's edges pass and one past each edge fails, `minBetCents` over `maxBetCents` fails, and a bet limit that isn't whole credits fails.
 - Verify: `pnpm verify`.
 
 ### Commit 3: State, intents, events, the lint guard and the scenario runner
 
-- `game/state.ts`: `TableState` and its parts (sketch under Reducer contract). `Hand` is `readonly CardName[]`. `createTable(rules)` returns a table with no seats and `pendingShuffle` set to the full shoe.
-- `game/intents.ts`:
+- `game/blackjack/state.ts`: `TableState` and its parts (sketch under Reducer contract). `Hand` is `readonly CardName[]`. `createTable(rules)` returns a table with no seats and `pendingShuffle` set to the full shoe.
+- `game/blackjack/intents.ts`:
   - `PlayerAction`: what a seated player sends, with no seat number. `bet`, `withdrawBet`, `sitOut`, `leave`, `insurance`, `evenMoney`, `hit`, `stand`, `double`, `split` and `surrender`.
   - `TableIntent`, the reducer's input: a `PlayerAction` plus its `seat`, or a host intent. The host intents are `join` (with `seat` and `balanceCents`, which a client must never set), `timerExpired` (with `deadlineId`) and `shuffle` (with `order`).
   - `RejectReason`, with the six reasons from `rules.md` section 11.
-- `game/events.ts`: `TableEvent`, a union on `type` with the `rules.md` section 13 names and the payloads in the Events section below. Every event carries `seq`.
-- `game/reducer.ts`: `reduce(state, intent, now)`, refusing everything with `wrongPhase` until commit 4.
+- `game/blackjack/events.ts`: `TableEvent`, a union on `type` with the `rules.md` section 13 names and the payloads in the Events section below. Every event carries `seq`.
+- `game/blackjack/reducer.ts`: `reduce(state, intent, now)`, refusing everything with `wrongPhase` until commit 4.
 - `game/protocol.ts` loses its placeholder `TableIntent` and `TableEvent`, so `game/` never exports two types by either name. `TableConnection.send` and `sendIntentAtom` take a `PlayerAction`, and `TableMessage`'s `update` carries `events: readonly never[]` until commit 11 gives it `ClientEvent`. `LocalTable`'s mock handles `hit` as today and ignores every other action. The phase 1 `TableView` placeholder stays until commit 11.
-- Lint guard in `oxlint.config.ts`: the `game/**` override adds `no-restricted-globals` for `Date` and `crypto` and `no-restricted-properties` for `Math.random`. A later override for `game/**/*.test.ts` and `game/testing/**` turns both off, since tests may build fixtures with them. Both rules exist in the installed oxlint (**checked**, `oxlint --rules`).
-- `game/testing/scenarios.ts`: a strict zod schema for the `rules.md` section 13 format, so a typo in a fixture fails at load instead of being ignored. Its `rules` fields are `tableRulesSchema.partial()`. Then the loader and the runner. The runner is the host for each scenario, so it:
+- Lint guard in `oxlint.config.ts`: the `game/**` override adds `no-restricted-globals` for `Date` and `crypto` and `no-restricted-properties` for `Math.random`. A later override for `game/**/*.test.ts` and `game/**/testing/**` turns both off, since tests may build fixtures with them. Both rules exist in the installed oxlint (**checked**, `oxlint --rules`).
+- `game/blackjack/testing/scenarios.ts`: a strict zod schema for the `rules.md` section 13 format, so a typo in a fixture fails at load instead of being ignored. Its `rules` fields are `tableRulesSchema.partial()`. Then the loader and the runner. The runner is the host for each scenario, so it:
   - creates the table with the scenario's rules and the variant's on top, answers the first shuffle with `shoeTop` followed by the rest of the shoe, and sends a `join` for each of the `seats`, dropping the events from that setup
   - runs each intent and records its events and any rejection. A scenario's `join` already carries `balanceCents`, since the runner plays the host. A `timerExpired` gets the open deadline's id when its `timer` names the open window, and an id no deadline has had otherwise, so the reducer ignores it. A `shuffle` becomes a full order: `top`, then the rest of `state.pendingShuffle`.
   - reads `dealer`, `hands`, `insurance` and `rounds` from the `roundEnded` summaries, and `balances` and `seated` from the final state. A seat that left gets its `seatLeft.balanceCents` plus the `creditCents` of its later settlements, which is the same sum a host writes to that player's wallet.
   - checks `events` as an ordered subsequence of event types
-- `game/scenarios.test.ts`: `describe.each` over the files and `it.each` over the variants, with all 48 ids in `PENDING_SCENARIOS`.
-- Typecheck: the runner reads `docs/scenarios/` with `node:fs`, and `tsconfig.game.json` has `types: []`. Exclude `game/**/*.test.ts` and `game/testing/` from it, and add a `tsconfig.game-test.json` with `types: ["node"]` that includes them, referenced from `tsconfig.json`. The production files keep their no-Node, no-DOM check, and the oxlint ban on app imports covers both since it matches `game/**`.
+- `game/blackjack/scenarios.test.ts`: `describe.each` over the files and `it.each` over the variants, with all 48 ids in `PENDING_SCENARIOS`.
+- Typecheck: the runner reads `docs/scenarios/` with `node:fs`, and `tsconfig.game.json` has `types: []`. Exclude `game/**/*.test.ts` and `game/**/testing/` from it, and add a `tsconfig.game-test.json` with `types: ["node"]` that includes them, referenced from `tsconfig.json`. The production files keep their no-Node, no-DOM check, and the oxlint ban on app imports covers both since it matches `game/**`.
 - Tests for the runner itself: subsequence matching, the shoe built from `shoeTop` for one and six decks, and a `shoeTop` with too many copies of a card fails to load.
-- Verify: `pnpm verify` passes with 58 scenario tests skipped, and a `Math.random()` added to `game/reducer.ts` fails `pnpm lint`.
+- Verify: `pnpm verify` passes with 58 scenario tests skipped, and a `Math.random()` added to `game/blackjack/reducer.ts` fails `pnpm lint`.
 
 ### Commit 4: Seats, betting and the shoe
 
 - `join`, `leave` outside a round, `bet` (placing or replacing), `withdrawBet` and `sitOut`.
 - The betting window opens on the first bet with `bettingWindowMs`, and closes on its `timerExpired` or once every seated player has bet or sat out. Closing emits `betsLocked`. A seat that misses its third window in a row is released right after `betsLocked`.
 - A `leave` before bets lock refunds the bet and frees the seat.
-- Bet limits, whole dollars and balance, with the refusal order from `rules.md` section 13. A bet leaves the balance when placed and comes back on withdraw or a replacement.
+- Bet limits, whole credits and balance, with the refusal order from `rules.md` section 13. A bet leaves the balance when placed and comes back on withdraw or a replacement.
 - `shuffle` answers `pendingShuffle`. An order that isn't a permutation of the cards the reducer asked for throws, because that's a host bug. A `shuffle` nobody asked for is refused with `wrongPhase`.
 - `game/shoe.ts`: `shuffleCards(cards, randomInt)`, a Fisher-Yates shuffle that takes its random source, so both hosts share it and pass their own.
 - Unit tests:
-  - `game/reducer.betting.test.ts`: one per rule above, `seq` numbering, the deadline's `at` and `id` when the window opens, and a stale betting timer that changes nothing.
+  - `game/blackjack/reducer.betting.test.ts`: one per rule above, `seq` numbering, the deadline's `at` and `id` when the window opens, and a stale betting timer that changes nothing.
   - `game/shoe.test.ts`: `shuffleCards` returns a permutation of its input (same length and same cards, six decks included), and a fixed `randomInt` gives the order Fisher-Yates predicts.
 - No scenarios turn on. Every one of them deals.
 - Verify: `pnpm verify`.
@@ -81,7 +82,7 @@ Until a commit implements an action, the reducer refuses it with `wrongPhase`.
 - `leave` after bets lock: the seat frees, its hands stand when their turn comes, and they still settle.
 - Dealer play under `dealerHitsSoft17`, and the no-live-hands rule from `rules.md` section 8, which still reveals the hole card.
 - Settlement per the outcomes table in `rules.md` section 9, then `roundEnded` with the round summary. The table goes back to waiting, so the next bet opens the next window, and a player who joined mid-round can bet in it.
-- Unit tests in `game/reducer.play.test.ts`: after a hit, the deadline moves to `now + turnTimeoutMs` with a new id, and the previous turn's id no longer stands the hand.
+- Unit tests in `game/blackjack/reducer.play.test.ts`: after a hit, the deadline moves to `now + turnTimeoutMs` with a new id, and the previous turn's id no longer stands the hand.
 - Turns on 23 scenarios: `bet-above-maximum`, `bet-below-minimum`, `bet-change-and-withdraw`, `bet-over-balance`, `betting-closes-when-all-bet`, `blackjack-against-low-card`, `blackjack-against-ten-peek-clears`, `blackjack-pays-750-on-five`, `both-blackjack-push`, `bust-loses-when-dealer-busts`, `deal-order-skips-empty-seats`, `dealer-blackjack-ten-up`, `dealer-bust-pays-every-live-hand`, `dealer-draws-to-17`, `dealer-multi-card-soft-17`, `hand-at-21-stands`, `join-mid-round-dealt-next-round`, `new-round-after-settlement`, `out-of-turn-intent-refused`, `player-leaves-mid-hand`, `seat-released-after-three-missed-windows`, `seat-without-bet-sits-out`, `turn-timeout-stands`.
 - Verify: `pnpm verify`, with those 23 passing.
 
@@ -118,10 +119,10 @@ Until a commit implements an action, the reducer refuses it with `wrongPhase`.
 
 ### Commit 10: View and redaction
 
-Stays inside `game/`. Nothing in `app/` imports these until commit 11.
+Stays inside `game/blackjack/`. Nothing in `app/` imports these until commit 11.
 
-- `game/view.ts`: `viewFor(state, viewer)`, where `viewer` is a seat or `"spectator"`, and `redactEvent(event)`, with their types `TableView`, `ClientEvent` and `ClientCard = CardName | "hidden"`. The view carries the whole `TableRules`, since none of it is secret and phases 7 and 8 show it. The hole card is `"hidden"` in the view and in its `cardDealt` until `holeCardRevealed`, which carries the face. `dealerPeeked` carries only whether the dealer has a blackjack. The view has the shoe's remaining count and whether the cut card is out, and never its cards or `pendingShuffle`.
-- `game/reducer.ts` gains `legalActions(state, seat)` (see Decisions), and the view's `you` holds the viewer's seat and those actions.
+- `game/blackjack/view.ts`: `viewFor(state, viewer)`, where `viewer` is a seat or `"spectator"`, and `redactEvent(event)`, with their types `TableView`, `ClientEvent` and `ClientCard = CardName | "hidden"`. The view carries the whole `TableRules`, since none of it is secret and phases 7 and 8 show it. The hole card is `"hidden"` in the view and in its `cardDealt` until `holeCardRevealed`, which carries the face. `dealerPeeked` carries only whether the dealer has a blackjack. The view has the shoe's remaining count and whether the cut card is out, and never its cards or `pendingShuffle`.
+- `game/blackjack/reducer.ts` gains `legalActions(state, seat)` (see Decisions), and the view's `you` holds the viewer's seat and those actions.
 - Tests:
   - The runner gains a step hook, and a test walks every scenario's steps and checks that the dealer's second card is `"hidden"` in every view and every redacted `cardDealt` before `holeCardRevealed`.
   - The same walk checks with `toStrictEqual` that every state survives a JSON round trip unchanged, since `toEqual` passes a property whose value is `undefined`, and that `state.rules` never changes after `createTable`.
@@ -132,7 +133,7 @@ Stays inside `game/`. Nothing in `app/` imports these until commit 11.
 
 One commit, so `pnpm verify` passes before and after it.
 
-- Delete `game/protocol.ts`. The app imports `TableView`, `ClientEvent` and `ClientCard` from `@game/view` and `PlayerAction` from `@game/intents`.
+- Delete `game/protocol.ts`. The app imports `TableView`, `ClientEvent` and `ClientCard` from `@game/blackjack/view` and `PlayerAction` from `@game/blackjack/intents`.
 - `TableConnection`'s messages carry `TableView` and `ClientEvent`. The host adds the seat, as the phase 1 plan planned.
 - `LocalTable` runs the reducer. `createLocalTable` takes options for tests: `rules`, `now` (default `Date.now`) and `shuffle` (default `shuffleCards` with `createRandomInt((array) => crypto.getRandomValues(array))`). The wrapper keeps `crypto` as `this`: Chromium throws "Illegal invocation" on an unbound `getRandomValues`, and Node 26 doesn't (**checked** in Node, not run in a browser), so no test catches it and commit 12's `pnpm dev` is the first place it would show. It creates the table, answers the first shuffle, and joins `LOCAL_SEAT` (3) with `STARTING_BALANCE_CENTS` (100,000, the old 1000 in cents). `INITIAL_VIEW` goes.
 - `send` applies the action on a microtask, as today. A rejection changes nothing and sends nothing (see Decisions). After an applied intent, it answers `pendingShuffle` until none is left, emits one `update` with the local seat's view and the redacted events, then clears its timer and sets a new one from `nextDeadline` that sends `timerExpired` with the deadline's id. `close` clears the timer.
@@ -148,18 +149,19 @@ One commit, so `pnpm verify` passes before and after it.
 
 ### Commit 12: The HUD and the wallet
 
-- Delete `app/state/wallet.ts`. The balance lives in the table now, and `Navbar` reads `balanceCentsAtom` and shows dollars.
+- Delete `app/state/wallet.ts`. The balance lives in the table now, and `Navbar` reads `balanceCentsAtom` and shows it through `formatCredits`.
+- `app/lib/currency.ts`: `CURRENCY_NAME` (`"credits"`, a placeholder until phase 8 names the currency) and `formatCredits(cents)`, which gives `1,000.00 credits`: always two decimals, with `en-US` grouping so the output doesn't depend on the browser's locale. The HUD writes every amount through it, and nothing in the UI shows `$` or says dollars (see Decisions).
 - `PlayerUI.tsx` becomes `TableHud.tsx`, rendered through `ui.In`: the phase, the dealer's cards and total (`"hidden"` shown as `?`), your hands with totals, bets and results, a bet amount that starts at the minimum and is clamped to the limits and your balance, and one button per legal action. `actions/Hit.tsx` and `actions/Stand.tsx` become one `actions/ActionButtons.tsx`.
-- Tests: the bet amount's clamping, as a pure function next to the HUD. No component tests, since Vitest runs in Node (phase 1).
-- Verify: `pnpm verify`, then `pnpm dev`. Bet $10 and play to settlement, and the badge changes by the result. Leave a turn alone for 20 seconds and the hand stands. Hit, stand, double and split each show only when legal. Reload until an ace comes up to see the insurance buttons.
+- Tests: the bet amount's clamping, as a pure function next to the HUD, and `formatCredits` for 750 (`7.50 credits`), 100,000 (`1,000.00 credits`), 0 and a negative net. No component tests, since Vitest runs in Node (phase 1).
+- Verify: `pnpm verify`, then `pnpm dev`. Bet 10 credits and play to settlement, and the badge changes by the result. Leave a turn alone for 20 seconds and the hand stands. Hit, stand, double and split each show only when legal. Reload until an ace comes up to see the insurance buttons.
 
 ### Commit 13: Docs
 
-- `AGENTS.md`: the State section describes the reducer, the view, the balance in table state and `LocalTable`'s seat, and drops `wallet.ts` and the index-keyed `Hand` note. The `game/` bullet lists its modules, the lint guard and the test tsconfig.
+- `AGENTS.md`: the State section describes the reducer, the view, the balance in table state and `LocalTable`'s seat, and drops `wallet.ts` and the index-keyed `Hand` note. The `game/` bullet lists its modules, with the shared card and shuffle code at `game/` and blackjack under `game/blackjack/`, the lint guard and the test tsconfig.
 - `docs/rules.md`:
-  - The `src/` paths in the card names note (line 13) and section 4 (line 49) point at `app/` or `game/`. Section 12's seat count note (line 246) cites `Players` and `getHandPositionBySeat` in `src/`, or `game/protocol.ts` if phase 5's docs commit lands first, since its plan repoints the same lines. Point it at `SEAT_COUNT` in `game/rules.ts` and `app/lib/animations.ts`.
+  - The `src/` paths in the card names note (line 13) and section 4 (line 49) point at `app/` or `game/`. Section 12's seat count note (line 246) cites `Players` and `getHandPositionBySeat` in `src/`, or `game/protocol.ts` if phase 5's docs commit lands first, since its plan repoints the same lines. Point it at `SEAT_COUNT` in `game/blackjack/rules.ts` and `app/lib/animations.ts`.
   - The `TableRules` merge note (line 294) says the rules are validated once and kept in table state, not "frozen", since they're `readonly` in the type only (see Reducer contract).
-  - Lines that describe phase 4 as future work become present tense: the rejected intents lead-in (line 198), the `TableRules` lead-in (line 256) and the scenario format lead-in (line 300). The `TableRules` block either matches `game/rules.ts` or gives way to a pointer to it.
+  - Lines that describe phase 4 as future work become present tense: the rejected intents lead-in (line 198), the `TableRules` lead-in (line 256) and the scenario format lead-in (line 300). The `TableRules` block either matches `game/blackjack/rules.ts` or gives way to a pointer to it.
   - The intent and event names lose "provisional". The scenario intents note that the runner plays the host, so it supplies a `join`'s balance, fills in a `timerExpired`'s deadline id, and turns a `shuffle`'s `top` into the reducer's `order`. `cutCardAt` goes: no scenario sets it, and the schema doesn't accept it.
   - Section 12's citations of `SCHEMA.md`, `StateDiagram.drawio.xml` and `aceface.firebase/functions/src/triggers.ts` stay pointed at the archived Firebase repo, as phase 2 left them. Only the diagram ever lived in this repo's history (deleted in `6fed866`). `SCHEMA.md` and `triggers.ts` never did (**checked**, `git log --all`), so moving one citation of three would split the sources across two places.
 - `docs/ROADMAP.md`: check the phase 4 box.
@@ -286,10 +288,12 @@ The roadmap's phase 4 section shrinks to one box when this plan lands. This maps
 - **Shuffles are requested in state, not events.** `pendingShuffle` sits next to `nextDeadline`, so a host reads both from state after every call. The `shuffleNeeded` event stays as a marker, and the cards themselves never go into an event, so redaction has nothing to strip.
 - **Legal actions come from the reducer's own checks.** `reduce` starts with `rejection(state, intent)`, which returns a reason or null. `legalActions(state, seat)` runs it for each action, so the HUD can't offer an action the reducer would refuse. `bet` is left out, since it takes an amount, and the view gives the limits and balance instead.
 - **The event redactor has no viewer.** No phase 4 event is private to one seat. Insurance offers and every hand are public at a real table. Spectators and seats get the same events, and only the view's `you` depends on the viewer.
-- **`game/protocol.ts` goes.** Its placeholder intent and event types go in commit 3, and its view types in commit 11. The view types live in `game/view.ts` next to the functions that build them, and the actions in `game/intents.ts`. Phase 7's wire messages can add a file when they exist.
+- **`game/protocol.ts` goes.** Its placeholder intent and event types go in commit 3, and its view types in commit 11. The view types live in `game/blackjack/view.ts` next to the functions that build them, and the actions in `game/blackjack/intents.ts`. Phase 7's wire messages can add a file when they exist.
 - **`LocalTable` drops rejections.** The HUD shows only legal actions, so a refusal means a race, such as a click as a timer fires. Phase 7 needs a rejection message for real clients and decides its shape then, along with whether `TableMessage` grows a third kind.
 - **The balance moves into table state.** The phase 1 plan left this to phase 4. Scenarios settle to seat balances, so the reducer holds them. `LocalTable` seats the local player with the old starting amount, and `wallet.ts` goes. A local player who runs out reloads the page, until phase 7's starting-balance policy.
 - **zod for rules and scenarios.** zod 3 is already a dependency through the forms. The scenario schema reuses the plain rules object with `.partial()`, so a fixture can't set a rule out of range. Card names validate through `isCardName`, since `DECK` isn't a literal tuple `z.enum` can take (**unchecked** whether a typed `as const` tuple from `flatMap` is possible without a cast).
+- **Blackjack lives in `game/blackjack/`.** AceFace may add other games later. Cards, `isCardName` and `shuffleCards` work for any card game, so they stay at `game/`, and everything that knows blackjack's rules goes under `game/blackjack/`. There's no shared game interface: a second game decides what's common once it exists. Doing the split now is a path in this plan, and later it's a move across `game/`, `app/` and the tests.
+- **A made-up currency.** Amounts are worth what dollars would be, decimals included, but the game never calls them dollars or shows `$`. The name is a placeholder, credits, kept in `CURRENCY_NAME` so phase 8 can rename it in one place. Code keeps the `Cents` suffix for integer hundredths, since cents aren't specific to dollars and the suffix stops a 5 from being read as 500.
 - **Fisher-Yates lives in `game/`.** Phase 7's dealer shuffles with `crypto.getRandomValues` too. One `shuffleCards(cards, randomInt)` with the random source passed in serves both hosts, and stays pure for tests. `createRandomInt` takes `getRandomValues` as an argument, so its redraw can be tested with a stub.
 
 ## Risks
@@ -310,7 +314,7 @@ The roadmap's phase 4 section shrinks to one box when this plan lands. This maps
 ## Notes for phase 7
 
 - Seats are the actor in phase 4. Phase 7 maps a user to a seat in the Worker, turns a sit request into a `join`, and decides one user in two seats.
-- `seatLeft.balanceCents` and the `creditCents` of later settlements are what the dealer writes to D1 for a player who already left. The ledger key (round id, user id, kind) needs a round id. Add one to `Round` then if the summary doesn't already have one.
+- `seatLeft.balanceCents` and the `creditCents` of later settlements are what the dealer writes to D1 for a player who already left. The ledger key (table id, round id, user id, kind) needs a round id. Add one to `Round` then if the summary doesn't already have one. The table id keeps the ledger working for games other than blackjack.
 - `TableState` is plain JSON, so the Durable Object stores it as is.
 - The Durable Object's loop is `LocalTable`'s: reduce, answer `pendingShuffle`, broadcast each viewer's view and the redacted events, then `setAlarm` from `nextDeadline`.
 
