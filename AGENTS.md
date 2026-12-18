@@ -14,7 +14,7 @@ pnpm dev         # cf dev (Vite with the Cloudflare plugin)
 pnpm build       # cf build, output in .cloudflare/output/
 pnpm preview     # cf build, then vite preview
 pnpm typecheck   # cf workers types, then tsc -b over the per-folder tsconfigs
-pnpm lint        # oxlint with @cloudflare/oxlint-config and type-aware rules (oxlint.config.ts)
+pnpm lint        # cf workers types, then oxlint with @cloudflare/oxlint-config and type-aware rules (oxlint.config.ts)
 pnpm format      # prettier --write over the repo (tailwind + classnames plugins)
 pnpm test        # vitest run over game/**/*.test.ts and app/**/*.test.{ts,tsx}
 pnpm verify      # format:check, lint, typecheck, test: what CI and Workers Builds run

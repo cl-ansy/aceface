@@ -10,7 +10,7 @@
     "deploy": "cf deploy",
     "preview": "cf build && vite preview",
     "typecheck": "cf workers types && tsc -b",
-    "lint": "oxlint .",
+    "lint": "cf workers types && oxlint .",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "verify": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test",
