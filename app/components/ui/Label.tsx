@@ -1,5 +1,3 @@
-"use client";
-
 import { forwardRef } from "react";
 import { Root as LabelPrimitiveRoot } from "@radix-ui/react-label";
 import { cva, type VariantProps } from "class-variance-authority";

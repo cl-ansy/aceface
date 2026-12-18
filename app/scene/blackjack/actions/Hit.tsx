@@ -3,7 +3,7 @@ import { useAtom } from "jotai";
 import { Button } from "@/components/ui/Button";
 import { gameAtom } from "@/state/blackjackAtoms";
 
-// import { DECK } from "@/lib/constants";
+// import { DECK } from "@game/cards";
 
 export const HitButton = () => {
   const [game, setGame] = useAtom(gameAtom);

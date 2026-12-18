@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 
 export default function JoinRoom() {
@@ -12,11 +10,12 @@ export default function JoinRoom() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="flex w-min items-center rounded-base border-2 border-black font-base shadow-base"
+      className="rounded-base font-base shadow-base flex w-min items-center
+        border-2 border-black"
       role="form"
     >
       <input
-        className="w-[30ch] rounded-base p-[10px] outline-none"
+        className="rounded-base w-[30ch] p-[10px] outline-hidden"
         type="text"
         name="roomId"
         id="roomId"
@@ -27,7 +26,8 @@ export default function JoinRoom() {
         }}
       />
       <button
-        className="rounded-e-[5px] border-l-2 border-black bg-main p-[10px] px-5"
+        className="bg-main rounded-e-[5px] border-l-2 border-black p-[10px]
+          px-5"
         type="submit"
         aria-label="Join"
       >

@@ -1,5 +1,3 @@
-"use client";
-
 import { Provider } from "jotai";
 
 import { atomStore } from "@/state/store";

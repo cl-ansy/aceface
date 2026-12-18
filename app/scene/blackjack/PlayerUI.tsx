@@ -1,6 +1,6 @@
-import { ui } from "@/game/blackjack/Blackjack";
-import { HitButton } from "@/game/blackjack/actions/Hit";
-import { StandButton } from "@/game/blackjack/actions/Stand";
+import { ui } from "@/scene/blackjack/Blackjack";
+import { HitButton } from "@/scene/blackjack/actions/Hit";
+import { StandButton } from "@/scene/blackjack/actions/Stand";
 
 export const PlayerUI = () => {
   return (

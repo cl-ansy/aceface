@@ -1,8 +1,6 @@
-"use client";
-
-import TableMesh from "@/game/common/meshes/TableMesh";
-import { InstanceProvider } from "@/game/common/meshes/gltf/InstanceProvider";
-import BlackjackGameManager from "@/game/blackjack/BlackjackGameManager";
+import TableMesh from "@/scene/common/meshes/TableMesh";
+import { InstanceProvider } from "@/scene/common/meshes/gltf/InstanceProvider";
+import BlackjackGameManager from "@/scene/blackjack/BlackjackGameManager";
 
 export default function BlackjackScene() {
   return (

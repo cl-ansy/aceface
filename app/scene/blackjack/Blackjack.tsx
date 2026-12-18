@@ -1,10 +1,8 @@
-"use client";
-
 import tunnel from "tunnel-rat";
 
-import Canvas from "@/game/Canvas";
-import TableScene from "@/game/common/scenes/TableScene";
-import BlackjackScene from "@/game/blackjack/BlackjackScene";
+import Canvas from "@/scene/Canvas";
+import TableScene from "@/scene/common/scenes/TableScene";
+import BlackjackScene from "@/scene/blackjack/BlackjackScene";
 
 export const ui = tunnel();
 

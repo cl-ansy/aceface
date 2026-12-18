@@ -4,33 +4,38 @@ This file provides guidance to coding agents working in this repository.
 
 ## Project
 
-AceFace is a browser-based multiplayer casino game, currently a single 3D blackjack table. Next.js 14 (App Router) + React Three Fiber for rendering, Jotai for state. There is no backend or login yet: everyone plays as a guest. `docs/ROADMAP.md` is the plan of record (Firebase to Cloudflare, Next to Vite, the state machine, the frontend and model refresh). Implementation plans for individual phases or items go in `docs/plans/`. A plan lands as one PR. Split its buildable work into commit-sized sections under stable headings (`### Commit 1: ...`), each ending with a "Verify" line, and build it with `/work docs/plans/<plan>.md`. Split a plan into separate PRs (`### PR 1: ...`) only when CI/CD needs it, such as a setting that has to be on `main` before the next step can build. Start any step that needs the owner's account (a dashboard or console setting, a login, a manual deploy, creating or deleting a cloud resource, a remote D1 migration) with **You:**, and give the exact console path or `!` command; agents stop at those steps. Once a plan exists, replace that phase's roadmap section with a brief overview, a link to the plan and one checkbox; the detailed steps live in the plan. Check items off as they land. The project was paused partway through, and most gameplay (shoe, wagers, dealing, payouts) isn't built yet.
+AceFace is a browser-based multiplayer casino game, currently a single 3D blackjack table. A Vite + React SPA served from Cloudflare Workers Static Assets, React Three Fiber for rendering, Jotai for state. There is no backend or login yet: everyone plays as a guest. `docs/ROADMAP.md` is the plan of record (Firebase to Cloudflare, Next to Vite, the state machine, the frontend and model refresh). Implementation plans for individual phases or items go in `docs/plans/`. A plan lands as one PR. Split its buildable work into commit-sized sections under stable headings (`### Commit 1: ...`), each ending with a "Verify" line, and build it with `/work docs/plans/<plan>.md`. Split a plan into separate PRs (`### PR 1: ...`) only when CI/CD needs it, such as a setting that has to be on `main` before the next step can build. Start any step that needs the owner's account (a dashboard or console setting, a login, a manual deploy, creating or deleting a cloud resource, a remote D1 migration) with **You:**, and give the exact console path or `!` command; agents stop at those steps. Once a plan exists, replace that phase's roadmap section with a brief overview, a link to the plan and one checkbox; the detailed steps live in the plan. Check items off as they land. The project was paused partway through, and most gameplay (shoe, wagers, dealing, payouts) isn't built yet.
 
 ## Commands
 
 ```sh
 pnpm install
-pnpm dev         # next dev
-pnpm build       # next build
-pnpm lint        # next lint (eslint-config-next)
-pnpm typecheck   # tsc --noEmit, also run by CI on every PR and push to main
+pnpm dev         # cf dev (Vite with the Cloudflare plugin)
+pnpm build       # cf build, output in .cloudflare/output/
+pnpm preview     # cf build, then vite preview
+pnpm typecheck   # cf workers types, then tsc -b over the per-folder tsconfigs
+pnpm verify      # what CI runs before the build; typecheck for now
 pnpm format      # prettier --write over the repo (tailwind + classnames plugins)
 ```
 
-There is no test runner or test suite yet.
+There is no test runner or test suite yet. `.cloudflare/types/index.d.ts` is generated and gitignored, so run `pnpm typecheck` (not bare `tsc -b`) on a fresh checkout.
 
 Nothing deploys until the Workers deploy lands in roadmap phase 1. The Firebase Hosting workflow (`.github/workflows/firebase-hosting-merge.yml`) is disabled in GitHub, and there are no more Firebase deploys. Agents never deploy or touch a cloud account: after phase 1, deploys come from Workers Builds when a PR merges, and anything else on Cloudflare or Firebase is a **You:** step. A global hook asks the owner before `cf` deploys, logins and remote commands, the `deploy` script, and any `firebase`, `gcloud` or `wrangler` command.
 
 ## Architecture
 
-Path alias `@/*` maps to `src/*`.
+- `app/`: the React app. `app/main.tsx` is the entry, loaded by the root `index.html`. Path alias `@/*`.
+- `app/scene/`: the R3F scene.
+- `game/`: game logic with no DOM, alias `@game/*`. `tsconfig.game.json` has no DOM libs and no `@/*`, so the typecheck rejects browser or app imports there.
+- `worker/`: the Worker entry, a 404 stub until phase 7. `cloudflare.config.ts` configures the Worker and serves the app in SPA mode, and typechecks with `tsconfig.worker.json`.
+- Tailwind 4 through `@tailwindcss/vite`. The theme is the `@theme` block in `app/styles/globals.css`.
 
 ### Rendering pipeline
 
-`app/page.tsx` renders `game/blackjack/Blackjack.tsx`, which sets up two layers:
+`app/main.tsx` renders `scene/blackjack/Blackjack.tsx`, which sets up two layers:
 
-- An HTML UI layer (`<ui.Out />`) and the R3F `<Canvas>` (`game/Canvas.tsx`). `ui` is a `tunnel-rat` tunnel exported from `Blackjack.tsx`. Components inside the 3D tree (e.g. `PlayerUI`) render HTML buttons through `<ui.In>`, so 3D and DOM components share the same Jotai Provider and component tree.
-- Canvas nesting is `Canvas > TableScene (camera, controls, lighting, Suspense) > BlackjackScene > InstanceProvider > TableMesh + BlackjackGameManager`. `game/common/` holds game-agnostic pieces (cameras, controls, meshes, table scene); `game/blackjack/` holds blackjack-specific pieces.
+- An HTML UI layer (`<ui.Out />`) and the R3F `<Canvas>` (`scene/Canvas.tsx`). `ui` is a `tunnel-rat` tunnel exported from `Blackjack.tsx`. Components inside the 3D tree (e.g. `PlayerUI`) render HTML buttons through `<ui.In>`, so 3D and DOM components share the same Jotai Provider and component tree.
+- Canvas nesting is `Canvas > TableScene (camera, controls, lighting, Suspense) > BlackjackScene > InstanceProvider > TableMesh + BlackjackGameManager`. `scene/common/` holds game-agnostic pieces (cameras, controls, meshes, table scene); `scene/blackjack/` holds blackjack-specific pieces.
 
 ### Models and card instancing
 
@@ -38,7 +43,7 @@ Source art (purchased CGTrader packs) lives in the private repo `~/Code/aceface-
 
 All meshes come from one GLB, `public/assets/models/Blackjack.glb` (~13 MB, preloaded). `InstanceProvider` loads it with drei `useGLTF` and wraps nodes in `<Merged>` for instanced rendering, exposing them via context. `MeshInstance name="..."` renders an instance by key.
 
-Card names are a suit letter plus a rank: suits `H S C D`, ranks `2-9 T J Q K A` (e.g. `HA`, `ST`, `DK`), matching `DECK` in `lib/constants.ts`. The GLB nodes are numbered (`H1`..`H13`), and `InstanceProvider` maps them to these names (1 → A, 10 → T, 11-13 → J/Q/K). `Joker` is used as the shoe/card-back placeholder. Adding a mesh to the GLB means updating both the `GLTFResult` type and the instance map.
+Card names are a suit letter plus a rank: suits `H S C D`, ranks `2-9 T J Q K A` (e.g. `HA`, `ST`, `DK`), matching `DECK` in `game/cards.ts`. The GLB nodes are numbered (`H1`..`H13`), and `InstanceProvider` maps them to these names (1 → A, 10 → T, 11-13 → J/Q/K). `Joker` is used as the shoe/card-back placeholder. Adding a mesh to the GLB means updating both the `GLTFResult` type and the instance map.
 
 ### Animation and the demand frameloop
 
@@ -46,9 +51,9 @@ The Canvas uses `frameloop="demand"`, so nothing re-renders unless invalidated. 
 
 ### State (Jotai)
 
-- One explicit store, `atomStore` in `state/store.ts`, provided by `state/AtomStoreProvider.tsx` in the root layout. Keep the explicit Provider; provider-less mode would share state across Next.js server requests.
+- One explicit store, `atomStore` in `state/store.ts`, provided by `state/AtomStoreProvider.tsx` in `main.tsx`. With SSR gone, the old cross-request reason is moot. Keep the explicit store anyway: phase 1 binds the table connection to it from outside React, and tests can give each case a fresh `createStore()`.
 - `state/wallet.ts`: `balanceAtom`, in memory, starting at `STARTING_BALANCE` (1000, what the old `createUserWallet` granted). Nothing spends it until phase 4.
-- `state/blackjackAtoms.ts`: `gameAtom` holds the whole game shape (`Game` in `game/blackjack/blackjackTypes.ts`), with derived read-only atoms per section and per seat. It is currently seeded with hardcoded mock data and not synced to Firestore. `HitButton` appends a hardcoded card to seat 3 as a placeholder.
+- `state/blackjackAtoms.ts`: `gameAtom` holds the whole game shape (`Game` in `scene/blackjack/blackjackTypes.ts`), with derived read-only atoms per section and per seat. It is currently seeded with hardcoded mock data and not synced to Firestore. `HitButton` appends a hardcoded card to seat 3 as a placeholder.
 - `Hand` is an object keyed by card index (`{0: "HA", 1: "HQ"}`), not an array, because Firestore didn't preserve array order. The new `game/` code goes back to `readonly CardName[]` (roadmap phase 4), so don't build on the object shape. The mock `dealer.hand` is still an array.
 - `Player.tsx` memoizes each card component so existing cards don't re-animate when a new card is added.
 
@@ -66,4 +71,4 @@ The user's Obsidian vault folder `~/Documents/Personal/Blackjack/` is a scratchp
 
 ### UI components
 
-`components/ui/` are shadcn-style Radix wrappers styled with a neobrutalism theme (https://neobrutalism-components.vercel.app/docs). Forms use react-hook-form + zod. SVGs import as React components via `@svgr/webpack`.
+`components/ui/` are shadcn-style Radix wrappers styled with a neobrutalism theme (https://neobrutalism-components.vercel.app/docs). Forms use react-hook-form + zod. Nothing imports SVGs as components; add `vite-plugin-svgr` when something does.

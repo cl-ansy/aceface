@@ -134,7 +134,7 @@ const FormDescription = forwardRef<
     <p
       ref={ref}
       id={formDescriptionId}
-      className={cn("text-sm font-base text-black", className)}
+      className={cn("font-base text-sm text-black", className)}
       {...props}
     />
   );
@@ -156,7 +156,7 @@ const FormMessage = forwardRef<
     <p
       ref={ref}
       id={formMessageId}
-      className={cn("text-sm font-base text-red-500", className)}
+      className={cn("font-base text-sm text-red-500", className)}
       {...props}
     >
       {body}

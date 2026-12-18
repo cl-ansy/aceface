@@ -2,7 +2,7 @@ import { atom } from "jotai";
 import { atomFamily } from "jotai/utils";
 import { focusAtom } from "jotai-optics";
 
-import type { Player } from "@/game/blackjack/blackjackTypes";
+import type { Player } from "@/scene/blackjack/blackjackTypes";
 
 const initialGameData = {
   type: "blackjack",

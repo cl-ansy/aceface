@@ -1,9 +1,41 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
-@layer utilities {
-  .text-balance {
-    text-wrap: balance;
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-bg: #daf5f0;
+  --color-main: #c4a1ff;
+  --color-mainAccent: #9e66ff;
+
+  --radius-base: 4px;
+
+  --shadow-base: 2px 2px 0px 0px rgba(0, 0, 0, 1);
+
+  --translate-boxShadowX: 2px;
+  --translate-boxShadowY: 2px;
+
+  --font-weight-base: 500;
+  --font-weight-heading: 700;
+}
+
+/*
+  The default border color has changed to `currentcolor` in Tailwind CSS v4,
+  so we've added these compatibility styles to make sure everything still
+  looks the same as it did with Tailwind CSS v3.
+
+  If we ever want to remove these styles, we need to add an explicit border
+  color utility to any element that depends on these defaults.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
   }
+}
+
+@utility text-balance {
+  text-wrap: balance;
 }

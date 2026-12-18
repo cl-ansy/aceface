@@ -1,11 +1,9 @@
-"use client";
-
 import { Suspense } from "react";
 
-import LoadingProgress from "@/game/common/loaders/LoadingProgress";
-import TableCamera from "@/game/common/cameras/TableCamera";
-import TableControls from "@/game/common/controls/TableControls";
-import TableLighting from "@/game/common/lighting/TableLighting";
+import LoadingProgress from "@/scene/common/loaders/LoadingProgress";
+import TableCamera from "@/scene/common/cameras/TableCamera";
+import TableControls from "@/scene/common/controls/TableControls";
+import TableLighting from "@/scene/common/lighting/TableLighting";
 
 export default function TableScene({
   children,

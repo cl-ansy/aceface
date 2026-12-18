@@ -18,22 +18,22 @@ export const getHandPositionBySeat = (seat: number) => {
 
   switch (seat) {
     case 1:
-      (x = 4), (z = 0);
+      ((x = 4), (z = 0));
       break;
     case 2:
-      (x = 2), (z = 0.5);
+      ((x = 2), (z = 0.5));
       break;
     case 3:
-      (x = 0), (z = 1);
+      ((x = 0), (z = 1));
       break;
     case 4:
-      (x = -2), (z = 0.5);
+      ((x = -2), (z = 0.5));
       break;
     case 5:
-      (x = -4), (z = 0);
+      ((x = -4), (z = 0));
       break;
     default:
-      (x = 0), (z = 0);
+      ((x = 0), (z = 0));
   }
 
   return { x, z };

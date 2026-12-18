@@ -1,8 +1,6 @@
-"use client";
-
-import Player from "@/game/blackjack/Player";
-import { PlayerUI } from "@/game/blackjack/PlayerUI";
-import ShoeMesh from "@/game/common/meshes/ShoeMesh";
+import Player from "@/scene/blackjack/Player";
+import { PlayerUI } from "@/scene/blackjack/PlayerUI";
+import ShoeMesh from "@/scene/common/meshes/ShoeMesh";
 
 import {
   playerOneAtom,

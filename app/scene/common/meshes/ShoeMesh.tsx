@@ -1,4 +1,4 @@
-import { MeshInstance as Card } from "@/game/common/meshes/gltf/InstanceProvider";
+import { MeshInstance as Card } from "@/scene/common/meshes/gltf/InstanceProvider";
 
 import { getShoePosition } from "@/lib/animations";
 

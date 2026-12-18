@@ -1,13 +1,11 @@
-"use client";
-
 import { memo } from "react";
 import { useAtomValue } from "jotai";
 
-import CardMesh from "@/game/common/meshes/CardMesh";
+import CardMesh from "@/scene/common/meshes/CardMesh";
 import { getCardSpring } from "@/lib/animations";
 
 import type { Atom } from "jotai";
-import type { Player } from "@/game/blackjack/blackjackTypes";
+import type { Player } from "@/scene/blackjack/blackjackTypes";
 
 type PlayerProps = {
   seat: number;

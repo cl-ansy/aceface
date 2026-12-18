@@ -1,10 +1,8 @@
-"use client";
-
 import { useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useSpring, SpringConfig } from "@react-spring/three";
 
-import { MeshInstance } from "@/game/common/meshes/gltf/InstanceProvider";
+import { MeshInstance } from "@/scene/common/meshes/gltf/InstanceProvider";
 
 type CardSpringValues = {
   positionX?: number;
