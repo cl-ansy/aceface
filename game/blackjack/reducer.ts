@@ -1,6 +1,22 @@
+import {
+  applyBet,
+  applyJoin,
+  applyLeaveBeforeLock,
+  applySitOut,
+  applyWithdrawBet,
+  betRejection,
+  closeBetting,
+  joinRejection,
+  sitOutRejection,
+  withdrawBetRejection,
+} from "./betting.ts";
+import { createContext } from "./draft.ts";
+import type { Context } from "./draft.ts";
 import type { TableEvent } from "./events.ts";
 import type { RejectReason, TableIntent } from "./intents.ts";
-import type { TableState } from "./state.ts";
+import type { SeatNumber } from "./rules.ts";
+import { applyShuffle, shuffleRejection } from "./shoe.ts";
+import type { TableState, TimerName } from "./state.ts";
 
 export type ReduceResult =
   | {
@@ -10,10 +26,112 @@ export type ReduceResult =
     }
   | { readonly kind: "rejected"; readonly reason: RejectReason };
 
+function leaveRejection(
+  state: TableState,
+  seat: SeatNumber,
+): RejectReason | null {
+  if (state.phase !== "waiting" && state.phase !== "betting") {
+    return "wrongPhase";
+  }
+  return state.seats[seat] ? null : "notSeated";
+}
+
+/** Why the reducer would refuse the intent, or null if it would apply it. */
+export function rejection(
+  state: TableState,
+  intent: TableIntent,
+): RejectReason | null {
+  switch (intent.type) {
+    case "join":
+      return joinRejection(state, intent.seat);
+    case "bet":
+      return betRejection(state, intent.seat, intent.amountCents);
+    case "withdrawBet":
+      return withdrawBetRejection(state, intent.seat);
+    case "sitOut":
+      return sitOutRejection(state, intent.seat);
+    case "leave":
+      return leaveRejection(state, intent.seat);
+    case "shuffle":
+      return shuffleRejection(state);
+    case "timerExpired":
+      return null;
+    case "insurance":
+    case "evenMoney":
+    case "hit":
+    case "stand":
+    case "double":
+    case "split":
+    case "surrender":
+      return "wrongPhase";
+  }
+}
+
+function applyTimer(context: Context, timer: TimerName): void {
+  switch (timer) {
+    case "betting":
+      closeBetting(context);
+      return;
+    case "insurance":
+    case "turn":
+      throw new Error(`No ${timer} window opens yet`);
+  }
+}
+
+function apply(context: Context, intent: TableIntent): void {
+  switch (intent.type) {
+    case "join":
+      applyJoin(context, intent.seat, intent.balanceCents);
+      return;
+    case "bet":
+      applyBet(context, intent.seat, intent.amountCents);
+      return;
+    case "withdrawBet":
+      applyWithdrawBet(context, intent.seat);
+      return;
+    case "sitOut":
+      applySitOut(context, intent.seat);
+      return;
+    case "leave":
+      applyLeaveBeforeLock(context, intent.seat);
+      return;
+    case "shuffle":
+      applyShuffle(context, intent.order);
+      return;
+    case "timerExpired": {
+      const deadline = context.state.nextDeadline;
+      if (deadline?.id === intent.deadlineId) {
+        applyTimer(context, deadline.timer);
+      }
+      return;
+    }
+    case "insurance":
+    case "evenMoney":
+    case "hit":
+    case "stand":
+    case "double":
+    case "split":
+    case "surrender":
+      throw new Error(`${intent.type} passed its rejection check`);
+  }
+}
+
 export function reduce(
-  _state: TableState,
-  _intent: TableIntent,
-  _now: number,
+  state: TableState,
+  intent: TableIntent,
+  now: number,
 ): ReduceResult {
-  return { kind: "rejected", reason: "wrongPhase" };
+  const reason = rejection(state, intent);
+  if (reason !== null) {
+    return { kind: "rejected", reason };
+  }
+  if (
+    intent.type === "timerExpired" &&
+    state.nextDeadline?.id !== intent.deadlineId
+  ) {
+    return { kind: "applied", state, events: [] };
+  }
+  const context = createContext(state, now);
+  apply(context, intent);
+  return { kind: "applied", state: context.state, events: context.events };
 }

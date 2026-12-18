@@ -293,6 +293,17 @@ export type ScenarioStep = {
   readonly events: ReadonlyArray<TableEvent>;
 };
 
+/** Freezes the state all the way down, so a reducer that writes to its input throws. */
+export function deepFreeze<T>(value: T): T {
+  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) {
+      deepFreeze(child);
+    }
+  }
+  return value;
+}
+
 function applyOrThrow(state: TableState, intent: TableIntent): TableState {
   const result = reduce(state, intent, SCENARIO_NOW);
   if (result.kind === "rejected") {
@@ -366,7 +377,11 @@ export function runScenario(
   const rejects: ScenarioOutcome["rejects"] = [];
 
   for (const [index, intent] of scenarioCase.intents.entries()) {
-    const result = reduce(state, toTableIntent(intent, state), SCENARIO_NOW);
+    const result = reduce(
+      deepFreeze(state),
+      toTableIntent(intent, state),
+      SCENARIO_NOW,
+    );
     if (result.kind === "rejected") {
       rejects.push({ intent: index, reason: result.reason });
       continue;

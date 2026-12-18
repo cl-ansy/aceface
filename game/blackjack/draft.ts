@@ -1,0 +1,57 @@
+import type { TableEvent, TableEventBody } from "./events.ts";
+import type { TableState } from "./state.ts";
+
+type Draft<T> =
+  T extends ReadonlyArray<infer Item>
+    ? Array<Draft<Item>>
+    : T extends object
+      ? { -readonly [Key in keyof T]: Draft<T[Key]> }
+      : T;
+
+export type DraftState = Draft<TableState>;
+
+/** One reducer call: a private copy of the state, the events so far and the time. */
+export type Context = {
+  readonly state: DraftState;
+  readonly events: Array<TableEvent>;
+  readonly now: number;
+};
+
+/** A copy the reducer may write to. The rules are shared, since nothing writes them. */
+function draftOf(state: TableState): DraftState {
+  const { seats, shoe, pendingShuffle, round, nextDeadline } = state;
+  return {
+    ...state,
+    seats: Object.fromEntries(
+      Object.entries(seats).map(([seat, seatState]) => [
+        seat,
+        { ...seatState },
+      ]),
+    ),
+    shoe: { ...shoe, cards: [...shoe.cards], discards: [...shoe.discards] },
+    pendingShuffle: pendingShuffle && [...pendingShuffle],
+    round: round && {
+      ...round,
+      dealer: [...round.dealer],
+      hands: round.hands.map((hand) => ({
+        ...hand,
+        cards: [...hand.cards],
+        settlement: hand.settlement && { ...hand.settlement },
+      })),
+      insurance: round.insurance.map((offer) => ({ ...offer })),
+      departedSeats: [...round.departedSeats],
+    },
+    nextDeadline: nextDeadline && { ...nextDeadline },
+  };
+}
+
+export function createContext(state: TableState, now: number): Context {
+  return { state: draftOf(state), events: [], now };
+}
+
+/** Appends the event with the next seq and returns that seq. */
+export function emit(context: Context, body: TableEventBody): number {
+  context.state.seq += 1;
+  context.events.push({ ...body, seq: context.state.seq });
+  return context.state.seq;
+}
