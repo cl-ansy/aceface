@@ -1,4 +1,4 @@
-export const SUITS = ["H", "S", "C", "D"];
+export const SUITS = ["H", "S", "C", "D"] as const;
 
 export const RANKS = [
   "2",
@@ -14,12 +14,20 @@ export const RANKS = [
   "Q",
   "K",
   "A",
-];
+] as const;
 
-export type Card = {
-  suit: string;
-  rank: string;
-};
+export type Suit = (typeof SUITS)[number];
 
-export const DECK = (() =>
-  SUITS.flatMap((suit) => RANKS.map((rank) => `${suit}${rank}`)))();
+export type Rank = (typeof RANKS)[number];
+
+export type CardName = `${Suit}${Rank}`;
+
+export const DECK: ReadonlyArray<CardName> = SUITS.flatMap((suit) =>
+  RANKS.map((rank): CardName => `${suit}${rank}`),
+);
+
+const DECK_CARDS: ReadonlySet<string> = new Set(DECK);
+
+export function isCardName(value: string): value is CardName {
+  return DECK_CARDS.has(value);
+}
