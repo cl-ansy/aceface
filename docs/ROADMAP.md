@@ -42,7 +42,7 @@ Research and writing, no code. Write the real casino rules up in `docs/rules.md`
 
 ### 4. Build the state machine
 
-One PR in thirteen commits. A pure reducer in `game/` plays blackjack from the phase 3 rules, with a validated `TableRules` frozen into table state, host-supplied time and shuffles, and numbered events. All 48 phase 3 scenarios run as tests. `game/` exports the per-viewer view and event redaction that keep the hole card and shoe order off the client. `LocalTable` runs the reducer with real timers and shuffles, and a bare HUD makes a round playable.
+One PR in thirteen commits. A pure reducer in `game/` plays blackjack from the phase 3 rules, with a validated `TableRules` kept in table state, host-supplied time and shuffles, and numbered events. All 48 phase 3 scenarios run as tests. `game/` exports the per-viewer view and event redaction that keep the hole card and shoe order off the client. `LocalTable` runs the reducer with real timers and shuffles, and a bare HUD makes a round playable.
 
 - [ ] [Phase 4 plan](plans/phase-4-state-machine.md)
 
