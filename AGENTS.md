@@ -1,10 +1,10 @@
-# CLAUDE.md
+# AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to coding agents working in this repository.
 
 ## Project
 
-AceFace is a browser-based multiplayer casino game, currently a single 3D blackjack table. Next.js 14 (App Router) + React Three Fiber for rendering, Jotai for state, Firebase for auth and Firestore. `docs/ROADMAP.md` is the plan of record (Firebase to Cloudflare, Next to Vite, the state machine, the frontend and model refresh). Implementation plans for individual phases or items go in `docs/plans/`, and roadmap items get checked off as they land. The project was paused partway through, and most gameplay (shoe, wagers, dealing, payouts) isn't built yet.
+AceFace is a browser-based multiplayer casino game, currently a single 3D blackjack table. Next.js 14 (App Router) + React Three Fiber for rendering, Jotai for state, Firebase for auth and Firestore. `docs/ROADMAP.md` is the plan of record (Firebase to Cloudflare, Next to Vite, the state machine, the frontend and model refresh). Implementation plans for individual phases or items go in `docs/plans/`. Split a plan's buildable work into PR-sized sections under stable headings (`### PR 1: ...`), each ending with a "Verify" line, so a section can be handed to the work skill as a plan reference such as `aceface:docs/plans/phase-1a-frontend.md#pr-2`. Once a plan exists, replace that phase's roadmap section with a brief overview, a link to the plan and one checkbox; the detailed steps live in the plan. Check items off as they land. The project was paused partway through, and most gameplay (shoe, wagers, dealing, payouts) isn't built yet.
 
 ## Commands
 
@@ -14,12 +14,11 @@ npm run dev      # next dev
 npm run build    # next build
 npm run lint     # next lint (eslint-config-next)
 npm run format   # prettier --write over the repo (tailwind + classnames plugins)
-npm run deploy   # manual firebase hosting deploy to project aceface-49d4b
 ```
 
 There is no test runner or test suite yet.
 
-Pushes to `main` don't deploy. The Firebase Hosting workflow (`.github/workflows/firebase-hosting-merge.yml`) is disabled in GitHub, and `npm run deploy` is the only way to deploy until the Workers deploy lands (roadmap phase 1a).
+Nothing deploys until the Workers deploy lands in roadmap phase 1a. The Firebase Hosting workflow (`.github/workflows/firebase-hosting-merge.yml`) is disabled in GitHub. Don't run the `deploy` script or any `firebase deploy`; there are no more Firebase deploys.
 
 ## Firebase setup
 
@@ -38,7 +37,7 @@ Path alias `@/*` maps to `src/*`.
 
 ### Models and card instancing
 
-Source art (purchased CGTrader packs) lives in the private repo `~/Code/aceface-assets`. Only optimized builds belong in this public repo, never the original files. Its `CLAUDE.md` has the license rules. The cards in the current GLB come from an Editorial-licensed pack and are being replaced.
+Source art (purchased CGTrader packs) lives in the private repo `~/Code/aceface-assets`. Only optimized builds belong in this public repo, never the original files. Its `AGENTS.md` has the license rules. The cards in the current GLB come from an Editorial-licensed pack and are being replaced.
 
 All meshes come from one GLB, `public/assets/models/Blackjack.glb` (~13 MB, preloaded). `InstanceProvider` loads it with drei `useGLTF` and wraps nodes in `<Merged>` for instanced rendering, exposing them via context. `MeshInstance name="..."` renders an instance by key.
 
@@ -60,7 +59,7 @@ The Canvas uses `frameloop="demand"`, so nothing re-renders unless invalidated. 
 
 The backend is being moved off Firebase, as of December 2026. The roadmap moves it to Cloudflare: D1 for storage and one Durable Object per table as the dealer, which shuffles and runs the game. Until that lands, treat everything below as the old setup and don't build new features on Firebase.
 
-Firestore rules, indexes and Cloud Functions live in a separate repo, `~/Code/aceface.firebase`. Deploy with `firebase deploy --only firestore` or `--only functions` from there.
+Firestore rules, indexes and Cloud Functions live in a separate repo, `~/Code/aceface.firebase`. It's read-only reference now: don't deploy from it.
 
 - `functions/src/index.ts` exports one function, `createUserWallet`: an auth `onCreate` trigger that writes `wallets/{uid}` with a balance of 1000. `callables.ts` also has a `createUser` callable, but `index.ts` doesn't export it, so a deploy from this source leaves it out.
 - `firestore/SCHEMA.md` is the current data model and matches this repo's `Game` type: a denormalized `games/{gameUid}` doc (rules, shoe summary, current round, seats 1-5, dealer) plus `rounds`, `hands`, `shoes` and `wallets/{userUid}` collections.
