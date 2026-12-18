@@ -4,7 +4,7 @@ This file provides guidance to coding agents working in this repository.
 
 ## Project
 
-AceFace is a browser-based multiplayer casino game, currently a single 3D blackjack table. Next.js 14 (App Router) + React Three Fiber for rendering, Jotai for state, Firebase for auth and Firestore. `docs/ROADMAP.md` is the plan of record (Firebase to Cloudflare, Next to Vite, the state machine, the frontend and model refresh). Implementation plans for individual phases or items go in `docs/plans/`. A plan lands as one PR. Split its buildable work into commit-sized sections under stable headings (`### Commit 1: ...`), each ending with a "Verify" line, and build it with `/work docs/plans/<plan>.md`. Split a plan into separate PRs (`### PR 1: ...`) only when CI/CD needs it, such as a setting that has to be on `main` before the next step can build. Start any step that needs the owner's account (a dashboard or console setting, a login, a manual deploy, creating or deleting a cloud resource, a remote D1 migration) with **You:**, and give the exact console path or `!` command; agents stop at those steps. Once a plan exists, replace that phase's roadmap section with a brief overview, a link to the plan and one checkbox; the detailed steps live in the plan. Check items off as they land. The project was paused partway through, and most gameplay (shoe, wagers, dealing, payouts) isn't built yet.
+AceFace is a browser-based multiplayer casino game, currently a single 3D blackjack table. Next.js 14 (App Router) + React Three Fiber for rendering, Jotai for state. There is no backend or login yet: everyone plays as a guest. `docs/ROADMAP.md` is the plan of record (Firebase to Cloudflare, Next to Vite, the state machine, the frontend and model refresh). Implementation plans for individual phases or items go in `docs/plans/`. A plan lands as one PR. Split its buildable work into commit-sized sections under stable headings (`### Commit 1: ...`), each ending with a "Verify" line, and build it with `/work docs/plans/<plan>.md`. Split a plan into separate PRs (`### PR 1: ...`) only when CI/CD needs it, such as a setting that has to be on `main` before the next step can build. Start any step that needs the owner's account (a dashboard or console setting, a login, a manual deploy, creating or deleting a cloud resource, a remote D1 migration) with **You:**, and give the exact console path or `!` command; agents stop at those steps. Once a plan exists, replace that phase's roadmap section with a brief overview, a link to the plan and one checkbox; the detailed steps live in the plan. Check items off as they land. The project was paused partway through, and most gameplay (shoe, wagers, dealing, payouts) isn't built yet.
 
 ## Commands
 
@@ -20,10 +20,6 @@ pnpm format      # prettier --write over the repo (tailwind + classnames plugins
 There is no test runner or test suite yet.
 
 Nothing deploys until the Workers deploy lands in roadmap phase 1. The Firebase Hosting workflow (`.github/workflows/firebase-hosting-merge.yml`) is disabled in GitHub, and there are no more Firebase deploys. Agents never deploy or touch a cloud account: after phase 1, deploys come from Workers Builds when a PR merges, and anything else on Cloudflare or Firebase is a **You:** step. A global hook asks the owner before `cf` deploys, logins and remote commands, the `deploy` script, and any `firebase`, `gcloud` or `wrangler` command.
-
-## Firebase setup
-
-Firebase web config is public by design and lives in `next.config.mjs` `env`, read by `src/firebase/config.ts`. The production Firebase app only accepts connections from production domains, so local dev needs Firebase testing env vars in `.env.development` (gitignored). `NEXT_PUBLIC_FIREBASE_API_KEY` overrides the committed key.
 
 ## Architecture
 
@@ -50,8 +46,8 @@ The Canvas uses `frameloop="demand"`, so nothing re-renders unless invalidated. 
 
 ### State (Jotai)
 
-- One explicit store, `atomStore` in `state/userAtoms.ts`, provided by `state/AtomStoreProvider.tsx` in the root layout. Keep the explicit Provider; provider-less mode would share state across Next.js server requests.
-- `state/userAtoms.ts`: auth user (fed by `Subscribers` → `onAuthStateChanged`) and wallet. A store subscription on `userUidAtom` opens a Firestore `onSnapshot` on `wallets/{uid}` and swaps out the previous unsubscribe via `replaceWalletUnsubAtom`.
+- One explicit store, `atomStore` in `state/store.ts`, provided by `state/AtomStoreProvider.tsx` in the root layout. Keep the explicit Provider; provider-less mode would share state across Next.js server requests.
+- `state/wallet.ts`: `balanceAtom`, in memory, starting at `STARTING_BALANCE` (1000, what the old `createUserWallet` granted). Nothing spends it until phase 4.
 - `state/blackjackAtoms.ts`: `gameAtom` holds the whole game shape (`Game` in `game/blackjack/blackjackTypes.ts`), with derived read-only atoms per section and per seat. It is currently seeded with hardcoded mock data and not synced to Firestore. `HitButton` appends a hardcoded card to seat 3 as a placeholder.
 - `Hand` is an object keyed by card index (`{0: "HA", 1: "HQ"}`), not an array, because Firestore didn't preserve array order. The new `game/` code goes back to `readonly CardName[]` (roadmap phase 4), so don't build on the object shape. The mock `dealer.hand` is still an array.
 - `Player.tsx` memoizes each card component so existing cards don't re-animate when a new card is added.

@@ -2,8 +2,7 @@
 
 import { Provider } from "jotai";
 
-import { Subscribers } from "@/firebase/subscribers";
-import { atomStore } from "@/state/userAtoms";
+import { atomStore } from "@/state/store";
 
 type AtomStoreProviderProps = {
   children: React.ReactNode;
@@ -12,10 +11,5 @@ type AtomStoreProviderProps = {
 export default function AtomStoreProvider({
   children,
 }: AtomStoreProviderProps) {
-  return (
-    <Provider store={atomStore}>
-      <Subscribers />
-      {children}
-    </Provider>
-  );
+  return <Provider store={atomStore}>{children}</Provider>;
 }

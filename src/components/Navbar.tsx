@@ -3,14 +3,11 @@
 import Link from "next/link";
 import { useAtomValue } from "jotai";
 
-import { AuthDropdownMenu } from "@/components/AuthDropdownMenu";
-import { AuthDialog } from "@/components/AuthDialog";
 import Badge from "@/components/ui/Badge";
 
-import { balanceAtom, userUidAtom } from "@/state/userAtoms";
+import { balanceAtom } from "@/state/wallet";
 
 function Navbar() {
-  const userUid = useAtomValue(userUidAtom);
   const balance = useAtomValue(balanceAtom);
 
   return (
@@ -28,11 +25,7 @@ function Navbar() {
         <div className="m700:hidden flex items-center gap-10"></div>
 
         <div className="pointer-events-auto flex items-center justify-end gap-2">
-          {userUid && balance && (
-            <Badge className="font-bold" text={String(balance)} />
-          )}
-          {userUid && <AuthDropdownMenu />}
-          {!userUid && <AuthDialog />}
+          <Badge className="font-bold" text={String(balance)} />
         </div>
       </div>
     </nav>
