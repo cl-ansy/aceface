@@ -2,7 +2,7 @@
 
 ## Goal
 
-The table renders from assets AceFace is licensed to ship, at a fraction of today's GPU memory, and it looks lit. Card faces and the back come from a card build script in `aceface-assets` as standalone KTX2 files, which phase 6's card layer consumes. The Editorial-licensed cards leave the shipped GLB. The table is rebuilt from the original 4096 maps as KTX2 with one single-sided `MeshStandardMaterial`, the bar stool and chips join it, the camera and controls stop fighting drei, and the scene gets image-based lighting and shadows.
+The table renders from assets AceFace is licensed to ship, at a fraction of today's GPU memory, and it looks lit. Card faces and the back come from a card build script in `aceface-assets` as standalone KTX2 files, which phase 6's card layer consumes. The Editorial-licensed cards leave the shipped GLB. The table is rebuilt from the original 4096 maps as KTX2 with one single-sided `MeshStandardMaterial`, the bar stool joins it, the camera and controls stop fighting drei, and the scene gets image-based lighting and shadows.
 
 Claims are marked **checked** (with what was read or run) or **unchecked**. Checks ran on 2026-12-18 from this machine, against `aceface` at `389a90a` and `aceface-assets` at `3837895`.
 
@@ -28,7 +28,7 @@ Claims are marked **checked** (with what was read or run) or **unchecked**. Chec
 - The card layer itself: one `InstancedMesh`, the texture array or atlas, the flip. Phase 6. This phase renders the new cards through today's `Merged` path so the game keeps working.
 - Seat slots for cards at seats 6 and 7. Phase 6, built from the betting box positions commit 3 records.
 - A branded felt and card back. They wait for phase 8's logo and design. This phase only takes the dealer rule off the felt.
-- Chip rendering. Nothing places a wager until phase 4, and chip motion is phase 6. The chips go into the GLB and the instance map now.
+- Shipping the chips. Nothing places a wager until phase 4, and chip motion is phase 6. The pipeline builds them here, but only models the scene renders get served, so phase 6 adds them to the shipped GLB.
 - The mobile performance budget. Commits 2 and 5 record numbers for it.
 
 ## How the work splits
@@ -77,8 +77,8 @@ The pipeline lives in `aceface-assets`, a private repo, and this repo gets its o
 - Materials, since the OBJ has none:
   - Stool: `M_BarStool_BaseColor` (the plain variant of three), normal, and ORM from its AO, roughness and metalness. 1024 for all three: it's a small object seen from above.
   - Chips: the 1024 `M_CardDiceChips` sheet for base color and normal, `metallicFactor: 0` and no metalness map, since that map is all zero.
-- Merge table, stool and chips into `build/web/models/Blackjack.glb`, and copy the card KTX2 files to `build/web/cards/`.
-- Verify: `gltf-transform inspect` lists the table, stool and six chip nodes and nothing else. Record the file size and the total `gpuSize` in the commit body.
+- Merge table and stool into `build/web/models/Blackjack.glb`, and copy the card KTX2 files to `build/web/cards/`. The chips go to `build/models/chips.glb`, outside `build/web/`, so they aren't exported until phase 6 renders them.
+- Verify: `gltf-transform inspect` lists the table and stool in `Blackjack.glb` and the six chips in `chips.glb`, and nothing else. Record the file size and the total `gpuSize` in the commit body.
 
 ### Commit A6: Export, and docs
 
@@ -99,9 +99,9 @@ The pipeline lives in `aceface-assets`, a private repo, and this repo gets its o
 
 ### Commit 2: The new GLB
 
-- Replace `Blackjack.glb` with commit A5's output: table, stool and chips, no cards.
+- Replace `Blackjack.glb` with commit A5's output: table and stool, no cards.
 - `useGLTF` with Draco off, meshopt on (its decoder ships in three-stdlib, so nothing is fetched) and an `extendLoader` that sets a `KTX2Loader` with the self-hosted transcoder path and `detectSupport(gl)`. That needs the renderer, so the loader is created inside `InstanceProvider` from `useThree`, and the module-level `useGLTF.preload` goes.
-- The instance map gains `BarStool` and `Chip1` to `Chip50`. `meshNode` throws on a missing mesh, so loading the scene checks they're there.
+- The instance map gains `BarStool`. `meshNode` throws on a missing mesh, so loading the scene checks it's there.
 - `docs/rules.md`: section 4 says "The AceFace felt prints the same wording", and the "Seat count" section describes the felt's print. Both change to say the felt no longer prints the dealer rule, and phase 8 shows a table's rules in the UI.
 - Verify: the table renders textured, the felt has no dealer line, and the network panel shows no `gstatic.com` request. The commit body records the GLB size against 13.1 MB today and the total `gpuSize` against today's, from `gltf-transform inspect`.
 
@@ -127,7 +127,7 @@ The pipeline lives in `aceface-assets`, a private repo, and this repo gets its o
 
 ### Commit 6: Docs sweep
 
-- `AGENTS.md` "Models and card instancing": the GLB holds the table, stool and chips, the cards are KTX2 files from the card build, the instance keys come from `DECK` plus `Back`, decoders are self-hosted, and `CardMesh` no longer scales. Phase 6's note about `scale-y` goes from the roadmap.
+- `AGENTS.md` "Models and card instancing": the GLB holds the table and stool, served models are only ones the scene renders, the cards are KTX2 files from the card build, the instance keys come from `DECK` plus `Back`, decoders are self-hosted, and `CardMesh` no longer scales. Phase 6's note about `scale-y` goes from the roadmap.
 - Check off phase 5 in `docs/ROADMAP.md`.
 
 ## Decisions
@@ -142,23 +142,18 @@ The pipeline lives in `aceface-assets`, a private repo, and this repo gets its o
 - **Table geometry from the legacy GLB, not the OBJ.** It's already scaled, its UVs match the 4096 maps, and it skips a conversion.
 - **Node's test runner and type stripping in `aceface-assets`.** It's a few build scripts, so no Vitest or build step.
 
-## Open questions
-
-- The Editorial cards stay in this public repo's history: `public/assets/models/cards/Cards.glb` from `20fa507` and both versions of `Blackjack.glb` (`a27602b`, `9ae289d`) hold them (**checked** the commits; that `Cards.glb` is the same pack is **unchecked**). Removing them means rewriting published history. This plan doesn't, and it's the owner's call.
-- `public/assets/models/carpets/` (3.9 MB of carpet textures) isn't referenced anywhere (**checked**, grep) and has no license record, and it ships in every build. Delete it, or record where it came from.
-
 ## Scope mapping
 
 The roadmap now has one box for phase 5. This maps the scope it summarizes to commits.
 
-| Scope item                                                       | Commit            |
-| ---------------------------------------------------------------- | ----------------- |
-| Card build script, PNG then KTX2                                 | A1, A2            |
-| Replace the Editorial cards in the shipped GLB                   | 1, 2              |
-| Table from the 4096 maps, power of two, KTX2, single-sided       | A3, 2             |
-| Decide on the felt, keep rule text off it or draw it from config | A4, 2 (Decisions) |
-| Bar stool and chips                                              | A5, 2, 3          |
-| Pipeline scripted with gltf-transform and KTX-Software           | A1 to A6          |
-| `TableControls` fixes and `near`                                 | 4                 |
-| Image-based lighting, key light with shadows, contact shadows    | 5                 |
-| Remove the debug `Ground` grid                                   | 5                 |
+| Scope item                                                       | Commit                           |
+| ---------------------------------------------------------------- | -------------------------------- |
+| Card build script, PNG then KTX2                                 | A1, A2                           |
+| Replace the Editorial cards in the shipped GLB                   | 1, 2                             |
+| Table from the 4096 maps, power of two, KTX2, single-sided       | A3, 2                            |
+| Decide on the felt, keep rule text off it or draw it from config | A4, 2 (Decisions)                |
+| Bar stool and chips                                              | A5, 2, 3 (chips ship in phase 6) |
+| Pipeline scripted with gltf-transform and KTX-Software           | A1 to A6                         |
+| `TableControls` fixes and `near`                                 | 4                                |
+| Image-based lighting, key light with shadows, contact shadows    | 5                                |
+| Remove the debug `Ground` grid                                   | 5                                |

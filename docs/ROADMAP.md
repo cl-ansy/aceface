@@ -48,7 +48,7 @@ One PR in thirteen commits. A pure reducer in `game/` plays blackjack from the p
 
 ### 5. Models and scene
 
-Two repos. `aceface-assets` gets a scripted pipeline: a card build that cuts the 52 faces and the back from the tykryk sheets into per-card KTX2 files (first, since phase 6's card layer needs it), the table rebuilt from the 4096 maps as KTX2 with one single-sided material and the dealer rule painted off the felt, and the bar stool and chips. This repo drops the Editorial cards, renders the new ones through the existing `Merged` path until phase 6, self-hosts the KTX2 transcoder, places a stool at each of the seven betting boxes, fixes the camera and controls, and adds image-based lighting and shadows.
+Two repos. `aceface-assets` gets a scripted pipeline: a card build that cuts the 52 faces and the back from the tykryk sheets into per-card KTX2 files (first, since phase 6's card layer needs it), the table rebuilt from the 4096 maps as KTX2 with one single-sided material and the dealer rule painted off the felt, and the bar stool and chips. This repo serves only models the scene renders, so the chips wait for phase 6. It drops the Editorial cards, renders the new ones through the existing `Merged` path until phase 6, self-hosts the KTX2 transcoder, places a stool at each of the seven betting boxes, fixes the camera and controls, and adds image-based lighting and shadows.
 
 - [ ] [Phase 5 plan](plans/phase-5-models.md)
 
@@ -80,6 +80,7 @@ Animation problems are part of why the project stalled, so this gets its own pha
 - [ ] Instant mode, including `prefers-reduced-motion`
 - [ ] HUD reads from `displayedSeq`
 - [ ] An `aria-live` region fed from the `displayedSeq` HUD state: cards dealt, totals, results
+- [ ] Chips: add them from the phase 5 pipeline to the shipped GLB and the instance map
 - [ ] Seat slots for 7 seats. `getHandPositionBySeat` only has 5 today.
 - [ ] Card layer: one `InstancedMesh` with a per-instance card index, shaped by `RoundedBoxFlat.ts`. This removes the `scale-y={2}` hack. It uses the textures from the phase 5 card build script. The phase 6 plan picks a texture array (one layer per card) or a padded atlas. Either way the per-instance index needs an `onBeforeCompile` patch on `MeshStandardMaterial`.
 - [ ] Hole card: dealt showing the back. On `holeCardRevealed` a flip track runs, and the card index swaps to the real face at the midpoint while the card is edge-on. The face is never on the client before the reveal.
