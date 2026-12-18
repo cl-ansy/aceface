@@ -1,0 +1,44 @@
+{
+  "id": "split-refused-short-balance",
+  "title": "A split the balance can't cover is refused",
+  "seats": {
+    "1": 1500
+  },
+  "shoeTop": ["S8", "HT", "D8", "C7"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "split"
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    }
+  ],
+  "expect": {
+    "dealer": ["HT", "C7"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["S8", "D8"],
+        "result": "lose",
+        "netCents": -1000
+      }
+    ],
+    "balances": {
+      "1": 500
+    },
+    "rejects": [
+      {
+        "intent": 1,
+        "reason": "insufficientBalance"
+      }
+    ],
+    "events": ["turnStarted", "handStood", "holeCardRevealed", "handSettled"]
+  }
+}

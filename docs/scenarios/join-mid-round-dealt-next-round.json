@@ -1,0 +1,97 @@
+{
+  "id": "join-mid-round-dealt-next-round",
+  "title": "A player who sits down mid-round can't bet until the next betting window, and is dealt in then",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["ST", "H8", "S9", "D9", "C7", "HT", "S6", "DT", "H9", "C5", "S7"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 3,
+      "type": "join",
+      "balanceCents": 50000
+    },
+    {
+      "seat": 3,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    },
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 3,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    },
+    {
+      "seat": 3,
+      "type": "stand"
+    }
+  ],
+  "expect": {
+    "rounds": [
+      {
+        "dealer": ["H8", "D9"],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["ST", "S9"],
+            "result": "win",
+            "netCents": 1000
+          }
+        ]
+      },
+      {
+        "dealer": ["S6", "C5", "S7"],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["C7", "DT"],
+            "result": "lose",
+            "netCents": -1000
+          },
+          {
+            "seat": 3,
+            "cards": ["HT", "H9"],
+            "result": "win",
+            "netCents": 1000
+          }
+        ]
+      }
+    ],
+    "balances": {
+      "1": 100000,
+      "3": 51000
+    },
+    "seated": [1, 3],
+    "rejects": [
+      {
+        "intent": 2,
+        "reason": "wrongPhase"
+      }
+    ],
+    "events": [
+      "seatJoined",
+      "roundEnded",
+      "betPlaced",
+      "betPlaced",
+      "betsLocked"
+    ]
+  }
+}

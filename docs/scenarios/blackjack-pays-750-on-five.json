@@ -1,0 +1,30 @@
+{
+  "id": "blackjack-pays-750-on-five",
+  "title": "3 to 2 on a $5 bet pays 750 cents",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["SA", "H6", "SK", "C9"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 500
+    }
+  ],
+  "expect": {
+    "dealer": ["H6", "C9"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["SA", "SK"],
+        "result": "blackjack",
+        "netCents": 750
+      }
+    ],
+    "balances": {
+      "1": 100750
+    },
+    "events": ["holeCardRevealed", "handSettled"]
+  }
+}

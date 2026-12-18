@@ -1,0 +1,83 @@
+{
+  "id": "deal-order-skips-empty-seats",
+  "title": "Cards go out in seat order and skip seats with no player",
+  "seats": {
+    "1": 100000,
+    "3": 100000,
+    "5": 100000
+  },
+  "shoeTop": ["ST", "H9", "C2", "D7", "S8", "CT", "C3", "HK"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 3,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 5,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    },
+    {
+      "seat": 3,
+      "type": "stand"
+    },
+    {
+      "seat": 5,
+      "type": "stand"
+    }
+  ],
+  "expect": {
+    "dealer": ["D7", "HK"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["ST", "S8"],
+        "result": "win",
+        "netCents": 1000
+      },
+      {
+        "seat": 3,
+        "cards": ["H9", "CT"],
+        "result": "win",
+        "netCents": 1000
+      },
+      {
+        "seat": 5,
+        "cards": ["C2", "C3"],
+        "result": "lose",
+        "netCents": -1000
+      }
+    ],
+    "balances": {
+      "1": 101000,
+      "3": 101000,
+      "5": 99000
+    },
+    "events": [
+      "betsLocked",
+      "cardDealt",
+      "cardDealt",
+      "cardDealt",
+      "cardDealt",
+      "cardDealt",
+      "cardDealt",
+      "cardDealt",
+      "cardDealt",
+      "holeCardRevealed",
+      "handSettled",
+      "handSettled",
+      "handSettled",
+      "roundEnded"
+    ]
+  }
+}

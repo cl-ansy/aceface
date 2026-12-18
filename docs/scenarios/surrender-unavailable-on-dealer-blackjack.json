@@ -1,0 +1,40 @@
+{
+  "id": "surrender-unavailable-on-dealer-blackjack",
+  "title": "When the peek finds a dealer blackjack the round ends before anyone can surrender",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["ST", "HQ", "S6", "CA"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "surrender"
+    }
+  ],
+  "expect": {
+    "dealer": ["HQ", "CA"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["ST", "S6"],
+        "result": "lose",
+        "netCents": -1000
+      }
+    ],
+    "balances": {
+      "1": 99000
+    },
+    "rejects": [
+      {
+        "intent": 1,
+        "reason": "wrongPhase"
+      }
+    ],
+    "events": ["dealerPeeked", "holeCardRevealed", "handSettled", "roundEnded"]
+  }
+}

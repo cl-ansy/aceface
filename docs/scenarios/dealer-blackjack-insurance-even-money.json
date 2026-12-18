@@ -1,0 +1,62 @@
+{
+  "id": "dealer-blackjack-insurance-even-money",
+  "title": "Insurance pays 2 to 1 and even money pays 1 to 1 on a dealer blackjack",
+  "seats": {
+    "1": 100000,
+    "2": 100000
+  },
+  "shoeTop": ["ST", "SA", "HA", "D9", "CK", "HK"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 2,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "insurance",
+      "take": true
+    },
+    {
+      "seat": 2,
+      "type": "evenMoney",
+      "take": true
+    }
+  ],
+  "expect": {
+    "dealer": ["HA", "HK"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["ST", "D9"],
+        "result": "lose",
+        "netCents": -1000
+      },
+      {
+        "seat": 2,
+        "cards": ["SA", "CK"],
+        "result": "evenMoney",
+        "netCents": 1000
+      }
+    ],
+    "insurance": {
+      "1": 1000
+    },
+    "balances": {
+      "1": 100000,
+      "2": 101000
+    },
+    "events": [
+      "insuranceOffered",
+      "insuranceClosed",
+      "dealerPeeked",
+      "holeCardRevealed",
+      "handSettled"
+    ]
+  }
+}

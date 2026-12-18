@@ -1,0 +1,56 @@
+{
+  "id": "no-live-hands-dealer-draws-nothing",
+  "title": "When every hand has busted or surrendered the dealer shows the hole card and draws nothing",
+  "seats": {
+    "1": 100000,
+    "2": 100000
+  },
+  "shoeTop": ["ST", "S9", "H6", "C6", "D7", "HT", "SK"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 2,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "hit"
+    },
+    {
+      "seat": 2,
+      "type": "surrender"
+    }
+  ],
+  "expect": {
+    "dealer": ["H6", "HT"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["ST", "C6", "SK"],
+        "result": "bust",
+        "netCents": -1000
+      },
+      {
+        "seat": 2,
+        "cards": ["S9", "D7"],
+        "result": "surrender",
+        "netCents": -500
+      }
+    ],
+    "balances": {
+      "1": 99000,
+      "2": 99500
+    },
+    "events": [
+      "handBusted",
+      "handSurrendered",
+      "holeCardRevealed",
+      "handSettled"
+    ]
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "id": "insurance-lost-play-continues",
+  "title": "Insurance loses when the peek finds no blackjack, and the hand plays on",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["ST", "HA", "SQ", "D7"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "insurance",
+      "take": true
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    }
+  ],
+  "expect": {
+    "dealer": ["HA", "D7"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["ST", "SQ"],
+        "result": "win",
+        "netCents": 1000
+      }
+    ],
+    "insurance": {
+      "1": -500
+    },
+    "balances": {
+      "1": 100500
+    },
+    "events": [
+      "insuranceOffered",
+      "insuranceClosed",
+      "dealerPeeked",
+      "turnStarted",
+      "holeCardRevealed",
+      "handSettled",
+      "insuranceSettled"
+    ]
+  }
+}

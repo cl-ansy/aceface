@@ -1,0 +1,156 @@
+{
+  "id": "split-to-limit",
+  "title": "A seat can split up to the table's hand limit, and a split past it is refused",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["S8", "H6", "D8", "CT", "C8", "H8", "S2", "ST", "H9"],
+  "variants": {
+    "twoHands": {
+      "rules": {
+        "maxSplitHands": 2
+      },
+      "intents": [
+        {
+          "seat": 1,
+          "type": "bet",
+          "amountCents": 1000
+        },
+        {
+          "seat": 1,
+          "type": "split"
+        },
+        {
+          "seat": 1,
+          "type": "split"
+        },
+        {
+          "seat": 1,
+          "type": "stand"
+        },
+        {
+          "seat": 1,
+          "type": "stand"
+        }
+      ],
+      "expect": {
+        "dealer": ["H6", "CT", "S2"],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["S8", "C8"],
+            "result": "lose",
+            "netCents": -1000
+          },
+          {
+            "seat": 1,
+            "cards": ["D8", "H8"],
+            "result": "lose",
+            "netCents": -1000
+          }
+        ],
+        "balances": {
+          "1": 98000
+        },
+        "rejects": [
+          {
+            "intent": 2,
+            "reason": "notAllowed"
+          }
+        ],
+        "events": [
+          "handSplit",
+          "cardDealt",
+          "handStood",
+          "cardDealt",
+          "handStood",
+          "holeCardRevealed",
+          "cardDealt",
+          "handSettled"
+        ]
+      }
+    },
+    "threeHands": {
+      "rules": {
+        "maxSplitHands": 3
+      },
+      "intents": [
+        {
+          "seat": 1,
+          "type": "bet",
+          "amountCents": 1000
+        },
+        {
+          "seat": 1,
+          "type": "split"
+        },
+        {
+          "seat": 1,
+          "type": "split"
+        },
+        {
+          "seat": 1,
+          "type": "split"
+        },
+        {
+          "seat": 1,
+          "type": "stand"
+        },
+        {
+          "seat": 1,
+          "type": "stand"
+        },
+        {
+          "seat": 1,
+          "type": "stand"
+        }
+      ],
+      "expect": {
+        "dealer": ["H6", "CT", "H9"],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["S8", "H8"],
+            "result": "win",
+            "netCents": 1000
+          },
+          {
+            "seat": 1,
+            "cards": ["C8", "S2"],
+            "result": "win",
+            "netCents": 1000
+          },
+          {
+            "seat": 1,
+            "cards": ["D8", "ST"],
+            "result": "win",
+            "netCents": 1000
+          }
+        ],
+        "balances": {
+          "1": 103000
+        },
+        "rejects": [
+          {
+            "intent": 3,
+            "reason": "notAllowed"
+          }
+        ],
+        "events": [
+          "handSplit",
+          "cardDealt",
+          "handSplit",
+          "cardDealt",
+          "handStood",
+          "cardDealt",
+          "handStood",
+          "cardDealt",
+          "handStood",
+          "holeCardRevealed",
+          "cardDealt",
+          "handSettled"
+        ]
+      }
+    }
+  }
+}

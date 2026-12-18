@@ -1,0 +1,75 @@
+{
+  "id": "bet-change-and-withdraw",
+  "title": "Before bets lock a player can change a bet, withdraw it, sit out or leave with it refunded",
+  "seats": {
+    "1": 100000,
+    "2": 100000,
+    "3": 100000
+  },
+  "shoeTop": ["ST", "H8", "S9", "D9"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 2500
+    },
+    {
+      "seat": 2,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 2,
+      "type": "withdrawBet"
+    },
+    {
+      "seat": 3,
+      "type": "bet",
+      "amountCents": 500
+    },
+    {
+      "seat": 3,
+      "type": "leave"
+    },
+    {
+      "seat": 2,
+      "type": "sitOut"
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    }
+  ],
+  "expect": {
+    "dealer": ["H8", "D9"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["ST", "S9"],
+        "result": "win",
+        "netCents": 2500
+      }
+    ],
+    "balances": {
+      "1": 102500,
+      "2": 100000,
+      "3": 100000
+    },
+    "seated": [1, 2],
+    "events": [
+      "betPlaced",
+      "betPlaced",
+      "betPlaced",
+      "betWithdrawn",
+      "betPlaced",
+      "seatLeft",
+      "satOut",
+      "betsLocked"
+    ]
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "id": "seat-without-bet-sits-out",
+  "title": "A seated player who doesn't bet before the window closes isn't dealt in",
+  "seats": {
+    "1": 100000,
+    "2": 100000
+  },
+  "shoeTop": ["ST", "H8", "S9", "D9"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "type": "timerExpired",
+      "timer": "betting"
+    },
+    {
+      "seat": 2,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    }
+  ],
+  "expect": {
+    "dealer": ["H8", "D9"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["ST", "S9"],
+        "result": "win",
+        "netCents": 1000
+      }
+    ],
+    "balances": {
+      "1": 101000,
+      "2": 100000
+    },
+    "seated": [1, 2],
+    "rejects": [
+      {
+        "intent": 2,
+        "reason": "wrongPhase"
+      }
+    ],
+    "events": ["betPlaced", "betsLocked", "cardDealt", "handSettled"]
+  }
+}

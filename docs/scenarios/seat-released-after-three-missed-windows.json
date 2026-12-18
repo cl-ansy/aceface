@@ -1,0 +1,100 @@
+{
+  "id": "seat-released-after-three-missed-windows",
+  "title": "A seat that places no bet in three betting windows in a row is released",
+  "seats": {
+    "1": 100000,
+    "2": 100000
+  },
+  "shoeTop": [
+    "ST",
+    "H8",
+    "S9",
+    "D9",
+    "CT",
+    "S8",
+    "H9",
+    "C9",
+    "SJ",
+    "H7",
+    "DK",
+    "DT"
+  ],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "type": "timerExpired",
+      "timer": "betting"
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    },
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 2,
+      "type": "sitOut"
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    },
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "type": "timerExpired",
+      "timer": "betting"
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    },
+    {
+      "seat": 2,
+      "type": "bet",
+      "amountCents": 1000
+    }
+  ],
+  "expect": {
+    "dealer": ["H7", "DT"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["SJ", "DK"],
+        "result": "win",
+        "netCents": 1000
+      }
+    ],
+    "balances": {
+      "1": 103000,
+      "2": 100000
+    },
+    "seated": [1],
+    "rejects": [
+      {
+        "intent": 9,
+        "reason": "notSeated"
+      }
+    ],
+    "events": [
+      "betsLocked",
+      "roundEnded",
+      "satOut",
+      "betsLocked",
+      "roundEnded",
+      "betsLocked",
+      "seatReleased",
+      "roundEnded"
+    ]
+  }
+}

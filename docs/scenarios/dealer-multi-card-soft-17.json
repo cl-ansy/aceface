@@ -1,0 +1,61 @@
+{
+  "id": "dealer-multi-card-soft-17",
+  "title": "A three-card soft 17 (4-2-A) stands under S17 and draws under H17",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["ST", "C4", "S8", "D2", "HA", "C3"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    }
+  ],
+  "variants": {
+    "S17": {
+      "rules": {
+        "dealerHitsSoft17": false
+      },
+      "expect": {
+        "dealer": ["C4", "D2", "HA"],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["ST", "S8"],
+            "result": "win",
+            "netCents": 1000
+          }
+        ],
+        "balances": {
+          "1": 101000
+        },
+        "events": ["holeCardRevealed", "cardDealt", "handSettled"]
+      }
+    },
+    "H17": {
+      "rules": {
+        "dealerHitsSoft17": true
+      },
+      "expect": {
+        "dealer": ["C4", "D2", "HA", "C3"],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["ST", "S8"],
+            "result": "lose",
+            "netCents": -1000
+          }
+        ],
+        "balances": {
+          "1": 99000
+        },
+        "events": ["holeCardRevealed", "cardDealt", "cardDealt", "handSettled"]
+      }
+    }
+  }
+}

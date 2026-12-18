@@ -1,0 +1,51 @@
+{
+  "id": "insurance-window-timeout",
+  "title": "An unanswered insurance offer declines when the window times out, and a late answer is refused",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["ST", "HA", "S9", "DK"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "type": "timerExpired",
+      "timer": "insurance"
+    },
+    {
+      "seat": 1,
+      "type": "insurance",
+      "take": true
+    }
+  ],
+  "expect": {
+    "dealer": ["HA", "DK"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["ST", "S9"],
+        "result": "lose",
+        "netCents": -1000
+      }
+    ],
+    "balances": {
+      "1": 99000
+    },
+    "rejects": [
+      {
+        "intent": 2,
+        "reason": "wrongPhase"
+      }
+    ],
+    "events": [
+      "insuranceOffered",
+      "insuranceClosed",
+      "dealerPeeked",
+      "holeCardRevealed",
+      "handSettled"
+    ]
+  }
+}

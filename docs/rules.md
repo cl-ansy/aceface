@@ -172,10 +172,11 @@ A casino rules page assumes people sitting at a table. Most of what follows is a
 
 ### Joining, sitting out and leaving
 
-- A player may sit down at any time, but is dealt in only from the next betting window. Nobody is dealt into a round already in progress **(house decision)**.
-- In the betting window a seated player bets, changes their bet, withdraws it, or sits out the round. Bets lock when the window closes, matching the rule that no wager is made, increased or withdrawn once the first card is dealt ([NJ 2.3(c)][nj-2.3]; [MA 3(c)][ma]).
+- A player may sit down at any time. They can bet in the betting window that's open, or the next one to open, and nobody is dealt into a round already in progress **(house decision)**.
+- In the betting window a seated player bets, changes their bet, withdraws it, or sits out the round. Sitting out withdraws any bet. Bets lock when the window closes, matching the rule that no wager is made, increased or withdrawn once the first card is dealt ([NJ 2.3(c)][nj-2.3]; [MA 3(c)][ma]).
 - A seated player who places no bet in 3 betting windows in a row loses the seat when the third window closes. Sitting out counts as no bet **(house decision)**.
-- A player who leaves before bets lock takes their bet back and frees the seat. A player who leaves or disconnects after bets lock keeps the round in play: their turns time out to stand, their insurance and even money time out to decline, and the result settles to their wallet. The seat frees when the round ends **(house decision)**.
+- A player who leaves before bets lock takes their bet back and frees the seat. A player who leaves after bets lock keeps the round in play: their hands stand when their turn comes, any open insurance or even money offer is declined, and the result settles to their wallet. None of that waits for a timer, since the player is gone. The seat frees as they leave **(house decision)**.
+- A player who disconnects sends nothing, so the reducer sees no intent. Their timers run out as usual: turns stand, insurance and even money decline. Telling a disconnect from a slow player is the host's job (phase 7).
 
 ### Windows and timeouts
 
@@ -199,9 +200,9 @@ An intent the reducer can't apply is refused with a reason and changes nothing *
 - `wrongPhase`: the action isn't open now, such as a bet after the lock or a hit during insurance.
 - `notYourTurn`: another hand is acting.
 - `notSeated` and `seatTaken`.
-- `notAllowed`: the table's rules forbid it, such as surrender after a hit, doubling on 18 under `nineToEleven`, or a fourth split hand when the table allows three.
+- `notAllowed`: the table's rules forbid it, such as surrender after a hit, doubling on 18 under `nineToEleven`, a fourth split hand when the table allows three, or withdrawing a bet that wasn't placed.
 - `insufficientBalance`.
-- `betOutOfRange`: under the minimum or over the maximum.
+- `betOutOfRange`: under the minimum, over the maximum, or not whole dollars.
 
 ### Hidden information
 
@@ -223,7 +224,7 @@ Every table starts from these. "Per table" rules can be overridden when the tabl
 | Double after split                | Allowed                                                                         | Yes                                                   | Allowed by all three ([NJ 2.10(a)][nj-2.10]; [PA 633a.10(a)][pa-10]; [MA 10(a)][ma]). Barring it costs 0.14% ([rule variations][woo-rules]).                                                                                                                           |
 | Split limit                       | 3 hands                                                                         | 2 or 3                                                | NJ and MA allow four hands only at tables of up to six boxes, and three at a seven-box table ([NJ 2.11(e)][nj-2.11]; [MA 11(e)][ma]). AceFace has seven. Four hands instead of three is worth 0.01% ([rule variations][woo-rules]).                                    |
 | Resplit aces                      | No                                                                              | Yes                                                   | A casino may bar it ([NJ 2.11(e)][nj-2.11]; [MA 11(e)][ma]) and often does ([basics][woo-basics]). Allowing it is worth +0.08% ([rule variations][woo-rules]). Only matters when the split limit is 3.                                                                 |
-| Hit split aces                    | No                                                                              | Yes                                                   | NJ and MA forbid it ([NJ 2.11(c)(2)][nj-2.11]; [MA 11(c)(2)][ma]). Worth +0.19% when allowed ([rule variations][woo-rules]).                                                                                                                                           |
+| Hit split aces                    | No                                                                              | Yes                                                   | NJ and MA forbid it ([NJ 2.11(c)(2)][nj-2.11]; [MA 11(c)(2)][ma]). Worth +0.19% when allowed ([rule variations][woo-rules]). Either way a split ace can't be doubled **(house decision)**.                                                                             |
 | Unlike ten-value split (K with Q) | Allowed                                                                         | Fixed                                                 | "Identical in value" covers it ([NJ 2.11(a)][nj-2.11]; [MA 11(a)][ma]), and PA's example is a king and a 10 ([PA 633a.11(a)][pa-11]). One fewer setting to test.                                                                                                       |
 | Surrender                         | Late                                                                            | None or late                                          | A casino option in all three (section 7). It's a real decision for players to learn, worth +0.07% against a ten ([rule variations][woo-rules]). Early surrender would need a second surrender window before the peek.                                                  |
 | Surrender on a split hand         | No                                                                              | Fixed                                                 | Surrender comes before any other decision (section 7).                                                                                                                                                                                                                 |
@@ -293,6 +294,141 @@ const DEFAULT_TABLE_RULES: TableRules = {
 A table's config is `Partial<TableRules>` merged over `DEFAULT_TABLE_RULES`, validated once when the table is created against the ranges above, then frozen in table state for the life of the table. Rules never change mid-round.
 
 A small shoe with seven seats can run out mid-round. That's allowed: section 2's mid-round shuffle handles it, so no deck count is rejected for running short.
+
+## 13. Scenario format
+
+Scenarios live in `docs/scenarios/`, one JSON file each. Phase 4 writes a zod schema for this shape and a Vitest file that runs every scenario through the reducer, once per variant, with `test.each`. Every expected result was worked out from this file, so when a test fails, check the scenario against these rules before changing the reducer.
+
+### Fields
+
+- `id`: the file name without `.json`.
+- `title`: what the scenario shows.
+- `rules`: overrides on top of `DEFAULT_TABLE_RULES`, applied to every variant.
+- `seats`: seat number to starting balance in cents. These players are seated before the first intent, and the table is waiting for the first bet.
+- `shoeTop`: the first cards in the shoe, in draw order. The loader appends the rest of `deckCount` decks in `DECK` order (`H2` to `HA`, then `S`, `C`, `D`), minus one copy of each card already in `shoeTop`. Every scenario gets a full, deterministic shoe. There's no burn card, so `shoeTop[0]` is the first card dealt. An explicit order beats an RNG seed, because a seed ties fixtures to one shuffle implementation and hides which cards come out.
+- `cutCardAt`: optional. The number of cards dealt before the cut card. Without it, it's `penetration × 52 × deckCount`, rounded down. The cut card comes out when a card is drawn after that many cards have been dealt.
+- `intents`: the intents in order. A variant may replace them with its own `intents`.
+- `variants`: an optional map from variant name to `{ rules, intents?, expect }`. A variant's `rules` go on top of the scenario's. Without variants, `expect` sits at the top level.
+
+### Intents
+
+Intent names are provisional. Phase 4 can rename them in one pass.
+
+- `{ seat, type: "join", balanceCents }` sits a player down.
+- `{ seat, type: "bet", amountCents }` places a bet, or replaces the seat's bet before the lock.
+- `{ seat, type: "withdrawBet" }`, `{ seat, type: "sitOut" }` and `{ seat, type: "leave" }`.
+- `{ seat, type: "insurance", take }` and `{ seat, type: "evenMoney", take }`.
+- `{ seat, type: "hit" | "stand" | "double" | "split" | "surrender" }` act on the seat's current hand.
+- `{ type: "timerExpired", timer: "betting" | "insurance" | "turn" }` comes from the host. One that names a window that isn't open is ignored: no state change, no event and no reject.
+- `{ type: "shuffle", top }` comes from the host when the reducer asks for a shuffle (`shuffleNeeded`). It works like `shoeTop`: `top` comes first, then the rest of the cards being shuffled in `DECK` order. Between rounds those are the full `deckCount` decks. Mid-round they're the cards from earlier rounds of this shoe (section 2).
+
+### Expectations
+
+- `expect.dealer`: the dealer's cards in the last round.
+- `expect.hands`: every player hand in the last round, in play order (seat order, split hands in the order they were played), each with `seat`, `cards`, `result` and `netCents`. Results are those in section 9: `blackjack`, `win`, `push`, `lose`, `bust`, `surrender` and `evenMoney`. `netCents` counts the hand's whole stake, including a double.
+- `expect.insurance`: insurance net in cents by seat, in the last round, where insurance was taken.
+- `expect.rounds`: used when earlier rounds matter. One `{ dealer, hands, insurance? }` per round, in order, in place of the three fields above.
+- `expect.balances`: each listed seat's balance after the last intent. A player who left is still listed, with what their wallet received.
+- `expect.seated`: optional, the seats still occupied after the last intent.
+- `expect.rejects`: every intent the reducer must refuse, as `{ intent, reason }`, where `intent` is the 0-based index into the intents that ran. An empty or missing list means nothing is refused. Reasons are in section 11.
+- `expect.events`: an ordered subsequence of event types. Other events may come in between, so phase 4 is free to design payloads.
+
+### Events
+
+Provisional names, used by `expect.events`:
+
+- Seats: `seatJoined`, `seatLeft`, `seatReleased`.
+- Betting: `betPlaced`, `betWithdrawn`, `satOut`, `betsLocked`.
+- Cards: `cardDealt` for every card, player or dealer, face up or face down. `holeCardRevealed` when the hole card turns over.
+- Insurance and peek: `insuranceOffered`, `insuranceClosed`, `dealerPeeked`.
+- Turns: `turnStarted` each time a hand waits for a decision, then `handSplit`, `handDoubled`, `handSurrendered`, `handStood` or `handBusted`. A hand that reaches 21, or a split ace that can't act, emits `handStood` with no `turnStarted`.
+- Settlement: `handSettled` per hand, `insuranceSettled` per insurance bet, then `roundEnded`.
+- Shoe: `cutCardReached`, `shuffleNeeded`, `shoeShuffled`.
+
+Deal order with seats 1 and 2 betting is seat 1, seat 2, dealer up, seat 1, seat 2, dealer hole. Later cards go out in turn order. A split hand gets its second card when its turn starts, so each hand finishes before the next gets its second card.
+
+### Example
+
+The player has 18 and the dealer A-6. The ace offers insurance, the player declines, and the peek finds no blackjack (`dealer-soft-17.json`).
+
+```json
+{
+  "id": "dealer-soft-17",
+  "title": "Dealer A-6 stands under S17 and draws under H17",
+  "seats": { "1": 100000 },
+  "shoeTop": ["ST", "HA", "C8", "D6", "S4"],
+  "intents": [
+    { "seat": 1, "type": "bet", "amountCents": 1000 },
+    { "seat": 1, "type": "insurance", "take": false },
+    { "seat": 1, "type": "stand" }
+  ],
+  "variants": {
+    "S17": {
+      "rules": { "dealerHitsSoft17": false },
+      "expect": {
+        "dealer": ["HA", "D6"],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["ST", "C8"],
+            "result": "win",
+            "netCents": 1000
+          }
+        ],
+        "balances": { "1": 101000 },
+        "events": [
+          "cardDealt",
+          "insuranceOffered",
+          "dealerPeeked",
+          "holeCardRevealed",
+          "handSettled"
+        ]
+      }
+    },
+    "H17": {
+      "rules": { "dealerHitsSoft17": true },
+      "expect": {
+        "dealer": ["HA", "D6", "S4"],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["ST", "C8"],
+            "result": "lose",
+            "netCents": -1000
+          }
+        ],
+        "balances": { "1": 99000 },
+        "events": [
+          "cardDealt",
+          "insuranceOffered",
+          "dealerPeeked",
+          "holeCardRevealed",
+          "cardDealt",
+          "handSettled"
+        ]
+      }
+    }
+  }
+}
+```
+
+The only seat bets, so the betting window closes at once and no `timerExpired` is needed. The phase 3 plan's examples sent one anyway, which under these rules would have landed in the insurance window or on the player's turn.
+
+### Index
+
+| Area               | Scenarios                                                                                                                                                                                                      |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deal and flow      | `deal-order-skips-empty-seats`, `seat-without-bet-sits-out`, `betting-closes-when-all-bet`, `new-round-after-settlement`, `bet-change-and-withdraw`                                                            |
+| Naturals           | `blackjack-against-low-card`, `blackjack-against-ten-peek-clears`, `both-blackjack-push`, `blackjack-pays-750-on-five`                                                                                         |
+| Peek and insurance | `dealer-blackjack-ten-up`, `dealer-blackjack-insurance-even-money`, `dealer-blackjack-insurance-declined`, `even-money-taken-no-dealer-blackjack`, `insurance-lost-play-continues`, `insurance-window-timeout` |
+| Surrender          | `late-surrender-against-ten` [late, none], `surrender-refused-after-hit`, `surrender-unavailable-on-dealer-blackjack`, `surrender-refused-on-split-hand`                                                       |
+| Hit and stand      | `bust-loses-when-dealer-busts`, `hand-at-21-stands`, `turn-timeout-stands`                                                                                                                                     |
+| Double             | `double-on-eleven`, `double-then-bust`, `double-on-soft-18` [anyTwo, nineToEleven, tenToEleven], `double-after-split` [on, off], `double-refused-short-balance`                                                |
+| Split              | `split-unlike-tens`, `split-to-limit` [twoHands, threeHands], `resplit-aces` [on, off], `hit-split-aces` [on, off], `split-aces-one-card`, `split-21-is-not-blackjack`, `split-refused-short-balance`          |
+| Dealer play        | `dealer-soft-17` [S17, H17], `dealer-multi-card-soft-17` [S17, H17], `dealer-draws-to-17`, `dealer-bust-pays-every-live-hand`, `no-live-hands-dealer-draws-nothing`                                            |
+| Limits             | `bet-below-minimum`, `bet-above-maximum`, `bet-over-balance`                                                                                                                                                   |
+| Multiplayer        | `player-leaves-mid-hand`, `join-mid-round-dealt-next-round`, `out-of-turn-intent-refused`, `seat-released-after-three-missed-windows`                                                                          |
+| Shoe               | `cut-card-mid-round` [half, threeQuarters], `one-deck-shoe-runs-out`                                                                                                                                           |
 
 ## Open questions
 

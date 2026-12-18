@@ -1,0 +1,54 @@
+{
+  "id": "bet-below-minimum",
+  "title": "A bet under the minimum, or not in whole dollars, is refused",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["ST", "H8", "S9", "D9"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 50
+    },
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 150
+    },
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 100
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    }
+  ],
+  "expect": {
+    "dealer": ["H8", "D9"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["ST", "S9"],
+        "result": "win",
+        "netCents": 100
+      }
+    ],
+    "balances": {
+      "1": 100100
+    },
+    "rejects": [
+      {
+        "intent": 0,
+        "reason": "betOutOfRange"
+      },
+      {
+        "intent": 1,
+        "reason": "betOutOfRange"
+      }
+    ],
+    "events": ["betPlaced", "betsLocked", "handSettled"]
+  }
+}

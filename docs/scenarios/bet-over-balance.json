@@ -1,0 +1,45 @@
+{
+  "id": "bet-over-balance",
+  "title": "A bet larger than the balance is refused",
+  "seats": {
+    "1": 2000
+  },
+  "shoeTop": ["ST", "H8", "S9", "D9"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 3000
+    },
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 2000
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    }
+  ],
+  "expect": {
+    "dealer": ["H8", "D9"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["ST", "S9"],
+        "result": "win",
+        "netCents": 2000
+      }
+    ],
+    "balances": {
+      "1": 4000
+    },
+    "rejects": [
+      {
+        "intent": 0,
+        "reason": "insufficientBalance"
+      }
+    ],
+    "events": ["betPlaced", "betsLocked", "handSettled"]
+  }
+}

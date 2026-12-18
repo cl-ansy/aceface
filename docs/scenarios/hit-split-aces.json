@@ -1,0 +1,111 @@
+{
+  "id": "hit-split-aces",
+  "title": "Split aces get one card each unless the table allows hitting them",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["SA", "D8", "HA", "DT", "C5", "C4", "H9", "S7"],
+  "variants": {
+    "on": {
+      "rules": {
+        "hitSplitAces": true
+      },
+      "intents": [
+        {
+          "seat": 1,
+          "type": "bet",
+          "amountCents": 1000
+        },
+        {
+          "seat": 1,
+          "type": "split"
+        },
+        {
+          "seat": 1,
+          "type": "hit"
+        },
+        {
+          "seat": 1,
+          "type": "stand"
+        },
+        {
+          "seat": 1,
+          "type": "stand"
+        }
+      ],
+      "expect": {
+        "dealer": ["D8", "DT"],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["SA", "C5", "C4"],
+            "result": "win",
+            "netCents": 1000
+          },
+          {
+            "seat": 1,
+            "cards": ["HA", "H9"],
+            "result": "win",
+            "netCents": 1000
+          }
+        ],
+        "balances": {
+          "1": 102000
+        },
+        "events": [
+          "handSplit",
+          "cardDealt",
+          "cardDealt",
+          "handStood",
+          "cardDealt",
+          "handStood",
+          "holeCardRevealed",
+          "handSettled"
+        ]
+      }
+    },
+    "off": {
+      "rules": {
+        "hitSplitAces": false
+      },
+      "intents": [
+        {
+          "seat": 1,
+          "type": "bet",
+          "amountCents": 1000
+        },
+        {
+          "seat": 1,
+          "type": "split"
+        }
+      ],
+      "expect": {
+        "dealer": ["D8", "DT"],
+        "hands": [
+          {
+            "seat": 1,
+            "cards": ["SA", "C5"],
+            "result": "lose",
+            "netCents": -1000
+          },
+          {
+            "seat": 1,
+            "cards": ["HA", "C4"],
+            "result": "lose",
+            "netCents": -1000
+          }
+        ],
+        "balances": {
+          "1": 98000
+        },
+        "events": [
+          "handSplit",
+          "cardDealt",
+          "cardDealt",
+          "holeCardRevealed",
+          "handSettled"
+        ]
+      }
+    }
+  }
+}

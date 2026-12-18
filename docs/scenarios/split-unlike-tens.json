@@ -1,0 +1,56 @@
+{
+  "id": "split-unlike-tens",
+  "title": "Any two ten-value cards can be split, such as a king and a queen",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["SK", "H7", "DQ", "CT", "S9", "H8"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "split"
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    }
+  ],
+  "expect": {
+    "dealer": ["H7", "CT"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["SK", "S9"],
+        "result": "win",
+        "netCents": 1000
+      },
+      {
+        "seat": 1,
+        "cards": ["DQ", "H8"],
+        "result": "win",
+        "netCents": 1000
+      }
+    ],
+    "balances": {
+      "1": 102000
+    },
+    "events": [
+      "handSplit",
+      "cardDealt",
+      "handStood",
+      "cardDealt",
+      "handStood",
+      "holeCardRevealed",
+      "handSettled"
+    ]
+  }
+}

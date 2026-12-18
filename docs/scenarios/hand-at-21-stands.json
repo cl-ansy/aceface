@@ -1,0 +1,68 @@
+{
+  "id": "hand-at-21-stands",
+  "title": "A hand that reaches 21 stands by itself and play moves to the next seat",
+  "seats": {
+    "1": 100000,
+    "2": 100000
+  },
+  "shoeTop": ["S5", "ST", "H8", "C6", "S9", "D9", "HT"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 2,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "hit"
+    },
+    {
+      "seat": 1,
+      "type": "hit"
+    },
+    {
+      "seat": 2,
+      "type": "stand"
+    }
+  ],
+  "expect": {
+    "dealer": ["H8", "D9"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["S5", "C6", "HT"],
+        "result": "win",
+        "netCents": 1000
+      },
+      {
+        "seat": 2,
+        "cards": ["ST", "S9"],
+        "result": "win",
+        "netCents": 1000
+      }
+    ],
+    "balances": {
+      "1": 101000,
+      "2": 101000
+    },
+    "rejects": [
+      {
+        "intent": 3,
+        "reason": "notYourTurn"
+      }
+    ],
+    "events": [
+      "cardDealt",
+      "handStood",
+      "turnStarted",
+      "handStood",
+      "holeCardRevealed",
+      "handSettled"
+    ]
+  }
+}
