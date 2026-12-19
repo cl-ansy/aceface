@@ -134,6 +134,12 @@
     color: var(--color-text);
     font-variant-numeric: tabular-nums;
   }
+
+  /* Tailwind 4's preflight gives buttons the default cursor. */
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
 @utility text-balance {
