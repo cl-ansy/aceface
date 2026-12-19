@@ -7,7 +7,7 @@ import type { RoundSummary } from "@game/blackjack/state";
 import type { HandView, RoundView } from "@game/blackjack/view";
 import type { CardName } from "@game/cards";
 
-import type { CardKey, CardTarget } from "@/scene/blackjack/layout";
+import type { CardKey, PieceTarget } from "@/scene/blackjack/layout";
 import { cardLayout } from "@/scene/blackjack/layout";
 import { FACE_DOWN_ROLL } from "@/scene/blackjack/pose";
 import {
@@ -72,7 +72,7 @@ function overlaps(a: Rect, b: Rect): boolean {
   });
 }
 
-function footprint({ pose }: CardTarget): Rect {
+function footprint({ pose }: PieceTarget): Rect {
   return {
     x: pose.x,
     z: pose.z,
@@ -83,7 +83,7 @@ function footprint({ pose }: CardTarget): Rect {
 }
 
 /** The top-left corner index, at the card's far left as its player sees it. */
-function cornerIndex({ pose }: CardTarget): Rect {
+function cornerIndex({ pose }: PieceTarget): Rect {
   const cos = Math.cos(pose.yaw);
   const sin = Math.sin(pose.yaw);
   const localX = -CARD_WIDTH / 2 + CORNER_INDEX.width / 2;
@@ -134,17 +134,17 @@ function viewWith(round: Partial<RoundView>): PublicView {
 }
 
 function handTargets(
-  layout: ReadonlyMap<CardKey, CardTarget>,
+  layout: ReadonlyMap<CardKey, PieceTarget>,
   handId: number,
-): Array<CardTarget> {
+): Array<PieceTarget> {
   return [...layout].flatMap(([key, target]) =>
     key.startsWith(`hand:${handId}:`) ? [target] : [],
   );
 }
 
 function anyOverlap(
-  first: ReadonlyArray<CardTarget>,
-  second: ReadonlyArray<CardTarget>,
+  first: ReadonlyArray<PieceTarget>,
+  second: ReadonlyArray<PieceTarget>,
 ): boolean {
   return first.some((a) =>
     second.some((b) => overlaps(footprint(a), footprint(b))),

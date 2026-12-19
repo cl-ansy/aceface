@@ -5,6 +5,7 @@ import { useLoader, useThree } from "@react-three/fiber";
 
 import { getKtx2Loader } from "@/scene/common/loaders/ktx2Loader";
 import {
+  CHIP_MESHES,
   STOOL_MESH,
   TABLE_MESH,
   TABLE_MODEL_PATH,
@@ -24,7 +25,12 @@ function meshNode(nodes: Record<string, Object3D>, name: string): Mesh {
 
 // Each mesh keeps its node's position, quaternion and scale, which hold
 // meshopt's dequantization, so render it with them.
-export function useTableModel(): { table: Mesh; stool: Mesh } {
+export function useTableModel(): {
+  table: Mesh;
+  stool: Mesh;
+  /** By node name. */
+  chips: ReadonlyMap<string, Mesh>;
+} {
   const gl = useThree((state) => state.gl);
   const { nodes } = useLoader(GLTFLoader, TABLE_MODEL_PATH, (loader) => {
     loader.setKTX2Loader(getKtx2Loader(gl));
@@ -32,5 +38,8 @@ export function useTableModel(): { table: Mesh; stool: Mesh } {
   });
   const table = meshNode(nodes, TABLE_MESH);
   const stool = meshNode(nodes, STOOL_MESH);
-  return { table, stool };
+  const chips = new Map(
+    CHIP_MESHES.map((name) => [name, meshNode(nodes, name)] as const),
+  );
+  return { table, stool, chips };
 }

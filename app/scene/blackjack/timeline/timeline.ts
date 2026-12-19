@@ -3,18 +3,19 @@ import type { PublicView } from "@game/blackjack/project";
 import type { ClientEvent } from "@game/blackjack/view";
 
 import type { TableMessage } from "@/connection/TableConnection";
-import { cardLayout, SHOE_POSE } from "@/scene/blackjack/layout";
-import type { CardKey, CardTarget } from "@/scene/blackjack/layout";
+import { pieceOf, SHOE_POSE, tableLayout } from "@/scene/blackjack/layout";
+import type { Piece, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
 import type { Pose } from "@/scene/blackjack/pose";
 import {
   choreograph,
   renamedKeys,
 } from "@/scene/blackjack/timeline/choreography";
-import type { CardMove } from "@/scene/blackjack/timeline/choreography";
+import type { Move } from "@/scene/blackjack/timeline/choreography";
 import { hashSeed, seededRandom } from "@/scene/blackjack/timeline/random";
 import {
   DEAL_STAGGER_MS,
   MAX_BACKLOG_MS,
+  SETTLE_STAGGER_MS,
 } from "@/scene/blackjack/timeline/timing";
 import type { Track } from "@/scene/blackjack/timeline/tracks";
 import {
@@ -23,7 +24,7 @@ import {
   trackEnd,
 } from "@/scene/blackjack/timeline/tracks";
 
-/** A small, fixed offset per card so a hand doesn't look machine-placed. */
+/** A small, fixed offset per piece so a hand or a stack doesn't look machine-placed. */
 export type Jitter = {
   readonly x: number;
   readonly z: number;
@@ -33,8 +34,9 @@ export type Jitter = {
 const JITTER_OFFSET = 0.02;
 const JITTER_YAW = 0.04;
 
-/** What the card layer draws in one slot. */
+/** What the card or chip layer draws in one of its slots. */
 export type InstanceFrame = {
+  readonly piece: Piece;
   readonly slot: number;
   readonly pose: Pose;
   readonly layer: number;
@@ -62,12 +64,12 @@ export type Timeline = {
   receive(message: TableMessage, now: number): void;
   /** Moves everything to `now`. True while anything is still moving or queued. */
   advance(now: number): boolean;
-  /** The slots whose frame changed in the last advance. */
+  /** The slots, cards' and chips', whose frame changed in the last advance. */
   changedInstances(): ReadonlyArray<InstanceFrame>;
-  /** One past the highest slot in use. */
-  slotCount(): number;
-  /** The card resting at a key, or flying to it. */
-  frameFor(key: CardKey): InstanceFrame | undefined;
+  /** One past the highest slot in use among the piece's slots. */
+  slotCount(piece: Piece): number;
+  /** The piece resting at a key, or moving to it. */
+  frameFor(key: PieceKey): InstanceFrame | undefined;
   /** The view as of the last event that has finished playing. */
   displayed(): PublicView | null;
   displayedSeq(): number;
@@ -81,8 +83,9 @@ export type Timeline = {
 };
 
 type Instance = {
+  readonly piece: Piece;
   readonly slot: number;
-  key: CardKey | null;
+  key: PieceKey | null;
   readonly jitter: Jitter;
   readonly tracks: Array<Track>;
   /** Where the instance ends up once its tracks have played. */
@@ -104,7 +107,20 @@ type QueuedEvent = {
 type Scheduled = {
   readonly start: number;
   readonly end: number;
-  readonly isDeal: boolean;
+  readonly type: ClientEvent["type"];
+};
+
+type Pool = {
+  readonly slots: Array<Instance | null>;
+  readonly freed: Set<number>;
+};
+
+const PIECES: ReadonlyArray<Piece> = ["card", "chip"];
+
+/** Event types that follow one another a stagger apart instead of waiting for the one before to end. */
+const STAGGERS: Partial<Record<ClientEvent["type"], number>> = {
+  cardDealt: DEAL_STAGGER_MS,
+  handSettled: SETTLE_STAGGER_MS,
 };
 
 const NO_JITTER: Jitter = { x: 0, z: 0, yaw: 0 };
@@ -121,6 +137,7 @@ function jitterFrom(seed: number): Jitter {
 
 function frameOf(instance: Instance, visible: boolean): InstanceFrame {
   return {
+    piece: instance.piece,
     slot: instance.slot,
     pose: instance.pose,
     layer: instance.layer,
@@ -139,9 +156,11 @@ function isSameFrame(a: InstanceFrame | null, b: InstanceFrame): boolean {
 }
 
 export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
-  const slots: Array<Instance | null> = [];
-  const byKey = new Map<CardKey, Instance>();
-  const freed = new Set<number>();
+  const pools: Readonly<Record<Piece, Pool>> = {
+    card: { slots: [], freed: new Set() },
+    chip: { slots: [], freed: new Set() },
+  };
+  const byKey = new Map<PieceKey, Instance>();
   const queue: Array<QueuedEvent> = [];
   const listeners = new Set<DisplayedListener>();
   let changed: Array<InstanceFrame> = [];
@@ -159,17 +178,30 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
     }
   }
 
+  function* allInstances(): Generator<Instance> {
+    for (const piece of PIECES) {
+      for (const instance of pools[piece].slots) {
+        if (instance) {
+          yield instance;
+        }
+      }
+    }
+  }
+
   function allocate(
-    key: CardKey,
+    piece: Piece,
+    key: PieceKey | null,
     pose: Pose,
     layer: number,
     jitter: Jitter,
   ): Instance {
+    const { slots, freed } = pools[piece];
     let slot = slots.indexOf(null);
     if (slot === -1) {
       slot = slots.length;
     }
     const instance: Instance = {
+      piece,
       slot,
       key,
       jitter,
@@ -184,11 +216,14 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
     };
     slots[slot] = instance;
     freed.delete(slot);
-    byKey.set(key, instance);
+    if (key !== null) {
+      byKey.set(key, instance);
+    }
     return instance;
   }
 
   function free(instance: Instance): void {
+    const { slots, freed } = pools[instance.piece];
     slots[instance.slot] = null;
     freed.add(instance.slot);
     if (instance.key !== null && byKey.get(instance.key) === instance) {
@@ -197,16 +232,15 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
   }
 
   function resync(view: PublicView): void {
-    for (const instance of slots) {
-      if (instance) {
-        free(instance);
-      }
+    for (const instance of allInstances()) {
+      free(instance);
     }
     byKey.clear();
     queue.length = 0;
     lastScheduled = null;
-    for (const [key, { pose, layer }] of cardLayout(view)) {
+    for (const [key, { pose, layer }] of tableLayout(view)) {
       allocate(
+        pieceOf(key),
         key,
         pose,
         layer,
@@ -218,7 +252,7 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
     notify();
   }
 
-  function restingTargets(): Map<CardKey, CardTarget> {
+  function restingTargets(): Map<PieceKey, PieceTarget> {
     return new Map(
       [...byKey].map(([key, instance]) => [
         key,
@@ -240,7 +274,7 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
 
   function addTrack(
     instance: Instance,
-    move: CardMove,
+    move: Move,
     from: Pose,
     start: number,
   ): number {
@@ -260,10 +294,24 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
     return trackEnd(track);
   }
 
-  function play(move: CardMove, event: ClientEvent, start: number): number {
+  function play(move: Move, event: ClientEvent, start: number): number {
+    if (move.kind === "pass") {
+      const instance = allocate(
+        move.piece,
+        null,
+        move.from,
+        move.layer,
+        jitterFrom(hashSeed(move.seed)),
+      );
+      const end = addTrack(instance, move, move.from, start);
+      instance.visibleFrom = instance.tracks[0]?.start ?? start;
+      instance.freeAt = end;
+      return end;
+    }
     if (move.kind === "enter") {
       const seed = event.type === "cardDealt" ? event.seq : hashSeed(move.key);
       const instance = allocate(
+        move.piece,
         move.key,
         move.from,
         move.layer,
@@ -275,7 +323,7 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
     }
     const instance = byKey.get(move.key);
     if (instance === undefined) {
-      throw new Error(`No card rests at ${move.key}`);
+      throw new Error(`Nothing rests at ${move.key}`);
     }
     const end = addTrack(instance, move, instance.restPose, start);
     if (move.kind === "leave") {
@@ -288,10 +336,7 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
 
   /** Every track jumps to its end and the displayed view catches up. */
   function landAll(): void {
-    for (const instance of slots) {
-      if (instance === null) {
-        continue;
-      }
+    for (const instance of allInstances()) {
       if (instance.freeAt !== null) {
         free(instance);
         continue;
@@ -314,10 +359,10 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
     if (lastScheduled === null) {
       return now;
     }
-    const isDeal = event.type === "cardDealt";
+    const stagger = STAGGERS[event.type];
     const after =
-      isDeal && lastScheduled.isDeal
-        ? lastScheduled.start + DEAL_STAGGER_MS
+      stagger !== undefined && lastScheduled.type === event.type
+        ? lastScheduled.start + stagger
         : lastScheduled.end;
     return Math.max(now, after);
   }
@@ -328,13 +373,13 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
     const { moves, holdMs } = choreograph(
       event,
       restingTargets(),
-      cardLayout(view),
+      tableLayout(view),
     );
     let end = start + holdMs;
     for (const move of moves) {
       end = Math.max(end, play(move, event, start));
     }
-    lastScheduled = { start, end, isDeal: event.type === "cardDealt" };
+    lastScheduled = { start, end, type: event.type };
     queue.push({ event, end, view });
   }
 
@@ -428,21 +473,23 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
 
     advance(now) {
       changed = [];
-      for (const instance of slots) {
-        if (instance) {
-          advanceInstance(instance, now);
+      for (const instance of allInstances()) {
+        advanceInstance(instance, now);
+      }
+      for (const piece of PIECES) {
+        const { freed } = pools[piece];
+        for (const slot of freed) {
+          changed.push({
+            piece,
+            slot,
+            pose: SHOE_POSE,
+            layer: 0,
+            jitter: NO_JITTER,
+            visible: false,
+          });
         }
+        freed.clear();
       }
-      for (const slot of freed) {
-        changed.push({
-          slot,
-          pose: SHOE_POSE,
-          layer: 0,
-          jitter: NO_JITTER,
-          visible: false,
-        });
-      }
-      freed.clear();
 
       const landed: Array<QueuedEvent> = [];
       while (queue[0] && queue[0].end <= now) {
@@ -456,17 +503,16 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
       }
       return (
         queue.length > 0 ||
-        slots.some(
-          (instance) =>
-            instance !== null &&
-            (instance.tracks.length > 0 || instance.freeAt !== null),
+        [...allInstances()].some(
+          (instance) => instance.tracks.length > 0 || instance.freeAt !== null,
         )
       );
     },
 
     changedInstances: () => changed,
 
-    slotCount() {
+    slotCount(piece) {
+      const { slots } = pools[piece];
       let count = slots.length;
       while (count > 0 && slots[count - 1] === null) {
         count -= 1;
@@ -496,11 +542,13 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
     isInstant: () => instantReasons.size > 0,
 
     redrawAll() {
-      for (const [slot, instance] of slots.entries()) {
-        if (instance) {
-          instance.shown = null;
-        } else {
-          freed.add(slot);
+      for (const { slots, freed } of Object.values(pools)) {
+        for (const [slot, instance] of slots.entries()) {
+          if (instance) {
+            instance.shown = null;
+          } else {
+            freed.add(slot);
+          }
         }
       }
       onWake();

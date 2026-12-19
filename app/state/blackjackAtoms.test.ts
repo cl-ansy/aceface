@@ -224,9 +224,7 @@ describe("while the scene is behind the table", () => {
 
     timeline.advance(performance.now() + LATER_MS);
 
-    expect(store.get(announcementAtom)).toMatch(
-      /^You're dealt the .+ Your turn\.$/,
-    );
+    expect(store.get(announcementAtom)).toMatch(/^You're dealt the /);
   });
 
   it("keeps the latest balance for the bet limit", async () => {

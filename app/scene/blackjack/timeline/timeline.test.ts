@@ -13,6 +13,7 @@ import type {
   Timeline,
 } from "@/scene/blackjack/timeline/timeline";
 import {
+  CHIP_MS,
   COLLECT_MS,
   DEAL_MS,
   DEAL_STAGGER_MS,
@@ -25,6 +26,8 @@ const BUST_SHOE: Hand = ["ST", "D7", "H6", "C8", "SK"];
 // Seat 3 is dealt a pair of eights.
 const PAIR_SHOE: Hand = ["S8", "D7", "H8", "C9", "H2", "D3"];
 const LATER_MS = 60_000;
+/** A bet's chips slide into the box before the deal starts. */
+const DEAL_START_MS = CHIP_MS;
 
 function startedTimeline(shoeTop: Hand) {
   const table = messageTable([SEAT], shoeTop);
@@ -66,9 +69,9 @@ describe("createTimeline", () => {
 
     timeline.receive(bet, 1000);
 
-    expect(poseAt(timeline, "hand:0:0", 1000 + DEAL_MS - 1)).not.toEqual(
-      targetOf(bet, "hand:0:0"),
-    );
+    expect(
+      poseAt(timeline, "hand:0:0", 1000 + DEAL_START_MS + DEAL_MS - 1),
+    ).not.toEqual(targetOf(bet, "hand:0:0"));
   });
 
   it("lands a dealt card on its slot once the deal has played", () => {
@@ -77,9 +80,9 @@ describe("createTimeline", () => {
 
     timeline.receive(bet, 1000);
 
-    expect(poseAt(timeline, "hand:0:0", 1000 + DEAL_MS)).toEqual(
-      targetOf(bet, "hand:0:0"),
-    );
+    expect(
+      poseAt(timeline, "hand:0:0", 1000 + DEAL_START_MS + DEAL_MS),
+    ).toEqual(targetOf(bet, "hand:0:0"));
   });
 
   it("starts the next deal a stagger after the one before", () => {
@@ -90,8 +93,12 @@ describe("createTimeline", () => {
 
     // The dealer's upcard is the second card out.
     expect([
-      poseAt(timeline, "dealer:0", DEAL_STAGGER_MS + DEAL_MS - 1),
-      poseAt(timeline, "dealer:0", DEAL_STAGGER_MS + DEAL_MS),
+      poseAt(
+        timeline,
+        "dealer:0",
+        DEAL_START_MS + DEAL_STAGGER_MS + DEAL_MS - 1,
+      ),
+      poseAt(timeline, "dealer:0", DEAL_START_MS + DEAL_STAGGER_MS + DEAL_MS),
     ]).toEqual([
       expect.not.objectContaining(targetOf(bet, "dealer:0")),
       targetOf(bet, "dealer:0"),
@@ -105,8 +112,8 @@ describe("createTimeline", () => {
     timeline.receive(bet, 0);
 
     expect([
-      poseAt(timeline, "hand:0:0", DEAL_MS),
-      poseAt(timeline, "dealer:0", DEAL_MS),
+      poseAt(timeline, "hand:0:0", DEAL_START_MS + DEAL_MS),
+      poseAt(timeline, "dealer:0", DEAL_START_MS + DEAL_MS),
     ]).toEqual([
       targetOf(bet, "hand:0:0"),
       expect.not.objectContaining(targetOf(bet, "dealer:0")),
@@ -205,7 +212,11 @@ describe("createTimeline", () => {
     const slot = timeline.frameFor("hand:0:0")?.slot ?? -1;
 
     timeline.receive(table.bet(), LATER_MS);
-    const frames = playTo(timeline, LATER_MS, LATER_MS + COLLECT_MS - 10);
+    const frames = playTo(
+      timeline,
+      LATER_MS,
+      LATER_MS + DEAL_START_MS + COLLECT_MS - 10,
+    );
 
     expect(frames.get(slot)?.pose.x).toBeCloseTo(DISCARD_POSE.x, 1);
   });
@@ -218,7 +229,11 @@ describe("createTimeline", () => {
     const slot = timeline.frameFor("hand:0:0")?.slot ?? -1;
 
     timeline.receive(table.bet(), LATER_MS);
-    const frames = playTo(timeline, LATER_MS, LATER_MS + COLLECT_MS + 100);
+    const frames = playTo(
+      timeline,
+      LATER_MS,
+      LATER_MS + DEAL_START_MS + COLLECT_MS + 100,
+    );
 
     expect(frames.get(slot)?.visible).toBe(false);
   });
@@ -270,7 +285,9 @@ describe("redrawAll", () => {
     timeline.redrawAll();
     timeline.advance(LATER_MS);
 
-    expect(timeline.changedInstances()).toHaveLength(timeline.slotCount());
+    expect(timeline.changedInstances()).toHaveLength(
+      timeline.slotCount("card") + timeline.slotCount("chip"),
+    );
   });
 
   it("reports an empty slot as hidden", () => {
