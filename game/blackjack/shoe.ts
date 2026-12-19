@@ -44,17 +44,18 @@ export function applyShuffle(context: Context, order: Hand): void {
 
 /**
  * The shoe ran out mid-round: the cards from earlier rounds of this shoe go
- * to the host to shuffle, and the round pauses until they come back.
+ * to the host to shuffle, and the round pauses until they come back. With
+ * every card on the table, a fresh deck goes in instead (rules.md section 2).
  */
 function requestMidRoundShuffle(context: Context): void {
   const { state } = context;
   if (state.pendingShuffle !== null) {
     throw new Error("A draw ran while a shuffle was pending");
   }
-  if (state.shoe.discards.length === 0) {
-    throw new Error("The shoe and the discards are both empty");
-  }
-  state.pendingShuffle = deckOrder(state.shoe.discards);
+  state.pendingShuffle =
+    state.shoe.discards.length === 0
+      ? [...DECK]
+      : deckOrder(state.shoe.discards);
   state.shoe.discards = [];
   emit(context, { type: "shuffleNeeded" });
 }

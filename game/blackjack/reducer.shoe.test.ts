@@ -6,7 +6,7 @@ import type { TableIntent } from "./intents.ts";
 import { actingHand } from "./play.ts";
 import { reduce } from "./reducer.ts";
 import { SEAT_NUMBERS } from "./rules.ts";
-import type { TableState } from "./state.ts";
+import type { Hand, TableState } from "./state.ts";
 import { loadScenarios, runScenario } from "./testing/scenarios.ts";
 import { applied, seatedTable } from "./testing/tables.ts";
 
@@ -170,5 +170,119 @@ describe("the end of a round", () => {
 
     const dealt = events.filter((event) => event.type === "cardDealt").length;
     expect(state.shoe.discards).toHaveLength(dealt);
+  });
+});
+
+describe("a first round that uses every card", () => {
+  // Seven seats split and hit through the whole deck before any round has
+  // reached the discards.
+  const RUN_OUT_ORDER: Hand = [
+    "D7",
+    "HJ",
+    "H8",
+    "ST",
+    "S5",
+    "DJ",
+    "C9",
+    "S4",
+    "H7",
+    "HK",
+    "S2",
+    "SQ",
+    "D5",
+    "HQ",
+    "D9",
+    "D4",
+    "S9",
+    "C2",
+    "C6",
+    "C4",
+    "H9",
+    "CT",
+    "H5",
+    "DT",
+    "CJ",
+    "HA",
+    "DK",
+    "CQ",
+    "D8",
+    "SJ",
+    "C5",
+    "DQ",
+    "CK",
+    "S7",
+    "S3",
+    "D2",
+    "C7",
+    "SK",
+    "CA",
+    "D6",
+    "H3",
+    "C3",
+    "SA",
+    "HT",
+    "D3",
+    "H6",
+    "S8",
+    "DA",
+    "S6",
+    "H2",
+    "H4",
+    "C8",
+  ];
+  const SPLIT_HEAVY = {
+    deckCount: 1,
+    maxSplitHands: 3,
+    resplitAces: true,
+    hitSplitAces: true,
+  } as const;
+  const SPLIT_FIRST: ReadonlyArray<"split" | "hit" | "stand"> = [
+    "split",
+    "hit",
+    "stand",
+  ];
+
+  /** Each acting seat splits when it can, then hits, then stands. */
+  function playSplittingRound(): Played & { requests: Array<Hand> } {
+    let state = seatedTable(SEAT_NUMBERS, {
+      rules: SPLIT_HEAVY,
+      shoeTop: RUN_OUT_ORDER,
+    });
+    const events: Array<TableEvent> = [];
+    const requests: Array<Hand> = [];
+    const send = (intent: TableIntent): boolean => {
+      const result = reduce(state, intent, 0);
+      if (result.kind === "rejected") {
+        return false;
+      }
+      state = result.state;
+      events.push(...result.events);
+      return true;
+    };
+    for (const seat of SEAT_NUMBERS) {
+      send({ type: "bet", seat, amountCents: BET_CENTS });
+    }
+    while (state.round !== null) {
+      const hand = state.pendingShuffle === null && actingHand(state.round);
+      if (!hand) {
+        if (state.pendingShuffle !== null) {
+          requests.push(state.pendingShuffle);
+        }
+        send(nextHostIntent(state));
+        continue;
+      }
+      SPLIT_FIRST.some((type) => send({ type, seat: hand.seat }));
+    }
+    return { state, events, requests };
+  }
+
+  const { events, requests } = playSplittingRound();
+
+  it("asks for one fresh deck when the discards are empty", () => {
+    expect(requests[0]).toEqual(DECK);
+  });
+
+  it("settles the round", () => {
+    expect(events.map(({ type }) => type)).toContain("roundEnded");
   });
 });
