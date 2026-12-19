@@ -5,25 +5,24 @@ import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 // loader and its transcoder always come from the same version.
 export const BASIS_TRANSCODER_PATH = "/decoders/basis/";
 
-// three applies anisotropy only when it first uploads a texture. loadAsync and
-// GLTFLoader both load through load(), so setting it here covers every KTX2
-// texture before its first frame.
+// three applies anisotropy only when it first uploads a texture. load() hands
+// its bytes to parse(), and GLTFLoader calls parse() directly for a texture
+// embedded in a GLB, so setting it here covers every KTX2 texture before its
+// first frame.
 export class AnisotropicKtx2Loader extends KTX2Loader {
   anisotropy = 1;
 
-  override load(
-    url: string,
-    onLoad: (texture: CompressedTexture) => void,
-    onProgress?: (event: ProgressEvent) => void,
+  override parse(
+    buffer: ArrayBuffer,
+    onLoad?: (texture: CompressedTexture) => void,
     onError?: (error: unknown) => void,
   ): void {
-    super.load(
-      url,
+    super.parse(
+      buffer,
       (texture) => {
         texture.anisotropy = this.anisotropy;
-        onLoad(texture);
+        onLoad?.(texture);
       },
-      onProgress,
       onError,
     );
   }

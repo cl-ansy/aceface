@@ -5,21 +5,23 @@ import { isTwoCardTwentyOne } from "@game/blackjack/hand";
 import { CENTS_PER_CREDIT } from "@game/blackjack/rules";
 import type { Phase } from "@game/blackjack/state";
 import { HIDDEN_CARD } from "@game/blackjack/view";
-import type { ClientCard, TableView } from "@game/blackjack/view";
+import type { PublicView } from "@game/blackjack/project";
+import type { ClientCard } from "@game/blackjack/view";
 
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { formatCredits } from "@/lib/currency";
-import { ui } from "@/scene/blackjack/Blackjack";
 import { ActionButtons } from "@/scene/blackjack/actions/ActionButtons";
 import { clampBetCents } from "@/scene/blackjack/betAmount";
 import { cardLabel, totalLabel } from "@/scene/blackjack/cardText";
 import { yourRows } from "@/scene/blackjack/yourRows";
+import { ui } from "@/scene/ui";
 import {
-  balanceCentsAtom,
+  announcementAtom,
   dealerCardsAtom,
+  displayedViewAtom,
+  latestBalanceCentsAtom,
   sendIntentAtom,
-  tableViewAtom,
   youAtom,
 } from "@/state/blackjackAtoms";
 
@@ -71,12 +73,14 @@ function BetControl({
   creditsText,
   onCreditsText,
 }: {
-  view: TableView;
+  view: PublicView;
   creditsText: string;
   onCreditsText: (text: string) => void;
 }) {
   const sendIntent = useSetAtom(sendIntentAtom);
-  const balanceCents = useAtomValue(balanceCentsAtom) ?? 0;
+  // The table refuses a bet over the balance it holds, which can be ahead
+  // of the one shown while a result is still landing.
+  const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
   const amountCents = clampBetCents(
     Number(creditsText) * CENTS_PER_CREDIT,
     view.rules,
@@ -104,9 +108,29 @@ function BetControl({
   );
 }
 
-/** The local player's view of the table, drawn over the scene. */
+/** Read out by screen readers as each event lands. */
+function Announcement() {
+  const message = useAtomValue(announcementAtom);
+  return (
+    <div role="status" aria-live="polite" className="sr-only">
+      {/* A new node for each line, so a repeated line still changes the region. */}
+      {message && <span key={message.id}>{message.text}</span>}
+    </div>
+  );
+}
+
+/** The local player's view of the table as the scene shows it, drawn over the scene. */
 export function TableHud() {
-  const view = useAtomValue(tableViewAtom);
+  return (
+    <ui.In>
+      <Announcement />
+      <HudPanel />
+    </ui.In>
+  );
+}
+
+function HudPanel() {
+  const view = useAtomValue(displayedViewAtom);
   const you = useAtomValue(youAtom);
   const dealerCards = useAtomValue(dealerCardsAtom);
   // Held here rather than in BetControl, which unmounts during a round,
@@ -124,46 +148,44 @@ export function TableHud() {
     isTwoCardTwentyOne(dealerCards.filter((card) => card !== HIDDEN_CARD));
 
   return (
-    <ui.In>
-      <div
-        className="rounded-base bg-main shadow-base pointer-events-auto fixed
-          bottom-6 left-1/2 z-10 flex min-w-80 -translate-x-1/2 flex-col gap-3
-          border-2 border-black p-4 text-black"
-      >
-        <div className="text-lg font-bold">
-          {view.round || !view.lastRound
-            ? PHASE_LABELS[view.phase]
-            : "Round over"}
-        </div>
-        {dealerCards && dealerCards.length > 0 && (
-          <Row label="Dealer">
-            <Cards cards={dealerCards} isNatural={dealerIsNatural} />
-          </Row>
-        )}
-        {rows.map((row) => (
-          <Row key={row.key} label="You">
-            <Cards cards={row.cards} isNatural={row.isNatural} />
-            {row.betCents !== null && (
-              <span>bet {formatCredits(row.betCents)}</span>
-            )}
-            {row.result !== null && row.netCents !== null && (
-              <span className="font-bold">
-                {row.result} {formatCredits(row.netCents)}
-              </span>
-            )}
-          </Row>
-        ))}
-        {canBet && (
-          <BetControl
-            view={view}
-            creditsText={
-              creditsText ?? String(view.rules.minBetCents / CENTS_PER_CREDIT)
-            }
-            onCreditsText={setCreditsText}
-          />
-        )}
-        <ActionButtons />
+    <div
+      className="rounded-base bg-main shadow-base pointer-events-auto fixed
+        bottom-6 left-1/2 z-10 flex min-w-80 -translate-x-1/2 flex-col gap-3
+        border-2 border-black p-4 text-black"
+    >
+      <div className="text-lg font-bold">
+        {view.round || !view.lastRound
+          ? PHASE_LABELS[view.phase]
+          : "Round over"}
       </div>
-    </ui.In>
+      {dealerCards && dealerCards.length > 0 && (
+        <Row label="Dealer">
+          <Cards cards={dealerCards} isNatural={dealerIsNatural} />
+        </Row>
+      )}
+      {rows.map((row) => (
+        <Row key={row.key} label="You">
+          <Cards cards={row.cards} isNatural={row.isNatural} />
+          {row.betCents !== null && (
+            <span>bet {formatCredits(row.betCents)}</span>
+          )}
+          {row.result !== null && row.netCents !== null && (
+            <span className="font-bold">
+              {row.result} {formatCredits(row.netCents)}
+            </span>
+          )}
+        </Row>
+      ))}
+      {canBet && (
+        <BetControl
+          view={view}
+          creditsText={
+            creditsText ?? String(view.rules.minBetCents / CENTS_PER_CREDIT)
+          }
+          onCreditsText={setCreditsText}
+        />
+      )}
+      <ActionButtons />
+    </div>
   );
 }

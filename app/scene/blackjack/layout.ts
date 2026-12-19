@@ -1,0 +1,528 @@
+import type { PublicView } from "@game/blackjack/project";
+import { isSeatNumber, SEAT_NUMBERS } from "@game/blackjack/rules";
+import type { SeatNumber } from "@game/blackjack/rules";
+import type { ClientCard } from "@game/blackjack/view";
+import { HIDDEN_CARD } from "@game/blackjack/view";
+
+import { TABLE_HEIGHT } from "@/lib/constants";
+import {
+  BETTING_BOXES,
+  boxPlacement,
+  CHIP_RACK,
+  CUP_HOLDERS,
+} from "@/lib/table";
+import type { Placement } from "@/lib/table";
+import {
+  CHIP_DIAMETER,
+  CHIP_GAP,
+  CHIP_THICKNESS,
+  chipLayerIndex,
+  chipStack,
+  MAX_PURSE_COLUMN,
+  purseRuns,
+} from "@/scene/blackjack/chips";
+import type { ChipDenomination } from "@/scene/blackjack/chips";
+import { FACE_DOWN_ROLL, FACE_UP_ROLL } from "@/scene/blackjack/pose";
+import type { Pose } from "@/scene/blackjack/pose";
+import {
+  BACK_LAYER,
+  CARD_LENGTH,
+  CARD_THICKNESS,
+  CARD_WIDTH,
+  cardLayerIndex,
+} from "@/scene/common/meshes/cards";
+
+export type CardKey = `dealer:${number}` | `hand:${number}:${number}` | "shoe";
+/**
+ * A chip in a seat's stack for its nth hand (the bet while betting is n = 0,
+ * the same as its first hand's after bets lock), or in its insurance stack.
+ */
+export type ChipKey =
+  | `stack:${number}:${number}:${number}`
+  | `insurance:${number}:${number}`
+  | `purse:${number}:${number}:${number}`;
+export type PieceKey = CardKey | ChipKey;
+export type Piece = "card" | "chip";
+
+export type PieceTarget = {
+  readonly pose: Pose;
+  readonly layer: number;
+};
+
+/** The share of a card's width each card in a hand shows of the one under it, its corner index. */
+const CARD_FAN_SHARE = 0.2;
+/** The share of a card's width each dealer card shows of the one under it, enough to read in full. */
+const DEALER_FAN_SHARE = 0.57;
+/** The most cards a hand fans out before hands at one seat would touch. */
+const FANNED_CARDS = 5;
+/** Between two hands at one seat, each fanned out in full. */
+const HAND_GAP = 0.08;
+export const CARD_FAN_X = CARD_WIDTH * CARD_FAN_SHARE;
+export const HAND_SPACING =
+  CARD_WIDTH + (FANNED_CARDS - 1) * CARD_FAN_X + HAND_GAP;
+export const DEALER_FAN_X = CARD_WIDTH * DEALER_FAN_SHARE;
+/** The dealer's first two cards centre on this point, in front of the chip tray. */
+const DEALER_ROW = { x: 0, z: -2.95 } as const;
+// Clear of the felt, then one card's thickness plus a gap per card above it.
+const FELT_CLEARANCE = 0.004;
+const CARD_STACK_STEP = CARD_THICKNESS + 0.001;
+const CARD_REST_Y = TABLE_HEIGHT + FELT_CLEARANCE;
+
+const CHIP_REST_Y = TABLE_HEIGHT + FELT_CLEARANCE;
+/** A hand's bet sits nearer the player than its cards, a gap clear of them. */
+const BET_LOCAL_Z = CARD_LENGTH / 2 + CHIP_DIAMETER / 2 + CHIP_GAP;
+/** A doubled hand's second stack, beside its first on the right. */
+const DOUBLE_LOCAL_X = CHIP_DIAMETER + CHIP_GAP;
+/** A payout lands beside the bet on the left. */
+export const PAYOUT_LOCAL_X = -(CHIP_DIAMETER + CHIP_GAP);
+/** On the insurance line, between the box and the dealer. */
+const INSURANCE_LOCAL_Z = -1.15;
+/** How far from the box toward its cup holder a seat's purse sits. */
+const PURSE_SHARE = 0.7;
+/** Between two of a purse's columns. */
+const PURSE_COLUMN_GAP = 0.02;
+/**
+ * A purse's column slots, from the player's left. Each denomination keeps its
+ * slots, so a column never moves when another comes or goes, and a second
+ * column of 50s fills outward. Breaking the balance largest chip first keeps
+ * every smaller denomination to one column.
+ */
+const PURSE_COLUMNS: ReadonlyArray<ChipDenomination> = [50, 50, 25, 10, 5, 1];
+/**
+ * What stands in each of the rack's troughs, from -x to +x: a decorative
+ * float, since the game has no house bank to draw. Each run starts at the
+ * dealer's end, with room left toward the players for chips coming in.
+ */
+const RACK_FLOAT: ReadonlyArray<{
+  readonly denomination: ChipDenomination;
+  readonly chips: number;
+}> = [
+  { denomination: 50, chips: 44 },
+  { denomination: 50, chips: 38 },
+  { denomination: 25, chips: 52 },
+  { denomination: 25, chips: 47 },
+  { denomination: 10, chips: 55 },
+  { denomination: 10, chips: 50 },
+  { denomination: 5, chips: 41 },
+  { denomination: 5, chips: 53 },
+  { denomination: 1, chips: 46 },
+  { denomination: 1, chips: 58 },
+  { denomination: 1, chips: 49 },
+  { denomination: 1, chips: 43 },
+];
+/** Standing on edge across a trough, faces toward the dealer and the players. */
+const ON_EDGE_ROLL = -Math.PI / 2;
+const ACROSS_TROUGH_YAW = -Math.PI / 2;
+
+const SHOE_YAW = (10 * Math.PI) / 180;
+/** The shoe's next card, face down at the dealer's left. */
+export const SHOE_POSE: Pose = {
+  x: 5.5,
+  y: CARD_REST_Y,
+  z: -4.5,
+  yaw: SHOE_YAW,
+  roll: FACE_DOWN_ROLL,
+};
+/** The discard holder, mirrored at the dealer's right. */
+export const DISCARD_POSE: Pose = {
+  x: -5.5,
+  y: CARD_REST_Y,
+  z: -4.5,
+  yaw: -SHOE_YAW,
+  roll: FACE_DOWN_ROLL,
+};
+
+export function dealerCardKey(index: number): CardKey {
+  return `dealer:${index}`;
+}
+
+export function handCardKey(hand: number, index: number): CardKey {
+  return `hand:${hand}:${index}`;
+}
+
+export function stackChipKey(
+  seat: SeatNumber,
+  handPlace: number,
+  index: number,
+): ChipKey {
+  return `stack:${seat}:${handPlace}:${index}`;
+}
+
+export function insuranceChipKey(seat: SeatNumber, index: number): ChipKey {
+  return `insurance:${seat}:${index}`;
+}
+
+export function pieceOf(key: PieceKey): Piece {
+  return key.startsWith("stack:") ||
+    key.startsWith("insurance:") ||
+    key.startsWith("purse:")
+    ? "chip"
+    : "card";
+}
+
+/**
+ * A chip of a seat's purse: the `index`th of its chips of this denomination,
+ * counted from the bottom of their first column.
+ */
+export function purseChipKey(
+  seat: SeatNumber,
+  denomination: ChipDenomination,
+  index: number,
+): ChipKey {
+  return `purse:${seat}:${denomination}:${index}`;
+}
+
+export function isPurseKey(key: PieceKey): boolean {
+  return key.startsWith("purse:");
+}
+
+/** The seat a chip belongs to. */
+export function chipSeat(key: ChipKey): SeatNumber {
+  const seat = Number(key.split(":")[1]);
+  if (!isSeatNumber(seat)) {
+    throw new Error(`${key} names no seat`);
+  }
+  return seat;
+}
+
+/** The chip `index` up a stack whose bottom chip is at `base`. */
+export function stackPose(base: Pose, index: number): Pose {
+  return { ...base, y: CHIP_REST_Y + index * CHIP_THICKNESS };
+}
+
+/** The seat's purse, facing its player like the box: +x to the player's right. */
+function purseFrame(seat: SeatNumber): Placement {
+  const box = BETTING_BOXES[seat - 1];
+  const cupHolder = CUP_HOLDERS[seat - 1];
+  if (box === undefined || cupHolder === undefined) {
+    throw new Error(`No purse for seat ${seat}`);
+  }
+  return {
+    x: box.x + (cupHolder.x - box.x) * PURSE_SHARE,
+    z: box.z + (cupHolder.z - box.z) * PURSE_SHARE,
+    rotationY: boxPlacement(box).rotationY,
+  };
+}
+
+/** Where a seat's chips leave its purse for the felt and come back to join it. */
+export function pursePose(seat: SeatNumber, index: number): Pose {
+  return stackPose(inFrame(purseFrame(seat), 0, 0), index);
+}
+
+/**
+ * The chip `slot` places from the dealer's end of a trough. On edge, a chip
+ * rests on the trough's floor, and its base is the face toward the dealer.
+ */
+function troughPose(trough: number, slot: number): Pose {
+  const x = CHIP_RACK.troughXs[trough];
+  if (x === undefined) {
+    throw new Error(`The rack has no trough ${trough}`);
+  }
+  return {
+    x,
+    y: CHIP_RACK.floorY + CHIP_DIAMETER / 2,
+    z: CHIP_RACK.dealerEndZ + slot * CHIP_THICKNESS,
+    yaw: ACROSS_TROUGH_YAW,
+    roll: ON_EDGE_ROLL,
+  };
+}
+
+/** Every chip of the rack's float, where it stands. */
+export function rackFloat(): ReadonlyArray<{
+  readonly pose: Pose;
+  readonly denomination: ChipDenomination;
+}> {
+  return RACK_FLOAT.flatMap(({ denomination, chips }, trough) =>
+    Array.from({ length: chips }, (_, slot) => ({
+      pose: troughPose(trough, slot),
+      denomination,
+    })),
+  );
+}
+
+/**
+ * Where a chip of this denomination goes into the rack, or comes out of it:
+ * the `index`th place past the float in the first trough holding it.
+ */
+export function trayPose(denomination: ChipDenomination, index: number): Pose {
+  const trough = RACK_FLOAT.findIndex(
+    (run) => run.denomination === denomination,
+  );
+  const run = RACK_FLOAT[trough];
+  if (run === undefined) {
+    throw new Error(`The rack holds no ${denomination} chips`);
+  }
+  return troughPose(trough, run.chips + index);
+}
+
+/** A point in a box's frame: +x to its player's right, +z toward its player. */
+export function inFrame(
+  frame: Placement,
+  localX: number,
+  localZ: number,
+): Pose {
+  const cos = Math.cos(frame.rotationY);
+  const sin = Math.sin(frame.rotationY);
+  return {
+    x: frame.x + localX * cos + localZ * sin,
+    y: CHIP_REST_Y,
+    z: frame.z - localX * sin + localZ * cos,
+    yaw: frame.rotationY,
+    roll: FACE_UP_ROLL,
+  };
+}
+
+/** The same spot moved `localX` along its own frame's x. */
+export function besidePose(pose: Pose, localX: number): Pose {
+  return {
+    ...pose,
+    x: pose.x + localX * Math.cos(pose.yaw),
+    z: pose.z - localX * Math.sin(pose.yaw),
+  };
+}
+
+function cardTarget(card: ClientCard, pose: Pose): PieceTarget {
+  return { pose, layer: cardLayerIndex(card) };
+}
+
+function restingPose(
+  frame: Placement,
+  localX: number,
+  index: number,
+  card: ClientCard,
+): Pose {
+  const cos = Math.cos(frame.rotationY);
+  const sin = Math.sin(frame.rotationY);
+  return {
+    // The frame's +x, turned by its yaw about +y.
+    x: frame.x + localX * cos,
+    y: CARD_REST_Y + index * CARD_STACK_STEP,
+    z: frame.z - localX * sin,
+    yaw: frame.rotationY,
+    roll: card === HIDDEN_CARD ? FACE_DOWN_ROLL : FACE_UP_ROLL,
+  };
+}
+
+type SeatHand = {
+  readonly seat: SeatNumber;
+  readonly id: number;
+  readonly cards: ReadonlyArray<ClientCard>;
+};
+
+function seatHands(view: PublicView): ReadonlyArray<SeatHand> {
+  if (view.round !== null) {
+    return view.round.hands;
+  }
+  return (view.lastRound?.hands ?? []).map(({ seat, hand, cards }) => ({
+    seat,
+    id: hand,
+    cards,
+  }));
+}
+
+function dealerCards(view: PublicView): ReadonlyArray<ClientCard> {
+  return view.round?.dealer ?? view.lastRound?.dealer ?? [];
+}
+
+/** A hand's two first cards centre on its spot, and later cards fan to the right. */
+function firstCardX(spotX: number, fanX: number): number {
+  return spotX - fanX / 2;
+}
+
+function seatFrame(seat: SeatNumber): Placement {
+  const box = BETTING_BOXES[seat - 1];
+  if (box === undefined) {
+    throw new Error(`No betting box for seat ${seat}`);
+  }
+  return boxPlacement(box);
+}
+
+/** Where a seat's nth hand centres, across its box. */
+function handSpotX(handPlace: number, handCount: number): number {
+  return (handPlace - (handCount - 1) / 2) * HAND_SPACING;
+}
+
+function addSeatCards(
+  targets: Map<CardKey, PieceTarget>,
+  seat: SeatNumber,
+  hands: ReadonlyArray<SeatHand>,
+): void {
+  const frame = seatFrame(seat);
+  hands.forEach((hand, handIndex) => {
+    const spotX = handSpotX(handIndex, hands.length);
+    const startX = firstCardX(spotX, CARD_FAN_X);
+    hand.cards.forEach((card, index) => {
+      const pose = restingPose(frame, startX + index * CARD_FAN_X, index, card);
+      targets.set(handCardKey(hand.id, index), cardTarget(card, pose));
+    });
+  });
+}
+
+/**
+ * Where every card on the table rests for this view: this round's, or the
+ * last round's until the next bets lock, and the shoe's next card. Motion is
+ * the difference between two of these.
+ */
+export function cardLayout(
+  view: PublicView,
+): ReadonlyMap<CardKey, PieceTarget> {
+  const targets = new Map<CardKey, PieceTarget>();
+
+  const dealerFrame: Placement = { ...DEALER_ROW, rotationY: 0 };
+  const dealerStartX = firstCardX(0, DEALER_FAN_X);
+  dealerCards(view).forEach((card, index) => {
+    const pose = restingPose(
+      dealerFrame,
+      dealerStartX + index * DEALER_FAN_X,
+      index,
+      card,
+    );
+    targets.set(dealerCardKey(index), cardTarget(card, pose));
+  });
+
+  const bySeat = Map.groupBy(seatHands(view), (hand) => hand.seat);
+  for (const [seat, hands] of bySeat) {
+    addSeatCards(targets, seat, hands);
+  }
+
+  if (view.shoe.remaining > 0) {
+    targets.set("shoe", { pose: SHOE_POSE, layer: BACK_LAYER });
+  }
+  return targets;
+}
+
+function addStack(
+  targets: Map<ChipKey, PieceTarget>,
+  base: Pose,
+  amountCents: number,
+  key: (index: number) => ChipKey,
+  firstIndex = 0,
+): number {
+  const chips = chipStack(amountCents);
+  chips.forEach((denomination, index) => {
+    targets.set(key(firstIndex + index), {
+      pose: stackPose(base, index),
+      layer: chipLayerIndex(denomination),
+    });
+  });
+  return firstIndex + chips.length;
+}
+
+/**
+ * A seat's balance as columns of chips in a row across its purse, largest
+ * denomination on the player's left, each column up to MAX_PURSE_COLUMN.
+ */
+function addPurse(
+  targets: Map<ChipKey, PieceTarget>,
+  seat: SeatNumber,
+  balanceCents: number,
+): void {
+  const columns = purseRuns(balanceCents).flatMap(({ denomination, chips }) =>
+    Array.from(
+      { length: Math.ceil(chips / MAX_PURSE_COLUMN) },
+      (_, column) => ({
+        denomination,
+        column,
+        first: column * MAX_PURSE_COLUMN,
+        chips: Math.min(MAX_PURSE_COLUMN, chips - column * MAX_PURSE_COLUMN),
+      }),
+    ),
+  );
+  const pitch = CHIP_DIAMETER + PURSE_COLUMN_GAP;
+  const frame = purseFrame(seat);
+  const middle = (PURSE_COLUMNS.length - 1) / 2;
+  columns.forEach(({ denomination, column, first, chips }) => {
+    const slot = PURSE_COLUMNS.lastIndexOf(denomination) - column;
+    const base = inFrame(frame, (slot - middle) * pitch, 0);
+    for (let height = 0; height < chips; height++) {
+      targets.set(purseChipKey(seat, denomination, first + height), {
+        pose: stackPose(base, height),
+        layer: chipLayerIndex(denomination),
+      });
+    }
+  });
+}
+
+/**
+ * Where every chip on the felt rests for this view: each seat's balance as
+ * its purse, its bet while betting, then a stack per unsettled hand (two if
+ * it doubled) and each taken insurance until it settles.
+ */
+export function chipLayout(
+  view: PublicView,
+): ReadonlyMap<ChipKey, PieceTarget> {
+  const targets = new Map<ChipKey, PieceTarget>();
+  for (const seat of SEAT_NUMBERS) {
+    const balanceCents = view.seats[seat]?.balanceCents;
+    if (balanceCents !== undefined) {
+      addPurse(targets, seat, balanceCents);
+    }
+  }
+  if (view.round === null) {
+    for (const seat of SEAT_NUMBERS) {
+      const betCents = view.seats[seat]?.betCents;
+      if (betCents) {
+        addStack(
+          targets,
+          inFrame(seatFrame(seat), 0, BET_LOCAL_Z),
+          betCents,
+          (index) => stackChipKey(seat, 0, index),
+        );
+      }
+    }
+    return targets;
+  }
+
+  const bySeat = Map.groupBy(view.round.hands, (hand) => hand.seat);
+  for (const [seat, hands] of bySeat) {
+    const frame = seatFrame(seat);
+    hands.forEach((hand, handPlace) => {
+      if (hand.settlement !== null) {
+        return;
+      }
+      const key = (index: number) => stackChipKey(seat, handPlace, index);
+      const spotX = handSpotX(handPlace, hands.length);
+      const stakeCents = hand.doubled ? hand.betCents / 2 : hand.betCents;
+      const next = addStack(
+        targets,
+        inFrame(frame, spotX, BET_LOCAL_Z),
+        stakeCents,
+        key,
+      );
+      if (hand.doubled) {
+        addStack(
+          targets,
+          inFrame(frame, spotX + DOUBLE_LOCAL_X, BET_LOCAL_Z),
+          stakeCents,
+          key,
+          next,
+        );
+      }
+    });
+  }
+  for (const offer of view.round.insurance) {
+    if (
+      offer.kind === "insurance" &&
+      offer.answer === "taken" &&
+      !offer.settled
+    ) {
+      addStack(
+        targets,
+        inFrame(seatFrame(offer.seat), 0, INSURANCE_LOCAL_Z),
+        offer.amountCents,
+        (index) => insuranceChipKey(offer.seat, index),
+      );
+    }
+  }
+  return targets;
+}
+
+/** Every card and chip on the table for this view. */
+export function tableLayout(
+  view: PublicView,
+): ReadonlyMap<PieceKey, PieceTarget> {
+  return new Map<PieceKey, PieceTarget>([
+    ...cardLayout(view),
+    ...chipLayout(view),
+  ]);
+}

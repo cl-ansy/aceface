@@ -4,7 +4,7 @@
 
 The table top is built in code from the measured shape of the pack's table, with a padded rail, wood trim in planks, round cup holders, a recessed chip tray and a felt whose print is vector text and lines. Every curve is smooth at any zoom, each part has its own material with a visible seam to the next, and the print stays sharp up close. A toggle switches between this table and the pack's, so the two can be compared and the new one can land before it's finished.
 
-The built table keeps the pack's outline, felt height, cup holders and `BETTING_BOXES` exactly. Phase 6 lays cards out from those, so it doesn't wait on this phase, and a modelled table made later in Blender can match the same constants and take a third place in the toggle.
+The built table keeps the pack's outline, felt height and cup holders exactly, and keeps `BETTING_BOXES` until the switch, after which commit 6 spreads them so neighbouring seats can split. Phase 6 lays cards out from those, so it doesn't wait on this phase, and a modelled table made later in Blender can match the same constants and take a third place in the toggle.
 
 Claims are marked **checked** (with what was read or run) or **unchecked**. Checks ran on 2026-12-18 against PR 6's branch (`phase-5-models`) and `aceface-assets` at `326d4d4`.
 
@@ -91,7 +91,7 @@ The built table at its default segment counts stays under 15,000 triangles and s
 
 ### Commit 4: Chip tray and base
 
-- The tray with dividers, the apron, the pedestals, the beam and the feet.
+- The tray with dividers, the apron, the pedestals, the beam and the feet. The tray keeps `CHIP_RACK`'s troughs, which phase 6 measured off the pack's rack and stands its float and incoming chips in.
 - Test: the built table at default detail stays under 15,000 triangles and six materials.
 - Verify: `pnpm verify` passes. With `?table=built`, the tray sits where the pack's was, the base casts onto the floor, and a frame trace during a deal stays near phase 5's numbers.
 
@@ -102,16 +102,28 @@ The built table at its default segment counts stays under 15,000 triangles and s
 - The default becomes `built`. `?table=pack` stays until the pack's table leaves the GLB.
 - Verify: `pnpm verify` passes, and the page opens on the built table.
 
-### Commit 6: Docs
+### Commit 6: Spread the boxes
 
-- `AGENTS.md`'s models section covers the built table, the toggle and the shape constants, and the roadmap checks off phase 9.
+Split hands go sideways, and the pack's boxes sit too close for neighbours to split: they stand about 1.9 apart on an arc of radius about 5.5 around the rail's centre, 20 degrees apart, and a seat split to three hands of five cards spans about 4.4. Phase 6 measured cards from neighbouring split seats overlapping, and parked the test that shows it. The felt is built in code by now, so its boxes can move.
+
+- Move `BETTING_BOXES`, and the felt print with them, so that every seat split to the table's limit, with five-card hands, doubled and insured, overlaps no other seat's cards or chips. The room is in the spread of the arc and in its radius: the arc widens toward the rail, and the cup holders sit at radius about 9.3. Seven seats each 4.4 wide don't fit side by side on any arc the felt has, so find out how far spreading the boxes gets, and say what's left over, such as split hands overlapping a little like a crowded real table, for the owner to accept.
+- The insurance band and the text arcs follow if the boxes' radius changes. The cup holders and stools stay.
+- `?table=pack` keeps the pack's printed boxes, so its cards no longer land in them. Say so in the toggle's docs, or drop the toggle here if the pack's table is leaving the GLB.
+- Tests: `layout.test.ts` gains the fullest table: every seat split to the limit with five-card hands, doubled and insured, and nothing from one seat touches another's. If the owner accepts some overlap, the test states that bound instead.
+- **You:** look at a full table of split hands with `?replay` and sign off on the spacing.
+- Verify: `pnpm verify` passes.
+
+### Commit 7: Docs
+
+- `AGENTS.md`'s models section covers the built table, the toggle, the shape constants and the spread boxes, and the roadmap checks off phase 9.
 - Verify: `pnpm verify` passes.
 
 ## Decisions
 
 - **Code-built now, a modelled table later if wanted.** The parts are simple solids, so code makes the curves smooth, puts shape, print and card slots on one set of constants, and needs no license. A Blender model can replace it if the clean look falls short, by matching the same constants.
 - **Vector print, not a texture.** Text and lines as geometry stay sharp at any zoom for almost no memory. A felt texture sharp at the closest zoom needs about 4096 for the felt alone.
-- **Keep the pack's layout exactly.** The toggle compares like with like, and phase 6's card layout doesn't wait.
+- **Keep the pack's layout exactly until the switch.** The toggle compares like with like, and phase 6's card layout doesn't wait. Commit 6 then spreads the boxes, since the felt is code by then.
+- **Split hands go sideways.** The owner's call over stacking them toward the player. It's why the boxes spread.
 - **A true circle for the rail.** The pack's rail bulges by up to 0.27 at the sides. A circle keeps the sweep, the planks and the cup-holder band simple, and nothing on the table depends on the bulge.
 - **The stools stay the pack's.**
 

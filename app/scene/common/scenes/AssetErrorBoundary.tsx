@@ -1,11 +1,9 @@
 import type { ReactNode } from "react";
 import { Component } from "react";
-import { Html } from "@react-three/drei";
 
 import { Button } from "@/components/ui/Button";
 import { clearAssetCaches } from "@/scene/common/loaders/assetCaches";
-
-const MESSAGE_POSITION = [0, 10, 0] as const;
+import { ui } from "@/scene/ui";
 
 type Props = { children: ReactNode };
 type State = { failed: boolean };
@@ -29,12 +27,14 @@ export default class AssetErrorBoundary extends Component<Props, State> {
       return this.props.children;
     }
     return (
-      <Html center={true} position={MESSAGE_POSITION}>
-        <div className="text-bg flex w-48 flex-col items-center gap-2 text-center">
-          <p>The table failed to load.</p>
-          <Button onClick={this.retry}>Try again</Button>
+      <ui.In>
+        <div className="fixed inset-0 z-10 flex items-center justify-center">
+          <div className="text-bg flex w-48 flex-col items-center gap-2 text-center">
+            <p>The table failed to load.</p>
+            <Button onClick={this.retry}>Try again</Button>
+          </div>
         </div>
-      </Html>
+      </ui.In>
     );
   }
 }

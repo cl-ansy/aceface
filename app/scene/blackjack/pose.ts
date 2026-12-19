@@ -1,0 +1,25 @@
+/**
+ * Where a card or chip rests or passes through, in flat numbers a track can
+ * interpolate. Roll turns the card about its long axis: 0 lies face up and
+ * FACE_DOWN_ROLL face down.
+ */
+export type Pose = {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly yaw: number;
+  readonly roll: number;
+};
+
+/** A small, fixed offset per piece so a hand or a stack doesn't look machine-placed. */
+export type Jitter = {
+  readonly x: number;
+  readonly z: number;
+  readonly yaw: number;
+};
+
+/** No offset: a piece exactly at its pose. */
+export const NO_JITTER: Jitter = { x: 0, z: 0, yaw: 0 };
+
+export const FACE_UP_ROLL = 0;
+export const FACE_DOWN_ROLL = Math.PI;

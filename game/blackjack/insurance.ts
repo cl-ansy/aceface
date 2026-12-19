@@ -31,6 +31,7 @@ export function openInsurance(context: Context, round: DraftRound): void {
         kind: "insurance",
         amountCents,
         answer: "pending",
+        settled: false,
       });
     }
   }

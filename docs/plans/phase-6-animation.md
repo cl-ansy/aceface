@@ -20,7 +20,7 @@ Phase 4 merged as `06c0595` ([PR 5](https://github.com/cl-ansy/aceface/pull/5)),
 - `LocalTable` sets no timers. The reducer still sets its deadlines, and phase 7's Durable Object runs them for shared tables (**checked**, `main`).
 - `TableHud` reads `tableViewAtom` itself for the phase, the round and your rows, and `youAtom`, `dealerCardsAtom` and `balanceCentsAtom` from `app/state/blackjackAtoms.ts`. `ActionButtons` shows one button per entry in `legalActionsAtom`, and `Navbar` reads `balanceCentsAtom`. `seatCardsAtom` feeds `Player.tsx` (**checked**, `main`).
 - Versions, installed against latest: react 18 to 19.3.1, `@react-three/fiber` 8.16 to 9.8.2, `@react-three/drei` 9.105 to 10.7.9, three and `@types/three` 0.163 to 0.187.0, maath 0.10.7 (through drei) to 0.10.8. drei 10 peers on react ^19, fiber ^9 and three >=0.159, and depends on `camera-controls` ^3.1.0, where this repo pins ^2.8.3 directly (**checked**, `pnpm view` and `node_modules`).
-- React 19 peers: the installed Radix packages (`react-dialog` 1.0.5 and the rest) and `react-hook-form` 7.51.3 peer on react up to ^18. `react-dialog` 1.3.6 and `react-hook-form` 7.94.0 add ^19. `tunnel-rat` 0.1.2 has no React peer and depends on zustand ^4.3.2. jotai 3.1.0 peers on react >=18 (**checked**, installed `package.json` files and `pnpm view`).
+- React 19 peers: the installed Radix packages (`react-dialog` 1.0.5 and the rest) and `react-hook-form` 7.51.3 peer on react up to ^18. `react-dialog` 1.3.6 adds ^19, and `react-hook-form` 7.93.0 peers on it. `tunnel-rat` 0.1.2 has no React peer and depends on zustand ^4.3.2. jotai 3.1.0 peers on react >=18 (**checked**, installed `package.json` files and `pnpm view`).
 - `InstanceProvider` types its instances with the global `JSX.IntrinsicElements` and R3F's `MeshProps` (**checked**). React 19's types drop the global `JSX` namespace and R3F 9 replaces `MeshProps` with `ThreeElements` (**unchecked** against the installed v19 types; the roadmap states the R3F half).
 - maath's `easing` exports `damp3`, `dampE` and `dampQ` (**checked**, 0.10.7's `easing.d.ts`).
 - three's `KTX2Loader` returns a `CompressedArrayTexture` when the file has more than one layer (**checked**, r163 `KTX2Loader.js:291`; **unchecked** in r187).
@@ -98,9 +98,55 @@ A seven-seat deal is 16 cards: 15 × 250 + 450 = 4.2 seconds.
 
 The displayed view is rebuilt from events, but legal actions come from the reducer, and only the latest view carries them. Actions computed for an older state would be wrong, and the latest actions shown early would let a player hit before their card lands. The HUD shows `you.actions` only when `displayedSeq` equals the latest view's `seq`.
 
+## Chip follow-up
+
+Commits A3 and 14 to 17 came after commit 13, once the chips were on the table, and land in the same PR. Phase 6's chip layout is spaced in numbers picked for today's models, so these commits derive spacing from each piece's size, with tests that hold the sizes to the shipped assets, then add the rack float and a purse per seat. Claims come from the branch at `7829ca7`, checked on 2026-12-19.
+
+### Where things stood
+
+- Cards have no model. `CardLayer` builds their geometry from `CARD_WIDTH` 0.79, `CARD_LENGTH` 1.1 and `CARD_THICKNESS` 0.003 in `scene/common/meshes/cards.ts`, with a corner radius of 0.065 in `cardLayer.ts` (**checked**).
+- The card art is 256 by 360 (**checked**, `cards.ktx2`'s header), an aspect of 0.711 against the geometry's 0.718, so faces are stretched about 1% across today.
+- Every chip in the GLB measures 0.39 by 0.40 across and 0.03 thick and stands on its origin (**checked**, POSITION accessor bounds dequantized and scaled by each node's transform).
+- `layout.ts` spaces things in absolute numbers: `CARD_FAN_X` 0.16, `HAND_SPACING` 1.5, `DEALER_FAN_X` 0.45, `CHIP_THICKNESS` 0.03, `BET_LOCAL_Z` 0.8, `DOUBLE_LOCAL_X` 0.45 and `PAYOUT_LOCAL_X` -0.45 (**checked**). Hand cards centre on the box's frame at local z 0, so 0.8 is half a card's length, a chip's radius and a 0.05 gap.
+- Chips come from and go back to a rail point 70% of the way from the box to its cup holder (`RAIL_SHARE`), where they appear and vanish. Lost chips slide to a tray point at (0, -3.9), picked by eye, and vanish there (**checked**).
+- `layout.test.ts` checks that cards never overlap. Nothing checks chips against cards or each other (**checked**).
+- The game state has no house bank (**checked**, `game/blackjack/state.ts`).
+
+### Out of scope for the follow-up
+
+- A float that tracks money. It needs a house bank in the game state.
+- Denominations over 50. Each needs a chip mesh from `aceface-assets`.
+- Animating change being made, such as a 50 breaking into two 25s. The purse shows the result.
+- Chip shadows, as in commit 12.
+- Chips of different shapes. Every denomination shares one size, and a test holds it.
+
+### Chip sizes
+
+Each piece's size is a constant beside its other facts: the card's in `cards.ts`, the chip's (`CHIP_DIAMETER`, `CHIP_THICKNESS`) in `chips.ts`. Layout spacing is written from those, so a new size moves everything with it. Felt marks and table points such as `BETTING_BOXES`, the insurance line and the rack stay measured positions. Tests compare the constants against the shipped assets, so a new model with a new size fails a test naming the constant instead of overlapping on the felt.
+
+### The purse
+
+Each seat with a balance gets a purse at its rail point: a row of columns along the rail, one per denomination present, largest on the left from the player's side. `purseColumns(balanceCents)` breaks the whole credits greedily, as `chipStack` does, caps a column at `MAX_PURSE_COLUMN` chips and starts another column of the same denomination past it, and stops at `MAX_PURSE_CHIPS`. The HUD keeps the exact number.
+
+Keys are `purse:<seat>:<denomination>:<i>`, counted from the bottom of that denomination's chips. When a bet comes off the top, only the top keys change, and the rest of the purse stays still.
+
+The purse becomes where chips come from and go to:
+
+- A bet's chips enter from the purse, and the purse chips that left vanish as the bet's chips set off.
+- Chips going back (a push, a win, a withdraw) slide to the purse and vanish there, and the purse chips that the balance gained appear as they land.
+- A payout's pass ends at the purse.
+
+### The rack float
+
+The rack's tubes are measured off the table mesh into `CHIP_RACK` in `app/lib/table.ts`, next to `CUP_HOLDERS`. Each tube holds a fixed run of one denomination, lying on edge along the tube. It's decorative: a static instanced mesh per denomination, rendered once, outside the timeline. A lost chip slides to the end of its own denomination's tube and vanishes, and a payout starts from there. Phase 9's built table keeps `CHIP_RACK`, as it keeps `CUP_HOLDERS`.
+
+### Purse capacity
+
+`CHIP_CAPACITY` grows by `SEAT_COUNT × MAX_PURSE_CHIPS`. The float is its own mesh with a fixed count.
+
 ## How the work splits
 
-Two repos, as in phase 5. Commits A1 and A2 go to `aceface-assets`, commits 1 to 13 to this repo's PR, which carries the built files. A1 has to land before commit 7 and A2 before commit 12. Nothing is pushed until the owner asks.
+Two repos, as in phase 5. Commits A1 to A3 go to `aceface-assets`, commits 1 to 17 to this repo's PR, which carries the built files. A1 has to land before commit 7, A2 before commit 12 and A3 before commit 14. Nothing is pushed until the owner asks.
 
 Every `aceface-assets` commit's Verify includes `pnpm test`, and every `aceface` commit's includes `pnpm verify`.
 
@@ -120,6 +166,14 @@ Every `aceface-assets` commit's Verify includes `pnpm test`, and every `aceface`
 - Test: `Blackjack.glb`'s mesh nodes are exactly `BlackjackTable`, `BarStool`, `Chip1`, `Chip5`, `Chip10`, `Chip25` and `Chip50`.
 - Verify: `pnpm build && pnpm test` passes. The commit body records each chip's diameter and thickness from its bounds, and the GLB's size and total `gpuSize` against phase 5's.
 
+### Commit A3: The replacement contract
+
+- `AGENTS.md` states what a replacement must keep:
+  - **Chips:** they stand on their origin, +Y up, in table units, and every denomination shares one shape. A change of size means updating `CHIP_DIAMETER` and `CHIP_THICKNESS` in aceface.
+  - **Cards:** the art keeps one aspect for every layer. A change means updating `CARD_LENGTH` in aceface.
+- A test that every chip in the built GLB has the same bounds.
+- Verify: `pnpm test` passes.
+
 ## aceface
 
 ### Commit 1: Remove react-spring
@@ -131,7 +185,7 @@ Every `aceface-assets` commit's Verify includes `pnpm test`, and every `aceface`
 
 ### Commit 2: React 19, R3F 9, drei 10 and three 0.187
 
-- Bump `react`, `react-dom`, `@types/react` and `@types/react-dom` to 19, `@react-three/fiber` to 9, `@react-three/drei` to 10, `three` and `@types/three` to 0.187, `camera-controls` to ^3 to match drei's, the Radix packages to versions that peer on React 19, and `react-hook-form` to 7.94. Drop `three-stdlib` if nothing imports it after phase 5.
+- Bump `react`, `react-dom`, `@types/react` and `@types/react-dom` to 19, `@react-three/fiber` to 9, `@react-three/drei` to 10, `three` and `@types/three` to 0.187, `camera-controls` to ^3 to match drei's, the Radix packages to versions that peer on React 19, and `react-hook-form` to 7.93. Drop `three-stdlib` if nothing imports it after phase 5.
 - Types: `JSX.IntrinsicElements` becomes `ThreeElements` from R3F, `MeshProps` becomes `ThreeElements["mesh"]`, and every `useRef` gets an initial value.
 - Read three's release notes from r164 to r187 for what the scene uses: `KTX2Loader`, `GLTFLoader`, `MeshoptDecoder`'s path, shadows, and color management. Check that `KTX2Loader` still returns a `CompressedArrayTexture` for a layered file, and that phase 5's static copy of `examples/jsm/libs/basis/` still resolves. Record what changed in the commit body.
 - Verify: `pnpm install` prints no unmet React peers. `pnpm verify` passes. `pnpm build`'s gzipped JS size goes in the commit body against phase 4's. In `pnpm dev` the table, stools, lighting and cards render as before, the camera controls work, the console has no warnings, and the network panel shows no request to `jsdelivr.net` or `gstatic.com`.
@@ -249,6 +303,69 @@ Plain TypeScript in `app/scene/blackjack/timeline/`, with no three or React impo
 - `docs/ROADMAP.md`: check the phase 6 box.
 - Verify: `pnpm verify` passes, and `grep -rn "react-spring\|getCardSpring\|getHandPositionBySeat\|Merged\|MeshInstance\|InstanceProvider" AGENTS.md README.md docs/ROADMAP.md app` finds nothing.
 
+### Commit 14: Sizes from one place
+
+- `chips.ts`:
+  - `CHIP_DIAMETER` (0.4) and `CHIP_THICKNESS` (0.03), the latter moved from `layout.ts`.
+  - `CHIP_GAP` (0.05), the space between neighbouring stacks.
+- `cards.ts`: `CARD_LENGTH` becomes `CARD_WIDTH × 360 / 256`, about 1.111, so the art stops stretching.
+- `layout.ts` derives its spacing:
+  - `CARD_FAN_X`, `HAND_SPACING` and `DEALER_FAN_X` become shares of `CARD_WIDTH`, keeping today's values at today's width.
+  - `BET_LOCAL_Z` is `CARD_LENGTH / 2 + CHIP_DIAMETER / 2 + CHIP_GAP`.
+  - `DOUBLE_LOCAL_X` and `PAYOUT_LOCAL_X` are one `CHIP_DIAMETER + CHIP_GAP` either side.
+- `cardLayer.ts`: the corner radius becomes a share of `CARD_WIDTH`.
+- Tests:
+  - The GLB test measures every chip from its accessor bounds and node transform and checks them against `CHIP_DIAMETER` and `CHIP_THICKNESS`, to the millimetre.
+  - The cards test checks `CARD_LENGTH / CARD_WIDTH` against `cards.ktx2`'s pixel aspect.
+  - `layout.test.ts` checks that no chip stack overlaps another stack or a card, over every scenario step.
+- Verify: `pnpm verify` passes. Scale `CARD_WIDTH` and `CHIP_DIAMETER` up by 20% in a scratch edit, and the overlap tests still pass, or fail on a named layout. Revert it.
+
+### Commit 15: The rack float
+
+- Measure the rack's tubes off the table mesh: count, centres, axis and length. Record them as `CHIP_RACK` in `app/lib/table.ts`, with how they were measured, as `CUP_HOLDERS` does.
+- `rackFloat()` in `chips.ts` returns each float chip's pose and denomination.
+- `RackFloat.tsx` draws them, one `InstancedMesh` per denomination, using the chip meshes from `useTableModel()`.
+- `trayPose` takes a denomination and returns the end of that denomination's tube, and the choreography uses it for lost chips and payouts.
+- Tests:
+  - Every float chip sits inside its tube.
+  - Neighbouring chips in a tube are at least `CHIP_THICKNESS` apart.
+  - A lost hand's chips end at their own denominations' tubes.
+- Verify: `pnpm verify` passes. In `pnpm dev`, the rack is full, and a loss slides each chip to its colour's tube.
+
+### Commit 16: The purse
+
+- `chips.ts`:
+  - `purseColumns(balanceCents)`.
+  - `MAX_PURSE_COLUMN` and `MAX_PURSE_CHIPS`.
+- `layout.ts`:
+  - `purseChipKey`.
+  - `chipLayout` lays out each seat's purse from `seats[seat].balanceCents`, at the rail point.
+  - `railPose` becomes `pursePose`.
+- Choreography:
+  - A purse chip that leaves vanishes at once.
+  - One that enters appears when the chips arriving at its seat land.
+  - Bet chips enter from the purse.
+  - Chips going back end at the purse.
+- `CHIP_CAPACITY` adds the purses.
+- Tests:
+  - `purseColumns` breaks greedily, caps a column, and stops at `MAX_PURSE_CHIPS`.
+  - A bet changes only the purse's top keys.
+  - A bet's chips start at the purse.
+  - A win's purse chips appear only once the payout lands.
+  - A seat with no balance has no purse.
+- Verify: `pnpm verify` passes. In `pnpm dev`, the purse shrinks as a bet slides out of it, and grows as a win comes back. On the replay page, every seated player has a purse.
+
+### Commit 17: Docs
+
+- `AGENTS.md`:
+  - The sizes rule: spacing derives from piece sizes, and the asset tests hold them.
+  - `CHIP_RACK` and the float.
+  - The purse.
+  - The phase 6 note that only wagered chips are drawn goes.
+- `docs/plans/phase-9-table.md`: the built table keeps `CHIP_RACK`.
+- `docs/ROADMAP.md`: the phase 6 overview covers the follow-up, and its box is checked again.
+- Verify: `pnpm verify` passes.
+
 ## Decisions
 
 - **The projection lives in `game/`.** `LocalTable` and `RemoteTable` clients both need it, and the scenario walk can only check it against the reducer from there. Phase 4's notes already said a missing field goes on the event, not into client-side guessing.
@@ -258,9 +375,15 @@ Plain TypeScript in `app/scene/blackjack/timeline/`, with no three or React impo
 - **The replay page plays the phase 3 scenarios.** They're real reducer output, and the 48 of them cover every sequence the roadmap lists except the reconnect, which is a button. Hand-written scripts would drift from the reducer.
 - **Removal, then the upgrade.** As the roadmap orders it. Cards sit still for six commits, which is the price of never porting react-spring to React 19.
 - **No reactive motion yet.** The roadmap names hover lift and camera follow as examples of where `damp3` goes. Nothing in the checklist needs either, so the rule goes in `AGENTS.md` and the code waits for a feature that uses it.
-- **Only wagered chips, whole credits.** The balance is a number in the HUD. Drawing it as chips at the rail adds a second source of truth for the same amount.
+- **Only wagered chips, whole credits.** The balance is a number in the HUD. Drawing it as chips at the rail adds a second source of truth for the same amount. Commit 16 reverses this with the purse.
 - **Announcements cover your seat and the dealer.** Seven seats announcing every card floods a polite region. Phase 8 can widen it once there's a design for it.
 - **Capacity from the shoe.** A fixed capacity tied to the largest shoe can't be exceeded, so the layers never reallocate.
+- **The purse draws the displayed balance.** Commit 12 left the balance out, since chips at the rail looked like a second source of truth for the same amount. Laid out from the view's `balanceCents` like any other chip, it's a picture of one number. It also gives chips somewhere to come from and go back to.
+- **Purse keys by denomination.** Keyed by position, one bet would renumber and slide the whole purse.
+- **The float is decorative.** There's no house bank to draw. A live float would be its own phase.
+- **Card length follows the art.** The fix is about 1%, and it lets the test hold the art and the geometry together from here on.
+- **Split hands go sideways, and neighbours overlap until phase 9.** The pack's boxes sit about 1.9 apart, and a seat split to three hands of five cards spans about 4.4, so cards from neighbouring split seats overlap. The owner kept sideways splits over stacking them toward the player, and phase 9 spreads the boxes once the felt is built in code. Commit 14's chip overlap tests cover one hand per seat until then.
+- **Sizes stay constants checked by tests.** Measuring the meshes at load would make the layout wait on the GLB, and it runs in tests without one.
 
 ## Scope mapping
 
@@ -303,3 +426,6 @@ Plain TypeScript in `app/scene/blackjack/timeline/`, with no three or React impo
 - In `pnpm dev`, a round plays with cards dealt one at a time from the shoe to seven seat positions, the hole card flips, chips move in and out, and the HUD and the status region change only as things land.
 - On the replay page, a reconnect mid-deal ends with the same table as the finished deal, and reduced motion lands every update at once.
 - The phase 6 box in `docs/ROADMAP.md` is checked, and `AGENTS.md` describes the animation flow.
+- A size change to the cards or chips is one constant, and the tests say which one when an asset disagrees.
+- The rack shows a float, and lost chips go to their own tube.
+- Each seat's balance sits on the table as a purse that bets come out of and winnings go back into.

@@ -1,0 +1,490 @@
+import { describe, expect, it } from "vitest";
+
+import type { PublicView } from "@game/blackjack/project";
+import { createTableRules, SEAT_NUMBERS } from "@game/blackjack/rules";
+import type { SeatNumber } from "@game/blackjack/rules";
+import type { RoundSummary } from "@game/blackjack/state";
+import type { HandView, RoundView } from "@game/blackjack/view";
+import type { CardName } from "@game/cards";
+
+import { CHIP_RACK } from "@/lib/table";
+import {
+  CHIP_DENOMINATIONS,
+  CHIP_DIAMETER,
+  CHIP_THICKNESS,
+  MAX_CHIPS_PER_STACK,
+  MAX_PURSE_COLUMN,
+} from "@/scene/blackjack/chips";
+import type { CardKey, PieceTarget } from "@/scene/blackjack/layout";
+import {
+  cardLayout,
+  chipLayout,
+  rackFloat,
+  trayPose,
+} from "@/scene/blackjack/layout";
+import { FACE_DOWN_ROLL } from "@/scene/blackjack/pose";
+import type { Pose } from "@/scene/blackjack/pose";
+import {
+  BACK_LAYER,
+  CARD_LENGTH,
+  CARD_WIDTH,
+} from "@/scene/common/meshes/cards";
+
+// The rank and suit printed in a card's top-left corner, measured off the
+// card art: 13% of its width and 24% of its length, with a little margin.
+const CORNER_INDEX = { width: 0.11, length: 0.27 } as const;
+const FIVE_CARDS: ReadonlyArray<CardName> = ["H2", "S3", "D4", "C5", "H6"];
+
+type Rect = {
+  readonly x: number;
+  readonly z: number;
+  readonly yaw: number;
+  readonly halfWidth: number;
+  readonly halfLength: number;
+};
+
+function axes(rect: Rect): ReadonlyArray<readonly [number, number]> {
+  const cos = Math.cos(rect.yaw);
+  const sin = Math.sin(rect.yaw);
+  return [
+    [cos, -sin],
+    [sin, cos],
+  ];
+}
+
+function corners(rect: Rect): ReadonlyArray<readonly [number, number]> {
+  const [across, along] = axes(rect);
+  if (!across || !along) {
+    throw new Error("A rect has two axes");
+  }
+  return [-1, 1].flatMap((i) =>
+    [-1, 1].map(
+      (j) =>
+        [
+          rect.x +
+            i * rect.halfWidth * across[0] +
+            j * rect.halfLength * along[0],
+          rect.z +
+            i * rect.halfWidth * across[1] +
+            j * rect.halfLength * along[1],
+        ] as const,
+    ),
+  );
+}
+
+/** Separating axes: two rects overlap unless some edge normal parts them. */
+function overlaps(a: Rect, b: Rect): boolean {
+  return [...axes(a), ...axes(b)].every(([ax, az]) => {
+    const project = (rect: Rect) =>
+      corners(rect).map(([x, z]) => x * ax + z * az);
+    const aRange = project(a);
+    const bRange = project(b);
+    return (
+      Math.max(...aRange) > Math.min(...bRange) &&
+      Math.max(...bRange) > Math.min(...aRange)
+    );
+  });
+}
+
+function footprint({ pose }: PieceTarget): Rect {
+  return {
+    x: pose.x,
+    z: pose.z,
+    yaw: pose.yaw,
+    halfWidth: CARD_WIDTH / 2,
+    halfLength: CARD_LENGTH / 2,
+  };
+}
+
+/** A chip stack's footprint: its round base, boxed. */
+function chipFootprint({ pose }: PieceTarget): Rect {
+  return {
+    x: pose.x,
+    z: pose.z,
+    yaw: pose.yaw,
+    halfWidth: CHIP_DIAMETER / 2,
+    halfLength: CHIP_DIAMETER / 2,
+  };
+}
+
+/** Every stack once, by where its chips stand. */
+function chipStacks(view: PublicView): ReadonlyArray<Rect> {
+  const stacks = new Map<string, Rect>();
+  for (const target of chipLayout(view).values()) {
+    stacks.set(
+      `${target.pose.x.toFixed(6)},${target.pose.z.toFixed(6)}`,
+      chipFootprint(target),
+    );
+  }
+  return [...stacks.values()];
+}
+
+/**
+ * Every seat with a five-card hand, doubled and insured: each kind of stack
+ * at once beside every seat's cards.
+ */
+// 30 fifties in two columns, then a 25, two 10s, a 5 and four 1s: six
+// columns, as wide as a purse gets under MAX_PURSE_CHIPS.
+const WIDEST_PURSE_CENTS = 155_400;
+const THOUSAND_CREDITS_CENTS = 100_000;
+const ONE_CREDIT_CENTS = 100;
+// Every balance up to 2,500 credits, so the purse breaks every way it can.
+const PURSE_BALANCES_CENTS = Array.from(
+  { length: 2501 },
+  (_, credits) => credits * ONE_CREDIT_CENTS,
+);
+
+/** An empty table where seat 3 has `balanceCents` and nothing else does. */
+function purseOf(balanceCents: number): PublicView {
+  const view = viewWith({});
+  return {
+    ...view,
+    seats: { 3: { balanceCents, betCents: null, satOut: false } },
+  };
+}
+
+function isSamePose(a: Pose, b: Pose): boolean {
+  return (
+    Math.abs(a.x - b.x) < EPSILON &&
+    Math.abs(a.y - b.y) < EPSILON &&
+    Math.abs(a.z - b.z) < EPSILON
+  );
+}
+
+function fullTable(): PublicView {
+  const view = viewWith({
+    hands: SEAT_NUMBERS.map((seat) => ({
+      ...hand(seat - 1, seat, FIVE_CARDS),
+      doubled: true,
+      betCents: 2000,
+    })),
+    insurance: SEAT_NUMBERS.map((seat) => ({
+      seat,
+      kind: "insurance",
+      amountCents: 500,
+      answer: "taken",
+      settled: false,
+    })),
+  });
+  return {
+    ...view,
+    seats: Object.fromEntries(
+      SEAT_NUMBERS.map((seat) => [
+        seat,
+        { balanceCents: WIDEST_PURSE_CENTS, betCents: null, satOut: false },
+      ]),
+    ),
+  };
+}
+
+/** The top-left corner index, at the card's far left as its player sees it. */
+function cornerIndex({ pose }: PieceTarget): Rect {
+  const cos = Math.cos(pose.yaw);
+  const sin = Math.sin(pose.yaw);
+  const localX = -CARD_WIDTH / 2 + CORNER_INDEX.width / 2;
+  const localZ = -CARD_LENGTH / 2 + CORNER_INDEX.length / 2;
+  return {
+    x: pose.x + localX * cos + localZ * sin,
+    z: pose.z - localX * sin + localZ * cos,
+    yaw: pose.yaw,
+    halfWidth: CORNER_INDEX.width / 2,
+    halfLength: CORNER_INDEX.length / 2,
+  };
+}
+
+function hand(
+  id: number,
+  seat: SeatNumber,
+  cards: ReadonlyArray<CardName>,
+): HandView {
+  return {
+    id,
+    seat,
+    cards,
+    betCents: 1000,
+    fromSplit: false,
+    doubled: false,
+    status: "stood",
+    settlement: null,
+  };
+}
+
+function viewWith(round: Partial<RoundView>): PublicView {
+  return {
+    seq: 1,
+    rules: createTableRules({}),
+    phase: "playing",
+    seats: {},
+    round: {
+      dealer: ["S9", "hidden"],
+      holeCardRevealed: false,
+      hands: [],
+      insurance: [],
+      departedSeats: [],
+      ...round,
+    },
+    lastRound: null,
+    shoe: { remaining: 300, cutCardReached: false },
+  };
+}
+
+function handTargets(
+  layout: ReadonlyMap<CardKey, PieceTarget>,
+  handId: number,
+): Array<PieceTarget> {
+  return [...layout].flatMap(([key, target]) =>
+    key.startsWith(`hand:${handId}:`) ? [target] : [],
+  );
+}
+
+function anyOverlap(
+  first: ReadonlyArray<PieceTarget>,
+  second: ReadonlyArray<PieceTarget>,
+): boolean {
+  return first.some((a) =>
+    second.some((b) => overlaps(footprint(a), footprint(b))),
+  );
+}
+
+describe("cardLayout", () => {
+  it("keeps every seat's five-card hand clear of its neighbours'", () => {
+    const view = viewWith({
+      hands: SEAT_NUMBERS.map((seat) => hand(seat - 1, seat, FIVE_CARDS)),
+    });
+
+    const layout = cardLayout(view);
+    const bySeat = SEAT_NUMBERS.map((seat) => handTargets(layout, seat - 1));
+
+    expect(
+      bySeat
+        .slice(1)
+        .some((cards, index) => anyOverlap(bySeat[index] ?? [], cards)),
+    ).toBe(false);
+  });
+
+  it("lays a seat's split hands side by side without overlapping", () => {
+    const view = viewWith({
+      hands: [
+        hand(0, 4, FIVE_CARDS),
+        hand(1, 4, FIVE_CARDS),
+        hand(2, 4, FIVE_CARDS),
+      ],
+    });
+
+    const layout = cardLayout(view);
+    const hands = [0, 1, 2].map((id) => handTargets(layout, id));
+
+    expect([
+      anyOverlap(hands[0] ?? [], hands[1] ?? []),
+      anyOverlap(hands[1] ?? [], hands[2] ?? []),
+    ]).toEqual([false, false]);
+  });
+
+  it("leaves each card's corner index uncovered by the cards after it", () => {
+    const view = viewWith({ hands: [hand(0, 2, FIVE_CARDS)] });
+
+    const cards = handTargets(cardLayout(view), 0);
+    const covered = cards.flatMap((card, index) =>
+      cards
+        .slice(index + 1)
+        .filter((later) => overlaps(cornerIndex(card), footprint(later)))
+        .map(() => index),
+    );
+
+    expect(covered).toEqual([]);
+  });
+
+  it("lays the hole card face down with the back's layer", () => {
+    const hole = cardLayout(viewWith({})).get("dealer:1");
+
+    expect([hole?.pose.roll, hole?.layer]).toEqual([
+      FACE_DOWN_ROLL,
+      BACK_LAYER,
+    ]);
+  });
+
+  it("gives a hand the same keys and places in the last round", () => {
+    const cards: ReadonlyArray<CardName> = ["H5", "D6", "H2"];
+    const lastRound: RoundSummary = {
+      dealer: ["S9", "C7", "D4"],
+      hands: [
+        {
+          seat: 3,
+          hand: 0,
+          cards,
+          natural: false,
+          result: "lose",
+          netCents: -1000,
+        },
+      ],
+      insurance: [],
+      departedSeats: [],
+    };
+    const playing = viewWith({
+      dealer: ["S9", "C7", "D4"],
+      hands: [hand(0, 3, cards)],
+    });
+    const ended: PublicView = { ...playing, round: null, lastRound };
+
+    expect(cardLayout(ended)).toEqual(cardLayout(playing));
+  });
+
+  it("shows the shoe's next card while the shoe holds any", () => {
+    const view = viewWith({});
+
+    expect(cardLayout(view).get("shoe")?.layer).toBe(BACK_LAYER);
+  });
+
+  it("drops the shoe's card once the shoe is empty", () => {
+    const view: PublicView = {
+      ...viewWith({}),
+      shoe: { remaining: 0, cutCardReached: true },
+    };
+
+    expect(cardLayout(view).has("shoe")).toBe(false);
+  });
+});
+
+describe("chipLayout", () => {
+  it("keeps every chip stack clear of every card", () => {
+    const view = fullTable();
+    const cards = [...cardLayout(view).values()].map(footprint);
+
+    const touching = chipStacks(view).filter((stack) =>
+      cards.some((card) => overlaps(stack, card)),
+    );
+
+    expect(touching).toEqual([]);
+  });
+
+  it("keeps chip stacks clear of each other", () => {
+    const stacks = chipStacks(fullTable());
+
+    const touching = stacks.filter((stack, index) =>
+      stacks.some(
+        (other, otherIndex) => otherIndex !== index && overlaps(stack, other),
+      ),
+    );
+
+    expect(touching).toEqual([]);
+  });
+});
+
+// Positions are worked out in floating point.
+const EPSILON = 1e-9;
+
+describe("rackFloat", () => {
+  it("stands every chip over a trough's centre", () => {
+    const offCentre = rackFloat().filter(
+      ({ pose }) =>
+        !CHIP_RACK.troughXs.some((x) => Math.abs(pose.x - x) < EPSILON),
+    );
+
+    expect(offCentre).toEqual([]);
+  });
+
+  it("keeps every chip between its trough's ends", () => {
+    const outside = rackFloat().filter(
+      ({ pose }) =>
+        pose.z < CHIP_RACK.dealerEndZ - EPSILON ||
+        pose.z + CHIP_THICKNESS > CHIP_RACK.playerEndZ + EPSILON,
+    );
+
+    expect(outside).toEqual([]);
+  });
+
+  it("keeps chips in a trough at least a chip's thickness apart", () => {
+    const byTrough = Map.groupBy(rackFloat(), ({ pose }) => pose.x);
+
+    const crowded = [...byTrough.values()].filter((chips) => {
+      const zs = chips.map(({ pose }) => pose.z).toSorted((a, b) => a - b);
+      return zs.some(
+        (z, index) =>
+          index > 0 && z - (zs[index - 1] ?? 0) < CHIP_THICKNESS - EPSILON,
+      );
+    });
+
+    expect(crowded).toEqual([]);
+  });
+});
+
+describe("trayPose", () => {
+  it("leaves room in the trough for a whole stack coming in", () => {
+    const overflowing = CHIP_DENOMINATIONS.filter(
+      (denomination) =>
+        trayPose(denomination, MAX_CHIPS_PER_STACK - 1).z + CHIP_THICKNESS >
+        CHIP_RACK.playerEndZ + EPSILON,
+    );
+
+    expect(overflowing).toEqual([]);
+  });
+});
+
+describe("the purse", () => {
+  it("stacks no column past MAX_PURSE_COLUMN", () => {
+    const layout = chipLayout(fullTable());
+    const columns = Map.groupBy(
+      [...layout].filter(([key]) => key.startsWith("purse:3:")),
+      ([, { pose }]) => `${pose.x.toFixed(6)},${pose.z.toFixed(6)}`,
+    );
+
+    expect(
+      [...columns.values()].every((chips) => chips.length <= MAX_PURSE_COLUMN),
+    ).toBe(true);
+  });
+
+  it("puts the largest denomination on the player's left", () => {
+    const layout = chipLayout(fullTable());
+    const fifty = layout.get("purse:3:50:0")?.pose;
+    const one = layout.get("purse:3:1:0")?.pose;
+
+    // Seat 3's player faces the dealer, so their left is toward seat 4.
+    expect((fifty?.x ?? 0) < (one?.x ?? 0)).toBe(true);
+  });
+
+  it("leaves the rest of the purse in place when a bet breaks a 50", () => {
+    const before = chipLayout(purseOf(THOUSAND_CREDITS_CENTS));
+
+    const after = chipLayout(
+      purseOf(THOUSAND_CREDITS_CENTS - ONE_CREDIT_CENTS),
+    );
+
+    const moved = [...before].filter(([key, target]) => {
+      const kept = after.get(key);
+      return kept !== undefined && !isSamePose(kept.pose, target.pose);
+    });
+    expect(moved).toEqual([]);
+  });
+
+  it("gives every purse column a spot of its own at any balance", () => {
+    const crowded = PURSE_BALANCES_CENTS.filter((balanceCents) => {
+      const columns = new Map<string, string>();
+      for (const [key, { pose }] of chipLayout(purseOf(balanceCents))) {
+        const denomination = key.split(":")[2] ?? "";
+        const spot = `${pose.x.toFixed(6)},${pose.z.toFixed(6)}`;
+        if ((columns.get(spot) ?? denomination) !== denomination) {
+          return true;
+        }
+        columns.set(spot, denomination);
+      }
+      return false;
+    });
+
+    expect(crowded).toEqual([]);
+  });
+
+  it("has no chips for a seat with no balance", () => {
+    const view = fullTable();
+    const broke = {
+      ...view,
+      seats: {
+        ...view.seats,
+        3: { balanceCents: 0, betCents: null, satOut: false },
+      },
+    };
+
+    expect(
+      [...chipLayout(broke).keys()].some((key) => key.startsWith("purse:3:")),
+    ).toBe(false);
+  });
+});

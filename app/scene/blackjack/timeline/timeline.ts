@@ -1,0 +1,590 @@
+import { applyClientEvent, publicView } from "@game/blackjack/project";
+import type { PublicView } from "@game/blackjack/project";
+import type { ClientEvent } from "@game/blackjack/view";
+
+import type { TableMessage } from "@/connection/TableConnection";
+import { CHIP_CAPACITY } from "@/scene/blackjack/chips";
+import { pieceOf, SHOE_POSE, tableLayout } from "@/scene/blackjack/layout";
+import type { Piece, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
+import { NO_JITTER } from "@/scene/blackjack/pose";
+import type { Jitter, Pose } from "@/scene/blackjack/pose";
+import {
+  choreograph,
+  renamedKeys,
+} from "@/scene/blackjack/timeline/choreography";
+import type { Move } from "@/scene/blackjack/timeline/choreography";
+import { hashSeed, seededRandom } from "@/scene/blackjack/timeline/random";
+import {
+  DEAL_STAGGER_MS,
+  MAX_BACKLOG_MS,
+  SETTLE_STAGGER_MS,
+} from "@/scene/blackjack/timeline/timing";
+import type { Track } from "@/scene/blackjack/timeline/tracks";
+import {
+  finalPose,
+  samplePose,
+  trackEnd,
+} from "@/scene/blackjack/timeline/tracks";
+import { CARD_CAPACITY } from "@/scene/common/meshes/cards";
+
+/** The most of each piece the meshes can draw at once. */
+const CAPACITY: Readonly<Record<Piece, number>> = {
+  card: CARD_CAPACITY,
+  chip: CHIP_CAPACITY,
+};
+
+const JITTER_OFFSET = 0.02;
+const JITTER_YAW = 0.04;
+
+/** What the card or chip layer draws in one of its slots. */
+export type InstanceFrame = {
+  readonly piece: Piece;
+  readonly slot: number;
+  readonly pose: Pose;
+  readonly layer: number;
+  readonly jitter: Jitter;
+  readonly visible: boolean;
+};
+
+/** An event the scene has finished showing, with the view it left. */
+export type LandedEvent = {
+  readonly event: ClientEvent;
+  readonly view: PublicView;
+};
+
+/** Hears the displayed view each time it changes, with the events that landed to change it, in order. */
+export type DisplayedListener = (
+  view: PublicView,
+  landed: ReadonlyArray<LandedEvent>,
+) => void;
+
+/** Why the table skips its motion: a hidden tab, or a player who prefers less motion. */
+export type InstantReason = "hidden" | "reducedMotion";
+
+export type Timeline = {
+  /** Takes every message the table connection sends, in order. */
+  receive(message: TableMessage, now: number): void;
+  /** Moves everything to `now`. True while anything is still moving or queued. */
+  advance(now: number): boolean;
+  /** The slots, cards' and chips', whose frame changed in the last advance. */
+  changedInstances(): ReadonlyArray<InstanceFrame>;
+  /** One past the highest slot in use among the piece's slots. */
+  slotCount(piece: Piece): number;
+  /** The piece resting at a key, or moving to it. */
+  frameFor(key: PieceKey): InstanceFrame | undefined;
+  /** The view as of the last event that has finished playing. */
+  displayed(): PublicView | null;
+  displayedSeq(): number;
+  /** Called whenever the displayed view changes. */
+  subscribe(listener: DisplayedListener): () => void;
+  /** While any reason holds, every update lands at once. Turning one on lands what's queued. */
+  setInstant(reason: InstantReason, on: boolean): void;
+  isInstant(): boolean;
+  /** The next advance reports every slot, empty ones included, for a fresh mesh. */
+  redrawAll(): void;
+};
+
+type Instance = {
+  readonly piece: Piece;
+  readonly slot: number;
+  key: PieceKey | null;
+  readonly jitter: Jitter;
+  readonly tracks: Array<Track>;
+  /** Where the instance ends up once its tracks have played. */
+  restPose: Pose;
+  restLayer: number;
+  pose: Pose;
+  layer: number;
+  visibleFrom: number;
+  freeAt: number | null;
+  shown: InstanceFrame | null;
+};
+
+type QueuedEvent = {
+  readonly event: ClientEvent;
+  readonly end: number;
+  view: PublicView;
+};
+
+/** The last event scheduled. */
+type Scheduled = {
+  readonly start: number;
+  /**
+   * When everything scheduled so far has played. A staggered event can end
+   * before an earlier one does, such as a loss settling after a longer win.
+   */
+  readonly end: number;
+  readonly type: ClientEvent["type"];
+};
+
+type Pool = {
+  readonly slots: Array<Instance | null>;
+  readonly freed: Set<number>;
+};
+
+const PIECES: ReadonlyArray<Piece> = ["card", "chip"];
+
+/** Event types that follow one another a stagger apart instead of waiting for the one before to end. */
+const STAGGERS: Partial<Record<ClientEvent["type"], number>> = {
+  cardDealt: DEAL_STAGGER_MS,
+  handSettled: SETTLE_STAGGER_MS,
+};
+
+function jitterFrom(seed: number): Jitter {
+  const random = seededRandom(seed);
+  const spread = (size: number) => (random() * 2 - 1) * size;
+  return {
+    x: spread(JITTER_OFFSET),
+    z: spread(JITTER_OFFSET),
+    yaw: spread(JITTER_YAW),
+  };
+}
+
+function frameOf(instance: Instance, visible: boolean): InstanceFrame {
+  return {
+    piece: instance.piece,
+    slot: instance.slot,
+    pose: instance.pose,
+    layer: instance.layer,
+    jitter: instance.jitter,
+    visible,
+  };
+}
+
+function isSameFrame(a: InstanceFrame | null, b: InstanceFrame): boolean {
+  return (
+    a !== null &&
+    a.pose === b.pose &&
+    a.layer === b.layer &&
+    a.visible === b.visible
+  );
+}
+
+export function createTimeline({
+  onWake,
+  onError = (error) => reportError(error),
+}: {
+  onWake: () => void;
+  /** Hears an update the timeline couldn't play. It lands the update's view instead. */
+  onError?: (error: unknown) => void;
+}): Timeline {
+  const pools: Readonly<Record<Piece, Pool>> = {
+    card: { slots: [], freed: new Set() },
+    chip: { slots: [], freed: new Set() },
+  };
+  const byKey = new Map<PieceKey, Instance>();
+  const queue: Array<QueuedEvent> = [];
+  const listeners = new Set<DisplayedListener>();
+  let changed: Array<InstanceFrame> = [];
+  let lastScheduled: Scheduled | null = null;
+  let latest: PublicView | null = null;
+  let displayedView: PublicView | null = null;
+  const instantReasons = new Set<InstantReason>();
+
+  function notify(landed: ReadonlyArray<QueuedEvent> = []): void {
+    if (displayedView !== null) {
+      const events = landed.map(({ event, view }) => ({ event, view }));
+      for (const listener of listeners) {
+        listener(displayedView, events);
+      }
+    }
+  }
+
+  function* allInstances(): Generator<Instance> {
+    for (const piece of PIECES) {
+      for (const instance of pools[piece].slots) {
+        if (instance) {
+          yield instance;
+        }
+      }
+    }
+  }
+
+  function allocate(
+    piece: Piece,
+    key: PieceKey | null,
+    pose: Pose,
+    layer: number,
+    jitter: Jitter,
+  ): Instance {
+    const { slots, freed } = pools[piece];
+    let slot = slots.indexOf(null);
+    if (slot === -1) {
+      slot = slots.length;
+    }
+    if (slot >= CAPACITY[piece]) {
+      throw new Error(`All ${CAPACITY[piece]} ${piece} slots are in use`);
+    }
+    const instance: Instance = {
+      piece,
+      slot,
+      key,
+      jitter,
+      tracks: [],
+      restPose: pose,
+      restLayer: layer,
+      pose,
+      layer,
+      visibleFrom: Number.NEGATIVE_INFINITY,
+      freeAt: null,
+      shown: null,
+    };
+    slots[slot] = instance;
+    freed.delete(slot);
+    if (key !== null) {
+      byKey.set(key, instance);
+    }
+    return instance;
+  }
+
+  function free(instance: Instance): void {
+    const { slots, freed } = pools[instance.piece];
+    slots[instance.slot] = null;
+    freed.add(instance.slot);
+    if (instance.key !== null && byKey.get(instance.key) === instance) {
+      byKey.delete(instance.key);
+    }
+  }
+
+  function resync(view: PublicView): void {
+    for (const instance of allInstances()) {
+      free(instance);
+    }
+    byKey.clear();
+    queue.length = 0;
+    lastScheduled = null;
+    for (const [key, { pose, layer }] of tableLayout(view)) {
+      allocate(
+        pieceOf(key),
+        key,
+        pose,
+        layer,
+        key === "shoe" ? NO_JITTER : jitterFrom(hashSeed(key)),
+      );
+    }
+    latest = view;
+    displayedView = view;
+    notify();
+  }
+
+  function restingTargets(): Map<PieceKey, PieceTarget> {
+    return new Map(
+      [...byKey].map(([key, instance]) => [
+        key,
+        { pose: instance.restPose, layer: instance.restLayer },
+      ]),
+    );
+  }
+
+  function renameKeys(event: ClientEvent): void {
+    for (const [from, to] of renamedKeys(event)) {
+      const instance = byKey.get(from);
+      if (instance) {
+        byKey.delete(from);
+        instance.key = to;
+        byKey.set(to, instance);
+      }
+    }
+  }
+
+  function addTrack(
+    instance: Instance,
+    move: Move,
+    from: Pose,
+    start: number,
+  ): number {
+    const lastEnd = instance.tracks.at(-1);
+    const track: Track = {
+      start: Math.max(
+        start + move.delayMs,
+        lastEnd ? trackEnd(lastEnd) : start,
+      ),
+      from,
+      segments: move.path(from),
+      layerChange: move.layerChange,
+    };
+    instance.tracks.push(track);
+    instance.restPose = finalPose(track);
+    instance.restLayer = move.layer;
+    return trackEnd(track);
+  }
+
+  function play(move: Move, event: ClientEvent, start: number): number {
+    if (move.kind === "pass") {
+      const instance = allocate(
+        move.piece,
+        null,
+        move.from,
+        move.layer,
+        jitterFrom(hashSeed(move.seed)),
+      );
+      const end = addTrack(instance, move, move.from, start);
+      instance.visibleFrom = instance.tracks[0]?.start ?? start;
+      instance.freeAt = end;
+      return end;
+    }
+    if (move.kind === "enter") {
+      const seed = event.type === "cardDealt" ? event.seq : hashSeed(move.key);
+      const instance = allocate(
+        move.piece,
+        move.key,
+        move.from,
+        move.layer,
+        move.key === "shoe" ? NO_JITTER : jitterFrom(seed),
+      );
+      const end = addTrack(instance, move, move.from, start);
+      instance.visibleFrom = instance.tracks[0]?.start ?? start;
+      return end;
+    }
+    const instance = byKey.get(move.key);
+    if (instance === undefined) {
+      throw new Error(`Nothing rests at ${move.key}`);
+    }
+    const end = addTrack(instance, move, instance.restPose, start);
+    if (move.kind === "leave") {
+      byKey.delete(move.key);
+      instance.key = null;
+      instance.freeAt = end;
+    }
+    return end;
+  }
+
+  /** Every track jumps to its end and the displayed view catches up. */
+  function landAll(): void {
+    for (const instance of allInstances()) {
+      if (instance.freeAt !== null) {
+        free(instance);
+        continue;
+      }
+      instance.tracks.length = 0;
+      instance.pose = instance.restPose;
+      instance.layer = instance.restLayer;
+      instance.visibleFrom = Number.NEGATIVE_INFINITY;
+    }
+    const landed = queue.splice(0);
+    lastScheduled = null;
+    const last = landed.at(-1);
+    if (last) {
+      displayedView = last.view;
+      notify(landed);
+    }
+  }
+
+  function startOf(event: ClientEvent, now: number): number {
+    if (lastScheduled === null) {
+      return now;
+    }
+    const stagger = STAGGERS[event.type];
+    const after =
+      stagger !== undefined && lastScheduled.type === event.type
+        ? lastScheduled.start + stagger
+        : lastScheduled.end;
+    return Math.max(now, after);
+  }
+
+  function schedule(event: ClientEvent, view: PublicView, now: number): void {
+    const start = startOf(event, now);
+    renameKeys(event);
+    const { moves, holdMs } = choreograph(
+      event,
+      restingTargets(),
+      tableLayout(view),
+    );
+    let end = start + holdMs;
+    for (const move of moves) {
+      end = Math.max(end, play(move, event, start));
+    }
+    lastScheduled = {
+      start,
+      end: Math.max(end, lastScheduled?.end ?? end),
+      type: event.type,
+    };
+    queue.push({ event, end, view });
+  }
+
+  function receiveUpdate(
+    view: PublicView,
+    events: ReadonlyArray<ClientEvent>,
+    now: number,
+  ): void {
+    if (latest === null) {
+      resync(view);
+      return;
+    }
+    const first = events[0];
+    if (first === undefined) {
+      // An action that emits nothing, such as an insurance answer.
+      if (view.seq !== latest.seq) {
+        resync(view);
+        return;
+      }
+      latest = view;
+      const last = queue.at(-1);
+      if (last) {
+        last.view = view;
+      } else {
+        displayedView = view;
+        notify();
+      }
+      return;
+    }
+    if (first.seq !== latest.seq + 1) {
+      resync(view);
+      return;
+    }
+    // A backlog this long means the player has been away or the table is
+    // racing ahead: land it, so the newest action still animates.
+    if (lastScheduled !== null && lastScheduled.end - now > MAX_BACKLOG_MS) {
+      landAll();
+    }
+    let before = latest;
+    events.forEach((event, index) => {
+      // The last event's view is the reducer's own, which also carries what
+      // no event does, such as insurance answers.
+      const after =
+        index === events.length - 1 ? view : applyClientEvent(before, event);
+      schedule(event, after, now);
+      before = after;
+    });
+    latest = view;
+  }
+
+  function advanceInstance(instance: Instance, now: number): void {
+    if (instance.freeAt !== null && now >= instance.freeAt) {
+      free(instance);
+      return;
+    }
+    let track = instance.tracks[0];
+    while (track && trackEnd(track) <= now) {
+      instance.pose = finalPose(track);
+      if (track.layerChange) {
+        instance.layer = track.layerChange.layer;
+      }
+      instance.tracks.shift();
+      track = instance.tracks[0];
+    }
+    if (track && track.start <= now) {
+      instance.pose = samplePose(track, now);
+      if (track.layerChange && now >= track.start + track.layerChange.atMs) {
+        instance.layer = track.layerChange.layer;
+      }
+    }
+    const frame = frameOf(instance, now >= instance.visibleFrom);
+    if (!isSameFrame(instance.shown, frame)) {
+      instance.shown = frame;
+      changed.push(frame);
+    }
+  }
+
+  return {
+    receive(message, now) {
+      const view = publicView(message.view);
+      if (message.kind === "snapshot") {
+        resync(view);
+      } else {
+        try {
+          receiveUpdate(view, message.events, now);
+        } catch (error) {
+          // Half-played, the update would leave the display behind the
+          // table for good, and nothing would be offered to act on.
+          resync(view);
+          onError(error);
+        }
+      }
+      if (instantReasons.size > 0) {
+        landAll();
+      }
+      onWake();
+    },
+
+    advance(now) {
+      changed = [];
+      for (const instance of allInstances()) {
+        advanceInstance(instance, now);
+      }
+      for (const piece of PIECES) {
+        const { freed } = pools[piece];
+        for (const slot of freed) {
+          changed.push({
+            piece,
+            slot,
+            pose: SHOE_POSE,
+            layer: 0,
+            jitter: NO_JITTER,
+            visible: false,
+          });
+        }
+        freed.clear();
+      }
+
+      const landed: Array<QueuedEvent> = [];
+      while (queue[0] && queue[0].end <= now) {
+        landed.push(queue[0]);
+        queue.shift();
+      }
+      const last = landed.at(-1);
+      if (last) {
+        displayedView = last.view;
+        notify(landed);
+      }
+      return (
+        queue.length > 0 ||
+        [...allInstances()].some(
+          (instance) => instance.tracks.length > 0 || instance.freeAt !== null,
+        )
+      );
+    },
+
+    changedInstances: () => changed,
+
+    slotCount(piece) {
+      const { slots } = pools[piece];
+      let count = slots.length;
+      while (count > 0 && slots[count - 1] === null) {
+        count -= 1;
+      }
+      return count;
+    },
+
+    frameFor(key) {
+      const instance = byKey.get(key);
+      return instance && frameOf(instance, instance.shown?.visible ?? false);
+    },
+
+    displayed: () => displayedView,
+
+    displayedSeq: () => displayedView?.seq ?? 0,
+
+    setInstant(reason, on) {
+      if (on) {
+        instantReasons.add(reason);
+        landAll();
+        onWake();
+      } else {
+        instantReasons.delete(reason);
+      }
+    },
+
+    isInstant: () => instantReasons.size > 0,
+
+    redrawAll() {
+      for (const { slots, freed } of Object.values(pools)) {
+        for (const [slot, instance] of slots.entries()) {
+          if (instance) {
+            instance.shown = null;
+          } else {
+            freed.add(slot);
+          }
+        }
+      }
+      onWake();
+    },
+
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}

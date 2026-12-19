@@ -119,6 +119,7 @@ export function settleRound(context: Context, round: DraftRound): void {
       ? offer.amountCents * INSURANCE_PAYOUT
       : -offer.amountCents;
     const creditCents = offer.amountCents + net;
+    offer.settled = true;
     insurance.push({ seat: offer.seat, netCents: net });
     emit(context, {
       type: "insuranceSettled",

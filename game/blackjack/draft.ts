@@ -2,7 +2,7 @@ import type { TableEvent, TableEventBody } from "./events.ts";
 import type { TableRules } from "./rules.ts";
 import type { TableState } from "./state.ts";
 
-type Draft<T> =
+export type Draft<T> =
   T extends ReadonlyArray<infer Item>
     ? Array<Draft<Item>>
     : T extends object

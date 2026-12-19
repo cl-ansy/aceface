@@ -3,15 +3,15 @@ import type { WebGLRenderer } from "three";
 import { CompressedTexture, FileLoader, RGBA_ASTC_4x4_Format } from "three";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 
-import cardDataUrl from "/public/assets/cards/HA.ktx2?inline";
+import cardDataUrl from "/public/assets/cards/cards.ktx2?inline";
 import {
   AnisotropicKtx2Loader,
   getKtx2Loader,
   resetKtx2Loader,
 } from "@/scene/common/loaders/ktx2Loader";
+import { CARD_TEXTURE_PATH } from "@/scene/common/meshes/cards";
 
 const ANISOTROPY = 16;
-const CARD_PATH = "/assets/cards/HA.ktx2";
 const TRANSCODER_BINARY = "basis_transcoder.wasm";
 
 // detectSupport reads only the renderer's extensions, and getKtx2Loader its
@@ -42,7 +42,7 @@ function failTranscoderFetches(): Array<string> {
   const requested: Array<string> = [];
   vi.spyOn(FileLoader.prototype, "load").mockImplementation(
     (url, onLoad, _onProgress, onError) => {
-      if (url === CARD_PATH) {
+      if (url === CARD_TEXTURE_PATH) {
         onLoad?.(cardBytes());
         return;
       }
@@ -59,18 +59,22 @@ afterEach(() => {
 });
 
 describe("AnisotropicKtx2Loader", () => {
-  it("gives each texture it loads its anisotropy", async () => {
-    vi.spyOn(KTX2Loader.prototype, "load").mockImplementation(
-      (_url, onLoad) => {
-        onLoad(new CompressedTexture([], 1, 1, RGBA_ASTC_4x4_Format));
+  // GLTFLoader parses a texture embedded in a GLB without calling load().
+  it("gives a texture it parses its anisotropy", () => {
+    vi.spyOn(KTX2Loader.prototype, "parse").mockImplementation(
+      (_buffer, onLoad) => {
+        onLoad?.(new CompressedTexture([], 1, 1, RGBA_ASTC_4x4_Format));
       },
     );
     const loader = new AnisotropicKtx2Loader();
     loader.anisotropy = ANISOTROPY;
+    let parsed: CompressedTexture | undefined;
 
-    const texture = await loader.loadAsync(CARD_PATH);
+    loader.parse(new ArrayBuffer(0), (texture) => {
+      parsed = texture;
+    });
 
-    expect(texture.anisotropy).toBe(ANISOTROPY);
+    expect(parsed?.anisotropy).toBe(ANISOTROPY);
   });
 });
 
@@ -78,12 +82,12 @@ describe("resetKtx2Loader", () => {
   it("fetches the transcoder again after a failed fetch", async () => {
     const requested = failTranscoderFetches();
     await getKtx2Loader(rendererFake())
-      .loadAsync(CARD_PATH)
+      .loadAsync(CARD_TEXTURE_PATH)
       .catch(() => undefined);
 
     resetKtx2Loader();
     await getKtx2Loader(rendererFake())
-      .loadAsync(CARD_PATH)
+      .loadAsync(CARD_TEXTURE_PATH)
       .catch(() => undefined);
 
     expect(requested.filter((url) => url === TRANSCODER_BINARY)).toHaveLength(

@@ -3,7 +3,7 @@ import { preload, suspend } from "suspend-react";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 import {
-  CARD_TEXTURES_KEY,
+  CARD_TEXTURE_KEY,
   clearAssetCaches,
 } from "@/scene/common/loaders/assetCaches";
 import { TABLE_MODEL_PATH } from "@/scene/common/meshes/gltf/tableModel";
@@ -26,8 +26,8 @@ function startsNewLoad(render: () => void): boolean {
 }
 
 describe("clearAssetCaches", () => {
-  it("lets the card textures load again after a failure", async () => {
-    const keys = [CARD_TEXTURES_KEY];
+  it("lets the card texture load again after a failure", async () => {
+    const keys = [CARD_TEXTURE_KEY];
     preload(() => Promise.reject(new Error("503")), keys);
     await settle();
 
