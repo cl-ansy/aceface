@@ -9,6 +9,7 @@ import { REDUCED_MOTION_QUERY } from "@/lib/motion";
 import {
   AZIMUTH_LIMIT,
   DEFAULT_AZIMUTH,
+  FOCAL_OFFSET_Y,
   homeMove,
   MAX_DISTANCE,
   MAX_POLAR,
@@ -62,14 +63,17 @@ export default function TableControls({
       return;
     }
     const previous = placed.current;
-    const move =
-      previous?.camera === camera
-        ? homeMove(
-            previous.azimuth,
-            homeAzimuth,
-            window.matchMedia(REDUCED_MOTION_QUERY).matches,
-          )
-        : { transition: false };
+    const isNewCamera = previous?.camera !== camera;
+    if (isNewCamera) {
+      void controls.setFocalOffset(0, FOCAL_OFFSET_Y, 0, false);
+    }
+    const move = isNewCamera
+      ? { transition: false }
+      : homeMove(
+          previous.azimuth,
+          homeAzimuth,
+          window.matchMedia(REDUCED_MOTION_QUERY).matches,
+        );
     placed.current = { camera, azimuth: homeAzimuth };
     if (move === null) {
       return;

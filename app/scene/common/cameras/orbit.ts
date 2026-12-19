@@ -15,9 +15,18 @@ export const ORBIT_TARGET = {
   z: RAIL_CENTRE.z,
 } as const;
 
-/** A seat's view: behind and above its stool, which stands 14.68 out. */
-export const START_DISTANCE = 20;
-export const START_POLAR = MathUtils.degToRad(53);
+/**
+ * A seat's view, as close as the original overhead view: for the centre seat
+ * it starts where that view did, at (0, 20, 4).
+ */
+export const START_DISTANCE = 13.5;
+export const START_POLAR = MathUtils.degToRad(39);
+
+/**
+ * Raises the camera in its own frame, so the table rides higher on screen,
+ * clear of the bottom bar, while the camera still orbits the rail centre.
+ */
+export const FOCAL_OFFSET_Y = 4;
 
 export const MIN_POLAR = MathUtils.degToRad(20);
 export const MAX_POLAR = MathUtils.degToRad(70);
@@ -27,9 +36,9 @@ export const MAX_DISTANCE = 50;
 /** The centre seat's view, which a spectator gets. */
 export const DEFAULT_AZIMUTH = 0;
 
-/** The angle of a seat's cup holder round the rail centre, as camera-controls measures azimuth. */
-export function seatAzimuth(cupHolder: TablePoint): number {
-  return Math.atan2(cupHolder.x - RAIL_CENTRE.x, cupHolder.z - RAIL_CENTRE.z);
+/** The angle of a point round the rail centre, as camera-controls measures azimuth. */
+export function railAzimuth(point: TablePoint): number {
+  return Math.atan2(point.x - RAIL_CENTRE.x, point.z - RAIL_CENTRE.z);
 }
 
 export const AZIMUTH_MARGIN = MathUtils.degToRad(10);
@@ -37,7 +46,7 @@ export const AZIMUTH_MARGIN = MathUtils.degToRad(10);
 /** How far either way the camera swings: just past the outer seats, short of the dealer's side. */
 export const AZIMUTH_LIMIT =
   Math.max(
-    ...CUP_HOLDERS.map((cupHolder) => Math.abs(seatAzimuth(cupHolder))),
+    ...CUP_HOLDERS.map((cupHolder) => Math.abs(railAzimuth(cupHolder))),
   ) + AZIMUTH_MARGIN;
 
 export type OrbitPose = {
@@ -52,6 +61,20 @@ export function orbitPose(azimuth: number): OrbitPose {
     new Spherical(START_DISTANCE, START_POLAR, azimuth),
   );
   return { position: target.clone().add(offset), target };
+}
+
+const WORLD_UP = new Vector3(0, 1, 0);
+
+/**
+ * Where the camera stands in the start view from `azimuth`: the pose moved
+ * along the camera's own up axis by the focal offset, which camera-controls
+ * applies with y flipped.
+ */
+export function startCameraPosition(azimuth: number): Vector3 {
+  const { position, target } = orbitPose(azimuth);
+  const forward = target.clone().sub(position).normalize();
+  const up = forward.clone().cross(WORLD_UP).cross(forward).normalize();
+  return position.addScaledVector(up, -FOCAL_OFFSET_Y);
 }
 
 export type HomeMove = { readonly transition: boolean };

@@ -2,9 +2,9 @@ import { useAtomValue } from "jotai";
 
 import type { SeatNumber } from "@game/blackjack/rules";
 
-import { CUP_HOLDERS } from "@/lib/table";
+import { BETTING_BOXES } from "@/lib/table";
 import Canvas from "@/scene/Canvas";
-import { DEFAULT_AZIMUTH, seatAzimuth } from "@/scene/common/cameras/orbit";
+import { DEFAULT_AZIMUTH, railAzimuth } from "@/scene/common/cameras/orbit";
 import TableScene from "@/scene/common/scenes/TableScene";
 import BlackjackScene from "@/scene/blackjack/BlackjackScene";
 import RulesPlacard from "@/scene/blackjack/RulesPlacard";
@@ -13,8 +13,8 @@ import { ui } from "@/scene/ui";
 import { yourSeatAtom } from "@/state/blackjackAtoms";
 
 function homeAzimuth(seat: SeatNumber | null): number {
-  const cupHolder = seat === null ? undefined : CUP_HOLDERS[seat - 1];
-  return cupHolder === undefined ? DEFAULT_AZIMUTH : seatAzimuth(cupHolder);
+  const box = seat === null ? undefined : BETTING_BOXES[seat - 1];
+  return box === undefined ? DEFAULT_AZIMUTH : railAzimuth(box);
 }
 
 /**
