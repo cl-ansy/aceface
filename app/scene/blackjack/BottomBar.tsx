@@ -15,9 +15,13 @@ import {
   OFFER_QUESTIONS,
   offerFor,
 } from "@/scene/blackjack/actions/actionSlots";
+import { betToPlace } from "@/scene/blackjack/betAmount";
 import { BetControls } from "@/scene/blackjack/BetControls";
+import { WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
+import { useTableShortcuts } from "@/scene/blackjack/useTableShortcuts";
 import {
   displayedViewAtom,
+  latestBalanceCentsAtom,
   legalActionsAtom,
   sendIntentAtom,
   youAtom,
@@ -33,7 +37,6 @@ const PHASE_LABELS: Readonly<Record<Phase, string>> = {
 };
 
 const OPEN_FOR_BETS: ReadonlySet<Phase> = new Set(["waiting", "betting"]);
-const WITHDRAW_KEY = "W";
 
 /** Your bet while betting is open: Withdraw takes it back. */
 function PlacedBet({
@@ -52,6 +55,7 @@ function PlacedBet({
       <Button
         variant="neutral"
         className="h-12 text-base sm:h-14"
+        aria-keyshortcuts={WITHDRAW_KEY}
         disabled={!canWithdraw}
         onClick={() => sendIntent({ type: "withdrawBet" })}
       >
@@ -68,22 +72,33 @@ export function BottomBar() {
   const you = useAtomValue(youAtom);
   const actions = useAtomValue(legalActionsAtom) ?? [];
   const sendIntent = useSetAtom(sendIntentAtom);
+  const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
   // Held here rather than in BetControls, which unmounts during a round,
   // so the next round starts from the last amount.
   const [amountCents, setAmountCents] = useState<number | null>(null);
+  const betCents = (you && view?.seats[you.seat]?.betCents) ?? null;
+  const isBetting = view !== null && OPEN_FOR_BETS.has(view.phase);
+  const placesBet =
+    view !== null && you !== null && isBetting && betCents === null;
+  useTableShortcuts(
+    placesBet
+      ? betToPlace(
+          amountCents ?? view.rules.minBetCents,
+          view.rules,
+          balanceCents,
+        )
+      : null,
+  );
   if (!view || !you) {
     return null;
   }
-  const seat = view.seats[you.seat];
-  const betCents = seat?.betCents ?? null;
-  const isBetting = OPEN_FOR_BETS.has(view.phase);
   const offer = offerFor(actions);
 
   function controls() {
     if (!view) {
       return null;
     }
-    if (isBetting && betCents === null) {
+    if (placesBet) {
       return (
         <BetControls
           rules={view.rules}

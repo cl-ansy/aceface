@@ -36,3 +36,15 @@ export function addChip(
     balanceCents,
   );
 }
+
+/** The bet to send for this amount, or null when it's under the minimum or the balance is. */
+export function betToPlace(
+  amountCents: number,
+  rules: Pick<TableRules, "minBetCents" | "maxBetCents">,
+  balanceCents: number,
+): number | null {
+  if (amountCents < rules.minBetCents || balanceCents < rules.minBetCents) {
+    return null;
+  }
+  return clampBetCents(amountCents, rules, balanceCents);
+}

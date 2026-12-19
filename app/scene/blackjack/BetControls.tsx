@@ -7,8 +7,14 @@ import type { TableRules } from "@game/blackjack/rules";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { formatAmount } from "@/lib/currency";
-import { addChip, clampBetCents } from "@/scene/blackjack/betAmount";
+import { KeyHint } from "@/scene/blackjack/actions/ActionButtons";
+import {
+  addChip,
+  betToPlace,
+  clampBetCents,
+} from "@/scene/blackjack/betAmount";
 import { CHIP_DENOMINATIONS } from "@/scene/blackjack/chips";
+import { BET_KEY } from "@/scene/blackjack/shortcuts";
 import { latestBalanceCentsAtom, sendIntentAtom } from "@/state/blackjackAtoms";
 
 const CHIPS_SMALLEST_FIRST = CHIP_DENOMINATIONS.toReversed();
@@ -41,8 +47,7 @@ export function BetControls({
   // of the one shown while a result is still landing.
   const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
   const [draft, setDraft] = useState<string | null>(null);
-  const canBet =
-    amountCents >= rules.minBetCents && balanceCents >= rules.minBetCents;
+  const bet = betToPlace(amountCents, rules, balanceCents);
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -70,6 +75,11 @@ export function BetControls({
         inputMode="numeric"
         value={draft ?? String(amountCents / CENTS_PER_CREDIT)}
         onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === "Escape") {
+            event.currentTarget.blur();
+          }
+        }}
         onBlur={() => {
           if (draft !== null) {
             onAmountCents(typedAmountCents(draft, rules, balanceCents));
@@ -87,10 +97,17 @@ export function BetControls({
       </Button>
       <Button
         className="h-11 min-w-24 text-base"
-        disabled={!canBet}
-        onClick={() => sendIntent({ type: "bet", amountCents })}
+        aria-keyshortcuts={BET_KEY}
+        disabled={bet === null}
+        onClick={() =>
+          bet !== null && sendIntent({ type: "bet", amountCents: bet })
+        }
       >
         Bet {formatAmount(amountCents)}
+        <KeyHint
+          letter={BET_KEY}
+          className="game-night:bg-accent-text game-night:text-accent"
+        />
       </Button>
     </div>
   );

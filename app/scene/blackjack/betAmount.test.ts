@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { addChip, clampBetCents } from "@/scene/blackjack/betAmount";
+import {
+  addChip,
+  betToPlace,
+  clampBetCents,
+} from "@/scene/blackjack/betAmount";
 
 const LIMITS = { minBetCents: 500, maxBetCents: 50_000 };
 const BALANCE_CENTS = 100_000;
@@ -50,5 +54,23 @@ describe("addChip", () => {
 
   it("starts from nothing at the minimum when the chip is under it", () => {
     expect(addChip(0, 1, LIMITS, BALANCE_CENTS)).toBe(500);
+  });
+});
+
+describe("betToPlace", () => {
+  it("places the amount when it's within the limits", () => {
+    expect(betToPlace(2500, LIMITS, BALANCE_CENTS)).toBe(2500);
+  });
+
+  it("places nothing for a cleared amount", () => {
+    expect(betToPlace(0, LIMITS, BALANCE_CENTS)).toBeNull();
+  });
+
+  it("places nothing when the balance is under the minimum", () => {
+    expect(betToPlace(500, LIMITS, 400)).toBeNull();
+  });
+
+  it("lowers an amount the balance has fallen under to the balance", () => {
+    expect(betToPlace(20_000, LIMITS, 12_000)).toBe(12_000);
   });
 });

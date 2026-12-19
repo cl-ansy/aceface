@@ -85,6 +85,7 @@ function SlotButton({
     <Button
       variant="neutral"
       className={cn("h-12 gap-1.5 px-3 text-base sm:h-14", className)}
+      aria-keyshortcuts={letter}
       disabled={disabled}
       onClick={onClick}
     >
