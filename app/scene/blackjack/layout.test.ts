@@ -7,8 +7,9 @@ import type { RoundSummary } from "@game/blackjack/state";
 import type { HandView, RoundView } from "@game/blackjack/view";
 import type { CardName } from "@game/cards";
 
+import { CHIP_DIAMETER } from "@/scene/blackjack/chips";
 import type { CardKey, PieceTarget } from "@/scene/blackjack/layout";
-import { cardLayout } from "@/scene/blackjack/layout";
+import { cardLayout, chipLayout } from "@/scene/blackjack/layout";
 import { FACE_DOWN_ROLL } from "@/scene/blackjack/pose";
 import {
   BACK_LAYER,
@@ -80,6 +81,49 @@ function footprint({ pose }: PieceTarget): Rect {
     halfWidth: CARD_WIDTH / 2,
     halfLength: CARD_LENGTH / 2,
   };
+}
+
+/** A chip stack's footprint: its round base, boxed. */
+function chipFootprint({ pose }: PieceTarget): Rect {
+  return {
+    x: pose.x,
+    z: pose.z,
+    yaw: pose.yaw,
+    halfWidth: CHIP_DIAMETER / 2,
+    halfLength: CHIP_DIAMETER / 2,
+  };
+}
+
+/** Every stack once, by where its chips stand. */
+function chipStacks(view: PublicView): ReadonlyArray<Rect> {
+  const stacks = new Map<string, Rect>();
+  for (const target of chipLayout(view).values()) {
+    stacks.set(
+      `${target.pose.x.toFixed(6)},${target.pose.z.toFixed(6)}`,
+      chipFootprint(target),
+    );
+  }
+  return [...stacks.values()];
+}
+
+/**
+ * Every seat with a five-card hand, doubled and insured: each kind of stack
+ * at once beside every seat's cards.
+ */
+function fullTable(): PublicView {
+  return viewWith({
+    hands: SEAT_NUMBERS.map((seat) => ({
+      ...hand(seat - 1, seat, FIVE_CARDS),
+      doubled: true,
+      betCents: 2000,
+    })),
+    insurance: SEAT_NUMBERS.map((seat) => ({
+      seat,
+      kind: "insurance",
+      amountCents: 500,
+      answer: "taken",
+    })),
+  });
 }
 
 /** The top-left corner index, at the card's far left as its player sees it. */
@@ -247,5 +291,30 @@ describe("cardLayout", () => {
     };
 
     expect(cardLayout(view).has("shoe")).toBe(false);
+  });
+});
+
+describe("chipLayout", () => {
+  it("keeps every chip stack clear of every card", () => {
+    const view = fullTable();
+    const cards = [...cardLayout(view).values()].map(footprint);
+
+    const touching = chipStacks(view).filter((stack) =>
+      cards.some((card) => overlaps(stack, card)),
+    );
+
+    expect(touching).toEqual([]);
+  });
+
+  it("keeps chip stacks clear of each other", () => {
+    const stacks = chipStacks(fullTable());
+
+    const touching = stacks.filter((stack, index) =>
+      stacks.some(
+        (other, otherIndex) => otherIndex !== index && overlaps(stack, other),
+      ),
+    );
+
+    expect(touching).toEqual([]);
   });
 });

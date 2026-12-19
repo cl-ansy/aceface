@@ -16,6 +16,7 @@ import { DECK } from "@game/cards";
 import { RoundedBoxFlat } from "@/scene/common/geometries/RoundedBoxFlat";
 import {
   BACK_LAYER,
+  CARD_ART_WIDTH,
   CARD_LENGTH,
   CARD_THICKNESS,
   CARD_WIDTH,
@@ -25,8 +26,11 @@ import {
 export const CARD_CAPACITY = DECK.length * MAX_DECK_COUNT + 1;
 export const CARD_LAYER_ATTRIBUTE = "cardLayer";
 
-// The printed outline's corner, measured on the card art: 62 px of 750.
-const CARD_CORNER_RADIUS = 0.065;
+// The printed outline's corner, measured on the card art: 62 px of the
+// source's 750, 21 px of the shipped 256. A smaller radius shows the sheet's
+// white outside the printed curve.
+const CARD_ART_CORNER_PX = 21;
+const CARD_CORNER_RADIUS = (CARD_WIDTH * CARD_ART_CORNER_PX) / CARD_ART_WIDTH;
 const CARD_CORNER_SEGMENTS = 6;
 const CARD_ROUGHNESS = 0.85;
 const CARD_EDGE_COLOR = "white";

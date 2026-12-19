@@ -17,8 +17,12 @@ export function cardLayerIndex(
     : DECK.indexOf(card);
 }
 
+/** The card art's size in pixels, every layer alike; `cards.ktx2`'s header holds it. */
+export const CARD_ART_WIDTH = 256;
+export const CARD_ART_HEIGHT = 360;
 export const CARD_WIDTH = 0.79;
-export const CARD_LENGTH = 1.1;
+/** As long as the art, so the face isn't stretched. */
+export const CARD_LENGTH = (CARD_WIDTH * CARD_ART_HEIGHT) / CARD_ART_WIDTH;
 export const CARD_THICKNESS = 0.003;
 
 /** Every card face and the back, one layer each in CARD_NAMES order. */

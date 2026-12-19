@@ -7,12 +7,20 @@ import { HIDDEN_CARD } from "@game/blackjack/view";
 import { TABLE_HEIGHT } from "@/lib/constants";
 import { BETTING_BOXES, boxPlacement, CUP_HOLDERS } from "@/lib/table";
 import type { Placement, TablePoint } from "@/lib/table";
-import { chipLayerIndex, chipStack } from "@/scene/blackjack/chips";
+import {
+  CHIP_DIAMETER,
+  CHIP_GAP,
+  CHIP_THICKNESS,
+  chipLayerIndex,
+  chipStack,
+} from "@/scene/blackjack/chips";
 import { FACE_DOWN_ROLL, FACE_UP_ROLL } from "@/scene/blackjack/pose";
 import type { Pose } from "@/scene/blackjack/pose";
 import {
   BACK_LAYER,
+  CARD_LENGTH,
   CARD_THICKNESS,
+  CARD_WIDTH,
   cardLayerIndex,
 } from "@/scene/common/meshes/cards";
 
@@ -31,12 +39,18 @@ export type PieceTarget = {
   readonly layer: number;
 };
 
-/** Each card in a hand sits this far right of the one before, clear of its corner index. */
-export const CARD_FAN_X = 0.16;
-/** Between the first cards of two hands at one seat. */
-export const HAND_SPACING = 1.5;
-/** The dealer's cards overlap by about half, so each reads in full. */
-export const DEALER_FAN_X = 0.45;
+/** The share of a card's width each card in a hand shows of the one under it, its corner index. */
+const CARD_FAN_SHARE = 0.2;
+/** The share of a card's width each dealer card shows of the one under it, enough to read in full. */
+const DEALER_FAN_SHARE = 0.57;
+/** The most cards a hand fans out before hands at one seat would touch. */
+const FANNED_CARDS = 5;
+/** Between two hands at one seat, each fanned out in full. */
+const HAND_GAP = 0.08;
+export const CARD_FAN_X = CARD_WIDTH * CARD_FAN_SHARE;
+export const HAND_SPACING =
+  CARD_WIDTH + (FANNED_CARDS - 1) * CARD_FAN_X + HAND_GAP;
+export const DEALER_FAN_X = CARD_WIDTH * DEALER_FAN_SHARE;
 /** The dealer's first two cards centre on this point, in front of the chip tray. */
 const DEALER_ROW = { x: 0, z: -2.95 } as const;
 // Clear of the felt, then one card's thickness plus a gap per card above it.
@@ -44,15 +58,13 @@ const FELT_CLEARANCE = 0.004;
 const CARD_STACK_STEP = CARD_THICKNESS + 0.001;
 const CARD_REST_Y = TABLE_HEIGHT + FELT_CLEARANCE;
 
-// Measured off Chip1's bounds in Blackjack.glb. A chip's origin is its base.
-const CHIP_THICKNESS = 0.03;
 const CHIP_REST_Y = TABLE_HEIGHT + FELT_CLEARANCE;
-/** A hand's bet sits nearer the player than its cards, clear of them. */
-const BET_LOCAL_Z = 0.8;
-/** A doubled hand's second stack, to the right of its first. */
-const DOUBLE_LOCAL_X = 0.45;
-/** A payout lands to the left of the bet. */
-export const PAYOUT_LOCAL_X = -0.45;
+/** A hand's bet sits nearer the player than its cards, a gap clear of them. */
+const BET_LOCAL_Z = CARD_LENGTH / 2 + CHIP_DIAMETER / 2 + CHIP_GAP;
+/** A doubled hand's second stack, beside its first on the right. */
+const DOUBLE_LOCAL_X = CHIP_DIAMETER + CHIP_GAP;
+/** A payout lands beside the bet on the left. */
+export const PAYOUT_LOCAL_X = -(CHIP_DIAMETER + CHIP_GAP);
 /** On the insurance line, between the box and the dealer. */
 const INSURANCE_LOCAL_Z = -1.15;
 /** How far from the box toward its cup holder a seat's chips come from. */

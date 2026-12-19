@@ -8,6 +8,12 @@ import {
 export const CHIP_DENOMINATIONS = [50, 25, 10, 5, 1] as const;
 export type ChipDenomination = (typeof CHIP_DENOMINATIONS)[number];
 
+/** Every chip's size, which Blackjack.glb's chips must match. A chip's origin is its base. */
+export const CHIP_DIAMETER = 0.4;
+export const CHIP_THICKNESS = 0.03;
+/** Between two stacks side by side. */
+export const CHIP_GAP = 0.05;
+
 /** A stack shows at most this many chips. The HUD shows the exact amount. */
 export const MAX_CHIPS_PER_STACK = 15;
 
