@@ -144,7 +144,7 @@ Every `aceface-assets` commit's Verify includes `pnpm test`, and every `aceface`
 - `ContactShadows` on a plane just above `TABLE_HEIGHT`, sized to the felt, for the cards, which are too thin for the shadow map to show.
 - Remove `Ground` and the `Grid` import from `Canvas.tsx`, and the old straight-down light.
 - Verify: `pnpm verify` passes. The scene is lit on first load with no interaction, the table shows the stools' and rail's shadows where they fall, the floor shows the stools', and dealt cards have no dark speckles. A performance trace shows no frames while idle, so the demand frameloop still sleeps. The commit body records frame time during a deal, before and after.
-- As built, no contact shadows. drei's `ContactShadows` (9.105.4) blurs with a plane at y = 0, which sits behind its shadow camera at table height, so it draws nothing there. A felt-height version worked, but the owner judged card shadows wrong under a casino's overhead light, so cards cast none.
+- As built, no contact shadows. drei's `ContactShadows` (9.105.4) blurs with a plane at y = 0, which sits behind its shadow camera at table height, so it draws nothing there. A felt-height version worked, but the owner judged a shadow under a card lying flat on the felt wrong for a casino's overhead light, so cards cast none for now. A card in the air may still cast one in a later phase.
 - Also as built:
   - Khronos PBR Neutral tone mapping replaces ACES Filmic, which lifted the cards' red pips above the paper's brightness.
   - Cards are matte, at roughness 0.85.

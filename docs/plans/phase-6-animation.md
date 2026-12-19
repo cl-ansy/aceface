@@ -7,7 +7,7 @@ Phase 4 merged as `06c0595` ([PR 5](https://github.com/cl-ansy/aceface/pull/5)),
 ## Starts after
 
 - Phase 4, merged in `06c0595`: the reducer, `viewFor`, `redactEvent`, `LocalTable` on the reducer, `TableHud` and the fuzzer.
-- Phase 5, merged: at least the card build (A1, A2), commits 1 and 2 (the shared KTX2 loader, cards out of the GLB, `useTableModel` and `TABLE_MODEL_MESHES`) and commit 3 (`BETTING_BOXES` in `app/lib/table.ts`). Cards cast no shadows, and phase 5 dropped its planned `ContactShadows`.
+- Phase 5, merged: at least the card build (A1, A2), commits 1 and 2 (the shared KTX2 loader, cards out of the GLB, `useTableModel` and `TABLE_MODEL_MESHES`) and commit 3 (`BETTING_BOXES` in `app/lib/table.ts`). Phase 5 dropped its planned `ContactShadows`, and cards cast no shadows yet. A card lying flat on the felt shouldn't show one, but a card in the air may.
 - Rebase this branch onto `main` once phase 5 is in, and re-check the "Where things stand" items marked phase 5 plan against what landed.
 
 ## Where things stand
@@ -234,7 +234,7 @@ Plain TypeScript in `app/scene/blackjack/timeline/`, with no three or React impo
 - `app/scene/blackjack/chips.ts`: `CHIP_DENOMINATIONS` (50, 25, 10, 5 and 1 credits) and `chipStack(amountCents)`, which breaks the whole credits greedily, largest at the bottom, up to `MAX_CHIPS_PER_STACK`. A 50-cent remainder draws no chip, and the HUD shows the exact amount.
 - `chipLayout(view)` in `layout.ts`: the bet stack in each box while betting, a stack per hand in the round at that hand's position, and insurance stacks on the insurance line in front of the box, keyed as in Design.
 - Choreography: new chips come in from the seat's rail point. Removed chips go back to the rail on a withdraw, a leave, a push or a win, and to the dealer's tray on a loss or a bust. A surrender sends half to each. A win first spawns a payout stack worth `netCents` at the tray, slides it beside the bet and holds, then both go to the rail. Settlements run `SETTLE_STAGGER_MS` apart in play order.
-- `ChipLayer.tsx`: one `InstancedMesh` per denomination from `useTableModel()`'s geometry and material, with each chip node's transform applied for meshopt's dequantization (phase 5), `CHIP_CAPACITY` instances and `frustumCulled` false. `TablePlayer`'s frame drives it. Chips cast no shadow, like the cards.
+- `ChipLayer.tsx`: one `InstancedMesh` per denomination from `useTableModel()`'s geometry and material, with each chip node's transform applied for meshopt's dequantization (phase 5), `CHIP_CAPACITY` instances and `frustumCulled` false. `TablePlayer`'s frame drives it. Chips cast no shadow for now.
 - Tests: `chipStack(1250)` is 10, 1 and 1, a 50-cent remainder adds nothing and the cap holds. The seat's stack keeps its keys across `betsLocked`. A lost hand's chips end at the tray and free their slots. A won hand spawns a payout stack worth `netCents`. Taken insurance stacks appear on `insuranceClosed`.
 - Verify: `pnpm verify` passes. In `pnpm dev`, a bet slides chips into the box, a double adds a stack, a win pays out beside the bet and both come back, and a loss goes to the tray. On the replay page, `split-to-limit` shows a stack for each hand.
 

@@ -55,7 +55,7 @@ Source art (purchased CGTrader packs) lives in the private repo `~/Code/aceface-
 
 Cards aren't in the GLB. Each card is a KTX2 file in `public/assets/cards/`, named by its `DECK` name (a suit letter `H S C D` plus a rank `2-9 T J Q K A`, e.g. `HA`, `ST`, `DK`), plus `Back`, stored upside down because three doesn't flip compressed textures. `InstanceProvider` loads them, builds a mesh per card from `RoundedBoxFlat`, and wraps them in `<Merged>` with frustum culling off, since three computes an instanced mesh's bounds once, before any card is dealt. `MeshInstance name="..."` renders an instance by key, and `CARD_BACK` is the shoe and face-down card.
 
-One `KTX2Loader` (`scene/common/loaders/ktx2Loader.ts`) serves both, with its transcoder self-hosted at `/decoders/basis/` by `vite-plugin-static-copy`, and `setAnisotropy` gives every texture the GPU's full anisotropic filtering before its first upload. Tone mapping is Khronos PBR Neutral, so the card art and felt print keep their colours. Cards cast no shadows; the table and stools cast onto each other and the floor.
+One `KTX2Loader` (`scene/common/loaders/ktx2Loader.ts`) serves both, with its transcoder self-hosted at `/decoders/basis/` by `vite-plugin-static-copy`, and `setAnisotropy` gives every texture the GPU's full anisotropic filtering before its first upload. Tone mapping is Khronos PBR Neutral, so the card art and felt print keep their colours. The table and stools cast shadows onto each other and the floor. Cards cast none for now: a card lying flat on the felt shouldn't show one under a casino's overhead light, though a card in the air may cast one in a later phase.
 
 ### Animation and the demand frameloop
 
