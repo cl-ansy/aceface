@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { CUP_HOLDERS, RAIL_CENTRE, stoolPlacement } from "@/lib/table";
 import {
   AZIMUTH_LIMIT,
+  homeMove,
   MAX_DISTANCE,
   MAX_POLAR,
   MIN_DISTANCE,
@@ -81,4 +82,35 @@ describe("orbitPose", () => {
       );
     },
   );
+});
+
+describe("homeMove", () => {
+  const SEAT_AZIMUTH = 0.5;
+  const OTHER_SEAT_AZIMUTH = -0.5;
+
+  it("lands the first known azimuth at once", () => {
+    expect(homeMove(undefined, SEAT_AZIMUTH, false)).toEqual({
+      transition: false,
+    });
+  });
+
+  it("swings to a changed azimuth", () => {
+    expect(homeMove(SEAT_AZIMUTH, OTHER_SEAT_AZIMUTH, false)).toEqual({
+      transition: true,
+    });
+  });
+
+  it("lands a changed azimuth at once under reduced motion", () => {
+    expect(homeMove(SEAT_AZIMUTH, OTHER_SEAT_AZIMUTH, true)).toEqual({
+      transition: false,
+    });
+  });
+
+  it("leaves the camera for an unchanged azimuth", () => {
+    expect(homeMove(SEAT_AZIMUTH, SEAT_AZIMUTH, false)).toBeNull();
+  });
+
+  it("leaves the camera while the azimuth isn't known", () => {
+    expect(homeMove(SEAT_AZIMUTH, undefined, false)).toBeNull();
+  });
 });

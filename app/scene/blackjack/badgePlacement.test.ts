@@ -1,7 +1,10 @@
 import { PerspectiveCamera } from "three";
 import { describe, expect, it } from "vitest";
 
-import { badgePlacement } from "@/scene/blackjack/badgePlacement";
+import {
+  badgePlacement,
+  FULL_SIZE_DISTANCE,
+} from "@/scene/blackjack/badgePlacement";
 
 const SIZE = { width: 1000, height: 500 };
 
@@ -35,7 +38,7 @@ describe("badgePlacement", () => {
   it("halves a badge twice as far as the starting view", () => {
     const placement = badgePlacement(
       { x: 0, y: 0, z: 0 },
-      cameraAt(22.4),
+      cameraAt(2 * FULL_SIZE_DISTANCE),
       SIZE,
     );
 

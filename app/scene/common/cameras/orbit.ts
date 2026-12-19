@@ -53,3 +53,21 @@ export function orbitPose(azimuth: number): OrbitPose {
   );
   return { position: target.clone().add(offset), target };
 }
+
+export type HomeMove = { readonly transition: boolean };
+
+/**
+ * How the camera gets to a new home azimuth, or null to leave it where the
+ * player dragged it. An undefined azimuth isn't known yet, so the first one
+ * that is lands at once rather than swinging in from the default view.
+ */
+export function homeMove(
+  previousAzimuth: number | undefined,
+  nextAzimuth: number | undefined,
+  reducedMotion: boolean,
+): HomeMove | null {
+  if (nextAzimuth === undefined || nextAzimuth === previousAzimuth) {
+    return null;
+  }
+  return { transition: previousAzimuth !== undefined && !reducedMotion };
+}
