@@ -6,6 +6,17 @@ The camera opens behind your seat, looking across the felt toward the dealer, th
 
 Claims are marked **checked** (with what was read or run), **computed**, or **unchecked**. Checks ran on 2026-12-19 against `main` at `a2961bf` and the `camera-controls` 3.1.2 package from npm, the version `package.json` resolves.
 
+## As built
+
+The build differs from the design below where tuning or review moved it. The **You:** sign-off in commit 4 is still open.
+
+- The start view is 13.5 from the rail centre at 39 degrees, where the plan had 20 at 53, which made the cards much harder to read. For the centre seat that orbit pose is the old overhead camera's position, (0, 20, 4).
+- `FOCAL_OFFSET_Y` of 4 moves the camera down its own up axis, about 2.5 down and 3.1 back from the start view, so the table rides above the bottom bar. `cameraPosition` says where the camera ends up.
+- `MAX_POLAR` is 62 degrees, not 70. The focal offset lowers the camera more the lower the view, and at 70 degrees and `MIN_DISTANCE` it put the camera below the felt. At 62 it stays about 1 above the rail's top.
+- The home azimuth comes from your box, not your cup holder (`seatHomeAzimuth` in `layout.ts`), since the boxes fan out less than the seats and seat 1's hand ran off a portrait phone.
+- `FULL_SIZE_DISTANCE` is the dealer's badge's distance from the farthest seat's start view, so your badges and the dealer's open at full size from any seat.
+- The dealer's badge uses `text-base`, your badge's text size, since its total is the other one you play by.
+
 ## Where things stand
 
 - `TableControls` wraps drei's `CameraControls`. A mount effect keyed on the camera calls `setLookAt` from `START_POSITION` `(0, 20, 4)` to `START_TARGET`, the felt centre `(0, TABLE_HEIGHT, 0)`, without a transition, then `invalidate()`. That's 11.24 from the target, 20.9 degrees from straight down. Distance runs 10 to 50, and polar and azimuth have no limits (**checked**, `app/scene/common/controls/TableControls.tsx`, and **computed**).
