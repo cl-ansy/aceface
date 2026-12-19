@@ -62,6 +62,28 @@ export function fitChips(
   return fitted;
 }
 
+/**
+ * The chips after `steps` of one value: added while each fits, or taken off
+ * when `steps` is negative, starting from the chips fitted to your balance.
+ */
+export function stepChips(
+  chips: BetChips,
+  credits: ChipDenomination,
+  steps: number,
+  rules: Limits,
+  balanceCents: number,
+): BetChips {
+  let next = fitChips(chips, rules, balanceCents);
+  for (let step = 0; step < Math.abs(steps); step++) {
+    if (steps < 0) {
+      next = withoutChip(next, credits);
+    } else if (canAddChip(next, credits, rules, balanceCents)) {
+      next = [...next, credits];
+    }
+  }
+  return next;
+}
+
 /** The bet to send for these chips, or null while they're under the minimum or over what you can bet. */
 export function betToPlace(
   chips: BetChips,

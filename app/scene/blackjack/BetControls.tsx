@@ -13,8 +13,7 @@ import {
   canAddChip,
   chipCount,
   chipsCents,
-  fitChips,
-  withoutChip,
+  stepChips,
 } from "@/scene/blackjack/betChips";
 import type { BetChips } from "@/scene/blackjack/betChips";
 import { CHIP_FACES } from "@/scene/blackjack/chipFace";
@@ -51,17 +50,7 @@ export function BetControls({
   // Updates from the latest chips, since wheel events can come faster
   // than renders.
   function stepChip(credits: ChipDenomination, steps: number) {
-    onChips((latest) => {
-      let next = fitChips(latest, rules, balanceCents);
-      for (let step = 0; step < Math.abs(steps); step++) {
-        if (steps < 0) {
-          next = withoutChip(next, credits);
-        } else if (canAddChip(next, credits, rules, balanceCents)) {
-          next = [...next, credits];
-        }
-      }
-      return next;
-    });
+    onChips((latest) => stepChips(latest, credits, steps, rules, balanceCents));
   }
 
   function wheelChip(
@@ -106,6 +95,9 @@ export function BetControls({
               aria-disabled={!canAddChip(chips, credits, rules, balanceCents)}
               onClick={() => stepChip(credits, 1)}
               onWheel={(event) => wheelChip(credits, event)}
+              onPointerLeave={() => {
+                wheelCarry.current = 0;
+              }}
               onContextMenu={(event) => {
                 event.preventDefault();
                 stepChip(credits, -1);

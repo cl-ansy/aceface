@@ -6,6 +6,7 @@ import {
   chipCount,
   chipsCents,
   fitChips,
+  stepChips,
   withoutChip,
 } from "@/scene/blackjack/betChips";
 
@@ -89,5 +90,31 @@ describe("betToPlace", () => {
 
   it("refuses a bet over the balance", () => {
     expect(betToPlace([25, 10], LIMITS, 3000)).toBeNull();
+  });
+});
+
+describe("stepChips", () => {
+  it("adds a chip for each step up", () => {
+    expect(stepChips([25], 10, 3, LIMITS, BALANCE_CENTS)).toEqual([
+      25, 10, 10, 10,
+    ]);
+  });
+
+  it("takes off the latest of that value for each step down", () => {
+    expect(stepChips([10, 25, 10, 10], 10, -2, LIMITS, BALANCE_CENTS)).toEqual([
+      10, 25,
+    ]);
+  });
+
+  it("stops adding at the balance", () => {
+    expect(stepChips([25], 10, 3, LIMITS, 4500)).toEqual([25, 10, 10]);
+  });
+
+  it("stops taking off once none of that value is left", () => {
+    expect(stepChips([25, 10], 10, -3, LIMITS, BALANCE_CENTS)).toEqual([25]);
+  });
+
+  it("fits the chips to the balance before stepping", () => {
+    expect(stepChips([25, 10, 10], 5, 1, LIMITS, 4000)).toEqual([25, 10, 5]);
   });
 });
