@@ -2,6 +2,7 @@ import { createStore } from "jotai";
 import type { Atom } from "jotai";
 import { describe, expect, it, vi } from "vitest";
 
+import { publicView } from "@game/blackjack/project";
 import type { RoundSummary } from "@game/blackjack/state";
 import type { TableView } from "@game/blackjack/view";
 
@@ -10,6 +11,7 @@ import {
   STARTING_BALANCE_CENTS,
 } from "@/connection/LocalTable";
 import type { TableConnection } from "@/connection/TableConnection";
+import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import {
   balanceCentsAtom,
   bindTableConnection,
@@ -18,6 +20,7 @@ import {
   seatCardsAtom,
   sendIntentAtom,
   tableViewAtom,
+  timelineAtom,
   youAtom,
 } from "@/state/blackjackAtoms";
 
@@ -47,9 +50,13 @@ async function firstSnapshot(): Promise<TableView | null> {
   return view;
 }
 
+function quietTimeline() {
+  return createTimeline({ onWake: () => undefined });
+}
+
 async function boundStore() {
   const store = createStore();
-  bindTableConnection(store, createLocalTable());
+  bindTableConnection(store, createLocalTable(), quietTimeline());
   await Promise.resolve();
   return store;
 }
@@ -68,11 +75,29 @@ describe("bindTableConnection", () => {
       subscribe: () => () => undefined,
       close: vi.fn(),
     };
-    bindTableConnection(store, connection);
+    bindTableConnection(store, connection, quietTimeline());
 
     store.set(sendIntentAtom, { type: "hit" });
 
     expect(connection.send).toHaveBeenCalledWith({ type: "hit" });
+  });
+
+  it("hands every message to the timeline", async () => {
+    const timeline = quietTimeline();
+    bindTableConnection(createStore(), createLocalTable(), timeline);
+    await Promise.resolve();
+
+    const view = await firstSnapshot();
+    expect(timeline.displayed()).toEqual(view && publicView(view));
+  });
+
+  it("makes the timeline available to the scene", () => {
+    const store = createStore();
+    const timeline = quietTimeline();
+
+    bindTableConnection(store, createLocalTable(), timeline);
+
+    expect(store.get(timelineAtom)).toBe(timeline);
   });
 });
 

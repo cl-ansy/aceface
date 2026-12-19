@@ -66,6 +66,8 @@ export type Timeline = {
   /** While any reason holds, every update lands at once. Turning one on lands what's queued. */
   setInstant(reason: InstantReason, on: boolean): void;
   isInstant(): boolean;
+  /** The next advance reports every slot, empty ones included, for a fresh mesh. */
+  redrawAll(): void;
 };
 
 type Instance = {
@@ -479,6 +481,17 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
     },
 
     isInstant: () => instantReasons.size > 0,
+
+    redrawAll() {
+      for (const [slot, instance] of slots.entries()) {
+        if (instance) {
+          instance.shown = null;
+        } else {
+          freed.add(slot);
+        }
+      }
+      onWake();
+    },
 
     subscribe(listener) {
       listeners.add(listener);

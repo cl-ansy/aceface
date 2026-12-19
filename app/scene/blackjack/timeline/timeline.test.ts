@@ -259,3 +259,34 @@ describe("createTimeline", () => {
     ]);
   });
 });
+
+describe("redrawAll", () => {
+  it("reports every card on the next advance", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+    timeline.receive(table.bet(), 0);
+    timeline.advance(LATER_MS);
+    timeline.advance(LATER_MS);
+
+    timeline.redrawAll();
+    timeline.advance(LATER_MS);
+
+    expect(timeline.changedInstances()).toHaveLength(timeline.slotCount());
+  });
+
+  it("reports an empty slot as hidden", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+    timeline.receive(table.bet(), 0);
+    timeline.receive(table.act({ type: "hit" }), 0);
+    timeline.advance(LATER_MS);
+    timeline.receive(table.bet(), LATER_MS);
+    timeline.receive(table.act({ type: "stand" }), LATER_MS);
+    timeline.advance(LATER_MS * 2);
+
+    timeline.redrawAll();
+    timeline.advance(LATER_MS * 2);
+
+    expect(timeline.changedInstances().some((frame) => !frame.visible)).toBe(
+      true,
+    );
+  });
+});

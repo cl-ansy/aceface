@@ -57,6 +57,10 @@ export const tableRulesSchema = z
 
 export type TableRules = Readonly<z.infer<typeof tableRulesSchema>>;
 
+export const MAX_DECK_COUNT = Math.max(
+  ...tableRulesSchema.shape.deckCount.options.map((option) => option.value),
+);
+
 export const DEFAULT_TABLE_RULES: TableRules = {
   deckCount: 6,
   penetration: 0.75,

@@ -21,8 +21,5 @@ export const CARD_WIDTH = 0.79;
 export const CARD_LENGTH = 1.1;
 export const CARD_THICKNESS = 0.003;
 
-const CARD_TEXTURE_DIR = "/assets/cards";
-
-export function cardTexturePath(name: CardTextureName): string {
-  return `${CARD_TEXTURE_DIR}/${name}.ktx2`;
-}
+/** Every card face and the back, one layer each in CARD_NAMES order. */
+export const CARD_TEXTURE_PATH = "/assets/cards/cards.ktx2";

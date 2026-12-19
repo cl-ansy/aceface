@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { createTableRules, DEFAULT_TABLE_RULES } from "./rules.ts";
+import {
+  createTableRules,
+  DEFAULT_TABLE_RULES,
+  MAX_DECK_COUNT,
+} from "./rules.ts";
 import type { TableRules } from "./rules.ts";
 
 type Override = { readonly [Rule in keyof TableRules]?: number };
@@ -70,5 +74,11 @@ describe("createTableRules", () => {
 
   it("refuses an unknown rule", () => {
     expect(() => createFrom({ cutCardAt: 10 })).toThrow();
+  });
+});
+
+describe("MAX_DECK_COUNT", () => {
+  it("is the largest deck count the rules accept", () => {
+    expect(MAX_DECK_COUNT).toBe(8);
   });
 });

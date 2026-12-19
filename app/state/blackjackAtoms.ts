@@ -8,10 +8,14 @@ import type { Hand } from "@game/blackjack/state";
 import type { ClientCard, TableView } from "@game/blackjack/view";
 
 import type { TableConnection } from "@/connection/TableConnection";
+import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 
 export const tableViewAtom = atom<TableView | null>(null);
 
 const connectionAtom = atom<TableConnection | null>(null);
+
+/** What plays the table's events in the scene. Set once, by bindTableConnection. */
+export const timelineAtom = atom<Timeline | null>(null);
 
 export const sendIntentAtom = atom(null, (get, _set, action: PlayerAction) => {
   get(connectionAtom)?.send(action);
@@ -20,15 +24,19 @@ export const sendIntentAtom = atom(null, (get, _set, action: PlayerAction) => {
 export function bindTableConnection(
   store: Store,
   connection: TableConnection,
+  timeline: Timeline,
 ): () => void {
   store.set(connectionAtom, connection);
+  store.set(timelineAtom, timeline);
   const unsubscribe = connection.subscribe((message) => {
     store.set(tableViewAtom, message.view);
+    timeline.receive(message, performance.now());
   });
 
   return () => {
     unsubscribe();
     store.set(connectionAtom, null);
+    store.set(timelineAtom, null);
   };
 }
 

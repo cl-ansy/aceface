@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { invalidate } from "@react-three/fiber";
 
 import "@fontsource-variable/inter";
 import "@/styles/globals.css";
@@ -10,6 +11,8 @@ import { bindTableConnection } from "@/state/blackjackAtoms";
 import { atomStore } from "@/state/store";
 import Navbar from "@/components/Navbar";
 import Blackjack from "@/scene/blackjack/Blackjack";
+import { bindMotionPreferences } from "@/scene/blackjack/timeline/motionPreferences";
+import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 
 const ROOT_ELEMENT_ID = "root";
 
@@ -18,7 +21,9 @@ if (!rootElement) {
   throw new Error(`Missing #${ROOT_ELEMENT_ID} element`);
 }
 
-bindTableConnection(atomStore, createTableConnection());
+const timeline = createTimeline({ onWake: () => invalidate() });
+bindTableConnection(atomStore, createTableConnection(), timeline);
+bindMotionPreferences(timeline, window);
 
 createRoot(rootElement).render(
   <StrictMode>
