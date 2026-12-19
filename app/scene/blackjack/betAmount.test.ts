@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clampBetCents } from "@/scene/blackjack/betAmount";
+import { addChip, clampBetCents } from "@/scene/blackjack/betAmount";
 
 const LIMITS = { minBetCents: 500, maxBetCents: 50_000 };
 const BALANCE_CENTS = 100_000;
@@ -32,5 +32,23 @@ describe("clampBetCents", () => {
 
   it("falls back to the minimum for an amount that isn't a number", () => {
     expect(clampBetCents(Number.NaN, LIMITS, BALANCE_CENTS)).toBe(500);
+  });
+});
+
+describe("addChip", () => {
+  it("adds the chip's credits", () => {
+    expect(addChip(1000, 25, LIMITS, BALANCE_CENTS)).toBe(3500);
+  });
+
+  it("stops at the maximum bet", () => {
+    expect(addChip(49_000, 50, LIMITS, BALANCE_CENTS)).toBe(50_000);
+  });
+
+  it("stops at the balance", () => {
+    expect(addChip(10_000, 50, LIMITS, 12_000)).toBe(12_000);
+  });
+
+  it("starts from nothing at the minimum when the chip is under it", () => {
+    expect(addChip(0, 1, LIMITS, BALANCE_CENTS)).toBe(500);
   });
 });

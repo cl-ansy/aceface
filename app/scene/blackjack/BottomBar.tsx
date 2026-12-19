@@ -2,23 +2,29 @@ import { useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { isTwoCardTwentyOne } from "@game/blackjack/hand";
-import { CENTS_PER_CREDIT } from "@game/blackjack/rules";
 import type { Phase } from "@game/blackjack/state";
 import { HIDDEN_CARD } from "@game/blackjack/view";
-import type { PublicView } from "@game/blackjack/project";
 import type { ClientCard } from "@game/blackjack/view";
 
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
 import { formatAmount } from "@/lib/currency";
-import { ActionButtons } from "@/scene/blackjack/actions/ActionButtons";
-import { clampBetCents } from "@/scene/blackjack/betAmount";
+import {
+  ACTION_GRID,
+  ActionButtons,
+  KeyHint,
+  OfferButtons,
+} from "@/scene/blackjack/actions/ActionButtons";
+import {
+  OFFER_QUESTIONS,
+  offerFor,
+} from "@/scene/blackjack/actions/actionSlots";
+import { BetControls } from "@/scene/blackjack/BetControls";
 import { cardLabel, totalLabel } from "@/scene/blackjack/cardText";
 import { yourRows } from "@/scene/blackjack/yourRows";
 import {
   dealerCardsAtom,
   displayedViewAtom,
-  latestBalanceCentsAtom,
+  legalActionsAtom,
   sendIntentAtom,
   youAtom,
 } from "@/state/blackjackAtoms";
@@ -33,6 +39,7 @@ const PHASE_LABELS: Readonly<Record<Phase, string>> = {
 };
 
 const OPEN_FOR_BETS: ReadonlySet<Phase> = new Set(["waiting", "betting"]);
+const WITHDRAW_KEY = "W";
 
 function Cards({
   cards,
@@ -66,41 +73,28 @@ function Row({
   );
 }
 
-function BetControl({
-  view,
-  creditsText,
-  onCreditsText,
+/** Your bet while betting is open: Withdraw takes it back. */
+function PlacedBet({
+  betCents,
+  canWithdraw,
 }: {
-  view: PublicView;
-  creditsText: string;
-  onCreditsText: (text: string) => void;
+  betCents: number;
+  canWithdraw: boolean;
 }) {
   const sendIntent = useSetAtom(sendIntentAtom);
-  // The table refuses a bet over the balance it holds, which can be ahead
-  // of the one shown while a result is still landing.
-  const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
-  const amountCents = clampBetCents(
-    Number(creditsText) * CENTS_PER_CREDIT,
-    view.rules,
-    balanceCents,
-  );
-
   return (
-    <div className="flex items-center gap-2">
-      <Input
-        aria-label="Bet in credits"
-        className="w-24"
-        inputMode="numeric"
-        value={creditsText}
-        onChange={(event) => onCreditsText(event.target.value)}
-        onBlur={() => onCreditsText(String(amountCents / CENTS_PER_CREDIT))}
-      />
+    <div className={ACTION_GRID}>
+      <div className="flex h-12 items-center text-base font-semibold sm:h-14">
+        Bet {formatAmount(betCents)}
+      </div>
       <Button
-        size="sm"
-        disabled={balanceCents < view.rules.minBetCents}
-        onClick={() => sendIntent({ type: "bet", amountCents })}
+        variant="neutral"
+        className="h-12 text-base sm:h-14"
+        disabled={!canWithdraw}
+        onClick={() => sendIntent({ type: "withdrawBet" })}
       >
-        Bet {formatAmount(amountCents)}
+        Withdraw
+        <KeyHint letter={WITHDRAW_KEY} />
       </Button>
     </div>
   );
@@ -111,19 +105,62 @@ export function BottomBar() {
   const view = useAtomValue(displayedViewAtom);
   const you = useAtomValue(youAtom);
   const dealerCards = useAtomValue(dealerCardsAtom);
-  // Held here rather than in BetControl, which unmounts during a round,
+  const actions = useAtomValue(legalActionsAtom) ?? [];
+  const sendIntent = useSetAtom(sendIntentAtom);
+  // Held here rather than in BetControls, which unmounts during a round,
   // so the next round starts from the last amount.
-  const [creditsText, setCreditsText] = useState<string | null>(null);
+  const [amountCents, setAmountCents] = useState<number | null>(null);
   if (!view || !you) {
     return null;
   }
   const seat = view.seats[you.seat];
-  const canBet = OPEN_FOR_BETS.has(view.phase) && seat?.betCents === null;
+  const betCents = seat?.betCents ?? null;
+  const isBetting = OPEN_FOR_BETS.has(view.phase);
+  const offer = offerFor(actions);
   const rows = yourRows(view, you.seat);
   const dealerIsNatural =
     dealerCards !== null &&
     !dealerCards.includes(HIDDEN_CARD) &&
     isTwoCardTwentyOne(dealerCards.filter((card) => card !== HIDDEN_CARD));
+
+  function controls() {
+    if (!view) {
+      return null;
+    }
+    if (isBetting && betCents === null) {
+      return (
+        <BetControls
+          rules={view.rules}
+          amountCents={amountCents ?? view.rules.minBetCents}
+          onAmountCents={setAmountCents}
+        />
+      );
+    }
+    if (isBetting && betCents !== null) {
+      return (
+        <PlacedBet
+          betCents={betCents}
+          canWithdraw={actions.includes("withdrawBet")}
+        />
+      );
+    }
+    if (offer !== null) {
+      return <OfferButtons offer={offer} />;
+    }
+    return <ActionButtons actions={actions} />;
+  }
+
+  function title(): string {
+    if (!view) {
+      return "";
+    }
+    if (offer !== null) {
+      return OFFER_QUESTIONS[offer];
+    }
+    const showsLastRound =
+      view.round === null && view.lastRound !== null && betCents === null;
+    return showsLastRound ? "Round over" : PHASE_LABELS[view.phase];
+  }
 
   return (
     <div className="absolute inset-x-0 bottom-0 flex justify-center">
@@ -131,14 +168,10 @@ export function BottomBar() {
         aria-label="Your seat"
         className="rounded-panel border-panel bg-surface shadow-panel
           pointer-events-auto flex w-full flex-col gap-3 p-4 sm:w-auto
-          sm:min-w-96 sm:flex-row sm:items-center sm:gap-6"
+          sm:flex-row sm:items-end sm:gap-6"
       >
-        <div className="flex flex-col gap-2">
-          <div className="text-lg font-bold">
-            {view.round || !view.lastRound
-              ? PHASE_LABELS[view.phase]
-              : "Round over"}
-          </div>
+        <div className="flex flex-col gap-2 sm:w-52 sm:shrink-0">
+          <div className="text-lg font-bold">{title()}</div>
           {dealerCards && dealerCards.length > 0 && (
             <Row label="Dealer">
               <Cards cards={dealerCards} isNatural={dealerIsNatural} />
@@ -157,18 +190,19 @@ export function BottomBar() {
               )}
             </Row>
           ))}
-        </div>
-        <div className="flex flex-col gap-2">
-          {canBet && (
-            <BetControl
-              view={view}
-              creditsText={
-                creditsText ?? String(view.rules.minBetCents / CENTS_PER_CREDIT)
-              }
-              onCreditsText={setCreditsText}
-            />
+          {actions.includes("sitOut") && (
+            <Button
+              variant="link"
+              size="inline"
+              className="self-start"
+              onClick={() => sendIntent({ type: "sitOut" })}
+            >
+              Sit out
+            </Button>
           )}
-          <ActionButtons />
+        </div>
+        <div className="min-h-26 sm:min-h-0 sm:w-140 sm:shrink-0 lg:w-180">
+          {controls()}
         </div>
       </section>
     </div>
