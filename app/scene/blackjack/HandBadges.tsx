@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import type { ReactNode, RefCallback } from "react";
+import { LuPlay } from "react-icons/lu";
 import { useAtomValue } from "jotai";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { Camera } from "three";
@@ -137,8 +138,16 @@ function HandBadge({
       anchor={anchor}
       pin={pin}
       isYours={isYours}
-      className={row.result === null ? undefined : RESULT_TONES[row.result]}
+      className={cn(
+        row.result !== null && RESULT_TONES[row.result],
+        row.isActing &&
+          `bg-accent text-accent-text ring-accent ring-offset-surface ring-2
+          ring-offset-2`,
+      )}
     >
+      {row.isActing && (
+        <LuPlay aria-label="Playing" className="size-3 self-center" />
+      )}
       {resultLabel !== null && <span>{resultLabel}</span>}
       <span className="capitalize">{total}</span>
       {detail !== null && (

@@ -9,6 +9,8 @@ export type HandRow = {
   readonly seat: SeatNumber;
   readonly cards: ReadonlyArray<ClientCard>;
   readonly isNatural: boolean;
+  /** The hand being played now. */
+  readonly isActing: boolean;
   /** Null once the round is over, when the result says what it came to. */
   readonly betCents: number | null;
   /** Known once the hand settles, or as soon as it busts or surrenders, which settle nothing the dealer can change. */
@@ -38,6 +40,7 @@ export function handRows(view: PublicView): ReadonlyArray<HandRow> {
       seat: hand.seat,
       cards: hand.cards,
       isNatural: hand.status === "natural" || hand.status === "evenMoney",
+      isActing: hand.status === "acting",
       betCents: hand.betCents,
       result: hand.settlement?.result ?? decidedResult(hand.status),
       netCents: hand.settlement?.netCents ?? null,
@@ -53,6 +56,7 @@ export function handRows(view: PublicView): ReadonlyArray<HandRow> {
     seat: hand.seat,
     cards: hand.cards,
     isNatural: hand.natural,
+    isActing: false,
     betCents: null,
     result: hand.result,
     netCents: hand.netCents,

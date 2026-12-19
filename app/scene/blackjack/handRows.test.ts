@@ -144,4 +144,22 @@ describe("handRows", () => {
 
     expect(handRows(view)[0]?.result).toBeNull();
   });
+
+  it("marks the hand being played", () => {
+    const view = {
+      ...emptyTableView(),
+      round: {
+        ...TWO_SEAT_ROUND,
+        hands: [{ ...DEPARTED_HAND, status: "acting" as const }],
+      },
+    };
+
+    expect(handRows(view)[0]?.isActing).toBe(true);
+  });
+
+  it("leaves a hand waiting its turn unmarked", () => {
+    const view = { ...emptyTableView(), round: TWO_SEAT_ROUND };
+
+    expect(handRows(view)[0]?.isActing).toBe(false);
+  });
 });
