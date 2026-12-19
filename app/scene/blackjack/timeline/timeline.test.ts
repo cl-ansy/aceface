@@ -1,0 +1,285 @@
+import { describe, expect, it } from "vitest";
+
+import type { PlayerAction } from "@game/blackjack/intents";
+import { publicView } from "@game/blackjack/project";
+import { applied, seatedTable } from "@game/blackjack/testing/tables";
+import type { Hand, TableState } from "@game/blackjack/state";
+import { redactEvent, viewFor } from "@game/blackjack/view";
+
+import type { TableMessage } from "@/connection/TableConnection";
+import { cardLayout, DISCARD_POSE } from "@/scene/blackjack/layout";
+import type { CardKey } from "@/scene/blackjack/layout";
+import { createTimeline } from "@/scene/blackjack/timeline/timeline";
+import type {
+  InstanceFrame,
+  Timeline,
+} from "@/scene/blackjack/timeline/timeline";
+import {
+  COLLECT_MS,
+  DEAL_MS,
+  DEAL_STAGGER_MS,
+  SLIDE_MS,
+} from "@/scene/blackjack/timeline/timing";
+
+const SEAT = 3;
+// Seat 3 is dealt 10-6 against the dealer's 7 up, and the next card is a king.
+const BUST_SHOE: Hand = ["ST", "D7", "H6", "C8", "SK"];
+// Seat 3 is dealt a pair of eights.
+const PAIR_SHOE: Hand = ["S8", "D7", "H8", "C9", "H2", "D3"];
+const LATER_MS = 60_000;
+
+/** A local table that turns the seat's actions into the messages a connection sends. */
+function localTable(shoeTop: Hand) {
+  let state: TableState = seatedTable([SEAT], { shoeTop });
+  return {
+    snapshot(): TableMessage {
+      return { kind: "snapshot", view: viewFor(state, SEAT) };
+    },
+    act(action: PlayerAction): TableMessage {
+      const step = applied(state, { ...action, seat: SEAT });
+      state = step.state;
+      return {
+        kind: "update",
+        view: viewFor(state, SEAT),
+        events: step.events.map(redactEvent),
+      };
+    },
+    bet(): TableMessage {
+      return this.act({ type: "bet", amountCents: state.rules.minBetCents });
+    },
+  };
+}
+
+function startedTimeline(shoeTop: Hand) {
+  const table = localTable(shoeTop);
+  const timeline = createTimeline({ onWake: () => undefined });
+  timeline.receive(table.snapshot(), 0);
+  timeline.advance(0);
+  return { table, timeline };
+}
+
+function targetOf(message: TableMessage, key: CardKey) {
+  return cardLayout(publicView(message.view)).get(key)?.pose;
+}
+
+function poseAt(timeline: Timeline, key: CardKey, now: number) {
+  timeline.advance(now);
+  return timeline.frameFor(key)?.pose;
+}
+
+/** Advances in small steps and keeps each slot's latest frame. */
+function playTo(
+  timeline: Timeline,
+  from: number,
+  to: number,
+): Map<number, InstanceFrame> {
+  const frames = new Map<number, InstanceFrame>();
+  for (let now = from; now <= to; now += 10) {
+    timeline.advance(now);
+    for (const frame of timeline.changedInstances()) {
+      frames.set(frame.slot, frame);
+    }
+  }
+  return frames;
+}
+
+describe("createTimeline", () => {
+  it("keeps a dealt card off its slot until the deal has played", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+    const bet = table.bet();
+
+    timeline.receive(bet, 1000);
+
+    expect(poseAt(timeline, "hand:0:0", 1000 + DEAL_MS - 1)).not.toEqual(
+      targetOf(bet, "hand:0:0"),
+    );
+  });
+
+  it("lands a dealt card on its slot once the deal has played", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+    const bet = table.bet();
+
+    timeline.receive(bet, 1000);
+
+    expect(poseAt(timeline, "hand:0:0", 1000 + DEAL_MS)).toEqual(
+      targetOf(bet, "hand:0:0"),
+    );
+  });
+
+  it("starts the next deal a stagger after the one before", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+    const bet = table.bet();
+
+    timeline.receive(bet, 0);
+
+    // The dealer's upcard is the second card out.
+    expect([
+      poseAt(timeline, "dealer:0", DEAL_STAGGER_MS + DEAL_MS - 1),
+      poseAt(timeline, "dealer:0", DEAL_STAGGER_MS + DEAL_MS),
+    ]).toEqual([
+      expect.not.objectContaining(targetOf(bet, "dealer:0")),
+      targetOf(bet, "dealer:0"),
+    ]);
+  });
+
+  it("lands the first card before the second", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+    const bet = table.bet();
+
+    timeline.receive(bet, 0);
+
+    expect([
+      poseAt(timeline, "hand:0:0", DEAL_MS),
+      poseAt(timeline, "dealer:0", DEAL_MS),
+    ]).toEqual([
+      targetOf(bet, "hand:0:0"),
+      expect.not.objectContaining(targetOf(bet, "dealer:0")),
+    ]);
+  });
+
+  it("shows a bust only once its card has landed", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+    timeline.receive(table.bet(), 0);
+    timeline.advance(LATER_MS);
+    const hit = table.act({ type: "hit" });
+    const bustSeq =
+      hit.kind === "update"
+        ? hit.events.find((event) => event.type === "handBusted")?.seq
+        : undefined;
+
+    timeline.receive(hit, LATER_MS);
+    timeline.advance(LATER_MS + DEAL_MS - 1);
+    const before = timeline.displayedSeq();
+    timeline.advance(LATER_MS + DEAL_MS);
+
+    expect([
+      before < (bustSeq ?? 0),
+      timeline.displayedSeq() >= (bustSeq ?? 0),
+    ]).toEqual([true, true]);
+  });
+
+  it("starts an update that arrives after the table went quiet at its arrival", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+    timeline.receive(table.bet(), 0);
+    timeline.advance(LATER_MS);
+    const hit = table.act({ type: "hit" });
+
+    timeline.receive(hit, LATER_MS * 2);
+
+    expect(
+      poseAt(timeline, "hand:0:2", LATER_MS * 2 + DEAL_MS - 1),
+    ).not.toEqual(targetOf(hit, "hand:0:2"));
+  });
+
+  it("places every card at its target when a snapshot arrives mid-deal", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+    timeline.receive(table.bet(), 0);
+    timeline.advance(DEAL_MS / 2);
+    const snapshot = table.snapshot();
+
+    timeline.receive(snapshot, DEAL_MS / 2);
+    timeline.advance(DEAL_MS / 2);
+
+    const layout = cardLayout(publicView(snapshot.view));
+    expect(
+      new Map(
+        [...layout.keys()].map((key) => [key, timeline.frameFor(key)?.pose]),
+      ),
+    ).toEqual(new Map([...layout].map(([key, { pose }]) => [key, pose])));
+  });
+
+  it("shows a snapshot's view at once", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+    timeline.receive(table.bet(), 0);
+    const snapshot = table.snapshot();
+
+    timeline.receive(snapshot, 10);
+
+    expect(timeline.displayedSeq()).toBe(snapshot.view.seq);
+  });
+
+  it("has nothing moving after a snapshot", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+    timeline.receive(table.bet(), 0);
+    timeline.receive(table.snapshot(), 10);
+
+    expect(timeline.advance(10)).toBe(false);
+  });
+
+  it("slides a split card to its new hand in the same instance", () => {
+    const { table, timeline } = startedTimeline(PAIR_SHOE);
+    timeline.receive(table.bet(), 0);
+    timeline.advance(LATER_MS);
+    const slot = timeline.frameFor("hand:0:1")?.slot;
+    const split = table.act({ type: "split" });
+
+    timeline.receive(split, LATER_MS);
+    timeline.advance(LATER_MS + SLIDE_MS);
+
+    expect(timeline.frameFor("hand:1:0")).toEqual(
+      expect.objectContaining({ slot, pose: targetOf(split, "hand:1:0") }),
+    );
+  });
+
+  it("collects the last round's cards to the discard when bets lock", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+    timeline.receive(table.bet(), 0);
+    timeline.receive(table.act({ type: "hit" }), 0);
+    timeline.advance(LATER_MS);
+    const slot = timeline.frameFor("hand:0:0")?.slot ?? -1;
+
+    timeline.receive(table.bet(), LATER_MS);
+    const frames = playTo(timeline, LATER_MS, LATER_MS + COLLECT_MS - 10);
+
+    expect(frames.get(slot)?.pose.x).toBeCloseTo(DISCARD_POSE.x, 1);
+  });
+
+  it("frees a collected card's slot once it lands in the discard", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+    timeline.receive(table.bet(), 0);
+    timeline.receive(table.act({ type: "hit" }), 0);
+    timeline.advance(LATER_MS);
+    const slot = timeline.frameFor("hand:0:0")?.slot ?? -1;
+
+    timeline.receive(table.bet(), LATER_MS);
+    const frames = playTo(timeline, LATER_MS, LATER_MS + COLLECT_MS + 100);
+
+    expect(frames.get(slot)?.visible).toBe(false);
+  });
+
+  it("stops once everything has landed", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+    timeline.receive(table.bet(), 0);
+
+    expect([timeline.advance(DEAL_MS), timeline.advance(LATER_MS)]).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  it("gives a card the same jitter for the same deal", () => {
+    const first = startedTimeline(BUST_SHOE);
+    const second = startedTimeline(BUST_SHOE);
+    first.timeline.receive(first.table.bet(), 0);
+    second.timeline.receive(second.table.bet(), 0);
+    first.timeline.advance(0);
+    second.timeline.advance(0);
+
+    expect(first.timeline.frameFor("hand:0:0")?.jitter).toEqual(
+      second.timeline.frameFor("hand:0:0")?.jitter,
+    );
+  });
+
+  it("resyncs to the update's view when a seq goes missing", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+    table.bet();
+    const hit = table.act({ type: "hit" });
+
+    timeline.receive(hit, 0);
+
+    expect([timeline.displayedSeq(), timeline.advance(0)]).toEqual([
+      hit.view.seq,
+      false,
+    ]);
+  });
+});
