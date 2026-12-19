@@ -1,0 +1,141 @@
+import type { CardName } from "../cards.ts";
+import type { CardTarget, TableEvent, TableEventBody } from "./events.ts";
+import { legalActions } from "./reducer.ts";
+import type { LegalAction } from "./reducer.ts";
+import { SEAT_NUMBERS } from "./rules.ts";
+import type { SeatNumber, TableRules } from "./rules.ts";
+import { HOLE_CARD_INDEX } from "./state.ts";
+import type {
+  Hand,
+  HandStatus,
+  InsuranceOffer,
+  Phase,
+  Round,
+  Settlement,
+  TableState,
+} from "./state.ts";
+
+export const HIDDEN_CARD = "hidden";
+
+export type ClientCard = CardName | typeof HIDDEN_CARD;
+
+export type Viewer = SeatNumber | "spectator";
+
+export type SeatView = {
+  readonly balanceCents: number;
+  readonly betCents: number | null;
+  readonly satOut: boolean;
+};
+
+export type HandView = {
+  readonly id: number;
+  readonly seat: SeatNumber;
+  readonly cards: Hand;
+  readonly betCents: number;
+  readonly fromSplit: boolean;
+  readonly doubled: boolean;
+  readonly status: HandStatus;
+  readonly settlement: Settlement | null;
+};
+
+export type RoundView = {
+  readonly dealer: ReadonlyArray<ClientCard>;
+  readonly holeCardRevealed: boolean;
+  readonly hands: ReadonlyArray<HandView>;
+  readonly insurance: ReadonlyArray<InsuranceOffer>;
+  readonly departedSeats: ReadonlyArray<SeatNumber>;
+};
+
+export type YouView = {
+  readonly seat: SeatNumber;
+  readonly actions: ReadonlyArray<LegalAction>;
+};
+
+export type TableView = {
+  readonly rules: TableRules;
+  readonly phase: Phase;
+  readonly seats: Readonly<Partial<Record<SeatNumber, SeatView>>>;
+  readonly round: RoundView | null;
+  readonly shoe: {
+    readonly remaining: number;
+    readonly cutCardReached: boolean;
+  };
+  /** Null for a spectator. */
+  readonly you: YouView | null;
+};
+
+type ClientEventBody =
+  | Exclude<TableEventBody, { type: "cardDealt" }>
+  | {
+      type: "cardDealt";
+      to: CardTarget;
+      card: ClientCard;
+      faceDown: boolean;
+    };
+
+export type ClientEvent = Readonly<ClientEventBody & { seq: number }>;
+
+function dealerView(round: Round): ReadonlyArray<ClientCard> {
+  return round.dealer.map((card, index) =>
+    index === HOLE_CARD_INDEX && !round.holeCardRevealed ? HIDDEN_CARD : card,
+  );
+}
+
+function roundView(round: Round): RoundView {
+  return {
+    dealer: dealerView(round),
+    holeCardRevealed: round.holeCardRevealed,
+    hands: round.hands.map((hand) => ({
+      id: hand.id,
+      seat: hand.seat,
+      cards: hand.cards,
+      betCents: hand.betCents,
+      fromSplit: hand.fromSplit,
+      doubled: hand.doubled,
+      status: hand.status,
+      settlement: hand.settlement,
+    })),
+    insurance: round.insurance,
+    departedSeats: round.departedSeats,
+  };
+}
+
+function seatsView(state: TableState): TableView["seats"] {
+  const seats: Partial<Record<SeatNumber, SeatView>> = {};
+  for (const seat of SEAT_NUMBERS) {
+    const seatState = state.seats[seat];
+    if (seatState) {
+      seats[seat] = {
+        balanceCents: seatState.balanceCents,
+        betCents: seatState.betCents,
+        satOut: seatState.satOut,
+      };
+    }
+  }
+  return seats;
+}
+
+/** What one viewer sees: never the hole card before its reveal, nor the shoe's order. */
+export function viewFor(state: TableState, viewer: Viewer): TableView {
+  return {
+    rules: state.rules,
+    phase: state.phase,
+    seats: seatsView(state),
+    round: state.round && roundView(state.round),
+    shoe: {
+      remaining: state.shoe.cards.length - state.shoe.dealt,
+      cutCardReached: state.shoe.cutCardReached,
+    },
+    you:
+      viewer === "spectator"
+        ? null
+        : { seat: viewer, actions: legalActions(state, viewer) },
+  };
+}
+
+/** Hides a face-down card. Every other event is public as it is. */
+export function redactEvent(event: TableEvent): ClientEvent {
+  return event.type === "cardDealt" && event.faceDown
+    ? { ...event, card: HIDDEN_CARD }
+    : event;
+}

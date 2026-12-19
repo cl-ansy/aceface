@@ -40,7 +40,7 @@ export type TableEventBody =
   | { type: "betWithdrawn"; seat: SeatNumber; balanceCents: number }
   | { type: "satOut"; seat: SeatNumber; balanceCents: number }
   | { type: "betsLocked" }
-  | { type: "cardDealt"; to: CardTarget; card: CardName }
+  | { type: "cardDealt"; to: CardTarget; card: CardName; faceDown: boolean }
   | { type: "holeCardRevealed"; card: CardName }
   | {
       type: "insuranceOffered";

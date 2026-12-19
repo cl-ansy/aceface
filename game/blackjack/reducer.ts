@@ -19,7 +19,12 @@ import {
   applyInsurance,
   declineUnanswered,
 } from "./insurance.ts";
-import type { RejectReason, TableIntent } from "./intents.ts";
+import type {
+  PlayerActionType,
+  RejectReason,
+  SeatedAction,
+  TableIntent,
+} from "./intents.ts";
 import type { SeatNumber } from "./rules.ts";
 import {
   applyDouble,
@@ -86,6 +91,49 @@ export function rejection(
     case "split":
       return splitRejection(state, intent.seat);
   }
+}
+
+/** Every action but `bet`, which takes an amount the view's limits cover. */
+export type LegalAction = Exclude<PlayerActionType, "bet">;
+
+const LEGAL_ACTION_ORDER: ReadonlyArray<LegalAction> = [
+  "withdrawBet",
+  "sitOut",
+  "insurance",
+  "evenMoney",
+  "hit",
+  "stand",
+  "double",
+  "split",
+  "surrender",
+  "leave",
+];
+
+function seatedAction(type: LegalAction, seat: SeatNumber): SeatedAction {
+  switch (type) {
+    case "insurance":
+    case "evenMoney":
+      return { type, seat, take: true };
+    case "withdrawBet":
+    case "sitOut":
+    case "leave":
+    case "hit":
+    case "stand":
+    case "double":
+    case "split":
+    case "surrender":
+      return { type, seat };
+  }
+}
+
+/** The actions the reducer would accept from this seat now. */
+export function legalActions(
+  state: TableState,
+  seat: SeatNumber,
+): ReadonlyArray<LegalAction> {
+  return LEGAL_ACTION_ORDER.filter(
+    (type) => rejection(state, seatedAction(type, seat)) === null,
+  );
 }
 
 function applyTimer(context: Context, timer: TimerName): void {

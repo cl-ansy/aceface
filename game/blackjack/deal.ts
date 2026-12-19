@@ -4,6 +4,7 @@ import { isAce, isTenValue, isTwoCardTwentyOne } from "./hand.ts";
 import { openInsurance } from "./insurance.ts";
 import { peek } from "./peek.ts";
 import { drawCard } from "./shoe.ts";
+import { HOLE_CARD_INDEX } from "./state.ts";
 
 /** First cards in seat order, dealer up, second cards, dealer hole. */
 function nextDealTarget(round: DraftRound): DraftHand | "dealer" | null {
@@ -56,13 +57,19 @@ export function dealStep(context: Context): boolean {
   }
   if (target === "dealer") {
     round.dealer.push(card);
-    emit(context, { type: "cardDealt", to: "dealer", card });
+    emit(context, {
+      type: "cardDealt",
+      to: "dealer",
+      card,
+      faceDown: round.dealer.length - 1 === HOLE_CARD_INDEX,
+    });
   } else {
     target.cards.push(card);
     emit(context, {
       type: "cardDealt",
       to: { seat: target.seat, hand: target.id },
       card,
+      faceDown: false,
     });
   }
   return true;

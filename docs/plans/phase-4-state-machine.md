@@ -222,32 +222,32 @@ type TableState = {
 
 Every event carries `seq` and the fields below. A client rebuilds what it shows from the snapshot plus events alone: card placement from `cardDealt`, totals from the cards, bets and balances from the money fields, and results from `handSettled`. Phase 6's `displayedSeq` HUD depends on that. Money events carry the seat's balance after the event, so a client never recomputes one. For a seat that has left, `balanceCents` is `null` and only `creditCents` matters. `hand` is the stable `PlayerHand.id`.
 
-| Event              | Fields                                                                                       |
-| ------------------ | -------------------------------------------------------------------------------------------- |
-| `seatJoined`       | `seat`, `balanceCents`                                                                       |
-| `seatLeft`         | `seat`, `balanceCents`: the whole balance returned to the player's wallet as they leave      |
-| `seatReleased`     | `seat`, `balanceCents`: as for `seatLeft`                                                    |
-| `betPlaced`        | `seat`, `amountCents`, `balanceCents`, `deadlineAt` (set when this bet opened the window)    |
-| `betWithdrawn`     | `seat`, `balanceCents`                                                                       |
-| `satOut`           | `seat`, `balanceCents`                                                                       |
-| `betsLocked`       | none                                                                                         |
-| `cardDealt`        | `to` (`{ seat, hand }` or `"dealer"`), `card` (`"hidden"` for the hole card after redaction) |
-| `holeCardRevealed` | `card`                                                                                       |
-| `insuranceOffered` | `offers` (each `{ seat, kind: "insurance" \| "evenMoney" }`), `deadlineAt`                   |
-| `insuranceClosed`  | `taken` (each `{ seat, amountCents, balanceCents }`)                                         |
-| `dealerPeeked`     | `blackjack`                                                                                  |
-| `turnStarted`      | `seat`, `hand`, `deadlineAt`                                                                 |
-| `handSplit`        | `seat`, `hand`, `newHand`, `betCents`, `balanceCents`                                        |
-| `handDoubled`      | `seat`, `hand`, `betCents` (the doubled total), `balanceCents`                               |
-| `handSurrendered`  | `seat`, `hand`                                                                               |
-| `handStood`        | `seat`, `hand`                                                                               |
-| `handBusted`       | `seat`, `hand`                                                                               |
-| `handSettled`      | `seat`, `hand`, `result`, `netCents`, `creditCents` (stake plus winnings), `balanceCents`    |
-| `insuranceSettled` | `seat`, `netCents`, `creditCents`, `balanceCents`                                            |
-| `roundEnded`       | `summary`: dealer cards, and each hand's seat, cards, result and net, plus insurance by seat |
-| `cutCardReached`   | none                                                                                         |
-| `shuffleNeeded`    | none                                                                                         |
-| `shoeShuffled`     | `cardCount`                                                                                  |
+| Event              | Fields                                                                                                                                                            |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `seatJoined`       | `seat`, `balanceCents`                                                                                                                                            |
+| `seatLeft`         | `seat`, `balanceCents`: the whole balance returned to the player's wallet as they leave                                                                           |
+| `seatReleased`     | `seat`, `balanceCents`: as for `seatLeft`                                                                                                                         |
+| `betPlaced`        | `seat`, `amountCents`, `balanceCents`, `deadlineAt` (set when this bet opened the window)                                                                         |
+| `betWithdrawn`     | `seat`, `balanceCents`                                                                                                                                            |
+| `satOut`           | `seat`, `balanceCents`                                                                                                                                            |
+| `betsLocked`       | none                                                                                                                                                              |
+| `cardDealt`        | `to` (`{ seat, hand }` or `"dealer"`), `card` (`"hidden"` for the hole card after redaction), `faceDown` (true for the hole card, so the redactor needs no state) |
+| `holeCardRevealed` | `card`                                                                                                                                                            |
+| `insuranceOffered` | `offers` (each `{ seat, kind: "insurance" \| "evenMoney" }`), `deadlineAt`                                                                                        |
+| `insuranceClosed`  | `taken` (each `{ seat, amountCents, balanceCents }`)                                                                                                              |
+| `dealerPeeked`     | `blackjack`                                                                                                                                                       |
+| `turnStarted`      | `seat`, `hand`, `deadlineAt`                                                                                                                                      |
+| `handSplit`        | `seat`, `hand`, `newHand`, `betCents`, `balanceCents`                                                                                                             |
+| `handDoubled`      | `seat`, `hand`, `betCents` (the doubled total), `balanceCents`                                                                                                    |
+| `handSurrendered`  | `seat`, `hand`                                                                                                                                                    |
+| `handStood`        | `seat`, `hand`                                                                                                                                                    |
+| `handBusted`       | `seat`, `hand`                                                                                                                                                    |
+| `handSettled`      | `seat`, `hand`, `result`, `netCents`, `creditCents` (stake plus winnings), `balanceCents`                                                                         |
+| `insuranceSettled` | `seat`, `netCents`, `creditCents`, `balanceCents`                                                                                                                 |
+| `roundEnded`       | `summary`: dealer cards, and each hand's seat, cards, result and net, plus insurance by seat                                                                      |
+| `cutCardReached`   | none                                                                                                                                                              |
+| `shuffleNeeded`    | none                                                                                                                                                              |
+| `shoeShuffled`     | `cardCount`                                                                                                                                                       |
 
 `insuranceClosed` carries the insurance bets so balances stay rebuildable while `rules.md` section 13's "taking or declining insurance emits nothing" still holds.
 

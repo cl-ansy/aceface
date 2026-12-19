@@ -55,6 +55,7 @@ function dealToHand(context: Context, hand: DraftHand): void {
     type: "cardDealt",
     to: { seat: hand.seat, hand: hand.id },
     card,
+    faceDown: false,
   });
 }
 

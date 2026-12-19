@@ -2,9 +2,10 @@ import { emit } from "./draft.ts";
 import type { Context, DraftRound } from "./draft.ts";
 import { isTwoCardTwentyOne } from "./hand.ts";
 import { settleRound } from "./settlement.ts";
+import { HOLE_CARD_INDEX } from "./state.ts";
 
 export function revealHoleCard(context: Context, round: DraftRound): void {
-  const holeCard = round.dealer[1];
+  const holeCard = round.dealer[HOLE_CARD_INDEX];
   if (holeCard === undefined) {
     throw new Error("The dealer has no hole card");
   }

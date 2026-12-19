@@ -36,7 +36,7 @@ export function dealerStep(context: Context): boolean {
       return true;
     }
     round.dealer.push(card);
-    emit(context, { type: "cardDealt", to: "dealer", card });
+    emit(context, { type: "cardDealt", to: "dealer", card, faceDown: false });
     return true;
   }
   settleRound(context, round);

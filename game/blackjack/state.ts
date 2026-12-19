@@ -77,6 +77,9 @@ export type InsuranceOffer =
       readonly answer: InsuranceAnswer;
     };
 
+/** The dealer's second card, dealt face down. */
+export const HOLE_CARD_INDEX = 1;
+
 export type Round = {
   readonly dealer: Hand;
   readonly holeCardRevealed: boolean;
