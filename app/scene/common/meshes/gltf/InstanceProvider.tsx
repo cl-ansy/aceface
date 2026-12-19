@@ -2,7 +2,6 @@ import { useContext, useMemo, createContext } from "react";
 import type { CompressedTexture } from "three";
 import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { Merged } from "@react-three/drei";
-import { a } from "@react-spring/three";
 import type { MeshProps } from "@react-three/fiber";
 import { useThree } from "@react-three/fiber";
 import { suspend } from "suspend-react";
@@ -81,8 +80,8 @@ export function MeshInstance({
   }
 
   return (
-    <a.group {...props} dispose={null}>
+    <group {...props} dispose={null}>
       <Instance {...meshProps} />
-    </a.group>
+    </group>
   );
 }
