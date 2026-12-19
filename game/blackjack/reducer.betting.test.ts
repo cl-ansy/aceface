@@ -261,6 +261,16 @@ describe("withdrawBet", () => {
 
     expect(result).toEqual({ kind: "rejected", reason: "notAllowed" });
   });
+
+  it("refuses a withdraw on a waiting table as a bet that wasn't placed", () => {
+    const result = reduce(
+      seatedTable([1]),
+      { type: "withdrawBet", seat: 1 },
+      0,
+    );
+
+    expect(result).toEqual({ kind: "rejected", reason: "notAllowed" });
+  });
 });
 
 describe("sitOut", () => {
@@ -277,6 +287,12 @@ describe("sitOut", () => {
       balanceCents: START_BALANCE_CENTS,
       betCents: null,
     });
+  });
+
+  it("refuses to sit out on a waiting table with no window open", () => {
+    const result = reduce(seatedTable([1]), { type: "sitOut", seat: 1 }, 0);
+
+    expect(result).toEqual({ kind: "rejected", reason: "wrongPhase" });
   });
 });
 
