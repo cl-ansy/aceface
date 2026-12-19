@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { badgePlacement } from "@/scene/blackjack/badgePlacement";
 import { totalLabel } from "@/scene/blackjack/cardText";
 import { handRows } from "@/scene/blackjack/handRows";
+import { amountTagTone, badgeTone } from "@/scene/blackjack/handTones";
 import type { HandRow } from "@/scene/blackjack/handRows";
 import {
   amountAnchorKey,
@@ -42,16 +43,6 @@ const RESULT_LABELS: Readonly<Record<HandResult, string>> = {
   bust: "Bust",
   surrender: "Surrendered",
   evenMoney: "Even money",
-};
-
-const RESULT_TONES: Readonly<Record<HandResult, string>> = {
-  blackjack: "bg-positive text-positive-text",
-  win: "bg-positive text-positive-text",
-  evenMoney: "bg-positive text-positive-text",
-  push: "",
-  lose: "bg-negative text-negative-text",
-  bust: "bg-negative text-negative-text",
-  surrender: "bg-negative text-negative-text",
 };
 
 function faceUp(cards: ReadonlyArray<ClientCard>): ReadonlyArray<CardName> {
@@ -136,8 +127,6 @@ function HandBadge({
     row.result === null || RESULT_LABELS[row.result].toLowerCase() === total
       ? null
       : RESULT_LABELS[row.result];
-  // Once the hand settles its amount tag takes the result's color.
-  const decided = row.result !== null && row.netCents === null;
   return (
     <Badge
       anchor={anchor}
@@ -145,7 +134,7 @@ function HandBadge({
       isYours={isYours}
       className={cn(
         "font-bold",
-        row.result !== null && decided && RESULT_TONES[row.result],
+        badgeTone(row),
         row.isActing &&
           `bg-accent text-accent-text ring-accent ring-offset-surface ring-2
           ring-offset-2`,
@@ -176,17 +165,13 @@ function AmountTag({
   if (amount === null) {
     return null;
   }
-  const settledTone =
-    row.result === null ? "" : RESULT_TONES[row.result] || "bg-surface";
   return (
     <div
       ref={pin(anchor)}
       className={cn(
         `absolute top-0 left-0 rounded-full px-2 py-0.5 text-xs font-bold
         whitespace-nowrap`,
-        row.netCents === null
-          ? "bg-black/60 text-white"
-          : cn(settledTone, "text-text"),
+        amountTagTone(row),
       )}
     >
       {amount}
@@ -196,9 +181,10 @@ function AmountTag({
 
 /**
  * Each hand's total and result over its cards, and its bet or what it came
- * to past its chips, for every seat, and the dealer's total. Badges are plain DOM in the HUD layer, since drei's Html mounts a
- * React root per badge (see AGENTS.md), and each frame the demand frameloop
- * renders moves them with the camera.
+ * to past its chips, for every seat, and the dealer's total. Badges are
+ * plain DOM in the HUD layer, since drei's Html mounts a React root per
+ * badge (see AGENTS.md), and each frame the demand frameloop renders
+ * moves them with the camera.
  */
 export function HandBadges() {
   const view = useAtomValue(displayedViewAtom);
