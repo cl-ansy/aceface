@@ -1,0 +1,49 @@
+import type { SeatNumber } from "@game/blackjack/rules";
+import type { HandResult } from "@game/blackjack/state";
+import type { PublicView } from "@game/blackjack/project";
+import type { ClientCard } from "@game/blackjack/view";
+
+export type HandRow = {
+  /** The hand's id, the same in the round and its summary. */
+  readonly key: number;
+  readonly seat: SeatNumber;
+  readonly cards: ReadonlyArray<ClientCard>;
+  readonly isNatural: boolean;
+  /** Null once the round is over, when the result says what it came to. */
+  readonly betCents: number | null;
+  readonly result: HandResult | null;
+  readonly netCents: number | null;
+  /** The seat's player left mid-round, so the hand isn't a new player's. */
+  readonly departed: boolean;
+};
+
+/** Every hand on the table this round, or the last round's until the next deal. */
+export function handRows(view: PublicView): ReadonlyArray<HandRow> {
+  if (view.round) {
+    const { departedSeats } = view.round;
+    return view.round.hands.map((hand) => ({
+      key: hand.id,
+      seat: hand.seat,
+      cards: hand.cards,
+      isNatural: hand.status === "natural" || hand.status === "evenMoney",
+      betCents: hand.betCents,
+      result: hand.settlement?.result ?? null,
+      netCents: hand.settlement?.netCents ?? null,
+      departed: departedSeats.includes(hand.seat),
+    }));
+  }
+  if (!view.lastRound) {
+    return [];
+  }
+  const { departedSeats } = view.lastRound;
+  return view.lastRound.hands.map((hand) => ({
+    key: hand.hand,
+    seat: hand.seat,
+    cards: hand.cards,
+    isNatural: hand.natural,
+    betCents: null,
+    result: hand.result,
+    netCents: hand.netCents,
+    departed: departedSeats.includes(hand.seat),
+  }));
+}

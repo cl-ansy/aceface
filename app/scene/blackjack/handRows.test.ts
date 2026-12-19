@@ -6,7 +6,7 @@ import type { RoundSummary } from "@game/blackjack/state";
 import { HIDDEN_CARD, viewFor } from "@game/blackjack/view";
 import type { HandView, RoundView } from "@game/blackjack/view";
 
-import { yourRows } from "@/scene/blackjack/yourRows";
+import { handRows } from "@/scene/blackjack/handRows";
 
 const SEAT = 3;
 
@@ -65,27 +65,49 @@ const DEPARTED_LAST_ROUND: RoundSummary = {
 
 const emptyTableView = () => viewFor(createTable(createTableRules()), SEAT);
 
-describe("yourRows", () => {
+// Seat 5's 9-8 still in play beside seat 3's.
+const TWO_SEAT_ROUND: RoundView = {
+  ...DEPARTED_ROUND,
+  hands: [
+    DEPARTED_HAND,
+    { ...DEPARTED_HAND, id: 1, seat: 5, cards: ["H9", "S8"] },
+  ],
+  departedSeats: [],
+};
+
+describe("handRows", () => {
   it("labels a natural that pushed in the last round as a natural", () => {
     const view = {
       ...emptyTableView(),
       lastRound: PUSHED_NATURAL,
     };
 
-    const [row] = yourRows(view, SEAT);
+    const [row] = handRows(view);
 
     expect(row?.isNatural).toBe(true);
   });
 
-  it("leaves out a departed player's hands in this round", () => {
-    const view = { ...emptyTableView(), round: DEPARTED_ROUND };
+  it("includes every seat's hands", () => {
+    const view = { ...emptyTableView(), round: TWO_SEAT_ROUND };
 
-    expect(yourRows(view, SEAT)).toEqual([]);
+    expect(handRows(view).map(({ seat }) => seat)).toEqual([SEAT, 5]);
   });
 
-  it("leaves out a departed player's hands in the last round", () => {
+  it("marks a departed player's hands in this round", () => {
+    const view = { ...emptyTableView(), round: DEPARTED_ROUND };
+
+    expect(handRows(view).map(({ departed }) => departed)).toEqual([true]);
+  });
+
+  it("marks a departed player's hands in the last round", () => {
     const view = { ...emptyTableView(), lastRound: DEPARTED_LAST_ROUND };
 
-    expect(yourRows(view, SEAT)).toEqual([]);
+    expect(handRows(view).map(({ departed }) => departed)).toEqual([true]);
+  });
+
+  it("keys a hand by its id in the round and its summary alike", () => {
+    const view = { ...emptyTableView(), lastRound: DEPARTED_LAST_ROUND };
+
+    expect(handRows(view).map(({ key }) => key)).toEqual([DEPARTED_HAND.id]);
   });
 });

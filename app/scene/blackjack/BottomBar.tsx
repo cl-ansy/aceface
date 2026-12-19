@@ -1,10 +1,7 @@
 import { useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
-import { isTwoCardTwentyOne } from "@game/blackjack/hand";
 import type { Phase } from "@game/blackjack/state";
-import { HIDDEN_CARD } from "@game/blackjack/view";
-import type { ClientCard } from "@game/blackjack/view";
 
 import { Button } from "@/components/ui/Button";
 import { formatAmount } from "@/lib/currency";
@@ -19,10 +16,7 @@ import {
   offerFor,
 } from "@/scene/blackjack/actions/actionSlots";
 import { BetControls } from "@/scene/blackjack/BetControls";
-import { cardLabel, totalLabel } from "@/scene/blackjack/cardText";
-import { yourRows } from "@/scene/blackjack/yourRows";
 import {
-  dealerCardsAtom,
   displayedViewAtom,
   legalActionsAtom,
   sendIntentAtom,
@@ -40,38 +34,6 @@ const PHASE_LABELS: Readonly<Record<Phase, string>> = {
 
 const OPEN_FOR_BETS: ReadonlySet<Phase> = new Set(["waiting", "betting"]);
 const WITHDRAW_KEY = "W";
-
-function Cards({
-  cards,
-  isNatural,
-}: {
-  cards: ReadonlyArray<ClientCard>;
-  isNatural: boolean;
-}) {
-  return (
-    <>
-      <span>{cards.map(cardLabel).join(" ")}</span>
-      <span className="font-bold">{totalLabel(cards, isNatural)}</span>
-    </>
-  );
-}
-
-function Row({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="grid grid-cols-[4rem_1fr] items-baseline gap-3">
-      <span className="font-bold">{label}</span>
-      <span className="flex flex-wrap items-baseline gap-3 text-lg">
-        {children}
-      </span>
-    </div>
-  );
-}
 
 /** Your bet while betting is open: Withdraw takes it back. */
 function PlacedBet({
@@ -104,7 +66,6 @@ function PlacedBet({
 export function BottomBar() {
   const view = useAtomValue(displayedViewAtom);
   const you = useAtomValue(youAtom);
-  const dealerCards = useAtomValue(dealerCardsAtom);
   const actions = useAtomValue(legalActionsAtom) ?? [];
   const sendIntent = useSetAtom(sendIntentAtom);
   // Held here rather than in BetControls, which unmounts during a round,
@@ -117,11 +78,6 @@ export function BottomBar() {
   const betCents = seat?.betCents ?? null;
   const isBetting = OPEN_FOR_BETS.has(view.phase);
   const offer = offerFor(actions);
-  const rows = yourRows(view, you.seat);
-  const dealerIsNatural =
-    dealerCards !== null &&
-    !dealerCards.includes(HIDDEN_CARD) &&
-    isTwoCardTwentyOne(dealerCards.filter((card) => card !== HIDDEN_CARD));
 
   function controls() {
     if (!view) {
@@ -170,26 +126,8 @@ export function BottomBar() {
           pointer-events-auto flex w-full flex-col gap-3 p-4 sm:w-auto
           sm:flex-row sm:items-end sm:gap-6"
       >
-        <div className="flex flex-col gap-2 sm:w-52 sm:shrink-0">
+        <div className="flex flex-col gap-2 sm:w-40 sm:shrink-0">
           <div className="text-lg font-bold">{title()}</div>
-          {dealerCards && dealerCards.length > 0 && (
-            <Row label="Dealer">
-              <Cards cards={dealerCards} isNatural={dealerIsNatural} />
-            </Row>
-          )}
-          {rows.map((row) => (
-            <Row key={row.key} label="You">
-              <Cards cards={row.cards} isNatural={row.isNatural} />
-              {row.betCents !== null && (
-                <span>bet {formatAmount(row.betCents)}</span>
-              )}
-              {row.result !== null && row.netCents !== null && (
-                <span className="font-bold">
-                  {row.result} {formatAmount(row.netCents)}
-                </span>
-              )}
-            </Row>
-          ))}
           {actions.includes("sitOut") && (
             <Button
               variant="link"

@@ -49,6 +49,15 @@ export type PieceTarget = {
   readonly layer: number;
 };
 
+/** A hand's badge, by the hand's id, or the dealer's. */
+export type AnchorKey = `hand:${number}` | "dealer";
+
+export type Anchor = {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+};
+
 /** The share of a card's width each card in a hand shows of the one under it, its corner index. */
 const CARD_FAN_SHARE = 0.2;
 /** The share of a card's width each dealer card shows of the one under it, enough to read in full. */
@@ -113,6 +122,12 @@ const RACK_FLOAT: ReadonlyArray<{
 /** Standing on edge across a trough, faces toward the dealer and the players. */
 const ON_EDGE_ROLL = -Math.PI / 2;
 const ACROSS_TROUGH_YAW = -Math.PI / 2;
+// A badge clears its cards' far end, toward the dealer, and the dealer's
+// clears the near end of the dealer's cards, toward the players.
+const BADGE_CLEARANCE = 0.4;
+const BADGE_LOCAL_Z = -(CARD_LENGTH / 2 + BADGE_CLEARANCE);
+const DEALER_BADGE_Z = DEALER_ROW.z + CARD_LENGTH / 2 + BADGE_CLEARANCE;
+const BADGE_Y = TABLE_HEIGHT + 0.05;
 
 const SHOE_YAW = (10 * Math.PI) / 180;
 /** The shoe's next card, face down at the dealer's left. */
@@ -515,6 +530,35 @@ export function chipLayout(
     }
   }
   return targets;
+}
+
+export function handAnchorKey(hand: number): AnchorKey {
+  return `hand:${hand}`;
+}
+
+/**
+ * Where each hand's badge floats, and the dealer's: on the hand's spot, past
+ * its cards, so a split hand's badge moves with it. Keys are hand ids, which
+ * stay the same from the round to its summary.
+ */
+export function handAnchors(view: PublicView): ReadonlyMap<AnchorKey, Anchor> {
+  const anchors = new Map<AnchorKey, Anchor>();
+  if (dealerCards(view).length > 0) {
+    anchors.set("dealer", { x: DEALER_ROW.x, y: BADGE_Y, z: DEALER_BADGE_Z });
+  }
+  const bySeat = Map.groupBy(seatHands(view), (hand) => hand.seat);
+  for (const [seat, hands] of bySeat) {
+    const frame = seatFrame(seat);
+    hands.forEach((hand, handPlace) => {
+      const { x, z } = inFrame(
+        frame,
+        handSpotX(handPlace, hands.length),
+        BADGE_LOCAL_Z,
+      );
+      anchors.set(handAnchorKey(hand.id), { x, y: BADGE_Y, z });
+    });
+  }
+  return anchors;
 }
 
 /** Every card and chip on the table for this view. */

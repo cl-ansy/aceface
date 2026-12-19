@@ -19,6 +19,7 @@ import type { CardKey, PieceTarget } from "@/scene/blackjack/layout";
 import {
   cardLayout,
   chipLayout,
+  handAnchors,
   rackFloat,
   trayPose,
 } from "@/scene/blackjack/layout";
@@ -486,5 +487,77 @@ describe("the purse", () => {
     expect(
       [...chipLayout(broke).keys()].some((key) => key.startsWith("purse:3:")),
     ).toBe(false);
+  });
+});
+
+describe("handAnchors", () => {
+  it("gives each hand and the dealer one anchor", () => {
+    const view = viewWith({
+      hands: [
+        ...SEAT_NUMBERS.map((seat) => hand(seat - 1, seat, ["H2", "S3"])),
+        hand(7, 4, ["D4", "C5"]),
+      ],
+    });
+
+    const keys = [...handAnchors(view).keys()].toSorted();
+
+    expect(keys).toEqual(
+      [
+        "dealer",
+        ...[0, 1, 2, 3, 4, 5, 6, 7].map((id) => `hand:${id}`),
+      ].toSorted(),
+    );
+  });
+
+  it("keeps split hands' anchors at one seat a hand apart", () => {
+    const view = viewWith({
+      hands: [
+        hand(0, 4, ["H8", "S3"]),
+        hand(1, 4, ["D8", "C5"]),
+        hand(2, 4, ["S8", "C9"]),
+      ],
+    });
+    const anchors = handAnchors(view);
+    const points = [0, 1, 2].map((id) => anchors.get(`hand:${id}`));
+
+    const gaps = points.slice(1).map((point, index) => {
+      const before = points[index];
+      if (!point || !before) {
+        throw new Error("Missing anchor");
+      }
+      return Math.hypot(point.x - before.x, point.z - before.z);
+    });
+
+    expect(Math.min(...gaps)).toBeGreaterThan(CARD_WIDTH);
+  });
+
+  it("keeps a hand's anchor from its round to the round's summary", () => {
+    const round = viewWith({ hands: [hand(5, 2, ["H9", "S8"])] });
+    const summary: RoundSummary = {
+      dealer: ["S9", "C7"],
+      hands: [
+        {
+          seat: 2,
+          hand: 5,
+          cards: ["H9", "S8"],
+          natural: false,
+          result: "win",
+          netCents: 1000,
+        },
+      ],
+      insurance: [],
+      departedSeats: [],
+    };
+    const over: PublicView = { ...round, round: null, lastRound: summary };
+
+    expect(handAnchors(over).get("hand:5")).toEqual(
+      handAnchors(round).get("hand:5"),
+    );
+  });
+
+  it("leaves the dealer out before any card is dealt", () => {
+    const view = viewWith({ dealer: [] });
+
+    expect(handAnchors(view).has("dealer")).toBe(false);
   });
 });
