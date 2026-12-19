@@ -10,6 +10,12 @@ export const SLIDE_MS = 300;
 export const COLLECT_MS = 500;
 /** Between two cards leaving for the discard. */
 export const COLLECT_STAGGER_MS = 40;
+/** The hole card's half turn, face down to face up. */
+export const FLIP_MS = 350;
+/** The hole card rising off the felt before its turn. */
+export const FLIP_LIFT_MS = 120;
+/** The hole card settling back onto the felt after its turn. */
+export const FLIP_SETTLE_MS = 150;
 /** The pause on dealerPeeked. */
 export const PEEK_HOLD_MS = 500;
 /** Queued time from earlier updates before a flush. */

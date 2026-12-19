@@ -1,9 +1,15 @@
 import type { ClientEvent } from "@game/blackjack/view";
 
 import type { CardKey, CardTarget } from "@/scene/blackjack/layout";
-import { DISCARD_POSE, handCardKey, SHOE_POSE } from "@/scene/blackjack/layout";
+import {
+  dealerCardKey,
+  DISCARD_POSE,
+  handCardKey,
+  SHOE_POSE,
+} from "@/scene/blackjack/layout";
 import type { Pose } from "@/scene/blackjack/pose";
 import type { LayerChange, Segment } from "@/scene/blackjack/timeline/tracks";
+import { CARD_WIDTH } from "@/scene/common/meshes/cards";
 import {
   easeInOutCubic,
   easeOutCubic,
@@ -13,6 +19,9 @@ import {
   COLLECT_MS,
   COLLECT_STAGGER_MS,
   DEAL_MS,
+  FLIP_LIFT_MS,
+  FLIP_MS,
+  FLIP_SETTLE_MS,
   PEEK_HOLD_MS,
   SLIDE_MS,
 } from "@/scene/blackjack/timeline/timing";
@@ -21,6 +30,12 @@ import {
 const DEAL_LIFT = 0.5;
 /** The share of a deal spent rising off the shoe. */
 const DEAL_LIFT_SHARE = 0.3;
+/**
+ * Edge-on, a turning card reaches half its width below its centre, so it
+ * rises a little more than that to clear the felt and the upcard it overlaps.
+ */
+const FLIP_LIFT = CARD_WIDTH / 2 + 0.05;
+const HOLE_CARD = dealerCardKey(1);
 
 type MoveBase = {
   readonly key: CardKey;
@@ -58,6 +73,21 @@ function dealPath(target: Pose): (from: Pose) => ReadonlyArray<Segment> {
       easing: easeInOutCubic,
     },
   ];
+}
+
+function flipPath(target: Pose): (from: Pose) => ReadonlyArray<Segment> {
+  return (from) => {
+    const lifted = { ...from, y: from.y + FLIP_LIFT };
+    return [
+      { to: lifted, durationMs: FLIP_LIFT_MS, easing: easeOutCubic },
+      {
+        to: { ...lifted, roll: target.roll },
+        durationMs: FLIP_MS,
+        easing: easeInOutCubic,
+      },
+      { to: target, durationMs: FLIP_SETTLE_MS, easing: easeInOutCubic },
+    ];
+  };
 }
 
 function slidePath(target: Pose): () => ReadonlyArray<Segment> {
@@ -121,6 +151,18 @@ function slideMove(key: CardKey, from: CardTarget, to: CardTarget): CardMove {
   };
 }
 
+/** The face shows from the middle of the half turn, while the card is edge-on. */
+function flipMove(key: CardKey, to: CardTarget): CardMove {
+  return {
+    key,
+    kind: "move",
+    delayMs: 0,
+    path: flipPath(to.pose),
+    layer: to.layer,
+    layerChange: { layer: to.layer, atMs: FLIP_LIFT_MS + FLIP_MS / 2 },
+  };
+}
+
 function leaveMove(key: CardKey, target: CardTarget, order: number): CardMove {
   const isShoe = key === "shoe";
   return {
@@ -135,7 +177,8 @@ function leaveMove(key: CardKey, target: CardTarget, order: number): CardMove {
 
 /**
  * How the table gets from where its cards rest to the next layout: new cards
- * come from the shoe, cards that leave go to the discard, and the rest slide.
+ * come from the shoe, cards that leave go to the discard, the hole card
+ * flips when it's revealed, and the rest slide.
  * The event decides how things move, never where they end up.
  */
 export function choreograph(
@@ -148,6 +191,8 @@ export function choreograph(
     const resting = current.get(key);
     if (resting === undefined) {
       moves.push(enterMove(key, target));
+    } else if (event.type === "holeCardRevealed" && key === HOLE_CARD) {
+      moves.push(flipMove(key, target));
     } else if (!isSameTarget(resting, target)) {
       moves.push(slideMove(key, resting, target));
     }
