@@ -13,6 +13,7 @@ import {
   betToPlace,
   clampBetCents,
 } from "@/scene/blackjack/betAmount";
+import { CHIP_FACES } from "@/scene/blackjack/chipFace";
 import { CHIP_DENOMINATIONS } from "@/scene/blackjack/chips";
 import { BET_KEY } from "@/scene/blackjack/shortcuts";
 import { latestBalanceCentsAtom, sendIntentAtom } from "@/state/blackjackAtoms";
@@ -60,7 +61,11 @@ export function BetControls({
               variant="neutral"
               size="icon"
               aria-label={`Add ${credits}`}
-              className="size-11 rounded-full"
+              className="size-11 rounded-full text-base"
+              style={{
+                backgroundColor: CHIP_FACES[credits].fill,
+                color: CHIP_FACES[credits].text,
+              }}
               disabled={next === amountCents}
               onClick={() => onAmountCents(next)}
             >
