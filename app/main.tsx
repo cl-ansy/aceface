@@ -15,6 +15,7 @@ import { bindMotionPreferences } from "@/scene/blackjack/timeline/motionPreferen
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 
 const ROOT_ELEMENT_ID = "root";
+const REPLAY_PARAM = "replay";
 
 const rootElement = document.getElementById(ROOT_ELEMENT_ID);
 if (!rootElement) {
@@ -22,7 +23,16 @@ if (!rootElement) {
 }
 
 const timeline = createTimeline({ onWake: () => invalidate() });
-bindTableConnection(atomStore, createTableConnection(), timeline);
+if (
+  import.meta.env.DEV &&
+  new URLSearchParams(window.location.search).has(REPLAY_PARAM)
+) {
+  void import("@/dev/startReplay").then(({ startReplay }) => {
+    startReplay(atomStore, timeline);
+  });
+} else {
+  bindTableConnection(atomStore, createTableConnection(), timeline);
+}
 bindMotionPreferences(timeline, window);
 
 createRoot(rootElement).render(
