@@ -9,7 +9,7 @@ export default function TableCamera(
       makeDefault
       // position={[0, 26, 11.5]}
       fov={50}
-      near={0.01}
+      near={0.5}
       far={100}
       {...props}
     />

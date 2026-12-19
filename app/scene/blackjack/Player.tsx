@@ -2,6 +2,7 @@ import { memo } from "react";
 import { useAtomValue } from "jotai";
 
 import type { SeatNumber } from "@game/blackjack/rules";
+import type { CardName } from "@game/cards";
 
 import CardMesh from "@/scene/common/meshes/CardMesh";
 import { getCardSpring } from "@/lib/animations";
@@ -17,7 +18,7 @@ function Card({
   seat,
 }: {
   index: number;
-  name: string;
+  name: CardName;
   seat: number;
 }) {
   const spring = getCardSpring(index + 1, seat);

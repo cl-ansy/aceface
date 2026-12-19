@@ -17,7 +17,7 @@ Claims are marked **checked** (with what was read or run) or **unchecked**. Chec
 - three leaves compressed textures unflipped: `CompressedTexture` sets `flipY = false` (**checked**, `CompressedTexture.js`). `RoundedBoxFlat` maps `v = 0.5 + y / h`, so v = 1 is the top of the card (**checked**, `RoundedBoxFlat.ts:79`). A KTX2 face encoded from an upright image renders mirrored top to bottom. glTF textures already follow three's `flipY = false` convention, so this only affects the standalone card files.
 - drei's `Merged` passes the same props to every `Instances` it creates (**checked**, `Instances.js`), so a shadow prop on `Merged` applies to the table, the stool and the cards alike. Today only `InstanceProvider` loads the GLB, and `TableMesh` renders the table through `MeshInstance` from its context (**checked**).
 - `TableControls`' effect already has an empty dependency array, fixed in phase 1 commit `e12ce49` (**checked**, `git log -L`). The rest of the roadmap's list still holds. drei's `CameraControls` calls `controls.update(delta)` in its own `useFrame` and calls `invalidate()` on `update`, `control`, `transitionstart` and `wake` (**checked**, drei source), so `TableControls` repeats both, and its cleanup's `removeAllEventListeners()` strips drei's listeners too. The target is `(0, -1, -4)`, below the felt at 9.5, and `TableCamera` has `near={0.01}` (**checked**).
-- The tykryk sheets are 3509x2484 (two are 3508x2483), each with 8 cards in a 4x2 grid. Each card is 740x1035 or 740x1036 px, with columns at x = 140, 943, 1747 and 2559 on every sheet measured. Rows sit at y = 131 and 1286 on `6-A`, 132 and 1280 on `2-3`, 139 and 1289 on `K-Joker` (**checked**, ImageMagick connected components on those three). On all seven sheets the columns run diamonds, clubs, hearts, spades, and the top row is the first rank in the file name, except `6-A`, whose ace is on top. `9-10` holds the tens, and the joker is alone on the bottom row of `K-Joker` (**checked**, a contact sheet of all seven). Cards are 0.715 wide to tall, against 0.714 for a real 63.5 x 88.9 mm card. The outline's corner radius is about 30 px, 4% of the card's width (**checked**, first dark pixel along the top and left edges of one card).
+- The tykryk sheets are 3509x2484 (two are 3508x2483), each with 8 cards in a 4x2 grid. Each card is 740x1035 or 740x1036 px, with columns at x = 140, 943, 1747 and 2559 on every sheet measured. Rows sit at y = 131 and 1286 on `6-A`, 132 and 1280 on `2-3`, 139 and 1289 on `K-Joker` (**checked**, ImageMagick connected components on those three). On all seven sheets the columns run diamonds, clubs, hearts, spades, and the top row is the first rank in the file name, except `6-A`, whose ace is on top. `9-10` holds the tens, and the joker is alone on the bottom row of `K-Joker` (**checked**, a contact sheet of all seven). Cards are 0.715 wide to tall, against 0.714 for a real 63.5 x 88.9 mm card. The outline's outer corner radius is 62 px on a card cropped with its outline, 750 px wide: the 740 px interior plus the 5 px outline on each side (**checked** in commit A1, fitted to where the curve meets the straight edges). It replaces a first read of about 30 px, from the first dark pixel along two edges.
 - `back_1.jpg` is a 2048x2048 tiling pattern, not a card-shaped back (**checked**, by eye).
 - The legacy table GLB in `aceface-assets` has the same UV layout as the 4096 maps: its base color is the source downscaled to 1080, with 0.4% RMSE between them (**checked**, `magick compare`). Its table is 3849 vertices, under a node with no transform, with positions from -10.85 to 10.85 in x, 0 to 9.63 in y and -6.30 to 6.36 in z (**checked**, its JSON chunk).
 - The felt print lives only in the base color map. The normal map shows only the felt weave there (**checked**, crops of both). "Dealer must draw to 16, and stand on all 17's" is the one black print on the felt; "Blackjack pays 3 to 2" is red, "Insurance pays 2 to 1" yellow, "Pays 2 to 1" white (**checked** by eye on one half; confirm the other half in commit A4).
@@ -72,6 +72,7 @@ Every `aceface-assets` commit's Verify includes `pnpm test`, and every `aceface`
   - KTX2 through the CLI package's `toktx` transform: `mode: "uastc"` with `slots: /baseColor|normal/`, then `mode: "etc1s"` for the ORM map. No geometry compression here: A5 runs `meshopt()` last, on the merged file.
 - Preview the felt without the app: decode the base color KTX2 back to PNG and look at the felt print at about the size the default camera shows it. If the print isn't legible at 2048, stop and report it. Going to 4096 is the owner's license call.
 - Verify: `gltf-transform validate` passes. `gltf-transform inspect` shows one material, KTX2 textures at 2048 and no specular or IOR extension.
+- As built: a later commit makes the seven cup holders, the table's only metal, matte black rubber (`scripts/cup-holders.ts`), blending each texel toward rubber by its metalness so the edges meet the wood. As chrome they rendered black with no environment to reflect and showed the ETC1S map's blocks. Removing them would have left seven holes through the rail.
 
 ### Commit A4: Felt without the dealer rule
 
@@ -108,6 +109,7 @@ Every `aceface-assets` commit's Verify includes `pnpm test`, and every `aceface`
 - `InstanceProvider` builds the 52 face meshes and a `Back` mesh (back on both sides) and adds them to the `Merged` map. drei's `Instances` handles a mesh with an array of materials (**checked**, `Instances.js`). The keys come from `DECK`, so the `H1` to `HA` mapping goes. `ShoeMesh` uses `Back` instead of `Joker`, and `CardMesh` drops `scale-y={2}` because the geometry is closed.
 - Test: every name in `DECK`, plus `Back`, has a file in `public/assets/cards/`.
 - Verify: `pnpm verify` passes. In `pnpm dev`, Hit deals `S3` with its new face, and a dealt `S7` reads upright, with the 7's middle pip in the upper half, as in its PNG. The shoe shows the back, the network panel shows no request to `jsdelivr.net`, and the console has no "Multiple active KTX2 loaders" warning.
+- As built: the corner radius is 0.065, not 0.032. The card build fits the outline's outer corner at 62 px on the 750 px crop (`CORNER_RADIUS_PX` in `scripts/card-layout.ts`), and 62/750 of the card's 0.79 width is 0.065.
 
 ### Commit 2: The new GLB
 
@@ -127,12 +129,14 @@ Every `aceface-assets` commit's Verify includes `pnpm test`, and every `aceface`
 - `Stools` renders the `BarStool` mesh from `useTableModel()` as one drei `Instances` with an `Instance` per box: one draw call for seven, outside `Merged`. Each `Instance` sits in a group placed and turned for its box, and takes the stool node's position, quaternion and scale itself, so the dequantization applies inside the box's placement.
 - Test: seats run from the dealer's left to right (x falls from seat 1 to seat 7).
 - Verify: `pnpm verify` passes, and seven stools line up with the seven boxes from the default camera and from above.
+- As built: the stools sit behind the seven cup holders instead. The boxes sit within 48 degrees either side of the dealer, and seven stools 5.1 wide behind them overlapped. Each stool sits out from the rail's centre, `(0, -4.45)`, through its seat's cup holder, at the distance the pack's own scene puts its stool (14.68), facing the table. The box centres came from sampling the felt's base color through the mesh's UVs, not from an `onClick`.
 
 ### Commit 4: Camera and controls
 
 - `TableControls` keeps drei's `CameraControls` and drops everything drei already does: its own listeners, its `useFrame` update, and `removeAllEventListeners()`. Mouse buttons go in as a prop. One mount effect calls `setLookAt(0, 20, 4, 0, 9.5, 0, false)`. That's today's view direction with the pivot moved onto the felt: the ray from `(0, 20, 4)` through `(0, -1, -4)` crosses y = 9.5 at z = 0 (**computed**).
 - `TableCamera` gets `near={0.5}`. `minDistance` is 15, so nothing gets close enough to clip.
 - Verify: `pnpm verify` passes. Dolly and right-drag pan around the felt centre, a re-render doesn't move the camera, and cards stacked 0.01 apart don't z-fight.
+- As built: a mount effect alone opened the page on the old view until the first wheel event. drei's `CameraControls` builds a new controls instance once `TableCamera` becomes the default camera, after a mount effect has run, so the effect is keyed on `camera`. It also calls `invalidate()`, since `setLookAt` dispatches no event for the demand frameloop. `minDistance` is 10 and `maxDistance` 50.
 
 ### Commit 5: Lighting, shadows and a floor
 
@@ -142,6 +146,14 @@ Every `aceface-assets` commit's Verify includes `pnpm test`, and every `aceface`
 - `ContactShadows` on a plane just above `TABLE_HEIGHT`, sized to the felt, for the cards, which are too thin for the shadow map to show.
 - Remove `Ground` and the `Grid` import from `Canvas.tsx`, and the old straight-down light.
 - Verify: `pnpm verify` passes. The scene is lit on first load with no interaction, the table shows the stools' and rail's shadows where they fall, the floor shows the stools', and dealt cards have no dark speckles. A performance trace shows no frames while idle, so the demand frameloop still sleeps. The commit body records frame time during a deal, before and after.
+- As built: the shadow camera is a square ±22, not ±13 by ±9. The stools sit 14.68 out from the rail's centre, so their shadows fall past ±13.
+- As built, no contact shadows. drei's `ContactShadows` (9.105.4) blurs with a plane at y = 0, which sits behind its shadow camera at table height, so it draws nothing there. A felt-height version worked, but the owner judged a shadow under a card lying flat on the felt wrong for a casino's overhead light, so cards cast none for now. A card in the air may still cast one in a later phase.
+- Also as built:
+  - Khronos PBR Neutral tone mapping replaces ACES Filmic, which lifted the cards' red pips above the paper's brightness.
+  - Cards are matte, at roughness 0.85.
+  - Every texture gets the GPU's full anisotropic filtering, and `dpr` goes up to 2.
+  - Frustum culling is off on the card `Merged`. three computes an instanced mesh's bounding sphere once, before any card is dealt, so cards vanished when the origin left the view.
+  - The scene background matches the floor.
 
 ### Commit 6: Docs sweep
 
@@ -152,7 +164,7 @@ Every `aceface-assets` commit's Verify includes `pnpm test`, and every `aceface`
 ## Decisions
 
 - **Cards leave the GLB now, as one KTX2 file per card.** Phase 6 picks a texture array or an atlas, and both build from the upright per-card PNGs. Rendering the KTX2 files through `Merged` in the meantime keeps `MeshInstance` and `CardMesh` unchanged, and phase 6 replaces that path without touching the GLB again. The cost is 53 card materials until then, each with a small texture.
-- **256x360 per card.** At the closest zoom (`minDistance` 15, 50 degree field of view) the view is about 14 units tall. A 1080 px window at `dpr` 1.5 gives about 116 device pixels per unit, so a 0.79-unit card is at most about 92 px wide (**computed**). 256 leaves headroom, and the 53 cards take about 6.5 MB of GPU memory as UASTC (1 byte per pixel with mips) against about 170 MB today. The size is one constant in the build script if phase 6 wants more.
+- **256x360 per card.** At the closest zoom (`minDistance` 10, 50 degree field of view) the view is about 9.3 units tall. A 1000 px window at `dpr` 2 gives about 215 device pixels per unit, so a 1.1-unit card is at most about 240 px tall (**computed**). 360 leaves headroom, and the 53 cards take about 6.5 MB of GPU memory as UASTC (1 byte per pixel with mips) against about 170 MB today. The size is one constant in the build script if phase 6 wants more.
 - **Flip the card images before encoding, not the UVs.** `RoundedBoxFlat`'s UVs are what phase 6's card layer uses too, and every KTX2 path in three has `flipY = false`, so storing the files bottom-up fixes it once for both phases.
 - **Table maps at 2048, not 4096.** This repo is public, and a 4096 map is close to the purchased original, whose Royalty Free license forbids re-uploading the files. 2048 is a quarter of the pixels in a compressed format. If the felt print isn't legible at 2048, that goes to the owner.
 - **`ktx`, not `toktx`.** gltf-transform 4.5.1 calls `ktx` and needs 4.4.0 or later, and `toktx` is deprecated. The roadmap's mention of `toktx` predates that.
@@ -179,5 +191,5 @@ The roadmap now has one box for phase 5. This maps the scope it summarizes to co
 | Bar stool and chips                                              | A5, 2, 3 (chips ship in phase 6) |
 | Pipeline scripted with gltf-transform and KTX-Software           | A1 to A6                         |
 | `TableControls` fixes and `near`                                 | 4                                |
-| Image-based lighting, key light with shadows, contact shadows    | 5                                |
+| Image-based lighting, key light with shadows, contact shadows    | 5 (no contact shadows)           |
 | Remove the debug `Ground` grid                                   | 5                                |

@@ -1,57 +1,45 @@
 import { useEffect, useRef } from "react";
 import type { ComponentProps } from "react";
-import { invalidate, useFrame, useThree } from "@react-three/fiber";
+import { invalidate, useThree } from "@react-three/fiber";
 import { CameraControls } from "@react-three/drei";
 import CameraControlsPrimitive from "camera-controls";
+
+import { TABLE_HEIGHT } from "@/lib/constants";
+
+const START_POSITION = [0, 20, 4] as const;
+// The felt centre, on the same line of sight as START_POSITION.
+const START_TARGET = [0, TABLE_HEIGHT, 0] as const;
+// Below START_POSITION's 11.2 from the target, so the start view isn't clamped.
+const MIN_DISTANCE = 10;
+const MAX_DISTANCE = 50;
+const MOUSE_BUTTONS = {
+  left: CameraControlsPrimitive.ACTION.NONE,
+  right: CameraControlsPrimitive.ACTION.TRUCK,
+  wheel: CameraControlsPrimitive.ACTION.DOLLY,
+  middle: CameraControlsPrimitive.ACTION.DOLLY,
+};
 
 export default function TableControls(
   props: ComponentProps<typeof CameraControls>,
 ) {
   const ref = useRef<CameraControlsPrimitive>(null);
-
   const camera = useThree((state) => state.camera);
 
+  // drei builds new controls when TableCamera becomes the default camera,
+  // after this component's first effects have run, so the start view is set
+  // again for each camera. setLookAt fires no event, so nothing else would
+  // ask the demand frameloop for a frame.
   useEffect(() => {
-    const currentCam = ref.current;
-
-    // currentCam?.setPosition(0, 26, 9.5);
-    // currentCam?.lookInDirectionOf(0, -9.5, -1);
-    // currentCam?.setOrbitPoint(0, 9.5, 1);
-
-    void currentCam?.setPosition(0, 20, 4);
-    void currentCam?.setTarget(0, -1, -4);
-
-    if (currentCam) {
-      currentCam.mouseButtons = {
-        left: CameraControlsPrimitive.ACTION.NONE,
-        right: CameraControlsPrimitive.ACTION.TRUCK,
-        wheel: CameraControlsPrimitive.ACTION.DOLLY,
-        middle: CameraControlsPrimitive.ACTION.DOLLY,
-      };
-    }
-
-    const update = () => invalidate();
-    currentCam?.addEventListener("controlstart", update);
-    currentCam?.addEventListener("control", update);
-    currentCam?.addEventListener("controlend", update);
-    currentCam?.addEventListener("transitionstart", update);
-    currentCam?.addEventListener("update", update);
-    currentCam?.addEventListener("wake", update);
-    currentCam?.addEventListener("rest", update);
-
-    return () => {
-      currentCam?.removeAllEventListeners();
-    };
-  }, []);
-
-  useFrame((_, delta) => ref.current?.update(delta));
+    void ref.current?.setLookAt(...START_POSITION, ...START_TARGET, false);
+    invalidate();
+  }, [camera]);
 
   return (
     <CameraControls
       ref={ref}
-      camera={camera}
-      minDistance={15}
-      maxDistance={50}
+      minDistance={MIN_DISTANCE}
+      maxDistance={MAX_DISTANCE}
+      mouseButtons={MOUSE_BUTTONS}
       {...props}
     />
   );

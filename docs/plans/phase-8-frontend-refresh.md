@@ -230,7 +230,7 @@ Every `aceface-assets` commit's Verify includes `pnpm test`.
 - `FeltLogo.tsx`: a plane just above the felt at the table's centre line, between the dealer's row and the insurance line, with `felt-logo.ktx2` through phase 5's shared KTX2 loader, `transparent`, `depthWrite: false`, a polygon offset so it doesn't z-fight the felt, and `receiveShadow`. Its size and place are constants in `app/lib/table.ts`, tuned by eye.
 - The floor plane from phase 5 takes `floor.ktx2` with `RepeatWrapping` and a repeat from `FLOOR_TILE_SIZE`.
 - Tests: none new. Phase 5's and 6's GLB and card tests cover the card file.
-- Verify: `pnpm verify`. In `pnpm dev`, a face-down hole card shows the new back, the logo reads the right way round from the player's side, the logo sits under the cards and the `ContactShadows`, and the floor shows no seams. The network panel shows each texture loaded once. The commit body records the added bytes and GPU memory against phase 6's numbers.
+- Verify: `pnpm verify`. In `pnpm dev`, a face-down hole card shows the new back, the logo reads the right way round from the player's side, the logo sits under the cards, and the floor shows no seams. The network panel shows each texture loaded once. The commit body records the added bytes and GPU memory against phase 6's numbers.
 
 ### Commit 11: Docs
 
