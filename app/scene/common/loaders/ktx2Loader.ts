@@ -36,6 +36,10 @@ const ktx2Loader = new AnisotropicKtx2Loader().setTranscoderPath(
 );
 let supportDetected = false;
 
+import.meta.hot?.dispose(() => {
+  ktx2Loader.dispose();
+});
+
 export function getKtx2Loader(renderer: WebGLRenderer): KTX2Loader {
   if (!supportDetected) {
     ktx2Loader.detectSupport(renderer);
