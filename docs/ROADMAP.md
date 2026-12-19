@@ -119,6 +119,10 @@ Nothing yet. Rebuild is the first initiative.
   - One box mesh, the back on top and card edges on the sides, scaled to the count, costs less than an instance per card.
   - Six decks are 312 cards, about 0.94 tall at `CARD_THICKNESS`, nearly a card's length, so the stack may lean on its edge the way a dealer's shoe holds it.
   - Showing the cut card in the stack needs the view to say how many cards sit above it. That's public: players at a real table can see the cut card in the shoe.
+- [ ] Bigger chips and a fuller purse. A purse shows at most `MAX_PURSE_CHIPS` (40) chips, broken largest first, and 50 is the pack's biggest chip, so every balance from 2,000 credits up looks the same.
+  - Add 100, 500 and 1,000 chips, in colours the pack's five don't use, since its 50 is the black a casino gives 100. `aceface-assets` recolours the pack's chip texture and prints the new values as `Chip100`, `Chip500` and `Chip1000` in the GLB. This repo adds them to `CHIP_DENOMINATIONS`, the purse's columns, the rack float and the bet control, where a 500 chip bets the table's maximum in one tap.
+  - Break a purse with no chip bigger than a twentieth of the balance, so it never shrinks as the balance grows: 1,000 stays 20 fifties, 4,500 is 45 hundreds and 50,000 is 50 thousands. Largest first alone would draw 4,500 as five chips.
+  - Raise `MAX_PURSE_CHIPS` and give the purse a second row of columns for the balances in between.
 - [ ] Basic strategy helper, optional. A pure `game/blackjack/strategy.ts` computes the best play for the table's `TableRules` (an infinite-deck EV calculation covers every rules combination, where hardcoded charts don't). The overlay, the strategy accuracy leaderboard and the card counting trainer all build on it.
   - Modes to choose from: highlight the recommended action button, a hint on request, feedback after a mistake ("Basic strategy doubles 11 against a 6"), or the chart with the current cell lit.
   - Hands played with the helper on are recorded on the server and left out of the strategy accuracy board and the daily seeded shoe, or the helper is off for ranked play.
