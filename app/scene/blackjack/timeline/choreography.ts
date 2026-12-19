@@ -1,5 +1,6 @@
 import { CENTS_PER_CREDIT } from "@game/blackjack/rules";
 import type { SeatNumber } from "@game/blackjack/rules";
+import { HOLE_CARD_INDEX } from "@game/blackjack/state";
 import type { ClientEvent } from "@game/blackjack/view";
 
 import { TABLE_HEIGHT } from "@/lib/constants";
@@ -61,7 +62,7 @@ const DEAL_LIFT_SHARE = 0.3;
  * rises a little more than that to clear the felt and the upcard it overlaps.
  */
 const FLIP_LIFT = CARD_WIDTH / 2 + 0.05;
-const HOLE_CARD = dealerCardKey(1);
+const HOLE_CARD = dealerCardKey(HOLE_CARD_INDEX);
 /** A chip going into the rack or out of it passes this high, over the rack's rim. */
 const RACK_CLEARANCE_Y = TABLE_HEIGHT + 0.3;
 /** The share of a rack move spent dropping into a trough or rising out of it. */

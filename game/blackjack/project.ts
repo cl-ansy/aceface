@@ -388,6 +388,8 @@ function apply(view: DraftView, event: ClientEvent): void {
         view.shoe.cutCardReached = false;
       }
       return;
+    default:
+      event satisfies never;
   }
 }
 

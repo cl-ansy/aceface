@@ -21,7 +21,6 @@ import {
   displayedViewAtom,
   latestBalanceCentsAtom,
   legalActionsAtom,
-  seatCardsAtom,
   sendIntentAtom,
   tableViewAtom,
   timelineAtom,
@@ -123,7 +122,6 @@ describe("bindTableConnection", () => {
 describe("the derived atoms", () => {
   const derived: ReadonlyArray<[string, Atom<unknown>]> = [
     ["dealerCardsAtom", dealerCardsAtom],
-    ["seatCardsAtom", seatCardsAtom(3)],
     ["youAtom", youAtom],
     ["legalActionsAtom", legalActionsAtom],
     ["balanceCentsAtom", balanceCentsAtom],
@@ -135,17 +133,6 @@ describe("the derived atoms", () => {
     expect(store.get(derivedAtom)).toBeNull();
   });
 
-  it("keeps an empty seat's cards across updates", async () => {
-    const store = createStore();
-    const view = await firstSnapshot();
-    store.set(displayedViewAtom, view);
-    const before = store.get(seatCardsAtom(1));
-
-    store.set(displayedViewAtom, view && { ...view });
-
-    expect(store.get(seatCardsAtom(1))).toBe(before);
-  });
-
   it("keeps the dealer's empty cards across updates", async () => {
     const store = createStore();
     const view = await firstSnapshot();
@@ -155,15 +142,6 @@ describe("the derived atoms", () => {
     store.set(displayedViewAtom, view && { ...view });
 
     expect(store.get(dealerCardsAtom)).toBe(before);
-  });
-
-  it("keeps the last round's cards on a seat after the round ends", async () => {
-    const store = createStore();
-    const view = await firstSnapshot();
-
-    store.set(displayedViewAtom, view && { ...view, lastRound: LAST_ROUND });
-
-    expect(store.get(seatCardsAtom(3))).toEqual([["H5", "D6", "H2"]]);
   });
 
   it("keeps the last round's dealer cards after the round ends", async () => {
