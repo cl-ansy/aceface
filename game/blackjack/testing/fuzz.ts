@@ -9,7 +9,10 @@ import { createTableRules, SEAT_NUMBERS } from "../rules.ts";
 import type { SeatNumber, TableRules } from "../rules.ts";
 import { createTable, HOLE_CARD_INDEX } from "../state.ts";
 import type { TableState } from "../state.ts";
+import { applyClientEvent, publicView } from "../project.ts";
+import type { PublicView } from "../project.ts";
 import { HIDDEN_CARD, redactEvent, viewFor } from "../view.ts";
+import { comparableView, firstDifference } from "./projection.ts";
 import { deepFreeze } from "./scenarios.ts";
 
 export const INVARIANTS = [
@@ -19,6 +22,7 @@ export const INVARIANTS = [
   "deadline",
   "holeCardInView",
   "holeCardInEvent",
+  "projection",
 ] as const;
 
 export type Invariant = (typeof INVARIANTS)[number];
@@ -360,6 +364,32 @@ type TableRun = {
   midRoundShuffles: number;
 };
 
+function spectatorView(state: TableState): PublicView {
+  return publicView(viewFor(state, "spectator"));
+}
+
+/** Folds the step's redacted events onto the projection and compares it with the reducer's view. */
+function projectionViolation(
+  projected: PublicView,
+  state: TableState,
+  events: ReadonlyArray<TableEvent>,
+): { readonly view: PublicView; readonly violation: string | null } {
+  const expected = spectatorView(state);
+  try {
+    const view = events.map(redactEvent).reduce(applyClientEvent, projected);
+    return {
+      view,
+      violation: firstDifference(
+        comparableView(view),
+        comparableView(expected),
+      ),
+    };
+  } catch (error) {
+    // Starting again from the reducer's view keeps one bug from flagging every step after it.
+    return { view: expected, violation: `threw ${String(error)}` };
+  }
+}
+
 function playTable(
   run: TableRun,
   random: Random,
@@ -367,6 +397,7 @@ function playTable(
   steps: number,
 ): void {
   let state = createTable(randomRules(random));
+  let projected = spectatorView(state);
   // How many players the table fills toward.
   const crowd = random.chance(ODDS.fullTable)
     ? SEAT_NUMBERS.length
@@ -454,6 +485,13 @@ function playTable(
     for (const detail of holeCardInViewViolations(state)) {
       flag("holeCardInView", step, detail);
     }
+    const projection = projectionViolation(projected, state, result.events);
+    if (projection.violation !== null) {
+      flag("projection", step, projection.violation);
+      projected = spectatorView(state);
+    } else {
+      projected = projection.view;
+    }
   }
 }
 
@@ -467,6 +505,7 @@ export function fuzzTables({ seed, tables, steps }: FuzzOptions): FuzzReport {
     deadline: [],
     holeCardInView: [],
     holeCardInEvent: [],
+    projection: [],
   };
   const run: TableRun = {
     violations,

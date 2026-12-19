@@ -336,7 +336,8 @@ function toTableIntent(intent: ScenarioIntent, state: TableState): TableIntent {
   }
 }
 
-function startTable(scenarioCase: ScenarioCase): TableState {
+/** The table after its first shuffle and the scenario's joins, before any intent. */
+export function startTable(scenarioCase: ScenarioCase): TableState {
   let state = createTable(createTableRules(scenarioCase.rules));
   if (state.pendingShuffle === null) {
     throw new Error("A new table asks for a shuffle");
