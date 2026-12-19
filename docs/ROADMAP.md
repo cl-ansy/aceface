@@ -66,10 +66,9 @@ One PR in eleven commits. The same Worker serves the app and an API, with `runWo
 
 ### 8. Frontend refresh
 
-- [ ] Overhaul the design and UI. Rework or replace the neobrutalism theme.
-- [ ] Show the table's rules in the UI
-- [ ] Keyboard shortcuts for the table actions
-- [ ] Improve branding: name, logo, favicon, domain, and the play currency's name and symbol, which replace the placeholder `CURRENCY_NAME` (credits). The felt texture and card back from phase 5 are branding surfaces too.
+One PR in eleven commits, plus three in `aceface-assets`. The owner decides the name and domain, the currency's name and symbol, and the logo first. The owner picks a theme from mocks, soft brutal or game night, and commit 2 builds it with a contrast test and a dev style guide the owner signs off before anything is restyled. A top bar and a bottom bar take phase 7's controls, badges show every hand's total and result at the table, and a placard and a dialog show the table's rules. Every action gets a single-letter key. The brand reaches the favicon set, the currency symbol, the card back, a logo decal on the felt and the floor.
+
+- [ ] [Phase 8 plan](plans/phase-8-frontend-refresh.md)
 
 ### Across phases
 
