@@ -112,6 +112,9 @@ Nothing yet. Rebuild is the first initiative.
 - [ ] Chat
 - [ ] Private tables
 - [ ] Custom draw animations
+- [ ] Flourishes: cosmetic moves a player sets off while they wait, played for the whole table. The first is the chip riffle, a button that splits a stack from your purse in two and riffles them back together, the one-handed thumb shuffle players do at a real table. Chips only, no hand.
+  - A flourish plays outside the timeline, so it never holds up a deal or `displayedSeq`. `TablePlayer`'s frame callback draws the flourish's slots after the timeline's own and invalidates while it runs. The moment the timeline moves one of those slots (a bet, a payout), or instant mode turns on, the flourish stops and the slots redraw from the timeline.
+  - Everyone at the table sees it, through a cosmetic message on the table connection beside the reducer's intents, never one of them: kept out of the event log and snapshots, and rate-limited by the server. The message names the flourish, so a new one adds a name and its motion.
 - [ ] Basic strategy helper, optional. A pure `game/blackjack/strategy.ts` computes the best play for the table's `TableRules` (an infinite-deck EV calculation covers every rules combination, where hardcoded charts don't). The overlay, the strategy accuracy leaderboard and the card counting trainer all build on it.
   - Modes to choose from: highlight the recommended action button, a hint on request, feedback after a mistake ("Basic strategy doubles 11 against a 6"), or the chart with the current cell lit.
   - Hands played with the helper on are recorded on the server and left out of the strategy accuracy board and the daily seeded shoe, or the helper is off for ranked play.
