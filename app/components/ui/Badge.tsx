@@ -12,8 +12,8 @@ export default function Badge({
   return (
     <div
       className={cn(
-        `rounded-base bg-main font-base w-min border-2 border-black px-2.5
-        py-0.5 text-sm`,
+        `rounded-control border-control bg-surface-raised w-fit px-2.5 py-0.5
+        text-sm font-semibold whitespace-nowrap`,
         className,
       )}
     >

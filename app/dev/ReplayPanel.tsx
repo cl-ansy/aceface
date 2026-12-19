@@ -86,13 +86,13 @@ export default function ReplayPanel({
 
   return (
     <div
-      className="rounded-base bg-main shadow-base fixed top-20 left-4 z-20 flex
-        w-80 flex-col gap-3 border-2 border-black p-4 text-sm text-black"
+      className="rounded-panel border-panel bg-surface shadow-panel fixed top-20
+        left-4 z-20 flex w-80 flex-col gap-3 p-4 text-sm"
     >
       <div className="font-bold">Replay</div>
       <select
         aria-label="Scenario"
-        className="border-2 border-black bg-white p-1"
+        className="rounded-control border-panel bg-surface-raised p-1"
         value={scenarioId}
         onChange={(event) => setScenarioId(event.target.value)}
       >
@@ -105,7 +105,7 @@ export default function ReplayPanel({
       {selection && selection.scenario.cases.length > 1 && (
         <select
           aria-label="Variant"
-          className="border-2 border-black bg-white p-1"
+          className="rounded-control border-panel bg-surface-raised p-1"
           value={selection.variant}
           onChange={(event) =>
             setSelection({ ...selection, variant: event.target.value })

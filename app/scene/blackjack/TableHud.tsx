@@ -149,9 +149,9 @@ function HudPanel() {
 
   return (
     <div
-      className="rounded-base bg-main shadow-base pointer-events-auto fixed
-        bottom-6 left-1/2 z-10 flex min-w-80 -translate-x-1/2 flex-col gap-3
-        border-2 border-black p-4 text-black"
+      className="rounded-panel border-panel bg-surface shadow-panel
+        pointer-events-auto fixed bottom-6 left-1/2 z-10 flex min-w-80
+        -translate-x-1/2 flex-col gap-3 p-4"
     >
       <div className="text-lg font-bold">
         {view.round || !view.lastRound

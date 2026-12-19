@@ -80,15 +80,10 @@ const FormLabel = forwardRef<
   React.ElementRef<typeof LabelPrimitiveRoot>,
   React.ComponentPropsWithoutRef<typeof LabelPrimitiveRoot>
 >(({ className, ...props }, ref) => {
-  const { error, formItemId } = useFormField();
+  const { formItemId } = useFormField();
 
   return (
-    <Label
-      ref={ref}
-      className={cn(error && "font-base text-red-500", className)}
-      htmlFor={formItemId}
-      {...props}
-    />
+    <Label ref={ref} className={className} htmlFor={formItemId} {...props} />
   );
 });
 FormLabel.displayName = "FormLabel";
@@ -126,7 +121,7 @@ const FormDescription = forwardRef<
     <p
       ref={ref}
       id={formDescriptionId}
-      className={cn("font-base text-sm text-black", className)}
+      className={cn("text-text-muted text-sm", className)}
       {...props}
     />
   );
@@ -148,7 +143,10 @@ const FormMessage = forwardRef<
     <p
       ref={ref}
       id={formMessageId}
-      className={cn("font-base text-sm text-red-500", className)}
+      className={cn(
+        "rounded-control bg-negative text-negative-text px-2 py-1 text-sm",
+        className,
+      )}
       {...props}
     >
       {body}
