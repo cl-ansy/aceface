@@ -1,8 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createTableConnection } from "@/connection/createTableConnection";
-import { INITIAL_VIEW } from "@/connection/LocalTable";
-import type { TableMessage } from "@/connection/TableConnection";
+import { createLocalTable } from "@/connection/LocalTable";
+import type {
+  TableConnection,
+  TableMessage,
+} from "@/connection/TableConnection";
+
+async function firstMessage(
+  connection: TableConnection,
+): Promise<TableMessage | undefined> {
+  const listener = vi.fn<(message: TableMessage) => void>();
+  connection.subscribe(listener);
+  await Promise.resolve();
+  return listener.mock.calls[0]?.[0];
+}
 
 describe("createTableConnection", () => {
   afterEach(() => {
@@ -11,15 +23,10 @@ describe("createTableConnection", () => {
 
   it("creates a local table when VITE_TABLE_CONNECTION is unset", async () => {
     vi.stubEnv("VITE_TABLE_CONNECTION", undefined);
-    const listener = vi.fn<(message: TableMessage) => void>();
 
-    createTableConnection().subscribe(listener);
-    await Promise.resolve();
+    const message = await firstMessage(createTableConnection());
 
-    expect(listener).toHaveBeenCalledWith({
-      kind: "snapshot",
-      view: INITIAL_VIEW,
-    });
+    expect(message).toEqual(await firstMessage(createLocalTable()));
   });
 
   it("throws on an unknown connection kind", () => {

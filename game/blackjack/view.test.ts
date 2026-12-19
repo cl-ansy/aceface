@@ -1,0 +1,218 @@
+import { describe, expect, it } from "vitest";
+
+import { DECK } from "../cards.ts";
+import type { SeatedAction } from "./intents.ts";
+import { reduce } from "./reducer.ts";
+import { createTableRules } from "./rules.ts";
+import type { SeatNumber, TableRules } from "./rules.ts";
+import { createTable, HOLE_CARD_INDEX } from "./state.ts";
+import type { TableState } from "./state.ts";
+import { loadScenarios, runScenario } from "./testing/scenarios.ts";
+import { applied, seatedTable } from "./testing/tables.ts";
+import { HIDDEN_CARD, redactEvent, viewFor } from "./view.ts";
+import type { ClientCard } from "./view.ts";
+
+const BET_CENTS = 1000;
+const SIX_DECKS = 6;
+
+type CaseWalk = {
+  readonly rules: TableRules;
+  readonly states: Array<TableState>;
+  readonly holeCardsInViews: Array<ClientCard | undefined>;
+  readonly holeCardsInEvents: Array<ClientCard>;
+  roundsEndedUnrevealed: number;
+  readonly seqMismatches: Array<{ viewSeq: number; lastEventSeq: number }>;
+};
+
+/** Plays a scenario case and records what a client could see of the hole card. */
+function walk(scenarioCase: Parameters<typeof runScenario>[0]): CaseWalk {
+  const result: CaseWalk = {
+    rules: createTableRules(scenarioCase.rules),
+    states: [],
+    holeCardsInViews: [],
+    holeCardsInEvents: [],
+    roundsEndedUnrevealed: 0,
+    seqMismatches: [],
+  };
+  let dealerCards = 0;
+  let revealed = false;
+  runScenario(scenarioCase, ({ state, events }) => {
+    for (const event of events.map(redactEvent)) {
+      if (event.type === "betsLocked") {
+        dealerCards = 0;
+        revealed = false;
+      } else if (event.type === "holeCardRevealed") {
+        revealed = true;
+      } else if (event.type === "roundEnded" && !revealed) {
+        result.roundsEndedUnrevealed += 1;
+      } else if (event.type === "cardDealt" && event.to === "dealer") {
+        dealerCards += 1;
+        if (dealerCards - 1 === HOLE_CARD_INDEX && !revealed) {
+          result.holeCardsInEvents.push(event.card);
+        }
+      }
+    }
+    result.states.push(state);
+    const lastEvent = events.at(-1);
+    const viewSeq = viewFor(state, "spectator").seq;
+    if (lastEvent && viewSeq !== lastEvent.seq) {
+      result.seqMismatches.push({ viewSeq, lastEventSeq: lastEvent.seq });
+    }
+    const round = viewFor(state, "spectator").round;
+    if (round && !round.holeCardRevealed && round.dealer.length > 1) {
+      result.holeCardsInViews.push(round.dealer[HOLE_CARD_INDEX]);
+    }
+  });
+  return result;
+}
+
+describe("every scenario", () => {
+  const walks = loadScenarios().flatMap(({ cases }) => cases.map(walk));
+
+  it("hides the hole card in every view before its reveal", () => {
+    const cards = walks.flatMap(({ holeCardsInViews }) => holeCardsInViews);
+
+    expect(new Set(cards)).toEqual(new Set([HIDDEN_CARD]));
+  });
+
+  it("hides the hole card in every redacted cardDealt", () => {
+    const cards = walks.flatMap(({ holeCardsInEvents }) => holeCardsInEvents);
+
+    expect(new Set(cards)).toEqual(new Set([HIDDEN_CARD]));
+  });
+
+  it("reveals the hole card before a round ends", () => {
+    const unrevealed = walks.reduce(
+      (total, { roundsEndedUnrevealed }) => total + roundsEndedUnrevealed,
+      0,
+    );
+
+    expect(unrevealed).toBe(0);
+  });
+
+  it("gives every view the seq of the step's last event", () => {
+    const mismatches = walks.flatMap(({ seqMismatches }) => seqMismatches);
+
+    expect(mismatches).toEqual([]);
+  });
+
+  it("keeps every state the same through a JSON round trip", () => {
+    const states = walks.flatMap(({ states }) => states);
+
+    const wire = JSON.stringify(states);
+
+    expect(JSON.parse(wire)).toStrictEqual(states);
+  });
+
+  it("never changes the rules the table was created with", () => {
+    const changed = walks.filter(({ rules, states }) =>
+      states.some(
+        (state) => JSON.stringify(state.rules) !== JSON.stringify(rules),
+      ),
+    );
+
+    expect(changed).toEqual([]);
+  });
+});
+
+/** Seat 1 holds 8-8 against a dealer 7, with 9 in the hole. */
+function onPairTurn(): TableState {
+  return applied(seatedTable([1], { shoeTop: ["S8", "H7", "D8", "D9"] }), {
+    type: "bet",
+    seat: 1,
+    amountCents: BET_CENTS,
+  }).state;
+}
+
+/** Seat 1 holds 9-7 against a dealer ace, with insurance open. */
+function onInsuranceWindow(): TableState {
+  return applied(seatedTable([1], { shoeTop: ["S9", "HA", "D7", "D9"] }), {
+    type: "bet",
+    seat: 1,
+    amountCents: BET_CENTS,
+  }).state;
+}
+
+describe("viewFor", () => {
+  it("carries the state's seq", () => {
+    const state = onPairTurn();
+
+    expect(viewFor(state, 1).seq).toBe(state.seq);
+  });
+
+  it("carries seq 0 on a table with no events", () => {
+    const state = createTable(createTableRules({}));
+
+    expect(viewFor(state, "spectator").seq).toBe(0);
+  });
+
+  it("gives a spectator no seat or actions", () => {
+    const view = viewFor(onPairTurn(), "spectator");
+
+    expect(view.you).toBeNull();
+  });
+
+  it("hides the hole card while it's face down", () => {
+    const view = viewFor(onPairTurn(), 1);
+
+    expect(view.round?.dealer).toEqual(["H7", HIDDEN_CARD]);
+  });
+
+  it("shows the hole card once it's revealed", () => {
+    const state = onPairTurn();
+    const revealed: TableState = state.round
+      ? { ...state, round: { ...state.round, holeCardRevealed: true } }
+      : state;
+
+    const view = viewFor(revealed, 1);
+
+    expect(view.round?.dealer).toEqual(["H7", "D9"]);
+  });
+
+  it("counts the cards left in the shoe", () => {
+    const view = viewFor(onPairTurn(), 1);
+
+    expect(view.shoe.remaining).toBe(DECK.length * SIX_DECKS - 4);
+  });
+});
+
+/** The player actions the reducer accepts from a seat, found by trying each. */
+function acceptedActions(state: TableState, seat: SeatNumber): Array<string> {
+  const candidates: ReadonlyArray<SeatedAction> = [
+    { type: "withdrawBet", seat },
+    { type: "sitOut", seat },
+    { type: "insurance", seat, take: true },
+    { type: "evenMoney", seat, take: true },
+    { type: "hit", seat },
+    { type: "stand", seat },
+    { type: "double", seat },
+    { type: "split", seat },
+    { type: "surrender", seat },
+    { type: "leave", seat },
+  ];
+  return candidates.flatMap((action) =>
+    reduce(state, action, 0).kind === "applied" ? [action.type] : [],
+  );
+}
+
+describe("the view's actions", () => {
+  const states: ReadonlyArray<[string, TableState]> = [
+    ["a waiting table", seatedTable([1])],
+    [
+      "an open betting window",
+      applied(seatedTable([1, 2]), {
+        type: "bet",
+        seat: 1,
+        amountCents: BET_CENTS,
+      }).state,
+    ],
+    ["a turn on a pair", onPairTurn()],
+    ["an insurance window", onInsuranceWindow()],
+  ];
+
+  it.each(states)("match what the reducer accepts on %s", (_, state) => {
+    const view = viewFor(state, 1);
+
+    expect(view.you?.actions).toEqual(acceptedActions(state, 1));
+  });
+});

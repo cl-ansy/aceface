@@ -1,0 +1,198 @@
+import { describe, expect, it } from "vitest";
+
+import { DEFAULT_TABLE_RULES } from "./rules.ts";
+import type { TableState } from "./state.ts";
+import { reduce } from "./reducer.ts";
+import {
+  applied,
+  eventTypes,
+  seatedTable,
+  START_BALANCE_CENTS,
+} from "./testing/tables.ts";
+
+const BET_START = 1_000_000;
+const HIT_TIME = BET_START + 5000;
+const BET_CENTS = 1000;
+
+// Seat 1 gets S5 and S6 for 11 against a dealer 7, so no peek, and hits a 2.
+const SHOE_TOP = ["S5", "H7", "S6", "D9", "C2"] as const;
+
+function onFirstTurn(): TableState {
+  return applied(
+    seatedTable([1], { shoeTop: SHOE_TOP }),
+    { type: "bet", seat: 1, amountCents: BET_CENTS },
+    BET_START,
+  ).state;
+}
+
+describe("turn deadlines", () => {
+  it("opens the first turn at bet time plus the turn timeout", () => {
+    const state = onFirstTurn();
+
+    expect(state.nextDeadline).toMatchObject({
+      timer: "turn",
+      at: BET_START + DEFAULT_TABLE_RULES.turnTimeoutMs,
+    });
+  });
+
+  it("moves the deadline to the hit's time plus the timeout", () => {
+    const { state } = applied(
+      onFirstTurn(),
+      { type: "hit", seat: 1 },
+      HIT_TIME,
+    );
+
+    expect(state.nextDeadline?.at).toBe(
+      HIT_TIME + DEFAULT_TABLE_RULES.turnTimeoutMs,
+    );
+  });
+
+  it("gives the deadline after a hit the new turnStarted's seq as its id", () => {
+    const { state, events } = applied(
+      onFirstTurn(),
+      { type: "hit", seat: 1 },
+      HIT_TIME,
+    );
+
+    const turnStarted = events.find((event) => event.type === "turnStarted");
+    expect(state.nextDeadline?.id).toBe(turnStarted?.seq);
+  });
+
+  it("ignores the previous turn's timer after a hit", () => {
+    const state = onFirstTurn();
+    const staleId = state.nextDeadline?.id ?? -1;
+    const afterHit = applied(state, { type: "hit", seat: 1 }, HIT_TIME).state;
+
+    const result = applied(afterHit, {
+      type: "timerExpired",
+      deadlineId: staleId,
+    });
+
+    expect(result).toEqual({ kind: "applied", state: afterHit, events: [] });
+  });
+
+  describe("when its own turn's timer expires", () => {
+    const state = onFirstTurn();
+    const { events } = applied(state, {
+      type: "timerExpired",
+      deadlineId: state.nextDeadline?.id ?? -1,
+    });
+
+    it("stands the hand", () => {
+      expect(eventTypes(events)).toContain("handStood");
+    });
+
+    it("plays the round out", () => {
+      expect(eventTypes(events).at(-1)).toBe("roundEnded");
+    });
+  });
+
+  describe("when another seat leaves", () => {
+    const state = applied(onFirstTurn(), {
+      type: "join",
+      seat: 2,
+      balanceCents: BET_CENTS,
+    }).state;
+    const left = applied(state, { type: "leave", seat: 2 });
+
+    it("emits only seatLeft", () => {
+      expect(eventTypes(left.events)).toEqual(["seatLeft"]);
+    });
+
+    it("keeps the acting hand's deadline", () => {
+      expect(left.state.nextDeadline).toEqual(state.nextDeadline);
+    });
+  });
+});
+
+describe("double", () => {
+  it("emits handDoubled with the doubled bet and the balance after it", () => {
+    const { events } = applied(onFirstTurn(), { type: "double", seat: 1 });
+
+    expect(events[0]).toMatchObject({
+      type: "handDoubled",
+      betCents: BET_CENTS * 2,
+      balanceCents: START_BALANCE_CENTS - BET_CENTS * 2,
+    });
+  });
+
+  it("refuses a double after a hit", () => {
+    const afterHit = applied(onFirstTurn(), { type: "hit", seat: 1 }).state;
+
+    const result = reduce(afterHit, { type: "double", seat: 1 }, 0);
+
+    expect(result).toEqual({ kind: "rejected", reason: "notAllowed" });
+  });
+});
+
+describe("split", () => {
+  // Seat 1 holds 8-8 against a dealer 7.
+  const pair = applied(
+    seatedTable([1], { shoeTop: ["S8", "H7", "D8", "D9", "C3", "C4"] }),
+    { type: "bet", seat: 1, amountCents: BET_CENTS },
+  ).state;
+
+  it("emits handSplit with the new hand's bet and the balance after it", () => {
+    const { events } = applied(pair, { type: "split", seat: 1 });
+
+    expect(events[0]).toMatchObject({
+      type: "handSplit",
+      hand: 0,
+      newHand: 1,
+      betCents: BET_CENTS,
+      balanceCents: START_BALANCE_CENTS - BET_CENTS * 2,
+    });
+  });
+
+  it("refuses to split cards of different values", () => {
+    const result = reduce(onFirstTurn(), { type: "split", seat: 1 }, 0);
+
+    expect(result).toEqual({ kind: "rejected", reason: "notAllowed" });
+  });
+});
+
+describe("the last round", () => {
+  // Seat 1 stands on 5-6 against a dealer 9 with 7 in the hole.
+  const dealt = applied(
+    seatedTable([1], { shoeTop: ["H5", "S9", "D6", "C7"] }),
+    { type: "bet", seat: 1, amountCents: BET_CENTS },
+  ).state;
+  const settled = applied(dealt, { type: "stand", seat: 1 });
+
+  it("stays in state once the round ends", () => {
+    const ended = settled.events.find((event) => event.type === "roundEnded");
+
+    expect(settled.state.lastRound).toEqual(
+      ended?.type === "roundEnded" ? ended.summary : undefined,
+    );
+  });
+
+  it("clears when the next round's bets lock", () => {
+    const { state } = applied(settled.state, {
+      type: "bet",
+      seat: 1,
+      amountCents: BET_CENTS,
+    });
+
+    expect(state.lastRound).toBeNull();
+  });
+
+  it("records a seat whose player left mid-round", () => {
+    const { state } = applied(dealt, { type: "leave", seat: 1 });
+
+    expect(state.lastRound?.departedSeats).toEqual([1]);
+  });
+
+  it("marks a natural that pushed against a dealer blackjack", () => {
+    // Seat 1 gets A-K, the dealer K up with an ace in the hole.
+    const { state } = applied(
+      seatedTable([1], { shoeTop: ["HA", "SK", "DK", "DA"] }),
+      { type: "bet", seat: 1, amountCents: BET_CENTS },
+    );
+
+    expect(state.lastRound?.hands[0]).toMatchObject({
+      result: "push",
+      natural: true,
+    });
+  });
+});

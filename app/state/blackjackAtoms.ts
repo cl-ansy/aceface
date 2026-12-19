@@ -1,7 +1,11 @@
 import { atom } from "jotai";
-import type { Store } from "jotai";
+import type { Atom, Store } from "jotai";
 
-import type { TableIntent, TableView } from "@game/protocol";
+import type { PlayerAction } from "@game/blackjack/intents";
+import { SEAT_NUMBERS } from "@game/blackjack/rules";
+import type { SeatNumber } from "@game/blackjack/rules";
+import type { Hand } from "@game/blackjack/state";
+import type { ClientCard, TableView } from "@game/blackjack/view";
 
 import type { TableConnection } from "@/connection/TableConnection";
 
@@ -9,8 +13,8 @@ export const tableViewAtom = atom<TableView | null>(null);
 
 const connectionAtom = atom<TableConnection | null>(null);
 
-export const sendIntentAtom = atom(null, (get, _set, intent: TableIntent) => {
-  get(connectionAtom)?.send(intent);
+export const sendIntentAtom = atom(null, (get, _set, action: PlayerAction) => {
+  get(connectionAtom)?.send(action);
 });
 
 export function bindTableConnection(
@@ -28,18 +32,57 @@ export function bindTableConnection(
   };
 }
 
-export const rulesAtom = atom((get) => get(tableViewAtom)?.rules ?? null);
+// Shared empties, so an atom with nothing to show keeps its value across
+// updates and its components don't re-render.
+const NO_CARDS: ReadonlyArray<ClientCard> = Object.freeze([]);
+const NO_HAND_CARDS: ReadonlyArray<Hand> = Object.freeze([]);
 
-export const shoeAtom = atom((get) => get(tableViewAtom)?.shoe ?? null);
+/** This round's dealer cards, or the last round's until the next bets lock. */
+export const dealerCardsAtom = atom((get) => {
+  const view = get(tableViewAtom);
+  return view && (view.round?.dealer ?? view.lastRound?.dealer ?? NO_CARDS);
+});
 
-export const roundAtom = atom((get) => get(tableViewAtom)?.round ?? null);
+const seatCardsAtoms: ReadonlyMap<
+  SeatNumber,
+  Atom<ReadonlyArray<Hand> | null>
+> = new Map(
+  SEAT_NUMBERS.map((seat) => [
+    seat,
+    atom((get) => {
+      const view = get(tableViewAtom);
+      if (view === null) {
+        return null;
+      }
+      const hands = view.round?.hands ?? view.lastRound?.hands ?? [];
+      const cards = hands.flatMap((hand) =>
+        hand.seat === seat ? [hand.cards] : [],
+      );
+      return cards.length === 0 ? NO_HAND_CARDS : cards;
+    }),
+  ]),
+);
 
-export const playersAtom = atom((get) => get(tableViewAtom)?.players ?? null);
+/**
+ * The cards of each of the seat's hands on the table: this round's, or the
+ * last round's until the next bets lock.
+ */
+export function seatCardsAtom(
+  seat: SeatNumber,
+): Atom<ReadonlyArray<Hand> | null> {
+  const cardsAtom = seatCardsAtoms.get(seat);
+  if (!cardsAtom) {
+    throw new Error(`No cards atom for seat ${seat}`);
+  }
+  return cardsAtom;
+}
 
-export const playerOneAtom = atom((get) => get(playersAtom)?.[1] ?? null);
-export const playerTwoAtom = atom((get) => get(playersAtom)?.[2] ?? null);
-export const playerThreeAtom = atom((get) => get(playersAtom)?.[3] ?? null);
-export const playerFourAtom = atom((get) => get(playersAtom)?.[4] ?? null);
-export const playerFiveAtom = atom((get) => get(playersAtom)?.[5] ?? null);
+export const youAtom = atom((get) => get(tableViewAtom)?.you ?? null);
 
-export const dealerAtom = atom((get) => get(tableViewAtom)?.dealer ?? null);
+export const legalActionsAtom = atom((get) => get(youAtom)?.actions ?? null);
+
+export const balanceCentsAtom = atom((get) => {
+  const view = get(tableViewAtom);
+  const you = get(youAtom);
+  return (you && view?.seats[you.seat]?.balanceCents) ?? null;
+});

@@ -8,6 +8,9 @@
       "path": "./tsconfig.game.json"
     },
     {
+      "path": "./tsconfig.game-test.json"
+    },
+    {
       "path": "./tsconfig.worker.json"
     },
     {

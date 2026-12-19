@@ -1,15 +1,14 @@
 import { memo } from "react";
 import { useAtomValue } from "jotai";
 
+import type { SeatNumber } from "@game/blackjack/rules";
+
 import CardMesh from "@/scene/common/meshes/CardMesh";
 import { getCardSpring } from "@/lib/animations";
-
-import type { Atom } from "jotai";
-import type { Player } from "@game/protocol";
+import { seatCardsAtom } from "@/state/blackjackAtoms";
 
 type PlayerProps = {
-  seat: number;
-  playerAtom: Atom<Player | null>;
+  seat: SeatNumber;
 };
 
 function Card({
@@ -27,23 +26,22 @@ function Card({
 
 const MemoizedCard = memo(Card);
 
-export default function Player({ seat, playerAtom }: PlayerProps) {
-  const player = useAtomValue(playerAtom);
-
-  if (!player || !player.hand) {
-    return null;
-  }
+/** Split hands stack in one spot until phase 6 lays them out. */
+export default function Player({ seat }: PlayerProps) {
+  const hands = useAtomValue(seatCardsAtom(seat));
 
   return (
     <>
-      {Object.entries(player.hand).map(([cardNumber, name]) => (
-        <MemoizedCard
-          key={cardNumber}
-          index={Number(cardNumber)}
-          name={name}
-          seat={seat}
-        />
-      ))}
+      {hands?.map((cards, handIndex) =>
+        cards.map((name, index) => (
+          <MemoizedCard
+            key={`${handIndex}-${index}`}
+            index={index}
+            name={name}
+            seat={seat}
+          />
+        )),
+      )}
     </>
   );
 }

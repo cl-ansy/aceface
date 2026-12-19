@@ -1,25 +1,20 @@
+import type { SeatNumber } from "@game/blackjack/rules";
+
 import Player from "@/scene/blackjack/Player";
-import { PlayerUI } from "@/scene/blackjack/PlayerUI";
+import { TableHud } from "@/scene/blackjack/TableHud";
 import ShoeMesh from "@/scene/common/meshes/ShoeMesh";
 
-import {
-  playerOneAtom,
-  playerTwoAtom,
-  playerThreeAtom,
-  playerFourAtom,
-  playerFiveAtom,
-} from "@/state/blackjackAtoms";
+/** The seats `getHandPositionBySeat` has positions for. */
+const RENDERED_SEATS: ReadonlyArray<SeatNumber> = [1, 2, 3, 4, 5];
 
 export default function BlackjackGameManager() {
   return (
     <>
-      <PlayerUI />
+      <TableHud />
       <ShoeMesh />
-      <Player seat={1} playerAtom={playerOneAtom} />
-      <Player seat={2} playerAtom={playerTwoAtom} />
-      <Player seat={3} playerAtom={playerThreeAtom} />
-      <Player seat={4} playerAtom={playerFourAtom} />
-      <Player seat={5} playerAtom={playerFiveAtom} />
+      {RENDERED_SEATS.map((seat) => (
+        <Player key={seat} seat={seat} />
+      ))}
     </>
   );
 }

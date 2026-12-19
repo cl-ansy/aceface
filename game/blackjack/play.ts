@@ -1,0 +1,339 @@
+import { emit } from "./draft.ts";
+import type { Context, DraftHand } from "./draft.ts";
+import { BLACKJACK_TOTAL, cardValue, handValue, isAce } from "./hand.ts";
+import type { RejectReason } from "./intents.ts";
+import { declineOnLeave } from "./insurance.ts";
+import { roundSeatRejection } from "./rejections.ts";
+import type { SeatNumber, TableRules } from "./rules.ts";
+import { drawCard } from "./shoe.ts";
+import type { PlayerHand, Round, TableState } from "./state.ts";
+
+export function actingHand<Hand extends PlayerHand>(round: {
+  readonly hands: ReadonlyArray<Hand>;
+}): Hand | undefined {
+  return round.hands.find((hand) => hand.status === "acting");
+}
+
+/** The acting hand has had its turnStarted and waits for its player. */
+function isAwaitingDecision(state: TableState): boolean {
+  return state.nextDeadline?.timer === "turn";
+}
+
+function finishHand(
+  context: Context,
+  hand: DraftHand,
+  status: "stood" | "busted",
+): void {
+  hand.status = status;
+  emit(context, {
+    type: status === "stood" ? "handStood" : "handBusted",
+    seat: hand.seat,
+    hand: hand.id,
+  });
+}
+
+function startTurn(context: Context, hand: DraftHand): void {
+  const { state, now } = context;
+  const deadlineAt = now + state.rules.turnTimeoutMs;
+  const seq = emit(context, {
+    type: "turnStarted",
+    seat: hand.seat,
+    hand: hand.id,
+    deadlineAt,
+  });
+  state.nextDeadline = { id: seq, timer: "turn", at: deadlineAt };
+}
+
+function dealToHand(context: Context, hand: DraftHand): void {
+  const card = drawCard(context);
+  if (card === null) {
+    return;
+  }
+  hand.cards.push(card);
+  hand.drawPending = false;
+  emit(context, {
+    type: "cardDealt",
+    to: { seat: hand.seat, hand: hand.id },
+    card,
+    faceDown: false,
+  });
+}
+
+function isSplitAce(hand: PlayerHand): boolean {
+  const first = hand.cards[0];
+  return hand.fromSplit && first !== undefined && isAce(first);
+}
+
+function splitAllowed(
+  round: Round,
+  hand: PlayerHand,
+  rules: TableRules,
+): boolean {
+  const [first, second] = hand.cards;
+  const seatHands = round.hands.filter(({ seat }) => seat === hand.seat);
+  return (
+    hand.cards.length === 2 &&
+    first !== undefined &&
+    second !== undefined &&
+    cardValue(first) === cardValue(second) &&
+    seatHands.length < rules.maxSplitHands &&
+    (!isSplitAce(hand) || rules.resplitAces)
+  );
+}
+
+export function playStep(context: Context): boolean {
+  const { state } = context;
+  const { round } = state;
+  if (round === null) {
+    return false;
+  }
+  const hand =
+    actingHand(round) ?? round.hands.find(({ status }) => status === "waiting");
+  if (hand === undefined) {
+    state.phase = "dealerPlay";
+    return true;
+  }
+  hand.status = "acting";
+
+  if (hand.cards.length < 2 || hand.drawPending) {
+    dealToHand(context, hand);
+    return true;
+  }
+  if (isAwaitingDecision(state)) {
+    return false;
+  }
+
+  const { total } = handValue(hand.cards);
+  if (total > BLACKJACK_TOTAL) {
+    finishHand(context, hand, "busted");
+  } else if (
+    total === BLACKJACK_TOTAL ||
+    hand.doubled ||
+    round.departedSeats.includes(hand.seat) ||
+    (isSplitAce(hand) &&
+      !state.rules.hitSplitAces &&
+      !splitAllowed(round, hand, state.rules))
+  ) {
+    finishHand(context, hand, "stood");
+  } else {
+    startTurn(context, hand);
+    return false;
+  }
+  return true;
+}
+
+/** Shared by every action on a hand: hit, stand, double, split, surrender. */
+export function turnRejection(
+  state: TableState,
+  seat: SeatNumber,
+): RejectReason | null {
+  const seatRejection = roundSeatRejection(state, seat, "playing");
+  if (seatRejection !== null) {
+    return seatRejection;
+  }
+  const hand = state.round && actingHand(state.round);
+  return hand?.seat === seat && isAwaitingDecision(state)
+    ? null
+    : "notYourTurn";
+}
+
+function decidingHand(context: Context): DraftHand {
+  const { round } = context.state;
+  const hand = round && actingHand(round);
+  if (!hand) {
+    throw new Error("No hand is acting");
+  }
+  context.state.nextDeadline = null;
+  return hand;
+}
+
+export function hitRejection(
+  state: TableState,
+  seat: SeatNumber,
+): RejectReason | null {
+  const turn = turnRejection(state, seat);
+  if (turn !== null) {
+    return turn;
+  }
+  return isSplitAce(seatActingHand(state)) && !state.rules.hitSplitAces
+    ? "notAllowed"
+    : null;
+}
+
+export function applyHit(context: Context): void {
+  decidingHand(context).drawPending = true;
+}
+
+export function applyStand(context: Context): void {
+  finishHand(context, decidingHand(context), "stood");
+}
+
+const DOUBLE_TOTALS: Readonly<
+  Record<TableRules["doubleOn"], ReadonlyArray<number> | "any">
+> = {
+  anyTwo: "any",
+  nineToEleven: [9, 10, 11],
+  tenToEleven: [10, 11],
+};
+
+/** The hand the seat is acting on, once turnRejection has passed. */
+function seatActingHand(state: TableState): PlayerHand {
+  const hand = state.round && actingHand(state.round);
+  if (!hand) {
+    throw new Error("No hand is acting");
+  }
+  return hand;
+}
+
+export function doubleRejection(
+  state: TableState,
+  seat: SeatNumber,
+): RejectReason | null {
+  const turn = turnRejection(state, seat);
+  if (turn !== null) {
+    return turn;
+  }
+  const hand = seatActingHand(state);
+  const allowedTotals = DOUBLE_TOTALS[state.rules.doubleOn];
+  if (
+    hand.cards.length !== 2 ||
+    isSplitAce(hand) ||
+    (hand.fromSplit && !state.rules.doubleAfterSplit) ||
+    (allowedTotals !== "any" &&
+      !allowedTotals.includes(handValue(hand.cards).total))
+  ) {
+    return "notAllowed";
+  }
+  const balanceCents = state.seats[seat]?.balanceCents ?? 0;
+  return balanceCents < hand.betCents ? "insufficientBalance" : null;
+}
+
+/** The full bet again, then exactly one card. */
+export function applyDouble(context: Context): void {
+  const hand = decidingHand(context);
+  const seatState = context.state.seats[hand.seat];
+  if (!seatState) {
+    throw new Error(`Seat ${hand.seat} has no player`);
+  }
+  seatState.balanceCents -= hand.betCents;
+  hand.betCents *= 2;
+  hand.doubled = true;
+  hand.drawPending = true;
+  emit(context, {
+    type: "handDoubled",
+    seat: hand.seat,
+    hand: hand.id,
+    betCents: hand.betCents,
+    balanceCents: seatState.balanceCents,
+  });
+}
+
+export function splitRejection(
+  state: TableState,
+  seat: SeatNumber,
+): RejectReason | null {
+  const turn = turnRejection(state, seat);
+  if (turn !== null) {
+    return turn;
+  }
+  const { round } = state;
+  const hand = seatActingHand(state);
+  if (round === null || !splitAllowed(round, hand, state.rules)) {
+    return "notAllowed";
+  }
+  const balanceCents = state.seats[seat]?.balanceCents ?? 0;
+  return balanceCents < hand.betCents ? "insufficientBalance" : null;
+}
+
+/**
+ * A second full bet. The new hand takes the second card and plays right
+ * after its source, which gets its own second card first.
+ */
+export function applySplit(context: Context): void {
+  const hand = decidingHand(context);
+  const { round, seats } = context.state;
+  const seatState = seats[hand.seat];
+  const secondCard = hand.cards[1];
+  if (!round || !seatState || secondCard === undefined) {
+    throw new Error(`Hand ${hand.id} can't split`);
+  }
+  seatState.balanceCents -= hand.betCents;
+  const newHand: DraftHand = {
+    id: round.hands.length,
+    seat: hand.seat,
+    cards: [secondCard],
+    betCents: hand.betCents,
+    fromSplit: true,
+    doubled: false,
+    drawPending: false,
+    status: "waiting",
+    settlement: null,
+  };
+  hand.cards = hand.cards.slice(0, 1);
+  hand.fromSplit = true;
+  round.hands.splice(round.hands.indexOf(hand) + 1, 0, newHand);
+  emit(context, {
+    type: "handSplit",
+    seat: hand.seat,
+    hand: hand.id,
+    newHand: newHand.id,
+    betCents: newHand.betCents,
+    balanceCents: seatState.balanceCents,
+  });
+}
+
+/** Only as the first decision on a hand dealt from the shoe, never a split hand. */
+export function surrenderRejection(
+  state: TableState,
+  seat: SeatNumber,
+): RejectReason | null {
+  const turn = turnRejection(state, seat);
+  if (turn !== null) {
+    return turn;
+  }
+  const hand = seatActingHand(state);
+  return state.rules.surrender === "late" &&
+    hand.cards.length === 2 &&
+    !hand.fromSplit
+    ? null
+    : "notAllowed";
+}
+
+export function applySurrender(context: Context): void {
+  const hand = decidingHand(context);
+  hand.status = "surrendered";
+  emit(context, {
+    type: "handSurrendered",
+    seat: hand.seat,
+    hand: hand.id,
+  });
+}
+
+/**
+ * The seat frees at once. Its hands stay in the round, stand when their turn
+ * comes and settle to the player's wallet.
+ */
+export function applyLeaveDuringRound(
+  context: Context,
+  seat: SeatNumber,
+): void {
+  const { state } = context;
+  const { round } = state;
+  const seatState = state.seats[seat];
+  if (!seatState || round === null) {
+    throw new Error(`Seat ${seat} can't leave a round it isn't in`);
+  }
+  delete state.seats[seat];
+  emit(context, {
+    type: "seatLeft",
+    seat,
+    balanceCents: seatState.balanceCents,
+  });
+  if (round.hands.some((hand) => hand.seat === seat)) {
+    round.departedSeats.push(seat);
+  }
+  declineOnLeave(context, seat);
+  if (actingHand(round)?.seat === seat && isAwaitingDecision(state)) {
+    state.nextDeadline = null;
+  }
+}
