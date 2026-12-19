@@ -96,7 +96,7 @@ export function BetControls({
         Clear
       </Button>
       <Button
-        className="h-11 min-w-24 text-base"
+        className="ml-auto h-11 min-w-24 text-base"
         aria-keyshortcuts={BET_KEY}
         disabled={bet === null}
         onClick={() =>

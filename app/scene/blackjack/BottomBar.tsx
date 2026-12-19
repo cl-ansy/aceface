@@ -139,15 +139,15 @@ export function BottomBar() {
         aria-label="Your seat"
         className="rounded-panel border-panel bg-surface shadow-panel
           pointer-events-auto flex w-full flex-col gap-3 p-4 sm:w-auto
-          sm:flex-row sm:items-end sm:gap-6"
+          sm:flex-row sm:items-center sm:gap-6"
       >
-        <div className="flex flex-col gap-2 sm:w-40 sm:shrink-0">
+        {/* One line, so the controls beside it never move when Sit out comes or goes. */}
+        <div className="flex items-baseline gap-3 sm:w-40 sm:shrink-0">
           <div className="text-lg font-bold">{title()}</div>
           {actions.includes("sitOut") && (
             <Button
               variant="link"
               size="inline"
-              className="self-start"
               onClick={() => sendIntent({ type: "sitOut" })}
             >
               Sit out
