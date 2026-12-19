@@ -1,3 +1,4 @@
+import { CENTS_PER_CREDIT } from "@game/blackjack/rules";
 import type { SeatNumber } from "@game/blackjack/rules";
 import type { ClientEvent } from "@game/blackjack/view";
 
@@ -288,33 +289,77 @@ function cardLeaveMove(
 
 type ChipDestination = "purse" | "tray";
 
-/** Where an event sends the chips it takes off the felt. */
-function chipDestination(
+/** What an event does with the chips it takes off the felt. */
+type ChipSettlement = {
+  /** The chips that go into the rack. The rest go back to the purse. */
+  readonly lost: ReadonlySet<ChipKey>;
+  /**
+   * What the dealer puts beside the bet before it goes: a win's payout, or
+   * change when a surrendered bet's chips don't split into the half it loses.
+   */
+  readonly paidCents: number;
+};
+
+const NOTHING_SETTLED: ChipSettlement = { lost: new Set(), paidCents: 0 };
+
+/**
+ * The chips of a surrendered bet worth the half it loses, largest first, or
+ * null when they don't add up to it.
+ */
+function surrenderedChips(
+  chips: ReadonlyArray<readonly [ChipKey, PieceTarget]>,
+  lostCents: number,
+): ReadonlySet<ChipKey> | null {
+  const lost = new Set<ChipKey>();
+  let owedCents = lostCents;
+  const largestFirst = chips.toSorted(
+    ([keyA, a], [keyB, b]) =>
+      chipDenomination(b.layer) - chipDenomination(a.layer) ||
+      chipIndex(keyB) - chipIndex(keyA),
+  );
+  for (const [key, target] of largestFirst) {
+    const cents = chipDenomination(target.layer) * CENTS_PER_CREDIT;
+    if (cents <= owedCents) {
+      lost.add(key);
+      owedCents -= cents;
+    }
+  }
+  return owedCents === 0 ? lost : null;
+}
+
+function chipSettlement(
   event: ClientEvent,
-  key: ChipKey,
-  stackSize: number,
-): ChipDestination {
+  chips: ReadonlyArray<readonly [ChipKey, PieceTarget]>,
+): ChipSettlement {
+  const every = new Set(chips.map(([key]) => key));
   switch (event.type) {
     case "handSettled":
       switch (event.result) {
         case "lose":
         case "bust":
-          return "tray";
-        case "surrender":
-          // Half the bet is lost: the top half of the stack goes to the tray.
-          return chipIndex(key) >= stackSize / 2 ? "tray" : "purse";
+          return { lost: every, paidCents: 0 };
+        case "surrender": {
+          const lost = surrenderedChips(chips, -event.netCents);
+          return lost === null
+            ? { lost: every, paidCents: event.creditCents }
+            : { lost, paidCents: 0 };
+        }
         default:
-          return "purse";
+          return { lost: new Set(), paidCents: Math.max(event.netCents, 0) };
       }
     case "roundEnded": {
-      const seat = chipSeat(key);
-      const insurance = event.summary.insurance.find(
-        (each) => each.seat === seat,
+      const losing = new Set(
+        event.summary.insurance.flatMap(({ seat, netCents }) =>
+          netCents < 0 ? [seat] : [],
+        ),
       );
-      return insurance && insurance.netCents < 0 ? "tray" : "purse";
+      return {
+        lost: new Set([...every].filter((key) => losing.has(chipSeat(key)))),
+        paidCents: 0,
+      };
     }
     default:
-      return "purse";
+      return NOTHING_SETTLED;
   }
 }
 
@@ -341,16 +386,18 @@ function chipLeaveMove(
 }
 
 /**
- * A won hand's payout: chips worth the net come from the tray to beside the
- * bet, wait there, then go to the purse with the bet.
+ * Chips worth `paidCents` come out of the rack to beside the bet, wait there,
+ * then go to the seat's purse.
  */
 function payoutMoves(
-  event: Extract<ClientEvent, { type: "handSettled" }>,
+  event: ClientEvent,
+  seat: SeatNumber,
+  paidCents: number,
   betBase: Pose,
   toPurse: (seat: SeatNumber, layer: number) => Pose,
 ): ReadonlyArray<Move> {
   const spot = besidePose(betBase, PAYOUT_LOCAL_X);
-  return chipStack(event.netCents).map((denomination, index): Move => {
+  return chipStack(paidCents).map((denomination, index): Move => {
     const rest = stackPose(spot, index);
     const from = trayPose(denomination, index);
     return {
@@ -363,7 +410,7 @@ function payoutMoves(
         ...outOfRackSegments(from, rest),
         { to: rest, durationMs: PAYOUT_HOLD_MS, easing: easeInOutCubic },
         {
-          to: toPurse(event.seat, chipLayerIndex(denomination)),
+          to: toPurse(seat, chipLayerIndex(denomination)),
           durationMs: CHIP_MS,
           easing: easeInOutCubic,
         },
@@ -557,20 +604,23 @@ export function choreograph(
   });
 
   const arrivals: PurseArrivals = new Map();
-  const isWin = event.type === "handSettled" && event.netCents > 0;
-  const betBase = leavingChips.find(([key]) => chipIndex(key) === 0)?.[1].pose;
-  if (isWin && betBase !== undefined) {
-    for (const move of payoutMoves(event, betBase, toPurse)) {
+  const { lost, paidCents } = chipSettlement(event, leavingChips);
+  const bet = leavingChips.find(([key]) => chipIndex(key) === 0);
+  const isPaid = paidCents > 0 && bet !== undefined;
+  if (isPaid) {
+    const [betKey, { pose: betBase }] = bet;
+    const seat = chipSeat(betKey);
+    for (const move of payoutMoves(event, seat, paidCents, betBase, toPurse)) {
       moves.push(move);
       if (move.kind === "pass") {
-        noteArrival(arrivals, event.seat, move, move.from);
+        noteArrival(arrivals, seat, move, move.from);
       }
     }
   }
-  // A paid bet waits for its payout to arrive and goes back with it.
-  const chipDelayMs = isWin ? CHIP_MS + PAYOUT_HOLD_MS : 0;
+  // A paid bet waits for the chips paid beside it, then goes.
+  const chipDelayMs = isPaid ? CHIP_MS + PAYOUT_HOLD_MS : 0;
   for (const [key, target] of leavingChips) {
-    const destination = chipDestination(event, key, leavingChips.length);
+    const destination: ChipDestination = lost.has(key) ? "tray" : "purse";
     const move = chipLeaveMove(key, target, destination, chipDelayMs, toPurse);
     moves.push(move);
     if (destination === "purse") {

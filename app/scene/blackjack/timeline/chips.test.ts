@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { publicView } from "@game/blackjack/project";
+import { applyClientEvent, publicView } from "@game/blackjack/project";
 import type { Hand } from "@game/blackjack/state";
 
 import type { TableMessage } from "@/connection/TableConnection";
@@ -9,7 +9,9 @@ import {
   chipLayerIndex,
   chipStack,
 } from "@/scene/blackjack/chips";
-import { chipLayout, trayPose } from "@/scene/blackjack/layout";
+import { TABLE_HEIGHT } from "@/lib/constants";
+import { chipLayout, tableLayout, trayPose } from "@/scene/blackjack/layout";
+import { choreograph } from "@/scene/blackjack/timeline/choreography";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import type {
@@ -29,6 +31,10 @@ const TEN_SIX_SHOE: Hand = ["ST", "D7", "H6", "C8", "SK"];
 const ACE_UP_SHOE: Hand = ["ST", "HA", "H6", "C8"];
 // 10-7 against the dealer's 10 up and 7 in the hole: a push on a stand.
 const PUSH_SHOE: Hand = ["ST", "DT", "H7", "C7"];
+// 10-6 against the dealer's 10 up and 7 in the hole, which a surrender gives up on.
+const SURRENDER_SHOE: Hand = ["ST", "DT", "H6", "C7"];
+const TWENTY_CREDITS_CENTS = 2000;
+const THIRTY_CREDITS_CENTS = 3000;
 
 function chipKeys(message: TableMessage): ReadonlyArray<string> {
   return [...chipLayout(publicView(message.view)).keys()];
@@ -300,5 +306,44 @@ describe("the purse through the timeline", () => {
     );
 
     expect([added.size > 0, overlapping.length]).toEqual([true, 0]);
+  });
+});
+
+/** What a surrender sends into the rack, less what comes out of it. */
+function creditsIntoRack(betCents: number): number {
+  const table = messageTable([SEAT], SURRENDER_SHOE);
+  let before = publicView(
+    table.act({ type: "bet", amountCents: betCents }).view,
+  );
+  const surrender = table.act({ type: "surrender" });
+  const events = surrender.kind === "update" ? surrender.events : [];
+  let credits = 0;
+  for (const event of events) {
+    const after = applyClientEvent(before, event);
+    const current = tableLayout(before);
+    const { moves } = choreograph(event, current, tableLayout(after));
+    for (const move of moves.filter(({ piece }) => piece === "chip")) {
+      const from =
+        move.kind === "pass" ? move.from : current.get(move.key)?.pose;
+      const to = from && move.path(from).at(-1)?.to;
+      if (move.kind === "pass") {
+        credits -= chipDenomination(move.layer);
+      } else if (move.kind === "leave" && to && to.y < TABLE_HEIGHT) {
+        credits += chipDenomination(move.layer);
+      }
+    }
+    before = after;
+  }
+  return credits;
+}
+
+describe("a surrender", () => {
+  it("puts chips worth half a split stack into the rack", () => {
+    expect(creditsIntoRack(TWENTY_CREDITS_CENTS)).toBe(10);
+  });
+
+  it("makes change when the stack doesn't split in half", () => {
+    // 30 credits is a 25 and a 5, and no set of them is worth 15.
+    expect(creditsIntoRack(THIRTY_CREDITS_CENTS)).toBe(15);
   });
 });
