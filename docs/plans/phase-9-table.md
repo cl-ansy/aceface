@@ -91,7 +91,7 @@ The built table at its default segment counts stays under 15,000 triangles and s
 
 ### Commit 4: Chip tray and base
 
-- The tray with dividers, the apron, the pedestals, the beam and the feet.
+- The tray with dividers, the apron, the pedestals, the beam and the feet. The tray keeps `CHIP_RACK`'s troughs, which phase 6 measured off the pack's rack and stands its float and incoming chips in.
 - Test: the built table at default detail stays under 15,000 triangles and six materials.
 - Verify: `pnpm verify` passes. With `?table=built`, the tray sits where the pack's was, the base casts onto the floor, and a frame trace during a deal stays near phase 5's numbers.
 

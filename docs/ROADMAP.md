@@ -57,7 +57,7 @@ Two repos. `aceface-assets` gets a scripted pipeline: a card build that cuts the
 
 Animation problems are part of why the project stalled, so this gets its own phase, with a fixed flow and tests. One PR in seventeen commits, plus three in `aceface-assets`. The spring animation library goes first, then React 19, R3F 9, drei 10 and three 0.187. A timeline outside React turns each event into tracks by diffing a layout of the displayed view, which `game/` rebuilds from events, and one `useFrame` plays them through one `InstancedMesh` of cards with a KTX2 texture array and one per chip denomination. Seven seats get slots, the hole card flips with its face swapped in while edge-on, and the HUD, its actions and an `aria-live` region follow `displayedSeq`. Snapshots and instant mode place everything at rest, and a dev page replays the phase 3 scenarios to tune timing. A follow-up in the same PR derives card and chip spacing from their sizes, with tests that hold the sizes to the shipped assets, fills the dealer's rack with a float and puts each seat's balance on the table as a purse.
 
-- [ ] [Phase 6 plan](plans/phase-6-animation.md)
+- [x] [Phase 6 plan](plans/phase-6-animation.md)
 
 ### 7. Backend
 
