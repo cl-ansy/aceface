@@ -68,9 +68,9 @@ One PR in eleven commits. The same Worker serves the app and an API, with `runWo
 
 ### 8. Theme and table UI
 
-Runs after phase 6 and before phase 7. One PR in eight commits. The owner picks a theme from mocks, soft brutal or game night, and commit 2 builds it with a contrast test and a dev style guide the owner signs off before anything is restyled. On `LocalTable`, a top bar and a bottom bar take the wallet, the bet control and the actions, badges show every hand's total and result at the table, and a placard and a dialog show the table's rules. Every action gets a single-letter key.
+Runs after phase 6 and before phase 7. One PR in eight commits. Both themes from the mocks ship, switched by `data-theme` with soft brutal the default, and commit 2 builds them with a contrast test and a dev style guide the owner signs off before anything is restyled. On `LocalTable`, a panel in the top-right corner takes the rules button and the wallet, a bottom bar takes the bet control and the actions, badges show every hand's total and result at the table, and a placard and a dialog show the table's rules. Every action gets a single-letter key.
 
-- [ ] [Phase 8 plan](plans/phase-8-table-ui.md)
+- [x] [Phase 8 plan](plans/phase-8-table-ui.md)
 
 ### 9. A table built in code
 
@@ -80,13 +80,13 @@ The pack's table has a wood rail, wood grain mapped as one bent strip, faceted c
 
 ### 10. Brand and online UI
 
-One PR in five commits, plus three in `aceface-assets`. The owner decides the name and domain, the currency's name and symbol, and the logo first. The brand reaches the favicon set, the top bar, a drawn currency symbol on every amount, the card back, a logo decal on the felt and the floor. Phase 7's online pieces get their design: Sit buttons at the boxes, an account menu, the connection line and a sentence for every rejection.
+One PR in five commits, plus three in `aceface-assets`. The owner decides the name and domain, the currency's name and symbol, and the logo first. The brand reaches the favicon set, the corner panel, a drawn currency symbol on every amount, the card back, a logo decal on the felt and the floor. Phase 7's online pieces get their design: Sit buttons at the boxes, an account menu, the connection line and a sentence for every rejection.
 
 - [ ] [Phase 10 plan](plans/phase-10-brand.md)
 
 ### Across phases
 
-- [ ] Play money only: a made-up currency worth the same as dollars, decimals included, that's never called dollars or shown with `$`. State that it has no cash value, and never sell it.
+- [ ] Play money only: a made-up currency worth the same as dollars, decimals included, that's never called dollars or shown with `$`, and never sold.
 - [ ] Set a mobile performance budget: load time and frame rate on a mid-range phone
 - [ ] Observability: Workers logs, plus an error trail for failed table actions
 - [ ] Keep `AGENTS.md`, the README and this roadmap current as each phase lands

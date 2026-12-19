@@ -28,5 +28,7 @@ export default defineConfig({
   assetsInclude: ["**/*.glb", "**/*.ktx2"],
   test: {
     include: ["game/**/*.test.ts", "app/**/*.test.{ts,tsx}"],
+    // Vitest stubs CSS imports, ?raw too, and the theme test reads globals.css.
+    css: { include: [/globals\.css/] },
   },
 });

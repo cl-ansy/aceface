@@ -8,11 +8,14 @@ export default function LoadingProgress() {
 
   return (
     <ui.In>
-      <div
-        className="pointer-events-none fixed inset-0 z-10 flex items-center
-          justify-center"
-      >
-        <Progress value={progress} className="w-40" />
+      <div className="absolute inset-0 flex items-center justify-center">
+        <div
+          className="rounded-panel border-panel bg-surface shadow-panel flex
+            w-56 flex-col gap-3 p-4"
+        >
+          <span className="text-sm font-semibold">Setting up the table</span>
+          <Progress value={progress} aria-label="Loading the table" />
+        </div>
       </div>
     </ui.In>
   );

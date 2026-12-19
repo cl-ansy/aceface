@@ -12,8 +12,8 @@ const TabsList = forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      `rounded-base inline-flex h-12 items-center justify-center border-2
-      border-black p-1 text-black`,
+      `rounded-control border-panel bg-surface-raised inline-flex items-center
+      justify-center gap-1 p-1`,
       className,
     )}
     {...props}
@@ -28,13 +28,11 @@ const TabsTrigger = forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      `rounded-base font-heading data-[state=active]:bg-main inline-flex
-      items-center justify-center border-2 border-transparent px-3 py-1.5
-      text-sm whitespace-nowrap ring-offset-white transition-all
-      focus-visible:ring-2 focus-visible:ring-slate-950
-      focus-visible:ring-offset-2 focus-visible:outline-hidden
-      disabled:pointer-events-none disabled:opacity-50
-      data-[state=active]:border-black`,
+      `rounded-control text-text-muted data-[state=active]:bg-accent
+      data-[state=active]:text-accent-text focus-visible:focus-ring inline-flex
+      items-center justify-center px-3 py-1.5 text-sm font-semibold
+      whitespace-nowrap disabled:pointer-events-none disabled:opacity-50
+      pointer-coarse:min-h-11`,
       className,
     )}
     {...props}
@@ -48,11 +46,7 @@ const TabsContent = forwardRef<
 >(({ className, ...props }, ref) => (
   <TabsPrimitive.Content
     ref={ref}
-    className={cn(
-      `mt-2 ring-offset-white focus-visible:ring-2 focus-visible:ring-slate-950
-      focus-visible:ring-offset-2 focus-visible:outline-hidden`,
-      className,
-    )}
+    className={cn("focus-visible:focus-ring mt-3", className)}
     {...props}
   />
 ));

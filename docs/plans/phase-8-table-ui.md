@@ -1,6 +1,6 @@
 # Phase 8 plan: theme and table UI
 
-Plan for roadmap phase 8. The neobrutalism theme gives way to one built for a HUD over a lit 3D table, in one of two directions the owner picks from mocks, and the single-player table on `LocalTable` gets that design: a top bar, the bet and action bars, a badge with every hand's total and result, a placard and a dialog with the table's rules, and a key for every table action. It runs after phase 6 and before phase 7, so the backend's seat picker, sign-in dialogs and connection line are built on the new components. The brand, the currency's name and symbol, and the design of phase 7's online pieces are phase 10.
+Plan for roadmap phase 8. The neobrutalism theme gives way to one built for a HUD over a lit 3D table, in one of two directions the owner picks from mocks, and the single-player table on `LocalTable` gets that design: a corner panel for the rules button and the wallet, the bet and action bars, a badge with every hand's total and result, a placard and a dialog with the table's rules, and a key for every table action. It runs after phase 6 and before phase 7, so the backend's seat picker, sign-in dialogs and connection line are built on the new components. The brand, the currency's name and symbol, and the design of phase 7's online pieces are phase 10.
 
 Phases 4 and 5 have merged, and phase 6 is in progress on its branch, as this is written. Codebase claims come from `main` at `06c0595`, which has phase 4. `main` at `0d97710`, which adds phase 5, changes none of the files they cite. Claims from the phase 6 and 7 plans say which. Library claims are marked **checked** with what was run or read, or **unchecked**. Checks ran on 2026-12-18.
 
@@ -15,7 +15,9 @@ Commit 1 needs none. Commit 2 and everything after it need this one.
 
 **You:** pick the design direction, soft brutal or game night (see Design, Direction). Commit 2 builds the tokens for that one, and you approve the result on the style guide page at the end of commit 2. Nothing after commit 2 restyles a screen until you have.
 
-The name, the logo and the currency's name and symbol wait for phase 10. Until then the top bar shows "AceFace" as text and amounts keep `formatCredits`.
+The name, the logo and the currency's name and symbol wait for phase 10. Until then amounts keep `formatCredits`, and the name shows only in the page title.
+
+**Landed:** the owner asked for both directions, switchable, and soft brutal became the default after review. The sections below say where what landed differs from what was planned.
 
 ## Where things stand
 
@@ -53,6 +55,8 @@ The 3D table is the screen, and the UI is a HUD over it. Today's theme, thick bl
 
 The owner liked mocks A and C, but found A, dark with brass and frosted glass, too much like an online casino, and C, full neobrutalism, hard on the eyes. E and D are the fixes for each. I'd go with game night, since a dark HUD leaves the felt as the brightest thing on screen, and soft brutal if AceFace should look unlike other blackjack sites.
 
+**Landed:** both directions ship, each a set of `--theme-*` values under `[data-theme]` that `@theme inline` maps to the tokens, so `data-theme` switches them (`?theme=game-night` in dev). Soft brutal is the default, with dark brown outlines (`#4d453e`) and, after the owner found even faded ones heavy, no offset shadows.
+
 The pick changes the token values, the font, and whether outlines and hard shadows exist. Everything else holds either way, and commit 3 onward builds it the same:
 
 - The layout, the keys and the hand badges below.
@@ -64,10 +68,10 @@ The pick changes the token values, the font, and whether outlines and hard shado
 
 ### Layout
 
-- **Top bar:** the name as text, the rules button and the wallet. It leaves slots for phase 7's connection line and account controls, and phase 10 puts the logo in the name's place.
-- **Dealer placard:** the rules in three short lines, in the top-left corner over the table's rail, where a real table's sign stands. The mocks showed that one line centred under the top bar covers the dealer's cards and the shoe.
-- **Hand badges:** each hand's total, bet and result float above its cards, for every seat and the dealer, so you can read the whole table. On `LocalTable` that's your seat and the dealer, and phase 7's other players get badges with no more work.
-- **Bottom bar:** the bet controls while betting, the action buttons while playing, and insurance or even money when offered. On a phone in portrait it spans the width at the thumb, and on desktop it's a centred panel.
+- **Corner panel:** the rules button and the wallet, in a small panel in the top-right corner across from the placard. **Landed** in place of the planned top bar, which ran the screen's width for a name, a button and the wallet and covered the dealer's rack. The name waits for phase 10's logo, phase 7 adds its connection line and account controls to the panel, and on a phone the panel stacks above the placard.
+- **Dealer placard:** the rules in three short lines, in the top-left corner over the table's rail, where a real table's sign stands. The mocks showed that one line centred along the top covers the dealer's cards and the shoe.
+- **Hand badges:** each hand's total and result float above its cards, for every seat and the dealer, so you can read the whole table. **Landed** with the amount split out: a tag past each hand's chips shows its bet, then what it came to in the result's color, so the hand and the money read apart, and the hand being played gets the accent fill, a ring and an arrow. On `LocalTable` that's your seat and the dealer, and phase 7's other players get badges with no more work.
+- **Bottom bar:** the bet controls while betting, the action buttons while playing, and insurance or even money when offered, under a title on its own line. On a phone in portrait it spans the width at the thumb, and on desktop it's a centred panel.
 - The page uses `h-dvh`, and the bars pad by `env(safe-area-inset-*)` with `viewport-fit=cover`, so the bars clear the browser's toolbars and a phone's notch.
 
 ### Keys
@@ -86,7 +90,7 @@ One key per action, a letter people already use for it at online tables, no modi
 | `W`       | Withdraw the bet                        |
 | `?`       | Open the shortcuts list                 |
 
-A key does what its button would and nothing else. It fires only when that action is legal by `legalActionsAtom` (phase 6's gate included), and acts for the seat the buttons act for: your one seat here, and whichever of yours has the turn once phase 7 seats you twice. It's ignored while focus is in a text field or a dialog is open, with Ctrl, Alt or Meta held, and on key repeat, so holding `H` can't hit twice.
+A key does what its button would and nothing else. It fires only when that action is legal by `legalActionsAtom` (phase 6's gate included), or for `B` when `canBetAtom` says the scene has caught up, and acts for the seat the buttons act for: your one seat here, and whichever of yours has the turn once phase 7 seats you twice. It's ignored while focus is in a text field or a dialog is open, with Ctrl, Alt or Meta held, and on key repeat, so holding `H` can't hit twice.
 
 ## How the work splits
 
@@ -115,7 +119,7 @@ One PR in eight commits, each passing `pnpm verify` and its own Verify line. Com
 ### Commit 3: Layout
 
 - `main.tsx` and `Blackjack.tsx`: the page is `h-dvh`. The UI layer is a full-screen grid over the canvas with `pointer-events-none`, and only the bars and their controls take pointer events, so dragging the camera works everywhere else.
-- `TopBar.tsx` replaces `Navbar.tsx`, with the name as text, the rules button (commit 6) and the wallet: `balanceCentsAtom` through `formatCredits`, in tabular figures. Its grid leaves a slot between the name and the rules button for phase 7's connection line, and one after the wallet for its account controls.
+- `TopBar.tsx` replaces `Navbar.tsx`, with the name as text, the rules button (commit 6) and the wallet: `balanceCentsAtom` through `formatCredits`, in tabular figures. **Landed**, then replaced after review by `TableCorner.tsx`, the corner panel in Layout, with no name.
 - `TableHud.tsx` splits into `BottomBar.tsx`, which holds the bet control and the actions restyled with the new components, and the status region, which stays where phase 6 put it. The dealer's and your cards as text stay until commit 5's badges replace them, so totals stay on screen through every commit.
 - `index.html`: `viewport-fit=cover`. The bars pad by `env(safe-area-inset-*)`.
 - `LoadingProgress` becomes a centred panel with the progress bar, and `AssetErrorBoundary`'s retry a panel with a button, in the new style.
@@ -125,9 +129,10 @@ One PR in eight commits, each passing `pnpm verify` and its own Verify line. Com
 ### Commit 4: Bet and action bars
 
 - The bet control: the amount in tabular figures, chip buttons for phase 6's `CHIP_DENOMINATIONS` that add to it, Clear, and Place bet. The amount still goes through `clampBetCents`, so a chip button that would pass the limit or the balance stops at it. Withdraw shows once a bet is placed.
+- **Landed** differently after review: the bet is the list of chips you added (`betChips.ts`), with no typed amount. Each chip is filled with its table chip's color and counts how many of it are in the bet, a click or wheel up adds one, a right-click or wheel down takes the last one back, and a chip with an x clears them. A chip that would pass the limit or the balance is marked disabled but still takes the wheel. Bet says the total and waits on `canBetAtom`, so it can't go in again while the last one is still landing.
 - Action buttons in a fixed order (Hit, Stand, Double, Split, Surrender), each with its key as a hint (commit 7 wires the keys) in its action's color. Insurance and even money show as one prompt with Take and Decline.
 - `app/scene/blackjack/actionOrder.ts`: `orderedButtons(actions)` sorts `buttonsFor`'s result into the fixed order, so buttons don't jump around between hands.
-- Tests: chip additions clamp at the max bet and at the balance. `orderedButtons` puts Hit first and Surrender last whatever order the actions come in.
+- Tests: chip additions stop at the max bet and at the balance, and a carried-over bet drops its latest chips to fit a smaller balance. `orderedButtons` puts Hit first and Surrender last whatever order the actions come in.
 - Verify: `pnpm verify`. In `pnpm dev`, at 390x844, bet with chip buttons, play a hand, and take insurance when the dealer shows an ace (reload until one does). Every button is at least 44 px tall in touch emulation.
 
 ### Commit 5: Hand badges
@@ -135,6 +140,7 @@ One PR in eight commits, each passing `pnpm verify` and its own Verify line. Com
 - `layout.ts` gains `handAnchors(view: PublicView)`: one anchor per hand, keyed as phase 6 keys hands, above the hand's first card in the box's frame, plus one for the dealer. It's built from the same slots as `cardLayout`, so an anchor follows a split hand to its new place, and it covers all seven seats, not only yours.
 - `HandBadges.tsx` renders a drei `<Html>` per anchor with the total, the bet through `formatCredits`, and the result once settled (Blackjack, Win, Push, Lose, Bust, Surrendered) in `--color-positive` or `--color-negative`. It reads `displayedViewAtom`, so a total changes when its card lands, as phase 6 set up. Totals use phase 4's `totalLabel`. The bottom bar's text rows from commit 3 go.
 - `<Html>` positions its element in its own `useFrame`, which runs only on frames the demand frameloop renders. Camera moves and tracks invalidate, so the badges follow (**unchecked** against drei 10; Verify checks it). If they lag a frame behind the camera, project the anchors in `TablePlayer`'s frame instead.
+- **Landed** without `<Html>`, which mounts a React root per badge that throws under React 19 when it unmounts during a commit (AGENTS.md). The badges are plain DOM through the `ui` tunnel, and `HandBadges`' own `useFrame` projects each anchor (`badgePlacement.ts`) on the frames the demand frameloop already renders. `handAnchors` also gives each hand an amount anchor past its chips, for the tag in Layout.
 - Tests: one anchor per hand and one for the dealer, anchors of split hands at one seat don't overlap, and an anchor's key stays the same from `round` to `lastRound`.
 - Verify: `pnpm verify`. On `?replay` with `split-to-limit`, each split hand has its own badge that moves with it, and a scenario with several seats shows a badge at each. Dragging and dollying the camera keeps badges on their hands, and an idle table still renders no frames in a performance trace.
 
@@ -143,8 +149,8 @@ One PR in eight commits, each passing `pnpm verify` and its own Verify line. Com
 - `app/scene/blackjack/rulesText.ts`:
   - `rulesPlacard(rules)`: one short line in the style of a table sign, such as "Dealer stands on soft 17 · Blackjack pays 3 to 2 · 6 decks · Bets 1.00 to 500.00 credits".
   - `rulesSummary(rules)`: label and value rows for every `TableRules` field, grouped as the dealer, doubling, splitting, surrender and insurance, bets and timing. Fixed rules from `rules.md` section 12 (blackjack 3 to 2, insurance at half the bet pays 2 to 1, the peek, no double for less) appear as their own rows, since they're what a player asks about. Windows show in seconds. Penetration shows as "Cut card about three quarters in".
-- `RulesDialog.tsx`, behind the top bar's Rules button: `Tabs` for Rules and Shortcuts (commit 7 fills the second). The bottom of Rules says the currency is play money with no cash value and can't be bought, as the roadmap's Across phases item asks.
-- The placard sits in the top-left corner under the top bar, and collapses to the dealer rule alone under `sm`.
+- `RulesDialog.tsx`, behind the Rules button: `Tabs` for Rules and Shortcuts (commit 7 fills the second). The bottom of Rules says the currency is play money with no cash value and can't be bought, as the roadmap's Across phases item asks. **Landed**, then the owner dropped the line and the roadmap's requirement to state it.
+- The placard sits in the top-left corner, and collapses to the dealer rule alone under `sm`.
 - Tests: the placard for S17 and H17, and the summary's values for each `doubleOn`, surrender none and late, a split limit of 2 with resplit aces, and bet limits through `formatCredits`. Every `TableRules` key appears in the summary, so a field added later fails the test until it's shown.
 - Verify: `pnpm verify`. In `pnpm dev`, the placard matches `DEFAULT_TABLE_RULES`. With a temporary edit, not committed, that creates the local table with `createTableRules({ dealerHitsSoft17: true, surrender: "none" })`, the placard and dialog change to match.
 
@@ -158,13 +164,13 @@ One PR in eight commits, each passing `pnpm verify` and its own Verify line. Com
 - Buttons get `aria-keyshortcuts`, and the key hint shows under `pointer-fine:` only.
 - The Shortcuts tab lists `SHORTCUTS`.
 - Tests: no key appears twice in `SHORTCUTS`. Each key returns its action when legal and null when not. `I` and `N` pick even money when that's what's offered. `isTextEntry` is true for a text input and false for a button.
-- Verify: `pnpm verify`. In `pnpm dev`, play a round from the keyboard alone: Tab into the bet amount, type it, Escape or click out, `B`, then `H` and `S`. Typing "h" into the bet field doesn't hit. Holding `H` hits once. With the rules dialog open, `S` does nothing.
+- Verify: `pnpm verify`. In `pnpm dev`, play a round from the keyboard alone: Tab to a chip, Enter to add it, `B`, then `H` and `S`. (As planned, the bet amount was a field, and typing "h" into it didn't hit; the chip-count bet that landed after review has no field.) Holding `H` hits once. With the rules dialog open, `S` does nothing.
 
 ### Commit 8: Docs
 
 - `AGENTS.md`:
   - "UI components" describes the new theme and its tokens, the contrast test and `?styleguide`. The neobrutalism link goes.
-  - The rendering pipeline section describes the top bar, the bottom bar, the hand badges and the placard.
+  - The rendering pipeline section describes the corner panel, the bottom bar, the hand badges and the placard.
   - The keys, and the rule that a new action gets a key in `SHORTCUTS` and a row in the Keys table.
 - `docs/rules.md`: section 8's felt note says the rule shows on the placard.
 - `docs/ROADMAP.md`: check the phase 8 box.
@@ -174,7 +180,7 @@ One PR in eight commits, each passing `pnpm verify` and its own Verify line. Com
 
 - **Before the backend.** The theme and the single-player table need only phase 6 and `LocalTable`. Landing first means phase 7 builds its dialogs and lines once, on the new components and in the new bars, instead of in neobrutalism for a later phase to redo.
 - **The brand waits for phase 10.** The name, logo and currency symbol are the owner's to make or approve, and they shouldn't hold up the theme. The name as text and "credits" stand in until then.
-- **Two directions, picked from mocks.** Taste decides this one, so the owner picks after seeing both on the table, and the plan builds either. See Design. Keeping the Radix wrappers keeps their keyboard and screen reader behavior, so either is a restyle of eight files, not a new component library.
+- **Two directions, picked from mocks.** Taste decides this one, so the owner picks after seeing both on the table, and the plan builds either. The owner kept both, switchable, with soft brutal the default. See Design. Keeping the Radix wrappers keeps their keyboard and screen reader behavior, so either is a restyle of eight files, not a new component library.
 - **A color per action.** Both directions color each action. Players learn where Hit and Stand are by color as well as by label, and the key hint takes the same color.
 - **Rules show on a placard and in a dialog.** The placard replaces the dealer rule phase 5 took off the felt and is always in view. The dialog has everything, including fixed rules people ask about.
 - **Badges for every seat.** Seven seats share one table, and reading another player's 20 is part of watching a round. Building them for all seven now means phase 7's other players get them for free. Announcements stay scoped to your seat, as phase 6 decided.
@@ -184,7 +190,7 @@ One PR in eight commits, each passing `pnpm verify` and its own Verify line. Com
 ## Risks
 
 - **Phase 6's HUD shape.** Commits 3 to 5 restyle what phase 6 built. If its components, `layout.ts` or chips differ from its plan, follow what landed.
-- **`<Html>` and the demand frameloop.** If the badges lag behind the camera, they move into `TablePlayer`'s frame (commit 5). That's the fallback, not a redesign.
+- **`<Html>` and the demand frameloop.** If the badges lag behind the camera, they move into `TablePlayer`'s frame (commit 5). That's the fallback, not a redesign. (Moot: the badges landed as DOM placed in `HandBadges`' own frame.)
 - **Soft brutal on a phone.** Outlines and shadow offsets take width a 390 px screen doesn't have. If the bottom bar doesn't fit there, commit 3 drops the hard shadow under `pointer-coarse:` before shrinking the buttons.
 - **Phase 7 needs a wrapper this phase deleted.** Commit 1 keeps what phase 7's plan names. If phase 7 needs another, it comes back from git history and gets the new tokens and a place in the style guide.
 
@@ -197,11 +203,11 @@ The roadmap's phase 8 section shrinks to one box when this plan lands. This maps
 | Overhaul the design and UI, rework or replace neobrutalism | 1, 2, 3, 4, 5 |
 | Show the table's rules in the UI                           | 6             |
 | Keyboard shortcuts for the table actions                   | 7             |
-| Across phases: state that play money has no cash value     | 6             |
+| Across phases: state that play money has no cash value     | Dropped       |
 
 ## Done when
 
 - `pnpm verify` passes with the contrast, action order, anchor, rules text and shortcut tests.
 - The old theme's tokens (`--color-bg`, `--color-main`, `--color-mainAccent`, `--shadow-base`) and its hover translate are gone, every `components/ui/` file has an importer, and `?styleguide` shows every component state in dev builds only.
-- In `pnpm dev` on `LocalTable`, at 390x844 and 1440x900, a round plays with the new bars and badges, the placard matches the table's rules, and a whole round plays from the keyboard.
+- In `pnpm dev` on `LocalTable`, at 390x844 and 1440x900, a round plays with the corner panel, the bottom bar and the badges, the placard matches the table's rules, and a whole round plays from the keyboard.
 - The phase 8 box in `docs/ROADMAP.md` is checked, and `AGENTS.md` describes the theme, the layout and the keys.

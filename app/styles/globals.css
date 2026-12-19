@@ -1,38 +1,141 @@
 @import "tailwindcss";
 
-@theme {
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+/*
+  Each theme sets the raw values below on <html data-theme>, and @theme
+  inline maps them to Tailwind's names, so utilities switch with the
+  attribute. theme.test.ts reads the hex values from these blocks: keep
+  colors as six-digit hex, and give every theme the same variables.
+*/
+[data-theme="game-night"] {
+  color-scheme: dark;
+  --theme-surface: #1f2330;
+  --theme-surface-raised: #2a2f40;
+  --theme-line: #353b4f;
+  --theme-text: #eef0f6;
+  --theme-text-muted: #a7adbf;
+  --theme-accent: #7fd6c2;
+  --theme-accent-text: #13211d;
+  --theme-positive: #7fd6c2;
+  --theme-positive-text: #13211d;
+  --theme-negative: #f2a594;
+  --theme-negative-text: #2a1712;
+  --theme-focus: #7fd6c2;
+  --theme-action-hit: #7fd6c2;
+  --theme-action-hit-text: #13211d;
+  --theme-action-stand: #f2a594;
+  --theme-action-stand-text: #2a1712;
+  --theme-action-double: #8fc2f2;
+  --theme-action-double-text: #10202e;
+  --theme-action-split: #f0d27e;
+  --theme-action-split-text: #2b2210;
+  --theme-action-surrender: #b7a4f2;
+  --theme-action-surrender-text: #1d1636;
 
-  --color-bg: #daf5f0;
-  --color-main: #c4a1ff;
-  --color-mainAccent: #9e66ff;
-
-  --radius-base: 4px;
-
-  --shadow-base: 2px 2px 0px 0px rgba(0, 0, 0, 1);
-
-  --translate-boxShadowX: 2px;
-  --translate-boxShadowY: 2px;
-
-  --font-weight-base: 500;
-  --font-weight-heading: 700;
+  --theme-font: "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
+  --theme-radius-panel: 18px;
+  --theme-radius-control: 12px;
+  --theme-panel-border: 1px;
+  --theme-control-border: 0px;
+  --theme-shadow-panel: 0 12px 30px rgb(0 0 0 / 0.4);
 }
 
-/*
-  The default border color has changed to `currentcolor` in Tailwind CSS v4,
-  so we've added these compatibility styles to make sure everything still
-  looks the same as it did with Tailwind CSS v3.
+[data-theme="soft-brutal"] {
+  color-scheme: light;
+  --theme-surface: #f3eee4;
+  --theme-surface-raised: #fbf8f2;
+  --theme-line: #4d453e;
+  --theme-text: #2b2622;
+  --theme-text-muted: #5a524a;
+  --theme-accent: #f0d27e;
+  --theme-accent-text: #2b2622;
+  --theme-positive: #bcdca4;
+  --theme-positive-text: #2b2622;
+  --theme-negative: #efc1b8;
+  --theme-negative-text: #2b2622;
+  --theme-focus: #2f5fb3;
+  --theme-action-hit: #bcdca4;
+  --theme-action-hit-text: #2b2622;
+  --theme-action-stand: #efc1b8;
+  --theme-action-stand-text: #2b2622;
+  --theme-action-double: #b9d3e6;
+  --theme-action-double-text: #2b2622;
+  --theme-action-split: #ecc8e0;
+  --theme-action-split-text: #2b2622;
+  --theme-action-surrender: #cdb8f0;
+  --theme-action-surrender-text: #2b2622;
 
-  If we ever want to remove these styles, we need to add an explicit border
-  color utility to any element that depends on these defaults.
-*/
+  --theme-font: "Space Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --theme-radius-panel: 14px;
+  --theme-radius-control: 10px;
+  --theme-panel-border: 2px;
+  --theme-control-border: 2px;
+  --theme-shadow-panel: none;
+}
+
+@theme inline {
+  --font-sans: var(--theme-font);
+
+  --color-surface: var(--theme-surface);
+  --color-surface-raised: var(--theme-surface-raised);
+  --color-line: var(--theme-line);
+  --color-text: var(--theme-text);
+  --color-text-muted: var(--theme-text-muted);
+  --color-accent: var(--theme-accent);
+  --color-accent-text: var(--theme-accent-text);
+  --color-positive: var(--theme-positive);
+  --color-positive-text: var(--theme-positive-text);
+  --color-negative: var(--theme-negative);
+  --color-negative-text: var(--theme-negative-text);
+  --color-focus: var(--theme-focus);
+  --color-action-hit: var(--theme-action-hit);
+  --color-action-hit-text: var(--theme-action-hit-text);
+  --color-action-stand: var(--theme-action-stand);
+  --color-action-stand-text: var(--theme-action-stand-text);
+  --color-action-double: var(--theme-action-double);
+  --color-action-double-text: var(--theme-action-double-text);
+  --color-action-split: var(--theme-action-split);
+  --color-action-split-text: var(--theme-action-split-text);
+  --color-action-surrender: var(--theme-action-surrender);
+  --color-action-surrender-text: var(--theme-action-surrender-text);
+
+  --radius-panel: var(--theme-radius-panel);
+  --radius-control: var(--theme-radius-control);
+
+  --shadow-panel: var(--theme-shadow-panel);
+}
+
+@custom-variant soft-brutal (&:where([data-theme="soft-brutal"] *));
+@custom-variant game-night (&:where([data-theme="game-night"] *));
+
+/* A panel's or a control's outline, in the theme's width and line color. */
+@utility border-panel {
+  border: var(--theme-panel-border) solid var(--color-line);
+}
+
+@utility border-control {
+  border: var(--theme-control-border) solid var(--color-line);
+}
+
+@utility focus-ring {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
 @layer base {
-  *,
-  ::after,
-  ::before,
-  ::backdrop,
-  ::file-selector-button {
-    border-color: var(--color-gray-200, currentcolor);
+  html {
+    scrollbar-color: var(--color-line) transparent;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Tailwind 4's preflight gives buttons the default cursor. */
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
   }
 }
 

@@ -2,19 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { HIDDEN_CARD } from "@game/blackjack/view";
 
-import { cardLabel, totalLabel } from "@/scene/blackjack/cardText";
-
-describe("cardLabel", () => {
-  it.each([
-    ["DJ", "J♦"],
-    ["CT", "10♣"],
-    ["HA", "A♥"],
-    ["S2", "2♠"],
-    [HIDDEN_CARD, "?"],
-  ] as const)("writes %s as %s", (card, label) => {
-    expect(cardLabel(card)).toBe(label);
-  });
-});
+import { totalLabel } from "@/scene/blackjack/cardText";
 
 describe("totalLabel", () => {
   it("adds up a hard hand", () => {

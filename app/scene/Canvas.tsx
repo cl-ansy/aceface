@@ -3,7 +3,7 @@ import { Canvas as ThreeCanvas } from "@react-three/fiber";
 
 export default function Canvas({ children }: { children: React.ReactNode }) {
   return (
-    <div id="canvas-container" className="h-screen w-screen">
+    <div id="canvas-container" className="h-dvh w-full">
       <ThreeCanvas
         frameloop="demand"
         // R3F's default, PCFSoftShadowMap, is gone from three r187, which

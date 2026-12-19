@@ -49,6 +49,15 @@ export type PieceTarget = {
   readonly layer: number;
 };
 
+/** A hand's badge or its amount tag, by the hand's id, or the dealer's badge. */
+export type AnchorKey = `hand:${number}` | `amount:${number}` | "dealer";
+
+export type Anchor = {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+};
+
 /** The share of a card's width each card in a hand shows of the one under it, its corner index. */
 const CARD_FAN_SHARE = 0.2;
 /** The share of a card's width each dealer card shows of the one under it, enough to read in full. */
@@ -113,6 +122,16 @@ const RACK_FLOAT: ReadonlyArray<{
 /** Standing on edge across a trough, faces toward the dealer and the players. */
 const ON_EDGE_ROLL = -Math.PI / 2;
 const ACROSS_TROUGH_YAW = -Math.PI / 2;
+// A badge clears its cards' far end, toward the dealer, and the dealer's
+// clears the near end of the dealer's cards, toward the players.
+const BADGE_CLEARANCE = 0.4;
+const BADGE_LOCAL_Z = -(CARD_LENGTH / 2 + BADGE_CLEARANCE);
+const DEALER_BADGE_Z = DEALER_ROW.z + CARD_LENGTH / 2 + BADGE_CLEARANCE;
+const BADGE_Y = TABLE_HEIGHT + 0.05;
+// An amount tag sits past the hand's bet on the player's side, so a hand
+// reads from the dealer down: its badge, its cards, its chips, its amount.
+const AMOUNT_CLEARANCE = 0.12;
+const AMOUNT_LOCAL_Z = BET_LOCAL_Z + CHIP_DIAMETER / 2 + AMOUNT_CLEARANCE;
 
 const SHOE_YAW = (10 * Math.PI) / 180;
 /** The shoe's next card, face down at the dealer's left. */
@@ -515,6 +534,47 @@ export function chipLayout(
     }
   }
   return targets;
+}
+
+export function handAnchorKey(hand: number): AnchorKey {
+  return `hand:${hand}`;
+}
+
+export function amountAnchorKey(hand: number): AnchorKey {
+  return `amount:${hand}`;
+}
+
+/**
+ * Where each hand's badge floats, and the dealer's: on the hand's spot, past
+ * its cards, with the hand's amount tag past its bet, so a split hand's badge
+ * and tag move with it. Keys are hand ids, which stay the same from the round
+ * to its summary.
+ */
+export function handAnchors(view: PublicView): ReadonlyMap<AnchorKey, Anchor> {
+  const anchors = new Map<AnchorKey, Anchor>();
+  if (dealerCards(view).length > 0) {
+    anchors.set("dealer", { x: DEALER_ROW.x, y: BADGE_Y, z: DEALER_BADGE_Z });
+  }
+  const bySeat = Map.groupBy(seatHands(view), (hand) => hand.seat);
+  for (const [seat, hands] of bySeat) {
+    const frame = seatFrame(seat);
+    hands.forEach((hand, handPlace) => {
+      const spotX = handSpotX(handPlace, hands.length);
+      const badge = inFrame(frame, spotX, BADGE_LOCAL_Z);
+      anchors.set(handAnchorKey(hand.id), {
+        x: badge.x,
+        y: BADGE_Y,
+        z: badge.z,
+      });
+      const amount = inFrame(frame, spotX, AMOUNT_LOCAL_Z);
+      anchors.set(amountAnchorKey(hand.id), {
+        x: amount.x,
+        y: BADGE_Y,
+        z: amount.z,
+      });
+    });
+  }
+  return anchors;
 }
 
 /** Every card and chip on the table for this view. */

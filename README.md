@@ -18,6 +18,6 @@ CI (`.github/workflows/ci.yml`) runs `pnpm run verify` and `pnpm run build` on e
 
 See [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## Neobrutalism theme
+## Theme
 
-https://neobrutalism-components.vercel.app/docs
+The UI has two themes, soft brutal (the default) and game night. In `pnpm dev`, `?theme=game-night` switches to it and `?styleguide` shows every token and component in both. AGENTS.md describes the tokens and the contrast test.
