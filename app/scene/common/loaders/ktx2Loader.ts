@@ -29,22 +29,28 @@ export class AnisotropicKtx2Loader extends KTX2Loader {
   }
 }
 
-// Every KTX2 texture loads through this one instance: each KTX2Loader starts
-// its own transcoder workers.
-const ktx2Loader = new AnisotropicKtx2Loader().setTranscoderPath(
-  BASIS_TRANSCODER_PATH,
-);
-let supportDetected = false;
+// Every KTX2 texture loads through one instance at a time: each KTX2Loader
+// starts its own transcoder workers.
+let ktx2Loader: AnisotropicKtx2Loader | null = null;
 
 import.meta.hot?.dispose(() => {
-  ktx2Loader.dispose();
+  ktx2Loader?.dispose();
 });
 
 export function getKtx2Loader(renderer: WebGLRenderer): KTX2Loader {
-  if (!supportDetected) {
+  if (ktx2Loader === null) {
+    ktx2Loader = new AnisotropicKtx2Loader().setTranscoderPath(
+      BASIS_TRANSCODER_PATH,
+    );
     ktx2Loader.detectSupport(renderer);
     ktx2Loader.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    supportDetected = true;
   }
   return ktx2Loader;
+}
+
+// A KTX2Loader fetches its transcoder once and keeps that result, failed or
+// not, for every later load, so a retry needs a new loader.
+export function resetKtx2Loader(): void {
+  ktx2Loader?.dispose();
+  ktx2Loader = null;
 }
