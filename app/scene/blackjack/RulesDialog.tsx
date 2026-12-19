@@ -6,12 +6,10 @@ import { Button } from "@/components/ui/Button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/Dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
-import { CURRENCY_NAME } from "@/lib/currency";
 import { rulesSummary } from "@/scene/blackjack/rulesText";
 import { SHORTCUTS } from "@/scene/blackjack/shortcuts";
 import { tableViewAtom } from "@/state/blackjackAtoms";
@@ -95,7 +93,10 @@ export default function RulesDialog() {
       <DialogTrigger asChild>
         <Button variant="neutral">Rules</Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[85dvh] grid-rows-[minmax(0,1fr)_auto]">
+      <DialogContent
+        aria-describedby={undefined}
+        className="max-h-[85dvh] grid-rows-[minmax(0,1fr)]"
+      >
         <DialogTitle className="sr-only">Table rules and shortcuts</DialogTitle>
         <Tabs
           value={tab ?? "rules"}
@@ -115,12 +116,6 @@ export default function RulesDialog() {
             <ShortcutList />
           </TabsContent>
         </Tabs>
-        <DialogDescription
-          className="text-text-muted border-line border-t pt-3 text-sm"
-        >
-          The {CURRENCY_NAME} here are play money. They have no cash value and
-          can&apos;t be bought.
-        </DialogDescription>
       </DialogContent>
     </Dialog>
   );
