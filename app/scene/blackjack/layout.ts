@@ -31,6 +31,7 @@ import {
   CARD_WIDTH,
   cardLayerIndex,
 } from "@/scene/common/meshes/cards";
+import { DEFAULT_AZIMUTH, railAzimuth } from "@/scene/common/cameras/orbit";
 
 export type CardKey = `dealer:${number}` | `hand:${number}:${number}` | "shoe";
 /**
@@ -360,6 +361,16 @@ function seatFrame(seat: SeatNumber): Placement {
     throw new Error(`No betting box for seat ${seat}`);
   }
   return boxPlacement(box);
+}
+
+/**
+ * The azimuth the camera opens on for `seat`: facing its box, or the centre
+ * seat's view for a spectator. The box, not the cup holder, since the boxes
+ * fan out less than the seats and an outer seat's hand would sit off to the
+ * side.
+ */
+export function seatHomeAzimuth(seat: SeatNumber | null): number {
+  return seat === null ? DEFAULT_AZIMUTH : railAzimuth(seatFrame(seat));
 }
 
 /** Where a seat's nth hand centres, across its box. */

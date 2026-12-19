@@ -1,21 +1,13 @@
 import { useAtomValue } from "jotai";
 
-import type { SeatNumber } from "@game/blackjack/rules";
-
-import { BETTING_BOXES } from "@/lib/table";
 import Canvas from "@/scene/Canvas";
-import { DEFAULT_AZIMUTH, railAzimuth } from "@/scene/common/cameras/orbit";
 import TableScene from "@/scene/common/scenes/TableScene";
 import BlackjackScene from "@/scene/blackjack/BlackjackScene";
+import { seatHomeAzimuth } from "@/scene/blackjack/layout";
 import RulesPlacard from "@/scene/blackjack/RulesPlacard";
 import TableCorner from "@/scene/blackjack/TableCorner";
 import { ui } from "@/scene/ui";
 import { yourSeatAtom } from "@/state/blackjackAtoms";
-
-function homeAzimuth(seat: SeatNumber | null): number {
-  const box = seat === null ? undefined : BETTING_BOXES[seat - 1];
-  return box === undefined ? DEFAULT_AZIMUTH : railAzimuth(box);
-}
 
 /**
  * The HUD lies over the canvas and lets pointer events through, so a camera
@@ -48,7 +40,7 @@ export default function Blackjack() {
       <Canvas>
         <TableScene
           homeAzimuth={
-            yourSeat === undefined ? undefined : homeAzimuth(yourSeat)
+            yourSeat === undefined ? undefined : seatHomeAzimuth(yourSeat)
           }
         >
           <BlackjackScene />

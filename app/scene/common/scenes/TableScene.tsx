@@ -11,7 +11,7 @@ export default function TableScene({
   homeAzimuth,
   children,
 }: {
-  homeAzimuth?: number;
+  readonly homeAzimuth?: number;
   children: React.ReactNode;
 }) {
   return (

@@ -7,7 +7,7 @@ import type { RoundSummary } from "@game/blackjack/state";
 import type { HandView, RoundView } from "@game/blackjack/view";
 import type { CardName } from "@game/cards";
 
-import { CHIP_RACK } from "@/lib/table";
+import { CHIP_RACK, RAIL_CENTRE } from "@/lib/table";
 import {
   CHIP_DENOMINATIONS,
   CHIP_DIAMETER,
@@ -21,6 +21,7 @@ import {
   chipLayout,
   handAnchors,
   rackFloat,
+  seatHomeAzimuth,
   stackChipKey,
   trayPose,
 } from "@/scene/blackjack/layout";
@@ -31,6 +32,11 @@ import {
   CARD_LENGTH,
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
+import {
+  AZIMUTH_LIMIT,
+  DEFAULT_AZIMUTH,
+  orbitPose,
+} from "@/scene/common/cameras/orbit";
 
 // The rank and suit printed in a card's top-left corner, measured off the
 // card art: 13% of its width and 24% of its length, with a little margin.
@@ -589,5 +595,33 @@ describe("handAnchors", () => {
     const view = viewWith({ dealer: [] });
 
     expect(handAnchors(view).has("dealer")).toBe(false);
+  });
+});
+
+describe("seatHomeAzimuth", () => {
+  const SEAT_3 = 3;
+  const SEAT_3_BOX = { x: 1.89, z: 0.75 };
+
+  it("opens seat 3 behind its box, on the line out from the rail centre", () => {
+    const { position } = orbitPose(seatHomeAzimuth(SEAT_3));
+    const toBox = {
+      x: SEAT_3_BOX.x - RAIL_CENTRE.x,
+      z: SEAT_3_BOX.z - RAIL_CENTRE.z,
+    };
+    const toCamera = {
+      x: position.x - RAIL_CENTRE.x,
+      z: position.z - RAIL_CENTRE.z,
+    };
+
+    expect(toBox.x * toCamera.z - toBox.z * toCamera.x).toBeCloseTo(0);
+    expect(toBox.x * toCamera.x + toBox.z * toCamera.z).toBeGreaterThan(0);
+  });
+
+  it("opens a spectator on the centre seat's view", () => {
+    expect(seatHomeAzimuth(null)).toBe(DEFAULT_AZIMUTH);
+  });
+
+  it.each(SEAT_NUMBERS)("opens seat %i inside the azimuth limits", (seat) => {
+    expect(Math.abs(seatHomeAzimuth(seat))).toBeLessThan(AZIMUTH_LIMIT);
   });
 });
