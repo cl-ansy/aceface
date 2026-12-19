@@ -16,7 +16,7 @@ CI (`.github/workflows/ci.yml`) runs `pnpm run verify` and `pnpm run build` on e
 
 ## Roadmap
 
-See [docs/ROADMAP.md](docs/ROADMAP.md).
+See [docs/ROADMAP.md](docs/ROADMAP.md), and [docs/BACKLOG.md](docs/BACKLOG.md) for ideas not yet scheduled.
 
 ## Theme
 
