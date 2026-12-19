@@ -2,10 +2,11 @@ import { useAtomValue } from "jotai";
 
 import Badge from "@/components/ui/Badge";
 
-import { balanceAtom } from "@/state/wallet";
+import { formatCredits } from "@/lib/currency";
+import { balanceCentsAtom } from "@/state/blackjackAtoms";
 
 function Navbar() {
-  const balance = useAtomValue(balanceAtom);
+  const balanceCents = useAtomValue(balanceCentsAtom);
 
   return (
     <nav
@@ -25,7 +26,12 @@ function Navbar() {
         <div className="m700:hidden flex items-center gap-10"></div>
 
         <div className="pointer-events-auto flex items-center justify-end gap-2">
-          <Badge className="font-bold" text={String(balance)} />
+          {balanceCents !== null && (
+            <Badge
+              className="font-bold whitespace-nowrap"
+              text={formatCredits(balanceCents)}
+            />
+          )}
         </div>
       </div>
     </nav>
