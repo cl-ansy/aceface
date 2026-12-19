@@ -31,6 +31,12 @@ describe("createRandomInt", () => {
     },
   );
 
+  it("refuses a source that returns no values", () => {
+    const randomInt = createRandomInt(() => new Uint32Array(0));
+
+    expect(() => randomInt(3)).toThrow("returned no values");
+  });
+
   it("returns values below the bound", () => {
     const draws = [0, 6, 7, 1_000_000];
     const randomInt = createRandomInt(stubRandomValues(draws));

@@ -19,7 +19,10 @@ export function createRandomInt(getRandomValues: GetRandomValues): RandomInt {
     const limit = UINT32_RANGE - (UINT32_RANGE % bound);
     for (;;) {
       const [value] = getRandomValues(buffer);
-      if (value !== undefined && value < limit) {
+      if (value === undefined) {
+        throw new Error("getRandomValues returned no values");
+      }
+      if (value < limit) {
         return value % bound;
       }
     }
