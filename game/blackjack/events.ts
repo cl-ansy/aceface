@@ -1,25 +1,8 @@
 import type { CardName } from "../cards.ts";
 import type { SeatNumber } from "./rules.ts";
-import type { Hand, HandResult } from "./state.ts";
-
-export type HandRef = { readonly seat: SeatNumber; readonly hand: number };
+import type { HandRef, HandResult, RoundSummary } from "./state.ts";
 
 export type CardTarget = HandRef | "dealer";
-
-export type RoundSummary = {
-  readonly dealer: Hand;
-  readonly hands: ReadonlyArray<
-    HandRef & {
-      readonly cards: Hand;
-      readonly result: HandResult;
-      readonly netCents: number;
-    }
-  >;
-  readonly insurance: ReadonlyArray<{
-    readonly seat: SeatNumber;
-    readonly netCents: number;
-  }>;
-};
 
 /**
  * Money events carry the seat's balance after the event. For a seat whose

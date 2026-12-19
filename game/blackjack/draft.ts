@@ -22,7 +22,7 @@ export type Context = {
 
 /** A copy the reducer may write to. The rules are shared, since nothing writes them. */
 function draftOf(state: TableState): DraftState {
-  const { seats, shoe, pendingShuffle, round, nextDeadline } = state;
+  const { seats, shoe, pendingShuffle, round, lastRound, nextDeadline } = state;
   return {
     ...state,
     seats: Object.fromEntries(
@@ -43,6 +43,14 @@ function draftOf(state: TableState): DraftState {
       })),
       insurance: round.insurance.map((offer) => ({ ...offer })),
       departedSeats: [...round.departedSeats],
+    },
+    lastRound: lastRound && {
+      dealer: [...lastRound.dealer],
+      hands: lastRound.hands.map((hand) => ({
+        ...hand,
+        cards: [...hand.cards],
+      })),
+      insurance: lastRound.insurance.map((entry) => ({ ...entry })),
     },
     nextDeadline: nextDeadline && { ...nextDeadline },
   };

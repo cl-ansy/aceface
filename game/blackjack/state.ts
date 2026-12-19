@@ -77,6 +77,23 @@ export type InsuranceOffer =
       readonly answer: InsuranceAnswer;
     };
 
+export type HandRef = { readonly seat: SeatNumber; readonly hand: number };
+
+export type RoundSummary = {
+  readonly dealer: Hand;
+  readonly hands: ReadonlyArray<
+    HandRef & {
+      readonly cards: Hand;
+      readonly result: HandResult;
+      readonly netCents: number;
+    }
+  >;
+  readonly insurance: ReadonlyArray<{
+    readonly seat: SeatNumber;
+    readonly netCents: number;
+  }>;
+};
+
 /** The dealer's second card, dealt face down. */
 export const HOLE_CARD_INDEX = 1;
 
@@ -116,6 +133,8 @@ export type TableState = {
   /** Cards the host must shuffle and send back as a `shuffle` intent. */
   readonly pendingShuffle: Hand | null;
   readonly round: Round | null;
+  /** The last settled round, kept so a view can show it until the next bets lock. */
+  readonly lastRound: RoundSummary | null;
   readonly nextDeadline: Deadline | null;
 };
 
@@ -142,6 +161,7 @@ export function createTable(rules: TableRules): TableState {
     },
     pendingShuffle: fullShoe(rules.deckCount),
     round: null,
+    lastRound: null,
     nextDeadline: null,
   };
 }

@@ -129,23 +129,22 @@ export function settleRound(context: Context, round: DraftRound): void {
     });
   }
 
-  emit(context, {
-    type: "roundEnded",
-    summary: {
-      dealer: [...round.dealer],
-      hands: round.hands.map((hand) => {
-        if (hand.settlement === null) {
-          throw new Error(`Hand ${hand.id} ended the round unsettled`);
-        }
-        return {
-          seat: hand.seat,
-          hand: hand.id,
-          cards: [...hand.cards],
-          ...hand.settlement,
-        };
-      }),
-      insurance,
-    },
-  });
+  const summary = {
+    dealer: [...round.dealer],
+    hands: round.hands.map((hand) => {
+      if (hand.settlement === null) {
+        throw new Error(`Hand ${hand.id} ended the round unsettled`);
+      }
+      return {
+        seat: hand.seat,
+        hand: hand.id,
+        cards: [...hand.cards],
+        ...hand.settlement,
+      };
+    }),
+    insurance,
+  };
+  emit(context, { type: "roundEnded", summary });
+  context.state.lastRound = summary;
   endRound(context, round);
 }

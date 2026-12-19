@@ -11,6 +11,7 @@ import type {
   InsuranceOffer,
   Phase,
   Round,
+  RoundSummary,
   Settlement,
   TableState,
 } from "./state.ts";
@@ -56,6 +57,8 @@ export type TableView = {
   readonly phase: Phase;
   readonly seats: Readonly<Partial<Record<SeatNumber, SeatView>>>;
   readonly round: RoundView | null;
+  /** The last settled round, until the next bets lock. Its hole card is revealed. */
+  readonly lastRound: RoundSummary | null;
   readonly shoe: {
     readonly remaining: number;
     readonly cutCardReached: boolean;
@@ -122,6 +125,7 @@ export function viewFor(state: TableState, viewer: Viewer): TableView {
     phase: state.phase,
     seats: seatsView(state),
     round: state.round && roundView(state.round),
+    lastRound: state.lastRound,
     shoe: {
       remaining: state.shoe.cards.length - state.shoe.dealt,
       cutCardReached: state.shoe.cutCardReached,

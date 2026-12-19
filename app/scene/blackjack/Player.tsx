@@ -5,7 +5,7 @@ import type { SeatNumber } from "@game/blackjack/rules";
 
 import CardMesh from "@/scene/common/meshes/CardMesh";
 import { getCardSpring } from "@/lib/animations";
-import { seatHandsAtom } from "@/state/blackjackAtoms";
+import { seatCardsAtom } from "@/state/blackjackAtoms";
 
 type PlayerProps = {
   seat: SeatNumber;
@@ -28,14 +28,14 @@ const MemoizedCard = memo(Card);
 
 /** Split hands stack in one spot until phase 6 lays them out. */
 export default function Player({ seat }: PlayerProps) {
-  const hands = useAtomValue(seatHandsAtom(seat));
+  const hands = useAtomValue(seatCardsAtom(seat));
 
   return (
     <>
-      {hands?.map((hand) =>
-        hand.cards.map((name, index) => (
+      {hands?.map((cards, handIndex) =>
+        cards.map((name, index) => (
           <MemoizedCard
-            key={`${hand.id}-${index}`}
+            key={`${handIndex}-${index}`}
             index={index}
             name={name}
             seat={seat}

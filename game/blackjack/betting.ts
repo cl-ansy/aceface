@@ -191,6 +191,7 @@ function closeBettingIfEveryoneActed(context: Context): void {
 export function closeBetting(context: Context): void {
   const { state } = context;
   state.nextDeadline = null;
+  state.lastRound = null;
   emit(context, { type: "betsLocked" });
 
   const bets: Array<{ seat: SeatNumber; betCents: number }> = [];

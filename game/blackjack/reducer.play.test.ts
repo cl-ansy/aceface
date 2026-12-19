@@ -150,3 +150,30 @@ describe("split", () => {
     expect(result).toEqual({ kind: "rejected", reason: "notAllowed" });
   });
 });
+
+describe("the last round", () => {
+  // Seat 1 stands on 5-6 against a dealer 9 with 7 in the hole.
+  const dealt = applied(
+    seatedTable([1], { shoeTop: ["H5", "S9", "D6", "C7"] }),
+    { type: "bet", seat: 1, amountCents: BET_CENTS },
+  ).state;
+  const settled = applied(dealt, { type: "stand", seat: 1 });
+
+  it("stays in state once the round ends", () => {
+    const ended = settled.events.find((event) => event.type === "roundEnded");
+
+    expect(settled.state.lastRound).toEqual(
+      ended?.type === "roundEnded" ? ended.summary : undefined,
+    );
+  });
+
+  it("clears when the next round's bets lock", () => {
+    const { state } = applied(settled.state, {
+      type: "bet",
+      seat: 1,
+      amountCents: BET_CENTS,
+    });
+
+    expect(state.lastRound).toBeNull();
+  });
+});
