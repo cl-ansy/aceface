@@ -49,15 +49,15 @@ One PR in thirteen commits. A pure reducer in `game/blackjack/` plays blackjack 
 
 ### 5. Models and scene
 
-Two repos. `aceface-assets` gets a scripted pipeline: a card build that cuts the 52 faces and the back from the tykryk sheets into per-card KTX2 files (first, since phase 6's card layer needs it), the table rebuilt from the original maps as 2048 KTX2 with one single-sided material and the dealer rule painted off the felt, and the bar stool and chips. This repo serves only models the scene renders, so the chips wait for phase 6. It drops the Editorial cards, renders the new ones through the existing `Merged` path until phase 6, self-hosts the KTX2 transcoder, places a stool at each of the seven seats, fixes the camera and controls, and adds image-based lighting, shadows and a plain floor.
+Two repos. `aceface-assets` gets a scripted pipeline: a card build that cuts the 52 faces and the back from the tykryk sheets into per-card KTX2 files (first, since phase 6's card layer needs it), the table rebuilt from the original maps as 2048 KTX2 with one single-sided material and the dealer rule painted off the felt, and the bar stool and chips. This repo serves only models the scene renders, so the chips wait for phase 6. It drops the Editorial cards, renders the new ones through the existing per-card instancing until phase 6, self-hosts the KTX2 transcoder, places a stool at each of the seven seats, fixes the camera and controls, and adds image-based lighting, shadows and a plain floor.
 
 - [x] [Phase 5 plan](plans/phase-5-models.md)
 
 ### 6. Table animation
 
-Animation problems are part of why the project stalled, so this gets its own phase, with a fixed flow and tests. One PR in thirteen commits, plus two in `aceface-assets`. react-spring goes first, then React 19, R3F 9, drei 10 and three 0.187. A timeline outside React turns each event into tracks by diffing a layout of the displayed view, which `game/` rebuilds from events, and one `useFrame` plays them through one `InstancedMesh` of cards with a KTX2 texture array and one per chip denomination. Seven seats get slots, the hole card flips with its face swapped in while edge-on, and the HUD, its actions and an `aria-live` region follow `displayedSeq`. Snapshots and instant mode place everything at rest, and a dev page replays the phase 3 scenarios to tune timing.
+Animation problems are part of why the project stalled, so this gets its own phase, with a fixed flow and tests. One PR in thirteen commits, plus two in `aceface-assets`. The spring animation library goes first, then React 19, R3F 9, drei 10 and three 0.187. A timeline outside React turns each event into tracks by diffing a layout of the displayed view, which `game/` rebuilds from events, and one `useFrame` plays them through one `InstancedMesh` of cards with a KTX2 texture array and one per chip denomination. Seven seats get slots, the hole card flips with its face swapped in while edge-on, and the HUD, its actions and an `aria-live` region follow `displayedSeq`. Snapshots and instant mode place everything at rest, and a dev page replays the phase 3 scenarios to tune timing.
 
-- [ ] [Phase 6 plan](plans/phase-6-animation.md)
+- [x] [Phase 6 plan](plans/phase-6-animation.md)
 
 ### 7. Backend
 
