@@ -14,10 +14,8 @@ import {
   balanceCentsAtom,
   bindTableConnection,
   dealerCardsAtom,
-  lastRoundAtom,
   legalActionsAtom,
   seatCardsAtom,
-  seatHandsAtom,
   sendIntentAtom,
   tableViewAtom,
   youAtom,
@@ -80,9 +78,7 @@ describe("bindTableConnection", () => {
 describe("the derived atoms", () => {
   const derived: ReadonlyArray<[string, Atom<unknown>]> = [
     ["dealerCardsAtom", dealerCardsAtom],
-    ["seatHandsAtom", seatHandsAtom(3)],
     ["seatCardsAtom", seatCardsAtom(3)],
-    ["lastRoundAtom", lastRoundAtom],
     ["youAtom", youAtom],
     ["legalActionsAtom", legalActionsAtom],
     ["balanceCentsAtom", balanceCentsAtom],
@@ -94,15 +90,15 @@ describe("the derived atoms", () => {
     expect(store.get(derivedAtom)).toBeNull();
   });
 
-  it("keeps an empty seat's hands across updates", async () => {
+  it("keeps an empty seat's cards across updates", async () => {
     const store = createStore();
     const view = await firstSnapshot();
     store.set(tableViewAtom, view);
-    const before = store.get(seatHandsAtom(1));
+    const before = store.get(seatCardsAtom(1));
 
     store.set(tableViewAtom, view && { ...view });
 
-    expect(store.get(seatHandsAtom(1))).toBe(before);
+    expect(store.get(seatCardsAtom(1))).toBe(before);
   });
 
   it("keeps the dealer's empty cards across updates", async () => {

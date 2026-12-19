@@ -5,7 +5,7 @@ import type { PlayerAction } from "@game/blackjack/intents";
 import { SEAT_NUMBERS } from "@game/blackjack/rules";
 import type { SeatNumber } from "@game/blackjack/rules";
 import type { Hand } from "@game/blackjack/state";
-import type { ClientCard, HandView, TableView } from "@game/blackjack/view";
+import type { ClientCard, TableView } from "@game/blackjack/view";
 
 import type { TableConnection } from "@/connection/TableConnection";
 
@@ -35,47 +35,13 @@ export function bindTableConnection(
 // Shared empties, so an atom with nothing to show keeps its value across
 // updates and its components don't re-render.
 const NO_CARDS: ReadonlyArray<ClientCard> = Object.freeze([]);
-const NO_HANDS: ReadonlyArray<HandView> = Object.freeze([]);
 const NO_HAND_CARDS: ReadonlyArray<Hand> = Object.freeze([]);
-
-export const lastRoundAtom = atom(
-  (get) => get(tableViewAtom)?.lastRound ?? null,
-);
 
 /** This round's dealer cards, or the last round's until the next bets lock. */
 export const dealerCardsAtom = atom((get) => {
   const view = get(tableViewAtom);
   return view && (view.round?.dealer ?? view.lastRound?.dealer ?? NO_CARDS);
 });
-
-const seatHandsAtoms: ReadonlyMap<
-  SeatNumber,
-  Atom<ReadonlyArray<HandView> | null>
-> = new Map(
-  SEAT_NUMBERS.map((seat) => [
-    seat,
-    atom((get) => {
-      const view = get(tableViewAtom);
-      if (view === null) {
-        return null;
-      }
-      const hands =
-        view.round?.hands.filter((hand) => hand.seat === seat) ?? NO_HANDS;
-      return hands.length === 0 ? NO_HANDS : hands;
-    }),
-  ]),
-);
-
-/** The seat's hands this round, in play order. */
-export function seatHandsAtom(
-  seat: SeatNumber,
-): Atom<ReadonlyArray<HandView> | null> {
-  const handsAtom = seatHandsAtoms.get(seat);
-  if (!handsAtom) {
-    throw new Error(`No hands atom for seat ${seat}`);
-  }
-  return handsAtom;
-}
 
 const seatCardsAtoms: ReadonlyMap<
   SeatNumber,
