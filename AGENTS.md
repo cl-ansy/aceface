@@ -45,15 +45,17 @@ The repo is a single package, shaped like what `cf init` scaffolds for a Vite + 
 `app/main.tsx` renders `scene/blackjack/Blackjack.tsx`, which sets up two layers:
 
 - An HTML UI layer (`<ui.Out />`) and the R3F `<Canvas>` (`scene/Canvas.tsx`). `ui` is a `tunnel-rat` tunnel exported from `Blackjack.tsx`. Components inside the 3D tree (e.g. `TableHud`) render HTML through `<ui.In>`, so 3D and DOM components share the same Jotai Provider and component tree.
-- Canvas nesting is `Canvas > TableScene (camera, controls, lighting, Suspense) > BlackjackScene > InstanceProvider > TableMesh + BlackjackGameManager`. `scene/common/` holds game-agnostic pieces (cameras, controls, meshes, table scene); `scene/blackjack/` holds blackjack-specific pieces.
+- Canvas nesting is `Canvas > TableScene (camera, controls, lighting, floor, Suspense) > BlackjackScene > TableMesh + Stools + InstanceProvider > BlackjackGameManager`. `scene/common/` holds game-agnostic pieces (cameras, controls, meshes, table scene); `scene/blackjack/` holds blackjack-specific pieces.
 
 ### Models and card instancing
 
-Source art (purchased CGTrader packs) lives in the private repo `~/Code/aceface-assets`. Only optimized builds belong in this public repo, never the original files. Its `AGENTS.md` has the license rules. The cards in the current GLB come from an Editorial-licensed pack and are being replaced.
+Source art (purchased CGTrader packs) lives in the private repo `~/Code/aceface-assets`, whose scripts build everything under `public/assets/`. Only those builds belong in this public repo, never the original files. Its `AGENTS.md` has the license rules.
 
-All meshes come from one GLB, `public/assets/models/Blackjack.glb` (~13 MB, preloaded). `InstanceProvider` loads it with drei `useGLTF` and wraps nodes in `<Merged>` for instanced rendering, exposing them via context. `MeshInstance name="..."` renders an instance by key.
+`public/assets/models/Blackjack.glb` (7.5 MB) holds the table and the bar stool, each one mesh with one material and KTX2 maps, compressed with meshopt. `useTableModel` loads it with three's `GLTFLoader` through R3F's `useLoader`, not drei's `useGLTF`, whose three-stdlib loader rejects three's `KTX2Loader`. meshopt keeps each mesh's dequantization in its node's transform, so `TableMesh` and `Stools` render with the node's position, quaternion and scale. The GLB serves only meshes the scene renders: `TABLE_MODEL_MESHES` lists them, and its test checks the GLB against it. `Stools` puts seven stool instances behind the rail's cup holders, and `app/lib/table.ts` holds those and the `BETTING_BOXES` centres, measured off the table.
 
-Card names are a suit letter plus a rank: suits `H S C D`, ranks `2-9 T J Q K A` (e.g. `HA`, `ST`, `DK`), matching `DECK` in `game/cards.ts`. The GLB nodes are numbered (`H1`..`H13`), and `InstanceProvider` maps them to these names (1 → A, 10 → T, 11-13 → J/Q/K). `Joker` is used as the shoe/card-back placeholder. Adding a mesh to the GLB means adding it to the instance map, where `meshNode` throws if the GLB has no mesh by that name.
+Cards aren't in the GLB. Each card is a KTX2 file in `public/assets/cards/`, named by its `DECK` name (a suit letter `H S C D` plus a rank `2-9 T J Q K A`, e.g. `HA`, `ST`, `DK`), plus `Back`, stored upside down because three doesn't flip compressed textures. `InstanceProvider` loads them, builds a mesh per card from `RoundedBoxFlat`, and wraps them in `<Merged>` with frustum culling off, since three computes an instanced mesh's bounds once, before any card is dealt. `MeshInstance name="..."` renders an instance by key, and `CARD_BACK` is the shoe and face-down card.
+
+One `KTX2Loader` (`scene/common/loaders/ktx2Loader.ts`) serves both, with its transcoder self-hosted at `/decoders/basis/` by `vite-plugin-static-copy`, and `setAnisotropy` gives every texture the GPU's full anisotropic filtering before its first upload. Tone mapping is Khronos PBR Neutral, so the card art and felt print keep their colours. Cards cast no shadows; the table and stools cast onto each other and the floor.
 
 ### Animation and the demand frameloop
 

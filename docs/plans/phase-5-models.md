@@ -127,12 +127,14 @@ Every `aceface-assets` commit's Verify includes `pnpm test`, and every `aceface`
 - `Stools` renders the `BarStool` mesh from `useTableModel()` as one drei `Instances` with an `Instance` per box: one draw call for seven, outside `Merged`. Each `Instance` sits in a group placed and turned for its box, and takes the stool node's position, quaternion and scale itself, so the dequantization applies inside the box's placement.
 - Test: seats run from the dealer's left to right (x falls from seat 1 to seat 7).
 - Verify: `pnpm verify` passes, and seven stools line up with the seven boxes from the default camera and from above.
+- As built: the stools sit behind the seven cup holders instead. The boxes sit within 48 degrees either side of the dealer, and seven stools 5.1 wide behind them overlapped. Each stool sits out from the rail's centre, `(0, -4.45)`, through its seat's cup holder, at the distance the pack's own scene puts its stool (14.68), facing the table. The box centres came from sampling the felt's base color through the mesh's UVs, not from an `onClick`.
 
 ### Commit 4: Camera and controls
 
 - `TableControls` keeps drei's `CameraControls` and drops everything drei already does: its own listeners, its `useFrame` update, and `removeAllEventListeners()`. Mouse buttons go in as a prop. One mount effect calls `setLookAt(0, 20, 4, 0, 9.5, 0, false)`. That's today's view direction with the pivot moved onto the felt: the ray from `(0, 20, 4)` through `(0, -1, -4)` crosses y = 9.5 at z = 0 (**computed**).
 - `TableCamera` gets `near={0.5}`. `minDistance` is 15, so nothing gets close enough to clip.
 - Verify: `pnpm verify` passes. Dolly and right-drag pan around the felt centre, a re-render doesn't move the camera, and cards stacked 0.01 apart don't z-fight.
+- As built: a mount effect alone opened the page on the old view until the first wheel event. drei's `CameraControls` builds a new controls instance once `TableCamera` becomes the default camera, after a mount effect has run, so the effect is keyed on `camera`. It also calls `invalidate()`, since `setLookAt` dispatches no event for the demand frameloop. `minDistance` is 10 and `maxDistance` 50.
 
 ### Commit 5: Lighting, shadows and a floor
 
@@ -142,6 +144,13 @@ Every `aceface-assets` commit's Verify includes `pnpm test`, and every `aceface`
 - `ContactShadows` on a plane just above `TABLE_HEIGHT`, sized to the felt, for the cards, which are too thin for the shadow map to show.
 - Remove `Ground` and the `Grid` import from `Canvas.tsx`, and the old straight-down light.
 - Verify: `pnpm verify` passes. The scene is lit on first load with no interaction, the table shows the stools' and rail's shadows where they fall, the floor shows the stools', and dealt cards have no dark speckles. A performance trace shows no frames while idle, so the demand frameloop still sleeps. The commit body records frame time during a deal, before and after.
+- As built, no contact shadows. drei's `ContactShadows` (9.105.4) blurs with a plane at y = 0, which sits behind its shadow camera at table height, so it draws nothing there. A felt-height version worked, but the owner judged card shadows wrong under a casino's overhead light, so cards cast none.
+- Also as built:
+  - Khronos PBR Neutral tone mapping replaces ACES Filmic, which lifted the cards' red pips above the paper's brightness.
+  - Cards are matte, at roughness 0.85.
+  - Every texture gets the GPU's full anisotropic filtering, and `dpr` goes up to 2.
+  - Frustum culling is off on the card `Merged`. three computes an instanced mesh's bounding sphere once, before any card is dealt, so cards vanished when the origin left the view.
+  - The scene background matches the floor.
 
 ### Commit 6: Docs sweep
 
@@ -152,7 +161,7 @@ Every `aceface-assets` commit's Verify includes `pnpm test`, and every `aceface`
 ## Decisions
 
 - **Cards leave the GLB now, as one KTX2 file per card.** Phase 6 picks a texture array or an atlas, and both build from the upright per-card PNGs. Rendering the KTX2 files through `Merged` in the meantime keeps `MeshInstance` and `CardMesh` unchanged, and phase 6 replaces that path without touching the GLB again. The cost is 53 card materials until then, each with a small texture.
-- **256x360 per card.** At the closest zoom (`minDistance` 15, 50 degree field of view) the view is about 14 units tall. A 1080 px window at `dpr` 1.5 gives about 116 device pixels per unit, so a 0.79-unit card is at most about 92 px wide (**computed**). 256 leaves headroom, and the 53 cards take about 6.5 MB of GPU memory as UASTC (1 byte per pixel with mips) against about 170 MB today. The size is one constant in the build script if phase 6 wants more.
+- **256x360 per card.** At the closest zoom (`minDistance` 10, 50 degree field of view) the view is about 9.3 units tall. A 1000 px window at `dpr` 2 gives about 215 device pixels per unit, so a 1.1-unit card is at most about 240 px tall (**computed**). 360 leaves headroom, and the 53 cards take about 6.5 MB of GPU memory as UASTC (1 byte per pixel with mips) against about 170 MB today. The size is one constant in the build script if phase 6 wants more.
 - **Flip the card images before encoding, not the UVs.** `RoundedBoxFlat`'s UVs are what phase 6's card layer uses too, and every KTX2 path in three has `flipY = false`, so storing the files bottom-up fixes it once for both phases.
 - **Table maps at 2048, not 4096.** This repo is public, and a 4096 map is close to the purchased original, whose Royalty Free license forbids re-uploading the files. 2048 is a quarter of the pixels in a compressed format. If the felt print isn't legible at 2048, that goes to the owner.
 - **`ktx`, not `toktx`.** gltf-transform 4.5.1 calls `ktx` and needs 4.4.0 or later, and `toktx` is deprecated. The roadmap's mention of `toktx` predates that.
@@ -179,5 +188,5 @@ The roadmap now has one box for phase 5. This maps the scope it summarizes to co
 | Bar stool and chips                                              | A5, 2, 3 (chips ship in phase 6) |
 | Pipeline scripted with gltf-transform and KTX-Software           | A1 to A6                         |
 | `TableControls` fixes and `near`                                 | 4                                |
-| Image-based lighting, key light with shadows, contact shadows    | 5                                |
+| Image-based lighting, key light with shadows, contact shadows    | 5 (no contact shadows)           |
 | Remove the debug `Ground` grid                                   | 5                                |
