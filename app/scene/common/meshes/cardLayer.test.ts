@@ -10,13 +10,12 @@ import { MAX_DECK_COUNT } from "@game/blackjack/rules";
 
 import type { CardSide } from "@/scene/common/meshes/cardLayer";
 import {
-  CARD_CAPACITY,
   CARD_LAYER_ATTRIBUTE,
   createCardInstances,
   createCardSideMaterial,
   patchCardShader,
 } from "@/scene/common/meshes/cardLayer";
-import { BACK_LAYER } from "@/scene/common/meshes/cards";
+import { BACK_LAYER, CARD_CAPACITY } from "@/scene/common/meshes/cards";
 
 const LAYER_COUNT = 53;
 

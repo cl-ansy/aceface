@@ -3,6 +3,7 @@ import type { PublicView } from "@game/blackjack/project";
 import type { ClientEvent } from "@game/blackjack/view";
 
 import type { TableMessage } from "@/connection/TableConnection";
+import { CHIP_CAPACITY } from "@/scene/blackjack/chips";
 import { pieceOf, SHOE_POSE, tableLayout } from "@/scene/blackjack/layout";
 import type { Piece, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
 import { NO_JITTER } from "@/scene/blackjack/pose";
@@ -24,6 +25,13 @@ import {
   samplePose,
   trackEnd,
 } from "@/scene/blackjack/timeline/tracks";
+import { CARD_CAPACITY } from "@/scene/common/meshes/cards";
+
+/** The most of each piece the meshes can draw at once. */
+const CAPACITY: Readonly<Record<Piece, number>> = {
+  card: CARD_CAPACITY,
+  chip: CHIP_CAPACITY,
+};
 
 const JITTER_OFFSET = 0.02;
 const JITTER_YAW = 0.04;
@@ -198,6 +206,9 @@ export function createTimeline({
     let slot = slots.indexOf(null);
     if (slot === -1) {
       slot = slots.length;
+    }
+    if (slot >= CAPACITY[piece]) {
+      throw new Error(`All ${CAPACITY[piece]} ${piece} slots are in use`);
     }
     const instance: Instance = {
       piece,

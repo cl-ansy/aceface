@@ -10,20 +10,16 @@ import {
   MeshStandardMaterial,
 } from "three";
 
-import { MAX_DECK_COUNT } from "@game/blackjack/rules";
-import { DECK } from "@game/cards";
-
 import { RoundedBoxFlat } from "@/scene/common/geometries/RoundedBoxFlat";
 import {
   BACK_LAYER,
   CARD_ART_WIDTH,
+  CARD_CAPACITY,
   CARD_LENGTH,
   CARD_THICKNESS,
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
 
-/** Every card of the largest shoe, plus the shoe marker. */
-export const CARD_CAPACITY = DECK.length * MAX_DECK_COUNT + 1;
 export const CARD_LAYER_ATTRIBUTE = "cardLayer";
 
 // The printed outline's corner, measured on the card art: 62 px of the

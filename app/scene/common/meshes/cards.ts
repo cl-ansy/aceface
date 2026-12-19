@@ -1,10 +1,14 @@
 import type { CardName } from "@game/cards";
 import { DECK } from "@game/cards";
+import { MAX_DECK_COUNT } from "@game/blackjack/rules";
 import { HIDDEN_CARD } from "@game/blackjack/view";
 
 export const CARD_BACK = "Back";
 export type CardTextureName = CardName | typeof CARD_BACK;
 export const CARD_NAMES: ReadonlyArray<CardTextureName> = [...DECK, CARD_BACK];
+
+/** Every card of the largest shoe, plus the shoe marker. */
+export const CARD_CAPACITY = DECK.length * MAX_DECK_COUNT + 1;
 
 // A card's layer in the card texture array: DECK order, then the back.
 export const BACK_LAYER = DECK.length;
