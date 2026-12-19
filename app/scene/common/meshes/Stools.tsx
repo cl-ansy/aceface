@@ -13,6 +13,8 @@ export default function Stools() {
       geometry={stool.geometry}
       material={stool.material}
       limit={CUP_HOLDERS.length}
+      castShadow
+      receiveShadow
     >
       {CUP_HOLDERS.map((cupHolder, index) => {
         const { x, z, rotationY } = stoolPlacement(cupHolder);

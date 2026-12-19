@@ -10,6 +10,8 @@ export default function TableMesh() {
       position={table.position}
       quaternion={table.quaternion}
       scale={table.scale}
+      castShadow
+      receiveShadow
     />
   );
 }

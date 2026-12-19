@@ -1,8 +1,10 @@
+import { useLayoutEffect } from "react";
 import type { Mesh, Object3D } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { useLoader, useThree } from "@react-three/fiber";
 
+import { setAnisotropy } from "@/scene/common/loaders/anisotropy";
 import { getKtx2Loader } from "@/scene/common/loaders/ktx2Loader";
 import {
   STOOL_MESH,
@@ -30,8 +32,12 @@ export function useTableModel(): { table: Mesh; stool: Mesh } {
     loader.setKTX2Loader(getKtx2Loader(gl));
     loader.setMeshoptDecoder(MeshoptDecoder);
   });
-  return {
-    table: meshNode(nodes, TABLE_MESH),
-    stool: meshNode(nodes, STOOL_MESH),
-  };
+  const table = meshNode(nodes, TABLE_MESH);
+  const stool = meshNode(nodes, STOOL_MESH);
+  const anisotropy = gl.capabilities.getMaxAnisotropy();
+  useLayoutEffect(() => {
+    setAnisotropy(table.material, anisotropy);
+    setAnisotropy(stool.material, anisotropy);
+  }, [table, stool, anisotropy]);
+  return { table, stool };
 }

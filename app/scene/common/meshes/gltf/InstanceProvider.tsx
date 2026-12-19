@@ -7,6 +7,7 @@ import type { MeshProps } from "@react-three/fiber";
 import { useThree } from "@react-three/fiber";
 import { suspend } from "suspend-react";
 
+import { setAnisotropy } from "@/scene/common/loaders/anisotropy";
 import { getKtx2Loader } from "@/scene/common/loaders/ktx2Loader";
 import { CARD_NAMES, cardTexturePath } from "@/scene/common/meshes/cards";
 import { createCardMeshes } from "@/scene/common/meshes/cardMeshes";
@@ -48,10 +49,23 @@ export function InstanceProvider({
     () => loadCardTextures(getKtx2Loader(gl)),
     [CARD_TEXTURES_KEY],
   );
-  const instances = useMemo(() => createCardMeshes(textures), [textures]);
+  const anisotropy = useThree((state) =>
+    state.gl.capabilities.getMaxAnisotropy(),
+  );
+  const instances = useMemo(() => {
+    const meshes = createCardMeshes(textures);
+    for (const mesh of Object.values(meshes)) {
+      setAnisotropy(mesh.material, anisotropy);
+    }
+    return meshes;
+  }, [textures, anisotropy]);
 
+  // three computes an InstancedMesh's bounding sphere once and never again, so
+  // culling would test the cards against where they were before the deal:
+  // nowhere, centred on the origin. Cards then vanish whenever the origin is
+  // out of view, such as zoomed in on a seat.
   return (
-    <Merged meshes={instances} {...props}>
+    <Merged meshes={instances} frustumCulled={false} {...props}>
       {(instances: ContextType) => (
         <InstanceContext.Provider value={instances}>
           {children}

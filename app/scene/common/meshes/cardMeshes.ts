@@ -11,7 +11,7 @@ const CARD_THICKNESS = 0.003;
 // The printed outline's corner, measured on the card art: 62 px of 750.
 const CARD_CORNER_RADIUS = 0.065;
 const CARD_CORNER_SEGMENTS = 6;
-const CARD_ROUGHNESS = 0.5;
+const CARD_ROUGHNESS = 0.85;
 const CARD_EDGE_COLOR = "white";
 
 // RoundedBoxFlat builds the card standing up, face toward +z and top toward +y.
