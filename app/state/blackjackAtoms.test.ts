@@ -1,5 +1,5 @@
 import { createStore } from "jotai";
-import type { Atom } from "jotai";
+import type { Atom, Store } from "jotai";
 import { describe, expect, it, vi } from "vitest";
 
 import { publicView } from "@game/blackjack/project";
@@ -191,6 +191,26 @@ async function dealing() {
   return { store, timeline };
 }
 
+/** Binds a fresh connection to `store` and has its timeline land LOST_HAND. */
+async function announceLoss(store: Store) {
+  const display: { listener?: DisplayedListener } = {};
+  const unbind = bindTableConnection(store, createLocalTable(), {
+    ...quietTimeline(),
+    subscribe(listener) {
+      display.listener = listener;
+      return () => undefined;
+    },
+  });
+  await Promise.resolve();
+  const latest = store.get(tableViewAtom);
+  if (latest === null) {
+    throw new Error("The table sent no snapshot");
+  }
+  const view = publicView(latest);
+  display.listener?.(view, [{ event: LOST_HAND, view }]);
+  return { unbind };
+}
+
 describe("while the scene is behind the table", () => {
   it("offers no actions until the deal has landed", async () => {
     const { store } = await dealing();
@@ -250,6 +270,17 @@ describe("while the scene is behind the table", () => {
     const first = store.get(announcementAtom);
 
     display.listener?.(view, [{ event: LOST_HAND, view }]);
+
+    expect(store.get(announcementAtom)).not.toEqual(first);
+  });
+
+  it("reads out a line again after the connection is bound anew", async () => {
+    const store = createStore();
+    const { unbind } = await announceLoss(store);
+    const first = store.get(announcementAtom);
+    unbind();
+
+    await announceLoss(store);
 
     expect(store.get(announcementAtom)).not.toEqual(first);
   });

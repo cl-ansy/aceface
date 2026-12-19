@@ -43,14 +43,14 @@ export function bindTableConnection(
 ): () => void {
   store.set(connectionAtom, connection);
   store.set(timelineAtom, timeline);
-  let announced = 0;
   const stopDisplaying = timeline.subscribe((view, landed) => {
     store.set(displayedViewAtom, view);
     const seat = store.get(tableViewAtom)?.you?.seat;
     const text = seat === undefined ? null : announcement(landed, seat);
     if (text !== null) {
-      announced += 1;
-      store.set(announcementAtom, { id: announced, text });
+      // Counted from the store's last id, so a rebinding never reuses one.
+      const id = (store.get(announcementAtom)?.id ?? 0) + 1;
+      store.set(announcementAtom, { id, text });
     }
   });
   const unsubscribe = connection.subscribe((message) => {
