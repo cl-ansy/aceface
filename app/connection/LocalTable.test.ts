@@ -17,6 +17,8 @@ import type {
 // Seat 3 gets 5 and 6 against a dealer 9 with 7 in the hole. A hit draws 2.
 const SHOE_TOP: Hand = ["H5", "S9", "D6", "C7", "H2"];
 const BET_CENTS = 1000;
+// The first shuffle emits shoeShuffled, then the local join emits seatJoined.
+const SEQ_AFTER_JOIN = 2;
 // Far past any of the reducer's deadlines.
 const LONG_IDLE_MS = 10 * DEFAULT_TABLE_RULES.turnTimeoutMs;
 
@@ -76,6 +78,23 @@ describe("createLocalTable", () => {
     expect(lastMessage(listener)?.view.seats[LOCAL_SEAT]?.balanceCents).toBe(
       STARTING_BALANCE_CENTS,
     );
+  });
+
+  it("starts the snapshot at the table's seq after the join", async () => {
+    const { listener } = await openTable();
+
+    expect(lastMessage(listener)?.view.seq).toBe(SEQ_AFTER_JOIN);
+  });
+
+  it("gives an update the seq of its last event", async () => {
+    const { table, listener } = await openTable();
+
+    await betAndDeal(table);
+
+    const message = lastMessage(listener);
+    const lastEvent =
+      message?.kind === "update" ? message.events.at(-1) : undefined;
+    expect(message?.view.seq).toBe(lastEvent?.seq);
   });
 
   it("deals as soon as the only player bets", async () => {

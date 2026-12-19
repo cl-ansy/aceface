@@ -53,6 +53,8 @@ export type YouView = {
 };
 
 export type TableView = {
+  /** The seq of the last event this view reflects, 0 before any event. */
+  readonly seq: number;
   readonly rules: TableRules;
   readonly phase: Phase;
   readonly seats: Readonly<Partial<Record<SeatNumber, SeatView>>>;
@@ -121,6 +123,7 @@ function seatsView(state: TableState): TableView["seats"] {
 /** What one viewer sees: never the hole card before its reveal, nor the shoe's order. */
 export function viewFor(state: TableState, viewer: Viewer): TableView {
   return {
+    seq: state.seq,
     rules: state.rules,
     phase: state.phase,
     seats: seatsView(state),

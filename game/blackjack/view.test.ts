@@ -5,7 +5,7 @@ import type { SeatedAction } from "./intents.ts";
 import { reduce } from "./reducer.ts";
 import { createTableRules } from "./rules.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
-import { HOLE_CARD_INDEX } from "./state.ts";
+import { createTable, HOLE_CARD_INDEX } from "./state.ts";
 import type { TableState } from "./state.ts";
 import { loadScenarios, runScenario } from "./testing/scenarios.ts";
 import { applied, seatedTable } from "./testing/tables.ts";
@@ -21,6 +21,7 @@ type CaseWalk = {
   readonly holeCardsInViews: Array<ClientCard | undefined>;
   readonly holeCardsInEvents: Array<ClientCard>;
   roundsEndedUnrevealed: number;
+  readonly seqMismatches: Array<{ viewSeq: number; lastEventSeq: number }>;
 };
 
 /** Plays a scenario case and records what a client could see of the hole card. */
@@ -31,6 +32,7 @@ function walk(scenarioCase: Parameters<typeof runScenario>[0]): CaseWalk {
     holeCardsInViews: [],
     holeCardsInEvents: [],
     roundsEndedUnrevealed: 0,
+    seqMismatches: [],
   };
   let dealerCards = 0;
   let revealed = false;
@@ -51,6 +53,11 @@ function walk(scenarioCase: Parameters<typeof runScenario>[0]): CaseWalk {
       }
     }
     result.states.push(state);
+    const lastEvent = events.at(-1);
+    const viewSeq = viewFor(state, "spectator").seq;
+    if (lastEvent && viewSeq !== lastEvent.seq) {
+      result.seqMismatches.push({ viewSeq, lastEventSeq: lastEvent.seq });
+    }
     const round = viewFor(state, "spectator").round;
     if (round && !round.holeCardRevealed && round.dealer.length > 1) {
       result.holeCardsInViews.push(round.dealer[HOLE_CARD_INDEX]);
@@ -81,6 +88,12 @@ describe("every scenario", () => {
     );
 
     expect(unrevealed).toBe(0);
+  });
+
+  it("gives every view the seq of the step's last event", () => {
+    const mismatches = walks.flatMap(({ seqMismatches }) => seqMismatches);
+
+    expect(mismatches).toEqual([]);
   });
 
   it("keeps every state the same through a JSON round trip", () => {
@@ -121,6 +134,18 @@ function onInsuranceWindow(): TableState {
 }
 
 describe("viewFor", () => {
+  it("carries the state's seq", () => {
+    const state = onPairTurn();
+
+    expect(viewFor(state, 1).seq).toBe(state.seq);
+  });
+
+  it("carries seq 0 on a table with no events", () => {
+    const state = createTable(createTableRules({}));
+
+    expect(viewFor(state, "spectator").seq).toBe(0);
+  });
+
   it("gives a spectator no seat or actions", () => {
     const view = viewFor(onPairTurn(), "spectator");
 
