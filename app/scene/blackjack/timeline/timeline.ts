@@ -147,7 +147,14 @@ function isSameFrame(a: InstanceFrame | null, b: InstanceFrame): boolean {
   );
 }
 
-export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
+export function createTimeline({
+  onWake,
+  onError = (error) => reportError(error),
+}: {
+  onWake: () => void;
+  /** Hears an update the timeline couldn't play. It lands the update's view instead. */
+  onError?: (error: unknown) => void;
+}): Timeline {
   const pools: Readonly<Record<Piece, Pool>> = {
     card: { slots: [], freed: new Set() },
     chip: { slots: [], freed: new Set() },
@@ -455,7 +462,14 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
       if (message.kind === "snapshot") {
         resync(view);
       } else {
-        receiveUpdate(view, message.events, now);
+        try {
+          receiveUpdate(view, message.events, now);
+        } catch (error) {
+          // Half-played, the update would leave the display behind the
+          // table for good, and nothing would be offered to act on.
+          resync(view);
+          onError(error);
+        }
       }
       if (instantReasons.size > 0) {
         landAll();

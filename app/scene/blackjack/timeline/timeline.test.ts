@@ -26,6 +26,7 @@ const BUST_SHOE: Hand = ["ST", "D7", "H6", "C8", "SK"];
 // Seat 3 is dealt a pair of eights.
 const PAIR_SHOE: Hand = ["S8", "D7", "H8", "C9", "H2", "D3"];
 const LATER_MS = 60_000;
+const MISSING_HAND = 99;
 /** A bet's chips slide into the box before the deal starts. */
 const DEAL_START_MS = CHIP_MS;
 
@@ -305,5 +306,50 @@ describe("redrawAll", () => {
     expect(timeline.changedInstances().some((frame) => !frame.visible)).toBe(
       true,
     );
+  });
+});
+
+/** The bet's update, with a stand on a hand that isn't there ahead of its events. */
+function brokenBet() {
+  const table = messageTable([SEAT], BUST_SHOE);
+  const errors: Array<unknown> = [];
+  const timeline = createTimeline({
+    onWake: () => undefined,
+    onError: (error) => errors.push(error),
+  });
+  timeline.receive(table.snapshot(), 0);
+  const bet = table.bet();
+  const events = bet.kind === "update" ? bet.events : [];
+  const first = events[0];
+  const broken: TableMessage = {
+    kind: "update",
+    view: bet.view,
+    events: first
+      ? [
+          {
+            type: "handStood",
+            seat: SEAT,
+            hand: MISSING_HAND,
+            seq: first.seq,
+          },
+          ...events.slice(1),
+        ]
+      : [],
+  };
+  timeline.receive(broken, 0);
+  return { timeline, errors, bet };
+}
+
+describe("an update the timeline can't play", () => {
+  it("lands the update's view, so the table can go on", () => {
+    const { timeline, bet } = brokenBet();
+
+    expect(timeline.displayedSeq()).toBe(bet.view.seq);
+  });
+
+  it("reports why it couldn't play the update", () => {
+    const { errors } = brokenBet();
+
+    expect(errors).toHaveLength(1);
   });
 });
