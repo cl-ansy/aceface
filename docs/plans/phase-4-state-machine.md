@@ -91,6 +91,7 @@ Until a commit implements an action, the reducer refuses it with `wrongPhase`.
 - On an ace up, one insurance window for every seat at once, before the peek, with `insuranceWindowMs`. Seats with a blackjack are offered even money, the rest insurance if their balance covers half the bet. The window closes when every offered seat has answered or on timeout, and an unanswered seat declines.
 - Even money settles that hand at once with `handSettled`. Insurance settles at the end of the round with `insuranceSettled`.
 - A seat that left before the window declines without waiting.
+- Answering an offer goes through the same departed-seat check as the turn actions, in one helper, so a player who sits in a departed seat mid-round can't answer the old player's offer. A test re-seats a departed seat during the window. The runner's wallet map in `testing/scenarios.ts` is keyed by seat too, and needs keying by departure if a scenario ever re-seats one.
 - Unit tests: `insuranceOffered` sets the deadline to `now + insuranceWindowMs`, and a late insurance timer after the window closed changes nothing.
 - Turns on 6 scenarios: `dealer-blackjack-insurance-declined`, `dealer-blackjack-insurance-even-money`, `dealer-soft-17`, `even-money-taken-no-dealer-blackjack`, `insurance-lost-play-continues`, `insurance-window-timeout`.
 - Verify: `pnpm verify`.
@@ -113,7 +114,8 @@ Until a commit implements an action, the reducer refuses it with `wrongPhase`.
 
 - The cut card sits at `penetration × 52 × deckCount`, rounded down. Drawing past it emits `cutCardReached` before that card's `cardDealt`, and the round finishes. After `roundEnded`, the reducer asks for a full shuffle.
 - A draw from an empty shoe mid-round asks for a shuffle of the cards from earlier rounds of this shoe and pauses until it arrives. After that round, the whole shoe is reshuffled.
-- Unit tests: while a shuffle is pending, `bet` and `join` are refused with `wrongPhase`, and the first bet after the shuffle opens a window as usual.
+- The round's end moves its cards into `shoe.discards`, which commit 5 doesn't do yet, and the mid-round request empties `discards` as it hands them over, so a second run-out in the same round can't deal them again.
+- Unit tests: while a shuffle is pending, `bet` and `join` are refused with `wrongPhase`, and the first bet after the shuffle opens a window as usual. A one-deck, seven-seat table plays rounds past the cut card and on into a fresh shoe.
 - Turns on the last 2: `cut-card-mid-round`, `one-deck-shoe-runs-out`. Delete `PENDING_SCENARIOS`.
 - Verify: `pnpm verify` runs all 58 scenario tests with none skipped.
 
