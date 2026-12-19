@@ -102,9 +102,7 @@ function Badge({
         `rounded-control border-control bg-surface text-text absolute top-0
         left-0 flex items-baseline gap-1.5 px-2.5 py-0.5 text-sm font-semibold
         whitespace-nowrap`,
-        isYours &&
-          `game-night:border-2 game-night:border-accent
-          soft-brutal:shadow-control text-base`,
+        isYours && "game-night:border-2 game-night:border-accent text-base",
         className,
       )}
     >

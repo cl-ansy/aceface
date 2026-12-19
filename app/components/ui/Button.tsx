@@ -11,9 +11,9 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-accent text-accent-text border-control shadow-control disabled:shadow-none soft-brutal:disabled:border-dashed",
+          "bg-accent text-accent-text border-control soft-brutal:disabled:border-dashed",
         neutral:
-          "bg-surface-raised text-text border-control shadow-control disabled:shadow-none soft-brutal:disabled:border-dashed",
+          "bg-surface-raised text-text border-control soft-brutal:disabled:border-dashed",
         link: "text-text underline underline-offset-4",
       },
       size: {

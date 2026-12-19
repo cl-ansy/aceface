@@ -37,7 +37,6 @@
   --theme-panel-border: 1px;
   --theme-control-border: 0px;
   --theme-shadow-panel: 0 12px 30px rgb(0 0 0 / 0.4);
-  --theme-shadow-control: none;
 }
 
 [data-theme="soft-brutal"] {
@@ -70,8 +69,7 @@
   --theme-radius-control: 10px;
   --theme-panel-border: 2px;
   --theme-control-border: 2px;
-  --theme-shadow-panel: 3px 3px 0 var(--theme-line);
-  --theme-shadow-control: 2px 2px 0 var(--theme-line);
+  --theme-shadow-panel: none;
 }
 
 @theme inline {
@@ -104,7 +102,6 @@
   --radius-control: var(--theme-radius-control);
 
   --shadow-panel: var(--theme-shadow-panel);
-  --shadow-control: var(--theme-shadow-control);
 }
 
 @custom-variant soft-brutal (&:where([data-theme="soft-brutal"] *));
