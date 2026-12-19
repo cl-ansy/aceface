@@ -1,12 +1,12 @@
 import { emit } from "./draft.ts";
 import type { Context, DraftHand } from "./draft.ts";
-import { BLACKJACK_TOTAL, handValue } from "./hand.ts";
+import { BLACKJACK_TOTAL, cardValue, handValue, isAce } from "./hand.ts";
 import type { RejectReason } from "./intents.ts";
 import { declineOnLeave } from "./insurance.ts";
 import { roundSeatRejection } from "./rejections.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
 import { drawCard } from "./shoe.ts";
-import type { PlayerHand, TableState } from "./state.ts";
+import type { PlayerHand, Round, TableState } from "./state.ts";
 
 export function actingHand<Hand extends PlayerHand>(round: {
   readonly hands: ReadonlyArray<Hand>;
@@ -55,6 +55,28 @@ function dealToHand(context: Context, hand: DraftHand): void {
   });
 }
 
+function isSplitAce(hand: PlayerHand): boolean {
+  const first = hand.cards[0];
+  return hand.fromSplit && first !== undefined && isAce(first);
+}
+
+function splitAllowed(
+  round: Round,
+  hand: PlayerHand,
+  rules: TableRules,
+): boolean {
+  const [first, second] = hand.cards;
+  const seatHands = round.hands.filter(({ seat }) => seat === hand.seat);
+  return (
+    hand.cards.length === 2 &&
+    first !== undefined &&
+    second !== undefined &&
+    cardValue(first) === cardValue(second) &&
+    seatHands.length < rules.maxSplitHands &&
+    (!isSplitAce(hand) || rules.resplitAces)
+  );
+}
+
 export function playStep(context: Context): boolean {
   const { state } = context;
   const { round } = state;
@@ -83,7 +105,10 @@ export function playStep(context: Context): boolean {
   } else if (
     total === BLACKJACK_TOTAL ||
     hand.doubled ||
-    round.departedSeats.includes(hand.seat)
+    round.departedSeats.includes(hand.seat) ||
+    (isSplitAce(hand) &&
+      !state.rules.hitSplitAces &&
+      !splitAllowed(round, hand, state.rules))
   ) {
     finishHand(context, hand, "stood");
   } else {
@@ -116,6 +141,19 @@ function decidingHand(context: Context): DraftHand {
   }
   context.state.nextDeadline = null;
   return hand;
+}
+
+export function hitRejection(
+  state: TableState,
+  seat: SeatNumber,
+): RejectReason | null {
+  const turn = turnRejection(state, seat);
+  if (turn !== null) {
+    return turn;
+  }
+  return isSplitAce(seatActingHand(state)) && !state.rules.hitSplitAces
+    ? "notAllowed"
+    : null;
 }
 
 export function applyHit(context: Context): void {
@@ -155,6 +193,7 @@ export function doubleRejection(
   const allowedTotals = DOUBLE_TOTALS[state.rules.doubleOn];
   if (
     hand.cards.length !== 2 ||
+    isSplitAce(hand) ||
     (hand.fromSplit && !state.rules.doubleAfterSplit) ||
     (allowedTotals !== "any" &&
       !allowedTotals.includes(handValue(hand.cards).total))
@@ -181,6 +220,60 @@ export function applyDouble(context: Context): void {
     seat: hand.seat,
     hand: hand.id,
     betCents: hand.betCents,
+    balanceCents: seatState.balanceCents,
+  });
+}
+
+export function splitRejection(
+  state: TableState,
+  seat: SeatNumber,
+): RejectReason | null {
+  const turn = turnRejection(state, seat);
+  if (turn !== null) {
+    return turn;
+  }
+  const { round } = state;
+  const hand = seatActingHand(state);
+  if (round === null || !splitAllowed(round, hand, state.rules)) {
+    return "notAllowed";
+  }
+  const balanceCents = state.seats[seat]?.balanceCents ?? 0;
+  return balanceCents < hand.betCents ? "insufficientBalance" : null;
+}
+
+/**
+ * A second full bet. The new hand takes the second card and plays right
+ * after its source, which gets its own second card first.
+ */
+export function applySplit(context: Context): void {
+  const hand = decidingHand(context);
+  const { round, seats } = context.state;
+  const seatState = seats[hand.seat];
+  const secondCard = hand.cards[1];
+  if (!round || !seatState || secondCard === undefined) {
+    throw new Error(`Hand ${hand.id} can't split`);
+  }
+  seatState.balanceCents -= hand.betCents;
+  const newHand: DraftHand = {
+    id: round.hands.length,
+    seat: hand.seat,
+    cards: [secondCard],
+    betCents: hand.betCents,
+    fromSplit: true,
+    doubled: false,
+    drawPending: false,
+    status: "waiting",
+    settlement: null,
+  };
+  hand.cards = hand.cards.slice(0, 1);
+  hand.fromSplit = true;
+  round.hands.splice(round.hands.indexOf(hand) + 1, 0, newHand);
+  emit(context, {
+    type: "handSplit",
+    seat: hand.seat,
+    hand: hand.id,
+    newHand: newHand.id,
+    betCents: newHand.betCents,
     balanceCents: seatState.balanceCents,
   });
 }

@@ -25,9 +25,12 @@ import {
   applyDouble,
   applyHit,
   applyLeaveDuringRound,
+  applySplit,
   applyStand,
   applySurrender,
   doubleRejection,
+  hitRejection,
+  splitRejection,
   surrenderRejection,
   turnRejection,
 } from "./play.ts";
@@ -70,6 +73,7 @@ export function rejection(
     case "timerExpired":
       return null;
     case "hit":
+      return hitRejection(state, intent.seat);
     case "stand":
       return turnRejection(state, intent.seat);
     case "insurance":
@@ -80,7 +84,7 @@ export function rejection(
     case "surrender":
       return surrenderRejection(state, intent.seat);
     case "split":
-      return "wrongPhase";
+      return splitRejection(state, intent.seat);
   }
 }
 
@@ -149,7 +153,8 @@ function apply(context: Context, intent: TableIntent): void {
       applySurrender(context);
       return;
     case "split":
-      throw new Error(`${intent.type} passed its rejection check`);
+      applySplit(context);
+      return;
   }
 }
 

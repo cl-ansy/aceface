@@ -124,3 +124,29 @@ describe("double", () => {
     expect(result).toEqual({ kind: "rejected", reason: "notAllowed" });
   });
 });
+
+describe("split", () => {
+  // Seat 1 holds 8-8 against a dealer 7.
+  const pair = applied(
+    seatedTable([1], { shoeTop: ["S8", "H7", "D8", "D9", "C3", "C4"] }),
+    { type: "bet", seat: 1, amountCents: BET_CENTS },
+  ).state;
+
+  it("emits handSplit with the new hand's bet and the balance after it", () => {
+    const { events } = applied(pair, { type: "split", seat: 1 });
+
+    expect(events[0]).toMatchObject({
+      type: "handSplit",
+      hand: 0,
+      newHand: 1,
+      betCents: BET_CENTS,
+      balanceCents: START_BALANCE_CENTS - BET_CENTS * 2,
+    });
+  });
+
+  it("refuses to split cards of different values", () => {
+    const result = reduce(onFirstTurn(), { type: "split", seat: 1 }, 0);
+
+    expect(result).toEqual({ kind: "rejected", reason: "notAllowed" });
+  });
+});
