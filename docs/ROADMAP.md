@@ -70,7 +70,7 @@ One PR in eleven commits. The same Worker serves the app and an API, with `runWo
 
 Runs after phase 6 and before phase 7. One PR in eight commits. The owner picks a theme from mocks, soft brutal or game night, and commit 2 builds it with a contrast test and a dev style guide the owner signs off before anything is restyled. On `LocalTable`, a top bar and a bottom bar take the wallet, the bet control and the actions, badges show every hand's total and result at the table, and a placard and a dialog show the table's rules. Every action gets a single-letter key.
 
-- [ ] [Phase 8 plan](plans/phase-8-table-ui.md)
+- [x] [Phase 8 plan](plans/phase-8-table-ui.md)
 
 ### 9. A table built in code
 
