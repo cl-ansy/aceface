@@ -1,0 +1,31 @@
+import { Instance, Instances } from "@react-three/drei";
+
+import { CUP_HOLDERS, stoolPlacement } from "@/lib/table";
+import { useTableModel } from "@/scene/common/meshes/gltf/useTableModel";
+
+// One draw call for all seven. Each Instance takes the stool node's own
+// transform, which holds meshopt's dequantization, inside its seat's placement.
+export default function Stools() {
+  const { stool } = useTableModel();
+
+  return (
+    <Instances
+      geometry={stool.geometry}
+      material={stool.material}
+      limit={CUP_HOLDERS.length}
+    >
+      {CUP_HOLDERS.map((cupHolder, index) => {
+        const { x, z, rotationY } = stoolPlacement(cupHolder);
+        return (
+          <group key={index} position={[x, 0, z]} rotation-y={rotationY}>
+            <Instance
+              position={stool.position}
+              quaternion={stool.quaternion}
+              scale={stool.scale}
+            />
+          </group>
+        );
+      })}
+    </Instances>
+  );
+}
