@@ -5,6 +5,7 @@ import type { Phase } from "@game/blackjack/state";
 
 import { Button } from "@/components/ui/Button";
 import { formatAmount } from "@/lib/currency";
+import { cn } from "@/lib/utils";
 import {
   ACTION_GRID,
   ActionButtons,
@@ -15,7 +16,8 @@ import {
   OFFER_QUESTIONS,
   offerFor,
 } from "@/scene/blackjack/actions/actionSlots";
-import { betToPlace } from "@/scene/blackjack/betAmount";
+import { betToPlace, fitChips } from "@/scene/blackjack/betChips";
+import type { BetChips } from "@/scene/blackjack/betChips";
 import { BetControls } from "@/scene/blackjack/BetControls";
 import { WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
 import { useTableShortcuts } from "@/scene/blackjack/useTableShortcuts";
@@ -74,16 +76,15 @@ export function BottomBar() {
   const sendIntent = useSetAtom(sendIntentAtom);
   const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
   // Held here rather than in BetControls, which unmounts during a round,
-  // so the next round starts from the last amount.
-  // Starts empty, so the first chip sets the amount rather than adding to
-  // the minimum.
-  const [amountCents, setAmountCents] = useState(0);
+  // so the next round starts from the last bet's chips.
+  const [heldChips, setChips] = useState<BetChips>([]);
+  const chips = view ? fitChips(heldChips, view.rules, balanceCents) : [];
   const betCents = (you && view?.seats[you.seat]?.betCents) ?? null;
   const isBetting = view !== null && OPEN_FOR_BETS.has(view.phase);
   const placesBet =
     view !== null && you !== null && isBetting && betCents === null;
   useTableShortcuts(
-    placesBet ? betToPlace(amountCents, view.rules, balanceCents) : null,
+    placesBet ? betToPlace(chips, view.rules, balanceCents) : null,
   );
   if (!view || !you) {
     return null;
@@ -98,8 +99,9 @@ export function BottomBar() {
       return (
         <BetControls
           rules={view.rules}
-          amountCents={amountCents}
-          onAmountCents={setAmountCents}
+          chips={chips}
+          balanceCents={balanceCents}
+          onChips={setChips}
         />
       );
     }
@@ -134,12 +136,11 @@ export function BottomBar() {
       <section
         aria-label="Your seat"
         className="rounded-panel border-panel bg-surface shadow-panel
-          pointer-events-auto flex w-full flex-col gap-3 p-4 sm:w-auto
-          sm:flex-row sm:items-center sm:gap-6"
+          pointer-events-auto flex w-full flex-col gap-2 p-3 sm:w-auto"
       >
-        {/* One line, so the controls beside it never move when Sit out comes or goes. */}
-        <div className="flex items-baseline gap-3 sm:w-40 sm:shrink-0">
-          <div className="text-lg font-bold">{title()}</div>
+        {/* Above the controls, so a longer title or Sit out never moves them. */}
+        <div className="flex h-6 items-baseline gap-3">
+          <div className="text-base font-bold">{title()}</div>
           {actions.includes("sitOut") && (
             <Button
               variant="link"
@@ -150,7 +151,13 @@ export function BottomBar() {
             </Button>
           )}
         </div>
-        <div className="min-h-26 sm:min-h-0 sm:w-140 sm:shrink-0 lg:w-180">
+        {/* The actions hold one width through a round; the bet fits its chips. */}
+        <div
+          className={cn(
+            "min-h-26 sm:min-h-0",
+            !placesBet && "sm:w-140 lg:w-180",
+          )}
+        >
           {controls()}
         </div>
       </section>

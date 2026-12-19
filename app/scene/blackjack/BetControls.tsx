@@ -1,75 +1,73 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
+import { LuX } from "react-icons/lu";
 import type { Dispatch, SetStateAction, WheelEvent } from "react";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useSetAtom } from "jotai";
 
-import { CENTS_PER_CREDIT } from "@game/blackjack/rules";
 import type { TableRules } from "@game/blackjack/rules";
 
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
 import { formatAmount } from "@/lib/currency";
 import { KeyHint } from "@/scene/blackjack/actions/ActionButtons";
 import {
-  addChip,
   betToPlace,
-  clampBetCents,
-  removeChip,
-} from "@/scene/blackjack/betAmount";
+  canAddChip,
+  chipCount,
+  chipsCents,
+  fitChips,
+  withoutChip,
+} from "@/scene/blackjack/betChips";
+import type { BetChips } from "@/scene/blackjack/betChips";
 import { CHIP_FACES } from "@/scene/blackjack/chipFace";
 import { CHIP_DENOMINATIONS } from "@/scene/blackjack/chips";
+import type { ChipDenomination } from "@/scene/blackjack/chips";
 import { BET_KEY } from "@/scene/blackjack/shortcuts";
 import { wheelSteps } from "@/scene/blackjack/wheelSteps";
-import { latestBalanceCentsAtom, sendIntentAtom } from "@/state/blackjackAtoms";
+import { sendIntentAtom } from "@/state/blackjackAtoms";
 
 const CHIPS_SMALLEST_FIRST = CHIP_DENOMINATIONS.toReversed();
 
-/** What a typed amount comes to: nothing when cleared, else whole credits within the limits. */
-function typedAmountCents(
-  text: string,
-  rules: TableRules,
-  balanceCents: number,
-): number {
-  const credits = Number(text);
-  if (text.trim() === "" || credits === 0) {
-    return 0;
-  }
-  return clampBetCents(credits * CENTS_PER_CREDIT, rules, balanceCents);
-}
+const CHIP_BUTTON =
+  "relative size-12 shrink-0 rounded-full text-base sm:size-14";
 
-/** Chips that add to the amount, the amount itself, Clear and the bet. */
+/** Chips that build the bet, each counting how many of it are in, a chip that clears them, and the bet. */
 export function BetControls({
   rules,
-  amountCents,
-  onAmountCents,
+  chips,
+  balanceCents,
+  onChips,
 }: {
   rules: TableRules;
-  amountCents: number;
-  onAmountCents: Dispatch<SetStateAction<number>>;
+  /** Already fitted to the balance. */
+  chips: BetChips;
+  /** The latest the table holds, which it checks the bet against. */
+  balanceCents: number;
+  onChips: Dispatch<SetStateAction<BetChips>>;
 }) {
   const sendIntent = useSetAtom(sendIntentAtom);
-  // The table refuses a bet over the balance it holds, which can be ahead
-  // of the one shown while a result is still landing.
-  const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
-  const [draft, setDraft] = useState<string | null>(null);
-  const bet = betToPlace(amountCents, rules, balanceCents);
+  const bet = betToPlace(chips, rules, balanceCents);
+  const amount = chipsCents(chips);
   const wheelCarry = useRef(0);
 
-  // Updates from the latest amount, since wheel events can come faster
+  // Updates from the latest chips, since wheel events can come faster
   // than renders.
-  function stepChip(credits: number, steps: number) {
-    onAmountCents((amount) => {
-      let next = amount;
+  function stepChip(credits: ChipDenomination, steps: number) {
+    onChips((latest) => {
+      let next = fitChips(latest, rules, balanceCents);
       for (let step = 0; step < Math.abs(steps); step++) {
-        next =
-          steps > 0
-            ? addChip(next, credits, rules, balanceCents)
-            : removeChip(next, credits, rules, balanceCents);
+        if (steps < 0) {
+          next = withoutChip(next, credits);
+        } else if (canAddChip(next, credits, rules, balanceCents)) {
+          next = [...next, credits];
+        }
       }
       return next;
     });
   }
 
-  function wheelChip(credits: number, event: WheelEvent<HTMLButtonElement>) {
+  function wheelChip(
+    credits: ChipDenomination,
+    event: WheelEvent<HTMLButtonElement>,
+  ) {
     const { steps, carry } = wheelSteps(
       wheelCarry.current,
       event.deltaY,
@@ -82,27 +80,31 @@ export function BetControls({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="flex gap-1.5">
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex items-center justify-between gap-2">
         {CHIPS_SMALLEST_FIRST.map((credits) => {
-          const next = addChip(amountCents, credits, rules, balanceCents);
+          const count = chipCount(chips, credits);
           return (
             <Button
               key={credits}
               variant="neutral"
               size="icon"
-              aria-label={`Add ${credits}`}
-              title="Scroll to add or take off, right-click to take one off"
-              className="size-11 rounded-full text-base
-                aria-disabled:cursor-default aria-disabled:opacity-50"
+              aria-label={
+                count === 0
+                  ? `Add ${credits}`
+                  : `Add ${credits}, ${count} in the bet`
+              }
+              title="Scroll or right-click to take one off"
+              className={`${CHIP_BUTTON} aria-disabled:cursor-default
+              aria-disabled:opacity-50`}
               style={{
                 backgroundColor: CHIP_FACES[credits].fill,
                 color: CHIP_FACES[credits].text,
               }}
               // Not disabled at the limit, which would block the wheel and
               // right-click that take chips off.
-              aria-disabled={next === amountCents}
-              onClick={() => onAmountCents(next)}
+              aria-disabled={!canAddChip(chips, credits, rules, balanceCents)}
+              onClick={() => stepChip(credits, 1)}
               onWheel={(event) => wheelChip(credits, event)}
               onContextMenu={(event) => {
                 event.preventDefault();
@@ -110,49 +112,39 @@ export function BetControls({
               }}
             >
               {credits}
+              {count > 0 && (
+                <span
+                  aria-hidden
+                  className="bg-text text-surface absolute -top-1.5 -right-1.5
+                    flex size-6 items-center justify-center rounded-full
+                    text-xs"
+                >
+                  {count}
+                </span>
+              )}
             </Button>
           );
         })}
+        <Button
+          variant="neutral"
+          size="icon"
+          aria-label="Clear"
+          className={CHIP_BUTTON}
+          disabled={chips.length === 0}
+          onClick={() => onChips([])}
+        >
+          <LuX className="size-5" />
+        </Button>
       </div>
-      <Input
-        aria-label="Bet amount"
-        className="h-11 w-20 text-base"
-        inputMode="numeric"
-        placeholder="0"
-        value={
-          draft ??
-          (amountCents === 0 ? "" : String(amountCents / CENTS_PER_CREDIT))
-        }
-        onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === "Escape") {
-            event.currentTarget.blur();
-          }
-        }}
-        onBlur={() => {
-          if (draft !== null) {
-            onAmountCents(typedAmountCents(draft, rules, balanceCents));
-            setDraft(null);
-          }
-        }}
-      />
       <Button
-        variant="link"
-        className="h-11"
-        disabled={amountCents === 0}
-        onClick={() => onAmountCents(0)}
-      >
-        Clear
-      </Button>
-      <Button
-        className="ml-auto h-11 min-w-24 text-base"
+        className="h-12 w-full px-6 text-base sm:h-14 sm:w-auto sm:min-w-36"
         aria-keyshortcuts={BET_KEY}
         disabled={bet === null}
         onClick={() =>
           bet !== null && sendIntent({ type: "bet", amountCents: bet })
         }
       >
-        {amountCents === 0 ? "Bet" : `Bet ${formatAmount(amountCents)}`}
+        {amount === 0 ? "Bet" : `Bet ${formatAmount(amount)}`}
         <KeyHint
           letter={BET_KEY}
           className="game-night:bg-accent-text game-night:text-accent"
