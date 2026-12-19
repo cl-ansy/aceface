@@ -73,7 +73,11 @@ export function BetControls({
         aria-label="Bet amount"
         className="h-11 w-20 text-base"
         inputMode="numeric"
-        value={draft ?? String(amountCents / CENTS_PER_CREDIT)}
+        placeholder="0"
+        value={
+          draft ??
+          (amountCents === 0 ? "" : String(amountCents / CENTS_PER_CREDIT))
+        }
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter" || event.key === "Escape") {
@@ -103,7 +107,7 @@ export function BetControls({
           bet !== null && sendIntent({ type: "bet", amountCents: bet })
         }
       >
-        Bet {formatAmount(amountCents)}
+        {amountCents === 0 ? "Bet" : `Bet ${formatAmount(amountCents)}`}
         <KeyHint
           letter={BET_KEY}
           className="game-night:bg-accent-text game-night:text-accent"

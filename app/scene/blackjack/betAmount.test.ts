@@ -52,6 +52,10 @@ describe("addChip", () => {
     expect(addChip(10_000, 50, LIMITS, 12_000)).toBe(12_000);
   });
 
+  it("sets an empty amount to the chip's credits", () => {
+    expect(addChip(0, 50, LIMITS, BALANCE_CENTS)).toBe(5000);
+  });
+
   it("starts from nothing at the minimum when the chip is under it", () => {
     expect(addChip(0, 1, LIMITS, BALANCE_CENTS)).toBe(500);
   });

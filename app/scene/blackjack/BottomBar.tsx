@@ -75,19 +75,15 @@ export function BottomBar() {
   const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
   // Held here rather than in BetControls, which unmounts during a round,
   // so the next round starts from the last amount.
-  const [amountCents, setAmountCents] = useState<number | null>(null);
+  // Starts empty, so the first chip sets the amount rather than adding to
+  // the minimum.
+  const [amountCents, setAmountCents] = useState(0);
   const betCents = (you && view?.seats[you.seat]?.betCents) ?? null;
   const isBetting = view !== null && OPEN_FOR_BETS.has(view.phase);
   const placesBet =
     view !== null && you !== null && isBetting && betCents === null;
   useTableShortcuts(
-    placesBet
-      ? betToPlace(
-          amountCents ?? view.rules.minBetCents,
-          view.rules,
-          balanceCents,
-        )
-      : null,
+    placesBet ? betToPlace(amountCents, view.rules, balanceCents) : null,
   );
   if (!view || !you) {
     return null;
@@ -102,7 +98,7 @@ export function BottomBar() {
       return (
         <BetControls
           rules={view.rules}
-          amountCents={amountCents ?? view.rules.minBetCents}
+          amountCents={amountCents}
           onAmountCents={setAmountCents}
         />
       );
