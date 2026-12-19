@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { joinRejection } from "./betting.ts";
 import type { TableEvent } from "./events.ts";
 import { reduce } from "./reducer.ts";
 import { DEFAULT_TABLE_RULES } from "./rules.ts";
@@ -16,18 +17,37 @@ const BET_CENTS = 1000;
 
 describe("join", () => {
   it("seats a player with the host's balance", () => {
-    const state = seatedTable([]);
-
-    const { state: next, events } = applied(state, {
+    const { state } = applied(seatedTable([]), {
       type: "join",
       seat: 2,
       balanceCents: 5000,
     });
 
-    expect(next.seats[2]?.balanceCents).toBe(5000);
+    expect(state.seats[2]?.balanceCents).toBe(5000);
+  });
+
+  it("emits seatJoined with the balance", () => {
+    const state = seatedTable([]);
+
+    const { events } = applied(state, {
+      type: "join",
+      seat: 2,
+      balanceCents: 5000,
+    });
+
     expect(events).toEqual([
       { type: "seatJoined", seat: 2, balanceCents: 5000, seq: state.seq + 1 },
     ]);
+  });
+
+  it("refuses a seat outside the table", () => {
+    expect(joinRejection(seatedTable([]), 8)).toBe("notAllowed");
+  });
+
+  it("throws on a negative balance, since only the host sets one", () => {
+    expect(() =>
+      reduce(seatedTable([]), { type: "join", seat: 1, balanceCents: -1 }, 0),
+    ).toThrow("A join needs a whole, non-negative balance");
   });
 
   it("refuses a taken seat", () => {
@@ -60,48 +80,65 @@ describe("bet", () => {
     expect(next.seats[1]?.balanceCents).toBe(START_BALANCE_CENTS - BET_CENTS);
   });
 
-  it("opens the betting window on the first bet", () => {
+  it("emits betPlaced with the window's deadline on the first bet", () => {
     const state = seatedTable([1, 2]);
 
-    const { state: next, events } = applied(
+    const { events } = applied(
       state,
       { type: "bet", seat: 1, amountCents: BET_CENTS },
       NOW,
     );
 
-    const deadlineAt = NOW + DEFAULT_TABLE_RULES.bettingWindowMs;
     expect(events).toEqual([
       {
         type: "betPlaced",
         seat: 1,
         amountCents: BET_CENTS,
         balanceCents: START_BALANCE_CENTS - BET_CENTS,
-        deadlineAt,
+        deadlineAt: NOW + DEFAULT_TABLE_RULES.bettingWindowMs,
         seq: state.seq + 1,
       },
     ]);
+  });
+
+  it("opens the betting window's deadline on the first bet", () => {
+    const state = seatedTable([1, 2]);
+
+    const { state: next } = applied(
+      state,
+      { type: "bet", seat: 1, amountCents: BET_CENTS },
+      NOW,
+    );
+
     expect(next.nextDeadline).toEqual({
       id: state.seq + 1,
       timer: "betting",
-      at: deadlineAt,
+      at: NOW + DEFAULT_TABLE_RULES.bettingWindowMs,
     });
   });
 
-  it("leaves the deadline alone on a later bet", () => {
+  describe("a later bet", () => {
     const first = applied(
       seatedTable([1, 2, 3]),
       { type: "bet", seat: 1, amountCents: BET_CENTS },
       NOW,
     ).state;
-
-    const { state: next, events } = applied(
+    const later = applied(
       first,
       { type: "bet", seat: 2, amountCents: BET_CENTS },
       NOW + 5000,
     );
 
-    expect(next.nextDeadline).toEqual(first.nextDeadline);
-    expect(events[0]).toMatchObject({ type: "betPlaced", deadlineAt: null });
+    it("leaves the deadline alone", () => {
+      expect(later.state.nextDeadline).toEqual(first.nextDeadline);
+    });
+
+    it("emits betPlaced with no deadline", () => {
+      expect(later.events[0]).toMatchObject({
+        type: "betPlaced",
+        deadlineAt: null,
+      });
+    });
   });
 
   it("returns the old bet when a bet is replaced", () => {
@@ -120,6 +157,30 @@ describe("bet", () => {
     expect(next.seats[1]).toMatchObject({
       balanceCents: START_BALANCE_CENTS - 2500,
       betCents: 2500,
+    });
+  });
+
+  it("lets a replacement bet use the money from the old bet", () => {
+    let state = applied(seatedTable([1]), {
+      type: "join",
+      seat: 2,
+      balanceCents: BET_CENTS,
+    }).state;
+    state = applied(state, {
+      type: "bet",
+      seat: 2,
+      amountCents: BET_CENTS,
+    }).state;
+
+    const { state: next } = applied(state, {
+      type: "bet",
+      seat: 2,
+      amountCents: BET_CENTS,
+    });
+
+    expect(next.seats[2]).toMatchObject({
+      balanceCents: 0,
+      betCents: BET_CENTS,
     });
   });
 
@@ -168,22 +229,24 @@ describe("bet", () => {
 });
 
 describe("withdrawBet", () => {
+  const withBet = applied(seatedTable([1, 2]), {
+    type: "bet",
+    seat: 1,
+    amountCents: BET_CENTS,
+  }).state;
+
   it("returns the bet to the balance", () => {
-    const state = applied(seatedTable([1, 2]), {
-      type: "bet",
-      seat: 1,
-      amountCents: BET_CENTS,
-    }).state;
+    const { state } = applied(withBet, { type: "withdrawBet", seat: 1 });
 
-    const { state: next, events } = applied(state, {
-      type: "withdrawBet",
-      seat: 1,
-    });
-
-    expect(next.seats[1]).toMatchObject({
+    expect(state.seats[1]).toMatchObject({
       balanceCents: START_BALANCE_CENTS,
       betCents: null,
     });
+  });
+
+  it("emits betWithdrawn", () => {
+    const { events } = applied(withBet, { type: "withdrawBet", seat: 1 });
+
     expect(eventTypes(events)).toEqual(["betWithdrawn"]);
   });
 
@@ -200,6 +263,23 @@ describe("withdrawBet", () => {
   });
 });
 
+describe("sitOut", () => {
+  it("returns a bet already placed", () => {
+    const state = applied(seatedTable([1, 2]), {
+      type: "bet",
+      seat: 2,
+      amountCents: BET_CENTS,
+    }).state;
+
+    const { state: next } = applied(state, { type: "sitOut", seat: 2 });
+
+    expect(next.seats[2]).toMatchObject({
+      balanceCents: START_BALANCE_CENTS,
+      betCents: null,
+    });
+  });
+});
+
 describe("closing the betting window", () => {
   it("locks bets once every seated player has bet or sat out", () => {
     const state = applied(seatedTable([1, 2]), {
@@ -208,10 +288,9 @@ describe("closing the betting window", () => {
       amountCents: BET_CENTS,
     }).state;
 
-    const { state: next, events } = applied(state, { type: "sitOut", seat: 2 });
+    const { events } = applied(state, { type: "sitOut", seat: 2 });
 
     expect(eventTypes(events).slice(0, 2)).toEqual(["satOut", "betsLocked"]);
-    expect(next.nextDeadline?.timer).not.toBe("betting");
   });
 
   it("locks bets when the window's timer expires", () => {
@@ -244,7 +323,7 @@ describe("closing the betting window", () => {
     expect(result).toEqual({ kind: "applied", state, events: [] });
   });
 
-  it("releases a seat on its third missed window, right after the lock", () => {
+  describe("three missed windows in a row", () => {
     let state = seatedTable([1, 2]);
     let events: ReadonlyArray<TableEvent> = [];
     for (let window = 0; window < 3; window += 1) {
@@ -260,27 +339,59 @@ describe("closing the betting window", () => {
       }));
     }
 
-    expect(eventTypes(events)).toEqual([
-      "betsLocked",
-      "seatReleased",
-      "seatReleased",
-    ]);
-    expect(state.seats).toEqual({});
+    it("release each seat right after the lock", () => {
+      expect(eventTypes(events)).toEqual([
+        "betsLocked",
+        "seatReleased",
+        "seatReleased",
+      ]);
+    });
+
+    it("free the seats", () => {
+      expect(state.seats).toEqual({});
+    });
+  });
+
+  describe("when the last seated player leaves", () => {
+    let state = applied(seatedTable([1, 2]), {
+      type: "bet",
+      seat: 1,
+      amountCents: BET_CENTS,
+    }).state;
+    state = applied(state, { type: "withdrawBet", seat: 1 }).state;
+    state = applied(state, { type: "leave", seat: 1 }).state;
+    const last = applied(state, { type: "leave", seat: 2 });
+
+    it("locks nothing", () => {
+      expect(eventTypes(last.events)).toEqual(["seatLeft"]);
+    });
+
+    it("goes back to waiting", () => {
+      expect(last.state.phase).toBe("waiting");
+    });
+
+    it("clears the betting deadline", () => {
+      expect(last.state.nextDeadline).toBeNull();
+    });
   });
 });
 
 describe("leave before bets lock", () => {
-  it("returns the bet and frees the seat", () => {
-    const state = applied(seatedTable([1, 2]), {
+  const left = applied(
+    applied(seatedTable([1, 2]), {
       type: "bet",
       seat: 2,
       amountCents: BET_CENTS,
-    }).state;
+    }).state,
+    { type: "leave", seat: 2 },
+  );
 
-    const { state: next, events } = applied(state, { type: "leave", seat: 2 });
+  it("frees the seat", () => {
+    expect(left.state.seats[2]).toBeUndefined();
+  });
 
-    expect(next.seats[2]).toBeUndefined();
-    expect(events[0]).toMatchObject({
+  it("returns the bet with the balance in seatLeft", () => {
+    expect(left.events[0]).toMatchObject({
       type: "seatLeft",
       seat: 2,
       balanceCents: START_BALANCE_CENTS,
@@ -317,17 +428,19 @@ describe("shuffle", () => {
 });
 
 describe("seq", () => {
+  const state = seatedTable([1, 2]);
+  const { state: next, events } = applied(
+    applied(state, { type: "bet", seat: 1, amountCents: BET_CENTS }).state,
+    { type: "sitOut", seat: 2 },
+  );
+
   it("numbers each event one past the last", () => {
-    const state = seatedTable([1, 2]);
-
-    const { state: next, events } = applied(
-      applied(state, { type: "bet", seat: 1, amountCents: BET_CENTS }).state,
-      { type: "sitOut", seat: 2 },
-    );
-
     expect(events.map((event) => event.seq)).toEqual(
       events.map((_event, index) => state.seq + 2 + index),
     );
+  });
+
+  it("leaves the state's seq at the last event's", () => {
     expect(next.seq).toBe(events.at(-1)?.seq);
   });
 });

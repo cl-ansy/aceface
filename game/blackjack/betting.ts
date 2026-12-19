@@ -158,7 +158,6 @@ export function applySitOut(context: Context, seat: SeatNumber): void {
   closeBettingIfEveryoneActed(context);
 }
 
-/** A leave before bets lock: the bet comes back and the seat frees. */
 export function applyLeaveBeforeLock(context: Context, seat: SeatNumber): void {
   const { state } = context;
   const seatState = state.seats[seat];
@@ -174,7 +173,14 @@ export function applyLeaveBeforeLock(context: Context, seat: SeatNumber): void {
 }
 
 function closeBettingIfEveryoneActed(context: Context): void {
-  const everyoneActed = Object.values(context.state.seats).every(
+  const { state } = context;
+  const seats = Object.values(state.seats);
+  if (seats.length === 0) {
+    state.phase = "waiting";
+    state.nextDeadline = null;
+    return;
+  }
+  const everyoneActed = seats.every(
     (seatState) => seatState.betCents !== null || seatState.satOut,
   );
   if (everyoneActed) {
