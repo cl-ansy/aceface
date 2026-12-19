@@ -1,6 +1,7 @@
 import type { SeatNumber } from "@game/blackjack/rules";
 import type { HandResult } from "@game/blackjack/state";
-import type { ClientCard, TableView } from "@game/blackjack/view";
+import type { PublicView } from "@game/blackjack/project";
+import type { ClientCard } from "@game/blackjack/view";
 
 export type HandRow = {
   readonly key: number;
@@ -16,7 +17,7 @@ export type HandRow = {
  * Hands at a seat its player left mid-round are theirs, not a new player's.
  */
 export function yourRows(
-  view: TableView,
+  view: PublicView,
   seat: SeatNumber,
 ): ReadonlyArray<HandRow> {
   if (view.round) {

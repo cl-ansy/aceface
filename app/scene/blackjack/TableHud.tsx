@@ -5,7 +5,8 @@ import { isTwoCardTwentyOne } from "@game/blackjack/hand";
 import { CENTS_PER_CREDIT } from "@game/blackjack/rules";
 import type { Phase } from "@game/blackjack/state";
 import { HIDDEN_CARD } from "@game/blackjack/view";
-import type { ClientCard, TableView } from "@game/blackjack/view";
+import type { PublicView } from "@game/blackjack/project";
+import type { ClientCard } from "@game/blackjack/view";
 
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -16,10 +17,10 @@ import { cardLabel, totalLabel } from "@/scene/blackjack/cardText";
 import { yourRows } from "@/scene/blackjack/yourRows";
 import { ui } from "@/scene/ui";
 import {
-  balanceCentsAtom,
   dealerCardsAtom,
+  displayedViewAtom,
+  latestBalanceCentsAtom,
   sendIntentAtom,
-  tableViewAtom,
   youAtom,
 } from "@/state/blackjackAtoms";
 
@@ -71,12 +72,14 @@ function BetControl({
   creditsText,
   onCreditsText,
 }: {
-  view: TableView;
+  view: PublicView;
   creditsText: string;
   onCreditsText: (text: string) => void;
 }) {
   const sendIntent = useSetAtom(sendIntentAtom);
-  const balanceCents = useAtomValue(balanceCentsAtom) ?? 0;
+  // The table refuses a bet over the balance it holds, which can be ahead
+  // of the one shown while a result is still landing.
+  const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
   const amountCents = clampBetCents(
     Number(creditsText) * CENTS_PER_CREDIT,
     view.rules,
@@ -104,9 +107,9 @@ function BetControl({
   );
 }
 
-/** The local player's view of the table, drawn over the scene. */
+/** The local player's view of the table as the scene shows it, drawn over the scene. */
 export function TableHud() {
-  const view = useAtomValue(tableViewAtom);
+  const view = useAtomValue(displayedViewAtom);
   const you = useAtomValue(youAtom);
   const dealerCards = useAtomValue(dealerCardsAtom);
   // Held here rather than in BetControl, which unmounts during a round,

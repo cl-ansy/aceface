@@ -16,6 +16,8 @@ import {
   balanceCentsAtom,
   bindTableConnection,
   dealerCardsAtom,
+  displayedViewAtom,
+  latestBalanceCentsAtom,
   legalActionsAtom,
   seatCardsAtom,
   sendIntentAtom,
@@ -23,6 +25,8 @@ import {
   timelineAtom,
   youAtom,
 } from "@/state/blackjackAtoms";
+
+const BET_CENTS = 1000;
 
 // Seat 3 hit 5-6 to 13 and lost to the dealer's 20.
 const LAST_ROUND: RoundSummary = {
@@ -119,10 +123,10 @@ describe("the derived atoms", () => {
   it("keeps an empty seat's cards across updates", async () => {
     const store = createStore();
     const view = await firstSnapshot();
-    store.set(tableViewAtom, view);
+    store.set(displayedViewAtom, view);
     const before = store.get(seatCardsAtom(1));
 
-    store.set(tableViewAtom, view && { ...view });
+    store.set(displayedViewAtom, view && { ...view });
 
     expect(store.get(seatCardsAtom(1))).toBe(before);
   });
@@ -130,10 +134,10 @@ describe("the derived atoms", () => {
   it("keeps the dealer's empty cards across updates", async () => {
     const store = createStore();
     const view = await firstSnapshot();
-    store.set(tableViewAtom, view);
+    store.set(displayedViewAtom, view);
     const before = store.get(dealerCardsAtom);
 
-    store.set(tableViewAtom, view && { ...view });
+    store.set(displayedViewAtom, view && { ...view });
 
     expect(store.get(dealerCardsAtom)).toBe(before);
   });
@@ -142,7 +146,7 @@ describe("the derived atoms", () => {
     const store = createStore();
     const view = await firstSnapshot();
 
-    store.set(tableViewAtom, view && { ...view, lastRound: LAST_ROUND });
+    store.set(displayedViewAtom, view && { ...view, lastRound: LAST_ROUND });
 
     expect(store.get(seatCardsAtom(3))).toEqual([["H5", "D6", "H2"]]);
   });
@@ -151,7 +155,7 @@ describe("the derived atoms", () => {
     const store = createStore();
     const view = await firstSnapshot();
 
-    store.set(tableViewAtom, view && { ...view, lastRound: LAST_ROUND });
+    store.set(displayedViewAtom, view && { ...view, lastRound: LAST_ROUND });
 
     expect(store.get(dealerCardsAtom)).toEqual(["S9", "C7", "D4"]);
   });
@@ -166,5 +170,51 @@ describe("the derived atoms", () => {
     const store = await boundStore();
 
     expect(store.get(legalActionsAtom)).toEqual(["leave"]);
+  });
+});
+
+const LATER_MS = 60_000;
+
+async function dealing() {
+  const store = createStore();
+  const table = createLocalTable();
+  const timeline = quietTimeline();
+  bindTableConnection(store, table, timeline);
+  await Promise.resolve();
+  store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+  await Promise.resolve();
+  await Promise.resolve();
+  return { store, timeline };
+}
+
+describe("while the scene is behind the table", () => {
+  it("offers no actions until the deal has landed", async () => {
+    const { store } = await dealing();
+
+    expect(store.get(legalActionsAtom)).toEqual([]);
+  });
+
+  it("offers the latest view's actions once the deal has landed", async () => {
+    const { store, timeline } = await dealing();
+
+    timeline.advance(performance.now() + LATER_MS);
+
+    expect(store.get(legalActionsAtom)).toEqual(
+      store.get(tableViewAtom)?.you?.actions,
+    );
+  });
+
+  it("shows the balance from before the bet until the bet lands", async () => {
+    const { store } = await dealing();
+
+    expect(store.get(balanceCentsAtom)).toBe(STARTING_BALANCE_CENTS);
+  });
+
+  it("keeps the latest balance for the bet limit", async () => {
+    const { store } = await dealing();
+
+    expect(store.get(latestBalanceCentsAtom)).toBe(
+      STARTING_BALANCE_CENTS - BET_CENTS,
+    );
   });
 });
