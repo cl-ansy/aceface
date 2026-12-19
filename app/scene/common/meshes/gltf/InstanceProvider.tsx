@@ -7,12 +7,11 @@ import type { MeshProps } from "@react-three/fiber";
 import { useThree } from "@react-three/fiber";
 import { suspend } from "suspend-react";
 
+import { CARD_TEXTURES_KEY } from "@/scene/common/loaders/assetCaches";
 import { getKtx2Loader } from "@/scene/common/loaders/ktx2Loader";
 import type { CardTextureName } from "@/scene/common/meshes/cards";
 import { CARD_NAMES, cardTexturePath } from "@/scene/common/meshes/cards";
 import { createCardMeshes } from "@/scene/common/meshes/cardMeshes";
-
-const CARD_TEXTURES_KEY = "card-textures";
 
 async function loadCardTextures(
   loader: KTX2Loader,
