@@ -51,6 +51,9 @@ export function dealStep(context: Context): boolean {
     return true;
   }
   const card = drawCard(context);
+  if (card === null) {
+    return true;
+  }
   if (target === "dealer") {
     round.dealer.push(card);
     emit(context, { type: "cardDealt", to: "dealer", card });

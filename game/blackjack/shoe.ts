@@ -8,7 +8,7 @@ export function shuffleRejection(state: TableState): "wrongPhase" | null {
   return state.pendingShuffle === null ? "wrongPhase" : null;
 }
 
-function deckOrder(cards: Hand): Hand {
+function deckOrder(cards: Hand): Array<CardName> {
   return cards.toSorted((a, b) => DECK.indexOf(a) - DECK.indexOf(b));
 }
 
@@ -42,11 +42,34 @@ export function applyShuffle(context: Context, order: Hand): void {
   emit(context, { type: "shoeShuffled", cardCount: order.length });
 }
 
-export function drawCard(context: Context): CardName {
+/**
+ * The shoe ran out mid-round: the cards from earlier rounds of this shoe go
+ * to the host to shuffle, and the round pauses until they come back.
+ */
+function requestMidRoundShuffle(context: Context): void {
+  const { state } = context;
+  if (state.pendingShuffle !== null) {
+    throw new Error("A draw ran while a shuffle was pending");
+  }
+  if (state.shoe.discards.length === 0) {
+    throw new Error("The shoe and the discards are both empty");
+  }
+  state.pendingShuffle = deckOrder(state.shoe.discards);
+  state.shoe.discards = [];
+  emit(context, { type: "shuffleNeeded" });
+}
+
+/** Null when the shoe is empty, after asking the host for a shuffle. */
+export function drawCard(context: Context): CardName | null {
   const { shoe } = context.state;
   const card = shoe.cards[shoe.dealt];
   if (card === undefined) {
-    throw new Error("The shoe is empty");
+    requestMidRoundShuffle(context);
+    return null;
+  }
+  if (!shoe.cutCardReached && shoe.dealt >= shoe.cutCardAt) {
+    shoe.cutCardReached = true;
+    emit(context, { type: "cutCardReached" });
   }
   shoe.dealt += 1;
   return card;

@@ -116,7 +116,7 @@ export type TableState = {
   readonly nextDeadline: Deadline | null;
 };
 
-export function fullShoe(deckCount: number): Hand {
+export function fullShoe(deckCount: number): Array<CardName> {
   return Array.from({ length: deckCount }, () => DECK).flat();
 }
 

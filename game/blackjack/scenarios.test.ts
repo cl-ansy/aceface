@@ -7,11 +7,6 @@ import {
 } from "./testing/scenarios.ts";
 import type { RoundExpect, ScenarioCase } from "./testing/scenarios.ts";
 
-const PENDING_SCENARIOS: ReadonlySet<string> = new Set([
-  "cut-card-mid-round",
-  "one-deck-shoe-runs-out",
-]);
-
 function expectedRounds(
   scenarioCase: ScenarioCase,
 ): ReadonlyArray<RoundExpect> | null {
@@ -25,10 +20,8 @@ function expectedRounds(
   return null;
 }
 
-describe.each(loadScenarios())("$id", ({ id, cases }) => {
-  const test = PENDING_SCENARIOS.has(id) ? it.skip : it;
-
-  test.each(cases)("$variant", (scenarioCase) => {
+describe.each(loadScenarios())("$id", ({ cases }) => {
+  it.each(cases)("$variant", (scenarioCase) => {
     const outcome = runScenario(scenarioCase);
     const { expect: expected } = scenarioCase;
 

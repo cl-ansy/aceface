@@ -46,6 +46,9 @@ function startTurn(context: Context, hand: DraftHand): void {
 
 function dealToHand(context: Context, hand: DraftHand): void {
   const card = drawCard(context);
+  if (card === null) {
+    return;
+  }
   hand.cards.push(card);
   hand.drawPending = false;
   emit(context, {

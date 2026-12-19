@@ -32,6 +32,9 @@ export function dealerStep(context: Context): boolean {
   const hasLiveHand = round.hands.some((hand) => hand.status === "stood");
   if (hasLiveHand && dealerDraws(round.dealer, state.rules)) {
     const card = drawCard(context);
+    if (card === null) {
+      return true;
+    }
     round.dealer.push(card);
     emit(context, { type: "cardDealt", to: "dealer", card });
     return true;

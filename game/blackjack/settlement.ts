@@ -7,6 +7,7 @@ import {
   SURRENDER_LOSS_SHARE,
 } from "./rules.ts";
 import type { SeatNumber } from "./rules.ts";
+import { fullShoe } from "./state.ts";
 import type { Hand, HandResult, PlayerHand } from "./state.ts";
 
 /** Net per hand as a multiple of its whole stake (`rules.md` section 9). */
@@ -72,11 +73,20 @@ export function credit(
   return seatState.balanceCents;
 }
 
-function endRound(context: Context): void {
+/** The round's cards join the discards, and a cut card out means a new shoe. */
+function endRound(context: Context, round: DraftRound): void {
   const { state } = context;
+  state.shoe.discards.push(
+    ...round.dealer,
+    ...round.hands.flatMap((hand) => hand.cards),
+  );
   state.round = null;
   state.phase = "waiting";
   state.nextDeadline = null;
+  if (state.shoe.cutCardReached) {
+    state.pendingShuffle = fullShoe(state.rules.deckCount);
+    emit(context, { type: "shuffleNeeded" });
+  }
 }
 
 export function settleRound(context: Context, round: DraftRound): void {
@@ -137,5 +147,5 @@ export function settleRound(context: Context, round: DraftRound): void {
       insurance,
     },
   });
-  endRound(context);
+  endRound(context, round);
 }
