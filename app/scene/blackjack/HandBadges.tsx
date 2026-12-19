@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { Fragment, useRef } from "react";
 import type { ReactNode, RefCallback } from "react";
 import { LuPlay } from "react-icons/lu";
 import { useAtomValue } from "jotai";
@@ -17,7 +17,11 @@ import { badgePlacement } from "@/scene/blackjack/badgePlacement";
 import { totalLabel } from "@/scene/blackjack/cardText";
 import { handRows } from "@/scene/blackjack/handRows";
 import type { HandRow } from "@/scene/blackjack/handRows";
-import { handAnchorKey, handAnchors } from "@/scene/blackjack/layout";
+import {
+  amountAnchorKey,
+  handAnchorKey,
+  handAnchors,
+} from "@/scene/blackjack/layout";
 import type { Anchor } from "@/scene/blackjack/layout";
 import { ui } from "@/scene/ui";
 import {
@@ -59,7 +63,7 @@ function signed(cents: number): string {
 }
 
 /** What the hand came to once settled, else its bet. */
-function amountDetail(row: HandRow): string | null {
+function amountText(row: HandRow): string | null {
   if (row.netCents !== null) {
     return signed(row.netCents);
   }
@@ -127,19 +131,21 @@ function HandBadge({
   if (total === "") {
     return null;
   }
-  const detail = amountDetail(row);
   // The total already says "blackjack" or "bust".
   const resultLabel =
     row.result === null || RESULT_LABELS[row.result].toLowerCase() === total
       ? null
       : RESULT_LABELS[row.result];
+  // Once the hand settles its amount tag takes the result's color.
+  const decided = row.result !== null && row.netCents === null;
   return (
     <Badge
       anchor={anchor}
       pin={pin}
       isYours={isYours}
       className={cn(
-        row.result !== null && RESULT_TONES[row.result],
+        "font-bold",
+        row.result !== null && decided && RESULT_TONES[row.result],
         row.isActing &&
           `bg-accent text-accent-text ring-accent ring-offset-surface ring-2
           ring-offset-2`,
@@ -148,20 +154,49 @@ function HandBadge({
       {row.isActing && (
         <LuPlay aria-label="Playing" className="size-3 self-center" />
       )}
-      {resultLabel !== null && <span>{resultLabel}</span>}
-      <span className="capitalize">{total}</span>
-      {detail !== null && (
-        <span className="text-xs font-medium opacity-80">
-          {isYours ? `you · ${detail}` : detail}
-        </span>
+      {resultLabel !== null && (
+        <span className="font-semibold">{resultLabel}</span>
       )}
+      <span className="capitalize">{total}</span>
     </Badge>
   );
 }
 
+/** A hand's bet by its chips, or what it came to once settled, in the result's color. */
+function AmountTag({
+  row,
+  anchor,
+  pin,
+}: {
+  row: HandRow;
+  anchor: Anchor;
+  pin: Pin;
+}) {
+  const amount = amountText(row);
+  if (amount === null) {
+    return null;
+  }
+  const settledTone =
+    row.result === null ? "" : RESULT_TONES[row.result] || "bg-surface";
+  return (
+    <div
+      ref={pin(anchor)}
+      className={cn(
+        `absolute top-0 left-0 rounded-full px-2 py-0.5 text-xs font-bold
+        whitespace-nowrap`,
+        row.netCents === null
+          ? "bg-black/60 text-white"
+          : cn(settledTone, "text-text"),
+      )}
+    >
+      {amount}
+    </div>
+  );
+}
+
 /**
- * Each hand's total, bet and result over its cards, for every seat and the
- * dealer. Badges are plain DOM in the HUD layer, since drei's Html mounts a
+ * Each hand's total and result over its cards, and its bet or what it came
+ * to past its chips, for every seat, and the dealer's total. Badges are plain DOM in the HUD layer, since drei's Html mounts a
  * React root per badge (see AGENTS.md), and each frame the demand frameloop
  * renders moves them with the camera.
  */
@@ -213,17 +248,22 @@ export function HandBadges() {
           </Badge>
         )}
         {handRows(view).map((row) => {
-          const anchor = anchors.get(handAnchorKey(row.key));
+          const badgeAnchor = anchors.get(handAnchorKey(row.key));
+          const amountAnchor = anchors.get(amountAnchorKey(row.key));
           return (
-            anchor && (
-              <HandBadge
-                key={row.key}
-                row={row}
-                anchor={anchor}
-                pin={pin}
-                isYours={row.seat === you?.seat && !row.departed}
-              />
-            )
+            <Fragment key={row.key}>
+              {badgeAnchor && (
+                <HandBadge
+                  row={row}
+                  anchor={badgeAnchor}
+                  pin={pin}
+                  isYours={row.seat === you?.seat && !row.departed}
+                />
+              )}
+              {amountAnchor && (
+                <AmountTag row={row} anchor={amountAnchor} pin={pin} />
+              )}
+            </Fragment>
           );
         })}
       </div>

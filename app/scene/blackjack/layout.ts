@@ -49,8 +49,8 @@ export type PieceTarget = {
   readonly layer: number;
 };
 
-/** A hand's badge, by the hand's id, or the dealer's. */
-export type AnchorKey = `hand:${number}` | "dealer";
+/** A hand's badge or its amount tag, by the hand's id, or the dealer's badge. */
+export type AnchorKey = `hand:${number}` | `amount:${number}` | "dealer";
 
 export type Anchor = {
   readonly x: number;
@@ -128,6 +128,10 @@ const BADGE_CLEARANCE = 0.4;
 const BADGE_LOCAL_Z = -(CARD_LENGTH / 2 + BADGE_CLEARANCE);
 const DEALER_BADGE_Z = DEALER_ROW.z + CARD_LENGTH / 2 + BADGE_CLEARANCE;
 const BADGE_Y = TABLE_HEIGHT + 0.05;
+// An amount tag sits past the hand's bet on the player's side, so a hand
+// reads from the dealer down: its badge, its cards, its chips, its amount.
+const AMOUNT_CLEARANCE = 0.12;
+const AMOUNT_LOCAL_Z = BET_LOCAL_Z + CHIP_DIAMETER / 2 + AMOUNT_CLEARANCE;
 
 const SHOE_YAW = (10 * Math.PI) / 180;
 /** The shoe's next card, face down at the dealer's left. */
@@ -536,10 +540,15 @@ export function handAnchorKey(hand: number): AnchorKey {
   return `hand:${hand}`;
 }
 
+export function amountAnchorKey(hand: number): AnchorKey {
+  return `amount:${hand}`;
+}
+
 /**
  * Where each hand's badge floats, and the dealer's: on the hand's spot, past
- * its cards, so a split hand's badge moves with it. Keys are hand ids, which
- * stay the same from the round to its summary.
+ * its cards, with the hand's amount tag past its bet, so a split hand's badge
+ * and tag move with it. Keys are hand ids, which stay the same from the round
+ * to its summary.
  */
 export function handAnchors(view: PublicView): ReadonlyMap<AnchorKey, Anchor> {
   const anchors = new Map<AnchorKey, Anchor>();
@@ -550,12 +559,19 @@ export function handAnchors(view: PublicView): ReadonlyMap<AnchorKey, Anchor> {
   for (const [seat, hands] of bySeat) {
     const frame = seatFrame(seat);
     hands.forEach((hand, handPlace) => {
-      const { x, z } = inFrame(
-        frame,
-        handSpotX(handPlace, hands.length),
-        BADGE_LOCAL_Z,
-      );
-      anchors.set(handAnchorKey(hand.id), { x, y: BADGE_Y, z });
+      const spotX = handSpotX(handPlace, hands.length);
+      const badge = inFrame(frame, spotX, BADGE_LOCAL_Z);
+      anchors.set(handAnchorKey(hand.id), {
+        x: badge.x,
+        y: BADGE_Y,
+        z: badge.z,
+      });
+      const amount = inFrame(frame, spotX, AMOUNT_LOCAL_Z);
+      anchors.set(amountAnchorKey(hand.id), {
+        x: amount.x,
+        y: BADGE_Y,
+        z: amount.z,
+      });
     });
   }
   return anchors;

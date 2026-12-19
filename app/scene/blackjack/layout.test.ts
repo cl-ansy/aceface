@@ -21,6 +21,7 @@ import {
   chipLayout,
   handAnchors,
   rackFloat,
+  stackChipKey,
   trayPose,
 } from "@/scene/blackjack/layout";
 import { FACE_DOWN_ROLL } from "@/scene/blackjack/pose";
@@ -491,7 +492,7 @@ describe("the purse", () => {
 });
 
 describe("handAnchors", () => {
-  it("gives each hand and the dealer one anchor", () => {
+  it("gives each hand a badge anchor and the dealer one", () => {
     const view = viewWith({
       hands: [
         ...SEAT_NUMBERS.map((seat) => hand(seat - 1, seat, ["H2", "S3"])),
@@ -499,14 +500,43 @@ describe("handAnchors", () => {
       ],
     });
 
-    const keys = [...handAnchors(view).keys()].toSorted();
+    const keys = [...handAnchors(view).keys()].filter(
+      (key) => !key.startsWith("amount:"),
+    );
 
-    expect(keys).toEqual(
+    expect(keys.toSorted()).toEqual(
       [
         "dealer",
         ...[0, 1, 2, 3, 4, 5, 6, 7].map((id) => `hand:${id}`),
       ].toSorted(),
     );
+  });
+
+  it("gives each hand an amount anchor", () => {
+    const view = viewWith({
+      hands: [hand(0, 4, ["H8", "S3"]), hand(1, 5, ["D8", "C5"])],
+    });
+
+    const keys = [...handAnchors(view).keys()].filter((key) =>
+      key.startsWith("amount:"),
+    );
+
+    expect(keys.toSorted()).toEqual(["amount:0", "amount:1"]);
+  });
+
+  it("puts a hand's amount on the far side of its bet from its badge", () => {
+    const view = viewWith({ hands: [hand(0, 4, ["H8", "S3"])] });
+    const anchors = handAnchors(view);
+    const badge = anchors.get("hand:0");
+    const amount = anchors.get("amount:0");
+    const stack = chipLayout(view).get(stackChipKey(4, 0, 0));
+    if (!badge || !amount || !stack) {
+      throw new Error("Missing anchor or stack");
+    }
+    const toStack = (point: { x: number; z: number }) =>
+      Math.hypot(point.x - stack.pose.x, point.z - stack.pose.z);
+
+    expect(toStack(amount)).toBeLessThan(toStack(badge));
   });
 
   it("keeps split hands' anchors at one seat a hand apart", () => {
