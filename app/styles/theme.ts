@@ -2,9 +2,9 @@ export const THEMES = ["game-night", "soft-brutal"] as const;
 export type Theme = (typeof THEMES)[number];
 
 /** The theme the app ships with. The other one shows only through THEME_PARAM in dev. */
-export const DEFAULT_THEME: Theme = "game-night";
+export const DEFAULT_THEME: Theme = "soft-brutal";
 
-/** `?theme=soft-brutal` picks a theme in dev builds. */
+/** `?theme=game-night` picks a theme in dev builds. */
 export const THEME_PARAM = "theme";
 
 export function isTheme(value: string | null): value is Theme {

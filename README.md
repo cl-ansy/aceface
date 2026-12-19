@@ -20,4 +20,4 @@ See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Theme
 
-The UI has two themes, game night (the default) and soft brutal. In `pnpm dev`, `?theme=soft-brutal` switches to it and `?styleguide` shows every token and component in both. AGENTS.md describes the tokens and the contrast test.
+The UI has two themes, soft brutal (the default) and game night. In `pnpm dev`, `?theme=game-night` switches to it and `?styleguide` shows every token and component in both. AGENTS.md describes the tokens and the contrast test.

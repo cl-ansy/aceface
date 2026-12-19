@@ -59,11 +59,11 @@ describe.each(THEMES)("the %s theme", (theme) => {
 
 describe("themeFor", () => {
   it("picks the named theme in dev", () => {
-    expect(themeFor("?theme=soft-brutal", true)).toBe("soft-brutal");
+    expect(themeFor("?theme=game-night", true)).toBe("game-night");
   });
 
   it("ignores the named theme outside dev", () => {
-    expect(themeFor("?theme=soft-brutal", false)).toBe(DEFAULT_THEME);
+    expect(themeFor("?theme=game-night", false)).toBe(DEFAULT_THEME);
   });
 
   it("falls back to the default for an unknown theme", () => {
