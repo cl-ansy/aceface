@@ -163,6 +163,7 @@ function fullTable(): PublicView {
       kind: "insurance",
       amountCents: 500,
       answer: "taken",
+      settled: false,
     })),
   });
   return {

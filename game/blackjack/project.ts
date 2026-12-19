@@ -167,6 +167,7 @@ function offerInsurance(
       kind,
       amountCents: hand.betCents * INSURANCE_SHARE_OF_BET,
       answer: "pending",
+      settled: false,
     };
   });
   view.phase = "insurance";
@@ -364,6 +365,11 @@ function apply(view: DraftView, event: ClientEvent): void {
       return;
     }
     case "insuranceSettled":
+      for (const offer of roundOf(view).insurance) {
+        if (offer.kind === "insurance" && offer.seat === event.seat) {
+          offer.settled = true;
+        }
+      }
       setBalance(view, event.seat, event.balanceCents);
       return;
     case "roundEnded":

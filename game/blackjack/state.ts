@@ -70,6 +70,8 @@ export type InsuranceOffer =
       readonly kind: "insurance";
       readonly amountCents: number;
       readonly answer: InsuranceAnswer;
+      /** Paid or lost, once the round settles. */
+      readonly settled: boolean;
     }
   | {
       readonly seat: SeatNumber;

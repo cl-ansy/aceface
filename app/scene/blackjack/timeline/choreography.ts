@@ -347,17 +347,10 @@ function chipSettlement(
         default:
           return { lost: new Set(), paidCents: Math.max(event.netCents, 0) };
       }
-    case "roundEnded": {
-      const losing = new Set(
-        event.summary.insurance.flatMap(({ seat, netCents }) =>
-          netCents < 0 ? [seat] : [],
-        ),
-      );
-      return {
-        lost: new Set([...every].filter((key) => losing.has(chipSeat(key)))),
-        paidCents: 0,
-      };
-    }
+    case "insuranceSettled":
+      return event.netCents < 0
+        ? { lost: every, paidCents: 0 }
+        : { lost: new Set(), paidCents: event.netCents };
     default:
       return NOTHING_SETTLED;
   }

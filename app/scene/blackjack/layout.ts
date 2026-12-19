@@ -446,7 +446,7 @@ function addPurse(
 /**
  * Where every chip on the felt rests for this view: each seat's balance as
  * its purse, its bet while betting, then a stack per unsettled hand (two if
- * it doubled) and each taken insurance until the round ends.
+ * it doubled) and each taken insurance until it settles.
  */
 export function chipLayout(
   view: PublicView,
@@ -501,7 +501,11 @@ export function chipLayout(
     });
   }
   for (const offer of view.round.insurance) {
-    if (offer.kind === "insurance" && offer.answer === "taken") {
+    if (
+      offer.kind === "insurance" &&
+      offer.answer === "taken" &&
+      !offer.settled
+    ) {
       addStack(
         targets,
         inFrame(seatFrame(offer.seat), 0, INSURANCE_LOCAL_Z),

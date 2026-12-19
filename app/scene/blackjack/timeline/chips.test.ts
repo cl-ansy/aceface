@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { applyClientEvent, publicView } from "@game/blackjack/project";
 import type { Hand } from "@game/blackjack/state";
+import type { ClientEvent } from "@game/blackjack/view";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import {
@@ -33,6 +34,10 @@ const ACE_UP_SHOE: Hand = ["ST", "HA", "H6", "C8"];
 const PUSH_SHOE: Hand = ["ST", "DT", "H7", "C7"];
 // 10-6 against the dealer's 10 up and 7 in the hole, which a surrender gives up on.
 const SURRENDER_SHOE: Hand = ["ST", "DT", "H6", "C7"];
+// 10-6 against an ace up and a king in the hole, so insurance pays.
+const DEALER_BLACKJACK_SHOE: Hand = ["ST", "HA", "H6", "CK"];
+// Insurance on BET_CENTS is 6 credits, which pays 2 to 1.
+const INSURANCE_WIN_CREDITS = 12;
 const TWENTY_CREDITS_CENTS = 2000;
 const THIRTY_CREDITS_CENTS = 3000;
 
@@ -345,5 +350,63 @@ describe("a surrender", () => {
   it("makes change when the stack doesn't split in half", () => {
     // 30 credits is a 25 and a 5, and no set of them is worth 15.
     expect(creditsIntoRack(THIRTY_CREDITS_CENTS)).toBe(15);
+  });
+});
+
+/** An update's event of `type`, with the layouts on either side of it. */
+function stepTo(
+  before: TableMessage,
+  update: TableMessage,
+  type: ClientEvent["type"],
+) {
+  let view = publicView(before.view);
+  for (const event of update.kind === "update" ? update.events : []) {
+    const after = applyClientEvent(view, event);
+    if (event.type === type) {
+      return { event, current: tableLayout(view), next: tableLayout(after) };
+    }
+    view = after;
+  }
+  throw new Error(`The update has no ${type}`);
+}
+
+/** Seat 3 takes insurance, and the dealer turns over a blackjack. */
+function insuranceSettled() {
+  const table = messageTable([SEAT], DEALER_BLACKJACK_SHOE);
+  table.act({ type: "bet", amountCents: BET_CENTS });
+  const offered = table.snapshot();
+  return stepTo(
+    offered,
+    table.act({ type: "insurance", take: true }),
+    "insuranceSettled",
+  );
+}
+
+describe("insurance against a dealer blackjack", () => {
+  it("takes the insurance chips off the felt when insurance settles", () => {
+    const { next } = insuranceSettled();
+
+    expect(
+      [...next.keys()].filter((key) => key.startsWith("insurance:")),
+    ).toEqual([]);
+  });
+
+  it("pays won insurance out of the rack", () => {
+    const { event, current, next } = insuranceSettled();
+
+    const paid = choreograph(event, current, next)
+      .moves.filter(({ kind }) => kind === "pass")
+      .reduce((credits, move) => credits + chipDenomination(move.layer), 0);
+    expect(paid).toBe(INSURANCE_WIN_CREDITS);
+  });
+
+  it("adds won insurance to the purse only once its chips land", () => {
+    const { event, current, next } = insuranceSettled();
+
+    const { moves } = choreograph(event, current, next);
+    const purse = moves.filter(
+      (move) => "key" in move && move.key.startsWith("purse:"),
+    );
+    expect(Math.min(...purse.map(({ delayMs }) => delayMs))).toBeGreaterThan(0);
   });
 });
