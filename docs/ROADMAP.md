@@ -10,11 +10,12 @@ Take the paused Next and Firebase app to blackjack that plays online on Cloudfla
 
 ### Order
 
-Phases run in number order, with two that can overlap. Phase 3 is research with no code dependencies, so it can start any time, as long as it finishes before phase 4. Phase 5 can start any time after phase 1 and runs alongside the rest; its card build script comes first, because the phase 6 card layer needs it, and its asset pipeline lives in its own repo.
+Phases run in number order, with three that can overlap. Phase 3 is research with no code dependencies, so it can start any time, as long as it finishes before phase 4. Phase 5 can start any time after phase 1 and runs alongside the rest; its card build script comes first, because the phase 6 card layer needs it, and its asset pipeline lives in its own repo.
 
 - Phase 2 ran as soon as the phase 1 deploy was live. After that nothing used Firebase, so there was no reason to keep the project, its keys or its sign-in trigger around.
 - The reducer from phase 4 is what makes `LocalTable` playable, and the phase 7 dealer reuses it unchanged. Phase 6 animates the events phase 4 produces, so by phase 7 the game is playable and animated locally.
 - Phase 8 comes after phases 4, 5 and 6, so the redesign lands on a working, animated game with fixed models.
+- Phase 9 keeps the pack table's layout and felt height, so it can start once phase 5 merges and run alongside phases 6 to 8. Phase 8's felt logo sits on either table.
 
 ### 0. Baseline: pnpm, install and typecheck
 
@@ -69,6 +70,12 @@ One PR in eleven commits. The same Worker serves the app and an API, with `runWo
 One PR in eleven commits, plus three in `aceface-assets`. The owner decides the name and domain, the currency's name and symbol, and the logo first. The owner picks a theme from mocks, soft brutal or game night, and commit 2 builds it with a contrast test and a dev style guide the owner signs off before anything is restyled. A top bar and a bottom bar take phase 7's controls, badges show every hand's total and result at the table, and a placard and a dialog show the table's rules. Every action gets a single-letter key. The brand reaches the favicon set, the currency symbol, the card back, a logo decal on the felt and the floor.
 
 - [ ] [Phase 8 plan](plans/phase-8-frontend-refresh.md)
+
+### 9. A table built in code
+
+The pack's table has a wood rail, wood grain mapped as one bent strip, faceted curves, no seams between its parts, and a felt print capped at 2048. This phase builds the table top in code from the pack table's measured shape: a padded leather rail, wood trim in planks, round cup holders, a recessed chip tray and a felt printed with vector text and lines, with CC0 materials. `?table=pack` and `?table=built` switch between the two until the owner signs off, and the layout, cup holders and `BETTING_BOXES` stay exactly as they are.
+
+- [ ] [Phase 9 plan](plans/phase-9-table.md)
 
 ### Across phases
 
