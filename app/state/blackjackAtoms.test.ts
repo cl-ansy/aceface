@@ -8,6 +8,7 @@ import type { ClientEvent, TableView } from "@game/blackjack/view";
 
 import {
   createLocalTable,
+  LOCAL_SEAT,
   STARTING_BALANCE_CENTS,
 } from "@/connection/LocalTable";
 import type { TableConnection } from "@/connection/TableConnection";
@@ -26,6 +27,7 @@ import {
   tableViewAtom,
   timelineAtom,
   youAtom,
+  yourSeatAtom,
 } from "@/state/blackjackAtoms";
 
 const BET_CENTS = 1000;
@@ -117,6 +119,29 @@ describe("bindTableConnection", () => {
     bindTableConnection(store, createLocalTable(), timeline);
 
     expect(store.get(timelineAtom)).toBe(timeline);
+  });
+});
+
+describe("yourSeatAtom", () => {
+  it("is undefined before the table's first view", () => {
+    const store = createStore();
+
+    expect(store.get(yourSeatAtom)).toBeUndefined();
+  });
+
+  it("gives your seat from a snapshot", async () => {
+    const store = await boundStore();
+
+    expect(store.get(yourSeatAtom)).toBe(LOCAL_SEAT);
+  });
+
+  it("is null for a spectator's view", async () => {
+    const store = createStore();
+    const view = await firstSnapshot();
+
+    store.set(tableViewAtom, view && { ...view, you: null });
+
+    expect(store.get(yourSeatAtom)).toBeNull();
   });
 });
 

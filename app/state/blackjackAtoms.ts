@@ -79,6 +79,15 @@ export const dealerCardsAtom = atom((get) => {
 
 export const youAtom = atom((get) => get(tableViewAtom)?.you ?? null);
 
+/**
+ * The seat you sit at: undefined until the table's first view, and null for
+ * a spectator. A number, so it only notifies when you move seats.
+ */
+export const yourSeatAtom = atom((get) => {
+  const view = get(tableViewAtom);
+  return view === null ? undefined : (view.you?.seat ?? null);
+});
+
 /** What you can do now, once the scene has caught up with the table. */
 export const legalActionsAtom = atom((get) => {
   const latest = get(tableViewAtom);
