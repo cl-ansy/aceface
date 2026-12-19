@@ -99,8 +99,12 @@ describe("announce", () => {
     expect(spoken(TEN_SIX_SHOE, [bet])).toContain("Your turn.");
   });
 
-  it("speaks your bust", () => {
-    expect(spoken(TEN_SIX_SHOE, [bet, hit])).toContain("You bust.");
+  it("speaks your bust once, with the card that busts you", () => {
+    const busts = spoken(TEN_SIX_SHOE, [bet, hit]).filter((line) =>
+      line?.toLowerCase().includes("bust"),
+    );
+
+    expect(busts).toEqual(["You're dealt the king of spades. Bust."]);
   });
 
   it("speaks the hole card's reveal with the dealer's total", () => {

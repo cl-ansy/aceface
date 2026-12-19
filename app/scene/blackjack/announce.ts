@@ -133,8 +133,6 @@ export function announce(
       return `The dealer turns over the ${spokenCard(event.card)}. ${dealerTotal(viewAfter)}`;
     case "turnStarted":
       return event.seat === seat ? turnLine(viewAfter, seat, event.hand) : null;
-    case "handBusted":
-      return event.seat === seat ? "You bust." : null;
     case "insuranceOffered": {
       const offer = event.offers.find((each) => each.seat === seat);
       if (offer === undefined) {
