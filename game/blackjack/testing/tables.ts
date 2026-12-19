@@ -29,7 +29,13 @@ export function seatedTable(
   {
     rules = {},
     shoeTop = [],
-  }: { rules?: Partial<TableRules>; shoeTop?: Hand } = {},
+    balanceCents = START_BALANCE_CENTS,
+  }: {
+    rules?: Partial<TableRules>;
+    shoeTop?: Hand;
+    /** What each player joins with. */
+    balanceCents?: number;
+  } = {},
 ): TableState {
   let state = createTable(createTableRules(rules));
   if (state.pendingShuffle === null) {
@@ -43,7 +49,7 @@ export function seatedTable(
     state = applied(state, {
       type: "join",
       seat,
-      balanceCents: START_BALANCE_CENTS,
+      balanceCents,
     }).state;
   }
   return state;
