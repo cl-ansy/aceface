@@ -7,7 +7,7 @@ This plan was split out of the phase 8 plan on 2026-12-19, when phase 8 moved ah
 ## Starts after
 
 - Phases 7 and 8, merged. Phase 8 lands the theme and the bars, and phase 7 puts its seat picker, account dialogs, connection line and rejection line in them.
-- Rebase onto `main` once both are in, and re-check every "Where things stand" item marked as coming from a plan against what landed. File names below that a plan introduced (`TopBar.tsx`, `BottomBar.tsx`, `layout.ts`, `chips.ts`, `session.ts`) are the plans' names.
+- Rebase onto `main` once both are in, and re-check every "Where things stand" item marked as coming from a plan against what landed. File names below that a plan introduced (`TableCorner.tsx`, `BottomBar.tsx`, `layout.ts`, `chips.ts`, `session.ts`) are the plans' names.
 
 ## Decisions for the owner first
 
@@ -32,7 +32,7 @@ Commit 3 needs none of these. Commits 1, 2 and 4 need them.
 
 ## Where things stand
 
-- Phase 8's `TopBar` shows the name as text, the rules button and the wallet, with slots phase 7 fills with the connection line and the account controls. Its `BottomBar` holds the bet control and the actions, and `HandBadges` sits above every hand through `handAnchors` (phase 8 plan, commits 3 to 5).
+- Phase 8 has no header bar. `TableCorner`, a panel in the top-right corner, holds the rules button and the wallet, and phase 7 adds the connection line and the account controls to it. The name shows nowhere on screen, only in the page title. `BottomBar` holds the bet control and the actions, and `HandBadges` puts a badge above every hand and an amount tag by its chips, through `handAnchors` (phase 8 plan, commits 3 to 5).
 - Phase 7 adds a Sit button for each empty seat, a buy-in dialog, a bet control and Leave per seat of yours, "Keep your account", "Sign in" and "Sign out" (disabled while seated), a refill button, the last rejection as one line, and "Reconnecting" while disconnected (phase 7 plan, commit 10). Where it puts the Sit buttons and how the account controls open aren't set by its plan.
 - Phase 8 deletes the `DropdownMenu` wrapper, since nothing used it then (phase 8 plan, commit 1).
 - `app/lib/currency.ts` has `CURRENCY_NAME = "credits"` and `formatCredits(cents)`, giving `1,000.00 credits` with `en-US` grouping. `game/blackjack/rules.ts` has `CENTS_PER_CREDIT` (**checked**, `main`). Phase 8's placard, badges and rules dialog, and phase 7's wallet and buy-in, all write amounts through `formatCredits` (phase 7 and 8 plans).
@@ -90,11 +90,11 @@ Every `aceface-assets` commit's Verify includes `pnpm test`.
 ### Commit 1: Brand in the app
 
 - `pnpm export ../aceface brand` brings A1's files.
-- `app/lib/brand.ts`: `BRAND_NAME` ("AceFace" unless the owner renamed). `TopBar` shows `/brand/logo.svg` as an `<img alt={BRAND_NAME}>` in place of phase 8's text, and `/brand/mark.svg` under the `sm` breakpoint.
+- `app/lib/brand.ts`: `BRAND_NAME` ("AceFace" unless the owner renamed). `TableCorner` starts with `/brand/logo.svg` as an `<img alt={BRAND_NAME}>`, putting the name back on screen, and `/brand/mark.svg` under the `sm` breakpoint.
 - `index.html`: the title, a description that says what the game is and that it's play money, `theme-color` set to `--color-surface`'s hex, `<link rel="icon" href="/favicon.ico" sizes="32x32">`, `<link rel="icon" href="/brand/mark.svg" type="image/svg+xml">`, `<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">`, and `og:title`, `og:description`, `og:image` (an absolute URL on the production domain) and `twitter:card`.
 - If the owner renamed: `cloudflare.config.ts` adds the new domain, and `worker/index.ts` redirects `aceface.io` as the owner decided, with a Worker test for the 301 and its `Location`.
 - Tests: `brand.test.ts` reads `index.html` and checks that its `<title>` is `BRAND_NAME`, and that every local `href` and `content` path under `/` exists in `public/`.
-- Verify: `pnpm verify`. In `pnpm dev`, the tab shows the mark, and the top bar shows the logo at 1440 wide and the mark at 390.
+- Verify: `pnpm verify`. In `pnpm dev`, the tab shows the mark, and the corner panel shows the logo at 1440 wide and the mark at 390.
 
 ### Commit 2: Currency name and symbol
 
@@ -107,8 +107,8 @@ Every `aceface-assets` commit's Verify includes `pnpm test`.
 ### Commit 3: Online UI
 
 - Sit buttons: each empty seat's Sit button sits at its betting box, anchored through phase 8's `handAnchors` like a badge, and opens phase 7's buy-in dialog.
-- Account menu: phase 7's account controls move behind one menu at the top bar's end. `DropdownMenu` comes back from git history with phase 8's tokens and a place in the style guide. "Keep your account", "Sign in" and "Sign out" become menu items, still disabled while seated as phase 7 set them, and the menu ends with the play money line from phase 8's rules dialog.
-- Connection line: "Reconnecting" in the top bar's slot, in `--color-negative`, with `role="status"` so a screen reader hears it once.
+- Account menu: phase 7's account controls move behind one menu at the corner panel's end. `DropdownMenu` comes back from git history with phase 8's tokens and a place in the style guide. "Keep your account", "Sign in" and "Sign out" become menu items, still disabled while seated as phase 7 set them.
+- Connection line: "Reconnecting" in the corner panel, in `--color-negative`, with `role="status"` so a screen reader hears it once.
 - Rejections: `rejectionText(reason)` maps each `RejectReason` to a sentence, such as `insufficientBalance` to "Not enough on this seat for that", instead of the raw reason.
 - Several seats: the bottom bar stacks one bet row per seat of yours, up to `MAX_SEATS_PER_PLAYER`, each labeled with its seat, and fits at 390 wide.
 - Tests: every `RejectReason` has a sentence, and no two share one.
@@ -164,5 +164,5 @@ The roadmap's phase 10 section shrinks to one box when this plan lands. This map
 
 - `pnpm verify` passes with the brand, currency and rejection text tests.
 - In `pnpm dev`, every amount shows the symbol, empty seats show Sit at their boxes, and the account menu and connection line work at 390x844 and 1440x900.
-- The tab shows the new favicon, the top bar the logo, a face-down card the new back, and the felt the logo, the right way round.
+- The tab shows the new favicon, the corner panel the logo, a face-down card the new back, and the felt the logo, the right way round.
 - The phase 10 box in `docs/ROADMAP.md` is checked, and `AGENTS.md` names the brand and describes `Amount`.
