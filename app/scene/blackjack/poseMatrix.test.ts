@@ -3,7 +3,8 @@ import { Matrix3, Vector3 } from "three";
 
 import type { Pose } from "@/scene/blackjack/pose";
 import { FACE_DOWN_ROLL, FACE_UP_ROLL } from "@/scene/blackjack/pose";
-import { NO_JITTER, poseMatrix } from "@/scene/blackjack/poseMatrix";
+import { NO_JITTER } from "@/scene/blackjack/pose";
+import { poseMatrix } from "@/scene/blackjack/poseMatrix";
 
 const UP = new Vector3(0, 1, 0);
 

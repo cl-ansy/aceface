@@ -5,7 +5,8 @@ import { InstancedMesh, Matrix4 } from "three";
 import { chipsByLayer, nodeMatrix } from "@/scene/blackjack/chipMeshes";
 import { chipLayerIndex } from "@/scene/blackjack/chips";
 import { rackFloat } from "@/scene/blackjack/layout";
-import { NO_JITTER, poseMatrix } from "@/scene/blackjack/poseMatrix";
+import { NO_JITTER } from "@/scene/blackjack/pose";
+import { poseMatrix } from "@/scene/blackjack/poseMatrix";
 import { useTableModel } from "@/scene/common/meshes/gltf/useTableModel";
 
 const matrix = new Matrix4();

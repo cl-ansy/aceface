@@ -5,8 +5,8 @@ import type { ClientEvent } from "@game/blackjack/view";
 import type { TableMessage } from "@/connection/TableConnection";
 import { pieceOf, SHOE_POSE, tableLayout } from "@/scene/blackjack/layout";
 import type { Piece, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
-import type { Pose } from "@/scene/blackjack/pose";
-import { NO_JITTER } from "@/scene/blackjack/poseMatrix";
+import { NO_JITTER } from "@/scene/blackjack/pose";
+import type { Jitter, Pose } from "@/scene/blackjack/pose";
 import {
   choreograph,
   renamedKeys,
@@ -24,13 +24,6 @@ import {
   samplePose,
   trackEnd,
 } from "@/scene/blackjack/timeline/tracks";
-
-/** A small, fixed offset per piece so a hand or a stack doesn't look machine-placed. */
-export type Jitter = {
-  readonly x: number;
-  readonly z: number;
-  readonly yaw: number;
-};
 
 const JITTER_OFFSET = 0.02;
 const JITTER_YAW = 0.04;

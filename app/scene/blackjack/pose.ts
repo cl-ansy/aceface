@@ -11,5 +11,15 @@ export type Pose = {
   readonly roll: number;
 };
 
+/** A small, fixed offset per piece so a hand or a stack doesn't look machine-placed. */
+export type Jitter = {
+  readonly x: number;
+  readonly z: number;
+  readonly yaw: number;
+};
+
+/** No offset: a piece exactly at its pose. */
+export const NO_JITTER: Jitter = { x: 0, z: 0, yaw: 0 };
+
 export const FACE_UP_ROLL = 0;
 export const FACE_DOWN_ROLL = Math.PI;
