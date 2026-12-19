@@ -54,38 +54,9 @@ Two repos. `aceface-assets` gets a scripted pipeline: a card build that cuts the
 
 ### 6. Table animation
 
-Animation problems are part of why the project stalled, so this gets its own phase, with a fixed flow and tests.
+Animation problems are part of why the project stalled, so this gets its own phase, with a fixed flow and tests. One PR in thirteen commits, plus two in `aceface-assets`. react-spring goes first, then React 19, R3F 9, drei 10 and three 0.187. A timeline outside React turns each event into tracks by diffing a layout of the displayed view, which `game/` rebuilds from events, and one `useFrame` plays them through one `InstancedMesh` of cards with a KTX2 texture array and one per chip denomination. Seven seats get slots, the hole card flips with its face swapped in while edge-on, and the HUD, its actions and an `aria-live` region follow `displayedSeq`. Snapshots and instant mode place everything at rest, and a dev page replays the phase 3 scenarios to tune timing.
 
-#### Rules
-
-- **Motion runs outside React.** React owns structure and state. It mounts the card layer once and never re-renders per card.
-- **No react-spring.** Choreographed moves (deal, flip, collect, chips) are timed tweens with a known duration and easing, so the queue knows when each one ends. Reactive motion (hover lift, camera follow) uses `maath`'s `easing.damp3`; drei already depends on `maath`.
-- Per-card random values, like the rotation jitter, are seeded from the card's id and created once.
-
-#### Flow
-
-1. **Events in.** `LocalTable` or the dealer sends each event with the new state. Joining mid-round sends only a snapshot, and cards are placed at rest with no animation.
-2. **Events become tracks.** A plain store outside React maps each event to tracks: card instance, waypoints (shoe, lift, seat slot), duration and start time. Deals are staggered so they land one at a time.
-3. **One `useFrame` plays them.** It advances the active tracks, writes matrices with `setMatrixAt`, and calls `invalidate()` only while something is moving, which keeps the demand frameloop idle otherwise.
-4. **The HUD follows what's been shown.** Totals and action buttons read the state as of the last finished event (`displayedSeq`), not the newest one received, so "21" never shows before the card lands.
-5. **Instant mode.** It skips straight to rest when the tab is hidden, on reconnect, when the queue falls too far behind, or when the player prefers reduced motion.
-
-#### Checklist
-
-- [ ] Remove react-spring and `getCardSpring` first
-- [ ] Then upgrade React 19, R3F v9, drei v10 and three, before any new rendering code. R3F v9 requires React 19 and moves the element types to `ThreeElements`. `@react-spring/three` v9 doesn't support React 19, which is why it goes first.
-- [ ] Animation queue: event-to-track mapping, staggering, `displayedSeq`
-- [ ] Single `useFrame` player that invalidates only while tracks are active
-- [ ] Snapshot placement with no animation, for joins and reconnects
-- [ ] Instant mode, including `prefers-reduced-motion`
-- [ ] HUD reads from `displayedSeq`
-- [ ] An `aria-live` region fed from the `displayedSeq` HUD state: cards dealt, totals, results
-- [ ] Chips: add them from the phase 5 pipeline to the shipped GLB and the instance map. Check the chip art first: nothing on it may show `$`.
-- [ ] Seat slots for 7 seats. `getHandPositionBySeat` only has 5 today.
-- [ ] Card layer: one `InstancedMesh` with a per-instance card index, shaped by `RoundedBoxFlat.ts`. This removes the `scale-y={2}` hack. It uses the textures from the phase 5 card build script. The phase 6 plan picks a texture array (one layer per card) or a padded atlas. Either way the per-instance index needs an `onBeforeCompile` patch on `MeshStandardMaterial`.
-- [ ] Hole card: dealt showing the back. On `holeCardRevealed` a flip track runs, and the card index swaps to the real face at the midpoint while the card is edge-on. The face is never on the client before the reveal.
-- [ ] Unit tests for the queue and track timing with a fake clock: ordering, staggering, `displayedSeq` and instant mode
-- [ ] A dev page that replays scripted event sequences (a full round, a split, a dealer blackjack, a reconnect mid-deal) to tune timing by eye
+- [ ] [Phase 6 plan](plans/phase-6-animation.md)
 
 ### 7. Backend
 
