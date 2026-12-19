@@ -17,6 +17,7 @@ import {
   announcementAtom,
   balanceCentsAtom,
   bindTableConnection,
+  canBetAtom,
   dealerCardsAtom,
   displayedViewAtom,
   latestBalanceCentsAtom,
@@ -216,6 +217,18 @@ describe("while the scene is behind the table", () => {
     const { store } = await dealing();
 
     expect(store.get(legalActionsAtom)).toEqual([]);
+  });
+
+  it("offers no bet until the deal has landed", async () => {
+    const { store } = await dealing();
+
+    expect(store.get(canBetAtom)).toBe(false);
+  });
+
+  it("offers the bet once the scene shows the latest view", async () => {
+    const store = await boundStore();
+
+    expect(store.get(canBetAtom)).toBe(true);
   });
 
   it("offers the latest view's actions once the deal has landed", async () => {

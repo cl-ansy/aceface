@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/Button";
 import { formatAmount } from "@/lib/currency";
 import { KeyHint } from "@/scene/blackjack/actions/ActionButtons";
 import {
-  betToPlace,
   canAddChip,
   chipCount,
   chipsCents,
@@ -32,18 +31,20 @@ const CHIP_BUTTON =
 export function BetControls({
   rules,
   chips,
+  bet,
   balanceCents,
   onChips,
 }: {
   rules: TableRules;
   /** Already fitted to the balance. */
   chips: BetChips;
+  /** What Bet sends, null while there's nothing it can place yet. */
+  bet: number | null;
   /** The latest the table holds, which it checks the bet against. */
   balanceCents: number;
   onChips: Dispatch<SetStateAction<BetChips>>;
 }) {
   const sendIntent = useSetAtom(sendIntentAtom);
-  const bet = betToPlace(chips, rules, balanceCents);
   const amount = chipsCents(chips);
   const wheelCarry = useRef(0);
 

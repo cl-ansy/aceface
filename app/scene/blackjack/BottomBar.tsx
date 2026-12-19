@@ -23,6 +23,7 @@ import { WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
 import { useTableShortcuts } from "@/scene/blackjack/useTableShortcuts";
 import {
   displayedViewAtom,
+  canBetAtom,
   latestBalanceCentsAtom,
   legalActionsAtom,
   sendIntentAtom,
@@ -83,9 +84,10 @@ export function BottomBar() {
   const isBetting = view !== null && OPEN_FOR_BETS.has(view.phase);
   const placesBet =
     view !== null && you !== null && isBetting && betCents === null;
-  useTableShortcuts(
-    placesBet ? betToPlace(chips, view.rules, balanceCents) : null,
-  );
+  const canBet = useAtomValue(canBetAtom);
+  const bet =
+    placesBet && canBet ? betToPlace(chips, view.rules, balanceCents) : null;
+  useTableShortcuts(bet);
   if (!view || !you) {
     return null;
   }
@@ -100,6 +102,7 @@ export function BottomBar() {
         <BetControls
           rules={view.rules}
           chips={chips}
+          bet={bet}
           balanceCents={balanceCents}
           onChips={setChips}
         />

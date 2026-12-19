@@ -90,6 +90,16 @@ export const legalActionsAtom = atom((get) => {
     : NO_ACTIONS;
 });
 
+/**
+ * Whether a bet can go in: only once the scene has caught up with the
+ * table, as for the actions, so a bet still landing can't be placed again
+ * against a balance the scene doesn't show yet.
+ */
+export const canBetAtom = atom((get) => {
+  const latest = get(tableViewAtom);
+  return latest !== null && get(displayedViewAtom)?.seq === latest.seq;
+});
+
 /** Your balance as the scene shows it, so it moves when a result lands. */
 export const balanceCentsAtom = atom((get) => {
   const view = get(displayedViewAtom);
