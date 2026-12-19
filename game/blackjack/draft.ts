@@ -1,4 +1,5 @@
 import type { TableEvent, TableEventBody } from "./events.ts";
+import type { TableRules } from "./rules.ts";
 import type { TableState } from "./state.ts";
 
 type Draft<T> =
@@ -8,7 +9,10 @@ type Draft<T> =
       ? { -readonly [Key in keyof T]: Draft<T[Key]> }
       : T;
 
-export type DraftState = Draft<TableState>;
+/** The rules stay read-only, since `draftOf` shares them with the input state. */
+export type DraftState = Omit<Draft<TableState>, "rules"> & {
+  readonly rules: TableRules;
+};
 
 export type DraftRound = NonNullable<DraftState["round"]>;
 
@@ -20,7 +24,7 @@ export type Context = {
   readonly now: number;
 };
 
-/** A copy the reducer may write to. The rules are shared, since nothing writes them. */
+/** A copy the reducer may write to, sharing the rules. */
 function draftOf(state: TableState): DraftState {
   const { seats, shoe, pendingShuffle, round, lastRound, nextDeadline } = state;
   return {
