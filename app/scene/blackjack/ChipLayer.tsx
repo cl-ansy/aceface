@@ -1,13 +1,10 @@
 import { useEffect, useImperativeHandle, useMemo } from "react";
 import type { Ref } from "react";
-import type { Mesh } from "three";
-import { DynamicDrawUsage, InstancedMesh, Matrix4 } from "three";
+import type { Matrix4, Mesh } from "three";
+import { DynamicDrawUsage, InstancedMesh } from "three";
 
-import {
-  CHIP_CAPACITY,
-  CHIP_DENOMINATIONS,
-  chipMeshName,
-} from "@/scene/blackjack/chips";
+import { chipsByLayer, nodeMatrix } from "@/scene/blackjack/chipMeshes";
+import { CHIP_CAPACITY } from "@/scene/blackjack/chips";
 import { useTableModel } from "@/scene/common/meshes/gltf/useTableModel";
 
 /** What the chip layer's frame writes: per denomination, a mesh and its node's transform. */
@@ -16,17 +13,6 @@ export type ChipInstances = {
   /** Each chip node's transform, which holds meshopt's dequantization. */
   readonly nodeMatrices: ReadonlyArray<Matrix4>;
 };
-
-/** The model's chip meshes in CHIP_DENOMINATIONS order, so a chip's layer picks its mesh. */
-function chipsByLayer(chips: ReadonlyMap<string, Mesh>): ReadonlyArray<Mesh> {
-  return CHIP_DENOMINATIONS.map((denomination) => {
-    const chip = chips.get(chipMeshName(denomination));
-    if (chip === undefined) {
-      throw new Error(`The table model has no ${chipMeshName(denomination)}`);
-    }
-    return chip;
-  });
-}
 
 function createChipInstances(chips: ReadonlyArray<Mesh>): ChipInstances {
   const meshes = chips.map((chip) => {
@@ -38,9 +24,7 @@ function createChipInstances(chips: ReadonlyArray<Mesh>): ChipInstances {
     mesh.frustumCulled = false;
     return mesh;
   });
-  const nodeMatrices = chips.map((chip) =>
-    new Matrix4().compose(chip.position, chip.quaternion, chip.scale),
-  );
+  const nodeMatrices = chips.map(nodeMatrix);
   return { meshes, nodeMatrices };
 }
 

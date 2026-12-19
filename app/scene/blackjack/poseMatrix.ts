@@ -8,6 +8,9 @@ const position = new Vector3();
 const rotation = new Euler();
 const quaternion = new Quaternion();
 
+/** No offset: a piece exactly at its pose. */
+export const NO_JITTER: Jitter = { x: 0, z: 0, yaw: 0 };
+
 /** A matrix that draws nothing, for a slot with no card in it. */
 export const HIDDEN_MATRIX: Readonly<Matrix4> = new Matrix4().makeScale(
   0,

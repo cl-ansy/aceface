@@ -48,6 +48,15 @@ export function chipStack(
   return stack;
 }
 
+/** The denomination a chip layer draws. */
+export function chipDenomination(layer: number): ChipDenomination {
+  const denomination = CHIP_DENOMINATIONS[layer];
+  if (denomination === undefined) {
+    throw new Error(`No chip denomination has layer ${layer}`);
+  }
+  return denomination;
+}
+
 /** A chip's layer: which instanced mesh draws it. */
 export function chipLayerIndex(denomination: ChipDenomination): number {
   return CHIP_DENOMINATIONS.indexOf(denomination);

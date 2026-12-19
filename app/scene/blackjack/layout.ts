@@ -5,8 +5,13 @@ import type { ClientCard } from "@game/blackjack/view";
 import { HIDDEN_CARD } from "@game/blackjack/view";
 
 import { TABLE_HEIGHT } from "@/lib/constants";
-import { BETTING_BOXES, boxPlacement, CUP_HOLDERS } from "@/lib/table";
-import type { Placement, TablePoint } from "@/lib/table";
+import {
+  BETTING_BOXES,
+  boxPlacement,
+  CHIP_RACK,
+  CUP_HOLDERS,
+} from "@/lib/table";
+import type { Placement } from "@/lib/table";
 import {
   CHIP_DIAMETER,
   CHIP_GAP,
@@ -14,6 +19,7 @@ import {
   chipLayerIndex,
   chipStack,
 } from "@/scene/blackjack/chips";
+import type { ChipDenomination } from "@/scene/blackjack/chips";
 import { FACE_DOWN_ROLL, FACE_UP_ROLL } from "@/scene/blackjack/pose";
 import type { Pose } from "@/scene/blackjack/pose";
 import {
@@ -69,8 +75,31 @@ export const PAYOUT_LOCAL_X = -(CHIP_DIAMETER + CHIP_GAP);
 const INSURANCE_LOCAL_Z = -1.15;
 /** How far from the box toward its cup holder a seat's chips come from. */
 const RAIL_SHARE = 0.7;
-/** The dealer's chip tray, behind the dealer's cards. */
-const TRAY_POINT: TablePoint = { x: 0, z: -3.9 };
+/**
+ * What stands in each of the rack's troughs, from -x to +x: a decorative
+ * float, since the game has no house bank to draw. Each run starts at the
+ * dealer's end, with room left toward the players for chips coming in.
+ */
+const RACK_FLOAT: ReadonlyArray<{
+  readonly denomination: ChipDenomination;
+  readonly chips: number;
+}> = [
+  { denomination: 50, chips: 44 },
+  { denomination: 50, chips: 38 },
+  { denomination: 25, chips: 52 },
+  { denomination: 25, chips: 47 },
+  { denomination: 10, chips: 55 },
+  { denomination: 10, chips: 50 },
+  { denomination: 5, chips: 41 },
+  { denomination: 5, chips: 53 },
+  { denomination: 1, chips: 46 },
+  { denomination: 1, chips: 58 },
+  { denomination: 1, chips: 49 },
+  { denomination: 1, chips: 43 },
+];
+/** Standing on edge across a trough, faces toward the dealer and the players. */
+const ON_EDGE_ROLL = -Math.PI / 2;
+const ACROSS_TROUGH_YAW = -Math.PI / 2;
 
 const SHOE_YAW = (10 * Math.PI) / 180;
 /** The shoe's next card, face down at the dealer's left. */
@@ -149,12 +178,50 @@ export function railPose(seat: SeatNumber, index: number): Pose {
   );
 }
 
-/** A chip in the dealer's tray. */
-export function trayPose(index: number): Pose {
-  return stackPose(
-    { ...TRAY_POINT, y: CHIP_REST_Y, yaw: 0, roll: FACE_UP_ROLL },
-    index,
+/**
+ * The chip `slot` places from the dealer's end of a trough. On edge, a chip
+ * rests on the trough's floor, and its base is the face toward the dealer.
+ */
+function troughPose(trough: number, slot: number): Pose {
+  const x = CHIP_RACK.troughXs[trough];
+  if (x === undefined) {
+    throw new Error(`The rack has no trough ${trough}`);
+  }
+  return {
+    x,
+    y: CHIP_RACK.floorY + CHIP_DIAMETER / 2,
+    z: CHIP_RACK.dealerEndZ + slot * CHIP_THICKNESS,
+    yaw: ACROSS_TROUGH_YAW,
+    roll: ON_EDGE_ROLL,
+  };
+}
+
+/** Every chip of the rack's float, where it stands. */
+export function rackFloat(): ReadonlyArray<{
+  readonly pose: Pose;
+  readonly denomination: ChipDenomination;
+}> {
+  return RACK_FLOAT.flatMap(({ denomination, chips }, trough) =>
+    Array.from({ length: chips }, (_, slot) => ({
+      pose: troughPose(trough, slot),
+      denomination,
+    })),
   );
+}
+
+/**
+ * Where a chip of this denomination goes into the rack, or comes out of it:
+ * the `index`th place past the float in the first trough holding it.
+ */
+export function trayPose(denomination: ChipDenomination, index: number): Pose {
+  const trough = RACK_FLOAT.findIndex(
+    (run) => run.denomination === denomination,
+  );
+  const run = RACK_FLOAT[trough];
+  if (run === undefined) {
+    throw new Error(`The rack holds no ${denomination} chips`);
+  }
+  return troughPose(trough, run.chips + index);
 }
 
 /** A point in a box's frame: +x to its player's right, +z toward its player. */

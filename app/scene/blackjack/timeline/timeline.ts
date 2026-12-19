@@ -6,6 +6,7 @@ import type { TableMessage } from "@/connection/TableConnection";
 import { pieceOf, SHOE_POSE, tableLayout } from "@/scene/blackjack/layout";
 import type { Piece, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
 import type { Pose } from "@/scene/blackjack/pose";
+import { NO_JITTER } from "@/scene/blackjack/poseMatrix";
 import {
   choreograph,
   renamedKeys,
@@ -122,8 +123,6 @@ const STAGGERS: Partial<Record<ClientEvent["type"], number>> = {
   cardDealt: DEAL_STAGGER_MS,
   handSettled: SETTLE_STAGGER_MS,
 };
-
-const NO_JITTER: Jitter = { x: 0, z: 0, yaw: 0 };
 
 function jitterFrom(seed: number): Jitter {
   const random = seededRandom(seed);

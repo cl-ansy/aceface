@@ -1,6 +1,11 @@
 import type { ClientEvent } from "@game/blackjack/view";
 
-import { chipLayerIndex, chipStack } from "@/scene/blackjack/chips";
+import { TABLE_HEIGHT } from "@/lib/constants";
+import {
+  chipDenomination,
+  chipLayerIndex,
+  chipStack,
+} from "@/scene/blackjack/chips";
 import type {
   ChipKey,
   Piece,
@@ -51,6 +56,10 @@ const DEAL_LIFT_SHARE = 0.3;
  */
 const FLIP_LIFT = CARD_WIDTH / 2 + 0.05;
 const HOLE_CARD = dealerCardKey(1);
+/** A chip going into the rack or out of it passes this high, over the rack's rim. */
+const RACK_CLEARANCE_Y = TABLE_HEIGHT + 0.3;
+/** The share of a rack move spent dropping into a trough or rising out of it. */
+const RACK_DROP_SHARE = 0.3;
 
 type Path = (from: Pose) => ReadonlyArray<Segment>;
 
@@ -120,6 +129,34 @@ function flipPath(target: Pose): Path {
 
 function slidePath(target: Pose, durationMs: number): Path {
   return () => [{ to: target, durationMs, easing: easeInOutCubic }];
+}
+
+/** Over the trough, then down into it. */
+function intoRackPath(target: Pose): Path {
+  return () => [
+    {
+      to: { ...target, y: RACK_CLEARANCE_Y },
+      durationMs: CHIP_MS * (1 - RACK_DROP_SHARE),
+      easing: easeInOutCubic,
+    },
+    { to: target, durationMs: CHIP_MS * RACK_DROP_SHARE, easing: easeOutCubic },
+  ];
+}
+
+/** Up out of the trough, then over to `target`. */
+function outOfRackSegments(from: Pose, target: Pose): ReadonlyArray<Segment> {
+  return [
+    {
+      to: { ...from, y: RACK_CLEARANCE_Y },
+      durationMs: CHIP_MS * RACK_DROP_SHARE,
+      easing: easeOutCubic,
+    },
+    {
+      to: target,
+      durationMs: CHIP_MS * (1 - RACK_DROP_SHARE),
+      easing: easeInOutCubic,
+    },
+  ];
 }
 
 function stayPut(): ReadonlyArray<Segment> {
@@ -279,14 +316,15 @@ function chipLeaveMove(
   delayMs: number,
 ): Move {
   const index = chipIndex(key);
-  const to =
-    destination === "tray" ? trayPose(index) : railPose(chipSeat(key), index);
   return {
     key,
     kind: "leave",
     piece: "chip",
     delayMs,
-    path: slidePath(to, CHIP_MS),
+    path:
+      destination === "tray"
+        ? intoRackPath(trayPose(chipDenomination(target.layer), index))
+        : slidePath(railPose(chipSeat(key), index), CHIP_MS),
     layer: target.layer,
     layerChange: null,
   };
@@ -303,14 +341,15 @@ function payoutMoves(
   const spot = besidePose(betBase, PAYOUT_LOCAL_X);
   return chipStack(event.netCents).map((denomination, index): Move => {
     const rest = stackPose(spot, index);
+    const from = trayPose(denomination, index);
     return {
       kind: "pass",
       piece: "chip",
       seed: `payout:${event.seq}:${index}`,
-      from: trayPose(index),
+      from,
       delayMs: 0,
       path: () => [
-        { to: rest, durationMs: CHIP_MS, easing: easeInOutCubic },
+        ...outOfRackSegments(from, rest),
         { to: rest, durationMs: PAYOUT_HOLD_MS, easing: easeInOutCubic },
         {
           to: railPose(event.seat, index),

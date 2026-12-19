@@ -7,9 +7,20 @@ import type { RoundSummary } from "@game/blackjack/state";
 import type { HandView, RoundView } from "@game/blackjack/view";
 import type { CardName } from "@game/cards";
 
-import { CHIP_DIAMETER } from "@/scene/blackjack/chips";
+import { CHIP_RACK } from "@/lib/table";
+import {
+  CHIP_DENOMINATIONS,
+  CHIP_DIAMETER,
+  CHIP_THICKNESS,
+  MAX_CHIPS_PER_STACK,
+} from "@/scene/blackjack/chips";
 import type { CardKey, PieceTarget } from "@/scene/blackjack/layout";
-import { cardLayout, chipLayout } from "@/scene/blackjack/layout";
+import {
+  cardLayout,
+  chipLayout,
+  rackFloat,
+  trayPose,
+} from "@/scene/blackjack/layout";
 import { FACE_DOWN_ROLL } from "@/scene/blackjack/pose";
 import {
   BACK_LAYER,
@@ -316,5 +327,55 @@ describe("chipLayout", () => {
     );
 
     expect(touching).toEqual([]);
+  });
+});
+
+// Positions are worked out in floating point.
+const EPSILON = 1e-9;
+
+describe("rackFloat", () => {
+  it("stands every chip over a trough's centre", () => {
+    const offCentre = rackFloat().filter(
+      ({ pose }) =>
+        !CHIP_RACK.troughXs.some((x) => Math.abs(pose.x - x) < EPSILON),
+    );
+
+    expect(offCentre).toEqual([]);
+  });
+
+  it("keeps every chip between its trough's ends", () => {
+    const outside = rackFloat().filter(
+      ({ pose }) =>
+        pose.z < CHIP_RACK.dealerEndZ - EPSILON ||
+        pose.z + CHIP_THICKNESS > CHIP_RACK.playerEndZ + EPSILON,
+    );
+
+    expect(outside).toEqual([]);
+  });
+
+  it("keeps chips in a trough at least a chip's thickness apart", () => {
+    const byTrough = Map.groupBy(rackFloat(), ({ pose }) => pose.x);
+
+    const crowded = [...byTrough.values()].filter((chips) => {
+      const zs = chips.map(({ pose }) => pose.z).toSorted((a, b) => a - b);
+      return zs.some(
+        (z, index) =>
+          index > 0 && z - (zs[index - 1] ?? 0) < CHIP_THICKNESS - EPSILON,
+      );
+    });
+
+    expect(crowded).toEqual([]);
+  });
+});
+
+describe("trayPose", () => {
+  it("leaves room in the trough for a whole stack coming in", () => {
+    const overflowing = CHIP_DENOMINATIONS.filter(
+      (denomination) =>
+        trayPose(denomination, MAX_CHIPS_PER_STACK - 1).z + CHIP_THICKNESS >
+        CHIP_RACK.playerEndZ + EPSILON,
+    );
+
+    expect(overflowing).toEqual([]);
   });
 });

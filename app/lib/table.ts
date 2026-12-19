@@ -54,3 +54,20 @@ export function stoolPlacement(cupHolder: TablePoint): Placement {
     rotationY: Math.atan2(dx, dz),
   };
 }
+
+const RACK_TROUGH_COUNT = 12;
+const RACK_TROUGH_PITCH = 0.4808;
+
+// The dealer's chip rack: troughs side by side across x, each running from
+// the dealer's end to the players' end along z. Measured off the table mesh's
+// vertices in Blackjack.glb: each trough's lowest line, from the outermost
+// trough centred at x -2.644 to the one at 2.644, and the trough floors' ends.
+export const CHIP_RACK = {
+  troughXs: Array.from(
+    { length: RACK_TROUGH_COUNT },
+    (_, index) => (index - (RACK_TROUGH_COUNT - 1) / 2) * RACK_TROUGH_PITCH,
+  ),
+  floorY: 9.062,
+  dealerEndZ: -6.19,
+  playerEndZ: -3.71,
+} as const;

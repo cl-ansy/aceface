@@ -4,7 +4,11 @@ import { publicView } from "@game/blackjack/project";
 import type { Hand } from "@game/blackjack/state";
 
 import type { TableMessage } from "@/connection/TableConnection";
-import { chipLayerIndex, chipStack } from "@/scene/blackjack/chips";
+import {
+  chipDenomination,
+  chipLayerIndex,
+  chipStack,
+} from "@/scene/blackjack/chips";
 import { chipLayout, trayPose } from "@/scene/blackjack/layout";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
@@ -94,9 +98,10 @@ describe("chipLayout", () => {
 });
 
 describe("chips through the timeline", () => {
-  it("sends a lost hand's chips to the tray", () => {
+  it("sends a lost hand's chips into their own denomination's trough", () => {
     const { table, timeline } = dealt(TEN_SIX_SHOE);
-    const betSlot = timeline.frameFor(`stack:${SEAT}:0:0`)?.slot;
+    const bet = timeline.frameFor(`stack:${SEAT}:0:0`);
+    const betSlot = bet?.slot;
 
     timeline.receive(table.act({ type: "hit" }), LATER_MS);
     const steps = chipFrames(timeline, LATER_MS, LATER_MS * 2);
@@ -106,7 +111,7 @@ describe("chips through the timeline", () => {
       .filter((frame) => frame.slot === betSlot && frame.visible)
       .at(-1);
     // The slot frees as the chip arrives, so its last frame is a step short.
-    const tray = trayPose(0);
+    const tray = trayPose(chipDenomination(bet?.layer ?? -1), 0);
     expect(
       Math.hypot(
         (lastShown?.pose.x ?? 0) - tray.x,
