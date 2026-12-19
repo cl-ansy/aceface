@@ -3,7 +3,7 @@ import type { Atom } from "jotai";
 import { describe, expect, it, vi } from "vitest";
 
 import { publicView } from "@game/blackjack/project";
-import type { RoundSummary } from "@game/blackjack/state";
+import type { Hand, RoundSummary } from "@game/blackjack/state";
 import type { TableView } from "@game/blackjack/view";
 
 import {
@@ -28,6 +28,19 @@ import {
 } from "@/state/blackjackAtoms";
 
 const BET_CENTS = 1000;
+// You get 10-6 against the dealer's 7 up: no natural, so the round waits on you.
+const DEALING_SHOE: Hand = ["ST", "D7", "H6", "C8"];
+
+/** Puts `top` first, then the rest of the cards in the order given. */
+function stackedShuffle(top: Hand): (cards: Hand) => Hand {
+  return (cards) => {
+    const rest = [...cards];
+    for (const card of top) {
+      rest.splice(rest.indexOf(card), 1);
+    }
+    return [...top, ...rest];
+  };
+}
 
 // Seat 3 hit 5-6 to 13 and lost to the dealer's 20.
 const LAST_ROUND: RoundSummary = {
@@ -178,7 +191,7 @@ const LATER_MS = 60_000;
 
 async function dealing() {
   const store = createStore();
-  const table = createLocalTable();
+  const table = createLocalTable({ shuffle: stackedShuffle(DEALING_SHOE) });
   const timeline = quietTimeline();
   bindTableConnection(store, table, timeline);
   await Promise.resolve();
@@ -224,7 +237,9 @@ describe("while the scene is behind the table", () => {
 
     timeline.advance(performance.now() + LATER_MS);
 
-    expect(store.get(announcementAtom)).toMatch(/^You're dealt the /);
+    expect(store.get(announcementAtom)).toBe(
+      "You're dealt the ten of spades. 10. The dealer shows the seven of diamonds. You're dealt the six of hearts. 16. Your turn.",
+    );
   });
 
   it("keeps the latest balance for the bet limit", async () => {
