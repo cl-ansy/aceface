@@ -1,9 +1,9 @@
 import type { PlayerAction } from "@game/blackjack/intents";
-import type { TableView } from "@game/protocol";
+import type { ClientEvent, TableView } from "@game/blackjack/view";
 
 export type TableMessage =
   | { kind: "snapshot"; view: TableView }
-  | { kind: "update"; view: TableView; events: ReadonlyArray<never> };
+  | { kind: "update"; view: TableView; events: ReadonlyArray<ClientEvent> };
 
 export type TableListener = (message: TableMessage) => void;
 

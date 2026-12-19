@@ -1,22 +1,46 @@
 import { createStore } from "jotai";
+import type { Atom } from "jotai";
 import { describe, expect, it, vi } from "vitest";
 
-import { createLocalTable, INITIAL_VIEW } from "@/connection/LocalTable";
+import type { TableView } from "@game/blackjack/view";
+
+import {
+  createLocalTable,
+  STARTING_BALANCE_CENTS,
+} from "@/connection/LocalTable";
 import type { TableConnection } from "@/connection/TableConnection";
 import {
+  balanceCentsAtom,
   bindTableConnection,
+  dealerCardsAtom,
+  legalActionsAtom,
+  seatHandsAtom,
   sendIntentAtom,
   tableViewAtom,
+  youAtom,
 } from "@/state/blackjackAtoms";
+
+async function firstSnapshot(): Promise<TableView | null> {
+  let view: TableView | null = null;
+  createLocalTable().subscribe((message) => {
+    view = message.view;
+  });
+  await Promise.resolve();
+  return view;
+}
+
+async function boundStore() {
+  const store = createStore();
+  bindTableConnection(store, createLocalTable());
+  await Promise.resolve();
+  return store;
+}
 
 describe("bindTableConnection", () => {
   it("writes the snapshot view into the store", async () => {
-    const store = createStore();
+    const store = await boundStore();
 
-    bindTableConnection(store, createLocalTable());
-    await Promise.resolve();
-
-    expect(store.get(tableViewAtom)).toEqual(INITIAL_VIEW);
+    expect(store.get(tableViewAtom)).toEqual(await firstSnapshot());
   });
 
   it("forwards intents from sendIntentAtom to the connection", () => {
@@ -31,5 +55,55 @@ describe("bindTableConnection", () => {
     store.set(sendIntentAtom, { type: "hit" });
 
     expect(connection.send).toHaveBeenCalledWith({ type: "hit" });
+  });
+});
+
+describe("the derived atoms", () => {
+  const derived: ReadonlyArray<[string, Atom<unknown>]> = [
+    ["dealerCardsAtom", dealerCardsAtom],
+    ["seatHandsAtom", seatHandsAtom(3)],
+    ["youAtom", youAtom],
+    ["legalActionsAtom", legalActionsAtom],
+    ["balanceCentsAtom", balanceCentsAtom],
+  ];
+
+  it.each(derived)("%s is null before the snapshot", (_, derivedAtom) => {
+    const store = createStore();
+
+    expect(store.get(derivedAtom)).toBeNull();
+  });
+
+  it("keeps an empty seat's hands across updates", async () => {
+    const store = createStore();
+    const view = await firstSnapshot();
+    store.set(tableViewAtom, view);
+    const before = store.get(seatHandsAtom(1));
+
+    store.set(tableViewAtom, view && { ...view });
+
+    expect(store.get(seatHandsAtom(1))).toBe(before);
+  });
+
+  it("keeps the dealer's empty cards across updates", async () => {
+    const store = createStore();
+    const view = await firstSnapshot();
+    store.set(tableViewAtom, view);
+    const before = store.get(dealerCardsAtom);
+
+    store.set(tableViewAtom, view && { ...view });
+
+    expect(store.get(dealerCardsAtom)).toBe(before);
+  });
+
+  it("reads the balance from your seat", async () => {
+    const store = await boundStore();
+
+    expect(store.get(balanceCentsAtom)).toBe(STARTING_BALANCE_CENTS);
+  });
+
+  it("reads the legal actions from you", async () => {
+    const store = await boundStore();
+
+    expect(store.get(legalActionsAtom)).toEqual(["leave"]);
   });
 });

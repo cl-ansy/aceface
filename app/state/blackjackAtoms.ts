@@ -1,8 +1,10 @@
 import { atom } from "jotai";
-import type { Store } from "jotai";
+import type { Atom, Store } from "jotai";
 
 import type { PlayerAction } from "@game/blackjack/intents";
-import type { TableView } from "@game/protocol";
+import { SEAT_NUMBERS } from "@game/blackjack/rules";
+import type { SeatNumber } from "@game/blackjack/rules";
+import type { ClientCard, HandView, TableView } from "@game/blackjack/view";
 
 import type { TableConnection } from "@/connection/TableConnection";
 
@@ -29,18 +31,51 @@ export function bindTableConnection(
   };
 }
 
-export const rulesAtom = atom((get) => get(tableViewAtom)?.rules ?? null);
+// Shared empties, so an atom with nothing to show keeps its value across
+// updates and its components don't re-render.
+const NO_CARDS: ReadonlyArray<ClientCard> = Object.freeze([]);
+const NO_HANDS: ReadonlyArray<HandView> = Object.freeze([]);
 
-export const shoeAtom = atom((get) => get(tableViewAtom)?.shoe ?? null);
+export const dealerCardsAtom = atom((get) => {
+  const view = get(tableViewAtom);
+  return view && (view.round?.dealer ?? NO_CARDS);
+});
 
-export const roundAtom = atom((get) => get(tableViewAtom)?.round ?? null);
+const seatHandsAtoms: ReadonlyMap<
+  SeatNumber,
+  Atom<ReadonlyArray<HandView> | null>
+> = new Map(
+  SEAT_NUMBERS.map((seat) => [
+    seat,
+    atom((get) => {
+      const view = get(tableViewAtom);
+      if (view === null) {
+        return null;
+      }
+      const hands =
+        view.round?.hands.filter((hand) => hand.seat === seat) ?? NO_HANDS;
+      return hands.length === 0 ? NO_HANDS : hands;
+    }),
+  ]),
+);
 
-export const playersAtom = atom((get) => get(tableViewAtom)?.players ?? null);
+/** The seat's hands this round, in play order. */
+export function seatHandsAtom(
+  seat: SeatNumber,
+): Atom<ReadonlyArray<HandView> | null> {
+  const handsAtom = seatHandsAtoms.get(seat);
+  if (!handsAtom) {
+    throw new Error(`No hands atom for seat ${seat}`);
+  }
+  return handsAtom;
+}
 
-export const playerOneAtom = atom((get) => get(playersAtom)?.[1] ?? null);
-export const playerTwoAtom = atom((get) => get(playersAtom)?.[2] ?? null);
-export const playerThreeAtom = atom((get) => get(playersAtom)?.[3] ?? null);
-export const playerFourAtom = atom((get) => get(playersAtom)?.[4] ?? null);
-export const playerFiveAtom = atom((get) => get(playersAtom)?.[5] ?? null);
+export const youAtom = atom((get) => get(tableViewAtom)?.you ?? null);
 
-export const dealerAtom = atom((get) => get(tableViewAtom)?.dealer ?? null);
+export const legalActionsAtom = atom((get) => get(youAtom)?.actions ?? null);
+
+export const balanceCentsAtom = atom((get) => {
+  const view = get(tableViewAtom);
+  const you = get(youAtom);
+  return (you && view?.seats[you.seat]?.balanceCents) ?? null;
+});
