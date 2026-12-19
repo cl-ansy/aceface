@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import type { PlayerAction } from "@game/blackjack/intents";
 import { publicView } from "@game/blackjack/project";
-import { applied, seatedTable } from "@game/blackjack/testing/tables";
-import type { Hand, TableState } from "@game/blackjack/state";
-import { redactEvent, viewFor } from "@game/blackjack/view";
+import type { Hand } from "@game/blackjack/state";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import { cardLayout, DISCARD_POSE } from "@/scene/blackjack/layout";
 import type { CardKey } from "@/scene/blackjack/layout";
+import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import type {
   InstanceFrame,
@@ -28,30 +26,8 @@ const BUST_SHOE: Hand = ["ST", "D7", "H6", "C8", "SK"];
 const PAIR_SHOE: Hand = ["S8", "D7", "H8", "C9", "H2", "D3"];
 const LATER_MS = 60_000;
 
-/** A local table that turns the seat's actions into the messages a connection sends. */
-function localTable(shoeTop: Hand) {
-  let state: TableState = seatedTable([SEAT], { shoeTop });
-  return {
-    snapshot(): TableMessage {
-      return { kind: "snapshot", view: viewFor(state, SEAT) };
-    },
-    act(action: PlayerAction): TableMessage {
-      const step = applied(state, { ...action, seat: SEAT });
-      state = step.state;
-      return {
-        kind: "update",
-        view: viewFor(state, SEAT),
-        events: step.events.map(redactEvent),
-      };
-    },
-    bet(): TableMessage {
-      return this.act({ type: "bet", amountCents: state.rules.minBetCents });
-    },
-  };
-}
-
 function startedTimeline(shoeTop: Hand) {
-  const table = localTable(shoeTop);
+  const table = messageTable([SEAT], shoeTop);
   const timeline = createTimeline({ onWake: () => undefined });
   timeline.receive(table.snapshot(), 0);
   timeline.advance(0);

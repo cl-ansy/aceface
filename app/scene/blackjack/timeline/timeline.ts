@@ -12,7 +12,10 @@ import {
 } from "@/scene/blackjack/timeline/choreography";
 import type { CardMove } from "@/scene/blackjack/timeline/choreography";
 import { hashSeed, seededRandom } from "@/scene/blackjack/timeline/random";
-import { DEAL_STAGGER_MS } from "@/scene/blackjack/timeline/timing";
+import {
+  DEAL_STAGGER_MS,
+  MAX_BACKLOG_MS,
+} from "@/scene/blackjack/timeline/timing";
 import type { Track } from "@/scene/blackjack/timeline/tracks";
 import {
   finalPose,
@@ -41,6 +44,9 @@ export type InstanceFrame = {
 
 export type DisplayedListener = (view: PublicView) => void;
 
+/** Why the table skips its motion: a hidden tab, or a player who prefers less motion. */
+export type InstantReason = "hidden" | "reducedMotion";
+
 export type Timeline = {
   /** Takes every message the table connection sends, in order. */
   receive(message: TableMessage, now: number): void;
@@ -57,6 +63,9 @@ export type Timeline = {
   displayedSeq(): number;
   /** Called whenever the displayed view changes. */
   subscribe(listener: DisplayedListener): () => void;
+  /** While any reason holds, every update lands at once. Turning one on lands what's queued. */
+  setInstant(reason: InstantReason, on: boolean): void;
+  isInstant(): boolean;
 };
 
 type Instance = {
@@ -127,6 +136,7 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
   let lastScheduled: Scheduled | null = null;
   let latest: PublicView | null = null;
   let displayedView: PublicView | null = null;
+  const instantReasons = new Set<InstantReason>();
 
   function notify(): void {
     if (displayedView !== null) {
@@ -263,6 +273,30 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
     return end;
   }
 
+  /** Every track jumps to its end and the displayed view catches up. */
+  function landAll(): void {
+    for (const instance of slots) {
+      if (instance === null) {
+        continue;
+      }
+      if (instance.freeAt !== null) {
+        free(instance);
+        continue;
+      }
+      instance.tracks.length = 0;
+      instance.pose = instance.restPose;
+      instance.layer = instance.restLayer;
+      instance.visibleFrom = Number.NEGATIVE_INFINITY;
+    }
+    const last = queue.at(-1);
+    queue.length = 0;
+    lastScheduled = null;
+    if (last) {
+      displayedView = last.view;
+      notify();
+    }
+  }
+
   function startOf(event: ClientEvent, now: number): number {
     if (lastScheduled === null) {
       return now;
@@ -321,6 +355,11 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
       resync(view);
       return;
     }
+    // A backlog this long means the player has been away or the table is
+    // racing ahead: land it, so the newest action still animates.
+    if (lastScheduled !== null && lastScheduled.end - now > MAX_BACKLOG_MS) {
+      landAll();
+    }
     let before = latest;
     events.forEach((event, index) => {
       // The last event's view is the reducer's own, which also carries what
@@ -367,6 +406,9 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
         resync(view);
       } else {
         receiveUpdate(view, message.events, now);
+      }
+      if (instantReasons.size > 0) {
+        landAll();
       }
       onWake();
     },
@@ -425,6 +467,18 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
     displayed: () => displayedView,
 
     displayedSeq: () => displayedView?.seq ?? 0,
+
+    setInstant(reason, on) {
+      if (on) {
+        instantReasons.add(reason);
+        landAll();
+        onWake();
+      } else {
+        instantReasons.delete(reason);
+      }
+    },
+
+    isInstant: () => instantReasons.size > 0,
 
     subscribe(listener) {
       listeners.add(listener);

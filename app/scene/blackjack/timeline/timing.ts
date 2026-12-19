@@ -12,3 +12,5 @@ export const COLLECT_MS = 500;
 export const COLLECT_STAGGER_MS = 40;
 /** The pause on dealerPeeked. */
 export const PEEK_HOLD_MS = 500;
+/** Queued time from earlier updates before a flush. */
+export const MAX_BACKLOG_MS = 2000;
