@@ -60,38 +60,9 @@ Animation problems are part of why the project stalled, so this gets its own pha
 
 ### 7. Backend
 
-- [ ] **Hosting:** the same Worker serves the static assets and the API. Same origin means no CORS, and cookies work for auth.
-- [ ] **Storage:** D1 for users, wallets, a ledger and hand history, with migrations through `cf d1 migrations`. Pick Drizzle or raw SQL.
-- [ ] **Money:** ledger rows plus conditional debits in `db.batch()`. D1 has no interactive transactions.
-  - [ ] `CHECK (balance >= 0)` on wallets. A conditional `UPDATE ... WHERE balance >= ?` that matches zero rows isn't an error, so without the check the ledger insert in the same batch still commits. A failed check rolls back the whole batch.
-  - [ ] A unique ledger key on (table id, round id, user id, kind). The Durable Object commits table state and writes D1 as two steps, so it retries settlements against that key instead of risking a double debit or payout.
-  - [ ] Nothing in the wallet or ledger knows blackjack. A balance moves into a table when a player sits and back when they leave, and the table id in each ledger row is what ties it to a game, so another game reuses them as they are.
-- [ ] **Auth:** evaluate options first (Better Auth, others, or something hand-rolled). It needs anonymous and email sign-in on Workers and D1.
-  - [ ] Whatever gets picked, check these gaps (seen in Better Auth, unverified):
-    - [ ] Upgrading an anonymous user to email keeps their wallet. Better Auth creates a new user and deletes the anonymous one unless the data moves in `onLinkAccount`.
-    - [ ] An email sender for verification and reset, or magic links only
-    - [ ] Password hashing CPU time on the Workers free plan. Better Auth's scrypt has been reported to exceed it. Decide up front whether to pay for Workers Paid.
-  - [ ] Turnstile on sign-up
-  - [ ] A starting-balance policy that stops chip farming
-- [ ] **Table socket security.** Browsers apply no CORS to WebSockets, so a cookie session alone allows cross-site WebSocket hijacking.
-  - [ ] The Worker checks `Origin` and the session on upgrade, then passes the user id to the Durable Object
-  - [ ] The reducer validates the actor on every intent: their own seat, their turn
-  - [ ] Decide on one user in two seats or two tabs
-  - [ ] Cap message size and rate per connection
-- [ ] **Dealer:** one Durable Object per table, running the same reducer as `LocalTable`
-  - [ ] WebSocket Hibernation for connections
-  - [ ] One alarm, set from the reducer's `nextDeadline`. A Durable Object holds one alarm at a time and `setAlarm` overwrites it.
-  - [ ] SQLite storage for the shoe and table state. Declare the class in `cloudflare.config.ts` with the `exports` model (`storage: "sqlite"`), not the legacy `migrations` list.
-  - [ ] Previews: Workers with Durable Objects get no per-version preview URLs. Decide how previews isolate their tables.
-  - [ ] Table configs (stable name plus rules) live in D1 or a config file. A table's Durable Object loads its rules on first start, and the view sends them to clients.
-  - [ ] Sends each client the redacted view and events from `game/`
-  - [ ] Shuffles with `crypto.getRandomValues` Fisher-Yates and passes the order in as an intent
-- [ ] `RemoteTable`: the `TableConnection` implementation over the table's WebSocket
-- [ ] **Keep the walkable floor possible:**
-  - [ ] The table socket accepts spectators, and sitting down is a `join` message on the same socket
-  - [ ] Spectators get the same public view as seated players
-  - [ ] Tables are addressed by a stable name, so a future Floor object can refer to them
-- [ ] **Worker tests:** run Durable Object and D1 tests in the Workers runtime with `@cloudflare/vitest-plugin`, which a fresh `cf init` scaffolds as `cloudflareTest({ config: true })`. `@cloudflare/vitest-pool-workers` is deprecated and renamed to it. Seen in a scratch `cf init`, not yet in Cloudflare's docs, so confirm when writing the phase 7 plan. See "Notes for phase 7" in the phase 1 plan.
+One PR in eleven commits. The same Worker serves the app and an API, with `runWorkerFirst` for `/api/*` and `/table/*`. D1 holds Better Auth's tables, wallets, a ledger and round history, in raw SQL with numbered migrations. Better Auth signs guests in on load behind Turnstile, and email one-time codes keep a guest's account or sign in elsewhere, with no passwords. Money moves in keyed batches that can't overdraw or double-apply. One SQLite-backed Durable Object per table runs the phase 4 reducer over a hibernating WebSocket, with one alarm, spectators, and an outbox for D1 writes. A player may hold up to two seats, each with its own buy-in and balance. `RemoteTable` connects the app, and production switches to it. The owner picks Workers Free or Paid first, since email to any address needs Paid.
+
+- [ ] [Phase 7 plan](plans/phase-7-backend.md)
 
 ### 8. Frontend refresh
 
