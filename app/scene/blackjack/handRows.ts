@@ -1,5 +1,5 @@
 import type { SeatNumber } from "@game/blackjack/rules";
-import type { HandResult } from "@game/blackjack/state";
+import type { HandResult, HandStatus } from "@game/blackjack/state";
 import type { PublicView } from "@game/blackjack/project";
 import type { ClientCard } from "@game/blackjack/view";
 
@@ -11,11 +11,23 @@ export type HandRow = {
   readonly isNatural: boolean;
   /** Null once the round is over, when the result says what it came to. */
   readonly betCents: number | null;
+  /** Known once the hand settles, or as soon as it busts or surrenders, which settle nothing the dealer can change. */
   readonly result: HandResult | null;
   readonly netCents: number | null;
   /** The seat's player left mid-round, so the hand isn't a new player's. */
   readonly departed: boolean;
 };
+
+function decidedResult(status: HandStatus): HandResult | null {
+  switch (status) {
+    case "busted":
+      return "bust";
+    case "surrendered":
+      return "surrender";
+    default:
+      return null;
+  }
+}
 
 /** Every hand on the table this round, or the last round's until the next deal. */
 export function handRows(view: PublicView): ReadonlyArray<HandRow> {
@@ -27,7 +39,7 @@ export function handRows(view: PublicView): ReadonlyArray<HandRow> {
       cards: hand.cards,
       isNatural: hand.status === "natural" || hand.status === "evenMoney",
       betCents: hand.betCents,
-      result: hand.settlement?.result ?? null,
+      result: hand.settlement?.result ?? decidedResult(hand.status),
       netCents: hand.settlement?.netCents ?? null,
       departed: departedSeats.includes(hand.seat),
     }));

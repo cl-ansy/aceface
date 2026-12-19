@@ -39,6 +39,13 @@ const DEPARTED_HAND: HandView = {
   settlement: null,
 };
 
+// Seat 3's 9-8 drew a king.
+const BUSTED_HAND: HandView = {
+  ...DEPARTED_HAND,
+  cards: ["H9", "S8", "DK"],
+  status: "busted",
+};
+
 const DEPARTED_ROUND: RoundView = {
   dealer: ["S9", HIDDEN_CARD],
   holeCardRevealed: false,
@@ -109,5 +116,32 @@ describe("handRows", () => {
     const view = { ...emptyTableView(), lastRound: DEPARTED_LAST_ROUND };
 
     expect(handRows(view).map(({ key }) => key)).toEqual([DEPARTED_HAND.id]);
+  });
+
+  it("gives a busted hand its result before the round settles", () => {
+    const view = {
+      ...emptyTableView(),
+      round: { ...TWO_SEAT_ROUND, hands: [BUSTED_HAND] },
+    };
+
+    expect(handRows(view)[0]?.result).toBe("bust");
+  });
+
+  it("gives a surrendered hand its result before the round settles", () => {
+    const view = {
+      ...emptyTableView(),
+      round: {
+        ...TWO_SEAT_ROUND,
+        hands: [{ ...DEPARTED_HAND, status: "surrendered" as const }],
+      },
+    };
+
+    expect(handRows(view)[0]?.result).toBe("surrender");
+  });
+
+  it("leaves a hand still in play without a result", () => {
+    const view = { ...emptyTableView(), round: TWO_SEAT_ROUND };
+
+    expect(handRows(view)[0]?.result).toBeNull();
   });
 });
