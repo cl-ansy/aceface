@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { applyClientEvent, publicView } from "./project.ts";
 import { comparableView } from "./testing/projection.ts";
-import { loadScenarios, runScenario, startTable } from "./testing/scenarios.ts";
+import { runScenario, startTable } from "./testing/scenarioRunner.ts";
+import { loadScenarios } from "./testing/scenarios.ts";
 import { redactEvent, viewFor } from "./view.ts";
 
 describe.each(loadScenarios())("the projection over $id", ({ cases }) => {

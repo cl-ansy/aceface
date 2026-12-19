@@ -5,7 +5,7 @@ import { createTableRules } from "../rules.ts";
 import type { SeatNumber, TableRules } from "../rules.ts";
 import { createTable } from "../state.ts";
 import type { Hand, TableState } from "../state.ts";
-import { deepFreeze, orderFromTop } from "./scenarios.ts";
+import { deepFreeze, orderFromTop } from "./scenarioRunner.ts";
 
 export const START_BALANCE_CENTS = 100_000;
 

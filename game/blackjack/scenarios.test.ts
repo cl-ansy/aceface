@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  isSubsequence,
-  loadScenarios,
-  runScenario,
-} from "./testing/scenarios.ts";
-import type { RoundExpect, ScenarioCase } from "./testing/scenarios.ts";
+import { isSubsequence, runScenario } from "./testing/scenarioRunner.ts";
+import type { RoundExpect, ScenarioCase } from "./testing/scenarioRunner.ts";
+import { loadScenarios } from "./testing/scenarios.ts";
 
 function expectedRounds(
   scenarioCase: ScenarioCase,

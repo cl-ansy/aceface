@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { DECK } from "../../cards.ts";
 import { fullShoe } from "../state.ts";
-import { isSubsequence, orderFromTop, parseScenario } from "./scenarios.ts";
+import {
+  isSubsequence,
+  orderFromTop,
+  parseScenario,
+} from "./scenarioRunner.ts";
 
 const minimalScenario = {
   id: "minimal",

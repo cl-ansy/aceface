@@ -13,7 +13,7 @@ import { applyClientEvent, publicView } from "../project.ts";
 import type { PublicView } from "../project.ts";
 import { HIDDEN_CARD, redactEvent, viewFor } from "../view.ts";
 import { comparableView, firstDifference } from "./projection.ts";
-import { deepFreeze } from "./scenarios.ts";
+import { deepFreeze } from "./scenarioRunner.ts";
 
 export const INVARIANTS = [
   "legalActions",
