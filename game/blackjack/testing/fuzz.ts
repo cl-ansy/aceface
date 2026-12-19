@@ -1,0 +1,486 @@
+import { DECK } from "../../cards.ts";
+import type { CardName } from "../../cards.ts";
+import { shuffleCards } from "../../shoe.ts";
+import type { TableEvent, TableEventType } from "../events.ts";
+import type { SeatedAction, TableIntent } from "../intents.ts";
+import { legalActions, reduce } from "../reducer.ts";
+import type { LegalAction } from "../reducer.ts";
+import { createTableRules, SEAT_NUMBERS } from "../rules.ts";
+import type { SeatNumber, TableRules } from "../rules.ts";
+import { createTable, HOLE_CARD_INDEX } from "../state.ts";
+import type { TableState } from "../state.ts";
+import { HIDDEN_CARD, redactEvent, viewFor } from "../view.ts";
+import { deepFreeze } from "./scenarios.ts";
+
+export const INVARIANTS = [
+  "legalActions",
+  "money",
+  "cards",
+  "deadline",
+  "holeCardInView",
+  "holeCardInEvent",
+] as const;
+
+export type Invariant = (typeof INVARIANTS)[number];
+
+export type FuzzReport = {
+  readonly violations: Readonly<Record<Invariant, ReadonlyArray<string>>>;
+  readonly eventTypes: ReadonlySet<TableEventType>;
+  readonly rounds: number;
+  readonly midRoundShuffles: number;
+};
+
+export type FuzzOptions = {
+  readonly seed: number;
+  readonly tables: number;
+  readonly steps: number;
+};
+
+const ACTION_TYPES: ReadonlyArray<LegalAction> = [
+  "withdrawBet",
+  "sitOut",
+  "insurance",
+  "evenMoney",
+  "hit",
+  "stand",
+  "double",
+  "split",
+  "surrender",
+  "leave",
+];
+const DECK_COUNTS = [1, 2, 4, 6, 8] as const;
+const MIN_BETS_CENTS = [100, 500, 1000] as const;
+const MAX_BET_MULTIPLES = [10, 50, 100] as const;
+const STEP_MS = 5000;
+const LOWEST_PENETRATION = 0.5;
+const PENETRATION_SPAN = 0.25;
+const FUNDED_BALANCE_CENTS = 100_000;
+const SHORT_BALANCE_CENTS = 10_000;
+const BET_MULTIPLES = 5;
+
+/**
+ * Each step's odds, tuned so tables fill, bet and play enough rounds to run
+ * one-deck shoes out mid-round, with refused and stale intents mixed in.
+ */
+const ODDS = {
+  shuffle: 0.9,
+  fillSeat: 0.5,
+  join: 0.06,
+  leave: 0.03,
+  timer: 0.04,
+  staleTimer: 0.02,
+  oneDeck: 0.5,
+  fullTable: 1 / 3,
+  fundedJoin: 0.8,
+  pickMover: 0.9,
+  bet: 0.9,
+  betInRange: 0.8,
+  legalMove: 0.85,
+} as const;
+const UINT32_RANGE = 2 ** 32;
+// Recorded per invariant, so a broken one doesn't bury the others.
+const VIOLATIONS_KEPT = 5;
+
+type Random = {
+  readonly next: () => number;
+  readonly int: (bound: number) => number;
+  readonly chance: (probability: number) => boolean;
+  readonly flip: () => boolean;
+  readonly pick: <T>(items: ReadonlyArray<T>) => T;
+};
+
+/** mulberry32: small, seedable and good enough to pick test moves. */
+function seededRandom(seed: number): Random {
+  let current = seed >>> 0;
+  const next = () => {
+    current = (current + 0x6d_2b_79_f5) >>> 0;
+    let mixed = current;
+    mixed = Math.imul(mixed ^ (mixed >>> 15), mixed | 1);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / UINT32_RANGE;
+  };
+  const int = (bound: number) => Math.floor(next() * bound);
+  return {
+    next,
+    int,
+    chance: (probability) => next() < probability,
+    flip: () => next() < 0.5,
+    pick: (items) => {
+      const item = items[int(items.length)];
+      if (item === undefined) {
+        throw new Error("Can't pick from an empty list");
+      }
+      return item;
+    },
+  };
+}
+
+function randomRules(random: Random): TableRules {
+  const minBetCents = random.pick(MIN_BETS_CENTS);
+  return createTableRules({
+    deckCount: random.chance(ODDS.oneDeck) ? 1 : random.pick(DECK_COUNTS),
+    penetration: LOWEST_PENETRATION + random.next() * PENETRATION_SPAN,
+    dealerHitsSoft17: random.flip(),
+    doubleOn: random.pick(["anyTwo", "nineToEleven", "tenToEleven"] as const),
+    doubleAfterSplit: random.flip(),
+    maxSplitHands: random.pick([2, 3] as const),
+    resplitAces: random.flip(),
+    hitSplitAces: random.flip(),
+    surrender: random.pick(["none", "late"] as const),
+    minBetCents,
+    maxBetCents: minBetCents * random.pick(MAX_BET_MULTIPLES),
+  });
+}
+
+function actionFor(
+  type: LegalAction,
+  seat: SeatNumber,
+  take: boolean,
+): SeatedAction {
+  switch (type) {
+    case "insurance":
+    case "evenMoney":
+      return { type, seat, take };
+    case "withdrawBet":
+    case "sitOut":
+    case "leave":
+    case "hit":
+    case "stand":
+    case "double":
+    case "split":
+    case "surrender":
+      return { type, seat };
+  }
+}
+
+function seatedSeats(state: TableState): Array<SeatNumber> {
+  return SEAT_NUMBERS.filter((seat) => state.seats[seat] !== undefined);
+}
+
+function randomBetCents(random: Random, state: TableState): number {
+  const { minBetCents, maxBetCents } = state.rules;
+  if (random.chance(ODDS.betInRange)) {
+    return random.pick([
+      minBetCents,
+      maxBetCents,
+      minBetCents * (1 + random.int(BET_MULTIPLES)),
+    ]);
+  }
+  return random.pick([minBetCents - 100, maxBetCents + 100, minBetCents + 50]);
+}
+
+/** Leaving gets its own, lower odds, or tables would empty. */
+function playerMoves(state: TableState, seat: SeatNumber): Array<LegalAction> {
+  return legalActions(state, seat).filter((type) => type !== "leave");
+}
+
+/** Mostly moves the reducer takes, with refused and stale ones mixed in. */
+function randomIntent(
+  random: Random,
+  state: TableState,
+  crowd: number,
+): TableIntent {
+  if (state.pendingShuffle !== null && random.chance(ODDS.shuffle)) {
+    return {
+      type: "shuffle",
+      order: shuffleCards(state.pendingShuffle, random.int),
+    };
+  }
+  const seated = seatedSeats(state);
+  if (
+    (seated.length < crowd && random.chance(ODDS.fillSeat)) ||
+    random.chance(ODDS.join)
+  ) {
+    return {
+      type: "join",
+      seat: random.pick(SEAT_NUMBERS),
+      balanceCents: random.chance(ODDS.fundedJoin)
+        ? FUNDED_BALANCE_CENTS + random.int(FUNDED_BALANCE_CENTS)
+        : random.pick([
+            0,
+            state.rules.minBetCents,
+            random.int(SHORT_BALANCE_CENTS),
+          ]),
+    };
+  }
+  if (random.chance(ODDS.leave)) {
+    return { type: "leave", seat: random.pick(SEAT_NUMBERS) };
+  }
+  if (state.nextDeadline !== null && random.chance(ODDS.timer)) {
+    return { type: "timerExpired", deadlineId: state.nextDeadline.id };
+  }
+  if (random.chance(ODDS.staleTimer)) {
+    return { type: "timerExpired", deadlineId: random.int(state.seq + 1) };
+  }
+  const isBettingOpen = state.phase === "waiting" || state.phase === "betting";
+  const movers = seated.filter(
+    (seat) =>
+      (isBettingOpen && state.seats[seat]?.betCents === null) ||
+      playerMoves(state, seat).length > 0,
+  );
+  const seat =
+    movers.length > 0 && random.chance(ODDS.pickMover)
+      ? random.pick(movers)
+      : random.pick(SEAT_NUMBERS);
+  const legal = playerMoves(state, seat);
+  if (isBettingOpen && random.chance(ODDS.bet)) {
+    return { type: "bet", seat, amountCents: randomBetCents(random, state) };
+  }
+  const type =
+    legal.length > 0 && random.chance(ODDS.legalMove)
+      ? random.pick(legal)
+      : random.pick(ACTION_TYPES);
+  return actionFor(type, seat, random.flip());
+}
+
+type Ledger = {
+  depositedCents: number;
+  /** What the host has paid into the wallets of players who left. */
+  departedCents: number;
+  settledNetCents: number;
+};
+
+function record(ledger: Ledger, event: TableEvent): void {
+  switch (event.type) {
+    case "seatJoined":
+      ledger.depositedCents += event.balanceCents;
+      return;
+    case "seatLeft":
+    case "seatReleased":
+      ledger.departedCents += event.balanceCents;
+      return;
+    case "handSettled":
+    case "insuranceSettled":
+      ledger.settledNetCents += event.netCents;
+      if (event.balanceCents === null) {
+        ledger.departedCents += event.creditCents;
+      }
+      return;
+    default:
+  }
+}
+
+/** Every cent at the table: balances, open bets, unsettled stakes and insurance. */
+function tableCents(state: TableState): number {
+  const seats = Object.values(state.seats).reduce(
+    (sum, seat) => sum + seat.balanceCents + (seat.betCents ?? 0),
+    0,
+  );
+  const round = state.round;
+  if (round === null) {
+    return seats;
+  }
+  const stakes = round.hands.reduce(
+    (sum, hand) => sum + (hand.settlement === null ? hand.betCents : 0),
+    0,
+  );
+  const insurance = round.insurance.reduce(
+    (sum, offer) =>
+      sum +
+      (offer.kind === "insurance" && offer.answer === "taken"
+        ? offer.amountCents
+        : 0),
+    0,
+  );
+  return seats + stakes + insurance;
+}
+
+function moneyViolation(state: TableState, ledger: Ledger): string | null {
+  const held = tableCents(state) + ledger.departedCents;
+  const owed = ledger.depositedCents + ledger.settledNetCents;
+  return held === owed ? null : `table and wallets hold ${held}, owed ${owed}`;
+}
+
+/**
+ * Every card is in the shoe, the discards, a pending shuffle or on the
+ * table, as many times as there are decks. A shoe that ran out with every
+ * card on the table adds a fresh deck, so a round may hold `extraDecks` more.
+ */
+function cardsViolation(state: TableState, extraDecks: number): string | null {
+  const { shoe, pendingShuffle, round } = state;
+  const copies = state.rules.deckCount + extraDecks;
+  const held =
+    round === null && pendingShuffle !== null
+      ? pendingShuffle
+      : [
+          ...shoe.cards.slice(shoe.dealt),
+          ...shoe.discards,
+          ...(pendingShuffle ?? []),
+          ...(round?.dealer ?? []),
+          ...(round?.hands.flatMap((hand) => hand.cards) ?? []),
+        ];
+  const counts = new Map<CardName, number>();
+  for (const card of held) {
+    counts.set(card, (counts.get(card) ?? 0) + 1);
+  }
+  const miscounted = DECK.filter((card) => counts.get(card) !== copies);
+  return held.length === DECK.length * copies && miscounted.length === 0
+    ? null
+    : `${held.length} cards held, ${DECK.length * copies} expected; off: ${miscounted.join(",")}`;
+}
+
+/** A round or betting window with nothing to move it on would stall the table. */
+function deadlineViolation(state: TableState): string | null {
+  const isOpen = state.round !== null || state.phase === "betting";
+  return isOpen && state.nextDeadline === null && state.pendingShuffle === null
+    ? `${state.phase} has no deadline and no pending shuffle`
+    : null;
+}
+
+function legalActionViolations(state: TableState, now: number): Array<string> {
+  return SEAT_NUMBERS.flatMap((seat) => {
+    const legal = legalActions(state, seat);
+    return ACTION_TYPES.flatMap((type) => {
+      const accepted =
+        reduce(state, actionFor(type, seat, true), now).kind === "applied";
+      return accepted === legal.includes(type)
+        ? []
+        : [`seat ${seat} ${type}: reduce ${accepted ? "accepts" : "refuses"}`];
+    });
+  });
+}
+
+function holeCardInViewViolations(state: TableState): Array<string> {
+  const round = state.round;
+  if (round === null || round.holeCardRevealed) {
+    return [];
+  }
+  return ["spectator" as const, ...seatedSeats(state)].flatMap((viewer) => {
+    const card = viewFor(state, viewer).round?.dealer[HOLE_CARD_INDEX];
+    return card === undefined || card === HIDDEN_CARD
+      ? []
+      : [`${viewer} sees ${card}`];
+  });
+}
+
+type TableRun = {
+  readonly violations: Record<Invariant, Array<string>>;
+  readonly eventTypes: Set<TableEventType>;
+  rounds: number;
+  midRoundShuffles: number;
+};
+
+function playTable(
+  run: TableRun,
+  random: Random,
+  table: number,
+  steps: number,
+): void {
+  let state = createTable(randomRules(random));
+  // How many players the table fills toward.
+  const crowd = random.chance(ODDS.fullTable)
+    ? SEAT_NUMBERS.length
+    : 1 + random.int(SEAT_NUMBERS.length);
+  let now = 0;
+  let extraDecks = 0;
+  let dealerCards = 0;
+  const ledger: Ledger = {
+    depositedCents: 0,
+    departedCents: 0,
+    settledNetCents: 0,
+  };
+
+  function flag(invariant: Invariant, step: number, detail: string): void {
+    const kept = run.violations[invariant];
+    if (kept.length < VIOLATIONS_KEPT) {
+      kept.push(`table ${table}, step ${step}: ${detail}`);
+    }
+  }
+
+  for (let step = 0; step < steps; step += 1) {
+    now += random.int(STEP_MS);
+    const intent = randomIntent(random, state, crowd);
+    if (intent.type === "timerExpired" && state.nextDeadline) {
+      now = Math.max(now, state.nextDeadline.at);
+    }
+    const before = state;
+    let result: ReturnType<typeof reduce>;
+    try {
+      result = reduce(deepFreeze(state), intent, now);
+    } catch (error) {
+      throw new Error(
+        `table ${table}, step ${step}: ${JSON.stringify(intent)} threw`,
+        { cause: error },
+      );
+    }
+    if (result.kind === "rejected") {
+      continue;
+    }
+    state = result.state;
+
+    for (const event of result.events) {
+      run.eventTypes.add(event.type);
+      record(ledger, event);
+      if (event.type === "roundEnded") {
+        run.rounds += 1;
+      }
+      if (event.type === "betsLocked") {
+        dealerCards = 0;
+      }
+      if (event.type === "shuffleNeeded" && state.round !== null) {
+        run.midRoundShuffles += 1;
+        // With no discards to reshuffle, the reducer adds a fresh deck.
+        if (before.shoe.discards.length === 0) {
+          extraDecks += 1;
+        }
+      }
+      const redacted = redactEvent(event);
+      if (redacted.type === "cardDealt" && redacted.to === "dealer") {
+        if (dealerCards === HOLE_CARD_INDEX && redacted.card !== HIDDEN_CARD) {
+          flag("holeCardInEvent", step, `cardDealt shows ${redacted.card}`);
+        }
+        dealerCards += 1;
+      }
+    }
+    if (state.round === null) {
+      extraDecks = 0;
+    }
+
+    for (const detail of legalActionViolations(state, now)) {
+      flag("legalActions", step, detail);
+    }
+    const money = moneyViolation(state, ledger);
+    if (money !== null) {
+      flag("money", step, money);
+    }
+    const cards = cardsViolation(state, extraDecks);
+    if (cards !== null) {
+      flag("cards", step, cards);
+    }
+    const deadline = deadlineViolation(state);
+    if (deadline !== null) {
+      flag("deadline", step, deadline);
+    }
+    for (const detail of holeCardInViewViolations(state)) {
+      flag("holeCardInView", step, detail);
+    }
+  }
+}
+
+/** Plays random tables over random rules and checks the invariants after every intent. */
+export function fuzzTables({ seed, tables, steps }: FuzzOptions): FuzzReport {
+  const random = seededRandom(seed);
+  const violations: Record<Invariant, Array<string>> = {
+    legalActions: [],
+    money: [],
+    cards: [],
+    deadline: [],
+    holeCardInView: [],
+    holeCardInEvent: [],
+  };
+  const run: TableRun = {
+    violations,
+    eventTypes: new Set(),
+    rounds: 0,
+    midRoundShuffles: 0,
+  };
+  for (let table = 0; table < tables; table += 1) {
+    playTable(run, random, table, steps);
+  }
+  return {
+    violations,
+    eventTypes: run.eventTypes,
+    rounds: run.rounds,
+    midRoundShuffles: run.midRoundShuffles,
+  };
+}
