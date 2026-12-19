@@ -1,13 +1,19 @@
-import { Html, useProgress } from "@react-three/drei";
+import { useProgress } from "@react-three/drei";
 
 import { Progress } from "@/components/ui/Progress";
+import { ui } from "@/scene/ui";
 
 export default function LoadingProgress() {
   const { progress } = useProgress();
 
   return (
-    <Html center={true} position={[0, 10, 0]}>
-      <Progress value={progress} className="w-40" />
-    </Html>
+    <ui.In>
+      <div
+        className="pointer-events-none fixed inset-0 z-10 flex items-center
+          justify-center"
+      >
+        <Progress value={progress} className="w-40" />
+      </div>
+    </ui.In>
   );
 }

@@ -44,7 +44,7 @@ The repo is a single package, shaped like what `cf init` scaffolds for a Vite + 
 
 `app/main.tsx` renders `scene/blackjack/Blackjack.tsx`, which sets up two layers:
 
-- An HTML UI layer (`<ui.Out />`) and the R3F `<Canvas>` (`scene/Canvas.tsx`). `ui` is a `tunnel-rat` tunnel exported from `Blackjack.tsx`. Components inside the 3D tree (e.g. `TableHud`) render HTML through `<ui.In>`, so 3D and DOM components share the same Jotai Provider and component tree.
+- An HTML UI layer (`<ui.Out />`) and the R3F `<Canvas>` (`scene/Canvas.tsx`). `ui` is a `tunnel-rat` tunnel in `scene/ui.ts`. Components inside the 3D tree (e.g. `TableHud`, the loading bar and the asset retry) render HTML through `<ui.In>`, never drei's `Html`, whose separate React root throws under React 19 when it unmounts during a commit, as a Suspense fallback does, so 3D and DOM components share the same Jotai Provider and component tree.
 - Canvas nesting is `Canvas > TableScene (camera, controls, lighting, floor, AssetErrorBoundary, Suspense) > BlackjackScene > TableMesh + Stools + InstanceProvider > BlackjackGameManager`. `scene/common/` holds game-agnostic pieces (cameras, controls, meshes, table scene); `scene/blackjack/` holds blackjack-specific pieces.
 
 ### Models and card instancing

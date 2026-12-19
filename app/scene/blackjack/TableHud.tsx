@@ -10,11 +10,11 @@ import type { ClientCard, TableView } from "@game/blackjack/view";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { formatCredits } from "@/lib/currency";
-import { ui } from "@/scene/blackjack/Blackjack";
 import { ActionButtons } from "@/scene/blackjack/actions/ActionButtons";
 import { clampBetCents } from "@/scene/blackjack/betAmount";
 import { cardLabel, totalLabel } from "@/scene/blackjack/cardText";
 import { yourRows } from "@/scene/blackjack/yourRows";
+import { ui } from "@/scene/ui";
 import {
   balanceCentsAtom,
   dealerCardsAtom,

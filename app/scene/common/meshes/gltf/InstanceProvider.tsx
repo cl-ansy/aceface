@@ -2,7 +2,8 @@ import { useContext, useMemo, createContext } from "react";
 import type { CompressedTexture } from "three";
 import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { Merged } from "@react-three/drei";
-import type { MeshProps } from "@react-three/fiber";
+import type { InstanceProps } from "@react-three/drei";
+import type { ThreeElements } from "@react-three/fiber";
 import { useThree } from "@react-three/fiber";
 import { suspend } from "suspend-react";
 
@@ -29,10 +30,7 @@ async function loadCardTextures(
   );
 }
 
-type ContextType = Record<
-  string,
-  React.ForwardRefExoticComponent<JSX.IntrinsicElements["mesh"]>
->;
+type ContextType = Record<string, React.FC<InstanceProps>>;
 
 export const InstanceContext = createContext<ContextType>({});
 
@@ -70,8 +68,8 @@ export function MeshInstance({
   ...props
 }: {
   name: CardTextureName;
-  meshProps?: MeshProps;
-} & JSX.IntrinsicElements["group"]) {
+  meshProps?: InstanceProps;
+} & ThreeElements["group"]) {
   const instances = useContext(InstanceContext);
 
   const Instance = instances[name];
