@@ -25,7 +25,7 @@ Claims are marked **checked** (with what was read or run) or **unchecked**. Chec
   - Two pedestals stand at x ±5.86, centred near z = -1, under an apron that ends at y 8.5.
 - `app/lib/table.ts` holds `BETTING_BOXES`, `CUP_HOLDERS` and the private rail centre, and `Stools` places a stool behind each cup holder (PR 6). `TableMesh` renders the pack's table from `useTableModel()`, and the stools come from the same GLB (PR 6).
 - drei 9.105.4's `Text` renders SDF text through troika-three-text 0.49.1, already installed (**checked**, `node_modules`). Troika's `curveRadius` bends text around a vertical axis, out of the text's plane, so it can't lay text along an arc on a flat felt (**unchecked**, troika docs from memory).
-- Phase 6 starts by moving to three 0.187, R3F 9 and drei 10 (phase 6 plan). Phase 8 keeps rule text off the felt, puts a logo decal on a plane above the felt, and dresses the floor (phase 8 plan). The built table keeps the felt's height, so the decal sits on either table, and this phase can land before or after phase 8. If it lands after, the print takes phase 8's colours.
+- Phase 6 starts by moving to three 0.187, R3F 9 and drei 10 (phase 6 plan). Phase 8 keeps rule text off the felt and shows the rules on a placard (phase 8 plan). Phase 10 puts a logo decal on a plane above the felt and dresses the floor (phase 10 plan). The built table keeps the felt's height, so the decal sits on either table, and this phase can land before or after phase 10. If it lands after, the print takes phase 10's colours.
 
 ## Design
 
@@ -44,7 +44,7 @@ The GLB still loads for the stools either way. Once the pack's table retires, th
 Each part is a pure function from the constants and a segment count to a `BufferGeometry`, in `app/scene/common/table/`, tested without a renderer.
 
 - **Felt:** a flat shape at the felt height, the circle cut by the dealer's edge, with the chip tray's opening cut out. A green colour, plus a tiling fabric normal and roughness map for the nap.
-- **Felt print:** the seven box outlines and the insurance band's two arcs as thin flat meshes a hair above the felt, from `BETTING_BOXES` and the measured arc radii. "BLACKJACK PAYS 3 TO 2" and "INSURANCE PAYS 2 TO 1" in drei `Text`, each glyph bent onto its arc by a small vertex patch on troika's material that maps x to angle and y to radius. The font is an OFL serif, self-hosted. Colours match the pack's print until phase 8 restyles it.
+- **Felt print:** the seven box outlines and the insurance band's two arcs as thin flat meshes a hair above the felt, from `BETTING_BOXES` and the measured arc radii. "BLACKJACK PAYS 3 TO 2" and "INSURANCE PAYS 2 TO 1" in drei `Text`, each glyph bent onto its arc by a small vertex patch on troika's material that maps x to angle and y to radius. The font is an OFL serif, self-hosted. Colours match the pack's print until phase 10 restyles it.
 - **Rail cushion:** a padded profile, flat on top with rounded edges and a slight crown, swept along the arc from one end of the dealer's edge to the other, with closed ends. It gets a leather material with UVs in world units along the arc, so the grain doesn't stretch.
 - **Wood trim:** the band from the felt's edge to the cushion, as a flat ring with seven round holes for the cup holders, a raised bead where it meets the felt, and a short wall down to the felt. The grain runs along each of a fixed number of planks, each with its own UV offset and a hairline gap between them.
 - **Cup holders:** lathed cups set into the holes, black rubber as in phase 5.
@@ -124,10 +124,10 @@ The built table at its default segment counts stays under 15,000 triangles and s
 
 ## Open questions
 
-- The look: leather colour, wood tone, and whether the felt stays the pack's green until phase 8.
-- The font, until phase 8's brand picks one.
+- The look: leather colour, wood tone, and whether the felt stays the pack's green until phase 10.
+- The font, until phase 10's brand picks one.
 
 ## Risks
 
 - **The text patch.** Bending troika's glyphs needs a vertex patch on its derived material (**unchecked**). If that fights troika, the fallback is one `Text` per glyph placed and turned along the arc, about 40 draw calls, or the print as a 4096 felt texture built from SVG, whose `textPath` lays text on arcs.
-- **Phase 6's upgrade.** Phase 6 moves to three 0.187, R3F 9 and drei 10. This phase keeps its code in new files, so whichever lands second rebases, and drei 10's `Text` keeps the same props (**unchecked**). Phase 8 restyles the HUD and adds the felt logo alongside, with the same rebase.
+- **Phase 6's upgrade.** Phase 6 moves to three 0.187, R3F 9 and drei 10. This phase keeps its code in new files, so whichever lands second rebases, and drei 10's `Text` keeps the same props (**unchecked**). Phase 8 restyles the HUD and phase 10 adds the felt logo alongside, with the same rebase.
