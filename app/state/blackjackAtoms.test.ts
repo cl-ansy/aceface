@@ -13,6 +13,7 @@ import {
 import type { TableConnection } from "@/connection/TableConnection";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import {
+  announcementAtom,
   balanceCentsAtom,
   bindTableConnection,
   dealerCardsAtom,
@@ -208,6 +209,24 @@ describe("while the scene is behind the table", () => {
     const { store } = await dealing();
 
     expect(store.get(balanceCentsAtom)).toBe(STARTING_BALANCE_CENTS);
+  });
+
+  it("says nothing until the deal lands", async () => {
+    const { store } = await dealing();
+
+    expect(store.get(announcementAtom)).toBe("");
+  });
+
+  // The local table shuffles for real, so only the opening line is fixed:
+  // the first card always goes to you.
+  it("announces the deal once it lands", async () => {
+    const { store, timeline } = await dealing();
+
+    timeline.advance(performance.now() + LATER_MS);
+
+    expect(store.get(announcementAtom)).toMatch(
+      /^You're dealt the .+ Your turn\.$/,
+    );
   });
 
   it("keeps the latest balance for the bet limit", async () => {

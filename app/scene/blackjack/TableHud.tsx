@@ -17,6 +17,7 @@ import { cardLabel, totalLabel } from "@/scene/blackjack/cardText";
 import { yourRows } from "@/scene/blackjack/yourRows";
 import { ui } from "@/scene/ui";
 import {
+  announcementAtom,
   dealerCardsAtom,
   displayedViewAtom,
   latestBalanceCentsAtom,
@@ -107,8 +108,27 @@ function BetControl({
   );
 }
 
+/** Read out by screen readers as each event lands. */
+function Announcement() {
+  const message = useAtomValue(announcementAtom);
+  return (
+    <div role="status" aria-live="polite" className="sr-only">
+      {message}
+    </div>
+  );
+}
+
 /** The local player's view of the table as the scene shows it, drawn over the scene. */
 export function TableHud() {
+  return (
+    <ui.In>
+      <Announcement />
+      <HudPanel />
+    </ui.In>
+  );
+}
+
+function HudPanel() {
   const view = useAtomValue(displayedViewAtom);
   const you = useAtomValue(youAtom);
   const dealerCards = useAtomValue(dealerCardsAtom);
@@ -127,46 +147,44 @@ export function TableHud() {
     isTwoCardTwentyOne(dealerCards.filter((card) => card !== HIDDEN_CARD));
 
   return (
-    <ui.In>
-      <div
-        className="rounded-base bg-main shadow-base pointer-events-auto fixed
-          bottom-6 left-1/2 z-10 flex min-w-80 -translate-x-1/2 flex-col gap-3
-          border-2 border-black p-4 text-black"
-      >
-        <div className="text-lg font-bold">
-          {view.round || !view.lastRound
-            ? PHASE_LABELS[view.phase]
-            : "Round over"}
-        </div>
-        {dealerCards && dealerCards.length > 0 && (
-          <Row label="Dealer">
-            <Cards cards={dealerCards} isNatural={dealerIsNatural} />
-          </Row>
-        )}
-        {rows.map((row) => (
-          <Row key={row.key} label="You">
-            <Cards cards={row.cards} isNatural={row.isNatural} />
-            {row.betCents !== null && (
-              <span>bet {formatCredits(row.betCents)}</span>
-            )}
-            {row.result !== null && row.netCents !== null && (
-              <span className="font-bold">
-                {row.result} {formatCredits(row.netCents)}
-              </span>
-            )}
-          </Row>
-        ))}
-        {canBet && (
-          <BetControl
-            view={view}
-            creditsText={
-              creditsText ?? String(view.rules.minBetCents / CENTS_PER_CREDIT)
-            }
-            onCreditsText={setCreditsText}
-          />
-        )}
-        <ActionButtons />
+    <div
+      className="rounded-base bg-main shadow-base pointer-events-auto fixed
+        bottom-6 left-1/2 z-10 flex min-w-80 -translate-x-1/2 flex-col gap-3
+        border-2 border-black p-4 text-black"
+    >
+      <div className="text-lg font-bold">
+        {view.round || !view.lastRound
+          ? PHASE_LABELS[view.phase]
+          : "Round over"}
       </div>
-    </ui.In>
+      {dealerCards && dealerCards.length > 0 && (
+        <Row label="Dealer">
+          <Cards cards={dealerCards} isNatural={dealerIsNatural} />
+        </Row>
+      )}
+      {rows.map((row) => (
+        <Row key={row.key} label="You">
+          <Cards cards={row.cards} isNatural={row.isNatural} />
+          {row.betCents !== null && (
+            <span>bet {formatCredits(row.betCents)}</span>
+          )}
+          {row.result !== null && row.netCents !== null && (
+            <span className="font-bold">
+              {row.result} {formatCredits(row.netCents)}
+            </span>
+          )}
+        </Row>
+      ))}
+      {canBet && (
+        <BetControl
+          view={view}
+          creditsText={
+            creditsText ?? String(view.rules.minBetCents / CENTS_PER_CREDIT)
+          }
+          onCreditsText={setCreditsText}
+        />
+      )}
+      <ActionButtons />
+    </div>
   );
 }

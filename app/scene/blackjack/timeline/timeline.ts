@@ -42,7 +42,17 @@ export type InstanceFrame = {
   readonly visible: boolean;
 };
 
-export type DisplayedListener = (view: PublicView) => void;
+/** An event the scene has finished showing, with the view it left. */
+export type LandedEvent = {
+  readonly event: ClientEvent;
+  readonly view: PublicView;
+};
+
+/** Hears the displayed view each time it changes, with the events that landed to change it, in order. */
+export type DisplayedListener = (
+  view: PublicView,
+  landed: ReadonlyArray<LandedEvent>,
+) => void;
 
 /** Why the table skips its motion: a hidden tab, or a player who prefers less motion. */
 export type InstantReason = "hidden" | "reducedMotion";
@@ -86,7 +96,7 @@ type Instance = {
 };
 
 type QueuedEvent = {
-  readonly seq: number;
+  readonly event: ClientEvent;
   readonly end: number;
   view: PublicView;
 };
@@ -140,10 +150,11 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
   let displayedView: PublicView | null = null;
   const instantReasons = new Set<InstantReason>();
 
-  function notify(): void {
+  function notify(landed: ReadonlyArray<QueuedEvent> = []): void {
     if (displayedView !== null) {
+      const events = landed.map(({ event, view }) => ({ event, view }));
       for (const listener of listeners) {
-        listener(displayedView);
+        listener(displayedView, events);
       }
     }
   }
@@ -290,12 +301,12 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
       instance.layer = instance.restLayer;
       instance.visibleFrom = Number.NEGATIVE_INFINITY;
     }
-    const last = queue.at(-1);
-    queue.length = 0;
+    const landed = queue.splice(0);
     lastScheduled = null;
+    const last = landed.at(-1);
     if (last) {
       displayedView = last.view;
-      notify();
+      notify(landed);
     }
   }
 
@@ -324,7 +335,7 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
       end = Math.max(end, play(move, event, start));
     }
     lastScheduled = { start, end, isDeal: event.type === "cardDealt" };
-    queue.push({ seq: event.seq, end, view });
+    queue.push({ event, end, view });
   }
 
   function receiveUpdate(
@@ -433,13 +444,15 @@ export function createTimeline({ onWake }: { onWake: () => void }): Timeline {
       }
       freed.clear();
 
-      let landed: QueuedEvent | undefined;
+      const landed: Array<QueuedEvent> = [];
       while (queue[0] && queue[0].end <= now) {
-        landed = queue.shift();
+        landed.push(queue[0]);
+        queue.shift();
       }
-      if (landed) {
-        displayedView = landed.view;
-        notify();
+      const last = landed.at(-1);
+      if (last) {
+        displayedView = last.view;
+        notify(landed);
       }
       return (
         queue.length > 0 ||

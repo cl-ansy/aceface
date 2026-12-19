@@ -10,6 +10,7 @@ import type { Hand } from "@game/blackjack/state";
 import type { ClientCard, TableView } from "@game/blackjack/view";
 
 import type { TableConnection } from "@/connection/TableConnection";
+import { announcement } from "@/scene/blackjack/announce";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 
 /** The latest view the table sent. */
@@ -20,6 +21,9 @@ export const tableViewAtom = atom<TableView | null>(null);
  * reads this, so nothing it says gets ahead of the cards.
  */
 export const displayedViewAtom = atom<PublicView | null>(null);
+
+/** What the status region says about the events that last landed. */
+export const announcementAtom = atom("");
 
 const connectionAtom = atom<TableConnection | null>(null);
 
@@ -37,8 +41,13 @@ export function bindTableConnection(
 ): () => void {
   store.set(connectionAtom, connection);
   store.set(timelineAtom, timeline);
-  const stopDisplaying = timeline.subscribe((view) => {
+  const stopDisplaying = timeline.subscribe((view, landed) => {
     store.set(displayedViewAtom, view);
+    const seat = store.get(tableViewAtom)?.you?.seat;
+    const message = seat === undefined ? null : announcement(landed, seat);
+    if (message !== null) {
+      store.set(announcementAtom, message);
+    }
   });
   const unsubscribe = connection.subscribe((message) => {
     store.set(tableViewAtom, message.view);
