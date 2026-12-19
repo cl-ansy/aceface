@@ -16,11 +16,9 @@ import type {
 
 // Seat 3 gets 5 and 6 against a dealer 9 with 7 in the hole. A hit draws 2.
 const SHOE_TOP: Hand = ["H5", "S9", "D6", "C7", "H2"];
-// The same hand against a dealer ace, so insurance opens before the turn.
-const ACE_UP_TOP: Hand = ["H5", "SA", "D6", "C7"];
 const BET_CENTS = 1000;
-const BEFORE_TIMEOUT_MS = 15_000;
-const PAST_FIRST_DEADLINE_MS = 6000;
+// Far past any of the reducer's deadlines.
+const LONG_IDLE_MS = 10 * DEFAULT_TABLE_RULES.turnTimeoutMs;
 
 type Listener = Mock<(message: TableMessage) => void>;
 
@@ -37,11 +35,11 @@ function stackedShuffle(top: Hand): (cards: Hand) => Hand {
   };
 }
 
-async function openTable(shoeTop: Hand = SHOE_TOP): Promise<{
+async function openTable(): Promise<{
   table: TableConnection;
   listener: Listener;
 }> {
-  const table = createLocalTable({ shuffle: stackedShuffle(shoeTop) });
+  const table = createLocalTable({ shuffle: stackedShuffle(SHOE_TOP) });
   const listener: Listener = vi.fn();
   table.subscribe(listener);
   await flushMicrotasks();
@@ -88,34 +86,31 @@ describe("createLocalTable", () => {
     expect(lastMessage(listener)?.view.phase).toBe("playing");
   });
 
-  it("stands an idle turn after the turn timeout", async () => {
-    const { table, listener } = await openTable();
+  it("sets no timers", async () => {
+    const { table } = await openTable();
+
     await betAndDeal(table);
 
-    vi.advanceTimersByTime(DEFAULT_TABLE_RULES.turnTimeoutMs);
-
-    expect(eventTypes(listener)).toContain("handStood");
+    expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("settles the round once an idle turn stands", async () => {
+  it("leaves an idle turn to the player", async () => {
     const { table, listener } = await openTable();
     await betAndDeal(table);
 
-    vi.advanceTimersByTime(DEFAULT_TABLE_RULES.turnTimeoutMs);
-
-    expect(eventTypes(listener)).toContain("roundEnded");
-  });
-
-  it("doesn't let an earlier turn's timer stand the next turn", async () => {
-    const { table, listener } = await openTable();
-    await betAndDeal(table);
-    vi.advanceTimersByTime(BEFORE_TIMEOUT_MS);
-    table.send({ type: "hit" });
-    await flushMicrotasks();
-
-    vi.advanceTimersByTime(PAST_FIRST_DEADLINE_MS);
+    vi.advanceTimersByTime(LONG_IDLE_MS);
 
     expect(eventTypes(listener)).not.toContain("handStood");
+  });
+
+  it("plays a turn the player takes", async () => {
+    const { table, listener } = await openTable();
+    await betAndDeal(table);
+
+    table.send({ type: "stand" });
+    await flushMicrotasks();
+
+    expect(eventTypes(listener)).toContain("roundEnded");
   });
 
   it("sends nothing for a refused action", async () => {
@@ -125,40 +120,6 @@ describe("createLocalTable", () => {
     await flushMicrotasks();
 
     expect(listener).toHaveBeenCalledTimes(1);
-  });
-
-  it("stops its timer on close", async () => {
-    const { table } = await openTable();
-    await betAndDeal(table);
-
-    table.close();
-
-    expect(vi.getTimerCount()).toBe(0);
-  });
-
-  it("sets the next timer even when a listener throws", async () => {
-    const { table, listener } = await openTable(ACE_UP_TOP);
-    await betAndDeal(table);
-    listener.mockImplementation(() => {
-      throw new Error("listener failed");
-    });
-
-    expect(() => {
-      vi.advanceTimersByTime(DEFAULT_TABLE_RULES.insuranceWindowMs);
-    }).toThrow("listener failed");
-
-    expect(vi.getTimerCount()).toBe(1);
-  });
-
-  it("sets no timer when a listener closes the table", async () => {
-    const { table, listener } = await openTable();
-    listener.mockImplementation(() => {
-      table.close();
-    });
-
-    await betAndDeal(table);
-
-    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("sends no snapshot after close", async () => {

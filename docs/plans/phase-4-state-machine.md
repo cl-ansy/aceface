@@ -6,7 +6,7 @@ Codebase claims come from reading the repo at `389a90a`. Claims about library or
 
 ## Goal
 
-`game/blackjack/` exports a pure reducer that plays blackjack as `docs/rules.md` describes, reading every rule decision from a validated `TableRules` that's fixed in table state when the table is created. Every scenario in `docs/scenarios/` passes, once per variant. It also exports the per-viewer view and the event redactor, and neither ever carries the hole card before its reveal or the shoe order. `LocalTable` runs the reducer, shuffles, and drives the timers, and a bare HUD lets the local player bet and play rounds.
+`game/blackjack/` exports a pure reducer that plays blackjack as `docs/rules.md` describes, reading every rule decision from a validated `TableRules` that's fixed in table state when the table is created. Every scenario in `docs/scenarios/` passes, once per variant. It also exports the per-viewer view and the event redactor, and neither ever carries the hole card before its reveal or the shoe order. `LocalTable` runs the reducer and shuffles, and a bare HUD lets the local player bet and play rounds.
 
 ## Out of scope
 
@@ -138,12 +138,12 @@ One commit, so `pnpm verify` passes before and after it.
 - Delete `game/protocol.ts`. The app imports `TableView`, `ClientEvent` and `ClientCard` from `@game/blackjack/view` and `PlayerAction` from `@game/blackjack/intents`.
 - `TableConnection`'s messages carry `TableView` and `ClientEvent`. The host adds the seat, as the phase 1 plan planned.
 - `LocalTable` runs the reducer. `createLocalTable` takes options for tests: `rules`, `now` (default `Date.now`) and `shuffle` (default `shuffleCards` with `createRandomInt((array) => crypto.getRandomValues(array))`). The wrapper keeps `crypto` as `this`: Chromium throws "Illegal invocation" on an unbound `getRandomValues`, and Node 26 doesn't (**checked** in Node, not run in a browser), so no test catches it and commit 12's `pnpm dev` is the first place it would show. It creates the table, answers the first shuffle, and joins `LOCAL_SEAT` (3) with `STARTING_BALANCE_CENTS` (100,000, the old 1000 in cents). `INITIAL_VIEW` goes.
-- `send` applies the action on a microtask, as today. A rejection changes nothing and sends nothing (see Decisions). After an applied intent, it answers `pendingShuffle` until none is left, emits one `update` with the local seat's view and the redacted events, then clears its timer and sets a new one from `nextDeadline` that sends `timerExpired` with the deadline's id. `close` clears the timer.
+- `send` applies the action on a microtask, as today. A rejection changes nothing and sends nothing (see Decisions). After an applied intent, it answers `pendingShuffle` until none is left, emits one `update` with the local seat's view and the redacted events. It sets no timers (see Decisions).
 - `app/connection/randomInt.ts`: `createRandomInt(getRandomValues)` returns a `randomInt(n)` that draws a 32-bit value and redraws any value at or above the largest multiple of `n`, so there's no modulo bias.
 - `app/state/blackjackAtoms.ts`: `tableViewAtom` holds `TableView | null`, with derived atoms for the dealer's cards, each seat's hands, `you`, the legal actions and `balanceCentsAtom`. The five `player*Atom`s give way to one atom per seat number.
 - `Player.tsx` maps over the seat's hands' cards. Split hands stack in one spot until phase 6. `BlackjackGameManager` keeps rendering seats 1 to 5, the seats with positions.
 - Tests:
-  - `LocalTable.test.ts`, with `vi.useFakeTimers` and a fixed `shuffle`: the snapshot shows seat 3 with 100,000 cents, a bet deals at once since the one player has bet, an idle turn stands after `turnTimeoutMs` and the round settles, a timer from an earlier turn doesn't stand the next one, a refused action sends nothing, and `close` stops the timer. The delivery tests stay.
+  - `LocalTable.test.ts`, with `vi.useFakeTimers` and a fixed `shuffle`: the snapshot shows seat 3 with 100,000 cents, a bet deals at once since the one player has bet, no timer is set and an idle turn waits for the player, a refused action sends nothing, and `subscribe` after `close` sends no snapshot. The delivery tests stay.
   - `randomInt.test.ts`: a stubbed `getRandomValues` that returns a value in the biased tail first gets redrawn, and the second value is used. Results stay below `n`.
   - `blackjackAtoms.test.ts` and `createTableConnection.test.ts` compare against the local table's first snapshot instead of `INITIAL_VIEW`. The derived atoms are null before the snapshot, and `balanceCentsAtom` and the actions come from `you`.
 - The H and S buttons still send `hit` and `stand`. A round can't start until commit 12 adds a bet control, so `pnpm dev` shows an empty table for this one commit.
@@ -155,7 +155,7 @@ One commit, so `pnpm verify` passes before and after it.
 - `app/lib/currency.ts`: `CURRENCY_NAME` (`"credits"`, a placeholder until phase 8 names the currency) and `formatCredits(cents)`, which gives `1,000.00 credits`: always two decimals, with `en-US` grouping so the output doesn't depend on the browser's locale. The HUD writes every amount through it, and nothing in the UI shows `$` or says dollars (see Decisions).
 - `PlayerUI.tsx` becomes `TableHud.tsx`, rendered through `ui.In`: the phase, the dealer's cards and total (`"hidden"` shown as `?`), your hands with totals, bets and results, a bet amount that starts at the minimum and is clamped to the limits and your balance, and one button per legal action except `leave`, since `LocalTable` has no way to seat the player again until phase 7's lobby. Between rounds it shows the last round's results from `lastRound`. `actions/Hit.tsx` and `actions/Stand.tsx` become one `actions/ActionButtons.tsx`.
 - Tests: the bet amount's clamping, as a pure function next to the HUD, and `formatCredits` for 750 (`7.50 credits`), 100,000 (`1,000.00 credits`), 0 and a negative net. No component tests, since Vitest runs in Node (phase 1).
-- Verify: `pnpm verify`, then `pnpm dev`. Bet 10 credits and play to settlement, and the badge changes by the result. Leave a turn alone for 20 seconds and the hand stands. Hit, stand, double and split each show only when legal. Reload until an ace comes up to see the insurance buttons.
+- Verify: `pnpm verify`, then `pnpm dev`. Bet 10 credits and play to settlement, and the badge changes by the result. Leave a turn alone past 20 seconds and it still waits. Hit, stand, double and split each show only when legal. Reload until an ace comes up to see the insurance buttons.
 
 ### Commit 13: Docs
 
@@ -255,30 +255,30 @@ Every event carries `seq` and the fields below. A client rebuilds what it shows 
 
 The roadmap's phase 4 section shrinks to one box when this plan lands. This maps what it listed to commits.
 
-| Roadmap item                                                    | Commit               |
-| --------------------------------------------------------------- | -------------------- |
-| `TableRules` config with per-table overrides, fixed in state    | 2, 3                 |
-| Reducer contract, pure                                          | 3                    |
-| Events with a sequence number                                   | 3                    |
-| Randomness from the host, passed in as an intent                | 4 (shuffle), 11      |
-| Time from the host: `timerExpired` intents and `nextDeadline`   | 4, 11 (`setTimeout`) |
-| Redaction: view and event redactor per viewer, hidden hole card | 10                   |
-| `CardName` from `SUITS`/`RANKS` `as const`                      | 1                    |
-| `Hand` becomes `readonly CardName[]`                            | 3, 11                |
-| Join table                                                      | 4                    |
-| Create and shuffle the shoe                                     | 4, 9                 |
-| Place a wager                                                   | 4                    |
-| Deal the round                                                  | 5                    |
-| Dealer peek on ace and ten-value upcards                        | 5                    |
-| Insurance and even money                                        | 6                    |
-| Surrender                                                       | 7                    |
-| Hit, stand                                                      | 5                    |
-| Split                                                           | 8                    |
-| Double                                                          | 7                    |
-| Dealer plays out to 17                                          | 5                    |
-| Calculate winnings                                              | 5 to 8               |
-| Start a new round                                               | 5                    |
-| Tests from the phase 3 scenarios                                | 3 to 9               |
+| Roadmap item                                                    | Commit          |
+| --------------------------------------------------------------- | --------------- |
+| `TableRules` config with per-table overrides, fixed in state    | 2, 3            |
+| Reducer contract, pure                                          | 3               |
+| Events with a sequence number                                   | 3               |
+| Randomness from the host, passed in as an intent                | 4 (shuffle), 11 |
+| Time from the host: `timerExpired` intents and `nextDeadline`   | 4               |
+| Redaction: view and event redactor per viewer, hidden hole card | 10              |
+| `CardName` from `SUITS`/`RANKS` `as const`                      | 1               |
+| `Hand` becomes `readonly CardName[]`                            | 3, 11           |
+| Join table                                                      | 4               |
+| Create and shuffle the shoe                                     | 4, 9            |
+| Place a wager                                                   | 4               |
+| Deal the round                                                  | 5               |
+| Dealer peek on ace and ten-value upcards                        | 5               |
+| Insurance and even money                                        | 6               |
+| Surrender                                                       | 7               |
+| Hit, stand                                                      | 5               |
+| Split                                                           | 8               |
+| Double                                                          | 7               |
+| Dealer plays out to 17                                          | 5               |
+| Calculate winnings                                              | 5 to 8          |
+| Start a new round                                               | 5               |
+| Tests from the phase 3 scenarios                                | 3 to 9          |
 
 ## Decisions
 
@@ -292,7 +292,8 @@ The roadmap's phase 4 section shrinks to one box when this plan lands. This maps
 - **The last round stays in state until the next bets lock.** The call that settles a round also ends it, so without this the update that settles has `round: null` and a client never sees the result, or even the cards of a dealt blackjack. `lastRound` holds the `roundEnded` summary, the view carries it, and a snapshot alone can draw the results, so a reload or a phase 7 player who joins between rounds sees them too.
 - **The event redactor has no viewer.** No phase 4 event is private to one seat. Insurance offers and every hand are public at a real table. Spectators and seats get the same events, and only the view's `you` depends on the viewer.
 - **`game/protocol.ts` goes.** Its placeholder intent and event types go in commit 3, and its view types in commit 11. The view types live in `game/blackjack/view.ts` next to the functions that build them, and the actions in `game/blackjack/intents.ts`. Phase 7's wire messages can add a file when they exist.
-- **`LocalTable` drops rejections.** The HUD shows only legal actions, so a refusal means a race, such as a click as a timer fires. Phase 7 needs a rejection message for real clients and decides its shape then, along with whether `TableMessage` grows a third kind.
+- **`LocalTable` sets no timers.** Timers keep one slow player from holding up the rest of the table, and the local table only ever has one player, so a timeout there is only a penalty. The reducer still sets `nextDeadline`, and phase 7's Durable Object runs it for shared tables. When it does, the view gains the open deadline and the HUD a countdown. The view carries it, not only the events, so a player who joins mid-turn sees the clock.
+- **`LocalTable` drops rejections.** The HUD shows only legal actions, so a refusal means a race, such as a double click. Phase 7 needs a rejection message for real clients and decides its shape then, along with whether `TableMessage` grows a third kind.
 - **The balance moves into table state.** The phase 1 plan left this to phase 4. Scenarios settle to seat balances, so the reducer holds them. `LocalTable` seats the local player with the old starting amount, and `wallet.ts` goes. A local player who runs out reloads the page, until phase 7's starting-balance policy.
 - **zod for rules and scenarios.** zod 3 is already a dependency through the forms. The scenario schema reuses the plain rules object with `.partial()`, so a fixture can't set a rule out of range. Card names validate through `isCardName`, since `DECK` isn't a literal tuple `z.enum` can take (**unchecked** whether a typed `as const` tuple from `flatMap` is possible without a cast).
 - **Blackjack lives in `game/blackjack/`.** AceFace may add other games later. Cards, `isCardName` and `shuffleCards` work for any card game, so they stay at `game/`, and everything that knows blackjack's rules goes under `game/blackjack/`. There's no shared game interface: a second game decides what's common once it exists. Doing the split now is a path in this plan, and later it's a move across `game/`, `app/` and the tests.
@@ -319,7 +320,7 @@ The roadmap's phase 4 section shrinks to one box when this plan lands. This maps
 - Seats are the actor in phase 4. Phase 7 maps a user to a seat in the Worker, turns a sit request into a `join`, and decides one user in two seats.
 - `seatLeft.balanceCents` and the `creditCents` of later settlements are what the dealer writes to D1 for a player who already left. The ledger key (table id, round id, user id, kind) needs a round id. Add one to `Round` then if the summary doesn't already have one. The table id keeps the ledger working for games other than blackjack.
 - `TableState` is plain JSON, so the Durable Object stores it as is.
-- The Durable Object's loop is `LocalTable`'s: reduce, answer `pendingShuffle`, broadcast each viewer's view and the redacted events, then `setAlarm` from `nextDeadline`.
+- The Durable Object's loop is `LocalTable`'s plus the timers it leaves out: reduce, answer `pendingShuffle`, `setAlarm` from `nextDeadline`, then broadcast each viewer's view and the redacted events. The alarm goes before the broadcast, so a broadcast that throws can't leave the table with nothing to move it on.
 
 ## Done when
 

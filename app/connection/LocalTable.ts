@@ -42,14 +42,18 @@ function hostApply(state: TableState, intent: TableIntent, now: number) {
   return result;
 }
 
-/** Runs the reducer in the browser, as phase 7's Durable Object will on the server. */
+/**
+ * Runs the reducer in the browser, as phase 7's Durable Object will on the
+ * server. It sets no timers: they keep a slow player from holding up the
+ * others, and this table only ever has the local player, so the reducer's
+ * deadlines go unused here.
+ */
 export function createLocalTable({
   rules = {},
   now = Date.now,
   shuffle = cryptoShuffle,
 }: LocalTableOptions = {}): TableConnection {
   let state = createTable(createTableRules(rules));
-  let timer: ReturnType<typeof setTimeout> | null = null;
   let isClosed = false;
   const listeners = new Set<TableListener>();
 
@@ -72,28 +76,6 @@ export function createLocalTable({
     }
   }
 
-  function clearTimer(): void {
-    if (timer !== null) {
-      clearTimeout(timer);
-      timer = null;
-    }
-  }
-
-  function scheduleTimer(): void {
-    clearTimer();
-    const deadline = state.nextDeadline;
-    if (deadline === null || isClosed) {
-      return;
-    }
-    timer = setTimeout(
-      () => {
-        timer = null;
-        run({ type: "timerExpired", deadlineId: deadline.id });
-      },
-      Math.max(0, deadline.at - now()),
-    );
-  }
-
   /** A refused intent changes nothing and sends nothing. */
   function run(intent: TableIntent): void {
     if (isClosed) {
@@ -106,9 +88,6 @@ export function createLocalTable({
     state = result.state;
     const events = [...result.events];
     settleShuffles(events);
-    // Before the broadcast, so a listener that throws can't leave the
-    // table with no timer to move it on.
-    scheduleTimer();
     broadcast({
       kind: "update",
       view: viewFor(state, LOCAL_SEAT),
@@ -145,7 +124,6 @@ export function createLocalTable({
     },
     close() {
       isClosed = true;
-      clearTimer();
       listeners.clear();
     },
   };
