@@ -2,6 +2,7 @@ import TopBar from "@/components/TopBar";
 import Canvas from "@/scene/Canvas";
 import TableScene from "@/scene/common/scenes/TableScene";
 import BlackjackScene from "@/scene/blackjack/BlackjackScene";
+import RulesPlacard from "@/scene/blackjack/RulesPlacard";
 import { ui } from "@/scene/ui";
 
 /**
@@ -21,6 +22,7 @@ export default function Blackjack() {
       >
         <TopBar />
         <div className="relative flex-1">
+          <RulesPlacard />
           <ui.Out />
         </div>
       </div>

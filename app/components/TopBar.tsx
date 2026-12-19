@@ -1,6 +1,7 @@
 import { useAtomValue } from "jotai";
 
 import { CURRENCY_NAME, formatAmount } from "@/lib/currency";
+import RulesDialog from "@/scene/blackjack/RulesDialog";
 import { balanceCentsAtom } from "@/state/blackjackAtoms";
 
 function Wallet() {
@@ -36,6 +37,7 @@ export default function TopBar() {
     >
       <span className="text-xl font-bold">AceFace</span>
       <div className="ml-auto flex items-center gap-2">
+        <RulesDialog />
         <Wallet />
       </div>
     </header>

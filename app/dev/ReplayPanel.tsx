@@ -87,7 +87,7 @@ export default function ReplayPanel({
   return (
     <div
       className="rounded-panel border-panel bg-surface shadow-panel fixed top-20
-        left-4 z-20 flex w-80 flex-col gap-3 p-4 text-sm"
+        right-4 z-20 flex w-80 flex-col gap-3 p-4 text-sm"
     >
       <div className="font-bold">Replay</div>
       <select
