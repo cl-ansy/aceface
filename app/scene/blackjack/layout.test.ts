@@ -13,6 +13,7 @@ import {
   CHIP_DIAMETER,
   CHIP_THICKNESS,
   MAX_CHIPS_PER_STACK,
+  MAX_PURSE_COLUMN,
 } from "@/scene/blackjack/chips";
 import type { CardKey, PieceTarget } from "@/scene/blackjack/layout";
 import {
@@ -121,8 +122,12 @@ function chipStacks(view: PublicView): ReadonlyArray<Rect> {
  * Every seat with a five-card hand, doubled and insured: each kind of stack
  * at once beside every seat's cards.
  */
+// 30 fifties in two columns, then a 25, two 10s, a 5 and four 1s: six
+// columns, as wide as a purse gets under MAX_PURSE_CHIPS.
+const WIDEST_PURSE_CENTS = 155_400;
+
 function fullTable(): PublicView {
-  return viewWith({
+  const view = viewWith({
     hands: SEAT_NUMBERS.map((seat) => ({
       ...hand(seat - 1, seat, FIVE_CARDS),
       doubled: true,
@@ -135,6 +140,15 @@ function fullTable(): PublicView {
       answer: "taken",
     })),
   });
+  return {
+    ...view,
+    seats: Object.fromEntries(
+      SEAT_NUMBERS.map((seat) => [
+        seat,
+        { balanceCents: WIDEST_PURSE_CENTS, betCents: null, satOut: false },
+      ]),
+    ),
+  };
 }
 
 /** The top-left corner index, at the card's far left as its player sees it. */
@@ -377,5 +391,43 @@ describe("trayPose", () => {
     );
 
     expect(overflowing).toEqual([]);
+  });
+});
+
+describe("the purse", () => {
+  it("stacks no column past MAX_PURSE_COLUMN", () => {
+    const layout = chipLayout(fullTable());
+    const columns = Map.groupBy(
+      [...layout].filter(([key]) => key.startsWith("purse:3:")),
+      ([, { pose }]) => `${pose.x.toFixed(6)},${pose.z.toFixed(6)}`,
+    );
+
+    expect(
+      [...columns.values()].every((chips) => chips.length <= MAX_PURSE_COLUMN),
+    ).toBe(true);
+  });
+
+  it("puts the largest denomination on the player's left", () => {
+    const layout = chipLayout(fullTable());
+    const fifty = layout.get("purse:3:50:0")?.pose;
+    const one = layout.get("purse:3:1:0")?.pose;
+
+    // Seat 3's player faces the dealer, so their left is toward seat 4.
+    expect((fifty?.x ?? 0) < (one?.x ?? 0)).toBe(true);
+  });
+
+  it("has no chips for a seat with no balance", () => {
+    const view = fullTable();
+    const broke = {
+      ...view,
+      seats: {
+        ...view.seats,
+        3: { balanceCents: 0, betCents: null, satOut: false },
+      },
+    };
+
+    expect(
+      [...chipLayout(broke).keys()].some((key) => key.startsWith("purse:3:")),
+    ).toBe(false);
   });
 });

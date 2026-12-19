@@ -18,6 +18,8 @@ import {
   CHIP_THICKNESS,
   chipLayerIndex,
   chipStack,
+  MAX_PURSE_COLUMN,
+  purseRuns,
 } from "@/scene/blackjack/chips";
 import type { ChipDenomination } from "@/scene/blackjack/chips";
 import { FACE_DOWN_ROLL, FACE_UP_ROLL } from "@/scene/blackjack/pose";
@@ -36,7 +38,9 @@ export type CardKey = `dealer:${number}` | `hand:${number}:${number}` | "shoe";
  * the same as its first hand's after bets lock), or in its insurance stack.
  */
 export type ChipKey =
-  `stack:${number}:${number}:${number}` | `insurance:${number}:${number}`;
+  | `stack:${number}:${number}:${number}`
+  | `insurance:${number}:${number}`
+  | `purse:${number}:${number}:${number}`;
 export type PieceKey = CardKey | ChipKey;
 export type Piece = "card" | "chip";
 
@@ -73,8 +77,10 @@ const DOUBLE_LOCAL_X = CHIP_DIAMETER + CHIP_GAP;
 export const PAYOUT_LOCAL_X = -(CHIP_DIAMETER + CHIP_GAP);
 /** On the insurance line, between the box and the dealer. */
 const INSURANCE_LOCAL_Z = -1.15;
-/** How far from the box toward its cup holder a seat's chips come from. */
-const RAIL_SHARE = 0.7;
+/** How far from the box toward its cup holder a seat's purse sits. */
+const PURSE_SHARE = 0.7;
+/** Between two of a purse's columns. */
+const PURSE_COLUMN_GAP = 0.02;
 /**
  * What stands in each of the rack's troughs, from -x to +x: a decorative
  * float, since the game has no house bank to draw. Each run starts at the
@@ -140,9 +146,27 @@ export function insuranceChipKey(seat: SeatNumber, index: number): ChipKey {
 }
 
 export function pieceOf(key: PieceKey): Piece {
-  return key.startsWith("stack:") || key.startsWith("insurance:")
+  return key.startsWith("stack:") ||
+    key.startsWith("insurance:") ||
+    key.startsWith("purse:")
     ? "chip"
     : "card";
+}
+
+/**
+ * A chip of a seat's purse: the `index`th of its chips of this denomination,
+ * counted from the bottom of their first column.
+ */
+export function purseChipKey(
+  seat: SeatNumber,
+  denomination: ChipDenomination,
+  index: number,
+): ChipKey {
+  return `purse:${seat}:${denomination}:${index}`;
+}
+
+export function isPurseKey(key: PieceKey): boolean {
+  return key.startsWith("purse:");
 }
 
 /** The seat a chip belongs to. */
@@ -159,23 +183,23 @@ export function stackPose(base: Pose, index: number): Pose {
   return { ...base, y: CHIP_REST_Y + index * CHIP_THICKNESS };
 }
 
-/** A chip at the seat's rail, where its chips come from and go back to. */
-export function railPose(seat: SeatNumber, index: number): Pose {
+/** The seat's purse, facing its player like the box: +x to the player's right. */
+function purseFrame(seat: SeatNumber): Placement {
   const box = BETTING_BOXES[seat - 1];
   const cupHolder = CUP_HOLDERS[seat - 1];
   if (box === undefined || cupHolder === undefined) {
-    throw new Error(`No rail for seat ${seat}`);
+    throw new Error(`No purse for seat ${seat}`);
   }
-  return stackPose(
-    {
-      x: box.x + (cupHolder.x - box.x) * RAIL_SHARE,
-      y: CHIP_REST_Y,
-      z: box.z + (cupHolder.z - box.z) * RAIL_SHARE,
-      yaw: boxPlacement(box).rotationY,
-      roll: FACE_UP_ROLL,
-    },
-    index,
-  );
+  return {
+    x: box.x + (cupHolder.x - box.x) * PURSE_SHARE,
+    z: box.z + (cupHolder.z - box.z) * PURSE_SHARE,
+    rotationY: boxPlacement(box).rotationY,
+  };
+}
+
+/** Where a seat's chips leave its purse for the felt and come back to join it. */
+export function pursePose(seat: SeatNumber, index: number): Pose {
+  return stackPose(inFrame(purseFrame(seat), 0, 0), index);
 }
 
 /**
@@ -378,14 +402,52 @@ function addStack(
 }
 
 /**
- * Where every wagered chip rests for this view: each seat's bet while
- * betting, then a stack per unsettled hand (two if it doubled) and each
- * taken insurance until the round ends. The balance stays in the HUD.
+ * A seat's balance as columns of chips in a row across its purse, largest
+ * denomination on the player's left, each column up to MAX_PURSE_COLUMN.
+ */
+function addPurse(
+  targets: Map<ChipKey, PieceTarget>,
+  seat: SeatNumber,
+  balanceCents: number,
+): void {
+  const columns = purseRuns(balanceCents).flatMap(({ denomination, chips }) =>
+    Array.from(
+      { length: Math.ceil(chips / MAX_PURSE_COLUMN) },
+      (_, column) => ({
+        denomination,
+        first: column * MAX_PURSE_COLUMN,
+        chips: Math.min(MAX_PURSE_COLUMN, chips - column * MAX_PURSE_COLUMN),
+      }),
+    ),
+  );
+  const pitch = CHIP_DIAMETER + PURSE_COLUMN_GAP;
+  const frame = purseFrame(seat);
+  columns.forEach(({ denomination, first, chips }, place) => {
+    const base = inFrame(frame, (place - (columns.length - 1) / 2) * pitch, 0);
+    for (let height = 0; height < chips; height++) {
+      targets.set(purseChipKey(seat, denomination, first + height), {
+        pose: stackPose(base, height),
+        layer: chipLayerIndex(denomination),
+      });
+    }
+  });
+}
+
+/**
+ * Where every chip on the felt rests for this view: each seat's balance as
+ * its purse, its bet while betting, then a stack per unsettled hand (two if
+ * it doubled) and each taken insurance until the round ends.
  */
 export function chipLayout(
   view: PublicView,
 ): ReadonlyMap<ChipKey, PieceTarget> {
   const targets = new Map<ChipKey, PieceTarget>();
+  for (const seat of SEAT_NUMBERS) {
+    const balanceCents = view.seats[seat]?.balanceCents;
+    if (balanceCents !== undefined) {
+      addPurse(targets, seat, balanceCents);
+    }
+  }
   if (view.round === null) {
     for (const seat of SEAT_NUMBERS) {
       const betCents = view.seats[seat]?.betCents;

@@ -5,6 +5,8 @@ import {
   chipMeshName,
   chipStack,
   MAX_CHIPS_PER_STACK,
+  MAX_PURSE_CHIPS,
+  purseRuns,
 } from "@/scene/blackjack/chips";
 import { CHIP_MESHES } from "@/scene/common/meshes/gltf/tableModel";
 
@@ -27,5 +29,25 @@ describe("chipMeshName", () => {
     expect(CHIP_DENOMINATIONS.map(chipMeshName).toSorted()).toEqual(
       CHIP_MESHES.toSorted(),
     );
+  });
+});
+
+describe("purseRuns", () => {
+  it("breaks the credits largest first", () => {
+    expect(purseRuns(98_800)).toEqual([
+      { denomination: 50, chips: 19 },
+      { denomination: 25, chips: 1 },
+      { denomination: 10, chips: 1 },
+      { denomination: 1, chips: 3 },
+    ]);
+  });
+
+  it("stops at the most chips a purse shows", () => {
+    const chips = purseRuns(100_000_000).reduce(
+      (total, run) => total + run.chips,
+      0,
+    );
+
+    expect(chips).toBe(MAX_PURSE_CHIPS);
   });
 });

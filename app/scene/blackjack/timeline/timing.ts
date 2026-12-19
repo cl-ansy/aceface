@@ -18,9 +18,9 @@ export const FLIP_LIFT_MS = 120;
 export const FLIP_SETTLE_MS = 150;
 /** The pause on dealerPeeked. */
 export const PEEK_HOLD_MS = 500;
-/** Any chip move: in from the rail, back to it, or to the tray. */
+/** Any chip move: out of the purse, back to it, or into the rack. */
 export const CHIP_MS = 350;
-/** A payout waits beside its bet before both go back to the rail. */
+/** A payout waits beside its bet before both go back to the purse. */
 export const PAYOUT_HOLD_MS = 400;
 /** Between two hands' settlements, in play order. */
 export const SETTLE_STAGGER_MS = 300;

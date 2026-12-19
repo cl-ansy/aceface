@@ -16,6 +16,10 @@ export const CHIP_GAP = 0.05;
 
 /** A stack shows at most this many chips. The HUD shows the exact amount. */
 export const MAX_CHIPS_PER_STACK = 15;
+/** A purse column holds at most this many chips before another starts. */
+export const MAX_PURSE_COLUMN = 20;
+/** A purse shows at most this many chips. The HUD shows the exact balance. */
+export const MAX_PURSE_CHIPS = 40;
 
 const MAX_HANDS_PER_SEAT = Math.max(
   ...tableRulesSchema.shape.maxSplitHands.options.map((option) => option.value),
@@ -23,7 +27,11 @@ const MAX_HANDS_PER_SEAT = Math.max(
 // Each hand has its bet, a double and a payout, and a seat has an insurance
 // stack. Twice that covers stacks still leaving while the next ones arrive.
 const STACKS_PER_SEAT = 2 * (MAX_HANDS_PER_SEAT * 3 + 1);
-export const CHIP_CAPACITY = SEAT_COUNT * STACKS_PER_SEAT * MAX_CHIPS_PER_STACK;
+// A purse changing holds its old chips and its new ones for a moment.
+const PURSES_PER_SEAT = 2;
+export const CHIP_CAPACITY =
+  SEAT_COUNT *
+  (STACKS_PER_SEAT * MAX_CHIPS_PER_STACK + PURSES_PER_SEAT * MAX_PURSE_CHIPS);
 
 /** The node name of a denomination's chip in Blackjack.glb. */
 export function chipMeshName(denomination: ChipDenomination): string {
@@ -60,4 +68,29 @@ export function chipDenomination(layer: number): ChipDenomination {
 /** A chip's layer: which instanced mesh draws it. */
 export function chipLayerIndex(denomination: ChipDenomination): number {
   return CHIP_DENOMINATIONS.indexOf(denomination);
+}
+
+/** How many chips of one denomination a purse holds. */
+export type PurseRun = {
+  readonly denomination: ChipDenomination;
+  readonly chips: number;
+};
+
+/**
+ * A balance's chips by denomination, largest first: its whole credits broken
+ * greedily, up to MAX_PURSE_CHIPS. A fraction of a credit draws no chip.
+ */
+export function purseRuns(balanceCents: number): ReadonlyArray<PurseRun> {
+  let credits = Math.floor(balanceCents / CENTS_PER_CREDIT);
+  let room = MAX_PURSE_CHIPS;
+  const runs: Array<PurseRun> = [];
+  for (const denomination of CHIP_DENOMINATIONS) {
+    const chips = Math.min(Math.floor(credits / denomination), room);
+    if (chips > 0) {
+      runs.push({ denomination, chips });
+      credits -= chips * denomination;
+      room -= chips;
+    }
+  }
+  return runs;
 }

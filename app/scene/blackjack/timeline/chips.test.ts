@@ -22,10 +22,13 @@ const OTHER_SEAT = 4;
 const LATER_MS = 60_000;
 const STEP_MS = 10;
 const BET_CENTS = 1200;
+const FIFTY_CREDITS_CENTS = 5000;
 // 10-6 against the dealer's 7 up and 8 in the hole, then a king.
 const TEN_SIX_SHOE: Hand = ["ST", "D7", "H6", "C8", "SK"];
 // 10-6 against an ace up, with an 8 in the hole.
 const ACE_UP_SHOE: Hand = ["ST", "HA", "H6", "C8"];
+// 10-7 against the dealer's 10 up and 7 in the hole: a push on a stand.
+const PUSH_SHOE: Hand = ["ST", "DT", "H7", "C7"];
 
 function chipKeys(message: TableMessage): ReadonlyArray<string> {
   return [...chipLayout(publicView(message.view)).keys()];
@@ -36,22 +39,47 @@ function dealt(shoe: Hand) {
   const table = messageTable([SEAT], shoe);
   const timeline = createTimeline({ onWake: () => undefined });
   timeline.receive(table.snapshot(), 0);
-  timeline.receive(table.act({ type: "bet", amountCents: BET_CENTS }), 0);
+  const bet = table.act({ type: "bet", amountCents: BET_CENTS });
+  timeline.receive(bet, 0);
   timeline.advance(LATER_MS);
-  return { table, timeline };
+  return { table, timeline, bet };
 }
 
-/** Every chip frame from `from` to `to`, in order, a step apart. */
+/** The slots the timeline gives the purse chips of a message's view. */
+function purseSlots(
+  timeline: Timeline,
+  message: TableMessage,
+): ReadonlySet<number | undefined> {
+  return new Set(
+    [...chipLayout(publicView(message.view)).keys()].flatMap((key) =>
+      key.startsWith("purse:") ? [timeline.frameFor(key)?.slot] : [],
+    ),
+  );
+}
+
+/** The stack chips' slots for SEAT's first hand. */
+function stackSlots(timeline: Timeline): ReadonlySet<number | undefined> {
+  return new Set(
+    chipStack(BET_CENTS).map(
+      (_, index) => timeline.frameFor(`stack:${SEAT}:0:${index}`)?.slot,
+    ),
+  );
+}
+
+/** Every chip frame from `from` to `to`, in order, a step apart, leaving out the `skipped` slots. */
 function chipFrames(
   timeline: Timeline,
   from: number,
   to: number,
+  skipped: ReadonlySet<number | undefined> = new Set(),
 ): ReadonlyArray<ReadonlyArray<InstanceFrame>> {
   const steps: Array<ReadonlyArray<InstanceFrame>> = [];
   for (let now = from; now <= to; now += STEP_MS) {
     timeline.advance(now);
     steps.push(
-      timeline.changedInstances().filter(({ piece }) => piece === "chip"),
+      timeline
+        .changedInstances()
+        .filter(({ piece, slot }) => piece === "chip" && !skipped.has(slot)),
     );
   }
   return steps;
@@ -79,9 +107,11 @@ describe("chipLayout", () => {
 
     const locked = chipLayout(publicView(table.bet(OTHER_SEAT).view));
 
-    expect([...locked].filter(([key]) => betting.has(key))).toEqual([
-      ...betting,
-    ]);
+    const stacks = (layout: typeof betting) =>
+      [...layout].filter(([key]) => key.startsWith("stack:"));
+    expect(stacks(locked).filter(([key]) => betting.has(key))).toEqual(
+      stacks(betting),
+    );
   });
 
   it("adds an insurance stack once insurance is taken", () => {
@@ -122,37 +152,47 @@ describe("chips through the timeline", () => {
 
   it("frees a lost hand's chip slots once they reach the tray", () => {
     const { table, timeline } = dealt(TEN_SIX_SHOE);
+    const slots = stackSlots(timeline);
 
     timeline.receive(table.act({ type: "hit" }), LATER_MS);
-    timeline.advance(LATER_MS * 2);
+    const lastFrames = new Map(
+      chipFrames(timeline, LATER_MS, LATER_MS * 2)
+        .flat()
+        .filter(({ slot }) => slots.has(slot))
+        .map((frame) => [frame.slot, frame.visible]),
+    );
 
-    expect(timeline.slotCount("chip")).toBe(0);
+    expect([...lastFrames.values()]).toEqual([...slots].map(() => false));
   });
 
   it("pays a won hand a stack worth its net beside the bet", () => {
-    const { table, timeline } = dealt(TEN_SIX_SHOE);
+    const { table, timeline, bet: betMessage } = dealt(TEN_SIX_SHOE);
     const bet = chipStack(BET_CENTS);
+    const before = purseSlots(timeline, betMessage);
 
-    timeline.receive(table.act({ type: "stand" }), LATER_MS);
-    const steps = chipFrames(timeline, LATER_MS, LATER_MS * 2);
+    const stand = table.act({ type: "stand" });
+    timeline.receive(stand, LATER_MS);
+    const purse = new Set([...before, ...purseSlots(timeline, stand)]);
+    const steps = chipFrames(timeline, LATER_MS, LATER_MS * 2, purse);
 
     // An even-money win pays the bet again.
     expect(mostChipsShown(steps)).toBe(bet.length * 2);
   });
 
   it("pays in the net's denominations", () => {
-    const { table, timeline } = dealt(TEN_SIX_SHOE);
-    const betSlots = new Set(
-      [0, 1, 2].map(
-        (index) => timeline.frameFor(`stack:${SEAT}:0:${index}`)?.slot,
-      ),
-    );
+    const { table, timeline, bet } = dealt(TEN_SIX_SHOE);
+    const before = new Set([
+      ...stackSlots(timeline),
+      ...purseSlots(timeline, bet),
+    ]);
 
-    timeline.receive(table.act({ type: "stand" }), LATER_MS);
+    const stand = table.act({ type: "stand" });
+    timeline.receive(stand, LATER_MS);
+    const skipped = new Set([...before, ...purseSlots(timeline, stand)]);
     const payoutLayers = new Set(
-      chipFrames(timeline, LATER_MS, LATER_MS * 2)
+      chipFrames(timeline, LATER_MS, LATER_MS * 2, skipped)
         .flat()
-        .filter((frame) => frame.visible && !betSlots.has(frame.slot))
+        .filter((frame) => frame.visible)
         .map((frame) => frame.layer),
     );
 
@@ -161,7 +201,7 @@ describe("chips through the timeline", () => {
     );
   });
 
-  it("brings a bet's chips in from the rail before the deal", () => {
+  it("brings a bet's chips in from the purse before the deal", () => {
     const table = messageTable([SEAT], TEN_SIX_SHOE);
     const timeline = createTimeline({ onWake: () => undefined });
     timeline.receive(table.snapshot(), 0);
@@ -173,5 +213,92 @@ describe("chips through the timeline", () => {
     expect(timeline.frameFor(`stack:${SEAT}:0:0`)?.pose).not.toEqual(
       chipLayout(publicView(bet.view)).get(`stack:${SEAT}:0:0`)?.pose,
     );
+  });
+});
+
+describe("the purse through the timeline", () => {
+  it("takes a bet off the top of the purse", () => {
+    const table = messageTable([SEAT], TEN_SIX_SHOE);
+    const before = chipKeys(table.snapshot());
+
+    const after = new Set(
+      chipKeys(table.act({ type: "bet", amountCents: FIFTY_CREDITS_CENTS })),
+    );
+
+    expect(
+      before.filter((key) => key.startsWith("purse:") && !after.has(key)),
+    ).toEqual([`purse:${SEAT}:50:19`]);
+  });
+
+  it("takes a bet's chips off the top of the purse", () => {
+    const table = messageTable([SEAT], TEN_SIX_SHOE);
+    const timeline = createTimeline({ onWake: () => undefined });
+    const snapshot = table.snapshot();
+    timeline.receive(snapshot, 0);
+    const top = chipLayout(publicView(snapshot.view)).get(
+      `purse:${SEAT}:50:19`,
+    );
+
+    timeline.receive(
+      table.act({ type: "bet", amountCents: FIFTY_CREDITS_CENTS }),
+      0,
+    );
+    timeline.advance(0);
+
+    expect(timeline.frameFor(`stack:${SEAT}:0:0`)?.pose).toEqual(top?.pose);
+  });
+
+  it("puts a pushed bet back on top of its column", () => {
+    const table = messageTable([SEAT], PUSH_SHOE);
+    const timeline = createTimeline({ onWake: () => undefined });
+    timeline.receive(table.snapshot(), 0);
+    timeline.receive(
+      table.act({ type: "bet", amountCents: FIFTY_CREDITS_CENTS }),
+      0,
+    );
+    timeline.advance(LATER_MS);
+    const slot = timeline.frameFor(`stack:${SEAT}:0:0`)?.slot;
+
+    const stand = table.act({ type: "stand" });
+    timeline.receive(stand, LATER_MS);
+    const lastShown = chipFrames(timeline, LATER_MS, LATER_MS * 2)
+      .flat()
+      .filter((frame) => frame.slot === slot && frame.visible)
+      .at(-1)?.pose;
+
+    // The slot frees as the chip arrives, so its last frame is a step short.
+    const top = chipLayout(publicView(stand.view)).get(`purse:${SEAT}:50:19`);
+    expect(
+      Math.hypot(
+        (lastShown?.x ?? 0) - (top?.pose.x ?? 0),
+        (lastShown?.y ?? 0) - (top?.pose.y ?? 0),
+        (lastShown?.z ?? 0) - (top?.pose.z ?? 0),
+      ),
+    ).toBeLessThan(0.01);
+  });
+
+  it("adds a win to the purse only once its chips are back", () => {
+    const { table, timeline, bet } = dealt(TEN_SIX_SHOE);
+    const stacks = stackSlots(timeline);
+    const before = purseSlots(timeline, bet);
+
+    const stand = table.act({ type: "stand" });
+    timeline.receive(stand, LATER_MS);
+    const added = new Set(
+      [...purseSlots(timeline, stand)].filter((slot) => !before.has(slot)),
+    );
+    const visible = new Map<number, boolean>();
+    const shown = (slots: ReadonlySet<number | undefined>) =>
+      [...slots].some((slot) => slot !== undefined && visible.get(slot));
+    const overlapping = chipFrames(timeline, LATER_MS, LATER_MS * 2).filter(
+      (frames) => {
+        for (const frame of frames) {
+          visible.set(frame.slot, frame.visible);
+        }
+        return shown(stacks) && shown(added);
+      },
+    );
+
+    expect([added.size > 0, overlapping.length]).toEqual([true, 0]);
   });
 });
