@@ -3,8 +3,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 
 import { isTwoCardTwentyOne } from "@game/blackjack/hand";
 import { CENTS_PER_CREDIT } from "@game/blackjack/rules";
-import type { SeatNumber } from "@game/blackjack/rules";
-import type { HandResult, Phase } from "@game/blackjack/state";
+import type { Phase } from "@game/blackjack/state";
 import { HIDDEN_CARD } from "@game/blackjack/view";
 import type { ClientCard, TableView } from "@game/blackjack/view";
 
@@ -15,6 +14,7 @@ import { ui } from "@/scene/blackjack/Blackjack";
 import { ActionButtons } from "@/scene/blackjack/actions/ActionButtons";
 import { clampBetCents } from "@/scene/blackjack/betAmount";
 import { cardLabel, totalLabel } from "@/scene/blackjack/cardText";
+import { yourRows } from "@/scene/blackjack/yourRows";
 import {
   balanceCentsAtom,
   dealerCardsAtom,
@@ -34,11 +34,6 @@ const PHASE_LABELS: Readonly<Record<Phase, string>> = {
 
 const OPEN_FOR_BETS: ReadonlySet<Phase> = new Set(["waiting", "betting"]);
 
-const NATURAL_RESULTS: ReadonlySet<HandResult> = new Set([
-  "blackjack",
-  "evenMoney",
-]);
-
 function Cards({
   cards,
   isNatural,
@@ -52,41 +47,6 @@ function Cards({
       <span className="font-bold">{totalLabel(cards, isNatural)}</span>
     </>
   );
-}
-
-type HandRow = {
-  readonly key: number;
-  readonly cards: ReadonlyArray<ClientCard>;
-  readonly isNatural: boolean;
-  readonly betCents: number | null;
-  readonly result: HandResult | null;
-  readonly netCents: number | null;
-};
-
-/** Your hands this round, or the last round's results until the next deal. */
-function yourRows(view: TableView, seat: SeatNumber): ReadonlyArray<HandRow> {
-  if (view.round) {
-    return view.round.hands
-      .filter((hand) => hand.seat === seat)
-      .map((hand) => ({
-        key: hand.id,
-        cards: hand.cards,
-        isNatural: hand.status === "natural" || hand.status === "evenMoney",
-        betCents: hand.betCents,
-        result: hand.settlement?.result ?? null,
-        netCents: hand.settlement?.netCents ?? null,
-      }));
-  }
-  return (view.lastRound?.hands ?? [])
-    .filter((hand) => hand.seat === seat)
-    .map((hand) => ({
-      key: hand.hand,
-      cards: hand.cards,
-      isNatural: NATURAL_RESULTS.has(hand.result),
-      betCents: null,
-      result: hand.result,
-      netCents: hand.netCents,
-    }));
 }
 
 function Row({

@@ -176,4 +176,17 @@ describe("the last round", () => {
 
     expect(state.lastRound).toBeNull();
   });
+
+  it("marks a natural that pushed against a dealer blackjack", () => {
+    // Seat 1 gets A-K, the dealer K up with an ace in the hole.
+    const { state } = applied(
+      seatedTable([1], { shoeTop: ["HA", "SK", "DK", "DA"] }),
+      { type: "bet", seat: 1, amountCents: BET_CENTS },
+    );
+
+    expect(state.lastRound?.hands[0]).toMatchObject({
+      result: "push",
+      natural: true,
+    });
+  });
 });

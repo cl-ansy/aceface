@@ -84,6 +84,8 @@ export type RoundSummary = {
   readonly hands: ReadonlyArray<
     HandRef & {
       readonly cards: Hand;
+      /** A two-card 21 dealt before any split, whatever it settled as. */
+      readonly natural: boolean;
       readonly result: HandResult;
       readonly netCents: number;
     }

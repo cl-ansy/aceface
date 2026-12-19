@@ -31,6 +31,7 @@ const LAST_ROUND: RoundSummary = {
       seat: 3,
       hand: 0,
       cards: ["H5", "D6", "H2"],
+      natural: false,
       result: "lose",
       netCents: -1000,
     },
