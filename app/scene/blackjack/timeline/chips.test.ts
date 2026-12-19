@@ -38,6 +38,8 @@ const SURRENDER_SHOE: Hand = ["ST", "DT", "H6", "C7"];
 const DEALER_BLACKJACK_SHOE: Hand = ["ST", "HA", "H6", "CK"];
 // Insurance on BET_CENTS is 6 credits, which pays 2 to 1.
 const INSURANCE_WIN_CREDITS = 12;
+// Seat 3 stands on 20 and wins; seat 4 stands on 12 and loses to the dealer's 18.
+const WIN_THEN_LOSS_SHOE: Hand = ["ST", "S5", "D8", "SK", "H7", "DT"];
 const TWENTY_CREDITS_CENTS = 2000;
 const THIRTY_CREDITS_CENTS = 3000;
 
@@ -408,5 +410,38 @@ describe("insurance against a dealer blackjack", () => {
       (move) => "key" in move && move.key.startsWith("purse:"),
     );
     expect(Math.min(...purse.map(({ delayMs }) => delayMs))).toBeGreaterThan(0);
+  });
+});
+
+describe("a win settling before a quicker loss", () => {
+  it("starts the next bet only once the win's chips are back", () => {
+    const table = messageTable([SEAT, OTHER_SEAT], WIN_THEN_LOSS_SHOE);
+    const timeline = createTimeline({ onWake: () => undefined });
+    timeline.receive(table.snapshot(), 0);
+    const bet = { type: "bet", amountCents: BET_CENTS } as const;
+    timeline.receive(table.act(bet, SEAT), 0);
+    timeline.receive(table.act(bet, OTHER_SEAT), 0);
+    timeline.advance(LATER_MS);
+    const won = stackSlots(timeline);
+    timeline.receive(table.act({ type: "stand" }, SEAT), LATER_MS);
+    timeline.receive(table.act({ type: "stand" }, OTHER_SEAT), LATER_MS);
+    timeline.receive(table.act(bet, SEAT), LATER_MS);
+    const next = timeline.frameFor(`stack:${SEAT}:0:0`)?.slot;
+
+    let wonLandedMs = 0;
+    let nextShownMs = Number.POSITIVE_INFINITY;
+    for (let now = LATER_MS; now <= LATER_MS * 2; now += STEP_MS) {
+      timeline.advance(now);
+      for (const frame of timeline.changedInstances()) {
+        if (frame.piece === "chip" && won.has(frame.slot)) {
+          wonLandedMs = now;
+        }
+        if (frame.piece === "chip" && frame.slot === next && frame.visible) {
+          nextShownMs = Math.min(nextShownMs, now);
+        }
+      }
+    }
+
+    expect(nextShownMs).toBeGreaterThanOrEqual(wonLandedMs);
   });
 });

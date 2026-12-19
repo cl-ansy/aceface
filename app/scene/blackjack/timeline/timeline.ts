@@ -106,8 +106,13 @@ type QueuedEvent = {
   view: PublicView;
 };
 
+/** The last event scheduled. */
 type Scheduled = {
   readonly start: number;
+  /**
+   * When everything scheduled so far has played. A staggered event can end
+   * before an earlier one does, such as a loss settling after a longer win.
+   */
   readonly end: number;
   readonly type: ClientEvent["type"];
 };
@@ -389,7 +394,11 @@ export function createTimeline({
     for (const move of moves) {
       end = Math.max(end, play(move, event, start));
     }
-    lastScheduled = { start, end, type: event.type };
+    lastScheduled = {
+      start,
+      end: Math.max(end, lastScheduled?.end ?? end),
+      type: event.type,
+    };
     queue.push({ event, end, view });
   }
 
