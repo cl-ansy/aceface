@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { SEAT_COUNT } from "@game/blackjack/rules";
 import type { TablePoint } from "@/lib/table";
-import { BETTING_BOXES, CUP_HOLDERS, stoolPlacement } from "@/lib/table";
+import {
+  BETTING_BOXES,
+  boxPlacement,
+  CUP_HOLDERS,
+  stoolPlacement,
+} from "@/lib/table";
 
 const CENTRE_CUP_HOLDER = { x: 0, z: 4.84 };
 const FIRST_BASE_CUP_HOLDER = { x: 9.29, z: -4.19 };
@@ -48,5 +53,15 @@ describe("stoolPlacement", () => {
     const stool = stoolPlacement(FIRST_BASE_CUP_HOLDER);
 
     expect(stool.x).toBeGreaterThan(FIRST_BASE_CUP_HOLDER.x);
+  });
+});
+
+describe("boxPlacement", () => {
+  it("leaves the centre box unturned", () => {
+    expect(boxPlacement({ x: 0, z: 0.99 }).rotationY).toBeCloseTo(0);
+  });
+
+  it("turns first base's box toward the shoe's side", () => {
+    expect(boxPlacement({ x: 5.24, z: -1.33 }).rotationY).toBeGreaterThan(0);
   });
 });

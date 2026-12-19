@@ -28,6 +28,15 @@ export const CUP_HOLDERS: ReadonlyArray<TablePoint> = [
   { x: -9.29, z: -4.19 },
 ];
 
+// Facing out from the rail's centre through the box, so the box's +x is its
+// player's right and its -z points at the dealer.
+export function boxPlacement(box: TablePoint): Placement {
+  return {
+    ...box,
+    rotationY: Math.atan2(box.x - RAIL_CENTRE.x, box.z - RAIL_CENTRE.z),
+  };
+}
+
 // Where the source pack's own scene puts its one stool, measured from the
 // rail's centre.
 const STOOL_DISTANCE = 14.68;

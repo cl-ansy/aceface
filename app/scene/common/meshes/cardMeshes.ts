@@ -3,12 +3,13 @@ import { Mesh, MeshStandardMaterial } from "three";
 
 import { RoundedBoxFlat } from "@/scene/common/geometries/RoundedBoxFlat";
 import type { CardTextureName } from "@/scene/common/meshes/cards";
-import { CARD_BACK } from "@/scene/common/meshes/cards";
+import {
+  CARD_BACK,
+  CARD_LENGTH,
+  CARD_THICKNESS,
+  CARD_WIDTH,
+} from "@/scene/common/meshes/cards";
 
-// Today's layout was built around these. Phase 6 sets the card size.
-const CARD_WIDTH = 0.79;
-const CARD_LENGTH = 1.1;
-const CARD_THICKNESS = 0.003;
 // The printed outline's corner, measured on the card art: 62 px of 750.
 const CARD_CORNER_RADIUS = 0.065;
 const CARD_CORNER_SEGMENTS = 6;

@@ -1,0 +1,251 @@
+import { describe, expect, it } from "vitest";
+
+import type { PublicView } from "@game/blackjack/project";
+import { createTableRules, SEAT_NUMBERS } from "@game/blackjack/rules";
+import type { SeatNumber } from "@game/blackjack/rules";
+import type { RoundSummary } from "@game/blackjack/state";
+import type { HandView, RoundView } from "@game/blackjack/view";
+import type { CardName } from "@game/cards";
+
+import type { CardKey, CardTarget } from "@/scene/blackjack/layout";
+import { cardLayout } from "@/scene/blackjack/layout";
+import { FACE_DOWN_ROLL } from "@/scene/blackjack/pose";
+import {
+  BACK_LAYER,
+  CARD_LENGTH,
+  CARD_WIDTH,
+} from "@/scene/common/meshes/cards";
+
+// The rank and suit printed in a card's top-left corner, measured off the
+// card art: 13% of its width and 24% of its length, with a little margin.
+const CORNER_INDEX = { width: 0.11, length: 0.27 } as const;
+const FIVE_CARDS: ReadonlyArray<CardName> = ["H2", "S3", "D4", "C5", "H6"];
+
+type Rect = {
+  readonly x: number;
+  readonly z: number;
+  readonly yaw: number;
+  readonly halfWidth: number;
+  readonly halfLength: number;
+};
+
+function axes(rect: Rect): ReadonlyArray<readonly [number, number]> {
+  const cos = Math.cos(rect.yaw);
+  const sin = Math.sin(rect.yaw);
+  return [
+    [cos, -sin],
+    [sin, cos],
+  ];
+}
+
+function corners(rect: Rect): ReadonlyArray<readonly [number, number]> {
+  const [across, along] = axes(rect);
+  if (!across || !along) {
+    throw new Error("A rect has two axes");
+  }
+  return [-1, 1].flatMap((i) =>
+    [-1, 1].map(
+      (j) =>
+        [
+          rect.x +
+            i * rect.halfWidth * across[0] +
+            j * rect.halfLength * along[0],
+          rect.z +
+            i * rect.halfWidth * across[1] +
+            j * rect.halfLength * along[1],
+        ] as const,
+    ),
+  );
+}
+
+/** Separating axes: two rects overlap unless some edge normal parts them. */
+function overlaps(a: Rect, b: Rect): boolean {
+  return [...axes(a), ...axes(b)].every(([ax, az]) => {
+    const project = (rect: Rect) =>
+      corners(rect).map(([x, z]) => x * ax + z * az);
+    const aRange = project(a);
+    const bRange = project(b);
+    return (
+      Math.max(...aRange) > Math.min(...bRange) &&
+      Math.max(...bRange) > Math.min(...aRange)
+    );
+  });
+}
+
+function footprint({ pose }: CardTarget): Rect {
+  return {
+    x: pose.x,
+    z: pose.z,
+    yaw: pose.yaw,
+    halfWidth: CARD_WIDTH / 2,
+    halfLength: CARD_LENGTH / 2,
+  };
+}
+
+/** The top-left corner index, at the card's far left as its player sees it. */
+function cornerIndex({ pose }: CardTarget): Rect {
+  const cos = Math.cos(pose.yaw);
+  const sin = Math.sin(pose.yaw);
+  const localX = -CARD_WIDTH / 2 + CORNER_INDEX.width / 2;
+  const localZ = -CARD_LENGTH / 2 + CORNER_INDEX.length / 2;
+  return {
+    x: pose.x + localX * cos + localZ * sin,
+    z: pose.z - localX * sin + localZ * cos,
+    yaw: pose.yaw,
+    halfWidth: CORNER_INDEX.width / 2,
+    halfLength: CORNER_INDEX.length / 2,
+  };
+}
+
+function hand(
+  id: number,
+  seat: SeatNumber,
+  cards: ReadonlyArray<CardName>,
+): HandView {
+  return {
+    id,
+    seat,
+    cards,
+    betCents: 1000,
+    fromSplit: false,
+    doubled: false,
+    status: "stood",
+    settlement: null,
+  };
+}
+
+function viewWith(round: Partial<RoundView>): PublicView {
+  return {
+    seq: 1,
+    rules: createTableRules({}),
+    phase: "playing",
+    seats: {},
+    round: {
+      dealer: ["S9", "hidden"],
+      holeCardRevealed: false,
+      hands: [],
+      insurance: [],
+      departedSeats: [],
+      ...round,
+    },
+    lastRound: null,
+    shoe: { remaining: 300, cutCardReached: false },
+  };
+}
+
+function handTargets(
+  layout: ReadonlyMap<CardKey, CardTarget>,
+  handId: number,
+): Array<CardTarget> {
+  return [...layout].flatMap(([key, target]) =>
+    key.startsWith(`hand:${handId}:`) ? [target] : [],
+  );
+}
+
+function anyOverlap(
+  first: ReadonlyArray<CardTarget>,
+  second: ReadonlyArray<CardTarget>,
+): boolean {
+  return first.some((a) =>
+    second.some((b) => overlaps(footprint(a), footprint(b))),
+  );
+}
+
+describe("cardLayout", () => {
+  it("keeps every seat's five-card hand clear of its neighbours'", () => {
+    const view = viewWith({
+      hands: SEAT_NUMBERS.map((seat) => hand(seat - 1, seat, FIVE_CARDS)),
+    });
+
+    const layout = cardLayout(view);
+    const bySeat = SEAT_NUMBERS.map((seat) => handTargets(layout, seat - 1));
+
+    expect(
+      bySeat
+        .slice(1)
+        .some((cards, index) => anyOverlap(bySeat[index] ?? [], cards)),
+    ).toBe(false);
+  });
+
+  it("lays a seat's split hands side by side without overlapping", () => {
+    const view = viewWith({
+      hands: [
+        hand(0, 4, FIVE_CARDS),
+        hand(1, 4, FIVE_CARDS),
+        hand(2, 4, FIVE_CARDS),
+      ],
+    });
+
+    const layout = cardLayout(view);
+    const hands = [0, 1, 2].map((id) => handTargets(layout, id));
+
+    expect([
+      anyOverlap(hands[0] ?? [], hands[1] ?? []),
+      anyOverlap(hands[1] ?? [], hands[2] ?? []),
+    ]).toEqual([false, false]);
+  });
+
+  it("leaves each card's corner index uncovered by the cards after it", () => {
+    const view = viewWith({ hands: [hand(0, 2, FIVE_CARDS)] });
+
+    const cards = handTargets(cardLayout(view), 0);
+    const covered = cards.flatMap((card, index) =>
+      cards
+        .slice(index + 1)
+        .filter((later) => overlaps(cornerIndex(card), footprint(later)))
+        .map(() => index),
+    );
+
+    expect(covered).toEqual([]);
+  });
+
+  it("lays the hole card face down with the back's layer", () => {
+    const hole = cardLayout(viewWith({})).get("dealer:1");
+
+    expect([hole?.pose.roll, hole?.layer]).toEqual([
+      FACE_DOWN_ROLL,
+      BACK_LAYER,
+    ]);
+  });
+
+  it("gives a hand the same keys and places in the last round", () => {
+    const cards: ReadonlyArray<CardName> = ["H5", "D6", "H2"];
+    const lastRound: RoundSummary = {
+      dealer: ["S9", "C7", "D4"],
+      hands: [
+        {
+          seat: 3,
+          hand: 0,
+          cards,
+          natural: false,
+          result: "lose",
+          netCents: -1000,
+        },
+      ],
+      insurance: [],
+      departedSeats: [],
+    };
+    const playing = viewWith({
+      dealer: ["S9", "C7", "D4"],
+      hands: [hand(0, 3, cards)],
+    });
+    const ended: PublicView = { ...playing, round: null, lastRound };
+
+    expect(cardLayout(ended)).toEqual(cardLayout(playing));
+  });
+
+  it("shows the shoe's next card while the shoe holds any", () => {
+    const view = viewWith({});
+
+    expect(cardLayout(view).get("shoe")?.layer).toBe(BACK_LAYER);
+  });
+
+  it("drops the shoe's card once the shoe is empty", () => {
+    const view: PublicView = {
+      ...viewWith({}),
+      shoe: { remaining: 0, cutCardReached: true },
+    };
+
+    expect(cardLayout(view).has("shoe")).toBe(false);
+  });
+});
