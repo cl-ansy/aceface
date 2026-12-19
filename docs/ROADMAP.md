@@ -112,6 +112,9 @@ Nothing yet. Rebuild is the first initiative.
 - [ ] Chat
 - [ ] Private tables
 - [ ] Custom draw animations
+- [ ] Basic strategy helper, optional. A pure `game/blackjack/strategy.ts` computes the best play for the table's `TableRules` (an infinite-deck EV calculation covers every rules combination, where hardcoded charts don't). The overlay, the strategy accuracy leaderboard and the card counting trainer all build on it.
+  - Modes to choose from: highlight the recommended action button, a hint on request, feedback after a mistake ("Basic strategy doubles 11 against a 6"), or the chart with the current cell lit.
+  - Hands played with the helper on are recorded on the server and left out of the strategy accuracy board and the daily seeded shoe, or the helper is off for ranked play.
 - [ ] Card counting trainer
 
 ### Stretch: walkable casino floor
