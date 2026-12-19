@@ -8,6 +8,7 @@ import { useThree } from "@react-three/fiber";
 import { suspend } from "suspend-react";
 
 import { getKtx2Loader } from "@/scene/common/loaders/ktx2Loader";
+import type { CardTextureName } from "@/scene/common/meshes/cards";
 import { CARD_NAMES, cardTexturePath } from "@/scene/common/meshes/cards";
 import { createCardMeshes } from "@/scene/common/meshes/cardMeshes";
 
@@ -15,12 +16,12 @@ const CARD_TEXTURES_KEY = "card-textures";
 
 async function loadCardTextures(
   loader: KTX2Loader,
-): Promise<Record<string, CompressedTexture>> {
+): Promise<ReadonlyMap<CardTextureName, CompressedTexture>> {
   // A load reports its start to three's DefaultLoadingManager, and
   // LoadingProgress sets state when it hears one. Starting on a microtask
   // keeps that setState out of this component's render.
   await Promise.resolve();
-  return Object.fromEntries(
+  return new Map(
     await Promise.all(
       CARD_NAMES.map(
         async (name) =>
@@ -70,7 +71,7 @@ export function MeshInstance({
   meshProps,
   ...props
 }: {
-  name: string;
+  name: CardTextureName;
   meshProps?: MeshProps;
 } & JSX.IntrinsicElements["group"]) {
   const instances = useContext(InstanceContext);

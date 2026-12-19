@@ -3,6 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import type { SpringConfig } from "@react-spring/three";
 import { useSpring } from "@react-spring/three";
 
+import type { CardTextureName } from "@/scene/common/meshes/cards";
 import { MeshInstance } from "@/scene/common/meshes/gltf/InstanceProvider";
 
 type CardSpringValues = {
@@ -21,7 +22,7 @@ type CardSpring = {
 };
 
 type CardMeshProps = {
-  name: string;
+  name: CardTextureName;
   spring: CardSpring;
   onClick?: () => void;
 };

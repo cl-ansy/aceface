@@ -2,6 +2,7 @@ import type { CompressedTexture, Material } from "three";
 import { Mesh, MeshStandardMaterial } from "three";
 
 import { RoundedBoxFlat } from "@/scene/common/geometries/RoundedBoxFlat";
+import type { CardTextureName } from "@/scene/common/meshes/cards";
 import { CARD_BACK } from "@/scene/common/meshes/cards";
 
 // Today's layout was built around these. Phase 6 sets the card size.
@@ -32,10 +33,10 @@ function cardMaterial(texture: CompressedTexture): MeshStandardMaterial {
 
 // Each mesh's materials follow RoundedBoxFlat's groups: face, back, edge.
 export function createCardMeshes(
-  textures: Readonly<Record<string, CompressedTexture>>,
+  textures: ReadonlyMap<CardTextureName, CompressedTexture>,
 ): Record<string, Mesh> {
   const geometry = createCardGeometry();
-  const backTexture = textures[CARD_BACK];
+  const backTexture = textures.get(CARD_BACK);
   if (backTexture === undefined) {
     throw new Error(`No texture for the card ${CARD_BACK}`);
   }
@@ -46,7 +47,7 @@ export function createCardMeshes(
   });
 
   return Object.fromEntries(
-    Object.entries(textures).map(([name, texture]) => {
+    [...textures].map(([name, texture]) => {
       const face = name === CARD_BACK ? back : cardMaterial(texture);
       const materials: Array<Material> = [face, back, edge];
       return [name, new Mesh(geometry, materials)];
