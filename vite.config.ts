@@ -24,6 +24,8 @@ export default defineConfig({
     process.env.VITEST ? null : cloudflare(),
   ],
   resolve: { tsconfigPaths: true },
+  // Lets app/scene/common/meshes/gltf/tableModel.test.ts import the GLB's bytes.
+  assetsInclude: ["**/*.glb"],
   test: {
     include: ["game/**/*.test.ts", "app/**/*.test.{ts,tsx}"],
   },

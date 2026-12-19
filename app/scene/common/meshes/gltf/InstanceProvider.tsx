@@ -1,7 +1,7 @@
 import { useContext, useMemo, createContext } from "react";
-import type { CompressedTexture, Mesh, Object3D } from "three";
+import type { CompressedTexture } from "three";
 import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
-import { useGLTF, Merged } from "@react-three/drei";
+import { Merged } from "@react-three/drei";
 import { a } from "@react-spring/three";
 import type { MeshProps } from "@react-three/fiber";
 import { useThree } from "@react-three/fiber";
@@ -11,7 +11,6 @@ import { getKtx2Loader } from "@/scene/common/loaders/ktx2Loader";
 import { CARD_NAMES, cardTexturePath } from "@/scene/common/meshes/cards";
 import { createCardMeshes } from "@/scene/common/meshes/cardMeshes";
 
-const MODEL_PATH = "/assets/models/Blackjack.glb";
 const CARD_TEXTURES_KEY = "card-textures";
 
 async function loadCardTextures(
@@ -31,18 +30,6 @@ async function loadCardTextures(
   );
 }
 
-function isMesh(node: Object3D | undefined): node is Mesh {
-  return node !== undefined && "isMesh" in node && node.isMesh === true;
-}
-
-function meshNode(nodes: Record<string, Object3D>, name: string): Mesh {
-  const node = nodes[name];
-  if (!isMesh(node)) {
-    throw new Error(`${MODEL_PATH} has no mesh named ${name}`);
-  }
-  return node;
-}
-
 type ContextType = Record<
   string,
   React.ForwardRefExoticComponent<JSX.IntrinsicElements["mesh"]>
@@ -56,19 +43,12 @@ export function InstanceProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const { nodes } = useGLTF(MODEL_PATH);
   const gl = useThree((state) => state.gl);
   const textures = suspend(
     () => loadCardTextures(getKtx2Loader(gl)),
     [CARD_TEXTURES_KEY],
   );
-  const instances = useMemo(
-    () => ({
-      BlackjackTable: meshNode(nodes, "BlackjackTable"),
-      ...createCardMeshes(textures),
-    }),
-    [nodes, textures],
-  );
+  const instances = useMemo(() => createCardMeshes(textures), [textures]);
 
   return (
     <Merged meshes={instances} {...props}>
@@ -102,5 +82,3 @@ export function MeshInstance({
     </a.group>
   );
 }
-
-useGLTF.preload(MODEL_PATH);
