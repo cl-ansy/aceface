@@ -78,7 +78,7 @@ function ShortcutList() {
   );
 }
 
-/** The top bar's Rules button, and the table's rules and keys behind it. */
+/** The Rules button in the table's corner, and the table's rules and keys behind it. */
 export default function RulesDialog() {
   const rules = useAtomValue(tableViewAtom)?.rules;
   const [tab, setTab] = useAtom(rulesDialogAtom);

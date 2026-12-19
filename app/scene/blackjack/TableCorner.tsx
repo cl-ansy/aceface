@@ -28,18 +28,15 @@ function Wallet() {
   );
 }
 
-/** The name, then the table's controls and your wallet at the right. */
-export default function TopBar() {
+/** The Rules button and your wallet, in the corner across from the placard. */
+export default function TableCorner() {
   return (
-    <header
+    <div
       className="rounded-panel border-panel bg-surface shadow-panel
-        pointer-events-auto flex h-14 shrink-0 items-center gap-4 px-4"
+        pointer-events-auto flex items-center gap-2 p-2"
     >
-      <span className="text-xl font-bold">AceFace</span>
-      <div className="ml-auto flex items-center gap-2">
-        <RulesDialog />
-        <Wallet />
-      </div>
-    </header>
+      <RulesDialog />
+      <Wallet />
+    </div>
   );
 }

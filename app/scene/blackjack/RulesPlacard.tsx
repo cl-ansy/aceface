@@ -13,8 +13,8 @@ export default function RulesPlacard() {
   return (
     <aside
       aria-label="Table rules"
-      className="rounded-panel border-panel bg-surface shadow-panel absolute
-        top-0 left-0 flex flex-col px-3 py-2 text-sm"
+      className="rounded-panel border-panel bg-surface shadow-panel flex
+        flex-col self-start px-3 py-2 text-sm"
     >
       <p className="font-semibold">{dealer}</p>
       {details.map((line) => (
