@@ -88,6 +88,13 @@ Nothing yet. Rebuild is the first initiative.
 - [ ] A client router (React Router or TanStack Router), once there's a lobby
 - [ ] Provable fairness: commit to a hash at shuffle time and reveal it at the end
 - [ ] Stats
+- [ ] Leaderboards. A raw balance board ranks luck and max bets, since the house edge wins over enough hands, so rank something else:
+  - Runs: each re-up through phase 7's daily refill starts a run, and the board ranks each player's best peak from 1,000.00 before going broke or cashing out. Phase 7's ledger writes a `refill` row for each one.
+  - Daily seeded shoe: everyone plays the same shuffle that day, solo, and compares results. The reducer is pure and the shuffle order comes from the host, so a challenge is a seed and a local table.
+  - Strategy accuracy: how often a player's action matches the best one for the cards they can see, with a minimum number of hands. Pairs with the card counting trainer.
+  - Seasons: everyone starts a week or a month at the same stake with no refills, tracked apart from the wallet.
+  - Longevity: hands played before needing a refill.
+  - Table session: net for the players at your table this session.
 - [ ] Chat
 - [ ] Private tables
 - [ ] Custom draw animations
