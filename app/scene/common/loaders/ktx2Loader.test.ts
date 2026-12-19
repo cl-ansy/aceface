@@ -59,18 +59,22 @@ afterEach(() => {
 });
 
 describe("AnisotropicKtx2Loader", () => {
-  it("gives each texture it loads its anisotropy", async () => {
-    vi.spyOn(KTX2Loader.prototype, "load").mockImplementation(
-      (_url, onLoad) => {
-        onLoad(new CompressedTexture([], 1, 1, RGBA_ASTC_4x4_Format));
+  // GLTFLoader parses a texture embedded in a GLB without calling load().
+  it("gives a texture it parses its anisotropy", () => {
+    vi.spyOn(KTX2Loader.prototype, "parse").mockImplementation(
+      (_buffer, onLoad) => {
+        onLoad?.(new CompressedTexture([], 1, 1, RGBA_ASTC_4x4_Format));
       },
     );
     const loader = new AnisotropicKtx2Loader();
     loader.anisotropy = ANISOTROPY;
+    let parsed: CompressedTexture | undefined;
 
-    const texture = await loader.loadAsync(CARD_TEXTURE_PATH);
+    loader.parse(new ArrayBuffer(0), (texture) => {
+      parsed = texture;
+    });
 
-    expect(texture.anisotropy).toBe(ANISOTROPY);
+    expect(parsed?.anisotropy).toBe(ANISOTROPY);
   });
 });
 
