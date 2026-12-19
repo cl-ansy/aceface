@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { Dispatch, SetStateAction, WheelEvent } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { CENTS_PER_CREDIT } from "@game/blackjack/rules";
@@ -12,10 +13,12 @@ import {
   addChip,
   betToPlace,
   clampBetCents,
+  removeChip,
 } from "@/scene/blackjack/betAmount";
 import { CHIP_FACES } from "@/scene/blackjack/chipFace";
 import { CHIP_DENOMINATIONS } from "@/scene/blackjack/chips";
 import { BET_KEY } from "@/scene/blackjack/shortcuts";
+import { wheelSteps } from "@/scene/blackjack/wheelSteps";
 import { latestBalanceCentsAtom, sendIntentAtom } from "@/state/blackjackAtoms";
 
 const CHIPS_SMALLEST_FIRST = CHIP_DENOMINATIONS.toReversed();
@@ -41,7 +44,7 @@ export function BetControls({
 }: {
   rules: TableRules;
   amountCents: number;
-  onAmountCents: (cents: number) => void;
+  onAmountCents: Dispatch<SetStateAction<number>>;
 }) {
   const sendIntent = useSetAtom(sendIntentAtom);
   // The table refuses a bet over the balance it holds, which can be ahead
@@ -49,6 +52,34 @@ export function BetControls({
   const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
   const [draft, setDraft] = useState<string | null>(null);
   const bet = betToPlace(amountCents, rules, balanceCents);
+  const wheelCarry = useRef(0);
+
+  // Updates from the latest amount, since wheel events can come faster
+  // than renders.
+  function stepChip(credits: number, steps: number) {
+    onAmountCents((amount) => {
+      let next = amount;
+      for (let step = 0; step < Math.abs(steps); step++) {
+        next =
+          steps > 0
+            ? addChip(next, credits, rules, balanceCents)
+            : removeChip(next, credits, rules, balanceCents);
+      }
+      return next;
+    });
+  }
+
+  function wheelChip(credits: number, event: WheelEvent<HTMLButtonElement>) {
+    const { steps, carry } = wheelSteps(
+      wheelCarry.current,
+      event.deltaY,
+      event.deltaMode,
+    );
+    wheelCarry.current = carry;
+    if (steps !== 0) {
+      stepChip(credits, steps);
+    }
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -61,13 +92,22 @@ export function BetControls({
               variant="neutral"
               size="icon"
               aria-label={`Add ${credits}`}
-              className="size-11 rounded-full text-base"
+              title="Scroll to add or take off, right-click to take one off"
+              className="size-11 rounded-full text-base
+                aria-disabled:cursor-default aria-disabled:opacity-50"
               style={{
                 backgroundColor: CHIP_FACES[credits].fill,
                 color: CHIP_FACES[credits].text,
               }}
-              disabled={next === amountCents}
+              // Not disabled at the limit, which would block the wheel and
+              // right-click that take chips off.
+              aria-disabled={next === amountCents}
               onClick={() => onAmountCents(next)}
+              onWheel={(event) => wheelChip(credits, event)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                stepChip(credits, -1);
+              }}
             >
               {credits}
             </Button>

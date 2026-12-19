@@ -48,3 +48,16 @@ export function betToPlace(
   }
   return clampBetCents(amountCents, rules, balanceCents);
 }
+
+/** The amount after taking off a chip of this many credits: nothing once it drops under the minimum. */
+export function removeChip(
+  amountCents: number,
+  chipCredits: number,
+  rules: Pick<TableRules, "minBetCents" | "maxBetCents">,
+  balanceCents: number,
+): number {
+  const next = amountCents - chipCredits * CENTS_PER_CREDIT;
+  return next < rules.minBetCents
+    ? 0
+    : clampBetCents(next, rules, balanceCents);
+}

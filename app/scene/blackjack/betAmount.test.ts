@@ -4,6 +4,7 @@ import {
   addChip,
   betToPlace,
   clampBetCents,
+  removeChip,
 } from "@/scene/blackjack/betAmount";
 
 const LIMITS = { minBetCents: 500, maxBetCents: 50_000 };
@@ -76,5 +77,19 @@ describe("betToPlace", () => {
 
   it("lowers an amount the balance has fallen under to the balance", () => {
     expect(betToPlace(20_000, LIMITS, 12_000)).toBe(12_000);
+  });
+});
+
+describe("removeChip", () => {
+  it("takes the chip's credits off", () => {
+    expect(removeChip(6000, 10, LIMITS, BALANCE_CENTS)).toBe(5000);
+  });
+
+  it("clears an amount the chip takes under the minimum", () => {
+    expect(removeChip(800, 5, LIMITS, BALANCE_CENTS)).toBe(0);
+  });
+
+  it("leaves an empty amount empty", () => {
+    expect(removeChip(0, 50, LIMITS, BALANCE_CENTS)).toBe(0);
   });
 });
