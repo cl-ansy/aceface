@@ -382,6 +382,7 @@ Plain TypeScript in `app/scene/blackjack/timeline/`, with no three or React impo
 - **Purse keys by denomination.** Keyed by position, one bet would renumber and slide the whole purse.
 - **The float is decorative.** There's no house bank to draw. A live float would be its own phase.
 - **Card length follows the art.** The fix is about 1%, and it lets the test hold the art and the geometry together from here on.
+- **Split hands go sideways, and neighbours overlap until phase 9.** The pack's boxes sit about 1.9 apart, and a seat split to three hands of five cards spans about 4.4, so cards from neighbouring split seats overlap. The owner kept sideways splits over stacking them toward the player, and phase 9 spreads the boxes once the felt is built in code. Commit 14's chip overlap tests cover one hand per seat until then.
 - **Sizes stay constants checked by tests.** Measuring the meshes at load would make the layout wait on the GLB, and it runs in tests without one.
 
 ## Scope mapping

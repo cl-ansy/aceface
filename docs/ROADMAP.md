@@ -73,7 +73,7 @@ One PR in eleven commits, plus three in `aceface-assets`. The owner decides the 
 
 ### 9. A table built in code
 
-The pack's table has a wood rail, wood grain mapped as one bent strip, faceted curves, no seams between its parts, and a felt print capped at 2048. This phase builds the table top in code from the pack table's measured shape: a padded leather rail, wood trim in planks, round cup holders, a recessed chip tray and a felt printed with vector text and lines, with CC0 materials. `?table=pack` and `?table=built` switch between the two until the owner signs off, and the layout, cup holders and `BETTING_BOXES` stay exactly as they are.
+The pack's table has a wood rail, wood grain mapped as one bent strip, faceted curves, no seams between its parts, and a felt print capped at 2048. This phase builds the table top in code from the pack table's measured shape: a padded leather rail, wood trim in planks, round cup holders, a recessed chip tray and a felt printed with vector text and lines, with CC0 materials. `?table=pack` and `?table=built` switch between the two until the owner signs off, with the layout, cup holders and `BETTING_BOXES` exactly as they are. Once the built table is the default, the boxes spread out so neighbouring seats can split sideways without their hands overlapping.
 
 - [ ] [Phase 9 plan](plans/phase-9-table.md)
 
