@@ -17,19 +17,27 @@ export const ORBIT_TARGET = {
 
 /**
  * A seat's view, as close as the original overhead view: for the centre seat
- * it starts where that view did, at (0, 20, 4).
+ * the orbit pose is that view's camera position, (0, 20, 4). The focal offset
+ * then moves the camera itself to about (0, 17.5, 7.1).
  */
 export const START_DISTANCE = 13.5;
 export const START_POLAR = MathUtils.degToRad(39);
 
 /**
- * Raises the camera in its own frame, so the table rides higher on screen,
- * clear of the bottom bar, while the camera still orbits the rail centre.
+ * Moves the camera down its own up axis, which also takes it back from the
+ * target, without turning it: from the start view, about 2.5 down and 3.1
+ * back. The table rides higher on screen, clear of the bottom bar, while the
+ * orbit stays round the rail centre.
  */
 export const FOCAL_OFFSET_Y = 4;
 
 export const MIN_POLAR = MathUtils.degToRad(20);
-export const MAX_POLAR = MathUtils.degToRad(70);
+/**
+ * The focal offset lowers the camera by FOCAL_OFFSET_Y * sin(polar), so at
+ * MIN_DISTANCE a lower limit takes the camera down to the rail: at 70 degrees
+ * it ends below the felt. 62 keeps it about 1 above the rail's top.
+ */
+export const MAX_POLAR = MathUtils.degToRad(62);
 export const MIN_DISTANCE = 10;
 export const MAX_DISTANCE = 50;
 
@@ -54,25 +62,38 @@ export type OrbitPose = {
   readonly target: Vector3;
 };
 
+function orbitTarget(): Vector3 {
+  return new Vector3(ORBIT_TARGET.x, ORBIT_TARGET.y, ORBIT_TARGET.z);
+}
+
+function posePosition(distance: number, polar: number, azimuth: number) {
+  return new Vector3()
+    .setFromSpherical(new Spherical(distance, polar, azimuth))
+    .add(orbitTarget());
+}
+
 /** The start view from `azimuth`, for setLookAt. */
 export function orbitPose(azimuth: number): OrbitPose {
-  const target = new Vector3(ORBIT_TARGET.x, ORBIT_TARGET.y, ORBIT_TARGET.z);
-  const offset = new Vector3().setFromSpherical(
-    new Spherical(START_DISTANCE, START_POLAR, azimuth),
-  );
-  return { position: target.clone().add(offset), target };
+  return {
+    position: posePosition(START_DISTANCE, START_POLAR, azimuth),
+    target: orbitTarget(),
+  };
 }
 
 const WORLD_UP = new Vector3(0, 1, 0);
 
 /**
- * Where the camera stands in the start view from `azimuth`: the pose moved
- * along the camera's own up axis by the focal offset, which camera-controls
- * applies with y flipped.
+ * Where the camera stands for an orbit pose. camera-controls clamps the
+ * pose, turns the camera to the target, then moves it along its own up axis
+ * by the focal offset with y flipped, keeping the pose's orientation.
  */
-export function startCameraPosition(azimuth: number): Vector3 {
-  const { position, target } = orbitPose(azimuth);
-  const forward = target.clone().sub(position).normalize();
+export function cameraPosition(
+  distance: number,
+  polar: number,
+  azimuth: number,
+): Vector3 {
+  const position = posePosition(distance, polar, azimuth);
+  const forward = orbitTarget().sub(position).normalize();
   const up = forward.clone().cross(WORLD_UP).cross(forward).normalize();
   return position.addScaledVector(up, -FOCAL_OFFSET_Y);
 }

@@ -1,9 +1,10 @@
 import { MathUtils, Spherical } from "three";
 import { describe, expect, it } from "vitest";
 
-import { CUP_HOLDERS, RAIL_CENTRE } from "@/lib/table";
+import { CUP_HOLDERS, RAIL_CENTRE, RAIL_TOP_Y } from "@/lib/table";
 import {
   AZIMUTH_LIMIT,
+  cameraPosition,
   DEFAULT_AZIMUTH,
   FOCAL_OFFSET_Y,
   homeMove,
@@ -13,7 +14,8 @@ import {
   MIN_POLAR,
   orbitPose,
   railAzimuth,
-  startCameraPosition,
+  START_DISTANCE,
+  START_POLAR,
 } from "@/scene/common/cameras/orbit";
 
 const CENTRE_CUP_HOLDER = { x: 0, z: 4.84 };
@@ -22,6 +24,8 @@ const SEAT_3_BOX = { x: 1.89, z: 0.75 };
 // and it ends where it meets the dealer's edge of the table.
 const RAIL_FRONT_RADIUS = 10.82;
 const DEALER_EDGE_Z = -6.296;
+// TableCamera's near plane, so the rail can't cut into the view.
+const RAIL_CLEARANCE = 0.5;
 
 function railEndAzimuth(): number {
   const dz = DEALER_EDGE_Z - RAIL_CENTRE.z;
@@ -35,7 +39,7 @@ describe("railAzimuth", () => {
 });
 
 describe("AZIMUTH_LIMIT", () => {
-  it.each(CUP_HOLDERS)("reaches the seat at %o", (cupHolder) => {
+  it.each(CUP_HOLDERS)("reaches the cup holder at %o", (cupHolder) => {
     expect(Math.abs(railAzimuth(cupHolder))).toBeLessThan(AZIMUTH_LIMIT);
   });
 
@@ -53,43 +57,58 @@ describe("orbitPose", () => {
     ).toBeCloseTo(railAzimuth(SEAT_3_BOX));
   });
 
-  it.each(CUP_HOLDERS)(
-    "keeps the view from the seat at %o inside the polar limits",
-    (cupHolder) => {
-      const { position, target } = orbitPose(railAzimuth(cupHolder));
-      const { phi } = new Spherical().setFromVector3(position.sub(target));
+  it("starts inside the polar limits", () => {
+    const { position, target } = orbitPose(DEFAULT_AZIMUTH);
+    const { phi } = new Spherical().setFromVector3(position.sub(target));
 
-      expect(MathUtils.clamp(phi, MIN_POLAR, MAX_POLAR)).toBeCloseTo(phi);
-    },
-  );
+    expect(MathUtils.clamp(phi, MIN_POLAR, MAX_POLAR)).toBeCloseTo(phi);
+  });
 
-  it.each(CUP_HOLDERS)(
-    "keeps the view from the seat at %o inside the distance limits",
-    (cupHolder) => {
-      const { position, target } = orbitPose(railAzimuth(cupHolder));
-      const distance = position.distanceTo(target);
+  it("starts inside the distance limits", () => {
+    const { position, target } = orbitPose(DEFAULT_AZIMUTH);
+    const distance = position.distanceTo(target);
 
-      expect(MathUtils.clamp(distance, MIN_DISTANCE, MAX_DISTANCE)).toBeCloseTo(
-        distance,
-      );
-    },
-  );
+    expect(MathUtils.clamp(distance, MIN_DISTANCE, MAX_DISTANCE)).toBeCloseTo(
+      distance,
+    );
+  });
 });
 
-describe("startCameraPosition", () => {
-  it("lies the focal offset from the pose", () => {
+describe("cameraPosition", () => {
+  it("lies the focal offset from the orbit pose", () => {
     const { position } = orbitPose(DEFAULT_AZIMUTH);
 
     expect(
-      startCameraPosition(DEFAULT_AZIMUTH).distanceTo(position),
-    ).toBeCloseTo(Math.abs(FOCAL_OFFSET_Y));
+      cameraPosition(START_DISTANCE, START_POLAR, DEFAULT_AZIMUTH).distanceTo(
+        position,
+      ),
+    ).toBeCloseTo(FOCAL_OFFSET_Y);
   });
 
-  it("stands below the pose", () => {
+  it("stands below the orbit pose", () => {
     const { position } = orbitPose(DEFAULT_AZIMUTH);
 
-    expect(startCameraPosition(DEFAULT_AZIMUTH).y).toBeLessThan(position.y);
+    expect(
+      cameraPosition(START_DISTANCE, START_POLAR, DEFAULT_AZIMUTH).y,
+    ).toBeLessThan(position.y);
   });
+
+  it.each(
+    [MIN_DISTANCE, MAX_DISTANCE].flatMap((distance) =>
+      [MIN_POLAR, MAX_POLAR].map((polar) => ({
+        distance,
+        polar,
+        degrees: Math.round(MathUtils.radToDeg(polar)),
+      })),
+    ),
+  )(
+    "keeps the camera above the rail at distance $distance, polar $degrees degrees",
+    ({ distance, polar }) => {
+      const { y } = cameraPosition(distance, polar, DEFAULT_AZIMUTH);
+
+      expect(y).toBeGreaterThan(RAIL_TOP_Y + RAIL_CLEARANCE);
+    },
+  );
 });
 
 describe("homeMove", () => {

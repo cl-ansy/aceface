@@ -28,6 +28,10 @@ export const CUP_HOLDERS: ReadonlyArray<TablePoint> = [
   { x: -9.29, z: -4.19 },
 ];
 
+// The padded top of the rail, measured off Blackjack.glb at the front centre
+// line (docs/plans/phase-9-table.md).
+export const RAIL_TOP_Y = 9.6;
+
 // Facing out from the rail's centre through the box, so the box's +x is its
 // player's right and its -z points at the dealer.
 export function boxPlacement(box: TablePoint): Placement {

@@ -8,12 +8,18 @@ import {
 } from "@/scene/blackjack/badgePlacement";
 import { DEALER_BADGE_ANCHOR } from "@/scene/blackjack/layout";
 import {
-  ORBIT_TARGET,
+  cameraPosition,
+  orbitPose,
   railAzimuth,
-  startCameraPosition,
+  START_DISTANCE,
+  START_POLAR,
 } from "@/scene/common/cameras/orbit";
 
 const SIZE = { width: 1000, height: 500 };
+const PHONE = { width: 390, height: 844 };
+// The bottom bar's band on a 390x844 phone: its top edge stands at about
+// y 668 both while betting and during play, measured in headless Firefox.
+const PHONE_BOTTOM_BAR_HEIGHT = 180;
 
 function cameraAt(z: number): PerspectiveCamera {
   const camera = new PerspectiveCamera(50, SIZE.width / SIZE.height, 0.5, 100);
@@ -23,25 +29,48 @@ function cameraAt(z: number): PerspectiveCamera {
   return camera;
 }
 
-function startView(azimuth: number): PerspectiveCamera {
-  const camera = new PerspectiveCamera(50, SIZE.width / SIZE.height, 0.5, 100);
-  camera.position.copy(startCameraPosition(azimuth));
-  camera.lookAt(ORBIT_TARGET.x, ORBIT_TARGET.y, ORBIT_TARGET.z);
+/** The start view as camera-controls builds it: turned to the target from the pose, then moved by the focal offset. */
+function phoneStartView(azimuth: number): PerspectiveCamera {
+  const camera = new PerspectiveCamera(
+    50,
+    PHONE.width / PHONE.height,
+    0.5,
+    100,
+  );
+  const { position, target } = orbitPose(azimuth);
+  camera.position.copy(position);
+  camera.lookAt(target);
+  camera.position.copy(cameraPosition(START_DISTANCE, START_POLAR, azimuth));
   camera.updateMatrixWorld();
   return camera;
 }
 
 describe("badgePlacement", () => {
   it.each(BETTING_BOXES)(
-    "draws the dealer's badge at full size from the start view facing %o",
+    "keeps the dealer's badge across a phone from the start view facing %o",
     (box) => {
       const placement = badgePlacement(
         DEALER_BADGE_ANCHOR,
-        startView(railAzimuth(box)),
-        SIZE,
+        phoneStartView(railAzimuth(box)),
+        PHONE,
       );
 
-      expect(placement?.scale).toBe(1);
+      expect(placement?.x).toSatisfy((x: number) => x > 0 && x < PHONE.width);
+    },
+  );
+
+  it.each(BETTING_BOXES)(
+    "keeps the dealer's badge above a phone's bottom bar from the start view facing %o",
+    (box) => {
+      const placement = badgePlacement(
+        DEALER_BADGE_ANCHOR,
+        phoneStartView(railAzimuth(box)),
+        PHONE,
+      );
+
+      expect(placement?.y).toSatisfy(
+        (y: number) => y > 0 && y < PHONE.height - PHONE_BOTTOM_BAR_HEIGHT,
+      );
     },
   );
 

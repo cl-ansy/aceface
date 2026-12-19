@@ -4,7 +4,12 @@ import type { Camera } from "three";
 import { BETTING_BOXES } from "@/lib/table";
 import { DEALER_BADGE_ANCHOR } from "@/scene/blackjack/layout";
 import type { Anchor } from "@/scene/blackjack/layout";
-import { railAzimuth, startCameraPosition } from "@/scene/common/cameras/orbit";
+import {
+  cameraPosition,
+  railAzimuth,
+  START_DISTANCE,
+  START_POLAR,
+} from "@/scene/common/cameras/orbit";
 
 /** Where a badge's centre lands on the canvas, in CSS pixels, and how large it draws. */
 export type BadgePlacement = {
@@ -21,7 +26,7 @@ export type BadgePlacement = {
  */
 export const FULL_SIZE_DISTANCE = Math.max(
   ...BETTING_BOXES.map((box) =>
-    startCameraPosition(railAzimuth(box)).distanceTo(
+    cameraPosition(START_DISTANCE, START_POLAR, railAzimuth(box)).distanceTo(
       new Vector3(
         DEALER_BADGE_ANCHOR.x,
         DEALER_BADGE_ANCHOR.y,
