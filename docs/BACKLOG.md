@@ -2,6 +2,8 @@
 
 Ideas that aren't in an initiative yet. When one is picked up, it moves into [the roadmap](ROADMAP.md), as an initiative of its own or a phase of the current one, and leaves this list. Some items carry design notes from when the idea was talked through: read them before planning one.
 
+An item small enough to land on its own, outside any initiative, gets a plan here instead, named like a branch for the kind of change it is: `feat-<topic>.md`, `fix-<topic>.md`, `refactor-<topic>.md`, `perf-<topic>.md` or `chore-<topic>.md`, such as `feat-seat-camera.md`. `/work` builds it on a branch with the prefix as a folder, `feat/seat-camera`. Its entry shrinks to a brief overview, a link to the plan and its checkbox, and once it lands it moves under Done.
+
 ## Ideas
 
 - [ ] More games, after blackjack. House-banked games such as roulette or baccarat fit the table model as it is: each gets its own reducer under `game/`, next to `game/blackjack/`, and its own scene under `app/scene/`. Player-against-player poker (a pot, no house bank, collusion) would be an initiative of its own.
@@ -22,9 +24,7 @@ Ideas that aren't in an initiative yet. When one is picked up, it moves into [th
   - Chips come from the creator, not the wallets. The creator sets the buy-in and how re-ups work: on request with their approval, automatic up to a limit, or none. A buy-in or re-up at a private table never touches a wallet or phase 7's ledger, and leaving never cashes out, or a creator could mint credits for friends. Each player's balance stays with the table, in its Durable Object, so they can leave and sit back down with it.
   - The reducer's `join` already takes the seat's balance from the host, so buying in needs no reducer change. A re-up does: a host intent that adds to a seated player's balance between rounds.
   - Leaderboards and stats leave private tables out, since their chips are whatever the creator hands out.
-- [ ] Camera controls built around your seat. Today `TableControls` starts everyone at the same view, `START_POSITION` high over the felt's centre, and a right drag trucks the camera flat across the table, so it slides off the felt instead of looking at it from another angle.
-  - Start from your seat: behind and above its stool, looking across the felt toward the dealer, from the view's `you.seat`. A spectator, with no seat, gets a centred view. The camera moves when you take a seat.
-  - Panning arcs around the table: a horizontal drag orbits the camera around `RAIL_CENTRE` in `app/lib/table.ts`, the point the rail and the seats curve around, so every stop along the way looks at the felt as that seat would. Clamp the orbit to the rail's ends, past seats 1 and 7, so it never swings behind the dealer. Height and distance keep limits of their own.
+- [ ] Camera controls built around your seat. The camera opens behind your seat looking toward the dealer, and a spectator opens on the centre seat's. The controls orbit round the rail centre instead of the felt centre, so a drag swings the camera along the rail, clamped just past seats 1 and 7. Sitting somewhere else brings the camera round to the new seat. [Plan](plans/feat-seat-camera.md)
 - [ ] Custom draw animations
 - [ ] Flourishes: cosmetic moves a player sets off while they wait, played for the whole table. The first is the chip riffle, a button that splits a stack from your purse in two and riffles them back together, the one-handed thumb shuffle players do at a real table. Chips only, no hand.
   - A flourish plays outside the timeline, so it never holds up a deal or `displayedSeq`. `TablePlayer`'s frame callback draws the flourish's slots after the timeline's own and invalidates while it runs. The moment the timeline moves one of those slots (a bet, a payout), or instant mode turns on, the flourish stops and the slots redraw from the timeline.
@@ -48,3 +48,7 @@ Ideas that aren't in an initiative yet. When one is picked up, it moves into [th
 - [ ] The client opens table sockets for the two or three nearest tables and closes them when the player walks away
 - [ ] Build the scene on `FloorCamera`/`FloorControls`/`FloorMesh`, with low-detail distant tables drawn from the summaries
 - [ ] Split into floor instances if one floor gets past low hundreds of players
+
+## Done
+
+Nothing yet.
