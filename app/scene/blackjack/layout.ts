@@ -82,6 +82,13 @@ const PURSE_SHARE = 0.7;
 /** Between two of a purse's columns. */
 const PURSE_COLUMN_GAP = 0.02;
 /**
+ * A purse's column slots, from the player's left. Each denomination keeps its
+ * slots, so a column never moves when another comes or goes, and a second
+ * column of 50s fills outward. Breaking the balance largest chip first keeps
+ * every smaller denomination to one column.
+ */
+const PURSE_COLUMNS: ReadonlyArray<ChipDenomination> = [50, 50, 25, 10, 5, 1];
+/**
  * What stands in each of the rack's troughs, from -x to +x: a decorative
  * float, since the game has no house bank to draw. Each run starts at the
  * dealer's end, with room left toward the players for chips coming in.
@@ -415,6 +422,7 @@ function addPurse(
       { length: Math.ceil(chips / MAX_PURSE_COLUMN) },
       (_, column) => ({
         denomination,
+        column,
         first: column * MAX_PURSE_COLUMN,
         chips: Math.min(MAX_PURSE_COLUMN, chips - column * MAX_PURSE_COLUMN),
       }),
@@ -422,8 +430,10 @@ function addPurse(
   );
   const pitch = CHIP_DIAMETER + PURSE_COLUMN_GAP;
   const frame = purseFrame(seat);
-  columns.forEach(({ denomination, first, chips }, place) => {
-    const base = inFrame(frame, (place - (columns.length - 1) / 2) * pitch, 0);
+  const middle = (PURSE_COLUMNS.length - 1) / 2;
+  columns.forEach(({ denomination, column, first, chips }) => {
+    const slot = PURSE_COLUMNS.lastIndexOf(denomination) - column;
+    const base = inFrame(frame, (slot - middle) * pitch, 0);
     for (let height = 0; height < chips; height++) {
       targets.set(purseChipKey(seat, denomination, first + height), {
         pose: stackPose(base, height),

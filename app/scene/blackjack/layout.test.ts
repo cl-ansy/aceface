@@ -23,6 +23,7 @@ import {
   trayPose,
 } from "@/scene/blackjack/layout";
 import { FACE_DOWN_ROLL } from "@/scene/blackjack/pose";
+import type { Pose } from "@/scene/blackjack/pose";
 import {
   BACK_LAYER,
   CARD_LENGTH,
@@ -125,6 +126,30 @@ function chipStacks(view: PublicView): ReadonlyArray<Rect> {
 // 30 fifties in two columns, then a 25, two 10s, a 5 and four 1s: six
 // columns, as wide as a purse gets under MAX_PURSE_CHIPS.
 const WIDEST_PURSE_CENTS = 155_400;
+const THOUSAND_CREDITS_CENTS = 100_000;
+const ONE_CREDIT_CENTS = 100;
+// Every balance up to 2,500 credits, so the purse breaks every way it can.
+const PURSE_BALANCES_CENTS = Array.from(
+  { length: 2501 },
+  (_, credits) => credits * ONE_CREDIT_CENTS,
+);
+
+/** An empty table where seat 3 has `balanceCents` and nothing else does. */
+function purseOf(balanceCents: number): PublicView {
+  const view = viewWith({});
+  return {
+    ...view,
+    seats: { 3: { balanceCents, betCents: null, satOut: false } },
+  };
+}
+
+function isSamePose(a: Pose, b: Pose): boolean {
+  return (
+    Math.abs(a.x - b.x) < EPSILON &&
+    Math.abs(a.y - b.y) < EPSILON &&
+    Math.abs(a.z - b.z) < EPSILON
+  );
+}
 
 function fullTable(): PublicView {
   const view = viewWith({
@@ -414,6 +439,37 @@ describe("the purse", () => {
 
     // Seat 3's player faces the dealer, so their left is toward seat 4.
     expect((fifty?.x ?? 0) < (one?.x ?? 0)).toBe(true);
+  });
+
+  it("leaves the rest of the purse in place when a bet breaks a 50", () => {
+    const before = chipLayout(purseOf(THOUSAND_CREDITS_CENTS));
+
+    const after = chipLayout(
+      purseOf(THOUSAND_CREDITS_CENTS - ONE_CREDIT_CENTS),
+    );
+
+    const moved = [...before].filter(([key, target]) => {
+      const kept = after.get(key);
+      return kept !== undefined && !isSamePose(kept.pose, target.pose);
+    });
+    expect(moved).toEqual([]);
+  });
+
+  it("gives every purse column a spot of its own at any balance", () => {
+    const crowded = PURSE_BALANCES_CENTS.filter((balanceCents) => {
+      const columns = new Map<string, string>();
+      for (const [key, { pose }] of chipLayout(purseOf(balanceCents))) {
+        const denomination = key.split(":")[2] ?? "";
+        const spot = `${pose.x.toFixed(6)},${pose.z.toFixed(6)}`;
+        if ((columns.get(spot) ?? denomination) !== denomination) {
+          return true;
+        }
+        columns.set(spot, denomination);
+      }
+      return false;
+    });
+
+    expect(crowded).toEqual([]);
   });
 
   it("has no chips for a seat with no balance", () => {
