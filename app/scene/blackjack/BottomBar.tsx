@@ -10,14 +10,12 @@ import type { ClientCard } from "@game/blackjack/view";
 
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { formatCredits } from "@/lib/currency";
+import { formatAmount } from "@/lib/currency";
 import { ActionButtons } from "@/scene/blackjack/actions/ActionButtons";
 import { clampBetCents } from "@/scene/blackjack/betAmount";
 import { cardLabel, totalLabel } from "@/scene/blackjack/cardText";
 import { yourRows } from "@/scene/blackjack/yourRows";
-import { ui } from "@/scene/ui";
 import {
-  announcementAtom,
   dealerCardsAtom,
   displayedViewAtom,
   latestBalanceCentsAtom,
@@ -102,34 +100,14 @@ function BetControl({
         disabled={balanceCents < view.rules.minBetCents}
         onClick={() => sendIntent({ type: "bet", amountCents })}
       >
-        Bet {formatCredits(amountCents)}
+        Bet {formatAmount(amountCents)}
       </Button>
     </div>
   );
 }
 
-/** Read out by screen readers as each event lands. */
-function Announcement() {
-  const message = useAtomValue(announcementAtom);
-  return (
-    <div role="status" aria-live="polite" className="sr-only">
-      {/* A new node for each line, so a repeated line still changes the region. */}
-      {message && <span key={message.id}>{message.text}</span>}
-    </div>
-  );
-}
-
-/** The local player's view of the table as the scene shows it, drawn over the scene. */
-export function TableHud() {
-  return (
-    <ui.In>
-      <Announcement />
-      <HudPanel />
-    </ui.In>
-  );
-}
-
-function HudPanel() {
+/** Your seat's controls and hands, at the foot of the screen. */
+export function BottomBar() {
   const view = useAtomValue(displayedViewAtom);
   const you = useAtomValue(youAtom);
   const dealerCards = useAtomValue(dealerCardsAtom);
@@ -148,44 +126,51 @@ function HudPanel() {
     isTwoCardTwentyOne(dealerCards.filter((card) => card !== HIDDEN_CARD));
 
   return (
-    <div
-      className="rounded-panel border-panel bg-surface shadow-panel
-        pointer-events-auto fixed bottom-6 left-1/2 z-10 flex min-w-80
-        -translate-x-1/2 flex-col gap-3 p-4"
-    >
-      <div className="text-lg font-bold">
-        {view.round || !view.lastRound
-          ? PHASE_LABELS[view.phase]
-          : "Round over"}
-      </div>
-      {dealerCards && dealerCards.length > 0 && (
-        <Row label="Dealer">
-          <Cards cards={dealerCards} isNatural={dealerIsNatural} />
-        </Row>
-      )}
-      {rows.map((row) => (
-        <Row key={row.key} label="You">
-          <Cards cards={row.cards} isNatural={row.isNatural} />
-          {row.betCents !== null && (
-            <span>bet {formatCredits(row.betCents)}</span>
+    <div className="absolute inset-x-0 bottom-0 flex justify-center">
+      <section
+        aria-label="Your seat"
+        className="rounded-panel border-panel bg-surface shadow-panel
+          pointer-events-auto flex w-full flex-col gap-3 p-4 sm:w-auto
+          sm:min-w-96 sm:flex-row sm:items-center sm:gap-6"
+      >
+        <div className="flex flex-col gap-2">
+          <div className="text-lg font-bold">
+            {view.round || !view.lastRound
+              ? PHASE_LABELS[view.phase]
+              : "Round over"}
+          </div>
+          {dealerCards && dealerCards.length > 0 && (
+            <Row label="Dealer">
+              <Cards cards={dealerCards} isNatural={dealerIsNatural} />
+            </Row>
           )}
-          {row.result !== null && row.netCents !== null && (
-            <span className="font-bold">
-              {row.result} {formatCredits(row.netCents)}
-            </span>
+          {rows.map((row) => (
+            <Row key={row.key} label="You">
+              <Cards cards={row.cards} isNatural={row.isNatural} />
+              {row.betCents !== null && (
+                <span>bet {formatAmount(row.betCents)}</span>
+              )}
+              {row.result !== null && row.netCents !== null && (
+                <span className="font-bold">
+                  {row.result} {formatAmount(row.netCents)}
+                </span>
+              )}
+            </Row>
+          ))}
+        </div>
+        <div className="flex flex-col gap-2">
+          {canBet && (
+            <BetControl
+              view={view}
+              creditsText={
+                creditsText ?? String(view.rules.minBetCents / CENTS_PER_CREDIT)
+              }
+              onCreditsText={setCreditsText}
+            />
           )}
-        </Row>
-      ))}
-      {canBet && (
-        <BetControl
-          view={view}
-          creditsText={
-            creditsText ?? String(view.rules.minBetCents / CENTS_PER_CREDIT)
-          }
-          onCreditsText={setCreditsText}
-        />
-      )}
-      <ActionButtons />
+          <ActionButtons />
+        </div>
+      </section>
     </div>
   );
 }

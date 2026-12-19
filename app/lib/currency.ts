@@ -4,11 +4,21 @@ import { CENTS_PER_CREDIT } from "@game/blackjack/rules";
 export const CURRENCY_NAME = "credits";
 
 // en-US grouping, so the output doesn't depend on the browser's locale.
-const creditsFormat = new Intl.NumberFormat("en-US", {
+const wholeFormat = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 0,
+});
+const fractionFormat = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
 
+/** "50" for whole credits, "7.50" when there are cents. */
+export function formatAmount(cents: number): string {
+  const format = cents % CENTS_PER_CREDIT === 0 ? wholeFormat : fractionFormat;
+  return format.format(cents / CENTS_PER_CREDIT);
+}
+
+/** The amount with the currency's name, where a bare number wouldn't say what it counts. */
 export function formatCredits(cents: number): string {
-  return `${creditsFormat.format(cents / CENTS_PER_CREDIT)} ${CURRENCY_NAME}`;
+  return `${formatAmount(cents)} ${CURRENCY_NAME}`;
 }

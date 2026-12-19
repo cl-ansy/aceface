@@ -32,6 +32,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { contrastRatio, CONTRAST_PAIRS } from "@/styles/contrast";
 import { isTheme, THEMES } from "@/styles/theme";
 import type { Theme } from "@/styles/theme";
+import { formatCredits } from "@/lib/currency";
+
+const SAMPLE_BALANCE_CENTS = 100_000;
 
 const BUTTON_VARIANTS = ["default", "neutral", "link"] as const;
 const BUTTON_SIZES = ["xs", "sm", "default", "lg"] as const;
@@ -204,7 +207,10 @@ export default function StyleGuide() {
 
       <Section title="Badge">
         <div className="flex gap-2">
-          <Badge className="whitespace-nowrap" text="1,000.00 credits" />
+          <Badge
+            className="whitespace-nowrap"
+            text={formatCredits(SAMPLE_BALANCE_CENTS)}
+          />
           <Badge text="Soft 17" />
         </div>
       </Section>

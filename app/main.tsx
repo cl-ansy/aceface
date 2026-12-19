@@ -10,7 +10,6 @@ import { createTableConnection } from "@/connection/createTableConnection";
 import AtomStoreProvider from "@/state/AtomStoreProvider";
 import { bindTableConnection } from "@/state/blackjackAtoms";
 import { atomStore } from "@/state/store";
-import Navbar from "@/components/Navbar";
 import Blackjack from "@/scene/blackjack/Blackjack";
 import { bindMotionPreferences } from "@/scene/blackjack/timeline/motionPreferences";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
@@ -55,8 +54,7 @@ if (
 createRoot(rootElement).render(
   <StrictMode>
     <AtomStoreProvider>
-      <Navbar />
-      <main className="h-screen">
+      <main className="h-dvh">
         <Blackjack />
       </main>
     </AtomStoreProvider>
