@@ -94,6 +94,8 @@ export type RoundSummary = {
     readonly seat: SeatNumber;
     readonly netCents: number;
   }>;
+  /** Seats whose player left mid-round, so their hands aren't the seat's new player's. */
+  readonly departedSeats: ReadonlyArray<SeatNumber>;
 };
 
 /** The dealer's second card, dealt face down. */

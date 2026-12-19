@@ -177,6 +177,12 @@ describe("the last round", () => {
     expect(state.lastRound).toBeNull();
   });
 
+  it("records a seat whose player left mid-round", () => {
+    const { state } = applied(dealt, { type: "leave", seat: 1 });
+
+    expect(state.lastRound?.departedSeats).toEqual([1]);
+  });
+
   it("marks a natural that pushed against a dealer blackjack", () => {
     // Seat 1 gets A-K, the dealer K up with an ace in the hole.
     const { state } = applied(

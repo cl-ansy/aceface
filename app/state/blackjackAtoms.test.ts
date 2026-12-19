@@ -35,6 +35,7 @@ const LAST_ROUND: RoundSummary = {
     },
   ],
   insurance: [],
+  departedSeats: [],
 };
 
 async function firstSnapshot(): Promise<TableView | null> {

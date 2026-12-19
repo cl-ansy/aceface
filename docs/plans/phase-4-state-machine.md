@@ -244,7 +244,7 @@ Every event carries `seq` and the fields below. A client rebuilds what it shows 
 | `handBusted`       | `seat`, `hand`                                                                                                                                                    |
 | `handSettled`      | `seat`, `hand`, `result`, `netCents`, `creditCents` (stake plus winnings), `balanceCents`                                                                         |
 | `insuranceSettled` | `seat`, `netCents`, `creditCents`, `balanceCents`                                                                                                                 |
-| `roundEnded`       | `summary`: dealer cards, and each hand's seat, cards, result and net, plus insurance by seat                                                                      |
+| `roundEnded`       | `summary`: dealer cards; each hand's seat, cards, result, net and whether it was a natural; insurance by seat; and the seats whose player left mid-round          |
 | `cutCardReached`   | none                                                                                                                                                              |
 | `shuffleNeeded`    | none                                                                                                                                                              |
 | `shoeShuffled`     | `cardCount`                                                                                                                                                       |

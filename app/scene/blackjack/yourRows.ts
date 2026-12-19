@@ -11,12 +11,18 @@ export type HandRow = {
   readonly netCents: number | null;
 };
 
-/** Your hands this round, or the last round's results until the next deal. */
+/**
+ * Your hands this round, or the last round's results until the next deal.
+ * Hands at a seat its player left mid-round are theirs, not a new player's.
+ */
 export function yourRows(
   view: TableView,
   seat: SeatNumber,
 ): ReadonlyArray<HandRow> {
   if (view.round) {
+    if (view.round.departedSeats.includes(seat)) {
+      return [];
+    }
     return view.round.hands
       .filter((hand) => hand.seat === seat)
       .map((hand) => ({
@@ -28,7 +34,10 @@ export function yourRows(
         netCents: hand.settlement?.netCents ?? null,
       }));
   }
-  return (view.lastRound?.hands ?? [])
+  if (!view.lastRound || view.lastRound.departedSeats.includes(seat)) {
+    return [];
+  }
+  return view.lastRound.hands
     .filter((hand) => hand.seat === seat)
     .map((hand) => ({
       key: hand.hand,

@@ -55,6 +55,7 @@ function draftOf(state: TableState): DraftState {
         cards: [...hand.cards],
       })),
       insurance: lastRound.insurance.map((entry) => ({ ...entry })),
+      departedSeats: [...lastRound.departedSeats],
     },
     nextDeadline: nextDeadline && { ...nextDeadline },
   };
