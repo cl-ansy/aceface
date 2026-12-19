@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { DEFAULT_TABLE_RULES } from "./rules.ts";
 import type { TableState } from "./state.ts";
-import { applied, eventTypes, seatedTable } from "./testing/tables.ts";
+import { reduce } from "./reducer.ts";
+import {
+  applied,
+  eventTypes,
+  seatedTable,
+  START_BALANCE_CENTS,
+} from "./testing/tables.ts";
 
 const BET_START = 1_000_000;
 const HIT_TIME = BET_START + 5000;
@@ -96,5 +102,25 @@ describe("turn deadlines", () => {
     it("keeps the acting hand's deadline", () => {
       expect(left.state.nextDeadline).toEqual(state.nextDeadline);
     });
+  });
+});
+
+describe("double", () => {
+  it("emits handDoubled with the doubled bet and the balance after it", () => {
+    const { events } = applied(onFirstTurn(), { type: "double", seat: 1 });
+
+    expect(events[0]).toMatchObject({
+      type: "handDoubled",
+      betCents: BET_CENTS * 2,
+      balanceCents: START_BALANCE_CENTS - BET_CENTS * 2,
+    });
+  });
+
+  it("refuses a double after a hit", () => {
+    const afterHit = applied(onFirstTurn(), { type: "hit", seat: 1 }).state;
+
+    const result = reduce(afterHit, { type: "double", seat: 1 }, 0);
+
+    expect(result).toEqual({ kind: "rejected", reason: "notAllowed" });
   });
 });

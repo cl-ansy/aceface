@@ -22,9 +22,13 @@ import {
 import type { RejectReason, TableIntent } from "./intents.ts";
 import type { SeatNumber } from "./rules.ts";
 import {
+  applyDouble,
   applyHit,
   applyLeaveDuringRound,
   applyStand,
+  applySurrender,
+  doubleRejection,
+  surrenderRejection,
   turnRejection,
 } from "./play.ts";
 import { advanceRound } from "./round.ts";
@@ -72,8 +76,10 @@ export function rejection(
     case "evenMoney":
       return answerRejection(state, intent.seat, intent.type);
     case "double":
-    case "split":
+      return doubleRejection(state, intent.seat);
     case "surrender":
+      return surrenderRejection(state, intent.seat);
+    case "split":
       return "wrongPhase";
   }
 }
@@ -137,8 +143,12 @@ function apply(context: Context, intent: TableIntent): void {
       applyEvenMoney(context, intent.seat, intent.take);
       return;
     case "double":
-    case "split":
+      applyDouble(context);
+      return;
     case "surrender":
+      applySurrender(context);
+      return;
+    case "split":
       throw new Error(`${intent.type} passed its rejection check`);
   }
 }

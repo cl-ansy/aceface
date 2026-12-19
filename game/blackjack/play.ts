@@ -4,7 +4,7 @@ import { BLACKJACK_TOTAL, handValue } from "./hand.ts";
 import type { RejectReason } from "./intents.ts";
 import { declineOnLeave } from "./insurance.ts";
 import { roundSeatRejection } from "./rejections.ts";
-import type { SeatNumber } from "./rules.ts";
+import type { SeatNumber, TableRules } from "./rules.ts";
 import { drawCard } from "./shoe.ts";
 import type { PlayerHand, TableState } from "./state.ts";
 
@@ -82,6 +82,7 @@ export function playStep(context: Context): boolean {
     finishHand(context, hand, "busted");
   } else if (
     total === BLACKJACK_TOTAL ||
+    hand.doubled ||
     round.departedSeats.includes(hand.seat)
   ) {
     finishHand(context, hand, "stood");
@@ -123,6 +124,92 @@ export function applyHit(context: Context): void {
 
 export function applyStand(context: Context): void {
   finishHand(context, decidingHand(context), "stood");
+}
+
+const DOUBLE_TOTALS: Readonly<
+  Record<TableRules["doubleOn"], ReadonlyArray<number> | "any">
+> = {
+  anyTwo: "any",
+  nineToEleven: [9, 10, 11],
+  tenToEleven: [10, 11],
+};
+
+/** The hand the seat is acting on, once turnRejection has passed. */
+function seatActingHand(state: TableState): PlayerHand {
+  const hand = state.round && actingHand(state.round);
+  if (!hand) {
+    throw new Error("No hand is acting");
+  }
+  return hand;
+}
+
+export function doubleRejection(
+  state: TableState,
+  seat: SeatNumber,
+): RejectReason | null {
+  const turn = turnRejection(state, seat);
+  if (turn !== null) {
+    return turn;
+  }
+  const hand = seatActingHand(state);
+  const allowedTotals = DOUBLE_TOTALS[state.rules.doubleOn];
+  if (
+    hand.cards.length !== 2 ||
+    (hand.fromSplit && !state.rules.doubleAfterSplit) ||
+    (allowedTotals !== "any" &&
+      !allowedTotals.includes(handValue(hand.cards).total))
+  ) {
+    return "notAllowed";
+  }
+  const balanceCents = state.seats[seat]?.balanceCents ?? 0;
+  return balanceCents < hand.betCents ? "insufficientBalance" : null;
+}
+
+/** The full bet again, then exactly one card. */
+export function applyDouble(context: Context): void {
+  const hand = decidingHand(context);
+  const seatState = context.state.seats[hand.seat];
+  if (!seatState) {
+    throw new Error(`Seat ${hand.seat} has no player`);
+  }
+  seatState.balanceCents -= hand.betCents;
+  hand.betCents *= 2;
+  hand.doubled = true;
+  hand.drawPending = true;
+  emit(context, {
+    type: "handDoubled",
+    seat: hand.seat,
+    hand: hand.id,
+    betCents: hand.betCents,
+    balanceCents: seatState.balanceCents,
+  });
+}
+
+/** Only as the first decision on a hand dealt from the shoe, never a split hand. */
+export function surrenderRejection(
+  state: TableState,
+  seat: SeatNumber,
+): RejectReason | null {
+  const turn = turnRejection(state, seat);
+  if (turn !== null) {
+    return turn;
+  }
+  const hand = seatActingHand(state);
+  return state.rules.surrender === "late" &&
+    hand.cards.length === 2 &&
+    !hand.fromSplit
+    ? null
+    : "notAllowed";
+}
+
+export function applySurrender(context: Context): void {
+  const hand = decidingHand(context);
+  hand.status = "surrendered";
+  emit(context, {
+    type: "handSurrendered",
+    seat: hand.seat,
+    hand: hand.id,
+  });
 }
 
 /**

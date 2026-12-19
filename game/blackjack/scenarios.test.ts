@@ -10,13 +10,7 @@ import type { RoundExpect, ScenarioCase } from "./testing/scenarios.ts";
 const PENDING_SCENARIOS: ReadonlySet<string> = new Set([
   "cut-card-mid-round",
   "double-after-split",
-  "double-on-eleven",
-  "double-on-soft-18",
-  "double-refused-short-balance",
-  "double-then-bust",
   "hit-split-aces",
-  "late-surrender-against-ten",
-  "no-live-hands-dealer-draws-nothing",
   "one-deck-shoe-runs-out",
   "resplit-aces",
   "split-21-is-not-blackjack",
@@ -24,9 +18,7 @@ const PENDING_SCENARIOS: ReadonlySet<string> = new Set([
   "split-refused-short-balance",
   "split-to-limit",
   "split-unlike-tens",
-  "surrender-refused-after-hit",
   "surrender-refused-on-split-hand",
-  "surrender-unavailable-on-dealer-blackjack",
 ]);
 
 function expectedRounds(
