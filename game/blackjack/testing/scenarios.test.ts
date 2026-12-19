@@ -35,19 +35,32 @@ describe("isSubsequence", () => {
 });
 
 describe("orderFromTop", () => {
-  it("puts the top first and drops one copy of it from one deck", () => {
+  describe("with one deck", () => {
     const order = orderFromTop(["HA", "S2"], fullShoe(1));
 
-    expect(order).toHaveLength(DECK.length);
-    expect(order.slice(0, 3)).toEqual(["HA", "S2", "H2"]);
-    expect(order.filter((card) => card === "HA")).toHaveLength(1);
+    it("keeps the deck's size", () => {
+      expect(order).toHaveLength(DECK.length);
+    });
+
+    it("puts the top first, then the rest in deck order", () => {
+      expect(order.slice(0, 3)).toEqual(["HA", "S2", "H2"]);
+    });
+
+    it("drops the top's copy from the rest", () => {
+      expect(order.filter((card) => card === "HA")).toHaveLength(1);
+    });
   });
 
-  it("keeps the other copies in six decks", () => {
+  describe("with six decks", () => {
     const order = orderFromTop(["HA"], fullShoe(6));
 
-    expect(order).toHaveLength(DECK.length * 6);
-    expect(order.filter((card) => card === "HA")).toHaveLength(6);
+    it("keeps the shoe's size", () => {
+      expect(order).toHaveLength(DECK.length * 6);
+    });
+
+    it("keeps every copy of a top card", () => {
+      expect(order.filter((card) => card === "HA")).toHaveLength(6);
+    });
   });
 });
 

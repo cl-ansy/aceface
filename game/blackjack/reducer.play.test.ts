@@ -29,22 +29,27 @@ describe("turn deadlines", () => {
     });
   });
 
-  it("moves the deadline to the hit's time plus the timeout, with a new id", () => {
-    const state = onFirstTurn();
+  it("moves the deadline to the hit's time plus the timeout", () => {
+    const { state } = applied(
+      onFirstTurn(),
+      { type: "hit", seat: 1 },
+      HIT_TIME,
+    );
 
-    const { state: next, events } = applied(
-      state,
+    expect(state.nextDeadline?.at).toBe(
+      HIT_TIME + DEFAULT_TABLE_RULES.turnTimeoutMs,
+    );
+  });
+
+  it("gives the deadline after a hit the new turnStarted's seq as its id", () => {
+    const { state, events } = applied(
+      onFirstTurn(),
       { type: "hit", seat: 1 },
       HIT_TIME,
     );
 
     const turnStarted = events.find((event) => event.type === "turnStarted");
-    expect(next.nextDeadline).toEqual({
-      id: turnStarted?.seq,
-      timer: "turn",
-      at: HIT_TIME + DEFAULT_TABLE_RULES.turnTimeoutMs,
-    });
-    expect(next.nextDeadline?.id).not.toBe(state.nextDeadline?.id);
+    expect(state.nextDeadline?.id).toBe(turnStarted?.seq);
   });
 
   it("ignores the previous turn's timer after a hit", () => {
@@ -60,28 +65,36 @@ describe("turn deadlines", () => {
     expect(result).toEqual({ kind: "applied", state: afterHit, events: [] });
   });
 
-  it("stands the hand when its own turn's timer expires", () => {
+  describe("when its own turn's timer expires", () => {
     const state = onFirstTurn();
-
     const { events } = applied(state, {
       type: "timerExpired",
       deadlineId: state.nextDeadline?.id ?? -1,
     });
 
-    expect(eventTypes(events)).toContain("handStood");
-    expect(eventTypes(events).at(-1)).toBe("roundEnded");
+    it("stands the hand", () => {
+      expect(eventTypes(events)).toContain("handStood");
+    });
+
+    it("plays the round out", () => {
+      expect(eventTypes(events).at(-1)).toBe("roundEnded");
+    });
   });
 
-  it("keeps the acting hand's turn when another seat leaves", () => {
+  describe("when another seat leaves", () => {
     const state = applied(onFirstTurn(), {
       type: "join",
       seat: 2,
       balanceCents: BET_CENTS,
     }).state;
+    const left = applied(state, { type: "leave", seat: 2 });
 
-    const { state: next, events } = applied(state, { type: "leave", seat: 2 });
+    it("emits only seatLeft", () => {
+      expect(eventTypes(left.events)).toEqual(["seatLeft"]);
+    });
 
-    expect(eventTypes(events)).toEqual(["seatLeft"]);
-    expect(next.nextDeadline).toEqual(state.nextDeadline);
+    it("keeps the acting hand's deadline", () => {
+      expect(left.state.nextDeadline).toEqual(state.nextDeadline);
+    });
   });
 });

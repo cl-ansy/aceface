@@ -40,7 +40,6 @@ function leaveRejection(
   return state.seats[seat] ? null : "notSeated";
 }
 
-/** Why the reducer would refuse the intent, or null if it would apply it. */
 export function rejection(
   state: TableState,
   intent: TableIntent,
@@ -111,9 +110,10 @@ function apply(context: Context, intent: TableIntent): void {
       return;
     case "timerExpired": {
       const deadline = context.state.nextDeadline;
-      if (deadline?.id === intent.deadlineId) {
-        applyTimer(context, deadline.timer);
+      if (deadline === null) {
+        throw new Error("A timer got past reduce with no deadline open");
       }
+      applyTimer(context, deadline.timer);
       return;
     }
     case "hit":

@@ -14,7 +14,6 @@ export type DraftRound = NonNullable<DraftState["round"]>;
 
 export type DraftHand = DraftRound["hands"][number];
 
-/** One reducer call: a private copy of the state, the events so far and the time. */
 export type Context = {
   readonly state: DraftState;
   readonly events: Array<TableEvent>;
@@ -53,7 +52,6 @@ export function createContext(state: TableState, now: number): Context {
   return { state: draftOf(state), events: [], now };
 }
 
-/** Appends the event with the next seq and returns that seq. */
 export function emit(context: Context, body: TableEventBody): number {
   context.state.seq += 1;
   context.events.push({ ...body, seq: context.state.seq });

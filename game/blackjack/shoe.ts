@@ -42,7 +42,6 @@ export function applyShuffle(context: Context, order: Hand): void {
   emit(context, { type: "shoeShuffled", cardCount: order.length });
 }
 
-/** The next card from the shoe. */
 export function drawCard(context: Context): CardName {
   const { shoe } = context.state;
   const card = shoe.cards[shoe.dealt];

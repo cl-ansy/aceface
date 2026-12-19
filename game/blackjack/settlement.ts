@@ -79,7 +79,6 @@ function endRound(context: Context): void {
   state.nextDeadline = null;
 }
 
-/** Every hand not yet settled, then insurance, then the round's summary. */
 export function settleRound(context: Context, round: DraftRound): void {
   for (const hand of round.hands) {
     if (hand.settlement !== null) {
