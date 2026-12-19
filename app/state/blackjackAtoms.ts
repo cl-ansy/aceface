@@ -22,8 +22,13 @@ export const tableViewAtom = atom<TableView | null>(null);
  */
 export const displayedViewAtom = atom<PublicView | null>(null);
 
-/** What the status region says about the events that last landed. */
-export const announcementAtom = atom("");
+/**
+ * What the status region says about the events that last landed. Each has
+ * its own id, so a line that repeats the one before is still read out.
+ */
+export type Announcement = { readonly id: number; readonly text: string };
+
+export const announcementAtom = atom<Announcement | null>(null);
 
 const connectionAtom = atom<TableConnection | null>(null);
 
@@ -41,12 +46,14 @@ export function bindTableConnection(
 ): () => void {
   store.set(connectionAtom, connection);
   store.set(timelineAtom, timeline);
+  let announced = 0;
   const stopDisplaying = timeline.subscribe((view, landed) => {
     store.set(displayedViewAtom, view);
     const seat = store.get(tableViewAtom)?.you?.seat;
-    const message = seat === undefined ? null : announcement(landed, seat);
-    if (message !== null) {
-      store.set(announcementAtom, message);
+    const text = seat === undefined ? null : announcement(landed, seat);
+    if (text !== null) {
+      announced += 1;
+      store.set(announcementAtom, { id: announced, text });
     }
   });
   const unsubscribe = connection.subscribe((message) => {

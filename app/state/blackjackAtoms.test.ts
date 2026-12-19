@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { publicView } from "@game/blackjack/project";
 import type { Hand, RoundSummary } from "@game/blackjack/state";
-import type { TableView } from "@game/blackjack/view";
+import type { ClientEvent, TableView } from "@game/blackjack/view";
 
 import {
   createLocalTable,
@@ -12,6 +12,7 @@ import {
 } from "@/connection/LocalTable";
 import type { TableConnection } from "@/connection/TableConnection";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
+import type { DisplayedListener } from "@/scene/blackjack/timeline/timeline";
 import {
   announcementAtom,
   balanceCentsAtom,
@@ -188,6 +189,17 @@ describe("the derived atoms", () => {
 });
 
 const LATER_MS = 60_000;
+// Your first hand loses 10 credits. Two split hands can both say this.
+const LOST_HAND: ClientEvent = {
+  type: "handSettled",
+  seq: 2,
+  seat: 3,
+  hand: 0,
+  result: "lose",
+  netCents: -1000,
+  creditCents: 0,
+  balanceCents: STARTING_BALANCE_CENTS - BET_CENTS,
+};
 
 async function dealing() {
   const store = createStore();
@@ -227,19 +239,41 @@ describe("while the scene is behind the table", () => {
   it("says nothing until the deal lands", async () => {
     const { store } = await dealing();
 
-    expect(store.get(announcementAtom)).toBe("");
+    expect(store.get(announcementAtom)).toBeNull();
   });
 
-  // The local table shuffles for real, so only the opening line is fixed:
-  // the first card always goes to you.
   it("announces the deal once it lands", async () => {
     const { store, timeline } = await dealing();
 
     timeline.advance(performance.now() + LATER_MS);
 
-    expect(store.get(announcementAtom)).toBe(
+    expect(store.get(announcementAtom)?.text).toBe(
       "You're dealt the ten of spades. 10. The dealer shows the seven of diamonds. You're dealt the six of hearts. 16. Your turn.",
     );
+  });
+
+  it("reads out a line again when the next one says the same", async () => {
+    const store = createStore();
+    const display: { listener?: DisplayedListener } = {};
+    bindTableConnection(store, createLocalTable(), {
+      ...quietTimeline(),
+      subscribe(listener) {
+        display.listener = listener;
+        return () => undefined;
+      },
+    });
+    await Promise.resolve();
+    const latest = store.get(tableViewAtom);
+    if (latest === null) {
+      throw new Error("The table sent no snapshot");
+    }
+    const view = publicView(latest);
+    display.listener?.(view, [{ event: LOST_HAND, view }]);
+    const first = store.get(announcementAtom);
+
+    display.listener?.(view, [{ event: LOST_HAND, view }]);
+
+    expect(store.get(announcementAtom)).not.toEqual(first);
   });
 
   it("keeps the latest balance for the bet limit", async () => {

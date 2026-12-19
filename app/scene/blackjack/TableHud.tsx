@@ -113,7 +113,8 @@ function Announcement() {
   const message = useAtomValue(announcementAtom);
   return (
     <div role="status" aria-live="polite" className="sr-only">
-      {message}
+      {/* A new node for each line, so a repeated line still changes the region. */}
+      {message && <span key={message.id}>{message.text}</span>}
     </div>
   );
 }
