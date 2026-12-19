@@ -2,6 +2,8 @@ import { emit } from "./draft.ts";
 import type { Context, DraftHand } from "./draft.ts";
 import { BLACKJACK_TOTAL, handValue } from "./hand.ts";
 import type { RejectReason } from "./intents.ts";
+import { declineOnLeave } from "./insurance.ts";
+import { roundSeatRejection } from "./rejections.ts";
 import type { SeatNumber } from "./rules.ts";
 import { drawCard } from "./shoe.ts";
 import type { PlayerHand, TableState } from "./state.ts";
@@ -95,26 +97,14 @@ export function turnRejection(
   state: TableState,
   seat: SeatNumber,
 ): RejectReason | null {
-  const { round } = state;
-  if (
-    round === null ||
-    state.phase !== "playing" ||
-    state.pendingShuffle !== null
-  ) {
-    return "wrongPhase";
+  const seatRejection = roundSeatRejection(state, seat, "playing");
+  if (seatRejection !== null) {
+    return seatRejection;
   }
-  if (!state.seats[seat]) {
-    return "notSeated";
-  }
-  const hand = actingHand(round);
-  if (
-    hand?.seat !== seat ||
-    round.departedSeats.includes(seat) ||
-    !isAwaitingDecision(state)
-  ) {
-    return "notYourTurn";
-  }
-  return null;
+  const hand = state.round && actingHand(state.round);
+  return hand?.seat === seat && isAwaitingDecision(state)
+    ? null
+    : "notYourTurn";
 }
 
 function decidingHand(context: Context): DraftHand {
@@ -158,6 +148,7 @@ export function applyLeaveDuringRound(
   if (round.hands.some((hand) => hand.seat === seat)) {
     round.departedSeats.push(seat);
   }
+  declineOnLeave(context, seat);
   if (actingHand(round)?.seat === seat && isAwaitingDecision(state)) {
     state.nextDeadline = null;
   }

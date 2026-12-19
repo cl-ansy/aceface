@@ -1,4 +1,4 @@
-import { revealHoleCard } from "./deal.ts";
+import { revealHoleCard } from "./peek.ts";
 import { emit } from "./draft.ts";
 import type { Context } from "./draft.ts";
 import { handValue } from "./hand.ts";

@@ -1,6 +1,7 @@
 import { dealerStep } from "./dealer.ts";
 import { dealStep } from "./deal.ts";
 import type { Context } from "./draft.ts";
+import { insuranceStep } from "./insurance.ts";
 import { playStep } from "./play.ts";
 import type { SeatNumber } from "./rules.ts";
 
@@ -34,8 +35,9 @@ function step(context: Context): boolean {
   switch (context.state.phase) {
     case "waiting":
     case "betting":
-    case "insurance":
       return false;
+    case "insurance":
+      return insuranceStep(context);
     case "dealing":
       return dealStep(context);
     case "playing":

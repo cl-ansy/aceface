@@ -9,18 +9,12 @@ import type { RoundExpect, ScenarioCase } from "./testing/scenarios.ts";
 
 const PENDING_SCENARIOS: ReadonlySet<string> = new Set([
   "cut-card-mid-round",
-  "dealer-blackjack-insurance-declined",
-  "dealer-blackjack-insurance-even-money",
-  "dealer-soft-17",
   "double-after-split",
   "double-on-eleven",
   "double-on-soft-18",
   "double-refused-short-balance",
   "double-then-bust",
-  "even-money-taken-no-dealer-blackjack",
   "hit-split-aces",
-  "insurance-lost-play-continues",
-  "insurance-window-timeout",
   "late-surrender-against-ten",
   "no-live-hands-dealer-draws-nothing",
   "one-deck-shoe-runs-out",

@@ -13,6 +13,12 @@ import {
 import { createContext } from "./draft.ts";
 import type { Context } from "./draft.ts";
 import type { TableEvent } from "./events.ts";
+import {
+  answerRejection,
+  applyEvenMoney,
+  applyInsurance,
+  declineUnanswered,
+} from "./insurance.ts";
 import type { RejectReason, TableIntent } from "./intents.ts";
 import type { SeatNumber } from "./rules.ts";
 import {
@@ -64,6 +70,7 @@ export function rejection(
       return turnRejection(state, intent.seat);
     case "insurance":
     case "evenMoney":
+      return answerRejection(state, intent.seat, intent.type);
     case "double":
     case "split":
     case "surrender":
@@ -80,7 +87,8 @@ function applyTimer(context: Context, timer: TimerName): void {
       applyStand(context);
       return;
     case "insurance":
-      throw new Error(`No ${timer} window opens yet`);
+      declineUnanswered(context);
+      return;
   }
 }
 
@@ -123,7 +131,11 @@ function apply(context: Context, intent: TableIntent): void {
       applyStand(context);
       return;
     case "insurance":
+      applyInsurance(context, intent.seat, intent.take);
+      return;
     case "evenMoney":
+      applyEvenMoney(context, intent.seat, intent.take);
+      return;
     case "double":
     case "split":
     case "surrender":
