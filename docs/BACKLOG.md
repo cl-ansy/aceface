@@ -6,6 +6,7 @@ An item small enough to land on its own, outside any initiative, gets a plan her
 
 ## Ideas
 
+- [ ] Track work in GitHub issues. The roadmap and this backlog become issues under a project board, and two repo skills create issues and initiatives. [Plan](plans/chore-issue-tracking.md)
 - [ ] More games, after blackjack. House-banked games such as roulette or baccarat fit the table model as it is: each gets its own reducer under `game/`, next to `game/blackjack/`, and its own scene under `app/scene/`. Player-against-player poker (a pot, no house bank, collusion) would be an initiative of its own.
 - [ ] Lobby: a table list from D1, once there's a second table or a second game
 - [ ] A client router (React Router or TanStack Router), once there's a lobby
