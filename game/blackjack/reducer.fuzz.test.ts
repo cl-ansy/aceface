@@ -28,4 +28,8 @@ describe("random tables", () => {
   it("run a shoe out mid-round", () => {
     expect(report.midRoundShuffles).toBeGreaterThan(0);
   });
+
+  it("take a funded balance as one bet at a table without a maximum", () => {
+    expect(report.fundedBetsWithoutMaximum).toBeGreaterThan(0);
+  });
 });

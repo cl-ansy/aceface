@@ -84,7 +84,7 @@ function placardBets(rules: TableRules): string {
 
 function betLimitsText(rules: TableRules): string {
   return rules.maxBetCents === null
-    ? `${formatCredits(rules.minBetCents)} minimum, no maximum`
+    ? `${formatAmount(rules.minBetCents)} minimum, no maximum`
     : `${formatAmount(rules.minBetCents)} to ${formatCredits(rules.maxBetCents)}`;
 }
 

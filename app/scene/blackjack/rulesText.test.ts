@@ -97,11 +97,9 @@ describe("rulesSummary", () => {
     expect(rowValue(rules, "minBetCents")).toBe("5 to 1,000 credits");
   });
 
-  it("says there's no maximum at a table without one", () => {
-    const rules = createTableRules({ minBetCents: 500 });
-
-    expect(rowValue(rules, "minBetCents")).toBe(
-      "5 credits minimum, no maximum",
+  it("says there's no maximum at the default table", () => {
+    expect(rowValue(DEFAULT_TABLE_RULES, "minBetCents")).toBe(
+      "1 minimum, no maximum",
     );
   });
 
