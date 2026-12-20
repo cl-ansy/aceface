@@ -13,7 +13,7 @@ AceFace tracks work in GitHub issues on `cl-ansy/aceface`, and the AceFace proje
 - **Phases.** An initiative is an open issue labelled `initiative`. Its phases are its sub-issues, labelled `phase` plus their kind, and titled `<Initiative> <n>: <topic>`, such as `Rebuild 7: Backend`.
 - **Titles.** A plain noun phrase, like `Provable fairness` or `Bigger chips and a fuller purse`. Sentence case, under 60 characters, no trailing period.
 - **Bodies.** Prose in the repo's voice, from AGENTS.md: direct, no em dashes, no filler. One paragraph says what it is and why. Design notes follow as bullets. Name files, constants and atoms in code spans, and only ones you've seen in the code. Leave out template headings and acceptance criteria, because a plan's Verify lines carry those.
-- **Plans.** An issue links to its plan in `docs/plans/` once one exists. Writing the plan is separate work.
+- **Plans.** An issue links to its plan in `docs/plans/` only when the plan reaches `main` before the work does. Otherwise the PR that closes the issue names it. Writing the plan is separate work.
 - **gh and the sandbox.** `gh` keeps its token in the system keyring, which the sandbox can't reach, so inside it `gh` answers 401. Run every `gh` command outside the sandbox. Never run `gh auth login`.
 
 ## Steps
