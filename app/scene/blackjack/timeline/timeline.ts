@@ -571,7 +571,10 @@ export function createTimeline({
       return (
         queue.length > 0 ||
         [...allInstances()].some(
-          (instance) => instance.tracks.length > 0 || instance.freeAt !== null,
+          (instance) =>
+            instance.tracks.length > 0 ||
+            instance.freeAt !== null ||
+            instance.jitterIn !== null,
         )
       );
     },

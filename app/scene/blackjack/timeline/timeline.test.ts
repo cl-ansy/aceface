@@ -331,6 +331,19 @@ describe("createTimeline", () => {
     ]);
   });
 
+  it("changes no frame once it reports nothing moving", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+    timeline.receive(table.bet(), 0);
+    let stillAt = 0;
+    while (timeline.advance(stillAt)) {
+      stillAt += 5;
+    }
+
+    timeline.advance(LATER_MS);
+
+    expect(timeline.changedInstances()).toEqual([]);
+  });
+
   it("gives a card the same jitter for the same deal", () => {
     const first = startedTimeline(BUST_SHOE);
     const second = startedTimeline(BUST_SHOE);
