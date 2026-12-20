@@ -186,7 +186,6 @@ describe("bet", () => {
 
   it.each([
     ["under the minimum", 50, "betOutOfRange"],
-    ["over the maximum", 60_000, "betOutOfRange"],
     ["not whole credits", 1050, "betOutOfRange"],
     ["over the balance", 50_000, "insufficientBalance"],
   ] as const)("refuses a bet %s", (_case, amountCents, reason) => {
@@ -210,7 +209,31 @@ describe("bet", () => {
 
     const result = reduce(
       state,
-      { type: "bet", seat: 1, amountCents: 60_000 },
+      { type: "bet", seat: 1, amountCents: 1050 },
+      0,
+    );
+
+    expect(result).toEqual({ kind: "rejected", reason: "betOutOfRange" });
+  });
+
+  it("takes a bet of the whole balance at a table without a maximum", () => {
+    const state = seatedTable([1, 2], { balanceCents: 2_000_000 });
+
+    const { state: next } = applied(state, {
+      type: "bet",
+      seat: 2,
+      amountCents: 2_000_000,
+    });
+
+    expect(next.seats[2]?.betCents).toBe(2_000_000);
+  });
+
+  it("refuses a bet over the table's maximum", () => {
+    const state = seatedTable([2], { rules: { maxBetCents: 50_000 } });
+
+    const result = reduce(
+      state,
+      { type: "bet", seat: 2, amountCents: 60_000 },
       0,
     );
 

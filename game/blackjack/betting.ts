@@ -65,7 +65,7 @@ export function betRejection(
   const { minBetCents, maxBetCents } = state.rules;
   if (
     amountCents < minBetCents ||
-    amountCents > maxBetCents ||
+    (maxBetCents !== null && amountCents > maxBetCents) ||
     !Number.isInteger(amountCents / CENTS_PER_CREDIT)
   ) {
     return "betOutOfRange";

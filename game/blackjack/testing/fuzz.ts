@@ -132,7 +132,9 @@ function randomRules(random: Random): TableRules {
     hitSplitAces: random.flip(),
     surrender: random.pick(["none", "late"] as const),
     minBetCents,
-    maxBetCents: minBetCents * random.pick(MAX_BET_MULTIPLES),
+    maxBetCents: random.flip()
+      ? null
+      : minBetCents * random.pick(MAX_BET_MULTIPLES),
   });
 }
 
@@ -164,13 +166,18 @@ function seatedSeats(state: TableState): Array<SeatNumber> {
 function randomBetCents(random: Random, state: TableState): number {
   const { minBetCents, maxBetCents } = state.rules;
   if (random.chance(ODDS.betInRange)) {
-    return random.pick([
-      minBetCents,
-      maxBetCents,
-      minBetCents * (1 + random.int(BET_MULTIPLES)),
-    ]);
+    const multiple = minBetCents * (1 + random.int(BET_MULTIPLES));
+    return random.pick(
+      maxBetCents === null
+        ? [minBetCents, multiple]
+        : [minBetCents, maxBetCents, multiple],
+    );
   }
-  return random.pick([minBetCents - 100, maxBetCents + 100, minBetCents + 50]);
+  return random.pick(
+    maxBetCents === null
+      ? [minBetCents - 100, minBetCents + 50]
+      : [minBetCents - 100, maxBetCents + 100, minBetCents + 50],
+  );
 }
 
 /** Leaving gets its own, lower odds, or tables would empty. */

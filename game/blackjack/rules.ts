@@ -48,7 +48,7 @@ export const tableRulesSchema = z
     hitSplitAces: z.boolean(),
     surrender: z.enum(["none", "late"]),
     minBetCents: betLimitCents,
-    maxBetCents: betLimitCents,
+    maxBetCents: betLimitCents.nullable(),
     bettingWindowMs: windowMs(5000, 60_000),
     insuranceWindowMs: windowMs(5000, 30_000),
     turnTimeoutMs: windowMs(10_000, 60_000),
@@ -72,7 +72,7 @@ export const DEFAULT_TABLE_RULES: TableRules = {
   hitSplitAces: false,
   surrender: "late",
   minBetCents: 100,
-  maxBetCents: 50_000,
+  maxBetCents: null,
   bettingWindowMs: 15_000,
   insuranceWindowMs: 10_000,
   turnTimeoutMs: 20_000,
@@ -85,7 +85,7 @@ export function createTableRules(
     ...DEFAULT_TABLE_RULES,
     ...overrides,
   });
-  if (rules.minBetCents > rules.maxBetCents) {
+  if (rules.maxBetCents !== null && rules.minBetCents > rules.maxBetCents) {
     throw new Error(
       `minBetCents ${rules.minBetCents} is over maxBetCents ${rules.maxBetCents}`,
     );

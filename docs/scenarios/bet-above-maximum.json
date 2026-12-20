@@ -1,6 +1,9 @@
 {
   "id": "bet-above-maximum",
   "title": "A bet over the maximum is refused, and a bet at the maximum is taken",
+  "rules": {
+    "maxBetCents": 50000
+  },
   "seats": {
     "1": 100000
   },

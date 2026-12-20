@@ -75,6 +75,19 @@ function penetrationText(penetration: number): string {
   return `About ${words} in`;
 }
 
+function placardBets(rules: TableRules): string {
+  const min = formatAmount(rules.minBetCents);
+  return rules.maxBetCents === null
+    ? `Bets from ${min}`
+    : `Bets ${min} to ${formatAmount(rules.maxBetCents)}`;
+}
+
+function betLimitsText(rules: TableRules): string {
+  return rules.maxBetCents === null
+    ? `${formatCredits(rules.minBetCents)} minimum, no maximum`
+    : `${formatAmount(rules.minBetCents)} to ${formatCredits(rules.maxBetCents)}`;
+}
+
 export function rulesPlacard(rules: TableRules): RulesPlacard {
   return {
     dealer: rules.dealerHitsSoft17
@@ -82,7 +95,7 @@ export function rulesPlacard(rules: TableRules): RulesPlacard {
       : "Dealer stands on soft 17",
     details: [
       `Blackjack pays ${payoutText(BLACKJACK_PAYOUT)}`,
-      `${deckText(rules.deckCount)} · Bets ${formatAmount(rules.minBetCents)} to ${formatAmount(rules.maxBetCents)}`,
+      `${deckText(rules.deckCount)} · ${placardBets(rules)}`,
     ],
   };
 }
@@ -181,7 +194,7 @@ export function rulesSummary(rules: TableRules): ReadonlyArray<RulesGroup> {
       rows: [
         {
           label: "Bets",
-          value: `${formatAmount(rules.minBetCents)} to ${formatCredits(rules.maxBetCents)}`,
+          value: betLimitsText(rules),
           fields: ["minBetCents", "maxBetCents"],
         },
         {
