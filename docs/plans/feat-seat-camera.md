@@ -8,7 +8,7 @@ Claims are marked **checked** (with what was read or run), **computed**, or **un
 
 ## As built
 
-The build differs from the design below where tuning or review moved it. The **You:** sign-off in commit 4 is still open.
+The build differs from the design below where tuning or review moved it. The owner signed off on the seat view and the orbit on 2026-12-19.
 
 - The start view is 13.5 from the rail centre at 39 degrees, where the plan had 20 at 53, which made the cards much harder to read. For the centre seat that orbit pose is the old overhead camera's position, (0, 20, 4).
 - `FOCAL_OFFSET_Y` of 4 moves the camera down its own up axis, about 2.5 down and 3.1 back from the start view, so the table rides above the bottom bar. `cameraPosition` says where the camera ends up.
