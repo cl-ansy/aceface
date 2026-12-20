@@ -264,7 +264,7 @@ One PR, eleven commits, each passing `pnpm verify` and its own Verify line. Comm
 - README: the Deploys section gets the new commands, the two databases, the secrets and the Turnstile widget, and a Local development section gets `db:migrate:local`, the local secrets file and the test keys.
 - `AGENTS.md`: `worker/` describes the router, auth, money and the table object. The Project paragraph drops "There is no backend or login yet: everyone plays as a guest" and "Multiplayer, the backend and the new models come in later phases". The State section describes `RemoteTable` as the default, the session, `send(seat, action)` and `sit`, the `rejected` and `disconnected` messages, and `LocalTable`'s extra seats. The Commands section gets `db:migrate:local`.
 - `docs/rules.md` sections 3 (line 39) and 11 (line 172): "A player bets on one box" becomes up to two seats at a table, each with its own buy-in and balance, as a house decision, which NJ and MA allow when the casino permits. The two-tab sentence becomes the decision below, and the disconnect sentence says the host keeps the seat and lets the timers run.
-- `docs/ROADMAP.md`: check the phase 7 box.
+- The PR body says `Closes #11`.
 - Verify: `pnpm verify`, then on the PR's preview: two browsers play a round together, and a reload mid-round comes back to the same seat. After merge, the same on `aceface.io`.
 
 ## Decisions
@@ -329,7 +329,7 @@ The roadmap's phase 7 section shrinks to one box when this plan lands. This maps
 - A cross-origin upgrade is refused, a spectator can't sit or act, and one user can't hold more than `MAX_SEATS_PER_PLAYER` seats or act for a seat that isn't theirs.
 - On `aceface.io`, two people in two browsers sit, one of them in two seats, bet and play a round together, and the round settles to their wallets. A reload mid-round comes back to the same seat with the same cards.
 - A guest who adds an email signs in on another device to the same wallet.
-- The phase 7 box in `docs/ROADMAP.md` is checked, and `AGENTS.md`, the README and `rules.md` describe what was built.
+- The PR closes #11, and `AGENTS.md`, the README and `rules.md` describe what was built.
 
 ## Sources
 
