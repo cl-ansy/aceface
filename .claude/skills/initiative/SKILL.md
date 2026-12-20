@@ -5,15 +5,15 @@ description: Start a new initiative on cl-ansy/aceface, a parent GitHub issue wi
 
 Start an initiative for: $ARGUMENTS
 
-An initiative is a run of numbered phases toward one outcome, and one runs at a time. It's a GitHub issue labelled `initiative`. Each phase is one of its sub-issues, labelled `phase` plus its kind, and titled `<Initiative> <n>: <topic>`. The AceFace project board groups the phases under their initiative.
+An initiative is a run of numbered phases toward one outcome, and several can be open at once. It's a GitHub issue labelled `initiative`. Each phase is one of its sub-issues, labelled `phase` plus its kind, and titled `<Initiative> <n>: <topic>`. The AceFace project board groups the phases under their initiative, and its order says which initiative goes first. A dependency, within an initiative or across two, is a GitHub blocked-by link.
 
-`gh` keeps its token in the system keyring, which the sandbox can't reach, so inside it `gh` answers 401. Run every `gh` command outside the sandbox. Never run `gh auth login`.
+`gh` keeps its token in the system keyring, which the sandbox can't reach, so inside it `gh` answers 401. Run every `gh` command outside the sandbox. Never run `gh auth login`. Outside the sandbox `$TMPDIR` is a different folder, so give `gh` the body files' absolute paths.
 
 ## Steps
 
-### 1. Check nothing else is running
+### 1. Check what's open
 
-Run `gh issue list --label initiative --state open`. If an initiative is open, name it and ask before starting a second one.
+Run `gh issue list --label initiative --state open`, and read each open initiative's Order section and phases. A new one may depend on them, or touch the same code.
 
 ### 2. Gather candidates
 
@@ -27,7 +27,7 @@ Show the whole initiative at once, then wait for a go.
 - **Title.** The initiative's name, one or two words, such as `Lobby`.
 - **Body.**
   - A paragraph on the outcome, and one line saying when it's done.
-  - An Order section: which phases run in sequence and which can overlap, with the reason for each dependency.
+  - An Order section: which phases run in sequence and which can overlap, with the reason for each dependency. It also names any issue in another initiative that this one waits on or shares code with, and why. Leave priority between initiatives to the board.
 - **Phases.** List them in number order. A phase is either an open issue that moves in, given as `#<n>` with its new title, or a new issue drafted the way the `issue` skill drafts one. New issues get a kind label too.
 - **Plan names.** Say how each phase's plan will be named, `<initiative>-<n>-<topic>.md` in lowercase kebab case, such as `lobby-1-table-list.md`. The plans get written later, one per phase.
 
@@ -51,6 +51,12 @@ Only after a go. Write each body to its own file under `$TMPDIR`.
 
    ```sh
    gh issue create --repo cl-ansy/aceface --title "<Initiative> <k>: <topic>" --label phase --label <kind> --parent <parent> --body-file "$TMPDIR/phase-<k>.md"
+   ```
+
+4. Link each dependency in the Order section, for the initiative and for its phases:
+
+   ```sh
+   gh issue edit <n> --repo cl-ansy/aceface --add-blocked-by <m>
    ```
 
 ### 5. Report

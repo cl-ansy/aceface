@@ -1,6 +1,6 @@
 ---
 name: issue
-description: File one or more GitHub issues on cl-ansy/aceface for an idea, a bug, a chore or a new phase of the open initiative. Checks the code and existing issues, drafts each issue for approval, then creates it with gh. Use when the user says "file an issue", "make an issue for", "add to the backlog", "log this bug", "new phase", or hands over ideas to track. In this repo it replaces ticketize, since AceFace has no Jira.
+description: File one or more GitHub issues on cl-ansy/aceface for an idea, a bug, a chore or a new phase of an open initiative. Checks the code and existing issues, drafts each issue for approval, then creates it with gh. Use when the user says "file an issue", "make an issue for", "add to the backlog", "log this bug", "new phase", or hands over ideas to track. In this repo it replaces ticketize, since AceFace has no Jira.
 ---
 
 File issues for: $ARGUMENTS
@@ -14,13 +14,13 @@ AceFace tracks work in GitHub issues on `cl-ansy/aceface`, and the AceFace proje
 - **Titles.** A plain noun phrase, like `Provable fairness` or `Bigger chips and a fuller purse`. Sentence case, under 60 characters, no trailing period.
 - **Bodies.** Prose in the repo's voice, from AGENTS.md: direct, no em dashes, no filler. One paragraph says what it is and why. Design notes follow as bullets. Name files, constants and atoms in code spans, and only ones you've seen in the code. Leave out template headings and acceptance criteria, because a plan's Verify lines carry those.
 - **Plans.** An issue links to its plan in `docs/plans/` only when the plan reaches `main` before the work does. Otherwise the PR that closes the issue names it. Writing the plan is separate work.
-- **gh and the sandbox.** `gh` keeps its token in the system keyring, which the sandbox can't reach, so inside it `gh` answers 401. Run every `gh` command outside the sandbox. Never run `gh auth login`.
+- **gh and the sandbox.** `gh` keeps its token in the system keyring, which the sandbox can't reach, so inside it `gh` answers 401. Run every `gh` command outside the sandbox. Never run `gh auth login`. Outside the sandbox `$TMPDIR` is a different folder, so give `gh` the body files' absolute paths.
 
 ## Steps
 
 ### 1. Sort the request
 
-Split the request into issues, one per idea. For each one, pick its kind. If it's a phase, find the open initiative with `gh issue list --label initiative --state open`, then list its phases with `gh issue list --label phase --state all --search "<Initiative> in:title"` to get the next number. If the request is too vague to draft a body, ask before going on.
+Split the request into issues, one per idea. For each one, pick its kind. If it's a phase, find its initiative with `gh issue list --label initiative --state open`, asking which one if the request doesn't say, then list its phases with `gh issue list --label phase --state all --search "<Initiative> in:title"` to get the next number. If the request is too vague to draft a body, ask before going on.
 
 ### 2. Check the code and existing issues
 
@@ -49,7 +49,7 @@ Only after a go. Write each body to its own file under `$TMPDIR`, then:
 gh issue create --repo cl-ansy/aceface --title "<title>" --label <kind> --body-file "$TMPDIR/<file>.md"
 ```
 
-Add `--label phase --parent <initiative number>` for a phase, and `--label stretch` for a far-off idea.
+Add `--label phase --parent <initiative number>` for a phase, and `--label stretch` for a far-off idea. When an issue waits on another, link it with `gh issue edit <n> --repo cl-ansy/aceface --add-blocked-by <m>`.
 
 ### 5. Report
 
