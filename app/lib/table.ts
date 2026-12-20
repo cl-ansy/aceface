@@ -29,7 +29,7 @@ export const CUP_HOLDERS: ReadonlyArray<TablePoint> = [
 ];
 
 // The padded top of the rail, measured off Blackjack.glb at the front centre
-// line (docs/plans/phase-9-table.md).
+// line (docs/plans/phase-9-pack-models.md, Where things stand).
 export const RAIL_TOP_Y = 9.6;
 
 // Facing out from the rail's centre through the box, so the box's +x is its

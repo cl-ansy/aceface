@@ -24,7 +24,7 @@ import {
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
 
-/** The table's straight edge on the dealer's side (docs/plans/phase-9-table.md). */
+/** The table's straight edge on the dealer's side (docs/plans/phase-9-pack-models.md, Where things stand). */
 const DEALER_EDGE_Z = -6.296;
 const SIX_DECKS = 312;
 const [firstTrough = 0, secondTrough = 0] = CHIP_RACK.troughXs;
