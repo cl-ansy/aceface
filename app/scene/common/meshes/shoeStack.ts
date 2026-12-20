@@ -13,11 +13,12 @@ import {
   CARD_ROUGHNESS,
   createCardGeometry,
 } from "@/scene/common/meshes/cardLayer";
+import { CARD_LENGTH } from "@/scene/common/meshes/cards";
 
 /** What the frame writes: the block's matrix, a line per card on its sides, and the cut card. */
 export type ShoeStackParts = {
   readonly mesh: Mesh<BufferGeometry, Array<MeshStandardMaterial>>;
-  /** A card's size, centred on its origin, so half of it sits in the cards on each side. */
+  /** A card's size, a hair longer, centred on its origin, so half of it sits in the cards on each side. */
   readonly cutCard: Mesh<BufferGeometry, MeshStandardMaterial>;
   /** Repeats once per card along the block's depth, so set its repeat.y to the card count. */
   readonly edges: DataTexture;
@@ -36,6 +37,12 @@ const CUT_CARD_COLOR = "#f2c230";
 /** Plastic, glossier than the paper round it. */
 const CUT_CARD_ROUGHNESS = 0.4;
 const CUT_CARD_THICKNESS = 0.002;
+/**
+ * How far each end of the cut card stands past the cards' ends, so it shows
+ * as a line down the stack's sides instead of flickering in the same plane.
+ */
+const CUT_CARD_OVERHANG = 0.002;
+const CUT_CARD_STRETCH = (CARD_LENGTH + 2 * CUT_CARD_OVERHANG) / CARD_LENGTH;
 
 function createEdgeTexture(anisotropy: number): DataTexture {
   const data = new Uint8Array(
@@ -83,7 +90,7 @@ export function createShoeStack(anisotropy: number): ShoeStackParts {
 
 function createCutCard(): Mesh<BufferGeometry, MeshStandardMaterial> {
   const mesh = new Mesh(
-    createCardGeometry(CUT_CARD_THICKNESS),
+    createCardGeometry(CUT_CARD_THICKNESS).scale(1, 1, CUT_CARD_STRETCH),
     new MeshStandardMaterial({
       color: CUT_CARD_COLOR,
       roughness: CUT_CARD_ROUGHNESS,
