@@ -1,7 +1,15 @@
 import { Vector3 } from "three";
 import type { Camera } from "three";
 
+import { BETTING_BOXES } from "@/lib/table";
+import { DEALER_BADGE_ANCHOR } from "@/scene/blackjack/layout";
 import type { Anchor } from "@/scene/blackjack/layout";
+import {
+  cameraPosition,
+  railAzimuth,
+  START_DISTANCE,
+  START_POLAR,
+} from "@/scene/common/cameras/orbit";
 
 /** Where a badge's centre lands on the canvas, in CSS pixels, and how large it draws. */
 export type BadgePlacement = {
@@ -10,10 +18,23 @@ export type BadgePlacement = {
   readonly scale: number;
 };
 
-// TableControls' starting view is 11.2 from the felt's centre, where a badge
-// draws at full size. Pulling back shrinks it so badges don't pile up, and
-// coming closer doesn't grow it past full size.
-const FULL_SIZE_DISTANCE = 11.2;
+/**
+ * How far the dealer's badge is from the farthest seat's start view. Every
+ * badge as near as the dealer's, your own included, draws at full size, so
+ * the totals you play by stay readable. Pulling back further shrinks badges
+ * so they don't pile up, and coming closer doesn't grow them past full size.
+ */
+export const FULL_SIZE_DISTANCE = Math.max(
+  ...BETTING_BOXES.map((box) =>
+    cameraPosition(START_DISTANCE, START_POLAR, railAzimuth(box)).distanceTo(
+      new Vector3(
+        DEALER_BADGE_ANCHOR.x,
+        DEALER_BADGE_ANCHOR.y,
+        DEALER_BADGE_ANCHOR.z,
+      ),
+    ),
+  ),
+);
 const MAX_SCALE = 1;
 // project() puts a point behind the camera past the far plane.
 const FAR_PLANE_NDC = 1;

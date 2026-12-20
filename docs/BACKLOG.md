@@ -24,7 +24,6 @@ An item small enough to land on its own, outside any initiative, gets a plan her
   - Chips come from the creator, not the wallets. The creator sets the buy-in and how re-ups work: on request with their approval, automatic up to a limit, or none. A buy-in or re-up at a private table never touches a wallet or phase 7's ledger, and leaving never cashes out, or a creator could mint credits for friends. Each player's balance stays with the table, in its Durable Object, so they can leave and sit back down with it.
   - The reducer's `join` already takes the seat's balance from the host, so buying in needs no reducer change. A re-up does: a host intent that adds to a seated player's balance between rounds.
   - Leaderboards and stats leave private tables out, since their chips are whatever the creator hands out.
-- [ ] Camera controls built around your seat. The camera opens behind your seat looking toward the dealer, and a spectator opens on the centre seat's. The controls orbit round the rail centre instead of the felt centre, so a drag swings the camera along the rail, clamped just past seats 1 and 7. Sitting somewhere else brings the camera round to the new seat. [Plan](plans/feat-seat-camera.md)
 - [ ] Custom draw animations
 - [ ] Flourishes: cosmetic moves a player sets off while they wait, played for the whole table. The first is the chip riffle, a button that splits a stack from your purse in two and riffles them back together, the one-handed thumb shuffle players do at a real table. Chips only, no hand.
   - A flourish plays outside the timeline, so it never holds up a deal or `displayedSeq`. `TablePlayer`'s frame callback draws the flourish's slots after the timeline's own and invalidates while it runs. The moment the timeline moves one of those slots (a bet, a payout), or instant mode turns on, the flourish stops and the slots redraw from the timeline.
@@ -51,4 +50,4 @@ An item small enough to land on its own, outside any initiative, gets a plan her
 
 ## Done
 
-Nothing yet.
+- [x] Camera controls built around your seat. The camera opens from your seat, facing your box and the dealer, and a spectator opens on the centre seat's. The controls orbit round the rail centre instead of the felt centre, so a drag swings the camera along the rail, clamped just past seats 1 and 7. Sitting somewhere else brings the camera round to the new seat. [Plan](plans/feat-seat-camera.md)

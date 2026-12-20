@@ -229,7 +229,9 @@ export function HandBadges() {
       {/* Behind the bars, which share the HUD layer, and over the canvas. */}
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
         {dealerAnchor && dealerTotal !== "" && (
-          <Badge anchor={dealerAnchor} pin={pin}>
+          // As large as your own badge: the dealer's total is the other one
+          // you play by, and it sits farthest from your seat.
+          <Badge anchor={dealerAnchor} pin={pin} className="text-base">
             <span className="capitalize">{dealerTotal}</span>
           </Badge>
         )}

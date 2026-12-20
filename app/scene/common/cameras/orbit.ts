@@ -1,0 +1,117 @@
+import { MathUtils, Spherical, Vector3 } from "three";
+
+import { TABLE_HEIGHT } from "@/lib/constants";
+import { CUP_HOLDERS, RAIL_CENTRE } from "@/lib/table";
+import type { TablePoint } from "@/lib/table";
+
+/**
+ * The rail centre at felt height. The rail, the stools and the boxes all
+ * curve round it, so orbiting it carries the camera along the rail, facing
+ * the dealer.
+ */
+export const ORBIT_TARGET = {
+  x: RAIL_CENTRE.x,
+  y: TABLE_HEIGHT,
+  z: RAIL_CENTRE.z,
+} as const;
+
+/**
+ * A seat's view, as close as the original overhead view: for the centre seat
+ * the orbit pose is that view's camera position, (0, 20, 4). The focal offset
+ * then moves the camera itself to about (0, 17.5, 7.1).
+ */
+export const START_DISTANCE = 13.5;
+export const START_POLAR = MathUtils.degToRad(39);
+
+/**
+ * Moves the camera down its own up axis, which also takes it back from the
+ * target, without turning it: from the start view, about 2.5 down and 3.1
+ * back. The table rides higher on screen, clear of the bottom bar, while the
+ * orbit stays round the rail centre.
+ */
+export const FOCAL_OFFSET_Y = 4;
+
+export const MIN_POLAR = MathUtils.degToRad(20);
+/**
+ * The focal offset lowers the camera by FOCAL_OFFSET_Y * sin(polar), so at
+ * MIN_DISTANCE a lower limit takes the camera down to the rail: at 70 degrees
+ * it ends below the felt. 62 keeps it about 1 above the rail's top.
+ */
+export const MAX_POLAR = MathUtils.degToRad(62);
+export const MIN_DISTANCE = 10;
+export const MAX_DISTANCE = 50;
+
+/** The centre seat's view, which a spectator gets. */
+export const DEFAULT_AZIMUTH = 0;
+
+/** The angle of a point round the rail centre, as camera-controls measures azimuth. */
+export function railAzimuth(point: TablePoint): number {
+  return Math.atan2(point.x - RAIL_CENTRE.x, point.z - RAIL_CENTRE.z);
+}
+
+export const AZIMUTH_MARGIN = MathUtils.degToRad(10);
+
+/** How far either way the camera swings: just past the outer seats, short of the dealer's side. */
+export const AZIMUTH_LIMIT =
+  Math.max(
+    ...CUP_HOLDERS.map((cupHolder) => Math.abs(railAzimuth(cupHolder))),
+  ) + AZIMUTH_MARGIN;
+
+export type OrbitPose = {
+  readonly position: Vector3;
+  readonly target: Vector3;
+};
+
+function orbitTarget(): Vector3 {
+  return new Vector3(ORBIT_TARGET.x, ORBIT_TARGET.y, ORBIT_TARGET.z);
+}
+
+function posePosition(distance: number, polar: number, azimuth: number) {
+  return new Vector3()
+    .setFromSpherical(new Spherical(distance, polar, azimuth))
+    .add(orbitTarget());
+}
+
+/** The start view from `azimuth`, for setLookAt. */
+export function orbitPose(azimuth: number): OrbitPose {
+  return {
+    position: posePosition(START_DISTANCE, START_POLAR, azimuth),
+    target: orbitTarget(),
+  };
+}
+
+const WORLD_UP = new Vector3(0, 1, 0);
+
+/**
+ * Where the camera stands for an orbit pose. camera-controls clamps the
+ * pose, turns the camera to the target, then moves it along its own up axis
+ * by the focal offset with y flipped, keeping the pose's orientation.
+ */
+export function cameraPosition(
+  distance: number,
+  polar: number,
+  azimuth: number,
+): Vector3 {
+  const position = posePosition(distance, polar, azimuth);
+  const forward = orbitTarget().sub(position).normalize();
+  const up = forward.clone().cross(WORLD_UP).cross(forward).normalize();
+  return position.addScaledVector(up, -FOCAL_OFFSET_Y);
+}
+
+export type HomeMove = { readonly transition: boolean };
+
+/**
+ * How the camera gets to a new home azimuth, or null to leave it where the
+ * player dragged it. An undefined azimuth isn't known yet, so the first one
+ * that is lands at once rather than swinging in from the default view.
+ */
+export function homeMove(
+  previousAzimuth: number | undefined,
+  nextAzimuth: number | undefined,
+  reducedMotion: boolean,
+): HomeMove | null {
+  if (nextAzimuth === undefined || nextAzimuth === previousAzimuth) {
+    return null;
+  }
+  return { transition: previousAzimuth !== undefined && !reducedMotion };
+}

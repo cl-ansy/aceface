@@ -1,9 +1,25 @@
 import { PerspectiveCamera } from "three";
 import { describe, expect, it } from "vitest";
 
-import { badgePlacement } from "@/scene/blackjack/badgePlacement";
+import { BETTING_BOXES } from "@/lib/table";
+import {
+  badgePlacement,
+  FULL_SIZE_DISTANCE,
+} from "@/scene/blackjack/badgePlacement";
+import { DEALER_BADGE_ANCHOR } from "@/scene/blackjack/layout";
+import {
+  cameraPosition,
+  orbitPose,
+  railAzimuth,
+  START_DISTANCE,
+  START_POLAR,
+} from "@/scene/common/cameras/orbit";
 
 const SIZE = { width: 1000, height: 500 };
+const PHONE = { width: 390, height: 844 };
+// The bottom bar's band on a 390x844 phone: its top edge stands at about
+// y 668 both while betting and during play, measured in headless Firefox.
+const PHONE_BOTTOM_BAR_HEIGHT = 180;
 
 function cameraAt(z: number): PerspectiveCamera {
   const camera = new PerspectiveCamera(50, SIZE.width / SIZE.height, 0.5, 100);
@@ -13,7 +29,51 @@ function cameraAt(z: number): PerspectiveCamera {
   return camera;
 }
 
+/** The start view as camera-controls builds it: turned to the target from the pose, then moved by the focal offset. */
+function phoneStartView(azimuth: number): PerspectiveCamera {
+  const camera = new PerspectiveCamera(
+    50,
+    PHONE.width / PHONE.height,
+    0.5,
+    100,
+  );
+  const { position, target } = orbitPose(azimuth);
+  camera.position.copy(position);
+  camera.lookAt(target);
+  camera.position.copy(cameraPosition(START_DISTANCE, START_POLAR, azimuth));
+  camera.updateMatrixWorld();
+  return camera;
+}
+
 describe("badgePlacement", () => {
+  it.each(BETTING_BOXES)(
+    "keeps the dealer's badge across a phone from the start view facing %o",
+    (box) => {
+      const placement = badgePlacement(
+        DEALER_BADGE_ANCHOR,
+        phoneStartView(railAzimuth(box)),
+        PHONE,
+      );
+
+      expect(placement?.x).toSatisfy((x: number) => x > 0 && x < PHONE.width);
+    },
+  );
+
+  it.each(BETTING_BOXES)(
+    "keeps the dealer's badge above a phone's bottom bar from the start view facing %o",
+    (box) => {
+      const placement = badgePlacement(
+        DEALER_BADGE_ANCHOR,
+        phoneStartView(railAzimuth(box)),
+        PHONE,
+      );
+
+      expect(placement?.y).toSatisfy(
+        (y: number) => y > 0 && y < PHONE.height - PHONE_BOTTOM_BAR_HEIGHT,
+      );
+    },
+  );
+
   it("puts a badge the camera looks straight at in the canvas's centre", () => {
     const placement = badgePlacement({ x: 0, y: 0, z: 0 }, cameraAt(10), SIZE);
 
@@ -35,7 +95,7 @@ describe("badgePlacement", () => {
   it("halves a badge twice as far as the starting view", () => {
     const placement = badgePlacement(
       { x: 0, y: 0, z: 0 },
-      cameraAt(22.4),
+      cameraAt(2 * FULL_SIZE_DISTANCE),
       SIZE,
     );
 

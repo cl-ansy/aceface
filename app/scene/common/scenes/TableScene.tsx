@@ -8,14 +8,16 @@ import Floor from "@/scene/common/meshes/Floor";
 import AssetErrorBoundary from "@/scene/common/scenes/AssetErrorBoundary";
 
 export default function TableScene({
+  homeAzimuth,
   children,
 }: {
+  readonly homeAzimuth?: number;
   children: React.ReactNode;
 }) {
   return (
     <>
       <TableCamera />
-      <TableControls />
+      <TableControls homeAzimuth={homeAzimuth} />
       <TableLighting />
       <Floor />
 

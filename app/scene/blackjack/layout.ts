@@ -31,6 +31,7 @@ import {
   CARD_WIDTH,
   cardLayerIndex,
 } from "@/scene/common/meshes/cards";
+import { DEFAULT_AZIMUTH, railAzimuth } from "@/scene/common/cameras/orbit";
 
 export type CardKey = `dealer:${number}` | `hand:${number}:${number}` | "shoe";
 /**
@@ -128,6 +129,12 @@ const BADGE_CLEARANCE = 0.4;
 const BADGE_LOCAL_Z = -(CARD_LENGTH / 2 + BADGE_CLEARANCE);
 const DEALER_BADGE_Z = DEALER_ROW.z + CARD_LENGTH / 2 + BADGE_CLEARANCE;
 const BADGE_Y = TABLE_HEIGHT + 0.05;
+/** Where the dealer's badge floats, past the near end of the dealer's cards. */
+export const DEALER_BADGE_ANCHOR: Anchor = {
+  x: DEALER_ROW.x,
+  y: BADGE_Y,
+  z: DEALER_BADGE_Z,
+};
 // An amount tag sits past the hand's bet on the player's side, so a hand
 // reads from the dealer down: its badge, its cards, its chips, its amount.
 const AMOUNT_CLEARANCE = 0.12;
@@ -356,6 +363,16 @@ function seatFrame(seat: SeatNumber): Placement {
   return boxPlacement(box);
 }
 
+/**
+ * The azimuth the camera opens on for `seat`: facing its box, or the centre
+ * seat's view for a spectator. The box, not the cup holder, since the boxes
+ * fan out less than the seats and an outer seat's hand would sit off to the
+ * side.
+ */
+export function seatHomeAzimuth(seat: SeatNumber | null): number {
+  return seat === null ? DEFAULT_AZIMUTH : railAzimuth(seatFrame(seat));
+}
+
 /** Where a seat's nth hand centres, across its box. */
 function handSpotX(handPlace: number, handCount: number): number {
   return (handPlace - (handCount - 1) / 2) * HAND_SPACING;
@@ -553,7 +570,7 @@ export function amountAnchorKey(hand: number): AnchorKey {
 export function handAnchors(view: PublicView): ReadonlyMap<AnchorKey, Anchor> {
   const anchors = new Map<AnchorKey, Anchor>();
   if (dealerCards(view).length > 0) {
-    anchors.set("dealer", { x: DEALER_ROW.x, y: BADGE_Y, z: DEALER_BADGE_Z });
+    anchors.set("dealer", DEALER_BADGE_ANCHOR);
   }
   const bySeat = Map.groupBy(seatHands(view), (hand) => hand.seat);
   for (const [seat, hands] of bySeat) {

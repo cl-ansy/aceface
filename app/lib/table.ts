@@ -17,7 +17,7 @@ export const BETTING_BOXES: ReadonlyArray<TablePoint> = [
 // The rail is an arc around this point, with one cup holder per seat set into
 // it, in seat order. The seats spread along the rail wider than the boxes,
 // which sit close to the dealer.
-const RAIL_CENTRE: TablePoint = { x: 0, z: -4.45 };
+export const RAIL_CENTRE: TablePoint = { x: 0, z: -4.45 };
 export const CUP_HOLDERS: ReadonlyArray<TablePoint> = [
   { x: 9.29, z: -4.19 },
   { x: 8.11, z: 0.52 },
@@ -27,6 +27,10 @@ export const CUP_HOLDERS: ReadonlyArray<TablePoint> = [
   { x: -8.11, z: 0.52 },
   { x: -9.29, z: -4.19 },
 ];
+
+// The padded top of the rail, measured off Blackjack.glb at the front centre
+// line (docs/plans/phase-9-table.md).
+export const RAIL_TOP_Y = 9.6;
 
 // Facing out from the rail's centre through the box, so the box's +x is its
 // player's right and its -z points at the dealer.

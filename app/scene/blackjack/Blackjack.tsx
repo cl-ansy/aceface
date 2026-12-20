@@ -1,9 +1,13 @@
+import { useAtomValue } from "jotai";
+
 import Canvas from "@/scene/Canvas";
 import TableScene from "@/scene/common/scenes/TableScene";
 import BlackjackScene from "@/scene/blackjack/BlackjackScene";
+import { seatHomeAzimuth } from "@/scene/blackjack/layout";
 import RulesPlacard from "@/scene/blackjack/RulesPlacard";
 import TableCorner from "@/scene/blackjack/TableCorner";
 import { ui } from "@/scene/ui";
+import { yourSeatAtom } from "@/state/blackjackAtoms";
 
 /**
  * The HUD lies over the canvas and lets pointer events through, so a camera
@@ -11,6 +15,7 @@ import { ui } from "@/scene/ui";
  * and toolbars.
  */
 export default function Blackjack() {
+  const yourSeat = useAtomValue(yourSeatAtom);
   return (
     <>
       <div
@@ -33,7 +38,11 @@ export default function Blackjack() {
         </div>
       </div>
       <Canvas>
-        <TableScene>
+        <TableScene
+          homeAzimuth={
+            yourSeat === undefined ? undefined : seatHomeAzimuth(yourSeat)
+          }
+        >
           <BlackjackScene />
         </TableScene>
       </Canvas>

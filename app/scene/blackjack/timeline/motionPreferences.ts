@@ -1,6 +1,5 @@
+import { REDUCED_MOTION_QUERY } from "@/lib/motion";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
-
-const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 type Listenable = {
   addEventListener(type: string, listener: () => void): void;
