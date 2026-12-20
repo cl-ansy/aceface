@@ -141,7 +141,7 @@ glTF splits the three materials into three primitives, and `GLTFLoader` returns 
 
 ## Commits
 
-Order: A1, A2, 1, 2, A4, 4, A5, 5, A5b, 5b, A5a, 5a, 5c, A6, 6, 7, 9, A7, 10. The numbers stay as first planned, so 3, 8 and A3 are gone: the felt keeps the pack's print and its boxes. Lettered commits came after the plan: 5b fixes the tray, 5a cuts the float's hidden faces and 5c keeps chips from recolouring. Assets commits run in `~/Code/aceface-assets`, on its `main` as earlier phases did, and every other commit in this repo on `phase-9-pack-models`. This repo pushes only when the owner asks. `aceface-assets` pushes each of its commits as it lands, starting with A1's 240 MB of sources, as the owner approved. Each commit here updates the `AGENTS.md` paragraphs it changes, and each assets commit its `README.md` and `AGENTS.md`.
+Order: A1, A2, 1, 2, A4, 4, A5, 5, A5b, 5b, A5a, 5a, 5c, A6, 6, 7, 9, A7, 10. The numbers stay as first planned, so 3, 8 and A3 are gone: the felt keeps the pack's print and its boxes. Lettered commits came after the plan: 5b fixes the tray, 5a cuts the float's hidden faces and 5c keeps chips from recolouring, which the owner decided after trying commit 5. Assets commits run in `~/Code/aceface-assets`, on its `main` as earlier phases did, and every other commit in this repo on `phase-9-pack-models`. This repo pushes only when the owner asks. `aceface-assets` pushes each of its commits as it lands, starting with A1's 240 MB of sources, as the owner approved. Each commit here updates the `AGENTS.md` paragraphs it changes, and each assets commit its `README.md` and `AGENTS.md`.
 
 ### Commit A1 (aceface-assets): Add the Casino Collection pack's sources
 
@@ -233,6 +233,28 @@ Takes A5a's `models` export.
 - A float run's chips stand face to face, so only its first and last show a face. `RackFloat` draws those with `Chip` and the rest with `FloatChip`, two instanced meshes, one more draw call. The inner chips take the troughs' tilt as the ends do.
 - Tests: the GLB's `FloatChip` is 64 triangles, every run's first and last chip are run ends and the rest aren't, and each mesh's instances carry their value's layer.
 - Verify: `pnpm verify` passes. Up close and at the default view, no gap between inner chips shows into a rim. With `?stats`, triangles drop by 64 per inner chip.
+
+### Commit 5c: Chips stay put
+
+An owner decision, matching #12's "Chips stay put" section. Today the purse and every bet stack are re-broken from a number on each change, so chips recolour in place: start with 20 fifties and bet 1,000, and the stack shows one 1,000 chip; win, and the purse of 2,000 turns into 20 hundreds. Your chips should stay the chips you hold, with a new colour arriving only from the rack.
+
+- **Bets.** A bet stands as the fewest chips for its amount, the greedy break `chipStack` makes today, whatever the purse holds. The purse gives up the same amount: purse chips that differ from the bet's go to the rack, and the bet's chips come out of the rack to the box. When the purse can't pay exactly, one bigger chip goes to the rack and its change comes back. No chip recolours in place.
+- **Wins.** A win returns those same bet chips to the purse, with the winnings in the fewest chips. A push returns the bet chips. The purse keeps what it gets, so it grows into big chips through play.
+- **Colour up.** When the purse passes `MAX_PURSE_CHIPS` between rounds, it trades for the fewest chips: chips slide into the rack and the big ones come out. There's no button, key or reducer intent for it.
+- **The same purse for everyone.** Every client has to see the same purse, so the timeline derives the chips from the bet and settlement events, and the reducer never sees a chip.
+- **Snapshots.** Commit 5's purse rule still sets the starting purse and the purse after a reconnect, since a snapshot carries no chip history.
+- The timeline keeps each seat's purse as chips, applying bets, settlements and colouring up to it, and the layout reads them in place of `purseRuns` once a seat has played. Columns keep commit 5's slots by value below the purse's top.
+- Docs, landing with the code:
+  - `docs/rules.md` gets a "### Chips" subsection in section 11, right after "### Money", in that file's style, each statement tagged **(house decision)**. It covers the denominations and their colours; that chips show money and the balance stays the truth (whole credits only, the HUD keeps exact amounts); how the starting purse is broken; a bet standing as the fewest chips, with the purse's chips exchanged at the rack; change breaking one chip; a win returning the bet's chips plus the winnings in the fewest chips; colouring up between rounds past `MAX_PURSE_CHIPS`; and that the reducer never sees chips, since the timeline derives them from events. It works through the example: 20 fifties, bet 1,000, win.
+  - `AGENTS.md`, where it describes "each seat's balance as a purse" and "Purse chips are keyed by denomination, so a bet takes chips off the top and the rest stay still", says how purses follow from events now, pointing at that rules.md section.
+- Tests:
+  - A purse of 20 fifties bets 1,000 and wins: the box shows one 1,000 chip, and the purse ends with two 1,000 chips.
+  - No chip changes value in place between two consecutive layouts, across every scenario in `docs/scenarios/`.
+  - Change breaks exactly one chip.
+  - A purse never exceeds `MAX_PURSE_CHIPS` after a round.
+  - A push returns the bet's own chips.
+  - Two clients fed the same events show the same purse, and a reconnect falls back to commit 5's rule.
+- Verify: `pnpm verify` passes. In `pnpm dev`, from 20 fifties a 1,000 bet sends fifties to the rack and a 1,000 chip out to the box, a win brings that chip back with another, and no chip changes colour where it stands.
 
 ### Commit A6 (aceface-assets): The card
 
