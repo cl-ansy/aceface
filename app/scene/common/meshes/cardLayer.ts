@@ -1,8 +1,4 @@
-import type {
-  CompressedArrayTexture,
-  Material,
-  WebGLProgramParametersWithUniforms,
-} from "three";
+import type { CompressedArrayTexture, Material } from "three";
 import {
   DynamicDrawUsage,
   InstancedBufferAttribute,
@@ -11,6 +7,8 @@ import {
 } from "three";
 
 import { RoundedBoxFlat } from "@/scene/common/geometries/RoundedBoxFlat";
+import type { ShaderSource } from "@/scene/common/meshes/arrayMap";
+import { patchArrayMapShader } from "@/scene/common/meshes/arrayMap";
 import {
   BACK_LAYER,
   CARD_ART_WIDTH,
@@ -44,11 +42,6 @@ export type CardInstances = {
   readonly layers: InstancedBufferAttribute;
 };
 
-type ShaderSource = Pick<
-  WebGLProgramParametersWithUniforms,
-  "vertexShader" | "fragmentShader" | "uniforms"
->;
-
 // RoundedBoxFlat builds the card standing up, face toward +z and top toward +y.
 // Laid flat, the face points up and the top points away from the player.
 /** A card's outline, `thickness` thick, centred on its origin and lying face up. */
@@ -62,16 +55,6 @@ export function createCardGeometry(thickness: number) {
   ).rotateX(-Math.PI / 2);
 }
 
-// A chunk renamed in a later three would otherwise leave the shader
-// unpatched, and every card would render blank.
-function replaceChunk(shader: string, chunk: string, code: string): string {
-  const include = `#include <${chunk}>`;
-  if (!shader.includes(include)) {
-    throw new Error(`The card shader patch found no ${include}`);
-  }
-  return shader.replace(include, code);
-}
-
 /**
  * Samples the card from the texture array: the instance's layer on the
  * face, the back's layer on the back.
@@ -81,35 +64,12 @@ export function patchCardShader(
   texture: CompressedArrayTexture,
   side: CardSide,
 ): void {
-  shader.uniforms.cardFaces = { value: texture };
-  shader.vertexShader = replaceChunk(
-    shader.vertexShader,
-    "common",
-    `#include <common>
-attribute float ${CARD_LAYER_ATTRIBUTE};
-flat varying float vCardLayer;
-varying vec2 vCardUv;`,
-  );
-  shader.vertexShader = replaceChunk(
-    shader.vertexShader,
-    "uv_vertex",
-    `#include <uv_vertex>
-vCardUv = uv;
-vCardLayer = ${CARD_LAYER_ATTRIBUTE};`,
-  );
-  shader.fragmentShader = replaceChunk(
-    shader.fragmentShader,
-    "common",
-    `#include <common>
-uniform sampler2DArray cardFaces;
-flat varying float vCardLayer;
-varying vec2 vCardUv;`,
-  );
-  const layer = side === "back" ? `${BACK_LAYER}.0` : "vCardLayer";
-  shader.fragmentShader = replaceChunk(
-    shader.fragmentShader,
-    "map_fragment",
-    `diffuseColor *= texture( cardFaces, vec3( vCardUv, ${layer} ) );`,
+  patchArrayMapShader(
+    shader,
+    texture,
+    side === "back"
+      ? { fixed: BACK_LAYER }
+      : { attribute: CARD_LAYER_ATTRIBUTE },
   );
 }
 

@@ -10,16 +10,10 @@ export const TABLE_MESHES: Readonly<
   new: ["Table", "TableFelt"],
 };
 export const STOOL_MESH = "BarStool";
-export const CHIP_MESHES: ReadonlyArray<string> = [
-  "Chip1",
-  "Chip5",
-  "Chip10",
-  "Chip25",
-  "Chip50",
-];
+export const CHIP_MESH = "Chip";
 export const TABLE_MODEL_MESHES: ReadonlyArray<string> = [
   ...TABLE_MESHES.old,
   ...TABLE_MESHES.new,
   STOOL_MESH,
-  ...CHIP_MESHES,
+  CHIP_MESH,
 ];

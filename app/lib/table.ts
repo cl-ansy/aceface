@@ -187,9 +187,9 @@ export const NEW_TABLE: TableMeasures = {
   rackFloat: [
     { denomination: 50, chips: 44 },
     { denomination: 50, chips: 38 },
-    { denomination: 25, chips: 52 },
+    { denomination: 25, chips: 46 },
     { denomination: 25, chips: 47 },
-    { denomination: 10, chips: 55 },
+    { denomination: 10, chips: 48 },
     { denomination: 10, chips: 50 },
     { denomination: 5, chips: 41 },
     { denomination: 5, chips: 53 },

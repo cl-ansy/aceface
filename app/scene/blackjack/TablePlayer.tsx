@@ -5,7 +5,7 @@ import { useAtomValue } from "jotai";
 
 import CardLayer from "@/scene/blackjack/CardLayer";
 import ChipLayer from "@/scene/blackjack/ChipLayer";
-import type { ChipInstances } from "@/scene/blackjack/ChipLayer";
+import type { ChipInstances } from "@/scene/blackjack/chipInstances";
 import { HIDDEN_MATRIX, poseMatrix } from "@/scene/blackjack/poseMatrix";
 import ShoeStack from "@/scene/blackjack/ShoeStack";
 import {
@@ -35,24 +35,19 @@ function drawCard({ mesh, layers }: CardInstances, frame: InstanceFrame) {
   layers.needsUpdate = true;
 }
 
-// A slot draws in its denomination's mesh and nothing in the others, since
-// a freed slot can come back as another denomination.
 function drawChip(
-  { meshes, nodeMatrices }: ChipInstances,
+  { mesh, layers, nodeMatrix }: ChipInstances,
   frame: InstanceFrame,
 ) {
-  const nodeMatrix = nodeMatrices[frame.layer];
-  const chipMatrix =
-    frame.visible && nodeMatrix
+  mesh.setMatrixAt(
+    frame.slot,
+    frame.visible
       ? poseMatrix(frame.pose, frame.jitter, matrix).multiply(nodeMatrix)
-      : HIDDEN_MATRIX;
-  meshes.forEach((mesh, layer) => {
-    mesh.setMatrixAt(
-      frame.slot,
-      layer === frame.layer ? chipMatrix : HIDDEN_MATRIX,
-    );
-    mesh.instanceMatrix.needsUpdate = true;
-  });
+      : HIDDEN_MATRIX,
+  );
+  layers.setX(frame.slot, frame.layer);
+  mesh.instanceMatrix.needsUpdate = true;
+  layers.needsUpdate = true;
 }
 
 /**
@@ -92,9 +87,7 @@ function drawFrame(
     }
   }
   cards.mesh.count = timeline.slotCount("card");
-  for (const mesh of chips.meshes) {
-    mesh.count = timeline.slotCount("chip");
-  }
+  chips.mesh.count = timeline.slotCount("chip");
 }
 
 /** Plays the timeline: the one frame callback that moves everything on the table. */

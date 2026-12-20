@@ -6,7 +6,7 @@ import { useLoader, useThree } from "@react-three/fiber";
 import { getKtx2Loader } from "@/scene/common/loaders/ktx2Loader";
 import { TABLE_CHOICE } from "@/lib/table";
 import {
-  CHIP_MESHES,
+  CHIP_MESH,
   STOOL_MESH,
   TABLE_MESHES,
   TABLE_MODEL_PATH,
@@ -30,8 +30,8 @@ export function useTableModel(): {
   /** The chosen table's meshes. */
   table: ReadonlyArray<Mesh>;
   stool: Mesh;
-  /** By node name. */
-  chips: ReadonlyMap<string, Mesh>;
+  /** Every value's chip, its base colour left to chips.ktx2. */
+  chip: Mesh;
 } {
   const gl = useThree((state) => state.gl);
   const { nodes } = useLoader(GLTFLoader, TABLE_MODEL_PATH, (loader) => {
@@ -40,8 +40,6 @@ export function useTableModel(): {
   });
   const table = TABLE_MESHES[TABLE_CHOICE].map((name) => meshNode(nodes, name));
   const stool = meshNode(nodes, STOOL_MESH);
-  const chips = new Map(
-    CHIP_MESHES.map((name) => [name, meshNode(nodes, name)] as const),
-  );
-  return { table, stool, chips };
+  const chip = meshNode(nodes, CHIP_MESH);
+  return { table, stool, chip };
 }

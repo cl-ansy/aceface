@@ -4,13 +4,16 @@ import {
   tableRulesSchema,
 } from "@game/blackjack/rules";
 
-/** Chip values in credits, largest first, as printed on the table pack's chips. */
+/** Chip values in credits, largest first. A value's layer in chips.ktx2 is its index. */
 export const CHIP_DENOMINATIONS = [50, 25, 10, 5, 1] as const;
 export type ChipDenomination = (typeof CHIP_DENOMINATIONS)[number];
 
-/** Every chip's size, which Blackjack.glb's chips must match. A chip's origin is its base. */
-export const CHIP_DIAMETER = 0.4;
-export const CHIP_THICKNESS = 0.03;
+/** Every chip's size, which Blackjack.glb's chip must match. A chip's origin is its base. */
+export const CHIP_DIAMETER = 0.39;
+export const CHIP_THICKNESS = 0.035;
+/** Every value's body colour, one layer each in CHIP_DENOMINATIONS order. */
+export const CHIP_TEXTURE_PATH = "/assets/chips/chips.ktx2";
+
 /** Between two stacks side by side. */
 export const CHIP_GAP = 0.05;
 
@@ -32,11 +35,6 @@ const PURSES_PER_SEAT = 2;
 export const CHIP_CAPACITY =
   SEAT_COUNT *
   (STACKS_PER_SEAT * MAX_CHIPS_PER_STACK + PURSES_PER_SEAT * MAX_PURSE_CHIPS);
-
-/** The node name of a denomination's chip in Blackjack.glb. */
-export function chipMeshName(denomination: ChipDenomination): string {
-  return `Chip${denomination}`;
-}
 
 /**
  * The chips for an amount, bottom to top: its whole credits broken largest
@@ -65,7 +63,7 @@ export function chipDenomination(layer: number): ChipDenomination {
   return denomination;
 }
 
-/** A chip's layer: which instanced mesh draws it. */
+/** A chip's layer in chips.ktx2. */
 export function chipLayerIndex(denomination: ChipDenomination): number {
   return CHIP_DENOMINATIONS.indexOf(denomination);
 }

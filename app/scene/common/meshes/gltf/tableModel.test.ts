@@ -4,7 +4,7 @@ import { z } from "zod";
 import glbDataUrl from "/public/assets/models/Blackjack.glb?inline";
 import { CHIP_DIAMETER, CHIP_THICKNESS } from "@/scene/blackjack/chips";
 import {
-  CHIP_MESHES,
+  CHIP_MESH,
   TABLE_MODEL_MESHES,
 } from "@/scene/common/meshes/gltf/tableModel";
 
@@ -16,11 +16,12 @@ const JSON_CHUNK_LENGTH_OFFSET = 12;
 const JSON_CHUNK_TYPE_OFFSET = 16;
 const JSON_CHUNK_DATA_OFFSET = 20;
 
-// Scene units are about a decimetre, so hundredths are millimetres.
-const HUNDREDTHS = 100;
+// Scene units are about a decimetre, so thousandths are tenths of a
+// millimetre, fine enough for the chip's 3.5 mm.
+const THOUSANDTHS = 1000;
 
-function toMillimetre(size: number): number {
-  return Math.round(size * HUNDREDTHS) / HUNDREDTHS;
+function toTenthMillimetre(size: number): number {
+  return Math.round(size * THOUSANDTHS) / THOUSANDTHS;
 }
 // meshopt stores positions as normalized int16, dequantized by the node's
 // scale and translation (glTF 2.0 spec, section 3.11).
@@ -104,24 +105,18 @@ describe("Blackjack.glb", () => {
     expect(meshNodes.toSorted()).toEqual([...TABLE_MODEL_MESHES].toSorted());
   });
 
-  it("has chips CHIP_DIAMETER across", () => {
-    const gltf = readGltfJson(glbDataUrl);
-
-    const diameters = CHIP_MESHES.map((name) => {
-      const [width = 0, , depth = 0] = meshSize(gltf, name);
-      return toMillimetre(Math.max(width, depth));
-    });
-
-    expect(diameters).toEqual(CHIP_MESHES.map(() => CHIP_DIAMETER));
-  });
-
-  it("has chips CHIP_THICKNESS thick", () => {
-    const gltf = readGltfJson(glbDataUrl);
-
-    const thicknesses = CHIP_MESHES.map((name) =>
-      toMillimetre(meshSize(gltf, name)[1] ?? 0),
+  it("has a chip CHIP_DIAMETER across", () => {
+    const [width = 0, , depth = 0] = meshSize(
+      readGltfJson(glbDataUrl),
+      CHIP_MESH,
     );
 
-    expect(thicknesses).toEqual(CHIP_MESHES.map(() => CHIP_THICKNESS));
+    expect(toTenthMillimetre(Math.max(width, depth))).toBe(CHIP_DIAMETER);
+  });
+
+  it("has a chip CHIP_THICKNESS thick", () => {
+    const [, height = 0] = meshSize(readGltfJson(glbDataUrl), CHIP_MESH);
+
+    expect(toTenthMillimetre(height)).toBe(CHIP_THICKNESS);
   });
 });

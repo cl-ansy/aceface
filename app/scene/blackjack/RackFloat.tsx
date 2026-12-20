@@ -1,52 +1,49 @@
 import { useEffect, useMemo } from "react";
-import type { Mesh } from "three";
-import { InstancedMesh, Matrix4 } from "three";
+import type { CompressedArrayTexture, Mesh } from "three";
+import { Matrix4 } from "three";
 
-import { chipsByLayer, nodeMatrix } from "@/scene/blackjack/chipMeshes";
+import type { ChipInstances } from "@/scene/blackjack/chipInstances";
+import {
+  createChipInstances,
+  disposeChipInstances,
+} from "@/scene/blackjack/chipInstances";
 import { chipLayerIndex } from "@/scene/blackjack/chips";
 import { rackFloat } from "@/scene/blackjack/layout";
 import { NO_JITTER } from "@/scene/blackjack/pose";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
+import { useChipTexture } from "@/scene/blackjack/useChipTexture";
 import { useTableModel } from "@/scene/common/meshes/gltf/useTableModel";
 
 const matrix = new Matrix4();
 
-/** One instanced mesh per denomination holding that denomination's float chips. */
-function createFloat(chips: ReadonlyArray<Mesh>): ReadonlyArray<InstancedMesh> {
+function createFloat(
+  chip: Mesh,
+  texture: CompressedArrayTexture,
+): ChipInstances {
   const float = rackFloat();
-  return chips.map((chip, layer) => {
-    const placed = float.filter(
-      ({ denomination }) => chipLayerIndex(denomination) === layer,
+  const instances = createChipInstances(chip, texture, float.length);
+  float.forEach(({ denomination, pose }, index) => {
+    instances.mesh.setMatrixAt(
+      index,
+      poseMatrix(pose, NO_JITTER, matrix).multiply(instances.nodeMatrix),
     );
-    const mesh = new InstancedMesh(chip.geometry, chip.material, placed.length);
-    const node = nodeMatrix(chip);
-    placed.forEach(({ pose }, index) => {
-      mesh.setMatrixAt(
-        index,
-        poseMatrix(pose, NO_JITTER, matrix).multiply(node),
-      );
-    });
-    mesh.computeBoundingSphere();
-    return mesh;
+    instances.layers.setX(index, chipLayerIndex(denomination));
   });
+  instances.mesh.computeBoundingSphere();
+  return instances;
 }
 
-/** The dealer's rack, filled. It never moves, so it sits outside the timeline. */
+/** The dealer's rack, filled, as one instanced mesh. It never moves, so it sits outside the timeline. */
 export default function RackFloat() {
-  const { chips } = useTableModel();
-  const meshes = useMemo(() => createFloat(chipsByLayer(chips)), [chips]);
-  // The geometry and material belong to the loaded model, so only the
-  // instance buffers go.
+  const { chip } = useTableModel();
+  const texture = useChipTexture();
+  const instances = useMemo(() => createFloat(chip, texture), [chip, texture]);
   useEffect(
     () => () => {
-      for (const mesh of meshes) {
-        mesh.dispose();
-      }
+      disposeChipInstances(instances);
     },
-    [meshes],
+    [instances],
   );
 
-  return meshes.map((mesh, index) => (
-    <primitive key={index} object={mesh} dispose={null} />
-  ));
+  return <primitive object={instances.mesh} dispose={null} />;
 }

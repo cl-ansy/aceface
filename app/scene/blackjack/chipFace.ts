@@ -9,14 +9,13 @@ const WHITE = "#ffffff";
 const INK = "#2b2622";
 
 /**
- * A bet chip's colors: its chip's body color from the chip art
- * (Chip_BaseColor in Blackjack.glb), with text that reads on it. The red is
- * a shade deeper than the art's #f4343c so white text clears 4.5:1.
+ * A bet chip's colors: its chip's body color, sampled from the middle of its
+ * top face in chips.ktx2, with text that reads on it.
  */
 export const CHIP_FACES: Readonly<Record<ChipDenomination, ChipFace>> = {
-  1: { fill: "#d4d4c4", text: INK },
-  5: { fill: "#c8242c", text: WHITE },
-  10: { fill: "#047c54", text: WHITE },
-  25: { fill: "#2c4c6c", text: WHITE },
-  50: { fill: "#141414", text: WHITE },
+  1: { fill: "#aea8a0", text: INK },
+  5: { fill: "#8b2717", text: WHITE },
+  10: { fill: "#172e5d", text: WHITE },
+  25: { fill: "#094c26", text: WHITE },
+  50: { fill: "#0b0b0b", text: WHITE },
 };

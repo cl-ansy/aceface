@@ -1,53 +1,37 @@
 import { useEffect, useImperativeHandle, useMemo } from "react";
 import type { Ref } from "react";
-import type { Matrix4, Mesh } from "three";
-import { DynamicDrawUsage, InstancedMesh } from "three";
+import { DynamicDrawUsage } from "three";
 
-import { chipsByLayer, nodeMatrix } from "@/scene/blackjack/chipMeshes";
+import type { ChipInstances } from "@/scene/blackjack/chipInstances";
+import {
+  createChipInstances,
+  disposeChipInstances,
+} from "@/scene/blackjack/chipInstances";
 import { CHIP_CAPACITY } from "@/scene/blackjack/chips";
+import { useChipTexture } from "@/scene/blackjack/useChipTexture";
 import { useTableModel } from "@/scene/common/meshes/gltf/useTableModel";
 
-/** What the chip layer's frame writes: per denomination, a mesh and its node's transform. */
-export type ChipInstances = {
-  readonly meshes: ReadonlyArray<InstancedMesh>;
-  /** Each chip node's transform, which holds meshopt's dequantization. */
-  readonly nodeMatrices: ReadonlyArray<Matrix4>;
-};
-
-function createChipInstances(chips: ReadonlyArray<Mesh>): ChipInstances {
-  const meshes = chips.map((chip) => {
-    const mesh = new InstancedMesh(chip.geometry, chip.material, CHIP_CAPACITY);
-    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-    mesh.count = 0;
+/** Every wagered chip, drawn as one instanced mesh. It renders once; TablePlayer moves the chips. */
+export default function ChipLayer({ ref }: { ref: Ref<ChipInstances> }) {
+  const { chip } = useTableModel();
+  const texture = useChipTexture();
+  const instances = useMemo(() => {
+    const created = createChipInstances(chip, texture, CHIP_CAPACITY);
+    created.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    created.layers.setUsage(DynamicDrawUsage);
+    created.mesh.count = 0;
     // As with the cards: the bounds three computes once would be wrong as
     // soon as a chip moves.
-    mesh.frustumCulled = false;
-    return mesh;
-  });
-  const nodeMatrices = chips.map(nodeMatrix);
-  return { meshes, nodeMatrices };
-}
-
-/** Every wagered chip, one instanced mesh per denomination. It renders once; TablePlayer moves the chips. */
-export default function ChipLayer({ ref }: { ref: Ref<ChipInstances> }) {
-  const { chips } = useTableModel();
-  const instances = useMemo(
-    () => createChipInstances(chipsByLayer(chips)),
-    [chips],
-  );
+    created.mesh.frustumCulled = false;
+    return created;
+  }, [chip, texture]);
   useImperativeHandle(ref, () => instances, [instances]);
-  // The geometry and material belong to the loaded model, so only the
-  // instance buffers go.
   useEffect(
     () => () => {
-      for (const mesh of instances.meshes) {
-        mesh.dispose();
-      }
+      disposeChipInstances(instances);
     },
     [instances],
   );
 
-  return instances.meshes.map((mesh, index) => (
-    <primitive key={index} object={mesh} dispose={null} />
-  ));
+  return <primitive object={instances.mesh} dispose={null} />;
 }
