@@ -13,7 +13,7 @@ import { CHIP_RACK } from "@/lib/table";
 import { CHIP_DIAMETER } from "@/scene/blackjack/chips";
 import { cardLayout, chipLayout, SHOE_POSE } from "@/scene/blackjack/layout";
 import { FACE_DOWN_ROLL, NO_JITTER } from "@/scene/blackjack/pose";
-import type { Pose } from "@/scene/blackjack/pose";
+import type { Jitter, Pose } from "@/scene/blackjack/pose";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
 import { shoeStackMatrix } from "@/scene/blackjack/shoeStackBody";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
@@ -42,6 +42,8 @@ const STEP_MS = 5;
 const DEAL_OVER_MS = 15_000;
 
 type Point = { readonly x: number; readonly z: number };
+/** A card as the table draws it: its pose with its jitter. */
+type Drawn = { readonly pose: Pose; readonly jitter: Jitter };
 
 /** Every corner of a full shoe: the front card's and the block's behind it. */
 function shoeCorners(): ReadonlyArray<Vector3> {
@@ -67,8 +69,8 @@ function shoeCorners(): ReadonlyArray<Vector3> {
   );
 }
 
-/** Every pose each card of a seven-seat deal passes through, shoe to slot. */
-function dealtPoses(): ReadonlyArray<Pose> {
+/** Every frame each card of a seven-seat deal shows, shoe to slot. */
+function dealtFrames(): ReadonlyArray<Drawn> {
   const table = messageTable(SEAT_NUMBERS, SEVEN_SEAT_SHOE);
   const timeline = createTimeline({ onWake: () => undefined });
   timeline.receive(table.snapshot(), 0);
@@ -80,21 +82,24 @@ function dealtPoses(): ReadonlyArray<Pose> {
   const keys = [...cardLayout(publicView(deal.view)).keys()].filter(
     (key) => key !== "shoe",
   );
-  const poses: Array<Pose> = [];
+  const frames: Array<Drawn> = [];
   for (let now = 0; now < DEAL_OVER_MS; now += STEP_MS) {
     timeline.advance(now);
     for (const key of keys) {
       const frame = timeline.frameFor(key);
       if (frame?.visible) {
-        poses.push(frame.pose);
+        frames.push({ pose: frame.pose, jitter: frame.jitter });
       }
     }
   }
-  return poses;
+  return frames;
 }
 
-function cardCorners(pose: Pose): ReadonlyArray<Vector3> {
-  const matrix = poseMatrix(pose, NO_JITTER);
+function cardCorners(
+  pose: Pose,
+  jitter: Jitter = NO_JITTER,
+): ReadonlyArray<Vector3> {
+  const matrix = poseMatrix(pose, jitter);
   return SIGNS.flatMap((x) =>
     SIGNS.flatMap((y) =>
       SIGNS.map((z) =>
@@ -270,25 +275,27 @@ describe("a full shoe", () => {
 });
 
 describe("a deal", () => {
-  const poses = dealtPoses();
+  const frames = dealtFrames();
 
   it("plays out, so the checks below see cards in motion", () => {
-    expect(poses.some(({ roll }) => roll > FACE_DOWN_ROLL)).toBe(true);
+    expect(frames.some(({ pose }) => pose.roll > FACE_DOWN_ROLL)).toBe(true);
   });
 
   it("never takes a card below the felt", () => {
-    const lowest = poses
-      .flatMap((pose) => cardCorners(pose).map(({ y }) => y))
+    const lowest = frames
+      .flatMap(({ pose, jitter }) =>
+        cardCorners(pose, jitter).map(({ y }) => y),
+      )
       .reduce((low, y) => Math.min(low, y), Infinity);
 
     expect(lowest).toBeGreaterThanOrEqual(TABLE_HEIGHT);
   });
 
   it("never pushes a card back into the shoe while it leans", () => {
-    const leaning = poses.filter(({ roll }) => roll > FACE_DOWN_ROLL);
+    const leaning = frames.filter(({ pose }) => pose.roll > FACE_DOWN_ROLL);
 
     const deepest = leaning
-      .flatMap((pose) => cardCorners(pose).map(shoeDepth))
+      .flatMap(({ pose, jitter }) => cardCorners(pose, jitter).map(shoeDepth))
       .reduce((deep, depth) => Math.max(deep, depth), -Infinity);
 
     expect(deepest).toBeLessThanOrEqual(CARD_THICKNESS / 2 + 1e-9);
@@ -296,10 +303,10 @@ describe("a deal", () => {
 
   it("never passes a card through the shoe once it lies down", () => {
     const shoe = outline(shoeCorners());
-    const lying = poses.filter(({ roll }) => roll <= FACE_DOWN_ROLL);
+    const lying = frames.filter(({ pose }) => pose.roll <= FACE_DOWN_ROLL);
 
-    const crossing = lying.filter((pose) =>
-      overlaps(outline(cardCorners(pose)), shoe),
+    const crossing = lying.filter(({ pose, jitter }) =>
+      overlaps(outline(cardCorners(pose, jitter)), shoe),
     );
 
     expect(crossing).toEqual([]);

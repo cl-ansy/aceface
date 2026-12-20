@@ -5,7 +5,7 @@ import type { Hand } from "@game/blackjack/state";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import { cardLayout, DISCARD_POSE, SHOE_POSE } from "@/scene/blackjack/layout";
-import { FACE_DOWN_ROLL } from "@/scene/blackjack/pose";
+import { FACE_DOWN_ROLL, NO_JITTER } from "@/scene/blackjack/pose";
 import { DRAWN_POSE } from "@/scene/blackjack/timeline/choreography";
 import type { CardKey } from "@/scene/blackjack/layout";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
@@ -49,6 +49,11 @@ function targetOf(message: TableMessage, key: CardKey) {
 function poseAt(timeline: Timeline, key: CardKey, now: number) {
   timeline.advance(now);
   return timeline.frameFor(key)?.pose;
+}
+
+function jitterAt(timeline: Timeline, key: CardKey, now: number) {
+  timeline.advance(now);
+  return timeline.frameFor(key)?.jitter;
 }
 
 /** A card's roll at every step of its deal, before `landsAt`. */
@@ -331,12 +336,38 @@ describe("createTimeline", () => {
     const second = startedTimeline(BUST_SHOE);
     first.timeline.receive(first.table.bet(), 0);
     second.timeline.receive(second.table.bet(), 0);
-    first.timeline.advance(0);
-    second.timeline.advance(0);
 
-    expect(first.timeline.frameFor("hand:0:0")?.jitter).toEqual(
-      second.timeline.frameFor("hand:0:0")?.jitter,
+    expect(jitterAt(first.timeline, "hand:0:0", LATER_MS)).toEqual(
+      jitterAt(second.timeline, "hand:0:0", LATER_MS),
     );
+  });
+
+  it("jitters a dealt card", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+
+    timeline.receive(table.bet(), 0);
+
+    expect(jitterAt(timeline, "hand:0:0", LATER_MS)).not.toEqual(NO_JITTER);
+  });
+
+  it("draws a dealt card out of the shoe with no jitter", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+
+    timeline.receive(table.bet(), 0);
+
+    expect(
+      jitterAt(timeline, "hand:0:0", DEAL_START_MS + DEAL_DRAW_MS),
+    ).toEqual(NO_JITTER);
+  });
+
+  it("gives a dealt card its whole jitter by the end of its glide", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+    timeline.receive(table.bet(), 0);
+    const glideEnd = DEAL_START_MS + DEAL_DRAW_MS + DEAL_GLIDE_MS;
+
+    const atGlideEnd = jitterAt(timeline, "hand:0:0", glideEnd);
+
+    expect(atGlideEnd).toEqual(jitterAt(timeline, "hand:0:0", LATER_MS));
   });
 
   it("resyncs to the update's view when a seq goes missing", () => {

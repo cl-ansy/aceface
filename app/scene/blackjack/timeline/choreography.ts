@@ -92,6 +92,25 @@ const RACK_DROP_SHARE = 0.3;
 
 type Path = (from: Pose) => ReadonlyArray<Segment>;
 
+/**
+ * The stretch of an entering piece's track over which it takes on its
+ * jitter, from none to all of it, counted from the track's start.
+ */
+export type JitterIn = {
+  readonly atMs: number;
+  readonly durationMs: number;
+};
+
+/**
+ * A dealt card leaves the shoe square to it, since a jittered card would
+ * lean back into the cards behind the mouth, and takes on its jitter as it
+ * glides.
+ */
+const DEAL_JITTER_IN: JitterIn = {
+  atMs: DEAL_DRAW_MS,
+  durationMs: DEAL_GLIDE_MS,
+};
+
 type MoveBase = {
   readonly piece: Piece;
   readonly delayMs: number;
@@ -112,6 +131,8 @@ export type Move =
       readonly kind: "enter";
       readonly key: PieceKey;
       readonly from: Pose;
+      /** Null for a piece jittered from the start. */
+      readonly jitterIn: JitterIn | null;
     })
   | (MoveBase & { readonly kind: "move" | "leave"; readonly key: PieceKey })
   | (MoveBase & {
@@ -277,6 +298,7 @@ function enterMove(
       delayMs: 0,
       from: target.pose,
       path: stayPut,
+      jitterIn: null,
     };
   }
   if (isChipKey(key)) {
@@ -287,6 +309,7 @@ function enterMove(
       delayMs: 0,
       from,
       path: slidePath(target.pose, CHIP_MS),
+      jitterIn: null,
     };
   }
   return {
@@ -295,6 +318,7 @@ function enterMove(
     delayMs: 0,
     from: SHOE_POSE,
     path: dealPath(target.pose),
+    jitterIn: DEAL_JITTER_IN,
   };
 }
 
@@ -586,7 +610,13 @@ function purseMoves(
       layerChange: null,
     } as const;
     if (resting === undefined) {
-      moves.push({ ...base, kind: "enter", from: target.pose, path: stayPut });
+      moves.push({
+        ...base,
+        kind: "enter",
+        from: target.pose,
+        path: stayPut,
+        jitterIn: null,
+      });
     } else if (!isSameTarget(resting, target)) {
       moves.push({
         ...base,

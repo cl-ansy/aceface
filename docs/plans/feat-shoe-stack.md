@@ -26,8 +26,8 @@ Claims are marked **checked** (with what was read or run) or **computed**. Check
 ### Commit 1: Deal from a slanted shoe
 
 - `layout.ts`: `SHOE_POSE` stands at the mouth, rolled from face down by a quarter turn less `SHOE_LEAN`, with its centre raised so its lowest corner rests on the felt. `SHOE_FLOOR_RISE` is exported for the stack. The discard keeps its place and yaw.
-- `choreography.ts`: a deal goes from `SHOE_POSE` to `DRAWN_POSE` over `DEAL_DRAW_MS` with an ease-in, glides to its slot face down over `DEAL_GLIDE_MS` with an ease-out, and turns face up over `DEAL_TURN_MS` through the hole card's lift, turn and settle. `DEAL_MS` is their sum.
-- Tests: the front card's lowest corner on the felt, its back facing up, its mouth pointing at the middle box, a deal starting at the front card, passing `DRAWN_POSE` and reaching its slot face down before it turns, the hole card never turning face up, and the shoe card staying at the mouth.
+- `choreography.ts`: a deal goes from `SHOE_POSE` to `DRAWN_POSE` over `DEAL_DRAW_MS` with an ease-in, glides to its slot face down over `DEAL_GLIDE_MS` with an ease-out, and turns face up over `DEAL_TURN_MS` through the hole card's lift, turn and settle. `DEAL_MS` is their sum. A dealt card leaves the shoe with no jitter and takes it on over the glide, since a jittered card would lean back into the cards behind the mouth.
+- Tests: the front card's lowest corner on the felt, its back facing up, its mouth pointing at the middle box, a deal starting at the front card, passing `DRAWN_POSE` and reaching its slot face down before it turns, the hole card never turning face up, the shoe card staying at the mouth, and a dealt card leaving the shoe unjittered and having all its jitter once it lands, a hidden tab included.
 - Verify: `pnpm verify` passes.
 
 ### Commit 2: The stack behind the front card
@@ -35,7 +35,7 @@ Claims are marked **checked** (with what was read or run) or **computed**. Check
 - `scene/common/meshes/shoeStack.ts` builds the block: a `RoundedBoxFlat` of the card's outline at unit depth, the seam texture on its sides and plain paper on its ends, casting a shadow.
 - `shoeStackBody.ts` gives its matrix for a count of cards behind the front one: the front card's pose, sheared along the floor, scaled to the count.
 - `TablePlayer` renders it beside the card layer and sizes it from `timeline.displayed()` in the frame callback.
-- Tests: the block starts at the front card's face, its depth is a card per card behind the front, its lower edge rises along the floor, and a full shoe stays inside the dealer's edge, clear of the rack, and clear of first base split three ways, doubled and insured, and of an eight-card dealer hand. Every frame of a seven-seat deal stays out of the felt, out of the shoe while the card leans, and off the shoe's footprint once it lies down.
+- Tests: the block starts at the front card's face, its depth is a card per card behind the front, its lower edge rises along the floor, and a full shoe stays inside the dealer's edge, clear of the rack, and clear of first base split three ways, doubled and insured, and of an eight-card dealer hand. Every frame of a seven-seat deal, drawn with its jitter, stays out of the felt, out of the shoe while the card leans, and off the shoe's footprint once it lies down.
 - Verify: `pnpm verify` passes. In `pnpm dev`, a fresh six-deck shoe stands at the dealer's left, deals come out of its mouth, and it shortens from the back as rounds play. In `/?replay`, a reconnect lands the stack at the same length.
 
 ### Commit 3: The cut card
