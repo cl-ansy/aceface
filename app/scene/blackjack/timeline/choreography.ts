@@ -32,7 +32,7 @@ import {
   stackPose,
   trayPose,
 } from "@/scene/blackjack/layout";
-import { FACE_DOWN_ROLL } from "@/scene/blackjack/pose";
+import { FACE_DOWN_ROLL, LEVEL_PITCH } from "@/scene/blackjack/pose";
 import type { Pose } from "@/scene/blackjack/pose";
 import type {
   Easing,
@@ -83,6 +83,7 @@ export const DRAWN_POSE: Pose = {
   z: SHOE_POSE.z + DEAL_DRAW * Math.sin(SHOE_POSE.yaw),
   yaw: SHOE_POSE.yaw,
   roll: FACE_DOWN_ROLL,
+  pitch: LEVEL_PITCH,
 };
 /**
  * Edge-on, a turning card reaches half its width below its centre, so it

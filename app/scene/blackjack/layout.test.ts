@@ -429,6 +429,46 @@ describe("chipLayout", () => {
 
 // Positions are worked out in floating point.
 const EPSILON = 1e-9;
+// Rim points pass through a float32 matrix.
+const RIM_EPSILON = 1e-5;
+
+const RIM_SAMPLES = 32;
+
+/** The rack's floor line, as distance along it from the dealer's end. */
+function floorLine() {
+  const { dealerEndZ, playerEndZ, dealerEndFloorY, playerEndFloorY } =
+    TABLE.chipRack;
+  const length = Math.hypot(
+    playerEndZ - dealerEndZ,
+    playerEndFloorY - dealerEndFloorY,
+  );
+  const alongZ = (playerEndZ - dealerEndZ) / length;
+  const alongY = (playerEndFloorY - dealerEndFloorY) / length;
+  return {
+    length,
+    along: (pose: Pose) =>
+      (pose.z - dealerEndZ) * alongZ + (pose.y - dealerEndFloorY) * alongY,
+    heightAt: (z: number) =>
+      dealerEndFloorY +
+      ((z - dealerEndZ) * (playerEndFloorY - dealerEndFloorY)) /
+        (playerEndZ - dealerEndZ),
+  };
+}
+
+/** Points round both faces' rims of a chip standing at `pose`. */
+function rimPoints(pose: Pose): ReadonlyArray<Vector3> {
+  const matrix = poseMatrix(pose, NO_JITTER);
+  return [0, CHIP_THICKNESS].flatMap((height) =>
+    Array.from({ length: RIM_SAMPLES }, (_, index) => {
+      const angle = (index / RIM_SAMPLES) * 2 * Math.PI;
+      return new Vector3(
+        (CHIP_DIAMETER / 2) * Math.cos(angle),
+        height,
+        (CHIP_DIAMETER / 2) * Math.sin(angle),
+      ).applyMatrix4(matrix);
+    }),
+  );
+}
 
 describe("rackFloat", () => {
   it("stands every chip over a trough's centre", () => {
@@ -441,36 +481,70 @@ describe("rackFloat", () => {
   });
 
   it("keeps every chip between its trough's ends", () => {
+    const { along, length } = floorLine();
+
     const outside = rackFloat().filter(
       ({ pose }) =>
-        pose.z < TABLE.chipRack.dealerEndZ - EPSILON ||
-        pose.z + CHIP_THICKNESS > TABLE.chipRack.playerEndZ + EPSILON,
+        along(pose) < -EPSILON ||
+        along(pose) + CHIP_THICKNESS > length + EPSILON,
     );
 
     expect(outside).toEqual([]);
   });
 
   it("keeps chips in a trough at least a chip's thickness apart", () => {
+    const { along } = floorLine();
     const byTrough = Map.groupBy(rackFloat(), ({ pose }) => pose.x);
 
     const crowded = [...byTrough.values()].filter((chips) => {
-      const zs = chips.map(({ pose }) => pose.z).toSorted((a, b) => a - b);
-      return zs.some(
-        (z, index) =>
-          index > 0 && z - (zs[index - 1] ?? 0) < CHIP_THICKNESS - EPSILON,
+      const places = chips
+        .map(({ pose }) => along(pose))
+        .toSorted((a, b) => a - b);
+      return places.some(
+        (place, index) =>
+          index > 0 &&
+          place - (places[index - 1] ?? 0) < CHIP_THICKNESS - EPSILON,
       );
     });
 
     expect(crowded).toEqual([]);
   });
+
+  it("sits no chip below its trough's floor", () => {
+    const { heightAt } = floorLine();
+
+    const sunk = rackFloat().filter(({ pose }) =>
+      rimPoints(pose).some(
+        (point) => point.y < heightAt(point.z) - RIM_EPSILON,
+      ),
+    );
+
+    expect(sunk).toEqual([]);
+  });
+
+  it("stands every chip on its trough's floor", () => {
+    const { heightAt } = floorLine();
+
+    const floating = rackFloat().filter(
+      ({ pose }) =>
+        Math.min(
+          ...rimPoints(pose).map((point) => point.y - heightAt(point.z)),
+        ) > RIM_EPSILON,
+    );
+
+    expect(floating).toEqual([]);
+  });
 });
 
 describe("trayPose", () => {
   it("leaves room in the trough for a whole stack coming in", () => {
+    const { along, length } = floorLine();
+
     const overflowing = CHIP_DENOMINATIONS.filter(
       (denomination) =>
-        trayPose(denomination, MAX_CHIPS_PER_STACK - 1).z + CHIP_THICKNESS >
-        TABLE.chipRack.playerEndZ + EPSILON,
+        along(trayPose(denomination, MAX_CHIPS_PER_STACK - 1)) +
+          CHIP_THICKNESS >
+        length + EPSILON,
     );
 
     expect(overflowing).toEqual([]);

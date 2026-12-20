@@ -11,9 +11,12 @@ export const TABLE_MESHES: Readonly<
 };
 export const STOOL_MESH = "BarStool";
 export const CHIP_MESH = "Chip";
+/** The chip's rim alone, for the rack's chips that stand face to face. */
+export const FLOAT_CHIP_MESH = "FloatChip";
 export const TABLE_MODEL_MESHES: ReadonlyArray<string> = [
   ...TABLE_MESHES.old,
   ...TABLE_MESHES.new,
   STOOL_MESH,
   CHIP_MESH,
+  FLOAT_CHIP_MESH,
 ];

@@ -6,13 +6,14 @@ export type Placement = TablePoint & { rotationY: number };
 /**
  * The dealer's chip rack: troughs side by side across x, each running from
  * the dealer's end to the players' end along z, with chips standing on edge
- * on its floor.
+ * on a floor that runs straight between its height at each end.
  */
 export type ChipRack = {
   readonly troughXs: ReadonlyArray<number>;
-  readonly floorY: number;
   readonly dealerEndZ: number;
   readonly playerEndZ: number;
+  readonly dealerEndFloorY: number;
+  readonly playerEndFloorY: number;
 };
 
 /** What stands in one of the rack's troughs, from its dealer's end. */
@@ -68,6 +69,8 @@ export type TableMeasures = {
 
 const OLD_RACK_TROUGH_COUNT = 12;
 const OLD_RACK_TROUGH_PITCH = 0.4808;
+/** The old table's rack has a level floor. */
+const OLD_RACK_FLOOR_Y = 9.062;
 
 /**
  * The table in Blackjack.glb's BlackjackTable. Its boxes were read off the
@@ -110,9 +113,10 @@ export const OLD_TABLE: TableMeasures = {
       (_, index) =>
         (index - (OLD_RACK_TROUGH_COUNT - 1) / 2) * OLD_RACK_TROUGH_PITCH,
     ),
-    floorY: 9.062,
     dealerEndZ: -6.19,
     playerEndZ: -3.71,
+    dealerEndFloorY: OLD_RACK_FLOOR_Y,
+    playerEndFloorY: OLD_RACK_FLOOR_Y,
   },
   dealerRow: { x: 0, z: -2.95 },
   shoeMouth: { x: 4.5, z: -3.8 },
@@ -137,7 +141,7 @@ export const OLD_TABLE: TableMeasures = {
 
 /**
  * The Casino Collection's table in Blackjack.glb's Table and TableFelt, from
- * aceface-assets' table-measures.json (31922d3). The boxes were read off the
+ * aceface-assets' table-measures.json (faa0021). The boxes were read off the
  * pack's print in a top-down render through the felt's UVs, and the felt's
  * edge off its outline in Blender. The stool keeps the old table's gap from
  * the rail's outer edge, 3.86. The dealer's row sits in front of the tray as
@@ -172,12 +176,13 @@ export const NEW_TABLE: TableMeasures = {
   stoolDistance: 15.137,
   chipRack: {
     troughXs: [
-      -2.612, -2.137, -1.662, -1.187, -0.712, -0.237, 0.237, 0.712, 1.187,
-      1.662, 2.137, 2.612,
+      -2.475, -2.027, -1.577, -1.127, -0.675, -0.225, 0.225, 0.678, 1.128,
+      1.578, 2.028, 2.478,
     ],
-    floorY: 8.85,
-    dealerEndZ: -4.071,
-    playerEndZ: -1.853,
+    dealerEndZ: -3.993,
+    playerEndZ: -1.983,
+    dealerEndFloorY: 8.899,
+    playerEndFloorY: 9.06,
   },
   dealerRow: { x: 0, z: -1.09 },
   shoeMouth: { x: 4.6, z: -2.3 },
@@ -190,12 +195,12 @@ export const NEW_TABLE: TableMeasures = {
     { denomination: 1000, chips: 20 },
     { denomination: 500, chips: 26 },
     { denomination: 100, chips: 40 },
-    { denomination: 50, chips: 44 },
-    { denomination: 25, chips: 46 },
-    { denomination: 10, chips: 48 },
+    { denomination: 50, chips: 40 },
+    { denomination: 25, chips: 42 },
+    { denomination: 10, chips: 38 },
     { denomination: 5, chips: 41 },
     { denomination: 5, chips: 47 },
-    { denomination: 1, chips: 46 },
+    { denomination: 1, chips: 40 },
     { denomination: 1, chips: 43 },
   ],
 };

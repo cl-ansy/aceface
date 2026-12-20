@@ -21,7 +21,7 @@ export function poseMatrix(
   target: Matrix4 = new Matrix4(),
 ): Matrix4 {
   position.set(pose.x + jitter.x, pose.y, pose.z + jitter.z);
-  rotation.set(0, pose.yaw + jitter.yaw, pose.roll);
+  rotation.set(pose.pitch, pose.yaw + jitter.yaw, pose.roll);
   quaternion.setFromEuler(rotation);
   return target.compose(position, quaternion, UNIT_SCALE);
 }

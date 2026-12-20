@@ -18,7 +18,11 @@ import {
   purseRuns,
 } from "@/scene/blackjack/chips";
 import type { ChipDenomination } from "@/scene/blackjack/chips";
-import { FACE_DOWN_ROLL, FACE_UP_ROLL } from "@/scene/blackjack/pose";
+import {
+  FACE_DOWN_ROLL,
+  FACE_UP_ROLL,
+  LEVEL_PITCH,
+} from "@/scene/blackjack/pose";
 import type { Pose } from "@/scene/blackjack/pose";
 import {
   BACK_LAYER,
@@ -143,6 +147,7 @@ export const SHOE_POSE: Pose = {
   z: SHOE_MOUTH.z,
   yaw: SHOE_YAW,
   roll: SHOE_ROLL,
+  pitch: LEVEL_PITCH,
 };
 /** The discard holder, at the dealer's right. */
 export const DISCARD_POSE: Pose = {
@@ -151,6 +156,7 @@ export const DISCARD_POSE: Pose = {
   z: TABLE.discardSpot.z,
   yaw: DISCARD_YAW,
   roll: FACE_DOWN_ROLL,
+  pitch: LEVEL_PITCH,
 };
 
 export function dealerCardKey(index: number): CardKey {
@@ -230,21 +236,42 @@ export function pursePose(seat: SeatNumber, index: number): Pose {
   return stackPose(inFrame(purseFrame(seat), 0, 0), index);
 }
 
+/** The rack's troughs' shared floor line, from the dealer's end toward the players. */
+function troughFloor() {
+  const { dealerEndZ, playerEndZ, dealerEndFloorY, playerEndFloorY } =
+    TABLE.chipRack;
+  const length = Math.hypot(
+    playerEndZ - dealerEndZ,
+    playerEndFloorY - dealerEndFloorY,
+  );
+  return {
+    length,
+    alongZ: (playerEndZ - dealerEndZ) / length,
+    alongY: (playerEndFloorY - dealerEndFloorY) / length,
+  };
+}
+
 /**
  * The chip `slot` places from the dealer's end of a trough. On edge, a chip
  * rests on the trough's floor, and its base is the face toward the dealer.
+ * Where the floor slopes, the chip tips with it, so a run stands face to
+ * face along the floor.
  */
 function troughPose(trough: number, slot: number): Pose {
   const x = TABLE.chipRack.troughXs[trough];
   if (x === undefined) {
     throw new Error(`The rack has no trough ${trough}`);
   }
+  const { alongZ, alongY } = troughFloor();
+  const along = slot * CHIP_THICKNESS;
+  const radius = CHIP_DIAMETER / 2;
   return {
     x,
-    y: TABLE.chipRack.floorY + CHIP_DIAMETER / 2,
-    z: TABLE.chipRack.dealerEndZ + slot * CHIP_THICKNESS,
+    y: TABLE.chipRack.dealerEndFloorY + along * alongY + radius * alongZ,
+    z: TABLE.chipRack.dealerEndZ + along * alongZ - radius * alongY,
     yaw: ACROSS_TROUGH_YAW,
     roll: ON_EDGE_ROLL,
+    pitch: -Math.asin(alongY),
   };
 }
 
@@ -290,6 +317,7 @@ export function inFrame(
     z: frame.z - localX * sin + localZ * cos,
     yaw: frame.rotationY,
     roll: FACE_UP_ROLL,
+    pitch: LEVEL_PITCH,
   };
 }
 
@@ -321,6 +349,7 @@ function restingPose(
     z: frame.z - localX * sin,
     yaw: frame.rotationY,
     roll: card === HIDDEN_CARD ? FACE_DOWN_ROLL : FACE_UP_ROLL,
+    pitch: LEVEL_PITCH,
   };
 }
 
