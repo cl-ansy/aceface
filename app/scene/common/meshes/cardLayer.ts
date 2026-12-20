@@ -28,7 +28,7 @@ export const CARD_LAYER_ATTRIBUTE = "cardLayer";
 const CARD_ART_CORNER_PX = 21;
 const CARD_CORNER_RADIUS = (CARD_WIDTH * CARD_ART_CORNER_PX) / CARD_ART_WIDTH;
 const CARD_CORNER_SEGMENTS = 6;
-const CARD_ROUGHNESS = 0.85;
+export const CARD_ROUGHNESS = 0.85;
 const CARD_EDGE_COLOR = "white";
 
 export type CardSide = "face" | "back";
@@ -51,11 +51,12 @@ type ShaderSource = Pick<
 
 // RoundedBoxFlat builds the card standing up, face toward +z and top toward +y.
 // Laid flat, the face points up and the top points away from the player.
-function createCardGeometry() {
+/** A card's outline, `thickness` thick, centred on its origin and lying face up. */
+export function createCardGeometry(thickness: number) {
   return RoundedBoxFlat(
     CARD_WIDTH,
     CARD_LENGTH,
-    CARD_THICKNESS,
+    thickness,
     CARD_CORNER_RADIUS,
     CARD_CORNER_SEGMENTS,
   ).rotateX(-Math.PI / 2);
@@ -128,7 +129,7 @@ export function createCardSideMaterial(
 export function createCardInstances(
   texture: CompressedArrayTexture,
 ): CardInstances {
-  const geometry = createCardGeometry();
+  const geometry = createCardGeometry(CARD_THICKNESS);
   const layers = new InstancedBufferAttribute(
     new Float32Array(CARD_CAPACITY),
     1,
