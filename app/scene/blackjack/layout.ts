@@ -140,21 +140,52 @@ export const DEALER_BADGE_ANCHOR: Anchor = {
 const AMOUNT_CLEARANCE = 0.12;
 const AMOUNT_LOCAL_Z = BET_LOCAL_Z + CHIP_DIAMETER / 2 + AMOUNT_CLEARANCE;
 
-const SHOE_YAW = (10 * Math.PI) / 180;
-/** The shoe's next card, face down at the dealer's left. */
+/**
+ * Where the shoe's mouth stands: at the dealer's left, out past the rack's
+ * front corner toward the end of the insurance line, where dealing guides and
+ * casino photos put it.
+ */
+const SHOE_MOUTH = { x: 4.5, z: -3.8 } as const;
+/** The seat whose betting box the shoe points at, in the middle of the play area. */
+const SHOE_AIM_SEAT: SeatNumber = 4;
+const SHOE_AIM = shoeAim();
+/** The mouth, the shoe's -x, turned by this yaw to face SHOE_AIM. */
+const SHOE_YAW = Math.atan2(
+  SHOE_AIM.z - SHOE_MOUTH.z,
+  SHOE_MOUTH.x - SHOE_AIM.x,
+);
+const DISCARD_YAW = (-10 * Math.PI) / 180;
+/**
+ * How far the shoe's cards lean back from upright, away from its mouth, so
+ * the front card shows its back to the room. Nothing holds them up.
+ */
+export const SHOE_LEAN = (30 * Math.PI) / 180;
+/** How steeply the shoe's floor, where the cards' lower edges sit, rises from its mouth to its back. */
+export const SHOE_FLOOR_RISE = (15 * Math.PI) / 180;
+/**
+ * A card stands on its long edge with its face toward the back of the shoe,
+ * turned from face down by a quarter turn less the lean. With SHOE_YAW its
+ * back faces the play area.
+ */
+const SHOE_ROLL = FACE_DOWN_ROLL + Math.PI / 2 - SHOE_LEAN;
+/** The front card's centre above its lower edge, which rests on the felt. */
+const SHOE_FRONT_RISE =
+  (CARD_WIDTH / 2) * Math.cos(SHOE_LEAN) +
+  (CARD_THICKNESS / 2) * Math.sin(SHOE_LEAN);
+/** The shoe's next card, standing at its mouth. */
 export const SHOE_POSE: Pose = {
-  x: 5.5,
-  y: CARD_REST_Y,
-  z: -4.5,
+  x: SHOE_MOUTH.x,
+  y: TABLE_HEIGHT + FELT_CLEARANCE + SHOE_FRONT_RISE,
+  z: SHOE_MOUTH.z,
   yaw: SHOE_YAW,
-  roll: FACE_DOWN_ROLL,
+  roll: SHOE_ROLL,
 };
-/** The discard holder, mirrored at the dealer's right. */
+/** The discard holder, at the dealer's right. */
 export const DISCARD_POSE: Pose = {
   x: -5.5,
   y: CARD_REST_Y,
   z: -4.5,
-  yaw: -SHOE_YAW,
+  yaw: DISCARD_YAW,
   roll: FACE_DOWN_ROLL,
 };
 
@@ -353,6 +384,16 @@ function dealerCards(view: PublicView): ReadonlyArray<ClientCard> {
 /** A hand's two first cards centre on its spot, and later cards fan to the right. */
 function firstCardX(spotX: number, fanX: number): number {
   return spotX - fanX / 2;
+}
+
+function shoeAim(): { readonly x: number; readonly z: number } {
+  const box = BETTING_BOXES[SHOE_AIM_SEAT - 1];
+  if (box === undefined) {
+    throw new Error(
+      `No betting box for seat ${SHOE_AIM_SEAT} to aim the shoe at`,
+    );
+  }
+  return box;
 }
 
 function seatFrame(seat: SeatNumber): Placement {

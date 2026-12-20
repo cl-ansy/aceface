@@ -7,11 +7,18 @@ import CardLayer from "@/scene/blackjack/CardLayer";
 import ChipLayer from "@/scene/blackjack/ChipLayer";
 import type { ChipInstances } from "@/scene/blackjack/ChipLayer";
 import { HIDDEN_MATRIX, poseMatrix } from "@/scene/blackjack/poseMatrix";
+import ShoeStack from "@/scene/blackjack/ShoeStack";
+import {
+  cutCardMatrix,
+  shoeCounts,
+  shoeStackMatrix,
+} from "@/scene/blackjack/shoeStackBody";
 import type {
   InstanceFrame,
   Timeline,
 } from "@/scene/blackjack/timeline/timeline";
 import type { CardInstances } from "@/scene/common/meshes/cardLayer";
+import type { ShoeStackParts } from "@/scene/common/meshes/shoeStack";
 import { timelineAtom } from "@/state/blackjackAtoms";
 
 const matrix = new Matrix4();
@@ -48,6 +55,29 @@ function drawChip(
   });
 }
 
+/**
+ * Fills the shoe behind its front card with the cards the display shows, so
+ * it shortens from the back as each deal lands, with the cut card in it
+ * until the display says it's out.
+ */
+function drawShoeStack(
+  timeline: Timeline,
+  { mesh, edges, cutCard }: ShoeStackParts,
+) {
+  const { behindFront, inFrontOfCut } = shoeCounts(timeline.displayed());
+  mesh.visible = behindFront > 0;
+  if (behindFront > 0) {
+    shoeStackMatrix(behindFront, mesh.matrix);
+    mesh.matrixWorldNeedsUpdate = true;
+    edges.repeat.y = behindFront;
+  }
+  cutCard.visible = inFrontOfCut !== null;
+  if (inFrontOfCut !== null) {
+    cutCardMatrix(inFrontOfCut, cutCard.matrix);
+    cutCard.matrixWorldNeedsUpdate = true;
+  }
+}
+
 /** Writes what changed in the last advance to the card and chip meshes. */
 function drawFrame(
   timeline: Timeline,
@@ -71,6 +101,7 @@ function drawFrame(
 function PlayTimeline({ timeline }: { timeline: Timeline }) {
   const cards = useRef<CardInstances | null>(null);
   const chips = useRef<ChipInstances | null>(null);
+  const stack = useRef<ShoeStackParts>(null);
   const cardsRef = useCallback(
     (instances: CardInstances | null) => {
       cards.current = instances;
@@ -96,6 +127,9 @@ function PlayTimeline({ timeline }: { timeline: Timeline }) {
     }
     const moving = timeline.advance(performance.now());
     drawFrame(timeline, cards.current, chips.current);
+    if (stack.current) {
+      drawShoeStack(timeline, stack.current);
+    }
     if (moving) {
       invalidate();
     }
@@ -105,6 +139,7 @@ function PlayTimeline({ timeline }: { timeline: Timeline }) {
     <>
       <CardLayer ref={cardsRef} />
       <ChipLayer ref={chipsRef} />
+      <ShoeStack ref={stack} />
     </>
   );
 }

@@ -19,6 +19,7 @@ const ONE_SEAT_SHOE: Hand = ["ST", "D7", "H6", "C8", "SK"];
 // Seven first cards, then the dealer's 7 up, so the deal needs no peek.
 const SEVEN_SEAT_SHOE: Hand = ["H2", "H3", "H4", "H5", "H6", "S2", "S3", "D7"];
 const DEAL_UNDER_WAY_MS = 1000;
+const ALL_LANDED_MS = 60_000;
 
 function startedTimeline(
   seats: Parameters<typeof messageTable>[0],
@@ -107,6 +108,22 @@ describe("instant mode", () => {
 
     const { shown, targets } = layoutPoses(timeline, bet);
     expect(shown).toEqual(targets);
+  });
+
+  it("lands a card drawn when the tab hides with its whole jitter", () => {
+    const { table, timeline } = startedTimeline([SEAT], ONE_SEAT_SHOE);
+    const played = startedTimeline([SEAT], ONE_SEAT_SHOE);
+    timeline.receive(table.bet(), 0);
+    played.timeline.receive(played.table.bet(), 0);
+    played.timeline.advance(ALL_LANDED_MS);
+    timeline.advance(DEAL_MS / 2);
+
+    timeline.setInstant("hidden", true);
+    timeline.advance(DEAL_MS / 2);
+
+    expect(timeline.frameFor("hand:0:0")?.jitter).toEqual(
+      played.timeline.frameFor("hand:0:0")?.jitter,
+    );
   });
 
   it("keeps landing updates at once while reduced motion is on", () => {

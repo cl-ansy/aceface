@@ -19,7 +19,7 @@ import {
   MAX_BACKLOG_MS,
   SETTLE_STAGGER_MS,
 } from "@/scene/blackjack/timeline/timing";
-import type { Track } from "@/scene/blackjack/timeline/tracks";
+import type { Easing, Track } from "@/scene/blackjack/timeline/tracks";
 import {
   finalPose,
   samplePose,
@@ -89,6 +89,14 @@ type Instance = {
   readonly slot: number;
   key: PieceKey | null;
   readonly jitter: Jitter;
+  /** When the instance takes on its jitter, from none to all of it; null once it has. */
+  jitterIn: {
+    readonly start: number;
+    readonly end: number;
+    readonly easing: Easing;
+  } | null;
+  /** The share of its jitter the instance shows now. */
+  shownJitter: Jitter;
   readonly tracks: Array<Track>;
   /** Where the instance ends up once its tracks have played. */
   restPose: Pose;
@@ -140,13 +148,21 @@ function jitterFrom(seed: number): Jitter {
   };
 }
 
+function scaledJitter(jitter: Jitter, amount: number): Jitter {
+  return {
+    x: jitter.x * amount,
+    z: jitter.z * amount,
+    yaw: jitter.yaw * amount,
+  };
+}
+
 function frameOf(instance: Instance, visible: boolean): InstanceFrame {
   return {
     piece: instance.piece,
     slot: instance.slot,
     pose: instance.pose,
     layer: instance.layer,
-    jitter: instance.jitter,
+    jitter: instance.shownJitter,
     visible,
   };
 }
@@ -156,6 +172,7 @@ function isSameFrame(a: InstanceFrame | null, b: InstanceFrame): boolean {
     a !== null &&
     a.pose === b.pose &&
     a.layer === b.layer &&
+    a.jitter === b.jitter &&
     a.visible === b.visible
   );
 }
@@ -220,6 +237,8 @@ export function createTimeline({
       slot,
       key,
       jitter,
+      jitterIn: null,
+      shownJitter: jitter,
       tracks: [],
       restPose: pose,
       restLayer: layer,
@@ -333,7 +352,17 @@ export function createTimeline({
         move.key === "shoe" ? NO_JITTER : jitterFrom(seed),
       );
       const end = addTrack(instance, move, move.from, start);
-      instance.visibleFrom = instance.tracks[0]?.start ?? start;
+      const trackStart = instance.tracks[0]?.start ?? start;
+      instance.visibleFrom = trackStart;
+      if (move.jitterIn !== null) {
+        const jitterStart = trackStart + move.jitterIn.atMs;
+        instance.jitterIn = {
+          start: jitterStart,
+          end: jitterStart + move.jitterIn.durationMs,
+          easing: move.jitterIn.easing,
+        };
+        instance.shownJitter = NO_JITTER;
+      }
       return end;
     }
     const instance = byKey.get(move.key);
@@ -359,6 +388,8 @@ export function createTimeline({
       instance.tracks.length = 0;
       instance.pose = instance.restPose;
       instance.layer = instance.restLayer;
+      instance.jitterIn = null;
+      instance.shownJitter = instance.jitter;
       instance.visibleFrom = Number.NEGATIVE_INFINITY;
     }
     const landed = queue.splice(0);
@@ -449,6 +480,20 @@ export function createTimeline({
     latest = view;
   }
 
+  function advanceJitter(instance: Instance, now: number): void {
+    const ramp = instance.jitterIn;
+    if (ramp === null || now <= ramp.start) {
+      return;
+    }
+    if (now >= ramp.end) {
+      instance.jitterIn = null;
+      instance.shownJitter = instance.jitter;
+      return;
+    }
+    const progress = (now - ramp.start) / (ramp.end - ramp.start);
+    instance.shownJitter = scaledJitter(instance.jitter, ramp.easing(progress));
+  }
+
   function advanceInstance(instance: Instance, now: number): void {
     if (instance.freeAt !== null && now >= instance.freeAt) {
       free(instance);
@@ -469,6 +514,7 @@ export function createTimeline({
         instance.layer = track.layerChange.layer;
       }
     }
+    advanceJitter(instance, now);
     const frame = frameOf(instance, now >= instance.visibleFrom);
     if (!isSameFrame(instance.shown, frame)) {
       instance.shown = frame;
@@ -530,7 +576,10 @@ export function createTimeline({
       return (
         queue.length > 0 ||
         [...allInstances()].some(
-          (instance) => instance.tracks.length > 0 || instance.freeAt !== null,
+          (instance) =>
+            instance.tracks.length > 0 ||
+            instance.freeAt !== null ||
+            instance.jitterIn !== null,
         )
       );
     },

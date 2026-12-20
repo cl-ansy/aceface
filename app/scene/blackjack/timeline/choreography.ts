@@ -32,10 +32,16 @@ import {
   stackPose,
   trayPose,
 } from "@/scene/blackjack/layout";
+import { FACE_DOWN_ROLL } from "@/scene/blackjack/pose";
 import type { Pose } from "@/scene/blackjack/pose";
-import type { LayerChange, Segment } from "@/scene/blackjack/timeline/tracks";
+import type {
+  Easing,
+  LayerChange,
+  Segment,
+} from "@/scene/blackjack/timeline/tracks";
 import {
   easeInOutCubic,
+  easeInQuad,
   easeOutCubic,
   trackDuration,
 } from "@/scene/blackjack/timeline/tracks";
@@ -43,7 +49,9 @@ import {
   CHIP_MS,
   COLLECT_MS,
   COLLECT_STAGGER_MS,
-  DEAL_MS,
+  DEAL_DRAW_MS,
+  DEAL_GLIDE_MS,
+  DEAL_TURN_MS,
   FLIP_LIFT_MS,
   FLIP_MS,
   FLIP_SETTLE_MS,
@@ -53,10 +61,29 @@ import {
 } from "@/scene/blackjack/timeline/timing";
 import { CARD_WIDTH } from "@/scene/common/meshes/cards";
 
-/** How high a dealt card rises off the shoe before it flies to its slot. */
-const DEAL_LIFT = 0.5;
-/** The share of a deal spent rising off the shoe. */
-const DEAL_LIFT_SHARE = 0.3;
+/**
+ * How far out of the shoe's mouth a dealt card comes to lie: far enough that
+ * it lies down clear of the front card and glides to every seat clear of the
+ * shoe (shoeFootprint.test.ts).
+ */
+const DEAL_DRAW = 0.7;
+/**
+ * A dealt card glides this high over the felt, clear of the cards it passes,
+ * and high enough that its lower edge stays out of the felt as it lies down.
+ */
+const DEAL_GLIDE_HEIGHT = 0.12;
+/**
+ * A dealt card out of the shoe, lying face down in front of the mouth at
+ * glide height, DEAL_GLIDE_HEIGHT over the felt. The mouth is the shoe's -x,
+ * turned by its yaw.
+ */
+export const DRAWN_POSE: Pose = {
+  x: SHOE_POSE.x - DEAL_DRAW * Math.cos(SHOE_POSE.yaw),
+  y: TABLE_HEIGHT + DEAL_GLIDE_HEIGHT,
+  z: SHOE_POSE.z + DEAL_DRAW * Math.sin(SHOE_POSE.yaw),
+  yaw: SHOE_POSE.yaw,
+  roll: FACE_DOWN_ROLL,
+};
 /**
  * Edge-on, a turning card reaches half its width below its centre, so it
  * rises a little more than that to clear the felt and the upcard it overlaps.
@@ -69,6 +96,30 @@ const RACK_CLEARANCE_Y = TABLE_HEIGHT + 0.3;
 const RACK_DROP_SHARE = 0.3;
 
 type Path = (from: Pose) => ReadonlyArray<Segment>;
+
+/**
+ * The stretch of an entering piece's track over which it takes on its
+ * jitter, from none to all of it, counted from the track's start.
+ */
+export type JitterIn = {
+  readonly atMs: number;
+  readonly durationMs: number;
+  readonly easing: Easing;
+};
+
+/** Fast off the mouth, slowing into the slot. */
+const DEAL_GLIDE_EASING = easeOutCubic;
+
+/**
+ * A dealt card leaves the shoe square to it, since a jittered card would
+ * lean back into the cards behind the mouth, and takes on its jitter as it
+ * glides, in step with the glide, so it doesn't turn as it settles.
+ */
+const DEAL_JITTER_IN: JitterIn = {
+  atMs: DEAL_DRAW_MS,
+  durationMs: DEAL_GLIDE_MS,
+  easing: DEAL_GLIDE_EASING,
+};
 
 type MoveBase = {
   readonly piece: Piece;
@@ -90,6 +141,8 @@ export type Move =
       readonly kind: "enter";
       readonly key: PieceKey;
       readonly from: Pose;
+      /** Null for a piece jittered from the start. */
+      readonly jitterIn: JitterIn | null;
     })
   | (MoveBase & { readonly kind: "move" | "leave"; readonly key: PieceKey })
   | (MoveBase & {
@@ -104,34 +157,72 @@ export type Choreography = {
   readonly holdMs: number;
 };
 
+/**
+ * As a dealer deals from a shoe: the card slides out of the mouth and lies
+ * down face down just over the felt, speeding up, glides across the felt to
+ * its slot, slowing down, so it never stops between, and turns face up
+ * there. A card dealt face down stays so.
+ */
 function dealPath(target: Pose): Path {
-  return (from) => [
+  const glide: Segment = {
+    to: { ...target, roll: FACE_DOWN_ROLL },
+    durationMs: DEAL_GLIDE_MS,
+    easing: DEAL_GLIDE_EASING,
+  };
+  const draw: Segment = {
+    to: DRAWN_POSE,
+    durationMs: DEAL_DRAW_MS,
+    easing: easeInQuad,
+  };
+  if (target.roll === FACE_DOWN_ROLL) {
+    return () => [draw, glide];
+  }
+  return () => [
+    draw,
+    glide,
+    ...turnOverSegments(glide.to, target, DEAL_TURN_TIMING),
+  ];
+}
+
+type TurnTiming = {
+  readonly liftMs: number;
+  readonly turnMs: number;
+  readonly settleMs: number;
+};
+
+const FLIP_TIMING: TurnTiming = {
+  liftMs: FLIP_LIFT_MS,
+  turnMs: FLIP_MS,
+  settleMs: FLIP_SETTLE_MS,
+};
+
+/** A deal's turn, quicker than the hole card's reveal: a quarter rising, half turning, a quarter settling. */
+const DEAL_TURN_TIMING: TurnTiming = {
+  liftMs: DEAL_TURN_MS / 4,
+  turnMs: DEAL_TURN_MS / 2,
+  settleMs: DEAL_TURN_MS / 4,
+};
+
+/** Rises clear of the felt and the cards under it, turns there, then settles. */
+function turnOverSegments(
+  from: Pose,
+  target: Pose,
+  timing: TurnTiming,
+): ReadonlyArray<Segment> {
+  const lifted = { ...from, y: from.y + FLIP_LIFT };
+  return [
+    { to: lifted, durationMs: timing.liftMs, easing: easeOutCubic },
     {
-      to: { ...from, y: from.y + DEAL_LIFT },
-      durationMs: DEAL_MS * DEAL_LIFT_SHARE,
-      easing: easeOutCubic,
-    },
-    {
-      to: target,
-      durationMs: DEAL_MS * (1 - DEAL_LIFT_SHARE),
+      to: { ...lifted, roll: target.roll },
+      durationMs: timing.turnMs,
       easing: easeInOutCubic,
     },
+    { to: target, durationMs: timing.settleMs, easing: easeInOutCubic },
   ];
 }
 
 function flipPath(target: Pose): Path {
-  return (from) => {
-    const lifted = { ...from, y: from.y + FLIP_LIFT };
-    return [
-      { to: lifted, durationMs: FLIP_LIFT_MS, easing: easeOutCubic },
-      {
-        to: { ...lifted, roll: target.roll },
-        durationMs: FLIP_MS,
-        easing: easeInOutCubic,
-      },
-      { to: target, durationMs: FLIP_SETTLE_MS, easing: easeInOutCubic },
-    ];
-  };
+  return (from) => turnOverSegments(from, target, FLIP_TIMING);
 }
 
 function slidePath(target: Pose, durationMs: number): Path {
@@ -217,6 +308,7 @@ function enterMove(
       delayMs: 0,
       from: target.pose,
       path: stayPut,
+      jitterIn: null,
     };
   }
   if (isChipKey(key)) {
@@ -227,6 +319,7 @@ function enterMove(
       delayMs: 0,
       from,
       path: slidePath(target.pose, CHIP_MS),
+      jitterIn: null,
     };
   }
   return {
@@ -235,6 +328,7 @@ function enterMove(
     delayMs: 0,
     from: SHOE_POSE,
     path: dealPath(target.pose),
+    jitterIn: DEAL_JITTER_IN,
   };
 }
 
@@ -526,7 +620,13 @@ function purseMoves(
       layerChange: null,
     } as const;
     if (resting === undefined) {
-      moves.push({ ...base, kind: "enter", from: target.pose, path: stayPut });
+      moves.push({
+        ...base,
+        kind: "enter",
+        from: target.pose,
+        path: stayPut,
+        jitterIn: null,
+      });
     } else if (!isSameTarget(resting, target)) {
       moves.push({
         ...base,
