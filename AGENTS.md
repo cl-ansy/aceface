@@ -90,6 +90,10 @@ The Canvas uses `frameloop="demand"`, so nothing renders unless invalidated. Mot
 
 In dev, `/?replay` mounts `app/dev/ReplayPanel.tsx` over the table. It plays any scenario variant from `docs/scenarios/` through the same connection binding and timeline, viewed from its lowest seat, with play, step, a step interval, reconnect, restart and a reduced-motion switch. `main.tsx` imports it only under `import.meta.env.DEV`, so it isn't in the production build.
 
+### Dev panel
+
+Every page, production included, has a Dev button in its bottom-left corner that opens `app/dev/DevPanel.tsx`, in a root of its own: links to the dev pages and switches for the dev flags, listed in `DEV_ROUTES` and `DEV_TOGGLES` (`app/dev/devParams.ts`). Each entry says whether it's `devOnly`, and a production build shows only the rest, since the replay page, the style guide and the theme switch exist only in dev. A link keeps the flags that are on, and a switch reloads the page with its flag changed. `?stats`, in any build, mounts `app/scene/dev/Stats.tsx`, which renders every frame and shows the frame rate, triangles and draw calls; the demand frameloop otherwise renders only when something changes, so measure with it on. Both load as chunks of their own. A new dev page or flag goes in `DEV_ROUTES` or `DEV_TOGGLES`.
+
 ### UI components
 
 `components/ui/` are shadcn-style Radix wrappers (`import * as` allowed here by `oxlint.config.ts`). Forms use react-hook-form + zod. Nothing imports SVGs as components; add `vite-plugin-svgr` when something does.

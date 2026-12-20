@@ -14,10 +14,9 @@ import Blackjack from "@/scene/blackjack/Blackjack";
 import { bindMotionPreferences } from "@/scene/blackjack/timeline/motionPreferences";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import { themeFor } from "@/styles/theme";
+import { REPLAY_PARAM, STYLE_GUIDE_PARAM } from "@/dev/devParams";
 
 const ROOT_ELEMENT_ID = "root";
-const REPLAY_PARAM = "replay";
-const STYLE_GUIDE_PARAM = "styleguide";
 
 const rootElement = document.getElementById(ROOT_ELEMENT_ID);
 if (!rootElement) {
@@ -50,6 +49,10 @@ if (
     startStyleGuide();
   });
 }
+
+void import("@/dev/startDevPanel").then(({ startDevPanel }) => {
+  startDevPanel();
+});
 
 createRoot(rootElement).render(
   <StrictMode>
