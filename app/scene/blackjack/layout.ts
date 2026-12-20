@@ -146,8 +146,9 @@ const AMOUNT_LOCAL_Z = BET_LOCAL_Z + CHIP_DIAMETER / 2 + AMOUNT_CLEARANCE;
  * casino photos put it.
  */
 const SHOE_MOUTH = { x: 4.5, z: -3.8 } as const;
-/** The play area the shoe points into: the middle betting box. */
-const SHOE_AIM = BETTING_BOXES[3] ?? { x: 0, z: 0 };
+/** The seat whose betting box the shoe points at, in the middle of the play area. */
+const SHOE_AIM_SEAT: SeatNumber = 4;
+const SHOE_AIM = shoeAim();
 /** The mouth, the shoe's -x, turned by this yaw to face SHOE_AIM. */
 const SHOE_YAW = Math.atan2(
   SHOE_AIM.z - SHOE_MOUTH.z,
@@ -383,6 +384,16 @@ function dealerCards(view: PublicView): ReadonlyArray<ClientCard> {
 /** A hand's two first cards centre on its spot, and later cards fan to the right. */
 function firstCardX(spotX: number, fanX: number): number {
   return spotX - fanX / 2;
+}
+
+function shoeAim(): { readonly x: number; readonly z: number } {
+  const box = BETTING_BOXES[SHOE_AIM_SEAT - 1];
+  if (box === undefined) {
+    throw new Error(
+      `No betting box for seat ${SHOE_AIM_SEAT} to aim the shoe at`,
+    );
+  }
+  return box;
 }
 
 function seatFrame(seat: SeatNumber): Placement {

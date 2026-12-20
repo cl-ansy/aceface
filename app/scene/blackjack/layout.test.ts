@@ -379,7 +379,10 @@ describe("cardLayout", () => {
 
   it("points the shoe's mouth into the play area, at the middle box", () => {
     const back = shoeBackNormal();
-    const middleBox = BETTING_BOXES[3] ?? { x: 0, z: 0 };
+    const middleBox = BETTING_BOXES[3];
+    if (middleBox === undefined) {
+      throw new Error("The table has no middle box");
+    }
 
     const mouth = Math.atan2(back.z, back.x);
     const toBox = Math.atan2(
