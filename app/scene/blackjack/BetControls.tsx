@@ -15,7 +15,7 @@ import {
   stepChips,
 } from "@/scene/blackjack/betChips";
 import type { BetChips } from "@/scene/blackjack/betChips";
-import { CHIP_FACES } from "@/scene/blackjack/chipFace";
+import { CHIP_FACES, chipLabel } from "@/scene/blackjack/chipFace";
 import { CHIP_DENOMINATIONS } from "@/scene/blackjack/chips";
 import type { ChipDenomination } from "@/scene/blackjack/chips";
 import { BET_KEY } from "@/scene/blackjack/shortcuts";
@@ -72,52 +72,55 @@ export function BetControls({
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
       <div className="flex items-center justify-between gap-2">
-        {CHIPS_SMALLEST_FIRST.map((credits) => {
-          const count = chipCount(chips, credits);
-          return (
-            <Button
-              key={credits}
-              variant="neutral"
-              size="icon"
-              aria-label={
-                count === 0
-                  ? `Add ${credits}`
-                  : `Add ${credits}, ${count} in the bet`
-              }
-              title="Scroll or right-click to take one off"
-              className={`${CHIP_BUTTON} aria-disabled:cursor-default
-              aria-disabled:opacity-50`}
-              style={{
-                backgroundColor: CHIP_FACES[credits].fill,
-                color: CHIP_FACES[credits].text,
-              }}
-              // Not disabled at the limit, which would block the wheel and
-              // right-click that take chips off.
-              aria-disabled={!canAddChip(chips, credits, rules, balanceCents)}
-              onClick={() => stepChip(credits, 1)}
-              onWheel={(event) => wheelChip(credits, event)}
-              onPointerLeave={() => {
-                wheelCarry.current = 0;
-              }}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                stepChip(credits, -1);
-              }}
-            >
-              {credits}
-              {count > 0 && (
-                <span
-                  aria-hidden
-                  className="bg-text text-surface absolute -top-1.5 -right-1.5
-                    flex size-6 items-center justify-center rounded-full
-                    text-xs"
-                >
-                  {count}
-                </span>
-              )}
-            </Button>
-          );
-        })}
+        {/* Ten chips and Bet need about 850 px, so two rows of five until lg. */}
+        <div className="grid grid-cols-5 gap-2 lg:flex">
+          {CHIPS_SMALLEST_FIRST.map((credits) => {
+            const count = chipCount(chips, credits);
+            return (
+              <Button
+                key={credits}
+                variant="neutral"
+                size="icon"
+                aria-label={
+                  count === 0
+                    ? `Add ${credits}`
+                    : `Add ${credits}, ${count} in the bet`
+                }
+                title="Scroll or right-click to take one off"
+                className={`${CHIP_BUTTON} aria-disabled:cursor-default
+                aria-disabled:opacity-50`}
+                style={{
+                  backgroundColor: CHIP_FACES[credits].fill,
+                  color: CHIP_FACES[credits].text,
+                }}
+                // Not disabled at the limit, which would block the wheel and
+                // right-click that take chips off.
+                aria-disabled={!canAddChip(chips, credits, rules, balanceCents)}
+                onClick={() => stepChip(credits, 1)}
+                onWheel={(event) => wheelChip(credits, event)}
+                onPointerLeave={() => {
+                  wheelCarry.current = 0;
+                }}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  stepChip(credits, -1);
+                }}
+              >
+                {chipLabel(credits)}
+                {count > 0 && (
+                  <span
+                    aria-hidden
+                    className="bg-text text-surface absolute -top-1.5 -right-1.5
+                      flex size-6 items-center justify-center rounded-full
+                      text-xs"
+                  >
+                    {count}
+                  </span>
+                )}
+              </Button>
+            );
+          })}
+        </div>
         <Button
           variant="neutral"
           size="icon"

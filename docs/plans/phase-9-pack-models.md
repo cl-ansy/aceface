@@ -113,16 +113,16 @@ Every size is a build constant in `aceface-assets`, so each lever is one line an
 `CHIP_DENOMINATIONS` becomes `[10000, 5000, 1000, 500, 100, 50, 25, 10, 5, 1]`, the owner's choice of chips for every value, no plaques. With ten values a purse broken largest first would show a few huge chips, and one broken smallest first would flood the felt, so the purse breaks this way:
 
 - Its top denomination is the largest it holds at least `PURSE_TOP_MIN` (12) of, then the rest goes greedily below it.
-- It draws at most `PURSE_DENOMINATIONS` (4) denominations, leaving the smallest off. The HUD shows the exact balance, as it does today past `MAX_PURSE_CHIPS`.
-- `MAX_PURSE_CHIPS` goes from 40 to 70. Below the 10,000 chip's own cap the most a purse draws is 69 chips (59,424 credits: 59 thousands, 4 hundreds, 2 tens and 4 ones) in 6 columns of up to `MAX_PURSE_COLUMN` (20), the width a purse has today (**computed**, every balance to 200,000 credits).
+- It draws at most `PURSE_DENOMINATIONS` (4) denominations, the top and the three values just below it, leaving the rest off. The HUD shows the exact balance, as it does today past `MAX_PURSE_CHIPS`. The top takes at most three columns.
+- `MAX_PURSE_CHIPS` goes from 40 to 70. Below the 10,000 chip's own cap the most a purse draws is 65 chips (59,950 credits: 59 thousands, a 500, 4 hundreds and a 50) in 6 columns of up to `MAX_PURSE_COLUMN` (20), the width a purse has today (**checked**, `chips.test.ts`, every balance to 200,000 credits).
 - Why twelve. The whole purse re-breaks when the balance crosses twelve of a value (12, 60, 120, 300, 600, 1,200, 6,000 and so on). The layout comes from the view alone, so it can't hold the last purse to damp that. Ten would put the starting 1,000 on a boundary (ten hundreds), and the first 5-credit bet would flip the purse from 10 hundreds to 19 fifties and change. Twelve puts the start between 600 and 1,200. More than twelve breaks the budget: the top's count runs to five times `PURSE_TOP_MIN` less one where the next value is five times larger, 74 thousands at fifteen, past three columns of 20 (**computed**).
 - A test holds `STARTING_BALANCE_CENTS` off a boundary: the starting balance and the balance after its smallest bet give the same top denomination.
-- Columns take their slots by rank below the purse's top: the top denomination up to three, the next three one each. They move only when the top changes, when the whole purse re-breaks anyway.
+- Columns take their slots by value below the purse's top: the top denomination up to three, then one slot for each of the three values below it, held whether or not the purse has any. They move only when the top changes, when the whole purse re-breaks anyway. Slots by rank among the values present, as first planned, slid a column whenever a value above it came or went, which is most wins and losses (**checked**, `timeline/chips.test.ts`), so the purse draws the three values below its top rather than the three largest it holds.
 - The 1,000-credit starting balance shows 20 fifties, as it does today, now orange.
 
 Bets keep `chipStack`, largest first and capped at 15: a 10,000 bet is one chip. Payouts come from the rack, so `RACK_FLOAT` gives every denomination a trough, with the high values' runs short. `CHIP_CAPACITY` follows the larger purse.
 
-`BetControls` shows ten chip buttons. They wrap to two rows of five below `sm`. A chip button labels 1,000 and up as 1K, 5K and 10K through `chipLabel`, since "10,000" doesn't fit a 48 px chip.
+`BetControls` shows ten chip buttons. They wrap to two rows of five below `lg`, since ten 56 px chips and Bet need about 850 px. A chip button labels 1,000 and up as 1K, 5K and 10K through `chipLabel`, since "10,000" doesn't fit a 48 px chip.
 
 #27's other rule, no chip larger than a twentieth of the balance, would draw up to 107 chips at some balances (**computed**); twelve of the top denomination keeps it to 69.
 
@@ -204,7 +204,7 @@ Takes A4's export of `models` and `chips`.
 
 Takes A5's `chips` export. Closes #27.
 
-- `CHIP_DENOMINATIONS` gets the five values. `purseRuns` takes the purse rule from Design, with `PURSE_TOP_MIN` and `PURSE_DENOMINATIONS`, and `MAX_PURSE_CHIPS` becomes 70. `addPurse` gives columns their slots by rank below the top. `RACK_FLOAT` has a trough for every value on both tables. `CHIP_FACES` and `chipLabel` cover the new values. `BetControls` wraps to two rows of five below `sm`.
+- `CHIP_DENOMINATIONS` gets the five values. `purseRuns` takes the purse rule from Design, with `PURSE_TOP_MIN` and `PURSE_DENOMINATIONS`, and `MAX_PURSE_CHIPS` becomes 70. `addPurse` gives columns their slots by rank below the top. `RACK_FLOAT` has a trough for every value on both tables. `CHIP_FACES` and `chipLabel` cover the new values. `BetControls` wraps to two rows of five below `lg`.
 - Tests: the purse's top denomination for balances either side of twelve of a value; the starting balance off a boundary; no more than four denominations and 70 chips at any balance to 200,000 credits; no more than six columns; a 10,000 bet as one chip; every value has a trough with room for a stack coming in; `chipLabel` for 1,000 and up; contrast for every `CHIP_FACES` pair. The overlap tests run on a purse at its widest under the new rule.
 - Verify: `pnpm verify` passes. In `pnpm dev`, the starting purse shows 20 fifties, a bet of 5 makes change from a fifty and the rest stay put, a 1,500 payout comes out of the rack as a 1,000 and a 500, and on a 390 px wide screen the bet chips sit in two rows with nothing cut off.
 

@@ -136,9 +136,9 @@ function chipStacks(view: PublicView): ReadonlyArray<Rect> {
  * Every seat with a five-card hand, doubled and insured: each kind of stack
  * at once beside every seat's cards.
  */
-// 30 fifties in two columns, then a 25, two 10s, a 5 and four 1s: six
-// columns, as wide as a purse gets under MAX_PURSE_CHIPS.
-const WIDEST_PURSE_CENTS = 155_400;
+// 59 thousands in three columns, then a 500, four 100s and a 50: six
+// columns, as wide as a purse gets.
+const WIDEST_PURSE_CENTS = 5_995_000;
 const THOUSAND_CREDITS_CENTS = 100_000;
 const ONE_CREDIT_CENTS = 100;
 // Every balance up to 2,500 credits, so the purse breaks every way it can.
@@ -492,11 +492,11 @@ describe("the purse", () => {
 
   it("puts the largest denomination on the player's left", () => {
     const layout = chipLayout(fullTable());
+    const thousand = layout.get("purse:3:1000:0")?.pose;
     const fifty = layout.get("purse:3:50:0")?.pose;
-    const one = layout.get("purse:3:1:0")?.pose;
 
     // Seat 3's player faces the dealer, so their left is toward seat 4.
-    expect((fifty?.x ?? 0) < (one?.x ?? 0)).toBe(true);
+    expect((thousand?.x ?? 0) < (fifty?.x ?? 0)).toBe(true);
   });
 
   it("leaves the rest of the purse in place when a bet breaks a 50", () => {

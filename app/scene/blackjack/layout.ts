@@ -13,6 +13,8 @@ import {
   chipLayerIndex,
   chipStack,
   MAX_PURSE_COLUMN,
+  PURSE_DENOMINATIONS,
+  PURSE_TOP_COLUMNS,
   purseRuns,
 } from "@/scene/blackjack/chips";
 import type { ChipDenomination } from "@/scene/blackjack/chips";
@@ -80,12 +82,12 @@ export const PAYOUT_LOCAL_X = -(CHIP_DIAMETER + CHIP_GAP);
 /** Between two of a purse's columns. */
 const PURSE_COLUMN_GAP = 0.02;
 /**
- * A purse's column slots, from the player's left. Each denomination keeps its
- * slots, so a column never moves when another comes or goes, and a second
- * column of 50s fills outward. Breaking the balance largest chip first keeps
- * every smaller denomination to one column.
+ * A purse's column slots, from the player's left. The top denomination takes
+ * the first PURSE_TOP_COLUMNS, filling outward from the last, and each value
+ * below it the slot as many past that as it is values below. Columns move
+ * only when the top changes, which re-breaks the whole purse anyway.
  */
-const PURSE_COLUMNS: ReadonlyArray<ChipDenomination> = [50, 50, 25, 10, 5, 1];
+const PURSE_SLOTS = PURSE_TOP_COLUMNS + PURSE_DENOMINATIONS - 1;
 /** Standing on edge across a trough, faces toward the dealer and the players. */
 const ON_EDGE_ROLL = -Math.PI / 2;
 const ACROSS_TROUGH_YAW = -Math.PI / 2;
@@ -456,22 +458,26 @@ function addPurse(
   seat: SeatNumber,
   balanceCents: number,
 ): void {
-  const columns = purseRuns(balanceCents).flatMap(({ denomination, chips }) =>
-    Array.from(
-      { length: Math.ceil(chips / MAX_PURSE_COLUMN) },
-      (_, column) => ({
+  const runs = purseRuns(balanceCents);
+  const topLayer = chipLayerIndex(runs[0]?.denomination ?? 1);
+  const columns = runs.flatMap(({ denomination, chips }) =>
+    Array.from({ length: Math.ceil(chips / MAX_PURSE_COLUMN) }, (_, column) => {
+      const belowTop = chipLayerIndex(denomination) - topLayer;
+      return {
         denomination,
-        column,
+        slot:
+          belowTop === 0
+            ? PURSE_TOP_COLUMNS - 1 - column
+            : PURSE_TOP_COLUMNS - 1 + belowTop,
         first: column * MAX_PURSE_COLUMN,
         chips: Math.min(MAX_PURSE_COLUMN, chips - column * MAX_PURSE_COLUMN),
-      }),
-    ),
+      };
+    }),
   );
   const pitch = CHIP_DIAMETER + PURSE_COLUMN_GAP;
   const frame = purseFrame(seat);
-  const middle = (PURSE_COLUMNS.length - 1) / 2;
-  columns.forEach(({ denomination, column, first, chips }) => {
-    const slot = PURSE_COLUMNS.lastIndexOf(denomination) - column;
+  const middle = (PURSE_SLOTS - 1) / 2;
+  columns.forEach(({ denomination, slot, first, chips }) => {
     const base = inFrame(frame, (slot - middle) * pitch, 0);
     for (let height = 0; height < chips; height++) {
       targets.set(purseChipKey(seat, denomination, first + height), {
