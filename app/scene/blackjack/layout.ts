@@ -275,15 +275,21 @@ function troughPose(trough: number, slot: number): Pose {
   };
 }
 
-/** Every chip of the rack's float, where it stands. */
-export function rackFloat(): ReadonlyArray<{
+/** A chip of the rack's float. */
+export type FloatChip = {
   readonly pose: Pose;
   readonly denomination: ChipDenomination;
-}> {
+  /** First or last in its trough, the only chips whose faces show. */
+  readonly runEnd: boolean;
+};
+
+/** Every chip of the rack's float, where it stands. */
+export function rackFloat(): ReadonlyArray<FloatChip> {
   return TABLE.rackFloat.flatMap(({ denomination, chips }, trough) =>
     Array.from({ length: chips }, (_, slot) => ({
       pose: troughPose(trough, slot),
       denomination,
+      runEnd: slot === 0 || slot === chips - 1,
     })),
   );
 }

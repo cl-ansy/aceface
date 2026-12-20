@@ -97,7 +97,7 @@ Where the cost goes, from the counts above (**estimated** for memory, 1 byte per
 | ---------------------------------- | ------------------------ | ---------------------------- |
 | Table triangles                    | 4,706                    | 14,841                       |
 | Chip triangles, 1,000 on the table | about 56k                | about 128k                   |
-| Chip draw calls                    | 10                       | 2                            |
+| Chip draw calls                    | 10                       | 3                            |
 | Chip maps                          | per-chip maps in the GLB | about 13 MB, ten 1024 layers |
 | Table maps                         | 2048                     | 2048, about 11 MB            |
 
@@ -105,7 +105,7 @@ Every size is a build constant in `aceface-assets`, so each lever is one line an
 
 1. The chip layers, `CHIP_LAYER_SIZE` 1024 to 512. About 3 MB, and a chip is small on screen.
 2. The table's maps, 2048 to 1024. The felt's print is in them, so it softens too.
-3. The rack float, fewer chips in `RACK_FLOAT`'s runs.
+3. A thinner float, fewer chips in `RACK_FLOAT`'s runs. Its hidden faces are already gone (commit 5a).
 4. The chip's sides, 32 to 24 (96 triangles), where the outline starts to show.
 
 ### Values up to 10,000
@@ -141,7 +141,7 @@ glTF splits the three materials into three primitives, and `GLTFLoader` returns 
 
 ## Commits
 
-Order: A1, A2, 1, 2, A4, 4, A5, 5, A6, 6, 7, 9, A7, 10. The numbers stay as first planned, so 3, 8 and A3 are gone: the felt keeps the pack's print and its boxes. Assets commits run in `~/Code/aceface-assets`, on its `main` as earlier phases did, and every other commit in this repo on `phase-9-pack-models`. This repo pushes only when the owner asks. `aceface-assets` pushes each of its commits as it lands, starting with A1's 240 MB of sources, as the owner approved. Each commit here updates the `AGENTS.md` paragraphs it changes, and each assets commit its `README.md` and `AGENTS.md`.
+Order: A1, A2, 1, 2, A4, 4, A5, 5, A5b, 5b, A5a, 5a, 5c, A6, 6, 7, 9, A7, 10. The numbers stay as first planned, so 3, 8 and A3 are gone: the felt keeps the pack's print and its boxes. Lettered commits came after the plan: 5b fixes the tray, 5a cuts the float's hidden faces and 5c keeps chips from recolouring. Assets commits run in `~/Code/aceface-assets`, on its `main` as earlier phases did, and every other commit in this repo on `phase-9-pack-models`. This repo pushes only when the owner asks. `aceface-assets` pushes each of its commits as it lands, starting with A1's 240 MB of sources, as the owner approved. Each commit here updates the `AGENTS.md` paragraphs it changes, and each assets commit its `README.md` and `AGENTS.md`.
 
 ### Commit A1 (aceface-assets): Add the Casino Collection pack's sources
 
@@ -207,6 +207,32 @@ Takes A5's `chips` export. Closes #27.
 - `CHIP_DENOMINATIONS` gets the five values. `purseRuns` takes the purse rule from Design, with `PURSE_TOP_MIN` and `PURSE_DENOMINATIONS`, and `MAX_PURSE_CHIPS` becomes 70. `addPurse` gives columns their slots by rank below the top. `RACK_FLOAT` has a trough for every value on both tables. `CHIP_FACES` and `chipLabel` cover the new values. `BetControls` wraps to two rows of five below `lg`.
 - Tests: the purse's top denomination for balances either side of twelve of a value; the starting balance off a boundary; no more than four denominations and 70 chips at any balance to 200,000 credits; no more than six columns; a 10,000 bet as one chip; every value has a trough with room for a stack coming in; `chipLabel` for 1,000 and up; contrast for every `CHIP_FACES` pair. The overlap tests run on a purse at its widest under the new rule.
 - Verify: `pnpm verify` passes. In `pnpm dev`, the starting purse shows 20 fifties, a bet of 5 makes change from a fifty and the rest stay put, a 1,500 payout comes out of the rack as a 1,000 and a 500, and on a 390 px wide screen the bet chips sit in two rows with nothing cut off.
+
+### Commit A5b (aceface-assets): Measure the tray's insert instead of adding dividers
+
+- `measure-table.py` finds the insert's troughs between its ridges and fits a line along each trough's floor out to the insert's ends; `table-measures.json` gives the trough centres, the ends and the floor's height at each. The dividers go.
+- Tests: the floor below the felt and rising toward the players, the insert's ends inside the tray.
+- Verify: `pnpm test` passes, and `measure-table.py` fails if a trough isn't straight or runs unlike the others.
+
+### Commit 5b: Stand rack chips on the tray's sloped troughs
+
+- `ChipRack` takes `dealerEndFloorY` and `playerEndFloorY`. `troughPose` stands a chip on the floor line at its place along the trough, tipped by the slope through `Pose.pitch`. The old table's floor is level.
+- Tests: no float chip's rim below its trough's floor and every one touching it, chips a thickness apart along the floor, room for a stack coming in, and a pose's pitch tips it about x.
+- Verify: `pnpm verify` passes, and the float stands in the insert's troughs on the new table with nothing sunk into it.
+
+### Commit A5a (aceface-assets): A rim-only float chip
+
+- `build-chip.py` also writes `FloatChip`: the chip's rim with no faces, 64 triangles, with the chip's rim UVs, so it reads the same layers and the same normal and ORM maps without a bake of its own. It fails if its rim UVs or triangle count differ from `Chip`'s. `Blackjack.glb` holds it beside `Chip`, sharing its material.
+- Tests: the float chip's 64 triangles and its material.
+- Verify: `pnpm test` and `pnpm build` pass.
+
+### Commit 5a: Rim-only chips inside the rack's runs
+
+Takes A5a's `models` export.
+
+- A float run's chips stand face to face, so only its first and last show a face. `RackFloat` draws those with `Chip` and the rest with `FloatChip`, two instanced meshes, one more draw call. The inner chips take the troughs' tilt as the ends do.
+- Tests: the GLB's `FloatChip` is 64 triangles, every run's first and last chip are run ends and the rest aren't, and each mesh's instances carry their value's layer.
+- Verify: `pnpm verify` passes. Up close and at the default view, no gap between inner chips shows into a rim. With `?stats`, triangles drop by 64 per inner chip.
 
 ### Commit A6 (aceface-assets): The card
 

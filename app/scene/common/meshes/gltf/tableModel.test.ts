@@ -5,6 +5,7 @@ import glbDataUrl from "/public/assets/models/Blackjack.glb?inline";
 import { CHIP_DIAMETER, CHIP_THICKNESS } from "@/scene/blackjack/chips";
 import {
   CHIP_MESH,
+  FLOAT_CHIP_MESH,
   TABLE_MODEL_MESHES,
 } from "@/scene/common/meshes/gltf/tableModel";
 
@@ -16,6 +17,8 @@ const JSON_CHUNK_LENGTH_OFFSET = 12;
 const JSON_CHUNK_TYPE_OFFSET = 16;
 const JSON_CHUNK_DATA_OFFSET = 20;
 
+// The chip's 32 sides, a quad each.
+const FLOAT_CHIP_TRIANGLES = 64;
 // Scene units are about a decimetre, so thousandths are tenths of a
 // millimetre, fine enough for the chip's 3.5 mm.
 const THOUSANDTHS = 1000;
@@ -40,7 +43,10 @@ const gltfJsonSchema = z.object({
   meshes: z.array(
     z.object({
       primitives: z.array(
-        z.object({ attributes: z.object({ POSITION: z.number() }) }),
+        z.object({
+          attributes: z.object({ POSITION: z.number() }),
+          indices: z.number().optional(),
+        }),
       ),
     }),
   ),
@@ -48,6 +54,7 @@ const gltfJsonSchema = z.object({
     z.object({
       componentType: z.number(),
       normalized: z.boolean().optional(),
+      count: z.number(),
       min: vector.optional(),
       max: vector.optional(),
     }),
@@ -118,5 +125,15 @@ describe("Blackjack.glb", () => {
     const [, height = 0] = meshSize(readGltfJson(glbDataUrl), CHIP_MESH);
 
     expect(toTenthMillimetre(height)).toBe(CHIP_THICKNESS);
+  });
+
+  it("has a float chip of the chip's rim alone", () => {
+    const gltf = readGltfJson(glbDataUrl);
+    const node = gltf.nodes.find((each) => each.name === FLOAT_CHIP_MESH);
+    const indices = gltf.meshes[node?.mesh ?? -1]?.primitives[0]?.indices ?? -1;
+
+    expect((gltf.accessors[indices]?.count ?? 0) / 3).toBe(
+      FLOAT_CHIP_TRIANGLES,
+    );
   });
 });
