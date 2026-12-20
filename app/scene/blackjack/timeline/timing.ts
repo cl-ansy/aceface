@@ -1,8 +1,8 @@
 // Starting values, tuned by eye on the replay page.
 
-/** A dealt card sliding out of the shoe's mouth onto the felt, face down. */
+/** A dealt card sliding out of the shoe's mouth and lying down face down, just over the felt. */
 export const DEAL_DRAW_MS = 150;
-/** A dealt card gliding across the felt to its slot, still face down. */
+/** A dealt card gliding over the felt to its slot, still face down. */
 export const DEAL_GLIDE_MS = 300;
 /** A dealt card turning face up on its slot. The hole card skips it. */
 export const DEAL_TURN_MS = 300;

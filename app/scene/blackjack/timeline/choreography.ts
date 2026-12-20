@@ -69,8 +69,9 @@ const DEAL_DRAW = 0.7;
  */
 const DEAL_GLIDE_HEIGHT = 0.12;
 /**
- * A dealt card out of the shoe, lying face down on the felt in front of the
- * mouth. The mouth is the shoe's -x, turned by its yaw.
+ * A dealt card out of the shoe, lying face down in front of the mouth at
+ * glide height, DEAL_GLIDE_HEIGHT over the felt. The mouth is the shoe's -x,
+ * turned by its yaw.
  */
 export const DRAWN_POSE: Pose = {
   x: SHOE_POSE.x - DEAL_DRAW * Math.cos(SHOE_POSE.yaw),
@@ -148,10 +149,10 @@ export type Choreography = {
 };
 
 /**
- * As a dealer deals from a shoe: the card slides out of the mouth onto the
- * felt face down, speeding up, glides across the felt to its slot, slowing
- * down, so it never stops between, and turns face up there. A card dealt
- * face down stays so.
+ * As a dealer deals from a shoe: the card slides out of the mouth and lies
+ * down face down just over the felt, speeding up, glides across the felt to
+ * its slot, slowing down, so it never stops between, and turns face up
+ * there. A card dealt face down stays so.
  */
 function dealPath(target: Pose): Path {
   const glide: Segment = {
