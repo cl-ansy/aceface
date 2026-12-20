@@ -5,7 +5,7 @@ import type { TableEvent, TableEventType } from "../events.ts";
 import type { SeatedAction, TableIntent } from "../intents.ts";
 import { legalActions, reduce } from "../reducer.ts";
 import type { LegalAction } from "../reducer.ts";
-import { createTableRules, SEAT_NUMBERS } from "../rules.ts";
+import { CENTS_PER_CREDIT, createTableRules, SEAT_NUMBERS } from "../rules.ts";
 import type { SeatNumber, TableRules } from "../rules.ts";
 import { createTable, HOLE_CARD_INDEX } from "../state.ts";
 import type { TableState } from "../state.ts";
@@ -32,6 +32,8 @@ export type FuzzReport = {
   readonly eventTypes: ReadonlySet<TableEventType>;
   readonly rounds: number;
   readonly midRoundShuffles: number;
+  /** Bets of at least a funded join's balance placed at tables without a maximum. */
+  readonly fundedBetsWithoutMaximum: number;
 };
 
 export type FuzzOptions = {
@@ -132,7 +134,9 @@ function randomRules(random: Random): TableRules {
     hitSplitAces: random.flip(),
     surrender: random.pick(["none", "late"] as const),
     minBetCents,
-    maxBetCents: minBetCents * random.pick(MAX_BET_MULTIPLES),
+    maxBetCents: random.flip()
+      ? null
+      : minBetCents * random.pick(MAX_BET_MULTIPLES),
   });
 }
 
@@ -161,16 +165,30 @@ function seatedSeats(state: TableState): Array<SeatNumber> {
   return SEAT_NUMBERS.filter((seat) => state.seats[seat] !== undefined);
 }
 
-function randomBetCents(random: Random, state: TableState): number {
+/** What the seat could bet, counting a bet it already placed, in whole credits. */
+function wholeAvailableCents(state: TableState, seat: SeatNumber): number {
+  const seatState = state.seats[seat];
+  const available = seatState
+    ? seatState.balanceCents + (seatState.betCents ?? 0)
+    : 0;
+  return Math.floor(available / CENTS_PER_CREDIT) * CENTS_PER_CREDIT;
+}
+
+function randomBetCents(
+  random: Random,
+  state: TableState,
+  seat: SeatNumber,
+): number {
   const { minBetCents, maxBetCents } = state.rules;
+  const top = maxBetCents ?? wholeAvailableCents(state, seat);
   if (random.chance(ODDS.betInRange)) {
     return random.pick([
       minBetCents,
-      maxBetCents,
+      top,
       minBetCents * (1 + random.int(BET_MULTIPLES)),
     ]);
   }
-  return random.pick([minBetCents - 100, maxBetCents + 100, minBetCents + 50]);
+  return random.pick([minBetCents - 100, top + 100, minBetCents + 50]);
 }
 
 /** Leaving gets its own, lower odds, or tables would empty. */
@@ -228,7 +246,11 @@ function randomIntent(
       : random.pick(SEAT_NUMBERS);
   const legal = playerMoves(state, seat);
   if (isBettingOpen && random.chance(ODDS.bet)) {
-    return { type: "bet", seat, amountCents: randomBetCents(random, state) };
+    return {
+      type: "bet",
+      seat,
+      amountCents: randomBetCents(random, state, seat),
+    };
   }
   const type =
     legal.length > 0 && random.chance(ODDS.legalMove)
@@ -362,6 +384,7 @@ type TableRun = {
   readonly eventTypes: Set<TableEventType>;
   rounds: number;
   midRoundShuffles: number;
+  fundedBetsWithoutMaximum: number;
 };
 
 function spectatorView(state: TableState): PublicView {
@@ -448,6 +471,13 @@ function playTable(
       if (event.type === "betsLocked") {
         dealerCards = 0;
       }
+      if (
+        event.type === "betPlaced" &&
+        state.rules.maxBetCents === null &&
+        event.amountCents >= FUNDED_BALANCE_CENTS
+      ) {
+        run.fundedBetsWithoutMaximum += 1;
+      }
       if (event.type === "shuffleNeeded" && state.round !== null) {
         run.midRoundShuffles += 1;
         // With no discards to reshuffle, the reducer adds a fresh deck.
@@ -512,6 +542,7 @@ export function fuzzTables({ seed, tables, steps }: FuzzOptions): FuzzReport {
     eventTypes: new Set(),
     rounds: 0,
     midRoundShuffles: 0,
+    fundedBetsWithoutMaximum: 0,
   };
   for (let table = 0; table < tables; table += 1) {
     playTable(run, random, table, steps);
@@ -521,5 +552,6 @@ export function fuzzTables({ seed, tables, steps }: FuzzOptions): FuzzReport {
     eventTypes: run.eventTypes,
     rounds: run.rounds,
     midRoundShuffles: run.midRoundShuffles,
+    fundedBetsWithoutMaximum: run.fundedBetsWithoutMaximum,
   };
 }

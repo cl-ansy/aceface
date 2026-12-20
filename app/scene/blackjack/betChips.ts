@@ -8,11 +8,13 @@ export type BetChips = ReadonlyArray<ChipDenomination>;
 
 type Limits = Pick<TableRules, "minBetCents" | "maxBetCents">;
 
-/** The most you can bet: the table's maximum, or your balance in whole credits. */
+/** The most you can bet: your balance in whole credits, or the table's maximum if it has one and it's lower. */
 function ceilingCents(rules: Limits, balanceCents: number): number {
   const wholeBalance =
     Math.floor(balanceCents / CENTS_PER_CREDIT) * CENTS_PER_CREDIT;
-  return Math.min(rules.maxBetCents, wholeBalance);
+  return rules.maxBetCents === null
+    ? wholeBalance
+    : Math.min(rules.maxBetCents, wholeBalance);
 }
 
 export function chipsCents(chips: BetChips): number {
@@ -23,7 +25,7 @@ export function chipCount(chips: BetChips, credits: ChipDenomination): number {
   return chips.filter((chip) => chip === credits).length;
 }
 
-/** Whether another chip of this value fits under the table's maximum and your balance. */
+/** Whether another chip of this value fits under your balance and any table maximum. */
 export function canAddChip(
   chips: BetChips,
   credits: ChipDenomination,

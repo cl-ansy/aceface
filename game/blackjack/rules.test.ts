@@ -17,6 +17,7 @@ const VALID_EDGES: ReadonlyArray<Override> = [
   { maxSplitHands: 2 },
   { maxSplitHands: 3 },
   { minBetCents: 100 },
+  { minBetCents: 1_000_000 },
   { minBetCents: 1_000_000, maxBetCents: 1_000_000 },
   { maxBetCents: 100 },
   { maxBetCents: 1_000_000 },
@@ -37,6 +38,7 @@ const PAST_EDGES: ReadonlyArray<Override> = [
   { maxSplitHands: 1 },
   { maxSplitHands: 4 },
   { minBetCents: 0 },
+  { minBetCents: 1_000_100 },
   { maxBetCents: 1_000_100 },
   { bettingWindowMs: 4999 },
   { bettingWindowMs: 60_001 },
@@ -66,6 +68,10 @@ describe("createTableRules", () => {
     expect(() =>
       createTableRules({ minBetCents: 1000, maxBetCents: 500 }),
     ).toThrow("minBetCents 1000 is over maxBetCents 500");
+  });
+
+  it("accepts no maximum", () => {
+    expect(createTableRules({ maxBetCents: null }).maxBetCents).toBeNull();
   });
 
   it("refuses a bet limit that isn't whole credits", () => {

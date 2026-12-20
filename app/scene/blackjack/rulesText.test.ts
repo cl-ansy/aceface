@@ -28,13 +28,19 @@ describe("rulesPlacard", () => {
     expect(placard.dealer).toBe("Dealer hits soft 17");
   });
 
-  it("gives the payout, the shoe and the bet limits", () => {
+  it("gives the payout, the shoe and the minimum bet", () => {
     const placard = rulesPlacard(DEFAULT_TABLE_RULES);
 
     expect(placard.details).toEqual([
       "Blackjack pays 3 to 2",
-      "6 decks · Bets 1 to 500",
+      "6 decks · Bets from 1",
     ]);
+  });
+
+  it("gives both bet limits at a table with a maximum", () => {
+    const placard = rulesPlacard(createTableRules({ maxBetCents: 50_000 }));
+
+    expect(placard.details[1]).toBe("6 decks · Bets 1 to 500");
   });
 });
 
@@ -89,6 +95,12 @@ describe("rulesSummary", () => {
     const rules = createTableRules({ minBetCents: 500, maxBetCents: 100_000 });
 
     expect(rowValue(rules, "minBetCents")).toBe("5 to 1,000 credits");
+  });
+
+  it("says there's no maximum at the default table", () => {
+    expect(rowValue(DEFAULT_TABLE_RULES, "minBetCents")).toBe(
+      "1 minimum, no maximum",
+    );
   });
 
   it("writes windows in seconds", () => {

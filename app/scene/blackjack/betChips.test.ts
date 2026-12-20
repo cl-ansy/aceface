@@ -11,6 +11,7 @@ import {
 } from "@/scene/blackjack/betChips";
 
 const LIMITS = { minBetCents: 500, maxBetCents: 50_000 };
+const NO_MAXIMUM = { minBetCents: 500, maxBetCents: null };
 const BALANCE_CENTS = 100_000;
 
 describe("chipsCents", () => {
@@ -46,6 +47,14 @@ describe("canAddChip", () => {
         BALANCE_CENTS,
       ),
     ).toBe(false);
+  });
+
+  it("allows a chip up to the balance at a table without a maximum", () => {
+    const nineteenFifties = Array.from({ length: 19 }, (): 50 => 50);
+
+    expect(canAddChip(nineteenFifties, 50, NO_MAXIMUM, BALANCE_CENTS)).toBe(
+      true,
+    );
   });
 
   it("refuses a chip that takes the bet over the balance", () => {
