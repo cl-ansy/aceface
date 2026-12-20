@@ -1,23 +1,23 @@
-# Phase 10 plan: brand and online UI
+# Phase 10 plan: brand
 
-Plan for roadmap phase 10. The brand gets a logo, a favicon set, a currency name and symbol, a card back, a logo on the felt and a floor. Phase 7's online pieces, which it built plainly on phase 8's components and bars, get their design: Sit buttons at the boxes, an account menu, the connection line and a sentence for every rejection.
+Plan for roadmap phase 10. The brand gets a logo, a favicon set, a currency name and symbol, a card back, a logo on the felt and a floor.
 
-This plan was split out of the phase 8 plan on 2026-12-19, when phase 8 moved ahead of phase 7. Phases 4 and 5 have merged, and phases 6 to 8 haven't as this is written. Codebase claims come from `main` at `06c0595`, which has phase 4, or `0d97710`, which adds phase 5, and say which. Claims from the phase 5 to 8 plans say which. Library claims are marked **checked** with what was run or read, or **unchecked**. Checks ran on 2026-12-18.
+This plan was split out of the phase 8 plan on 2026-12-19, when phase 8 moved ahead of phase 7. On 2026-12-20 phase 7 left Rebuild for its own initiative, Multiplayer (#42), and the online UI this plan designed moved with it, to Multiplayer 1 (#43) and 5 (#47). Phases 4 and 5 have merged, and phases 6 to 8 haven't as this is written. Codebase claims come from `main` at `06c0595`, which has phase 4, or `0d97710`, which adds phase 5, and say which. Claims from the phase 5 to 8 plans say which. Library claims are marked **checked** with what was run or read, or **unchecked**. Checks ran on 2026-12-18.
 
 ## Starts after
 
-- Phases 7 and 8, merged. Phase 8 lands the theme and the bars, and phase 7 puts its seat picker, account dialogs, connection line and rejection line in them.
-- Rebase onto `main` once both are in, and re-check every "Where things stand" item marked as coming from a plan against what landed. File names below that a plan introduced (`TableCorner.tsx`, `BottomBar.tsx`, `layout.ts`, `chips.ts`, `session.ts`) are the plans' names.
+- Phase 8, merged. It lands the theme, the corner panel and the bars this phase brands.
+- Rebase onto `main` once it's in, and re-check every "Where things stand" item marked as coming from a plan against what landed. File names below that a plan introduced (`TableCorner.tsx`, `BottomBar.tsx`, `layout.ts`, `chips.ts`, `session.ts`) are the plans' names.
 
 ## Decisions for the owner first
 
-Commit 3 needs none of these. Commits 1, 2 and 4 need them.
+Commits 1, 2 and 3 need them.
 
 **You:** decide the name and the domain. I'd keep AceFace and `aceface.io`.
 
-- Phase 7 ties the live service to the domain: the Turnstile widget's hostnames, the email sender domain and the session cookie. A move signs everyone out, and a guest without an email loses their account and wallet for good, since Better Auth's cookie is per host and a guest has no way to sign back in (phase 7 plan, commit 4: only an email signs in to an existing account).
+- Multiplayer ties the live service to the domain: the Turnstile widget's hostnames, the email sender domain and the session cookie. Once it lands, a move signs everyone out, and a guest without an email loses their account and wallet for good. Deciding here, before Multiplayer, means a rename moves no accounts.
 - The Worker, the D1 databases, the repo and the package keep the name `aceface` either way. They're ids nobody sees, and the Durable Object namespace and the D1 bindings hang off the Worker's name. Whether a Worker with Durable Objects can be renamed in place is **unchecked**, and nothing here needs it.
-- If you rename anyway, the move is its own **You:** list before commit 1, done while there are few users: register the domain on Cloudflare, add it to the Turnstile widget's hostnames and as an Email Service sender domain (phase 7's commit 4 path), and say whether `aceface.io` redirects. Commit 1 then adds the domain to `domains` in `cloudflare.config.ts` and, if it redirects, a 301 in `worker/index.ts` for requests whose host is `aceface.io`, so the redirect deploys through Workers Builds like any other code.
+- If you rename anyway, the move is its own **You:** list before commit 1: register the domain on Cloudflare and say whether `aceface.io` redirects. Commit 1 then adds the domain to `domains` in `cloudflare.config.ts` and, if it redirects, a 301 in `worker/index.ts` for requests whose host is `aceface.io`, so the redirect deploys through Workers Builds like any other code.
 
 **You:** pick the currency's name and draw or approve its symbol.
 
@@ -32,10 +32,8 @@ Commit 3 needs none of these. Commits 1, 2 and 4 need them.
 
 ## Where things stand
 
-- Phase 8 has no header bar. `TableCorner`, a panel in the top-right corner, holds the rules button and the wallet, and phase 7 adds the connection line and the account controls to it. The name shows nowhere on screen, only in the page title. `BottomBar` holds the bet control and the actions, and `HandBadges` puts a badge above every hand and an amount tag by its chips, through `handAnchors` (phase 8 plan, commits 3 to 5).
-- Phase 7 adds a Sit button for each empty seat, a buy-in dialog, a bet control and Leave per seat of yours, "Keep your account", "Sign in" and "Sign out" (disabled while seated), a refill button, the last rejection as one line, and "Reconnecting" while disconnected (phase 7 plan, commit 10). Where it puts the Sit buttons and how the account controls open aren't set by its plan.
-- Phase 8 deletes the `DropdownMenu` wrapper, since nothing used it then (phase 8 plan, commit 1).
-- `app/lib/currency.ts` has `CURRENCY_NAME = "credits"` and `formatCredits(cents)`, giving `1,000.00 credits` with `en-US` grouping. `game/blackjack/rules.ts` has `CENTS_PER_CREDIT` (**checked**, `main`). Phase 8's placard, badges and rules dialog, and phase 7's wallet and buy-in, all write amounts through `formatCredits` (phase 7 and 8 plans).
+- Phase 8 has no header bar. `TableCorner`, a panel in the top-right corner, holds the rules button and the wallet. The name shows nowhere on screen, only in the page title. `BottomBar` holds the bet control and the actions, and `HandBadges` puts a badge above every hand and an amount tag by its chips, through `handAnchors` (phase 8 plan, commits 3 to 5).
+- `app/lib/currency.ts` has `CURRENCY_NAME = "credits"` and `formatCredits(cents)`, giving `1,000.00 credits` with `en-US` grouping. `game/blackjack/rules.ts` has `CENTS_PER_CREDIT` (**checked**, `main`). Phase 8's placard, badges and rules dialog write amounts through `formatCredits` (phase 8 plan).
 - The felt map holds two mirrored halves, so anything drawn into it in UV space shows mirrored on one side (`docs/rules.md` section 12, Seat count).
 - The card back is a crop of the tykryk pack's `back_1.jpg` inside a white margin, at 256x360, and phase 6 packs it as layer 52 of `cards.ktx2` (phase 5 plan A1, phase 6 plan A1). The floor is a plain dark plane at y = 0 whose look phase 5 left to a later phase (phase 5 plan, commit 5).
 - `aceface-assets/sources/carpets/` has unknown provenance, and its `AGENTS.md` says nothing built from it ships (**checked**, read). The floor can't use it.
@@ -46,12 +44,13 @@ Commit 3 needs none of these. Commits 1, 2 and 4 need them.
 - The theme, the layout, the hand badges, the rules placard and dialog, and the keys. Phase 8.
 - Countdowns for the betting window, insurance and turns. The view has no deadline, and a countdown belongs in its own backlog item.
 - Sound, settings, a lobby, a router, player names and avatars, and chat.
+- Sit buttons, the account menu, the connection line and rejection sentences. Multiplayer 1 (#43) and 5 (#47) build them on this phase's brand.
 - New game rules and rule text on the felt.
 - Renaming the Worker, the repo, the D1 databases or the package.
 
 ## How the work splits
 
-Two repos, as in phases 5 and 6. `aceface-assets` builds the raster brand files from the owner's SVGs: A1 needs the logo decision, and A2 and A3 need A1. This repo's PR has five commits, each passing `pnpm verify` and its own Verify line. Commit 3 needs no owner decision. Commit 1 brings the brand files over and needs A1, commit 2 needs the currency decision, and commit 4 needs A2 and A3. Nothing is pushed until the owner asks.
+Two repos, as in phases 5 and 6. `aceface-assets` builds the raster brand files from the owner's SVGs: A1 needs the logo decision, and A2 and A3 need A1. This repo's PR has four commits, each passing `pnpm verify` and its own Verify line. Commit 1 brings the brand files over and needs A1, commit 2 needs the currency decision, and commit 3 needs A2 and A3. Nothing is pushed until the owner asks.
 
 Every `aceface-assets` commit's Verify includes `pnpm test`.
 
@@ -98,23 +97,13 @@ Every `aceface-assets` commit's Verify includes `pnpm test`.
 
 ### Commit 2: Currency name and symbol
 
-- `app/lib/currency.ts`: `CURRENCY_NAME` takes the owner's name. `formatCredits` becomes `formatAmount(cents)`, the number and the name for text, and `formatNumber(cents)`, the number alone. Every caller moves: phase 6's `announce.ts`, phase 7's wallet and buy-in, and phase 8's placard, badges and rules dialog.
+- `app/lib/currency.ts`: `CURRENCY_NAME` takes the owner's name. `formatCredits` becomes `formatAmount(cents)`, the number and the name for text, and `formatNumber(cents)`, the number alone. Every caller moves: phase 6's `announce.ts`, and phase 8's placard, badges and rules dialog.
 - `app/components/Amount.tsx`: the symbol and the number, for every amount on screen. The symbol is a `<span aria-hidden>` colored by `currentColor` through a CSS mask of `/brand/symbol.svg`, so it takes the text color with no SVG import. A visually hidden span carries the name, so a screen reader reads "1,250.00 credits". Negative nets show a minus sign before the symbol.
-- If the name isn't "credits", rename every identifier and doc line that says credit: `CENTS_PER_CREDIT` in `game/`, phase 6's chip denominations comments, phase 7's `clampBuyInCents` doc, the tests' descriptions and `docs/rules.md`'s bet limits row.
+- If the name isn't "credits", rename every identifier and doc line that says credit: `CENTS_PER_CREDIT` in `game/`, phase 6's chip denominations comments, the tests' descriptions and `docs/rules.md`'s bet limits row.
 - Tests: `formatAmount` and `formatNumber` for 750, 100,000, 0 and a negative net, as phase 4's tests had for `formatCredits`.
 - Verify: `pnpm verify`. `grep -rn '\$[0-9]' app` and `grep -rniw 'dollars\?' app game` find nothing. `docs/rules.md` section 11 says "dollar" on purpose, to define the currency's worth. `grep -rni 'credit' app game` finds nothing if the name changed. In `pnpm dev`, every amount shows the symbol, and VoiceOver or Orca reads the wallet with the name.
 
-### Commit 3: Online UI
-
-- Sit buttons: each empty seat's Sit button sits at its betting box, anchored through phase 8's `handAnchors` like a badge, and opens phase 7's buy-in dialog.
-- Account menu: phase 7's account controls move behind one menu at the corner panel's end. `DropdownMenu` comes back from git history with phase 8's tokens and a place in the style guide. "Keep your account", "Sign in" and "Sign out" become menu items, still disabled while seated as phase 7 set them.
-- Connection line: "Reconnecting" in the corner panel, in `--color-negative`, with `role="status"` so a screen reader hears it once.
-- Rejections: `rejectionText(reason)` maps each `RejectReason` to a sentence, such as `insufficientBalance` to "Not enough on this seat for that", instead of the raw reason.
-- Several seats: the bottom bar stacks one bet row per seat of yours, up to `MAX_SEATS_PER_PLAYER`, each labeled with its seat, and fits at 390 wide.
-- Tests: every `RejectReason` has a sentence, and no two share one.
-- Verify: `pnpm verify`. In `pnpm dev` against the local Worker, at 390x844 and 1440x900: sit from a box in two seats, bet both from the bottom bar, open the account menu while seated and see its items disabled, and stop the Worker to see "Reconnecting" until it's back.
-
-### Commit 4: Brand in the scene
+### Commit 3: Brand in the scene
 
 - `pnpm export ../aceface cards brand` brings A2's `cards.ktx2` and A3's `felt-logo.ktx2` and `floor.ktx2`.
 - `FeltLogo.tsx`: a plane just above the felt at the table's centre line, between the dealer's row and the insurance line, with `felt-logo.ktx2` through phase 5's shared KTX2 loader, `transparent`, `depthWrite: false`, a polygon offset so it doesn't z-fight the felt, and `receiveShadow`. Its size and place are constants in `app/lib/table.ts`, tuned by eye.
@@ -122,10 +111,10 @@ Every `aceface-assets` commit's Verify includes `pnpm test`.
 - Tests: none new. Phase 5's and 6's GLB and card tests cover the card file.
 - Verify: `pnpm verify`. In `pnpm dev`, a face-down hole card shows the new back, the logo reads the right way round from the player's side, the logo sits under the cards, and the floor shows no seams. The network panel shows each texture loaded once. The commit body records the added bytes and GPU memory against phase 6's numbers.
 
-### Commit 5: Docs
+### Commit 4: Docs
 
 - `AGENTS.md`:
-  - "UI components" adds `Amount`, the account menu, and where brand files come from.
+  - "UI components" adds `Amount` and where brand files come from.
   - The project line uses `BRAND_NAME`'s name, and the domain if it changed.
 - `README.md`: the name, and the domain if it changed.
 - `docs/rules.md`: section 11's Money line drops "called credits until it has a name" for the name, and section 12's bet limits row names the currency.
@@ -135,18 +124,16 @@ Every `aceface-assets` commit's Verify includes `pnpm test`.
 
 ## Decisions
 
-- **After phases 7 and 8.** The online pieces need phase 7 to exist and phase 8's bars to sit in. The domain decision touches what phase 7 ties to the domain, so it's made once the live service is known.
+- **After phase 8, before Multiplayer.** The brand goes on phase 8's corner panel and bars. Multiplayer ties the live service to the domain, so the domain is settled first, and its online pieces are built once, on the brand.
 - **Keep the name and domain unless the owner wants a change.** See Decisions for the owner first. Internal names stay `aceface` either way.
 - **The symbol is a drawn glyph, the name is text.** A Unicode sign would either be a real currency's or a lookalike of one. A mask in `currentColor` keeps it in the text's color without adding `vite-plugin-svgr`.
 - **Brand files flow through `aceface-assets`.** The rasters (ICO, PNGs, KTX2) need a build, and the pipeline already has sharp and `ktx`. The SVGs ride along so one export brings a consistent set.
 - **The felt logo is a decal, not a felt edit.** The felt map's halves are mirrored, so a logo painted into it reads backwards on one side. A plane above the felt also lets the logo change without rebuilding the table.
-- **Sit at the box.** A real table's open seat is its empty box, and the badge anchors already place things there.
 
 ## Risks
 
-- **Brand decisions stall the PR.** Commits 1, 2 and 4 wait on the owner's logo, name and symbol. Commit 3 can land on the branch first; if the wait runs long, split it into its own PR.
-- **Phase 7's UI shape.** Commit 3 reworks what phase 7 built. If its components differ from its plan, follow what landed.
-- **The felt logo against the cards.** A logo too bright or too large competes with the cards. Commit 4 tunes it by eye; the opacity is a constant.
+- **Brand decisions stall the PR.** Every commit waits on the owner's logo, name or symbol.
+- **The felt logo against the cards.** A logo too bright or too large competes with the cards. Commit 3 tunes it by eye; the opacity is a constant.
 
 ## Scope mapping
 
@@ -156,13 +143,13 @@ The roadmap's phase 10 section shrinks to one box when this plan lands. This map
 | --------------------------------------------------------- | ------------------ |
 | Branding: name, logo, favicon, domain                     | Owner first, A1, 1 |
 | The currency's name and symbol, replacing `CURRENCY_NAME` | Owner first, 2     |
-| The felt texture and card back as branding surfaces       | A2, A3, 4          |
-| The design of phase 7's online pieces                     | 3                  |
+| The felt texture and card back as branding surfaces       | A2, A3, 3          |
+| The design of phase 7's online pieces                     | Multiplayer        |
 | Across phases: no `$`, a made-up symbol                   | 2                  |
 
 ## Done when
 
-- `pnpm verify` passes with the brand, currency and rejection text tests.
-- In `pnpm dev`, every amount shows the symbol, empty seats show Sit at their boxes, and the account menu and connection line work at 390x844 and 1440x900.
+- `pnpm verify` passes with the brand and currency tests.
+- In `pnpm dev`, every amount shows the symbol at 390x844 and 1440x900.
 - The tab shows the new favicon, the corner panel the logo, a face-down card the new back, and the felt the logo, the right way round.
 - The PR closes #13, and `AGENTS.md` names the brand and describes `Amount`.

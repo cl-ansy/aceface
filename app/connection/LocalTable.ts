@@ -43,8 +43,8 @@ function hostApply(state: TableState, intent: TableIntent, now: number) {
 }
 
 /**
- * Runs the reducer in the browser, as phase 7's Durable Object will on the
- * server. It sets no timers: they keep a slow player from holding up the
+ * Runs the reducer in the browser, as Multiplayer's table Durable Object will
+ * on the server. It sets no timers: they keep a slow player from holding up the
  * others, and this table only ever has the local player, so the reducer's
  * deadlines go unused here.
  */
