@@ -1,6 +1,6 @@
 # Phase 9 plan: the pack's models
 
-Issue #12, and #27 folded in. The table, chips and cards come from Yossh's Casino Collection 3D (CGTrader, Royalty Free, no AI), built in `aceface-assets` into the GLB and KTX2 textures this repo serves. The new table sits behind `?table=old|new` until the owner signs off, with the layout measured again for it. Chips become one reduced model drawn from one instanced mesh and a texture array, with values from 1 to 10,000, each value a layer with its number printed in the chip's blank centre. Cards load from a model with loop cuts, so a later bend has rows to work with. This replaces `docs/plans/phase-9-table.md`, the table built in code: every visible table piece comes from a model.
+Issue #12, and #27 folded in. The table, chips and cards come from Yossh's Casino Collection 3D (CGTrader, Royalty Free, no AI), built in `aceface-assets` into the GLB and KTX2 textures this repo serves. The new table sits behind `?table=old|new` until the owner signs off, with the layout measured again for it. Chips become one reduced model drawn from one instanced mesh and a texture array, with values from 1 to 10,000, each value a layer, its centre left blank. Cards load from a model with loop cuts, so a later bend has rows to work with. This replaces `docs/plans/phase-9-table.md`, the table built in code: every visible table piece comes from a model.
 
 Claims are marked **checked** (with what was read or run), **estimated** (read off a render, good to a few millimetres), or **unchecked**. Checks ran on 2026-12-20 against `main` at `1410d51`, `aceface-assets` at `88dac9c`, the pack's `Casino_Collection_Blender.blend` in Blender 5.2.6, and the spike branch `spike/pack-preview` at `2863740`.
 
@@ -9,7 +9,9 @@ Claims are marked **checked** (with what was read or run), **estimated** (read o
 - Decided: the A2 Blender script models dividers into the pack's tray, which is one flat recess with no troughs (see Where things stand), so `RackFloat` keeps standing chips on edge in troughs and the payout motion out of the rack doesn't change.
 - Decided: the cup holders keep the pack's brass, a purse breaks from twelve of its top denomination (see Values up to 10,000), buttons label 1,000 and up as 1K, 5K and 10K, and `aceface-assets` is pushed once A1 lands.
 - Decided: chip colours follow the common US casino convention where there is one, and the owner's picks where there isn't: 1 white, 5 red, 10 blue, 25 green, 50 orange, 100 black, 500 purple, 1,000 yellow, 5,000 brown, 10,000 grey. No law or body fixes them; white 1, red 5, green 25, black 100, purple 500 and yellow 1,000 are the convention, and 10, 50, 5,000 and 10,000 vary by casino. Today's 25 (blue) and 50 (black) change colour.
-- The rest wait for their commits: the felt print (A3), sign-off (commit 7), and the boxes' spacing (commit 8).
+- Decided: the new table keeps the pack's own print, "INSURNCE" and its fixed dealer rule included, by the owner's choice, rather than lettering drawn from an SVG (see The felt). Its boxes are printed in the felt, so they stay where the pack put them, and neighbouring seats that both split still overlap.
+- Decided: chips carry no printed values for now, and their centres stay blank. Colour tells the values apart on the table, and the HUD carries the numbers.
+- The rest waits for its commit: sign-off (commit 7).
 
 ## Where things stand
 
@@ -68,13 +70,11 @@ The build exports the pack's table at scale 10 with its own origin, so its feet 
 
 Vitest runs in Node, where there's no `location`, so tests see the default table. A second Vitest project, `new-table`, runs the table-bound tests (`app/lib/table.test.ts` and `app/scene/**/*.test.ts`) with a setup file that stubs `location` with `?table=new`, so the camera limits, the layout's overlap tests and the shoe's footprint test hold for both tables. Vitest 5's `test.projects` with `extends: true` is **unchecked**; if it doesn't take a per-project setup file, a second config file does the same.
 
-### The felt print
+### The felt
 
-The pack's print is soft at the 2048 cap and wrong ("INSURNCE", and a dealer rule this game varies by table). The build splits the felt's top faces into their own object, `TableFelt`, with a planar UV map over the felt's bounds, and gives it our own print. It's our art, so no license cap applies: 4096 wide, about 2,150 pixels per metre against the pack's 600. A planar map can't mirror, so phase 10's felt logo can go on its plane or into the print.
+The new table keeps the pack's print as it is, by the owner's choice: "INSURNCE" and "Dealer must stand on 17 and draw to 16" included, though the dealer rule varies by table here and the placard says which applies. It's part of the table's 2048 maps, about 6 pixels per centimetre, so it softens at the closest zoom. A2 still splits the felt's top faces into `TableFelt`, which keeps the pack's maps and atlas UVs and carries a planar map (`TEXCOORD_1`) nothing reads. The web build ships it, since `build-models.ts` prunes with `keepAttributes` so the card's UVs, which no material names, survive. An earlier A3 drew our own print from an SVG; the owner turned it down as flat, pasted-on lettering, and `aceface-assets` reverted it (80d45a0).
 
-The print is an SVG the build generates from layout constants in table coordinates: the box outlines, the insurance band, "BLACKJACK PAYS 3 TO 2" and "INSURANCE PAYS 2 TO 1", and no dealer rule. The text is paths from an OFL font, which also prints the chip values. The base colour is the SVG rasterised at 4096 as UASTC, the roughness is the print's mask at 2048 so the print reads glossier than the cloth, and the cloth's nap is a tiling normal cropped from the pack's felt at 1024, inside the cap. The build writes `felt.json` beside the GLB with the box centres, and a test here holds `NEW_TABLE.bettingBoxes` to it, as `cards.json` holds `CARD_NAMES`.
-
-The first print keeps the pack's layout. Commit 8 can spread the boxes, since the print is ours.
+`NEW_TABLE.bettingBoxes` stays as measured off the pack's print in a top-down render. The boxes can't move, since they're printed in the felt.
 
 ### Chips
 
@@ -83,32 +83,30 @@ One model and one texture array, as #12 sets out, with two changes from it.
 - **Baked, not cropped.** White's and black's UV islands aren't laid out like red's, so crops of the shared texture don't line up on one set of UVs. The build makes the reduced chip in Blender with UVs of its own (a disc for each face and a strip for the rim) and bakes each pack chip onto it, selected to active: base colour per chip, and the normal once, which picks up the groove, the inner rings and the rounded rim from the full chip's geometry and its normal map. Roughness and metalness bake once too, after checking the five agree.
 - **128 triangles.** 32 sides, each face a fan of 32 round a centre vertex, and the rim 64. The fan avoids the slivers a 32-gon's triangulation makes. The build fails a chip over 200.
 
-Every chip's base colour is a layer of `chips.ktx2` at 1024, in `CHIP_DENOMINATIONS` order, with `chips.json` listing the layers. The build prints each value in the blank inlay on both faces, in the felt's font. The pack's five colours bake straight to 1 (white), 5 (red), 10 (blue), 25 (green) and 100 (black). The other five, 50 (orange), 500 (purple), 1,000 (yellow), 5,000 (brown) and 10,000 (grey), are the pack's chip with its body colour swapped and its rim inserts and shading kept, which the license allows (modification) and which stays at 1024. Normal and ORM maps are one each, 1024, in the GLB's `Chip` material.
+Every chip's base colour is a layer of `chips.ktx2` at 1024, in `CHIP_DENOMINATIONS` order, with `chips.json` listing the layers. The pack's five colours bake straight to 1 (white), 5 (red), 10 (blue), 25 (green) and 100 (black). The other five, 50 (orange), 500 (purple), 1,000 (yellow), 5,000 (brown) and 10,000 (grey), are the pack's chip with its body colour swapped and its rim inserts and shading kept, a recolour of the baked texture with nothing drawn on it, which the license allows (modification) and which stays at 1024. Normal and ORM maps are one each, 1024, in the GLB's `Chip` material.
 
 `CHIP_DIAMETER` becomes 0.39 and `CHIP_THICKNESS` 0.035. `ChipLayer` and `RackFloat` each draw from one `InstancedMesh` with a `chipLayer` attribute. The card shader patch generalises to sample any array texture by an instance attribute, and both use it.
 
 ### Performance
 
-The pack's models cost more than the old ones in every part, so the phase measures as it goes. Each commit that changes what's drawn (2, 3, 4, 5, 6) records `?stats` in its commit body at the default view with a full purse, on `?table=old` and `?table=new`, beside the commit before. Commit 7 compares the totals. Phones have no budget yet (#14), so this phase holds the owner's desktop at its refresh rate and writes down what it costs, for #14 to judge.
+The pack's models cost more than the old ones in every part, so the phase measures as it goes. Each commit that changes what's drawn (2, 4, 5, 6) records `?stats` in its commit body at the default view with a full purse, on `?table=old` and `?table=new`, beside the commit before. Commit 7 compares the totals. Phones have no budget yet (#14), so this phase holds the owner's desktop at its refresh rate and writes down what it costs, for #14 to judge.
 
 Where the cost goes, from the counts above (**estimated** for memory, 1 byte per pixel after transcoding, plus a third for mips):
 
-| Piece                              | Old                          | New                          |
-| ---------------------------------- | ---------------------------- | ---------------------------- |
-| Table triangles                    | 4,706                        | 14,841                       |
-| Chip triangles, 1,000 on the table | about 56k                    | about 128k                   |
-| Chip draw calls                    | 10                           | 2                            |
-| Felt print                         | inside the table's 2048 maps | about 13 MB at 4096          |
-| Chip maps                          | per-chip maps in the GLB     | about 13 MB, ten 1024 layers |
-| Table maps                         | 2048                         | 2048, about 11 MB            |
+| Piece                              | Old                      | New                          |
+| ---------------------------------- | ------------------------ | ---------------------------- |
+| Table triangles                    | 4,706                    | 14,841                       |
+| Chip triangles, 1,000 on the table | about 56k                | about 128k                   |
+| Chip draw calls                    | 10                       | 2                            |
+| Chip maps                          | per-chip maps in the GLB | about 13 MB, ten 1024 layers |
+| Table maps                         | 2048                     | 2048, about 11 MB            |
 
 Every size is a build constant in `aceface-assets`, so each lever is one line and a rebuild. If the table lags, pull them in this order, cheapest look first:
 
-1. The felt print, `FELT_PRINT_SIZE` 4096 to 2048. Its memory drops to about 3 MB, and the print softens only at the closest zoom.
-2. The chip layers, `CHIP_LAYER_SIZE` 1024 to 512. About 3 MB, and a chip is small on screen.
-3. The table's maps, 2048 to 1024.
-4. The rack float, fewer chips in `RACK_FLOAT`'s runs.
-5. The chip's sides, 32 to 24 (96 triangles), where the outline starts to show.
+1. The chip layers, `CHIP_LAYER_SIZE` 1024 to 512. About 3 MB, and a chip is small on screen.
+2. The table's maps, 2048 to 1024. The felt's print is in them, so it softens too.
+3. The rack float, fewer chips in `RACK_FLOAT`'s runs.
+4. The chip's sides, 32 to 24 (96 triangles), where the outline starts to show.
 
 ### Values up to 10,000
 
@@ -124,7 +122,7 @@ Every size is a build constant in `aceface-assets`, so each lever is one line an
 
 Bets keep `chipStack`, largest first and capped at 15: a 10,000 bet is one chip. Payouts come from the rack, so `RACK_FLOAT` gives every denomination a trough, with the high values' runs short. `CHIP_CAPACITY` follows the larger purse.
 
-`BetControls` shows ten chip buttons. They wrap to two rows of five below `sm`. A chip button labels 1,000 and up as 1K, 5K and 10K through `chipLabel`, since "10,000" doesn't fit a 48 px chip; the printed chips carry the full number.
+`BetControls` shows ten chip buttons. They wrap to two rows of five below `sm`. A chip button labels 1,000 and up as 1K, 5K and 10K through `chipLabel`, since "10,000" doesn't fit a 48 px chip.
 
 #27's other rule, no chip larger than a twentieth of the balance, would draw up to 107 chips at some balances (**computed**); twelve of the top denomination keeps it to 69.
 
@@ -143,7 +141,7 @@ glTF splits the three materials into three primitives, and `GLTFLoader` returns 
 
 ## Commits
 
-Order: A1, A2, 1, 2, A3, 3, A4, 4, A5, 5, A6, 6, 7, 8, 9, A7, 10. Assets commits run in `~/Code/aceface-assets`, on its `main` as earlier phases did, and every other commit in this repo on `phase-9-pack-models`. This repo pushes only when the owner asks. `aceface-assets` pushes each of its commits as it lands, starting with A1's 240 MB of sources, as the owner approved. Each commit here updates the `AGENTS.md` paragraphs it changes, and each assets commit its `README.md` and `AGENTS.md`.
+Order: A1, A2, 1, 2, A4, 4, A5, 5, A6, 6, 7, 9, A7, 10. The numbers stay as first planned, so 3, 8 and A3 are gone: the felt keeps the pack's print and its boxes. Assets commits run in `~/Code/aceface-assets`, on its `main` as earlier phases did, and every other commit in this repo on `phase-9-pack-models`. This repo pushes only when the owner asks. `aceface-assets` pushes each of its commits as it lands, starting with A1's 240 MB of sources, as the owner approved. Each commit here updates the `AGENTS.md` paragraphs it changes, and each assets commit its `README.md` and `AGENTS.md`.
 
 ### Commit A1 (aceface-assets): Add the Casino Collection pack's sources
 
@@ -157,7 +155,7 @@ Order: A1, A2, 1, 2, A3, 3, A4, 4, A5, 5, A6, 6, 7, 8, 9, A7, 10. Assets commits
 
 - `scripts/blender.ts`: `requireBlender` (5.2 or later) and `runBlender(script, args)`. The README's requirements add Blender.
 - `scripts/blender/export-table.py` writes `build/pack/table.glb`: `BlackJack_Green_01` as `Table`, scale 10, Y up, origin kept. Its felt's top faces at z 0.940 inside the wood trim go to `TableFelt`, with a planar UV map over the felt's bounds. The tray's dividers are modelled here as part of `Table`, with the tray's material: 12 troughs, as the old rack has, with their centres even across the recess, so commit 5 has one for each of the ten values and two to spare.
-- `scripts/build-pack-table.ts` brings `Table` and `TableFelt` into `Blackjack.glb` beside `BlackjackTable`: the pack's maps resized to 2048, base colour and normal as UASTC, roughness and metalness packed as ETC1S with occlusion at full. Check the normal map's green against a render of a known bump and invert it only if it's DirectX. `TableFelt` keeps the pack's felt maps until A3.
+- `scripts/build-pack-table.ts` brings `Table` and `TableFelt` into `Blackjack.glb` beside `BlackjackTable`: the pack's maps resized to 2048, base colour and normal as UASTC, roughness and metalness packed as ETC1S with occlusion at full. Check the normal map's green against a render of a known bump and invert it only if it's DirectX. `TableFelt` keeps the pack's felt maps and print.
 - `scripts/blender/measure-table.py` writes `build/pack/table-measures.json` in scene units: felt height, rail top, the rail centre and front radius fitted to the cup holders and the rail, the dealer's edge, the cup holders' centres (from the metalness map's islands), the tray's inner box and floor, and the trough centres.
 - Tests (`node --test`): the build's node list, and the measures file's shape. The Blender scripts are checked through what they write.
 - Verify: `pnpm test` passes. `pnpm build` writes `Blackjack.glb` with `BlackjackTable`, `Table`, `TableFelt`, `BarStool` and the five chips, and `pnpm exec gltf-transform validate build/web/models/Blackjack.glb` reports no errors.
@@ -172,33 +170,18 @@ Order: A1, A2, 1, 2, A3, 3, A4, 4, A5, 5, A6, 6, 7, 8, 9, A7, 10. Assets commits
 
 Takes A2's `pnpm export ../aceface models`.
 
-- `NEW_TABLE` from `table-measures.json`. The boxes come from the pack's print for now, read off a top-down render through the felt's UVs. The stool distance keeps the old gap from the rail's outer edge, 3.86. The dealer row moves in front of the tray, the shoe's mouth out past the tray's front corner, the discard spot to the felt beside the dealer's notch, and the purse share so every purse stands on the felt. `RACK_FLOAT` per table, fitted to its troughs.
+- `NEW_TABLE` from `table-measures.json`. The boxes come from the pack's print, read off a top-down render through the felt's UVs. The stool distance keeps the old gap from the rail's outer edge, 3.86. The dealer row moves in front of the tray, the shoe's mouth out past the tray's front corner, the discard spot to the felt beside the dealer's notch, and the purse share so every purse stands on the felt. `RACK_FLOAT` per table, fitted to its troughs.
 - `tableChoice`, `DEFAULT_TABLE = "old"`, `TABLE` picked from `location`, and the `DEV_TOGGLES` entry. `TableMesh` renders the chosen table. `TABLE_MODEL_MESHES` adds `Table` and `TableFelt`.
 - The `new-table` Vitest project. The camera's `MAX_POLAR` test passes on the new table as it is (**checked**): its rail's top is 9.59 against the old 9.6.
 - The dealer's badge moves past the far end of the dealer's cards, toward the dealer, on both tables. Past their near end, as before, it left a 390 px phone's screen from seats 1, 2, 6 and 7's start views on the new table, whose dealer's row sits 1.9 nearer the players (**checked**, `badgePlacement.test.ts`).
 - Tests: `tableChoice` reads `old` and `new` and falls back to the default. A purse column stands inside the felt's edge (`feltEdgeRadius`), on the new table only: the old table's purses stand on its wood band, level with its felt. Every existing layout, camera and shoe test passes in both projects.
 - Verify: `pnpm verify` passes. `?table=new` shows the pack's table with the stools behind its cup holders, cards on the felt with nothing sunk into it, the rack's float in the tray, and the camera opening on your seat. With `?stats`, record both tables' fps, triangles and draw calls in the commit body.
 
-### Commit A3 (aceface-assets): Our felt print
-
-- `scripts/felt-print.ts`: the layout constants (seven boxes, the insurance band's arcs, the two lines of text), the SVG built from them with the font's glyphs as paths, the base colour at `FELT_PRINT_SIZE` (4096) by the felt's aspect, the print's roughness mask at 2048, and the nap normal tiled from a print-free patch of the pack's felt at 1024. `felt.json` lists the box centres. The font goes in `sources/fonts/` with its OFL license and a README row.
-- `TableFelt` takes these maps. The old table's `felt.ts` stays until A7.
-- Tests: the SVG has seven boxes at the layout's centres, its text is all paths, and `felt.json` matches the constants.
-- **You:** approve the print: its colours, the font, the text and the boxes' outlines, from the rendered PNG in `build/felt/`, then on the table in commit 3.
-- Verify: `pnpm test` passes, and `pnpm build` writes `felt.json` and a `Blackjack.glb` whose `TableFelt` has a 4096-wide base colour.
-
-### Commit 3: The felt print on the new table
-
-Takes A3's export, with `felt.json` in `public/assets/models/`.
-
-- `NEW_TABLE.bettingBoxes` from `felt.json`, and a test holding them to it.
-- Verify: `pnpm verify` passes. With `?table=new`, the print reads sharp at the closest zoom, "INSURANCE" is spelled right, no dealer rule shows, and the cards land in the boxes.
-
 ### Commit A4 (aceface-assets): One chip and its texture array
 
 - `scripts/blender/build-chip.py`: the 128-triangle chip with its own UVs, standing on its origin at scale 10, and its bakes from the five pack chips at 1024.
-- `scripts/build-chips.ts`: prints each value in the inlay on both faces, writes `build/web/chips/chips.ktx2` (UASTC, mips, sRGB, `CHIP_LAYER_SIZE` (1024) square, a layer per value in `CHIP_DENOMINATIONS` order, stored upside down as the cards are) and `chips.json`, and puts `Chip` with its normal and ORM maps into `Blackjack.glb` in place of `Chip1` to `Chip50`. `export.ts` gains a `chips` part.
-- Tests: the layer order, the triangle budget, and the printed values' place at the inlay's UV centre.
+- `scripts/build-chips.ts`: writes `build/web/chips/chips.ktx2` (UASTC, mips, sRGB, `CHIP_LAYER_SIZE` (1024) square, a layer per value in `CHIP_DENOMINATIONS` order, stored upside down as the cards are) and `chips.json`, and puts `Chip` with its normal and ORM maps into `Blackjack.glb` in place of `Chip1` to `Chip50`. `export.ts` gains a `chips` part.
+- Tests: the layer order and the triangle budget.
 - Verify: `pnpm test` passes. `pnpm build` writes `chips.ktx2` with five layers, and the GLB's `Chip` is 0.39 across and 0.035 thick.
 
 ### Commit 4: Chips from one instanced mesh
@@ -209,13 +192,13 @@ Takes A4's export of `models` and `chips`.
 - The card shader patch becomes `patchArrayMapShader`, sampling a texture array by an instance attribute, with the cards' tests kept. `ChipLayer` loads `chips.ktx2` like `CardLayer` loads the cards and draws every chip from one `InstancedMesh` with a `chipLayer` attribute. `TablePlayer.drawChip` writes one matrix and one layer. `RackFloat` is one instanced mesh.
 - `CHIP_FACES` takes the baked body colours, darkened where white text needs it, as the red is today. 10 turns blue and 25 green; 50 keeps the black layer until commit 5 gives black to 100. `RACK_FLOAT`'s runs shorten where the thicker chip leaves no room for a stack coming in.
 - Tests: `chips.json` lists the layers in `CHIP_DENOMINATIONS` order, `chips.ktx2` has a layer per value, the GLB's chip matches the size constants, and `chipLayer` reaches the shader.
-- Verify: `pnpm verify` passes. On both tables every value shows its colour and number, the float stands in the rack, and with `?stats` chip draw calls drop from ten to two and triangles rise by about 72 per chip drawn, from today's 56-triangle chips (**checked**, `Blackjack.glb`) to 128, about 72k more with 1,000 chips on the table. Record the numbers in the commit body.
+- Verify: `pnpm verify` passes. On both tables every value shows its colour, the float stands in the rack, and with `?stats` chip draw calls drop from ten to two and triangles rise by about 72 per chip drawn, from today's 56-triangle chips (**checked**, `Blackjack.glb`) to 128, about 72k more with 1,000 chips on the table. Record the numbers in the commit body.
 
 ### Commit A5 (aceface-assets): Chips up to 10,000
 
-- `build-chips.ts` adds 100, 500, 1,000, 5,000 and 10,000, and 50 moves off black: 100 takes the black bake, and 50, 500, 1,000, 5,000 and 10,000 are a baked pack layer with its body colour swapped for orange, purple, yellow, brown and grey, its rim inserts and shading kept, and the value printed in the inlay. The layers keep `CHIP_DENOMINATIONS` order, now ten.
+- `build-chips.ts` adds 100, 500, 1,000, 5,000 and 10,000, and 50 moves off black: 100 takes the black bake, and 50, 500, 1,000, 5,000 and 10,000 are a baked pack layer with its body colour swapped for orange, purple, yellow, brown and grey, its rim inserts and shading kept, and nothing drawn on it. The layers keep `CHIP_DENOMINATIONS` order, now ten.
 - Tests: ten layers in order, and each recoloured layer's body colour within a tolerance of its target.
-- Verify: `pnpm test` passes, and `build/chips/png/` shows ten chips with their values.
+- Verify: `pnpm test` passes, and `build/chips/png/` shows ten chips in their colours.
 
 ### Commit 5: Values up to 10,000
 
@@ -242,18 +225,9 @@ Takes A6's `models` export.
 ### Commit 7: Look and sign-off
 
 - The cup holders keep the pack's brass on the new table, so nothing recolours them.
-- Tune by eye with the toggle: the felt print's colours, the chip colours under the table's light, and the bet buttons.
+- Tune by eye with the toggle: the chip colours under the table's light, and the bet buttons.
 - **You:** sign off on the new table, chips and cards, or list what's off.
 - Verify: `pnpm verify` passes. The commit body records `?stats` for both tables at the default view and with a full purse.
-
-### Commit 8: Spread the boxes
-
-`AGENTS.md` says neighbouring seats that both split overlap until this phase spreads the boxes. The print is ours now, so the boxes can move.
-
-- Move the boxes in A3's layout constants (an assets commit) and take its export, so `felt.json` and `NEW_TABLE.bettingBoxes` follow. Find how far the arc and its radius get every seat split to `maxSplitHands` with five-card hands, doubled and insured, clear of its neighbours, and say what's left over for the owner.
-- Tests: `layout.test.ts` gains that fullest table on the new table, or states the bound the owner accepts. `?table=old` keeps its own boxes and the test skips it there.
-- **You:** look at a full table of split hands in `?replay` and sign off on the spacing.
-- Verify: `pnpm verify` passes.
 
 ### Commit 9: The new table by default
 
@@ -269,14 +243,14 @@ Takes A6's `models` export.
 
 Takes A7's export.
 
-- `OLD_TABLE`, `tableChoice`, the toggle and the second Vitest project go. `TABLE` stays as the table's measures. `AGENTS.md`'s models section describes the pack's table, the felt print, the chip array and the card model.
+- `OLD_TABLE`, `tableChoice`, the toggle and the second Vitest project go. `TABLE` stays as the table's measures. `AGENTS.md`'s models section describes the pack's table, the chip array and the card model.
 - Verify: `pnpm verify` passes. The GLB is smaller than in commit 9 by the old table; the commit body says by how much.
 
 ## Decisions
 
 - **Ship the pack at scale 10 with its own origin.** Every measure is the pack's times ten. The spike's offset only lined the front rail up with the old table for a side-by-side look.
 - **Chips and cards change for both tables at once.** Neither depends on the table, and the toggle compares tables.
-- **Our felt print, on its own object.** It fixes the typo and the dealer rule, is ours so no cap applies, and its planar UVs can't mirror.
+- **The pack's print, as it is.** The owner prefers it, typo and dealer rule included, to lettering drawn from an SVG. Its boxes stay where it prints them, so neighbouring seats that both split still overlap.
 - **Bake the chip, don't crop it.** Two of the five chips' UVs don't line up with the others.
 - **Model the card in Blender.** The pack's card needs new corners, rows and UVs, which leaves nothing of it.
 - **Chips for every value, no plaques.** The owner's call. Plaques would need their own model, array, instanced mesh, stacking and choreography.
@@ -288,12 +262,12 @@ Takes A7's export.
 - **The bake.** Selected-to-active baking in Cycles on the CPU is slow at 1024 and may need a cage for the groove. If the groove smears, bake from a copy of the full chip with its inlay ring kept as geometry.
 - **Two Vitest projects.** The `new-table` project doubles the table-bound tests' run time. They run in seconds today.
 - **The GLB's size during the toggle.** It holds both tables until A7.
-- **Phones.** The new table, the 4096 felt print and the ten chip layers add about 35 MB of GPU memory and more triangles, and nobody has measured a phone (#14). Performance lists the levers.
+- **Phones.** The new table and the ten chip layers add about 22 MB of GPU memory and more triangles, and nobody has measured a phone (#14). Performance lists the levers.
 - **meshopt and the card's three primitives.** Whether gltf-transform's quantize keeps one transform for a mesh's primitives is **unchecked**. If it doesn't, the card's primitives each carry their own and `cardGeometry` applies each.
 
 ## Done when
 
-- `?table=new` shows the pack's table with our print, the layout measured for it, and the tests passing for both tables, then the new table becomes the only one after sign-off.
-- Every chip on the table, values 1 to 10,000, draws from one instanced mesh and one texture array, with its value printed on it.
+- `?table=new` shows the pack's table with its own print, the layout measured for it, and the tests passing for both tables, then the new table becomes the only one after sign-off.
+- Every chip on the table, values 1 to 10,000, draws from one instanced mesh and one texture array, in its value's colour.
 - Cards come from the model, and nothing on the table is a mesh built in code.
 - Commit 7's body records `?stats` for both tables, and the desktop holds its refresh rate with a full table.
