@@ -9,7 +9,7 @@ import type { CardName } from "@game/cards";
 
 import { Vector3 } from "three";
 
-import { TABLE } from "@/lib/table";
+import { TABLE, TABLE_CHOICE } from "@/lib/table";
 import {
   CHIP_DENOMINATIONS,
   CHIP_DIAMETER,
@@ -530,6 +530,39 @@ describe("the purse", () => {
     expect(crowded).toEqual([]);
   });
 
+  // The old table's purses stand on its wood band, level with its felt.
+  it.skipIf(TABLE_CHOICE === "old")(
+    "stands every seat's widest purse inside the felt's edge",
+    () => {
+      const view = viewWith({});
+      const widest = {
+        ...view,
+        seats: Object.fromEntries(
+          SEAT_NUMBERS.map((seat) => [
+            seat,
+            { balanceCents: WIDEST_PURSE_CENTS, betCents: null, satOut: false },
+          ]),
+        ),
+      };
+
+      const reach = Math.max(
+        ...[...chipLayout(widest)].flatMap(([key, { pose }]) =>
+          key.startsWith("purse:")
+            ? [
+                Math.hypot(
+                  pose.x - TABLE.railCentre.x,
+                  pose.z - TABLE.railCentre.z,
+                ) +
+                  CHIP_DIAMETER / 2,
+              ]
+            : [],
+        ),
+      );
+
+      expect(reach).toBeLessThan(TABLE.feltEdgeRadius);
+    },
+  );
+
   it("has no chips for a seat with no balance", () => {
     const view = fullTable();
     const broke = {
@@ -649,7 +682,7 @@ describe("handAnchors", () => {
 
 describe("seatHomeAzimuth", () => {
   const SEAT_3 = 3;
-  const SEAT_3_BOX = { x: 1.89, z: 0.75 };
+  const SEAT_3_BOX = TABLE.bettingBoxes[SEAT_3 - 1]!;
 
   it("opens seat 3 behind its box, on the line out from the rail centre", () => {
     const { position } = orbitPose(seatHomeAzimuth(SEAT_3));

@@ -27,8 +27,25 @@ export default defineConfig({
   // Lets tests import the GLB's and a card's bytes.
   assetsInclude: ["**/*.glb", "**/*.ktx2"],
   test: {
-    include: ["game/**/*.test.ts", "app/**/*.test.{ts,tsx}"],
     // Vitest stubs CSS imports, ?raw too, and the theme test reads globals.css.
     css: { include: [/globals\.css/] },
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "default",
+          include: ["game/**/*.test.ts", "app/**/*.test.{ts,tsx}"],
+        },
+      },
+      // The table-bound tests again, on the table ?table=new picks.
+      {
+        extends: true,
+        test: {
+          name: "new-table",
+          include: ["app/lib/table.test.ts", "app/scene/**/*.test.ts"],
+          setupFiles: ["app/lib/newTable.setup.ts"],
+        },
+      },
+    ],
   },
 });

@@ -89,13 +89,14 @@ const PURSE_COLUMNS: ReadonlyArray<ChipDenomination> = [50, 50, 25, 10, 5, 1];
 /** Standing on edge across a trough, faces toward the dealer and the players. */
 const ON_EDGE_ROLL = -Math.PI / 2;
 const ACROSS_TROUGH_YAW = -Math.PI / 2;
-// A badge clears its cards' far end, toward the dealer, and the dealer's
-// clears the near end of the dealer's cards, toward the players.
+// A badge clears its cards' far end, toward the dealer, the dealer's too: on
+// the new table the dealer's cards sit far enough toward the players that a
+// badge past their near end leaves a phone's screen from the outer seats.
 const BADGE_CLEARANCE = 0.4;
 const BADGE_LOCAL_Z = -(CARD_LENGTH / 2 + BADGE_CLEARANCE);
-const DEALER_BADGE_Z = TABLE.dealerRow.z + CARD_LENGTH / 2 + BADGE_CLEARANCE;
+const DEALER_BADGE_Z = TABLE.dealerRow.z + BADGE_LOCAL_Z;
 const BADGE_Y = TABLE.feltY + 0.05;
-/** Where the dealer's badge floats, past the near end of the dealer's cards. */
+/** Where the dealer's badge floats, past the far end of the dealer's cards. */
 export const DEALER_BADGE_ANCHOR: Anchor = {
   x: TABLE.dealerRow.x,
   y: BADGE_Y,

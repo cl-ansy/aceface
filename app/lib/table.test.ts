@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { SEAT_COUNT } from "@game/blackjack/rules";
 import type { TablePoint } from "@/lib/table";
-import { boxPlacement, stoolPlacement, TABLE } from "@/lib/table";
+import {
+  boxPlacement,
+  DEFAULT_TABLE,
+  stoolPlacement,
+  TABLE,
+  tableChoice,
+} from "@/lib/table";
 
 const CENTRE_SEAT = 3;
 const FIRST_BASE = 0;
@@ -38,10 +44,23 @@ describe("cupHolders", () => {
 });
 
 describe("stoolPlacement", () => {
-  it("puts the centre seat's stool straight out from its cup holder", () => {
+  it("puts the centre seat's stool on the line out from the rail centre through its cup holder", () => {
     const stool = stoolPlacement(CENTRE_CUP_HOLDER);
 
-    expect([stool.x, stool.z > CENTRE_CUP_HOLDER.z]).toEqual([0, true]);
+    expect(
+      Math.atan2(stool.x - TABLE.railCentre.x, stool.z - TABLE.railCentre.z),
+    ).toBeCloseTo(
+      Math.atan2(
+        CENTRE_CUP_HOLDER.x - TABLE.railCentre.x,
+        CENTRE_CUP_HOLDER.z - TABLE.railCentre.z,
+      ),
+    );
+  });
+
+  it("puts the centre seat's stool past its cup holder", () => {
+    expect(stoolPlacement(CENTRE_CUP_HOLDER).z).toBeGreaterThan(
+      CENTRE_CUP_HOLDER.z,
+    );
   });
 
   it("leaves the centre seat's stool unturned", () => {
@@ -52,6 +71,24 @@ describe("stoolPlacement", () => {
     const stool = stoolPlacement(FIRST_BASE_CUP_HOLDER);
 
     expect(stool.x).toBeGreaterThan(FIRST_BASE_CUP_HOLDER.x);
+  });
+});
+
+describe("tableChoice", () => {
+  it("reads the old table", () => {
+    expect(tableChoice("?table=old")).toBe("old");
+  });
+
+  it("reads the new table", () => {
+    expect(tableChoice("?stats&table=new")).toBe("new");
+  });
+
+  it("falls back to the default without the param", () => {
+    expect(tableChoice("?stats")).toBe(DEFAULT_TABLE);
+  });
+
+  it("falls back to the default for a table it doesn't know", () => {
+    expect(tableChoice("?table=green")).toBe(DEFAULT_TABLE);
   });
 });
 

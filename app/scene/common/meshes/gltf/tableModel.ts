@@ -1,6 +1,14 @@
 export const TABLE_MODEL_PATH = "/assets/models/Blackjack.glb";
 
-export const TABLE_MESH = "BlackjackTable";
+import type { TableChoice } from "@/lib/table";
+
+/** Each table's meshes: the old table is one, the new one its body and its felt. */
+export const TABLE_MESHES: Readonly<
+  Record<TableChoice, ReadonlyArray<string>>
+> = {
+  old: ["BlackjackTable"],
+  new: ["Table", "TableFelt"],
+};
 export const STOOL_MESH = "BarStool";
 export const CHIP_MESHES: ReadonlyArray<string> = [
   "Chip1",
@@ -10,7 +18,8 @@ export const CHIP_MESHES: ReadonlyArray<string> = [
   "Chip50",
 ];
 export const TABLE_MODEL_MESHES: ReadonlyArray<string> = [
-  TABLE_MESH,
+  ...TABLE_MESHES.old,
+  ...TABLE_MESHES.new,
   STOOL_MESH,
   ...CHIP_MESHES,
 ];
