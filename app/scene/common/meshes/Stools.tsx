@@ -1,6 +1,6 @@
 import { Instance, Instances } from "@react-three/drei";
 
-import { CUP_HOLDERS, stoolPlacement } from "@/lib/table";
+import { stoolPlacement, TABLE } from "@/lib/table";
 import { useTableModel } from "@/scene/common/meshes/gltf/useTableModel";
 
 // One draw call for all seven. Each Instance takes the stool node's own
@@ -12,11 +12,11 @@ export default function Stools() {
     <Instances
       geometry={stool.geometry}
       material={stool.material}
-      limit={CUP_HOLDERS.length}
+      limit={TABLE.cupHolders.length}
       castShadow
       receiveShadow
     >
-      {CUP_HOLDERS.map((cupHolder, index) => {
+      {TABLE.cupHolders.map((cupHolder, index) => {
         const { x, z, rotationY } = stoolPlacement(cupHolder);
         return (
           <group key={index} position={[x, 0, z]} rotation-y={rotationY}>

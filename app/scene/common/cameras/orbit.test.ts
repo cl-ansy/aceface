@@ -1,7 +1,7 @@
 import { MathUtils, Spherical } from "three";
 import { describe, expect, it } from "vitest";
 
-import { CUP_HOLDERS, RAIL_CENTRE, RAIL_TOP_Y } from "@/lib/table";
+import { TABLE } from "@/lib/table";
 import {
   AZIMUTH_LIMIT,
   cameraPosition,
@@ -18,18 +18,14 @@ import {
   START_POLAR,
 } from "@/scene/common/cameras/orbit";
 
-const CENTRE_CUP_HOLDER = { x: 0, z: 4.84 };
-const SEAT_3_BOX = { x: 1.89, z: 0.75 };
-// The rail's front edge is a circle of this radius round the rail centre,
-// and it ends where it meets the dealer's edge of the table.
-const RAIL_FRONT_RADIUS = 10.82;
-const DEALER_EDGE_Z = -6.296;
+const CENTRE_CUP_HOLDER = TABLE.cupHolders[3]!;
+const SEAT_3_BOX = TABLE.bettingBoxes[2]!;
 // TableCamera's near plane, so the rail can't cut into the view.
 const RAIL_CLEARANCE = 0.5;
 
 function railEndAzimuth(): number {
-  const dz = DEALER_EDGE_Z - RAIL_CENTRE.z;
-  return Math.atan2(Math.sqrt(RAIL_FRONT_RADIUS ** 2 - dz ** 2), dz);
+  const dz = TABLE.dealerEdgeZ - TABLE.railCentre.z;
+  return Math.atan2(Math.sqrt(TABLE.railFrontRadius ** 2 - dz ** 2), dz);
 }
 
 describe("railAzimuth", () => {
@@ -39,7 +35,7 @@ describe("railAzimuth", () => {
 });
 
 describe("AZIMUTH_LIMIT", () => {
-  it.each(CUP_HOLDERS)("reaches the cup holder at %o", (cupHolder) => {
+  it.each(TABLE.cupHolders)("reaches the cup holder at %o", (cupHolder) => {
     expect(Math.abs(railAzimuth(cupHolder))).toBeLessThan(AZIMUTH_LIMIT);
   });
 
@@ -53,7 +49,10 @@ describe("orbitPose", () => {
     const { position } = orbitPose(railAzimuth(SEAT_3_BOX));
 
     expect(
-      Math.atan2(position.x - RAIL_CENTRE.x, position.z - RAIL_CENTRE.z),
+      Math.atan2(
+        position.x - TABLE.railCentre.x,
+        position.z - TABLE.railCentre.z,
+      ),
     ).toBeCloseTo(railAzimuth(SEAT_3_BOX));
   });
 
@@ -106,7 +105,7 @@ describe("cameraPosition", () => {
     ({ distance, polar }) => {
       const { y } = cameraPosition(distance, polar, DEFAULT_AZIMUTH);
 
-      expect(y).toBeGreaterThan(RAIL_TOP_Y + RAIL_CLEARANCE);
+      expect(y).toBeGreaterThan(TABLE.railTopY + RAIL_CLEARANCE);
     },
   );
 });

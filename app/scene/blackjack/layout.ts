@@ -4,13 +4,7 @@ import type { SeatNumber } from "@game/blackjack/rules";
 import type { ClientCard } from "@game/blackjack/view";
 import { HIDDEN_CARD } from "@game/blackjack/view";
 
-import { TABLE_HEIGHT } from "@/lib/constants";
-import {
-  BETTING_BOXES,
-  boxPlacement,
-  CHIP_RACK,
-  CUP_HOLDERS,
-} from "@/lib/table";
+import { boxPlacement, TABLE } from "@/lib/table";
 import type { Placement } from "@/lib/table";
 import {
   CHIP_DIAMETER,
@@ -71,24 +65,18 @@ export const CARD_FAN_X = CARD_WIDTH * CARD_FAN_SHARE;
 export const HAND_SPACING =
   CARD_WIDTH + (FANNED_CARDS - 1) * CARD_FAN_X + HAND_GAP;
 export const DEALER_FAN_X = CARD_WIDTH * DEALER_FAN_SHARE;
-/** The dealer's first two cards centre on this point, in front of the chip tray. */
-const DEALER_ROW = { x: 0, z: -2.95 } as const;
 // Clear of the felt, then one card's thickness plus a gap per card above it.
 const FELT_CLEARANCE = 0.004;
 const CARD_STACK_STEP = CARD_THICKNESS + 0.001;
-const CARD_REST_Y = TABLE_HEIGHT + FELT_CLEARANCE;
+const CARD_REST_Y = TABLE.feltY + FELT_CLEARANCE;
 
-const CHIP_REST_Y = TABLE_HEIGHT + FELT_CLEARANCE;
+const CHIP_REST_Y = TABLE.feltY + FELT_CLEARANCE;
 /** A hand's bet sits nearer the player than its cards, a gap clear of them. */
 const BET_LOCAL_Z = CARD_LENGTH / 2 + CHIP_DIAMETER / 2 + CHIP_GAP;
 /** A doubled hand's second stack, beside its first on the right. */
 const DOUBLE_LOCAL_X = CHIP_DIAMETER + CHIP_GAP;
 /** A payout lands beside the bet on the left. */
 export const PAYOUT_LOCAL_X = -(CHIP_DIAMETER + CHIP_GAP);
-/** On the insurance line, between the box and the dealer. */
-const INSURANCE_LOCAL_Z = -1.15;
-/** How far from the box toward its cup holder a seat's purse sits. */
-const PURSE_SHARE = 0.7;
 /** Between two of a purse's columns. */
 const PURSE_COLUMN_GAP = 0.02;
 /**
@@ -98,28 +86,6 @@ const PURSE_COLUMN_GAP = 0.02;
  * every smaller denomination to one column.
  */
 const PURSE_COLUMNS: ReadonlyArray<ChipDenomination> = [50, 50, 25, 10, 5, 1];
-/**
- * What stands in each of the rack's troughs, from -x to +x: a decorative
- * float, since the game has no house bank to draw. Each run starts at the
- * dealer's end, with room left toward the players for chips coming in.
- */
-const RACK_FLOAT: ReadonlyArray<{
-  readonly denomination: ChipDenomination;
-  readonly chips: number;
-}> = [
-  { denomination: 50, chips: 44 },
-  { denomination: 50, chips: 38 },
-  { denomination: 25, chips: 52 },
-  { denomination: 25, chips: 47 },
-  { denomination: 10, chips: 55 },
-  { denomination: 10, chips: 50 },
-  { denomination: 5, chips: 41 },
-  { denomination: 5, chips: 53 },
-  { denomination: 1, chips: 46 },
-  { denomination: 1, chips: 58 },
-  { denomination: 1, chips: 49 },
-  { denomination: 1, chips: 43 },
-];
 /** Standing on edge across a trough, faces toward the dealer and the players. */
 const ON_EDGE_ROLL = -Math.PI / 2;
 const ACROSS_TROUGH_YAW = -Math.PI / 2;
@@ -127,11 +93,11 @@ const ACROSS_TROUGH_YAW = -Math.PI / 2;
 // clears the near end of the dealer's cards, toward the players.
 const BADGE_CLEARANCE = 0.4;
 const BADGE_LOCAL_Z = -(CARD_LENGTH / 2 + BADGE_CLEARANCE);
-const DEALER_BADGE_Z = DEALER_ROW.z + CARD_LENGTH / 2 + BADGE_CLEARANCE;
-const BADGE_Y = TABLE_HEIGHT + 0.05;
+const DEALER_BADGE_Z = TABLE.dealerRow.z + CARD_LENGTH / 2 + BADGE_CLEARANCE;
+const BADGE_Y = TABLE.feltY + 0.05;
 /** Where the dealer's badge floats, past the near end of the dealer's cards. */
 export const DEALER_BADGE_ANCHOR: Anchor = {
-  x: DEALER_ROW.x,
+  x: TABLE.dealerRow.x,
   y: BADGE_Y,
   z: DEALER_BADGE_Z,
 };
@@ -140,12 +106,7 @@ export const DEALER_BADGE_ANCHOR: Anchor = {
 const AMOUNT_CLEARANCE = 0.12;
 const AMOUNT_LOCAL_Z = BET_LOCAL_Z + CHIP_DIAMETER / 2 + AMOUNT_CLEARANCE;
 
-/**
- * Where the shoe's mouth stands: at the dealer's left, out past the rack's
- * front corner toward the end of the insurance line, where dealing guides and
- * casino photos put it.
- */
-const SHOE_MOUTH = { x: 4.5, z: -3.8 } as const;
+const SHOE_MOUTH = TABLE.shoeMouth;
 /** The seat whose betting box the shoe points at, in the middle of the play area. */
 const SHOE_AIM_SEAT: SeatNumber = 4;
 const SHOE_AIM = shoeAim();
@@ -175,16 +136,16 @@ const SHOE_FRONT_RISE =
 /** The shoe's next card, standing at its mouth. */
 export const SHOE_POSE: Pose = {
   x: SHOE_MOUTH.x,
-  y: TABLE_HEIGHT + FELT_CLEARANCE + SHOE_FRONT_RISE,
+  y: TABLE.feltY + FELT_CLEARANCE + SHOE_FRONT_RISE,
   z: SHOE_MOUTH.z,
   yaw: SHOE_YAW,
   roll: SHOE_ROLL,
 };
 /** The discard holder, at the dealer's right. */
 export const DISCARD_POSE: Pose = {
-  x: -5.5,
+  x: TABLE.discardSpot.x,
   y: CARD_REST_Y,
-  z: -4.5,
+  z: TABLE.discardSpot.z,
   yaw: DISCARD_YAW,
   roll: FACE_DOWN_ROLL,
 };
@@ -249,14 +210,14 @@ export function stackPose(base: Pose, index: number): Pose {
 
 /** The seat's purse, facing its player like the box: +x to the player's right. */
 function purseFrame(seat: SeatNumber): Placement {
-  const box = BETTING_BOXES[seat - 1];
-  const cupHolder = CUP_HOLDERS[seat - 1];
+  const box = TABLE.bettingBoxes[seat - 1];
+  const cupHolder = TABLE.cupHolders[seat - 1];
   if (box === undefined || cupHolder === undefined) {
     throw new Error(`No purse for seat ${seat}`);
   }
   return {
-    x: box.x + (cupHolder.x - box.x) * PURSE_SHARE,
-    z: box.z + (cupHolder.z - box.z) * PURSE_SHARE,
+    x: box.x + (cupHolder.x - box.x) * TABLE.purseShare,
+    z: box.z + (cupHolder.z - box.z) * TABLE.purseShare,
     rotationY: boxPlacement(box).rotationY,
   };
 }
@@ -271,14 +232,14 @@ export function pursePose(seat: SeatNumber, index: number): Pose {
  * rests on the trough's floor, and its base is the face toward the dealer.
  */
 function troughPose(trough: number, slot: number): Pose {
-  const x = CHIP_RACK.troughXs[trough];
+  const x = TABLE.chipRack.troughXs[trough];
   if (x === undefined) {
     throw new Error(`The rack has no trough ${trough}`);
   }
   return {
     x,
-    y: CHIP_RACK.floorY + CHIP_DIAMETER / 2,
-    z: CHIP_RACK.dealerEndZ + slot * CHIP_THICKNESS,
+    y: TABLE.chipRack.floorY + CHIP_DIAMETER / 2,
+    z: TABLE.chipRack.dealerEndZ + slot * CHIP_THICKNESS,
     yaw: ACROSS_TROUGH_YAW,
     roll: ON_EDGE_ROLL,
   };
@@ -289,7 +250,7 @@ export function rackFloat(): ReadonlyArray<{
   readonly pose: Pose;
   readonly denomination: ChipDenomination;
 }> {
-  return RACK_FLOAT.flatMap(({ denomination, chips }, trough) =>
+  return TABLE.rackFloat.flatMap(({ denomination, chips }, trough) =>
     Array.from({ length: chips }, (_, slot) => ({
       pose: troughPose(trough, slot),
       denomination,
@@ -302,10 +263,10 @@ export function rackFloat(): ReadonlyArray<{
  * the `index`th place past the float in the first trough holding it.
  */
 export function trayPose(denomination: ChipDenomination, index: number): Pose {
-  const trough = RACK_FLOAT.findIndex(
+  const trough = TABLE.rackFloat.findIndex(
     (run) => run.denomination === denomination,
   );
-  const run = RACK_FLOAT[trough];
+  const run = TABLE.rackFloat[trough];
   if (run === undefined) {
     throw new Error(`The rack holds no ${denomination} chips`);
   }
@@ -387,7 +348,7 @@ function firstCardX(spotX: number, fanX: number): number {
 }
 
 function shoeAim(): { readonly x: number; readonly z: number } {
-  const box = BETTING_BOXES[SHOE_AIM_SEAT - 1];
+  const box = TABLE.bettingBoxes[SHOE_AIM_SEAT - 1];
   if (box === undefined) {
     throw new Error(
       `No betting box for seat ${SHOE_AIM_SEAT} to aim the shoe at`,
@@ -397,7 +358,7 @@ function shoeAim(): { readonly x: number; readonly z: number } {
 }
 
 function seatFrame(seat: SeatNumber): Placement {
-  const box = BETTING_BOXES[seat - 1];
+  const box = TABLE.bettingBoxes[seat - 1];
   if (box === undefined) {
     throw new Error(`No betting box for seat ${seat}`);
   }
@@ -445,7 +406,7 @@ export function cardLayout(
 ): ReadonlyMap<CardKey, PieceTarget> {
   const targets = new Map<CardKey, PieceTarget>();
 
-  const dealerFrame: Placement = { ...DEALER_ROW, rotationY: 0 };
+  const dealerFrame: Placement = { ...TABLE.dealerRow, rotationY: 0 };
   const dealerStartX = firstCardX(0, DEALER_FAN_X);
   dealerCards(view).forEach((card, index) => {
     const pose = restingPose(
@@ -585,7 +546,7 @@ export function chipLayout(
     ) {
       addStack(
         targets,
-        inFrame(seatFrame(offer.seat), 0, INSURANCE_LOCAL_Z),
+        inFrame(seatFrame(offer.seat), 0, TABLE.insuranceLocalZ),
         offer.amountCents,
         (index) => insuranceChipKey(offer.seat, index),
       );

@@ -9,8 +9,7 @@ import type { CardName } from "@game/cards";
 
 import { Vector3 } from "three";
 
-import { TABLE_HEIGHT } from "@/lib/constants";
-import { BETTING_BOXES, CHIP_RACK, RAIL_CENTRE } from "@/lib/table";
+import { TABLE } from "@/lib/table";
 import {
   CHIP_DENOMINATIONS,
   CHIP_DIAMETER,
@@ -370,7 +369,7 @@ describe("cardLayout", () => {
       ),
     );
 
-    expect(Math.min(...corners.map(({ y }) => y))).toBeCloseTo(TABLE_HEIGHT, 2);
+    expect(Math.min(...corners.map(({ y }) => y))).toBeCloseTo(TABLE.feltY, 2);
   });
 
   it("shows the shoe's front card's back to the room above", () => {
@@ -379,7 +378,7 @@ describe("cardLayout", () => {
 
   it("points the shoe's mouth into the play area, at the middle box", () => {
     const back = shoeBackNormal();
-    const middleBox = BETTING_BOXES[3];
+    const middleBox = TABLE.bettingBoxes[3];
     if (middleBox === undefined) {
       throw new Error("The table has no middle box");
     }
@@ -435,7 +434,7 @@ describe("rackFloat", () => {
   it("stands every chip over a trough's centre", () => {
     const offCentre = rackFloat().filter(
       ({ pose }) =>
-        !CHIP_RACK.troughXs.some((x) => Math.abs(pose.x - x) < EPSILON),
+        !TABLE.chipRack.troughXs.some((x) => Math.abs(pose.x - x) < EPSILON),
     );
 
     expect(offCentre).toEqual([]);
@@ -444,8 +443,8 @@ describe("rackFloat", () => {
   it("keeps every chip between its trough's ends", () => {
     const outside = rackFloat().filter(
       ({ pose }) =>
-        pose.z < CHIP_RACK.dealerEndZ - EPSILON ||
-        pose.z + CHIP_THICKNESS > CHIP_RACK.playerEndZ + EPSILON,
+        pose.z < TABLE.chipRack.dealerEndZ - EPSILON ||
+        pose.z + CHIP_THICKNESS > TABLE.chipRack.playerEndZ + EPSILON,
     );
 
     expect(outside).toEqual([]);
@@ -471,7 +470,7 @@ describe("trayPose", () => {
     const overflowing = CHIP_DENOMINATIONS.filter(
       (denomination) =>
         trayPose(denomination, MAX_CHIPS_PER_STACK - 1).z + CHIP_THICKNESS >
-        CHIP_RACK.playerEndZ + EPSILON,
+        TABLE.chipRack.playerEndZ + EPSILON,
     );
 
     expect(overflowing).toEqual([]);
@@ -655,12 +654,12 @@ describe("seatHomeAzimuth", () => {
   it("opens seat 3 behind its box, on the line out from the rail centre", () => {
     const { position } = orbitPose(seatHomeAzimuth(SEAT_3));
     const toBox = {
-      x: SEAT_3_BOX.x - RAIL_CENTRE.x,
-      z: SEAT_3_BOX.z - RAIL_CENTRE.z,
+      x: SEAT_3_BOX.x - TABLE.railCentre.x,
+      z: SEAT_3_BOX.z - TABLE.railCentre.z,
     };
     const toCamera = {
-      x: position.x - RAIL_CENTRE.x,
-      z: position.z - RAIL_CENTRE.z,
+      x: position.x - TABLE.railCentre.x,
+      z: position.z - TABLE.railCentre.z,
     };
 
     expect(toBox.x * toCamera.z - toBox.z * toCamera.x).toBeCloseTo(0);

@@ -3,7 +3,7 @@ import type { SeatNumber } from "@game/blackjack/rules";
 import { HOLE_CARD_INDEX } from "@game/blackjack/state";
 import type { ClientEvent } from "@game/blackjack/view";
 
-import { TABLE_HEIGHT } from "@/lib/constants";
+import { TABLE } from "@/lib/table";
 import {
   CHIP_DENOMINATIONS,
   CHIP_THICKNESS,
@@ -79,7 +79,7 @@ const DEAL_GLIDE_HEIGHT = 0.12;
  */
 export const DRAWN_POSE: Pose = {
   x: SHOE_POSE.x - DEAL_DRAW * Math.cos(SHOE_POSE.yaw),
-  y: TABLE_HEIGHT + DEAL_GLIDE_HEIGHT,
+  y: TABLE.feltY + DEAL_GLIDE_HEIGHT,
   z: SHOE_POSE.z + DEAL_DRAW * Math.sin(SHOE_POSE.yaw),
   yaw: SHOE_POSE.yaw,
   roll: FACE_DOWN_ROLL,
@@ -91,7 +91,7 @@ export const DRAWN_POSE: Pose = {
 const FLIP_LIFT = CARD_WIDTH / 2 + 0.05;
 const HOLE_CARD = dealerCardKey(HOLE_CARD_INDEX);
 /** A chip going into the rack or out of it passes this high, over the rack's rim. */
-const RACK_CLEARANCE_Y = TABLE_HEIGHT + 0.3;
+const RACK_CLEARANCE_Y = TABLE.feltY + 0.3;
 /** The share of a rack move spent dropping into a trough or rising out of it. */
 const RACK_DROP_SHARE = 0.3;
 

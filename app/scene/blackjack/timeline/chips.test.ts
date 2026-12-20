@@ -10,7 +10,7 @@ import {
   chipLayerIndex,
   chipStack,
 } from "@/scene/blackjack/chips";
-import { TABLE_HEIGHT } from "@/lib/constants";
+import { TABLE } from "@/lib/table";
 import { chipLayout, tableLayout, trayPose } from "@/scene/blackjack/layout";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
@@ -335,7 +335,7 @@ function creditsIntoRack(betCents: number): number {
       const to = from && move.path(from).at(-1)?.to;
       if (move.kind === "pass") {
         credits -= chipDenomination(move.layer);
-      } else if (move.kind === "leave" && to && to.y < TABLE_HEIGHT) {
+      } else if (move.kind === "leave" && to && to.y < TABLE.feltY) {
         credits += chipDenomination(move.layer);
       }
     }
