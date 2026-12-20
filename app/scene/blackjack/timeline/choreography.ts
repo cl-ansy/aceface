@@ -32,10 +32,12 @@ import {
   stackPose,
   trayPose,
 } from "@/scene/blackjack/layout";
+import { FACE_DOWN_ROLL } from "@/scene/blackjack/pose";
 import type { Pose } from "@/scene/blackjack/pose";
 import type { LayerChange, Segment } from "@/scene/blackjack/timeline/tracks";
 import {
   easeInOutCubic,
+  easeInQuad,
   easeOutCubic,
   trackDuration,
 } from "@/scene/blackjack/timeline/tracks";
@@ -43,7 +45,9 @@ import {
   CHIP_MS,
   COLLECT_MS,
   COLLECT_STAGGER_MS,
-  DEAL_MS,
+  DEAL_DRAW_MS,
+  DEAL_GLIDE_MS,
+  DEAL_TURN_MS,
   FLIP_LIFT_MS,
   FLIP_MS,
   FLIP_SETTLE_MS,
@@ -53,10 +57,28 @@ import {
 } from "@/scene/blackjack/timeline/timing";
 import { CARD_WIDTH } from "@/scene/common/meshes/cards";
 
-/** How high a dealt card rises off the shoe before it flies to its slot. */
-const DEAL_LIFT = 0.5;
-/** The share of a deal spent rising off the shoe. */
-const DEAL_LIFT_SHARE = 0.3;
+/**
+ * How far out of the shoe's mouth a dealt card comes to lie: far enough that
+ * it lies down clear of the front card and glides to every seat clear of the
+ * shoe (shoeFootprint.test.ts).
+ */
+const DEAL_DRAW = 0.7;
+/**
+ * A dealt card glides this high over the felt, clear of the cards it passes,
+ * and high enough that its lower edge stays out of the felt as it lies down.
+ */
+const DEAL_GLIDE_HEIGHT = 0.12;
+/**
+ * A dealt card out of the shoe, lying face down on the felt in front of the
+ * mouth. The mouth is the shoe's -x, turned by its yaw.
+ */
+export const DRAWN_POSE: Pose = {
+  x: SHOE_POSE.x - DEAL_DRAW * Math.cos(SHOE_POSE.yaw),
+  y: TABLE_HEIGHT + DEAL_GLIDE_HEIGHT,
+  z: SHOE_POSE.z + DEAL_DRAW * Math.sin(SHOE_POSE.yaw),
+  yaw: SHOE_POSE.yaw,
+  roll: FACE_DOWN_ROLL,
+};
 /**
  * Edge-on, a turning card reaches half its width below its centre, so it
  * rises a little more than that to clear the felt and the upcard it overlaps.
@@ -104,34 +126,72 @@ export type Choreography = {
   readonly holdMs: number;
 };
 
+/**
+ * As a dealer deals from a shoe: the card slides out of the mouth onto the
+ * felt face down, speeding up, glides across the felt to its slot, slowing
+ * down, so it never stops between, and turns face up there. A card dealt
+ * face down stays so.
+ */
 function dealPath(target: Pose): Path {
-  return (from) => [
+  const glide: Segment = {
+    to: { ...target, roll: FACE_DOWN_ROLL },
+    durationMs: DEAL_GLIDE_MS,
+    easing: easeOutCubic,
+  };
+  const draw: Segment = {
+    to: DRAWN_POSE,
+    durationMs: DEAL_DRAW_MS,
+    easing: easeInQuad,
+  };
+  if (target.roll === FACE_DOWN_ROLL) {
+    return () => [draw, glide];
+  }
+  return () => [
+    draw,
+    glide,
+    ...turnOverSegments(glide.to, target, DEAL_TURN_TIMING),
+  ];
+}
+
+type TurnTiming = {
+  readonly liftMs: number;
+  readonly turnMs: number;
+  readonly settleMs: number;
+};
+
+const FLIP_TIMING: TurnTiming = {
+  liftMs: FLIP_LIFT_MS,
+  turnMs: FLIP_MS,
+  settleMs: FLIP_SETTLE_MS,
+};
+
+/** A deal's turn, quicker than the hole card's reveal: a quarter rising, half turning, a quarter settling. */
+const DEAL_TURN_TIMING: TurnTiming = {
+  liftMs: DEAL_TURN_MS / 4,
+  turnMs: DEAL_TURN_MS / 2,
+  settleMs: DEAL_TURN_MS / 4,
+};
+
+/** Rises clear of the felt and the cards under it, turns there, then settles. */
+function turnOverSegments(
+  from: Pose,
+  target: Pose,
+  timing: TurnTiming,
+): ReadonlyArray<Segment> {
+  const lifted = { ...from, y: from.y + FLIP_LIFT };
+  return [
+    { to: lifted, durationMs: timing.liftMs, easing: easeOutCubic },
     {
-      to: { ...from, y: from.y + DEAL_LIFT },
-      durationMs: DEAL_MS * DEAL_LIFT_SHARE,
-      easing: easeOutCubic,
-    },
-    {
-      to: target,
-      durationMs: DEAL_MS * (1 - DEAL_LIFT_SHARE),
+      to: { ...lifted, roll: target.roll },
+      durationMs: timing.turnMs,
       easing: easeInOutCubic,
     },
+    { to: target, durationMs: timing.settleMs, easing: easeInOutCubic },
   ];
 }
 
 function flipPath(target: Pose): Path {
-  return (from) => {
-    const lifted = { ...from, y: from.y + FLIP_LIFT };
-    return [
-      { to: lifted, durationMs: FLIP_LIFT_MS, easing: easeOutCubic },
-      {
-        to: { ...lifted, roll: target.roll },
-        durationMs: FLIP_MS,
-        easing: easeInOutCubic,
-      },
-      { to: target, durationMs: FLIP_SETTLE_MS, easing: easeInOutCubic },
-    ];
-  };
+  return (from) => turnOverSegments(from, target, FLIP_TIMING);
 }
 
 function slidePath(target: Pose, durationMs: number): Path {

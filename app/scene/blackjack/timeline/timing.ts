@@ -1,7 +1,13 @@
 // Starting values, tuned by eye on the replay page.
 
-/** Shoe to slot, through a lift above the felt. */
-export const DEAL_MS = 450;
+/** A dealt card sliding out of the shoe's mouth onto the felt, face down. */
+export const DEAL_DRAW_MS = 150;
+/** A dealt card gliding across the felt to its slot, still face down. */
+export const DEAL_GLIDE_MS = 300;
+/** A dealt card turning face up on its slot. The hole card skips it. */
+export const DEAL_TURN_MS = 300;
+/** A face-up deal, shoe to slot. */
+export const DEAL_MS = DEAL_DRAW_MS + DEAL_GLIDE_MS + DEAL_TURN_MS;
 /** Between two deals, so cards land one at a time. */
 export const DEAL_STAGGER_MS = 250;
 /** Any card moving between slots. */

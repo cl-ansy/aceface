@@ -2,6 +2,8 @@ import type { Pose } from "@/scene/blackjack/pose";
 
 export type Easing = (progress: number) => number;
 
+export const easeInQuad: Easing = (progress) => progress ** 2;
+
 export const easeOutCubic: Easing = (progress) => 1 - (1 - progress) ** 3;
 
 export const easeInOutCubic: Easing = (progress) =>

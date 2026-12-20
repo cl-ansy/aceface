@@ -7,7 +7,10 @@ import type { RoundSummary } from "@game/blackjack/state";
 import type { HandView, RoundView } from "@game/blackjack/view";
 import type { CardName } from "@game/cards";
 
-import { CHIP_RACK, RAIL_CENTRE } from "@/lib/table";
+import { Vector3 } from "three";
+
+import { TABLE_HEIGHT } from "@/lib/constants";
+import { BETTING_BOXES, CHIP_RACK, RAIL_CENTRE } from "@/lib/table";
 import {
   CHIP_DENOMINATIONS,
   CHIP_DIAMETER,
@@ -22,16 +25,19 @@ import {
   handAnchors,
   rackFloat,
   seatHomeAzimuth,
+  SHOE_POSE,
   stackChipKey,
   trayPose,
 } from "@/scene/blackjack/layout";
-import { FACE_DOWN_ROLL } from "@/scene/blackjack/pose";
+import { FACE_DOWN_ROLL, NO_JITTER } from "@/scene/blackjack/pose";
 import type { Pose } from "@/scene/blackjack/pose";
 import {
   BACK_LAYER,
   CARD_LENGTH,
+  CARD_THICKNESS,
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
+import { poseMatrix } from "@/scene/blackjack/poseMatrix";
 import {
   AZIMUTH_LIMIT,
   DEFAULT_AZIMUTH,
@@ -254,6 +260,13 @@ function anyOverlap(
   );
 }
 
+/** Out of the card's back, which faces local -y. */
+function shoeBackNormal(): Vector3 {
+  return new Vector3(0, -1, 0)
+    .transformDirection(poseMatrix(SHOE_POSE, NO_JITTER))
+    .normalize();
+}
+
 describe("cardLayout", () => {
   it("keeps every seat's five-card hand clear of its neighbours'", () => {
     const view = viewWith({
@@ -341,6 +354,40 @@ describe("cardLayout", () => {
     const view = viewWith({});
 
     expect(cardLayout(view).get("shoe")?.layer).toBe(BACK_LAYER);
+  });
+
+  it("rests the shoe's front card on the felt", () => {
+    const matrix = poseMatrix(SHOE_POSE, NO_JITTER);
+    const corners = [-1, 1].flatMap((x) =>
+      [-1, 1].flatMap((y) =>
+        [-1, 1].map((z) =>
+          new Vector3(
+            (x * CARD_WIDTH) / 2,
+            (y * CARD_THICKNESS) / 2,
+            (z * CARD_LENGTH) / 2,
+          ).applyMatrix4(matrix),
+        ),
+      ),
+    );
+
+    expect(Math.min(...corners.map(({ y }) => y))).toBeCloseTo(TABLE_HEIGHT, 2);
+  });
+
+  it("shows the shoe's front card's back to the room above", () => {
+    expect(shoeBackNormal().y).toBeGreaterThan(0);
+  });
+
+  it("points the shoe's mouth into the play area, at the middle box", () => {
+    const back = shoeBackNormal();
+    const middleBox = BETTING_BOXES[3] ?? { x: 0, z: 0 };
+
+    const mouth = Math.atan2(back.z, back.x);
+    const toBox = Math.atan2(
+      middleBox.z - SHOE_POSE.z,
+      middleBox.x - SHOE_POSE.x,
+    );
+
+    expect(mouth).toBeCloseTo(toBox);
   });
 
   it("drops the shoe's card once the shoe is empty", () => {

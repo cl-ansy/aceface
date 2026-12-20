@@ -4,7 +4,9 @@ import { publicView } from "@game/blackjack/project";
 import type { Hand } from "@game/blackjack/state";
 
 import type { TableMessage } from "@/connection/TableConnection";
-import { cardLayout, DISCARD_POSE } from "@/scene/blackjack/layout";
+import { cardLayout, DISCARD_POSE, SHOE_POSE } from "@/scene/blackjack/layout";
+import { FACE_DOWN_ROLL } from "@/scene/blackjack/pose";
+import { DRAWN_POSE } from "@/scene/blackjack/timeline/choreography";
 import type { CardKey } from "@/scene/blackjack/layout";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
@@ -15,6 +17,8 @@ import type {
 import {
   CHIP_MS,
   COLLECT_MS,
+  DEAL_DRAW_MS,
+  DEAL_GLIDE_MS,
   DEAL_MS,
   DEAL_STAGGER_MS,
   SLIDE_MS,
@@ -45,6 +49,23 @@ function targetOf(message: TableMessage, key: CardKey) {
 function poseAt(timeline: Timeline, key: CardKey, now: number) {
   timeline.advance(now);
   return timeline.frameFor(key)?.pose;
+}
+
+/** A card's roll at every step of its deal, before `landsAt`. */
+function rollsOf(
+  timeline: Timeline,
+  key: CardKey,
+  landsAt: number,
+): ReadonlyArray<number> {
+  const rolls: Array<number> = [];
+  for (let now = 0; now < landsAt; now += 5) {
+    timeline.advance(now);
+    const frame = timeline.frameFor(key);
+    if (frame?.visible) {
+      rolls.push(frame.pose.roll);
+    }
+  }
+  return rolls;
 }
 
 /** Advances in small steps and keeps each slot's latest frame. */
@@ -202,6 +223,62 @@ describe("createTimeline", () => {
 
     expect(timeline.frameFor("hand:1:0")).toEqual(
       expect.objectContaining({ slot, pose: targetOf(split, "hand:1:0") }),
+    );
+  });
+
+  it("deals a card from the shoe's front card", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+
+    timeline.receive(table.bet(), 0);
+
+    expect(poseAt(timeline, "hand:0:0", DEAL_START_MS)).toEqual(SHOE_POSE);
+  });
+
+  it("draws a dealt card out of the shoe's mouth, face down", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+
+    timeline.receive(table.bet(), 0);
+
+    expect(poseAt(timeline, "hand:0:0", DEAL_START_MS + DEAL_DRAW_MS)).toEqual(
+      DRAWN_POSE,
+    );
+  });
+
+  it("glides a face-up card to its slot face down before it turns", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+    const bet = table.bet();
+
+    timeline.receive(bet, 0);
+
+    expect(
+      poseAt(
+        timeline,
+        "hand:0:0",
+        DEAL_START_MS + DEAL_DRAW_MS + DEAL_GLIDE_MS,
+      ),
+    ).toEqual({ ...targetOf(bet, "hand:0:0"), roll: FACE_DOWN_ROLL });
+  });
+
+  it("never turns the hole card face up", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+
+    timeline.receive(table.bet(), 0);
+
+    // The hole card is the fourth card out.
+    const landsAt = DEAL_START_MS + 3 * DEAL_STAGGER_MS + DEAL_MS;
+
+    expect(
+      Math.min(...rollsOf(timeline, "dealer:1", landsAt)),
+    ).toBeGreaterThanOrEqual(FACE_DOWN_ROLL);
+  });
+
+  it("keeps the shoe's next card at the mouth through a deal", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+
+    timeline.receive(table.bet(), 0);
+
+    expect(poseAt(timeline, "shoe", DEAL_START_MS + DEAL_MS)).toEqual(
+      SHOE_POSE,
     );
   });
 
