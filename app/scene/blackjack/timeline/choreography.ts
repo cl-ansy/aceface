@@ -34,7 +34,11 @@ import {
 } from "@/scene/blackjack/layout";
 import { FACE_DOWN_ROLL } from "@/scene/blackjack/pose";
 import type { Pose } from "@/scene/blackjack/pose";
-import type { LayerChange, Segment } from "@/scene/blackjack/timeline/tracks";
+import type {
+  Easing,
+  LayerChange,
+  Segment,
+} from "@/scene/blackjack/timeline/tracks";
 import {
   easeInOutCubic,
   easeInQuad,
@@ -100,16 +104,21 @@ type Path = (from: Pose) => ReadonlyArray<Segment>;
 export type JitterIn = {
   readonly atMs: number;
   readonly durationMs: number;
+  readonly easing: Easing;
 };
+
+/** Fast off the mouth, slowing into the slot. */
+const DEAL_GLIDE_EASING = easeOutCubic;
 
 /**
  * A dealt card leaves the shoe square to it, since a jittered card would
  * lean back into the cards behind the mouth, and takes on its jitter as it
- * glides.
+ * glides, in step with the glide, so it doesn't turn as it settles.
  */
 const DEAL_JITTER_IN: JitterIn = {
   atMs: DEAL_DRAW_MS,
   durationMs: DEAL_GLIDE_MS,
+  easing: DEAL_GLIDE_EASING,
 };
 
 type MoveBase = {
@@ -158,7 +167,7 @@ function dealPath(target: Pose): Path {
   const glide: Segment = {
     to: { ...target, roll: FACE_DOWN_ROLL },
     durationMs: DEAL_GLIDE_MS,
-    easing: easeOutCubic,
+    easing: DEAL_GLIDE_EASING,
   };
   const draw: Segment = {
     to: DRAWN_POSE,

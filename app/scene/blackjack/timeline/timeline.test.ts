@@ -10,6 +10,7 @@ import { DRAWN_POSE } from "@/scene/blackjack/timeline/choreography";
 import type { CardKey } from "@/scene/blackjack/layout";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
+import { easeOutCubic } from "@/scene/blackjack/timeline/tracks";
 import type {
   InstanceFrame,
   Timeline,
@@ -371,6 +372,21 @@ describe("createTimeline", () => {
     expect(
       jitterAt(timeline, "hand:0:0", DEAL_START_MS + DEAL_DRAW_MS),
     ).toEqual(NO_JITTER);
+  });
+
+  it("brings a dealt card's jitter in with its glide's easing", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+    timeline.receive(table.bet(), 0);
+    const midGlide = DEAL_START_MS + DEAL_DRAW_MS + DEAL_GLIDE_MS / 2;
+    const midJitter = jitterAt(timeline, "hand:0:0", midGlide);
+    const whole = jitterAt(timeline, "hand:0:0", LATER_MS) ?? NO_JITTER;
+    const share = easeOutCubic(0.5);
+
+    expect(midJitter).toEqual({
+      x: expect.closeTo(whole.x * share, 12),
+      z: expect.closeTo(whole.z * share, 12),
+      yaw: expect.closeTo(whole.yaw * share, 12),
+    });
   });
 
   it("gives a dealt card its whole jitter by the end of its glide", () => {

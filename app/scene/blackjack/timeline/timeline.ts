@@ -19,7 +19,7 @@ import {
   MAX_BACKLOG_MS,
   SETTLE_STAGGER_MS,
 } from "@/scene/blackjack/timeline/timing";
-import type { Track } from "@/scene/blackjack/timeline/tracks";
+import type { Easing, Track } from "@/scene/blackjack/timeline/tracks";
 import {
   finalPose,
   samplePose,
@@ -90,7 +90,11 @@ type Instance = {
   key: PieceKey | null;
   readonly jitter: Jitter;
   /** When the instance takes on its jitter, from none to all of it; null once it has. */
-  jitterIn: { readonly start: number; readonly end: number } | null;
+  jitterIn: {
+    readonly start: number;
+    readonly end: number;
+    readonly easing: Easing;
+  } | null;
   /** The share of its jitter the instance shows now. */
   shownJitter: Jitter;
   readonly tracks: Array<Track>;
@@ -355,6 +359,7 @@ export function createTimeline({
         instance.jitterIn = {
           start: jitterStart,
           end: jitterStart + move.jitterIn.durationMs,
+          easing: move.jitterIn.easing,
         };
         instance.shownJitter = NO_JITTER;
       }
@@ -485,8 +490,8 @@ export function createTimeline({
       instance.shownJitter = instance.jitter;
       return;
     }
-    const amount = (now - ramp.start) / (ramp.end - ramp.start);
-    instance.shownJitter = scaledJitter(instance.jitter, amount);
+    const progress = (now - ramp.start) / (ramp.end - ramp.start);
+    instance.shownJitter = scaledJitter(instance.jitter, ramp.easing(progress));
   }
 
   function advanceInstance(instance: Instance, now: number): void {
