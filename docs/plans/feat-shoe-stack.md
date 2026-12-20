@@ -40,8 +40,8 @@ Claims are marked **checked** (with what was read or run) or **computed**. Check
 
 ### Commit 3: The cut card
 
-- `cardsUnderCut(view)` from the rules, and a thin yellow card at that seam, sticking up out of the stack, shown while the displayed view's `cutCardReached` is false.
-- Tests: the count under it for each penetration, none once it's reached, its depth in the stack, and how far it sticks up.
+- `shoeCounts(view)` gives the block's count and the cut card's place from the rules, and a thin yellow card a hair longer than the cards stands at that seam, sticking up out of the stack, shown while the displayed view's `cutCardReached` is false and the shoe holds the cards behind it. A table before its first shuffle holds none.
+- Tests: the counts for a full shoe at each penetration, the cut card at the front, once it's reached, one card left, before the first shuffle and before the first view; the block's and the cut card's depths to well under a card; how far it sticks up; and its ends standing past the cards'.
 - Verify: `pnpm verify` passes. In `/?replay`, a scenario's cut card sits a quarter of the way from the back of a 0.75-penetration shoe and goes when `cutCardReached` lands.
 
 ## Out of scope

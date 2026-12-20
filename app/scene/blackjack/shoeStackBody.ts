@@ -54,13 +54,38 @@ export function shoeStackMatrix(
  * cut can run out and be refilled mid-round, so the count follows from the
  * rules.
  */
-export function cardsUnderCut(
-  view: Pick<PublicView, "rules" | "shoe">,
-): number | null {
+function cardsUnderCut(view: ShoeView): number | null {
   if (view.shoe.cutCardReached) {
     return null;
   }
   return view.rules.deckCount * DECK.length - cutCardPosition(view.rules);
+}
+
+type ShoeView = Pick<PublicView, "rules" | "shoe">;
+
+export type ShoeCounts = {
+  /** The cards in the block, behind the shoe's front card. */
+  readonly behindFront: number;
+  /** The cards in front of the cut card, the front one among them, or null with no cut card to show. */
+  readonly inFrontOfCut: number | null;
+};
+
+/**
+ * What the shoe holds for the display. A table that hasn't loaded its first
+ * shuffle holds no cards but hasn't reached its cut card either, so the cut
+ * card shows only while there are as many cards as sit behind it.
+ */
+export function shoeCounts(view: ShoeView | null): ShoeCounts {
+  if (view === null) {
+    return { behindFront: 0, inFrontOfCut: null };
+  }
+  const { remaining } = view.shoe;
+  const under = cardsUnderCut(view);
+  return {
+    behindFront: Math.max(remaining - 1, 0),
+    inFrontOfCut:
+      under === null || remaining < under ? null : remaining - under,
+  };
 }
 
 /**

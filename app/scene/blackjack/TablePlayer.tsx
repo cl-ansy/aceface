@@ -9,8 +9,8 @@ import type { ChipInstances } from "@/scene/blackjack/ChipLayer";
 import { HIDDEN_MATRIX, poseMatrix } from "@/scene/blackjack/poseMatrix";
 import ShoeStack from "@/scene/blackjack/ShoeStack";
 import {
-  cardsUnderCut,
   cutCardMatrix,
+  shoeCounts,
   shoeStackMatrix,
 } from "@/scene/blackjack/shoeStackBody";
 import type {
@@ -64,19 +64,16 @@ function drawShoeStack(
   timeline: Timeline,
   { mesh, edges, cutCard }: ShoeStackParts,
 ) {
-  const view = timeline.displayed();
-  const remaining = view?.shoe.remaining ?? 0;
-  const cardsBehind = remaining - 1;
-  mesh.visible = cardsBehind > 0;
-  if (cardsBehind > 0) {
-    shoeStackMatrix(cardsBehind, mesh.matrix);
+  const { behindFront, inFrontOfCut } = shoeCounts(timeline.displayed());
+  mesh.visible = behindFront > 0;
+  if (behindFront > 0) {
+    shoeStackMatrix(behindFront, mesh.matrix);
     mesh.matrixWorldNeedsUpdate = true;
-    edges.repeat.y = cardsBehind;
+    edges.repeat.y = behindFront;
   }
-  const cardsUnder = view && cardsUnderCut(view);
-  cutCard.visible = cardsUnder !== null;
-  if (cardsUnder !== null) {
-    cutCardMatrix(remaining - cardsUnder, cutCard.matrix);
+  cutCard.visible = inFrontOfCut !== null;
+  if (inFrontOfCut !== null) {
+    cutCardMatrix(inFrontOfCut, cutCard.matrix);
     cutCard.matrixWorldNeedsUpdate = true;
   }
 }
