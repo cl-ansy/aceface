@@ -8,7 +8,11 @@ import ChipLayer from "@/scene/blackjack/ChipLayer";
 import type { ChipInstances } from "@/scene/blackjack/ChipLayer";
 import { HIDDEN_MATRIX, poseMatrix } from "@/scene/blackjack/poseMatrix";
 import ShoeStack from "@/scene/blackjack/ShoeStack";
-import { shoeStackMatrix } from "@/scene/blackjack/shoeStackBody";
+import {
+  cardsUnderCut,
+  cutCardMatrix,
+  shoeStackMatrix,
+} from "@/scene/blackjack/shoeStackBody";
 import type {
   InstanceFrame,
   Timeline,
@@ -53,15 +57,27 @@ function drawChip(
 
 /**
  * Fills the shoe behind its front card with the cards the display shows, so
- * it shortens from the back as each deal lands.
+ * it shortens from the back as each deal lands, with the cut card in it
+ * until the display says it's out.
  */
-function drawShoeStack(timeline: Timeline, { mesh, edges }: ShoeStackParts) {
-  const cardsBehind = (timeline.displayed()?.shoe.remaining ?? 0) - 1;
+function drawShoeStack(
+  timeline: Timeline,
+  { mesh, edges, cutCard }: ShoeStackParts,
+) {
+  const view = timeline.displayed();
+  const remaining = view?.shoe.remaining ?? 0;
+  const cardsBehind = remaining - 1;
   mesh.visible = cardsBehind > 0;
   if (cardsBehind > 0) {
     shoeStackMatrix(cardsBehind, mesh.matrix);
     mesh.matrixWorldNeedsUpdate = true;
     edges.repeat.y = cardsBehind;
+  }
+  const cardsUnder = view && cardsUnderCut(view);
+  cutCard.visible = cardsUnder !== null;
+  if (cardsUnder !== null) {
+    cutCardMatrix(remaining - cardsUnder, cutCard.matrix);
+    cutCard.matrixWorldNeedsUpdate = true;
   }
 }
 

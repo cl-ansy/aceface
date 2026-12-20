@@ -22,5 +22,10 @@ export default function ShoeStack({ ref }: { ref: Ref<ShoeStackParts> }) {
     [stack],
   );
 
-  return <primitive object={stack.mesh} dispose={null} />;
+  return (
+    <>
+      <primitive object={stack.mesh} dispose={null} />
+      <primitive object={stack.cutCard} dispose={null} />
+    </>
+  );
 }

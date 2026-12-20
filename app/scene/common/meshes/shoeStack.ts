@@ -14,9 +14,11 @@ import {
   createCardGeometry,
 } from "@/scene/common/meshes/cardLayer";
 
-/** What the frame writes: the block's matrix, and a line per card on its sides. */
+/** What the frame writes: the block's matrix, a line per card on its sides, and the cut card. */
 export type ShoeStackParts = {
   readonly mesh: Mesh<BufferGeometry, Array<MeshStandardMaterial>>;
+  /** A card's size, centred on its origin, so half of it sits in the cards on each side. */
+  readonly cutCard: Mesh<BufferGeometry, MeshStandardMaterial>;
   /** Repeats once per card along the block's depth, so set its repeat.y to the card count. */
   readonly edges: DataTexture;
 };
@@ -30,6 +32,10 @@ const PAPER_SHADE = 255;
 const SEAM_SHADE = 196;
 const CARD_EDGE_ROWS = [PAPER_SHADE, PAPER_SHADE, PAPER_SHADE, SEAM_SHADE];
 const OPAQUE = 255;
+const CUT_CARD_COLOR = "#f2c230";
+/** Plastic, glossier than the paper round it. */
+const CUT_CARD_ROUGHNESS = 0.4;
+const CUT_CARD_THICKNESS = 0.002;
 
 function createEdgeTexture(anisotropy: number): DataTexture {
   const data = new Uint8Array(
@@ -72,13 +78,33 @@ export function createShoeStack(anisotropy: number): ShoeStackParts {
   mesh.castShadow = true;
   mesh.matrixAutoUpdate = false;
   mesh.visible = false;
-  return { mesh, edges };
+  return { mesh, edges, cutCard: createCutCard() };
 }
 
-export function disposeShoeStack({ mesh, edges }: ShoeStackParts): void {
+function createCutCard(): Mesh<BufferGeometry, MeshStandardMaterial> {
+  const mesh = new Mesh(
+    createCardGeometry(CUT_CARD_THICKNESS),
+    new MeshStandardMaterial({
+      color: CUT_CARD_COLOR,
+      roughness: CUT_CARD_ROUGHNESS,
+    }),
+  );
+  mesh.castShadow = true;
+  mesh.matrixAutoUpdate = false;
+  mesh.visible = false;
+  return mesh;
+}
+
+export function disposeShoeStack({
+  mesh,
+  edges,
+  cutCard,
+}: ShoeStackParts): void {
   mesh.geometry.dispose();
   for (const material of new Set(mesh.material)) {
     material.dispose();
   }
   edges.dispose();
+  cutCard.geometry.dispose();
+  cutCard.material.dispose();
 }
