@@ -14,7 +14,7 @@ import {
   CHIP_DENOMINATIONS,
   CHIP_DIAMETER,
   CHIP_THICKNESS,
-  MAX_CHIPS_PER_STACK,
+  RACK_PLACES,
   MAX_PURSE_COLUMN,
 } from "@/scene/blackjack/chips";
 import type { CardKey, PieceTarget } from "@/scene/blackjack/layout";
@@ -140,6 +140,8 @@ function chipStacks(view: PublicView): ReadonlyArray<Rect> {
 // columns, as wide as a purse gets.
 const WIDEST_PURSE_CENTS = 5_995_000;
 const THOUSAND_CREDITS_CENTS = 100_000;
+// Thirty 10,000s, two stacks a wager.
+const BIG_STAKE_CENTS = 30_000_000;
 const ONE_CREDIT_CENTS = 100;
 // Every balance up to 2,500 credits, so the purse breaks every way it can.
 const PURSE_BALANCES_CENTS = Array.from(
@@ -164,17 +166,22 @@ function isSamePose(a: Pose, b: Pose): boolean {
   );
 }
 
-function fullTable(): PublicView {
+/** Every seat's hand on `stakeCents`, doubled unless asked, and insured for `insuranceCents`. */
+function fullTable(
+  stakeCents = 1000,
+  insuranceCents = 500,
+  doubled = true,
+): PublicView {
   const view = viewWith({
     hands: SEAT_NUMBERS.map((seat) => ({
       ...hand(seat - 1, seat, FIVE_CARDS),
-      doubled: true,
-      betCents: 2000,
+      doubled,
+      betCents: doubled ? 2 * stakeCents : stakeCents,
     })),
     insurance: SEAT_NUMBERS.map((seat) => ({
       seat,
       kind: "insurance",
-      amountCents: 500,
+      amountCents: insuranceCents,
       answer: "taken",
       settled: false,
     })),
@@ -414,6 +421,32 @@ describe("chipLayout", () => {
     expect(touching).toEqual([]);
   });
 
+  // Neighbours that both double a two-stack bet still touch on the new table.
+  it("keeps two-stack wagers clear of every card", () => {
+    const view = fullTable(BIG_STAKE_CENTS, BIG_STAKE_CENTS, false);
+    const cards = [...cardLayout(view).values()].map(footprint);
+
+    const touching = chipStacks(view).filter((stack) =>
+      cards.some((card) => overlaps(stack, card)),
+    );
+
+    expect(touching).toEqual([]);
+  });
+
+  it("keeps two-stack wagers clear of each other", () => {
+    const stacks = chipStacks(
+      fullTable(BIG_STAKE_CENTS, BIG_STAKE_CENTS, false),
+    );
+
+    const touching = stacks.filter((stack, index) =>
+      stacks.some(
+        (other, otherIndex) => otherIndex !== index && overlaps(stack, other),
+      ),
+    );
+
+    expect(touching).toEqual([]);
+  });
+
   it("keeps chip stacks clear of each other", () => {
     const stacks = chipStacks(fullTable());
 
@@ -542,8 +575,7 @@ describe("trayPose", () => {
 
     const overflowing = CHIP_DENOMINATIONS.filter(
       (denomination) =>
-        along(trayPose(denomination, MAX_CHIPS_PER_STACK - 1)) +
-          CHIP_THICKNESS >
+        along(trayPose(denomination, RACK_PLACES - 1)) + CHIP_THICKNESS >
         length + EPSILON,
     );
 

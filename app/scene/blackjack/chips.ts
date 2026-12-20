@@ -19,11 +19,22 @@ export const CHIP_TEXTURE_PATH = "/assets/chips/chips.ktx2";
 /** Between two stacks side by side. */
 export const CHIP_GAP = 0.05;
 
-/** A stack shows at most this many chips. The HUD shows the exact amount. */
-export const MAX_CHIPS_PER_STACK = 15;
+/**
+ * The most chips a stack draws, and what the meshes budget for one: the
+ * fewest chips of any amount under 30,000 credits. A bigger amount draws
+ * its largest chips up to this many, and the HUD carries the exact amount.
+ */
+export const MAX_CHIPS_PER_STACK = 20;
+/**
+ * The stacks a bet, a double or insurance stands in side by side. What
+ * they can't draw of it goes into the rack as it's paid.
+ */
+export const WAGER_STACKS = 2;
+/** The places a rack trough has past its float for chips of one value going in or out at once. */
+export const RACK_PLACES = 15;
 /** A purse column holds at most this many chips before another starts. */
 export const MAX_PURSE_COLUMN = 20;
-/** A purse shows at most this many chips. The HUD shows the exact balance. */
+/** A purse colours up when a round ends once it holds more than this many chips. */
 export const MAX_PURSE_CHIPS = 70;
 /**
  * A purse's top denomination is the largest it holds at least this many of.
@@ -35,13 +46,20 @@ export const PURSE_TOP_MIN = 12;
 export const PURSE_DENOMINATIONS = 4;
 /** The top denomination's columns. Each one below it takes one. */
 export const PURSE_TOP_COLUMNS = 3;
+/**
+ * A purse's column places, from the player's left: room for the starting
+ * purse's widest break. Between rounds a purse colours up to fit them.
+ */
+export const PURSE_SLOTS = PURSE_TOP_COLUMNS + PURSE_DENOMINATIONS - 1;
 
 const MAX_HANDS_PER_SEAT = Math.max(
   ...tableRulesSchema.shape.maxSplitHands.options.map((option) => option.value),
 );
-// Each hand has its bet, a double and a payout, and a seat has an insurance
-// stack. Twice that covers stacks still leaving while the next ones arrive.
-const STACKS_PER_SEAT = 2 * (MAX_HANDS_PER_SEAT * 3 + 1);
+// Each hand has its bet, a double and a payout, and a seat has insurance,
+// each wager in up to WAGER_STACKS. Twice that covers stacks still leaving
+// while the next ones arrive.
+const STACKS_PER_SEAT =
+  2 * (MAX_HANDS_PER_SEAT * (2 * WAGER_STACKS + 1) + WAGER_STACKS);
 // A purse changing holds its old chips and its new ones for a moment.
 const PURSES_PER_SEAT = 2;
 export const CHIP_CAPACITY =
@@ -50,15 +68,17 @@ export const CHIP_CAPACITY =
 
 /**
  * The chips for an amount, bottom to top: its whole credits broken largest
- * first, up to MAX_CHIPS_PER_STACK. A fraction of a credit draws no chip.
+ * first, the fewest chips that make it, up to `most`. A fraction of a
+ * credit draws no chip.
  */
 export function chipStack(
   amountCents: number,
+  most = MAX_CHIPS_PER_STACK,
 ): ReadonlyArray<ChipDenomination> {
   let credits = Math.floor(amountCents / CENTS_PER_CREDIT);
   const stack: Array<ChipDenomination> = [];
   for (const denomination of CHIP_DENOMINATIONS) {
-    while (credits >= denomination && stack.length < MAX_CHIPS_PER_STACK) {
+    while (credits >= denomination && stack.length < most) {
       stack.push(denomination);
       credits -= denomination;
     }

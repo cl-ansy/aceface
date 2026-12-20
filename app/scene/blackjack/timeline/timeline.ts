@@ -1,5 +1,6 @@
 import { applyClientEvent, publicView } from "@game/blackjack/project";
 import type { PublicView } from "@game/blackjack/project";
+import type { SeatNumber } from "@game/blackjack/rules";
 import type { ClientEvent } from "@game/blackjack/view";
 
 import type { TableMessage } from "@/connection/TableConnection";
@@ -7,9 +8,12 @@ import { CHIP_CAPACITY } from "@/scene/blackjack/chips";
 import { pieceOf, SHOE_POSE, tableLayout } from "@/scene/blackjack/layout";
 import type { Piece, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
 import { NO_JITTER } from "@/scene/blackjack/pose";
+import { startingPurses } from "@/scene/blackjack/purse";
+import type { Purse } from "@/scene/blackjack/purse";
 import type { Jitter, Pose } from "@/scene/blackjack/pose";
 import {
   choreograph,
+  layoutAfter,
   renamedKeys,
 } from "@/scene/blackjack/timeline/choreography";
 import type { Move } from "@/scene/blackjack/timeline/choreography";
@@ -196,6 +200,8 @@ export function createTimeline({
   let lastScheduled: Scheduled | null = null;
   let latest: PublicView | null = null;
   let displayedView: PublicView | null = null;
+  // Each seat's chips, as of the last event scheduled.
+  let purses: ReadonlyMap<SeatNumber, Purse> = new Map();
   const instantReasons = new Set<InstantReason>();
 
   function notify(landed: ReadonlyArray<QueuedEvent> = []): void {
@@ -272,7 +278,8 @@ export function createTimeline({
     byKey.clear();
     queue.length = 0;
     lastScheduled = null;
-    for (const [key, { pose, layer }] of tableLayout(view)) {
+    purses = startingPurses(view);
+    for (const [key, { pose, layer }] of tableLayout(view, purses)) {
       allocate(
         pieceOf(key),
         key,
@@ -416,11 +423,10 @@ export function createTimeline({
   function schedule(event: ClientEvent, view: PublicView, now: number): void {
     const start = startOf(event, now);
     renameKeys(event);
-    const { moves, holdMs } = choreograph(
-      event,
-      restingTargets(),
-      tableLayout(view),
-    );
+    const current = restingTargets();
+    const after = layoutAfter(event, current, view, purses);
+    purses = after.purses;
+    const { moves, holdMs } = choreograph(event, current, after.layout);
     let end = start + holdMs;
     for (const move of moves) {
       end = Math.max(end, play(move, event, start));

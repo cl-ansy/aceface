@@ -12,12 +12,14 @@ import {
   CHIP_THICKNESS,
   chipLayerIndex,
   chipStack,
+  MAX_CHIPS_PER_STACK,
+  WAGER_STACKS,
   MAX_PURSE_COLUMN,
-  PURSE_DENOMINATIONS,
-  PURSE_TOP_COLUMNS,
-  purseRuns,
+  PURSE_SLOTS,
 } from "@/scene/blackjack/chips";
 import type { ChipDenomination } from "@/scene/blackjack/chips";
+import { startingPurse } from "@/scene/blackjack/purse";
+import type { Purse } from "@/scene/blackjack/purse";
 import {
   FACE_DOWN_ROLL,
   FACE_UP_ROLL,
@@ -81,17 +83,10 @@ const CHIP_REST_Y = TABLE.feltY + FELT_CLEARANCE;
 const BET_LOCAL_Z = CARD_LENGTH / 2 + CHIP_DIAMETER / 2 + CHIP_GAP;
 /** A doubled hand's second stack, beside its first on the right. */
 const DOUBLE_LOCAL_X = CHIP_DIAMETER + CHIP_GAP;
-/** A payout lands beside the bet on the left. */
+/** A payout lands beside the bet on the left, and a bet's second stack stands there. */
 export const PAYOUT_LOCAL_X = -(CHIP_DIAMETER + CHIP_GAP);
 /** Between two of a purse's columns. */
 const PURSE_COLUMN_GAP = 0.02;
-/**
- * A purse's column slots, from the player's left. The top denomination takes
- * the first PURSE_TOP_COLUMNS, filling outward from the last, and each value
- * below it the slot as many past that as it is values below. Columns move
- * only when the top changes, which re-breaks the whole purse anyway.
- */
-const PURSE_SLOTS = PURSE_TOP_COLUMNS + PURSE_DENOMINATIONS - 1;
 /** Standing on edge across a trough, faces toward the dealer and the players. */
 const ON_EDGE_ROLL = -Math.PI / 2;
 const ACROSS_TROUGH_YAW = -Math.PI / 2;
@@ -467,17 +462,26 @@ export function cardLayout(
   return targets;
 }
 
+/**
+ * A wager's chips, in up to WAGER_STACKS stacks of MAX_CHIPS_PER_STACK
+ * from `base`, each further one `besideX` along from the last.
+ */
 function addStack(
   targets: Map<ChipKey, PieceTarget>,
   base: Pose,
   amountCents: number,
   key: (index: number) => ChipKey,
+  besideX: number,
   firstIndex = 0,
 ): number {
-  const chips = chipStack(amountCents);
+  const chips = chipStack(amountCents, WAGER_STACKS * MAX_CHIPS_PER_STACK);
   chips.forEach((denomination, index) => {
+    const stack = Math.floor(index / MAX_CHIPS_PER_STACK);
     targets.set(key(firstIndex + index), {
-      pose: stackPose(base, index),
+      pose: stackPose(
+        besidePose(base, stack * besideX),
+        index % MAX_CHIPS_PER_STACK,
+      ),
       layer: chipLayerIndex(denomination),
     });
   });
@@ -485,57 +489,50 @@ function addStack(
 }
 
 /**
- * A seat's balance as columns of chips in a row across its purse, largest
- * denomination on the player's left, each column up to MAX_PURSE_COLUMN.
+ * A seat's purse as columns of chips in a row across it, each value's
+ * columns in its place, each column up to MAX_PURSE_COLUMN.
  */
 function addPurse(
   targets: Map<ChipKey, PieceTarget>,
   seat: SeatNumber,
-  balanceCents: number,
+  purse: Purse,
 ): void {
-  const runs = purseRuns(balanceCents);
-  const topLayer = chipLayerIndex(runs[0]?.denomination ?? 1);
-  const columns = runs.flatMap(({ denomination, chips }) =>
-    Array.from({ length: Math.ceil(chips / MAX_PURSE_COLUMN) }, (_, column) => {
-      const belowTop = chipLayerIndex(denomination) - topLayer;
-      return {
-        denomination,
-        slot:
-          belowTop === 0
-            ? PURSE_TOP_COLUMNS - 1 - column
-            : PURSE_TOP_COLUMNS - 1 + belowTop,
-        first: column * MAX_PURSE_COLUMN,
-        chips: Math.min(MAX_PURSE_COLUMN, chips - column * MAX_PURSE_COLUMN),
-      };
-    }),
-  );
   const pitch = CHIP_DIAMETER + PURSE_COLUMN_GAP;
   const frame = purseFrame(seat);
   const middle = (PURSE_SLOTS - 1) / 2;
-  columns.forEach(({ denomination, slot, first, chips }) => {
-    const base = inFrame(frame, (slot - middle) * pitch, 0);
-    for (let height = 0; height < chips; height++) {
-      targets.set(purseChipKey(seat, denomination, first + height), {
-        pose: stackPose(base, height),
+  for (const { denomination, chips } of purse.runs) {
+    const place = purse.places.get(denomination);
+    if (place === undefined) {
+      throw new Error(
+        `Seat ${seat}'s purse has no place for its ${denomination}s`,
+      );
+    }
+    for (let index = 0; index < chips; index++) {
+      const slot = place - Math.floor(index / MAX_PURSE_COLUMN);
+      const base = inFrame(frame, (slot - middle) * pitch, 0);
+      targets.set(purseChipKey(seat, denomination, index), {
+        pose: stackPose(base, index % MAX_PURSE_COLUMN),
         layer: chipLayerIndex(denomination),
       });
     }
-  });
+  }
 }
 
 /**
- * Where every chip on the felt rests for this view: each seat's balance as
- * its purse, its bet while betting, then a stack per unsettled hand (two if
- * it doubled) and each taken insurance until it settles.
+ * Where every chip on the felt rests for this view: each seat's purse, its
+ * bet while betting, then a stack per unsettled hand (two if it doubled) and
+ * each taken insurance until it settles. A seat missing from `purses` shows
+ * its balance's starting purse.
  */
 export function chipLayout(
   view: PublicView,
+  purses: ReadonlyMap<SeatNumber, Purse> = new Map(),
 ): ReadonlyMap<ChipKey, PieceTarget> {
   const targets = new Map<ChipKey, PieceTarget>();
   for (const seat of SEAT_NUMBERS) {
     const balanceCents = view.seats[seat]?.balanceCents;
     if (balanceCents !== undefined) {
-      addPurse(targets, seat, balanceCents);
+      addPurse(targets, seat, purses.get(seat) ?? startingPurse(balanceCents));
     }
   }
   if (view.round === null) {
@@ -547,6 +544,7 @@ export function chipLayout(
           inFrame(seatFrame(seat), 0, BET_LOCAL_Z),
           betCents,
           (index) => stackChipKey(seat, 0, index),
+          PAYOUT_LOCAL_X,
         );
       }
     }
@@ -568,6 +566,7 @@ export function chipLayout(
         inFrame(frame, spotX, BET_LOCAL_Z),
         stakeCents,
         key,
+        PAYOUT_LOCAL_X,
       );
       if (hand.doubled) {
         addStack(
@@ -575,6 +574,7 @@ export function chipLayout(
           inFrame(frame, spotX + DOUBLE_LOCAL_X, BET_LOCAL_Z),
           stakeCents,
           key,
+          DOUBLE_LOCAL_X,
           next,
         );
       }
@@ -591,6 +591,7 @@ export function chipLayout(
         inFrame(seatFrame(offer.seat), 0, TABLE.insuranceLocalZ),
         offer.amountCents,
         (index) => insuranceChipKey(offer.seat, index),
+        PAYOUT_LOCAL_X,
       );
     }
   }
@@ -638,12 +639,13 @@ export function handAnchors(view: PublicView): ReadonlyMap<AnchorKey, Anchor> {
   return anchors;
 }
 
-/** Every card and chip on the table for this view. */
+/** Every card and chip on the table for this view, with these purses. */
 export function tableLayout(
   view: PublicView,
+  purses: ReadonlyMap<SeatNumber, Purse> = new Map(),
 ): ReadonlyMap<PieceKey, PieceTarget> {
   return new Map<PieceKey, PieceTarget>([
     ...cardLayout(view),
-    ...chipLayout(view),
+    ...chipLayout(view, purses),
   ]);
 }
