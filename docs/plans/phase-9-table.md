@@ -115,7 +115,7 @@ Split hands go sideways, and the pack's boxes sit too close for neighbours to sp
 
 ### Commit 7: Docs
 
-- `AGENTS.md`'s models section covers the built table, the toggle, the shape constants and the spread boxes, and the roadmap checks off phase 9.
+- `AGENTS.md`'s models section covers the built table, the toggle, the shape constants and the spread boxes, and the PR closes #12.
 - Verify: `pnpm verify` passes.
 
 ## Decisions

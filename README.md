@@ -16,7 +16,7 @@ CI (`.github/workflows/ci.yml`) runs `pnpm run verify` and `pnpm run build` on e
 
 ## Roadmap
 
-See [docs/ROADMAP.md](docs/ROADMAP.md), and [docs/BACKLOG.md](docs/BACKLOG.md) for ideas not yet scheduled.
+Work is tracked in [GitHub issues](https://github.com/cl-ansy/aceface/issues), with status on the [AceFace project board](https://github.com/cl-ansy/aceface/projects). An [initiative](https://github.com/cl-ansy/aceface/issues?q=is%3Aissue%20label%3Ainitiative) is a run of numbered phases, which are its sub-issues. Implementation plans live in [docs/plans/](docs/plans/).
 
 ## Theme
 

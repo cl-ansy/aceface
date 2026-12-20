@@ -130,7 +130,7 @@ Every `aceface-assets` commit's Verify includes `pnpm test`.
 - `README.md`: the name, and the domain if it changed.
 - `docs/rules.md`: section 11's Money line drops "called credits until it has a name" for the name, and section 12's bet limits row names the currency.
 - `aceface-assets` `README.md` and `AGENTS.md`: the brand build, its sources and the `brand` export part.
-- `docs/ROADMAP.md`: check the phase 10 box. In Across phases, check "Play money only" if commit 2 covered all of it.
+- The PR body says `Closes #13`.
 - Verify: `pnpm verify`, and `grep -rn "formatCredits" AGENTS.md README.md docs/rules.md app` finds nothing.
 
 ## Decisions
@@ -165,4 +165,4 @@ The roadmap's phase 10 section shrinks to one box when this plan lands. This map
 - `pnpm verify` passes with the brand, currency and rejection text tests.
 - In `pnpm dev`, every amount shows the symbol, empty seats show Sit at their boxes, and the account menu and connection line work at 390x844 and 1440x900.
 - The tab shows the new favicon, the corner panel the logo, a face-down card the new back, and the felt the logo, the right way round.
-- The phase 10 box in `docs/ROADMAP.md` is checked, and `AGENTS.md` names the brand and describes `Amount`.
+- The PR closes #13, and `AGENTS.md` names the brand and describes `Amount`.
