@@ -14,7 +14,8 @@
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "verify": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:sim": "SIM=1 vitest run"
   },
   "dependencies": {
     "@fontsource-variable/outfit": "^5.3.1",
