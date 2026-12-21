@@ -378,7 +378,10 @@ export function rackCrowding(
       if (!isLyingFlat(track.from)) {
         visit.push({ label, spot: spotOf(track.from), atMs: track.start });
       }
-      if (!isLyingFlat(end) && move.kind === "leave") {
+      if (
+        !isLyingFlat(end) &&
+        (move.kind === "leave" || move.kind === "pass")
+      ) {
         visit.push({ label, spot: spotOf(end), atMs: trackEnd(track) });
       }
       return visit;
