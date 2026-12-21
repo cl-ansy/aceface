@@ -1,18 +1,26 @@
+import { atom } from "jotai";
+import type { Store } from "jotai";
+
 export const THEMES = ["game-night", "soft-brutal"] as const;
 export type Theme = (typeof THEMES)[number];
 
-/** The theme the app ships with. The other one shows only through THEME_PARAM in dev. */
+/** The theme the app ships with. The dev panel and the style guide switch to the other one. */
 export const DEFAULT_THEME: Theme = "soft-brutal";
 
-/** `?theme=game-night` picks a theme in dev builds. */
-export const THEME_PARAM = "theme";
+export const themeAtom = atom<Theme>(DEFAULT_THEME);
 
 export function isTheme(value: string | null): value is Theme {
   return THEMES.some((theme) => theme === value);
 }
 
-/** The theme for a page's query string: the named one in dev, the default otherwise. */
-export function themeFor(search: string, isDev: boolean): Theme {
-  const requested = new URLSearchParams(search).get(THEME_PARAM);
-  return isDev && isTheme(requested) ? requested : DEFAULT_THEME;
+/** Keeps the element's `data-theme` on `themeAtom`. */
+export function bindTheme(
+  store: Store,
+  element: { readonly dataset: Record<string, string | undefined> },
+): () => void {
+  const applyTheme = () => {
+    element.dataset.theme = store.get(themeAtom);
+  };
+  applyTheme();
+  return store.sub(themeAtom, applyTheme);
 }

@@ -13,7 +13,7 @@ import { atomStore } from "@/state/store";
 import Blackjack from "@/scene/blackjack/Blackjack";
 import { bindMotionPreferences } from "@/scene/blackjack/timeline/motionPreferences";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
-import { themeFor } from "@/styles/theme";
+import { bindTheme } from "@/styles/theme";
 import { REPLAY_PARAM, STYLE_GUIDE_PARAM } from "@/dev/devParams";
 
 const ROOT_ELEMENT_ID = "root";
@@ -23,10 +23,7 @@ if (!rootElement) {
   throw new Error(`Missing #${ROOT_ELEMENT_ID} element`);
 }
 
-document.documentElement.dataset.theme = themeFor(
-  window.location.search,
-  import.meta.env.DEV,
-);
+bindTheme(atomStore, document.documentElement);
 
 const timeline = createTimeline({ onWake: () => invalidate() });
 if (

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { useAtom } from "jotai";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -30,8 +31,7 @@ import { Progress } from "@/components/ui/Progress";
 import { Switch } from "@/components/ui/Switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { contrastRatio, CONTRAST_PAIRS } from "@/styles/contrast";
-import { isTheme, THEMES } from "@/styles/theme";
-import type { Theme } from "@/styles/theme";
+import { isTheme, themeAtom, THEMES } from "@/styles/theme";
 import { formatCredits } from "@/lib/currency";
 
 const SAMPLE_BALANCE_CENTS = 100_000;
@@ -51,14 +51,6 @@ const signInSchema = z.object({
     ),
 });
 type SignIn = z.infer<typeof signInSchema>;
-
-function currentTheme(): Theme {
-  const theme = document.documentElement.dataset.theme ?? null;
-  if (!isTheme(theme)) {
-    throw new Error(`Unknown theme ${theme}`);
-  }
-  return theme;
-}
 
 function themeColor(name: string): string {
   return getComputedStyle(document.documentElement)
@@ -154,12 +146,11 @@ function SignInForm() {
 
 /** Every component in each variant and state, over the live table, for checking the themes by eye. */
 export default function StyleGuide() {
-  const [theme, setTheme] = useState(currentTheme);
+  const [theme, setTheme] = useAtom(themeAtom);
   const [switchOn, setSwitchOn] = useState(true);
 
   function pickTheme(next: string) {
     if (isTheme(next)) {
-      document.documentElement.dataset.theme = next;
       setTheme(next);
     }
   }

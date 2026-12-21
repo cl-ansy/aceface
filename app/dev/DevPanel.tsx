@@ -1,33 +1,32 @@
 import { useState } from "react";
+import { useAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
 import { Label } from "@/components/ui/Label";
 import { Switch } from "@/components/ui/Switch";
 import {
   DEV_ROUTES,
-  DEV_TOGGLES,
   forBuild,
   isRouteActive,
-  isToggleOn,
   routeSearch,
-  toggleSearch,
 } from "@/dev/devParams";
+import { statsAtom } from "@/scene/dev/statsAtom";
+import { DEFAULT_THEME, themeAtom } from "@/styles/theme";
+import type { Theme } from "@/styles/theme";
 
 const ROUTES = forBuild(DEV_ROUTES, import.meta.env.DEV);
-const TOGGLES = forBuild(DEV_TOGGLES, import.meta.env.DEV);
+const GAME_NIGHT: Theme = "game-night";
 
-/** Every switch reloads the page, so the panel remembers being open for the tab's session. */
+/** A dev page link reloads the page, so the panel remembers being open for the tab's session. */
 const OPEN_KEY = "aceface.devPanelOpen";
 
-function go(search: string): void {
-  window.location.assign(`${window.location.pathname}${search}`);
-}
-
-/** Links to the dev pages and switches for the dev flags that work in this build, in the bottom-left corner. */
+/** Links to the dev pages that work in this build and switches for the dev flags, in the bottom-left corner. */
 export default function DevPanel() {
   const [open, setOpen] = useState(
     () => window.sessionStorage.getItem(OPEN_KEY) === "true",
   );
+  const [statsOn, setStatsOn] = useAtom(statsAtom);
+  const [theme, setTheme] = useAtom(themeAtom);
   const search = window.location.search;
 
   function setPanelOpen(next: boolean) {
@@ -70,7 +69,7 @@ export default function DevPanel() {
             return (
               <a
                 key={route.label}
-                href={`${window.location.pathname}${routeSearch(search, route)}`}
+                href={`${window.location.pathname}${routeSearch(route)}`}
                 aria-current={active ? "page" : undefined}
                 className="aria-[current=page]:text-accent
                   focus-visible:focus-ring rounded-control underline
@@ -84,19 +83,22 @@ export default function DevPanel() {
         </nav>
       )}
       <div className="flex flex-col gap-2">
-        {TOGGLES.map((toggle) => {
-          const id = `dev-toggle-${toggle.param}`;
-          return (
-            <div key={toggle.label} className="flex items-center gap-2">
-              <Switch
-                id={id}
-                checked={isToggleOn(search, toggle)}
-                onCheckedChange={(on) => go(toggleSearch(search, toggle, on))}
-              />
-              <Label htmlFor={id}>{toggle.label}</Label>
-            </div>
-          );
-        })}
+        <div className="flex items-center gap-2">
+          <Switch
+            id="dev-toggle-stats"
+            checked={statsOn}
+            onCheckedChange={setStatsOn}
+          />
+          <Label htmlFor="dev-toggle-stats">Stats</Label>
+        </div>
+        <div className="flex items-center gap-2">
+          <Switch
+            id="dev-toggle-theme"
+            checked={theme === GAME_NIGHT}
+            onCheckedChange={(on) => setTheme(on ? GAME_NIGHT : DEFAULT_THEME)}
+          />
+          <Label htmlFor="dev-toggle-theme">Game night theme</Label>
+        </div>
       </div>
     </div>
   );
