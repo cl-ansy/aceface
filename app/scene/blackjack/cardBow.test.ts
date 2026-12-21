@@ -3,8 +3,12 @@ import { describe, expect, it } from "vitest";
 import { publicView } from "@aceface/engine/blackjack";
 
 import { cardBow } from "@/scene/blackjack/cardBow";
-import { cardLayout, SHOE_POSE } from "@/scene/blackjack/layout";
-import { FACE_DOWN_ROLL, FACE_UP_ROLL } from "@/scene/blackjack/pose";
+import { cardLayout, FACE_DOWN_BOW, SHOE_POSE } from "@/scene/blackjack/layout";
+import {
+  FACE_DOWN_ROLL,
+  FACE_UP_ROLL,
+  isFaceDown,
+} from "@/scene/blackjack/pose";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { DRAWN_POSE } from "@/scene/blackjack/timeline/choreography";
 
@@ -17,8 +21,12 @@ describe("cardBow", () => {
     expect(cardBow(SHOE_POSE)).toBeCloseTo(0);
   });
 
-  it("bows a drawn card lying face down", () => {
-    expect(cardBow(DRAWN_POSE)).toBe(1);
+  it("bows a card lying face up whole", () => {
+    expect(cardBow({ ...DRAWN_POSE, roll: FACE_UP_ROLL })).toBe(1);
+  });
+
+  it("keeps a card lying face down nearly flat", () => {
+    expect(cardBow(DRAWN_POSE)).toBe(FACE_DOWN_BOW);
   });
 
   it("flattens a card standing on its edge as it turns", () => {
@@ -27,13 +35,13 @@ describe("cardBow", () => {
     ).toBeCloseTo(0);
   });
 
-  it("bows every card resting in a hand, however it tilts", () => {
+  it("bows every face-up card resting in a hand, however it tilts", () => {
     const table = messageTable([SEAT], [...FIVE_CARD_SHOE]);
     table.bet();
     table.act({ type: "hit" });
     const hit = table.act({ type: "hit" });
     const cards = [...cardLayout(publicView(hit.view)).entries()].filter(
-      ([key]) => key !== "shoe",
+      ([key, { pose }]) => key !== "shoe" && !isFaceDown(pose),
     );
 
     expect(cards.map(([, { pose }]) => cardBow(pose))).toEqual(

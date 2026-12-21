@@ -85,8 +85,16 @@ const FELT_CLEARANCE = 0.004;
 const CARD_GAP = 0.001;
 /** Half the bowed card's height: its long edges below its centre face up, its middle face down. */
 const CARD_HALF_HEIGHT = (CARD_THICKNESS + CARD_BOW) / 2;
-/** A card's centre, its bowed shape a gap clear of the felt either way up. */
+/** A face-up card's centre, its bowed shape a gap clear of the felt. */
 export const CARD_REST_Y = TABLE.feltY + CARD_HALF_HEIGHT + CARD_GAP;
+/**
+ * The share of the model's bow a face-down card keeps: it lies nearly flat
+ * until a dealer's flip bends it face up.
+ */
+export const FACE_DOWN_BOW = 0.25;
+/** A face-down card's centre, its flatter shape a gap clear of the felt. */
+export const FACE_DOWN_REST_Y =
+  TABLE.feltY + (CARD_THICKNESS + FACE_DOWN_BOW * CARD_BOW) / 2 + CARD_GAP;
 
 const CHIP_REST_Y = TABLE.feltY + FELT_CLEARANCE;
 /** A hand's bet sits nearer the player than its cards, a gap clear of them. */
@@ -354,17 +362,17 @@ const SECTION_SAMPLES = 16;
 /** The furthest a fanned card turns, its free edge down, looking for its rest. */
 export const MAX_CARD_TILT = 0.5;
 const TILT_SEARCH_STEPS = 40;
-/** A card's centre over the felt when it lies flat on it. */
+/** A face-up card's centre over the felt when it lies flat on it. */
 const FLAT_HEIGHT = CARD_HALF_HEIGHT + CARD_GAP;
 
 /**
  * A bowed card's surface over its centre at `x` across it: arched face up,
- * cupped face down.
+ * cupped a little face down.
  */
 export function bowOffset(card: ClientCard, x: number): number {
   const across = (2 * x) / CARD_WIDTH;
   const arch = CARD_BOW * (1 - across * across) - CARD_BOW / 2;
-  return card === HIDDEN_CARD ? -arch : arch;
+  return card === HIDDEN_CARD ? -arch * FACE_DOWN_BOW : arch;
 }
 
 /**
@@ -489,7 +497,17 @@ export function cardRests(
     const below = lying[index - 1];
     lying.push(
       below === undefined
-        ? { card, centre: { x: 0, y: FLAT_HEIGHT }, tilt: 0 }
+        ? {
+            card,
+            centre: {
+              x: 0,
+              y:
+                card === HIDDEN_CARD
+                  ? FACE_DOWN_REST_Y - TABLE.feltY
+                  : FLAT_HEIGHT,
+            },
+            tilt: 0,
+          }
         : restOn(below, card, below.centre.x + fanX),
     );
   });
