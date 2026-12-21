@@ -9,10 +9,13 @@ import { runScenario, startTable } from "@aceface/engine/blackjack/testing";
 import type { Scenario, ScenarioCase } from "@aceface/engine/blackjack/testing";
 
 import type {
+  DebtListener,
   TableConnection,
   TableListener,
   TableMessage,
 } from "@/connection/TableConnection";
+
+const NO_DEBT_CENTS = 0;
 
 export type ReplayStep = {
   readonly view: TableView;
@@ -25,7 +28,10 @@ export type Replay = {
   readonly steps: ReadonlyArray<ReplayStep>;
 };
 
-/** Steps through a replay as if a host were sending it. Player actions do nothing. */
+/**
+ * Steps through a replay as if a host were sending it. Player actions do
+ * nothing, a marker included, and the debt stays at none.
+ */
 export type ReplayTable = TableConnection & {
   /** Sends the next step. False once there is none. */
   step(): boolean;
@@ -69,6 +75,7 @@ export function buildReplay(scenario: Scenario, variant: string): Replay {
 
 export function createReplayTable(replay: Replay): ReplayTable {
   const listeners = new Set<TableListener>();
+  const debtListeners = new Set<DebtListener>();
   let position = 0;
   let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -115,14 +122,20 @@ export function createReplayTable(replay: Replay): ReplayTable {
     },
     takeMarker: () => undefined,
     subscribeDebt(listener) {
+      debtListeners.add(listener);
       queueMicrotask(() => {
-        listener(0);
+        if (debtListeners.has(listener)) {
+          listener(NO_DEBT_CENTS);
+        }
       });
-      return () => undefined;
+      return () => {
+        debtListeners.delete(listener);
+      };
     },
     close() {
       pause();
       listeners.clear();
+      debtListeners.clear();
     },
     step,
     play(stepMs) {
