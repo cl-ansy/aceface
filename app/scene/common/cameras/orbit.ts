@@ -1,7 +1,6 @@
 import { MathUtils, Spherical, Vector3 } from "three";
 
-import { TABLE_HEIGHT } from "@/lib/constants";
-import { CUP_HOLDERS, RAIL_CENTRE } from "@/lib/table";
+import { TABLE } from "@/lib/table";
 import type { TablePoint } from "@/lib/table";
 
 /**
@@ -10,9 +9,9 @@ import type { TablePoint } from "@/lib/table";
  * the dealer.
  */
 export const ORBIT_TARGET = {
-  x: RAIL_CENTRE.x,
-  y: TABLE_HEIGHT,
-  z: RAIL_CENTRE.z,
+  x: TABLE.railCentre.x,
+  y: TABLE.feltY,
+  z: TABLE.railCentre.z,
 } as const;
 
 /**
@@ -46,7 +45,7 @@ export const DEFAULT_AZIMUTH = 0;
 
 /** The angle of a point round the rail centre, as camera-controls measures azimuth. */
 export function railAzimuth(point: TablePoint): number {
-  return Math.atan2(point.x - RAIL_CENTRE.x, point.z - RAIL_CENTRE.z);
+  return Math.atan2(point.x - TABLE.railCentre.x, point.z - TABLE.railCentre.z);
 }
 
 export const AZIMUTH_MARGIN = MathUtils.degToRad(10);
@@ -54,7 +53,7 @@ export const AZIMUTH_MARGIN = MathUtils.degToRad(10);
 /** How far either way the camera swings: just past the outer seats, short of the dealer's side. */
 export const AZIMUTH_LIMIT =
   Math.max(
-    ...CUP_HOLDERS.map((cupHolder) => Math.abs(railAzimuth(cupHolder))),
+    ...TABLE.cupHolders.map((cupHolder) => Math.abs(railAzimuth(cupHolder))),
   ) + AZIMUTH_MARGIN;
 
 export type OrbitPose = {

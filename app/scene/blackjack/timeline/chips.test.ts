@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyClientEvent, publicView } from "@game/blackjack/project";
+import { publicView } from "@game/blackjack/project";
 import type { Hand } from "@game/blackjack/state";
 import type { ClientEvent } from "@game/blackjack/view";
 
@@ -10,10 +10,10 @@ import {
   chipLayerIndex,
   chipStack,
 } from "@/scene/blackjack/chips";
-import { TABLE_HEIGHT } from "@/lib/constants";
-import { chipLayout, tableLayout, trayPose } from "@/scene/blackjack/layout";
+import { TABLE } from "@/lib/table";
+import { chipLayout, trayPose } from "@/scene/blackjack/layout";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
-import { messageTable } from "@/scene/blackjack/timeline/testing";
+import { layoutSteps, messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import type {
   InstanceFrame,
@@ -214,7 +214,7 @@ describe("chips through the timeline", () => {
     );
   });
 
-  it("brings a bet's chips in from the purse before the deal", () => {
+  it("brings a bet's chips in before the deal", () => {
     const table = messageTable([SEAT], TEN_SIX_SHOE);
     const timeline = createTimeline({ onWake: () => undefined });
     timeline.receive(table.snapshot(), 0);
@@ -319,27 +319,24 @@ describe("the purse through the timeline", () => {
 /** What a surrender sends into the rack, less what comes out of it. */
 function creditsIntoRack(betCents: number): number {
   const table = messageTable([SEAT], SURRENDER_SHOE);
-  let before = publicView(
+  const before = publicView(
     table.act({ type: "bet", amountCents: betCents }).view,
   );
   const surrender = table.act({ type: "surrender" });
   const events = surrender.kind === "update" ? surrender.events : [];
   let credits = 0;
-  for (const event of events) {
-    const after = applyClientEvent(before, event);
-    const current = tableLayout(before);
-    const { moves } = choreograph(event, current, tableLayout(after));
+  for (const { event, current, next } of layoutSteps(before, events)) {
+    const { moves } = choreograph(event, current, next);
     for (const move of moves.filter(({ piece }) => piece === "chip")) {
       const from =
         move.kind === "pass" ? move.from : current.get(move.key)?.pose;
       const to = from && move.path(from).at(-1)?.to;
       if (move.kind === "pass") {
         credits -= chipDenomination(move.layer);
-      } else if (move.kind === "leave" && to && to.y < TABLE_HEIGHT) {
+      } else if (move.kind === "leave" && to && to.y < TABLE.feltY) {
         credits += chipDenomination(move.layer);
       }
     }
-    before = after;
   }
   return credits;
 }
@@ -361,13 +358,12 @@ function stepTo(
   update: TableMessage,
   type: ClientEvent["type"],
 ) {
-  let view = publicView(before.view);
-  for (const event of update.kind === "update" ? update.events : []) {
-    const after = applyClientEvent(view, event);
-    if (event.type === type) {
-      return { event, current: tableLayout(view), next: tableLayout(after) };
-    }
-    view = after;
+  const step = layoutSteps(
+    publicView(before.view),
+    update.kind === "update" ? update.events : [],
+  ).find(({ event }) => event.type === type);
+  if (step !== undefined) {
+    return step;
   }
   throw new Error(`The update has no ${type}`);
 }
@@ -407,7 +403,7 @@ describe("insurance against a dealer blackjack", () => {
 
     const { moves } = choreograph(event, current, next);
     const purse = moves.filter(
-      (move) => "key" in move && move.key.startsWith("purse:"),
+      (move) => move.kind === "enter" && move.key.startsWith("purse:"),
     );
     expect(Math.min(...purse.map(({ delayMs }) => delayMs))).toBeGreaterThan(0);
   });

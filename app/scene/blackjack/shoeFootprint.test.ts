@@ -8,8 +8,7 @@ import type { SeatNumber } from "@game/blackjack/rules";
 import type { Hand } from "@game/blackjack/state";
 import type { HandView } from "@game/blackjack/view";
 
-import { TABLE_HEIGHT } from "@/lib/constants";
-import { CHIP_RACK } from "@/lib/table";
+import { TABLE } from "@/lib/table";
 import { CHIP_DIAMETER } from "@/scene/blackjack/chips";
 import { cardLayout, chipLayout, SHOE_POSE } from "@/scene/blackjack/layout";
 import { FACE_DOWN_ROLL, NO_JITTER } from "@/scene/blackjack/pose";
@@ -24,12 +23,10 @@ import {
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
 
-/** The table's straight edge on the dealer's side (docs/plans/phase-9-table.md). */
-const DEALER_EDGE_Z = -6.296;
 const SIX_DECKS = 312;
-const [firstTrough = 0, secondTrough = 0] = CHIP_RACK.troughXs;
+const [firstTrough = 0, secondTrough = 0] = TABLE.chipRack.troughXs;
 const RACK_SIDE_X =
-  Math.max(...CHIP_RACK.troughXs) + (secondTrough - firstTrough) / 2;
+  Math.max(...TABLE.chipRack.troughXs) + (secondTrough - firstTrough) / 2;
 const SIGNS = [-1, 1] as const;
 // Seven first cards, then the dealer's 7 up, so the deal needs no peek.
 const SEVEN_SEAT_SHOE: Hand = ["H2", "H3", "H4", "H5", "H6", "S2", "S3", "D7"];
@@ -228,13 +225,13 @@ function chipCorners(pose: Pose): ReadonlyArray<Point> {
 describe("a full shoe", () => {
   it("stays inside the dealer's edge", () => {
     expect(Math.min(...shoeCorners().map(({ z }) => z))).toBeGreaterThan(
-      DEALER_EDGE_Z,
+      TABLE.dealerEdgeZ,
     );
   });
 
   it("stays clear of the chip rack", () => {
     const rack = SIGNS.flatMap((x) =>
-      [CHIP_RACK.dealerEndZ, CHIP_RACK.playerEndZ].map((z) => ({
+      [TABLE.chipRack.dealerEndZ, TABLE.chipRack.playerEndZ].map((z) => ({
         x: x * RACK_SIDE_X,
         z,
       })),
@@ -269,7 +266,7 @@ describe("a full shoe", () => {
 
   it("stays above the felt", () => {
     expect(Math.min(...shoeCorners().map(({ y }) => y))).toBeGreaterThanOrEqual(
-      TABLE_HEIGHT,
+      TABLE.feltY,
     );
   });
 });
@@ -288,7 +285,7 @@ describe("a deal", () => {
       )
       .reduce((low, y) => Math.min(low, y), Infinity);
 
-    expect(lowest).toBeGreaterThanOrEqual(TABLE_HEIGHT);
+    expect(lowest).toBeGreaterThanOrEqual(TABLE.feltY);
   });
 
   it("never pushes a card back into the shoe while it leans", () => {

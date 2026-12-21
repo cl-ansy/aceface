@@ -1,7 +1,6 @@
+import type { ChipDenomination } from "@/lib/chips";
 import { CENTS_PER_CREDIT } from "@game/blackjack/rules";
 import type { TableRules } from "@game/blackjack/rules";
-
-import type { ChipDenomination } from "@/scene/blackjack/chips";
 
 /** The chips in the bet you're building, in the order you added them. */
 export type BetChips = ReadonlyArray<ChipDenomination>;
@@ -9,7 +8,7 @@ export type BetChips = ReadonlyArray<ChipDenomination>;
 type Limits = Pick<TableRules, "minBetCents" | "maxBetCents">;
 
 /** The most you can bet: your balance in whole credits, or the table's maximum if it has one and it's lower. */
-function ceilingCents(rules: Limits, balanceCents: number): number {
+export function ceilingCents(rules: Limits, balanceCents: number): number {
   const wholeBalance =
     Math.floor(balanceCents / CENTS_PER_CREDIT) * CENTS_PER_CREDIT;
   return rules.maxBetCents === null
@@ -62,6 +61,21 @@ export function fitChips(
     fitted = fitted.slice(0, -1);
   }
   return fitted;
+}
+
+/**
+ * The chips to hold on to: fitted to your balance while you're placing a
+ * bet, so a chip you saw taken off never comes back once the balance
+ * recovers. Whole otherwise, since a round's stake is off the balance, as
+ * is a bet still landing.
+ */
+export function keptChips(
+  chips: BetChips,
+  rules: Limits,
+  balanceCents: number,
+  placingBet: boolean,
+): BetChips {
+  return placingBet ? fitChips(chips, rules, balanceCents) : chips;
 }
 
 /**

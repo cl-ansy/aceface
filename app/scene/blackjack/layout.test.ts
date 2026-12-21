@@ -9,13 +9,12 @@ import type { CardName } from "@game/cards";
 
 import { Vector3 } from "three";
 
-import { TABLE_HEIGHT } from "@/lib/constants";
-import { BETTING_BOXES, CHIP_RACK, RAIL_CENTRE } from "@/lib/table";
+import { CHIP_DENOMINATIONS } from "@/lib/chips";
+import { TABLE } from "@/lib/table";
 import {
-  CHIP_DENOMINATIONS,
   CHIP_DIAMETER,
   CHIP_THICKNESS,
-  MAX_CHIPS_PER_STACK,
+  RACK_PLACES,
   MAX_PURSE_COLUMN,
 } from "@/scene/blackjack/chips";
 import type { CardKey, PieceTarget } from "@/scene/blackjack/layout";
@@ -137,10 +136,12 @@ function chipStacks(view: PublicView): ReadonlyArray<Rect> {
  * Every seat with a five-card hand, doubled and insured: each kind of stack
  * at once beside every seat's cards.
  */
-// 30 fifties in two columns, then a 25, two 10s, a 5 and four 1s: six
-// columns, as wide as a purse gets under MAX_PURSE_CHIPS.
-const WIDEST_PURSE_CENTS = 155_400;
+// 59 thousands in three columns, then a 500, four 100s and a 50: six
+// columns, as wide as a purse gets.
+const WIDEST_PURSE_CENTS = 5_995_000;
 const THOUSAND_CREDITS_CENTS = 100_000;
+// Thirty 10,000s, two stacks a wager.
+const BIG_STAKE_CENTS = 30_000_000;
 const ONE_CREDIT_CENTS = 100;
 // Every balance up to 2,500 credits, so the purse breaks every way it can.
 const PURSE_BALANCES_CENTS = Array.from(
@@ -165,17 +166,22 @@ function isSamePose(a: Pose, b: Pose): boolean {
   );
 }
 
-function fullTable(): PublicView {
+/** Every seat's hand on `stakeCents`, doubled unless asked, and insured for `insuranceCents`. */
+function fullTable(
+  stakeCents = 1000,
+  insuranceCents = 500,
+  doubled = true,
+): PublicView {
   const view = viewWith({
     hands: SEAT_NUMBERS.map((seat) => ({
       ...hand(seat - 1, seat, FIVE_CARDS),
-      doubled: true,
-      betCents: 2000,
+      doubled,
+      betCents: doubled ? 2 * stakeCents : stakeCents,
     })),
     insurance: SEAT_NUMBERS.map((seat) => ({
       seat,
       kind: "insurance",
-      amountCents: 500,
+      amountCents: insuranceCents,
       answer: "taken",
       settled: false,
     })),
@@ -370,7 +376,7 @@ describe("cardLayout", () => {
       ),
     );
 
-    expect(Math.min(...corners.map(({ y }) => y))).toBeCloseTo(TABLE_HEIGHT, 2);
+    expect(Math.min(...corners.map(({ y }) => y))).toBeCloseTo(TABLE.feltY, 2);
   });
 
   it("shows the shoe's front card's back to the room above", () => {
@@ -379,7 +385,7 @@ describe("cardLayout", () => {
 
   it("points the shoe's mouth into the play area, at the middle box", () => {
     const back = shoeBackNormal();
-    const middleBox = BETTING_BOXES[3];
+    const middleBox = TABLE.bettingBoxes[3];
     if (middleBox === undefined) {
       throw new Error("The table has no middle box");
     }
@@ -415,6 +421,32 @@ describe("chipLayout", () => {
     expect(touching).toEqual([]);
   });
 
+  // Neighbours that both double a two-stack bet still touch on the new table.
+  it("keeps two-stack wagers clear of every card", () => {
+    const view = fullTable(BIG_STAKE_CENTS, BIG_STAKE_CENTS, false);
+    const cards = [...cardLayout(view).values()].map(footprint);
+
+    const touching = chipStacks(view).filter((stack) =>
+      cards.some((card) => overlaps(stack, card)),
+    );
+
+    expect(touching).toEqual([]);
+  });
+
+  it("keeps two-stack wagers clear of each other", () => {
+    const stacks = chipStacks(
+      fullTable(BIG_STAKE_CENTS, BIG_STAKE_CENTS, false),
+    );
+
+    const touching = stacks.filter((stack, index) =>
+      stacks.some(
+        (other, otherIndex) => otherIndex !== index && overlaps(stack, other),
+      ),
+    );
+
+    expect(touching).toEqual([]);
+  });
+
   it("keeps chip stacks clear of each other", () => {
     const stacks = chipStacks(fullTable());
 
@@ -430,48 +462,121 @@ describe("chipLayout", () => {
 
 // Positions are worked out in floating point.
 const EPSILON = 1e-9;
+// Rim points pass through a float32 matrix.
+const RIM_EPSILON = 1e-5;
+
+const RIM_SAMPLES = 32;
+
+/** The rack's floor line, as distance along it from the dealer's end. */
+function floorLine() {
+  const { dealerEndZ, playerEndZ, dealerEndFloorY, playerEndFloorY } =
+    TABLE.chipRack;
+  const length = Math.hypot(
+    playerEndZ - dealerEndZ,
+    playerEndFloorY - dealerEndFloorY,
+  );
+  const alongZ = (playerEndZ - dealerEndZ) / length;
+  const alongY = (playerEndFloorY - dealerEndFloorY) / length;
+  return {
+    length,
+    along: (pose: Pose) =>
+      (pose.z - dealerEndZ) * alongZ + (pose.y - dealerEndFloorY) * alongY,
+    heightAt: (z: number) =>
+      dealerEndFloorY +
+      ((z - dealerEndZ) * (playerEndFloorY - dealerEndFloorY)) /
+        (playerEndZ - dealerEndZ),
+  };
+}
+
+/** Points round both faces' rims of a chip standing at `pose`. */
+function rimPoints(pose: Pose): ReadonlyArray<Vector3> {
+  const matrix = poseMatrix(pose, NO_JITTER);
+  return [0, CHIP_THICKNESS].flatMap((height) =>
+    Array.from({ length: RIM_SAMPLES }, (_, index) => {
+      const angle = (index / RIM_SAMPLES) * 2 * Math.PI;
+      return new Vector3(
+        (CHIP_DIAMETER / 2) * Math.cos(angle),
+        height,
+        (CHIP_DIAMETER / 2) * Math.sin(angle),
+      ).applyMatrix4(matrix);
+    }),
+  );
+}
 
 describe("rackFloat", () => {
   it("stands every chip over a trough's centre", () => {
     const offCentre = rackFloat().filter(
       ({ pose }) =>
-        !CHIP_RACK.troughXs.some((x) => Math.abs(pose.x - x) < EPSILON),
+        !TABLE.chipRack.troughXs.some((x) => Math.abs(pose.x - x) < EPSILON),
     );
 
     expect(offCentre).toEqual([]);
   });
 
   it("keeps every chip between its trough's ends", () => {
+    const { along, length } = floorLine();
+
     const outside = rackFloat().filter(
       ({ pose }) =>
-        pose.z < CHIP_RACK.dealerEndZ - EPSILON ||
-        pose.z + CHIP_THICKNESS > CHIP_RACK.playerEndZ + EPSILON,
+        along(pose) < -EPSILON ||
+        along(pose) + CHIP_THICKNESS > length + EPSILON,
     );
 
     expect(outside).toEqual([]);
   });
 
   it("keeps chips in a trough at least a chip's thickness apart", () => {
+    const { along } = floorLine();
     const byTrough = Map.groupBy(rackFloat(), ({ pose }) => pose.x);
 
     const crowded = [...byTrough.values()].filter((chips) => {
-      const zs = chips.map(({ pose }) => pose.z).toSorted((a, b) => a - b);
-      return zs.some(
-        (z, index) =>
-          index > 0 && z - (zs[index - 1] ?? 0) < CHIP_THICKNESS - EPSILON,
+      const places = chips
+        .map(({ pose }) => along(pose))
+        .toSorted((a, b) => a - b);
+      return places.some(
+        (place, index) =>
+          index > 0 &&
+          place - (places[index - 1] ?? 0) < CHIP_THICKNESS - EPSILON,
       );
     });
 
     expect(crowded).toEqual([]);
   });
+
+  it("sits no chip below its trough's floor", () => {
+    const { heightAt } = floorLine();
+
+    const sunk = rackFloat().filter(({ pose }) =>
+      rimPoints(pose).some(
+        (point) => point.y < heightAt(point.z) - RIM_EPSILON,
+      ),
+    );
+
+    expect(sunk).toEqual([]);
+  });
+
+  it("stands every chip on its trough's floor", () => {
+    const { heightAt } = floorLine();
+
+    const floating = rackFloat().filter(
+      ({ pose }) =>
+        Math.min(
+          ...rimPoints(pose).map((point) => point.y - heightAt(point.z)),
+        ) > RIM_EPSILON,
+    );
+
+    expect(floating).toEqual([]);
+  });
 });
 
 describe("trayPose", () => {
   it("leaves room in the trough for a whole stack coming in", () => {
+    const { along, length } = floorLine();
+
     const overflowing = CHIP_DENOMINATIONS.filter(
       (denomination) =>
-        trayPose(denomination, MAX_CHIPS_PER_STACK - 1).z + CHIP_THICKNESS >
-        CHIP_RACK.playerEndZ + EPSILON,
+        along(trayPose(denomination, RACK_PLACES - 1)) + CHIP_THICKNESS >
+        length + EPSILON,
     );
 
     expect(overflowing).toEqual([]);
@@ -493,11 +598,11 @@ describe("the purse", () => {
 
   it("puts the largest denomination on the player's left", () => {
     const layout = chipLayout(fullTable());
+    const thousand = layout.get("purse:3:1000:0")?.pose;
     const fifty = layout.get("purse:3:50:0")?.pose;
-    const one = layout.get("purse:3:1:0")?.pose;
 
     // Seat 3's player faces the dealer, so their left is toward seat 4.
-    expect((fifty?.x ?? 0) < (one?.x ?? 0)).toBe(true);
+    expect((thousand?.x ?? 0) < (fifty?.x ?? 0)).toBe(true);
   });
 
   it("leaves the rest of the purse in place when a bet breaks a 50", () => {
@@ -529,6 +634,35 @@ describe("the purse", () => {
     });
 
     expect(crowded).toEqual([]);
+  });
+
+  it("stands every seat's widest purse inside the felt's edge", () => {
+    const view = viewWith({});
+    const widest = {
+      ...view,
+      seats: Object.fromEntries(
+        SEAT_NUMBERS.map((seat) => [
+          seat,
+          { balanceCents: WIDEST_PURSE_CENTS, betCents: null, satOut: false },
+        ]),
+      ),
+    };
+
+    const reach = Math.max(
+      ...[...chipLayout(widest)].flatMap(([key, { pose }]) =>
+        key.startsWith("purse:")
+          ? [
+              Math.hypot(
+                pose.x - TABLE.railCentre.x,
+                pose.z - TABLE.railCentre.z,
+              ) +
+                CHIP_DIAMETER / 2,
+            ]
+          : [],
+      ),
+    );
+
+    expect(reach).toBeLessThan(TABLE.feltEdgeRadius);
   });
 
   it("has no chips for a seat with no balance", () => {
@@ -650,17 +784,17 @@ describe("handAnchors", () => {
 
 describe("seatHomeAzimuth", () => {
   const SEAT_3 = 3;
-  const SEAT_3_BOX = { x: 1.89, z: 0.75 };
+  const SEAT_3_BOX = TABLE.bettingBoxes[SEAT_3 - 1]!;
 
   it("opens seat 3 behind its box, on the line out from the rail centre", () => {
     const { position } = orbitPose(seatHomeAzimuth(SEAT_3));
     const toBox = {
-      x: SEAT_3_BOX.x - RAIL_CENTRE.x,
-      z: SEAT_3_BOX.z - RAIL_CENTRE.z,
+      x: SEAT_3_BOX.x - TABLE.railCentre.x,
+      z: SEAT_3_BOX.z - TABLE.railCentre.z,
     };
     const toCamera = {
-      x: position.x - RAIL_CENTRE.x,
-      z: position.z - RAIL_CENTRE.z,
+      x: position.x - TABLE.railCentre.x,
+      z: position.z - TABLE.railCentre.z,
     };
 
     expect(toBox.x * toCamera.z - toBox.z * toCamera.x).toBeCloseTo(0);

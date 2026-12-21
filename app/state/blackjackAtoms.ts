@@ -4,6 +4,7 @@ import type { Store } from "jotai";
 import type { PlayerAction } from "@game/blackjack/intents";
 import type { PublicView } from "@game/blackjack/project";
 import type { LegalAction } from "@game/blackjack/reducer";
+import type { Phase } from "@game/blackjack/state";
 import type { ClientCard, TableView } from "@game/blackjack/view";
 
 import type { TableConnection } from "@/connection/TableConnection";
@@ -107,6 +108,30 @@ export const legalActionsAtom = atom((get) => {
 export const canBetAtom = atom((get) => {
   const latest = get(tableViewAtom);
   return latest !== null && get(displayedViewAtom)?.seq === latest.seq;
+});
+
+/** The phases in which a seat can bet. */
+export const OPEN_FOR_BETS: ReadonlySet<Phase> = new Set([
+  "waiting",
+  "betting",
+]);
+
+/**
+ * Whether you're placing a bet the table can take: betting is open on
+ * screen, you have no bet in yet, and the scene has caught up with the
+ * table. Until it has, the latest balance can already be down by a bet
+ * that hasn't landed, so nothing should be fitted to it.
+ */
+export const placingBetAtom = atom((get) => {
+  const view = get(displayedViewAtom);
+  const you = get(youAtom);
+  return (
+    view !== null &&
+    you !== null &&
+    OPEN_FOR_BETS.has(view.phase) &&
+    (view.seats[you.seat]?.betCents ?? null) === null &&
+    get(canBetAtom)
+  );
 });
 
 /** Your balance as the scene shows it, so it moves when a result lands. */

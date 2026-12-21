@@ -1,7 +1,7 @@
 import { PerspectiveCamera } from "three";
 import { describe, expect, it } from "vitest";
 
-import { BETTING_BOXES } from "@/lib/table";
+import { TABLE } from "@/lib/table";
 import {
   badgePlacement,
   FULL_SIZE_DISTANCE,
@@ -46,7 +46,7 @@ function phoneStartView(azimuth: number): PerspectiveCamera {
 }
 
 describe("badgePlacement", () => {
-  it.each(BETTING_BOXES)(
+  it.each(TABLE.bettingBoxes)(
     "keeps the dealer's badge across a phone from the start view facing %o",
     (box) => {
       const placement = badgePlacement(
@@ -59,7 +59,7 @@ describe("badgePlacement", () => {
     },
   );
 
-  it.each(BETTING_BOXES)(
+  it.each(TABLE.bettingBoxes)(
     "keeps the dealer's badge above a phone's bottom bar from the start view facing %o",
     (box) => {
       const placement = badgePlacement(

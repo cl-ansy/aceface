@@ -1,7 +1,7 @@
 import { Vector3 } from "three";
 import type { Camera } from "three";
 
-import { BETTING_BOXES } from "@/lib/table";
+import { TABLE } from "@/lib/table";
 import { DEALER_BADGE_ANCHOR } from "@/scene/blackjack/layout";
 import type { Anchor } from "@/scene/blackjack/layout";
 import {
@@ -25,7 +25,7 @@ export type BadgePlacement = {
  * so they don't pile up, and coming closer doesn't grow them past full size.
  */
 export const FULL_SIZE_DISTANCE = Math.max(
-  ...BETTING_BOXES.map((box) =>
+  ...TABLE.bettingBoxes.map((box) =>
     cameraPosition(START_DISTANCE, START_POLAR, railAzimuth(box)).distanceTo(
       new Vector3(
         DEALER_BADGE_ANCHOR.x,

@@ -5,9 +5,11 @@ import { useLoader, useThree } from "@react-three/fiber";
 
 import { getKtx2Loader } from "@/scene/common/loaders/ktx2Loader";
 import {
-  CHIP_MESHES,
+  CARD_MESH,
+  CHIP_MESH,
+  FLOAT_CHIP_MESH,
   STOOL_MESH,
-  TABLE_MESH,
+  TABLE_MESHES,
   TABLE_MODEL_PATH,
 } from "@/scene/common/meshes/gltf/tableModel";
 
@@ -26,20 +28,28 @@ function meshNode(nodes: Record<string, Object3D>, name: string): Mesh {
 // Each mesh keeps its node's position, quaternion and scale, which hold
 // meshopt's dequantization, so render it with them.
 export function useTableModel(): {
-  table: Mesh;
+  /** The table's body and its felt. */
+  table: ReadonlyArray<Mesh>;
   stool: Mesh;
-  /** By node name. */
-  chips: ReadonlyMap<string, Mesh>;
+  /** Every value's chip, its base colour left to chips.ktx2. */
+  chip: Mesh;
+  /** The chip's rim alone, sharing its material. */
+  floatChip: Mesh;
+  /** The card's node, a group of its face, back and edge, for cardGeometry. */
+  card: Object3D;
 } {
   const gl = useThree((state) => state.gl);
   const { nodes } = useLoader(GLTFLoader, TABLE_MODEL_PATH, (loader) => {
     loader.setKTX2Loader(getKtx2Loader(gl));
     loader.setMeshoptDecoder(MeshoptDecoder);
   });
-  const table = meshNode(nodes, TABLE_MESH);
+  const table = TABLE_MESHES.map((name) => meshNode(nodes, name));
   const stool = meshNode(nodes, STOOL_MESH);
-  const chips = new Map(
-    CHIP_MESHES.map((name) => [name, meshNode(nodes, name)] as const),
-  );
-  return { table, stool, chips };
+  const chip = meshNode(nodes, CHIP_MESH);
+  const floatChip = meshNode(nodes, FLOAT_CHIP_MESH);
+  const card = nodes[CARD_MESH];
+  if (card === undefined) {
+    throw new Error(`${TABLE_MODEL_PATH} has no ${CARD_MESH} node`);
+  }
+  return { table, stool, chip, floatChip, card };
 }

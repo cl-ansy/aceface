@@ -1,10 +1,14 @@
-/// <reference types="vitest/config" />
 import { defineConfig } from "vite";
+import { configDefaults } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 
 import { cloudflare } from "@cloudflare/vite-plugin";
+
+const SIMULATION_FILES = "{app,game}/**/*.sim.test.ts";
+// Simulation tests play minutes of seeded random sessions: only `pnpm test:sim` runs them.
+const runsSimulations = process.env.SIM === "1";
 
 export default defineConfig({
   plugins: [
@@ -27,7 +31,12 @@ export default defineConfig({
   // Lets tests import the GLB's and a card's bytes.
   assetsInclude: ["**/*.glb", "**/*.ktx2"],
   test: {
-    include: ["game/**/*.test.ts", "app/**/*.test.{ts,tsx}"],
+    include: runsSimulations
+      ? [SIMULATION_FILES]
+      : ["game/**/*.test.ts", "app/**/*.test.{ts,tsx}"],
+    exclude: runsSimulations
+      ? configDefaults.exclude
+      : [...configDefaults.exclude, SIMULATION_FILES],
     // Vitest stubs CSS imports, ?raw too, and the theme test reads globals.css.
     css: { include: [/globals\.css/] },
   },

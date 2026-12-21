@@ -3,8 +3,16 @@ import { z } from "zod";
 
 import glbDataUrl from "/public/assets/models/Blackjack.glb?inline";
 import { CHIP_DIAMETER, CHIP_THICKNESS } from "@/scene/blackjack/chips";
+import { CARD_SIDES } from "@/scene/common/meshes/cardGeometry";
 import {
-  CHIP_MESHES,
+  CARD_LENGTH,
+  CARD_THICKNESS,
+  CARD_WIDTH,
+} from "@/scene/common/meshes/cards";
+import {
+  CARD_MESH,
+  CHIP_MESH,
+  FLOAT_CHIP_MESH,
   TABLE_MODEL_MESHES,
 } from "@/scene/common/meshes/gltf/tableModel";
 
@@ -16,11 +24,17 @@ const JSON_CHUNK_LENGTH_OFFSET = 12;
 const JSON_CHUNK_TYPE_OFFSET = 16;
 const JSON_CHUNK_DATA_OFFSET = 20;
 
-// Scene units are about a decimetre, so hundredths are millimetres.
-const HUNDREDTHS = 100;
+// The card's materials in the order cardGeometry merges its primitives,
+// which is the order createCardInstances gives their materials.
+const CARD_SIDE_MATERIALS = ["CardFace", "CardBack", "CardEdge"];
+// The chip's 32 sides, a quad each.
+const FLOAT_CHIP_TRIANGLES = 64;
+// Scene units are about a decimetre, so thousandths are tenths of a
+// millimetre, fine enough for the chip's 3.5 mm.
+const THOUSANDTHS = 1000;
 
-function toMillimetre(size: number): number {
-  return Math.round(size * HUNDREDTHS) / HUNDREDTHS;
+function toTenthMillimetre(size: number): number {
+  return Math.round(size * THOUSANDTHS) / THOUSANDTHS;
 }
 // meshopt stores positions as normalized int16, dequantized by the node's
 // scale and translation (glTF 2.0 spec, section 3.11).
@@ -39,14 +53,20 @@ const gltfJsonSchema = z.object({
   meshes: z.array(
     z.object({
       primitives: z.array(
-        z.object({ attributes: z.object({ POSITION: z.number() }) }),
+        z.object({
+          attributes: z.object({ POSITION: z.number() }),
+          indices: z.number().optional(),
+          material: z.number().optional(),
+        }),
       ),
     }),
   ),
+  materials: z.array(z.object({ name: z.string() })),
   accessors: z.array(
     z.object({
       componentType: z.number(),
       normalized: z.boolean().optional(),
+      count: z.number(),
       min: vector.optional(),
       max: vector.optional(),
     }),
@@ -72,27 +92,34 @@ function readGltfJson(dataUrl: string): GltfJson {
   return gltfJsonSchema.parse(JSON.parse(new TextDecoder().decode(json)));
 }
 
-/** A mesh node's width, height and depth in scene units. */
+/** A mesh's size across all its primitives, with its node's scale. */
 function meshSize(gltf: GltfJson, name: string): ReadonlyArray<number> {
   const node = gltf.nodes.find((each) => each.name === name);
-  const mesh = gltf.meshes[node?.mesh ?? -1];
-  const position =
-    gltf.accessors[mesh?.primitives[0]?.attributes.POSITION ?? -1];
-  if (!node || !position?.min || !position.max) {
+  const positions = (gltf.meshes[node?.mesh ?? -1]?.primitives ?? []).map(
+    (primitive) => gltf.accessors[primitive.attributes.POSITION ?? -1],
+  );
+  if (!node || positions.length === 0) {
     throw new Error(`Blackjack.glb has no bounded mesh named ${name}`);
   }
-  const divisor =
-    position.normalized && position.componentType === NORMALIZED_INT16
-      ? INT16_MAX
-      : 1;
-  const [scaleX, scaleY, scaleZ] = node.scale ?? [1, 1, 1];
-  const [minX, minY, minZ] = position.min;
-  const [maxX, maxY, maxZ] = position.max;
-  return [
-    ((maxX - minX) / divisor) * scaleX,
-    ((maxY - minY) / divisor) * scaleY,
-    ((maxZ - minZ) / divisor) * scaleZ,
-  ];
+  const scale = node.scale ?? [1, 1, 1];
+  return [0, 1, 2].map((axis) => {
+    const ends = positions.map((position) => {
+      if (!position?.min || !position.max) {
+        throw new Error(`${name} has a primitive with no bounds`);
+      }
+      const divisor =
+        position.normalized && position.componentType === NORMALIZED_INT16
+          ? INT16_MAX
+          : 1;
+      return {
+        min: (position.min[axis] ?? 0) / divisor,
+        max: (position.max[axis] ?? 0) / divisor,
+      };
+    });
+    const min = Math.min(...ends.map((end) => end.min));
+    const max = Math.max(...ends.map((end) => end.max));
+    return (max - min) * (scale[axis] ?? 1);
+  });
 }
 
 describe("Blackjack.glb", () => {
@@ -104,24 +131,65 @@ describe("Blackjack.glb", () => {
     expect(meshNodes.toSorted()).toEqual([...TABLE_MODEL_MESHES].toSorted());
   });
 
-  it("has chips CHIP_DIAMETER across", () => {
-    const gltf = readGltfJson(glbDataUrl);
+  it("has a card CARD_WIDTH wide", () => {
+    const [width = 0] = meshSize(readGltfJson(glbDataUrl), CARD_MESH);
 
-    const diameters = CHIP_MESHES.map((name) => {
-      const [width = 0, , depth = 0] = meshSize(gltf, name);
-      return toMillimetre(Math.max(width, depth));
-    });
-
-    expect(diameters).toEqual(CHIP_MESHES.map(() => CHIP_DIAMETER));
+    expect(toTenthMillimetre(width)).toBe(toTenthMillimetre(CARD_WIDTH));
   });
 
-  it("has chips CHIP_THICKNESS thick", () => {
-    const gltf = readGltfJson(glbDataUrl);
+  it("has a card CARD_THICKNESS thick", () => {
+    const [, thickness = 0] = meshSize(readGltfJson(glbDataUrl), CARD_MESH);
 
-    const thicknesses = CHIP_MESHES.map((name) =>
-      toMillimetre(meshSize(gltf, name)[1] ?? 0),
+    expect(toTenthMillimetre(thickness)).toBe(
+      toTenthMillimetre(CARD_THICKNESS),
+    );
+  });
+
+  it("has a card CARD_LENGTH long", () => {
+    const [, , length = 0] = meshSize(readGltfJson(glbDataUrl), CARD_MESH);
+
+    expect(toTenthMillimetre(length)).toBe(toTenthMillimetre(CARD_LENGTH));
+  });
+
+  it("has a card of three primitives, its face, back and edge", () => {
+    const gltf = readGltfJson(glbDataUrl);
+    const node = gltf.nodes.find((each) => each.name === CARD_MESH);
+
+    expect(gltf.meshes[node?.mesh ?? -1]?.primitives).toHaveLength(CARD_SIDES);
+  });
+
+  it("has the card's primitives in face, back, edge order", () => {
+    const gltf = readGltfJson(glbDataUrl);
+    const node = gltf.nodes.find((each) => each.name === CARD_MESH);
+    const materials = (gltf.meshes[node?.mesh ?? -1]?.primitives ?? []).map(
+      (primitive) => gltf.materials[primitive.material ?? -1]?.name,
     );
 
-    expect(thicknesses).toEqual(CHIP_MESHES.map(() => CHIP_THICKNESS));
+    expect(materials).toEqual(CARD_SIDE_MATERIALS);
+  });
+
+  it("has a chip CHIP_DIAMETER across", () => {
+    const [width = 0, , depth = 0] = meshSize(
+      readGltfJson(glbDataUrl),
+      CHIP_MESH,
+    );
+
+    expect(toTenthMillimetre(Math.max(width, depth))).toBe(CHIP_DIAMETER);
+  });
+
+  it("has a chip CHIP_THICKNESS thick", () => {
+    const [, height = 0] = meshSize(readGltfJson(glbDataUrl), CHIP_MESH);
+
+    expect(toTenthMillimetre(height)).toBe(CHIP_THICKNESS);
+  });
+
+  it("has a float chip of the chip's rim alone", () => {
+    const gltf = readGltfJson(glbDataUrl);
+    const node = gltf.nodes.find((each) => each.name === FLOAT_CHIP_MESH);
+    const indices = gltf.meshes[node?.mesh ?? -1]?.primitives[0]?.indices ?? -1;
+
+    expect((gltf.accessors[indices]?.count ?? 0) / 3).toBe(
+      FLOAT_CHIP_TRIANGLES,
+    );
   });
 });

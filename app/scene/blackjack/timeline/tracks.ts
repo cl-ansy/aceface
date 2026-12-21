@@ -54,6 +54,7 @@ export function lerpPose(from: Pose, to: Pose, amount: number): Pose {
     z: lerp(from.z, to.z, amount),
     yaw: lerp(from.yaw, to.yaw, amount),
     roll: lerp(from.roll, to.roll, amount),
+    pitch: lerp(from.pitch, to.pitch, amount),
   };
 }
 

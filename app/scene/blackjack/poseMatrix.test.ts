@@ -2,14 +2,19 @@ import { describe, expect, it } from "vitest";
 import { Matrix3, Vector3 } from "three";
 
 import type { Pose } from "@/scene/blackjack/pose";
-import { FACE_DOWN_ROLL, FACE_UP_ROLL } from "@/scene/blackjack/pose";
+import {
+  FACE_DOWN_ROLL,
+  FACE_UP_ROLL,
+  LEVEL_PITCH,
+} from "@/scene/blackjack/pose";
 import { NO_JITTER } from "@/scene/blackjack/pose";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
 
 const UP = new Vector3(0, 1, 0);
+const TIP = 0.08;
 
 function pose(roll: number): Pose {
-  return { x: 1, y: 2, z: 3, yaw: 0.7, roll };
+  return { x: 1, y: 2, z: 3, yaw: 0.7, roll, pitch: LEVEL_PITCH };
 }
 
 function faceNormal(roll: number): Vector3 {
@@ -38,5 +43,21 @@ describe("poseMatrix", () => {
     const position = new Vector3().setFromMatrixPosition(matrix);
 
     expect(position.toArray()).toEqual([1.01, 2, 2.98]);
+  });
+
+  it("tips a piece about the table's x axis by its pitch", () => {
+    const tipped = { ...pose(FACE_UP_ROLL), yaw: 0, pitch: TIP };
+
+    const normal = UP.clone()
+      .applyMatrix3(
+        new Matrix3().getNormalMatrix(poseMatrix(tipped, NO_JITTER)),
+      )
+      .normalize();
+
+    expect([normal.x, normal.y, normal.z]).toEqual([
+      0,
+      expect.closeTo(Math.cos(TIP)),
+      expect.closeTo(Math.sin(TIP)),
+    ]);
   });
 });

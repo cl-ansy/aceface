@@ -16,6 +16,8 @@ import {
   patchCardShader,
 } from "@/scene/common/meshes/cardLayer";
 import { BACK_LAYER, CARD_CAPACITY } from "@/scene/common/meshes/cards";
+import { cardGeometry } from "@/scene/common/meshes/cardGeometry";
+import { cardModelStandIn } from "@/scene/common/meshes/testing";
 
 const LAYER_COUNT = 53;
 
@@ -41,49 +43,15 @@ function patchedStandardShader(side: CardSide) {
 
 describe("patchCardShader", () => {
   it("samples the instance's layer on the face", () => {
-    expect(patchedStandardShader("face").fragmentShader).toContain(
-      "texture( cardFaces, vec3( vCardUv, vCardLayer ) )",
+    expect(patchedStandardShader("face").vertexShader).toContain(
+      `vArrayMapLayer = ${CARD_LAYER_ATTRIBUTE};`,
     );
   });
 
   it("samples the back's layer on the back", () => {
     expect(patchedStandardShader("back").fragmentShader).toContain(
-      `texture( cardFaces, vec3( vCardUv, ${BACK_LAYER}.0 ) )`,
+      `vec3( vArrayMapUv, ${BACK_LAYER}.0 )`,
     );
-  });
-
-  it("passes the instance's layer to the fragment shader", () => {
-    expect(patchedStandardShader("face").vertexShader).toContain(
-      `vCardLayer = ${CARD_LAYER_ATTRIBUTE};`,
-    );
-  });
-
-  it("binds the texture array to the cardFaces uniform", () => {
-    const texture = cardTexture();
-    const shader = {
-      vertexShader: ShaderLib.standard.vertexShader,
-      fragmentShader: ShaderLib.standard.fragmentShader,
-      uniforms: {},
-    };
-
-    patchCardShader(shader, texture, "face");
-
-    expect(shader.uniforms).toEqual({ cardFaces: { value: texture } });
-  });
-
-  it("throws when a chunk it replaces is missing", () => {
-    const shader = {
-      vertexShader: ShaderLib.standard.vertexShader,
-      fragmentShader: ShaderLib.standard.fragmentShader.replace(
-        "#include <map_fragment>",
-        "",
-      ),
-      uniforms: {},
-    };
-
-    expect(() => {
-      patchCardShader(shader, cardTexture(), "face");
-    }).toThrow("map_fragment");
   });
 });
 
@@ -107,19 +75,28 @@ describe("createCardInstances", () => {
   });
 
   it("gives every slot a layer", () => {
-    const { layers } = createCardInstances(cardTexture());
+    const { layers } = createCardInstances(
+      cardTexture(),
+      cardGeometry(cardModelStandIn()),
+    );
 
     expect(layers.count).toBe(CARD_CAPACITY);
   });
 
   it("draws nothing until a card is placed", () => {
-    const { mesh } = createCardInstances(cardTexture());
+    const { mesh } = createCardInstances(
+      cardTexture(),
+      cardGeometry(cardModelStandIn()),
+    );
 
     expect(mesh.count).toBe(0);
   });
 
   it("orders its materials face, back, edge", () => {
-    const { mesh } = createCardInstances(cardTexture());
+    const { mesh } = createCardInstances(
+      cardTexture(),
+      cardGeometry(cardModelStandIn()),
+    );
     const materials = Array.isArray(mesh.material) ? mesh.material : [];
 
     expect(

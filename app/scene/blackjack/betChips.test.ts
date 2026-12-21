@@ -6,6 +6,7 @@ import {
   chipCount,
   chipsCents,
   fitChips,
+  keptChips,
   stepChips,
   withoutChip,
 } from "@/scene/blackjack/betChips";
@@ -85,6 +86,20 @@ describe("fitChips", () => {
 
   it("takes off the latest chips until the bet fits the balance", () => {
     expect(fitChips([25, 10, 10, 5], LIMITS, 4000)).toEqual([25, 10]);
+  });
+});
+
+describe("keptChips", () => {
+  it("keeps a chip trimmed while betting off once the balance recovers", () => {
+    const kept = keptChips([500, 1000], NO_MAXIMUM, 80_000, true);
+
+    expect(fitChips(kept, NO_MAXIMUM, 200_000)).toEqual([500]);
+  });
+
+  it("keeps the chips whole while you aren't placing a bet", () => {
+    expect(keptChips([500, 1000], NO_MAXIMUM, 80_000, false)).toEqual([
+      500, 1000,
+    ]);
   });
 });
 

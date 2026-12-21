@@ -16,16 +16,19 @@ import {
   OFFER_QUESTIONS,
   offerFor,
 } from "@/scene/blackjack/actions/actionSlots";
-import { betToPlace, fitChips } from "@/scene/blackjack/betChips";
+import { betToPlace, fitChips, keptChips } from "@/scene/blackjack/betChips";
 import type { BetChips } from "@/scene/blackjack/betChips";
 import { BetControls } from "@/scene/blackjack/BetControls";
+import { heldChipWindow } from "@/scene/blackjack/chipWindow";
+import type { HeldWindow } from "@/scene/blackjack/chipWindow";
 import { WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
 import { useTableShortcuts } from "@/scene/blackjack/useTableShortcuts";
 import {
   displayedViewAtom,
-  canBetAtom,
   latestBalanceCentsAtom,
   legalActionsAtom,
+  OPEN_FOR_BETS,
+  placingBetAtom,
   sendIntentAtom,
   youAtom,
 } from "@/state/blackjackAtoms";
@@ -38,8 +41,6 @@ const PHASE_LABELS: Readonly<Record<Phase, string>> = {
   playing: "Your move",
   dealerPlay: "Dealer's turn",
 };
-
-const OPEN_FOR_BETS: ReadonlySet<Phase> = new Set(["waiting", "betting"]);
 
 /** Your bet while betting is open: Withdraw takes it back. */
 function PlacedBet({
@@ -79,14 +80,31 @@ export function BottomBar() {
   // Held here rather than in BetControls, which unmounts during a round,
   // so the next round starts from the last bet's chips.
   const [heldChips, setChips] = useState<BetChips>([]);
-  const chips = view ? fitChips(heldChips, view.rules, balanceCents) : [];
+  // The chips on show are set from the balance when you sit down and then
+  // stay where you slide them, held here for the same reason.
+  const [heldWindow, setWindow] = useState<HeldWindow | null>(null);
+  const seat = you?.seat ?? null;
   const betCents = (you && view?.seats[you.seat]?.betCents) ?? null;
   const isBetting = view !== null && OPEN_FOR_BETS.has(view.phase);
   const placesBet =
     view !== null && you !== null && isBetting && betCents === null;
-  const canBet = useAtomValue(canBetAtom);
+  const placingBet = useAtomValue(placingBetAtom);
+  const kept = view
+    ? keptChips(heldChips, view.rules, balanceCents, placingBet)
+    : heldChips;
+  if (kept !== heldChips) {
+    setChips(kept);
+  }
+  const chips = view ? fitChips(kept, view.rules, balanceCents) : [];
+  const chipPanel = view
+    ? heldChipWindow(heldWindow, seat, view.rules, balanceCents, placingBet)
+    : { row: null, held: heldWindow };
+  if (chipPanel.held !== heldWindow) {
+    setWindow(chipPanel.held);
+  }
+  const chipRow = chipPanel.row;
   const bet =
-    placesBet && canBet ? betToPlace(chips, view.rules, balanceCents) : null;
+    view && placingBet ? betToPlace(chips, view.rules, balanceCents) : null;
   useTableShortcuts(bet);
   if (!view || !you) {
     return null;
@@ -97,14 +115,16 @@ export function BottomBar() {
     if (!view) {
       return null;
     }
-    if (placesBet) {
+    if (placesBet && chipRow !== null && seat !== null) {
       return (
         <BetControls
           rules={view.rules}
           chips={chips}
           bet={bet}
           balanceCents={balanceCents}
+          chipRow={chipRow}
           onChips={setChips}
+          onSlide={(top) => setWindow({ seat, top })}
         />
       );
     }
