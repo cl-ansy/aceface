@@ -26,10 +26,7 @@ if (!rootElement) {
 bindTheme(atomStore, document.documentElement);
 
 const timeline = createTimeline({ onWake: () => invalidate() });
-if (
-  import.meta.env.DEV &&
-  new URLSearchParams(window.location.search).has(REPLAY_PARAM)
-) {
+if (new URLSearchParams(window.location.search).has(REPLAY_PARAM)) {
   void import("@/dev/startReplay").then(({ startReplay }) => {
     startReplay(atomStore, timeline);
   });

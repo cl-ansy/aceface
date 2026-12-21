@@ -20,4 +20,4 @@ Work is tracked in [GitHub issues](https://github.com/cl-ansy/aceface/issues), w
 
 ## Theme
 
-The UI has two themes, soft brutal (the default) and game night. The Dev panel in the bottom-left corner switches between them in any build, and in `pnpm dev` its Style guide switch shows every token and component in both. AGENTS.md describes the tokens and the contrast test.
+The UI has two themes, soft brutal (the default) and game night. The Dev panel in the bottom-left corner switches between them, and its Style guide switch shows every token and component in both. AGENTS.md describes the tokens and the contrast test.

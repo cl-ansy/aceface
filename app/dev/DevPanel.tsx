@@ -11,14 +11,12 @@ import type { Theme } from "@/styles/theme";
 
 const GAME_NIGHT: Theme = "game-night";
 
-const StyleGuide = import.meta.env.DEV
-  ? lazy(() => import("@/dev/StyleGuide"))
-  : null;
+const StyleGuide = lazy(() => import("@/dev/StyleGuide"));
 
 /** The replay link reloads the page, so the panel remembers being open for the tab's session. */
 const OPEN_KEY = "aceface.devPanelOpen";
 
-/** Switches for the dev flags, and in dev the replay link, in the bottom-left corner. */
+/** Switches for the dev flags and a link to the replay page, in the bottom-left corner. */
 export default function DevPanel() {
   const [open, setOpen] = useState(
     () => window.sessionStorage.getItem(OPEN_KEY) === "true",
@@ -52,7 +50,7 @@ export default function DevPanel() {
               Close
             </Button>
           </div>
-          {import.meta.env.DEV && !onReplay && (
+          {!onReplay && (
             <a
               href={`${window.location.pathname}?${REPLAY_PARAM}`}
               className="focus-visible:focus-ring rounded-control self-start
@@ -80,16 +78,14 @@ export default function DevPanel() {
               />
               <Label htmlFor="dev-toggle-theme">Game night theme</Label>
             </div>
-            {StyleGuide && (
-              <div className="flex items-center gap-2">
-                <Switch
-                  id="dev-toggle-style-guide"
-                  checked={styleGuideOn}
-                  onCheckedChange={setStyleGuideOn}
-                />
-                <Label htmlFor="dev-toggle-style-guide">Style guide</Label>
-              </div>
-            )}
+            <div className="flex items-center gap-2">
+              <Switch
+                id="dev-toggle-style-guide"
+                checked={styleGuideOn}
+                onCheckedChange={setStyleGuideOn}
+              />
+              <Label htmlFor="dev-toggle-style-guide">Style guide</Label>
+            </div>
           </div>
         </div>
       ) : (
@@ -102,7 +98,7 @@ export default function DevPanel() {
           Dev
         </Button>
       )}
-      {StyleGuide && styleGuideOn && (
+      {styleGuideOn && (
         <Suspense fallback={null}>
           <StyleGuide />
         </Suspense>
