@@ -2,7 +2,7 @@ import type { Mock } from "vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PlayerAction, Hand } from "@aceface/engine/blackjack";
-import { HIDDEN_CARD } from "@aceface/engine/blackjack";
+import { HIDDEN_CARD, MARKER_CENTS } from "@aceface/engine/blackjack";
 
 import {
   createLocalTable,
@@ -172,6 +172,26 @@ function eventTypes(listener: Listener): Array<string> {
   return listener.mock.calls.flatMap(([message]) =>
     message.kind === "update" ? message.events.map(({ type }) => type) : [],
   );
+}
+
+/** Loses the whole starting balance on one hand: 5 and 6 stand against 9, 7 and 2. */
+async function goBroke(): Promise<OpenTable> {
+  const opened = await openTable();
+  for (const action of [
+    { type: "bet", amountCents: STARTING_BALANCE_CENTS },
+    { type: "stand" },
+  ] as const) {
+    opened.table.send(action);
+    await flushMicrotasks();
+  }
+  return opened;
+}
+
+async function debtOf(table: TableConnection): Promise<number | undefined> {
+  const debt = vi.fn<(debtCents: number) => void>();
+  table.subscribeDebt(debt);
+  await flushMicrotasks();
+  return debt.mock.lastCall?.[0];
 }
 
 function lastMessage(listener: Listener): TableMessage | undefined {
@@ -347,6 +367,68 @@ describe("createLocalTable", () => {
       await betAndDeal(table);
 
       expect(lastEventTypes(listener)).toContain("betPlaced");
+    });
+  });
+
+  describe("markers", () => {
+    it("credits a broke seat with a marker", async () => {
+      const { table, listener } = await goBroke();
+
+      table.takeMarker();
+      await flushMicrotasks();
+
+      expect(lastMessage(listener)?.view.seats[LOCAL_SEAT]?.balanceCents).toBe(
+        MARKER_CENTS,
+      );
+    });
+
+    it("sends the credit as seatCredited", async () => {
+      const { table, listener } = await goBroke();
+
+      table.takeMarker();
+      await flushMicrotasks();
+
+      expect(lastEventTypes(listener)).toEqual(["seatCredited"]);
+    });
+
+    it("adds the marker to the debt", async () => {
+      const { table } = await goBroke();
+
+      table.takeMarker();
+      await flushMicrotasks();
+
+      expect(await debtOf(table)).toBe(MARKER_CENTS);
+    });
+
+    it("tells a debt listener of each marker as it's taken", async () => {
+      const { table } = await goBroke();
+      const debt = vi.fn<(debtCents: number) => void>();
+      table.subscribeDebt(debt);
+      await flushMicrotasks();
+
+      table.takeMarker();
+      await flushMicrotasks();
+
+      expect(debt.mock.calls).toEqual([[0], [MARKER_CENTS]]);
+    });
+
+    it("sends nothing to a seat that can still bet", async () => {
+      const { table, listener } = await openTable();
+      const calls = listener.mock.calls.length;
+
+      table.takeMarker();
+      await flushMicrotasks();
+
+      expect(listener.mock.calls.length).toBe(calls);
+    });
+
+    it("lends nothing to a seat that can still bet", async () => {
+      const { table } = await openTable();
+
+      table.takeMarker();
+      await flushMicrotasks();
+
+      expect(await debtOf(table)).toBe(0);
     });
   });
 });

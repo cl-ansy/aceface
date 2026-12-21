@@ -148,6 +148,10 @@ export function announce(
       return event.seat === seat
         ? settledLine(event.result, event.netCents)
         : null;
+    case "seatCredited":
+      return event.seat === seat
+        ? `You're credited ${formatCredits(event.amountCents)}.`
+        : null;
     case "insuranceSettled":
       if (event.seat !== seat) {
         return null;
