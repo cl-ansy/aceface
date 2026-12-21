@@ -1,8 +1,7 @@
 import { useEffect } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
-import type { PlayerAction } from "@game/blackjack/intents";
-import type { LegalAction } from "@game/blackjack/reducer";
+import type { PlayerAction, LegalAction } from "@aceface/engine/blackjack";
 
 import {
   BET_KEY,

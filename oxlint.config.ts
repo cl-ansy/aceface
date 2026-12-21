@@ -16,7 +16,7 @@ export default defineConfig({
       rules: { "import/no-namespace": "off" },
     },
     {
-      files: ["game/**"],
+      files: ["engine/**"],
       rules: {
         "no-restricted-imports": [
           "error",
@@ -24,7 +24,7 @@ export default defineConfig({
             patterns: [
               {
                 group: ["@/**", "**/app/**", "**/worker/**"],
-                message: "game/ holds pure logic: no app or Worker imports.",
+                message: "engine/ holds pure logic: no app or Worker imports.",
               },
             ],
           },
@@ -67,7 +67,7 @@ export default defineConfig({
       },
     },
     {
-      files: ["game/**/*.test.ts", "game/**/testing/**"],
+      files: ["engine/**/*.test.ts", "engine/**/testing/**"],
       rules: {
         "no-restricted-globals": "off",
         "no-restricted-properties": "off",

@@ -1,8 +1,13 @@
-import type { PublicView } from "@game/blackjack/project";
-import { isSeatNumber, SEAT_NUMBERS } from "@game/blackjack/rules";
-import type { SeatNumber } from "@game/blackjack/rules";
-import type { ClientCard } from "@game/blackjack/view";
-import { HIDDEN_CARD } from "@game/blackjack/view";
+import type {
+  PublicView,
+  SeatNumber,
+  ClientCard,
+} from "@aceface/engine/blackjack";
+import {
+  isSeatNumber,
+  SEAT_NUMBERS,
+  HIDDEN_CARD,
+} from "@aceface/engine/blackjack";
 
 import type { ChipDenomination } from "@/lib/chips";
 import { boxPlacement, TABLE } from "@/lib/table";

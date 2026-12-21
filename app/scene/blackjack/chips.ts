@@ -2,7 +2,7 @@ import {
   CENTS_PER_CREDIT,
   SEAT_COUNT,
   tableRulesSchema,
-} from "@game/blackjack/rules";
+} from "@aceface/engine/blackjack";
 
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import type { ChipDenomination } from "@/lib/chips";

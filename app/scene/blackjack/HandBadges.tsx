@@ -5,11 +5,9 @@ import { useAtomValue } from "jotai";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { Camera } from "three";
 
-import { isTwoCardTwentyOne } from "@game/blackjack/hand";
-import type { HandResult } from "@game/blackjack/state";
-import { HIDDEN_CARD } from "@game/blackjack/view";
-import type { ClientCard } from "@game/blackjack/view";
-import type { CardName } from "@game/cards";
+import { isTwoCardTwentyOne, HIDDEN_CARD } from "@aceface/engine/blackjack";
+import type { HandResult, ClientCard } from "@aceface/engine/blackjack";
+import type { CardName } from "@aceface/engine";
 
 import { formatAmount } from "@/lib/currency";
 import { cn } from "@/lib/utils";

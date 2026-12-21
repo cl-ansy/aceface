@@ -1,7 +1,7 @@
 import { useSetAtom } from "jotai";
 import type { ReactNode } from "react";
 
-import type { LegalAction } from "@game/blackjack/reducer";
+import type { LegalAction } from "@aceface/engine/blackjack";
 
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";

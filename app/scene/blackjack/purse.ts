@@ -1,6 +1,5 @@
-import type { PublicView } from "@game/blackjack/project";
-import { CENTS_PER_CREDIT, SEAT_NUMBERS } from "@game/blackjack/rules";
-import type { SeatNumber } from "@game/blackjack/rules";
+import type { PublicView, SeatNumber } from "@aceface/engine/blackjack";
+import { CENTS_PER_CREDIT, SEAT_NUMBERS } from "@aceface/engine/blackjack";
 
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import type { ChipDenomination } from "@/lib/chips";

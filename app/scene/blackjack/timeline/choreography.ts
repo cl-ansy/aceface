@@ -1,8 +1,13 @@
-import { CENTS_PER_CREDIT, SEAT_NUMBERS } from "@game/blackjack/rules";
-import type { SeatNumber } from "@game/blackjack/rules";
-import type { PublicView } from "@game/blackjack/project";
-import { HOLE_CARD_INDEX } from "@game/blackjack/state";
-import type { ClientEvent } from "@game/blackjack/view";
+import {
+  CENTS_PER_CREDIT,
+  SEAT_NUMBERS,
+  HOLE_CARD_INDEX,
+} from "@aceface/engine/blackjack";
+import type {
+  SeatNumber,
+  PublicView,
+  ClientEvent,
+} from "@aceface/engine/blackjack";
 
 import type { ChipDenomination } from "@/lib/chips";
 import { TABLE } from "@/lib/table";

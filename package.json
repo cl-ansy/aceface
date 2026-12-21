@@ -18,6 +18,7 @@
     "test:sim": "SIM=1 vitest run"
   },
   "dependencies": {
+    "@aceface/engine": "workspace:*",
     "@fontsource-variable/outfit": "^5.3.1",
     "@fontsource-variable/space-grotesk": "^5.3.1",
     "@hookform/resolvers": "^7.0.24",

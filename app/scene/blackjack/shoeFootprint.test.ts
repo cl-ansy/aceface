@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { Vector3 } from "three";
 
-import { publicView } from "@game/blackjack/project";
-import type { PublicView } from "@game/blackjack/project";
-import { createTableRules, SEAT_NUMBERS } from "@game/blackjack/rules";
-import type { SeatNumber } from "@game/blackjack/rules";
-import type { Hand } from "@game/blackjack/state";
-import type { HandView } from "@game/blackjack/view";
+import {
+  publicView,
+  createTableRules,
+  SEAT_NUMBERS,
+} from "@aceface/engine/blackjack";
+import type {
+  PublicView,
+  SeatNumber,
+  Hand,
+  HandView,
+} from "@aceface/engine/blackjack";
 
 import { TABLE } from "@/lib/table";
 import { CHIP_DIAMETER } from "@/scene/blackjack/chips";

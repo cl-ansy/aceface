@@ -4,8 +4,8 @@ import { z } from "zod";
 import cardList from "/public/assets/cards/cards.json?raw";
 import cardTexture from "/public/assets/cards/cards.ktx2?inline";
 
-import { HIDDEN_CARD } from "@game/blackjack/view";
-import { DECK } from "@game/cards";
+import { HIDDEN_CARD } from "@aceface/engine/blackjack";
+import { DECK } from "@aceface/engine";
 
 import {
   BACK_LAYER,

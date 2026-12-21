@@ -6,7 +6,7 @@ import { viteStaticCopy } from "vite-plugin-static-copy";
 
 import { cloudflare } from "@cloudflare/vite-plugin";
 
-const SIMULATION_FILES = "{app,game}/**/*.sim.test.ts";
+const SIMULATION_FILES = "{app,engine}/**/*.sim.test.ts";
 // Simulation tests play minutes of seeded random sessions: only `pnpm test:sim` runs them.
 const runsSimulations = process.env.SIM === "1";
 
@@ -33,7 +33,7 @@ export default defineConfig({
   test: {
     include: runsSimulations
       ? [SIMULATION_FILES]
-      : ["game/**/*.test.ts", "app/**/*.test.{ts,tsx}"],
+      : ["engine/**/*.test.ts", "app/**/*.test.{ts,tsx}"],
     exclude: runsSimulations
       ? configDefaults.exclude
       : [...configDefaults.exclude, SIMULATION_FILES],

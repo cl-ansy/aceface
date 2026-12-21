@@ -4,7 +4,10 @@ import { z } from "zod";
 import chipList from "/public/assets/chips/chips.json?raw";
 import chipTexture from "/public/assets/chips/chips.ktx2?inline";
 
-import { CENTS_PER_CREDIT, DEFAULT_TABLE_RULES } from "@game/blackjack/rules";
+import {
+  CENTS_PER_CREDIT,
+  DEFAULT_TABLE_RULES,
+} from "@aceface/engine/blackjack";
 
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import { STARTING_BALANCE_CENTS } from "@/connection/LocalTable";

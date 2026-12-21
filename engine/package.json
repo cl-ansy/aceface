@@ -1,0 +1,14 @@
+{
+  "name": "@aceface/engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./blackjack": "./blackjack/index.ts",
+    "./blackjack/testing": "./blackjack/testing/index.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

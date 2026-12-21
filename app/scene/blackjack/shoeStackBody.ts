@@ -1,8 +1,8 @@
 import { Matrix4 } from "three";
 
-import type { PublicView } from "@game/blackjack/project";
-import { cutCardPosition } from "@game/blackjack/state";
-import { DECK } from "@game/cards";
+import type { PublicView } from "@aceface/engine/blackjack";
+import { cutCardPosition } from "@aceface/engine/blackjack";
+import { DECK } from "@aceface/engine";
 
 import {
   SHOE_FLOOR_RISE,
