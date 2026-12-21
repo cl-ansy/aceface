@@ -65,6 +65,22 @@ export function fitChips(
 }
 
 /**
+ * The chips to hold on to: fitted to your balance while you can place a
+ * bet with them, so a chip you saw taken off never comes back once the
+ * balance recovers. Whole otherwise, since a round's stake is off the
+ * balance, as is a bet still landing.
+ */
+export function keptChips(
+  chips: BetChips,
+  rules: Limits,
+  balanceCents: number,
+  placingBet: boolean,
+  canBet: boolean,
+): BetChips {
+  return placingBet && canBet ? fitChips(chips, rules, balanceCents) : chips;
+}
+
+/**
  * The chips after `steps` of one value: added while each fits, or taken off
  * when `steps` is negative, starting from the chips fitted to your balance.
  */

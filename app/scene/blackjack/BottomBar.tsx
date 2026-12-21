@@ -16,7 +16,7 @@ import {
   OFFER_QUESTIONS,
   offerFor,
 } from "@/scene/blackjack/actions/actionSlots";
-import { betToPlace, fitChips } from "@/scene/blackjack/betChips";
+import { betToPlace, fitChips, keptChips } from "@/scene/blackjack/betChips";
 import type { BetChips } from "@/scene/blackjack/betChips";
 import { BetControls } from "@/scene/blackjack/BetControls";
 import { WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
@@ -79,12 +79,18 @@ export function BottomBar() {
   // Held here rather than in BetControls, which unmounts during a round,
   // so the next round starts from the last bet's chips.
   const [heldChips, setChips] = useState<BetChips>([]);
-  const chips = view ? fitChips(heldChips, view.rules, balanceCents) : [];
   const betCents = (you && view?.seats[you.seat]?.betCents) ?? null;
   const isBetting = view !== null && OPEN_FOR_BETS.has(view.phase);
   const placesBet =
     view !== null && you !== null && isBetting && betCents === null;
   const canBet = useAtomValue(canBetAtom);
+  const kept = view
+    ? keptChips(heldChips, view.rules, balanceCents, placesBet, canBet)
+    : heldChips;
+  if (kept !== heldChips) {
+    setChips(kept);
+  }
+  const chips = view ? fitChips(kept, view.rules, balanceCents) : [];
   const bet =
     placesBet && canBet ? betToPlace(chips, view.rules, balanceCents) : null;
   useTableShortcuts(bet);
