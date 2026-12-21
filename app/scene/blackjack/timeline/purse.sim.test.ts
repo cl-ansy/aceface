@@ -10,9 +10,12 @@ import type {
   ClientEvent,
 } from "@aceface/engine/blackjack";
 import {
+  canTakeMarker,
+  MARKER_CENTS,
   publicView,
   legalActions,
   CENTS_PER_CREDIT,
+  DEFAULT_TABLE_RULES,
   SEAT_NUMBERS,
   redactEvent,
   viewFor,
@@ -28,7 +31,7 @@ import {
   MAX_PURSE_CHIPS,
   PURSE_SLOTS,
 } from "@/scene/blackjack/chips";
-import { isPurseKey, pieceOf } from "@/scene/blackjack/layout";
+import { chipLayout, isPurseKey, pieceOf } from "@/scene/blackjack/layout";
 import type { PieceKey, PieceTarget } from "@/scene/blackjack/layout";
 import {
   choreograph,
@@ -51,6 +54,8 @@ const ROUNDS = 12;
 const MOST_SEATS = 7;
 /** The chance a seated player leaves at any step of a round, hands still in play. */
 const LEAVE_CHANCE = 0.01;
+/** The chance a broke player leaves rather than take a marker. */
+const BROKE_LEAVE_CHANCE = 0.3;
 const MOST_STEPS_PER_ROUND = 60;
 const MOST_BET_EDITS = 3;
 const SMALLEST_BALANCE_CENTS = 150;
@@ -59,6 +64,10 @@ const LARGEST_BALANCE_CENTS = 99_999_900;
 const HUGE_BALANCE_CENTS = 4_000_000_000;
 const HUGE_EVERY = 20;
 const TABLE_MAX_CENTS = 1_000_000;
+// A minimum this high leaves a broke seat chips in its purse, which a
+// marker's fresh purse trades through the rack.
+const HIGH_MINIMUM_CHANCE = 0.4;
+const HIGH_MINIMUM_CREDITS = { least: 25, most: 100 } as const;
 const AWKWARD_BET_CREDITS = 4999;
 // Actions arrive faster than they play, so chips leaving overlap the next
 // event's arriving, the way a busy table runs.
@@ -119,8 +128,13 @@ function shuffled<T>(items: ReadonlyArray<T>, random: () => number): Array<T> {
   return order;
 }
 
-/** A bet in whole credits the seat covers under the table's limit: small, awkward or all of it. */
-function betCredits(mostCents: number, random: () => number): number {
+/** A bet in whole credits the seat covers within the table's limits: small, awkward or all of it. */
+function betCredits(
+  mostCents: number,
+  minBetCents: number,
+  random: () => number,
+): number {
+  const least = Math.ceil(minBetCents / CENTS_PER_CREDIT);
   const most = Math.floor(mostCents / CENTS_PER_CREDIT);
   const choices = [
     1,
@@ -130,13 +144,14 @@ function betCredits(mostCents: number, random: () => number): number {
     most,
     ...(most >= AWKWARD_BET_CREDITS ? [AWKWARD_BET_CREDITS] : []),
   ];
-  return Math.max(1, Math.min(pick(choices, random), most));
+  return Math.max(least, Math.min(pick(choices, random), most));
 }
 
 type Session = {
   readonly id: number;
   readonly seats: ReadonlyArray<SeatNumber>;
   readonly balanceCents: number;
+  readonly minBetCents: number;
   readonly maxBetCents: number | null;
 };
 
@@ -161,6 +176,16 @@ function sessionFor(id: number): Session {
       .toSorted((a, b) => a - b),
     balanceCents,
     maxBetCents: random() < 0.5 ? TABLE_MAX_CENTS : null,
+    // Drawn last, so the other draws stay what they were before it.
+    minBetCents:
+      random() < HIGH_MINIMUM_CHANCE
+        ? CENTS_PER_CREDIT *
+          (HIGH_MINIMUM_CREDITS.least +
+            Math.floor(
+              random() *
+                (HIGH_MINIMUM_CREDITS.most - HIGH_MINIMUM_CREDITS.least + 1),
+            ))
+        : DEFAULT_TABLE_RULES.minBetCents,
   };
 }
 
@@ -168,13 +193,14 @@ function sessionFor(id: number): Session {
  * Seats playing random rounds: the first seat's snapshot and every event
  * after it, and the messages its connection would get. Each seat bets in turn, and every seat but the last can take
  * its bet back, bet again, or change it up or down while the others are
- * still to bet. A seat that can't cover a bet leaves.
+ * still to bet. A seat that can't cover a bet takes a marker, or now and
+ * then leaves.
  */
-function play({ id, seats, balanceCents, maxBetCents }: Session) {
+function play({ id, seats, balanceCents, minBetCents, maxBetCents }: Session) {
   const random = seededRandom(id + SESSION_COUNT);
   let state: TableState = seatedTable(seats, {
     balanceCents,
-    rules: { maxBetCents },
+    rules: { minBetCents, maxBetCents },
   });
   const viewer = seats[0] ?? 1;
   const snapshot = publicView(viewFor(state, viewer));
@@ -206,17 +232,20 @@ function play({ id, seats, balanceCents, maxBetCents }: Session) {
     apply({
       type: "bet",
       seat,
-      amountCents: betCredits(mostBetCents(seat), random) * CENTS_PER_CREDIT,
+      amountCents:
+        betCredits(mostBetCents(seat), minBetCents, random) * CENTS_PER_CREDIT,
     });
   for (let round = 0; round < ROUNDS; round++) {
     shuffleIfAsked();
     for (const seat of SEAT_NUMBERS) {
-      if (
-        state.seats[seat] !== undefined &&
-        (state.seats[seat]?.balanceCents ?? 0) < CENTS_PER_CREDIT
-      ) {
-        apply({ type: "leave", seat });
+      if (!canTakeMarker(state, seat)) {
+        continue;
       }
+      apply(
+        random() < BROKE_LEAVE_CHANCE
+          ? { type: "leave", seat }
+          : { type: "credit", seat, amountCents: MARKER_CENTS },
+      );
     }
     const betting = shuffled(
       SEAT_NUMBERS.filter((seat) => state.seats[seat] !== undefined),
@@ -427,6 +456,7 @@ type Analysis = {
   readonly overCapacity: ReadonlyArray<string>;
   readonly heldChipsTraded: ReadonlyArray<string>;
   readonly betsIntoTheRack: ReadonlyArray<string>;
+  readonly creditsNotFresh: ReadonlyArray<string>;
 };
 
 /** Plays a session and keeps what the checks read: each round's end, and what each event's moves broke. */
@@ -441,10 +471,20 @@ function analysed(session: Session): Analysis {
   const rackCrowded: Array<string> = [];
   const heldChipsTraded: Array<string> = [];
   const betsIntoTheRack: Array<string> = [];
+  const creditsNotFresh: Array<string> = [];
   for (const { event, view, current, next } of layoutSteps(snapshot, events)) {
     const at = `${event.type} ${event.seq}`;
     if (event.type === "roundEnded") {
       ends.push({ view, current, next });
+    }
+    if (event.type === "seatCredited") {
+      const played = purseChips(next, event.seat).map(([key]) => key);
+      const fresh = purseChips(chipLayout(view), event.seat).map(
+        ([key]) => key,
+      );
+      if (played.join() !== fresh.join()) {
+        creditsNotFresh.push(`${at}: seat ${event.seat}`);
+      }
     }
     for (const seat of seats) {
       if (purseColumns(next, seat) > PURSE_SLOTS) {
@@ -504,11 +544,12 @@ function analysed(session: Session): Analysis {
     overCapacity: timelineErrors(messages),
     heldChipsTraded,
     betsIntoTheRack,
+    creditsNotFresh,
   };
 }
 
 describe.each(SESSIONS)(
-  "a random session $id, seats $seats from $balanceCents cents, table max $maxBetCents",
+  "a random session $id, seats $seats from $balanceCents cents, table min $minBetCents and max $maxBetCents",
   (session) => {
     let run: Analysis | undefined;
     beforeAll(() => {
@@ -584,6 +625,10 @@ describe.each(SESSIONS)(
       expect(ran().wide).toEqual([]);
     });
 
+    it("breaks a credited balance as a new seat's purse", () => {
+      expect(ran().creditsNotFresh).toEqual([]);
+    });
+
     it("keeps every chip a purse holds when chips come home mid-round", () => {
       expect(ran().heldChipsTraded).toEqual([]);
     });
@@ -617,3 +662,17 @@ describe.each(SESSIONS)(
     });
   },
 );
+
+describe("the random sessions", () => {
+  it("credit a seat whose purse still holds chips", () => {
+    const credited = SESSIONS.some((session) =>
+      play(session).events.some(
+        (event) =>
+          event.type === "seatCredited" &&
+          event.balanceCents - event.amountCents >= CENTS_PER_CREDIT,
+      ),
+    );
+
+    expect(credited).toBe(true);
+  });
+});

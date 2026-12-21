@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SeatNumber, Hand } from "@aceface/engine/blackjack";
-import { DEFAULT_TABLE_RULES } from "@aceface/engine/blackjack";
+import { DEFAULT_TABLE_RULES, MARKER_CENTS } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import { formatCredits } from "@/lib/currency";
@@ -28,6 +28,8 @@ const bet: Step = (table) => table.bet();
 const hit: Step = (table) => table.act({ type: "hit" });
 const stand: Step = (table) => table.act({ type: "stand" });
 const theirBet: Step = (table) => table.bet(OTHER_SEAT);
+const credit: Step = (table) => table.credit(MARKER_CENTS);
+const theirCredit: Step = (table) => table.credit(MARKER_CENTS, OTHER_SEAT);
 const takeInsurance: Step = (table) =>
   table.act({ type: "insurance", take: true });
 
@@ -152,6 +154,20 @@ describe("announce", () => {
         event.type === "cardDealt" &&
         event.to !== "dealer" &&
         event.to.seat === OTHER_SEAT,
+    );
+
+    expect(theirs && announce(theirs.event, theirs.view, SEAT)).toBeNull();
+  });
+
+  it("speaks a credit to your seat", () => {
+    expect(spoken(TEN_SIX_SHOE, [credit])).toContain(
+      `You're credited ${formatCredits(MARKER_CENTS)}.`,
+    );
+  });
+
+  it("says nothing about another seat's credit", () => {
+    const theirs = landed(TEN_SIX_SHOE, [theirCredit], [SEAT, OTHER_SEAT]).find(
+      ({ event }) => event.type === "seatCredited",
     );
 
     expect(theirs && announce(theirs.event, theirs.view, SEAT)).toBeNull();
