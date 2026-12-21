@@ -20,17 +20,22 @@ import type { BetChips } from "@/scene/blackjack/betChips";
 import { BetControls, OutsideChips } from "@/scene/blackjack/BetControls";
 import { heldChipWindow } from "@/scene/blackjack/chipWindow";
 import type { HeldWindow } from "@/scene/blackjack/chipWindow";
+import { MarkerOffer } from "@/scene/blackjack/MarkerOffer";
 import { WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
 import { useTableShortcuts } from "@/scene/blackjack/useTableShortcuts";
 import {
+  canTakeMarkerAtom,
   displayedViewAtom,
   latestBalanceCentsAtom,
   legalActionsAtom,
   OPEN_FOR_BETS,
   placingBetAtom,
   sendIntentAtom,
+  takeMarkerAtom,
   youAtom,
 } from "@/state/blackjackAtoms";
+
+const BROKE_TITLE = "Out of chips";
 
 const PHASE_LABELS: Readonly<Record<Phase, string>> = {
   waiting: "Place a bet",
@@ -75,6 +80,8 @@ export function BottomBar() {
   const you = useAtomValue(youAtom);
   const actions = useAtomValue(legalActionsAtom) ?? [];
   const sendIntent = useSetAtom(sendIntentAtom);
+  const canTakeMarker = useAtomValue(canTakeMarkerAtom);
+  const takeMarker = useSetAtom(takeMarkerAtom);
   const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
   // Held here rather than in BetControls, which unmounts during a round,
   // so the next round starts from the last bet's chips.
@@ -114,6 +121,9 @@ export function BottomBar() {
     if (!view) {
       return null;
     }
+    if (canTakeMarker) {
+      return <MarkerOffer onTake={takeMarker} />;
+    }
     if (placesBet && chipRow !== null && seat !== null) {
       return (
         <BetControls
@@ -147,6 +157,9 @@ export function BottomBar() {
     }
     if (offer !== null) {
       return OFFER_QUESTIONS[offer];
+    }
+    if (canTakeMarker) {
+      return BROKE_TITLE;
     }
     const showsLastRound =
       view.round === null && view.lastRound !== null && betCents === null;

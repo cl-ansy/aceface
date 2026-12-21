@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { publicView } from "@aceface/engine/blackjack";
+import { MARKER_CENTS, publicView } from "@aceface/engine/blackjack";
 import type { Hand, ClientEvent } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
@@ -8,6 +8,7 @@ import {
   chipDenomination,
   chipLayerIndex,
   chipStack,
+  RACK_PLACES,
 } from "@/scene/blackjack/chips";
 import { TABLE } from "@/lib/table";
 import { chipLayout, trayPose } from "@/scene/blackjack/layout";
@@ -438,5 +439,89 @@ describe("a win settling before a quicker loss", () => {
     }
 
     expect(nextShownMs).toBeGreaterThanOrEqual(wonLandedMs);
+  });
+});
+
+// 99 credits at a 100-credit table: broke, with a purse of chips left.
+const HIGH_MINIMUM = { minBetCents: 10_000 } as const;
+const SHORT_OF_MINIMUM_CENTS = 9900;
+
+/** The credit's step, from a seat holding `balanceCents` to a marker more. */
+function creditStep(table: {
+  rules?: { minBetCents: number };
+  balanceCents: number;
+}) {
+  const tableOf = messageTable([SEAT], TEN_SIX_SHOE, table);
+  const before = publicView(tableOf.snapshot().view);
+  const credit = tableOf.credit(MARKER_CENTS);
+  if (credit.kind !== "update") {
+    throw new Error("A credit sends an update");
+  }
+  const [step] = layoutSteps(before, credit.events);
+  if (step === undefined) {
+    throw new Error("A credit emits an event");
+  }
+  return { ...step, credited: credit };
+}
+
+function isPurseChip(key: string): boolean {
+  return key.startsWith(`purse:${SEAT}:`);
+}
+
+function isAtTray(pose: { x: number; y: number; z: number }, layer: number) {
+  const denomination = chipDenomination(layer);
+  return Array.from({ length: RACK_PLACES }, (_, place) =>
+    trayPose(denomination, place),
+  ).some(
+    (tray) =>
+      Math.hypot(tray.x - pose.x, tray.y - pose.y, tray.z - pose.z) < 1e-9,
+  );
+}
+
+describe("a credit", () => {
+  it("breaks the new balance as a new seat's purse", () => {
+    const { next, credited } = creditStep({ balanceCents: 0 });
+
+    expect([...next.keys()].filter(isPurseChip)).toEqual(
+      chipKeys(credited).filter(isPurseChip),
+    );
+  });
+
+  it("brings its chips out of the rack", () => {
+    const { event, current, next } = creditStep({ balanceCents: 0 });
+
+    const { moves } = choreograph(event, current, next);
+
+    const starts = moves.flatMap((move) =>
+      move.kind === "enter" && isPurseChip(move.key)
+        ? [isAtTray(move.from, move.layer)]
+        : [],
+    );
+    expect(new Set(starts)).toEqual(new Set([true]));
+  });
+
+  it("sends the chips its fresh break doesn't hold into the rack", () => {
+    const { event, current, next } = creditStep({
+      rules: HIGH_MINIMUM,
+      balanceCents: SHORT_OF_MINIMUM_CENTS,
+    });
+    const traded = new Set(
+      [...current.keys()].filter((key) => isPurseChip(key) && !next.has(key)),
+    );
+
+    const { moves } = choreograph(event, current, next);
+
+    const ends = moves.flatMap((move) => {
+      if (!("key" in move) || !traded.has(move.key)) {
+        return [];
+      }
+      const from = current.get(move.key);
+      if (from === undefined || move.kind === "enter") {
+        return [];
+      }
+      const segments = move.path(from.pose);
+      return [isAtTray(segments.at(-1)?.to ?? from.pose, from.layer)];
+    });
+    expect(ends.length > 0 && ends.every(Boolean)).toBe(true);
   });
 });

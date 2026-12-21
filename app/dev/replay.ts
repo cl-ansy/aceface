@@ -113,6 +113,13 @@ export function createReplayTable(replay: Replay): ReplayTable {
         listeners.delete(listener);
       };
     },
+    takeMarker: () => undefined,
+    subscribeDebt(listener) {
+      queueMicrotask(() => {
+        listener(0);
+      });
+      return () => undefined;
+    },
     close() {
       pause();
       listeners.clear();

@@ -10,6 +10,8 @@ import type {
   ClientEvent,
 } from "@aceface/engine/blackjack";
 import {
+  canTakeMarker,
+  MARKER_CENTS,
   publicView,
   legalActions,
   CENTS_PER_CREDIT,
@@ -28,7 +30,7 @@ import {
   MAX_PURSE_CHIPS,
   PURSE_SLOTS,
 } from "@/scene/blackjack/chips";
-import { isPurseKey, pieceOf } from "@/scene/blackjack/layout";
+import { chipLayout, isPurseKey, pieceOf } from "@/scene/blackjack/layout";
 import type { PieceKey, PieceTarget } from "@/scene/blackjack/layout";
 import {
   choreograph,
@@ -51,6 +53,8 @@ const ROUNDS = 12;
 const MOST_SEATS = 7;
 /** The chance a seated player leaves at any step of a round, hands still in play. */
 const LEAVE_CHANCE = 0.01;
+/** The chance a broke player leaves rather than take a marker. */
+const BROKE_LEAVE_CHANCE = 0.3;
 const MOST_STEPS_PER_ROUND = 60;
 const MOST_BET_EDITS = 3;
 const SMALLEST_BALANCE_CENTS = 150;
@@ -168,7 +172,8 @@ function sessionFor(id: number): Session {
  * Seats playing random rounds: the first seat's snapshot and every event
  * after it, and the messages its connection would get. Each seat bets in turn, and every seat but the last can take
  * its bet back, bet again, or change it up or down while the others are
- * still to bet. A seat that can't cover a bet leaves.
+ * still to bet. A seat that can't cover a bet takes a marker, or now and
+ * then leaves.
  */
 function play({ id, seats, balanceCents, maxBetCents }: Session) {
   const random = seededRandom(id + SESSION_COUNT);
@@ -211,12 +216,14 @@ function play({ id, seats, balanceCents, maxBetCents }: Session) {
   for (let round = 0; round < ROUNDS; round++) {
     shuffleIfAsked();
     for (const seat of SEAT_NUMBERS) {
-      if (
-        state.seats[seat] !== undefined &&
-        (state.seats[seat]?.balanceCents ?? 0) < CENTS_PER_CREDIT
-      ) {
-        apply({ type: "leave", seat });
+      if (!canTakeMarker(state, seat)) {
+        continue;
       }
+      apply(
+        random() < BROKE_LEAVE_CHANCE
+          ? { type: "leave", seat }
+          : { type: "credit", seat, amountCents: MARKER_CENTS },
+      );
     }
     const betting = shuffled(
       SEAT_NUMBERS.filter((seat) => state.seats[seat] !== undefined),
@@ -427,6 +434,7 @@ type Analysis = {
   readonly overCapacity: ReadonlyArray<string>;
   readonly heldChipsTraded: ReadonlyArray<string>;
   readonly betsIntoTheRack: ReadonlyArray<string>;
+  readonly creditsNotFresh: ReadonlyArray<string>;
 };
 
 /** Plays a session and keeps what the checks read: each round's end, and what each event's moves broke. */
@@ -441,10 +449,20 @@ function analysed(session: Session): Analysis {
   const rackCrowded: Array<string> = [];
   const heldChipsTraded: Array<string> = [];
   const betsIntoTheRack: Array<string> = [];
+  const creditsNotFresh: Array<string> = [];
   for (const { event, view, current, next } of layoutSteps(snapshot, events)) {
     const at = `${event.type} ${event.seq}`;
     if (event.type === "roundEnded") {
       ends.push({ view, current, next });
+    }
+    if (event.type === "seatCredited") {
+      const played = purseChips(next, event.seat).map(([key]) => key);
+      const fresh = purseChips(chipLayout(view), event.seat).map(
+        ([key]) => key,
+      );
+      if (played.join() !== fresh.join()) {
+        creditsNotFresh.push(`${at}: seat ${event.seat}`);
+      }
     }
     for (const seat of seats) {
       if (purseColumns(next, seat) > PURSE_SLOTS) {
@@ -504,6 +522,7 @@ function analysed(session: Session): Analysis {
     overCapacity: timelineErrors(messages),
     heldChipsTraded,
     betsIntoTheRack,
+    creditsNotFresh,
   };
 }
 
@@ -584,6 +603,10 @@ describe.each(SESSIONS)(
       expect(ran().wide).toEqual([]);
     });
 
+    it("breaks a credited balance as a new seat's purse", () => {
+      expect(ran().creditsNotFresh).toEqual([]);
+    });
+
     it("keeps every chip a purse holds when chips come home mid-round", () => {
       expect(ran().heldChipsTraded).toEqual([]);
     });
@@ -617,3 +640,13 @@ describe.each(SESSIONS)(
     });
   },
 );
+
+describe("the random sessions", () => {
+  it("take a marker", () => {
+    const credited = SESSIONS.some((session) =>
+      play(session).events.some((event) => event.type === "seatCredited"),
+    );
+
+    expect(credited).toBe(true);
+  });
+});

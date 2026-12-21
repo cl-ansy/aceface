@@ -2,7 +2,21 @@ import { useAtomValue } from "jotai";
 
 import { CURRENCY_NAME, formatAmount } from "@/lib/currency";
 import RulesDialog from "@/scene/blackjack/RulesDialog";
-import { balanceCentsAtom } from "@/state/blackjackAtoms";
+import { balanceCentsAtom, debtCentsAtom } from "@/state/blackjackAtoms";
+
+/** What you owe in markers, shown once you owe anything. */
+function Debt() {
+  const debtCents = useAtomValue(debtCentsAtom);
+  if (debtCents === null || debtCents === 0) {
+    return null;
+  }
+  return (
+    <div className="flex h-10 flex-col justify-center px-1 leading-tight">
+      <span className="text-text-muted text-xs">Debt</span>
+      <span className="text-sm font-semibold">{formatAmount(debtCents)}</span>
+    </div>
+  );
+}
 
 function Wallet() {
   const balanceCents = useAtomValue(balanceCentsAtom);
@@ -37,6 +51,7 @@ export default function TableCorner() {
     >
       <RulesDialog />
       <Wallet />
+      <Debt />
     </div>
   );
 }

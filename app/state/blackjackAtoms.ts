@@ -9,6 +9,7 @@ import type {
   ClientCard,
   TableView,
 } from "@aceface/engine/blackjack";
+import { canTakeMarker } from "@aceface/engine/blackjack";
 
 import type { TableConnection } from "@/connection/TableConnection";
 import { announcement } from "@/scene/blackjack/announce";
@@ -40,6 +41,13 @@ export const sendIntentAtom = atom(null, (get, _set, action: PlayerAction) => {
   get(connectionAtom)?.send(action);
 });
 
+/** What you owe in markers, null until the table first says. */
+export const debtCentsAtom = atom<number | null>(null);
+
+export const takeMarkerAtom = atom(null, (get) => {
+  get(connectionAtom)?.takeMarker();
+});
+
 export function bindTableConnection(
   store: Store,
   connection: TableConnection,
@@ -61,9 +69,13 @@ export function bindTableConnection(
     store.set(tableViewAtom, message.view);
     timeline.receive(message, performance.now());
   });
+  const unsubscribeDebt = connection.subscribeDebt((debtCents) => {
+    store.set(debtCentsAtom, debtCents);
+  });
 
   return () => {
     unsubscribe();
+    unsubscribeDebt();
     stopDisplaying();
     store.set(connectionAtom, null);
     store.set(timelineAtom, null);
@@ -149,4 +161,19 @@ export const latestBalanceCentsAtom = atom((get) => {
   const view = get(tableViewAtom);
   const you = get(youAtom);
   return (you && view?.seats[you.seat]?.balanceCents) ?? null;
+});
+
+/**
+ * Whether you can take a marker: you're broke at the latest view, and the
+ * scene has caught up with it, so the button never shows over a round
+ * still landing.
+ */
+export const canTakeMarkerAtom = atom((get) => {
+  const latest = get(tableViewAtom);
+  return (
+    latest !== null &&
+    latest.you !== null &&
+    get(displayedViewAtom)?.seq === latest.seq &&
+    canTakeMarker(latest, latest.you.seat)
+  );
 });

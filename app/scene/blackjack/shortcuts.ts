@@ -11,6 +11,7 @@ import type { PlayAction } from "@/scene/blackjack/actions/actionSlots";
 
 export const BET_KEY = "B";
 export const WITHDRAW_KEY = "W";
+export const MARKER_KEY = "M";
 export const SHORTCUTS_KEY = "?";
 
 export type Shortcut = {
@@ -28,6 +29,7 @@ export const SHORTCUTS: ReadonlyArray<Shortcut> = [
   { key: OFFER_KEYS.decline, label: "Decline insurance or even money" },
   { key: BET_KEY, label: "Place the bet" },
   { key: WITHDRAW_KEY, label: "Withdraw the bet" },
+  { key: MARKER_KEY, label: "Take a marker" },
   { key: SHORTCUTS_KEY, label: "Show these shortcuts" },
 ];
 

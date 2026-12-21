@@ -6,10 +6,16 @@ import type { PlayerAction, LegalAction } from "@aceface/engine/blackjack";
 import {
   BET_KEY,
   isTextEntry,
+  MARKER_KEY,
   shortcutAction,
   SHORTCUTS_KEY,
 } from "@/scene/blackjack/shortcuts";
-import { legalActionsAtom, sendIntentAtom } from "@/state/blackjackAtoms";
+import {
+  canTakeMarkerAtom,
+  legalActionsAtom,
+  sendIntentAtom,
+  takeMarkerAtom,
+} from "@/state/blackjackAtoms";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 
 const NO_ACTIONS: ReadonlyArray<LegalAction> = [];
@@ -22,6 +28,8 @@ const OPEN_DIALOG = '[role="dialog"], [role="alertdialog"]';
 export function useTableShortcuts(betCents: number | null) {
   const actions = useAtomValue(legalActionsAtom) ?? NO_ACTIONS;
   const sendIntent = useSetAtom(sendIntentAtom);
+  const canTakeMarker = useAtomValue(canTakeMarkerAtom);
+  const takeMarker = useSetAtom(takeMarkerAtom);
   const setRulesTab = useSetAtom(rulesDialogAtom);
 
   useEffect(() => {
@@ -40,6 +48,13 @@ export function useTableShortcuts(betCents: number | null) {
         return;
       }
       const key = event.key.toUpperCase();
+      if (key === MARKER_KEY) {
+        if (canTakeMarker) {
+          event.preventDefault();
+          takeMarker();
+        }
+        return;
+      }
       const bet: PlayerAction | null =
         betCents === null ? null : { type: "bet", amountCents: betCents };
       const action = key === BET_KEY ? bet : shortcutAction(key, actions);
@@ -50,5 +65,5 @@ export function useTableShortcuts(betCents: number | null) {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [actions, betCents, sendIntent, setRulesTab]);
+  }, [actions, betCents, canTakeMarker, sendIntent, setRulesTab, takeMarker]);
 }
