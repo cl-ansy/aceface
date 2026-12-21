@@ -63,6 +63,8 @@ export function createCardInstances(
   texture: CompressedArrayTexture,
   card: BufferGeometry,
 ): CardInstances {
+  // A copy, since it takes the layer attribute and goes with the mesh, and
+  // the card's geometry is shared.
   const geometry = card.clone();
   const layers = new InstancedBufferAttribute(
     new Float32Array(CARD_CAPACITY),

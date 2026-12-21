@@ -12,6 +12,9 @@ import { cardModelStandIn } from "@/scene/common/meshes/testing";
 const INT16_MAX = 32_767;
 const NODE_SCALE = 3;
 const SHOE_DEPTH = 1;
+// The GLB's card measures a little under CARD_THICKNESS.
+const MODEL_CARD_THICKNESS = 0.002984;
+const DEPTH_DIGITS = 6;
 
 /** One triangle with int16 positions at full range, as meshopt quantizes them. */
 function quantizedSide(): Mesh {
@@ -37,6 +40,12 @@ function quantizedSide(): Mesh {
 }
 
 describe("cardGeometry", () => {
+  it("merges a model's card once, however many meshes draw it", () => {
+    const card = cardModelStandIn();
+
+    expect(cardGeometry(card)).toBe(cardGeometry(card));
+  });
+
   it("makes a group per side, face, back and edge in order", () => {
     const geometry = cardGeometry(cardModelStandIn());
 
@@ -75,6 +84,20 @@ describe("cardGeometryAt", () => {
     const box = geometry.boundingBox;
 
     expect((box?.max.y ?? 0) - (box?.min.y ?? 0)).toBeCloseTo(SHOE_DEPTH);
+  });
+
+  it("makes a card thinner than CARD_THICKNESS as thick as asked", () => {
+    const model = cardModelStandIn();
+    model.scale.y = MODEL_CARD_THICKNESS / CARD_THICKNESS;
+
+    const geometry = cardGeometryAt(cardGeometry(model), SHOE_DEPTH);
+    geometry.computeBoundingBox();
+    const box = geometry.boundingBox;
+
+    expect((box?.max.y ?? 0) - (box?.min.y ?? 0)).toBeCloseTo(
+      SHOE_DEPTH,
+      DEPTH_DIGITS,
+    );
   });
 
   it("leaves the card it scales alone", () => {

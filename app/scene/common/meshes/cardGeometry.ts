@@ -7,10 +7,10 @@ import type {
 import { BufferGeometry, Float32BufferAttribute } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-import { CARD_THICKNESS } from "@/scene/common/meshes/cards";
-
 /** The card model's primitives: its face, back and edge. */
 export const CARD_SIDES = 3;
+
+const merged = new WeakMap<Object3D, BufferGeometry>();
 
 function isMesh(node: Object3D): node is Mesh {
   return "isMesh" in node && node.isMesh === true;
@@ -39,8 +39,13 @@ function asFloats(
  * The card model's face, back and edge merged into one geometry, in that
  * order as its groups 0 to 2, with the model node's transform applied, since
  * it holds meshopt's dequantization. Lying face up, its top away from the player.
+ * It's merged once per model and shared, so a mesh drawn from it takes a copy.
  */
 export function cardGeometry(card: Object3D): BufferGeometry {
+  const known = merged.get(card);
+  if (known !== undefined) {
+    return known;
+  }
   const sides = card.children.filter(isMesh).map((mesh) => {
     const side = new BufferGeometry();
     for (const [name, attribute] of Object.entries(mesh.geometry.attributes)) {
@@ -58,12 +63,14 @@ export function cardGeometry(card: Object3D): BufferGeometry {
       `The card model has ${sides.length} sides, not its face, back and edge`,
     );
   }
-  const merged = mergeGeometries(sides, true);
-  if (merged === null) {
+  const geometry = mergeGeometries(sides, true);
+  if (geometry === null) {
     throw new Error("The card model's sides don't merge");
   }
   card.updateMatrix();
-  return merged.applyMatrix4(card.matrix);
+  geometry.applyMatrix4(card.matrix);
+  merged.set(card, geometry);
+  return geometry;
 }
 
 /** The card's geometry made `thickness` thick, for the shoe's block and the cut card. */
@@ -71,5 +78,9 @@ export function cardGeometryAt(
   card: BufferGeometry,
   thickness: number,
 ): BufferGeometry {
-  return card.clone().scale(1, thickness / CARD_THICKNESS, 1);
+  const geometry = card.clone();
+  geometry.computeBoundingBox();
+  const modelThickness =
+    (geometry.boundingBox?.max.y ?? 0) - (geometry.boundingBox?.min.y ?? 0);
+  return geometry.scale(1, thickness / modelThickness, 1);
 }
