@@ -290,6 +290,9 @@ function apply(view: DraftView, event: ClientEvent): void {
     case "seatReleased":
       delete view.seats[event.seat];
       return;
+    case "seatCredited":
+      setBalance(view, event.seat, event.balanceCents);
+      return;
     case "betPlaced": {
       const seatView = view.seats[event.seat];
       if (seatView) {

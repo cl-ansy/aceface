@@ -8,6 +8,8 @@ import type {
   TableState,
 } from "@aceface/engine/blackjack";
 import {
+  canTakeMarker,
+  MARKER_CENTS,
   reduce,
   createTableRules,
   createTable,
@@ -18,6 +20,7 @@ import { shuffleCards } from "@aceface/engine";
 
 import { createRandomInt } from "@/connection/randomInt";
 import type {
+  DebtListener,
   TableConnection,
   TableListener,
   TableMessage,
@@ -54,7 +57,9 @@ function hostApply(state: TableState, intent: TableIntent, now: number) {
  * Runs the reducer in the browser, as Multiplayer's table Durable Object will
  * on the server. It sets no timers: they keep a slow player from holding up the
  * others, and this table only ever has the local player, so the reducer's
- * deadlines go unused here.
+ * deadlines go unused here. It has no wallet either, so a marker credits the
+ * seat, and the debt lives in memory until a refresh clears it with the
+ * balance.
  */
 export function createLocalTable({
   rules = {},
@@ -63,7 +68,9 @@ export function createLocalTable({
 }: LocalTableOptions = {}): TableConnection {
   let state = createTable(createTableRules(rules));
   let isClosed = false;
+  let debtCents = 0;
   const listeners = new Set<TableListener>();
+  const debtListeners = new Set<DebtListener>();
 
   /** Answers every shuffle the reducer asks for. */
   function settleShuffles(events: Array<TableEvent>): void {
@@ -84,14 +91,14 @@ export function createLocalTable({
     }
   }
 
-  /** A refused intent changes nothing and sends nothing. */
-  function run(intent: TableIntent): void {
+  /** A refused intent changes nothing and sends nothing. False when refused. */
+  function run(intent: TableIntent): boolean {
     if (isClosed) {
-      return;
+      return false;
     }
     const result = reduce(state, intent, now());
     if (result.kind === "rejected" || result.state === state) {
-      return;
+      return false;
     }
     state = result.state;
     const events = [...result.events];
@@ -101,6 +108,20 @@ export function createLocalTable({
       view: viewFor(state, LOCAL_SEAT),
       events: events.map(redactEvent),
     });
+    return true;
+  }
+
+  function lendMarker(): void {
+    if (
+      !canTakeMarker(state, LOCAL_SEAT) ||
+      !run({ type: "credit", seat: LOCAL_SEAT, amountCents: MARKER_CENTS })
+    ) {
+      return;
+    }
+    debtCents += MARKER_CENTS;
+    for (const listener of debtListeners) {
+      listener(debtCents);
+    }
   }
 
   settleShuffles([]);
@@ -130,9 +151,27 @@ export function createLocalTable({
         listeners.delete(listener);
       };
     },
+    takeMarker() {
+      queueMicrotask(lendMarker);
+    },
+    subscribeDebt(listener) {
+      if (isClosed) {
+        return () => undefined;
+      }
+      debtListeners.add(listener);
+      queueMicrotask(() => {
+        if (debtListeners.has(listener)) {
+          listener(debtCents);
+        }
+      });
+      return () => {
+        debtListeners.delete(listener);
+      };
+    },
     close() {
       isClosed = true;
       listeners.clear();
+      debtListeners.clear();
     },
   };
 }

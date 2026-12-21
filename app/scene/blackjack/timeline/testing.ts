@@ -61,6 +61,19 @@ export function messageTable(
         events: step.events.map(redactEvent),
       };
     },
+    /** The host's credit to a seat, as a marker or a buy-in. */
+    credit(
+      amountCents: number,
+      seat: SeatNumber = seats[0] ?? 1,
+    ): TableMessage {
+      const step = applied(state, { type: "credit", seat, amountCents });
+      state = step.state;
+      return {
+        kind: "update",
+        view: viewFor(state, viewer),
+        events: step.events.map(redactEvent),
+      };
+    },
     bet(seat: SeatNumber = seats[0] ?? 1): TableMessage {
       return this.act(
         { type: "bet", amountCents: state.rules.minBetCents },

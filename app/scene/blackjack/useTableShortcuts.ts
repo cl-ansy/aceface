@@ -1,15 +1,19 @@
 import { useEffect } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
-import type { PlayerAction, LegalAction } from "@aceface/engine/blackjack";
+import type { LegalAction } from "@aceface/engine/blackjack";
 
 import {
-  BET_KEY,
   isTextEntry,
-  shortcutAction,
+  keyAction,
   SHORTCUTS_KEY,
 } from "@/scene/blackjack/shortcuts";
-import { legalActionsAtom, sendIntentAtom } from "@/state/blackjackAtoms";
+import {
+  canTakeMarkerAtom,
+  legalActionsAtom,
+  sendIntentAtom,
+  takeMarkerAtom,
+} from "@/state/blackjackAtoms";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 
 const NO_ACTIONS: ReadonlyArray<LegalAction> = [];
@@ -22,6 +26,8 @@ const OPEN_DIALOG = '[role="dialog"], [role="alertdialog"]';
 export function useTableShortcuts(betCents: number | null) {
   const actions = useAtomValue(legalActionsAtom) ?? NO_ACTIONS;
   const sendIntent = useSetAtom(sendIntentAtom);
+  const canTakeMarker = useAtomValue(canTakeMarkerAtom);
+  const takeMarker = useSetAtom(takeMarkerAtom);
   const setRulesTab = useSetAtom(rulesDialogAtom);
 
   useEffect(() => {
@@ -39,16 +45,22 @@ export function useTableShortcuts(betCents: number | null) {
         setRulesTab("shortcuts");
         return;
       }
-      const key = event.key.toUpperCase();
-      const bet: PlayerAction | null =
-        betCents === null ? null : { type: "bet", amountCents: betCents };
-      const action = key === BET_KEY ? bet : shortcutAction(key, actions);
-      if (action !== null) {
-        event.preventDefault();
-        sendIntent(action);
+      const action = keyAction(event.key.toUpperCase(), {
+        actions,
+        betCents,
+        canTakeMarker,
+      });
+      if (action === null) {
+        return;
+      }
+      event.preventDefault();
+      if (action.kind === "takeMarker") {
+        takeMarker();
+      } else {
+        sendIntent(action.action);
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [actions, betCents, sendIntent, setRulesTab]);
+  }, [actions, betCents, canTakeMarker, sendIntent, setRulesTab, takeMarker]);
 }

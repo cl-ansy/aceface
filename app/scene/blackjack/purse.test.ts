@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { CENTS_PER_CREDIT } from "@aceface/engine/blackjack";
+import type { ClientEvent, PublicView } from "@aceface/engine/blackjack";
+import {
+  CENTS_PER_CREDIT,
+  publicView,
+  redactEvent,
+  viewFor,
+} from "@aceface/engine/blackjack";
+import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
 import type { ChipDenomination } from "@/lib/chips";
 import {
@@ -10,7 +17,7 @@ import {
   PURSE_TOP_COLUMNS,
 } from "@/scene/blackjack/chips";
 import type { PurseRun } from "@/scene/blackjack/chips";
-import { nextPurse, startingPurse } from "@/scene/blackjack/purse";
+import { nextPurse, nextPurses, startingPurse } from "@/scene/blackjack/purse";
 import type { Purse } from "@/scene/blackjack/purse";
 
 const THOUSAND_CREDITS_CENTS = 100_000;
@@ -525,6 +532,58 @@ describe("nextPurse", () => {
         [100, PURSE_TOP_COLUMNS - 1],
         [50, PURSE_TOP_COLUMNS],
       ]),
+    );
+  });
+});
+
+const CREDIT_CENTS = 100_000;
+const THREE_HUNDRED_CREDITS_CENTS = 30_000;
+
+/** Seats 1 and 2 with 300 credits each, after a credit to seat 1. */
+function creditedTable(): { view: PublicView; event: ClientEvent } {
+  const state = seatedTable([1, 2], {
+    balanceCents: THREE_HUNDRED_CREDITS_CENTS,
+  });
+  const step = applied(state, {
+    type: "credit",
+    seat: 1,
+    amountCents: CREDIT_CENTS,
+  });
+  const event = step.events.map(redactEvent).at(0);
+  if (event === undefined) {
+    throw new Error("A credit sends an event");
+  }
+  return { view: publicView(viewFor(step.state, 1)), event };
+}
+
+describe("nextPurses after a credit", () => {
+  const HELD = onesPurse(300);
+
+  it("breaks the credited seat's balance as a starting purse", () => {
+    const { view, event } = creditedTable();
+    const purses = new Map([
+      [1, HELD],
+      [2, HELD],
+    ] as const);
+
+    const after = nextPurses(purses, new Map(), view, event);
+
+    expect(after.get(1)).toEqual(
+      startingPurse(THREE_HUNDRED_CREDITS_CENTS + CREDIT_CENTS),
+    );
+  });
+
+  it("keeps another seat's purse", () => {
+    const { view, event } = creditedTable();
+    const purses = new Map([
+      [1, HELD],
+      [2, HELD],
+    ] as const);
+
+    const after = nextPurses(purses, new Map(), view, event);
+
+    expect(after.get(2)).toEqual(
+      nextPurse(HELD, NO_FLOW, THREE_HUNDRED_CREDITS_CENTS, false),
     );
   });
 });

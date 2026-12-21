@@ -26,6 +26,11 @@ export type HostIntent =
       readonly seat: SeatNumber;
       readonly balanceCents: number;
     }
+  | {
+      readonly type: "credit";
+      readonly seat: SeatNumber;
+      readonly amountCents: number;
+    }
   | { readonly type: "timerExpired"; readonly deadlineId: number }
   | { readonly type: "shuffle"; readonly order: Hand };
 

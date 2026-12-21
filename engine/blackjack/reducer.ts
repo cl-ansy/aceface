@@ -1,11 +1,13 @@
 import {
   applyBet,
+  applyCredit,
   applyJoin,
   applyLeaveBeforeLock,
   applySitOut,
   applyWithdrawBet,
   betRejection,
   closeBetting,
+  creditRejection,
   joinRejection,
   sitOutRejection,
   withdrawBetRejection,
@@ -65,6 +67,8 @@ export function rejection(
   switch (intent.type) {
     case "join":
       return joinRejection(state, intent.seat);
+    case "credit":
+      return creditRejection(state, intent.seat);
     case "bet":
       return betRejection(state, intent.seat, intent.amountCents);
     case "withdrawBet":
@@ -154,6 +158,9 @@ function apply(context: Context, intent: TableIntent): void {
   switch (intent.type) {
     case "join":
       applyJoin(context, intent.seat, intent.balanceCents);
+      return;
+    case "credit":
+      applyCredit(context, intent.seat, intent.amountCents);
       return;
     case "bet":
       applyBet(context, intent.seat, intent.amountCents);

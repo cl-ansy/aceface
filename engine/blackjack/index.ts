@@ -1,6 +1,7 @@
 export type { TableEvent } from "./events.ts";
 export { BLACKJACK_TOTAL, handValue, isTwoCardTwentyOne } from "./hand.ts";
 export type { PlayerAction, TableIntent } from "./intents.ts";
+export { canTakeMarker, MARKER_CENTS } from "./markers.ts";
 export { applyClientEvent, publicView } from "./project.ts";
 export type { PublicView } from "./project.ts";
 export { legalActions, reduce } from "./reducer.ts";

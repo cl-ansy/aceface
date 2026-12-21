@@ -44,6 +44,13 @@ const intentSchema = z.discriminatedUnion("type", [
     .strict(),
   z
     .object({
+      type: z.literal("credit"),
+      seat: seatSchema,
+      amountCents: centsSchema,
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal("bet"),
       seat: seatSchema,
       amountCents: centsSchema,

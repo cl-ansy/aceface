@@ -192,16 +192,29 @@ Each window has a timer, and a timer that runs out picks the action that never c
 ### Money
 
 - Amounts are in AceFace's play currency, called credits until it has a name. A credit is worth what a dollar would be and has decimals, but the game never calls it dollars or shows `$` **(house decision)**. Money is integer cents, hundredths of a credit. Bets are whole credits **(house decision)**. Insurance is exactly half the bet (section 12), so with whole-credit bets a blackjack payout and an insurance bet are always whole multiples of 50 cents, and no rounding rule is needed. The regulators' round-up to the next chip ([NJ 2.9(b)][nj-2.9]; [MA 9(b)][ma]) never applies.
-- A bet leaves the player's balance when it's placed and comes back if it's withdrawn. Double, split and insurance bets leave the balance when they're made. Settlement credits each hand's stake plus winnings. So a balance after settlement is the starting balance plus the net of every hand and insurance bet **(house decision)**.
+- A bet leaves the player's balance when it's placed and comes back if it's withdrawn. Double, split and insurance bets leave the balance when they're made. Settlement credits each hand's stake plus winnings. So a balance after settlement is the starting balance plus any credits plus the net of every hand and insurance bet **(house decision)**.
 - A bet, double, split or insurance the balance can't cover is refused or isn't offered (section 12, double for less) **(house decision)**.
+
+### Markers
+
+A marker is the house's loan to a player who's run out, so going broke never ends play **(house decision)**.
+
+- A player can take a marker only while broke: seated, between rounds, with no bet in and less than the table's minimum bet. Lending to a player with money left would let them bet bigger on credit.
+- Each marker is 1,000 credits (`MARKER_CENTS` in `engine/blackjack/markers.ts`), and a player can take one each time they go broke, with no cap.
+- What a player owes is their debt, a number of its own. A marker raises the debt and the balance by the same amount, and the balance never goes below zero.
+- A marker doesn't start a new run, since taking one means the run you're in has hit bottom.
+- The debt is paid back by hand, any part of it, from the wallet while the player isn't seated. Winnings never go to it on their own, and taking another marker never clears it.
+- At the table a marker is a host `credit` to the seat between rounds, which emits `seatCredited`. Online the marker goes to the wallet, and a buy-in credits the seat. The local table has no wallet, so it credits the seat itself and keeps the debt in memory, and a refresh clears both, as it does the balance.
+- Bankruptcy, which clears the debt once a day while broke, needs a wallet that lasts, so it comes with the online wallets.
 
 ### Chips
 
 - Chips come in ten values, each its own colour: 1 white, 5 red, 10 blue, 25 green, 50 orange, 100 black, 500 purple, 1,000 yellow, 5,000 brown and 10,000 grey **(house decision)**.
 - Chips show money; the balance is the truth. Chips stand for whole credits only, so a balance with cents, such as after a 3:2 payout on an odd bet, shows the cents in the HUD and nowhere on the felt. A bet, a double or insurance shows the fewest chips for its amount in up to two stacks of 20 side by side, so an awkward amount such as 4,999 stands taller than most. That's every chip for any amount under 230,000 credits; a bigger amount shows its 40 largest chips, and the HUD carries the rest **(house decision)**.
 - When a round ends, each purse holds its balance's whole credits: the half credits of 3:2 payouts and what the starting purse left off come out of the rack then, as the fewest chips, and anything it holds over, such as the half credit of insurance on an odd bet, goes in. Until then no chip moves for a half credit **(house decision)**.
-- A player's chips in front of their seat are their purse. A new seat's purse, and every purse after a reconnect, breaks the balance into the largest value it holds at least 12 of, up to three columns of 20, then the three values below it, up to 70 chips in all. Credits below those values show no chip. 1,000 credits starts as 20 fifties **(house decision)**.
-- From then on the purse holds the chips it's given, and only the bets and settlements below change them **(house decision)**.
+- A player's chips in front of their seat are their purse. A new seat's purse, every purse after a reconnect, and a purse just credited, such as by a marker, break the balance into the largest value it holds at least 12 of, up to three columns of 20, then the three values below it, up to 70 chips in all. Credits below those values show no chip. 1,000 credits starts as 20 fifties **(house decision)**.
+- From then on the purse holds the chips it's given, and only the bets, settlements and credits below change them **(house decision)**.
+- A credit breaks the new balance afresh, the way a dealer breaks a buy-in: the chips come out of the rack, and any chip the purse held that the fresh break doesn't goes in **(house decision)**.
 - A bet stands in the box as the fewest chips for its amount, whatever the purse holds. The purse pays the same amount, and the bet's chips slide from the purse to the box at once: off a chip of their value where the purse holds one, and otherwise off the chips it pays with, which leave the purse as the bet goes out. Doubles, splits and insurance are paid the same way. What the boxes can't draw of a bet, past its two stacks, the purse pays into the rack as the bet goes out **(house decision)**.
 - When the purse's chips that fit don't add up to what it owes, it breaks one more chip, the smallest it holds, and keeps the change. The change is the fewest chips if they fit the purse's free columns, and otherwise the fewest columns that fit, then the fewest chips. When no change fits, the purse trades its smallest value as well, then its next smallest, until the change for the lot fits, and those chips change in place. When none fits even then, the trade goes through the rack, the purse keeps as much of the change as its columns hold, and the HUD carries the rest until the round ends. The change shows in the purse once the bet's chips have slid off **(house decision)**.
 - A bet changed or taken back sends its chips back to the purse before the new bet is paid, so a chip coming back pays the new bet where it can instead of the purse breaking one. A chip the new bet takes straight back stays in the box as the new bet's chip, and one broken for change goes there too. Every other chip coming back lands on a chip new to the purse, never on one already standing **(house decision)**.
@@ -338,6 +351,7 @@ The scenario runner plays the host: it supplies a `join`'s balance, fills in a `
 - `{ seat, type: "withdrawBet" }`, `{ seat, type: "sitOut" }` and `{ seat, type: "leave" }`.
 - `{ seat, type: "insurance", take }` and `{ seat, type: "evenMoney", take }`.
 - `{ seat, type: "hit" | "stand" | "double" | "split" | "surrender" }` act on the seat's current hand.
+- `{ seat, type: "credit", amountCents }` comes from the host. It adds money to a seated player's balance between rounds, such as a marker (section 11), and is refused with `wrongPhase` during a round. The host checks that the amount is whole, positive cents before it sends one, and the reducer throws on any other amount, as it does on a join's bad balance.
 - `{ type: "timerExpired", timer: "betting" | "insurance" | "turn" }` comes from the host. One that names a window that isn't open is ignored: no state change, no event and no reject.
 - `{ type: "shuffle", top }` comes from the host when the reducer asks for a shuffle (`shuffleNeeded`). It works like `shoeTop`: `top` comes first, then the rest of the cards being shuffled in `DECK` order. Between rounds those are the full `deckCount` decks. Mid-round they're the cards from earlier rounds of this shoe (section 2).
 
@@ -356,7 +370,7 @@ The scenario runner plays the host: it supplies a `join`'s balance, fills in a `
 
 The event types, used by `expect.events`:
 
-- Seats: `seatJoined`, `seatLeft`, `seatReleased`.
+- Seats: `seatJoined`, `seatLeft`, `seatReleased`, `seatCredited`.
 - Betting: `betPlaced`, `betWithdrawn`, `satOut`, `betsLocked`.
 - Cards: `cardDealt` for every card, player or dealer, face up or face down. `holeCardRevealed` when the hole card turns over.
 - Insurance and peek: `insuranceOffered`, `insuranceClosed`, `dealerPeeked`.
@@ -469,7 +483,7 @@ The only seat bets, so the betting window closes at once and no `timerExpired` i
 | Split              | `split-unlike-tens`, `split-to-limit` [twoHands, threeHands], `resplit-aces` [on, off], `hit-split-aces` [on, off], `split-aces-one-card`, `split-21-is-not-blackjack`, `split-refused-short-balance`          |
 | Dealer play        | `dealer-soft-17` [S17, H17], `dealer-multi-card-soft-17` [S17, H17], `dealer-draws-to-17`, `dealer-bust-pays-every-live-hand`, `no-live-hands-dealer-draws-nothing`                                            |
 | Limits             | `bet-below-minimum`, `bet-above-maximum`, `bet-over-balance`                                                                                                                                                   |
-| Multiplayer        | `player-leaves-mid-hand`, `join-mid-round-dealt-next-round`, `out-of-turn-intent-refused`, `seat-released-after-three-missed-windows`                                                                          |
+| Multiplayer        | `player-leaves-mid-hand`, `join-mid-round-dealt-next-round`, `out-of-turn-intent-refused`, `seat-released-after-three-missed-windows`, `seat-credited-between-rounds`                                          |
 | Shoe               | `cut-card-mid-round` [half, threeQuarters], `one-deck-shoe-runs-out`                                                                                                                                           |
 
 ## Open questions

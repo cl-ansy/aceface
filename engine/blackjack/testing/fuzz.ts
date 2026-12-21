@@ -5,6 +5,7 @@ import type { TableEvent, TableEventType } from "../events.ts";
 import type { SeatedAction, TableIntent } from "../intents.ts";
 import { legalActions, reduce } from "../reducer.ts";
 import type { LegalAction } from "../reducer.ts";
+import { canTakeMarker, MARKER_CENTS } from "../markers.ts";
 import { CENTS_PER_CREDIT, createTableRules, SEAT_NUMBERS } from "../rules.ts";
 import type { SeatNumber, TableRules } from "../rules.ts";
 import { createTable, HOLE_CARD_INDEX } from "../state.ts";
@@ -73,6 +74,7 @@ const ODDS = {
   fillSeat: 0.5,
   join: 0.06,
   leave: 0.03,
+  credit: 0.03,
   timer: 0.04,
   staleTimer: 0.02,
   oneDeck: 0.5,
@@ -228,6 +230,14 @@ function randomIntent(
   if (random.chance(ODDS.leave)) {
     return { type: "leave", seat: random.pick(SEAT_NUMBERS) };
   }
+  if (random.chance(ODDS.credit)) {
+    const broke = seated.filter((seat) => canTakeMarker(state, seat));
+    return {
+      type: "credit",
+      seat: random.pick(broke.length > 0 ? broke : SEAT_NUMBERS),
+      amountCents: MARKER_CENTS,
+    };
+  }
   if (state.nextDeadline !== null && random.chance(ODDS.timer)) {
     return { type: "timerExpired", deadlineId: state.nextDeadline.id };
   }
@@ -270,6 +280,9 @@ function record(ledger: Ledger, event: TableEvent): void {
   switch (event.type) {
     case "seatJoined":
       ledger.depositedCents += event.balanceCents;
+      return;
+    case "seatCredited":
+      ledger.depositedCents += event.amountCents;
       return;
     case "seatLeft":
     case "seatReleased":

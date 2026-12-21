@@ -50,6 +50,38 @@ export function applyJoin(
   emit(context, { type: "seatJoined", seat, balanceCents });
 }
 
+export function creditRejection(
+  state: TableState,
+  seat: SeatNumber,
+): RejectReason | null {
+  if (state.round !== null) {
+    return "wrongPhase";
+  }
+  return state.seats[seat] ? null : "notSeated";
+}
+
+/** Money the host adds to a seat between rounds, such as a buy-in. */
+export function applyCredit(
+  context: Context,
+  seat: SeatNumber,
+  amountCents: number,
+): void {
+  if (!Number.isInteger(amountCents) || amountCents <= 0) {
+    throw new Error(`A credit needs a whole, positive amount: ${amountCents}`);
+  }
+  const seatState = context.state.seats[seat];
+  if (!seatState) {
+    throw new Error(`Seat ${seat} is empty`);
+  }
+  seatState.balanceCents += amountCents;
+  emit(context, {
+    type: "seatCredited",
+    seat,
+    amountCents,
+    balanceCents: seatState.balanceCents,
+  });
+}
+
 export function betRejection(
   state: TableState,
   seat: SeatNumber,

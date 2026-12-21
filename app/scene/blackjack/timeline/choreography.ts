@@ -625,7 +625,7 @@ export function layoutAfter(
   readonly purses: ReadonlyMap<SeatNumber, Purse>;
 } {
   const flows = purseFlows(event, current, tableLayout(view, purses));
-  const after = nextPurses(purses, flows, view, event.type === "roundEnded");
+  const after = nextPurses(purses, flows, view, event);
   return { layout: tableLayout(view, after), purses: after };
 }
 
@@ -938,10 +938,14 @@ export function choreograph(
     return move;
   };
 
-  // Seats whose chips go into the rack for others: at a colour up, or for
-  // change when the purse can't stand the chips it gets or pays.
+  // Seats whose chips go into the rack for others: at a colour up, a
+  // credit's fresh break, or for change when the purse can't stand the
+  // chips it gets or pays.
   const coloursUp = event.type === "roundEnded";
   const trading = new Set<SeatNumber>(coloursUp ? SEAT_NUMBERS : []);
+  if (event.type === "seatCredited") {
+    trading.add(event.seat);
+  }
 
   // A paid bet waits for the chips paid beside it, then goes. Each chip
   // coming home takes the lowest new spot left in its purse in the order
