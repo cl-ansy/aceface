@@ -62,12 +62,19 @@ describe("the hole card flip", () => {
     );
   });
 
-  it("is edge-on in the middle of the turn", () => {
+  it("is halfway over in the middle of the turn", () => {
     const { timeline } = standing();
+    timeline.advance(DEALT_MS);
+    const faceDown = timeline.frameFor("dealer:1")?.pose.roll ?? 0;
+    timeline.advance(DEALT_MS + FLIP_END_MS);
+    const faceUp = timeline.frameFor("dealer:1")?.pose.roll ?? 0;
+    const { timeline: turning } = standing();
 
-    timeline.advance(DEALT_MS + FLIP_MIDPOINT_MS);
+    turning.advance(DEALT_MS + FLIP_MIDPOINT_MS);
 
-    expect(timeline.frameFor("dealer:1")?.pose.roll).toBeCloseTo(Math.PI / 2);
+    expect(turning.frameFor("dealer:1")?.pose.roll).toBeCloseTo(
+      (faceDown + faceUp) / 2,
+    );
   });
 
   it("is off the felt in the middle of the turn", () => {

@@ -5,7 +5,7 @@ import type { Hand } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import { cardLayout, DISCARD_POSE, SHOE_POSE } from "@/scene/blackjack/layout";
-import { FACE_DOWN_ROLL, NO_JITTER } from "@/scene/blackjack/pose";
+import { NO_JITTER } from "@/scene/blackjack/pose";
 import { DRAWN_POSE } from "@/scene/blackjack/timeline/choreography";
 import type { CardKey } from "@/scene/blackjack/layout";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
@@ -19,9 +19,10 @@ import {
   CHIP_MS,
   COLLECT_MS,
   DEAL_DRAW_MS,
-  DEAL_GLIDE_MS,
+  DEAL_RISE_MS,
   DEAL_MS,
   DEAL_STAGGER_MS,
+  DEAL_TURN_MS,
   SLIDE_MS,
 } from "@/scene/blackjack/timeline/timing";
 
@@ -34,6 +35,8 @@ const LATER_MS = 60_000;
 const MISSING_HAND = 99;
 /** A bet's chips slide into the box before the deal starts. */
 const DEAL_START_MS = CHIP_MS;
+/** The first card dealt, over its slot, before it drops onto it. */
+const TRAVELLED_MS = DEAL_START_MS + DEAL_DRAW_MS + DEAL_RISE_MS + DEAL_TURN_MS;
 
 function startedTimeline(shoeTop: Hand) {
   const table = messageTable([SEAT], shoeTop);
@@ -250,19 +253,28 @@ describe("createTimeline", () => {
     );
   });
 
-  it("glides a face-up card to its slot face down before it turns", () => {
+  it("turns a face-up card over before it reaches its slot", () => {
     const { table, timeline } = startedTimeline(BUST_SHOE);
     const bet = table.bet();
 
     timeline.receive(bet, 0);
 
-    expect(
-      poseAt(
-        timeline,
-        "hand:0:0",
-        DEAL_START_MS + DEAL_DRAW_MS + DEAL_GLIDE_MS,
-      ),
-    ).toEqual({ ...targetOf(bet, "hand:0:0"), roll: FACE_DOWN_ROLL });
+    expect(poseAt(timeline, "hand:0:0", TRAVELLED_MS)?.roll).toBe(
+      targetOf(bet, "hand:0:0")?.roll,
+    );
+  });
+
+  it("drops a dealt card onto its slot from straight above", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+    const bet = table.bet();
+    const target = targetOf(bet, "hand:0:0");
+
+    timeline.receive(bet, 0);
+
+    expect(poseAt(timeline, "hand:0:0", TRAVELLED_MS)).toEqual({
+      ...target,
+      y: expect.toSatisfy((y: number) => y > (target?.y ?? Infinity)),
+    });
   });
 
   it("never turns the hole card face up", () => {
@@ -274,8 +286,10 @@ describe("createTimeline", () => {
     const landsAt = DEAL_START_MS + 3 * DEAL_STAGGER_MS + DEAL_MS;
 
     expect(
-      Math.min(...rollsOf(timeline, "dealer:1", landsAt)),
-    ).toBeGreaterThanOrEqual(FACE_DOWN_ROLL);
+      rollsOf(timeline, "dealer:1", landsAt).every(
+        (roll) => Math.cos(roll) < 0,
+      ),
+    ).toBe(true);
   });
 
   it("keeps the shoe's next card at the mouth through a deal", () => {
@@ -374,10 +388,11 @@ describe("createTimeline", () => {
     ).toEqual(NO_JITTER);
   });
 
-  it("brings a dealt card's jitter in with its glide's easing", () => {
+  it("brings a dealt card's jitter in as it travels", () => {
     const { table, timeline } = startedTimeline(BUST_SHOE);
     timeline.receive(table.bet(), 0);
-    const midGlide = DEAL_START_MS + DEAL_DRAW_MS + DEAL_GLIDE_MS / 2;
+    const midGlide =
+      DEAL_START_MS + DEAL_DRAW_MS + (DEAL_RISE_MS + DEAL_TURN_MS) / 2;
     const midJitter = jitterAt(timeline, "hand:0:0", midGlide);
     const whole = jitterAt(timeline, "hand:0:0", LATER_MS) ?? NO_JITTER;
     const share = easeOutCubic(0.5);
@@ -389,10 +404,10 @@ describe("createTimeline", () => {
     });
   });
 
-  it("gives a dealt card its whole jitter by the end of its glide", () => {
+  it("gives a dealt card its whole jitter by the time it's over its slot", () => {
     const { table, timeline } = startedTimeline(BUST_SHOE);
     timeline.receive(table.bet(), 0);
-    const glideEnd = DEAL_START_MS + DEAL_DRAW_MS + DEAL_GLIDE_MS;
+    const glideEnd = TRAVELLED_MS;
 
     const atGlideEnd = jitterAt(timeline, "hand:0:0", glideEnd);
 

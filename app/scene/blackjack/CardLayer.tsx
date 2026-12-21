@@ -15,17 +15,17 @@ import {
 import { CARD_TEXTURE_PATH } from "@/scene/common/meshes/cards";
 import { useTableModel } from "@/scene/common/meshes/gltf/useTableModel";
 
-/** Every card on the table, drawn as one instanced mesh. It renders once; TablePlayer moves the cards. */
+/** Every card on the table and its shadow, drawn as two instanced meshes. It renders once; TablePlayer moves the cards. */
 export default function CardLayer({ ref }: { ref: Ref<CardInstances> }) {
   const gl = useThree((state) => state.gl);
   const texture = suspend(
     () => loadArrayTexture(getKtx2Loader(gl), CARD_TEXTURE_PATH),
     [CARD_TEXTURE_KEY],
   );
-  const { card } = useTableModel();
+  const { card, cardShadow } = useTableModel();
   const instances = useMemo(
-    () => createCardInstances(texture, cardGeometry(card)),
-    [texture, card],
+    () => createCardInstances(texture, cardGeometry(card), cardShadow),
+    [texture, card, cardShadow],
   );
   useImperativeHandle(ref, () => instances, [instances]);
   useEffect(
@@ -35,5 +35,10 @@ export default function CardLayer({ ref }: { ref: Ref<CardInstances> }) {
     [instances],
   );
 
-  return <primitive object={instances.mesh} dispose={null} />;
+  return (
+    <>
+      <primitive object={instances.mesh} dispose={null} />
+      <primitive object={instances.shadows} dispose={null} />
+    </>
+  );
 }

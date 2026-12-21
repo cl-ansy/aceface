@@ -5,6 +5,7 @@ import glbDataUrl from "/public/assets/models/Blackjack.glb?inline";
 import { CHIP_DIAMETER, CHIP_THICKNESS } from "@/scene/blackjack/chips";
 import { CARD_SIDES } from "@/scene/common/meshes/cardGeometry";
 import {
+  CARD_BOW,
   CARD_LENGTH,
   CARD_THICKNESS,
   CARD_WIDTH,
@@ -55,6 +56,7 @@ const gltfJsonSchema = z.object({
       primitives: z.array(
         z.object({
           attributes: z.object({ POSITION: z.number() }),
+          targets: z.array(z.object({ POSITION: z.number() })).optional(),
           indices: z.number().optional(),
           material: z.number().optional(),
         }),
@@ -92,11 +94,18 @@ function readGltfJson(dataUrl: string): GltfJson {
   return gltfJsonSchema.parse(JSON.parse(new TextDecoder().decode(json)));
 }
 
-/** A mesh's size across all its primitives, with its node's scale. */
-function meshSize(gltf: GltfJson, name: string): ReadonlyArray<number> {
+type GltfPrimitive = GltfJson["meshes"][number]["primitives"][number];
+
+/** A mesh's size across all its primitives, with its node's scale: of its positions, or of what another accessor of theirs holds. */
+function meshSize(
+  gltf: GltfJson,
+  name: string,
+  accessorOf: (primitive: GltfPrimitive) => number | undefined = (primitive) =>
+    primitive.attributes.POSITION,
+): ReadonlyArray<number> {
   const node = gltf.nodes.find((each) => each.name === name);
   const positions = (gltf.meshes[node?.mesh ?? -1]?.primitives ?? []).map(
-    (primitive) => gltf.accessors[primitive.attributes.POSITION ?? -1],
+    (primitive) => gltf.accessors[accessorOf(primitive) ?? -1],
   );
   if (!node || positions.length === 0) {
     throw new Error(`Blackjack.glb has no bounded mesh named ${name}`);
@@ -143,6 +152,27 @@ describe("Blackjack.glb", () => {
     expect(toTenthMillimetre(thickness)).toBe(
       toTenthMillimetre(CARD_THICKNESS),
     );
+  });
+
+  it("gives each of the card's primitives one morph target", () => {
+    const gltf = readGltfJson(glbDataUrl);
+    const node = gltf.nodes.find((each) => each.name === CARD_MESH);
+
+    expect(
+      gltf.meshes[node?.mesh ?? -1]?.primitives.map(
+        (primitive) => primitive.targets?.length,
+      ),
+    ).toEqual([1, 1, 1]);
+  });
+
+  it("bows the card CARD_BOW by its morph target", () => {
+    const [, bow = 0] = meshSize(
+      readGltfJson(glbDataUrl),
+      CARD_MESH,
+      (primitive) => primitive.targets?.[0]?.POSITION,
+    );
+
+    expect(toTenthMillimetre(bow)).toBe(toTenthMillimetre(CARD_BOW));
   });
 
   it("has a card CARD_LENGTH long", () => {

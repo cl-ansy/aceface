@@ -14,8 +14,14 @@ import type {
 } from "@aceface/engine/blackjack";
 
 import { TABLE } from "@/lib/table";
+import { cardBow } from "@/scene/blackjack/cardBow";
 import { CHIP_DIAMETER } from "@/scene/blackjack/chips";
-import { cardLayout, chipLayout, SHOE_POSE } from "@/scene/blackjack/layout";
+import {
+  bowOffset,
+  cardLayout,
+  chipLayout,
+  SHOE_POSE,
+} from "@/scene/blackjack/layout";
 import { FACE_DOWN_ROLL, NO_JITTER } from "@/scene/blackjack/pose";
 import type { Jitter, Pose } from "@/scene/blackjack/pose";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
@@ -97,22 +103,28 @@ function dealtFrames(): ReadonlyArray<Drawn> {
   return frames;
 }
 
+/** Across a card, from edge to edge, as shares of its half width. */
+const ACROSS = [-1, -0.5, 0, 0.5, 1] as const;
+
+/** Points round a card as the model shapes it, as bowed as its pose bows it: its top and underside across its width, at both ends. */
 function cardCorners(
   pose: Pose,
   jitter: Jitter = NO_JITTER,
 ): ReadonlyArray<Vector3> {
   const matrix = poseMatrix(pose, jitter);
-  return SIGNS.flatMap((x) =>
-    SIGNS.flatMap((y) =>
+  const bow = cardBow(pose);
+  return ACROSS.flatMap((across) => {
+    const x = (across * CARD_WIDTH) / 2;
+    return SIGNS.flatMap((side) =>
       SIGNS.map((z) =>
         new Vector3(
-          (x * CARD_WIDTH) / 2,
-          (y * CARD_THICKNESS) / 2,
+          x,
+          bow * bowOffset("H2", x) + (side * CARD_THICKNESS) / 2,
           (z * CARD_LENGTH) / 2,
         ).applyMatrix4(matrix),
       ),
-    ),
-  );
+    );
+  });
 }
 
 /** How far a point lies behind the shoe's front card's centre, along its face. */

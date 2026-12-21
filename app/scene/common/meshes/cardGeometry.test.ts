@@ -1,13 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { BufferAttribute, BufferGeometry, Group, Mesh } from "three";
+import {
+  BoxGeometry,
+  BufferAttribute,
+  BufferGeometry,
+  Group,
+  Mesh,
+} from "three";
 
 import {
   CARD_SIDES,
   cardGeometry,
   cardGeometryAt,
 } from "@/scene/common/meshes/cardGeometry";
-import { CARD_THICKNESS } from "@/scene/common/meshes/cards";
-import { cardModelStandIn } from "@/scene/common/meshes/testing";
+import { CARD_BOW, CARD_THICKNESS } from "@/scene/common/meshes/cards";
+import { cardModelStandIn, withBow } from "@/scene/common/meshes/testing";
 
 const INT16_MAX = 32_767;
 const NODE_SCALE = 3;
@@ -36,7 +42,7 @@ function quantizedSide(): Mesh {
     new BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1]), 2),
   );
   geometry.setIndex([0, 1, 2]);
-  return new Mesh(geometry);
+  return new Mesh(withBow(geometry));
 }
 
 describe("cardGeometry", () => {
@@ -65,6 +71,25 @@ describe("cardGeometry", () => {
     geometry.computeBoundingBox();
 
     expect(geometry.boundingBox?.max.x).toBeCloseTo(NODE_SCALE);
+  });
+
+  it("keeps the bowed card whole as its morph target", () => {
+    const geometry = cardGeometry(cardModelStandIn());
+    const flatTop = geometry.getAttribute("position").getY(0);
+
+    expect([
+      geometry.morphTargetsRelative,
+      geometry.morphAttributes.position?.[0]?.getY(0),
+    ]).toEqual([false, expect.closeTo(flatTop + CARD_BOW)]);
+  });
+
+  it("throws for a model with no bow", () => {
+    const card = new Group();
+    for (let side = 0; side < CARD_SIDES; side++) {
+      card.add(new Mesh(new BoxGeometry()));
+    }
+
+    expect(() => cardGeometry(card)).toThrow("no bow");
   });
 
   it("throws for a model without three sides", () => {
@@ -100,12 +125,21 @@ describe("cardGeometryAt", () => {
     );
   });
 
+  it("leaves the bow off the card it scales", () => {
+    const geometry = cardGeometryAt(
+      cardGeometry(cardModelStandIn()),
+      SHOE_DEPTH,
+    );
+
+    expect(geometry.morphAttributes).toEqual({});
+  });
+
   it("leaves the card it scales alone", () => {
     const card = cardGeometry(cardModelStandIn());
-    cardGeometryAt(card, SHOE_DEPTH);
-    card.computeBoundingBox();
-    const box = card.boundingBox;
+    const before = card.getAttribute("position").getY(0);
 
-    expect((box?.max.y ?? 0) - (box?.min.y ?? 0)).toBeCloseTo(CARD_THICKNESS);
+    cardGeometryAt(card, SHOE_DEPTH);
+
+    expect(card.getAttribute("position").getY(0)).toBe(before);
   });
 });

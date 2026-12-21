@@ -6,6 +6,7 @@ import { useLoader, useThree } from "@react-three/fiber";
 import { getKtx2Loader } from "@/scene/common/loaders/ktx2Loader";
 import {
   CARD_MESH,
+  CARD_SHADOW_MESH,
   CHIP_MESH,
   FLOAT_CHIP_MESH,
   STOOL_MESH,
@@ -25,6 +26,14 @@ function meshNode(nodes: Record<string, Object3D>, name: string): Mesh {
   return node;
 }
 
+function groupNode(nodes: Record<string, Object3D>, name: string): Object3D {
+  const node = nodes[name];
+  if (node === undefined) {
+    throw new Error(`${TABLE_MODEL_PATH} has no ${name} node`);
+  }
+  return node;
+}
+
 // Each mesh keeps its node's position, quaternion and scale, which hold
 // meshopt's dequantization, so render it with them.
 export function useTableModel(): {
@@ -37,6 +46,8 @@ export function useTableModel(): {
   floatChip: Mesh;
   /** The card's node, a group of its face, back and edge, for cardGeometry. */
   card: Object3D;
+  /** The plane a resting card's shadow is drawn on. */
+  cardShadow: Mesh;
 } {
   const gl = useThree((state) => state.gl);
   const { nodes } = useLoader(GLTFLoader, TABLE_MODEL_PATH, (loader) => {
@@ -47,9 +58,7 @@ export function useTableModel(): {
   const stool = meshNode(nodes, STOOL_MESH);
   const chip = meshNode(nodes, CHIP_MESH);
   const floatChip = meshNode(nodes, FLOAT_CHIP_MESH);
-  const card = nodes[CARD_MESH];
-  if (card === undefined) {
-    throw new Error(`${TABLE_MODEL_PATH} has no ${CARD_MESH} node`);
-  }
-  return { table, stool, chip, floatChip, card };
+  const card = groupNode(nodes, CARD_MESH);
+  const cardShadow = meshNode(nodes, CARD_SHADOW_MESH);
+  return { table, stool, chip, floatChip, card, cardShadow };
 }

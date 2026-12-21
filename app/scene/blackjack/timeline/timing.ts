@@ -2,12 +2,15 @@
 
 /** A dealt card sliding out of the shoe's mouth and lying down face down, just over the felt. */
 export const DEAL_DRAW_MS = 150;
-/** A dealt card gliding over the felt to its slot, still face down. */
-export const DEAL_GLIDE_MS = 300;
-/** A dealt card turning face up on its slot. The hole card skips it. */
+/** A dealt card rising off the felt as it sets off for its slot, still face down. */
+export const DEAL_RISE_MS = 150;
+/** A dealt card turning face up as it travels the rest of the way, until it's over its slot. The hole card travels without turning. */
 export const DEAL_TURN_MS = 300;
-/** A face-up deal, shoe to slot. */
-export const DEAL_MS = DEAL_DRAW_MS + DEAL_GLIDE_MS + DEAL_TURN_MS;
+/** A dealt card dropping onto its slot. */
+export const DEAL_SETTLE_MS = 150;
+/** A deal, shoe to slot. */
+export const DEAL_MS =
+  DEAL_DRAW_MS + DEAL_RISE_MS + DEAL_TURN_MS + DEAL_SETTLE_MS;
 /** Between two deals, so cards land one at a time. */
 export const DEAL_STAGGER_MS = 250;
 /** Any card moving between slots. */
