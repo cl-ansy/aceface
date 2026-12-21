@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useEffect, useRef, useState } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
 
 import { ui } from "@/scene/ui";
 
@@ -9,6 +9,11 @@ const STATS_INTERVAL_MS = 500;
 export default function Stats() {
   const [stats, setStats] = useState({ fps: 0, triangles: 0, calls: 0 });
   const sample = useRef({ start: 0, frames: 0 });
+  const requestFrame = useThree((state) => state.invalidate);
+  // Switched on over an idle table, the demand frameloop has no frame coming to start this one.
+  useEffect(() => {
+    requestFrame();
+  }, [requestFrame]);
   useFrame(({ gl, invalidate }) => {
     invalidate();
     const now = performance.now();

@@ -1,8 +1,9 @@
+import { createStore } from "jotai";
 import { describe, expect, it } from "vitest";
 
 import globalsCss from "@/styles/globals.css?raw";
 import { contrastRatio, CONTRAST_PAIRS } from "@/styles/contrast";
-import { DEFAULT_THEME, THEMES, themeFor } from "@/styles/theme";
+import { bindTheme, DEFAULT_THEME, THEMES, themeAtom } from "@/styles/theme";
 import type { Theme } from "@/styles/theme";
 
 const VARIABLE = /--theme-([\w-]+):\s*([^;]+);/g;
@@ -57,16 +58,33 @@ describe.each(THEMES)("the %s theme", (theme) => {
   });
 });
 
-describe("themeFor", () => {
-  it("picks the named theme in dev", () => {
-    expect(themeFor("?theme=game-night", true)).toBe("game-night");
+describe("bindTheme", () => {
+  it("starts the element on the default theme", () => {
+    const element = { dataset: {} };
+
+    bindTheme(createStore(), element);
+
+    expect(element.dataset).toEqual({ theme: DEFAULT_THEME });
   });
 
-  it("ignores the named theme outside dev", () => {
-    expect(themeFor("?theme=game-night", false)).toBe(DEFAULT_THEME);
+  it("follows the theme when it changes", () => {
+    const store = createStore();
+    const element = { dataset: {} };
+    bindTheme(store, element);
+
+    store.set(themeAtom, "game-night");
+
+    expect(element.dataset).toEqual({ theme: "game-night" });
   });
 
-  it("falls back to the default for an unknown theme", () => {
-    expect(themeFor("?theme=neon", true)).toBe(DEFAULT_THEME);
+  it("stops following once unbound", () => {
+    const store = createStore();
+    const element = { dataset: {} };
+    const unbind = bindTheme(store, element);
+
+    unbind();
+    store.set(themeAtom, "game-night");
+
+    expect(element.dataset).toEqual({ theme: DEFAULT_THEME });
   });
 });

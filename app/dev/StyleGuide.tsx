@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { useAtomValue } from "jotai";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -30,8 +31,7 @@ import { Progress } from "@/components/ui/Progress";
 import { Switch } from "@/components/ui/Switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { contrastRatio, CONTRAST_PAIRS } from "@/styles/contrast";
-import { isTheme, THEMES } from "@/styles/theme";
-import type { Theme } from "@/styles/theme";
+import { themeAtom } from "@/styles/theme";
 import { formatCredits } from "@/lib/currency";
 
 const SAMPLE_BALANCE_CENTS = 100_000;
@@ -51,14 +51,6 @@ const signInSchema = z.object({
     ),
 });
 type SignIn = z.infer<typeof signInSchema>;
-
-function currentTheme(): Theme {
-  const theme = document.documentElement.dataset.theme ?? null;
-  if (!isTheme(theme)) {
-    throw new Error(`Unknown theme ${theme}`);
-  }
-  return theme;
-}
 
 function themeColor(name: string): string {
   return getComputedStyle(document.documentElement)
@@ -154,15 +146,8 @@ function SignInForm() {
 
 /** Every component in each variant and state, over the live table, for checking the themes by eye. */
 export default function StyleGuide() {
-  const [theme, setTheme] = useState(currentTheme);
+  const theme = useAtomValue(themeAtom);
   const [switchOn, setSwitchOn] = useState(true);
-
-  function pickTheme(next: string) {
-    if (isTheme(next)) {
-      document.documentElement.dataset.theme = next;
-      setTheme(next);
-    }
-  }
 
   return (
     <div
@@ -173,20 +158,9 @@ export default function StyleGuide() {
       <h1 className="text-xl font-bold">Style guide</h1>
 
       <Section title="Theme">
-        <Tabs value={theme} onValueChange={pickTheme}>
-          <TabsList>
-            {THEMES.map((name) => (
-              <TabsTrigger key={name} value={name}>
-                {name}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          {THEMES.map((name) => (
-            <TabsContent key={name} value={name} className="text-sm">
-              Tokens and contrast for {name}.
-            </TabsContent>
-          ))}
-        </Tabs>
+        <p className="text-sm">
+          Tokens and contrast for {theme}. Switch themes from the Dev panel.
+        </p>
         <Swatches key={theme} />
       </Section>
 
@@ -245,6 +219,24 @@ export default function StyleGuide() {
             Disabled
           </Label>
         </div>
+      </Section>
+
+      <Section title="Tabs">
+        <Tabs defaultValue="rules">
+          <TabsList>
+            <TabsTrigger value="rules">Rules</TabsTrigger>
+            <TabsTrigger value="shortcuts">Shortcuts</TabsTrigger>
+            <TabsTrigger value="disabled" disabled>
+              Disabled
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="rules" className="text-sm">
+            The rules tab.
+          </TabsContent>
+          <TabsContent value="shortcuts" className="text-sm">
+            The shortcuts tab.
+          </TabsContent>
+        </Tabs>
       </Section>
 
       <Section title="Dialog">

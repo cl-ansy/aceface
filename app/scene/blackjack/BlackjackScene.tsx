@@ -1,23 +1,28 @@
-import { lazy } from "react";
+import { lazy, Suspense } from "react";
+import { useAtomValue } from "jotai";
 
-import { hasParam, STATS_PARAM } from "@/dev/devParams";
+import { statsAtom } from "@/scene/dev/statsAtom";
 import Stools from "@/scene/common/meshes/Stools";
 import TableMesh from "@/scene/common/meshes/TableMesh";
 import BlackjackGameManager from "@/scene/blackjack/BlackjackGameManager";
 import RackFloat from "@/scene/blackjack/RackFloat";
 
-const Stats = hasParam(window.location.search, STATS_PARAM)
-  ? lazy(() => import("@/scene/dev/Stats"))
-  : null;
+const Stats = lazy(() => import("@/scene/dev/Stats"));
 
 export default function BlackjackScene() {
+  const statsOn = useAtomValue(statsAtom);
   return (
     <>
       <TableMesh />
       <Stools />
       <RackFloat />
       <BlackjackGameManager />
-      {Stats ? <Stats /> : null}
+      {/* Its own boundary, so loading the chunk mid-round doesn't put the table's loading bar back. */}
+      {statsOn ? (
+        <Suspense fallback={null}>
+          <Stats />
+        </Suspense>
+      ) : null}
     </>
   );
 }
