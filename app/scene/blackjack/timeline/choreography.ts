@@ -1022,6 +1022,7 @@ export function choreograph(
   const leavingPurse = [
     ...purseChipsMissing(current, next, "topFirst").values(),
   ].flat();
+  const paidCredits = creditsBySeat([...leavingPurse, ...keptInBox]);
   // A chip with none of the purse's or the box's to come from, change for
   // a chip broken, comes off the top of the purse's tallest column.
   const fromPurse = new Map<ChipKey, Pose>();
@@ -1046,30 +1047,31 @@ export function choreograph(
     const top = purseTop(current, seat);
     fromPurse.set(key, { ...top, y: top.y + above * CHIP_THICKNESS });
   }
+  // What a purse pays, with the chips coming home it pays straight back out,
+  // that its boxes and its change don't draw goes into the rack.
+  const drawnCredits = creditsBySeat([
+    ...changes.entering,
+    ...[...purseChipsMissing(next, current, "bottomFirst").values()]
+      .flat()
+      .filter(([key]) => !landings.landedMs.has(key)),
+  ]);
+  for (const seat of SEAT_NUMBERS) {
+    if ((paidCredits.get(seat) ?? 0) > (drawnCredits.get(seat) ?? 0)) {
+      trading.add(seat);
+    }
+  }
   // A chip coming home the purse can't stand goes into the rack for change,
-  // unless a new bet is going out, which it's change for.
+  // unless a new bet is going out that draws it all, which it's change for.
   const betting = new Set(changes.entering.map(([key]) => chipSeat(key)));
   for (const chip of keptInBox) {
     const [key] = chip;
     const seat = chipSeat(key);
-    if (betting.has(seat)) {
+    if (betting.has(seat) && !trading.has(seat)) {
       vanish(chip);
       continue;
     }
     trading.add(seat);
     goingHome.push(intoTheRack(chip, chipDelayMs));
-  }
-  // A purse that pays more than its boxes draw sends the rest into the rack.
-  const arrivingCredits = creditsBySeat(
-    [...purseChipsMissing(next, current, "bottomFirst").values()]
-      .flat()
-      .filter(([key]) => !landings.landedMs.has(key)),
-  );
-  const leavingCredits = creditsBySeat(leavingPurse);
-  for (const seat of SEAT_NUMBERS) {
-    if ((leavingCredits.get(seat) ?? 0) > (arrivingCredits.get(seat) ?? 0)) {
-      trading.add(seat);
-    }
   }
   for (const chip of leavingPurse) {
     if (trading.has(chipSeat(chip[0]))) {

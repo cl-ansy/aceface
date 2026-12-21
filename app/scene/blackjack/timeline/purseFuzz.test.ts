@@ -15,6 +15,7 @@ import type { ClientEvent } from "@game/blackjack/view";
 import {
   CHIP_CAPACITY,
   CHIP_DENOMINATIONS,
+  chipDenomination,
   MAX_PURSE_CHIPS,
   PURSE_SLOTS,
 } from "@/scene/blackjack/chips";
@@ -26,6 +27,7 @@ import {
 } from "@/scene/blackjack/timeline/choreography";
 import { seededRandom } from "@/scene/blackjack/timeline/random";
 import {
+  chipsIntoTheRack,
   crowdedAppearances,
   landingsOutOfOrder,
   rackCrowding,
@@ -48,6 +50,13 @@ const HUGE_BALANCE_CENTS = 4_000_000_000;
 const HUGE_EVERY = 20;
 const TABLE_MAX_CENTS = 1_000_000;
 const AWKWARD_BET_CREDITS = 4999;
+/** Events that only take chips from purses into boxes. */
+const BETS: ReadonlySet<ClientEvent["type"]> = new Set([
+  "betPlaced",
+  "handDoubled",
+  "handSplit",
+  "insuranceClosed",
+]);
 const PLAY_ACTIONS: ReadonlySet<LegalAction> = new Set([
   "insurance",
   "evenMoney",
@@ -238,6 +247,40 @@ function purseChips(layout: Layout, seat: SeatNumber) {
   );
 }
 
+function boxChips(layout: Layout, seat: SeatNumber) {
+  return [...layout].filter(
+    ([key]) =>
+      pieceOf(key) === "chip" &&
+      !isPurseKey(key) &&
+      key.split(":")[1] === String(seat),
+  );
+}
+
+function boxCredits(layout: Layout, seat: SeatNumber): number {
+  return boxChips(layout, seat).reduce(
+    (sum, [, { layer }]) => sum + chipDenomination(layer),
+    0,
+  );
+}
+
+/**
+ * A seat whose boxes take chips in an event and give none back, while its
+ * purse pays exactly what they take: none of its chips has a reason to go
+ * into the rack.
+ */
+function betsFromThePurse(
+  current: Layout,
+  next: Layout,
+  seat: SeatNumber,
+): boolean {
+  const givesBack = boxChips(current, seat).some(
+    ([key, { layer }]) => next.get(key)?.layer !== layer,
+  );
+  const drawn = boxCredits(next, seat) - boxCredits(current, seat);
+  const paid = purseCredits(current, seat) - purseCredits(next, seat);
+  return !givesBack && drawn > 0 && paid === drawn;
+}
+
 function purseCredits(layout: Layout, seat: SeatNumber): number {
   return purseChips(layout, seat).reduce(
     (sum, [key]) => sum + Number(key.split(":")[2]),
@@ -327,6 +370,7 @@ type Analysis = {
   readonly rackCrowded: ReadonlyArray<string>;
   readonly overCapacity: ReadonlyArray<string>;
   readonly heldChipsTraded: ReadonlyArray<string>;
+  readonly betsIntoTheRack: ReadonlyArray<string>;
 };
 
 /** Plays a session and keeps what the checks read: each round's end, and what each event's moves broke. */
@@ -341,6 +385,7 @@ function analysed(session: Session): Analysis {
   const rackCrowded: Array<string> = [];
   const overCapacity: Array<string> = [];
   const heldChipsTraded: Array<string> = [];
+  const betsIntoTheRack: Array<string> = [];
   for (const { event, view, current, next } of layoutSteps(snapshot, events)) {
     const at = `${event.type} ${event.seq}`;
     if (event.type === "roundEnded") {
@@ -368,6 +413,17 @@ function analysed(session: Session): Analysis {
       }
     }
     const { moves } = choreograph(event, current, next);
+    if (BETS.has(event.type)) {
+      for (const seat of seats) {
+        if (betsFromThePurse(current, next, seat)) {
+          betsIntoTheRack.push(
+            ...chipsIntoTheRack(moves, current, seat).map(
+              (it) => `${at}: ${it}`,
+            ),
+          );
+        }
+      }
+    }
     outOfOrder.push(
       ...landingsOutOfOrder(moves, current, next).map((it) => `${at}: ${it}`),
     );
@@ -401,6 +457,7 @@ function analysed(session: Session): Analysis {
     rackCrowded,
     overCapacity,
     heldChipsTraded,
+    betsIntoTheRack,
   };
 }
 
@@ -483,6 +540,10 @@ describe.each(SESSIONS)(
 
     it("keeps every chip a purse holds when chips come home mid-round", () => {
       expect(ran().heldChipsTraded).toEqual([]);
+    });
+
+    it("sends no chip into the rack for a bet its purse pays exactly", () => {
+      expect(ran().betsIntoTheRack).toEqual([]);
     });
 
     it("keeps every seat's purse clear of its neighbours'", () => {

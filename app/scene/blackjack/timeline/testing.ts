@@ -229,6 +229,22 @@ export function strayLandings(
   });
 }
 
+/** A seat's chips whose moves end on edge in the rack, by label. For tests. */
+export function chipsIntoTheRack(
+  moves: ReadonlyArray<Move>,
+  current: ReadonlyMap<PieceKey, PieceTarget>,
+  seat: SeatNumber,
+): ReadonlyArray<string> {
+  return chipTracks(moves, current).flatMap((chip) =>
+    chip.seat === seat &&
+    chip.move !== null &&
+    chip.move.kind !== "enter" &&
+    !isLyingFlat(endOf(chip.track))
+      ? [chip.label]
+      : [],
+  );
+}
+
 /**
  * The chips that show up in one event inside another chip shown at that
  * moment: lying flat, within a chip's radius of one level with it, or on

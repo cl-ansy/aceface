@@ -15,6 +15,7 @@ import type { Pose } from "@/scene/blackjack/pose";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
 import type { Move } from "@/scene/blackjack/timeline/choreography";
 import {
+  chipsIntoTheRack,
   crowdedAppearances,
   landingsOutOfOrder,
   layoutSteps,
@@ -33,6 +34,7 @@ const SEAT = 3;
 const LATER_MS = 60_000;
 const THOUSAND_CREDITS_CENTS = 100_000;
 const FIVE_HUNDRED_CENTS = 50_000;
+const HUNDRED_CREDITS_CENTS = 10_000;
 const TEN_THOUSAND_CREDITS_CENTS = 1_000_000;
 // 4,999 credits takes 17 chips, past RACK_PLACES.
 const AWKWARD_BET_CENTS = 499_900;
@@ -129,7 +131,27 @@ function shownChips(timeline: Timeline): ReadonlyArray<string> {
     .toSorted();
 }
 
+/** Seat 3, starting with 20 fifties, bets `amountCents`: the bet's event, its layouts and its moves. */
+function betFromFifties(amountCents: number) {
+  const table = messageTable([SEAT], WIN_SHOE);
+  const snapshot = table.snapshot();
+  const bet = table.act({ type: "bet", amountCents });
+  const placed = choreographed(snapshot, [bet]).find(
+    ({ event }) => event.type === "betPlaced",
+  );
+  if (placed === undefined) {
+    throw new Error("The bet made no betPlaced event");
+  }
+  return placed;
+}
+
 describe("a 1,000 bet from 20 fifties", () => {
+  it("sends no chip into the rack", () => {
+    const { moves, current } = betFromFifties(THOUSAND_CREDITS_CENTS);
+
+    expect(chipsIntoTheRack(moves, current, SEAT)).toEqual([]);
+  });
+
   it("stands in the box as one 1,000 chip", () => {
     const { timeline } = thousandBet(WIN_SHOE);
 
@@ -158,6 +180,14 @@ describe("a 1,000 bet from 20 fifties", () => {
       layerAt(timeline, `purse:${SEAT}:1000:1`),
       layerAt(timeline, `purse:${SEAT}:50:0`),
     ]).toEqual([THOUSAND_LAYER, undefined, undefined]);
+  });
+});
+
+describe("a 100 bet from 20 fifties", () => {
+  it("sends no chip into the rack", () => {
+    const { moves, current } = betFromFifties(HUNDRED_CREDITS_CENTS);
+
+    expect(chipsIntoTheRack(moves, current, SEAT)).toEqual([]);
   });
 });
 
