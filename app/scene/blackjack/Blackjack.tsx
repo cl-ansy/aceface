@@ -4,7 +4,7 @@ import Canvas from "@/scene/Canvas";
 import TableScene from "@/scene/common/scenes/TableScene";
 import BlackjackScene from "@/scene/blackjack/BlackjackScene";
 import { seatHomeAzimuth } from "@/scene/blackjack/layout";
-import RulesPlacard from "@/scene/blackjack/RulesPlacard";
+import RulesDialog from "@/scene/blackjack/RulesDialog";
 import TableCorner from "@/scene/blackjack/TableCorner";
 import { ui } from "@/scene/ui";
 import { yourSeatAtom } from "@/state/blackjackAtoms";
@@ -32,7 +32,7 @@ export default function Blackjack() {
               sm:flex-row-reverse sm:items-start sm:justify-between"
           >
             <TableCorner />
-            <RulesPlacard />
+            <RulesDialog />
           </div>
           <ui.Out />
         </div>

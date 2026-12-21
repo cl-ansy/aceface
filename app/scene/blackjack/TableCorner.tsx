@@ -1,7 +1,6 @@
 import { useAtomValue } from "jotai";
 
 import { CURRENCY_NAME, formatAmount } from "@/lib/currency";
-import RulesDialog from "@/scene/blackjack/RulesDialog";
 import { balanceCentsAtom, debtCentsAtom } from "@/state/blackjackAtoms";
 
 /** What you owe in markers, shown once you owe anything. */
@@ -42,14 +41,18 @@ function Wallet() {
   );
 }
 
-/** The Rules button and your wallet, in the corner across from the placard. */
+/** Your debt and wallet, in the corner across from the placard. */
 export default function TableCorner() {
+  const balanceCents = useAtomValue(balanceCentsAtom);
+  const debtCents = useAtomValue(debtCentsAtom);
+  if (balanceCents === null && !debtCents) {
+    return null;
+  }
   return (
     <div
       className="rounded-panel border-panel bg-surface shadow-panel
         pointer-events-auto flex items-center gap-2 p-2"
     >
-      <RulesDialog />
       {/* Ahead of the wallet, so the first marker leaves the wallet where it was. */}
       <Debt />
       <Wallet />
