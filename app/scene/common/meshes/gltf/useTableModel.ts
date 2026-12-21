@@ -6,6 +6,7 @@ import { useLoader, useThree } from "@react-three/fiber";
 import { getKtx2Loader } from "@/scene/common/loaders/ktx2Loader";
 import { TABLE_CHOICE } from "@/lib/table";
 import {
+  CARD_MESH,
   CHIP_MESH,
   FLOAT_CHIP_MESH,
   STOOL_MESH,
@@ -35,6 +36,8 @@ export function useTableModel(): {
   chip: Mesh;
   /** The chip's rim alone, sharing its material. */
   floatChip: Mesh;
+  /** The card's node, a group of its face, back and edge, for cardGeometry. */
+  card: Object3D;
 } {
   const gl = useThree((state) => state.gl);
   const { nodes } = useLoader(GLTFLoader, TABLE_MODEL_PATH, (loader) => {
@@ -45,5 +48,9 @@ export function useTableModel(): {
   const stool = meshNode(nodes, STOOL_MESH);
   const chip = meshNode(nodes, CHIP_MESH);
   const floatChip = meshNode(nodes, FLOAT_CHIP_MESH);
-  return { table, stool, chip, floatChip };
+  const card = nodes[CARD_MESH];
+  if (card === undefined) {
+    throw new Error(`${TABLE_MODEL_PATH} has no ${CARD_MESH} node`);
+  }
+  return { table, stool, chip, floatChip, card };
 }

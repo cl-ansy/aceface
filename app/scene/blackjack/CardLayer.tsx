@@ -6,12 +6,14 @@ import { suspend } from "suspend-react";
 import { loadArrayTexture } from "@/scene/common/loaders/arrayTexture";
 import { CARD_TEXTURE_KEY } from "@/scene/common/loaders/assetCaches";
 import { getKtx2Loader } from "@/scene/common/loaders/ktx2Loader";
+import { cardGeometry } from "@/scene/common/meshes/cardGeometry";
 import type { CardInstances } from "@/scene/common/meshes/cardLayer";
 import {
   createCardInstances,
   disposeCardInstances,
 } from "@/scene/common/meshes/cardLayer";
 import { CARD_TEXTURE_PATH } from "@/scene/common/meshes/cards";
+import { useTableModel } from "@/scene/common/meshes/gltf/useTableModel";
 
 /** Every card on the table, drawn as one instanced mesh. It renders once; TablePlayer moves the cards. */
 export default function CardLayer({ ref }: { ref: Ref<CardInstances> }) {
@@ -20,7 +22,11 @@ export default function CardLayer({ ref }: { ref: Ref<CardInstances> }) {
     () => loadArrayTexture(getKtx2Loader(gl), CARD_TEXTURE_PATH),
     [CARD_TEXTURE_KEY],
   );
-  const instances = useMemo(() => createCardInstances(texture), [texture]);
+  const { card } = useTableModel();
+  const instances = useMemo(
+    () => createCardInstances(texture, cardGeometry(card)),
+    [texture, card],
+  );
   useImperativeHandle(ref, () => instances, [instances]);
   useEffect(
     () => () => {

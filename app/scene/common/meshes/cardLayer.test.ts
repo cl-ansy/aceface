@@ -16,6 +16,8 @@ import {
   patchCardShader,
 } from "@/scene/common/meshes/cardLayer";
 import { BACK_LAYER, CARD_CAPACITY } from "@/scene/common/meshes/cards";
+import { cardGeometry } from "@/scene/common/meshes/cardGeometry";
+import { cardModelStandIn } from "@/scene/common/meshes/testing";
 
 const LAYER_COUNT = 53;
 
@@ -73,19 +75,28 @@ describe("createCardInstances", () => {
   });
 
   it("gives every slot a layer", () => {
-    const { layers } = createCardInstances(cardTexture());
+    const { layers } = createCardInstances(
+      cardTexture(),
+      cardGeometry(cardModelStandIn()),
+    );
 
     expect(layers.count).toBe(CARD_CAPACITY);
   });
 
   it("draws nothing until a card is placed", () => {
-    const { mesh } = createCardInstances(cardTexture());
+    const { mesh } = createCardInstances(
+      cardTexture(),
+      cardGeometry(cardModelStandIn()),
+    );
 
     expect(mesh.count).toBe(0);
   });
 
   it("orders its materials face, back, edge", () => {
-    const { mesh } = createCardInstances(cardTexture());
+    const { mesh } = createCardInstances(
+      cardTexture(),
+      cardGeometry(cardModelStandIn()),
+    );
     const materials = Array.isArray(mesh.material) ? mesh.material : [];
 
     expect(

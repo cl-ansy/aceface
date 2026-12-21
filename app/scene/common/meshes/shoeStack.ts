@@ -9,10 +9,8 @@ import {
   SRGBColorSpace,
 } from "three";
 
-import {
-  CARD_ROUGHNESS,
-  createCardGeometry,
-} from "@/scene/common/meshes/cardLayer";
+import { cardGeometryAt } from "@/scene/common/meshes/cardGeometry";
+import { CARD_ROUGHNESS } from "@/scene/common/meshes/cardLayer";
 import { CARD_LENGTH } from "@/scene/common/meshes/cards";
 
 /** What the frame writes: the block's matrix, a line per card on its sides, and the cut card. */
@@ -62,11 +60,14 @@ function createEdgeTexture(anisotropy: number): DataTexture {
 
 /**
  * Cards face to face, one unit deep from the origin along +y, for a matrix to
- * stretch to the stack's depth. The ends are plain paper, in
- * RoundedBoxFlat's group order: the far end, the near end, then the edges.
+ * stretch to the stack's depth. The ends are plain paper, in the card
+ * model's group order: the far end, the near end, then the edges.
  */
-export function createShoeStack(anisotropy: number): ShoeStackParts {
-  const geometry = createCardGeometry(UNIT_DEPTH).translate(
+export function createShoeStack(
+  anisotropy: number,
+  card: BufferGeometry,
+): ShoeStackParts {
+  const geometry = cardGeometryAt(card, UNIT_DEPTH).translate(
     0,
     UNIT_DEPTH / 2,
     0,
@@ -85,12 +86,14 @@ export function createShoeStack(anisotropy: number): ShoeStackParts {
   mesh.castShadow = true;
   mesh.matrixAutoUpdate = false;
   mesh.visible = false;
-  return { mesh, edges, cutCard: createCutCard() };
+  return { mesh, edges, cutCard: createCutCard(card) };
 }
 
-function createCutCard(): Mesh<BufferGeometry, MeshStandardMaterial> {
+function createCutCard(
+  card: BufferGeometry,
+): Mesh<BufferGeometry, MeshStandardMaterial> {
   const mesh = new Mesh(
-    createCardGeometry(CUT_CARD_THICKNESS).scale(1, 1, CUT_CARD_STRETCH),
+    cardGeometryAt(card, CUT_CARD_THICKNESS).scale(1, 1, CUT_CARD_STRETCH),
     new MeshStandardMaterial({
       color: CUT_CARD_COLOR,
       roughness: CUT_CARD_ROUGHNESS,

@@ -1,4 +1,4 @@
-import type { CompressedArrayTexture, Material } from "three";
+import type { BufferGeometry, CompressedArrayTexture, Material } from "three";
 import {
   DynamicDrawUsage,
   InstancedBufferAttribute,
@@ -6,26 +6,12 @@ import {
   MeshStandardMaterial,
 } from "three";
 
-import { RoundedBoxFlat } from "@/scene/common/geometries/RoundedBoxFlat";
 import type { ShaderSource } from "@/scene/common/meshes/arrayMap";
 import { patchArrayMapShader } from "@/scene/common/meshes/arrayMap";
-import {
-  BACK_LAYER,
-  CARD_ART_WIDTH,
-  CARD_CAPACITY,
-  CARD_LENGTH,
-  CARD_THICKNESS,
-  CARD_WIDTH,
-} from "@/scene/common/meshes/cards";
+import { BACK_LAYER, CARD_CAPACITY } from "@/scene/common/meshes/cards";
 
 export const CARD_LAYER_ATTRIBUTE = "cardLayer";
 
-// The printed outline's corner, measured on the card art: 62 px of the
-// source's 750, 21 px of the shipped 256. A smaller radius shows the sheet's
-// white outside the printed curve.
-const CARD_ART_CORNER_PX = 21;
-const CARD_CORNER_RADIUS = (CARD_WIDTH * CARD_ART_CORNER_PX) / CARD_ART_WIDTH;
-const CARD_CORNER_SEGMENTS = 6;
 export const CARD_ROUGHNESS = 0.85;
 const CARD_EDGE_COLOR = "white";
 
@@ -41,19 +27,6 @@ export type CardInstances = {
   readonly mesh: InstancedMesh;
   readonly layers: InstancedBufferAttribute;
 };
-
-// RoundedBoxFlat builds the card standing up, face toward +z and top toward +y.
-// Laid flat, the face points up and the top points away from the player.
-/** A card's outline, `thickness` thick, centred on its origin and lying face up. */
-export function createCardGeometry(thickness: number) {
-  return RoundedBoxFlat(
-    CARD_WIDTH,
-    CARD_LENGTH,
-    thickness,
-    CARD_CORNER_RADIUS,
-    CARD_CORNER_SEGMENTS,
-  ).rotateX(-Math.PI / 2);
-}
 
 /**
  * Samples the card from the texture array: the instance's layer on the
@@ -85,11 +58,12 @@ export function createCardSideMaterial(
   return material;
 }
 
-/** One instanced mesh for every card, with materials in RoundedBoxFlat's group order. */
+/** One instanced mesh for every card, with materials in the card model's face, back, edge order. */
 export function createCardInstances(
   texture: CompressedArrayTexture,
+  card: BufferGeometry,
 ): CardInstances {
-  const geometry = createCardGeometry(CARD_THICKNESS);
+  const geometry = card.clone();
   const layers = new InstancedBufferAttribute(
     new Float32Array(CARD_CAPACITY),
     1,
