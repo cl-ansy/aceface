@@ -60,7 +60,6 @@ import {
   easeOutCubic,
   easeOutQuad,
   lerpPose,
-  linear,
   trackDuration,
 } from "@/scene/blackjack/timeline/tracks";
 import {
@@ -68,7 +67,6 @@ import {
   COLLECT_MS,
   COLLECT_STAGGER_MS,
   DEAL_DRAW_MS,
-  DEAL_HOLD_MS,
   DEAL_PULL_MS,
   DEAL_RISE_MS,
   DEAL_SETTLE_MS,
@@ -157,7 +155,7 @@ export type JitterIn = {
  * travels to its slot, so it doesn't turn as it drops onto it.
  */
 const DEAL_JITTER_IN: JitterIn = {
-  atMs: DEAL_DRAW_MS + DEAL_PULL_MS + DEAL_HOLD_MS,
+  atMs: DEAL_DRAW_MS + DEAL_PULL_MS,
   durationMs: DEAL_RISE_MS + DEAL_TURN_MS,
   easing: easeOutCubic,
 };
@@ -201,9 +199,9 @@ export type Choreography = {
 /**
  * As a dealer deals from a shoe, in two strokes. The card slides out of the
  * mouth and lies down face down, speeding up, then carries straight on down
- * onto the open felt, slowing to a stop. After a beat it rises as it
+ * onto the open felt, slowing to a stop. It rises at once as it
  * sets off for its slot, speeding up, and turns face up as it travels the
- * rest of the way, slowing down, so it never stops between, and drops onto
+ * rest of the way, slowing down, so it never stops between, then drops onto
  * its slot from straight above, so it never passes through the cards it
  * lands on. A card dealt face down travels lower and stays so.
  */
@@ -220,10 +218,9 @@ function dealPath(target: Pose): Path {
   return () => [
     { to: DRAWN_POSE, durationMs: DEAL_DRAW_MS, easing: easeInQuad },
     { to: PULLED_POSE, durationMs: DEAL_PULL_MS, easing: easeOutQuad },
-    { to: PULLED_POSE, durationMs: DEAL_HOLD_MS, easing: linear },
     { to: setOff, durationMs: DEAL_RISE_MS, easing: easeInQuad },
     { to: over, durationMs: DEAL_TURN_MS, easing: easeOutQuad },
-    { to: target, durationMs: DEAL_SETTLE_MS, easing: easeInOutCubic },
+    { to: target, durationMs: DEAL_SETTLE_MS, easing: easeOutQuad },
   ];
 }
 

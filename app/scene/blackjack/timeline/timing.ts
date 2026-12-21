@@ -1,28 +1,20 @@
 // Starting values, tuned by eye on the replay page.
 
 /** A dealt card sliding out of the shoe's mouth and lying down face down, just over the felt. */
-export const DEAL_DRAW_MS = 140;
+export const DEAL_DRAW_MS = 110;
 /** A drawn card pulled straight on down onto the open felt, slowing to a stop. */
-export const DEAL_PULL_MS = 180;
-/** A pulled card waiting on the felt while the dealer takes it to deal. */
-export const DEAL_HOLD_MS = 60;
+export const DEAL_PULL_MS = 155;
 /** A dealt card rising off the felt as it sets off for its slot, still face down. */
-export const DEAL_RISE_MS = 150;
+export const DEAL_RISE_MS = 120;
 /** A dealt card turning face up as it travels the rest of the way, until it's over its slot. The hole card travels without turning. */
-export const DEAL_TURN_MS = 300;
+export const DEAL_TURN_MS = 230;
 /** A dealt card dropping onto its slot. */
-export const DEAL_SETTLE_MS = 150;
+export const DEAL_SETTLE_MS = 110;
 /** A deal, shoe to slot. */
 export const DEAL_MS =
-  DEAL_DRAW_MS +
-  DEAL_PULL_MS +
-  DEAL_HOLD_MS +
-  DEAL_RISE_MS +
-  DEAL_TURN_MS +
-  DEAL_SETTLE_MS;
+  DEAL_DRAW_MS + DEAL_PULL_MS + DEAL_RISE_MS + DEAL_TURN_MS + DEAL_SETTLE_MS;
 /** Between two deals: a card leaves the shoe once the one before is off the felt and turning, so they go one at a time. */
-export const DEAL_STAGGER_MS =
-  DEAL_DRAW_MS + DEAL_PULL_MS + DEAL_HOLD_MS + DEAL_RISE_MS;
+export const DEAL_STAGGER_MS = DEAL_DRAW_MS + DEAL_PULL_MS + DEAL_RISE_MS;
 /** Any card moving between slots. */
 export const SLIDE_MS = 300;
 /** A card's trip to the discard. */

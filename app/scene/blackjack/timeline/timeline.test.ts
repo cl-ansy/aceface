@@ -22,7 +22,6 @@ import {
   CHIP_MS,
   COLLECT_MS,
   DEAL_DRAW_MS,
-  DEAL_HOLD_MS,
   DEAL_PULL_MS,
   DEAL_RISE_MS,
   DEAL_MS,
@@ -42,10 +41,8 @@ const MISSING_HAND = 99;
 const DEAL_START_MS = CHIP_MS;
 /** The first card dealt, pulled onto the felt. */
 const PULLED_MS = DEAL_START_MS + DEAL_DRAW_MS + DEAL_PULL_MS;
-/** The first card dealt, setting off for its slot after its beat on the felt. */
-const SET_OFF_MS = PULLED_MS + DEAL_HOLD_MS;
 /** The first card dealt, over its slot, before it drops onto it. */
-const TRAVELLED_MS = SET_OFF_MS + DEAL_RISE_MS + DEAL_TURN_MS;
+const TRAVELLED_MS = PULLED_MS + DEAL_RISE_MS + DEAL_TURN_MS;
 
 function startedTimeline(shoeTop: Hand) {
   const table = messageTable([SEAT], shoeTop);
@@ -270,20 +267,12 @@ describe("createTimeline", () => {
     expect(poseAt(timeline, "hand:0:0", PULLED_MS)).toEqual(PULLED_POSE);
   });
 
-  it("holds a pulled card on the felt for a beat before dealing it", () => {
-    const { table, timeline } = startedTimeline(BUST_SHOE);
-
-    timeline.receive(table.bet(), 0);
-
-    expect(poseAt(timeline, "hand:0:0", SET_OFF_MS)).toEqual(PULLED_POSE);
-  });
-
   it("keeps the next card in the shoe until the one before is off the felt", () => {
     const { table, timeline } = startedTimeline(BUST_SHOE);
 
     timeline.receive(table.bet(), 0);
 
-    expect(poseAt(timeline, "dealer:0", SET_OFF_MS + DEAL_RISE_MS)).toEqual(
+    expect(poseAt(timeline, "dealer:0", PULLED_MS + DEAL_RISE_MS)).toEqual(
       SHOE_POSE,
     );
   });
@@ -418,13 +407,13 @@ describe("createTimeline", () => {
 
     timeline.receive(table.bet(), 0);
 
-    expect(jitterAt(timeline, "hand:0:0", SET_OFF_MS)).toEqual(NO_JITTER);
+    expect(jitterAt(timeline, "hand:0:0", PULLED_MS)).toEqual(NO_JITTER);
   });
 
   it("brings a dealt card's jitter in as it travels", () => {
     const { table, timeline } = startedTimeline(BUST_SHOE);
     timeline.receive(table.bet(), 0);
-    const midGlide = SET_OFF_MS + (DEAL_RISE_MS + DEAL_TURN_MS) / 2;
+    const midGlide = PULLED_MS + (DEAL_RISE_MS + DEAL_TURN_MS) / 2;
     const midJitter = jitterAt(timeline, "hand:0:0", midGlide);
     const whole = jitterAt(timeline, "hand:0:0", LATER_MS) ?? NO_JITTER;
     const share = easeOutCubic(0.5);
