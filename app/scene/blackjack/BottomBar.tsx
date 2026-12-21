@@ -5,7 +5,6 @@ import type { Phase } from "@aceface/engine/blackjack";
 
 import { Button } from "@/components/ui/Button";
 import { formatAmount } from "@/lib/currency";
-import { cn } from "@/lib/utils";
 import {
   ACTION_GRID,
   ActionButtons,
@@ -18,7 +17,7 @@ import {
 } from "@/scene/blackjack/actions/actionSlots";
 import { betToPlace, fitChips, keptChips } from "@/scene/blackjack/betChips";
 import type { BetChips } from "@/scene/blackjack/betChips";
-import { BetControls } from "@/scene/blackjack/BetControls";
+import { BetControls, OutsideChips } from "@/scene/blackjack/BetControls";
 import { heldChipWindow } from "@/scene/blackjack/chipWindow";
 import type { HeldWindow } from "@/scene/blackjack/chipWindow";
 import { WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
@@ -161,9 +160,11 @@ export function BottomBar() {
         className="rounded-panel border-panel bg-surface shadow-panel
           pointer-events-auto flex w-full flex-col gap-2 p-3 sm:w-auto"
       >
-        {/* Above the controls, so a longer title or Sit out never moves them. */}
-        <div className="flex h-6 items-baseline gap-3">
-          <div className="text-base font-bold">{title()}</div>
+        {/* Above the controls, so a longer title, Sit out or the chips
+            outside the five never move them. Zero wide until laid out, so
+            only the controls size the panel. */}
+        <div className="flex h-6 w-0 min-w-full items-baseline gap-3">
+          <div className="shrink-0 text-base font-bold">{title()}</div>
           {actions.includes("sitOut") && (
             <Button
               variant="link"
@@ -173,14 +174,12 @@ export function BottomBar() {
               Sit out
             </Button>
           )}
-        </div>
-        {/* The actions hold one width through a round; the bet fits its chips. */}
-        <div
-          className={cn(
-            "min-h-26 sm:min-h-0",
-            !placesBet && "sm:w-140 lg:w-180",
+          {placesBet && chipRow !== null && (
+            <OutsideChips chips={chips} shown={chipRow.values} />
           )}
-        >
+        </div>
+        {/* One width for the bet and the actions, so placing a bet moves nothing. */}
+        <div className="min-h-26 sm:min-h-0 sm:w-140 lg:w-180">
           {controls()}
         </div>
       </section>

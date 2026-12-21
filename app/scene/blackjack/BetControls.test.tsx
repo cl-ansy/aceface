@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { DEFAULT_TABLE_RULES } from "@aceface/engine/blackjack";
 
-import { BetControls } from "@/scene/blackjack/BetControls";
+import { BetControls, OutsideChips } from "@/scene/blackjack/BetControls";
 import { chipWindow } from "@/scene/blackjack/chipWindow";
 
 const FIFTY_THOUSAND_CREDITS_CENTS = 5_000_000;
@@ -49,5 +49,28 @@ describe("BetControls' arrows at the table's largest chips", () => {
     const arrow = arrowAt(renderAtLargestChips(), "Larger chips");
 
     expect(arrow).not.toMatch(/\sdisabled=""/);
+  });
+});
+
+describe("OutsideChips", () => {
+  const SHOWN = [5, 10, 25, 50, 100] as const;
+
+  it("lists the bet's chips outside the five, largest first", () => {
+    const markup = renderToStaticMarkup(
+      <OutsideChips chips={[1, 500, 25, 1, 1000]} shown={SHOWN} />,
+    );
+
+    const names = [...markup.matchAll(/class="sr-only">([^<]*)</g)].map(
+      (match) => match[1],
+    );
+    expect(names).toEqual(["1 of 1000", "1 of 500", "2 of 1"]);
+  });
+
+  it("renders nothing when the five hold every chip", () => {
+    const markup = renderToStaticMarkup(
+      <OutsideChips chips={[5, 25, 25]} shown={SHOWN} />,
+    );
+
+    expect(markup).toBe("");
   });
 });
