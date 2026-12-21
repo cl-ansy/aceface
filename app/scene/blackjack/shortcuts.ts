@@ -11,6 +11,7 @@ import type { PlayAction } from "@/scene/blackjack/actions/actionSlots";
 
 export const BET_KEY = "B";
 export const WITHDRAW_KEY = "W";
+export const MARKER_KEY = "M";
 export const SHORTCUTS_KEY = "?";
 
 export type Shortcut = {
@@ -28,6 +29,7 @@ export const SHORTCUTS: ReadonlyArray<Shortcut> = [
   { key: OFFER_KEYS.decline, label: "Decline insurance or even money" },
   { key: BET_KEY, label: "Place the bet" },
   { key: WITHDRAW_KEY, label: "Withdraw the bet" },
+  { key: MARKER_KEY, label: "Take a marker" },
   { key: SHORTCUTS_KEY, label: "Show these shortcuts" },
 ];
 
@@ -54,6 +56,36 @@ export function shortcutAction(
       : { type: offer, take: key === OFFER_KEYS.take };
   }
   return null;
+}
+
+/** What a key does at the table: an action to send, or a marker to take. */
+export type KeyAction =
+  | { readonly kind: "send"; readonly action: PlayerAction }
+  | { readonly kind: "takeMarker" };
+
+/** What the table's buttons could do now, which is all a key can do. */
+export type KeyContext = {
+  readonly actions: ReadonlyArray<LegalAction>;
+  /** What B places, null while there's no bet to place. */
+  readonly betCents: number | null;
+  readonly canTakeMarker: boolean;
+};
+
+/** What a key does now, as its button would, or nothing when its button couldn't. */
+export function keyAction(key: string, context: KeyContext): KeyAction | null {
+  if (key === MARKER_KEY) {
+    return context.canTakeMarker ? { kind: "takeMarker" } : null;
+  }
+  if (key === BET_KEY) {
+    return context.betCents === null
+      ? null
+      : {
+          kind: "send",
+          action: { type: "bet", amountCents: context.betCents },
+        };
+  }
+  const action = shortcutAction(key, context.actions);
+  return action === null ? null : { kind: "send", action };
 }
 
 /** The fields of an event target that say whether typing there enters text. */

@@ -2,7 +2,7 @@ import { createStore } from "jotai";
 import type { Atom, Store } from "jotai";
 import { describe, expect, it, vi } from "vitest";
 
-import { publicView } from "@aceface/engine/blackjack";
+import { MARKER_CENTS, publicView } from "@aceface/engine/blackjack";
 import type {
   Hand,
   RoundSummary,
@@ -26,12 +26,15 @@ import {
   balanceCentsAtom,
   bindTableConnection,
   canBetAtom,
+  canTakeMarkerAtom,
   dealerCardsAtom,
+  debtCentsAtom,
   displayedViewAtom,
   latestBalanceCentsAtom,
   legalActionsAtom,
   placingBetAtom,
   sendIntentAtom,
+  takeMarkerAtom,
   tableViewAtom,
   timelineAtom,
   youAtom,
@@ -90,6 +93,16 @@ async function boundStore() {
   return store;
 }
 
+function stubConnection(): TableConnection {
+  return {
+    send: vi.fn(),
+    subscribe: () => () => undefined,
+    takeMarker: vi.fn(),
+    subscribeDebt: () => () => undefined,
+    close: vi.fn(),
+  };
+}
+
 describe("bindTableConnection", () => {
   it("writes the snapshot view into the store", async () => {
     const store = await boundStore();
@@ -99,16 +112,28 @@ describe("bindTableConnection", () => {
 
   it("forwards intents from sendIntentAtom to the connection", () => {
     const store = createStore();
-    const connection: TableConnection = {
-      send: vi.fn(),
-      subscribe: () => () => undefined,
-      close: vi.fn(),
-    };
+    const connection = stubConnection();
     bindTableConnection(store, connection, quietTimeline());
 
     store.set(sendIntentAtom, { type: "hit" });
 
     expect(connection.send).toHaveBeenCalledWith({ type: "hit" });
+  });
+
+  it("forwards takeMarkerAtom to the connection", () => {
+    const store = createStore();
+    const connection = stubConnection();
+    bindTableConnection(store, connection, quietTimeline());
+
+    store.set(takeMarkerAtom);
+
+    expect(connection.takeMarker).toHaveBeenCalled();
+  });
+
+  it("writes the connection's debt into the store", async () => {
+    const store = await boundStore();
+
+    expect(store.get(debtCentsAtom)).toBe(0);
   });
 
   it("hands every message to the timeline", async () => {
@@ -434,5 +459,80 @@ describe("a bet that leaves less than the row's smallest chip", () => {
     );
 
     expect(row?.top).toBe(STARTING_ROW_TOP);
+  });
+});
+
+// You stand on 5-6 against the dealer's 9 and 7, who draws 2 to 18.
+const LOSING_SHOE: Hand = ["H5", "S9", "D6", "C7", "H2"];
+
+/** Bets the whole balance on a losing hand, with the scene caught up or not. */
+async function broke({ landed }: { landed: boolean }) {
+  const store = createStore();
+  const table = createLocalTable({ shuffle: stackedShuffle(LOSING_SHOE) });
+  const timeline = quietTimeline();
+  bindTableConnection(store, table, timeline);
+  await Promise.resolve();
+  store.set(sendIntentAtom, {
+    type: "bet",
+    amountCents: STARTING_BALANCE_CENTS,
+  });
+  await Promise.resolve();
+  store.set(sendIntentAtom, { type: "stand" });
+  await Promise.resolve();
+  if (landed) {
+    timeline.advance(performance.now() + LATER_MS);
+  }
+  return { store, timeline };
+}
+
+/** Broke with the scene caught up, then a marker taken and its credit still to land. */
+async function withMarkerTaken() {
+  const { store, timeline } = await broke({ landed: true });
+  store.set(takeMarkerAtom);
+  await Promise.resolve();
+  return { store, timeline };
+}
+
+describe("canTakeMarkerAtom", () => {
+  it("is false while you can still bet", async () => {
+    const store = await boundStore();
+
+    expect(store.get(canTakeMarkerAtom)).toBe(false);
+  });
+
+  it("is false while the losing round is still landing", async () => {
+    const { store } = await broke({ landed: false });
+
+    expect(store.get(canTakeMarkerAtom)).toBe(false);
+  });
+
+  it("is true once you're broke and the scene has caught up", async () => {
+    const { store } = await broke({ landed: true });
+
+    expect(store.get(canTakeMarkerAtom)).toBe(true);
+  });
+
+  it("is false once the marker's credit lands", async () => {
+    const { store, timeline } = await withMarkerTaken();
+
+    timeline.advance(performance.now() + LATER_MS);
+
+    expect(store.get(canTakeMarkerAtom)).toBe(false);
+  });
+});
+
+describe("debtCentsAtom", () => {
+  it("keeps the old debt while the marker's credit is landing", async () => {
+    const { store } = await withMarkerTaken();
+
+    expect(store.get(debtCentsAtom)).toBe(0);
+  });
+
+  it("raises the debt by a marker once its credit lands", async () => {
+    const { store, timeline } = await withMarkerTaken();
+
+    timeline.advance(performance.now() + LATER_MS);
+
+    expect(store.get(debtCentsAtom)).toBe(MARKER_CENTS);
   });
 });
