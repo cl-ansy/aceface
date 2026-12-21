@@ -67,6 +67,86 @@ describe("join", () => {
   });
 });
 
+describe("credit", () => {
+  it("adds the amount to the seat's balance", () => {
+    const { state } = applied(seatedTable([2]), {
+      type: "credit",
+      seat: 2,
+      amountCents: 5000,
+    });
+
+    expect(state.seats[2]?.balanceCents).toBe(START_BALANCE_CENTS + 5000);
+  });
+
+  it("emits seatCredited with the amount and the new balance", () => {
+    const state = seatedTable([2]);
+
+    const { events } = applied(state, {
+      type: "credit",
+      seat: 2,
+      amountCents: 5000,
+    });
+
+    expect(events).toEqual([
+      {
+        type: "seatCredited",
+        seat: 2,
+        amountCents: 5000,
+        balanceCents: START_BALANCE_CENTS + 5000,
+        seq: state.seq + 1,
+      },
+    ]);
+  });
+
+  it("leaves a placed bet where it is", () => {
+    const betting = applied(seatedTable([1, 2]), {
+      type: "bet",
+      seat: 1,
+      amountCents: BET_CENTS,
+    }).state;
+
+    const { state } = applied(betting, {
+      type: "credit",
+      seat: 1,
+      amountCents: 5000,
+    });
+
+    expect(state.seats[1]?.betCents).toBe(BET_CENTS);
+  });
+
+  it("refuses an empty seat", () => {
+    const result = reduce(
+      seatedTable([1]),
+      { type: "credit", seat: 2, amountCents: 5000 },
+      0,
+    );
+
+    expect(result).toEqual({ kind: "rejected", reason: "notSeated" });
+  });
+
+  it("refuses a credit during a round", () => {
+    const inRound = applied(seatedTable([1]), {
+      type: "bet",
+      seat: 1,
+      amountCents: BET_CENTS,
+    }).state;
+
+    const result = reduce(
+      inRound,
+      { type: "credit", seat: 1, amountCents: 5000 },
+      0,
+    );
+
+    expect(result).toEqual({ kind: "rejected", reason: "wrongPhase" });
+  });
+
+  it("throws on an amount that isn't positive, since only the host credits", () => {
+    expect(() =>
+      reduce(seatedTable([1]), { type: "credit", seat: 1, amountCents: 0 }, 0),
+    ).toThrow("A credit needs a whole, positive amount");
+  });
+});
+
 describe("bet", () => {
   it("takes the bet out of the balance", () => {
     const state = seatedTable([1, 2]);
