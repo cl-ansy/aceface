@@ -22,10 +22,12 @@ import {
   chipLayout,
   SHOE_POSE,
 } from "@/scene/blackjack/layout";
+import type { CardKey } from "@/scene/blackjack/layout";
 import { FACE_DOWN_ROLL, NO_JITTER } from "@/scene/blackjack/pose";
 import type { Jitter, Pose } from "@/scene/blackjack/pose";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
 import { shoeStackMatrix } from "@/scene/blackjack/shoeStackBody";
+import { PULLED_POSE } from "@/scene/blackjack/timeline/choreography";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import {
@@ -44,6 +46,11 @@ const SEVEN_SEAT_SHOE: Hand = ["H2", "H3", "H4", "H5", "H6", "S2", "S3", "D7"];
 const FIVE_CARDS: Hand = ["H2", "S3", "D4", "C5", "H6"];
 // A long dealer hand: eight cards, four aces and four twos.
 const LONG_DEALER_HAND: Hand = ["HA", "SA", "DA", "CA", "H2", "S2", "D2", "C2"];
+/** A dealer's seventh card reaches the spot a drawn card is pulled to, too rare a hand to move the spot for. */
+const PAST_SIX_DEALER_CARDS: ReadonlySet<CardKey> = new Set([
+  "dealer:6",
+  "dealer:7",
+]);
 const FIRST_BASE: SeatNumber = 1;
 const SECOND_BASE: SeatNumber = 2;
 const STEP_MS = 5;
@@ -285,6 +292,31 @@ describe("a full shoe", () => {
     expect(Math.min(...shoeCorners().map(({ y }) => y))).toBeGreaterThanOrEqual(
       TABLE.feltY,
     );
+  });
+});
+
+describe("a card pulled out of the shoe", () => {
+  const pulled = outline(cardCorners(PULLED_POSE));
+
+  it("lies clear of the hands round it, the dealer's up to six cards", () => {
+    const touching = [...cardLayout(crowdedCorner())].flatMap(
+      ([key, { pose }]) =>
+        !PAST_SIX_DEALER_CARDS.has(key) &&
+        overlaps(outline(cardCorners(pose)), pulled)
+          ? [key]
+          : [],
+    );
+
+    expect(touching).toEqual([]);
+  });
+
+  it("lies clear of the chips round it", () => {
+    const touching = [...chipLayout(crowdedCorner())].flatMap(
+      ([key, { pose }]) =>
+        overlaps(outline(chipCorners(pose)), pulled) ? [key] : [],
+    );
+
+    expect(touching).toEqual([]);
   });
 });
 

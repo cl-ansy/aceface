@@ -6,7 +6,10 @@ import type { Hand } from "@aceface/engine/blackjack";
 import type { TableMessage } from "@/connection/TableConnection";
 import { cardLayout, DISCARD_POSE, SHOE_POSE } from "@/scene/blackjack/layout";
 import { NO_JITTER } from "@/scene/blackjack/pose";
-import { DRAWN_POSE } from "@/scene/blackjack/timeline/choreography";
+import {
+  DRAWN_POSE,
+  PULLED_POSE,
+} from "@/scene/blackjack/timeline/choreography";
 import type { CardKey } from "@/scene/blackjack/layout";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
@@ -19,6 +22,8 @@ import {
   CHIP_MS,
   COLLECT_MS,
   DEAL_DRAW_MS,
+  DEAL_HOLD_MS,
+  DEAL_PULL_MS,
   DEAL_RISE_MS,
   DEAL_MS,
   DEAL_STAGGER_MS,
@@ -35,8 +40,12 @@ const LATER_MS = 60_000;
 const MISSING_HAND = 99;
 /** A bet's chips slide into the box before the deal starts. */
 const DEAL_START_MS = CHIP_MS;
+/** The first card dealt, pulled onto the felt. */
+const PULLED_MS = DEAL_START_MS + DEAL_DRAW_MS + DEAL_PULL_MS;
+/** The first card dealt, setting off for its slot after its beat on the felt. */
+const SET_OFF_MS = PULLED_MS + DEAL_HOLD_MS;
 /** The first card dealt, over its slot, before it drops onto it. */
-const TRAVELLED_MS = DEAL_START_MS + DEAL_DRAW_MS + DEAL_RISE_MS + DEAL_TURN_MS;
+const TRAVELLED_MS = SET_OFF_MS + DEAL_RISE_MS + DEAL_TURN_MS;
 
 function startedTimeline(shoeTop: Hand) {
   const table = messageTable([SEAT], shoeTop);
@@ -253,6 +262,32 @@ describe("createTimeline", () => {
     );
   });
 
+  it("pulls a drawn card onto the felt", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+
+    timeline.receive(table.bet(), 0);
+
+    expect(poseAt(timeline, "hand:0:0", PULLED_MS)).toEqual(PULLED_POSE);
+  });
+
+  it("holds a pulled card on the felt for a beat before dealing it", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+
+    timeline.receive(table.bet(), 0);
+
+    expect(poseAt(timeline, "hand:0:0", SET_OFF_MS)).toEqual(PULLED_POSE);
+  });
+
+  it("keeps the next card in the shoe until the one before is off the felt", () => {
+    const { table, timeline } = startedTimeline(BUST_SHOE);
+
+    timeline.receive(table.bet(), 0);
+
+    expect(poseAt(timeline, "dealer:0", SET_OFF_MS + DEAL_RISE_MS)).toEqual(
+      SHOE_POSE,
+    );
+  });
+
   it("turns a face-up card over before it reaches its slot", () => {
     const { table, timeline } = startedTimeline(BUST_SHOE);
     const bet = table.bet();
@@ -378,21 +413,18 @@ describe("createTimeline", () => {
     expect(jitterAt(timeline, "hand:0:0", LATER_MS)).not.toEqual(NO_JITTER);
   });
 
-  it("draws a dealt card out of the shoe with no jitter", () => {
+  it("pulls a dealt card out of the shoe with no jitter", () => {
     const { table, timeline } = startedTimeline(BUST_SHOE);
 
     timeline.receive(table.bet(), 0);
 
-    expect(
-      jitterAt(timeline, "hand:0:0", DEAL_START_MS + DEAL_DRAW_MS),
-    ).toEqual(NO_JITTER);
+    expect(jitterAt(timeline, "hand:0:0", SET_OFF_MS)).toEqual(NO_JITTER);
   });
 
   it("brings a dealt card's jitter in as it travels", () => {
     const { table, timeline } = startedTimeline(BUST_SHOE);
     timeline.receive(table.bet(), 0);
-    const midGlide =
-      DEAL_START_MS + DEAL_DRAW_MS + (DEAL_RISE_MS + DEAL_TURN_MS) / 2;
+    const midGlide = SET_OFF_MS + (DEAL_RISE_MS + DEAL_TURN_MS) / 2;
     const midJitter = jitterAt(timeline, "hand:0:0", midGlide);
     const whole = jitterAt(timeline, "hand:0:0", LATER_MS) ?? NO_JITTER;
     const share = easeOutCubic(0.5);
