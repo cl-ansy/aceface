@@ -30,7 +30,6 @@ const HAND_CARDS: ReadonlyArray<CardKey> = [
 ];
 const DEALER_CARDS: ReadonlyArray<CardKey> = ["dealer:0", "dealer:1"];
 const STEP_MS = 5;
-const PLAYED_OUT_MS = 10_000;
 /** Across a card and along it, as shares of its half width and half length. */
 const GRID = Array.from({ length: 9 }, (_, step) => step / 4 - 1);
 const SIDES = [-1, 1] as const;
@@ -75,22 +74,48 @@ function clearanceOver(below: Drawn, above: Drawn): number {
   return Math.min(...clearances);
 }
 
-/** The lowest any card of `keys` stands over a card dealt before it, through every frame of the messages' motion. */
-function lowestOverEarlierCards(
+type Frame = ReadonlyMap<CardKey, Drawn>;
+
+/**
+ * Every frame of the messages' motion, each message played out before the
+ * next arrives, since a backlog past MAX_BACKLOG_MS lands without motion.
+ */
+function playedFrames(
   messages: ReadonlyArray<TableMessage>,
   keys: ReadonlyArray<CardKey>,
-): number {
+): ReadonlyArray<Frame> {
   const timeline = createTimeline({ onWake: () => undefined });
+  const frames: Array<Frame> = [];
+  let now = 0;
   for (const message of messages) {
-    timeline.receive(message, 0);
+    timeline.receive(message, now);
+    let moving = true;
+    while (moving) {
+      moving = timeline.advance(now);
+      frames.push(
+        new Map(
+          keys.flatMap((key) => {
+            const frame = timeline.frameFor(key);
+            return frame?.visible
+              ? [[key, { pose: frame.pose, jitter: frame.jitter }]]
+              : [];
+          }),
+        ),
+      );
+      now += STEP_MS;
+    }
   }
+  return frames;
+}
+
+/** The lowest any card of `keys` stands over a card dealt before it, through every frame. */
+function lowestOverEarlierCards(
+  frames: ReadonlyArray<Frame>,
+  keys: ReadonlyArray<CardKey>,
+): number {
   let lowest = Infinity;
-  for (let now = 0; now < PLAYED_OUT_MS; now += STEP_MS) {
-    timeline.advance(now);
-    const drawn = keys.flatMap((key) => {
-      const frame = timeline.frameFor(key);
-      return frame?.visible ? [frame] : [];
-    });
+  for (const frame of frames) {
+    const drawn = keys.flatMap((key) => frame.get(key) ?? []);
     drawn.forEach((above, index) => {
       for (const below of drawn.slice(0, index)) {
         lowest = Math.min(lowest, clearanceOver(below, above));
@@ -98,6 +123,21 @@ function lowestOverEarlierCards(
     });
   }
   return lowest;
+}
+
+/** The cards seen part way to where they come to rest. */
+function movingCards(frames: ReadonlyArray<Frame>): ReadonlySet<CardKey> {
+  const last = frames.at(-1);
+  return new Set(
+    frames.flatMap((frame) =>
+      [...frame].flatMap(([key, { pose }]) => {
+        const rest = last?.get(key)?.pose;
+        return rest && Math.hypot(pose.x - rest.x, pose.z - rest.z) > CARD_WIDTH
+          ? [key]
+          : [];
+      }),
+    ),
+  );
 }
 
 function hittingRound(): ReadonlyArray<TableMessage> {
@@ -110,15 +150,23 @@ function hittingRound(): ReadonlyArray<TableMessage> {
 }
 
 describe("a dealt card", () => {
+  const frames = playedFrames(hittingRound(), [...HAND_CARDS, ...DEALER_CARDS]);
+
+  it("is seen moving, so the checks below hold its whole way", () => {
+    expect([...movingCards(frames)].toSorted()).toEqual(
+      [...HAND_CARDS, ...DEALER_CARDS].toSorted(),
+    );
+  });
+
   it("never passes through the cards in its hand", () => {
-    expect(
-      lowestOverEarlierCards(hittingRound(), HAND_CARDS),
-    ).toBeGreaterThanOrEqual(-TOUCHING);
+    expect(lowestOverEarlierCards(frames, HAND_CARDS)).toBeGreaterThanOrEqual(
+      -TOUCHING,
+    );
   });
 
   it("never passes the hole card through the upcard", () => {
-    expect(
-      lowestOverEarlierCards(hittingRound(), DEALER_CARDS),
-    ).toBeGreaterThanOrEqual(-TOUCHING);
+    expect(lowestOverEarlierCards(frames, DEALER_CARDS)).toBeGreaterThanOrEqual(
+      -TOUCHING,
+    );
   });
 });
