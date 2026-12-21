@@ -50,8 +50,9 @@ export default function TableCorner() {
         pointer-events-auto flex items-center gap-2 p-2"
     >
       <RulesDialog />
-      <Wallet />
+      {/* Ahead of the wallet, so the first marker leaves the wallet where it was. */}
       <Debt />
+      <Wallet />
     </div>
   );
 }

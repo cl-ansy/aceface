@@ -4,9 +4,11 @@ import type { LegalAction } from "@aceface/engine/blackjack";
 
 import {
   isTextEntry,
+  keyAction,
   shortcutAction,
   SHORTCUTS,
 } from "@/scene/blackjack/shortcuts";
+import type { KeyContext } from "@/scene/blackjack/shortcuts";
 
 describe("SHORTCUTS", () => {
   it("gives each key one action", () => {
@@ -53,6 +55,42 @@ describe("shortcutAction", () => {
 
   it("ignores a key with no shortcut", () => {
     expect(shortcutAction("Z", ["hit"])).toBeNull();
+  });
+});
+
+describe("keyAction", () => {
+  const IDLE: KeyContext = {
+    actions: [],
+    betCents: null,
+    canTakeMarker: false,
+  };
+
+  it("takes a marker on M while you're broke", () => {
+    expect(keyAction("M", { ...IDLE, canTakeMarker: true })).toEqual({
+      kind: "takeMarker",
+    });
+  });
+
+  it("does nothing on M while you can still bet", () => {
+    expect(keyAction("M", IDLE)).toBeNull();
+  });
+
+  it("places the bet on B when there's one to place", () => {
+    expect(keyAction("B", { ...IDLE, betCents: 500 })).toEqual({
+      kind: "send",
+      action: { type: "bet", amountCents: 500 },
+    });
+  });
+
+  it("does nothing on B with no bet to place", () => {
+    expect(keyAction("B", IDLE)).toBeNull();
+  });
+
+  it("sends a legal play action", () => {
+    expect(keyAction("H", { ...IDLE, actions: ["hit"] })).toEqual({
+      kind: "send",
+      action: { type: "hit" },
+    });
   });
 });
 

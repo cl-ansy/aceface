@@ -1,13 +1,11 @@
 import { useEffect } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
-import type { PlayerAction, LegalAction } from "@aceface/engine/blackjack";
+import type { LegalAction } from "@aceface/engine/blackjack";
 
 import {
-  BET_KEY,
   isTextEntry,
-  MARKER_KEY,
-  shortcutAction,
+  keyAction,
   SHORTCUTS_KEY,
 } from "@/scene/blackjack/shortcuts";
 import {
@@ -47,20 +45,19 @@ export function useTableShortcuts(betCents: number | null) {
         setRulesTab("shortcuts");
         return;
       }
-      const key = event.key.toUpperCase();
-      if (key === MARKER_KEY) {
-        if (canTakeMarker) {
-          event.preventDefault();
-          takeMarker();
-        }
+      const action = keyAction(event.key.toUpperCase(), {
+        actions,
+        betCents,
+        canTakeMarker,
+      });
+      if (action === null) {
         return;
       }
-      const bet: PlayerAction | null =
-        betCents === null ? null : { type: "bet", amountCents: betCents };
-      const action = key === BET_KEY ? bet : shortcutAction(key, actions);
-      if (action !== null) {
-        event.preventDefault();
-        sendIntent(action);
+      event.preventDefault();
+      if (action.kind === "takeMarker") {
+        takeMarker();
+      } else {
+        sendIntent(action.action);
       }
     }
     window.addEventListener("keydown", onKeyDown);
