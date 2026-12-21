@@ -91,20 +91,14 @@ describe("fitChips", () => {
 
 describe("keptChips", () => {
   it("keeps a chip trimmed while betting off once the balance recovers", () => {
-    const kept = keptChips([500, 1000], NO_MAXIMUM, 80_000, true, true);
+    const kept = keptChips([500, 1000], NO_MAXIMUM, 80_000, true);
 
     expect(fitChips(kept, NO_MAXIMUM, 200_000)).toEqual([500]);
   });
 
-  it("keeps the chips whole during a round", () => {
-    expect(keptChips([500, 1000], NO_MAXIMUM, 80_000, false, true)).toEqual([
+  it("keeps the chips whole while you aren't placing a bet", () => {
+    expect(keptChips([500, 1000], NO_MAXIMUM, 80_000, false)).toEqual([
       500, 1000,
-    ]);
-  });
-
-  it("keeps the chips whole while the bet they placed lands", () => {
-    expect(keptChips([500, 100], NO_MAXIMUM, 2000, true, false)).toEqual([
-      500, 100,
     ]);
   });
 });

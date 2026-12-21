@@ -12,6 +12,9 @@ import {
   STARTING_BALANCE_CENTS,
 } from "@/connection/LocalTable";
 import type { TableConnection } from "@/connection/TableConnection";
+import { keptChips } from "@/scene/blackjack/betChips";
+import { heldChipWindow } from "@/scene/blackjack/chipWindow";
+import type { BetChips } from "@/scene/blackjack/betChips";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import type { DisplayedListener } from "@/scene/blackjack/timeline/timeline";
 import {
@@ -23,6 +26,7 @@ import {
   displayedViewAtom,
   latestBalanceCentsAtom,
   legalActionsAtom,
+  placingBetAtom,
   sendIntentAtom,
   tableViewAtom,
   timelineAtom,
@@ -329,5 +333,102 @@ describe("while the scene is behind the table", () => {
     expect(store.get(latestBalanceCentsAtom)).toBe(
       STARTING_BALANCE_CENTS - BET_CENTS,
     );
+  });
+});
+
+// You get 10-10 against the dealer's 10-10: a push once you stand.
+const PUSH_SHOE: Hand = ["ST", "DT", "HT", "CT"];
+const WHOLE_BALANCE_CHIPS: BetChips = [1000];
+
+/** Bets all of a fresh seat's balance into a push. */
+async function betWholeBalance() {
+  const store = createStore();
+  const table = createLocalTable({ shuffle: stackedShuffle(PUSH_SHOE) });
+  const timeline = quietTimeline();
+  bindTableConnection(store, table, timeline);
+  await Promise.resolve();
+  store.set(sendIntentAtom, {
+    type: "bet",
+    amountCents: STARTING_BALANCE_CENTS,
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  return { store, timeline };
+}
+
+/** The bet panel's chips after a render, as BottomBar holds them. */
+function held(store: Store, chips: BetChips): BetChips {
+  const view = store.get(displayedViewAtom);
+  if (view === null) {
+    throw new Error("The scene shows no view");
+  }
+  return keptChips(
+    chips,
+    view.rules,
+    store.get(latestBalanceCentsAtom) ?? 0,
+    store.get(placingBetAtom),
+  );
+}
+
+describe("a bet of your whole balance that pushes", () => {
+  it("isn't placing a bet while the bet lands", async () => {
+    const { store } = await betWholeBalance();
+
+    expect(store.get(placingBetAtom)).toBe(false);
+  });
+
+  it("keeps its chips for the next bet", async () => {
+    const { store, timeline } = await betWholeBalance();
+    let chips = held(store, WHOLE_BALANCE_CHIPS);
+    store.set(sendIntentAtom, { type: "stand" });
+    await Promise.resolve();
+    await Promise.resolve();
+    chips = held(store, chips);
+
+    timeline.advance(performance.now() + LATER_MS);
+    chips = held(store, chips);
+
+    expect(chips).toEqual(WHOLE_BALANCE_CHIPS);
+  });
+
+  it("places a bet again once the push has landed", async () => {
+    const { store, timeline } = await betWholeBalance();
+    store.set(sendIntentAtom, { type: "stand" });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    timeline.advance(performance.now() + LATER_MS);
+
+    expect(store.get(placingBetAtom)).toBe(true);
+  });
+});
+
+// At 1,000 credits the row stands at 25 to 1K. A bet of 980 leaves 20.
+const ALL_BUT_TWENTY_CENTS = 98_000;
+const STARTING_ROW_TOP = 1000;
+
+describe("a bet that leaves less than the row's smallest chip", () => {
+  it("holds the row still while the bet lands", async () => {
+    const store = await boundStore();
+    store.set(sendIntentAtom, {
+      type: "bet",
+      amountCents: ALL_BUT_TWENTY_CENTS,
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    const view = store.get(displayedViewAtom);
+    if (view === null) {
+      throw new Error("The scene shows no view");
+    }
+
+    const { row } = heldChipWindow(
+      { seat: 3, top: STARTING_ROW_TOP },
+      3,
+      view.rules,
+      store.get(latestBalanceCentsAtom) ?? 0,
+      store.get(placingBetAtom),
+    );
+
+    expect(row?.top).toBe(STARTING_ROW_TOP);
   });
 });

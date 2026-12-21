@@ -195,7 +195,6 @@ describe("heldChipWindow", () => {
       ANY_BET,
       SIX_THOUSAND_CREDITS_CENTS,
       true,
-      true,
     );
 
     expect(row?.top).toBe(1000);
@@ -208,7 +207,6 @@ describe("heldChipWindow", () => {
       ANY_BET,
       SIX_THOUSAND_CREDITS_CENTS,
       false,
-      true,
     );
 
     expect(held).toBeNull();
@@ -221,19 +219,17 @@ describe("heldChipWindow", () => {
       ANY_BET,
       SIX_THOUSAND_CREDITS_CENTS,
       true,
-      true,
     );
 
     expect(row?.top).toBe(5000);
   });
 
-  it("holds the row still while a bet that left less than its chips lands", () => {
+  it("holds the row still while you aren't placing a bet", () => {
     const { row } = heldChipWindow(
       atThousand,
       3,
       ANY_BET,
       TWENTY_CREDITS_CENTS,
-      true,
       false,
     );
 
@@ -246,7 +242,6 @@ describe("heldChipWindow", () => {
       3,
       ANY_BET,
       SIX_THOUSAND_CREDITS_CENTS,
-      true,
       true,
     );
 

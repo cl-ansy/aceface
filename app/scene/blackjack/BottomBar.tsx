@@ -25,9 +25,10 @@ import { WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
 import { useTableShortcuts } from "@/scene/blackjack/useTableShortcuts";
 import {
   displayedViewAtom,
-  canBetAtom,
   latestBalanceCentsAtom,
   legalActionsAtom,
+  OPEN_FOR_BETS,
+  placingBetAtom,
   sendIntentAtom,
   youAtom,
 } from "@/state/blackjackAtoms";
@@ -40,8 +41,6 @@ const PHASE_LABELS: Readonly<Record<Phase, string>> = {
   playing: "Your move",
   dealerPlay: "Dealer's turn",
 };
-
-const OPEN_FOR_BETS: ReadonlySet<Phase> = new Set(["waiting", "betting"]);
 
 /** Your bet while betting is open: Withdraw takes it back. */
 function PlacedBet({
@@ -89,30 +88,23 @@ export function BottomBar() {
   const isBetting = view !== null && OPEN_FOR_BETS.has(view.phase);
   const placesBet =
     view !== null && you !== null && isBetting && betCents === null;
-  const canBet = useAtomValue(canBetAtom);
+  const placingBet = useAtomValue(placingBetAtom);
   const kept = view
-    ? keptChips(heldChips, view.rules, balanceCents, placesBet, canBet)
+    ? keptChips(heldChips, view.rules, balanceCents, placingBet)
     : heldChips;
   if (kept !== heldChips) {
     setChips(kept);
   }
   const chips = view ? fitChips(kept, view.rules, balanceCents) : [];
   const chipPanel = view
-    ? heldChipWindow(
-        heldWindow,
-        seat,
-        view.rules,
-        balanceCents,
-        placesBet,
-        canBet,
-      )
+    ? heldChipWindow(heldWindow, seat, view.rules, balanceCents, placingBet)
     : { row: null, held: heldWindow };
   if (chipPanel.held !== heldWindow) {
     setWindow(chipPanel.held);
   }
   const chipRow = chipPanel.row;
   const bet =
-    placesBet && canBet ? betToPlace(chips, view.rules, balanceCents) : null;
+    view && placingBet ? betToPlace(chips, view.rules, balanceCents) : null;
   useTableShortcuts(bet);
   if (!view || !you) {
     return null;

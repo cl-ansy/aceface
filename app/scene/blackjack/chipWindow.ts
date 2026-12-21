@@ -77,9 +77,9 @@ export type HeldWindow = {
 /**
  * The bet panel's chips for your seat, and where to hold them until the
  * next render. They keep their place across rounds and start again from
- * the balance at a new seat. They drop to fit the balance only while you
- * can place a bet, so a bet still landing, already off the latest balance,
- * can't slide them.
+ * the balance at a new seat. They drop to fit the balance only while
+ * you're placing a bet, so a bet still landing, already off the latest
+ * balance, can't slide them.
  */
 export function heldChipWindow(
   held: HeldWindow | null,
@@ -87,7 +87,6 @@ export function heldChipWindow(
   rules: Limits,
   balanceCents: number,
   placingBet: boolean,
-  canBet: boolean,
 ): { readonly row: ChipWindow | null; readonly held: HeldWindow | null } {
   if (seat === null) {
     return { row: null, held: null };
@@ -96,7 +95,7 @@ export function heldChipWindow(
     rules,
     balanceCents,
     held?.seat === seat ? held.top : null,
-    placingBet && canBet,
+    placingBet,
   );
   const stays = held?.seat === seat && held.top === row.top;
   return { row, held: stays ? held : { seat, top: row.top } };
