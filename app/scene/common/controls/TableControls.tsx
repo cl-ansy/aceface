@@ -6,6 +6,7 @@ import { CameraControls } from "@react-three/drei";
 import CameraControlsPrimitive from "camera-controls";
 
 import { REDUCED_MOTION_QUERY } from "@/lib/motion";
+import { LARGE_VIEWPORT_QUERY } from "@/lib/viewport";
 import {
   AZIMUTH_LIMIT,
   DEFAULT_AZIMUTH,
@@ -16,6 +17,7 @@ import {
   MIN_DISTANCE,
   MIN_POLAR,
   orbitPose,
+  START_DISTANCE,
 } from "@/scene/common/cameras/orbit";
 
 const { ACTION } = CameraControlsPrimitive;
@@ -78,7 +80,11 @@ export default function TableControls({
     if (move === null) {
       return;
     }
-    const { position, target } = orbitPose(homeAzimuth ?? DEFAULT_AZIMUTH);
+    const isLargeViewport = window.matchMedia(LARGE_VIEWPORT_QUERY).matches;
+    const { position, target } = orbitPose(
+      homeAzimuth ?? DEFAULT_AZIMUTH,
+      isLargeViewport ? START_DISTANCE.large : START_DISTANCE.small,
+    );
     void controls.setLookAt(
       position.x,
       position.y,

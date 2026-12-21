@@ -19,14 +19,19 @@ export type BadgePlacement = {
 };
 
 /**
- * How far the dealer's badge is from the farthest seat's start view. Every
- * badge as near as the dealer's, your own included, draws at full size, so
- * the totals you play by stay readable. Pulling back further shrinks badges
- * so they don't pile up, and coming closer doesn't grow them past full size.
+ * How far the dealer's badge is from the farthest seat's start view, at the
+ * farther start distance. Every badge as near as the dealer's, your own
+ * included, draws at full size, so the totals you play by stay readable.
+ * Pulling back further shrinks badges so they don't pile up, and coming
+ * closer doesn't grow them past full size.
  */
 export const FULL_SIZE_DISTANCE = Math.max(
   ...TABLE.bettingBoxes.map((box) =>
-    cameraPosition(START_DISTANCE, START_POLAR, railAzimuth(box)).distanceTo(
+    cameraPosition(
+      Math.max(...Object.values(START_DISTANCE)),
+      START_POLAR,
+      railAzimuth(box),
+    ).distanceTo(
       new Vector3(
         DEALER_BADGE_ANCHOR.x,
         DEALER_BADGE_ANCHOR.y,
