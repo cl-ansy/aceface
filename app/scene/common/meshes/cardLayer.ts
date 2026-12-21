@@ -156,10 +156,6 @@ function createCardShadows(
   return { shadows, shadowStrengths, shadowNodeMatrix };
 }
 
-/**
- * One instanced mesh for every card, with materials in the card model's
- * face, back, edge order, and one for their shadows on the felt.
- */
 /** setMorphAt reads an instance's influences off a mesh's. */
 const bowSource = new Mesh();
 
@@ -172,6 +168,10 @@ export function setCardBow(mesh: InstancedMesh, slot: number, bow: number) {
   }
 }
 
+/**
+ * One instanced mesh for every card, with materials in the card model's
+ * face, back, edge order, and one for their shadows on the felt.
+ */
 export function createCardInstances(
   texture: CompressedArrayTexture,
   card: BufferGeometry,
