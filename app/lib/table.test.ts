@@ -2,13 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { SEAT_COUNT } from "@game/blackjack/rules";
 import type { TablePoint } from "@/lib/table";
-import {
-  boxPlacement,
-  DEFAULT_TABLE,
-  stoolPlacement,
-  TABLE,
-  tableChoice,
-} from "@/lib/table";
+import { boxPlacement, stoolPlacement, TABLE } from "@/lib/table";
 
 const CENTRE_SEAT = 3;
 const FIRST_BASE = 0;
@@ -71,24 +65,6 @@ describe("stoolPlacement", () => {
     const stool = stoolPlacement(FIRST_BASE_CUP_HOLDER);
 
     expect(stool.x).toBeGreaterThan(FIRST_BASE_CUP_HOLDER.x);
-  });
-});
-
-describe("tableChoice", () => {
-  it("reads the old table", () => {
-    expect(tableChoice("?table=old")).toBe("old");
-  });
-
-  it("reads the new table", () => {
-    expect(tableChoice("?stats&table=new")).toBe("new");
-  });
-
-  it("opens on the new table without the param", () => {
-    expect(tableChoice("?stats")).toBe("new");
-  });
-
-  it("falls back to the default for a table it doesn't know", () => {
-    expect(tableChoice("?table=green")).toBe(DEFAULT_TABLE);
   });
 });
 

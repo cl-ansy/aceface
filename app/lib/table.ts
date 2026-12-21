@@ -67,88 +67,16 @@ export type TableMeasures = {
   readonly rackFloat: ReadonlyArray<RackRun>;
 };
 
-const OLD_RACK_TROUGH_COUNT = 12;
-const OLD_RACK_TROUGH_PITCH = 0.4808;
-/** The old table's rack has a level floor. */
-const OLD_RACK_FLOOR_Y = 9.062;
-
-/**
- * The table in Blackjack.glb's BlackjackTable. Its boxes were read off the
- * table's base color through its UVs, its rack off the mesh's vertices (each
- * trough's lowest line, from the outermost trough centred at x -2.644 to the
- * one at 2.644, and the trough floors' ends), and its rail off the mesh at
- * the front centre line (docs/plans/phase-9-pack-models.md, Where things
- * stand). The stool distance is where the source pack's own scene puts its
- * one stool.
- */
-export const OLD_TABLE: TableMeasures = {
-  feltY: 9.5,
-  railCentre: { x: 0, z: -4.45 },
-  railTopY: 9.6,
-  railFrontRadius: 10.82,
-  dealerEdgeZ: -6.296,
-  feltEdgeRadius: 8.585,
-  bettingBoxes: [
-    { x: 5.24, z: -1.33 },
-    { x: 3.7, z: -0.05 },
-    { x: 1.89, z: 0.75 },
-    { x: 0, z: 0.99 },
-    { x: -1.89, z: 0.75 },
-    { x: -3.7, z: -0.05 },
-    { x: -5.24, z: -1.33 },
-  ],
-  cupHolders: [
-    { x: 9.29, z: -4.19 },
-    { x: 8.11, z: 0.52 },
-    { x: 4.58, z: 3.73 },
-    { x: 0, z: 4.84 },
-    { x: -4.58, z: 3.73 },
-    { x: -8.11, z: 0.52 },
-    { x: -9.29, z: -4.19 },
-  ],
-  stoolDistance: 14.68,
-  chipRack: {
-    troughXs: Array.from(
-      { length: OLD_RACK_TROUGH_COUNT },
-      (_, index) =>
-        (index - (OLD_RACK_TROUGH_COUNT - 1) / 2) * OLD_RACK_TROUGH_PITCH,
-    ),
-    dealerEndZ: -6.19,
-    playerEndZ: -3.71,
-    dealerEndFloorY: OLD_RACK_FLOOR_Y,
-    playerEndFloorY: OLD_RACK_FLOOR_Y,
-  },
-  dealerRow: { x: 0, z: -2.95 },
-  shoeMouth: { x: 4.5, z: -3.8 },
-  discardSpot: { x: -5.5, z: -4.5 },
-  insuranceLocalZ: -1.15,
-  purseShare: 0.7,
-  rackFloat: [
-    { denomination: 10_000, chips: 8 },
-    { denomination: 5000, chips: 12 },
-    { denomination: 1000, chips: 20 },
-    { denomination: 500, chips: 26 },
-    { denomination: 100, chips: 40 },
-    { denomination: 50, chips: 44 },
-    { denomination: 25, chips: 46 },
-    { denomination: 10, chips: 48 },
-    { denomination: 5, chips: 41 },
-    { denomination: 5, chips: 47 },
-    { denomination: 1, chips: 46 },
-    { denomination: 1, chips: 43 },
-  ],
-};
-
 /**
  * The Casino Collection's table in Blackjack.glb's Table and TableFelt, from
  * aceface-assets' table-measures.json (faa0021). The boxes were read off the
  * pack's print in a top-down render through the felt's UVs, and the felt's
- * edge off its outline in Blender. The stool keeps the old table's gap from
- * the rail's outer edge, 3.86. The dealer's row sits in front of the tray as
- * the old one did, the shoe's mouth out past the tray's front corner, the
- * discard on the felt beside the dealer's notch, and each purse on the felt.
+ * edge off its outline in Blender. The stool stands 3.86 out from the rail's
+ * outer edge. The dealer's row sits in front of the tray, the shoe's mouth
+ * out past the tray's front corner, the discard on the felt beside the
+ * dealer's notch, and each purse on the felt.
  */
-export const NEW_TABLE: TableMeasures = {
+export const TABLE: TableMeasures = {
   feltY: 9.403,
   railCentre: { x: -0.007, z: -4.429 },
   railTopY: 9.59,
@@ -204,38 +132,6 @@ export const NEW_TABLE: TableMeasures = {
     { denomination: 1, chips: 43 },
   ],
 };
-
-export const TABLE_PARAM = "table";
-export const TABLE_CHOICES = ["old", "new"] as const;
-export type TableChoice = (typeof TABLE_CHOICES)[number];
-export const DEFAULT_TABLE: TableChoice = "new";
-
-const TABLES: Readonly<Record<TableChoice, TableMeasures>> = {
-  old: OLD_TABLE,
-  new: NEW_TABLE,
-};
-
-function isTableChoice(value: string | null): value is TableChoice {
-  return TABLE_CHOICES.some((choice) => choice === value);
-}
-
-/** The table `?table=old|new` asks for, or the default. */
-export function tableChoice(search: string): TableChoice {
-  const value = new URLSearchParams(search).get(TABLE_PARAM);
-  return isTableChoice(value) ? value : DEFAULT_TABLE;
-}
-
-/**
- * Picked once, when the module loads, since switching tables reloads the
- * page. Tests run in Node with no location, so they get the default unless
- * their setup stubs one.
- */
-export const TABLE_CHOICE: TableChoice = tableChoice(
-  globalThis.location?.search ?? "",
-);
-
-/** The table the scene lays out on. */
-export const TABLE: TableMeasures = TABLES[TABLE_CHOICE];
 
 // Facing out from the rail's centre through the box, so the box's +x is its
 // player's right and its -z points at the dealer.

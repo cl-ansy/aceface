@@ -4,7 +4,6 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { useLoader, useThree } from "@react-three/fiber";
 
 import { getKtx2Loader } from "@/scene/common/loaders/ktx2Loader";
-import { TABLE_CHOICE } from "@/lib/table";
 import {
   CARD_MESH,
   CHIP_MESH,
@@ -29,7 +28,7 @@ function meshNode(nodes: Record<string, Object3D>, name: string): Mesh {
 // Each mesh keeps its node's position, quaternion and scale, which hold
 // meshopt's dequantization, so render it with them.
 export function useTableModel(): {
-  /** The chosen table's meshes. */
+  /** The table's body and its felt. */
   table: ReadonlyArray<Mesh>;
   stool: Mesh;
   /** Every value's chip, its base colour left to chips.ktx2. */
@@ -44,7 +43,7 @@ export function useTableModel(): {
     loader.setKTX2Loader(getKtx2Loader(gl));
     loader.setMeshoptDecoder(MeshoptDecoder);
   });
-  const table = TABLE_MESHES[TABLE_CHOICE].map((name) => meshNode(nodes, name));
+  const table = TABLE_MESHES.map((name) => meshNode(nodes, name));
   const stool = meshNode(nodes, STOOL_MESH);
   const chip = meshNode(nodes, CHIP_MESH);
   const floatChip = meshNode(nodes, FLOAT_CHIP_MESH);

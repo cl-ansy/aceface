@@ -1,4 +1,3 @@
-import { TABLE_PARAM } from "@/lib/table";
 import { THEME_PARAM } from "@/styles/theme";
 
 export const REPLAY_PARAM = "replay";
@@ -29,7 +28,6 @@ export const DEV_ROUTES: ReadonlyArray<DevRoute> = [
 
 export const DEV_TOGGLES: ReadonlyArray<DevToggle> = [
   { label: "Stats", param: STATS_PARAM, devOnly: false },
-  { label: "Old table", param: TABLE_PARAM, value: "old", devOnly: false },
   {
     label: "Game night theme",
     param: THEME_PARAM,

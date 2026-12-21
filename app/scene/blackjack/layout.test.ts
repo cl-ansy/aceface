@@ -9,7 +9,7 @@ import type { CardName } from "@game/cards";
 
 import { Vector3 } from "three";
 
-import { TABLE, TABLE_CHOICE } from "@/lib/table";
+import { TABLE } from "@/lib/table";
 import {
   CHIP_DENOMINATIONS,
   CHIP_DIAMETER,
@@ -636,38 +636,34 @@ describe("the purse", () => {
     expect(crowded).toEqual([]);
   });
 
-  // The old table's purses stand on its wood band, level with its felt.
-  it.skipIf(TABLE_CHOICE === "old")(
-    "stands every seat's widest purse inside the felt's edge",
-    () => {
-      const view = viewWith({});
-      const widest = {
-        ...view,
-        seats: Object.fromEntries(
-          SEAT_NUMBERS.map((seat) => [
-            seat,
-            { balanceCents: WIDEST_PURSE_CENTS, betCents: null, satOut: false },
-          ]),
-        ),
-      };
+  it("stands every seat's widest purse inside the felt's edge", () => {
+    const view = viewWith({});
+    const widest = {
+      ...view,
+      seats: Object.fromEntries(
+        SEAT_NUMBERS.map((seat) => [
+          seat,
+          { balanceCents: WIDEST_PURSE_CENTS, betCents: null, satOut: false },
+        ]),
+      ),
+    };
 
-      const reach = Math.max(
-        ...[...chipLayout(widest)].flatMap(([key, { pose }]) =>
-          key.startsWith("purse:")
-            ? [
-                Math.hypot(
-                  pose.x - TABLE.railCentre.x,
-                  pose.z - TABLE.railCentre.z,
-                ) +
-                  CHIP_DIAMETER / 2,
-              ]
-            : [],
-        ),
-      );
+    const reach = Math.max(
+      ...[...chipLayout(widest)].flatMap(([key, { pose }]) =>
+        key.startsWith("purse:")
+          ? [
+              Math.hypot(
+                pose.x - TABLE.railCentre.x,
+                pose.z - TABLE.railCentre.z,
+              ) +
+                CHIP_DIAMETER / 2,
+            ]
+          : [],
+      ),
+    );
 
-      expect(reach).toBeLessThan(TABLE.feltEdgeRadius);
-    },
-  );
+    expect(reach).toBeLessThan(TABLE.feltEdgeRadius);
+  });
 
   it("has no chips for a seat with no balance", () => {
     const view = fullTable();
