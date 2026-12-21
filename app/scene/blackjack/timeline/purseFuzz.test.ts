@@ -12,6 +12,8 @@ import { applied, seatedTable } from "@game/blackjack/testing/tables";
 import { redactEvent, viewFor } from "@game/blackjack/view";
 import type { ClientEvent } from "@game/blackjack/view";
 
+import type { TableMessage } from "@/connection/TableConnection";
+
 import {
   CHIP_CAPACITY,
   CHIP_DENOMINATIONS,
@@ -35,6 +37,7 @@ import {
   layoutSteps,
   strayLandings,
 } from "@/scene/blackjack/timeline/testing";
+import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 
 const SESSION_COUNT = 70;
 const ROUNDS = 12;
@@ -50,6 +53,11 @@ const HUGE_BALANCE_CENTS = 4_000_000_000;
 const HUGE_EVERY = 20;
 const TABLE_MAX_CENTS = 1_000_000;
 const AWKWARD_BET_CREDITS = 4999;
+// Actions arrive faster than they play, so chips leaving overlap the next
+// event's arriving, the way a busy table runs.
+const STEP_GAP_MS = 200;
+const FRAME_MS = 16;
+const LATER_MS = 60_000;
 /** Events that only take chips from purses into boxes. */
 const BETS: ReadonlySet<ClientEvent["type"]> = new Set([
   "betPlaced",
@@ -151,7 +159,7 @@ function sessionFor(id: number): Session {
 
 /**
  * Seats playing random rounds: the first seat's snapshot and every event
- * after it. Each seat bets in turn, and every seat but the last can take
+ * after it, and the messages its connection would get. Each seat bets in turn, and every seat but the last can take
  * its bet back, bet again, or change it up or down while the others are
  * still to bet. A seat that can't cover a bet leaves.
  */
@@ -164,10 +172,19 @@ function play({ id, seats, balanceCents, maxBetCents }: Session) {
   const viewer = seats[0] ?? 1;
   const snapshot = publicView(viewFor(state, viewer));
   const events: Array<ClientEvent> = [];
+  const messages: Array<TableMessage> = [
+    { kind: "snapshot", view: viewFor(state, viewer) },
+  ];
   const apply = (intent: TableIntent) => {
     const step = applied(state, intent);
     state = step.state;
-    events.push(...step.events.map(redactEvent));
+    const redacted = step.events.map(redactEvent);
+    events.push(...redacted);
+    messages.push({
+      kind: "update",
+      view: viewFor(state, viewer),
+      events: redacted,
+    });
   };
   const shuffleIfAsked = () => {
     if (state.pendingShuffle !== null) {
@@ -236,7 +253,39 @@ function play({ id, seats, balanceCents, maxBetCents }: Session) {
       apply({ ...playAction(type, random), seat });
     }
   }
-  return { snapshot, events, seats };
+  return { snapshot, events, messages, seats };
+}
+
+/**
+ * Plays the messages through a timeline a step apart, and what went wrong:
+ * any error it reported, and any frame with more chip slots in use than
+ * the meshes hold.
+ */
+function timelineErrors(
+  messages: ReadonlyArray<TableMessage>,
+): ReadonlyArray<string> {
+  const errors: Array<string> = [];
+  const timeline = createTimeline({
+    onWake: () => undefined,
+    onError: (error) => errors.push(String(error)),
+  });
+  let now = 0;
+  const advance = () => {
+    timeline.advance(now);
+    const slots = timeline.slotCount("chip");
+    if (slots > CHIP_CAPACITY) {
+      errors.push(`${slots} chip slots at ${now} ms`);
+    }
+  };
+  for (const message of messages) {
+    timeline.receive(message, now);
+    for (const end = now + STEP_GAP_MS; now < end; now += FRAME_MS) {
+      advance();
+    }
+  }
+  now += LATER_MS;
+  advance();
+  return errors;
 }
 
 type Layout = ReadonlyMap<PieceKey, PieceTarget>;
@@ -375,7 +424,7 @@ type Analysis = {
 
 /** Plays a session and keeps what the checks read: each round's end, and what each event's moves broke. */
 function analysed(session: Session): Analysis {
-  const { snapshot, events, seats } = play(session);
+  const { snapshot, events, messages, seats } = play(session);
   const ends: Array<Analysis["ends"][number]> = [];
   const wide: Array<string> = [];
   const overlapping: Array<string> = [];
@@ -383,7 +432,6 @@ function analysed(session: Session): Analysis {
   const crowded: Array<string> = [];
   const outOfOrder: Array<string> = [];
   const rackCrowded: Array<string> = [];
-  const overCapacity: Array<string> = [];
   const heldChipsTraded: Array<string> = [];
   const betsIntoTheRack: Array<string> = [];
   for (const { event, view, current, next } of layoutSteps(snapshot, events)) {
@@ -436,15 +484,6 @@ function analysed(session: Session): Analysis {
     crowded.push(
       ...crowdedAppearances(moves, current).map((it) => `${at}: ${it}`),
     );
-    const chips = new Set(
-      [...current.keys(), ...next.keys()].filter(
-        (key) => pieceOf(key) === "chip",
-      ),
-    ).size;
-    const passing = moves.filter((move) => move.kind === "pass").length;
-    if (chips + passing > CHIP_CAPACITY) {
-      overCapacity.push(`${at}: ${chips + passing}`);
-    }
   }
   return {
     seats,
@@ -455,7 +494,7 @@ function analysed(session: Session): Analysis {
     crowded,
     outOfOrder,
     rackCrowded,
-    overCapacity,
+    overCapacity: timelineErrors(messages),
     heldChipsTraded,
     betsIntoTheRack,
   };
