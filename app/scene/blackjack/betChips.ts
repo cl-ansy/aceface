@@ -9,7 +9,7 @@ export type BetChips = ReadonlyArray<ChipDenomination>;
 type Limits = Pick<TableRules, "minBetCents" | "maxBetCents">;
 
 /** The most you can bet: your balance in whole credits, or the table's maximum if it has one and it's lower. */
-function ceilingCents(rules: Limits, balanceCents: number): number {
+export function ceilingCents(rules: Limits, balanceCents: number): number {
   const wholeBalance =
     Math.floor(balanceCents / CENTS_PER_CREDIT) * CENTS_PER_CREDIT;
   return rules.maxBetCents === null

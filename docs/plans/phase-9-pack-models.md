@@ -122,7 +122,7 @@ Every size is a build constant in `aceface-assets`, so each lever is one line an
 
 Bets keep `chipStack`, largest first and capped at 15: a 10,000 bet is one chip. Payouts come from the rack, so `RACK_FLOAT` gives every denomination a trough, with the high values' runs short. `CHIP_CAPACITY` follows the larger purse.
 
-`BetControls` shows ten chip buttons. They wrap to two rows of five below `lg`, since ten 56 px chips and Bet need about 850 px. A chip button labels 1,000 and up as 1K, 5K and 10K through `chipLabel`, since "10,000" doesn't fit a 48 px chip.
+`BetControls` shows ten chip buttons. They wrap to two rows of five below `lg`, since ten 56 px chips and Bet need about 850 px. Commit 5d replaces them with five in one row. A chip button labels 1,000 and up as 1K, 5K and 10K through `chipLabel`, since "10,000" doesn't fit a 48 px chip.
 
 #27's other rule, no chip larger than a twentieth of the balance, would draw up to 107 chips at some balances (**computed**); twelve of the top denomination keeps it to 69.
 
@@ -258,6 +258,17 @@ An owner decision, matching #12's "Chips stay put" section. Today the purse and 
   - A push returns the bet's own chips.
   - Two clients fed the same events show the same purse, and a reconnect falls back to commit 5's rule.
 - Verify: `pnpm verify` passes. In `pnpm dev`, from 20 fifties a 1,000 bet slides one 1,000 chip from the purse to the box as the fifties leave it, with nothing going through the rack, and a win brings that chip back with another, which the purse keeps.
+
+### Commit 5d: Five chips in the bet panel
+
+An owner decision, matching #12's "Denominations" section: ten chip buttons are too many, and a player dropping 10,000 bets doesn't need the 1.
+
+- `BetControls` shows five chip buttons in one row at every width, in place of commit 5's two rows of five, with an arrow button at each end ("Smaller chips", "Larger chips") that slides them one value and is disabled at the end of the table's values.
+- `chipWindow` (`chipWindow.ts`) picks the five. When you sit down it starts from the largest value the bet ceiling covers (`ceilingCents`: the whole balance, capped by the table maximum) and the four below it: 1K down to 25 at 1,000 credits, 10K down to 100 at 50,000, and the five smallest at 30. Values under `minBetCents` or over `maxBetCents` never show, and fewer than five show when the table allows fewer.
+- After that the five move only by the arrows, and hold across rounds whatever the balance does, so they never shift under the pointer. A chip the balance can't cover shows disabled, as at the limit today. The one exception: when none of the five fits the balance, they drop to the highest five that has one, so the panel never strands the player. `BottomBar` holds the window with the seat, as it holds the bet's chips, since `BetControls` unmounts during a round.
+- Chips in the bet keep their counts and come off by right-click or wheel while the five show them. The bet's chips outside the five show as small chips with their counts beside Clear and Bet, so "Bet N" always adds up on screen. The B key and Clear are unchanged.
+- Tests: the starting five at 1,000, 50,000 and 30 credits; min and max trimming; fewer than five; holding across a win and a loss; sliding, and holding after a slide; dropping when stranded; the bet's chips outside the five.
+- Verify: `pnpm verify` passes. In `pnpm dev`, at 1,000 credits the panel shows 25 to 1K; the arrows slide it, it stays put after a win, and a chip slid out of view still counts in "Bet N" beside the button. A 390 px phone and desktop are the owner's visual check.
 
 ### Commit A6 (aceface-assets): The card
 

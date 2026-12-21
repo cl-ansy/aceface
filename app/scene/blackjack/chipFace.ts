@@ -32,3 +32,12 @@ const THOUSAND = 1000;
 export function chipLabel(credits: ChipDenomination): string {
   return credits >= THOUSAND ? `${credits / THOUSAND}K` : String(credits);
 }
+
+/** A bet chip button's accessible name, built on its label so the name holds the text it shows. */
+export function chipButtonName(
+  credits: ChipDenomination,
+  count: number,
+): string {
+  const label = chipLabel(credits);
+  return count === 0 ? `Add ${label}` : `Add ${label}, ${count} in the bet`;
+}
