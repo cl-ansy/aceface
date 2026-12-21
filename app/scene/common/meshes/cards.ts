@@ -27,6 +27,8 @@ export const CARD_WIDTH = 0.79;
 /** As long as the art, so the face isn't stretched. */
 export const CARD_LENGTH = (CARD_WIDTH * CARD_ART_HEIGHT) / CARD_ART_WIDTH;
 export const CARD_THICKNESS = 0.003;
+/** How far the card model's middle rises over its long edges, as a card a dealer turns over sideways bows across its width. */
+export const CARD_BOW = 0.02;
 
 /** Every card face and the back, one layer each in CARD_NAMES order. */
 export const CARD_TEXTURE_PATH = "/assets/cards/cards.ktx2";

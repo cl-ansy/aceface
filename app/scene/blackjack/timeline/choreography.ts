@@ -30,6 +30,7 @@ import {
   chipSeat,
   dealerCardKey,
   DISCARD_POSE,
+  FACE_DOWN_REST_Y,
   handCardKey,
   isPurseKey,
   PAYOUT_LOCAL_X,
@@ -42,7 +43,11 @@ import {
 } from "@/scene/blackjack/layout";
 import { nextPurses } from "@/scene/blackjack/purse";
 import type { Purse, PurseFlow } from "@/scene/blackjack/purse";
-import { FACE_DOWN_ROLL, LEVEL_PITCH } from "@/scene/blackjack/pose";
+import {
+  FACE_DOWN_ROLL,
+  isFaceDown,
+  LEVEL_PITCH,
+} from "@/scene/blackjack/pose";
 import type { Pose } from "@/scene/blackjack/pose";
 import type {
   Easing,
@@ -53,6 +58,10 @@ import {
   easeInOutCubic,
   easeInQuad,
   easeOutCubic,
+  easeOutQuad,
+  easeOutQuadStart,
+  easeOutQuadTime,
+  lerpPose,
   trackDuration,
 } from "@/scene/blackjack/timeline/tracks";
 import {
@@ -60,7 +69,9 @@ import {
   COLLECT_MS,
   COLLECT_STAGGER_MS,
   DEAL_DRAW_MS,
-  DEAL_GLIDE_MS,
+  DEAL_PULL_MS,
+  DEAL_RISE_MS,
+  DEAL_SETTLE_MS,
   DEAL_TURN_MS,
   FLIP_LIFT_MS,
   FLIP_MS,
@@ -72,14 +83,14 @@ import {
 import { CARD_WIDTH } from "@/scene/common/meshes/cards";
 
 /**
- * How far out of the shoe's mouth a dealt card comes to lie: far enough that
- * it lies down clear of the front card and glides to every seat clear of the
- * shoe (shoeFootprint.test.ts).
+ * How far out of the shoe's mouth a dealt card has lain down: far enough to
+ * be clear of the front card as it turns level (shoeFootprint.test.ts).
  */
 const DEAL_DRAW = 0.7;
 /**
- * A dealt card glides this high over the felt, clear of the cards it passes,
- * and high enough that its lower edge stays out of the felt as it lies down.
+ * How high over the felt a drawn card slides before it comes down: high
+ * enough that its lower edge stays out of the felt as it lies down, and that
+ * it clears a chip of first base's insurance.
  */
 const DEAL_GLIDE_HEIGHT = 0.12;
 /**
@@ -96,10 +107,42 @@ export const DRAWN_POSE: Pose = {
   pitch: LEVEL_PITCH,
 };
 /**
+ * How far out of the mouth a drawn card is pulled onto the open felt, past
+ * first base's insurance and short of second base's and the dealer's hand.
+ */
+const DEAL_PULL = 1.7;
+/** A drawn card pulled onto the felt, face down, straight on from DRAWN_POSE, where the dealer takes it to deal. */
+export const PULLED_POSE: Pose = {
+  ...DRAWN_POSE,
+  x: SHOE_POSE.x - DEAL_PULL * Math.cos(SHOE_POSE.yaw),
+  y: FACE_DOWN_REST_Y,
+  z: SHOE_POSE.z + DEAL_PULL * Math.sin(SHOE_POSE.yaw),
+};
+/**
+ * The share of the pull a card slides at glide height, until it's past first
+ * base's insurance, before it comes down onto the felt.
+ */
+const DEAL_PULL_LEVEL_SHARE = 0.9;
+/** A drawn card past first base's insurance, about to come down. */
+const PAST_INSURANCE_POSE: Pose = {
+  ...lerpPose(DRAWN_POSE, PULLED_POSE, DEAL_PULL_LEVEL_SHARE),
+  y: DRAWN_POSE.y,
+};
+const DEAL_PULL_LEVEL_MS =
+  DEAL_PULL_MS * easeOutQuadTime(DEAL_PULL_LEVEL_SHARE);
+/**
  * Edge-on, a turning card reaches half its width below its centre, so it
  * rises a little more than that to clear the felt and the upcard it overlaps.
  */
 const FLIP_LIFT = CARD_WIDTH / 2 + 0.05;
+/** A card dealt face down passes this far over its slot, clear of the cards under it. */
+const DEAL_HOVER = 0.05;
+/**
+ * The share of the way to its slot a dealt card covers as it rises, before
+ * it turns: the rise's share of the two's time, so it travels as fast at the
+ * turn's start as the rise's end.
+ */
+const DEAL_RISE_SHARE = DEAL_RISE_MS / (DEAL_RISE_MS + DEAL_TURN_MS);
 const HOLE_CARD = dealerCardKey(HOLE_CARD_INDEX);
 /** Two poses this close, in metres, stand on the same spot: they differ only by rounding. */
 const SAME_SPOT = 1e-6;
@@ -120,18 +163,15 @@ export type JitterIn = {
   readonly easing: Easing;
 };
 
-/** Fast off the mouth, slowing into the slot. */
-const DEAL_GLIDE_EASING = easeOutCubic;
-
 /**
  * A dealt card leaves the shoe square to it, since a jittered card would
  * lean back into the cards behind the mouth, and takes on its jitter as it
- * glides, in step with the glide, so it doesn't turn as it settles.
+ * travels to its slot, so it doesn't turn as it drops onto it.
  */
 const DEAL_JITTER_IN: JitterIn = {
-  atMs: DEAL_DRAW_MS,
-  durationMs: DEAL_GLIDE_MS,
-  easing: DEAL_GLIDE_EASING,
+  atMs: DEAL_DRAW_MS + DEAL_PULL_MS,
+  durationMs: DEAL_RISE_MS + DEAL_TURN_MS,
+  easing: easeOutCubic,
 };
 
 type MoveBase = {
@@ -171,29 +211,40 @@ export type Choreography = {
 };
 
 /**
- * As a dealer deals from a shoe: the card slides out of the mouth and lies
- * down face down just over the felt, speeding up, glides across the felt to
- * its slot, slowing down, so it never stops between, and turns face up
- * there. A card dealt face down stays so.
+ * As a dealer deals from a shoe, in two strokes. The card slides out of the
+ * mouth and lies down face down, speeding up, then carries straight on past
+ * first base's insurance and down onto the open felt, slowing to a stop. It
+ * rises at once as it sets off for its slot, speeding up, and turns face up
+ * as it travels the rest of the way, slowing down, so it never stops
+ * between, then drops onto its slot from straight above, so it never passes
+ * through the cards it lands on. A card dealt face down travels lower and
+ * stays so.
  */
 function dealPath(target: Pose): Path {
-  const glide: Segment = {
-    to: { ...target, roll: FACE_DOWN_ROLL },
-    durationMs: DEAL_GLIDE_MS,
-    easing: DEAL_GLIDE_EASING,
+  const over = {
+    ...target,
+    y: target.y + (isFaceDown(target) ? DEAL_HOVER : FLIP_LIFT),
   };
-  const draw: Segment = {
-    to: DRAWN_POSE,
-    durationMs: DEAL_DRAW_MS,
-    easing: easeInQuad,
+  const setOff = {
+    ...lerpPose(PULLED_POSE, over, DEAL_RISE_SHARE),
+    y: over.y,
+    roll: FACE_DOWN_ROLL,
   };
-  if (target.roll === FACE_DOWN_ROLL) {
-    return () => [draw, glide];
-  }
   return () => [
-    draw,
-    glide,
-    ...turnOverSegments(glide.to, target, DEAL_TURN_TIMING),
+    { to: DRAWN_POSE, durationMs: DEAL_DRAW_MS, easing: easeInQuad },
+    {
+      to: PAST_INSURANCE_POSE,
+      durationMs: DEAL_PULL_LEVEL_MS,
+      easing: easeOutQuadStart(DEAL_PULL_LEVEL_SHARE),
+    },
+    {
+      to: PULLED_POSE,
+      durationMs: DEAL_PULL_MS - DEAL_PULL_LEVEL_MS,
+      easing: easeOutQuad,
+    },
+    { to: setOff, durationMs: DEAL_RISE_MS, easing: easeInQuad },
+    { to: over, durationMs: DEAL_TURN_MS, easing: easeOutQuad },
+    { to: target, durationMs: DEAL_SETTLE_MS, easing: easeOutQuad },
   ];
 }
 
@@ -207,13 +258,6 @@ const FLIP_TIMING: TurnTiming = {
   liftMs: FLIP_LIFT_MS,
   turnMs: FLIP_MS,
   settleMs: FLIP_SETTLE_MS,
-};
-
-/** A deal's turn, quicker than the hole card's reveal: a quarter rising, half turning, a quarter settling. */
-const DEAL_TURN_TIMING: TurnTiming = {
-  liftMs: DEAL_TURN_MS / 4,
-  turnMs: DEAL_TURN_MS / 2,
-  settleMs: DEAL_TURN_MS / 4,
 };
 
 /** Rises clear of the felt and the cards under it, turns there, then settles. */

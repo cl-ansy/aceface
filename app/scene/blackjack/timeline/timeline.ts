@@ -9,7 +9,7 @@ import type { TableMessage } from "@/connection/TableConnection";
 import { CHIP_CAPACITY } from "@/scene/blackjack/chips";
 import { pieceOf, SHOE_POSE, tableLayout } from "@/scene/blackjack/layout";
 import type { Piece, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
-import { NO_JITTER } from "@/scene/blackjack/pose";
+import { JITTER_OFFSET, JITTER_YAW, NO_JITTER } from "@/scene/blackjack/pose";
 import { startingPurses } from "@/scene/blackjack/purse";
 import type { Purse } from "@/scene/blackjack/purse";
 import type { Jitter, Pose } from "@/scene/blackjack/pose";
@@ -38,9 +38,6 @@ const CAPACITY: Readonly<Record<Piece, number>> = {
   card: CARD_CAPACITY,
   chip: CHIP_CAPACITY,
 };
-
-const JITTER_OFFSET = 0.02;
-const JITTER_YAW = 0.04;
 
 /** What the card or chip layer draws in one of its slots. */
 export type InstanceFrame = {

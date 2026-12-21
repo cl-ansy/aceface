@@ -3,7 +3,12 @@ import { Matrix4 } from "three";
 import { useFrame } from "@react-three/fiber";
 import { useAtomValue } from "jotai";
 
+import { cardBow } from "@/scene/blackjack/cardBow";
 import CardLayer from "@/scene/blackjack/CardLayer";
+import {
+  cardShadowMatrix,
+  cardShadowStrength,
+} from "@/scene/blackjack/cardShadow";
 import ChipLayer from "@/scene/blackjack/ChipLayer";
 import type { ChipInstances } from "@/scene/blackjack/chipInstances";
 import { HIDDEN_MATRIX, poseMatrix } from "@/scene/blackjack/poseMatrix";
@@ -18,12 +23,16 @@ import type {
   Timeline,
 } from "@/scene/blackjack/timeline/timeline";
 import type { CardInstances } from "@/scene/common/meshes/cardLayer";
+import { setCardBow } from "@/scene/common/meshes/cardLayer";
 import type { ShoeStackParts } from "@/scene/common/meshes/shoeStack";
 import { timelineAtom } from "@/state/blackjackAtoms";
 
 const matrix = new Matrix4();
 
-function drawCard({ mesh, layers }: CardInstances, frame: InstanceFrame) {
+function drawCard(
+  { mesh, layers, shadows, shadowStrengths, shadowNodeMatrix }: CardInstances,
+  frame: InstanceFrame,
+) {
   mesh.setMatrixAt(
     frame.slot,
     frame.visible
@@ -31,8 +40,20 @@ function drawCard({ mesh, layers }: CardInstances, frame: InstanceFrame) {
       : HIDDEN_MATRIX,
   );
   layers.setX(frame.slot, frame.layer);
+  setCardBow(mesh, frame.slot, cardBow(frame.pose));
   mesh.instanceMatrix.needsUpdate = true;
   layers.needsUpdate = true;
+
+  const strength = frame.visible ? cardShadowStrength(frame.pose) : 0;
+  shadows.setMatrixAt(
+    frame.slot,
+    strength > 0
+      ? cardShadowMatrix(frame.pose, frame.jitter, shadowNodeMatrix, matrix)
+      : HIDDEN_MATRIX,
+  );
+  shadowStrengths.setX(frame.slot, strength);
+  shadows.instanceMatrix.needsUpdate = true;
+  shadowStrengths.needsUpdate = true;
 }
 
 function drawChip(
@@ -87,6 +108,7 @@ function drawFrame(
     }
   }
   cards.mesh.count = timeline.slotCount("card");
+  cards.shadows.count = cards.mesh.count;
   chips.mesh.count = timeline.slotCount("chip");
 }
 

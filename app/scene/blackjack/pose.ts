@@ -20,6 +20,11 @@ export type Jitter = {
   readonly yaw: number;
 };
 
+/** The most a piece's jitter moves it either way along x and z. */
+export const JITTER_OFFSET = 0.02;
+/** The most a piece's jitter turns it either way. */
+export const JITTER_YAW = 0.04;
+
 /** No offset: a piece exactly at its pose. */
 export const NO_JITTER: Jitter = { x: 0, z: 0, yaw: 0 };
 
@@ -27,3 +32,8 @@ export const FACE_UP_ROLL = 0;
 /** Untipped: every piece but a chip in a sloping trough. */
 export const LEVEL_PITCH = 0;
 export const FACE_DOWN_ROLL = Math.PI;
+
+/** Whether a card lies with its back up, tilted or not. */
+export function isFaceDown(pose: Pose): boolean {
+  return Math.cos(pose.roll) < 0;
+}

@@ -13,13 +13,22 @@ import type {
   HandView,
 } from "@aceface/engine/blackjack";
 
+import type { TableMessage } from "@/connection/TableConnection";
 import { TABLE } from "@/lib/table";
-import { CHIP_DIAMETER } from "@/scene/blackjack/chips";
-import { cardLayout, chipLayout, SHOE_POSE } from "@/scene/blackjack/layout";
+import { cardBow } from "@/scene/blackjack/cardBow";
+import { CHIP_DIAMETER, CHIP_THICKNESS } from "@/scene/blackjack/chips";
+import {
+  bowOffset,
+  cardLayout,
+  chipLayout,
+  SHOE_POSE,
+} from "@/scene/blackjack/layout";
+import type { CardKey } from "@/scene/blackjack/layout";
 import { FACE_DOWN_ROLL, NO_JITTER } from "@/scene/blackjack/pose";
 import type { Jitter, Pose } from "@/scene/blackjack/pose";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
 import { shoeStackMatrix } from "@/scene/blackjack/shoeStackBody";
+import { PULLED_POSE } from "@/scene/blackjack/timeline/choreography";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import {
@@ -38,8 +47,19 @@ const SEVEN_SEAT_SHOE: Hand = ["H2", "H3", "H4", "H5", "H6", "S2", "S3", "D7"];
 const FIVE_CARDS: Hand = ["H2", "S3", "D4", "C5", "H6"];
 // A long dealer hand: eight cards, four aces and four twos.
 const LONG_DEALER_HAND: Hand = ["HA", "SA", "DA", "CA", "H2", "S2", "D2", "C2"];
+/** A dealer's seventh card reaches the spot a drawn card is pulled to, too rare a hand to move the spot for. */
+const PAST_SIX_DEALER_CARDS: ReadonlySet<CardKey> = new Set([
+  "dealer:6",
+  "dealer:7",
+]);
 const FIRST_BASE: SeatNumber = 1;
 const SECOND_BASE: SeatNumber = 2;
+const LAST_BASE: SeatNumber = 7;
+// First base gets 2 and 4, last base 3 and 5, the dealer an ace up and a 7,
+// and the hits are a 6 and an 8.
+const INSURED_SHOE: Hand = ["H2", "H3", "DA", "S4", "S5", "C7", "D6", "C8"];
+/** Across a card and along it, as shares of its half width and half length. */
+const CARD_GRID = Array.from({ length: 9 }, (_, step) => step / 4 - 1);
 const STEP_MS = 5;
 const DEAL_OVER_MS = 15_000;
 
@@ -97,22 +117,28 @@ function dealtFrames(): ReadonlyArray<Drawn> {
   return frames;
 }
 
+/** Across a card, from edge to edge, as shares of its half width. */
+const ACROSS = [-1, -0.5, 0, 0.5, 1] as const;
+
+/** Points round a card as the model shapes it, as bowed as its pose bows it: its top and underside across its width, at both ends. */
 function cardCorners(
   pose: Pose,
   jitter: Jitter = NO_JITTER,
 ): ReadonlyArray<Vector3> {
   const matrix = poseMatrix(pose, jitter);
-  return SIGNS.flatMap((x) =>
-    SIGNS.flatMap((y) =>
+  const bow = cardBow(pose);
+  return ACROSS.flatMap((across) => {
+    const x = (across * CARD_WIDTH) / 2;
+    return SIGNS.flatMap((side) =>
       SIGNS.map((z) =>
         new Vector3(
-          (x * CARD_WIDTH) / 2,
-          (y * CARD_THICKNESS) / 2,
+          x,
+          bow * bowOffset("H2", x) + (side * CARD_THICKNESS) / 2,
           (z * CARD_LENGTH) / 2,
         ).applyMatrix4(matrix),
       ),
-    ),
-  );
+    );
+  });
 }
 
 /** How far a point lies behind the shoe's front card's centre, along its face. */
@@ -276,6 +302,31 @@ describe("a full shoe", () => {
   });
 });
 
+describe("a card pulled out of the shoe", () => {
+  const pulled = outline(cardCorners(PULLED_POSE));
+
+  it("lies clear of the hands round it, the dealer's up to six cards", () => {
+    const touching = [...cardLayout(crowdedCorner())].flatMap(
+      ([key, { pose }]) =>
+        !PAST_SIX_DEALER_CARDS.has(key) &&
+        overlaps(outline(cardCorners(pose)), pulled)
+          ? [key]
+          : [],
+    );
+
+    expect(touching).toEqual([]);
+  });
+
+  it("lies clear of the chips round it", () => {
+    const touching = [...chipLayout(crowdedCorner())].flatMap(
+      ([key, { pose }]) =>
+        overlaps(outline(chipCorners(pose)), pulled) ? [key] : [],
+    );
+
+    expect(touching).toEqual([]);
+  });
+});
+
 describe("a deal", () => {
   const frames = dealtFrames();
 
@@ -313,4 +364,83 @@ describe("a deal", () => {
 
     expect(crossing).toEqual([]);
   });
+});
+
+/** How far a card's underside stands over a chip's top at its lowest, or Infinity where it isn't over it. */
+function clearanceOverChip(card: Drawn, chip: Pose): number {
+  const matrix = poseMatrix(card.pose, card.jitter);
+  const bow = cardBow(card.pose);
+  const heights = CARD_GRID.flatMap((across) =>
+    CARD_GRID.flatMap((along) => {
+      const x = (across * CARD_WIDTH) / 2;
+      const point = new Vector3(
+        x,
+        bow * bowOffset("H2", x),
+        (along * CARD_LENGTH) / 2,
+      ).applyMatrix4(matrix);
+      return Math.hypot(point.x - chip.x, point.z - chip.z) < CHIP_DIAMETER / 2
+        ? [point.y]
+        : [];
+    }),
+  );
+  return (
+    heights.reduce((low, y) => Math.min(low, y), Infinity) -
+    CARD_THICKNESS / 2 -
+    (chip.y + CHIP_THICKNESS)
+  );
+}
+
+/** The lowest a card hit to `seat` passes over first base's insurance, on a bet of `betCents`. */
+function lowestOverInsurance(seat: SeatNumber, betCents: number): number {
+  const table = messageTable([FIRST_BASE, LAST_BASE], INSURED_SHOE);
+  const timeline = createTimeline({ onWake: () => undefined });
+  let now = 0;
+  const play = (message: TableMessage, look: () => void = () => undefined) => {
+    timeline.receive(message, now);
+    while (timeline.advance(now)) {
+      look();
+      now += STEP_MS;
+    }
+  };
+  play(table.snapshot());
+  play(table.act({ type: "bet", amountCents: betCents }, FIRST_BASE));
+  play(table.act({ type: "bet", amountCents: betCents }, LAST_BASE));
+  play(table.act({ type: "insurance", take: true }, FIRST_BASE));
+  const insured = table.act({ type: "insurance", take: false }, LAST_BASE);
+  play(insured);
+  if (seat === LAST_BASE) {
+    play(table.act({ type: "stand" }, FIRST_BASE));
+  }
+  const chips = [...chipLayout(publicView(insured.view))].flatMap(
+    ([key, { pose }]) => (key.startsWith("insurance:") ? [pose] : []),
+  );
+  if (chips.length === 0) {
+    throw new Error("First base has no insurance chips to pass over");
+  }
+  const key: CardKey = seat === FIRST_BASE ? "hand:0:2" : "hand:1:2";
+  let lowest = Infinity;
+  play(table.act({ type: "hit" }, seat), () => {
+    const card = timeline.frameFor(key);
+    if (card?.visible) {
+      for (const chip of chips) {
+        lowest = Math.min(lowest, clearanceOverChip(card, chip));
+      }
+    }
+  });
+  return lowest;
+}
+
+describe("a card dealt past first base's insurance", () => {
+  // Insurance of 10 and 50 credits, one chip each. A taller stack meets the
+  // card's lower edge as it lies down out of the shoe.
+  it.each(
+    [FIRST_BASE, LAST_BASE].flatMap((seat) =>
+      [2000, 10_000].map((betCents) => ({ seat, betCents })),
+    ),
+  )(
+    "passes over it on its way to seat $seat, on a bet of $betCents cents",
+    ({ seat, betCents }) => {
+      expect(lowestOverInsurance(seat, betCents)).toBeGreaterThan(0);
+    },
+  );
 });

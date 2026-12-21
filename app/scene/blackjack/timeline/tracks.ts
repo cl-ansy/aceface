@@ -4,6 +4,22 @@ export type Easing = (progress: number) => number;
 
 export const easeInQuad: Easing = (progress) => progress ** 2;
 
+export const easeOutQuad: Easing = (progress) => 1 - (1 - progress) ** 2;
+
+/**
+ * The first `share` of an easeOutQuad move's way, as a segment of its own.
+ * An easeOutQuad segment over the rest finishes the move as if it were one,
+ * when the first takes easeOutQuadTime(share) of the time.
+ */
+export function easeOutQuadStart(share: number): Easing {
+  return (progress) => easeOutQuad(progress * easeOutQuadTime(share)) / share;
+}
+
+/** The share of its time an easeOutQuad move takes to cover `share` of its way. */
+export function easeOutQuadTime(share: number): number {
+  return 1 - Math.sqrt(1 - share);
+}
+
 export const easeOutCubic: Easing = (progress) => 1 - (1 - progress) ** 3;
 
 export const easeInOutCubic: Easing = (progress) =>

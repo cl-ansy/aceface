@@ -16,7 +16,11 @@ export type ShaderSource = Pick<
 
 // A chunk renamed in a later three would otherwise leave the shader
 // unpatched, and every instance would render blank.
-function replaceChunk(shader: string, chunk: string, code: string): string {
+export function replaceChunk(
+  shader: string,
+  chunk: string,
+  code: string,
+): string {
   const include = `#include <${chunk}>`;
   if (!shader.includes(include)) {
     throw new Error(`The array map shader patch found no ${include}`);

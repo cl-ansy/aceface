@@ -6,12 +6,18 @@ export const STOOL_MESH = "BarStool";
 export const CHIP_MESH = "Chip";
 /** The chip's rim alone, for the rack's chips that stand face to face. */
 export const FLOAT_CHIP_MESH = "FloatChip";
-/** The playing card: its face, back and edge, three primitives of one mesh. */
+/**
+ * The playing card, flat: its face, back and edge, three primitives of one
+ * mesh, each with one morph target that bows it across its width.
+ */
 export const CARD_MESH = "Card";
+/** A plane under a resting card with its contact shadow, baked from the bowed card. */
+export const CARD_SHADOW_MESH = "CardShadow";
 export const TABLE_MODEL_MESHES: ReadonlyArray<string> = [
   ...TABLE_MESHES,
   STOOL_MESH,
   CHIP_MESH,
   FLOAT_CHIP_MESH,
   CARD_MESH,
+  CARD_SHADOW_MESH,
 ];
