@@ -59,6 +59,8 @@ import {
   easeInQuad,
   easeOutCubic,
   easeOutQuad,
+  easeOutQuadStart,
+  easeOutQuadTime,
   lerpPose,
   trackDuration,
 } from "@/scene/blackjack/timeline/tracks";
@@ -81,14 +83,14 @@ import {
 import { CARD_WIDTH } from "@/scene/common/meshes/cards";
 
 /**
- * How far out of the shoe's mouth a dealt card comes to lie: far enough that
- * it lies down clear of the front card and glides to every seat clear of the
- * shoe (shoeFootprint.test.ts).
+ * How far out of the shoe's mouth a dealt card has lain down: far enough to
+ * be clear of the front card as it turns level (shoeFootprint.test.ts).
  */
 const DEAL_DRAW = 0.7;
 /**
- * A dealt card glides this high over the felt, clear of the cards it passes,
- * and high enough that its lower edge stays out of the felt as it lies down.
+ * How high over the felt a drawn card slides before it comes down: high
+ * enough that its lower edge stays out of the felt as it lies down, and that
+ * it clears a chip of first base's insurance.
  */
 const DEAL_GLIDE_HEIGHT = 0.12;
 /**
@@ -116,6 +118,18 @@ export const PULLED_POSE: Pose = {
   y: FACE_DOWN_REST_Y,
   z: SHOE_POSE.z + DEAL_PULL * Math.sin(SHOE_POSE.yaw),
 };
+/**
+ * The share of the pull a card slides at glide height, until it's past first
+ * base's insurance, before it comes down onto the felt.
+ */
+const DEAL_PULL_LEVEL_SHARE = 0.9;
+/** A drawn card past first base's insurance, about to come down. */
+const PAST_INSURANCE_POSE: Pose = {
+  ...lerpPose(DRAWN_POSE, PULLED_POSE, DEAL_PULL_LEVEL_SHARE),
+  y: DRAWN_POSE.y,
+};
+const DEAL_PULL_LEVEL_MS =
+  DEAL_PULL_MS * easeOutQuadTime(DEAL_PULL_LEVEL_SHARE);
 /**
  * Edge-on, a turning card reaches half its width below its centre, so it
  * rises a little more than that to clear the felt and the upcard it overlaps.
@@ -198,12 +212,13 @@ export type Choreography = {
 
 /**
  * As a dealer deals from a shoe, in two strokes. The card slides out of the
- * mouth and lies down face down, speeding up, then carries straight on down
- * onto the open felt, slowing to a stop. It rises at once as it
- * sets off for its slot, speeding up, and turns face up as it travels the
- * rest of the way, slowing down, so it never stops between, then drops onto
- * its slot from straight above, so it never passes through the cards it
- * lands on. A card dealt face down travels lower and stays so.
+ * mouth and lies down face down, speeding up, then carries straight on past
+ * first base's insurance and down onto the open felt, slowing to a stop. It
+ * rises at once as it sets off for its slot, speeding up, and turns face up
+ * as it travels the rest of the way, slowing down, so it never stops
+ * between, then drops onto its slot from straight above, so it never passes
+ * through the cards it lands on. A card dealt face down travels lower and
+ * stays so.
  */
 function dealPath(target: Pose): Path {
   const over = {
@@ -217,7 +232,16 @@ function dealPath(target: Pose): Path {
   };
   return () => [
     { to: DRAWN_POSE, durationMs: DEAL_DRAW_MS, easing: easeInQuad },
-    { to: PULLED_POSE, durationMs: DEAL_PULL_MS, easing: easeOutQuad },
+    {
+      to: PAST_INSURANCE_POSE,
+      durationMs: DEAL_PULL_LEVEL_MS,
+      easing: easeOutQuadStart(DEAL_PULL_LEVEL_SHARE),
+    },
+    {
+      to: PULLED_POSE,
+      durationMs: DEAL_PULL_MS - DEAL_PULL_LEVEL_MS,
+      easing: easeOutQuad,
+    },
     { to: setOff, durationMs: DEAL_RISE_MS, easing: easeInQuad },
     { to: over, durationMs: DEAL_TURN_MS, easing: easeOutQuad },
     { to: target, durationMs: DEAL_SETTLE_MS, easing: easeOutQuad },

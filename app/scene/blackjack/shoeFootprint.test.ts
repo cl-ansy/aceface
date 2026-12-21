@@ -13,9 +13,10 @@ import type {
   HandView,
 } from "@aceface/engine/blackjack";
 
+import type { TableMessage } from "@/connection/TableConnection";
 import { TABLE } from "@/lib/table";
 import { cardBow } from "@/scene/blackjack/cardBow";
-import { CHIP_DIAMETER } from "@/scene/blackjack/chips";
+import { CHIP_DIAMETER, CHIP_THICKNESS } from "@/scene/blackjack/chips";
 import {
   bowOffset,
   cardLayout,
@@ -53,6 +54,12 @@ const PAST_SIX_DEALER_CARDS: ReadonlySet<CardKey> = new Set([
 ]);
 const FIRST_BASE: SeatNumber = 1;
 const SECOND_BASE: SeatNumber = 2;
+const LAST_BASE: SeatNumber = 7;
+// First base gets 2 and 4, last base 3 and 5, the dealer an ace up and a 7,
+// and the hits are a 6 and an 8.
+const INSURED_SHOE: Hand = ["H2", "H3", "DA", "S4", "S5", "C7", "D6", "C8"];
+/** Across a card and along it, as shares of its half width and half length. */
+const CARD_GRID = Array.from({ length: 9 }, (_, step) => step / 4 - 1);
 const STEP_MS = 5;
 const DEAL_OVER_MS = 15_000;
 
@@ -357,4 +364,83 @@ describe("a deal", () => {
 
     expect(crossing).toEqual([]);
   });
+});
+
+/** How far a card's underside stands over a chip's top at its lowest, or Infinity where it isn't over it. */
+function clearanceOverChip(card: Drawn, chip: Pose): number {
+  const matrix = poseMatrix(card.pose, card.jitter);
+  const bow = cardBow(card.pose);
+  const heights = CARD_GRID.flatMap((across) =>
+    CARD_GRID.flatMap((along) => {
+      const x = (across * CARD_WIDTH) / 2;
+      const point = new Vector3(
+        x,
+        bow * bowOffset("H2", x),
+        (along * CARD_LENGTH) / 2,
+      ).applyMatrix4(matrix);
+      return Math.hypot(point.x - chip.x, point.z - chip.z) < CHIP_DIAMETER / 2
+        ? [point.y]
+        : [];
+    }),
+  );
+  return (
+    heights.reduce((low, y) => Math.min(low, y), Infinity) -
+    CARD_THICKNESS / 2 -
+    (chip.y + CHIP_THICKNESS)
+  );
+}
+
+/** The lowest a card hit to `seat` passes over first base's insurance, on a bet of `betCents`. */
+function lowestOverInsurance(seat: SeatNumber, betCents: number): number {
+  const table = messageTable([FIRST_BASE, LAST_BASE], INSURED_SHOE);
+  const timeline = createTimeline({ onWake: () => undefined });
+  let now = 0;
+  const play = (message: TableMessage, look: () => void = () => undefined) => {
+    timeline.receive(message, now);
+    while (timeline.advance(now)) {
+      look();
+      now += STEP_MS;
+    }
+  };
+  play(table.snapshot());
+  play(table.act({ type: "bet", amountCents: betCents }, FIRST_BASE));
+  play(table.act({ type: "bet", amountCents: betCents }, LAST_BASE));
+  play(table.act({ type: "insurance", take: true }, FIRST_BASE));
+  const insured = table.act({ type: "insurance", take: false }, LAST_BASE);
+  play(insured);
+  if (seat === LAST_BASE) {
+    play(table.act({ type: "stand" }, FIRST_BASE));
+  }
+  const chips = [...chipLayout(publicView(insured.view))].flatMap(
+    ([key, { pose }]) => (key.startsWith("insurance:") ? [pose] : []),
+  );
+  if (chips.length === 0) {
+    throw new Error("First base has no insurance chips to pass over");
+  }
+  const key: CardKey = seat === FIRST_BASE ? "hand:0:2" : "hand:1:2";
+  let lowest = Infinity;
+  play(table.act({ type: "hit" }, seat), () => {
+    const card = timeline.frameFor(key);
+    if (card?.visible) {
+      for (const chip of chips) {
+        lowest = Math.min(lowest, clearanceOverChip(card, chip));
+      }
+    }
+  });
+  return lowest;
+}
+
+describe("a card dealt past first base's insurance", () => {
+  // Insurance of 10 and 50 credits, one chip each. A taller stack meets the
+  // card's lower edge as it lies down out of the shoe.
+  it.each(
+    [FIRST_BASE, LAST_BASE].flatMap((seat) =>
+      [2000, 10_000].map((betCents) => ({ seat, betCents })),
+    ),
+  )(
+    "passes over it on its way to seat $seat, on a bet of $betCents cents",
+    ({ seat, betCents }) => {
+      expect(lowestOverInsurance(seat, betCents)).toBeGreaterThan(0);
+    },
+  );
 });
