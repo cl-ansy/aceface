@@ -1,9 +1,10 @@
 import cloudflare from "@cloudflare/oxlint-config";
 import { defineConfig } from "oxlint";
 
+// Matches only ../ segments then engine, as the repo's engine/ is reached from app/ and worker/.
 // A later override's no-restricted-imports replaces an earlier one's, so app/lib repeats this.
-const RELATIVE_ENGINE_IMPORT = {
-  regex: String.raw`^\.\.?/(.*/)?engine(/|$)`,
+export const RELATIVE_ENGINE_IMPORT = {
+  regex: String.raw`^(\.\./)+engine(/|$)`,
   message: "Import the engine through @aceface/engine.",
 };
 

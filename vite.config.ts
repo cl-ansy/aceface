@@ -33,7 +33,11 @@ export default defineConfig({
   test: {
     include: runsSimulations
       ? [SIMULATION_FILES]
-      : ["engine/**/*.test.ts", "app/**/*.test.{ts,tsx}"],
+      : [
+          "engine/**/*.test.ts",
+          "app/**/*.test.{ts,tsx}",
+          "oxlint.config.test.ts",
+        ],
     exclude: runsSimulations
       ? configDefaults.exclude
       : [...configDefaults.exclude, SIMULATION_FILES],

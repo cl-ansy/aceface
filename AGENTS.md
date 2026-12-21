@@ -20,7 +20,7 @@ pnpm preview     # cf build, then vite preview
 pnpm typecheck   # cf workers types, then tsc -b over the per-folder tsconfigs
 pnpm lint        # cf workers types, then oxlint with @cloudflare/oxlint-config and type-aware rules (oxlint.config.ts)
 pnpm format      # prettier --write over the repo (tailwind + classnames plugins)
-pnpm test        # vitest run over engine/**/*.test.ts and app/**/*.test.{ts,tsx}, simulation tests left out
+pnpm test        # vitest run over engine/**/*.test.ts, app/**/*.test.{ts,tsx} and oxlint.config.test.ts, simulation tests left out
 pnpm test:sim    # the simulation tests, *.sim.test.ts: about a minute
 pnpm verify      # format:check, lint, typecheck, test: what CI and Workers Builds run; CI runs test:sim after it
 ```
