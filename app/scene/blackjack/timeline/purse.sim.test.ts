@@ -15,6 +15,7 @@ import {
   publicView,
   legalActions,
   CENTS_PER_CREDIT,
+  DEFAULT_TABLE_RULES,
   SEAT_NUMBERS,
   redactEvent,
   viewFor,
@@ -63,6 +64,10 @@ const LARGEST_BALANCE_CENTS = 99_999_900;
 const HUGE_BALANCE_CENTS = 4_000_000_000;
 const HUGE_EVERY = 20;
 const TABLE_MAX_CENTS = 1_000_000;
+// A minimum this high leaves a broke seat chips in its purse, which a
+// marker's fresh purse trades through the rack.
+const HIGH_MINIMUM_CHANCE = 0.4;
+const HIGH_MINIMUM_CREDITS = { least: 25, most: 100 } as const;
 const AWKWARD_BET_CREDITS = 4999;
 // Actions arrive faster than they play, so chips leaving overlap the next
 // event's arriving, the way a busy table runs.
@@ -123,8 +128,13 @@ function shuffled<T>(items: ReadonlyArray<T>, random: () => number): Array<T> {
   return order;
 }
 
-/** A bet in whole credits the seat covers under the table's limit: small, awkward or all of it. */
-function betCredits(mostCents: number, random: () => number): number {
+/** A bet in whole credits the seat covers within the table's limits: small, awkward or all of it. */
+function betCredits(
+  mostCents: number,
+  minBetCents: number,
+  random: () => number,
+): number {
+  const least = Math.ceil(minBetCents / CENTS_PER_CREDIT);
   const most = Math.floor(mostCents / CENTS_PER_CREDIT);
   const choices = [
     1,
@@ -134,13 +144,14 @@ function betCredits(mostCents: number, random: () => number): number {
     most,
     ...(most >= AWKWARD_BET_CREDITS ? [AWKWARD_BET_CREDITS] : []),
   ];
-  return Math.max(1, Math.min(pick(choices, random), most));
+  return Math.max(least, Math.min(pick(choices, random), most));
 }
 
 type Session = {
   readonly id: number;
   readonly seats: ReadonlyArray<SeatNumber>;
   readonly balanceCents: number;
+  readonly minBetCents: number;
   readonly maxBetCents: number | null;
 };
 
@@ -165,6 +176,16 @@ function sessionFor(id: number): Session {
       .toSorted((a, b) => a - b),
     balanceCents,
     maxBetCents: random() < 0.5 ? TABLE_MAX_CENTS : null,
+    // Drawn last, so the other draws stay what they were before it.
+    minBetCents:
+      random() < HIGH_MINIMUM_CHANCE
+        ? CENTS_PER_CREDIT *
+          (HIGH_MINIMUM_CREDITS.least +
+            Math.floor(
+              random() *
+                (HIGH_MINIMUM_CREDITS.most - HIGH_MINIMUM_CREDITS.least + 1),
+            ))
+        : DEFAULT_TABLE_RULES.minBetCents,
   };
 }
 
@@ -175,11 +196,11 @@ function sessionFor(id: number): Session {
  * still to bet. A seat that can't cover a bet takes a marker, or now and
  * then leaves.
  */
-function play({ id, seats, balanceCents, maxBetCents }: Session) {
+function play({ id, seats, balanceCents, minBetCents, maxBetCents }: Session) {
   const random = seededRandom(id + SESSION_COUNT);
   let state: TableState = seatedTable(seats, {
     balanceCents,
-    rules: { maxBetCents },
+    rules: { minBetCents, maxBetCents },
   });
   const viewer = seats[0] ?? 1;
   const snapshot = publicView(viewFor(state, viewer));
@@ -211,7 +232,8 @@ function play({ id, seats, balanceCents, maxBetCents }: Session) {
     apply({
       type: "bet",
       seat,
-      amountCents: betCredits(mostBetCents(seat), random) * CENTS_PER_CREDIT,
+      amountCents:
+        betCredits(mostBetCents(seat), minBetCents, random) * CENTS_PER_CREDIT,
     });
   for (let round = 0; round < ROUNDS; round++) {
     shuffleIfAsked();
@@ -527,7 +549,7 @@ function analysed(session: Session): Analysis {
 }
 
 describe.each(SESSIONS)(
-  "a random session $id, seats $seats from $balanceCents cents, table max $maxBetCents",
+  "a random session $id, seats $seats from $balanceCents cents, table min $minBetCents and max $maxBetCents",
   (session) => {
     let run: Analysis | undefined;
     beforeAll(() => {
@@ -642,9 +664,13 @@ describe.each(SESSIONS)(
 );
 
 describe("the random sessions", () => {
-  it("take a marker", () => {
+  it("credit a seat whose purse still holds chips", () => {
     const credited = SESSIONS.some((session) =>
-      play(session).events.some((event) => event.type === "seatCredited"),
+      play(session).events.some(
+        (event) =>
+          event.type === "seatCredited" &&
+          event.balanceCents - event.amountCents >= CENTS_PER_CREDIT,
+      ),
     );
 
     expect(credited).toBe(true);
