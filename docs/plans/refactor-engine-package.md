@@ -24,7 +24,7 @@ Claims are marked **checked** (with what was read or run) or **computed**. Check
 - **One entry per game.** `exports` maps `.` to `index.ts` (cards and shoe), `./blackjack` to `blackjack/index.ts`, and `./blackjack/testing` to `blackjack/testing/index.ts` (the scenario runner and the table helpers, not `scenarios.ts`, which needs Node). Each index names its exports one by one: the functions, constants and types the app uses today. A name the app newly needs is added to the index on purpose. Deep paths such as `@aceface/engine/blackjack/state` fail to resolve in both TypeScript and Vite.
 - **The root is a package of the workspace too.** `cf build` refuses to run at a workspace root that isn't one of its packages ("run in the root of a workspace instead of targeting a specific project"), so `pnpm-workspace.yaml` lists `.` beside `engine` (**checked**, `cf build` with and without it).
 - **Source, not a build.** The exports point at `.ts` files, which Vite and TypeScript's `bundler` resolution read through pnpm's workspace link. The package declares `zod`, the one dependency it imports.
-- **Relative imports are linted out.** `oxlint.config.ts` bans `**/engine/**` in `app/` and `worker/`, so the exports map can't be skipped with `../../engine/...`.
+- **Relative imports are linted out.** `oxlint.config.ts` bans imports from `app/` and `worker/` that are `../` segments then `engine`, so the exports map can't be skipped with `../../engine/...`. A module named `engine` elsewhere in the app, imported as `./engine`, stays allowed.
 - **No gates.** The owner is the only one who merges, so CODEOWNERS, a hook or a CI check for mixed PRs would guard nothing. AGENTS.md says it instead: engine changes go in PRs of their own, and the app never changes the engine to make itself easier.
 
 ### Commit 1: Move game/ to the @aceface/engine package
@@ -38,7 +38,7 @@ Claims are marked **checked** (with what was read or run) or **computed**. Check
 
 ### Commit 2: Lint relative engine imports, and the docs
 
-- `oxlint.config.ts`: `app/**` and `worker/**` ban `**/engine/**` imports with "Import the engine through @aceface/engine". A later override's `no-restricted-imports` replaces an earlier one's for the same files, so `app/lib/**`'s override lists the engine pattern beside its scene ban.
+- `oxlint.config.ts`: `app/**` and `worker/**` ban imports matching `^(\.\./)+engine(/|$)` with "Import the engine through @aceface/engine", and `oxlint.config.test.ts` holds the pattern to the paths it refuses and allows. A later override's `no-restricted-imports` replaces an earlier one's for the same files, so `app/lib/**`'s override lists the engine pattern beside its scene ban.
 - AGENTS.md: the Architecture section allows the one workspace package and says why the root stays the Vite app with the Worker. `engine/` replaces `game/` and `@game/*` throughout, with the entries and what goes where (engine decides, game shows). A note under it says engine changes land in PRs of their own and a new export is a deliberate change to an index. The Commands and simulation paragraphs say `engine/`.
 - `docs/rules.md`'s paths, and the unbuilt plans' (`phase-7-backend.md`, `phase-10-brand.md`), say `engine/`. Built plans stay as they were written.
 - Verify: `pnpm verify` passes. A scratch `import ... from "../../engine/blackjack/state.ts"` in `app/` fails `pnpm lint`. `grep -rn "@game/\|game/" AGENTS.md docs/rules.md docs/plans/phase-7-backend.md docs/plans/phase-10-brand.md app engine *.ts *.json` finds no old path.
@@ -49,4 +49,5 @@ Claims are marked **checked** (with what was read or run) or **computed**. Check
 - The host loop, wire messages and `createRandomInt` (#43).
 - Hand totals, the cut card's position or the payouts in the view.
 - Moving the scenarios into the package, a build step, publishing, or a repo of its own.
+- Declaring `vitest` and `@types/node` in `engine/package.json`. The engine's tests and `testing/scenarios.ts` import them, and they resolve from the root's `node_modules` because the package sits inside the repo. The move to a repo of its own gives the package its own test setup.
 - CODEOWNERS, branch protection, a Claude Code hook or a CI check.
