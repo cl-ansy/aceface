@@ -22,6 +22,12 @@ const CENTRE_CUP_HOLDER = TABLE.cupHolders[3]!;
 const SEAT_3_BOX = TABLE.bettingBoxes[2]!;
 // TableCamera's near plane, so the rail can't cut into the view.
 const RAIL_CLEARANCE = 0.5;
+// camera-controls scales the distance by 0.95 per unit of dolly, and one
+// wheel notch in Chrome on Windows and Linux (deltaY 100 in pixel mode) is
+// 100 / 30 units. On a Mac it's 100 / 10.
+const WHEEL_NOTCH_SCALE = 0.95 ** (100 / 30);
+const WHEEL_NOTCHES_IN = 2;
+const START_DISTANCES = Object.values(START_DISTANCE);
 
 function railEndAzimuth(): number {
   const dz = TABLE.dealerEdgeZ - TABLE.railCentre.z;
@@ -46,7 +52,10 @@ describe("AZIMUTH_LIMIT", () => {
 
 describe("orbitPose", () => {
   it("puts a view on the line from the rail centre through the point it faces", () => {
-    const { position } = orbitPose(railAzimuth(SEAT_3_BOX));
+    const { position } = orbitPose(
+      railAzimuth(SEAT_3_BOX),
+      START_DISTANCE.large,
+    );
 
     expect(
       Math.atan2(
@@ -57,38 +66,55 @@ describe("orbitPose", () => {
   });
 
   it("starts inside the polar limits", () => {
-    const { position, target } = orbitPose(DEFAULT_AZIMUTH);
+    const { position, target } = orbitPose(
+      DEFAULT_AZIMUTH,
+      START_DISTANCE.large,
+    );
     const { phi } = new Spherical().setFromVector3(position.sub(target));
 
     expect(MathUtils.clamp(phi, MIN_POLAR, MAX_POLAR)).toBeCloseTo(phi);
   });
 
-  it("starts inside the distance limits", () => {
-    const { position, target } = orbitPose(DEFAULT_AZIMUTH);
-    const distance = position.distanceTo(target);
+  it.each(START_DISTANCES)(
+    "starts inside the distance limits at %d",
+    (startDistance) => {
+      const { position, target } = orbitPose(DEFAULT_AZIMUTH, startDistance);
+      const distance = position.distanceTo(target);
 
-    expect(MathUtils.clamp(distance, MIN_DISTANCE, MAX_DISTANCE)).toBeCloseTo(
-      distance,
-    );
-  });
+      expect(MathUtils.clamp(distance, MIN_DISTANCE, MAX_DISTANCE)).toBeCloseTo(
+        distance,
+      );
+    },
+  );
+
+  it.each(START_DISTANCES)(
+    "lets the wheel go two notches in from %d",
+    (startDistance) => {
+      const distance = startDistance * WHEEL_NOTCH_SCALE ** WHEEL_NOTCHES_IN;
+
+      expect(distance).toBeGreaterThanOrEqual(MIN_DISTANCE);
+    },
+  );
 });
 
 describe("cameraPosition", () => {
   it("lies the focal offset from the orbit pose", () => {
-    const { position } = orbitPose(DEFAULT_AZIMUTH);
+    const { position } = orbitPose(DEFAULT_AZIMUTH, START_DISTANCE.large);
 
     expect(
-      cameraPosition(START_DISTANCE, START_POLAR, DEFAULT_AZIMUTH).distanceTo(
-        position,
-      ),
+      cameraPosition(
+        START_DISTANCE.large,
+        START_POLAR,
+        DEFAULT_AZIMUTH,
+      ).distanceTo(position),
     ).toBeCloseTo(FOCAL_OFFSET_Y);
   });
 
   it("stands below the orbit pose", () => {
-    const { position } = orbitPose(DEFAULT_AZIMUTH);
+    const { position } = orbitPose(DEFAULT_AZIMUTH, START_DISTANCE.large);
 
     expect(
-      cameraPosition(START_DISTANCE, START_POLAR, DEFAULT_AZIMUTH).y,
+      cameraPosition(START_DISTANCE.large, START_POLAR, DEFAULT_AZIMUTH).y,
     ).toBeLessThan(position.y);
   });
 

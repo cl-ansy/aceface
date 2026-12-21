@@ -15,11 +15,10 @@ export const ORBIT_TARGET = {
 } as const;
 
 /**
- * A seat's view, as close as the original overhead view: for the centre seat
- * the orbit pose is that view's camera position, (0, 20, 4). The focal offset
- * then moves the camera itself to about (0, 17.5, 7.1).
+ * How far a seat's view starts, picked by eye. A small screen starts farther
+ * back, since the UI over the canvas covers more of it.
  */
-export const START_DISTANCE = 13.5;
+export const START_DISTANCE = { small: 13.5, large: 12 } as const;
 export const START_POLAR = MathUtils.degToRad(39);
 
 /**
@@ -33,11 +32,12 @@ export const FOCAL_OFFSET_Y = 4;
 export const MIN_POLAR = MathUtils.degToRad(20);
 /**
  * The focal offset lowers the camera by FOCAL_OFFSET_Y * sin(polar), so at
- * MIN_DISTANCE a lower limit takes the camera down to the rail: at 70 degrees
- * it ends below the felt. 62 keeps it about 1 above the rail's top.
+ * MIN_DISTANCE a lower limit takes the camera down to the rail: at 62 degrees
+ * it ends under 0.3 above the rail's top. 60 keeps it about 0.6 above it.
  */
-export const MAX_POLAR = MathUtils.degToRad(62);
-export const MIN_DISTANCE = 10;
+export const MAX_POLAR = MathUtils.degToRad(60);
+/** Two wheel notches in from the large start view. */
+export const MIN_DISTANCE = 8.5;
 export const MAX_DISTANCE = 50;
 
 /** The centre seat's view, which a spectator gets. */
@@ -71,10 +71,10 @@ function posePosition(distance: number, polar: number, azimuth: number) {
     .add(orbitTarget());
 }
 
-/** The start view from `azimuth`, for setLookAt. */
-export function orbitPose(azimuth: number): OrbitPose {
+/** The start view from `azimuth`, `distance` back, for setLookAt. */
+export function orbitPose(azimuth: number, distance: number): OrbitPose {
   return {
-    position: posePosition(START_DISTANCE, START_POLAR, azimuth),
+    position: posePosition(distance, START_POLAR, azimuth),
     target: orbitTarget(),
   };
 }
