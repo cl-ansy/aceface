@@ -151,6 +151,55 @@ describe("nextPurse", () => {
     expect(after.runs).toEqual([{ denomination: 50, chips: 20 }]);
   });
 
+  it("pays a 30 bet with three 10s rather than breaking one", () => {
+    const purse: Purse = {
+      runs: [
+        { denomination: 25, chips: 1 },
+        { denomination: 10, chips: 3 },
+      ],
+      places: new Map([
+        [25, 0],
+        [10, 1],
+      ]),
+    };
+
+    const after = nextPurse(
+      purse,
+      { out: [25, 5], back: [] },
+      25 * CENTS_PER_CREDIT,
+      false,
+    );
+
+    expect(after.runs).toEqual([{ denomination: 25, chips: 1 }]);
+  });
+
+  it("pays a 40 bet with four 10s rather than breaking one", () => {
+    const purse: Purse = {
+      runs: [
+        { denomination: 50, chips: 1 },
+        { denomination: 25, chips: 1 },
+        { denomination: 10, chips: 4 },
+      ],
+      places: new Map([
+        [50, 0],
+        [25, 1],
+        [10, 2],
+      ]),
+    };
+
+    const after = nextPurse(
+      purse,
+      { out: [25, 10, 5], back: [] },
+      75 * CENTS_PER_CREDIT,
+      false,
+    );
+
+    expect(after.runs).toEqual([
+      { denomination: 50, chips: 1 },
+      { denomination: 25, chips: 1 },
+    ]);
+  });
+
   it("breaks one chip for change, keeping the change as the fewest chips", () => {
     const purse = startingPurse(THOUSAND_CREDITS_CENTS);
 

@@ -272,17 +272,111 @@ function comeHome(counts: Counts, back: ReadonlyArray<ChipDenomination>): void {
   }
 }
 
+/** A way to pay with a purse's chips, for the values from one on, in CHIP_DENOMINATIONS order. */
+type Payment = {
+  readonly matched: number;
+  readonly chips: number;
+  readonly counts: ReadonlyArray<number>;
+};
+
+function isBetterPayment(payment: Payment, than: Payment | null): boolean {
+  return (
+    than === null ||
+    payment.matched > than.matched ||
+    (payment.matched === than.matched && payment.chips < than.chips)
+  );
+}
+
 /**
- * Takes `credits` out of a purse: first the chips in `matching` it holds,
- * then its largest chips that still fit, then, if that falls short, its
- * smallest chip left, whose change it keeps. A purse that runs out pays
- * what it has.
+ * The chips a purse holds worth exactly `credits`, with as many of the
+ * values in `matching` as it can, then the fewest chips, or undefined when
+ * none add up to it.
+ */
+function exactPayment(
+  counts: Counts,
+  credits: number,
+  matching: ReadonlyArray<ChipDenomination>,
+): Counts | undefined {
+  const values = CHIP_DENOMINATIONS.filter(
+    (denomination) =>
+      denomination <= credits && (counts.get(denomination) ?? 0) > 0,
+  );
+  const wanted: Counts = new Map();
+  for (const denomination of matching) {
+    add(wanted, denomination);
+  }
+  // What the values from each index on are worth together.
+  const worthFrom = values.map((_, index) =>
+    values
+      .slice(index)
+      .reduce(
+        (sum, denomination) =>
+          sum + denomination * (counts.get(denomination) ?? 0),
+        0,
+      ),
+  );
+  const found = new Map<string, Payment | null>();
+  const search = (index: number, owed: number): Payment | null => {
+    if (owed === 0) {
+      return { matched: 0, chips: 0, counts: [] };
+    }
+    const value = values[index];
+    if (value === undefined || owed > (worthFrom[index] ?? 0)) {
+      return null;
+    }
+    const id = `${index}:${owed}`;
+    const known = found.get(id);
+    if (known !== undefined) {
+      return known;
+    }
+    const worthAfter = worthFrom[index + 1] ?? 0;
+    const most = Math.min(counts.get(value) ?? 0, Math.floor(owed / value));
+    const least = Math.max(0, Math.ceil((owed - worthAfter) / value));
+    let best: Payment | null = null;
+    for (let count = most; count >= least; count--) {
+      const rest = search(index + 1, owed - count * value);
+      if (rest === null) {
+        continue;
+      }
+      const payment = {
+        matched: rest.matched + Math.min(count, wanted.get(value) ?? 0),
+        chips: rest.chips + count,
+        counts: [count, ...rest.counts],
+      };
+      if (isBetterPayment(payment, best)) {
+        best = payment;
+      }
+    }
+    found.set(id, best);
+    return best;
+  };
+  const payment = search(0, credits);
+  return payment === null
+    ? undefined
+    : new Map(
+        values.map((value, index) => [value, payment.counts[index] ?? 0]),
+      );
+}
+
+/**
+ * Takes `credits` out of a purse: the chips it holds that add up to them,
+ * as many of the values in `matching` as it can, then the fewest. When
+ * none do, the chips in `matching` it holds, then its largest chips that
+ * still fit, then its smallest chip left, whose change it keeps. A purse
+ * that runs out pays what it has.
  */
 function pay(
   counts: Counts,
   credits: number,
   matching: ReadonlyArray<ChipDenomination>,
 ): void {
+  const exact = exactPayment(counts, credits, matching);
+  if (exact !== undefined) {
+    for (const [denomination, chips] of exact) {
+      add(counts, denomination, -chips);
+    }
+    return;
+  }
   let owed = credits;
   const take = (denomination: ChipDenomination) => {
     add(counts, denomination, -1);
