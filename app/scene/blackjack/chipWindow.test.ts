@@ -224,6 +224,38 @@ describe("heldChipWindow", () => {
     expect(row?.top).toBe(5000);
   });
 
+  it("waits for you to place a bet before setting the row at a new seat", () => {
+    const { held } = heldChipWindow(
+      atThousand,
+      5,
+      ANY_BET,
+      TWENTY_CREDITS_CENTS,
+      false,
+    );
+
+    expect(held).toBe(atThousand);
+  });
+
+  it("starts the row from the balance once the round you sat down in ends", () => {
+    const duringRound = heldChipWindow(
+      null,
+      3,
+      ANY_BET,
+      TWENTY_CREDITS_CENTS,
+      false,
+    );
+
+    const { row } = heldChipWindow(
+      duringRound.held,
+      3,
+      ANY_BET,
+      SIX_THOUSAND_CREDITS_CENTS,
+      true,
+    );
+
+    expect(row?.top).toBe(5000);
+  });
+
   it("holds the row still while you aren't placing a bet", () => {
     const { row } = heldChipWindow(
       atThousand,
