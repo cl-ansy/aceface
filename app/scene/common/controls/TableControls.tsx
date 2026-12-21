@@ -16,6 +16,8 @@ import {
   MIN_DISTANCE,
   MIN_POLAR,
   orbitPose,
+  START_DISTANCE,
+  WIDE_VIEWPORT_QUERY,
 } from "@/scene/common/cameras/orbit";
 
 const { ACTION } = CameraControlsPrimitive;
@@ -78,7 +80,11 @@ export default function TableControls({
     if (move === null) {
       return;
     }
-    const { position, target } = orbitPose(homeAzimuth ?? DEFAULT_AZIMUTH);
+    const isWideViewport = window.matchMedia(WIDE_VIEWPORT_QUERY).matches;
+    const { position, target } = orbitPose(
+      homeAzimuth ?? DEFAULT_AZIMUTH,
+      isWideViewport ? START_DISTANCE.wide : START_DISTANCE.narrow,
+    );
     void controls.setLookAt(
       position.x,
       position.y,

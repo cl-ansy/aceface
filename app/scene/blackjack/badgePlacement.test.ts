@@ -30,19 +30,22 @@ function cameraAt(z: number): PerspectiveCamera {
 }
 
 /** The start view as camera-controls builds it: turned to the target from the pose, then moved by the focal offset. */
-function phoneStartView(azimuth: number): PerspectiveCamera {
-  const camera = new PerspectiveCamera(
-    50,
-    PHONE.width / PHONE.height,
-    0.5,
-    100,
-  );
-  const { position, target } = orbitPose(azimuth);
+function startView(
+  azimuth: number,
+  distance: number,
+  size: { readonly width: number; readonly height: number },
+): PerspectiveCamera {
+  const camera = new PerspectiveCamera(50, size.width / size.height, 0.5, 100);
+  const { position, target } = orbitPose(azimuth, distance);
   camera.position.copy(position);
   camera.lookAt(target);
-  camera.position.copy(cameraPosition(START_DISTANCE, START_POLAR, azimuth));
+  camera.position.copy(cameraPosition(distance, START_POLAR, azimuth));
   camera.updateMatrixWorld();
   return camera;
+}
+
+function phoneStartView(azimuth: number): PerspectiveCamera {
+  return startView(azimuth, START_DISTANCE.narrow, PHONE);
 }
 
 describe("badgePlacement", () => {
@@ -71,6 +74,27 @@ describe("badgePlacement", () => {
       expect(placement?.y).toSatisfy(
         (y: number) => y > 0 && y < PHONE.height - PHONE_BOTTOM_BAR_HEIGHT,
       );
+    },
+  );
+
+  it.each(
+    Object.values(START_DISTANCE).flatMap((distance) =>
+      TABLE.bettingBoxes.map((box, index) => ({
+        distance,
+        box,
+        seat: index + 1,
+      })),
+    ),
+  )(
+    "opens the dealer's badge at full size from seat $seat's start view at $distance",
+    ({ distance, box }) => {
+      const placement = badgePlacement(
+        DEALER_BADGE_ANCHOR,
+        startView(railAzimuth(box), distance, SIZE),
+        SIZE,
+      );
+
+      expect(placement?.scale).toBe(1);
     },
   );
 

@@ -44,6 +44,7 @@ import {
   AZIMUTH_LIMIT,
   DEFAULT_AZIMUTH,
   orbitPose,
+  START_DISTANCE,
 } from "@/scene/common/cameras/orbit";
 
 // The rank and suit printed in a card's top-left corner, measured off the
@@ -790,7 +791,10 @@ describe("seatHomeAzimuth", () => {
   const SEAT_3_BOX = TABLE.bettingBoxes[SEAT_3 - 1]!;
 
   it("opens seat 3 behind its box, on the line out from the rail centre", () => {
-    const { position } = orbitPose(seatHomeAzimuth(SEAT_3));
+    const { position } = orbitPose(
+      seatHomeAzimuth(SEAT_3),
+      START_DISTANCE.wide,
+    );
     const toBox = {
       x: SEAT_3_BOX.x - TABLE.railCentre.x,
       z: SEAT_3_BOX.z - TABLE.railCentre.z,
