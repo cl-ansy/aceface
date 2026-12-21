@@ -14,7 +14,7 @@ import Blackjack from "@/scene/blackjack/Blackjack";
 import { bindMotionPreferences } from "@/scene/blackjack/timeline/motionPreferences";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import { bindTheme } from "@/styles/theme";
-import { REPLAY_PARAM, STYLE_GUIDE_PARAM } from "@/dev/devParams";
+import { REPLAY_PARAM } from "@/dev/devParams";
 
 const ROOT_ELEMENT_ID = "root";
 
@@ -37,15 +37,6 @@ if (
   bindTableConnection(atomStore, createTableConnection(), timeline);
 }
 bindMotionPreferences(timeline, window);
-
-if (
-  import.meta.env.DEV &&
-  new URLSearchParams(window.location.search).has(STYLE_GUIDE_PARAM)
-) {
-  void import("@/dev/startStyleGuide").then(({ startStyleGuide }) => {
-    startStyleGuide();
-  });
-}
 
 void import("@/dev/startDevPanel").then(({ startDevPanel }) => {
   startDevPanel();
