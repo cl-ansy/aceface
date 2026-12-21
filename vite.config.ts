@@ -37,13 +37,13 @@ export default defineConfig({
           include: ["game/**/*.test.ts", "app/**/*.test.{ts,tsx}"],
         },
       },
-      // The table-bound tests again, on the table ?table=new picks.
+      // The table-bound tests again, on the table ?table=old picks.
       {
         extends: true,
         test: {
-          name: "new-table",
+          name: "old-table",
           include: ["app/lib/table.test.ts", "app/scene/**/*.test.ts"],
-          setupFiles: ["app/lib/newTable.setup.ts"],
+          setupFiles: ["app/lib/oldTable.setup.ts"],
         },
       },
     ],

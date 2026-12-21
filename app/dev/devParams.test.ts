@@ -111,7 +111,7 @@ describe("forBuild", () => {
   it("keeps the toggles that work in a production build", () => {
     expect(forBuild(DEV_TOGGLES, false).map(({ label }) => label)).toEqual([
       "Stats",
-      "New table",
+      "Old table",
     ]);
   });
 });

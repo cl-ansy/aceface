@@ -83,8 +83,8 @@ describe("tableChoice", () => {
     expect(tableChoice("?stats&table=new")).toBe("new");
   });
 
-  it("falls back to the default without the param", () => {
-    expect(tableChoice("?stats")).toBe(DEFAULT_TABLE);
+  it("opens on the new table without the param", () => {
+    expect(tableChoice("?stats")).toBe("new");
   });
 
   it("falls back to the default for a table it doesn't know", () => {

@@ -208,7 +208,7 @@ export const NEW_TABLE: TableMeasures = {
 export const TABLE_PARAM = "table";
 export const TABLE_CHOICES = ["old", "new"] as const;
 export type TableChoice = (typeof TABLE_CHOICES)[number];
-export const DEFAULT_TABLE: TableChoice = "old";
+export const DEFAULT_TABLE: TableChoice = "new";
 
 const TABLES: Readonly<Record<TableChoice, TableMeasures>> = {
   old: OLD_TABLE,

@@ -308,8 +308,8 @@ function isTooBigToDraw(credits: number): boolean {
   );
 }
 
-const ON_NEW_TABLE =
-  typeof location !== "undefined" && location.search === "?table=new";
+const ON_OLD_TABLE =
+  typeof location !== "undefined" && location.search === "?table=old";
 
 const SESSIONS = Array.from({ length: SESSION_COUNT }, (_, index) =>
   sessionFor(index + 1),
@@ -428,7 +428,7 @@ describe.each(SESSIONS)(
       ran().seats.filter((seat) => view.seats[seat] !== undefined);
 
     // The purse's chips are the same on either table, so only one checks them.
-    if (!ON_NEW_TABLE) {
+    if (!ON_OLD_TABLE) {
       it("plays at least one round", () => {
         expect(ran().ends.length).toBeGreaterThan(0);
       });

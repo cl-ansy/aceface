@@ -29,7 +29,7 @@ export const DEV_ROUTES: ReadonlyArray<DevRoute> = [
 
 export const DEV_TOGGLES: ReadonlyArray<DevToggle> = [
   { label: "Stats", param: STATS_PARAM, devOnly: false },
-  { label: "New table", param: TABLE_PARAM, value: "new", devOnly: false },
+  { label: "Old table", param: TABLE_PARAM, value: "old", devOnly: false },
   {
     label: "Game night theme",
     param: THEME_PARAM,
