@@ -22,6 +22,10 @@ describe("TableCorner", () => {
     expect(cornerOwing(0)).not.toContain("Debt");
   });
 
+  it("renders nothing with no balance or debt to show", () => {
+    expect(cornerOwing(0)).toBe("");
+  });
+
   it("shows the debt once you owe a marker", () => {
     expect(cornerOwing(MARKER_CENTS)).toContain("Debt");
   });

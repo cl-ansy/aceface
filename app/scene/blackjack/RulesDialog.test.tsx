@@ -6,21 +6,26 @@ import { viewFor } from "@aceface/engine/blackjack";
 import { seatedTable } from "@aceface/engine/blackjack/testing";
 
 import RulesDialog from "@/scene/blackjack/RulesDialog";
+import { rulesPlacard } from "@/scene/blackjack/rulesText";
 import { tableViewAtom } from "@/state/blackjackAtoms";
 
 const SEAT = 3;
 
-it("opens the rules dialog from the placard", () => {
+it("names the dialog's trigger by the table rules and the dealer rule", () => {
+  const view = viewFor(seatedTable([SEAT]), SEAT);
   const store = createStore();
-  store.set(tableViewAtom, viewFor(seatedTable([SEAT]), SEAT));
+  store.set(tableViewAtom, view);
 
   const markup = renderToStaticMarkup(
     <Provider store={store}>
       <RulesDialog />
     </Provider>,
   );
+  const triggerText = /<button[^>]*aria-haspopup="dialog"[^>]*>(.*?)<\/button>/
+    .exec(markup)?.[1]
+    ?.replaceAll(/<[^>]+>/g, "");
 
-  expect(markup).toMatch(
-    /<button(?=[^>]*aria-haspopup="dialog")[^>]*aria-label="Table rules"/,
+  expect(triggerText).toContain(
+    `Table rules: ${rulesPlacard(view.rules).dealer}`,
   );
 });

@@ -43,6 +43,11 @@ function Wallet() {
 
 /** Your debt and wallet, in the corner across from the placard. */
 export default function TableCorner() {
+  const balanceCents = useAtomValue(balanceCentsAtom);
+  const debtCents = useAtomValue(debtCentsAtom);
+  if (balanceCents === null && !debtCents) {
+    return null;
+  }
   return (
     <div
       className="rounded-panel border-panel bg-surface shadow-panel

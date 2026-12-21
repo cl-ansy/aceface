@@ -86,13 +86,14 @@ export default function RulesDialog() {
       onOpenChange={(open) => setTab(open ? "rules" : null)}
     >
       <DialogTrigger
-        aria-label="Table rules"
         className="rounded-panel border-panel bg-surface shadow-panel
-          focus-visible:focus-ring pointer-events-auto flex cursor-pointer
-          flex-col self-start px-3 py-2 text-left text-sm transition-[filter]
-          hover:brightness-110"
+          focus-visible:focus-ring soft-brutal:hover:bg-accent
+          pointer-events-auto flex cursor-pointer flex-col justify-center
+          self-start px-3 py-2 text-left text-sm transition hover:brightness-110
+          pointer-coarse:min-h-11"
       >
         <span className="flex items-center gap-1 font-semibold">
+          <span className="sr-only">Table rules: </span>
           {dealer}
           <LuChevronRight aria-hidden className="text-text-muted size-4" />
         </span>
