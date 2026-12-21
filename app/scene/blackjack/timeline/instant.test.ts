@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { publicView, SEAT_NUMBERS } from "@aceface/engine/blackjack";
-import type { Hand } from "@aceface/engine/blackjack";
+import type { Hand, SeatNumber } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import { cardLayout } from "@/scene/blackjack/layout";
@@ -18,6 +18,23 @@ const ONE_SEAT_SHOE: Hand = ["ST", "D7", "H6", "C8", "SK"];
 // Seven first cards, then the dealer's 7 up, so the deal needs no peek.
 const SEVEN_SEAT_SHOE: Hand = ["H2", "H3", "H4", "H5", "H6", "S2", "S3", "D7"];
 const DEAL_UNDER_WAY_MS = 1000;
+/** The replay page's default step. */
+const REPLAY_STEP_MS = 1500;
+// Four seats' first cards, the dealer's 7 up, their second cards, the hole
+// card, then the first hit.
+const FOUR_SEAT_SHOE: Hand = [
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "D7",
+  "S2",
+  "S3",
+  "S4",
+  "S5",
+  "C8",
+  "D2",
+];
 const ALL_LANDED_MS = 60_000;
 
 function startedTimeline(
@@ -164,6 +181,30 @@ function sevenSeatDeal() {
 }
 
 describe("the backlog", () => {
+  it("keeps a four-seat deal playing when an action follows a replay step later", () => {
+    const seats: ReadonlyArray<SeatNumber> = [1, 2, 3, 4];
+    const table = messageTable(seats, FOUR_SEAT_SHOE);
+    const timeline = createTimeline({ onWake: () => undefined });
+    timeline.receive(table.snapshot(), 0);
+    let deal = table.snapshot();
+    let now = 0;
+    for (const seat of seats) {
+      now += REPLAY_STEP_MS;
+      timeline.advance(now);
+      deal = table.bet(seat);
+      timeline.receive(deal, now);
+    }
+    now += REPLAY_STEP_MS;
+    timeline.advance(now);
+
+    timeline.receive(table.act({ type: "hit" }, 1), now);
+    timeline.advance(now);
+
+    expect(timeline.frameFor("hand:3:1")?.pose).not.toEqual(
+      cardLayout(publicView(deal.view)).get("hand:3:1")?.pose,
+    );
+  });
+
   it("lands an earlier deal still queued past the limit", () => {
     const { table, timeline, deal } = sevenSeatDeal();
     timeline.advance(DEAL_UNDER_WAY_MS);

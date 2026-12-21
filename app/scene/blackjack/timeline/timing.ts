@@ -35,5 +35,8 @@ export const CHIP_MS = 350;
 export const PAYOUT_HOLD_MS = 400;
 /** Between two hands' settlements, in play order. */
 export const SETTLE_STAGGER_MS = 300;
-/** Queued time from earlier updates before a flush. */
-export const MAX_BACKLOG_MS = 2000;
+/**
+ * Queued time from earlier updates before a flush: room for a four-seat deal
+ * with an action on its heels, as the replay page's default step sends one.
+ */
+export const MAX_BACKLOG_MS = 3500;
