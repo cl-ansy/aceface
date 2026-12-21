@@ -33,7 +33,7 @@ Commits 1, 2 and 3 need them.
 ## Where things stand
 
 - Phase 8 has no header bar. `TableCorner`, a panel in the top-right corner, holds the rules button and the wallet. The name shows nowhere on screen, only in the page title. `BottomBar` holds the bet control and the actions, and `HandBadges` puts a badge above every hand and an amount tag by its chips, through `handAnchors` (phase 8 plan, commits 3 to 5).
-- `app/lib/currency.ts` has `CURRENCY_NAME = "credits"` and `formatCredits(cents)`, giving `1,000.00 credits` with `en-US` grouping. `game/blackjack/rules.ts` has `CENTS_PER_CREDIT` (**checked**, `main`). Phase 8's placard, badges and rules dialog write amounts through `formatCredits` (phase 8 plan).
+- `app/lib/currency.ts` has `CURRENCY_NAME = "credits"` and `formatCredits(cents)`, giving `1,000.00 credits` with `en-US` grouping. `engine/blackjack/rules.ts` has `CENTS_PER_CREDIT` (**checked**, `main`). Phase 8's placard, badges and rules dialog write amounts through `formatCredits` (phase 8 plan).
 - The felt map holds two mirrored halves, so anything drawn into it in UV space shows mirrored on one side (`docs/rules.md` section 12, Seat count).
 - The card back is a crop of the tykryk pack's `back_1.jpg` inside a white margin, at 256x360, and phase 6 packs it as layer 52 of `cards.ktx2` (phase 5 plan A1, phase 6 plan A1). The floor is a plain dark plane at y = 0 whose look phase 5 left to a later phase (phase 5 plan, commit 5).
 - `aceface-assets/sources/carpets/` has unknown provenance, and its `AGENTS.md` says nothing built from it ships (**checked**, read). The floor can't use it.
@@ -99,9 +99,9 @@ Every `aceface-assets` commit's Verify includes `pnpm test`.
 
 - `app/lib/currency.ts`: `CURRENCY_NAME` takes the owner's name. `formatCredits` becomes `formatAmount(cents)`, the number and the name for text, and `formatNumber(cents)`, the number alone. Every caller moves: phase 6's `announce.ts`, and phase 8's placard, badges and rules dialog.
 - `app/components/Amount.tsx`: the symbol and the number, for every amount on screen. The symbol is a `<span aria-hidden>` colored by `currentColor` through a CSS mask of `/brand/symbol.svg`, so it takes the text color with no SVG import. A visually hidden span carries the name, so a screen reader reads "1,250.00 credits". Negative nets show a minus sign before the symbol.
-- If the name isn't "credits", rename every identifier and doc line that says credit: `CENTS_PER_CREDIT` in `game/`, phase 6's chip denominations comments, the tests' descriptions and `docs/rules.md`'s bet limits row.
+- If the name isn't "credits", rename every identifier and doc line that says credit: `CENTS_PER_CREDIT` in `engine/`, phase 6's chip denominations comments, the tests' descriptions and `docs/rules.md`'s bet limits row.
 - Tests: `formatAmount` and `formatNumber` for 750, 100,000, 0 and a negative net, as phase 4's tests had for `formatCredits`.
-- Verify: `pnpm verify`. `grep -rn '\$[0-9]' app` and `grep -rniw 'dollars\?' app game` find nothing. `docs/rules.md` section 11 says "dollar" on purpose, to define the currency's worth. `grep -rni 'credit' app game` finds nothing if the name changed. In `pnpm dev`, every amount shows the symbol, and VoiceOver or Orca reads the wallet with the name.
+- Verify: `pnpm verify`. `grep -rn '\$[0-9]' app` and `grep -rniw 'dollars\?' app engine` find nothing. `docs/rules.md` section 11 says "dollar" on purpose, to define the currency's worth. `grep -rni 'credit' app engine` finds nothing if the name changed. In `pnpm dev`, every amount shows the symbol, and VoiceOver or Orca reads the wallet with the name.
 
 ### Commit 3: Brand in the scene
 

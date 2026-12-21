@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_TABLE_RULES } from "@game/blackjack/rules";
+import { DEFAULT_TABLE_RULES } from "@aceface/engine/blackjack";
 
 import { BetControls, OutsideChips } from "@/scene/blackjack/BetControls";
 import { chipWindow } from "@/scene/blackjack/chipWindow";

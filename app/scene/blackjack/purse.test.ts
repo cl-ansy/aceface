@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CENTS_PER_CREDIT } from "@game/blackjack/rules";
+import { CENTS_PER_CREDIT } from "@aceface/engine/blackjack";
 
 import type { ChipDenomination } from "@/lib/chips";
 import {

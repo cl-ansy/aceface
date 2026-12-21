@@ -1,6 +1,6 @@
 import { useAtom, useAtomValue } from "jotai";
 
-import type { TableRules } from "@game/blackjack/rules";
+import type { TableRules } from "@aceface/engine/blackjack";
 
 import { Button } from "@/components/ui/Button";
 import {

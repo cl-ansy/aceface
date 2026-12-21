@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { createTableRules, DEFAULT_TABLE_RULES } from "@game/blackjack/rules";
-import type { TableRules } from "@game/blackjack/rules";
+import {
+  createTableRules,
+  DEFAULT_TABLE_RULES,
+} from "@aceface/engine/blackjack";
+import type { TableRules } from "@aceface/engine/blackjack";
 
 import { rulesPlacard, rulesSummary } from "@/scene/blackjack/rulesText";
 

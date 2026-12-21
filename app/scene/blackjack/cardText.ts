@@ -1,7 +1,10 @@
-import type { CardName } from "@game/cards";
-import { BLACKJACK_TOTAL, handValue } from "@game/blackjack/hand";
-import { HIDDEN_CARD } from "@game/blackjack/view";
-import type { ClientCard } from "@game/blackjack/view";
+import type { CardName } from "@aceface/engine";
+import {
+  BLACKJACK_TOTAL,
+  handValue,
+  HIDDEN_CARD,
+} from "@aceface/engine/blackjack";
+import type { ClientCard } from "@aceface/engine/blackjack";
 
 /** The total over the face-up cards, in words where a number misleads. */
 export function totalLabel(

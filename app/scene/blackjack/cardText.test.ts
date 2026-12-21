@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { HIDDEN_CARD } from "@game/blackjack/view";
+import { HIDDEN_CARD } from "@aceface/engine/blackjack";
 
 import { totalLabel } from "@/scene/blackjack/cardText";
 

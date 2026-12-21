@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { publicView } from "@game/blackjack/project";
-import type { Hand } from "@game/blackjack/state";
+import { publicView } from "@aceface/engine/blackjack";
+import type { Hand } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import { cardLayout, DISCARD_POSE, SHOE_POSE } from "@/scene/blackjack/layout";

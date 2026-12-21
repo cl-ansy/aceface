@@ -8,9 +8,6 @@
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "paths": {
-      "@game/*": ["./game/*"]
-    },
     "noUncheckedIndexedAccess": true,
     "verbatimModuleSyntax": true
   }

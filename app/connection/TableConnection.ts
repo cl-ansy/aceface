@@ -1,5 +1,8 @@
-import type { PlayerAction } from "@game/blackjack/intents";
-import type { ClientEvent, TableView } from "@game/blackjack/view";
+import type {
+  PlayerAction,
+  ClientEvent,
+  TableView,
+} from "@aceface/engine/blackjack";
 
 export type TableMessage =
   | { kind: "snapshot"; view: TableView }

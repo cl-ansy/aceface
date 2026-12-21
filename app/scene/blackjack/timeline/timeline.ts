@@ -1,7 +1,9 @@
-import { applyClientEvent, publicView } from "@game/blackjack/project";
-import type { PublicView } from "@game/blackjack/project";
-import type { SeatNumber } from "@game/blackjack/rules";
-import type { ClientEvent } from "@game/blackjack/view";
+import { applyClientEvent, publicView } from "@aceface/engine/blackjack";
+import type {
+  PublicView,
+  SeatNumber,
+  ClientEvent,
+} from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import { CHIP_CAPACITY } from "@/scene/blackjack/chips";

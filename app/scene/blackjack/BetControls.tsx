@@ -3,7 +3,7 @@ import { LuChevronLeft, LuChevronRight, LuX } from "react-icons/lu";
 import type { Dispatch, SetStateAction, WheelEvent } from "react";
 import { useSetAtom } from "jotai";
 
-import type { TableRules } from "@game/blackjack/rules";
+import type { TableRules } from "@aceface/engine/blackjack";
 
 import type { ChipDenomination } from "@/lib/chips";
 import { Button } from "@/components/ui/Button";

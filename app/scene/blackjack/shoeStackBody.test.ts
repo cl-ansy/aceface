@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Vector3 } from "three";
 
-import { createTableRules } from "@game/blackjack/rules";
+import { createTableRules } from "@aceface/engine/blackjack";
 
 import { SHOE_FLOOR_RISE, SHOE_POSE } from "@/scene/blackjack/layout";
 import { NO_JITTER } from "@/scene/blackjack/pose";

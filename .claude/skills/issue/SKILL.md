@@ -9,11 +9,11 @@ AceFace tracks work in GitHub issues on `cl-ansy/aceface`, and the AceFace proje
 
 ## Conventions
 
-- **Kinds.** Every issue gets one kind label, the same prefix its plan and branch would use: `feat`, `fix`, `refactor`, `perf`, `chore` or `docs`. Far-off ideas also get `stretch`.
+- **Kinds.** Every issue gets one kind label, the same prefix its branch takes: `feat`, `fix`, `refactor`, `perf`, `chore` or `docs`. Far-off ideas also get `stretch`.
 - **Phases.** An initiative is an open issue labelled `initiative`. Its phases are its sub-issues, labelled `phase` plus their kind, and titled `<Initiative> <n>: <topic>`, such as `Rebuild 7: Backend`.
 - **Titles.** A plain noun phrase, like `Provable fairness` or `Bigger chips and a fuller purse`. Sentence case, under 60 characters, no trailing period.
-- **Bodies.** Prose in the repo's voice, from AGENTS.md: direct, no em dashes, no filler. One paragraph says what it is and why. Design notes follow as bullets. Name files, constants and atoms in code spans, and only ones you've seen in the code. Leave out template headings and acceptance criteria, because a plan's Verify lines carry those.
-- **Plans.** An issue links to its plan in `docs/plans/` only when the plan reaches `main` before the work does. Otherwise the PR that closes the issue names it. Writing the plan is separate work.
+- **Bodies.** Prose in the repo's voice, from AGENTS.md: direct, no em dashes, no filler. One paragraph says what it is and why. Design notes follow as bullets. Name files, constants and atoms in code spans, and only ones you've seen in the code. Leave out template headings and acceptance criteria. A phase's plan carries them in its Verify lines, and any other issue is built from its body with `/work <issue link>`, so that body says what done looks like where the title doesn't.
+- **Plans.** Only a phase gets a plan in `docs/plans/`, and writing it is separate work. A phase links to its plan only when the plan reaches `main` before the work does. Otherwise the PR that closes the phase names it.
 - **gh and the sandbox.** `gh` keeps its token in the system keyring, which the sandbox can't reach, so inside it `gh` answers 401. Run every `gh` command outside the sandbox. Never run `gh auth login`. Outside the sandbox `$TMPDIR` is a different folder, so give `gh` the body files' absolute paths.
 
 ## Steps

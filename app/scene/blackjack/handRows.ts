@@ -1,7 +1,10 @@
-import type { SeatNumber } from "@game/blackjack/rules";
-import type { HandResult, HandStatus } from "@game/blackjack/state";
-import type { PublicView } from "@game/blackjack/project";
-import type { ClientCard } from "@game/blackjack/view";
+import type {
+  SeatNumber,
+  HandResult,
+  HandStatus,
+  PublicView,
+  ClientCard,
+} from "@aceface/engine/blackjack";
 
 export type HandRow = {
   /** The hand's id, the same in the round and its summary. */

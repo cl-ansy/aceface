@@ -6,7 +6,7 @@ import {
   ShaderLib,
 } from "three";
 
-import { MAX_DECK_COUNT } from "@game/blackjack/rules";
+import { MAX_DECK_COUNT } from "@aceface/engine/blackjack";
 
 import type { CardSide } from "@/scene/common/meshes/cardLayer";
 import {

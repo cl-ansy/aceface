@@ -1,6 +1,13 @@
 import cloudflare from "@cloudflare/oxlint-config";
 import { defineConfig } from "oxlint";
 
+// Matches only ../ segments then engine, as the repo's engine/ is reached from app/ and worker/.
+// A later override's no-restricted-imports replaces an earlier one's, so app/lib repeats this.
+export const RELATIVE_ENGINE_IMPORT = {
+  regex: String.raw`^(\.\./)+engine(/|$)`,
+  message: "Import the engine through @aceface/engine.",
+};
+
 export default defineConfig({
   extends: [cloudflare],
   env: cloudflare.env,
@@ -16,7 +23,7 @@ export default defineConfig({
       rules: { "import/no-namespace": "off" },
     },
     {
-      files: ["game/**"],
+      files: ["engine/**"],
       rules: {
         "no-restricted-imports": [
           "error",
@@ -24,7 +31,7 @@ export default defineConfig({
             patterns: [
               {
                 group: ["@/**", "**/app/**", "**/worker/**"],
-                message: "game/ holds pure logic: no app or Worker imports.",
+                message: "engine/ holds pure logic: no app or Worker imports.",
               },
             ],
           },
@@ -51,6 +58,15 @@ export default defineConfig({
       },
     },
     {
+      files: ["app/**", "worker/**"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          { patterns: [RELATIVE_ENGINE_IMPORT] },
+        ],
+      },
+    },
+    {
       files: ["app/lib/**"],
       rules: {
         "no-restricted-imports": [
@@ -61,13 +77,14 @@ export default defineConfig({
                 group: ["@/scene/**", "**/scene/**"],
                 message: "app/lib is shared by the app: no scene imports.",
               },
+              RELATIVE_ENGINE_IMPORT,
             ],
           },
         ],
       },
     },
     {
-      files: ["game/**/*.test.ts", "game/**/testing/**"],
+      files: ["engine/**/*.test.ts", "engine/**/testing/**"],
       rules: {
         "no-restricted-globals": "off",
         "no-restricted-properties": "off",

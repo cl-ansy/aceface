@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { createTableRules } from "@game/blackjack/rules";
-import { createTable } from "@game/blackjack/state";
-import type { RoundSummary } from "@game/blackjack/state";
-import { HIDDEN_CARD, viewFor } from "@game/blackjack/view";
-import type { HandView, RoundView } from "@game/blackjack/view";
+import {
+  createTableRules,
+  createTable,
+  HIDDEN_CARD,
+  viewFor,
+} from "@aceface/engine/blackjack";
+import type {
+  RoundSummary,
+  HandView,
+  RoundView,
+} from "@aceface/engine/blackjack";
 
 import { handRows } from "@/scene/blackjack/handRows";
 

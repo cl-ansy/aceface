@@ -2,9 +2,13 @@ import { createStore } from "jotai";
 import type { Atom, Store } from "jotai";
 import { describe, expect, it, vi } from "vitest";
 
-import { publicView } from "@game/blackjack/project";
-import type { Hand, RoundSummary } from "@game/blackjack/state";
-import type { ClientEvent, TableView } from "@game/blackjack/view";
+import { publicView } from "@aceface/engine/blackjack";
+import type {
+  Hand,
+  RoundSummary,
+  ClientEvent,
+  TableView,
+} from "@aceface/engine/blackjack";
 
 import {
   createLocalTable,

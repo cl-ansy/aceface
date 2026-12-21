@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { SeatNumber } from "@game/blackjack/rules";
-import { DEFAULT_TABLE_RULES } from "@game/blackjack/rules";
-import type { Hand } from "@game/blackjack/state";
+import type { SeatNumber, Hand } from "@aceface/engine/blackjack";
+import { DEFAULT_TABLE_RULES } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import { formatCredits } from "@/lib/currency";
