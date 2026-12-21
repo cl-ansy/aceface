@@ -1,8 +1,8 @@
 import { useAtom, useAtomValue } from "jotai";
+import { LuChevronRight } from "react-icons/lu";
 
 import type { TableRules } from "@aceface/engine/blackjack";
 
-import { Button } from "@/components/ui/Button";
 import {
   Dialog,
   DialogContent,
@@ -10,7 +10,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/Dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
-import { rulesSummary } from "@/scene/blackjack/rulesText";
+import { rulesPlacard, rulesSummary } from "@/scene/blackjack/rulesText";
 import { SHORTCUTS } from "@/scene/blackjack/shortcuts";
 import { tableViewAtom } from "@/state/blackjackAtoms";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
@@ -50,48 +50,57 @@ function RulesList({ rules }: { rules: TableRules }) {
 
 function ShortcutList() {
   return (
-    <div className="flex flex-col gap-3 text-sm">
-      <dl
-        className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4
-          gap-y-2"
-      >
-        {SHORTCUTS.map(({ key, label }) => (
-          <div key={key} className="contents">
-            <dt>
-              <kbd
-                className="bg-line text-text soft-brutal:bg-text
-                  soft-brutal:text-surface flex size-6 items-center
-                  justify-center rounded-md font-sans text-xs font-bold"
-              >
-                {key}
-              </kbd>
-            </dt>
-            <dd>{label}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="text-text-muted">
-        A key works when its button would, and not while you&apos;re typing in a
-        field.
-      </p>
-    </div>
+    <dl
+      className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4
+        gap-y-2 text-sm"
+    >
+      {SHORTCUTS.map(({ key, label }) => (
+        <div key={key} className="contents">
+          <dt>
+            <kbd
+              className="bg-line text-text soft-brutal:bg-text
+                soft-brutal:text-surface flex size-6 items-center justify-center
+                rounded-md font-sans text-xs font-bold"
+            >
+              {key}
+            </kbd>
+          </dt>
+          <dd>{label}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
-/** The Rules button in the table's corner, and the table's rules and keys behind it. */
+/** The table's sign, where a real table's stands in the corner over the rail, and its rules and keys behind it. */
 export default function RulesDialog() {
   const rules = useAtomValue(tableViewAtom)?.rules;
   const [tab, setTab] = useAtom(rulesDialogAtom);
   if (!rules) {
     return null;
   }
+  const { dealer, details } = rulesPlacard(rules);
   return (
     <Dialog
       open={tab !== null}
       onOpenChange={(open) => setTab(open ? "rules" : null)}
     >
-      <DialogTrigger asChild>
-        <Button variant="neutral">Rules</Button>
+      <DialogTrigger
+        aria-label="Table rules"
+        className="rounded-panel border-panel bg-surface shadow-panel
+          focus-visible:focus-ring pointer-events-auto flex cursor-pointer
+          flex-col self-start px-3 py-2 text-left text-sm transition-[filter]
+          hover:brightness-110"
+      >
+        <span className="flex items-center gap-1 font-semibold">
+          {dealer}
+          <LuChevronRight aria-hidden className="text-text-muted size-4" />
+        </span>
+        {details.map((line) => (
+          <span key={line} className="text-text-muted hidden sm:block">
+            {line}
+          </span>
+        ))}
       </DialogTrigger>
       <DialogContent
         aria-describedby={undefined}
