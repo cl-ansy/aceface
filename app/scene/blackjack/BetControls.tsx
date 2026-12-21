@@ -28,8 +28,8 @@ import { wheelSteps } from "@/scene/blackjack/wheelSteps";
 import { sendIntentAtom } from "@/state/blackjackAtoms";
 
 // Below sm the chips share the row's width, up to 44 px each, so the row
-// fits a 320 px screen. From sm they're 48 px, so the row and a Bet that
-// fits its amount fit the actions' width.
+// fits a 320 px screen. From sm to lg they're 48 px, so the row and Bet
+// fit the actions' 560 px, and from lg 56 px.
 const CHIP_BUTTON =
   "relative aspect-square h-auto max-w-11 min-w-0 flex-1 rounded-full text-sm pointer-coarse:min-h-0 sm:size-12 sm:max-w-none sm:flex-none sm:text-base lg:size-14";
 // aria-disabled rather than disabled at the end, so an arrow keeps focus
@@ -40,7 +40,9 @@ const CLEAR_BUTTON = "size-12 shrink-0 rounded-full lg:size-14";
 
 /**
  * The bet's chips the five on show don't hold, largest first, in one row
- * that clips rather than wraps, so it can't grow the panel.
+ * that clips rather than wraps, so it can't grow the panel. It reaches into
+ * the panel's padding and fades out there, so a clipped pill shows there's
+ * more.
  */
 export function OutsideChips({
   chips,
@@ -56,7 +58,8 @@ export function OutsideChips({
   return (
     <ul
       aria-label="Also in the bet"
-      className="ml-auto flex min-w-0 gap-1 self-center overflow-hidden"
+      className="-mr-3 ml-auto flex min-w-0 gap-1 self-center overflow-hidden
+        mask-[linear-gradient(to_left,transparent,black_0.75rem)] pr-3"
     >
       {outside.map(({ credits, count }) => (
         <li
@@ -208,14 +211,16 @@ export function BetControls({
           <LuX className="size-5" />
         </Button>
         <Button
-          className="h-12 min-w-0 flex-1 px-4 text-base sm:h-14"
+          className="h-12 min-w-0 flex-1 px-4 py-0 text-base leading-5
+            whitespace-normal sm:h-14"
           aria-keyshortcuts={BET_KEY}
           disabled={bet === null}
           onClick={() =>
             bet !== null && sendIntent({ type: "bet", amountCents: bet })
           }
         >
-          <span className="truncate">
+          {/* Wraps the amount under "Bet" rather than cutting it off. */}
+          <span className="min-w-0 text-center">
             {amount === 0 ? "Bet" : `Bet ${formatAmount(amount)}`}
           </span>
           <KeyHint

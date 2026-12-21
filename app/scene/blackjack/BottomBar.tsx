@@ -161,9 +161,10 @@ export function BottomBar() {
           pointer-events-auto flex w-full flex-col gap-2 p-3 sm:w-auto"
       >
         {/* Above the controls, so a longer title, Sit out or the chips
-            outside the five never move them. */}
-        <div className="flex h-6 items-baseline gap-3">
-          <div className="text-base font-bold">{title()}</div>
+            outside the five never move them. Zero wide until laid out, so
+            only the controls size the panel. */}
+        <div className="flex h-6 w-0 min-w-full items-baseline gap-3">
+          <div className="shrink-0 text-base font-bold">{title()}</div>
           {actions.includes("sitOut") && (
             <Button
               variant="link"
