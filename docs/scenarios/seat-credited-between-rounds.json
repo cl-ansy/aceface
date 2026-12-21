@@ -1,0 +1,59 @@
+{
+  "id": "seat-credited-between-rounds",
+  "title": "A credit between rounds lets a broke seat bet, and a credit during a round is refused",
+  "seats": {
+    "1": 50
+  },
+  "shoeTop": ["ST", "H8", "S9", "D9"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 100
+    },
+    {
+      "seat": 1,
+      "type": "credit",
+      "amountCents": 100000
+    },
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "credit",
+      "amountCents": 100000
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    }
+  ],
+  "expect": {
+    "dealer": ["H8", "D9"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["ST", "S9"],
+        "result": "win",
+        "netCents": 1000
+      }
+    ],
+    "balances": {
+      "1": 101050
+    },
+    "rejects": [
+      {
+        "intent": 0,
+        "reason": "insufficientBalance"
+      },
+      {
+        "intent": 3,
+        "reason": "wrongPhase"
+      }
+    ],
+    "events": ["seatCredited", "betPlaced", "betsLocked", "handSettled"]
+  }
+}

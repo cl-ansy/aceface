@@ -13,6 +13,12 @@ export type TableEventBody =
   | { type: "seatLeft"; seat: SeatNumber; balanceCents: number }
   | { type: "seatReleased"; seat: SeatNumber; balanceCents: number }
   | {
+      type: "seatCredited";
+      seat: SeatNumber;
+      amountCents: number;
+      balanceCents: number;
+    }
+  | {
       type: "betPlaced";
       seat: SeatNumber;
       amountCents: number;
@@ -91,6 +97,7 @@ export const EVENT_TYPES = [
   "seatJoined",
   "seatLeft",
   "seatReleased",
+  "seatCredited",
   "betPlaced",
   "betWithdrawn",
   "satOut",
