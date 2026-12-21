@@ -36,7 +36,7 @@ import { formatCredits } from "@/lib/currency";
 
 const SAMPLE_BALANCE_CENTS = 100_000;
 
-const BUTTON_VARIANTS = ["default", "neutral", "link"] as const;
+const BUTTON_VARIANTS = ["default", "neutral", "ghost", "link"] as const;
 const BUTTON_SIZES = ["xs", "sm", "default", "lg"] as const;
 const PROGRESS_VALUES = [0, 40, 100] as const;
 const SIGN_IN_CODE_LENGTH = 6;

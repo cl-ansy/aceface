@@ -35,7 +35,7 @@ const CHIP_BUTTON =
 // aria-disabled rather than disabled at the end, so an arrow keeps focus
 // when a slide takes it there.
 const SLIDE_BUTTON =
-  "h-11 w-7 shrink-0 aria-disabled:cursor-default aria-disabled:opacity-50 sm:h-12 sm:w-8 lg:h-14";
+  "h-11 w-7 shrink-0 rounded-full aria-disabled:cursor-default aria-disabled:opacity-30 aria-disabled:hover:bg-transparent sm:h-12 sm:w-8 lg:h-14";
 const CLEAR_BUTTON = "size-12 shrink-0 rounded-full lg:size-14";
 
 /**
@@ -134,14 +134,14 @@ export function BetControls({
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
       <div className="flex items-center justify-center gap-1.5 lg:gap-2">
         <Button
-          variant="neutral"
+          variant="ghost"
           size="icon"
           aria-label="Smaller chips"
           className={SLIDE_BUTTON}
           aria-disabled={chipRow.smaller === null}
           onClick={() => chipRow.smaller !== null && onSlide(chipRow.smaller)}
         >
-          <LuChevronLeft className="size-5" />
+          <LuChevronLeft className="size-6" />
         </Button>
         {chipRow.values.map((credits) => {
           const count = chipCount(chips, credits);
@@ -186,14 +186,14 @@ export function BetControls({
           );
         })}
         <Button
-          variant="neutral"
+          variant="ghost"
           size="icon"
           aria-label="Larger chips"
           className={SLIDE_BUTTON}
           aria-disabled={chipRow.larger === null}
           onClick={() => chipRow.larger !== null && onSlide(chipRow.larger)}
         >
-          <LuChevronRight className="size-5" />
+          <LuChevronRight className="size-6" />
         </Button>
       </div>
       <div className="flex min-w-0 flex-1 items-center gap-2">
