@@ -19,8 +19,9 @@ import { BACK_LAYER, CARD_CAPACITY } from "@/scene/common/meshes/cards";
 export const CARD_LAYER_ATTRIBUTE = "cardLayer";
 export const CARD_SHADOW_STRENGTH_ATTRIBUTE = "cardShadowStrength";
 
-export const CARD_ROUGHNESS = 0.85;
-const CARD_EDGE_COLOR = "white";
+export const CARD_ROUGHNESS = 0.55;
+const CARD_EDGE_COLOR = "#dcdad4";
+const CARD_EDGE_ROUGHNESS = 0.45;
 
 export type CardSide = "face" | "back";
 
@@ -189,7 +190,7 @@ export function createCardInstances(
     createCardSideMaterial(texture, "back"),
     new MeshStandardMaterial({
       color: CARD_EDGE_COLOR,
-      roughness: CARD_ROUGHNESS,
+      roughness: CARD_EDGE_ROUGHNESS,
     }),
   ];
   const mesh = new InstancedMesh(geometry, materials, CARD_CAPACITY);
