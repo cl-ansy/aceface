@@ -1,4 +1,8 @@
-import type { PublicView, SeatNumber } from "@aceface/engine/blackjack";
+import type {
+  ClientEvent,
+  PublicView,
+  SeatNumber,
+} from "@aceface/engine/blackjack";
 import { CENTS_PER_CREDIT, SEAT_NUMBERS } from "@aceface/engine/blackjack";
 
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
@@ -590,19 +594,23 @@ export function nextPurse(
 export function startingPurses(
   view: PublicView,
 ): ReadonlyMap<SeatNumber, Purse> {
-  return nextPurses(new Map(), new Map(), view, false);
+  return nextPurses(new Map(), new Map(), view, null);
 }
 
 /**
  * Every seated player's purse after an event: the purses it had, paid and
- * paid back, and a starting purse for a player new to the table.
+ * paid back, made up once the round has ended, and a starting purse for a
+ * player new to the table. A credited seat's purse starts again too, the
+ * way a dealer breaks a buy-in.
  */
 export function nextPurses(
   purses: ReadonlyMap<SeatNumber, Purse>,
   flows: ReadonlyMap<SeatNumber, PurseFlow>,
   view: PublicView,
-  roundEnded: boolean,
+  event: ClientEvent | null,
 ): ReadonlyMap<SeatNumber, Purse> {
+  const roundEnded = event?.type === "roundEnded";
+  const credited = event?.type === "seatCredited" ? event.seat : null;
   const next = new Map<SeatNumber, Purse>();
   for (const seat of SEAT_NUMBERS) {
     const balanceCents = view.seats[seat]?.balanceCents;
@@ -612,7 +620,7 @@ export function nextPurses(
     const purse = purses.get(seat);
     next.set(
       seat,
-      purse === undefined
+      purse === undefined || seat === credited
         ? startingPurse(balanceCents)
         : nextPurse(
             purse,

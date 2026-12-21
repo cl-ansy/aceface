@@ -613,9 +613,7 @@ export function purseFlows(
 /**
  * The purses after an event, and where everything rests then: each purse
  * pays for the chips its boxes take, gets back the chips that come home,
- * and colours up once the round has ended. A credited seat's purse breaks
- * its new balance afresh, as a new seat's does, the way a dealer breaks a
- * buy-in.
+ * and colours up once the round has ended.
  */
 export function layoutAfter(
   event: ClientEvent,
@@ -627,11 +625,7 @@ export function layoutAfter(
   readonly purses: ReadonlyMap<SeatNumber, Purse>;
 } {
   const flows = purseFlows(event, current, tableLayout(view, purses));
-  const kept = new Map(purses);
-  if (event.type === "seatCredited") {
-    kept.delete(event.seat);
-  }
-  const after = nextPurses(kept, flows, view, event.type === "roundEnded");
+  const after = nextPurses(purses, flows, view, event);
   return { layout: tableLayout(view, after), purses: after };
 }
 
