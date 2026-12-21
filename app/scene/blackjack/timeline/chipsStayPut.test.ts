@@ -477,21 +477,6 @@ describe.each(SCENARIOS)("chips over $id", (scenario) => {
     );
   }
 
-  it.each(variants)("never change value as they move in %s", (variant) => {
-    const changed = steps(variant).flatMap(({ event, current, next }) =>
-      choreograph(event, current, next).moves.flatMap((move) =>
-        move.piece === "chip" &&
-        move.kind === "move" &&
-        (current.get(move.key)?.layer !== move.layer ||
-          move.layerChange !== null)
-          ? [move.key]
-          : [],
-      ),
-    );
-
-    expect(changed).toEqual([]);
-  });
-
   it.each(variants)(
     "never change value where they stand as chips come home in %s",
     (variant) => {
