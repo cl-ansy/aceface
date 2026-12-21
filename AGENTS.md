@@ -33,6 +33,7 @@ Production serves on `aceface.io` (a Workers Custom Domain in `cloudflare.config
 The repo is a single package, shaped like what `cf init` scaffolds for a Vite + React app, with the `cf` CLI, `@cloudflare/vite-plugin` v2 and a typed `cloudflare.config.ts` instead of Wrangler. The plugin expects the Worker and its config inside the Vite project, so don't split the repo into workspaces. `game/` becomes a workspace package only if something forces it.
 
 - `app/`: the React app. `app/main.tsx` is the entry, loaded by the root `index.html`. Path alias `@/*`.
+- `app/lib/`: what the app shares, such as the table's measures (`table.ts`) and the chip values (`CHIP_DENOMINATIONS` in `chips.ts`). `oxlint.config.ts` bans scene imports there.
 - `app/scene/`: the R3F scene. `oxlint.config.ts` turns off `react/no-unknown-property` here, since it flags R3F props such as `args`.
 - `app/connection/`: the `TableConnection` interface, `LocalTable` and the factory that picks one (see State below).
 - `game/`: game logic with no DOM, alias `@game/*`. Code any game can use sits at the top: `cards.ts` (card names and `DECK`) and `shoe.ts` (`shuffleCards`, with its random source passed in). Blackjack is in `game/blackjack/`:

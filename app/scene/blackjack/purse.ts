@@ -2,15 +2,16 @@ import type { PublicView } from "@game/blackjack/project";
 import { CENTS_PER_CREDIT, SEAT_NUMBERS } from "@game/blackjack/rules";
 import type { SeatNumber } from "@game/blackjack/rules";
 
+import { CHIP_DENOMINATIONS } from "@/lib/chips";
+import type { ChipDenomination } from "@/lib/chips";
 import {
-  CHIP_DENOMINATIONS,
   MAX_PURSE_CHIPS,
   MAX_PURSE_COLUMN,
   PURSE_SLOTS,
   PURSE_TOP_COLUMNS,
   purseRuns,
 } from "@/scene/blackjack/chips";
-import type { ChipDenomination, PurseRun } from "@/scene/blackjack/chips";
+import type { PurseRun } from "@/scene/blackjack/chips";
 
 /**
  * A seat's chips, largest value first, and the slot each value's first

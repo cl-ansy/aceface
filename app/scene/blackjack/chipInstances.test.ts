@@ -9,13 +9,13 @@ import {
   ShaderLib,
 } from "three";
 
+import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import {
   CHIP_LAYER_ATTRIBUTE,
   createChipInstances,
   createChipMaterial,
   patchChipShader,
 } from "@/scene/blackjack/chipInstances";
-import { CHIP_DENOMINATIONS } from "@/scene/blackjack/chips";
 
 const CAPACITY = 12;
 

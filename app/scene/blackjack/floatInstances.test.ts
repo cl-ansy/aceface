@@ -9,7 +9,8 @@ import {
 } from "three";
 import type { InstancedBufferAttribute } from "three";
 
-import { CHIP_DENOMINATIONS, chipLayerIndex } from "@/scene/blackjack/chips";
+import { CHIP_DENOMINATIONS } from "@/lib/chips";
+import { chipLayerIndex } from "@/scene/blackjack/chips";
 import { createFloatInstances } from "@/scene/blackjack/floatInstances";
 import { rackFloat } from "@/scene/blackjack/layout";
 

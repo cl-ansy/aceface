@@ -5,6 +5,7 @@ import { useSetAtom } from "jotai";
 
 import type { TableRules } from "@game/blackjack/rules";
 
+import type { ChipDenomination } from "@/lib/chips";
 import { Button } from "@/components/ui/Button";
 import { formatAmount } from "@/lib/currency";
 import { KeyHint } from "@/scene/blackjack/actions/ActionButtons";
@@ -20,7 +21,6 @@ import {
   chipButtonName,
   chipLabel,
 } from "@/scene/blackjack/chipFace";
-import type { ChipDenomination } from "@/scene/blackjack/chips";
 import { chipsOutside } from "@/scene/blackjack/chipWindow";
 import type { ChipWindow } from "@/scene/blackjack/chipWindow";
 import { BET_KEY } from "@/scene/blackjack/shortcuts";

@@ -1,10 +1,10 @@
 import { CENTS_PER_CREDIT } from "@game/blackjack/rules";
 import type { SeatNumber, TableRules } from "@game/blackjack/rules";
 
+import { CHIP_DENOMINATIONS } from "@/lib/chips";
+import type { ChipDenomination } from "@/lib/chips";
 import { ceilingCents } from "@/scene/blackjack/betChips";
 import type { BetChips } from "@/scene/blackjack/betChips";
-import { CHIP_DENOMINATIONS } from "@/scene/blackjack/chips";
-import type { ChipDenomination } from "@/scene/blackjack/chips";
 
 /** The chip buttons the bet panel shows at once. */
 export const CHIP_WINDOW_SIZE = 5;

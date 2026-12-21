@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import {
   CHIP_FACES,
   chipButtonName,
   chipLabel,
 } from "@/scene/blackjack/chipFace";
-import { CHIP_DENOMINATIONS } from "@/scene/blackjack/chips";
 import { BODY_TEXT_RATIO, contrastRatio } from "@/styles/contrast";
 
 describe("CHIP_FACES", () => {

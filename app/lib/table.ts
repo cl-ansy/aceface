@@ -1,4 +1,4 @@
-import type { ChipDenomination } from "@/scene/blackjack/chips";
+import type { ChipDenomination } from "@/lib/chips";
 
 export type TablePoint = { x: number; z: number };
 export type Placement = TablePoint & { rotationY: number };

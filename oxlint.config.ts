@@ -51,6 +51,22 @@ export default defineConfig({
       },
     },
     {
+      files: ["app/lib/**"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            patterns: [
+              {
+                group: ["@/scene/**", "**/scene/**"],
+                message: "app/lib is shared by the app: no scene imports.",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
       files: ["game/**/*.test.ts", "game/**/testing/**"],
       rules: {
         "no-restricted-globals": "off",

@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { CENTS_PER_CREDIT } from "@game/blackjack/rules";
 
+import type { ChipDenomination } from "@/lib/chips";
 import {
   MAX_PURSE_CHIPS,
   MAX_PURSE_COLUMN,
   PURSE_SLOTS,
   PURSE_TOP_COLUMNS,
 } from "@/scene/blackjack/chips";
-import type { ChipDenomination, PurseRun } from "@/scene/blackjack/chips";
+import type { PurseRun } from "@/scene/blackjack/chips";
 import { nextPurse, startingPurse } from "@/scene/blackjack/purse";
 import type { Purse } from "@/scene/blackjack/purse";
 

@@ -4,6 +4,7 @@ import type { SeatNumber } from "@game/blackjack/rules";
 import type { ClientCard } from "@game/blackjack/view";
 import { HIDDEN_CARD } from "@game/blackjack/view";
 
+import type { ChipDenomination } from "@/lib/chips";
 import { boxPlacement, TABLE } from "@/lib/table";
 import type { Placement } from "@/lib/table";
 import {
@@ -17,7 +18,6 @@ import {
   MAX_PURSE_COLUMN,
   PURSE_SLOTS,
 } from "@/scene/blackjack/chips";
-import type { ChipDenomination } from "@/scene/blackjack/chips";
 import { startingPurse } from "@/scene/blackjack/purse";
 import type { Purse } from "@/scene/blackjack/purse";
 import {

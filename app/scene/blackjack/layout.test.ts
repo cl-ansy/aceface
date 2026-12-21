@@ -9,9 +9,9 @@ import type { CardName } from "@game/cards";
 
 import { Vector3 } from "three";
 
+import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import { TABLE } from "@/lib/table";
 import {
-  CHIP_DENOMINATIONS,
   CHIP_DIAMETER,
   CHIP_THICKNESS,
   RACK_PLACES,

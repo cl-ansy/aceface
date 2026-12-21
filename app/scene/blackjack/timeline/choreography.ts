@@ -4,6 +4,7 @@ import type { PublicView } from "@game/blackjack/project";
 import { HOLE_CARD_INDEX } from "@game/blackjack/state";
 import type { ClientEvent } from "@game/blackjack/view";
 
+import type { ChipDenomination } from "@/lib/chips";
 import { TABLE } from "@/lib/table";
 import {
   CHIP_DIAMETER,
@@ -13,7 +14,6 @@ import {
   chipStack,
   RACK_PLACES,
 } from "@/scene/blackjack/chips";
-import type { ChipDenomination } from "@/scene/blackjack/chips";
 import type {
   ChipKey,
   Piece,

@@ -12,11 +12,11 @@ import { applied, seatedTable } from "@game/blackjack/testing/tables";
 import { redactEvent, viewFor } from "@game/blackjack/view";
 import type { ClientEvent } from "@game/blackjack/view";
 
+import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import type { TableMessage } from "@/connection/TableConnection";
 
 import {
   CHIP_CAPACITY,
-  CHIP_DENOMINATIONS,
   chipDenomination,
   MAX_PURSE_CHIPS,
   PURSE_SLOTS,

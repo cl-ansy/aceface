@@ -6,9 +6,9 @@ import chipTexture from "/public/assets/chips/chips.ktx2?inline";
 
 import { CENTS_PER_CREDIT, DEFAULT_TABLE_RULES } from "@game/blackjack/rules";
 
+import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import { STARTING_BALANCE_CENTS } from "@/connection/LocalTable";
 import {
-  CHIP_DENOMINATIONS,
   chipStack,
   MAX_CHIPS_PER_STACK,
   MAX_PURSE_CHIPS,
