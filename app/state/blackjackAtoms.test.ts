@@ -482,7 +482,15 @@ async function broke({ landed }: { landed: boolean }) {
   if (landed) {
     timeline.advance(performance.now() + LATER_MS);
   }
-  return store;
+  return { store, timeline };
+}
+
+/** Broke with the scene caught up, then a marker taken and its credit still to land. */
+async function withMarkerTaken() {
+  const { store, timeline } = await broke({ landed: true });
+  store.set(takeMarkerAtom);
+  await Promise.resolve();
+  return { store, timeline };
 }
 
 describe("canTakeMarkerAtom", () => {
@@ -493,22 +501,37 @@ describe("canTakeMarkerAtom", () => {
   });
 
   it("is false while the losing round is still landing", async () => {
-    const store = await broke({ landed: false });
+    const { store } = await broke({ landed: false });
 
     expect(store.get(canTakeMarkerAtom)).toBe(false);
   });
 
   it("is true once you're broke and the scene has caught up", async () => {
-    const store = await broke({ landed: true });
+    const { store } = await broke({ landed: true });
 
     expect(store.get(canTakeMarkerAtom)).toBe(true);
   });
 
-  it("raises the debt by a marker when you take one", async () => {
-    const store = await broke({ landed: true });
+  it("is false once the marker's credit lands", async () => {
+    const { store, timeline } = await withMarkerTaken();
 
-    store.set(takeMarkerAtom);
-    await Promise.resolve();
+    timeline.advance(performance.now() + LATER_MS);
+
+    expect(store.get(canTakeMarkerAtom)).toBe(false);
+  });
+});
+
+describe("debtCentsAtom", () => {
+  it("keeps the old debt while the marker's credit is landing", async () => {
+    const { store } = await withMarkerTaken();
+
+    expect(store.get(debtCentsAtom)).toBe(0);
+  });
+
+  it("raises the debt by a marker once its credit lands", async () => {
+    const { store, timeline } = await withMarkerTaken();
+
+    timeline.advance(performance.now() + LATER_MS);
 
     expect(store.get(debtCentsAtom)).toBe(MARKER_CENTS);
   });

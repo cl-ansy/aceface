@@ -24,6 +24,12 @@ export const tableViewAtom = atom<TableView | null>(null);
  */
 export const displayedViewAtom = atom<PublicView | null>(null);
 
+/** Whether the scene shows the latest view the table sent. */
+const caughtUpAtom = atom((get) => {
+  const latest = get(tableViewAtom);
+  return latest !== null && get(displayedViewAtom)?.seq === latest.seq;
+});
+
 /**
  * What the status region says about the events that last landed. Each has
  * its own id, so a line that repeats the one before is still read out.
@@ -41,7 +47,14 @@ export const sendIntentAtom = atom(null, (get, _set, action: PlayerAction) => {
   get(connectionAtom)?.send(action);
 });
 
-/** What you owe in markers, null until the table first says. */
+/** What you owe in markers as the connection last said, null until it first says. */
+const latestDebtCentsAtom = atom<number | null>(null);
+
+/**
+ * What you owe in markers as the scene shows it. A new debt waits until the
+ * scene has caught up with the table, so a marker's debt shows when its
+ * chips land, with the balance it brought.
+ */
 export const debtCentsAtom = atom<number | null>(null);
 
 export const takeMarkerAtom = atom(null, (get) => {
@@ -55,8 +68,14 @@ export function bindTableConnection(
 ): () => void {
   store.set(connectionAtom, connection);
   store.set(timelineAtom, timeline);
+  const showDebtOnceCaughtUp = () => {
+    if (store.get(caughtUpAtom)) {
+      store.set(debtCentsAtom, store.get(latestDebtCentsAtom));
+    }
+  };
   const stopDisplaying = timeline.subscribe((view, landed) => {
     store.set(displayedViewAtom, view);
+    showDebtOnceCaughtUp();
     const seat = store.get(tableViewAtom)?.you?.seat;
     const text = seat === undefined ? null : announcement(landed, seat);
     if (text !== null) {
@@ -70,7 +89,8 @@ export function bindTableConnection(
     timeline.receive(message, performance.now());
   });
   const unsubscribeDebt = connection.subscribeDebt((debtCents) => {
-    store.set(debtCentsAtom, debtCents);
+    store.set(latestDebtCentsAtom, debtCents);
+    showDebtOnceCaughtUp();
   });
 
   return () => {
@@ -173,7 +193,7 @@ export const canTakeMarkerAtom = atom((get) => {
   return (
     latest !== null &&
     latest.you !== null &&
-    get(displayedViewAtom)?.seq === latest.seq &&
+    get(caughtUpAtom) &&
     canTakeMarker(latest, latest.you.seat)
   );
 });
