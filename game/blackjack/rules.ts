@@ -28,8 +28,8 @@ const betLimitCents = z
 const windowMs = (min: number, max: number) =>
   z.number().int().min(min).max(max);
 
-// A plain object, not a .refine: refining turns it into a ZodEffects, which
-// has no .partial(), and the scenario schema needs .partial().
+// A plain object, not a .refine: .partial() throws on an object with
+// refinements, and the scenario schema needs .partial().
 export const tableRulesSchema = z
   .object({
     deckCount: z.union([
