@@ -4,5 +4,5 @@
     "lib": ["es2024"],
     "types": ["node"]
   },
-  "include": ["game/**/*.test.ts", "game/**/testing"]
+  "include": ["engine/**/*.test.ts", "engine/**/testing"]
 }

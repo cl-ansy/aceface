@@ -1,12 +1,20 @@
-import type { TableEvent } from "@game/blackjack/events";
-import type { PlayerAction, TableIntent } from "@game/blackjack/intents";
-import { reduce } from "@game/blackjack/reducer";
-import { createTableRules } from "@game/blackjack/rules";
-import type { SeatNumber, TableRules } from "@game/blackjack/rules";
-import { createTable } from "@game/blackjack/state";
-import type { Hand, TableState } from "@game/blackjack/state";
-import { redactEvent, viewFor } from "@game/blackjack/view";
-import { shuffleCards } from "@game/shoe";
+import type {
+  TableEvent,
+  PlayerAction,
+  TableIntent,
+  SeatNumber,
+  TableRules,
+  Hand,
+  TableState,
+} from "@aceface/engine/blackjack";
+import {
+  reduce,
+  createTableRules,
+  createTable,
+  redactEvent,
+  viewFor,
+} from "@aceface/engine/blackjack";
+import { shuffleCards } from "@aceface/engine";
 
 import { createRandomInt } from "@/connection/randomInt";
 import type {

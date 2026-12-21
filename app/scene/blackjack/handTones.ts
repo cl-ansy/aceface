@@ -1,4 +1,4 @@
-import type { HandResult } from "@game/blackjack/state";
+import type { HandResult } from "@aceface/engine/blackjack";
 
 import type { HandRow } from "@/scene/blackjack/handRows";
 

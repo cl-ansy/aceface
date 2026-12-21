@@ -1,5 +1,5 @@
-import { BLACKJACK_PAYOUT, INSURANCE_PAYOUT } from "@game/blackjack/rules";
-import type { TableRules } from "@game/blackjack/rules";
+import { BLACKJACK_PAYOUT, INSURANCE_PAYOUT } from "@aceface/engine/blackjack";
+import type { TableRules } from "@aceface/engine/blackjack";
 
 import { formatAmount, formatCredits } from "@/lib/currency";
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { LegalAction } from "@game/blackjack/reducer";
+import type { LegalAction } from "@aceface/engine/blackjack";
 
 import {
   isTextEntry,

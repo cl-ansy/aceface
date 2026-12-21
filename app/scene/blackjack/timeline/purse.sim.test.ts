@@ -1,16 +1,23 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { PlayerAction, TableIntent } from "@game/blackjack/intents";
-import { publicView } from "@game/blackjack/project";
-import type { PublicView } from "@game/blackjack/project";
-import { legalActions } from "@game/blackjack/reducer";
-import type { LegalAction } from "@game/blackjack/reducer";
-import { CENTS_PER_CREDIT, SEAT_NUMBERS } from "@game/blackjack/rules";
-import type { SeatNumber } from "@game/blackjack/rules";
-import type { TableState } from "@game/blackjack/state";
-import { applied, seatedTable } from "@game/blackjack/testing/tables";
-import { redactEvent, viewFor } from "@game/blackjack/view";
-import type { ClientEvent } from "@game/blackjack/view";
+import type {
+  PlayerAction,
+  TableIntent,
+  PublicView,
+  LegalAction,
+  SeatNumber,
+  TableState,
+  ClientEvent,
+} from "@aceface/engine/blackjack";
+import {
+  publicView,
+  legalActions,
+  CENTS_PER_CREDIT,
+  SEAT_NUMBERS,
+  redactEvent,
+  viewFor,
+} from "@aceface/engine/blackjack";
+import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import type { TableMessage } from "@/connection/TableConnection";

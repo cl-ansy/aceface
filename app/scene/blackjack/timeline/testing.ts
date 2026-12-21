@@ -1,12 +1,19 @@
-import type { PlayerAction } from "@game/blackjack/intents";
-import { SEAT_NUMBERS } from "@game/blackjack/rules";
-import type { SeatNumber, TableRules } from "@game/blackjack/rules";
-import type { Hand, TableState } from "@game/blackjack/state";
-import { applied, seatedTable } from "@game/blackjack/testing/tables";
-import { redactEvent, viewFor } from "@game/blackjack/view";
-import type { ClientEvent } from "@game/blackjack/view";
-import { applyClientEvent } from "@game/blackjack/project";
-import type { PublicView } from "@game/blackjack/project";
+import type {
+  PlayerAction,
+  SeatNumber,
+  TableRules,
+  Hand,
+  TableState,
+  ClientEvent,
+  PublicView,
+} from "@aceface/engine/blackjack";
+import {
+  SEAT_NUMBERS,
+  redactEvent,
+  viewFor,
+  applyClientEvent,
+} from "@aceface/engine/blackjack";
+import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import {

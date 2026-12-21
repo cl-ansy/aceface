@@ -1,9 +1,8 @@
 import type { Mock } from "vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { PlayerAction } from "@game/blackjack/intents";
-import type { Hand } from "@game/blackjack/state";
-import { HIDDEN_CARD } from "@game/blackjack/view";
+import type { PlayerAction, Hand } from "@aceface/engine/blackjack";
+import { HIDDEN_CARD } from "@aceface/engine/blackjack";
 
 import {
   createLocalTable,

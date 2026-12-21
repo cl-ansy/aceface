@@ -1,7 +1,6 @@
-import type { CardName } from "@game/cards";
-import { DECK } from "@game/cards";
-import { MAX_DECK_COUNT } from "@game/blackjack/rules";
-import { HIDDEN_CARD } from "@game/blackjack/view";
+import type { CardName } from "@aceface/engine";
+import { DECK } from "@aceface/engine";
+import { MAX_DECK_COUNT, HIDDEN_CARD } from "@aceface/engine/blackjack";
 
 export const CARD_BACK = "Back";
 export type CardTextureName = CardName | typeof CARD_BACK;

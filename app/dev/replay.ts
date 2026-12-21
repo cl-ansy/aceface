@@ -1,15 +1,12 @@
-import type { PlayerAction } from "@game/blackjack/intents";
-import type { Viewer } from "@game/blackjack/view";
-import { redactEvent, viewFor } from "@game/blackjack/view";
-import type { ClientEvent, TableView } from "@game/blackjack/view";
-import {
-  runScenario,
-  startTable,
-} from "@game/blackjack/testing/scenarioRunner";
 import type {
-  Scenario,
-  ScenarioCase,
-} from "@game/blackjack/testing/scenarioRunner";
+  PlayerAction,
+  Viewer,
+  ClientEvent,
+  TableView,
+} from "@aceface/engine/blackjack";
+import { redactEvent, viewFor } from "@aceface/engine/blackjack";
+import { runScenario, startTable } from "@aceface/engine/blackjack/testing";
+import type { Scenario, ScenarioCase } from "@aceface/engine/blackjack/testing";
 
 import type {
   TableConnection,

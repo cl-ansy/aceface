@@ -5,8 +5,7 @@
     "jsx": "react-jsx",
     "types": ["vite/client"],
     "paths": {
-      "@/*": ["./app/*"],
-      "@game/*": ["./game/*"]
+      "@/*": ["./app/*"]
     }
   },
   "include": ["app"]

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useReducer, useState } from "react";
 import type { Store } from "jotai";
 
-import { parseScenario } from "@game/blackjack/testing/scenarioRunner";
-import type { Scenario } from "@game/blackjack/testing/scenarioRunner";
+import { parseScenario } from "@aceface/engine/blackjack/testing";
+import type { Scenario } from "@aceface/engine/blackjack/testing";
 
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";

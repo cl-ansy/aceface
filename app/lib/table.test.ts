@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { SEAT_COUNT } from "@game/blackjack/rules";
+import { SEAT_COUNT } from "@aceface/engine/blackjack";
 import type { TablePoint } from "@/lib/table";
 import { boxPlacement, stoolPlacement, TABLE } from "@/lib/table";
 

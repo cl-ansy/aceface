@@ -1,10 +1,12 @@
-import { isTwoCardTwentyOne } from "@game/blackjack/hand";
-import type { PublicView } from "@game/blackjack/project";
-import type { SeatNumber } from "@game/blackjack/rules";
-import type { HandResult } from "@game/blackjack/state";
-import { HIDDEN_CARD } from "@game/blackjack/view";
-import type { ClientCard, ClientEvent } from "@game/blackjack/view";
-import type { CardName, Rank, Suit } from "@game/cards";
+import { isTwoCardTwentyOne, HIDDEN_CARD } from "@aceface/engine/blackjack";
+import type {
+  PublicView,
+  SeatNumber,
+  HandResult,
+  ClientCard,
+  ClientEvent,
+} from "@aceface/engine/blackjack";
+import type { CardName, Rank, Suit } from "@aceface/engine";
 
 import { formatCredits } from "@/lib/currency";
 import { totalLabel } from "@/scene/blackjack/cardText";

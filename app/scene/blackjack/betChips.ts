@@ -1,6 +1,6 @@
 import type { ChipDenomination } from "@/lib/chips";
-import { CENTS_PER_CREDIT } from "@game/blackjack/rules";
-import type { TableRules } from "@game/blackjack/rules";
+import { CENTS_PER_CREDIT } from "@aceface/engine/blackjack";
+import type { TableRules } from "@aceface/engine/blackjack";
 
 /** The chips in the bet you're building, in the order you added them. */
 export type BetChips = ReadonlyArray<ChipDenomination>;

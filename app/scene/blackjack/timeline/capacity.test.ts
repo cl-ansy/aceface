@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import type { PlayerAction } from "@game/blackjack/intents";
-import { SEAT_NUMBERS } from "@game/blackjack/rules";
-import type { SeatNumber } from "@game/blackjack/rules";
-import { parseScenario } from "@game/blackjack/testing/scenarioRunner";
-import type { CardName } from "@game/cards";
+import type { PlayerAction, SeatNumber } from "@aceface/engine/blackjack";
+import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
+import { parseScenario } from "@aceface/engine/blackjack/testing";
+import type { CardName } from "@aceface/engine";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import { buildReplay } from "@/dev/replay";

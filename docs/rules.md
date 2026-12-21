@@ -1,6 +1,6 @@
 # AceFace blackjack rules
 
-How casino blackjack is played, from regulator rule texts, and the rules an AceFace table uses. The reducer in `game/blackjack/` plays these rules, and `game/blackjack/scenarios.test.ts` runs every scenario in `docs/scenarios/` against it.
+How casino blackjack is played, from regulator rule texts, and the rules an AceFace table uses. The reducer in `engine/blackjack/` plays these rules, and `engine/blackjack/scenarios.test.ts` runs every scenario in `docs/scenarios/` against it.
 
 ## How to read this
 
@@ -10,7 +10,7 @@ Regulators describe a menu of options, not one game. Where they differ, both rea
 
 Nevada and Michigan were the first choices for a third state, but neither publishes a rules text for the base game. Nevada posts rules of play only for approved variants, and Michigan approves each casino's own submitted rules ([Mich. Admin. Code R 432.1806][mi-1806]). Massachusetts publishes a full text, so it's the third reading.
 
-Card names use the code's `${suit}${rank}` form: suits `H S C D`, ranks `2-9 T J Q K A`, such as `HA` or `ST` (`DECK` in `game/cards.ts`). The old `SCHEMA.md` puts the rank first (`KH`). Scenarios follow the code.
+Card names use the code's `${suit}${rank}` form: suits `H S C D`, ranks `2-9 T J Q K A`, such as `HA` or `ST` (`DECK` in `engine/cards.ts`). The old `SCHEMA.md` puts the rank first (`KH`). Scenarios follow the code.
 
 ## 1. Cards and values
 
@@ -215,7 +215,7 @@ Each window has a timer, and a timer that runs out picks the action that never c
 
 ### Rejected intents
 
-An intent the reducer can't apply is refused with a reason and changes nothing **(house decision)**. The reasons, in `game/blackjack/intents.ts`:
+An intent the reducer can't apply is refused with a reason and changes nothing **(house decision)**. The reasons, in `engine/blackjack/intents.ts`:
 
 - `wrongPhase`: the action isn't open now, such as a bet after the lock or a hit during insurance.
 - `notYourTurn`: another hand is acting.
@@ -233,7 +233,7 @@ An intent the reducer can't apply is refused with a reason and changes nothing *
 
 ### Defaults
 
-Every table starts from these. "Per table" rules can be overridden when the table is created, within the listed range. Fixed rules are constants in `game/`.
+Every table starts from these. "Per table" rules can be overridden when the table is created, within the listed range. Fixed rules are constants in `engine/`.
 
 | Rule                              | Default                                                                         | Per table                                                               | Reason                                                                                                                                                                                                                                                                 |
 | --------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -263,7 +263,7 @@ Every table starts from these. "Per table" rules can be overridden when the tabl
 
 ### Seat count
 
-The felt is the Casino Collection table's own print, in the table's base color texture (`Table_BaseColor` in `public/assets/models/Blackjack.glb`, shown on `TableFelt`). It prints 7 betting boxes on an arc, "Blackjack pays 3 to 2", an insurance line that pays 2 to 1, and "Dealer must stand on 17 and draw to 16". The owner kept that last line as the pack prints it, though the soft-17 rule is set per table, and the rules placard shows which one a table plays. The reducer seats 7 (`SEAT_COUNT` in `game/blackjack/rules.ts`), and the scene draws a seat at each box (`TABLE.bettingBoxes` in `app/lib/table.ts`).
+The felt is the Casino Collection table's own print, in the table's base color texture (`Table_BaseColor` in `public/assets/models/Blackjack.glb`, shown on `TableFelt`). It prints 7 betting boxes on an arc, "Blackjack pays 3 to 2", an insurance line that pays 2 to 1, and "Dealer must stand on 17 and draw to 16". The owner kept that last line as the pack prints it, though the soft-17 rule is set per table, and the rules placard shows which one a table plays. The reducer seats 7 (`SEAT_COUNT` in `engine/blackjack/rules.ts`), and the scene draws a seat at each box (`TABLE.bettingBoxes` in `app/lib/table.ts`).
 
 ### House edge
 
@@ -273,7 +273,7 @@ The calculator is a lookup table in the page's own script, so the numbers are re
 
 ### `TableRules`
 
-The type is `TableRules` in `game/blackjack/rules.ts`, inferred from a zod schema with the ranges below. Fixed rules aren't in it.
+The type is `TableRules` in `engine/blackjack/rules.ts`, inferred from a zod schema with the ranges below. Fixed rules aren't in it.
 
 ```ts
 type TableRules = {
@@ -317,7 +317,7 @@ A small shoe with seven seats can run out mid-round. That's allowed: section 2's
 
 ## 13. Scenario format
 
-Scenarios live in `docs/scenarios/`, one JSON file each. A zod schema in `game/blackjack/testing/scenarios.ts` checks this shape, and `game/blackjack/scenarios.test.ts` runs every scenario through the reducer, once per variant, with `test.each`. Every expected result was worked out from this file, so when a test fails, check the scenario against these rules before changing the reducer.
+Scenarios live in `docs/scenarios/`, one JSON file each. A zod schema in `engine/blackjack/testing/scenarios.ts` checks this shape, and `engine/blackjack/scenarios.test.ts` runs every scenario through the reducer, once per variant, with `test.each`. Every expected result was worked out from this file, so when a test fails, check the scenario against these rules before changing the reducer.
 
 ### Fields
 
@@ -331,7 +331,7 @@ Scenarios live in `docs/scenarios/`, one JSON file each. A zod schema in `game/b
 
 ### Intents
 
-The scenario runner plays the host: it supplies a `join`'s balance, fills in a `timerExpired`'s deadline id, and turns a `shuffle`'s `top` into the reducer's `order`. The reducer's own intents are in `game/blackjack/intents.ts`.
+The scenario runner plays the host: it supplies a `join`'s balance, fills in a `timerExpired`'s deadline id, and turns a `shuffle`'s `top` into the reducer's `order`. The reducer's own intents are in `engine/blackjack/intents.ts`.
 
 - `{ seat, type: "join", balanceCents }` sits a player down.
 - `{ seat, type: "bet", amountCents }` places a bet, or replaces the seat's bet before the lock.
@@ -350,7 +350,7 @@ The scenario runner plays the host: it supplies a `join`'s balance, fills in a `
 - `expect.balances`: each listed seat's balance after the last intent. A player who left is still listed, with what their wallet received.
 - `expect.seated`: optional, the seats still occupied after the last intent.
 - `expect.rejects`: every intent the reducer must refuse, as `{ intent, reason }`, where `intent` is the 0-based index into the intents that ran. An empty or missing list means nothing is refused. Reasons are in section 11.
-- `expect.events`: an ordered subsequence of event types. Other events may come in between. Payloads are in `game/blackjack/events.ts`.
+- `expect.events`: an ordered subsequence of event types. Other events may come in between. Payloads are in `engine/blackjack/events.ts`.
 
 ### Events
 

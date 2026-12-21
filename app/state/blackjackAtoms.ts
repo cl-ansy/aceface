@@ -1,11 +1,14 @@
 import { atom } from "jotai";
 import type { Store } from "jotai";
 
-import type { PlayerAction } from "@game/blackjack/intents";
-import type { PublicView } from "@game/blackjack/project";
-import type { LegalAction } from "@game/blackjack/reducer";
-import type { Phase } from "@game/blackjack/state";
-import type { ClientCard, TableView } from "@game/blackjack/view";
+import type {
+  PlayerAction,
+  PublicView,
+  LegalAction,
+  Phase,
+  ClientCard,
+  TableView,
+} from "@aceface/engine/blackjack";
 
 import type { TableConnection } from "@/connection/TableConnection";
 import { announcement } from "@/scene/blackjack/announce";

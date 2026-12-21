@@ -1,4 +1,4 @@
-import type { LegalAction } from "@game/blackjack/reducer";
+import type { LegalAction } from "@aceface/engine/blackjack";
 
 /** The actions on a hand, in the order their buttons always stand. */
 export const PLAY_ACTIONS = [

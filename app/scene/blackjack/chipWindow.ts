@@ -1,5 +1,5 @@
-import { CENTS_PER_CREDIT } from "@game/blackjack/rules";
-import type { SeatNumber, TableRules } from "@game/blackjack/rules";
+import { CENTS_PER_CREDIT } from "@aceface/engine/blackjack";
+import type { SeatNumber, TableRules } from "@aceface/engine/blackjack";
 
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import type { ChipDenomination } from "@/lib/chips";

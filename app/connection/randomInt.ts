@@ -1,4 +1,4 @@
-import type { RandomInt } from "@game/shoe";
+import type { RandomInt } from "@aceface/engine";
 
 const UINT32_RANGE = 2 ** 32;
 

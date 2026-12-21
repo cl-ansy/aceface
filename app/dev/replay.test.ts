@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { parseScenario } from "@game/blackjack/testing/scenarioRunner";
+import { parseScenario } from "@aceface/engine/blackjack/testing";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import { buildReplay, createReplayTable } from "@/dev/replay";

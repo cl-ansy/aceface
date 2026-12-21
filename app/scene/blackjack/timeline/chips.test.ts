@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { publicView } from "@game/blackjack/project";
-import type { Hand } from "@game/blackjack/state";
-import type { ClientEvent } from "@game/blackjack/view";
+import { publicView } from "@aceface/engine/blackjack";
+import type { Hand, ClientEvent } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import {

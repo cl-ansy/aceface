@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Hand } from "@game/blackjack/state";
+import type { Hand } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
