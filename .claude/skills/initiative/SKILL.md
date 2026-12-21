@@ -29,7 +29,6 @@ Show the whole initiative at once, then wait for a go.
   - A paragraph on the outcome, and one line saying when it's done.
   - An Order section: which phases run in sequence and which can overlap, with the reason for each dependency. It also names any issue in another initiative that this one waits on or shares code with, and why. Leave priority between initiatives to the board.
 - **Phases.** List them in number order. A phase is either an open issue that moves in, given as `#<n>` with its new title, or a new issue drafted the way the `issue` skill drafts one. New issues get a kind label too.
-- **Plan names.** Say how each phase's plan will be named, `<initiative>-<n>-<topic>.md` in lowercase kebab case, such as `lobby-1-table-list.md`. The plans get written later, one per phase.
 
 ### 4. Create
 

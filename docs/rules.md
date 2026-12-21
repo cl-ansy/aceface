@@ -30,7 +30,7 @@ Card names use the code's `${suit}${rank}` form: suits `H S C D`, ranks `2-9 T J
 - **Shoe runs out mid-round.** The discard rack is shuffled and cut, one card is burned, and the dealer completes the round ([NJ 2.15(f)][nj-2.15]; [PA 633a.14(f)][pa-14]; [MA 15(g)][ma]). AceFace does the same: the cards from earlier rounds of this shoe are shuffled and dealing continues. The cards on the table stay where they are. After the round the whole shoe is reshuffled before the next one **(house decision)**.
 - **No discards to shuffle.** A small shoe can run out before any round has gone to the discard rack, such as one deck, seven seats and several splits in the first round. Then one fresh deck is shuffled in and the round finishes from it. Its cards can match cards already on the table for the rest of that round, and the whole shoe is reshuffled after it as usual **(house decision)**.
 - **Burn card.** A casino burns the first card after each shuffle, and again when a new dealer takes over ([NJ 2.6(c)][nj-2.6]; [MA 6(c)][ma]). AceFace doesn't burn. A burn protects against a top card someone glimpsed during a physical shuffle, and a server shuffle has no exposed card **(house decision)**. This matters for scenarios: the first card in the shoe is the first card dealt.
-- **Who shuffles.** The host (`LocalTable` or the table's Durable Object) shuffles and passes the order to the reducer as an intent ([phase 4's plan](plans/phase-4-state-machine.md)). That holds for the mid-round shuffle too **(house decision)**.
+- **Who shuffles.** The host (`LocalTable` or the table's Durable Object) shuffles and passes the order to the reducer as an intent, so the reducer holds no random source and a test or replay can fix the order. That holds for the mid-round shuffle too **(house decision)**.
 
 ## 3. Betting
 
@@ -454,7 +454,7 @@ The player has 18 and the dealer A-6. The ace offers insurance, the player decli
 }
 ```
 
-The only seat bets, so the betting window closes at once and no `timerExpired` is needed. The phase 3 plan's examples sent one anyway, which under these rules would have landed in the insurance window or on the player's turn.
+The only seat bets, so the betting window closes at once and no `timerExpired` is needed. Sending one anyway would land it in the insurance window or on the player's turn.
 
 ### Index
 
