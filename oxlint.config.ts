@@ -1,6 +1,12 @@
 import cloudflare from "@cloudflare/oxlint-config";
 import { defineConfig } from "oxlint";
 
+// A later override's no-restricted-imports replaces an earlier one's, so app/lib repeats this.
+const RELATIVE_ENGINE_IMPORT = {
+  regex: String.raw`^\.\.?/(.*/)?engine(/|$)`,
+  message: "Import the engine through @aceface/engine.",
+};
+
 export default defineConfig({
   extends: [cloudflare],
   env: cloudflare.env,
@@ -51,6 +57,15 @@ export default defineConfig({
       },
     },
     {
+      files: ["app/**", "worker/**"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          { patterns: [RELATIVE_ENGINE_IMPORT] },
+        ],
+      },
+    },
+    {
       files: ["app/lib/**"],
       rules: {
         "no-restricted-imports": [
@@ -61,6 +76,7 @@ export default defineConfig({
                 group: ["@/scene/**", "**/scene/**"],
                 message: "app/lib is shared by the app: no scene imports.",
               },
+              RELATIVE_ENGINE_IMPORT,
             ],
           },
         ],
