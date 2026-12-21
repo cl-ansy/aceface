@@ -23,7 +23,8 @@ const SEAT_3_BOX = TABLE.bettingBoxes[2]!;
 // TableCamera's near plane, so the rail can't cut into the view.
 const RAIL_CLEARANCE = 0.5;
 // camera-controls scales the distance by 0.95 per unit of dolly, and one
-// Chrome wheel notch (deltaY 100 in pixel mode) is 100 / 30 units.
+// wheel notch in Chrome on Windows and Linux (deltaY 100 in pixel mode) is
+// 100 / 30 units. On a Mac it's 100 / 10.
 const WHEEL_NOTCH_SCALE = 0.95 ** (100 / 30);
 const WHEEL_NOTCHES_IN = 2;
 const START_DISTANCES = Object.values(START_DISTANCE);
@@ -53,7 +54,7 @@ describe("orbitPose", () => {
   it("puts a view on the line from the rail centre through the point it faces", () => {
     const { position } = orbitPose(
       railAzimuth(SEAT_3_BOX),
-      START_DISTANCE.wide,
+      START_DISTANCE.large,
     );
 
     expect(
@@ -67,7 +68,7 @@ describe("orbitPose", () => {
   it("starts inside the polar limits", () => {
     const { position, target } = orbitPose(
       DEFAULT_AZIMUTH,
-      START_DISTANCE.wide,
+      START_DISTANCE.large,
     );
     const { phi } = new Spherical().setFromVector3(position.sub(target));
 
@@ -98,11 +99,11 @@ describe("orbitPose", () => {
 
 describe("cameraPosition", () => {
   it("lies the focal offset from the orbit pose", () => {
-    const { position } = orbitPose(DEFAULT_AZIMUTH, START_DISTANCE.wide);
+    const { position } = orbitPose(DEFAULT_AZIMUTH, START_DISTANCE.large);
 
     expect(
       cameraPosition(
-        START_DISTANCE.wide,
+        START_DISTANCE.large,
         START_POLAR,
         DEFAULT_AZIMUTH,
       ).distanceTo(position),
@@ -110,10 +111,10 @@ describe("cameraPosition", () => {
   });
 
   it("stands below the orbit pose", () => {
-    const { position } = orbitPose(DEFAULT_AZIMUTH, START_DISTANCE.wide);
+    const { position } = orbitPose(DEFAULT_AZIMUTH, START_DISTANCE.large);
 
     expect(
-      cameraPosition(START_DISTANCE.wide, START_POLAR, DEFAULT_AZIMUTH).y,
+      cameraPosition(START_DISTANCE.large, START_POLAR, DEFAULT_AZIMUTH).y,
     ).toBeLessThan(position.y);
   });
 

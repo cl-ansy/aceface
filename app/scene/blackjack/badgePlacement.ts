@@ -28,7 +28,7 @@ export type BadgePlacement = {
 export const FULL_SIZE_DISTANCE = Math.max(
   ...TABLE.bettingBoxes.map((box) =>
     cameraPosition(
-      Math.max(START_DISTANCE.narrow, START_DISTANCE.wide),
+      Math.max(...Object.values(START_DISTANCE)),
       START_POLAR,
       railAzimuth(box),
     ).distanceTo(

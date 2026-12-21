@@ -14,15 +14,11 @@ export const ORBIT_TARGET = {
   z: TABLE.railCentre.z,
 } as const;
 
-/** Tailwind's `sm`, from where the bottom bar's actions fit one row. */
-export const WIDE_VIEWPORT_QUERY = "(min-width: 40rem)";
-
 /**
- * How far a seat's view starts, picked by eye so your cards, bet and purse
- * sit just above the bottom bar. A narrow screen starts farther back: its bar
- * wraps to two rows, and its view is cropped at the sides.
+ * How far a seat's view starts, picked by eye. A small screen starts farther
+ * back, since the UI over the canvas covers more of it.
  */
-export const START_DISTANCE = { narrow: 13.5, wide: 12 } as const;
+export const START_DISTANCE = { small: 13.5, large: 12 } as const;
 export const START_POLAR = MathUtils.degToRad(39);
 
 /**
@@ -40,7 +36,7 @@ export const MIN_POLAR = MathUtils.degToRad(20);
  * it ends under 0.3 above the rail's top. 60 keeps it about 0.6 above it.
  */
 export const MAX_POLAR = MathUtils.degToRad(60);
-/** Two wheel notches in from the wide start view. */
+/** Two wheel notches in from the large start view. */
 export const MIN_DISTANCE = 8.5;
 export const MAX_DISTANCE = 50;
 

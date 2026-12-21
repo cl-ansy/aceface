@@ -45,7 +45,7 @@ function startView(
 }
 
 function phoneStartView(azimuth: number): PerspectiveCamera {
-  return startView(azimuth, START_DISTANCE.narrow, PHONE);
+  return startView(azimuth, START_DISTANCE.small, PHONE);
 }
 
 describe("badgePlacement", () => {
