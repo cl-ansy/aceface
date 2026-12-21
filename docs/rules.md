@@ -192,7 +192,7 @@ Each window has a timer, and a timer that runs out picks the action that never c
 ### Money
 
 - Amounts are in AceFace's play currency, called credits until it has a name. A credit is worth what a dollar would be and has decimals, but the game never calls it dollars or shows `$` **(house decision)**. Money is integer cents, hundredths of a credit. Bets are whole credits **(house decision)**. Insurance is exactly half the bet (section 12), so with whole-credit bets a blackjack payout and an insurance bet are always whole multiples of 50 cents, and no rounding rule is needed. The regulators' round-up to the next chip ([NJ 2.9(b)][nj-2.9]; [MA 9(b)][ma]) never applies.
-- A bet leaves the player's balance when it's placed and comes back if it's withdrawn. Double, split and insurance bets leave the balance when they're made. Settlement credits each hand's stake plus winnings. So a balance after settlement is the starting balance plus the net of every hand and insurance bet **(house decision)**.
+- A bet leaves the player's balance when it's placed and comes back if it's withdrawn. Double, split and insurance bets leave the balance when they're made. Settlement credits each hand's stake plus winnings. So a balance after settlement is the starting balance plus any credits plus the net of every hand and insurance bet **(house decision)**.
 - A bet, double, split or insurance the balance can't cover is refused or isn't offered (section 12, double for less) **(house decision)**.
 
 ### Markers
@@ -350,7 +350,7 @@ The scenario runner plays the host: it supplies a `join`'s balance, fills in a `
 - `{ seat, type: "withdrawBet" }`, `{ seat, type: "sitOut" }` and `{ seat, type: "leave" }`.
 - `{ seat, type: "insurance", take }` and `{ seat, type: "evenMoney", take }`.
 - `{ seat, type: "hit" | "stand" | "double" | "split" | "surrender" }` act on the seat's current hand.
-- `{ seat, type: "credit", amountCents }` comes from the host. It adds money to a seated player's balance between rounds, such as a marker (section 11), and is refused with `wrongPhase` during a round.
+- `{ seat, type: "credit", amountCents }` comes from the host. It adds money to a seated player's balance between rounds, such as a marker (section 11), and is refused with `wrongPhase` during a round. The host checks that the amount is whole, positive cents before it sends one, and the reducer throws on any other amount, as it does on a join's bad balance.
 - `{ type: "timerExpired", timer: "betting" | "insurance" | "turn" }` comes from the host. One that names a window that isn't open is ignored: no state change, no event and no reject.
 - `{ type: "shuffle", top }` comes from the host when the reducer asks for a shuffle (`shuffleNeeded`). It works like `shoeTop`: `top` comes first, then the rest of the cards being shuffled in `DECK` order. Between rounds those are the full `deckCount` decks. Mid-round they're the cards from earlier rounds of this shoe (section 2).
 

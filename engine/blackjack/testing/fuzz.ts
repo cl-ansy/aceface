@@ -231,7 +231,6 @@ function randomIntent(
     return { type: "leave", seat: random.pick(SEAT_NUMBERS) };
   }
   if (random.chance(ODDS.credit)) {
-    // Mostly a marker to a broke seat, as a host would lend one.
     const broke = seated.filter((seat) => canTakeMarker(state, seat));
     return {
       type: "credit",

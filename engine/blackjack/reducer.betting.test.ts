@@ -145,6 +145,16 @@ describe("credit", () => {
       reduce(seatedTable([1]), { type: "credit", seat: 1, amountCents: 0 }, 0),
     ).toThrow("A credit needs a whole, positive amount");
   });
+
+  it("throws on an amount that isn't whole cents", () => {
+    expect(() =>
+      reduce(
+        seatedTable([1]),
+        { type: "credit", seat: 1, amountCents: 12.5 },
+        0,
+      ),
+    ).toThrow("A credit needs a whole, positive amount");
+  });
 });
 
 describe("bet", () => {
