@@ -2,7 +2,11 @@ import { useAtomValue } from "jotai";
 
 import symbolUrl from "/brand/gambaly-symbol.svg";
 import { CURRENCY_NAME, formatAmount } from "@/lib/currency";
-import { balanceCentsAtom, debtCentsAtom } from "@/state/blackjackAtoms";
+import {
+  balanceCentsAtom,
+  debtCentsAtom,
+  showsReconnectingAtom,
+} from "@/state/blackjackAtoms";
 
 /** What you owe in markers, shown once you owe anything. */
 function Debt() {
@@ -46,18 +50,31 @@ function Wallet() {
   );
 }
 
-/** Your debt and wallet, in the corner across from the placard. */
+/** Your debt and wallet, in the corner across from the placard, and whether the link to the table is down. */
 export default function TableCorner() {
   const balanceCents = useAtomValue(balanceCentsAtom);
   const debtCents = useAtomValue(debtCentsAtom);
-  if (balanceCents === null && !debtCents) {
-    return null;
-  }
+  const showsReconnecting = useAtomValue(showsReconnectingAtom);
+  const isEmpty = balanceCents === null && !debtCents && !showsReconnecting;
   return (
     <div
-      className="rounded-panel border-panel bg-surface shadow-panel
-        pointer-events-auto flex items-center gap-2 p-2"
+      className={
+        isEmpty
+          ? "sr-only"
+          : `rounded-panel border-panel bg-surface shadow-panel
+            pointer-events-auto flex items-center gap-2 p-2`
+      }
     >
+      {/* Always here, since a screen reader only reads changes to a live
+          region it already knows. First in the row, which grows to the left,
+          so it moves neither the debt nor the wallet. */}
+      <div
+        role="status"
+        className="rounded-control bg-negative text-negative-text px-2 py-1
+          text-sm font-semibold empty:sr-only"
+      >
+        {showsReconnecting && "Reconnecting"}
+      </div>
       {/* Ahead of the wallet, so the first marker leaves the wallet where it was. */}
       <Debt />
       <Wallet />

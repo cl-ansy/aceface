@@ -31,6 +31,7 @@ import {
 import type { Anchor } from "@/scene/blackjack/layout";
 import { ui } from "@/scene/ui";
 import {
+  canSendAtom,
   dealerCardsAtom,
   displayedViewAtom,
   openSeatsAtom,
@@ -195,6 +196,7 @@ function SitButton({
   isUnderTag: boolean;
 }) {
   const sit = useSetAtom(sitAtom);
+  const canSend = useAtomValue(canSendAtom);
   return (
     <div
       ref={pin(anchor)}
@@ -206,6 +208,7 @@ function SitButton({
         size="sm"
         className="pointer-events-auto"
         aria-label={`Sit at seat ${seat}`}
+        disabled={!canSend}
         onClick={() => {
           sit(seat);
           focusBar();

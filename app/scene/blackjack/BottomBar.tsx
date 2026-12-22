@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
+import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import type { Phase } from "@aceface/engine/blackjack";
 
 import { Button } from "@/components/ui/Button";
@@ -26,20 +27,24 @@ import { LeaveDialog } from "@/scene/blackjack/LeaveDialog";
 import { MarkerOffer } from "@/scene/blackjack/MarkerOffer";
 import { rejectionText } from "@/scene/blackjack/rejectionText";
 import { LEAVE_KEY, WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
+import { STOPPED_TEXT, StoppedNotice } from "@/scene/blackjack/StoppedNotice";
 import { useTableShortcuts } from "@/scene/blackjack/useTableShortcuts";
 import {
-  canTakeMarkerAtom,
+  canSendAtom,
   displayedViewAtom,
   handInPlayAtom,
+  isBrokeAtom,
   latestBalanceCentsAtom,
   leaveAtom,
-  legalActionsAtom,
+  leftSeatAtom,
+  offeredActionsAtom,
   OPEN_FOR_BETS,
-  openSeatsAtom,
   placingBetAtom,
   rejectionAtom,
   roundOpenAtom,
   sendIntentAtom,
+  sentMessageAtom,
+  stoppedStatusAtom,
   takeMarkerAtom,
   youAtom,
 } from "@/state/blackjackAtoms";
@@ -89,18 +94,38 @@ function PlacedBet({
   );
 }
 
+/** How to get a seat, or why you can't have one yet. */
+function UnseatedText({ hasEmptySeat }: { hasEmptySeat: boolean }) {
+  const isSitting = useAtomValue(sentMessageAtom)?.kind === "sit";
+  const isLastHandOut = useAtomValue(leftSeatAtom) !== null;
+  function text(): string {
+    if (isSitting) {
+      return "Taking your seat…";
+    }
+    if (isLastHandOut) {
+      return "You can sit again once your last hand is over.";
+    }
+    return hasEmptySeat
+      ? "Sit in any empty box to play. Drag the table to see them all."
+      : "Every seat is taken. You can watch until one opens up.";
+  }
+  return <p className="text-text-muted text-sm">{text()}</p>;
+}
+
 /** Your seat's controls, at the foot of the screen, or how to get a seat. */
 export function BottomBar() {
   const view = useAtomValue(displayedViewAtom);
   const you = useAtomValue(youAtom);
-  const actions = useAtomValue(legalActionsAtom) ?? [];
+  const stopped = useAtomValue(stoppedStatusAtom);
+  const offered = useAtomValue(offeredActionsAtom) ?? [];
+  const canSend = useAtomValue(canSendAtom);
+  const actions = canSend ? offered : [];
   const sendIntent = useSetAtom(sendIntentAtom);
   const leave = useSetAtom(leaveAtom);
   const isHandInPlay = useAtomValue(handInPlayAtom);
   const isRoundOpen = useAtomValue(roundOpenAtom);
-  const canTakeMarker = useAtomValue(canTakeMarkerAtom);
+  const isBroke = useAtomValue(isBrokeAtom);
   const takeMarker = useSetAtom(takeMarkerAtom);
-  const canSit = useAtomValue(openSeatsAtom).length > 0;
   const rejection = useAtomValue(rejectionAtom);
   const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
   // Held here rather than in BetControls, which unmounts during a round,
@@ -132,25 +157,28 @@ export function BottomBar() {
   const bet =
     view && placingBet ? betToPlace(chips, view.rules, balanceCents) : null;
   useTableShortcuts(bet);
-  if (!view) {
+  if (!view && stopped === null) {
     return null;
   }
-  const offer = offerFor(actions);
+  const offer = offerFor(offered);
 
   function controls() {
+    if (stopped !== null) {
+      return <StoppedNotice stopped={stopped} />;
+    }
     if (!view) {
       return null;
     }
-    if (canTakeMarker) {
-      return <MarkerOffer onTake={takeMarker} />;
+    if (isBroke) {
+      return <MarkerOffer disabled={!canSend} onTake={takeMarker} />;
     }
     if (you === null) {
       return (
-        <p className="text-text-muted text-sm">
-          {canSit
-            ? "Sit in any empty box to play. Drag the table to see them all."
-            : "You can sit again once the table has settled."}
-        </p>
+        <UnseatedText
+          hasEmptySeat={SEAT_NUMBERS.some(
+            (each) => view.seats[each] === undefined,
+          )}
+        />
       );
     }
     if (placesBet && chipRow !== null && seat !== null) {
@@ -175,19 +203,22 @@ export function BottomBar() {
       );
     }
     if (offer !== null) {
-      return <OfferButtons offer={offer} />;
+      return <OfferButtons offer={offer} disabled={!canSend} />;
     }
     return <ActionButtons actions={actions} />;
   }
 
   function title(): string {
+    if (stopped !== null) {
+      return STOPPED_TEXT[stopped].title;
+    }
     if (!view) {
       return "";
     }
     if (offer !== null) {
       return OFFER_QUESTIONS[offer];
     }
-    if (canTakeMarker) {
+    if (isBroke) {
       return BROKE_TITLE;
     }
     if (you === null) {
@@ -216,20 +247,24 @@ export function BottomBar() {
             only the controls size the panel. */}
         <div className="flex h-6 w-0 min-w-full items-baseline gap-3">
           <div className="shrink-0 text-base font-bold">{title()}</div>
-          {actions.includes("sitOut") && (
+          {stopped === null && offered.includes("sitOut") && (
             <Button
               variant="link"
               size="inline"
               className={ROW_BUTTON}
+              disabled={!canSend}
               onClick={() => sendIntent({ type: "sitOut" })}
             >
               Sit out
             </Button>
           )}
           <div className="ml-auto flex min-w-0 items-baseline gap-3">
-            {rejection === null && placesBet && chipRow !== null && (
-              <OutsideChips chips={chips} shown={chipRow.values} />
-            )}
+            {rejection === null &&
+              stopped === null &&
+              placesBet &&
+              chipRow !== null && (
+                <OutsideChips chips={chips} shown={chipRow.values} />
+              )}
             {/* Always here, since a screen reader only reads changes to a live
                 region it already knows. */}
             <div
@@ -243,7 +278,7 @@ export function BottomBar() {
               )}
             </div>
             {/* At the end, where a longer title doesn't move it. */}
-            {you !== null && (
+            {stopped === null && you !== null && (
               <Button
                 variant="link"
                 size="inline"

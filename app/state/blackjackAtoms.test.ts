@@ -127,7 +127,10 @@ function stubConnection(): TableConnection {
     subscribeWallet: () => () => undefined,
     repayDebt: () => Promise.resolve(false),
     declareBankruptcy: () => Promise.resolve(false),
-    subscribeStatus: () => () => undefined,
+    subscribeStatus(listener) {
+      listener("online");
+      return () => undefined;
+    },
     reconnect: vi.fn(),
     close: vi.fn(),
   };

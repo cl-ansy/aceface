@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 
 import { MarkerOffer } from "@/scene/blackjack/MarkerOffer";
 
-function markerButton(): string {
-  const markup = renderToStaticMarkup(<MarkerOffer onTake={() => undefined} />);
+function markerButton({ disabled = false } = {}): string {
+  const markup = renderToStaticMarkup(
+    <MarkerOffer disabled={disabled} onTake={() => undefined} />,
+  );
   const button = markup.match(/<button[^>]*>.*?<\/button>/);
   if (button === null) {
     throw new Error("No button in the markup");
@@ -19,5 +21,9 @@ describe("MarkerOffer", () => {
 
   it("gives its button the M key", () => {
     expect(markerButton()).toContain('aria-keyshortcuts="M"');
+  });
+
+  it("can be off while the table can't hear you", () => {
+    expect(markerButton({ disabled: true })).toContain('disabled=""');
   });
 });

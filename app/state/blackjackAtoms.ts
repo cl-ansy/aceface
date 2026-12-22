@@ -29,10 +29,16 @@ import {
   sitRejection,
 } from "@aceface/engine/blackjack";
 
-import type { TableConnection, Wallet } from "@/connection/TableConnection";
+import type {
+  ConnectionStatus,
+  TableConnection,
+  Wallet,
+} from "@/connection/TableConnection";
 import { announcement } from "@/scene/blackjack/announce";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 import { wasAccepted } from "@/state/decisionAnswer";
+import { isAnswered, lastAwaitedSeq } from "@/state/yourEvents";
+import type { SentMessage } from "@/state/yourEvents";
 
 /** The latest view the table sent. */
 export const tableViewAtom = atom<TableView | null>(null);
@@ -49,11 +55,60 @@ export const displayedViewAtom = atom<PublicView | null>(null);
  */
 export const roundOpenAtom = atom(true);
 
-/** Whether the scene shows the latest view the table sent. */
+/** The last event your controls wait for, or null to wait for the latest view. */
+const awaitedSeqAtom = atom<number | null>(null);
+
+/**
+ * Whether the scene shows everything that's happened to you. Other seats'
+ * chips and cards can still be landing.
+ */
 const caughtUpAtom = atom((get) => {
   const latest = get(tableViewAtom);
-  return latest !== null && get(displayedViewAtom)?.seq === latest.seq;
+  const displayed = get(displayedViewAtom);
+  return (
+    latest !== null &&
+    displayed !== null &&
+    displayed.seq >= (get(awaitedSeqAtom) ?? latest.seq)
+  );
 });
+
+/** How your link to the table stands, as the connection last said. */
+export const connectionStatusAtom = atom<ConnectionStatus>("connecting");
+
+/** The statuses that stay until you ask to reconnect. */
+export type StoppedStatus = Extract<
+  ConnectionStatus,
+  "tableFull" | "openedElsewhere" | "signInFailed"
+>;
+
+function isStopped(status: ConnectionStatus): status is StoppedStatus {
+  return (
+    status === "tableFull" ||
+    status === "openedElsewhere" ||
+    status === "signInFailed"
+  );
+}
+
+/** Why you're not at the table, held while you try again, or null. */
+export const stoppedStatusAtom = atom<StoppedStatus | null>(null);
+
+/** How long the link can be down before the corner says so. */
+export const RECONNECTING_DELAY_MS = 1500;
+
+/** Whether the link has been down for RECONNECTING_DELAY_MS. */
+export const showsReconnectingAtom = atom(false);
+
+/** What the table hasn't answered yet. */
+export const sentMessageAtom = atom<SentMessage | null>(null);
+
+/**
+ * Whether the table would hear you: the link is up, and it has answered the
+ * last thing you sent, so a second click can't act on what the first led to.
+ */
+export const canSendAtom = atom(
+  (get) =>
+    get(connectionStatusAtom) === "online" && get(sentMessageAtom) === null,
+);
 
 /**
  * What the status region says about the events that last landed. Each has
@@ -112,6 +167,7 @@ export const sendIntentAtom = atom(null, (get, set, action: PlayerAction) => {
     }
   }
   set(rejectionAtom, null);
+  set(sentMessageAtom, { kind: "act", seat, action });
   get(connectionAtom)?.send(seat, action);
 });
 
@@ -145,15 +201,27 @@ export const leaveAtom = atom(null, (get, set) => {
 /** Sits you down with your whole balance. */
 export const sitAtom = atom(null, (get, set, seat: SeatNumber) => {
   set(rejectionAtom, null);
+  set(sentMessageAtom, { kind: "sit" });
   get(connectionAtom)?.sit(seat);
 });
+
+/** Tries again after a status that waits for you to. */
+export const reconnectAtom = atom(null, (get) => {
+  get(connectionAtom)?.reconnect();
+});
+
+/**
+ * The seat you left mid-round, until that round is over on screen. A screen
+ * reader still hears how its hands turn out, and you can't sit until then.
+ */
+export const leftSeatAtom = atom<SeatNumber | null>(null);
 
 /** Your wallet as the connection last said, null until it first says. */
 const latestWalletAtom = atom<Wallet | null>(null);
 
 /**
- * Your wallet as the scene shows it. A change waits until the scene has
- * caught up with the table, so a marker's debt shows when its chips land,
+ * Your wallet as the scene shows it. A change waits until everything that's
+ * happened to you has landed, so a marker's debt shows when its chips land,
  * and a hand you left shows in your balance once it's settled on the felt.
  */
 export const walletAtom = atom<Wallet | null>(null);
@@ -183,13 +251,11 @@ export function bindTableConnection(
   store.set(strategyStatsAtom, NO_STRATEGY_STATS);
   store.set(pendingDecisionAtom, null);
   const showWalletOnceCaughtUp = () => {
-    if (store.get(caughtUpAtom)) {
-      store.set(walletAtom, store.get(latestWalletAtom));
+    const wallet = store.get(latestWalletAtom);
+    if (wallet !== null && store.get(caughtUpAtom)) {
+      store.set(walletAtom, wallet);
     }
   };
-  // The seat you left mid-round, until that round is over on screen, so a
-  // screen reader still hears how its hands turn out.
-  let leftSeat: SeatNumber | null = null;
   const stopDisplaying = timeline.subscribe((view, landed) => {
     store.set(displayedViewAtom, view);
     showWalletOnceCaughtUp();
@@ -204,11 +270,11 @@ export function bindTableConnection(
         store.set(seatStatsAtom, (stats) => addSeatRound(stats, summary, seat));
       }
     }
-    const heardSeat = leftSeat ?? seat;
+    const heardSeat = store.get(leftSeatAtom) ?? seat;
     const text =
       heardSeat === undefined ? null : announcement(landed, heardSeat);
     if (view.round === null) {
-      leftSeat = null;
+      store.set(leftSeatAtom, null);
     }
     if (text !== null) {
       // Counted from the store's last id, so a rebinding never reuses one.
@@ -256,6 +322,10 @@ export function bindTableConnection(
   };
   const unsubscribe = connection.subscribe((message) => {
     settleDecision(message);
+    const sent = store.get(sentMessageAtom);
+    if (sent !== null && isAnswered(sent, message)) {
+      store.set(sentMessageAtom, null);
+    }
     if (message.kind === "rejected") {
       showRejection(message.reason);
       return;
@@ -268,21 +338,36 @@ export function bindTableConnection(
     if (!store.get(handInPlayAtom)) {
       store.set(leaveQuestionAtom, false);
     }
+    const seatAfter = store.get(youAtom)?.seat;
     if (message.kind === "snapshot") {
-      leftSeat = null;
-    } else if (
-      seatBefore !== undefined &&
-      seatBefore !== store.get(youAtom)?.seat &&
-      handsBefore.some((hand) => hand.seat === seatBefore)
-    ) {
-      leftSeat = seatBefore;
-    }
-    if (message.view.you === null && shownCents !== null) {
-      // What your seat showed stays up until the scene catches up.
-      store.set(
-        walletAtom,
-        (wallet) => wallet && { ...wallet, balanceCents: shownCents },
+      store.set(leftSeatAtom, null);
+      store.set(awaitedSeqAtom, message.view.seq);
+    } else {
+      if (
+        seatBefore !== undefined &&
+        seatBefore !== seatAfter &&
+        handsBefore.some((hand) => hand.seat === seatBefore)
+      ) {
+        store.set(leftSeatAtom, seatBefore);
+      }
+      const yourSeats = [seatBefore, seatAfter, store.get(leftSeatAtom)].filter(
+        (seat) => seat !== undefined && seat !== null,
       );
+      const awaitedSeq = lastAwaitedSeq(message.events, yourSeats);
+      if (awaitedSeq !== null) {
+        store.set(awaitedSeqAtom, awaitedSeq);
+      }
+    }
+    if (seatBefore !== undefined && seatAfter === undefined) {
+      // What your seat showed stays up until its money is back in your wallet
+      // and the scene has caught up. The wallet last reported was empty.
+      store.set(latestWalletAtom, null);
+      if (shownCents !== null) {
+        store.set(
+          walletAtom,
+          (wallet) => wallet && { ...wallet, balanceCents: shownCents },
+        );
+      }
     }
     timeline.receive(message, performance.now());
   });
@@ -290,13 +375,45 @@ export function bindTableConnection(
     store.set(latestWalletAtom, wallet);
     showWalletOnceCaughtUp();
   });
+  let reconnectingTimer: ReturnType<typeof setTimeout> | null = null;
+  const hideReconnecting = () => {
+    if (reconnectingTimer !== null) {
+      clearTimeout(reconnectingTimer);
+      reconnectingTimer = null;
+    }
+    store.set(showsReconnectingAtom, false);
+  };
+  const unsubscribeStatus = connection.subscribeStatus((status) => {
+    store.set(connectionStatusAtom, status);
+    if (status === "online") {
+      hideReconnecting();
+      store.set(stoppedStatusAtom, null);
+    } else if (isStopped(status)) {
+      hideReconnecting();
+      store.set(stoppedStatusAtom, status);
+      store.set(leaveQuestionAtom, false);
+    } else if (status === "reconnecting") {
+      // Counted from the drop, however many tries it takes.
+      reconnectingTimer ??= setTimeout(
+        () => store.set(showsReconnectingAtom, true),
+        RECONNECTING_DELAY_MS,
+      );
+    }
+  });
 
   return () => {
     unsubscribe();
     unsubscribeWallet();
+    unsubscribeStatus();
     clearTimeout(openingTimer);
     stopDisplaying();
     clearRejection();
+    hideReconnecting();
+    store.set(connectionStatusAtom, "connecting");
+    store.set(stoppedStatusAtom, null);
+    store.set(sentMessageAtom, null);
+    store.set(leftSeatAtom, null);
+    store.set(awaitedSeqAtom, null);
     store.set(connectionAtom, null);
     store.set(timelineAtom, null);
   };
@@ -331,8 +448,12 @@ export const yourSeatAtom = atom((get) => {
   return get(tableViewAtom) === null ? undefined : (get(youAtom)?.seat ?? null);
 });
 
-/** What you can do now, once the scene has caught up with the table and the round is open. */
-export const legalActionsAtom = atom((get) => {
+/**
+ * What the table offers you now, once everything that's happened to you has
+ * landed and the round is open. It's what the bar shows, so it stays put
+ * while the table can't hear you.
+ */
+export const offeredActionsAtom = atom((get) => {
   const latest = get(tableViewAtom);
   if (latest === null) {
     return null;
@@ -342,12 +463,18 @@ export const legalActionsAtom = atom((get) => {
     : NO_ACTIONS;
 });
 
+/** What you can do now: what's offered, while the table can hear you. */
+export const legalActionsAtom = atom((get) => {
+  const offered = get(offeredActionsAtom);
+  return offered === null || get(canSendAtom) ? offered : NO_ACTIONS;
+});
+
 /**
- * Whether a bet can go in: only once the scene has caught up with the
- * table, as for the actions, so a bet still landing can't be placed again
- * against a balance the scene doesn't show yet.
+ * Whether a bet can go in: only once everything that's happened to you has
+ * landed, so a bet still landing can't be placed again against a balance the
+ * scene doesn't show yet. Other seats' bets can still be landing.
  */
-export const canBetAtom = atom((get) => get(caughtUpAtom));
+export const canBetAtom = atom((get) => get(caughtUpAtom) && get(canSendAtom));
 
 /** The phases in which a seat can bet. */
 export const OPEN_FOR_BETS: ReadonlySet<Phase> = new Set([
@@ -357,9 +484,9 @@ export const OPEN_FOR_BETS: ReadonlySet<Phase> = new Set([
 
 /**
  * Whether you're placing a bet the table can take: betting is open on
- * screen, you have no bet in yet, and the scene has caught up with the
- * table. Until it has, the latest balance can already be down by a bet
- * that hasn't landed, so nothing should be fitted to it.
+ * screen, you have no bet in yet, and a bet can go in. Until your last one
+ * has landed, the latest balance can already be down by it, so nothing
+ * should be fitted to it.
  */
 export const placingBetAtom = atom((get) => {
   const view = get(displayedViewAtom);
@@ -395,11 +522,11 @@ export const latestBalanceCentsAtom = atom((get) => {
 });
 
 /**
- * Whether you can take a marker: you're broke at the latest view, and the
- * scene has caught up with it, so the button never shows over a round
- * still landing.
+ * Whether you're broke at the latest view, so a marker is offered. It waits
+ * for everything that's happened to you to land, so the offer never shows
+ * over a round still landing.
  */
-export const canTakeMarkerAtom = atom((get) => {
+export const isBrokeAtom = atom((get) => {
   const latest = get(tableViewAtom);
   const you = get(youAtom);
   if (latest === null || !get(caughtUpAtom)) {
@@ -412,15 +539,35 @@ export const canTakeMarkerAtom = atom((get) => {
   return wallet !== null && isBroke(wallet.balanceCents, latest.rules);
 });
 
-/** The seats you can sit in now, none until the scene has caught up with the table. */
+/** Whether you can take a marker now. */
+export const canTakeMarkerAtom = atom(
+  (get) => get(isBrokeAtom) && get(canSendAtom),
+);
+
+/**
+ * The seats you could sit in, by the latest view and the scene's both, so a
+ * box with someone's chips still leaving it isn't one. There are none until
+ * a hand you left is over, as the table won't seat you before then.
+ */
 export const openSeatsAtom = atom((get) => {
   const latest = get(tableViewAtom);
+  const displayed = get(displayedViewAtom);
   const wallet = get(walletAtom);
-  if (latest === null || wallet === null || !get(caughtUpAtom)) {
+  if (
+    latest === null ||
+    displayed === null ||
+    wallet === null ||
+    get(leftSeatAtom) !== null ||
+    !get(caughtUpAtom)
+  ) {
     return NO_OPEN_SEATS;
   }
   const held = get(yourSeatsAtom).map(({ seat }) => seat);
   return sitRejection(latest.rules, held, wallet.balanceCents) === null
-    ? SEAT_NUMBERS.filter((seat) => latest.seats[seat] === undefined)
+    ? SEAT_NUMBERS.filter(
+        (seat) =>
+          latest.seats[seat] === undefined &&
+          displayed.seats[seat] === undefined,
+      )
     : NO_OPEN_SEATS;
 });
