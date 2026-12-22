@@ -82,18 +82,26 @@ describe("GET /api/me", () => {
     expect(cookiesFrom(response)).toContain("session_data");
   });
 
-  test("logs an error it answers with a 500", async () => {
-    const log = vi.spyOn(console, "error").mockReturnValue();
-    // The session cookie's cache outlives the user, who then can't own a wallet.
-    await env.DB.exec(
-      `DELETE FROM "user" WHERE "id" NOT IN (SELECT user_id FROM wallets)`,
-    );
+  test("knows at once that the session has gone", async () => {
+    await env.DB.exec(`DELETE FROM "session"`);
 
-    const response = await getMe();
-
-    expect(response.status).toBe(500);
-    expect(log).toHaveBeenCalledWith(expect.any(Error));
+    expect((await getMe()).status).toBe(401);
   });
+});
+
+test("an error answered with a 500 is logged", async () => {
+  const log = vi.spyOn(console, "error").mockReturnValue();
+  // The session cookie's cache outlives the user, who then can't own a wallet.
+  await env.DB.exec(
+    `DELETE FROM "user" WHERE "id" NOT IN (SELECT user_id FROM wallets)`,
+  );
+
+  const response = await post("/api/wallet/markers", {
+    key: crypto.randomUUID(),
+  });
+
+  expect(response.status).toBe(500);
+  expect(log).toHaveBeenCalledWith(expect.any(Error));
 });
 
 test.each([
