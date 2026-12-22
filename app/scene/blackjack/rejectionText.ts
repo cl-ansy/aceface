@@ -25,5 +25,7 @@ export function rejectionText(reason: ServerRejectReason): string {
       return "The table’s busy. Try again.";
     case "handUnsettled":
       return "Your last hand isn’t over yet.";
+    case "tooLate":
+      return "Too late for that.";
   }
 }

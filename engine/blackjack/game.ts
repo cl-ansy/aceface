@@ -2,6 +2,7 @@ import type { TableGame } from "../tableGame.ts";
 import type { TableEvent } from "./events.ts";
 import {
   applyIntent,
+  isLate,
   openTable,
   roundResult,
   sitRejection,
@@ -29,6 +30,7 @@ export const blackjack: TableGame<
   openTable,
   withTimeLimits,
   applyIntent,
+  isLate,
   sitRejection,
   canTakeMarker,
   viewFor,

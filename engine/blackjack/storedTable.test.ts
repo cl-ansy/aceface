@@ -50,6 +50,27 @@ describe("a table stored mid-round", () => {
     ]);
   });
 
+  it("takes a hit from the turn it was stored in, and none from before", () => {
+    const stored = loadStoredTable();
+
+    const late = [stored.seq - 1, stored.seq].map((seq) =>
+      blackjack.isLate(stored, { type: "hit" }, seq),
+    );
+
+    expect(late).toEqual([true, false]);
+  });
+
+  it("refuses a bet from before its round once that's over", () => {
+    const stored = loadStoredTable();
+    const { state } = playedOut(stored);
+
+    const late = [stored.seq, state.seq].map((seq) =>
+      blackjack.isLate(state, { type: "bet", amountCents: 1000 }, seq),
+    );
+
+    expect(late).toEqual([true, false]);
+  });
+
   it("pays the seats still held", () => {
     const { state } = playedOut(loadStoredTable());
 
