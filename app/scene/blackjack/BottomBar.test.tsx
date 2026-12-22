@@ -50,7 +50,11 @@ function barWithNoSeat(
   const store = createStore();
   store.set(tableViewAtom, view);
   store.set(displayedViewAtom, publicView(view));
-  store.set(walletAtom, { balanceCents, debtCents: 0 });
+  store.set(walletAtom, {
+    balanceCents,
+    debtCents: 0,
+    isBankruptToday: false,
+  });
   store.set(rejectionAtom, rejection);
   return renderToStaticMarkup(
     <Provider store={store}>
@@ -78,6 +82,7 @@ describe("BottomBar while you hold no seat", () => {
     store.set(walletAtom, {
       balanceCents: THOUSAND_CREDITS_CENTS,
       debtCents: 0,
+      isBankruptToday: false,
     });
 
     const bar = renderToStaticMarkup(

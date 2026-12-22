@@ -61,7 +61,11 @@ export function createLocalTable({
   shuffle = cryptoShuffle,
 }: LocalTableOptions = {}): TableConnection {
   let state = openTable(createTableRules(rules), now(), shuffle);
-  let wallet: Wallet = { balanceCents: STARTING_BALANCE_CENTS, debtCents: 0 };
+  let wallet: Omit<Wallet, "isBankruptToday"> = {
+    balanceCents: STARTING_BALANCE_CENTS,
+    debtCents: 0,
+  };
+  let bankruptOn: string | null = null;
   let isClosed = false;
   const listeners = new Set<TableListener>();
   const walletListeners = new Set<WalletListener>();
@@ -77,10 +81,18 @@ export function createLocalTable({
     }
   }
 
-  function setWallet(next: Wallet): void {
+  function today(): string {
+    return new Date(now()).toISOString().slice(0, "YYYY-MM-DD".length);
+  }
+
+  function reportedWallet(): Wallet {
+    return { ...wallet, isBankruptToday: bankruptOn === today() };
+  }
+
+  function setWallet(next: typeof wallet): void {
     wallet = next;
     for (const listener of walletListeners) {
-      listener(wallet);
+      listener(reportedWallet());
     }
   }
 
@@ -143,6 +155,37 @@ export function createLocalTable({
     }
   }
 
+  function repay(amountCents: number): boolean {
+    const { balanceCents, debtCents } = wallet;
+    if (
+      isClosed ||
+      !Number.isInteger(amountCents) ||
+      amountCents <= 0 ||
+      amountCents > Math.min(balanceCents, debtCents)
+    ) {
+      return false;
+    }
+    setWallet({
+      balanceCents: balanceCents - amountCents,
+      debtCents: debtCents - amountCents,
+    });
+    return true;
+  }
+
+  function goBankrupt(): boolean {
+    if (
+      isClosed ||
+      heldSeats().length > 0 ||
+      !isBroke(wallet.balanceCents, state.rules) ||
+      bankruptOn === today()
+    ) {
+      return false;
+    }
+    bankruptOn = today();
+    setWallet({ balanceCents: STARTING_BALANCE_CENTS, debtCents: 0 });
+    return true;
+  }
+
   sitDown(LOCAL_SEAT);
 
   return {
@@ -180,13 +223,27 @@ export function createLocalTable({
       walletListeners.add(listener);
       queueMicrotask(() => {
         if (walletListeners.has(listener)) {
-          listener(wallet);
+          listener(reportedWallet());
         }
       });
       return () => {
         walletListeners.delete(listener);
       };
     },
+    repayDebt: (amountCents) => Promise.resolve(repay(amountCents)),
+    declareBankruptcy: () => Promise.resolve(goBankrupt()),
+    subscribeStatus(listener) {
+      let isSubscribed = !isClosed;
+      queueMicrotask(() => {
+        if (isSubscribed) {
+          listener("online");
+        }
+      });
+      return () => {
+        isSubscribed = false;
+      };
+    },
+    reconnect: () => undefined,
     close() {
       isClosed = true;
       listeners.clear();

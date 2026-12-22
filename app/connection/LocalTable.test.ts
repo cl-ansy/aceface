@@ -222,6 +222,15 @@ async function leave(table: TableConnection): Promise<void> {
   await flushMicrotasks();
 }
 
+/** A player with no seat who owes one marker and has it in their wallet. */
+async function inDebt(): Promise<OpenTable> {
+  const opened = await goBroke();
+  await leave(opened.table);
+  opened.table.takeMarker();
+  await flushMicrotasks();
+  return opened;
+}
+
 async function sit(table: TableConnection, seat: SeatNumber): Promise<void> {
   table.sit(seat);
   await flushMicrotasks();
@@ -736,6 +745,7 @@ describe("createLocalTable", () => {
       expect(await walletOf(table)).toEqual({
         balanceCents: MARKER_CENTS,
         debtCents: MARKER_CENTS,
+        isBankruptToday: false,
       });
     });
 
@@ -749,6 +759,7 @@ describe("createLocalTable", () => {
       expect(await walletOf(table)).toEqual({
         balanceCents: STARTING_BALANCE_CENTS,
         debtCents: 0,
+        isBankruptToday: false,
       });
     });
 
@@ -770,5 +781,70 @@ describe("createLocalTable", () => {
 
       expect((await walletOf(table))?.debtCents).toBe(0);
     });
+  });
+
+  describe("paying back", () => {
+    it("takes the payment from the wallet and the debt", async () => {
+      const { table } = await inDebt();
+
+      await table.repayDebt(MARKER_CENTS / 2);
+
+      expect(await walletOf(table)).toMatchObject({
+        balanceCents: MARKER_CENTS / 2,
+        debtCents: MARKER_CENTS / 2,
+      });
+    });
+
+    it("refuses more than the debt", async () => {
+      const { table } = await openTable();
+      await leave(table);
+
+      expect(await table.repayDebt(1)).toBe(false);
+    });
+
+    it("refuses while the wallet is at the seat", async () => {
+      const { table } = await inDebt();
+      await sit(table, OTHER_SEAT);
+
+      expect(await table.repayDebt(MARKER_CENTS)).toBe(false);
+    });
+  });
+
+  describe("bankruptcy", () => {
+    it("starts the wallet again with no debt", async () => {
+      const { table } = await goBroke();
+      await leave(table);
+
+      await table.declareBankruptcy();
+
+      expect(await walletOf(table)).toEqual({
+        balanceCents: STARTING_BALANCE_CENTS,
+        debtCents: 0,
+        isBankruptToday: true,
+      });
+    });
+
+    it("is refused while seated", async () => {
+      const { table } = await goBroke();
+
+      expect(await table.declareBankruptcy()).toBe(false);
+    });
+
+    it("is refused to a player who isn't broke", async () => {
+      const { table } = await openTable();
+      await leave(table);
+
+      expect(await table.declareBankruptcy()).toBe(false);
+    });
+  });
+
+  it("is online from the start", async () => {
+    const { table } = await openTable();
+    const statuses: Array<string> = [];
+
+    table.subscribeStatus((status) => statuses.push(status));
+    await flushMicrotasks();
+
+    expect(statuses).toEqual(["online"]);
   });
 });

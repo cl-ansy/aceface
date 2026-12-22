@@ -114,6 +114,9 @@ export function createReplayTable(replay: Replay): ReplayTable {
     },
     takeMarker: () => undefined,
     subscribeWallet: () => () => undefined,
+    repayDebt: () => Promise.resolve(false),
+    declareBankruptcy: () => Promise.resolve(false),
+    subscribeStatus: () => () => undefined,
     close() {
       pause();
       listeners.clear();

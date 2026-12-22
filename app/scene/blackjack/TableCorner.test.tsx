@@ -17,7 +17,11 @@ import {
 const SEAT = 3;
 const SEATED_VIEW = viewFor(seatedTable([SEAT]), [SEAT]);
 const UNSEATED_VIEW = viewFor(seatedTable([]), []);
-const EMPTY_WALLET: Wallet = { balanceCents: 0, debtCents: 0 };
+const EMPTY_WALLET: Wallet = {
+  balanceCents: 0,
+  debtCents: 0,
+  isBankruptToday: false,
+};
 
 /** The corner for this view and wallet, the scene caught up with the table. */
 function corner(view: TableView | null, wallet: Wallet | null): string {

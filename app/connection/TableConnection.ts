@@ -14,9 +14,26 @@ export type TableListener = (message: ServerMessage) => void;
 export type Wallet = {
   readonly balanceCents: number;
   readonly debtCents: number;
+  /** Bankruptcy works once per UTC day. */
+  readonly isBankruptToday: boolean;
 };
 
 export type WalletListener = (wallet: Wallet) => void;
+
+/**
+ * How the player's link to the table stands. The last three stay as they are
+ * until `reconnect`: the table has all the viewers it takes, the player opened
+ * it in another tab, or they couldn't be signed in as a guest.
+ */
+export type ConnectionStatus =
+  | "connecting"
+  | "online"
+  | "reconnecting"
+  | "tableFull"
+  | "openedElsewhere"
+  | "signInFailed";
+
+export type StatusListener = (status: ConnectionStatus) => void;
 
 export interface TableConnection {
   /** Asks to sit down with everything in the player's wallet. */
@@ -27,5 +44,13 @@ export interface TableConnection {
   takeMarker(): void;
   /** The player's wallet: once on subscribing, then on every change. */
   subscribeWallet(listener: WalletListener): () => void;
+  /** Pays back debt from the wallet, so only with no seat. Whether it went through. */
+  repayDebt(amountCents: number): Promise<boolean>;
+  /** Clears the debt and starts the wallet again, only while broke with no seat. Whether it went through. */
+  declareBankruptcy(): Promise<boolean>;
+  /** How the connection stands: once on subscribing, then on every change. */
+  subscribeStatus(listener: StatusListener): () => void;
+  /** Tries again after a status that waits for it. Does nothing otherwise. */
+  reconnect(): void;
   close(): void;
 }

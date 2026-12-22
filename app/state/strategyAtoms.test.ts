@@ -112,6 +112,10 @@ function hostedTable(shoeTop: Hand, seats: ReadonlyArray<SeatNumber> = [SEAT]) {
     },
     takeMarker: () => undefined,
     subscribeWallet: () => () => undefined,
+    repayDebt: () => Promise.resolve(false),
+    declareBankruptcy: () => Promise.resolve(false),
+    subscribeStatus: () => () => undefined,
+    reconnect: () => undefined,
     close: () => undefined,
   };
   bindTableConnection(store, connection, timeline);
