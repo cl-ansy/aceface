@@ -64,6 +64,7 @@ export { HIDDEN_CARD, redactEvent, viewFor } from "./view.ts";
 export type {
   ClientCard,
   ClientEvent,
+  DeadlineView,
   HandView,
   RoundView,
   TableView,

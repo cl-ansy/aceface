@@ -204,6 +204,70 @@ describe("viewFor", () => {
   });
 });
 
+function onBettingWindow(): TableState {
+  return applied(seatedTable([1, 2]), {
+    type: "bet",
+    seat: 1,
+    amountCents: BET_CENTS,
+  }).state;
+}
+
+describe("the view's deadline", () => {
+  const DECISION_MS = 3000;
+
+  it("is the betting window's from the first bet", () => {
+    const state = onBettingWindow();
+
+    expect(viewFor(state, "spectator").deadline).toEqual({
+      timer: "betting",
+      at: openTime(state) + state.rules.bettingWindowMs,
+    });
+  });
+
+  it("is the insurance window's, counted from when the deal has landed", () => {
+    const state = onInsuranceWindow();
+
+    expect(viewFor(state, "spectator").deadline).toEqual({
+      timer: "insurance",
+      at: openTime(state) + state.rules.insuranceWindowMs,
+    });
+  });
+
+  it("is the first turn's, counted from when the deal has landed", () => {
+    const state = onPairTurn();
+
+    expect(viewFor(state, "spectator").deadline).toEqual({
+      timer: "turn",
+      at: openTime(state) + state.rules.turnTimeoutMs,
+    });
+  });
+
+  it.each(["hit", "split"] as const)(
+    "is a whole turn from the time of a %s",
+    (type) => {
+      const turn = applied(
+        seatedTable([1], { shoeTop: ["S2", "H7", "D2", "D9", "C3"] }),
+        { type: "bet", seat: 1, amountCents: BET_CENTS },
+      ).state;
+      const now = openTime(turn) + DECISION_MS;
+
+      const { state } = applied(turn, { type, seat: 1 }, now);
+
+      expect(viewFor(state, "spectator").deadline).toEqual({
+        timer: "turn",
+        at: now + state.rules.turnTimeoutMs,
+      });
+    },
+  );
+
+  it("is null while the table waits for a first bet", () => {
+    const state = seatedTable([1]);
+
+    expect(state.nextDeadline?.timer).toBe("idle");
+    expect(viewFor(state, [1]).deadline).toBeNull();
+  });
+});
+
 /** The player actions the reducer accepts from a seat, found by trying each. */
 function acceptedActions(state: TableState, seat: SeatNumber): Array<string> {
   const candidates: ReadonlyArray<SeatedAction> = [
