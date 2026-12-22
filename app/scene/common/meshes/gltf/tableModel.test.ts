@@ -1,8 +1,12 @@
+import { Matrix4, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import glbDataUrl from "/public/assets/models/Blackjack.glb?inline";
+import { cardShadowMatrix } from "@/scene/blackjack/cardShadow";
 import { CHIP_DIAMETER, CHIP_THICKNESS } from "@/scene/blackjack/chips";
+import { CARD_REST_Y } from "@/scene/blackjack/layout";
+import { FACE_UP_ROLL, LEVEL_PITCH, NO_JITTER } from "@/scene/blackjack/pose";
 import { CARD_SIDES } from "@/scene/common/meshes/cardGeometry";
 import {
   CARD_BOW,
@@ -50,6 +54,7 @@ const gltfJsonSchema = z.object({
       name: z.string(),
       mesh: z.number().optional(),
       scale: vector.optional(),
+      translation: vector.optional(),
     }),
   ),
   meshes: z.array(
@@ -132,6 +137,22 @@ function meshSize(
   });
 }
 
+/** The highest point of a mesh, in the scene's units. */
+function meshTop(gltf: GltfJson, name: string): number {
+  const node = gltf.nodes.find((each) => each.name === name);
+  const primitives = gltf.meshes[node?.mesh ?? -1]?.primitives ?? [];
+  const tops = primitives.map((primitive) => {
+    const max = gltf.accessors[primitive.attributes.POSITION]?.max;
+    if (!max) {
+      throw new Error(`${name} has a primitive with no bounds`);
+    }
+    return max[1] / INT16_MAX;
+  });
+  return (
+    Math.max(...tops) * (node?.scale?.[1] ?? 1) + (node?.translation?.[1] ?? 0)
+  );
+}
+
 describe("Blackjack.glb", () => {
   it("has a mesh node for exactly the meshes the scene uses", () => {
     const meshNodes = readGltfJson(glbDataUrl)
@@ -139,6 +160,26 @@ describe("Blackjack.glb", () => {
       .map((node) => node.name);
 
     expect(meshNodes.toSorted()).toEqual([...TABLE_MODEL_MESHES].toSorted());
+  });
+
+  it("has its felt under a resting card's shadow", () => {
+    const shadow = cardShadowMatrix(
+      {
+        x: 0,
+        y: CARD_REST_Y,
+        z: 0,
+        yaw: 0,
+        roll: FACE_UP_ROLL,
+        pitch: LEVEL_PITCH,
+      },
+      NO_JITTER,
+      new Matrix4(),
+      new Matrix4(),
+    );
+
+    expect(new Vector3().setFromMatrixPosition(shadow).y).toBeGreaterThan(
+      meshTop(readGltfJson(glbDataUrl), "TableFelt"),
+    );
   });
 
   it("gives each of the table's zones a material of its own", () => {
