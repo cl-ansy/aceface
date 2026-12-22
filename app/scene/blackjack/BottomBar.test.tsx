@@ -12,10 +12,12 @@ import {
   rejectionAtom,
   roundOpenAtom,
   tableViewAtom,
+  walletAtom,
 } from "@/state/blackjackAtoms";
 import type { Rejection } from "@/state/blackjackAtoms";
 
 const SEAT = 3;
+const STATUS_LINE = /<div role="status"[^>]*>(.*?)<\/div>/;
 // Under the default table's 1-credit minimum.
 const BROKE_CENTS = 50;
 const THOUSAND_CREDITS_CENTS = 100_000;
@@ -38,6 +40,94 @@ function barWith(
     </Provider>,
   );
 }
+
+/** The bar while you hold no seat, with this much in your wallet. */
+function barWithNoSeat(
+  balanceCents: number,
+  rejection: Rejection | null = null,
+): string {
+  const view = viewFor(seatedTable([]), []);
+  const store = createStore();
+  store.set(tableViewAtom, view);
+  store.set(displayedViewAtom, publicView(view));
+  store.set(walletAtom, { balanceCents, debtCents: 0 });
+  store.set(rejectionAtom, rejection);
+  return renderToStaticMarkup(
+    <Provider store={store}>
+      <BottomBar />
+    </Provider>,
+  );
+}
+
+describe("BottomBar while you hold no seat", () => {
+  it("is titled Take a seat", () => {
+    expect(barWithNoSeat(THOUSAND_CREDITS_CENTS)).toContain("Take a seat");
+  });
+
+  it("says to pick a box while there's one to take", () => {
+    expect(barWithNoSeat(THOUSAND_CREDITS_CENTS)).toContain(
+      "Sit in any empty box",
+    );
+  });
+
+  it("doesn't say to pick a box until the scene catches up", () => {
+    const view = viewFor(seatedTable([]), []);
+    const store = createStore();
+    store.set(tableViewAtom, { ...view, seq: view.seq + 1 });
+    store.set(displayedViewAtom, publicView(view));
+    store.set(walletAtom, {
+      balanceCents: THOUSAND_CREDITS_CENTS,
+      debtCents: 0,
+    });
+
+    const bar = renderToStaticMarkup(
+      <Provider store={store}>
+        <BottomBar />
+      </Provider>,
+    );
+
+    expect(bar).toContain("once the table has settled");
+  });
+
+  it("offers no bet or play", () => {
+    expect(barWithNoSeat(THOUSAND_CREDITS_CENTS)).not.toContain("<button");
+  });
+
+  it("offers a marker once you're too broke to sit", () => {
+    expect(barWithNoSeat(BROKE_CENTS)).toContain("Take a marker");
+  });
+
+  it("says why the table refused you a seat", () => {
+    const bar = barWithNoSeat(THOUSAND_CREDITS_CENTS, {
+      id: 1,
+      reason: "seatTaken",
+    });
+
+    expect(STATUS_LINE.exec(bar)?.[1]).toContain("That seat is taken.");
+  });
+});
+
+describe("BottomBar's Leave", () => {
+  const LEAVE = /<button[^>]*aria-keyshortcuts="L"[^>]*>/;
+
+  it("is there while you're seated", () => {
+    expect(LEAVE.exec(barWith(THOUSAND_CREDITS_CENTS))?.[0]).not.toContain(
+      'disabled=""',
+    );
+  });
+
+  it("is there on your turn", () => {
+    const bar = barOnYourTurn({ isRoundOpen: true });
+
+    expect(LEAVE.exec(bar)?.[0]).not.toContain('disabled=""');
+  });
+
+  it("waits for the deal", () => {
+    const bar = barOnYourTurn({ isRoundOpen: false });
+
+    expect(LEAVE.exec(bar)?.[0]).toContain('disabled=""');
+  });
+});
 
 describe("BottomBar while you're broke", () => {
   it("is titled Out of chips", () => {
@@ -95,8 +185,6 @@ describe("BottomBar while you can bet", () => {
 });
 
 describe("BottomBar's rejection line", () => {
-  const STATUS_LINE = /<div role="status"[^>]*>(.*?)<\/div>/;
-
   it("is an empty live region while nothing is refused", () => {
     expect(STATUS_LINE.exec(barWith(THOUSAND_CREDITS_CENTS))?.[1]).toBe("");
   });

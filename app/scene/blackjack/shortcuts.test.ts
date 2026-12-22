@@ -75,6 +75,16 @@ describe("keyAction", () => {
     expect(keyAction("M", IDLE)).toBeNull();
   });
 
+  it("leaves your seat on L", () => {
+    expect(keyAction("L", { ...IDLE, actions: ["leave"] })).toEqual({
+      kind: "leave",
+    });
+  });
+
+  it("does nothing on L while you can't leave", () => {
+    expect(keyAction("L", IDLE)).toBeNull();
+  });
+
   it("places the bet on B when there's one to place", () => {
     expect(keyAction("B", { ...IDLE, betCents: 500 })).toEqual({
       kind: "send",

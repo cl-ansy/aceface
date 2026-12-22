@@ -60,8 +60,9 @@ export type PieceTarget = {
   readonly layer: number;
 };
 
-/** A hand's badge or its amount tag, by the hand's id, or the dealer's badge. */
-export type AnchorKey = `hand:${number}` | `amount:${number}` | "dealer";
+/** A hand's badge or its amount tag, by the hand's id, an empty seat's Sit button, or the dealer's badge. */
+export type AnchorKey =
+  `hand:${number}` | `amount:${number}` | `sit:${number}` | "dealer";
 
 export type Anchor = {
   readonly x: number;
@@ -800,11 +801,17 @@ export function amountAnchorKey(hand: number): AnchorKey {
   return `amount:${hand}`;
 }
 
+export function sitAnchorKey(seat: SeatNumber): AnchorKey {
+  return `sit:${seat}`;
+}
+
 /**
  * Where each hand's badge floats, and the dealer's: on the hand's spot, past
  * its cards, with the hand's amount tag past its bet, so a split hand's badge
  * and tag move with it. Keys are hand ids, which stay the same from the round
- * to its summary.
+ * to its summary. An empty seat's anchor is the middle of its box, or, while
+ * a hand still lies there, that hand's amount tag, the nearest the players
+ * if it was split.
  */
 export function handAnchors(view: PublicView): ReadonlyMap<AnchorKey, Anchor> {
   const anchors = new Map<AnchorKey, Anchor>();
@@ -829,6 +836,15 @@ export function handAnchors(view: PublicView): ReadonlyMap<AnchorKey, Anchor> {
         z: amount.z,
       });
     });
+  }
+  for (const seat of SEAT_NUMBERS) {
+    if (view.seats[seat] === undefined) {
+      const { x, z } = seatFrame(seat);
+      const [nearestTag] = (bySeat.get(seat) ?? [])
+        .flatMap(({ id }) => anchors.get(amountAnchorKey(id)) ?? [])
+        .toSorted((a, b) => b.z - a.z);
+      anchors.set(sitAnchorKey(seat), nearestTag ?? { x, y: BADGE_Y, z });
+    }
   }
   return anchors;
 }

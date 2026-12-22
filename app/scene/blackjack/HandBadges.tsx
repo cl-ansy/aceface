@@ -1,16 +1,22 @@
 import { Fragment, useRef } from "react";
 import type { ReactNode, RefCallback } from "react";
 import { LuPlay } from "react-icons/lu";
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { Camera } from "three";
 
 import { isTwoCardTwentyOne, HIDDEN_CARD } from "@aceface/engine/blackjack";
-import type { HandResult, ClientCard } from "@aceface/engine/blackjack";
+import type {
+  HandResult,
+  ClientCard,
+  SeatNumber,
+} from "@aceface/engine/blackjack";
 import type { CardName } from "@aceface/engine";
 
+import { Button } from "@/components/ui/Button";
 import { formatAmount, formatNet } from "@/lib/currency";
 import { cn } from "@/lib/utils";
+import { focusBar } from "@/scene/blackjack/barFocus";
 import { badgePlacement } from "@/scene/blackjack/badgePlacement";
 import { totalLabel } from "@/scene/blackjack/cardText";
 import { handRows } from "@/scene/blackjack/handRows";
@@ -20,12 +26,15 @@ import {
   amountAnchorKey,
   handAnchorKey,
   handAnchors,
+  sitAnchorKey,
 } from "@/scene/blackjack/layout";
 import type { Anchor } from "@/scene/blackjack/layout";
 import { ui } from "@/scene/ui";
 import {
   dealerCardsAtom,
   displayedViewAtom,
+  openSeatsAtom,
+  sitAtom,
   yourSeatsAtom,
 } from "@/state/blackjackAtoms";
 
@@ -173,9 +182,45 @@ function AmountTag({
   );
 }
 
+/** Sits you down in an empty box, from under the last hand's amount tag while one lies there. */
+function SitButton({
+  seat,
+  anchor,
+  pin,
+  isUnderTag,
+}: {
+  seat: SeatNumber;
+  anchor: Anchor;
+  pin: Pin;
+  isUnderTag: boolean;
+}) {
+  const sit = useSetAtom(sitAtom);
+  return (
+    <div
+      ref={pin(anchor)}
+      // Centred on the tag, so the padding puts the button below it on
+      // screen, whichever way the seat faces.
+      className={cn("absolute top-0 left-0", isUnderTag && "pt-18")}
+    >
+      <Button
+        size="sm"
+        className="pointer-events-auto"
+        aria-label={`Sit at seat ${seat}`}
+        onClick={() => {
+          sit(seat);
+          focusBar();
+        }}
+      >
+        Sit
+      </Button>
+    </div>
+  );
+}
+
 /**
  * Each hand's total and result over its cards, and its bet or what it came
- * to past its chips, for every seat, and the dealer's total. Badges are
+ * to past its chips, for every seat, the dealer's total, and a Sit button in
+ * each box you can sit at. Badges are
  * plain DOM in the HUD layer, since drei's Html mounts a React root per
  * badge (see AGENTS.md), and each frame the demand frameloop renders
  * moves them with the camera.
@@ -183,6 +228,7 @@ function AmountTag({
 export function HandBadges() {
   const view = useAtomValue(displayedViewAtom);
   const yourSeats = useAtomValue(yourSeatsAtom);
+  const openSeats = useAtomValue(openSeatsAtom);
   const dealerCards = useAtomValue(dealerCardsAtom);
   const getThree = useThree((state) => state.get);
   const pinned = useRef(new Map<HTMLElement, Anchor>());
@@ -211,6 +257,7 @@ export function HandBadges() {
     return null;
   }
   const anchors = handAnchors(view);
+  const rows = handRows(view);
   const dealerAnchor = anchors.get("dealer");
   const dealerFaceUp = faceUp(dealerCards ?? []);
   const dealerIsNatural =
@@ -220,8 +267,10 @@ export function HandBadges() {
 
   return (
     <ui.In>
-      {/* Behind the bars, which share the HUD layer, and over the canvas. */}
-      <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+      {/* Behind the bars, which share the HUD layer, and over the canvas.
+          Clipped, not hidden, which would scroll to a Sit button that takes
+          focus off the screen and shift every badge. */}
+      <div className="pointer-events-none fixed inset-0 -z-10 overflow-clip">
         {dealerAnchor && dealerTotal !== "" && (
           // As large as your own badge: the dealer's total is the other one
           // you play by, and it sits farthest from your seat.
@@ -229,7 +278,7 @@ export function HandBadges() {
             <span className="capitalize">{dealerTotal}</span>
           </Badge>
         )}
-        {handRows(view).map((row) => {
+        {rows.map((row) => {
           const badgeAnchor = anchors.get(handAnchorKey(row.key));
           const amountAnchor = anchors.get(amountAnchorKey(row.key));
           return (
@@ -249,6 +298,21 @@ export function HandBadges() {
                 <AmountTag row={row} anchor={amountAnchor} pin={pin} />
               )}
             </Fragment>
+          );
+        })}
+        {/* The players face the dealer, so seat 7 is on the left. */}
+        {openSeats.toReversed().map((seat) => {
+          const anchor = anchors.get(sitAnchorKey(seat));
+          return (
+            anchor && (
+              <SitButton
+                key={seat}
+                seat={seat}
+                anchor={anchor}
+                pin={pin}
+                isUnderTag={rows.some((row) => row.seat === seat)}
+              />
+            )
           );
         })}
       </div>

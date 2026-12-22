@@ -1,5 +1,6 @@
 import type {
   PlayerAction,
+  SeatNumber,
   ServerMessage,
   TableView,
 } from "@aceface/engine/blackjack";
@@ -9,14 +10,22 @@ export type TableMessage = Extract<ServerMessage, { view: TableView }>;
 
 export type TableListener = (message: ServerMessage) => void;
 
-export type DebtListener = (debtCents: number) => void;
+/** What the player has away from the table, which sitting moves to the seat, and what they owe in markers. */
+export type Wallet = {
+  readonly balanceCents: number;
+  readonly debtCents: number;
+};
+
+export type WalletListener = (wallet: Wallet) => void;
 
 export interface TableConnection {
-  send(action: PlayerAction): void;
+  /** Asks to sit down with everything in the player's wallet. */
+  sit(seat: SeatNumber): void;
+  send(seat: SeatNumber, action: PlayerAction): void;
   subscribe(listener: TableListener): () => void;
-  /** Asks for a marker. A seat that isn't broke gets nothing. */
+  /** Asks for a marker. A player who isn't broke gets nothing. */
   takeMarker(): void;
-  /** What the player owes in markers: once on subscribing, then on every change. */
-  subscribeDebt(listener: DebtListener): () => void;
+  /** The player's wallet: once on subscribing, then on every change. */
+  subscribeWallet(listener: WalletListener): () => void;
   close(): void;
 }

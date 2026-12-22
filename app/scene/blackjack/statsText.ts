@@ -74,14 +74,17 @@ function seatGroups(
   ];
 }
 
-/** Your seat's stats, null for a spectator, then the table's. */
+/** Your stats, left out while you hold no seat and have none, then the table's. */
 export function statsSummary(
-  seatStats: SeatStats | null,
+  isSeated: boolean,
+  seatStats: SeatStats,
   strategyStats: StrategyStats,
   tableStats: TableStats,
 ): ReadonlyArray<FactGroup> {
+  const showsYours =
+    isSeated || seatStats.rounds > 0 || strategyStats.decisions > 0;
   return [
-    ...(seatStats === null ? [] : seatGroups(seatStats, strategyStats)),
+    ...(showsYours ? seatGroups(seatStats, strategyStats) : []),
     {
       title: "The table",
       rows: [

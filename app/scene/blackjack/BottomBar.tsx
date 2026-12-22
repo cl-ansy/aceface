@@ -5,6 +5,7 @@ import type { Phase } from "@aceface/engine/blackjack";
 
 import { Button } from "@/components/ui/Button";
 import { formatAmount } from "@/lib/currency";
+import { cn } from "@/lib/utils";
 import {
   ACTION_GRID,
   ActionButtons,
@@ -15,21 +16,26 @@ import {
   OFFER_QUESTIONS,
   offerFor,
 } from "@/scene/blackjack/actions/actionSlots";
+import { BAR_ID, focusBar } from "@/scene/blackjack/barFocus";
 import { betToPlace, fitChips, keptChips } from "@/scene/blackjack/betChips";
 import type { BetChips } from "@/scene/blackjack/betChips";
 import { BetControls, OutsideChips } from "@/scene/blackjack/BetControls";
 import { heldChipWindow } from "@/scene/blackjack/chipWindow";
 import type { HeldWindow } from "@/scene/blackjack/chipWindow";
+import { LeaveDialog } from "@/scene/blackjack/LeaveDialog";
 import { MarkerOffer } from "@/scene/blackjack/MarkerOffer";
 import { rejectionText } from "@/scene/blackjack/rejectionText";
-import { WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
+import { LEAVE_KEY, WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
 import { useTableShortcuts } from "@/scene/blackjack/useTableShortcuts";
 import {
   canTakeMarkerAtom,
   displayedViewAtom,
+  handInPlayAtom,
   latestBalanceCentsAtom,
+  leaveAtom,
   legalActionsAtom,
   OPEN_FOR_BETS,
+  openSeatsAtom,
   placingBetAtom,
   rejectionAtom,
   roundOpenAtom,
@@ -39,6 +45,12 @@ import {
 } from "@/state/blackjackAtoms";
 
 const BROKE_TITLE = "Out of chips";
+const UNSEATED_TITLE = "Take a seat";
+
+// A touch target is 44 px, 20 more than the title's row. It overhangs the row,
+// mostly upward, so it neither pushes the text down nor sits under the controls.
+const ROW_BUTTON =
+  "pointer-coarse:-mt-4 pointer-coarse:-mb-2.5 pointer-coarse:pt-1.5";
 
 const PHASE_LABELS: Readonly<Record<Phase, string>> = {
   waiting: "Place a bet",
@@ -77,15 +89,18 @@ function PlacedBet({
   );
 }
 
-/** Your seat's controls and hands, at the foot of the screen. */
+/** Your seat's controls, at the foot of the screen, or how to get a seat. */
 export function BottomBar() {
   const view = useAtomValue(displayedViewAtom);
   const you = useAtomValue(youAtom);
   const actions = useAtomValue(legalActionsAtom) ?? [];
   const sendIntent = useSetAtom(sendIntentAtom);
+  const leave = useSetAtom(leaveAtom);
+  const isHandInPlay = useAtomValue(handInPlayAtom);
   const isRoundOpen = useAtomValue(roundOpenAtom);
   const canTakeMarker = useAtomValue(canTakeMarkerAtom);
   const takeMarker = useSetAtom(takeMarkerAtom);
+  const canSit = useAtomValue(openSeatsAtom).length > 0;
   const rejection = useAtomValue(rejectionAtom);
   const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
   // Held here rather than in BetControls, which unmounts during a round,
@@ -117,7 +132,7 @@ export function BottomBar() {
   const bet =
     view && placingBet ? betToPlace(chips, view.rules, balanceCents) : null;
   useTableShortcuts(bet);
-  if (!view || !you) {
+  if (!view) {
     return null;
   }
   const offer = offerFor(actions);
@@ -128,6 +143,15 @@ export function BottomBar() {
     }
     if (canTakeMarker) {
       return <MarkerOffer onTake={takeMarker} />;
+    }
+    if (you === null) {
+      return (
+        <p className="text-text-muted text-sm">
+          {canSit
+            ? "Sit in any empty box to play. Drag the table to see them all."
+            : "You can sit again once the table has settled."}
+        </p>
+      );
     }
     if (placesBet && chipRow !== null && seat !== null) {
       return (
@@ -166,6 +190,9 @@ export function BottomBar() {
     if (canTakeMarker) {
       return BROKE_TITLE;
     }
+    if (you === null) {
+      return UNSEATED_TITLE;
+    }
     if (view.phase === "playing" && !isRoundOpen) {
       return PHASE_LABELS.dealing;
     }
@@ -177,9 +204,12 @@ export function BottomBar() {
   return (
     <div className="flex justify-center">
       <section
+        id={BAR_ID}
+        tabIndex={-1}
         aria-label="Your seat"
-        className="rounded-panel border-panel bg-surface shadow-panel
-          pointer-events-auto flex w-full flex-col gap-2 p-3 sm:w-auto"
+        className="focus-visible:focus-ring rounded-panel border-panel
+          bg-surface shadow-panel pointer-events-auto flex w-full flex-col gap-2
+          p-3 sm:w-auto"
       >
         {/* Above the controls, so a longer title, Sit out or the chips
             outside the five never move them. Zero wide until laid out, so
@@ -190,30 +220,60 @@ export function BottomBar() {
             <Button
               variant="link"
               size="inline"
+              className={ROW_BUTTON}
               onClick={() => sendIntent({ type: "sitOut" })}
             >
               Sit out
             </Button>
           )}
-          {rejection === null && placesBet && chipRow !== null && (
-            <OutsideChips chips={chips} shown={chipRow.values} />
-          )}
-          {/* Always here, since a screen reader only reads changes to a live
-              region it already knows. */}
-          <div
-            role="status"
-            className="ml-auto min-w-0 truncate text-sm empty:sr-only"
-          >
-            {rejection && (
-              <span key={rejection.id}>{rejectionText(rejection.reason)}</span>
+          <div className="ml-auto flex min-w-0 items-baseline gap-3">
+            {rejection === null && placesBet && chipRow !== null && (
+              <OutsideChips chips={chips} shown={chipRow.values} />
+            )}
+            {/* Always here, since a screen reader only reads changes to a live
+                region it already knows. */}
+            <div
+              role="status"
+              className="min-w-0 truncate text-sm empty:sr-only"
+            >
+              {rejection && (
+                <span key={rejection.id}>
+                  {rejectionText(rejection.reason)}
+                </span>
+              )}
+            </div>
+            {/* At the end, where a longer title doesn't move it. */}
+            {you !== null && (
+              <Button
+                variant="link"
+                size="inline"
+                className={cn("shrink-0", ROW_BUTTON)}
+                aria-keyshortcuts={LEAVE_KEY}
+                disabled={!actions.includes("leave")}
+                onClick={() => {
+                  leave();
+                  if (!isHandInPlay) {
+                    focusBar();
+                  }
+                }}
+              >
+                Leave
+                <KeyHint letter={LEAVE_KEY} />
+              </Button>
             )}
           </div>
         </div>
         {/* One width for the bet and the actions, so placing a bet moves nothing. */}
-        <div className="min-h-26 sm:min-h-0 sm:w-140 lg:w-180">
+        <div
+          className={cn(
+            "sm:w-140 lg:w-180",
+            you !== null && "min-h-26 sm:min-h-0",
+          )}
+        >
           {controls()}
         </div>
       </section>
+      <LeaveDialog offer={offer} />
     </div>
   );
 }

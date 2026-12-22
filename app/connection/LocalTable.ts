@@ -1,5 +1,4 @@
 import type {
-  PlayerAction,
   ServerMessage,
   Shuffle,
   TableIntent,
@@ -8,23 +7,28 @@ import type {
   Hand,
 } from "@aceface/engine/blackjack";
 import {
-  answerShuffles,
   applyIntent,
   canTakeMarker,
+  isBroke,
   MARKER_CENTS,
   createTableRules,
-  createTable,
+  openTable,
   redactEvent,
+  SEAT_NUMBERS,
+  sitRejection,
   viewFor,
+  walletChange,
 } from "@aceface/engine/blackjack";
 import { createRandomInt, shuffleCards } from "@aceface/engine";
 
 import type {
-  DebtListener,
   TableConnection,
   TableListener,
+  Wallet,
+  WalletListener,
 } from "@/connection/TableConnection";
 
+/** Where the player starts. */
 export const LOCAL_SEAT: SeatNumber = 3;
 export const STARTING_BALANCE_CENTS = 100_000;
 
@@ -48,38 +52,35 @@ function cryptoShuffle(cards: Hand): Hand {
  * Runs the reducer in the browser, as Multiplayer's table Durable Object will
  * on the server. It sets no timers: they keep a slow player from holding up the
  * others, and this table only ever has the local player, so the reducer's
- * deadlines go unused here. It has no wallet either, so a marker credits the
- * seat, and the debt lives in memory until a refresh clears it with the
- * balance.
+ * deadlines go unused here. The wallet, which holds the player's balance while
+ * they're not seated and their debt, lives in memory until a refresh.
  */
 export function createLocalTable({
   rules = {},
   now = Date.now,
   shuffle = cryptoShuffle,
 }: LocalTableOptions = {}): TableConnection {
-  const opened = answerShuffles(
-    createTable(createTableRules(rules)),
-    now(),
-    shuffle,
-  );
-  const joined = applyIntent(
-    opened.state,
-    { type: "join", seat: LOCAL_SEAT, balanceCents: STARTING_BALANCE_CENTS },
-    now(),
-    shuffle,
-  );
-  if (joined.kind === "rejected") {
-    throw new Error(`The host's join was refused: ${joined.reason}`);
-  }
-  let { state } = joined;
+  let state = openTable(createTableRules(rules), now(), shuffle);
+  let wallet: Wallet = { balanceCents: STARTING_BALANCE_CENTS, debtCents: 0 };
   let isClosed = false;
-  let debtCents = 0;
   const listeners = new Set<TableListener>();
-  const debtListeners = new Set<DebtListener>();
+  const walletListeners = new Set<WalletListener>();
+
+  /** Nobody else sits here, so every seat taken is the player's. */
+  function heldSeats(): ReadonlyArray<SeatNumber> {
+    return SEAT_NUMBERS.filter((seat) => state.seats[seat] !== undefined);
+  }
 
   function broadcast(message: ServerMessage): void {
     for (const listener of listeners) {
       listener(message);
+    }
+  }
+
+  function setWallet(next: Wallet): void {
+    wallet = next;
+    for (const listener of walletListeners) {
+      listener(wallet);
     }
   }
 
@@ -96,29 +97,63 @@ export function createLocalTable({
     state = result.state;
     broadcast({
       kind: "update",
-      view: viewFor(state, [LOCAL_SEAT]),
+      view: viewFor(state, heldSeats()),
       events: result.events.map(redactEvent),
     });
+    const changeCents = result.events.reduce(
+      (total, event) => total + (walletChange(event)?.cents ?? 0),
+      0,
+    );
+    if (changeCents !== 0) {
+      setWallet({
+        ...wallet,
+        balanceCents: wallet.balanceCents + changeCents,
+      });
+    }
     return true;
   }
 
-  function lendMarker(): void {
-    if (
-      !canTakeMarker(state, LOCAL_SEAT) ||
-      !run({ type: "credit", seat: LOCAL_SEAT, amountCents: MARKER_CENTS })
-    ) {
+  function sitDown(seat: SeatNumber): void {
+    const { balanceCents } = wallet;
+    const reason = sitRejection(state.rules, heldSeats(), balanceCents);
+    if (reason !== null) {
+      broadcast({ kind: "rejected", reason });
       return;
     }
-    debtCents += MARKER_CENTS;
-    for (const listener of debtListeners) {
-      listener(debtCents);
+    run({ type: "join", seat, balanceCents });
+  }
+
+  function lendMarker(): void {
+    const debtCents = wallet.debtCents + MARKER_CENTS;
+    const [seat] = heldSeats();
+    if (seat === undefined) {
+      if (isBroke(wallet.balanceCents, state.rules)) {
+        setWallet({
+          balanceCents: wallet.balanceCents + MARKER_CENTS,
+          debtCents,
+        });
+      }
+      return;
+    }
+    if (
+      canTakeMarker(state, seat) &&
+      run({ type: "credit", seat, amountCents: MARKER_CENTS })
+    ) {
+      setWallet({ ...wallet, debtCents });
     }
   }
 
+  sitDown(LOCAL_SEAT);
+
   return {
-    send(action: PlayerAction) {
+    sit(seat) {
       queueMicrotask(() => {
-        run({ ...action, seat: LOCAL_SEAT });
+        sitDown(seat);
+      });
+    },
+    send(seat, action) {
+      queueMicrotask(() => {
+        run({ ...action, seat });
       });
     },
     subscribe(listener) {
@@ -128,7 +163,7 @@ export function createLocalTable({
       listeners.add(listener);
       queueMicrotask(() => {
         if (listeners.has(listener)) {
-          listener({ kind: "snapshot", view: viewFor(state, [LOCAL_SEAT]) });
+          listener({ kind: "snapshot", view: viewFor(state, heldSeats()) });
         }
       });
       return () => {
@@ -138,24 +173,24 @@ export function createLocalTable({
     takeMarker() {
       queueMicrotask(lendMarker);
     },
-    subscribeDebt(listener) {
+    subscribeWallet(listener) {
       if (isClosed) {
         return () => undefined;
       }
-      debtListeners.add(listener);
+      walletListeners.add(listener);
       queueMicrotask(() => {
-        if (debtListeners.has(listener)) {
-          listener(debtCents);
+        if (walletListeners.has(listener)) {
+          listener(wallet);
         }
       });
       return () => {
-        debtListeners.delete(listener);
+        walletListeners.delete(listener);
       };
     },
     close() {
       isClosed = true;
       listeners.clear();
-      debtListeners.clear();
+      walletListeners.clear();
     },
   };
 }
