@@ -77,9 +77,13 @@ export function sitRejection(
 }
 
 /**
- * What an event moves into the wallet of the player it's about: their seat's
- * balance once they're out of it, then whatever settles after a mid-round
- * leave. Negative when they sit down.
+ * What an event moves into a player's wallet: their seat's balance once
+ * they're out of it, then whatever settles after a mid-round leave. Negative
+ * when they sit down.
+ *
+ * A settlement with a null balance belongs to whoever held the seat at
+ * `betsLocked`, not to whoever holds it now, since someone else can sit
+ * there before the round ends.
  */
 export function walletChangeCents(event: TableEvent): number {
   switch (event.type) {
