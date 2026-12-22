@@ -47,6 +47,11 @@ import {
 const BROKE_TITLE = "Out of chips";
 const UNSEATED_TITLE = "Take a seat";
 
+// A touch target is 44 px, 20 more than the title's row. It overhangs the row,
+// mostly upward, so it neither pushes the text down nor sits under the controls.
+const ROW_BUTTON =
+  "pointer-coarse:-mt-4 pointer-coarse:-mb-2.5 pointer-coarse:pt-1.5";
+
 const PHASE_LABELS: Readonly<Record<Phase, string>> = {
   waiting: "Place a bet",
   betting: "Betting",
@@ -215,6 +220,7 @@ export function BottomBar() {
             <Button
               variant="link"
               size="inline"
+              className={ROW_BUTTON}
               onClick={() => sendIntent({ type: "sitOut" })}
             >
               Sit out
@@ -241,7 +247,7 @@ export function BottomBar() {
               <Button
                 variant="link"
                 size="inline"
-                className="shrink-0"
+                className={cn("shrink-0", ROW_BUTTON)}
                 aria-keyshortcuts={LEAVE_KEY}
                 disabled={!actions.includes("leave")}
                 onClick={() => {
