@@ -120,6 +120,7 @@ async function boundStore() {
 
 function stubConnection(): TableConnection {
   return {
+    hasTimeLimits: true,
     sit: vi.fn(),
     send: vi.fn(),
     subscribe: () => () => undefined,

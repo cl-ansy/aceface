@@ -1,16 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { CardName } from "@aceface/engine";
 import {
+  applyClientEvent,
+  applyIntent,
   clientMessageSchema,
   createTableRules,
   openTable,
+  publicView,
+  redactEvent,
   viewFor,
 } from "@aceface/engine/blackjack";
 import type {
   PlayerAction,
   ServerMessage,
-  TableView,
+  TableIntent,
 } from "@aceface/engine/blackjack";
+import { seatedTable } from "@aceface/engine/blackjack/testing";
 
 import {
   createRemoteTable,
@@ -244,6 +250,30 @@ describe("sending", () => {
     expect(
       clientMessageSchema.parse(JSON.parse(latestSocket().sent.at(-1) ?? "")),
     ).toEqual({ type: "act", seat: 7, seq: VIEW.seq, action });
+  });
+
+  it("sends the seq of the latest view", async () => {
+    const { connection } = await online();
+    const view = { ...VIEW, seq: VIEW.seq + 5 };
+    latestSocket().receive({ kind: "update", view, events: [], sentAt: 0 });
+
+    connection.sit(3);
+
+    expect(JSON.parse(latestSocket().sent.at(-1) ?? "")).toMatchObject({
+      seq: view.seq,
+    });
+  });
+
+  it("never sends an action again on a new socket", async () => {
+    const { connection } = await online();
+    connection.send(3, { type: "hit" });
+    latestSocket().closeWith(ABNORMAL_CLOSURE);
+    await waitsUntilAttempts(1);
+
+    bringUp(latestSocket());
+
+    expect(FakeSocket.opened).toHaveLength(2);
+    expect(latestSocket().sent).toEqual(["ping"]);
   });
 
   it("drops an action sent while disconnected", async () => {
@@ -487,66 +517,100 @@ describe("a full table", () => {
 });
 
 describe("the table's clock", () => {
-  const OPENS_IN_MS = 3000;
   const DELAY_MS = 200;
-  const TURN_MS = 30_000;
+  const SEAT = 3;
+  const BET_CENTS = 1000;
+  const HANDS = {
+    insurance: ["HT", "SA", "H5", "S9"],
+    turn: ["HT", "S6", "H5", "S9"],
+  } satisfies Record<string, ReadonlyArray<CardName>>;
 
-  /** An update from a table whose clock is this far ahead, a while on its way. */
-  async function receiveAhead(aheadMs: number) {
-    const { messages } = await online();
-    const sentAt = Date.now() + aheadMs;
-    const opensAt = sentAt + OPENS_IN_MS;
-    const view: TableView = {
-      ...VIEW,
-      round: {
-        dealer: [],
-        holeCardRevealed: false,
-        hands: [],
-        insurance: [],
-        departedSeats: [],
-        opensAt,
-      },
+  /** Seat 3 bets, and is dealt what opens the window. */
+  function play(window: keyof typeof HANDS, now: number) {
+    let state = seatedTable([SEAT, 5], { shoeTop: HANDS[window] });
+    const steps: Array<Extract<ServerMessage, { kind: "update" }>> = [];
+    const start = viewFor(state, [SEAT]);
+    const run = (intent: TableIntent) => {
+      const result = applyIntent(state, intent, now, (cards) => cards);
+      if (result.kind === "rejected") {
+        throw new Error(result.reason);
+      }
+      state = result.state;
+      steps.push({
+        kind: "update",
+        view: viewFor(state, [SEAT]),
+        events: result.events.map(redactEvent),
+      });
     };
-    await vi.advanceTimersByTimeAsync(DELAY_MS);
-    latestSocket().receive({
-      kind: "update",
-      view,
-      events: [
-        {
-          type: "turnStarted",
-          seat: 3,
-          hand: 0,
-          opensAt,
-          deadlineAt: opensAt + TURN_MS,
-        },
-      ],
-      sentAt,
-    });
-    return messages.at(-1);
+    run({ type: "bet", seat: SEAT, amountCents: BET_CENTS });
+    run({ type: "sitOut", seat: 5 });
+    return { start, steps };
   }
 
-  it.each([-30_000, 0, 30_000])(
-    "%i ms ahead of this one opens the round at the same moment",
-    async (aheadMs) => {
-      const message = await receiveAhead(aheadMs);
+  /** The same play from a table whose clock is this far ahead, each message a while on its way. */
+  async function hear(window: keyof typeof HANDS, aheadMs: number) {
+    const { messages } = await online();
+    const sentAt = Date.now() + aheadMs;
+    const { start, steps } = play(window, sentAt);
+    await vi.advanceTimersByTimeAsync(DELAY_MS);
+    for (const message of [{ kind: "snapshot", view: start }, ...steps]) {
+      latestSocket().receive({ ...message, sentAt });
+    }
+    return {
+      start,
+      heard: messages.slice(1),
+      onTime: play(window, Date.now()),
+    };
+  }
 
-      expect(message).toMatchObject({
-        view: { round: { opensAt: Date.now() + OPENS_IN_MS } },
-        events: [{ opensAt: Date.now() + OPENS_IN_MS }],
-      });
-    },
-  );
+  describe.each(["turn", "insurance"] as const)("in a round's %s", (window) => {
+    it.each([-30_000, 0, 30_000])(
+      "%i ms ahead of this one gives the same times",
+      async (aheadMs) => {
+        const { heard, onTime } = await hear(window, aheadMs);
 
-  it.each([-30_000, 0, 30_000])(
-    "%i ms ahead of this one leaves the same time to act",
-    async (aheadMs) => {
-      const message = await receiveAhead(aheadMs);
+        expect(heard.slice(1)).toEqual(onTime.steps);
+        expect(onTime.steps.at(-1)?.view).toMatchObject({
+          round: { opensAt: expect.any(Number) },
+          deadline: { timer: window, at: expect.any(Number) },
+        });
+      },
+    );
 
-      expect(message).toMatchObject({
-        events: [{ deadlineAt: Date.now() + OPENS_IN_MS + TURN_MS }],
-      });
-    },
-  );
+    it("rebuilds from its events to the same view", async () => {
+      const { start, heard } = await hear(window, 30_000);
+
+      let rebuilt = publicView(start);
+      for (const message of heard) {
+        if (message.kind === "update") {
+          rebuilt = message.events.reduce(applyClientEvent, rebuilt);
+          expect(rebuilt).toMatchObject({
+            deadline: message.view.deadline,
+            round: message.view.round && {
+              opensAt: message.view.round.opensAt,
+            },
+          });
+        }
+      }
+    });
+  });
+
+  it("moves the deadline in a snapshot", async () => {
+    const { messages } = await online();
+    const { steps } = play("turn", 0);
+    const [betting] = steps;
+    const at = betting?.view.deadline?.at ?? 0;
+
+    latestSocket().receive({
+      kind: "snapshot",
+      view: betting?.view,
+      sentAt: 0,
+    });
+
+    expect(messages.at(-1)).toMatchObject({
+      view: { deadline: { timer: "betting", at: Date.now() + at } },
+    });
+  });
 });
 
 async function walletsHeard(

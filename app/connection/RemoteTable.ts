@@ -296,6 +296,7 @@ export function createRemoteTable({
   void connect();
 
   return {
+    hasTimeLimits: true,
     sit(seat) {
       sendMessage((seq) => ({ type: "sit", seat, seq }));
     },
@@ -351,21 +352,23 @@ function tell<Value>(
 /**
  * The message with its times moved from the table's clock onto this page's.
  * They count from when it arrived, so one that took a while opens the round a
- * little late and never early.
+ * little late and never early. The events' times go with the view's, since the
+ * scene rebuilds the view from them.
  */
 function onOwnClock(
   { sentAt, ...message }: Stamped<TableMessage>,
   receivedAt: number,
 ): TableMessage {
   const aheadMs = receivedAt - sentAt;
-  const { round } = message.view;
-  const view: TableView =
-    round === null || round.opensAt === null
-      ? message.view
-      : {
-          ...message.view,
-          round: { ...round, opensAt: round.opensAt + aheadMs },
-        };
+  const { round, deadline } = message.view;
+  const view: TableView = {
+    ...message.view,
+    round: round && {
+      ...round,
+      opensAt: round.opensAt === null ? null : round.opensAt + aheadMs,
+    },
+    deadline: deadline && { ...deadline, at: deadline.at + aheadMs },
+  };
   return message.kind === "snapshot"
     ? { ...message, view }
     : {
