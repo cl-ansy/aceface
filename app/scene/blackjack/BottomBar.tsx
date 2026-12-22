@@ -21,6 +21,7 @@ import { BetControls, OutsideChips } from "@/scene/blackjack/BetControls";
 import { heldChipWindow } from "@/scene/blackjack/chipWindow";
 import type { HeldWindow } from "@/scene/blackjack/chipWindow";
 import { MarkerOffer } from "@/scene/blackjack/MarkerOffer";
+import { rejectionText } from "@/scene/blackjack/rejectionText";
 import { WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
 import { useTableShortcuts } from "@/scene/blackjack/useTableShortcuts";
 import {
@@ -30,6 +31,7 @@ import {
   legalActionsAtom,
   OPEN_FOR_BETS,
   placingBetAtom,
+  rejectionAtom,
   roundOpenAtom,
   sendIntentAtom,
   takeMarkerAtom,
@@ -84,6 +86,7 @@ export function BottomBar() {
   const isRoundOpen = useAtomValue(roundOpenAtom);
   const canTakeMarker = useAtomValue(canTakeMarkerAtom);
   const takeMarker = useSetAtom(takeMarkerAtom);
+  const rejection = useAtomValue(rejectionAtom);
   const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
   // Held here rather than in BetControls, which unmounts during a round,
   // so the next round starts from the last bet's chips.
@@ -192,9 +195,19 @@ export function BottomBar() {
               Sit out
             </Button>
           )}
-          {placesBet && chipRow !== null && (
+          {rejection === null && placesBet && chipRow !== null && (
             <OutsideChips chips={chips} shown={chipRow.values} />
           )}
+          {/* Always here, since a screen reader only reads changes to a live
+              region it already knows. */}
+          <div
+            role="status"
+            className="ml-auto min-w-0 truncate text-sm empty:sr-only"
+          >
+            {rejection && (
+              <span key={rejection.id}>{rejectionText(rejection.reason)}</span>
+            )}
+          </div>
         </div>
         {/* One width for the bet and the actions, so placing a bet moves nothing. */}
         <div className="min-h-26 sm:min-h-0 sm:w-140 lg:w-180">
