@@ -97,37 +97,3 @@ describe("createReplayTable", () => {
     ]);
   });
 });
-
-describe("createReplayTable's debt", () => {
-  it("reports no debt to a subscriber", async () => {
-    const table = createReplayTable(splitReplay());
-    const debt = vi.fn<(debtCents: number) => void>();
-    table.subscribeDebt(debt);
-
-    await Promise.resolve();
-
-    expect(debt.mock.calls).toEqual([[0]]);
-  });
-
-  it("reports nothing to a subscriber gone before it would", async () => {
-    const table = createReplayTable(splitReplay());
-    const debt = vi.fn<(debtCents: number) => void>();
-    const unsubscribe = table.subscribeDebt(debt);
-
-    unsubscribe();
-    await Promise.resolve();
-
-    expect(debt).not.toHaveBeenCalled();
-  });
-
-  it("reports nothing after it closes", async () => {
-    const table = createReplayTable(splitReplay());
-    const debt = vi.fn<(debtCents: number) => void>();
-    table.subscribeDebt(debt);
-
-    table.close();
-    await Promise.resolve();
-
-    expect(debt).not.toHaveBeenCalled();
-  });
-});

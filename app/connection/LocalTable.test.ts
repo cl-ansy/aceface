@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   PlayerAction,
   Hand,
+  SeatNumber,
   ServerMessage,
   TableView,
 } from "@aceface/engine/blackjack";
@@ -14,11 +15,12 @@ import {
   LOCAL_SEAT,
   STARTING_BALANCE_CENTS,
 } from "@/connection/LocalTable";
-import type { TableConnection } from "@/connection/TableConnection";
+import type { TableConnection, Wallet } from "@/connection/TableConnection";
 
 // Seat 3 gets 5 and 6 against a dealer 9 with 7 in the hole. A hit draws 2.
 const SHOE_TOP: Hand = ["H5", "S9", "D6", "C7", "H2"];
 const BET_CENTS = 1000;
+const OTHER_SEAT = 5;
 // The first shuffle emits shoeShuffled, then the local join emits seatJoined.
 const SEQ_AFTER_JOIN = 2;
 
@@ -129,7 +131,7 @@ function openShoeTable(penetration: number): Promise<OpenTable> {
 }
 
 async function betAndDeal(table: TableConnection): Promise<void> {
-  table.send({ type: "bet", amountCents: BET_CENTS });
+  table.send(LOCAL_SEAT, { type: "bet", amountCents: BET_CENTS });
   await flushMicrotasks();
 }
 
@@ -140,7 +142,7 @@ async function playRound(
 ): Promise<void> {
   const bet: PlayerAction = { type: "bet", amountCents: BET_CENTS };
   for (const action of [bet, ...actions]) {
-    table.send(action);
+    table.send(LOCAL_SEAT, action);
     await flushDeal();
   }
 }
@@ -192,17 +194,17 @@ async function goBroke(): Promise<OpenTable> {
     { type: "bet", amountCents: STARTING_BALANCE_CENTS },
     { type: "stand" },
   ] as const) {
-    opened.table.send(action);
+    opened.table.send(LOCAL_SEAT, action);
     await flushDeal();
   }
   return opened;
 }
 
-async function debtOf(table: TableConnection): Promise<number | undefined> {
-  const debt = vi.fn<(debtCents: number) => void>();
-  table.subscribeDebt(debt);
+async function walletOf(table: TableConnection): Promise<Wallet | undefined> {
+  const wallet = vi.fn<(wallet: Wallet) => void>();
+  table.subscribeWallet(wallet);
   await flushMicrotasks();
-  return debt.mock.lastCall?.[0];
+  return wallet.mock.lastCall?.[0];
 }
 
 function lastMessage(listener: Listener): ServerMessage | undefined {
@@ -212,6 +214,105 @@ function lastMessage(listener: Listener): ServerMessage | undefined {
 function lastView(listener: Listener): TableView | undefined {
   const message = lastMessage(listener);
   return message?.kind === "rejected" ? undefined : message?.view;
+}
+
+async function leave(table: TableConnection): Promise<void> {
+  table.send(LOCAL_SEAT, { type: "leave" });
+  await flushMicrotasks();
+}
+
+async function sit(table: TableConnection, seat: SeatNumber): Promise<void> {
+  table.sit(seat);
+  await flushMicrotasks();
+}
+
+type MidRoundLeave = {
+  readonly at: string;
+  /** Seat, dealer up, seat, dealer hole, then draws. */
+  readonly shoeTop: Hand;
+  /** After the bet, before leaving. */
+  readonly actions: ReadonlyArray<PlayerAction>;
+  /** What the round comes to, played out with every hand standing. */
+  readonly netCents: number;
+};
+
+const MID_ROUND_LEAVES: ReadonlyArray<MidRoundLeave> = [
+  {
+    at: "a turn that goes on to lose",
+    shoeTop: ["H5", "S9", "D6", "C7", "H2"],
+    actions: [],
+    netCents: -BET_CENTS,
+  },
+  {
+    at: "a turn that goes on to win",
+    shoeTop: ["ST", "D6", "HT", "CT", "C9"],
+    actions: [],
+    netCents: BET_CENTS,
+  },
+  {
+    at: "a turn that goes on to push",
+    shoeTop: ["ST", "DT", "HT", "CT"],
+    actions: [],
+    netCents: 0,
+  },
+  {
+    at: "a turn after a hit",
+    shoeTop: ["H5", "D6", "D6", "CT", "H4", "C9"],
+    actions: [{ type: "hit" }],
+    netCents: BET_CENTS,
+  },
+  {
+    at: "the first of two split hands",
+    shoeTop: ["S8", "D6", "H8", "CT", "D3", "C2", "H9"],
+    actions: [{ type: "split" }],
+    netCents: 2 * BET_CENTS,
+  },
+  {
+    at: "the second split hand, the first one doubled",
+    shoeTop: ["S8", "D6", "H8", "CT", "D3", "HT", "C2", "H9"],
+    actions: [{ type: "split" }, { type: "double" }],
+    netCents: 3 * BET_CENTS,
+  },
+  {
+    at: "an open insurance offer",
+    shoeTop: ["ST", "DA", "H7", "C9"],
+    actions: [],
+    netCents: -BET_CENTS,
+  },
+  {
+    at: "an open insurance offer the dealer's blackjack would have paid",
+    shoeTop: ["ST", "DA", "H7", "CK"],
+    actions: [],
+    netCents: -BET_CENTS,
+  },
+  {
+    at: "a turn with insurance taken",
+    shoeTop: ["ST", "DA", "H9", "C7"],
+    actions: [{ type: "insurance", take: true }],
+    netCents: BET_CENTS - BET_CENTS / 2,
+  },
+  {
+    at: "an open even money offer",
+    shoeTop: ["SA", "DA", "HK", "C7"],
+    actions: [],
+    netCents: 1.5 * BET_CENTS,
+  },
+];
+
+/** Plays to the point of leaving, then leaves. */
+async function leaveMidRound({
+  shoeTop,
+  actions,
+}: MidRoundLeave): Promise<OpenTable> {
+  const opened = await subscribed(
+    createLocalTable({ shuffle: stackedShuffle(shoeTop) }),
+  );
+  await playRound(opened.table, actions);
+  if (lastView(opened.listener)?.round === null) {
+    throw new Error("The round ended before the player left");
+  }
+  await leave(opened.table);
+  return opened;
 }
 
 describe("createLocalTable", () => {
@@ -283,7 +384,7 @@ describe("createLocalTable", () => {
     const { table, listener } = await openTable();
     await betAndDeal(table);
 
-    table.send({ type: "stand" });
+    table.send(LOCAL_SEAT, { type: "stand" });
     await flushMicrotasks();
 
     expect(eventTypes(listener)).not.toContain("roundEnded");
@@ -294,7 +395,7 @@ describe("createLocalTable", () => {
     await betAndDeal(table);
     vi.advanceTimersByTime(DEAL_LANDED_MS);
 
-    table.send({ type: "stand" });
+    table.send(LOCAL_SEAT, { type: "stand" });
     await flushMicrotasks();
 
     expect(eventTypes(listener)).toContain("roundEnded");
@@ -303,7 +404,7 @@ describe("createLocalTable", () => {
   it("answers a refused action with the reason", async () => {
     const { table, listener } = await openTable();
 
-    table.send({ type: "stand" });
+    table.send(LOCAL_SEAT, { type: "stand" });
     await flushMicrotasks();
 
     expect(lastMessage(listener)).toEqual({
@@ -315,7 +416,7 @@ describe("createLocalTable", () => {
   it("sends no update for a refused action", async () => {
     const { table, listener } = await openTable();
 
-    table.send({ type: "stand" });
+    table.send(LOCAL_SEAT, { type: "stand" });
     await flushMicrotasks();
 
     expect(eventTypes(listener)).toEqual([]);
@@ -347,7 +448,7 @@ describe("createLocalTable", () => {
     const unsubscribe = table.subscribe(listener);
 
     unsubscribe();
-    table.send({ type: "bet", amountCents: BET_CENTS });
+    table.send(LOCAL_SEAT, { type: "bet", amountCents: BET_CENTS });
     await flushMicrotasks();
 
     expect(listener).not.toHaveBeenCalled();
@@ -359,7 +460,7 @@ describe("createLocalTable", () => {
     table.subscribe(listener);
 
     table.close();
-    table.send({ type: "bet", amountCents: BET_CENTS });
+    table.send(LOCAL_SEAT, { type: "bet", amountCents: BET_CENTS });
     await flushMicrotasks();
 
     expect(listener).not.toHaveBeenCalled();
@@ -409,6 +510,170 @@ describe("createLocalTable", () => {
     });
   });
 
+  describe("a player who leaves between rounds", () => {
+    it("takes their whole balance back", async () => {
+      const { table } = await openTable();
+
+      await leave(table);
+
+      expect((await walletOf(table))?.balanceCents).toBe(
+        STARTING_BALANCE_CENTS,
+      );
+    });
+
+    it("gets a spectator's view", async () => {
+      const { table, listener } = await openTable();
+
+      await leave(table);
+
+      expect(lastView(listener)?.you).toBeNull();
+    });
+
+    it("can't act at the seat they left", async () => {
+      const { table, listener } = await openTable();
+      await leave(table);
+
+      await betAndDeal(table);
+
+      expect(lastMessage(listener)).toEqual({
+        kind: "rejected",
+        reason: "notSeated",
+      });
+    });
+  });
+
+  describe.each(MID_ROUND_LEAVES)("a player who leaves at $at", (point) => {
+    it("gets what the round settles for", async () => {
+      const { table } = await leaveMidRound(point);
+
+      expect((await walletOf(table))?.balanceCents).toBe(
+        STARTING_BALANCE_CENTS + point.netCents,
+      );
+    });
+
+    it("leaves a table that has finished the round", async () => {
+      const { listener } = await leaveMidRound(point);
+
+      expect(lastView(listener)).toMatchObject({
+        phase: "waiting",
+        round: null,
+      });
+    });
+
+    it("leaves a table that takes the next bet", async () => {
+      const { table, listener } = await leaveMidRound(point);
+      await sit(table, OTHER_SEAT);
+
+      table.send(OTHER_SEAT, { type: "bet", amountCents: BET_CENTS });
+      await flushMicrotasks();
+
+      expect(lastEventTypes(listener)).toContain("betPlaced");
+    });
+  });
+
+  it("pays out a player who leaves before the deal lands", async () => {
+    const { table } = await openTable();
+    await betAndDeal(table);
+
+    await leave(table);
+
+    expect((await walletOf(table))?.balanceCents).toBe(
+      STARTING_BALANCE_CENTS - BET_CENTS,
+    );
+  });
+
+  it("finishes a round whose shoe runs out after the player leaves", async () => {
+    const { table, listener } = await openShoeTable(RUN_OUT_PENETRATION);
+    await playStandRounds(table, STAND_ROUNDS);
+    await playRound(table, hits(BUST_HITS));
+    await playRound(table, hits(RUN_OUT_HITS - 1));
+
+    await leave(table);
+
+    expect(
+      lastEventTypes(listener).filter((type) => SHOE_EVENTS.has(type)),
+    ).toEqual([
+      "shuffleNeeded",
+      "shoeShuffled",
+      "roundEnded",
+      "shuffleNeeded",
+      "shoeShuffled",
+    ]);
+  });
+
+  describe("sitting down", () => {
+    it("moves the whole balance to the seat", async () => {
+      const { table, listener } = await openTable();
+      await leave(table);
+
+      await sit(table, OTHER_SEAT);
+
+      expect(lastView(listener)?.seats).toEqual({
+        [OTHER_SEAT]: {
+          balanceCents: STARTING_BALANCE_CENTS,
+          betCents: null,
+          satOut: false,
+        },
+      });
+    });
+
+    it("empties the wallet", async () => {
+      const { table } = await openTable();
+      await leave(table);
+
+      await sit(table, OTHER_SEAT);
+
+      expect((await walletOf(table))?.balanceCents).toBe(0);
+    });
+
+    it("sends the view of the seat they took", async () => {
+      const { table, listener } = await openTable();
+      await leave(table);
+
+      await sit(table, OTHER_SEAT);
+
+      expect(lastView(listener)?.you?.seats.map(({ seat }) => seat)).toEqual([
+        OTHER_SEAT,
+      ]);
+    });
+
+    it("is refused in a second seat", async () => {
+      const { table, listener } = await openTable();
+
+      await sit(table, OTHER_SEAT);
+
+      expect(lastMessage(listener)).toEqual({
+        kind: "rejected",
+        reason: "seatLimit",
+      });
+    });
+
+    it("is refused while broke", async () => {
+      const { table, listener } = await goBroke();
+      await leave(table);
+
+      await sit(table, OTHER_SEAT);
+
+      expect(lastMessage(listener)).toEqual({
+        kind: "rejected",
+        reason: "balanceTooLow",
+      });
+    });
+
+    it("takes a marker's credits along", async () => {
+      const { table, listener } = await goBroke();
+      await leave(table);
+      table.takeMarker();
+      await flushMicrotasks();
+
+      await sit(table, OTHER_SEAT);
+
+      expect(lastView(listener)?.seats[OTHER_SEAT]?.balanceCents).toBe(
+        MARKER_CENTS,
+      );
+    });
+  });
+
   describe("markers", () => {
     it("credits a broke seat with a marker", async () => {
       const { table, listener } = await goBroke();
@@ -436,19 +701,45 @@ describe("createLocalTable", () => {
       table.takeMarker();
       await flushMicrotasks();
 
-      expect(await debtOf(table)).toBe(MARKER_CENTS);
+      expect((await walletOf(table))?.debtCents).toBe(MARKER_CENTS);
     });
 
-    it("tells a debt listener of each marker as it's taken", async () => {
+    it("tells a wallet listener of each marker as it's taken", async () => {
       const { table } = await goBroke();
-      const debt = vi.fn<(debtCents: number) => void>();
-      table.subscribeDebt(debt);
+      const debts: Array<number> = [];
+      table.subscribeWallet(({ debtCents }) => debts.push(debtCents));
       await flushMicrotasks();
 
       table.takeMarker();
       await flushMicrotasks();
 
-      expect(debt.mock.calls).toEqual([[0], [MARKER_CENTS]]);
+      expect(debts).toEqual([0, MARKER_CENTS]);
+    });
+
+    it("lends to a broke player who has left their seat", async () => {
+      const { table } = await goBroke();
+      await leave(table);
+
+      table.takeMarker();
+      await flushMicrotasks();
+
+      expect(await walletOf(table)).toEqual({
+        balanceCents: MARKER_CENTS,
+        debtCents: MARKER_CENTS,
+      });
+    });
+
+    it("lends nothing to a player with no seat who can still bet", async () => {
+      const { table } = await openTable();
+      await leave(table);
+
+      table.takeMarker();
+      await flushMicrotasks();
+
+      expect(await walletOf(table)).toEqual({
+        balanceCents: STARTING_BALANCE_CENTS,
+        debtCents: 0,
+      });
     });
 
     it("sends nothing to a seat that can still bet", async () => {
@@ -467,7 +758,7 @@ describe("createLocalTable", () => {
       table.takeMarker();
       await flushMicrotasks();
 
-      expect(await debtOf(table)).toBe(0);
+      expect((await walletOf(table))?.debtCents).toBe(0);
     });
   });
 });
