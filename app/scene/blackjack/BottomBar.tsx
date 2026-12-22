@@ -22,6 +22,7 @@ import type { BetChips } from "@/scene/blackjack/betChips";
 import { BetControls, OutsideChips } from "@/scene/blackjack/BetControls";
 import { heldChipWindow } from "@/scene/blackjack/chipWindow";
 import type { HeldWindow } from "@/scene/blackjack/chipWindow";
+import { LeaveDialog } from "@/scene/blackjack/LeaveDialog";
 import { MarkerOffer } from "@/scene/blackjack/MarkerOffer";
 import { rejectionText } from "@/scene/blackjack/rejectionText";
 import { LEAVE_KEY, WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
@@ -29,7 +30,9 @@ import { useTableShortcuts } from "@/scene/blackjack/useTableShortcuts";
 import {
   canTakeMarkerAtom,
   displayedViewAtom,
+  handInPlayAtom,
   latestBalanceCentsAtom,
+  leaveAtom,
   legalActionsAtom,
   OPEN_FOR_BETS,
   openSeatsAtom,
@@ -87,6 +90,8 @@ export function BottomBar() {
   const you = useAtomValue(youAtom);
   const actions = useAtomValue(legalActionsAtom) ?? [];
   const sendIntent = useSetAtom(sendIntentAtom);
+  const leave = useSetAtom(leaveAtom);
+  const isHandInPlay = useAtomValue(handInPlayAtom);
   const isRoundOpen = useAtomValue(roundOpenAtom);
   const canTakeMarker = useAtomValue(canTakeMarkerAtom);
   const takeMarker = useSetAtom(takeMarkerAtom);
@@ -240,8 +245,10 @@ export function BottomBar() {
                 aria-keyshortcuts={LEAVE_KEY}
                 disabled={!actions.includes("leave")}
                 onClick={() => {
-                  sendIntent({ type: "leave" });
-                  focusBar();
+                  leave();
+                  if (!isHandInPlay) {
+                    focusBar();
+                  }
                 }}
               >
                 Leave
@@ -260,6 +267,7 @@ export function BottomBar() {
           {controls()}
         </div>
       </section>
+      <LeaveDialog offer={offer} />
     </div>
   );
 }

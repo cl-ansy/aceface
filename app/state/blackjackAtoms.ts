@@ -115,6 +115,33 @@ export const sendIntentAtom = atom(null, (get, set, action: PlayerAction) => {
   get(connectionAtom)?.send(seat, action);
 });
 
+/**
+ * Whether you have a hand in this round that hasn't settled. A departed
+ * seat's hands belong to the player who left it, not to you.
+ */
+export const handInPlayAtom = atom((get) => {
+  const round = get(tableViewAtom)?.round ?? null;
+  const seat = get(youAtom)?.seat;
+  return (
+    round !== null &&
+    seat !== undefined &&
+    !round.departedSeats.includes(seat) &&
+    round.hands.some((hand) => hand.seat === seat && hand.settlement === null)
+  );
+});
+
+/** Whether you're being asked if you want to leave a hand in play. It closes once there's none. */
+export const leaveQuestionAtom = atom(false);
+
+/** Leaves your seat, or asks first while you have a hand in play. */
+export const leaveAtom = atom(null, (get, set) => {
+  if (get(handInPlayAtom)) {
+    set(leaveQuestionAtom, true);
+  } else {
+    set(sendIntentAtom, { type: "leave" });
+  }
+});
+
 /** Sits you down with your whole balance. */
 export const sitAtom = atom(null, (get, set, seat: SeatNumber) => {
   set(rejectionAtom, null);
@@ -238,6 +265,9 @@ export function bindTableConnection(
     const seatBefore = store.get(youAtom)?.seat;
     const handsBefore = store.get(tableViewAtom)?.round?.hands ?? [];
     store.set(tableViewAtom, message.view);
+    if (!store.get(handInPlayAtom)) {
+      store.set(leaveQuestionAtom, false);
+    }
     if (message.kind === "snapshot") {
       leftSeat = null;
     } else if (
