@@ -58,7 +58,7 @@ export type LedgerSitting = {
 
 /** A movement a table has already made and D1 doesn't have yet. */
 export type LedgerEntry = LedgerSitting & {
-  readonly kind: "marker";
+  readonly kind: "marker" | "earlyCashOut" | "cashOut";
   readonly balanceChangeCents: number;
   readonly debtChangeCents: number;
 };
@@ -138,29 +138,35 @@ export function seatMarkerEntry(userId: string, key: string): LedgerEntry {
   };
 }
 
-/** Records movements that have to happen, once each however often they're sent. */
-export async function recordEntries(
+/** Money a table pays a player who left it. */
+export function payoutEntry(
+  sitting: LedgerSitting,
+  kind: "earlyCashOut" | "cashOut",
+  cents: number,
+): LedgerEntry {
+  return { ...sitting, kind, balanceChangeCents: cents, debtChangeCents: 0 };
+}
+
+/** Records a movement that has to happen, once however often it's sent. */
+export function ledgerInsert(
   db: D1Database,
-  entries: ReadonlyArray<LedgerEntry>,
-): Promise<void> {
-  const insert = db.prepare(
-    `INSERT INTO ledger
-       (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-     ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING`,
-  );
-  await db.batch(
-    entries.map((entry) =>
-      insert.bind(
-        entry.userId,
-        entry.tableId,
-        entry.ref,
-        entry.kind,
-        entry.balanceChangeCents,
-        entry.debtChangeCents,
-      ),
-    ),
-  );
+  entry: LedgerEntry,
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO ledger
+         (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+       ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING`,
+    )
+    .bind(
+      entry.userId,
+      entry.tableId,
+      entry.ref,
+      entry.kind,
+      entry.balanceChangeCents,
+      entry.debtChangeCents,
+    );
 }
 
 /** Takes the whole wallet to a table and says how much that was, or null once the sitting is refunded. */

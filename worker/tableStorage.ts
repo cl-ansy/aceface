@@ -1,4 +1,4 @@
-import type { LedgerEntry } from "./money.ts";
+import type { OutboxEntry } from "./outbox.ts";
 import type { Sitting } from "./sittings.ts";
 
 /** A sit whose buy-in may or may not have left the wallet. */
@@ -10,14 +10,16 @@ export type PendingSit<Seat extends number> = {
 
 /** All a table has to remember, in one row, so every change to it is whole or not at all. */
 export type TableRecord<State, Seat extends number> = {
+  /** Tells this table from one of the same name in a preview, which shares its D1 database. */
+  readonly instanceId: string;
   readonly state: State;
   readonly sittings: ReadonlyArray<Sitting<Seat>>;
   readonly pendingSit: PendingSit<Seat> | null;
-  /** Movements D1 doesn't have yet. */
-  readonly outbox: ReadonlyArray<LedgerEntry>;
+  readonly outbox: ReadonlyArray<OutboxEntry>;
 };
 
 type TableRow = {
+  readonly instance_id: string;
   readonly state: string;
   readonly sittings: string;
   readonly pending_sit: string;
@@ -48,13 +50,14 @@ export function readRecord<State, Seat extends number>(
 ): TableRecord<State, Seat> | null {
   const [row] = sql
     .exec<TableRow>(
-      "SELECT state, sittings, pending_sit, outbox FROM table_record",
+      "SELECT instance_id, state, sittings, pending_sit, outbox FROM table_record",
     )
     .toArray();
   if (row === undefined) {
     return null;
   }
   return {
+    instanceId: row.instance_id,
     state: parseStored(row.state),
     sittings: parseStored(row.sittings),
     pendingSit: parseStored(row.pending_sit),
@@ -72,7 +75,7 @@ export function insertRecord<State, Seat extends number>(
        (id, name, instance_id, state, sittings, pending_sit, outbox)
      VALUES (1, ?, ?, ?, ?, ?, ?)`,
     name,
-    crypto.randomUUID(),
+    record.instanceId,
     ...columns(record),
   );
 }

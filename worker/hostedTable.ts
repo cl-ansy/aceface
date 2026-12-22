@@ -14,12 +14,15 @@ import type {
 import {
   buyIn,
   openWallet,
-  recordEntries,
+  payoutEntry,
   refundBuyIn,
   seatMarkerEntry,
 } from "./money.ts";
 import type { LedgerSitting } from "./money.ts";
-import { sittingsAfter } from "./sittings.ts";
+import { sendEntries } from "./outbox.ts";
+import type { OutboxEntry } from "./outbox.ts";
+import { playerInRound, sittingsAfter } from "./sittings.ts";
+import type { Sitting } from "./sittings.ts";
 import { insertRecord, readRecord, updateRecord } from "./tableStorage.ts";
 import type { PendingSit, TableRecord } from "./tableStorage.ts";
 
@@ -77,6 +80,10 @@ type TableConfig<
   readonly rules: State["rules"];
 };
 
+type LogDetails = Readonly<
+  Record<string, string | number | null | undefined | ReadonlyArray<string>>
+>;
+
 const randomInt = createRandomInt((array) => crypto.getRandomValues(array));
 
 function shuffle(cards: ReadonlyArray<CardName>): ReadonlyArray<CardName> {
@@ -109,6 +116,7 @@ export function openHostedTable<
 
   function startRecord(): TableRecord<State, Seat> {
     const started: TableRecord<State, Seat> = {
+      instanceId: crypto.randomUUID(),
       state: game.openTable(rules, Date.now(), shuffle),
       sittings: [],
       pendingSit: null,
@@ -146,9 +154,10 @@ export function openHostedTable<
       : storage.setAlarm(Math.min(...times)));
   }
 
-  /** Runs an intent and tells everyone, or gives the reason it was refused. */
+  /** Runs an intent and tells everyone, or gives the reason it was refused. The user is null for a timer. */
   function run(
     intent: GameIntent<Seat, Action>,
+    userId: string | null,
     changes: Partial<TableRecord<State, Seat>> = {},
   ): Reason | null {
     const result = game.applyIntent(record.state, intent, Date.now(), shuffle);
@@ -159,24 +168,81 @@ export function openHostedTable<
     if (state === record.state) {
       return null;
     }
+    const before = changes.sittings ?? record.sittings;
+    const { sittings, payments } = sittingsAfter(
+      before,
+      events.map(game.walletChange).filter((change) => change !== null),
+      state.round?.departedSeats ?? [],
+    );
     save({
       ...changes,
       state,
-      sittings: sittingsAfter(
-        changes.sittings ?? record.sittings,
-        events.map(game.walletChange).filter((change) => change !== null),
-        state.round?.departedSeats ?? [],
-      ),
+      sittings,
+      outbox: [
+        ...(changes.outbox ?? record.outbox),
+        ...payments.map(({ sitting, kind, cents }) =>
+          payoutEntry(ledgerSitting(sitting), kind, cents),
+        ),
+        ...events.flatMap((event) => roundEntries(event, before)),
+      ],
+    });
+    logInfo("applied", {
+      user: userId,
+      seat: "seat" in intent ? intent.seat : null,
+      action: intent.type,
+      events: events.map(({ type }) => type),
+      firstSeq: events.at(0)?.seq,
+      lastSeq: events.at(-1)?.seq,
     });
     const clientEvents = events.map(game.redactEvent);
-    broadcast((userId) =>
+    broadcast((viewerId) =>
       encode({
         kind: "update",
-        view: game.viewFor(state, seatsOf(userId)),
+        view: game.viewFor(state, seatsOf(viewerId)),
         events: clientEvents,
       }),
     );
     return null;
+  }
+
+  function roundEntries(
+    event: Event,
+    sittings: ReadonlyArray<Sitting<Seat>>,
+  ): ReadonlyArray<OutboxEntry> {
+    const result = game.roundResult(event);
+    if (result === null) {
+      return [];
+    }
+    return [
+      {
+        kind: "round",
+        ref: `${record.instanceId}:${event.seq}`,
+        tableId: name,
+        endedAtSeconds: Math.floor(Date.now() / 1000),
+        summary: result.summary,
+        players: result.seats.map(({ seat, netCents }) => ({
+          seat,
+          userId: playerInRound(sittings, seat),
+          netCents,
+        })),
+      },
+    ];
+  }
+
+  /** One line of JSON. Never pass it a card or the shoe's order. */
+  function logInfo(log: string, details: LogDetails): void {
+    console.info(JSON.stringify({ log, table: name, ...details }));
+  }
+
+  function logError(
+    log: string,
+    error: unknown,
+    details: LogDetails = {},
+  ): void {
+    const cause = error instanceof Error ? error.stack : String(error);
+    console.error(
+      JSON.stringify({ log, table: name, ...details, error: cause }),
+    );
   }
 
   function hostRefusal(userId: string, seat: Seat): HostRefusal | null {
@@ -194,11 +260,21 @@ export function openHostedTable<
     ) {
       return "seatTaken";
     }
-    return record.pendingSit === null ? null : "tableBusy";
+    return record.pendingSit === null && !isOwed(userId) ? null : "tableBusy";
+  }
+
+  /** Whether money from the player's last sitting is still on its way to their wallet. */
+  function isOwed(userId: string): boolean {
+    return record.sittings.some(
+      (sitting) => sitting.userId === userId && sitting.status === "owed",
+    );
   }
 
   /** Why the player isn't sitting, or null once they are. */
   async function sit(userId: string, seat: Seat): Promise<Refusal | null> {
+    if (isOwed(userId)) {
+      await sendOutbox();
+    }
     const refusal = hostRefusal(userId, seat);
     if (refusal !== null) {
       return refusal;
@@ -229,7 +305,7 @@ export function openHostedTable<
     try {
       reason = join(pendingSit, await buyIn(db, ledgerSitting(pendingSit)));
     } catch (error) {
-      console.error(error);
+      logError("sitFailed", error, { user: pendingSit.userId });
     }
     if (record.pendingSit === pendingSit) {
       await refundPendingSit(pendingSit);
@@ -247,20 +323,20 @@ export function openHostedTable<
     // The wallet can have changed since it was read.
     return (
       game.sitRejection(record.state.rules, seatsOf(userId), balanceCents) ??
-      run(
-        { type: "join", seat, balanceCents },
-        {
-          pendingSit: null,
-          sittings: [
-            ...record.sittings,
-            { ref, seat, userId, status: "seated", owedCents: 0 },
-          ],
-        },
-      )
+      run({ type: "join", seat, balanceCents }, userId, {
+        pendingSit: null,
+        sittings: [
+          ...record.sittings,
+          { ref, seat, userId, status: "seated", owedCents: 0 },
+        ],
+      })
     );
   }
 
-  function ledgerSitting({ ref, userId }: PendingSit<Seat>): LedgerSitting {
+  function ledgerSitting({
+    ref,
+    userId,
+  }: Pick<LedgerSitting, "ref" | "userId">): LedgerSitting {
     return { userId, tableId: name, ref };
   }
 
@@ -270,22 +346,33 @@ export function openHostedTable<
       await refundBuyIn(db, ledgerSitting(pendingSit));
       save({ pendingSit: null });
     } catch (error) {
-      console.error(error);
+      logError("refundFailed", error, {
+        user: pendingSit.userId,
+        ref: pendingSit.ref,
+      });
     }
   }
 
-  /** Keeps what D1 didn't take, and the alarm tries again. */
+  /** Keeps what D1 didn't take, and the alarm tries again. A sitting goes once D1 has its `cashOut`. */
   async function sendOutbox(): Promise<void> {
-    const sent = record.outbox;
-    if (sent.length === 0) {
+    if (record.outbox.length === 0) {
       return;
     }
-    try {
-      await recordEntries(db, sent);
-      save({ outbox: record.outbox.filter((entry) => !sent.includes(entry)) });
-    } catch (error) {
-      console.error(error);
+    const { recorded, failures } = await sendEntries(db, record.outbox);
+    for (const { entry, error } of failures) {
+      logError("outboxEntryFailed", error, {
+        user: entry.kind === "round" ? null : entry.userId,
+        ref: entry.ref,
+        kind: entry.kind,
+      });
     }
+    const endedRefs = new Set(
+      recorded.filter(({ kind }) => kind === "cashOut").map(({ ref }) => ref),
+    );
+    save({
+      outbox: record.outbox.filter((entry) => !recorded.includes(entry)),
+      sittings: record.sittings.filter(({ ref }) => !endedRefs.has(ref)),
+    });
   }
 
   function parse(
@@ -309,7 +396,7 @@ export function openHostedTable<
     const { seat } = message;
     if (message.type === "act") {
       return seatsOf(userId).includes(seat)
-        ? run({ ...message.action, seat })
+        ? run({ ...message.action, seat }, userId)
         : "notSeated";
     }
     return sit(userId, seat);
@@ -326,13 +413,16 @@ export function openHostedTable<
       return true;
     }
     try {
-      const reason = run({ type: "timerExpired", deadlineId: deadline.id });
+      const reason = run(
+        { type: "timerExpired", deadlineId: deadline.id },
+        null,
+      );
       if (reason !== null) {
         throw new Error(`The table refused its own timer: ${reason}`);
       }
       return true;
     } catch (error) {
-      console.error(error);
+      logError("timerFailed", error);
       return false;
     }
   }
@@ -352,18 +442,31 @@ export function openHostedTable<
     async receive(userId, text, reply) {
       const message = parse(text);
       if (message === null) {
-        console.info(JSON.stringify({ log: "invalidMessage", table: name }));
+        logInfo("invalidMessage", { user: userId });
         return;
       }
+      const { outbox } = record;
       const reason = await answer(userId, message);
       if (reason !== null) {
+        logInfo("rejected", {
+          user: userId,
+          seat: message.seat,
+          action: message.type === "sit" ? "sit" : message.action.type,
+          reason,
+        });
         reply(encode({ kind: "rejected", reason }));
+      }
+      if (record.outbox.some((entry) => !outbox.includes(entry))) {
+        await sendOutbox();
       }
     },
     async takeMarker(userId, key) {
       if (
         record.outbox.some(
-          (entry) => entry.userId === userId && entry.ref === key,
+          (entry) =>
+            entry.kind === "marker" &&
+            entry.userId === userId &&
+            entry.ref === key,
         )
       ) {
         return { ok: true, applied: false };
@@ -372,14 +475,22 @@ export function openHostedTable<
         game.canTakeMarker(record.state, held),
       );
       if (seat === undefined) {
+        logInfo("rejected", {
+          user: userId,
+          seat: null,
+          action: "credit",
+          reason: "notBroke",
+        });
         return { ok: false, reason: "notBroke" };
       }
       const debt = seatMarkerEntry(userId, key);
       const reason = run(
         { type: "credit", seat, amountCents: debt.debtChangeCents },
+        userId,
         { outbox: [...record.outbox, debt] },
       );
       if (reason !== null) {
+        logError("creditRefused", reason, { user: userId, seat });
         return { ok: false, reason: "notBroke" };
       }
       await sendOutbox();

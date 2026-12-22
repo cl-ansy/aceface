@@ -352,7 +352,11 @@ describe("a table's socket", () => {
 
       await vi.waitFor(() => {
         expect(log).toHaveBeenCalledWith(
-          JSON.stringify({ log: "invalidMessage", table: "main" }),
+          JSON.stringify({
+            log: "invalidMessage",
+            table: "main",
+            user: "someone",
+          }),
         );
       });
     },
