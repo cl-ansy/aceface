@@ -40,6 +40,7 @@ import {
   displayedViewAtom,
   latestBalanceCentsAtom,
   legalActionsAtom,
+  openSeatsAtom,
   placingBetAtom,
   REJECTION_MS,
   rejectionAtom,
@@ -861,6 +862,51 @@ describe("canTakeMarkerAtom", () => {
     timeline.advance(performance.now() + LATER_MS);
 
     expect(store.get(canTakeMarkerAtom)).toBe(false);
+  });
+});
+
+describe("openSeatsAtom", () => {
+  it("offers no seat while you hold one", async () => {
+    const store = await boundStore();
+
+    expect(store.get(openSeatsAtom)).toEqual([]);
+  });
+
+  it("offers none while the hand you left is still landing", async () => {
+    const { store } = await leftMidRound();
+
+    expect(store.get(openSeatsAtom)).toEqual([]);
+  });
+
+  it("offers every empty seat once the hand you left has settled", async () => {
+    const { store, timeline } = await leftMidRound();
+
+    timeline.advance(performance.now() + 2 * LATER_MS);
+
+    expect(store.get(openSeatsAtom)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it("leaves out a seat someone else holds", async () => {
+    const { store, timeline } = await leftMidRound();
+    timeline.advance(performance.now() + 2 * LATER_MS);
+    const other = { balanceCents: 0, betCents: null, satOut: false };
+
+    store.set(
+      tableViewAtom,
+      (view) => view && { ...view, seats: { [OTHER_SEAT]: other } },
+    );
+
+    expect(store.get(openSeatsAtom)).toEqual([1, 2, 3, 4, 6, 7]);
+  });
+
+  it("offers none while you're too broke to sit", async () => {
+    const { store, timeline } = await broke({ landed: true });
+
+    store.set(sendIntentAtom, { type: "leave" });
+    await Promise.resolve();
+    timeline.advance(performance.now() + 2 * LATER_MS);
+
+    expect(store.get(openSeatsAtom)).toEqual([]);
   });
 });
 

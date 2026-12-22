@@ -26,11 +26,12 @@ describe("shortcutAction", () => {
     ["P", "split"],
     ["R", "surrender"],
     ["W", "withdrawBet"],
+    ["L", "leave"],
   ] as const)("sends %s as %s when it's legal", (key, action) => {
     expect(shortcutAction(key, [action])).toEqual({ type: action });
   });
 
-  it.each(["H", "S", "D", "P", "R", "W", "I", "N"])(
+  it.each(["H", "S", "D", "P", "R", "W", "L", "I", "N"])(
     "does nothing for %s when its action isn't legal",
     (key) => {
       const actions: ReadonlyArray<LegalAction> = ["sitOut"];

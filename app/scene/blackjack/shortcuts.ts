@@ -12,6 +12,7 @@ import type { PlayAction } from "@/scene/blackjack/actions/actionSlots";
 export const BET_KEY = "B";
 export const WITHDRAW_KEY = "W";
 export const MARKER_KEY = "M";
+export const LEAVE_KEY = "L";
 export const SHORTCUTS_KEY = "?";
 
 export type Shortcut = {
@@ -30,6 +31,7 @@ export const SHORTCUTS: ReadonlyArray<Shortcut> = [
   { key: BET_KEY, label: "Place the bet" },
   { key: WITHDRAW_KEY, label: "Withdraw the bet" },
   { key: MARKER_KEY, label: "Take a marker" },
+  { key: LEAVE_KEY, label: "Leave your seat" },
   { key: SHORTCUTS_KEY, label: "Show these shortcuts" },
 ];
 
@@ -48,6 +50,9 @@ export function shortcutAction(
   }
   if (key === WITHDRAW_KEY) {
     return actions.includes("withdrawBet") ? { type: "withdrawBet" } : null;
+  }
+  if (key === LEAVE_KEY) {
+    return actions.includes("leave") ? { type: "leave" } : null;
   }
   if (key === OFFER_KEYS.take || key === OFFER_KEYS.decline) {
     const offer = offerFor(actions);

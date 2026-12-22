@@ -40,9 +40,8 @@ const CLEAR_BUTTON = "size-12 shrink-0 rounded-full lg:size-14";
 
 /**
  * The bet's chips the five on show don't hold, largest first, in one row
- * that clips rather than wraps, so it can't grow the panel. It reaches into
- * the panel's padding and fades out there, so a clipped pill shows there's
- * more.
+ * that clips rather than wraps, so it can't grow the panel. It fades out at
+ * its end, so a clipped pill shows there's more.
  */
 export function OutsideChips({
   chips,
@@ -58,7 +57,7 @@ export function OutsideChips({
   return (
     <ul
       aria-label="Also in the bet"
-      className="-mr-3 ml-auto flex min-w-0 gap-1 self-center overflow-hidden
+      className="flex min-w-0 gap-1 self-center overflow-hidden
         mask-[linear-gradient(to_left,transparent,black_0.75rem)] pr-3"
     >
       {outside.map(({ credits, count }) => (

@@ -893,7 +893,7 @@ describe("handAnchors", () => {
     });
 
     const keys = [...handAnchors(view).keys()].filter(
-      (key) => !key.startsWith("amount:"),
+      (key) => key === "dealer" || key.startsWith("hand:"),
     );
 
     expect(keys.toSorted()).toEqual(
@@ -977,6 +977,32 @@ describe("handAnchors", () => {
     expect(handAnchors(over).get("hand:5")).toEqual(
       handAnchors(round).get("hand:5"),
     );
+  });
+
+  it("puts an anchor in each empty seat's box", () => {
+    const view: PublicView = {
+      ...viewWith({}),
+      seats: { 3: { balanceCents: 1000, betCents: null, satOut: false } },
+    };
+
+    const keys = [...handAnchors(view).keys()].filter((key) =>
+      key.startsWith("sit:"),
+    );
+
+    expect(keys).toEqual([
+      "sit:1",
+      "sit:2",
+      "sit:4",
+      "sit:5",
+      "sit:6",
+      "sit:7",
+    ]);
+  });
+
+  it("puts an empty seat's anchor in the middle of its box", () => {
+    const { x, z } = TABLE.bettingBoxes[4]!;
+
+    expect(handAnchors(viewWith({})).get("sit:5")).toMatchObject({ x, z });
   });
 
   it("leaves the dealer out before any card is dealt", () => {

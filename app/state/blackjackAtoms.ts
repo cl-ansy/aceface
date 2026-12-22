@@ -25,6 +25,8 @@ import {
   NO_SEAT_STATS,
   NO_STRATEGY_STATS,
   NO_TABLE_STATS,
+  SEAT_NUMBERS,
+  sitRejection,
 } from "@aceface/engine/blackjack";
 
 import type { TableConnection, Wallet } from "@/connection/TableConnection";
@@ -256,6 +258,7 @@ export function bindTableConnection(
 const NO_CARDS: ReadonlyArray<ClientCard> = Object.freeze([]);
 const NO_ACTIONS: ReadonlyArray<LegalAction> = Object.freeze([]);
 const NO_SEATS: ReadonlyArray<YourSeat> = Object.freeze([]);
+const NO_OPEN_SEATS: ReadonlyArray<SeatNumber> = Object.freeze([]);
 
 /** This round's dealer cards, or the last round's until the next bets lock. */
 export const dealerCardsAtom = atom((get) => {
@@ -361,4 +364,17 @@ export const canTakeMarkerAtom = atom((get) => {
   }
   const wallet = get(walletAtom);
   return wallet !== null && isBroke(wallet.balanceCents, latest.rules);
+});
+
+/** The seats you can sit in now, none until the scene has caught up with the table. */
+export const openSeatsAtom = atom((get) => {
+  const latest = get(tableViewAtom);
+  const wallet = get(walletAtom);
+  if (latest === null || wallet === null || !get(caughtUpAtom)) {
+    return NO_OPEN_SEATS;
+  }
+  const held = get(yourSeatsAtom).map(({ seat }) => seat);
+  return sitRejection(latest.rules, held, wallet.balanceCents) === null
+    ? SEAT_NUMBERS.filter((seat) => latest.seats[seat] === undefined)
+    : NO_OPEN_SEATS;
 });
