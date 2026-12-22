@@ -160,6 +160,9 @@ export function bindTableConnection(
       store.set(walletAtom, store.get(latestWalletAtom));
     }
   };
+  // The seat you left mid-round, until that round is over on screen, so a
+  // screen reader still hears how its hands turn out.
+  let leftSeat: SeatNumber | null = null;
   const stopDisplaying = timeline.subscribe((view, landed) => {
     store.set(displayedViewAtom, view);
     showWalletOnceCaughtUp();
@@ -174,7 +177,12 @@ export function bindTableConnection(
         store.set(seatStatsAtom, (stats) => addSeatRound(stats, summary, seat));
       }
     }
-    const text = seat === undefined ? null : announcement(landed, seat);
+    const heardSeat = leftSeat ?? seat;
+    const text =
+      heardSeat === undefined ? null : announcement(landed, heardSeat);
+    if (view.round === null) {
+      leftSeat = null;
+    }
     if (text !== null) {
       // Counted from the store's last id, so a rebinding never reuses one.
       const id = (store.get(announcementAtom)?.id ?? 0) + 1;
@@ -227,7 +235,18 @@ export function bindTableConnection(
     }
     followOpening(message.view.round?.opensAt ?? 0);
     const shownCents = store.get(balanceCentsAtom);
+    const seatBefore = store.get(youAtom)?.seat;
+    const handsBefore = store.get(tableViewAtom)?.round?.hands ?? [];
     store.set(tableViewAtom, message.view);
+    if (message.kind === "snapshot") {
+      leftSeat = null;
+    } else if (
+      seatBefore !== undefined &&
+      seatBefore !== store.get(youAtom)?.seat &&
+      handsBefore.some((hand) => hand.seat === seatBefore)
+    ) {
+      leftSeat = seatBefore;
+    }
     if (message.view.you === null && shownCents !== null) {
       // What your seat showed stays up until the scene catches up.
       store.set(
@@ -298,10 +317,7 @@ export const legalActionsAtom = atom((get) => {
  * table, as for the actions, so a bet still landing can't be placed again
  * against a balance the scene doesn't show yet.
  */
-export const canBetAtom = atom((get) => {
-  const latest = get(tableViewAtom);
-  return latest !== null && get(displayedViewAtom)?.seq === latest.seq;
-});
+export const canBetAtom = atom((get) => get(caughtUpAtom));
 
 /** The phases in which a seat can bet. */
 export const OPEN_FOR_BETS: ReadonlySet<Phase> = new Set([

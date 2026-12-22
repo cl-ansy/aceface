@@ -865,6 +865,30 @@ describe("canTakeMarkerAtom", () => {
   });
 });
 
+describe("announcing a hand you left", () => {
+  it("says how it turned out", async () => {
+    const { store, timeline } = await leftMidRound();
+
+    timeline.advance(performance.now() + 2 * LATER_MS);
+
+    expect(store.get(announcementAtom)?.text).toContain("You win 10 credits.");
+  });
+
+  it("moves on to your new seat once that round is over", async () => {
+    const { store, timeline } = await leftMidRound();
+    timeline.advance(performance.now() + 2 * LATER_MS);
+    store.set(sitAtom, OTHER_SEAT);
+    await Promise.resolve();
+    timeline.advance(performance.now() + 3 * LATER_MS);
+    store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+    await Promise.resolve();
+
+    timeline.advance(performance.now() + 4 * LATER_MS);
+
+    expect(store.get(announcementAtom)?.text).toContain("You're dealt");
+  });
+});
+
 describe("openSeatsAtom", () => {
   it("offers no seat while you hold one", async () => {
     const store = await boundStore();
