@@ -8,9 +8,9 @@ import type {
   LegalAction,
   Phase,
   ClientCard,
-  RejectReason,
   SeatStats,
   ServerMessage,
+  ServerRejectReason,
   StrategyStats,
   TableStats,
   TableView,
@@ -68,7 +68,10 @@ export const REJECTION_MS = 4000;
  * REJECTION_MS or you act again. A repeat takes the next id, so it's read
  * out again.
  */
-export type Rejection = { readonly id: number; readonly reason: RejectReason };
+export type Rejection = {
+  readonly id: number;
+  readonly reason: ServerRejectReason;
+};
 
 export const rejectionAtom = atom<Rejection | null>(null);
 
@@ -186,7 +189,7 @@ export function bindTableConnection(
     clearTimeout(rejectionTimer);
     store.set(rejectionAtom, null);
   };
-  const showRejection = (reason: RejectReason) => {
+  const showRejection = (reason: ServerRejectReason) => {
     rejectionCount += 1;
     clearTimeout(rejectionTimer);
     store.set(rejectionAtom, { id: rejectionCount, reason });

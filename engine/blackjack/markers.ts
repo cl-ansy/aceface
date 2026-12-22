@@ -16,6 +16,14 @@ export type MarkerTable = {
   >;
 };
 
+/** Whether a balance is under the table's minimum bet, so it can't play. */
+export function isBroke(
+  balanceCents: number,
+  rules: MarkerTable["rules"],
+): boolean {
+  return balanceCents < rules.minBetCents;
+}
+
 /**
  * A seat can take a marker only while broke: between rounds, with no bet in
  * and less than the table's minimum bet. Lending to a player with money left
@@ -27,6 +35,6 @@ export function canTakeMarker(table: MarkerTable, seat: SeatNumber): boolean {
     table.round === null &&
     seatState !== undefined &&
     seatState.betCents === null &&
-    seatState.balanceCents < table.rules.minBetCents
+    isBroke(seatState.balanceCents, table.rules)
   );
 }

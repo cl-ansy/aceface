@@ -1,11 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { canTakeMarker } from "./markers.ts";
+import { canTakeMarker, isBroke } from "./markers.ts";
 import { applied, seatedTable } from "./testing/tables.ts";
 import { viewFor } from "./view.ts";
 
 const MIN_BET_CENTS = 500;
 const rules = { minBetCents: MIN_BET_CENTS };
+
+describe("isBroke", () => {
+  it("is true a cent under the minimum bet", () => {
+    expect(isBroke(MIN_BET_CENTS - 1, rules)).toBe(true);
+  });
+
+  it("is false at the minimum bet", () => {
+    expect(isBroke(MIN_BET_CENTS, rules)).toBe(false);
+  });
+});
 
 describe("canTakeMarker", () => {
   it("lets a seat under the minimum bet take one", () => {
