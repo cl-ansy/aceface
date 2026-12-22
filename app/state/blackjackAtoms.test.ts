@@ -7,10 +7,13 @@ import {
   NO_SEAT_STATS,
   NO_TABLE_STATS,
   publicView,
+  viewFor,
 } from "@aceface/engine/blackjack";
+import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 import type {
   Hand,
   RoundSummary,
+  TableIntent,
   ClientEvent,
   TableView,
 } from "@aceface/engine/blackjack";
@@ -37,14 +40,19 @@ import {
   canTakeMarkerAtom,
   dealerCardsAtom,
   debtCentsAtom,
+  handInPlayAtom,
+  leaveAtom,
+  leaveQuestionAtom,
   displayedViewAtom,
   latestBalanceCentsAtom,
   legalActionsAtom,
+  openSeatsAtom,
   placingBetAtom,
   REJECTION_MS,
   rejectionAtom,
   seatStatsAtom,
   sendIntentAtom,
+  sitAtom,
   tableStatsAtom,
   takeMarkerAtom,
   tableViewAtom,
@@ -54,6 +62,7 @@ import {
 } from "@/state/blackjackAtoms";
 
 const BET_CENTS = 1000;
+const OTHER_SEAT = 5;
 // You get 10-6 against the dealer's 7 up: no natural, so the round waits on you.
 const DEALING_SHOE: Hand = ["ST", "D7", "H6", "C8"];
 
@@ -111,10 +120,11 @@ async function boundStore() {
 
 function stubConnection(): TableConnection {
   return {
+    sit: vi.fn(),
     send: vi.fn(),
     subscribe: () => () => undefined,
     takeMarker: vi.fn(),
-    subscribeDebt: () => () => undefined,
+    subscribeWallet: () => () => undefined,
     close: vi.fn(),
   };
 }
@@ -126,14 +136,37 @@ describe("bindTableConnection", () => {
     expect(store.get(tableViewAtom)).toEqual(await firstSnapshot());
   });
 
-  it("forwards intents from sendIntentAtom to the connection", () => {
+  it("forwards intents from sendIntentAtom to the connection for your seat", async () => {
+    const store = createStore();
+    const connection = stubConnection();
+    bindTableConnection(store, connection, quietTimeline());
+    store.set(tableViewAtom, await firstSnapshot());
+
+    store.set(sendIntentAtom, { type: "hit" });
+
+    expect(connection.send).toHaveBeenCalledWith(LOCAL_SEAT, { type: "hit" });
+  });
+
+  it("sends no intent while you hold no seat", async () => {
+    const store = createStore();
+    const connection = stubConnection();
+    bindTableConnection(store, connection, quietTimeline());
+    const view = await firstSnapshot();
+    store.set(tableViewAtom, view && { ...view, you: null });
+
+    store.set(sendIntentAtom, { type: "hit" });
+
+    expect(connection.send).not.toHaveBeenCalled();
+  });
+
+  it("forwards sitAtom to the connection", () => {
     const store = createStore();
     const connection = stubConnection();
     bindTableConnection(store, connection, quietTimeline());
 
-    store.set(sendIntentAtom, { type: "hit" });
+    store.set(sitAtom, OTHER_SEAT);
 
-    expect(connection.send).toHaveBeenCalledWith({ type: "hit" });
+    expect(connection.sit).toHaveBeenCalledWith(OTHER_SEAT);
   });
 
   it("forwards takeMarkerAtom to the connection", () => {
@@ -747,6 +780,69 @@ async function withMarkerTaken() {
   return { store, timeline };
 }
 
+/** You leave on 16 against the dealer's 7 and 8, who draws a 9 and busts. */
+async function leftMidRound() {
+  const store = createStore();
+  const table = createLocalTable({
+    shuffle: stackedShuffle([...DEALING_SHOE, "H9"]),
+  });
+  const timeline = quietTimeline();
+  bindTableConnection(store, table, timeline);
+  await Promise.resolve();
+  store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+  await Promise.resolve();
+  vi.advanceTimersByTime(LATER_MS);
+  timeline.advance(performance.now() + LATER_MS);
+  store.set(sendIntentAtom, { type: "leave" });
+  await Promise.resolve();
+  return { store, timeline };
+}
+
+describe("your balance as you leave and sit", () => {
+  it("holds what your seat showed until the hand you left settles", async () => {
+    const { store } = await leftMidRound();
+
+    expect(store.get(balanceCentsAtom)).toBe(
+      STARTING_BALANCE_CENTS - BET_CENTS,
+    );
+  });
+
+  it("shows the wallet once the hand you left has settled", async () => {
+    const { store, timeline } = await leftMidRound();
+
+    timeline.advance(performance.now() + 2 * LATER_MS);
+
+    expect(store.get(balanceCentsAtom)).toBe(
+      STARTING_BALANCE_CENTS + BET_CENTS,
+    );
+  });
+
+  it("stays the same while you sit down", async () => {
+    const { store, timeline } = await leftMidRound();
+    timeline.advance(performance.now() + 2 * LATER_MS);
+
+    store.set(sitAtom, OTHER_SEAT);
+    await Promise.resolve();
+
+    expect(store.get(balanceCentsAtom)).toBe(
+      STARTING_BALANCE_CENTS + BET_CENTS,
+    );
+  });
+
+  it("shows your new seat's once you've landed in it", async () => {
+    const { store, timeline } = await leftMidRound();
+    timeline.advance(performance.now() + 2 * LATER_MS);
+    store.set(sitAtom, OTHER_SEAT);
+    await Promise.resolve();
+
+    timeline.advance(performance.now() + 3 * LATER_MS);
+
+    expect(store.get(balanceCentsAtom)).toBe(
+      STARTING_BALANCE_CENTS + BET_CENTS,
+    );
+  });
+});
+
 describe("canTakeMarkerAtom", () => {
   it("is false while you can still bet", async () => {
     const store = await boundStore();
@@ -770,6 +866,204 @@ describe("canTakeMarkerAtom", () => {
     const { store, timeline } = await withMarkerTaken();
 
     timeline.advance(performance.now() + LATER_MS);
+
+    expect(store.get(canTakeMarkerAtom)).toBe(false);
+  });
+});
+
+// Seat 3 gets 10-9 and seat 5 gets 10-8, against the dealer's 7 or ace.
+const SEVEN_UP: Hand = ["ST", "HT", "D7", "S9", "H8", "CT"];
+const ACE_UP: Hand = ["ST", "HT", "DA", "S9", "H8", "C7"];
+
+/** Whether seat 3 has a hand in play after these intents. */
+function isInPlay(shoeTop: Hand, intents: ReadonlyArray<TableIntent>): boolean {
+  let state = seatedTable([3, 5], { shoeTop });
+  for (const intent of intents) {
+    state = applied(state, intent).state;
+  }
+  const store = createStore();
+  store.set(tableViewAtom, viewFor(state, [3]));
+  return store.get(handInPlayAtom);
+}
+
+const YOUR_BET = { type: "bet", seat: 3, amountCents: BET_CENTS } as const;
+const THEIR_BET = { type: "bet", seat: 5, amountCents: BET_CENTS } as const;
+
+describe("handInPlayAtom", () => {
+  it("is false for a bet placed before the lock", () => {
+    expect(isInPlay(SEVEN_UP, [YOUR_BET])).toBe(false);
+  });
+
+  it("is true on your turn", () => {
+    expect(isInPlay(SEVEN_UP, [YOUR_BET, THEIR_BET])).toBe(true);
+  });
+
+  it("is true while another seat acts after you", () => {
+    expect(
+      isInPlay(SEVEN_UP, [YOUR_BET, THEIR_BET, { type: "stand", seat: 3 }]),
+    ).toBe(true);
+  });
+
+  it("is true while insurance is open", () => {
+    expect(isInPlay(ACE_UP, [YOUR_BET, THEIR_BET])).toBe(true);
+  });
+
+  it("is false in a round you didn't bet on", () => {
+    expect(isInPlay(SEVEN_UP, [THEIR_BET, { type: "sitOut", seat: 3 }])).toBe(
+      false,
+    );
+  });
+
+  it("is false for the hand of the player who had your seat before you", () => {
+    expect(
+      isInPlay(SEVEN_UP, [
+        YOUR_BET,
+        THEIR_BET,
+        { type: "leave", seat: 3 },
+        { type: "join", seat: 3, balanceCents: STARTING_BALANCE_CENTS },
+      ]),
+    ).toBe(false);
+  });
+});
+
+/** You have asked to leave on your turn, with the scene caught up. */
+async function askedToLeave() {
+  const { store, timeline } = await dealing();
+  vi.advanceTimersByTime(LATER_MS);
+  timeline.advance(performance.now() + LATER_MS);
+  store.set(leaveAtom);
+  await Promise.resolve();
+  return { store };
+}
+
+describe("leaveAtom", () => {
+  it("leaves at once with no hand in play", async () => {
+    const store = await boundStore();
+
+    store.set(leaveAtom);
+    await Promise.resolve();
+
+    expect(store.get(yourSeatAtom)).toBeNull();
+  });
+
+  it("asks first with a hand in play", async () => {
+    const { store } = await askedToLeave();
+
+    expect(store.get(leaveQuestionAtom)).toBe(true);
+  });
+
+  it("keeps your seat while it asks", async () => {
+    const { store } = await askedToLeave();
+
+    expect(store.get(yourSeatAtom)).toBe(LOCAL_SEAT);
+  });
+
+  it("stops asking once the hand settles", async () => {
+    const { store } = await askedToLeave();
+
+    store.set(sendIntentAtom, { type: "stand" });
+    await Promise.resolve();
+
+    expect(store.get(leaveQuestionAtom)).toBe(false);
+  });
+});
+
+describe("announcing a hand you left", () => {
+  it("says how it turned out", async () => {
+    const { store, timeline } = await leftMidRound();
+
+    timeline.advance(performance.now() + 2 * LATER_MS);
+
+    expect(store.get(announcementAtom)?.text).toContain("You win 10 credits.");
+  });
+
+  it("moves on to your new seat once that round is over", async () => {
+    const { store, timeline } = await leftMidRound();
+    timeline.advance(performance.now() + 2 * LATER_MS);
+    store.set(sitAtom, OTHER_SEAT);
+    await Promise.resolve();
+    timeline.advance(performance.now() + 3 * LATER_MS);
+    store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+    await Promise.resolve();
+
+    timeline.advance(performance.now() + 4 * LATER_MS);
+
+    expect(store.get(announcementAtom)?.text).toContain("You're dealt");
+  });
+});
+
+describe("openSeatsAtom", () => {
+  it("offers no seat while you hold one", async () => {
+    const store = await boundStore();
+
+    expect(store.get(openSeatsAtom)).toEqual([]);
+  });
+
+  it("offers none while the hand you left is still landing", async () => {
+    const { store } = await leftMidRound();
+
+    expect(store.get(openSeatsAtom)).toEqual([]);
+  });
+
+  it("offers every empty seat once the hand you left has settled", async () => {
+    const { store, timeline } = await leftMidRound();
+
+    timeline.advance(performance.now() + 2 * LATER_MS);
+
+    expect(store.get(openSeatsAtom)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it("leaves out a seat someone else holds", async () => {
+    const { store, timeline } = await leftMidRound();
+    timeline.advance(performance.now() + 2 * LATER_MS);
+    const other = { balanceCents: 0, betCents: null, satOut: false };
+
+    store.set(
+      tableViewAtom,
+      (view) => view && { ...view, seats: { [OTHER_SEAT]: other } },
+    );
+
+    expect(store.get(openSeatsAtom)).toEqual([1, 2, 3, 4, 6, 7]);
+  });
+
+  it("offers none while you're too broke to sit", async () => {
+    const { store, timeline } = await broke({ landed: true });
+
+    store.set(sendIntentAtom, { type: "leave" });
+    await Promise.resolve();
+    timeline.advance(performance.now() + 2 * LATER_MS);
+
+    expect(store.get(openSeatsAtom)).toEqual([]);
+  });
+});
+
+describe("canTakeMarkerAtom once you've left your seat", () => {
+  it("is true while you're broke", async () => {
+    const { store, timeline } = await broke({ landed: true });
+
+    store.set(sendIntentAtom, { type: "leave" });
+    await Promise.resolve();
+    timeline.advance(performance.now() + 2 * LATER_MS);
+
+    expect(store.get(canTakeMarkerAtom)).toBe(true);
+  });
+
+  it("is false while you can still bet", async () => {
+    const { store, timeline } = await leftMidRound();
+
+    timeline.advance(performance.now() + 2 * LATER_MS);
+
+    expect(store.get(canTakeMarkerAtom)).toBe(false);
+  });
+
+  it("is false once the marker is in your wallet", async () => {
+    const { store, timeline } = await broke({ landed: true });
+    store.set(sendIntentAtom, { type: "leave" });
+    await Promise.resolve();
+    timeline.advance(performance.now() + 2 * LATER_MS);
+
+    store.set(takeMarkerAtom);
+    await Promise.resolve();
 
     expect(store.get(canTakeMarkerAtom)).toBe(false);
   });

@@ -6,22 +6,25 @@ import { MARKER_CENTS, publicView, viewFor } from "@aceface/engine/blackjack";
 import type { TableView } from "@aceface/engine/blackjack";
 import { seatedTable } from "@aceface/engine/blackjack/testing";
 
+import type { Wallet } from "@/connection/TableConnection";
 import TableCorner from "@/scene/blackjack/TableCorner";
 import {
-  debtCentsAtom,
   displayedViewAtom,
   tableViewAtom,
+  walletAtom,
 } from "@/state/blackjackAtoms";
 
 const SEAT = 3;
 const SEATED_VIEW = viewFor(seatedTable([SEAT]), [SEAT]);
+const UNSEATED_VIEW = viewFor(seatedTable([]), []);
+const EMPTY_WALLET: Wallet = { balanceCents: 0, debtCents: 0 };
 
-/** The corner for this view, the scene caught up with the table, owing this much. */
-function corner(view: TableView | null, debtCents: number): string {
+/** The corner for this view and wallet, the scene caught up with the table. */
+function corner(view: TableView | null, wallet: Wallet | null): string {
   const store = createStore();
   store.set(tableViewAtom, view);
   store.set(displayedViewAtom, view && publicView(view));
-  store.set(debtCentsAtom, debtCents);
+  store.set(walletAtom, wallet);
   return renderToStaticMarkup(
     <Provider store={store}>
       <TableCorner />
@@ -31,24 +34,32 @@ function corner(view: TableView | null, debtCents: number): string {
 
 describe("TableCorner", () => {
   it("shows the balance while you're seated", () => {
-    expect(corner(SEATED_VIEW, 0)).toContain("Balance");
+    expect(corner(SEATED_VIEW, EMPTY_WALLET)).toContain("Balance");
+  });
+
+  it("shows the wallet's balance while you're not seated", () => {
+    expect(
+      corner(UNSEATED_VIEW, { ...EMPTY_WALLET, balanceCents: MARKER_CENTS }),
+    ).toContain("1,000");
   });
 
   it("names the currency beside the balance for a screen reader", () => {
-    expect(corner(SEATED_VIEW, 0)).toMatch(
+    expect(corner(SEATED_VIEW, EMPTY_WALLET)).toMatch(
       /1,000<\/span><span class="sr-only">credits</,
     );
   });
 
   it("hides the debt while you owe nothing", () => {
-    expect(corner(SEATED_VIEW, 0)).not.toContain("Debt");
+    expect(corner(SEATED_VIEW, EMPTY_WALLET)).not.toContain("Debt");
   });
 
   it("renders nothing with no balance or debt to show", () => {
-    expect(corner(null, 0)).toBe("");
+    expect(corner(null, null)).toBe("");
   });
 
   it("shows the debt once you owe a marker", () => {
-    expect(corner(SEATED_VIEW, MARKER_CENTS)).toContain("Debt");
+    expect(
+      corner(SEATED_VIEW, { ...EMPTY_WALLET, debtCents: MARKER_CENTS }),
+    ).toContain("Debt");
   });
 });

@@ -5,6 +5,7 @@ import type {
   StrategyStats,
   TableStats,
 } from "@aceface/engine/blackjack";
+import { NO_SEAT_STATS, NO_STRATEGY_STATS } from "@aceface/engine/blackjack";
 
 import { statsSummary } from "@/scene/blackjack/statsText";
 
@@ -32,9 +33,12 @@ const TABLE_STATS: TableStats = {
 
 describe("statsSummary", () => {
   it("shows every stat with its value", () => {
-    const rows = statsSummary(SEAT_STATS, STRATEGY_STATS, TABLE_STATS).flatMap(
-      (group) => group.rows.map(({ label, value }) => [label, value]),
-    );
+    const rows = statsSummary(
+      true,
+      SEAT_STATS,
+      STRATEGY_STATS,
+      TABLE_STATS,
+    ).flatMap((group) => group.rows.map(({ label, value }) => [label, value]));
 
     expect(rows).toEqual([
       ["Rounds played", "1,200"],
@@ -59,6 +63,7 @@ describe("statsSummary", () => {
 
   it("leaves the percentage out before your first decision", () => {
     const rows = statsSummary(
+      true,
       SEAT_STATS,
       { decisions: 0, best: 0 },
       TABLE_STATS,
@@ -67,11 +72,44 @@ describe("statsSummary", () => {
     expect(rows.find(({ label }) => label === "Best plays")?.value).toBe("0");
   });
 
-  it("shows a spectator only the table's stats", () => {
-    const titles = statsSummary(null, STRATEGY_STATS, TABLE_STATS).map(
-      ({ title }) => title,
+  const YOUR_TITLES = ["Your hands", "Your bets", "Basic strategy"];
+
+  it("shows only the table's stats to a spectator with none", () => {
+    const groups = statsSummary(
+      false,
+      NO_SEAT_STATS,
+      NO_STRATEGY_STATS,
+      TABLE_STATS,
     );
 
-    expect(titles).toEqual(["The table"]);
+    expect(groups.map(({ title }) => title)).toEqual(["The table"]);
+  });
+
+  it("keeps your rounds once you've left your seat", () => {
+    const groups = statsSummary(
+      false,
+      SEAT_STATS,
+      NO_STRATEGY_STATS,
+      TABLE_STATS,
+    );
+
+    expect(groups.map(({ title }) => title)).toEqual([
+      ...YOUR_TITLES,
+      "The table",
+    ]);
+  });
+
+  it("keeps your decisions once you've left before a round counted", () => {
+    const groups = statsSummary(
+      false,
+      NO_SEAT_STATS,
+      STRATEGY_STATS,
+      TABLE_STATS,
+    );
+
+    expect(groups.map(({ title }) => title)).toEqual([
+      ...YOUR_TITLES,
+      "The table",
+    ]);
   });
 });
