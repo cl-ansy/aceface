@@ -290,7 +290,7 @@ The calculator is a lookup table in the page's own script, so the numbers are re
 
 - Each cell ranks every move by its expected value, and the pick is the first one legal at the time. A double you can't afford, or can't make on three cards, falls through to a hit or a stand. A pair that can't split plays as its total.
 - The odds are for a full shoe of the table's deck count with the hand and the up card taken out, given that the dealer has no blackjack (section 6). A card drawn later isn't taken out for the draws after it, since exact odds take too long to work out in a browser.
-- Checked against Wizard of Odds' charts ([1 deck][woo-1-deck], [2 decks][woo-2-decks], [4 to 8 decks][woo-4-decks]), with and without double after split, it matches every cell at 4 and 6 decks. It differs in a few near ties at 1, 2 and 8 decks, which `strategy.test.ts` lists. The largest costs about 0.7% of a bet.
+- Checked against Wizard of Odds' charts ([1 deck][woo-1-deck], [2 decks][woo-2-decks], [4 to 8 decks][woo-4-decks]), with and without double after split, it matches every cell at 4 and 6 decks. It differs in a few close cells at 1, 2 and 8 decks, which `strategy.test.ts` lists. By these odds the two plays in each are within 0.7% of a bet, or 1.6% for the one that only differs without double after split.
 - An infinite deck would be simpler, but it hits soft 13 against a 5 and soft 15 against a 4 at the default table, where the 6-deck chart doubles both ([infinite deck][woo-infinite]).
 - Insurance and even money are always declined ("Never take insurance or 'even money'", [1 deck][woo-1-deck]).
 

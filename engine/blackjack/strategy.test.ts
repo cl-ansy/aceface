@@ -289,7 +289,7 @@ type PublishedCase = {
   readonly decks: TableRules["deckCount"];
   readonly soft17: "stands" | "hits";
   readonly published: PublishedChart;
-  /** Near ties, where leaving drawn cards in the shoe tips the pick. */
+  /** Close cells, where leaving drawn cards in the shoe tips the pick. */
   readonly differs: ReadonlyArray<string>;
   readonly differsWithoutDoubleAfterSplit: ReadonlyArray<string>;
 };

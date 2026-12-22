@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { useSetAtom } from "jotai";
+import { useAtom, useSetAtom } from "jotai";
 import { LuMenu } from "react-icons/lu";
 
 import { Button } from "@/components/ui/Button";
@@ -7,11 +7,14 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/Menu";
 import { devPanelOpenAtom } from "@/dev/devPanelAtom";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 import type { RulesTab } from "@/state/rulesDialogAtom";
+import { cheatSheetOpenAtom, hintsOnAtom } from "@/state/strategyAtoms";
 
-/** The rules dialog's tabs and the dev panel, behind one button in the bottom-left corner. */
+/** The rules dialog's tabs, basic strategy's hints and cheat sheet, and the dev panel, behind one button in the bottom-left corner. */
 export default function TableMenu() {
   const setRulesTab = useSetAtom(rulesDialogAtom);
   const setDevPanelOpen = useSetAtom(devPanelOpenAtom);
+  const [hintsOn, setHintsOn] = useAtom(hintsOnAtom);
+  const [cheatSheetOpen, setCheatSheetOpen] = useAtom(cheatSheetOpenAtom);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const pickedTabRef = useRef<RulesTab | null>(null);
 
@@ -53,6 +56,12 @@ export default function TableMenu() {
         <MenuItem onSelect={() => pickTab("rules")}>Rules</MenuItem>
         <MenuItem onSelect={() => pickTab("shortcuts")}>Shortcuts</MenuItem>
         <MenuItem onSelect={() => pickTab("stats")}>Stats</MenuItem>
+        <MenuItem onSelect={() => setHintsOn(!hintsOn)}>
+          {hintsOn ? "Hide hints" : "Show hints"}
+        </MenuItem>
+        <MenuItem onSelect={() => setCheatSheetOpen(!cheatSheetOpen)}>
+          {cheatSheetOpen ? "Hide cheat sheet" : "Show cheat sheet"}
+        </MenuItem>
         <MenuItem onSelect={() => setDevPanelOpen(true)}>Dev</MenuItem>
       </MenuContent>
     </Menu>

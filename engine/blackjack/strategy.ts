@@ -181,7 +181,7 @@ function dealerFinishes(
  * What each move is expected to win on these two cards, in bets. Cards come
  * from the unseen cards of a full shoe, and a drawn card isn't taken out for
  * the draws after it: exact odds take too long to work out in a browser, and
- * would change a handful of near ties.
+ * would change a handful of close cells.
  */
 function moveValues(
   cards: TwoCards,
