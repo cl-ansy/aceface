@@ -20,7 +20,10 @@ import {
   LOCAL_SEAT,
   STARTING_BALANCE_CENTS,
 } from "@/connection/LocalTable";
-import type { TableConnection } from "@/connection/TableConnection";
+import type {
+  TableConnection,
+  TableListener,
+} from "@/connection/TableConnection";
 import { keptChips } from "@/scene/blackjack/betChips";
 import { heldChipWindow } from "@/scene/blackjack/chipWindow";
 import type { BetChips } from "@/scene/blackjack/betChips";
@@ -225,6 +228,36 @@ describe("rejectionAtom", () => {
     vi.advanceTimersByTime(REJECTION_MS - 1);
 
     expect(store.get(rejectionAtom)).not.toBeNull();
+  });
+
+  it("clears as soon as you act again", async () => {
+    const { store } = await refusedStand();
+
+    store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+
+    expect(store.get(rejectionAtom)).toBeNull();
+  });
+
+  it("stays through an update you didn't cause", async () => {
+    const view = await firstSnapshot();
+    if (view === null) {
+      throw new Error("The table sent no snapshot");
+    }
+    const store = createStore();
+    const listeners: Array<TableListener> = [];
+    const connection: TableConnection = {
+      ...stubConnection(),
+      subscribe(listener) {
+        listeners.push(listener);
+        return () => undefined;
+      },
+    };
+    bindTableConnection(store, connection, quietTimeline());
+    listeners[0]?.({ kind: "rejected", reason: "notYourTurn" });
+
+    listeners[0]?.({ kind: "update", view, events: [] });
+
+    expect(store.get(rejectionAtom)?.reason).toBe("notYourTurn");
   });
 
   it("goes with the connection it came from", async () => {

@@ -58,8 +58,8 @@ export const REJECTION_MS = 4000;
 
 /**
  * Why the table last refused your action, null once it's been up for
- * REJECTION_MS. A repeat of the one still up takes the next id, so it's
- * read out again.
+ * REJECTION_MS or you act again. A repeat takes the next id, so it's read
+ * out again.
  */
 export type Rejection = { readonly id: number; readonly reason: RejectReason };
 
@@ -94,6 +94,7 @@ export const sendIntentAtom = atom(null, (get, set, action: PlayerAction) => {
       set(pendingDecisionAtom, { action, seat, stats });
     }
   }
+  set(rejectionAtom, null);
   get(connectionAtom)?.send(action);
 });
 
@@ -171,15 +172,16 @@ export function bindTableConnection(
     }
     store.set(pendingDecisionAtom, null);
   };
+  let rejectionCount = 0;
   let rejectionTimer: ReturnType<typeof setTimeout> | undefined;
   const clearRejection = () => {
     clearTimeout(rejectionTimer);
     store.set(rejectionAtom, null);
   };
   const showRejection = (reason: RejectReason) => {
-    const id = (store.get(rejectionAtom)?.id ?? 0) + 1;
+    rejectionCount += 1;
     clearTimeout(rejectionTimer);
-    store.set(rejectionAtom, { id, reason });
+    store.set(rejectionAtom, { id: rejectionCount, reason });
     rejectionTimer = setTimeout(clearRejection, REJECTION_MS);
   };
   const unsubscribe = connection.subscribe((message) => {
