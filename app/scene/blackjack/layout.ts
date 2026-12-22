@@ -97,7 +97,8 @@ export const FACE_DOWN_BOW = 0.25;
 export const FACE_DOWN_REST_Y =
   TABLE.feltY + (CARD_THICKNESS + FACE_DOWN_BOW * CARD_BOW) / 2 + CARD_GAP;
 
-const CHIP_REST_Y = TABLE.feltY + FELT_CLEARANCE;
+/** The base of a chip lying on the felt. */
+export const CHIP_REST_Y = TABLE.feltY + FELT_CLEARANCE;
 /** A hand's bet sits nearer the player than its cards, a gap clear of them. */
 const BET_LOCAL_Z = CARD_LENGTH / 2 + CHIP_DIAMETER / 2 + CHIP_GAP;
 /** A doubled hand's second stack, beside its first on the right. */

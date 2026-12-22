@@ -1,12 +1,9 @@
-import { Matrix4, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import glbDataUrl from "/public/assets/models/Blackjack.glb?inline";
-import { cardShadowMatrix } from "@/scene/blackjack/cardShadow";
+import { TABLE } from "@/lib/table";
 import { CHIP_DIAMETER, CHIP_THICKNESS } from "@/scene/blackjack/chips";
-import { CARD_REST_Y } from "@/scene/blackjack/layout";
-import { FACE_UP_ROLL, LEVEL_PITCH, NO_JITTER } from "@/scene/blackjack/pose";
 import { CARD_SIDES } from "@/scene/common/meshes/cardGeometry";
 import {
   CARD_BOW,
@@ -14,6 +11,7 @@ import {
   CARD_THICKNESS,
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
+import { FELT_SHADOW_LIFT } from "@/scene/common/meshes/feltShadow";
 import {
   CARD_MESH,
   CHIP_MESH,
@@ -162,22 +160,8 @@ describe("Blackjack.glb", () => {
     expect(meshNodes.toSorted()).toEqual([...TABLE_MODEL_MESHES].toSorted());
   });
 
-  it("has its felt under a resting card's shadow", () => {
-    const shadow = cardShadowMatrix(
-      {
-        x: 0,
-        y: CARD_REST_Y,
-        z: 0,
-        yaw: 0,
-        roll: FACE_UP_ROLL,
-        pitch: LEVEL_PITCH,
-      },
-      NO_JITTER,
-      new Matrix4(),
-      new Matrix4(),
-    );
-
-    expect(new Vector3().setFromMatrixPosition(shadow).y).toBeGreaterThan(
+  it("has its felt under the pieces' shadows", () => {
+    expect(TABLE.feltY + FELT_SHADOW_LIFT).toBeGreaterThan(
       meshTop(readGltfJson(glbDataUrl), "TableFelt"),
     );
   });

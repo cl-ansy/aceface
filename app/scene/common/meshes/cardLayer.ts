@@ -3,21 +3,22 @@ import {
   DynamicDrawUsage,
   InstancedBufferAttribute,
   InstancedMesh,
-  Matrix4,
   Mesh,
-  MeshBasicMaterial,
   MeshStandardMaterial,
 } from "three";
 
 import { BACK_LAYER, CARD_CAPACITY } from "@/scene/common/meshes/cards";
+import type { FeltShadows } from "@/scene/common/meshes/feltShadow";
+import {
+  createFeltShadows,
+  disposeFeltShadows,
+} from "@/scene/common/meshes/feltShadow";
 import { patchArrayMapShader } from "@/scene/common/shaders/arrayMap";
 import type { Foil } from "@/scene/common/shaders/foil";
 import { patchFoilShader } from "@/scene/common/shaders/foil";
 import type { ShaderSource } from "@/scene/common/shaders/shaderSource";
-import { replaceChunk } from "@/scene/common/shaders/shaderSource";
 
 export const CARD_LAYER_ATTRIBUTE = "cardLayer";
-export const CARD_SHADOW_STRENGTH_ATTRIBUTE = "cardShadowStrength";
 
 export const CARD_ROUGHNESS = 0.55;
 const CARD_EDGE_COLOR = "#dcdad4";
@@ -51,15 +52,12 @@ const PROGRAM_KEYS: Readonly<Record<CardSide, string>> = {
 
 /**
  * What the card layer's frame writes: a matrix and a texture layer per slot,
- * and the slot's shadow on the felt with how dark it is.
+ * and the slot's shadow on the felt.
  */
 export type CardInstances = {
   readonly mesh: InstancedMesh;
   readonly layers: InstancedBufferAttribute;
-  readonly shadows: InstancedMesh;
-  readonly shadowStrengths: InstancedBufferAttribute;
-  /** The shadow node's transform, which holds meshopt's dequantization. */
-  readonly shadowNodeMatrix: Matrix4;
+  readonly shadows: FeltShadows;
 };
 
 /**
@@ -93,89 +91,6 @@ export function createCardSideMaterial(
   };
   material.customProgramCacheKey = () => PROGRAM_KEYS[side];
   return material;
-}
-
-/** Fades each instance's shadow by its strength. */
-export function patchCardShadowShader(shader: ShaderSource): void {
-  shader.vertexShader = replaceChunk(
-    shader.vertexShader,
-    "common",
-    `#include <common>
-attribute float ${CARD_SHADOW_STRENGTH_ATTRIBUTE};
-varying float vCardShadowStrength;`,
-  );
-  shader.vertexShader = replaceChunk(
-    shader.vertexShader,
-    "begin_vertex",
-    `#include <begin_vertex>
-vCardShadowStrength = ${CARD_SHADOW_STRENGTH_ATTRIBUTE};`,
-  );
-  shader.fragmentShader = replaceChunk(
-    shader.fragmentShader,
-    "common",
-    `#include <common>
-varying float vCardShadowStrength;`,
-  );
-  shader.fragmentShader = replaceChunk(
-    shader.fragmentShader,
-    "map_fragment",
-    `#include <map_fragment>
-diffuseColor.a *= vCardShadowStrength;`,
-  );
-}
-
-function isStandardMaterial(
-  material: Material,
-): material is MeshStandardMaterial {
-  return (
-    "isMeshStandardMaterial" in material &&
-    material.isMeshStandardMaterial === true
-  );
-}
-
-/** The shadow model's decal, unlit. It lies a lift over the felt, never offset, which would draw it over a bowed card's ends. */
-function createCardShadowMaterial(shadow: Mesh): MeshBasicMaterial {
-  const source = Array.isArray(shadow.material)
-    ? shadow.material[0]
-    : shadow.material;
-  const map =
-    source !== undefined && isStandardMaterial(source) ? source.map : null;
-  if (map === null) {
-    throw new Error("The card shadow model has no shadow texture");
-  }
-  const material = new MeshBasicMaterial({
-    map,
-    transparent: true,
-    depthWrite: false,
-  });
-  material.onBeforeCompile = patchCardShadowShader;
-  material.customProgramCacheKey = () => "card-shadow";
-  return material;
-}
-
-function createCardShadows(
-  shadow: Mesh,
-): Pick<CardInstances, "shadows" | "shadowStrengths" | "shadowNodeMatrix"> {
-  const geometry = shadow.geometry.clone();
-  const shadowStrengths = new InstancedBufferAttribute(
-    new Float32Array(CARD_CAPACITY),
-    1,
-  ).setUsage(DynamicDrawUsage);
-  geometry.setAttribute(CARD_SHADOW_STRENGTH_ATTRIBUTE, shadowStrengths);
-  const shadows = new InstancedMesh(
-    geometry,
-    createCardShadowMaterial(shadow),
-    CARD_CAPACITY,
-  );
-  shadows.instanceMatrix.setUsage(DynamicDrawUsage);
-  shadows.count = 0;
-  shadows.frustumCulled = false;
-  const shadowNodeMatrix = new Matrix4().compose(
-    shadow.position,
-    shadow.quaternion,
-    shadow.scale,
-  );
-  return { shadows, shadowStrengths, shadowNodeMatrix };
 }
 
 /** setMorphAt reads an instance's influences off a mesh's. */
@@ -228,23 +143,26 @@ export function createCardInstances(
   // nowhere, centred on the origin. Cards would then vanish whenever the
   // origin is out of view, such as zoomed in on a seat.
   mesh.frustumCulled = false;
-  return { mesh, layers, ...createCardShadows(shadow) };
+  return {
+    mesh,
+    layers,
+    shadows: createFeltShadows(shadow, CARD_CAPACITY),
+  };
 }
 
 export function disposeCardInstances({ mesh, shadows }: CardInstances): void {
-  for (const each of [mesh, shadows]) {
-    each.geometry.dispose();
-    const materials = Array.isArray(each.material)
-      ? each.material
-      : [each.material];
-    for (const material of materials) {
-      material.dispose();
-    }
-    // InstancedMesh.dispose drops the cards' bows, which a remount reusing
-    // these instances, as StrictMode's does, still draws with. Their data
-    // stays and uploads again, as the instance matrices' does.
-    const bows = each.morphTexture;
-    each.dispose();
-    each.morphTexture = bows;
+  mesh.geometry.dispose();
+  const materials = Array.isArray(mesh.material)
+    ? mesh.material
+    : [mesh.material];
+  for (const material of materials) {
+    material.dispose();
   }
+  // InstancedMesh.dispose drops the cards' bows, which a remount reusing
+  // these instances, as StrictMode's does, still draws with. Their data
+  // stays and uploads again, as the instance matrices' does.
+  const bows = mesh.morphTexture;
+  mesh.dispose();
+  mesh.morphTexture = bows;
+  disposeFeltShadows(shadows);
 }

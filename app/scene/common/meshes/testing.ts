@@ -45,8 +45,8 @@ export function cardModelStandIn(): Group {
   return card;
 }
 
-/** A stand-in for the card shadow's node: a plane with a texture. For tests. */
-export function cardShadowStandIn(): Mesh {
+/** A stand-in for a card's or chip's shadow node: a plane with a texture. For tests. */
+export function shadowStandIn(): Mesh {
   return new Mesh(
     new PlaneGeometry(CARD_WIDTH, CARD_LENGTH),
     new MeshStandardMaterial({ map: new Texture() }),
