@@ -150,6 +150,16 @@ describe("createCardInstances", () => {
     expect(mesh.count).toBe(0);
   });
 
+  it("takes the shadows of the chips beside it", () => {
+    const { mesh } = createCardInstances(
+      cardTexture(),
+      cardGeometry(cardModelStandIn()),
+      shadowStandIn(),
+    );
+
+    expect(mesh.receiveShadow).toBe(true);
+  });
+
   it("orders its materials face, back, edge", () => {
     const { mesh } = createCardInstances(
       cardTexture(),

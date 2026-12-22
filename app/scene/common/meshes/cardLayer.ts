@@ -132,6 +132,7 @@ export function createCardInstances(
   ];
   const mesh = new InstancedMesh(geometry, materials, CARD_CAPACITY);
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+  mesh.receiveShadow = true;
   // setMorphAt makes the instances' morph texture as long as the mesh's
   // count, so every instance gets its bow before the count drops.
   for (let slot = 0; slot < CARD_CAPACITY; slot++) {
