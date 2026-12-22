@@ -11,6 +11,7 @@ import {
 
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import {
+  CHIP_FOIL,
   CHIP_LAYER_ATTRIBUTE,
   createChipInstances,
   createChipMaterial,
@@ -46,6 +47,18 @@ describe("patchChipShader", () => {
     expect(shader.vertexShader).toContain(
       `vArrayMapLayer = ${CHIP_LAYER_ATTRIBUTE};`,
     );
+  });
+
+  it("prints the mark in the chip's foil", () => {
+    const shader = {
+      vertexShader: ShaderLib.standard.vertexShader,
+      fragmentShader: ShaderLib.standard.fragmentShader,
+      uniforms: {},
+    };
+
+    patchChipShader(shader, chipTexture());
+
+    expect(shader.fragmentShader).toContain(CHIP_FOIL.mask);
   });
 });
 
