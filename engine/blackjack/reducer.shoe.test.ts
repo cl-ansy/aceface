@@ -7,7 +7,7 @@ import { actingHand } from "./play.ts";
 import { reduce } from "./reducer.ts";
 import { SEAT_NUMBERS } from "./rules.ts";
 import type { Hand, TableState } from "./state.ts";
-import { runScenario } from "./testing/scenarioRunner.ts";
+import { openTime, runScenario } from "./testing/scenarioRunner.ts";
 import { loadScenarios } from "./testing/scenarios.ts";
 import { applied, seatedTable } from "./testing/tables.ts";
 
@@ -252,7 +252,7 @@ describe("a first round that uses every card", () => {
     const events: Array<TableEvent> = [];
     const requests: Array<Hand> = [];
     const send = (intent: TableIntent): boolean => {
-      const result = reduce(state, intent, 0);
+      const result = reduce(state, intent, openTime(state));
       if (result.kind === "rejected") {
         return false;
       }

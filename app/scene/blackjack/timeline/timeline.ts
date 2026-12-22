@@ -137,6 +137,7 @@ const PIECES: ReadonlyArray<Piece> = ["card", "chip"];
 
 /** Event types that follow one another a stagger apart instead of waiting for the one before to end. */
 const STAGGERS: Partial<Record<ClientEvent["type"], number>> = {
+  betPlaced: 0,
   cardDealt: DEAL_STAGGER_MS,
   handSettled: SETTLE_STAGGER_MS,
 };
@@ -407,6 +408,17 @@ export function createTimeline({
     }
   }
 
+  /** When the bet a seat is changing has landed, so the new one's chips don't show in the box first. */
+  function ownBetEnd(event: ClientEvent): number | undefined {
+    return event.type === "betPlaced"
+      ? queue.findLast(
+          (queued) =>
+            queued.event.type === "betPlaced" &&
+            queued.event.seat === event.seat,
+        )?.end
+      : undefined;
+  }
+
   function startOf(event: ClientEvent, now: number): number {
     if (lastScheduled === null) {
       return now;
@@ -416,7 +428,7 @@ export function createTimeline({
       stagger !== undefined && lastScheduled.type === event.type
         ? lastScheduled.start + stagger
         : lastScheduled.end;
-    return Math.max(now, after);
+    return Math.max(now, after, ownBetEnd(event) ?? now);
   }
 
   function schedule(event: ClientEvent, view: PublicView, now: number): void {

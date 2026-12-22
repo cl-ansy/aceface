@@ -45,10 +45,13 @@ export type RoundView = {
   readonly hands: ReadonlyArray<HandView>;
   readonly insurance: ReadonlyArray<InsuranceOffer>;
   readonly departedSeats: ReadonlyArray<SeatNumber>;
+  /** By the host's clock. The round's actions are refused until then. */
+  readonly opensAt: number | null;
 };
 
 export type YouView = {
   readonly seat: SeatNumber;
+  /** What you can do, once the round's `opensAt` has passed. */
   readonly actions: ReadonlyArray<LegalAction>;
 };
 
@@ -102,6 +105,7 @@ function roundView(round: Round): RoundView {
     })),
     insurance: round.insurance,
     departedSeats: round.departedSeats,
+    opensAt: round.opensAt,
   };
 }
 

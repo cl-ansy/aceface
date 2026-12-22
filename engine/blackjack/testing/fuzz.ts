@@ -369,9 +369,10 @@ function deadlineViolation(state: TableState): string | null {
 function legalActionViolations(state: TableState, now: number): Array<string> {
   return SEAT_NUMBERS.flatMap((seat) => {
     const legal = legalActions(state, seat);
+    const openNow = Math.max(now, state.round?.opensAt ?? now);
     return ACTION_TYPES.flatMap((type) => {
       const accepted =
-        reduce(state, actionFor(type, seat, true), now).kind === "applied";
+        reduce(state, actionFor(type, seat, true), openNow).kind === "applied";
       return accepted === legal.includes(type)
         ? []
         : [`seat ${seat} ${type}: reduce ${accepted ? "accepts" : "refuses"}`];
