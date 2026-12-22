@@ -12,7 +12,7 @@ import { tableViewAtom } from "@/state/blackjackAtoms";
 const SEAT = 3;
 
 it("names the dialog's trigger by the table rules and the dealer rule", () => {
-  const view = viewFor(seatedTable([SEAT]), SEAT);
+  const view = viewFor(seatedTable([SEAT]), [SEAT]);
   const store = createStore();
   store.set(tableViewAtom, view);
 

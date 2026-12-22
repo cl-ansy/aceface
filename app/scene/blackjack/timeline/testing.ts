@@ -47,7 +47,7 @@ export function messageTable(
   table: { rules?: Partial<TableRules>; balanceCents?: number } = {},
 ) {
   let state: TableState = seatedTable(seats, { ...table, shoeTop });
-  const viewer = seats[0] ?? "spectator";
+  const viewer = seats.slice(0, 1);
   return {
     snapshot(): TableMessage {
       return { kind: "snapshot", view: viewFor(state, viewer) };

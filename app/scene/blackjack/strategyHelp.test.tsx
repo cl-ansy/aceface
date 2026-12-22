@@ -30,7 +30,7 @@ function markup(
     seat: SEAT,
     amountCents: BET_CENTS,
   });
-  const view = viewFor(state, SEAT);
+  const view = viewFor(state, [SEAT]);
   const store = createStore();
   store.set(tableViewAtom, view);
   store.set(displayedViewAtom, publicView(view));

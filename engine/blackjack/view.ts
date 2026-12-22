@@ -20,7 +20,8 @@ export const HIDDEN_CARD = "hidden";
 
 export type ClientCard = CardName | typeof HIDDEN_CARD;
 
-export type Viewer = SeatNumber | "spectator";
+/** The seats a viewer holds. With none, they see what a spectator sees. */
+export type Viewer = ReadonlyArray<SeatNumber> | "spectator";
 
 export type SeatView = {
   readonly balanceCents: number;
@@ -49,10 +50,15 @@ export type RoundView = {
   readonly opensAt: number | null;
 };
 
-export type YouView = {
+export type YourSeat = {
   readonly seat: SeatNumber;
   /** What you can do, once the round's `opensAt` has passed. */
   readonly actions: ReadonlyArray<LegalAction>;
+};
+
+export type YouView = {
+  /** Each seat you hold, in seat order. Never empty. */
+  readonly seats: ReadonlyArray<YourSeat>;
 };
 
 export type TableView = {
@@ -68,7 +74,7 @@ export type TableView = {
     readonly remaining: number;
     readonly cutCardReached: boolean;
   };
-  /** Null for a spectator. */
+  /** Null while you hold no seat. */
   readonly you: YouView | null;
 };
 
@@ -124,6 +130,18 @@ function seatsView(state: TableState): TableView["seats"] {
   return seats;
 }
 
+function youView(state: TableState, viewer: Viewer): YouView | null {
+  if (viewer === "spectator" || viewer.length === 0) {
+    return null;
+  }
+  return {
+    seats: SEAT_NUMBERS.filter((seat) => viewer.includes(seat)).map((seat) => ({
+      seat,
+      actions: legalActions(state, seat),
+    })),
+  };
+}
+
 /** What one viewer sees: never the hole card before its reveal, nor the shoe's order. */
 export function viewFor(state: TableState, viewer: Viewer): TableView {
   return {
@@ -137,10 +155,7 @@ export function viewFor(state: TableState, viewer: Viewer): TableView {
       remaining: state.shoe.cards.length - state.shoe.dealt,
       cutCardReached: state.shoe.cutCardReached,
     },
-    you:
-      viewer === "spectator"
-        ? null
-        : { seat: viewer, actions: legalActions(state, viewer) },
+    you: youView(state, viewer),
   };
 }
 

@@ -169,11 +169,11 @@ A casino rules page assumes people sitting at a table. Most of what follows is a
 - A table has 7 seats, one per betting box on the felt (section 12). Seat 1 is first base, at the dealer's left (section 4).
 - Cards go out and players act in seat order, from the dealer's left clockwise ([NJ 2.6(e)][nj-2.6]; [PA 633a.7(f), (i)][pa-7]; [MA 6(d), (e)][ma]). A seat with no bet is skipped.
 - Within a seat, split hands play in the order they were made, each to completion before the next ([NJ 2.11(b)][nj-2.11]; [PA 633a.11(b)][pa-11]; [MA 11(b)][ma]). A hand made by a split, or a resplit, goes right after the hand it came from **(house decision)**.
-- A player bets on one box. NJ and MA allow more only when the casino permits ([NJ 2.14][nj-2.14]; [MA 14][ma]), and PA leaves the number to the casino ([PA 633a.6(f)][pa-6]). Whether one user may hold two seats, or play from two tabs, is a phase 7 decision.
+- A player bets on one box. NJ and MA allow more only when the casino permits ([NJ 2.14][nj-2.14]; [MA 14][ma]), and PA leaves the number to the casino ([PA 633a.6(f)][pa-6]). A player holds one seat at a table (`MAX_SEATS_PER_PLAYER` in `engine/blackjack/host.ts`), which the host checks, since the reducer doesn't know who holds a seat **(house decision)**.
 
 ### Joining, sitting out and leaving
 
-- A player may sit down at any time. They can bet in the betting window that's open, or the next one to open, and nobody is dealt into a round already in progress **(house decision)**.
+- A player may sit down at any time in any empty seat. Their whole balance goes to the seat with them, with no amount to pick, and it comes back to them when they leave, so they only ever have one balance. A player with less than the table's minimum bet can't sit until they take a marker. Once seated, they can bet in the betting window that's open, or the next one to open, and nobody is dealt into a round already in progress **(house decision)**.
 - In the betting window a seated player bets, changes their bet, withdraws it, or sits out the round. Sitting out withdraws any bet. Bets lock when the window closes, matching the rule that no wager is made, increased or withdrawn once the first card is dealt ([NJ 2.3(c)][nj-2.3]; [MA 3(c)][ma]).
 - A seated player who places no bet in 3 betting windows in a row loses the seat when the third window closes. Sitting out counts as no bet **(house decision)**.
 - A player who leaves before bets lock takes their bet back and frees the seat. A player who leaves after bets lock keeps the round in play: their hands stand when their turn comes, any open insurance or even money offer is declined, and the result settles to their wallet. None of that waits for a timer, since the player is gone. The seat frees as they leave **(house decision)**.
@@ -200,12 +200,12 @@ Each window has a timer, and a timer that runs out picks the action that never c
 
 A marker is the house's loan to a player who's run out, so going broke never ends play **(house decision)**.
 
-- A player can take a marker only while broke: seated, between rounds, with no bet in and less than the table's minimum bet. Lending to a player with money left would let them bet bigger on credit.
+- A player can take a marker only while broke: with less than the table's minimum bet, no bet in and no hand still to settle. At a seat that's between rounds. A player who isn't seated can take one too, since they'd be too broke to sit. Lending to a player with money left would let them bet bigger on credit.
 - Each marker is 1,000 credits (`MARKER_CENTS` in `engine/blackjack/markers.ts`), and a player can take one each time they go broke, with no cap.
 - What a player owes is their debt, a number of its own. A marker raises the debt and the balance by the same amount, and the balance never goes below zero.
 - A marker doesn't start a new run, since taking one means the run you're in has hit bottom.
 - The debt is paid back by hand, any part of it, from the wallet while the player isn't seated. Winnings never go to it on their own, and taking another marker never clears it.
-- At the table a marker is a host `credit` to the seat between rounds, which emits `seatCredited`. Online the marker goes to the wallet, and a buy-in credits the seat. The local table has no wallet, so it credits the seat itself and keeps the debt in memory, and a refresh clears both, as it does the balance.
+- At the table a marker is a host `credit` to the seat between rounds, which emits `seatCredited`. A player who isn't seated gets it in their wallet, and takes it with them when they sit. The local table keeps the wallet and the debt in memory, and a refresh starts both again.
 - Bankruptcy, which clears the debt once a day while broke, needs a wallet that lasts, so it comes with the online wallets.
 
 ### Chips
@@ -237,6 +237,11 @@ An intent the reducer can't apply is refused with a reason and changes nothing *
 - `notAllowed`: the table's rules forbid it, such as surrender after a hit, doubling on 18 under `nineToEleven`, a fourth split hand when the table allows three, or withdrawing a bet that wasn't placed.
 - `insufficientBalance`.
 - `betOutOfRange`: under the minimum, over the table's maximum if it has one, or not whole credits.
+
+The host refuses some sits before the reducer sees them, for what only it knows. The reasons, in `engine/blackjack/host.ts`:
+
+- `seatLimit`: the player already holds as many seats as they can.
+- `balanceTooLow`: the player has less than the table's minimum bet.
 
 ### Hidden information
 

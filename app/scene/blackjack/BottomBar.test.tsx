@@ -27,7 +27,7 @@ function barWith(
   balanceCents: number,
   rejection: Rejection | null = null,
 ): string {
-  const view = viewFor(seatedTable([SEAT], { balanceCents }), SEAT);
+  const view = viewFor(seatedTable([SEAT], { balanceCents }), [SEAT]);
   const store = createStore();
   store.set(tableViewAtom, view);
   store.set(displayedViewAtom, publicView(view));
@@ -60,7 +60,7 @@ function barOnYourTurn({ isRoundOpen }: { isRoundOpen: boolean }): string {
     seat: SEAT,
     amountCents: BET_CENTS,
   });
-  const view = viewFor(state, SEAT);
+  const view = viewFor(state, [SEAT]);
   const store = createStore();
   store.set(tableViewAtom, view);
   store.set(displayedViewAtom, publicView(view));

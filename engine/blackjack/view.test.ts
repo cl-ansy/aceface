@@ -138,7 +138,7 @@ describe("viewFor", () => {
   it("carries the state's seq", () => {
     const state = onPairTurn();
 
-    expect(viewFor(state, 1).seq).toBe(state.seq);
+    expect(viewFor(state, [1]).seq).toBe(state.seq);
   });
 
   it("carries seq 0 on a table with no events", () => {
@@ -153,8 +153,35 @@ describe("viewFor", () => {
     expect(view.you).toBeNull();
   });
 
+  it("gives a viewer with no seats what a spectator sees", () => {
+    const state = onPairTurn();
+
+    expect(viewFor(state, [])).toEqual(viewFor(state, "spectator"));
+  });
+
+  it("lists a viewer's seats in seat order", () => {
+    const view = viewFor(seatedTable([2, 5]), [5, 2]);
+
+    expect(view.you?.seats.map(({ seat }) => seat)).toEqual([2, 5]);
+  });
+
+  it("gives each of a viewer's seats its own actions", () => {
+    const state = applied(seatedTable([2, 5]), {
+      type: "bet",
+      seat: 2,
+      amountCents: BET_CENTS,
+    }).state;
+
+    const view = viewFor(state, [2, 5]);
+
+    expect(view.you?.seats).toEqual([
+      { seat: 2, actions: ["withdrawBet", "sitOut", "leave"] },
+      { seat: 5, actions: ["sitOut", "leave"] },
+    ]);
+  });
+
   it("hides the hole card while it's face down", () => {
-    const view = viewFor(onPairTurn(), 1);
+    const view = viewFor(onPairTurn(), [1]);
 
     expect(view.round?.dealer).toEqual(["H7", HIDDEN_CARD]);
   });
@@ -165,13 +192,13 @@ describe("viewFor", () => {
       ? { ...state, round: { ...state.round, holeCardRevealed: true } }
       : state;
 
-    const view = viewFor(revealed, 1);
+    const view = viewFor(revealed, [1]);
 
     expect(view.round?.dealer).toEqual(["H7", "D9"]);
   });
 
   it("counts the cards left in the shoe", () => {
-    const view = viewFor(onPairTurn(), 1);
+    const view = viewFor(onPairTurn(), [1]);
 
     expect(view.shoe.remaining).toBe(DECK.length * SIX_DECKS - 4);
   });
@@ -214,8 +241,10 @@ describe("the view's actions", () => {
   ];
 
   it.each(states)("match what the reducer accepts on %s", (_, state) => {
-    const view = viewFor(state, 1);
+    const view = viewFor(state, [1]);
 
-    expect(view.you?.actions).toEqual(acceptedActions(state, 1));
+    expect(view.you?.seats).toEqual([
+      { seat: 1, actions: acceptedActions(state, 1) },
+    ]);
   });
 });
