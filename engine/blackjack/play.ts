@@ -1,8 +1,15 @@
 import { emit } from "./draft.ts";
-import type { Context, DraftHand } from "./draft.ts";
-import { BLACKJACK_TOTAL, cardValue, handValue, isAce } from "./hand.ts";
+import type { Context, DraftHand, DraftRound } from "./draft.ts";
+import {
+  BLACKJACK_TOTAL,
+  cardValue,
+  handValue,
+  isAce,
+  isTenValue,
+} from "./hand.ts";
 import type { RejectReason } from "./intents.ts";
 import { declineOnLeave } from "./insurance.ts";
+import { windowStart } from "./opening.ts";
 import { roundSeatRejection } from "./rejections.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
 import { drawCard } from "./shoe.ts";
@@ -32,13 +39,18 @@ function finishHand(
   });
 }
 
-function startTurn(context: Context, hand: DraftHand): void {
-  const { state, now } = context;
-  const deadlineAt = now + state.rules.turnTimeoutMs;
+function startTurn(context: Context, round: DraftRound, hand: DraftHand): void {
+  const { state } = context;
+  const upcard = round.dealer[0];
+  const { opensAt, startsAt } = windowStart(context, round, {
+    peeks: upcard !== undefined && isTenValue(upcard),
+  });
+  const deadlineAt = startsAt + state.rules.turnTimeoutMs;
   const seq = emit(context, {
     type: "turnStarted",
     seat: hand.seat,
     hand: hand.id,
+    opensAt,
     deadlineAt,
   });
   state.nextDeadline = { id: seq, timer: "turn", at: deadlineAt };
@@ -116,7 +128,7 @@ export function playStep(context: Context): boolean {
   ) {
     finishHand(context, hand, "stood");
   } else {
-    startTurn(context, hand);
+    startTurn(context, round, hand);
     return false;
   }
   return true;

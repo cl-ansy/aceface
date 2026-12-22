@@ -5,7 +5,7 @@ import { createTableRules } from "../rules.ts";
 import type { SeatNumber, TableRules } from "../rules.ts";
 import { createTable } from "../state.ts";
 import type { Hand, TableState } from "../state.ts";
-import { deepFreeze, orderFromTop } from "./scenarioRunner.ts";
+import { deepFreeze, openTime, orderFromTop } from "./scenarioRunner.ts";
 
 export const START_BALANCE_CENTS = 100_000;
 
@@ -14,8 +14,15 @@ export type Step = {
   readonly events: ReadonlyArray<TableEvent>;
 };
 
-/** Applies the intent and fails the test if the reducer refuses it. */
-export function applied(state: TableState, intent: TableIntent, now = 0): Step {
+/**
+ * Applies the intent and fails the test if the reducer refuses it. By
+ * default it comes once the deal has landed.
+ */
+export function applied(
+  state: TableState,
+  intent: TableIntent,
+  now = openTime(state),
+): Step {
   const result = reduce(deepFreeze(state), intent, now);
   if (result.kind === "rejected") {
     throw new Error(`${intent.type} refused: ${result.reason}`);

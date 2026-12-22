@@ -267,6 +267,7 @@ function viewWith(round: Partial<RoundView>): PublicView {
       hands: [],
       insurance: [],
       departedSeats: [],
+      opensAt: null,
       ...round,
     },
     lastRound: null,

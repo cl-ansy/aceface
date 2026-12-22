@@ -145,6 +145,7 @@ function lockBets(view: DraftView): void {
     hands,
     insurance: [],
     departedSeats: [],
+    opensAt: null,
   };
   view.phase = "dealing";
 }
@@ -326,6 +327,7 @@ function apply(view: DraftView, event: ClientEvent): void {
       return;
     case "insuranceOffered":
       offerInsurance(view, event.offers);
+      roundOf(view).opensAt = event.opensAt;
       return;
     case "insuranceClosed":
       closeInsurance(view, event.taken);
@@ -338,6 +340,7 @@ function apply(view: DraftView, event: ClientEvent): void {
       return;
     case "turnStarted":
       handOf(view, event.hand).status = "acting";
+      roundOf(view).opensAt = event.opensAt;
       return;
     case "handSplit":
       split(view, event);
