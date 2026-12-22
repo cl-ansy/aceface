@@ -8,7 +8,9 @@ import type {
   LegalAction,
   Phase,
   ClientCard,
+  RejectReason,
   SeatStats,
+  ServerMessage,
   StrategyStats,
   TableStats,
   TableView,
@@ -23,10 +25,7 @@ import {
   NO_TABLE_STATS,
 } from "@aceface/engine/blackjack";
 
-import type {
-  TableConnection,
-  TableMessage,
-} from "@/connection/TableConnection";
+import type { TableConnection } from "@/connection/TableConnection";
 import { announcement } from "@/scene/blackjack/announce";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 import { wasAccepted } from "@/state/decisionAnswer";
@@ -60,6 +59,18 @@ export type Announcement = { readonly id: number; readonly text: string };
 
 export const announcementAtom = atom<Announcement | null>(null);
 
+/** How long the bottom bar says why the table refused an action. */
+export const REJECTION_MS = 4000;
+
+/**
+ * Why the table last refused your action, null once it's been up for
+ * REJECTION_MS or you act again. A repeat takes the next id, so it's read
+ * out again.
+ */
+export type Rejection = { readonly id: number; readonly reason: RejectReason };
+
+export const rejectionAtom = atom<Rejection | null>(null);
+
 const connectionAtom = atom<TableConnection | null>(null);
 
 /** What plays the table's events in the scene. Set once, by bindTableConnection. */
@@ -89,6 +100,7 @@ export const sendIntentAtom = atom(null, (get, set, action: PlayerAction) => {
       set(pendingDecisionAtom, { action, seat, stats });
     }
   }
+  set(rejectionAtom, null);
   get(connectionAtom)?.send(action);
 });
 
@@ -149,7 +161,7 @@ export function bindTableConnection(
       store.set(announcementAtom, { id, text });
     }
   });
-  const settleDecision = (message: TableMessage) => {
+  const settleDecision = (message: ServerMessage) => {
     const pending = store.get(pendingDecisionAtom);
     if (pending === null) {
       return;
@@ -166,6 +178,18 @@ export function bindTableConnection(
     }
     store.set(pendingDecisionAtom, null);
   };
+  let rejectionCount = 0;
+  let rejectionTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearRejection = () => {
+    clearTimeout(rejectionTimer);
+    store.set(rejectionAtom, null);
+  };
+  const showRejection = (reason: RejectReason) => {
+    rejectionCount += 1;
+    clearTimeout(rejectionTimer);
+    store.set(rejectionAtom, { id: rejectionCount, reason });
+    rejectionTimer = setTimeout(clearRejection, REJECTION_MS);
+  };
   let openingTimer: ReturnType<typeof setTimeout> | undefined;
   const followOpening = (opensAt: number) => {
     clearTimeout(openingTimer);
@@ -177,6 +201,10 @@ export function bindTableConnection(
   };
   const unsubscribe = connection.subscribe((message) => {
     settleDecision(message);
+    if (message.kind === "rejected") {
+      showRejection(message.reason);
+      return;
+    }
     followOpening(message.view.round?.opensAt ?? 0);
     store.set(tableViewAtom, message.view);
     timeline.receive(message, performance.now());
@@ -191,6 +219,7 @@ export function bindTableConnection(
     unsubscribeDebt();
     clearTimeout(openingTimer);
     stopDisplaying();
+    clearRejection();
     store.set(connectionAtom, null);
     store.set(timelineAtom, null);
   };

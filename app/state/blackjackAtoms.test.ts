@@ -41,6 +41,8 @@ import {
   latestBalanceCentsAtom,
   legalActionsAtom,
   placingBetAtom,
+  REJECTION_MS,
+  rejectionAtom,
   seatStatsAtom,
   sendIntentAtom,
   tableStatsAtom,
@@ -88,7 +90,9 @@ const LAST_ROUND: RoundSummary = {
 async function firstSnapshot(): Promise<TableView | null> {
   let view: TableView | null = null;
   createLocalTable().subscribe((message) => {
-    view = message.view;
+    if (message.kind === "snapshot") {
+      view = message.view;
+    }
   });
   await Promise.resolve();
   return view;
@@ -148,7 +152,7 @@ describe("bindTableConnection", () => {
     expect(store.get(debtCentsAtom)).toBe(0);
   });
 
-  it("hands every message to the timeline", async () => {
+  it("hands the snapshot to the timeline", async () => {
     const timeline = quietTimeline();
     bindTableConnection(createStore(), createLocalTable(), timeline);
     await Promise.resolve();
@@ -164,6 +168,116 @@ describe("bindTableConnection", () => {
     bindTableConnection(store, createLocalTable(), timeline);
 
     expect(store.get(timelineAtom)).toBe(timeline);
+  });
+});
+
+/** A bound store whose table has refused a stand, as no round is on. */
+async function refusedStand() {
+  const store = createStore();
+  const timeline = quietTimeline();
+  const receive = vi.spyOn(timeline, "receive");
+  const unbind = bindTableConnection(store, createLocalTable(), timeline);
+  await Promise.resolve();
+  const viewBefore = store.get(tableViewAtom);
+  receive.mockClear();
+  const stand = async () => {
+    store.set(sendIntentAtom, { type: "stand" });
+    await Promise.resolve();
+  };
+  await stand();
+  return { store, receive, unbind, viewBefore, stand };
+}
+
+describe("rejectionAtom", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("holds the reason the table gave", async () => {
+    const { store } = await refusedStand();
+
+    expect(store.get(rejectionAtom)?.reason).toBe("wrongPhase");
+  });
+
+  it("clears after a few seconds", async () => {
+    const { store } = await refusedStand();
+
+    vi.advanceTimersByTime(REJECTION_MS);
+
+    expect(store.get(rejectionAtom)).toBeNull();
+  });
+
+  it("gives a repeated reason its own id", async () => {
+    const { store, stand } = await refusedStand();
+    const first = store.get(rejectionAtom);
+
+    await stand();
+
+    expect(store.get(rejectionAtom)?.id).not.toBe(first?.id);
+  });
+
+  it("stays its full time after a second refusal", async () => {
+    const { store, stand } = await refusedStand();
+    vi.advanceTimersByTime(REJECTION_MS - 1);
+
+    await stand();
+    vi.advanceTimersByTime(REJECTION_MS - 1);
+
+    expect(store.get(rejectionAtom)).not.toBeNull();
+  });
+
+  it("clears as soon as you act again", async () => {
+    const { store } = await refusedStand();
+
+    store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+
+    expect(store.get(rejectionAtom)).toBeNull();
+  });
+
+  it("stays through an update you didn't cause", async () => {
+    const view = await firstSnapshot();
+    if (view === null) {
+      throw new Error("The table sent no snapshot");
+    }
+    const store = createStore();
+    const listeners: Array<TableListener> = [];
+    const connection: TableConnection = {
+      ...stubConnection(),
+      subscribe(listener) {
+        listeners.push(listener);
+        return () => undefined;
+      },
+    };
+    bindTableConnection(store, connection, quietTimeline());
+    listeners[0]?.({ kind: "rejected", reason: "notYourTurn" });
+
+    listeners[0]?.({ kind: "update", view, events: [] });
+
+    expect(store.get(rejectionAtom)?.reason).toBe("notYourTurn");
+  });
+
+  it("goes with the connection it came from", async () => {
+    const { store, unbind } = await refusedStand();
+
+    unbind();
+
+    expect(store.get(rejectionAtom)).toBeNull();
+  });
+
+  it("never reaches the timeline", async () => {
+    const { receive } = await refusedStand();
+
+    expect(receive).not.toHaveBeenCalled();
+  });
+
+  it("leaves the table's view as it was", async () => {
+    const { store, viewBefore } = await refusedStand();
+
+    expect(store.get(tableViewAtom)).toBe(viewBefore);
   });
 });
 

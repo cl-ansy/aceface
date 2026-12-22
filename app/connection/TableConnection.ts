@@ -1,14 +1,13 @@
 import type {
   PlayerAction,
-  ClientEvent,
+  ServerMessage,
   TableView,
 } from "@aceface/engine/blackjack";
 
-export type TableMessage =
-  | { kind: "snapshot"; view: TableView }
-  | { kind: "update"; view: TableView; events: ReadonlyArray<ClientEvent> };
+/** The messages that carry the table's view, which are the ones the timeline plays. */
+export type TableMessage = Extract<ServerMessage, { view: TableView }>;
 
-export type TableListener = (message: TableMessage) => void;
+export type TableListener = (message: ServerMessage) => void;
 
 export type DebtListener = (debtCents: number) => void;
 

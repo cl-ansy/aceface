@@ -1,5 +1,6 @@
 import type {
   PlayerAction,
+  ServerMessage,
   Shuffle,
   TableIntent,
   SeatNumber,
@@ -22,7 +23,6 @@ import type {
   DebtListener,
   TableConnection,
   TableListener,
-  TableMessage,
 } from "@/connection/TableConnection";
 
 export const LOCAL_SEAT: SeatNumber = 3;
@@ -77,19 +77,20 @@ export function createLocalTable({
   const listeners = new Set<TableListener>();
   const debtListeners = new Set<DebtListener>();
 
-  function broadcast(message: TableMessage): void {
+  function broadcast(message: ServerMessage): void {
     for (const listener of listeners) {
       listener(message);
     }
   }
 
-  /** A refused intent changes nothing and sends nothing. False when refused. */
+  /** A refused intent changes nothing and sends the reason. False when refused. */
   function run(intent: TableIntent): boolean {
     if (isClosed) {
       return false;
     }
     const result = applyIntent(state, intent, now(), shuffle);
-    if (result.kind === "rejected" || result.state === state) {
+    if (result.kind === "rejected") {
+      broadcast({ kind: "rejected", reason: result.reason });
       return false;
     }
     state = result.state;

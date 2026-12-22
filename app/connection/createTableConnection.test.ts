@@ -1,16 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { ServerMessage } from "@aceface/engine/blackjack";
+
 import { createTableConnection } from "@/connection/createTableConnection";
 import { createLocalTable } from "@/connection/LocalTable";
-import type {
-  TableConnection,
-  TableMessage,
-} from "@/connection/TableConnection";
+import type { TableConnection } from "@/connection/TableConnection";
 
 async function firstMessage(
   connection: TableConnection,
-): Promise<TableMessage | undefined> {
-  const listener = vi.fn<(message: TableMessage) => void>();
+): Promise<ServerMessage | undefined> {
+  const listener = vi.fn<(message: ServerMessage) => void>();
   connection.subscribe(listener);
   await Promise.resolve();
   return listener.mock.calls[0]?.[0];
