@@ -6,5 +6,5 @@
   },
   "files": [".cloudflare/types/index.d.ts"],
   "include": ["worker", "cloudflare.config.ts"],
-  "exclude": ["worker/**/*.test.ts"]
+  "exclude": ["worker/**/*.test.ts", "worker/testing"]
 }

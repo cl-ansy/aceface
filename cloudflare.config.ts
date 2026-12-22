@@ -1,7 +1,8 @@
-import { defineConfig } from "cf/config";
+import { bindings, defineConfig } from "cf/config";
+import { PREVIEW_DB, PRODUCTION_DB } from "./cloudflare.resources.ts";
 import * as entrypoint from "./worker/index.ts" with { type: "cf-worker" };
 
-export default defineConfig({
+export default defineConfig(({ isPreview }) => ({
   worker: {
     name: "aceface",
     compatibilityDate: "2026-12-08",
@@ -17,5 +18,10 @@ export default defineConfig({
       notFoundHandling: "single-page-application",
       runWorkerFirst: ["/api/*", "/table/*"],
     },
+    env: {
+      DB: bindings.d1(isPreview ? PREVIEW_DB : PRODUCTION_DB),
+      BETTER_AUTH_SECRET: bindings.secret(),
+      TURNSTILE_SECRET_KEY: bindings.secret(),
+    },
   },
-});
+}));

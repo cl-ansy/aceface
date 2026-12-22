@@ -5,5 +5,5 @@
     "types": ["@cloudflare/vitest-plugin/types"]
   },
   "files": [".cloudflare/types/index.d.ts"],
-  "include": ["worker/**/*.test.ts", "cloudflare.config.ts"]
+  "include": ["worker/**/*.test.ts", "worker/testing", "cloudflare.config.ts"]
 }
