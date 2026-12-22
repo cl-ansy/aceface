@@ -1,7 +1,12 @@
 import type { Mock } from "vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { PlayerAction, Hand } from "@aceface/engine/blackjack";
+import type {
+  PlayerAction,
+  Hand,
+  ServerMessage,
+  TableView,
+} from "@aceface/engine/blackjack";
 import { HIDDEN_CARD, MARKER_CENTS } from "@aceface/engine/blackjack";
 
 import {
@@ -9,10 +14,7 @@ import {
   LOCAL_SEAT,
   STARTING_BALANCE_CENTS,
 } from "@/connection/LocalTable";
-import type {
-  TableConnection,
-  TableMessage,
-} from "@/connection/TableConnection";
+import type { TableConnection } from "@/connection/TableConnection";
 
 // Seat 3 gets 5 and 6 against a dealer 9 with 7 in the hole. A hit draws 2.
 const SHOE_TOP: Hand = ["H5", "S9", "D6", "C7", "H2"];
@@ -67,7 +69,7 @@ const SHOE_EVENTS: ReadonlySet<string> = new Set([
   "roundEnded",
 ]);
 
-type Listener = Mock<(message: TableMessage) => void>;
+type Listener = Mock<(message: ServerMessage) => void>;
 
 type OpenTable = {
   readonly table: TableConnection;
@@ -194,8 +196,13 @@ async function debtOf(table: TableConnection): Promise<number | undefined> {
   return debt.mock.lastCall?.[0];
 }
 
-function lastMessage(listener: Listener): TableMessage | undefined {
+function lastMessage(listener: Listener): ServerMessage | undefined {
   return listener.mock.lastCall?.[0];
+}
+
+function lastView(listener: Listener): TableView | undefined {
+  const message = lastMessage(listener);
+  return message?.kind === "rejected" ? undefined : message?.view;
 }
 
 describe("createLocalTable", () => {
@@ -210,7 +217,7 @@ describe("createLocalTable", () => {
   it("seats the local player with the starting balance", async () => {
     const { listener } = await openTable();
 
-    expect(lastMessage(listener)?.view.seats[LOCAL_SEAT]?.balanceCents).toBe(
+    expect(lastView(listener)?.seats[LOCAL_SEAT]?.balanceCents).toBe(
       STARTING_BALANCE_CENTS,
     );
   });
@@ -218,7 +225,7 @@ describe("createLocalTable", () => {
   it("starts the snapshot at the table's seq after the join", async () => {
     const { listener } = await openTable();
 
-    expect(lastMessage(listener)?.view.seq).toBe(SEQ_AFTER_JOIN);
+    expect(lastView(listener)?.seq).toBe(SEQ_AFTER_JOIN);
   });
 
   it("gives an update the seq of its last event", async () => {
@@ -229,7 +236,7 @@ describe("createLocalTable", () => {
     const message = lastMessage(listener);
     const lastEvent =
       message?.kind === "update" ? message.events.at(-1) : undefined;
-    expect(message?.view.seq).toBe(lastEvent?.seq);
+    expect(lastView(listener)?.seq).toBe(lastEvent?.seq);
   });
 
   it("deals as soon as the only player bets", async () => {
@@ -237,7 +244,7 @@ describe("createLocalTable", () => {
 
     await betAndDeal(table);
 
-    expect(lastMessage(listener)?.view.phase).toBe("playing");
+    expect(lastView(listener)?.phase).toBe("playing");
   });
 
   it("sets no timers", async () => {
@@ -273,13 +280,25 @@ describe("createLocalTable", () => {
     expect(eventTypes(listener)).toContain("roundEnded");
   });
 
-  it("sends nothing for a refused action", async () => {
+  it("answers a refused action with the reason", async () => {
     const { table, listener } = await openTable();
 
     table.send({ type: "stand" });
     await flushMicrotasks();
 
-    expect(listener).toHaveBeenCalledTimes(1);
+    expect(lastMessage(listener)).toEqual({
+      kind: "rejected",
+      reason: "wrongPhase",
+    });
+  });
+
+  it("sends no update for a refused action", async () => {
+    const { table, listener } = await openTable();
+
+    table.send({ type: "stand" });
+    await flushMicrotasks();
+
+    expect(eventTypes(listener)).toEqual([]);
   });
 
   it("sends no snapshot after close", async () => {
@@ -377,7 +396,7 @@ describe("createLocalTable", () => {
       table.takeMarker();
       await flushMicrotasks();
 
-      expect(lastMessage(listener)?.view.seats[LOCAL_SEAT]?.balanceCents).toBe(
+      expect(lastView(listener)?.seats[LOCAL_SEAT]?.balanceCents).toBe(
         MARKER_CENTS,
       );
     });

@@ -65,7 +65,7 @@ export type DisplayedListener = (
 export type InstantReason = "hidden" | "reducedMotion";
 
 export type Timeline = {
-  /** Takes every message the table connection sends, in order. */
+  /** Takes every snapshot and update the table connection sends, in order. */
   receive(message: TableMessage, now: number): void;
   /** Moves everything to `now`. True while anything is still moving or queued. */
   advance(now: number): boolean;

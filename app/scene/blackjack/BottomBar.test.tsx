@@ -6,7 +6,12 @@ import { publicView, viewFor } from "@aceface/engine/blackjack";
 import { seatedTable } from "@aceface/engine/blackjack/testing";
 
 import { BottomBar } from "@/scene/blackjack/BottomBar";
-import { displayedViewAtom, tableViewAtom } from "@/state/blackjackAtoms";
+import {
+  displayedViewAtom,
+  rejectionAtom,
+  tableViewAtom,
+} from "@/state/blackjackAtoms";
+import type { Rejection } from "@/state/blackjackAtoms";
 
 const SEAT = 3;
 // Under the default table's 1-credit minimum.
@@ -14,11 +19,15 @@ const BROKE_CENTS = 50;
 const THOUSAND_CREDITS_CENTS = 100_000;
 
 /** The bar for a seat with this balance, the scene caught up with the table. */
-function barWith(balanceCents: number): string {
+function barWith(
+  balanceCents: number,
+  rejection: Rejection | null = null,
+): string {
   const view = viewFor(seatedTable([SEAT], { balanceCents }), SEAT);
   const store = createStore();
   store.set(tableViewAtom, view);
   store.set(displayedViewAtom, publicView(view));
+  store.set(rejectionAtom, rejection);
   return renderToStaticMarkup(
     <Provider store={store}>
       <BottomBar />
@@ -49,5 +58,33 @@ describe("BottomBar while you can bet", () => {
     expect(barWith(THOUSAND_CREDITS_CENTS)).toContain(
       'aria-label="Larger chips"',
     );
+  });
+});
+
+describe("BottomBar's rejection line", () => {
+  const STATUS_LINE = /<div role="status"[^>]*>(.*?)<\/div>/;
+
+  it("is an empty live region while nothing is refused", () => {
+    expect(STATUS_LINE.exec(barWith(THOUSAND_CREDITS_CENTS))?.[1]).toBe("");
+  });
+
+  it("says why the table refused your action", () => {
+    const bar = barWith(THOUSAND_CREDITS_CENTS, {
+      id: 1,
+      reason: "insufficientBalance",
+    });
+
+    expect(STATUS_LINE.exec(bar)?.[1]).toContain(
+      "Not enough credits for that.",
+    );
+  });
+
+  it("keeps the bet's controls", () => {
+    const bar = barWith(THOUSAND_CREDITS_CENTS, {
+      id: 1,
+      reason: "wrongPhase",
+    });
+
+    expect(bar).toContain('aria-label="Larger chips"');
   });
 });

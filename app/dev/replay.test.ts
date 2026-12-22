@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { ServerMessage } from "@aceface/engine/blackjack";
 import { parseScenario } from "@aceface/engine/blackjack/testing";
 
-import type { TableMessage } from "@/connection/TableConnection";
 import { buildReplay, createReplayTable } from "@/dev/replay";
 import splitUnlikeTensJson from "/docs/scenarios/split-unlike-tens.json?raw";
 
@@ -18,7 +18,7 @@ function splitReplay() {
 
 async function subscribed() {
   const table = createReplayTable(splitReplay());
-  const messages: Array<TableMessage> = [];
+  const messages: Array<ServerMessage> = [];
   table.subscribe((message) => {
     messages.push(message);
   });
@@ -49,7 +49,7 @@ describe("createReplayTable", () => {
   it("sends the table after setup as a snapshot first", async () => {
     const replay = splitReplay();
     const table = createReplayTable(replay);
-    const messages: Array<TableMessage> = [];
+    const messages: Array<ServerMessage> = [];
 
     table.subscribe((message) => {
       messages.push(message);
@@ -66,8 +66,8 @@ describe("createReplayTable", () => {
       // Every step until the replay runs out.
     }
 
-    expect(messages.slice(1).map((message) => message.view)).toEqual(
-      splitReplay().steps.map((step) => step.view),
+    expect(messages.slice(1)).toEqual(
+      splitReplay().steps.map((step) => ({ kind: "update", ...step })),
     );
   });
 

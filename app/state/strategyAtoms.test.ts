@@ -7,6 +7,7 @@ import type {
   PlayerAction,
   PlayMove,
   SeatNumber,
+  ServerMessage,
   TableIntent,
 } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
@@ -14,7 +15,6 @@ import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 import type {
   TableConnection,
   TableListener,
-  TableMessage,
 } from "@/connection/TableConnection";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import {
@@ -115,13 +115,16 @@ function hostedTable(shoeTop: Hand, seats: ReadonlyArray<SeatNumber> = [SEAT]) {
   };
   bindTableConnection(store, connection, timeline);
 
-  const broadcast = (message: TableMessage) => {
+  const broadcast = (message: ServerMessage) => {
     for (const listener of listeners) {
       listener(message);
     }
   };
   const reconnect = () => {
     broadcast({ kind: "snapshot", view: viewFor(state, SEAT) });
+  };
+  const refuse = () => {
+    broadcast({ kind: "rejected", reason: "notAllowed" });
   };
   const answer = (intent: TableIntent) => {
     const step = applied(state, intent);
@@ -138,6 +141,7 @@ function hostedTable(shoeTop: Hand, seats: ReadonlyArray<SeatNumber> = [SEAT]) {
   }
   return {
     answer,
+    refuse,
     reconnect,
     bindAgain: () => bindTableConnection(store, connection, timeline),
     send: (action: PlayerAction) => {
@@ -208,6 +212,26 @@ describe("strategyStatsAtom", () => {
     table.answer({ type: "stand", seat: SEAT });
 
     expect(table.stats()).toEqual({ decisions: 0, best: 0 });
+  });
+
+  it("leaves out an action the table rejected", () => {
+    const table = hostedTable(ELEVEN_V_SIX);
+
+    table.send({ type: "double" });
+    table.refuse();
+
+    expect(table.stats()).toEqual({ decisions: 0, best: 0 });
+  });
+
+  it("counts the play you make after a rejected one", () => {
+    const table = hostedTable(ELEVEN_V_SIX);
+
+    table.send({ type: "hit" });
+    table.refuse();
+    table.send({ type: "double" });
+    table.answer({ type: "double", seat: SEAT });
+
+    expect(table.stats()).toEqual({ decisions: 1, best: 1 });
   });
 
   it("leaves out a play you didn't send", () => {
