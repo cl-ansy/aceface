@@ -67,6 +67,11 @@ export default defineConfig({
       },
     },
     {
+      files: ["worker/**"],
+      // Workers Issues records a caught error only once it's logged.
+      rules: { "no-console": ["error", { allow: ["error"] }] },
+    },
+    {
       files: ["app/lib/**"],
       rules: {
         "no-restricted-imports": [

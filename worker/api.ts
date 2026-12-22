@@ -1,0 +1,53 @@
+import { createAuth } from "./auth.ts";
+import { PLAYER_ROUTES } from "./player.ts";
+import {
+  FORBIDDEN,
+  INTERNAL_SERVER_ERROR,
+  NOT_FOUND,
+  UNAUTHORIZED,
+} from "./status.ts";
+
+export async function handleApi(request: Request, env: Env): Promise<Response> {
+  try {
+    return await routeApi(request, env);
+  } catch (error) {
+    console.error(error);
+    return new Response(null, { status: INTERNAL_SERVER_ERROR });
+  }
+}
+
+async function routeApi(request: Request, env: Env): Promise<Response> {
+  const { origin, pathname } = new URL(request.url);
+  if (pathname.startsWith("/api/auth/")) {
+    return createAuth(env, origin).handler(request);
+  }
+  const route = PLAYER_ROUTES.get(`${request.method} ${pathname}`);
+  if (route === undefined) {
+    return new Response(null, { status: NOT_FOUND });
+  }
+  // The session cookie is SameSite=Lax; this holds if a browser sends it anyway.
+  if (request.method !== "GET" && request.headers.get("origin") !== origin) {
+    return new Response(null, { status: FORBIDDEN });
+  }
+  const { headers, response: session } = await createAuth(
+    env,
+    origin,
+  ).api.getSession({
+    headers: request.headers,
+    returnHeaders: true,
+  });
+  if (session === null) {
+    return new Response(null, { status: UNAUTHORIZED });
+  }
+  const { id, email, isAnonymous } = session.user;
+  const response = await route(request, env.DB, {
+    id,
+    isAnonymous: isAnonymous === true,
+    email: isAnonymous === true ? null : email,
+  });
+  // Better Auth renews the session as it reads it, and only these keep it going.
+  for (const cookie of headers.getSetCookie()) {
+    response.headers.append("set-cookie", cookie);
+  }
+  return response;
+}
