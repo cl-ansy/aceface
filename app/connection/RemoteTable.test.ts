@@ -487,6 +487,7 @@ describe("a full table", () => {
 describe("the table's clock", () => {
   const OPENS_IN_MS = 3000;
   const DELAY_MS = 200;
+  const TURN_MS = 30_000;
 
   /** An update from a table whose clock is this far ahead, a while on its way. */
   async function receiveAhead(aheadMs: number) {
@@ -508,7 +509,15 @@ describe("the table's clock", () => {
     latestSocket().receive({
       kind: "update",
       view,
-      events: [{ type: "turnStarted", seat: 3, hand: 0, opensAt }],
+      events: [
+        {
+          type: "turnStarted",
+          seat: 3,
+          hand: 0,
+          opensAt,
+          deadlineAt: opensAt + TURN_MS,
+        },
+      ],
       sentAt,
     });
     return messages.at(-1);
@@ -522,6 +531,17 @@ describe("the table's clock", () => {
       expect(message).toMatchObject({
         view: { round: { opensAt: Date.now() + OPENS_IN_MS } },
         events: [{ opensAt: Date.now() + OPENS_IN_MS }],
+      });
+    },
+  );
+
+  it.each([-30_000, 0, 30_000])(
+    "%i ms ahead of this one leaves the same time to act",
+    async (aheadMs) => {
+      const message = await receiveAhead(aheadMs);
+
+      expect(message).toMatchObject({
+        events: [{ deadlineAt: Date.now() + OPENS_IN_MS + TURN_MS }],
       });
     },
   );

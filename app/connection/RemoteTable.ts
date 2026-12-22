@@ -345,10 +345,9 @@ function tell<Value>(
 }
 
 /**
- * The message with `opensAt` on this device's clock, which can be minutes off
- * the table's. It counts from when the message arrived, so a slow one opens
- * the round a little late and never early. Nothing reads `deadlineAt` yet, so
- * that stays on the table's clock.
+ * The message with its times moved from the table's clock onto this page's.
+ * They count from when it arrived, so one that took a while opens the round a
+ * little late and never early.
  */
 function onOwnClock(
   { sentAt, ...message }: Stamped<TableMessage>,
@@ -368,12 +367,29 @@ function onOwnClock(
     : {
         ...message,
         view,
-        events: message.events.map((event): ClientEvent =>
-          "opensAt" in event
-            ? { ...event, opensAt: event.opensAt + aheadMs }
-            : event,
-        ),
+        events: message.events.map((event) => shiftTimes(event, aheadMs)),
       };
+}
+
+function shiftTimes(event: ClientEvent, byMs: number): ClientEvent {
+  switch (event.type) {
+    case "insuranceOffered":
+      return {
+        ...event,
+        opensAt: event.opensAt + byMs,
+        deadlineAt: event.deadlineAt === null ? null : event.deadlineAt + byMs,
+      };
+    case "turnStarted":
+      return {
+        ...event,
+        opensAt: event.opensAt + byMs,
+        deadlineAt: event.deadlineAt + byMs,
+      };
+    default:
+      return "deadlineAt" in event && event.deadlineAt !== null
+        ? { ...event, deadlineAt: event.deadlineAt + byMs }
+        : event;
+  }
 }
 
 /** The table's message, or null for a kind this page is too old to know. */
