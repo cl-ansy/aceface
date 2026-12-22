@@ -10,6 +10,7 @@ import {
   roundResult,
   sitRejection,
   walletChange,
+  withTimeLimits,
 } from "./host.ts";
 import type { TableEvent } from "./events.ts";
 import type { TableIntent } from "./intents.ts";
@@ -53,6 +54,44 @@ function standOnLastRound(shuffle: Shuffle): ReduceResult {
     shuffle,
   );
 }
+
+describe("withTimeLimits", () => {
+  const LIMITS = {
+    bettingWindowMs: 30_000,
+    insuranceWindowMs: 25_000,
+    turnTimeoutMs: 45_000,
+  };
+
+  it("takes only the time limits from the config", () => {
+    const state = lastRoundOfShoe();
+    const config = createTableRules({
+      ...LIMITS,
+      deckCount: 8,
+      dealerHitsSoft17: true,
+      minBetCents: 500,
+    });
+
+    expect(withTimeLimits(state, config)).toEqual({
+      ...state,
+      rules: { ...state.rules, ...LIMITS },
+    });
+  });
+
+  it("gives the next turn the new limit", () => {
+    const state = withTimeLimits(
+      seatedTable([1], { shoeTop: STAND_SHOE }),
+      createTableRules(LIMITS),
+    );
+
+    const { state: dealt } = applied(state, {
+      type: "bet",
+      seat: 1,
+      amountCents: BET_CENTS,
+    });
+
+    expect(dealt.nextDeadline?.at).toBe(openTime(dealt) + LIMITS.turnTimeoutMs);
+  });
+});
 
 describe("applyIntent", () => {
   it("answers the shuffle an intent leads to after the intent's own events", () => {

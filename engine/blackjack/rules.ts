@@ -75,9 +75,9 @@ export const DEFAULT_TABLE_RULES: TableRules = {
   surrender: "late",
   minBetCents: 100,
   maxBetCents: null,
-  bettingWindowMs: 15_000,
-  insuranceWindowMs: 10_000,
-  turnTimeoutMs: 20_000,
+  bettingWindowMs: 20_000,
+  insuranceWindowMs: 15_000,
+  turnTimeoutMs: 25_000,
 };
 
 export function createTableRules(

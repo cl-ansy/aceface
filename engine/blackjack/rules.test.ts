@@ -56,6 +56,14 @@ describe("createTableRules", () => {
     expect(createTableRules()).toEqual(DEFAULT_TABLE_RULES);
   });
 
+  it("gives 20 s to bet, 15 s for insurance and 25 s a turn by default", () => {
+    expect(createTableRules()).toMatchObject({
+      bettingWindowMs: 20_000,
+      insuranceWindowMs: 15_000,
+      turnTimeoutMs: 25_000,
+    });
+  });
+
   it.each(VALID_EDGES)("accepts %j", (override) => {
     expect(createFrom(override)).toMatchObject(override);
   });

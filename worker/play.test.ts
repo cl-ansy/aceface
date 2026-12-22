@@ -1,5 +1,9 @@
 import type { CardName } from "@aceface/engine";
-import { blackjack, MARKER_CENTS } from "@aceface/engine/blackjack";
+import {
+  blackjack,
+  DEFAULT_TABLE_RULES,
+  MARKER_CENTS,
+} from "@aceface/engine/blackjack";
 import type { SeatNumber, TableState } from "@aceface/engine/blackjack";
 import {
   evictDurableObject,
@@ -684,6 +688,55 @@ async function restartWithoutAlarm(): Promise<void> {
   await evictDurableObject(mainTable());
   await join((await createGuest()).cookie);
 }
+
+describe("a table stored with other time limits", () => {
+  const OLD_LIMITS = {
+    bettingWindowMs: 15_000,
+    insuranceWindowMs: 10_000,
+    turnTimeoutMs: 20_000,
+  };
+
+  async function restartWithOldLimits(): Promise<void> {
+    await runInDurableObject(mainTable(), (_, { storage }) => {
+      storage.sql.exec(
+        `UPDATE table_record
+         SET state = json_patch(state, json_object('rules', json(?)))`,
+        JSON.stringify(OLD_LIMITS),
+      );
+    });
+    await evictDurableObject(mainTable());
+  }
+
+  test("plays by its config's limits and its own other rules", async () => {
+    const { state } = await stored();
+    await restartWithOldLimits();
+
+    const { player } = await seated(3);
+    player.act(3, { type: "bet", amountCents: BET_CENTS });
+    const { view } = await player.until("turnStarted");
+
+    const { bettingWindowMs, insuranceWindowMs, turnTimeoutMs } =
+      DEFAULT_TABLE_RULES;
+    expect(state.rules.deckCount).not.toBe(DEFAULT_TABLE_RULES.deckCount);
+    expect(view.rules).toEqual({
+      ...state.rules,
+      bettingWindowMs,
+      insuranceWindowMs,
+      turnTimeoutMs,
+    });
+  });
+
+  test("keeps a deadline already set", async () => {
+    await dealtRound();
+    const { state } = await stored();
+    await restartWithOldLimits();
+
+    await join((await createGuest()).cookie);
+
+    expect((await stored()).state.nextDeadline).toEqual(state.nextDeadline);
+    expect(await alarmTime()).toBe(state.nextDeadline?.at);
+  });
+});
 
 describe("a table that starts with no alarm", () => {
   test("sets one for the game's deadline", async () => {

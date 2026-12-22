@@ -114,6 +114,8 @@ export type TableGame<
     now: number,
     shuffle: Shuffle,
   ) => State;
+  /** A stored table with the time limits these rules give it, and nothing else changed. */
+  readonly withTimeLimits: (state: State, rules: State["rules"]) => State;
   /** A stale timer returns the same state object, and any other intent it applies a new one. */
   readonly applyIntent: (
     state: State,
