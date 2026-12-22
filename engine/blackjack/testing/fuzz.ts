@@ -3,6 +3,7 @@ import type { CardName } from "../../cards.ts";
 import { shuffleCards } from "../../shoe.ts";
 import type { TableEvent, TableEventType } from "../events.ts";
 import type { SeatedAction, TableIntent } from "../intents.ts";
+import { isLate } from "../host.ts";
 import { legalActions, reduce } from "../reducer.ts";
 import type { LegalAction } from "../reducer.ts";
 import { canTakeMarker, MARKER_CENTS } from "../markers.ts";
@@ -25,6 +26,7 @@ export const INVARIANTS = [
   "holeCardInView",
   "holeCardInEvent",
   "projection",
+  "late",
 ] as const;
 
 export type Invariant = (typeof INVARIANTS)[number];
@@ -405,6 +407,47 @@ function holeCardInViewViolations(state: TableState): Array<string> {
   });
 }
 
+/** The events that open the decision an action answers. */
+function openers(type: LegalAction): ReadonlyArray<TableEventType> {
+  switch (type) {
+    case "hit":
+    case "stand":
+    case "double":
+    case "split":
+    case "surrender":
+      return ["turnStarted"];
+    case "insurance":
+    case "evenMoney":
+      return ["insuranceOffered"];
+    case "withdrawBet":
+    case "sitOut":
+      return ["betsLocked", "roundEnded"];
+    case "leave":
+      return [];
+  }
+}
+
+/**
+ * What a seat can do now is late when it was sent from the view before these
+ * events and they opened the decision, and never when it's sent from this view.
+ */
+function lateViolations(
+  before: TableState,
+  state: TableState,
+  events: ReadonlyArray<TableEvent>,
+): Array<string> {
+  return seatedSeats(state).flatMap((seat) =>
+    legalActions(state, seat).flatMap((type) => {
+      const action = actionFor(type, seat, true);
+      const isNew = events.some((event) => openers(type).includes(event.type));
+      return isLate(state, action, before.seq) === isNew &&
+        !isLate(state, action, state.seq)
+        ? []
+        : [`seat ${seat} ${type}: ${isNew ? "not late" : "late"}`];
+    }),
+  );
+}
+
 type TableRun = {
   readonly violations: Record<Invariant, Array<string>>;
   readonly eventTypes: Set<TableEventType>;
@@ -549,6 +592,9 @@ function playTable(
     for (const detail of holeCardInViewViolations(state)) {
       flag("holeCardInView", step, detail);
     }
+    for (const detail of lateViolations(before, state, result.events)) {
+      flag("late", step, detail);
+    }
     const projection = projectionViolation(projected, state, result.events);
     if (projection.violation !== null) {
       flag("projection", step, projection.violation);
@@ -570,6 +616,7 @@ export function fuzzTables({ seed, tables, steps }: FuzzOptions): FuzzReport {
     holeCardInView: [],
     holeCardInEvent: [],
     projection: [],
+    late: [],
   };
   const run: TableRun = {
     violations,

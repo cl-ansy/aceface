@@ -190,6 +190,7 @@ Each window has a timer, and a timer that runs out picks the action that never c
 - **Turns.** Each hand gets `turnTimeoutMs` for its next decision, reset after every card. When it runs out the hand stands.
 - **The deal comes first.** The reducer deals every card at once, but a player watches them land, so nobody can act on a round, and neither the insurance window nor a turn starts counting, until the deal has had time to land. That time is the round's `opensAt`. It allows for the last bet going out, the last round's cards clearing, each card dealt, and the peek when it comes straight after the deal (`engine/blackjack/opening.ts`), and a test in the app fails when the scene takes longer for an ordinary deal. It doesn't cover a shoe event mid-deal, a seat released as bets lock, a seat's bets and withdrawals still playing one after another, a bet placed or taken back through the rack for change, or bets queued behind the last result, which can still run a little late. A player can still leave before then. Cards dealt later, by a hit, a double or a split, get no allowance, and neither does the peek after an insurance window, since each is over in a second or two **(house decision)**.
 - A timer only counts for the window or turn it was started for. An expiry that arrives after its window has closed changes nothing. The host's timers race the players' intents, so the reducer ignores a stale one instead of applying it to the next window. Each deadline carries the id of the event that opened it, and an expiry with any other id is ignored.
+- A player's action only counts for the decision they were looking at. Online, each one carries the `seq` of the player's latest view, and the host refuses it with `tooLate` when what it would answer came up after that view: the turn for a hit, stand, double, split or surrender, the offer for insurance or even money, and for a bet, a withdrawal or sitting out, betting opening again as a round ends or a window closes with no bets. A view that already has the event that opened the decision is in time. Anything sent from before the player last sat down or left is late too, a sit included. A leave is late only then. Nothing other players do makes an action late, so players can bet, change and withdraw at once within a window **(house decision)**.
 - The timers keep one slow player from holding up the others. The local table only ever seats one player, so it runs none. A turn there waits for the player, and they never lose their seat for idling **(house decision)**.
 
 ### Money
@@ -244,6 +245,8 @@ The host refuses some sits before the reducer sees them, for what only it knows.
 
 - `seatLimit`: the player already holds as many seats as they can.
 - `balanceTooLow`: the player has less than the table's minimum bet.
+
+An online host also refuses what arrives too late, with `tooLate` (Windows and timeouts). That and its other reasons are `HostRefusal` in `engine/tableGame.ts`.
 
 ### Hidden information
 

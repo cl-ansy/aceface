@@ -5,6 +5,8 @@ import type { Shuffle } from "./shoe.ts";
 /** What a host reads of a table's state. The rest is the game's, and all of it is plain JSON, since a host stores it. */
 export type GameState<Seat extends number> = {
   readonly rules: unknown;
+  /** The last event's seq, which every view carries. It only goes up. */
+  readonly seq: number;
   /** The one timer a host keeps. Once `at` passes, it sends `timerExpired` with the `id`. */
   readonly nextDeadline: { readonly id: number; readonly at: number } | null;
   readonly round: {
@@ -68,9 +70,15 @@ export type RoundResult<Seat extends number> = {
   }>;
 };
 
+/** `seq` is the latest view's when the player chose, so a message that arrives late can be told from a new one. */
 export type GameClientMessage<Seat extends number, Action extends GameAction> =
-  | { readonly type: "sit"; readonly seat: Seat }
-  | { readonly type: "act"; readonly seat: Seat; readonly action: Action };
+  | { readonly type: "sit"; readonly seat: Seat; readonly seq: number }
+  | {
+      readonly type: "act";
+      readonly seat: Seat;
+      readonly seq: number;
+      readonly action: Action;
+    };
 
 /**
  * Why a host refuses a client itself, whatever the game. `tableBusy` is for a
@@ -78,10 +86,11 @@ export type GameClientMessage<Seat extends number, Action extends GameAction> =
  * player's sit is still taking its money, the player's own payout hasn't
  * reached their wallet, or something failed on the host's side.
  * `handUnsettled` is for a player whose last hand is still in the round they
- * left.
+ * left. `tooLate` is for what a player sent before the decision it would now
+ * answer came up, or before they last sat down or left.
  */
 export type HostRefusal =
-  "tableBusy" | "handUnsettled" | "seatTaken" | "notSeated";
+  "tableBusy" | "handUnsettled" | "seatTaken" | "notSeated" | "tooLate";
 
 /** What a host sends: a snapshot first, then an update for each change, or why it refused what the client asked for. */
 export type GameServerMessage<View, ClientEvent, Reason extends string> =
@@ -121,6 +130,12 @@ export type TableGame<
     now: number,
     shuffle: Shuffle,
   ) => GameResult<State, Event, Reason>;
+  /**
+   * Whether the decision this action would answer came up after the view with
+   * this seq. A view that already has the event that opened it is in time.
+   * The host itself checks for a player who has sat down or left since.
+   */
+  readonly isLate: (state: State, action: Action, seq: number) => boolean;
   /** Why a player can't sit down, or null when only `join` is left to refuse the seat. */
   readonly sitRejection: (
     rules: State["rules"],

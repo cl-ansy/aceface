@@ -53,20 +53,27 @@ export type TablePlayer = {
   readonly next: () => Promise<ServerMessage>;
   /** Reads on to the update with this event. */
   readonly until: (eventType: string) => Promise<Update>;
-  readonly sit: (seat: SeatNumber) => void;
-  readonly act: (seat: SeatNumber, action: PlayerAction) => void;
+  /** The seq of the last view the test has read, which `sit` and `act` send unless they're given another. */
+  readonly seq: () => number;
+  readonly sit: (seat: SeatNumber, seq?: number) => void;
+  readonly act: (seat: SeatNumber, action: PlayerAction, seq?: number) => void;
 };
 
 /** A signed-in player's socket at the main table, its snapshot already read. */
 export async function joinTable(cookie: string): Promise<TablePlayer> {
   const socket = acceptSocket(await requestSocket({ cookie }));
   const received: Array<string> = [];
+  let latestSeq = 0;
 
   async function next(): Promise<ServerMessage> {
     const text = await socket.next();
     received.push(text);
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the table's own message
-    return JSON.parse(text) as ServerMessage;
+    const message = JSON.parse(text) as ServerMessage;
+    if (message.kind !== "rejected") {
+      latestSeq = message.view.seq;
+    }
+    return message;
   }
 
   async function until(eventType: string): Promise<Update> {
@@ -86,11 +93,12 @@ export async function joinTable(cookie: string): Promise<TablePlayer> {
     received,
     next,
     until,
-    sit: (seat) => {
-      socket.send(JSON.stringify({ type: "sit", seat }));
+    seq: () => latestSeq,
+    sit: (seat, seq = latestSeq) => {
+      socket.send(JSON.stringify({ type: "sit", seat, seq }));
     },
-    act: (seat, action) => {
-      socket.send(JSON.stringify({ type: "act", seat, action }));
+    act: (seat, action, seq = latestSeq) => {
+      socket.send(JSON.stringify({ type: "act", seat, seq, action }));
     },
   };
 }

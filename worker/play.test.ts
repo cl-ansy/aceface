@@ -77,6 +77,16 @@ const BOTH_LOSE_SHOE: ReadonlyArray<CardName> = [
 // Seat 3 gets 11, stands, and loses to the dealer's 9, 7 and 2.
 const LOSING_SHOE: ReadonlyArray<CardName> = ["H5", "S9", "D6", "C7", "H2"];
 
+// Seat 3 gets a pair of eights against the dealer's 6. Split, its hands start as 11 and 10.
+const SPLIT_SHOE: ReadonlyArray<CardName> = [
+  "S8",
+  "D6",
+  "H8",
+  "CT",
+  "C3",
+  "D2",
+];
+
 let players: Array<TablePlayer> = [];
 
 beforeEach(async () => {
@@ -602,6 +612,7 @@ describe("playing", () => {
     const spectator = await join((await createGuest()).cookie);
     const { three, five } = await dealtRound();
     three.player.act(3, { type: "stand" });
+    await five.player.until("turnStarted");
     five.player.act(5, { type: "stand" });
     const everyone = [spectator, three.player, five.player];
     await Promise.all(everyone.map((player) => player.until("roundEnded")));
@@ -617,6 +628,225 @@ describe("playing", () => {
       );
       expect(cardsIn(received)).toEqual(new Set(BOTH_WIN_SHOE));
     }
+  });
+});
+
+/** Why the table refused the player, reading past its updates. */
+async function refusal(player: TablePlayer): Promise<string> {
+  const message = await player.next();
+  return message.kind === "rejected" ? message.reason : refusal(player);
+}
+
+/** Seat 3 alone in a round, to act once the deal has landed. */
+async function dealtAlone(shoeTop: ReadonlyArray<CardName>) {
+  await stackTable(shoeTop);
+  const { guest, player } = await seated(3);
+  player.act(3, { type: "bet", amountCents: BET_CENTS });
+  await player.until("turnStarted");
+  vi.advanceTimersByTime(DEAL_LANDED_MS);
+  return { guest, player };
+}
+
+async function cardsInHands(): Promise<ReadonlyArray<number>> {
+  const { round } = (await stored()).state;
+  return round?.hands.map(({ cards }) => cards.length) ?? [];
+}
+
+describe("an action that arrives late", () => {
+  test("doesn't hit the next split hand after a turn runs out", async () => {
+    const { player } = await dealtAlone(SPLIT_SHOE);
+    player.act(3, { type: "split" });
+    await player.until("turnStarted");
+    const firstHandSeq = player.seq();
+    vi.advanceTimersByTime(TURN_OVER_MS);
+    await runAlarm();
+    await player.until("turnStarted");
+
+    player.act(3, { type: "hit" }, firstHandSeq);
+
+    expect(await refusal(player)).toBe("tooLate");
+    expect(await cardsInHands()).toEqual([2, 2]);
+  });
+
+  test("doesn't hit again from the socket a player lost", async () => {
+    const { guest, player: lost } = await dealtAlone(LOSING_SHOE);
+    const back = await join(guest.cookie);
+    back.act(3, { type: "hit" });
+    await back.until("turnStarted");
+
+    lost.act(3, { type: "hit" });
+
+    expect(await refusal(lost)).toBe("tooLate");
+    expect(await cardsInHands()).toEqual([3]);
+  });
+
+  test("doesn't bet in a later round", async () => {
+    await stackTable(LOSING_SHOE);
+    const { player } = await seated(3);
+    const firstWindowSeq = player.seq();
+    player.act(3, { type: "bet", amountCents: BET_CENTS });
+    await player.until("turnStarted");
+    vi.advanceTimersByTime(DEAL_LANDED_MS);
+    player.act(3, { type: "stand" });
+    await player.until("roundEnded");
+
+    player.act(3, { type: "bet", amountCents: BET_CENTS }, firstWindowSeq);
+
+    expect(await refusal(player)).toBe("tooLate");
+  });
+
+  test("still bets after others have in the same window", async () => {
+    const { player } = await seated(3);
+    const seq = player.seq();
+    const five = await seated(5);
+    await seated(7);
+    five.player.act(5, { type: "bet", amountCents: BET_CENTS });
+    await five.player.until("betPlaced");
+
+    player.act(3, { type: "bet", amountCents: 2 * BET_CENTS }, seq);
+
+    await player.until("betPlaced");
+    const { view } = await player.until("betPlaced");
+    expect(view.seats[3]?.betCents).toBe(2 * BET_CENTS);
+  });
+
+  test("still leaves in the middle of a later round", async () => {
+    await stackTable(LOSING_SHOE);
+    const { player } = await seated(3);
+    const seq = player.seq();
+    player.act(3, { type: "bet", amountCents: BET_CENTS });
+    await player.until("turnStarted");
+
+    player.act(3, { type: "leave" }, seq);
+
+    expect((await player.until("seatLeft")).view.seats).toEqual({});
+  });
+
+  test("doesn't leave a seat taken since", async () => {
+    const { guest, player } = await seated(3);
+    const lost = await join(guest.cookie);
+    await leave(player, 3);
+    player.sit(3);
+    await player.until("seatJoined");
+
+    lost.act(3, { type: "leave" });
+
+    expect(await refusal(lost)).toBe("tooLate");
+    expect((await stored()).state.seats[3]).toBeDefined();
+  });
+
+  test("doesn't bet for a player who has left and sat again", async () => {
+    const { guest, player } = await seated(3);
+    const lost = await join(guest.cookie);
+    await leave(player, 3);
+    player.sit(3);
+    await player.until("seatJoined");
+
+    lost.act(3, { type: "bet", amountCents: BET_CENTS });
+
+    expect(await refusal(lost)).toBe("tooLate");
+  });
+});
+
+describe("a sit that arrives late", () => {
+  test("doesn't seat a player who has left since", async () => {
+    const guest = await createGuest();
+    const [lost, back] = [await join(guest.cookie), await join(guest.cookie)];
+    back.sit(3);
+    await back.until("seatJoined");
+    await leave(back, 3);
+    await outboxSent();
+
+    lost.sit(5);
+
+    expect(await refusal(lost)).toBe("tooLate");
+    expect(await wallet(guest)).toEqual(FULL_WALLET);
+  });
+
+  test("is still late once the table has slept", async () => {
+    const guest = await createGuest();
+    const [lost, back] = [await join(guest.cookie), await join(guest.cookie)];
+    back.sit(3);
+    await back.until("seatJoined");
+    await leave(back, 3);
+    await outboxSent();
+    await evictDurableObject(mainTable());
+
+    lost.sit(5);
+
+    expect(await refusal(lost)).toBe("tooLate");
+  });
+
+  test("doesn't seat a player the table has released since", async () => {
+    const guest = await createGuest();
+    const [lost, back] = [await join(guest.cookie), await join(guest.cookie)];
+    back.sit(3);
+    await back.until("seatJoined");
+    await runNextAlarm();
+    await back.until("seatReleased");
+    await outboxSent();
+
+    lost.sit(3);
+
+    expect(await refusal(lost)).toBe("tooLate");
+  });
+
+  test("doesn't seat a player who sat and left while D1 answered", async () => {
+    const guest = await createGuest();
+    const [lost, back] = [await join(guest.cookie), await join(guest.cookie)];
+    const answered = Promise.withResolvers<void>();
+    const batch = env.DB.batch.bind(env.DB);
+    const asked = vi
+      .spyOn(env.DB, "batch")
+      .mockImplementationOnce(async (statements) => {
+        await answered.promise;
+        return batch(statements);
+      });
+    lost.sit(5);
+    await vi.waitFor(() => {
+      expect(asked).toHaveBeenCalled();
+    });
+    back.sit(3);
+    await back.until("seatJoined");
+    await leave(back, 3);
+    await outboxSent();
+
+    answered.resolve();
+
+    expect(await refusal(lost)).toBe("tooLate");
+    expect(await wallet(guest)).toEqual(FULL_WALLET);
+  });
+
+  test("still seats a player when only others have come and gone", async () => {
+    const player = await join((await createGuest()).cookie);
+    const seq = player.seq();
+    const other = await seated(3);
+    await leave(other.player, 3);
+
+    player.sit(3, seq);
+
+    await player.until("seatLeft");
+    const { view } = await player.until("seatJoined");
+    expect(view.you?.seats).toMatchObject([{ seat: 3 }]);
+  });
+});
+
+describe("a message from a view the table hasn't reached", () => {
+  test("is ignored as invalid", async () => {
+    const log = vi.spyOn(console, "info").mockReturnValue();
+    const { guest, player } = await seated(3);
+    const before = await stored();
+
+    player.act(3, { type: "leave" }, player.seq() + 1);
+
+    await vi.waitFor(() => {
+      expect(logged(log)).toContainEqual({
+        log: "invalidMessage",
+        table: "main",
+        user: guest.id,
+      });
+    });
+    expect(await stored()).toEqual(before);
   });
 });
 
@@ -893,6 +1123,7 @@ describe("a player who misses three bets", () => {
       do {
         await runNextAlarm();
       } while ((await stored()).state.round !== null);
+      await five.player.until("roundEnded");
     }
     await outboxSent();
 
@@ -980,6 +1211,7 @@ describe("leaving mid-round", () => {
     await leave(three.player, 3);
     await outboxSent();
     const early = await wallet(three.guest);
+    await five.player.until("turnStarted");
     five.player.act(5, { type: "stand" });
     await five.player.until("roundEnded");
     await outboxSent();
@@ -995,6 +1227,7 @@ describe("leaving mid-round", () => {
     const { three, five } = await dealtRound(BOTH_LOSE_SHOE);
     await leave(three.player, 3);
 
+    await five.player.until("turnStarted");
     five.player.act(5, { type: "stand" });
     await five.player.until("roundEnded");
     await outboxSent();
@@ -1015,6 +1248,7 @@ describe("leaving mid-round", () => {
     const next = await seated(3);
     await leave(next.player, 3);
 
+    await five.player.until("turnStarted");
     five.player.act(5, { type: "stand" });
     await five.player.until("roundEnded");
     await outboxSent();
@@ -1319,6 +1553,7 @@ describe("money D1 doesn't have yet", () => {
     const { three, five } = await dealtRound();
     await refuseLedger("NEW.kind = 'earlyCashOut'");
     await leave(three.player, 3);
+    await five.player.until("turnStarted");
     five.player.act(5, { type: "stand" });
     await five.player.until("roundEnded");
     await failures(log, 2);
@@ -1416,6 +1651,7 @@ describe("a round that's over", () => {
     await leave(three.player, 3);
     await seated(3);
 
+    await five.player.until("turnStarted");
     five.player.act(5, { type: "stand" });
     const { events } = await five.player.until("roundEnded");
     // Before a wait, which moves the clock on.
@@ -1464,6 +1700,7 @@ async function finishRound({
 }: Awaited<ReturnType<typeof dealtRound>>): Promise<void> {
   three.player.act(3, { type: "stand" });
   await three.player.until("handStood");
+  await five.player.until("turnStarted");
   five.player.act(5, { type: "stand" });
   await five.player.until("roundEnded");
 }
@@ -1630,6 +1867,7 @@ describe("the table's logs", () => {
     await env.DB.exec(
       "CREATE TRIGGER no_rounds BEFORE INSERT ON rounds BEGIN SELECT RAISE(ABORT, 'D1 refused it'); END",
     );
+    await five.player.until("turnStarted");
     five.player.act(5, { type: "stand" });
     await five.player.until("roundEnded");
     await vi.waitFor(() => {

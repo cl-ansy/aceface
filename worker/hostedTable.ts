@@ -28,7 +28,7 @@ import {
   walletOf,
 } from "./outbox.ts";
 import type { OutboxEntry, OutboxItem } from "./outbox.ts";
-import { playerInRound, sittingsAfter } from "./sittings.ts";
+import { movedPlayers, playerInRound, sittingsAfter } from "./sittings.ts";
 import type { Sitting } from "./sittings.ts";
 import { insertRecord, readRecord, updateRecord } from "./tableStorage.ts";
 import type { PendingSit, TableRecord } from "./tableStorage.ts";
@@ -36,6 +36,14 @@ import type { PendingSit, TableRecord } from "./tableStorage.ts";
 export type SeatMarkerResult =
   | { readonly ok: true; readonly applied: boolean }
   | { readonly ok: false; readonly reason: "notBroke" };
+
+/** The socket a message came in on. */
+export type Sender = {
+  readonly userId: string;
+  readonly reply: (message: string) => void;
+  /** The table's seq when the player last sat down or left with this socket open, or 0. */
+  readonly movedSeq: () => number;
+};
 
 /** A table at play, with its game's own types kept inside. */
 export type HostedTable = {
@@ -45,9 +53,8 @@ export type HostedTable = {
   readonly snapshot: (userId: string) => string;
   /** Acts on a socket's message, and replies to that socket alone when it's refused. */
   readonly receive: (
-    userId: string,
+    sender: Sender,
     message: string | ArrayBuffer,
-    reply: (message: string) => void,
   ) => Promise<void>;
   /** Lends to the player in this sitting. A request for one that's over is too late. */
   readonly takeMarker: (
@@ -65,6 +72,8 @@ export type TableHost = {
   readonly db: D1Database;
   /** Sends every socket the message for its user. */
   readonly broadcast: (messageFor: (userId: string) => string) => void;
+  /** Notes on each of the player's sockets that they've just sat down or left. */
+  readonly markMoved: (userIds: ReadonlySet<string>, seq: number) => void;
 };
 
 type TableConfig<
@@ -108,7 +117,7 @@ export function openHostedTable<
   ClientEvent,
   Reason extends string,
 >(
-  { name, storage, db, broadcast }: TableHost,
+  { name, storage, db, broadcast, markMoved }: TableHost,
   {
     game,
     rules,
@@ -116,6 +125,9 @@ export function openHostedTable<
 ): HostedTable {
   type Refusal = Reason | HostRefusal;
   type Message = GameServerMessage<View, ClientEvent, Refusal>;
+  type ClientMessage = GameClientMessage<Seat, Action>;
+  type SitMessage = Extract<ClientMessage, { type: "sit" }>;
+  type ActMessage = Extract<ClientMessage, { type: "act" }>;
 
   let record = readRecord<State, Seat>(storage.sql) ?? startRecord();
   /** Set while this instance is seating someone, so the alarm leaves their buy-in to it. */
@@ -182,6 +194,7 @@ export function openHostedTable<
     if (state === record.state) {
       return null;
     }
+    const seatedBefore = record.sittings;
     const before = changes.sittings ?? record.sittings;
     const { sittings, payments } = sittingsAfter(
       before,
@@ -198,6 +211,7 @@ export function openHostedTable<
       ].map((entry) => newItem(entry, Date.now())),
     ]);
     save({ ...changes, state, sittings, outbox: kept });
+    markMoved(movedPlayers(seatedBefore, sittings), state.seq);
     for (const { entry } of dropped) {
       logError("roundDropped", "Too many rounds are unsent", {
         ref: entry.ref,
@@ -262,7 +276,13 @@ export function openHostedTable<
     );
   }
 
-  function hostRefusal(userId: string, seat: Seat): HostRefusal | null {
+  function hostRefusal(
+    { userId, movedSeq }: Sender,
+    { seat, seq }: SitMessage,
+  ): HostRefusal | null {
+    if (seq < movedSeq()) {
+      return "tooLate";
+    }
     if (
       record.sittings.some(
         (sitting) => sitting.userId === userId && sitting.status === "settling",
@@ -288,16 +308,27 @@ export function openHostedTable<
   }
 
   /** Why the player isn't sitting, or null once they are. */
-  async function sit(userId: string, seat: Seat): Promise<Refusal | null> {
+  async function sit(
+    sender: Sender,
+    message: SitMessage,
+  ): Promise<Refusal | null> {
     try {
-      return await takeSeat(userId, seat);
+      return await takeSeat(sender, message);
     } catch (error) {
-      logError("sitFailed", error, { user: userId, seat });
+      logError("sitFailed", error, {
+        user: sender.userId,
+        seat: message.seat,
+      });
       return "tableBusy";
     }
   }
 
-  async function takeSeat(userId: string, seat: Seat): Promise<Refusal | null> {
+  async function takeSeat(
+    sender: Sender,
+    message: SitMessage,
+  ): Promise<Refusal | null> {
+    const { userId } = sender;
+    const { seat } = message;
     // Whatever's in the wallet, so a player with no seat left to take costs D1 nothing.
     const limit = game.sitRejection(
       record.state.rules,
@@ -310,14 +341,14 @@ export function openHostedTable<
     if (isOwed(userId)) {
       await sendOutbox(({ entry }) => walletOf(entry) === userId);
     }
-    const refusal = hostRefusal(userId, seat);
+    const refusal = hostRefusal(sender, message);
     if (refusal !== null) {
       return refusal;
     }
     const { balanceCents } = await openWallet(db, userId);
-    // Another sit can have started while D1 answered.
+    // Another sit can have started, or come and gone, while D1 answered.
     const reason =
-      hostRefusal(userId, seat) ??
+      hostRefusal(sender, message) ??
       game.sitRejection(record.state.rules, seatsOf(userId), balanceCents);
     if (reason !== null) {
       return reason;
@@ -425,23 +456,29 @@ export function openHostedTable<
     });
   }
 
-  function parse(
-    message: string | ArrayBuffer,
-  ): GameClientMessage<Seat, Action> | null {
+  /** Null for a seq the table hasn't reached too, which no view of its own has. */
+  function parse(message: string | ArrayBuffer): ClientMessage | null {
     if (typeof message !== "string") {
       return null;
     }
     try {
-      return game.clientMessageSchema.parse(JSON.parse(message));
+      const parsed = game.clientMessageSchema.parse(JSON.parse(message));
+      return parsed.seq <= record.state.seq ? parsed : null;
     } catch {
       return null;
     }
   }
 
   /** Why the message was refused, or null when it was carried out. */
-  function act(userId: string, seat: Seat, action: Action): Refusal | null {
+  function act(
+    { userId, movedSeq }: Sender,
+    { seat, seq, action }: ActMessage,
+  ): Refusal | null {
     if (!seatsOf(userId).includes(seat)) {
       return "notSeated";
+    }
+    if (seq < movedSeq() || game.isLate(record.state, action, seq)) {
+      return "tooLate";
     }
     try {
       return run({ ...action, seat }, userId);
@@ -456,14 +493,10 @@ export function openHostedTable<
   }
 
   async function answer(
-    userId: string,
-    message: GameClientMessage<Seat, Action>,
+    sender: Sender,
+    message: ClientMessage,
   ): Promise<Refusal | null> {
-    const { seat } = message;
-    if (message.type === "act") {
-      return act(userId, seat, message.action);
-    }
-    return sit(userId, seat);
+    return message.type === "act" ? act(sender, message) : sit(sender, message);
   }
 
   function encode(message: Message): string {
@@ -502,13 +535,14 @@ export function openHostedTable<
         view: game.viewFor(record.state, seatsOf(userId)),
       });
     },
-    async receive(userId, text, reply) {
+    async receive(sender, text) {
+      const { userId, reply } = sender;
       const message = parse(text);
       if (message === null) {
         logInfo("invalidMessage", { user: userId });
         return;
       }
-      const reason = await answer(userId, message);
+      const reason = await answer(sender, message);
       if (reason !== null) {
         logInfo("rejected", {
           user: userId,
