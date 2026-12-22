@@ -1,6 +1,11 @@
 import { createAuth } from "./auth.ts";
 import { PLAYER_ROUTES } from "./player.ts";
-import { INTERNAL_SERVER_ERROR, NOT_FOUND, UNAUTHORIZED } from "./status.ts";
+import {
+  FORBIDDEN,
+  INTERNAL_SERVER_ERROR,
+  NOT_FOUND,
+  UNAUTHORIZED,
+} from "./status.ts";
 
 export async function handleApi(request: Request, env: Env): Promise<Response> {
   try {
@@ -13,15 +18,21 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
 
 async function routeApi(request: Request, env: Env): Promise<Response> {
   const { origin, pathname } = new URL(request.url);
-  const auth = createAuth(env, origin);
   if (pathname.startsWith("/api/auth/")) {
-    return auth.handler(request);
+    return createAuth(env, origin).handler(request);
   }
   const route = PLAYER_ROUTES.get(`${request.method} ${pathname}`);
   if (route === undefined) {
     return new Response(null, { status: NOT_FOUND });
   }
-  const { headers, response: session } = await auth.api.getSession({
+  // The session cookie is SameSite=Lax; this holds if a browser sends it anyway.
+  if (request.method !== "GET" && request.headers.get("origin") !== origin) {
+    return new Response(null, { status: FORBIDDEN });
+  }
+  const { headers, response: session } = await createAuth(
+    env,
+    origin,
+  ).api.getSession({
     headers: request.headers,
     returnHeaders: true,
   });

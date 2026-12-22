@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { readBody } from "./body.ts";
 import {
   declareBankruptcy,
   openWallet,
@@ -7,7 +8,7 @@ import {
   takeMarker,
 } from "./money.ts";
 import type { MoneyResult } from "./money.ts";
-import { BAD_REQUEST, CONFLICT } from "./status.ts";
+import { BAD_REQUEST, CONFLICT, PAYLOAD_TOO_LARGE } from "./status.ts";
 
 export type Player = {
   readonly id: string;
@@ -23,6 +24,7 @@ type PlayerRoute = (
 ) => Promise<Response>;
 
 const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
+const MAX_BODY_BYTES = 1024;
 const idempotencyKeySchema = z.uuid();
 const repaymentSchema = z.object({ amountCents: z.int().positive() });
 
@@ -69,15 +71,16 @@ async function postRepayment(
   if (!key.success) {
     return errorResponse("idempotencyKeyRequired", BAD_REQUEST);
   }
-  const body: unknown = await request.json().catch(() => null);
-  const repayment = repaymentSchema.safeParse(body);
-  if (!repayment.success) {
+  const body = await readBody(request, MAX_BODY_BYTES);
+  if (body === null) {
+    return errorResponse("bodyTooLarge", PAYLOAD_TOO_LARGE);
+  }
+  const amountCents = parseRepayment(body);
+  if (amountCents === null) {
     return errorResponse("invalidAmount", BAD_REQUEST);
   }
   await openWallet(db, player.id);
-  return moneyResponse(
-    await repayDebt(db, player.id, key.data, repayment.data.amountCents),
-  );
+  return moneyResponse(await repayDebt(db, player.id, key.data, amountCents));
 }
 
 async function postBankruptcy(
@@ -87,6 +90,14 @@ async function postBankruptcy(
 ): Promise<Response> {
   await openWallet(db, player.id);
   return moneyResponse(await declareBankruptcy(db, player.id, new Date()));
+}
+
+function parseRepayment(text: string): number | null {
+  try {
+    return repaymentSchema.parse(JSON.parse(text)).amountCents;
+  } catch {
+    return null;
+  }
 }
 
 function moneyResponse(result: MoneyResult): Response {

@@ -33,12 +33,17 @@ function getMe(): Promise<Response> {
 
 function post(
   path: string,
-  { key, body }: { key?: string; body?: string } = {},
+  {
+    key,
+    body,
+    origin = ORIGIN,
+  }: { key?: string; body?: string; origin?: string | null } = {},
 ): Promise<Response> {
   return exports.default.fetch(`${ORIGIN}${path}`, {
     method: "POST",
     headers: {
       cookie,
+      ...(origin === null ? null : { origin }),
       ...(key === undefined ? null : { "idempotency-key": key }),
     },
     body,
@@ -91,10 +96,38 @@ test.each([
   ["POST", "/api/wallet/repayments"],
   ["POST", "/api/wallet/bankruptcies"],
 ])("%s %s needs a session", async (method, path) => {
-  const response = await exports.default.fetch(`${ORIGIN}${path}`, { method });
+  const response = await exports.default.fetch(`${ORIGIN}${path}`, {
+    method,
+    headers: { origin: ORIGIN },
+  });
 
   expect(response.status).toBe(401);
 });
+
+describe.each(["markers", "repayments", "bankruptcies"])(
+  "POST /api/wallet/%s",
+  (name) => {
+    test.each([
+      "https://example.com",
+      "https://evil.gambaly.com",
+      "http://gambaly.com",
+      "null",
+      null,
+    ])("is refused from the origin %s", async (origin) => {
+      await goBroke();
+
+      const response = await post(`/api/wallet/${name}`, {
+        key: crypto.randomUUID(),
+        body: '{"amountCents":100}',
+        origin,
+      });
+
+      const { wallet } = await (await getMe()).json<Me>();
+      expect(response.status).toBe(403);
+      expect(wallet).toEqual({ balanceCents: 0, debtCents: 0 });
+    });
+  },
+);
 
 describe("POST /api/wallet/markers", () => {
   test("lends once for a request and its retry", async () => {
@@ -160,6 +193,15 @@ describe("POST /api/wallet/repayments", () => {
     });
 
     expect(response.status).toBe(400);
+  });
+
+  test("refuses a body too large to be an amount", async () => {
+    const response = await post("/api/wallet/repayments", {
+      key: crypto.randomUUID(),
+      body: `{"amountCents":100${" ".repeat(1024)}}`,
+    });
+
+    expect(response.status).toBe(413);
   });
 
   test("needs an idempotency key", async () => {

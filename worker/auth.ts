@@ -5,6 +5,10 @@ const SESSION_CACHE_SECONDS = 5 * 60;
 // A guest's cookie is the only key to their wallet. Browsers stop at 400 days.
 const SESSION_SECONDS = 365 * 24 * 60 * 60;
 
+/**
+ * Starts Better Auth's setup at once, so call it only to use it. A request that
+ * answers without awaiting the setup hangs the ones after it.
+ */
 export function createAuth(env: Env, origin: string) {
   // Without one, Better Auth signs cookies with a default anyone can read.
   if (!env.BETTER_AUTH_SECRET) {
