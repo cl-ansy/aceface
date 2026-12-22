@@ -7,9 +7,17 @@ import type {
   LegalAction,
   Phase,
   ClientCard,
+  SeatStats,
+  TableStats,
   TableView,
 } from "@aceface/engine/blackjack";
-import { canTakeMarker } from "@aceface/engine/blackjack";
+import {
+  addSeatRound,
+  addTableRound,
+  canTakeMarker,
+  NO_SEAT_STATS,
+  NO_TABLE_STATS,
+} from "@aceface/engine/blackjack";
 
 import type { TableConnection } from "@/connection/TableConnection";
 import { announcement } from "@/scene/blackjack/announce";
@@ -61,6 +69,12 @@ export const takeMarkerAtom = atom(null, (get) => {
   get(connectionAtom)?.takeMarker();
 });
 
+/** Your seat's rounds since the connection was bound, each added as its end lands. */
+export const seatStatsAtom = atom<SeatStats>(NO_SEAT_STATS);
+
+/** The table's rounds since the connection was bound, each added as its end lands. */
+export const tableStatsAtom = atom<TableStats>(NO_TABLE_STATS);
+
 export function bindTableConnection(
   store: Store,
   connection: TableConnection,
@@ -68,6 +82,8 @@ export function bindTableConnection(
 ): () => void {
   store.set(connectionAtom, connection);
   store.set(timelineAtom, timeline);
+  store.set(seatStatsAtom, NO_SEAT_STATS);
+  store.set(tableStatsAtom, NO_TABLE_STATS);
   const showDebtOnceCaughtUp = () => {
     if (store.get(caughtUpAtom)) {
       store.set(debtCentsAtom, store.get(latestDebtCentsAtom));
@@ -77,6 +93,16 @@ export function bindTableConnection(
     store.set(displayedViewAtom, view);
     showDebtOnceCaughtUp();
     const seat = store.get(tableViewAtom)?.you?.seat;
+    for (const { event } of landed) {
+      if (event.type !== "roundEnded") {
+        continue;
+      }
+      const { summary } = event;
+      store.set(tableStatsAtom, (stats) => addTableRound(stats, summary));
+      if (seat !== undefined) {
+        store.set(seatStatsAtom, (stats) => addSeatRound(stats, summary, seat));
+      }
+    }
     const text = seat === undefined ? null : announcement(landed, seat);
     if (text !== null) {
       // Counted from the store's last id, so a rebinding never reuses one.

@@ -1,7 +1,9 @@
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 
+import { Button } from "@/components/ui/Button";
 import { CURRENCY_NAME, formatAmount } from "@/lib/currency";
 import { balanceCentsAtom, debtCentsAtom } from "@/state/blackjackAtoms";
+import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 
 /** What you owe in markers, shown once you owe anything. */
 function Debt() {
@@ -41,7 +43,22 @@ function Wallet() {
   );
 }
 
-/** Your debt and wallet, in the corner across from the placard. */
+/** Opens the rules dialog on its Stats tab. */
+function StatsButton() {
+  const setTab = useSetAtom(rulesDialogAtom);
+  return (
+    <Button
+      variant="neutral"
+      className="px-3"
+      aria-haspopup="dialog"
+      onClick={() => setTab("stats")}
+    >
+      Stats
+    </Button>
+  );
+}
+
+/** Your debt, wallet and stats, in the corner across from the placard. */
 export default function TableCorner() {
   const balanceCents = useAtomValue(balanceCentsAtom);
   const debtCents = useAtomValue(debtCentsAtom);
@@ -56,6 +73,8 @@ export default function TableCorner() {
       {/* Ahead of the wallet, so the first marker leaves the wallet where it was. */}
       <Debt />
       <Wallet />
+      {/* Last, so a changing balance never moves it. */}
+      <StatsButton />
     </div>
   );
 }

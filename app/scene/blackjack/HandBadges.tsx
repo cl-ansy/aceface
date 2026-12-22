@@ -9,7 +9,7 @@ import { isTwoCardTwentyOne, HIDDEN_CARD } from "@aceface/engine/blackjack";
 import type { HandResult, ClientCard } from "@aceface/engine/blackjack";
 import type { CardName } from "@aceface/engine";
 
-import { formatAmount } from "@/lib/currency";
+import { formatAmount, formatNet } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { badgePlacement } from "@/scene/blackjack/badgePlacement";
 import { totalLabel } from "@/scene/blackjack/cardText";
@@ -47,14 +47,10 @@ function faceUp(cards: ReadonlyArray<ClientCard>): ReadonlyArray<CardName> {
   return cards.filter((card): card is CardName => card !== HIDDEN_CARD);
 }
 
-function signed(cents: number): string {
-  return cents > 0 ? `+${formatAmount(cents)}` : formatAmount(cents);
-}
-
 /** What the hand came to once settled, else its bet. */
 function amountText(row: HandRow): string | null {
   if (row.netCents !== null) {
-    return signed(row.netCents);
+    return formatNet(row.netCents);
   }
   return row.betCents === null ? null : formatAmount(row.betCents);
 }

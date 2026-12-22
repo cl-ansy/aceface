@@ -140,6 +140,8 @@ export function settleRound(context: Context, round: DraftRound): void {
         seat: hand.seat,
         hand: hand.id,
         cards: [...hand.cards],
+        betCents: hand.betCents,
+        doubled: hand.doubled,
         natural: hand.status === "natural" || hand.status === "evenMoney",
         ...hand.settlement,
       };

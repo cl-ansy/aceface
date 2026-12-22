@@ -1,7 +1,6 @@
+import { useRef } from "react";
 import { useAtom, useAtomValue } from "jotai";
 import { LuChevronRight } from "react-icons/lu";
-
-import type { TableRules } from "@aceface/engine/blackjack";
 
 import {
   Dialog,
@@ -12,18 +11,25 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { rulesPlacard, rulesSummary } from "@/scene/blackjack/rulesText";
 import { SHORTCUTS } from "@/scene/blackjack/shortcuts";
-import { tableViewAtom } from "@/state/blackjackAtoms";
-import { rulesDialogAtom } from "@/state/rulesDialogAtom";
+import { statsSummary } from "@/scene/blackjack/statsText";
+import type { FactGroup } from "@/scene/blackjack/statsText";
+import {
+  seatStatsAtom,
+  tableStatsAtom,
+  tableViewAtom,
+  yourSeatAtom,
+} from "@/state/blackjackAtoms";
+import { RULES_TABS, rulesDialogAtom } from "@/state/rulesDialogAtom";
 
 const TAB_PANEL = "-mr-3 min-h-0 overflow-y-auto pr-3";
 
-function RulesList({ rules }: { rules: TableRules }) {
+function FactList({ groups }: { groups: ReadonlyArray<FactGroup> }) {
   return (
     <div
       className="grid grid-cols-[auto_minmax(0,1fr)] content-start gap-x-6
         gap-y-4"
     >
-      {rulesSummary(rules).map((group) => (
+      {groups.map((group) => (
         <section
           key={group.title}
           className="col-span-2 grid grid-cols-subgrid gap-y-1.5"
@@ -72,10 +78,20 @@ function ShortcutList() {
   );
 }
 
-/** The table's sign, where a real table's stands in the corner over the rail, and its rules and keys behind it. */
+function StatsList() {
+  const seated = typeof useAtomValue(yourSeatAtom) === "number";
+  const seatStats = useAtomValue(seatStatsAtom);
+  const tableStats = useAtomValue(tableStatsAtom);
+  return (
+    <FactList groups={statsSummary(seated ? seatStats : null, tableStats)} />
+  );
+}
+
+/** The table's sign, where a real table's stands in the corner over the rail, and its rules, keys and stats behind it. */
 export default function RulesDialog() {
   const rules = useAtomValue(tableViewAtom)?.rules;
   const [tab, setTab] = useAtom(rulesDialogAtom);
+  const openerRef = useRef<HTMLElement | null>(null);
   if (!rules) {
     return null;
   }
@@ -105,25 +121,43 @@ export default function RulesDialog() {
       </DialogTrigger>
       <DialogContent
         aria-describedby={undefined}
+        onOpenAutoFocus={() => {
+          openerRef.current = document.querySelector<HTMLElement>(":focus");
+        }}
+        onCloseAutoFocus={(event) => {
+          // Radix gives focus back to the placard, whatever opened the dialog.
+          // Leave it that when the opener is gone, as a chip is once its bet lands.
+          const opener = openerRef.current;
+          opener?.focus();
+          if (opener && document.activeElement === opener) {
+            event.preventDefault();
+          }
+        }}
         className="max-h-[85dvh] grid-rows-[minmax(0,1fr)]"
       >
-        <DialogTitle className="sr-only">Table rules and shortcuts</DialogTitle>
+        <DialogTitle className="sr-only">
+          Table rules, shortcuts and stats
+        </DialogTitle>
         <Tabs
           value={tab ?? "rules"}
           onValueChange={(value) =>
-            setTab(value === "shortcuts" ? "shortcuts" : "rules")
+            setTab(RULES_TABS.find((each) => each === value) ?? "rules")
           }
           className="flex min-h-0 flex-col"
         >
           <TabsList className="self-start">
             <TabsTrigger value="rules">Rules</TabsTrigger>
             <TabsTrigger value="shortcuts">Shortcuts</TabsTrigger>
+            <TabsTrigger value="stats">Stats</TabsTrigger>
           </TabsList>
           <TabsContent value="rules" className={TAB_PANEL}>
-            <RulesList rules={rules} />
+            <FactList groups={rulesSummary(rules)} />
           </TabsContent>
           <TabsContent value="shortcuts" className={TAB_PANEL}>
             <ShortcutList />
+          </TabsContent>
+          <TabsContent value="stats" className={TAB_PANEL}>
+            <StatsList />
           </TabsContent>
         </Tabs>
       </DialogContent>

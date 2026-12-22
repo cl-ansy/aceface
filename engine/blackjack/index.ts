@@ -28,6 +28,13 @@ export type {
   RoundSummary,
   TableState,
 } from "./state.ts";
+export {
+  addSeatRound,
+  addTableRound,
+  NO_SEAT_STATS,
+  NO_TABLE_STATS,
+} from "./stats.ts";
+export type { SeatStats, TableStats } from "./stats.ts";
 export { HIDDEN_CARD, redactEvent, viewFor } from "./view.ts";
 export type {
   ClientCard,
