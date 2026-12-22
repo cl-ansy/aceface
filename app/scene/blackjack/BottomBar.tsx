@@ -196,7 +196,7 @@ export function BottomBar() {
           disabled={!canSend}
           bankruptcy={bankruptcy}
           onTake={takeMarker}
-          onBankruptcy={() => setBankruptcyQuestion({ hasFailed: false })}
+          onBankruptcy={() => setBankruptcyQuestion(true)}
         />
       );
     }

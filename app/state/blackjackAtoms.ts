@@ -277,20 +277,27 @@ export const takeMarkerAtom = atom(null, (get, set) => {
   get(connectionAtom)?.takeMarker();
 });
 
-/** Whether the wallet said yes, or false once it's taken ANSWER_TIMEOUT_MS or failed. */
-async function answerInTime(answer: Promise<boolean>): Promise<boolean> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<boolean>((resolve) => {
-    timer = setTimeout(() => resolve(false), ANSWER_TIMEOUT_MS);
-  });
-  try {
-    return await Promise.race([answer, timeout]);
-  } catch {
-    return false;
-  } finally {
-    clearTimeout(timer);
-  }
+/** Hears the wallet's yes or no, however late, or that there's none after ANSWER_TIMEOUT_MS or a failure. */
+function hearAnswer(
+  answer: Promise<boolean>,
+  onAnswer: (wentThrough: boolean) => void,
+  onNone: () => void,
+): void {
+  const timer = setTimeout(onNone, ANSWER_TIMEOUT_MS);
+  answer.then(
+    (wentThrough) => {
+      clearTimeout(timer);
+      onAnswer(wentThrough);
+    },
+    () => {
+      clearTimeout(timer);
+      onNone();
+    },
+  );
 }
+
+/** How a request to the wallet stands: `unanswered` can still go through, and `refused` is over and stays to say so. */
+export type WalletRequestStatus = "sent" | "unanswered" | "refused";
 
 /** What you've asked to pay back, until the wallet says yes or no. */
 export type Repayment = {
@@ -299,8 +306,7 @@ export type Repayment = {
   readonly key: string;
   /** What you owed before it. */
   readonly debtCents: number;
-  /** `unanswered` can still go through. `refused` is over, and stays to say so. */
-  readonly status: "sent" | "unanswered" | "refused";
+  readonly status: WalletRequestStatus;
 };
 
 export const repaymentAtom = atom<Repayment | null>(null);
@@ -365,38 +371,63 @@ export const payDebtAtom = atom(null, (get, set, amountCents: number) => {
       set(isWalletBusyAtom, false);
     }
   };
-  const timer = setTimeout(giveUp, ANSWER_TIMEOUT_MS);
-  connection.repayDebt(repayment.amountCents, key).then(
-    (wentThrough) => {
-      clearTimeout(timer);
-      set(endRepaymentAtom, key, wentThrough);
-    },
-    () => {
-      clearTimeout(timer);
-      giveUp();
-    },
+  hearAnswer(
+    connection.repayDebt(repayment.amountCents, key),
+    (wentThrough) => set(endRepaymentAtom, key, wentThrough),
+    giveUp,
   );
 });
 
-/** Whether you're being asked if you want to declare bankruptcy, and whether the last try failed, or null. */
-export const bankruptcyQuestionAtom = atom<{
-  readonly hasFailed: boolean;
-} | null>(null);
+/** How the bankruptcy you've declared stands, or null. */
+export const bankruptcyStatusAtom = atom<WalletRequestStatus | null>(null);
 
-export const declareBankruptcyAtom = atom(null, async (get, set) => {
+const bankruptcyAskedAtom = atom(false);
+
+/** Whether you're being asked if you want to declare bankruptcy. Asking takes down an old refusal. */
+export const bankruptcyQuestionAtom = atom(
+  (get) => get(bankruptcyAskedAtom),
+  (get, set, isAsked: boolean) => {
+    if (isAsked && get(bankruptcyStatusAtom) === "refused") {
+      set(bankruptcyStatusAtom, null);
+    }
+    set(bankruptcyAskedAtom, isAsked);
+  },
+);
+
+/** Ends a bankruptcy with the wallet's answer, however late. */
+const endBankruptcyAtom = atom(null, (get, set, wentThrough: boolean) => {
+  const status = get(bankruptcyStatusAtom);
+  if (status === null || status === "refused") {
+    return;
+  }
+  if (status === "sent") {
+    set(isWalletBusyAtom, false);
+  }
+  set(bankruptcyStatusAtom, wentThrough ? null : "refused");
+  if (wentThrough) {
+    set(bankruptcyQuestionAtom, false);
+  }
+});
+
+/** Declares bankruptcy. It works once a day, so trying again is safe. */
+export const declareBankruptcyAtom = atom(null, (get, set) => {
   const connection = get(connectionAtom);
   if (connection === null || !get(canSendAtom)) {
     return;
   }
   set(lostSeatAtom, null);
-  set(bankruptcyQuestionAtom, { hasFailed: false });
   set(isWalletBusyAtom, true);
-  const wentThrough = await answerInTime(connection.declareBankruptcy());
-  set(isWalletBusyAtom, false);
-  // You can have closed it meanwhile.
-  if (get(bankruptcyQuestionAtom) !== null) {
-    set(bankruptcyQuestionAtom, wentThrough ? null : { hasFailed: true });
-  }
+  set(bankruptcyStatusAtom, "sent");
+  hearAnswer(
+    connection.declareBankruptcy(),
+    (wentThrough) => set(endBankruptcyAtom, wentThrough),
+    () => {
+      if (get(bankruptcyStatusAtom) === "sent") {
+        set(bankruptcyStatusAtom, "unanswered");
+        set(isWalletBusyAtom, false);
+      }
+    },
+  );
 });
 
 /** Your seat's rounds since the connection was bound, each added as its end lands. */
@@ -601,8 +632,12 @@ export function bindTableConnection(
   // a time.
   const stopCheckingQuestion = store.sub(canDeclareBankruptcyAtom, () =>
     queueMicrotask(() => {
-      if (!store.get(canDeclareBankruptcyAtom)) {
-        store.set(bankruptcyQuestionAtom, null);
+      if (store.get(canDeclareBankruptcyAtom)) {
+        return;
+      }
+      store.set(bankruptcyQuestionAtom, false);
+      if (store.get(bankruptcyStatusAtom) === "unanswered") {
+        store.set(bankruptcyStatusAtom, null);
       }
     }),
   );
@@ -712,6 +747,9 @@ export function bindTableConnection(
     if (repayment !== null && wallet.debtCents < repayment.debtCents) {
       store.set(endRepaymentAtom, repayment.key, true);
     }
+    if (wallet.debtCents === 0) {
+      store.set(endBankruptcyAtom, true);
+    }
   });
   let linkNoticeTimer: ReturnType<typeof setTimeout> | null = null;
   const hideLinkNotice = () => {
@@ -732,7 +770,7 @@ export function bindTableConnection(
       mayHaveLeft ||= status === "openedElsewhere";
       store.set(stoppedStatusAtom, status);
       store.set(leaveQuestionAtom, false);
-      store.set(bankruptcyQuestionAtom, null);
+      store.set(bankruptcyQuestionAtom, false);
     } else if (store.get(stoppedStatusAtom) === null) {
       // Counted from the first moment without a link, however many tries it
       // takes. The bar says it's trying again after a stop.
@@ -762,7 +800,8 @@ export function bindTableConnection(
     store.set(sentMessageAtom, null);
     store.set(isWalletBusyAtom, false);
     stopCheckingQuestion();
-    store.set(bankruptcyQuestionAtom, null);
+    store.set(bankruptcyQuestionAtom, false);
+    store.set(bankruptcyStatusAtom, null);
     store.set(repaymentAtom, null);
     store.set(debtDialogAtom, false);
     store.set(leftSeatAtom, null);

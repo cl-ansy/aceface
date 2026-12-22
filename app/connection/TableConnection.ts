@@ -52,7 +52,10 @@ export interface TableConnection {
    * asking again with the same one never pays twice.
    */
   repayDebt(amountCents: number, key: string): Promise<boolean>;
-  /** Clears the debt and leaves the balance as it is, only while broke with no seat. Whether it went through. */
+  /**
+   * Clears the debt and leaves the balance as it is, only while broke with no
+   * seat. Whether it went through, or a rejection when there's no telling.
+   */
   declareBankruptcy(): Promise<boolean>;
   /** How the connection stands: once on subscribing, then on every change. */
   subscribeStatus(listener: StatusListener): () => void;

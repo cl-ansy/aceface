@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { bankruptcyText } from "@/scene/blackjack/BankruptcyDialog";
+import {
+  bankruptcyOutcomeText,
+  bankruptcyText,
+} from "@/scene/blackjack/BankruptcyDialog";
 import { debtText } from "@/scene/blackjack/DebtDialog";
 import { rejectionText } from "@/scene/blackjack/rejectionText";
 import { repaymentCents, repaymentSchema } from "@/scene/blackjack/repayment";
@@ -61,6 +64,18 @@ describe("debtText", () => {
     expect(debtText({ ...OWING, isWalletKnown: false })).toContain(
       "on their way back",
     );
+  });
+});
+
+describe("bankruptcyOutcomeText", () => {
+  it("says when there's been no answer", () => {
+    expect(bankruptcyOutcomeText("unanswered")).toBe(
+      "No answer yet. Try again.",
+    );
+  });
+
+  it("says when it was refused", () => {
+    expect(bankruptcyOutcomeText("refused")).toContain("didn’t go through");
   });
 });
 

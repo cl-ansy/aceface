@@ -27,6 +27,7 @@ import {
   balanceCentsAtom,
   bankruptcyOfferAtom,
   bankruptcyQuestionAtom,
+  bankruptcyStatusAtom,
   bindTableConnection,
   canBetAtom,
   canSendAtom,
@@ -863,7 +864,7 @@ describe("a repayment with no answer", () => {
 /** You're broke with no seat, being asked about bankruptcy. */
 function askedAboutBankruptcy() {
   const table = inDebt({ balanceCents: 0 });
-  table.store.set(bankruptcyQuestionAtom, { hasFailed: false });
+  table.store.set(bankruptcyQuestionAtom, true);
   return table;
 }
 
@@ -871,50 +872,129 @@ describe("declareBankruptcyAtom", () => {
   it("holds the seats until it's answered", () => {
     const { store } = askedAboutBankruptcy();
 
-    void store.set(declareBankruptcyAtom);
+    store.set(declareBankruptcyAtom);
 
     expect(store.get(canSendAtom)).toBe(false);
   });
 
   it("closes the question on a yes", async () => {
     const { store, answer } = askedAboutBankruptcy();
-    const asked = store.set(declareBankruptcyAtom);
+    store.set(declareBankruptcyAtom);
 
     answer.resolve(true);
-    await asked;
+    await settled();
 
-    expect(store.get(bankruptcyQuestionAtom)).toBeNull();
+    expect(store.get(bankruptcyQuestionAtom)).toBe(false);
   });
 
-  it("says when it failed", async () => {
+  it("says a no is one", async () => {
     const { store, answer } = askedAboutBankruptcy();
-    const asked = store.set(declareBankruptcyAtom);
+    store.set(declareBankruptcyAtom);
 
     answer.resolve(false);
-    await asked;
+    await settled();
 
-    expect(store.get(bankruptcyQuestionAtom)).toEqual({ hasFailed: true });
+    expect(store.get(bankruptcyStatusAtom)).toBe("refused");
   });
 
-  it("stops waiting after a while", async () => {
-    const { store } = askedAboutBankruptcy();
-    const asked = store.set(declareBankruptcyAtom);
+  it("forgets a no once you're asked again", async () => {
+    const { store, answer } = askedAboutBankruptcy();
+    store.set(declareBankruptcyAtom);
+    answer.resolve(false);
+    await settled();
 
-    vi.advanceTimersByTime(ANSWER_TIMEOUT_MS);
-    await asked;
+    store.set(bankruptcyQuestionAtom, true);
 
-    expect(store.get(bankruptcyQuestionAtom)).toEqual({ hasFailed: true });
+    expect(store.get(bankruptcyStatusAtom)).toBeNull();
   });
 
   it("doesn't bring back a question you closed", async () => {
     const { store, answer } = askedAboutBankruptcy();
-    const asked = store.set(declareBankruptcyAtom);
-    store.set(bankruptcyQuestionAtom, null);
+    store.set(declareBankruptcyAtom);
+    store.set(bankruptcyQuestionAtom, false);
 
     answer.resolve(false);
-    await asked;
+    await settled();
 
-    expect(store.get(bankruptcyQuestionAtom)).toBeNull();
+    expect(store.get(bankruptcyQuestionAtom)).toBe(false);
+  });
+
+  it("is done when the wallet shows no debt", () => {
+    const { store, report } = askedAboutBankruptcy();
+    store.set(declareBankruptcyAtom);
+
+    report(0, { isBankruptToday: true });
+
+    expect(store.get(canSendAtom)).toBe(true);
+  });
+});
+
+/** A bankruptcy that's had no answer for as long as we wait. */
+function bankruptcyUnanswered() {
+  const table = askedAboutBankruptcy();
+  table.store.set(declareBankruptcyAtom);
+  vi.advanceTimersByTime(ANSWER_TIMEOUT_MS);
+  return table;
+}
+
+describe("a bankruptcy with no answer", () => {
+  it("says there's no telling", () => {
+    const { store } = bankruptcyUnanswered();
+
+    expect(store.get(bankruptcyStatusAtom)).toBe("unanswered");
+  });
+
+  it("is what a request that failed leaves too", async () => {
+    const { store, answer } = askedAboutBankruptcy();
+    store.set(declareBankruptcyAtom);
+
+    answer.reject(new Error("The network dropped"));
+    await settled();
+
+    expect(store.get(bankruptcyStatusAtom)).toBe("unanswered");
+  });
+
+  it("lets you try again", () => {
+    const { store, connection } = bankruptcyUnanswered();
+
+    store.set(declareBankruptcyAtom);
+
+    expect(connection.declareBankruptcy).toHaveBeenCalledTimes(2);
+  });
+
+  it("ends with a late yes", async () => {
+    const { store, answer } = bankruptcyUnanswered();
+
+    answer.resolve(true);
+    await settled();
+
+    expect(store.get(bankruptcyQuestionAtom)).toBe(false);
+  });
+
+  it("ends with a late no", async () => {
+    const { store, answer } = bankruptcyUnanswered();
+
+    answer.resolve(false);
+    await settled();
+
+    expect(store.get(bankruptcyStatusAtom)).toBe("refused");
+  });
+
+  it("ends when the wallet shows no debt", () => {
+    const { store, report } = bankruptcyUnanswered();
+
+    report(0, { isBankruptToday: true });
+
+    expect(store.get(bankruptcyStatusAtom)).toBeNull();
+  });
+
+  it("is forgotten once you can't declare it", async () => {
+    const { store, report } = bankruptcyUnanswered();
+
+    report(BALANCE_CENTS, { debtCents: DEBT_CENTS });
+    await settled();
+
+    expect(store.get(bankruptcyStatusAtom)).toBeNull();
   });
 });
 
@@ -925,7 +1005,7 @@ describe("bankruptcyQuestionAtom", () => {
     play(bet(1));
     await settled();
 
-    expect(store.get(bankruptcyQuestionAtom)).not.toBeNull();
+    expect(store.get(bankruptcyQuestionAtom)).toBe(true);
   });
 
   it("closes once you're no longer broke", async () => {
@@ -934,7 +1014,7 @@ describe("bankruptcyQuestionAtom", () => {
     report(BALANCE_CENTS, { debtCents: DEBT_CENTS });
     await settled();
 
-    expect(store.get(bankruptcyQuestionAtom)).toBeNull();
+    expect(store.get(bankruptcyQuestionAtom)).toBe(false);
   });
 
   it("closes once there's nothing to clear", async () => {
@@ -943,7 +1023,7 @@ describe("bankruptcyQuestionAtom", () => {
     report(0);
     await settled();
 
-    expect(store.get(bankruptcyQuestionAtom)).toBeNull();
+    expect(store.get(bankruptcyQuestionAtom)).toBe(false);
   });
 });
 
