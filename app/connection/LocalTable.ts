@@ -96,7 +96,7 @@ export function createLocalTable({
     state = result.state;
     broadcast({
       kind: "update",
-      view: viewFor(state, LOCAL_SEAT),
+      view: viewFor(state, [LOCAL_SEAT]),
       events: result.events.map(redactEvent),
     });
     return true;
@@ -128,7 +128,7 @@ export function createLocalTable({
       listeners.add(listener);
       queueMicrotask(() => {
         if (listeners.has(listener)) {
-          listener({ kind: "snapshot", view: viewFor(state, LOCAL_SEAT) });
+          listener({ kind: "snapshot", view: viewFor(state, [LOCAL_SEAT]) });
         }
       });
       return () => {

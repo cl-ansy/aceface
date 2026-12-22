@@ -81,7 +81,7 @@ const DEPARTED_LAST_ROUND: RoundSummary = {
   departedSeats: [SEAT],
 };
 
-const emptyTableView = () => viewFor(createTable(createTableRules()), SEAT);
+const emptyTableView = () => viewFor(createTable(createTableRules()), [SEAT]);
 
 // Seat 5's 9-8 still in play beside seat 3's.
 const TWO_SEAT_ROUND: RoundView = {

@@ -431,7 +431,7 @@ describe("while the scene is behind the table", () => {
     timeline.advance(performance.now() + LATER_MS);
 
     expect(store.get(legalActionsAtom)).toEqual(
-      store.get(tableViewAtom)?.you?.actions,
+      store.get(tableViewAtom)?.you?.seats[0]?.actions,
     );
   });
 

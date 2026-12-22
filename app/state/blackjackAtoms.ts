@@ -14,6 +14,7 @@ import type {
   StrategyStats,
   TableStats,
   TableView,
+  YourSeat,
 } from "@aceface/engine/blackjack";
 import {
   addDecision,
@@ -91,9 +92,10 @@ const pendingDecisionAtom = atom<{
 
 export const sendIntentAtom = atom(null, (get, set, action: PlayerAction) => {
   const view = get(tableViewAtom);
+  const you = get(youAtom);
   const actions = get(legalActionsAtom);
-  if (view?.you && actions !== null && get(pendingDecisionAtom) === null) {
-    const { seat } = view.you;
+  if (view && you && actions !== null && get(pendingDecisionAtom) === null) {
+    const { seat } = you;
     const before = get(strategyStatsAtom);
     const stats = addDecision(before, view, seat, actions, action);
     if (stats !== before) {
@@ -143,7 +145,7 @@ export function bindTableConnection(
   const stopDisplaying = timeline.subscribe((view, landed) => {
     store.set(displayedViewAtom, view);
     showDebtOnceCaughtUp();
-    const seat = store.get(tableViewAtom)?.you?.seat;
+    const seat = store.get(youAtom)?.seat;
     for (const { event } of landed) {
       if (event.type !== "roundEnded") {
         continue;
@@ -229,6 +231,7 @@ export function bindTableConnection(
 // updates and its components don't re-render.
 const NO_CARDS: ReadonlyArray<ClientCard> = Object.freeze([]);
 const NO_ACTIONS: ReadonlyArray<LegalAction> = Object.freeze([]);
+const NO_SEATS: ReadonlyArray<YourSeat> = Object.freeze([]);
 
 /** This round's dealer cards, or the last round's until the next bets lock. */
 export const dealerCardsAtom = atom((get) => {
@@ -236,15 +239,20 @@ export const dealerCardsAtom = atom((get) => {
   return view && (view.round?.dealer ?? view.lastRound?.dealer ?? NO_CARDS);
 });
 
-export const youAtom = atom((get) => get(tableViewAtom)?.you ?? null);
+/** The seats you hold, in seat order. */
+export const yourSeatsAtom = atom(
+  (get) => get(tableViewAtom)?.you?.seats ?? NO_SEATS,
+);
+
+/** The seat the controls act for: the only one you can hold until MAX_SEATS_PER_PLAYER goes up. */
+export const youAtom = atom((get) => get(yourSeatsAtom)[0] ?? null);
 
 /**
  * The seat you sit at: undefined until the table's first view, and null for
  * a spectator. A number, so it only notifies when you move seats.
  */
 export const yourSeatAtom = atom((get) => {
-  const view = get(tableViewAtom);
-  return view === null ? undefined : (view.you?.seat ?? null);
+  return get(tableViewAtom) === null ? undefined : (get(youAtom)?.seat ?? null);
 });
 
 /** What you can do now, once the scene has caught up with the table and the round is open. */
@@ -254,7 +262,7 @@ export const legalActionsAtom = atom((get) => {
     return null;
   }
   return get(caughtUpAtom) && get(roundOpenAtom)
-    ? (latest.you?.actions ?? null)
+    ? (get(youAtom)?.actions ?? null)
     : NO_ACTIONS;
 });
 
@@ -313,10 +321,11 @@ export const latestBalanceCentsAtom = atom((get) => {
  */
 export const canTakeMarkerAtom = atom((get) => {
   const latest = get(tableViewAtom);
+  const you = get(youAtom);
   return (
     latest !== null &&
-    latest.you !== null &&
+    you !== null &&
     get(caughtUpAtom) &&
-    canTakeMarker(latest, latest.you.seat)
+    canTakeMarker(latest, you.seat)
   );
 });

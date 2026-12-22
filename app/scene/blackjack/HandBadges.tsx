@@ -26,7 +26,7 @@ import { ui } from "@/scene/ui";
 import {
   dealerCardsAtom,
   displayedViewAtom,
-  youAtom,
+  yourSeatsAtom,
 } from "@/state/blackjackAtoms";
 
 type CanvasSize = { readonly width: number; readonly height: number };
@@ -182,7 +182,7 @@ function AmountTag({
  */
 export function HandBadges() {
   const view = useAtomValue(displayedViewAtom);
-  const you = useAtomValue(youAtom);
+  const yourSeats = useAtomValue(yourSeatsAtom);
   const dealerCards = useAtomValue(dealerCardsAtom);
   const getThree = useThree((state) => state.get);
   const pinned = useRef(new Map<HTMLElement, Anchor>());
@@ -239,7 +239,10 @@ export function HandBadges() {
                   row={row}
                   anchor={badgeAnchor}
                   pin={pin}
-                  isYours={row.seat === you?.seat && !row.departed}
+                  isYours={
+                    !row.departed &&
+                    yourSeats.some(({ seat }) => seat === row.seat)
+                  }
                 />
               )}
               {amountAnchor && (

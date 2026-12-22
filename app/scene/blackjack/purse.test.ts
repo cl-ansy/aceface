@@ -553,7 +553,7 @@ function creditedTable(): { view: PublicView; event: ClientEvent } {
   if (event === undefined) {
     throw new Error("A credit sends an event");
   }
-  return { view: publicView(viewFor(step.state, 1)), event };
+  return { view: publicView(viewFor(step.state, [1])), event };
 }
 
 describe("nextPurses after a credit", () => {

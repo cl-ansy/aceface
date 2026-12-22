@@ -13,6 +13,7 @@ import type { TableState } from "../state.ts";
 import { applyClientEvent, publicView } from "../project.ts";
 import type { PublicView } from "../project.ts";
 import { HIDDEN_CARD, redactEvent, viewFor } from "../view.ts";
+import type { Viewer } from "../view.ts";
 import { comparableView, firstDifference } from "./projection.ts";
 import { deepFreeze } from "./scenarioRunner.ts";
 
@@ -385,11 +386,15 @@ function holeCardInViewViolations(state: TableState): Array<string> {
   if (round === null || round.holeCardRevealed) {
     return [];
   }
-  return ["spectator" as const, ...seatedSeats(state)].flatMap((viewer) => {
+  const viewers: ReadonlyArray<Viewer> = [
+    "spectator",
+    ...seatedSeats(state).map((seat) => [seat]),
+  ];
+  return viewers.flatMap((viewer) => {
     const card = viewFor(state, viewer).round?.dealer[HOLE_CARD_INDEX];
     return card === undefined || card === HIDDEN_CARD
       ? []
-      : [`${viewer} sees ${card}`];
+      : [`${String(viewer)} sees ${card}`];
   });
 }
 

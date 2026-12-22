@@ -64,4 +64,5 @@ export type {
   RoundView,
   TableView,
   Viewer,
+  YourSeat,
 } from "./view.ts";

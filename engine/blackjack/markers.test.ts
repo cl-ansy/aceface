@@ -67,7 +67,7 @@ describe("canTakeMarker", () => {
   it("lets a broke seat take one from its client's view", () => {
     const state = seatedTable([1], { rules, balanceCents: 0 });
 
-    expect(canTakeMarker(viewFor(state, 1), 1)).toBe(true);
+    expect(canTakeMarker(viewFor(state, [1]), 1)).toBe(true);
   });
 
   it("refuses a broke seat from its client's view while a round is in play", () => {
@@ -83,6 +83,6 @@ describe("canTakeMarker", () => {
     }).state;
     const inRound = applied(betting, { type: "sitOut", seat: 2 }).state;
 
-    expect(canTakeMarker(viewFor(inRound, 2), 2)).toBe(false);
+    expect(canTakeMarker(viewFor(inRound, [2]), 2)).toBe(false);
   });
 });

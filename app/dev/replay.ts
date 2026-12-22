@@ -54,10 +54,10 @@ function caseOf(scenario: Scenario, variant: string): ScenarioCase {
 }
 
 function lowestSeat(scenarioCase: ScenarioCase): Viewer {
-  const seats = scenarioCase.seats
+  return scenarioCase.seats
     .map(({ seat }) => seat)
-    .toSorted((a, b) => a - b);
-  return seats[0] ?? "spectator";
+    .toSorted((a, b) => a - b)
+    .slice(0, 1);
 }
 
 export function buildReplay(scenario: Scenario, variant: string): Replay {

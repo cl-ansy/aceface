@@ -14,7 +14,7 @@ import {
 } from "@/state/blackjackAtoms";
 
 const SEAT = 3;
-const SEATED_VIEW = viewFor(seatedTable([SEAT]), SEAT);
+const SEATED_VIEW = viewFor(seatedTable([SEAT]), [SEAT]);
 
 /** The corner for this view, the scene caught up with the table, owing this much. */
 function corner(view: TableView | null, debtCents: number): string {
