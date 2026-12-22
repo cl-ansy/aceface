@@ -183,6 +183,31 @@ describe("the last round", () => {
     expect(state.lastRound?.departedSeats).toEqual([1]);
   });
 
+  it("records a pushed hand's bet", () => {
+    // Seat 1's ten-7 against a dealer ten-7.
+    const pushing = applied(
+      seatedTable([1], { shoeTop: ["HT", "S7", "D7", "CT"] }),
+      { type: "bet", seat: 1, amountCents: BET_CENTS },
+    ).state;
+
+    const { state } = applied(pushing, { type: "stand", seat: 1 });
+
+    expect(state.lastRound?.hands[0]).toMatchObject({
+      result: "push",
+      betCents: BET_CENTS,
+      doubled: false,
+    });
+  });
+
+  it("records a doubled hand with its doubled bet", () => {
+    const { state } = applied(dealt, { type: "double", seat: 1 });
+
+    expect(state.lastRound?.hands[0]).toMatchObject({
+      betCents: BET_CENTS * 2,
+      doubled: true,
+    });
+  });
+
   it("marks a natural that pushed against a dealer blackjack", () => {
     // Seat 1 gets A-K, the dealer K up with an ace in the hole.
     const { state } = applied(
