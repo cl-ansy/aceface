@@ -15,6 +15,7 @@ import { FELT_SHADOW_LIFT } from "@/scene/common/meshes/feltShadow";
 import {
   CARD_MESH,
   CHIP_MESH,
+  CHIP_SHADOW_MESH,
   FLOAT_CHIP_MESH,
   TABLE_MESHES,
   TABLE_MODEL_MESHES,
@@ -249,6 +250,15 @@ describe("Blackjack.glb", () => {
     const [, height = 0] = meshSize(readGltfJson(glbDataUrl), CHIP_MESH);
 
     expect(toTenthMillimetre(height)).toBe(CHIP_THICKNESS);
+  });
+
+  it("has a chip shadow wider than the chip", () => {
+    const [width = 0, , depth = 0] = meshSize(
+      readGltfJson(glbDataUrl),
+      CHIP_SHADOW_MESH,
+    );
+
+    expect(Math.min(width, depth)).toBeGreaterThan(CHIP_DIAMETER);
   });
 
   it("has a float chip of the chip's rim alone", () => {
