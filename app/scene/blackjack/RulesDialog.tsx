@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { useAtom, useAtomValue } from "jotai";
 import { LuChevronRight } from "react-icons/lu";
 
+import wordmarkUrl from "/brand/gambaly-wordmark-ink.svg";
 import {
   Dialog,
   DialogContent,
@@ -108,6 +109,12 @@ export default function RulesDialog() {
           self-start px-3 py-2 text-left text-sm transition hover:brightness-110
           pointer-coarse:min-h-11"
       >
+        <span
+          aria-hidden
+          className="bg-text my-1.5 hidden h-3.5 w-24 mask-contain mask-left
+            mask-no-repeat sm:block"
+          style={{ maskImage: `url("${wordmarkUrl}")` }}
+        />
         <span className="flex items-center gap-1 font-semibold">
           <span className="sr-only">Table rules: </span>
           {dealer}

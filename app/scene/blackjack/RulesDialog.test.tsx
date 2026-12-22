@@ -21,7 +21,7 @@ it("names the dialog's trigger by the table rules and the dealer rule", () => {
       <RulesDialog />
     </Provider>,
   );
-  const triggerText = /<button[^>]*aria-haspopup="dialog"[^>]*>(.*?)<\/button>/
+  const triggerText = /<button[^>]*aria-haspopup="dialog"[^>]*>(.*?)<\/button>/s
     .exec(markup)?.[1]
     ?.replaceAll(/<[^>]+>/g, "");
 

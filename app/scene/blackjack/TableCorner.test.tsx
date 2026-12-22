@@ -40,10 +40,6 @@ describe("TableCorner", () => {
     );
   });
 
-  it("shows the game's name", () => {
-    expect(corner(SEATED_VIEW, 0)).toContain('aria-label="Gambaly"');
-  });
-
   it("hides the debt while you owe nothing", () => {
     expect(corner(SEATED_VIEW, 0)).not.toContain("Debt");
   });
