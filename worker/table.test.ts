@@ -2,8 +2,12 @@ import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { MAX_MESSAGE_BYTES, MAX_MESSAGES_PER_WINDOW } from "./tableObject.ts";
-import { cookiesFrom, signInAsGuest, stubTurnstile } from "./testing/guest.ts";
+import {
+  MAX_MESSAGE_BYTES,
+  MAX_MESSAGES_PER_WINDOW,
+  RATE_WINDOW_MS,
+} from "./tableObject.ts";
+import { createGuest, stubTurnstile } from "./testing/guest.ts";
 import { openSocket, requestSocket } from "./testing/socket.ts";
 import type { TestSocket } from "./testing/socket.ts";
 
@@ -20,6 +24,7 @@ afterEach(async () => {
   await vi.waitFor(async () => {
     expect(await attachments()).toEqual([]);
   });
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -44,7 +49,7 @@ function attachments(): Promise<Array<string>> {
 
 function storedTable(): Promise<Array<Record<string, SqlStorageValue>>> {
   return runInDurableObject(mainTable(), (_, state) =>
-    state.storage.sql.exec("SELECT * FROM table_state").toArray(),
+    state.storage.sql.exec("SELECT * FROM table_record").toArray(),
   );
 }
 
@@ -81,12 +86,11 @@ describe("opening a table's socket", () => {
 
   test("a signed-in player's socket carries their id", async () => {
     stubTurnstile(true);
-    const signedIn = await signInAsGuest();
-    const { user } = await signedIn.clone().json<{ user: { id: string } }>();
+    const { id, cookie } = await createGuest();
 
-    await connect({ cookie: cookiesFrom(signedIn) });
+    await connect({ cookie });
 
-    expect(await attachments()).toEqual([JSON.stringify({ userId: user.id })]);
+    expect(await attachments()).toEqual([JSON.stringify({ userId: id })]);
   });
 
   test("a client can't name its own user", async () => {
@@ -138,6 +142,26 @@ describe("a table's socket", () => {
     expect(await socket.next()).toBe("pong");
   });
 
+  test("counts afresh once its window is over", async () => {
+    vi.spyOn(console, "info").mockReturnValue();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    const socket = await connect();
+    await socket.next();
+    const fillWindow = () => {
+      for (let sent = 0; sent < MAX_MESSAGES_PER_WINDOW; sent += 1) {
+        socket.send("{}");
+      }
+      socket.send("ping");
+    };
+    fillWindow();
+    await socket.next();
+
+    vi.advanceTimersByTime(RATE_WINDOW_MS);
+    fillWindow();
+
+    expect(await socket.next()).toBe("pong");
+  });
+
   test.each(["not json", '{"type":"shuffle"}', new ArrayBuffer(1)])(
     "logs a message it can't read: %s",
     async (message) => {
@@ -153,6 +177,22 @@ describe("a table's socket", () => {
       });
     },
   );
+});
+
+test("a table reached by its id, as Data Studio can, still opens", async () => {
+  await connect();
+  await evictDurableObject(mainTable());
+
+  const byId = exports.TableObject.get(
+    exports.TableObject.idFromString(mainTable().id.toString()),
+  );
+  const names = await runInDurableObject(byId, (_, state) =>
+    state.storage.sql
+      .exec<{ name: string }>("SELECT name FROM table_record")
+      .toArray(),
+  );
+
+  expect(names).toEqual([{ name: "main" }]);
 });
 
 describe("a table that wakes from hibernation", () => {

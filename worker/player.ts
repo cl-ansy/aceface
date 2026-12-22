@@ -1,3 +1,4 @@
+import { exports } from "cloudflare:workers";
 import { z } from "zod";
 
 import { readBody } from "./body.ts";
@@ -5,6 +6,7 @@ import {
   declareBankruptcy,
   openWallet,
   repayDebt,
+  tableWithMoney,
   takeMarker,
 } from "./money.ts";
 import type { MoneyResult } from "./money.ts";
@@ -57,7 +59,29 @@ async function postMarker(
     return errorResponse("idempotencyKeyRequired", BAD_REQUEST);
   }
   await openWallet(db, player.id);
-  return moneyResponse(await takeMarker(db, player.id, key.data));
+  const lent = await takeMarker(db, player.id, key.data);
+  return moneyResponse(
+    lent.ok ? lent : await takeMarkerAtTable(db, player.id, key.data),
+  );
+}
+
+/** A seated player's money is at their table, so it's the table that knows if they're broke. */
+async function takeMarkerAtTable(
+  db: D1Database,
+  userId: string,
+  key: string,
+): Promise<MoneyResult> {
+  const name = await tableWithMoney(db, userId);
+  if (name === null) {
+    return { ok: false, reason: "notBroke" };
+  }
+  const lent = await exports.TableObject.getByName(name).takeMarker(
+    userId,
+    key,
+  );
+  return lent.ok
+    ? { ...lent, wallet: await openWallet(db, userId) }
+    : { ...lent };
 }
 
 async function postRepayment(

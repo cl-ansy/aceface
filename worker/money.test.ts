@@ -7,13 +7,15 @@ import { env } from "cloudflare:workers";
 import { describe, expect, test } from "vitest";
 
 import {
+  buyIn,
   declareBankruptcy,
   openWallet,
+  refundBuyIn,
   repayDebt,
   STARTING_GRANT_CENTS,
   takeMarker,
 } from "./money.ts";
-import type { MoneyResult, Wallet } from "./money.ts";
+import type { LedgerSitting, MoneyResult, Wallet } from "./money.ts";
 import { changeBalance } from "./testing/ledger.ts";
 
 const TODAY = new Date("2026-12-22T09:00:00Z");
@@ -66,6 +68,22 @@ async function entryCount(userId: string): Promise<number> {
     .bind(userId)
     .first<number>("n");
   return count ?? 0;
+}
+
+function sittingOf(userId: string): LedgerSitting {
+  return { userId, tableId: "main", ref: "a" };
+}
+
+/** Ends the sitting, as a table does once it has paid everything it owes. */
+async function cashOut(userId: string, cents: number): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO ledger
+         (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
+       VALUES (?1, 'main', 'a', 'cashOut', ?2, 0)`,
+    )
+    .bind(userId, cents)
+    .run();
 }
 
 function applied(balanceCents: number, debtCents: number): MoneyResult {
@@ -325,6 +343,65 @@ describe("declareBankruptcy", () => {
     const { balanceCents } = await openWallet(db, userId);
     expect(balanceCents).toBe(MARKER_CENTS);
     expect(await entryCount(userId)).toBe(entriesBefore + 1);
+  });
+});
+
+describe("money at a table", () => {
+  test("a buy-in takes what the wallet holds", async () => {
+    const userId = await playerWith(700);
+
+    expect(await buyIn(db, sittingOf(userId))).toBe(700);
+    expect((await openWallet(db, userId)).balanceCents).toBe(0);
+  });
+
+  test("a retried buy-in takes nothing more", async () => {
+    const userId = await playerWith(700);
+    await buyIn(db, sittingOf(userId));
+    await changeBalance(userId, 50);
+
+    expect(await buyIn(db, sittingOf(userId))).toBe(700);
+    expect((await openWallet(db, userId)).balanceCents).toBe(50);
+  });
+
+  test("a refund sent twice gives the buy-in back once", async () => {
+    const userId = await playerWith(700);
+    await buyIn(db, sittingOf(userId));
+
+    await refundBuyIn(db, sittingOf(userId));
+    await refundBuyIn(db, sittingOf(userId));
+
+    expect((await openWallet(db, userId)).balanceCents).toBe(700);
+  });
+
+  test("keeps a player from a marker and from bankruptcy", async () => {
+    const userId = await playerWith(700);
+    await buyIn(db, sittingOf(userId));
+
+    const refused = { ok: false, reason: "notBroke" };
+    expect(await takeMarker(db, userId, "a")).toEqual(refused);
+    expect(await declareBankruptcy(db, userId, TODAY)).toEqual(refused);
+  });
+
+  test("leaves a player who cashed out nothing broke", async () => {
+    const userId = await playerWith(700);
+    await buyIn(db, sittingOf(userId));
+    await cashOut(userId, 0);
+
+    expect(await takeMarker(db, userId, "a")).toEqual(
+      applied(MARKER_CENTS, MARKER_CENTS),
+    );
+  });
+
+  test("counts a second sitting after the first is over", async () => {
+    const userId = await playerWith(700);
+    await buyIn(db, sittingOf(userId));
+    await cashOut(userId, 700);
+    await buyIn(db, { ...sittingOf(userId), ref: "b" });
+
+    expect(await takeMarker(db, userId, "a")).toEqual({
+      ok: false,
+      reason: "notBroke",
+    });
   });
 });
 
