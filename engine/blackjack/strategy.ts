@@ -15,10 +15,15 @@ import { HIDDEN_CARD } from "./view.ts";
 import type { ClientCard } from "./view.ts";
 import type { Hand, HandStatus } from "./state.ts";
 
-export type PlayMove = Extract<
-  LegalAction,
-  "hit" | "stand" | "double" | "split" | "surrender"
->;
+const PLAY_MOVES = [
+  "hit",
+  "stand",
+  "double",
+  "split",
+  "surrender",
+] as const satisfies ReadonlyArray<LegalAction>;
+
+export type PlayMove = (typeof PLAY_MOVES)[number];
 
 /** A row of the chart: a total, or for a pair the value of one of its cards. An ace counts 1. */
 export type ChartHand = {
@@ -419,4 +424,47 @@ export function bestAction(
     (each) => actions.includes(each),
   );
   return move === undefined ? null : { type: move };
+}
+
+/** How a player's own decisions compare with basic strategy. */
+export type StrategyStats = {
+  readonly decisions: number;
+  /** The decisions that were basic strategy's pick. */
+  readonly best: number;
+};
+
+export const NO_STRATEGY_STATS: StrategyStats = { decisions: 0, best: 0 };
+
+function isSameAction(first: PlayerAction, second: PlayerAction): boolean {
+  const firstTake = "take" in first ? first.take : null;
+  const secondTake = "take" in second ? second.take : null;
+  return first.type === second.type && firstTake === secondTake;
+}
+
+/**
+ * Adds what the seat did with `actions` to choose from, at the table as it
+ * was before. A bet, or anything else strategy has no say in, adds nothing.
+ */
+export function addDecision(
+  stats: StrategyStats,
+  table: StrategyTable,
+  seat: SeatNumber,
+  actions: ReadonlyArray<LegalAction>,
+  action: PlayerAction,
+): StrategyStats {
+  const isPlay =
+    action.type === "insurance" ||
+    action.type === "evenMoney" ||
+    PLAY_MOVES.some((move) => move === action.type);
+  if (!isPlay || !actions.some((legal) => legal === action.type)) {
+    return stats;
+  }
+  const best = bestAction(table, seat, actions);
+  if (best === null) {
+    return stats;
+  }
+  return {
+    decisions: stats.decisions + 1,
+    best: stats.best + (isSameAction(action, best) ? 1 : 0),
+  };
 }

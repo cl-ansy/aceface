@@ -5,8 +5,18 @@ import { legalActions } from "./reducer.ts";
 import { createTableRules } from "./rules.ts";
 import type { TableRules } from "./rules.ts";
 import type { Hand, TableState } from "./state.ts";
-import { bestAction, chartSpot, strategyChart } from "./strategy.ts";
-import type { ChartHand, ChartSpot, PlayMove } from "./strategy.ts";
+import {
+  addDecision,
+  bestAction,
+  chartSpot,
+  strategyChart,
+} from "./strategy.ts";
+import type {
+  ChartHand,
+  ChartSpot,
+  PlayMove,
+  StrategyStats,
+} from "./strategy.ts";
 import { applied, seatedTable } from "./testing/tables.ts";
 import { viewFor } from "./view.ts";
 
@@ -561,5 +571,49 @@ describe("chartSpot", () => {
 
   it("is null while insurance is offered", () => {
     expect(spot(dealt(["HT", "DA", "S9", "C8"]))).toBeNull();
+  });
+});
+
+describe("addDecision", () => {
+  const BEFORE: StrategyStats = { decisions: 4, best: 3 };
+
+  function decided(state: TableState, action: PlayerAction): StrategyStats {
+    return addDecision(BEFORE, state, SEAT, legalActions(state, SEAT), action);
+  }
+
+  it("counts basic strategy's pick as best", () => {
+    const state = dealt(["H5", "D6", "S6", "CT"]);
+
+    expect(decided(state, { type: "double" })).toEqual({
+      decisions: 5,
+      best: 4,
+    });
+  });
+
+  it("counts any other play as a decision only", () => {
+    const state = dealt(["H5", "D6", "S6", "CT"]);
+
+    expect(decided(state, { type: "hit" })).toEqual({ decisions: 5, best: 3 });
+  });
+
+  it("counts taking insurance as a decision only", () => {
+    const state = dealt(["HT", "DA", "S9", "C8"]);
+
+    expect(decided(state, { type: "insurance", take: true })).toEqual({
+      decisions: 5,
+      best: 3,
+    });
+  });
+
+  it("leaves out an action that isn't legal", () => {
+    const state = dealt(["H5", "D6", "S6", "CT"]);
+
+    expect(decided(state, { type: "split" })).toEqual(BEFORE);
+  });
+
+  it("leaves out leaving in the middle of a hand", () => {
+    const state = dealt(["H5", "D6", "S6", "CT"]);
+
+    expect(decided(state, { type: "leave" })).toEqual(BEFORE);
   });
 });

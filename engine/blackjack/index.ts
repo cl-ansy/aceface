@@ -29,8 +29,10 @@ export type {
   TableState,
 } from "./state.ts";
 export {
+  addDecision,
   bestAction,
   chartSpot,
+  NO_STRATEGY_STATS,
   strategyChart,
   UP_CARD_VALUES,
 } from "./strategy.ts";
@@ -39,6 +41,7 @@ export type {
   ChartRow,
   ChartSpot,
   PlayMove,
+  StrategyStats,
   StrategyTable,
 } from "./strategy.ts";
 export {
