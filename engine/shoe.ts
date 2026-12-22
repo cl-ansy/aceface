@@ -3,6 +3,11 @@ import type { CardName } from "./cards.ts";
 /** Returns a whole number from 0 up to but not including `bound`. */
 export type RandomInt = (bound: number) => number;
 
+/** How a host answers a table that needs cards shuffled. */
+export type Shuffle = (
+  cards: ReadonlyArray<CardName>,
+) => ReadonlyArray<CardName>;
+
 /** Fisher-Yates. The host passes its own random source. */
 export function shuffleCards(
   cards: ReadonlyArray<CardName>,

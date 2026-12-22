@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { GameServerMessage } from "../tableGame.ts";
 import type { HostRejectReason } from "./host.ts";
 import { playerActionSchema } from "./intents.ts";
 import type { RejectReason } from "./intents.ts";
@@ -23,12 +24,8 @@ export type ClientMessage = Readonly<z.infer<typeof clientMessageSchema>>;
 
 export type ServerRejectReason = RejectReason | HostRejectReason;
 
-/** What a host sends: a snapshot first, then an update for each change, or why it refused what the client asked for. */
-export type ServerMessage =
-  | { readonly kind: "snapshot"; readonly view: TableView }
-  | {
-      readonly kind: "update";
-      readonly view: TableView;
-      readonly events: ReadonlyArray<ClientEvent>;
-    }
-  | { readonly kind: "rejected"; readonly reason: ServerRejectReason };
+export type ServerMessage = GameServerMessage<
+  TableView,
+  ClientEvent,
+  ServerRejectReason
+>;

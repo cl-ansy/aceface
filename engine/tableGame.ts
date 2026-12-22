@@ -1,0 +1,122 @@
+import type { ZodType } from "zod";
+
+import type { Shuffle } from "./shoe.ts";
+
+/** What a host reads of a table's state. The rest is the game's, and all of it is plain JSON, since a host stores it. */
+export type GameState<Seat extends number> = {
+  readonly rules: unknown;
+  /** The one timer a host keeps. Once `at` passes, it sends `timerExpired` with the `id`. */
+  readonly nextDeadline: { readonly id: number; readonly at: number } | null;
+  readonly round: {
+    /** Seats whose player left with money still in the round. */
+    readonly departedSeats: ReadonlyArray<Seat>;
+  } | null;
+};
+
+export type GameEvent = { readonly type: string; readonly seq: number };
+
+/** What a seated player sends. The host adds the seat. */
+export type GameAction = { readonly type: string };
+
+/** A player's action at their seat, or what only the host sends. */
+export type GameIntent<Seat extends number, Action extends GameAction> =
+  | (Action & { readonly seat: Seat })
+  | {
+      readonly type: "join";
+      readonly seat: Seat;
+      readonly balanceCents: number;
+    }
+  | {
+      readonly type: "credit";
+      readonly seat: Seat;
+      readonly amountCents: number;
+    }
+  | { readonly type: "timerExpired"; readonly deadlineId: number };
+
+export type GameResult<State, Event> =
+  | {
+      readonly kind: "applied";
+      readonly state: State;
+      readonly events: ReadonlyArray<Event>;
+    }
+  | { readonly kind: "rejected"; readonly reason: string };
+
+/**
+ * Money between a seat and a wallet. A `buyIn` starts the player's time in the
+ * seat and a `cashOut` ends it, even one of nothing. A `settlement` pays
+ * whoever held the seat when bets locked, not whoever holds it now, since
+ * someone else can sit there before the round ends.
+ */
+export type WalletChange<Seat extends number> = {
+  readonly kind: "buyIn" | "cashOut" | "settlement";
+  readonly seat: Seat;
+  /** What the wallet gains, so a `buyIn` is negative. */
+  readonly cents: number;
+};
+
+export type RoundResult<Seat extends number> = {
+  /** The game's own record of the round, plain JSON that hides nothing. */
+  readonly summary: unknown;
+  /** Each seat that played, for whoever held it when bets locked. */
+  readonly seats: ReadonlyArray<{
+    readonly seat: Seat;
+    readonly netCents: number;
+  }>;
+};
+
+export type GameClientMessage<Seat extends number, Action extends GameAction> =
+  | { readonly type: "sit"; readonly seat: Seat }
+  | { readonly type: "act"; readonly seat: Seat; readonly action: Action };
+
+/** What a host sends: a snapshot first, then an update for each change, or why it refused what the client asked for. */
+export type GameServerMessage<View, ClientEvent, Reason extends string> =
+  | { readonly kind: "snapshot"; readonly view: View }
+  | {
+      readonly kind: "update";
+      readonly view: View;
+      readonly events: ReadonlyArray<ClientEvent>;
+    }
+  | { readonly kind: "rejected"; readonly reason: Reason };
+
+/**
+ * What a table game gives the host that runs it. `View` and `ClientEvent` are
+ * types of their own so a host can't send a state or an event it hasn't
+ * redacted.
+ */
+export type TableGame<
+  State extends GameState<Seat>,
+  Seat extends number,
+  Action extends GameAction,
+  Event extends GameEvent,
+  View,
+  ClientEvent,
+> = {
+  /** A new table, ready for players to join. */
+  readonly openTable: (
+    rules: State["rules"],
+    now: number,
+    shuffle: Shuffle,
+  ) => State;
+  /** A stale timer returns the same state object, and any other intent it applies a new one. */
+  readonly applyIntent: (
+    state: State,
+    intent: GameIntent<Seat, Action>,
+    now: number,
+    shuffle: Shuffle,
+  ) => GameResult<State, Event>;
+  /** Why a player can't sit down, or null when only `join` is left to refuse the seat. */
+  readonly sitRejection: (
+    rules: State["rules"],
+    heldSeats: ReadonlyArray<Seat>,
+    walletCents: number,
+  ) => string | null;
+  /** Whether the player in a seat is broke there, so the host may lend to them. */
+  readonly canTakeMarker: (state: State, seat: Seat) => boolean;
+  /** What the holder of these seats sees, or a spectator with none. */
+  readonly viewFor: (state: State, seats: ReadonlyArray<Seat>) => View;
+  readonly redactEvent: (event: Event) => ClientEvent;
+  readonly walletChange: (event: Event) => WalletChange<Seat> | null;
+  /** The round an event ended, or null for any other event. */
+  readonly roundResult: (event: Event) => RoundResult<Seat> | null;
+  readonly clientMessageSchema: ZodType<GameClientMessage<Seat, Action>>;
+};

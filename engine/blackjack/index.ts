@@ -1,12 +1,8 @@
 export type { TableEvent } from "./events.ts";
+export { blackjack } from "./game.ts";
 export { BLACKJACK_TOTAL, handValue, isTwoCardTwentyOne } from "./hand.ts";
-export {
-  answerShuffles,
-  applyIntent,
-  sitRejection,
-  walletChangeCents,
-} from "./host.ts";
-export type { Shuffle } from "./host.ts";
+export { answerShuffles, applyIntent, sitRejection } from "./host.ts";
+export type { Shuffle } from "../shoe.ts";
 export type { PlayerAction, TableIntent } from "./intents.ts";
 export { canTakeMarker, isBroke, MARKER_CENTS } from "./markers.ts";
 export { clientMessageSchema } from "./messages.ts";

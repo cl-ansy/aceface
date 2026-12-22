@@ -1,0 +1,35 @@
+import type { TableGame } from "../tableGame.ts";
+import type { TableEvent } from "./events.ts";
+import {
+  applyIntent,
+  openTable,
+  roundResult,
+  sitRejection,
+  walletChange,
+} from "./host.ts";
+import type { PlayerAction } from "./intents.ts";
+import { canTakeMarker } from "./markers.ts";
+import { clientMessageSchema } from "./messages.ts";
+import type { SeatNumber } from "./rules.ts";
+import type { TableState } from "./state.ts";
+import { redactEvent, viewFor } from "./view.ts";
+import type { ClientEvent, TableView } from "./view.ts";
+
+export const blackjack: TableGame<
+  TableState,
+  SeatNumber,
+  PlayerAction,
+  TableEvent,
+  TableView,
+  ClientEvent
+> = {
+  openTable,
+  applyIntent,
+  sitRejection,
+  canTakeMarker,
+  viewFor,
+  redactEvent,
+  walletChange,
+  roundResult,
+  clientMessageSchema,
+};
