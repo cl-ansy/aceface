@@ -18,6 +18,14 @@ async function userCount(): Promise<number | null> {
   return env.DB.prepare(`SELECT count(*) AS n FROM "user"`).first<number>("n");
 }
 
+function sessionTokenCookie(response: Response): string {
+  return (
+    response.headers
+      .getSetCookie()
+      .find((cookie) => cookie.includes("session_token=")) ?? ""
+  );
+}
+
 describe("guest sign-in", () => {
   test("creates an anonymous user", async () => {
     stubTurnstile(true);
@@ -103,6 +111,67 @@ describe("guest sign-in", () => {
     expect(response.status).toBe(403);
   });
 });
+
+describe("a guest's session", () => {
+  const YEAR_SECONDS = 365 * 24 * 60 * 60;
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  test("lasts a year", async () => {
+    stubTurnstile(true);
+
+    const response = await signInAsGuest();
+
+    expect(sessionTokenCookie(response)).toContain(`Max-Age=${YEAR_SECONDS}`);
+  });
+
+  test("is renewed for a year when they come back", async () => {
+    stubTurnstile(true);
+    const signIn = await signInAsGuest();
+    const { user } = await signIn.json<{ user: { id: string } }>();
+    const nearlyOver = new Date(Date.now() + 2 * DAY_MS).toISOString();
+    await env.DB.prepare(
+      `UPDATE "session" SET "expiresAt" = ?1 WHERE "userId" = ?2`,
+    )
+      .bind(nearlyOver, user.id)
+      .run();
+
+    const response = await exports.default.fetch(`${ORIGIN}/api/me`, {
+      headers: { cookie: sessionTokenCookie(signIn).split(";")[0] ?? "" },
+    });
+
+    const expiresAt = await env.DB.prepare(
+      `SELECT "expiresAt" FROM "session" WHERE "userId" = ?1`,
+    )
+      .bind(user.id)
+      .first<string>("expiresAt");
+    expect(sessionTokenCookie(response)).toContain(`Max-Age=${YEAR_SECONDS}`);
+    expect(Date.parse(expiresAt ?? "")).toBeGreaterThan(
+      Date.now() + 364 * DAY_MS,
+    );
+  });
+});
+
+test("auth won't start without a secret", () => {
+  const unsafeEnv = { ...env, BETTER_AUTH_SECRET: "" };
+
+  expect(() => createAuth(unsafeEnv, ORIGIN)).toThrow("BETTER_AUTH_SECRET");
+});
+
+test.each(["/update-user", "/update-user/"])(
+  "a guest can't rename themselves through %s",
+  async (path) => {
+    stubTurnstile(true);
+    const cookie = cookiesFrom(await signInAsGuest());
+
+    const response = await exports.default.fetch(`${ORIGIN}/api/auth${path}`, {
+      method: "POST",
+      headers: { cookie, origin: ORIGIN, "content-type": "application/json" },
+      body: JSON.stringify({ name: "a".repeat(100_000) }),
+    });
+
+    expect(response.status).toBe(404);
+  },
+);
 
 test("a guest can't delete their account", async () => {
   stubTurnstile(true);

@@ -2,14 +2,23 @@ import { betterAuth } from "better-auth";
 import { anonymous, captcha } from "better-auth/plugins";
 
 const SESSION_CACHE_SECONDS = 5 * 60;
+// A guest's cookie is the only key to their wallet. Browsers stop at 400 days.
+const SESSION_SECONDS = 365 * 24 * 60 * 60;
 
 export function createAuth(env: Env, origin: string) {
+  // Without one, Better Auth signs cookies with a default anyone can read.
+  if (!env.BETTER_AUTH_SECRET) {
+    throw new Error("BETTER_AUTH_SECRET is not set");
+  }
   return betterAuth({
     baseURL: origin,
     basePath: "/api/auth",
     secret: env.BETTER_AUTH_SECRET,
     database: env.DB,
+    // It takes a name of any length, and nothing lets a player set one yet.
+    disabledPaths: ["/update-user"],
     session: {
+      expiresIn: SESSION_SECONDS,
       cookieCache: { enabled: true, maxAge: SESSION_CACHE_SECONDS },
     },
     // Better Auth turns this on by NODE_ENV, which a Worker doesn't set. It
