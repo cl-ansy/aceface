@@ -78,7 +78,7 @@ export default function DevPanel() {
       )}
       {styleGuideOn && (
         <Suspense fallback={null}>
-          <StyleGuide />
+          <StyleGuide onClose={() => setStyleGuideOn(false)} />
         </Suspense>
       )}
     </>
