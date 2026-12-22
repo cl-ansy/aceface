@@ -105,9 +105,11 @@ const DOUBLE_LOCAL_X = CHIP_DIAMETER + CHIP_GAP;
 export const PAYOUT_LOCAL_X = -(CHIP_DIAMETER + CHIP_GAP);
 /** Between two of a purse's columns. */
 const PURSE_COLUMN_GAP = 0.02;
-/** Standing on edge across a trough, faces toward the dealer and the players. */
-const ON_EDGE_ROLL = -Math.PI / 2;
-const ACROSS_TROUGH_YAW = -Math.PI / 2;
+/**
+ * Standing on edge across a trough, tipped up from lying flat, so its face
+ * is toward the players with the mark upright.
+ */
+const ON_EDGE_PITCH = Math.PI / 2;
 // A badge clears its cards' far end, toward the dealer, the dealer's too: on
 // the new table the dealer's cards sit far enough toward the players that a
 // badge past their near end leaves a phone's screen from the outer seats.
@@ -282,9 +284,9 @@ function troughPose(trough: number, slot: number): Pose {
     x,
     y: TABLE.chipRack.dealerEndFloorY + along * alongY + radius * alongZ,
     z: TABLE.chipRack.dealerEndZ + along * alongZ - radius * alongY,
-    yaw: ACROSS_TROUGH_YAW,
-    roll: ON_EDGE_ROLL,
-    pitch: -Math.asin(alongY),
+    yaw: 0,
+    roll: FACE_UP_ROLL,
+    pitch: ON_EDGE_PITCH - Math.asin(alongY),
   };
 }
 

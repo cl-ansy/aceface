@@ -9,21 +9,21 @@ const WHITE = "#ffffff";
 const INK = "#2b2622";
 
 /**
- * A bet chip's colors: its chip's body color, sampled from the middle of its
- * top face in chips.ktx2, with text that reads on it. The orange is a shade
- * deeper than the chip's #c85a14 so white text clears 4.5:1.
+ * A bet chip's colors: its chip's body color, as CHIP_LAYERS in
+ * aceface-assets' build-chips.ts bakes it, with text that reads on it. The
+ * grey is a shade deeper than the chip's #7b7b7b so white text clears 4.5:1.
  */
 export const CHIP_FACES: Readonly<Record<ChipDenomination, ChipFace>> = {
-  1: { fill: "#aea8a0", text: INK },
-  5: { fill: "#8b2717", text: WHITE },
-  10: { fill: "#172e5d", text: WHITE },
-  25: { fill: "#094c26", text: WHITE },
-  50: { fill: "#be5513", text: WHITE },
-  100: { fill: "#0b0b0b", text: WHITE },
-  500: { fill: "#5a2a7a", text: WHITE },
-  1000: { fill: "#d2b01e", text: INK },
-  5000: { fill: "#6a4226", text: WHITE },
-  10_000: { fill: "#686868", text: WHITE },
+  1: { fill: "#e2ded4", text: INK },
+  5: { fill: "#a92908", text: WHITE },
+  10: { fill: "#183773", text: WHITE },
+  25: { fill: "#005c29", text: WHITE },
+  50: { fill: "#f36500", text: INK },
+  100: { fill: "#101010", text: WHITE },
+  500: { fill: "#6d2f96", text: WHITE },
+  1000: { fill: "#face00", text: INK },
+  5000: { fill: "#814d25", text: WHITE },
+  10_000: { fill: "#757575", text: WHITE },
 };
 
 const THOUSAND = 1000;

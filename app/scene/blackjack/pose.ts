@@ -2,7 +2,7 @@
  * Where a card or chip rests or passes through, in flat numbers a track can
  * interpolate. Roll turns the card about its long axis: 0 lies face up and
  * FACE_DOWN_ROLL face down. Pitch tips the piece, once turned, about the
- * table's x axis, as a chip on a sloping trough floor leans.
+ * table's x axis, as a chip standing on edge in the rack is.
  */
 export type Pose = {
   readonly x: number;
@@ -29,7 +29,7 @@ export const JITTER_YAW = 0.04;
 export const NO_JITTER: Jitter = { x: 0, z: 0, yaw: 0 };
 
 export const FACE_UP_ROLL = 0;
-/** Untipped: every piece but a chip in a sloping trough. */
+/** Untipped: every piece but a chip in the rack. */
 export const LEVEL_PITCH = 0;
 export const FACE_DOWN_ROLL = Math.PI;
 
