@@ -10,7 +10,7 @@ export type TableMessage = Extract<ServerMessage, { view: TableView }>;
 
 export type TableListener = (message: ServerMessage) => void;
 
-/** What the player has away from the table: nothing while they're seated, since it's all at the seat, and what they owe in markers. */
+/** What the player has away from the table, which sitting moves to the seat, and what they owe in markers. */
 export type Wallet = {
   readonly balanceCents: number;
   readonly debtCents: number;
@@ -19,7 +19,7 @@ export type Wallet = {
 export type WalletListener = (wallet: Wallet) => void;
 
 export interface TableConnection {
-  /** Asks to sit down with the player's whole balance. */
+  /** Asks to sit down with everything in the player's wallet. */
   sit(seat: SeatNumber): void;
   send(seat: SeatNumber, action: PlayerAction): void;
   subscribe(listener: TableListener): () => void;
