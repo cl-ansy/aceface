@@ -10,7 +10,7 @@ import {
 } from "./rules.ts";
 import type { SeatNumber } from "./rules.ts";
 import type { RoundSummary, TableState } from "./state.ts";
-import { waitForFirstBet } from "./waiting.ts";
+import { reopenBetting, waitForFirstBet } from "./waiting.ts";
 
 function isBettingOpen(state: TableState): boolean {
   return (
@@ -258,7 +258,7 @@ export function closeBetting(context: Context): void {
   }
 
   if (bets.length === 0) {
-    waitForFirstBet(context);
+    reopenBetting(context);
     return;
   }
   startRound(context, bets, clearedCards);

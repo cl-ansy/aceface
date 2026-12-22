@@ -38,5 +38,7 @@ export function rejectionText({ reason, sent }: Rejection): string {
       return "Your last hand isn’t over yet.";
     case "noAnswer":
       return "No answer. Try again.";
+    case "tooLate":
+      return "Too late for that.";
   }
 }

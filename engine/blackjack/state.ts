@@ -152,6 +152,12 @@ export type TableState = {
   /** The last settled round, kept so a view can show it until the next bets lock. */
   readonly lastRound: RoundSummary | null;
   readonly nextDeadline: Deadline | null;
+  /**
+   * The table's seq when betting last opened, by a round ending or a window
+   * closing with no bets. Missing until then, and on a table stored before
+   * this was kept.
+   */
+  readonly bettingSeq?: number;
 };
 
 export function fullShoe(deckCount: number): Array<CardName> {

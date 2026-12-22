@@ -188,7 +188,7 @@ describe("opening a table's socket", () => {
     sockets.push(socket);
 
     expect(await attachments()).toEqual([
-      JSON.stringify({ userId: id, order: 1, isClosed: false }),
+      JSON.stringify({ userId: id, order: 1, isClosed: false, movedSeq: 0 }),
     ]);
   });
 });

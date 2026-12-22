@@ -2,6 +2,12 @@ import { emit } from "./draft.ts";
 import type { Context } from "./draft.ts";
 import { IDLE_TABLE_MS, SEAT_NUMBERS } from "./rules.ts";
 
+/** Betting opens again, and what was sent for the last window is late. */
+export function reopenBetting(context: Context): void {
+  context.state.bettingSeq = context.state.seq;
+  waitForFirstBet(context);
+}
+
 /** The table waits for a first bet, for only so long while anyone holds a seat. */
 export function waitForFirstBet({ state, now }: Context): void {
   state.phase = "waiting";
