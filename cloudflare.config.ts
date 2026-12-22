@@ -11,7 +11,7 @@ export default defineConfig({
     },
     workersDev: true,
     previewUrls: true,
-    domains: ["aceface.io"],
+    domains: ["gambaly.com", "aceface.io"],
     assets: {
       notFoundHandling: "single-page-application",
     },
