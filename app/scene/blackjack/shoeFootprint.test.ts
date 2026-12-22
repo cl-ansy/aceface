@@ -242,6 +242,7 @@ function crowdedCorner(): PublicView {
     },
     lastRound: null,
     shoe: { remaining: SIX_DECKS, cutCardReached: false },
+    deadline: null,
   };
 }
 

@@ -4,7 +4,7 @@ import { INSURANCE_SHARE_OF_BET, SEAT_NUMBERS } from "./rules.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
 import { HOLE_CARD_INDEX } from "./state.ts";
 import type { InsuranceOffer, RoundSummary } from "./state.ts";
-import type { ClientEvent, TableView } from "./view.ts";
+import type { ClientEvent, DeadlineView, TableView } from "./view.ts";
 
 /** What every viewer of the table sees: a view without the viewer's own actions. */
 export type PublicView = Omit<TableView, "you">;
@@ -14,10 +14,11 @@ export function publicView(view: TableView): PublicView {
   return rest;
 }
 
-/** The rules and the last round are only ever replaced, never written to. */
-type DraftView = Omit<Draft<PublicView>, "rules" | "lastRound"> & {
+/** The rules, the last round and the deadline are only ever replaced, never written to. */
+type DraftView = Omit<Draft<PublicView>, "rules" | "lastRound" | "deadline"> & {
   readonly rules: TableRules;
   lastRound: RoundSummary | null;
+  deadline: DeadlineView | null;
 };
 
 type DraftRoundView = NonNullable<DraftView["round"]>;
@@ -113,6 +114,7 @@ function finishDeal(view: DraftView): void {
 }
 
 function lockBets(view: DraftView): void {
+  view.deadline = null;
   view.lastRound = null;
   const hands: Array<DraftHandView> = [];
   for (const seat of SEAT_NUMBERS) {
@@ -179,6 +181,7 @@ function closeInsurance(
   view: DraftView,
   taken: Extract<ClientEvent, { type: "insuranceClosed" }>["taken"],
 ): void {
+  view.deadline = null;
   const round = roundOf(view);
   round.insurance = round.insurance.map((offer) => {
     const isTaken =
@@ -204,6 +207,7 @@ function leaveSeat(view: DraftView, seat: SeatNumber): void {
     return;
   }
   if (view.phase === "betting" && Object.keys(view.seats).length === 0) {
+    view.deadline = null;
     view.phase = "waiting";
   }
 }
@@ -212,6 +216,7 @@ function split(
   view: DraftView,
   event: Extract<ClientEvent, { type: "handSplit" }>,
 ): void {
+  view.deadline = null;
   const round = roundOf(view);
   const hand = handOf(view, event.hand);
   const [first, second] = hand.cards;
@@ -238,6 +243,7 @@ function dealCard(
   view: DraftView,
   event: Extract<ClientEvent, { type: "cardDealt" }>,
 ): void {
+  view.deadline = null;
   view.shoe.remaining -= 1;
   const round = roundOf(view);
   if (event.to === "dealer") {
@@ -262,6 +268,7 @@ function finishHand(
   id: number,
   status: "stood" | "busted" | "surrendered",
 ): void {
+  view.deadline = null;
   handOf(view, id).status = status;
   startNextHand(view);
 }
@@ -303,6 +310,7 @@ function apply(view: DraftView, event: ClientEvent): void {
       }
       if (event.deadlineAt !== null) {
         view.phase = "betting";
+        view.deadline = { timer: "betting", at: event.deadlineAt };
       }
       return;
     }
@@ -328,6 +336,10 @@ function apply(view: DraftView, event: ClientEvent): void {
     case "insuranceOffered":
       offerInsurance(view, event.offers);
       roundOf(view).opensAt = event.opensAt;
+      view.deadline =
+        event.deadlineAt === null
+          ? null
+          : { timer: "insurance", at: event.deadlineAt };
       return;
     case "insuranceClosed":
       closeInsurance(view, event.taken);
@@ -341,11 +353,13 @@ function apply(view: DraftView, event: ClientEvent): void {
     case "turnStarted":
       handOf(view, event.hand).status = "acting";
       roundOf(view).opensAt = event.opensAt;
+      view.deadline = { timer: "turn", at: event.deadlineAt };
       return;
     case "handSplit":
       split(view, event);
       return;
     case "handDoubled": {
+      view.deadline = null;
       const hand = handOf(view, event.hand);
       hand.betCents = event.betCents;
       hand.doubled = true;
@@ -387,6 +401,8 @@ function apply(view: DraftView, event: ClientEvent): void {
       view.shoe.cutCardReached = true;
       return;
     case "shuffleNeeded":
+      // A hit from an empty shoe has no event of its own.
+      view.deadline = null;
       return;
     case "shoeShuffled":
       view.shoe.remaining = event.cardCount;

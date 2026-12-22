@@ -98,7 +98,7 @@ function shuffle(cards: ReadonlyArray<CardName>): ReadonlyArray<CardName> {
   return shuffleCards(cards, randomInt);
 }
 
-/** Opens the table in storage, or starts it from its config the first time. After that the rules are the stored ones. */
+/** Opens the table in storage, or starts it from its config the first time. After that only the time limits come from the config, and the other rules are the stored ones. */
 export function openHostedTable<
   State extends GameState<Seat>,
   Seat extends number,
@@ -117,13 +117,20 @@ export function openHostedTable<
   type Refusal = Reason | HostRefusal;
   type Message = GameServerMessage<View, ClientEvent, Refusal>;
 
-  let record = readRecord<State, Seat>(storage.sql) ?? startRecord();
+  let record = storedRecord() ?? startRecord();
   /** Set while this instance is seating someone, so the alarm leaves their buy-in to it. */
   let isSeating = false;
   /** When a pending sit is refunded next. It keeps everyone else from sitting, so its wait never grows. */
   let refundAt: number | null = null;
   /** When a deadline that failed is tried again. */
   let timerRetryAt: number | null = null;
+
+  function storedRecord(): TableRecord<State, Seat> | null {
+    const stored = readRecord<State, Seat>(storage.sql);
+    return (
+      stored && { ...stored, state: game.withTimeLimits(stored.state, rules) }
+    );
+  }
 
   function startRecord(): TableRecord<State, Seat> {
     const started: TableRecord<State, Seat> = {
