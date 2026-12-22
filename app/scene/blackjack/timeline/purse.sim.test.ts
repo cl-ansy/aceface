@@ -202,7 +202,7 @@ function play({ id, seats, balanceCents, minBetCents, maxBetCents }: Session) {
     balanceCents,
     rules: { minBetCents, maxBetCents },
   });
-  const viewer = seats[0] ?? 1;
+  const viewer = seats.slice(0, 1);
   const snapshot = publicView(viewFor(state, viewer));
   const events: Array<ClientEvent> = [];
   const messages: Array<TableMessage> = [

@@ -28,6 +28,12 @@ describe("clientMessageSchema", () => {
     expect(clientMessageSchema.parse(message)).toEqual(message);
   });
 
+  it("takes a seat to sit in", () => {
+    const message = { type: "sit", seat: 3 };
+
+    expect(clientMessageSchema.parse(message)).toEqual(message);
+  });
+
   const HOST_INTENTS = [
     { type: "join", balanceCents: 1000 },
     { type: "credit", amountCents: 1000 },
@@ -45,6 +51,9 @@ describe("clientMessageSchema", () => {
     ["seat 8", { type: "act", seat: 8, action: { type: "hit" } }],
     ["a seat as text", { type: "act", seat: "3", action: { type: "hit" } }],
     ["no action", { type: "act", seat: 3 }],
+    ["a sit with no seat", { type: "sit" }],
+    ["a sit at seat 8", { type: "sit", seat: 8 }],
+    ["a sit with an amount", { type: "sit", seat: 3, amountCents: 1000 }],
     ["another message type", { type: "hit", seat: 3 }],
     [
       "a bet as text",

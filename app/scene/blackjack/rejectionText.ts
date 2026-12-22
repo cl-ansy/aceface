@@ -1,7 +1,7 @@
-import type { RejectReason } from "@aceface/engine/blackjack";
+import type { ServerRejectReason } from "@aceface/engine/blackjack";
 
 /** Why the table refused your action, short enough to sit beside the bar's title on a phone. */
-export function rejectionText(reason: RejectReason): string {
+export function rejectionText(reason: ServerRejectReason): string {
   switch (reason) {
     case "wrongPhase":
       return "You can’t do that now.";
@@ -17,5 +17,9 @@ export function rejectionText(reason: RejectReason): string {
       return "Not enough credits for that.";
     case "seatTaken":
       return "That seat is taken.";
+    case "seatLimit":
+      return "You can’t take another seat.";
+    case "balanceTooLow":
+      return "You’re under the minimum bet.";
   }
 }

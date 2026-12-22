@@ -51,7 +51,8 @@ export function wasAccepted(
   events: ReadonlyArray<ClientEvent>,
 ): boolean | null {
   if (action.type === "insurance" || action.type === "evenMoney") {
-    return view.you?.actions.includes(action.type)
+    const you = view.you?.seats.find((each) => each.seat === seat);
+    return you?.actions.includes(action.type)
       ? null
       : tookOffer(view, seat) === action.take;
   }

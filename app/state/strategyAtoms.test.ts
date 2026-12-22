@@ -43,10 +43,10 @@ function storeOnYourTurn({ caughtUp = true } = {}) {
     amountCents: BET_CENTS,
   }).state;
   const store = createStore();
-  store.set(tableViewAtom, viewFor(dealt, SEAT));
+  store.set(tableViewAtom, viewFor(dealt, [SEAT]));
   store.set(
     displayedViewAtom,
-    publicView(viewFor(caughtUp ? dealt : seated, SEAT)),
+    publicView(viewFor(caughtUp ? dealt : seated, [SEAT])),
   );
   return store;
 }
@@ -121,7 +121,7 @@ function hostedTable(shoeTop: Hand, seats: ReadonlyArray<SeatNumber> = [SEAT]) {
     }
   };
   const reconnect = () => {
-    broadcast({ kind: "snapshot", view: viewFor(state, SEAT) });
+    broadcast({ kind: "snapshot", view: viewFor(state, [SEAT]) });
   };
   const refuse = () => {
     broadcast({ kind: "rejected", reason: "notAllowed" });
@@ -131,7 +131,7 @@ function hostedTable(shoeTop: Hand, seats: ReadonlyArray<SeatNumber> = [SEAT]) {
     state = step.state;
     broadcast({
       kind: "update",
-      view: viewFor(state, SEAT),
+      view: viewFor(state, [SEAT]),
       events: step.events.map(redactEvent),
     });
   };

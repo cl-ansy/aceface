@@ -221,9 +221,9 @@ describe("bestAction", () => {
   });
 
   it("picks the same from a player's view, which hides the hole card", () => {
-    const view = viewFor(dealt(["H5", "D6", "S6", "CT"]), SEAT);
+    const view = viewFor(dealt(["H5", "D6", "S6", "CT"]), [SEAT]);
 
-    expect(bestAction(view, SEAT, view.you?.actions ?? [])).toEqual({
+    expect(bestAction(view, SEAT, view.you?.seats[0]?.actions ?? [])).toEqual({
       type: "double",
     });
   });
