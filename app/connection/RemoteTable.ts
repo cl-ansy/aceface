@@ -1,0 +1,325 @@
+import type { HostCloseCodes, HostNotice } from "@aceface/engine";
+import type {
+  ClientMessage,
+  ServerMessage,
+  TableView,
+} from "@aceface/engine/blackjack";
+
+import type {
+  ConnectionStatus,
+  StatusListener,
+  TableConnection,
+  TableListener,
+} from "@/connection/TableConnection";
+import type { GuestSession } from "@/session/guestSession";
+
+export const HEARTBEAT_MS = 20_000;
+/** How long a pong can take. A new socket has as long to open and answer its first. */
+export const HEARTBEAT_TIMEOUT_MS = 10_000;
+export const FIRST_RETRY_MS = 1000;
+export const MAX_RETRY_MS = 30_000;
+/** How often in a row Turnstile can refuse a visitor before they're asked to try again themselves. */
+export const MAX_SIGN_IN_REFUSALS = 3;
+
+/** The table answers this pair without waking up. */
+const PING = "ping";
+const PONG = "pong";
+
+const TABLE_FULL: HostCloseCodes["tableFull"] = 4001;
+const SOCKET_REPLACED: HostCloseCodes["socketReplaced"] = 4002;
+
+/** The statuses that wait for `reconnect`. */
+type StoppedStatus = Extract<
+  ConnectionStatus,
+  "tableFull" | "openedElsewhere" | "signInFailed"
+>;
+
+const STOPPED_BY_CLOSE: ReadonlyMap<number, StoppedStatus> = new Map([
+  [TABLE_FULL, "tableFull"],
+  [SOCKET_REPLACED, "openedElsewhere"],
+]);
+const STOPPED: ReadonlySet<ConnectionStatus> = new Set<StoppedStatus>([
+  "tableFull",
+  "openedElsewhere",
+  "signInFailed",
+]);
+
+const MESSAGE_KINDS: ReadonlySet<unknown> = new Set<
+  (ServerMessage | HostNotice)["kind"]
+>(["snapshot", "update", "rejected", "tableFull"]);
+
+type Listenable = {
+  addEventListener(type: string, listener: () => void): void;
+  removeEventListener(type: string, listener: () => void): void;
+};
+
+/** The parts of a window this reads, so tests can pass a stub. */
+export type ConnectionWindow = Listenable & {
+  readonly document: Listenable & {
+    readonly visibilityState: DocumentVisibilityState;
+  };
+};
+
+export type RemoteTableOptions = {
+  readonly socketUrl: string;
+  readonly session: GuestSession;
+  readonly win: ConnectionWindow;
+  readonly random?: () => number;
+};
+
+/**
+ * Plays at a table on the server. Every attempt asks for the session first,
+ * since a page can't read why a socket was refused, and only then opens one, so
+ * a socket's player never changes.
+ */
+export function createRemoteTable({
+  socketUrl,
+  session,
+  win,
+  random = Math.random,
+}: RemoteTableOptions): TableConnection {
+  let status: ConnectionStatus = "connecting";
+  let latestView: TableView | null = null;
+  let isClosed = false;
+  let socket: WebSocket | null = null;
+  /** Stops hearing the current socket. */
+  let hearing = new AbortController();
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  let pongTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Set only while waiting to try again, so there's never more than one attempt. */
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let failures = 0;
+  let refusals = 0;
+  const listeners = new Set<TableListener>();
+  const statusListeners = new Set<StatusListener>();
+
+  function setStatus(next: ConnectionStatus): void {
+    if (next === status) {
+      return;
+    }
+    status = next;
+    for (const listener of statusListeners) {
+      listener(status);
+    }
+  }
+
+  async function connect(): Promise<void> {
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
+    const result = await session.signIn();
+    if (isClosed) {
+      return;
+    }
+    if (result === "signedIn") {
+      refusals = 0;
+      openSocket();
+      return;
+    }
+    if (result === "refused") {
+      refusals += 1;
+    }
+    if (refusals >= MAX_SIGN_IN_REFUSALS) {
+      setStatus("signInFailed");
+    } else {
+      retryLater();
+    }
+  }
+
+  function retryLater(): void {
+    setStatus("reconnecting");
+    const waitMs = Math.min(FIRST_RETRY_MS * 2 ** failures, MAX_RETRY_MS);
+    failures += 1;
+    // A deploy drops everyone at once, so they don't all come back at once.
+    retryTimer = setTimeout(
+      () => void connect(),
+      waitMs * (0.5 + random() / 2),
+    );
+  }
+
+  function openSocket(): void {
+    const opened = new WebSocket(socketUrl);
+    socket = opened;
+    hearing = new AbortController();
+    const { signal } = hearing;
+    opened.addEventListener(
+      "open",
+      () => {
+        // At once, not only for the heartbeat: a close event comes late to a client
+        // that hadn't sent anything. https://github.com/cloudflare/workerd/issues/7566
+        ping();
+        heartbeat = setInterval(ping, HEARTBEAT_MS);
+      },
+      { signal },
+    );
+    opened.addEventListener("message", ({ data }) => receive(data), { signal });
+    opened.addEventListener(
+      "close",
+      ({ code }) => {
+        dropSocket();
+        const stopped = STOPPED_BY_CLOSE.get(code);
+        if (stopped === undefined) {
+          retryLater();
+        } else {
+          setStatus(stopped);
+        }
+      },
+      { signal },
+    );
+    expectPong();
+  }
+
+  function dropSocket(): void {
+    hearing.abort();
+    clearInterval(heartbeat);
+    clearTimeout(pongTimer);
+    pongTimer = undefined;
+    socket?.close();
+    socket = null;
+  }
+
+  function ping(): void {
+    socket?.send(PING);
+    expectPong();
+  }
+
+  function expectPong(): void {
+    pongTimer ??= setTimeout(() => {
+      // Its close event can take as long again on a dead network.
+      dropSocket();
+      retryLater();
+    }, HEARTBEAT_TIMEOUT_MS);
+  }
+
+  function receive(data: unknown): void {
+    if (data === PONG) {
+      clearTimeout(pongTimer);
+      pongTimer = undefined;
+      return;
+    }
+    const message = parseMessage(data);
+    if (message === null) {
+      return;
+    }
+    if (message.kind === "tableFull") {
+      dropSocket();
+      setStatus("tableFull");
+      return;
+    }
+    if (message.kind !== "rejected") {
+      latestView = message.view;
+    }
+    for (const listener of listeners) {
+      listener(message);
+    }
+    if (message.kind === "snapshot") {
+      failures = 0;
+      setStatus("online");
+    }
+  }
+
+  /** Dropped while disconnected, since the round has moved on by the time the table is back. */
+  function sendMessage(message: ClientMessage): void {
+    if (status === "online") {
+      socket?.send(JSON.stringify(message));
+    }
+  }
+
+  /** Tries now instead of waiting, or finds out whether the socket outlived a sleep. */
+  function checkNow(): void {
+    if (retryTimer !== undefined) {
+      void connect();
+    } else if (socket?.readyState === WebSocket.OPEN) {
+      ping();
+    }
+  }
+
+  function checkWhenVisible(): void {
+    if (win.document.visibilityState === "visible") {
+      checkNow();
+    }
+  }
+
+  /** Tells a new listener what's current, if anything is, and then every change. */
+  function subscribeTo<Value>(
+    set: Set<(value: Value) => void>,
+    listener: (value: Value) => void,
+    current: () => Value | null,
+  ): () => void {
+    let isSubscribed = true;
+    queueMicrotask(() => {
+      if (!isSubscribed || isClosed) {
+        return;
+      }
+      set.add(listener);
+      const value = current();
+      if (value !== null) {
+        listener(value);
+      }
+    });
+    return () => {
+      isSubscribed = false;
+      set.delete(listener);
+    };
+  }
+
+  win.addEventListener("online", checkNow);
+  win.document.addEventListener("visibilitychange", checkWhenVisible);
+  void connect();
+
+  return {
+    sit(seat) {
+      sendMessage({ type: "sit", seat });
+    },
+    send(seat, action) {
+      sendMessage({ type: "act", seat, action });
+    },
+    subscribe: (listener) =>
+      subscribeTo<ServerMessage>(listeners, listener, () =>
+        status === "online" && latestView !== null
+          ? { kind: "snapshot", view: latestView }
+          : null,
+      ),
+    takeMarker: () => undefined,
+    subscribeWallet: () => () => undefined,
+    repayDebt: () => Promise.resolve(false),
+    declareBankruptcy: () => Promise.resolve(false),
+    subscribeStatus: (listener) =>
+      subscribeTo(statusListeners, listener, () => status),
+    reconnect() {
+      if (isClosed || !STOPPED.has(status)) {
+        return;
+      }
+      failures = 0;
+      refusals = 0;
+      setStatus("connecting");
+      void connect();
+    },
+    close() {
+      isClosed = true;
+      dropSocket();
+      clearTimeout(retryTimer);
+      win.removeEventListener("online", checkNow);
+      win.document.removeEventListener("visibilitychange", checkWhenVisible);
+      listeners.clear();
+      statusListeners.clear();
+    },
+  };
+}
+
+/** The table's message, or null for a kind this page is too old to know. */
+function parseMessage(data: unknown): ServerMessage | HostNotice | null {
+  const message: unknown = JSON.parse(String(data));
+  return isTableMessage(message) ? message : null;
+}
+
+/** The kind is enough to go by, since only our own server is at the other end. */
+function isTableMessage(
+  message: unknown,
+): message is ServerMessage | HostNotice {
+  return (
+    typeof message === "object" &&
+    message !== null &&
+    "kind" in message &&
+    MESSAGE_KINDS.has(message.kind)
+  );
+}
