@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { SeatedAction } from "./intents.ts";
 import { reduce } from "./reducer.ts";
 import { DEFAULT_TABLE_RULES, SEAT_NUMBERS } from "./rules.ts";
 import type { SeatNumber } from "./rules.ts";
@@ -14,6 +15,9 @@ const EARLY_MS = 1;
 const LOW_UP: Hand = ["ST", "S8", "D7", "S9", "C9", "H9"];
 const TEN_UP: Hand = ["ST", "S8", "DT", "S9", "C9", "H9"];
 const ACE_UP: Hand = ["ST", "S8", "DA", "S9", "C9", "H9"];
+// Seat 1 holds a pair of eights, then a blackjack.
+const PAIR: Hand = ["H8", "S8", "D7", "C8", "C9", "H9"];
+const NATURAL_V_ACE: Hand = ["ST", "S8", "DA", "SA", "C9", "H9"];
 
 function dealt(
   shoeTop: Hand,
@@ -38,27 +42,33 @@ function opensAt(state: TableState): number {
   return time;
 }
 
-describe("a turn after the deal", () => {
-  it("is refused an action before the deal has landed", () => {
-    const state = dealt(LOW_UP);
+describe.each<[SeatedAction, Hand]>([
+  [{ type: "hit", seat: 1 }, LOW_UP],
+  [{ type: "stand", seat: 1 }, LOW_UP],
+  [{ type: "double", seat: 1 }, LOW_UP],
+  [{ type: "surrender", seat: 1 }, LOW_UP],
+  [{ type: "split", seat: 1 }, PAIR],
+  [{ type: "insurance", seat: 1, take: true }, ACE_UP],
+  [{ type: "evenMoney", seat: 1, take: true }, NATURAL_V_ACE],
+])("$type", (action, shoeTop) => {
+  it("is refused before the deal has landed", () => {
+    const state = dealt(shoeTop);
 
-    const result = reduce(
-      state,
-      { type: "stand", seat: 1 },
-      opensAt(state) - EARLY_MS,
-    );
+    const result = reduce(state, action, opensAt(state) - EARLY_MS);
 
     expect(result).toEqual({ kind: "rejected", reason: "wrongPhase" });
   });
 
-  it("takes an action once the deal has landed", () => {
-    const state = dealt(LOW_UP);
+  it("is taken once the deal has landed", () => {
+    const state = dealt(shoeTop);
 
-    const result = reduce(state, { type: "stand", seat: 1 }, opensAt(state));
+    const result = reduce(state, action, opensAt(state));
 
     expect(result.kind).toBe("applied");
   });
+});
 
+describe("a turn after the deal", () => {
   it("gets its whole timeout from when the deal has landed", () => {
     const state = dealt(LOW_UP);
 
@@ -116,18 +126,6 @@ describe("a turn after the deal", () => {
 });
 
 describe("the insurance window after the deal", () => {
-  it("is refused an answer before the deal has landed", () => {
-    const state = dealt(ACE_UP);
-
-    const result = reduce(
-      state,
-      { type: "insurance", seat: 1, take: true },
-      opensAt(state) - EARLY_MS,
-    );
-
-    expect(result).toEqual({ kind: "rejected", reason: "wrongPhase" });
-  });
-
   it("gets its whole length from when the deal has landed", () => {
     const state = dealt(ACE_UP);
 

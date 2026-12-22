@@ -20,7 +20,10 @@ import {
   LOCAL_SEAT,
   STARTING_BALANCE_CENTS,
 } from "@/connection/LocalTable";
-import type { TableConnection } from "@/connection/TableConnection";
+import type {
+  TableConnection,
+  TableListener,
+} from "@/connection/TableConnection";
 import { keptChips } from "@/scene/blackjack/betChips";
 import { heldChipWindow } from "@/scene/blackjack/chipWindow";
 import type { BetChips } from "@/scene/blackjack/betChips";
@@ -384,6 +387,48 @@ describe("while the scene is behind the table", () => {
   });
 });
 
+const EARLY_MS = 5;
+
+/** Your turn dealt and shown at once, with `waitMs` until the round opens. */
+async function waiting(store = createStore()) {
+  const table = createLocalTable({ shuffle: stackedShuffle(DEALING_SHOE) });
+  const timeline = quietTimeline();
+  timeline.setInstant("reducedMotion", true);
+  const unbind = bindTableConnection(store, table, timeline);
+  await Promise.resolve();
+  store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+  await Promise.resolve();
+  const view = store.get(tableViewAtom);
+  const opensAt = view?.round?.opensAt;
+  if (!view || typeof opensAt !== "number") {
+    throw new Error("The bet dealt no round");
+  }
+  return { store, unbind, view, waitMs: opensAt - Date.now() };
+}
+
+/** Binds `store` to a connection that sends only the snapshots it's given. */
+function snapshotConnection(store: Store) {
+  const listeners = new Set<TableListener>();
+  bindTableConnection(
+    store,
+    {
+      ...stubConnection(),
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    },
+    quietTimeline(),
+  );
+  return {
+    send(view: TableView) {
+      for (const listener of listeners) {
+        listener({ kind: "snapshot", view });
+      }
+    },
+  };
+}
+
 describe("while the scene is ahead of the round's opening", () => {
   it("offers no actions once the deal has landed", async () => {
     const { store, timeline } = await dealing();
@@ -398,6 +443,60 @@ describe("while the scene is ahead of the round's opening", () => {
     timeline.setInstant("reducedMotion", true);
 
     vi.advanceTimersByTime(LATER_MS);
+
+    expect(store.get(legalActionsAtom)).toContain("stand");
+  });
+
+  it("keeps waiting when the timer fires before the round opens", async () => {
+    const { store, waitMs } = await waiting();
+    vi.setSystemTime(Date.now() - EARLY_MS);
+
+    vi.advanceTimersByTime(waitMs);
+
+    expect(store.get(legalActionsAtom)).toEqual([]);
+  });
+
+  it("offers the actions once an early timer has waited out the rest", async () => {
+    const { store, waitMs } = await waiting();
+    vi.setSystemTime(Date.now() - EARLY_MS);
+
+    vi.advanceTimersByTime(waitMs + EARLY_MS);
+
+    expect(store.get(legalActionsAtom)).toContain("stand");
+  });
+
+  it("keeps an unbound connection's timer from opening the next one's round", async () => {
+    const { store, unbind, waitMs } = await waiting();
+    vi.advanceTimersByTime(waitMs / 2);
+    unbind();
+    await waiting(store);
+
+    vi.advanceTimersByTime(waitMs / 2);
+
+    expect(store.get(legalActionsAtom)).toEqual([]);
+  });
+
+  it("still waits after a snapshot that arrives before the round opens", async () => {
+    const { store, unbind, view, waitMs } = await waiting();
+    unbind();
+    const { send } = snapshotConnection(store);
+    send(view);
+    vi.advanceTimersByTime(waitMs / 2);
+
+    send(view);
+
+    expect(store.get(legalActionsAtom)).toEqual([]);
+  });
+
+  it("opens on time after a snapshot that arrives before then", async () => {
+    const { store, unbind, view, waitMs } = await waiting();
+    unbind();
+    const { send } = snapshotConnection(store);
+    send(view);
+    vi.advanceTimersByTime(waitMs / 2);
+    send(view);
+
+    vi.advanceTimersByTime(waitMs / 2);
 
     expect(store.get(legalActionsAtom)).toContain("stand");
   });
