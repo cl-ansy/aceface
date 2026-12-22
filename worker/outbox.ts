@@ -28,6 +28,8 @@ export type OutboxItem = {
 
 export const RETRY_MS = 5000;
 export const MAX_RETRY_MS = 300_000;
+/** A round takes about 2 kB, and under 6 kB at its largest, in a row SQLite caps at 8 MB. */
+export const MAX_UNSENT_ROUNDS = 200;
 
 export function newItem(entry: OutboxEntry, now: number): OutboxItem {
   return { entry, attempts: 0, dueAt: now + RETRY_MS };
@@ -37,6 +39,19 @@ export function newItem(entry: OutboxEntry, now: number): OutboxItem {
 export function nextAttempt(item: OutboxItem, now: number): OutboxItem {
   const delayMs = Math.min(RETRY_MS * 2 ** item.attempts, MAX_RETRY_MS);
   return { ...item, attempts: item.attempts + 1, dueAt: now + delayMs };
+}
+
+/** Drops the oldest rounds past the cap, and never money. */
+export function capRounds(items: ReadonlyArray<OutboxItem>): {
+  readonly kept: ReadonlyArray<OutboxItem>;
+  readonly dropped: ReadonlyArray<OutboxItem>;
+} {
+  const rounds = items.filter(({ entry }) => entry.kind === "round");
+  const dropped = rounds.slice(
+    0,
+    Math.max(0, rounds.length - MAX_UNSENT_ROUNDS),
+  );
+  return { kept: items.filter((item) => !dropped.includes(item)), dropped };
 }
 
 /** Whose wallet an entry changes, or null for a round. */
@@ -50,6 +65,8 @@ export type SendResult = {
     readonly entry: OutboxEntry;
     readonly error: unknown;
   }>;
+  /** Why the entries didn't go in together, or null when they did. */
+  readonly batchError: unknown;
 };
 
 /**
@@ -64,16 +81,16 @@ export async function sendEntries(
 ): Promise<SendResult> {
   try {
     await db.batch(entries.flatMap((entry) => insertsFor(db, entry)));
-    return { recorded: entries, failures: [] };
-  } catch {
-    return sendOneByOne(db, entries);
+    return { recorded: entries, failures: [], batchError: null };
+  } catch (error) {
+    return { ...(await sendOneByOne(db, entries)), batchError: error };
   }
 }
 
 async function sendOneByOne(
   db: D1Database,
   entries: ReadonlyArray<OutboxEntry>,
-): Promise<SendResult> {
+): Promise<Omit<SendResult, "batchError">> {
   const recorded: Array<OutboxEntry> = [];
   const failures: Array<SendResult["failures"][number]> = [];
   for (const entry of entries) {

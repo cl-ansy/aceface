@@ -20,6 +20,7 @@ import {
 } from "./money.ts";
 import type { LedgerSitting } from "./money.ts";
 import {
+  capRounds,
   newItem,
   nextAttempt,
   RETRY_MS,
@@ -54,6 +55,8 @@ export type HostedTable = {
     key: string,
   ) => Promise<SeatMarkerResult>;
   readonly alarm: () => void;
+  /** Sets the alarm the stored table needs when it has none, as when every retry of the last one failed. */
+  readonly restoreAlarm: () => Promise<void>;
 };
 
 export type TableHost = {
@@ -185,20 +188,21 @@ export function openHostedTable<
       events.map(game.walletChange).filter((change) => change !== null),
       state.round?.departedSeats ?? [],
     );
-    save({
-      ...changes,
-      state,
-      sittings,
-      outbox: [
-        ...(changes.outbox ?? record.outbox),
-        ...[
-          ...payments.map(({ sitting, kind, cents }) =>
-            payoutEntry(ledgerSitting(sitting), kind, cents),
-          ),
-          ...events.flatMap((event) => roundEntries(event, before)),
-        ].map((entry) => newItem(entry, Date.now())),
-      ],
-    });
+    const { kept, dropped } = capRounds([
+      ...(changes.outbox ?? record.outbox),
+      ...[
+        ...payments.map(({ sitting, kind, cents }) =>
+          payoutEntry(ledgerSitting(sitting), kind, cents),
+        ),
+        ...events.flatMap((event) => roundEntries(event, before)),
+      ].map((entry) => newItem(entry, Date.now())),
+    ]);
+    save({ ...changes, state, sittings, outbox: kept });
+    for (const { entry } of dropped) {
+      logError("roundDropped", "Too many rounds are unsent", {
+        ref: entry.ref,
+      });
+    }
     logInfo("applied", {
       user: userId,
       seat: "seat" in intent ? intent.seat : null,
@@ -398,10 +402,13 @@ export function openHostedTable<
         sent.includes(item) ? nextAttempt(item, Date.now()) : item,
       ),
     });
-    const { recorded, failures } = await sendEntries(
+    const { recorded, failures, batchError } = await sendEntries(
       db,
       sent.map(({ entry }) => entry),
     );
+    if (batchError !== null) {
+      logError("outboxBatchFailed", batchError, { entries: sent.length });
+    }
     for (const { entry, error } of failures) {
       logError("outboxEntryFailed", error, {
         user: walletOf(entry),
@@ -432,15 +439,29 @@ export function openHostedTable<
   }
 
   /** Why the message was refused, or null when it was carried out. */
+  function act(userId: string, seat: Seat, action: Action): Refusal | null {
+    if (!seatsOf(userId).includes(seat)) {
+      return "notSeated";
+    }
+    try {
+      return run({ ...action, seat }, userId);
+    } catch (error) {
+      logError("actionFailed", error, {
+        user: userId,
+        seat,
+        action: action.type,
+      });
+      return "tableBusy";
+    }
+  }
+
   async function answer(
     userId: string,
     message: GameClientMessage<Seat, Action>,
   ): Promise<Refusal | null> {
     const { seat } = message;
     if (message.type === "act") {
-      return seatsOf(userId).includes(seat)
-        ? run({ ...message.action, seat }, userId)
-        : "notSeated";
+      return act(userId, seat, message.action);
     }
     return sit(userId, seat);
   }
@@ -553,6 +574,15 @@ export function openHostedTable<
       }
       const now = Date.now();
       void sendOutbox((item) => isUnsent(item) || item.dueAt <= now);
+    },
+    async restoreAlarm() {
+      try {
+        if ((await storage.getAlarm()) === null) {
+          setAlarm();
+        }
+      } catch (error) {
+        logError("alarmNotRestored", error);
+      }
     },
   };
 }

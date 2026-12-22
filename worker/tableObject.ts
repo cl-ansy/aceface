@@ -69,6 +69,7 @@ export class TableObject extends DurableObject<Env> {
       },
       config,
     );
+    void ctx.blockConcurrencyWhile(() => this.#table.restoreAlarm());
     // Answered without waking the object.
     ctx.setWebSocketAutoResponse(
       new WebSocketRequestResponsePair("ping", "pong"),

@@ -15,11 +15,17 @@ import {
   ledgerInsert,
   markerAt,
   openWallet,
+  payoutEntry,
   seatMarkerEntry,
   STARTING_GRANT_CENTS,
 } from "./money.ts";
 import type { LedgerSitting, Wallet } from "./money.ts";
-import { MAX_RETRY_MS, RETRY_MS, sendEntries } from "./outbox.ts";
+import {
+  MAX_RETRY_MS,
+  MAX_UNSENT_ROUNDS,
+  RETRY_MS,
+  sendEntries,
+} from "./outbox.ts";
 import type { OutboxItem } from "./outbox.ts";
 import type { PendingSit } from "./tableStorage.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "./testing/guest.ts";
@@ -622,6 +628,148 @@ function cardsIn(messages: ReadonlyArray<string>): Set<string> {
   );
 }
 
+/** Seat 3's bet at a table whose storage refuses it. */
+async function failedBet() {
+  const log = vi.spyOn(console, "error").mockReturnValue();
+  const { guest, player } = await seated(3);
+  const before = await stored();
+  await runInDurableObject(mainTable(), (_, { storage }) => {
+    storage.sql.exec(
+      "CREATE TRIGGER full BEFORE UPDATE ON table_record BEGIN SELECT RAISE(ABORT, 'No room'); END",
+    );
+  });
+  player.act(3, { type: "bet", amountCents: BET_CENTS });
+  const reply = await player.next();
+  await runInDurableObject(mainTable(), (_, { storage }) => {
+    storage.sql.exec("DROP TRIGGER full");
+  });
+  return { log, guest, player, before, reply };
+}
+
+describe("an action that can't be stored", () => {
+  test("is refused as busy", async () => {
+    const { reply } = await failedBet();
+
+    expect(reply).toEqual({ kind: "rejected", reason: "tableBusy" });
+  });
+
+  test("is logged with whose it was", async () => {
+    const { log, guest } = await failedBet();
+
+    expect(logged(log)).toEqual([
+      expect.objectContaining({
+        log: "actionFailed",
+        user: guest.id,
+        seat: 3,
+        action: "bet",
+      }),
+    ]);
+  });
+
+  test("leaves the table as it was", async () => {
+    const { player, before } = await failedBet();
+
+    expect(await stored()).toEqual(before);
+    player.act(3, { type: "bet", amountCents: BET_CENTS });
+    const { view } = await player.until("betPlaced");
+    expect(view.seats[3]?.balanceCents).toBe(STARTING_GRANT_CENTS - BET_CENTS);
+  });
+});
+
+/** Starts the table again as it is once an alarm's retries have run out. */
+async function restartWithoutAlarm(): Promise<void> {
+  await runInDurableObject(mainTable(), (_, { storage }) =>
+    storage.deleteAlarm(),
+  );
+  await evictDurableObject(mainTable());
+  await join((await createGuest()).cookie);
+}
+
+describe("a table that starts with no alarm", () => {
+  test("sets one for the game's deadline", async () => {
+    await dealtRound();
+    const { state } = await stored();
+
+    await restartWithoutAlarm();
+
+    expect(await alarmTime()).toBe(state.nextDeadline?.at);
+  });
+
+  test("sets one for money D1 doesn't have", async () => {
+    const guest = await leftUnpaid();
+    const { state, outbox } = await stored();
+
+    await restartWithoutAlarm();
+
+    expect(state.nextDeadline).toBeNull();
+    expect(await alarmTime()).toBe(outbox[0]?.dueAt);
+    await runNextAlarm();
+    await outboxSent();
+    expect(await wallet(guest)).toEqual(FULL_WALLET);
+  });
+
+  test("sets none when nothing is due", async () => {
+    await restartWithoutAlarm();
+
+    expect(await alarmTime()).toBeNull();
+  });
+
+  test("changes nothing when an extra alarm runs", async () => {
+    await dealtRound();
+    vi.advanceTimersByTime(TURN_OVER_MS);
+    await restartWithoutAlarm();
+    await runAlarm();
+    const before = await stored();
+    const next = await alarmTime();
+
+    await runAlarm();
+
+    expect(await stored()).toEqual(before);
+    expect(await alarmTime()).toBe(next);
+  });
+
+  test("still opens when its alarm can't be read", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const getAlarm = await runInDurableObject(mainTable(), (_, { storage }) =>
+      vi
+        .spyOn(Object.getPrototypeOf(storage), "getAlarm")
+        .mockRejectedValueOnce(new Error("No alarm to read")),
+    );
+
+    await restartWithoutAlarm();
+
+    expect(getAlarm).toHaveBeenCalled();
+    expect(logged(log)).toMatchObject([{ log: "alarmNotRestored" }]);
+  });
+});
+
+describe("a table that starts with its alarm set", () => {
+  test("leaves it alone", async () => {
+    await dealtRound();
+    const dueAt = Date.now() + 1;
+    await runInDurableObject(mainTable(), (_, { storage }) =>
+      storage.setAlarm(dueAt),
+    );
+    await evictDurableObject(mainTable());
+
+    await join((await createGuest()).cookie);
+
+    expect(await alarmTime()).toBe(dueAt);
+  });
+
+  test("runs it once when it's what woke the table", async () => {
+    const { three } = await dealtRound();
+    vi.advanceTimersByTime(TURN_OVER_MS);
+    await evictDurableObject(mainTable());
+
+    await runAlarm();
+
+    const { events } = await three.player.until("handStood");
+    expect(events.filter(({ type }) => type === "handStood")).toHaveLength(1);
+    expect(await alarmTime()).toBe((await stored()).state.nextDeadline?.at);
+  });
+});
+
 describe("the table's alarm", () => {
   test("is set for the game's deadline", async () => {
     await dealtRound();
@@ -1093,9 +1241,7 @@ async function leftUnpaid(): Promise<Guest> {
   const { guest, player } = await seated(3);
   await refuseLedger("TRUE");
   await leave(player, 3);
-  await vi.waitFor(() => {
-    expect(log).toHaveBeenCalled();
-  });
+  await failures(log, 1);
   await acceptAll();
   return guest;
 }
@@ -1255,13 +1401,12 @@ describe("money D1 doesn't have yet", () => {
   });
 });
 
-/** Waits until D1 has refused this many entries. */
-async function failures(
-  log: { readonly mock: { readonly calls: ReadonlyArray<unknown> } },
-  count: number,
-): Promise<void> {
+/** Waits until this much has failed, a batch aside, since its entries are tried again alone. */
+async function failures(log: LogSpy, count: number): Promise<void> {
   await vi.waitFor(() => {
-    expect(log.mock.calls.length).toBeGreaterThanOrEqual(count);
+    expect(
+      logged(log).filter((line) => line.log !== "outboxBatchFailed").length,
+    ).toBeGreaterThanOrEqual(count);
   });
 }
 
@@ -1305,6 +1450,118 @@ describe("a round that's over", () => {
           [5, five.guest.id, BET_CENTS],
         ],
       },
+    ]);
+  });
+});
+
+function roundRef(guest: Guest, index: number): string {
+  return `${guest.id}:${index}`;
+}
+
+async function finishRound({
+  three,
+  five,
+}: Awaited<ReturnType<typeof dealtRound>>): Promise<void> {
+  three.player.act(3, { type: "stand" });
+  await three.player.until("handStood");
+  five.player.act(5, { type: "stand" });
+  await five.player.until("roundEnded");
+}
+
+/** As many unsent rounds as the table keeps, after a payout that's older than all of them. */
+async function fillOutbox(guest: Guest, dueAt: number): Promise<void> {
+  const payout = payoutEntry(
+    { userId: guest.id, tableId: "main", ref: "owed" },
+    "cashOut",
+    1,
+  );
+  const rounds = Array.from({ length: MAX_UNSENT_ROUNDS }, (_, index) => ({
+    kind: "round" as const,
+    ref: roundRef(guest, index),
+    tableId: "main",
+    endedAtSeconds: 1,
+    summary: {},
+    players: [],
+  }));
+  const outbox: ReadonlyArray<OutboxItem> = [payout, ...rounds].map(
+    (entry) => ({ entry, attempts: 1, dueAt }),
+  );
+  await runInDurableObject(mainTable(), (_, { storage }) => {
+    storage.sql.exec(
+      "UPDATE table_record SET outbox = ?",
+      JSON.stringify(outbox),
+    );
+  });
+  await evictDurableObject(mainTable());
+}
+
+describe("rounds D1 doesn't have yet", () => {
+  test("lose the oldest past the cap, and never a payout", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const round = await dealtRound();
+    const { guest } = round.three;
+    await fillOutbox(guest, Date.now() + MAX_RETRY_MS);
+
+    await finishRound(round);
+
+    await vi.waitFor(async () => {
+      const refs = (await stored()).outbox.map(({ entry }) => entry.ref);
+      expect(refs).toEqual([
+        "owed",
+        ...Array.from({ length: MAX_UNSENT_ROUNDS - 1 }, (_, index) =>
+          roundRef(guest, index + 1),
+        ),
+      ]);
+    });
+    expect(logged(log)).toMatchObject([
+      { log: "roundDropped", ref: roundRef(guest, 0) },
+    ]);
+  });
+
+  test("stay dropped when D1 answers for them late", async () => {
+    vi.spyOn(console, "error").mockReturnValue();
+    const round = await dealtRound();
+    const { guest } = round.three;
+    await fillOutbox(guest, Date.now());
+    const answer = Promise.withResolvers<void>();
+    const batch = env.DB.batch.bind(env.DB);
+    const send = vi
+      .spyOn(env.DB, "batch")
+      .mockImplementationOnce(async (statements) => {
+        await answer.promise;
+        return batch(statements);
+      });
+    await runAlarm();
+    expect(send).toHaveBeenCalled();
+    await finishRound(round);
+
+    answer.resolve();
+
+    await outboxSent();
+    const row = await env.DB.prepare("SELECT id FROM rounds WHERE id = ?1")
+      .bind(roundRef(guest, 0))
+      .first();
+    expect(row).not.toBeNull();
+  });
+});
+
+describe("a batch D1 refuses", () => {
+  test("is logged once when its entries then go in alone", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const guest = await leftUnpaid();
+    log.mockClear();
+    vi.spyOn(env.DB, "batch").mockRejectedValueOnce(new Error("D1 is busy"));
+
+    await runNextAlarm();
+    await outboxSent();
+
+    expect(await wallet(guest)).toEqual(FULL_WALLET);
+    expect(logged(log)).toEqual([
+      expect.objectContaining({
+        log: "outboxBatchFailed",
+        entries: 1,
+        error: expect.stringContaining("D1 is busy"),
+      }),
     ]);
   });
 });
@@ -1388,12 +1645,14 @@ describe("the table's logs", () => {
   });
 });
 
+type LogSpy = {
+  readonly mock: { readonly calls: ReadonlyArray<ReadonlyArray<string>> };
+};
+
 const logLineSchema = z.record(z.string(), z.json());
 
 /** What was logged, line by line. */
-function logged(log: {
-  readonly mock: { readonly calls: ReadonlyArray<ReadonlyArray<string>> };
-}): ReadonlyArray<z.infer<typeof logLineSchema>> {
+function logged(log: LogSpy): ReadonlyArray<z.infer<typeof logLineSchema>> {
   return log.mock.calls.map(([line]) =>
     logLineSchema.parse(JSON.parse(line ?? "")),
   );
