@@ -11,6 +11,7 @@ export type {
   GameResult,
   GameServerMessage,
   GameState,
+  HostRefusal,
   RoundResult,
   TableGame,
   WalletChange,

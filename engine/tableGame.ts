@@ -68,6 +68,14 @@ export type GameClientMessage<Seat extends number, Action extends GameAction> =
   | { readonly type: "sit"; readonly seat: Seat }
   | { readonly type: "act"; readonly seat: Seat; readonly action: Action };
 
+/**
+ * Why a host refuses a client itself, whatever the game. `tableBusy` is for
+ * another player's sit still taking its money, and `handUnsettled` for a
+ * player whose last hand is still in the round they left.
+ */
+export type HostRefusal =
+  "signInRequired" | "tableBusy" | "handUnsettled" | "seatTaken" | "notSeated";
+
 /** What a host sends: a snapshot first, then an update for each change, or why it refused what the client asked for. */
 export type GameServerMessage<View, ClientEvent, Reason extends string> =
   | { readonly kind: "snapshot"; readonly view: View }

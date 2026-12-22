@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { GameServerMessage } from "../tableGame.ts";
+import type { GameServerMessage, HostRefusal } from "../tableGame.ts";
 import type { HostRejectReason } from "./host.ts";
 import { playerActionSchema } from "./intents.ts";
 import type { RejectReason } from "./intents.ts";
@@ -22,7 +22,7 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
 
 export type ClientMessage = Readonly<z.infer<typeof clientMessageSchema>>;
 
-export type ServerRejectReason = RejectReason | HostRejectReason;
+export type ServerRejectReason = RejectReason | HostRejectReason | HostRefusal;
 
 export type ServerMessage = GameServerMessage<
   TableView,
