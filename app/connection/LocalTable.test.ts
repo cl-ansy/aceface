@@ -21,6 +21,7 @@ import type { TableConnection, Wallet } from "@/connection/TableConnection";
 const SHOE_TOP: Hand = ["H5", "S9", "D6", "C7", "H2"];
 const BET_CENTS = 1000;
 const OTHER_SEAT = 5;
+const DAY_MS = 86_400_000;
 // The first shuffle emits shoeShuffled, then the local join emits seatJoined.
 const SEQ_AFTER_JOIN = 2;
 
@@ -363,6 +364,15 @@ describe("createLocalTable", () => {
     await betAndDeal(table);
 
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("takes a bet from a player who left the table idle for a day", async () => {
+    const { table, listener } = await openTable();
+    vi.advanceTimersByTime(DAY_MS);
+
+    await betAndDeal(table);
+
+    expect(lastEventTypes(listener)[0]).toBe("betPlaced");
   });
 
   it("sends the hole card face down and hidden", async () => {
