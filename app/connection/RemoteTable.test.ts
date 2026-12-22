@@ -729,6 +729,14 @@ describe("the wallet", () => {
       expect(wallets).toEqual([BANKRUPT, EMPTY_WALLET]);
     });
 
+    it("can when the clocks are a fraction of a millisecond apart", async () => {
+      const wallets = await bankruptAt(EVENING, 0.5);
+
+      await pass(2 * HOUR_MS);
+
+      expect(wallets).toEqual([BANKRUPT, EMPTY_WALLET]);
+    });
+
     it("can't before then", async () => {
       const wallets = await bankruptAt(EVENING);
 

@@ -111,7 +111,7 @@ export function createRemoteTable({
   const listeners = new Set<TableListener>();
   /** Set while the wallet says the player went bankrupt today. */
   let bankruptDayTimer: ReturnType<typeof setTimeout> | undefined;
-  let bankruptDayEndsAt = Infinity;
+  let bankruptDayEndsAt: number | null = null;
   /**
    * The least `performance.now()` minus `sentAt` on this socket. Being on its
    * way only adds to it, so this is the message that took the shortest.
@@ -273,21 +273,24 @@ export function createRemoteTable({
   /** Tells it even when it's the same as before: after a leave it says the money is back. */
   function setWallet(wallet: Wallet): void {
     latestWallet = wallet;
-    clearTimeout(bankruptDayTimer);
-    bankruptDayEndsAt = Infinity;
-    if (wallet.isBankruptToday) {
-      bankruptDayEndsAt = nextUtcDay(Date.now() - aheadMs) + aheadMs;
-      bankruptDayTimer = setTimeout(
-        endBankruptDay,
-        bankruptDayEndsAt - Date.now(),
-      );
-    }
+    bankruptDayEndsAt = wallet.isBankruptToday
+      ? nextUtcDay(Date.now() - aheadMs) + aheadMs
+      : null;
     tell(walletListeners, wallet);
+    checkBankruptDay();
   }
 
   /** The table doesn't report a wallet for the day alone, so it's worked out here. */
-  function endBankruptDay(): void {
-    if (latestWallet !== null && Date.now() >= bankruptDayEndsAt) {
+  function checkBankruptDay(): void {
+    clearTimeout(bankruptDayTimer);
+    if (latestWallet === null || bankruptDayEndsAt === null) {
+      return;
+    }
+    const leftMs = bankruptDayEndsAt - Date.now();
+    if (leftMs > 0) {
+      // It can fire early, since a timer drops the fraction of a millisecond.
+      bankruptDayTimer = setTimeout(checkBankruptDay, leftMs);
+    } else {
       setWallet({ ...latestWallet, isBankruptToday: false });
     }
   }
@@ -315,7 +318,7 @@ export function createRemoteTable({
   function checkWhenVisible(): void {
     if (win.document.visibilityState === "visible") {
       // Its timer can have stood still while the device slept.
-      endBankruptDay();
+      checkBankruptDay();
       checkNow();
     }
   }
