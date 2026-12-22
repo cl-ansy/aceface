@@ -1056,8 +1056,8 @@ const TURN_SECONDS = DEFAULT_TABLE_RULES.turnTimeoutMs / 1000;
 const BETTING_SECONDS = DEFAULT_TABLE_RULES.bettingWindowMs / 1000;
 
 /** Your turn has started, with a full window ahead. */
-function yourTurn() {
-  const table = sharedTable({ seats: [YOU, 5] });
+function yourTurn({ shoeTop }: { shoeTop?: Hand } = {}) {
+  const table = sharedTable({ seats: [YOU, 5], shoeTop });
   table.play(bet(YOU), bet(5));
   let waitedMs = 0;
   while (table.store.get(countdownAtom) === null && waitedMs < LANDED_MS) {
@@ -1178,6 +1178,18 @@ describe("secondsLeftAtom", () => {
     expect(store.get(secondsLeftAtom)).toBe(TURN_SECONDS - 3);
   });
 
+  it("starts again after a hit", () => {
+    const { store, play, wait } = yourTurn({ shoeTop: ELEVEN_AND_EIGHTEEN });
+    wait(secondsPast(8));
+
+    play({ type: "hit", seat: YOU });
+    wait(LANDED_SOON_MS);
+
+    expect(store.get(secondsLeftAtom)).toBe(
+      TURN_SECONDS - Math.floor(LANDED_SOON_MS / 1000),
+    );
+  });
+
   it("stops at none", () => {
     const { store, wait } = yourTurn();
 
@@ -1198,7 +1210,28 @@ describe("secondsLeftAtom", () => {
   });
 });
 
+describe("your time running out before the table says so", () => {
+  it("leaves your controls on", () => {
+    const { store, wait } = yourTurn();
+
+    wait(secondsPast(TURN_SECONDS + 5));
+
+    expect(store.get(legalActionsAtom)).toContain("stand");
+  });
+});
+
 describe("timeWarningAtom", () => {
+  it("is said again for your next decision", () => {
+    const { store, play, wait } = yourTurn({ shoeTop: ELEVEN_AND_EIGHTEEN });
+    wait(secondsPast(TURN_SECONDS - TIME_WARNING_SECONDS));
+    play({ type: "hit", seat: YOU });
+    wait(LANDED_SOON_MS);
+
+    wait(secondsPast(TURN_SECONDS - TIME_WARNING_SECONDS));
+
+    expect(store.get(timeWarningAtom)).not.toBeNull();
+  });
+
   it("waits until your time is running out", () => {
     const { store, wait } = yourTurn();
 

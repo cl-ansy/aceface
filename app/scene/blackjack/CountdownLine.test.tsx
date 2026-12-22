@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Countdown } from "@/scene/blackjack/countdown";
 import { TimeLeft } from "@/scene/blackjack/CountdownLine";
@@ -7,9 +7,17 @@ import { TimeLeft } from "@/scene/blackjack/CountdownLine";
 const LENGTH_MS = 25_000;
 const DRAIN = "countdown-drain";
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 function timeLeft(
   seconds: number,
-  { isYours = true, isMotionReduced = false } = {},
+  { isYours = true, isMotionReduced = false, isPageVisible = true } = {},
 ): string {
   const countdown: Countdown = {
     timer: "turn",
@@ -22,13 +30,30 @@ function timeLeft(
       countdown={countdown}
       seconds={seconds}
       isMotionReduced={isMotionReduced}
+      isPageVisible={isPageVisible}
     />,
   );
 }
 
 describe("TimeLeft", () => {
-  it("drains a line", () => {
-    expect(timeLeft(20)).toContain(`${DRAIN} ${LENGTH_MS}ms`);
+  it("drains a whole line over the window", () => {
+    expect(timeLeft(25)).toContain(`${DRAIN} 25000ms linear 0ms both`);
+  });
+
+  it("starts a line part-way when some of the time is gone", () => {
+    expect(timeLeft(20)).toContain(`${DRAIN} 25000ms linear -5000ms both`);
+  });
+
+  it("holds a full line until the window's time starts", () => {
+    expect(timeLeft(28)).toContain(`${DRAIN} 25000ms linear 3000ms both`);
+  });
+
+  it("holds an empty line once the time is gone", () => {
+    expect(timeLeft(-2)).toContain(`${DRAIN} 25000ms linear -27000ms both`);
+  });
+
+  it("draws no line in a hidden tab, so it's placed afresh on the way back", () => {
+    expect(timeLeft(20, { isPageVisible: false })).not.toContain(DRAIN);
   });
 
   it("shows no number while there's plenty of time", () => {

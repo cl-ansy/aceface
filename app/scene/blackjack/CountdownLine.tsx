@@ -9,6 +9,7 @@ import {
   secondsLeftAtom,
   timeWarningAtom,
 } from "@/state/blackjackAtoms";
+import { pageVisibleAtom } from "@/state/pageVisibility";
 import { reducedMotionAtom } from "@/state/reducedMotion";
 
 /** When your line turns urgent and counts the seconds. */
@@ -50,16 +51,20 @@ export function TimeLeft({
   countdown,
   seconds,
   isMotionReduced,
+  isPageVisible,
 }: {
   countdown: Countdown;
   seconds: number;
   isMotionReduced: boolean;
+  isPageVisible: boolean;
 }) {
   const { at, isYours } = countdown;
   const isUrgent = isYours && seconds <= URGENT_SECONDS;
   return (
     <>
-      {!isMotionReduced && (
+      {/* Drawn afresh as you come back to the tab, since an animation falls
+          behind while the computer sleeps. */}
+      {!isMotionReduced && isPageVisible && (
         <DrainingLine key={at} countdown={countdown} isUrgent={isUrgent} />
       )}
       {(isUrgent || isMotionReduced) && (
@@ -87,6 +92,7 @@ export function CountdownLine() {
   const seconds = useAtomValue(secondsLeftAtom);
   const warning = useAtomValue(timeWarningAtom);
   const isMotionReduced = useAtomValue(reducedMotionAtom);
+  const isPageVisible = useAtomValue(pageVisibleAtom);
   return (
     <div className="pointer-events-none">
       {/* Always here, since a screen reader only reads changes to a live
@@ -99,6 +105,7 @@ export function CountdownLine() {
           countdown={countdown}
           seconds={seconds}
           isMotionReduced={isMotionReduced}
+          isPageVisible={isPageVisible}
         />
       )}
     </div>
