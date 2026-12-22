@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
-import type { Phase } from "@aceface/engine/blackjack";
 
 import { Button } from "@/components/ui/Button";
 import { formatAmount } from "@/lib/currency";
@@ -17,6 +16,7 @@ import {
   OFFER_QUESTIONS,
   offerFor,
 } from "@/scene/blackjack/actions/actionSlots";
+import { BankruptcyDialog } from "@/scene/blackjack/BankruptcyDialog";
 import { BAR_ID, focusBar } from "@/scene/blackjack/barFocus";
 import { betToPlace, fitChips, keptChips } from "@/scene/blackjack/betChips";
 import type { BetChips } from "@/scene/blackjack/betChips";
@@ -26,10 +26,13 @@ import type { HeldWindow } from "@/scene/blackjack/chipWindow";
 import { LeaveDialog } from "@/scene/blackjack/LeaveDialog";
 import { MarkerOffer } from "@/scene/blackjack/MarkerOffer";
 import { rejectionText } from "@/scene/blackjack/rejectionText";
+import { roundTitle } from "@/scene/blackjack/roundTitle";
 import { LEAVE_KEY, WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
 import { STOPPED_TEXT, StoppedNotice } from "@/scene/blackjack/StoppedNotice";
 import { useTableShortcuts } from "@/scene/blackjack/useTableShortcuts";
 import {
+  bankruptcyOfferAtom,
+  bankruptcyQuestionAtom,
   canSendAtom,
   displayedViewAtom,
   handInPlayAtom,
@@ -51,20 +54,12 @@ import {
 
 const BROKE_TITLE = "Out of chips";
 const UNSEATED_TITLE = "Take a seat";
+const WATCHING_TITLE = "Watching";
 
 // A touch target is 44 px, 20 more than the title's row. It overhangs the row,
 // mostly upward, so it neither pushes the text down nor sits under the controls.
 const ROW_BUTTON =
   "pointer-coarse:-mt-4 pointer-coarse:-mb-2.5 pointer-coarse:pt-1.5";
-
-const PHASE_LABELS: Readonly<Record<Phase, string>> = {
-  waiting: "Place a bet",
-  betting: "Betting",
-  dealing: "Dealing",
-  insurance: "Insurance",
-  playing: "Your move",
-  dealerPlay: "Dealer's turn",
-};
 
 /** Your bet while betting is open: Withdraw takes it back. */
 function PlacedBet({
@@ -95,9 +90,14 @@ function PlacedBet({
 }
 
 /** How to get a seat, or why you can't have one yet. */
-function UnseatedText({ hasEmptySeat }: { hasEmptySeat: boolean }) {
+function UnseatedText({
+  hasEmptySeat,
+  isLastHandOut,
+}: {
+  hasEmptySeat: boolean;
+  isLastHandOut: boolean;
+}) {
   const isSitting = useAtomValue(sentMessageAtom)?.kind === "sit";
-  const isLastHandOut = useAtomValue(leftSeatAtom) !== null;
   function text(): string {
     if (isSitting) {
       return "Taking your seat…";
@@ -126,6 +126,9 @@ export function BottomBar() {
   const isRoundOpen = useAtomValue(roundOpenAtom);
   const isBroke = useAtomValue(isBrokeAtom);
   const takeMarker = useSetAtom(takeMarkerAtom);
+  const bankruptcy = useAtomValue(bankruptcyOfferAtom);
+  const setBankruptcyQuestion = useSetAtom(bankruptcyQuestionAtom);
+  const isLastHandOut = useAtomValue(leftSeatAtom) !== null;
   const rejection = useAtomValue(rejectionAtom);
   const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
   // Held here rather than in BetControls, which unmounts during a round,
@@ -161,6 +164,9 @@ export function BottomBar() {
     return null;
   }
   const offer = offerFor(offered);
+  const hasEmptySeat = SEAT_NUMBERS.some(
+    (each) => view?.seats[each] === undefined,
+  );
 
   function controls() {
     if (stopped !== null) {
@@ -170,14 +176,20 @@ export function BottomBar() {
       return null;
     }
     if (isBroke) {
-      return <MarkerOffer disabled={!canSend} onTake={takeMarker} />;
+      return (
+        <MarkerOffer
+          disabled={!canSend}
+          bankruptcy={bankruptcy}
+          onTake={takeMarker}
+          onBankruptcy={() => setBankruptcyQuestion(true)}
+        />
+      );
     }
     if (you === null) {
       return (
         <UnseatedText
-          hasEmptySeat={SEAT_NUMBERS.some(
-            (each) => view.seats[each] === undefined,
-          )}
+          hasEmptySeat={hasEmptySeat}
+          isLastHandOut={isLastHandOut}
         />
       );
     }
@@ -222,14 +234,9 @@ export function BottomBar() {
       return BROKE_TITLE;
     }
     if (you === null) {
-      return UNSEATED_TITLE;
+      return hasEmptySeat && !isLastHandOut ? UNSEATED_TITLE : WATCHING_TITLE;
     }
-    if (view.phase === "playing" && !isRoundOpen) {
-      return PHASE_LABELS.dealing;
-    }
-    const showsLastRound =
-      view.round === null && view.lastRound !== null && betCents === null;
-    return showsLastRound ? "Round over" : PHASE_LABELS[view.phase];
+    return roundTitle(view, you.seat, isRoundOpen);
   }
 
   return (
@@ -272,9 +279,7 @@ export function BottomBar() {
               className="min-w-0 truncate text-sm empty:sr-only"
             >
               {rejection && (
-                <span key={rejection.id}>
-                  {rejectionText(rejection.reason)}
-                </span>
+                <span key={rejection.id}>{rejectionText(rejection)}</span>
               )}
             </div>
             {/* At the end, where a longer title doesn't move it. */}
@@ -309,6 +314,7 @@ export function BottomBar() {
         </div>
       </section>
       <LeaveDialog offer={offer} />
+      <BankruptcyDialog />
     </div>
   );
 }

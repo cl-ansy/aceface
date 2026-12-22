@@ -10,10 +10,11 @@ import type { Wallet } from "@/connection/TableConnection";
 import TableCorner from "@/scene/blackjack/TableCorner";
 import {
   displayedViewAtom,
-  showsReconnectingAtom,
+  linkNoticeAtom,
   tableViewAtom,
   walletAtom,
 } from "@/state/blackjackAtoms";
+import type { LinkNotice } from "@/state/blackjackAtoms";
 
 const SEAT = 3;
 const SEATED_VIEW = viewFor(seatedTable([SEAT]), [SEAT]);
@@ -28,10 +29,10 @@ const EMPTY_WALLET: Wallet = {
 function corner(
   view: TableView | null,
   wallet: Wallet | null,
-  { showsReconnecting = false } = {},
+  { linkNotice = null }: { linkNotice?: LinkNotice | null } = {},
 ): string {
   const store = createStore();
-  store.set(showsReconnectingAtom, showsReconnecting);
+  store.set(linkNoticeAtom, linkNotice);
   store.set(tableViewAtom, view);
   store.set(displayedViewAtom, view && publicView(view));
   store.set(walletAtom, wallet);
@@ -73,8 +74,14 @@ describe("TableCorner", () => {
 
   it("says it's reconnecting once the link has been down a while", () => {
     expect(
-      corner(SEATED_VIEW, EMPTY_WALLET, { showsReconnecting: true }),
+      corner(SEATED_VIEW, EMPTY_WALLET, { linkNotice: "reconnecting" }),
     ).toMatch(/<div role="status"[^>]*>Reconnecting<\/div>/);
+  });
+
+  it("says it's connecting before the table's first view", () => {
+    expect(corner(null, null, { linkNotice: "connecting" })).toMatch(
+      /<div role="status"[^>]*>Connecting<\/div>/,
+    );
   });
 
   it("shows the debt once you owe a marker", () => {

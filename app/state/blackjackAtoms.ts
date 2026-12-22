@@ -21,6 +21,7 @@ import {
   addSeatRound,
   addTableRound,
   canTakeMarker,
+  CENTS_PER_CREDIT,
   isBroke,
   NO_SEAT_STATS,
   NO_STRATEGY_STATS,
@@ -92,22 +93,36 @@ function isStopped(status: ConnectionStatus): status is StoppedStatus {
 /** Why you're not at the table, held while you try again, or null. */
 export const stoppedStatusAtom = atom<StoppedStatus | null>(null);
 
-/** How long the link can be down before the corner says so. */
-export const RECONNECTING_DELAY_MS = 1500;
+/** How long you can be without a link before the corner says so. */
+export const LINK_NOTICE_DELAY_MS = 1500;
 
-/** Whether the link has been down for RECONNECTING_DELAY_MS. */
-export const showsReconnectingAtom = atom(false);
+/** What the corner says about a link that's been missing for LINK_NOTICE_DELAY_MS. */
+export type LinkNotice = Extract<
+  ConnectionStatus,
+  "connecting" | "reconnecting"
+>;
+
+export const linkNoticeAtom = atom<LinkNotice | null>(null);
 
 /** What the table hasn't answered yet. */
 export const sentMessageAtom = atom<SentMessage | null>(null);
 
+/** Whether a repayment or a bankruptcy hasn't been answered yet. */
+const isWalletBusyAtom = atom(false);
+
+/** How long to wait for an answer before you can try again. */
+export const ANSWER_TIMEOUT_MS = 10_000;
+
 /**
- * Whether the table would hear you: the link is up, and it has answered the
- * last thing you sent, so a second click can't act on what the first led to.
+ * Whether the table would hear you: the link is up, and the last thing you
+ * sent has been answered, so a second click can't act on what the first led
+ * to, or sit you down while your wallet is changing.
  */
 export const canSendAtom = atom(
   (get) =>
-    get(connectionStatusAtom) === "online" && get(sentMessageAtom) === null,
+    get(connectionStatusAtom) === "online" &&
+    get(sentMessageAtom) === null &&
+    !get(isWalletBusyAtom),
 );
 
 /**
@@ -128,7 +143,10 @@ export const REJECTION_MS = 4000;
  */
 export type Rejection = {
   readonly id: number;
-  readonly reason: ServerRejectReason;
+  /** `noAnswer` when the table never said, so what you sent may have gone through. */
+  readonly reason: ServerRejectReason | "noAnswer";
+  /** What you'd sent, or null when nothing was waiting on an answer. */
+  readonly sent: SentMessage | null;
 };
 
 export const rejectionAtom = atom<Rejection | null>(null);
@@ -233,6 +251,47 @@ export const takeMarkerAtom = atom(null, (get) => {
   get(connectionAtom)?.takeMarker();
 });
 
+/** Whether the wallet said yes, or false once it's taken ANSWER_TIMEOUT_MS or failed. */
+async function answerInTime(answer: Promise<boolean>): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), ANSWER_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([answer, timeout]);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+type WalletRequest =
+  | { readonly kind: "repay"; readonly amountCents: number }
+  | { readonly kind: "bankruptcy" };
+
+/** Pays back debt or declares bankruptcy, one at a time. Whether it went through. */
+export const requestWalletAtom = atom(
+  null,
+  async (get, set, request: WalletRequest): Promise<boolean> => {
+    const connection = get(connectionAtom);
+    if (connection === null || !get(canSendAtom)) {
+      return false;
+    }
+    set(isWalletBusyAtom, true);
+    const wentThrough = await answerInTime(
+      request.kind === "repay"
+        ? connection.repayDebt(request.amountCents)
+        : connection.declareBankruptcy(),
+    );
+    set(isWalletBusyAtom, false);
+    return wentThrough;
+  },
+);
+
+/** Whether you're being asked if you want to declare bankruptcy. */
+export const bankruptcyQuestionAtom = atom(false);
+
 /** Your seat's rounds since the connection was bound, each added as its end lands. */
 export const seatStatsAtom = atom<SeatStats>(NO_SEAT_STATS);
 
@@ -305,12 +364,31 @@ export function bindTableConnection(
     clearTimeout(rejectionTimer);
     store.set(rejectionAtom, null);
   };
-  const showRejection = (reason: ServerRejectReason) => {
+  const showRejection = (
+    reason: Rejection["reason"],
+    sent: SentMessage | null,
+  ) => {
     rejectionCount += 1;
     clearTimeout(rejectionTimer);
-    store.set(rejectionAtom, { id: rejectionCount, reason });
+    store.set(rejectionAtom, { id: rejectionCount, reason, sent });
     rejectionTimer = setTimeout(clearRejection, REJECTION_MS);
   };
+  let answerTimer: ReturnType<typeof setTimeout> | undefined;
+  const stopWaiting = store.sub(sentMessageAtom, () => {
+    clearTimeout(answerTimer);
+    const sent = store.get(sentMessageAtom);
+    if (sent === null) {
+      return;
+    }
+    answerTimer = setTimeout(() => {
+      store.set(sentMessageAtom, null);
+      store.set(pendingDecisionAtom, null);
+      // With the link down, the corner already says why.
+      if (store.get(connectionStatusAtom) === "online") {
+        showRejection("noAnswer", sent);
+      }
+    }, ANSWER_TIMEOUT_MS);
+  });
   let openingTimer: ReturnType<typeof setTimeout> | undefined;
   const followOpening = (opensAt: number) => {
     clearTimeout(openingTimer);
@@ -327,7 +405,7 @@ export function bindTableConnection(
       store.set(sentMessageAtom, null);
     }
     if (message.kind === "rejected") {
-      showRejection(message.reason);
+      showRejection(message.reason, sent);
       return;
     }
     followOpening(message.view.round?.opensAt ?? 0);
@@ -375,28 +453,31 @@ export function bindTableConnection(
     store.set(latestWalletAtom, wallet);
     showWalletOnceCaughtUp();
   });
-  let reconnectingTimer: ReturnType<typeof setTimeout> | null = null;
-  const hideReconnecting = () => {
-    if (reconnectingTimer !== null) {
-      clearTimeout(reconnectingTimer);
-      reconnectingTimer = null;
+  let linkNoticeTimer: ReturnType<typeof setTimeout> | null = null;
+  const hideLinkNotice = () => {
+    if (linkNoticeTimer !== null) {
+      clearTimeout(linkNoticeTimer);
+      linkNoticeTimer = null;
     }
-    store.set(showsReconnectingAtom, false);
+    store.set(linkNoticeAtom, null);
   };
   const unsubscribeStatus = connection.subscribeStatus((status) => {
     store.set(connectionStatusAtom, status);
     if (status === "online") {
-      hideReconnecting();
+      hideLinkNotice();
       store.set(stoppedStatusAtom, null);
     } else if (isStopped(status)) {
-      hideReconnecting();
+      hideLinkNotice();
+      clearRejection();
       store.set(stoppedStatusAtom, status);
       store.set(leaveQuestionAtom, false);
-    } else if (status === "reconnecting") {
-      // Counted from the drop, however many tries it takes.
-      reconnectingTimer ??= setTimeout(
-        () => store.set(showsReconnectingAtom, true),
-        RECONNECTING_DELAY_MS,
+      store.set(bankruptcyQuestionAtom, false);
+    } else if (store.get(stoppedStatusAtom) === null) {
+      // Counted from the first moment without a link, however many tries it
+      // takes. The bar says it's trying again after a stop.
+      linkNoticeTimer ??= setTimeout(
+        () => store.set(linkNoticeAtom, status),
+        LINK_NOTICE_DELAY_MS,
       );
     }
   });
@@ -405,13 +486,17 @@ export function bindTableConnection(
     unsubscribe();
     unsubscribeWallet();
     unsubscribeStatus();
+    stopWaiting();
+    clearTimeout(answerTimer);
     clearTimeout(openingTimer);
     stopDisplaying();
     clearRejection();
-    hideReconnecting();
+    hideLinkNotice();
     store.set(connectionStatusAtom, "connecting");
     store.set(stoppedStatusAtom, null);
     store.set(sentMessageAtom, null);
+    store.set(isWalletBusyAtom, false);
+    store.set(bankruptcyQuestionAtom, false);
     store.set(leftSeatAtom, null);
     store.set(awaitedSeqAtom, null);
     store.set(connectionAtom, null);
@@ -524,7 +609,8 @@ export const latestBalanceCentsAtom = atom((get) => {
 /**
  * Whether you're broke at the latest view, so a marker is offered. It waits
  * for everything that's happened to you to land, so the offer never shows
- * over a round still landing.
+ * over a round still landing. A hand you left can still pay you, so you're
+ * not broke until it's over.
  */
 export const isBrokeAtom = atom((get) => {
   const latest = get(tableViewAtom);
@@ -536,13 +622,40 @@ export const isBrokeAtom = atom((get) => {
     return canTakeMarker(latest, you.seat);
   }
   const wallet = get(walletAtom);
-  return wallet !== null && isBroke(wallet.balanceCents, latest.rules);
+  return (
+    wallet !== null &&
+    get(leftSeatAtom) === null &&
+    isBroke(wallet.balanceCents, latest.rules)
+  );
 });
 
 /** Whether you can take a marker now. */
 export const canTakeMarkerAtom = atom(
   (get) => get(isBrokeAtom) && get(canSendAtom),
 );
+
+/** What bankruptcy is to you while you're broke: yours to declare, yours once you leave your seat, or used today. */
+export type BankruptcyOffer = "open" | "afterLeaving" | "used";
+
+export const bankruptcyOfferAtom = atom((get): BankruptcyOffer => {
+  if (get(walletAtom)?.isBankruptToday !== false) {
+    return "used";
+  }
+  return get(youAtom) === null ? "open" : "afterLeaving";
+});
+
+/**
+ * The most debt you can pay back, in whole credits: what your wallet covers.
+ * None while you're seated, with your whole wallet at the table.
+ */
+export const repayableCentsAtom = atom((get) => {
+  const wallet = get(walletAtom);
+  if (wallet === null || get(youAtom) !== null) {
+    return 0;
+  }
+  const cents = Math.min(wallet.balanceCents, wallet.debtCents);
+  return cents - (cents % CENTS_PER_CREDIT);
+});
 
 /**
  * The seats you could sit in, by the latest view and the scene's both, so a

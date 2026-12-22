@@ -99,6 +99,12 @@ describe("BottomBar while you hold no seat", () => {
     expect(bar(store)).toContain("Every seat is taken");
   });
 
+  it("is titled Watching when every seat is taken", () => {
+    const { store } = unseatedStore(THOUSAND_CREDITS_CENTS, SEAT_NUMBERS);
+
+    expect(bar(store)).toContain("Watching");
+  });
+
   it("says to wait while the hand you left plays on", () => {
     const { store } = unseatedStore(THOUSAND_CREDITS_CENTS);
     store.set(leftSeatAtom, SEAT);
@@ -125,6 +131,7 @@ describe("BottomBar while you hold no seat", () => {
     const bar = barWithNoSeat(THOUSAND_CREDITS_CENTS, {
       id: 1,
       reason: "seatTaken",
+      sent: null,
     });
 
     expect(STATUS_LINE.exec(bar)?.[1]).toContain("That seat is taken.");
@@ -296,6 +303,7 @@ describe("BottomBar's rejection line", () => {
     const bar = barWith(THOUSAND_CREDITS_CENTS, {
       id: 1,
       reason: "insufficientBalance",
+      sent: null,
     });
 
     expect(STATUS_LINE.exec(bar)?.[1]).toContain(
@@ -307,6 +315,7 @@ describe("BottomBar's rejection line", () => {
     const bar = barWith(THOUSAND_CREDITS_CENTS, {
       id: 1,
       reason: "wrongPhase",
+      sent: null,
     });
 
     expect(bar).toContain('aria-label="Larger chips"');

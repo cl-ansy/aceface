@@ -178,7 +178,7 @@ A casino rules page assumes people sitting at a table. Most of what follows is a
 - A seated player who places no bet in 3 betting windows in a row loses the seat when the third window closes. Sitting out counts as no bet **(house decision)**.
 - Only a bet opens a betting window, so a table full of players who walked away would never miss one, and nobody else could sit. When a table with anyone seated waits 3 minutes (`IDLE_TABLE_MS` in `engine/blackjack/rules.ts`) for a first bet, every seat is released and each balance goes back to its player's wallet. They can sit again at once **(house decision)**.
 - A player who leaves before bets lock takes their bet back and frees the seat. A player who leaves after bets lock keeps the round in play: their hands stand when their turn comes, any open insurance or even money offer is declined, and the result settles to their wallet. None of that waits for a timer, since the player is gone. The seat frees as they leave **(house decision)**.
-- A player who disconnects sends nothing, so the reducer sees no intent. Their timers run out as usual: turns stand, insurance and even money decline. Telling a disconnect from a slow player is the host's job (phase 7).
+- A player who disconnects sends nothing, so the reducer sees no intent. They keep their seat, and their timers run out as usual: turns stand, insurance and even money decline, and betting windows they miss count toward losing the seat. A player who comes back in time picks up where the table is. The host treats a disconnect as a slow player, so nobody waits longer for one **(house decision)**.
 
 ### Windows and timeouts
 
@@ -208,7 +208,7 @@ A marker is the house's loan to a player who's run out, so going broke never end
 - A marker doesn't start a new run, since taking one means the run you're in has hit bottom.
 - The debt is paid back by hand, any part of it, from the wallet while the player isn't seated. Winnings never go to it on their own, and taking another marker never clears it.
 - At the table a marker is a host `credit` to the seat between rounds, which emits `seatCredited`. A player who isn't seated gets it in their wallet, and takes it with them when they sit. The local table keeps the wallet and the debt in memory, and a refresh starts both again.
-- Bankruptcy, which clears the debt once a day while broke, needs a wallet that lasts, so it comes with the online wallets.
+- Bankruptcy clears the debt and starts the wallet again at 1,000 credits. A player can declare it once per UTC day, only while broke with no seat and no hand still to settle, and whether or not they owe anything **(house decision)**.
 
 ### Chips
 

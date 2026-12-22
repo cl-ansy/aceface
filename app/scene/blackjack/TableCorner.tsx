@@ -2,25 +2,14 @@ import { useAtomValue } from "jotai";
 
 import symbolUrl from "/brand/gambaly-symbol.svg";
 import { CURRENCY_NAME, formatAmount } from "@/lib/currency";
+import { cn } from "@/lib/utils";
+import { DebtDialog } from "@/scene/blackjack/DebtDialog";
 import {
   balanceCentsAtom,
   debtCentsAtom,
-  showsReconnectingAtom,
+  linkNoticeAtom,
 } from "@/state/blackjackAtoms";
-
-/** What you owe in markers, shown once you owe anything. */
-function Debt() {
-  const debtCents = useAtomValue(debtCentsAtom);
-  if (debtCents === null || debtCents === 0) {
-    return null;
-  }
-  return (
-    <div className="flex h-10 flex-col justify-center px-1 leading-tight">
-      <span className="text-text-muted text-xs">Debt</span>
-      <span className="text-sm font-semibold">{formatAmount(debtCents)}</span>
-    </div>
-  );
-}
+import type { LinkNotice } from "@/state/blackjackAtoms";
 
 function Wallet() {
   const balanceCents = useAtomValue(balanceCentsAtom);
@@ -50,33 +39,49 @@ function Wallet() {
   );
 }
 
-/** Your debt and wallet, in the corner across from the placard, and whether the link to the table is down. */
+const LINK_NOTICES: Readonly<
+  Record<LinkNotice, { readonly text: string; readonly tone: string }>
+> = {
+  connecting: { text: "Connecting", tone: "bg-surface-raised text-text" },
+  reconnecting: {
+    text: "Reconnecting",
+    tone: "bg-negative text-negative-text",
+  },
+};
+
+/** Your debt and wallet, in the corner across from the placard, and whether there's no link to the table. */
 export default function TableCorner() {
   const balanceCents = useAtomValue(balanceCentsAtom);
   const debtCents = useAtomValue(debtCentsAtom);
-  const showsReconnecting = useAtomValue(showsReconnectingAtom);
-  const isEmpty = balanceCents === null && !debtCents && !showsReconnecting;
+  const linkNotice = useAtomValue(linkNoticeAtom);
+  const hasMoney = balanceCents !== null || Boolean(debtCents);
   return (
     <div
       className={
-        isEmpty
-          ? "sr-only"
-          : `rounded-panel border-panel bg-surface shadow-panel
-            pointer-events-auto flex items-center gap-2 p-2`
+        hasMoney || linkNotice !== null
+          ? `rounded-panel border-panel bg-surface shadow-panel
+            pointer-events-auto relative flex items-center gap-2 p-2`
+          : "sr-only"
       }
     >
       {/* Always here, since a screen reader only reads changes to a live
           region it already knows. First in the row, which grows to the left,
-          so it moves neither the debt nor the wallet. */}
+          so it moves neither the debt nor the wallet. A phone's row has no
+          room for all three, so there it hangs below, beside the placard. */}
       <div
         role="status"
-        className="rounded-control bg-negative text-negative-text px-2 py-1
-          text-sm font-semibold empty:sr-only"
+        className={cn(
+          "rounded-control px-2 py-1 text-sm font-semibold empty:sr-only",
+          hasMoney &&
+            `max-sm:border-panel max-sm:shadow-panel max-sm:absolute
+            max-sm:top-full max-sm:right-0 max-sm:mt-2`,
+          linkNotice !== null && LINK_NOTICES[linkNotice].tone,
+        )}
       >
-        {showsReconnecting && "Reconnecting"}
+        {linkNotice !== null && LINK_NOTICES[linkNotice].text}
       </div>
       {/* Ahead of the wallet, so the first marker leaves the wallet where it was. */}
-      <Debt />
+      <DebtDialog />
       <Wallet />
     </div>
   );

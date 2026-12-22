@@ -14,11 +14,14 @@ import type {
   StatusListener,
   TableConnection,
   TableListener,
+  Wallet,
   WalletListener,
 } from "@/connection/TableConnection";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import {
+  ANSWER_TIMEOUT_MS,
   balanceCentsAtom,
+  bankruptcyOfferAtom,
   bindTableConnection,
   canBetAtom,
   canSendAtom,
@@ -29,12 +32,14 @@ import {
   offeredActionsAtom,
   openSeatsAtom,
   placingBetAtom,
-  RECONNECTING_DELAY_MS,
+  LINK_NOTICE_DELAY_MS,
   reconnectAtom,
   rejectionAtom,
+  repayableCentsAtom,
+  requestWalletAtom,
   sendIntentAtom,
   sentMessageAtom,
-  showsReconnectingAtom,
+  linkNoticeAtom,
   sitAtom,
   stoppedStatusAtom,
 } from "@/state/blackjackAtoms";
@@ -133,12 +138,15 @@ function sharedTable({
     },
     refuse: () => broadcast({ kind: "rejected", reason: "wrongPhase" }),
     snapshot: () => broadcast({ kind: "snapshot", view: view() }),
-    report(balance: number) {
+    report(
+      balance: number,
+      { debtCents = 0, isBankruptToday = false }: Partial<Wallet> = {},
+    ) {
       for (const listener of walletListeners) {
         listener({
           balanceCents: balance,
-          debtCents: 0,
-          isBankruptToday: false,
+          debtCents,
+          isBankruptToday,
         });
       }
     },
@@ -346,6 +354,183 @@ describe("what you've sent", () => {
   });
 });
 
+describe("an answer that never comes", () => {
+  it("lets you try again after a while", () => {
+    const { store, wait } = sharedTable({ seats: [YOU, 5] });
+    store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+
+    wait(ANSWER_TIMEOUT_MS);
+
+    expect(store.get(canBetAtom)).toBe(true);
+  });
+
+  it("says so", () => {
+    const { store, wait } = sharedTable({ seats: [YOU, 5] });
+    store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+
+    wait(ANSWER_TIMEOUT_MS);
+
+    expect(store.get(rejectionAtom)?.reason).toBe("noAnswer");
+  });
+
+  it("says nothing while the link is down", () => {
+    const { store, status, wait } = sharedTable({ seats: [YOU, 5] });
+    store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+    status("reconnecting");
+
+    wait(ANSWER_TIMEOUT_MS);
+
+    expect(store.get(rejectionAtom)).toBeNull();
+  });
+
+  it("counts again from the next thing you send", () => {
+    const { store, refuse, wait } = sharedTable({ seats: [YOU, 5] });
+    store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+    wait(ANSWER_TIMEOUT_MS - 1);
+    refuse();
+    store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+
+    wait(1);
+
+    expect(store.get(canBetAtom)).toBe(false);
+  });
+});
+
+const DEBT_CENTS = 200_000;
+const REPAY = { kind: "repay", amountCents: BET_CENTS } as const;
+
+/** You hold no seat, with a debt and an answer to your wallet that the test gives. */
+function inDebt({
+  balanceCents = BALANCE_CENTS,
+  isBankruptToday = false,
+} = {}) {
+  const table = sharedTable({ seats: [1], you: null });
+  table.report(balanceCents, { debtCents: DEBT_CENTS, isBankruptToday });
+  const answer = Promise.withResolvers<boolean>();
+  table.connection.repayDebt = vi.fn(() => answer.promise);
+  table.connection.declareBankruptcy = vi.fn(() => answer.promise);
+  return { ...table, answer };
+}
+
+describe("requestWalletAtom", () => {
+  it("pays back what you ask", () => {
+    const { store, connection } = inDebt();
+
+    void store.set(requestWalletAtom, REPAY);
+
+    expect(connection.repayDebt).toHaveBeenCalledWith(BET_CENTS);
+  });
+
+  it("sends a double click once", () => {
+    const { store, connection } = inDebt();
+
+    void store.set(requestWalletAtom, REPAY);
+    void store.set(requestWalletAtom, REPAY);
+
+    expect(connection.repayDebt).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds the seats until it's answered", () => {
+    const { store } = inDebt();
+
+    void store.set(requestWalletAtom, { kind: "bankruptcy" });
+
+    expect(store.get(canSendAtom)).toBe(false);
+  });
+
+  it.each([true, false])("passes on the answer %s", async (wentThrough) => {
+    const { store, answer } = inDebt();
+    const asked = store.set(requestWalletAtom, REPAY);
+
+    answer.resolve(wentThrough);
+
+    expect(await asked).toBe(wentThrough);
+  });
+
+  it("frees your controls once it's answered", async () => {
+    const { store, answer } = inDebt();
+    const asked = store.set(requestWalletAtom, REPAY);
+
+    answer.resolve(false);
+    await asked;
+
+    expect(store.get(canSendAtom)).toBe(true);
+  });
+
+  it("takes a request that failed for a no", async () => {
+    const { store, answer } = inDebt();
+    const asked = store.set(requestWalletAtom, REPAY);
+
+    answer.reject(new Error("The network dropped"));
+
+    expect(await asked).toBe(false);
+  });
+
+  it("stops waiting after a while", async () => {
+    const { store } = inDebt();
+    const asked = store.set(requestWalletAtom, REPAY);
+
+    vi.advanceTimersByTime(ANSWER_TIMEOUT_MS);
+
+    expect(await asked).toBe(false);
+  });
+
+  it("sends nothing while the link is down", () => {
+    const { store, connection, status } = inDebt();
+    status("reconnecting");
+
+    void store.set(requestWalletAtom, REPAY);
+
+    expect(connection.repayDebt).not.toHaveBeenCalled();
+  });
+});
+
+describe("repayableCentsAtom", () => {
+  it("is what your wallet covers", () => {
+    const { store } = inDebt();
+
+    expect(store.get(repayableCentsAtom)).toBe(BALANCE_CENTS);
+  });
+
+  it("is all you owe when your wallet covers it", () => {
+    const { store } = inDebt({ balanceCents: 2 * DEBT_CENTS });
+
+    expect(store.get(repayableCentsAtom)).toBe(DEBT_CENTS);
+  });
+
+  it("leaves out part of a credit", () => {
+    const { store } = inDebt({ balanceCents: BET_CENTS + 50 });
+
+    expect(store.get(repayableCentsAtom)).toBe(BET_CENTS);
+  });
+
+  it("is nothing while you're seated", () => {
+    const { store, report } = sharedTable({ seats: [YOU] });
+
+    report(BALANCE_CENTS, { debtCents: DEBT_CENTS });
+
+    expect(store.get(repayableCentsAtom)).toBe(0);
+  });
+});
+
+describe("bankruptcyOfferAtom", () => {
+  it("is open with no seat", () => {
+    expect(inDebt().store.get(bankruptcyOfferAtom)).toBe("open");
+  });
+
+  it("waits for you to leave your seat", () => {
+    const { store } = sharedTable({ seats: [YOU] });
+
+    expect(store.get(bankruptcyOfferAtom)).toBe("afterLeaving");
+  });
+
+  it("is used once you've declared it today", () => {
+    const { store } = inDebt({ isBankruptToday: true });
+
+    expect(store.get(bankruptcyOfferAtom)).toBe("used");
+  });
+});
+
 describe("your actions in a round with other players", () => {
   it("wait for the deal to land", () => {
     const { store, play, wait } = sharedTable({ seats: [YOU, 5] });
@@ -455,6 +640,14 @@ describe("leaving a hand with other players still to act", () => {
     expect(store.get(openSeatsAtom)).toEqual([]);
   });
 
+  it("doesn't take you for broke while the hand can still pay", () => {
+    const { store, report } = leftWithSeat5ToAct();
+
+    report(0);
+
+    expect(store.get(isBrokeAtom)).toBe(false);
+  });
+
   it("offers the seats once the round is over", () => {
     const { store, play, wait } = leftWithSeat5ToAct();
     play({ type: "stand", seat: 5 });
@@ -540,46 +733,46 @@ describe("while the link is down", () => {
   });
 });
 
-describe("showsReconnectingAtom", () => {
+describe("linkNoticeAtom", () => {
   it("stays off for a drop that's over in a moment", () => {
     const { store, status, wait } = sharedTable({ seats: [YOU] });
     status("reconnecting");
-    wait(RECONNECTING_DELAY_MS - 1);
+    wait(LINK_NOTICE_DELAY_MS - 1);
     status("online");
 
-    wait(RECONNECTING_DELAY_MS);
+    wait(LINK_NOTICE_DELAY_MS);
 
-    expect(store.get(showsReconnectingAtom)).toBe(false);
+    expect(store.get(linkNoticeAtom)).toBeNull();
   });
 
   it("comes on once the link has been down a while", () => {
     const { store, status, wait } = sharedTable({ seats: [YOU] });
     status("reconnecting");
 
-    wait(RECONNECTING_DELAY_MS);
+    wait(LINK_NOTICE_DELAY_MS);
 
-    expect(store.get(showsReconnectingAtom)).toBe(true);
+    expect(store.get(linkNoticeAtom)).toBe("reconnecting");
   });
 
   it("counts from the drop when each try is reported", () => {
     const { store, status, wait } = sharedTable({ seats: [YOU] });
     status("reconnecting");
-    wait(RECONNECTING_DELAY_MS - 1);
+    wait(LINK_NOTICE_DELAY_MS - 1);
     status("reconnecting");
 
     wait(1);
 
-    expect(store.get(showsReconnectingAtom)).toBe(true);
+    expect(store.get(linkNoticeAtom)).toBe("reconnecting");
   });
 
   it("goes off once the link is back", () => {
     const { store, status, wait } = sharedTable({ seats: [YOU] });
     status("reconnecting");
-    wait(RECONNECTING_DELAY_MS);
+    wait(LINK_NOTICE_DELAY_MS);
 
     status("online");
 
-    expect(store.get(showsReconnectingAtom)).toBe(false);
+    expect(store.get(linkNoticeAtom)).toBeNull();
   });
 
   it("stays off after the connection is unbound", () => {
@@ -587,9 +780,28 @@ describe("showsReconnectingAtom", () => {
     status("reconnecting");
     unbind();
 
-    wait(RECONNECTING_DELAY_MS);
+    wait(LINK_NOTICE_DELAY_MS);
 
-    expect(store.get(showsReconnectingAtom)).toBe(false);
+    expect(store.get(linkNoticeAtom)).toBeNull();
+  });
+
+  it("comes on when the first link takes a while", () => {
+    const { store, status, wait } = sharedTable({ seats: [], you: null });
+    status("connecting");
+
+    wait(LINK_NOTICE_DELAY_MS);
+
+    expect(store.get(linkNoticeAtom)).toBe("connecting");
+  });
+
+  it("stays off while you try again after a stop", () => {
+    const { store, status, wait } = sharedTable({ seats: [], you: null });
+    status("tableFull");
+    status("connecting");
+
+    wait(LINK_NOTICE_DELAY_MS);
+
+    expect(store.get(linkNoticeAtom)).toBeNull();
   });
 });
 
@@ -610,6 +822,15 @@ describe("stoppedStatusAtom", () => {
     status("online");
 
     expect(store.get(stoppedStatusAtom)).toBeNull();
+  });
+
+  it("takes the last refusal down", () => {
+    const { store, refuse, status } = sharedTable({ seats: [YOU] });
+    refuse();
+
+    status("openedElsewhere");
+
+    expect(store.get(rejectionAtom)).toBeNull();
   });
 
   it("closes the question about leaving", () => {
