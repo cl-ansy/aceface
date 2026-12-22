@@ -1,3 +1,4 @@
+import type { HostCloseCodes, HostNotice } from "@aceface/engine";
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 
@@ -26,9 +27,11 @@ const MESSAGE_TOO_BIG = 1009;
 /** Codes a close can be reported with but never sent with. */
 const REPORTED_CODES: ReadonlySet<number> = new Set([1004, 1005, 1006, 1015]);
 /** The table has all the viewers it takes. */
-export const TABLE_FULL = 4001;
+export const TABLE_FULL: HostCloseCodes["tableFull"] = 4001;
 /** The player opened another socket, and this was their oldest. A client that reconnects on it closes another of its own. */
-export const SOCKET_REPLACED = 4002;
+export const SOCKET_REPLACED: HostCloseCodes["socketReplaced"] = 4002;
+
+const TABLE_FULL_NOTICE: HostNotice = { kind: "tableFull" };
 
 type RateWindow = { readonly startedAt: number; readonly messages: number };
 
@@ -97,6 +100,9 @@ export class TableObject extends DurableObject<Env> {
     server.serializeAttachment(attachment);
     if (this.#isFullFor(userId, open)) {
       // A page can't read a refused upgrade's status, but it can read a close code.
+      // That comes late, as the client had no time to send anything first.
+      // https://github.com/cloudflare/workerd/issues/7566
+      server.send(JSON.stringify(TABLE_FULL_NOTICE));
       closeSocket(server, TABLE_FULL, "Table full");
     } else {
       closeOldest(own.filter(({ socket }) => isOpen(socket)));

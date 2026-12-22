@@ -286,6 +286,12 @@ describe("a table with all its viewers", () => {
     expect(await openCount()).toBe(MAX_VIEWERS);
   });
 
+  test("says so in a message, ahead of the close", async () => {
+    const late = await connect("late");
+
+    expect(JSON.parse(await late.next())).toEqual({ kind: "tableFull" });
+  });
+
   test("refuses one it keeps turning away who never answers", async () => {
     for (let turned = 0; turned < MAX_ATTACHED_PER_PLAYER; turned += 1) {
       const late = await connect("late", HALF_OPEN);
