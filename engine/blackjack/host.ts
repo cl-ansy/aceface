@@ -34,7 +34,10 @@ export function answerShuffles(
   return { state, events };
 }
 
-/** Runs an intent and answers the shuffles it leads to, so the state it returns is never waiting on the host. */
+/**
+ * Runs an intent and answers the shuffles it leads to, so the state it returns is never waiting on the host.
+ * A stale timer returns the same state object: compare that, not the events, since an insurance answer can emit none.
+ */
 export function applyIntent(
   state: TableState,
   intent: TableIntent,

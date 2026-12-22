@@ -68,6 +68,14 @@ describe("clientMessageSchema", () => {
     ],
   ];
 
+  const UNSAFE_AMOUNTS = [Number.NaN, Infinity, Number.MAX_SAFE_INTEGER + 1];
+
+  it.each(UNSAFE_AMOUNTS)("refuses a bet of %s", (amountCents) => {
+    const action = { type: "bet", amountCents };
+
+    expect(parses({ type: "act", seat: 3, action })).toBe(false);
+  });
+
   it.each(MALFORMED)("refuses %s", (_, message) => {
     expect(parses(message)).toBe(false);
   });
