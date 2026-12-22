@@ -1,7 +1,14 @@
 export const TABLE_MODEL_PATH = "/assets/models/Blackjack.glb";
 
-/** The table's body and its felt. */
-export const TABLE_MESHES: ReadonlyArray<string> = ["Table", "TableFelt"];
+/** The table's material zones, a mesh each with a material of its own. */
+export const TABLE_MESHES: ReadonlyArray<string> = [
+  "TableRail",
+  "TableArmrest",
+  "TableMetal",
+  "TableTray",
+  "TableBase",
+  "TableFelt",
+];
 export const STOOL_MESH = "BarStool";
 export const CHIP_MESH = "Chip";
 /** The chip's rim alone, for the rack's chips that stand face to face. */

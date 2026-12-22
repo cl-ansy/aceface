@@ -37,7 +37,7 @@ function groupNode(nodes: Record<string, Object3D>, name: string): Object3D {
 // Each mesh keeps its node's position, quaternion and scale, which hold
 // meshopt's dequantization, so render it with them.
 export function useTableModel(): {
-  /** The table's body and its felt. */
+  /** The table's material zones, in TABLE_MESHES order. */
   table: ReadonlyArray<Mesh>;
   stool: Mesh;
   /** Every value's chip, its base colour left to chips.ktx2. */
