@@ -109,10 +109,11 @@ export default function RulesDialog() {
           self-start px-3 py-2 text-left text-sm transition hover:brightness-110
           pointer-coarse:min-h-11"
       >
+        {/* The colors meet at 75.4%, the gap between the wordmark's last A and its L. */}
         <span
           aria-hidden
-          className="bg-text my-1.5 h-3.5 w-24 mask-contain mask-left
-            mask-no-repeat"
+          className="from-text to-logo my-1.5 h-3.5 w-24 bg-linear-to-r
+            from-[75.4%] to-[75.4%] mask-contain mask-left mask-no-repeat"
           style={{ maskImage: `url("${wordmarkUrl}")` }}
         />
         <span className="flex items-center gap-1 font-semibold">

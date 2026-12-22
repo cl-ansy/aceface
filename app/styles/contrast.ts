@@ -6,7 +6,7 @@ const LUMINANCE_OFFSET = 0.05;
 
 /** Body text and small UI text. */
 export const BODY_TEXT_RATIO = 4.5;
-/** Large text, and focus rings against what's around them. */
+/** Large text, the logo, and focus rings against what's around them. */
 export const NON_TEXT_RATIO = 3;
 
 export type ContrastPair = {
@@ -53,6 +53,7 @@ export const CONTRAST_PAIRS: ReadonlyArray<ContrastPair> = [
     minimum: BODY_TEXT_RATIO,
   })),
   { foreground: "focus", background: "surface", minimum: NON_TEXT_RATIO },
+  { foreground: "logo", background: "surface", minimum: NON_TEXT_RATIO },
 ];
 
 function channelLuminance(byte: number): number {
