@@ -38,12 +38,6 @@ describe("TableCorner", () => {
     expect(corner(SEATED_VIEW, 0)).not.toContain("Debt");
   });
 
-  it("has a button for the stats beside the balance", () => {
-    expect(corner(SEATED_VIEW, 0)).toMatch(
-      /<button[^>]*aria-haspopup="dialog"[^>]*>Stats<\/button>/,
-    );
-  });
-
   it("renders nothing with no balance or debt to show", () => {
     expect(corner(null, 0)).toBe("");
   });

@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/Menu";
 import { Progress } from "@/components/ui/Progress";
 import { Switch } from "@/components/ui/Switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
@@ -237,6 +238,21 @@ export default function StyleGuide() {
             The shortcuts tab.
           </TabsContent>
         </Tabs>
+      </Section>
+
+      <Section title="Menu">
+        <Menu>
+          <MenuTrigger asChild>
+            <Button variant="neutral" className="self-start">
+              Open menu
+            </Button>
+          </MenuTrigger>
+          <MenuContent align="start">
+            <MenuItem>Rules</MenuItem>
+            <MenuItem>Shortcuts</MenuItem>
+            <MenuItem disabled>Disabled</MenuItem>
+          </MenuContent>
+        </Menu>
       </Section>
 
       <Section title="Dialog">
