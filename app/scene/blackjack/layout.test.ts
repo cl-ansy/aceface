@@ -1005,6 +1005,25 @@ describe("handAnchors", () => {
     expect(handAnchors(viewWith({})).get("sit:5")).toMatchObject({ x, z });
   });
 
+  it("puts an empty seat's anchor on the amount tag of a hand still lying there", () => {
+    const anchors = handAnchors(
+      viewWith({ hands: [hand(0, 6, ["H8", "S3"])] }),
+    );
+
+    expect(anchors.get("sit:6")).toEqual(anchors.get("amount:0"));
+  });
+
+  it("puts an empty seat's anchor on the split hand's tag nearest the players", () => {
+    const anchors = handAnchors(
+      viewWith({
+        hands: [hand(0, 1, ["H8", "S3"]), hand(1, 1, ["D8", "C5"])],
+      }),
+    );
+    const tags = [anchors.get("amount:0")!, anchors.get("amount:1")!];
+
+    expect(anchors.get("sit:1")?.z).toBe(Math.max(...tags.map(({ z }) => z)));
+  });
+
   it("leaves the dealer out before any card is dealt", () => {
     const view = viewWith({ dealer: [] });
 

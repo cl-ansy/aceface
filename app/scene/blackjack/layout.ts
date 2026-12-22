@@ -809,7 +809,9 @@ export function sitAnchorKey(seat: SeatNumber): AnchorKey {
  * Where each hand's badge floats, and the dealer's: on the hand's spot, past
  * its cards, with the hand's amount tag past its bet, so a split hand's badge
  * and tag move with it. Keys are hand ids, which stay the same from the round
- * to its summary. Each empty seat has an anchor in the middle of its box.
+ * to its summary. An empty seat's anchor is the middle of its box, or, while
+ * a hand still lies there, that hand's amount tag, the nearest the players
+ * if it was split.
  */
 export function handAnchors(view: PublicView): ReadonlyMap<AnchorKey, Anchor> {
   const anchors = new Map<AnchorKey, Anchor>();
@@ -838,7 +840,10 @@ export function handAnchors(view: PublicView): ReadonlyMap<AnchorKey, Anchor> {
   for (const seat of SEAT_NUMBERS) {
     if (view.seats[seat] === undefined) {
       const { x, z } = seatFrame(seat);
-      anchors.set(sitAnchorKey(seat), { x, y: BADGE_Y, z });
+      const [nearestTag] = (bySeat.get(seat) ?? [])
+        .flatMap(({ id }) => anchors.get(amountAnchorKey(id)) ?? [])
+        .toSorted((a, b) => b.z - a.z);
+      anchors.set(sitAnchorKey(seat), nearestTag ?? { x, y: BADGE_Y, z });
     }
   }
   return anchors;

@@ -64,6 +64,31 @@ describe("BottomBar while you hold no seat", () => {
     expect(barWithNoSeat(THOUSAND_CREDITS_CENTS)).toContain("Take a seat");
   });
 
+  it("says to pick a box while there's one to take", () => {
+    expect(barWithNoSeat(THOUSAND_CREDITS_CENTS)).toContain(
+      "Sit in any empty box",
+    );
+  });
+
+  it("doesn't say to pick a box until the scene catches up", () => {
+    const view = viewFor(seatedTable([]), []);
+    const store = createStore();
+    store.set(tableViewAtom, { ...view, seq: view.seq + 1 });
+    store.set(displayedViewAtom, publicView(view));
+    store.set(walletAtom, {
+      balanceCents: THOUSAND_CREDITS_CENTS,
+      debtCents: 0,
+    });
+
+    const bar = renderToStaticMarkup(
+      <Provider store={store}>
+        <BottomBar />
+      </Provider>,
+    );
+
+    expect(bar).toContain("once the table has settled");
+  });
+
   it("offers no bet or play", () => {
     expect(barWithNoSeat(THOUSAND_CREDITS_CENTS)).not.toContain("<button");
   });

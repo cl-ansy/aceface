@@ -16,6 +16,7 @@ import type { CardName } from "@aceface/engine";
 import { Button } from "@/components/ui/Button";
 import { formatAmount, formatNet } from "@/lib/currency";
 import { cn } from "@/lib/utils";
+import { focusBar } from "@/scene/blackjack/barFocus";
 import { badgePlacement } from "@/scene/blackjack/badgePlacement";
 import { totalLabel } from "@/scene/blackjack/cardText";
 import { handRows } from "@/scene/blackjack/handRows";
@@ -181,24 +182,34 @@ function AmountTag({
   );
 }
 
-/** Sits you down in an empty box. */
+/** Sits you down in an empty box, from under the last hand's amount tag while one lies there. */
 function SitButton({
   seat,
   anchor,
   pin,
+  isUnderTag,
 }: {
   seat: SeatNumber;
   anchor: Anchor;
   pin: Pin;
+  isUnderTag: boolean;
 }) {
   const sit = useSetAtom(sitAtom);
   return (
-    <div ref={pin(anchor)} className="absolute top-0 left-0">
+    <div
+      ref={pin(anchor)}
+      // Centred on the tag, so the padding puts the button below it on
+      // screen, whichever way the seat faces.
+      className={cn("absolute top-0 left-0", isUnderTag && "pt-18")}
+    >
       <Button
         size="sm"
         className="pointer-events-auto"
         aria-label={`Sit at seat ${seat}`}
-        onClick={() => sit(seat)}
+        onClick={() => {
+          sit(seat);
+          focusBar();
+        }}
       >
         Sit
       </Button>
@@ -246,6 +257,7 @@ export function HandBadges() {
     return null;
   }
   const anchors = handAnchors(view);
+  const rows = handRows(view);
   const dealerAnchor = anchors.get("dealer");
   const dealerFaceUp = faceUp(dealerCards ?? []);
   const dealerIsNatural =
@@ -266,7 +278,7 @@ export function HandBadges() {
             <span className="capitalize">{dealerTotal}</span>
           </Badge>
         )}
-        {handRows(view).map((row) => {
+        {rows.map((row) => {
           const badgeAnchor = anchors.get(handAnchorKey(row.key));
           const amountAnchor = anchors.get(amountAnchorKey(row.key));
           return (
@@ -288,11 +300,18 @@ export function HandBadges() {
             </Fragment>
           );
         })}
-        {openSeats.map((seat) => {
+        {/* The players face the dealer, so seat 7 is on the left. */}
+        {openSeats.toReversed().map((seat) => {
           const anchor = anchors.get(sitAnchorKey(seat));
           return (
             anchor && (
-              <SitButton key={seat} seat={seat} anchor={anchor} pin={pin} />
+              <SitButton
+                key={seat}
+                seat={seat}
+                anchor={anchor}
+                pin={pin}
+                isUnderTag={rows.some((row) => row.seat === seat)}
+              />
             )
           );
         })}

@@ -16,6 +16,7 @@ import {
   OFFER_QUESTIONS,
   offerFor,
 } from "@/scene/blackjack/actions/actionSlots";
+import { BAR_ID, focusBar } from "@/scene/blackjack/barFocus";
 import { betToPlace, fitChips, keptChips } from "@/scene/blackjack/betChips";
 import type { BetChips } from "@/scene/blackjack/betChips";
 import { BetControls, OutsideChips } from "@/scene/blackjack/BetControls";
@@ -31,6 +32,7 @@ import {
   latestBalanceCentsAtom,
   legalActionsAtom,
   OPEN_FOR_BETS,
+  openSeatsAtom,
   placingBetAtom,
   rejectionAtom,
   roundOpenAtom,
@@ -88,6 +90,7 @@ export function BottomBar() {
   const isRoundOpen = useAtomValue(roundOpenAtom);
   const canTakeMarker = useAtomValue(canTakeMarkerAtom);
   const takeMarker = useSetAtom(takeMarkerAtom);
+  const canSit = useAtomValue(openSeatsAtom).length > 0;
   const rejection = useAtomValue(rejectionAtom);
   const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
   // Held here rather than in BetControls, which unmounts during a round,
@@ -134,7 +137,9 @@ export function BottomBar() {
     if (you === null) {
       return (
         <p className="text-text-muted text-sm">
-          Sit in any empty box to play. Drag the table to see them all.
+          {canSit
+            ? "Sit in any empty box to play. Drag the table to see them all."
+            : "You can sit again once the table has settled."}
         </p>
       );
     }
@@ -189,9 +194,12 @@ export function BottomBar() {
   return (
     <div className="flex justify-center">
       <section
+        id={BAR_ID}
+        tabIndex={-1}
         aria-label="Your seat"
-        className="rounded-panel border-panel bg-surface shadow-panel
-          pointer-events-auto flex w-full flex-col gap-2 p-3 sm:w-auto"
+        className="focus-visible:focus-ring rounded-panel border-panel
+          bg-surface shadow-panel pointer-events-auto flex w-full flex-col gap-2
+          p-3 sm:w-auto"
       >
         {/* Above the controls, so a longer title, Sit out or the chips
             outside the five never move them. Zero wide until laid out, so
@@ -231,7 +239,10 @@ export function BottomBar() {
                 className="shrink-0"
                 aria-keyshortcuts={LEAVE_KEY}
                 disabled={!actions.includes("leave")}
-                onClick={() => sendIntent({ type: "leave" })}
+                onClick={() => {
+                  sendIntent({ type: "leave" });
+                  focusBar();
+                }}
               >
                 Leave
                 <KeyHint letter={LEAVE_KEY} />
