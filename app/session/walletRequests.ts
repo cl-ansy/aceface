@@ -34,8 +34,15 @@ export async function requestBankruptcy(): Promise<boolean> {
     "/api/wallet/bankruptcies",
     null,
   );
+  if (isDone || !isRetry) {
+    return isDone;
+  }
   // With no debt left the lost try went through, on a UTC day that has ended since.
-  return isDone || (isRetry && reason === "noDebt");
+  if (reason === "noDebt") {
+    return true;
+  }
+  // The lost try can have gone through, and the player taken a marker since.
+  throw new Error(`No telling whether the bankruptcy went through: ${reason}`);
 }
 
 async function post(

@@ -153,13 +153,17 @@ describe("a bankruptcy that's refused", () => {
     },
   );
 
-  it("didn't go through when a retry finds another today", async () => {
-    fetchStub
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-      .mockResolvedValue(
-        Response.json({ error: "alreadyBankruptToday" }, { status: 409 }),
-      );
+  it.each(["alreadyBankruptToday", "notBroke"])(
+    "doesn't say whether it went through when a retry gets %s",
+    async (error) => {
+      fetchStub
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockResolvedValue(Response.json({ error }, { status: 409 }));
+      const outcome = expect(requestBankruptcy()).rejects.toThrow(error);
 
-    expect(await finish(requestBankruptcy())).toBe(false);
-  });
+      await vi.runAllTimersAsync();
+
+      await outcome;
+    },
+  );
 });
