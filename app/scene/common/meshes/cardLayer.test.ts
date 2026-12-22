@@ -3,7 +3,6 @@ import {
   CompressedArrayTexture,
   Mesh,
   MeshStandardMaterial,
-  PlaneGeometry,
   RGBA_ASTC_4x4_Format,
   ShaderLib,
 } from "three";
@@ -13,20 +12,15 @@ import { MAX_DECK_COUNT } from "@aceface/engine/blackjack";
 import type { CardSide } from "@/scene/common/meshes/cardLayer";
 import {
   CARD_LAYER_ATTRIBUTE,
-  CARD_SHADOW_STRENGTH_ATTRIBUTE,
   createCardInstances,
   createCardSideMaterial,
   disposeCardInstances,
   patchCardShader,
-  patchCardShadowShader,
   setCardBow,
 } from "@/scene/common/meshes/cardLayer";
 import { BACK_LAYER, CARD_CAPACITY } from "@/scene/common/meshes/cards";
 import { cardGeometry } from "@/scene/common/meshes/cardGeometry";
-import {
-  cardModelStandIn,
-  cardShadowStandIn,
-} from "@/scene/common/meshes/testing";
+import { cardModelStandIn, shadowStandIn } from "@/scene/common/meshes/testing";
 
 const LAYER_COUNT = 53;
 const BENT_SLOT = 7;
@@ -76,36 +70,6 @@ describe("patchCardShader", () => {
   });
 });
 
-describe("patchCardShadowShader", () => {
-  it("fades each shadow by its instance's strength", () => {
-    const shader = {
-      vertexShader: ShaderLib.basic.vertexShader,
-      fragmentShader: ShaderLib.basic.fragmentShader,
-      uniforms: {},
-    };
-
-    patchCardShadowShader(shader);
-
-    expect(shader.vertexShader).toContain(
-      `vCardShadowStrength = ${CARD_SHADOW_STRENGTH_ATTRIBUTE};`,
-    );
-  });
-
-  it("scales the shadow's alpha by the strength", () => {
-    const shader = {
-      vertexShader: ShaderLib.basic.vertexShader,
-      fragmentShader: ShaderLib.basic.fragmentShader,
-      uniforms: {},
-    };
-
-    patchCardShadowShader(shader);
-
-    expect(shader.fragmentShader).toContain(
-      "diffuseColor.a *= vCardShadowStrength;",
-    );
-  });
-});
-
 describe("createCardSideMaterial", () => {
   it("compiles the face and the back as different programs", () => {
     const texture = cardTexture();
@@ -129,7 +93,7 @@ describe("createCardInstances", () => {
     const { layers } = createCardInstances(
       cardTexture(),
       cardGeometry(cardModelStandIn()),
-      cardShadowStandIn(),
+      shadowStandIn(),
     );
 
     expect(layers.count).toBe(CARD_CAPACITY);
@@ -139,7 +103,7 @@ describe("createCardInstances", () => {
     const { mesh } = createCardInstances(
       cardTexture(),
       cardGeometry(cardModelStandIn()),
-      cardShadowStandIn(),
+      shadowStandIn(),
     );
 
     expect(mesh.morphTexture?.image.height).toBe(CARD_CAPACITY);
@@ -149,7 +113,7 @@ describe("createCardInstances", () => {
     const { mesh } = createCardInstances(
       cardTexture(),
       cardGeometry(cardModelStandIn()),
-      cardShadowStandIn(),
+      shadowStandIn(),
     );
     const bent = new Mesh();
     bent.morphTargetInfluences = [0];
@@ -164,7 +128,7 @@ describe("createCardInstances", () => {
     const instances = createCardInstances(
       cardTexture(),
       cardGeometry(cardModelStandIn()),
-      cardShadowStandIn(),
+      shadowStandIn(),
     );
     const bent = new Mesh();
     bent.morphTargetInfluences = [0];
@@ -180,17 +144,27 @@ describe("createCardInstances", () => {
     const { mesh } = createCardInstances(
       cardTexture(),
       cardGeometry(cardModelStandIn()),
-      cardShadowStandIn(),
+      shadowStandIn(),
     );
 
     expect(mesh.count).toBe(0);
+  });
+
+  it("takes the shadows of the chips beside it", () => {
+    const { mesh } = createCardInstances(
+      cardTexture(),
+      cardGeometry(cardModelStandIn()),
+      shadowStandIn(),
+    );
+
+    expect(mesh.receiveShadow).toBe(true);
   });
 
   it("orders its materials face, back, edge", () => {
     const { mesh } = createCardInstances(
       cardTexture(),
       cardGeometry(cardModelStandIn()),
-      cardShadowStandIn(),
+      shadowStandIn(),
     );
     const materials = Array.isArray(mesh.material) ? mesh.material : [];
 
@@ -201,40 +175,5 @@ describe("createCardInstances", () => {
       "card-back",
       new MeshStandardMaterial().customProgramCacheKey(),
     ]);
-  });
-
-  it("draws no shadow until a card is placed", () => {
-    const { shadows } = createCardInstances(
-      cardTexture(),
-      cardGeometry(cardModelStandIn()),
-      cardShadowStandIn(),
-    );
-
-    expect(shadows.count).toBe(0);
-  });
-
-  it("gives every slot a shadow strength", () => {
-    const { shadowStrengths } = createCardInstances(
-      cardTexture(),
-      cardGeometry(cardModelStandIn()),
-      cardShadowStandIn(),
-    );
-
-    expect(shadowStrengths.count).toBe(CARD_CAPACITY);
-  });
-
-  it("throws for a shadow model with no texture", () => {
-    const untextured = new Mesh(
-      new PlaneGeometry(),
-      new MeshStandardMaterial(),
-    );
-
-    expect(() =>
-      createCardInstances(
-        cardTexture(),
-        cardGeometry(cardModelStandIn()),
-        untextured,
-      ),
-    ).toThrow(/no shadow texture/);
   });
 });

@@ -9,11 +9,22 @@ import {
 } from "@/scene/blackjack/chipInstances";
 import { CHIP_CAPACITY } from "@/scene/blackjack/chips";
 import { useChipTexture } from "@/scene/blackjack/useChipTexture";
+import type { FeltShadows } from "@/scene/common/meshes/feltShadow";
+import {
+  createFeltShadows,
+  disposeFeltShadows,
+} from "@/scene/common/meshes/feltShadow";
 import { useTableModel } from "@/scene/common/meshes/gltf/useTableModel";
 
-/** Every wagered chip, drawn as one instanced mesh. It renders once; TablePlayer moves the chips. */
-export default function ChipLayer({ ref }: { ref: Ref<ChipInstances> }) {
-  const { chip } = useTableModel();
+/** The table's chips and the shadows their stacks throw on the felt. */
+export type ChipLayerInstances = {
+  readonly chips: ChipInstances;
+  readonly shadows: FeltShadows;
+};
+
+/** Every wagered chip and its shadow, drawn as two instanced meshes. It renders once; TablePlayer moves the chips. */
+export default function ChipLayer({ ref }: { ref: Ref<ChipLayerInstances> }) {
+  const { chip, chipShadow } = useTableModel();
   const texture = useChipTexture();
   const instances = useMemo(() => {
     const created = createChipInstances(chip, texture, CHIP_CAPACITY);
@@ -23,15 +34,25 @@ export default function ChipLayer({ ref }: { ref: Ref<ChipInstances> }) {
     // As with the cards: the bounds three computes once would be wrong as
     // soon as a chip moves.
     created.mesh.frustumCulled = false;
-    return created;
-  }, [chip, texture]);
+    created.mesh.castShadow = true;
+    return {
+      chips: created,
+      shadows: createFeltShadows(chipShadow, CHIP_CAPACITY),
+    };
+  }, [chip, chipShadow, texture]);
   useImperativeHandle(ref, () => instances, [instances]);
   useEffect(
     () => () => {
-      disposeChipInstances(instances);
+      disposeChipInstances(instances.chips);
+      disposeFeltShadows(instances.shadows);
     },
     [instances],
   );
 
-  return <primitive object={instances.mesh} dispose={null} />;
+  return (
+    <>
+      <primitive object={instances.chips.mesh} dispose={null} />
+      <primitive object={instances.shadows.mesh} dispose={null} />
+    </>
+  );
 }

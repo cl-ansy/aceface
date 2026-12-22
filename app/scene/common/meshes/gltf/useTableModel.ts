@@ -8,6 +8,7 @@ import {
   CARD_MESH,
   CARD_SHADOW_MESH,
   CHIP_MESH,
+  CHIP_SHADOW_MESH,
   FLOAT_CHIP_MESH,
   STOOL_MESH,
   TABLE_MESHES,
@@ -44,6 +45,8 @@ export function useTableModel(): {
   chip: Mesh;
   /** The chip's rim alone, sharing its material. */
   floatChip: Mesh;
+  /** The plane a resting chip's shadow is drawn on. */
+  chipShadow: Mesh;
   /** The card's node, a group of its face, back and edge, for cardGeometry. */
   card: Object3D;
   /** The plane a resting card's shadow is drawn on. */
@@ -58,7 +61,8 @@ export function useTableModel(): {
   const stool = meshNode(nodes, STOOL_MESH);
   const chip = meshNode(nodes, CHIP_MESH);
   const floatChip = meshNode(nodes, FLOAT_CHIP_MESH);
+  const chipShadow = meshNode(nodes, CHIP_SHADOW_MESH);
   const card = groupNode(nodes, CARD_MESH);
   const cardShadow = meshNode(nodes, CARD_SHADOW_MESH);
-  return { table, stool, chip, floatChip, card, cardShadow };
+  return { table, stool, chip, floatChip, chipShadow, card, cardShadow };
 }
