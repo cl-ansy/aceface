@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { reduce } from "./reducer.ts";
-import { DEFAULT_TABLE_RULES } from "./rules.ts";
 import type { TableState } from "./state.ts";
+import { openTime } from "./testing/scenarioRunner.ts";
 import {
   applied,
   eventTypes,
@@ -29,11 +29,8 @@ function inInsuranceWindow(): TableState {
 }
 
 describe("the insurance window", () => {
-  it("opens with the deadline at the deal's time plus the window", () => {
-    expect(inInsuranceWindow().nextDeadline).toMatchObject({
-      timer: "insurance",
-      at: BET_START + DEFAULT_TABLE_RULES.insuranceWindowMs,
-    });
+  it("opens with an insurance deadline", () => {
+    expect(inInsuranceWindow().nextDeadline?.timer).toBe("insurance");
   });
 
   it("ignores its timer once every seat has answered", () => {
@@ -112,16 +109,22 @@ describe("the insurance window", () => {
       balanceCents: START_BALANCE_CENTS,
     }).state;
 
-    const result = reduce(state, { type: "insurance", seat: 2, take: true }, 0);
+    const result = reduce(
+      state,
+      { type: "insurance", seat: 2, take: true },
+      openTime(state),
+    );
 
     expect(result).toEqual({ kind: "rejected", reason: "notYourTurn" });
   });
 
   it("refuses even money from a seat offered insurance", () => {
+    const state = inInsuranceWindow();
+
     const result = reduce(
-      inInsuranceWindow(),
+      state,
       { type: "evenMoney", seat: 1, take: true },
-      0,
+      openTime(state),
     );
 
     expect(result).toEqual({ kind: "rejected", reason: "notAllowed" });

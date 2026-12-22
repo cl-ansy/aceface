@@ -60,6 +60,7 @@ const DEPARTED_ROUND: RoundView = {
   hands: [DEPARTED_HAND],
   insurance: [],
   departedSeats: [SEAT],
+  opensAt: null,
 };
 
 const DEPARTED_LAST_ROUND: RoundSummary = {

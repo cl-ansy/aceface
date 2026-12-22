@@ -37,6 +37,8 @@ export type TableEventBody =
         seat: SeatNumber;
         kind: "insurance" | "evenMoney";
       }>;
+      /** The round's `opensAt`. */
+      opensAt: number;
       deadlineAt: number | null;
     }
   | {
@@ -48,7 +50,14 @@ export type TableEventBody =
       }>;
     }
   | { type: "dealerPeeked"; blackjack: boolean }
-  | { type: "turnStarted"; seat: SeatNumber; hand: number; deadlineAt: number }
+  | {
+      type: "turnStarted";
+      seat: SeatNumber;
+      hand: number;
+      /** The round's `opensAt`, past for every turn that comes after the deal has landed. */
+      opensAt: number;
+      deadlineAt: number;
+    }
   | {
       type: "handSplit";
       seat: SeatNumber;

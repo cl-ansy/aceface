@@ -9,7 +9,7 @@ import {
   isSeatNumber,
 } from "./rules.ts";
 import type { SeatNumber } from "./rules.ts";
-import type { TableState } from "./state.ts";
+import type { RoundSummary, TableState } from "./state.ts";
 
 function isBettingOpen(state: TableState): boolean {
   return (
@@ -220,8 +220,16 @@ function closeBettingIfEveryoneActed(context: Context): void {
   }
 }
 
+function cardCount({ dealer, hands }: RoundSummary): number {
+  return hands.reduce(
+    (count, { cards }) => count + cards.length,
+    dealer.length,
+  );
+}
+
 export function closeBetting(context: Context): void {
   const { state } = context;
+  const clearedCards = state.lastRound ? cardCount(state.lastRound) : 0;
   state.nextDeadline = null;
   state.lastRound = null;
   emit(context, { type: "betsLocked" });
@@ -254,5 +262,5 @@ export function closeBetting(context: Context): void {
     state.phase = "waiting";
     return;
   }
-  startRound(context, bets);
+  startRound(context, bets, clearedCards);
 }
