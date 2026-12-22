@@ -735,6 +735,18 @@ describe("createLocalTable", () => {
       expect(debts).toEqual([0, MARKER_CENTS]);
     });
 
+    it("tells a wallet listener of a seat left with nothing in it", async () => {
+      const { table } = await goBroke();
+      const wallet = vi.fn<(wallet: Wallet) => void>();
+      table.subscribeWallet(wallet);
+      await flushMicrotasks();
+      wallet.mockClear();
+
+      await leave(table);
+
+      expect(wallet).toHaveBeenCalledOnce();
+    });
+
     it("lends to a broke player who has left their seat", async () => {
       const { table } = await goBroke();
       await leave(table);
