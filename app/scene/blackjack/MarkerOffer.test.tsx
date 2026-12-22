@@ -16,7 +16,7 @@ function offer(bankruptcy: BankruptcyOffer, disabled = false): string {
 }
 
 function markerButton({ disabled = false } = {}): string {
-  const markup = offer("used", disabled);
+  const markup = offer("none", disabled);
   const button = markup.match(/<button[^>]*>.*?<\/button>/);
   if (button === null) {
     throw new Error("No button in the markup");
@@ -47,7 +47,7 @@ describe("MarkerOffer", () => {
     );
   });
 
-  it("doesn't mention bankruptcy once it's used", () => {
-    expect(offer("used").toLowerCase()).not.toContain("bankruptcy");
+  it("doesn't mention bankruptcy when you can't declare it", () => {
+    expect(offer("none").toLowerCase()).not.toContain("bankruptcy");
   });
 });

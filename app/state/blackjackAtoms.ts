@@ -713,12 +713,13 @@ export const canTakeMarkerAtom = atom(
   (get) => get(isBrokeAtom) && get(canSendAtom),
 );
 
-/** What bankruptcy is to you while you're broke: yours to declare, yours once you leave your seat, or used today. */
-export type BankruptcyOffer = "open" | "afterLeaving" | "used";
+/** What bankruptcy is to you while you're broke: yours to declare, yours once you leave your seat, or none, with no debt to clear or today's used. */
+export type BankruptcyOffer = "open" | "afterLeaving" | "none";
 
 export const bankruptcyOfferAtom = atom((get): BankruptcyOffer => {
-  if (get(walletAtom)?.isBankruptToday !== false) {
-    return "used";
+  const wallet = get(walletAtom);
+  if (wallet === null || wallet.isBankruptToday || wallet.debtCents === 0) {
+    return "none";
   }
   return get(youAtom) === null ? "open" : "afterLeaving";
 });

@@ -178,12 +178,13 @@ export function createLocalTable({
       isClosed ||
       heldSeats().length > 0 ||
       !isBroke(wallet.balanceCents, state.rules) ||
+      wallet.debtCents === 0 ||
       bankruptOn === today()
     ) {
       return false;
     }
     bankruptOn = today();
-    setWallet({ balanceCents: STARTING_BALANCE_CENTS, debtCents: 0 });
+    setWallet({ ...wallet, debtCents: 0 });
     return true;
   }
 

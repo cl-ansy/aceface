@@ -17,17 +17,9 @@ import {
   requestWalletAtom,
 } from "@/state/blackjackAtoms";
 
-/** What a bankruptcy leaves in the wallet. */
-export const BANKRUPTCY_BALANCE_CENTS = 100_000;
-
 /** What bankruptcy does, before it's done. */
 export function bankruptcyText(debtCents: number): string {
-  const fresh = formatCredits(BANKRUPTCY_BALANCE_CENTS);
-  const effect =
-    debtCents > 0
-      ? `This clears your debt of ${formatCredits(debtCents)} and starts your wallet again at ${fresh}.`
-      : `This starts your wallet again at ${fresh}.`;
-  return `${effect} You can do it once a day, and a new day starts at midnight UTC.`;
+  return `This clears the ${formatCredits(debtCents)} you owe. It gives you no credits, but you can take a marker to keep playing. You can do it once a day, and a new day starts at midnight UTC.`;
 }
 
 /** Asks before you declare bankruptcy. */

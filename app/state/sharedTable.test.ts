@@ -602,15 +602,24 @@ describe("bankruptcyOfferAtom", () => {
   });
 
   it("waits for you to leave your seat", () => {
-    const { store } = sharedTable({ seats: [YOU] });
+    const { store, report } = sharedTable({ seats: [YOU] });
+    report(0, { debtCents: DEBT_CENTS });
 
     expect(store.get(bankruptcyOfferAtom)).toBe("afterLeaving");
   });
 
-  it("is used once you've declared it today", () => {
+  it("isn't there once you've declared it today", () => {
     const { store } = inDebt({ isBankruptToday: true });
 
-    expect(store.get(bankruptcyOfferAtom)).toBe("used");
+    expect(store.get(bankruptcyOfferAtom)).toBe("none");
+  });
+
+  it("isn't there with no debt to clear", () => {
+    const { store, report } = inDebt();
+
+    report(0);
+
+    expect(store.get(bankruptcyOfferAtom)).toBe("none");
   });
 });
 

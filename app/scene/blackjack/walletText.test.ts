@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { STARTING_BALANCE_CENTS } from "@/connection/LocalTable";
-import {
-  BANKRUPTCY_BALANCE_CENTS,
-  bankruptcyText,
-} from "@/scene/blackjack/BankruptcyDialog";
+import { bankruptcyText } from "@/scene/blackjack/BankruptcyDialog";
 import { debtText } from "@/scene/blackjack/DebtDialog";
 import { rejectionText } from "@/scene/blackjack/rejectionText";
 import { repaymentCents, repaymentSchema } from "@/scene/blackjack/repayment";
@@ -57,16 +53,12 @@ describe("debtText", () => {
 describe("bankruptcyText", () => {
   it("says what debt it clears", () => {
     expect(bankruptcyText(200_000)).toContain(
-      "clears your debt of 2,000 credits",
+      "clears the 2,000 credits you owe",
     );
   });
 
-  it("mentions no debt when there's none", () => {
-    expect(bankruptcyText(0)).not.toContain("debt");
-  });
-
-  it("names the balance the table starts you with", () => {
-    expect(BANKRUPTCY_BALANCE_CENTS).toBe(STARTING_BALANCE_CENTS);
+  it("says how to keep playing", () => {
+    expect(bankruptcyText(200_000)).toContain("you can take a marker");
   });
 });
 
