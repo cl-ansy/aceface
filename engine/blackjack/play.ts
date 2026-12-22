@@ -176,6 +176,14 @@ const DOUBLE_TOTALS: Readonly<
   tenToEleven: [10, 11],
 };
 
+export function canDoubleTotal(
+  total: number,
+  rules: Pick<TableRules, "doubleOn">,
+): boolean {
+  const allowedTotals = DOUBLE_TOTALS[rules.doubleOn];
+  return allowedTotals === "any" || allowedTotals.includes(total);
+}
+
 /** The hand the seat is acting on, once turnRejection has passed. */
 function seatActingHand(state: TableState): PlayerHand {
   const hand = state.round && actingHand(state.round);
@@ -194,13 +202,11 @@ export function doubleRejection(
     return turn;
   }
   const hand = seatActingHand(state);
-  const allowedTotals = DOUBLE_TOTALS[state.rules.doubleOn];
   if (
     hand.cards.length !== 2 ||
     isSplitAce(hand) ||
     (hand.fromSplit && !state.rules.doubleAfterSplit) ||
-    (allowedTotals !== "any" &&
-      !allowedTotals.includes(handValue(hand.cards).total))
+    !canDoubleTotal(handValue(hand.cards).total, state.rules)
   ) {
     return "notAllowed";
   }
