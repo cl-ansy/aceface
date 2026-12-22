@@ -9,7 +9,7 @@ export type TestSocket = {
   /** The next message the test hasn't read yet. */
   readonly next: () => Promise<string>;
   readonly closed: Promise<Closed>;
-  readonly close: () => void;
+  readonly close: (code?: number, reason?: string) => void;
 };
 
 export function requestSocket(
@@ -59,8 +59,8 @@ export function acceptSocket(
         : Promise.resolve(message);
     },
     closed,
-    close: () => {
-      webSocket.close();
+    close: (code, reason) => {
+      webSocket.close(code, reason);
     },
   };
 }

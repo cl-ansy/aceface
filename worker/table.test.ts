@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 
 import {
+  MAX_ATTACHED_PER_PLAYER,
   MAX_MESSAGE_BYTES,
   MAX_MESSAGES_PER_WINDOW,
   MAX_SOCKETS_PER_PLAYER,
@@ -20,6 +21,8 @@ import type { TestSocket } from "./testing/socket.ts";
 
 const POLICY_VIOLATION = 1008;
 const MESSAGE_TOO_BIG = 1009;
+/** A client that never answers a close. */
+const HALF_OPEN = { allowHalfOpen: true };
 
 const sockets: Array<TestSocket> = [];
 const unanswered: Array<Response> = [];
@@ -222,6 +225,50 @@ describe("a player's sockets", () => {
   });
 });
 
+async function fillAttached(userId: string): Promise<void> {
+  for (let opened = 0; opened < MAX_ATTACHED_PER_PLAYER; opened += 1) {
+    await connect(userId, HALF_OPEN);
+  }
+}
+
+describe("a player who never answers a close", () => {
+  test("is refused once they have too many sockets", async () => {
+    await fillAttached("someone");
+
+    const { status, webSocket } = await requestAs("someone");
+
+    expect({ status, webSocket }).toEqual({ status: 429, webSocket: null });
+    expect(await attachments()).toHaveLength(MAX_ATTACHED_PER_PLAYER);
+  });
+
+  test("is still refused after the table wakes", async () => {
+    await fillAttached("someone");
+    await evictDurableObject(mainTable());
+
+    expect((await requestAs("someone")).status).toBe(429);
+  });
+
+  test("doesn't keep anyone else out", async () => {
+    await fillAttached("someone");
+
+    const other = await connect("other");
+
+    expect(JSON.parse(await other.next())).toMatchObject({ kind: "snapshot" });
+  });
+
+  test("gets back in once one of their sockets is gone", async () => {
+    await fillAttached("someone");
+    sockets[0]?.close();
+    await vi.waitFor(async () => {
+      expect(await attachments()).toHaveLength(MAX_ATTACHED_PER_PLAYER - 1);
+    });
+
+    const back = await connect("someone");
+
+    expect(JSON.parse(await back.next())).toMatchObject({ kind: "snapshot" });
+  });
+});
+
 describe("a table with all its viewers", () => {
   beforeEach(async () => {
     await stackTable([]);
@@ -237,6 +284,15 @@ describe("a table with all its viewers", () => {
 
     expect(await late.closed).toEqual({ code: TABLE_FULL });
     expect(await openCount()).toBe(MAX_VIEWERS);
+  });
+
+  test("refuses one it keeps turning away who never answers", async () => {
+    for (let turned = 0; turned < MAX_ATTACHED_PER_PLAYER; turned += 1) {
+      const late = await connect("late", HALF_OPEN);
+      expect(await late.closed).toEqual({ code: TABLE_FULL });
+    }
+
+    expect((await requestAs("late")).status).toBe(429);
   });
 
   test("is still full after it wakes", async () => {
@@ -299,6 +355,22 @@ describe("a table with all its viewers", () => {
 });
 
 describe("a table's socket", () => {
+  test("answers the client's close", async () => {
+    const socket = await connect("someone", HALF_OPEN);
+
+    socket.close(1000, "bye");
+
+    expect(await socket.closed).toEqual({ code: 1000 });
+  });
+
+  test("answers a close that has no code", async () => {
+    const socket = await connect("someone", HALF_OPEN);
+
+    socket.close();
+
+    expect(await socket.closed).toEqual({ code: 1005 });
+  });
+
   test("answers a ping", async () => {
     const socket = await connect();
     await socket.next();
@@ -422,8 +494,6 @@ async function isHeard(socket: TestSocket): Promise<boolean> {
 }
 
 describe("a socket the table has closed", () => {
-  const HALF_OPEN = { allowHalfOpen: true };
-
   test("isn't heard after a message that's too big", async () => {
     const socket = await connect("someone", HALF_OPEN);
     socket.send("x".repeat(MAX_MESSAGE_BYTES + 1));
