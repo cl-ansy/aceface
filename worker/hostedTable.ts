@@ -66,7 +66,7 @@ export type HostedTable = {
   ) => Promise<SeatMarkerResult>;
   /**
    * Tells the player what's in their wallet, unless money of theirs is on its
-   * way to or from it. They hear once that has landed.
+   * way to or from it, or in a hand they left. They hear once that has landed.
    */
   readonly reportWallet: (userId: string) => Promise<void>;
   readonly alarm: () => void;
@@ -489,10 +489,13 @@ export function openHostedTable<
     }
   }
 
-  /** Whether the wallet in D1 is missing something the table has already done. */
+  /** Whether the wallet in D1 is still to change by something the table has done, or by a hand the player left. */
   function isMoneyMoving(userId: string): boolean {
     return (
       record.pendingSit?.userId === userId ||
+      record.sittings.some(
+        (sitting) => sitting.userId === userId && sitting.status !== "seated",
+      ) ||
       record.outbox.some(({ entry }) => walletOf(entry) === userId)
     );
   }

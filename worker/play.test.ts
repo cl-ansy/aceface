@@ -1229,19 +1229,25 @@ describe("a D1 that doesn't answer", () => {
   });
 });
 
+/** Seat 3, released while seat 5 plays on. */
+async function releasedForMissedBets() {
+  const three = await seated(3);
+  const five = await seated(5);
+  for (let missed = 0; missed < 3; missed += 1) {
+    five.player.act(5, { type: "bet", amountCents: BET_CENTS });
+    await five.player.until("betPlaced");
+    do {
+      await runNextAlarm();
+    } while ((await stored()).state.round !== null);
+    await five.player.until("roundEnded");
+  }
+  await outboxSent();
+  return { three, five };
+}
+
 describe("a player who misses three bets", () => {
   test("is released with their money", async () => {
-    const three = await seated(3);
-    const five = await seated(5);
-    for (let missed = 0; missed < 3; missed += 1) {
-      five.player.act(5, { type: "bet", amountCents: BET_CENTS });
-      await five.player.until("betPlaced");
-      do {
-        await runNextAlarm();
-      } while ((await stored()).state.round !== null);
-      await five.player.until("roundEnded");
-    }
-    await outboxSent();
+    const { three, five } = await releasedForMissedBets();
 
     expect(await payouts(three.guest)).toEqual([
       { kind: "cashOut", cents: STARTING_GRANT_CENTS },
@@ -1596,6 +1602,14 @@ async function leftUnpaid(): Promise<Guest> {
   return guest;
 }
 
+/** Seat 3 has left a hand that seat 5's turn keeps in the round. */
+async function leftMidHand(shoeTop?: ReadonlyArray<CardName>) {
+  const { three, five } = await dealtRound(shoeTop);
+  await leave(three.player, 3);
+  await outboxSent();
+  return { three, five };
+}
+
 describe("a player's wallet", () => {
   test("is reported to a page that connects", async () => {
     const guest = await createGuest();
@@ -1660,17 +1674,86 @@ describe("a player's wallet", () => {
     expect(await five.player.nextWallet()).toEqual(FULL_WALLET);
   });
 
-  test("is reported when the seat's money lands, then the hand's", async () => {
-    const { three, five } = await dealtRound();
+  describe("of a player who left a hand in the round", () => {
+    test("waits for the hand, then is reported once", async () => {
+      const { three, five } = await leftMidHand();
 
-    await leave(three.player, 3);
-    const afterLeaving = await three.player.nextWallet();
-    await leave(five.player, 5);
-    const afterRound = await three.player.nextWallet();
+      await leave(five.player, 5);
 
-    expect([afterLeaving, afterRound].map((each) => each.balanceCents)).toEqual(
-      [STARTING_GRANT_CENTS - BET_CENTS, STARTING_GRANT_CENTS + BET_CENTS],
-    );
+      expect(await three.player.nextWallet()).toEqual({
+        ...FULL_WALLET,
+        balanceCents: STARTING_GRANT_CENTS + BET_CENTS,
+      });
+      expect(three.player.wallets).toHaveLength(2);
+    });
+
+    test("is reported when the hand paid nothing", async () => {
+      const { three, five } = await leftMidHand(BOTH_LOSE_SHOE);
+
+      await leave(five.player, 5);
+
+      expect(await three.player.nextWallet()).toEqual({
+        ...FULL_WALLET,
+        balanceCents: STARTING_GRANT_CENTS - BET_CENTS,
+      });
+    });
+
+    test("waits for the hand on a page that connects meanwhile", async () => {
+      const { three, five } = await leftMidHand();
+      three.player.socket.close();
+      const back = await join(three.guest.cookie);
+      await mainTable().reportWallet(three.guest.id);
+      const beforeTheRoundEnds = back.wallets.length;
+
+      await leave(five.player, 5);
+
+      expect(await back.nextWallet()).toMatchObject({
+        balanceCents: STARTING_GRANT_CENTS + BET_CENTS,
+      });
+      expect([beforeTheRoundEnds, back.wallets.length]).toEqual([0, 1]);
+    });
+
+    test("is reported on connecting when the round ended without them", async () => {
+      const { three, five } = await leftMidHand();
+      three.player.socket.close();
+      await leave(five.player, 5);
+      await outboxSent();
+
+      const back = await join(three.guest.cookie);
+
+      expect(await back.nextWallet()).toMatchObject({
+        balanceCents: STARTING_GRANT_CENTS + BET_CENTS,
+      });
+    });
+
+    test("comes after the update that ends the round", async () => {
+      const { three, five } = await leftMidHand();
+
+      five.player.act(5, { type: "leave" });
+      await three.player.nextWallet();
+
+      const [ended, last] = three.player.received.slice(-2);
+      expect(ended).toContain('"roundEnded"');
+      expect(last).toContain('"kind":"wallet"');
+    });
+  });
+
+  test("is reported after a payout the table died on", async () => {
+    const guest = await leftUnpaid();
+    await evictDurableObject(mainTable());
+    const back = await join(guest.cookie);
+
+    await runNextAlarm();
+
+    expect(await back.nextWallet()).toEqual(FULL_WALLET);
+    expect(back.wallets).toHaveLength(1);
+  });
+
+  test("is reported after three missed bets", async () => {
+    const { three } = await releasedForMissedBets();
+    await three.player.nextWallet();
+
+    expect(await three.player.nextWallet()).toEqual(FULL_WALLET);
   });
 
   test("has a marker's debt once D1 does", async () => {
