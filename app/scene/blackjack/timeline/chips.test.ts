@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { MARKER_CENTS, publicView } from "@aceface/engine/blackjack";
-import type { Hand, ClientEvent } from "@aceface/engine/blackjack";
+import type { Hand, ClientEvent, SeatNumber } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import {
@@ -14,6 +14,7 @@ import { TABLE } from "@/lib/table";
 import { chipLayout, trayPose } from "@/scene/blackjack/layout";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
 import { layoutSteps, messageTable } from "@/scene/blackjack/timeline/testing";
+import { CHIP_MS } from "@/scene/blackjack/timeline/timing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import type {
   InstanceFrame,
@@ -22,6 +23,7 @@ import type {
 
 const SEAT = 3;
 const OTHER_SEAT = 4;
+const IDLE_SEAT = 5;
 const LATER_MS = 60_000;
 const STEP_MS = 10;
 const BET_CENTS = 1200;
@@ -406,6 +408,62 @@ describe("insurance against a dealer blackjack", () => {
       (move) => move.kind === "enter" && move.key.startsWith("purse:"),
     );
     expect(Math.min(...purse.map(({ delayMs }) => delayMs))).toBeGreaterThan(0);
+  });
+});
+
+const HUNDRED_CREDITS_CENTS = 10_000;
+
+/** The bets arriving at once, at a table where another seat still has to bet. */
+function betsAtOnce(
+  bets: ReadonlyArray<readonly [SeatNumber, number]>,
+): Timeline {
+  const table = messageTable([SEAT, OTHER_SEAT, IDLE_SEAT], []);
+  const timeline = createTimeline({ onWake: () => undefined });
+  timeline.receive(table.snapshot(), 0);
+  for (const [seat, amountCents] of bets) {
+    timeline.receive(table.act({ type: "bet", amountCents }, seat), 0);
+  }
+  return timeline;
+}
+
+describe("bets close together", () => {
+  it("slide out together from different seats", () => {
+    const timeline = betsAtOnce([
+      [SEAT, BET_CENTS],
+      [OTHER_SEAT, BET_CENTS],
+    ]);
+
+    timeline.advance(CHIP_MS);
+
+    const { seats } = timeline.displayed() ?? {};
+    expect([seats?.[SEAT]?.betCents, seats?.[OTHER_SEAT]?.betCents]).toEqual([
+      BET_CENTS,
+      BET_CENTS,
+    ]);
+  });
+
+  it("keep a changed bet's chips out of the box until the first has landed", () => {
+    const timeline = betsAtOnce([
+      [SEAT, TWENTY_CREDITS_CENTS],
+      [SEAT, HUNDRED_CREDITS_CENTS],
+    ]);
+
+    timeline.advance(CHIP_MS - 1);
+
+    expect(timeline.frameFor(`stack:${SEAT}:0:0`)?.visible).toBe(false);
+  });
+
+  it("land a changed bet after the first", () => {
+    const timeline = betsAtOnce([
+      [SEAT, TWENTY_CREDITS_CENTS],
+      [SEAT, HUNDRED_CREDITS_CENTS],
+    ]);
+
+    timeline.advance(CHIP_MS * 2);
+
+    expect(timeline.displayed()?.seats[SEAT]?.betCents).toBe(
+      HUNDRED_CREDITS_CENTS,
+    );
   });
 });
 

@@ -20,6 +20,12 @@ function dealOf(seats: ReadonlyArray<SeatNumber>, upcard: CardName): Hand {
   return [...cards(FIRST_CARDS), upcard, ...cards(SECOND_CARDS), "C9"];
 }
 
+type DealOptions = {
+  readonly rounds?: number;
+  /** Between two seats' bets in the last round. */
+  readonly betGapMs?: number;
+};
+
 /**
  * How long after the last bet the table opens the round, and how long the
  * scene takes to show everything up to there.
@@ -27,7 +33,7 @@ function dealOf(seats: ReadonlyArray<SeatNumber>, upcard: CardName): Hand {
 function lastDeal(
   seats: ReadonlyArray<SeatNumber>,
   upcard: CardName,
-  rounds: number,
+  { rounds = 1, betGapMs = SETTLED_MS }: DealOptions = {},
 ): { allowedMs: number; playedMs: number } {
   const deal = dealOf(seats, upcard);
   const table = messageTable(
@@ -36,8 +42,11 @@ function lastDeal(
   );
   const timeline = createTimeline({ onWake: () => undefined });
   let now = 0;
-  const show = (message: ReturnType<typeof table.snapshot>) => {
-    now += SETTLED_MS;
+  const show = (
+    message: ReturnType<typeof table.snapshot>,
+    waitMs = SETTLED_MS,
+  ) => {
+    now += waitMs;
     timeline.advance(now);
     timeline.receive(message, now);
     return message.view;
@@ -47,7 +56,11 @@ function lastDeal(
     seats.forEach((seat) => show(table.bet(seat)));
     seats.forEach((seat) => show(table.act({ type: "stand" }, seat)));
   }
-  const view = seats.map((seat) => show(table.bet(seat))).at(-1);
+  const view = seats
+    .map((seat, index) =>
+      show(table.bet(seat), index === 0 ? SETTLED_MS : betGapMs),
+    )
+    .at(-1);
   const opensAt = view?.round?.opensAt;
   if (view === undefined || typeof opensAt !== "number") {
     throw new Error("The last bet opened no window");
@@ -65,13 +78,15 @@ describe.each([
   ["one seat", ONE_SEAT],
   ["seven seats", SEAT_NUMBERS],
 ])("the engine's allowance for a deal to %s", (_, seats) => {
-  it.each<[string, CardName, number]>([
-    ["a first deal", "D7", 1],
-    ["a deal the dealer peeks after", "DK", 1],
-    ["a deal that offers insurance", "DA", 1],
-    ["a deal that clears the last round's cards", "D7", 2],
-  ])("covers what the scene plays for %s", (_name, upcard, rounds) => {
-    const { allowedMs, playedMs } = lastDeal(seats, upcard, rounds);
+  it.each<[string, CardName, DealOptions]>([
+    ["a first deal", "D7", {}],
+    ["a deal the dealer peeks after", "DK", {}],
+    ["a deal that offers insurance", "DA", {}],
+    ["a deal that clears the last round's cards", "D7", { rounds: 2 }],
+    ["bets that all come at once", "D7", { betGapMs: 0 }],
+    ["bets 100 ms apart", "D7", { betGapMs: 100 }],
+  ])("covers what the scene plays for %s", (_name, upcard, options) => {
+    const { allowedMs, playedMs } = lastDeal(seats, upcard, options);
 
     expect(allowedMs).toBeGreaterThanOrEqual(playedMs);
   });
