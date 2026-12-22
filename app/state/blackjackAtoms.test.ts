@@ -1,6 +1,6 @@
 import { createStore } from "jotai";
 import type { Atom, Store } from "jotai";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   MARKER_CENTS,
@@ -20,7 +20,10 @@ import {
   LOCAL_SEAT,
   STARTING_BALANCE_CENTS,
 } from "@/connection/LocalTable";
-import type { TableConnection } from "@/connection/TableConnection";
+import type {
+  TableConnection,
+  TableListener,
+} from "@/connection/TableConnection";
 import { keptChips } from "@/scene/blackjack/betChips";
 import { heldChipWindow } from "@/scene/blackjack/chipWindow";
 import type { BetChips } from "@/scene/blackjack/betChips";
@@ -38,6 +41,8 @@ import {
   latestBalanceCentsAtom,
   legalActionsAtom,
   placingBetAtom,
+  REJECTION_MS,
+  rejectionAtom,
   seatStatsAtom,
   sendIntentAtom,
   tableStatsAtom,
@@ -85,7 +90,9 @@ const LAST_ROUND: RoundSummary = {
 async function firstSnapshot(): Promise<TableView | null> {
   let view: TableView | null = null;
   createLocalTable().subscribe((message) => {
-    view = message.view;
+    if (message.kind === "snapshot") {
+      view = message.view;
+    }
   });
   await Promise.resolve();
   return view;
@@ -145,7 +152,7 @@ describe("bindTableConnection", () => {
     expect(store.get(debtCentsAtom)).toBe(0);
   });
 
-  it("hands every message to the timeline", async () => {
+  it("hands the snapshot to the timeline", async () => {
     const timeline = quietTimeline();
     bindTableConnection(createStore(), createLocalTable(), timeline);
     await Promise.resolve();
@@ -161,6 +168,116 @@ describe("bindTableConnection", () => {
     bindTableConnection(store, createLocalTable(), timeline);
 
     expect(store.get(timelineAtom)).toBe(timeline);
+  });
+});
+
+/** A bound store whose table has refused a stand, as no round is on. */
+async function refusedStand() {
+  const store = createStore();
+  const timeline = quietTimeline();
+  const receive = vi.spyOn(timeline, "receive");
+  const unbind = bindTableConnection(store, createLocalTable(), timeline);
+  await Promise.resolve();
+  const viewBefore = store.get(tableViewAtom);
+  receive.mockClear();
+  const stand = async () => {
+    store.set(sendIntentAtom, { type: "stand" });
+    await Promise.resolve();
+  };
+  await stand();
+  return { store, receive, unbind, viewBefore, stand };
+}
+
+describe("rejectionAtom", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("holds the reason the table gave", async () => {
+    const { store } = await refusedStand();
+
+    expect(store.get(rejectionAtom)?.reason).toBe("wrongPhase");
+  });
+
+  it("clears after a few seconds", async () => {
+    const { store } = await refusedStand();
+
+    vi.advanceTimersByTime(REJECTION_MS);
+
+    expect(store.get(rejectionAtom)).toBeNull();
+  });
+
+  it("gives a repeated reason its own id", async () => {
+    const { store, stand } = await refusedStand();
+    const first = store.get(rejectionAtom);
+
+    await stand();
+
+    expect(store.get(rejectionAtom)?.id).not.toBe(first?.id);
+  });
+
+  it("stays its full time after a second refusal", async () => {
+    const { store, stand } = await refusedStand();
+    vi.advanceTimersByTime(REJECTION_MS - 1);
+
+    await stand();
+    vi.advanceTimersByTime(REJECTION_MS - 1);
+
+    expect(store.get(rejectionAtom)).not.toBeNull();
+  });
+
+  it("clears as soon as you act again", async () => {
+    const { store } = await refusedStand();
+
+    store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+
+    expect(store.get(rejectionAtom)).toBeNull();
+  });
+
+  it("stays through an update you didn't cause", async () => {
+    const view = await firstSnapshot();
+    if (view === null) {
+      throw new Error("The table sent no snapshot");
+    }
+    const store = createStore();
+    const listeners: Array<TableListener> = [];
+    const connection: TableConnection = {
+      ...stubConnection(),
+      subscribe(listener) {
+        listeners.push(listener);
+        return () => undefined;
+      },
+    };
+    bindTableConnection(store, connection, quietTimeline());
+    listeners[0]?.({ kind: "rejected", reason: "notYourTurn" });
+
+    listeners[0]?.({ kind: "update", view, events: [] });
+
+    expect(store.get(rejectionAtom)?.reason).toBe("notYourTurn");
+  });
+
+  it("goes with the connection it came from", async () => {
+    const { store, unbind } = await refusedStand();
+
+    unbind();
+
+    expect(store.get(rejectionAtom)).toBeNull();
+  });
+
+  it("never reaches the timeline", async () => {
+    const { receive } = await refusedStand();
+
+    expect(receive).not.toHaveBeenCalled();
+  });
+
+  it("leaves the table's view as it was", async () => {
+    const { store, viewBefore } = await refusedStand();
+
+    expect(store.get(tableViewAtom)).toBe(viewBefore);
   });
 });
 
@@ -235,6 +352,15 @@ describe("the derived atoms", () => {
 });
 
 const LATER_MS = 60_000;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 // Your first hand loses 10 credits. Two split hands can both say this.
 const LOST_HAND: ClientEvent = {
   type: "handSettled",
@@ -300,6 +426,7 @@ describe("while the scene is behind the table", () => {
 
   it("offers the latest view's actions once the deal has landed", async () => {
     const { store, timeline } = await dealing();
+    vi.advanceTimersByTime(LATER_MS);
 
     timeline.advance(performance.now() + LATER_MS);
 
@@ -374,6 +501,121 @@ describe("while the scene is behind the table", () => {
   });
 });
 
+const EARLY_MS = 5;
+
+/** Your turn dealt and shown at once, with `waitMs` until the round opens. */
+async function waiting(store = createStore()) {
+  const table = createLocalTable({ shuffle: stackedShuffle(DEALING_SHOE) });
+  const timeline = quietTimeline();
+  timeline.setInstant("reducedMotion", true);
+  const unbind = bindTableConnection(store, table, timeline);
+  await Promise.resolve();
+  store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+  await Promise.resolve();
+  const view = store.get(tableViewAtom);
+  const opensAt = view?.round?.opensAt;
+  if (!view || typeof opensAt !== "number") {
+    throw new Error("The bet dealt no round");
+  }
+  return { store, unbind, view, waitMs: opensAt - Date.now() };
+}
+
+/** Binds `store` to a connection that sends only the snapshots it's given. */
+function snapshotConnection(store: Store) {
+  const listeners = new Set<TableListener>();
+  bindTableConnection(
+    store,
+    {
+      ...stubConnection(),
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    },
+    quietTimeline(),
+  );
+  return {
+    send(view: TableView) {
+      for (const listener of listeners) {
+        listener({ kind: "snapshot", view });
+      }
+    },
+  };
+}
+
+describe("while the scene is ahead of the round's opening", () => {
+  it("offers no actions once the deal has landed", async () => {
+    const { store, timeline } = await dealing();
+
+    timeline.setInstant("reducedMotion", true);
+
+    expect(store.get(legalActionsAtom)).toEqual([]);
+  });
+
+  it("offers the actions when the round opens, with no message", async () => {
+    const { store, timeline } = await dealing();
+    timeline.setInstant("reducedMotion", true);
+
+    vi.advanceTimersByTime(LATER_MS);
+
+    expect(store.get(legalActionsAtom)).toContain("stand");
+  });
+
+  it("keeps waiting when the timer fires before the round opens", async () => {
+    const { store, waitMs } = await waiting();
+    vi.setSystemTime(Date.now() - EARLY_MS);
+
+    vi.advanceTimersByTime(waitMs);
+
+    expect(store.get(legalActionsAtom)).toEqual([]);
+  });
+
+  it("offers the actions once an early timer has waited out the rest", async () => {
+    const { store, waitMs } = await waiting();
+    vi.setSystemTime(Date.now() - EARLY_MS);
+
+    vi.advanceTimersByTime(waitMs + EARLY_MS);
+
+    expect(store.get(legalActionsAtom)).toContain("stand");
+  });
+
+  it("keeps an unbound connection's timer from opening the next one's round", async () => {
+    const { store, unbind, waitMs } = await waiting();
+    vi.advanceTimersByTime(waitMs / 2);
+    unbind();
+    await waiting(store);
+
+    vi.advanceTimersByTime(waitMs / 2);
+
+    expect(store.get(legalActionsAtom)).toEqual([]);
+  });
+
+  it("still waits after a snapshot that arrives before the round opens", async () => {
+    const { store, unbind, view, waitMs } = await waiting();
+    unbind();
+    const { send } = snapshotConnection(store);
+    send(view);
+    vi.advanceTimersByTime(waitMs / 2);
+
+    send(view);
+
+    expect(store.get(legalActionsAtom)).toEqual([]);
+  });
+
+  it("opens on time after a snapshot that arrives before then", async () => {
+    const { store, unbind, view, waitMs } = await waiting();
+    unbind();
+    const { send } = snapshotConnection(store);
+    send(view);
+    vi.advanceTimersByTime(waitMs / 2);
+    send(view);
+
+    vi.advanceTimersByTime(waitMs / 2);
+
+    expect(store.get(legalActionsAtom)).toContain("stand");
+  });
+});
+
 // You get 10-10 against the dealer's 10-10: a push once you stand.
 const PUSH_SHOE: Hand = ["ST", "DT", "HT", "CT"];
 const WHOLE_BALANCE_CHIPS: BetChips = [1000];
@@ -418,6 +660,7 @@ describe("a bet of your whole balance that pushes", () => {
   it("keeps its chips for the next bet", async () => {
     const { store, timeline } = await betWholeBalance();
     let chips = held(store, WHOLE_BALANCE_CHIPS);
+    vi.advanceTimersByTime(LATER_MS);
     store.set(sendIntentAtom, { type: "stand" });
     await Promise.resolve();
     await Promise.resolve();
@@ -431,6 +674,7 @@ describe("a bet of your whole balance that pushes", () => {
 
   it("places a bet again once the push has landed", async () => {
     const { store, timeline } = await betWholeBalance();
+    vi.advanceTimersByTime(LATER_MS);
     store.set(sendIntentAtom, { type: "stand" });
     await Promise.resolve();
     await Promise.resolve();
@@ -486,6 +730,7 @@ async function broke({ landed }: { landed: boolean }) {
     amountCents: STARTING_BALANCE_CENTS,
   });
   await Promise.resolve();
+  vi.advanceTimersByTime(LATER_MS);
   store.set(sendIntentAtom, { type: "stand" });
   await Promise.resolve();
   if (landed) {

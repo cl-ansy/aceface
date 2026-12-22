@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { createRandomInt } from "@/connection/randomInt";
-import type { GetRandomValues } from "@/connection/randomInt";
+import { createRandomInt } from "./randomInt.ts";
+import type { GetRandomValues } from "./randomInt.ts";
 
 const UINT32_MAX = 2 ** 32 - 1;
 

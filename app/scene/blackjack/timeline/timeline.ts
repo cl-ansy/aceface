@@ -65,7 +65,7 @@ export type DisplayedListener = (
 export type InstantReason = "hidden" | "reducedMotion";
 
 export type Timeline = {
-  /** Takes every message the table connection sends, in order. */
+  /** Takes every snapshot and update the table connection sends, in order. */
   receive(message: TableMessage, now: number): void;
   /** Moves everything to `now`. True while anything is still moving or queued. */
   advance(now: number): boolean;
@@ -140,6 +140,19 @@ const STAGGERS: Partial<Record<ClientEvent["type"], number>> = {
   cardDealt: DEAL_STAGGER_MS,
   handSettled: SETTLE_STAGGER_MS,
 };
+
+type BettingEvent = Extract<
+  ClientEvent,
+  { type: "betPlaced" | "betWithdrawn" | "satOut" }
+>;
+
+function isBettingEvent(event: ClientEvent): event is BettingEvent {
+  return (
+    event.type === "betPlaced" ||
+    event.type === "betWithdrawn" ||
+    event.type === "satOut"
+  );
+}
 
 function jitterFrom(seed: number): Jitter {
   const random = seededRandom(seed);
@@ -407,9 +420,24 @@ export function createTimeline({
     }
   }
 
+  /**
+   * When everything a seat's betting event waits for has played: all that's
+   * queued but other seats' betting, since seats bet in no order. Its own
+   * comes first, so a changed bet's chips don't show in the box too soon.
+   */
+  function bettingStart(event: BettingEvent, now: number): number {
+    const ends = queue.flatMap(({ event: queued, end }) =>
+      isBettingEvent(queued) && queued.seat !== event.seat ? [] : [end],
+    );
+    return Math.max(now, ...ends);
+  }
+
   function startOf(event: ClientEvent, now: number): number {
     if (lastScheduled === null) {
       return now;
+    }
+    if (isBettingEvent(event)) {
+      return bettingStart(event, now);
     }
     const stagger = STAGGERS[event.type];
     const after =

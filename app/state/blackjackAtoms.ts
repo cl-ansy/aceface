@@ -8,7 +8,9 @@ import type {
   LegalAction,
   Phase,
   ClientCard,
+  RejectReason,
   SeatStats,
+  ServerMessage,
   StrategyStats,
   TableStats,
   TableView,
@@ -23,10 +25,7 @@ import {
   NO_TABLE_STATS,
 } from "@aceface/engine/blackjack";
 
-import type {
-  TableConnection,
-  TableMessage,
-} from "@/connection/TableConnection";
+import type { TableConnection } from "@/connection/TableConnection";
 import { announcement } from "@/scene/blackjack/announce";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 import { wasAccepted } from "@/state/decisionAnswer";
@@ -39,6 +38,12 @@ export const tableViewAtom = atom<TableView | null>(null);
  * reads this, so nothing it says gets ahead of the cards.
  */
 export const displayedViewAtom = atom<PublicView | null>(null);
+
+/**
+ * Whether the round's `opensAt` has passed, so the table takes actions on
+ * it. The scene can be ahead of it, as it is with reduced motion.
+ */
+export const roundOpenAtom = atom(true);
 
 /** Whether the scene shows the latest view the table sent. */
 const caughtUpAtom = atom((get) => {
@@ -53,6 +58,18 @@ const caughtUpAtom = atom((get) => {
 export type Announcement = { readonly id: number; readonly text: string };
 
 export const announcementAtom = atom<Announcement | null>(null);
+
+/** How long the bottom bar says why the table refused an action. */
+export const REJECTION_MS = 4000;
+
+/**
+ * Why the table last refused your action, null once it's been up for
+ * REJECTION_MS or you act again. A repeat takes the next id, so it's read
+ * out again.
+ */
+export type Rejection = { readonly id: number; readonly reason: RejectReason };
+
+export const rejectionAtom = atom<Rejection | null>(null);
 
 const connectionAtom = atom<TableConnection | null>(null);
 
@@ -83,6 +100,7 @@ export const sendIntentAtom = atom(null, (get, set, action: PlayerAction) => {
       set(pendingDecisionAtom, { action, seat, stats });
     }
   }
+  set(rejectionAtom, null);
   get(connectionAtom)?.send(action);
 });
 
@@ -143,7 +161,7 @@ export function bindTableConnection(
       store.set(announcementAtom, { id, text });
     }
   });
-  const settleDecision = (message: TableMessage) => {
+  const settleDecision = (message: ServerMessage) => {
     const pending = store.get(pendingDecisionAtom);
     if (pending === null) {
       return;
@@ -160,8 +178,34 @@ export function bindTableConnection(
     }
     store.set(pendingDecisionAtom, null);
   };
+  let rejectionCount = 0;
+  let rejectionTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearRejection = () => {
+    clearTimeout(rejectionTimer);
+    store.set(rejectionAtom, null);
+  };
+  const showRejection = (reason: RejectReason) => {
+    rejectionCount += 1;
+    clearTimeout(rejectionTimer);
+    store.set(rejectionAtom, { id: rejectionCount, reason });
+    rejectionTimer = setTimeout(clearRejection, REJECTION_MS);
+  };
+  let openingTimer: ReturnType<typeof setTimeout> | undefined;
+  const followOpening = (opensAt: number) => {
+    clearTimeout(openingTimer);
+    const waitMs = opensAt - Date.now();
+    store.set(roundOpenAtom, waitMs <= 0);
+    if (waitMs > 0) {
+      openingTimer = setTimeout(() => followOpening(opensAt), waitMs);
+    }
+  };
   const unsubscribe = connection.subscribe((message) => {
     settleDecision(message);
+    if (message.kind === "rejected") {
+      showRejection(message.reason);
+      return;
+    }
+    followOpening(message.view.round?.opensAt ?? 0);
     store.set(tableViewAtom, message.view);
     timeline.receive(message, performance.now());
   });
@@ -173,7 +217,9 @@ export function bindTableConnection(
   return () => {
     unsubscribe();
     unsubscribeDebt();
+    clearTimeout(openingTimer);
     stopDisplaying();
+    clearRejection();
     store.set(connectionAtom, null);
     store.set(timelineAtom, null);
   };
@@ -201,13 +247,13 @@ export const yourSeatAtom = atom((get) => {
   return view === null ? undefined : (view.you?.seat ?? null);
 });
 
-/** What you can do now, once the scene has caught up with the table. */
+/** What you can do now, once the scene has caught up with the table and the round is open. */
 export const legalActionsAtom = atom((get) => {
   const latest = get(tableViewAtom);
   if (latest === null) {
     return null;
   }
-  return get(displayedViewAtom)?.seq === latest.seq
+  return get(caughtUpAtom) && get(roundOpenAtom)
     ? (latest.you?.actions ?? null)
     : NO_ACTIONS;
 });

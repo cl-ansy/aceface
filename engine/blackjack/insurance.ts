@@ -2,6 +2,7 @@ import { peek } from "./peek.ts";
 import { emit } from "./draft.ts";
 import type { Context, DraftRound } from "./draft.ts";
 import type { RejectReason } from "./intents.ts";
+import { windowStart } from "./opening.ts";
 import { roundSeatRejection } from "./rejections.ts";
 import { INSURANCE_SHARE_OF_BET } from "./rules.ts";
 import type { SeatNumber } from "./rules.ts";
@@ -13,7 +14,7 @@ import type { InsuranceOffer, TableState } from "./state.ts";
  * even money, any other hand insurance if the balance covers half the bet.
  */
 export function openInsurance(context: Context, round: DraftRound): void {
-  const { state, now } = context;
+  const { state } = context;
   const offers: Array<InsuranceOffer> = [];
   for (const hand of round.hands) {
     if (round.departedSeats.includes(hand.seat)) {
@@ -38,11 +39,15 @@ export function openInsurance(context: Context, round: DraftRound): void {
   round.insurance = offers;
   state.phase = "insurance";
 
+  const { opensAt, startsAt } = windowStart(context, round, {
+    peeks: offers.length === 0,
+  });
   const deadlineAt =
-    offers.length > 0 ? now + state.rules.insuranceWindowMs : null;
+    offers.length > 0 ? startsAt + state.rules.insuranceWindowMs : null;
   const seq = emit(context, {
     type: "insuranceOffered",
     offers: offers.map(({ seat, kind }) => ({ seat, kind })),
+    opensAt,
     deadlineAt,
   });
   if (deadlineAt !== null) {
