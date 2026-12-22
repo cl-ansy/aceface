@@ -36,6 +36,8 @@ export type ConnectionStatus =
 export type StatusListener = (status: ConnectionStatus) => void;
 
 export interface TableConnection {
+  /** Whether the table acts when a view's deadline runs out. Without it there's no time to count down. */
+  readonly hasTimeLimits: boolean;
   /** Asks to sit down with everything in the player's wallet. */
   sit(seat: SeatNumber): void;
   send(seat: SeatNumber, action: PlayerAction): void;

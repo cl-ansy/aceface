@@ -191,6 +191,7 @@ export function createLocalTable({
   sitDown(LOCAL_SEAT);
 
   return {
+    hasTimeLimits: false,
     sit(seat) {
       queueMicrotask(() => {
         sitDown(seat);

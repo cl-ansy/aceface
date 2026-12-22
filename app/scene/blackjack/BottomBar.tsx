@@ -23,6 +23,7 @@ import type { BetChips } from "@/scene/blackjack/betChips";
 import { BetControls, OutsideChips } from "@/scene/blackjack/BetControls";
 import { heldChipWindow } from "@/scene/blackjack/chipWindow";
 import type { HeldWindow } from "@/scene/blackjack/chipWindow";
+import { CountdownLine } from "@/scene/blackjack/CountdownLine";
 import { LeaveDialog } from "@/scene/blackjack/LeaveDialog";
 import { LostSeatNotice } from "@/scene/blackjack/LostSeatNotice";
 import { MarkerOffer } from "@/scene/blackjack/MarkerOffer";
@@ -261,8 +262,8 @@ export function BottomBar() {
         tabIndex={-1}
         aria-label="Your seat"
         className="focus-visible:focus-ring rounded-panel border-panel
-          bg-surface shadow-panel pointer-events-auto flex w-full flex-col gap-2
-          p-3 sm:w-auto"
+          bg-surface shadow-panel pointer-events-auto relative flex w-full
+          flex-col gap-2 p-3 sm:w-auto"
       >
         {/* Above the controls, so a longer title, Sit out or the chips
             outside the five never move them. Zero wide until laid out, so
@@ -328,6 +329,7 @@ export function BottomBar() {
         >
           {controls()}
         </div>
+        <CountdownLine />
       </section>
       <LeaveDialog offer={offer} />
       <BankruptcyDialog />

@@ -37,6 +37,8 @@ import type {
   Wallet,
 } from "@/connection/TableConnection";
 import { announcement } from "@/scene/blackjack/announce";
+import { openCountdown } from "@/scene/blackjack/countdown";
+import type { Countdown } from "@/scene/blackjack/countdown";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 import { wasAccepted } from "@/state/decisionAnswer";
 import { createSeatHistory, heldSeat } from "@/state/seatHistory";
@@ -330,6 +332,31 @@ function isSameSummary(
   return JSON.stringify(before ?? null) === JSON.stringify(after);
 }
 
+const MS_PER_SECOND = 1000;
+
+/** When a screen reader hears that your time is running out. */
+export const TIME_WARNING_SECONDS = 10;
+
+/** The whole seconds left in the open window, counted while there's a countdown. */
+export const secondsLeftAtom = atom<number | null>(null);
+
+/** Said once in each window that's waiting for you, or null. */
+export const timeWarningAtom = atom<{
+  readonly timer: Countdown["timer"];
+  readonly seconds: number;
+} | null>(null);
+
+function isSameCountdown(
+  before: Countdown | null,
+  after: Countdown | null,
+): boolean {
+  return (
+    before?.at === after?.at &&
+    before?.timer === after?.timer &&
+    before?.isYours === after?.isYours
+  );
+}
+
 export function bindTableConnection(
   store: Store,
   connection: TableConnection,
@@ -444,6 +471,38 @@ export function bindTableConnection(
       openingTimer = setTimeout(() => followOpening(opensAt), waitMs);
     }
   };
+  let counted: Countdown | null = null;
+  let countingTimer: ReturnType<typeof setTimeout> | undefined;
+  let warnedAt: number | null = null;
+  const count = ({ timer, at, lengthMs, isYours }: Countdown) => {
+    const leftMs = Math.max(0, at - Date.now());
+    const seconds = Math.ceil(Math.min(leftMs, lengthMs) / MS_PER_SECOND);
+    store.set(secondsLeftAtom, seconds);
+    if (isYours && warnedAt !== at && seconds <= TIME_WARNING_SECONDS) {
+      warnedAt = at;
+      store.set(timeWarningAtom, { timer, seconds });
+    }
+    if (seconds > 0) {
+      countingTimer = setTimeout(
+        () => count({ timer, at, lengthMs, isYours }),
+        leftMs - (seconds - 1) * MS_PER_SECOND,
+      );
+    }
+  };
+  const followCountdown = () => {
+    const countdown = store.get(countdownAtom);
+    if (isSameCountdown(counted, countdown)) {
+      return;
+    }
+    counted = countdown;
+    clearTimeout(countingTimer);
+    store.set(secondsLeftAtom, null);
+    store.set(timeWarningAtom, null);
+    if (countdown !== null) {
+      count(countdown);
+    }
+  };
+  const stopCounting = store.sub(countdownAtom, followCountdown);
   const unsubscribe = connection.subscribe((message) => {
     settleDecision(message);
     const sent = store.get(sentMessageAtom);
@@ -558,6 +617,10 @@ export function bindTableConnection(
     stopWaiting();
     clearTimeout(answerTimer);
     clearTimeout(openingTimer);
+    stopCounting();
+    clearTimeout(countingTimer);
+    store.set(secondsLeftAtom, null);
+    store.set(timeWarningAtom, null);
     stopDisplaying();
     clearRejection();
     hideLinkNotice();
@@ -624,6 +687,25 @@ export const offeredActionsAtom = atom((get) => {
   return get(caughtUpAtom) && get(roundOpenAtom)
     ? (get(youAtom)?.actions ?? null)
     : NO_ACTIONS;
+});
+
+/**
+ * The window open on screen, or null while there's nothing to count down: the
+ * table has no time limits, the link is down, or the deal is still landing.
+ * One that's waiting for you starts once your controls do.
+ */
+export const countdownAtom = atom((get): Countdown | null => {
+  const view = get(displayedViewAtom);
+  if (
+    view === null ||
+    get(connectionAtom)?.hasTimeLimits !== true ||
+    get(connectionStatusAtom) !== "online" ||
+    !get(roundOpenAtom)
+  ) {
+    return null;
+  }
+  const countdown = openCountdown(view, get(youAtom)?.seat ?? null);
+  return countdown?.isYours === true && !get(caughtUpAtom) ? null : countdown;
 });
 
 /** What you can do now: what's offered, while the table can hear you. */

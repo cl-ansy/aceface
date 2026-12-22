@@ -99,6 +99,7 @@ export function createReplayTable(replay: Replay): ReplayTable {
 
   return {
     length: replay.steps.length,
+    hasTimeLimits: false,
     sit: () => undefined,
     send: () => undefined,
     subscribe(listener) {
