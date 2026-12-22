@@ -1,4 +1,6 @@
--- The last day's emails, which the Worker counts before it sends another.
+-- Emails sent, which the Worker counts before it sends another. A row over a day
+-- old no longer counts, and goes when the next email is requested, so the last
+-- rows stay until then.
 CREATE TABLE email_sends (
   id INTEGER PRIMARY KEY,
   inbox TEXT NOT NULL,

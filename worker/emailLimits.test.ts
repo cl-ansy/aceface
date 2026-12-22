@@ -130,7 +130,7 @@ describe("everyone together", () => {
   });
 });
 
-test("an address is forgotten a day after its email", async () => {
+test("the next email deletes the rows over a day old", async () => {
   await reserve({ email: "ada@example.com" });
 
   await reserve({ email: "grace@example.com", afterMs: DAY_MS });
