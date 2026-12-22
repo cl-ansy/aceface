@@ -8,6 +8,7 @@ import type {
   Hand,
   SeatNumber,
   ServerMessage,
+  ServerRejectReason,
   TableIntent,
 } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
@@ -156,6 +157,13 @@ function sharedTable({
     }
     return events;
   };
+  const expiry = (): TableIntent => {
+    const deadlineId = state.nextDeadline?.id;
+    if (deadlineId === undefined) {
+      throw new Error("No timer is open");
+    }
+    return { type: "timerExpired", deadlineId };
+  };
   const table = {
     store,
     connection,
@@ -174,13 +182,9 @@ function sharedTable({
     /** Carries out an intent while your link is down. */
     playUnheard: carryOut,
     /** Runs out the table's open timer. */
-    expire() {
-      const deadlineId = state.nextDeadline?.id;
-      if (deadlineId === undefined) {
-        throw new Error("No timer is open");
-      }
-      table.play({ type: "timerExpired", deadlineId });
-    },
+    expire: () => table.play(expiry()),
+    /** Runs it out while your link is down. */
+    expireUnheard: () => carryOut(expiry()),
     /** Seats someone else while your link is down. */
     seatOther: (seat: SeatNumber) =>
       carryOut({ type: "join", seat, balanceCents }),
@@ -189,7 +193,8 @@ function sharedTable({
       yourSeat = seat;
       table.play({ type: "join", seat, balanceCents });
     },
-    refuse: () => broadcast({ kind: "rejected", reason: "wrongPhase" }),
+    refuse: (reason: ServerRejectReason = "wrongPhase") =>
+      broadcast({ kind: "rejected", reason }),
     snapshot: () => broadcast({ kind: "snapshot", view: view() }),
     report(
       balance: number,
@@ -441,6 +446,66 @@ describe("a leave that's still on its way", () => {
     play({ type: "leave", seat: YOU });
 
     expect(store.get(sentMessageAtom)).toBeNull();
+  });
+});
+
+/** A hit that got no answer in time, with its card still to come. */
+function hitUnanswered() {
+  const table = yourTurn({ shoeTop: ELEVEN_AND_EIGHTEEN });
+  table.store.set(sendIntentAtom, { type: "hit" });
+  table.wait(ANSWER_TIMEOUT_MS);
+  return table;
+}
+
+describe("an answer that comes late", () => {
+  it("takes down the line that said there was none", () => {
+    const { store, play } = hitUnanswered();
+
+    play({ type: "hit", seat: YOU });
+
+    expect(store.get(rejectionAtom)).toBeNull();
+  });
+
+  it("leaves that line up for someone else's news", () => {
+    const { store, wait, play } = sharedTable({ seats: [YOU, 5] });
+    store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+    wait(ANSWER_TIMEOUT_MS);
+
+    play(bet(5));
+
+    expect(store.get(rejectionAtom)?.reason).toBe("noAnswer");
+  });
+
+  it("says the second try was too late", () => {
+    const { store, play, refuse } = hitUnanswered();
+    store.set(sendIntentAtom, { type: "hit" });
+    play({ type: "hit", seat: YOU });
+
+    refuse("tooLate");
+
+    expect(store.get(rejectionAtom)?.reason).toBe("tooLate");
+  });
+
+  it("leaves your controls on once the second try is refused", () => {
+    const { store, play, refuse, wait } = hitUnanswered();
+    store.set(sendIntentAtom, { type: "hit" });
+    play({ type: "hit", seat: YOU });
+    refuse("tooLate");
+
+    wait(LANDED_SOON_MS);
+
+    expect(store.get(legalActionsAtom)).toContain("hit");
+  });
+
+  it("leaves your controls on when the second try was something else", () => {
+    const { store, play, refuse, wait } = hitUnanswered();
+    store.set(sendIntentAtom, { type: "stand" });
+    play({ type: "hit", seat: YOU });
+    refuse("tooLate");
+
+    wait(LANDED_SOON_MS);
+
+    expect(store.get(legalActionsAtom)).toContain("hit");
   });
 });
 
@@ -1263,6 +1328,17 @@ describe("timeWarningAtom", () => {
     expect(store.get(timeWarningAtom)).toBeNull();
   });
 
+  it("says nothing about time that's already gone", () => {
+    const { store, status, snapshot, wait } = yourTurn();
+    status("reconnecting");
+    wait(secondsPast(TURN_SECONDS + 5));
+
+    snapshot();
+    status("online");
+
+    expect(store.get(timeWarningAtom)).toBeNull();
+  });
+
   it("stays quiet on someone else's time", () => {
     const { store, play, wait } = sharedTable({ seats: [YOU, 5] });
     play(bet(YOU));
@@ -1299,6 +1375,85 @@ describe("lostSeatAtom", () => {
     wait(LANDED_MS);
 
     expect(store.get(lostSeatAtom)).toEqual({ balanceCents: BALANCE_CENTS });
+  });
+
+  it("is set when you come back to find your seat gone", () => {
+    const { store, status, expireUnheard, snapshot } = sharedTable({
+      seats: [1, YOU],
+    });
+    status("reconnecting");
+    expireUnheard();
+
+    snapshot();
+
+    expect(store.get(lostSeatAtom)).toEqual({ balanceCents: BALANCE_CENTS });
+  });
+
+  it("stays null when you come back from leaving", () => {
+    const { store, status, playUnheard, snapshot } = sharedTable({
+      seats: [1, YOU],
+    });
+    store.set(sendIntentAtom, { type: "leave" });
+    status("reconnecting");
+    playUnheard({ type: "leave", seat: YOU });
+
+    snapshot();
+
+    expect(store.get(lostSeatAtom)).toBeNull();
+  });
+
+  it("stays null when you were away longer than an answer takes", () => {
+    const { store, status, playUnheard, snapshot, wait } = sharedTable({
+      seats: [1, YOU],
+    });
+    store.set(sendIntentAtom, { type: "leave" });
+    status("reconnecting");
+    playUnheard({ type: "leave", seat: YOU });
+    wait(HOUR_MS);
+
+    snapshot();
+
+    expect(store.get(lostSeatAtom)).toBeNull();
+  });
+
+  it("is set later on when an earlier leave never arrived", () => {
+    const { store, status, expireUnheard, snapshot } = sharedTable({
+      seats: [1, YOU],
+    });
+    store.set(sendIntentAtom, { type: "leave" });
+    status("reconnecting");
+    snapshot();
+    expireUnheard();
+
+    snapshot();
+
+    expect(store.get(lostSeatAtom)).not.toBeNull();
+  });
+
+  it("is set for a seat you took after leaving another", () => {
+    const { store, play, seatYou, status, expireUnheard, snapshot } =
+      sharedTable({ seats: [1, YOU] });
+    store.set(sendIntentAtom, { type: "leave" });
+    play({ type: "leave", seat: YOU });
+    seatYou(5);
+    status("reconnecting");
+    expireUnheard();
+
+    snapshot();
+
+    expect(store.get(lostSeatAtom)).not.toBeNull();
+  });
+
+  it("stays null when you may have left in another tab", () => {
+    const { store, status, playUnheard, snapshot } = sharedTable({
+      seats: [1, YOU],
+    });
+    status("openedElsewhere");
+    playUnheard({ type: "leave", seat: YOU });
+
+    snapshot();
+
+    expect(store.get(lostSeatAtom)).toBeNull();
   });
 
   it("stays null when someone else loses theirs", () => {

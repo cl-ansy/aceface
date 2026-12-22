@@ -446,12 +446,18 @@ export function bindTableConnection(
     store.set(rejectionAtom, { id: rejectionCount, reason, sent });
     rejectionTimer = setTimeout(clearRejection, REJECTION_MS);
   };
+  // Whether a seat that's gone after a reconnect could be your own doing: a
+  // leave whose answer was lost, however long ago, or another tab.
+  let mayHaveLeft = false;
   let answerTimer: ReturnType<typeof setTimeout> | undefined;
   const stopWaiting = store.sub(sentMessageAtom, () => {
     clearTimeout(answerTimer);
     const sent = store.get(sentMessageAtom);
     if (sent === null) {
       return;
+    }
+    if (sent.kind === "act" && sent.action.type === "leave") {
+      mayHaveLeft = true;
     }
     answerTimer = setTimeout(() => {
       store.set(sentMessageAtom, null);
@@ -478,7 +484,12 @@ export function bindTableConnection(
     const leftMs = Math.max(0, at - Date.now());
     const seconds = Math.ceil(Math.min(leftMs, lengthMs) / MS_PER_SECOND);
     store.set(secondsLeftAtom, seconds);
-    if (isYours && warnedAt !== at && seconds <= TIME_WARNING_SECONDS) {
+    if (
+      isYours &&
+      warnedAt !== at &&
+      seconds > 0 &&
+      seconds <= TIME_WARNING_SECONDS
+    ) {
       warnedAt = at;
       store.set(timeWarningAtom, { timer, seconds });
     }
@@ -509,7 +520,18 @@ export function bindTableConnection(
     if (sent !== null && isAnswered(sent, message)) {
       store.set(sentMessageAtom, null);
     }
+    const unanswered = store.get(rejectionAtom);
+    if (
+      unanswered?.reason === "noAnswer" &&
+      unanswered.sent !== null &&
+      isAnswered(unanswered.sent, message)
+    ) {
+      clearRejection();
+    }
     if (message.kind === "rejected") {
+      if (sent?.kind === "act" && sent.action.type === "leave") {
+        mayHaveLeft = false;
+      }
       showRejection(message.reason, sent);
       return;
     }
@@ -522,6 +544,15 @@ export function bindTableConnection(
     store.set(tableViewAtom, message.view);
     if (seatAfter !== null) {
       store.set(lostSeatAtom, null);
+    }
+    if (message.kind === "snapshot") {
+      const lost = seatBefore === null ? null : viewBefore?.seats[seatBefore];
+      if (lost && seatAfter === null && !mayHaveLeft) {
+        store.set(lostSeatAtom, { balanceCents: lost.balanceCents });
+      }
+    }
+    if (message.kind === "snapshot" || seatAfter === null) {
+      mayHaveLeft = false;
     }
     if (!store.get(handInPlayAtom)) {
       store.set(leaveQuestionAtom, false);
@@ -597,6 +628,7 @@ export function bindTableConnection(
     } else if (isStopped(status)) {
       hideLinkNotice();
       clearRejection();
+      mayHaveLeft ||= status === "openedElsewhere";
       store.set(stoppedStatusAtom, status);
       store.set(leaveQuestionAtom, false);
       store.set(bankruptcyQuestionAtom, false);
