@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { MARKER_CENTS, publicView } from "@aceface/engine/blackjack";
-import type { Hand, ClientEvent, SeatNumber } from "@aceface/engine/blackjack";
+import type {
+  Hand,
+  ClientEvent,
+  PlayerAction,
+  SeatNumber,
+} from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import {
@@ -464,6 +469,131 @@ describe("bets close together", () => {
     expect(timeline.displayed()?.seats[SEAT]?.betCents).toBe(
       HUNDRED_CREDITS_CENTS,
     );
+  });
+});
+
+const FIRST_CARD = "hand:0:0";
+const BET: PlayerAction = { type: "bet", amountCents: BET_CENTS };
+const BIGGER_BET: PlayerAction = {
+  type: "bet",
+  amountCents: HUNDRED_CREDITS_CENTS,
+};
+const WITHDRAWAL: PlayerAction = { type: "withdrawBet" };
+const SIT_OUT: PlayerAction = { type: "sitOut" };
+const REBET: ReadonlyArray<readonly [SeatNumber, PlayerAction]> = [
+  [SEAT, BET],
+  [SEAT, WITHDRAWAL],
+  [SEAT, BIGGER_BET],
+];
+
+/** The actions arriving at once, after OTHER_SEAT's bet has landed, while IDLE_SEAT still has to bet. */
+function actionsAtOnce(
+  actions: ReadonlyArray<readonly [SeatNumber, PlayerAction]>,
+) {
+  const table = messageTable([SEAT, OTHER_SEAT, IDLE_SEAT], []);
+  const timeline = createTimeline({ onWake: () => undefined });
+  timeline.receive(table.snapshot(), 0);
+  const before = table.act(BET, OTHER_SEAT);
+  timeline.receive(before, 0);
+  timeline.advance(LATER_MS);
+  const messages = actions.map(([seat, action]) => table.act(action, seat));
+  for (const message of messages) {
+    timeline.receive(message, LATER_MS);
+  }
+  return { timeline, before, messages };
+}
+
+describe("betting actions close together", () => {
+  it.each<[string, ReadonlyArray<readonly [SeatNumber, PlayerAction]>]>([
+    [
+      "a bet, then a withdrawal",
+      [
+        [SEAT, BET],
+        [OTHER_SEAT, WITHDRAWAL],
+      ],
+    ],
+    [
+      "a withdrawal, then a bet",
+      [
+        [OTHER_SEAT, WITHDRAWAL],
+        [SEAT, BET],
+      ],
+    ],
+    [
+      "a bet, then a seat sitting out",
+      [
+        [SEAT, BET],
+        [OTHER_SEAT, SIT_OUT],
+      ],
+    ],
+  ])("play at once from different seats: %s", (_name, actions) => {
+    const { timeline } = actionsAtOnce(actions);
+
+    timeline.advance(LATER_MS + CHIP_MS);
+
+    const { seats } = timeline.displayed() ?? {};
+    expect([seats?.[SEAT]?.betCents, seats?.[OTHER_SEAT]?.betCents]).toEqual([
+      BET_CENTS,
+      null,
+    ]);
+  });
+
+  it("don't wait for another seat's queued ones", () => {
+    const { timeline } = actionsAtOnce([...REBET, [OTHER_SEAT, BIGGER_BET]]);
+
+    timeline.advance(LATER_MS);
+
+    expect(timeline.frameFor(`stack:${OTHER_SEAT}:0:0`)?.visible).toBe(true);
+  });
+
+  it("show an action only once every one before it has landed", () => {
+    const { timeline } = actionsAtOnce([...REBET, [OTHER_SEAT, WITHDRAWAL]]);
+
+    timeline.advance(LATER_MS + 3 * CHIP_MS - 1);
+
+    expect(timeline.displayed()?.seats[OTHER_SEAT]?.betCents).toBe(BET_CENTS);
+  });
+
+  it("play in order from one seat", () => {
+    const { timeline } = actionsAtOnce(REBET);
+
+    const shown = REBET.map((_, index) => {
+      timeline.advance(LATER_MS + (index + 1) * CHIP_MS);
+      return timeline.displayed()?.seats[SEAT]?.betCents;
+    });
+
+    expect(shown).toEqual([BET_CENTS, null, HUNDRED_CREDITS_CENTS]);
+  });
+
+  it("leave one seat's chips where the last one puts them", () => {
+    const { timeline, before, messages } = actionsAtOnce(REBET);
+    const events = messages.flatMap((message) =>
+      message.kind === "update" ? message.events : [],
+    );
+    const layout = layoutSteps(publicView(before.view), events).at(-1)?.next;
+
+    timeline.advance(2 * LATER_MS);
+
+    const chips = [...(layout ?? [])].filter(([key]) => key !== "shoe");
+    expect(chips.map(([key]) => [key, timeline.frameFor(key)?.pose])).toEqual(
+      chips.map(([key, { pose }]) => [key, pose]),
+    );
+  });
+
+  it("hold the deal until the longest has ended", () => {
+    const table = messageTable([SEAT, OTHER_SEAT], WIN_THEN_LOSS_SHOE);
+    const timeline = createTimeline({ onWake: () => undefined });
+    timeline.receive(table.snapshot(), 0);
+    for (const [seat, action] of [...REBET, [OTHER_SEAT, BET] as const]) {
+      timeline.receive(table.act(action, seat), 0);
+    }
+
+    const dealtAt = [CHIP_MS, 3 * CHIP_MS - 1, 3 * CHIP_MS].find((now) => {
+      timeline.advance(now);
+      return timeline.frameFor(FIRST_CARD)?.visible;
+    });
+
+    expect(dealtAt).toBe(3 * CHIP_MS);
   });
 });
 
