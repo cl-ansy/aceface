@@ -21,5 +21,11 @@ export function rejectionText(reason: ServerRejectReason): string {
       return "You can’t take another seat.";
     case "balanceTooLow":
       return "You’re under the minimum bet.";
+    case "signInRequired":
+      return "Sign in to take a seat.";
+    case "tableBusy":
+      return "Someone’s sitting down. Try again.";
+    case "handUnsettled":
+      return "Your last hand isn’t over yet.";
   }
 }

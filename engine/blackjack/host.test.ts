@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import { DECK } from "../cards.ts";
+import type { Shuffle } from "../shoe.ts";
 import {
   answerShuffles,
   applyIntent,
   MAX_SEATS_PER_PLAYER,
+  openTable,
+  roundResult,
   sitRejection,
-  walletChangeCents,
+  walletChange,
 } from "./host.ts";
-import type { Shuffle } from "./host.ts";
+import type { TableEvent } from "./events.ts";
 import type { TableIntent } from "./intents.ts";
 import type { ReduceResult } from "./reducer.ts";
 import {
@@ -17,7 +20,7 @@ import {
   SEAT_NUMBERS,
 } from "./rules.ts";
 import { createTable } from "./state.ts";
-import type { Hand, TableState } from "./state.ts";
+import type { Hand, RoundSummary, TableState } from "./state.ts";
 import { openTime } from "./testing/scenarioRunner.ts";
 import { applied, eventTypes, seatedTable } from "./testing/tables.ts";
 
@@ -127,6 +130,17 @@ describe("answerShuffles", () => {
   });
 });
 
+describe("openTable", () => {
+  it("opens a table that isn't waiting on a shuffle", () => {
+    const state = openTable(createTableRules(ONE_DECK), NOW, inOrder);
+
+    expect(state).toMatchObject({
+      pendingShuffle: null,
+      shoe: { cards: DECK },
+    });
+  });
+});
+
 describe("sitRejection", () => {
   const { minBetCents } = DEFAULT_TABLE_RULES;
   const ALLOWED_SEATS = SEAT_NUMBERS.slice(0, MAX_SEATS_PER_PLAYER);
@@ -148,7 +162,7 @@ describe("sitRejection", () => {
   });
 });
 
-describe("walletChangeCents", () => {
+describe("walletChange", () => {
   const BALANCE_CENTS = 5000;
   const CREDIT_CENTS = 2000;
   const settled = {
@@ -170,50 +184,52 @@ describe("walletChangeCents", () => {
 
   it("takes the seat's balance out as a player sits", () => {
     expect(
-      walletChangeCents({
+      walletChange({
         type: "seatJoined",
         seq: 1,
         seat: 1,
         balanceCents: BALANCE_CENTS,
       }),
-    ).toBe(-BALANCE_CENTS);
+    ).toEqual({ kind: "buyIn", seat: 1, cents: -BALANCE_CENTS });
   });
 
   it.each(["seatLeft", "seatReleased"] as const)(
     "brings the seat's balance back on %s",
     (type) => {
       expect(
-        walletChangeCents({
+        walletChange({
           type,
           seq: 1,
           seat: 1,
           balanceCents: BALANCE_CENTS,
         }),
-      ).toBe(BALANCE_CENTS);
+      ).toEqual({ kind: "cashOut", seat: 1, cents: BALANCE_CENTS });
     },
   );
 
   it.each([settled, insurance])(
     "brings back what a $type pays a player who has left",
     (event) => {
-      expect(walletChangeCents({ ...event, balanceCents: null })).toBe(
-        CREDIT_CENTS,
-      );
+      expect(walletChange({ ...event, balanceCents: null })).toEqual({
+        kind: "settlement",
+        seat: 1,
+        cents: CREDIT_CENTS,
+      });
     },
   );
 
   it.each([settled, insurance])(
     "leaves a $type at the seat while its player is in it",
     (event) => {
-      expect(walletChangeCents({ ...event, balanceCents: BALANCE_CENTS })).toBe(
-        0,
-      );
+      expect(
+        walletChange({ ...event, balanceCents: BALANCE_CENTS }),
+      ).toBeNull();
     },
   );
 
   it("leaves a bet at the seat", () => {
     expect(
-      walletChangeCents({
+      walletChange({
         type: "betPlaced",
         seq: 1,
         seat: 1,
@@ -221,7 +237,7 @@ describe("walletChangeCents", () => {
         balanceCents: BALANCE_CENTS,
         deadlineAt: null,
       }),
-    ).toBe(0);
+    ).toBeNull();
   });
 
   // Seat 3 gets 20 and seat 5 gets 18. The dealer busts on 6-10-9.
@@ -241,12 +257,78 @@ describe("walletChangeCents", () => {
 
     const settledRound = applied(state, { type: "stand", seat: 5 });
 
-    const walletCents = settledRound.events
-      .map(walletChangeCents)
-      .reduce((total, cents) => total + cents, 0);
     expect({
-      walletCents,
+      changes: settledRound.events.map(walletChange).filter(Boolean),
       newPlayerCents: settledRound.state.seats[3]?.balanceCents,
-    }).toEqual({ walletCents: 2 * BET_CENTS, newPlayerCents: BALANCE_CENTS });
+    }).toEqual({
+      changes: [{ kind: "settlement", seat: 3, cents: 2 * BET_CENTS }],
+      newPlayerCents: BALANCE_CENTS,
+    });
+  });
+
+  it("settles a seat two players left once, for the hand's own bet", () => {
+    let state = seatedTable([3, 5], { shoeTop: BOTH_WIN_SHOE });
+    const events: Array<TableEvent> = [];
+    const intents: ReadonlyArray<TableIntent> = [
+      { type: "bet", seat: 3, amountCents: BET_CENTS },
+      { type: "bet", seat: 5, amountCents: BET_CENTS },
+      { type: "leave", seat: 3 },
+      { type: "join", seat: 3, balanceCents: BALANCE_CENTS },
+      { type: "leave", seat: 3 },
+      { type: "stand", seat: 5 },
+    ];
+    for (const intent of intents) {
+      const result = applied(state, intent);
+      state = result.state;
+      events.push(...result.events);
+    }
+
+    const settlements = events.flatMap((event) => {
+      const change = walletChange(event);
+      return change?.kind === "settlement" ? [change] : [];
+    });
+
+    expect(settlements).toEqual([
+      { kind: "settlement", seat: 3, cents: 2 * BET_CENTS },
+    ]);
+  });
+});
+
+describe("roundResult", () => {
+  const hand = {
+    hand: 0,
+    cards: ["HT", "S9"],
+    betCents: BET_CENTS,
+    doubled: false,
+    natural: false,
+  } as const;
+  const summary: RoundSummary = {
+    dealer: ["SA", "HK"],
+    hands: [
+      { ...hand, seat: 3, result: "lose", netCents: -1000 },
+      { ...hand, seat: 3, hand: 1, result: "lose", netCents: -1000 },
+      { ...hand, seat: 5, hand: 2, result: "lose", netCents: -1000 },
+    ],
+    insurance: [{ seat: 3, netCents: 1000 }],
+    departedSeats: [],
+  };
+
+  it("adds up each seat's hands and insurance", () => {
+    const result = roundResult({ type: "roundEnded", seq: 1, summary });
+
+    expect(result?.seats).toEqual([
+      { seat: 3, netCents: -1000 },
+      { seat: 5, netCents: -1000 },
+    ]);
+  });
+
+  it("gives the round's summary", () => {
+    const result = roundResult({ type: "roundEnded", seq: 1, summary });
+
+    expect(result?.summary).toEqual(summary);
+  });
+
+  it("gives nothing for an event that doesn't end a round", () => {
+    expect(roundResult({ type: "betsLocked", seq: 1 })).toBeNull();
   });
 });

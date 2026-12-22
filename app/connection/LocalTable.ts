@@ -1,26 +1,25 @@
 import type {
   ServerMessage,
-  Shuffle,
   TableIntent,
   SeatNumber,
   TableRules,
   Hand,
 } from "@aceface/engine/blackjack";
 import {
-  answerShuffles,
   applyIntent,
   canTakeMarker,
   isBroke,
   MARKER_CENTS,
   createTableRules,
-  createTable,
+  openTable,
   redactEvent,
   SEAT_NUMBERS,
   sitRejection,
   viewFor,
-  walletChangeCents,
+  walletChange,
 } from "@aceface/engine/blackjack";
 import { createRandomInt, shuffleCards } from "@aceface/engine";
+import type { Shuffle } from "@aceface/engine";
 
 import type {
   TableConnection,
@@ -61,11 +60,7 @@ export function createLocalTable({
   now = Date.now,
   shuffle = cryptoShuffle,
 }: LocalTableOptions = {}): TableConnection {
-  let { state } = answerShuffles(
-    createTable(createTableRules(rules)),
-    now(),
-    shuffle,
-  );
+  let state = openTable(createTableRules(rules), now(), shuffle);
   let wallet: Wallet = { balanceCents: STARTING_BALANCE_CENTS, debtCents: 0 };
   let isClosed = false;
   const listeners = new Set<TableListener>();
@@ -106,7 +101,7 @@ export function createLocalTable({
       events: result.events.map(redactEvent),
     });
     const changeCents = result.events.reduce(
-      (total, event) => total + walletChangeCents(event),
+      (total, event) => total + (walletChange(event)?.cents ?? 0),
       0,
     );
     if (changeCents !== 0) {
