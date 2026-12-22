@@ -276,6 +276,7 @@ describe("bet", () => {
 
   it.each([
     ["under the minimum", 50, "betOutOfRange"],
+    ["under zero", -1000, "betOutOfRange"],
     ["not whole credits", 1050, "betOutOfRange"],
     ["over the balance", 50_000, "insufficientBalance"],
   ] as const)("refuses a bet %s", (_case, amountCents, reason) => {

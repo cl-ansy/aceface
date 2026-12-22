@@ -1,7 +1,11 @@
 export type { TableEvent } from "./events.ts";
 export { BLACKJACK_TOTAL, handValue, isTwoCardTwentyOne } from "./hand.ts";
-export type { PlayerAction, TableIntent } from "./intents.ts";
+export { answerShuffles, applyIntent } from "./host.ts";
+export type { Shuffle } from "./host.ts";
+export type { PlayerAction, RejectReason, TableIntent } from "./intents.ts";
 export { canTakeMarker, MARKER_CENTS } from "./markers.ts";
+export { clientMessageSchema } from "./messages.ts";
+export type { ClientMessage, ServerMessage } from "./messages.ts";
 export { applyClientEvent, publicView } from "./project.ts";
 export type { PublicView } from "./project.ts";
 export { legalActions, reduce } from "./reducer.ts";
