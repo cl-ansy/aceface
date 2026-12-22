@@ -1,0 +1,389 @@
+import {
+  canTakeMarker,
+  DEFAULT_TABLE_RULES,
+  MARKER_CENTS,
+} from "@aceface/engine/blackjack";
+import { env } from "cloudflare:workers";
+import { describe, expect, test } from "vitest";
+
+import {
+  declareBankruptcy,
+  openWallet,
+  repayDebt,
+  STARTING_GRANT_CENTS,
+  takeMarker,
+} from "./money.ts";
+import type { MoneyResult, Wallet } from "./money.ts";
+import { changeBalance } from "./testing/ledger.ts";
+
+const TODAY = new Date("2026-12-22T09:00:00Z");
+const TONIGHT = new Date("2026-12-22T23:59:59Z");
+const TOMORROW = new Date("2026-12-23T00:00:00Z");
+const { minBetCents } = DEFAULT_TABLE_RULES;
+
+const db = env.DB;
+
+async function insertUser(): Promise<string> {
+  const id = crypto.randomUUID();
+  await db
+    .prepare(
+      `INSERT INTO "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
+       VALUES (?1, 'Guest', ?1, 0, 0, 0)`,
+    )
+    .bind(id)
+    .run();
+  return id;
+}
+
+async function playerWith(balanceCents: number): Promise<string> {
+  const userId = await insertUser();
+  await openWallet(db, userId);
+  await changeBalance(userId, balanceCents - STARTING_GRANT_CENTS);
+  return userId;
+}
+
+/** Holds one marker and owes it. */
+async function playerInDebt(): Promise<string> {
+  const userId = await playerWith(0);
+  await takeMarker(db, userId, "marker");
+  return userId;
+}
+
+async function ledgerSum(userId: string): Promise<Wallet | null> {
+  return db
+    .prepare(
+      `SELECT sum(balance_change_cents) AS balanceCents,
+         sum(debt_change_cents) AS debtCents
+       FROM ledger WHERE user_id = ?1`,
+    )
+    .bind(userId)
+    .first<Wallet>();
+}
+
+async function entryCount(userId: string): Promise<number> {
+  const count = await db
+    .prepare("SELECT count(*) AS n FROM ledger WHERE user_id = ?1")
+    .bind(userId)
+    .first<number>("n");
+  return count ?? 0;
+}
+
+function accepted(balanceCents: number, debtCents: number): MoneyResult {
+  return { ok: true, wallet: { balanceCents, debtCents } };
+}
+
+function countAccepted(results: ReadonlyArray<MoneyResult>): number {
+  return results.filter(({ ok }) => ok).length;
+}
+
+describe("openWallet", () => {
+  test("starts with the grant and no debt", async () => {
+    const userId = await insertUser();
+
+    expect(await openWallet(db, userId)).toEqual({
+      balanceCents: STARTING_GRANT_CENTS,
+      debtCents: 0,
+    });
+  });
+
+  test("grants once when opened many times at once", async () => {
+    const userId = await insertUser();
+
+    await Promise.all(Array.from({ length: 5 }, () => openWallet(db, userId)));
+
+    expect(await openWallet(db, userId)).toEqual({
+      balanceCents: STARTING_GRANT_CENTS,
+      debtCents: 0,
+    });
+  });
+
+  test("fails for a user who doesn't exist", async () => {
+    await expect(openWallet(db, "nobody")).rejects.toThrow("FOREIGN KEY");
+  });
+});
+
+describe("takeMarker", () => {
+  test("lends a marker to a broke player", async () => {
+    const userId = await playerWith(50);
+
+    expect(await takeMarker(db, userId, "a")).toEqual(
+      accepted(50 + MARKER_CENTS, MARKER_CENTS),
+    );
+  });
+
+  test.each([0, minBetCents - 1, minBetCents])(
+    "agrees with the engine's rule for a seat holding %i cents",
+    async (balanceCents) => {
+      const userId = await playerWith(balanceCents);
+
+      const { ok } = await takeMarker(db, userId, "a");
+
+      expect(ok).toBe(
+        canTakeMarker(
+          {
+            rules: DEFAULT_TABLE_RULES,
+            round: null,
+            seats: { 1: { balanceCents, betCents: null } },
+          },
+          1,
+        ),
+      );
+    },
+  );
+
+  test("records nothing when refused", async () => {
+    const userId = await playerWith(minBetCents);
+    const entriesBefore = await entryCount(userId);
+
+    const result = await takeMarker(db, userId, "a");
+
+    expect(result).toEqual({ ok: false, reason: "notBroke" });
+    expect(await entryCount(userId)).toBe(entriesBefore);
+  });
+
+  test("lends once for a retried key", async () => {
+    const userId = await playerWith(0);
+    const first = await takeMarker(db, userId, "a");
+
+    expect(await takeMarker(db, userId, "a")).toEqual(first);
+  });
+
+  test("doesn't lend again when a late retry finds the player broke", async () => {
+    const userId = await playerWith(0);
+    await takeMarker(db, userId, "a");
+    await changeBalance(userId, -MARKER_CENTS);
+
+    expect(await takeMarker(db, userId, "a")).toEqual(
+      accepted(0, MARKER_CENTS),
+    );
+  });
+
+  test("lends one marker to simultaneous requests with their own keys", async () => {
+    const userId = await playerWith(0);
+
+    const results = await Promise.all(
+      ["a", "b", "c", "d"].map((key) => takeMarker(db, userId, key)),
+    );
+
+    expect(countAccepted(results)).toBe(1);
+    expect(await openWallet(db, userId)).toEqual({
+      balanceCents: MARKER_CENTS,
+      debtCents: MARKER_CENTS,
+    });
+  });
+
+  test("keeps two players' identical keys apart", async () => {
+    const [one, two] = [await playerWith(0), await playerWith(0)];
+    await takeMarker(db, one, "a");
+
+    expect(await takeMarker(db, two, "a")).toEqual(
+      accepted(MARKER_CENTS, MARKER_CENTS),
+    );
+  });
+});
+
+describe("repayDebt", () => {
+  test("pays part of the debt from the balance", async () => {
+    const userId = await playerInDebt();
+
+    expect(await repayDebt(db, userId, "a", 30_000)).toEqual(
+      accepted(MARKER_CENTS - 30_000, MARKER_CENTS - 30_000),
+    );
+  });
+
+  test("pays once for a retried key", async () => {
+    const userId = await playerInDebt();
+    const first = await repayDebt(db, userId, "a", 60_000);
+
+    expect(await repayDebt(db, userId, "a", 60_000)).toEqual(first);
+  });
+
+  test("refuses a key already used for another amount", async () => {
+    const userId = await playerInDebt();
+    await repayDebt(db, userId, "a", 10_000);
+
+    expect(await repayDebt(db, userId, "a", 20_000)).toEqual({
+      ok: false,
+      reason: "keyReused",
+    });
+  });
+
+  test("refuses more than the debt", async () => {
+    const userId = await playerInDebt();
+    await changeBalance(userId, MARKER_CENTS);
+
+    expect(await repayDebt(db, userId, "a", MARKER_CENTS + 1)).toEqual({
+      ok: false,
+      reason: "moreThanDebt",
+    });
+  });
+
+  test("refuses more than the balance", async () => {
+    const userId = await playerInDebt();
+    await changeBalance(userId, -1);
+
+    expect(await repayDebt(db, userId, "a", MARKER_CENTS)).toEqual({
+      ok: false,
+      reason: "insufficientFunds",
+    });
+  });
+
+  test("pays only what fits of simultaneous requests", async () => {
+    const userId = await playerInDebt();
+
+    const results = await Promise.all(
+      ["a", "b", "c"].map((key) => repayDebt(db, userId, key, 60_000)),
+    );
+
+    expect(countAccepted(results)).toBe(1);
+    expect(await openWallet(db, userId)).toEqual({
+      balanceCents: MARKER_CENTS - 60_000,
+      debtCents: MARKER_CENTS - 60_000,
+    });
+  });
+});
+
+describe("declareBankruptcy", () => {
+  test("clears the debt and restores the grant", async () => {
+    const userId = await playerWith(0);
+    await takeMarker(db, userId, "a");
+    await changeBalance(userId, 40 - MARKER_CENTS);
+
+    expect(await declareBankruptcy(db, userId, TODAY)).toEqual(
+      accepted(STARTING_GRANT_CENTS, 0),
+    );
+  });
+
+  test("is refused with a minimum bet left", async () => {
+    const userId = await playerWith(minBetCents);
+
+    expect(await declareBankruptcy(db, userId, TODAY)).toEqual({
+      ok: false,
+      reason: "notBroke",
+    });
+  });
+
+  test("applies once when sent again", async () => {
+    const userId = await playerWith(0);
+    await declareBankruptcy(db, userId, TODAY);
+
+    expect(await declareBankruptcy(db, userId, TODAY)).toEqual(
+      accepted(STARTING_GRANT_CENTS, 0),
+    );
+  });
+
+  test("is refused a second time the same UTC day", async () => {
+    const userId = await playerWith(0);
+    await declareBankruptcy(db, userId, TODAY);
+    await changeBalance(userId, -STARTING_GRANT_CENTS);
+
+    expect(await declareBankruptcy(db, userId, TONIGHT)).toEqual({
+      ok: false,
+      reason: "alreadyBankruptToday",
+    });
+  });
+
+  test("is allowed again the next UTC day", async () => {
+    const userId = await playerWith(0);
+    await declareBankruptcy(db, userId, TONIGHT);
+    await changeBalance(userId, -STARTING_GRANT_CENTS);
+
+    expect(await declareBankruptcy(db, userId, TOMORROW)).toEqual(
+      accepted(STARTING_GRANT_CENTS, 0),
+    );
+  });
+
+  test("racing a marker, only one of them applies", async () => {
+    const userId = await playerWith(0);
+    const entriesBefore = await entryCount(userId);
+
+    await Promise.all([
+      takeMarker(db, userId, "a"),
+      declareBankruptcy(db, userId, TODAY),
+      takeMarker(db, userId, "b"),
+      declareBankruptcy(db, userId, TODAY),
+    ]);
+
+    const { balanceCents } = await openWallet(db, userId);
+    expect(balanceCents).toBe(MARKER_CENTS);
+    expect(await entryCount(userId)).toBe(entriesBefore + 1);
+  });
+});
+
+describe("the ledger", () => {
+  test("adds up to the wallet after every kind of movement", async () => {
+    const userId = await playerWith(0);
+    await Promise.all([
+      takeMarker(db, userId, "a"),
+      takeMarker(db, userId, "b"),
+    ]);
+    await Promise.all([
+      repayDebt(db, userId, "a", 25_000),
+      repayDebt(db, userId, "a", 25_000),
+      repayDebt(db, userId, "b", 90_000),
+    ]);
+    const { balanceCents } = await openWallet(db, userId);
+    await changeBalance(userId, 7 - balanceCents);
+    await Promise.all([
+      declareBankruptcy(db, userId, TODAY),
+      takeMarker(db, userId, "c"),
+    ]);
+    await repayDebt(db, userId, "c", 1);
+
+    expect(await ledgerSum(userId)).toEqual(await openWallet(db, userId));
+  });
+
+  test("an overdraft fails its whole batch", async () => {
+    const userId = await playerWith(500);
+    const entriesBefore = await entryCount(userId);
+    const insert = db.prepare(
+      `INSERT INTO ledger
+         (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
+       VALUES (?1, 'test', ?2, 'grant', ?3, 0)`,
+    );
+
+    const batch = db.batch([
+      insert.bind(userId, "first", 100),
+      insert.bind(userId, "overdraft", -601),
+    ]);
+
+    await expect(batch).rejects.toThrow("CHECK");
+    expect(await entryCount(userId)).toBe(entriesBefore);
+    expect(await openWallet(db, userId)).toEqual({
+      balanceCents: 500,
+      debtCents: 0,
+    });
+  });
+
+  test("a debt below zero fails its insert", async () => {
+    const userId = await playerWith(500);
+
+    const insert = db
+      .prepare(
+        `INSERT INTO ledger
+           (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
+         VALUES (?1, 'test', 'a', 'repayment', -1, -1)`,
+      )
+      .bind(userId)
+      .run();
+
+    await expect(insert).rejects.toThrow("CHECK");
+  });
+
+  test("INSERT OR IGNORE can't record an overdraft", async () => {
+    const userId = await playerWith(500);
+    const entriesBefore = await entryCount(userId);
+
+    const insert = db
+      .prepare(
+        `INSERT OR IGNORE INTO ledger
+           (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
+         VALUES (?1, 'test', 'a', 'grant', -501, 0)`,
+      )
+      .bind(userId)
+      .run();
+
+    await expect(insert).rejects.toThrow("ledger entry not applied");
+    expect(await entryCount(userId)).toBe(entriesBefore);
+  });
+});

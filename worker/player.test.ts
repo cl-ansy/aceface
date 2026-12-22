@@ -1,0 +1,181 @@
+import { MARKER_CENTS } from "@aceface/engine/blackjack";
+import { env, exports } from "cloudflare:workers";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+import { STARTING_GRANT_CENTS } from "./money.ts";
+import {
+  cookiesFrom,
+  ORIGIN,
+  signInAsGuest,
+  stubTurnstile,
+} from "./testing/guest.ts";
+import { changeBalance } from "./testing/ledger.ts";
+
+type Me = {
+  user: { id: string; isAnonymous: boolean; email: string | null };
+  wallet: { balanceCents: number; debtCents: number };
+};
+
+let cookie: string;
+
+beforeEach(async () => {
+  stubTurnstile(true);
+  cookie = cookiesFrom(await signInAsGuest());
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+function getMe(): Promise<Response> {
+  return exports.default.fetch(`${ORIGIN}/api/me`, { headers: { cookie } });
+}
+
+function post(
+  path: string,
+  { key, body }: { key?: string; body?: string } = {},
+): Promise<Response> {
+  return exports.default.fetch(`${ORIGIN}${path}`, {
+    method: "POST",
+    headers: {
+      cookie,
+      ...(key === undefined ? null : { "idempotency-key": key }),
+    },
+    body,
+  });
+}
+
+async function goBroke(): Promise<void> {
+  const { user, wallet } = await (await getMe()).json<Me>();
+  await changeBalance(user.id, -wallet.balanceCents);
+}
+
+describe("GET /api/me", () => {
+  test("gives a new guest their account and the starting grant", async () => {
+    const response = await getMe();
+
+    expect(await response.json()).toEqual({
+      user: { id: expect.any(String), isAnonymous: true, email: null },
+      wallet: { balanceCents: STARTING_GRANT_CENTS, debtCents: 0 },
+    });
+  });
+
+  test("passes on the session cookies Better Auth renews", async () => {
+    cookie = cookie
+      .split("; ")
+      .filter((pair) => !pair.includes("session_data"))
+      .join("; ");
+
+    const response = await getMe();
+
+    expect(cookiesFrom(response)).toContain("session_data");
+  });
+
+  test("logs an error it answers with a 500", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    // The session cookie's cache outlives the user, who then can't own a wallet.
+    await env.DB.exec(
+      `DELETE FROM "user" WHERE "id" NOT IN (SELECT user_id FROM wallets)`,
+    );
+
+    const response = await getMe();
+
+    expect(response.status).toBe(500);
+    expect(log).toHaveBeenCalledWith(expect.any(Error));
+  });
+});
+
+test.each([
+  ["GET", "/api/me"],
+  ["POST", "/api/wallet/markers"],
+  ["POST", "/api/wallet/repayments"],
+  ["POST", "/api/wallet/bankruptcies"],
+])("%s %s needs a session", async (method, path) => {
+  const response = await exports.default.fetch(`${ORIGIN}${path}`, { method });
+
+  expect(response.status).toBe(401);
+});
+
+describe("POST /api/wallet/markers", () => {
+  test("lends once for a request and its retry", async () => {
+    await goBroke();
+    const key = crypto.randomUUID();
+    const wallet = { balanceCents: MARKER_CENTS, debtCents: MARKER_CENTS };
+
+    const first = await post("/api/wallet/markers", { key });
+    const retry = await post("/api/wallet/markers", { key });
+
+    expect(await first.json()).toEqual({ wallet });
+    expect(await retry.json()).toEqual({ wallet });
+  });
+
+  test("is a conflict while the player has money", async () => {
+    const response = await post("/api/wallet/markers", {
+      key: crypto.randomUUID(),
+    });
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "notBroke" });
+  });
+
+  test("needs an idempotency key", async () => {
+    await goBroke();
+
+    const response = await post("/api/wallet/markers");
+
+    expect(response.status).toBe(400);
+  });
+});
+
+describe("POST /api/wallet/repayments", () => {
+  test("pays part of the debt", async () => {
+    await goBroke();
+    await post("/api/wallet/markers", { key: crypto.randomUUID() });
+
+    const response = await post("/api/wallet/repayments", {
+      key: crypto.randomUUID(),
+      body: JSON.stringify({ amountCents: 40_000 }),
+    });
+
+    expect(await response.json()).toEqual({
+      wallet: {
+        balanceCents: MARKER_CENTS - 40_000,
+        debtCents: MARKER_CENTS - 40_000,
+      },
+    });
+  });
+
+  test.each([
+    '{"amountCents":0}',
+    '{"amountCents":-100}',
+    '{"amountCents":1.5}',
+    '{"amountCents":"100"}',
+    "{}",
+    "not json",
+  ])("refuses the body %s", async (body) => {
+    const response = await post("/api/wallet/repayments", {
+      key: crypto.randomUUID(),
+      body,
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  test("needs an idempotency key", async () => {
+    const response = await post("/api/wallet/repayments", {
+      body: '{"amountCents":100}',
+    });
+
+    expect(response.status).toBe(400);
+  });
+});
+
+test("POST /api/wallet/bankruptcies restores the grant", async () => {
+  await goBroke();
+
+  const response = await post("/api/wallet/bankruptcies");
+
+  expect(await response.json()).toEqual({
+    wallet: { balanceCents: STARTING_GRANT_CENTS, debtCents: 0 },
+  });
+});
