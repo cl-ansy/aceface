@@ -762,6 +762,17 @@ describe("leaving between rounds", () => {
     expect((await stored()).sittings).toEqual([]);
   });
 
+  test("works for a player who closes the tab right after", async () => {
+    const { guest, player } = await seated(3);
+
+    player.act(3, { type: "leave" });
+    player.socket.close();
+
+    await vi.waitFor(async () => {
+      expect(await wallet(guest)).toEqual(FULL_WALLET);
+    });
+  });
+
   test("lets the player sit again at once", async () => {
     const { player } = await seated(3);
     await leave(player, 3);

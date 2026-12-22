@@ -32,6 +32,8 @@ const attachmentSchema = z.object({
   userId: z.string(),
   /** Goes up with each socket the table opens, so a player's oldest has the lowest. */
   order: z.number(),
+  /** Set as the table closes it. A client that doesn't answer the close can go on sending. */
+  isClosed: z.boolean(),
 });
 
 type SocketAttachment = Readonly<z.infer<typeof attachmentSchema>>;
@@ -41,8 +43,8 @@ type OpenSocket = SocketAttachment & { readonly socket: WebSocket };
 /** One table: its sockets, and the game played over them. */
 export class TableObject extends DurableObject<Env> {
   readonly #table: HostedTable;
-  /** In memory, so waking from hibernation starts each socket's count again. */
-  readonly #rateWindows = new WeakMap<WebSocket, RateWindow>();
+  /** By user id, oldest window first. In memory, so waking from hibernation starts each player's count again. */
+  readonly #rateWindows = new Map<string, RateWindow>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -84,6 +86,7 @@ export class TableObject extends DurableObject<Env> {
       const attachment: SocketAttachment = {
         userId,
         order: Math.max(0, ...open.map(({ order }) => order)) + 1,
+        isClosed: false,
       };
       this.ctx.acceptWebSocket(server);
       server.serializeAttachment(attachment);
@@ -99,15 +102,20 @@ export class TableObject extends DurableObject<Env> {
     socket: WebSocket,
     message: string | ArrayBuffer,
   ): Promise<void> {
-    if (byteLength(message) > MAX_MESSAGE_BYTES) {
-      socket.close(MESSAGE_TOO_BIG, "Message too big");
+    // Not its readyState, which is also closing for what a player sent right before they closed it.
+    const { userId, isClosed } = attachmentOf(socket);
+    if (isClosed) {
       return;
     }
-    if (this.#countMessage(socket) > MAX_MESSAGES_PER_WINDOW) {
-      socket.close(POLICY_VIOLATION, "Too many messages");
+    if (isTooBig(message)) {
+      closeSocket(socket, MESSAGE_TOO_BIG, "Message too big");
       return;
     }
-    await this.#table.receive(attachmentOf(socket).userId, message, (reply) => {
+    if (this.#countMessage(userId) > MAX_MESSAGES_PER_WINDOW) {
+      closeSocket(socket, POLICY_VIOLATION, "Too many messages");
+      return;
+    }
+    await this.#table.receive(userId, message, (reply) => {
       // It can have closed while D1 answered.
       if (isOpen(socket)) {
         socket.send(reply);
@@ -153,21 +161,31 @@ export class TableObject extends DurableObject<Env> {
     );
   }
 
-  /** The socket's messages in its current window, this one included. */
-  #countMessage(socket: WebSocket): number {
+  /** The player's messages in their current window, this one included. */
+  #countMessage(userId: string): number {
     const now = Date.now();
-    const current = this.#rateWindows.get(socket);
-    const next =
-      current === undefined || now - current.startedAt >= RATE_WINDOW_MS
-        ? { startedAt: now, messages: 1 }
-        : { ...current, messages: current.messages + 1 };
-    this.#rateWindows.set(socket, next);
-    return next.messages;
+    for (const [id, { startedAt }] of this.#rateWindows) {
+      if (now - startedAt < RATE_WINDOW_MS) {
+        break;
+      }
+      this.#rateWindows.delete(id);
+    }
+    const { startedAt, messages } = this.#rateWindows.get(userId) ?? {
+      startedAt: now,
+      messages: 0,
+    };
+    this.#rateWindows.set(userId, { startedAt, messages: messages + 1 });
+    return messages + 1;
   }
 }
 
 function attachmentOf(socket: WebSocket): SocketAttachment {
   return attachmentSchema.parse(socket.deserializeAttachment());
+}
+
+function closeSocket(socket: WebSocket, code: number, reason: string): void {
+  socket.serializeAttachment({ ...attachmentOf(socket), isClosed: true });
+  socket.close(code, reason);
 }
 
 function isOpen(socket: WebSocket): boolean {
@@ -179,12 +197,17 @@ function closeOldest(sockets: ReadonlyArray<OpenSocket>): void {
   const extra = Math.max(0, sockets.length + 1 - MAX_SOCKETS_PER_PLAYER);
   const oldestFirst = sockets.toSorted((one, other) => one.order - other.order);
   for (const { socket } of oldestFirst.slice(0, extra)) {
-    socket.close(SOCKET_REPLACED, "Replaced by a newer socket");
+    closeSocket(socket, SOCKET_REPLACED, "Replaced by a newer socket");
   }
 }
 
-function byteLength(message: string | ArrayBuffer): number {
-  return typeof message === "string"
-    ? new TextEncoder().encode(message).byteLength
-    : message.byteLength;
+function isTooBig(message: string | ArrayBuffer): boolean {
+  if (typeof message !== "string") {
+    return message.byteLength > MAX_MESSAGE_BYTES;
+  }
+  // Never fewer bytes than characters, so a huge one is refused without encoding it.
+  return (
+    message.length > MAX_MESSAGE_BYTES ||
+    new TextEncoder().encode(message).byteLength > MAX_MESSAGE_BYTES
+  );
 }

@@ -33,12 +33,14 @@ afterEach(async () => {
     socket.close();
   }
   for (const response of unanswered.splice(0)) {
-    acceptSocket(response);
+    acceptSocket(response).close();
   }
   // The in-process client hears no close event for its own close, so ask the table.
   await vi.waitFor(async () => {
     expect(await attachments()).toEqual([]);
   });
+  // Forgets how much each player has sent.
+  await evictDurableObject(mainTable());
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -50,8 +52,11 @@ function requestAs(userId: string): Promise<Response> {
   });
 }
 
-async function connect(userId = "someone"): Promise<TestSocket> {
-  const socket = acceptSocket(await requestAs(userId));
+async function connect(
+  userId = "someone",
+  options?: { readonly allowHalfOpen: boolean },
+): Promise<TestSocket> {
+  const socket = acceptSocket(await requestAs(userId), options);
   sockets.push(socket);
   return socket;
 }
@@ -158,6 +163,19 @@ describe("opening a table's socket", () => {
     });
   });
 
+  test("a session that signed out is refused at once", async () => {
+    const { cookie } = await createGuest();
+    await exports.default.fetch(`${ORIGIN}/api/auth/sign-out`, {
+      method: "POST",
+      headers: { cookie, origin: ORIGIN },
+    });
+
+    const response = await requestSocket({ cookie });
+
+    unanswered.push(...(response.webSocket === null ? [] : [response]));
+    expect(response.status).toBe(401);
+  });
+
   test("the user is the session's, whatever the client's headers say", async () => {
     const { id, cookie } = await createGuest();
 
@@ -167,7 +185,7 @@ describe("opening a table's socket", () => {
     sockets.push(socket);
 
     expect(await attachments()).toEqual([
-      JSON.stringify({ userId: id, order: 1 }),
+      JSON.stringify({ userId: id, order: 1, isClosed: false }),
     ]);
   });
 });
@@ -309,37 +327,50 @@ describe("a table's socket", () => {
     expect(await socket.closed).toEqual({ code: POLICY_VIOLATION });
   });
 
-  test("stays open through as many messages as its window allows", async () => {
+  test("counts a player's messages over all their sockets", async () => {
+    const first = await connect();
+    await fillWindow(first);
+    first.close();
+
+    const second = await connect();
+    second.send("{}");
+
+    expect(await second.closed).toEqual({ code: POLICY_VIOLATION });
+  });
+
+  test("doesn't count one player's messages against another", async () => {
     vi.spyOn(console, "info").mockReturnValue();
+    const busy = await connect("busy");
+    for (let sent = 0; sent <= MAX_MESSAGES_PER_WINDOW; sent += 1) {
+      busy.send("{}");
+    }
+    await busy.closed;
     const socket = await connect();
     await socket.next();
 
-    for (let sent = 0; sent < MAX_MESSAGES_PER_WINDOW; sent += 1) {
-      socket.send("{}");
-    }
+    socket.send("{}");
     socket.send("ping");
 
     expect(await socket.next()).toBe("pong");
   });
 
+  test("stays open through as many messages as its window allows", async () => {
+    const socket = await connect();
+
+    await fillWindow(socket);
+
+    expect(await openCount()).toBe(1);
+  });
+
   test("counts afresh once its window is over", async () => {
-    vi.spyOn(console, "info").mockReturnValue();
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
     const socket = await connect();
-    await socket.next();
-    const fillWindow = () => {
-      for (let sent = 0; sent < MAX_MESSAGES_PER_WINDOW; sent += 1) {
-        socket.send("{}");
-      }
-      socket.send("ping");
-    };
-    fillWindow();
-    await socket.next();
-
+    await fillWindow(socket);
     vi.advanceTimersByTime(RATE_WINDOW_MS);
-    fillWindow();
 
-    expect(await socket.next()).toBe("pong");
+    await fillWindow(socket);
+
+    expect(await openCount()).toBe(1);
   });
 
   test.each(["not json", '{"type":"shuffle"}', new ArrayBuffer(1)])(
@@ -361,6 +392,66 @@ describe("a table's socket", () => {
       });
     },
   );
+});
+
+/** Sends all a window allows, and waits until the table has read them. */
+async function fillWindow(socket: TestSocket): Promise<void> {
+  const log = vi.spyOn(console, "info").mockReturnValue();
+  log.mockClear();
+  for (let sent = 0; sent < MAX_MESSAGES_PER_WINDOW; sent += 1) {
+    socket.send("{}");
+  }
+  await vi.waitFor(() => {
+    expect(log).toHaveBeenCalledTimes(MAX_MESSAGES_PER_WINDOW);
+  });
+}
+
+/** Sends one more message and says whether the table acted on it. */
+async function isHeard(socket: TestSocket): Promise<boolean> {
+  const log = vi.spyOn(console, "info").mockReturnValue();
+  log.mockClear();
+  socket.send("not json");
+  // Handled after it, so the table has had its chance.
+  const other = await connect("other");
+  await other.next();
+  other.send("not json either");
+  await vi.waitFor(() => {
+    expect(log).toHaveBeenCalled();
+  });
+  return log.mock.calls.some(([line]) => String(line).includes("someone"));
+}
+
+describe("a socket the table has closed", () => {
+  const HALF_OPEN = { allowHalfOpen: true };
+
+  test("isn't heard after a message that's too big", async () => {
+    const socket = await connect("someone", HALF_OPEN);
+    socket.send("x".repeat(MAX_MESSAGE_BYTES + 1));
+    await socket.closed;
+
+    expect(await isHeard(socket)).toBe(false);
+  });
+
+  test("isn't heard after too many messages, even once its window is over", async () => {
+    vi.spyOn(console, "info").mockReturnValue();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    const socket = await connect("someone", HALF_OPEN);
+    for (let sent = 0; sent <= MAX_MESSAGES_PER_WINDOW; sent += 1) {
+      socket.send("{}");
+    }
+    await socket.closed;
+    vi.advanceTimersByTime(RATE_WINDOW_MS);
+
+    expect(await isHeard(socket)).toBe(false);
+  });
+
+  test("isn't heard after a newer one replaced it", async () => {
+    const socket = await connect("someone", HALF_OPEN);
+    await openTabs(MAX_SOCKETS_PER_PLAYER);
+    await socket.closed;
+
+    expect(await isHeard(socket)).toBe(false);
+  });
 });
 
 test("a table reached by its id, as Data Studio can, still opens", async () => {

@@ -21,7 +21,11 @@ export function requestSocket(
   });
 }
 
-export function acceptSocket({ status, webSocket }: Response): TestSocket {
+/** With `allowHalfOpen` the client doesn't answer a close, and can still send after one. */
+export function acceptSocket(
+  { status, webSocket }: Response,
+  options: { readonly allowHalfOpen?: boolean } = {},
+): TestSocket {
   if (webSocket === null) {
     throw new Error(`The table answered ${status} without a socket`);
   }
@@ -41,7 +45,7 @@ export function acceptSocket({ status, webSocket }: Response): TestSocket {
       resolve({ code });
     });
   });
-  webSocket.accept();
+  webSocket.accept(options);
   return {
     send: (message) => {
       webSocket.send(message);
