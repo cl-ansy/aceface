@@ -46,8 +46,12 @@ export interface TableConnection {
   takeMarker(): void;
   /** The player's wallet: once on subscribing, then on every change. */
   subscribeWallet(listener: WalletListener): () => void;
-  /** Pays back debt from the wallet, so only with no seat. Whether it went through. */
-  repayDebt(amountCents: number): Promise<boolean>;
+  /**
+   * Pays back debt from the wallet, so only with no seat. Whether it went
+   * through, or a rejection when there's no telling. `key` is a UUID, and
+   * asking again with the same one never pays twice.
+   */
+  repayDebt(amountCents: number, key: string): Promise<boolean>;
   /** Clears the debt and leaves the balance as it is, only while broke with no seat. Whether it went through. */
   declareBankruptcy(): Promise<boolean>;
   /** How the connection stands: once on subscribing, then on every change. */

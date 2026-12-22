@@ -40,13 +40,27 @@ describe("repaymentCents", () => {
   });
 });
 
+/** You owe 1,000 credits with an empty wallet. */
+const OWING = {
+  debtCents: 100_000,
+  repayableCents: 0,
+  isSeated: false,
+  isWalletKnown: true,
+};
+
 describe("debtText", () => {
   it("says to leave your seat while you're seated", () => {
-    expect(debtText(100_000, 0, true)).toContain("leave your seat");
+    expect(debtText({ ...OWING, isSeated: true })).toContain("leave your seat");
   });
 
   it("says when there's nothing to pay with", () => {
-    expect(debtText(100_000, 0, false)).toContain("nothing in your wallet");
+    expect(debtText(OWING)).toContain("nothing in your wallet");
+  });
+
+  it("says when your credits are still on their way", () => {
+    expect(debtText({ ...OWING, isWalletKnown: false })).toContain(
+      "on their way back",
+    );
   });
 });
 

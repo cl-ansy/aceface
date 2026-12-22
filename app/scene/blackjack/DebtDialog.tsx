@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useForm } from "react-hook-form";
 import { LuChevronRight } from "react-icons/lu";
 
@@ -26,62 +26,90 @@ import { Input } from "@/components/ui/Input";
 import { formatAmount, formatCredits } from "@/lib/currency";
 import { focusBar } from "@/scene/blackjack/barFocus";
 import { repaymentCents, repaymentSchema } from "@/scene/blackjack/repayment";
-import type { Repayment } from "@/scene/blackjack/repayment";
+import type { RepaymentFields } from "@/scene/blackjack/repayment";
 import {
   canSendAtom,
   debtCentsAtom,
+  debtDialogAtom,
+  isWalletKnownAtom,
+  payDebtAtom,
   repayableCentsAtom,
-  requestWalletAtom,
+  repaymentAtom,
   youAtom,
 } from "@/state/blackjackAtoms";
+import type { Repayment } from "@/state/blackjackAtoms";
 
 /** How you pay back what you owe, or why you can't now. */
-export function debtText(
-  debtCents: number,
-  repayableCents: number,
-  isSeated: boolean,
-): string {
+export function debtText({
+  debtCents,
+  repayableCents,
+  isSeated,
+  isWalletKnown,
+}: {
+  debtCents: number;
+  repayableCents: number;
+  isSeated: boolean;
+  isWalletKnown: boolean;
+}): string {
   const owed = `You owe ${formatCredits(debtCents)}.`;
   if (isSeated) {
     return `${owed} All your credits are at the table with you, so leave your seat to pay any of it back.`;
+  }
+  if (!isWalletKnown) {
+    return `${owed} Your credits are on their way back from the table. You can pay once they’re in your wallet.`;
   }
   return repayableCents === 0
     ? `${owed} You have nothing in your wallet to pay it back with yet.`
     : `${owed} Winnings never go to it on their own, so pay back what you like, when you like.`;
 }
 
-function RepaymentForm({
-  repayableCents,
-  onPaid,
-}: {
-  repayableCents: number;
-  onPaid: () => void;
-}) {
-  const canSend = useAtomValue(canSendAtom);
-  const requestWallet = useSetAtom(requestWalletAtom);
-  const form = useForm<Repayment>({
-    resolver: zodResolver(repaymentSchema(repayableCents)),
-    defaultValues: { credits: String(repayableCents / CENTS_PER_CREDIT) },
-  });
-
-  async function pay({ credits }: Repayment) {
-    const amountCents = repaymentCents(credits);
-    if (await requestWallet({ kind: "repay", amountCents })) {
-      onPaid();
-      return;
-    }
-    form.setError(
-      "credits",
-      { message: "That didn’t go through. Check what you owe and try again." },
-      { shouldFocus: true },
-    );
+/** What came of the last try, or nothing while there's no telling. */
+function outcomeText(status: Repayment["status"] | undefined): string | null {
+  switch (status) {
+    case "unanswered":
+      return "No answer yet. Try again.";
+    case "refused":
+      return "That didn’t go through. Check what you owe and try again.";
+    case "sent":
+    case undefined:
+      return null;
   }
+}
+
+/** The amount stays as it was asked for until there's an answer, since it may have been paid. */
+export function RepaymentForm({ repayableCents }: { repayableCents: number }) {
+  const canSend = useAtomValue(canSendAtom);
+  const repayment = useAtomValue(repaymentAtom);
+  const payDebt = useSetAtom(payDebtAtom);
+  const status = repayment?.status;
+  const pending = status === "refused" ? null : repayment;
+  const shownCents = pending?.amountCents ?? repayableCents;
+  const form = useForm<RepaymentFields>({
+    resolver: zodResolver(repaymentSchema(repayableCents)),
+    defaultValues: { credits: String(shownCents / CENTS_PER_CREDIT) },
+  });
+  const { setFocus } = form;
+  useEffect(() => {
+    if (status === "unanswered" || status === "refused") {
+      setFocus("credits");
+    }
+  }, [status, setFocus]);
 
   return (
     <Form {...form}>
       <form
         className="flex flex-col gap-4"
-        onSubmit={(event) => void form.handleSubmit(pay)(event)}
+        onSubmit={(event) => {
+          if (pending !== null) {
+            // The same again, whatever the wallet holds by now.
+            event.preventDefault();
+            payDebt(pending.amountCents);
+            return;
+          }
+          void form.handleSubmit(({ credits }) => {
+            payDebt(repaymentCents(credits));
+          })(event);
+        }}
       >
         <FormField
           control={form.control}
@@ -90,17 +118,23 @@ function RepaymentForm({
             <FormItem>
               <FormLabel>Credits to pay back</FormLabel>
               <FormControl>
-                <Input inputMode="numeric" autoComplete="off" {...field} />
+                <Input
+                  inputMode="numeric"
+                  autoComplete="off"
+                  className="read-only:text-text-muted"
+                  readOnly={pending !== null}
+                  {...field}
+                />
               </FormControl>
               <FormDescription>
                 Up to {formatAmount(repayableCents)}.
               </FormDescription>
-              <FormMessage role="alert" />
+              <FormMessage role="alert">{outcomeText(status)}</FormMessage>
             </FormItem>
           )}
         />
         <Button type="submit" className="self-end" disabled={!canSend}>
-          Pay back
+          {status === "unanswered" ? "Try again" : "Pay back"}
         </Button>
       </form>
     </Form>
@@ -112,7 +146,8 @@ export function DebtDialog() {
   const debtCents = useAtomValue(debtCentsAtom) ?? 0;
   const repayableCents = useAtomValue(repayableCentsAtom);
   const isSeated = useAtomValue(youAtom) !== null;
-  const [isOpen, setOpen] = useState(false);
+  const isWalletKnown = useAtomValue(isWalletKnownAtom);
+  const [isOpen, setOpen] = useAtom(debtDialogAtom);
   const debtRef = useRef<HTMLButtonElement>(null);
   return (
     <>
@@ -146,13 +181,10 @@ export function DebtDialog() {
         >
           <DialogTitle>Your debt</DialogTitle>
           <DialogDescription>
-            {debtText(debtCents, repayableCents, isSeated)}
+            {debtText({ debtCents, repayableCents, isSeated, isWalletKnown })}
           </DialogDescription>
           {repayableCents > 0 && (
-            <RepaymentForm
-              repayableCents={repayableCents}
-              onPaid={() => setOpen(false)}
-            />
+            <RepaymentForm repayableCents={repayableCents} />
           )}
         </DialogContent>
       </Dialog>

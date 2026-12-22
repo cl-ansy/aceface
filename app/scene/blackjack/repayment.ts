@@ -28,4 +28,4 @@ export function repaymentSchema(maxCents: number) {
   });
 }
 
-export type Repayment = z.infer<ReturnType<typeof repaymentSchema>>;
+export type RepaymentFields = z.infer<ReturnType<typeof repaymentSchema>>;

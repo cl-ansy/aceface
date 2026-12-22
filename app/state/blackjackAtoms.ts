@@ -111,7 +111,7 @@ export const linkNoticeAtom = atom<LinkNotice | null>(null);
 /** What the table hasn't answered yet. */
 export const sentMessageAtom = atom<SentMessage | null>(null);
 
-/** Whether a repayment or a bankruptcy hasn't been answered yet. */
+/** Whether a repayment or a bankruptcy is waiting for its answer. */
 const isWalletBusyAtom = atom(false);
 
 /** How long to wait for an answer before you can try again. */
@@ -291,32 +291,112 @@ async function answerInTime(answer: Promise<boolean>): Promise<boolean> {
   }
 }
 
-type WalletRequest =
-  | { readonly kind: "repay"; readonly amountCents: number }
-  | { readonly kind: "bankruptcy" };
+/** What you've asked to pay back, until the wallet says yes or no. */
+export type Repayment = {
+  readonly amountCents: number;
+  /** Sent with every try, so the wallet pays it once however many arrive. */
+  readonly key: string;
+  /** What you owed before it. */
+  readonly debtCents: number;
+  /** `unanswered` can still go through. `refused` is over, and stays to say so. */
+  readonly status: "sent" | "unanswered" | "refused";
+};
 
-/** Pays back debt or declares bankruptcy, one at a time. Whether it went through. */
-export const requestWalletAtom = atom(
-  null,
-  async (get, set, request: WalletRequest): Promise<boolean> => {
-    const connection = get(connectionAtom);
-    if (connection === null || !get(canSendAtom)) {
-      return false;
+export const repaymentAtom = atom<Repayment | null>(null);
+
+const debtDialogShownAtom = atom(false);
+
+/** Whether what you owe is open. Opening it takes down an old refusal. */
+export const debtDialogAtom = atom(
+  (get) => get(debtDialogShownAtom),
+  (get, set, isOpen: boolean) => {
+    if (isOpen && get(repaymentAtom)?.status === "refused") {
+      set(repaymentAtom, null);
     }
-    set(lostSeatAtom, null);
-    set(isWalletBusyAtom, true);
-    const wentThrough = await answerInTime(
-      request.kind === "repay"
-        ? connection.repayDebt(request.amountCents)
-        : connection.declareBankruptcy(),
-    );
-    set(isWalletBusyAtom, false);
-    return wentThrough;
+    set(debtDialogShownAtom, isOpen);
   },
 );
 
-/** Whether you're being asked if you want to declare bankruptcy. */
-export const bankruptcyQuestionAtom = atom(false);
+/** Ends a repayment with the wallet's answer, however late. One that's over already changes nothing. */
+const endRepaymentAtom = atom(
+  null,
+  (get, set, key: string, wentThrough: boolean) => {
+    const repayment = get(repaymentAtom);
+    if (repayment?.key !== key || repayment.status === "refused") {
+      return;
+    }
+    if (repayment.status === "sent") {
+      set(isWalletBusyAtom, false);
+    }
+    if (wentThrough) {
+      set(repaymentAtom, null);
+      set(debtDialogAtom, false);
+    } else {
+      set(repaymentAtom, { ...repayment, status: "refused" });
+    }
+  },
+);
+
+/** Pays back this much, or tries the one that got no answer again as it was. */
+export const payDebtAtom = atom(null, (get, set, amountCents: number) => {
+  const connection = get(connectionAtom);
+  const wallet = get(walletAtom);
+  if (connection === null || wallet === null || !get(canSendAtom)) {
+    return;
+  }
+  const last = get(repaymentAtom);
+  const repayment =
+    last?.status === "unanswered"
+      ? last
+      : {
+          amountCents,
+          key: crypto.randomUUID(),
+          debtCents: wallet.debtCents,
+        };
+  const { key } = repayment;
+  set(lostSeatAtom, null);
+  set(isWalletBusyAtom, true);
+  set(repaymentAtom, { ...repayment, status: "sent" });
+  const giveUp = () => {
+    const current = get(repaymentAtom);
+    if (current?.key === key && current.status === "sent") {
+      set(repaymentAtom, { ...current, status: "unanswered" });
+      set(isWalletBusyAtom, false);
+    }
+  };
+  const timer = setTimeout(giveUp, ANSWER_TIMEOUT_MS);
+  connection.repayDebt(repayment.amountCents, key).then(
+    (wentThrough) => {
+      clearTimeout(timer);
+      set(endRepaymentAtom, key, wentThrough);
+    },
+    () => {
+      clearTimeout(timer);
+      giveUp();
+    },
+  );
+});
+
+/** Whether you're being asked if you want to declare bankruptcy, and whether the last try failed, or null. */
+export const bankruptcyQuestionAtom = atom<{
+  readonly hasFailed: boolean;
+} | null>(null);
+
+export const declareBankruptcyAtom = atom(null, async (get, set) => {
+  const connection = get(connectionAtom);
+  if (connection === null || !get(canSendAtom)) {
+    return;
+  }
+  set(lostSeatAtom, null);
+  set(bankruptcyQuestionAtom, { hasFailed: false });
+  set(isWalletBusyAtom, true);
+  const wentThrough = await answerInTime(connection.declareBankruptcy());
+  set(isWalletBusyAtom, false);
+  // You can have closed it meanwhile.
+  if (get(bankruptcyQuestionAtom) !== null) {
+    set(bankruptcyQuestionAtom, wentThrough ? null : { hasFailed: true });
+  }
+});
 
 /** Your seat's rounds since the connection was bound, each added as its end lands. */
 export const seatStatsAtom = atom<SeatStats>(NO_SEAT_STATS);
@@ -514,6 +594,15 @@ export function bindTableConnection(
     }
   };
   const stopCounting = store.sub(countdownAtom, followCountdown);
+  // Once whatever changed is all in, since a message is taken in one step at
+  // a time.
+  const stopCheckingQuestion = store.sub(canDeclareBankruptcyAtom, () =>
+    queueMicrotask(() => {
+      if (!store.get(canDeclareBankruptcyAtom)) {
+        store.set(bankruptcyQuestionAtom, null);
+      }
+    }),
+  );
   const unsubscribe = connection.subscribe((message) => {
     settleDecision(message);
     const sent = store.get(sentMessageAtom);
@@ -611,6 +700,12 @@ export function bindTableConnection(
       ? 0
       : (store.get(tableViewAtom)?.seq ?? 0);
     showWalletOnceCaughtUp();
+    const repayment = store.get(repaymentAtom);
+    // Nothing else brings the debt down while one is out, so it went through,
+    // even if its own answer is lost.
+    if (repayment !== null && wallet.debtCents < repayment.debtCents) {
+      store.set(endRepaymentAtom, repayment.key, true);
+    }
   });
   let linkNoticeTimer: ReturnType<typeof setTimeout> | null = null;
   const hideLinkNotice = () => {
@@ -631,7 +726,7 @@ export function bindTableConnection(
       mayHaveLeft ||= status === "openedElsewhere";
       store.set(stoppedStatusAtom, status);
       store.set(leaveQuestionAtom, false);
-      store.set(bankruptcyQuestionAtom, false);
+      store.set(bankruptcyQuestionAtom, null);
     } else if (store.get(stoppedStatusAtom) === null) {
       // Counted from the first moment without a link, however many tries it
       // takes. The bar says it's trying again after a stop.
@@ -660,7 +755,10 @@ export function bindTableConnection(
     store.set(stoppedStatusAtom, null);
     store.set(sentMessageAtom, null);
     store.set(isWalletBusyAtom, false);
-    store.set(bankruptcyQuestionAtom, false);
+    stopCheckingQuestion();
+    store.set(bankruptcyQuestionAtom, null);
+    store.set(repaymentAtom, null);
+    store.set(debtDialogAtom, false);
     store.set(leftSeatAtom, null);
     store.set(lostSeatAtom, null);
     store.set(awaitedSeqAtom, null);
@@ -837,6 +935,11 @@ export const bankruptcyOfferAtom = atom((get): BankruptcyOffer => {
   }
   return get(youAtom) === null ? "open" : "afterLeaving";
 });
+
+/** Whether you can declare bankruptcy, which is all that keeps its question open. */
+const canDeclareBankruptcyAtom = atom(
+  (get) => get(isBrokeAtom) && get(bankruptcyOfferAtom) === "open",
+);
 
 /**
  * The most debt you can pay back, in whole credits: what your wallet covers.

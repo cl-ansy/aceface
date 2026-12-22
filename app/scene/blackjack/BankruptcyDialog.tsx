@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
@@ -14,7 +13,7 @@ import {
   bankruptcyQuestionAtom,
   canSendAtom,
   debtCentsAtom,
-  requestWalletAtom,
+  declareBankruptcyAtom,
 } from "@/state/blackjackAtoms";
 
 /** What bankruptcy does, before it's done. */
@@ -24,28 +23,14 @@ export function bankruptcyText(debtCents: number): string {
 
 /** Asks before you declare bankruptcy. */
 export function BankruptcyDialog() {
-  const [isOpen, setOpen] = useAtom(bankruptcyQuestionAtom);
-  const [hasFailed, setFailed] = useState(false);
+  const [question, setQuestion] = useAtom(bankruptcyQuestionAtom);
   const debtCents = useAtomValue(debtCentsAtom) ?? 0;
   const canSend = useAtomValue(canSendAtom);
-  const requestWallet = useSetAtom(requestWalletAtom);
-
-  function changeOpen(open: boolean) {
-    setFailed(false);
-    setOpen(open);
-  }
-
-  async function declare() {
-    setFailed(false);
-    if (await requestWallet({ kind: "bankruptcy" })) {
-      changeOpen(false);
-    } else {
-      setFailed(true);
-    }
-  }
+  const declare = useSetAtom(declareBankruptcyAtom);
+  const close = () => setQuestion(null);
 
   return (
-    <Dialog open={isOpen} onOpenChange={changeOpen}>
+    <Dialog open={question !== null} onOpenChange={close}>
       <DialogContent
         className="max-w-sm"
         onCloseAutoFocus={(event) => {
@@ -56,7 +41,7 @@ export function BankruptcyDialog() {
       >
         <DialogTitle>Declare bankruptcy?</DialogTitle>
         <DialogDescription>{bankruptcyText(debtCents)}</DialogDescription>
-        {hasFailed && (
+        {question?.hasFailed && (
           <p
             role="alert"
             className="rounded-control bg-negative text-negative-text px-2 py-1
@@ -66,7 +51,7 @@ export function BankruptcyDialog() {
           </p>
         )}
         <div className="flex justify-end gap-2">
-          <Button variant="neutral" onClick={() => changeOpen(false)}>
+          <Button variant="neutral" onClick={close}>
             Not now
           </Button>
           <Button disabled={!canSend} onClick={() => void declare()}>
