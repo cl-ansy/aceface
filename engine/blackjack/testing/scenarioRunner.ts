@@ -85,7 +85,7 @@ const intentSchema = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("timerExpired"),
-      timer: z.enum(["betting", "insurance", "turn"]),
+      timer: z.enum(["idle", "betting", "insurance", "turn"]),
     })
     .strict(),
   z.object({ type: z.literal("shuffle"), top: z.array(cardSchema) }).strict(),

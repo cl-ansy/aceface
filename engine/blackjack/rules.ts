@@ -8,6 +8,8 @@ export const INSURANCE_PAYOUT = 2;
 export const INSURANCE_SHARE_OF_BET = 0.5;
 export const SURRENDER_LOSS_SHARE = 0.5;
 export const MISSED_WINDOWS_BEFORE_RELEASE = 3;
+/** How long a table with players seated waits for a first bet before it releases them all. */
+export const IDLE_TABLE_MS = 180_000;
 
 export type SeatNumber = (typeof SEAT_NUMBERS)[number];
 
