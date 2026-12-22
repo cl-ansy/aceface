@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { CompressedArrayTexture, RGBA_ASTC_4x4_Format, ShaderLib } from "three";
 
-import type { ArrayMapLayer } from "@/scene/common/meshes/arrayMap";
-import { patchArrayMapShader } from "@/scene/common/meshes/arrayMap";
+import type { ArrayMapLayer } from "@/scene/common/shaders/arrayMap";
+import { patchArrayMapShader } from "@/scene/common/shaders/arrayMap";
 
 const LAYER_COUNT = 53;
 const ATTRIBUTE = "pieceLayer";
