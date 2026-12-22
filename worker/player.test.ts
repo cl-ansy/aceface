@@ -10,6 +10,7 @@ import {
   signInAsGuest,
   stubTurnstile,
 } from "./testing/guest.ts";
+import { TableObject } from "./tableObject.ts";
 import { changeBalance } from "./testing/ledger.ts";
 import { joinTable } from "./testing/seats.ts";
 
@@ -272,15 +273,47 @@ describe("the player's open pages", () => {
     page.socket.close();
   });
 
-  test("hear nothing about a request that was refused", async () => {
+  test("hear about it again when the wallet refuses", async () => {
     await getMe();
     const page = await joinTable(cookie);
     await page.nextWallet();
 
     await post("/api/wallet/markers", { key: crypto.randomUUID() });
-    page.socket.send("ping");
 
-    expect(await page.socket.next()).toBe("pong");
+    expect(await page.nextWallet()).toMatchObject({
+      balanceCents: STARTING_GRANT_CENTS,
+    });
     page.socket.close();
+  });
+
+  test("hear about it when the table fails the first time", async () => {
+    await goBroke();
+    const page = await joinTable(cookie);
+    await page.nextWallet();
+    vi.spyOn(TableObject.prototype, "reportWallet").mockRejectedValueOnce(
+      new Error("The table restarted"),
+    );
+
+    await post("/api/wallet/markers", { key: crypto.randomUUID() });
+
+    expect(await page.nextWallet()).toMatchObject({
+      balanceCents: MARKER_CENTS,
+    });
+    page.socket.close();
+  });
+
+  test("don't hold up the answer while the table is slow", async () => {
+    await goBroke();
+    const table = Promise.withResolvers<void>();
+    vi.spyOn(TableObject.prototype, "reportWallet").mockReturnValue(
+      table.promise,
+    );
+
+    const response = await post("/api/wallet/markers", {
+      key: crypto.randomUUID(),
+    });
+
+    expect(response.status).toBe(200);
+    table.resolve();
   });
 });

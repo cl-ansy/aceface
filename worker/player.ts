@@ -1,4 +1,4 @@
-import { exports } from "cloudflare:workers";
+import { exports, waitUntil } from "cloudflare:workers";
 import { z } from "zod";
 
 import { readBody } from "./body.ts";
@@ -28,6 +28,8 @@ type PlayerRoute = (
 
 const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
 const MAX_BODY_BYTES = 1024;
+/** How long to wait before asking a table that failed again. They fit in the 30 seconds a response's waitUntil has. */
+export const TELL_RETRY_WAITS_MS: ReadonlyArray<number> = [1000, 4000, 10_000];
 const idempotencyKeySchema = z.uuid();
 const repaymentSchema = z.object({ amountCents: z.int().positive() });
 
@@ -133,27 +135,32 @@ function parseRepayment(text: string): number | null {
   }
 }
 
-async function moneyResponse(
-  player: Player,
-  result: MoneyResult,
-): Promise<Response> {
-  if (!result.ok) {
-    return errorResponse(result.reason, CONFLICT);
-  }
-  await tellPages(player.id);
-  return Response.json({ applied: result.applied, wallet: result.wallet });
+/** Answers as soon as D1 has: a slow table mustn't make a movement that's done look like one that failed. */
+function moneyResponse(player: Player, result: MoneyResult): Response {
+  // After a refusal too, since the page asked because it had the wallet wrong.
+  waitUntil(Promise.all(TABLE_NAMES.map((name) => tellPages(name, player.id))));
+  return result.ok
+    ? Response.json({ applied: result.applied, wallet: result.wallet })
+    : errorResponse(result.reason, CONFLICT);
 }
 
 /** A player's pages, other tabs included, hear about their wallet only from a table. */
-async function tellPages(userId: string): Promise<void> {
+async function tellPages(tableName: string, userId: string): Promise<void> {
+  const report = () =>
+    exports.TableObject.getByName(tableName).reportWallet(userId);
+  for (const waitMs of TELL_RETRY_WAITS_MS) {
+    try {
+      await report();
+      return;
+    } catch {
+      await new Promise((resolve) => {
+        setTimeout(resolve, waitMs);
+      });
+    }
+  }
   try {
-    await Promise.all(
-      TABLE_NAMES.map((name) =>
-        exports.TableObject.getByName(name).reportWallet(userId),
-      ),
-    );
+    await report();
   } catch (error) {
-    // The money has moved whether or not they hear.
     console.error(error);
   }
 }
