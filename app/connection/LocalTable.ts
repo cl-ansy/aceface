@@ -66,6 +66,7 @@ export function createLocalTable({
     debtCents: 0,
   };
   let bankruptOn: string | null = null;
+  const paidKeys = new Set<string>();
   let isClosed = false;
   const listeners = new Set<TableListener>();
   const walletListeners = new Set<WalletListener>();
@@ -112,14 +113,15 @@ export function createLocalTable({
       view: viewFor(state, heldSeats()),
       events: result.events.map(redactEvent),
     });
-    const changeCents = result.events.reduce(
-      (total, event) => total + (walletChange(event)?.cents ?? 0),
-      0,
-    );
-    if (changeCents !== 0) {
+    const changes = result.events.flatMap((event) => walletChange(event) ?? []);
+    // A seat left with nothing in it is reported too.
+    if (changes.length > 0) {
       setWallet({
         ...wallet,
-        balanceCents: wallet.balanceCents + changeCents,
+        balanceCents: changes.reduce(
+          (balance, { cents }) => balance + cents,
+          wallet.balanceCents,
+        ),
       });
     }
     return true;
@@ -155,7 +157,10 @@ export function createLocalTable({
     }
   }
 
-  function repay(amountCents: number): boolean {
+  function repay(amountCents: number, key: string): boolean {
+    if (paidKeys.has(key)) {
+      return true;
+    }
     const { balanceCents, debtCents } = wallet;
     if (
       isClosed ||
@@ -165,6 +170,7 @@ export function createLocalTable({
     ) {
       return false;
     }
+    paidKeys.add(key);
     setWallet({
       balanceCents: balanceCents - amountCents,
       debtCents: debtCents - amountCents,
@@ -177,12 +183,13 @@ export function createLocalTable({
       isClosed ||
       heldSeats().length > 0 ||
       !isBroke(wallet.balanceCents, state.rules) ||
+      wallet.debtCents === 0 ||
       bankruptOn === today()
     ) {
       return false;
     }
     bankruptOn = today();
-    setWallet({ balanceCents: STARTING_BALANCE_CENTS, debtCents: 0 });
+    setWallet({ ...wallet, debtCents: 0 });
     return true;
   }
 
@@ -231,7 +238,7 @@ export function createLocalTable({
         walletListeners.delete(listener);
       };
     },
-    repayDebt: (amountCents) => Promise.resolve(repay(amountCents)),
+    repayDebt: (amountCents, key) => Promise.resolve(repay(amountCents, key)),
     declareBankruptcy: () => Promise.resolve(goBankrupt()),
     subscribeStatus(listener) {
       let isSubscribed = !isClosed;

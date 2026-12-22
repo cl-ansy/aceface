@@ -3,7 +3,7 @@ import { atom } from "jotai";
 import { bestAction, chartSpot } from "@aceface/engine/blackjack";
 
 import {
-  legalActionsAtom,
+  offeredActionsAtom,
   tableViewAtom,
   youAtom,
 } from "@/state/blackjackAtoms";
@@ -17,7 +17,7 @@ export const strategyPanelAtom = atom<StrategyPanel>("closed");
 export const hintAtom = atom((get) => {
   const view = get(tableViewAtom);
   const you = get(youAtom);
-  const actions = get(legalActionsAtom);
+  const actions = get(offeredActionsAtom);
   if (
     get(strategyPanelAtom) === "closed" ||
     !view ||
@@ -33,7 +33,7 @@ export const hintAtom = atom((get) => {
 export const chartSpotAtom = atom((get) => {
   const view = get(tableViewAtom);
   const you = get(youAtom);
-  const actions = get(legalActionsAtom);
+  const actions = get(offeredActionsAtom);
   if (!view || !you || actions === null) {
     return null;
   }

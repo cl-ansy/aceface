@@ -115,7 +115,10 @@ function hostedTable(shoeTop: Hand, seats: ReadonlyArray<SeatNumber> = [SEAT]) {
     subscribeWallet: () => () => undefined,
     repayDebt: () => Promise.resolve(false),
     declareBankruptcy: () => Promise.resolve(false),
-    subscribeStatus: () => () => undefined,
+    subscribeStatus(listener) {
+      listener("online");
+      return () => undefined;
+    },
     reconnect: () => undefined,
     close: () => undefined,
   };
