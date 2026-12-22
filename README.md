@@ -63,7 +63,7 @@ The limits are in `worker/emailLimits.ts`. Better Auth also allows each of these
 
 ## Accounts and databases
 
-Production and previews each have a D1 database, so a preview never touches a real wallet. Their ids and Turnstile's site key are in `cloudflare.resources.ts`. None of them is secret. Until the steps below are done they're placeholders, which work locally and not deployed.
+Production and previews each have a D1 database, so a preview never touches a real wallet. Their ids and Turnstile's site key are in `cloudflare.resources.ts`. None of them is secret. The site key is Turnstile's test key until step 2 below is done, which works locally and not deployed.
 
 1. **You:** create both databases, and put each `uuid` in `cloudflare.resources.ts`.
    - `! pnpm exec cf d1 create --name aceface`

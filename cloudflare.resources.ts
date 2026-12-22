@@ -1,10 +1,10 @@
-/** Placeholder ids until the owner creates the databases: README, Databases. */
+/** Neither id is secret. */
 export const PRODUCTION_DB = {
-  id: "00000000-0000-4000-8000-000000000001",
+  id: "4aeee495-c355-4db3-9a7c-90df81949a2e",
   name: "aceface",
 };
 export const PREVIEW_DB = {
-  id: "00000000-0000-4000-8000-000000000002",
+  id: "a9ef6692-d929-4048-8361-bb52eebddef7",
   name: "aceface-preview",
 };
 
