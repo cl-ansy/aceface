@@ -1,6 +1,5 @@
 import { CENTS_PER_CREDIT } from "@aceface/engine/blackjack";
 
-/** A placeholder until phase 10 names the currency. */
 export const CURRENCY_NAME = "credits";
 
 // en-US grouping, so the output doesn't depend on the browser's locale.
