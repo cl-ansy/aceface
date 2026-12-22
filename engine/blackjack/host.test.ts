@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { DECK } from "../cards.ts";
 import { answerShuffles, applyIntent } from "./host.ts";
+import type { Shuffle } from "./host.ts";
+import type { ReduceResult } from "./reducer.ts";
 import { createTableRules } from "./rules.ts";
 import { createTable } from "./state.ts";
 import type { Hand, TableState } from "./state.ts";
+import { openTime } from "./testing/scenarioRunner.ts";
 import { applied, eventTypes, seatedTable } from "./testing/tables.ts";
 
 const NOW = 0;
@@ -27,14 +30,19 @@ function lastRoundOfShoe(): TableState {
   return { ...state, shoe: { ...state.shoe, cutCardReached: true } };
 }
 
+function standOnLastRound(shuffle: Shuffle): ReduceResult {
+  const state = lastRoundOfShoe();
+  return applyIntent(
+    state,
+    { type: "stand", seat: 1 },
+    openTime(state),
+    shuffle,
+  );
+}
+
 describe("applyIntent", () => {
   it("answers the shuffle an intent leads to after the intent's own events", () => {
-    const result = applyIntent(
-      lastRoundOfShoe(),
-      { type: "stand", seat: 1 },
-      NOW,
-      inOrder,
-    );
+    const result = standOnLastRound(inOrder);
 
     const events = result.kind === "applied" ? result.events : [];
     expect(eventTypes(events).slice(-3)).toEqual([
@@ -45,12 +53,7 @@ describe("applyIntent", () => {
   });
 
   it("returns a state that isn't waiting on a shuffle", () => {
-    const result = applyIntent(
-      lastRoundOfShoe(),
-      { type: "stand", seat: 1 },
-      NOW,
-      inOrder,
-    );
+    const result = standOnLastRound(inOrder);
 
     expect(result).toMatchObject({
       kind: "applied",
@@ -59,12 +62,7 @@ describe("applyIntent", () => {
   });
 
   it("loads the shoe in the shuffle's order", () => {
-    const result = applyIntent(
-      lastRoundOfShoe(),
-      { type: "stand", seat: 1 },
-      NOW,
-      (cards) => cards.toReversed(),
-    );
+    const result = standOnLastRound((cards) => cards.toReversed());
 
     expect(result).toMatchObject({
       state: { shoe: { cards: DECK.toReversed() } },
@@ -96,9 +94,7 @@ describe("applyIntent", () => {
   });
 
   it("throws on a shuffle that loses cards", () => {
-    expect(() =>
-      applyIntent(lastRoundOfShoe(), { type: "stand", seat: 1 }, NOW, () => []),
-    ).toThrow("isn't a permutation");
+    expect(() => standOnLastRound(() => [])).toThrow("isn't a permutation");
   });
 });
 

@@ -12,8 +12,12 @@ import type { SeatNumber } from "../rules.ts";
 import { createTable, fullShoe, HAND_RESULTS } from "../state.ts";
 import type { Hand, HandResult, TableState } from "../state.ts";
 
-/** Scenarios run at a fixed time, so deadlines are plain window lengths. */
-export const SCENARIO_NOW = 0;
+const SCENARIO_START = 0;
+
+/** The first time the table takes an action: at the start, or once the round's deal has landed. */
+export function openTime(state: TableState): number {
+  return state.round?.opensAt ?? SCENARIO_START;
+}
 
 /** No deadline ever has this id, so the reducer ignores the expiry. */
 const STALE_DEADLINE_ID = -1;
@@ -296,7 +300,7 @@ export function deepFreeze<T>(value: T): T {
 }
 
 function applyOrThrow(state: TableState, intent: TableIntent): TableState {
-  const result = reduce(state, intent, SCENARIO_NOW);
+  const result = reduce(state, intent, openTime(state));
   if (result.kind === "rejected") {
     throw new Error(`Setup intent ${intent.type} refused: ${result.reason}`);
   }
@@ -372,7 +376,7 @@ export function runScenario(
     const result = reduce(
       deepFreeze(state),
       toTableIntent(intent, state),
-      SCENARIO_NOW,
+      openTime(state),
     );
     if (result.kind === "rejected") {
       rejects.push({ intent: index, reason: result.reason });

@@ -7,7 +7,7 @@ import { createTableRules } from "./rules.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
 import { createTable, HOLE_CARD_INDEX } from "./state.ts";
 import type { TableState } from "./state.ts";
-import { runScenario } from "./testing/scenarioRunner.ts";
+import { openTime, runScenario } from "./testing/scenarioRunner.ts";
 import { loadScenarios } from "./testing/scenarios.ts";
 import { applied, seatedTable } from "./testing/tables.ts";
 import { HIDDEN_CARD, redactEvent, viewFor } from "./view.ts";
@@ -192,7 +192,9 @@ function acceptedActions(state: TableState, seat: SeatNumber): Array<string> {
     { type: "leave", seat },
   ];
   return candidates.flatMap((action) =>
-    reduce(state, action, 0).kind === "applied" ? [action.type] : [],
+    reduce(state, action, openTime(state)).kind === "applied"
+      ? [action.type]
+      : [],
   );
 }
 

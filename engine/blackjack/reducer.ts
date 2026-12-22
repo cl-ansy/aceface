@@ -130,7 +130,10 @@ function seatedAction(type: LegalAction, seat: SeatNumber): SeatedAction {
   }
 }
 
-/** The actions the reducer would accept from this seat now. */
+/**
+ * The actions the reducer would accept from this seat now, or once the
+ * round's `opensAt` has passed.
+ */
 export function legalActions(
   state: TableState,
   seat: SeatNumber,
@@ -213,12 +216,34 @@ function apply(context: Context, intent: TableIntent): void {
   }
 }
 
+/** Every action on a round's hands or offers waits for its deal to land. */
+function isBeforeOpening(
+  { round }: TableState,
+  intent: TableIntent,
+  now: number,
+): boolean {
+  switch (intent.type) {
+    case "insurance":
+    case "evenMoney":
+    case "hit":
+    case "stand":
+    case "double":
+    case "split":
+    case "surrender":
+      return round !== null && round.opensAt !== null && now < round.opensAt;
+    default:
+      return false;
+  }
+}
+
 export function reduce(
   state: TableState,
   intent: TableIntent,
   now: number,
 ): ReduceResult {
-  const reason = rejection(state, intent);
+  const reason = isBeforeOpening(state, intent, now)
+    ? "wrongPhase"
+    : rejection(state, intent);
   if (reason !== null) {
     return { kind: "rejected", reason };
   }

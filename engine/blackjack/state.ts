@@ -114,6 +114,13 @@ export type Round = {
   readonly insurance: ReadonlyArray<InsuranceOffer>;
   /** Seats whose player left mid-round. Their hands settle to the wallet. */
   readonly departedSeats: ReadonlyArray<SeatNumber>;
+  /** Cards the last round left on the felt, which clear before the deal. */
+  readonly clearedCards: number;
+  /**
+   * When the deal has landed and the round's hands and offers can be acted
+   * on. Null until the round's first window.
+   */
+  readonly opensAt: number | null;
 };
 
 /**

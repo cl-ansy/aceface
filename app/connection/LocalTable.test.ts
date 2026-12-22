@@ -78,6 +78,15 @@ type OpenTable = {
 
 const flushMicrotasks = () => Promise.resolve();
 
+/** Longer than any deal to one seat takes to land. */
+const DEAL_LANDED_MS = 10_000;
+
+/** Waits out an action's delivery, then the deal it may have started. */
+async function flushDeal(): Promise<void> {
+  await flushMicrotasks();
+  vi.advanceTimersByTime(DEAL_LANDED_MS);
+}
+
 /** Puts `top` first, then the rest of the cards in the order given. */
 function stackedShuffle(top: Hand): (cards: Hand) => Hand {
   return (cards) => {
@@ -132,7 +141,7 @@ async function playRound(
   const bet: PlayerAction = { type: "bet", amountCents: BET_CENTS };
   for (const action of [bet, ...actions]) {
     table.send(action);
-    await flushMicrotasks();
+    await flushDeal();
   }
 }
 
@@ -184,7 +193,7 @@ async function goBroke(): Promise<OpenTable> {
     { type: "stand" },
   ] as const) {
     opened.table.send(action);
-    await flushMicrotasks();
+    await flushDeal();
   }
   return opened;
 }
@@ -270,9 +279,20 @@ describe("createLocalTable", () => {
     expect(holeCards).toEqual([HIDDEN_CARD]);
   });
 
-  it("plays a turn the player takes", async () => {
+  it("refuses a turn the player takes before the deal lands", async () => {
     const { table, listener } = await openTable();
     await betAndDeal(table);
+
+    table.send({ type: "stand" });
+    await flushMicrotasks();
+
+    expect(eventTypes(listener)).not.toContain("roundEnded");
+  });
+
+  it("plays a turn the player takes once the deal lands", async () => {
+    const { table, listener } = await openTable();
+    await betAndDeal(table);
+    vi.advanceTimersByTime(DEAL_LANDED_MS);
 
     table.send({ type: "stand" });
     await flushMicrotasks();

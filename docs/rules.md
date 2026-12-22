@@ -186,6 +186,7 @@ Each window has a timer, and a timer that runs out picks the action that never c
 - **Betting window.** It opens when a seated player places the first bet of the round and runs for `bettingWindowMs`. It closes early once every seated player has bet or sat out. If nobody bets, nothing is dealt and the table waits.
 - **Insurance window.** On an ace up card, one window opens for every seat at once, matching the rule that all insurance is placed before the hole card goes into the reader ([NJ 2.9(b)][nj-2.9]; [PA 633a.8(b)][pa-8]; [MA 9(b)][ma]). Each seat with a blackjack is offered even money, and each other seat is offered insurance. A seat that can't cover half its bet isn't offered insurance. The window closes once every offered seat has answered, or after `insuranceWindowMs`, and a seat that hasn't answered declines.
 - **Turns.** Each hand gets `turnTimeoutMs` for its next decision, reset after every card. When it runs out the hand stands.
+- **The deal comes first.** The reducer deals every card at once, but a player watches them land, so nobody can act on a round, and neither the insurance window nor a turn starts counting, until the deal has had time to land. That time is the round's `opensAt`. It allows for the last bet going out, the last round's cards clearing, each card dealt, and the peek when it comes straight after the deal (`engine/blackjack/opening.ts`), and a test in the app fails when the scene takes longer for an ordinary deal. It doesn't cover a shoe event mid-deal, a seat released as bets lock, a seat's bets and withdrawals still playing one after another, a bet placed or taken back through the rack for change, or bets queued behind the last result, which can still run a little late. A player can still leave before then. Cards dealt later, by a hit, a double or a split, get no allowance, and neither does the peek after an insurance window, since each is over in a second or two **(house decision)**.
 - A timer only counts for the window or turn it was started for. An expiry that arrives after its window has closed changes nothing. The host's timers race the players' intents, so the reducer ignores a stale one instead of applying it to the next window. Each deadline carries the id of the event that opened it, and an expiry with any other id is ignored.
 - The timers keep one slow player from holding up the others. The local table only ever seats one player, so it runs none, and a turn there waits for the player **(house decision)**.
 
@@ -230,7 +231,7 @@ A marker is the house's loan to a player who's run out, so going broke never end
 
 An intent the reducer can't apply is refused with a reason and changes nothing **(house decision)**. The reasons, in `engine/blackjack/intents.ts`:
 
-- `wrongPhase`: the action isn't open now, such as a bet after the lock or a hit during insurance.
+- `wrongPhase`: the action isn't open now, such as a bet after the lock, a hit during insurance, or any action on a round before its `opensAt`.
 - `notYourTurn`: another hand is acting.
 - `notSeated` and `seatTaken`.
 - `notAllowed`: the table's rules forbid it, such as surrender after a hit, doubling on 18 under `nineToEleven`, a fourth split hand when the table allows three, or withdrawing a bet that wasn't placed.
@@ -353,7 +354,7 @@ Scenarios live in `docs/scenarios/`, one JSON file each. A zod schema in `engine
 
 ### Intents
 
-The scenario runner plays the host: it supplies a `join`'s balance, fills in a `timerExpired`'s deadline id, and turns a `shuffle`'s `top` into the reducer's `order`. The reducer's own intents are in `engine/blackjack/intents.ts`.
+The scenario runner sends each intent once the round's `opensAt` has passed, so a scenario never waits for a deal, and it can't show an action refused for coming too early. It plays the host: it supplies a `join`'s balance, fills in a `timerExpired`'s deadline id, and turns a `shuffle`'s `top` into the reducer's `order`. The reducer's own intents are in `engine/blackjack/intents.ts`.
 
 - `{ seat, type: "join", balanceCents }` sits a player down.
 - `{ seat, type: "bet", amountCents }` places a bet, or replaces the seat's bet before the lock.

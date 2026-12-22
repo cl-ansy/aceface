@@ -8,6 +8,7 @@ import type { SeatNumber } from "./rules.ts";
 export function startRound(
   context: Context,
   bets: ReadonlyArray<{ seat: SeatNumber; betCents: number }>,
+  clearedCards: number,
 ): void {
   const { state } = context;
   state.round = {
@@ -26,6 +27,8 @@ export function startRound(
     })),
     insurance: [],
     departedSeats: [],
+    clearedCards,
+    opensAt: null,
   };
   state.phase = "dealing";
 }
