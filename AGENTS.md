@@ -16,6 +16,8 @@ The repo keeps no plan files. Build an issue with `/work <issue link>`, which pl
 pnpm install
 pnpm dev         # cf dev (Vite with the Cloudflare plugin)
 pnpm db:migrate:local  # migrations/ onto pnpm dev's D1 database; the README covers .dev.vars
+pnpm db:migrate:preview     # the preview database: Workers Builds and the owner run it, never an agent
+pnpm db:migrate:production  # production's, the same
 pnpm build       # cf build, output in .cloudflare/output/
 pnpm preview     # cf build, then vite preview
 pnpm typecheck   # cf workers types, then tsc -b over the per-folder tsconfigs

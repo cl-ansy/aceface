@@ -10,6 +10,8 @@
     "deploy": "cf deploy",
     "preview": "cf build && vite preview",
     "db:migrate:local": "cf d1 migrations apply $(node -p \"require('./cloudflare.resources.ts').PRODUCTION_DB.id\") --local",
+    "db:migrate:preview": "cf d1 migrations apply $(node -p \"require('./cloudflare.resources.ts').PREVIEW_DB.id\")",
+    "db:migrate:production": "cf d1 migrations apply $(node -p \"require('./cloudflare.resources.ts').PRODUCTION_DB.id\")",
     "typecheck": "cf workers types && tsc -b",
     "lint": "cf workers types && oxlint .",
     "format": "prettier . --write",

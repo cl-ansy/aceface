@@ -50,8 +50,8 @@ Migrations are numbered SQL files in `migrations/`. They run before the new code
 
 1. **You:** let Workers Builds write to D1. The token it creates can't. In the dashboard, My Profile, API Tokens, edit the token the build uses (named under Workers & Pages, `aceface`, Settings, Build, API token) and add Account, D1, Edit.
 2. **You:** the first time, apply the migrations by hand, to the preview database before the first preview build and to production right before the merge.
-   - `! pnpm exec cf d1 migrations apply <PREVIEW_DB id>`
-   - `! pnpm exec cf d1 migrations apply <PRODUCTION_DB id>`
+   - `! pnpm db:migrate:preview`
+   - `! pnpm db:migrate:production`
 3. **You:** right before the merge, put the migration step in the deploy and preview commands, as listed under Deploys. A branch without `migrations/` needs `main` merged into it before its next preview.
 
 ## Deploys
@@ -63,10 +63,10 @@ The build settings live in the Cloudflare dashboard (Workers & Pages, `aceface`,
 - Git repository: `cl-ansy/aceface`
 - Production branch: `main`, with preview builds on for other branches
 - Build command: `pnpm run verify`
-- Deploy command: `pnpm exec cf d1 migrations apply <PRODUCTION_DB id> && pnpm exec cf deploy`
-- Preview command: `pnpm exec cf d1 migrations apply <PREVIEW_DB id> && pnpm exec cf previews deploy`
+- Deploy command: `pnpm db:migrate:production && pnpm exec cf deploy`
+- Preview command: `pnpm db:migrate:preview && pnpm exec cf previews deploy`
 
-The defaults are Wrangler's, so all three commands need setting. Each `cf` command builds the project itself, so the build command only runs checks, and a failing `verify` stops the deploy. Builds reads the Node version from `.nvmrc` and pnpm from `packageManager`.
+The defaults are Wrangler's, so all three commands need setting. The migrations apply only what's new in `migrations/`, to the database whose id is in `cloudflare.resources.ts`, and one that fails stops the deploy. Each `cf` command builds the project itself, so the build command only runs checks, and a failing `verify` stops the deploy. Builds reads the Node version from `.nvmrc` and pnpm from `packageManager`.
 
 CI (`.github/workflows/ci.yml`) runs `pnpm run verify` and `pnpm run build` on every PR and push to `main`. Branch protection on `main` requires it to pass.
 
