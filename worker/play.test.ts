@@ -705,6 +705,25 @@ describe("a D1 that doesn't answer", () => {
     expect(events.map(({ type }) => type)).toContain("handStood");
   });
 
+  test("doesn't hold up the release of idle seats", async () => {
+    const three = await seated(3);
+    const five = await seated(5);
+    const releaseAt = (await stored()).state.nextDeadline?.at;
+    await leave(three.player, 3);
+
+    // Its retries come first, further and further apart.
+    while ((await stored()).state.nextDeadline !== null) {
+      await runNextAlarm();
+    }
+
+    expect(Date.now()).toBe(releaseAt);
+    await five.player.until("seatReleased");
+    release?.();
+    await outboxSent();
+    expect(await wallet(three.guest)).toEqual(FULL_WALLET);
+    expect(await wallet(five.guest)).toEqual(FULL_WALLET);
+  });
+
   test("leaves the retry stored while the table waits", async () => {
     const { player } = await seated(3);
     await leave(player, 3);
@@ -738,18 +757,58 @@ describe("a player who misses three bets", () => {
   });
 });
 
+/** Seats 3 and 5, released by the table's own alarm. */
+async function idleSeatsReleased() {
+  const three = await seated(3);
+  const five = await seated(5);
+  await runNextAlarm();
+  await Promise.all([
+    three.player.until("seatReleased"),
+    five.player.until("seatReleased"),
+  ]);
+  await outboxSent();
+  return { three, five };
+}
+
 describe("a table where nobody bets", () => {
   test("pays every player it releases", async () => {
-    const three = await seated(3);
-    const five = await seated(5);
-
-    await runNextAlarm();
-    await three.player.until("seatReleased");
-    await outboxSent();
+    const { three, five } = await idleSeatsReleased();
 
     expect(await wallet(three.guest)).toEqual(FULL_WALLET);
     expect(await wallet(five.guest)).toEqual(FULL_WALLET);
-    expect((await stored()).sittings).toEqual([]);
+  });
+
+  test("keeps nothing of theirs", async () => {
+    const { three, five } = await idleSeatsReleased();
+
+    const { state, sittings, outbox } = await stored();
+    expect({ seats: state.seats, sittings, outbox }).toEqual({
+      seats: {},
+      sittings: [],
+      outbox: [],
+    });
+    for (const { guest } of [three, five]) {
+      expect(await markerAt(env.DB, guest.id, "a")).toMatchObject({
+        sitting: null,
+      });
+    }
+    expect(await alarmTime()).toBeNull();
+  });
+
+  test("lets them all sit again", async () => {
+    const { three, five } = await idleSeatsReleased();
+
+    three.player.sit(3);
+    await three.player.until("seatJoined");
+    five.player.sit(5);
+    await vi.waitFor(async () => {
+      expect((await stored()).sittings).toHaveLength(2);
+    });
+
+    expect((await stored()).state.seats).toMatchObject({
+      3: { balanceCents: STARTING_GRANT_CENTS },
+      5: { balanceCents: STARTING_GRANT_CENTS },
+    });
   });
 });
 
