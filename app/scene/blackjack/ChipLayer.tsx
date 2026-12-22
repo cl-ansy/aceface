@@ -34,6 +34,7 @@ export default function ChipLayer({ ref }: { ref: Ref<ChipLayerInstances> }) {
     // As with the cards: the bounds three computes once would be wrong as
     // soon as a chip moves.
     created.mesh.frustumCulled = false;
+    created.mesh.castShadow = true;
     return {
       chips: created,
       shadows: createFeltShadows(chipShadow, CHIP_CAPACITY),
