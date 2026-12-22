@@ -1,24 +1,23 @@
 import type {
-  TableEvent,
   PlayerAction,
+  Shuffle,
   TableIntent,
   SeatNumber,
   TableRules,
   Hand,
-  TableState,
 } from "@aceface/engine/blackjack";
 import {
+  answerShuffles,
+  applyIntent,
   canTakeMarker,
   MARKER_CENTS,
-  reduce,
   createTableRules,
   createTable,
   redactEvent,
   viewFor,
 } from "@aceface/engine/blackjack";
-import { shuffleCards } from "@aceface/engine";
+import { createRandomInt, shuffleCards } from "@aceface/engine";
 
-import { createRandomInt } from "@/connection/randomInt";
 import type {
   DebtListener,
   TableConnection,
@@ -32,7 +31,7 @@ export const STARTING_BALANCE_CENTS = 100_000;
 export type LocalTableOptions = {
   readonly rules?: Partial<TableRules>;
   readonly now?: () => number;
-  readonly shuffle?: (cards: Hand) => Hand;
+  readonly shuffle?: Shuffle;
 };
 
 // Bound to `crypto`: Chromium throws "Illegal invocation" on an unbound
@@ -43,14 +42,6 @@ const cryptoRandomInt = createRandomInt((array) =>
 
 function cryptoShuffle(cards: Hand): Hand {
   return shuffleCards(cards, cryptoRandomInt);
-}
-
-function hostApply(state: TableState, intent: TableIntent, now: number) {
-  const result = reduce(state, intent, now);
-  if (result.kind === "rejected") {
-    throw new Error(`The host's ${intent.type} was refused: ${result.reason}`);
-  }
-  return result;
 }
 
 /**
@@ -66,24 +57,25 @@ export function createLocalTable({
   now = Date.now,
   shuffle = cryptoShuffle,
 }: LocalTableOptions = {}): TableConnection {
-  let state = createTable(createTableRules(rules));
+  const opened = answerShuffles(
+    createTable(createTableRules(rules)),
+    now(),
+    shuffle,
+  );
+  const joined = applyIntent(
+    opened.state,
+    { type: "join", seat: LOCAL_SEAT, balanceCents: STARTING_BALANCE_CENTS },
+    now(),
+    shuffle,
+  );
+  if (joined.kind === "rejected") {
+    throw new Error(`The host's join was refused: ${joined.reason}`);
+  }
+  let { state } = joined;
   let isClosed = false;
   let debtCents = 0;
   const listeners = new Set<TableListener>();
   const debtListeners = new Set<DebtListener>();
-
-  /** Answers every shuffle the reducer asks for. */
-  function settleShuffles(events: Array<TableEvent>): void {
-    while (state.pendingShuffle !== null) {
-      const result = hostApply(
-        state,
-        { type: "shuffle", order: shuffle(state.pendingShuffle) },
-        now(),
-      );
-      state = result.state;
-      events.push(...result.events);
-    }
-  }
 
   function broadcast(message: TableMessage): void {
     for (const listener of listeners) {
@@ -96,17 +88,15 @@ export function createLocalTable({
     if (isClosed) {
       return false;
     }
-    const result = reduce(state, intent, now());
+    const result = applyIntent(state, intent, now(), shuffle);
     if (result.kind === "rejected" || result.state === state) {
       return false;
     }
     state = result.state;
-    const events = [...result.events];
-    settleShuffles(events);
     broadcast({
       kind: "update",
       view: viewFor(state, LOCAL_SEAT),
-      events: events.map(redactEvent),
+      events: result.events.map(redactEvent),
     });
     return true;
   }
@@ -123,13 +113,6 @@ export function createLocalTable({
       listener(debtCents);
     }
   }
-
-  settleShuffles([]);
-  state = hostApply(
-    state,
-    { type: "join", seat: LOCAL_SEAT, balanceCents: STARTING_BALANCE_CENTS },
-    now(),
-  ).state;
 
   return {
     send(action: PlayerAction) {

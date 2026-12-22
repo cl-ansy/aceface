@@ -1,19 +1,27 @@
+import { z } from "zod";
+
 import type { SeatNumber } from "./rules.ts";
 import type { Hand } from "./state.ts";
 
-/** What a seated player sends. The host adds the seat. */
-export type PlayerAction =
-  | { readonly type: "bet"; readonly amountCents: number }
-  | { readonly type: "withdrawBet" }
-  | { readonly type: "sitOut" }
-  | { readonly type: "leave" }
-  | { readonly type: "insurance"; readonly take: boolean }
-  | { readonly type: "evenMoney"; readonly take: boolean }
-  | { readonly type: "hit" }
-  | { readonly type: "stand" }
-  | { readonly type: "double" }
-  | { readonly type: "split" }
-  | { readonly type: "surrender" };
+/**
+ * What a seated player sends. The host adds the seat. PlayerAction comes from
+ * this schema, so an action the reducer knows is one a client can send.
+ */
+export const playerActionSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("bet"), amountCents: z.number().int() }).strict(),
+  z.object({ type: z.literal("withdrawBet") }).strict(),
+  z.object({ type: z.literal("sitOut") }).strict(),
+  z.object({ type: z.literal("leave") }).strict(),
+  z.object({ type: z.literal("insurance"), take: z.boolean() }).strict(),
+  z.object({ type: z.literal("evenMoney"), take: z.boolean() }).strict(),
+  z.object({ type: z.literal("hit") }).strict(),
+  z.object({ type: z.literal("stand") }).strict(),
+  z.object({ type: z.literal("double") }).strict(),
+  z.object({ type: z.literal("split") }).strict(),
+  z.object({ type: z.literal("surrender") }).strict(),
+]);
+
+export type PlayerAction = Readonly<z.infer<typeof playerActionSchema>>;
 
 export type PlayerActionType = PlayerAction["type"];
 
