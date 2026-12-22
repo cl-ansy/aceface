@@ -21,17 +21,17 @@ const SIGN_IN_PATH = "/sign-in/email-otp";
 const REQUEST_ADD_EMAIL_PATH = "/email-otp/request-email-change";
 const ADD_EMAIL_PATH = "/email-otp/change-email";
 
-/** Every path that can send an email, for Turnstile to cover. */
-export const EMAIL_SENDING_PATHS = [
+/**
+ * Every path that can send an email, and the one where a stranger's wrong
+ * guesses use up a player's code.
+ */
+export const TURNSTILE_EMAIL_PATHS = [
   REQUEST_SIGN_IN_PATH,
   REQUEST_ADD_EMAIL_PATH,
+  SIGN_IN_PATH,
 ];
 
-export const EMAIL_CODE_PATHS = [
-  ...EMAIL_SENDING_PATHS,
-  SIGN_IN_PATH,
-  ADD_EMAIL_PATH,
-];
+export const EMAIL_CODE_PATHS = [...TURNSTILE_EMAIL_PATHS, ADD_EMAIL_PATH];
 
 /** The plugin's other paths, which nothing here uses. */
 export const UNUSED_EMAIL_PATHS = [
@@ -65,6 +65,12 @@ const CODE_FAILURES: ReadonlySet<unknown> = new Set([
   "TOO_MANY_ATTEMPTS",
 ]);
 
+/** From the plugin and from D1. */
+const EMAIL_IN_USE_MESSAGES = [
+  "Email already in use",
+  "UNIQUE constraint failed: user.email",
+];
+
 /**
  * Better Auth's email code plugin, and one of ours around it. On its own the
  * plugin answers a failed send with success, limits emails in each isolate's
@@ -75,23 +81,33 @@ export function emailCodes(env: Env) {
   // code can never go out with another request's email.
   const codes = new WeakMap<Request, string>();
 
+  const plugin = emailOTP({
+    otpLength: CODE_LENGTH,
+    expiresIn: CODE_MINUTES * 60,
+    allowedAttempts: CODE_ATTEMPTS,
+    // A new player starts as a guest, and signing in with a new email would
+    // leave that guest's wallet behind.
+    disableSignUp: true,
+    changeEmail: { enabled: true },
+    // Six digits under a plain hash fall to a million guesses.
+    storeOTP: { hash: (code) => makeSignature(code, env.BETTER_AUTH_SECRET) },
+    async sendVerificationOTP({ otp }, ctx) {
+      if (ctx?.request !== undefined) {
+        codes.set(ctx.request, otp);
+      }
+    },
+  });
+
   return [
-    emailOTP({
-      otpLength: CODE_LENGTH,
-      expiresIn: CODE_MINUTES * 60,
-      allowedAttempts: CODE_ATTEMPTS,
-      // A new player starts as a guest, and signing in with a new email would
-      // leave that guest's wallet behind.
-      disableSignUp: true,
-      changeEmail: { enabled: true },
-      // Six digits under a plain hash fall to a million guesses.
-      storeOTP: { hash: (code) => makeSignature(code, env.BETTER_AUTH_SECRET) },
-      async sendVerificationOTP({ otp }, ctx) {
-        if (ctx?.request !== undefined) {
-          codes.set(ctx.request, otp);
-        }
+    {
+      ...plugin,
+      endpoints: {
+        ...plugin.endpoints,
+        changeEmailEmailOTP: withEmailInUse(
+          plugin.endpoints.changeEmailEmailOTP,
+        ),
       },
-    }),
+    },
     {
       id: "email-codes",
       hooks: {
@@ -212,6 +228,34 @@ export function emailCodes(env: Env) {
       },
     } satisfies BetterAuthPlugin,
   ];
+}
+
+/**
+ * One answer for an email someone else added first, whether the plugin's own
+ * check finds it or the database's unique index does. Both come after a right
+ * code, so only the inbox's owner sees it.
+ */
+function withEmailInUse<Endpoint extends (ctx: never) => Promise<object>>(
+  endpoint: Endpoint,
+): Endpoint {
+  return new Proxy(endpoint, {
+    async apply(target, _self, [ctx]: [never]) {
+      try {
+        return await target(ctx);
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          EMAIL_IN_USE_MESSAGES.some((text) => error.message.includes(text))
+        ) {
+          throw APIError.from("CONFLICT", {
+            code: "EMAIL_IN_USE",
+            message: "Another account already has this email",
+          });
+        }
+        throw error;
+      }
+    },
+  });
 }
 
 type HookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];

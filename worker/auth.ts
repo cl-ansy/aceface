@@ -2,14 +2,18 @@ import { betterAuth } from "better-auth";
 import { anonymous, captcha } from "better-auth/plugins";
 
 import {
-  EMAIL_SENDING_PATHS,
   emailCodes,
+  TURNSTILE_EMAIL_PATHS,
   UNUSED_EMAIL_PATHS,
 } from "./emailCodes.ts";
 
 const SESSION_CACHE_SECONDS = 5 * 60;
 // A guest's cookie is the only key to their wallet. Browsers stop at 400 days.
 const SESSION_SECONDS = 365 * 24 * 60 * 60;
+
+// One customer can hold a whole /48, so counting each /64 in it would give them
+// 65,536 times every limit on an IP.
+const IPV6_SUBNET = 48;
 
 /**
  * Starts Better Auth's setup at once, so call it only to use it. A request that
@@ -46,7 +50,10 @@ export function createAuth(env: Env, origin: string) {
     // counts per isolate, so Turnstile is what holds back mass sign-ins.
     rateLimit: { enabled: true },
     advanced: {
-      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
+      ipAddress: {
+        ipAddressHeaders: ["cf-connecting-ip"],
+        ipv6Subnet: IPV6_SUBNET,
+      },
       // Better Auth skips the check under test unless it's set.
       disableOriginCheck: false,
     },
@@ -56,7 +63,7 @@ export function createAuth(env: Env, origin: string) {
       captcha({
         provider: "cloudflare-turnstile",
         secretKey: env.TURNSTILE_SECRET_KEY,
-        endpoints: ["/sign-in/anonymous", ...EMAIL_SENDING_PATHS],
+        endpoints: ["/sign-in/anonymous", ...TURNSTILE_EMAIL_PATHS],
       }),
       ...emailCodes(env),
     ],

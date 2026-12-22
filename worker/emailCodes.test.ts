@@ -5,10 +5,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   CODE_ATTEMPTS,
   EMAIL_CODE_PATHS,
-  EMAIL_SENDING_PATHS,
+  TURNSTILE_EMAIL_PATHS,
   UNUSED_EMAIL_PATHS,
 } from "./emailCodes.ts";
-import { MAX_PER_INBOX_HOUR } from "./emailLimits.ts";
+import { MAX_PER_INBOX_HOUR, MAX_PER_IP_DAY } from "./emailLimits.ts";
 import type { Wallet } from "./money.ts";
 import {
   cookiesFrom,
@@ -54,11 +54,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Each request comes from its own IP, so only limits that follow the account hold. */
+/** Each request comes from its own IP by default, so only limits that follow the account hold. */
 function post(
   path: string,
   body: unknown,
-  { cookie, token = "token" }: { cookie?: string; token?: string | null } = {},
+  {
+    cookie,
+    token = "token",
+    ip,
+  }: { cookie?: string; token?: string | null; ip?: string } = {},
 ): Promise<Response> {
   requestCount += 1;
   return exports.default.fetch(`${ORIGIN}/api/auth${path}`, {
@@ -66,7 +70,8 @@ function post(
     headers: {
       origin: ORIGIN,
       "content-type": "application/json",
-      "cf-connecting-ip": `10.0.${Math.floor(requestCount / 250)}.${requestCount % 250}`,
+      "cf-connecting-ip":
+        ip ?? `10.0.${Math.floor(requestCount / 250)}.${requestCount % 250}`,
       ...(cookie === undefined ? null : { cookie }),
       ...(token === null ? null : { "x-captcha-response": token }),
     },
@@ -120,6 +125,23 @@ async function guessWrong(email: string, times: number): Promise<void> {
   for (let count = 0; count < times; count += 1) {
     await guess(email, WRONG_CODE);
   }
+}
+
+/** A guest with a code for an email another player adds first. */
+async function outrunGuest(newEmail: string) {
+  const guest = await newGuest();
+  await post(REQUEST_ADD_EMAIL, { newEmail }, { cookie: guest.cookie });
+  const otp = lastCode();
+  await newAccount(newEmail);
+  return { cookie: guest.cookie, otp };
+}
+
+function requestFromIp(ip: string): Promise<Response> {
+  return post(
+    REQUEST_SIGN_IN,
+    { email: "ipv6@example.com", type: "sign-in" },
+    { ip },
+  );
 }
 
 async function ledgerSum(userId: string): Promise<Wallet | null> {
@@ -285,6 +307,38 @@ describe("an email that's already in use", () => {
     });
   });
 
+  describe("since a guest asked for it", () => {
+    test("is refused as in use once they give the right code", async () => {
+      const { cookie, otp } = await outrunGuest("outrun@example.com");
+
+      const response = await post(
+        ADD_EMAIL,
+        { newEmail: "outrun@example.com", otp },
+        { cookie },
+      );
+
+      expect(await answer(response)).toMatchObject({
+        status: 409,
+        body: { code: "EMAIL_IN_USE" },
+      });
+    });
+
+    test("isn't given away by a wrong code", async () => {
+      const { cookie } = await outrunGuest("secret@example.com");
+
+      const response = await post(
+        ADD_EMAIL,
+        { newEmail: "secret@example.com", otp: WRONG_CODE },
+        { cookie },
+      );
+
+      expect(await answer(response)).toMatchObject({
+        status: 400,
+        body: { code: "INVALID_OTP" },
+      });
+    });
+  });
+
   test("goes to one of two guests who confirm it together", async () => {
     vi.spyOn(console, "error").mockReturnValue();
     const guests = [await newGuest(), await newGuest()];
@@ -304,6 +358,11 @@ describe("an email that's already in use", () => {
       ),
     );
 
+    const refused = responses.find(({ ok }) => !ok);
+    expect(refused && (await answer(refused))).toMatchObject({
+      status: 409,
+      body: { code: "EMAIL_IN_USE" },
+    });
     const loser = guests[responses.findIndex(({ ok }) => !ok)];
     expect(responses.filter(({ ok }) => ok)).toHaveLength(1);
     expect(await me(loser?.cookie ?? "")).toEqual({
@@ -450,6 +509,45 @@ describe("a code", () => {
     expect(response.status).toBe(400);
   });
 
+  test("is compared with no more wrong guesses than its limit when they arrive together", async () => {
+    await newAccount("parallel@example.com");
+    await requestSignIn("parallel@example.com");
+    const sign = vi.spyOn(crypto.subtle, "sign");
+
+    for (let batch = 0; batch <= CODE_ATTEMPTS; batch += 1) {
+      await Promise.all(
+        Array.from({ length: 5 }, () =>
+          guess("parallel@example.com", WRONG_CODE),
+        ),
+      );
+    }
+
+    // A guess is hashed only to compare it with the stored code.
+    const compared = sign.mock.calls.filter(
+      ([, , data]) => new TextDecoder().decode(data) === WRONG_CODE,
+    );
+    expect(compared).toHaveLength(CODE_ATTEMPTS);
+    const response = await guess("parallel@example.com", lastCode());
+    expect(response.status).toBe(400);
+  });
+
+  test("isn't used up by guesses without a Turnstile token", async () => {
+    await newAccount("tokenless@example.com");
+    await requestSignIn("tokenless@example.com");
+    for (let count = 0; count < CODE_ATTEMPTS; count += 1) {
+      const refused = await post(
+        SIGN_IN,
+        { email: "tokenless@example.com", otp: WRONG_CODE },
+        { token: null },
+      );
+      expect(refused.status).toBe(400);
+    }
+
+    const response = await guess("tokenless@example.com", lastCode());
+
+    expect(response.status).toBe(200);
+  });
+
   test("dies at its limit when a guest is adding an email", async () => {
     const { cookie } = await newGuest();
     const newEmail = "claimed@example.com";
@@ -525,6 +623,36 @@ describe("requesting too many emails", () => {
       email: "last@example.com",
       otp: lastCode(),
     });
+
+    expect(response.status).toBe(200);
+  });
+});
+
+describe("an IPv6 network at its daily limit", () => {
+  beforeEach(async () => {
+    await requestFromIp("2001:db8:1:1::1");
+    await env.DB.prepare(
+      `WITH RECURSIVE sends (n) AS
+         (SELECT 2 UNION ALL SELECT n + 1 FROM sends WHERE n < ?1)
+       INSERT INTO email_sends (inbox, ip, sent_at)
+       SELECT 'player' || n || '@example.com', ip, sent_at
+       FROM sends, (SELECT ip, sent_at FROM email_sends)`,
+    )
+      .bind(MAX_PER_IP_DAY)
+      .run();
+  });
+
+  test("gets no more from another /64 in its /48", async () => {
+    const response = await requestFromIp("2001:db8:1:2::1");
+
+    expect(await answer(response)).toMatchObject({
+      status: 429,
+      body: { code: "TOO_MANY_EMAILS" },
+    });
+  });
+
+  test("doesn't stop another /48", async () => {
+    const response = await requestFromIp("2001:db8:2:1::1");
 
     expect(response.status).toBe(200);
   });
@@ -606,7 +734,7 @@ test.each(["not-an-email", "a@b", `${"a".repeat(250)}@example.com`, 7, null])(
   },
 );
 
-describe.each(EMAIL_SENDING_PATHS)("Turnstile on %s", (path) => {
+describe.each(TURNSTILE_EMAIL_PATHS)("Turnstile on %s", (path) => {
   const body = {
     email: "bot@example.com",
     newEmail: "bot@example.com",

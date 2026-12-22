@@ -42,7 +42,7 @@ A guest keeps their account by adding an email to it, and signs in to it on anot
 | `POST /email-otp/send-verification-otp` | `{"email": "...", "type": "sign-in"}`  | Emails a code to sign in                                             |
 | `POST /sign-in/email-otp`               | `{"email": "...", "otp": "123456"}`    | Signs in to the account with the email. A guest's wallet stays apart |
 
-The two that send an email need a Turnstile token in `x-captcha-response`. They answer the same whether or not an account has the email, and the email itself says what to do: a guest adding an email that's taken is told to sign in, and someone signing in with an unknown one is told to add it to their guest account. Signing in never makes an account.
+Each but `change-email` needs a Turnstile token in `x-captcha-response`, a new one for each request. The two that send an email answer the same whether or not an account has the email, and the email itself says what to do: a guest adding an email that's taken is told to sign in, and someone signing in with an unknown one is told to add it to their guest account. Signing in never makes an account.
 
 ```sh
 curl -b jar -c jar -X POST localhost:5173/api/auth/email-otp/request-email-change -H 'Origin: http://localhost:5173' -H 'x-captcha-response: XXXX.DUMMY.TOKEN.XXXX' -H 'Content-Type: application/json' -d '{"newEmail":"ada@example.com"}'
@@ -56,10 +56,11 @@ An error's body has a `code`:
 | 400    | `INVALID_EMAIL`     | It isn't an email                                                           |
 | 400    | `INVALID_OTP`       | The code is wrong, used, over 5 minutes old, or was guessed wrong 3 times   |
 | 403    | `EMAIL_ALREADY_SET` | The account already has an email, which can't be changed yet                |
+| 409    | `EMAIL_IN_USE`      | The code is right, but another account added the email after it was sent    |
 | 429    | `TOO_MANY_EMAILS`   | Over 5 emails an hour or 10 a day to one inbox, or 20 a day from one IP     |
 | 503    | `EMAIL_NOT_SENT`    | The Email Service refused it, or everyone together reached 500 emails a day |
 
-The limits are in `worker/emailLimits.ts`. Better Auth also allows each of these routes 3 requests a minute from one IP, and its 429 has a `message` and no `code`.
+The limits are in `worker/emailLimits.ts`. An IPv6 address counts as its /48. Someone who solves Turnstile each time can still use up an inbox's daily codes, or a code's three guesses, and keep its owner from signing in on a new device. That's accepted: devices already signed in stay so. Better Auth also allows each of these routes 3 requests a minute from one IP, and its 429 has a `message` and no `code`.
 
 ## Accounts and databases
 
