@@ -4,10 +4,10 @@ import type { SeatNumber, TableRules } from "./rules.ts";
 
 export type Hand = ReadonlyArray<CardName>;
 
-export type TimerName = "betting" | "insurance" | "turn";
+export type TimerName = "idle" | "betting" | "insurance" | "turn";
 
 export type Deadline = {
-  /** The seq of the event that opened the window. */
+  /** The seq of the event that started it. */
   readonly id: number;
   readonly timer: TimerName;
   readonly at: number;
