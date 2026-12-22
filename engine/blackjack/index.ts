@@ -34,16 +34,17 @@ export {
   chartSpot,
   NO_STRATEGY_STATS,
   strategyChart,
-  UP_CARD_VALUES,
 } from "./strategy.ts";
 export type {
-  ChartHand,
+  ChartCell,
   ChartRow,
   ChartSpot,
   PlayMove,
   StrategyStats,
   StrategyTable,
 } from "./strategy.ts";
+export { UP_CARD_VALUES } from "./strategyCharts.ts";
+export type { ChartHand } from "./strategyCharts.ts";
 export {
   addSeatRound,
   addTableRound,

@@ -1,9 +1,10 @@
-import { Fragment, useMemo } from "react";
+import { Fragment } from "react";
 import { useAtom, useAtomValue } from "jotai";
 import { LuChevronDown, LuChevronUp, LuX } from "react-icons/lu";
 
 import { strategyChart, UP_CARD_VALUES } from "@aceface/engine/blackjack";
 import type {
+  ChartCell,
   ChartHand,
   ChartSpot,
   PlayMove,
@@ -19,10 +20,10 @@ import {
 } from "@/scene/blackjack/actions/actionSlots";
 import {
   cardLabel,
-  cheatSheetRows,
+  cellCode,
   isSpot,
-} from "@/scene/blackjack/cheatSheetRows";
-import type { SheetCell } from "@/scene/blackjack/cheatSheetRows";
+  rowLabel,
+} from "@/scene/blackjack/cheatSheetText";
 import { tableViewAtom } from "@/state/blackjackAtoms";
 import { chartSpotAtom, strategyPanelAtom } from "@/state/strategyAtoms";
 
@@ -40,7 +41,7 @@ const MOVE_STYLES: Readonly<Record<PlayMove, string>> = {
   surrender: "bg-action-surrender text-action-surrender-text",
 };
 
-function spokenCell({ move, otherwise }: SheetCell): string {
+function spokenCell({ move, otherwise }: ChartCell): string {
   const label = PLAY_ACTION_LABELS[move];
   return otherwise === null
     ? label
@@ -52,7 +53,7 @@ function scrollToCell(cell: HTMLTableCellElement | null) {
   cell?.scrollIntoView({ block: "nearest" });
 }
 
-function Cell({ cell, isYours }: { cell: SheetCell; isYours: boolean }) {
+function Cell({ cell, isYours }: { cell: ChartCell; isYours: boolean }) {
   return (
     <td
       ref={isYours ? scrollToCell : undefined}
@@ -65,14 +66,14 @@ function Cell({ cell, isYours }: { cell: SheetCell; isYours: boolean }) {
           outline-3`,
       )}
     >
-      <span aria-hidden>{cell.code}</span>
+      <span aria-hidden>{cellCode(cell)}</span>
       <span className="sr-only">{spokenCell(cell)}</span>
     </td>
   );
 }
 
 function Chart({ rules, spot }: { rules: TableRules; spot: ChartSpot | null }) {
-  const rows = useMemo(() => cheatSheetRows(strategyChart(rules)), [rules]);
+  const rows = strategyChart(rules);
   return (
     <table
       className="w-full table-fixed border-separate border-spacing-px text-xs"
@@ -106,9 +107,9 @@ function Chart({ rules, spot }: { rules: TableRules; spot: ChartSpot | null }) {
           {rows
             .filter((row) => row.kind === kind)
             .map((row) => (
-              <tr key={row.label}>
+              <tr key={rowLabel(row)}>
                 <th scope="row" className="text-left font-bold">
-                  {row.label}
+                  {rowLabel(row)}
                 </th>
                 {row.cells.map((cell, index) => (
                   <Cell

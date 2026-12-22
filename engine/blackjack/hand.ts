@@ -50,18 +50,11 @@ export function isTenValue(card: CardName): boolean {
   return cardValue(card) === TEN_VALUE;
 }
 
-/** `hardTotal` counts every ace as 1. */
-export function valueFromHardTotal(
-  hardTotal: number,
-  hasAce: boolean,
-): HandValue {
-  const soft = hasAce && hardTotal + ACE_HIGH_BONUS <= BLACKJACK_TOTAL;
-  return { total: soft ? hardTotal + ACE_HIGH_BONUS : hardTotal, soft };
-}
-
 export function handValue(cards: ReadonlyArray<CardName>): HandValue {
   const hardTotal = cards.reduce((sum, card) => sum + cardValue(card), 0);
-  return valueFromHardTotal(hardTotal, cards.some(isAce));
+  const soft =
+    cards.some(isAce) && hardTotal + ACE_HIGH_BONUS <= BLACKJACK_TOTAL;
+  return { total: soft ? hardTotal + ACE_HIGH_BONUS : hardTotal, soft };
 }
 
 export function isTwoCardTwentyOne(cards: ReadonlyArray<CardName>): boolean {

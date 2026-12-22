@@ -286,12 +286,11 @@ The calculator is a lookup table in the page's own script, so the numbers are re
 
 ### Basic strategy
 
-`engine/blackjack/strategy.ts` works out the best play for a table's rules, for the hints and the cheat sheet. It's a hand's total against the up card, as a printed chart has it, so 8-7 plays as any other hard 15 and a hand of three cards or more reads the same row.
+`engine/blackjack/strategyCharts.ts` holds Wizard of Odds' published charts for [1 deck][woo-1-deck], [2 decks][woo-2-decks] and [4 to 8 decks][woo-4-decks], one each for a dealer who stands or hits on soft 17. `strategy.ts` looks a hand up in the table's chart for the highlight, the cheat sheet and the stat.
 
-- Each cell ranks every move by its expected value, and the pick is the first one legal at the time. A double you can't afford, or can't make on three cards, falls through to a hit or a stand. A pair that can't split plays as its total.
-- The odds are for a full shoe of the table's deck count with the hand and the up card taken out, given that the dealer has no blackjack (section 6). A card drawn later isn't taken out for the draws after it, since exact odds take too long to work out in a browser.
-- Checked against Wizard of Odds' charts ([1 deck][woo-1-deck], [2 decks][woo-2-decks], [4 to 8 decks][woo-4-decks]), with and without double after split, it matches every cell at 4 and 6 decks. It differs in a few close cells at 1, 2 and 8 decks, which `strategy.test.ts` lists. By these odds the two plays in each are within 0.7% of a bet, or 1.6% for the one that only differs without double after split.
-- An infinite deck would be simpler, but it hits soft 13 against a 5 and soft 15 against a 4 at the default table, where the 6-deck chart doubles both ([infinite deck][woo-infinite]).
+- Double after split picks between the two plays the charts give for some pairs. A double or a surrender that isn't allowed falls back to the play the chart gives in its place.
+- A pair that can't split plays as its total, as do fives and tens, which never split.
+- The charts don't cover the other table rules: limited doubling, the split limit, and resplitting or hitting split aces. A table with those plays the same chart, so a few close plays could be off.
 - Insurance and even money are always declined ("Never take insurance or 'even money'", [1 deck][woo-1-deck]).
 
 ### `TableRules`
@@ -514,7 +513,6 @@ All read on December 18, 2026, unless a line says otherwise.
 - Wizard of Odds, Surrender (updated August 3, 2026): https://wizardofodds.com/games/blackjack/surrender/
 - Wizard of Odds, House edge calculator (updated August 3, 2026): https://wizardofodds.com/games/blackjack/calculator/
 - Wizard of Odds, basic strategy charts for [1 deck][woo-1-deck], [2 decks][woo-2-decks] and [4 to 8 decks][woo-4-decks] (updated November 18, 2026), read on December 22, 2026
-- Wizard of Odds, Infinite deck expected values (updated August 3, 2026), read on December 22, 2026: https://wizardofodds.com/games/blackjack/appendix/1/
 
 [nj-2.1]: https://www.law.cornell.edu/regulations/new-jersey/N-J-A-C-13-69F-2-1
 [nj-2.2]: https://www.law.cornell.edu/regulations/new-jersey/N-J-A-C-13-69F-2-2
@@ -552,4 +550,3 @@ All read on December 18, 2026, unless a line says otherwise.
 [woo-1-deck]: https://wizardofodds.com/games/blackjack/strategy/1-deck/
 [woo-2-decks]: https://wizardofodds.com/games/blackjack/strategy/2-decks/
 [woo-4-decks]: https://wizardofodds.com/games/blackjack/strategy/4-decks/
-[woo-infinite]: https://wizardofodds.com/games/blackjack/appendix/1/
