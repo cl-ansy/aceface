@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { rulesPlacard, rulesSummary } from "@/scene/blackjack/rulesText";
 import { SHORTCUTS } from "@/scene/blackjack/shortcuts";
 import { statsSummary } from "@/scene/blackjack/statsText";
+import type { FactGroup } from "@/scene/blackjack/statsText";
 import {
   seatStatsAtom,
   tableStatsAtom,
@@ -21,14 +22,6 @@ import {
 import { RULES_TABS, rulesDialogAtom } from "@/state/rulesDialogAtom";
 
 const TAB_PANEL = "-mr-3 min-h-0 overflow-y-auto pr-3";
-
-type FactGroup = {
-  readonly title: string;
-  readonly rows: ReadonlyArray<{
-    readonly label: string;
-    readonly value: string;
-  }>;
-};
 
 function FactList({ groups }: { groups: ReadonlyArray<FactGroup> }) {
   return (
@@ -133,9 +126,11 @@ export default function RulesDialog() {
         }}
         onCloseAutoFocus={(event) => {
           // Radix gives focus back to the placard, whatever opened the dialog.
-          if (openerRef.current) {
+          // Leave it that when the opener is gone, as a chip is once its bet lands.
+          const opener = openerRef.current;
+          opener?.focus();
+          if (opener && document.activeElement === opener) {
             event.preventDefault();
-            openerRef.current.focus();
           }
         }}
         className="max-h-[85dvh] grid-rows-[minmax(0,1fr)]"

@@ -2,23 +2,24 @@ import type { SeatStats, TableStats } from "@aceface/engine/blackjack";
 
 import { CURRENCY_NAME, formatCredits, formatNet } from "@/lib/currency";
 
-export type StatsRow = {
+type FactRow = {
   readonly label: string;
   readonly value: string;
 };
 
-export type StatsGroup = {
+/** A titled list of facts, as the rules dialog shows them. */
+export type FactGroup = {
   readonly title: string;
-  readonly rows: ReadonlyArray<StatsRow>;
+  readonly rows: ReadonlyArray<FactRow>;
 };
 
 const countFormat = new Intl.NumberFormat("en-US");
 
-function countRow(label: string, count: number): StatsRow {
+function countRow(label: string, count: number): FactRow {
   return { label, value: countFormat.format(count) };
 }
 
-function seatGroups(stats: SeatStats): ReadonlyArray<StatsGroup> {
+function seatGroups(stats: SeatStats): ReadonlyArray<FactGroup> {
   return [
     {
       title: "Your hands",
@@ -55,7 +56,7 @@ function seatGroups(stats: SeatStats): ReadonlyArray<StatsGroup> {
 export function statsSummary(
   seatStats: SeatStats | null,
   tableStats: TableStats,
-): ReadonlyArray<StatsGroup> {
+): ReadonlyArray<FactGroup> {
   return [
     ...(seatStats === null ? [] : seatGroups(seatStats)),
     {
