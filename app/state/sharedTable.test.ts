@@ -715,9 +715,19 @@ describe("leaving a hand with other players still to act", () => {
     expect(store.get(isBrokeAtom)).toBe(false);
   });
 
-  it("offers the seats once the round is over", () => {
+  it("offers no seat until the hand is paid", () => {
     const { store, play, wait } = leftWithSeat5ToAct();
     play({ type: "stand", seat: 5 });
+
+    wait(LANDED_MS);
+
+    expect(store.get(openSeatsAtom)).toEqual([]);
+  });
+
+  it("offers the seats once the round is over", () => {
+    const { store, play, report, wait } = leftWithSeat5ToAct();
+    play({ type: "stand", seat: 5 });
+    report(BALANCE_CENTS + BET_CENTS);
 
     wait(LANDED_MS);
 
@@ -761,8 +771,9 @@ describe("a link that drops after you leave a hand", () => {
   });
 
   it("offers the seats once the round is over", () => {
-    const { store, play, wait } = reconnectedWithSeat5ToAct();
+    const { store, play, report, wait } = reconnectedWithSeat5ToAct();
     play({ type: "stand", seat: 5 });
+    report(BALANCE_CENTS + BET_CENTS);
 
     wait(LANDED_MS);
 
@@ -929,6 +940,39 @@ describe("leaving before your wallet has the money back", () => {
     const { store } = leftBeforePaid();
 
     expect(store.get(repayableCentsAtom)).toBe(0);
+  });
+});
+
+/** The hand you left all in has ended, and the table hasn't paid you for it yet. */
+function leftHandUnpaid({ isHeard }: { isHeard: boolean }) {
+  const table = leftAllIn({ isLocked: true });
+  table.report(0, { debtCents: DEBT_CENTS });
+  if (isHeard) {
+    table.play({ type: "stand", seat: 5 });
+  } else {
+    table.playUnheard({ type: "stand", seat: 5 });
+    table.snapshot();
+  }
+  table.wait(LANDED_MS);
+  return table;
+}
+
+describe.each([
+  { how: "as you watch", isHeard: true },
+  { how: "while the link is down", isHeard: false },
+])("a hand you left that ends $how before it's paid", ({ isHeard }) => {
+  it("doesn't leave you broke", () => {
+    const { store } = leftHandUnpaid({ isHeard });
+
+    expect(store.get(isBrokeAtom)).toBe(false);
+  });
+
+  it("offers the seats once it's paid", () => {
+    const { store, report } = leftHandUnpaid({ isHeard });
+
+    report(2 * BALANCE_CENTS);
+
+    expect(store.get(openSeatsAtom)).toContain(YOU);
   });
 });
 

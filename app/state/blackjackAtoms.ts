@@ -246,7 +246,7 @@ const latestWalletAtom = atom<Wallet | null>(null);
  */
 export const walletAtom = atom<Wallet | null>(null);
 
-/** Whether your wallet's balance is only what your seat showed as you left, until your money is back in it. */
+/** Whether your wallet's balance is still missing money from the table: what your seat held as you left, or what a hand you left paid. */
 const isWalletHeldAtom = atom(false);
 
 /** Whether your wallet as shown is what it holds, so you can sit with it or be broke. */
@@ -451,7 +451,13 @@ export function bindTableConnection(
       store.set(leaveQuestionAtom, false);
     }
     const displayedSeq = displayed?.seq ?? 0;
+    const wasHandOut = seatHistory.seatStillOut() !== null;
     seatHistory.follow(viewBefore, message, displayedSeq);
+    if (wasHandOut && seatHistory.seatStillOut() === null) {
+      // What the hand paid is still on its way to your wallet.
+      store.set(latestWalletAtom, null);
+      store.set(isWalletHeldAtom, true);
+    }
     store.set(leftSeatAtom, seatHistory.leftSeatAt(displayedSeq));
     if (message.kind === "snapshot") {
       store.set(awaitedSeqAtom, message.view.seq);

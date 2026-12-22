@@ -67,6 +67,8 @@ export type SeatHistory = {
   seatAt(seq: number): SeatNumber | null;
   /** The seat you left mid-round, while the scene at this event still has that round to finish. */
   leftSeatAt(seq: number): SeatNumber | null;
+  /** The seat whose hands still play on at the table, whatever the scene shows. */
+  seatStillOut(): SeatNumber | null;
 };
 
 export function createSeatHistory(): SeatHistory {
@@ -81,7 +83,6 @@ export function createSeatHistory(): SeatHistory {
     readonly endSeq: number | null;
   } | null = null;
 
-  /** The seat whose hands still play on at the table, whatever the scene shows. */
   function seatStillOut(): SeatNumber | null {
     return left !== null && left.endSeq === null ? left.seat : null;
   }
@@ -134,5 +135,6 @@ export function createSeatHistory(): SeatHistory {
         ? left.seat
         : null;
     },
+    seatStillOut,
   };
 }
