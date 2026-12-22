@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { foilColour } from "@/scene/common/meshes/foil";
+import { foilColour } from "@/scene/common/shaders/foil";
 
 const PHASES = Array.from({ length: 100 }, (_, step) => step / 100);
 // Green over red, in linear light. A card's red suits are under 0.1, and

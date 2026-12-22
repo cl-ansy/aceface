@@ -1,8 +1,8 @@
 import type { CompressedArrayTexture, Material, Mesh } from "three";
 import { InstancedBufferAttribute, InstancedMesh, Matrix4 } from "three";
 
-import type { ShaderSource } from "@/scene/common/meshes/arrayMap";
-import { patchArrayMapShader } from "@/scene/common/meshes/arrayMap";
+import { patchArrayMapShader } from "@/scene/common/shaders/arrayMap";
+import type { ShaderSource } from "@/scene/common/shaders/shaderSource";
 
 export const CHIP_LAYER_ATTRIBUTE = "chipLayer";
 const CHIP_PROGRAM_KEY = "chip";

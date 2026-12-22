@@ -1,32 +1,13 @@
-import type {
-  CompressedArrayTexture,
-  WebGLProgramParametersWithUniforms,
-} from "three";
+import type { CompressedArrayTexture } from "three";
+
+import type { ShaderSource } from "@/scene/common/shaders/shaderSource";
+import { replaceChunk } from "@/scene/common/shaders/shaderSource";
 
 export const ARRAY_MAP_UNIFORM = "arrayMap";
 
 /** Which layer a material samples: a per-instance attribute's, or one for every instance. */
 export type ArrayMapLayer =
   { readonly attribute: string } | { readonly fixed: number };
-
-export type ShaderSource = Pick<
-  WebGLProgramParametersWithUniforms,
-  "vertexShader" | "fragmentShader" | "uniforms"
->;
-
-// A chunk renamed in a later three would otherwise leave the shader
-// unpatched, and every instance would render blank.
-export function replaceChunk(
-  shader: string,
-  chunk: string,
-  code: string,
-): string {
-  const include = `#include <${chunk}>`;
-  if (!shader.includes(include)) {
-    throw new Error(`The array map shader patch found no ${include}`);
-  }
-  return shader.replace(include, code);
-}
 
 /** Takes a material's base colour from a layer of a texture array. */
 export function patchArrayMapShader(

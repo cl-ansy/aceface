@@ -9,13 +9,11 @@ import {
   MeshStandardMaterial,
 } from "three";
 
-import type { ShaderSource } from "@/scene/common/meshes/arrayMap";
-import {
-  patchArrayMapShader,
-  replaceChunk,
-} from "@/scene/common/meshes/arrayMap";
 import { BACK_LAYER, CARD_CAPACITY } from "@/scene/common/meshes/cards";
-import { patchFoilShader } from "@/scene/common/meshes/foil";
+import { patchArrayMapShader } from "@/scene/common/shaders/arrayMap";
+import { patchFoilShader } from "@/scene/common/shaders/foil";
+import type { ShaderSource } from "@/scene/common/shaders/shaderSource";
+import { replaceChunk } from "@/scene/common/shaders/shaderSource";
 
 export const CARD_LAYER_ATTRIBUTE = "cardLayer";
 export const CARD_SHADOW_STRENGTH_ATTRIBUTE = "cardShadowStrength";

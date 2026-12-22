@@ -1,5 +1,5 @@
-import type { ShaderSource } from "@/scene/common/meshes/arrayMap";
-import { replaceChunk } from "@/scene/common/meshes/arrayMap";
+import type { ShaderSource } from "@/scene/common/shaders/shaderSource";
+import { replaceChunk } from "@/scene/common/shaders/shaderSource";
 
 type Rgb = readonly [number, number, number];
 
