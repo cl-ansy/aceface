@@ -8,5 +8,5 @@ export const PREVIEW_DB = {
   name: "aceface-preview",
 };
 
-/** Public. Turnstile's always-passes test key until the owner creates the widget: README, Turnstile. */
-export const TURNSTILE_SITE_KEY = "1x00000000000000000000AA";
+/** Public. Its hostnames are the live ones, so local pages need Turnstile's test key, 1x00000000000000000000AA. */
+export const TURNSTILE_SITE_KEY = "0x4AAAAAAG8wMxjN7pe5X1CP";
