@@ -10,6 +10,7 @@ import { CHIP_THICKNESS } from "@/scene/blackjack/chips";
 import { CHIP_REST_Y, rackFloat, stackPose } from "@/scene/blackjack/layout";
 import { FACE_UP_ROLL, LEVEL_PITCH } from "@/scene/blackjack/pose";
 import type { Pose } from "@/scene/blackjack/pose";
+import { FELT_SHADOW_LIFT } from "@/scene/common/meshes/feltShadow";
 
 const RESTING: Pose = {
   x: 1,
@@ -19,6 +20,10 @@ const RESTING: Pose = {
   roll: FACE_UP_ROLL,
   pitch: LEVEL_PITCH,
 };
+// Finer than the lift, 0.0008.
+const LIFT_DIGITS = 6;
+const SLIGHT_TIP = 0.05;
+const ON_EDGE = Math.PI / 2;
 const JITTER = { x: 0.01, z: -0.02, yaw: 0.03 };
 
 function shadowCentre(pose: Pose): Vector3 {
@@ -48,6 +53,17 @@ describe("chipShadowStrength", () => {
     ).toBe(0);
   });
 
+  it("is partial for a chip tipped a little", () => {
+    const strength = chipShadowStrength({ ...RESTING, pitch: SLIGHT_TIP });
+
+    expect(strength).toBeGreaterThan(0.5);
+    expect(strength).toBeLessThan(1);
+  });
+
+  it("is none for a chip on edge at the felt's height", () => {
+    expect(chipShadowStrength({ ...RESTING, pitch: ON_EDGE })).toBe(0);
+  });
+
   it("is none for the rack's chips", () => {
     const strengths = rackFloat().map(({ pose }) => chipShadowStrength(pose));
 
@@ -71,7 +87,23 @@ describe("chipShadowMatrix", () => {
     );
   });
 
-  it("lays the shadow under the chip's base", () => {
-    expect(shadowCentre(RESTING).y).toBeLessThan(CHIP_REST_Y);
+  it("lays the shadow FELT_SHADOW_LIFT over the felt", () => {
+    expect(shadowCentre(RESTING).y).toBeCloseTo(
+      TABLE.feltY + FELT_SHADOW_LIFT,
+      LIFT_DIGITS,
+    );
+  });
+
+  it("lays a tipped chip's shadow flat", () => {
+    const normal = new Vector3(0, 1, 0).transformDirection(
+      chipShadowMatrix(
+        { ...RESTING, pitch: SLIGHT_TIP },
+        JITTER,
+        new Matrix4(),
+        new Matrix4(),
+      ),
+    );
+
+    expect(normal.y).toBeCloseTo(1, LIFT_DIGITS);
   });
 });
