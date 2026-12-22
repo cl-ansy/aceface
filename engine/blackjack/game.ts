@@ -7,7 +7,8 @@ import {
   sitRejection,
   walletChange,
 } from "./host.ts";
-import type { PlayerAction } from "./intents.ts";
+import type { HostRejectReason } from "./host.ts";
+import type { PlayerAction, RejectReason } from "./intents.ts";
 import { canTakeMarker } from "./markers.ts";
 import { clientMessageSchema } from "./messages.ts";
 import type { SeatNumber } from "./rules.ts";
@@ -21,7 +22,8 @@ export const blackjack: TableGame<
   PlayerAction,
   TableEvent,
   TableView,
-  ClientEvent
+  ClientEvent,
+  RejectReason | HostRejectReason
 > = {
   openTable,
   applyIntent,

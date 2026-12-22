@@ -1,6 +1,5 @@
 import type {
   ServerMessage,
-  Shuffle,
   TableIntent,
   SeatNumber,
   TableRules,
@@ -20,6 +19,7 @@ import {
   walletChange,
 } from "@aceface/engine/blackjack";
 import { createRandomInt, shuffleCards } from "@aceface/engine";
+import type { Shuffle } from "@aceface/engine";
 
 import type {
   TableConnection,
