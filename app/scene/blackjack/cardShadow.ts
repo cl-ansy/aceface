@@ -8,8 +8,12 @@ import type { Jitter, Pose } from "@/scene/blackjack/pose";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
 import { CARD_WIDTH } from "@/scene/common/meshes/cards";
 
-/** A card's shadow lies this far over the felt, under the bowed card's lowest point. */
-const SHADOW_LIFT = 0.0005;
+/**
+ * A card's shadow lies this far over TABLE.feltY, under the bowed card's
+ * lowest point. The felt itself stands 0.00052 over it, since the measure is
+ * rounded.
+ */
+const SHADOW_LIFT = 0.0008;
 /** A card whose lower long edge is this far over where a flat card rests has no shadow left on the felt. */
 const SHADOW_FADE_RISE = 0.1;
 
