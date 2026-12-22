@@ -41,6 +41,7 @@ import { openCountdown } from "@/scene/blackjack/countdown";
 import type { Countdown } from "@/scene/blackjack/countdown";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 import { wasAccepted } from "@/state/decisionAnswer";
+import { createRepeatTracker } from "@/state/repeats";
 import { createSeatHistory, heldSeat } from "@/state/seatHistory";
 import { isAnswered, lastAwaitedSeq } from "@/state/yourEvents";
 import type { SentMessage } from "@/state/yourEvents";
@@ -529,6 +530,7 @@ export function bindTableConnection(
   // Whether a seat that's gone after a reconnect could be your own doing: a
   // leave whose answer was lost, however long ago, or another tab.
   let mayHaveLeft = false;
+  const repeatTracker = createRepeatTracker();
   let answerTimer: ReturnType<typeof setTimeout> | undefined;
   const stopWaiting = store.sub(sentMessageAtom, () => {
     clearTimeout(answerTimer);
@@ -540,6 +542,7 @@ export function bindTableConnection(
       mayHaveLeft = true;
     }
     answerTimer = setTimeout(() => {
+      repeatTracker.gaveUpOn(sent);
       store.set(sentMessageAtom, null);
       store.set(pendingDecisionAtom, null);
       // With the link down, the corner already says why.
@@ -604,8 +607,11 @@ export function bindTableConnection(
     }),
   );
   const unsubscribe = connection.subscribe((message) => {
-    settleDecision(message);
     const sent = store.get(sentMessageAtom);
+    if (repeatTracker.isRepeatRefused(message, sent)) {
+      return;
+    }
+    settleDecision(message);
     if (sent !== null && isAnswered(sent, message)) {
       store.set(sentMessageAtom, null);
     }

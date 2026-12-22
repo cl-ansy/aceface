@@ -480,10 +480,95 @@ describe("an answer that comes late", () => {
     expect(store.get(rejectionAtom)?.reason).toBe("noAnswer");
   });
 
-  it("says the second try was too late", () => {
+  it("keeps the second try's refusal to itself", () => {
     const { store, play, refuse } = hitUnanswered();
     store.set(sendIntentAtom, { type: "hit" });
     play({ type: "hit", seat: YOU });
+
+    refuse("tooLate");
+
+    expect(store.get(rejectionAtom)).toBeNull();
+  });
+
+  it("keeps it to itself for each try", () => {
+    const { store, play, refuse, wait } = hitUnanswered();
+    store.set(sendIntentAtom, { type: "hit" });
+    wait(ANSWER_TIMEOUT_MS);
+    store.set(sendIntentAtom, { type: "hit" });
+    play({ type: "hit", seat: YOU });
+
+    refuse("tooLate");
+    refuse("tooLate");
+
+    expect(store.get(rejectionAtom)).toBeNull();
+  });
+
+  it("still waits for what you sent next", () => {
+    const { store, play, refuse, wait } = hitUnanswered();
+    store.set(sendIntentAtom, { type: "hit" });
+    play({ type: "hit", seat: YOU });
+    wait(LANDED_SOON_MS);
+    store.set(sendIntentAtom, { type: "stand" });
+
+    refuse("tooLate");
+
+    expect(store.get(sentMessageAtom)).toMatchObject({
+      action: { type: "stand" },
+    });
+  });
+
+  it("says why something else was refused", () => {
+    const { store, play, refuse } = hitUnanswered();
+    store.set(sendIntentAtom, { type: "stand" });
+    play({ type: "hit", seat: YOU });
+
+    refuse("tooLate");
+
+    expect(store.get(rejectionAtom)?.reason).toBe("tooLate");
+  });
+
+  it("says why the first try was refused", () => {
+    const { store, refuse } = hitUnanswered();
+    store.set(sendIntentAtom, { type: "hit" });
+
+    refuse("tooLate");
+
+    expect(store.get(rejectionAtom)?.reason).toBe("tooLate");
+  });
+
+  it("says why the next action was refused, once the repeat was", () => {
+    const { store, play, refuse, wait } = hitUnanswered();
+    store.set(sendIntentAtom, { type: "hit" });
+    play({ type: "hit", seat: YOU });
+    refuse("tooLate");
+    wait(LANDED_SOON_MS);
+    store.set(sendIntentAtom, { type: "stand" });
+
+    refuse("tooLate");
+
+    expect(store.get(rejectionAtom)?.reason).toBe("tooLate");
+  });
+
+  it("says why the next action was refused after the same bet twice", () => {
+    const { store, play, refuse, wait } = sharedTable({ seats: [YOU, 5] });
+    store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+    wait(ANSWER_TIMEOUT_MS);
+    store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+    play(bet(YOU), bet(YOU));
+    store.set(sendIntentAtom, { type: "withdrawBet" });
+
+    refuse("wrongPhase");
+
+    expect(store.get(rejectionAtom)?.reason).toBe("wrongPhase");
+  });
+
+  it("says why an action was refused after a reconnect", () => {
+    const { store, play, refuse, snapshot, wait } = hitUnanswered();
+    store.set(sendIntentAtom, { type: "hit" });
+    play({ type: "hit", seat: YOU });
+    snapshot();
+    wait(LANDED_SOON_MS);
+    store.set(sendIntentAtom, { type: "stand" });
 
     refuse("tooLate");
 
