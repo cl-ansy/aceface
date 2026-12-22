@@ -61,8 +61,17 @@ type TableConfig<
   Event extends GameEvent,
   View,
   ClientEvent,
+  Reason extends string,
 > = {
-  readonly game: TableGame<State, Seat, Action, Event, View, ClientEvent>;
+  readonly game: TableGame<
+    State,
+    Seat,
+    Action,
+    Event,
+    View,
+    ClientEvent,
+    Reason
+  >;
   readonly rules: State["rules"];
 };
 
@@ -80,11 +89,16 @@ export function openHostedTable<
   Event extends GameEvent,
   View,
   ClientEvent,
+  Reason extends string,
 >(
   { name, storage, db, broadcast }: TableHost,
-  { game, rules }: TableConfig<State, Seat, Action, Event, View, ClientEvent>,
+  {
+    game,
+    rules,
+  }: TableConfig<State, Seat, Action, Event, View, ClientEvent, Reason>,
 ): HostedTable {
-  type Message = GameServerMessage<View, ClientEvent, string>;
+  type Refusal = Reason | HostRefusal;
+  type Message = GameServerMessage<View, ClientEvent, Refusal>;
 
   let record = readRecord<State, Seat>(storage.sql) ?? startRecord();
   /** Set while this instance is seating someone, so the alarm leaves their buy-in to it. */
@@ -134,7 +148,7 @@ export function openHostedTable<
   function run(
     intent: GameIntent<Seat, Action>,
     changes: Partial<TableRecord<State, Seat>> = {},
-  ): string | null {
+  ): Reason | null {
     const result = game.applyIntent(record.state, intent, Date.now(), shuffle);
     if (result.kind === "rejected") {
       return result.reason;
@@ -182,7 +196,7 @@ export function openHostedTable<
   }
 
   /** Why the player isn't sitting, or null once they are. */
-  async function sit(userId: string, seat: Seat): Promise<string | null> {
+  async function sit(userId: string, seat: Seat): Promise<Refusal | null> {
     const refusal = hostRefusal(userId, seat);
     if (refusal !== null) {
       return refusal;
@@ -208,8 +222,8 @@ export function openHostedTable<
   /** Moves the wallet to the seat, or puts back whatever left it. */
   async function seatPlayer(
     pendingSit: PendingSit<Seat>,
-  ): Promise<string | null> {
-    let reason: string | null = "tableBusy";
+  ): Promise<Refusal | null> {
+    let reason: Refusal | null = "tableBusy";
     try {
       reason = join(pendingSit, await buyIn(db, ledgerSitting(pendingSit)));
     } catch (error) {
@@ -224,7 +238,7 @@ export function openHostedTable<
   function join(
     { ref, seat, userId }: PendingSit<Seat>,
     balanceCents: number | null,
-  ): string | null {
+  ): Refusal | null {
     if (balanceCents === null) {
       return "tableBusy";
     }
@@ -289,16 +303,14 @@ export function openHostedTable<
   async function answer(
     userId: string | null,
     message: GameClientMessage<Seat, Action>,
-  ): Promise<string | null> {
+  ): Promise<Refusal | null> {
     const { seat } = message;
     if (message.type === "act") {
       return seatsOf(userId).includes(seat)
         ? run({ ...message.action, seat })
-        : ("notSeated" satisfies HostRefusal);
+        : "notSeated";
     }
-    return userId === null
-      ? ("signInRequired" satisfies HostRefusal)
-      : sit(userId, seat);
+    return userId === null ? "signInRequired" : sit(userId, seat);
   }
 
   function encode(message: Message): string {

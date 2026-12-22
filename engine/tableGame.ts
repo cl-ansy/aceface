@@ -8,7 +8,11 @@ export type GameState<Seat extends number> = {
   /** The one timer a host keeps. Once `at` passes, it sends `timerExpired` with the `id`. */
   readonly nextDeadline: { readonly id: number; readonly at: number } | null;
   readonly round: {
-    /** Seats whose player left with money still in the round. */
+    /**
+     * Each seat someone left while it had a hand in the round, even a settled
+     * one or one that wasn't theirs, so a seat can repeat. Any settlement still
+     * to come is for whoever held the seat when bets locked.
+     */
     readonly departedSeats: ReadonlyArray<Seat>;
   } | null;
 };
@@ -33,13 +37,13 @@ export type GameIntent<Seat extends number, Action extends GameAction> =
     }
   | { readonly type: "timerExpired"; readonly deadlineId: number };
 
-export type GameResult<State, Event> =
+export type GameResult<State, Event, Reason extends string> =
   | {
       readonly kind: "applied";
       readonly state: State;
       readonly events: ReadonlyArray<Event>;
     }
-  | { readonly kind: "rejected"; readonly reason: string };
+  | { readonly kind: "rejected"; readonly reason: Reason };
 
 /**
  * Money between a seat and a wallet. A `buyIn` starts the player's time in the
@@ -89,7 +93,8 @@ export type GameServerMessage<View, ClientEvent, Reason extends string> =
 /**
  * What a table game gives the host that runs it. `View` and `ClientEvent` are
  * types of their own so a host can't send a state or an event it hasn't
- * redacted.
+ * redacted, and `Reason` is one so it can't refuse for a reason the client
+ * doesn't know.
  */
 export type TableGame<
   State extends GameState<Seat>,
@@ -98,6 +103,7 @@ export type TableGame<
   Event extends GameEvent,
   View,
   ClientEvent,
+  Reason extends string,
 > = {
   /** A new table, ready for players to join. */
   readonly openTable: (
@@ -111,13 +117,13 @@ export type TableGame<
     intent: GameIntent<Seat, Action>,
     now: number,
     shuffle: Shuffle,
-  ) => GameResult<State, Event>;
+  ) => GameResult<State, Event, Reason>;
   /** Why a player can't sit down, or null when only `join` is left to refuse the seat. */
   readonly sitRejection: (
     rules: State["rules"],
     heldSeats: ReadonlyArray<Seat>,
     walletCents: number,
-  ) => string | null;
+  ) => Reason | null;
   /** Whether the player in a seat is broke there, so the host may lend to them. */
   readonly canTakeMarker: (state: State, seat: Seat) => boolean;
   /** What the holder of these seats sees, or a spectator with none. */

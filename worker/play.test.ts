@@ -41,6 +41,15 @@ const BOTH_WIN_SHOE: ReadonlyArray<CardName> = [
   "C9",
 ];
 const HOLE_CARD = "CT";
+// Seat 3 has a blackjack against the dealer's ace, with a 7 under it. Seat 5 has 18.
+const EVEN_MONEY_SHOE: ReadonlyArray<CardName> = [
+  "HA",
+  "S9",
+  "DA",
+  "HK",
+  "D9",
+  "C7",
+];
 // Seat 3 gets 11, stands, and loses to the dealer's 9, 7 and 2.
 const LOSING_SHOE: ReadonlyArray<CardName> = ["H5", "S9", "D6", "C7", "H2"];
 
@@ -568,6 +577,49 @@ describe("leaving mid-round", () => {
         owedCents: STARTING_GRANT_CENTS,
       },
     ]);
+  });
+
+  test("doesn't hold back a player with no hand in the round", async () => {
+    const { three } = await dealtRound();
+    three.player.act(3, { type: "leave" });
+    await three.player.until("seatLeft");
+    const next = await seated(3);
+    next.player.act(3, { type: "leave" });
+    await next.player.until("seatLeft");
+
+    next.player.sit(1);
+
+    // Their money is owed, not back in the wallet.
+    expect(await next.player.next()).toEqual({
+      kind: "rejected",
+      reason: "balanceTooLow",
+    });
+  });
+
+  test("owes no settlement for even money already paid", async () => {
+    await stackTable(EVEN_MONEY_SHOE);
+    const three = await seated(3);
+    const five = await seated(5);
+    three.player.act(3, { type: "bet", amountCents: BET_CENTS });
+    five.player.act(5, { type: "bet", amountCents: BET_CENTS });
+    await three.player.until("insuranceOffered");
+    vi.advanceTimersByTime(DEAL_LANDED_MS);
+    three.player.act(3, { type: "evenMoney", take: true });
+    three.player.act(3, { type: "leave" });
+    await three.player.until("seatLeft");
+    const paidCents = STARTING_GRANT_CENTS + BET_CENTS;
+    expect((await stored()).sittings[0]).toMatchObject({
+      status: "settling",
+      owedCents: paidCents,
+    });
+
+    five.player.act(5, { type: "leave" });
+    await three.player.until("roundEnded");
+
+    expect((await stored()).sittings[0]).toMatchObject({
+      status: "owed",
+      owedCents: paidCents,
+    });
   });
 
   test("doesn't make the player broke", async () => {

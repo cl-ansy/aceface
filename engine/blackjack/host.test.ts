@@ -11,6 +11,7 @@ import {
   sitRejection,
   walletChange,
 } from "./host.ts";
+import type { TableEvent } from "./events.ts";
 import type { TableIntent } from "./intents.ts";
 import type { ReduceResult } from "./reducer.ts";
 import {
@@ -263,6 +264,33 @@ describe("walletChange", () => {
       changes: [{ kind: "settlement", seat: 3, cents: 2 * BET_CENTS }],
       newPlayerCents: BALANCE_CENTS,
     });
+  });
+
+  it("settles a seat two players left once, for the hand's own bet", () => {
+    let state = seatedTable([3, 5], { shoeTop: BOTH_WIN_SHOE });
+    const events: Array<TableEvent> = [];
+    const intents: ReadonlyArray<TableIntent> = [
+      { type: "bet", seat: 3, amountCents: BET_CENTS },
+      { type: "bet", seat: 5, amountCents: BET_CENTS },
+      { type: "leave", seat: 3 },
+      { type: "join", seat: 3, balanceCents: BALANCE_CENTS },
+      { type: "leave", seat: 3 },
+      { type: "stand", seat: 5 },
+    ];
+    for (const intent of intents) {
+      const result = applied(state, intent);
+      state = result.state;
+      events.push(...result.events);
+    }
+
+    const settlements = events.flatMap((event) => {
+      const change = walletChange(event);
+      return change?.kind === "settlement" ? [change] : [];
+    });
+
+    expect(settlements).toEqual([
+      { kind: "settlement", seat: 3, cents: 2 * BET_CENTS },
+    ]);
   });
 });
 
