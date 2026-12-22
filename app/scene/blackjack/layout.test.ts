@@ -272,6 +272,7 @@ function viewWith(round: Partial<RoundView>): PublicView {
     },
     lastRound: null,
     shoe: { remaining: 300, cutCardReached: false },
+    deadline: null,
   };
 }
 

@@ -53,6 +53,26 @@ export function openTable(
 }
 
 /**
+ * A stored table with its config's time limits. The other rules stay as they
+ * are, since a round and a shoe can be in play under them, and so does a
+ * deadline already set.
+ */
+export function withTimeLimits(
+  state: TableState,
+  { bettingWindowMs, insuranceWindowMs, turnTimeoutMs }: TableRules,
+): TableState {
+  return {
+    ...state,
+    rules: {
+      ...state.rules,
+      bettingWindowMs,
+      insuranceWindowMs,
+      turnTimeoutMs,
+    },
+  };
+}
+
+/**
  * Runs an intent and answers the shuffles it leads to, so the state it returns is never waiting on the host.
  * A stale timer returns the same state object: compare that, not the events, since an insurance answer can emit none.
  */
