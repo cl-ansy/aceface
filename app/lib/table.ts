@@ -68,7 +68,7 @@ export type TableMeasures = {
 };
 
 /**
- * The Casino Collection's table in Blackjack.glb's Table and TableFelt, from
+ * The Casino Collection's table in Blackjack.glb's TABLE_MESHES, from
  * aceface-assets' table-measures.json (faa0021). The boxes were read off the
  * pack's print in a top-down render through the felt's UVs, and the felt's
  * edge off its outline in Blender. The stool stands 3.86 out from the rail's
