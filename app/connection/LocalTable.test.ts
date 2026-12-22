@@ -22,6 +22,7 @@ const SHOE_TOP: Hand = ["H5", "S9", "D6", "C7", "H2"];
 const BET_CENTS = 1000;
 const OTHER_SEAT = 5;
 const DAY_MS = 86_400_000;
+const REPAYMENT_KEY = "5e0c1f0a-8f0e-4b52-9d0f-6f3f0c8f2a11";
 // The first shuffle emits shoeShuffled, then the local join emits seatJoined.
 const SEQ_AFTER_JOIN = 2;
 
@@ -787,7 +788,7 @@ describe("createLocalTable", () => {
     it("takes the payment from the wallet and the debt", async () => {
       const { table } = await inDebt();
 
-      await table.repayDebt(MARKER_CENTS / 2);
+      await table.repayDebt(MARKER_CENTS / 2, REPAYMENT_KEY);
 
       expect(await walletOf(table)).toMatchObject({
         balanceCents: MARKER_CENTS / 2,
@@ -799,14 +800,14 @@ describe("createLocalTable", () => {
       const { table } = await openTable();
       await leave(table);
 
-      expect(await table.repayDebt(1)).toBe(false);
+      expect(await table.repayDebt(1, REPAYMENT_KEY)).toBe(false);
     });
 
     it("refuses while the wallet is at the seat", async () => {
       const { table } = await inDebt();
       await sit(table, OTHER_SEAT);
 
-      expect(await table.repayDebt(MARKER_CENTS)).toBe(false);
+      expect(await table.repayDebt(MARKER_CENTS, REPAYMENT_KEY)).toBe(false);
     });
   });
 

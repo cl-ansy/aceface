@@ -109,6 +109,11 @@ export function createRemoteTable({
   let failures = 0;
   let refusals = 0;
   const listeners = new Set<TableListener>();
+  /** Set while the wallet says the player went bankrupt today. */
+  let bankruptDayTimer: ReturnType<typeof setTimeout> | undefined;
+  let bankruptDayEndsAt = Infinity;
+  /** How far this page's clock is ahead of the table's, from the last view. */
+  let aheadMs = 0;
   const walletListeners = new Set<WalletListener>();
   const statusListeners = new Set<StatusListener>();
 
@@ -226,16 +231,15 @@ export function createRemoteTable({
         setStatus("tableFull");
         return;
       case "wallet":
-        latestWallet = message.wallet;
-        // Even when it's the same as before: after a leave it says the money is back.
-        tell(walletListeners, latestWallet);
+        setWallet(message.wallet);
         return;
       case "rejected":
         tell(listeners, message);
         return;
       case "snapshot":
       case "update": {
-        const received = onOwnClock(message, Date.now());
+        aheadMs = Date.now() - message.sentAt;
+        const received = onOwnClock(message, aheadMs);
         latestView = received.view;
         try {
           tell(listeners, received);
@@ -251,6 +255,28 @@ export function createRemoteTable({
           setStatus("online");
         }
       }
+    }
+  }
+
+  /** Tells it even when it's the same as before: after a leave it says the money is back. */
+  function setWallet(wallet: Wallet): void {
+    latestWallet = wallet;
+    clearTimeout(bankruptDayTimer);
+    bankruptDayEndsAt = Infinity;
+    if (wallet.isBankruptToday) {
+      bankruptDayEndsAt = nextUtcDay(Date.now() - aheadMs) + aheadMs;
+      bankruptDayTimer = setTimeout(
+        endBankruptDay,
+        bankruptDayEndsAt - Date.now(),
+      );
+    }
+    tell(walletListeners, wallet);
+  }
+
+  /** The table doesn't report a wallet for the day alone, so it's worked out here. */
+  function endBankruptDay(): void {
+    if (latestWallet !== null && Date.now() >= bankruptDayEndsAt) {
+      setWallet({ ...latestWallet, isBankruptToday: false });
     }
   }
 
@@ -276,6 +302,8 @@ export function createRemoteTable({
 
   function checkWhenVisible(): void {
     if (win.document.visibilityState === "visible") {
+      // Its timer can have stood still while the device slept.
+      endBankruptDay();
       checkNow();
     }
   }
@@ -322,7 +350,10 @@ export function createRemoteTable({
           : null,
       ),
     takeMarker() {
-      void requestMarker();
+      requestMarker().catch((error: unknown) => {
+        // oxlint-disable-next-line no-console -- the player still sees they're broke, and can ask again
+        console.error(error);
+      });
     },
     subscribeWallet: (listener) =>
       subscribeTo(walletListeners, listener, () => latestWallet),
@@ -343,6 +374,7 @@ export function createRemoteTable({
       isClosed = true;
       dropSocket();
       clearTimeout(retryTimer);
+      clearTimeout(bankruptDayTimer);
       win.removeEventListener("online", checkNow);
       win.document.removeEventListener("visibilitychange", checkWhenVisible);
       listeners.clear();
@@ -368,10 +400,9 @@ function tell<Value>(
  * scene rebuilds the view from them.
  */
 function onOwnClock(
-  { sentAt, ...message }: Stamped<TableMessage>,
-  receivedAt: number,
+  { sentAt: _sentAt, ...message }: Stamped<TableMessage>,
+  aheadMs: number,
 ): TableMessage {
-  const aheadMs = receivedAt - sentAt;
   const { round, deadline } = message.view;
   const view: TableView = {
     ...message.view,
@@ -409,6 +440,16 @@ function shiftTimes(event: ClientEvent, byMs: number): ClientEvent {
         ? { ...event, deadlineAt: event.deadlineAt + byMs }
         : event;
   }
+}
+
+/** When the UTC day after this time begins. */
+function nextUtcDay(time: number): number {
+  const date = new Date(time);
+  return Date.UTC(
+    date.getUTCFullYear(),
+    date.getUTCMonth(),
+    date.getUTCDate() + 1,
+  );
 }
 
 /** The table's message, or null for a kind this page is too old to know. */

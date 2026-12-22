@@ -623,6 +623,14 @@ async function walletsHeard(
   return wallets;
 }
 
+/** Keeps the socket up as the clock moves on. */
+async function pass(ms: number): Promise<void> {
+  for (let passed = 0; passed < ms; passed += HEARTBEAT_MS / 4) {
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS / 4);
+    latestSocket().receive("pong");
+  }
+}
+
 describe("the wallet", () => {
   it("isn't reported until the table has said", async () => {
     const { connection } = await online();
@@ -645,6 +653,56 @@ describe("the wallet", () => {
     latestSocket().receive({ kind: "wallet", wallet: EMPTY_WALLET });
 
     expect(await walletsHeard(connection)).toEqual([EMPTY_WALLET]);
+  });
+
+  describe("of a player who went bankrupt today", () => {
+    const EVENING = Date.UTC(2026, 11, 22, 22);
+    const HOUR_MS = 3_600_000;
+    const BANKRUPT: Wallet = { ...EMPTY_WALLET, isBankruptToday: true };
+
+    /** Hears of the bankruptcy from a table whose clock is this far ahead. */
+    async function bankruptAt(now: number, aheadMs = 0) {
+      vi.setSystemTime(now);
+      const { connection } = await connect();
+      latestSocket().open();
+      latestSocket().receive({ ...SNAPSHOT, sentAt: Date.now() + aheadMs });
+      const wallets = await walletsHeard(connection);
+      latestSocket().receive({ kind: "wallet", wallet: BANKRUPT });
+      return wallets;
+    }
+
+    it("can go bankrupt again after midnight UTC", async () => {
+      const wallets = await bankruptAt(EVENING);
+
+      await pass(2 * HOUR_MS);
+
+      expect(wallets).toEqual([BANKRUPT, EMPTY_WALLET]);
+    });
+
+    it("can't before then", async () => {
+      const wallets = await bankruptAt(EVENING);
+
+      await pass(2 * HOUR_MS - HEARTBEAT_MS);
+
+      expect(wallets).toEqual([BANKRUPT]);
+    });
+
+    it("goes by the table's midnight, not the page's", async () => {
+      const wallets = await bankruptAt(EVENING, HOUR_MS);
+
+      await pass(HOUR_MS);
+
+      expect(wallets).toEqual([BANKRUPT, EMPTY_WALLET]);
+    });
+
+    it("is told as the tab wakes when the device slept through midnight", async () => {
+      const wallets = await bankruptAt(EVENING);
+      vi.setSystemTime(EVENING + 3 * HOUR_MS);
+
+      document.dispatchEvent(new Event("visibilitychange"));
+
+      expect(wallets).toEqual([BANKRUPT, EMPTY_WALLET]);
+    });
   });
 
   it("isn't a message about the game", async () => {

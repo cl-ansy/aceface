@@ -39,6 +39,8 @@ async function finish(request: Promise<boolean>): Promise<boolean> {
   return request;
 }
 
+const KEY = "5e0c1f0a-8f0e-4b52-9d0f-6f3f0c8f2a11";
+
 describe("a wallet request", () => {
   it.each([
     ["/api/wallet/markers", requestMarker],
@@ -52,7 +54,7 @@ describe("a wallet request", () => {
   });
 
   it("sends how much to pay back", async () => {
-    await finish(requestRepayment(40_000));
+    await finish(requestRepayment(40_000, KEY));
 
     expect(fetchStub).toHaveBeenCalledWith(
       "/api/wallet/repayments",
@@ -60,35 +62,53 @@ describe("a wallet request", () => {
     );
   });
 
-  it("didn't go through when it's refused", async () => {
-    answerWith(409);
-
-    expect(await finish(requestRepayment(100))).toBe(false);
-    expect(fetchStub).toHaveBeenCalledTimes(1);
-  });
-
-  it("is retried with the same key when no answer comes back", async () => {
+  it("pays back with the key it's given, on every try", async () => {
     fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
-    const isDone = await finish(requestMarker());
+    const isDone = await finish(requestRepayment(100, KEY));
+
+    expect({ isDone, keys: keys() }).toEqual({
+      isDone: true,
+      keys: [KEY, KEY],
+    });
+  });
+
+  it("asks for a marker with the same key on every try", async () => {
+    fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+    await finish(requestMarker());
 
     const [first, second] = keys();
-    expect(isDone).toBe(true);
     expect(first).toMatch(UUID);
     expect(second).toBe(first);
   });
 
-  it("has a key of its own", async () => {
+  it("asks for each marker with a key of its own", async () => {
     await finish(requestMarker());
     await finish(requestMarker());
 
     expect(new Set(keys()).size).toBe(2);
   });
 
-  it("gives up on a server that keeps failing", async () => {
-    answerWith(500);
+  it("didn't go through when the wallet says so", async () => {
+    answerWith(409);
 
-    expect(await finish(requestRepayment(100))).toBe(false);
-    expect(fetchStub).toHaveBeenCalledTimes(ALL_TRIES);
+    expect(await finish(requestRepayment(100, KEY))).toBe(false);
+    expect(fetchStub).toHaveBeenCalledTimes(1);
   });
+
+  it.each([401, 403, 429, 500, 503])(
+    "doesn't say whether it went through on a %i",
+    async (status) => {
+      fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      answerWith(status);
+      const request = requestRepayment(100, KEY);
+      const outcome = expect(request).rejects.toThrow("No answer");
+
+      await vi.runAllTimersAsync();
+
+      await outcome;
+      expect(fetchStub).toHaveBeenCalledTimes(ALL_TRIES);
+    },
+  );
 });
