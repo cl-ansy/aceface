@@ -20,14 +20,17 @@ import type {
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import {
   ANSWER_TIMEOUT_MS,
+  announcementAtom,
   balanceCentsAtom,
   bankruptcyOfferAtom,
   bindTableConnection,
   canBetAtom,
   canSendAtom,
   canTakeMarkerAtom,
+  debtCentsAtom,
   isBrokeAtom,
   leaveQuestionAtom,
+  leftSeatAtom,
   legalActionsAtom,
   offeredActionsAtom,
   openSeatsAtom,
@@ -37,11 +40,13 @@ import {
   rejectionAtom,
   repayableCentsAtom,
   requestWalletAtom,
+  seatStatsAtom,
   sendIntentAtom,
   sentMessageAtom,
   linkNoticeAtom,
   sitAtom,
   stoppedStatusAtom,
+  yourHandSeatsAtom,
 } from "@/state/blackjackAtoms";
 
 const YOU = 3;
@@ -50,9 +55,13 @@ const BET_CENTS = 1000;
 // Longer than any one motion, and shorter than two.
 const HALFWAY_MS = 200;
 const LANDED_MS = 60_000;
+// Long enough for a stand to land, and for no answer to be given up on.
+const TURN_STARTED_MS = ANSWER_TIMEOUT_MS - 1000;
 
 // Seat 3 gets 10-9 and seat 5 gets 10-8, against the dealer's 7 and 10.
 const NINETEEN_AND_EIGHTEEN: Hand = ["ST", "HT", "D7", "S9", "H8", "CT"];
+// Seat 3 gets 10-6 and seat 5 gets 10-8, against the dealer's 7 and 10.
+const SIXTEEN_AND_EIGHTEEN: Hand = ["ST", "HT", "D7", "S6", "H8", "CT"];
 // Seat 3 gets 5-6 and seat 5 gets 10-8, against the dealer's 7 and 10.
 const ELEVEN_AND_EIGHTEEN: Hand = ["H5", "HT", "D7", "D6", "H8", "CT", "H2"];
 
@@ -69,12 +78,15 @@ function sharedTable({
   you = YOU,
   shoeTop = NINETEEN_AND_EIGHTEEN,
   balanceCents = BALANCE_CENTS,
+  isPaid = true,
 }: {
   seats: ReadonlyArray<SeatNumber>;
   /** Null to watch with no seat. */
   you?: SeatNumber | null;
   shoeTop?: Hand;
   balanceCents?: number;
+  /** Whether your wallet is reported from the start. */
+  isPaid?: boolean;
 }) {
   let state = seatedTable(seats, { shoeTop, balanceCents });
   let yourSeat = you;
@@ -112,6 +124,15 @@ function sharedTable({
     }
   };
   const view = () => viewFor(state, yourSeat === null ? [] : [yourSeat]);
+  /** Carries out an intent, giving its events. */
+  const carryOut = (intent: TableIntent) => {
+    const { state: after, events } = applied(state, intent);
+    state = after;
+    if (yourSeat !== null && state.seats[yourSeat] === undefined) {
+      yourSeat = null;
+    }
+    return events;
+  };
   const table = {
     store,
     connection,
@@ -119,11 +140,7 @@ function sharedTable({
     /** Sends what these intents lead to, one update each. */
     play(...intents: ReadonlyArray<TableIntent>) {
       for (const intent of intents) {
-        const { state: after, events } = applied(state, intent);
-        state = after;
-        if (yourSeat !== null && state.seats[yourSeat] === undefined) {
-          yourSeat = null;
-        }
+        const events = carryOut(intent);
         broadcast({
           kind: "update",
           view: view(),
@@ -131,6 +148,11 @@ function sharedTable({
         });
       }
     },
+    /** Carries out an intent while your link is down. */
+    playUnheard: carryOut,
+    /** Seats someone else while your link is down. */
+    seatOther: (seat: SeatNumber) =>
+      carryOut({ type: "join", seat, balanceCents }),
     /** Carries out your sit. */
     seatYou(seat: SeatNumber) {
       yourSeat = seat;
@@ -163,7 +185,9 @@ function sharedTable({
   };
   table.snapshot();
   table.status("online");
-  table.report(you === null ? balanceCents : 0);
+  if (isPaid) {
+    table.report(you === null ? balanceCents : 0);
+  }
   return table;
 }
 
@@ -354,6 +378,39 @@ describe("what you've sent", () => {
   });
 });
 
+/** You ask to leave, and seat 1's stand gets there first and starts your turn. */
+function leavingAsYourTurnStarts() {
+  const table = sharedTable({ seats: [1, YOU] });
+  table.play(bet(1), bet(YOU));
+  table.wait(LANDED_MS);
+  table.store.set(sendIntentAtom, { type: "leave" });
+  table.play({ type: "stand", seat: 1 });
+  table.wait(TURN_STARTED_MS);
+  return table;
+}
+
+describe("a leave that's still on its way", () => {
+  it("isn't answered by your turn starting", () => {
+    const { store } = leavingAsYourTurnStarts();
+
+    expect(store.get(sentMessageAtom)).not.toBeNull();
+  });
+
+  it("keeps your turn's actions off", () => {
+    const { store } = leavingAsYourTurnStarts();
+
+    expect(store.get(legalActionsAtom)).toEqual([]);
+  });
+
+  it("is answered by you leaving", () => {
+    const { store, play } = leavingAsYourTurnStarts();
+
+    play({ type: "leave", seat: YOU });
+
+    expect(store.get(sentMessageAtom)).toBeNull();
+  });
+});
+
 describe("an answer that never comes", () => {
   it("lets you try again after a while", () => {
     const { store, wait } = sharedTable({ seats: [YOU, 5] });
@@ -419,6 +476,16 @@ describe("requestWalletAtom", () => {
     void store.set(requestWalletAtom, REPAY);
 
     expect(connection.repayDebt).toHaveBeenCalledWith(BET_CENTS);
+  });
+
+  it("shows the debt paid while other seats' chips land", () => {
+    const { store, play, report } = inDebt();
+    play(bet(1));
+    void store.set(requestWalletAtom, REPAY);
+
+    report(BALANCE_CENTS - BET_CENTS, { debtCents: DEBT_CENTS - BET_CENTS });
+
+    expect(store.get(debtCentsAtom)).toBe(DEBT_CENTS - BET_CENTS);
   });
 
   it("sends a double click once", () => {
@@ -623,8 +690,8 @@ describe("watching a table with no seat", () => {
 });
 
 /** You leave a hand behind while seat 5 is still to act. */
-function leftWithSeat5ToAct() {
-  const table = sharedTable({ seats: [YOU, 5] });
+function leftWithSeat5ToAct(shoeTop?: Hand) {
+  const table = sharedTable({ seats: [YOU, 5], shoeTop });
   table.play(bet(YOU), bet(5));
   table.wait(LANDED_MS);
   table.play({ type: "leave", seat: YOU });
@@ -655,6 +722,318 @@ describe("leaving a hand with other players still to act", () => {
     wait(LANDED_MS);
 
     expect(store.get(openSeatsAtom)).toContain(YOU);
+  });
+});
+
+/** A reconnect while seat 5 is still to act. */
+function reconnectedWithSeat5ToAct() {
+  const table = leftWithSeat5ToAct();
+  table.status("reconnecting");
+  table.snapshot();
+  table.status("online");
+  return table;
+}
+
+describe("a link that drops after you leave a hand", () => {
+  it("offers no seat while the round goes on", () => {
+    const { store } = reconnectedWithSeat5ToAct();
+
+    expect(store.get(openSeatsAtom)).toEqual([]);
+  });
+
+  it("holds the payout until the cards have landed", () => {
+    const { store, play, report } = reconnectedWithSeat5ToAct();
+    play({ type: "stand", seat: 5 });
+
+    report(BALANCE_CENTS + BET_CENTS);
+
+    expect(store.get(balanceCentsAtom)).toBe(BALANCE_CENTS - BET_CENTS);
+  });
+
+  it("shows the payout once they have", () => {
+    const { store, play, report, wait } = reconnectedWithSeat5ToAct();
+    play({ type: "stand", seat: 5 });
+    report(BALANCE_CENTS + BET_CENTS);
+
+    wait(LANDED_MS);
+
+    expect(store.get(balanceCentsAtom)).toBe(BALANCE_CENTS + BET_CENTS);
+  });
+
+  it("offers the seats once the round is over", () => {
+    const { store, play, wait } = reconnectedWithSeat5ToAct();
+    play({ type: "stand", seat: 5 });
+
+    wait(LANDED_MS);
+
+    expect(store.get(openSeatsAtom)).toContain(YOU);
+  });
+
+  it("forgets the hand when its round ended meanwhile", () => {
+    const { store, playUnheard, snapshot } = leftWithSeat5ToAct();
+    playUnheard({ type: "stand", seat: 5 });
+
+    snapshot();
+
+    expect(store.get(leftSeatAtom)).toBeNull();
+  });
+
+  it("forgets the hand when a later round shows the same dealer card", () => {
+    const { store, playUnheard, seatOther, snapshot } = leftWithSeat5ToAct([
+      ...NINETEEN_AND_EIGHTEEN,
+      // The next round, also against a 7, with seat 3's new player leaving it.
+      ...(["S2", "S3", "D7", "S4", "S5", "C9"] as const),
+    ]);
+    playUnheard({ type: "stand", seat: 5 });
+    seatOther(YOU);
+    playUnheard(bet(YOU));
+    playUnheard(bet(5));
+    playUnheard({ type: "leave", seat: YOU });
+
+    snapshot();
+
+    expect(store.get(leftSeatAtom)).toBeNull();
+  });
+
+  it("remembers a leave the bets locked ahead of as it dropped", () => {
+    const { store, play, playUnheard, snapshot } = sharedTable({
+      seats: [YOU, 5],
+    });
+    play(bet(YOU));
+    playUnheard(bet(5));
+    playUnheard({ type: "leave", seat: YOU });
+
+    snapshot();
+
+    expect(store.get(leftSeatAtom)).toBe(YOU);
+  });
+
+  it("remembers a leave that went through as it dropped", () => {
+    const { store, play, playUnheard, snapshot, wait } = sharedTable({
+      seats: [YOU, 5],
+    });
+    play(bet(YOU), bet(5));
+    wait(LANDED_MS);
+    playUnheard({ type: "leave", seat: YOU });
+
+    snapshot();
+
+    expect(store.get(leftSeatAtom)).toBe(YOU);
+  });
+});
+
+/** The table pays you before the scene has shown how the hand ended. */
+function paidAfterReload() {
+  const table = sharedTable({ seats: [1, 5], you: null, isPaid: false });
+  table.play(bet(1), bet(5), { type: "leave", seat: 1 });
+  table.wait(LANDED_MS);
+  table.play({ type: "stand", seat: 5 });
+  table.report(BALANCE_CENTS);
+  return table;
+}
+
+describe("a page reloaded while a hand you left is in play", () => {
+  it("offers no seat without a wallet", () => {
+    const { store } = sharedTable({ seats: [1], you: null, isPaid: false });
+
+    expect(store.get(openSeatsAtom)).toEqual([]);
+  });
+
+  it("holds the payout until the cards have landed", () => {
+    const { store } = paidAfterReload();
+
+    expect(store.get(balanceCentsAtom)).toBeNull();
+  });
+
+  it("shows the payout once they have", () => {
+    const { store, wait } = paidAfterReload();
+
+    wait(LANDED_MS);
+
+    expect(store.get(balanceCentsAtom)).toBe(BALANCE_CENTS);
+  });
+});
+
+/** You leave with your whole balance bet. */
+function leftAllIn({ isLocked }: { isLocked: boolean }) {
+  const table = sharedTable({ seats: [YOU, 5] });
+  table.play({ type: "bet", seat: YOU, amountCents: BALANCE_CENTS });
+  if (isLocked) {
+    table.play(bet(5));
+  }
+  table.wait(LANDED_MS);
+  table.play({ type: "leave", seat: YOU });
+  table.wait(LANDED_MS);
+  return table;
+}
+
+describe("leaving with everything bet", () => {
+  it.each([true, false])(
+    "isn't being broke with bets locked: %s",
+    (isLocked) => {
+      const { store } = leftAllIn({ isLocked });
+
+      expect(store.get(isBrokeAtom)).toBe(false);
+    },
+  );
+
+  it("keeps a bet that hadn't locked in your balance", () => {
+    const { store } = leftAllIn({ isLocked: false });
+
+    expect(store.get(balanceCentsAtom)).toBe(BALANCE_CENTS);
+  });
+
+  it("leaves a locked bet out of your balance", () => {
+    const { store } = leftAllIn({ isLocked: true });
+
+    expect(store.get(balanceCentsAtom)).toBe(0);
+  });
+});
+
+/** You've left between rounds, and the money isn't back in your wallet yet. */
+function leftBeforePaid({ hasLost = false } = {}) {
+  const table = sharedTable({ seats: [YOU, 5], shoeTop: SIXTEEN_AND_EIGHTEEN });
+  table.report(0, { debtCents: DEBT_CENTS });
+  if (hasLost) {
+    table.play({ type: "bet", seat: YOU, amountCents: BALANCE_CENTS }, bet(5));
+    table.play({ type: "stand", seat: YOU }, { type: "stand", seat: 5 });
+  }
+  table.wait(LANDED_MS);
+  table.play({ type: "leave", seat: YOU });
+  table.wait(LANDED_MS);
+  return table;
+}
+
+describe("leaving before your wallet has the money back", () => {
+  it("isn't being broke, even with nothing left", () => {
+    const { store } = leftBeforePaid({ hasLost: true });
+
+    expect(store.get(isBrokeAtom)).toBe(false);
+  });
+
+  it("is being broke once the wallet comes back empty", () => {
+    const { store, report } = leftBeforePaid({ hasLost: true });
+
+    report(0);
+
+    expect(store.get(isBrokeAtom)).toBe(true);
+  });
+
+  it("offers no seat", () => {
+    const { store } = leftBeforePaid();
+
+    expect(store.get(openSeatsAtom)).toEqual([]);
+  });
+
+  it("has nothing to pay debt back with", () => {
+    const { store } = leftBeforePaid();
+
+    expect(store.get(repayableCentsAtom)).toBe(0);
+  });
+});
+
+/** Your leave arrives after seat 5's stand has ended the round, with the end still to land. */
+function leftAsTheRoundEnded() {
+  const table = sharedTable({ seats: [YOU, 5] });
+  table.play(bet(YOU), bet(5), { type: "stand", seat: YOU });
+  table.wait(LANDED_MS);
+  table.play({ type: "stand", seat: 5 }, { type: "leave", seat: YOU });
+  table.wait(LANDED_MS);
+  return table;
+}
+
+describe("a leave that crosses the end of the round", () => {
+  it("still says how your hand turned out", () => {
+    const { store } = leftAsTheRoundEnded();
+
+    expect(store.get(announcementAtom)?.text).toContain("You win 10 credits.");
+  });
+
+  it("still counts the round as yours", () => {
+    const { store } = leftAsTheRoundEnded();
+
+    expect(store.get(seatStatsAtom).rounds).toBe(1);
+  });
+});
+
+describe("leftSeatAtom", () => {
+  it("ends with its round when the next one lands with it", () => {
+    const { store, play, wait } = leftWithSeat5ToAct();
+    play({ type: "stand", seat: 5 }, bet(5));
+
+    wait(LANDED_MS);
+
+    expect(store.get(leftSeatAtom)).toBeNull();
+  });
+});
+
+describe("yourHandSeatsAtom", () => {
+  it("has your seat while your last hand lies there", () => {
+    const { store, play, wait } = sharedTable({ seats: [YOU, 5] });
+    play(bet(YOU), bet(5), { type: "stand", seat: YOU });
+    play({ type: "stand", seat: 5 });
+
+    wait(LANDED_MS);
+
+    expect(store.get(yourHandSeatsAtom)).toEqual([YOU]);
+  });
+
+  it("leaves out the hand of whoever sat there before you", () => {
+    const { store, play, seatYou, wait } = sharedTable({
+      seats: [1, 5],
+      you: null,
+    });
+    play(bet(1), bet(5), { type: "stand", seat: 1 });
+    play({ type: "stand", seat: 5 }, { type: "leave", seat: 5 });
+    wait(LANDED_MS);
+
+    seatYou(5);
+    wait(LANDED_MS);
+
+    expect(store.get(yourHandSeatsAtom)).toEqual([]);
+  });
+
+  it("has your seat for a round that ended while the link was down", () => {
+    const { store, play, playUnheard, snapshot, wait } = sharedTable({
+      seats: [YOU, 5],
+    });
+    play(bet(YOU), bet(5), { type: "stand", seat: YOU });
+    wait(LANDED_MS);
+    playUnheard({ type: "stand", seat: 5 });
+
+    snapshot();
+
+    expect(store.get(yourHandSeatsAtom)).toEqual([YOU]);
+  });
+
+  it("still leaves out an earlier player's hand after a reconnect", () => {
+    const { store, play, seatYou, snapshot, wait } = sharedTable({
+      seats: [1, 5],
+      you: null,
+    });
+    play(bet(1), bet(5), { type: "stand", seat: 1 });
+    play({ type: "stand", seat: 5 }, { type: "leave", seat: 5 });
+    seatYou(5);
+    wait(LANDED_MS);
+
+    snapshot();
+
+    expect(store.get(yourHandSeatsAtom)).toEqual([]);
+  });
+
+  it("has your seat again once you're dealt in", () => {
+    const { store, play, seatYou, wait } = sharedTable({
+      seats: [1, 5],
+      you: null,
+    });
+    play(bet(1), bet(5), { type: "stand", seat: 1 });
+    play({ type: "stand", seat: 5 }, { type: "leave", seat: 5 });
+    seatYou(5);
+    play(bet(1), bet(5));
+
+    wait(LANDED_MS);
+
+    expect(store.get(yourHandSeatsAtom)).toEqual([5]);
   });
 });
 

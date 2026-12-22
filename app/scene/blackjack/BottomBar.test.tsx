@@ -112,6 +112,28 @@ describe("BottomBar while you hold no seat", () => {
     expect(bar(store)).toContain("once your last hand is over");
   });
 
+  it("says to wait for a hand that may be yours after a reload", () => {
+    const dealt = [
+      { type: "bet", seat: 1, amountCents: BET_CENTS },
+      { type: "bet", seat: 5, amountCents: BET_CENTS },
+      { type: "leave", seat: 1 },
+    ] as const;
+    let state = seatedTable([1, 5], { shoeTop: SIXTEEN_V_SEVEN });
+    for (const intent of dealt) {
+      state = applied(state, intent).state;
+    }
+
+    expect(bar(storeAt(viewFor(state, [])))).toContain(
+      "once your last hand is over",
+    );
+  });
+
+  it("says it's getting your credits until your wallet is in", () => {
+    expect(bar(storeAt(viewFor(seatedTable([]), [])))).toContain(
+      "Getting your credits",
+    );
+  });
+
   it("says you're sitting down until the table answers", () => {
     const { store } = unseatedStore(THOUSAND_CREDITS_CENTS);
     store.set(sentMessageAtom, { kind: "sit" });

@@ -4,6 +4,7 @@ import type { Store } from "jotai";
 import type {
   PlayerAction,
   PublicView,
+  RoundSummary,
   SeatNumber,
   LegalAction,
   Phase,
@@ -38,6 +39,7 @@ import type {
 import { announcement } from "@/scene/blackjack/announce";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 import { wasAccepted } from "@/state/decisionAnswer";
+import { createSeatHistory, heldSeat } from "@/state/seatHistory";
 import { isAnswered, lastAwaitedSeq } from "@/state/yourEvents";
 import type { SentMessage } from "@/state/yourEvents";
 
@@ -244,6 +246,20 @@ const latestWalletAtom = atom<Wallet | null>(null);
  */
 export const walletAtom = atom<Wallet | null>(null);
 
+/** Whether your wallet's balance is only what your seat showed as you left, until your money is back in it. */
+const isWalletHeldAtom = atom(false);
+
+/** Whether your wallet as shown is what it holds, so you can sit with it or be broke. */
+export const isWalletKnownAtom = atom(
+  (get) => get(walletAtom) !== null && !get(isWalletHeldAtom),
+);
+
+/**
+ * The seat you held in the round that's last landed, so the hands lying there
+ * are yours. Null when you had none.
+ */
+const lastRoundSeatAtom = atom<SeatNumber | null>(null);
+
 /** What you owe in markers as the scene shows it. */
 export const debtCentsAtom = atom((get) => get(walletAtom)?.debtCents ?? null);
 
@@ -298,6 +314,14 @@ export const seatStatsAtom = atom<SeatStats>(NO_SEAT_STATS);
 /** The table's rounds since the connection was bound, each added as its end lands. */
 export const tableStatsAtom = atom<TableStats>(NO_TABLE_STATS);
 
+/** A summary comes from the server anew in each view, so it's compared by what it holds. */
+function isSameSummary(
+  before: RoundSummary | null | undefined,
+  after: RoundSummary | null,
+): boolean {
+  return JSON.stringify(before ?? null) === JSON.stringify(after);
+}
+
 export function bindTableConnection(
   store: Store,
   connection: TableConnection,
@@ -309,32 +333,40 @@ export function bindTableConnection(
   store.set(tableStatsAtom, NO_TABLE_STATS);
   store.set(strategyStatsAtom, NO_STRATEGY_STATS);
   store.set(pendingDecisionAtom, null);
+  const seatHistory = createSeatHistory();
+  store.set(lastRoundSeatAtom, null);
+  // The last event the table had sent when the wallet was reported. A payout
+  // is in the wallet before its hand has landed.
+  let walletSeq = 0;
   const showWalletOnceCaughtUp = () => {
     const wallet = store.get(latestWalletAtom);
-    if (wallet !== null && store.get(caughtUpAtom)) {
+    const displayedSeq = store.get(displayedViewAtom)?.seq ?? 0;
+    if (
+      wallet !== null &&
+      store.get(caughtUpAtom) &&
+      displayedSeq >= walletSeq
+    ) {
       store.set(walletAtom, wallet);
+      store.set(isWalletHeldAtom, false);
     }
   };
   const stopDisplaying = timeline.subscribe((view, landed) => {
     store.set(displayedViewAtom, view);
     showWalletOnceCaughtUp();
-    const seat = store.get(youAtom)?.seat;
     for (const { event } of landed) {
       if (event.type !== "roundEnded") {
         continue;
       }
-      const { summary } = event;
+      const { summary, seq } = event;
+      const seat = seatHistory.seatAt(seq);
       store.set(tableStatsAtom, (stats) => addTableRound(stats, summary));
-      if (seat !== undefined) {
+      store.set(lastRoundSeatAtom, seat);
+      if (seat !== null) {
         store.set(seatStatsAtom, (stats) => addSeatRound(stats, summary, seat));
       }
     }
-    const heardSeat = store.get(leftSeatAtom) ?? seat;
-    const text =
-      heardSeat === undefined ? null : announcement(landed, heardSeat);
-    if (view.round === null) {
-      store.set(leftSeatAtom, null);
-    }
+    const text = announcement(landed, (seq) => seatHistory.seatAt(seq));
+    store.set(leftSeatAtom, seatHistory.leftSeatAt(view.seq));
     if (text !== null) {
       // Counted from the store's last id, so a rebinding never reuses one.
       const id = (store.get(announcementAtom)?.id ?? 0) + 1;
@@ -409,41 +441,50 @@ export function bindTableConnection(
       return;
     }
     followOpening(message.view.round?.opensAt ?? 0);
+    const displayed = store.get(displayedViewAtom);
     const shownCents = store.get(balanceCentsAtom);
-    const seatBefore = store.get(youAtom)?.seat;
-    const handsBefore = store.get(tableViewAtom)?.round?.hands ?? [];
+    const viewBefore = store.get(tableViewAtom);
+    const seatBefore = heldSeat(viewBefore);
+    const seatAfter = heldSeat(message.view);
     store.set(tableViewAtom, message.view);
     if (!store.get(handInPlayAtom)) {
       store.set(leaveQuestionAtom, false);
     }
-    const seatAfter = store.get(youAtom)?.seat;
+    const displayedSeq = displayed?.seq ?? 0;
+    seatHistory.follow(viewBefore, message, displayedSeq);
+    store.set(leftSeatAtom, seatHistory.leftSeatAt(displayedSeq));
     if (message.kind === "snapshot") {
-      store.set(leftSeatAtom, null);
       store.set(awaitedSeqAtom, message.view.seq);
-    } else {
-      if (
-        seatBefore !== undefined &&
-        seatBefore !== seatAfter &&
-        handsBefore.some((hand) => hand.seat === seatBefore)
-      ) {
-        store.set(leftSeatAtom, seatBefore);
+      // A round that ended unseen is taken as your seat's. A view doesn't say
+      // who sat there.
+      if (!isSameSummary(displayed?.lastRound, message.view.lastRound)) {
+        store.set(lastRoundSeatAtom, seatAfter);
       }
-      const yourSeats = [seatBefore, seatAfter, store.get(leftSeatAtom)].filter(
-        (seat) => seat !== undefined && seat !== null,
-      );
+    } else {
+      const yourSeats = [
+        seatBefore,
+        seatAfter,
+        seatHistory.seatAt(message.view.seq),
+      ].filter((seat) => seat !== null);
       const awaitedSeq = lastAwaitedSeq(message.events, yourSeats);
       if (awaitedSeq !== null) {
         store.set(awaitedSeqAtom, awaitedSeq);
       }
     }
-    if (seatBefore !== undefined && seatAfter === undefined) {
-      // What your seat showed stays up until its money is back in your wallet
-      // and the scene has caught up. The wallet last reported was empty.
+    if (seatBefore !== null && seatAfter === null) {
+      // The wallet last reported was empty, so what your seat showed stays up
+      // until your money is back. A bet that hadn't locked comes back too.
+      const returnedCents =
+        viewBefore?.round === null
+          ? (displayed?.seats[seatBefore]?.betCents ?? 0)
+          : 0;
       store.set(latestWalletAtom, null);
+      store.set(isWalletHeldAtom, true);
       if (shownCents !== null) {
         store.set(
           walletAtom,
-          (wallet) => wallet && { ...wallet, balanceCents: shownCents },
+          (wallet) =>
+            wallet && { ...wallet, balanceCents: shownCents + returnedCents },
         );
       }
     }
@@ -451,6 +492,11 @@ export function bindTableConnection(
   });
   const unsubscribeWallet = connection.subscribeWallet((wallet) => {
     store.set(latestWalletAtom, wallet);
+    // The answer to your own request doesn't wait for other seats' chips, or
+    // you could pay the debt it still shows a second time.
+    walletSeq = store.get(isWalletBusyAtom)
+      ? 0
+      : (store.get(tableViewAtom)?.seq ?? 0);
     showWalletOnceCaughtUp();
   });
   let linkNoticeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -521,6 +567,14 @@ export const dealerCardsAtom = atom((get) => {
 export const yourSeatsAtom = atom(
   (get) => get(tableViewAtom)?.you?.seats ?? NO_SEATS,
 );
+
+/** The seats whose hands on the felt are yours. The last round's can be those of whoever sat there before you. */
+export const yourHandSeatsAtom = atom((get): ReadonlyArray<SeatNumber> => {
+  const held = get(yourSeatsAtom).map(({ seat }) => seat);
+  return get(displayedViewAtom)?.round
+    ? held
+    : held.filter((seat) => seat === get(lastRoundSeatAtom));
+});
 
 /** The seat the controls act for: the only one you can hold until MAX_SEATS_PER_PLAYER goes up. */
 export const youAtom = atom((get) => get(yourSeatsAtom)[0] ?? null);
@@ -609,8 +663,8 @@ export const latestBalanceCentsAtom = atom((get) => {
 /**
  * Whether you're broke at the latest view, so a marker is offered. It waits
  * for everything that's happened to you to land, so the offer never shows
- * over a round still landing. A hand you left can still pay you, so you're
- * not broke until it's over.
+ * over a round still landing. A hand you left can still pay you, and your
+ * money can be on its way back, so you're not broke until both are done.
  */
 export const isBrokeAtom = atom((get) => {
   const latest = get(tableViewAtom);
@@ -624,6 +678,7 @@ export const isBrokeAtom = atom((get) => {
   const wallet = get(walletAtom);
   return (
     wallet !== null &&
+    get(isWalletKnownAtom) &&
     get(leftSeatAtom) === null &&
     isBroke(wallet.balanceCents, latest.rules)
   );
@@ -646,11 +701,12 @@ export const bankruptcyOfferAtom = atom((get): BankruptcyOffer => {
 
 /**
  * The most debt you can pay back, in whole credits: what your wallet covers.
- * None while you're seated, with your whole wallet at the table.
+ * None while you're seated, with your whole wallet at the table, or while
+ * your money is on its way back from it.
  */
 export const repayableCentsAtom = atom((get) => {
   const wallet = get(walletAtom);
-  if (wallet === null || get(youAtom) !== null) {
+  if (wallet === null || !get(isWalletKnownAtom) || get(youAtom) !== null) {
     return 0;
   }
   const cents = Math.min(wallet.balanceCents, wallet.debtCents);
@@ -670,6 +726,7 @@ export const openSeatsAtom = atom((get) => {
     latest === null ||
     displayed === null ||
     wallet === null ||
+    !get(isWalletKnownAtom) ||
     get(leftSeatAtom) !== null ||
     !get(caughtUpAtom)
   ) {

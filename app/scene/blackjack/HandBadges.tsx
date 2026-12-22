@@ -36,7 +36,7 @@ import {
   displayedViewAtom,
   openSeatsAtom,
   sitAtom,
-  yourSeatsAtom,
+  yourHandSeatsAtom,
 } from "@/state/blackjackAtoms";
 
 type CanvasSize = { readonly width: number; readonly height: number };
@@ -230,7 +230,7 @@ function SitButton({
  */
 export function HandBadges() {
   const view = useAtomValue(displayedViewAtom);
-  const yourSeats = useAtomValue(yourSeatsAtom);
+  const yourHandSeats = useAtomValue(yourHandSeatsAtom);
   const openSeats = useAtomValue(openSeatsAtom);
   const dealerCards = useAtomValue(dealerCardsAtom);
   const getThree = useThree((state) => state.get);
@@ -291,10 +291,7 @@ export function HandBadges() {
                   row={row}
                   anchor={badgeAnchor}
                   pin={pin}
-                  isYours={
-                    !row.departed &&
-                    yourSeats.some(({ seat }) => seat === row.seat)
-                  }
+                  isYours={!row.departed && yourHandSeats.includes(row.seat)}
                 />
               )}
               {amountAnchor && (

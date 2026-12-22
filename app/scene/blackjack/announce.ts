@@ -164,13 +164,14 @@ export function announce(
   }
 }
 
-/** Everything that landed together, as one message, or null if none of it speaks. */
+/** Everything that landed together, as one message, or null if none of it speaks. `seatAt` gives your seat as of an event. */
 export function announcement(
   landed: ReadonlyArray<LandedEvent>,
-  seat: SeatNumber,
+  seatAt: (seq: number) => SeatNumber | null,
 ): string | null {
   const lines = landed.flatMap(({ event, view }) => {
-    const line = announce(event, view, seat);
+    const seat = seatAt(event.seq);
+    const line = seat === null ? null : announce(event, view, seat);
     return line === null ? [] : [line];
   });
   return lines.length === 0 ? null : lines.join(" ");

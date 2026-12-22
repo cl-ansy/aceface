@@ -34,6 +34,24 @@ export function lastAwaitedSeq(
   return last?.seq ?? null;
 }
 
+/** What each action does first, by the event that shows the table took it. */
+const ANSWERS: Readonly<
+  Record<
+    Exclude<PlayerAction["type"], "insurance" | "evenMoney">,
+    ClientEvent["type"]
+  >
+> = {
+  bet: "betPlaced",
+  withdrawBet: "betWithdrawn",
+  sitOut: "satOut",
+  leave: "seatLeft",
+  hit: "cardDealt",
+  stand: "handStood",
+  double: "handDoubled",
+  split: "handSplit",
+  surrender: "handSurrendered",
+};
+
 /** What you've sent the table and are waiting to hear about. */
 export type SentMessage =
   | { readonly kind: "sit" }
@@ -46,7 +64,9 @@ export type SentMessage =
 /**
  * Whether a message settles what you sent. A refusal does, as you only ever
  * have one thing out, and so does a snapshot, since what you sent over a link
- * that dropped shows in it or never arrived.
+ * that dropped shows in it or never arrived. An update does when the first
+ * thing it does at your seat is what you asked: another player's action can
+ * start your turn, and a timer can stand your hand and deal to your next one.
  */
 export function isAnswered(sent: SentMessage, message: ServerMessage): boolean {
   if (message.kind !== "update") {
@@ -62,5 +82,6 @@ export function isAnswered(sent: SentMessage, message: ServerMessage): boolean {
     const you = view.you?.seats.find((each) => each.seat === seat);
     return !you?.actions.includes(action.type);
   }
-  return events.some((event) => seatOf(event) === seat);
+  const first = events.find((event) => seatOf(event) === seat);
+  return first?.type === ANSWERS[action.type];
 }

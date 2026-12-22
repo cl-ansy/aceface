@@ -37,6 +37,7 @@ import {
   displayedViewAtom,
   handInPlayAtom,
   isBrokeAtom,
+  isWalletKnownAtom,
   latestBalanceCentsAtom,
   leaveAtom,
   leftSeatAtom,
@@ -49,6 +50,7 @@ import {
   sentMessageAtom,
   stoppedStatusAtom,
   takeMarkerAtom,
+  walletAtom,
   youAtom,
 } from "@/state/blackjackAtoms";
 
@@ -93,8 +95,10 @@ function PlacedBet({
 function UnseatedText({
   hasEmptySeat,
   isLastHandOut,
+  isWalletKnown,
 }: {
   hasEmptySeat: boolean;
+  isWalletKnown: boolean;
   isLastHandOut: boolean;
 }) {
   const isSitting = useAtomValue(sentMessageAtom)?.kind === "sit";
@@ -105,9 +109,12 @@ function UnseatedText({
     if (isLastHandOut) {
       return "You can sit again once your last hand is over.";
     }
-    return hasEmptySeat
+    if (!hasEmptySeat) {
+      return "Every seat is taken. You can watch until one opens up.";
+    }
+    return isWalletKnown
       ? "Sit in any empty box to play. Drag the table to see them all."
-      : "Every seat is taken. You can watch until one opens up.";
+      : "Getting your credits…";
   }
   return <p className="text-text-muted text-sm">{text()}</p>;
 }
@@ -128,7 +135,9 @@ export function BottomBar() {
   const takeMarker = useSetAtom(takeMarkerAtom);
   const bankruptcy = useAtomValue(bankruptcyOfferAtom);
   const setBankruptcyQuestion = useSetAtom(bankruptcyQuestionAtom);
-  const isLastHandOut = useAtomValue(leftSeatAtom) !== null;
+  const hasWallet = useAtomValue(walletAtom) !== null;
+  const isWalletKnown = useAtomValue(isWalletKnownAtom);
+  const hasLeftHand = useAtomValue(leftSeatAtom) !== null;
   const rejection = useAtomValue(rejectionAtom);
   const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
   // Held here rather than in BetControls, which unmounts during a round,
@@ -164,6 +173,10 @@ export function BottomBar() {
     return null;
   }
   const offer = offerFor(offered);
+  // After a reload nothing says a hand someone left is yours, but the table
+  // reports no wallet until it has paid you for one.
+  const isLastHandOut =
+    hasLeftHand || (!hasWallet && (view?.round?.departedSeats.length ?? 0) > 0);
   const hasEmptySeat = SEAT_NUMBERS.some(
     (each) => view?.seats[each] === undefined,
   );
@@ -190,6 +203,7 @@ export function BottomBar() {
         <UnseatedText
           hasEmptySeat={hasEmptySeat}
           isLastHandOut={isLastHandOut}
+          isWalletKnown={isWalletKnown}
         />
       );
     }
