@@ -1,6 +1,12 @@
 import { betterAuth } from "better-auth";
 import { anonymous, captcha } from "better-auth/plugins";
 
+import {
+  EMAIL_SENDING_PATHS,
+  emailCodes,
+  UNUSED_EMAIL_PATHS,
+} from "./emailCodes.ts";
+
 const SESSION_CACHE_SECONDS = 5 * 60;
 // A guest's cookie is the only key to their wallet. Browsers stop at 400 days.
 const SESSION_SECONDS = 365 * 24 * 60 * 60;
@@ -20,10 +26,21 @@ export function createAuth(env: Env, origin: string) {
     secret: env.BETTER_AUTH_SECRET,
     database: env.DB,
     // It takes a name of any length, and nothing lets a player set one yet.
-    disabledPaths: ["/update-user"],
+    disabledPaths: ["/update-user", ...UNUSED_EMAIL_PATHS],
     session: {
       expiresIn: SESSION_SECONDS,
       cookieCache: { enabled: true, maxAge: SESSION_CACHE_SECONDS },
+    },
+    databaseHooks: {
+      user: {
+        update: {
+          // In the same write as the email, so an account is never half a guest.
+          before: async (user) =>
+            user.emailVerified === true
+              ? { data: { ...user, isAnonymous: false } }
+              : undefined,
+        },
+      },
     },
     // Better Auth turns this on by NODE_ENV, which a Worker doesn't set. It
     // counts per isolate, so Turnstile is what holds back mass sign-ins.
@@ -39,8 +56,9 @@ export function createAuth(env: Env, origin: string) {
       captcha({
         provider: "cloudflare-turnstile",
         secretKey: env.TURNSTILE_SECRET_KEY,
-        endpoints: ["/sign-in/anonymous"],
+        endpoints: ["/sign-in/anonymous", ...EMAIL_SENDING_PATHS],
       }),
+      ...emailCodes(env),
     ],
   });
 }

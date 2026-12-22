@@ -2,7 +2,7 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["es2024"],
-    "types": []
+    "types": ["vite/types/importMeta.d.ts"]
   },
   "files": [".cloudflare/types/index.d.ts"],
   "include": ["worker", "cloudflare.config.ts"],
