@@ -1,4 +1,5 @@
 import { createStore } from "jotai";
+import type { Store } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { redactEvent, viewFor } from "@aceface/engine/blackjack";
@@ -32,6 +33,7 @@ import {
   leaveQuestionAtom,
   leftSeatAtom,
   legalActionsAtom,
+  lostSeatAtom,
   offeredActionsAtom,
   openSeatsAtom,
   placingBetAtom,
@@ -46,6 +48,7 @@ import {
   linkNoticeAtom,
   sitAtom,
   stoppedStatusAtom,
+  takeMarkerAtom,
   yourHandSeatsAtom,
 } from "@/state/blackjackAtoms";
 
@@ -55,11 +58,16 @@ const BET_CENTS = 1000;
 // Longer than any one motion, and shorter than two.
 const HALFWAY_MS = 200;
 const LANDED_MS = 60_000;
+const HOUR_MS = 3_600_000;
 // Long enough for a stand to land, and for no answer to be given up on.
 const TURN_STARTED_MS = ANSWER_TIMEOUT_MS - 1000;
 
 // Seat 3 gets 10-9 and seat 5 gets 10-8, against the dealer's 7 and 10.
 const NINETEEN_AND_EIGHTEEN: Hand = ["ST", "HT", "D7", "S9", "H8", "CT"];
+// How many bets in a row the table lets a player miss.
+const MISSED_BETS = 3;
+// One seat gets 10-8, against the dealer's 7 and 10.
+const EIGHTEEN_V_SEVENTEEN: Hand = ["HT", "D7", "H8", "CT"];
 // Seat 3 gets 10-6 and seat 5 gets 10-8, against the dealer's 7 and 10.
 const SIXTEEN_AND_EIGHTEEN: Hand = ["ST", "HT", "D7", "S6", "H8", "CT"];
 // Seat 3 gets 5-6 and seat 5 gets 10-8, against the dealer's 7 and 10.
@@ -150,6 +158,14 @@ function sharedTable({
     },
     /** Carries out an intent while your link is down. */
     playUnheard: carryOut,
+    /** Runs out the table's open timer. */
+    expire() {
+      const deadlineId = state.nextDeadline?.id;
+      if (deadlineId === undefined) {
+        throw new Error("No timer is open");
+      }
+      table.play({ type: "timerExpired", deadlineId });
+    },
     /** Seats someone else while your link is down. */
     seatOther: (seat: SeatNumber) =>
       carryOut({ type: "join", seat, balanceCents }),
@@ -997,6 +1013,93 @@ describe("a leave that crosses the end of the round", () => {
     const { store } = leftAsTheRoundEnded();
 
     expect(store.get(seatStatsAtom).rounds).toBe(1);
+  });
+});
+
+/** An idle table has let everyone's seat go. */
+function releasedForIdling() {
+  const table = sharedTable({ seats: [1, YOU] });
+  table.expire();
+  table.wait(LANDED_MS);
+  table.report(BALANCE_CENTS);
+  return table;
+}
+
+describe("lostSeatAtom", () => {
+  it("is set when the table has been idle too long", () => {
+    const { store } = releasedForIdling();
+
+    expect(store.get(lostSeatAtom)).toEqual({ balanceCents: BALANCE_CENTS });
+  });
+
+  it("is set when you've missed too many bets", () => {
+    const { store, play, expire, wait } = sharedTable({
+      seats: [YOU, 5],
+      shoeTop: Array.from(
+        { length: MISSED_BETS },
+        () => EIGHTEEN_V_SEVENTEEN,
+      ).flat(),
+    });
+    for (let missed = 1; missed < MISSED_BETS; missed += 1) {
+      play(bet(5));
+      expire();
+      play({ type: "stand", seat: 5 });
+    }
+
+    play(bet(5));
+    expire();
+    wait(LANDED_MS);
+
+    expect(store.get(lostSeatAtom)).toEqual({ balanceCents: BALANCE_CENTS });
+  });
+
+  it("stays null when someone else loses theirs", () => {
+    const { store, expire, wait } = sharedTable({ seats: [1], you: null });
+
+    expire();
+    wait(LANDED_MS);
+
+    expect(store.get(lostSeatAtom)).toBeNull();
+  });
+
+  it("stays null when you leave", () => {
+    const { store, play, wait } = sharedTable({ seats: [YOU, 5] });
+
+    play({ type: "leave", seat: YOU });
+    wait(LANDED_MS);
+
+    expect(store.get(lostSeatAtom)).toBeNull();
+  });
+
+  it("waits out a quiet tab", () => {
+    const { store, wait } = releasedForIdling();
+
+    wait(HOUR_MS);
+
+    expect(store.get(lostSeatAtom)).not.toBeNull();
+  });
+
+  it("stays through a reconnect", () => {
+    const { store, snapshot } = releasedForIdling();
+
+    snapshot();
+
+    expect(store.get(lostSeatAtom)).not.toBeNull();
+  });
+
+  it.each([
+    { act: "sit", run: (store: Store) => store.set(sitAtom, YOU) },
+    { act: "take a marker", run: (store: Store) => store.set(takeMarkerAtom) },
+    {
+      act: "pay back debt",
+      run: (store: Store) => void store.set(requestWalletAtom, REPAY),
+    },
+  ])("is over once you $act", ({ run }) => {
+    const { store } = releasedForIdling();
+
+    run(store);
+
+    expect(store.get(lostSeatAtom)).toBeNull();
   });
 });
 

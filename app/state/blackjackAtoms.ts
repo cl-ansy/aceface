@@ -153,6 +153,11 @@ export type Rejection = {
 
 export const rejectionAtom = atom<Rejection | null>(null);
 
+/** The seat the table took from you for not betting, with what you had there. It's up until you act or sit again. */
+export const lostSeatAtom = atom<{ readonly balanceCents: number } | null>(
+  null,
+);
+
 const connectionAtom = atom<TableConnection | null>(null);
 
 /** What plays the table's events in the scene. Set once, by bindTableConnection. */
@@ -221,6 +226,7 @@ export const leaveAtom = atom(null, (get, set) => {
 /** Sits you down with your whole balance. */
 export const sitAtom = atom(null, (get, set, seat: SeatNumber) => {
   set(rejectionAtom, null);
+  set(lostSeatAtom, null);
   set(sentMessageAtom, { kind: "sit" });
   get(connectionAtom)?.sit(seat);
 });
@@ -263,7 +269,8 @@ const lastRoundSeatAtom = atom<SeatNumber | null>(null);
 /** What you owe in markers as the scene shows it. */
 export const debtCentsAtom = atom((get) => get(walletAtom)?.debtCents ?? null);
 
-export const takeMarkerAtom = atom(null, (get) => {
+export const takeMarkerAtom = atom(null, (get, set) => {
+  set(lostSeatAtom, null);
   get(connectionAtom)?.takeMarker();
 });
 
@@ -294,6 +301,7 @@ export const requestWalletAtom = atom(
     if (connection === null || !get(canSendAtom)) {
       return false;
     }
+    set(lostSeatAtom, null);
     set(isWalletBusyAtom, true);
     const wentThrough = await answerInTime(
       request.kind === "repay"
@@ -354,6 +362,12 @@ export function bindTableConnection(
     store.set(displayedViewAtom, view);
     showWalletOnceCaughtUp();
     for (const { event } of landed) {
+      if (
+        event.type === "seatReleased" &&
+        event.seat === seatHistory.seatAt(event.seq)
+      ) {
+        store.set(lostSeatAtom, { balanceCents: event.balanceCents });
+      }
       if (event.type !== "roundEnded") {
         continue;
       }
@@ -447,6 +461,9 @@ export function bindTableConnection(
     const seatBefore = heldSeat(viewBefore);
     const seatAfter = heldSeat(message.view);
     store.set(tableViewAtom, message.view);
+    if (seatAfter !== null) {
+      store.set(lostSeatAtom, null);
+    }
     if (!store.get(handInPlayAtom)) {
       store.set(leaveQuestionAtom, false);
     }
@@ -550,6 +567,7 @@ export function bindTableConnection(
     store.set(isWalletBusyAtom, false);
     store.set(bankruptcyQuestionAtom, false);
     store.set(leftSeatAtom, null);
+    store.set(lostSeatAtom, null);
     store.set(awaitedSeqAtom, null);
     store.set(connectionAtom, null);
     store.set(timelineAtom, null);

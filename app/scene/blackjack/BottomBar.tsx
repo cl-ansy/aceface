@@ -24,6 +24,7 @@ import { BetControls, OutsideChips } from "@/scene/blackjack/BetControls";
 import { heldChipWindow } from "@/scene/blackjack/chipWindow";
 import type { HeldWindow } from "@/scene/blackjack/chipWindow";
 import { LeaveDialog } from "@/scene/blackjack/LeaveDialog";
+import { LostSeatNotice } from "@/scene/blackjack/LostSeatNotice";
 import { MarkerOffer } from "@/scene/blackjack/MarkerOffer";
 import { rejectionText } from "@/scene/blackjack/rejectionText";
 import { roundTitle } from "@/scene/blackjack/roundTitle";
@@ -317,6 +318,7 @@ export function BottomBar() {
             )}
           </div>
         </div>
+        <LostSeatNotice />
         {/* One width for the bet and the actions, so placing a bet moves nothing. */}
         <div
           className={cn(
