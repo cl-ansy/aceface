@@ -9,6 +9,7 @@ import {
   walletChangeCents,
 } from "./host.ts";
 import type { Shuffle } from "./host.ts";
+import type { TableIntent } from "./intents.ts";
 import type { ReduceResult } from "./reducer.ts";
 import {
   createTableRules,
@@ -221,5 +222,31 @@ describe("walletChangeCents", () => {
         deadlineAt: null,
       }),
     ).toBe(0);
+  });
+
+  // Seat 3 gets 20 and seat 5 gets 18. The dealer busts on 6-10-9.
+  const BOTH_WIN_SHOE: Hand = ["ST", "S9", "D6", "HT", "D9", "CT", "C9"];
+
+  it("moves a departed player's winnings past the player now in their seat", () => {
+    let state = seatedTable([3, 5], { shoeTop: BOTH_WIN_SHOE });
+    const intents: ReadonlyArray<TableIntent> = [
+      { type: "bet", seat: 3, amountCents: BET_CENTS },
+      { type: "bet", seat: 5, amountCents: BET_CENTS },
+      { type: "leave", seat: 3 },
+      { type: "join", seat: 3, balanceCents: BALANCE_CENTS },
+    ];
+    for (const intent of intents) {
+      state = applied(state, intent).state;
+    }
+
+    const settledRound = applied(state, { type: "stand", seat: 5 });
+
+    const walletCents = settledRound.events
+      .map(walletChangeCents)
+      .reduce((total, cents) => total + cents, 0);
+    expect({
+      walletCents,
+      newPlayerCents: settledRound.state.seats[3]?.balanceCents,
+    }).toEqual({ walletCents: 2 * BET_CENTS, newPlayerCents: BALANCE_CENTS });
   });
 });
