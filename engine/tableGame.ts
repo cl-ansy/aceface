@@ -73,9 +73,12 @@ export type GameClientMessage<Seat extends number, Action extends GameAction> =
   | { readonly type: "act"; readonly seat: Seat; readonly action: Action };
 
 /**
- * Why a host refuses a client itself, whatever the game. `tableBusy` is for
- * another player's sit still taking its money, and `handUnsettled` for a
- * player whose last hand is still in the round they left.
+ * Why a host refuses a client itself, whatever the game. `tableBusy` is for a
+ * request the table can't take yet, when trying again can work: another
+ * player's sit is still taking its money, the player's own payout hasn't
+ * reached their wallet, or something failed on the host's side.
+ * `handUnsettled` is for a player whose last hand is still in the round they
+ * left.
  */
 export type HostRefusal =
   "tableBusy" | "handUnsettled" | "seatTaken" | "notSeated";

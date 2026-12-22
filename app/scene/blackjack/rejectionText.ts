@@ -22,7 +22,7 @@ export function rejectionText(reason: ServerRejectReason): string {
     case "balanceTooLow":
       return "You’re under the minimum bet.";
     case "tableBusy":
-      return "Someone’s sitting down. Try again.";
+      return "The table’s busy. Try again.";
     case "handUnsettled":
       return "Your last hand isn’t over yet.";
   }
