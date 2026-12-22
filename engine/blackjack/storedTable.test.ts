@@ -13,11 +13,14 @@ function loadStoredTable(): TableState {
   return JSON.parse(readFileSync(STORED_TABLE, "utf8")) as TableState;
 }
 
-/** Lets every turn run out, as the table's alarm would. */
+/** Lets every turn in the round run out, as the table's alarm would. */
 function playedOut(start: TableState) {
   let state = start;
   const results = [];
-  while (state.nextDeadline !== null) {
+  while (state.round !== null) {
+    if (state.nextDeadline === null) {
+      throw new Error("The round has no timer to play it out");
+    }
     const { id, at } = state.nextDeadline;
     const result = blackjack.applyIntent(
       state,

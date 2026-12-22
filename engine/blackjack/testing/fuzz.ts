@@ -34,6 +34,8 @@ export type FuzzReport = {
   readonly eventTypes: ReadonlySet<TableEventType>;
   readonly rounds: number;
   readonly midRoundShuffles: number;
+  /** Times every seat was released because nobody bet. */
+  readonly idleReleases: number;
   /** Bets of at least a funded join's balance placed at tables without a maximum. */
   readonly fundedBetsWithoutMaximum: number;
 };
@@ -359,8 +361,13 @@ function cardsViolation(state: TableState, extraDecks: number): string | null {
     : `${held.length} cards held, ${DECK.length * copies} expected; off: ${miscounted.join(",")}`;
 }
 
-/** A round or betting window with nothing to move it on would stall the table. */
+/** A round, a betting window or seated players with nothing to move them on would stall the table. */
 function deadlineViolation(state: TableState): string | null {
+  const timer = state.nextDeadline?.timer ?? null;
+  const isIdle = state.phase === "waiting" && seatedSeats(state).length > 0;
+  if (isIdle !== (timer === "idle")) {
+    return `${state.phase} with ${seatedSeats(state).length} seated has the timer ${timer}`;
+  }
   const isOpen = state.round !== null || state.phase === "betting";
   return isOpen && state.nextDeadline === null && state.pendingShuffle === null
     ? `${state.phase} has no deadline and no pending shuffle`
@@ -403,6 +410,7 @@ type TableRun = {
   readonly eventTypes: Set<TableEventType>;
   rounds: number;
   midRoundShuffles: number;
+  idleReleases: number;
   fundedBetsWithoutMaximum: number;
 };
 
@@ -480,6 +488,13 @@ function playTable(
       continue;
     }
     state = result.state;
+    if (
+      intent.type === "timerExpired" &&
+      before.nextDeadline?.timer === "idle" &&
+      before.nextDeadline.id === intent.deadlineId
+    ) {
+      run.idleReleases += 1;
+    }
 
     for (const event of result.events) {
       run.eventTypes.add(event.type);
@@ -561,6 +576,7 @@ export function fuzzTables({ seed, tables, steps }: FuzzOptions): FuzzReport {
     eventTypes: new Set(),
     rounds: 0,
     midRoundShuffles: 0,
+    idleReleases: 0,
     fundedBetsWithoutMaximum: 0,
   };
   for (let table = 0; table < tables; table += 1) {
@@ -571,6 +587,7 @@ export function fuzzTables({ seed, tables, steps }: FuzzOptions): FuzzReport {
     eventTypes: run.eventTypes,
     rounds: run.rounds,
     midRoundShuffles: run.midRoundShuffles,
+    idleReleases: run.idleReleases,
     fundedBetsWithoutMaximum: run.fundedBetsWithoutMaximum,
   };
 }

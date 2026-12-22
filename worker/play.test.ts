@@ -738,6 +738,21 @@ describe("a player who misses three bets", () => {
   });
 });
 
+describe("a table where nobody bets", () => {
+  test("pays every player it releases", async () => {
+    const three = await seated(3);
+    const five = await seated(5);
+
+    await runNextAlarm();
+    await three.player.until("seatReleased");
+    await outboxSent();
+
+    expect(await wallet(three.guest)).toEqual(FULL_WALLET);
+    expect(await wallet(five.guest)).toEqual(FULL_WALLET);
+    expect((await stored()).sittings).toEqual([]);
+  });
+});
+
 describe("leaving mid-round", () => {
   test("keeps the player from sitting until the round ends", async () => {
     const { three } = await dealtRound();
@@ -1165,14 +1180,14 @@ describe("money D1 doesn't have yet", () => {
   test("doesn't make a later entry wait as long", async () => {
     const log = vi.spyOn(console, "error").mockReturnValue();
     const three = await seated(3);
-    const five = await seated(5);
-    await refuseLedger("TRUE");
+    await refuseLedger("NEW.kind = 'cashOut'");
     await leave(three.player, 3);
     for (let attempt = 1; attempt <= 6; attempt += 1) {
       await failures(log, attempt);
       await runNextAlarm();
     }
     await failures(log, 7);
+    const five = await seated(5);
 
     await leave(five.player, 5);
     await failures(log, 8);

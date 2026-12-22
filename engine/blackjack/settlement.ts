@@ -9,6 +9,7 @@ import {
 import type { SeatNumber } from "./rules.ts";
 import { fullShoe } from "./state.ts";
 import type { Hand, HandResult, PlayerHand } from "./state.ts";
+import { waitForFirstBet } from "./waiting.ts";
 
 /** Net per hand as a multiple of its whole stake (`rules.md` section 9). */
 const NET_MULTIPLIER: Readonly<Record<HandResult, number>> = {
@@ -81,8 +82,7 @@ function endRound(context: Context, round: DraftRound): void {
     ...round.hands.flatMap((hand) => hand.cards),
   );
   state.round = null;
-  state.phase = "waiting";
-  state.nextDeadline = null;
+  waitForFirstBet(context);
   if (state.shoe.cutCardReached) {
     state.pendingShuffle = fullShoe(state.rules.deckCount);
     emit(context, { type: "shuffleNeeded" });
