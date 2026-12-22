@@ -30,6 +30,7 @@ import {
   legalActionsAtom,
   OPEN_FOR_BETS,
   placingBetAtom,
+  roundOpenAtom,
   sendIntentAtom,
   takeMarkerAtom,
   youAtom,
@@ -80,6 +81,7 @@ export function BottomBar() {
   const you = useAtomValue(youAtom);
   const actions = useAtomValue(legalActionsAtom) ?? [];
   const sendIntent = useSetAtom(sendIntentAtom);
+  const isRoundOpen = useAtomValue(roundOpenAtom);
   const canTakeMarker = useAtomValue(canTakeMarkerAtom);
   const takeMarker = useSetAtom(takeMarkerAtom);
   const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
@@ -160,6 +162,9 @@ export function BottomBar() {
     }
     if (canTakeMarker) {
       return BROKE_TITLE;
+    }
+    if (view.phase === "playing" && !isRoundOpen) {
+      return PHASE_LABELS.dealing;
     }
     const showsLastRound =
       view.round === null && view.lastRound !== null && betCents === null;

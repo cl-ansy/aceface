@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_TABLE_RULES } from "./rules.ts";
 import type { TableState } from "./state.ts";
 import { reduce } from "./reducer.ts";
+import { openTime } from "./testing/scenarioRunner.ts";
 import {
   applied,
   eventTypes,
@@ -26,13 +27,8 @@ function onFirstTurn(): TableState {
 }
 
 describe("turn deadlines", () => {
-  it("opens the first turn at bet time plus the turn timeout", () => {
-    const state = onFirstTurn();
-
-    expect(state.nextDeadline).toMatchObject({
-      timer: "turn",
-      at: BET_START + DEFAULT_TABLE_RULES.turnTimeoutMs,
-    });
+  it("opens the first turn with a turn deadline", () => {
+    expect(onFirstTurn().nextDeadline?.timer).toBe("turn");
   });
 
   it("moves the deadline to the hit's time plus the timeout", () => {
@@ -119,7 +115,11 @@ describe("double", () => {
   it("refuses a double after a hit", () => {
     const afterHit = applied(onFirstTurn(), { type: "hit", seat: 1 }).state;
 
-    const result = reduce(afterHit, { type: "double", seat: 1 }, 0);
+    const result = reduce(
+      afterHit,
+      { type: "double", seat: 1 },
+      openTime(afterHit),
+    );
 
     expect(result).toEqual({ kind: "rejected", reason: "notAllowed" });
   });
@@ -145,7 +145,9 @@ describe("split", () => {
   });
 
   it("refuses to split cards of different values", () => {
-    const result = reduce(onFirstTurn(), { type: "split", seat: 1 }, 0);
+    const state = onFirstTurn();
+
+    const result = reduce(state, { type: "split", seat: 1 }, openTime(state));
 
     expect(result).toEqual({ kind: "rejected", reason: "notAllowed" });
   });

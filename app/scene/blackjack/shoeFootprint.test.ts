@@ -238,6 +238,7 @@ function crowdedCorner(): PublicView {
         },
       ],
       departedSeats: [],
+      opensAt: null,
     },
     lastRound: null,
     shoe: { remaining: SIX_DECKS, cutCardReached: false },

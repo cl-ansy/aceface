@@ -1,6 +1,6 @@
 import { createStore } from "jotai";
 import type { Atom, Store } from "jotai";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   MARKER_CENTS,
@@ -20,7 +20,10 @@ import {
   LOCAL_SEAT,
   STARTING_BALANCE_CENTS,
 } from "@/connection/LocalTable";
-import type { TableConnection } from "@/connection/TableConnection";
+import type {
+  TableConnection,
+  TableListener,
+} from "@/connection/TableConnection";
 import { keptChips } from "@/scene/blackjack/betChips";
 import { heldChipWindow } from "@/scene/blackjack/chipWindow";
 import type { BetChips } from "@/scene/blackjack/betChips";
@@ -235,6 +238,15 @@ describe("the derived atoms", () => {
 });
 
 const LATER_MS = 60_000;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 // Your first hand loses 10 credits. Two split hands can both say this.
 const LOST_HAND: ClientEvent = {
   type: "handSettled",
@@ -300,6 +312,7 @@ describe("while the scene is behind the table", () => {
 
   it("offers the latest view's actions once the deal has landed", async () => {
     const { store, timeline } = await dealing();
+    vi.advanceTimersByTime(LATER_MS);
 
     timeline.advance(performance.now() + LATER_MS);
 
@@ -374,6 +387,121 @@ describe("while the scene is behind the table", () => {
   });
 });
 
+const EARLY_MS = 5;
+
+/** Your turn dealt and shown at once, with `waitMs` until the round opens. */
+async function waiting(store = createStore()) {
+  const table = createLocalTable({ shuffle: stackedShuffle(DEALING_SHOE) });
+  const timeline = quietTimeline();
+  timeline.setInstant("reducedMotion", true);
+  const unbind = bindTableConnection(store, table, timeline);
+  await Promise.resolve();
+  store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+  await Promise.resolve();
+  const view = store.get(tableViewAtom);
+  const opensAt = view?.round?.opensAt;
+  if (!view || typeof opensAt !== "number") {
+    throw new Error("The bet dealt no round");
+  }
+  return { store, unbind, view, waitMs: opensAt - Date.now() };
+}
+
+/** Binds `store` to a connection that sends only the snapshots it's given. */
+function snapshotConnection(store: Store) {
+  const listeners = new Set<TableListener>();
+  bindTableConnection(
+    store,
+    {
+      ...stubConnection(),
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    },
+    quietTimeline(),
+  );
+  return {
+    send(view: TableView) {
+      for (const listener of listeners) {
+        listener({ kind: "snapshot", view });
+      }
+    },
+  };
+}
+
+describe("while the scene is ahead of the round's opening", () => {
+  it("offers no actions once the deal has landed", async () => {
+    const { store, timeline } = await dealing();
+
+    timeline.setInstant("reducedMotion", true);
+
+    expect(store.get(legalActionsAtom)).toEqual([]);
+  });
+
+  it("offers the actions when the round opens, with no message", async () => {
+    const { store, timeline } = await dealing();
+    timeline.setInstant("reducedMotion", true);
+
+    vi.advanceTimersByTime(LATER_MS);
+
+    expect(store.get(legalActionsAtom)).toContain("stand");
+  });
+
+  it("keeps waiting when the timer fires before the round opens", async () => {
+    const { store, waitMs } = await waiting();
+    vi.setSystemTime(Date.now() - EARLY_MS);
+
+    vi.advanceTimersByTime(waitMs);
+
+    expect(store.get(legalActionsAtom)).toEqual([]);
+  });
+
+  it("offers the actions once an early timer has waited out the rest", async () => {
+    const { store, waitMs } = await waiting();
+    vi.setSystemTime(Date.now() - EARLY_MS);
+
+    vi.advanceTimersByTime(waitMs + EARLY_MS);
+
+    expect(store.get(legalActionsAtom)).toContain("stand");
+  });
+
+  it("keeps an unbound connection's timer from opening the next one's round", async () => {
+    const { store, unbind, waitMs } = await waiting();
+    vi.advanceTimersByTime(waitMs / 2);
+    unbind();
+    await waiting(store);
+
+    vi.advanceTimersByTime(waitMs / 2);
+
+    expect(store.get(legalActionsAtom)).toEqual([]);
+  });
+
+  it("still waits after a snapshot that arrives before the round opens", async () => {
+    const { store, unbind, view, waitMs } = await waiting();
+    unbind();
+    const { send } = snapshotConnection(store);
+    send(view);
+    vi.advanceTimersByTime(waitMs / 2);
+
+    send(view);
+
+    expect(store.get(legalActionsAtom)).toEqual([]);
+  });
+
+  it("opens on time after a snapshot that arrives before then", async () => {
+    const { store, unbind, view, waitMs } = await waiting();
+    unbind();
+    const { send } = snapshotConnection(store);
+    send(view);
+    vi.advanceTimersByTime(waitMs / 2);
+    send(view);
+
+    vi.advanceTimersByTime(waitMs / 2);
+
+    expect(store.get(legalActionsAtom)).toContain("stand");
+  });
+});
+
 // You get 10-10 against the dealer's 10-10: a push once you stand.
 const PUSH_SHOE: Hand = ["ST", "DT", "HT", "CT"];
 const WHOLE_BALANCE_CHIPS: BetChips = [1000];
@@ -418,6 +546,7 @@ describe("a bet of your whole balance that pushes", () => {
   it("keeps its chips for the next bet", async () => {
     const { store, timeline } = await betWholeBalance();
     let chips = held(store, WHOLE_BALANCE_CHIPS);
+    vi.advanceTimersByTime(LATER_MS);
     store.set(sendIntentAtom, { type: "stand" });
     await Promise.resolve();
     await Promise.resolve();
@@ -431,6 +560,7 @@ describe("a bet of your whole balance that pushes", () => {
 
   it("places a bet again once the push has landed", async () => {
     const { store, timeline } = await betWholeBalance();
+    vi.advanceTimersByTime(LATER_MS);
     store.set(sendIntentAtom, { type: "stand" });
     await Promise.resolve();
     await Promise.resolve();
@@ -486,6 +616,7 @@ async function broke({ landed }: { landed: boolean }) {
     amountCents: STARTING_BALANCE_CENTS,
   });
   await Promise.resolve();
+  vi.advanceTimersByTime(LATER_MS);
   store.set(sendIntentAtom, { type: "stand" });
   await Promise.resolve();
   if (landed) {

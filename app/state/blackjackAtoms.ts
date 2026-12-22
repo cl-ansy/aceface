@@ -40,6 +40,12 @@ export const tableViewAtom = atom<TableView | null>(null);
  */
 export const displayedViewAtom = atom<PublicView | null>(null);
 
+/**
+ * Whether the round's `opensAt` has passed, so the table takes actions on
+ * it. The scene can be ahead of it, as it is with reduced motion.
+ */
+export const roundOpenAtom = atom(true);
+
 /** Whether the scene shows the latest view the table sent. */
 const caughtUpAtom = atom((get) => {
   const latest = get(tableViewAtom);
@@ -160,8 +166,18 @@ export function bindTableConnection(
     }
     store.set(pendingDecisionAtom, null);
   };
+  let openingTimer: ReturnType<typeof setTimeout> | undefined;
+  const followOpening = (opensAt: number) => {
+    clearTimeout(openingTimer);
+    const waitMs = opensAt - Date.now();
+    store.set(roundOpenAtom, waitMs <= 0);
+    if (waitMs > 0) {
+      openingTimer = setTimeout(() => followOpening(opensAt), waitMs);
+    }
+  };
   const unsubscribe = connection.subscribe((message) => {
     settleDecision(message);
+    followOpening(message.view.round?.opensAt ?? 0);
     store.set(tableViewAtom, message.view);
     timeline.receive(message, performance.now());
   });
@@ -173,6 +189,7 @@ export function bindTableConnection(
   return () => {
     unsubscribe();
     unsubscribeDebt();
+    clearTimeout(openingTimer);
     stopDisplaying();
     store.set(connectionAtom, null);
     store.set(timelineAtom, null);
@@ -201,13 +218,13 @@ export const yourSeatAtom = atom((get) => {
   return view === null ? undefined : (view.you?.seat ?? null);
 });
 
-/** What you can do now, once the scene has caught up with the table. */
+/** What you can do now, once the scene has caught up with the table and the round is open. */
 export const legalActionsAtom = atom((get) => {
   const latest = get(tableViewAtom);
   if (latest === null) {
     return null;
   }
-  return get(displayedViewAtom)?.seq === latest.seq
+  return get(caughtUpAtom) && get(roundOpenAtom)
     ? (latest.you?.actions ?? null)
     : NO_ACTIONS;
 });
