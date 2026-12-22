@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createGuestSession } from "@/session/guestSession";
+import { createGuestSession, LOCK_TIMEOUT_MS } from "@/session/guestSession";
 
 const ME = "/api/me";
 const SIGN_IN = "/api/auth/sign-in/anonymous";
@@ -107,10 +107,53 @@ describe("a visitor with no session", () => {
     ]);
   });
 
-  it("is refused when their browser doesn't keep the cookie", async () => {
+  it("can't play in a browser that doesn't keep the cookie", async () => {
     answerWith(ME, 401);
 
-    expect(await createGuestSession(requestToken).signIn()).toBe("refused");
+    expect(await createGuestSession(requestToken).signIn()).toBe("unsupported");
+  });
+
+  it.each([
+    ["has no locks", undefined],
+    [
+      "refuses the lock",
+      {
+        request: () =>
+          Promise.reject(new DOMException("No storage", "SecurityError")),
+      },
+    ],
+  ])("doesn't become a guest in a browser that %s", async (_name, locks) => {
+    vi.stubGlobal("navigator", { locks });
+
+    const result = await createGuestSession(requestToken).signIn();
+
+    expect({ result, guestCount }).toEqual({
+      result: "unsupported",
+      guestCount: 0,
+    });
+  });
+
+  it("can try again when another tab never lets go of the lock", async () => {
+    const giveUp = new AbortController();
+    const never = new AbortController().signal;
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) =>
+      ms === LOCK_TIMEOUT_MS ? giveUp.signal : never,
+    );
+    const held = Promise.withResolvers<void>();
+    const otherTab = navigator.locks.request(
+      "gambaly.guestSignIn",
+      () => held.promise,
+    );
+    const result = createGuestSession(requestToken).signIn();
+    await vi.waitFor(async () => {
+      expect((await navigator.locks.query()).pending).toHaveLength(1);
+    });
+
+    giveUp.abort(new DOMException("Timed out", "TimeoutError"));
+
+    expect(await result).toBe("unreachable");
+    held.resolve();
+    await otherTab;
   });
 
   it("is refused without a token", async () => {

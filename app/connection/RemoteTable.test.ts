@@ -380,10 +380,11 @@ describe("reconnecting", () => {
     expect(waits).toEqual([FIRST_RETRY_MS / 2]);
   });
 
-  it("starts from the shortest wait again after being online", async () => {
+  it("starts from the shortest wait again after lasting a heartbeat", async () => {
     await online();
     await waitsUntilAttempts(3);
     bringUp(latestSocket());
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
 
     const waits = await waitsUntilAttempts(1);
 
@@ -652,6 +653,76 @@ describe("the wallet", () => {
     latestSocket().receive({ kind: "wallet", wallet: EMPTY_WALLET });
 
     expect(messages).toEqual([SNAPSHOT]);
+  });
+});
+
+describe("a browser that can't sign in", () => {
+  it("is told at once, and nothing tries again", async () => {
+    signIn.mockResolvedValue("unsupported");
+
+    const { statuses } = await connect();
+    await vi.advanceTimersByTimeAsync(10 * MAX_RETRY_MS);
+
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect(statuses).toEqual(["signInFailed"]);
+  });
+});
+
+describe("a socket that keeps dropping", () => {
+  it("is tried less and less often, even with a snapshot each time", async () => {
+    const minutes = 10;
+    await connect();
+
+    for (let second = 0; second < minutes * 60; second += 1) {
+      if (latestSocket().readyState === FakeSocket.CONNECTING) {
+        bringUp(latestSocket());
+        latestSocket().closeWith(ABNORMAL_CLOSURE);
+      }
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+
+    expect(FakeSocket.opened.length).toBeLessThan(
+      (minutes * 60_000) / MAX_RETRY_MS + 6,
+    );
+  });
+});
+
+describe("a listener that throws", () => {
+  it("starts again from a new snapshot", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const { connection, statuses } = await connect();
+    const bug = new Error("A bug in the scene");
+    const listener = vi.fn<() => void>().mockImplementationOnce(() => {
+      throw bug;
+    });
+    connection.subscribe(listener);
+    await settle();
+
+    bringUp(latestSocket());
+    await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
+    bringUp(latestSocket());
+
+    expect(statuses).toEqual(["connecting", "reconnecting", "online"]);
+    expect(log).toHaveBeenCalledExactlyOnceWith(bug);
+    log.mockRestore();
+  });
+
+  it("waits longer each time it goes on throwing", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const { connection } = await connect();
+    connection.subscribe(() => {
+      throw new Error("A bug in the scene");
+    });
+    await settle();
+    bringUp(latestSocket());
+    await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
+    bringUp(latestSocket());
+    const openedBefore = FakeSocket.opened.length;
+
+    await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
+
+    expect(FakeSocket.opened).toHaveLength(openedBefore);
+    log.mockRestore();
   });
 });
 

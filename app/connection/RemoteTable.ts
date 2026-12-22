@@ -135,7 +135,7 @@ export function createRemoteTable({
     if (result === "refused") {
       refusals += 1;
     }
-    if (refusals >= MAX_SIGN_IN_REFUSALS) {
+    if (result === "unsupported" || refusals >= MAX_SIGN_IN_REFUSALS) {
       setStatus("signInFailed");
     } else {
       retryLater();
@@ -164,7 +164,11 @@ export function createRemoteTable({
         // At once, not only for the heartbeat: a close event comes late to a client
         // that hadn't sent anything. https://github.com/cloudflare/workerd/issues/7566
         ping();
-        heartbeat = setInterval(ping, HEARTBEAT_MS);
+        heartbeat = setInterval(() => {
+          // Not on the snapshot, or a socket that keeps dropping right after it would be tried every second.
+          failures = 0;
+          ping();
+        }, HEARTBEAT_MS);
       },
       { signal },
     );
@@ -233,9 +237,17 @@ export function createRemoteTable({
       case "update": {
         const received = onOwnClock(message, Date.now());
         latestView = received.view;
-        tell(listeners, received);
+        try {
+          tell(listeners, received);
+        } catch (error) {
+          // The app no longer shows the table as it is, so it starts again from a snapshot.
+          // oxlint-disable-next-line no-console -- a bug in a listener, which nothing else would report
+          console.error(error);
+          dropSocket();
+          retryLater();
+          return;
+        }
         if (message.kind === "snapshot") {
-          failures = 0;
           setStatus("online");
         }
       }
