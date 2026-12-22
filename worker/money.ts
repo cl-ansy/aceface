@@ -7,26 +7,13 @@ const NO_TABLE = "wallet";
 const SIGNUP_REF = "signup";
 
 /**
- * The table that has the player's money, none once every buy-in has its
- * `cashOut` or `refund`. A `cashOut` is the last of what a table owes for a
- * sitting, so a player who left mid-round still has money there.
- */
-const TABLE_WITH_MONEY = `
-  SELECT sitting.table_id FROM ledger AS sitting
-  WHERE sitting.user_id = wallets.user_id AND sitting.kind = 'buyIn'
-    AND NOT EXISTS (
-      SELECT 1 FROM ledger AS ended
-      WHERE ended.user_id = sitting.user_id
-        AND ended.table_id = sitting.table_id
-        AND ended.ref = sitting.ref
-        AND ended.kind IN ('cashOut', 'refund'))`;
-
-/**
  * Under one minimum bet, as the engine's canTakeMarker has it for a seat, and
  * no money at a table, which knows for itself when a seated player is broke.
  */
 const IS_BROKE = `(balance_cents < ${DEFAULT_TABLE_RULES.minBetCents}
-  AND NOT EXISTS (${TABLE_WITH_MONEY}))`;
+  AND NOT EXISTS (
+    SELECT 1 FROM open_sittings
+    WHERE open_sittings.user_id = wallets.user_id))`;
 
 export type Wallet = {
   readonly balanceCents: number;
@@ -219,17 +206,40 @@ export async function refundBuyIn(
     .run();
 }
 
-/** The name of the table that has the player's money, or null. */
-export async function tableWithMoney(
+/**
+ * Whether the marker with this key was ever lent, and the sitting the player's
+ * money is at. One read has both, so a marker that isn't lent yet can't have
+ * been lent in an earlier sitting: its debt is in the ledger before that ends.
+ */
+export async function markerAt(
   db: D1Database,
   userId: string,
-): Promise<string | null> {
-  return db
+  key: string,
+): Promise<{
+  readonly isLent: boolean;
+  readonly sitting: LedgerSitting | null;
+}> {
+  const row = await db
     .prepare(
-      `SELECT (${TABLE_WITH_MONEY}) AS name FROM wallets WHERE user_id = ?1`,
+      `SELECT open_sittings.table_id AS tableId, open_sittings.ref AS ref,
+         EXISTS (
+           SELECT 1 FROM ledger
+           WHERE user_id = ?1 AND table_id = ?2 AND ref = ?3 AND kind = 'marker'
+         ) AS isLent
+       FROM wallets LEFT JOIN open_sittings
+         ON open_sittings.user_id = wallets.user_id
+       WHERE wallets.user_id = ?1`,
     )
-    .bind(userId)
-    .first<string>("name");
+    .bind(userId, NO_TABLE, key)
+    .first<{ tableId: string | null; ref: string | null; isLent: 0 | 1 }>();
+  if (row === null) {
+    return { isLent: false, sitting: null };
+  }
+  const { tableId, ref, isLent } = row;
+  return {
+    isLent: isLent === 1,
+    sitting: tableId === null || ref === null ? null : { userId, tableId, ref },
+  };
 }
 
 /** Pays back any part of the debt from the balance. */

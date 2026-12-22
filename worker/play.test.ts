@@ -13,18 +13,20 @@ import { z } from "zod";
 import { RETRY_MS } from "./hostedTable.ts";
 import {
   buyIn,
+  ledgerInsert,
+  markerAt,
   openWallet,
+  seatMarkerEntry,
   STARTING_GRANT_CENTS,
-  tableWithMoney,
 } from "./money.ts";
-import type { Wallet } from "./money.ts";
+import type { LedgerSitting, Wallet } from "./money.ts";
 import { sendEntries } from "./outbox.ts";
 import type { OutboxEntry } from "./outbox.ts";
 import type { PendingSit } from "./tableStorage.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "./testing/guest.ts";
 import type { Guest } from "./testing/guest.ts";
 import { changeBalance } from "./testing/ledger.ts";
-import { joinTable, mainTable, stackTable } from "./testing/seats.ts";
+import { joinTable, mainTable, restack, stackTable } from "./testing/seats.ts";
 import type { TablePlayer } from "./testing/seats.ts";
 
 const BET_CENTS = 1000;
@@ -236,7 +238,27 @@ async function brokeAtSeat(): Promise<{
   vi.advanceTimersByTime(DEAL_LANDED_MS);
   player.act(3, { type: "stand" });
   await player.until("roundEnded");
+  await outboxSent();
   return { guest, player };
+}
+
+async function openSittingOf(guest: Guest): Promise<LedgerSitting> {
+  const { sitting } = await markerAt(env.DB, guest.id, crypto.randomUUID());
+  if (sitting === null) {
+    throw new Error("The player has no money at a table");
+  }
+  return sitting;
+}
+
+/** Bets all of a marker in seat 3 and loses it. */
+async function loseMarker(player: TablePlayer): Promise<void> {
+  await restack(LOSING_SHOE);
+  player.act(3, { type: "bet", amountCents: MARKER_CENTS });
+  await player.until("turnStarted");
+  vi.advanceTimersByTime(DEAL_LANDED_MS);
+  player.act(3, { type: "stand" });
+  await player.until("roundEnded");
+  await outboxSent();
 }
 
 function postMarker(guest: Guest, key: string): Promise<Response> {
@@ -283,6 +305,36 @@ describe("sitting down", () => {
       kind: "rejected",
       reason: "balanceTooLow",
     });
+  });
+
+  test("is refused as busy when D1 can't open the wallet", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const guest = await createGuest();
+    const player = await join(guest.cookie);
+    vi.spyOn(env.DB, "prepare").mockImplementationOnce(() => {
+      throw new Error("D1 is down");
+    });
+
+    player.sit(3);
+
+    expect(await player.next()).toEqual({
+      kind: "rejected",
+      reason: "tableBusy",
+    });
+    expect(logged(log)).toMatchObject([{ log: "sitFailed", user: guest.id }]);
+  });
+
+  test("asks D1 for nothing once the player has their seat", async () => {
+    const { player } = await seated(3);
+    const prepare = vi.spyOn(env.DB, "prepare");
+
+    player.sit(5);
+
+    expect(await player.next()).toEqual({
+      kind: "rejected",
+      reason: "seatLimit",
+    });
+    expect(prepare).not.toHaveBeenCalled();
   });
 
   test("seats one of two players racing for a seat", async () => {
@@ -624,7 +676,10 @@ describe("leaving mid-round", () => {
       kind: "cashOut",
       cents: 0,
     });
-    expect(await tableWithMoney(env.DB, three.guest.id)).toBeNull();
+    expect(await markerAt(env.DB, three.guest.id, "a")).toEqual({
+      isLent: false,
+      sitting: null,
+    });
   });
 
   test("pays the hand to who left it, not to who left the seat later", async () => {
@@ -728,6 +783,57 @@ describe("a marker at a seat", () => {
     expect((await stored()).state.seats[3]?.balanceCents).toBe(MARKER_CENTS);
   });
 
+  test("isn't lent again when its debt lands between the route's reads", async () => {
+    const { guest } = await brokeAtSeat();
+    const key = crypto.randomUUID();
+    const batch = env.DB.batch.bind(env.DB);
+    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+      const results = await batch(statements);
+      // D1 has just refused the wallet a marker. Better Auth sends batches too.
+      if (JSON.stringify(results).includes("isBroke")) {
+        await ledgerInsert(env.DB, seatMarkerEntry(guest.id, key)).run();
+      }
+      return results;
+    });
+
+    const response = await postMarker(guest, key);
+
+    expect(await response.json()).toMatchObject({ applied: false });
+    expect((await stored()).state.seats[3]?.balanceCents).toBe(0);
+  });
+
+  test("isn't lent again by a request the table hears late", async () => {
+    const { guest, player } = await brokeAtSeat();
+    const key = crypto.randomUUID();
+    const sitting = await openSittingOf(guest);
+    await postMarker(guest, key);
+    await loseMarker(player);
+
+    const late = await mainTable().takeMarker(sitting, key);
+
+    expect(late).toEqual({ ok: true, applied: false });
+    expect((await stored()).state.seats[3]?.balanceCents).toBe(0);
+  });
+
+  test("isn't lent again once the player has left and sat again", async () => {
+    const { guest, player } = await brokeAtSeat();
+    const key = crypto.randomUUID();
+    const sitting = await openSittingOf(guest);
+    await postMarker(guest, key);
+    await loseMarker(player);
+    await leave(player, 3);
+    await outboxSent();
+    await postMarker(guest, crypto.randomUUID());
+    player.sit(3);
+    await player.until("seatJoined");
+    await loseMarker(player);
+
+    const late = await mainTable().takeMarker(sitting, key);
+
+    expect(late).toEqual({ ok: false, reason: "notBroke" });
+    expect((await stored()).state.seats[3]?.balanceCents).toBe(0);
+  });
+
   test("is refused while the seat has chips", async () => {
     const { guest } = await seated(3);
 
@@ -740,7 +846,10 @@ describe("a marker at a seat", () => {
     vi.spyOn(console, "error").mockReturnValue();
     const { guest } = await brokeAtSeat();
     await refuseLedger("TRUE");
-    await mainTable().takeMarker(guest.id, crypto.randomUUID());
+    await mainTable().takeMarker(
+      await openSittingOf(guest),
+      crypto.randomUUID(),
+    );
     await acceptAll();
     expect((await wallet(guest)).debtCents).toBe(0);
 

@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { openHostedTable } from "./hostedTable.ts";
 import type { HostedTable, SeatMarkerResult } from "./hostedTable.ts";
+import type { LedgerSitting } from "./money.ts";
 import { SWITCHING_PROTOCOLS } from "./status.ts";
 import { findTable } from "./tables.ts";
 import { storedName } from "./tableStorage.ts";
@@ -124,8 +125,8 @@ export class TableObject extends DurableObject<Env> {
   }
 
   /** Lends to a player at their seat, for the wallet's marker route. */
-  takeMarker(userId: string, key: string): Promise<SeatMarkerResult> {
-    return this.#table.takeMarker(userId, key);
+  takeMarker(sitting: LedgerSitting, key: string): Promise<SeatMarkerResult> {
+    return this.#table.takeMarker(sitting, key);
   }
 
   alarm(): Promise<void> {

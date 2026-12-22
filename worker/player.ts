@@ -4,9 +4,9 @@ import { z } from "zod";
 import { readBody } from "./body.ts";
 import {
   declareBankruptcy,
+  markerAt,
   openWallet,
   repayDebt,
-  tableWithMoney,
   takeMarker,
 } from "./money.ts";
 import type { MoneyResult } from "./money.ts";
@@ -71,14 +71,15 @@ async function takeMarkerAtTable(
   userId: string,
   key: string,
 ): Promise<MoneyResult> {
-  const name = await tableWithMoney(db, userId);
-  if (name === null) {
+  const { isLent, sitting } = await markerAt(db, userId, key);
+  if (isLent) {
+    return { ok: true, applied: false, wallet: await openWallet(db, userId) };
+  }
+  if (sitting === null) {
     return { ok: false, reason: "notBroke" };
   }
-  const lent = await exports.TableObject.getByName(name).takeMarker(
-    userId,
-    key,
-  );
+  const table = exports.TableObject.getByName(sitting.tableId);
+  const lent = await table.takeMarker(sitting, key);
   return lent.ok
     ? { ...lent, wallet: await openWallet(db, userId) }
     : { ...lent };

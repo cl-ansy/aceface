@@ -44,8 +44,9 @@ export type HostedTable = {
     message: string | ArrayBuffer,
     reply: (message: string) => void,
   ) => Promise<void>;
+  /** Lends to the player in this sitting. A request for one that's over is too late. */
   readonly takeMarker: (
-    userId: string,
+    sitting: LedgerSitting,
     key: string,
   ) => Promise<SeatMarkerResult>;
   readonly alarm: () => Promise<void>;
@@ -272,6 +273,24 @@ export function openHostedTable<
 
   /** Why the player isn't sitting, or null once they are. */
   async function sit(userId: string, seat: Seat): Promise<Refusal | null> {
+    try {
+      return await takeSeat(userId, seat);
+    } catch (error) {
+      logError("sitFailed", error, { user: userId, seat });
+      return "tableBusy";
+    }
+  }
+
+  async function takeSeat(userId: string, seat: Seat): Promise<Refusal | null> {
+    // Whatever's in the wallet, so a player with no seat left to take costs D1 nothing.
+    const limit = game.sitRejection(
+      record.state.rules,
+      seatsOf(userId),
+      Infinity,
+    );
+    if (limit !== null) {
+      return limit;
+    }
     if (isOwed(userId)) {
       await sendOutbox();
     }
@@ -291,26 +310,14 @@ export function openHostedTable<
     isSeating = true;
     try {
       save({ pendingSit });
-      return await seatPlayer(pendingSit);
+      return join(pendingSit, await buyIn(db, ledgerSitting(pendingSit)));
     } finally {
+      // Still pending when the join didn't happen, so whatever left the wallet goes back.
+      if (record.pendingSit === pendingSit) {
+        await refundPendingSit(pendingSit);
+      }
       isSeating = false;
     }
-  }
-
-  /** Moves the wallet to the seat, or puts back whatever left it. */
-  async function seatPlayer(
-    pendingSit: PendingSit<Seat>,
-  ): Promise<Refusal | null> {
-    let reason: Refusal | null = "tableBusy";
-    try {
-      reason = join(pendingSit, await buyIn(db, ledgerSitting(pendingSit)));
-    } catch (error) {
-      logError("sitFailed", error, { user: pendingSit.userId });
-    }
-    if (record.pendingSit === pendingSit) {
-      await refundPendingSit(pendingSit);
-    }
-    return reason;
   }
 
   function join(
@@ -327,7 +334,7 @@ export function openHostedTable<
         pendingSit: null,
         sittings: [
           ...record.sittings,
-          { ref, seat, userId, status: "seated", owedCents: 0 },
+          { ref, seat, userId, status: "seated", owedCents: 0, markerKeys: [] },
         ],
       })
     );
@@ -460,34 +467,41 @@ export function openHostedTable<
         await sendOutbox();
       }
     },
-    async takeMarker(userId, key) {
-      if (
-        record.outbox.some(
-          (entry) =>
-            entry.kind === "marker" &&
-            entry.userId === userId &&
-            entry.ref === key,
-        )
-      ) {
+    async takeMarker({ userId, ref }, key) {
+      const sitting = record.sittings.find(
+        (held) =>
+          held.ref === ref &&
+          held.userId === userId &&
+          held.status === "seated",
+      );
+      if (sitting?.markerKeys.includes(key) === true) {
         return { ok: true, applied: false };
       }
-      const seat = seatsOf(userId).find((held) =>
-        game.canTakeMarker(record.state, held),
-      );
-      if (seat === undefined) {
+      if (
+        sitting === undefined ||
+        !game.canTakeMarker(record.state, sitting.seat)
+      ) {
         logInfo("rejected", {
           user: userId,
-          seat: null,
+          seat: sitting?.seat ?? null,
           action: "credit",
           reason: "notBroke",
         });
         return { ok: false, reason: "notBroke" };
       }
+      const { seat } = sitting;
       const debt = seatMarkerEntry(userId, key);
       const reason = run(
         { type: "credit", seat, amountCents: debt.debtChangeCents },
         userId,
-        { outbox: [...record.outbox, debt] },
+        {
+          outbox: [...record.outbox, debt],
+          sittings: record.sittings.map((held) =>
+            held === sitting
+              ? { ...held, markerKeys: [...held.markerKeys, key] }
+              : held,
+          ),
+        },
       );
       if (reason !== null) {
         logError("creditRefused", reason, { user: userId, seat });

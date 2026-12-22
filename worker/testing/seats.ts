@@ -32,6 +32,18 @@ export async function stackTable(
   await evictDurableObject(mainTable());
 }
 
+/** Deals `shoeTop` next at the main table, with its players still seated. */
+export async function restack(shoeTop: ReadonlyArray<CardName>): Promise<void> {
+  const { shoe } = seatedTable([], { rules: { deckCount: 1 }, shoeTop });
+  await runInDurableObject(mainTable(), (_, { storage }) => {
+    storage.sql.exec(
+      "UPDATE table_record SET state = json_set(state, '$.shoe', json(?))",
+      JSON.stringify(shoe),
+    );
+  });
+  await evictDurableObject(mainTable());
+}
+
 type Update = Extract<ServerMessage, { kind: "update" }>;
 
 export type TablePlayer = {

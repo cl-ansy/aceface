@@ -9,6 +9,7 @@ const SEATED: Sitting<number> = {
   userId: "ann",
   status: "seated",
   owedCents: 0,
+  markerKeys: [],
 };
 
 describe("a player who leaves with two hands in the round", () => {

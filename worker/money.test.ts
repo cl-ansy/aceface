@@ -4,14 +4,18 @@ import {
   MARKER_CENTS,
 } from "@aceface/engine/blackjack";
 import { env } from "cloudflare:workers";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import {
   buyIn,
   declareBankruptcy,
+  ledgerInsert,
+  markerAt,
   openWallet,
+  payoutEntry,
   refundBuyIn,
   repayDebt,
+  seatMarkerEntry,
   STARTING_GRANT_CENTS,
   takeMarker,
 } from "./money.ts";
@@ -402,6 +406,61 @@ describe("money at a table", () => {
       ok: false,
       reason: "notBroke",
     });
+  });
+});
+
+describe("a marker at a table", () => {
+  test("goes to the sitting that has the player's money", async () => {
+    const userId = await playerWith(700);
+    await buyIn(db, sittingOf(userId));
+
+    expect(await markerAt(db, userId, "a")).toEqual({
+      isLent: false,
+      sitting: sittingOf(userId),
+    });
+  });
+
+  test("is known in the next sitting once it's lent", async () => {
+    const userId = await playerWith(700);
+    await buyIn(db, sittingOf(userId));
+    await ledgerInsert(db, seatMarkerEntry(userId, "a")).run();
+    await cashOut(userId, 0);
+    await buyIn(db, { ...sittingOf(userId), ref: "b" });
+
+    expect(await markerAt(db, userId, "a")).toMatchObject({ isLent: true });
+  });
+
+  test("has no sitting to go to after a refund", async () => {
+    const userId = await playerWith(700);
+    await buyIn(db, sittingOf(userId));
+    await refundBuyIn(db, sittingOf(userId));
+
+    expect(await markerAt(db, userId, "a")).toEqual({
+      isLent: false,
+      sitting: null,
+    });
+  });
+});
+
+describe("reading a wallet", () => {
+  test("costs D1 the same however often the player has sat", async () => {
+    const userId = await playerWith(0);
+    const prepare = vi.spyOn(db, "prepare");
+    await openWallet(db, userId);
+    const [sql = ""] = prepare.mock.calls[0] ?? [];
+    prepare.mockRestore();
+    const rowsRead = async () => {
+      const { meta } = await db.prepare(sql).bind(userId).run();
+      return meta.rows_read;
+    };
+    const before = await rowsRead();
+    for (let sitting = 0; sitting < 10; sitting += 1) {
+      const at = { ...sittingOf(userId), ref: `sitting-${sitting}` };
+      await buyIn(db, at);
+      await ledgerInsert(db, payoutEntry(at, "cashOut", 0)).run();
+    }
+
+    expect(await rowsRead()).toBe(before);
   });
 });
 

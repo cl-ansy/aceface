@@ -9,6 +9,8 @@ export type Sitting<Seat extends number> = {
   readonly status: "seated" | "settling" | "owed";
   /** What the hands they left have paid so far, for their `cashOut`. */
   readonly owedCents: number;
+  /** The markers lent here, so a request that arrives twice lends once. */
+  readonly markerKeys: ReadonlyArray<string>;
 };
 
 /** Money for a player who has left. The `cashOut` is always their last. */
