@@ -1,0 +1,197 @@
+import { getMigrations } from "better-auth/db/migration";
+import { env, exports } from "cloudflare:workers";
+import { afterEach, describe, expect, test, vi } from "vitest";
+
+import { createAuth } from "./auth.ts";
+import {
+  cookiesFrom,
+  ORIGIN,
+  signInAsGuest,
+  stubTurnstile,
+} from "./testing/guest.ts";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+async function userCount(): Promise<number | null> {
+  return env.DB.prepare(`SELECT count(*) AS n FROM "user"`).first<number>("n");
+}
+
+function sessionTokenCookie(response: Response): string {
+  return (
+    response.headers
+      .getSetCookie()
+      .find((cookie) => cookie.includes("session_token=")) ?? ""
+  );
+}
+
+describe("guest sign-in", () => {
+  test("creates an anonymous user", async () => {
+    stubTurnstile(true);
+
+    const response = await signInAsGuest();
+
+    const { user } = await response.json<{ user: { id: string } }>();
+    const row = await env.DB.prepare(
+      `SELECT "isAnonymous" FROM "user" WHERE "id" = ?`,
+    )
+      .bind(user.id)
+      .first();
+    expect(row).toEqual({ isAnonymous: 1 });
+  });
+
+  test("sets a session cookie that finds the user", async () => {
+    stubTurnstile(true);
+
+    const response = await signInAsGuest();
+
+    const { user } = await response.json<{ user: { id: string } }>();
+    const session = await createAuth(env, ORIGIN).api.getSession({
+      headers: { cookie: cookiesFrom(response) },
+    });
+    expect(session?.user.id).toBe(user.id);
+  });
+
+  test("sends Turnstile the token with the secret key", async () => {
+    const siteverify = stubTurnstile(true);
+
+    await signInAsGuest({ "x-captcha-response": "the-token" });
+
+    const body: unknown = JSON.parse(
+      String(siteverify.mock.calls[0]?.[1]?.body),
+    );
+    expect(body).toMatchObject({
+      response: "the-token",
+      secret: env.TURNSTILE_SECRET_KEY,
+    });
+  });
+
+  test("is refused when Turnstile refuses the token", async () => {
+    stubTurnstile(false);
+    const usersBefore = await userCount();
+
+    const response = await signInAsGuest();
+
+    expect(response.status).toBe(403);
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(await userCount()).toBe(usersBefore);
+  });
+
+  test("is refused without a token", async () => {
+    const siteverify = stubTurnstile(true);
+
+    const response = await signInAsGuest({});
+
+    expect(response.status).toBe(400);
+    expect(siteverify).not.toHaveBeenCalled();
+  });
+
+  test("a trailing slash doesn't get past Turnstile", async () => {
+    stubTurnstile(true);
+    const usersBefore = await userCount();
+
+    await exports.default.fetch(`${ORIGIN}/api/auth/sign-in/anonymous/`, {
+      method: "POST",
+      headers: { origin: ORIGIN },
+    });
+
+    expect(await userCount()).toBe(usersBefore);
+  });
+
+  test("is refused from another origin", async () => {
+    stubTurnstile(true);
+
+    const response = await signInAsGuest({
+      "x-captcha-response": "token",
+      cookie: "any=cookie",
+      origin: "https://example.com",
+    });
+
+    expect(response.status).toBe(403);
+  });
+});
+
+describe("a guest's session", () => {
+  const YEAR_SECONDS = 365 * 24 * 60 * 60;
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  test("lasts a year", async () => {
+    stubTurnstile(true);
+
+    const response = await signInAsGuest();
+
+    expect(sessionTokenCookie(response)).toContain(`Max-Age=${YEAR_SECONDS}`);
+  });
+
+  test("is renewed for a year when they come back", async () => {
+    stubTurnstile(true);
+    const signIn = await signInAsGuest();
+    const { user } = await signIn.json<{ user: { id: string } }>();
+    const nearlyOver = new Date(Date.now() + 2 * DAY_MS).toISOString();
+    await env.DB.prepare(
+      `UPDATE "session" SET "expiresAt" = ?1 WHERE "userId" = ?2`,
+    )
+      .bind(nearlyOver, user.id)
+      .run();
+
+    const response = await exports.default.fetch(`${ORIGIN}/api/me`, {
+      headers: { cookie: sessionTokenCookie(signIn).split(";")[0] ?? "" },
+    });
+
+    const expiresAt = await env.DB.prepare(
+      `SELECT "expiresAt" FROM "session" WHERE "userId" = ?1`,
+    )
+      .bind(user.id)
+      .first<string>("expiresAt");
+    expect(sessionTokenCookie(response)).toContain(`Max-Age=${YEAR_SECONDS}`);
+    expect(Date.parse(expiresAt ?? "")).toBeGreaterThan(
+      Date.now() + 364 * DAY_MS,
+    );
+  });
+});
+
+test("auth won't start without a secret", () => {
+  const unsafeEnv = { ...env, BETTER_AUTH_SECRET: "" };
+
+  expect(() => createAuth(unsafeEnv, ORIGIN)).toThrow("BETTER_AUTH_SECRET");
+});
+
+test.each(["/update-user", "/update-user/"])(
+  "a guest can't rename themselves through %s",
+  async (path) => {
+    stubTurnstile(true);
+    const cookie = cookiesFrom(await signInAsGuest());
+
+    const response = await exports.default.fetch(`${ORIGIN}/api/auth${path}`, {
+      method: "POST",
+      headers: { cookie, origin: ORIGIN, "content-type": "application/json" },
+      body: JSON.stringify({ name: "a".repeat(100_000) }),
+    });
+
+    expect(response.status).toBe(404);
+  },
+);
+
+test("a guest can't delete their account", async () => {
+  stubTurnstile(true);
+  const cookie = cookiesFrom(await signInAsGuest());
+
+  const response = await exports.default.fetch(
+    `${ORIGIN}/api/auth/delete-anonymous-user`,
+    { method: "POST", headers: { cookie, origin: ORIGIN } },
+  );
+
+  expect(response.status).toBe(400);
+});
+
+test("the migrations hold everything Better Auth writes", async () => {
+  const { toBeAdded, toBeCreated } = await getMigrations(
+    createAuth(env, ORIGIN).options,
+  );
+
+  expect({ toBeAdded, toBeCreated }).toEqual({
+    toBeAdded: [],
+    toBeCreated: [],
+  });
+});

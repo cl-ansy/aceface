@@ -1,0 +1,4 @@
+# Copy to .dev.vars. Nothing here is a real secret.
+BETTER_AUTH_SECRET=local-development-only-not-a-secret
+# Turnstile's test key, which passes any token.
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
