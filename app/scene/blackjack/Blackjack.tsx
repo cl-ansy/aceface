@@ -3,6 +3,7 @@ import { useAtomValue } from "jotai";
 import Canvas from "@/scene/Canvas";
 import TableScene from "@/scene/common/scenes/TableScene";
 import BlackjackScene from "@/scene/blackjack/BlackjackScene";
+import CheatSheet from "@/scene/blackjack/CheatSheet";
 import { seatHomeAzimuth } from "@/scene/blackjack/layout";
 import RulesDialog from "@/scene/blackjack/RulesDialog";
 import TableCorner from "@/scene/blackjack/TableCorner";
@@ -26,7 +27,7 @@ export default function Blackjack() {
           pb-[max(0.75rem,env(safe-area-inset-bottom))]
           pl-[max(0.75rem,env(safe-area-inset-left))]"
       >
-        <div className="relative flex flex-1 flex-col justify-end gap-2">
+        <div className="relative flex min-h-0 flex-1 flex-col justify-end gap-2">
           {/* A column on a phone, which hasn't the width for both side by side. */}
           <div
             className="absolute inset-x-0 top-0 flex flex-col items-end gap-2
@@ -35,7 +36,16 @@ export default function Blackjack() {
             <TableCorner />
             <RulesDialog />
           </div>
-          <TableMenu />
+          {/* On a phone the collapsed cheat sheet shares the menu button's row. */}
+          <div
+            className="flex min-h-0 flex-1 flex-col justify-end gap-2
+              max-sm:has-data-collapsed:flex-row-reverse
+              max-sm:has-data-collapsed:items-end
+              max-sm:has-data-collapsed:justify-between"
+          >
+            <CheatSheet />
+            <TableMenu />
+          </div>
           <ui.Out />
         </div>
       </div>

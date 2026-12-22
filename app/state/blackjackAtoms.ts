@@ -4,24 +4,32 @@ import type { Store } from "jotai";
 import type {
   PlayerAction,
   PublicView,
+  SeatNumber,
   LegalAction,
   Phase,
   ClientCard,
   SeatStats,
+  StrategyStats,
   TableStats,
   TableView,
 } from "@aceface/engine/blackjack";
 import {
+  addDecision,
   addSeatRound,
   addTableRound,
   canTakeMarker,
   NO_SEAT_STATS,
+  NO_STRATEGY_STATS,
   NO_TABLE_STATS,
 } from "@aceface/engine/blackjack";
 
-import type { TableConnection } from "@/connection/TableConnection";
+import type {
+  TableConnection,
+  TableMessage,
+} from "@/connection/TableConnection";
 import { announcement } from "@/scene/blackjack/announce";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
+import { wasAccepted } from "@/state/decisionAnswer";
 
 /** The latest view the table sent. */
 export const tableViewAtom = atom<TableView | null>(null);
@@ -51,7 +59,30 @@ const connectionAtom = atom<TableConnection | null>(null);
 /** What plays the table's events in the scene. Set once, by bindTableConnection. */
 export const timelineAtom = atom<Timeline | null>(null);
 
-export const sendIntentAtom = atom(null, (get, _set, action: PlayerAction) => {
+/** Your decisions against basic strategy since the connection was bound. */
+export const strategyStatsAtom = atom<StrategyStats>(NO_STRATEGY_STATS);
+
+/**
+ * The first action you sent for the decision you're on, with the stats it
+ * makes once the table takes it. The table can refuse it, or never answer.
+ */
+const pendingDecisionAtom = atom<{
+  readonly action: PlayerAction;
+  readonly seat: SeatNumber;
+  readonly stats: StrategyStats;
+} | null>(null);
+
+export const sendIntentAtom = atom(null, (get, set, action: PlayerAction) => {
+  const view = get(tableViewAtom);
+  const actions = get(legalActionsAtom);
+  if (view?.you && actions !== null && get(pendingDecisionAtom) === null) {
+    const { seat } = view.you;
+    const before = get(strategyStatsAtom);
+    const stats = addDecision(before, view, seat, actions, action);
+    if (stats !== before) {
+      set(pendingDecisionAtom, { action, seat, stats });
+    }
+  }
   get(connectionAtom)?.send(action);
 });
 
@@ -84,6 +115,8 @@ export function bindTableConnection(
   store.set(timelineAtom, timeline);
   store.set(seatStatsAtom, NO_SEAT_STATS);
   store.set(tableStatsAtom, NO_TABLE_STATS);
+  store.set(strategyStatsAtom, NO_STRATEGY_STATS);
+  store.set(pendingDecisionAtom, null);
   const showDebtOnceCaughtUp = () => {
     if (store.get(caughtUpAtom)) {
       store.set(debtCentsAtom, store.get(latestDebtCentsAtom));
@@ -110,7 +143,25 @@ export function bindTableConnection(
       store.set(announcementAtom, { id, text });
     }
   });
+  const settleDecision = (message: TableMessage) => {
+    const pending = store.get(pendingDecisionAtom);
+    if (pending === null) {
+      return;
+    }
+    const { action, seat, stats } = pending;
+    const accepted =
+      message.kind === "update" &&
+      wasAccepted(action, seat, message.view, message.events);
+    if (accepted === null) {
+      return;
+    }
+    if (accepted) {
+      store.set(strategyStatsAtom, stats);
+    }
+    store.set(pendingDecisionAtom, null);
+  };
   const unsubscribe = connection.subscribe((message) => {
+    settleDecision(message);
     store.set(tableViewAtom, message.view);
     timeline.receive(message, performance.now());
   });

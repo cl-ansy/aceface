@@ -29,6 +29,23 @@ export type {
   TableState,
 } from "./state.ts";
 export {
+  addDecision,
+  bestAction,
+  chartSpot,
+  NO_STRATEGY_STATS,
+  strategyChart,
+} from "./strategy.ts";
+export type {
+  ChartCell,
+  ChartRow,
+  ChartSpot,
+  PlayMove,
+  StrategyStats,
+  StrategyTable,
+} from "./strategy.ts";
+export { UP_CARD_VALUES } from "./strategyCharts.ts";
+export type { ChartHand } from "./strategyCharts.ts";
+export {
   addSeatRound,
   addTableRound,
   NO_SEAT_STATS,
