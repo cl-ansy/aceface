@@ -209,7 +209,9 @@ describe("sending", () => {
 
     connection.sit(3);
 
-    expect(latestSocket().sent.at(-1)).toBe('{"type":"sit","seat":3}');
+    expect(latestSocket().sent.at(-1)).toBe(
+      `{"type":"sit","seat":3,"seq":${VIEW.seq}}`,
+    );
   });
 
   it("sends an action with its seat", async () => {
@@ -218,7 +220,7 @@ describe("sending", () => {
     connection.send(3, { type: "bet", amountCents: 1000 });
 
     expect(latestSocket().sent.at(-1)).toBe(
-      '{"type":"act","seat":3,"action":{"type":"bet","amountCents":1000}}',
+      `{"type":"act","seat":3,"seq":${VIEW.seq},"action":{"type":"bet","amountCents":1000}}`,
     );
   });
 
@@ -241,7 +243,7 @@ describe("sending", () => {
 
     expect(
       clientMessageSchema.parse(JSON.parse(latestSocket().sent.at(-1) ?? "")),
-    ).toEqual({ type: "act", seat: 7, action });
+    ).toEqual({ type: "act", seat: 7, seq: VIEW.seq, action });
   });
 
   it("drops an action sent while disconnected", async () => {

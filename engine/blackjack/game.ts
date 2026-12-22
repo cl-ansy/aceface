@@ -2,10 +2,12 @@ import type { TableGame } from "../tableGame.ts";
 import type { TableEvent } from "./events.ts";
 import {
   applyIntent,
+  isLate,
   openTable,
   roundResult,
   sitRejection,
   walletChange,
+  withTimeLimits,
 } from "./host.ts";
 import type { HostRejectReason } from "./host.ts";
 import type { PlayerAction, RejectReason } from "./intents.ts";
@@ -26,7 +28,9 @@ export const blackjack: TableGame<
   RejectReason | HostRejectReason
 > = {
   openTable,
+  withTimeLimits,
   applyIntent,
+  isLate,
   sitRejection,
   canTakeMarker,
   viewFor,

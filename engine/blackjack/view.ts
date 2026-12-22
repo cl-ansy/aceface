@@ -14,6 +14,7 @@ import type {
   RoundSummary,
   Settlement,
   TableState,
+  TimerName,
 } from "./state.ts";
 
 export const HIDDEN_CARD = "hidden";
@@ -61,6 +62,13 @@ export type YouView = {
   readonly seats: ReadonlyArray<YourSeat>;
 };
 
+/** The open window's timer. Its full length is the rule's, counted back from `at`. */
+export type DeadlineView = {
+  readonly timer: Exclude<TimerName, "idle">;
+  /** By the host's clock. */
+  readonly at: number;
+};
+
 export type TableView = {
   /** The seq of the last event this view reflects, 0 before any event. */
   readonly seq: number;
@@ -74,6 +82,8 @@ export type TableView = {
     readonly remaining: number;
     readonly cutCardReached: boolean;
   };
+  /** Null when no window is open. The wait for a first bet has a timer too, which no client is told of. */
+  readonly deadline: DeadlineView | null;
   /** Null while you hold no seat. */
   readonly you: YouView | null;
 };
@@ -142,6 +152,13 @@ function youView(state: TableState, viewer: Viewer): YouView | null {
   };
 }
 
+function deadlineView({ nextDeadline }: TableState): DeadlineView | null {
+  if (nextDeadline === null || nextDeadline.timer === "idle") {
+    return null;
+  }
+  return { timer: nextDeadline.timer, at: nextDeadline.at };
+}
+
 /** What one viewer sees: never the hole card before its reveal, nor the shoe's order. */
 export function viewFor(state: TableState, viewer: Viewer): TableView {
   return {
@@ -155,6 +172,7 @@ export function viewFor(state: TableState, viewer: Viewer): TableView {
       remaining: state.shoe.cards.length - state.shoe.dealt,
       cutCardReached: state.shoe.cutCardReached,
     },
+    deadline: deadlineView(state),
     you: youView(state, viewer),
   };
 }

@@ -7,14 +7,24 @@ import type { RejectReason } from "./intents.ts";
 import { SEAT_NUMBERS } from "./rules.ts";
 import type { ClientEvent, TableView } from "./view.ts";
 
+/** The seq of the client's latest view. The host refuses one the table hasn't reached. */
+const seqSchema = z.number().int().nonnegative();
+
 /** What a client may send. The host still checks that the seat is the client's. */
 export const clientMessageSchema = z.discriminatedUnion("type", [
   /** Sitting moves the player's whole wallet to the seat, so there's no amount to send. */
-  z.object({ type: z.literal("sit"), seat: z.literal(SEAT_NUMBERS) }).strict(),
+  z
+    .object({
+      type: z.literal("sit"),
+      seat: z.literal(SEAT_NUMBERS),
+      seq: seqSchema,
+    })
+    .strict(),
   z
     .object({
       type: z.literal("act"),
       seat: z.literal(SEAT_NUMBERS),
+      seq: seqSchema,
       action: playerActionSchema,
     })
     .strict(),

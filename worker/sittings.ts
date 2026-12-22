@@ -83,6 +83,22 @@ export function sittingsAfter<Seat extends number>(
   return { sittings, payments };
 }
 
+/** Whoever sat down or left between the two. */
+export function movedPlayers<Seat extends number>(
+  before: ReadonlyArray<Sitting<Seat>>,
+  after: ReadonlyArray<Sitting<Seat>>,
+): ReadonlySet<string> {
+  const isSeatedIn = (sittings: ReadonlyArray<Sitting<Seat>>, ref: string) =>
+    sittings.some(
+      (sitting) => sitting.ref === ref && sitting.status === "seated",
+    );
+  return new Set(
+    [...before, ...after].flatMap(({ ref, userId }) =>
+      isSeatedIn(before, ref) === isSeatedIn(after, ref) ? [] : [userId],
+    ),
+  );
+}
+
 /**
  * Who held the seat when bets locked: the first to leave it since, or whoever
  * is still there. A player who sat there later has no hand in the round.

@@ -23,13 +23,13 @@ function parses(message: unknown): boolean {
 
 describe("clientMessageSchema", () => {
   it.each(Object.values(ACTIONS))("takes $type for a seat", (action) => {
-    const message = { type: "act", seat: 3, action };
+    const message = { type: "act", seat: 3, seq: 7, action };
 
     expect(clientMessageSchema.parse(message)).toEqual(message);
   });
 
   it("takes a seat to sit in", () => {
-    const message = { type: "sit", seat: 3 };
+    const message = { type: "sit", seat: 3, seq: 7 };
 
     expect(clientMessageSchema.parse(message)).toEqual(message);
   });
@@ -42,38 +42,67 @@ describe("clientMessageSchema", () => {
   ];
 
   it.each(HOST_INTENTS)("refuses the host's $type", (action) => {
-    expect(parses({ type: "act", seat: 3, action })).toBe(false);
+    expect(parses({ type: "act", seat: 3, seq: 7, action })).toBe(false);
   });
 
   const MALFORMED: ReadonlyArray<[string, unknown]> = [
-    ["no seat", { type: "act", action: { type: "hit" } }],
-    ["seat 0", { type: "act", seat: 0, action: { type: "hit" } }],
-    ["seat 8", { type: "act", seat: 8, action: { type: "hit" } }],
-    ["a seat as text", { type: "act", seat: "3", action: { type: "hit" } }],
-    ["no action", { type: "act", seat: 3 }],
-    ["a sit with no seat", { type: "sit" }],
-    ["a sit at seat 8", { type: "sit", seat: 8 }],
-    ["a sit with an amount", { type: "sit", seat: 3, amountCents: 1000 }],
-    ["another message type", { type: "hit", seat: 3 }],
+    ["no seat", { type: "act", seq: 7, action: { type: "hit" } }],
+    ["seat 0", { type: "act", seat: 0, seq: 7, action: { type: "hit" } }],
+    ["seat 8", { type: "act", seat: 8, seq: 7, action: { type: "hit" } }],
+    [
+      "a seat as text",
+      { type: "act", seat: "3", seq: 7, action: { type: "hit" } },
+    ],
+    ["no action", { type: "act", seat: 3, seq: 7 }],
+    ["a sit with no seat", { type: "sit", seq: 7 }],
+    ["a sit at seat 8", { type: "sit", seat: 8, seq: 7 }],
+    [
+      "a sit with an amount",
+      { type: "sit", seat: 3, seq: 7, amountCents: 1000 },
+    ],
+    ["a sit with no seq", { type: "sit", seat: 3 }],
+    [
+      "an action with no seq",
+      { type: "act", seat: 3, action: { type: "hit" } },
+    ],
+    ["a seq below zero", { type: "sit", seat: 3, seq: -1 }],
+    ["a seq as text", { type: "sit", seat: 3, seq: "7" }],
+    ["another message type", { type: "hit", seat: 3, seq: 7 }],
     [
       "a bet as text",
-      { type: "act", seat: 3, action: { type: "bet", amountCents: "1000" } },
+      {
+        type: "act",
+        seat: 3,
+        seq: 7,
+        action: { type: "bet", amountCents: "1000" },
+      },
     ],
     [
       "a bet of part of a cent",
-      { type: "act", seat: 3, action: { type: "bet", amountCents: 0.5 } },
+      {
+        type: "act",
+        seat: 3,
+        seq: 7,
+        action: { type: "bet", amountCents: 0.5 },
+      },
     ],
     [
       "an insurance answer that says neither",
-      { type: "act", seat: 3, action: { type: "insurance" } },
+      { type: "act", seat: 3, seq: 7, action: { type: "insurance" } },
     ],
     [
       "an extra field",
-      { type: "act", seat: 3, action: { type: "hit" }, balanceCents: 1 },
+      {
+        type: "act",
+        seat: 3,
+        seq: 7,
+        action: { type: "hit" },
+        balanceCents: 1,
+      },
     ],
     [
       "an extra field in the action",
-      { type: "act", seat: 3, action: { type: "hit", seat: 5 } },
+      { type: "act", seat: 3, seq: 7, action: { type: "hit", seat: 5 } },
     ],
   ];
 
@@ -82,7 +111,7 @@ describe("clientMessageSchema", () => {
   it.each(UNSAFE_AMOUNTS)("refuses a bet of %s", (amountCents) => {
     const action = { type: "bet", amountCents };
 
-    expect(parses({ type: "act", seat: 3, action })).toBe(false);
+    expect(parses({ type: "act", seat: 3, seq: 7, action })).toBe(false);
   });
 
   it.each(MALFORMED)("refuses %s", (_, message) => {

@@ -277,9 +277,7 @@ export default function StyleGuide({ onClose }: { onClose: () => void }) {
                 Dealer stands on soft 17. Blackjack pays 3 to 2.
               </DialogDescription>
             </DialogHeader>
-            <DialogFooter>
-              Play money with no cash value. It can&apos;t be bought.
-            </DialogFooter>
+            <DialogFooter>Credits have no cash value.</DialogFooter>
           </DialogContent>
         </Dialog>
       </Section>

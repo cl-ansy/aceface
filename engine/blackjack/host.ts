@@ -1,7 +1,7 @@
 import type { Shuffle } from "../shoe.ts";
 import type { RoundResult, WalletChange } from "../tableGame.ts";
 import type { TableEvent } from "./events.ts";
-import type { TableIntent } from "./intents.ts";
+import type { PlayerAction, TableIntent } from "./intents.ts";
 import { isBroke } from "./markers.ts";
 import { reduce } from "./reducer.ts";
 import type { ReduceResult } from "./reducer.ts";
@@ -53,6 +53,26 @@ export function openTable(
 }
 
 /**
+ * A stored table with its config's time limits. The other rules stay as they
+ * are, since a round and a shoe can be in play under them, and so does a
+ * deadline already set.
+ */
+export function withTimeLimits(
+  state: TableState,
+  { bettingWindowMs, insuranceWindowMs, turnTimeoutMs }: TableRules,
+): TableState {
+  return {
+    ...state,
+    rules: {
+      ...state.rules,
+      bettingWindowMs,
+      insuranceWindowMs,
+      turnTimeoutMs,
+    },
+  };
+}
+
+/**
  * Runs an intent and answers the shuffles it leads to, so the state it returns is never waiting on the host.
  * A stale timer returns the same state object: compare that, not the events, since an insurance answer can emit none.
  */
@@ -72,6 +92,35 @@ export function applyIntent(
     state: settled.state,
     events: [...result.events, ...settled.events],
   };
+}
+
+/**
+ * Whether an action was meant for an earlier decision than the one it would
+ * answer now, going by the seq of the view it was sent from. Only what opened
+ * the decision counts, so nothing other players do makes an action late.
+ */
+export function isLate(
+  { nextDeadline, bettingSeq }: TableState,
+  { type }: PlayerAction,
+  seq: number,
+): boolean {
+  switch (type) {
+    case "hit":
+    case "stand":
+    case "double":
+    case "split":
+    case "surrender":
+      return nextDeadline?.timer === "turn" && seq < nextDeadline.id;
+    case "insurance":
+    case "evenMoney":
+      return nextDeadline?.timer === "insurance" && seq < nextDeadline.id;
+    case "bet":
+    case "withdrawBet":
+    case "sitOut":
+      return bettingSeq !== undefined && seq < bettingSeq;
+    case "leave":
+      return false;
+  }
 }
 
 /** Why a player can't sit down, or null when only the reducer's `join` is left to refuse the seat. */

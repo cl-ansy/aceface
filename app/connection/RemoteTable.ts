@@ -242,10 +242,14 @@ export function createRemoteTable({
     }
   }
 
-  /** Dropped while disconnected, since the round has moved on by the time the table is back. */
-  function sendMessage(message: ClientMessage): void {
-    if (status === "online") {
-      socket?.send(JSON.stringify(message));
+  /**
+   * Sent with the seq of the latest view, so the table can refuse what comes too
+   * late. Dropped while disconnected and never sent again: the round has moved on
+   * by the time the table is back, and it can't tell a repeat on a new socket.
+   */
+  function sendMessage(messageAt: (seq: number) => ClientMessage): void {
+    if (status === "online" && latestView !== null) {
+      socket?.send(JSON.stringify(messageAt(latestView.seq)));
     }
   }
 
@@ -293,10 +297,10 @@ export function createRemoteTable({
 
   return {
     sit(seat) {
-      sendMessage({ type: "sit", seat });
+      sendMessage((seq) => ({ type: "sit", seat, seq }));
     },
     send(seat, action) {
-      sendMessage({ type: "act", seat, action });
+      sendMessage((seq) => ({ type: "act", seat, seq, action }));
     },
     subscribe: (listener) =>
       subscribeTo<ServerMessage>(listeners, listener, () =>

@@ -42,6 +42,8 @@ const attachmentSchema = z.object({
   order: z.number(),
   /** Set as the table closes it. A client that doesn't answer the close can go on sending. */
   isClosed: z.boolean(),
+  /** The table's seq when the player last sat down or left with this socket open. What it sent from an older view is late. */
+  movedSeq: z.number(),
 });
 
 type SocketAttachment = Readonly<z.infer<typeof attachmentSchema>>;
@@ -75,6 +77,9 @@ export class TableObject extends DurableObject<Env> {
             socket.send(message);
           }
         },
+        markMoved: (userIds, seq) => {
+          this.#markMoved(userIds, seq);
+        },
       },
       config,
     );
@@ -101,6 +106,7 @@ export class TableObject extends DurableObject<Env> {
       userId,
       order: Math.max(0, ...open.map(({ order }) => order)) + 1,
       isClosed: false,
+      movedSeq: 0,
     };
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(attachment);
@@ -138,12 +144,19 @@ export class TableObject extends DurableObject<Env> {
       closeSocket(socket, POLICY_VIOLATION, "Too many messages");
       return;
     }
-    await this.#table.receive(userId, message, (reply) => {
-      // It can have closed while D1 answered.
-      if (isOpen(socket)) {
-        socket.send(reply);
-      }
-    });
+    await this.#table.receive(
+      {
+        userId,
+        reply: (text) => {
+          // It can have closed while D1 answered.
+          if (isOpen(socket)) {
+            socket.send(text);
+          }
+        },
+        movedSeq: () => attachmentOf(socket).movedSeq,
+      },
+      message,
+    );
   }
 
   /** Answers a client's close. Without it the client waits ten seconds and sees 1006. */
@@ -182,6 +195,15 @@ export class TableObject extends DurableObject<Env> {
       .filter((attached) => attached.userId === userId)
       .map(({ socket }) => socket)
       .filter(isOpen);
+  }
+
+  /** The closing ones too, since what a player sent right before closing one can still arrive. */
+  #markMoved(userIds: ReadonlySet<string>, movedSeq: number): void {
+    for (const { socket, userId } of this.#attachedSockets()) {
+      if (userIds.has(userId)) {
+        socket.serializeAttachment({ ...attachmentOf(socket), movedSeq });
+      }
+    }
   }
 
   /** Every socket the object has, the closing ones included. */
