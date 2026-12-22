@@ -232,18 +232,27 @@ describe("POST /api/wallet/repayments", () => {
   });
 });
 
-test("POST /api/wallet/bankruptcies restores the grant", async () => {
-  await goBroke();
+describe("POST /api/wallet/bankruptcies", () => {
+  test("clears the debt and adds no credits", async () => {
+    await goBroke();
+    await post("/api/wallet/markers", { key: crypto.randomUUID() });
+    await goBroke();
 
-  const response = await post("/api/wallet/bankruptcies");
+    const response = await post("/api/wallet/bankruptcies");
 
-  expect(await response.json()).toEqual({
-    applied: true,
-    wallet: {
-      balanceCents: STARTING_GRANT_CENTS,
-      debtCents: 0,
-      isBankruptToday: true,
-    },
+    expect(await response.json()).toEqual({
+      applied: true,
+      wallet: { balanceCents: 0, debtCents: 0, isBankruptToday: true },
+    });
+  });
+
+  test("says why it's refused with no debt", async () => {
+    await goBroke();
+
+    const response = await post("/api/wallet/bankruptcies");
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "noDebt" });
   });
 });
 

@@ -29,6 +29,7 @@ export type Refusal =
   | "moreThanDebt"
   | "insufficientFunds"
   | "keyReused"
+  | "noDebt"
   | "alreadyBankruptToday";
 
 export type MoneyResult =
@@ -293,8 +294,8 @@ export async function repayDebt(
 }
 
 /**
- * Clears the debt and brings the balance back to the starting grant, only
- * while the player is broke and once per UTC day.
+ * Clears the debt and leaves the balance as it is, only while the player is
+ * broke and once per UTC day. A marker is how they get credits to play on.
  */
 export async function declareBankruptcy(
   db: D1Database,
@@ -311,19 +312,20 @@ export async function declareBankruptcy(
       .prepare(
         `INSERT INTO ledger
            (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
-         SELECT user_id, ?2, ?3, 'bankruptcy', ?4 - balance_cents, -debt_cents
-         FROM wallets WHERE user_id = ?1 AND ${IS_BROKE}
+         SELECT user_id, ?2, ?3, 'bankruptcy', 0, -debt_cents
+         FROM wallets WHERE user_id = ?1 AND debt_cents > 0 AND ${IS_BROKE}
          ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING
          RETURNING id`,
       )
-      .bind(userId, NO_TABLE, day, STARTING_GRANT_CENTS),
+      .bind(userId, NO_TABLE, day),
     now,
   );
   if (moved.entryBalanceChangeCents === null) {
-    return refused("notBroke");
+    return refused(moved.debtCents === 0 ? "noDebt" : "notBroke");
   }
-  // A bankruptcy that just applied leaves nobody broke, so this one is older.
-  return moved.isBroke === 1
+  // One that applied, now or before a retry, leaves no debt. Broke with a new
+  // debt, the player is asking for a second one, which only today's stands in the way of.
+  return moved.isBroke === 1 && moved.debtCents > 0
     ? refused("alreadyBankruptToday")
     : accepted(moved);
 }
