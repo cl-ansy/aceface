@@ -8,12 +8,14 @@ export default defineConfig({
     entrypoint,
     observability: {
       enabled: true,
+      issues: { enabled: true },
     },
     workersDev: true,
     previewUrls: true,
     domains: ["gambaly.com", "aceface.io"],
     assets: {
       notFoundHandling: "single-page-application",
+      runWorkerFirst: ["/api/*", "/table/*"],
     },
   },
 });
