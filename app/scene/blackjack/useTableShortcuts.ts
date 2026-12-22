@@ -17,7 +17,7 @@ import {
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 
 const NO_ACTIONS: ReadonlyArray<LegalAction> = [];
-const OPEN_DIALOG = '[role="dialog"], [role="alertdialog"]';
+const OPEN_OVERLAY = '[role="dialog"], [role="alertdialog"], [role="menu"]';
 
 /**
  * A key for each of your seat's actions, sent as its button would send it.
@@ -37,7 +37,7 @@ export function useTableShortcuts(betCents: number | null) {
       }
       // A keydown goes to the focused element, so this is its target.
       const target = document.activeElement;
-      if (isTextEntry(target) || document.querySelector(OPEN_DIALOG)) {
+      if (isTextEntry(target) || document.querySelector(OPEN_OVERLAY)) {
         return;
       }
       if (event.key === SHORTCUTS_KEY) {

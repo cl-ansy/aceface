@@ -4,6 +4,7 @@ import { useAtom } from "jotai";
 import { Button } from "@/components/ui/Button";
 import { Label } from "@/components/ui/Label";
 import { Switch } from "@/components/ui/Switch";
+import { devPanelOpenAtom } from "@/dev/devPanelAtom";
 import { REPLAY_PARAM } from "@/dev/devParams";
 import { statsAtom } from "@/scene/dev/statsAtom";
 import { DEFAULT_THEME, themeAtom } from "@/styles/theme";
@@ -13,14 +14,9 @@ const GAME_NIGHT: Theme = "game-night";
 
 const StyleGuide = lazy(() => import("@/dev/StyleGuide"));
 
-/** The replay link reloads the page, so the panel remembers being open for the tab's session. */
-const OPEN_KEY = "aceface.devPanelOpen";
-
-/** Switches for the dev flags and a link to the replay page, in the bottom-left corner. */
+/** Switches for the dev flags and a link to the replay page, opened from the table's menu in the same corner. */
 export default function DevPanel() {
-  const [open, setOpen] = useState(
-    () => window.sessionStorage.getItem(OPEN_KEY) === "true",
-  );
+  const [open, setOpen] = useAtom(devPanelOpenAtom);
   const [statsOn, setStatsOn] = useAtom(statsAtom);
   const [theme, setTheme] = useAtom(themeAtom);
   const [styleGuideOn, setStyleGuideOn] = useState(false);
@@ -28,25 +24,16 @@ export default function DevPanel() {
     REPLAY_PARAM,
   );
 
-  function setPanelOpen(next: boolean) {
-    window.sessionStorage.setItem(OPEN_KEY, String(next));
-    setOpen(next);
-  }
-
   return (
     <>
-      {open ? (
+      {open && (
         <div
           className="rounded-panel border-panel bg-surface shadow-panel fixed
             bottom-4 left-4 z-40 flex w-56 flex-col gap-3 p-3 text-sm"
         >
           <div className="flex items-center justify-between">
             <span className="font-bold">Dev</span>
-            <Button
-              variant="link"
-              size="inline"
-              onClick={() => setPanelOpen(false)}
-            >
+            <Button variant="link" size="inline" onClick={() => setOpen(false)}>
               Close
             </Button>
           </div>
@@ -88,19 +75,10 @@ export default function DevPanel() {
             </div>
           </div>
         </div>
-      ) : (
-        <Button
-          variant="neutral"
-          size="xs"
-          className="fixed bottom-4 left-4 z-40"
-          onClick={() => setPanelOpen(true)}
-        >
-          Dev
-        </Button>
       )}
       {styleGuideOn && (
         <Suspense fallback={null}>
-          <StyleGuide />
+          <StyleGuide onClose={() => setStyleGuideOn(false)} />
         </Suspense>
       )}
     </>

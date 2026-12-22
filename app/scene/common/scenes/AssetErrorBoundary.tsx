@@ -28,8 +28,8 @@ export default class AssetErrorBoundary extends Component<Props, State> {
     }
     return (
       <ui.In>
-        <div className="pointer-events-auto absolute inset-0 flex items-center justify-center">
-          <div className="rounded-panel border-panel bg-surface shadow-panel flex w-56 flex-col items-center gap-3 p-4 text-center">
+        <div className="absolute inset-0 flex items-center justify-center">
+          <div className="rounded-panel border-panel bg-surface shadow-panel pointer-events-auto flex w-56 flex-col items-center gap-3 p-4 text-center">
             <p>The table failed to load.</p>
             <Button onClick={this.retry}>Try again</Button>
           </div>

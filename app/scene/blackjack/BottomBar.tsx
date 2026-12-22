@@ -167,7 +167,7 @@ export function BottomBar() {
   }
 
   return (
-    <div className="absolute inset-x-0 bottom-0 flex justify-center">
+    <div className="flex justify-center">
       <section
         aria-label="Your seat"
         className="rounded-panel border-panel bg-surface shadow-panel

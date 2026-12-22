@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/Menu";
 import { Progress } from "@/components/ui/Progress";
 import { Switch } from "@/components/ui/Switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
@@ -145,7 +146,7 @@ function SignInForm() {
 }
 
 /** Every component in each variant and state, over the live table, for checking the themes by eye. */
-export default function StyleGuide() {
+export default function StyleGuide({ onClose }: { onClose: () => void }) {
   const theme = useAtomValue(themeAtom);
   const [switchOn, setSwitchOn] = useState(true);
 
@@ -155,7 +156,15 @@ export default function StyleGuide() {
         right-4 bottom-4 z-30 flex w-md max-w-[calc(100%-2rem)] flex-col gap-6
         overflow-y-auto p-5"
     >
-      <h1 className="text-xl font-bold">Style guide</h1>
+      <div
+        className="bg-surface sticky -top-5 z-10 -mx-5 -mt-5 flex items-center
+          justify-between px-5 py-4"
+      >
+        <h1 className="text-xl font-bold">Style guide</h1>
+        <Button variant="link" size="inline" onClick={onClose}>
+          Close
+        </Button>
+      </div>
 
       <Section title="Theme">
         <p className="text-sm">
@@ -237,6 +246,21 @@ export default function StyleGuide() {
             The shortcuts tab.
           </TabsContent>
         </Tabs>
+      </Section>
+
+      <Section title="Menu">
+        <Menu>
+          <MenuTrigger asChild>
+            <Button variant="neutral" className="self-start">
+              Open menu
+            </Button>
+          </MenuTrigger>
+          <MenuContent align="start">
+            <MenuItem>Rules</MenuItem>
+            <MenuItem>Shortcuts</MenuItem>
+            <MenuItem disabled>Disabled</MenuItem>
+          </MenuContent>
+        </Menu>
       </Section>
 
       <Section title="Dialog">

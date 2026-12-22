@@ -6,6 +6,7 @@ import BlackjackScene from "@/scene/blackjack/BlackjackScene";
 import { seatHomeAzimuth } from "@/scene/blackjack/layout";
 import RulesDialog from "@/scene/blackjack/RulesDialog";
 import TableCorner from "@/scene/blackjack/TableCorner";
+import TableMenu from "@/scene/blackjack/TableMenu";
 import { ui } from "@/scene/ui";
 import { yourSeatAtom } from "@/state/blackjackAtoms";
 
@@ -25,7 +26,7 @@ export default function Blackjack() {
           pb-[max(0.75rem,env(safe-area-inset-bottom))]
           pl-[max(0.75rem,env(safe-area-inset-left))]"
       >
-        <div className="relative flex-1">
+        <div className="relative flex flex-1 flex-col justify-end gap-2">
           {/* A column on a phone, which hasn't the width for both side by side. */}
           <div
             className="absolute inset-x-0 top-0 flex flex-col items-end gap-2
@@ -34,6 +35,7 @@ export default function Blackjack() {
             <TableCorner />
             <RulesDialog />
           </div>
+          <TableMenu />
           <ui.Out />
         </div>
       </div>
