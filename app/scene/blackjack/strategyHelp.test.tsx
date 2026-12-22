@@ -10,7 +10,8 @@ import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 import { BottomBar } from "@/scene/blackjack/BottomBar";
 import CheatSheet from "@/scene/blackjack/CheatSheet";
 import { displayedViewAtom, tableViewAtom } from "@/state/blackjackAtoms";
-import { cheatSheetOpenAtom, hintsOnAtom } from "@/state/strategyAtoms";
+import { strategyPanelAtom } from "@/state/strategyAtoms";
+import type { StrategyPanel } from "@/state/strategyAtoms";
 
 const SEAT = 3;
 const BET_CENTS = 1000;
@@ -21,9 +22,8 @@ function markup(
   element: ReactNode,
   {
     shoeTop = ELEVEN_V_SIX,
-    hintsOn = false,
-    cheatSheetOpen = false,
-  }: { shoeTop?: Hand; hintsOn?: boolean; cheatSheetOpen?: boolean } = {},
+    panel = "closed",
+  }: { shoeTop?: Hand; panel?: StrategyPanel } = {},
 ): string {
   const { state } = applied(seatedTable([SEAT], { shoeTop }), {
     type: "bet",
@@ -34,8 +34,7 @@ function markup(
   const store = createStore();
   store.set(tableViewAtom, view);
   store.set(displayedViewAtom, publicView(view));
-  store.set(hintsOnAtom, hintsOn);
-  store.set(cheatSheetOpenAtom, cheatSheetOpen);
+  store.set(strategyPanelAtom, panel);
   return renderToStaticMarkup(<Provider store={store}>{element}</Provider>);
 }
 
@@ -49,7 +48,7 @@ function markedButtons(html: string): Array<string> {
 
 describe("hints", () => {
   it("mark the best action's button", () => {
-    const html = markup(<BottomBar />, { hintsOn: true });
+    const html = markup(<BottomBar />, { panel: "open" });
 
     expect(markedButtons(html)).toEqual(["Double"]);
   });
@@ -57,13 +56,13 @@ describe("hints", () => {
   it("mark Decline when insurance is offered", () => {
     const html = markup(<BottomBar />, {
       shoeTop: NINETEEN_V_ACE,
-      hintsOn: true,
+      panel: "open",
     });
 
     expect(markedButtons(html)).toEqual(["Decline"]);
   });
 
-  it("mark nothing while they're off", () => {
+  it("mark nothing while basic strategy is closed", () => {
     expect(markedButtons(markup(<BottomBar />))).toEqual([]);
   });
 });
@@ -74,8 +73,14 @@ describe("CheatSheet", () => {
   });
 
   it("marks the one cell your hand is on", () => {
-    const html = markup(<CheatSheet />, { cheatSheetOpen: true });
+    const html = markup(<CheatSheet />, { panel: "open" });
 
     expect(html.match(/<td aria-current="true"/g)).toHaveLength(1);
+  });
+
+  it("hides the chart while it's collapsed", () => {
+    expect(markup(<CheatSheet />, { panel: "collapsed" })).not.toContain(
+      "<table",
+    );
   });
 });

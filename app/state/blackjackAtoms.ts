@@ -8,14 +8,17 @@ import type {
   Phase,
   ClientCard,
   SeatStats,
+  StrategyStats,
   TableStats,
   TableView,
 } from "@aceface/engine/blackjack";
 import {
+  addDecision,
   addSeatRound,
   addTableRound,
   canTakeMarker,
   NO_SEAT_STATS,
+  NO_STRATEGY_STATS,
   NO_TABLE_STATS,
 } from "@aceface/engine/blackjack";
 
@@ -51,7 +54,18 @@ const connectionAtom = atom<TableConnection | null>(null);
 /** What plays the table's events in the scene. Set once, by bindTableConnection. */
 export const timelineAtom = atom<Timeline | null>(null);
 
-export const sendIntentAtom = atom(null, (get, _set, action: PlayerAction) => {
+/** Your decisions against basic strategy since the connection was bound. */
+export const strategyStatsAtom = atom<StrategyStats>(NO_STRATEGY_STATS);
+
+export const sendIntentAtom = atom(null, (get, set, action: PlayerAction) => {
+  const view = get(tableViewAtom);
+  const actions = get(legalActionsAtom);
+  if (view?.you && actions !== null) {
+    const { seat } = view.you;
+    set(strategyStatsAtom, (stats) =>
+      addDecision(stats, view, seat, actions, action),
+    );
+  }
   get(connectionAtom)?.send(action);
 });
 
@@ -84,6 +98,7 @@ export function bindTableConnection(
   store.set(timelineAtom, timeline);
   store.set(seatStatsAtom, NO_SEAT_STATS);
   store.set(tableStatsAtom, NO_TABLE_STATS);
+  store.set(strategyStatsAtom, NO_STRATEGY_STATS);
   const showDebtOnceCaughtUp = () => {
     if (store.get(caughtUpAtom)) {
       store.set(debtCentsAtom, store.get(latestDebtCentsAtom));

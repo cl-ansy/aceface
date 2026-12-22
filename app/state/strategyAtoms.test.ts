@@ -5,8 +5,17 @@ import { publicView, viewFor } from "@aceface/engine/blackjack";
 import type { Hand } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
-import { displayedViewAtom, tableViewAtom } from "@/state/blackjackAtoms";
-import { chartSpotAtom, hintAtom, hintsOnAtom } from "@/state/strategyAtoms";
+import {
+  displayedViewAtom,
+  sendIntentAtom,
+  strategyStatsAtom,
+  tableViewAtom,
+} from "@/state/blackjackAtoms";
+import {
+  chartSpotAtom,
+  hintAtom,
+  strategyPanelAtom,
+} from "@/state/strategyAtoms";
 
 const SEAT = 3;
 const BET_CENTS = 1000;
@@ -30,14 +39,22 @@ function storeOnYourTurn({ caughtUp = true } = {}) {
 }
 
 describe("hintAtom", () => {
-  it("is off until you turn hints on", () => {
+  it("is off until the panel opens", () => {
     expect(storeOnYourTurn().get(hintAtom)).toBeNull();
   });
 
-  it("gives the best action once hints are on", () => {
+  it("gives the best action while the panel is open", () => {
     const store = storeOnYourTurn();
 
-    store.set(hintsOnAtom, true);
+    store.set(strategyPanelAtom, "open");
+
+    expect(store.get(hintAtom)).toEqual({ type: "double" });
+  });
+
+  it("stays while the panel is collapsed", () => {
+    const store = storeOnYourTurn();
+
+    store.set(strategyPanelAtom, "collapsed");
 
     expect(store.get(hintAtom)).toEqual({ type: "double" });
   });
@@ -45,14 +62,14 @@ describe("hintAtom", () => {
   it("waits for the deal to land", () => {
     const store = storeOnYourTurn({ caughtUp: false });
 
-    store.set(hintsOnAtom, true);
+    store.set(strategyPanelAtom, "open");
 
     expect(store.get(hintAtom)).toBeNull();
   });
 });
 
 describe("chartSpotAtom", () => {
-  it("finds your hand with hints off", () => {
+  it("finds the hand you are deciding on", () => {
     expect(storeOnYourTurn().get(chartSpotAtom)).toEqual({
       hand: { kind: "hard", value: 11 },
       upCardValue: 6,
@@ -63,5 +80,15 @@ describe("chartSpotAtom", () => {
     const store = storeOnYourTurn({ caughtUp: false });
 
     expect(store.get(chartSpotAtom)).toBeNull();
+  });
+});
+
+describe("strategyStatsAtom", () => {
+  it("counts a decision as you send it", () => {
+    const store = storeOnYourTurn();
+
+    store.set(sendIntentAtom, { type: "double" });
+
+    expect(store.get(strategyStatsAtom)).toEqual({ decisions: 1, best: 1 });
   });
 });

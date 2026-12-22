@@ -90,7 +90,7 @@ function SlotButton({
       variant="neutral"
       className={cn(
         "h-12 gap-1.5 px-3 text-base sm:h-14",
-        isBest && "ring-text ring-offset-surface ring-3 ring-offset-2",
+        isBest && "ring-hint ring-offset-surface ring-3 ring-offset-2",
         className,
       )}
       aria-keyshortcuts={letter}

@@ -36,8 +36,16 @@ export default function Blackjack() {
             <TableCorner />
             <RulesDialog />
           </div>
-          <CheatSheet />
-          <TableMenu />
+          {/* On a phone the collapsed cheat sheet shares the menu button's row. */}
+          <div
+            className="flex min-h-0 flex-1 flex-col justify-end gap-2
+              max-sm:has-data-collapsed:flex-row-reverse
+              max-sm:has-data-collapsed:items-end
+              max-sm:has-data-collapsed:justify-between"
+          >
+            <CheatSheet />
+            <TableMenu />
+          </div>
           <ui.Out />
         </div>
       </div>

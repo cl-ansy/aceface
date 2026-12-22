@@ -1,6 +1,6 @@
 import { Fragment, useMemo } from "react";
 import { useAtom, useAtomValue } from "jotai";
-import { LuX } from "react-icons/lu";
+import { LuChevronDown, LuChevronUp, LuX } from "react-icons/lu";
 
 import { strategyChart, UP_CARD_VALUES } from "@aceface/engine/blackjack";
 import type {
@@ -24,7 +24,7 @@ import {
 } from "@/scene/blackjack/cheatSheetRows";
 import type { SheetCell } from "@/scene/blackjack/cheatSheetRows";
 import { tableViewAtom } from "@/state/blackjackAtoms";
-import { chartSpotAtom, cheatSheetOpenAtom } from "@/state/strategyAtoms";
+import { chartSpotAtom, strategyPanelAtom } from "@/state/strategyAtoms";
 
 const SECTIONS: ReadonlyArray<{ kind: ChartHand["kind"]; title: string }> = [
   { kind: "hard", title: "Hard" },
@@ -61,7 +61,7 @@ function Cell({ cell, isYours }: { cell: SheetCell; isYours: boolean }) {
         "h-5 text-center font-semibold",
         MOVE_STYLES[cell.move],
         isYours &&
-          `outline-text relative z-10 scroll-mt-8 scroll-mb-2 font-bold
+          `outline-hint relative z-10 scroll-mt-8 scroll-mb-2 font-bold
           outline-3`,
       )}
     >
@@ -127,61 +127,76 @@ function Chart({ rules, spot }: { rules: TableRules; spot: ChartSpot | null }) {
 
 function Legend() {
   return (
-    <div className="text-text-muted text-xs">
-      <dl
-        className="grid grid-cols-[auto_1fr_auto_1fr_auto_1fr] gap-x-1.5
-          gap-y-1"
-      >
-        {PLAY_ACTIONS.map((move) => (
-          <Fragment key={move}>
-            <dt
-              className={cn("w-5 text-center font-semibold", MOVE_STYLES[move])}
-            >
-              {PLAY_ACTION_KEYS[move]}
-            </dt>
-            <dd>{PLAY_ACTION_LABELS[move]}</dd>
-          </Fragment>
-        ))}
-      </dl>
-      <p className="mt-1">A small letter is the play when you can&apos;t.</p>
-    </div>
+    <dl
+      className="text-text-muted grid grid-cols-[auto_1fr_auto_1fr_auto_1fr]
+        gap-x-1.5 gap-y-1 text-xs"
+    >
+      {PLAY_ACTIONS.map((move) => (
+        <Fragment key={move}>
+          <dt
+            className={cn("w-5 text-center font-semibold", MOVE_STYLES[move])}
+          >
+            {PLAY_ACTION_KEYS[move]}
+          </dt>
+          <dd>{PLAY_ACTION_LABELS[move]}</dd>
+        </Fragment>
+      ))}
+    </dl>
   );
 }
 
 /**
  * Basic strategy for this table's rules, with the hand you're deciding on
  * marked. A panel rather than a dialog, so you can play with it open, and
- * it gives way to the bottom bar rather than covering it.
+ * it gives way to the bottom bar rather than covering it. Collapsed, it's
+ * only its title, beside the menu button on a phone.
  */
 export default function CheatSheet() {
-  const [open, setOpen] = useAtom(cheatSheetOpenAtom);
+  const [panel, setPanel] = useAtom(strategyPanelAtom);
   const rules = useAtomValue(tableViewAtom)?.rules;
   const spot = useAtomValue(chartSpotAtom);
-  if (!open || !rules) {
+  if (panel === "closed" || !rules) {
     return null;
   }
+  const collapsed = panel === "collapsed";
+  const CollapseIcon = collapsed ? LuChevronDown : LuChevronUp;
   return (
     <section
-      aria-label="Cheat sheet"
-      className="rounded-panel border-panel bg-surface shadow-panel
-        pointer-events-auto relative z-10 mb-auto flex min-h-0 w-full flex-col
-        gap-2 p-3 sm:mt-17 sm:w-76 sm:self-end"
+      aria-label="Basic strategy"
+      data-collapsed={collapsed || undefined}
+      className={cn(
+        `rounded-panel border-panel bg-surface shadow-panel pointer-events-auto
+        relative z-10 mb-auto flex min-h-0 w-full flex-col gap-2 p-3 sm:mt-17
+        sm:w-76 sm:self-end`,
+        collapsed && "max-sm:mb-0 max-sm:w-auto max-sm:py-0",
+      )}
     >
-      <div className="flex items-center justify-between">
-        <h2 className="text-base font-bold">Basic strategy</h2>
+      <div className="flex items-center gap-1">
+        <h2 className="mr-auto text-base font-bold">Basic strategy</h2>
         <Button
           variant="ghost"
           size="xs"
-          aria-label="Close the cheat sheet"
-          onClick={() => setOpen(false)}
+          aria-label="Chart"
+          aria-expanded={!collapsed}
+          onClick={() => setPanel(collapsed ? "open" : "collapsed")}
+        >
+          <CollapseIcon aria-hidden className="size-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="xs"
+          aria-label="Close basic strategy"
+          onClick={() => setPanel("closed")}
         >
           <LuX aria-hidden className="size-4" />
         </Button>
       </div>
-      <div className="-mr-2 flex min-h-0 flex-col gap-2 overflow-y-auto pr-2">
-        <Chart rules={rules} spot={spot} />
-        <Legend />
-      </div>
+      {!collapsed && (
+        <div className="-mr-2 flex min-h-0 flex-col gap-2 overflow-y-auto pr-2">
+          <Chart rules={rules} spot={spot} />
+          <Legend />
+        </div>
+      )}
     </section>
   );
 }
