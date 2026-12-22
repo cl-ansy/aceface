@@ -1,3 +1,4 @@
+import type { PlayerWallet } from "@aceface/engine";
 import { DEFAULT_TABLE_RULES, MARKER_CENTS } from "@aceface/engine/blackjack";
 
 export const STARTING_GRANT_CENTS = 100_000;
@@ -15,10 +16,13 @@ const IS_BROKE = `(balance_cents < ${DEFAULT_TABLE_RULES.minBetCents}
     SELECT 1 FROM open_sittings
     WHERE open_sittings.user_id = wallets.user_id))`;
 
-export type Wallet = {
-  readonly balanceCents: number;
-  readonly debtCents: number;
-};
+/** Whether the wallet's player went bankrupt on the UTC day in ?2, which is that entry's ref. */
+const IS_BANKRUPT_TODAY = `EXISTS (
+  SELECT 1 FROM ledger AS bankruptcies
+  WHERE bankruptcies.user_id = wallets.user_id
+    AND bankruptcies.table_id = '${NO_TABLE}'
+    AND bankruptcies.ref = ?2
+    AND bankruptcies.kind = 'bankruptcy')`;
 
 export type Refusal =
   | "notBroke"
@@ -32,7 +36,7 @@ export type MoneyResult =
       readonly ok: true;
       /** False when an earlier request had already made this movement. */
       readonly applied: boolean;
-      readonly wallet: Wallet;
+      readonly wallet: PlayerWallet;
     }
   | { readonly ok: false; readonly reason: Refusal };
 
@@ -51,21 +55,33 @@ export type LedgerEntry = LedgerSitting & {
 };
 
 type WalletKind = "marker" | "repayment" | "bankruptcy";
-type WalletRow = Wallet & { readonly isBroke: 0 | 1 };
+type WalletRow = Omit<PlayerWallet, "isBankruptToday"> & {
+  readonly isBankruptToday: 0 | 1;
+  readonly isBroke: 0 | 1;
+};
 type Moved = MovedRow & { readonly applied: boolean };
 type MovedRow = WalletRow & {
   /** Null when no ledger entry has the movement's key. */
   readonly entryBalanceChangeCents: number | null;
 };
 
+/** The player's wallet, or null before it's opened. */
+export async function readWallet(
+  db: D1Database,
+  userId: string,
+): Promise<PlayerWallet | null> {
+  const wallet = await selectWallet(db, userId).first<WalletRow>();
+  return wallet === null ? null : walletFrom(wallet);
+}
+
 /** The player's wallet, opened with the starting grant the first time. */
 export async function openWallet(
   db: D1Database,
   userId: string,
-): Promise<Wallet> {
-  const wallet = await selectWallet(db, userId).first<WalletRow>();
+): Promise<PlayerWallet> {
+  const wallet = await readWallet(db, userId);
   if (wallet !== null) {
-    return walletFrom(wallet);
+    return wallet;
   }
   const [, , opened] = await db.batch<WalletRow>([
     db
@@ -285,7 +301,7 @@ export async function declareBankruptcy(
   userId: string,
   now: Date,
 ): Promise<MoneyResult> {
-  const day = now.toISOString().slice(0, "YYYY-MM-DD".length);
+  const day = utcDay(now);
   const moved = await move(
     db,
     userId,
@@ -301,6 +317,7 @@ export async function declareBankruptcy(
          RETURNING id`,
       )
       .bind(userId, NO_TABLE, day, STARTING_GRANT_CENTS),
+    now,
   );
   if (moved.entryBalanceChangeCents === null) {
     return refused("notBroke");
@@ -323,20 +340,21 @@ async function move(
   kind: WalletKind,
   ref: string,
   insert: D1PreparedStatement,
+  now = new Date(),
 ): Promise<Moved> {
   const [inserted, moved] = await db.batch<MovedRow>([
     insert,
     db
       .prepare(
         `SELECT balance_cents AS balanceCents, debt_cents AS debtCents,
-           ${IS_BROKE} AS isBroke,
+           ${IS_BROKE} AS isBroke, ${IS_BANKRUPT_TODAY} AS isBankruptToday,
            balance_change_cents AS entryBalanceChangeCents
          FROM wallets LEFT JOIN ledger
            ON ledger.user_id = wallets.user_id
-           AND table_id = ?2 AND ref = ?3 AND kind = ?4
+           AND table_id = ?3 AND ref = ?4 AND kind = ?5
          WHERE wallets.user_id = ?1`,
       )
-      .bind(userId, NO_TABLE, ref, kind),
+      .bind(userId, utcDay(now), NO_TABLE, ref, kind),
   ]);
   return {
     ...onlyRow(moved),
@@ -348,10 +366,10 @@ function selectWallet(db: D1Database, userId: string): D1PreparedStatement {
   return db
     .prepare(
       `SELECT balance_cents AS balanceCents, debt_cents AS debtCents,
-         ${IS_BROKE} AS isBroke
+         ${IS_BROKE} AS isBroke, ${IS_BANKRUPT_TODAY} AS isBankruptToday
        FROM wallets WHERE user_id = ?1`,
     )
-    .bind(userId);
+    .bind(userId, utcDay(new Date()));
 }
 
 function onlyRow<Row>(result: D1Result<Row> | undefined): Row {
@@ -362,8 +380,17 @@ function onlyRow<Row>(result: D1Result<Row> | undefined): Row {
   return row;
 }
 
-function walletFrom({ balanceCents, debtCents }: WalletRow): Wallet {
-  return { balanceCents, debtCents };
+function walletFrom({
+  balanceCents,
+  debtCents,
+  isBankruptToday,
+}: WalletRow): PlayerWallet {
+  return { balanceCents, debtCents, isBankruptToday: isBankruptToday === 1 };
+}
+
+/** The day as a bankruptcy's ref has it. */
+function utcDay(date: Date): string {
+  return date.toISOString().slice(0, "YYYY-MM-DD".length);
 }
 
 function accepted(moved: Moved): MoneyResult {

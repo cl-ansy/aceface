@@ -11,6 +11,7 @@ import {
 } from "./money.ts";
 import type { MoneyResult } from "./money.ts";
 import { BAD_REQUEST, CONFLICT, PAYLOAD_TOO_LARGE } from "./status.ts";
+import { TABLE_NAMES } from "./tables.ts";
 
 export type Player = {
   readonly id: string;
@@ -61,6 +62,7 @@ async function postMarker(
   await openWallet(db, player.id);
   const lent = await takeMarker(db, player.id, key.data);
   return moneyResponse(
+    player,
     lent.ok ? lent : await takeMarkerAtTable(db, player.id, key.data),
   );
 }
@@ -105,7 +107,10 @@ async function postRepayment(
     return errorResponse("invalidAmount", BAD_REQUEST);
   }
   await openWallet(db, player.id);
-  return moneyResponse(await repayDebt(db, player.id, key.data, amountCents));
+  return moneyResponse(
+    player,
+    await repayDebt(db, player.id, key.data, amountCents),
+  );
 }
 
 async function postBankruptcy(
@@ -114,7 +119,10 @@ async function postBankruptcy(
   player: Player,
 ): Promise<Response> {
   await openWallet(db, player.id);
-  return moneyResponse(await declareBankruptcy(db, player.id, new Date()));
+  return moneyResponse(
+    player,
+    await declareBankruptcy(db, player.id, new Date()),
+  );
 }
 
 function parseRepayment(text: string): number | null {
@@ -125,10 +133,29 @@ function parseRepayment(text: string): number | null {
   }
 }
 
-function moneyResponse(result: MoneyResult): Response {
-  return result.ok
-    ? Response.json({ applied: result.applied, wallet: result.wallet })
-    : errorResponse(result.reason, CONFLICT);
+async function moneyResponse(
+  player: Player,
+  result: MoneyResult,
+): Promise<Response> {
+  if (!result.ok) {
+    return errorResponse(result.reason, CONFLICT);
+  }
+  await tellPages(player.id);
+  return Response.json({ applied: result.applied, wallet: result.wallet });
+}
+
+/** A player's pages, other tabs included, hear about their wallet only from a table. */
+async function tellPages(userId: string): Promise<void> {
+  try {
+    await Promise.all(
+      TABLE_NAMES.map((name) =>
+        exports.TableObject.getByName(name).reportWallet(userId),
+      ),
+    );
+  } catch (error) {
+    // The money has moved whether or not they hear.
+    console.error(error);
+  }
 }
 
 function errorResponse(error: string, status: number): Response {

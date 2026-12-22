@@ -7,7 +7,9 @@ import type {
   GameIntent,
   GameServerMessage,
   GameState,
+  HostNotice,
   HostRefusal,
+  Stamped,
   TableGame,
 } from "@aceface/engine";
 
@@ -15,6 +17,7 @@ import {
   buyIn,
   openWallet,
   payoutEntry,
+  readWallet,
   refundBuyIn,
   seatMarkerEntry,
 } from "./money.ts";
@@ -54,6 +57,11 @@ export type HostedTable = {
     sitting: LedgerSitting,
     key: string,
   ) => Promise<SeatMarkerResult>;
+  /**
+   * Tells the player what's in their wallet, unless money of theirs is on its
+   * way to or from it. They hear once that has landed.
+   */
+  readonly reportWallet: (userId: string) => Promise<void>;
   readonly alarm: () => void;
   /** Sets the alarm the stored table needs when it has none, as when every retry of the last one failed. */
   readonly restoreAlarm: () => Promise<void>;
@@ -65,6 +73,9 @@ export type TableHost = {
   readonly db: D1Database;
   /** Sends every socket the message for its user. */
   readonly broadcast: (messageFor: (userId: string) => string) => void;
+  readonly isConnected: (userId: string) => boolean;
+  /** Sends the player's own sockets the message. */
+  readonly send: (userId: string, message: string) => void;
 };
 
 type TableConfig<
@@ -108,7 +119,7 @@ export function openHostedTable<
   ClientEvent,
   Reason extends string,
 >(
-  { name, storage, db, broadcast }: TableHost,
+  { name, storage, db, broadcast, isConnected, send }: TableHost,
   {
     game,
     rules,
@@ -116,6 +127,10 @@ export function openHostedTable<
 ): HostedTable {
   type Refusal = Reason | HostRefusal;
   type Message = GameServerMessage<View, ClientEvent, Refusal>;
+  type SentMessage =
+    | Stamped<Extract<Message, { view: View }>>
+    | Extract<Message, { kind: "rejected" }>
+    | HostNotice;
 
   let record = readRecord<State, Seat>(storage.sql) ?? startRecord();
   /** Set while this instance is seating someone, so the alarm leaves their buy-in to it. */
@@ -124,6 +139,8 @@ export function openHostedTable<
   let refundAt: number | null = null;
   /** When a deadline that failed is tried again. */
   let timerRetryAt: number | null = null;
+  /** The newest read of each player's wallet, the only one that's reported. */
+  const walletReads = new Map<string, symbol>();
 
   function startRecord(): TableRecord<State, Seat> {
     const started: TableRecord<State, Seat> = {
@@ -217,6 +234,7 @@ export function openHostedTable<
         kind: "update",
         view: game.viewFor(state, seatsOf(viewerId)),
         events: clientEvents,
+        sentAt: Date.now(),
       }),
     );
     return null;
@@ -331,6 +349,8 @@ export function openHostedTable<
       // Still pending when the join didn't happen, so whatever left the wallet goes back.
       if (record.pendingSit === pendingSit) {
         await refundPendingSit(pendingSit);
+      } else {
+        void reportWallet(userId);
       }
       isSeating = false;
     }
@@ -371,6 +391,7 @@ export function openHostedTable<
       if (record.pendingSit === pendingSit) {
         save({ pendingSit: null });
       }
+      void reportWallet(pendingSit.userId);
     } catch (error) {
       logError("refundFailed", error, {
         user: pendingSit.userId,
@@ -423,6 +444,46 @@ export function openHostedTable<
       outbox: record.outbox.filter(({ entry }) => !recorded.includes(entry)),
       sittings: record.sittings.filter(({ ref }) => !endedRefs.has(ref)),
     });
+    for (const userId of new Set(recorded.map(walletOf))) {
+      if (userId !== null) {
+        void reportWallet(userId);
+      }
+    }
+  }
+
+  /** Whether the wallet in D1 is missing something the table has already done. */
+  function isMoneyMoving(userId: string): boolean {
+    return (
+      record.pendingSit?.userId === userId ||
+      record.outbox.some(({ entry }) => walletOf(entry) === userId)
+    );
+  }
+
+  async function reportWallet(userId: string): Promise<void> {
+    const read = Symbol(userId);
+    walletReads.set(userId, read);
+    if (isMoneyMoving(userId) || !isConnected(userId)) {
+      walletReads.delete(userId);
+      return;
+    }
+    try {
+      const wallet = await readWallet(db, userId);
+      if (walletReads.get(userId) !== read) {
+        return;
+      }
+      walletReads.delete(userId);
+      if (wallet !== null && !isMoneyMoving(userId)) {
+        send(userId, encode({ kind: "wallet", wallet }));
+      }
+    } catch (error) {
+      logError("walletUnread", error, { user: userId });
+      // Only in memory. If the object dies its sockets go too, and a new one gets a report.
+      setTimeout(() => {
+        if (walletReads.get(userId) === read) {
+          void reportWallet(userId);
+        }
+      }, RETRY_MS);
+    }
   }
 
   function parse(
@@ -466,7 +527,7 @@ export function openHostedTable<
     return sit(userId, seat);
   }
 
-  function encode(message: Message): string {
+  function encode(message: SentMessage): string {
     return JSON.stringify(message);
   }
 
@@ -491,6 +552,7 @@ export function openHostedTable<
   }
 
   return {
+    reportWallet,
     isPlaying(userId) {
       return record.sittings.some(
         (sitting) => sitting.userId === userId && sitting.status !== "owed",
@@ -500,6 +562,7 @@ export function openHostedTable<
       return encode({
         kind: "snapshot",
         view: game.viewFor(record.state, seatsOf(userId)),
+        sentAt: Date.now(),
       });
     },
     async receive(userId, text, reply) {

@@ -69,6 +69,12 @@ export class TableObject extends DurableObject<Env> {
         broadcast: (messageFor) => {
           this.#broadcast(messageFor);
         },
+        isConnected: (userId) => this.#openSocketsOf(userId).length > 0,
+        send: (userId, message) => {
+          for (const socket of this.#openSocketsOf(userId)) {
+            socket.send(message);
+          }
+        },
       },
       config,
     );
@@ -107,6 +113,7 @@ export class TableObject extends DurableObject<Env> {
     } else {
       closeOldest(own.filter(({ socket }) => isOpen(socket)));
       server.send(this.#table.snapshot(userId));
+      void this.#table.reportWallet(userId);
     }
     return new Response(null, {
       status: SWITCHING_PROTOCOLS,
@@ -153,6 +160,11 @@ export class TableObject extends DurableObject<Env> {
     return this.#table.takeMarker(sitting, key);
   }
 
+  /** Tells the player's sockets what's in their wallet, after a wallet route changed it. */
+  reportWallet(userId: string): Promise<void> {
+    return this.#table.reportWallet(userId);
+  }
+
   alarm(): void {
     this.#table.alarm();
   }
@@ -163,6 +175,13 @@ export class TableObject extends DurableObject<Env> {
         socket.send(messageFor(userId));
       }
     }
+  }
+
+  #openSocketsOf(userId: string): ReadonlyArray<WebSocket> {
+    return this.#attachedSockets()
+      .filter((attached) => attached.userId === userId)
+      .map(({ socket }) => socket)
+      .filter(isOpen);
   }
 
   /** Every socket the object has, the closing ones included. */

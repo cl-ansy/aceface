@@ -1,3 +1,4 @@
+import type { PlayerWallet } from "@aceface/engine";
 import {
   canTakeMarker,
   DEFAULT_TABLE_RULES,
@@ -19,7 +20,7 @@ import {
   STARTING_GRANT_CENTS,
   takeMarker,
 } from "./money.ts";
-import type { LedgerSitting, MoneyResult, Wallet } from "./money.ts";
+import type { LedgerSitting, MoneyResult } from "./money.ts";
 import { changeBalance } from "./testing/ledger.ts";
 
 const TODAY = new Date("2026-12-22T09:00:00Z");
@@ -55,7 +56,9 @@ async function playerInDebt(): Promise<string> {
   return userId;
 }
 
-async function ledgerSum(userId: string): Promise<Wallet | null> {
+type Sums = Omit<PlayerWallet, "isBankruptToday">;
+
+async function ledgerSum(userId: string): Promise<Sums | null> {
   return db
     .prepare(
       `SELECT sum(balance_change_cents) AS balanceCents,
@@ -63,7 +66,7 @@ async function ledgerSum(userId: string): Promise<Wallet | null> {
        FROM ledger WHERE user_id = ?1`,
     )
     .bind(userId)
-    .first<Wallet>();
+    .first<Sums>();
 }
 
 async function entryCount(userId: string): Promise<number> {
@@ -90,12 +93,28 @@ async function cashOut(userId: string, cents: number): Promise<void> {
     .run();
 }
 
-function applied(balanceCents: number, debtCents: number): MoneyResult {
-  return { ok: true, applied: true, wallet: { balanceCents, debtCents } };
+function applied(
+  balanceCents: number,
+  debtCents: number,
+  isBankruptToday = false,
+): MoneyResult {
+  return {
+    ok: true,
+    applied: true,
+    wallet: { balanceCents, debtCents, isBankruptToday },
+  };
 }
 
-function alreadyApplied(balanceCents: number, debtCents: number): MoneyResult {
-  return { ok: true, applied: false, wallet: { balanceCents, debtCents } };
+function alreadyApplied(
+  balanceCents: number,
+  debtCents: number,
+  isBankruptToday = false,
+): MoneyResult {
+  return {
+    ok: true,
+    applied: false,
+    wallet: { balanceCents, debtCents, isBankruptToday },
+  };
 }
 
 function countAccepted(results: ReadonlyArray<MoneyResult>): number {
@@ -106,7 +125,7 @@ describe("openWallet", () => {
   test("starts with the grant and no debt", async () => {
     const userId = await insertUser();
 
-    expect(await openWallet(db, userId)).toEqual({
+    expect(await openWallet(db, userId)).toMatchObject({
       balanceCents: STARTING_GRANT_CENTS,
       debtCents: 0,
     });
@@ -117,10 +136,26 @@ describe("openWallet", () => {
 
     await Promise.all(Array.from({ length: 5 }, () => openWallet(db, userId)));
 
-    expect(await openWallet(db, userId)).toEqual({
+    expect(await openWallet(db, userId)).toMatchObject({
       balanceCents: STARTING_GRANT_CENTS,
       debtCents: 0,
     });
+  });
+
+  test("says whether the player went bankrupt today", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: TONIGHT });
+    const userId = await playerWith(0);
+    await declareBankruptcy(db, userId, TONIGHT);
+
+    const tonight = await openWallet(db, userId);
+    vi.setSystemTime(TOMORROW);
+    const tomorrow = await openWallet(db, userId);
+
+    vi.useRealTimers();
+    expect([tonight, tomorrow]).toMatchObject([
+      { isBankruptToday: true },
+      { isBankruptToday: false },
+    ]);
   });
 
   test("fails for a user who doesn't exist", async () => {
@@ -194,7 +229,7 @@ describe("takeMarker", () => {
     );
 
     expect(countAccepted(results)).toBe(1);
-    expect(await openWallet(db, userId)).toEqual({
+    expect(await openWallet(db, userId)).toMatchObject({
       balanceCents: MARKER_CENTS,
       debtCents: MARKER_CENTS,
     });
@@ -266,7 +301,7 @@ describe("repayDebt", () => {
     );
 
     expect(countAccepted(results)).toBe(1);
-    expect(await openWallet(db, userId)).toEqual({
+    expect(await openWallet(db, userId)).toMatchObject({
       balanceCents: MARKER_CENTS - 60_000,
       debtCents: MARKER_CENTS - 60_000,
     });
@@ -280,7 +315,7 @@ describe("declareBankruptcy", () => {
     await changeBalance(userId, 40 - MARKER_CENTS);
 
     expect(await declareBankruptcy(db, userId, TODAY)).toEqual(
-      applied(STARTING_GRANT_CENTS, 0),
+      applied(STARTING_GRANT_CENTS, 0, true),
     );
   });
 
@@ -298,7 +333,7 @@ describe("declareBankruptcy", () => {
     await declareBankruptcy(db, userId, TODAY);
 
     expect(await declareBankruptcy(db, userId, TODAY)).toEqual(
-      alreadyApplied(STARTING_GRANT_CENTS, 0),
+      alreadyApplied(STARTING_GRANT_CENTS, 0, true),
     );
   });
 
@@ -308,7 +343,7 @@ describe("declareBankruptcy", () => {
     await changeBalance(userId, 500);
 
     expect(await declareBankruptcy(db, userId, TONIGHT)).toEqual(
-      alreadyApplied(STARTING_GRANT_CENTS + 500, 0),
+      alreadyApplied(STARTING_GRANT_CENTS + 500, 0, true),
     );
   });
 
@@ -329,7 +364,7 @@ describe("declareBankruptcy", () => {
     await changeBalance(userId, -STARTING_GRANT_CENTS);
 
     expect(await declareBankruptcy(db, userId, TOMORROW)).toEqual(
-      applied(STARTING_GRANT_CENTS, 0),
+      applied(STARTING_GRANT_CENTS, 0, true),
     );
   });
 
@@ -450,7 +485,7 @@ describe("reading a wallet", () => {
     const [sql = ""] = prepare.mock.calls[0] ?? [];
     prepare.mockRestore();
     const rowsRead = async () => {
-      const { meta } = await db.prepare(sql).bind(userId).run();
+      const { meta } = await db.prepare(sql).bind(userId, "2026-12-22").run();
       return meta.rows_read;
     };
     const before = await rowsRead();
@@ -484,7 +519,9 @@ describe("the ledger", () => {
     ]);
     await repayDebt(db, userId, "c", 1);
 
-    expect(await ledgerSum(userId)).toEqual(await openWallet(db, userId));
+    expect(await openWallet(db, userId)).toMatchObject({
+      ...(await ledgerSum(userId)),
+    });
   });
 
   test("an overdraft fails its whole batch", async () => {
@@ -503,7 +540,7 @@ describe("the ledger", () => {
 
     await expect(batch).rejects.toThrow("CHECK");
     expect(await entryCount(userId)).toBe(entriesBefore);
-    expect(await openWallet(db, userId)).toEqual({
+    expect(await openWallet(db, userId)).toMatchObject({
       balanceCents: 500,
       debtCents: 0,
     });

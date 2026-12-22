@@ -1,3 +1,4 @@
+import type { PlayerWallet } from "@aceface/engine";
 import { MARKER_CENTS } from "@aceface/engine/blackjack";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -10,10 +11,11 @@ import {
   stubTurnstile,
 } from "./testing/guest.ts";
 import { changeBalance } from "./testing/ledger.ts";
+import { joinTable } from "./testing/seats.ts";
 
 type Me = {
   user: { id: string; isAnonymous: boolean; email: string | null };
-  wallet: { balanceCents: number; debtCents: number };
+  wallet: PlayerWallet;
 };
 
 let cookie: string;
@@ -61,7 +63,11 @@ describe("GET /api/me", () => {
 
     expect(await response.json()).toEqual({
       user: { id: expect.any(String), isAnonymous: true, email: null },
-      wallet: { balanceCents: STARTING_GRANT_CENTS, debtCents: 0 },
+      wallet: {
+        balanceCents: STARTING_GRANT_CENTS,
+        debtCents: 0,
+        isBankruptToday: false,
+      },
     });
   });
 
@@ -124,7 +130,7 @@ describe.each(["markers", "repayments", "bankruptcies"])(
 
       const { wallet } = await (await getMe()).json<Me>();
       expect(response.status).toBe(403);
-      expect(wallet).toEqual({ balanceCents: 0, debtCents: 0 });
+      expect(wallet).toMatchObject({ balanceCents: 0, debtCents: 0 });
     });
   },
 );
@@ -133,7 +139,11 @@ describe("POST /api/wallet/markers", () => {
   test("lends once for a request and its retry", async () => {
     await goBroke();
     const key = crypto.randomUUID();
-    const wallet = { balanceCents: MARKER_CENTS, debtCents: MARKER_CENTS };
+    const wallet = {
+      balanceCents: MARKER_CENTS,
+      debtCents: MARKER_CENTS,
+      isBankruptToday: false,
+    };
 
     const first = await post("/api/wallet/markers", { key });
     const retry = await post("/api/wallet/markers", { key });
@@ -175,6 +185,7 @@ describe("POST /api/wallet/repayments", () => {
       wallet: {
         balanceCents: MARKER_CENTS - 40_000,
         debtCents: MARKER_CENTS - 40_000,
+        isBankruptToday: false,
       },
     });
   });
@@ -220,6 +231,39 @@ test("POST /api/wallet/bankruptcies restores the grant", async () => {
 
   expect(await response.json()).toEqual({
     applied: true,
-    wallet: { balanceCents: STARTING_GRANT_CENTS, debtCents: 0 },
+    wallet: {
+      balanceCents: STARTING_GRANT_CENTS,
+      debtCents: 0,
+      isBankruptToday: true,
+    },
+  });
+});
+
+describe("the player's open pages", () => {
+  test("hear about a wallet a route changed", async () => {
+    await goBroke();
+    const page = await joinTable(cookie);
+    await page.nextWallet();
+
+    await post("/api/wallet/markers", { key: crypto.randomUUID() });
+
+    expect(await page.nextWallet()).toEqual({
+      balanceCents: MARKER_CENTS,
+      debtCents: MARKER_CENTS,
+      isBankruptToday: false,
+    });
+    page.socket.close();
+  });
+
+  test("hear nothing about a request that was refused", async () => {
+    await getMe();
+    const page = await joinTable(cookie);
+    await page.nextWallet();
+
+    await post("/api/wallet/markers", { key: crypto.randomUUID() });
+    page.socket.send("ping");
+
+    expect(await page.socket.next()).toBe("pong");
+    page.socket.close();
   });
 });

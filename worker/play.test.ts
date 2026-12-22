@@ -1,4 +1,4 @@
-import type { CardName } from "@aceface/engine";
+import type { CardName, PlayerWallet } from "@aceface/engine";
 import { blackjack, MARKER_CENTS } from "@aceface/engine/blackjack";
 import type { SeatNumber, TableState } from "@aceface/engine/blackjack";
 import {
@@ -19,7 +19,7 @@ import {
   seatMarkerEntry,
   STARTING_GRANT_CENTS,
 } from "./money.ts";
-import type { LedgerSitting, Wallet } from "./money.ts";
+import type { LedgerSitting } from "./money.ts";
 import {
   MAX_RETRY_MS,
   MAX_UNSENT_ROUNDS,
@@ -35,11 +35,16 @@ import { joinTable, mainTable, restack, stackTable } from "./testing/seats.ts";
 import type { TablePlayer } from "./testing/seats.ts";
 
 const BET_CENTS = 1000;
-const FULL_WALLET: Wallet = {
+const FULL_WALLET: PlayerWallet = {
   balanceCents: STARTING_GRANT_CENTS,
   debtCents: 0,
+  isBankruptToday: false,
 };
-const EMPTY_WALLET: Wallet = { balanceCents: 0, debtCents: 0 };
+const EMPTY_WALLET: PlayerWallet = {
+  balanceCents: 0,
+  debtCents: 0,
+  isBankruptToday: false,
+};
 /** Longer than any deal takes to land, and shorter than a turn. */
 const DEAL_LANDED_MS = 10_000;
 /** Longer than any deal and the turn after it. */
@@ -198,7 +203,7 @@ async function sitSettled(): Promise<void> {
   });
 }
 
-function wallet(guest: Guest): Promise<Wallet> {
+function wallet(guest: Guest): Promise<PlayerWallet> {
   return openWallet(env.DB, guest.id);
 }
 
@@ -213,6 +218,33 @@ async function payouts(
     .bind(guest.id)
     .all<{ kind: string; cents: number }>();
   return results;
+}
+
+/** Has D1's next answer wait, with what it read before then. */
+function holdNextRead(): {
+  readonly isRead: () => boolean;
+  readonly answer: () => void;
+} {
+  let isRead = false;
+  const answer = Promise.withResolvers<void>();
+  const prepare = env.DB.prepare.bind(env.DB);
+  vi.spyOn(env.DB, "prepare").mockImplementationOnce((sql) => {
+    const statement = prepare(sql);
+    const bind = statement.bind.bind(statement);
+    vi.spyOn(statement, "bind").mockImplementation((...values) => {
+      const bound = bind(...values);
+      const row = bound.first();
+      vi.spyOn(bound, "first").mockImplementation(async () => {
+        const read = await row;
+        isRead = true;
+        await answer.promise;
+        return read;
+      });
+      return bound;
+    });
+    return statement;
+  });
+  return { isRead: () => isRead, answer: answer.resolve };
 }
 
 /** Waits until D1 has all the table owes it. */
@@ -573,6 +605,37 @@ describe("playing", () => {
     three.player.act(3, { type: "stand" });
 
     expect(await three.player.next()).toMatchObject({ kind: "update" });
+  });
+
+  test("sends an update for an insurance answer, which has no event", async () => {
+    await stackTable(EVEN_MONEY_SHOE);
+    const three = await seated(3);
+    const five = await seated(5);
+    three.player.act(3, { type: "bet", amountCents: BET_CENTS });
+    five.player.act(5, { type: "bet", amountCents: BET_CENTS });
+    await five.player.until("insuranceOffered");
+    vi.advanceTimersByTime(DEAL_LANDED_MS);
+
+    five.player.act(5, { type: "insurance", take: false });
+
+    expect(await five.player.next()).toMatchObject({
+      kind: "update",
+      events: [],
+      view: { you: { seats: [{ seat: 5, actions: ["leave"] }] } },
+    });
+  });
+
+  test("sends each snapshot and update with the table's time", async () => {
+    const { player } = await seated(3);
+    vi.advanceTimersByTime(1000);
+    const sentAt = Date.now();
+    const tab = await join((await createGuest()).cookie);
+
+    await leave(player, 3);
+
+    const [snapshot] = tab.received;
+    expect(JSON.parse(snapshot ?? "")).toMatchObject({ sentAt });
+    expect(await tab.until("seatLeft")).toMatchObject({ sentAt });
   });
 
   test("goes on after the table wakes", async () => {
@@ -1092,7 +1155,7 @@ describe("a marker at a seat", () => {
     expect(view.seats[3]?.balanceCents).toBe(MARKER_CENTS);
     expect(await response.json()).toEqual({
       applied: true,
-      wallet: { balanceCents: 0, debtCents: MARKER_CENTS },
+      wallet: { ...EMPTY_WALLET, debtCents: MARKER_CENTS },
     });
   });
 
@@ -1105,7 +1168,7 @@ describe("a marker at a seat", () => {
 
     expect(await retry.json()).toEqual({
       applied: false,
-      wallet: { balanceCents: 0, debtCents: MARKER_CENTS },
+      wallet: { ...EMPTY_WALLET, debtCents: MARKER_CENTS },
     });
     expect((await stored()).state.seats[3]?.balanceCents).toBe(MARKER_CENTS);
   });
@@ -1246,6 +1309,145 @@ async function leftUnpaid(): Promise<Guest> {
   return guest;
 }
 
+describe("a player's wallet", () => {
+  test("is reported to a page that connects", async () => {
+    const guest = await createGuest();
+    await wallet(guest);
+
+    const player = await join(guest.cookie);
+
+    expect(await player.nextWallet()).toEqual(FULL_WALLET);
+  });
+
+  test("is reported once it's at the seat", async () => {
+    const { player } = await seated(3);
+
+    expect(await player.nextWallet()).toEqual(EMPTY_WALLET);
+  });
+
+  test("is reported to all the player's tabs", async () => {
+    const { guest, player } = await seated(3);
+    const tab = await join(guest.cookie);
+    await tab.nextWallet();
+
+    await leave(player, 3);
+
+    expect(await tab.nextWallet()).toEqual(FULL_WALLET);
+  });
+
+  test("is told to nobody else", async () => {
+    const { player } = await seated(3);
+    const other = await join((await createGuest()).cookie);
+
+    await leave(player, 3);
+    await player.nextWallet();
+    await other.until("seatLeft");
+    other.socket.send("ping");
+
+    expect(await other.socket.next()).toBe("pong");
+  });
+
+  test("goes out after the seat is empty, with the money back", async () => {
+    const { player } = await seated(3);
+    await player.nextWallet();
+
+    player.act(3, { type: "leave" });
+    const { view } = await player.until("seatLeft");
+
+    expect(view.you).toBeNull();
+    expect(await player.nextWallet()).toEqual(FULL_WALLET);
+  });
+
+  test("is reported after leaving with nothing", async () => {
+    const { player } = await brokeAtSeat();
+
+    await leave(player, 3);
+
+    expect(await player.nextWallet()).toEqual(EMPTY_WALLET);
+  });
+
+  test("is reported to every player an idle table releases", async () => {
+    const { three, five } = await idleSeatsReleased();
+
+    expect(await three.player.nextWallet()).toEqual(FULL_WALLET);
+    expect(await five.player.nextWallet()).toEqual(FULL_WALLET);
+  });
+
+  test("is reported when the seat's money lands, then the hand's", async () => {
+    const { three, five } = await dealtRound();
+
+    await leave(three.player, 3);
+    const afterLeaving = await three.player.nextWallet();
+    await leave(five.player, 5);
+    const afterRound = await three.player.nextWallet();
+
+    expect([afterLeaving, afterRound].map((each) => each.balanceCents)).toEqual(
+      [STARTING_GRANT_CENTS - BET_CENTS, STARTING_GRANT_CENTS + BET_CENTS],
+    );
+  });
+
+  test("has a marker's debt once D1 does", async () => {
+    const { guest, player } = await brokeAtSeat();
+
+    await postMarker(guest, crypto.randomUUID());
+
+    expect(await player.nextWallet()).toEqual({
+      ...EMPTY_WALLET,
+      debtCents: MARKER_CENTS,
+    });
+  });
+
+  test("isn't reported empty while D1 won't take the payout", async () => {
+    const guest = await leftUnpaid();
+    const back = await join(guest.cookie);
+    await mainTable().reportWallet(guest.id);
+
+    await runNextAlarm();
+
+    expect(await back.nextWallet()).toEqual(FULL_WALLET);
+    expect(back.wallets).toEqual([FULL_WALLET]);
+  });
+
+  test("isn't reported from a read the leave overtook", async () => {
+    const { guest, player } = await seated(3);
+    await player.nextWallet();
+    const slow = holdNextRead();
+    const early = mainTable().reportWallet(guest.id);
+    await vi.waitFor(() => {
+      expect(slow.isRead()).toBe(true);
+    });
+
+    await leave(player, 3);
+    const reported = await player.nextWallet();
+    slow.answer();
+    await early;
+    player.socket.send("ping");
+
+    expect(reported).toEqual(FULL_WALLET);
+    expect(await player.socket.next()).toBe("pong");
+  });
+
+  test("is read again after D1 couldn't answer", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout"], now: Date.now() });
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const { guest, player } = await seated(3);
+    await player.nextWallet();
+    vi.spyOn(env.DB, "prepare").mockImplementationOnce(() => {
+      throw new Error("D1 is down");
+    });
+    await mainTable().reportWallet(guest.id);
+
+    await runInDurableObject(mainTable(), () => {
+      vi.advanceTimersByTime(RETRY_MS);
+    });
+
+    expect(await player.nextWallet()).toEqual(EMPTY_WALLET);
+    expect(logged(log)).toMatchObject([
+      { log: "walletUnread", user: guest.id },
+    ]);
+  });
+});
+
 describe("money D1 doesn't have yet", () => {
   test("is paid by the alarm once D1 takes it", async () => {
     const guest = await leftUnpaid();
@@ -1350,7 +1552,7 @@ describe("money D1 doesn't have yet", () => {
     await runNextAlarm();
     await outboxSent();
 
-    expect(await wallet(guest)).toEqual({
+    expect(await wallet(guest)).toMatchObject({
       balanceCents: MARKER_CENTS,
       debtCents: MARKER_CENTS,
     });
