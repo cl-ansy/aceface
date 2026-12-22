@@ -23,7 +23,13 @@ curl -b jar localhost:5173/api/me
 | `POST /api/wallet/repayments`   | Pays `{"amountCents": n}` of the debt from the balance                                                                              |
 | `POST /api/wallet/bankruptcies` | While the player is broke, once a UTC day, clears the debt and restores the starting grant. `applied` says whether this request did |
 
-Markers and repayments need an `Idempotency-Key` header, a UUID made once per tap and sent again on a retry. A wallet route answers `{"applied": true, "wallet": {...}}`. `applied` is false when nothing moved because an earlier request already did it: a retry of the same key, or a second bankruptcy that day from a player who isn't broke. Bankruptcy has no key of its own, so those two look alike, and `applied` says only that this request changed nothing. A refusal is a 409 with `{"error": "<reason>"}`, which is what a second bankruptcy gets while broke (`alreadyBankruptToday`).
+The wallet routes need an `Origin` header that matches the request's own origin, which a browser sends by itself:
+
+```sh
+curl -b jar -X POST localhost:5173/api/wallet/bankruptcies -H 'Origin: http://localhost:5173'
+```
+
+Markers and repayments also need an `Idempotency-Key` header, a UUID made once per tap and sent again on a retry. A wallet route answers `{"applied": true, "wallet": {...}}`. `applied` is false when nothing moved because an earlier request already did it: a retry of the same key, or a second bankruptcy that day from a player who isn't broke. Bankruptcy has no key of its own, so those two look alike, and `applied` says only that this request changed nothing. A refusal is a 409 with `{"error": "<reason>"}`, which is what a second bankruptcy gets while broke (`alreadyBankruptToday`).
 
 ## Accounts and databases
 
@@ -32,8 +38,9 @@ Production and previews each have a D1 database, so a preview never touches a re
 1. **You:** create both databases, and put each `uuid` in `cloudflare.resources.ts`.
    - `! pnpm exec cf d1 create --name aceface`
    - `! pnpm exec cf d1 create --name aceface-preview`
-2. **You:** create the Turnstile widget in the dashboard under Turnstile, Add widget. Use managed mode and the hostnames `gambaly.com`, `aceface.io` and `<your account subdomain>.workers.dev`, which covers every preview since a hostname covers its subdomains. Put the site key in `TURNSTILE_SITE_KEY` and keep the secret key for the next step.
-3. **You:** set `BETTER_AUTH_SECRET` and `TURNSTILE_SECRET_KEY`, type Secret, in the dashboard under Workers & Pages, `aceface`, Settings, Variables and secrets, once under **Production** and once under **Previews Base**. Make each `BETTER_AUTH_SECRET` with `openssl rand -base64 32` in your own terminal, a different one for each. Don't set them with `!`, which would put them in the chat. A deploy fails while one is missing, and a preview takes the base secrets only when it's first created, so set them before pushing the branch.
+2. **You:** create the Turnstile widget in the dashboard under Turnstile, Add widget. Use managed mode and the hostnames `gambaly.com`, `aceface.io` and `<your account subdomain>.workers.dev`, which covers every preview since a hostname covers its subdomains. Put the site key in `TURNSTILE_SITE_KEY` and keep the secret key for step 4.
+3. **You:** turn on HTTPS for everyone, before the first deploy with accounts. In the dashboard, on the `gambaly.com` zone, SSL/TLS, Edge Certificates, turn on Always Use HTTPS. Do the same on the `aceface.io` zone while it serves the app. Over plain HTTP a guest's session cookie has no `Secure`, and the HTTPS site then gives them a second account.
+4. **You:** set `BETTER_AUTH_SECRET` and `TURNSTILE_SECRET_KEY`, type Secret, in the dashboard under Workers & Pages, `aceface`, Settings, Variables and secrets, once under **Production** and once under **Previews Base**. Make each `BETTER_AUTH_SECRET` with `openssl rand -base64 32` in your own terminal, a different one for each. Don't set them with `!`, which would put them in the chat. A deploy fails while one is missing, and a preview takes the base secrets only when it's first created, so set them before pushing the branch.
 
 Changing `BETTER_AUTH_SECRET` signs every guest out for good, since the cookie is the only key to a guest's wallet.
 
