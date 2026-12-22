@@ -1,24 +1,39 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { z } from "zod";
 
 import {
   MAX_MESSAGE_BYTES,
   MAX_MESSAGES_PER_WINDOW,
+  MAX_SOCKETS_PER_PLAYER,
+  MAX_VIEWERS,
   RATE_WINDOW_MS,
+  SOCKET_REPLACED,
+  TABLE_FULL,
+  USER_ID_HEADER,
 } from "./tableObject.ts";
-import { createGuest, stubTurnstile } from "./testing/guest.ts";
-import { openSocket, requestSocket } from "./testing/socket.ts";
+import { createGuest, ORIGIN, stubTurnstile } from "./testing/guest.ts";
+import { mainTable, stackTable } from "./testing/seats.ts";
+import { acceptSocket, requestSocket } from "./testing/socket.ts";
 import type { TestSocket } from "./testing/socket.ts";
 
 const POLICY_VIOLATION = 1008;
 const MESSAGE_TOO_BIG = 1009;
 
 const sockets: Array<TestSocket> = [];
+const unanswered: Array<Response> = [];
+
+beforeEach(() => {
+  stubTurnstile(true);
+});
 
 afterEach(async () => {
   for (const socket of sockets.splice(0)) {
     socket.close();
+  }
+  for (const response of unanswered.splice(0)) {
+    acceptSocket(response);
   }
   // The in-process client hears no close event for its own close, so ask the table.
   await vi.waitFor(async () => {
@@ -28,22 +43,72 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function connect(headers?: Record<string, string>): Promise<TestSocket> {
-  const socket = await openSocket(headers);
+/** Goes straight to the table, past the session check, as whoever the Worker says. */
+function requestAs(userId: string): Promise<Response> {
+  return mainTable().fetch(`${ORIGIN}/table/main/socket`, {
+    headers: { upgrade: "websocket", [USER_ID_HEADER]: userId },
+  });
+}
+
+async function connect(userId = "someone"): Promise<TestSocket> {
+  const socket = acceptSocket(await requestAs(userId));
   sockets.push(socket);
   return socket;
 }
 
-function mainTable() {
-  return exports.TableObject.getByName("main");
+/** A socket the table has closed whose client hasn't answered, so the table still lists it. */
+async function leaveClosing(userId: string): Promise<void> {
+  const response = await requestAs(userId);
+  unanswered.push(response);
+  await runInDurableObject(mainTable(), (_, state) => {
+    const newest = state
+      .getWebSockets()
+      .toSorted((one, other) => orderOf(other) - orderOf(one))[0];
+    newest?.close();
+    expect(newest?.readyState).toBe(WebSocket.CLOSING);
+  });
 }
 
-/** Who the table takes each of its sockets for, as JSON. */
+function orderOf(socket: WebSocket): number {
+  return z.object({ order: z.number() }).parse(socket.deserializeAttachment())
+    .order;
+}
+
+async function openTabs(count: number): Promise<Array<TestSocket>> {
+  const tabs = [];
+  for (let tab = 0; tab < count; tab += 1) {
+    tabs.push(await connect());
+  }
+  return tabs;
+}
+
+/** Puts a player in the stored table and wakes it, with their sockets gone. */
+async function storeSitting(userId: string, status: string): Promise<void> {
+  await runInDurableObject(mainTable(), (_, state) => {
+    state.storage.sql.exec(
+      "UPDATE table_record SET sittings = ?",
+      JSON.stringify([{ ref: "a", seat: 3, userId, status, owedCents: 0 }]),
+    );
+  });
+  await evictDurableObject(mainTable());
+}
+
+/** What the table keeps with each socket it lists, as JSON. */
 function attachments(): Promise<Array<string>> {
   return runInDurableObject(mainTable(), (_, state) =>
     state
       .getWebSockets()
       .map((socket) => JSON.stringify(socket.deserializeAttachment())),
+  );
+}
+
+function openCount(): Promise<number> {
+  return runInDurableObject(
+    mainTable(),
+    (_, state) =>
+      state
+        .getWebSockets()
+        .filter(({ readyState }) => readyState === WebSocket.OPEN).length,
   );
 }
 
@@ -75,8 +140,17 @@ describe("opening a table's socket", () => {
     expect(response.status).toBe(403);
   });
 
-  test("a spectator gets a snapshot with no seat of their own", async () => {
-    const socket = await connect();
+  test("no session is refused", async () => {
+    const response = await requestSocket();
+
+    expect(response.status).toBe(401);
+  });
+
+  test("a guest with no seat gets a snapshot with none of their own", async () => {
+    const { cookie } = await createGuest();
+
+    const socket = acceptSocket(await requestSocket({ cookie }));
+    sockets.push(socket);
 
     expect(JSON.parse(await socket.next())).toMatchObject({
       kind: "snapshot",
@@ -84,19 +158,125 @@ describe("opening a table's socket", () => {
     });
   });
 
-  test("a signed-in player's socket carries their id", async () => {
-    stubTurnstile(true);
+  test("the user is the session's, whatever the client's headers say", async () => {
     const { id, cookie } = await createGuest();
 
-    await connect({ cookie });
+    const socket = acceptSocket(
+      await requestSocket({ cookie, [USER_ID_HEADER]: "someone-else" }),
+    );
+    sockets.push(socket);
 
-    expect(await attachments()).toEqual([JSON.stringify({ userId: id })]);
+    expect(await attachments()).toEqual([
+      JSON.stringify({ userId: id, order: 1 }),
+    ]);
+  });
+});
+
+describe("a player's sockets", () => {
+  test("make room for one more by closing the oldest", async () => {
+    const [oldest] = await openTabs(MAX_SOCKETS_PER_PLAYER);
+
+    await connect();
+
+    expect(await oldest?.closed).toEqual({ code: SOCKET_REPLACED });
+    expect(await openCount()).toBe(MAX_SOCKETS_PER_PLAYER);
   });
 
-  test("a client can't name its own user", async () => {
-    await connect({ "x-user-id": "someone-else" });
+  test("still close oldest first after the table wakes", async () => {
+    const [first, second] = await openTabs(MAX_SOCKETS_PER_PLAYER);
+    await evictDurableObject(mainTable());
 
-    expect(await attachments()).toEqual([JSON.stringify({ userId: null })]);
+    await connect();
+    await connect();
+
+    expect(await first?.closed).toEqual({ code: SOCKET_REPLACED });
+    expect(await second?.closed).toEqual({ code: SOCKET_REPLACED });
+    expect(await openCount()).toBe(MAX_SOCKETS_PER_PLAYER);
+  });
+
+  test("don't count one that's closing", async () => {
+    await openTabs(MAX_SOCKETS_PER_PLAYER - 1);
+    await leaveClosing("someone");
+
+    await connect();
+
+    expect(await openCount()).toBe(MAX_SOCKETS_PER_PLAYER);
+  });
+});
+
+describe("a table with all its viewers", () => {
+  beforeEach(async () => {
+    await stackTable([]);
+    await Promise.all(
+      Array.from({ length: MAX_VIEWERS }, (_, viewer) =>
+        connect(`viewer-${viewer}`),
+      ),
+    );
+  });
+
+  test("tells one more that it's full", async () => {
+    const late = await connect("late");
+
+    expect(await late.closed).toEqual({ code: TABLE_FULL });
+    expect(await openCount()).toBe(MAX_VIEWERS);
+  });
+
+  test("is still full after it wakes", async () => {
+    await evictDurableObject(mainTable());
+
+    const late = await connect("late");
+
+    expect(await late.closed).toEqual({ code: TABLE_FULL });
+  });
+
+  test.each(["seated", "settling"])(
+    "lets a %s player back in",
+    async (status) => {
+      await storeSitting("player", status);
+
+      const player = await connect("player");
+
+      expect(JSON.parse(await player.next())).toMatchObject({
+        kind: "snapshot",
+      });
+    },
+  );
+
+  test("turns away a player whose hand is over", async () => {
+    await storeSitting("player", "owed");
+
+    const player = await connect("player");
+
+    expect(await player.closed).toEqual({ code: TABLE_FULL });
+  });
+
+  test("lets a viewer open another tab", async () => {
+    const tab = await connect("viewer-0");
+
+    expect(JSON.parse(await tab.next())).toMatchObject({ kind: "snapshot" });
+  });
+
+  test("doesn't count a viewer whose socket is closing", async () => {
+    sockets[0]?.close();
+    await vi.waitFor(async () => {
+      expect(await openCount()).toBe(MAX_VIEWERS - 1);
+    });
+    await leaveClosing("viewer-0");
+
+    const late = await connect("late");
+
+    expect(JSON.parse(await late.next())).toMatchObject({ kind: "snapshot" });
+  });
+
+  test("takes one more once a viewer goes", async () => {
+    sockets[0]?.close();
+    await vi.waitFor(async () => {
+      expect(await openCount()).toBe(MAX_VIEWERS - 1);
+    });
+
+    const late = await connect("late");
+
+    expect(JSON.parse(await late.next())).toMatchObject({ kind: "snapshot" });
   });
 });
 

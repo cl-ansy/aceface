@@ -29,13 +29,15 @@ export type SeatMarkerResult =
   | { readonly ok: true; readonly applied: boolean }
   | { readonly ok: false; readonly reason: "notBroke" };
 
-/** A table at play, with its game's own types kept inside. A null user is a spectator. */
+/** A table at play, with its game's own types kept inside. */
 export type HostedTable = {
+  /** Whether the player holds a seat or has a hand still in the round. Everyone else is a viewer. */
+  readonly isPlaying: (userId: string) => boolean;
   /** The first message a new socket gets. */
-  readonly snapshot: (userId: string | null) => string;
+  readonly snapshot: (userId: string) => string;
   /** Acts on a socket's message, and replies to that socket alone when it's refused. */
   readonly receive: (
-    userId: string | null,
+    userId: string,
     message: string | ArrayBuffer,
     reply: (message: string) => void,
   ) => Promise<void>;
@@ -51,7 +53,7 @@ export type TableHost = {
   readonly storage: DurableObjectStorage;
   readonly db: D1Database;
   /** Sends every socket the message for its user. */
-  readonly broadcast: (messageFor: (userId: string | null) => string) => void;
+  readonly broadcast: (messageFor: (userId: string) => string) => void;
 };
 
 type TableConfig<
@@ -116,7 +118,7 @@ export function openHostedTable<
     return started;
   }
 
-  function seatsOf(userId: string | null): ReadonlyArray<Seat> {
+  function seatsOf(userId: string): ReadonlyArray<Seat> {
     return record.sittings
       .filter(
         (sitting) => sitting.userId === userId && sitting.status === "seated",
@@ -301,7 +303,7 @@ export function openHostedTable<
 
   /** Why the message was refused, or null when it was carried out. */
   async function answer(
-    userId: string | null,
+    userId: string,
     message: GameClientMessage<Seat, Action>,
   ): Promise<Refusal | null> {
     const { seat } = message;
@@ -310,7 +312,7 @@ export function openHostedTable<
         ? run({ ...message.action, seat })
         : "notSeated";
     }
-    return userId === null ? "signInRequired" : sit(userId, seat);
+    return sit(userId, seat);
   }
 
   function encode(message: Message): string {
@@ -336,6 +338,11 @@ export function openHostedTable<
   }
 
   return {
+    isPlaying(userId) {
+      return record.sittings.some(
+        (sitting) => sitting.userId === userId && sitting.status !== "owed",
+      );
+    },
     snapshot(userId) {
       return encode({
         kind: "snapshot",

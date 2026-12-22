@@ -8,7 +8,7 @@ import { seatedTable } from "@aceface/engine/blackjack/testing";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 
-import { openSocket } from "./socket.ts";
+import { acceptSocket, requestSocket } from "./socket.ts";
 import type { TestSocket } from "./socket.ts";
 
 export function mainTable() {
@@ -44,9 +44,9 @@ export type TablePlayer = {
   readonly act: (seat: SeatNumber, action: PlayerAction) => void;
 };
 
-/** A socket at the main table, its snapshot already read. A spectator's without a cookie. */
-export async function joinTable(cookie?: string): Promise<TablePlayer> {
-  const socket = await openSocket(cookie === undefined ? {} : { cookie });
+/** A signed-in player's socket at the main table, its snapshot already read. */
+export async function joinTable(cookie: string): Promise<TablePlayer> {
+  const socket = acceptSocket(await requestSocket({ cookie }));
   const received: Array<string> = [];
 
   async function next(): Promise<ServerMessage> {

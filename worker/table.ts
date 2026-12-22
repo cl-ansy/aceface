@@ -5,6 +5,7 @@ import {
   FORBIDDEN,
   INTERNAL_SERVER_ERROR,
   NOT_FOUND,
+  UNAUTHORIZED,
   UPGRADE_REQUIRED,
 } from "./status.ts";
 import { USER_ID_HEADER } from "./tableObject.ts";
@@ -45,10 +46,11 @@ async function openSocket(request: Request, env: Env): Promise<Response> {
     headers: request.headers,
     query: { disableRefresh: true },
   });
-  // None of the client's own headers go on, so it can't name a user.
-  const headers = new Headers({ upgrade: "websocket" });
-  if (session !== null) {
-    headers.set(USER_ID_HEADER, session.user.id);
+  if (session === null) {
+    return new Response(null, { status: UNAUTHORIZED });
   }
-  return exports.TableObject.getByName(name).fetch(request.url, { headers });
+  // None of the client's own headers go on, so it can't name a user.
+  return exports.TableObject.getByName(name).fetch(request.url, {
+    headers: { upgrade: "websocket", [USER_ID_HEADER]: session.user.id },
+  });
 }

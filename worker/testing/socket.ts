@@ -21,10 +21,7 @@ export function requestSocket(
   });
 }
 
-export async function openSocket(
-  headers: Record<string, string> = {},
-): Promise<TestSocket> {
-  const { status, webSocket } = await requestSocket(headers);
+export function acceptSocket({ status, webSocket }: Response): TestSocket {
   if (webSocket === null) {
     throw new Error(`The table answered ${status} without a socket`);
   }

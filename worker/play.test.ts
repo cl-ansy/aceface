@@ -77,7 +77,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function join(cookie?: string): Promise<TablePlayer> {
+async function join(cookie: string): Promise<TablePlayer> {
   const player = await joinTable(cookie);
   players.push(player);
   return player;
@@ -201,17 +201,6 @@ describe("sitting down", () => {
     expect(view.seats[3]?.balanceCents).toBe(STARTING_GRANT_CENTS);
     expect(view.you?.seats.map(({ seat }) => seat)).toEqual([3]);
     expect(await wallet(guest)).toEqual(EMPTY_WALLET);
-  });
-
-  test("is refused to a spectator", async () => {
-    const spectator = await join();
-
-    spectator.sit(3);
-
-    expect(await spectator.next()).toEqual({
-      kind: "rejected",
-      reason: "signInRequired",
-    });
   });
 
   test("is refused in a taken seat", async () => {
@@ -463,7 +452,7 @@ describe("playing", () => {
   });
 
   test("never sends a card before it's dealt face up", async () => {
-    const spectator = await join();
+    const spectator = await join((await createGuest()).cookie);
     const { three, five } = await dealtRound();
     three.player.act(3, { type: "stand" });
     five.player.act(5, { type: "stand" });

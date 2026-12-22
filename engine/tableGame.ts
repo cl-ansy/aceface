@@ -78,7 +78,7 @@ export type GameClientMessage<Seat extends number, Action extends GameAction> =
  * player whose last hand is still in the round they left.
  */
 export type HostRefusal =
-  "signInRequired" | "tableBusy" | "handUnsettled" | "seatTaken" | "notSeated";
+  "tableBusy" | "handUnsettled" | "seatTaken" | "notSeated";
 
 /** What a host sends: a snapshot first, then an update for each change, or why it refused what the client asked for. */
 export type GameServerMessage<View, ClientEvent, Reason extends string> =
