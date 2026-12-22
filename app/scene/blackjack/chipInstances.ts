@@ -2,10 +2,38 @@ import type { CompressedArrayTexture, Material, Mesh } from "three";
 import { InstancedBufferAttribute, InstancedMesh, Matrix4 } from "three";
 
 import { patchArrayMapShader } from "@/scene/common/shaders/arrayMap";
+import type { Foil } from "@/scene/common/shaders/foil";
+import { patchFoilShader } from "@/scene/common/shaders/foil";
 import type { ShaderSource } from "@/scene/common/shaders/shaderSource";
 
 export const CHIP_LAYER_ATTRIBUTE = "chipLayer";
 const CHIP_PROGRAM_KEY = "chip";
+
+/**
+ * The mark is the only gold on a chip's white badge, so within the badge how
+ * yellow the art is masks it. Its glint stays gold, since a white one would
+ * erase the mark from the badge.
+ */
+export const CHIP_FOIL: Foil = {
+  mask: `  // Each face is a disc of the bake, side by side in its top half.
+  const float FACE_RADIUS = 0.24;
+  // Inside the badge's edge, in chip radii, so a yellow chip's own colour
+  // isn't foil.
+  const float BADGE_INSIDE = 0.48;
+  const float ART_SCALE = 0.6;
+  // The white's yellowness is 0.14 and the printed gold's 0.96.
+  const float FOIL_FROM = 0.45;
+  const float FOIL_FULL = 0.75;
+  vec2 face = ( vArrayMapUv - vec2( vArrayMapUv.x < 0.5 ? 0.25 : 0.75, 0.25 ) ) / FACE_RADIUS;
+  vec2 art = face * ART_SCALE;
+  float yellowness = ( diffuseColor.r - diffuseColor.b ) / max( diffuseColor.r, 0.001 );
+  float foil = step( length( face ), BADGE_INSIDE ) * smoothstep( FOIL_FROM, FOIL_FULL, yellowness );`,
+  base: [0.52, 0.31, 0.04],
+  swing: [0.14, 0.11, 0.03],
+  glow: 0.05,
+  glintWhiteness: 0,
+  glintSharpness: 14,
+};
 
 /** What draws chips: a matrix and a texture layer per instance. */
 export type ChipInstances = {
@@ -15,12 +43,13 @@ export type ChipInstances = {
   readonly nodeMatrix: Matrix4;
 };
 
-/** Samples the chip's base colour from the instance's layer of the texture array. */
+/** Samples the chip's base colour from the instance's layer of the texture array, its mark in foil. */
 export function patchChipShader(
   shader: ShaderSource,
   texture: CompressedArrayTexture,
 ): void {
   patchArrayMapShader(shader, texture, { attribute: CHIP_LAYER_ATTRIBUTE });
+  patchFoilShader(shader, CHIP_FOIL);
 }
 
 /** A copy of the model's chip material that takes its base colour from `texture`. */

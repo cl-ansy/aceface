@@ -4,27 +4,42 @@ import { replaceChunk } from "@/scene/common/shaders/shaderSource";
 type Rgb = readonly [number, number, number];
 
 /**
- * The foil's colour as it turns, base + swing * cos(2π(phase + shift)), in
- * linear light: https://iquilezles.org/articles/palettes/. It stays gold,
- * since a red diamond on a card reads as the suit.
+ * How far apart the channels turn, which keeps every foil gold rather than
+ * red, since a red diamond on a card reads as the suit.
  */
-const FOIL_BASE: Rgb = [0.92, 0.64, 0.2];
-const FOIL_SWING: Rgb = [0.08, 0.2, 0.13];
 const FOIL_SHIFT: Rgb = [0, 0.08, 0.14];
+
+/** A foil print: where it lies on its art, and its gold. */
+export type Foil = {
+  /**
+   * GLSL that declares `vec2 art`, the place on the print, and `float foil`,
+   * how much of it is foil, from `vArrayMapUv` and `diffuseColor`.
+   */
+  readonly mask: string;
+  /**
+   * The gold as it turns, base + swing * cos(2π(phase + shift)), in linear
+   * light: https://iquilezles.org/articles/palettes/.
+   */
+  readonly base: Rgb;
+  readonly swing: Rgb;
+  /** The share of the gold that shows with no light on it. */
+  readonly glow: number;
+  /** How far the glint goes from gold to white. */
+  readonly glintWhiteness: number;
+  readonly glintSharpness: number;
+};
 
 function vec3(values: Rgb): string {
   return `vec3( ${values.map((value) => value.toFixed(3)).join(", ")} )`;
 }
 
 /**
- * Prints the card back's ivory mark in gold foil. The mark is the only
- * bright art inside the white margin, so its own brightness is the mask. The
- * colour and glint follow the camera's direction in the card's own frame, so
- * they shift as a card slides, turns or is orbited, and hold still when
- * nothing moves. Goes on after patchArrayMapShader, whose vArrayMapUv it
- * reads.
+ * Prints part of an instance's art in gold foil. The colour and glint follow
+ * the camera's direction in the piece's own frame, so they shift as it
+ * slides, turns or is orbited, and hold still when nothing moves. Goes on
+ * after patchArrayMapShader, whose vArrayMapUv the mask reads.
  */
-export function patchFoilShader(shader: ShaderSource): void {
+export function patchFoilShader(shader: ShaderSource, foil: Foil): void {
   shader.vertexShader = replaceChunk(
     shader.vertexShader,
     "common",
@@ -52,27 +67,18 @@ varying vec3 vFoilView;`,
     "emissivemap_fragment",
     `#include <emissivemap_fragment>
 {
-  const float WHITE_MARGIN = 0.07;
-  // How bright the art is where foil starts and where it's solid. The baked
-  // lattice peaks at 0.27, so a brighter one would start turning to foil.
-  const float FOIL_FROM = 0.3;
-  const float FOIL_FULL = 0.6;
   const float FOIL_METALNESS = 0.6;
   const float FOIL_ROUGHNESS = 0.28;
-  const float GLINT_SHARPNESS = 24.0;
-  const vec3 LUMINANCE = vec3( 0.2126, 0.7152, 0.0722 );
-  vec2 inset = min( vArrayMapUv, 1.0 - vArrayMapUv );
-  float foil = step( WHITE_MARGIN, min( inset.x, inset.y ) )
-    * smoothstep( FOIL_FROM, FOIL_FULL, dot( diffuseColor.rgb, LUMINANCE ) );
+${foil.mask}
   vec3 view = normalize( vFoilView );
-  float phase = dot( vArrayMapUv, vec2( 0.45, 0.7 ) ) + dot( view.xz, vec2( 1.6, 2.2 ) );
-  vec3 gold = ${vec3(FOIL_BASE)} + ${vec3(FOIL_SWING)} * cos( PI2 * ( phase + ${vec3(FOIL_SHIFT)} ) );
-  float band = dot( vArrayMapUv, vec2( 0.5, 0.35 ) ) - dot( view.xz, vec2( 1.8, 1.1 ) );
-  float glint = pow( max( 0.0, 0.5 + 0.5 * cos( PI2 * band ) ), GLINT_SHARPNESS );
+  float phase = dot( art, vec2( 0.45, 0.7 ) ) + dot( view.xz, vec2( 1.6, 2.2 ) );
+  vec3 gold = ${vec3(foil.base)} + ${vec3(foil.swing)} * cos( PI2 * ( phase + ${vec3(FOIL_SHIFT)} ) );
+  float band = dot( art, vec2( 0.5, 0.35 ) ) - dot( view.xz, vec2( 1.8, 1.1 ) );
+  float glint = pow( max( 0.0, 0.5 + 0.5 * cos( PI2 * band ) ), ${foil.glintSharpness.toFixed(1)} );
   diffuseColor.rgb = mix( diffuseColor.rgb, gold * 0.6, foil );
   metalnessFactor = mix( metalnessFactor, FOIL_METALNESS, foil );
   roughnessFactor = mix( roughnessFactor, FOIL_ROUGHNESS, foil );
-  totalEmissiveRadiance += foil * ( gold * 0.14 + ( gold * 0.5 + 0.5 ) * glint * 0.6 );
+  totalEmissiveRadiance += foil * ( gold * ${foil.glow.toFixed(3)} + mix( gold, vec3( 1.0 ), ${foil.glintWhiteness.toFixed(3)} ) * glint * 0.6 );
 }`,
   );
 }

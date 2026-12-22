@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { ShaderLib, Vector3 } from "three";
 
+import { CHIP_FOIL } from "@/scene/blackjack/chipInstances";
+import { CARD_BACK_FOIL } from "@/scene/common/meshes/cardLayer";
+import type { Foil } from "@/scene/common/shaders/foil";
 import { patchFoilShader } from "@/scene/common/shaders/foil";
 
+const FOILS = [
+  ["card back", CARD_BACK_FOIL],
+  ["chip", CHIP_FOIL],
+] as const;
 const PHASES = Array.from({ length: 100 }, (_, step) => step / 100);
 // Green over red, in linear light. A card's red suits are under 0.1, and
 // copper starts to read as red near 0.35.
@@ -20,9 +27,9 @@ function standardShader() {
   };
 }
 
-function patchedStandardShader() {
+function patchedStandardShader(foil: Foil = CARD_BACK_FOIL) {
   const shader = standardShader();
-  patchFoilShader(shader);
+  patchFoilShader(shader, foil);
   return shader;
 }
 
@@ -31,8 +38,8 @@ function parsedVec3(numbers: string | undefined): Vector3 {
 }
 
 /** The shader's own gold at each phase, worked out from its GLSL. */
-function shaderGolds() {
-  const match = GOLD.exec(patchedStandardShader().fragmentShader);
+function shaderGolds(foil: Foil) {
+  const match = GOLD.exec(patchedStandardShader(foil).fragmentShader);
   if (match === null) {
     throw new Error("The foil shader has no gold of the form this test reads");
   }
@@ -47,14 +54,14 @@ function shaderGolds() {
 }
 
 describe("patchFoilShader", () => {
-  it("never turns red, which would read as a diamond", () => {
-    const greens = shaderGolds().map(({ red, green }) => green / red);
+  it.each(FOILS)("never turns the %s red, like a diamond", (_, foil) => {
+    const greens = shaderGolds(foil).map(({ red, green }) => green / red);
 
     expect(Math.min(...greens)).toBeGreaterThan(LEAST_GREEN);
   });
 
-  it("stays warm, with less blue than green", () => {
-    const blues = shaderGolds().map(({ green, blue }) => blue / green);
+  it.each(FOILS)("keeps the %s warm, with less blue than green", (_, foil) => {
+    const blues = shaderGolds(foil).map(({ green, blue }) => blue / green);
 
     expect(Math.max(...blues)).toBeLessThan(1);
   });
@@ -90,7 +97,7 @@ describe("patchFoilShader", () => {
     };
 
     expect(() => {
-      patchFoilShader(shader);
+      patchFoilShader(shader, CARD_BACK_FOIL);
     }).toThrow("emissivemap_fragment");
   });
 });

@@ -663,6 +663,9 @@ function floorLine() {
   };
 }
 
+/** The cosine of the most a rack chip leans, along its trough's sloping floor. */
+const UPRIGHT_MIN = 0.95;
+
 /** Points round both faces' rims of a chip standing at `pose`. */
 function rimPoints(pose: Pose): ReadonlyArray<Vector3> {
   const matrix = poseMatrix(pose, NO_JITTER);
@@ -741,6 +744,29 @@ describe("rackFloat", () => {
     );
 
     expect(floating).toEqual([]);
+  });
+
+  // The mark on a chip's face reads upright with the chip's -z up.
+  it("stands every chip with its mark upright", () => {
+    const turned = rackFloat().filter(({ pose }) => {
+      const markUp = new Vector3(0, 0, -1).transformDirection(
+        poseMatrix(pose, NO_JITTER),
+      );
+      return markUp.y < UPRIGHT_MIN;
+    });
+
+    expect(turned).toEqual([]);
+  });
+
+  it("turns every chip's face to the players", () => {
+    const away = rackFloat().filter(({ pose }) => {
+      const face = new Vector3(0, 1, 0).transformDirection(
+        poseMatrix(pose, NO_JITTER),
+      );
+      return face.z < UPRIGHT_MIN;
+    });
+
+    expect(away).toEqual([]);
   });
 });
 

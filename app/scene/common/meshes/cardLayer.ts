@@ -11,6 +11,7 @@ import {
 
 import { BACK_LAYER, CARD_CAPACITY } from "@/scene/common/meshes/cards";
 import { patchArrayMapShader } from "@/scene/common/shaders/arrayMap";
+import type { Foil } from "@/scene/common/shaders/foil";
 import { patchFoilShader } from "@/scene/common/shaders/foil";
 import type { ShaderSource } from "@/scene/common/shaders/shaderSource";
 import { replaceChunk } from "@/scene/common/shaders/shaderSource";
@@ -21,6 +22,25 @@ export const CARD_SHADOW_STRENGTH_ATTRIBUTE = "cardShadowStrength";
 export const CARD_ROUGHNESS = 0.55;
 const CARD_EDGE_COLOR = "#dcdad4";
 const CARD_EDGE_ROUGHNESS = 0.45;
+
+/** The mark is the only bright art inside the back's white margin, so its own brightness is the mask. */
+export const CARD_BACK_FOIL: Foil = {
+  mask: `  const float WHITE_MARGIN = 0.07;
+  // How bright the art is where foil starts and where it's solid. The baked
+  // lattice peaks at 0.27, so a brighter one would start turning to foil.
+  const float FOIL_FROM = 0.3;
+  const float FOIL_FULL = 0.6;
+  const vec3 LUMINANCE = vec3( 0.2126, 0.7152, 0.0722 );
+  vec2 art = vArrayMapUv;
+  vec2 inset = min( art, 1.0 - art );
+  float foil = step( WHITE_MARGIN, min( inset.x, inset.y ) )
+    * smoothstep( FOIL_FROM, FOIL_FULL, dot( diffuseColor.rgb, LUMINANCE ) );`,
+  base: [0.92, 0.64, 0.2],
+  swing: [0.08, 0.2, 0.13],
+  glow: 0.14,
+  glintWhiteness: 0.5,
+  glintSharpness: 24,
+};
 
 export type CardSide = "face" | "back";
 
@@ -59,7 +79,7 @@ export function patchCardShader(
       : { attribute: CARD_LAYER_ATTRIBUTE },
   );
   if (side === "back") {
-    patchFoilShader(shader);
+    patchFoilShader(shader, CARD_BACK_FOIL);
   }
 }
 
