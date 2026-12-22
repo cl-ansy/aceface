@@ -34,6 +34,16 @@ export function signInAsGuest(
   });
 }
 
+export type Guest = { readonly id: string; readonly cookie: string };
+
+/** Signs a new guest in. Turnstile has to be stubbed. */
+export async function createGuest(): Promise<Guest> {
+  const response = await signInAsGuest();
+  const cookie = cookiesFrom(response);
+  const { user } = await response.json<{ user: { id: string } }>();
+  return { id: user.id, cookie };
+}
+
 export function cookiesFrom(response: Response): string {
   return response.headers
     .getSetCookie()

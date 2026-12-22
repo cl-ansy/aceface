@@ -19,7 +19,7 @@ curl -b jar localhost:5173/api/me
 | Route                           | What it does                                                                                                                        |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/me`                   | The player and their wallet, opened with the starting grant the first time                                                          |
-| `POST /api/wallet/markers`      | Lends a marker while the player is broke                                                                                            |
+| `POST /api/wallet/markers`      | Lends a marker while the player is broke, to their seat if they have one                                                            |
 | `POST /api/wallet/repayments`   | Pays `{"amountCents": n}` of the debt from the balance                                                                              |
 | `POST /api/wallet/bankruptcies` | While the player is broke, once a UTC day, clears the debt and restores the starting grant. `applied` says whether this request did |
 

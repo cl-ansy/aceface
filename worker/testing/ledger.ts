@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 
-/** Stands in for play, which moves money only once #46 adds its kinds. */
+/** Sets a wallet up for a test, without a table. */
 export async function changeBalance(
   userId: string,
   cents: number,

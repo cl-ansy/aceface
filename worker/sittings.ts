@@ -1,0 +1,110 @@
+import type { WalletChange } from "@aceface/engine";
+
+/** One player's time in a seat, from the buy-in to the last of their money. */
+export type Sitting<Seat extends number> = {
+  readonly ref: string;
+  readonly seat: Seat;
+  readonly userId: string;
+  /** `settling` once they've left with a hand still in the round, and `owed` from their `cashOut` until D1 has it. */
+  readonly status: "seated" | "settling" | "owed";
+  /** What the hands they left have paid so far, for their `cashOut`. */
+  readonly owedCents: number;
+  /** The markers lent here, so a request that arrives twice lends once. */
+  readonly markerKeys: ReadonlyArray<string>;
+};
+
+/** Money for a player who has left. The `cashOut` is always their last. */
+export type Payment<Seat extends number> = {
+  readonly sitting: Sitting<Seat>;
+  readonly kind: "earlyCashOut" | "cashOut";
+  readonly cents: number;
+};
+
+/**
+ * The sittings after an intent's events, oldest first, and what they pay. A
+ * player who leaves is paid what's in the seat at once, and a hand still in
+ * the round is paid when the round ends, even when that's nothing.
+ */
+export function sittingsAfter<Seat extends number>(
+  before: ReadonlyArray<Sitting<Seat>>,
+  changes: ReadonlyArray<WalletChange<Seat>>,
+  departedSeats: ReadonlyArray<Seat>,
+): {
+  readonly sittings: ReadonlyArray<Sitting<Seat>>;
+  readonly payments: ReadonlyArray<Payment<Seat>>;
+} {
+  let credited = before;
+  for (const { kind, seat, cents } of changes) {
+    if (kind === "buyIn") {
+      continue;
+    }
+    const paid = firstAt(
+      credited,
+      seat,
+      kind === "cashOut" ? "seated" : "settling",
+    );
+    if (paid === undefined) {
+      throw new Error(`Seat ${seat} has a ${kind} and no player for it`);
+    }
+    credited = credited.map((sitting) =>
+      sitting === paid
+        ? {
+            ...sitting,
+            status: "settling",
+            owedCents: sitting.owedCents + cents,
+          }
+        : sitting,
+    );
+  }
+
+  const payments: Array<Payment<Seat>> = [];
+  const sittings: Array<Sitting<Seat>> = [];
+  for (const sitting of credited) {
+    const hasHand =
+      departedSeats.includes(sitting.seat) &&
+      firstAt(credited, sitting.seat, "settling") === sitting;
+    const hasJustLeft = before.some(
+      ({ ref, status }) => ref === sitting.ref && status === "seated",
+    );
+    const isPaid = sitting.status === "settling" && (!hasHand || hasJustLeft);
+    if (isPaid) {
+      payments.push({
+        sitting,
+        kind: hasHand ? "earlyCashOut" : "cashOut",
+        cents: sitting.owedCents,
+      });
+    }
+    sittings.push(
+      isPaid
+        ? { ...sitting, status: hasHand ? "settling" : "owed", owedCents: 0 }
+        : sitting,
+    );
+  }
+  return { sittings, payments };
+}
+
+/**
+ * Who held the seat when bets locked: the first to leave it since, or whoever
+ * is still there. A player who sat there later has no hand in the round.
+ */
+export function playerInRound<Seat extends number>(
+  sittings: ReadonlyArray<Sitting<Seat>>,
+  seat: Seat,
+): string {
+  const sitting =
+    firstAt(sittings, seat, "settling") ?? firstAt(sittings, seat, "seated");
+  if (sitting === undefined) {
+    throw new Error(`Seat ${seat} played a round and has no player`);
+  }
+  return sitting.userId;
+}
+
+function firstAt<Seat extends number>(
+  sittings: ReadonlyArray<Sitting<Seat>>,
+  seat: Seat,
+  status: Sitting<Seat>["status"],
+): Sitting<Seat> | undefined {
+  return sittings.find(
+    (sitting) => sitting.seat === seat && sitting.status === status,
+  );
+}

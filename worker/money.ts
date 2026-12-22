@@ -7,11 +7,13 @@ const NO_TABLE = "wallet";
 const SIGNUP_REF = "signup";
 
 /**
- * Under one minimum bet, as the engine's canTakeMarker has it for a seat. A
- * wallet is all a player has until a table can hold their money (#46), which
- * then has to count here as well.
+ * Under one minimum bet, as the engine's canTakeMarker has it for a seat, and
+ * no money at a table, which knows for itself when a seated player is broke.
  */
-const IS_BROKE = `balance_cents < ${DEFAULT_TABLE_RULES.minBetCents}`;
+const IS_BROKE = `(balance_cents < ${DEFAULT_TABLE_RULES.minBetCents}
+  AND NOT EXISTS (
+    SELECT 1 FROM open_sittings
+    WHERE open_sittings.user_id = wallets.user_id))`;
 
 export type Wallet = {
   readonly balanceCents: number;
@@ -33,6 +35,20 @@ export type MoneyResult =
       readonly wallet: Wallet;
     }
   | { readonly ok: false; readonly reason: Refusal };
+
+/** One player's time in a seat, as the ledger knows it. */
+export type LedgerSitting = {
+  readonly userId: string;
+  readonly tableId: string;
+  readonly ref: string;
+};
+
+/** A movement a table has already made and D1 doesn't have yet. */
+export type LedgerEntry = LedgerSitting & {
+  readonly kind: "marker" | "earlyCashOut" | "cashOut";
+  readonly balanceChangeCents: number;
+  readonly debtChangeCents: number;
+};
 
 type WalletKind = "marker" | "repayment" | "bankruptcy";
 type WalletRow = Wallet & { readonly isBroke: 0 | 1 };
@@ -95,6 +111,135 @@ export async function takeMarker(
   return moved.entryBalanceChangeCents === null
     ? refused("notBroke")
     : accepted(moved);
+}
+
+/** A marker lent at a seat: the chips are already there, so only the debt moves. */
+export function seatMarkerEntry(userId: string, key: string): LedgerEntry {
+  return {
+    userId,
+    tableId: NO_TABLE,
+    ref: key,
+    kind: "marker",
+    balanceChangeCents: 0,
+    debtChangeCents: MARKER_CENTS,
+  };
+}
+
+/** Money a table pays a player who left it. */
+export function payoutEntry(
+  sitting: LedgerSitting,
+  kind: "earlyCashOut" | "cashOut",
+  cents: number,
+): LedgerEntry {
+  return { ...sitting, kind, balanceChangeCents: cents, debtChangeCents: 0 };
+}
+
+/** Records a movement that has to happen, once however often it's sent. */
+export function ledgerInsert(
+  db: D1Database,
+  entry: LedgerEntry,
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO ledger
+         (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+       ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING`,
+    )
+    .bind(
+      entry.userId,
+      entry.tableId,
+      entry.ref,
+      entry.kind,
+      entry.balanceChangeCents,
+      entry.debtChangeCents,
+    );
+}
+
+/** Takes the whole wallet to a table and says how much that was, or null once the sitting is refunded. */
+export async function buyIn(
+  db: D1Database,
+  { userId, tableId, ref }: LedgerSitting,
+): Promise<number | null> {
+  const [, taken] = await db.batch<{ cents: number }>([
+    db
+      .prepare(
+        `INSERT INTO ledger
+           (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
+         SELECT user_id, ?2, ?3, 'buyIn', -balance_cents, 0
+         FROM wallets
+         WHERE user_id = ?1 AND NOT EXISTS (
+           SELECT 1 FROM ledger
+           WHERE user_id = ?1 AND table_id = ?2 AND ref = ?3 AND kind = 'refund')
+         ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING`,
+      )
+      .bind(userId, tableId, ref),
+    db
+      .prepare(
+        `SELECT -balance_change_cents AS cents FROM ledger
+         WHERE user_id = ?1 AND table_id = ?2 AND ref = ?3 AND kind = 'buyIn'`,
+      )
+      .bind(userId, tableId, ref),
+  ]);
+  return taken?.results[0]?.cents ?? null;
+}
+
+/**
+ * Gives back a buy-in whose player never sat. With none to give back it still
+ * leaves a row, which keeps out a buy-in that's sent but hasn't arrived.
+ */
+export async function refundBuyIn(
+  db: D1Database,
+  { userId, tableId, ref }: LedgerSitting,
+): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO ledger
+         (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
+       VALUES (?1, ?2, ?3, 'refund', coalesce((
+         SELECT -balance_change_cents FROM ledger
+         WHERE user_id = ?1 AND table_id = ?2 AND ref = ?3 AND kind = 'buyIn'
+       ), 0), 0)
+       ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING`,
+    )
+    .bind(userId, tableId, ref)
+    .run();
+}
+
+/**
+ * Whether the marker with this key was ever lent, and the sitting the player's
+ * money is at. One read has both, so a marker that isn't lent yet can't have
+ * been lent in an earlier sitting: its debt is in the ledger before that ends.
+ */
+export async function markerAt(
+  db: D1Database,
+  userId: string,
+  key: string,
+): Promise<{
+  readonly isLent: boolean;
+  readonly sitting: LedgerSitting | null;
+}> {
+  const row = await db
+    .prepare(
+      `SELECT open_sittings.table_id AS tableId, open_sittings.ref AS ref,
+         EXISTS (
+           SELECT 1 FROM ledger
+           WHERE user_id = ?1 AND table_id = ?2 AND ref = ?3 AND kind = 'marker'
+         ) AS isLent
+       FROM wallets LEFT JOIN open_sittings
+         ON open_sittings.user_id = wallets.user_id
+       WHERE wallets.user_id = ?1`,
+    )
+    .bind(userId, NO_TABLE, key)
+    .first<{ tableId: string | null; ref: string | null; isLent: 0 | 1 }>();
+  if (row === null) {
+    return { isLent: false, sitting: null };
+  }
+  const { tableId, ref, isLent } = row;
+  return {
+    isLent: isLent === 1,
+    sitting: tableId === null || ref === null ? null : { userId, tableId, ref },
+  };
 }
 
 /** Pays back any part of the debt from the balance. */
