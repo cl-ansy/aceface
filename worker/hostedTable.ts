@@ -19,14 +19,18 @@ import {
   seatMarkerEntry,
 } from "./money.ts";
 import type { LedgerSitting } from "./money.ts";
-import { sendEntries } from "./outbox.ts";
-import type { OutboxEntry } from "./outbox.ts";
+import {
+  newItem,
+  nextAttempt,
+  RETRY_MS,
+  sendEntries,
+  walletOf,
+} from "./outbox.ts";
+import type { OutboxEntry, OutboxItem } from "./outbox.ts";
 import { playerInRound, sittingsAfter } from "./sittings.ts";
 import type { Sitting } from "./sittings.ts";
 import { insertRecord, readRecord, updateRecord } from "./tableStorage.ts";
 import type { PendingSit, TableRecord } from "./tableStorage.ts";
-
-export const RETRY_MS = 5000;
 
 export type SeatMarkerResult =
   | { readonly ok: true; readonly applied: boolean }
@@ -49,7 +53,7 @@ export type HostedTable = {
     sitting: LedgerSitting,
     key: string,
   ) => Promise<SeatMarkerResult>;
-  readonly alarm: () => Promise<void>;
+  readonly alarm: () => void;
 };
 
 export type TableHost = {
@@ -113,7 +117,10 @@ export function openHostedTable<
   let record = readRecord<State, Seat>(storage.sql) ?? startRecord();
   /** Set while this instance is seating someone, so the alarm leaves their buy-in to it. */
   let isSeating = false;
-  let retryAt: number | null = null;
+  /** When a pending sit is refunded next. It keeps everyone else from sitting, so its wait never grows. */
+  let refundAt: number | null = null;
+  /** When a deadline that failed is tried again. */
+  let timerRetryAt: number | null = null;
 
   function startRecord(): TableRecord<State, Seat> {
     const started: TableRecord<State, Seat> = {
@@ -145,11 +152,14 @@ export function openHostedTable<
 
   /** One alarm, for the game's deadline or for money D1 still has to hear about. */
   function setAlarm(): void {
-    const owesD1 = record.pendingSit !== null || record.outbox.length > 0;
-    retryAt = owesD1 ? (retryAt ?? Date.now() + RETRY_MS) : null;
-    const times = [record.state.nextDeadline?.at ?? null, retryAt].filter(
-      (time) => time !== null,
-    );
+    const deadline = record.state.nextDeadline;
+    refundAt =
+      record.pendingSit === null ? null : (refundAt ?? Date.now() + RETRY_MS);
+    const times = [
+      deadline === null ? null : Math.max(deadline.at, timerRetryAt ?? 0),
+      refundAt,
+      ...record.outbox.map(({ dueAt }) => dueAt),
+    ].filter((time) => time !== null);
     void (times.length === 0
       ? storage.deleteAlarm()
       : storage.setAlarm(Math.min(...times)));
@@ -181,10 +191,12 @@ export function openHostedTable<
       sittings,
       outbox: [
         ...(changes.outbox ?? record.outbox),
-        ...payments.map(({ sitting, kind, cents }) =>
-          payoutEntry(ledgerSitting(sitting), kind, cents),
-        ),
-        ...events.flatMap((event) => roundEntries(event, before)),
+        ...[
+          ...payments.map(({ sitting, kind, cents }) =>
+            payoutEntry(ledgerSitting(sitting), kind, cents),
+          ),
+          ...events.flatMap((event) => roundEntries(event, before)),
+        ].map((entry) => newItem(entry, Date.now())),
       ],
     });
     logInfo("applied", {
@@ -292,7 +304,7 @@ export function openHostedTable<
       return limit;
     }
     if (isOwed(userId)) {
-      await sendOutbox();
+      await sendOutbox(({ entry }) => walletOf(entry) === userId);
     }
     const refusal = hostRefusal(userId, seat);
     if (refusal !== null) {
@@ -351,7 +363,10 @@ export function openHostedTable<
   async function refundPendingSit(pendingSit: PendingSit<Seat>): Promise<void> {
     try {
       await refundBuyIn(db, ledgerSitting(pendingSit));
-      save({ pendingSit: null });
+      // Another try can have finished first, and someone else be sitting down.
+      if (record.pendingSit === pendingSit) {
+        save({ pendingSit: null });
+      }
     } catch (error) {
       logError("refundFailed", error, {
         user: pendingSit.userId,
@@ -360,15 +375,36 @@ export function openHostedTable<
     }
   }
 
-  /** Keeps what D1 didn't take, and the alarm tries again. A sitting goes once D1 has its `cashOut`. */
-  async function sendOutbox(): Promise<void> {
-    if (record.outbox.length === 0) {
+  /**
+   * Sends what's wanted with everything else for the same wallets, since a
+   * player's entries land in order. What D1 doesn't take waits for the alarm,
+   * which is stored first. A sitting goes once D1 has its `cashOut`.
+   */
+  async function sendOutbox(
+    isWanted: (item: OutboxItem) => boolean,
+  ): Promise<void> {
+    const wanted = record.outbox.filter(isWanted);
+    if (wanted.length === 0) {
       return;
     }
-    const { recorded, failures } = await sendEntries(db, record.outbox);
+    const wallets = new Set(wanted.map(({ entry }) => walletOf(entry)));
+    const sent = record.outbox.filter(
+      (item) =>
+        wanted.includes(item) ||
+        (walletOf(item.entry) !== null && wallets.has(walletOf(item.entry))),
+    );
+    save({
+      outbox: record.outbox.map((item) =>
+        sent.includes(item) ? nextAttempt(item, Date.now()) : item,
+      ),
+    });
+    const { recorded, failures } = await sendEntries(
+      db,
+      sent.map(({ entry }) => entry),
+    );
     for (const { entry, error } of failures) {
       logError("outboxEntryFailed", error, {
-        user: entry.kind === "round" ? null : entry.userId,
+        user: walletOf(entry),
         ref: entry.ref,
         kind: entry.kind,
       });
@@ -377,7 +413,7 @@ export function openHostedTable<
       recorded.filter(({ kind }) => kind === "cashOut").map(({ ref }) => ref),
     );
     save({
-      outbox: record.outbox.filter((entry) => !recorded.includes(entry)),
+      outbox: record.outbox.filter(({ entry }) => !recorded.includes(entry)),
       sittings: record.sittings.filter(({ ref }) => !endedRefs.has(ref)),
     });
   }
@@ -413,11 +449,11 @@ export function openHostedTable<
     return JSON.stringify(message);
   }
 
-  /** Whether the deadline is dealt with, or isn't due yet. */
-  function expireDeadline(): boolean {
+  function expireDeadline(): void {
+    timerRetryAt = null;
     const deadline = record.state.nextDeadline;
     if (deadline === null || deadline.at > Date.now()) {
-      return true;
+      return;
     }
     try {
       const reason = run(
@@ -427,10 +463,9 @@ export function openHostedTable<
       if (reason !== null) {
         throw new Error(`The table refused its own timer: ${reason}`);
       }
-      return true;
     } catch (error) {
       logError("timerFailed", error);
-      return false;
+      timerRetryAt = Date.now() + RETRY_MS;
     }
   }
 
@@ -452,7 +487,6 @@ export function openHostedTable<
         logInfo("invalidMessage", { user: userId });
         return;
       }
-      const { outbox } = record;
       const reason = await answer(userId, message);
       if (reason !== null) {
         logInfo("rejected", {
@@ -463,9 +497,7 @@ export function openHostedTable<
         });
         reply(encode({ kind: "rejected", reason }));
       }
-      if (record.outbox.some((entry) => !outbox.includes(entry))) {
-        await sendOutbox();
-      }
+      await sendOutbox(isUnsent);
     },
     async takeMarker({ userId, ref }, key) {
       const sitting = record.sittings.find(
@@ -495,7 +527,7 @@ export function openHostedTable<
         { type: "credit", seat, amountCents: debt.debtChangeCents },
         userId,
         {
-          outbox: [...record.outbox, debt],
+          outbox: [...record.outbox, newItem(debt, Date.now())],
           sittings: record.sittings.map((held) =>
             held === sitting
               ? { ...held, markerKeys: [...held.markerKeys, key] }
@@ -507,22 +539,24 @@ export function openHostedTable<
         logError("creditRefused", reason, { user: userId, seat });
         return { ok: false, reason: "notBroke" };
       }
-      await sendOutbox();
+      await sendOutbox(isUnsent);
       return { ok: true, applied: true };
     },
-    async alarm() {
-      retryAt = null;
-      // First, so a slow D1 never holds up a turn.
-      const isDeadlineDone = expireDeadline();
+    alarm() {
+      expireDeadline();
+      refundAt = null;
+      // Stored before D1 is asked, so nothing is lost if the object dies waiting for it.
+      setAlarm();
+      // Not awaited. The next alarm waits for this one, and a turn can't wait for a slow D1.
       if (record.pendingSit !== null && !isSeating) {
-        await refundPendingSit(record.pendingSit);
+        void refundPendingSit(record.pendingSit);
       }
-      await sendOutbox();
-      if (isDeadlineDone) {
-        setAlarm();
-      } else {
-        await storage.setAlarm(Date.now() + RETRY_MS);
-      }
+      const now = Date.now();
+      void sendOutbox((item) => isUnsent(item) || item.dueAt <= now);
     },
   };
+}
+
+function isUnsent({ attempts }: OutboxItem): boolean {
+  return attempts === 0;
 }

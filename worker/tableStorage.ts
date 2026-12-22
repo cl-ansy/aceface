@@ -1,4 +1,4 @@
-import type { OutboxEntry } from "./outbox.ts";
+import type { OutboxItem } from "./outbox.ts";
 import type { Sitting } from "./sittings.ts";
 
 /** A sit whose buy-in may or may not have left the wallet. */
@@ -15,7 +15,7 @@ export type TableRecord<State, Seat extends number> = {
   readonly state: State;
   readonly sittings: ReadonlyArray<Sitting<Seat>>;
   readonly pendingSit: PendingSit<Seat> | null;
-  readonly outbox: ReadonlyArray<OutboxEntry>;
+  readonly outbox: ReadonlyArray<OutboxItem>;
 };
 
 type TableRow = {

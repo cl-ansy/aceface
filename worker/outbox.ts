@@ -18,6 +18,32 @@ export type RoundEntry = {
 /** What a table has done and D1 doesn't have yet. */
 export type OutboxEntry = LedgerEntry | RoundEntry;
 
+export type OutboxItem = {
+  readonly entry: OutboxEntry;
+  /** How often it's been sent. */
+  readonly attempts: number;
+  /** When the alarm sends it again. */
+  readonly dueAt: number;
+};
+
+export const RETRY_MS = 5000;
+export const MAX_RETRY_MS = 300_000;
+
+export function newItem(entry: OutboxEntry, now: number): OutboxItem {
+  return { entry, attempts: 0, dueAt: now + RETRY_MS };
+}
+
+/** The item as it's sent once more, with twice as long to wait each time. */
+export function nextAttempt(item: OutboxItem, now: number): OutboxItem {
+  const delayMs = Math.min(RETRY_MS * 2 ** item.attempts, MAX_RETRY_MS);
+  return { ...item, attempts: item.attempts + 1, dueAt: now + delayMs };
+}
+
+/** Whose wallet an entry changes, or null for a round. */
+export function walletOf(entry: OutboxEntry): string | null {
+  return entry.kind === "round" ? null : entry.userId;
+}
+
 export type SendResult = {
   readonly recorded: ReadonlyArray<OutboxEntry>;
   readonly failures: ReadonlyArray<{
@@ -28,8 +54,9 @@ export type SendResult = {
 
 /**
  * Writes entries to D1, once each however often they're sent. When they don't
- * all go in together each goes alone, so one D1 won't take holds back only its
- * own sitting: a `cashOut` ends it, so it can't land before an earlier payment.
+ * all go in together each goes alone, so one D1 won't take holds back only the
+ * same player's later ones. A `cashOut` that landed before an earlier payment
+ * or a marker's debt would say the player has settled up when they haven't.
  */
 export async function sendEntries(
   db: D1Database,
@@ -50,7 +77,11 @@ async function sendOneByOne(
   const recorded: Array<OutboxEntry> = [];
   const failures: Array<SendResult["failures"][number]> = [];
   for (const entry of entries) {
-    if (failures.some((failure) => failure.entry.ref === entry.ref)) {
+    const userId = walletOf(entry);
+    if (
+      userId !== null &&
+      failures.some((failure) => walletOf(failure.entry) === userId)
+    ) {
       continue;
     }
     try {

@@ -129,8 +129,8 @@ export class TableObject extends DurableObject<Env> {
     return this.#table.takeMarker(sitting, key);
   }
 
-  alarm(): Promise<void> {
-    return this.#table.alarm();
+  alarm(): void {
+    this.#table.alarm();
   }
 
   #broadcast(messageFor: (userId: string) => string): void {

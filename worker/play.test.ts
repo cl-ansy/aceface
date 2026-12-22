@@ -10,7 +10,6 @@ import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 
-import { RETRY_MS } from "./hostedTable.ts";
 import {
   buyIn,
   ledgerInsert,
@@ -20,8 +19,8 @@ import {
   STARTING_GRANT_CENTS,
 } from "./money.ts";
 import type { LedgerSitting, Wallet } from "./money.ts";
-import { sendEntries } from "./outbox.ts";
-import type { OutboxEntry } from "./outbox.ts";
+import { MAX_RETRY_MS, RETRY_MS, sendEntries } from "./outbox.ts";
+import type { OutboxItem } from "./outbox.ts";
 import type { PendingSit } from "./tableStorage.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "./testing/guest.ts";
 import type { Guest } from "./testing/guest.ts";
@@ -151,7 +150,7 @@ type Stored = {
   readonly state: TableState;
   readonly sittings: ReadonlyArray<StoredSitting>;
   readonly pendingSit: PendingSit<SeatNumber> | null;
-  readonly outbox: ReadonlyArray<OutboxEntry>;
+  readonly outbox: ReadonlyArray<OutboxItem>;
 };
 
 function stored(): Promise<Stored> {
@@ -176,6 +175,21 @@ function alarmTime(): Promise<number | null> {
 
 function runAlarm(): Promise<boolean> {
   return runDurableObjectAlarm(mainTable());
+}
+
+/** Moves the clock to the table's next alarm, runs it, and says how long that was. */
+async function runNextAlarm(): Promise<number> {
+  const waitMs = Math.max(0, ((await alarmTime()) ?? 0) - Date.now());
+  vi.advanceTimersByTime(waitMs);
+  await runAlarm();
+  return waitMs;
+}
+
+/** Waits until a sit that didn't finish is settled. */
+async function sitSettled(): Promise<void> {
+  await vi.waitFor(async () => {
+    expect((await stored()).pendingSit).toBeNull();
+  });
 }
 
 function wallet(guest: Guest): Promise<Wallet> {
@@ -388,6 +402,7 @@ describe("a sit that doesn't finish", () => {
     await crashWithPendingSit(guest);
 
     await runAlarm();
+    await sitSettled();
 
     expect(await wallet(guest)).toEqual(FULL_WALLET);
     expect(await stored()).toMatchObject({ pendingSit: null, sittings: [] });
@@ -398,6 +413,7 @@ describe("a sit that doesn't finish", () => {
     await wallet(guest);
     const ref = await crashWithPendingSit(guest);
     await runAlarm();
+    await sitSettled();
 
     await buyIn(env.DB, { userId: guest.id, tableId: "main", ref });
 
@@ -411,6 +427,7 @@ describe("a sit that doesn't finish", () => {
     await buyIn(env.DB, { userId: guest.id, tableId: "main", ref });
 
     await runAlarm();
+    await sitSettled();
 
     expect(await wallet(guest)).toEqual(FULL_WALLET);
     expect(await stored()).toMatchObject({ pendingSit: null, sittings: [] });
@@ -464,9 +481,27 @@ describe("a sit that doesn't finish", () => {
     expect(await wallet(guest)).toEqual(EMPTY_WALLET);
 
     await runAlarm();
+    await sitSettled();
 
     expect(await wallet(guest)).toEqual(FULL_WALLET);
     expect(await stored()).toMatchObject({ pendingSit: null, sittings: [] });
+  });
+
+  test("is refunded after the same wait however often that fails", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const guest = await createGuest();
+    await wallet(guest);
+    await crashWithPendingSit(guest);
+    await refuseLedger("NEW.kind = 'refund'");
+    const waits: Array<number> = [];
+
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      await runAlarm();
+      waits.push(((await alarmTime()) ?? 0) - Date.now());
+      await failures(log, attempt);
+    }
+
+    expect(waits).toEqual([RETRY_MS, RETRY_MS, RETRY_MS]);
   });
 
   test("is left alone by an alarm while its buy-in is on the way", async () => {
@@ -630,6 +665,76 @@ describe("the table's alarm", () => {
     await runAlarm();
 
     expect(await three.player.until("handStood")).toBeDefined();
+  });
+});
+
+describe("a D1 that doesn't answer", () => {
+  let release: (() => void) | null = null;
+
+  beforeEach(() => {
+    const answer = Promise.withResolvers<void>();
+    release = answer.resolve;
+    const batch = env.DB.batch.bind(env.DB);
+    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+      const isPayout = (await stored()).outbox.length > 0;
+      if (isPayout) {
+        await answer.promise;
+      }
+      return batch(statements);
+    });
+  });
+
+  afterEach(async () => {
+    release?.();
+    await outboxSent();
+  });
+
+  test("doesn't hold up a turn", async () => {
+    const { three, five } = await dealtRound();
+    await leave(three.player, 3);
+    const { state } = await stored();
+    // The retry, which asks D1 again and gets no answer either.
+    await runNextAlarm();
+    expect(await alarmTime()).toBeLessThanOrEqual(state.nextDeadline?.at ?? 0);
+
+    while ((await stored()).state.round !== null) {
+      await runNextAlarm();
+    }
+
+    const { events } = await five.player.until("roundEnded");
+    expect(events.map(({ type }) => type)).toContain("handStood");
+  });
+
+  test("leaves the retry stored while the table waits", async () => {
+    const { player } = await seated(3);
+    await leave(player, 3);
+
+    await runNextAlarm();
+
+    expect(await alarmTime()).toBe(Date.now() + 2 * RETRY_MS);
+    expect((await stored()).outbox).toHaveLength(1);
+  });
+});
+
+describe("a player who misses three bets", () => {
+  test("is released with their money", async () => {
+    const three = await seated(3);
+    const five = await seated(5);
+    for (let missed = 0; missed < 3; missed += 1) {
+      five.player.act(5, { type: "bet", amountCents: BET_CENTS });
+      await five.player.until("betPlaced");
+      do {
+        await runNextAlarm();
+      } while ((await stored()).state.round !== null);
+    }
+    await outboxSent();
+
+    expect(await payouts(three.guest)).toEqual([
+      { kind: "cashOut", cents: STARTING_GRANT_CENTS },
+    ]);
+    expect((await stored()).sittings).toMatchObject([
+      { userId: five.guest.id },
+    ]);
   });
 });
 
@@ -853,7 +958,8 @@ describe("a marker at a seat", () => {
     await acceptAll();
     expect((await wallet(guest)).debtCents).toBe(0);
 
-    await runAlarm();
+    await runNextAlarm();
+    await outboxSent();
 
     expect((await wallet(guest)).debtCents).toBe(MARKER_CENTS);
     expect((await stored()).outbox).toEqual([]);
@@ -923,9 +1029,9 @@ async function leftUnpaid(): Promise<Guest> {
 describe("money D1 doesn't have yet", () => {
   test("is paid by the alarm once D1 takes it", async () => {
     const guest = await leftUnpaid();
-    expect(await alarmTime()).not.toBeNull();
 
-    await runAlarm();
+    await runNextAlarm();
+    await outboxSent();
 
     expect(await wallet(guest)).toEqual(FULL_WALLET);
     expect(await stored()).toMatchObject({ sittings: [], outbox: [] });
@@ -933,12 +1039,16 @@ describe("money D1 doesn't have yet", () => {
 
   test("is paid once when the table dies before it hears back", async () => {
     const guest = await leftUnpaid();
-    await sendEntries(env.DB, (await stored()).outbox);
+    await sendEntries(
+      env.DB,
+      (await stored()).outbox.map(({ entry }) => entry),
+    );
     expect(await wallet(guest)).toEqual(FULL_WALLET);
     expect((await stored()).sittings).toHaveLength(1);
     await evictDurableObject(mainTable());
 
-    await runAlarm();
+    await runNextAlarm();
+    await outboxSent();
 
     expect(await wallet(guest)).toEqual(FULL_WALLET);
     expect(await stored()).toMatchObject({ sittings: [], outbox: [] });
@@ -958,7 +1068,7 @@ describe("money D1 doesn't have yet", () => {
     });
     await vi.waitFor(async () => {
       expect((await stored()).outbox).toMatchObject([
-        { userId: three.guest.id, kind: "cashOut" },
+        { entry: { userId: three.guest.id, kind: "cashOut" } },
       ]);
     });
   });
@@ -985,24 +1095,101 @@ describe("money D1 doesn't have yet", () => {
   });
 
   test("never closes a sitting before its earlier payment", async () => {
-    vi.spyOn(console, "error").mockReturnValue();
+    const log = vi.spyOn(console, "error").mockReturnValue();
     const { three, five } = await dealtRound();
     await refuseLedger("NEW.kind = 'earlyCashOut'");
     await leave(three.player, 3);
     five.player.act(5, { type: "stand" });
     await five.player.until("roundEnded");
-    await runAlarm();
+    await failures(log, 2);
     expect(await payouts(three.guest)).toEqual([]);
     await acceptAll();
 
-    await runAlarm();
+    await runNextAlarm();
+    await outboxSent();
 
     expect((await payouts(three.guest)).map(({ kind }) => kind)).toEqual([
       "earlyCashOut",
       "cashOut",
     ]);
   });
+
+  test("never closes a sitting before its marker's debt", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const { guest, player } = await brokeAtSeat();
+    await refuseLedger("NEW.kind = 'marker'");
+    await mainTable().takeMarker(
+      await openSittingOf(guest),
+      crypto.randomUUID(),
+    );
+    await leave(player, 3);
+    await failures(log, 2);
+    expect(await payouts(guest)).toEqual([]);
+    await acceptAll();
+
+    await runNextAlarm();
+    await outboxSent();
+
+    expect(await wallet(guest)).toEqual({
+      balanceCents: MARKER_CENTS,
+      debtCents: MARKER_CENTS,
+    });
+  });
+
+  test("is tried again after longer and longer waits", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const { player } = await seated(3);
+    await refuseLedger("TRUE");
+    await leave(player, 3);
+    const waits: Array<number> = [];
+
+    for (let attempt = 1; attempt <= 8; attempt += 1) {
+      await failures(log, attempt);
+      const sentAt = (await stored()).outbox.map(({ dueAt }) => dueAt)[0] ?? 0;
+      await runNextAlarm();
+      waits.push(((await alarmTime()) ?? 0) - sentAt);
+    }
+
+    expect(waits).toEqual([
+      2 * RETRY_MS,
+      4 * RETRY_MS,
+      8 * RETRY_MS,
+      16 * RETRY_MS,
+      32 * RETRY_MS,
+      MAX_RETRY_MS,
+      MAX_RETRY_MS,
+      MAX_RETRY_MS,
+    ]);
+  });
+
+  test("doesn't make a later entry wait as long", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const three = await seated(3);
+    const five = await seated(5);
+    await refuseLedger("TRUE");
+    await leave(three.player, 3);
+    for (let attempt = 1; attempt <= 6; attempt += 1) {
+      await failures(log, attempt);
+      await runNextAlarm();
+    }
+    await failures(log, 7);
+
+    await leave(five.player, 5);
+    await failures(log, 8);
+
+    expect(await runNextAlarm()).toBeLessThanOrEqual(RETRY_MS);
+  });
 });
+
+/** Waits until D1 has refused this many entries. */
+async function failures(
+  log: { readonly mock: { readonly calls: ReadonlyArray<unknown> } },
+  count: number,
+): Promise<void> {
+  await vi.waitFor(() => {
+    expect(log.mock.calls.length).toBeGreaterThanOrEqual(count);
+  });
+}
 
 describe("a round that's over", () => {
   test("is in the history with who played it", async () => {
