@@ -14,6 +14,7 @@ import {
   CARD_MESH,
   CHIP_MESH,
   FLOAT_CHIP_MESH,
+  TABLE_MESHES,
   TABLE_MODEL_MESHES,
 } from "@/scene/common/meshes/gltf/tableModel";
 
@@ -138,6 +139,18 @@ describe("Blackjack.glb", () => {
       .map((node) => node.name);
 
     expect(meshNodes.toSorted()).toEqual([...TABLE_MODEL_MESHES].toSorted());
+  });
+
+  it("gives each of the table's zones a material of its own", () => {
+    const gltf = readGltfJson(glbDataUrl);
+    const materials = TABLE_MESHES.map((name) => {
+      const node = gltf.nodes.find((each) => each.name === name);
+      return gltf.meshes[node?.mesh ?? -1]?.primitives.map(
+        (primitive) => gltf.materials[primitive.material ?? -1]?.name,
+      );
+    });
+
+    expect(materials).toEqual(TABLE_MESHES.map((name) => [name]));
   });
 
   it("has a card CARD_WIDTH wide", () => {
