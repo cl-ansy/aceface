@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import type { SeatStats, TableStats } from "@aceface/engine/blackjack";
+import type {
+  SeatStats,
+  StrategyStats,
+  TableStats,
+} from "@aceface/engine/blackjack";
 
 import { statsSummary } from "@/scene/blackjack/statsText";
 
@@ -19,6 +23,7 @@ const SEAT_STATS: SeatStats = {
   netCents: 1500,
   biggestWinCents: 30_000,
 };
+const STRATEGY_STATS: StrategyStats = { decisions: 1400, best: 1399 };
 const TABLE_STATS: TableStats = {
   rounds: 1250,
   dealerBlackjacks: 60,
@@ -27,8 +32,8 @@ const TABLE_STATS: TableStats = {
 
 describe("statsSummary", () => {
   it("shows every stat with its value", () => {
-    const rows = statsSummary(SEAT_STATS, TABLE_STATS).flatMap((group) =>
-      group.rows.map(({ label, value }) => [label, value]),
+    const rows = statsSummary(SEAT_STATS, STRATEGY_STATS, TABLE_STATS).flatMap(
+      (group) => group.rows.map(({ label, value }) => [label, value]),
     );
 
     expect(rows).toEqual([
@@ -44,14 +49,28 @@ describe("statsSummary", () => {
       ["Total wagered", "2,500.50 credits"],
       ["Net", "+15 credits"],
       ["Biggest win in a round", "300 credits"],
+      ["Decisions", "1,400"],
+      ["Best plays", "1,399 (99%)"],
       ["Rounds dealt", "1,250"],
       ["Dealer blackjacks", "60"],
       ["Dealer busts", "350"],
     ]);
   });
 
+  it("leaves the percentage out before your first decision", () => {
+    const rows = statsSummary(
+      SEAT_STATS,
+      { decisions: 0, best: 0 },
+      TABLE_STATS,
+    ).flatMap((group) => group.rows);
+
+    expect(rows.find(({ label }) => label === "Best plays")?.value).toBe("0");
+  });
+
   it("shows a spectator only the table's stats", () => {
-    const titles = statsSummary(null, TABLE_STATS).map(({ title }) => title);
+    const titles = statsSummary(null, STRATEGY_STATS, TABLE_STATS).map(
+      ({ title }) => title,
+    );
 
     expect(titles).toEqual(["The table"]);
   });

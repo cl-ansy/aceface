@@ -1,4 +1,8 @@
-import type { SeatStats, TableStats } from "@aceface/engine/blackjack";
+import type {
+  SeatStats,
+  StrategyStats,
+  TableStats,
+} from "@aceface/engine/blackjack";
 
 import { CURRENCY_NAME, formatCredits, formatNet } from "@/lib/currency";
 
@@ -19,7 +23,18 @@ function countRow(label: string, count: number): FactRow {
   return { label, value: countFormat.format(count) };
 }
 
-function seatGroups(stats: SeatStats): ReadonlyArray<FactGroup> {
+/** "42 (84%)", rounded down so only a perfect record reads 100%. */
+function bestPlays({ decisions, best }: StrategyStats): string {
+  const count = countFormat.format(best);
+  return decisions === 0
+    ? count
+    : `${count} (${Math.floor((best / decisions) * 100)}%)`;
+}
+
+function seatGroups(
+  stats: SeatStats,
+  strategyStats: StrategyStats,
+): ReadonlyArray<FactGroup> {
   return [
     {
       title: "Your hands",
@@ -49,16 +64,24 @@ function seatGroups(stats: SeatStats): ReadonlyArray<FactGroup> {
         },
       ],
     },
+    {
+      title: "Basic strategy",
+      rows: [
+        countRow("Decisions", strategyStats.decisions),
+        { label: "Best plays", value: bestPlays(strategyStats) },
+      ],
+    },
   ];
 }
 
 /** Your seat's stats, null for a spectator, then the table's. */
 export function statsSummary(
   seatStats: SeatStats | null,
+  strategyStats: StrategyStats,
   tableStats: TableStats,
 ): ReadonlyArray<FactGroup> {
   return [
-    ...(seatStats === null ? [] : seatGroups(seatStats)),
+    ...(seatStats === null ? [] : seatGroups(seatStats, strategyStats)),
     {
       title: "The table",
       rows: [

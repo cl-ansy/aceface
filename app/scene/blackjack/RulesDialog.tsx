@@ -16,6 +16,7 @@ import { statsSummary } from "@/scene/blackjack/statsText";
 import type { FactGroup } from "@/scene/blackjack/statsText";
 import {
   seatStatsAtom,
+  strategyStatsAtom,
   tableStatsAtom,
   tableViewAtom,
   yourSeatAtom,
@@ -82,9 +83,16 @@ function ShortcutList() {
 function StatsList() {
   const seated = typeof useAtomValue(yourSeatAtom) === "number";
   const seatStats = useAtomValue(seatStatsAtom);
+  const strategyStats = useAtomValue(strategyStatsAtom);
   const tableStats = useAtomValue(tableStatsAtom);
   return (
-    <FactList groups={statsSummary(seated ? seatStats : null, tableStats)} />
+    <FactList
+      groups={statsSummary(
+        seated ? seatStats : null,
+        strategyStats,
+        tableStats,
+      )}
+    />
   );
 }
 
