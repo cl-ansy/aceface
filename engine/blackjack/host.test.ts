@@ -9,6 +9,7 @@ import { applied, eventTypes, seatedTable } from "./testing/tables.ts";
 
 const NOW = 0;
 const BET_CENTS = 1000;
+const STALE_DEADLINE_ID = -1;
 const ONE_DECK = { deckCount: 1 } as const;
 // The seat gets 10-9 against the dealer's 10-7: no natural, so it can stand.
 const STAND_SHOE: Hand = ["ST", "DT", "H9", "C7"];
@@ -68,6 +69,19 @@ describe("applyIntent", () => {
     expect(result).toMatchObject({
       state: { shoe: { cards: DECK.toReversed() } },
     });
+  });
+
+  it("returns the same state object for a stale timer", () => {
+    const state = lastRoundOfShoe();
+
+    const result = applyIntent(
+      state,
+      { type: "timerExpired", deadlineId: STALE_DEADLINE_ID },
+      NOW,
+      inOrder,
+    );
+
+    expect(result.kind === "applied" && result.state).toBe(state);
   });
 
   it("returns the reason for a refused intent", () => {
