@@ -137,10 +137,22 @@ const PIECES: ReadonlyArray<Piece> = ["card", "chip"];
 
 /** Event types that follow one another a stagger apart instead of waiting for the one before to end. */
 const STAGGERS: Partial<Record<ClientEvent["type"], number>> = {
-  betPlaced: 0,
   cardDealt: DEAL_STAGGER_MS,
   handSettled: SETTLE_STAGGER_MS,
 };
+
+type BettingEvent = Extract<
+  ClientEvent,
+  { type: "betPlaced" | "betWithdrawn" | "satOut" }
+>;
+
+function isBettingEvent(event: ClientEvent): event is BettingEvent {
+  return (
+    event.type === "betPlaced" ||
+    event.type === "betWithdrawn" ||
+    event.type === "satOut"
+  );
+}
 
 function jitterFrom(seed: number): Jitter {
   const random = seededRandom(seed);
@@ -408,27 +420,31 @@ export function createTimeline({
     }
   }
 
-  /** When the bet a seat is changing has landed, so the new one's chips don't show in the box first. */
-  function ownBetEnd(event: ClientEvent): number | undefined {
-    return event.type === "betPlaced"
-      ? queue.findLast(
-          (queued) =>
-            queued.event.type === "betPlaced" &&
-            queued.event.seat === event.seat,
-        )?.end
-      : undefined;
+  /**
+   * When everything a seat's betting event waits for has played: all that's
+   * queued but other seats' betting, since seats bet in no order. Its own
+   * comes first, so a changed bet's chips don't show in the box too soon.
+   */
+  function bettingStart(event: BettingEvent, now: number): number {
+    const ends = queue.flatMap(({ event: queued, end }) =>
+      isBettingEvent(queued) && queued.seat !== event.seat ? [] : [end],
+    );
+    return Math.max(now, ...ends);
   }
 
   function startOf(event: ClientEvent, now: number): number {
     if (lastScheduled === null) {
       return now;
     }
+    if (isBettingEvent(event)) {
+      return bettingStart(event, now);
+    }
     const stagger = STAGGERS[event.type];
     const after =
       stagger !== undefined && lastScheduled.type === event.type
         ? lastScheduled.start + stagger
         : lastScheduled.end;
-    return Math.max(now, after, ownBetEnd(event) ?? now);
+    return Math.max(now, after);
   }
 
   function schedule(event: ClientEvent, view: PublicView, now: number): void {
