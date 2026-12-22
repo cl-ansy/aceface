@@ -1,4 +1,6 @@
-import { isOk, requestStatus } from "@/session/request";
+import { z } from "zod";
+
+import { request } from "@/session/request";
 
 const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
 /**
@@ -6,7 +8,7 @@ const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
  * the ledger has no entry for it. Any other failure can follow a try that did
  * go through.
  */
-const REFUSALS: ReadonlySet<number | null> = new Set([400, 409]);
+const REFUSALS: ReadonlySet<number> = new Set([400, 409]);
 /** How long to wait before each retry of a request without an answer. */
 export const RETRY_WAITS_MS: ReadonlyArray<number> = [1000, 3000];
 
@@ -27,33 +29,65 @@ export function requestRepayment(
 }
 
 /** Has no key of its own: the server allows one a day. */
-export function requestBankruptcy(): Promise<boolean> {
-  return post("/api/wallet/bankruptcies", null);
+export async function requestBankruptcy(): Promise<boolean> {
+  const { isDone, reason, isRetry } = await answerTo(
+    "/api/wallet/bankruptcies",
+    null,
+  );
+  // With no debt left the lost try went through, on a UTC day that has ended since.
+  return isDone || (isRetry && reason === "noDebt");
 }
 
-/** Every try has the same key, so one that arrived without its answer coming back counts once. */
 async function post(
+  path: string,
+  key: string,
+  body?: string,
+): Promise<boolean> {
+  return (await answerTo(path, key, body)).isDone;
+}
+
+type Answer = {
+  readonly isDone: boolean;
+  /** Why the wallet refused. */
+  readonly reason: string | null;
+  /** Whether an earlier try got no answer, so it may have gone through. */
+  readonly isRetry: boolean;
+};
+
+/** Every try has the same key, so one that arrived without its answer coming back counts once. */
+async function answerTo(
   path: string,
   key: string | null,
   body?: string,
-): Promise<boolean> {
+): Promise<Answer> {
   const headers = new Headers();
   if (key !== null) {
     headers.set(IDEMPOTENCY_KEY_HEADER, key);
   }
-  const send = () => requestStatus(path, { method: "POST", headers, body });
-  let status = await send();
-  for (const waitMs of RETRY_WAITS_MS) {
-    if (isOk(status) || REFUSALS.has(status)) {
-      break;
+  for (const waitMs of [0, ...RETRY_WAITS_MS]) {
+    const isRetry = waitMs > 0;
+    if (isRetry) {
+      await new Promise((resolve) => {
+        setTimeout(resolve, waitMs);
+      });
     }
-    await new Promise((resolve) => {
-      setTimeout(resolve, waitMs);
-    });
-    status = await send();
+    const response = await request(path, { method: "POST", headers, body });
+    if (response?.ok === true) {
+      return { isDone: true, reason: null, isRetry };
+    }
+    if (response !== null && REFUSALS.has(response.status)) {
+      return { isDone: false, reason: await reasonIn(response), isRetry };
+    }
   }
-  if (isOk(status) || REFUSALS.has(status)) {
-    return isOk(status);
+  throw new Error(`No answer from ${path}`);
+}
+
+const refusalSchema = z.object({ error: z.string() });
+
+async function reasonIn(response: Response): Promise<string | null> {
+  try {
+    return refusalSchema.parse(await response.json()).error;
+  } catch {
+    return null;
   }
-  throw new Error(`No answer from ${path}, only ${status}`);
 }

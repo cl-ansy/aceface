@@ -323,9 +323,8 @@ export async function declareBankruptcy(
   if (moved.entryBalanceChangeCents === null) {
     return refused(moved.debtCents === 0 ? "noDebt" : "notBroke");
   }
-  // One that applied, now or before a retry, leaves no debt. Broke with a new
-  // debt, the player is asking for a second one, which only today's stands in the way of.
-  return moved.isBroke === 1 && moved.debtCents > 0
+  // One that applied leaves no debt, now or before a retry. With a debt taken on since, this is a second one.
+  return moved.debtCents > 0
     ? refused("alreadyBankruptToday")
     : accepted(moved);
 }

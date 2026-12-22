@@ -377,14 +377,15 @@ describe("declareBankruptcy", () => {
     expect(await entryCount(userId)).toBe(entriesBefore + 1);
   });
 
-  test("says it didn't apply to a player who has taken a marker since", async () => {
+  test("is refused after taking on a new debt the same UTC day", async () => {
     const userId = await brokeInDebt();
     await declareBankruptcy(db, userId, TODAY);
     await takeMarker(db, userId, "next");
 
-    expect(await declareBankruptcy(db, userId, TONIGHT)).toEqual(
-      alreadyApplied(MARKER_CENTS, MARKER_CENTS, true),
-    );
+    expect(await declareBankruptcy(db, userId, TONIGHT)).toEqual({
+      ok: false,
+      reason: "alreadyBankruptToday",
+    });
   });
 
   test("is refused a second time the same UTC day", async () => {

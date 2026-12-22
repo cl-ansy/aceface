@@ -112,3 +112,54 @@ describe("a wallet request", () => {
     },
   );
 });
+
+describe("a request that lands but loses its answer", () => {
+  it("pays back once, and says so", async () => {
+    const paid = new Map<string | null, number>();
+    fetchStub.mockImplementation(async (_path, init) => {
+      const key = new Headers(init?.headers).get("idempotency-key");
+      const isRepeat = paid.has(key);
+      paid.set(key, 100);
+      if (!isRepeat) {
+        throw new TypeError("Failed to fetch");
+      }
+      return Response.json({ applied: false });
+    });
+
+    const isDone = await finish(requestRepayment(100, KEY));
+
+    expect({ isDone, paid: [...paid] }).toEqual({
+      isDone: true,
+      paid: [[KEY, 100]],
+    });
+  });
+
+  it("is done when the debt is gone by a bankruptcy's retry", async () => {
+    fetchStub
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValue(Response.json({ error: "noDebt" }, { status: 409 }));
+
+    expect(await finish(requestBankruptcy())).toBe(true);
+  });
+});
+
+describe("a bankruptcy that's refused", () => {
+  it.each(["noDebt", "notBroke", "alreadyBankruptToday"])(
+    "didn't go through on a first %s",
+    async (error) => {
+      fetchStub.mockResolvedValue(Response.json({ error }, { status: 409 }));
+
+      expect(await finish(requestBankruptcy())).toBe(false);
+    },
+  );
+
+  it("didn't go through when a retry finds another today", async () => {
+    fetchStub
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValue(
+        Response.json({ error: "alreadyBankruptToday" }, { status: 409 }),
+      );
+
+    expect(await finish(requestBankruptcy())).toBe(false);
+  });
+});
