@@ -1,9 +1,32 @@
-import { NOT_FOUND, UPGRADE_REQUIRED } from "./status.ts";
+import { exports } from "cloudflare:workers";
+
+import { createAuth } from "./auth.ts";
+import {
+  FORBIDDEN,
+  INTERNAL_SERVER_ERROR,
+  NOT_FOUND,
+  UPGRADE_REQUIRED,
+} from "./status.ts";
+import { USER_ID_HEADER } from "./tableObject.ts";
+import { findTable } from "./tables.ts";
 
 const TABLE_SOCKET = new URLPattern({ pathname: "/table/:name/socket" });
 
-export function handleTable(request: Request): Response {
-  if (!TABLE_SOCKET.test(request.url)) {
+export async function handleTable(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  try {
+    return await openSocket(request, env);
+  } catch (error) {
+    console.error(error);
+    return new Response(null, { status: INTERNAL_SERVER_ERROR });
+  }
+}
+
+async function openSocket(request: Request, env: Env): Promise<Response> {
+  const name = TABLE_SOCKET.exec(request.url)?.pathname.groups.name;
+  if (name === undefined || findTable(name) === null) {
     return new Response(null, { status: NOT_FOUND });
   }
   if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
@@ -12,5 +35,20 @@ export function handleTable(request: Request): Response {
       headers: { upgrade: "websocket" },
     });
   }
-  return new Response(null, { status: NOT_FOUND });
+  // Browsers don't hold a WebSocket to the same-origin policy, but they always send its Origin.
+  const { origin } = new URL(request.url);
+  if (request.headers.get("origin") !== origin) {
+    return new Response(null, { status: FORBIDDEN });
+  }
+  // A renewed session's cookie has no way back from here, so /api/me renews it.
+  const session = await createAuth(env, origin).api.getSession({
+    headers: request.headers,
+    query: { disableRefresh: true },
+  });
+  // None of the client's own headers go on, so it can't name a user.
+  const headers = new Headers({ upgrade: "websocket" });
+  if (session !== null) {
+    headers.set(USER_ID_HEADER, session.user.id);
+  }
+  return exports.TableObject.getByName(name).fetch(request.url, { headers });
 }
