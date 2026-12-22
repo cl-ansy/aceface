@@ -9,12 +9,11 @@ import {
   MeshStandardMaterial,
 } from "three";
 
-import type { ShaderSource } from "@/scene/common/meshes/arrayMap";
-import {
-  patchArrayMapShader,
-  replaceChunk,
-} from "@/scene/common/meshes/arrayMap";
 import { BACK_LAYER, CARD_CAPACITY } from "@/scene/common/meshes/cards";
+import { patchArrayMapShader } from "@/scene/common/shaders/arrayMap";
+import { patchFoilShader } from "@/scene/common/shaders/foil";
+import type { ShaderSource } from "@/scene/common/shaders/shaderSource";
+import { replaceChunk } from "@/scene/common/shaders/shaderSource";
 
 export const CARD_LAYER_ATTRIBUTE = "cardLayer";
 export const CARD_SHADOW_STRENGTH_ATTRIBUTE = "cardShadowStrength";
@@ -45,7 +44,7 @@ export type CardInstances = {
 
 /**
  * Samples the card from the texture array: the instance's layer on the
- * face, the back's layer on the back.
+ * face, the back's layer on the back, its mark in foil.
  */
 export function patchCardShader(
   shader: ShaderSource,
@@ -59,6 +58,9 @@ export function patchCardShader(
       ? { fixed: BACK_LAYER }
       : { attribute: CARD_LAYER_ATTRIBUTE },
   );
+  if (side === "back") {
+    patchFoilShader(shader);
+  }
 }
 
 export function createCardSideMaterial(

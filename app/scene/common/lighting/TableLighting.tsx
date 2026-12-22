@@ -16,6 +16,12 @@ const CEILING_INTENSITY = 0.8;
 const WALL_DISTANCE = 20;
 const WALL_SIZE = 20;
 const WALL_INTENSITY = 0.3;
+// The shoe's mouth leans up toward the players' left, and the black card back
+// at it shows mostly what it reflects, which from most seats is the gap
+// between the ceiling and the left wall. This fills it.
+const SHOE_LIGHT_POSITION = [-19, 9, 10] as const;
+const SHOE_LIGHT_SIZE = 16;
+const SHOE_LIGHT_INTENSITY = 1.6;
 
 export default function TableLighting() {
   return (
@@ -58,6 +64,12 @@ export default function TableLighting() {
           rotation-y={Math.PI / 2}
           scale={WALL_SIZE}
           intensity={WALL_INTENSITY}
+        />
+        <Lightformer
+          position={SHOE_LIGHT_POSITION}
+          target={[0, 0, 0]}
+          scale={SHOE_LIGHT_SIZE}
+          intensity={SHOE_LIGHT_INTENSITY}
         />
       </Environment>
     </>

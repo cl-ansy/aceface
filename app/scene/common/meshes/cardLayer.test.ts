@@ -64,6 +64,16 @@ describe("patchCardShader", () => {
       `vec3( vArrayMapUv, ${BACK_LAYER}.0 )`,
     );
   });
+
+  it("prints foil on the back", () => {
+    expect(patchedStandardShader("back").fragmentShader).toContain("vFoilView");
+  });
+
+  it("leaves the face without foil", () => {
+    expect(patchedStandardShader("face").fragmentShader).not.toContain(
+      "vFoilView",
+    );
+  });
 });
 
 describe("patchCardShadowShader", () => {
