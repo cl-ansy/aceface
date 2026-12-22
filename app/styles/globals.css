@@ -20,6 +20,7 @@
   --theme-negative: #f2a594;
   --theme-negative-text: #2a1712;
   --theme-focus: #7fd6c2;
+  --theme-logo: #f0d27e;
   --theme-action-hit: #7fd6c2;
   --theme-action-hit-text: #13211d;
   --theme-action-stand: #f2a594;
@@ -53,6 +54,7 @@
   --theme-negative: #efc1b8;
   --theme-negative-text: #2b2622;
   --theme-focus: #2f5fb3;
+  --theme-logo: #9c6f0e;
   --theme-action-hit: #bcdca4;
   --theme-action-hit-text: #2b2622;
   --theme-action-stand: #efc1b8;
@@ -87,6 +89,7 @@
   --color-negative: var(--theme-negative);
   --color-negative-text: var(--theme-negative-text);
   --color-focus: var(--theme-focus);
+  --color-logo: var(--theme-logo);
   --color-action-hit: var(--theme-action-hit);
   --color-action-hit-text: var(--theme-action-hit-text);
   --color-action-stand: var(--theme-action-stand);

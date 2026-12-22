@@ -34,6 +34,12 @@ describe("TableCorner", () => {
     expect(corner(SEATED_VIEW, 0)).toContain("Balance");
   });
 
+  it("names the currency beside the balance for a screen reader", () => {
+    expect(corner(SEATED_VIEW, 0)).toMatch(
+      /1,000<\/span><span class="sr-only">credits</,
+    );
+  });
+
   it("hides the debt while you owe nothing", () => {
     expect(corner(SEATED_VIEW, 0)).not.toContain("Debt");
   });

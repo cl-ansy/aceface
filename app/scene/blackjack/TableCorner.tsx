@@ -1,5 +1,6 @@
 import { useAtomValue } from "jotai";
 
+import symbolUrl from "/brand/gambaly-symbol.svg";
 import { CURRENCY_NAME, formatAmount } from "@/lib/currency";
 import { balanceCentsAtom, debtCentsAtom } from "@/state/blackjackAtoms";
 
@@ -28,14 +29,18 @@ function Wallet() {
         soft-brutal:bg-accent soft-brutal:text-accent-text flex h-10
         items-center px-3"
     >
-      <span className="flex items-baseline gap-1.5">
+      <span className="flex items-center gap-1">
         <span className="sr-only">Balance</span>
+        <span
+          aria-hidden
+          className="h-4.5 w-4 bg-current mask-contain mask-center
+            mask-no-repeat"
+          style={{ maskImage: `url("${symbolUrl}")` }}
+        />
         <span className="text-lg font-semibold">
           {formatAmount(balanceCents)}
         </span>
-        <span className="text-text-muted soft-brutal:text-accent-text text-sm">
-          {CURRENCY_NAME}
-        </span>
+        <span className="sr-only">{CURRENCY_NAME}</span>
       </span>
     </div>
   );
