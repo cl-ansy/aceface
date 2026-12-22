@@ -18,6 +18,11 @@ export function formatAmount(cents: number): string {
   return format.format(cents / CENTS_PER_CREDIT);
 }
 
+/** The amount with a plus when it's a gain: "+50", "-7.50" or "0". */
+export function formatNet(cents: number): string {
+  return cents > 0 ? `+${formatAmount(cents)}` : formatAmount(cents);
+}
+
 /** The amount with the currency's name, where a bare number wouldn't say what it counts. */
 export function formatCredits(cents: number): string {
   return `${formatAmount(cents)} ${CURRENCY_NAME}`;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatAmount, formatCredits } from "@/lib/currency";
+import { formatAmount, formatCredits, formatNet } from "@/lib/currency";
 
 describe("formatAmount", () => {
   it.each([
@@ -18,6 +18,16 @@ describe("formatAmount", () => {
     [-250, "-2.50"],
   ])("writes cents with two decimals: %i cents as %s", (cents, text) => {
     expect(formatAmount(cents)).toBe(text);
+  });
+});
+
+describe("formatNet", () => {
+  it.each([
+    [1500, "+15"],
+    [0, "0"],
+    [-750, "-7.50"],
+  ])("signs a gain and a loss: %i cents as %s", (cents, text) => {
+    expect(formatNet(cents)).toBe(text);
   });
 });
 

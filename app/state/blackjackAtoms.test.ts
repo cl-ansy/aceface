@@ -2,7 +2,12 @@ import { createStore } from "jotai";
 import type { Atom, Store } from "jotai";
 import { describe, expect, it, vi } from "vitest";
 
-import { MARKER_CENTS, publicView } from "@aceface/engine/blackjack";
+import {
+  MARKER_CENTS,
+  NO_SEAT_STATS,
+  NO_TABLE_STATS,
+  publicView,
+} from "@aceface/engine/blackjack";
 import type {
   Hand,
   RoundSummary,
@@ -33,7 +38,9 @@ import {
   latestBalanceCentsAtom,
   legalActionsAtom,
   placingBetAtom,
+  seatStatsAtom,
   sendIntentAtom,
+  tableStatsAtom,
   takeMarkerAtom,
   tableViewAtom,
   timelineAtom,
@@ -536,5 +543,48 @@ describe("debtCentsAtom", () => {
     timeline.advance(performance.now() + LATER_MS);
 
     expect(store.get(debtCentsAtom)).toBe(MARKER_CENTS);
+  });
+});
+
+describe("the stats atoms", () => {
+  it("hold a round back while it's still landing", async () => {
+    const { store } = await broke({ landed: false });
+
+    expect(store.get(seatStatsAtom)).toEqual(NO_SEAT_STATS);
+  });
+
+  it("add your round once it lands", async () => {
+    const { store } = await broke({ landed: true });
+
+    expect(store.get(seatStatsAtom)).toMatchObject({
+      rounds: 1,
+      lost: 1,
+      netCents: -STARTING_BALANCE_CENTS,
+    });
+  });
+
+  it("add the table's round once it lands", async () => {
+    const { store } = await broke({ landed: true });
+
+    expect(store.get(tableStatsAtom).rounds).toBe(1);
+  });
+
+  it("leave a marker out of the net", async () => {
+    const { store, timeline } = await withMarkerTaken();
+
+    timeline.advance(performance.now() + LATER_MS);
+
+    expect(store.get(seatStatsAtom).netCents).toBe(-STARTING_BALANCE_CENTS);
+  });
+
+  it("start again with a new connection", async () => {
+    const { store } = await broke({ landed: true });
+
+    bindTableConnection(store, createLocalTable(), quietTimeline());
+
+    expect([store.get(seatStatsAtom), store.get(tableStatsAtom)]).toEqual([
+      NO_SEAT_STATS,
+      NO_TABLE_STATS,
+    ]);
   });
 });
