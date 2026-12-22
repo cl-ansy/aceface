@@ -98,6 +98,21 @@ describe("a visitor with no session", () => {
     expect(await createGuestSession(requestToken).signIn()).toBe("signedIn");
   });
 
+  it("has their account asked for once signed in, which opens their wallet", async () => {
+    await createGuestSession(requestToken).signIn();
+
+    expect(fetchStub.mock.calls.map(([path]) => path).slice(-2)).toEqual([
+      SIGN_IN,
+      ME,
+    ]);
+  });
+
+  it("is refused when their browser doesn't keep the cookie", async () => {
+    answerWith(ME, 401);
+
+    expect(await createGuestSession(requestToken).signIn()).toBe("refused");
+  });
+
   it("is refused without a token", async () => {
     requestToken.mockRejectedValue(new Error("Turnstile failed with 300010"));
 

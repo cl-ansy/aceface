@@ -1,5 +1,6 @@
-import type { HostCloseCodes, HostNotice } from "@aceface/engine";
+import type { HostCloseCodes, HostNotice, Stamped } from "@aceface/engine";
 import type {
+  ClientEvent,
   ClientMessage,
   ServerMessage,
   TableView,
@@ -10,8 +11,16 @@ import type {
   StatusListener,
   TableConnection,
   TableListener,
+  TableMessage,
+  Wallet,
+  WalletListener,
 } from "@/connection/TableConnection";
 import type { GuestSession } from "@/session/guestSession";
+import {
+  requestBankruptcy,
+  requestMarker,
+  requestRepayment,
+} from "@/session/walletRequests";
 
 export const HEARTBEAT_MS = 20_000;
 /** How long a pong can take. A new socket has as long to open and answer its first. */
@@ -44,9 +53,17 @@ const STOPPED: ReadonlySet<ConnectionStatus> = new Set<StoppedStatus>([
   "signInFailed",
 ]);
 
-const MESSAGE_KINDS: ReadonlySet<unknown> = new Set<
-  (ServerMessage | HostNotice)["kind"]
->(["snapshot", "update", "rejected", "tableFull"]);
+/** What the table sends, as JSON. */
+type WireMessage =
+  Stamped<TableMessage> | Exclude<ServerMessage, TableMessage> | HostNotice;
+
+const MESSAGE_KINDS: ReadonlySet<unknown> = new Set<WireMessage["kind"]>([
+  "snapshot",
+  "update",
+  "rejected",
+  "tableFull",
+  "wallet",
+]);
 
 type Listenable = {
   addEventListener(type: string, listener: () => void): void;
@@ -80,6 +97,7 @@ export function createRemoteTable({
 }: RemoteTableOptions): TableConnection {
   let status: ConnectionStatus = "connecting";
   let latestView: TableView | null = null;
+  let latestWallet: Wallet | null = null;
   let isClosed = false;
   let socket: WebSocket | null = null;
   /** Stops hearing the current socket. */
@@ -91,6 +109,7 @@ export function createRemoteTable({
   let failures = 0;
   let refusals = 0;
   const listeners = new Set<TableListener>();
+  const walletListeners = new Set<WalletListener>();
   const statusListeners = new Set<StatusListener>();
 
   function setStatus(next: ConnectionStatus): void {
@@ -98,9 +117,7 @@ export function createRemoteTable({
       return;
     }
     status = next;
-    for (const listener of statusListeners) {
-      listener(status);
-    }
+    tell(statusListeners, status);
   }
 
   async function connect(): Promise<void> {
@@ -197,23 +214,31 @@ export function createRemoteTable({
       return;
     }
     const message = parseMessage(data);
-    if (message === null) {
-      return;
-    }
-    if (message.kind === "tableFull") {
-      dropSocket();
-      setStatus("tableFull");
-      return;
-    }
-    if (message.kind !== "rejected") {
-      latestView = message.view;
-    }
-    for (const listener of listeners) {
-      listener(message);
-    }
-    if (message.kind === "snapshot") {
-      failures = 0;
-      setStatus("online");
+    switch (message?.kind) {
+      case undefined:
+        return;
+      case "tableFull":
+        dropSocket();
+        setStatus("tableFull");
+        return;
+      case "wallet":
+        latestWallet = message.wallet;
+        // Even when it's the same as before: after a leave it says the money is back.
+        tell(walletListeners, latestWallet);
+        return;
+      case "rejected":
+        tell(listeners, message);
+        return;
+      case "snapshot":
+      case "update": {
+        const received = onOwnClock(message, Date.now());
+        latestView = received.view;
+        tell(listeners, received);
+        if (message.kind === "snapshot") {
+          failures = 0;
+          setStatus("online");
+        }
+      }
     }
   }
 
@@ -279,10 +304,13 @@ export function createRemoteTable({
           ? { kind: "snapshot", view: latestView }
           : null,
       ),
-    takeMarker: () => undefined,
-    subscribeWallet: () => () => undefined,
-    repayDebt: () => Promise.resolve(false),
-    declareBankruptcy: () => Promise.resolve(false),
+    takeMarker() {
+      void requestMarker();
+    },
+    subscribeWallet: (listener) =>
+      subscribeTo(walletListeners, listener, () => latestWallet),
+    repayDebt: requestRepayment,
+    declareBankruptcy: requestBankruptcy,
     subscribeStatus: (listener) =>
       subscribeTo(statusListeners, listener, () => status),
     reconnect() {
@@ -301,21 +329,61 @@ export function createRemoteTable({
       win.removeEventListener("online", checkNow);
       win.document.removeEventListener("visibilitychange", checkWhenVisible);
       listeners.clear();
+      walletListeners.clear();
       statusListeners.clear();
     },
   };
 }
 
+function tell<Value>(
+  listeners: ReadonlySet<(value: Value) => void>,
+  value: Value,
+): void {
+  for (const listener of listeners) {
+    listener(value);
+  }
+}
+
+/**
+ * The message with `opensAt` on this device's clock, which can be minutes off
+ * the table's. It counts from when the message arrived, so a slow one opens
+ * the round a little late and never early. Nothing reads `deadlineAt` yet, so
+ * that stays on the table's clock.
+ */
+function onOwnClock(
+  { sentAt, ...message }: Stamped<TableMessage>,
+  receivedAt: number,
+): TableMessage {
+  const aheadMs = receivedAt - sentAt;
+  const { round } = message.view;
+  const view: TableView =
+    round === null || round.opensAt === null
+      ? message.view
+      : {
+          ...message.view,
+          round: { ...round, opensAt: round.opensAt + aheadMs },
+        };
+  return message.kind === "snapshot"
+    ? { ...message, view }
+    : {
+        ...message,
+        view,
+        events: message.events.map((event): ClientEvent =>
+          "opensAt" in event
+            ? { ...event, opensAt: event.opensAt + aheadMs }
+            : event,
+        ),
+      };
+}
+
 /** The table's message, or null for a kind this page is too old to know. */
-function parseMessage(data: unknown): ServerMessage | HostNotice | null {
+function parseMessage(data: unknown): WireMessage | null {
   const message: unknown = JSON.parse(String(data));
-  return isTableMessage(message) ? message : null;
+  return isWireMessage(message) ? message : null;
 }
 
 /** The kind is enough to go by, since only our own server is at the other end. */
-function isTableMessage(
-  message: unknown,
-): message is ServerMessage | HostNotice {
+function isWireMessage(message: unknown): message is WireMessage {
   return (
     typeof message === "object" &&
     message !== null &&

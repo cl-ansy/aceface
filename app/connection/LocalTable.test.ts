@@ -540,6 +540,20 @@ describe("createLocalTable", () => {
       );
     });
 
+    it("hears about their wallet even when they left with nothing", async () => {
+      const { table } = await goBroke();
+      const wallets = vi.fn<(wallet: Wallet) => void>();
+      table.subscribeWallet(wallets);
+      await flushMicrotasks();
+      wallets.mockClear();
+
+      await leave(table);
+
+      expect(wallets).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ balanceCents: 0 }),
+      );
+    });
+
     it("gets a spectator's view", async () => {
       const { table, listener } = await openTable();
 

@@ -1,14 +1,16 @@
+import { isOk, requestStatus } from "@/session/request";
+
 const ME_PATH = "/api/me";
 const GUEST_SIGN_IN_PATH = "/api/auth/sign-in/anonymous";
 const CAPTCHA_HEADER = "x-captcha-response";
 const SIGN_IN_LOCK = "gambaly.guestSignIn";
-const REQUEST_TIMEOUT_MS = 10_000;
 const UNAUTHORIZED = 401;
 const FORBIDDEN = 403;
 
 /**
- * `refused` is Turnstile not passing the visitor, and `unreachable` anything
- * that says nothing about who they are.
+ * `refused` is a visitor who can't become a guest, because Turnstile doesn't
+ * pass them or their browser doesn't keep the cookie, and `unreachable`
+ * anything that says nothing about who they are.
  */
 export type SignInResult = "signedIn" | "refused" | "unreachable";
 
@@ -67,25 +69,11 @@ async function createGuest(token: string): Promise<SignInResult> {
   if (status === FORBIDDEN) {
     return "refused";
   }
-  return isOk(status) ? "signedIn" : "unreachable";
-}
-
-/** The response's status, or null when there was none. */
-async function requestStatus(
-  path: string,
-  init: RequestInit,
-): Promise<number | null> {
-  try {
-    const response = await fetch(path, {
-      ...init,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    return response.status;
-  } catch {
-    return null;
+  if (!isOk(status)) {
+    return "unreachable";
   }
-}
-
-function isOk(status: number | null): boolean {
-  return status !== null && status >= 200 && status < 300;
+  // Opens their wallet, which the table can't report before then. A browser
+  // that didn't keep the cookie would become a new guest on every try.
+  const account = await findAccount();
+  return account === "signedOut" ? "refused" : account;
 }

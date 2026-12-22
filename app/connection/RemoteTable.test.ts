@@ -1,11 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  clientMessageSchema,
   createTableRules,
   openTable,
   viewFor,
 } from "@aceface/engine/blackjack";
-import type { ServerMessage } from "@aceface/engine/blackjack";
+import type {
+  PlayerAction,
+  ServerMessage,
+  TableView,
+} from "@aceface/engine/blackjack";
 
 import {
   createRemoteTable,
@@ -18,6 +23,7 @@ import {
 import type {
   ConnectionStatus,
   TableConnection,
+  Wallet,
 } from "@/connection/TableConnection";
 import { FakeDocument } from "@/connection/testing/fakeDocument";
 import {
@@ -39,6 +45,11 @@ const VIEW = viewFor(
   [],
 );
 const SNAPSHOT: ServerMessage = { kind: "snapshot", view: VIEW };
+const EMPTY_WALLET: Wallet = {
+  balanceCents: 0,
+  debtCents: 0,
+  isBankruptToday: false,
+};
 
 let document: FakeDocument;
 let win: EventTarget & { readonly document: FakeDocument };
@@ -86,7 +97,7 @@ async function connect(random = () => LONGEST_WAIT) {
 function bringUp(socket: FakeSocket): void {
   socket.open();
   socket.receive("pong");
-  socket.receive(SNAPSHOT);
+  socket.receive({ ...SNAPSHOT, sentAt: Date.now() });
 }
 
 /** Connected, with the table's snapshot in. */
@@ -118,12 +129,43 @@ describe("connecting", () => {
     expect(statuses).toEqual(["connecting", "online"]);
   });
 
+  it("is online only after the snapshot is delivered", async () => {
+    const order: Array<string> = [];
+    const { connection } = await connect();
+    connection.subscribe(({ kind }) => order.push(kind));
+    connection.subscribeStatus((status) => order.push(status));
+    await settle();
+
+    bringUp(latestSocket());
+    await waitsUntilAttempts(1);
+    bringUp(latestSocket());
+
+    expect(order).toEqual([
+      "connecting",
+      "snapshot",
+      "online",
+      "reconnecting",
+      "snapshot",
+      "online",
+    ]);
+  });
+
+  it("passes on every refusal, repeats included", async () => {
+    const { messages } = await online();
+    const rejected: ServerMessage = { kind: "rejected", reason: "notYourTurn" };
+
+    latestSocket().receive(rejected);
+    latestSocket().receive(rejected);
+
+    expect(messages).toEqual([SNAPSHOT, rejected, rejected]);
+  });
+
   it("passes on the table's messages in order", async () => {
     const { messages } = await online();
     const update: ServerMessage = { kind: "update", view: VIEW, events: [] };
     const rejected: ServerMessage = { kind: "rejected", reason: "seatTaken" };
 
-    latestSocket().receive(update);
+    latestSocket().receive({ ...update, sentAt: Date.now() });
     latestSocket().receive(rejected);
 
     expect(messages).toEqual([SNAPSHOT, update, rejected]);
@@ -140,7 +182,7 @@ describe("connecting", () => {
   it("gives a late listener the latest view as a snapshot", async () => {
     const { connection } = await online();
     const view = { ...VIEW, seq: VIEW.seq + 1 };
-    latestSocket().receive({ kind: "update", view, events: [] });
+    latestSocket().receive({ kind: "update", view, events: [], sentAt: 0 });
     const late: Array<ServerMessage> = [];
 
     connection.subscribe((message) => late.push(message));
@@ -178,6 +220,28 @@ describe("sending", () => {
     expect(latestSocket().sent.at(-1)).toBe(
       '{"type":"act","seat":3,"action":{"type":"bet","amountCents":1000}}',
     );
+  });
+
+  it.each<PlayerAction>([
+    { type: "bet", amountCents: 1000 },
+    { type: "withdrawBet" },
+    { type: "sitOut" },
+    { type: "leave" },
+    { type: "insurance", take: false },
+    { type: "evenMoney", take: true },
+    { type: "hit" },
+    { type: "stand" },
+    { type: "double" },
+    { type: "split" },
+    { type: "surrender" },
+  ])("sends $type as the table reads it", async (action) => {
+    const { connection } = await online();
+
+    connection.send(7, action);
+
+    expect(
+      clientMessageSchema.parse(JSON.parse(latestSocket().sent.at(-1) ?? "")),
+    ).toEqual({ type: "act", seat: 7, action });
   });
 
   it("drops an action sent while disconnected", async () => {
@@ -417,6 +481,91 @@ describe("a full table", () => {
     expect(statuses).toEqual(["connecting", "tableFull"]);
     expect(messages).toEqual([]);
     expect(FakeSocket.opened).toHaveLength(1);
+  });
+});
+
+describe("the table's clock", () => {
+  const OPENS_IN_MS = 3000;
+  const DELAY_MS = 200;
+
+  /** An update from a table whose clock is this far ahead, a while on its way. */
+  async function receiveAhead(aheadMs: number) {
+    const { messages } = await online();
+    const sentAt = Date.now() + aheadMs;
+    const opensAt = sentAt + OPENS_IN_MS;
+    const view: TableView = {
+      ...VIEW,
+      round: {
+        dealer: [],
+        holeCardRevealed: false,
+        hands: [],
+        insurance: [],
+        departedSeats: [],
+        opensAt,
+      },
+    };
+    await vi.advanceTimersByTimeAsync(DELAY_MS);
+    latestSocket().receive({
+      kind: "update",
+      view,
+      events: [{ type: "turnStarted", seat: 3, hand: 0, opensAt }],
+      sentAt,
+    });
+    return messages.at(-1);
+  }
+
+  it.each([-30_000, 0, 30_000])(
+    "%i ms ahead of this one opens the round at the same moment",
+    async (aheadMs) => {
+      const message = await receiveAhead(aheadMs);
+
+      expect(message).toMatchObject({
+        view: { round: { opensAt: Date.now() + OPENS_IN_MS } },
+        events: [{ opensAt: Date.now() + OPENS_IN_MS }],
+      });
+    },
+  );
+});
+
+async function walletsHeard(
+  connection: TableConnection,
+): Promise<ReadonlyArray<Wallet>> {
+  const wallets: Array<Wallet> = [];
+  connection.subscribeWallet((wallet) => wallets.push(wallet));
+  await settle();
+  return wallets;
+}
+
+describe("the wallet", () => {
+  it("isn't reported until the table has said", async () => {
+    const { connection } = await online();
+
+    expect(await walletsHeard(connection)).toEqual([]);
+  });
+
+  it("is reported each time the table says, even unchanged", async () => {
+    const { connection } = await online();
+    const wallets = await walletsHeard(connection);
+
+    latestSocket().receive({ kind: "wallet", wallet: EMPTY_WALLET });
+    latestSocket().receive({ kind: "wallet", wallet: EMPTY_WALLET });
+
+    expect(wallets).toEqual([EMPTY_WALLET, EMPTY_WALLET]);
+  });
+
+  it("is the latest one for a late listener", async () => {
+    const { connection } = await online();
+    latestSocket().receive({ kind: "wallet", wallet: EMPTY_WALLET });
+
+    expect(await walletsHeard(connection)).toEqual([EMPTY_WALLET]);
+  });
+
+  it("isn't a message about the game", async () => {
+    const { messages } = await online();
+
+    latestSocket().receive({ kind: "wallet", wallet: EMPTY_WALLET });
+
+    expect(messages).toEqual([SNAPSHOT]);
   });
 });
 

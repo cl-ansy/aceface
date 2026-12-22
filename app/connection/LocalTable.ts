@@ -112,14 +112,17 @@ export function createLocalTable({
       view: viewFor(state, heldSeats()),
       events: result.events.map(redactEvent),
     });
-    const changeCents = result.events.reduce(
-      (total, event) => total + (walletChange(event)?.cents ?? 0),
-      0,
-    );
-    if (changeCents !== 0) {
+    const changes = result.events
+      .map(walletChange)
+      .filter((change) => change !== null);
+    // A change of nothing counts: the player who left a seat is waiting to hear.
+    if (changes.length > 0) {
       setWallet({
         ...wallet,
-        balanceCents: wallet.balanceCents + changeCents,
+        balanceCents: changes.reduce(
+          (balanceCents, { cents }) => balanceCents + cents,
+          wallet.balanceCents,
+        ),
       });
     }
     return true;
