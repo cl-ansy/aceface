@@ -111,8 +111,8 @@ export default function RulesDialog() {
       >
         <span
           aria-hidden
-          className="bg-text my-1.5 hidden h-3.5 w-24 mask-contain mask-left
-            mask-no-repeat sm:block"
+          className="bg-text my-1.5 h-3.5 w-24 mask-contain mask-left
+            mask-no-repeat"
           style={{ maskImage: `url("${wordmarkUrl}")` }}
         />
         <span className="flex items-center gap-1 font-semibold">
