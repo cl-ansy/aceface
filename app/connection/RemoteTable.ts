@@ -112,7 +112,12 @@ export function createRemoteTable({
   /** Set while the wallet says the player went bankrupt today. */
   let bankruptDayTimer: ReturnType<typeof setTimeout> | undefined;
   let bankruptDayEndsAt = Infinity;
-  /** How far this page's clock is ahead of the table's, from the last view. */
+  /**
+   * The least `performance.now()` minus `sentAt` on this socket. Being on its
+   * way only adds to it, so this is the message that took the shortest.
+   */
+  let leastDelayMs = Infinity;
+  /** How far this page's clock is ahead of the table's. */
   let aheadMs = 0;
   const walletListeners = new Set<WalletListener>();
   const statusListeners = new Set<StatusListener>();
@@ -161,6 +166,7 @@ export function createRemoteTable({
   function openSocket(): void {
     const opened = new WebSocket(socketUrl);
     socket = opened;
+    leastDelayMs = Infinity;
     hearing = new AbortController();
     const { signal } = hearing;
     opened.addEventListener(
@@ -238,7 +244,13 @@ export function createRemoteTable({
         return;
       case "snapshot":
       case "update": {
-        aheadMs = Date.now() - message.sentAt;
+        leastDelayMs = Math.min(
+          leastDelayMs,
+          performance.now() - message.sentAt,
+        );
+        // Through performance.now(), which doesn't jump when the device's clock is
+        // set. Where it stops during sleep, the next message has the new least.
+        aheadMs = leastDelayMs + Date.now() - performance.now();
         const received = onOwnClock(message, aheadMs);
         latestView = received.view;
         try {

@@ -550,7 +550,8 @@ describe("the table's clock", () => {
 
   /** The same play from a table whose clock is this far ahead, each message a while on its way. */
   async function hear(window: keyof typeof HANDS, aheadMs: number) {
-    const { messages } = await online();
+    const { messages } = await connect();
+    latestSocket().open();
     const sentAt = Date.now() + aheadMs;
     const { start, steps } = play(window, sentAt);
     await vi.advanceTimersByTimeAsync(DELAY_MS);
@@ -559,7 +560,7 @@ describe("the table's clock", () => {
     }
     return {
       start,
-      heard: messages.slice(1),
+      heard: messages,
       onTime: play(window, Date.now()),
     };
   }
@@ -596,20 +597,69 @@ describe("the table's clock", () => {
     });
   });
 
-  it("moves the deadline in a snapshot", async () => {
+  /** On time with the snapshot, from a table with the same clock. */
+  async function onTime() {
     const { messages } = await online();
-    const { steps } = play("turn", 0);
-    const [betting] = steps;
-    const at = betting?.view.deadline?.at ?? 0;
+    const { steps } = play("turn", Date.now());
+    const view = steps.at(-1)?.view;
+    return { messages, view, sentAt: Date.now() };
+  }
+
+  it("isn't moved by a message that took long", async () => {
+    const { messages, view, sentAt } = await onTime();
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_TIMEOUT_MS / 2);
+
+    latestSocket().receive({ kind: "update", view, events: [], sentAt });
+
+    expect(messages.at(-1)).toMatchObject({
+      view: { round: view?.round, deadline: view?.deadline },
+    });
+  });
+
+  it.each([-3_600_000, 3_600_000])(
+    "follows the device's clock when it's set %i ms",
+    async (jumpMs) => {
+      const { messages, view, sentAt } = await onTime();
+      vi.setSystemTime(Date.now() + jumpMs);
+
+      latestSocket().receive({ kind: "update", view, events: [], sentAt });
+
+      expect(messages.at(-1)).toMatchObject({
+        view: { deadline: { at: (view?.deadline?.at ?? 0) + jumpMs } },
+      });
+    },
+  );
+
+  it("is right after a sleep that stopped performance.now()", async () => {
+    const sleepMs = 3_600_000;
+    const { messages } = await online();
+    vi.setSystemTime(Date.now() + sleepMs);
+    const { steps } = play("turn", Date.now());
+    const view = steps.at(-1)?.view;
 
     latestSocket().receive({
-      kind: "snapshot",
-      view: betting?.view,
-      sentAt: 0,
+      kind: "update",
+      view,
+      events: [],
+      sentAt: Date.now(),
     });
 
     expect(messages.at(-1)).toMatchObject({
-      view: { deadline: { timer: "betting", at: Date.now() + at } },
+      view: { deadline: view?.deadline },
+    });
+  });
+
+  it("is measured again on each socket", async () => {
+    const { messages } = await online();
+    await waitsUntilAttempts(1);
+    latestSocket().open();
+    const { steps } = play("turn", 0);
+    const view = steps.at(-1)?.view;
+
+    latestSocket().receive({ kind: "snapshot", view, sentAt: 0 });
+
+    expect(messages.at(-1)).toMatchObject({
+      view: { deadline: { at: Date.now() + (view?.deadline?.at ?? 0) } },
     });
   });
 });
