@@ -68,8 +68,12 @@ async function entryCount(userId: string): Promise<number> {
   return count ?? 0;
 }
 
-function accepted(balanceCents: number, debtCents: number): MoneyResult {
-  return { ok: true, wallet: { balanceCents, debtCents } };
+function applied(balanceCents: number, debtCents: number): MoneyResult {
+  return { ok: true, applied: true, wallet: { balanceCents, debtCents } };
+}
+
+function alreadyApplied(balanceCents: number, debtCents: number): MoneyResult {
+  return { ok: true, applied: false, wallet: { balanceCents, debtCents } };
 }
 
 function countAccepted(results: ReadonlyArray<MoneyResult>): number {
@@ -107,7 +111,7 @@ describe("takeMarker", () => {
     const userId = await playerWith(50);
 
     expect(await takeMarker(db, userId, "a")).toEqual(
-      accepted(50 + MARKER_CENTS, MARKER_CENTS),
+      applied(50 + MARKER_CENTS, MARKER_CENTS),
     );
   });
 
@@ -143,9 +147,11 @@ describe("takeMarker", () => {
 
   test("lends once for a retried key", async () => {
     const userId = await playerWith(0);
-    const first = await takeMarker(db, userId, "a");
+    await takeMarker(db, userId, "a");
 
-    expect(await takeMarker(db, userId, "a")).toEqual(first);
+    expect(await takeMarker(db, userId, "a")).toEqual(
+      alreadyApplied(MARKER_CENTS, MARKER_CENTS),
+    );
   });
 
   test("doesn't lend again when a late retry finds the player broke", async () => {
@@ -154,7 +160,7 @@ describe("takeMarker", () => {
     await changeBalance(userId, -MARKER_CENTS);
 
     expect(await takeMarker(db, userId, "a")).toEqual(
-      accepted(0, MARKER_CENTS),
+      alreadyApplied(0, MARKER_CENTS),
     );
   });
 
@@ -177,7 +183,7 @@ describe("takeMarker", () => {
     await takeMarker(db, one, "a");
 
     expect(await takeMarker(db, two, "a")).toEqual(
-      accepted(MARKER_CENTS, MARKER_CENTS),
+      applied(MARKER_CENTS, MARKER_CENTS),
     );
   });
 });
@@ -187,15 +193,17 @@ describe("repayDebt", () => {
     const userId = await playerInDebt();
 
     expect(await repayDebt(db, userId, "a", 30_000)).toEqual(
-      accepted(MARKER_CENTS - 30_000, MARKER_CENTS - 30_000),
+      applied(MARKER_CENTS - 30_000, MARKER_CENTS - 30_000),
     );
   });
 
   test("pays once for a retried key", async () => {
     const userId = await playerInDebt();
-    const first = await repayDebt(db, userId, "a", 60_000);
+    await repayDebt(db, userId, "a", 60_000);
 
-    expect(await repayDebt(db, userId, "a", 60_000)).toEqual(first);
+    expect(await repayDebt(db, userId, "a", 60_000)).toEqual(
+      alreadyApplied(MARKER_CENTS - 60_000, MARKER_CENTS - 60_000),
+    );
   });
 
   test("refuses a key already used for another amount", async () => {
@@ -250,7 +258,7 @@ describe("declareBankruptcy", () => {
     await changeBalance(userId, 40 - MARKER_CENTS);
 
     expect(await declareBankruptcy(db, userId, TODAY)).toEqual(
-      accepted(STARTING_GRANT_CENTS, 0),
+      applied(STARTING_GRANT_CENTS, 0),
     );
   });
 
@@ -268,7 +276,17 @@ describe("declareBankruptcy", () => {
     await declareBankruptcy(db, userId, TODAY);
 
     expect(await declareBankruptcy(db, userId, TODAY)).toEqual(
-      accepted(STARTING_GRANT_CENTS, 0),
+      alreadyApplied(STARTING_GRANT_CENTS, 0),
+    );
+  });
+
+  test("says it didn't apply to a player who has won since", async () => {
+    const userId = await playerWith(0);
+    await declareBankruptcy(db, userId, TODAY);
+    await changeBalance(userId, 500);
+
+    expect(await declareBankruptcy(db, userId, TONIGHT)).toEqual(
+      alreadyApplied(STARTING_GRANT_CENTS + 500, 0),
     );
   });
 
@@ -289,7 +307,7 @@ describe("declareBankruptcy", () => {
     await changeBalance(userId, -STARTING_GRANT_CENTS);
 
     expect(await declareBankruptcy(db, userId, TOMORROW)).toEqual(
-      accepted(STARTING_GRANT_CENTS, 0),
+      applied(STARTING_GRANT_CENTS, 0),
     );
   });
 

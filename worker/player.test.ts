@@ -105,8 +105,8 @@ describe("POST /api/wallet/markers", () => {
     const first = await post("/api/wallet/markers", { key });
     const retry = await post("/api/wallet/markers", { key });
 
-    expect(await first.json()).toEqual({ wallet });
-    expect(await retry.json()).toEqual({ wallet });
+    expect(await first.json()).toEqual({ applied: true, wallet });
+    expect(await retry.json()).toEqual({ applied: false, wallet });
   });
 
   test("is a conflict while the player has money", async () => {
@@ -138,6 +138,7 @@ describe("POST /api/wallet/repayments", () => {
     });
 
     expect(await response.json()).toEqual({
+      applied: true,
       wallet: {
         balanceCents: MARKER_CENTS - 40_000,
         debtCents: MARKER_CENTS - 40_000,
@@ -176,6 +177,7 @@ test("POST /api/wallet/bankruptcies restores the grant", async () => {
   const response = await post("/api/wallet/bankruptcies");
 
   expect(await response.json()).toEqual({
+    applied: true,
     wallet: { balanceCents: STARTING_GRANT_CENTS, debtCents: 0 },
   });
 });

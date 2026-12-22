@@ -26,11 +26,17 @@ export type Refusal =
   | "alreadyBankruptToday";
 
 export type MoneyResult =
-  | { readonly ok: true; readonly wallet: Wallet }
+  | {
+      readonly ok: true;
+      /** False when an earlier request had already made this movement. */
+      readonly applied: boolean;
+      readonly wallet: Wallet;
+    }
   | { readonly ok: false; readonly reason: Refusal };
 
 type WalletKind = "marker" | "repayment" | "bankruptcy";
 type WalletRow = Wallet & { readonly isBroke: 0 | 1 };
+type Moved = MovedRow & { readonly applied: boolean };
 type MovedRow = WalletRow & {
   /** Null when no ledger entry has the movement's key. */
   readonly entryBalanceChangeCents: number | null;
@@ -81,7 +87,8 @@ export async function takeMarker(
            (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
          SELECT user_id, ?2, ?3, 'marker', ?4, ?4
          FROM wallets WHERE user_id = ?1 AND ${IS_BROKE}
-         ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING`,
+         ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING
+         RETURNING id`,
       )
       .bind(userId, NO_TABLE, key, MARKER_CENTS),
   );
@@ -109,7 +116,8 @@ export async function repayDebt(
          SELECT user_id, ?2, ?3, 'repayment', -?4, -?4
          FROM wallets
          WHERE user_id = ?1 AND balance_cents >= ?4 AND debt_cents >= ?4
-         ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING`,
+         ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING
+         RETURNING id`,
       )
       .bind(userId, NO_TABLE, key, amountCents),
   );
@@ -144,7 +152,8 @@ export async function declareBankruptcy(
            (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
          SELECT user_id, ?2, ?3, 'bankruptcy', ?4 - balance_cents, -debt_cents
          FROM wallets WHERE user_id = ?1 AND ${IS_BROKE}
-         ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING`,
+         ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING
+         RETURNING id`,
       )
       .bind(userId, NO_TABLE, day, STARTING_GRANT_CENTS),
   );
@@ -158,9 +167,10 @@ export async function declareBankruptcy(
 }
 
 /**
- * Runs one conditional ledger insert, then reads the wallet and the entry with
- * the movement's key in the same transaction. The entry is there if this call
- * or an earlier one applied, and missing if the insert's condition didn't hold.
+ * Runs one conditional ledger insert, which returns a row only if it applied,
+ * then reads the wallet and the entry with the movement's key in the same
+ * transaction. The entry is there if this call or an earlier one applied, and
+ * missing if the insert's condition didn't hold.
  */
 async function move(
   db: D1Database,
@@ -168,8 +178,8 @@ async function move(
   kind: WalletKind,
   ref: string,
   insert: D1PreparedStatement,
-): Promise<MovedRow> {
-  const [, moved] = await db.batch<MovedRow>([
+): Promise<Moved> {
+  const [inserted, moved] = await db.batch<MovedRow>([
     insert,
     db
       .prepare(
@@ -183,7 +193,10 @@ async function move(
       )
       .bind(userId, NO_TABLE, ref, kind),
   ]);
-  return onlyRow(moved);
+  return {
+    ...onlyRow(moved),
+    applied: inserted !== undefined && inserted.results.length > 0,
+  };
 }
 
 function selectWallet(db: D1Database, userId: string): D1PreparedStatement {
@@ -208,8 +221,8 @@ function walletFrom({ balanceCents, debtCents }: WalletRow): Wallet {
   return { balanceCents, debtCents };
 }
 
-function accepted(wallet: WalletRow): MoneyResult {
-  return { ok: true, wallet: walletFrom(wallet) };
+function accepted(moved: Moved): MoneyResult {
+  return { ok: true, applied: moved.applied, wallet: walletFrom(moved) };
 }
 
 function refused(reason: Refusal): MoneyResult {

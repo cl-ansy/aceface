@@ -91,7 +91,7 @@ async function postBankruptcy(
 
 function moneyResponse(result: MoneyResult): Response {
   return result.ok
-    ? Response.json({ wallet: result.wallet })
+    ? Response.json({ applied: result.applied, wallet: result.wallet })
     : errorResponse(result.reason, CONFLICT);
 }
 

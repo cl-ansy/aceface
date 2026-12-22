@@ -16,14 +16,14 @@ curl -c jar -X POST localhost:5173/api/auth/sign-in/anonymous -H 'Origin: http:/
 curl -b jar localhost:5173/api/me
 ```
 
-| Route                           | What it does                                                                               |
-| ------------------------------- | ------------------------------------------------------------------------------------------ |
-| `GET /api/me`                   | The player and their wallet, opened with the starting grant the first time                 |
-| `POST /api/wallet/markers`      | Lends a marker while the player is broke                                                   |
-| `POST /api/wallet/repayments`   | Pays `{"amountCents": n}` of the debt from the balance                                     |
-| `POST /api/wallet/bankruptcies` | While the player is broke, once a UTC day, clears the debt and restores the starting grant |
+| Route                           | What it does                                                                                                                        |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/me`                   | The player and their wallet, opened with the starting grant the first time                                                          |
+| `POST /api/wallet/markers`      | Lends a marker while the player is broke                                                                                            |
+| `POST /api/wallet/repayments`   | Pays `{"amountCents": n}` of the debt from the balance                                                                              |
+| `POST /api/wallet/bankruptcies` | While the player is broke, once a UTC day, clears the debt and restores the starting grant. `applied` says whether this request did |
 
-Markers and repayments need an `Idempotency-Key` header, a UUID made once per tap and sent again on a retry. A refusal is a 409 with `{"error": "<reason>"}`.
+Markers and repayments need an `Idempotency-Key` header, a UUID made once per tap and sent again on a retry. A wallet route answers `{"applied": true, "wallet": {...}}`. `applied` is false when nothing moved because an earlier request already did it: a retry of the same key, or a second bankruptcy that day from a player who isn't broke. Bankruptcy has no key of its own, so those two look alike, and `applied` says only that this request changed nothing. A refusal is a 409 with `{"error": "<reason>"}`, which is what a second bankruptcy gets while broke (`alreadyBankruptToday`).
 
 ## Accounts and databases
 
