@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { CardName } from "../cards.ts";
 import type { SeatNumber } from "./rules.ts";
 import type { RoundSummary } from "./state.ts";
 import {
@@ -9,6 +10,7 @@ import {
   NO_TABLE_STATS,
 } from "./stats.ts";
 import type { SeatStats } from "./stats.ts";
+import { applied, seatedTable, START_BALANCE_CENTS } from "./testing/tables.ts";
 
 type SummaryHand = RoundSummary["hands"][number];
 
@@ -152,6 +154,59 @@ describe("addSeatRound", () => {
 
     expect(seatStats(departed)).toEqual(NO_SEAT_STATS);
   });
+});
+
+/** Seat 3's 18 against a dealer ace, insured and stood on, through the reducer. */
+function insuredRound(holeCard: CardName) {
+  const dealt = applied(
+    seatedTable([SEAT], { shoeTop: ["ST", "HA", "C8", holeCard] }),
+    { type: "bet", seat: SEAT, amountCents: BET_CENTS },
+  );
+  const insured = applied(dealt.state, {
+    type: "insurance",
+    seat: SEAT,
+    take: true,
+  });
+  const steps = [insured];
+  if (insured.state.round !== null) {
+    steps.push(applied(insured.state, { type: "stand", seat: SEAT }));
+  }
+  const events = steps.flatMap((step) => step.events);
+  const closed = events.find((event) => event.type === "insuranceClosed");
+  const ended = events.find((event) => event.type === "roundEnded");
+  if (closed === undefined || ended === undefined) {
+    throw new Error("The insured round didn't play out");
+  }
+  return {
+    stats: seatStats(ended.summary),
+    stakeCents: closed.taken[0]?.amountCents ?? 0,
+    balanceCents: steps.at(-1)?.state.seats[SEAT]?.balanceCents ?? 0,
+  };
+}
+
+describe("addSeatRound on an insured round the reducer played", () => {
+  const HOLE_CARDS = [
+    ["pays", "DK"],
+    ["loses", "D6"],
+  ] as const;
+
+  it.each(HOLE_CARDS)(
+    "nets the seat's balance change when insurance %s",
+    (_, holeCard) => {
+      const { stats, balanceCents } = insuredRound(holeCard);
+
+      expect(stats.netCents).toBe(balanceCents - START_BALANCE_CENTS);
+    },
+  );
+
+  it.each(HOLE_CARDS)(
+    "wagers the bet and the insurance stake when insurance %s",
+    (_, holeCard) => {
+      const { stats, stakeCents } = insuredRound(holeCard);
+
+      expect(stats.wageredCents).toBe(BET_CENTS + stakeCents);
+    },
+  );
 });
 
 describe("addTableRound", () => {
