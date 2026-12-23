@@ -16,25 +16,22 @@ type StoppedText = {
 export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
   tableFull: {
     title: "The table is full",
-    reason:
-      "There’s no room to play or watch right now. Try again in a few minutes.",
+    reason: "Try again in a few minutes.",
     button: "Try again",
   },
   openedElsewhere: {
     title: "You’re playing in another tab",
-    reason:
-      "Gambaly is open in another tab, so this one stopped. Your seat and credits are the same in both.",
+    reason: "You can only play in one at a time.",
     button: "Play here",
   },
   signInFailed: {
     title: "We couldn’t let you in",
-    reason: "Signing you in as a guest didn’t work. Try again in a moment.",
+    reason: "Try again in a moment.",
     button: "Try again",
   },
   signedOut: {
     title: "You’re signed out",
-    reason:
-      "Sign in to play with your credits, or play as a guest with new ones.",
+    reason: "Sign in for your credits, or play as a guest with new ones.",
     button: "Sign in",
   },
 };

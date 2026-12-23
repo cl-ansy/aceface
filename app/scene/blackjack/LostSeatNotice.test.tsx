@@ -65,7 +65,7 @@ describe("LostSeatNotice", () => {
 
 describe("lostSeatText", () => {
   it("says where your credits went", () => {
-    expect(lostSeatText(BALANCE_CENTS)).toContain("back to your wallet");
+    expect(lostSeatText(BALANCE_CENTS)).toContain("back in your wallet");
   });
 
   it("mentions no credits when you had none", () => {

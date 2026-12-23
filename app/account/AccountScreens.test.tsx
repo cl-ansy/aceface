@@ -87,7 +87,7 @@ describe("a guest's account", () => {
 
   it("says that saving it clears a debt", () => {
     expect(opened({ account: GUEST, debtCents: MARKER_CENTS })).toContain(
-      "clear your debt",
+      "clears your debt",
     );
   });
 
@@ -179,7 +179,7 @@ describe("a link to reset a password", () => {
 
   it("warns a guest, who would lose their credits", () => {
     expect(opened({ account: GUEST, link: RESET_LINK })).toContain(
-      "won’t come with you",
+      "lose the credits",
     );
   });
 
@@ -233,7 +233,7 @@ describe("a link to save an account", () => {
 
   it("has no warning for the guest it saves", () => {
     expect(opened({ account: GUEST, link: SAVE_LINK })).not.toContain(
-      "won’t come with you",
+      "lose the credits",
     );
   });
 
@@ -249,6 +249,6 @@ describe("a link to save an account", () => {
       link: SAVE_LINK,
     });
 
-    expect(screen).toContain("won’t come with you");
+    expect(screen).toContain("lose the credits");
   });
 });

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  BANKRUPTCY_TEXT,
   bankruptcyOutcomeText,
-  bankruptcyText,
 } from "@/scene/blackjack/BankruptcyDialog";
 import { debtText } from "@/scene/blackjack/DebtDialog";
 import { rejectionText } from "@/scene/blackjack/rejectionText";
@@ -43,9 +43,8 @@ describe("repaymentCents", () => {
   });
 });
 
-/** You owe 1,000 credits with an empty wallet. */
+/** Your wallet is empty. */
 const OWING = {
-  debtCents: 100_000,
   repayableCents: 0,
   isSeated: false,
   isWalletKnown: true,
@@ -53,7 +52,7 @@ const OWING = {
 
 describe("debtText", () => {
   it("says to leave your seat while you're seated", () => {
-    expect(debtText({ ...OWING, isSeated: true })).toContain("leave your seat");
+    expect(debtText({ ...OWING, isSeated: true })).toContain("Leave your seat");
   });
 
   it("says when there's nothing to pay with", () => {
@@ -64,6 +63,10 @@ describe("debtText", () => {
     expect(debtText({ ...OWING, isWalletKnown: false })).toContain(
       "on their way back",
     );
+  });
+
+  it("says nothing when you can pay", () => {
+    expect(debtText({ ...OWING, repayableCents: 50_000 })).toBeNull();
   });
 });
 
@@ -79,15 +82,9 @@ describe("bankruptcyOutcomeText", () => {
   });
 });
 
-describe("bankruptcyText", () => {
-  it("says what debt it clears", () => {
-    expect(bankruptcyText(200_000)).toContain(
-      "clears the 2,000 credits you owe",
-    );
-  });
-
+describe("BANKRUPTCY_TEXT", () => {
   it("says what you start again with", () => {
-    expect(bankruptcyText(200_000)).toContain("start again with 1,000 credits");
+    expect(BANKRUPTCY_TEXT).toContain("again with 1,000 credits");
   });
 });
 

@@ -27,7 +27,7 @@ const DOUBLE_ON: Readonly<Record<TableRules["doubleOn"], string>> = {
 
 const SURRENDER: Readonly<Record<TableRules["surrender"], string>> = {
   none: "Not offered",
-  late: "Late, after the dealer checks for blackjack, for half your bet back",
+  late: "Late, for half your bet back",
 };
 
 const PENETRATION_WORDS: ReadonlyMap<number, string> = new Map([
@@ -93,7 +93,7 @@ export function rulesSummary(rules: TableRules): ReadonlyArray<RulesGroup> {
         },
         {
           label: "Peek",
-          value: "Checks for blackjack under an ace or a ten",
+          value: "Under an ace or a ten",
           fields: [],
         },
         {
@@ -159,7 +159,7 @@ export function rulesSummary(rules: TableRules): ReadonlyArray<RulesGroup> {
         },
         {
           label: "Even money",
-          value: "Offered on your blackjack against an ace",
+          value: "Your blackjack against an ace",
           fields: [],
         },
       ],

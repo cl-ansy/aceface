@@ -92,19 +92,14 @@ function StatsList() {
 function AboutText() {
   return (
     <div className="space-y-4 text-sm">
-      <p>
-        Gambaly is a 3D blackjack table right in your browser, free to play,
-        with nothing to download.
-      </p>
       <section className="space-y-1.5">
         <h3 className="text-text-muted text-xs font-semibold uppercase">
           Fair play
         </h3>
         <p>
-          The server shuffles every shoe and deals by the rules in the Rules
-          tab. No player’s device is ever sent the dealer’s hidden card or the
-          order of the shoe before the cards are turned over. Bets, balances and
-          results never affect the shuffle.
+          The server shuffles and deals. No player’s device is sent a card
+          before it’s turned over. Bets, balances and results never affect the
+          shuffle.
         </p>
       </section>
       <section className="space-y-1.5">
@@ -112,11 +107,8 @@ function AboutText() {
           How we shuffle
         </h3>
         <p>
-          A Fisher-Yates shuffle. Going from the last card to the first, each
-          card swaps places with one picked at random from those not yet placed,
-          itself included. The picks come from a cryptographic random number
-          generator, with any that would favor some cards thrown out and drawn
-          again, so every order of the shoe is equally likely.
+          A Fisher-Yates shuffle, picking with a cryptographic random number
+          generator. Every order of the shoe is equally likely.
         </p>
       </section>
     </div>

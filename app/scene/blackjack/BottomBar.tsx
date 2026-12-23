@@ -106,10 +106,10 @@ function UnseatedText({
       return "You can sit again once your last hand is over.";
     }
     if (!hasEmptySeat) {
-      return "Every seat is taken. You can watch until one opens up.";
+      return "Every seat is taken. Watch until one opens.";
     }
     return isWalletKnown
-      ? "Sit in any empty box to play. Drag the table to see them all."
+      ? "Sit in any empty box. Drag to see more."
       : "Getting your credits…";
   }
   return <p className="text-text-muted text-sm">{text()}</p>;

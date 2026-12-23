@@ -43,7 +43,7 @@ describe("MarkerOffer", () => {
 
   it("says to leave your seat for bankruptcy", () => {
     expect(offer("afterLeaving")).toContain(
-      "leave your seat to declare bankruptcy",
+      "declare bankruptcy, leave your seat",
     );
   });
 

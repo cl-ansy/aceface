@@ -47,8 +47,7 @@ export const FAILURE_TEXT: Readonly<Record<AccountFailure, string>> = {
   alreadySaved:
     "This account is already saved. Sign in with its email and password.",
   invalidEmail: "We can’t use that email. Check it and try again.",
-  badLink:
-    "This link has been used or is too old. If you’ve set your password, sign in with it. If not, ask for a new link.",
+  badLink: "This link is used or too old. Sign in, or ask for a new one.",
   guestFound:
     "You’re playing as a guest in another tab. Try again if you’re sure you want to leave those credits.",
   checkFailed:
