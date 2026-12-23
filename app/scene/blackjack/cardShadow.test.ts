@@ -14,6 +14,7 @@ import {
   NO_JITTER,
 } from "@/scene/blackjack/pose";
 import type { Pose } from "@/scene/blackjack/pose";
+import { FELT_SHADOW_LIFT } from "@/scene/common/meshes/feltShadow";
 
 const RESTING: Pose = {
   x: 1,
@@ -26,8 +27,8 @@ const RESTING: Pose = {
 // Higher than any card stands in a hand, as a dealt card glides.
 const GLIDING_RISE = 0.12;
 const SEVEN_CARDS = ["H2", "S3", "D4", "C5", "H6", "S7", "D8"] as const;
-// Just over the felt: a tenth of a millimetre.
-const FELT_TOLERANCE = 0.001;
+// Finer than the lift, 0.0008.
+const LIFT_DIGITS = 6;
 
 function shadowCentre(pose: Pose): Vector3 {
   return new Vector3().setFromMatrixPosition(
@@ -81,8 +82,11 @@ describe("cardShadowMatrix", () => {
     expect([centre.x, centre.z]).toEqual([RESTING.x, RESTING.z]);
   });
 
-  it("lays the shadow just over the felt", () => {
-    expect(shadowCentre(RESTING).y - TABLE.feltY).toBeLessThan(FELT_TOLERANCE);
+  it("lays the shadow FELT_SHADOW_LIFT over the felt", () => {
+    expect(shadowCentre(RESTING).y).toBeCloseTo(
+      TABLE.feltY + FELT_SHADOW_LIFT,
+      LIFT_DIGITS,
+    );
   });
 
   it("lays a face-down card's shadow face up", () => {

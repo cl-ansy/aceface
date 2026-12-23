@@ -38,7 +38,7 @@ export default function CardLayer({ ref }: { ref: Ref<CardInstances> }) {
   return (
     <>
       <primitive object={instances.mesh} dispose={null} />
-      <primitive object={instances.shadows} dispose={null} />
+      <primitive object={instances.shadows.mesh} dispose={null} />
     </>
   );
 }
