@@ -440,17 +440,6 @@ describe("a finished round without motion", () => {
     expect(cards()).toEqual([]);
   });
 
-  it("is cleared when it ends in a hidden tab", () => {
-    const { table, receive, hide, run, cards } = scene([YOU]);
-    hide(true);
-    receive(table.bet());
-    receive(table.act({ type: "stand" }));
-
-    run(RESULTS_HOLD_MS);
-
-    expect(cards()).toEqual([]);
-  });
-
   it("is gone when a tab the browser froze comes back", () => {
     const { timeline, hide, cards } = roundOver();
     hide(true);
@@ -477,4 +466,61 @@ describe("a finished round without motion", () => {
 
     expect(cards()).toEqual(ALL_CARDS);
   });
+});
+
+function endedWhileHidden() {
+  const played = scene([YOU]);
+  played.hide(true);
+  played.receive(played.table.bet());
+  played.receive(played.table.act({ type: "stand" }));
+  return played;
+}
+
+function loadedWhileHidden() {
+  const { table } = roundOver();
+  const played = scene([YOU]);
+  played.hide(true);
+  played.receive(table.snapshot());
+  return played;
+}
+
+describe("a round that finishes unseen", () => {
+  const UNSEEN = [
+    ["ends in a hidden tab", endedWhileHidden],
+    ["was over before a hidden tab loaded", loadedWhileHidden],
+  ] as const;
+
+  it.each(UNSEEN)("is still there on return when it %s", (_, unseen) => {
+    const { hide, run, cards } = unseen();
+    run(RESULTS_HOLD_MS + CLEARED_MS);
+
+    hide(false);
+    run(RESULTS_HOLD_MS - FRAME_MS);
+
+    expect(cards()).toEqual(ALL_CARDS);
+  });
+
+  it.each(UNSEEN)("is cleared after that when it %s", (_, unseen) => {
+    const { hide, run, cards } = unseen();
+    run(RESULTS_HOLD_MS + CLEARED_MS);
+
+    hide(false);
+    run(RESULTS_HOLD_MS + CLEARED_MS);
+
+    expect(cards()).toEqual([]);
+  });
+});
+
+it("asks for a frame when a tab comes back to a round that's due to go", () => {
+  const { table } = roundOver();
+  const onWake = vi.fn<() => void>();
+  const timeline = createTimeline({ onWake });
+  timeline.receive(table.snapshot(), performance.now());
+  timeline.advance(performance.now());
+  timeline.setInstant("hidden", true, performance.now());
+  onWake.mockClear();
+
+  timeline.setInstant("hidden", false, performance.now() + LANDED_MS);
+
+  expect(onWake).toHaveBeenCalledOnce();
 });

@@ -325,8 +325,9 @@ export function createTimeline({
   }
 
   /**
-   * Counts down to clearing a finished round, from when its results have
-   * landed. A timer wakes the scene then, so nothing renders in between.
+   * Counts down to clearing a finished round, from the first frame that shows
+   * its results, so a hidden tab doesn't use the time up. A timer wakes the
+   * scene then, so nothing renders in between.
    */
   function awaitClearing(now: number): void {
     if (
@@ -693,9 +694,6 @@ export function createTimeline({
       if (instantReasons.size > 0) {
         landAll();
       }
-      if (instantReasons.has("hidden")) {
-        awaitClearing(now);
-      }
       onWake();
     },
 
@@ -766,15 +764,12 @@ export function createTimeline({
       if (on) {
         instantReasons.add(reason);
         landAll();
-        if (reason === "hidden") {
-          awaitClearing(now);
-        }
-        onWake();
       } else {
         // A tab the browser froze ran no timers.
         clearIfDue(now);
         instantReasons.delete(reason);
       }
+      onWake();
     },
 
     isInstant: () => instantReasons.size > 0,
