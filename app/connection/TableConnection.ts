@@ -42,8 +42,12 @@ export interface TableConnection {
   sit(seat: SeatNumber): void;
   send(seat: SeatNumber, action: PlayerAction): void;
   subscribe(listener: TableListener): () => void;
-  /** Asks for a marker. A player who isn't broke gets nothing. */
-  takeMarker(): void;
+  /**
+   * Asks for a marker, only while broke. Whether it was lent, or a rejection
+   * when there's no telling. The credits come as messages: an update for a
+   * seat, and the wallet with none.
+   */
+  takeMarker(): Promise<boolean>;
   /** The player's wallet: once on subscribing, then on every change. */
   subscribeWallet(listener: WalletListener): () => void;
   /**

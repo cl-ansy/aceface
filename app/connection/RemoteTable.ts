@@ -364,12 +364,7 @@ export function createRemoteTable({
           ? { kind: "snapshot", view: latestView }
           : null,
       ),
-    takeMarker() {
-      requestMarker().catch((error: unknown) => {
-        // oxlint-disable-next-line no-console -- the player still sees they're broke, and can ask again
-        console.error(error);
-      });
-    },
+    takeMarker: requestMarker,
     subscribeWallet: (listener) =>
       subscribeTo(walletListeners, listener, () => latestWallet),
     repayDebt: requestRepayment,

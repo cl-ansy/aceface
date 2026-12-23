@@ -113,7 +113,7 @@ export function createReplayTable(replay: Replay): ReplayTable {
         listeners.delete(listener);
       };
     },
-    takeMarker: () => undefined,
+    takeMarker: () => Promise.resolve(false),
     subscribeWallet: () => () => undefined,
     repayDebt: () => Promise.resolve(false),
     declareBankruptcy: () => Promise.resolve(false),
