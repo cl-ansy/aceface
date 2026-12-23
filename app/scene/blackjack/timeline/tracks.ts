@@ -25,10 +25,18 @@ export const easeOutCubic: Easing = (progress) => 1 - (1 - progress) ** 3;
 export const easeInOutCubic: Easing = (progress) =>
   progress < 0.5 ? 4 * progress ** 3 : 1 - (-2 * progress + 2) ** 3 / 2;
 
+/** Starts and stops as easeInOutCubic does, with a gentler middle. */
+export const smoothstep: Easing = (progress) =>
+  progress * progress * (3 - 2 * progress);
+
+const linear: Easing = (progress) => progress;
+
 export type Segment = {
   readonly to: Pose;
   readonly durationMs: number;
   readonly easing: Easing;
+  /** The share of its jitter the piece has by the segment's end: all of it when left out. */
+  readonly jitterShare?: number;
 };
 
 /** A layer to show from a moment in the track, such as a card's face. */
@@ -72,6 +80,41 @@ export function lerpPose(from: Pose, to: Pose, amount: number): Pose {
     roll: lerp(from.roll, to.roll, amount),
     pitch: lerp(from.pitch, to.pitch, amount),
   };
+}
+
+/** The time between two samples of a sampled path. */
+const SAMPLE_MS = 20;
+
+/**
+ * A path whose parts each keep their own time, such as a turn that ends
+ * while a slide speeds up, as short straight segments. A segment has one
+ * easing for its whole pose, so a path of a few would stop between them.
+ */
+export function sampledSegments(
+  durationMs: number,
+  sampleAt: (progress: number) => Pick<Segment, "to" | "jitterShare">,
+): ReadonlyArray<Segment> {
+  const samples = Math.ceil(durationMs / SAMPLE_MS);
+  return Array.from({ length: samples }, (_, index) => ({
+    ...sampleAt((index + 1) / samples),
+    durationMs: durationMs / samples,
+    easing: linear,
+  }));
+}
+
+/** How much of its jitter a piece shows at a moment of its track. */
+export function sampleJitterShare(track: Track, now: number): number {
+  let segmentStart = track.start;
+  let from = 1;
+  for (const { durationMs, easing, jitterShare = 1 } of track.segments) {
+    if (now < segmentStart + durationMs) {
+      const progress = Math.max(0, now - segmentStart) / durationMs;
+      return lerp(from, jitterShare, easing(progress));
+    }
+    segmentStart += durationMs;
+    from = jitterShare;
+  }
+  return from;
 }
 
 /** The track's pose at a moment: its start before it begins, its end after it lands. */

@@ -505,6 +505,14 @@ export function clearanceOver(below: DrawnCard, above: DrawnCard): number {
   return Math.min(...clearances);
 }
 
+/**
+ * How far apart two cards are, whichever lies on the other: below zero where
+ * they'd pass through each other. For tests.
+ */
+export function clearanceBetween(a: DrawnCard, b: DrawnCard): number {
+  return Math.max(clearanceOver(a, b), clearanceOver(b, a));
+}
+
 /** Fine enough across a card that no corner of the peeker fits between two points. */
 const FINE_GRID = Array.from({ length: 33 }, (_, step) => step / 16 - 1);
 

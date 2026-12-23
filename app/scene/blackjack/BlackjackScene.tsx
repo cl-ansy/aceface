@@ -6,7 +6,6 @@ import { statsAtom } from "@/scene/dev/statsAtom";
 import Stools from "@/scene/common/meshes/Stools";
 import TableMesh from "@/scene/common/meshes/TableMesh";
 import BlackjackGameManager from "@/scene/blackjack/BlackjackGameManager";
-import Peeker from "@/scene/blackjack/Peeker";
 import RackFloat from "@/scene/blackjack/RackFloat";
 
 const Stats = lazy(loadStats);
@@ -18,7 +17,6 @@ export default function BlackjackScene() {
       <TableMesh />
       <Stools />
       <RackFloat />
-      <Peeker />
       <BlackjackGameManager />
       {/* Its own boundary, so loading the chunk mid-round doesn't put the table's loading bar back. */}
       {statsOn ? (

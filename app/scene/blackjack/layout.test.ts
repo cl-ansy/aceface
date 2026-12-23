@@ -35,6 +35,7 @@ import {
   cardRests,
   chipLayout,
   DEALER_FAN_X,
+  FACE_DOWN_BOW,
   handAnchors,
   rackFloat,
   seatHomeAzimuth,
@@ -43,6 +44,7 @@ import {
   trayPose,
 } from "@/scene/blackjack/layout";
 import {
+  FACE_UP_ROLL,
   isFaceDown,
   JITTER_OFFSET,
   JITTER_YAW,
@@ -362,8 +364,27 @@ describe("cardLayout", () => {
     const hole = cardLayout(viewWith({})).get("dealer:1");
 
     expect(
-      (hole?.pose.y ?? 0) - (CARD_THICKNESS + CARD_BOW) / 2,
+      (hole?.pose.y ?? 0) - (CARD_THICKNESS + FACE_DOWN_BOW * CARD_BOW) / 2,
     ).toBeGreaterThan(TABLE.feltY);
+  });
+
+  it("leans the upcard on the face-down hole card, its free edge down", () => {
+    const cards = cardLayout(viewWith({}));
+    const upcard = cards.get("dealer:0")?.pose;
+    const hole = cards.get("dealer:1")?.pose;
+
+    expect([
+      (upcard?.y ?? 0) > (hole?.y ?? 0),
+      (upcard?.roll ?? 0) > FACE_UP_ROLL,
+    ]).toEqual([true, true]);
+  });
+
+  it("lays the revealed hole card on the upcard", () => {
+    const cards = cardLayout(viewWith({ dealer: ["S9", "C7"] }));
+
+    expect(cards.get("dealer:1")?.pose.y).toBeGreaterThan(
+      cards.get("dealer:0")?.pose.y ?? Infinity,
+    );
   });
 
   it("gives a hand the same keys and places in the last round", () => {

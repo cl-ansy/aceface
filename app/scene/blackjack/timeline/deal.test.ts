@@ -5,6 +5,7 @@ import type { Hand } from "@aceface/engine/blackjack";
 import type { TableMessage } from "@/connection/TableConnection";
 import type { CardKey } from "@/scene/blackjack/layout";
 import {
+  clearanceBetween,
   clearanceOver,
   messageTable,
 } from "@/scene/blackjack/timeline/testing";
@@ -119,8 +120,12 @@ describe("a dealt card", () => {
   });
 
   it("never passes the hole card through the upcard", () => {
-    expect(lowestOverEarlierCards(frames, DEALER_CARDS)).toBeGreaterThanOrEqual(
-      -TOUCHING,
-    );
+    const clearances = frames.flatMap((frame) => {
+      const upcard = frame.get("dealer:0");
+      const hole = frame.get("dealer:1");
+      return upcard && hole ? [clearanceBetween(upcard, hole)] : [];
+    });
+
+    expect(Math.min(...clearances)).toBeGreaterThanOrEqual(-TOUCHING);
   });
 });

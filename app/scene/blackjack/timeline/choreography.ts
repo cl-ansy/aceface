@@ -27,7 +27,9 @@ import type {
 } from "@/scene/blackjack/layout";
 import {
   besidePose,
+  CARD_REST_Y,
   chipSeat,
+  DEALER_FAN_X,
   dealerCardKey,
   DISCARD_POSE,
   FACE_DOWN_REST_Y,
@@ -45,6 +47,7 @@ import { nextPurses } from "@/scene/blackjack/purse";
 import type { Purse, PurseFlow } from "@/scene/blackjack/purse";
 import {
   FACE_DOWN_ROLL,
+  FACE_UP_ROLL,
   isFaceDown,
   LEVEL_PITCH,
 } from "@/scene/blackjack/pose";
@@ -62,6 +65,8 @@ import {
   easeOutQuadStart,
   easeOutQuadTime,
   lerpPose,
+  sampledSegments,
+  smoothstep,
   trackDuration,
 } from "@/scene/blackjack/timeline/tracks";
 import {
@@ -69,19 +74,24 @@ import {
   COLLECT_MS,
   COLLECT_STAGGER_MS,
   DEAL_DRAW_MS,
+  DEAL_MS,
   DEAL_PULL_MS,
   DEAL_RISE_MS,
   DEAL_SETTLE_MS,
   DEAL_TURN_MS,
-  FLIP_LIFT_MS,
   FLIP_MS,
-  FLIP_SETTLE_MS,
   PAYOUT_HOLD_MS,
   PEEK_HOLD_MS,
   PEEK_SLIDE_MS,
+  REVEAL_PULL_MS,
   SLIDE_MS,
 } from "@/scene/blackjack/timeline/timing";
-import { CARD_WIDTH } from "@/scene/common/meshes/cards";
+import {
+  CARD_LENGTH,
+  CARD_THICKNESS,
+  CARD_WIDTH,
+} from "@/scene/common/meshes/cards";
+import { PEEKER_STOP } from "@/scene/common/meshes/peeker";
 
 /**
  * How far out of the shoe's mouth a dealt card has lain down: far enough to
@@ -133,13 +143,27 @@ const DEAL_PULL_LEVEL_MS =
   DEAL_PULL_MS * easeOutQuadTime(DEAL_PULL_LEVEL_SHARE);
 /**
  * Edge-on, a turning card reaches half its width below its centre, so it
- * rises a little more than that to clear the felt and the upcard it overlaps.
+ * rises a little more than that to clear the felt and the cards it lands on.
  */
 const FLIP_LIFT = CARD_WIDTH / 2 + 0.05;
-/** The hole card rises this little as it levels off the upcard it leans on, to slide over that card's bowed top. */
-const PEEK_RISE = 0.025;
-/** A card dealt face down passes this far over its slot, clear of the cards under it. */
-const DEAL_HOVER = 0.05;
+/** The hole card rises further, since it turns over as it comes back over the upcard. */
+const REVEAL_LIFT = CARD_WIDTH / 2 + 0.12;
+/** The share of its turn over which the hole card comes back over its slot, before it's down on the upcard. */
+const FLIP_BACK_SHARE = 0.8;
+/** How far right of its slot the hole card lies clear of the upcard, on its way under it and out again. */
+const HOLE_PULL_X = 0.45;
+/** Turned sideways, an index corner of a card leads as it slides left. */
+const PEEK_YAW = Math.PI / 2;
+const UPCARD_X = TABLE.dealerRow.x - DEALER_FAN_X / 2;
+const PEEK_X = TABLE.peeker.x + PEEKER_STOP.x + CARD_LENGTH / 2;
+const PEEK_Z = TABLE.peeker.z + PEEKER_STOP.z + CARD_WIDTH / 2;
+/** Between the two cards squared up, on top of the gap each keeps from what it rests on. */
+const SQUARED_GAP = 0.002;
+/** The upcard's centre while it lies square on the hole card. */
+const SQUARED_UPCARD_Y =
+  FACE_DOWN_REST_Y + (CARD_REST_Y - TABLE.feltY) + CARD_THICKNESS + SQUARED_GAP;
+/** The share of the peek's way in the cards turn over, and the share they slide over at its end: past half, so the two overlap. */
+const PEEK_TURN_SHARE = 0.66;
 /**
  * The share of the way to its slot a dealt card covers as it rises, before
  * it turns: the rise's share of the two's time, so it travels as fast at the
@@ -147,6 +171,7 @@ const DEAL_HOVER = 0.05;
  */
 const DEAL_RISE_SHARE = DEAL_RISE_MS / (DEAL_RISE_MS + DEAL_TURN_MS);
 const HOLE_CARD = dealerCardKey(HOLE_CARD_INDEX);
+const UPCARD = dealerCardKey(0);
 /** Two poses this close, in metres, stand on the same spot: they differ only by rounding. */
 const SAME_SPOT = 1e-6;
 /** A chip going into the rack or out of it passes this high, over the rack's rim. */
@@ -218,14 +243,13 @@ export type Choreography = {
  * rises at once as it sets off for its slot, speeding up, and turns face up
  * as it travels the rest of the way, slowing down, so it never stops
  * between, then drops onto its slot from straight above, so it never passes
- * through the cards it lands on. A card dealt face down travels lower and
- * stays so.
+ * through the cards it lands on. The hole card stays face down on the felt,
+ * stops beside the upcard and slides under it.
  */
 function dealPath(target: Pose): Path {
-  const over = {
-    ...target,
-    y: target.y + (isFaceDown(target) ? DEAL_HOVER : FLIP_LIFT),
-  };
+  const over = isFaceDown(target)
+    ? { ...target, x: target.x + HOLE_PULL_X }
+    : { ...target, y: target.y + FLIP_LIFT };
   const setOff = {
     ...lerpPose(PULLED_POSE, over, DEAL_RISE_SHARE),
     y: over.y,
@@ -249,52 +273,71 @@ function dealPath(target: Pose): Path {
   ];
 }
 
-type TurnTiming = {
-  readonly liftMs: number;
-  readonly turnMs: number;
-  readonly settleMs: number;
-};
-
-const FLIP_TIMING: TurnTiming = {
-  liftMs: FLIP_LIFT_MS,
-  turnMs: FLIP_MS,
-  settleMs: FLIP_SETTLE_MS,
-};
-
-/** Rises clear of the felt and the cards under it, turns there, then settles. */
-function turnOverSegments(
-  from: Pose,
-  target: Pose,
-  timing: TurnTiming,
-): ReadonlyArray<Segment> {
-  const lifted = { ...from, y: from.y + FLIP_LIFT };
-  return [
-    { to: lifted, durationMs: timing.liftMs, easing: easeOutCubic },
-    {
-      to: { ...lifted, roll: target.roll },
-      durationMs: timing.turnMs,
-      easing: easeInOutCubic,
-    },
-    { to: target, durationMs: timing.settleMs, easing: easeInOutCubic },
-  ];
+/** How far along the part of a move between `start` and `end` of it is. */
+function partProgress(progress: number, start: number, end: number): number {
+  return smoothstep(
+    Math.min(Math.max((progress - start) / (end - start), 0), 1),
+  );
 }
 
-function flipPath(target: Pose): Path {
-  return (from) => turnOverSegments(from, target, FLIP_TIMING);
+/**
+ * The hole card slides out from under the upcard, then turns over as it
+ * comes back, landing on it. Its height follows its turn, so it's never held
+ * in the air.
+ */
+function revealPath(target: Pose): Path {
+  return (from) => {
+    const out = { ...from, x: from.x + HOLE_PULL_X };
+    return [
+      { to: out, durationMs: REVEAL_PULL_MS, easing: easeOutQuad },
+      ...sampledSegments(FLIP_MS, (progress) => {
+        const turn = smoothstep(progress);
+        const level = lerpPose(out, target, turn);
+        const back = partProgress(progress, 0, FLIP_BACK_SHARE);
+        return {
+          to: {
+            ...level,
+            x: out.x + (target.x - out.x) * back,
+            y: level.y + REVEAL_LIFT * Math.sin(Math.PI * turn),
+          },
+        };
+      }),
+    ];
+  };
 }
 
-/** Slides level over the upcard until its corner is over the peeker's lens, holds, then slides home. */
+/**
+ * The upcard and the hole card square up as they turn sideways and slide
+ * under the peeker's hood as one, wait, and go back the way they came. The
+ * slide starts before the turn ends, so they never stop between, and the turn
+ * ends before they reach the hood.
+ */
 function peekPath(from: Pose): ReadonlyArray<Segment> {
-  const overPeeker = {
+  const isHole = isFaceDown(from);
+  const turned = {
     ...from,
-    x: TABLE.peeker.x + CARD_WIDTH / 2,
-    y: from.y + PEEK_RISE,
-    roll: FACE_DOWN_ROLL,
+    x: UPCARD_X,
+    y: isHole ? FACE_DOWN_REST_Y : SQUARED_UPCARD_Y,
+    yaw: PEEK_YAW,
+    roll: isHole ? FACE_DOWN_ROLL : FACE_UP_ROLL,
+  };
+  const wayIn = (progress: number) => {
+    const turn = partProgress(progress, 0, PEEK_TURN_SHARE);
+    const slide = partProgress(progress, 1 - PEEK_TURN_SHARE, 1);
+    const pose = lerpPose(from, turned, turn);
+    return {
+      to: {
+        ...pose,
+        x: pose.x + (PEEK_X - turned.x) * slide,
+        z: pose.z + (PEEK_Z - turned.z) * slide,
+      },
+      jitterShare: 1 - turn,
+    };
   };
   return [
-    { to: overPeeker, durationMs: PEEK_SLIDE_MS, easing: easeInOutCubic },
-    { to: overPeeker, durationMs: PEEK_HOLD_MS, easing: easeInOutCubic },
-    { to: from, durationMs: PEEK_SLIDE_MS, easing: easeInOutCubic },
+    ...sampledSegments(PEEK_SLIDE_MS, wayIn),
+    { ...wayIn(1), durationMs: PEEK_HOLD_MS, easing: smoothstep },
+    ...sampledSegments(PEEK_SLIDE_MS, (progress) => wayIn(1 - progress)),
   ];
 }
 
@@ -421,9 +464,12 @@ function flipMove(key: PieceKey, to: PieceTarget): Move {
     kind: "move",
     piece: "card",
     delayMs: 0,
-    path: flipPath(to.pose),
+    path: revealPath(to.pose),
     layer: to.layer,
-    layerChange: { layer: to.layer, atMs: FLIP_LIFT_MS + FLIP_MS / 2 },
+    layerChange: {
+      layer: to.layer,
+      atMs: REVEAL_PULL_MS + FLIP_MS / 2,
+    },
   };
 }
 
@@ -1195,8 +1241,26 @@ export function choreograph(
       );
     } else if (event.type === "holeCardRevealed" && key === HOLE_CARD) {
       moves.push(flipMove(key, target));
-    } else if (event.type === "dealerPeeked" && key === HOLE_CARD) {
+    } else if (
+      event.type === "dealerPeeked" &&
+      (key === HOLE_CARD || key === UPCARD)
+    ) {
       moves.push(peekMove(key, target));
+    } else if (
+      event.type === "cardDealt" &&
+      key === UPCARD &&
+      !isSameTarget(resting, target)
+    ) {
+      // It lifts for the hole card as that reaches it.
+      moves.push({
+        ...slideMove(key, resting, target),
+        delayMs: DEAL_MS - DEAL_SETTLE_MS - SLIDE_MS,
+      });
+    } else if (event.type === "holeCardRevealed" && key === UPCARD) {
+      moves.push({
+        ...slideMove(key, resting, target),
+        delayMs: REVEAL_PULL_MS,
+      });
     } else if (!isSameTarget(resting, target)) {
       moves.push(slideMove(key, resting, target));
     }

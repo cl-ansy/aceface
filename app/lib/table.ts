@@ -118,7 +118,7 @@ export const TABLE: TableMeasures = {
     playerEndFloorY: 9.06,
   },
   dealerRow: { x: 0, z: -1.09 },
-  peeker: { x: -0.9, z: -1.565 },
+  peeker: { x: -1.155, z: -1.6 },
   shoeMouth: { x: 4.6, z: -2.3 },
   discardSpot: { x: -6.2, z: -5 },
   insuranceLocalZ: -1.25,

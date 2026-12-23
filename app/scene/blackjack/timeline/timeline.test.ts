@@ -4,8 +4,13 @@ import { publicView } from "@aceface/engine/blackjack";
 import type { Hand } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
-import { cardLayout, DISCARD_POSE, SHOE_POSE } from "@/scene/blackjack/layout";
-import { NO_JITTER } from "@/scene/blackjack/pose";
+import {
+  CARD_REST_Y,
+  cardLayout,
+  DISCARD_POSE,
+  SHOE_POSE,
+} from "@/scene/blackjack/layout";
+import { FACE_UP_ROLL, NO_JITTER } from "@/scene/blackjack/pose";
 import {
   DRAWN_POSE,
   PULLED_POSE,
@@ -128,7 +133,13 @@ describe("createTimeline", () => {
 
     timeline.receive(bet, 0);
 
-    // The dealer's upcard is the second card out.
+    // The dealer's upcard is the second card out, and lies flat until the
+    // hole card slides under it.
+    const landed = {
+      ...targetOf(bet, "dealer:0"),
+      y: CARD_REST_Y,
+      roll: FACE_UP_ROLL,
+    };
     expect([
       poseAt(
         timeline,
@@ -136,10 +147,7 @@ describe("createTimeline", () => {
         DEAL_START_MS + DEAL_STAGGER_MS + DEAL_MS - 1,
       ),
       poseAt(timeline, "dealer:0", DEAL_START_MS + DEAL_STAGGER_MS + DEAL_MS),
-    ]).toEqual([
-      expect.not.objectContaining(targetOf(bet, "dealer:0")),
-      targetOf(bet, "dealer:0"),
-    ]);
+    ]).toEqual([expect.not.objectContaining({ y: CARD_REST_Y }), landed]);
   });
 
   it("lands the first card before the second", () => {
