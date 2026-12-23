@@ -138,8 +138,12 @@ function walletOf(userId: string): Promise<PlayerWallet> {
   return openWallet(db, userId);
 }
 
-function wallet(balanceCents: number, debtCents = 0): PlayerWallet {
-  return { balanceCents, debtCents, isBankruptToday: false };
+function wallet(
+  balanceCents: number,
+  debtCents = 0,
+  tableId: string | null = null,
+): PlayerWallet {
+  return { balanceCents, debtCents, isBankruptToday: false, tableId };
 }
 
 async function join(cookie: string): Promise<TablePlayer> {
@@ -249,7 +253,7 @@ describe("saving an account from a seat", () => {
 
     const player = await join(await save(guest));
 
-    expect(await player.nextWallet()).toEqual(wallet(0));
+    expect(await player.nextWallet()).toEqual(wallet(0, 0, "main"));
   });
 
   test.each([
@@ -286,7 +290,7 @@ describe("saving an account from a seat", () => {
     const midRound = await walletOf(guest.id);
     five.act(5, { type: "stand" });
     const settled = await player.nextWallet();
-    expect(midRound).toEqual(wallet(0));
+    expect(midRound).toEqual(wallet(0, 0, "main"));
     expect(settled).toEqual(wallet(SAVED_BALANCE_CENTS));
   });
 });
@@ -306,7 +310,7 @@ describe("a saved player's sitting that ends in D1", () => {
 
     await sendEntries(db, [payoutEntry(sitting, "earlyCashOut", LOW_CENTS)]);
 
-    expect(await walletOf(userId)).toEqual(wallet(LOW_CENTS));
+    expect(await walletOf(userId)).toEqual(wallet(LOW_CENTS, 0, "main"));
   });
 
   test("is topped up once for a cash-out that lands twice", async () => {
