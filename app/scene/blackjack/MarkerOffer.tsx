@@ -23,7 +23,7 @@ export function MarkerOffer({
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
       <p className="text-text-muted min-w-0 flex-1 text-sm">
-        You’re under the minimum bet. A marker is a loan.
+        You’re under the minimum bet. Take a marker for a loan.
         {bankruptcy === "afterLeaving" &&
           " To declare bankruptcy, leave your seat."}
       </p>
