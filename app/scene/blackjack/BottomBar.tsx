@@ -175,12 +175,12 @@ export function BottomBar() {
     ((buildsBet && placingBet && !isSittingOut) ||
       offer !== null ||
       offered.includes("stand"));
-  // The action buttons fill the panel, with no padding round them.
+  // Bet and the action buttons reach the panel's edges, with no padding round
+  // them.
   const isFlush =
     stopped === null &&
     you !== null &&
     !isBroke &&
-    !buildsBet &&
     !(isBetting && betCents !== null);
   const slide = (top: ChipDenomination) =>
     seat !== null && setWindow({ seat, top });

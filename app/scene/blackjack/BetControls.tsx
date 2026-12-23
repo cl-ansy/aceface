@@ -9,7 +9,7 @@ import type { ChipDenomination } from "@/lib/chips";
 import { Button } from "@/components/ui/Button";
 import { formatAmount } from "@/lib/currency";
 import { cn } from "@/lib/utils";
-import { KeyHint } from "@/scene/blackjack/actions/ActionButtons";
+import { FLUSH_BUTTON, KeyHint } from "@/scene/blackjack/actions/ActionButtons";
 import {
   canAddChip,
   chipCount,
@@ -37,6 +37,9 @@ import { phoneViewportAtom } from "@/state/phoneViewport";
 // the bar has from sm, and in its 720 px from lg.
 const CHIP_BUTTON =
   "relative size-10 shrink-0 rounded-full text-sm pointer-coarse:min-h-0 min-[23rem]:size-11 sm:size-12 sm:text-base lg:size-14";
+// Keeps the chips off the safe area, level with the label of a flush Bet.
+const CHIPS_FOOT =
+  "pb-[calc(var(--bar-foot)-0.5rem)] sm:pb-[calc(var(--bar-foot)-0.625rem)]";
 const CLEAR_BUTTON = "size-12 shrink-0 rounded-full lg:size-14";
 
 /** How many chips are in the bet, on the corner of the button they're behind. */
@@ -145,10 +148,13 @@ function ChipScroller({
       ref={rowRef}
       // Padded so the chips' badges aren't cut off, and so the fade at each
       // end falls on nothing once the row is scrolled all the way.
-      className="-my-2 -ml-2 flex min-w-0 flex-1 [scrollbar-width:none]
-        items-center gap-1.5 overflow-x-auto overscroll-x-contain
+      className={cn(
+        `flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1.5
+        overflow-x-auto overscroll-x-contain
         mask-[linear-gradient(to_right,transparent,#000_0.75rem,#000_calc(100%-0.75rem),transparent)]
-        px-2 py-2"
+        px-2`,
+        CHIPS_FOOT,
+      )}
       onScroll={(event) => {
         const shown = shownTop(event.currentTarget);
         if (shown !== null && shown !== top) {
@@ -250,13 +256,18 @@ export function BetControls({
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex">
       {isPhone ? (
         <ChipScroller rules={rules} chipRow={chipRow} onSlide={onSlide}>
           {allowedValues(rules).toReversed().map(chipButton)}
         </ChipScroller>
       ) : (
-        <div className="flex shrink-0 items-center gap-1.5 lg:gap-2">
+        <div
+          className={cn(
+            "flex shrink-0 items-center gap-1.5 px-3 lg:gap-2",
+            CHIPS_FOOT,
+          )}
+        >
           <ChipArrow
             way="smaller"
             chips={chips}
@@ -270,24 +281,25 @@ export function BetControls({
             chipRow={chipRow}
             onSlide={onSlide}
           />
+          <Button
+            variant="neutral"
+            size="icon"
+            aria-label="Clear"
+            className={CLEAR_BUTTON}
+            disabled={chips.length === 0}
+            onClick={() => onChips([])}
+          >
+            <LuX className="size-5" />
+          </Button>
         </div>
       )}
-      {!isPhone && (
-        <Button
-          variant="neutral"
-          size="icon"
-          aria-label="Clear"
-          className={CLEAR_BUTTON}
-          disabled={chips.length === 0}
-          onClick={() => onChips([])}
-        >
-          <LuX className="size-5" />
-        </Button>
-      )}
       <Button
-        className="h-12 min-w-0 px-1 py-0 text-sm leading-5 whitespace-normal
-          max-sm:w-[30%] max-sm:shrink-0 min-[23rem]:text-base
-          max-sm:min-[23rem]:w-[36%] sm:h-14 sm:flex-1 sm:px-4"
+        className={cn(
+          FLUSH_BUTTON,
+          `min-w-0 text-sm leading-5 whitespace-normal max-sm:w-[30%]
+          max-sm:shrink-0 min-[23rem]:text-base max-sm:min-[23rem]:w-[36%]
+          sm:flex-1`,
+        )}
         aria-keyshortcuts={BET_KEY}
         disabled={bet === null}
         onClick={() =>
