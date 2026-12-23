@@ -59,7 +59,12 @@ function opened({
   const store = createStore();
   store.set(accountAtom, account);
   store.set(accountLinkAtom, link);
-  store.set(walletAtom, { balanceCents: 0, debtCents, isBankruptToday: false });
+  store.set(walletAtom, {
+    balanceCents: 0,
+    debtCents,
+    isBankruptToday: false,
+    tableId: null,
+  });
   if (isLinkSent) {
     store.set(sentLinkAtom, { purpose: "save", email: EMAIL });
   }

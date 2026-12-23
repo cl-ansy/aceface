@@ -56,6 +56,7 @@ const EMPTY_WALLET: Wallet = {
   balanceCents: 0,
   debtCents: 0,
   isBankruptToday: false,
+  tableId: null,
 };
 
 let document: FakeDocument;

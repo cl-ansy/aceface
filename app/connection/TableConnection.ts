@@ -16,6 +16,8 @@ export type Wallet = {
   readonly debtCents: number;
   /** Bankruptcy works once per UTC day. */
   readonly isBankruptToday: boolean;
+  /** The table that has the player's money, or null when none does. */
+  readonly tableId: string | null;
 };
 
 export type WalletListener = (wallet: Wallet) => void;

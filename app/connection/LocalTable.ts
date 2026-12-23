@@ -27,6 +27,7 @@ import type {
   Wallet,
   WalletListener,
 } from "@/connection/TableConnection";
+import { MAIN_TABLE } from "@/connection/tablePath";
 
 /** Where the player starts. */
 export const LOCAL_SEAT: SeatNumber = 3;
@@ -61,7 +62,7 @@ export function createLocalTable({
   shuffle = cryptoShuffle,
 }: LocalTableOptions = {}): TableConnection {
   let state = openTable(createTableRules(rules), now(), shuffle);
-  let wallet: Omit<Wallet, "isBankruptToday"> = {
+  let wallet: Omit<Wallet, "isBankruptToday" | "tableId"> = {
     balanceCents: STARTING_BALANCE_CENTS,
     debtCents: 0,
   };
@@ -87,7 +88,11 @@ export function createLocalTable({
   }
 
   function reportedWallet(): Wallet {
-    return { ...wallet, isBankruptToday: bankruptOn === today() };
+    return {
+      ...wallet,
+      isBankruptToday: bankruptOn === today(),
+      tableId: heldSeats().length > 0 ? MAIN_TABLE : null,
+    };
   }
 
   function setWallet(next: typeof wallet): void {

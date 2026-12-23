@@ -784,6 +784,7 @@ describe("createLocalTable", () => {
         balanceCents: MARKER_CENTS,
         debtCents: MARKER_CENTS,
         isBankruptToday: false,
+        tableId: null,
       });
     });
 
@@ -797,6 +798,7 @@ describe("createLocalTable", () => {
         balanceCents: STARTING_BALANCE_CENTS,
         debtCents: 0,
         isBankruptToday: false,
+        tableId: null,
       });
     });
 
@@ -872,6 +874,7 @@ describe("createLocalTable", () => {
         balanceCents: STARTING_BALANCE_CENTS,
         debtCents: 0,
         isBankruptToday: true,
+        tableId: null,
       });
     });
 

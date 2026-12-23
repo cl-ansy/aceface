@@ -34,6 +34,12 @@ import {
   canBetAtom,
   canSendAtom,
   canTakeMarkerAtom,
+  tableSwitchAtom,
+  switchTableAtom,
+  moneyElsewhereAtom,
+  isHandInTheWayAtom,
+  canSwitchTableAtom,
+  currentTableAtom,
   countdownAtom,
   debtCentsAtom,
   debtDialogAtom,
@@ -214,13 +220,18 @@ function sharedTable({
     snapshot: () => broadcast({ kind: "snapshot", view: view() }),
     report(
       balance: number,
-      { debtCents = 0, isBankruptToday = false }: Partial<Wallet> = {},
+      {
+        debtCents = 0,
+        isBankruptToday = false,
+        tableId = null,
+      }: Partial<Wallet> = {},
     ) {
       for (const listener of walletListeners) {
         listener({
           balanceCents: balance,
           debtCents,
           isBankruptToday,
+          tableId,
         });
       }
     },
@@ -2475,5 +2486,227 @@ describe("the dealer's peek", () => {
       store.get(leftSeatAtom),
       store.get(balanceCentsAtom),
     ]).toEqual([null, null, BALANCE_CENTS - BET_CENTS]);
+  });
+});
+
+const OTHER_TABLE = "ABC234";
+
+describe("going to another table", () => {
+  const assign = vi.fn<(url: string) => void>();
+
+  beforeEach(() => {
+    assign.mockReset();
+    vi.stubGlobal("location", { assign });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** You're seated with no bet out, and you've asked to go. */
+  function leaving() {
+    const table = sharedTable({ seats: [YOU, 5] });
+    table.store.set(switchTableAtom, OTHER_TABLE);
+    return table;
+  }
+
+  it("goes at once with no seat to leave", () => {
+    const { store } = sharedTable({ seats: [1], you: null });
+
+    store.set(switchTableAtom, OTHER_TABLE);
+
+    expect(assign).toHaveBeenCalledWith("/t/ABC234");
+  });
+
+  it("goes to main at the root", () => {
+    const { store } = sharedTable({ seats: [1], you: null });
+
+    store.set(switchTableAtom, "main");
+
+    expect(assign).toHaveBeenCalledWith("/");
+  });
+
+  it("leaves your seat first", () => {
+    const { connection } = leaving();
+
+    expect(connection.send).toHaveBeenCalledWith(YOU, { type: "leave" });
+  });
+
+  it("waits for your wallet once your seat is left", () => {
+    const { play, wait } = leaving();
+
+    play({ type: "leave", seat: YOU });
+    wait(LANDED_MS);
+
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("goes once your wallet has your credits back", () => {
+    const { play, wait, report } = leaving();
+    play({ type: "leave", seat: YOU });
+
+    report(BALANCE_CENTS);
+    wait(LANDED_MS);
+
+    expect(assign.mock.calls).toEqual([["/t/ABC234"]]);
+  });
+
+  it("doesn't go for a wallet that comes while you're still seated", () => {
+    const { report } = leaving();
+
+    report(0);
+
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("waits for a seat you had already left", () => {
+    const { store, play, wait, report } = sharedTable({ seats: [YOU, 5] });
+    play({ type: "leave", seat: YOU });
+    wait(LANDED_MS);
+    store.set(switchTableAtom, OTHER_TABLE);
+    const goneBefore = assign.mock.calls.length;
+
+    report(BALANCE_CENTS);
+
+    expect([goneBefore, assign.mock.calls.length]).toEqual([0, 1]);
+  });
+
+  it("asks to leave only once", () => {
+    const { store, connection } = leaving();
+
+    store.set(switchTableAtom, OTHER_TABLE);
+
+    expect(connection.send).toHaveBeenCalledOnce();
+  });
+
+  it("is refused with a bet out", () => {
+    const { store, connection, play, wait } = sharedTable({ seats: [YOU, 5] });
+    play(bet(YOU));
+    wait(LANDED_MS);
+
+    store.set(switchTableAtom, OTHER_TABLE);
+
+    expect(connection.send).not.toHaveBeenCalled();
+  });
+
+  it("says a hand is in the way while you have a bet out", () => {
+    const { store, play } = sharedTable({ seats: [YOU, 5] });
+
+    play(bet(YOU));
+
+    expect(store.get(isHandInTheWayAtom)).toBe(true);
+  });
+
+  it("can be tried again after the table refuses the leave", () => {
+    const { store, refuse } = leaving();
+
+    refuse("tableBusy");
+
+    expect([
+      store.get(tableSwitchAtom)?.status,
+      store.get(canSwitchTableAtom),
+    ]).toEqual(["failed", true]);
+  });
+
+  it("can be tried again when the leave gets no answer", () => {
+    const { store, wait } = leaving();
+
+    wait(ANSWER_TIMEOUT_MS);
+
+    expect([
+      store.get(tableSwitchAtom)?.status,
+      store.get(canSwitchTableAtom),
+    ]).toEqual(["failed", true]);
+  });
+
+  it("can be tried again once a link that dropped is back", () => {
+    const { store, status, snapshot } = leaving();
+    status("reconnecting");
+
+    snapshot();
+    status("online");
+
+    expect([
+      store.get(tableSwitchAtom)?.status,
+      store.get(canSwitchTableAtom),
+    ]).toEqual(["failed", true]);
+  });
+
+  it("doesn't go by itself after a drop", () => {
+    const { status, playUnheard, snapshot, report, wait } = leaving();
+    status("reconnecting");
+    playUnheard({ type: "leave", seat: YOU });
+    snapshot();
+    status("online");
+
+    report(BALANCE_CENTS);
+    wait(LANDED_MS);
+
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("can't start while the link is down and you're seated", () => {
+    const { store, status } = sharedTable({ seats: [YOU, 5] });
+
+    status("reconnecting");
+
+    expect(store.get(canSwitchTableAtom)).toBe(false);
+  });
+
+  it("goes at once from a page that has stopped", () => {
+    const { store, status } = sharedTable({ seats: [YOU, 5] });
+    status("openedElsewhere");
+
+    store.set(switchTableAtom, OTHER_TABLE);
+
+    expect(assign).toHaveBeenCalledWith("/t/ABC234");
+  });
+});
+
+describe("money at another table", () => {
+  /** You hold no seat here, and another table has your money. */
+  function playingElsewhere(balanceCents = 0) {
+    const table = sharedTable({ seats: [1], you: null });
+    table.report(balanceCents, {
+      debtCents: DEBT_CENTS,
+      tableId: OTHER_TABLE,
+    });
+    return table;
+  }
+
+  it("names the table", () => {
+    expect(playingElsewhere().store.get(moneyElsewhereAtom)).toBe(OTHER_TABLE);
+  });
+
+  it("isn't elsewhere at the table that has it", () => {
+    const { store } = playingElsewhere();
+
+    store.set(currentTableAtom, OTHER_TABLE);
+
+    expect(store.get(moneyElsewhereAtom)).toBeNull();
+  });
+
+  it("doesn't leave you broke", () => {
+    expect(playingElsewhere().store.get(isBrokeAtom)).toBe(false);
+  });
+
+  it("offers no seat", () => {
+    const { store } = playingElsewhere(BALANCE_CENTS);
+
+    expect(store.get(openSeatsAtom)).toEqual([]);
+  });
+
+  it("can't pay back debt", () => {
+    const { store } = playingElsewhere(BALANCE_CENTS);
+
+    expect(store.get(repayableCentsAtom)).toBe(0);
+  });
+
+  it("is over once that table has paid it back", () => {
+    const { store, report } = playingElsewhere();
+
+    report(BALANCE_CENTS);
+
+    expect(store.get(moneyElsewhereAtom)).toBeNull();
   });
 });

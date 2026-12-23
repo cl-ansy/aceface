@@ -23,6 +23,7 @@ const EMPTY_WALLET: Wallet = {
   balanceCents: 0,
   debtCents: 0,
   isBankruptToday: false,
+  tableId: null,
 };
 
 /** The corner for this view and wallet, the scene caught up with the table. */

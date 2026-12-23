@@ -36,6 +36,7 @@ const BROKE_WALLET = {
   balanceCents: BROKE_CENTS,
   debtCents: THOUSAND_CREDITS_CENTS,
   isBankruptToday: false,
+  tableId: null,
 };
 const BET_CENTS = 1000;
 const SIXTEEN_V_SEVEN: Hand = ["ST", "D7", "H6", "C8"];
@@ -83,6 +84,7 @@ function unseatedStore(
     balanceCents,
     debtCents: 0,
     isBankruptToday: false,
+    tableId: null,
   });
   return { store };
 }
