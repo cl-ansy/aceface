@@ -102,6 +102,34 @@ async function cashOut(userId: string, cents: number): Promise<void> {
     .run();
 }
 
+/** Opens a sitting beside another one, which `buyIn` refuses to. */
+async function openSecond(
+  { userId, tableId, ref }: LedgerSitting,
+  cents: number,
+): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO ledger
+         (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
+       VALUES (?1, ?2, ?3, 'buyIn', ?4, 0)`,
+    )
+    .bind(userId, tableId, ref, -cents)
+    .run();
+}
+
+async function openSittings(
+  userId: string,
+): Promise<ReadonlyArray<LedgerSitting>> {
+  const { results } = await db
+    .prepare(
+      `SELECT user_id AS userId, table_id AS tableId, ref
+       FROM open_sittings WHERE user_id = ?1`,
+    )
+    .bind(userId)
+    .all<LedgerSitting>();
+  return results;
+}
+
 /** Left a hand at main, and took the rest of their money to a second table. */
 async function playerWhoMovedTo(
   tableId: string,
@@ -111,7 +139,7 @@ async function playerWhoMovedTo(
   const second = { userId, tableId, ref: "b" };
   await buyIn(db, first);
   await ledgerInsert(db, payoutEntry(first, "earlyCashOut", 600)).run();
-  await buyIn(db, second);
+  await openSecond(second, 600);
   return { userId, second };
 }
 
@@ -451,6 +479,42 @@ describe("money at a table", () => {
     expect((await openWallet(db, userId)).balanceCents).toBe(50);
   });
 
+  test("a buy-in is refused while a hand is left at another table", async () => {
+    const userId = await playerWith(700);
+    const first = sittingOf(userId);
+    await buyIn(db, first);
+    await ledgerInsert(db, payoutEntry(first, "earlyCashOut", 600)).run();
+
+    expect(await buyIn(db, { userId, tableId: "other", ref: "b" })).toBeNull();
+    expect((await openWallet(db, userId)).balanceCents).toBe(600);
+  });
+
+  test("a refused buy-in's refund moves nothing", async () => {
+    const userId = await playerWith(700);
+    const first = sittingOf(userId);
+    const second = { userId, tableId: "other", ref: "b" };
+    await buyIn(db, first);
+    await ledgerInsert(db, payoutEntry(first, "earlyCashOut", 600)).run();
+    await buyIn(db, second);
+
+    await refundBuyIn(db, second);
+
+    expect((await openWallet(db, userId)).balanceCents).toBe(600);
+    expect(await openSittings(userId)).toEqual([first]);
+  });
+
+  test("only one of two buy-ins at once gets the player's money", async () => {
+    const userId = await playerWith(700);
+
+    const taken = await Promise.all(
+      ["main", "other"].map((tableId) =>
+        buyIn(db, { userId, tableId, ref: "a" }),
+      ),
+    );
+
+    expect(taken).toEqual(expect.arrayContaining([700, null]));
+  });
+
   test("a refund sent twice gives the buy-in back once", async () => {
     const userId = await playerWith(700);
     await buyIn(db, sittingOf(userId));
@@ -595,7 +659,7 @@ describe("a wallet's table", () => {
   test("is the other one once the first of two sittings ends", async () => {
     const userId = await playerWith(700);
     await buyIn(db, sittingOf(userId));
-    await buyIn(db, { userId, tableId: "other", ref: "b" });
+    await openSecond({ userId, tableId: "other", ref: "b" }, 0);
 
     await cashOut(userId, 700);
 
@@ -618,7 +682,7 @@ describe("a wallet's table with two sittings open", () => {
     async (tableId) => {
       const userId = await playerWith(700);
       await buyIn(db, sittingOf(userId));
-      await buyIn(db, { userId, tableId, ref: "b" });
+      await openSecond({ userId, tableId, ref: "b" }, 0);
 
       expect((await openWallet(db, userId)).tableId).toBe("main");
     },

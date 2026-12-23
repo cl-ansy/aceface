@@ -218,7 +218,10 @@ export function ledgerInsert(
     );
 }
 
-/** Takes the whole wallet to a table and says how much that was, or null once the sitting is refunded. */
+/**
+ * Takes the whole wallet to a table and says how much that was, or null once
+ * the sitting is refunded or while the player has another one open.
+ */
 export async function buyIn(
   db: D1Database,
   { userId, tableId, ref }: LedgerSitting,
@@ -230,7 +233,7 @@ export async function buyIn(
            (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
          SELECT user_id, ?2, ?3, 'buyIn', -balance_cents, 0
          FROM wallets
-         WHERE user_id = ?1 AND NOT EXISTS (
+         WHERE user_id = ?1 AND ${HAS_NO_SITTING} AND NOT EXISTS (
            SELECT 1 FROM ledger
            WHERE user_id = ?1 AND table_id = ?2 AND ref = ?3 AND kind = 'refund')
          ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING`,
