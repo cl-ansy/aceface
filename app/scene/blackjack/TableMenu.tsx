@@ -55,6 +55,7 @@ export default function TableMenu() {
         <MenuItem onSelect={() => pickTab("rules")}>Rules</MenuItem>
         <MenuItem onSelect={() => pickTab("shortcuts")}>Shortcuts</MenuItem>
         <MenuItem onSelect={() => pickTab("stats")}>Stats</MenuItem>
+        <MenuItem onSelect={() => pickTab("about")}>About</MenuItem>
         <MenuItem onSelect={() => setStrategyPanel("open")}>
           Basic strategy
         </MenuItem>

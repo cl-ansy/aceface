@@ -2,6 +2,8 @@ import { useRef } from "react";
 import { useAtom, useAtomValue } from "jotai";
 import { LuChevronRight } from "react-icons/lu";
 
+import type { TableRules } from "@aceface/engine/blackjack";
+
 import wordmarkUrl from "/brand/gambaly-wordmark-ink.svg";
 import {
   Dialog,
@@ -23,6 +25,7 @@ import {
 } from "@/state/blackjackAtoms";
 import { RULES_TABS, rulesDialogAtom } from "@/state/rulesDialogAtom";
 
+const TAB = "max-sm:px-2";
 const TAB_PANEL = "-mr-3 min-h-0 overflow-y-auto pr-3";
 
 function FactList({ groups }: { groups: ReadonlyArray<FactGroup> }) {
@@ -92,7 +95,81 @@ function StatsList() {
   );
 }
 
-/** The table's sign, where a real table's stands in the corner over the rail, and its rules, keys and stats behind it. */
+function AboutText() {
+  return (
+    <div className="space-y-4 text-sm">
+      <p>
+        Gambaly is a 3D blackjack table right in your browser, free to play,
+        with nothing to download.
+      </p>
+      <section className="space-y-1.5">
+        <h3 className="text-text-muted text-xs font-semibold uppercase">
+          Fair play
+        </h3>
+        <p>
+          The server shuffles every shoe and deals by the rules in the Rules
+          tab. No player’s device is ever sent the dealer’s hidden card or the
+          order of the shoe before the cards are turned over. Bets, balances and
+          results never affect the shuffle.
+        </p>
+      </section>
+      <section className="space-y-1.5">
+        <h3 className="text-text-muted text-xs font-semibold uppercase">
+          How we shuffle
+        </h3>
+        <p>
+          A Fisher-Yates shuffle. Going from the last card to the first, each
+          card swaps places with one picked at random from those not yet placed,
+          itself included. The picks come from a cryptographic random number
+          generator, with any that would favor some cards thrown out and drawn
+          again, so every order of the shoe is equally likely.
+        </p>
+      </section>
+    </div>
+  );
+}
+
+export function RulesTabs({ rules }: { rules: TableRules }) {
+  const [tab, setTab] = useAtom(rulesDialogAtom);
+  return (
+    <Tabs
+      value={tab ?? "rules"}
+      onValueChange={(value) =>
+        setTab(RULES_TABS.find((each) => each === value) ?? "rules")
+      }
+      className="flex min-h-0 flex-col"
+    >
+      <TabsList className="self-start">
+        <TabsTrigger value="rules" className={TAB}>
+          Rules
+        </TabsTrigger>
+        <TabsTrigger value="shortcuts" className={TAB}>
+          Shortcuts
+        </TabsTrigger>
+        <TabsTrigger value="stats" className={TAB}>
+          Stats
+        </TabsTrigger>
+        <TabsTrigger value="about" className={TAB}>
+          About
+        </TabsTrigger>
+      </TabsList>
+      <TabsContent value="rules" className={TAB_PANEL}>
+        <FactList groups={rulesSummary(rules)} />
+      </TabsContent>
+      <TabsContent value="shortcuts" className={TAB_PANEL}>
+        <ShortcutList />
+      </TabsContent>
+      <TabsContent value="stats" className={TAB_PANEL}>
+        <StatsList />
+      </TabsContent>
+      <TabsContent value="about" className={TAB_PANEL}>
+        <AboutText />
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+/** The table's sign, where a real table's stands in the corner over the rail, and its rules, keys, stats and an about text behind it. */
 export default function RulesDialog() {
   const rules = useAtomValue(tableViewAtom)?.rules;
   const [tab, setTab] = useAtom(rulesDialogAtom);
@@ -149,33 +226,12 @@ export default function RulesDialog() {
             event.preventDefault();
           }
         }}
-        className="max-h-[85dvh] grid-rows-[minmax(0,1fr)]"
+        className="max-h-[85dvh] grid-rows-[minmax(0,1fr)] max-sm:pt-16"
       >
         <DialogTitle className="sr-only">
-          Table rules, shortcuts and stats
+          Table rules, shortcuts, stats and about
         </DialogTitle>
-        <Tabs
-          value={tab ?? "rules"}
-          onValueChange={(value) =>
-            setTab(RULES_TABS.find((each) => each === value) ?? "rules")
-          }
-          className="flex min-h-0 flex-col"
-        >
-          <TabsList className="self-start">
-            <TabsTrigger value="rules">Rules</TabsTrigger>
-            <TabsTrigger value="shortcuts">Shortcuts</TabsTrigger>
-            <TabsTrigger value="stats">Stats</TabsTrigger>
-          </TabsList>
-          <TabsContent value="rules" className={TAB_PANEL}>
-            <FactList groups={rulesSummary(rules)} />
-          </TabsContent>
-          <TabsContent value="shortcuts" className={TAB_PANEL}>
-            <ShortcutList />
-          </TabsContent>
-          <TabsContent value="stats" className={TAB_PANEL}>
-            <StatsList />
-          </TabsContent>
-        </Tabs>
+        <RulesTabs rules={rules} />
       </DialogContent>
     </Dialog>
   );
