@@ -1,19 +1,27 @@
 import { applyClientEvent, publicView } from "@aceface/engine/blackjack";
 import type {
   PublicView,
+  RoundSummary,
   SeatNumber,
   ClientEvent,
 } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import { CHIP_CAPACITY } from "@/scene/blackjack/chips";
-import { pieceOf, SHOE_POSE, tableLayout } from "@/scene/blackjack/layout";
+import {
+  cardLayout,
+  pieceOf,
+  SHOE_POSE,
+  tableLayout,
+} from "@/scene/blackjack/layout";
 import type { Piece, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
 import { JITTER_OFFSET, JITTER_YAW, NO_JITTER } from "@/scene/blackjack/pose";
 import { startingPurses } from "@/scene/blackjack/purse";
 import type { Purse } from "@/scene/blackjack/purse";
 import type { Jitter, Pose } from "@/scene/blackjack/pose";
+import { isSameSummary } from "@/scene/blackjack/roundSummary";
 import {
+  cardLeaveMoves,
   choreograph,
   layoutAfter,
   renamedKeys,
@@ -23,6 +31,7 @@ import { hashSeed, seededRandom } from "@/scene/blackjack/timeline/random";
 import {
   DEAL_STAGGER_MS,
   MAX_BACKLOG_MS,
+  RESULTS_HOLD_MS,
   SETTLE_STAGGER_MS,
 } from "@/scene/blackjack/timeline/timing";
 import type { Easing, Track } from "@/scene/blackjack/timeline/tracks";
@@ -75,13 +84,13 @@ export type Timeline = {
   slotCount(piece: Piece): number;
   /** The piece resting at a key, or moving to it. */
   frameFor(key: PieceKey): InstanceFrame | undefined;
-  /** The view as of the last event that has finished playing. */
+  /** The view as of the last event that has finished playing, without its last round once that's cleared. */
   displayed(): PublicView | null;
   displayedSeq(): number;
   /** Called whenever the displayed view changes. */
   subscribe(listener: DisplayedListener): () => void;
   /** While any reason holds, every update lands at once. Turning one on lands what's queued. */
-  setInstant(reason: InstantReason, on: boolean): void;
+  setInstant(reason: InstantReason, on: boolean, now: number): void;
   isInstant(): boolean;
   /** The next advance reports every slot, empty ones included, for a fresh mesh. */
   redrawAll(): void;
@@ -128,6 +137,13 @@ type Scheduled = {
   readonly type: ClientEvent["type"];
 };
 
+/** The round that has ended and lies on the table, or lay there until it was cleared. */
+type FinishedRound = {
+  readonly summary: RoundSummary;
+  /** When its cards leave, null once they have. */
+  readonly clearAt: number | null;
+};
+
 type Pool = {
   readonly slots: Array<Instance | null>;
   readonly freed: Set<number>;
@@ -152,6 +168,10 @@ function isBettingEvent(event: ClientEvent): event is BettingEvent {
     event.type === "betWithdrawn" ||
     event.type === "satOut"
   );
+}
+
+function withoutLastRound(view: PublicView): PublicView {
+  return view.lastRound === null ? view : { ...view, lastRound: null };
 }
 
 function jitterFrom(seed: number): Jitter {
@@ -215,6 +235,10 @@ export function createTimeline({
   // Each seat's chips, as of the last event scheduled.
   let purses: ReadonlyMap<SeatNumber, Purse> = new Map();
   const instantReasons = new Set<InstantReason>();
+  let finishedRound: FinishedRound | null = null;
+  let clearTimer: ReturnType<typeof setTimeout> | null = null;
+  /** When the last card cleared is off the table. */
+  let clearedBy = Number.NEGATIVE_INFINITY;
 
   function notify(landed: ReadonlyArray<QueuedEvent> = []): void {
     if (displayedView !== null) {
@@ -283,6 +307,83 @@ export function createTimeline({
     }
   }
 
+  /** The view to show: the table's keeps its last round until the next bets lock, cleared or not. */
+  function shown(view: PublicView): PublicView {
+    return finishedRound?.clearAt === null ? withoutLastRound(view) : view;
+  }
+
+  function stopClearTimer(): void {
+    if (clearTimer !== null) {
+      clearTimeout(clearTimer);
+      clearTimer = null;
+    }
+  }
+
+  function forgetFinishedRound(): void {
+    stopClearTimer();
+    finishedRound = null;
+  }
+
+  /**
+   * Counts down to clearing a finished round, from the first frame that shows
+   * its results, so a hidden tab doesn't use the time up. A timer wakes the
+   * scene then, so nothing renders in between.
+   */
+  function awaitClearing(now: number): void {
+    if (
+      displayedView === null ||
+      displayedView.round !== null ||
+      displayedView.lastRound === null ||
+      // The next round takes the cards itself.
+      queue.some(({ event }) => event.type === "betsLocked")
+    ) {
+      return;
+    }
+    finishedRound ??= {
+      summary: displayedView.lastRound,
+      clearAt: now + RESULTS_HOLD_MS,
+    };
+    const { clearAt } = finishedRound;
+    if (clearAt === null || clearTimer !== null) {
+      return;
+    }
+    clearTimer = setTimeout(() => {
+      clearTimer = null;
+      // A hidden tab renders no frames.
+      if (instantReasons.size > 0) {
+        clearIfDue(clearAt);
+      }
+      onWake();
+    }, clearAt - now);
+  }
+
+  /** Takes a finished round off the table: its cards go to the discard, and the view shown has it no more. */
+  function clearIfDue(now: number): void {
+    if (
+      latest === null ||
+      displayedView === null ||
+      finishedRound === null ||
+      finishedRound.clearAt === null ||
+      now < finishedRound.clearAt
+    ) {
+      return;
+    }
+    stopClearTimer();
+    finishedRound = { ...finishedRound, clearAt: null };
+    const next = cardLayout(shown(latest));
+    for (const move of cardLeaveMoves(restingTargets(), next)) {
+      clearedBy = Math.max(clearedBy, play(move, null, now));
+    }
+    for (const queued of queue) {
+      queued.view = shown(queued.view);
+    }
+    displayedView = shown(displayedView);
+    notify();
+    if (instantReasons.size > 0) {
+      landAll();
+    }
+  }
+
   function resync(view: PublicView): void {
     for (const instance of allInstances()) {
       free(instance);
@@ -290,8 +391,15 @@ export function createTimeline({
     byKey.clear();
     queue.length = 0;
     lastScheduled = null;
+    clearedBy = Number.NEGATIVE_INFINITY;
+    if (
+      finishedRound !== null &&
+      !isSameSummary(finishedRound.summary, view.lastRound)
+    ) {
+      forgetFinishedRound();
+    }
     purses = startingPurses(view);
-    for (const [key, { pose, layer }] of tableLayout(view, purses)) {
+    for (const [key, { pose, layer }] of tableLayout(shown(view), purses)) {
       allocate(
         pieceOf(key),
         key,
@@ -301,7 +409,7 @@ export function createTimeline({
       );
     }
     latest = view;
-    displayedView = view;
+    displayedView = shown(view);
     notify();
   }
 
@@ -347,7 +455,8 @@ export function createTimeline({
     return trackEnd(track);
   }
 
-  function play(move: Move, event: ClientEvent, start: number): number {
+  /** `event` is null for a move no event makes. */
+  function play(move: Move, event: ClientEvent | null, start: number): number {
     if (move.kind === "pass") {
       const instance = allocate(
         move.piece,
@@ -362,7 +471,7 @@ export function createTimeline({
       return end;
     }
     if (move.kind === "enter") {
-      const seed = event.type === "cardDealt" ? event.seq : hashSeed(move.key);
+      const seed = event?.type === "cardDealt" ? event.seq : hashSeed(move.key);
       const instance = allocate(
         move.piece,
         move.key,
@@ -413,6 +522,7 @@ export function createTimeline({
     }
     const landed = queue.splice(0);
     lastScheduled = null;
+    clearedBy = Number.NEGATIVE_INFINITY;
     const last = landed.at(-1);
     if (last) {
       displayedView = last.view;
@@ -447,8 +557,19 @@ export function createTimeline({
     return Math.max(now, after);
   }
 
-  function schedule(event: ClientEvent, view: PublicView, now: number): void {
-    const start = startOf(event, now);
+  function schedule(
+    event: ClientEvent,
+    viewAfter: PublicView,
+    now: number,
+  ): void {
+    let start = startOf(event, now);
+    if (event.type === "betsLocked") {
+      // The deal waits for cards still leaving, which it would have cleared
+      // itself, so it's no later than without them.
+      start = Math.max(start, clearedBy);
+      forgetFinishedRound();
+    }
+    const view = shown(viewAfter);
     renameKeys(event);
     const current = restingTargets();
     const after = layoutAfter(event, current, view, purses);
@@ -485,9 +606,9 @@ export function createTimeline({
       latest = view;
       const last = queue.at(-1);
       if (last) {
-        last.view = view;
+        last.view = shown(view);
       } else {
-        displayedView = view;
+        displayedView = shown(view);
         notify();
       }
       return;
@@ -578,6 +699,7 @@ export function createTimeline({
 
     advance(now) {
       changed = [];
+      clearIfDue(now);
       for (const instance of allInstances()) {
         advanceInstance(instance, now);
       }
@@ -606,6 +728,7 @@ export function createTimeline({
         displayedView = last.view;
         notify(landed);
       }
+      awaitClearing(now);
       return (
         queue.length > 0 ||
         [...allInstances()].some(
@@ -637,14 +760,16 @@ export function createTimeline({
 
     displayedSeq: () => displayedView?.seq ?? 0,
 
-    setInstant(reason, on) {
+    setInstant(reason, on, now) {
       if (on) {
         instantReasons.add(reason);
         landAll();
-        onWake();
       } else {
+        // A tab the browser froze ran no timers.
+        clearIfDue(now);
         instantReasons.delete(reason);
       }
+      onWake();
     },
 
     isInstant: () => instantReasons.size > 0,

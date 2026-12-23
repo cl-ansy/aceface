@@ -548,7 +548,7 @@ const EARLY_MS = 5;
 async function waiting(store = createStore()) {
   const table = createLocalTable({ shuffle: stackedShuffle(DEALING_SHOE) });
   const timeline = quietTimeline();
-  timeline.setInstant("reducedMotion", true);
+  timeline.setInstant("reducedMotion", true, performance.now());
   const unbind = bindTableConnection(store, table, timeline);
   await Promise.resolve();
   store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
@@ -588,14 +588,14 @@ describe("while the scene is ahead of the round's opening", () => {
   it("offers no actions once the deal has landed", async () => {
     const { store, timeline } = await dealing();
 
-    timeline.setInstant("reducedMotion", true);
+    timeline.setInstant("reducedMotion", true, performance.now());
 
     expect(store.get(legalActionsAtom)).toEqual([]);
   });
 
   it("offers the actions when the round opens, with no message", async () => {
     const { store, timeline } = await dealing();
-    timeline.setInstant("reducedMotion", true);
+    timeline.setInstant("reducedMotion", true, performance.now());
 
     vi.advanceTimersByTime(LATER_MS);
 
