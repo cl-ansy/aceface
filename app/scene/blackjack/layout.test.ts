@@ -1072,11 +1072,11 @@ const SHORTEST_LARGE_VIEWPORT: Viewport = {
 };
 const LAPTOP: Viewport = { width: 1280, height: 720 };
 const PHONE: Viewport = { width: 390, height: 844 };
-// The bottom bar's band, from the canvas's bottom to the bar's top edge,
-// measured in Chrome: 128 from `sm` up, at 1280x720 and 844x390, and 176 on
-// a 390x844 phone, where its actions wrap to two rows.
+// The bottom bar's band, from the canvas's bottom to the top of the title over
+// the bar, measured in Chrome: 128 at most from `sm` up, at 700x390, where the
+// menu button is in the title's row, and 120 on a 390x844 phone.
 const BOTTOM_BAR_HEIGHT = 128;
-const PHONE_BOTTOM_BAR_HEIGHT = 176;
+const PHONE_BOTTOM_BAR_HEIGHT = 120;
 
 function seatedAt(seat: SeatNumber): PublicView {
   return {

@@ -9,6 +9,7 @@ import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
 import type { ConnectionStatus } from "@/connection/TableConnection";
 import { BottomBar } from "@/scene/blackjack/BottomBar";
+import { ClearOrLeave } from "@/scene/blackjack/SeatStrip";
 import {
   connectionStatusAtom,
   displayedViewAtom,
@@ -21,16 +22,22 @@ import {
   walletAtom,
 } from "@/state/blackjackAtoms";
 import type { Rejection, StoppedStatus } from "@/state/blackjackAtoms";
+import { phoneViewportAtom } from "@/state/phoneViewport";
 
 const SEAT = 3;
 const OTHER_SEAT = 5;
-const STATUS_LINE = /<div role="status"[^>]*>(.*?)<\/div>/;
+const STATUS_LINES = /<div role="status"[^>]*>(.*?)<\/div>/g;
 // Under the default table's 1-credit minimum.
 const BROKE_CENTS = 50;
 const THOUSAND_CREDITS_CENTS = 100_000;
 const BET_CENTS = 1000;
 const SIXTEEN_V_SEVEN: Hand = ["ST", "D7", "H6", "C8"];
 const NINETEEN_V_ACE: Hand = ["HT", "DA", "S9", "C8"];
+
+/** What the bar's live regions say. */
+function statusText(markup: string): string {
+  return [...markup.matchAll(STATUS_LINES)].map((match) => match[1]).join("");
+}
 
 function bar(store: Store): string {
   return renderToStaticMarkup(
@@ -157,7 +164,7 @@ describe("BottomBar while you hold no seat", () => {
       sent: null,
     });
 
-    expect(STATUS_LINE.exec(bar)?.[1]).toContain("That seat is taken.");
+    expect(statusText(bar)).toContain("That seat is taken.");
   });
 });
 
@@ -189,6 +196,82 @@ function barWithBetPlaced(): string {
   return bar(storeAt(viewFor(state, [SEAT])));
 }
 
+/** The bar on a phone with a balance to bet and nothing in the bet yet. */
+function phoneStore(view: TableView): Store {
+  const store = storeAt(view);
+  store.set(phoneViewportAtom, true);
+  return store;
+}
+
+/** The names of the buttons above a phone's bar and in it, in order. */
+function buttonNames(markup: string): ReadonlyArray<string> {
+  return [...markup.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(
+    ([, attributes = "", content = ""]) =>
+      /aria-label="([^"]*)"/.exec(attributes)?.[1] ??
+      content.replace(/<span aria-hidden.*/, "").replaceAll(/<[^>]*>/g, ""),
+  );
+}
+
+describe("BottomBar on a phone", () => {
+  it("puts the arrows and Leave ahead of the chips and Bet", () => {
+    const markup = bar(phoneStore(viewFor(seatedTable([SEAT]), [SEAT])));
+
+    expect(buttonNames(markup)).toEqual([
+      "Smaller chips",
+      "Larger chips",
+      "Leave",
+      "Add 25",
+      "Add 50",
+      "Add 100",
+      "Add 500",
+      "Add 1K",
+      "Bet",
+    ]);
+  });
+
+  it("puts Surrender above the bar while it's legal, without Split", () => {
+    const store = yourTurnStore({ isRoundOpen: true });
+    store.set(phoneViewportAtom, true);
+
+    expect(buttonNames(bar(store))).toEqual([
+      "Surrender",
+      "Hit",
+      "Stand",
+      "Double",
+    ]);
+  });
+
+  it("keeps the main actions in place until the round opens", () => {
+    const store = yourTurnStore({ isRoundOpen: false });
+    store.set(phoneViewportAtom, true);
+
+    expect(buttonNames(bar(store))).toEqual(["Hit", "Stand", "Double"]);
+  });
+});
+
+/** What a phone's one button for both is called, if it's there. */
+function clearOrLeaveNames(onClear: (() => void) | null, canLeave: boolean) {
+  return buttonNames(
+    renderToStaticMarkup(
+      <ClearOrLeave onClear={onClear} canLeave={canLeave} />,
+    ),
+  );
+}
+
+describe("ClearOrLeave", () => {
+  it("is Clear while the bet has chips", () => {
+    expect(clearOrLeaveNames(() => undefined, true)).toEqual(["Clear"]);
+  });
+
+  it("is Leave with none", () => {
+    expect(clearOrLeaveNames(null, true)).toEqual(["Leave"]);
+  });
+
+  it("goes away with a bet out", () => {
+    expect(clearOrLeaveNames(null, false)).toEqual([]);
+  });
+});
+
 describe("BottomBar while you're broke", () => {
   it("is titled Out of chips", () => {
     expect(barWith(BROKE_CENTS)).toContain("Out of chips");
@@ -203,14 +286,14 @@ describe("BottomBar while you're broke", () => {
   });
 });
 
-/** The bar on your turn. */
-function barOnYourTurn({
+/** A store on your turn. */
+function yourTurnStore({
   isRoundOpen,
   status = "online",
 }: {
   isRoundOpen: boolean;
   status?: ConnectionStatus;
-}): string {
+}): Store {
   const { state } = applied(seatedTable([SEAT], { shoeTop: SIXTEEN_V_SEVEN }), {
     type: "bet",
     seat: SEAT,
@@ -219,7 +302,11 @@ function barOnYourTurn({
   const store = storeAt(viewFor(state, [SEAT]));
   store.set(roundOpenAtom, isRoundOpen);
   store.set(connectionStatusAtom, status);
-  return bar(store);
+  return store;
+}
+
+function barOnYourTurn(options: Parameters<typeof yourTurnStore>[0]): string {
+  return bar(yourTurnStore(options));
 }
 
 describe("BottomBar on your turn", () => {
@@ -325,7 +412,7 @@ describe("BottomBar while you can bet", () => {
 
 describe("BottomBar's rejection line", () => {
   it("is an empty live region while nothing is refused", () => {
-    expect(STATUS_LINE.exec(barWith(THOUSAND_CREDITS_CENTS))?.[1]).toBe("");
+    expect(statusText(barWith(THOUSAND_CREDITS_CENTS))).toBe("");
   });
 
   it("says why the table refused your action", () => {
@@ -335,9 +422,7 @@ describe("BottomBar's rejection line", () => {
       sent: null,
     });
 
-    expect(STATUS_LINE.exec(bar)?.[1]).toContain(
-      "Not enough credits for that.",
-    );
+    expect(statusText(bar)).toContain("Not enough credits for that.");
   });
 
   it("keeps the bet's controls", () => {

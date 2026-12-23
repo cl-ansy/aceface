@@ -150,7 +150,7 @@ function Legend() {
  * Basic strategy for this table's rules, with the hand you're deciding on
  * marked. A panel rather than a dialog, so you can play with it open, and
  * it gives way to the bottom bar rather than covering it. Collapsed, it's
- * only its title, beside the menu button on a phone.
+ * only its title, just above the menu button on a phone.
  */
 export default function CheatSheet() {
   const [panel, setPanel] = useAtom(strategyPanelAtom);
@@ -169,7 +169,7 @@ export default function CheatSheet() {
         `rounded-panel border-panel bg-surface shadow-panel pointer-events-auto
         relative z-10 mb-auto flex min-h-0 w-full flex-col gap-2 p-3 sm:mt-17
         sm:w-76 sm:self-end`,
-        collapsed && "max-sm:mb-0 max-sm:w-auto max-sm:py-0",
+        collapsed && "max-sm:mb-0 max-sm:w-auto max-sm:self-start max-sm:py-0",
       )}
     >
       <div className="flex items-center gap-1">

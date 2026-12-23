@@ -10,6 +10,12 @@ export const PLAY_ACTIONS = [
 ] as const;
 export type PlayAction = (typeof PLAY_ACTIONS)[number];
 
+/** The actions legal less often, so their buttons have less weight. */
+export const LESSER_ACTIONS: ReadonlySet<PlayAction> = new Set([
+  "split",
+  "surrender",
+]);
+
 export const PLAY_ACTION_LABELS: Readonly<Record<PlayAction, string>> = {
   hit: "Hit",
   stand: "Stand",

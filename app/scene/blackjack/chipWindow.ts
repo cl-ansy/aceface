@@ -105,16 +105,15 @@ export function heldChipWindow(
   return { row, held: stays ? held : { seat, top: row.top } };
 }
 
-/** The bet's chips the window doesn't show, largest first, with how many of each are in. */
-export function chipsOutside(
+/** How many of the bet's chips the window doesn't show, past each of its ends. */
+export function chipsBeyond(
   chips: BetChips,
   shown: ReadonlyArray<ChipDenomination>,
-): ReadonlyArray<{
-  readonly credits: ChipDenomination;
-  readonly count: number;
-}> {
-  return CHIP_DENOMINATIONS.flatMap((credits) => {
-    const count = chips.filter((chip) => chip === credits).length;
-    return count > 0 && !shown.includes(credits) ? [{ credits, count }] : [];
-  });
+): { readonly smaller: number; readonly larger: number } {
+  const smallest = Math.min(...shown);
+  const largest = Math.max(...shown);
+  return {
+    smaller: chips.filter((chip) => chip < smallest).length,
+    larger: chips.filter((chip) => chip > largest).length,
+  };
 }

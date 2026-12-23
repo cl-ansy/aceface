@@ -24,14 +24,14 @@ export default function TableMenu() {
   return (
     <Menu>
       <MenuTrigger asChild>
-        {/* Above the bottom bar until the screen is wide enough for both side by side. */}
+        {/* Above the bottom bar, in its title's row, until the screen is wide enough for both side by side. */}
         <Button
           ref={buttonRef}
           variant="neutral"
           size="icon"
           aria-label="Menu"
-          className="shadow-panel pointer-events-auto md:absolute md:bottom-0
-            md:left-0 pointer-coarse:min-w-11"
+          className="shadow-panel pointer-events-auto shrink-0 max-md:size-11
+            md:absolute md:bottom-0 md:left-0 pointer-coarse:min-w-11"
         >
           <LuMenu aria-hidden className="size-5" />
         </Button>

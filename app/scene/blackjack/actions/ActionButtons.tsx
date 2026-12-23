@@ -7,16 +7,18 @@ import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import {
   actionSlots,
+  LESSER_ACTIONS,
   OFFER_KEYS,
   PLAY_ACTION_KEYS,
   PLAY_ACTION_LABELS,
 } from "@/scene/blackjack/actions/actionSlots";
 import type { Offer, PlayAction } from "@/scene/blackjack/actions/actionSlots";
 import { sendIntentAtom } from "@/state/blackjackAtoms";
+import { phoneViewportAtom } from "@/state/phoneViewport";
 import { hintAtom } from "@/state/strategyAtoms";
 
-// Game night marks each action with an underline and a key in its color;
-// soft brutal fills the button with it.
+// Game night marks each action with an underline and a key in its color. Soft
+// brutal fills the button with it, all but the lesser ones, which take an edge.
 const ACTION_STYLES: Readonly<Record<PlayAction, string>> = {
   hit: "game-night:border-b-action-hit soft-brutal:bg-action-hit soft-brutal:text-action-hit-text",
   stand:
@@ -24,10 +26,13 @@ const ACTION_STYLES: Readonly<Record<PlayAction, string>> = {
   double:
     "game-night:border-b-action-double soft-brutal:bg-action-double soft-brutal:text-action-double-text",
   split:
-    "game-night:border-b-action-split soft-brutal:bg-action-split soft-brutal:text-action-split-text",
+    "game-night:border-b-action-split soft-brutal:inset-shadow-action-split",
   surrender:
-    "game-night:border-b-action-surrender soft-brutal:bg-action-surrender soft-brutal:text-action-surrender-text",
+    "game-night:border-b-action-surrender soft-brutal:inset-shadow-action-surrender",
 };
+
+const LESSER_STYLE =
+  "text-sm game-night:text-text-muted soft-brutal:inset-shadow-[0_-4px_0]";
 
 const KEY_STYLES: Readonly<Record<PlayAction, string>> = {
   hit: "game-night:bg-action-hit game-night:text-action-hit-text",
@@ -39,11 +44,14 @@ const KEY_STYLES: Readonly<Record<PlayAction, string>> = {
 };
 
 /**
- * The bar's grid: the same cells hold the play actions and an offer's
- * answers. Key hints show from lg up, where the bar's controls are wide
- * enough for "Surrender" and its key in one cell.
+ * The bar's grid from `sm` up: the same cells hold the play actions, your
+ * placed bet and an offer's answers. The last two are the lesser actions'.
  */
-export const ACTION_GRID = "grid grid-cols-3 gap-2 sm:grid-cols-5";
+const WIDE_GRID =
+  "sm:grid-cols-[repeat(3,minmax(0,1fr))_6.5rem_6.5rem] lg:grid-cols-[repeat(3,minmax(0,1fr))_7.75rem_7.75rem]";
+
+/** Your placed bet or an offer's answers: half the bar each on a phone, and the first two action places above that. */
+export const PAIR_GRID = `grid grid-cols-2 gap-2 ${WIDE_GRID}`;
 
 export function KeyHint({
   letter,
@@ -89,7 +97,7 @@ function SlotButton({
     <Button
       variant="neutral"
       className={cn(
-        "h-12 gap-1.5 px-3 text-base sm:h-14",
+        "h-12 gap-1.5 px-2 text-base sm:h-14",
         isBest && "ring-hint ring-offset-surface ring-3 ring-offset-2",
         className,
       )}
@@ -104,33 +112,77 @@ function SlotButton({
   );
 }
 
-/** Hit, Stand, Double, Split and Surrender, each in its own place, disabled while it isn't legal. */
+function PlayButton({
+  action,
+  disabled,
+  className,
+}: {
+  action: PlayAction;
+  disabled: boolean;
+  className?: string;
+}) {
+  const sendIntent = useSetAtom(sendIntentAtom);
+  const hint = useAtomValue(hintAtom);
+  return (
+    <SlotButton
+      label={PLAY_ACTION_LABELS[action]}
+      letter={PLAY_ACTION_KEYS[action]}
+      disabled={disabled}
+      isBest={hint?.type === action}
+      className={cn(
+        "game-night:border-b-3",
+        LESSER_ACTIONS.has(action) && LESSER_STYLE,
+        ACTION_STYLES[action],
+        className,
+      )}
+      keyClassName={KEY_STYLES[action]}
+      onClick={() => sendIntent({ type: action })}
+    />
+  );
+}
+
+/**
+ * The play actions, each in its own place, disabled while it isn't legal. On
+ * a phone the lesser ones stand above the bar instead, as LesserActions.
+ */
 export function ActionButtons({
   actions,
 }: {
   actions: ReadonlyArray<LegalAction>;
 }) {
-  const sendIntent = useSetAtom(sendIntentAtom);
-  const hint = useAtomValue(hintAtom);
+  const isPhone = useAtomValue(phoneViewportAtom);
   return (
-    <div className={ACTION_GRID}>
-      {actionSlots(actions).map(({ action, enabled }) => (
-        <SlotButton
-          key={action}
-          label={PLAY_ACTION_LABELS[action]}
-          letter={PLAY_ACTION_KEYS[action]}
-          disabled={!enabled}
-          isBest={hint?.type === action}
-          className={cn("game-night:border-b-3", ACTION_STYLES[action])}
-          keyClassName={KEY_STYLES[action]}
-          onClick={() => sendIntent({ type: action })}
-        />
-      ))}
+    <div className={`grid grid-cols-3 gap-2 ${WIDE_GRID}`}>
+      {actionSlots(actions)
+        .filter(({ action }) => !isPhone || !LESSER_ACTIONS.has(action))
+        .map(({ action, enabled }) => (
+          <PlayButton key={action} action={action} disabled={!enabled} />
+        ))}
     </div>
   );
 }
 
-/** Take or decline insurance or even money, in the first two action places. */
+/** Split and Surrender above a phone's bar, only while they're offered. */
+export function LesserActions({
+  offered,
+  disabled,
+}: {
+  offered: ReadonlyArray<LegalAction>;
+  disabled: boolean;
+}) {
+  return actionSlots(offered)
+    .filter(({ action, enabled }) => enabled && LESSER_ACTIONS.has(action))
+    .map(({ action }) => (
+      <PlayButton
+        key={action}
+        action={action}
+        disabled={disabled}
+        className="h-11 shrink-0"
+      />
+    ));
+}
+
+/** Take or decline insurance or even money, in PAIR_GRID's places. */
 export function OfferButtons({
   offer,
   disabled,
@@ -142,7 +194,7 @@ export function OfferButtons({
   const hint = useAtomValue(hintAtom);
   const hintsTake = hint?.type === offer && "take" in hint ? hint.take : null;
   return (
-    <div className={ACTION_GRID}>
+    <div className={PAIR_GRID}>
       <SlotButton
         label="Take"
         letter={OFFER_KEYS.take}
