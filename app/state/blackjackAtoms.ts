@@ -116,6 +116,9 @@ export const sentMessageAtom = atom<SentMessage | null>(null);
 /** Whether a repayment or a bankruptcy is waiting for its answer. */
 const isWalletBusyAtom = atom(false);
 
+/** The marker you've asked for, until its credits are here or there won't be any. */
+const askedMarkerAtom = atom<symbol | null>(null);
+
 /** How long to wait for an answer before you can try again. */
 export const ANSWER_TIMEOUT_MS = 10_000;
 
@@ -128,7 +131,8 @@ export const canSendAtom = atom(
   (get) =>
     get(connectionStatusAtom) === "online" &&
     get(sentMessageAtom) === null &&
-    !get(isWalletBusyAtom),
+    !get(isWalletBusyAtom) &&
+    get(askedMarkerAtom) === null,
 );
 
 /**
@@ -274,8 +278,38 @@ const lastRoundSeatAtom = atom<SeatNumber | null>(null);
 export const debtCentsAtom = atom((get) => get(walletAtom)?.debtCents ?? null);
 
 export const takeMarkerAtom = atom(null, (get, set) => {
+  const connection = get(connectionAtom);
+  if (connection === null || !get(canSendAtom)) {
+    return;
+  }
+  const asked = Symbol("marker");
+  const end = () => {
+    if (get(askedMarkerAtom) === asked) {
+      set(askedMarkerAtom, null);
+    }
+  };
   set(lostSeatAtom, null);
-  get(connectionAtom)?.takeMarker();
+  set(askedMarkerAtom, asked);
+  // A yes can come before the credits it's about, so it ends nothing. The
+  // timer does if they never come.
+  setTimeout(end, ANSWER_TIMEOUT_MS);
+  connection.takeMarker().then((isLent) => {
+    if (!isLent) {
+      end();
+    }
+  }, end);
+});
+
+/** Whether the latest from the table, or from your wallet with no seat, has you out of credits to bet. */
+const isLatestBrokeAtom = atom((get) => {
+  const view = get(tableViewAtom);
+  const balanceCents =
+    get(latestBalanceCentsAtom) ?? get(latestWalletAtom)?.balanceCents;
+  return (
+    view === null ||
+    balanceCents === undefined ||
+    isBroke(balanceCents, view.rules)
+  );
 });
 
 /** Hears the wallet's yes or no, however late, or that there's none after ANSWER_TIMEOUT_MS or a failure. */
@@ -639,6 +673,11 @@ export function bindTableConnection(
       }
     }),
   );
+  const endMarkerOnceHere = () => {
+    if (!store.get(isLatestBrokeAtom)) {
+      store.set(askedMarkerAtom, null);
+    }
+  };
   const unsubscribe = connection.subscribe((message) => {
     const sent = store.get(sentMessageAtom);
     if (repeatTracker.isRepeatRefused(message, sent)) {
@@ -729,16 +768,19 @@ export function bindTableConnection(
         );
       }
     }
+    endMarkerOnceHere();
     timeline.receive(message, performance.now());
   });
   const unsubscribeWallet = connection.subscribeWallet((wallet) => {
     store.set(latestWalletAtom, wallet);
     // The answer to your own request doesn't wait for other seats' chips, or
     // you could pay the debt it still shows a second time.
-    walletSeq = store.get(isWalletBusyAtom)
-      ? 0
-      : (store.get(tableViewAtom)?.seq ?? 0);
+    walletSeq =
+      store.get(isWalletBusyAtom) || store.get(askedMarkerAtom) !== null
+        ? 0
+        : (store.get(tableViewAtom)?.seq ?? 0);
     showWalletOnceCaughtUp();
+    endMarkerOnceHere();
     const repayment = store.get(repaymentAtom);
     // Nothing else brings the debt down while one is out, so it went through,
     // even if its own answer is lost.
@@ -797,6 +839,7 @@ export function bindTableConnection(
     store.set(stoppedStatusAtom, null);
     store.set(sentMessageAtom, null);
     store.set(isWalletBusyAtom, false);
+    store.set(askedMarkerAtom, null);
     stopCheckingQuestion();
     store.set(bankruptcyQuestionAtom, false);
     store.set(bankruptcyStatusAtom, null);

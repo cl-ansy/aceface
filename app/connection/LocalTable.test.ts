@@ -219,8 +219,7 @@ async function goBrokeInDebt(): Promise<OpenTable> {
     }),
   );
   await loseAll(opened.table, STARTING_BALANCE_CENTS);
-  opened.table.takeMarker();
-  await flushMicrotasks();
+  await opened.table.takeMarker();
   await loseAll(opened.table, MARKER_CENTS);
   return opened;
 }
@@ -250,8 +249,7 @@ async function leave(table: TableConnection): Promise<void> {
 async function inDebt(): Promise<OpenTable> {
   const opened = await goBroke();
   await leave(opened.table);
-  opened.table.takeMarker();
-  await flushMicrotasks();
+  await opened.table.takeMarker();
   return opened;
 }
 
@@ -706,8 +704,7 @@ describe("createLocalTable", () => {
     it("takes a marker's credits along", async () => {
       const { table, listener } = await goBroke();
       await leave(table);
-      table.takeMarker();
-      await flushMicrotasks();
+      await table.takeMarker();
 
       await sit(table, OTHER_SEAT);
 
@@ -721,8 +718,7 @@ describe("createLocalTable", () => {
     it("credits a broke seat with a marker", async () => {
       const { table, listener } = await goBroke();
 
-      table.takeMarker();
-      await flushMicrotasks();
+      await table.takeMarker();
 
       expect(lastView(listener)?.seats[LOCAL_SEAT]?.balanceCents).toBe(
         MARKER_CENTS,
@@ -732,17 +728,25 @@ describe("createLocalTable", () => {
     it("sends the credit as seatCredited", async () => {
       const { table, listener } = await goBroke();
 
-      table.takeMarker();
-      await flushMicrotasks();
+      await table.takeMarker();
 
       expect(lastEventTypes(listener)).toEqual(["seatCredited"]);
+    });
+
+    it("says a broke player's marker was lent", async () => {
+      const { table } = await goBroke();
+
+      expect(await table.takeMarker()).toBe(true);
+    });
+
+    it("says no to a player who can still bet", async () => {
+      expect(await createLocalTable().takeMarker()).toBe(false);
     });
 
     it("adds the marker to the debt", async () => {
       const { table } = await goBroke();
 
-      table.takeMarker();
-      await flushMicrotasks();
+      await table.takeMarker();
 
       expect((await walletOf(table))?.debtCents).toBe(MARKER_CENTS);
     });
@@ -753,8 +757,7 @@ describe("createLocalTable", () => {
       table.subscribeWallet(({ debtCents }) => debts.push(debtCents));
       await flushMicrotasks();
 
-      table.takeMarker();
-      await flushMicrotasks();
+      await table.takeMarker();
 
       expect(debts).toEqual([0, MARKER_CENTS]);
     });
@@ -775,8 +778,7 @@ describe("createLocalTable", () => {
       const { table } = await goBroke();
       await leave(table);
 
-      table.takeMarker();
-      await flushMicrotasks();
+      await table.takeMarker();
 
       expect(await walletOf(table)).toEqual({
         balanceCents: MARKER_CENTS,
@@ -789,8 +791,7 @@ describe("createLocalTable", () => {
       const { table } = await openTable();
       await leave(table);
 
-      table.takeMarker();
-      await flushMicrotasks();
+      await table.takeMarker();
 
       expect(await walletOf(table)).toEqual({
         balanceCents: STARTING_BALANCE_CENTS,
@@ -803,8 +804,7 @@ describe("createLocalTable", () => {
       const { table, listener } = await openTable();
       const calls = listener.mock.calls.length;
 
-      table.takeMarker();
-      await flushMicrotasks();
+      await table.takeMarker();
 
       expect(listener.mock.calls.length).toBe(calls);
     });
@@ -812,8 +812,7 @@ describe("createLocalTable", () => {
     it("lends nothing to a seat that can still bet", async () => {
       const { table } = await openTable();
 
-      table.takeMarker();
-      await flushMicrotasks();
+      await table.takeMarker();
 
       expect((await walletOf(table))?.debtCents).toBe(0);
     });
@@ -888,8 +887,7 @@ describe("createLocalTable", () => {
       await leave(table);
       await table.declareBankruptcy();
 
-      table.takeMarker();
-      await flushMicrotasks();
+      await table.takeMarker();
 
       expect(await walletOf(table)).toMatchObject({
         balanceCents: MARKER_CENTS,

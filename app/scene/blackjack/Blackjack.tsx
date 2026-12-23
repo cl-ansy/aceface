@@ -29,10 +29,10 @@ export default function Blackjack() {
           pl-[max(0.75rem,env(safe-area-inset-left))]"
       >
         <div className="relative flex min-h-0 flex-1 flex-col justify-end gap-2">
-          {/* A column on a phone, which hasn't the width for both side by side. */}
+          {/* The placard's text wraps when a phone hasn't the width for both. */}
           <div
-            className="absolute inset-x-0 top-0 flex flex-col items-end gap-2
-              sm:flex-row-reverse sm:items-start sm:justify-between"
+            className="absolute inset-x-0 top-0 flex flex-row-reverse
+              items-start justify-between gap-2"
           >
             <TableCorner />
             <RulesDialog />

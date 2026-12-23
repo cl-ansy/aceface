@@ -4,12 +4,11 @@ import { z } from "zod";
 import { readBody } from "./body.ts";
 import {
   declareBankruptcy,
-  markerAt,
   openWallet,
   repayDebt,
   takeMarker,
 } from "./money.ts";
-import type { MoneyResult } from "./money.ts";
+import type { LedgerSitting, MoneyResult } from "./money.ts";
 import { BAD_REQUEST, CONFLICT, PAYLOAD_TOO_LARGE } from "./status.ts";
 import { TABLE_NAMES } from "./tables.ts";
 
@@ -61,31 +60,25 @@ async function postMarker(
   if (!key.success) {
     return errorResponse("idempotencyKeyRequired", BAD_REQUEST);
   }
-  await openWallet(db, player.id);
   const lent = await takeMarker(db, player.id, key.data);
   return moneyResponse(
     player,
-    lent.ok ? lent : await takeMarkerAtTable(db, player.id, key.data),
+    !lent.ok && lent.reason === "atTable"
+      ? await takeMarkerAtTable(db, lent.sitting, key.data)
+      : lent,
   );
 }
 
 /** A seated player's money is at their table, so it's the table that knows if they're broke. */
 async function takeMarkerAtTable(
   db: D1Database,
-  userId: string,
+  sitting: LedgerSitting,
   key: string,
 ): Promise<MoneyResult> {
-  const { isLent, sitting } = await markerAt(db, userId, key);
-  if (isLent) {
-    return { ok: true, applied: false, wallet: await openWallet(db, userId) };
-  }
-  if (sitting === null) {
-    return { ok: false, reason: "notBroke" };
-  }
   const table = exports.TableObject.getByName(sitting.tableId);
   const lent = await table.takeMarker(sitting, key);
   return lent.ok
-    ? { ...lent, wallet: await openWallet(db, userId) }
+    ? { ...lent, wallet: await openWallet(db, sitting.userId) }
     : { ...lent };
 }
 

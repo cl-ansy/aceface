@@ -137,24 +137,27 @@ export function createLocalTable({
     run({ type: "join", seat, balanceCents });
   }
 
-  function lendMarker(): void {
+  function lendMarker(): boolean {
     const debtCents = wallet.debtCents + MARKER_CENTS;
     const [seat] = heldSeats();
     if (seat === undefined) {
-      if (isBroke(wallet.balanceCents, state.rules)) {
-        setWallet({
-          balanceCents: wallet.balanceCents + MARKER_CENTS,
-          debtCents,
-        });
+      if (!isBroke(wallet.balanceCents, state.rules)) {
+        return false;
       }
-      return;
+      setWallet({
+        balanceCents: wallet.balanceCents + MARKER_CENTS,
+        debtCents,
+      });
+      return true;
     }
     if (
-      canTakeMarker(state, seat) &&
-      run({ type: "credit", seat, amountCents: MARKER_CENTS })
+      !canTakeMarker(state, seat) ||
+      !run({ type: "credit", seat, amountCents: MARKER_CENTS })
     ) {
-      setWallet({ ...wallet, debtCents });
+      return false;
     }
+    setWallet({ ...wallet, debtCents });
+    return true;
   }
 
   function repay(amountCents: number, key: string): boolean {
@@ -221,9 +224,7 @@ export function createLocalTable({
         listeners.delete(listener);
       };
     },
-    takeMarker() {
-      queueMicrotask(lendMarker);
-    },
+    takeMarker: () => Promise.resolve().then(lendMarker),
     subscribeWallet(listener) {
       if (isClosed) {
         return () => undefined;

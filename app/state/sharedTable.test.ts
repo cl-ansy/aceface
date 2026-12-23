@@ -2,7 +2,7 @@ import { createStore } from "jotai";
 import type { Store } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { redactEvent, viewFor } from "@aceface/engine/blackjack";
+import { MARKER_CENTS, redactEvent, viewFor } from "@aceface/engine/blackjack";
 import { DEFAULT_TABLE_RULES } from "@aceface/engine/blackjack";
 import type {
   Hand,
@@ -90,6 +90,8 @@ const SIXTEEN_AND_EIGHTEEN: Hand = ["ST", "HT", "D7", "S6", "H8", "CT"];
 // Seat 3 gets 5-6 and seat 5 gets 10-8, against the dealer's 7 and 10.
 const ELEVEN_AND_EIGHTEEN: Hand = ["H5", "HT", "D7", "D6", "H8", "CT", "H2"];
 
+const flushMicrotasks = () => Promise.resolve();
+
 function bet(seat: SeatNumber): TableIntent {
   return { type: "bet", seat, amountCents: BET_CENTS };
 }
@@ -128,7 +130,7 @@ function sharedTable({
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    takeMarker: vi.fn(),
+    takeMarker: vi.fn(() => Promise.resolve(true)),
     subscribeWallet(listener) {
       walletListeners.add(listener);
       return () => walletListeners.delete(listener);
@@ -1938,6 +1940,135 @@ describe("leftSeatAtom", () => {
     wait(LANDED_MS);
 
     expect(store.get(leftSeatAtom)).toBeNull();
+  });
+});
+
+/** You've lost all you had at your seat, and asked for a marker. */
+function askedForMarker(answer: Promise<boolean>) {
+  const table = sharedTable({ seats: [YOU, 5], shoeTop: SIXTEEN_AND_EIGHTEEN });
+  table.report(0);
+  table.play({ type: "bet", seat: YOU, amountCents: BALANCE_CENTS }, bet(5));
+  table.play({ type: "stand", seat: YOU }, { type: "stand", seat: 5 });
+  table.wait(LANDED_MS);
+  vi.mocked(table.connection.takeMarker).mockReturnValue(answer);
+  table.store.set(takeMarkerAtom);
+  return table;
+}
+
+/** You've no seat and nothing in your wallet, and asked for a marker. */
+function askedWithNoSeat(answer: Promise<boolean>) {
+  const table = sharedTable({ seats: [1, 2], you: null });
+  table.report(0);
+  vi.mocked(table.connection.takeMarker).mockReturnValue(answer);
+  table.store.set(takeMarkerAtom);
+  return table;
+}
+
+const NO_ANSWER = Promise.withResolvers<boolean>().promise;
+
+describe.each([
+  { where: "at your seat", asked: askedForMarker },
+  { where: "with no seat", asked: askedWithNoSeat },
+])("a marker you've asked for $where", ({ asked }) => {
+  it("can't be asked for again at once", () => {
+    const { store } = asked(NO_ANSWER);
+
+    expect(store.get(canTakeMarkerAtom)).toBe(false);
+  });
+
+  it("goes out once, however often you press", () => {
+    const { store, connection } = asked(NO_ANSWER);
+
+    store.set(takeMarkerAtom);
+
+    expect(connection.takeMarker).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps its offer in place while it's out", () => {
+    const { store } = asked(NO_ANSWER);
+
+    expect(store.get(isBrokeAtom)).toBe(true);
+  });
+
+  it("can't be asked for again before its credits come", async () => {
+    const { store } = asked(Promise.resolve(true));
+
+    await flushMicrotasks();
+
+    expect(store.get(canTakeMarkerAtom)).toBe(false);
+  });
+
+  it("can be asked for again once it's refused", async () => {
+    const { store } = asked(Promise.resolve(false));
+
+    await flushMicrotasks();
+
+    expect(store.get(canTakeMarkerAtom)).toBe(true);
+  });
+
+  it("can be asked for again once the request fails", async () => {
+    const { store } = asked(Promise.reject(new Error("No answer")));
+
+    await flushMicrotasks();
+
+    expect(store.get(canTakeMarkerAtom)).toBe(true);
+  });
+
+  it("can be asked for again when nothing comes", () => {
+    const { store, wait } = asked(NO_ANSWER);
+
+    wait(ANSWER_TIMEOUT_MS);
+
+    expect(store.get(canTakeMarkerAtom)).toBe(true);
+  });
+});
+
+describe("a marker's credits", () => {
+  it("let you bet at your seat once they land", () => {
+    const { store, play, wait } = askedForMarker(NO_ANSWER);
+
+    play({ type: "credit", seat: YOU, amountCents: MARKER_CENTS });
+    wait(LANDED_SOON_MS);
+
+    expect(store.get(canBetAtom)).toBe(true);
+  });
+
+  it("let you sit once they're in your wallet", () => {
+    const { store, report } = askedWithNoSeat(NO_ANSWER);
+
+    report(MARKER_CENTS, { debtCents: MARKER_CENTS });
+
+    expect(store.get(canSendAtom)).toBe(true);
+  });
+
+  it("show in your wallet while another seat's chips are landing", () => {
+    const { store, play, report } = askedWithNoSeat(NO_ANSWER);
+    play(bet(1));
+
+    report(MARKER_CENTS, { debtCents: MARKER_CENTS });
+
+    expect(store.get(balanceCentsAtom)).toBe(MARKER_CENTS);
+  });
+
+  it("aren't here when someone else bets", () => {
+    const { store, play } = askedWithNoSeat(NO_ANSWER);
+
+    play(bet(1));
+
+    expect(store.get(canTakeMarkerAtom)).toBe(false);
+  });
+
+  it("don't end a later request when the first is refused late", async () => {
+    const first = Promise.withResolvers<boolean>();
+    const { store, connection, wait } = askedWithNoSeat(first.promise);
+    wait(ANSWER_TIMEOUT_MS);
+    vi.mocked(connection.takeMarker).mockReturnValue(NO_ANSWER);
+    store.set(takeMarkerAtom);
+
+    first.resolve(false);
+    await flushMicrotasks();
+
+    expect(store.get(canTakeMarkerAtom)).toBe(false);
   });
 });
 

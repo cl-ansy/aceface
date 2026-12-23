@@ -41,6 +41,15 @@ export type MoneyResult =
     }
   | { readonly ok: false; readonly reason: Refusal };
 
+export type MarkerResult =
+  | MoneyResult
+  | {
+      readonly ok: false;
+      readonly reason: "atTable";
+      /** The sitting that has the player's money, so its table says if they're broke. */
+      readonly sitting: LedgerSitting;
+    };
+
 /** One player's time in a seat, as the ledger knows it. */
 export type LedgerSitting = {
   readonly userId: string;
@@ -64,6 +73,9 @@ type Moved = MovedRow & { readonly applied: boolean };
 type MovedRow = WalletRow & {
   /** Null when no ledger entry has the movement's key. */
   readonly entryBalanceChangeCents: number | null;
+  /** Null when the player has no money at a table. */
+  readonly sittingTableId: string | null;
+  readonly sittingRef: string | null;
 };
 
 /** The player's wallet, or null before it's opened. */
@@ -103,12 +115,17 @@ export async function openWallet(
   return walletFrom(onlyRow(opened));
 }
 
-/** Lends one marker, only while the player is broke. */
+/**
+ * Lends one marker, only while the player is broke, or says which sitting has
+ * their money. The sitting comes from the same read as whether the key was
+ * ever lent, so a marker that isn't lent yet can't have been lent in an
+ * earlier sitting: its debt is in the ledger before that ends.
+ */
 export async function takeMarker(
   db: D1Database,
   userId: string,
   key: string,
-): Promise<MoneyResult> {
+): Promise<MarkerResult> {
   const moved = await move(
     db,
     userId,
@@ -125,9 +142,13 @@ export async function takeMarker(
       )
       .bind(userId, NO_TABLE, key, MARKER_CENTS),
   );
-  return moved.entryBalanceChangeCents === null
+  if (moved.entryBalanceChangeCents !== null) {
+    return accepted(moved);
+  }
+  const { sittingTableId: tableId, sittingRef: ref } = moved;
+  return tableId === null || ref === null
     ? refused("notBroke")
-    : accepted(moved);
+    : { ok: false, reason: "atTable", sitting: { userId, tableId, ref } };
 }
 
 /** A marker lent at a seat: the chips are already there, so only the debt moves. */
@@ -223,42 +244,6 @@ export async function refundBuyIn(
     .run();
 }
 
-/**
- * Whether the marker with this key was ever lent, and the sitting the player's
- * money is at. One read has both, so a marker that isn't lent yet can't have
- * been lent in an earlier sitting: its debt is in the ledger before that ends.
- */
-export async function markerAt(
-  db: D1Database,
-  userId: string,
-  key: string,
-): Promise<{
-  readonly isLent: boolean;
-  readonly sitting: LedgerSitting | null;
-}> {
-  const row = await db
-    .prepare(
-      `SELECT open_sittings.table_id AS tableId, open_sittings.ref AS ref,
-         EXISTS (
-           SELECT 1 FROM ledger
-           WHERE user_id = ?1 AND table_id = ?2 AND ref = ?3 AND kind = 'marker'
-         ) AS isLent
-       FROM wallets LEFT JOIN open_sittings
-         ON open_sittings.user_id = wallets.user_id
-       WHERE wallets.user_id = ?1`,
-    )
-    .bind(userId, NO_TABLE, key)
-    .first<{ tableId: string | null; ref: string | null; isLent: 0 | 1 }>();
-  if (row === null) {
-    return { isLent: false, sitting: null };
-  }
-  const { tableId, ref, isLent } = row;
-  return {
-    isLent: isLent === 1,
-    sitting: tableId === null || ref === null ? null : { userId, tableId, ref },
-  };
-}
-
 /** Pays back any part of the debt from the balance. */
 export async function repayDebt(
   db: D1Database,
@@ -331,9 +316,10 @@ export async function declareBankruptcy(
 
 /**
  * Runs one conditional ledger insert, which returns a row only if it applied,
- * then reads the wallet and the entry with the movement's key in the same
- * transaction. The entry is there if this call or an earlier one applied, and
- * missing if the insert's condition didn't hold.
+ * then reads the wallet, the entry with the movement's key and the player's
+ * sitting in the same transaction. The entry is there if this call or an
+ * earlier one applied, and missing if the insert's condition didn't hold. A
+ * player with no wallet yet gets one, and it all runs again.
  */
 async function move(
   db: D1Database,
@@ -343,20 +329,30 @@ async function move(
   insert: D1PreparedStatement,
   now = new Date(),
 ): Promise<Moved> {
-  const [inserted, moved] = await db.batch<MovedRow>([
+  const statements = [
     insert,
     db
       .prepare(
         `SELECT balance_cents AS balanceCents, debt_cents AS debtCents,
            ${IS_BROKE} AS isBroke, ${IS_BANKRUPT_TODAY} AS isBankruptToday,
-           balance_change_cents AS entryBalanceChangeCents
-         FROM wallets LEFT JOIN ledger
+           balance_change_cents AS entryBalanceChangeCents,
+           open_sittings.table_id AS sittingTableId,
+           open_sittings.ref AS sittingRef
+         FROM wallets
+         LEFT JOIN ledger
            ON ledger.user_id = wallets.user_id
-           AND table_id = ?3 AND ref = ?4 AND kind = ?5
+           AND ledger.table_id = ?3 AND ledger.ref = ?4 AND ledger.kind = ?5
+         LEFT JOIN open_sittings
+           ON open_sittings.user_id = wallets.user_id
          WHERE wallets.user_id = ?1`,
       )
       .bind(userId, utcDay(now), NO_TABLE, ref, kind),
-  ]);
+  ];
+  let [inserted, moved] = await db.batch<MovedRow>(statements);
+  if (moved?.results.length === 0) {
+    await openWallet(db, userId);
+    [inserted, moved] = await db.batch<MovedRow>(statements);
+  }
   return {
     ...onlyRow(moved),
     applied: inserted !== undefined && inserted.results.length > 0,

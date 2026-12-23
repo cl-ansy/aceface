@@ -124,7 +124,7 @@ function stubConnection(): TableConnection {
     sit: vi.fn(),
     send: vi.fn(),
     subscribe: () => () => undefined,
-    takeMarker: vi.fn(),
+    takeMarker: vi.fn(() => Promise.resolve(true)),
     subscribeWallet: () => () => undefined,
     repayDebt: () => Promise.resolve(false),
     declareBankruptcy: () => Promise.resolve(false),

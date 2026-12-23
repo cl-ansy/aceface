@@ -16,11 +16,8 @@ import { z } from "zod";
 
 import {
   buyIn,
-  ledgerInsert,
-  markerAt,
   openWallet,
   payoutEntry,
-  seatMarkerEntry,
   STARTING_GRANT_CENTS,
 } from "./money.ts";
 import type { LedgerSitting } from "./money.ts";
@@ -31,10 +28,12 @@ import {
   sendEntries,
 } from "./outbox.ts";
 import type { OutboxItem } from "./outbox.ts";
+import { TableObject } from "./tableObject.ts";
 import type { PendingSit } from "./tableStorage.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "./testing/guest.ts";
 import type { Guest } from "./testing/guest.ts";
 import { changeBalance } from "./testing/ledger.ts";
+import { watchRoundTrips } from "./testing/roundTrips.ts";
 import { joinTable, mainTable, restack, stackTable } from "./testing/seats.ts";
 import type { TablePlayer } from "./testing/seats.ts";
 
@@ -308,8 +307,16 @@ async function brokeAtSeat(): Promise<{
   return { guest, player };
 }
 
+function openSitting(guest: Guest): Promise<LedgerSitting | null> {
+  return env.DB.prepare(
+    "SELECT user_id AS userId, table_id AS tableId, ref FROM open_sittings WHERE user_id = ?1",
+  )
+    .bind(guest.id)
+    .first<LedgerSitting>();
+}
+
 async function openSittingOf(guest: Guest): Promise<LedgerSitting> {
-  const { sitting } = await markerAt(env.DB, guest.id, crypto.randomUUID());
+  const sitting = await openSitting(guest);
   if (sitting === null) {
     throw new Error("The player has no money at a table");
   }
@@ -1289,9 +1296,7 @@ describe("a table where nobody bets", () => {
       outbox: [],
     });
     for (const { guest } of [three, five]) {
-      expect(await markerAt(env.DB, guest.id, "a")).toMatchObject({
-        sitting: null,
-      });
+      expect(await openSitting(guest)).toBeNull();
     }
     expect(await alarmTime()).toBeNull();
   });
@@ -1358,10 +1363,7 @@ describe("leaving mid-round", () => {
       kind: "cashOut",
       cents: 0,
     });
-    expect(await markerAt(env.DB, three.guest.id, "a")).toEqual({
-      isLent: false,
-      sitting: null,
-    });
+    expect(await openSitting(three.guest)).toBeNull();
   });
 
   test("pays the hand to who left it, not to who left the seat later", async () => {
@@ -1466,23 +1468,51 @@ describe("a marker at a seat", () => {
     expect((await stored()).state.seats[3]?.balanceCents).toBe(MARKER_CENTS);
   });
 
-  test("isn't lent again when its debt lands between the route's reads", async () => {
+  test("is lent once for a request and a retry that overtakes it", async () => {
     const { guest } = await brokeAtSeat();
     const key = crypto.randomUUID();
+
+    const answers = await Promise.all(
+      [key, key].map(async (sent) => (await postMarker(guest, sent)).json()),
+    );
+
+    expect(answers).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ applied: true }),
+        expect.objectContaining({ applied: false }),
+      ]),
+    );
+    expect((await stored()).state.seats[3]?.balanceCents).toBe(MARKER_CENTS);
+  });
+
+  test("asks D1 once before it asks the table", async () => {
+    const { guest } = await brokeAtSeat();
+    const table = vi.spyOn(TableObject.prototype, "takeMarker");
+    const roundTrips = watchRoundTrips();
+
+    await postMarker(guest, crypto.randomUUID());
+
+    expect(roundTrips.before(table)).toBe(1);
+  });
+
+  test("reaches the player before D1 has its debt", async () => {
+    const { guest, player } = await brokeAtSeat();
+    const debt = Promise.withResolvers<void>();
     const batch = env.DB.batch.bind(env.DB);
-    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
-      const results = await batch(statements);
-      // D1 has just refused the wallet a marker. Better Auth sends batches too.
-      if (JSON.stringify(results).includes("isBroke")) {
-        await ledgerInsert(env.DB, seatMarkerEntry(guest.id, key)).run();
-      }
-      return results;
-    });
+    // The route's own batch goes through, and the table's waits.
+    vi.spyOn(env.DB, "batch")
+      .mockImplementationOnce(batch)
+      .mockImplementationOnce(async (statements) => {
+        await debt.promise;
+        return batch(statements);
+      });
 
-    const response = await postMarker(guest, key);
+    const response = postMarker(guest, crypto.randomUUID());
+    await player.until("seatCredited");
 
-    expect(await response.json()).toMatchObject({ applied: false });
-    expect((await stored()).state.seats[3]?.balanceCents).toBe(0);
+    expect((await wallet(guest)).debtCents).toBe(0);
+    debt.resolve();
+    await response;
   });
 
   test("isn't lent again by a request the table hears late", async () => {
