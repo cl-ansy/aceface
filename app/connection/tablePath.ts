@@ -1,7 +1,8 @@
 export const MAIN_TABLE = "main";
 
-// Any text in the code's place, since only the server knows which codes have a table.
-const CODED_PATH = /^\/t\/([a-z\d]+)\/?$/i;
+// Any text in the code's place, since only the server knows which codes have a
+// table. It's left as the URL has it: decoding a bad escape throws.
+const CODED_PATH = /^\/t\/([^/]+)\/?$/;
 
 /** The table a page's path is for: a code in upper case, or `main`. */
 export function tableAt(pathname: string): string {

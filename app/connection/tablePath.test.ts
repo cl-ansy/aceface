@@ -10,7 +10,15 @@ describe("tableAt", () => {
     },
   );
 
-  it.each(["/", "/t", "/t/", "/t/ABC234/socket", "/t/ABC%20234", "/x/ABC234"])(
+  it.each([
+    ["/t/ABC234.", "ABC234."],
+    ["/t/ABC%20234", "ABC%20234"],
+    ["/t/%E0%A4%A", "%E0%A4%A"],
+  ])("leaves %s for the server to refuse", (pathname, code) => {
+    expect(tableAt(pathname)).toBe(code);
+  });
+
+  it.each(["/", "/t", "/t/", "/t/ABC234/socket", "/x/ABC234"])(
     "is main at %s",
     (pathname) => {
       expect(tableAt(pathname)).toBe(MAIN_TABLE);
