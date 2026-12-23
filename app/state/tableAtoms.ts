@@ -26,16 +26,17 @@ export const makeTableAtom = atom(null, async (get, set) => {
   set(newTableAtom, await requestNewTable());
 });
 
-const shownDialogAtom = atom<TableDialog | null>(null);
+/** A new object each time one opens, so what an opening started can tell it from the next. */
+const shownDialogAtom = atom<{ readonly dialog: TableDialog } | null>(null);
 
 /** The open dialog about tables, or null. Opening one takes down an old failure, and New table makes the table. */
 export const tableDialogAtom = atom(
-  (get) => get(shownDialogAtom),
+  (get) => get(shownDialogAtom)?.dialog ?? null,
   (get, set, dialog: TableDialog | null) => {
     if (get(tableSwitchAtom)?.status === "failed") {
       set(tableSwitchAtom, null);
     }
-    set(shownDialogAtom, dialog);
+    set(shownDialogAtom, dialog === null ? null : { dialog });
     if (dialog === "new") {
       void set(makeTableAtom);
     }
@@ -46,11 +47,15 @@ export const tableDialogAtom = atom(
 export type JoinFailure =
   "missing" | "alreadyHere" | "handInTheWay" | "notNow" | "noAnswer" | "failed";
 
-/** Goes to the table with this code, or says why not. */
+/** Goes to the table with this code, or says why not. Closing the dialog while the server looks for it calls it off. */
 export const joinTableAtom = atom(
   null,
   async (get, set, code: string): Promise<JoinFailure | null> => {
+    const opening = get(shownDialogAtom);
     const lookup = await findTable(code);
+    if (get(shownDialogAtom) !== opening) {
+      return null;
+    }
     if (lookup.kind === "missing") {
       return "missing";
     }

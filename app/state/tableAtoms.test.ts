@@ -16,6 +16,7 @@ import {
   newTableAtom,
   tableDialogAtom,
 } from "@/state/tableAtoms";
+import type { TableDialog } from "@/state/tableAtoms";
 
 const CODE = "ABC234";
 const SEAT = 3;
@@ -89,11 +90,42 @@ describe("opening a dialog about tables", () => {
   });
 });
 
+/** The player closes the dialog while the server looks for the code. */
+function closedDuringLookup(thenOpen: TableDialog | null) {
+  const answer = Promise.withResolvers<Response>();
+  fetchStub.mockReturnValue(answer.promise);
+  store.set(tableDialogAtom, "join");
+  const joined = store.set(joinTableAtom, CODE);
+  store.set(tableDialogAtom, null);
+  store.set(tableDialogAtom, thenOpen);
+  return { joined, answer };
+}
+
 describe("joining with a code", () => {
   it("goes to the table by the code the server gives", async () => {
     await store.set(joinTableAtom, "abc234");
 
     expect(assign).toHaveBeenCalledWith("/t/ABC234");
+  });
+
+  it.each([null, "join"] as const)(
+    "goes nowhere once its dialog is closed, with %s open after",
+    async (thenOpen) => {
+      const { joined, answer } = closedDuringLookup(thenOpen);
+
+      answer.resolve(Response.json({ code: CODE }));
+      await joined;
+
+      expect(assign).not.toHaveBeenCalled();
+    },
+  );
+
+  it("has no failure for a dialog opened since", async () => {
+    const { joined, answer } = closedDuringLookup("join");
+
+    answer.resolve(new Response(null, { status: 404 }));
+
+    expect(await joined).toBeNull();
   });
 
   it("says when no table has it", async () => {
