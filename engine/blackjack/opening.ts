@@ -11,7 +11,7 @@ const CLEAR_STAGGER_MS = 40;
 const DEAL_MS = 725;
 const DEAL_STAGGER_MS = 385;
 /** The dealer checking the hole card. */
-const PEEK_MS = 500;
+const PEEK_MS = 900;
 
 function dealAllowanceMs(round: DraftRound, peeks: boolean): number {
   const { clearedCards, dealer, hands } = round;
