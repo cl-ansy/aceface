@@ -18,9 +18,9 @@ import {
 import { HIDDEN_MATRIX, poseMatrix } from "@/scene/blackjack/poseMatrix";
 import ShoeStack from "@/scene/blackjack/ShoeStack";
 import {
+  blockMatrix,
   cutCardMatrix,
-  shoeCounts,
-  shoeStackMatrix,
+  standingShoe,
 } from "@/scene/blackjack/shoeStackBody";
 import type {
   InstanceFrame,
@@ -89,22 +89,26 @@ function drawChip(
 /**
  * Fills the shoe behind its front card with the cards the display shows, so
  * it shortens from the back as each deal lands, with the cut card in it
- * until the display says it's out.
+ * until the display says it's out. A shuffle draws its piles instead.
  */
 function drawShoeStack(
   timeline: Timeline,
-  { mesh, edges, cutCard }: ShoeStackParts,
+  { blocks, cutCard }: ShoeStackParts,
 ) {
-  const { behindFront, inFrontOfCut } = shoeCounts(timeline.displayed());
-  mesh.visible = behindFront > 0;
-  if (behindFront > 0) {
-    shoeStackMatrix(behindFront, mesh.matrix);
-    mesh.matrixWorldNeedsUpdate = true;
-    edges.repeat.y = behindFront;
+  const body = timeline.shuffle() ?? standingShoe(timeline.displayed());
+  for (const [index, { mesh, edges }] of blocks.entries()) {
+    const block = body.blocks[index] ?? null;
+    // The front card is one of the card layer's.
+    mesh.visible = block !== null && block.cards > 1;
+    if (block !== null && mesh.visible) {
+      blockMatrix(block, mesh.matrix);
+      mesh.matrixWorldNeedsUpdate = true;
+      edges.repeat.y = block.cards - 1;
+    }
   }
-  cutCard.visible = inFrontOfCut !== null;
-  if (inFrontOfCut !== null) {
-    cutCardMatrix(inFrontOfCut, cutCard.matrix);
+  cutCard.visible = body.cutCard !== null;
+  if (body.cutCard !== null) {
+    cutCardMatrix(body.cutCard, cutCard.matrix);
     cutCard.matrixWorldNeedsUpdate = true;
   }
 }

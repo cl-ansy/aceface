@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Vector3 } from "three";
+import type { Matrix4 } from "three";
 
 import {
   publicView,
@@ -27,8 +28,12 @@ import type { CardKey } from "@/scene/blackjack/layout";
 import { FACE_DOWN_ROLL, NO_JITTER } from "@/scene/blackjack/pose";
 import type { Jitter, Pose } from "@/scene/blackjack/pose";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
-import { shoeStackMatrix } from "@/scene/blackjack/shoeStackBody";
+import { blockMatrix, shoeBlock } from "@/scene/blackjack/shoeStackBody";
 import { PULLED_POSE } from "@/scene/blackjack/timeline/choreography";
+import {
+  shuffleFrame,
+  shuffleLength,
+} from "@/scene/blackjack/timeline/shuffle";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import {
@@ -52,6 +57,13 @@ const PAST_SIX_DEALER_CARDS: ReadonlySet<CardKey> = new Set([
   "dealer:6",
   "dealer:7",
 ]);
+const PAST_FOUR_DEALER_CARDS: ReadonlySet<CardKey> = new Set([
+  "dealer:4",
+  "dealer:5",
+  ...PAST_SIX_DEALER_CARDS,
+]);
+/** A block lower than this over the felt could touch what lies on it. */
+const PILE_CLEARANCE = 0.05;
 const FIRST_BASE: SeatNumber = 1;
 const SECOND_BASE: SeatNumber = 2;
 const LAST_BASE: SeatNumber = 7;
@@ -67,27 +79,45 @@ type Point = { readonly x: number; readonly z: number };
 /** A card as the table draws it: its pose with its jitter. */
 type Drawn = { readonly pose: Pose; readonly jitter: Jitter };
 
+function blockCorners(block: Matrix4): ReadonlyArray<Vector3> {
+  return SIGNS.flatMap((x) =>
+    SIGNS.flatMap((z) =>
+      [0, 1].map((y) =>
+        new Vector3(
+          (x * CARD_WIDTH) / 2,
+          y,
+          (z * CARD_LENGTH) / 2,
+        ).applyMatrix4(block),
+      ),
+    ),
+  );
+}
+
 /** Every corner of a full shoe: the front card's and the block's behind it. */
 function shoeCorners(): ReadonlyArray<Vector3> {
   const front = poseMatrix(SHOE_POSE, NO_JITTER);
-  const stack = shoeStackMatrix(SIX_DECKS - 1);
-  return SIGNS.flatMap((x) =>
-    SIGNS.flatMap((z) => [
-      ...SIGNS.map((y) =>
+  const frontCorners = SIGNS.flatMap((x) =>
+    SIGNS.flatMap((z) =>
+      SIGNS.map((y) =>
         new Vector3(
           (x * CARD_WIDTH) / 2,
           (y * CARD_THICKNESS) / 2,
           (z * CARD_LENGTH) / 2,
         ).applyMatrix4(front),
       ),
-      ...[0, 1].map((y) =>
-        new Vector3(
-          (x * CARD_WIDTH) / 2,
-          y,
-          (z * CARD_LENGTH) / 2,
-        ).applyMatrix4(stack),
-      ),
-    ]),
+    ),
+  );
+  return [...frontCorners, ...blockCorners(blockMatrix(shoeBlock(SIX_DECKS)))];
+}
+
+function rackOutline(): ReadonlyArray<Point> {
+  return outline(
+    SIGNS.flatMap((x) =>
+      [TABLE.chipRack.dealerEndZ, TABLE.chipRack.playerEndZ].map((z) => ({
+        x: x * RACK_SIDE_X,
+        z,
+      })),
+    ),
   );
 }
 
@@ -263,14 +293,7 @@ describe("a full shoe", () => {
   });
 
   it("stays clear of the chip rack", () => {
-    const rack = SIGNS.flatMap((x) =>
-      [TABLE.chipRack.dealerEndZ, TABLE.chipRack.playerEndZ].map((z) => ({
-        x: x * RACK_SIDE_X,
-        z,
-      })),
-    );
-
-    expect(overlaps(outline(shoeCorners()), outline(rack))).toBe(false);
+    expect(overlaps(outline(shoeCorners()), rackOutline())).toBe(false);
   });
 
   it("stays clear of first base's and the dealer's cards", () => {
@@ -301,6 +324,45 @@ describe("a full shoe", () => {
     expect(Math.min(...shoeCorners().map(({ y }) => y))).toBeGreaterThanOrEqual(
       TABLE.feltY,
     );
+  });
+});
+
+/** A shuffle's blocks while they're down on the felt or near it, as their corners. */
+function lowPiles(): ReadonlyArray<ReadonlyArray<Vector3>> {
+  const plan = { leftInShoe: 70, cardCount: SIX_DECKS, inFrontOfCut: 234 };
+  return Array.from({ length: shuffleLength(plan) / STEP_MS }, (_, step) =>
+    shuffleFrame(plan, step * STEP_MS),
+  )
+    .flatMap(({ blocks }) => blocks)
+    .filter((block) => block !== null)
+    .map((block) => blockCorners(blockMatrix(block)))
+    .filter(
+      (corners) =>
+        Math.min(...corners.map(({ y }) => y)) < TABLE.feltY + PILE_CLEARANCE,
+    );
+}
+
+describe("a shuffle's piles", () => {
+  const piles = lowPiles().map(outline);
+
+  // A hand of five or more is long enough to reach under the pile nearest it.
+  it("stand clear of the hands round them, the dealer's up to four cards", () => {
+    const touching = [...cardLayout(crowdedCorner())].flatMap(
+      ([key, { pose }]) =>
+        key !== "shoe" &&
+        !PAST_FOUR_DEALER_CARDS.has(key) &&
+        piles.some((pile) => overlaps(outline(cardCorners(pose)), pile))
+          ? [key]
+          : [],
+    );
+
+    expect(touching).toEqual([]);
+  });
+
+  it("stand clear of the chip rack", () => {
+    const rack = rackOutline();
+
+    expect(piles.filter((pile) => overlaps(pile, rack))).toEqual([]);
   });
 });
 

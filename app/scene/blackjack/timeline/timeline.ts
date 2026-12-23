@@ -19,6 +19,7 @@ import { JITTER_OFFSET, JITTER_YAW, NO_JITTER } from "@/scene/blackjack/pose";
 import { startingPurses } from "@/scene/blackjack/purse";
 import type { Purse } from "@/scene/blackjack/purse";
 import type { Jitter, Pose } from "@/scene/blackjack/pose";
+import { shoeCounts } from "@/scene/blackjack/shoeStackBody";
 import { isSameSummary } from "@/scene/blackjack/roundSummary";
 import {
   cardLeaveMoves,
@@ -29,8 +30,18 @@ import {
 import type { Move } from "@/scene/blackjack/timeline/choreography";
 import { hashSeed, seededRandom } from "@/scene/blackjack/timeline/random";
 import {
+  SHUFFLE_CARDS,
+  shuffleFrame,
+  shuffleLength,
+} from "@/scene/blackjack/timeline/shuffle";
+import type {
+  ShuffleFrame,
+  ShufflePlan,
+} from "@/scene/blackjack/timeline/shuffle";
+import {
   DEAL_STAGGER_MS,
   MAX_BACKLOG_MS,
+  MID_ROUND_SHUFFLE_MS,
   RESULTS_HOLD_MS,
   SETTLE_STAGGER_MS,
 } from "@/scene/blackjack/timeline/timing";
@@ -40,7 +51,7 @@ import {
   samplePose,
   trackEnd,
 } from "@/scene/blackjack/timeline/tracks";
-import { CARD_CAPACITY } from "@/scene/common/meshes/cards";
+import { BACK_LAYER, CARD_CAPACITY } from "@/scene/common/meshes/cards";
 
 /** The most of each piece the meshes can draw at once. */
 const CAPACITY: Readonly<Record<Piece, number>> = {
@@ -87,6 +98,8 @@ export type Timeline = {
   /** The view as of the last event that has finished playing, without its last round once that's cleared. */
   displayed(): PublicView | null;
   displayedSeq(): number;
+  /** The shoe's cards as a shuffle has them now, or null while they stand in the shoe. */
+  shuffle(): ShuffleFrame | null;
   /** Called whenever the displayed view changes. */
   subscribe(listener: DisplayedListener): () => void;
   /** While any reason holds, every update lands at once. Turning one on lands what's queued. */
@@ -142,6 +155,19 @@ type FinishedRound = {
   readonly summary: RoundSummary;
   /** When its cards leave, null once they have. */
   readonly clearAt: number | null;
+};
+
+/** A shuffle playing or about to. */
+type Shuffle = {
+  readonly plan: ShufflePlan;
+  /** The shoe's front card, and the others the shuffle draws. */
+  readonly front: Instance | undefined;
+  readonly cards: ReadonlyArray<Instance>;
+  /** It has played `playedMs` of its own time at `from`, and plays the rest by `end`. */
+  from: number;
+  playedMs: number;
+  end: number;
+  frame: ShuffleFrame | null;
 };
 
 type Pool = {
@@ -203,6 +229,16 @@ function frameOf(instance: Instance, visible: boolean): InstanceFrame {
   };
 }
 
+/** Puts a card where a shuffle has it, or out of sight without a pose. */
+function placeCard(card: Instance | undefined, pose: Pose | undefined): void {
+  if (card === undefined) {
+    return;
+  }
+  card.pose = pose ?? card.pose;
+  card.visibleFrom =
+    pose === undefined ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY;
+}
+
 function isSameFrame(a: InstanceFrame | null, b: InstanceFrame): boolean {
   return (
     a !== null &&
@@ -239,6 +275,7 @@ export function createTimeline({
   let clearTimer: ReturnType<typeof setTimeout> | null = null;
   /** When the last card cleared is off the table. */
   let clearedBy = Number.NEGATIVE_INFINITY;
+  let shuffling: Shuffle | null = null;
 
   function notify(landed: ReadonlyArray<QueuedEvent> = []): void {
     if (displayedView !== null) {
@@ -384,7 +421,97 @@ export function createTimeline({
     }
   }
 
+  /**
+   * Shows the cards of a shuffle from `start`. The table's first shoe goes in
+   * before any round, with nothing to show. Returns when what follows can
+   * start: at once between rounds, and once the shoe's back mid-round.
+   */
+  function startShuffle(
+    cardCount: number,
+    before: PublicView,
+    after: PublicView,
+    start: number,
+  ): number {
+    const isMidRound = after.round !== null;
+    if (!isMidRound && after.lastRound === null) {
+      return start;
+    }
+    const plan: ShufflePlan = {
+      leftInShoe: before.shoe.remaining,
+      cardCount,
+      inFrontOfCut: shoeCounts(after).inFrontOfCut,
+    };
+    const end =
+      start + (isMidRound ? MID_ROUND_SHUFFLE_MS : shuffleLength(plan));
+    endShuffle();
+    const cards = Array.from({ length: SHUFFLE_CARDS }, () => {
+      const card = allocate("card", null, SHOE_POSE, BACK_LAYER, NO_JITTER);
+      card.visibleFrom = Number.POSITIVE_INFINITY;
+      card.freeAt = Number.POSITIVE_INFINITY;
+      return card;
+    });
+    shuffling = {
+      plan,
+      front: byKey.get("shoe"),
+      cards,
+      from: start,
+      playedMs: 0,
+      end,
+      frame: null,
+    };
+    return isMidRound ? end : start;
+  }
+
+  function shufflePlayedMs(
+    { plan, from, playedMs, end }: Shuffle,
+    now: number,
+  ): number {
+    const share = end > from ? Math.max(now - from, 0) / (end - from) : 1;
+    return playedMs + (shuffleLength(plan) - playedMs) * share;
+  }
+
+  /** Plays the rest of a shuffle faster, so it's over as the shoe's next card leaves. */
+  function finishShuffleBy(end: number, now: number): void {
+    if (shuffling === null || end >= shuffling.end) {
+      return;
+    }
+    shuffling.playedMs = shufflePlayedMs(shuffling, now);
+    shuffling.from = Math.max(shuffling.from, now);
+    shuffling.end = end;
+  }
+
+  function endShuffle(): void {
+    if (shuffling === null) {
+      return;
+    }
+    const { front, cards } = shuffling;
+    cards.forEach(free);
+    if (front) {
+      front.pose = front.restPose;
+      front.visibleFrom = Number.NEGATIVE_INFINITY;
+    }
+    shuffling = null;
+  }
+
+  function advanceShuffle(now: number): void {
+    if (shuffling === null || now < shuffling.from) {
+      return;
+    }
+    if (now >= shuffling.end) {
+      endShuffle();
+      return;
+    }
+    const { plan, front, cards } = shuffling;
+    const frame = shuffleFrame(plan, shufflePlayedMs(shuffling, now));
+    shuffling.frame = frame;
+    const [shoe, ...others] = frame.blocks.map((block) => block?.front);
+    placeCard(front, shoe);
+    const poses = [...others, ...frame.loose];
+    cards.forEach((card, index) => placeCard(card, poses[index]));
+  }
+
   function resync(view: PublicView): void {
+    endShuffle();
     for (const instance of allInstances()) {
       free(instance);
     }
@@ -508,6 +635,7 @@ export function createTimeline({
 
   /** Every track jumps to its end and the displayed view catches up. */
   function landAll(): void {
+    endShuffle();
     for (const instance of allInstances()) {
       if (instance.freeAt !== null) {
         free(instance);
@@ -559,6 +687,7 @@ export function createTimeline({
 
   function schedule(
     event: ClientEvent,
+    viewBefore: PublicView,
     viewAfter: PublicView,
     now: number,
   ): void {
@@ -569,6 +698,9 @@ export function createTimeline({
       start = Math.max(start, clearedBy);
       forgetFinishedRound();
     }
+    if (event.type === "cardDealt") {
+      finishShuffleBy(start, now);
+    }
     const view = shown(viewAfter);
     renameKeys(event);
     const current = restingTargets();
@@ -578,6 +710,12 @@ export function createTimeline({
     let end = start + holdMs;
     for (const move of moves) {
       end = Math.max(end, play(move, event, start));
+    }
+    if (event.type === "shoeShuffled") {
+      end = Math.max(
+        end,
+        startShuffle(event.cardCount, viewBefore, viewAfter, start),
+      );
     }
     lastScheduled = {
       start,
@@ -628,7 +766,7 @@ export function createTimeline({
       // no event does, such as insurance answers.
       const after =
         index === events.length - 1 ? view : applyClientEvent(before, event);
-      schedule(event, after, now);
+      schedule(event, before, after, now);
       before = after;
     });
     latest = view;
@@ -700,6 +838,7 @@ export function createTimeline({
     advance(now) {
       changed = [];
       clearIfDue(now);
+      advanceShuffle(now);
       for (const instance of allInstances()) {
         advanceInstance(instance, now);
       }
@@ -759,6 +898,8 @@ export function createTimeline({
     displayed: () => displayedView,
 
     displayedSeq: () => displayedView?.seq ?? 0,
+
+    shuffle: () => shuffling?.frame ?? null,
 
     setInstant(reason, on, now) {
       if (on) {

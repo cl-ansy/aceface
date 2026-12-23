@@ -42,3 +42,22 @@ export const SETTLE_STAGGER_MS = 300;
  * with an action on its heels, as the replay page's default step sends one.
  */
 export const MAX_BACKLOG_MS = 3500;
+/** A shuffle: the shoe's last cards sliding out onto the felt. */
+export const SHUFFLE_EMPTY_MS = 450;
+/** The discards setting off to join them, and their trip across the table. */
+export const SHUFFLE_GATHER_DELAY_MS = 100;
+export const SHUFFLE_GATHER_MS = 600;
+/** The pile splitting in two. */
+export const SHUFFLE_SPLIT_MS = 350;
+/** The two piles' cards falling together into one. */
+export const SHUFFLE_RIFFLE_MS = 950;
+/** One card's fall from a pile's top to the middle. */
+export const SHUFFLE_FALL_MS = 200;
+/** The riffled pile's stray cards pushed in line. */
+export const SHUFFLE_SQUARE_MS = 200;
+/** The cut card sliding in. */
+export const SHUFFLE_CUT_MS = 250;
+/** The new shoe going back to where it stands. */
+export const SHUFFLE_RETURN_MS = 500;
+/** A shuffle in the middle of a round, which the round waits for. */
+export const MID_ROUND_SHUFFLE_MS = 1200;
