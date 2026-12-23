@@ -7,50 +7,39 @@ import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import {
   actionSlots,
-  LESSER_ACTIONS,
   OFFER_KEYS,
   PLAY_ACTION_KEYS,
   PLAY_ACTION_LABELS,
 } from "@/scene/blackjack/actions/actionSlots";
-import type { Offer, PlayAction } from "@/scene/blackjack/actions/actionSlots";
+import type { BarAction, Offer } from "@/scene/blackjack/actions/actionSlots";
 import { sendIntentAtom } from "@/state/blackjackAtoms";
-import { phoneViewportAtom } from "@/state/phoneViewport";
 import { hintAtom } from "@/state/strategyAtoms";
 
 // Game night marks each action with an underline and a key in its color. Soft
-// brutal fills the button with it, all but the lesser ones, which take an edge.
-const ACTION_STYLES: Readonly<Record<PlayAction, string>> = {
+// brutal fills the button with it, all but Split, legal less often, which takes an edge.
+const ACTION_STYLES: Readonly<Record<BarAction, string>> = {
   hit: "game-night:border-b-action-hit soft-brutal:bg-action-hit soft-brutal:text-action-hit-text",
   stand:
     "game-night:border-b-action-stand soft-brutal:bg-action-stand soft-brutal:text-action-stand-text",
   double:
     "game-night:border-b-action-double soft-brutal:bg-action-double soft-brutal:text-action-double-text",
   split:
-    "game-night:border-b-action-split soft-brutal:inset-shadow-action-split",
-  surrender:
-    "game-night:border-b-action-surrender soft-brutal:inset-shadow-action-surrender",
+    "game-night:border-b-action-split soft-brutal:inset-shadow-[0_-4px_0] soft-brutal:inset-shadow-action-split",
 };
 
-const LESSER_STYLE = "sm:text-sm soft-brutal:inset-shadow-[0_-4px_0]";
-
-const KEY_STYLES: Readonly<Record<PlayAction, string>> = {
+const KEY_STYLES: Readonly<Record<BarAction, string>> = {
   hit: "game-night:bg-action-hit game-night:text-action-hit-text",
   stand: "game-night:bg-action-stand game-night:text-action-stand-text",
   double: "game-night:bg-action-double game-night:text-action-double-text",
   split: "game-night:bg-action-split game-night:text-action-split-text",
-  surrender:
-    "game-night:bg-action-surrender game-night:text-action-surrender-text",
 };
 
-/**
- * The bar's grid from `sm` up: the same cells hold the play actions, your
- * placed bet and an offer's answers. The last two are the lesser actions'.
- */
-const WIDE_GRID =
-  "sm:grid-cols-[repeat(3,minmax(0,1fr))_6.5rem_6.5rem] lg:grid-cols-[repeat(3,minmax(0,1fr))_7.75rem_7.75rem]";
-
 /** Your placed bet or an offer's answers: half the bar each on a phone, and the first two action places above that. */
-export const PAIR_GRID = `grid grid-cols-2 gap-2 ${WIDE_GRID}`;
+export const PAIR_GRID = "grid grid-cols-2 gap-2 sm:grid-cols-4";
+
+/** A key hint with the table behind it, in either theme. */
+export const TABLE_KEY_HINT =
+  "soft-brutal:bg-white soft-brutal:text-black bg-white text-black text-shadow-none";
 
 export function KeyHint({
   letter,
@@ -115,7 +104,7 @@ function PlayButton({
   action,
   disabled,
 }: {
-  action: PlayAction;
+  action: BarAction;
   disabled: boolean;
 }) {
   const sendIntent = useSetAtom(sendIntentAtom);
@@ -126,39 +115,29 @@ function PlayButton({
       letter={PLAY_ACTION_KEYS[action]}
       disabled={disabled}
       isBest={hint?.type === action}
-      className={cn(
-        "game-night:border-b-3",
-        LESSER_ACTIONS.has(action) && LESSER_STYLE,
-        ACTION_STYLES[action],
-      )}
+      className={cn("game-night:border-b-3", ACTION_STYLES[action])}
       keyClassName={KEY_STYLES[action]}
       onClick={() => sendIntent({ type: action })}
     />
   );
 }
 
-/**
- * The play actions, each in its own place, disabled while it isn't legal. On
- * a phone Surrender stands above the bar instead, as SurrenderLink.
- */
+/** The bar's actions, each in its own place, disabled while it isn't legal. */
 export function ActionButtons({
   actions,
 }: {
   actions: ReadonlyArray<LegalAction>;
 }) {
-  const isPhone = useAtomValue(phoneViewportAtom);
   return (
-    <div className={`grid grid-cols-4 gap-2 ${WIDE_GRID}`}>
-      {actionSlots(actions)
-        .filter(({ action }) => !isPhone || action !== "surrender")
-        .map(({ action, enabled }) => (
-          <PlayButton key={action} action={action} disabled={!enabled} />
-        ))}
+    <div className="grid grid-cols-4 gap-2">
+      {actionSlots(actions).map(({ action, enabled }) => (
+        <PlayButton key={action} action={action} disabled={!enabled} />
+      ))}
     </div>
   );
 }
 
-/** Surrender above a phone's bar, only while it's offered. */
+/** Surrender above the bar, only while it's offered. */
 export function SurrenderLink({ disabled }: { disabled: boolean }) {
   const sendIntent = useSetAtom(sendIntentAtom);
   const isBest = useAtomValue(hintAtom)?.type === "surrender";
@@ -177,6 +156,7 @@ export function SurrenderLink({ disabled }: { disabled: boolean }) {
     >
       {PLAY_ACTION_LABELS.surrender}
       {isBest && <span className="sr-only">(best play)</span>}
+      <KeyHint letter={PLAY_ACTION_KEYS.surrender} className={TABLE_KEY_HINT} />
     </Button>
   );
 }

@@ -277,7 +277,7 @@ export function BottomBar() {
           isPhone && buildsBet && chips.length > 0 ? () => setChips([]) : null
         }
       >
-        {isPhone && stopped === null && offered.includes("surrender") && (
+        {stopped === null && offered.includes("surrender") && (
           <SurrenderLink disabled={!canSend} />
         )}
       </SeatStrip>

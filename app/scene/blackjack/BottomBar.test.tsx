@@ -213,6 +213,20 @@ function buttonNames(markup: string): ReadonlyArray<string> {
   );
 }
 
+describe("BottomBar from sm up", () => {
+  it("puts Surrender above the bar while it's legal", () => {
+    const store = yourTurnStore({ isRoundOpen: true });
+
+    expect(buttonNames(bar(store))).toEqual([
+      "Surrender",
+      "Hit",
+      "Stand",
+      "Double",
+      "Split",
+    ]);
+  });
+});
+
 describe("BottomBar on a phone", () => {
   it("puts Leave above every chip the table takes", () => {
     const markup = bar(phoneStore(viewFor(seatedTable([SEAT]), [SEAT])));

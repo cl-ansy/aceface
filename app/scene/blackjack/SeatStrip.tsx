@@ -3,7 +3,10 @@ import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
-import { KeyHint } from "@/scene/blackjack/actions/ActionButtons";
+import {
+  KeyHint,
+  TABLE_KEY_HINT,
+} from "@/scene/blackjack/actions/ActionButtons";
 import { focusBar } from "@/scene/blackjack/barFocus";
 import { CountdownRing } from "@/scene/blackjack/CountdownRing";
 import { rejectionText } from "@/scene/blackjack/rejectionText";
@@ -30,11 +33,7 @@ function LeaveLink() {
       }}
     >
       Leave
-      <KeyHint
-        letter={LEAVE_KEY}
-        className="soft-brutal:bg-white soft-brutal:text-black bg-white
-          text-black text-shadow-none"
-      />
+      <KeyHint letter={LEAVE_KEY} className={TABLE_KEY_HINT} />
     </Button>
   );
 }
@@ -61,7 +60,7 @@ export function SeatStrip({
   canLeave: boolean;
   /** Clears the bet you're building, on a phone. Null with none to clear. */
   onClear: (() => void) | null;
-  /** The bar's lesser controls, on a phone. */
+  /** Surrender, while it's offered. */
   children: ReactNode;
 }) {
   const canSend = useAtomValue(canSendAtom);
