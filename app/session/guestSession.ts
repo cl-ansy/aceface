@@ -1,4 +1,8 @@
-import { hasEmailAccount, readAccount } from "@/session/account";
+import {
+  announceAccountChange,
+  hasEmailAccount,
+  readAccount,
+} from "@/session/account";
 import type { Account } from "@/session/account";
 import { CAPTCHA_HEADER, isOk, requestStatus } from "@/session/request";
 
@@ -57,7 +61,12 @@ export function createGuestSession(
     // Opens their wallet, which the table can't report before then. A browser
     // that didn't keep the cookie would become a new guest on every try.
     const account = await findAccount();
-    return account === "signedOut" ? "unsupported" : account;
+    if (account === "signedOut") {
+      return "unsupported";
+    }
+    // A signed-out tab would otherwise sign in over this guest without a word.
+    announceAccountChange();
+    return account;
   }
 
   async function signInAsGuest(): Promise<SignInResult> {

@@ -20,11 +20,14 @@ import {
   playAsGuestAtom,
   SAVE_PROMPT_ROUNDS,
   savePromptAtom,
+  signInAtom,
+  signOutAtom,
 } from "@/state/accountAtoms";
 import {
   connectionStatusAtom,
   displayedViewAtom,
   seatStatsAtom,
+  stoppedStatusAtom,
   tableViewAtom,
 } from "@/state/blackjackAtoms";
 
@@ -120,12 +123,24 @@ describe("a change in another tab", () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it("starts a signed-out tab again when it signed in", async () => {
-    serverSays(PLAYER);
+  it.each([
+    ["signed in", PLAYER],
+    ["went on as a guest", GUEST],
+  ])("starts a signed-out tab again when it %s", async (_name, account) => {
+    store.set(stoppedStatusAtom, "signedOut");
+    serverSays(account);
 
     await store.set(checkAccountAtom);
 
     expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a tab that's still connecting to it", async () => {
+    serverSays(GUEST);
+
+    await store.set(checkAccountAtom);
+
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it("changes nothing while the server can't be reached", async () => {
@@ -148,6 +163,99 @@ describe("a change in another tab", () => {
       expect(store.get(accountAtom)?.email).toBe("ada@example.com");
     });
     unbind();
+  });
+});
+
+describe("replacing the browser's account", () => {
+  const CODE = "123456";
+  const TOKEN = "a-token";
+  const sent = vi.fn<(path: string) => void>();
+
+  /** The server's answer to who the player is, with every other request heard and done. */
+  function cookieIsFor(account: Account | null | "unreachable"): void {
+    vi.stubGlobal("fetch", async (path: string) => {
+      if (path !== "/api/me") {
+        sent(path);
+        return Response.json({ success: true });
+      }
+      if (account === "unreachable") {
+        throw new TypeError("Failed to fetch");
+      }
+      return account === null
+        ? new Response(null, { status: 401 })
+        : Response.json({ user: account });
+    });
+  }
+  const signIn = () => store.set(signInAtom, "ada@example.com", CODE, TOKEN);
+
+  beforeEach(() => {
+    sent.mockReset();
+  });
+
+  it("signs in a player who's still signed out", async () => {
+    cookieIsFor(null);
+
+    expect(await signIn()).toBe("done");
+  });
+
+  it("signs in from the guest the page shows", async () => {
+    store.set(accountAtom, GUEST);
+    cookieIsFor(GUEST);
+
+    expect(await signIn()).toBe("done");
+  });
+
+  describe("from a signed-out page that missed another tab's guest", () => {
+    beforeEach(() => {
+      cookieIsFor(GUEST);
+    });
+
+    it("stops before signing in", async () => {
+      const answer = await signIn();
+
+      expect({ answer, requests: sent.mock.calls }).toEqual({
+        answer: "guestFound",
+        requests: [],
+      });
+    });
+
+    it("shows the guest, which the warning goes by", async () => {
+      await signIn();
+
+      expect(store.get(accountAtom)).toEqual(GUEST);
+    });
+
+    it("signs in once the player says so again", async () => {
+      await signIn();
+
+      expect(await signIn()).toBe("done");
+    });
+  });
+
+  it.each([
+    ["sign in", signIn],
+    ["sign out", () => store.set(signOutAtom)],
+  ])("doesn't %s when the server can't be reached", async (_name, replace) => {
+    cookieIsFor("unreachable");
+
+    const answer = await replace();
+
+    expect({ answer, requests: sent.mock.calls }).toEqual({
+      answer: "noAnswer",
+      requests: [],
+    });
+  });
+
+  it("never signs out another tab's guest", async () => {
+    store.set(accountAtom, PLAYER);
+    cookieIsFor(GUEST);
+
+    void store.set(signOutAtom);
+    await vi.waitFor(() => {
+      expect(reload).toHaveBeenCalledOnce();
+    });
+
+    expect(sent).not.toHaveBeenCalled();
   });
 });
 

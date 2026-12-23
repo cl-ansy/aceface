@@ -10,11 +10,14 @@ import {
   rememberEmailAccount,
 } from "@/session/account";
 import type { Account } from "@/session/account";
+import { signIn, signOut } from "@/session/accountRequests";
+import type { AccountAnswer } from "@/session/accountRequests";
 import {
   connectionStatusAtom,
   displayedViewAtom,
   reconnectAtom,
   seatStatsAtom,
+  stoppedStatusAtom,
   tableViewAtom,
 } from "@/state/blackjackAtoms";
 
@@ -72,12 +75,69 @@ export const checkAccountAtom = atom(null, async (get, set) => {
     return;
   }
   const account = found === "signedOut" ? null : found;
-  if (get(accountAtom) === null && account !== null) {
+  if (
+    get(accountAtom) === null &&
+    account !== null &&
+    get(stoppedStatusAtom) !== null
+  ) {
+    // A tab that's still connecting finds the account by itself.
     location.reload();
     return;
   }
   set(followAccountAtom, account);
 });
+
+/**
+ * Makes sure the cookie is still for the player this page shows, since signing
+ * in or out replaces it, and a guest's is the only key to their wallet. This
+ * page may not have heard of a change in another tab.
+ */
+const confirmAccountAtom = atom(
+  null,
+  async (get, set): Promise<"same" | "guestFound" | "noAnswer"> => {
+    const found = await readAccount();
+    if (found === "unreachable") {
+      return "noAnswer";
+    }
+    const account = found === "signedOut" ? null : found;
+    const before = get(accountAtom);
+    if (before?.id === account?.id) {
+      return "same";
+    }
+    if (before === null && account?.email === null) {
+      set(accountAtom, account);
+      // Shows their seat, if they have one, which holds up a sign-in.
+      set(reconnectAtom);
+      return "guestFound";
+    }
+    location.reload();
+    return new Promise<never>(() => {});
+  },
+);
+
+/** Signs in with a code, unless that would lose a guest the player hasn't been warned about. */
+export const signInAtom = atom(
+  null,
+  async (
+    _get,
+    set,
+    email: string,
+    code: string,
+    token: string,
+  ): Promise<AccountAnswer> => {
+    const confirmed = await set(confirmAccountAtom);
+    return confirmed === "same" ? signIn(email, code, token) : confirmed;
+  },
+);
+
+/** Signs out of the account this page shows, and never of another tab's guest. */
+export const signOutAtom = atom(
+  null,
+  async (_get, set): Promise<AccountAnswer> => {
+    const confirmed = await set(confirmAccountAtom);
+    return confirmed === "same" ? signOut() : confirmed;
+  },
+);
 
 export function bindAccountChanges(store: Store): () => void {
   return onAccountChange(() => void store.set(checkAccountAtom));

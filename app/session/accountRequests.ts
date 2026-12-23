@@ -8,7 +8,8 @@ const TOO_MANY_REQUESTS = 429;
 /**
  * Why an account request didn't go through. `wrongCode` is an expired code or
  * one with no tries left too: the server doesn't tell them apart, since that
- * would tell a stranger which emails have accounts.
+ * would tell a stranger which emails have accounts. `guestFound` is a guest
+ * made in another tab, whose credits signing in would lose.
  */
 export type AccountFailure =
   | "wrongCode"
@@ -18,6 +19,7 @@ export type AccountFailure =
   | "emailInUse"
   | "emailAlreadySet"
   | "invalidEmail"
+  | "guestFound"
   | "checkFailed"
   | "noAnswer"
   | "failed";

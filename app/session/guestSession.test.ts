@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { stubLocalStorage } from "@/lib/testing/fakeStorage";
-import { hasEmailAccount, rememberEmailAccount } from "@/session/account";
+import {
+  hasEmailAccount,
+  onAccountChange,
+  rememberEmailAccount,
+} from "@/session/account";
 import type { Account } from "@/session/account";
 import { createGuestSession, LOCK_TIMEOUT_MS } from "@/session/guestSession";
 
@@ -196,6 +200,41 @@ describe("a visitor with no session", () => {
     expect(await createGuestSession(requestToken, onAccount).signIn()).toBe(
       "unreachable",
     );
+  });
+});
+
+describe("the browser's other tabs", () => {
+  /** Lets a message on the channel arrive. */
+  const CHANNEL_WAIT_MS = 50;
+  const heard = vi.fn<() => void>();
+  let stopListening: () => void;
+
+  beforeEach(() => {
+    heard.mockReset();
+    stopListening = onAccountChange(heard);
+  });
+
+  afterEach(() => {
+    stopListening();
+  });
+
+  it("hear of a new guest", async () => {
+    await createGuestSession(requestToken, onAccount).signIn();
+
+    await vi.waitFor(() => {
+      expect(heard).toHaveBeenCalledOnce();
+    });
+  });
+
+  it("hear nothing from a tab that finds its session, so none sets off another", async () => {
+    isSignedIn = true;
+
+    await createGuestSession(requestToken, onAccount).signIn();
+    await new Promise((resolve) => {
+      setTimeout(resolve, CHANNEL_WAIT_MS);
+    });
+
+    expect(heard).not.toHaveBeenCalled();
   });
 });
 

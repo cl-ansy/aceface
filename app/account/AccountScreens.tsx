@@ -24,8 +24,6 @@ import {
   addEmail,
   requestAddCode,
   requestSignInCode,
-  signIn,
-  signOut,
 } from "@/session/accountRequests";
 import type { AccountAnswer, AccountFailure } from "@/session/accountRequests";
 import {
@@ -33,6 +31,8 @@ import {
   checkAccountAtom,
   emailAddedAtom,
   restartAsNewAccount,
+  signInAtom,
+  signOutAtom,
 } from "@/state/accountAtoms";
 import { youAtom } from "@/state/blackjackAtoms";
 
@@ -44,6 +44,7 @@ type Purpose = "add" | "signIn";
 /** The account with an email you're on, and the way out of it. */
 export function SignedIn({ email, isNew }: { email: string; isNew: boolean }) {
   const isSeated = useAtomValue(youAtom) !== null;
+  const signOut = useSetAtom(signOutAtom);
   const [answer, setAnswer] = useState<AccountAnswer | "sent" | null>(null);
 
   async function leaveAccount() {
@@ -264,6 +265,7 @@ export function EmailSteps({ onAdded }: { onAdded: () => void }) {
   const isSeated = useAtomValue(youAtom) !== null;
   const emailAdded = useSetAtom(emailAddedAtom);
   const checkAccount = useSetAtom(checkAccountAtom);
+  const signIn = useSetAtom(signInAtom);
   const [purpose, setPurpose] = useState<Purpose>(isGuest ? "add" : "signIn");
   const [email, setEmail] = useState("");
   const [isSent, setSent] = useState(false);
