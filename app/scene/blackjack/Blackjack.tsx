@@ -3,6 +3,7 @@ import { useAtomValue } from "jotai";
 import { AccountDialog } from "@/account/AccountDialog";
 import { SavePrompt } from "@/account/SavePrompt";
 import Canvas from "@/scene/Canvas";
+import CanvasErrorBoundary from "@/scene/CanvasErrorBoundary";
 import TableScene from "@/scene/common/scenes/TableScene";
 import BlackjackScene from "@/scene/blackjack/BlackjackScene";
 import CheatSheet from "@/scene/blackjack/CheatSheet";
@@ -58,15 +59,17 @@ export default function Blackjack() {
         <ConnectingNotice />
         <AccountDialog />
       </div>
-      <Canvas>
-        <TableScene
-          homeAzimuth={
-            yourSeat === undefined ? undefined : seatHomeAzimuth(yourSeat)
-          }
-        >
-          <BlackjackScene />
-        </TableScene>
-      </Canvas>
+      <CanvasErrorBoundary>
+        <Canvas>
+          <TableScene
+            homeAzimuth={
+              yourSeat === undefined ? undefined : seatHomeAzimuth(yourSeat)
+            }
+          >
+            <BlackjackScene />
+          </TableScene>
+        </Canvas>
+      </CanvasErrorBoundary>
     </>
   );
 }

@@ -1,5 +1,6 @@
 import { AUTH_ROUTES, createAuth, SIGN_IN_ROUTES } from "./auth.ts";
 import { readBody } from "./body.ts";
+import { postCanvasFailure } from "./canvasFailure.ts";
 import { PLAYER_ROUTES } from "./player.ts";
 import {
   FORBIDDEN,
@@ -12,6 +13,7 @@ import {
 const ME_PATH = "/api/me";
 /** Over the longest email and password, with every character escaped. */
 const MAX_AUTH_BODY_BYTES = 4096;
+const CANVAS_FAILURES_ROUTE = "POST /api/canvas-failures";
 
 export async function handleApi(request: Request, env: Env): Promise<Response> {
   try {
@@ -50,6 +52,9 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
     return auth.handler(
       new Request(url, { method, headers, body: body === "" ? null : body }),
     );
+  }
+  if (routeName === CANVAS_FAILURES_ROUTE) {
+    return postCanvasFailure(request);
   }
   const route = PLAYER_ROUTES.get(routeName);
   if (route === undefined) {
