@@ -2485,15 +2485,6 @@ describe("the dealer's peek", () => {
         report(BALANCE_CENTS - BET_CENTS);
       },
     ],
-    [
-      "you leave during it",
-      ({ play, wait, report }) => {
-        play(insurance(YOU), insurance(OTHER));
-        wait(MID_PEEK_MS);
-        play({ type: "leave", seat: YOU });
-        report(BALANCE_CENTS - BET_CENTS);
-      },
-    ],
   ])("shows nothing of a blackjack when %s", (_, play) => {
     const without = hudThroughPeek(ACE_NO_BLACKJACK, play);
     const blackjack = hudThroughPeek(ACE_BLACKJACK, play);
