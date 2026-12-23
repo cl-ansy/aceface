@@ -11,8 +11,8 @@ import {
   buyIn,
   declareBankruptcy,
   ledgerInsert,
-  markerAt,
   openWallet,
+  readWallet,
   payoutEntry,
   refundBuyIn,
   repayDebt,
@@ -20,7 +20,7 @@ import {
   STARTING_GRANT_CENTS,
   takeMarker,
 } from "./money.ts";
-import type { LedgerSitting, MoneyResult } from "./money.ts";
+import type { LedgerSitting, MarkerResult, MoneyResult } from "./money.ts";
 import { changeBalance } from "./testing/ledger.ts";
 
 const TODAY = new Date("2026-12-22T09:00:00Z");
@@ -124,7 +124,7 @@ function alreadyApplied(
   };
 }
 
-function countAccepted(results: ReadonlyArray<MoneyResult>): number {
+function countAccepted(results: ReadonlyArray<MarkerResult>): number {
   return results.filter(({ ok }) => ok).length;
 }
 
@@ -443,9 +443,11 @@ describe("money at a table", () => {
     const userId = await playerInDebt();
     await buyIn(db, sittingOf(userId));
 
-    const refused = { ok: false, reason: "notBroke" };
-    expect(await takeMarker(db, userId, "a")).toEqual(refused);
-    expect(await declareBankruptcy(db, userId, TODAY)).toEqual(refused);
+    expect(await takeMarker(db, userId, "a")).toMatchObject({ ok: false });
+    expect(await declareBankruptcy(db, userId, TODAY)).toEqual({
+      ok: false,
+      reason: "notBroke",
+    });
   });
 
   test("leaves a player who cashed out nothing broke", async () => {
@@ -462,11 +464,28 @@ describe("money at a table", () => {
     const userId = await playerWith(700);
     await buyIn(db, sittingOf(userId));
     await cashOut(userId, 700);
-    await buyIn(db, { ...sittingOf(userId), ref: "b" });
+    const second = { ...sittingOf(userId), ref: "b" };
+    await buyIn(db, second);
+
+    expect(await takeMarker(db, userId, "a")).toEqual({
+      ok: false,
+      reason: "atTable",
+      sitting: second,
+    });
+  });
+});
+
+describe("a marker for a player with no wallet yet", () => {
+  test("opens one, which isn't broke", async () => {
+    const userId = await insertUser();
 
     expect(await takeMarker(db, userId, "a")).toEqual({
       ok: false,
       reason: "notBroke",
+    });
+    expect(await readWallet(db, userId)).toMatchObject({
+      balanceCents: STARTING_GRANT_CENTS,
+      debtCents: 0,
     });
   });
 });
@@ -476,8 +495,9 @@ describe("a marker at a table", () => {
     const userId = await playerWith(700);
     await buyIn(db, sittingOf(userId));
 
-    expect(await markerAt(db, userId, "a")).toEqual({
-      isLent: false,
+    expect(await takeMarker(db, userId, "a")).toEqual({
+      ok: false,
+      reason: "atTable",
       sitting: sittingOf(userId),
     });
   });
@@ -489,7 +509,9 @@ describe("a marker at a table", () => {
     await cashOut(userId, 0);
     await buyIn(db, { ...sittingOf(userId), ref: "b" });
 
-    expect(await markerAt(db, userId, "a")).toMatchObject({ isLent: true });
+    expect(await takeMarker(db, userId, "a")).toEqual(
+      alreadyApplied(0, MARKER_CENTS),
+    );
   });
 
   test("has no sitting to go to after a refund", async () => {
@@ -497,9 +519,9 @@ describe("a marker at a table", () => {
     await buyIn(db, sittingOf(userId));
     await refundBuyIn(db, sittingOf(userId));
 
-    expect(await markerAt(db, userId, "a")).toEqual({
-      isLent: false,
-      sitting: null,
+    expect(await takeMarker(db, userId, "a")).toEqual({
+      ok: false,
+      reason: "notBroke",
     });
   });
 });
