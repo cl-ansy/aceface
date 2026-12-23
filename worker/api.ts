@@ -1,4 +1,5 @@
 import { createAuth } from "./auth.ts";
+import { postCanvasFailure } from "./canvasFailure.ts";
 import { PLAYER_ROUTES } from "./player.ts";
 import {
   FORBIDDEN,
@@ -8,6 +9,7 @@ import {
 } from "./status.ts";
 
 const ME_PATH = "/api/me";
+const CANVAS_FAILURES_ROUTE = "POST /api/canvas-failures";
 
 export async function handleApi(request: Request, env: Env): Promise<Response> {
   try {
@@ -23,13 +25,17 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
   if (pathname.startsWith("/api/auth/")) {
     return createAuth(env, origin).handler(request);
   }
-  const route = PLAYER_ROUTES.get(`${request.method} ${pathname}`);
-  if (route === undefined) {
+  const routeName = `${request.method} ${pathname}`;
+  const route = PLAYER_ROUTES.get(routeName);
+  if (route === undefined && routeName !== CANVAS_FAILURES_ROUTE) {
     return new Response(null, { status: NOT_FOUND });
   }
   // The session cookie is SameSite=Lax; this holds if a browser sends it anyway.
   if (request.method !== "GET" && request.headers.get("origin") !== origin) {
     return new Response(null, { status: FORBIDDEN });
+  }
+  if (route === undefined) {
+    return postCanvasFailure(request);
   }
   const { headers, response: session } = await createAuth(
     env,
