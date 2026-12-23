@@ -83,6 +83,11 @@ describe.each([
     ["a deal the dealer peeks after", "DK", {}],
     ["a deal that offers insurance", "DA", {}],
     ["a deal that clears the last round's cards", "D7", { rounds: 2 }],
+    [
+      "a deal that clears them after bets that all come at once",
+      "D7",
+      { rounds: 2, betGapMs: 0 },
+    ],
     ["bets that all come at once", "D7", { betGapMs: 0 }],
     ["bets 100 ms apart", "D7", { betGapMs: 100 }],
   ])("covers what the scene plays for %s", (_name, upcard, options) => {
