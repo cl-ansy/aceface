@@ -1,17 +1,18 @@
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/Button";
+import { cn } from "@/lib/utils";
 import type { SideAction } from "@/scene/blackjack/SeatStrip";
 
 /** A sentence in the bar's left half and what to do about it in the right, or on a phone with the keys under it. */
 export function NoticeRow({
   text,
-  sideAction,
+  sideActions,
   children,
 }: {
   text: ReactNode;
-  /** On a phone, where it has no room above the bar. */
-  sideAction: SideAction | null;
+  /** On a phone, where they have no room above the bar. */
+  sideActions: ReadonlyArray<SideAction>;
   /** The one main key. */
   children: ReactNode;
 }) {
@@ -24,18 +25,24 @@ export function NoticeRow({
       </div>
       {/* Two keys don't fit the narrowest phones at full size. */}
       <div
-        className="max-[22.5rem]:*:text-side grid auto-cols-fr grid-flow-col
-          gap-2"
+        className={cn(
+          "max-[22.5rem]:*:text-side grid gap-2",
+          // Three in a row don't fit a phone, so the main one goes under the others.
+          sideActions.length > 1
+            ? "grid-cols-2 *:last:col-span-2"
+            : "auto-cols-fr grid-flow-col",
+        )}
       >
-        {sideAction && (
+        {sideActions.map((sideAction) => (
           <Button
+            key={sideAction.label}
             variant="side"
             disabled={sideAction.disabled}
             onClick={sideAction.onClick}
           >
             {sideAction.label}
           </Button>
-        )}
+        ))}
         {children}
       </div>
     </div>

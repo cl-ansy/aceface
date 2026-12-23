@@ -46,11 +46,11 @@ export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
 /** In place of the seat's controls: why you're not at the table, and what to do about it. */
 export function StoppedNotice({
   stopped,
-  sideAction,
+  sideActions,
 }: {
   stopped: StoppedStatus;
-  /** Playing as a guest, on a phone while you're signed out. */
-  sideAction: SideAction | null;
+  /** On a phone: playing as a guest while you're signed out, or other tables while this one is full. */
+  sideActions: ReadonlyArray<SideAction>;
 }) {
   const isTrying = useAtomValue(connectionStatusAtom) !== stopped;
   const reconnect = useSetAtom(reconnectAtom);
@@ -58,7 +58,7 @@ export function StoppedNotice({
   const { reason, button } = STOPPED_TEXT[stopped];
   return (
     <NoticeRow
-      sideAction={sideAction}
+      sideActions={sideActions}
       text={<p role="alert">{isTrying ? "Trying again…" : reason}</p>}
     >
       <Button

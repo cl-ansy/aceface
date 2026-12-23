@@ -38,7 +38,7 @@ export function SeatStrip({
   isBuildingBet,
   canSitOut,
   canLeave,
-  firstAction,
+  sideActions,
 }: {
   title: string;
   /** Whether the title has a plate under `wide`, or only screen readers get it there. */
@@ -46,15 +46,15 @@ export function SeatStrip({
   isBuildingBet: boolean;
   canSitOut: boolean;
   canLeave: boolean;
-  /** Surrender, Clear, Bankruptcy or a new guest, whichever there is now. */
-  firstAction: SideAction | null;
+  /** Surrender, Clear, Bankruptcy, a new guest or another table, whichever there is now. Only a full table has two, which never has Leave. */
+  sideActions: ReadonlyArray<SideAction>;
 }) {
   const canSend = useAtomValue(canSendAtom);
   const rejection = useAtomValue(rejectionAtom);
   const sendIntent = useSetAtom(sendIntentAtom);
   // Leave never moves into the first place, where a double tap on what was
   // there would land on it. Under `wide` the title's plate can hold it.
-  const holdsFirstPlace = canLeave && firstAction === null;
+  const holdsFirstPlace = canLeave && sideActions.length === 0;
   return (
     <div
       className="bar:px-safe-4 px-safe-2 wide:contents relative flex min-h-13
@@ -112,21 +112,22 @@ export function SeatStrip({
         className="max-wide:pointer-events-auto max-wide:order-2 wide:order-3
           flex gap-2"
       >
-        {firstAction && (
+        {sideActions.map((action) => (
           <Button
+            key={action.label}
             variant="side"
             size="side"
-            className={cn(SIDE_KEY, "min-w-26", firstAction.letter && LETTERED)}
-            aria-keyshortcuts={firstAction.letter}
-            data-best={firstAction.isBest || undefined}
-            disabled={firstAction.disabled}
-            onClick={firstAction.onClick}
+            className={cn(SIDE_KEY, "min-w-26", action.letter && LETTERED)}
+            aria-keyshortcuts={action.letter}
+            data-best={action.isBest || undefined}
+            disabled={action.disabled}
+            onClick={action.onClick}
           >
-            {firstAction.label}
-            {firstAction.isBest && <span className="sr-only">(best play)</span>}
-            {firstAction.letter && <KeyHint letter={firstAction.letter} />}
+            {action.label}
+            {action.isBest && <span className="sr-only">(best play)</span>}
+            {action.letter && <KeyHint letter={action.letter} />}
           </Button>
-        )}
+        ))}
         {holdsFirstPlace && (
           <div
             aria-hidden

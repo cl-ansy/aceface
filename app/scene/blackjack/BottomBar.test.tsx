@@ -24,6 +24,7 @@ import {
   walletAtom,
 } from "@/state/blackjackAtoms";
 import type { Rejection, StoppedStatus } from "@/state/blackjackAtoms";
+import { accountAtom } from "@/state/accountAtoms";
 import { phoneViewportAtom } from "@/state/phoneViewport";
 
 const SEAT = 3;
@@ -309,6 +310,79 @@ describe("BottomBar's side actions", () => {
 describe("BottomBar with your bet placed", () => {
   it("puts Withdraw before your bet, away from where Bet was", () => {
     expect(barWithBetPlaced()).toMatch(/Withdraw.*Your bet<\/span>10</s);
+  });
+});
+
+const GUEST = { id: "guest-1", email: null };
+
+function fullSeatsStore(): Store {
+  const { store } = unseatedStore(THOUSAND_CREDITS_CENTS, SEAT_NUMBERS);
+  store.set(accountAtom, GUEST);
+  return store;
+}
+
+describe("BottomBar when the table has no room", () => {
+  it("offers other tables when every seat is taken", () => {
+    expect(buttonNames(bar(fullSeatsStore()))).toEqual([
+      "Join by code",
+      "New table",
+    ]);
+  });
+
+  it("offers them in a phone's bar, once", () => {
+    const store = fullSeatsStore();
+    store.set(phoneViewportAtom, true);
+
+    expect(buttonNames(bar(store))).toEqual(["Join by code", "New table"]);
+  });
+
+  it("offers none with no account", () => {
+    const { store } = unseatedStore(THOUSAND_CREDITS_CENTS, SEAT_NUMBERS);
+
+    expect(buttonNames(bar(store))).toEqual([]);
+  });
+
+  it("offers none while a seat is open", () => {
+    const { store } = unseatedStore(THOUSAND_CREDITS_CENTS);
+    store.set(accountAtom, GUEST);
+
+    expect(buttonNames(bar(store))).toEqual([]);
+  });
+
+  it("offers them beside another try when it has all its viewers", () => {
+    const store = createStore();
+    store.set(accountAtom, GUEST);
+    store.set(stoppedStatusAtom, "tableFull");
+    store.set(connectionStatusAtom, "tableFull");
+
+    expect(buttonNames(bar(store))).toEqual([
+      "New table",
+      "Join by code",
+      "Try again",
+    ]);
+  });
+});
+
+function barElsewhere(tableId: string): string {
+  const { store } = unseatedStore(BROKE_CENTS);
+  store.set(accountAtom, GUEST);
+  store.set(walletAtom, { ...BROKE_WALLET, tableId });
+  return bar(store);
+}
+
+describe("BottomBar while another table has your credits", () => {
+  it("says which table", () => {
+    expect(barElsewhere("ABC234")).toContain(
+      "Your credits are at table ABC234.",
+    );
+  });
+
+  it("offers only the way there", () => {
+    expect(buttonNames(barElsewhere("ABC234"))).toEqual(["Go there"]);
+  });
+
+  it("is titled Watching", () => {
+    expect(barElsewhere("ABC234")).toContain("Watching");
   });
 });
 

@@ -28,16 +28,19 @@ import type { HeldWindow } from "@/scene/blackjack/chipWindow";
 import { CountdownLine } from "@/scene/blackjack/CountdownLine";
 import { LostSeatNotice } from "@/scene/blackjack/LostSeatNotice";
 import { MarkerOffer } from "@/scene/blackjack/MarkerOffer";
+import { NoticeRow } from "@/scene/blackjack/NoticeRow";
 import { roundTitle } from "@/scene/blackjack/roundTitle";
 import { SeatStrip } from "@/scene/blackjack/SeatStrip";
 import type { SideAction } from "@/scene/blackjack/SeatStrip";
 import { WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
 import { STOPPED_TEXT, StoppedNotice } from "@/scene/blackjack/StoppedNotice";
+import { moneyElsewhereText, NEW_TABLE } from "@/scene/blackjack/tableText";
 import { useTableShortcuts } from "@/scene/blackjack/useTableShortcuts";
 import {
   bankruptcyOfferAtom,
   bankruptcyQuestionAtom,
   canSendAtom,
+  canSwitchTableAtom,
   connectionStatusAtom,
   displayedViewAtom,
   isBrokeAtom,
@@ -45,6 +48,7 @@ import {
   latestBalanceCentsAtom,
   leftSeatAtom,
   lostSeatAtom,
+  moneyElsewhereAtom,
   offeredActionsAtom,
   OPEN_FOR_BETS,
   placingBetAtom,
@@ -52,17 +56,20 @@ import {
   sendIntentAtom,
   sentMessageAtom,
   stoppedStatusAtom,
+  switchTableAtom,
   takeMarkerAtom,
   walletAtom,
   youAtom,
 } from "@/state/blackjackAtoms";
-import { playAsGuestAtom } from "@/state/accountAtoms";
+import { accountAtom, playAsGuestAtom } from "@/state/accountAtoms";
 import { phoneViewportAtom } from "@/state/phoneViewport";
 import { hintAtom } from "@/state/strategyAtoms";
+import { tableDialogAtom } from "@/state/tableAtoms";
 
 const BROKE_TITLE = "Out of chips";
 const UNSEATED_TITLE = "Take a seat";
 const WATCHING_TITLE = "Watching";
+const SEATS_TAKEN = "Every seat is taken. Watch until one opens.";
 
 /** Your bet while betting is open: Withdraw takes it back. */
 function PlacedBet({
@@ -117,7 +124,7 @@ function UnseatedText({
       return "You can sit again once your last hand is over.";
     }
     if (!hasEmptySeat) {
-      return "Every seat is taken. Watch until one opens.";
+      return SEATS_TAKEN;
     }
     return isWalletKnown
       ? "Sit in any empty box. Drag to see more."
@@ -150,6 +157,11 @@ export function BottomBar() {
   const bankruptcy = useAtomValue(bankruptcyOfferAtom);
   const setBankruptcyQuestion = useSetAtom(bankruptcyQuestionAtom);
   const playAsGuest = useSetAtom(playAsGuestAtom);
+  const hasAccount = useAtomValue(accountAtom) !== null;
+  const setTableDialog = useSetAtom(tableDialogAtom);
+  const moneyElsewhere = useAtomValue(moneyElsewhereAtom);
+  const canSwitchTable = useAtomValue(canSwitchTableAtom);
+  const switchTable = useSetAtom(switchTableAtom);
   const sendIntent = useSetAtom(sendIntentAtom);
   const hint = useAtomValue(hintAtom);
   const hasLostSeat = useAtomValue(lostSeatAtom) !== null;
@@ -217,12 +229,41 @@ export function BottomBar() {
     (each) => view?.seats[each] === undefined,
   );
 
+  const isFull =
+    stopped === "tableFull" ||
+    (stopped === null &&
+      you === null &&
+      !isBroke &&
+      !hasEmptySeat &&
+      !isLastHandOut &&
+      moneyElsewhere === null);
+  const offersTables = isFull && hasAccount;
+
   const insuranceCents =
     view?.round?.insurance
       .filter((each) => each.kind === "insurance")
       .find((each) => each.seat === seat)?.amountCents ?? null;
 
-  /** The side action in the first place. Leave has the second to itself. */
+  /** What's beside Leave, which has the second place to itself while it's there. */
+  function besideLeave(): ReadonlyArray<SideAction> {
+    if (!offersTables) {
+      return [firstAction()].filter((action) => action !== null);
+    }
+    const join: SideAction = {
+      label: "Join by code",
+      disabled: false,
+      onClick: () => setTableDialog("join"),
+    };
+    const start: SideAction = {
+      label: NEW_TABLE,
+      disabled: false,
+      onClick: () => setTableDialog("new"),
+    };
+    // With only the seats taken, New table is the main key.
+    return stopped === null ? [join] : [start, join];
+  }
+
+  /** The side action in the first place. */
   function firstAction(): SideAction | null {
     if (stopped !== null) {
       return stopped === "signedOut"
@@ -268,12 +309,13 @@ export function BottomBar() {
         }
       : null;
   }
-  const first = firstAction();
-  const barSideAction = isPhone && isNotice ? first : null;
+  const sideActions = besideLeave();
+  const isSideInBar = isPhone && isNotice;
+  const barSideActions = isSideInBar ? sideActions : [];
 
   function controls() {
     if (stopped !== null) {
-      return <StoppedNotice stopped={stopped} sideAction={barSideAction} />;
+      return <StoppedNotice stopped={stopped} sideActions={barSideActions} />;
     }
     if (!view) {
       return null;
@@ -283,9 +325,31 @@ export function BottomBar() {
         <MarkerOffer
           disabled={!canSend}
           bankruptcy={bankruptcy}
-          sideAction={barSideAction}
+          sideActions={barSideActions}
           onTake={takeMarker}
         />
+      );
+    }
+    if (moneyElsewhere !== null) {
+      return (
+        <NoticeRow
+          sideActions={barSideActions}
+          text={<p>{moneyElsewhereText(moneyElsewhere)}</p>}
+        >
+          <Button
+            disabled={!canSwitchTable}
+            onClick={() => switchTable(moneyElsewhere)}
+          >
+            Go there
+          </Button>
+        </NoticeRow>
+      );
+    }
+    if (offersTables) {
+      return (
+        <NoticeRow sideActions={barSideActions} text={<p>{SEATS_TAKEN}</p>}>
+          <Button onClick={() => setTableDialog("new")}>{NEW_TABLE}</Button>
+        </NoticeRow>
       );
     }
     if (you === null) {
@@ -347,7 +411,9 @@ export function BottomBar() {
       return BROKE_TITLE;
     }
     if (you === null) {
-      return hasEmptySeat && !isLastHandOut ? UNSEATED_TITLE : WATCHING_TITLE;
+      return hasEmptySeat && !isLastHandOut && moneyElsewhere === null
+        ? UNSEATED_TITLE
+        : WATCHING_TITLE;
     }
     return roundTitle(view, you.seat, isRoundOpen);
   }
@@ -372,7 +438,7 @@ export function BottomBar() {
         isBuildingBet={buildsBet}
         canSitOut={stopped === null && offered.includes("sitOut")}
         canLeave={stopped === null && offered.includes("leave")}
-        firstAction={barSideAction === null ? first : null}
+        sideActions={isSideInBar ? [] : sideActions}
       />
       <div
         className="max-wide:group-focus-visible:focus-ring

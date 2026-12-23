@@ -4,19 +4,37 @@ import { LuMenu } from "react-icons/lu";
 
 import { Button } from "@/components/ui/Button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/Menu";
+import { MAIN_TABLE } from "@/connection/tablePath";
 import { devPanelOpenAtom } from "@/dev/devPanelAtom";
+import {
+  HAND_IN_THE_WAY,
+  TABLE_ITEM_LABELS,
+  tableItems,
+} from "@/scene/blackjack/tableText";
 import { accountAtom, accountDialogAtom } from "@/state/accountAtoms";
+import {
+  canSwitchTableAtom,
+  currentTableAtom,
+  isHandInTheWayAtom,
+  switchTableAtom,
+} from "@/state/blackjackAtoms";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 import type { RulesTab } from "@/state/rulesDialogAtom";
 import { strategyPanelAtom } from "@/state/strategyAtoms";
+import { tableDialogAtom } from "@/state/tableAtoms";
 
-/** Basic strategy, the rules dialog's tabs, your account and the dev panel, behind one button in the corner. */
+/** Basic strategy, the rules dialog's tabs, other tables, your account and the dev panel, behind one button in the corner. */
 export default function TableMenu() {
   const setRulesTab = useSetAtom(rulesDialogAtom);
   const setDevPanelOpen = useSetAtom(devPanelOpenAtom);
   const setStrategyPanel = useSetAtom(strategyPanelAtom);
   const setAccountDialogOpen = useSetAtom(accountDialogAtom);
   const hasAccount = useAtomValue(accountAtom) !== null;
+  const table = useAtomValue(currentTableAtom);
+  const setTableDialog = useSetAtom(tableDialogAtom);
+  const canSwitchTable = useAtomValue(canSwitchTableAtom);
+  const isHandInTheWay = useAtomValue(isHandInTheWayAtom);
+  const switchTable = useSetAtom(switchTableAtom);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const openPickedRef = useRef<(() => void) | null>(null);
 
@@ -60,6 +78,34 @@ export default function TableMenu() {
         </MenuItem>
         <MenuItem onSelect={() => pickTab("rules")}>Rules</MenuItem>
         <MenuItem onSelect={() => pickTab("stats")}>Stats</MenuItem>
+        {tableItems(hasAccount, table).map((item) =>
+          item === "main" ? (
+            <MenuItem
+              key={item}
+              className="h-auto min-h-12 flex-col items-start justify-center"
+              disabled={!canSwitchTable}
+              onSelect={() => switchTable(MAIN_TABLE)}
+            >
+              {TABLE_ITEM_LABELS[item]}
+              {isHandInTheWay && (
+                <span
+                  className="text-help pb-1 font-sans font-medium normal-case"
+                >
+                  {HAND_IN_THE_WAY}
+                </span>
+              )}
+            </MenuItem>
+          ) : (
+            <MenuItem
+              key={item}
+              onSelect={() => {
+                openPickedRef.current = () => setTableDialog(item);
+              }}
+            >
+              {TABLE_ITEM_LABELS[item]}
+            </MenuItem>
+          ),
+        )}
         {hasAccount && <MenuItem onSelect={pickAccount}>Account</MenuItem>}
         <MenuItem onSelect={() => pickTab("about")}>About</MenuItem>
         <MenuItem onSelect={() => setDevPanelOpen(true)}>Dev</MenuItem>
