@@ -133,6 +133,8 @@ export function announce(
       return dealtLine(event, viewAfter, seat);
     case "holeCardRevealed":
       return `The dealer turns over the ${spokenCard(event.card)}. ${dealerTotal(viewAfter)}`;
+    case "shoeShuffled":
+      return "New shoe.";
     case "turnStarted":
       return event.seat === seat ? turnLine(viewAfter, seat, event.hand) : null;
     case "insuranceOffered": {

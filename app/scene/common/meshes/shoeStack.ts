@@ -13,14 +13,22 @@ import { cardGeometryAt } from "@/scene/common/meshes/cardGeometry";
 import { CARD_ROUGHNESS } from "@/scene/common/meshes/cardLayer";
 import { CARD_LENGTH } from "@/scene/common/meshes/cards";
 
-/** What the frame writes: the block's matrix, a line per card on its sides, and the cut card. */
-export type ShoeStackParts = {
+/** What the frame writes of a block: its matrix and a line per card on its sides. */
+export type CardBlockParts = {
   readonly mesh: Mesh<BufferGeometry, Array<MeshStandardMaterial>>;
-  /** A card's size, a hair longer, centred on its origin, so half of it sits in the cards on each side. */
-  readonly cutCard: Mesh<BufferGeometry, MeshStandardMaterial>;
   /** Repeats once per card along the block's depth, so set its repeat.y to the card count. */
   readonly edges: DataTexture;
 };
+
+export type ShoeStackParts = {
+  /** The shoe's own, then two more for a shuffle. */
+  readonly blocks: ReadonlyArray<CardBlockParts>;
+  /** A card's size, a hair longer, centred on its origin, so half of it sits in the cards on each side. */
+  readonly cutCard: Mesh<BufferGeometry, MeshStandardMaterial>;
+};
+
+/** The two piles of a riffle and the one they fall into. */
+const BLOCK_COUNT = 3;
 
 const UNIT_DEPTH = 1;
 /** Paper, a little warmer than a lone card's white edge, so the block reads as paper. */
@@ -58,15 +66,27 @@ function createEdgeTexture(anisotropy: number): DataTexture {
   return texture;
 }
 
+export function createShoeStack(
+  anisotropy: number,
+  card: BufferGeometry,
+): ShoeStackParts {
+  return {
+    blocks: Array.from({ length: BLOCK_COUNT }, () =>
+      createCardBlock(anisotropy, card),
+    ),
+    cutCard: createCutCard(card),
+  };
+}
+
 /**
  * Cards face to face, one unit deep from the origin along +y, for a matrix to
  * stretch to the stack's depth. The ends are plain paper, in the card
  * model's group order: the far end, the near end, then the edges.
  */
-export function createShoeStack(
+function createCardBlock(
   anisotropy: number,
   card: BufferGeometry,
-): ShoeStackParts {
+): CardBlockParts {
   const geometry = cardGeometryAt(card, UNIT_DEPTH).translate(
     0,
     UNIT_DEPTH / 2,
@@ -86,7 +106,7 @@ export function createShoeStack(
   mesh.castShadow = true;
   mesh.matrixAutoUpdate = false;
   mesh.visible = false;
-  return { mesh, edges, cutCard: createCutCard(card) };
+  return { mesh, edges };
 }
 
 function createCutCard(
@@ -105,16 +125,14 @@ function createCutCard(
   return mesh;
 }
 
-export function disposeShoeStack({
-  mesh,
-  edges,
-  cutCard,
-}: ShoeStackParts): void {
-  mesh.geometry.dispose();
-  for (const material of new Set(mesh.material)) {
-    material.dispose();
+export function disposeShoeStack({ blocks, cutCard }: ShoeStackParts): void {
+  for (const { mesh, edges } of blocks) {
+    mesh.geometry.dispose();
+    for (const material of new Set(mesh.material)) {
+      material.dispose();
+    }
+    edges.dispose();
   }
-  edges.dispose();
   cutCard.geometry.dispose();
   cutCard.material.dispose();
 }
