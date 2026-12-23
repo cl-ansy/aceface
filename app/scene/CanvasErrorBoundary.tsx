@@ -22,7 +22,7 @@ const FAILURE_TEXT: Readonly<
   noWebGL: {
     title: "Your browser can’t draw the table",
     advice:
-      "Gambaly is in 3D and needs WebGL, which didn’t start. Turn on hardware acceleration in your browser’s settings and restart it, update your graphics driver, or try another browser.",
+      "Gambaly is in 3D and needs WebGL, which didn’t start. Restart your browser, check that it’s up to date and that hardware acceleration is on, update your graphics driver, or try another browser.",
   },
   crashed: {
     title: "The table stopped working",
