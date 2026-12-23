@@ -498,6 +498,7 @@ function stoppedBar(
 describe("BottomBar once the connection has stopped", () => {
   it.each<[StoppedStatus, string]>([
     ["tableFull", "The table is full"],
+    ["tableMissing", "There’s no table here"],
     ["openedElsewhere", "You’re playing in another tab"],
     ["signInFailed", "We couldn’t let you in"],
     ["signedOut", "You’re signed out"],
@@ -507,6 +508,7 @@ describe("BottomBar once the connection has stopped", () => {
 
   it.each<[StoppedStatus, string]>([
     ["tableFull", "Try again"],
+    ["tableMissing", "Main table"],
     ["openedElsewhere", "Play here"],
     ["signInFailed", "Try again"],
   ])("offers one button for %s", (stopped, label) => {

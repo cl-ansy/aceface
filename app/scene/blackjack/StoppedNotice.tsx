@@ -1,6 +1,7 @@
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
+import { MAIN_TABLE, tablePath } from "@/connection/tablePath";
 import { focusBar } from "@/scene/blackjack/barFocus";
 import { NoticeRow } from "@/scene/blackjack/NoticeRow";
 import type { SideAction } from "@/scene/blackjack/SeatStrip";
@@ -19,6 +20,11 @@ export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
     title: "The table is full",
     reason: "Try again in a few minutes.",
     button: "Try again",
+  },
+  tableMissing: {
+    title: "There’s no table here",
+    reason: "The code may be wrong, or the table closed after everyone left.",
+    button: "Main table",
   },
   openedElsewhere: {
     title: "You’re playing in another tab",
@@ -60,6 +66,10 @@ export function StoppedNotice({
         onClick={() => {
           if (stopped === "signedOut") {
             setAccountDialogOpen(true);
+            return;
+          }
+          if (stopped === "tableMissing") {
+            location.assign(tablePath(MAIN_TABLE));
             return;
           }
           reconnect();

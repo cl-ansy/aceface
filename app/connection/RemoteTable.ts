@@ -16,6 +16,7 @@ import type {
   WalletListener,
 } from "@/connection/TableConnection";
 import type { GuestSession } from "@/session/guestSession";
+import type { TableLookup } from "@/session/tableRequests";
 import {
   requestBankruptcy,
   requestMarker,
@@ -40,7 +41,11 @@ const SOCKET_REPLACED: HostCloseCodes["socketReplaced"] = 4002;
 /** The statuses that wait for `reconnect`. */
 type StoppedStatus = Extract<
   ConnectionStatus,
-  "tableFull" | "openedElsewhere" | "signInFailed" | "signedOut"
+  | "tableFull"
+  | "tableMissing"
+  | "openedElsewhere"
+  | "signInFailed"
+  | "signedOut"
 >;
 
 const STOPPED_BY_CLOSE: ReadonlyMap<number, StoppedStatus> = new Map([
@@ -49,6 +54,7 @@ const STOPPED_BY_CLOSE: ReadonlyMap<number, StoppedStatus> = new Map([
 ]);
 const STOPPED: ReadonlySet<ConnectionStatus> = new Set<StoppedStatus>([
   "tableFull",
+  "tableMissing",
   "openedElsewhere",
   "signInFailed",
   "signedOut",
@@ -80,6 +86,8 @@ export type ConnectionWindow = Listenable & {
 
 export type RemoteTableOptions = {
   readonly socketUrl: string;
+  /** Asks whether the table exists, or null for one that always does. */
+  readonly lookUp: (() => Promise<TableLookup>) | null;
   readonly session: GuestSession;
   readonly win: ConnectionWindow;
   readonly random?: () => number;
@@ -87,11 +95,13 @@ export type RemoteTableOptions = {
 
 /**
  * Plays at a table on the server. Every attempt asks for the session first,
- * since a page can't read why a socket was refused, and only then opens one, so
- * a socket's player never changes.
+ * and then whether a table with a code still exists, since a page can't read why
+ * a socket was refused. Only then does it open one, so a socket's player never
+ * changes.
  */
 export function createRemoteTable({
   socketUrl,
+  lookUp,
   session,
   win,
   random = Math.random,
@@ -140,7 +150,7 @@ export function createRemoteTable({
     }
     if (result === "signedIn") {
       refusals = 0;
-      openSocket();
+      await enterTable();
       return;
     }
     if (result === "signedOut") {
@@ -154,6 +164,20 @@ export function createRemoteTable({
       setStatus("signInFailed");
     } else {
       retryLater();
+    }
+  }
+
+  async function enterTable(): Promise<void> {
+    const lookup = await lookUp?.();
+    if (isClosed) {
+      return;
+    }
+    if (lookup?.kind === "missing") {
+      setStatus("tableMissing");
+    } else if (lookup?.kind === "failed") {
+      retryLater();
+    } else {
+      openSocket();
     }
   }
 
