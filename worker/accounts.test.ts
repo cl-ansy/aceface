@@ -397,6 +397,20 @@ describe("a link to save an account", () => {
     expect(await answer(response)).toEqual(refusal(409, "EMAIL_IN_USE"));
   });
 
+  test("doesn't work once the guest is gone", async () => {
+    const cookie = cookiesFrom(await signInAsGuest());
+    await requestSave(cookie, "gone@example.com");
+    await env.DB.prepare(
+      `DELETE FROM "user"
+       WHERE "id" = (SELECT "value" ->> 'userId' FROM "verification"
+                     WHERE "value" ->> 'email' = 'gone@example.com')`,
+    ).run();
+
+    const response = await setPassword(lastToken());
+
+    expect(await answer(response)).toEqual(refusal(400, "INVALID_TOKEN"));
+  });
+
   test("leaves the guest as they were when it's refused", async () => {
     const guest = await newGuest();
     const token = await saveLink(guest, "unchanged@example.com");
@@ -840,25 +854,6 @@ describe("changing a password", () => {
 
     expect(await answer(response)).toEqual(refusal(403, "NOT_SAVED"));
   });
-});
-
-test("a socket that opens as a reset ends its session is closed", async () => {
-  const { cookie } = await newAccount("opening@example.com");
-  const token = await resetLink("opening@example.com");
-  const getByName = exports.TableObject.getByName.bind(exports.TableObject);
-  vi.spyOn(exports.TableObject, "getByName").mockImplementationOnce((name) => {
-    const table = getByName(name);
-    const fetchTable = table.fetch.bind(table);
-    vi.spyOn(table, "fetch").mockImplementation(async (...args) => {
-      await setPassword(token);
-      return fetchTable(...args);
-    });
-    return table;
-  });
-
-  const socket = acceptSocket(await requestSocket({ cookie }));
-
-  expect(await socket.closed).toEqual({ code: POLICY_VIOLATION });
 });
 
 describe("a reset just before a write by a thief with the old password", () => {

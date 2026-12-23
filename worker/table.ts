@@ -51,21 +51,7 @@ async function openSocket(request: Request, env: Env): Promise<Response> {
     return new Response(null, { status: UNAUTHORIZED });
   }
   // None of the client's own headers go on, so it can't name a user.
-  const table = exports.TableObject.getByName(name);
-  const response = await table.fetch(request.url, {
+  return exports.TableObject.getByName(name).fetch(request.url, {
     headers: { upgrade: "websocket", [USER_ID_HEADER]: session.user.id },
   });
-  // One that ended since it was read has already had its sockets closed.
-  if (!(await isStored(env.DB, session.session.id))) {
-    await table.recheckSessions(session.user.id);
-  }
-  return response;
-}
-
-async function isStored(db: D1Database, sessionId: string): Promise<boolean> {
-  const row = await db
-    .prepare(`SELECT 1 FROM "session" WHERE "id" = ?1`)
-    .bind(sessionId)
-    .first();
-  return row !== null;
 }
