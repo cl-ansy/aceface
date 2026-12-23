@@ -25,7 +25,7 @@ curl -b jar localhost:5173/api/me
 | `GET /api/me`                   | The player and their wallet, opened with the starting grant the first time. `isBankruptToday` says whether they have to wait for the next UTC day to go bankrupt again |
 | `POST /api/wallet/markers`      | Lends a marker while the player is broke, to their seat if they have one                                                                                               |
 | `POST /api/wallet/repayments`   | Pays `{"amountCents": n}` of the debt from the balance                                                                                                                 |
-| `POST /api/wallet/bankruptcies` | While the player is broke and in debt, once a UTC day, clears the debt and adds no credits. `applied` says whether this request did                                    |
+| `POST /api/wallet/bankruptcies` | While the player is broke and in debt, once a UTC day, clears the debt and gives the starting grant again. `applied` says whether this request did                     |
 
 The wallet routes need an `Origin` header that matches the request's own origin, which a browser sends by itself:
 

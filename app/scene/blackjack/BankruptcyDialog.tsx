@@ -7,6 +7,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/Dialog";
+import { STARTING_BALANCE_CENTS } from "@/connection/LocalTable";
 import { formatCredits } from "@/lib/currency";
 import { focusBar } from "@/scene/blackjack/barFocus";
 import {
@@ -20,7 +21,7 @@ import type { WalletRequestStatus } from "@/state/blackjackAtoms";
 
 /** What bankruptcy does, before it's done. */
 export function bankruptcyText(debtCents: number): string {
-  return `This clears the ${formatCredits(debtCents)} you owe. It gives you no credits, but you can take a marker to keep playing. You can do it once a day, and a new day starts at midnight UTC.`;
+  return `This clears the ${formatCredits(debtCents)} you owe. You start again with ${formatCredits(STARTING_BALANCE_CENTS)}. You can do it once a day, and a new day starts at midnight UTC.`;
 }
 
 /** What came of the last try, or null while there's nothing to say. */

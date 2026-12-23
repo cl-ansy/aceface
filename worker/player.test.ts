@@ -234,7 +234,7 @@ describe("POST /api/wallet/repayments", () => {
 });
 
 describe("POST /api/wallet/bankruptcies", () => {
-  test("clears the debt and adds no credits", async () => {
+  test("clears the debt and gives the starting credits again", async () => {
     await goBroke();
     await post("/api/wallet/markers", { key: crypto.randomUUID() });
     await goBroke();
@@ -243,7 +243,11 @@ describe("POST /api/wallet/bankruptcies", () => {
 
     expect(await response.json()).toEqual({
       applied: true,
-      wallet: { balanceCents: 0, debtCents: 0, isBankruptToday: true },
+      wallet: {
+        balanceCents: STARTING_GRANT_CENTS,
+        debtCents: 0,
+        isBankruptToday: true,
+      },
     });
   });
 

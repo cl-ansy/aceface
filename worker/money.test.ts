@@ -317,17 +317,18 @@ describe("repayDebt", () => {
 });
 
 describe("declareBankruptcy", () => {
-  test("clears the debt and leaves the balance", async () => {
+  test("clears the debt and adds the starting grant", async () => {
     const userId = await brokeInDebt(40);
 
     expect(await declareBankruptcy(db, userId, TODAY)).toEqual(
-      applied(40, 0, true),
+      applied(STARTING_GRANT_CENTS + 40, 0, true),
     );
   });
 
-  test("is followed by a marker right away", async () => {
+  test("is followed by a marker once the new credits are gone", async () => {
     const userId = await brokeInDebt();
     await declareBankruptcy(db, userId, TODAY);
+    await changeBalance(userId, -STARTING_GRANT_CENTS);
 
     expect(await takeMarker(db, userId, "next")).toMatchObject({
       applied: true,
@@ -358,7 +359,7 @@ describe("declareBankruptcy", () => {
     await declareBankruptcy(db, userId, TODAY);
 
     expect(await declareBankruptcy(db, userId, TODAY)).toEqual(
-      alreadyApplied(0, 0, true),
+      alreadyApplied(STARTING_GRANT_CENTS, 0, true),
     );
   });
 
@@ -372,7 +373,10 @@ describe("declareBankruptcy", () => {
     ]);
 
     expect(results).toEqual(
-      expect.arrayContaining([applied(0, 0, true), alreadyApplied(0, 0, true)]),
+      expect.arrayContaining([
+        applied(STARTING_GRANT_CENTS, 0, true),
+        alreadyApplied(STARTING_GRANT_CENTS, 0, true),
+      ]),
     );
     expect(await entryCount(userId)).toBe(entriesBefore + 1);
   });
@@ -380,6 +384,7 @@ describe("declareBankruptcy", () => {
   test("is refused after taking on a new debt the same UTC day", async () => {
     const userId = await brokeInDebt();
     await declareBankruptcy(db, userId, TODAY);
+    await changeBalance(userId, -STARTING_GRANT_CENTS);
     await takeMarker(db, userId, "next");
 
     expect(await declareBankruptcy(db, userId, TONIGHT)).toEqual({
@@ -391,6 +396,7 @@ describe("declareBankruptcy", () => {
   test("is refused a second time the same UTC day", async () => {
     const userId = await brokeInDebt();
     await declareBankruptcy(db, userId, TODAY);
+    await changeBalance(userId, -STARTING_GRANT_CENTS);
     await takeMarker(db, userId, "next");
     await changeBalance(userId, -MARKER_CENTS);
 
@@ -403,11 +409,12 @@ describe("declareBankruptcy", () => {
   test("is allowed again the next UTC day", async () => {
     const userId = await brokeInDebt();
     await declareBankruptcy(db, userId, TONIGHT);
+    await changeBalance(userId, -STARTING_GRANT_CENTS);
     await takeMarker(db, userId, "next");
     await changeBalance(userId, -MARKER_CENTS);
 
     expect(await declareBankruptcy(db, userId, TOMORROW)).toEqual(
-      applied(0, 0, true),
+      applied(STARTING_GRANT_CENTS, 0, true),
     );
   });
 });
