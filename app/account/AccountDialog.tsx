@@ -32,10 +32,7 @@ export function AccountDialog() {
   const openerRef = useRef<HTMLElement | null>(null);
   return (
     <Dialog open={isOpen} onOpenChange={setOpen}>
-      {/* At the top of a phone's screen, clear of its keyboard. */}
       <DialogContent
-        className="max-h-[calc(100dvh-2rem)] max-w-sm overflow-y-auto
-          max-sm:top-4 max-sm:translate-y-0"
         onOpenAutoFocus={() => {
           openerRef.current = document.querySelector<HTMLElement>(":focus");
         }}

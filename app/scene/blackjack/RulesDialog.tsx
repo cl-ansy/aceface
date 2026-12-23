@@ -19,27 +19,19 @@ import {
 } from "@/state/blackjackAtoms";
 import { RULES_TABS, rulesDialogAtom } from "@/state/rulesDialogAtom";
 
-const TAB = "max-sm:px-2";
 const TAB_PANEL = "-mr-3 min-h-0 overflow-y-auto pr-3";
+const HEADING = "caps text-heading text-accent mb-1.5";
 
 function FactList({ groups }: { groups: ReadonlyArray<FactGroup> }) {
   return (
-    <div
-      className="grid grid-cols-[auto_minmax(0,1fr)] content-start gap-x-6
-        gap-y-4"
-    >
+    <div className="bar:columns-2 gap-12">
       {groups.map((group) => (
-        <section
-          key={group.title}
-          className="col-span-2 grid grid-cols-subgrid gap-y-1.5"
-        >
-          <h3
-            className="text-text-muted col-span-2 text-xs font-semibold
-              uppercase"
+        <section key={group.title} className="break-inside-avoid not-last:mb-5">
+          <h3 className={HEADING}>{group.title}</h3>
+          <dl
+            className="bar:grid-cols-[10.5rem_minmax(0,1fr)] grid
+              grid-cols-[9rem_minmax(0,1fr)] gap-x-4 gap-y-1"
           >
-            {group.title}
-          </h3>
-          <dl className="col-span-2 grid grid-cols-subgrid gap-y-1 text-sm">
             {group.rows.map((row) => (
               <div key={row.label} className="contents">
                 <dt className="text-text-muted">{row.label}</dt>
@@ -55,17 +47,16 @@ function FactList({ groups }: { groups: ReadonlyArray<FactGroup> }) {
 
 function ShortcutList() {
   return (
-    <dl
-      className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4
-        gap-y-2 text-sm"
-    >
+    <dl className="bar:columns-2 gap-12">
       {SHORTCUTS.map(({ key, label }) => (
-        <div key={key} className="contents">
+        <div
+          key={key}
+          className="flex break-inside-avoid items-center gap-4 pb-2"
+        >
           <dt>
             <kbd
-              className="bg-line text-text soft-brutal:bg-text
-                soft-brutal:text-surface flex size-6 items-center justify-center
-                rounded-md font-sans text-xs font-bold"
+              className="caps text-key-hint bg-line flex size-7 items-center
+                justify-center"
             >
               {key}
             </kbd>
@@ -91,21 +82,17 @@ function StatsList() {
 
 function AboutText() {
   return (
-    <div className="space-y-4 text-sm">
-      <section className="space-y-1.5">
-        <h3 className="text-text-muted text-xs font-semibold uppercase">
-          Fair play
-        </h3>
+    <div className="bar:grid-cols-2 grid gap-x-12 gap-y-5">
+      <section>
+        <h3 className={HEADING}>Fair play</h3>
         <p>
           The server shuffles and deals. No player’s device is sent a card
           before it’s turned over. Bets, balances and results never affect the
           shuffle.
         </p>
       </section>
-      <section className="space-y-1.5">
-        <h3 className="text-text-muted text-xs font-semibold uppercase">
-          How we shuffle
-        </h3>
+      <section>
+        <h3 className={HEADING}>How we shuffle</h3>
         <p>
           A Fisher-Yates shuffle, picking with a cryptographic random number
           generator. Every order of the shoe is equally likely.
@@ -125,19 +112,11 @@ export function RulesTabs({ rules }: { rules: TableRules }) {
       }
       className="flex min-h-0 flex-col"
     >
-      <TabsList className="self-start">
-        <TabsTrigger value="rules" className={TAB}>
-          Rules
-        </TabsTrigger>
-        <TabsTrigger value="shortcuts" className={TAB}>
-          Shortcuts
-        </TabsTrigger>
-        <TabsTrigger value="stats" className={TAB}>
-          Stats
-        </TabsTrigger>
-        <TabsTrigger value="about" className={TAB}>
-          About
-        </TabsTrigger>
+      <TabsList className="mr-12 shrink-0">
+        <TabsTrigger value="rules">Rules</TabsTrigger>
+        <TabsTrigger value="shortcuts">Shortcuts</TabsTrigger>
+        <TabsTrigger value="stats">Stats</TabsTrigger>
+        <TabsTrigger value="about">About</TabsTrigger>
       </TabsList>
       <TabsContent value="rules" className={TAB_PANEL}>
         <FactList groups={rulesSummary(rules)} />
@@ -182,7 +161,6 @@ export default function RulesDialog() {
             focusBar();
           }
         }}
-        className="max-h-[85dvh] grid-rows-[minmax(0,1fr)] max-sm:pt-16"
       >
         <DialogTitle className="sr-only">
           Table rules, shortcuts, stats and about

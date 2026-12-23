@@ -2,18 +2,21 @@ import { describe, expect, it } from "vitest";
 
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import {
-  CHIP_FACES,
+  CHIP_COLORS,
   chipButtonName,
   chipLabel,
 } from "@/scene/blackjack/chipFace";
-import { BODY_TEXT_RATIO, contrastRatio } from "@/styles/contrast";
+import globalsCss from "@/styles/globals.css?raw";
 
-describe("CHIP_FACES", () => {
-  it.each(CHIP_DENOMINATIONS)("gives the %s chip readable text", (chip) => {
-    const { fill, text } = CHIP_FACES[chip];
+describe("CHIP_COLORS", () => {
+  it.each(CHIP_DENOMINATIONS)(
+    "has a color in globals.css for the %s chip",
+    (chip) => {
+      const name = /^var\((.*)\)$/.exec(CHIP_COLORS[chip])?.[1];
 
-    expect(contrastRatio(text, fill)).toBeGreaterThanOrEqual(BODY_TEXT_RATIO);
-  });
+      expect(globalsCss).toContain(`${name}: #`);
+    },
+  );
 });
 
 describe("chipLabel", () => {

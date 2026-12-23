@@ -2,7 +2,7 @@ import { atom } from "jotai";
 
 import { PHONE_QUERY } from "@/lib/viewport";
 
-/** Whether the screen is under `sm` wide, where the bottom bar's chips swipe and Clear moves above it. */
+/** Whether the screen is under `bar` wide, where the bottom bar's chips swipe and its notices hold every key. */
 export const phoneViewportAtom = atom(false);
 
 phoneViewportAtom.onMount = (setPhone) => {

@@ -1,14 +1,9 @@
-import type { ReactNode } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
-import {
-  KeyHint,
-  TABLE_KEY_HINT,
-} from "@/scene/blackjack/actions/ActionButtons";
+import { KeyHint } from "@/scene/blackjack/actions/ActionButtons";
 import { focusBar } from "@/scene/blackjack/barFocus";
-import { CountdownRing } from "@/scene/blackjack/CountdownRing";
 import { rejectionText } from "@/scene/blackjack/rejectionText";
 import { LEAVE_KEY } from "@/scene/blackjack/shortcuts";
 import {
@@ -17,116 +12,147 @@ import {
   sendIntentAtom,
 } from "@/state/blackjackAtoms";
 
-function LeaveLink() {
-  const sendIntent = useSetAtom(sendIntentAtom);
-  const canSend = useAtomValue(canSendAtom);
-  return (
-    <Button
-      variant="link"
-      size="inline"
-      className="text-on-table shrink-0"
-      aria-keyshortcuts={LEAVE_KEY}
-      disabled={!canSend}
-      onClick={() => {
-        sendIntent({ type: "leave" });
-        focusBar();
-      }}
-    >
-      Leave
-      <KeyHint letter={LEAVE_KEY} className={TABLE_KEY_HINT} />
-    </Button>
-  );
-}
+/** Two of these and their gap fill the bar's side from `wide`. */
+const SIDE_KEY = "bar:min-w-33.5 wide:h-15";
+
+/** Keeps a long label clear of the key's letter. */
+const LETTERED = "pointer-fine:bar:pr-7 pointer-fine:bar:pl-2";
+
+export type SideAction = {
+  readonly label: string;
+  readonly letter?: string;
+  readonly disabled: boolean;
+  /** Basic strategy's pick, while hints are on. */
+  readonly isBest?: boolean;
+  readonly onClick: () => void;
+};
 
 /**
- * What the round is waiting for, over the table just above the bar, with no
- * panel behind it. On a phone it shares the menu button's row, and the
- * controls the bar has no room for stand at its end.
+ * What the round is waiting for and the side actions: in the bar, left and
+ * right of the keys, from `wide`, and in a row on the table just above it
+ * under that. The two cells dissolve into that row, and `order` lines it up.
  */
 export function SeatStrip({
   title,
-  isTitleShown,
-  isYourMove,
+  isTitleOnTable,
+  isBuildingBet,
   canSitOut,
   canLeave,
-  onClear,
-  children,
+  firstAction,
 }: {
   title: string;
-  /** False leaves it to screen readers. */
-  isTitleShown: boolean;
-  isYourMove: boolean;
+  /** Whether the title has a plate under `wide`, or only screen readers get it there. */
+  isTitleOnTable: boolean;
+  isBuildingBet: boolean;
   canSitOut: boolean;
   canLeave: boolean;
-  /** Clears the bet you're building, on a phone. Null with none to clear. */
-  onClear: (() => void) | null;
-  /** Surrender, while it's offered. */
-  children: ReactNode;
+  /** Surrender, Clear, Bankruptcy or a new guest, whichever there is now. */
+  firstAction: SideAction | null;
 }) {
   const canSend = useAtomValue(canSendAtom);
   const rejection = useAtomValue(rejectionAtom);
   const sendIntent = useSetAtom(sendIntentAtom);
+  // Leave never moves into the first place, where a double tap on what was
+  // there would land on it. Under `wide` the title's plate can hold it.
+  const holdsFirstPlace = canLeave && firstAction === null;
   return (
-    // Up beside the menu button until that stands beside the bar: its 44 px
-    // and the 8 px gap under it.
     <div
-      className="relative flex min-h-11 items-center gap-1.5 max-md:-mt-13
-        max-md:pl-13 max-sm:mx-3 sm:gap-3 sm:px-3 md:min-h-8"
+      className="bar:px-4 wide:contents relative flex min-h-13 items-start gap-2
+        px-2 pb-2"
     >
-      <CountdownRing isYourMove={isYourMove} />
       <div
-        className={cn(
-          "text-on-table min-w-0 leading-5 font-bold sm:text-lg",
-          !isTitleShown && "sr-only",
-          rejection && "max-sm:sr-only",
-        )}
+        className="wide:order-1 wide:flex wide:min-w-0 wide:items-center
+          wide:gap-2 contents"
       >
-        {title}
-      </div>
-      {/* Beside the title, since Leave comes up at the strip's other end as a
-          surrendered hand settles, and a double tap would land on it. */}
-      {children}
-      {canSitOut && (
-        <Button
-          variant="link"
-          size="inline"
+        <div
           className={cn(
-            "text-on-table pointer-events-auto shrink-0",
-            rejection && "max-sm:sr-only",
+            `caps text-side-phone wide:text-state bg-surface wide:min-w-0
+            wide:flex-1 wide:p-0 wide:pb-1.5 max-wide:pointer-events-auto
+            max-wide:bar:min-w-33.5 max-wide:mt-px max-wide:flex max-wide:h-9
+            max-wide:min-w-26 max-wide:items-center max-wide:justify-center
+            max-wide:px-3 max-wide:whitespace-nowrap`,
+            // Where Sit out was, which leaves the other keys in their places.
+            isBuildingBet && "max-wide:order-3 max-wide:ml-auto",
+            !isTitleOnTable && "max-wide:sr-only",
+            rejection && "wide:sr-only",
           )}
-          disabled={!canSend}
-          onClick={() => sendIntent({ type: "sitOut" })}
         >
-          Sit out
-        </Button>
-      )}
-      {/* Always here, since a screen reader only reads changes to a live
-          region it already knows. On a phone it takes the title's place, since
-          basic strategy's panel can stand right above the strip. */}
-      <div
-        role="status"
-        className="text-on-table min-w-0 text-sm font-semibold empty:sr-only
-          max-sm:leading-5 sm:truncate"
-      >
-        {rejection && (
-          <span key={rejection.id}>{rejectionText(rejection)}</span>
+          {title}
+        </div>
+        {/* Always here, since a screen reader only reads changes to a live
+            region it already knows. */}
+        <div
+          role="status"
+          className="text-error bg-surface max-wide:pointer-events-auto
+            max-wide:bar:left-4 max-wide:absolute max-wide:bottom-full
+            max-wide:left-2 max-wide:z-20 max-wide:px-3 max-wide:py-1.75
+            wide:flex-1 wide:pb-1.5 empty:sr-only"
+        >
+          {rejection && (
+            <span key={rejection.id}>{rejectionText(rejection)}</span>
+          )}
+        </div>
+        {canSitOut && (
+          <Button
+            variant="side"
+            size="side"
+            className={cn(
+              SIDE_KEY,
+              `max-wide:pointer-events-auto max-wide:order-4 max-wide:ml-auto
+              min-w-21`,
+            )}
+            disabled={!canSend}
+            onClick={() => sendIntent({ type: "sitOut" })}
+          >
+            Sit out
+          </Button>
         )}
       </div>
-      <div className="pointer-events-auto ml-auto flex items-center gap-4">
-        {onClear !== null && (
+      <div
+        className="max-wide:pointer-events-auto max-wide:order-2 wide:order-3
+          flex gap-2"
+      >
+        {firstAction && (
           <Button
-            variant="link"
-            size="inline"
-            className="text-on-table shrink-0"
+            variant="side"
+            size="side"
+            className={cn(SIDE_KEY, "min-w-26", firstAction.letter && LETTERED)}
+            aria-keyshortcuts={firstAction.letter}
+            data-best={firstAction.isBest || undefined}
+            disabled={firstAction.disabled}
+            onClick={firstAction.onClick}
+          >
+            {firstAction.label}
+            {firstAction.isBest && <span className="sr-only">(best play)</span>}
+            {firstAction.letter && <KeyHint letter={firstAction.letter} />}
+          </Button>
+        )}
+        {holdsFirstPlace && (
+          <div
+            aria-hidden
+            className={cn(
+              SIDE_KEY,
+              "min-w-26",
+              isTitleOnTable && !isBuildingBet && "max-wide:hidden",
+            )}
+          />
+        )}
+        {canLeave && (
+          <Button
+            variant="side"
+            size="side"
+            className={cn(SIDE_KEY, "min-w-18", LETTERED)}
+            aria-keyshortcuts={LEAVE_KEY}
+            disabled={!canSend}
             onClick={() => {
-              onClear();
+              sendIntent({ type: "leave" });
               focusBar();
             }}
           >
-            Clear
+            Leave
+            <KeyHint letter={LEAVE_KEY} />
           </Button>
         )}
-        {canLeave && <LeaveLink />}
       </div>
     </div>
   );

@@ -70,7 +70,11 @@ const FormItem = forwardRef<
 
   return (
     <FormItemContext.Provider value={{ id }}>
-      <div ref={ref} className={cn("space-y-2", className)} {...props} />
+      <div
+        ref={ref}
+        className={cn("flex flex-col gap-1.5", className)}
+        {...props}
+      />
     </FormItemContext.Provider>
   );
 });
@@ -121,7 +125,7 @@ const FormDescription = forwardRef<
     <p
       ref={ref}
       id={formDescriptionId}
-      className={cn("text-text-muted text-sm", className)}
+      className={cn("text-text-muted text-help", className)}
       {...props}
     />
   );
@@ -143,10 +147,7 @@ const FormMessage = forwardRef<
     <p
       ref={ref}
       id={formMessageId}
-      className={cn(
-        "rounded-control bg-negative text-negative-text px-2 py-1 text-sm",
-        className,
-      )}
+      className={cn("text-error text-help", className)}
       {...props}
     >
       {body}

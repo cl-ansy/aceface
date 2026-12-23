@@ -6,29 +6,31 @@ import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import { Button } from "@/components/ui/Button";
 import type { ChipDenomination } from "@/lib/chips";
 import { formatAmount } from "@/lib/currency";
-import { cn } from "@/lib/utils";
 import {
-  PAIR_GRID,
   ActionButtons,
+  HALVES,
   KeyHint,
   OfferButtons,
-  SurrenderLink,
 } from "@/scene/blackjack/actions/ActionButtons";
 import {
   OFFER_QUESTIONS,
   offerFor,
+  PLAY_ACTION_KEYS,
+  PLAY_ACTION_LABELS,
 } from "@/scene/blackjack/actions/actionSlots";
 import { BankruptcyDialog } from "@/scene/blackjack/BankruptcyDialog";
-import { BAR_ID } from "@/scene/blackjack/barFocus";
+import { BAR_ID, focusBar } from "@/scene/blackjack/barFocus";
 import { betToPlace, fitChips, keptChips } from "@/scene/blackjack/betChips";
 import type { BetChips } from "@/scene/blackjack/betChips";
 import { BetControls } from "@/scene/blackjack/BetControls";
 import { heldChipWindow } from "@/scene/blackjack/chipWindow";
 import type { HeldWindow } from "@/scene/blackjack/chipWindow";
+import { CountdownLine } from "@/scene/blackjack/CountdownLine";
 import { LostSeatNotice } from "@/scene/blackjack/LostSeatNotice";
 import { MarkerOffer } from "@/scene/blackjack/MarkerOffer";
 import { roundTitle } from "@/scene/blackjack/roundTitle";
 import { SeatStrip } from "@/scene/blackjack/SeatStrip";
+import type { SideAction } from "@/scene/blackjack/SeatStrip";
 import { WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
 import { STOPPED_TEXT, StoppedNotice } from "@/scene/blackjack/StoppedNotice";
 import { useTableShortcuts } from "@/scene/blackjack/useTableShortcuts";
@@ -42,6 +44,7 @@ import {
   isWalletKnownAtom,
   latestBalanceCentsAtom,
   leftSeatAtom,
+  lostSeatAtom,
   offeredActionsAtom,
   OPEN_FOR_BETS,
   placingBetAtom,
@@ -53,7 +56,9 @@ import {
   walletAtom,
   youAtom,
 } from "@/state/blackjackAtoms";
+import { playAsGuestAtom } from "@/state/accountAtoms";
 import { phoneViewportAtom } from "@/state/phoneViewport";
+import { hintAtom } from "@/state/strategyAtoms";
 
 const BROKE_TITLE = "Out of chips";
 const UNSEATED_TITLE = "Take a seat";
@@ -69,13 +74,10 @@ function PlacedBet({
 }) {
   const sendIntent = useSetAtom(sendIntentAtom);
   return (
-    <div className={PAIR_GRID}>
-      <div className="flex h-12 items-center text-base font-semibold sm:h-14">
-        Bet {formatAmount(betCents)}
-      </div>
+    <div className={HALVES}>
+      {/* Never where Bet was, or a double tap on Bet would take it back. */}
       <Button
-        variant="neutral"
-        className="h-12 text-base sm:h-14"
+        variant="side"
         aria-keyshortcuts={WITHDRAW_KEY}
         disabled={!canWithdraw}
         onClick={() => sendIntent({ type: "withdrawBet" })}
@@ -83,6 +85,15 @@ function PlacedBet({
         Withdraw
         <KeyHint letter={WITHDRAW_KEY} />
       </Button>
+      <div
+        className="caps text-action-phone bar:text-action flex items-center
+          justify-center gap-2 pb-1.5"
+      >
+        <span className="text-text-muted text-side-phone bar:text-state">
+          Your bet
+        </span>
+        {formatAmount(betCents)}
+      </div>
     </div>
   );
 }
@@ -112,7 +123,14 @@ function UnseatedText({
       ? "Sit in any empty box. Drag to see more."
       : "Getting your credits…";
   }
-  return <p className="text-text-muted text-sm">{text()}</p>;
+  return (
+    <p
+      className="max-bar:px-1 max-bar:pb-1 bar:pb-1.5 bar:text-center
+        bar:text-body-large max-bar:text-text-muted"
+    >
+      {text()}
+    </p>
+  );
 }
 
 /** Your seat's controls, at the foot of the screen, or how to get a seat. */
@@ -120,7 +138,8 @@ export function BottomBar() {
   const view = useAtomValue(displayedViewAtom);
   const you = useAtomValue(youAtom);
   const isPhone = useAtomValue(phoneViewportAtom);
-  const isOnline = useAtomValue(connectionStatusAtom) === "online";
+  const connectionStatus = useAtomValue(connectionStatusAtom);
+  const isOnline = connectionStatus === "online";
   const stopped = useAtomValue(stoppedStatusAtom);
   const offered = useAtomValue(offeredActionsAtom) ?? [];
   const canSend = useAtomValue(canSendAtom);
@@ -130,6 +149,10 @@ export function BottomBar() {
   const takeMarker = useSetAtom(takeMarkerAtom);
   const bankruptcy = useAtomValue(bankruptcyOfferAtom);
   const setBankruptcyQuestion = useSetAtom(bankruptcyQuestionAtom);
+  const playAsGuest = useSetAtom(playAsGuestAtom);
+  const sendIntent = useSetAtom(sendIntentAtom);
+  const hint = useAtomValue(hintAtom);
+  const hasLostSeat = useAtomValue(lostSeatAtom) !== null;
   const hasWallet = useAtomValue(walletAtom) !== null;
   const isWalletKnown = useAtomValue(isWalletKnownAtom);
   const hasLeftHand = useAtomValue(leftSeatAtom) !== null;
@@ -170,18 +193,17 @@ export function BottomBar() {
   const buildsBet =
     placesBet && chipRow !== null && !isBroke && stopped === null;
   const isSittingOut = you !== null && view?.seats[you.seat]?.satOut === true;
+  const isYourTurn = offered.includes("stand");
   const isYourMove =
     isOnline &&
     ((buildsBet && placingBet && !isSittingOut) ||
       offer !== null ||
-      offered.includes("stand"));
-  // Bet and the action buttons reach the panel's edges, with no padding round
-  // them.
-  const isFlush =
-    stopped === null &&
-    you !== null &&
-    !isBroke &&
-    !(isBetting && betCents !== null);
+      isYourTurn);
+  // On a phone the bar grows for these, with the title and every key inside.
+  const isNotice = stopped !== null || isBroke || you === null;
+  // The keys say it's your move, so the table is left clear.
+  const isTitleOnTable =
+    !(isPhone && isNotice) && !(buildsBet && !isSittingOut) && !isYourTurn;
   const slide = (top: ChipDenomination) =>
     seat !== null &&
     setWindow(
@@ -195,9 +217,63 @@ export function BottomBar() {
     (each) => view?.seats[each] === undefined,
   );
 
+  const insuranceCents =
+    view?.round?.insurance
+      .filter((each) => each.kind === "insurance")
+      .find((each) => each.seat === seat)?.amountCents ?? null;
+
+  /** The side action in the first place. Leave has the second to itself. */
+  function firstAction(): SideAction | null {
+    if (stopped !== null) {
+      return stopped === "signedOut"
+        ? {
+            label: "Play as a guest",
+            disabled: connectionStatus !== stopped,
+            onClick: () => {
+              playAsGuest();
+              focusBar();
+            },
+          }
+        : null;
+    }
+    if (isBroke) {
+      return bankruptcy === "open"
+        ? {
+            label: "Bankruptcy",
+            disabled: !canSend,
+            onClick: () => setBankruptcyQuestion(true),
+          }
+        : null;
+    }
+    if (offered.includes("surrender")) {
+      return {
+        label: PLAY_ACTION_LABELS.surrender,
+        letter: PLAY_ACTION_KEYS.surrender,
+        disabled: !canSend,
+        isBest: hint?.type === "surrender",
+        onClick: () => {
+          sendIntent({ type: "surrender" });
+          focusBar();
+        },
+      };
+    }
+    return buildsBet && chips.length > 0
+      ? {
+          label: "Clear",
+          disabled: false,
+          onClick: () => {
+            setChips([]);
+            focusBar();
+          },
+        }
+      : null;
+  }
+  const first = firstAction();
+  const barSideAction = isPhone && isNotice ? first : null;
+
   function controls() {
     if (stopped !== null) {
-      return <StoppedNotice stopped={stopped} />;
+      return <StoppedNotice stopped={stopped} sideAction={barSideAction} />;
     }
     if (!view) {
       return null;
@@ -207,18 +283,21 @@ export function BottomBar() {
         <MarkerOffer
           disabled={!canSend}
           bankruptcy={bankruptcy}
+          sideAction={barSideAction}
           onTake={takeMarker}
-          onBankruptcy={() => setBankruptcyQuestion(true)}
         />
       );
     }
     if (you === null) {
+      // Wider than a phone, why you lost your seat takes this line.
       return (
-        <UnseatedText
-          hasEmptySeat={hasEmptySeat}
-          isLastHandOut={isLastHandOut}
-          isWalletKnown={isWalletKnown}
-        />
+        (isPhone || !hasLostSeat) && (
+          <UnseatedText
+            hasEmptySeat={hasEmptySeat}
+            isLastHandOut={isLastHandOut}
+            isWalletKnown={isWalletKnown}
+          />
+        )
       );
     }
     if (buildsBet) {
@@ -243,7 +322,13 @@ export function BottomBar() {
       );
     }
     if (offer !== null) {
-      return <OfferButtons offer={offer} disabled={!canSend} />;
+      return (
+        <OfferButtons
+          offer={offer}
+          insuranceCents={insuranceCents}
+          disabled={!canSend}
+        />
+      );
     }
     return <ActionButtons offered={offered} canSend={canSend} />;
   }
@@ -272,39 +357,40 @@ export function BottomBar() {
       id={BAR_ID}
       tabIndex={-1}
       aria-label="Your seat"
-      // Over the HUD's padding, to the screen's edges.
-      className="group -mb-[max(0.75rem,env(safe-area-inset-bottom))] flex
-        flex-col self-center outline-none max-sm:-mx-3 max-sm:self-stretch
-        sm:gap-1"
+      // From `wide` this is the bar. Under that, only the keys' part is, and
+      // the strip is on the table above it.
+      className="group wide:pointer-events-auto wide:bg-surface wide:grid
+        wide:grid-cols-[minmax(0,1fr)_--spacing(206)_minmax(0,1fr)]
+        wide:items-center wide:gap-4 wide:px-4 wide:pt-3
+        wide:pb-[max(0.5rem,env(safe-area-inset-bottom))]
+        wide:focus-visible:focus-ring wide:-outline-offset-3! relative shrink-0
+        outline-none"
     >
       <SeatStrip
         title={title()}
-        // A phone's strip has no room for it, and the bar's Bet says as much.
-        isTitleShown={!isPhone || !buildsBet || isSittingOut}
-        isYourMove={isYourMove}
+        isTitleOnTable={isTitleOnTable}
+        isBuildingBet={buildsBet}
         canSitOut={stopped === null && offered.includes("sitOut")}
         canLeave={stopped === null && offered.includes("leave")}
-        onClear={
-          isPhone && buildsBet && chips.length > 0 ? () => setChips([]) : null
-        }
-      >
-        {stopped === null && offered.includes("surrender") && (
-          <SurrenderLink disabled={!canSend} />
-        )}
-      </SeatStrip>
+        firstAction={barSideAction === null ? first : null}
+      />
       <div
-        className={cn(
-          `group-focus-visible:focus-ring border-panel bg-surface shadow-panel
-          pointer-events-auto flex flex-col gap-2 border-b-0!
-          [--bar-foot:max(0.5rem,env(safe-area-inset-bottom))] max-sm:mt-2
-          max-sm:border-x-0!
-          sm:[--bar-foot:max(0.625rem,env(safe-area-inset-bottom))]`,
-          !isFlush && "p-2 pb-(--bar-foot) sm:p-3 sm:pb-(--bar-foot)",
-        )}
+        className="max-wide:group-focus-visible:focus-ring
+          max-wide:-outline-offset-3! max-wide:pointer-events-auto
+          max-wide:bg-surface max-wide:relative max-wide:px-2 max-wide:pt-3
+          max-wide:pb-[max(0.5rem,env(safe-area-inset-bottom))] wide:order-2"
       >
-        <LostSeatNotice />
-        {/* One width for the bet and the actions, so placing a bet moves nothing. */}
-        <div className={isFlush ? "sm:w-146 lg:w-186" : "sm:w-140 lg:w-180"}>
+        <CountdownLine isYourMove={isYourMove} />
+        <div
+          className="bar:mx-auto bar:flex bar:min-h-15 bar:w-206 bar:flex-col
+            bar:justify-center"
+        >
+          {isPhone && isNotice && (
+            <div aria-hidden className="caps text-state px-1 pb-1.5">
+              {title()}
+            </div>
+          )}
+          <LostSeatNotice />
           {controls()}
         </div>
       </div>

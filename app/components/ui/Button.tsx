@@ -1,57 +1,71 @@
 import { forwardRef } from "react";
-import { Slot } from "@radix-ui/react-slot";
 import { cva } from "class-variance-authority";
 import type { VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
 
-const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control text-sm font-semibold transition-[filter] hover:brightness-110 focus-visible:focus-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11",
-  {
-    variants: {
-      variant: {
-        default:
-          "bg-accent text-accent-text border-control soft-brutal:disabled:border-dashed",
-        neutral:
-          "bg-surface-raised text-text border-control soft-brutal:disabled:border-dashed",
-        ghost: "text-text hover:bg-surface-raised",
-        link: "text-text underline underline-offset-4",
-      },
-      size: {
-        default: "h-10 px-4 py-2",
-        xs: "h-7 px-2",
-        sm: "h-9 px-3",
-        lg: "h-11 px-8 text-base",
-        icon: "h-10 w-10",
-        inline: "h-auto",
-      },
+const KEY =
+  "key caps inline-flex min-w-0 items-center justify-center whitespace-nowrap hover:brightness-114 disabled:pointer-events-none";
+
+const buttonVariants = cva("shrink-0", {
+  variants: {
+    variant: {
+      hit: [
+        KEY,
+        "border-key-hit-lip bg-key-hit text-key-hit-text disabled:border-key-hit-off-lip disabled:bg-key-hit-off disabled:text-key-hit-off-text",
+      ],
+      stand: [
+        KEY,
+        "border-key-stand-lip bg-key-stand text-key-stand-text disabled:border-key-stand-off-lip disabled:bg-key-stand-off disabled:text-key-stand-off-text",
+      ],
+      double: [
+        KEY,
+        "border-key-double-lip bg-key-double text-key-double-text disabled:border-key-double-off-lip disabled:bg-key-double-off disabled:text-key-double-off-text",
+      ],
+      split: [
+        KEY,
+        "border-key-split-lip bg-key-split text-key-split-text disabled:border-key-split-off-lip disabled:bg-key-split-off disabled:text-key-split-off-text",
+      ],
+      main: [
+        KEY,
+        "border-key-main-lip bg-key-main text-key-main-text disabled:border-key-main-off-lip disabled:bg-key-main-off disabled:text-key-main-off-text",
+      ],
+      side: [
+        KEY,
+        "border-key-side-lip bg-key-side text-key-side-text disabled:border-key-side-off-lip disabled:bg-key-side-off disabled:text-key-side-off-text",
+      ],
+      /** A plain stroke: the menu, a chevron or close. */
+      icon: "text-text focus-visible:focus-ring inline-flex items-center justify-center",
+      link: "text-text focus-visible:focus-ring inline-flex items-center underline underline-offset-4",
     },
-    defaultVariants: {
-      variant: "default",
-      size: "default",
+    size: {
+      /** In the bar, and a sheet's at its foot. */
+      action: "text-action-phone bar:h-15 bar:text-action h-14 px-2",
+      /** Above the bar, in an empty box or in a panel. */
+      side: "text-side-phone bar:text-side h-11 px-3",
+      icon: "size-12",
+      link: "min-h-11",
     },
   },
-);
+  defaultVariants: {
+    variant: "main",
+    size: "action",
+  },
+});
 
-export interface ButtonProps
-  extends
-    React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {
-  asChild?: boolean;
-}
+export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> &
+  VariantProps<typeof buttonVariants>;
 
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
-    const Comp = asChild ? Slot : "button";
-    return (
-      <Comp
-        className={cn(buttonVariants({ variant, size, className }))}
-        ref={ref}
-        {...props}
-      />
-    );
-  },
+  ({ className, variant, size, ...props }, ref) => (
+    <button
+      ref={ref}
+      type="button"
+      className={cn(buttonVariants({ variant, size, className }))}
+      {...props}
+    />
+  ),
 );
 Button.displayName = "Button";
 
-export { Button, buttonVariants };
+export { Button };

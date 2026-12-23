@@ -21,7 +21,16 @@ export type HandRow = {
   readonly netCents: number | null;
   /** The seat's player left mid-round, so the hand isn't a new player's. */
   readonly departed: boolean;
+  /** One of the hands its seat split into. */
+  readonly isSplit: boolean;
 };
+
+function isSplitSeat(
+  hands: ReadonlyArray<{ readonly seat: SeatNumber }>,
+  seat: SeatNumber,
+): boolean {
+  return hands.filter((hand) => hand.seat === seat).length > 1;
+}
 
 function decidedResult(status: HandStatus): HandResult | null {
   switch (status) {
@@ -37,8 +46,8 @@ function decidedResult(status: HandStatus): HandResult | null {
 /** Every hand on the table this round, or the last round's until it's cleared. */
 export function handRows(view: PublicView): ReadonlyArray<HandRow> {
   if (view.round) {
-    const { departedSeats } = view.round;
-    return view.round.hands.map((hand) => ({
+    const { departedSeats, hands } = view.round;
+    return hands.map((hand) => ({
       key: hand.id,
       seat: hand.seat,
       cards: hand.cards,
@@ -48,13 +57,14 @@ export function handRows(view: PublicView): ReadonlyArray<HandRow> {
       result: hand.settlement?.result ?? decidedResult(hand.status),
       netCents: hand.settlement?.netCents ?? null,
       departed: departedSeats.includes(hand.seat),
+      isSplit: isSplitSeat(hands, hand.seat),
     }));
   }
   if (!view.lastRound) {
     return [];
   }
-  const { departedSeats } = view.lastRound;
-  return view.lastRound.hands.map((hand) => ({
+  const { departedSeats, hands } = view.lastRound;
+  return hands.map((hand) => ({
     key: hand.hand,
     seat: hand.seat,
     cards: hand.cards,
@@ -64,5 +74,6 @@ export function handRows(view: PublicView): ReadonlyArray<HandRow> {
     result: hand.result,
     netCents: hand.netCents,
     departed: departedSeats.includes(hand.seat),
+    isSplit: isSplitSeat(hands, hand.seat),
   }));
 }

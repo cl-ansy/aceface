@@ -2,76 +2,47 @@ import { forwardRef } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { LuX } from "react-icons/lu";
 
+import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 
 const Dialog = DialogPrimitive.Root;
 const DialogTrigger = DialogPrimitive.Trigger;
-const DialogPortal = DialogPrimitive.Portal;
-const DialogClose = DialogPrimitive.Close;
 
-const DialogOverlay = forwardRef<
-  React.ElementRef<typeof DialogPrimitive.Overlay>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
->(({ className, ...props }, ref) => (
-  <DialogPrimitive.Overlay
-    ref={ref}
-    className={cn("fixed inset-0 z-50 bg-black/60", className)}
-    {...props}
-  />
-));
-DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
-
+/** A sheet from the bottom edge, over the bar, its contents as wide as the bar's keys. */
 const DialogContent = forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
 >(({ className, children, ...props }, ref) => (
-  <DialogPortal>
-    <DialogOverlay />
+  <DialogPrimitive.Portal>
+    <DialogPrimitive.Overlay className="bg-scrim fixed inset-0 z-50" />
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        `rounded-panel border-panel bg-surface text-text shadow-panel fixed
-        top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] max-w-lg -translate-x-1/2
-        -translate-y-1/2 gap-4 p-6`,
+        `border-line bg-surface bar:w-218 bar:px-6 bar:pt-2
+        bar:pb-[max(1.5rem,env(safe-area-inset-bottom))] fixed inset-x-0
+        bottom-0 z-50 mx-auto flex max-h-[85dvh] flex-col overflow-y-auto
+        border-t-4 px-4 pt-1 pb-[max(1rem,env(safe-area-inset-bottom))]
+        outline-none`,
         className,
       )}
       {...props}
     >
       {children}
-      <DialogPrimitive.Close
-        className="rounded-control text-text-muted hover:text-text
-          focus-visible:focus-ring absolute top-4 right-4 flex items-center
-          justify-center p-1 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
-      >
-        <LuX className="h-4 w-4" />
-        <span className="sr-only">Close</span>
+      {/* Last, so a sheet's first field is what takes focus. */}
+      <DialogPrimitive.Close asChild>
+        <Button
+          variant="icon"
+          size="icon"
+          aria-label="Close"
+          className="bar:top-2 bar:right-3 absolute top-1 right-0"
+        >
+          <LuX aria-hidden className="size-7" />
+        </Button>
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
-  </DialogPortal>
+  </DialogPrimitive.Portal>
 ));
 DialogContent.displayName = DialogPrimitive.Content.displayName;
-
-const DialogHeader = ({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) => (
-  <div
-    className={cn(
-      "flex flex-col space-y-1.5 text-center sm:text-left",
-      className,
-    )}
-    {...props}
-  />
-);
-DialogHeader.displayName = "DialogHeader";
-
-const DialogFooter = ({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn("text-sm", className)} {...props} />
-);
-DialogFooter.displayName = "DialogFooter";
 
 const DialogTitle = forwardRef<
   React.ElementRef<typeof DialogPrimitive.Title>,
@@ -79,7 +50,11 @@ const DialogTitle = forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn("text-lg leading-none font-bold", className)}
+    className={cn(
+      `caps text-title-phone bar:text-title flex min-h-12 shrink-0 items-center
+      pr-12`,
+      className,
+    )}
     {...props}
   />
 ));
@@ -91,21 +66,31 @@ const DialogDescription = forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn("text-text-muted text-sm", className)}
+    className={cn("text-body-large", className)}
     {...props}
   />
 ));
 DialogDescription.displayName = DialogPrimitive.Description.displayName;
 
+/** A sheet's keys, half its width each: the side one first, if it has one. The main one alone fills a phone. */
+function DialogKeys({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      className={cn(
+        `bar:*:only:col-span-1 bar:*:only:col-start-2 mt-5 grid grid-cols-2
+        gap-2 *:only:col-span-2`,
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 export {
   Dialog,
-  DialogPortal,
-  DialogOverlay,
-  DialogClose,
   DialogTrigger,
   DialogContent,
-  DialogHeader,
-  DialogFooter,
   DialogTitle,
   DialogDescription,
+  DialogKeys,
 };

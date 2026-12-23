@@ -1,6 +1,5 @@
 import { Fragment, useRef } from "react";
 import type { ReactNode, RefCallback } from "react";
-import { LuPlay } from "react-icons/lu";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { Camera } from "three";
@@ -20,7 +19,7 @@ import { focusBar } from "@/scene/blackjack/barFocus";
 import { badgePlacement } from "@/scene/blackjack/badgePlacement";
 import { totalLabel } from "@/scene/blackjack/cardText";
 import { handRows } from "@/scene/blackjack/handRows";
-import { amountTagTone, badgeTone } from "@/scene/blackjack/handTones";
+import { amountTone, badgeTone } from "@/scene/blackjack/handTones";
 import type { HandRow } from "@/scene/blackjack/handRows";
 import {
   amountAnchorKey,
@@ -53,6 +52,13 @@ const RESULT_LABELS: Readonly<Record<HandResult, string>> = {
   evenMoney: "Even money",
 };
 
+/** The results that leave the total out. */
+const WHOLE_RESULTS: ReadonlySet<HandResult> = new Set([
+  "blackjack",
+  "bust",
+  "evenMoney",
+]);
+
 function faceUp(cards: ReadonlyArray<ClientCard>): ReadonlyArray<CardName> {
   return cards.filter((card): card is CardName => card !== HIDDEN_CARD);
 }
@@ -82,16 +88,25 @@ function place(
   element.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${scale})`;
 }
 
+type Owner = "yours" | "dealer" | "other";
+
+/** A badge's size says whose it is, whatever its color. */
+const BADGE_SIZES: Readonly<Record<Owner, string>> = {
+  yours: "border-text text-total-yours border-2",
+  dealer: "border-text text-total-dealer border-2",
+  other: "text-total-other",
+};
+
 function Badge({
   anchor,
   pin,
-  isYours,
+  owner,
   className,
   children,
 }: {
   anchor: Anchor;
   pin: Pin;
-  isYours?: boolean;
+  owner: Owner;
   className?: string;
   children: ReactNode;
 }) {
@@ -99,10 +114,9 @@ function Badge({
     <div
       ref={pin(anchor)}
       className={cn(
-        `rounded-control border-control bg-surface text-text absolute top-0
-        left-0 flex items-baseline gap-1.5 px-2.5 py-0.5 text-sm font-semibold
-        whitespace-nowrap`,
-        isYours && "game-night:border-2 game-night:border-accent text-base",
+        `caps bg-surface absolute top-0 left-0 flex items-baseline gap-1.5 px-2
+        pt-0.75 pb-0.5 whitespace-nowrap`,
+        BADGE_SIZES[owner],
         className,
       )}
     >
@@ -126,31 +140,26 @@ function HandBadge({
   if (total === "") {
     return null;
   }
-  // The total already says "blackjack" or "bust".
-  const resultLabel =
-    row.result === null || RESULT_LABELS[row.result].toLowerCase() === total
-      ? null
-      : RESULT_LABELS[row.result];
+  const resultLabel = row.result === null ? null : RESULT_LABELS[row.result];
+  const saysItAll = row.result !== null && WHOLE_RESULTS.has(row.result);
+  // Split hands lie too close for a word and a total side by side. The margin
+  // keeps the stacked badge's bottom edge off the cards.
+  const isStacked = row.isSplit && resultLabel !== null && !saysItAll;
   return (
     <Badge
       anchor={anchor}
       pin={pin}
-      isYours={isYours}
+      owner={isYours ? "yours" : "other"}
       className={cn(
-        "font-bold",
-        badgeTone(row),
-        row.isActing &&
-          `bg-accent text-accent-text ring-accent ring-offset-surface ring-2
-          ring-offset-2`,
+        badgeTone(row, isYours),
+        isStacked && "-mt-[0.36em] flex-col items-center gap-0",
       )}
     >
-      {row.isActing && (
-        <LuPlay aria-label="Playing" className="size-3 self-center" />
-      )}
+      {row.isActing && <span className="sr-only">Playing</span>}
       {resultLabel !== null && (
-        <span className="font-semibold">{resultLabel}</span>
+        <span className={cn(!saysItAll && "text-[0.72em]")}>{resultLabel}</span>
       )}
-      <span className="capitalize">{total}</span>
+      {!saysItAll && <span>{total}</span>}
     </Badge>
   );
 }
@@ -160,10 +169,12 @@ function AmountTag({
   row,
   anchor,
   pin,
+  isYours,
 }: {
   row: HandRow;
   anchor: Anchor;
   pin: Pin;
+  isYours: boolean;
 }) {
   const amount = amountText(row);
   if (amount === null) {
@@ -173,9 +184,9 @@ function AmountTag({
     <div
       ref={pin(anchor)}
       className={cn(
-        `absolute top-0 left-0 rounded-full px-2 py-0.5 text-xs font-bold
-        whitespace-nowrap`,
-        amountTagTone(row),
+        "caps absolute top-0 left-0 px-2 pt-0.75 pb-0.5 whitespace-nowrap",
+        isYours ? "text-amount" : "text-amount-other",
+        amountTone(row),
       )}
     >
       {amount}
@@ -202,11 +213,11 @@ function SitButton({
       ref={pin(anchor)}
       // Centred on the tag, so the padding puts the button below it on
       // screen, whichever way the seat faces.
-      className={cn("absolute top-0 left-0", isUnderTag && "pt-18")}
+      className={cn("absolute top-0 left-0", isUnderTag && "pt-20")}
     >
       <Button
-        size="sm"
-        className="pointer-events-auto"
+        size="side"
+        className="pointer-events-auto min-w-18"
         aria-label={`Sit at seat ${seat}`}
         disabled={!canSend}
         onClick={() => {
@@ -275,15 +286,14 @@ export function HandBadges() {
           focus off the screen and shift every badge. */}
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-clip">
         {dealerAnchor && dealerTotal !== "" && (
-          // As large as your own badge: the dealer's total is the other one
-          // you play by, and it sits farthest from your seat.
-          <Badge anchor={dealerAnchor} pin={pin} className="text-base">
-            <span className="capitalize">{dealerTotal}</span>
+          <Badge anchor={dealerAnchor} pin={pin} owner="dealer">
+            {dealerTotal}
           </Badge>
         )}
         {rows.map((row) => {
           const badgeAnchor = anchors.get(handAnchorKey(row.key));
           const amountAnchor = anchors.get(amountAnchorKey(row.key));
+          const isYours = !row.departed && yourHandSeats.includes(row.seat);
           return (
             <Fragment key={row.key}>
               {badgeAnchor && (
@@ -291,11 +301,16 @@ export function HandBadges() {
                   row={row}
                   anchor={badgeAnchor}
                   pin={pin}
-                  isYours={!row.departed && yourHandSeats.includes(row.seat)}
+                  isYours={isYours}
                 />
               )}
               {amountAnchor && (
-                <AmountTag row={row} anchor={amountAnchor} pin={pin} />
+                <AmountTag
+                  row={row}
+                  anchor={amountAnchor}
+                  pin={pin}
+                  isYours={isYours}
+                />
               )}
             </Fragment>
           );

@@ -5,11 +5,9 @@ import { Button } from "@/components/ui/Button";
 /** Stands in for a part of the page whose chunk didn't load. */
 export function LoadFailed() {
   return (
-    <div role="alert" className="flex items-center justify-between gap-3">
-      <p className="text-text-muted text-sm">
-        This didn’t load. Refresh the page to try again.
-      </p>
-      <Button className="shrink-0" onClick={() => location.reload()}>
+    <div role="alert" className="mt-2 flex items-center justify-between gap-4">
+      <p>This didn’t load. Refresh the page to try again.</p>
+      <Button size="side" onClick={() => location.reload()}>
         Refresh
       </Button>
     </div>

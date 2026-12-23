@@ -1,164 +1,204 @@
 @import "tailwindcss";
 
 /*
-  Each theme sets the raw values below on <html data-theme>, and @theme
-  inline maps them to Tailwind's names, so utilities switch with the
-  attribute. theme.test.ts reads the hex values from these blocks: keep
-  colors as six-digit hex, and give every theme the same variables.
+  DESIGN.md's palette, type and shape. theme.test.ts reads the hex values:
+  keep colors as six-digit hex. Static, since the style guide reads them all.
 */
-[data-theme="game-night"] {
-  color-scheme: dark;
-  --theme-surface: #1f2330;
-  --theme-surface-raised: #2a2f40;
-  --theme-line: #353b4f;
-  --theme-text: #eef0f6;
-  --theme-text-muted: #a7adbf;
-  --theme-accent: #7fd6c2;
-  --theme-accent-text: #13211d;
-  --theme-positive: #7fd6c2;
-  --theme-positive-text: #13211d;
-  --theme-negative: #f2a594;
-  --theme-negative-text: #2a1712;
-  --theme-focus: #7fd6c2;
-  --theme-hint: #6f9f7c;
-  --theme-action-hit: #7fd6c2;
-  --theme-action-hit-text: #13211d;
-  --theme-action-stand: #f2a594;
-  --theme-action-stand-text: #2a1712;
-  --theme-action-double: #8fc2f2;
-  --theme-action-double-text: #10202e;
-  --theme-action-split: #f0d27e;
-  --theme-action-split-text: #2b2210;
-  --theme-action-surrender: #b7a4f2;
-  --theme-action-surrender-text: #1d1636;
+@theme static {
+  --font-sans:
+    "Sofia Sans Semi Condensed Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-condensed:
+    "Sofia Sans Extra Condensed Variable", "Arial Narrow", sans-serif;
 
-  --theme-font: "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
-  --theme-radius-panel: 18px;
-  --theme-radius-control: 12px;
-  --theme-panel-border: 1px;
-  --theme-control-border: 0px;
-  --theme-shadow-panel: 0 12px 30px rgb(0 0 0 / 0.4);
+  /* The keys' 824px and their margins, then those with a column each side. */
+  --breakpoint-*: initial;
+  --breakpoint-bar: 53.5rem;
+  --breakpoint-wide: 90rem;
+
+  --color-surface: #111111;
+  --color-surface-raised: #1c1c1c;
+  --color-line: #2b2b2b;
+  --color-edge: #6f6a61;
+  --color-text: #dcd8d0;
+  --color-text-muted: #a09c94;
+  --color-accent: #dcb35c;
+  --color-accent-text: #1a1408;
+  --color-hint: #93c08c;
+  --color-error: #e58a72;
+  --color-scrim: rgb(8 8 8 / 0.62);
+
+  --color-key-hit: #6b5622;
+  --color-key-hit-lip: #43350f;
+  --color-key-hit-text: #f7e3b0;
+  --color-key-stand: #7a382c;
+  --color-key-stand-lip: #4c1f17;
+  --color-key-stand-text: #f9d5ca;
+  --color-key-double: #344a88;
+  --color-key-double-lip: #1e2c57;
+  --color-key-double-text: #d6e0fa;
+  --color-key-split: #6b3c68;
+  --color-key-split-lip: #442442;
+  --color-key-split-text: #f3d6ef;
+  --color-key-main: #7d5e22;
+  --color-key-main-lip: #4e390f;
+  --color-key-main-text: #fff1d6;
+  --color-key-side: #3b3b3b;
+  --color-key-side-lip: #272727;
+  --color-key-side-text: #dcd8d0;
+
+  --color-key-hit-off: #372e18;
+  --color-key-hit-off-lip: #262010;
+  --color-key-hit-off-text: #847a60;
+  --color-key-stand-off: #3d211c;
+  --color-key-stand-off-lip: #2a1714;
+  --color-key-stand-off-text: #85736e;
+  --color-key-double-off: #202943;
+  --color-key-double-off-lip: #161c2e;
+  --color-key-double-off-text: #747886;
+  --color-key-split-off: #372336;
+  --color-key-split-off-lip: #261926;
+  --color-key-split-off-text: #827480;
+  --color-key-main-off: #3e3118;
+  --color-key-main-off-lip: #2b2210;
+  --color-key-main-off-text: #888174;
+  --color-key-side-off: #232323;
+  --color-key-side-off-lip: #1a1a1a;
+  --color-key-side-off-text: #767470;
+
+  --color-loss: #7a382c;
+  --color-loss-text: #f9d5ca;
+
+  --color-chip-1: #c9c4b8;
+  --color-chip-5: #a5341a;
+  --color-chip-10: #24457f;
+  --color-chip-25: #1d6a3d;
+  --color-chip-50: #d9691c;
+  --color-chip-100: #232323;
+  --color-chip-500: #70409a;
+  --color-chip-1k: #d9b224;
+  --color-chip-5k: #7a5130;
+  --color-chip-10k: #6b6b69;
+  --color-chip-badge: #ddd7ca;
+  --color-chip-ink: #1b1917;
+
+  /* A new size goes in TEXT_SIZES in lib/utils.ts too. */
+  --text-action: 2.75rem;
+  --text-action--line-height: 1;
+  --text-action-phone: 1.75rem;
+  --text-action-phone--line-height: 1;
+  --text-state: 1.75rem;
+  --text-state--line-height: 1;
+  --text-side: 1.5rem;
+  --text-side--line-height: 1;
+  --text-side-phone: 1.375rem;
+  --text-side-phone--line-height: 1;
+  --text-key-hint: 1.125rem;
+  --text-key-hint--line-height: 1;
+  --text-total-yours: 3rem;
+  --text-total-yours--line-height: 1;
+  --text-total-dealer: 2.375rem;
+  --text-total-dealer--line-height: 1;
+  --text-total-other: 1.625rem;
+  --text-total-other--line-height: 1;
+  --text-amount: 1.3125rem;
+  --text-amount--line-height: 1;
+  --text-amount-other: 1.125rem;
+  --text-amount-other--line-height: 1;
+  --text-title: 2.25rem;
+  --text-title--line-height: 1;
+  --text-title-phone: 2rem;
+  --text-title-phone--line-height: 1;
+  --text-tab: 1.75rem;
+  --text-tab--line-height: 1;
+  --text-tab-phone: 1.5rem;
+  --text-tab-phone--line-height: 1;
+  --text-heading: 1.25rem;
+  --text-heading--line-height: 1.5rem;
+  --text-chart: 1.0625rem;
+  --text-chart--line-height: 1;
+  --text-body: 1.0625rem;
+  --text-body--line-height: 1.375rem;
+  --text-body-large: 1.125rem;
+  --text-body-large--line-height: 1.625rem;
+  --text-help: 1rem;
+  --text-help--line-height: 1.25rem;
+
+  --radius-control: 4px;
 }
 
-[data-theme="soft-brutal"] {
-  color-scheme: light;
-  --theme-surface: #f3eee4;
-  --theme-surface-raised: #fbf8f2;
-  --theme-line: #4d453e;
-  --theme-text: #2b2622;
-  --theme-text-muted: #5a524a;
-  --theme-accent: #f0d27e;
-  --theme-accent-text: #2b2622;
-  --theme-positive: #bcdca4;
-  --theme-positive-text: #2b2622;
-  --theme-negative: #efc1b8;
-  --theme-negative-text: #2b2622;
-  --theme-focus: #2f5fb3;
-  --theme-hint: #6b9464;
-  --theme-action-hit: #bcdca4;
-  --theme-action-hit-text: #2b2622;
-  --theme-action-stand: #efc1b8;
-  --theme-action-stand-text: #2b2622;
-  --theme-action-double: #b9d3e6;
-  --theme-action-double-text: #2b2622;
-  --theme-action-split: #ecc8e0;
-  --theme-action-split-text: #2b2622;
-  --theme-action-surrender: #cdb8f0;
-  --theme-action-surrender-text: #2b2622;
-
-  --theme-font: "Space Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
-  --theme-radius-panel: 14px;
-  --theme-radius-control: 10px;
-  --theme-panel-border: 2px;
-  --theme-control-border: 2px;
-  --theme-shadow-panel: none;
-}
-
-@theme inline {
-  --font-sans: var(--theme-font);
-
-  --color-surface: var(--theme-surface);
-  --color-surface-raised: var(--theme-surface-raised);
-  --color-line: var(--theme-line);
-  --color-text: var(--theme-text);
-  --color-text-muted: var(--theme-text-muted);
-  --color-accent: var(--theme-accent);
-  --color-accent-text: var(--theme-accent-text);
-  --color-positive: var(--theme-positive);
-  --color-positive-text: var(--theme-positive-text);
-  --color-negative: var(--theme-negative);
-  --color-negative-text: var(--theme-negative-text);
-  --color-focus: var(--theme-focus);
-  --color-hint: var(--theme-hint);
-  --color-action-hit: var(--theme-action-hit);
-  --color-action-hit-text: var(--theme-action-hit-text);
-  --color-action-stand: var(--theme-action-stand);
-  --color-action-stand-text: var(--theme-action-stand-text);
-  --color-action-double: var(--theme-action-double);
-  --color-action-double-text: var(--theme-action-double-text);
-  --color-action-split: var(--theme-action-split);
-  --color-action-split-text: var(--theme-action-split-text);
-  --color-action-surrender: var(--theme-action-surrender);
-  --color-action-surrender-text: var(--theme-action-surrender-text);
-
-  /* The wordmark sits on the scene, which no theme changes. */
-  --color-logo: #efe7d6;
-  --color-logo-gold: #f0d27e;
-
-  --radius-panel: var(--theme-radius-panel);
-  --radius-control: var(--theme-radius-control);
-
-  --shadow-panel: var(--theme-shadow-panel);
-}
-
-@custom-variant soft-brutal (&:where([data-theme="soft-brutal"] *));
-@custom-variant game-night (&:where([data-theme="game-night"] *));
-
-/* A panel's or a control's outline, in the theme's width and line color. */
-@utility border-panel {
-  border: var(--theme-panel-border) solid var(--color-line);
-}
-
-@utility border-control {
-  border: var(--theme-control-border) solid var(--color-line);
+/* Everything short: keys, totals, amounts, titles and tabs. Never a sentence. */
+@utility caps {
+  font-family: var(--font-condensed);
+  font-weight: 900;
+  text-transform: uppercase;
 }
 
 @utility focus-ring {
-  outline: 2px solid var(--color-focus);
+  outline: 3px solid var(--color-text);
   outline-offset: 2px;
 }
 
 /*
-  Text with no panel behind it. It's light in both themes, since what's behind
-  it is the table, and outlined, since a bright chip or cup holder can be too.
+  A key's lip and what pressing and focusing it do. Its colors are the
+  Button's. The best play's ring is outside the key and focus is inside its
+  face, so both show at once.
 */
-@utility text-on-table {
-  --color-focus: #ffffff;
-  color: #ffffff;
-  text-shadow:
-    0 0 2px #000000,
-    0 0 3px #000000,
-    0 1px 4px #000000,
-    0 0 10px rgb(0 0 0 / 0.8);
+@utility key {
+  position: relative;
+  border-bottom: 6px solid;
+  border-radius: var(--radius-control);
+  outline: none;
+
+  &[data-best] {
+    outline: 3px solid var(--color-hint);
+    outline-offset: 2px;
+  }
+
+  &:focus-visible::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 3px solid var(--color-text);
+    border-radius: 2px;
+    pointer-events: none;
+  }
+
+  /* Moved down and cut off at the foot, which leaves 1px of the lip. */
+  &:active {
+    translate: 0 5px;
+    clip-path: inset(-8px -8px 5px);
+
+    /* What the key moved away from, or a press on its top edge isn't a click. */
+    &::before {
+      content: "";
+      position: absolute;
+      inset: -5px 0 auto;
+      height: 5px;
+    }
+  }
 }
 
-/* The countdown ring beside the bottom bar's title, whose length is 1. */
+/* The line along the top of the bar, scaled so that nothing repaints. */
 @keyframes countdown-drain {
   from {
-    stroke-dashoffset: 0;
+    transform: scaleX(1);
   }
   to {
-    stroke-dashoffset: 1;
+    transform: scaleX(0);
   }
 }
 
 @layer base {
   html {
-    scrollbar-color: var(--color-line) transparent;
+    color-scheme: dark;
+    scrollbar-color: var(--color-edge) transparent;
   }
 
   body {
     font-family: var(--font-sans);
+    font-size: var(--text-body);
+    font-weight: 500;
+    line-height: var(--text-body--line-height);
     color: var(--color-text);
     font-variant-numeric: tabular-nums;
   }
@@ -168,8 +208,4 @@
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
-}
-
-@utility text-balance {
-  text-wrap: balance;
 }

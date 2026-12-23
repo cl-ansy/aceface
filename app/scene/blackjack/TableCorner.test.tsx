@@ -6,8 +6,6 @@ import { MARKER_CENTS, publicView, viewFor } from "@aceface/engine/blackjack";
 import type { TableView } from "@aceface/engine/blackjack";
 import { seatedTable } from "@aceface/engine/blackjack/testing";
 
-import type { Account } from "@/session/account";
-import { accountAtom } from "@/state/accountAtoms";
 import type { Wallet } from "@/connection/TableConnection";
 import TableCorner from "@/scene/blackjack/TableCorner";
 import {
@@ -21,7 +19,6 @@ import type { LinkNotice } from "@/state/blackjackAtoms";
 const SEAT = 3;
 const SEATED_VIEW = viewFor(seatedTable([SEAT]), [SEAT]);
 const UNSEATED_VIEW = viewFor(seatedTable([]), []);
-const GUEST: Account = { id: "guest-1", email: null };
 const EMPTY_WALLET: Wallet = {
   balanceCents: 0,
   debtCents: 0,
@@ -32,14 +29,10 @@ const EMPTY_WALLET: Wallet = {
 function corner(
   view: TableView | null,
   wallet: Wallet | null,
-  {
-    linkNotice = null,
-    account = null,
-  }: { linkNotice?: LinkNotice | null; account?: Account | null } = {},
+  { linkNotice = null }: { linkNotice?: LinkNotice | null } = {},
 ): string {
   const store = createStore();
   store.set(linkNoticeAtom, linkNotice);
-  store.set(accountAtom, account);
   store.set(tableViewAtom, view);
   store.set(displayedViewAtom, view && publicView(view));
   store.set(walletAtom, wallet);
@@ -71,8 +64,12 @@ describe("TableCorner", () => {
     expect(corner(SEATED_VIEW, EMPTY_WALLET)).not.toContain("Debt");
   });
 
-  it("shows no panel with no balance or debt to show", () => {
-    expect(corner(null, null)).not.toContain("rounded-panel");
+  it("shows no coin with no balance to show", () => {
+    expect(corner(null, null)).not.toContain("<img");
+  });
+
+  it("has the menu before there's a balance to show", () => {
+    expect(corner(null, null)).toContain('aria-label="Menu"');
   });
 
   it("keeps an empty live region while the link is up", () => {
@@ -89,31 +86,6 @@ describe("TableCorner", () => {
     expect(corner(null, null, { linkNotice: "connecting" })).toBe(
       corner(null, null),
     );
-  });
-
-  it.each([
-    ["a guest", GUEST],
-    ["a saved player", { id: "player-1", email: "ada@example.com" }],
-  ])("has a button for the account of %s", (_name, account) => {
-    expect(corner(SEATED_VIEW, EMPTY_WALLET, { account })).toMatch(
-      /<button[^>]*aria-label="Account"/,
-    );
-  });
-
-  it("has it before there's a balance to show", () => {
-    expect(corner(null, null, { account: GUEST })).toContain(
-      'aria-label="Account"',
-    );
-  });
-
-  it("shows no panel beside it before there's a balance to show", () => {
-    expect(corner(null, null, { account: GUEST })).not.toContain(
-      "rounded-panel",
-    );
-  });
-
-  it("has none at a table with no accounts", () => {
-    expect(corner(SEATED_VIEW, EMPTY_WALLET)).not.toContain("Account");
   });
 
   it("shows the debt once you owe a marker", () => {

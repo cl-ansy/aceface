@@ -34,11 +34,11 @@ const SECTIONS: ReadonlyArray<{ kind: ChartHand["kind"]; title: string }> = [
 ];
 
 const MOVE_STYLES: Readonly<Record<PlayMove, string>> = {
-  hit: "bg-action-hit text-action-hit-text",
-  stand: "bg-action-stand text-action-stand-text",
-  double: "bg-action-double text-action-double-text",
-  split: "bg-action-split text-action-split-text",
-  surrender: "bg-action-surrender text-action-surrender-text",
+  hit: "bg-key-hit text-key-hit-text",
+  stand: "bg-key-stand text-key-stand-text",
+  double: "bg-key-double text-key-double-text",
+  split: "bg-key-split text-key-split-text",
+  surrender: "bg-key-side text-key-side-text",
 };
 
 function spokenCell({ move, otherwise }: ChartCell): string {
@@ -59,11 +59,10 @@ function Cell({ cell, isYours }: { cell: ChartCell; isYours: boolean }) {
       ref={isYours ? scrollToCell : undefined}
       aria-current={isYours || undefined}
       className={cn(
-        "h-5 text-center font-semibold",
+        "h-5.5 text-center normal-case",
         MOVE_STYLES[cell.move],
         isYours &&
-          `outline-hint relative z-10 scroll-mt-8 scroll-mb-2 font-bold
-          outline-3`,
+          "outline-hint relative z-10 scroll-mt-8 scroll-mb-2 outline-3",
       )}
     >
       <span aria-hidden>{cellCode(cell)}</span>
@@ -76,18 +75,19 @@ function Chart({ rules, spot }: { rules: TableRules; spot: ChartSpot | null }) {
   const rows = strategyChart(rules);
   return (
     <table
-      className="w-full table-fixed border-separate border-spacing-px text-xs"
+      className="caps text-chart w-full table-fixed border-separate
+        border-spacing-0.5"
     >
       <caption className="sr-only">
         The best play for each hand, by the dealer&apos;s up card
       </caption>
       <thead className="bg-surface sticky top-0 z-20">
         <tr>
-          <th scope="col" className="w-12 text-left font-semibold">
+          <th scope="col" className="w-11">
             <span className="sr-only">Your hand</span>
           </th>
           {UP_CARD_VALUES.map((value) => (
-            <th key={value} scope="col" className="font-bold">
+            <th key={value} scope="col" className="h-5.5">
               {cardLabel(value)}
             </th>
           ))}
@@ -99,7 +99,7 @@ function Chart({ rules, spot }: { rules: TableRules; spot: ChartSpot | null }) {
             <th
               scope="rowgroup"
               colSpan={UP_CARD_VALUES.length + 1}
-              className="text-text-muted text-left font-semibold"
+              className="text-text-muted h-5 text-left"
             >
               {title}
             </th>
@@ -108,7 +108,7 @@ function Chart({ rules, spot }: { rules: TableRules; spot: ChartSpot | null }) {
             .filter((row) => row.kind === kind)
             .map((row) => (
               <tr key={rowLabel(row)}>
-                <th scope="row" className="text-left font-bold">
+                <th scope="row" className="text-left whitespace-nowrap">
                   {rowLabel(row)}
                 </th>
                 {row.cells.map((cell, index) => (
@@ -129,17 +129,15 @@ function Chart({ rules, spot }: { rules: TableRules; spot: ChartSpot | null }) {
 function Legend() {
   return (
     <dl
-      className="text-text-muted grid grid-cols-[auto_1fr_auto_1fr_auto_1fr]
-        gap-x-1.5 gap-y-1 text-xs"
+      className="caps text-chart text-text-muted flex flex-wrap items-center
+        gap-x-1.25 gap-y-1"
     >
       {PLAY_ACTIONS.map((move) => (
         <Fragment key={move}>
-          <dt
-            className={cn("w-5 text-center font-semibold", MOVE_STYLES[move])}
-          >
+          <dt className={cn("w-5 text-center", MOVE_STYLES[move])}>
             {PLAY_ACTION_KEYS[move]}
           </dt>
-          <dd>{PLAY_ACTION_LABELS[move]}</dd>
+          <dd className="not-last:mr-2">{PLAY_ACTION_LABELS[move]}</dd>
         </Fragment>
       ))}
     </dl>
@@ -150,7 +148,7 @@ function Legend() {
  * Basic strategy for this table's rules, with the hand you're deciding on
  * marked. A panel rather than a dialog, so you can play with it open, and
  * it gives way to the bottom bar rather than covering it. Collapsed, it's
- * only its title, just above the menu button on a phone.
+ * only its title.
  */
 export default function CheatSheet() {
   const [panel, setPanel] = useAtom(strategyPanelAtom);
@@ -164,35 +162,31 @@ export default function CheatSheet() {
   return (
     <section
       aria-label="Basic strategy"
-      className={cn(
-        `rounded-panel border-panel bg-surface shadow-panel pointer-events-auto
-        relative z-10 mb-auto flex min-h-0 w-full flex-col gap-2 p-3 sm:mt-17
-        sm:w-76 sm:self-end`,
-        collapsed && "max-sm:mb-0 max-sm:w-auto max-sm:self-start max-sm:py-0",
-      )}
+      className="bg-surface border-line bar:w-90 bar:px-4 pointer-events-auto
+        relative z-10 ml-auto flex max-h-full w-full flex-col border-t-2 px-3"
     >
-      <div className="flex items-center gap-1">
-        <h2 className="mr-auto text-base font-bold">Basic strategy</h2>
+      <div className="bar:-mr-4 -mr-3 flex h-12 shrink-0 items-center">
+        <h2 className="caps text-tab mr-auto">Basic strategy</h2>
         <Button
-          variant="ghost"
-          size="xs"
+          variant="icon"
+          size="icon"
           aria-label="Chart"
           aria-expanded={!collapsed}
           onClick={() => setPanel(collapsed ? "open" : "collapsed")}
         >
-          <CollapseIcon aria-hidden className="size-4" />
+          <CollapseIcon aria-hidden className="size-7" />
         </Button>
         <Button
-          variant="ghost"
-          size="xs"
+          variant="icon"
+          size="icon"
           aria-label="Close basic strategy"
           onClick={() => setPanel("closed")}
         >
-          <LuX aria-hidden className="size-4" />
+          <LuX aria-hidden className="size-7" />
         </Button>
       </div>
       {!collapsed && (
-        <div className="-mr-2 flex min-h-0 flex-col gap-2 overflow-y-auto pr-2">
+        <div className="flex min-h-0 flex-col gap-2 overflow-y-auto pb-3">
           <Chart rules={rules} spot={spot} />
           <Legend />
         </div>

@@ -9,15 +9,11 @@ export const Progress = forwardRef<
 >(({ className, value, ...props }, ref) => (
   <ProgressPrimitive.Root
     ref={ref}
-    className={cn(
-      `border-panel bg-surface-raised relative h-3 w-full overflow-hidden
-      rounded-full`,
-      className,
-    )}
+    className={cn("bg-line h-1 w-full overflow-hidden", className)}
     {...props}
   >
     <ProgressPrimitive.Indicator
-      className="bg-accent h-full w-full flex-1 transition-transform"
+      className="bg-accent size-full"
       style={{ transform: `translateX(-${100 - (value || 0)}%)` }}
     />
   </ProgressPrimitive.Root>

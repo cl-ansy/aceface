@@ -1,34 +1,22 @@
 import type { ChipDenomination } from "@/lib/chips";
 
-export type ChipFace = {
-  readonly fill: string;
-  readonly text: string;
-};
-
-const WHITE = "#ffffff";
-const INK = "#2b2622";
-
-/**
- * A bet chip's colors: its chip's body color, as CHIP_LAYERS in
- * aceface-assets' build-chips.ts bakes it, with text that reads on it. The
- * grey is a shade deeper than the chip's #7b7b7b so white text clears 4.5:1.
- */
-export const CHIP_FACES: Readonly<Record<ChipDenomination, ChipFace>> = {
-  1: { fill: "#e2ded4", text: INK },
-  5: { fill: "#a92908", text: WHITE },
-  10: { fill: "#183773", text: WHITE },
-  25: { fill: "#005c29", text: WHITE },
-  50: { fill: "#f36500", text: INK },
-  100: { fill: "#101010", text: WHITE },
-  500: { fill: "#6d2f96", text: WHITE },
-  1000: { fill: "#face00", text: INK },
-  5000: { fill: "#814d25", text: WHITE },
-  10_000: { fill: "#757575", text: WHITE },
+/** Each value's body color in the bar, from globals.css. */
+export const CHIP_COLORS: Readonly<Record<ChipDenomination, string>> = {
+  1: "var(--color-chip-1)",
+  5: "var(--color-chip-5)",
+  10: "var(--color-chip-10)",
+  25: "var(--color-chip-25)",
+  50: "var(--color-chip-50)",
+  100: "var(--color-chip-100)",
+  500: "var(--color-chip-500)",
+  1000: "var(--color-chip-1k)",
+  5000: "var(--color-chip-5k)",
+  10_000: "var(--color-chip-10k)",
 };
 
 const THOUSAND = 1000;
 
-/** A bet chip's label: 1,000 and up as 1K, 5K and 10K, since "10,000" doesn't fit a 48 px chip. */
+/** A bet chip's label: 1,000 and up as 1K, 5K and 10K, since "10,000" doesn't fit a chip. */
 export function chipLabel(credits: ChipDenomination): string {
   return credits >= THOUSAND ? `${credits / THOUSAND}K` : String(credits);
 }

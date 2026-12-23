@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
+import { cn } from "@/lib/utils";
 import type { AccountFailure } from "@/session/accountRequests";
 
 const FIELDS: ReadonlyArray<AccountField> = [
@@ -43,8 +44,8 @@ const FAILURE_FIELDS: Readonly<Partial<Record<AccountFailure, AccountField>>> =
     wrongPassword: "currentPassword",
   };
 
-/** Under 16px, a phone zooms in on the field. */
-const FIELD_TEXT = "pointer-coarse:text-base";
+/** An email or a password is case-sensitive and long, so it isn't set like an amount. */
+const FIELD_TEXT = "text-body-large font-sans font-medium";
 
 function EmailInput(props: ComponentProps<typeof Input>) {
   return (
@@ -64,16 +65,16 @@ function PasswordInput(props: ComponentProps<typeof Input>) {
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
-          className={`${FIELD_TEXT} pr-16`}
+          className={`${FIELD_TEXT} pr-18`}
           {...props}
         />
       </FormControl>
       <Button
         type="button"
         variant="link"
-        size="inline"
+        size="link"
         aria-label={isShown ? "Hide password" : "Show password"}
-        className="absolute inset-y-0 right-0 px-3"
+        className="absolute inset-y-0 right-0 px-4"
         onClick={() => setShown(!isShown)}
       >
         {isShown ? "Hide" : "Show"}
@@ -113,6 +114,10 @@ export function AccountForm({
   });
   const usernameId = useId();
   const { isSubmitting } = form.formState;
+  // The fields go in pairs, so an odd one out has the key beside it, under
+  // its label's height.
+  const isBesideField =
+    (shown.length + (username === undefined ? 0 : 1)) % 2 === 1;
   const firstEmpty = shown.find((field) => defaultValues[field] === "");
 
   function fieldFor(reason: AccountFailure): AccountField {
@@ -124,7 +129,7 @@ export function AccountForm({
       <form
         // The browser's own check would speak before ours.
         noValidate
-        className="flex flex-col gap-4"
+        className="bar:grid-cols-2 mt-3 grid gap-x-2 gap-y-4"
         onSubmit={(event) =>
           void form.handleSubmit(async (fields) => {
             const reason = await onSubmit(fields);
@@ -139,7 +144,7 @@ export function AccountForm({
         }
       >
         {username !== undefined && (
-          <div className="space-y-2">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor={usernameId}>Email</Label>
             <Input
               id={usernameId}
@@ -181,7 +186,11 @@ export function AccountForm({
           />
         ))}
         {children}
-        <Button type="submit" disabled={isSubmitting}>
+        <Button
+          type="submit"
+          className={cn("bar:col-start-2", isBesideField && "bar:mt-6")}
+          disabled={isSubmitting}
+        >
           {isSubmitting ? busyButton : button}
         </Button>
       </form>
