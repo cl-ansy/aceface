@@ -1,13 +1,14 @@
 import { lazy, Suspense } from "react";
 import { useAtomValue } from "jotai";
 
+import { loadStats } from "@/scene/dev/loadStats";
 import { statsAtom } from "@/scene/dev/statsAtom";
 import Stools from "@/scene/common/meshes/Stools";
 import TableMesh from "@/scene/common/meshes/TableMesh";
 import BlackjackGameManager from "@/scene/blackjack/BlackjackGameManager";
 import RackFloat from "@/scene/blackjack/RackFloat";
 
-const Stats = lazy(() => import("@/scene/dev/Stats"));
+const Stats = lazy(loadStats);
 
 export default function BlackjackScene() {
   const statsOn = useAtomValue(statsAtom);
