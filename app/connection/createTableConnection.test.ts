@@ -34,7 +34,7 @@ describe("createTableConnection", () => {
     vi.stubGlobal("fetch", () =>
       Promise.resolve(
         Response.json({
-          user: { id: "ada", email: null, isEmailConfirmed: false },
+          user: { id: "ada", email: null },
         }),
       ),
     );

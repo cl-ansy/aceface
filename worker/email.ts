@@ -3,10 +3,13 @@ const SENDER = { name: "Gambaly", email: "accounts@gambaly.com" };
 
 /** What an email tells the person who owns the address. */
 export type EmailContent =
-  | { readonly kind: "confirmEmail"; readonly link: string }
-  | { readonly kind: "resetPassword"; readonly link: string }
+  | { readonly kind: "save"; readonly link: string }
+  | { readonly kind: "reset"; readonly link: string }
+  | { readonly kind: "emailInUse" }
   | { readonly kind: "noAccount" };
 
+const LINK_LINE =
+  "The link works once, for an hour. Don't share it with anyone.";
 const IGNORE_LINE = "If this wasn't you, you can ignore this email.";
 
 /**
@@ -32,23 +35,32 @@ function emailText(content: EmailContent): {
   lines: ReadonlyArray<string>;
 } {
   switch (content.kind) {
-    case "confirmEmail":
+    case "save":
       return {
-        subject: "Confirm your email for Gambaly",
+        subject: "Save your Gambaly account",
         lines: [
-          "You saved a Gambaly account with this email. Open this link to confirm it's yours:",
+          "Open this link to choose a password and save your Gambaly account with this email:",
           content.link,
-          "The link works for a day.",
-          "If you didn't save an account, don't open the link. Someone else used your email, and they can't confirm it without you.",
+          LINK_LINE,
+          IGNORE_LINE,
         ],
       };
-    case "resetPassword":
+    case "reset":
       return {
         subject: "Reset your Gambaly password",
         lines: [
           "Open this link to set a new password for your Gambaly account:",
           content.link,
-          "The link works once, for an hour. Don't share it with anyone.",
+          LINK_LINE,
+          IGNORE_LINE,
+        ],
+      };
+    case "emailInUse":
+      return {
+        subject: "Your Gambaly account",
+        lines: [
+          "Someone asked to save a Gambaly account with this email, but another account already has it.",
+          "If that was you, sign in with this email instead. If you don't know the password, you can reset it there.",
           IGNORE_LINE,
         ],
       };

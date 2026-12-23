@@ -12,18 +12,16 @@ function open(hash: string) {
 }
 
 describe("a link from an email", () => {
-  it("can confirm an email", () => {
-    expect(open("#confirm=a.b-c_d").link).toEqual({
-      kind: "confirm",
-      token: "a.b-c_d",
-    });
-  });
+  it.each(["save", "reset"])("can %s", (purpose) => {
+    const { link } = open(
+      `#${purpose}=a-b_c&email=ada%2Bbob%40example.com&player=p1`,
+    );
 
-  it("can reset a password", () => {
-    expect(open("#reset=abc&email=ada%2Bbob%40example.com").link).toEqual({
-      kind: "reset",
-      token: "abc",
+    expect(link).toEqual({
+      purpose,
+      token: "a-b_c",
       email: "ada+bob@example.com",
+      playerId: "p1",
     });
   });
 

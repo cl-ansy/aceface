@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { LinkPurpose } from "@/session/accountLink";
 import { CAPTCHA_HEADER, request } from "@/session/request";
 
 const AUTH_PATH = "/api/auth";
@@ -20,7 +21,6 @@ export type AccountFailure =
   | "emailNotSent"
   | "emailInUse"
   | "alreadySaved"
-  | "alreadyConfirmed"
   | "invalidEmail"
   | "badLink"
   | "guestFound"
@@ -29,8 +29,6 @@ export type AccountFailure =
   | "failed";
 
 export type AccountAnswer = "done" | AccountFailure;
-/** `linkNotSent` is done too, but for the email with the link to confirm it. */
-export type EmailAnswer = AccountAnswer | "linkNotSent";
 
 const FAILURES: ReadonlyMap<string, AccountFailure> = new Map([
   ["INVALID_EMAIL_OR_PASSWORD", "wrongSignIn"],
@@ -40,36 +38,31 @@ const FAILURES: ReadonlyMap<string, AccountFailure> = new Map([
   ["EMAIL_NOT_SENT", "emailNotSent"],
   ["EMAIL_IN_USE", "emailInUse"],
   ["ALREADY_SAVED", "alreadySaved"],
-  ["ALREADY_CONFIRMED", "alreadyConfirmed"],
   ["INVALID_EMAIL", "invalidEmail"],
   ["INVALID_TOKEN", "badLink"],
   ["VERIFICATION_FAILED", "checkFailed"],
 ]);
 
-/** Gives the guest an email and a password, and emails a link to confirm it. */
-export function saveAccount(
+const LINK_PATHS: Readonly<Record<LinkPurpose, string>> = {
+  save: "/request-save",
+  reset: "/request-password-reset",
+};
+
+/** Emails a link to set a password. It's `done` when the email can't have one too, and its owner is told why instead. */
+export function requestLink(
+  purpose: LinkPurpose,
   email: string,
-  password: string,
   token: string,
-): Promise<EmailAnswer> {
-  return postEmail("/save-account", { email, password }, token);
+): Promise<AccountAnswer> {
+  return post(LINK_PATHS[purpose], { email }, token);
 }
 
-/** Changes an email that isn't confirmed yet, and emails the new one a link. */
-export function correctEmail(
-  email: string,
-  password: string,
-  token: string,
-): Promise<EmailAnswer> {
-  return postEmail("/correct-email", { email, password }, token);
-}
-
-export function sendConfirmation(token: string): Promise<AccountAnswer> {
-  return post("/send-confirmation", {}, token);
-}
-
-export function confirmEmail(linkToken: string): Promise<AccountAnswer> {
-  return post("/confirm-email", { token: linkToken });
+/** Sets the password a link is for and signs in, as `signIn` does. */
+export function setPassword(
+  linkToken: string,
+  newPassword: string,
+): Promise<AccountAnswer> {
+  return post("/set-password", { token: linkToken, newPassword });
 }
 
 /** Puts the browser's cookie on the account with this email, in place of any guest's. */
@@ -79,22 +72,6 @@ export function signIn(
   token: string,
 ): Promise<AccountAnswer> {
   return post("/sign-in/email", { email, password }, token);
-}
-
-/** Emails a link to set a new password. It's `done` for an email with no account too, whose owner is told instead. */
-export function requestReset(
-  email: string,
-  token: string,
-): Promise<AccountAnswer> {
-  return post("/request-password-reset", { email }, token);
-}
-
-/** Sets a new password and signs in, as `signIn` does. */
-export function resetPassword(
-  linkToken: string,
-  newPassword: string,
-): Promise<AccountAnswer> {
-  return post("/reset-password", { token: linkToken, newPassword });
 }
 
 export function changePassword(
@@ -108,37 +85,11 @@ export function signOut(): Promise<AccountAnswer> {
   return post("/sign-out", {});
 }
 
-type Body = Readonly<Record<string, string>>;
-
 async function post(
   path: string,
-  body: Body,
+  body: Readonly<Record<string, string>>,
   token?: string,
 ): Promise<AccountAnswer> {
-  const { failure } = await send(path, body, token);
-  return failure ?? "done";
-}
-
-const emailAnswerSchema = z.object({ isLinkSent: z.boolean() });
-
-async function postEmail(
-  path: string,
-  body: Body,
-  token: string,
-): Promise<EmailAnswer> {
-  const { response, failure } = await send(path, body, token);
-  if (failure !== undefined) {
-    return failure;
-  }
-  const answer = await parseJson(response, emailAnswerSchema);
-  return answer?.isLinkSent === true ? "done" : "linkNotSent";
-}
-
-type Sent =
-  | { readonly response: Response; readonly failure?: undefined }
-  | { readonly response?: undefined; readonly failure: AccountFailure };
-
-async function send(path: string, body: Body, token?: string): Promise<Sent> {
   const headers = new Headers({ "content-type": "application/json" });
   if (token !== undefined) {
     headers.set(CAPTCHA_HEADER, token);
@@ -149,30 +100,22 @@ async function send(path: string, body: Body, token?: string): Promise<Sent> {
     body: JSON.stringify(body),
   });
   if (response === null) {
-    return { failure: "noAnswer" };
+    return "noAnswer";
   }
-  return response.ok ? { response } : { failure: await failureIn(response) };
+  return response.ok ? "done" : failureIn(response);
 }
 
 const failureSchema = z.object({ code: z.string() });
 
 async function failureIn(response: Response): Promise<AccountFailure> {
-  // Better Auth's own limit has no code, and a server that broke has no JSON.
-  const body = await parseJson(response, failureSchema);
+  let code = "";
+  try {
+    code = failureSchema.parse(await response.json()).code;
+  } catch {
+    // Better Auth's own limit has no code, and a server that broke has no JSON.
+  }
   return (
-    FAILURES.get(body?.code ?? "") ??
+    FAILURES.get(code) ??
     (response.status === TOO_MANY_REQUESTS ? "tooManyTries" : "failed")
   );
-}
-
-/** The response's body, or null when it isn't what was expected. */
-async function parseJson<Body>(
-  response: Response,
-  schema: z.ZodType<Body>,
-): Promise<Body | null> {
-  try {
-    return schema.parse(await response.json());
-  } catch {
-    return null;
-  }
 }

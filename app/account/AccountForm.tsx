@@ -38,7 +38,6 @@ const AUTOCOMPLETE = {
 /** The field a failure is about. The rest show under the last one. */
 const FAILURE_FIELDS: Readonly<Partial<Record<AccountFailure, AccountField>>> =
   {
-    emailInUse: "email",
     invalidEmail: "email",
     wrongPassword: "currentPassword",
   };
@@ -87,7 +86,6 @@ export function AccountForm({
   labels,
   email = "",
   username,
-  failure = null,
   button,
   busyButton,
   children,
@@ -96,8 +94,6 @@ export function AccountForm({
   /** The fields to show. */
   labels: Readonly<Partial<Record<AccountField, string>>>;
   email?: string;
-  /** Why the form is shown, until it's sent. */
-  failure?: AccountFailure | null;
   /** Whose password it is, for a password manager, when the form has no email. */
   username?: string;
   button: string;
@@ -114,7 +110,7 @@ export function AccountForm({
     resolver: zodResolver(accountFieldsSchema(shown)),
     defaultValues,
   });
-  const { isSubmitting, isSubmitted } = form.formState;
+  const { isSubmitting } = form.formState;
   const firstEmpty = shown.find((field) => defaultValues[field] === "");
 
   function fieldFor(reason: AccountFailure): AccountField {
@@ -170,12 +166,7 @@ export function AccountForm({
                       At least {MIN_PASSWORD_LENGTH} characters.
                     </FormDescription>
                   )}
-                  <FormMessage role="alert">
-                    {failure !== null &&
-                      !isSubmitted &&
-                      name === fieldFor(failure) &&
-                      FAILURE_TEXT[failure]}
-                  </FormMessage>
+                  <FormMessage role="alert" />
                 </FormItem>
               );
             }}

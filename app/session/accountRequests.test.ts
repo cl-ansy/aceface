@@ -2,12 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   changePassword,
-  confirmEmail,
-  correctEmail,
-  requestReset,
-  resetPassword,
-  saveAccount,
-  sendConfirmation,
+  requestLink,
+  setPassword,
   signIn,
   signOut,
 } from "@/session/accountRequests";
@@ -48,30 +44,23 @@ describe("each request", () => {
       TOKEN,
     ],
     [
-      "asks for a new link to confirm an email",
-      () => sendConfirmation(TOKEN),
-      "/send-confirmation",
-      {},
+      "asks for a link to save an account",
+      () => requestLink("save", EMAIL, TOKEN),
+      "/request-save",
+      { email: EMAIL },
       TOKEN,
     ],
     [
-      "confirms an email",
-      () => confirmEmail(LINK_TOKEN),
-      "/confirm-email",
-      { token: LINK_TOKEN },
-      null,
-    ],
-    [
       "asks for a link to reset a password",
-      () => requestReset(EMAIL, TOKEN),
+      () => requestLink("reset", EMAIL, TOKEN),
       "/request-password-reset",
       { email: EMAIL },
       TOKEN,
     ],
     [
-      "resets a password",
-      () => resetPassword(LINK_TOKEN, NEW_PASSWORD),
-      "/reset-password",
+      "sets a password",
+      () => setPassword(LINK_TOKEN, NEW_PASSWORD),
+      "/set-password",
       { token: LINK_TOKEN, newPassword: NEW_PASSWORD },
       null,
     ],
@@ -95,30 +84,6 @@ describe("each request", () => {
   });
 });
 
-describe.each([
-  ["saving an account", saveAccount, "/api/auth/save-account"],
-  ["correcting its email", correctEmail, "/api/auth/correct-email"],
-])("%s", (_name, send, path) => {
-  it("sends the email and the password", async () => {
-    await send(EMAIL, PASSWORD, TOKEN);
-
-    expect(sent()).toEqual({
-      path,
-      body: { email: EMAIL, password: PASSWORD },
-      token: TOKEN,
-    });
-  });
-
-  it.each([
-    [true, "done"],
-    [false, "linkNotSent"],
-  ])("says whether the link went out: %s", async (isLinkSent, answer) => {
-    fetchStub.mockResolvedValue(Response.json({ isLinkSent }));
-
-    expect(await send(EMAIL, PASSWORD, TOKEN)).toBe(answer);
-  });
-});
-
 describe("a refused request", () => {
   it.each([
     [400, "INVALID_EMAIL", "invalidEmail"],
@@ -126,7 +91,6 @@ describe("a refused request", () => {
     [400, "INVALID_TOKEN", "badLink"],
     [401, "INVALID_EMAIL_OR_PASSWORD", "wrongSignIn"],
     [403, "ALREADY_SAVED", "alreadySaved"],
-    [403, "ALREADY_CONFIRMED", "alreadyConfirmed"],
     [403, "VERIFICATION_FAILED", "checkFailed"],
     [409, "EMAIL_IN_USE", "emailInUse"],
     [429, "TOO_MANY_EMAILS", "tooManyEmails"],

@@ -11,7 +11,7 @@ import { createGuestSession, LOCK_TIMEOUT_MS } from "@/session/guestSession";
 
 const ME = "/api/me";
 const SIGN_IN = "/api/auth/sign-in/anonymous";
-const GUEST: Account = { id: "guest-1", email: null, isEmailConfirmed: false };
+const GUEST: Account = { id: "guest-1", email: null };
 
 /** The server and the cookie every tab of the browser shares. */
 let isSignedIn: boolean;

@@ -3,11 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubLocalStorage } from "@/lib/testing/fakeStorage";
 import { hasEmailAccount, readAccount } from "@/session/account";
 
-const GUEST = { id: "guest-1", email: null, isEmailConfirmed: false };
+const GUEST = { id: "guest-1", email: null };
 const PLAYER = {
   id: "player-1",
   email: "ada@example.com",
-  isEmailConfirmed: false,
 };
 
 const fetchStub = vi.fn<typeof fetch>();

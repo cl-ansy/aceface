@@ -25,20 +25,16 @@ type Me = {
     id: string;
     isAnonymous: boolean;
     email: string | null;
-    isEmailConfirmed: boolean;
   };
   wallet: PlayerWallet;
 };
 type Email = { to: string; subject: string; text: string };
 type Player = Me & { cookie: string };
 
-const SAVE = "/save-account";
-const SIGN_IN = "/sign-in/email";
-const CORRECT_EMAIL = "/correct-email";
-const SEND_CONFIRMATION = "/send-confirmation";
-const CONFIRM = "/confirm-email";
+const REQUEST_SAVE = "/request-save";
 const REQUEST_RESET = "/request-password-reset";
-const RESET = "/reset-password";
+const SIGN_IN = "/sign-in/email";
+const SET_PASSWORD = "/set-password";
 const CHANGE_PASSWORD = "/change-password";
 const PASSWORD = "correct horse";
 const NEW_PASSWORD = "battery staple";
@@ -123,17 +119,42 @@ async function newGuest(): Promise<Player> {
   return { ...(await me(cookie)), cookie };
 }
 
-function save(
-  cookie: string,
-  email: string,
-  password = PASSWORD,
-): Promise<Response> {
-  return post(SAVE, { email, password }, { cookie });
+function requestSave(cookie: string, email: string): Promise<Response> {
+  return post(REQUEST_SAVE, { email }, { cookie });
 }
 
-async function newAccount(email: string, password?: string): Promise<Player> {
+/** The token of the last email's link. */
+function lastToken(): string {
+  const token = /#(?:save|reset)=([\w-]+)&/.exec(
+    emails.at(-1)?.text ?? "",
+  )?.[1];
+  if (token === undefined) {
+    throw new Error("The last email has no link");
+  }
+  return token;
+}
+
+async function saveLink(guest: Player, email: string): Promise<string> {
+  await requestSave(guest.cookie, email);
+  return lastToken();
+}
+
+async function resetLink(email: string): Promise<string> {
+  await post(REQUEST_RESET, { email });
+  return lastToken();
+}
+
+function setPassword(
+  token: string,
+  newPassword = NEW_PASSWORD,
+): Promise<Response> {
+  return post(SET_PASSWORD, { token, newPassword }, { token: null });
+}
+
+async function newAccount(email: string, password = PASSWORD): Promise<Player> {
   const guest = await newGuest();
-  const cookie = cookiesFrom(await save(guest.cookie, email, password));
+  const response = await setPassword(await saveLink(guest, email), password);
+  const cookie = cookiesFrom(response);
   return { ...(await me(cookie)), cookie };
 }
 
@@ -143,32 +164,6 @@ function signIn(
   options: Parameters<typeof post>[2] = {},
 ): Promise<Response> {
   return post(SIGN_IN, { email, password }, options);
-}
-
-/** What the last email's link gives the page. */
-function lastLink(): URLSearchParams {
-  const link = /https:\S+/.exec(emails.at(-1)?.text ?? "")?.[0];
-  if (link === undefined) {
-    throw new Error("The last email has no link");
-  }
-  return new URLSearchParams(new URL(link).hash.slice(1));
-}
-
-function confirm(token: string | null): Promise<Response> {
-  return post(CONFIRM, { token }, { token: null });
-}
-
-async function requestReset(email: string): Promise<string | null> {
-  await post(REQUEST_RESET, { email });
-  return lastLink().get("reset");
-}
-
-function reset(
-  token: string | null,
-  newPassword = NEW_PASSWORD,
-  cookie?: string,
-): Promise<Response> {
-  return post(RESET, { token, newPassword }, { cookie, token: null });
 }
 
 function changePassword(
@@ -219,14 +214,6 @@ async function useUpGuesses(email: string): Promise<void> {
   }
 }
 
-function correctEmail(
-  cookie: string,
-  email: string,
-  password = PASSWORD,
-): Promise<Response> {
-  return post(CORRECT_EMAIL, { email, password }, { cookie });
-}
-
 function askFromIp(ip: string): Promise<Response> {
   return post(REQUEST_RESET, { email: "ipv6@example.com" }, { ip });
 }
@@ -247,29 +234,85 @@ async function openSocket(cookie: string) {
   return socket;
 }
 
-describe("a guest who saves their account", () => {
-  test("keeps their id and wallet", async () => {
+describe("asking for a link to save an account", () => {
+  test("changes nothing about the guest", async () => {
     const guest = await newGuest();
 
-    const response = await save(guest.cookie, "keeps@example.com");
+    await requestSave(guest.cookie, "asked@example.com");
+
+    expect(await me(guest.cookie)).toEqual({
+      user: guest.user,
+      wallet: guest.wallet,
+    });
+    expect(await storedUser(guest.user.id)).toMatchObject({
+      isAnonymous: 1,
+      passwords: 0,
+    });
+  });
+
+  test("answers the same when an account has the email", async () => {
+    await newAccount("in-use@example.com");
+    const { cookie } = await newGuest();
+
+    const answers = [
+      await answer(await requestSave(cookie, "in-use@example.com")),
+      await answer(await requestSave(cookie, "unused@example.com")),
+    ];
+
+    expect(answers[0]).toEqual(answers[1]);
+  });
+
+  test("tells an email that has an account so, with no link", async () => {
+    await newAccount("has-account@example.com");
+    const { cookie } = await newGuest();
+
+    await requestSave(cookie, "has-account@example.com");
+
+    expect(emails.at(-1)).toMatchObject({
+      to: "has-account@example.com",
+      text: expect.not.stringContaining("#"),
+    });
+  });
+
+  test("isn't for a saved player", async () => {
+    const { cookie } = await newAccount("saved@example.com");
+
+    const response = await requestSave(cookie, "second@example.com");
+
+    expect(await answer(response)).toEqual(refusal(403, "ALREADY_SAVED"));
+  });
+
+  test("needs a session", async () => {
+    const response = await post(REQUEST_SAVE, { email: "nobody@example.com" });
+
+    expect(response.status).toBe(401);
+    expect(emails).toEqual([]);
+  });
+});
+
+describe("a guest who sets a password from the link", () => {
+  test("keeps their id and wallet", async () => {
+    const guest = await newGuest();
+    const token = await saveLink(guest, "keeps@example.com");
+
+    const response = await setPassword(token);
 
     expect(await me(cookiesFrom(response))).toEqual({
       user: {
         id: guest.user.id,
         isAnonymous: false,
         email: "keeps@example.com",
-        isEmailConfirmed: false,
       },
       wallet: guest.wallet,
     });
   });
 
-  test("has an email and a password, and isn't a guest", async () => {
+  test("has a confirmed email and a password, and isn't a guest", async () => {
     const { user } = await newAccount("stops@example.com");
 
     expect(await storedUser(user.id)).toEqual({
       email: "stops@example.com",
-      emailVerified: 0,
+      emailVerified: 1,
       isAnonymous: 0,
       passwords: 1,
     });
@@ -281,14 +324,6 @@ describe("a guest who saves their account", () => {
     expect(await ledgerWallet(user.id)).toEqual(wallet);
   });
 
-  test("can sign in with it before confirming the email", async () => {
-    const { user } = await newAccount("early@example.com");
-
-    const response = await signIn("early@example.com");
-
-    expect(await me(cookiesFrom(response))).toMatchObject({ user });
-  });
-
   test("can type the email with capitals and spaces", async () => {
     const { user } = await newAccount("  Typed@Example.COM ");
 
@@ -296,105 +331,78 @@ describe("a guest who saves their account", () => {
   });
 
   test("isn't a guest in the cookie that keeps their session", async () => {
-    const { cookie } = await newGuest();
+    const { cookie } = await newAccount("cookies@example.com");
 
-    const response = await save(cookie, "cookies@example.com");
-
-    // A browser keeps the last cookie of each name.
-    const kept = new Map(
-      cookiesFrom(response)
-        .split("; ")
-        .map((pair) => [pair.split("=")[0], pair]),
-    );
     const session = await createAuth(env, ORIGIN).api.getSession({
-      headers: { cookie: [...kept.values()].join("; ") },
+      headers: { cookie },
     });
+
     expect(session?.user).toMatchObject({
       isAnonymous: false,
       email: "cookies@example.com",
     });
   });
 
-  test("can't save it again, even with the cookie from before", async () => {
+  test("is signed out where they asked for it", async () => {
     const guest = await newGuest();
-    await save(guest.cookie, "first@example.com");
 
-    const response = await save(guest.cookie, "second@example.com");
+    await setPassword(await saveLink(guest, "elsewhere@example.com"));
 
-    expect(await answer(response)).toEqual(refusal(403, "ALREADY_SAVED"));
+    expect((await getMe(guest.cookie)).status).toBe(401);
   });
 
-  test("from two tabs at once gets the email and password of one", async () => {
-    const guest = await newGuest();
-    const attempts = [
-      { email: "tab-1@example.com", password: "the first tab" },
-      { email: "tab-2@example.com", password: "the second tab" },
-    ];
+  test("loses no account to a stranger who typed their email", async () => {
+    const stranger = await newGuest();
+    const token = await saveLink(stranger, "not-theirs@example.com");
+    const socket = await openSocket(stranger.cookie);
 
-    const saves = await Promise.all(
-      attempts.map(({ email, password }) =>
-        save(guest.cookie, email, password),
-      ),
-    );
+    await setPassword(token);
 
-    const signIns = await Promise.all(
-      attempts.map(({ email, password }) => signIn(email, password)),
-    );
-    expect(saves.filter(({ ok }) => ok)).toHaveLength(1);
-    expect(signIns.map(({ ok }) => ok)).toEqual(saves.map(({ ok }) => ok));
-  });
-
-  test("has to be signed in", async () => {
-    const response = await post(SAVE, {
-      email: "nobody@example.com",
-      password: PASSWORD,
-    });
-
-    expect(response.status).toBe(401);
-    expect(emails).toEqual([]);
+    expect(await socket.closed).toEqual({ code: POLICY_VIOLATION });
+    expect((await getMe(stranger.cookie)).status).toBe(401);
   });
 
   test.each([
     ["7 characters", "a".repeat(7)],
     ["129 characters", "a".repeat(129)],
-  ])("can't have a password of %s", async (_name, password) => {
+  ])("can't have a password of %s, and keeps the link", async (name, text) => {
     const guest = await newGuest();
+    const token = await saveLink(guest, `length-${name[0]}@example.com`);
 
-    const response = await save(guest.cookie, "length@example.com", password);
+    const refused = await setPassword(token, text);
 
-    expect(response.status).toBe(400);
-    expect((await me(guest.cookie)).user).toEqual(guest.user);
-  });
-
-  test("keeps the account when the email can't be sent", async () => {
-    const { cookie } = await newGuest();
-    refuseNextEmail();
-
-    const response = await save(cookie, "unsent@example.com");
-
-    expect(await answer(response)).toEqual({
-      status: 200,
-      body: { isLinkSent: false },
-    });
-    expect((await signIn("unsent@example.com")).status).toBe(200);
+    expect(await answer(refused)).toEqual(refusal(400, "INVALID_BODY"));
+    expect((await setPassword(token)).status).toBe(200);
   });
 });
 
-describe("an email that's already in use", () => {
-  test("can't be saved again", async () => {
-    await newAccount("taken@example.com");
-    const { cookie } = await newGuest();
+describe("a link to save an account", () => {
+  test("says so once the guest is saved with another email", async () => {
+    const guest = await newGuest();
+    const older = await saveLink(guest, "typo@example.com");
+    await setPassword(await saveLink(guest, "right@example.com"));
 
-    const response = await save(cookie, "taken@example.com");
+    const response = await setPassword(older, "a third password");
+
+    expect(await answer(response)).toEqual(refusal(403, "ALREADY_SAVED"));
+  });
+
+  test("says so once another account has the email", async () => {
+    const guest = await newGuest();
+    const token = await saveLink(guest, "beaten@example.com");
+    await newAccount("beaten@example.com");
+
+    const response = await setPassword(token);
 
     expect(await answer(response)).toEqual(refusal(409, "EMAIL_IN_USE"));
   });
 
-  test("leaves the guest as they were", async () => {
-    await newAccount("leaves-guest@example.com");
+  test("leaves the guest as they were when it's refused", async () => {
     const guest = await newGuest();
+    const token = await saveLink(guest, "unchanged@example.com");
+    await newAccount("unchanged@example.com");
 
-    await save(guest.cookie, "leaves-guest@example.com");
+    await setPassword(token);
 
     expect(await me(guest.cookie)).toEqual({
       user: guest.user,
@@ -403,79 +411,38 @@ describe("an email that's already in use", () => {
     expect(await storedUser(guest.user.id)).toMatchObject({ passwords: 0 });
   });
 
-  test("goes to one of two guests who save it together", async () => {
-    const guests = [await newGuest(), await newGuest()];
+  test("used just before another of the same guest's wins", async () => {
+    const guest = await newGuest();
+    const first = await saveLink(guest, "first@example.com");
+    const second = await saveLink(guest, "second@example.com");
+    runBeforeWrite(/insert into "account"/i, async () => {
+      await setPassword(first, "the first link");
+    });
 
-    const responses = await Promise.all(
-      guests.map(({ cookie }) => save(cookie, "both@example.com")),
-    );
+    const response = await setPassword(second, "the second link");
 
-    const statuses = responses.map(({ status }) => status);
-    expect(statuses.toSorted((one, other) => one - other)).toEqual([200, 409]);
-  });
-});
-
-describe("confirming an email", () => {
-  test("works from the link, in a browser that isn't signed in", async () => {
-    const { cookie } = await newAccount("confirms@example.com");
-
-    const response = await confirm(lastLink().get("confirm"));
-
-    expect(response.status).toBe(200);
-    expect((await me(cookie)).user.isEmailConfirmed).toBe(true);
+    expect(response.status).toBe(400);
+    expect(await storedUser(guest.user.id)).toMatchObject({
+      email: "first@example.com",
+      passwords: 1,
+    });
   });
 
-  test("works again when the link is opened twice", async () => {
-    await newAccount("twice@example.com");
-    const token = lastLink().get("confirm");
-    await confirm(token);
+  test("used just before another guest's for the same email wins", async () => {
+    const [winner, loser] = [await newGuest(), await newGuest()];
+    const first = await saveLink(winner, "both@example.com");
+    const second = await saveLink(loser, "both@example.com");
+    runBeforeWrite(/insert into "account"/i, async () => {
+      await setPassword(first);
+    });
 
-    expect((await confirm(token)).status).toBe(200);
-  });
+    const response = await setPassword(second);
 
-  test("doesn't work a day later", async () => {
-    await newAccount("late@example.com");
-    const token = lastLink().get("confirm");
-    vi.useFakeTimers({ now: Date.now() + 25 * HOUR_MS, toFake: ["Date"] });
-
-    const response = await confirm(token);
-
-    expect(await answer(response)).toEqual(refusal(400, "INVALID_TOKEN"));
-  });
-
-  test("doesn't work with a token we didn't sign", async () => {
-    await newAccount("forged@example.com");
-    const token = lastLink().get("confirm") ?? "";
-
-    const response = await confirm(`${token.slice(0, -4)}AAAA`);
-
-    expect(await answer(response)).toEqual(refusal(400, "INVALID_TOKEN"));
-  });
-
-  test("can be asked for again", async () => {
-    const { cookie } = await newAccount("again@example.com");
-    emails = [];
-
-    await post(SEND_CONFIRMATION, {}, { cookie });
-
-    expect((await confirm(lastLink().get("confirm"))).status).toBe(200);
-  });
-
-  test("isn't offered once it's confirmed", async () => {
-    const { cookie } = await newAccount("done@example.com");
-    await confirm(lastLink().get("confirm"));
-
-    const response = await post(SEND_CONFIRMATION, {}, { cookie });
-
-    expect(await answer(response)).toEqual(refusal(403, "ALREADY_CONFIRMED"));
-  });
-
-  test("isn't for guests", async () => {
-    const { cookie } = await newGuest();
-
-    const response = await post(SEND_CONFIRMATION, {}, { cookie });
-
-    expect(await answer(response)).toEqual(refusal(403, "NOT_SAVED"));
+    expect(await answer(response)).toEqual(refusal(409, "EMAIL_IN_USE"));
+    expect(await storedUser(loser.user.id)).toMatchObject({
+      isAnonymous: 1,
+      passwords: 0,
+    });
   });
 });
 
@@ -484,8 +451,8 @@ describe("a link in an email", () => {
     const { cookie } = await newGuest();
 
     await post(
-      SAVE,
-      { email: "headers@example.com", password: PASSWORD },
+      REQUEST_SAVE,
+      { email: "headers@example.com" },
       {
         cookie,
         headers: {
@@ -497,7 +464,7 @@ describe("a link in an email", () => {
       },
     );
 
-    expect(emails.at(-1)?.text).toContain(`${ORIGIN}/#confirm=`);
+    expect(emails.at(-1)?.text).toContain(`${ORIGIN}/#save=`);
     expect(emails.at(-1)?.text).not.toContain("evil.example");
   });
 
@@ -524,10 +491,10 @@ describe("a link in an email", () => {
 
   test("isn't in the subject", async () => {
     await newAccount("subject@example.com");
-    await requestReset("subject@example.com");
+    await resetLink("subject@example.com");
 
     expect(emails.map(({ subject }) => subject)).toEqual([
-      "Confirm your email for Gambaly",
+      "Save your Gambaly account",
       "Reset your Gambaly password",
     ]);
   });
@@ -543,84 +510,6 @@ describe("a link in an email", () => {
     });
 
     expect(await answer(response)).toEqual(refusal(400, "INVALID_BODY"));
-  });
-});
-
-describe("correcting an email that isn't confirmed", () => {
-  test("moves the account to the new one", async () => {
-    const { cookie, user } = await newAccount("mistyped@example.com");
-
-    await correctEmail(cookie, "corrected@example.com");
-
-    const response = await signIn("corrected@example.com");
-    expect((await me(cookiesFrom(response))).user).toEqual({
-      ...user,
-      email: "corrected@example.com",
-    });
-  });
-
-  test("sends the new one a link that confirms it", async () => {
-    const { cookie } = await newAccount("old-inbox@example.com");
-    await correctEmail(cookie, "new-inbox@example.com");
-
-    await confirm(lastLink().get("confirm"));
-
-    expect(emails.at(-1)?.to).toBe("new-inbox@example.com");
-    expect((await me(cookie)).user.isEmailConfirmed).toBe(true);
-  });
-
-  test("needs the password", async () => {
-    const { cookie, user } = await newAccount("guarded@example.com");
-
-    const response = await correctEmail(
-      cookie,
-      "x@example.com",
-      WRONG_PASSWORD,
-    );
-
-    expect(await answer(response)).toEqual(refusal(400, "INVALID_PASSWORD"));
-    expect((await me(cookie)).user).toEqual(user);
-  });
-
-  test("stops guesses at the password", async () => {
-    const { cookie } = await newAccount("probed@example.com");
-    await useUpGuesses("probed@example.com");
-
-    const response = await correctEmail(cookie, "y@example.com");
-
-    expect(await answer(response)).toEqual(refusal(429, "TOO_MANY_GUESSES"));
-  });
-
-  test("isn't possible once it's confirmed", async () => {
-    const { cookie } = await newAccount("settled@example.com");
-    await confirm(lastLink().get("confirm"));
-
-    const response = await correctEmail(cookie, "z@example.com");
-
-    expect(await answer(response)).toEqual(refusal(403, "ALREADY_CONFIRMED"));
-  });
-
-  test("says when the new one is in use", async () => {
-    await newAccount("in-use@example.com");
-    const { cookie } = await newAccount("moving@example.com");
-
-    const response = await correctEmail(cookie, "in-use@example.com");
-
-    expect(await answer(response)).toEqual(refusal(409, "EMAIL_IN_USE"));
-  });
-
-  test("ends the links sent to the old one", async () => {
-    const { cookie } = await newAccount("stranger-inbox@example.com");
-    const confirmToken = lastLink().get("confirm");
-    const resetToken = await requestReset("stranger-inbox@example.com");
-
-    await correctEmail(cookie, "my-inbox@example.com");
-
-    const responses = [await confirm(confirmToken), await reset(resetToken)];
-    expect(await Promise.all(responses.map(answer))).toEqual([
-      refusal(400, "INVALID_TOKEN"),
-      refusal(400, "INVALID_TOKEN"),
-    ]);
   });
 });
 
@@ -770,7 +659,7 @@ describe("asking for a reset", () => {
 
   test("stores the token in a form a database reader can't use", async () => {
     await newAccount("hashed@example.com");
-    const token = await requestReset("hashed@example.com");
+    const token = await resetLink("hashed@example.com");
 
     const { results } = await env.DB.prepare(
       `SELECT * FROM "verification"`,
@@ -784,19 +673,19 @@ describe("asking for a reset", () => {
 describe("resetting a password", () => {
   test("signs in to the account, with its wallet", async () => {
     const { user, wallet } = await newAccount("forgot@example.com");
-    const token = await requestReset("forgot@example.com");
+    const token = await resetLink("forgot@example.com");
 
-    const response = await reset(token);
+    const response = await setPassword(token);
 
     expect(await me(cookiesFrom(response))).toEqual({
-      user: { ...user, isEmailConfirmed: true },
+      user,
       wallet,
     });
   });
 
   test("replaces the old password", async () => {
     await newAccount("replaced@example.com");
-    await reset(await requestReset("replaced@example.com"));
+    await setPassword(await resetLink("replaced@example.com"));
 
     const responses = [
       await signIn("replaced@example.com", PASSWORD),
@@ -808,60 +697,55 @@ describe("resetting a password", () => {
 
   test("works once", async () => {
     await newAccount("once@example.com");
-    const token = await requestReset("once@example.com");
-    await reset(token);
+    const token = await resetLink("once@example.com");
+    await setPassword(token);
 
-    const response = await reset(token, "a third password");
+    const response = await setPassword(token, "a third password");
 
     expect(await answer(response)).toEqual(refusal(400, "INVALID_TOKEN"));
   });
 
   test("ends the other links that were sent", async () => {
     await newAccount("several@example.com");
-    const older = await requestReset("several@example.com");
-    await reset(await requestReset("several@example.com"));
+    const older = await resetLink("several@example.com");
+    await setPassword(await resetLink("several@example.com"));
 
-    const response = await reset(older, "a third password");
+    const response = await setPassword(older, "a third password");
 
     expect(await answer(response)).toEqual(refusal(400, "INVALID_TOKEN"));
   });
 
   test("doesn't work after an hour", async () => {
     await newAccount("expired@example.com");
-    const token = await requestReset("expired@example.com");
+    const token = await resetLink("expired@example.com");
     vi.useFakeTimers({ now: Date.now() + HOUR_MS + 1000, toFake: ["Date"] });
 
-    const response = await reset(token);
+    const response = await setPassword(token);
 
     expect(await answer(response)).toEqual(refusal(400, "INVALID_TOKEN"));
   });
 
   test("keeps the link when the new password is too short", async () => {
     await newAccount("short@example.com");
-    const token = await requestReset("short@example.com");
-    await reset(token, "short");
+    const token = await resetLink("short@example.com");
+    await setPassword(token, "short");
 
-    expect((await reset(token)).status).toBe(200);
+    expect((await setPassword(token)).status).toBe(200);
   });
 
-  test("takes the account from someone who saved it with this email", async () => {
-    const squatter = await newAccount("victim@example.com");
+  test("signs out every other browser", async () => {
+    const { cookie } = await newAccount("everywhere@example.com");
 
-    const response = await reset(await requestReset("victim@example.com"));
+    await setPassword(await resetLink("everywhere@example.com"));
 
-    const [theirs, victims] = [
-      await getMe(squatter.cookie),
-      await me(cookiesFrom(response)),
-    ];
-    expect(theirs.status).toBe(401);
-    expect(victims.user.id).toBe(squatter.user.id);
+    expect((await getMe(cookie)).status).toBe(401);
   });
 
   test("closes the sockets of whoever was signed in", async () => {
-    const squatter = await newAccount("watched@example.com");
-    const socket = await openSocket(squatter.cookie);
+    const { cookie } = await newAccount("watched@example.com");
+    const socket = await openSocket(cookie);
 
-    await reset(await requestReset("watched@example.com"));
+    await setPassword(await resetLink("watched@example.com"));
 
     expect(await socket.closed).toEqual({ code: POLICY_VIOLATION });
   });
@@ -869,9 +753,9 @@ describe("resetting a password", () => {
   test("lets an owner in while guesses are blocked", async () => {
     await newAccount("blocked@example.com");
     await useUpGuesses("blocked@example.com");
-    const token = await requestReset("blocked@example.com");
+    const token = await resetLink("blocked@example.com");
 
-    await reset(token);
+    await setPassword(token);
 
     const response = await signIn("blocked@example.com", NEW_PASSWORD);
     expect(response.status).toBe(200);
@@ -881,16 +765,16 @@ describe("resetting a password", () => {
 describe("when the database fails during a reset", () => {
   test("nothing has changed, so the link still works", async () => {
     await newAccount("d1-down@example.com");
-    const token = await requestReset("d1-down@example.com");
+    const token = await resetLink("d1-down@example.com");
     vi.spyOn(console, "error").mockReturnValue();
     vi.spyOn(env.DB, "batch").mockRejectedValueOnce(new Error("D1 is down"));
 
-    const failed = await reset(token);
+    const failed = await setPassword(token);
 
     const statuses = [
       failed.status,
       (await signIn("d1-down@example.com", PASSWORD)).status,
-      (await reset(token)).status,
+      (await setPassword(token)).status,
     ];
     expect(statuses).toEqual([500, 200, 200]);
   });
@@ -958,32 +842,51 @@ describe("changing a password", () => {
   });
 });
 
-describe("a reset just before a write by whoever saved the account", () => {
+test("a socket that opens as a reset ends its session is closed", async () => {
+  const { cookie } = await newAccount("opening@example.com");
+  const token = await resetLink("opening@example.com");
+  const getByName = exports.TableObject.getByName.bind(exports.TableObject);
+  vi.spyOn(exports.TableObject, "getByName").mockImplementationOnce((name) => {
+    const table = getByName(name);
+    const fetchTable = table.fetch.bind(table);
+    vi.spyOn(table, "fetch").mockImplementation(async (...args) => {
+      await setPassword(token);
+      return fetchTable(...args);
+    });
+    return table;
+  });
+
+  const socket = acceptSocket(await requestSocket({ cookie }));
+
+  expect(await socket.closed).toEqual({ code: POLICY_VIOLATION });
+});
+
+describe("a reset just before a write by a thief with the old password", () => {
   test("isn't undone by their password change", async () => {
     const email = "race-change@example.com";
-    const squattersPassword = "the squatter's own";
-    const squatter = await newAccount(email);
-    const token = await requestReset(email);
+    const thiefsPassword = "the thief's own";
+    const thief = await newAccount(email);
+    const token = await resetLink(email);
     let owner = "";
     runBeforeWrite(/update "account"/i, async () => {
-      owner = cookiesFrom(await reset(token));
+      owner = cookiesFrom(await setPassword(token));
     });
 
     const change = await post(
       CHANGE_PASSWORD,
-      { currentPassword: PASSWORD, newPassword: squattersPassword },
-      { cookie: squatter.cookie, token: null },
+      { currentPassword: PASSWORD, newPassword: thiefsPassword },
+      { cookie: thief.cookie, token: null },
     );
 
     const statuses = {
-      squatter: (await getMe(cookiesFrom(change))).status,
-      squattersPassword: (await signIn(email, squattersPassword)).status,
+      thief: (await getMe(cookiesFrom(change))).status,
+      thiefsPassword: (await signIn(email, thiefsPassword)).status,
       owner: (await getMe(owner)).status,
       ownersPassword: (await signIn(email, NEW_PASSWORD)).status,
     };
     expect(statuses).toEqual({
-      squatter: 401,
-      squattersPassword: 401,
+      thief: 401,
+      thiefsPassword: 401,
       owner: 200,
       ownersPassword: 200,
     });
@@ -996,9 +899,9 @@ describe("a reset just before a write by whoever saved the account", () => {
   ])("ends their sign-in, before its session is %s", async (step, sql) => {
     const email = `race-${step}@example.com`;
     await newAccount(email);
-    const token = await requestReset(email);
+    const token = await resetLink(email);
     runBeforeWrite(sql, async () => {
-      await reset(token);
+      await setPassword(token);
     });
 
     const response = await signIn(email);
@@ -1006,35 +909,6 @@ describe("a reset just before a write by whoever saved the account", () => {
     expect(await answer(response)).toEqual(
       refusal(401, "INVALID_EMAIL_OR_PASSWORD"),
     );
-  });
-});
-
-test("a reset can't sign its owner in to another email's account", async () => {
-  const squatter = await newAccount("race-move@example.com");
-  const token = await requestReset("race-move@example.com");
-  runBeforeWrite(/update "account"/i, async () => {
-    await correctEmail(squatter.cookie, "race-moved@example.com");
-  });
-
-  const response = await reset(token);
-
-  expect(await answer(response)).toEqual(refusal(400, "INVALID_TOKEN"));
-});
-
-test("a reset asked for as the email changes can't confirm the new one", async () => {
-  const own = "race-own@example.com";
-  const { cookie, user } = await newAccount(own);
-  runBeforeWrite(/insert into "verification"/i, async () => {
-    await correctEmail(cookie, "race-not-mine@example.com");
-  });
-  await post(REQUEST_RESET, { email: own });
-  const token = /#reset=([\w-]+)/.exec(emails.at(-1)?.text ?? "")?.[1] ?? null;
-
-  await reset(token);
-
-  expect(await storedUser(user.id)).toMatchObject({
-    email: "race-not-mine@example.com",
-    emailVerified: 0,
   });
 });
 
@@ -1057,10 +931,10 @@ describe("asking for too many emails", () => {
     for (let count = 1; count < MAX_PER_INBOX_HOUR; count += 1) {
       await post(REQUEST_RESET, { email: "last@example.com" });
     }
-    const token = lastLink().get("reset");
+    const token = lastToken();
     await post(REQUEST_RESET, { email: "last@example.com" });
 
-    expect((await reset(token)).status).toBe(200);
+    expect((await setPassword(token)).status).toBe(200);
   });
 });
 
@@ -1126,13 +1000,12 @@ test("no token or password is logged", async () => {
     (level) => vi.spyOn(console, level).mockReturnValue(),
   );
   const { cookie } = await newAccount("logs@example.com");
-  const confirmToken = lastLink().get("confirm");
+  const saveToken = lastToken();
   await signIn("logs@example.com", WRONG_PASSWORD);
-  await confirm(confirmToken);
-  const resetToken = await requestReset("logs@example.com");
+  const resetToken = await resetLink("logs@example.com");
   await changePassword(cookie);
-  await reset(resetToken);
-  await reset(resetToken);
+  await setPassword(resetToken);
+  await setPassword(resetToken);
 
   const logged = JSON.stringify(logs.flatMap(({ mock }) => mock.calls));
 
@@ -1140,7 +1013,7 @@ test("no token or password is logged", async () => {
     PASSWORD,
     NEW_PASSWORD,
     WRONG_PASSWORD,
-    confirmToken,
+    saveToken,
     resetToken,
   ]) {
     expect(logged).not.toContain(secret);

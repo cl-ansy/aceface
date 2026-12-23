@@ -11,8 +11,12 @@ import {
 } from "@/session/account";
 import type { Account } from "@/session/account";
 import { takeAccountLink } from "@/session/accountLink";
-import type { AccountLink, LinkWindow } from "@/session/accountLink";
-import { resetPassword, signIn, signOut } from "@/session/accountRequests";
+import type {
+  AccountLink,
+  LinkPurpose,
+  LinkWindow,
+} from "@/session/accountLink";
+import { setPassword, signIn, signOut } from "@/session/accountRequests";
 import type { AccountAnswer } from "@/session/accountRequests";
 import {
   connectionStatusAtom,
@@ -32,6 +36,22 @@ export const accountDialogAtom = atom(false);
 /** The link from an email this page was opened with, until it's used or left. */
 export const accountLinkAtom = atom<AccountLink | null>(null);
 
+type SentLink = { readonly purpose: LinkPurpose; readonly email: string };
+
+const lastSentLinkAtom = atom<SentLink | null>(null);
+
+/** The last link you asked for, so the dialog still says which inbox to check when it's opened again. */
+export const sentLinkAtom = atom(
+  (get) => get(lastSentLinkAtom),
+  (_get, set, link: SentLink | null) => {
+    if (link !== null) {
+      // The link signs this browser out if it's opened in another one.
+      rememberEmailAccount();
+    }
+    set(lastSentLinkAtom, link);
+  },
+);
+
 /**
  * Takes who the server says you are. A page belongs to one player, down to
  * its socket, so it starts again when that's no longer you.
@@ -47,17 +67,6 @@ export const followAccountAtom = atom(
     set(accountAtom, account);
   },
 );
-
-/** Your account has this email now, to be confirmed, and is otherwise as it was. */
-export const emailSavedAtom = atom(null, (get, set, email: string) => {
-  const account = get(accountAtom);
-  if (account === null) {
-    return;
-  }
-  rememberEmailAccount();
-  set(accountAtom, { ...account, email, isEmailConfirmed: false });
-  announceAccountChange();
-});
 
 /** Starts every tab again as whoever the cookie now says. It never settles, since the page is on its way out. */
 export function restartAsNewAccount(): Promise<never> {
@@ -93,20 +102,27 @@ export const checkAccountAtom = atom(null, async (get, set) => {
 });
 
 /**
- * Makes sure the cookie is still for the player this page shows, since signing
- * in or out replaces it, and a guest's is the only key to their wallet. This
- * page may not have heard of a change in another tab.
+ * Makes sure the cookie is still for the player this page shows, or the one a
+ * link is for, since signing in or out replaces it, and a guest's is the only
+ * key to their wallet. This page may not have heard of a change in another tab.
  */
 const confirmAccountAtom = atom(
   null,
-  async (get, set): Promise<"same" | "guestFound" | "noAnswer"> => {
+  async (
+    get,
+    set,
+    linkPlayerId?: string,
+  ): Promise<"same" | "guestFound" | "noAnswer"> => {
     const found = await readAccount();
     if (found === "unreachable") {
       return "noAnswer";
     }
     const account = found === "signedOut" ? null : found;
     const before = get(accountAtom);
-    if (before?.id === account?.id) {
+    if (
+      before?.id === account?.id ||
+      (linkPlayerId !== undefined && account?.id === linkPlayerId)
+    ) {
       return "same";
     }
     if (before === null && account?.email === null) {
@@ -135,18 +151,18 @@ export const signInAtom = atom(
   },
 );
 
-/** Sets a new password and signs in with it, with the same care for a guest. */
-export const resetPasswordAtom = atom(
+/** Sets the password a link is for and signs in, with the same care for a guest the link isn't for. */
+export const setPasswordAtom = atom(
   null,
   async (
     _get,
     set,
-    linkToken: string,
+    link: AccountLink,
     newPassword: string,
   ): Promise<AccountAnswer> => {
-    const confirmed = await set(confirmAccountAtom);
+    const confirmed = await set(confirmAccountAtom, link.playerId);
     return confirmed === "same"
-      ? resetPassword(linkToken, newPassword)
+      ? setPassword(link.token, newPassword)
       : confirmed;
   },
 );
@@ -174,6 +190,8 @@ export function bindAccountLinks(store: Store, win: HashWindow): () => void {
   function takeLink(): void {
     const link = takeAccountLink(win);
     if (link !== null) {
+      // A visitor with no session is here for an account, not to be a new guest.
+      rememberEmailAccount();
       store.set(accountLinkAtom, link);
       store.set(accountDialogAtom, true);
     }
@@ -193,6 +211,7 @@ const promptDismissedAtom = atom(false);
 export const savePromptAtom = atom(
   (get) =>
     get(accountAtom)?.email === null &&
+    get(sentLinkAtom) === null &&
     get(seatStatsAtom).rounds >= SAVE_PROMPT_ROUNDS &&
     get(connectionStatusAtom) === "online" &&
     get(tableViewAtom)?.round === null &&

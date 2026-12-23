@@ -9,18 +9,19 @@ import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 import { blockLocalStorage, stubLocalStorage } from "@/lib/testing/fakeStorage";
 import { announceAccountChange, hasEmailAccount } from "@/session/account";
 import type { Account } from "@/session/account";
+import type { AccountLink } from "@/session/accountLink";
 import {
   accountAtom,
   accountDialogAtom,
   bindAccountChanges,
   checkAccountAtom,
   dismissSavePromptAtom,
-  emailSavedAtom,
   followAccountAtom,
   bindAccountLinks,
   accountLinkAtom,
   playAsGuestAtom,
-  resetPasswordAtom,
+  sentLinkAtom,
+  setPasswordAtom,
   SAVE_PROMPT_ROUNDS,
   savePromptAtom,
   signInAtom,
@@ -34,11 +35,10 @@ import {
   tableViewAtom,
 } from "@/state/blackjackAtoms";
 
-const GUEST: Account = { id: "guest-1", email: null, isEmailConfirmed: false };
+const GUEST: Account = { id: "guest-1", email: null };
 const PLAYER: Account = {
   id: "player-1",
   email: "ada@example.com",
-  isEmailConfirmed: false,
 };
 const SEAT = 3;
 const BET_CENTS = 1000;
@@ -173,6 +173,15 @@ describe("a change in another tab", () => {
   });
 });
 
+function linkFor(playerId: string): AccountLink {
+  return {
+    purpose: "save",
+    token: "a-link-token",
+    email: "ada@example.com",
+    playerId,
+  };
+}
+
 describe("replacing the browser's account", () => {
   const PASSWORD = "correct horse";
   const TOKEN = "a-token";
@@ -193,8 +202,8 @@ describe("replacing the browser's account", () => {
         : Response.json({ user: account });
     });
   }
-  const resetPassword = () =>
-    store.set(resetPasswordAtom, "a-link-token", PASSWORD);
+  const setPassword = () =>
+    store.set(setPasswordAtom, linkFor("someone-else"), PASSWORD);
   const signIn = () =>
     store.set(signInAtom, "ada@example.com", PASSWORD, TOKEN);
 
@@ -242,10 +251,10 @@ describe("replacing the browser's account", () => {
     });
   });
 
-  it("stops a reset that would lose another tab's guest", async () => {
+  it("stops a link that would lose another tab's guest", async () => {
     cookieIsFor(GUEST);
 
-    const answer = await resetPassword();
+    const answer = await setPassword();
 
     expect({ answer, requests: sent.mock.calls }).toEqual({
       answer: "guestFound",
@@ -253,16 +262,28 @@ describe("replacing the browser's account", () => {
     });
   });
 
+  it("saves the guest a link is for, on a page that didn't know of them", async () => {
+    cookieIsFor(GUEST);
+
+    const answer = await store.set(
+      setPasswordAtom,
+      linkFor(GUEST.id),
+      PASSWORD,
+    );
+
+    expect(answer).toBe("done");
+  });
+
   it("resets a password for the account the page shows", async () => {
     store.set(accountAtom, PLAYER);
     cookieIsFor(PLAYER);
 
-    expect(await resetPassword()).toBe("done");
+    expect(await setPassword()).toBe("done");
   });
 
   it.each([
     ["sign in", signIn],
-    ["reset a password", resetPassword],
+    ["set a password", setPassword],
     ["sign out", () => store.set(signOutAtom)],
   ])("doesn't %s when the server can't be reached", async (_name, replace) => {
     cookieIsFor("unreachable");
@@ -288,20 +309,12 @@ describe("replacing the browser's account", () => {
   });
 });
 
-describe("saving an account", () => {
+describe("asking for a link", () => {
   beforeEach(() => {
-    store.set(accountAtom, GUEST);
-    store.set(emailSavedAtom, "ada@example.com");
+    store.set(sentLinkAtom, { purpose: "save", email: "ada@example.com" });
   });
 
-  it("keeps the account, with the email to confirm", () => {
-    expect(store.get(accountAtom)).toEqual({
-      ...GUEST,
-      email: "ada@example.com",
-    });
-  });
-
-  it("has the browser remember it", () => {
+  it("has the browser ask before it makes a new guest", () => {
     expect(hasEmailAccount()).toBe(true);
   });
 
@@ -324,13 +337,16 @@ function openPage(hash: string) {
 
 describe("a link from an email", () => {
   it("opens the account's dialog", () => {
-    openPage("#confirm=abc");
+    openPage("#save=abc&email=ada%40example.com&player=p1");
 
     expect(store.get(accountDialogAtom)).toBe(true);
-    expect(store.get(accountLinkAtom)).toEqual({
-      kind: "confirm",
-      token: "abc",
-    });
+    expect(store.get(accountLinkAtom)?.token).toBe("abc");
+  });
+
+  it("doesn't make its visitor a guest first", () => {
+    openPage("#save=abc");
+
+    expect(hasEmailAccount()).toBe(true);
   });
 
   it("does so in a page that's already open", () => {
@@ -339,7 +355,7 @@ describe("a link from an email", () => {
 
     win.dispatchEvent(new Event("hashchange"));
 
-    expect(store.get(accountLinkAtom)?.kind).toBe("reset");
+    expect(store.get(accountLinkAtom)?.purpose).toBe("reset");
   });
 
   it("leaves the dialog closed when there's none", () => {
@@ -395,6 +411,14 @@ describe("the suggestion to save your account", () => {
   it("never shows at a table with no accounts", () => {
     played(SAVE_PROMPT_ROUNDS, BETWEEN_ROUNDS);
     store.set(accountAtom, null);
+
+    expect(store.get(savePromptAtom)).toBe(false);
+  });
+
+  it("stays away once a link is on its way", () => {
+    played(SAVE_PROMPT_ROUNDS, BETWEEN_ROUNDS);
+
+    store.set(sentLinkAtom, { purpose: "save", email: "ada@example.com" });
 
     expect(store.get(savePromptAtom)).toBe(false);
   });

@@ -67,7 +67,6 @@ describe("GET /api/me", () => {
         id: expect.any(String),
         isAnonymous: true,
         email: null,
-        isEmailConfirmed: false,
       },
       wallet: {
         balanceCents: STARTING_GRANT_CENTS,

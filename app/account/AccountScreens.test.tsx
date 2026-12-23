@@ -10,15 +10,29 @@ import { seatedTable } from "@aceface/engine/blackjack/testing";
 import AccountScreens from "@/account/AccountScreens";
 import { Dialog } from "@/components/ui/Dialog";
 import type { AccountLink } from "@/session/accountLink";
-import { accountAtom, accountLinkAtom } from "@/state/accountAtoms";
+import {
+  accountAtom,
+  accountLinkAtom,
+  sentLinkAtom,
+} from "@/state/accountAtoms";
 import { tableViewAtom } from "@/state/blackjackAtoms";
 
 const SEAT = 3;
 const EMAIL = "ada@example.com";
-const GUEST = { id: "guest-1", email: null, isEmailConfirmed: false };
-const SAVED = { id: "player-1", email: EMAIL, isEmailConfirmed: true };
+const GUEST = { id: "guest-1", email: null };
+const SAVED = { id: "player-1", email: EMAIL };
 const SIGN_OUT_BUTTON = /<button[^>]*>Sign out<\/button>/;
-const RESET_LINK: AccountLink = { kind: "reset", token: "abc", email: EMAIL };
+const RESET_LINK: AccountLink = {
+  purpose: "reset",
+  token: "abc",
+  email: EMAIL,
+  playerId: "player-1",
+};
+const SAVE_LINK: AccountLink = {
+  ...RESET_LINK,
+  purpose: "save",
+  playerId: "guest-1",
+};
 
 function markup(screen: ReactNode, store: Store): string {
   return renderToStaticMarkup(
@@ -33,14 +47,19 @@ function opened({
   account = null,
   link = null,
   isSeated = false,
+  isLinkSent = false,
 }: {
   account?: typeof GUEST | typeof SAVED | null;
   link?: AccountLink | null;
   isSeated?: boolean;
+  isLinkSent?: boolean;
 }): string {
   const store = createStore();
   store.set(accountAtom, account);
   store.set(accountLinkAtom, link);
+  if (isLinkSent) {
+    store.set(sentLinkAtom, { purpose: "save", email: EMAIL });
+  }
   if (isSeated) {
     store.set(tableViewAtom, viewFor(seatedTable([SEAT]), [SEAT]));
   }
@@ -63,11 +82,16 @@ describe("a guest's account", () => {
     );
   });
 
-  it("asks for an email and a new password", () => {
-    expect(fields(opened({ account: GUEST }))).toEqual([
-      "email username",
-      "password new-password",
-    ]);
+  it("asks only for an email", () => {
+    expect(fields(opened({ account: GUEST }))).toEqual(["email username"]);
+  });
+
+  it("says which inbox to check once a link is sent", () => {
+    const screen = opened({ account: GUEST, isLinkSent: true });
+
+    expect(screen).toContain(EMAIL);
+    expect(screen).toContain("Send again");
+    expect(screen).toContain("Use a different email");
   });
 
   it("offers a way to sign in instead", () => {
@@ -124,17 +148,6 @@ describe("a saved account", () => {
       "Leave your seat",
     );
   });
-
-  it("can fix or confirm an email that isn't confirmed", () => {
-    const screen = opened({ account: { ...SAVED, isEmailConfirmed: false } });
-
-    expect(screen).toContain("Send again");
-    expect(screen).toContain("Wrong email?");
-  });
-
-  it("says nothing of a confirmed email", () => {
-    expect(opened({ account: SAVED })).not.toContain("confirm");
-  });
 });
 
 describe("a link to reset a password", () => {
@@ -172,8 +185,29 @@ describe("a link to reset a password", () => {
   });
 });
 
-it("a link to confirm an email waits for a click", () => {
-  const screen = opened({ link: { kind: "confirm", token: "abc" } });
+describe("a link to save an account", () => {
+  it("asks for a password, from the guest's seat too", () => {
+    const screen = opened({ account: GUEST, link: SAVE_LINK, isSeated: true });
 
-  expect(screen).toMatch(/<button[^>]*>Confirm email<\/button>/);
+    expect(fields(screen)).toEqual(["text username", "password new-password"]);
+  });
+
+  it("has no warning for the guest it saves", () => {
+    expect(opened({ account: GUEST, link: SAVE_LINK })).not.toContain(
+      "won’t come with you",
+    );
+  });
+
+  it("says it signs the guest out of the browser they asked from", () => {
+    expect(opened({ link: SAVE_LINK })).toContain("signs you out there");
+  });
+
+  it("warns another guest, who would lose their credits", () => {
+    const screen = opened({
+      account: { ...GUEST, id: "guest-2" },
+      link: SAVE_LINK,
+    });
+
+    expect(screen).toContain("won’t come with you");
+  });
 });

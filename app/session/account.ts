@@ -12,14 +12,12 @@ export type Account = {
   readonly id: string;
   /** Null for a guest. */
   readonly email: string | null;
-  readonly isEmailConfirmed: boolean;
 };
 
 const meSchema = z.object({
   user: z.object({
     id: z.string(),
     email: z.string().nullable(),
-    isEmailConfirmed: z.boolean(),
   }),
 });
 
@@ -47,9 +45,9 @@ export async function readAccount(): Promise<
 }
 
 /**
- * Whether this browser was last on an account with an email. If that session
- * ends, the player is asked before they become a new guest, who would look
- * like their account with its credits gone.
+ * Whether this browser was last on an account with an email, or on its way to
+ * one with a link. If it has no session then, the player is asked before they
+ * become a new guest, who would look like their account with its credits gone.
  */
 export function hasEmailAccount(): boolean {
   return hasFlag(EMAIL_ACCOUNT_FLAG);

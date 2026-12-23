@@ -37,23 +37,21 @@ Markers and repayments also need an `Idempotency-Key` header, a UUID made once p
 
 ### Accounts
 
-A guest keeps their account by saving it with an email and a password, and signs in with them on another device. Nothing is emailed locally. `pnpm dev` writes each email to a file and prints its path after `Text:`.
+A guest saves their account by asking for a link to their email and setting a password from it, and signs in with both on another device. Until then nothing about them changes. Nothing is emailed locally. `pnpm dev` writes each email to a file and prints its path after `Text:`.
 
-| Route under `/api/auth`        | Body                                               | What it does                                                                                           |
-| ------------------------------ | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `POST /save-account`           | `{"email": "...", "password": "..."}`              | Saves a guest, who keeps their id and wallet, and emails a link to confirm the email                   |
-| `POST /sign-in/email`          | `{"email": "...", "password": "..."}`              | Signs in. A guest's wallet stays apart                                                                 |
-| `POST /send-confirmation`      | `{}`                                               | Emails another link to confirm the email                                                               |
-| `POST /confirm-email`          | `{"token": "..."}`                                 | Confirms the email. The link works for a day                                                           |
-| `POST /correct-email`          | `{"email": "...", "password": "..."}`              | Changes an email that isn't confirmed, given the current password, and emails the new one a link       |
-| `POST /request-password-reset` | `{"email": "..."}`                                 | Emails a link to set a new password                                                                    |
-| `POST /reset-password`         | `{"token": "...", "newPassword": "..."}`           | Sets it, confirms the email, signs in, and signs out everywhere else. The link works once, for an hour |
-| `POST /change-password`        | `{"currentPassword": "...", "newPassword": "..."}` | Changes it, and signs out everywhere else                                                              |
+| Route under `/api/auth`        | Body                                               | What it does                                                                                                         |
+| ------------------------------ | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `POST /request-save`           | `{"email": "..."}`                                 | Emails a guest a link to save their account                                                                          |
+| `POST /request-password-reset` | `{"email": "..."}`                                 | Emails a link to set a new password                                                                                  |
+| `POST /set-password`           | `{"token": "...", "newPassword": "..."}`           | Sets the password a link is for, signs in, and signs out everywhere else. A guest is saved, with their id and wallet |
+| `POST /sign-in/email`          | `{"email": "...", "password": "..."}`              | Signs in. A guest's wallet stays apart                                                                               |
+| `POST /change-password`        | `{"currentPassword": "...", "newPassword": "..."}` | Changes it, and signs out everywhere else                                                                            |
 
-`confirm-email`, `reset-password` and `change-password` need no Turnstile token. The rest need one in `x-captcha-response`, a new one for each request. An email's link is `/#confirm=<token>` or `/#reset=<token>&email=<email>`, which the page reads and posts. `save-account` and `correct-email` answer `{"isLinkSent": true}`, or false when the change is made but its email couldn't be sent.
+`set-password` and `change-password` need no Turnstile token. The rest need one in `x-captcha-response`, a new one for each request. A link is `/#save=<token>` or `/#reset=<token>`, with the email and the player's id after it, and works once, for an hour. The page reads it and posts the token. Asking for a link answers the same whether or not an account has the email, and the email says when there's no link to send.
 
 ```sh
-curl -b jar -c jar -X POST localhost:5173/api/auth/save-account -H 'Origin: http://localhost:5173' -H 'x-captcha-response: XXXX.DUMMY.TOKEN.XXXX' -H 'Content-Type: application/json' -d '{"email":"ada@example.com","password":"correct horse"}'
+curl -b jar -c jar -X POST localhost:5173/api/auth/request-save -H 'Origin: http://localhost:5173' -H 'x-captcha-response: XXXX.DUMMY.TOKEN.XXXX' -H 'Content-Type: application/json' -d '{"email":"ada@example.com"}'
+curl -b jar -c jar -X POST localhost:5173/api/auth/set-password -H 'Origin: http://localhost:5173' -H 'Content-Type: application/json' -d '{"token":"<token from the link>","newPassword":"correct horse"}'
 ```
 
 An error's body has a `code`:
@@ -63,12 +61,11 @@ An error's body has a `code`:
 | 400    | `INVALID_EMAIL`             | It isn't an email                                                                               |
 | 400    | `INVALID_BODY`              | The body has something else wrong, such as a new password not 8 to 128 characters long          |
 | 400    | `INVALID_PASSWORD`          | The current password is wrong                                                                   |
-| 400    | `INVALID_TOKEN`             | The link is used or too old, or the email has changed since                                     |
+| 400    | `INVALID_TOKEN`             | The link is used or too old                                                                     |
 | 401    | `INVALID_EMAIL_OR_PASSWORD` | They don't match, or no account has the email                                                   |
 | 403    | `NOT_SAVED`                 | A guest has no email or password to change                                                      |
-| 403    | `ALREADY_SAVED`             | The account already has an email                                                                |
-| 403    | `ALREADY_CONFIRMED`         | A confirmed email can't be changed yet                                                          |
-| 409    | `EMAIL_IN_USE`              | Another account has the email                                                                   |
+| 403    | `ALREADY_SAVED`             | The guest has been saved already                                                                |
+| 409    | `EMAIL_IN_USE`              | Another account has taken the link's email                                                      |
 | 413    | `BODY_TOO_LARGE`            | The body is over 4 KB                                                                           |
 | 429    | `TOO_MANY_GUESSES`          | In 15 minutes, 5 wrong passwords for one email from one IP, 20 for one email, or 20 from one IP |
 | 429    | `TOO_MANY_EMAILS`           | Over 5 emails an hour or 10 a day to one inbox, or 20 a day from one IP                         |
@@ -89,11 +86,11 @@ Production and previews each have a D1 database, so a preview never touches a re
 3. **You:** turn on HTTPS for everyone, before the first deploy with accounts. In the dashboard, on the `gambaly.com` zone, SSL/TLS, Edge Certificates, turn on Always Use HTTPS. Do the same on the `aceface.io` zone while it serves the app. Over plain HTTP a guest's session cookie has no `Secure`, and the HTTPS site then gives them a second account.
 4. **You:** set `BETTER_AUTH_SECRET` and `TURNSTILE_SECRET_KEY`, type Secret, in the dashboard under Workers & Pages, `aceface`, Settings, Variables and secrets, once under **Production** and once under **Previews Base**. Make each `BETTER_AUTH_SECRET` with `openssl rand -base64 32` in your own terminal, a different one for each. Don't set them with `!`, which would put them in the chat. A deploy fails while one is missing, and a preview takes the base secrets only when it's first created, so set them before pushing the branch.
 
-Changing `BETTER_AUTH_SECRET` signs everyone out. A player with a saved account can sign in again. Links to confirm an email stop working. A guest can't, since the cookie is the only key to a guest's wallet.
+Changing `BETTER_AUTH_SECRET` signs everyone out. A player with a saved account can sign in again. A guest can't, since the cookie is the only key to a guest's wallet.
 
 ### Email
 
-Emails come from `accounts@gambaly.com` (`SENDER` in `worker/email.ts`) through Cloudflare Email Service. Until the domain is onboarded, asking for a reset or another confirmation answers 503 `EMAIL_NOT_SENT`. Everything else works, but nobody who forgets their password can get back in.
+Emails come from `accounts@gambaly.com` (`SENDER` in `worker/email.ts`) through Cloudflare Email Service. Until the domain is onboarded, asking for a link answers 503 `EMAIL_NOT_SENT`, so no guest can save their account and nobody who forgets their password can get back in. Everything else works.
 
 1. **You:** onboard the sender domain. In the dashboard, Compute, Email Service, Email Sending, Onboard Domain, pick `gambaly.com`, then Done. It adds DNS records under `cf-bounce.gambaly.com`, and a DMARC record of `p=reject` if the domain has none, which makes other servers reject mail from any other service that sends as `gambaly.com`.
 2. **You:** turn off Email preview, which starts on and keeps every email's text, links included, in the dashboard for about a week. In Email Sending, pick `gambaly.com`, Settings, Enable email preview.

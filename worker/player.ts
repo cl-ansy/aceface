@@ -17,7 +17,6 @@ export type Player = {
   readonly isAnonymous: boolean;
   /** Null for a guest, whose stored address is a placeholder. */
   readonly email: string | null;
-  readonly isEmailConfirmed: boolean;
 };
 
 type PlayerRoute = (
