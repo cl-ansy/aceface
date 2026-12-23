@@ -236,7 +236,7 @@ function SitButton({
  * to past its chips, for every seat, the dealer's total, and a Sit button in
  * each box you can sit at. Badges are
  * plain DOM in the HUD layer, since drei's Html mounts a React root per
- * badge (see AGENTS.md), and each frame the demand frameloop renders
+ * badge (see app/scene/AGENTS.md), and each frame the demand frameloop renders
  * moves them with the camera.
  */
 export function HandBadges() {
