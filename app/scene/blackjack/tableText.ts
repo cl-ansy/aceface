@@ -22,12 +22,16 @@ export const TABLE_ITEM_LABELS: Readonly<Record<TableItem, string>> = {
 export function tableItems(
   hasAccount: boolean,
   table: string,
+  isMissing: boolean,
 ): ReadonlyArray<TableItem> {
   if (!hasAccount) {
     return [];
   }
-  return table === MAIN_TABLE
-    ? ["new", "join"]
+  if (table === MAIN_TABLE) {
+    return ["new", "join"];
+  }
+  return isMissing
+    ? ["new", "join", "main"]
     : ["new", "join", "invite", "main"];
 }
 

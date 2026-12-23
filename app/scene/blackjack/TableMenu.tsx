@@ -16,6 +16,7 @@ import {
   canSwitchTableAtom,
   currentTableAtom,
   isHandInTheWayAtom,
+  stoppedStatusAtom,
   switchTableAtom,
 } from "@/state/blackjackAtoms";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
@@ -31,6 +32,7 @@ export default function TableMenu() {
   const setAccountDialogOpen = useSetAtom(accountDialogAtom);
   const hasAccount = useAtomValue(accountAtom) !== null;
   const table = useAtomValue(currentTableAtom);
+  const isMissing = useAtomValue(stoppedStatusAtom) === "tableMissing";
   const setTableDialog = useSetAtom(tableDialogAtom);
   const canSwitchTable = useAtomValue(canSwitchTableAtom);
   const isHandInTheWay = useAtomValue(isHandInTheWayAtom);
@@ -78,7 +80,7 @@ export default function TableMenu() {
         </MenuItem>
         <MenuItem onSelect={() => pickTab("rules")}>Rules</MenuItem>
         <MenuItem onSelect={() => pickTab("stats")}>Stats</MenuItem>
-        {tableItems(hasAccount, table).map((item) =>
+        {tableItems(hasAccount, table, isMissing).map((item) =>
           item === "main" ? (
             <MenuItem
               key={item}

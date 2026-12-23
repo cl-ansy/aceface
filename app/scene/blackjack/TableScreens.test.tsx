@@ -57,15 +57,26 @@ function placeBet(): void {
 
 describe("the menu's items for tables", () => {
   it("are left out with no account", () => {
-    expect(tableItems(false, CODE)).toEqual([]);
+    expect(tableItems(false, CODE, false)).toEqual([]);
   });
 
   it("make and join tables at main", () => {
-    expect(tableItems(true, MAIN_TABLE)).toEqual(["new", "join"]);
+    expect(tableItems(true, MAIN_TABLE, false)).toEqual(["new", "join"]);
   });
 
   it("invite and lead back to main at a table with a code", () => {
-    expect(tableItems(true, CODE)).toEqual(["new", "join", "invite", "main"]);
+    expect(tableItems(true, CODE, false)).toEqual([
+      "new",
+      "join",
+      "invite",
+      "main",
+    ]);
+  });
+});
+
+describe("the menu's items at a missing table", () => {
+  it("leave out Invite, whose link would be dead", () => {
+    expect(tableItems(true, CODE, true)).toEqual(["new", "join", "main"]);
   });
 });
 
