@@ -7,13 +7,14 @@ import "@fontsource-variable/sofia-sans-semi-condensed";
 import "@/styles/globals.css";
 
 import { createTableConnection } from "@/connection/createTableConnection";
+import { tableAt } from "@/connection/tablePath";
 import {
   bindAccountChanges,
   bindAccountLinks,
   followAccountAtom,
 } from "@/state/accountAtoms";
 import AtomStoreProvider from "@/state/AtomStoreProvider";
-import { bindTableConnection } from "@/state/blackjackAtoms";
+import { bindTableConnection, currentTableAtom } from "@/state/blackjackAtoms";
 import { atomStore } from "@/state/store";
 import Blackjack from "@/scene/blackjack/Blackjack";
 import { bindMotionPreferences } from "@/scene/blackjack/timeline/motionPreferences";
@@ -27,6 +28,7 @@ if (!rootElement) {
   throw new Error(`Missing #${ROOT_ELEMENT_ID} element`);
 }
 
+atomStore.set(currentTableAtom, tableAt(window.location.pathname));
 const timeline = createTimeline({ onWake: () => invalidate() });
 if (new URLSearchParams(window.location.search).has(REPLAY_PARAM)) {
   void import("@/dev/startReplay").then(({ startReplay }) => {

@@ -20,22 +20,24 @@ async function firstMessage(
 
 const onAccount = vi.fn<(account: Account | null) => void>();
 
-function windowAt(origin: string) {
+function windowAt(origin: string, pathname = "/") {
   const { hostname } = new URL(origin);
   return Object.assign(new EventTarget(), {
     document: new FakeDocument(),
-    location: { hostname, origin },
+    location: { hostname, origin, pathname },
   });
 }
 
 describe("createTableConnection", () => {
   beforeEach(() => {
     stubWebSocket();
-    vi.stubGlobal("fetch", () =>
+    vi.stubGlobal("fetch", (path: string) =>
       Promise.resolve(
-        Response.json({
-          user: { id: "ada", email: null },
-        }),
+        Response.json(
+          path.startsWith("/api/tables")
+            ? { code: "ABC234" }
+            : { user: { id: "ada", email: null } },
+        ),
       ),
     );
   });
@@ -56,6 +58,33 @@ describe("createTableConnection", () => {
     await vi.waitFor(() => {
       expect(latestSocket().url).toBe(socketUrl);
     });
+    connection.close();
+  });
+
+  it("plays at the table whose code is in the path", async () => {
+    const connection = createTableConnection(
+      windowAt("https://gambaly.com", "/t/abc234"),
+      onAccount,
+    );
+
+    await vi.waitFor(() => {
+      expect(latestSocket().url).toBe("wss://gambaly.com/table/ABC234/socket");
+    });
+    connection.close();
+  });
+
+  it("asks the server nothing about main", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const connection = createTableConnection(
+      windowAt("https://gambaly.com"),
+      onAccount,
+    );
+
+    await vi.waitFor(() => {
+      expect(latestSocket().url).toContain("/table/main/socket");
+    });
+
+    expect(fetchSpy.mock.calls.map(([path]) => path)).toEqual(["/api/me"]);
     connection.close();
   });
 

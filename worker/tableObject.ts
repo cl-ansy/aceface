@@ -52,26 +52,45 @@ type AttachedSocket = SocketAttachment & { readonly socket: WebSocket };
 
 /** One table: its sockets, and the game played over them. */
 export class TableObject extends DurableObject<Env> {
-  readonly #table: HostedTable;
+  readonly #name: string;
+  /** Null once the table is deleted, until something calls again. */
+  #table: HostedTable | null = null;
   /** By user id, oldest window first. In memory, so waking from hibernation starts each player's count again. */
   readonly #rateWindows = new Map<string, RateWindow>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    const name = storedName(ctx.storage.sql) ?? ctx.id.name ?? null;
-    const config = name === null ? null : findTable(name);
-    if (name === null || config === null) {
-      throw new Error(`No table is named ${name}`);
+    const name = storedName(ctx.storage.sql) ?? ctx.id.name;
+    if (name === undefined) {
+      throw new Error("A table's object needs a name");
     }
-    this.#table = openHostedTable(
+    this.#name = name;
+    this.#hosted();
+    // Answered without waking the object.
+    ctx.setWebSocketAutoResponse(
+      new WebSocketRequestResponsePair("ping", "pong"),
+    );
+  }
+
+  /** The table, started again if it was deleted while this instance lived. */
+  #hosted(): HostedTable {
+    if (this.#table !== null) {
+      return this.#table;
+    }
+    const config = findTable(this.#name);
+    if (config === null) {
+      throw new Error(`No table is named ${this.#name}`);
+    }
+    const table = openHostedTable(
       {
-        name,
-        storage: ctx.storage,
-        db: env.DB,
+        name: this.#name,
+        storage: this.ctx.storage,
+        db: this.env.DB,
         broadcast: (messageFor) => {
           this.#broadcast(messageFor);
         },
         isConnected: (userId) => this.#openSocketsOf(userId).length > 0,
+        hasSockets: () => this.ctx.getWebSockets().some(isOpen),
         send: (userId, message) => {
           for (const socket of this.#openSocketsOf(userId)) {
             socket.send(message);
@@ -80,14 +99,16 @@ export class TableObject extends DurableObject<Env> {
         markMoved: (userIds, seq) => {
           this.#markMoved(userIds, seq);
         },
+        deleteStorage: () => {
+          this.#table = null;
+          return this.ctx.storage.deleteAll();
+        },
       },
       config,
     );
-    void ctx.blockConcurrencyWhile(() => this.#table.restoreAlarm());
-    // Answered without waking the object.
-    ctx.setWebSocketAutoResponse(
-      new WebSocketRequestResponsePair("ping", "pong"),
-    );
+    this.#table = table;
+    void this.ctx.blockConcurrencyWhile(() => table.restoreAlarm());
+    return table;
   }
 
   fetch(request: Request): Response {
@@ -118,9 +139,10 @@ export class TableObject extends DurableObject<Env> {
       closeSocket(server, TABLE_FULL, "Table full");
     } else {
       closeOldest(own.filter(({ socket }) => isOpen(socket)));
-      server.send(this.#table.snapshot(userId));
-      void this.#table.reportWallet(userId);
+      server.send(this.#hosted().snapshot(userId));
+      void this.#hosted().reportWallet(userId);
     }
+    this.#hosted().socketsChanged();
     return new Response(null, {
       status: SWITCHING_PROTOCOLS,
       webSocket: client,
@@ -144,7 +166,7 @@ export class TableObject extends DurableObject<Env> {
       closeSocket(socket, POLICY_VIOLATION, "Too many messages");
       return;
     }
-    await this.#table.receive(
+    await this.#hosted().receive(
       {
         userId,
         reply: (text) => {
@@ -166,16 +188,17 @@ export class TableObject extends DurableObject<Env> {
     } else {
       socket.close(code, reason);
     }
+    this.#hosted().socketsChanged();
   }
 
   /** Lends to a player at their seat, for the wallet's marker route. */
   takeMarker(sitting: LedgerSitting, key: string): Promise<SeatMarkerResult> {
-    return this.#table.takeMarker(sitting, key);
+    return this.#hosted().takeMarker(sitting, key);
   }
 
   /** Tells the player's sockets what's in their wallet, after a wallet route changed it. */
   reportWallet(userId: string): Promise<void> {
-    return this.#table.reportWallet(userId);
+    return this.#hosted().reportWallet(userId);
   }
 
   /** Closes a player's sockets, which were let in on a session that may be gone. A page that still has one connects again. */
@@ -186,7 +209,7 @@ export class TableObject extends DurableObject<Env> {
   }
 
   alarm(): void {
-    this.#table.alarm();
+    this.#hosted().alarm();
   }
 
   #broadcast(messageFor: (userId: string) => string): void {
@@ -224,12 +247,12 @@ export class TableObject extends DurableObject<Env> {
   #isFullFor(userId: string, open: ReadonlyArray<AttachedSocket>): boolean {
     const viewers = new Set<string>();
     for (const socket of open) {
-      if (!this.#table.isPlaying(socket.userId)) {
+      if (!this.#hosted().isPlaying(socket.userId)) {
         viewers.add(socket.userId);
       }
     }
     return (
-      !this.#table.isPlaying(userId) &&
+      !this.#hosted().isPlaying(userId) &&
       !viewers.has(userId) &&
       viewers.size >= MAX_VIEWERS
     );

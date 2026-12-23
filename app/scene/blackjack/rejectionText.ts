@@ -35,7 +35,7 @@ export function rejectionText({ reason, sent }: Rejection): string {
     case "tableBusy":
       return "The table’s busy. Try again.";
     case "handUnsettled":
-      return "Your last hand isn’t over yet.";
+      return "Your credits are still at a table.";
     case "noAnswer":
       return "No answer. Try again.";
     case "tooLate":

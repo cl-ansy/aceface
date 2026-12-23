@@ -14,6 +14,7 @@ import {
   debtCentsAtom,
   debtDialogAtom,
   isWalletKnownAtom,
+  moneyElsewhereAtom,
   repayableCentsAtom,
   youAtom,
 } from "@/state/blackjackAtoms";
@@ -27,13 +28,18 @@ export function debtText({
   repayableCents,
   isSeated,
   isWalletKnown,
+  isMoneyElsewhere,
 }: {
   repayableCents: number;
   isSeated: boolean;
   isWalletKnown: boolean;
+  isMoneyElsewhere: boolean;
 }): string | null {
   if (isSeated) {
     return "Leave your seat to pay it back.";
+  }
+  if (isMoneyElsewhere) {
+    return "Your credits are at another table. Leave it to pay this back.";
   }
   if (!isWalletKnown) {
     return "Your credits are on their way back from the table.";
@@ -49,9 +55,15 @@ export function DebtDialog() {
   const repayableCents = useAtomValue(repayableCentsAtom);
   const isSeated = useAtomValue(youAtom) !== null;
   const isWalletKnown = useAtomValue(isWalletKnownAtom);
+  const isMoneyElsewhere = useAtomValue(moneyElsewhereAtom) !== null;
   const [isOpen, setOpen] = useAtom(debtDialogAtom);
   const debtRef = useRef<HTMLButtonElement>(null);
-  const text = debtText({ repayableCents, isSeated, isWalletKnown });
+  const text = debtText({
+    repayableCents,
+    isSeated,
+    isWalletKnown,
+    isMoneyElsewhere,
+  });
   return (
     <>
       {debtCents > 0 && (

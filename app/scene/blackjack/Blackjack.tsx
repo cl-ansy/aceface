@@ -11,6 +11,7 @@ import { ConnectingNotice } from "@/scene/blackjack/ConnectingNotice";
 import { seatHomeAzimuth } from "@/scene/blackjack/layout";
 import RulesDialog from "@/scene/blackjack/RulesDialog";
 import TableCorner from "@/scene/blackjack/TableCorner";
+import { TableDialog } from "@/scene/blackjack/TableDialog";
 import Wordmark from "@/scene/blackjack/Wordmark";
 import { ui } from "@/scene/ui";
 import { yourSeatAtom } from "@/state/blackjackAtoms";
@@ -40,6 +41,7 @@ export default function Blackjack() {
         <ConnectingNotice />
         <RulesDialog />
         <AccountDialog />
+        <TableDialog />
       </div>
       <CanvasErrorBoundary>
         <Canvas>

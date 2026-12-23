@@ -8,8 +8,9 @@ import {
   UNAUTHORIZED,
   UPGRADE_REQUIRED,
 } from "./status.ts";
+import { visitTable } from "./tableCodes.ts";
 import { USER_ID_HEADER } from "./tableObject.ts";
-import { findTable } from "./tables.ts";
+import { MAIN_TABLE, tableName } from "./tables.ts";
 
 const TABLE_SOCKET = new URLPattern({ pathname: "/table/:name/socket" });
 
@@ -26,8 +27,10 @@ export async function handleTable(
 }
 
 async function openSocket(request: Request, env: Env): Promise<Response> {
-  const name = TABLE_SOCKET.exec(request.url)?.pathname.groups.name;
-  if (name === undefined || findTable(name) === null) {
+  const name = tableName(
+    TABLE_SOCKET.exec(request.url)?.pathname.groups.name ?? "",
+  );
+  if (name === null) {
     return new Response(null, { status: NOT_FOUND });
   }
   if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
@@ -49,6 +52,12 @@ async function openSocket(request: Request, env: Env): Promise<Response> {
   });
   if (session === null) {
     return new Response(null, { status: UNAUTHORIZED });
+  }
+  if (
+    name !== MAIN_TABLE &&
+    !(await visitTable(env.DB, name, session.user.id, new Date()))
+  ) {
+    return new Response(null, { status: NOT_FOUND });
   }
   // None of the client's own headers go on, so it can't name a user.
   const table = exports.TableObject.getByName(name);

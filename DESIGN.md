@@ -352,26 +352,30 @@ Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. 
 
 ### What goes in it
 
-| When                                             | Left half                                    | Right half                      |
-| ------------------------------------------------ | -------------------------------------------- | ------------------------------- |
-| Betting                                          | The chips                                    | Bet                             |
-| Your bet is placed                               | Withdraw, a `key-side`                       | YOUR BET and the amount, flat   |
-| Insurance or even money                          | Take, a `key-main`                           | Decline, a `key-side`           |
-| Out of chips                                     | "Take a marker for a loan of 1,000 credits." | Take a marker                   |
-| The table is full, or the connection has stopped | Why, in a sentence                           | One `key-main` that tries again |
-| No seat                                          | How to take one, across both halves          |                                 |
+| When                              | Left half                                    | Right half                      |
+| --------------------------------- | -------------------------------------------- | ------------------------------- |
+| Betting                           | The chips                                    | Bet                             |
+| Your bet is placed                | Withdraw, a `key-side`                       | YOUR BET and the amount, flat   |
+| Insurance or even money           | Take, a `key-main`                           | Decline, a `key-side`           |
+| Out of chips                      | "Take a marker for a loan of 1,000 credits." | Take a marker                   |
+| The connection has stopped        | Why, in a sentence                           | One `key-main` that tries again |
+| No table has the link's code      | Why, in a sentence                           | Main table                      |
+| Every seat is taken               | Why, in a sentence                           | New table                       |
+| Your credits are at another table | Which one, in a sentence                     | Go there                        |
+| No seat                           | How to take one, across both halves          |                                 |
 
 - **Placed bet.** Withdraw is never where Bet was, or a double tap on Bet would take the bet back.
 - **Chips.** Five 60px chips stand between two chevrons, 8px apart. A chevron is drawn 30px wide, and its tap area runs 7px past each side into the gaps, which makes 44px.
 - **Chips under 856px.** Every value is in one row of 50px chips that swipes, with no chevrons and part of the next chip showing. Bet is 116px wide beside it.
 - **Sit out.** It's a 134px side key at the left, right of what the round is waiting for and away from Clear and Leave. Above the bar it's at the right end of the row.
 - **Bankruptcy.** It's offered only without a seat. It's a `key-side` in the first side place, and in the bar's left half under 856px. Play as a guest goes in the same places when you're signed out, with Sign in as the `key-main`.
+- **Other tables.** Join by code goes there too when every seat is taken. When the table has all its viewers, New table and Join by code are both side keys and Try again is the `key-main`, under them on a phone.
 - **Offers and notices under 856px.** The bar grows: the state, then the sentence, then the keys under them. A lost seat says why there, with how to take a new one under it in `text-muted`. On a wider window that sentence goes where "how to take one" does.
 
 ### The rest of the screen
 
 - The wordmark is at the top left. Your credits, any debt and the menu are in the top right corner, 48px high and flush with both edges. The menu and the strategy chart hang from it.
-- Account is in the menu, with Basic strategy, Rules, Stats and About.
+- Account is in the menu, with Basic strategy, Rules, Stats and About. New table and Join with a code are too, and at a table with a code so are Invite and Main table. Main table is off during a hand and says why under its name.
 - The save prompt hangs from the corner too, 360px wide, or across the full width under 856px. The chart goes below it when both are open.
 - Connecting, loading and a table that failed to load are flat bands across the screen.
 - Reconnecting is a 36px plate that hangs from the corner, in `error`. The keys go to their waiting state and stay where they are.

@@ -12,18 +12,18 @@ import type { BankruptcyOffer } from "@/state/blackjackAtoms";
 export function MarkerOffer({
   disabled,
   bankruptcy,
-  sideAction,
+  sideActions,
   onTake,
 }: {
   disabled: boolean;
   bankruptcy: BankruptcyOffer;
   /** Bankruptcy, on a phone while it's offered. */
-  sideAction: SideAction | null;
+  sideActions: ReadonlyArray<SideAction>;
   onTake: () => void;
 }) {
   return (
     <NoticeRow
-      sideAction={sideAction}
+      sideActions={sideActions}
       text={
         <p>
           Take a marker for a loan of {formatCredits(MARKER_CENTS)}.

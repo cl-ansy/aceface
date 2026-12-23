@@ -1,12 +1,22 @@
 import { blackjack, createTableRules } from "@aceface/engine/blackjack";
 
-const TABLES = new Map([
-  ["main", { game: blackjack, rules: createTableRules() }],
-]);
+import { parseCode } from "./tableCodes.ts";
 
-export const TABLE_NAMES: ReadonlyArray<string> = [...TABLES.keys()];
+export const MAIN_TABLE = "main";
 
-/** The one place that says which tables exist and what each one plays. */
+/** The table's one name, since a code can come in either case, or null for a name no table can have. */
+export function tableName(text: string): string | null {
+  return text === MAIN_TABLE ? text : parseCode(text);
+}
+
+/** The one place that says what each table plays. Whether a code's table exists is D1's to say. */
 export function findTable(name: string) {
-  return TABLES.get(name) ?? null;
+  if (tableName(name) !== name) {
+    return null;
+  }
+  return {
+    game: blackjack,
+    rules: createTableRules(),
+    isPermanent: name === MAIN_TABLE,
+  };
 }

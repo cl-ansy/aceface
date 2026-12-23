@@ -1,6 +1,7 @@
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
+import { MAIN_TABLE, tablePath } from "@/connection/tablePath";
 import { focusBar } from "@/scene/blackjack/barFocus";
 import { NoticeRow } from "@/scene/blackjack/NoticeRow";
 import type { SideAction } from "@/scene/blackjack/SeatStrip";
@@ -19,6 +20,11 @@ export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
     title: "The table is full",
     reason: "Try again in a few minutes.",
     button: "Try again",
+  },
+  tableMissing: {
+    title: "There’s no table here",
+    reason: "The code may be wrong, or the table closed after everyone left.",
+    button: "Main table",
   },
   openedElsewhere: {
     title: "You’re playing in another tab",
@@ -40,11 +46,11 @@ export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
 /** In place of the seat's controls: why you're not at the table, and what to do about it. */
 export function StoppedNotice({
   stopped,
-  sideAction,
+  sideActions,
 }: {
   stopped: StoppedStatus;
-  /** Playing as a guest, on a phone while you're signed out. */
-  sideAction: SideAction | null;
+  /** On a phone: playing as a guest while you're signed out, or other tables while this one is full. */
+  sideActions: ReadonlyArray<SideAction>;
 }) {
   const isTrying = useAtomValue(connectionStatusAtom) !== stopped;
   const reconnect = useSetAtom(reconnectAtom);
@@ -52,7 +58,7 @@ export function StoppedNotice({
   const { reason, button } = STOPPED_TEXT[stopped];
   return (
     <NoticeRow
-      sideAction={sideAction}
+      sideActions={sideActions}
       text={<p role="alert">{isTrying ? "Trying again…" : reason}</p>}
     >
       <Button
@@ -60,6 +66,10 @@ export function StoppedNotice({
         onClick={() => {
           if (stopped === "signedOut") {
             setAccountDialogOpen(true);
+            return;
+          }
+          if (stopped === "tableMissing") {
+            location.assign(tablePath(MAIN_TABLE));
             return;
           }
           reconnect();

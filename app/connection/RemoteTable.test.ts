@@ -38,6 +38,7 @@ import {
   stubWebSocket,
 } from "@/connection/testing/fakeSocket";
 import type { SignInResult } from "@/session/guestSession";
+import type { TableLookup } from "@/session/tableRequests";
 
 const SOCKET_URL = "wss://gambaly.com/table/main/socket";
 const TABLE_FULL = 4001;
@@ -55,6 +56,7 @@ const EMPTY_WALLET: Wallet = {
   balanceCents: 0,
   debtCents: 0,
   isBankruptToday: false,
+  tableId: null,
 };
 
 let document: FakeDocument;
@@ -84,9 +86,13 @@ async function settle(): Promise<void> {
   await vi.advanceTimersByTimeAsync(0);
 }
 
-async function connect(random = () => LONGEST_WAIT) {
+async function connect(
+  random = () => LONGEST_WAIT,
+  lookUp: (() => Promise<TableLookup>) | null = null,
+) {
   const connection = createRemoteTable({
     socketUrl: SOCKET_URL,
+    lookUp,
     session: { signIn },
     win,
     random,
@@ -206,6 +212,86 @@ describe("connecting", () => {
     bringUp(latestSocket());
 
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+function lookUpWith(answer: TableLookup) {
+  return vi.fn(() => Promise.resolve(answer));
+}
+
+describe("a table with a code", () => {
+  const FOUND: TableLookup = { kind: "found", code: "ABC234" };
+  const MISSING: TableLookup = { kind: "missing" };
+  const FAILED: TableLookup = { kind: "failed", reason: "noAnswer" };
+
+  it("opens no socket until the table is found", async () => {
+    const { promise, resolve } = Promise.withResolvers<TableLookup>();
+    await connect(undefined, () => promise);
+    const openedBefore = FakeSocket.opened.length;
+
+    resolve(FOUND);
+    await settle();
+
+    expect([openedBefore, FakeSocket.opened.length]).toEqual([0, 1]);
+  });
+
+  it("isn't asked about until the player is signed in", async () => {
+    signIn.mockResolvedValue("unreachable");
+    const lookUp = lookUpWith(FOUND);
+
+    await connect(undefined, lookUp);
+
+    expect(lookUp).not.toHaveBeenCalled();
+  });
+
+  it("is asked about again before the next socket", async () => {
+    const lookUp = lookUpWith(FOUND);
+    await connect(undefined, lookUp);
+    bringUp(latestSocket());
+
+    await waitsUntilAttempts(1);
+
+    expect(lookUp).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops when it's missing", async () => {
+    const { statuses } = await connect(undefined, lookUpWith(MISSING));
+
+    await vi.advanceTimersByTimeAsync(10 * MAX_RETRY_MS);
+
+    expect(statuses).toEqual(["connecting", "tableMissing"]);
+  });
+
+  it("opens no socket when it's missing", async () => {
+    await connect(undefined, lookUpWith(MISSING));
+
+    expect(FakeSocket.opened).toEqual([]);
+  });
+
+  it("is only a lost connection when the question fails", async () => {
+    const { statuses } = await connect(undefined, lookUpWith(FAILED));
+
+    expect(statuses).toEqual(["connecting", "reconnecting"]);
+  });
+
+  it("is asked about again after a question that failed", async () => {
+    const lookUp = lookUpWith(FOUND).mockResolvedValueOnce(FAILED);
+    await connect(undefined, lookUp);
+
+    await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
+
+    expect(FakeSocket.opened).toHaveLength(1);
+  });
+
+  it("opens no socket when it's found after a close", async () => {
+    const { promise, resolve } = Promise.withResolvers<TableLookup>();
+    const { connection } = await connect(undefined, () => promise);
+    connection.close();
+
+    resolve(FOUND);
+    await settle();
+
+    expect(FakeSocket.opened).toEqual([]);
   });
 });
 

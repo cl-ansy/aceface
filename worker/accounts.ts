@@ -4,12 +4,12 @@ import {
   APIError,
   createAuthEndpoint,
   getAuthoritativeSessionFromCtx,
-  getIP,
 } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { generateRandomString } from "better-auth/crypto";
 import { z } from "zod";
 
+import { ipFrom } from "./clientIp.ts";
 import { sendEmail } from "./email.ts";
 import type { EmailContent } from "./email.ts";
 import { reserveEmail } from "./emailLimits.ts";
@@ -42,7 +42,6 @@ const LINK_SECONDS = 60 * 60;
 const LINK_TOKEN_LENGTH = 32;
 /** The longest address SMTP can carry. */
 const MAX_EMAIL_LENGTH = 254;
-const UNKNOWN_IP = "unknown";
 const LOCAL_HOSTNAMES: ReadonlySet<string> = new Set([
   "localhost",
   "127.0.0.1",
@@ -213,7 +212,7 @@ export function passwordAccounts(env: Env, origin: string) {
           if (!isDone) {
             throw invalidToken();
           }
-          tellTables((table) => table.recheckSessions(userId));
+          tellTables(env.DB, userId, (table) => table.recheckSessions(userId));
           const saved = { email, emailVerified: true, isAnonymous: false };
           await setSessionCookie(ctx, { session, user: { ...user, ...saved } });
           return ctx.json({ status: true });
@@ -285,7 +284,9 @@ export function passwordAccounts(env: Env, origin: string) {
             await internalAdapter.deleteSession(session.token);
             throw wrongPassword();
           }
-          tellTables((table) => table.recheckSessions(user.id));
+          tellTables(env.DB, user.id, (table) =>
+            table.recheckSessions(user.id),
+          );
           await setSessionCookie(ctx, { session, user });
           return ctx.json({ status: true });
         },
@@ -528,7 +529,7 @@ async function refuseTakenEmail<Result>(
 }
 
 function clientIp(ctx: EndpointContext): string {
-  return getIP(ctx.headers ?? new Headers(), ctx.context.options) ?? UNKNOWN_IP;
+  return ipFrom(ctx.headers ?? new Headers());
 }
 
 function parseBody<Body>(schema: z.ZodType<Body>, value: unknown): Body {

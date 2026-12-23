@@ -10,6 +10,7 @@ import {
   MAX_GUESSES_PER_EMAIL_AND_IP,
   reserveGuess,
 } from "./passwordGuesses.ts";
+import { createTable } from "./tableCodes.ts";
 import {
   cookiesFrom,
   ORIGIN,
@@ -228,8 +229,8 @@ function refuseNextEmail() {
   return vi.spyOn(console, "error").mockReturnValue();
 }
 
-async function openSocket(cookie: string) {
-  const socket = acceptSocket(await requestSocket({ cookie }));
+async function openSocket(cookie: string, table = "main") {
+  const socket = acceptSocket(await requestSocket({ cookie }, table));
   await socket.next();
   return socket;
 }
@@ -916,6 +917,25 @@ describe("changing a password", () => {
 
     expect(await answer(response)).toEqual(refusal(403, "NOT_SAVED"));
   });
+});
+
+test("a new password closes the player's sockets at every table they've been to", async () => {
+  const { user, cookie } = await newAccount("tables@example.com");
+  const codes = [
+    await createTable(env.DB, user.id, "192.0.2.1", new Date()),
+    await createTable(env.DB, user.id, "192.0.2.1", new Date()),
+  ];
+  const sockets = await Promise.all(
+    codes.map((code) => openSocket(cookie, code ?? "")),
+  );
+
+  await changePassword(cookie);
+
+  const closed = await Promise.all(sockets.map((socket) => socket.closed));
+  expect(closed).toEqual([
+    { code: POLICY_VIOLATION },
+    { code: POLICY_VIOLATION },
+  ]);
 });
 
 test("a socket that opens as a reset ends its session is closed", async () => {

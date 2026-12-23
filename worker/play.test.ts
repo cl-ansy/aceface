@@ -32,9 +32,15 @@ import { TableObject } from "./tableObject.ts";
 import type { PendingSit } from "./tableStorage.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "./testing/guest.ts";
 import type { Guest } from "./testing/guest.ts";
-import { changeBalance } from "./testing/ledger.ts";
+import { acceptAll, changeBalance, refuseLedger } from "./testing/ledger.ts";
 import { watchRoundTrips } from "./testing/roundTrips.ts";
-import { joinTable, mainTable, restack, stackTable } from "./testing/seats.ts";
+import {
+  crashWithPendingSit,
+  joinTable,
+  mainTable,
+  restack,
+  stackTable,
+} from "./testing/seats.ts";
 import type { TablePlayer } from "./testing/seats.ts";
 
 const BET_CENTS = 1000;
@@ -123,17 +129,6 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
-
-/** Has D1 refuse some of what goes into the ledger, until `acceptAll`. */
-async function refuseLedger(condition: string): Promise<void> {
-  await env.DB.exec(
-    `CREATE TRIGGER refused BEFORE INSERT ON ledger WHEN ${condition} BEGIN SELECT RAISE(ABORT, 'D1 refused it'); END`,
-  );
-}
-
-async function acceptAll(): Promise<void> {
-  await env.DB.exec("DROP TRIGGER IF EXISTS refused");
-}
 
 async function join(cookie: string): Promise<TablePlayer> {
   const player = await joinTable(cookie);
@@ -274,20 +269,6 @@ async function outboxSent(): Promise<void> {
 async function leave(player: TablePlayer, seat: SeatNumber): Promise<void> {
   player.act(seat, { type: "leave" });
   await player.until("seatLeft");
-}
-
-/** Leaves the table as a crash would, with a sit begun and its alarm set. */
-async function crashWithPendingSit(guest: Guest): Promise<string> {
-  const ref = crypto.randomUUID();
-  await runInDurableObject(mainTable(), async (_, { storage }) => {
-    storage.sql.exec(
-      "UPDATE table_record SET pending_sit = ?",
-      JSON.stringify({ ref, seat: 3, userId: guest.id }),
-    );
-    await storage.setAlarm(Date.now() + RETRY_MS);
-  });
-  await evictDurableObject(mainTable());
-  return ref;
 }
 
 /** A guest who sat with one minimum bet and lost it. */
@@ -462,7 +443,7 @@ describe("a sit that doesn't finish", () => {
   test("leaves the wallet alone when it stopped before the buy-in", async () => {
     const guest = await createGuest();
     await wallet(guest);
-    await crashWithPendingSit(guest);
+    await crashWithPendingSit(guest.id);
 
     await runAlarm();
     await sitSettled();
@@ -474,7 +455,7 @@ describe("a sit that doesn't finish", () => {
   test("keeps out a buy-in that arrives after the refund", async () => {
     const guest = await createGuest();
     await wallet(guest);
-    const ref = await crashWithPendingSit(guest);
+    const ref = await crashWithPendingSit(guest.id);
     await runAlarm();
     await sitSettled();
 
@@ -486,7 +467,7 @@ describe("a sit that doesn't finish", () => {
   test("gives the wallet back when it stopped after the buy-in", async () => {
     const guest = await createGuest();
     await wallet(guest);
-    const ref = await crashWithPendingSit(guest);
+    const ref = await crashWithPendingSit(guest.id);
     await buyIn(env.DB, { userId: guest.id, tableId: "main", ref });
 
     await runAlarm();
@@ -554,7 +535,7 @@ describe("a sit that doesn't finish", () => {
     const log = vi.spyOn(console, "error").mockReturnValue();
     const guest = await createGuest();
     await wallet(guest);
-    await crashWithPendingSit(guest);
+    await crashWithPendingSit(guest.id);
     await refuseLedger("NEW.kind = 'refund'");
     const waits: Array<number> = [];
 

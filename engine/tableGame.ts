@@ -100,13 +100,13 @@ export type HostCloseCodes = {
   readonly socketReplaced: 4002;
 };
 
-/** What a player has away from every table, and what they owe in markers. */
+/** What a player has away from every table, which table has the rest, and what they owe in markers. */
 export type PlayerWallet = {
   readonly balanceCents: number;
   readonly debtCents: number;
   /** Bankruptcy works once per UTC day. */
   readonly isBankruptToday: boolean;
-  /** The table that has the player's money, in a seat or a hand they left, or null when none does. */
+  /** The table that has the player's money, or null when none does. A seat they're in comes before a hand they left. */
   readonly tableId: string | null;
 };
 

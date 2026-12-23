@@ -20,13 +20,15 @@ curl -c jar -X POST localhost:5173/api/auth/sign-in/anonymous -H 'Origin: http:/
 curl -b jar localhost:5173/api/me
 ```
 
-| Route                           | What it does                                                                                                                                                           |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/me`                   | The player and their wallet, opened with the starting grant the first time. `isBankruptToday` says whether they have to wait for the next UTC day to go bankrupt again |
-| `POST /api/wallet/markers`      | Lends a marker while the player is broke, to their seat if they have one                                                                                               |
-| `POST /api/wallet/repayments`   | Pays `{"amountCents": n}` of the debt from the balance                                                                                                                 |
-| `POST /api/wallet/bankruptcies` | While the player is broke and in debt, once a UTC day, clears the debt and gives the starting grant again. `applied` says whether this request did                     |
-| `POST /api/canvas-failures`     | Logs that a page couldn't draw the table, as `canvasFailed` in Workers Logs, with the browser and its reason. Needs no session                                         |
+| Route                           | What it does                                                                                                                                                                                                                             |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/me`                   | The player and their wallet, opened with the starting grant the first time. `isBankruptToday` says whether they have to wait for the next UTC day to go bankrupt again. `tableId` is the table that has the rest of their money, or null |
+| `POST /api/wallet/markers`      | Lends a marker while the player is broke, to their seat if they have one                                                                                                                                                                 |
+| `POST /api/wallet/repayments`   | Pays `{"amountCents": n}` of the debt from the balance                                                                                                                                                                                   |
+| `POST /api/wallet/bankruptcies` | While the player is broke and in debt, once a UTC day, clears the debt and gives the starting grant again. `applied` says whether this request did                                                                                       |
+| `POST /api/tables`              | Makes a table and answers 201 with its `{"code": "..."}`. 429 `{"error": "tooManyTables"}` past 10 in a day by one player or 20 from one IP                                                                                              |
+| `GET /api/tables?code=`         | Answers `{"code": "..."}` when the table exists, with the code as it's stored whatever case it came in, and 404 `{"error": "tableNotFound"}` when it doesn't                                                                             |
+| `POST /api/canvas-failures`     | Logs that a page couldn't draw the table, as `canvasFailed` in Workers Logs, with the browser and its reason. Needs no session                                                                                                           |
 
 The POST routes need an `Origin` header that matches the request's own origin, which a browser sends by itself:
 
@@ -35,6 +37,8 @@ curl -b jar -X POST localhost:5173/api/wallet/bankruptcies -H 'Origin: http://lo
 ```
 
 Markers and repayments also need an `Idempotency-Key` header, a UUID made once per tap and sent again on a retry. A wallet route answers `{"applied": true, "wallet": {...}}`. `applied` is false when nothing moved because an earlier request already did it: a retry of the same key, or another bankruptcy that day from a player with no debt. Bankruptcy has no key of its own, so those two look alike, and `applied` says only that this request changed nothing. A refusal is a 409 with `{"error": "<reason>"}`: `noDebt` for a first bankruptcy with nothing to clear, and `alreadyBankruptToday` for another one that day with a new debt.
+
+A table's socket is `/table/<name>/socket`, where the name is `main` or a code in either case. A code is a 404 until someone makes it, and again once its table has been empty for a day.
 
 ### Accounts
 

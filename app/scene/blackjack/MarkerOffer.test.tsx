@@ -13,13 +13,13 @@ const BANKRUPTCY: SideAction = {
 
 function offer(
   bankruptcy: BankruptcyOffer,
-  { disabled = false, sideAction = null as SideAction | null } = {},
+  { disabled = false, sideActions = [] as ReadonlyArray<SideAction> } = {},
 ): string {
   return renderToStaticMarkup(
     <MarkerOffer
       disabled={disabled}
       bankruptcy={bankruptcy}
-      sideAction={sideAction}
+      sideActions={sideActions}
       onTake={() => undefined}
     />,
   );
@@ -48,7 +48,7 @@ describe("MarkerOffer", () => {
   });
 
   it("puts bankruptcy before the marker on a phone", () => {
-    expect(offer("open", { sideAction: BANKRUPTCY })).toMatch(
+    expect(offer("open", { sideActions: [BANKRUPTCY] })).toMatch(
       /Bankruptcy<\/button>.*Take a marker/s,
     );
   });

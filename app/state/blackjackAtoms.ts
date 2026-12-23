@@ -36,6 +36,7 @@ import type {
   TableConnection,
   Wallet,
 } from "@/connection/TableConnection";
+import { MAIN_TABLE, tablePath } from "@/connection/tablePath";
 import { announcement } from "@/scene/blackjack/announce";
 import { openCountdown } from "@/scene/blackjack/countdown";
 import type { Countdown } from "@/scene/blackjack/countdown";
@@ -46,6 +47,9 @@ import { createRepeatTracker } from "@/state/repeats";
 import { createSeatHistory, heldSeat } from "@/state/seatHistory";
 import { isAnswered, lastAwaitedSeq } from "@/state/yourEvents";
 import type { SentMessage } from "@/state/yourEvents";
+
+/** The table this page is for: `main` or a code. */
+export const currentTableAtom = atom(MAIN_TABLE);
 
 /** The latest view the table sent. */
 export const tableViewAtom = atom<TableView | null>(null);
@@ -85,12 +89,17 @@ export const connectionStatusAtom = atom<ConnectionStatus>("connecting");
 /** The statuses that stay until you ask to reconnect. */
 export type StoppedStatus = Extract<
   ConnectionStatus,
-  "tableFull" | "openedElsewhere" | "signInFailed" | "signedOut"
+  | "tableFull"
+  | "tableMissing"
+  | "openedElsewhere"
+  | "signInFailed"
+  | "signedOut"
 >;
 
 function isStopped(status: ConnectionStatus): status is StoppedStatus {
   return (
     status === "tableFull" ||
+    status === "tableMissing" ||
     status === "openedElsewhere" ||
     status === "signInFailed" ||
     status === "signedOut"
@@ -123,17 +132,21 @@ const askedMarkerAtom = atom<symbol | null>(null);
 /** How long to wait for an answer before you can try again. */
 export const ANSWER_TIMEOUT_MS = 10_000;
 
+/** Whether everything you've sent has been answered. */
+const isAnsweredAtom = atom(
+  (get) =>
+    get(sentMessageAtom) === null &&
+    !get(isWalletBusyAtom) &&
+    get(askedMarkerAtom) === null,
+);
+
 /**
  * Whether the table would hear you: the link is up, and the last thing you
  * sent has been answered, so a second click can't act on what the first led
  * to, or sit you down while your wallet is changing.
  */
 export const canSendAtom = atom(
-  (get) =>
-    get(connectionStatusAtom) === "online" &&
-    get(sentMessageAtom) === null &&
-    !get(isWalletBusyAtom) &&
-    get(askedMarkerAtom) === null,
+  (get) => get(connectionStatusAtom) === "online" && get(isAnsweredAtom),
 );
 
 /**
@@ -272,6 +285,17 @@ const isWalletHeldAtom = atom(false);
 export const isWalletKnownAtom = atom(
   (get) => get(walletAtom) !== null && !get(isWalletHeldAtom),
 );
+
+/**
+ * The other table that has your money, or null. No table seats you, lends to
+ * you or lets you pay back until you've left that one.
+ */
+export const moneyElsewhereAtom = atom((get) => {
+  const tableId = get(walletAtom)?.tableId ?? null;
+  return get(youAtom) === null && tableId !== get(currentTableAtom)
+    ? tableId
+    : null;
+});
 
 /**
  * The seat you held in the round that's last landed, so the hands lying there
@@ -501,6 +525,73 @@ function isSameCountdown(
   );
 }
 
+/** The table you're on your way to while this one gives your money back, or that you couldn't leave for. */
+export const tableSwitchAtom = atom<{
+  readonly table: string;
+  readonly status: "leaving" | "failed";
+} | null>(null);
+
+/**
+ * Whether a hand keeps you from another table. A page that has stopped can't
+ * play one, and its last view can say it has a bet out for good.
+ */
+export const isHandInTheWayAtom = atom(
+  (get) => get(stoppedStatusAtom) === null && get(hasBetOutAtom),
+);
+
+/**
+ * How long your money has to come back once your seat is left. It covers the
+ * scene catching up too: your leave can start a full table's round that the
+ * dealer's blackjack ends, and all of that lands before your wallet shows.
+ */
+export const SWITCH_TIMEOUT_MS = 20_000;
+
+/** Whether a switch waits only for your money. A hand you left takes as long as its round. */
+const isAwaitingMoneyAtom = atom(
+  (get) =>
+    get(tableSwitchAtom)?.status === "leaving" &&
+    get(sentMessageAtom) === null &&
+    get(leftSeatAtom) === null,
+);
+
+/** Whether you can go to another table now. */
+export const canSwitchTableAtom = atom((get) => {
+  if (get(stoppedStatusAtom) !== null) {
+    return true;
+  }
+  if (get(tableSwitchAtom)?.status === "leaving") {
+    return false;
+  }
+  if (get(youAtom) !== null) {
+    return get(legalActionsAtom)?.includes("leave") === true;
+  }
+  return get(isWalletHeldAtom) ? get(canSendAtom) : get(isAnsweredAtom);
+});
+
+/**
+ * Goes to another table, once your seat here is left and your money is back in
+ * your wallet, since no table seats you before then. False when you can't.
+ */
+export const switchTableAtom = atom(
+  null,
+  (get, set, table: string): boolean => {
+    if (!get(canSwitchTableAtom)) {
+      return false;
+    }
+    const isStopped = get(stoppedStatusAtom) !== null;
+    const isSeated = get(youAtom) !== null;
+    if (isStopped || (!isSeated && !get(isWalletHeldAtom))) {
+      location.assign(tablePath(table));
+      return true;
+    }
+    set(tableSwitchAtom, { table, status: "leaving" });
+    if (isSeated) {
+      set(sendIntentAtom, { type: "leave" });
+    }
+    return true;
+  },
+);
+
 export function bindTableConnection(
   store: Store,
   connection: TableConnection,
@@ -519,6 +610,19 @@ export function bindTableConnection(
   // The last event the table had sent when the wallet was reported. A payout
   // is in the wallet before its hand has landed.
   let walletSeq = 0;
+  const failSwitch = () => {
+    store.set(
+      tableSwitchAtom,
+      (current) => current && { ...current, status: "failed" },
+    );
+  };
+  let switchTimer: ReturnType<typeof setTimeout> | undefined;
+  const stopTimingSwitch = store.sub(isAwaitingMoneyAtom, () => {
+    clearTimeout(switchTimer);
+    if (store.get(isAwaitingMoneyAtom)) {
+      switchTimer = setTimeout(failSwitch, SWITCH_TIMEOUT_MS);
+    }
+  });
   const showWalletOnceCaughtUp = () => {
     const wallet = store.get(latestWalletAtom);
     const displayedSeq = store.get(displayedViewAtom)?.seq ?? 0;
@@ -529,6 +633,12 @@ export function bindTableConnection(
     ) {
       store.set(walletAtom, wallet);
       store.set(isWalletHeldAtom, false);
+      const target = store.get(tableSwitchAtom);
+      if (target?.status === "leaving" && store.get(youAtom) === null) {
+        // Cleared first, since the browser can bring this page back as it was.
+        store.set(tableSwitchAtom, null);
+        location.assign(tablePath(target.table));
+      }
     }
   };
   const stopDisplaying = timeline.subscribe((view, landed) => {
@@ -613,6 +723,7 @@ export function bindTableConnection(
       repeatTracker.gaveUpOn(sent);
       store.set(sentMessageAtom, null);
       store.set(pendingDecisionAtom, null);
+      failSwitch();
       // With the link down, the corner already says why.
       if (store.get(connectionStatusAtom) === "online") {
         showRejection("noAnswer", sent);
@@ -703,6 +814,7 @@ export function bindTableConnection(
     if (message.kind === "rejected") {
       if (sent?.kind === "act" && sent.action.type === "leave") {
         mayHaveLeft = false;
+        failSwitch();
       }
       showRejection(message.reason, sent);
       return;
@@ -803,6 +915,9 @@ export function bindTableConnection(
   };
   const unsubscribeStatus = connection.subscribeStatus((status) => {
     store.set(connectionStatusAtom, status);
+    if (status !== "online") {
+      failSwitch();
+    }
     if (status === "online") {
       hideLinkNotice();
       store.set(stoppedStatusAtom, null);
@@ -827,6 +942,8 @@ export function bindTableConnection(
     unsubscribeWallet();
     unsubscribeStatus();
     stopWaiting();
+    stopTimingSwitch();
+    clearTimeout(switchTimer);
     clearTimeout(answerTimer);
     clearTimeout(openingTimer);
     stopCounting();
@@ -846,6 +963,7 @@ export function bindTableConnection(
     store.set(bankruptcyStatusAtom, null);
     store.set(repaymentAtom, null);
     store.set(debtDialogAtom, false);
+    store.set(tableSwitchAtom, null);
     store.set(leftSeatAtom, null);
     store.set(lostSeatAtom, null);
     store.set(awaitedSeqAtom, null);
@@ -1008,6 +1126,7 @@ export const isBrokeAtom = atom((get) => {
     wallet !== null &&
     get(isWalletKnownAtom) &&
     get(leftSeatAtom) === null &&
+    get(moneyElsewhereAtom) === null &&
     isBroke(wallet.balanceCents, latest.rules)
   );
 });
@@ -1040,7 +1159,12 @@ const canDeclareBankruptcyAtom = atom(
  */
 export const repayableCentsAtom = atom((get) => {
   const wallet = get(walletAtom);
-  if (wallet === null || !get(isWalletKnownAtom) || get(youAtom) !== null) {
+  if (
+    wallet === null ||
+    !get(isWalletKnownAtom) ||
+    get(youAtom) !== null ||
+    get(moneyElsewhereAtom) !== null
+  ) {
     return 0;
   }
   const cents = Math.min(wallet.balanceCents, wallet.debtCents);
@@ -1062,6 +1186,7 @@ export const openSeatsAtom = atom((get) => {
     wallet === null ||
     !get(isWalletKnownAtom) ||
     get(leftSeatAtom) !== null ||
+    get(moneyElsewhereAtom) !== null ||
     !get(caughtUpAtom)
   ) {
     return NO_OPEN_SEATS;

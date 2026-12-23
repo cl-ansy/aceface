@@ -48,11 +48,18 @@ const OWING = {
   repayableCents: 0,
   isSeated: false,
   isWalletKnown: true,
+  isMoneyElsewhere: false,
 };
 
 describe("debtText", () => {
   it("says to leave your seat while you're seated", () => {
     expect(debtText({ ...OWING, isSeated: true })).toContain("Leave your seat");
+  });
+
+  it("says when your credits are at another table", () => {
+    expect(debtText({ ...OWING, isMoneyElsewhere: true })).toContain(
+      "at another table",
+    );
   });
 
   it("says when there's nothing to pay with", () => {

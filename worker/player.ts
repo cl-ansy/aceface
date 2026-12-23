@@ -2,6 +2,7 @@ import { exports } from "cloudflare:workers";
 import { z } from "zod";
 
 import { readBody } from "./body.ts";
+import { ipFrom } from "./clientIp.ts";
 import {
   declareBankruptcy,
   openWallet,
@@ -9,7 +10,15 @@ import {
   takeMarker,
 } from "./money.ts";
 import type { LedgerSitting, MoneyResult } from "./money.ts";
-import { BAD_REQUEST, CONFLICT, PAYLOAD_TOO_LARGE } from "./status.ts";
+import {
+  BAD_REQUEST,
+  CONFLICT,
+  CREATED,
+  NOT_FOUND,
+  PAYLOAD_TOO_LARGE,
+  TOO_MANY_REQUESTS,
+} from "./status.ts";
+import { createTable, hasTable, parseCode } from "./tableCodes.ts";
 import { tellTables } from "./tellTables.ts";
 
 export type Player = {
@@ -36,6 +45,8 @@ export const PLAYER_ROUTES: ReadonlyMap<string, PlayerRoute> = new Map([
   ["POST /api/wallet/markers", postMarker],
   ["POST /api/wallet/repayments", postRepayment],
   ["POST /api/wallet/bankruptcies", postBankruptcy],
+  ["GET /api/tables", getTable],
+  ["POST /api/tables", postTable],
 ]);
 
 async function getMe(
@@ -60,6 +71,7 @@ async function postMarker(
   }
   const lent = await takeMarker(db, player.id, key.data);
   return moneyResponse(
+    db,
     player,
     !lent.ok && lent.reason === "atTable"
       ? await takeMarkerAtTable(db, lent.sitting, key.data)
@@ -101,6 +113,7 @@ async function postRepayment(
   }
   await openWallet(db, player.id);
   return moneyResponse(
+    db,
     player,
     await repayDebt(db, player.id, key.data, amountCents),
   );
@@ -113,9 +126,29 @@ async function postBankruptcy(
 ): Promise<Response> {
   await openWallet(db, player.id);
   return moneyResponse(
+    db,
     player,
     await declareBankruptcy(db, player.id, new Date()),
   );
+}
+
+async function getTable(request: Request, db: D1Database): Promise<Response> {
+  const code = parseCode(new URL(request.url).searchParams.get("code") ?? "");
+  return code !== null && (await hasTable(db, code))
+    ? Response.json({ code })
+    : errorResponse("tableNotFound", NOT_FOUND);
+}
+
+async function postTable(
+  request: Request,
+  db: D1Database,
+  player: Player,
+): Promise<Response> {
+  const ip = ipFrom(request.headers);
+  const code = await createTable(db, player.id, ip, new Date());
+  return code === null
+    ? errorResponse("tooManyTables", TOO_MANY_REQUESTS)
+    : Response.json({ code }, { status: CREATED });
 }
 
 function parseRepayment(text: string): number | null {
@@ -127,10 +160,14 @@ function parseRepayment(text: string): number | null {
 }
 
 /** Answers as soon as D1 has: a slow table mustn't make a movement that's done look like one that failed. */
-function moneyResponse(player: Player, result: MoneyResult): Response {
+function moneyResponse(
+  db: D1Database,
+  player: Player,
+  result: MoneyResult,
+): Response {
   // A player's pages, other tabs included, hear about their wallet only from a
   // table. After a refusal too, since the page asked because it had it wrong.
-  tellTables((table) => table.reportWallet(player.id));
+  tellTables(db, player.id, (table) => table.reportWallet(player.id));
   return result.ok
     ? Response.json({ applied: result.applied, wallet: result.wallet })
     : errorResponse(result.reason, CONFLICT);

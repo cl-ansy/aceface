@@ -13,3 +13,14 @@ export async function changeBalance(
     .bind(userId, crypto.randomUUID(), cents)
     .run();
 }
+
+/** Has D1 refuse some of what goes into the ledger, until `acceptAll`. */
+export async function refuseLedger(condition: string): Promise<void> {
+  await env.DB.exec(
+    `CREATE TRIGGER refused BEFORE INSERT ON ledger WHEN ${condition} BEGIN SELECT RAISE(ABORT, 'D1 refused it'); END`,
+  );
+}
+
+export async function acceptAll(): Promise<void> {
+  await env.DB.exec("DROP TRIGGER IF EXISTS refused");
+}
