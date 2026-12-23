@@ -215,14 +215,14 @@ describe("connecting", () => {
   });
 });
 
+function lookUpWith(answer: TableLookup) {
+  return vi.fn(() => Promise.resolve(answer));
+}
+
 describe("a table with a code", () => {
   const FOUND: TableLookup = { kind: "found", code: "ABC234" };
   const MISSING: TableLookup = { kind: "missing" };
   const FAILED: TableLookup = { kind: "failed", reason: "noAnswer" };
-
-  function lookUpWith(answer: TableLookup) {
-    return vi.fn(() => Promise.resolve(answer));
-  }
 
   it("opens no socket until the table is found", async () => {
     const { promise, resolve } = Promise.withResolvers<TableLookup>();

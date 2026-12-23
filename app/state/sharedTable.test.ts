@@ -2491,6 +2491,13 @@ describe("the dealer's peek", () => {
 
 const OTHER_TABLE = "ABC234";
 
+/** You're seated with no bet out, and you've asked to go. */
+function leaving() {
+  const table = sharedTable({ seats: [YOU, 5] });
+  table.store.set(switchTableAtom, OTHER_TABLE);
+  return table;
+}
+
 describe("going to another table", () => {
   const assign = vi.fn<(url: string) => void>();
 
@@ -2502,13 +2509,6 @@ describe("going to another table", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
-
-  /** You're seated with no bet out, and you've asked to go. */
-  function leaving() {
-    const table = sharedTable({ seats: [YOU, 5] });
-    table.store.set(switchTableAtom, OTHER_TABLE);
-    return table;
-  }
 
   it("goes at once with no seat to leave", () => {
     const { store } = sharedTable({ seats: [1], you: null });
@@ -2663,17 +2663,17 @@ describe("going to another table", () => {
   });
 });
 
-describe("money at another table", () => {
-  /** You hold no seat here, and another table has your money. */
-  function playingElsewhere(balanceCents = 0) {
-    const table = sharedTable({ seats: [1], you: null });
-    table.report(balanceCents, {
-      debtCents: DEBT_CENTS,
-      tableId: OTHER_TABLE,
-    });
-    return table;
-  }
+/** You hold no seat here, and another table has your money. */
+function playingElsewhere(balanceCents = 0) {
+  const table = sharedTable({ seats: [1], you: null });
+  table.report(balanceCents, {
+    debtCents: DEBT_CENTS,
+    tableId: OTHER_TABLE,
+  });
+  return table;
+}
 
+describe("money at another table", () => {
   it("names the table", () => {
     expect(playingElsewhere().store.get(moneyElsewhereAtom)).toBe(OTHER_TABLE);
   });
