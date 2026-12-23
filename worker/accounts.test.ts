@@ -828,6 +828,16 @@ describe("changing a password", () => {
     expect(statuses).toEqual([401, 200]);
   });
 
+  test("ends a reset link sent before it", async () => {
+    const { cookie } = await newAccount("link-before@example.com");
+    const token = await resetLink("link-before@example.com");
+    await changePassword(cookie);
+
+    const response = await setPassword(token, "a third password");
+
+    expect(await answer(response)).toEqual(refusal(400, "INVALID_TOKEN"));
+  });
+
   test("closes the other browsers' sockets", async () => {
     const { cookie } = await newAccount("sockets@example.com");
     const other = cookiesFrom(await signIn("sockets@example.com"));
@@ -854,6 +864,25 @@ describe("changing a password", () => {
 
     expect(await answer(response)).toEqual(refusal(403, "NOT_SAVED"));
   });
+});
+
+test("a socket that opens as a reset ends its session is closed", async () => {
+  const { cookie } = await newAccount("opening@example.com");
+  const token = await resetLink("opening@example.com");
+  const getByName = exports.TableObject.getByName.bind(exports.TableObject);
+  vi.spyOn(exports.TableObject, "getByName").mockImplementationOnce((name) => {
+    const table = getByName(name);
+    const fetchTable = table.fetch.bind(table);
+    vi.spyOn(table, "fetch").mockImplementation(async (...args) => {
+      await setPassword(token);
+      return fetchTable(...args);
+    });
+    return table;
+  });
+
+  const socket = acceptSocket(await requestSocket({ cookie }));
+
+  expect(await socket.closed).toEqual({ code: POLICY_VIOLATION });
 });
 
 describe("a reset just before a write by a thief with the old password", () => {

@@ -268,6 +268,7 @@ export function passwordAccounts(env: Env, origin: string) {
             !(await replacePassword(
               env.DB,
               user.id,
+              user.email,
               oldHash,
               hash,
               session.token,
@@ -451,16 +452,19 @@ async function keepSession(
 }
 
 /**
- * Changes a password and ends every session but the one given, in one batch.
+ * Changes a password and ends every session but the one given, and the reset
+ * links already sent, in one batch.
  * False, with nothing changed, when it's no longer the old one.
  */
 async function replacePassword(
   db: D1Database,
   userId: string,
+  email: string,
   oldHash: string,
   newHash: string,
   keptSessionToken: string,
 ): Promise<boolean> {
+  const resetLink: AccountLink = { purpose: "reset", userId, email };
   const [updated] = await db.batch([
     db
       .prepare(
@@ -476,6 +480,14 @@ async function replacePassword(
                        WHERE "userId" = ?1 AND "password" = ?3)`,
       )
       .bind(userId, keptSessionToken, newHash),
+    db
+      .prepare(
+        `DELETE FROM "verification"
+         WHERE "value" = ?2
+           AND EXISTS (SELECT 1 FROM "account"
+                       WHERE "userId" = ?1 AND "password" = ?3)`,
+      )
+      .bind(userId, JSON.stringify(resetLink), newHash),
   ]);
   return updated?.meta.changes === 1;
 }
