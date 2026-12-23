@@ -20,8 +20,11 @@ export function SavePrompt() {
   return (
     <section
       aria-label="Save your account"
-      className="bg-surface border-line bar:w-90 pointer-events-auto flex w-full
-        shrink-0 items-center gap-3 self-end border-t-2 py-2 pl-4"
+      className="bg-surface border-line
+        bar:w-[calc(22.5rem+env(safe-area-inset-right))] bar:pl-4
+        pointer-events-auto flex w-full shrink-0 items-center gap-3 self-end
+        border-t-2 py-2 pr-[env(safe-area-inset-right)]
+        pl-[max(1rem,env(safe-area-inset-left))]"
     >
       <p className="min-w-0 flex-1 text-pretty">
         Save your account to keep your credits.

@@ -258,8 +258,9 @@ export function BetControls({
         size="icon"
         aria-label={chipButtonName(credits, count)}
         title="Scroll or right-click to take one off"
-        className="bar:size-15 relative size-12.5 rounded-full
-          aria-disabled:cursor-default aria-disabled:opacity-40"
+        className="bar:h-auto bar:w-15 bar:min-w-0 bar:shrink bar:aspect-square
+          relative size-12.5 rounded-full aria-disabled:cursor-default
+          aria-disabled:opacity-40"
         // Not disabled at the limit, which would block the wheel and
         // right-click that take chips off.
         aria-disabled={!canAddChip(chips, credits, rules, balanceCents)}
@@ -286,7 +287,7 @@ export function BetControls({
           {allowedValues(rules).toReversed().map(chipButton)}
         </ChipScroller>
       ) : (
-        <div className="flex h-15 items-center justify-between pb-1.5">
+        <div className="flex h-15 items-center justify-between gap-2 pb-1.5">
           <ChipArrow
             way="smaller"
             chips={chips}

@@ -133,6 +133,18 @@
   text-transform: uppercase;
 }
 
+/* Side padding that widens to clear a phone's notch and rounded corners. */
+@utility px-safe-* {
+  padding-left: max(
+    calc(var(--spacing) * --value(integer)),
+    env(safe-area-inset-left)
+  );
+  padding-right: max(
+    calc(var(--spacing) * --value(integer)),
+    env(safe-area-inset-right)
+  );
+}
+
 @utility focus-ring {
   outline: 3px solid var(--color-text);
   outline-offset: 2px;

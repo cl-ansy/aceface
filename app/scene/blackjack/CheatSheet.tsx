@@ -162,8 +162,12 @@ export default function CheatSheet() {
   return (
     <section
       aria-label="Basic strategy"
-      className="bg-surface border-line bar:w-90 bar:px-4 pointer-events-auto
-        relative z-10 ml-auto flex max-h-full w-full flex-col border-t-2 px-3"
+      className="bg-surface border-line
+        bar:w-[calc(22.5rem+env(safe-area-inset-right))] bar:pl-4
+        bar:pr-[calc(1rem+env(safe-area-inset-right))] pointer-events-auto
+        relative z-10 ml-auto flex max-h-full w-full flex-col border-t-2
+        pr-[calc(0.75rem+env(safe-area-inset-right))]
+        pl-[max(0.75rem,env(safe-area-inset-left))]"
     >
       <div className="bar:-mr-4 -mr-3 flex h-12 shrink-0 items-center">
         <h2 className="caps text-tab mr-auto">Basic strategy</h2>

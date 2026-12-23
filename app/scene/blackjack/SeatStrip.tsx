@@ -57,8 +57,8 @@ export function SeatStrip({
   const holdsFirstPlace = canLeave && firstAction === null;
   return (
     <div
-      className="bar:px-4 wide:contents relative flex min-h-13 items-start gap-2
-        px-2 pb-2"
+      className="bar:px-safe-4 px-safe-2 wide:contents relative flex min-h-13
+        items-start gap-2 pb-2"
     >
       <div
         className="wide:order-1 wide:flex wide:min-w-0 wide:items-center
@@ -80,13 +80,13 @@ export function SeatStrip({
           {title}
         </div>
         {/* Always here, since a screen reader only reads changes to a live
-            region it already knows. */}
+            region it already knows. Above the row it has no left, which
+            starts it where the row does. */}
         <div
           role="status"
           className="text-error bg-surface max-wide:pointer-events-auto
-            max-wide:bar:left-4 max-wide:absolute max-wide:bottom-full
-            max-wide:left-2 max-wide:z-20 max-wide:px-3 max-wide:py-1.75
-            wide:flex-1 wide:pb-1.5 empty:sr-only"
+            max-wide:absolute max-wide:bottom-full max-wide:z-20 max-wide:px-3
+            max-wide:py-1.75 wide:flex-1 wide:pb-1.5 empty:sr-only"
         >
           {rejection && (
             <span key={rejection.id}>{rejectionText(rejection)}</span>

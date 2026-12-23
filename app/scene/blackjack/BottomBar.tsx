@@ -377,13 +377,13 @@ export function BottomBar() {
       <div
         className="max-wide:group-focus-visible:focus-ring
           max-wide:-outline-offset-3! max-wide:pointer-events-auto
-          max-wide:bg-surface max-wide:relative max-wide:px-2 max-wide:pt-3
+          max-wide:bg-surface max-wide:relative max-wide:px-safe-2 max-wide:pt-3
           max-wide:pb-[max(0.5rem,env(safe-area-inset-bottom))] wide:order-2"
       >
         <CountdownLine isYourMove={isYourMove} />
         <div
-          className="bar:mx-auto bar:flex bar:min-h-15 bar:w-206 bar:flex-col
-            bar:justify-center"
+          className="bar:mx-auto bar:flex bar:min-h-15 bar:max-w-206
+            bar:flex-col bar:justify-center"
         >
           {isPhone && isNotice && (
             <div aria-hidden className="caps text-state px-1 pb-1.5">

@@ -18,11 +18,11 @@ const DialogContent = forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        `border-line bg-surface bar:w-218 bar:px-6 bar:pt-2
-        bar:pb-[max(1.5rem,env(safe-area-inset-bottom))] fixed inset-x-0
-        bottom-0 z-50 mx-auto flex max-h-[85dvh] flex-col overflow-y-auto
-        border-t-4 px-4 pt-1 pb-[max(1rem,env(safe-area-inset-bottom))]
-        outline-none`,
+        `border-line bg-surface bar:max-w-218 bar:px-safe-6 bar:pt-2
+        bar:pb-[max(1.5rem,env(safe-area-inset-bottom))] px-safe-4 fixed
+        inset-x-0 bottom-0 z-50 mx-auto flex max-h-[85dvh] flex-col
+        overflow-y-auto border-t-4 pt-1
+        pb-[max(1rem,env(safe-area-inset-bottom))] outline-none`,
         className,
       )}
       {...props}
@@ -34,7 +34,9 @@ const DialogContent = forwardRef<
           variant="icon"
           size="flushIcon"
           aria-label="Close"
-          className="bar:top-2 bar:right-3 absolute top-1 right-0"
+          className="bar:top-2
+            bar:right-[max(0.75rem,env(safe-area-inset-right))] absolute top-1
+            right-[env(safe-area-inset-right)]"
         >
           <LuX aria-hidden className="size-7" />
         </Button>
