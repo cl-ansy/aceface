@@ -188,10 +188,10 @@ importers:
       '@aceface/engine':
         specifier: workspace:*
         version: link:engine
-      '@fontsource-variable/outfit':
+      '@fontsource-variable/sofia-sans-extra-condensed':
         specifier: ^5.3.1
         version: 5.3.1
-      '@fontsource-variable/space-grotesk':
+      '@fontsource-variable/sofia-sans-semi-condensed':
         specifier: ^5.3.1
         version: 5.3.1
       '@hookform/resolvers':
@@ -718,11 +718,11 @@ packages:
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
 
-  '@fontsource-variable/outfit@5.3.1':
-    resolution: {integrity: sha512-o4c2iq5H9aqz5Rwq+JIG+HWDWms24n1FBPsAFp8r5a02iez7e6OYfv5bjpopzeDEhm+UC2k4azdkyMyFlLNfxg==}
+  '@fontsource-variable/sofia-sans-extra-condensed@5.3.1':
+    resolution: {integrity: sha512-+JhyCYCVBTiDXlJFJtPqPlYyGkPWoSfdhKoJn0gHbVdDLvnBlIbbZ8ub2VscyFbbIjjpPmw6iS2oSsBQQTfKxQ==}
 
-  '@fontsource-variable/space-grotesk@5.3.1':
-    resolution: {integrity: sha512-GhwnT6YFaclGwj/9pICM7l1TIXxlV1SH4m2hc0dFkkrmonervA/Hl88sMblYVYMFxfDVLaUQ7Hr4xw8lqM4+Dg==}
+  '@fontsource-variable/sofia-sans-semi-condensed@5.3.1':
+    resolution: {integrity: sha512-GHX/uOA38yzVt+d3P3G8GJtyco6rZy/Ypz9GuULg8ZPDGX1Rbx94AeGkiK5RNVTtLEMmv2ScMtTo8kAJn030/A==}
 
   '@hookform/resolvers@7.0.24':
     resolution: {integrity: sha512-GwnBel9/XgCl5+TkeVDhQjTdsuXpyRdSw7GTbcLyGIxoTo/9Fg2FMzAFXn34Qk1JHWC0v0QxuS7ZAtj61qEJPA==}
@@ -3239,9 +3239,9 @@ snapshots:
 
   '@floating-ui/utils@0.2.13': {}
 
-  '@fontsource-variable/outfit@5.3.1': {}
+  '@fontsource-variable/sofia-sans-extra-condensed@5.3.1': {}
 
-  '@fontsource-variable/space-grotesk@5.3.1': {}
+  '@fontsource-variable/sofia-sans-semi-condensed@5.3.1': {}
 
   '@hookform/resolvers@7.0.24(@standard-schema/spec@1.1.0)(react-hook-form@7.94.0(@types/react@19.3.4)(react@19.3.1))(zod@4.6.7)':
     dependencies:

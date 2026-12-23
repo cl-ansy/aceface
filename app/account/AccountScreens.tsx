@@ -6,7 +6,11 @@ import { AccountForm } from "@/account/AccountForm";
 import { FAILURE_TEXT } from "@/account/accountText";
 import { useTurnstile } from "@/account/useTurnstile";
 import { Button } from "@/components/ui/Button";
-import { DialogDescription, DialogTitle } from "@/components/ui/Dialog";
+import {
+  DialogDescription,
+  DialogKeys,
+  DialogTitle,
+} from "@/components/ui/Dialog";
 import { announceAccountChange } from "@/session/account";
 import type { AccountLink, LinkPurpose } from "@/session/accountLink";
 import { changePassword, requestLink } from "@/session/accountRequests";
@@ -35,11 +39,7 @@ function failureOf(answer: AccountAnswer): AccountFailure | null {
 function Failure({ reason }: { reason: AccountFailure | null }) {
   return (
     reason !== null && (
-      <p
-        role="alert"
-        className="rounded-control bg-negative text-negative-text px-2 py-1
-          text-sm"
-      >
+      <p role="alert" className="text-error mt-2">
         {FAILURE_TEXT[reason]}
       </p>
     )
@@ -54,12 +54,7 @@ function LinkButton({
   onClick: () => void;
 }) {
   return (
-    <Button
-      variant="link"
-      size="inline"
-      className="justify-self-start"
-      onClick={onClick}
-    >
+    <Button variant="link" size="link" className="self-start" onClick={onClick}>
       {children}
     </Button>
   );
@@ -68,7 +63,7 @@ function LinkButton({
 /** What signing in does to the guest you are now. */
 function GuestWarning() {
   return (
-    <p className="text-text text-sm font-semibold">
+    <p className="text-text self-center">
       You’ll lose the credits you have here as a guest for good.
     </p>
   );
@@ -147,10 +142,11 @@ function AskForLink({
           resend === null || resend === "sending" ? null : failureOf(resend)
         }
       />
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="mt-4 flex items-center gap-4">
         <Button
           autoFocus
-          variant="neutral"
+          variant="side"
+          size="side"
           disabled={resend === "sending"}
           onClick={() => {
             setResend("sending");
@@ -159,7 +155,7 @@ function AskForLink({
         >
           {resend === "sending" ? "Sending…" : "Send again"}
         </Button>
-        <span role="status" className="text-text-muted text-sm">
+        <span role="status" className="text-text-muted">
           {resend === "done" && "Sent."}
         </span>
       </div>
@@ -364,27 +360,25 @@ function SavedAccount({
         <strong className="text-text wrap-anywhere">{email}</strong>.
       </DialogDescription>
       {isSeated && (
-        <p className="text-text-muted text-sm">
-          Leave your seat before you sign out.
-        </p>
+        <p className="text-text-muted">Leave your seat before you sign out.</p>
       )}
       <Failure
         reason={
           leaving === null || leaving === "sent" ? null : failureOf(leaving)
         }
       />
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="neutral" onClick={() => setChanging(true)}>
+      <DialogKeys className="max-bar:grid-cols-1">
+        <Button variant="side" onClick={() => setChanging(true)}>
           Change password
         </Button>
         <Button
-          variant="neutral"
+          variant="side"
           disabled={isSeated || leaving === "sent"}
           onClick={() => void leaveAccount()}
         >
           Sign out
         </Button>
-      </div>
+      </DialogKeys>
     </>
   );
 }
@@ -469,7 +463,7 @@ export default function AccountScreens() {
   return (
     <>
       {content()}
-      {/* Out of the grid's flow, so it takes no gap. */}
+      {/* Out of the sheet's flow, so it takes no room. */}
       <div ref={hostRef} className="absolute" />
     </>
   );

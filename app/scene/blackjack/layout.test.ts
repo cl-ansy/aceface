@@ -18,7 +18,7 @@ import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import { TABLE } from "@/lib/table";
 import {
   LARGE_VIEWPORT_MIN_HEIGHT_REM,
-  SM_BREAKPOINT_REM,
+  LARGE_VIEWPORT_MIN_WIDTH_REM,
 } from "@/lib/viewport";
 import {
   CHIP_DIAMETER,
@@ -1088,16 +1088,16 @@ type Viewport = { readonly width: number; readonly height: number };
 
 const PX_PER_REM = 16;
 const SHORTEST_LARGE_VIEWPORT: Viewport = {
-  width: SM_BREAKPOINT_REM * PX_PER_REM,
+  width: LARGE_VIEWPORT_MIN_WIDTH_REM * PX_PER_REM,
   height: LARGE_VIEWPORT_MIN_HEIGHT_REM * PX_PER_REM,
 };
 const LAPTOP: Viewport = { width: 1280, height: 720 };
 const PHONE: Viewport = { width: 390, height: 844 };
-// The bottom bar's band, from the canvas's bottom to the top of the title over
-// the bar, measured in Chrome: 128 at most from `sm` up, at 700x390, where the
-// menu button is in the title's row, and 120 on a 390x844 phone.
-const BOTTOM_BAR_HEIGHT = 128;
-const PHONE_BOTTOM_BAR_HEIGHT = 120;
+// The bottom bar's band, from the canvas's bottom to the top of the side
+// actions over it: 12 px, the 60 px keys and 8 px, then 44 px and an 8 px gap.
+// A phone's keys are 56 px.
+const BOTTOM_BAR_HEIGHT = 132;
+const PHONE_BOTTOM_BAR_HEIGHT = 128;
 
 function seatedAt(seat: SeatNumber): PublicView {
   return {

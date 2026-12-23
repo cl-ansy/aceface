@@ -11,15 +11,14 @@ import { ConnectingNotice } from "@/scene/blackjack/ConnectingNotice";
 import { seatHomeAzimuth } from "@/scene/blackjack/layout";
 import RulesDialog from "@/scene/blackjack/RulesDialog";
 import TableCorner from "@/scene/blackjack/TableCorner";
-import TableMenu from "@/scene/blackjack/TableMenu";
 import Wordmark from "@/scene/blackjack/Wordmark";
 import { ui } from "@/scene/ui";
 import { yourSeatAtom } from "@/state/blackjackAtoms";
 
 /**
  * The HUD lies over the canvas and lets pointer events through, so a camera
- * drag can start anywhere but on a bar. Its padding clears a phone's notch
- * and toolbars.
+ * drag can start anywhere but on a panel. What hangs from the corner shrinks
+ * to stay above the bar.
  */
 export default function Blackjack() {
   const yourSeat = useAtomValue(yourSeatAtom);
@@ -27,25 +26,17 @@ export default function Blackjack() {
     <>
       <div
         className="pointer-events-none fixed inset-0 z-10 flex flex-col
-          pt-[max(0.75rem,env(safe-area-inset-top))]
-          pr-[max(0.75rem,env(safe-area-inset-right))]
-          pb-[max(0.75rem,env(safe-area-inset-bottom))]
-          pl-[max(0.75rem,env(safe-area-inset-left))]"
+          justify-end"
       >
-        <div className="relative flex min-h-0 flex-1 flex-col justify-end gap-2">
-          <div className="absolute inset-x-0 top-0 flex flex-col gap-2">
-            <div className="flex min-h-15 items-center justify-between gap-2">
-              <Wordmark />
-              <TableCorner />
-            </div>
-            <SavePrompt />
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col justify-end gap-2">
-            <CheatSheet />
-            <TableMenu />
-          </div>
-          <ui.Out />
+        <div className="flex shrink-0 items-start justify-between">
+          <Wordmark />
+          <TableCorner />
         </div>
+        <SavePrompt />
+        <div className="min-h-0 flex-1">
+          <CheatSheet />
+        </div>
+        <ui.Out />
         <ConnectingNotice />
         <RulesDialog />
         <AccountDialog />

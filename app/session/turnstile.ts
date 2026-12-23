@@ -16,13 +16,13 @@ const BOX_HEADING_ID = "turnstile-heading";
 const BOX_HEADING = "Quick check";
 const BOX_TEXT = "Tick the box to show you're not a robot.";
 const BOX_CLASS =
-  "rounded-panel border-panel bg-surface text-text shadow-panel fixed top-1/2 left-1/2 z-50 flex w-max max-w-full -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-3 px-2 py-4 text-center";
+  "bg-surface fixed inset-x-0 top-1/2 z-50 flex -translate-y-1/2 flex-col items-center gap-2 px-2 py-4 text-center outline-none";
 
 type RenderOptions = {
   readonly sitekey: string;
   readonly appearance: "interaction-only";
   readonly retry: "never";
-  readonly theme: "dark" | "light";
+  readonly theme: "dark";
   readonly "response-field": false;
   readonly callback: (token: string) => void;
   readonly "error-callback": (code: string) => boolean;
@@ -85,7 +85,7 @@ export async function requestTurnstileToken(
       appearance: "interaction-only",
       // Whoever asked tries again, with a new widget.
       retry: "never",
-      theme: isDark() ? "dark" : "light",
+      theme: "dark",
       "response-field": false,
       callback: resolve,
       "error-callback": (code) => {
@@ -151,10 +151,10 @@ async function loadTurnstile(): Promise<Turnstile> {
 function createBox() {
   const heading = document.createElement("h2");
   heading.id = BOX_HEADING_ID;
-  heading.className = "text-lg font-bold";
+  heading.className = "caps text-state";
   heading.textContent = BOX_HEADING;
   const text = document.createElement("p");
-  text.className = "text-text-muted text-sm";
+  text.className = "text-text-muted";
   text.textContent = BOX_TEXT;
   const container = document.createElement("div");
   const box = document.createElement("div");
@@ -166,9 +166,4 @@ function createBox() {
   box.setAttribute("aria-labelledby", BOX_HEADING_ID);
   box.append(heading, text, container);
   return { box, container };
-}
-
-/** Each theme in globals.css sets its color scheme. */
-function isDark(): boolean {
-  return getComputedStyle(document.documentElement).colorScheme === "dark";
 }

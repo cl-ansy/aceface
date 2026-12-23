@@ -4,7 +4,7 @@ import type { LegalAction } from "@aceface/engine/blackjack";
 const BAR_ACTIONS = ["hit", "stand", "double", "split"] as const;
 export type BarAction = (typeof BAR_ACTIONS)[number];
 
-/** Every action on a hand. Surrender is a link above the bar. */
+/** Every action on a hand. Surrender is a side action, out of the row. */
 export const PLAY_ACTIONS = [...BAR_ACTIONS, "surrender"] as const;
 export type PlayAction = (typeof PLAY_ACTIONS)[number];
 

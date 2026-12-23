@@ -173,4 +173,25 @@ describe("handRows", () => {
 
     expect(handRows(view)[0]?.isActing).toBe(false);
   });
+
+  it("marks both hands a seat split into", () => {
+    const view = {
+      ...emptyTableView(),
+      round: {
+        ...TWO_SEAT_ROUND,
+        hands: [DEPARTED_HAND, { ...DEPARTED_HAND, id: 1 }],
+      },
+    };
+
+    expect(handRows(view).map(({ isSplit }) => isSplit)).toEqual([true, true]);
+  });
+
+  it("leaves seats with a hand each unmarked as split", () => {
+    const view = { ...emptyTableView(), round: TWO_SEAT_ROUND };
+
+    expect(handRows(view).map(({ isSplit }) => isSplit)).toEqual([
+      false,
+      false,
+    ]);
+  });
 });

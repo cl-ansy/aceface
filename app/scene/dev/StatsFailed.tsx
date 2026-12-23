@@ -6,8 +6,8 @@ export default function StatsFailed() {
     <ui.In>
       <div
         role="status"
-        className="rounded-control bg-surface text-text absolute top-1/3 left-0
-          px-3 py-2 text-sm"
+        className="bg-surface text-text absolute top-1/3 left-0 px-3 py-2
+          text-sm"
       >
         Stats didn’t load. Refresh the page to try again.
       </div>

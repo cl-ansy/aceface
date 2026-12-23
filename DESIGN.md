@@ -300,7 +300,7 @@ components:
 
 # Gambaly's design
 
-This is the look the UI is moving to. The app doesn't have it yet: it still runs the two themes in `app/styles/globals.css`, which AGENTS.md describes. It replaces both of them. The mockups it came from are private, so this file has to stand alone: what it doesn't settle is under [Not decided yet](#not-decided-yet), and a builder asks about those.
+This is the UI's look. `app/styles/globals.css` has its values as tokens, and AGENTS.md says how they're used, so a change to a value goes in both. The mockups it came from are private, so this file has to stand alone: ask the owner about anything it doesn't settle.
 
 ## Overview
 
@@ -321,7 +321,7 @@ The table is the show: real felt, chips and cards, lit from above. The interface
 - `error` is a lighter brick, for text on `surface` and `surface-raised` when something is wrong: a form's error and Reconnecting. It's never a fill.
 - `hint` is the only green outside the chips. It rings basic strategy's best play, on its key and on its chart cell.
 - An `-off` color is its key's color mixed at 42% over `surface`, the lip too, and the text at 50%. Its text is under 4.5:1 on purpose, since the key is disabled.
-- `edge` is a field's border, and the countdown while the table waits for someone else. `line` only decorates.
+- `edge` is a field's border, and the countdown while the table waits for someone else, which drains over `surface`, since `line` is too close to it. `line` only decorates.
 - The `chip-*` bodies are a shade quieter than the chips on the table, and are for chips drawn in the bar.
 
 ## Typography
@@ -343,10 +343,12 @@ Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. 
 | Under 856px   | 56px high, 8px in from each side | On the table just above it             |
 
 - From 1440px the bar is three columns, `minmax(0, 1fr) 824px minmax(0, 1fr)`, with a `md` gap and `md` at the sides. That leaves 276px a side, which is two 134px side keys and their gap.
+- Everything at a side of the screen clears a phone's notch and rounded corners. On its side, a phone can be wide enough for this layout with less than 824px between them, so the keys and chips narrow to fit.
 - The keys are centered under your cards: four equal ones on your turn, and two halves otherwise. Each half is as wide as two keys, so nothing moves as the round goes on. Betting under 856px is the exception, where the chips need more than half.
 - What the round is waiting for is at the left. It wraps to a second line beside Sit out.
 - Side actions are at the right. The first place is Surrender or Clear and the second is always Leave, since Leave comes up as a surrendered hand settles and a double tap would land on it. Leave shows only when you can use it.
-- Above the bar, side actions are 44px high and start at the left. When it isn't your move, a plain 36px plate there says what the round is waiting for.
+- Above the bar, side actions are 44px high and start at the left. When it isn't your move, a plain 36px plate there says what the round is waiting for, or asks insurance's question. On your turn and while you build a bet there's no plate, since the keys say it. The one exception is sitting out: that plate goes at the right end, where Sit out was, so nothing else moves.
+- A refused action's reason, such as "Not enough credits for that.", shows in `error`: in place of what the round is waiting for from 1440px, and under that on a plate just above the side actions.
 
 ### What goes in it
 
@@ -363,13 +365,15 @@ Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. 
 - **Chips.** Five 60px chips stand between two chevrons, 8px apart. A chevron is drawn 30px wide, and its tap area runs 7px past each side into the gaps, which makes 44px.
 - **Chips under 856px.** Every value is in one row of 50px chips that swipes, with no chevrons and part of the next chip showing. Bet is 116px wide beside it.
 - **Sit out.** It's a 134px side key at the left, right of what the round is waiting for and away from Clear and Leave. Above the bar it's at the right end of the row.
-- **Bankruptcy.** It's offered only without a seat. It's a `key-side` in the first side place, and in the bar's left half under 856px.
+- **Bankruptcy.** It's offered only without a seat. It's a `key-side` in the first side place, and in the bar's left half under 856px. Play as a guest goes in the same places when you're signed out, with Sign in as the `key-main`.
 - **Offers and notices under 856px.** The bar grows: the state, then the sentence, then the keys under them. A lost seat says why there, with how to take a new one under it in `text-muted`. On a wider window that sentence goes where "how to take one" does.
 
 ### The rest of the screen
 
 - The wordmark is at the top left. Your credits, any debt and the menu are in the top right corner, 48px high and flush with both edges. The menu and the strategy chart hang from it.
 - Account is in the menu, with Basic strategy, Rules, Stats and About.
+- The save prompt hangs from the corner too, 360px wide, or across the full width under 856px. The chart goes below it when both are open.
+- Connecting, loading and a table that failed to load are flat bands across the screen.
 - Reconnecting is a 36px plate that hangs from the corner, in `error`. The keys go to their waiting state and stay where they are.
 - An empty box has a 44px Sit key in it, a `key-main`.
 - A dialog is a sheet that comes up from the bottom edge over the bar, with `scrim` behind it. Its contents line up with the 824px of keys, or fill the width under 856px.
@@ -385,7 +389,7 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
 ## Motion
 
 - A key goes down at once, with no easing: the lip goes from 6px to 1px and the key moves down 5px, so its foot stays put.
-- The countdown is a 4px line along the top of the bar that drains evenly, and the last five seconds show as a number at its right end. With reduced motion the line stays full and the number shows the whole time.
+- The countdown is a 4px line along the top of the bar that drains evenly, and the last five seconds show as a number on its right end, between the side actions above it and the keys below, so it never covers either. With reduced motion the line stays full and the number shows the whole time.
 - Nothing else in the interface moves by itself.
 
 ## Voice & Content Strategy
@@ -400,27 +404,28 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
 ## Components
 
 - **Key.** A flat face, a lip, a label, and the keyboard letter at the right edge on a wide screen with a mouse. Hover is 14% brighter. The best play is a 3px `hint` ring 2px outside the key. Focus on a key is a 3px `text` ring just inside its face, so both show at once. A key the rules don't allow is dimmed and struck through. One you're only waiting for, or with nothing to act on, is dimmed and not struck through.
-- **Controls that aren't keys.** All of them have at least a 44px tap area, and their focus is a 3px `text` ring 2px outside.
+- **Controls that aren't keys.** All of them have at least a 44px tap area, and their focus is a 3px `text` ring 2px outside, or just inside for the ones flush with the screen's edge.
   - The menu, the chevrons and close are plain strokes in `text`.
   - A chip in the bar is the chip itself.
   - A tab is a word in `text-muted`. The selected one is `text` with a 4px `accent` line under it.
   - A menu item is a full-width 48px row with a 24px word in `text`.
   - Your debt is DEBT in `text-muted` and the amount in `text`, inside the corner. It opens the sheet that pays it back.
 - **Chip.** A value you pick from is always a chip, never a tile. The value is in `chip-ink` on a `chip-badge` disc at the chip's center, and the body color is the ring around it. How many are in the bet shows in an `accent` square at its top right.
-- **Badge.** A hand's total, over its cards. Its size says whose it is and never changes: yours is 48px and the dealer's 38px, both with a 2px `text` outline, and everyone else's is 26px with none. Only its color changes. The hand being played is `accent`, outline included.
+- **Badge.** A hand's total, over its cards. Its size says whose it is and never changes: yours is 48px and the dealer's 38px, both with a 2px `text` outline, and everyone else's is 26px with none. Only its color changes. The hand being played is `accent`, outline included. When the dealer busts, their badge says BUST, dark with its usual outline.
 - **Amount.** A plate beside each hand's chips with its bet, 21px for yours and 18px for everyone else's, with no outline. Once the hand settles it shows what the hand came to, with a plus or minus.
-- **Results.** The word goes before the total in the badge, except where it says it all. The words and the plus or minus say it too, so color is never the only sign.
+- **Results.** The word goes before the total in the badge, except where it says it all. The words and the plus or minus say it too, so color is never the only sign. On hands from a split the word goes over the total, since side by side they'd cover each other.
 
-  | Result    | Badge                             | Amount   |
-  | --------- | --------------------------------- | -------- |
-  | Win       | WIN 20, `accent` if it's yours    | `accent` |
-  | Blackjack | BLACKJACK, `accent` if it's yours | `accent` |
-  | Push      | PUSH 19, dark                     | 0, dark  |
-  | Lose      | LOSE 16, dark                     | `loss`   |
-  | Bust      | BUST, `loss`                      | `loss`   |
-  | Surrender | SURRENDERED 16, dark              | `loss`   |
+  | Result     | Badge                              | Amount   |
+  | ---------- | ---------------------------------- | -------- |
+  | Win        | WIN 20, `accent` if it's yours     | `accent` |
+  | Blackjack  | BLACKJACK, `accent` if it's yours  | `accent` |
+  | Push       | PUSH 19, dark                      | 0, dark  |
+  | Lose       | LOSE 16, dark                      | `loss`   |
+  | Bust       | BUST, `loss`                       | `loss`   |
+  | Even money | EVEN MONEY, `accent` if it's yours | `accent` |
+  | Surrender  | SURRENDERED 16, dark               | `loss`   |
 
-- **Coin and sign.** The coin has the plain G and goes beside a balance, at 30px. The sign is the G with two lines through it and is written before an amount, at 34px or more. An amount takes one or the other. No screen uses the sign yet: an amount on a badge, a key or a plate is a bare number. Both are rendered brass, like the chips, so they're never flattened to one color or redrawn as SVGs. `build-credits.py` in `aceface-assets` renders them. Nothing exports them to this repo yet, so whoever builds the corner adds that export, into `public/assets/` like the other builds.
+- **Coin and sign.** The coin has the plain G and goes beside a balance, at 30px. The sign is the G with two lines through it and is written before an amount, at 34px or more. An amount takes one or the other. No screen uses the sign yet: an amount on a badge, a key or a plate is a bare number. Both are rendered brass, like the chips, so they're never flattened to one color or redrawn as SVGs. `build-credits.py` in `aceface-assets` renders them. Its export puts the coin in `public/assets/credits/`. The sign has no export until a screen uses it.
 - **Sheet.** A title or tabs, then what it asks. It has no description unless there's something to say that the rest doesn't. It ends in one `key-main` and at most one `key-side`, the side one first.
 - **Strategy chart.** 360px wide, or the full width under 856px. A cell has the move's key and then, in lower case, the one to use if the first isn't allowed.
 
@@ -432,11 +437,3 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
 - Don't put chip values in square buttons.
 - Don't use `accent` for decoration, or any green but `hint` outside a chip.
 - Don't round a panel, or float a small card in empty space.
-
-## Not decided yet
-
-Ask the owner before building any of these.
-
-- Where a refused action's reason shows, such as "Not enough credits for that."
-- What the dealer's badge says and looks like on a bust.
-- Where the save prompt goes from 856px up. Under that it hangs from the corner, across the full width.

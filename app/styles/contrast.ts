@@ -6,53 +6,48 @@ const LUMINANCE_OFFSET = 0.05;
 
 /** Body text and small UI text. */
 export const BODY_TEXT_RATIO = 4.5;
-/** Large text, the logo, and focus rings against what's around them. */
+/** Large text, the wordmark, and rings and borders against what's around them. */
 export const NON_TEXT_RATIO = 3;
 
 export type ContrastPair = {
-  /** The theme variable drawn on top, without its `--theme-` prefix. */
+  /** The color drawn on top, without its `--color-` prefix. */
   readonly foreground: string;
   readonly background: string;
   readonly minimum: number;
 };
 
-const ACTIONS = ["hit", "stand", "double", "split", "surrender"] as const;
+const KEYS = ["hit", "stand", "double", "split", "main", "side"] as const;
+/** The keys basic strategy's ring can go round. */
+const HINTED_KEYS = ["hit", "stand", "double", "split", "side"] as const;
 
-/** Every pairing the components draw, with the ratio each must reach in every theme. */
+function pair(
+  foreground: string,
+  background: string,
+  minimum: number,
+): ContrastPair {
+  return { foreground, background, minimum };
+}
+
+/** Every pairing the components draw, with the ratio each must reach. */
 export const CONTRAST_PAIRS: ReadonlyArray<ContrastPair> = [
-  { foreground: "text", background: "surface", minimum: BODY_TEXT_RATIO },
-  {
-    foreground: "text",
-    background: "surface-raised",
-    minimum: BODY_TEXT_RATIO,
-  },
-  { foreground: "text-muted", background: "surface", minimum: BODY_TEXT_RATIO },
-  {
-    foreground: "text-muted",
-    background: "surface-raised",
-    minimum: BODY_TEXT_RATIO,
-  },
-  {
-    foreground: "accent-text",
-    background: "accent",
-    minimum: BODY_TEXT_RATIO,
-  },
-  {
-    foreground: "positive-text",
-    background: "positive",
-    minimum: BODY_TEXT_RATIO,
-  },
-  {
-    foreground: "negative-text",
-    background: "negative",
-    minimum: BODY_TEXT_RATIO,
-  },
-  ...ACTIONS.map((action) => ({
-    foreground: `action-${action}-text`,
-    background: `action-${action}`,
-    minimum: BODY_TEXT_RATIO,
-  })),
-  { foreground: "focus", background: "surface", minimum: NON_TEXT_RATIO },
+  pair("text", "surface", BODY_TEXT_RATIO),
+  pair("text", "surface-raised", BODY_TEXT_RATIO),
+  pair("text-muted", "surface", BODY_TEXT_RATIO),
+  pair("text-muted", "surface-raised", BODY_TEXT_RATIO),
+  pair("accent", "surface", BODY_TEXT_RATIO),
+  pair("accent-text", "accent", BODY_TEXT_RATIO),
+  pair("error", "surface", BODY_TEXT_RATIO),
+  pair("error", "surface-raised", BODY_TEXT_RATIO),
+  pair("loss-text", "loss", BODY_TEXT_RATIO),
+  pair("chip-ink", "chip-badge", BODY_TEXT_RATIO),
+  ...KEYS.map((key) => pair(`key-${key}-text`, `key-${key}`, BODY_TEXT_RATIO)),
+  // Focus on a key is a ring of text inside its face.
+  ...KEYS.map((key) => pair("text", `key-${key}`, NON_TEXT_RATIO)),
+  // On the strategy chart the ring is on the cell.
+  ...HINTED_KEYS.map((key) => pair("hint", `key-${key}`, NON_TEXT_RATIO)),
+  pair("hint", "surface", NON_TEXT_RATIO),
+  pair("edge", "surface", NON_TEXT_RATIO),
+  pair("edge", "surface-raised", NON_TEXT_RATIO),
 ];
 
 function channelLuminance(byte: number): number {

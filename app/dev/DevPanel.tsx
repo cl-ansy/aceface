@@ -7,18 +7,13 @@ import { Switch } from "@/components/ui/Switch";
 import { devPanelOpenAtom } from "@/dev/devPanelAtom";
 import { REPLAY_PARAM } from "@/dev/devParams";
 import { statsAtom } from "@/scene/dev/statsAtom";
-import { DEFAULT_THEME, themeAtom } from "@/styles/theme";
-import type { Theme } from "@/styles/theme";
-
-const GAME_NIGHT: Theme = "game-night";
 
 const StyleGuide = lazy(() => import("@/dev/StyleGuide"));
 
-/** Switches for the dev flags and a link to the replay page, opened from the table's menu in the same corner. */
+/** Switches for the dev flags and a link to the replay page, opened from the table's menu. */
 export default function DevPanel() {
   const [open, setOpen] = useAtom(devPanelOpenAtom);
   const [statsOn, setStatsOn] = useAtom(statsAtom);
-  const [theme, setTheme] = useAtom(themeAtom);
   const [styleGuideOn, setStyleGuideOn] = useState(false);
   const onReplay = new URLSearchParams(window.location.search).has(
     REPLAY_PARAM,
@@ -28,20 +23,20 @@ export default function DevPanel() {
     <>
       {open && (
         <div
-          className="rounded-panel border-panel bg-surface shadow-panel fixed
-            bottom-4 left-4 z-40 flex w-56 flex-col gap-3 p-3 text-sm"
+          className="bg-surface fixed top-12 left-0 z-40 flex w-56 flex-col
+            gap-3 p-4 pt-1"
         >
           <div className="flex items-center justify-between">
-            <span className="font-bold">Dev</span>
-            <Button variant="link" size="inline" onClick={() => setOpen(false)}>
+            <span className="caps text-tab">Dev</span>
+            <Button variant="link" size="link" onClick={() => setOpen(false)}>
               Close
             </Button>
           </div>
           {!onReplay && (
             <a
               href={`${window.location.pathname}?${REPLAY_PARAM}`}
-              className="focus-visible:focus-ring rounded-control self-start
-                underline underline-offset-4"
+              className="focus-visible:focus-ring self-start underline
+                underline-offset-4"
             >
               Replay
             </a>
@@ -54,16 +49,6 @@ export default function DevPanel() {
                 onCheckedChange={setStatsOn}
               />
               <Label htmlFor="dev-toggle-stats">Stats</Label>
-            </div>
-            <div className="flex items-center gap-2">
-              <Switch
-                id="dev-toggle-theme"
-                checked={theme === GAME_NIGHT}
-                onCheckedChange={(on) =>
-                  setTheme(on ? GAME_NIGHT : DEFAULT_THEME)
-                }
-              />
-              <Label htmlFor="dev-toggle-theme">Game night theme</Label>
             </div>
             <div className="flex items-center gap-2">
               <Switch

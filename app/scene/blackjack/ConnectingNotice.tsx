@@ -1,5 +1,4 @@
 import { useAtomValue } from "jotai";
-import { LuLoaderCircle } from "react-icons/lu";
 
 import { linkNoticeAtom } from "@/state/blackjackAtoms";
 
@@ -13,19 +12,9 @@ export function ConnectingNotice() {
   return (
     // Always here, since a screen reader only reads changes to a live region
     // it already knows.
-    <div
-      role="status"
-      className="fixed inset-x-0 bottom-[calc(50%+6.5rem)] flex justify-center"
-    >
+    <div role="status" className="fixed inset-x-0 bottom-[calc(50%+6.5rem)]">
       {isConnecting && (
-        <div
-          className="rounded-panel border-panel bg-surface shadow-panel flex
-            items-center gap-3 px-6 py-4 text-xl font-bold"
-        >
-          <LuLoaderCircle
-            aria-hidden
-            className="size-6 motion-safe:animate-spin"
-          />
+        <div className="caps text-state bg-surface py-3 text-center">
           Connecting
         </div>
       )}

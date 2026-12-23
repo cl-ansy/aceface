@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Countdown } from "@/scene/blackjack/countdown";
-import { TimeLeft } from "@/scene/blackjack/CountdownRing";
+import { TimeLeft } from "@/scene/blackjack/CountdownLine";
 
 const LENGTH_MS = 25_000;
 const DRAIN = "countdown-drain";
@@ -36,23 +36,23 @@ function timeLeft(
 }
 
 describe("TimeLeft", () => {
-  it("drains a whole ring over the window", () => {
-    expect(timeLeft(25)).toContain(`${DRAIN} 25000ms steps(100) 0ms both`);
+  it("drains a whole line over the window", () => {
+    expect(timeLeft(25)).toContain(`${DRAIN} 25000ms linear 0ms both`);
   });
 
-  it("starts a ring part-way when some of the time is gone", () => {
-    expect(timeLeft(20)).toContain(`${DRAIN} 25000ms steps(100) -5000ms both`);
+  it("starts a line part-way when some of the time is gone", () => {
+    expect(timeLeft(20)).toContain(`${DRAIN} 25000ms linear -5000ms both`);
   });
 
-  it("holds a full ring until the window's time starts", () => {
-    expect(timeLeft(28)).toContain(`${DRAIN} 25000ms steps(100) 3000ms both`);
+  it("holds a full line until the window's time starts", () => {
+    expect(timeLeft(28)).toContain(`${DRAIN} 25000ms linear 3000ms both`);
   });
 
-  it("holds an empty ring once the time is gone", () => {
-    expect(timeLeft(-2)).toContain(`${DRAIN} 25000ms steps(100) -27000ms both`);
+  it("holds an empty line once the time is gone", () => {
+    expect(timeLeft(-2)).toContain(`${DRAIN} 25000ms linear -27000ms both`);
   });
 
-  it("draws no ring in a hidden tab, so it's placed afresh on the way back", () => {
+  it("draws no line in a hidden tab, so it's placed afresh on the way back", () => {
     expect(timeLeft(20, { isPageVisible: false })).not.toContain(DRAIN);
   });
 
@@ -70,6 +70,12 @@ describe("TimeLeft", () => {
 
   it("drains nothing with reduced motion", () => {
     expect(timeLeft(20, { isMotionReduced: true })).not.toContain(DRAIN);
+  });
+
+  it("lets a tap through its number to the keys around it", () => {
+    expect(timeLeft(5)).toMatch(
+      /<span class="[^"]*pointer-events-none[^"]*">5</,
+    );
   });
 
   it("counts every second with reduced motion", () => {

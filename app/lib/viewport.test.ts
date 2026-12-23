@@ -1,9 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
+import { BAR_BREAKPOINT_REM } from "@/lib/viewport";
 import globalsCss from "@/styles/globals.css?raw";
 
-describe("SM_BREAKPOINT_REM", () => {
-  it("stays Tailwind's default, which globals.css leaves alone", () => {
-    expect(globalsCss).not.toContain("--breakpoint-sm");
-  });
+it("keeps the phone query at the breakpoint the styles use", () => {
+  expect(globalsCss).toContain(`--breakpoint-bar: ${BAR_BREAKPOINT_REM}rem;`);
 });

@@ -15,6 +15,7 @@ import {
   connectionStatusAtom,
   displayedViewAtom,
   leftSeatAtom,
+  lostSeatAtom,
   rejectionAtom,
   roundOpenAtom,
   sentMessageAtom,
@@ -31,6 +32,11 @@ const STATUS_LINES = /<div role="status"[^>]*>(.*?)<\/div>/g;
 // Under the default table's 1-credit minimum.
 const BROKE_CENTS = 50;
 const THOUSAND_CREDITS_CENTS = 100_000;
+const BROKE_WALLET = {
+  balanceCents: BROKE_CENTS,
+  debtCents: THOUSAND_CREDITS_CENTS,
+  isBankruptToday: false,
+};
 const BET_CENTS = 1000;
 const SIXTEEN_V_SEVEN: Hand = ["ST", "D7", "H6", "C8"];
 const NINETEEN_V_ACE: Hand = ["HT", "DA", "S9", "C8"];
@@ -169,6 +175,33 @@ describe("BottomBar while you hold no seat", () => {
   });
 });
 
+function lostSeatBar(isPhone: boolean): string {
+  const { store } = unseatedStore(THOUSAND_CREDITS_CENTS);
+  store.set(lostSeatAtom, { balanceCents: THOUSAND_CREDITS_CENTS });
+  store.set(phoneViewportAtom, isPhone);
+  return bar(store);
+}
+
+describe("BottomBar once you've lost your seat", () => {
+  const LOST = "You lost your seat for not betting.";
+  const HOW_TO_SIT = "Sit in any empty box";
+
+  it("says why in place of how to sit from bar up", () => {
+    const markup = lostSeatBar(false);
+
+    expect([markup.includes(LOST), markup.includes(HOW_TO_SIT)]).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  it("says why over how to sit on a phone", () => {
+    expect(lostSeatBar(true)).toMatch(
+      new RegExp(`${LOST}.*${HOW_TO_SIT}`, "s"),
+    );
+  });
+});
+
 describe("BottomBar's Leave", () => {
   const LEAVE = /<button[^>]*aria-keyshortcuts="L"[^>]*>/;
 
@@ -206,32 +239,74 @@ function phoneStore(view: TableView): Store {
 
 /** The names of the buttons above a phone's bar and in it, in order. */
 function buttonNames(markup: string): ReadonlyArray<string> {
-  return [...markup.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(
+  return [...markup.matchAll(/<button([^>]*)>(.*?)<\/button>/gs)].map(
     ([, attributes = "", content = ""]) =>
       /aria-label="([^"]*)"/.exec(attributes)?.[1] ??
-      content.replace(/<span aria-hidden.*/, "").replaceAll(/<[^>]*>/g, ""),
+      content.replace(/<span aria-hidden.*/s, "").replaceAll(/<[^>]*>/g, ""),
   );
 }
 
-/** The classes of the title that says this. */
-function titleClasses(markup: string, title: string): string {
-  return (
-    new RegExp(`<div class="([^"]*)">${title}</div>`).exec(markup)?.[1] ?? ""
-  );
+function titleClasses(markup: string, title: string): ReadonlyArray<string> {
+  const classes = new RegExp(`<div class="([^"]*)">${title}</div>`).exec(
+    markup,
+  )?.[1];
+  if (classes === undefined) {
+    throw new Error(`No title ${title}`);
+  }
+  return classes.split(/\s+/);
 }
 
-describe("BottomBar's refusal on a phone", () => {
-  it("takes the title's place", () => {
-    const store = yourTurnStore({ isRoundOpen: true });
-    store.set(rejectionAtom, { id: 1, reason: "tooLate", sent: null });
+/** Whether the title has a plate on the table, or only screen readers get it there. */
+function isTitleOnTable(markup: string, title: string): boolean {
+  return !titleClasses(markup, title).includes("max-wide:sr-only");
+}
 
-    expect(titleClasses(bar(store), "Your move")).toContain("max-sm:sr-only");
+describe("BottomBar's title on the table", () => {
+  it("is left out on your turn", () => {
+    expect(
+      isTitleOnTable(barOnYourTurn({ isRoundOpen: true }), "Your move"),
+    ).toBe(false);
   });
 
-  it("gives the title its place back once it clears", () => {
-    const store = yourTurnStore({ isRoundOpen: true });
+  it("stays out on your turn while the link is down", () => {
+    const markup = barOnYourTurn({ isRoundOpen: true, status: "reconnecting" });
 
-    expect(titleClasses(bar(store), "Your move")).not.toContain("sr-only");
+    expect(isTitleOnTable(markup, "Your move")).toBe(false);
+  });
+
+  it("says what you're waiting for", () => {
+    expect(isTitleOnTable(barWithBetPlaced(), "Waiting for other bets")).toBe(
+      true,
+    );
+  });
+});
+
+describe("BottomBar's side actions", () => {
+  it("put bankruptcy above the bar from bar up", () => {
+    const { store } = unseatedStore(BROKE_CENTS);
+    store.set(walletAtom, BROKE_WALLET);
+
+    expect(buttonNames(bar(store))).toEqual(["Bankruptcy", "Take a marker"]);
+  });
+
+  it("put bankruptcy in the bar on a phone, once", () => {
+    const { store } = unseatedStore(BROKE_CENTS);
+    store.set(walletAtom, BROKE_WALLET);
+    store.set(phoneViewportAtom, true);
+
+    expect(buttonNames(bar(store))).toEqual(["Bankruptcy", "Take a marker"]);
+  });
+
+  it("hold the first place empty for Leave", () => {
+    expect(barWith(THOUSAND_CREDITS_CENTS)).toMatch(
+      /<div aria-hidden="true" class="[^"]*min-w-26[^"]*"><\/div><button[^>]*aria-keyshortcuts="L"/,
+    );
+  });
+});
+
+describe("BottomBar with your bet placed", () => {
+  it("puts Withdraw before your bet, away from where Bet was", () => {
+    expect(barWithBetPlaced()).toMatch(/Withdraw.*Your bet<\/span>10</s);
   });
 });
 
@@ -256,7 +331,24 @@ describe("BottomBar's actions you can't take", () => {
   });
 });
 
-describe("BottomBar from sm up", () => {
+describe("BottomBar from bar up", () => {
+  it("clears a phone's notch with the side actions and the keys", () => {
+    const markup = bar(yourTurnStore({ isRoundOpen: true }));
+
+    expect(
+      [...markup.matchAll(/<div class="([^"]*px-safe-[^"]*)"/g)].length,
+    ).toBe(2);
+  });
+
+  it("shows a key's letter at its label's full contrast", () => {
+    const letter = /<span aria-hidden="true" class="([^"]*)">H<\/span>/.exec(
+      bar(yourTurnStore({ isRoundOpen: true })),
+    )?.[1];
+
+    expect(letter).toBeDefined();
+    expect(letter).not.toContain("opacity");
+  });
+
   it("puts Surrender above the bar while it's legal", () => {
     const store = yourTurnStore({ isRoundOpen: true });
 
@@ -373,7 +465,7 @@ describe("BottomBar while the link is down", () => {
     expect(liveButtons(markup)).toEqual([]);
   });
 
-  it("keeps an insurance offer up", () => {
+  it("keeps an insurance offer up, with its price", () => {
     const { state } = applied(
       seatedTable([SEAT], { shoeTop: NINETEEN_V_ACE }),
       { type: "bet", seat: SEAT, amountCents: BET_CENTS },
@@ -381,7 +473,7 @@ describe("BottomBar while the link is down", () => {
     const store = storeAt(viewFor(state, [SEAT]));
     store.set(connectionStatusAtom, "reconnecting");
 
-    expect(bar(store)).toContain("Insurance?");
+    expect(bar(store)).toContain("Take 5<");
   });
 
   it("turns the marker off", () => {
@@ -418,13 +510,13 @@ describe("BottomBar once the connection has stopped", () => {
     ["openedElsewhere", "Play here"],
     ["signInFailed", "Try again"],
   ])("offers one button for %s", (stopped, label) => {
-    expect(stoppedBar(stopped).match(/<button.*?<\/button>/g)).toEqual([
+    expect(stoppedBar(stopped).match(/<button.*?<\/button>/gs)).toEqual([
       expect.stringContaining(label),
     ]);
   });
 
   it("offers a signed-out player their account or a new guest", () => {
-    expect(stoppedBar("signedOut").match(/<button.*?<\/button>/g)).toEqual([
+    expect(stoppedBar("signedOut").match(/<button.*?<\/button>/gs)).toEqual([
       expect.stringContaining("Play as a guest"),
       expect.stringContaining("Sign in"),
     ]);
@@ -468,6 +560,46 @@ describe("BottomBar's rejection line", () => {
     });
 
     expect(statusText(bar)).toContain("Not enough credits for that.");
+  });
+
+  it("takes the title's place in the bar from wide", () => {
+    const store = yourTurnStore({ isRoundOpen: true });
+    store.set(rejectionAtom, { id: 1, reason: "tooLate", sent: null });
+
+    expect(titleClasses(bar(store), "Your move")).toContain("wide:sr-only");
+  });
+
+  it("gives the title its place back once it clears", () => {
+    expect(
+      titleClasses(barOnYourTurn({ isRoundOpen: true }), "Your move"),
+    ).not.toContain("wide:sr-only");
+  });
+
+  it("leaves the title its plate under wide", () => {
+    const { state } = applied(seatedTable([SEAT, OTHER_SEAT]), {
+      type: "bet",
+      seat: SEAT,
+      amountCents: BET_CENTS,
+    });
+    const store = storeAt(viewFor(state, [SEAT]));
+    store.set(rejectionAtom, { id: 1, reason: "tooLate", sent: null });
+
+    expect(isTitleOnTable(bar(store), "Waiting for other bets")).toBe(true);
+  });
+
+  it("has a plate of its own above the side actions under wide", () => {
+    const markup = barWith(THOUSAND_CREDITS_CENTS, {
+      id: 1,
+      reason: "tooLate",
+      sent: null,
+    });
+    const plate = /<div role="status" class="([^"]*)"><span>Too late/.exec(
+      markup,
+    )?.[1];
+
+    expect(plate?.split(/\s+/)).toEqual(
+      expect.arrayContaining(["max-wide:absolute", "max-wide:bottom-full"]),
+    );
   });
 
   it("keeps the bet's controls", () => {

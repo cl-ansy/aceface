@@ -6,7 +6,7 @@ This file provides guidance to coding agents working in this repository.
 
 Gambaly is a browser-based multiplayer casino game, currently a single 3D blackjack table. It was called AceFace, and the repo, the Worker and the packages keep the `aceface` name, so use Gambaly in anything a player sees. A Vite + React SPA served from Cloudflare Workers Static Assets, React Three Fiber for rendering, Jotai for state. A visitor becomes a guest on load, behind Turnstile, and plays at the Worker's shared table with a wallet in D1. A guest can save the account with an email and a password, set from a link sent to the email, and sign in with them on another browser. `VITE_TABLE_CONNECTION=local` plays the reducer in the browser instead, with no sign-in.
 
-Work is tracked in GitHub issues on `cl-ansy/aceface`, and the AceFace project board shows their status. Nothing in the repo records what's done. Work runs in initiatives, and several can be open at once. An initiative is an issue labelled `initiative`, and its numbered phases are its sub-issues, labelled `phase` and titled `<Initiative> <n>: <topic>`. The initiative's body says what order its phases run in. A dependency between issues, across initiatives too, is a GitHub blocked-by link, and which initiative goes first is the board's order. Ideas outside an initiative are issues labelled with their kind, the prefix their branch takes (`feat`, `fix`, `refactor`, `perf`, `chore` or `docs`), plus `stretch` for far-off ones. File issues with the `issue` skill and start an initiative with the `initiative` skill, both in `.claude/skills/`. Rebuild (#10) runs from Next to Vite through the state machine, the models and animation, a new theme and the brand, and "phase N" in these docs means a Rebuild phase.
+Work is tracked in GitHub issues on `cl-ansy/aceface`, and the AceFace project board shows their status. Nothing in the repo records what's done. Work runs in initiatives, and several can be open at once. An initiative is an issue labelled `initiative`, and its numbered phases are its sub-issues, labelled `phase` and titled `<Initiative> <n>: <topic>`. The initiative's body says what order its phases run in. A dependency between issues, across initiatives too, is a GitHub blocked-by link, and which initiative goes first is the board's order. Ideas outside an initiative are issues labelled with their kind, the prefix their branch takes (`feat`, `fix`, `refactor`, `perf`, `chore` or `docs`), plus `stretch` for far-off ones. File issues with the `issue` skill and start an initiative with the `initiative` skill, both in `.claude/skills/`. Rebuild (#10) runs from Next to Vite through the state machine, the models and animation, a new look and the brand, and "phase N" in these docs means a Rebuild phase.
 
 The repo keeps no plan files. Build an issue with `/work <issue link>`, which plans in the session from the issue's body and comments, and builds on a branch with the kind as a folder (`fix/bet-panel-layout`). Its PR says `Closes #<n>`, or `Refs #<n>` when it builds part of the issue. Research worth keeping for later work goes in a comment on the issue it's for. A PR splits only when CI/CD needs it, such as a setting that has to be on `main` before the next step can build. In an issue or a session plan, start any step that needs the owner's account (a dashboard or console setting, a login, a manual deploy, creating or deleting a cloud resource, a remote D1 migration) with **You:**, and give the exact console path or `!` command; agents stop at those steps.
 
@@ -42,11 +42,11 @@ The repo is shaped like what `cf init` scaffolds for a Vite + React app, with th
   - `scene/`: the R3F scene and the HUD. `common/` is game-agnostic, `blackjack/` is the table, and `blackjack/timeline/` is all motion.
   - `state/`: Jotai atoms on one explicit store. `connection/`: `TableConnection`, `RemoteTable`, `LocalTable` and the factory that picks one.
   - `session/` and `account/`: who the player is to the server, and the account's screens.
-  - `components/ui/`: Radix wrappers. `styles/`: the theme. `dev/`: the Dev panel, the style guide and `/?replay`.
+  - `components/ui/`: Radix wrappers. `styles/`: the design's tokens. `dev/`: the Dev panel, the style guide and `/?replay`.
   - `lib/`: what the app shares, such as the table's measures (`table.ts`) and the chip values (`chips.ts`), with no scene imports.
 - `engine/`: the rules engine, the workspace package `@aceface/engine`. Intents go in, state and events come out, and it says what each viewer may see.
 - `worker/`: the Worker. It routes `/api/*` and `/table/*`, runs a Durable Object per table, and keeps auth and money in D1.
-- `migrations/` for D1, `docs/rules.md` and `docs/scenarios/` for the game's rules, and `DESIGN.md` for the look the UI is moving to.
+- `migrations/` for D1, `docs/rules.md` and `docs/scenarios/` for the game's rules, and `DESIGN.md` for the design.
 - Source art lives in the private repo `~/Code/aceface-assets`. Only its builds under `public/assets/` belong in this repo, never the original files.
 
 ## Read before you change
@@ -113,7 +113,7 @@ These are the ones that cost the most when broken. Each folder's file has the re
 - The GLB loads with three's `GLTFLoader` through `useLoader`, not drei's `useGLTF`.
 - Sizes and places come from `TABLE`, `cards.ts` and `chips.ts`, never a copied number.
 - A chunk loaded for part of the table goes through `orLoadFailed` (`app/components/LoadFailed.tsx`). A deploy replaces the files under an open page, and a `lazy` that rejects takes the table down. The account screens and the repayment form load this way, which keeps the form library out of the main chunk.
-- Components use the Tailwind tokens from `app/styles/globals.css`, and a new token goes into both themes.
+- `DESIGN.md` is the design. Read it before changing how anything in the HUD looks, and use the Tailwind tokens in `app/styles/globals.css`, which has its values.
 - Amounts go through `formatAmount`, and the currency is credits.
 - Every table action has one key in `SHORTCUTS`, with a hint on its button.
 
