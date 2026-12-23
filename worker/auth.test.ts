@@ -182,7 +182,7 @@ test("a guest can't delete their account", async () => {
     { method: "POST", headers: { cookie, origin: ORIGIN } },
   );
 
-  expect(response.status).toBe(400);
+  expect(response.status).toBe(404);
 });
 
 function signOut(cookie: string, origin?: string): Promise<Response> {

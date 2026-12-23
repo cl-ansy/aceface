@@ -1,36 +1,30 @@
 /** Its domain has to be onboarded: README, Email. */
-const SENDER = { name: "Gambaly", email: "codes@gambaly.com" };
-export const CODE_MINUTES = 5;
+const SENDER = { name: "Gambaly", email: "accounts@gambaly.com" };
 
 /** What an email tells the person who owns the address. */
 export type EmailContent =
-  | { readonly kind: "signInCode"; readonly code: string }
-  | { readonly kind: "addEmailCode"; readonly code: string }
-  | { readonly kind: "noAccount" }
-  | { readonly kind: "alreadyHasAccount" };
+  | { readonly kind: "confirmEmail"; readonly link: string }
+  | { readonly kind: "resetPassword"; readonly link: string }
+  | { readonly kind: "noAccount" };
 
 const IGNORE_LINE = "If this wasn't you, you can ignore this email.";
 
-/** Rejects when the Email Service doesn't take the email. */
+/**
+ * Rejects when the Email Service doesn't take the email. A link is a key to an
+ * account, so it's never logged, or put in a subject, which the service keeps.
+ */
 export async function sendEmail(
   sender: SendEmail,
   to: string,
   content: EmailContent,
 ): Promise<void> {
-  // The Email Service's activity log keeps subjects, so a code never goes in one.
   const { subject, lines } = emailText(content);
   await sender.send({
     from: SENDER,
     to,
     subject,
-    text: [...lines, IGNORE_LINE].join("\n\n"),
+    text: lines.join("\n\n"),
   });
-  // Only the dev server has this. Every build removes it, even one made with
-  // NODE_ENV=development, which would keep import.meta.env.DEV.
-  if (import.meta.hot !== undefined && "code" in content) {
-    // oxlint-disable-next-line no-console
-    console.log(`Email code for ${to}: ${content.code}`);
-  }
 }
 
 function emailText(content: EmailContent): {
@@ -38,36 +32,33 @@ function emailText(content: EmailContent): {
   lines: ReadonlyArray<string>;
 } {
   switch (content.kind) {
-    case "signInCode":
+    case "confirmEmail":
       return {
-        subject: "Your Gambaly sign-in code",
+        subject: "Confirm your email for Gambaly",
         lines: [
-          `Your code to sign in to Gambaly is ${content.code}.`,
-          `It works once, for ${CODE_MINUTES} minutes. Don't share it with anyone.`,
+          "You saved a Gambaly account with this email. Open this link to confirm it's yours:",
+          content.link,
+          "The link works for a day.",
+          "If you didn't save an account, don't open the link. Someone else used your email, and they can't confirm it without you.",
         ],
       };
-    case "addEmailCode":
+    case "resetPassword":
       return {
-        subject: "Your Gambaly email code",
+        subject: "Reset your Gambaly password",
         lines: [
-          `Your code to add this email to your Gambaly account is ${content.code}.`,
-          `It works once, for ${CODE_MINUTES} minutes. Don't share it with anyone.`,
+          "Open this link to set a new password for your Gambaly account:",
+          content.link,
+          "The link works once, for an hour. Don't share it with anyone.",
+          IGNORE_LINE,
         ],
       };
     case "noAccount":
       return {
-        subject: "Signing in to Gambaly",
+        subject: "Your Gambaly password",
         lines: [
-          "Someone tried to sign in to Gambaly with this email, but no account uses it.",
-          "To keep your guest account, add this email to it instead of signing in.",
-        ],
-      };
-    case "alreadyHasAccount":
-      return {
-        subject: "You already have a Gambaly account",
-        lines: [
-          "Someone tried to add this email to a guest account, but a Gambaly account already uses it.",
-          "To play on that account, sign in with this email instead.",
+          "Someone asked to reset the password of a Gambaly account with this email, but no account uses it.",
+          "If you have an account, try the other emails you use. If you play as a guest, save your account with this email instead.",
+          IGNORE_LINE,
         ],
       };
   }

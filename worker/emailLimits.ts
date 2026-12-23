@@ -1,10 +1,6 @@
 const HOUR_SECONDS = 60 * 60;
 const DAY_SECONDS = 24 * HOUR_SECONDS;
 
-/**
- * Each code allows three guesses, so the limits on an inbox also cap how many
- * guesses anyone gets at one account's codes.
- */
 export const MAX_PER_INBOX_HOUR = 5;
 export const MAX_PER_INBOX_DAY = 10;
 export const MAX_PER_IP_DAY = 20;
@@ -16,7 +12,7 @@ export type EmailReservation = "reserved" | "tooManyEmails" | "dailyCapReached";
 /**
  * Counts one email against every limit, or refuses it. The limits are in the
  * insert's WHERE, so two requests can't both take the last place. An email that
- * fails to send still counts: its code exists, and each code brings guesses.
+ * fails to send still counts, or a failing address could be tried without end.
  */
 export async function reserveEmail(
   db: D1Database,

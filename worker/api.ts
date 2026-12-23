@@ -1,4 +1,4 @@
-import { createAuth } from "./auth.ts";
+import { AUTH_ROUTES, createAuth } from "./auth.ts";
 import { PLAYER_ROUTES } from "./player.ts";
 import {
   FORBIDDEN,
@@ -26,10 +26,11 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
   if (request.method !== "GET" && request.headers.get("origin") !== origin) {
     return new Response(null, { status: FORBIDDEN });
   }
-  if (pathname.startsWith("/api/auth/")) {
+  const routeName = `${request.method} ${pathname}`;
+  if (AUTH_ROUTES.has(routeName)) {
     return createAuth(env, origin).handler(request);
   }
-  const route = PLAYER_ROUTES.get(`${request.method} ${pathname}`);
+  const route = PLAYER_ROUTES.get(routeName);
   if (route === undefined) {
     return new Response(null, { status: NOT_FOUND });
   }
@@ -45,11 +46,12 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
   if (session === null) {
     return new Response(null, { status: UNAUTHORIZED });
   }
-  const { id, email, isAnonymous } = session.user;
+  const { id, email, emailVerified, isAnonymous } = session.user;
   const response = await route(request, env.DB, {
     id,
     isAnonymous: isAnonymous === true,
     email: isAnonymous === true ? null : email,
+    isEmailConfirmed: emailVerified,
   });
   // Better Auth renews the session as it reads it, and only these keep it going.
   for (const cookie of headers.getSetCookie()) {

@@ -1,4 +1,4 @@
-import { exports, waitUntil } from "cloudflare:workers";
+import { exports } from "cloudflare:workers";
 import { z } from "zod";
 
 import { readBody } from "./body.ts";
@@ -10,13 +10,14 @@ import {
 } from "./money.ts";
 import type { LedgerSitting, MoneyResult } from "./money.ts";
 import { BAD_REQUEST, CONFLICT, PAYLOAD_TOO_LARGE } from "./status.ts";
-import { TABLE_NAMES } from "./tables.ts";
+import { tellTables } from "./tellTables.ts";
 
 export type Player = {
   readonly id: string;
   readonly isAnonymous: boolean;
   /** Null for a guest, whose stored address is a placeholder. */
   readonly email: string | null;
+  readonly isEmailConfirmed: boolean;
 };
 
 type PlayerRoute = (
@@ -27,8 +28,6 @@ type PlayerRoute = (
 
 const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
 const MAX_BODY_BYTES = 1024;
-/** How long to wait before asking a table that failed again. They fit in the 30 seconds a response's waitUntil has. */
-export const TELL_RETRY_WAITS_MS: ReadonlyArray<number> = [1000, 4000, 10_000];
 const idempotencyKeySchema = z.uuid();
 const repaymentSchema = z.object({ amountCents: z.int().positive() });
 
@@ -130,32 +129,12 @@ function parseRepayment(text: string): number | null {
 
 /** Answers as soon as D1 has: a slow table mustn't make a movement that's done look like one that failed. */
 function moneyResponse(player: Player, result: MoneyResult): Response {
-  // After a refusal too, since the page asked because it had the wallet wrong.
-  waitUntil(Promise.all(TABLE_NAMES.map((name) => tellPages(name, player.id))));
+  // A player's pages, other tabs included, hear about their wallet only from a
+  // table. After a refusal too, since the page asked because it had it wrong.
+  tellTables((table) => table.reportWallet(player.id));
   return result.ok
     ? Response.json({ applied: result.applied, wallet: result.wallet })
     : errorResponse(result.reason, CONFLICT);
-}
-
-/** A player's pages, other tabs included, hear about their wallet only from a table. */
-async function tellPages(tableName: string, userId: string): Promise<void> {
-  const report = () =>
-    exports.TableObject.getByName(tableName).reportWallet(userId);
-  for (const waitMs of TELL_RETRY_WAITS_MS) {
-    try {
-      await report();
-      return;
-    } catch {
-      await new Promise((resolve) => {
-        setTimeout(resolve, waitMs);
-      });
-    }
-  }
-  try {
-    await report();
-  } catch (error) {
-    console.error(error);
-  }
 }
 
 function errorResponse(error: string, status: number): Response {
