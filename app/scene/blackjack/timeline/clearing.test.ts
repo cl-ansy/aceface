@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { publicView } from "@aceface/engine/blackjack";
+import { publicView, SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import type { Hand, SeatNumber } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
@@ -131,8 +131,8 @@ function cleared(seats?: ReadonlyArray<SeatNumber>) {
 }
 
 /** Every pose a finished round's cards take from their slots to the discard. */
-function clearedFrames() {
-  const played = roundOver();
+function clearedFrames(seat: SeatNumber) {
+  const played = roundOver([seat]);
   const before = played.frames.length;
   played.run(RESULTS_HOLD_MS + CLEARED_MS);
   return played.frames
@@ -179,11 +179,16 @@ describe("a finished round", () => {
     expect(lastX).toBeCloseTo(DISCARD_POSE.x, 1);
   });
 
-  it("keeps its cards out of the felt on their way there", () => {
-    expect(
-      Math.min(...clearedFrames().map(({ pose }) => clearanceOverFelt(pose))),
-    ).toBeGreaterThan(0);
-  });
+  it.each(SEAT_NUMBERS)(
+    "keeps its cards out of the felt on their way there, from seat %i",
+    (seat) => {
+      expect(
+        Math.min(
+          ...clearedFrames(seat).map(({ pose }) => clearanceOverFelt(pose)),
+        ),
+      ).toBeGreaterThan(0);
+    },
+  );
 
   it("renders nothing while it waits", () => {
     const { run, frames } = roundOver();
