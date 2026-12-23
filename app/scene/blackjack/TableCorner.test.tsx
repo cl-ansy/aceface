@@ -72,7 +72,7 @@ describe("TableCorner", () => {
   });
 
   it("shows no panel with no balance or debt to show", () => {
-    expect(corner(null, null)).not.toContain("bg-surface");
+    expect(corner(null, null)).not.toContain("rounded-panel");
   });
 
   it("keeps an empty live region while the link is up", () => {
@@ -101,10 +101,15 @@ describe("TableCorner", () => {
   });
 
   it("has it before there's a balance to show", () => {
-    const markup = corner(null, null, { account: GUEST });
+    expect(corner(null, null, { account: GUEST })).toContain(
+      'aria-label="Account"',
+    );
+  });
 
-    expect(markup).toContain("bg-surface");
-    expect(markup).toContain('aria-label="Account"');
+  it("shows no panel beside it before there's a balance to show", () => {
+    expect(corner(null, null, { account: GUEST })).not.toContain(
+      "rounded-panel",
+    );
   });
 
   it("has none at a table with no accounts", () => {
