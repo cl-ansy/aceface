@@ -6,6 +6,7 @@ import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import { Button } from "@/components/ui/Button";
 import type { ChipDenomination } from "@/lib/chips";
 import { formatAmount } from "@/lib/currency";
+import { cn } from "@/lib/utils";
 import {
   PAIR_GRID,
   ActionButtons,
@@ -174,6 +175,13 @@ export function BottomBar() {
     ((buildsBet && placingBet && !isSittingOut) ||
       offer !== null ||
       offered.includes("stand"));
+  // The action buttons fill the panel, with no padding round them.
+  const isFlush =
+    stopped === null &&
+    you !== null &&
+    !isBroke &&
+    !buildsBet &&
+    !(isBetting && betCents !== null);
   const slide = (top: ChipDenomination) =>
     seat !== null && setWindow({ seat, top });
   // After a reload nothing says a hand someone left is yours, but the table
@@ -282,16 +290,22 @@ export function BottomBar() {
         )}
       </SeatStrip>
       <div
-        className="group-focus-visible:focus-ring border-panel
-          sm:rounded-t-panel bg-surface shadow-panel pointer-events-auto flex
-          flex-col gap-2 border-b-0! p-2
-          pb-[max(0.5rem,env(safe-area-inset-bottom))] max-sm:mt-2
-          max-sm:border-x-0! sm:p-3
-          sm:pb-[max(0.625rem,env(safe-area-inset-bottom))]"
+        className={cn(
+          `group-focus-visible:focus-ring border-panel sm:rounded-t-panel
+          bg-surface shadow-panel pointer-events-auto flex flex-col gap-2
+          border-b-0! [--bar-foot:max(0.5rem,env(safe-area-inset-bottom))]
+          max-sm:mt-2 max-sm:border-x-0!
+          sm:[--bar-foot:max(0.625rem,env(safe-area-inset-bottom))]`,
+          isFlush
+            ? "overflow-hidden"
+            : "p-2 pb-(--bar-foot) sm:p-3 sm:pb-(--bar-foot)",
+        )}
       >
         <LostSeatNotice />
         {/* One width for the bet and the actions, so placing a bet moves nothing. */}
-        <div className="sm:w-140 lg:w-180">{controls()}</div>
+        <div className={isFlush ? "sm:w-146 lg:w-186" : "sm:w-140 lg:w-180"}>
+          {controls()}
+        </div>
       </div>
       <BankruptcyDialog />
     </section>

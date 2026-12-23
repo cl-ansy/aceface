@@ -18,13 +18,13 @@ import { hintAtom } from "@/state/strategyAtoms";
 // Game night marks each action with an underline and a key in its color. Soft
 // brutal fills the button with it, all but Split, legal less often, which takes an edge.
 const ACTION_STYLES: Readonly<Record<BarAction, string>> = {
-  hit: "game-night:border-b-action-hit soft-brutal:bg-action-hit soft-brutal:text-action-hit-text",
+  hit: "game-night:border-t-action-hit soft-brutal:bg-action-hit soft-brutal:text-action-hit-text",
   stand:
-    "game-night:border-b-action-stand soft-brutal:bg-action-stand soft-brutal:text-action-stand-text",
+    "game-night:border-t-action-stand soft-brutal:bg-action-stand soft-brutal:text-action-stand-text",
   double:
-    "game-night:border-b-action-double soft-brutal:bg-action-double soft-brutal:text-action-double-text",
+    "game-night:border-t-action-double soft-brutal:bg-action-double soft-brutal:text-action-double-text",
   split:
-    "game-night:border-b-action-split soft-brutal:inset-shadow-[0_-4px_0] soft-brutal:inset-shadow-action-split",
+    "game-night:border-t-action-split soft-brutal:inset-shadow-[0_4px_0] soft-brutal:inset-shadow-action-split",
 };
 
 const KEY_STYLES: Readonly<Record<BarAction, string>> = {
@@ -34,8 +34,18 @@ const KEY_STYLES: Readonly<Record<BarAction, string>> = {
   split: "game-night:bg-action-split game-night:text-action-split-text",
 };
 
-/** Your placed bet or an offer's answers: half the bar each on a phone, and the first two action places above that. */
+/** Your placed bet and Withdraw: half the bar each on a phone, and the first two action places above that. */
 export const PAIR_GRID = "grid grid-cols-2 gap-2 sm:grid-cols-4";
+
+/**
+ * A button that fills its share of the bar to the panel's edges, the safe area
+ * under it included, so the bar is as tall as it is with padding round other
+ * controls. Its focus and hint rings go inside, since the panel clips it.
+ */
+const FLUSH_BUTTON =
+  "relative h-[calc(3.5rem+var(--bar-foot))] rounded-none border-0! px-1 pt-0 pb-[calc(var(--bar-foot)-0.5rem)] text-base not-first:border-l-(length:--theme-panel-border)! focus-visible:-outline-offset-6! sm:h-[calc(4.25rem+var(--bar-foot))] sm:px-2 sm:pb-[calc(var(--bar-foot)-0.625rem)]";
+const FLUSH_HINT =
+  "after:border-hint after:outline-surface after:pointer-events-none after:absolute after:inset-1.5 after:rounded-md after:border-3 after:outline-2";
 
 /** A key hint with the table behind it, in either theme. */
 export const TABLE_KEY_HINT =
@@ -84,11 +94,7 @@ function SlotButton({
   return (
     <Button
       variant="neutral"
-      className={cn(
-        "h-12 gap-1.5 px-1 text-base sm:h-14 sm:px-2",
-        isBest && "ring-hint ring-offset-surface ring-3 ring-offset-2",
-        className,
-      )}
+      className={cn("gap-1.5", FLUSH_BUTTON, isBest && FLUSH_HINT, className)}
       aria-keyshortcuts={letter}
       disabled={disabled}
       onClick={onClick}
@@ -115,7 +121,7 @@ function PlayButton({
       letter={PLAY_ACTION_KEYS[action]}
       disabled={disabled}
       isBest={hint?.type === action}
-      className={cn("game-night:border-b-3", ACTION_STYLES[action])}
+      className={cn("game-night:border-t-3!", ACTION_STYLES[action])}
       keyClassName={KEY_STYLES[action]}
       onClick={() => sendIntent({ type: action })}
     />
@@ -129,7 +135,7 @@ export function ActionButtons({
   actions: ReadonlyArray<LegalAction>;
 }) {
   return (
-    <div className="grid grid-cols-4 gap-2">
+    <div className="grid grid-cols-4">
       {actionSlots(actions).map(({ action, enabled }) => (
         <PlayButton key={action} action={action} disabled={!enabled} />
       ))}
@@ -161,7 +167,7 @@ export function SurrenderLink({ disabled }: { disabled: boolean }) {
   );
 }
 
-/** Take or decline insurance or even money, in PAIR_GRID's places. */
+/** Take or decline insurance or even money, half the bar each. */
 export function OfferButtons({
   offer,
   disabled,
@@ -173,7 +179,7 @@ export function OfferButtons({
   const hint = useAtomValue(hintAtom);
   const hintsTake = hint?.type === offer && "take" in hint ? hint.take : null;
   return (
-    <div className={PAIR_GRID}>
+    <div className="grid grid-cols-2">
       <SlotButton
         label="Take"
         letter={OFFER_KEYS.take}
