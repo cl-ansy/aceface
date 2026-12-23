@@ -17,10 +17,13 @@ import { patchArrayMapShader } from "@/scene/common/shaders/arrayMap";
 import type { Foil } from "@/scene/common/shaders/foil";
 import { patchFoilShader } from "@/scene/common/shaders/foil";
 import type { ShaderSource } from "@/scene/common/shaders/shaderSource";
+import { replaceChunk } from "@/scene/common/shaders/shaderSource";
 
 export const CARD_LAYER_ATTRIBUTE = "cardLayer";
 
 export const CARD_ROUGHNESS = 0.55;
+/** The share of its own art a face shows with no light on it, which keeps it white under the coloured lights. */
+const CARD_FACE_GLOW = 0.2;
 const CARD_EDGE_COLOR = "#dcdad4";
 const CARD_EDGE_ROUGHNESS = 0.45;
 
@@ -62,7 +65,8 @@ export type CardInstances = {
 
 /**
  * Samples the card from the texture array: the instance's layer on the
- * face, the back's layer on the back, its mark in foil.
+ * face, which glows a little, and the back's layer on the back, its mark in
+ * foil.
  */
 export function patchCardShader(
   shader: ShaderSource,
@@ -78,6 +82,13 @@ export function patchCardShader(
   );
   if (side === "back") {
     patchFoilShader(shader, CARD_BACK_FOIL);
+  } else {
+    shader.fragmentShader = replaceChunk(
+      shader.fragmentShader,
+      "emissivemap_fragment",
+      `#include <emissivemap_fragment>
+totalEmissiveRadiance += diffuseColor.rgb * ${CARD_FACE_GLOW.toFixed(3)};`,
+    );
   }
 }
 
