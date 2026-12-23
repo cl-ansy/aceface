@@ -9,7 +9,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/Dialog";
-import { formatAmount, formatCredits } from "@/lib/currency";
+import { formatAmount } from "@/lib/currency";
 import { focusBar } from "@/scene/blackjack/barFocus";
 import {
   debtCentsAtom,
@@ -23,28 +23,25 @@ const RepaymentForm = lazy(
   orLoadFailed(() => import("@/scene/blackjack/RepaymentForm")),
 );
 
-/** How you pay back what you owe, or why you can't now. */
+/** Why you can't pay any of it back now, or null when you can. */
 export function debtText({
-  debtCents,
   repayableCents,
   isSeated,
   isWalletKnown,
 }: {
-  debtCents: number;
   repayableCents: number;
   isSeated: boolean;
   isWalletKnown: boolean;
-}): string {
-  const owed = `You owe ${formatCredits(debtCents)}.`;
+}): string | null {
   if (isSeated) {
-    return `${owed} All your credits are at the table with you, so leave your seat to pay any of it back.`;
+    return "Leave your seat to pay it back.";
   }
   if (!isWalletKnown) {
-    return `${owed} Your credits are on their way back from the table. You can pay once they’re in your wallet.`;
+    return "Your credits are on their way back from the table.";
   }
   return repayableCents === 0
-    ? `${owed} You have nothing in your wallet to pay it back with yet.`
-    : `${owed} Winnings never go to it on their own, so pay back what you like, when you like.`;
+    ? "There’s nothing in your wallet to pay it back with."
+    : null;
 }
 
 /** What you owe in markers, shown once you owe anything, and the dialog it opens to pay it back. */
@@ -55,6 +52,7 @@ export function DebtDialog() {
   const isWalletKnown = useAtomValue(isWalletKnownAtom);
   const [isOpen, setOpen] = useAtom(debtDialogAtom);
   const debtRef = useRef<HTMLButtonElement>(null);
+  const text = debtText({ repayableCents, isSeated, isWalletKnown });
   return (
     <>
       {debtCents > 0 && (
@@ -74,6 +72,7 @@ export function DebtDialog() {
       <Dialog open={isOpen} onOpenChange={setOpen}>
         <DialogContent
           className="max-w-sm"
+          {...(text === null && { "aria-describedby": undefined })}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             // Gone once you've paid it all back.
@@ -84,10 +83,8 @@ export function DebtDialog() {
             }
           }}
         >
-          <DialogTitle>Your debt</DialogTitle>
-          <DialogDescription>
-            {debtText({ debtCents, repayableCents, isSeated, isWalletKnown })}
-          </DialogDescription>
+          <DialogTitle>Your debt: {formatAmount(debtCents)}</DialogTitle>
+          {text !== null && <DialogDescription>{text}</DialogDescription>}
           {repayableCents > 0 && (
             <Suspense
               fallback={

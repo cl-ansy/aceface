@@ -24,7 +24,7 @@ import {
 import { debtCentsAtom, youAtom } from "@/state/blackjackAtoms";
 
 const CLEARS_DEBT_INTRO =
-  "Add your email to keep your credits and clear your debt. We’ll send you a link to choose a password.";
+  "Saving clears your debt. We’ll email you a link to choose a password.";
 
 type WithToken = ReturnType<typeof useTurnstile>["withToken"];
 
@@ -69,8 +69,7 @@ function LinkButton({
 function GuestWarning() {
   return (
     <p className="text-text text-sm font-semibold">
-      The credits you have here as a guest won’t come with you, and you can’t
-      get them back.
+      You’ll lose the credits you have here as a guest for good.
     </p>
   );
 }
@@ -80,8 +79,7 @@ const ASK_TEXT: Readonly<
 > = {
   save: {
     title: "Save your account",
-    intro:
-      "Add your email to keep your credits. We’ll send you a link to choose a password.",
+    intro: "We’ll email you a link to choose a password.",
   },
   reset: {
     title: "Reset your password",

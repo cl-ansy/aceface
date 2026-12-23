@@ -1,7 +1,7 @@
 import { MARKER_CENTS } from "@aceface/engine/blackjack";
 
 import { Button } from "@/components/ui/Button";
-import { formatAmount, formatCredits } from "@/lib/currency";
+import { formatAmount } from "@/lib/currency";
 import { KeyHint } from "@/scene/blackjack/actions/ActionButtons";
 import { MARKER_KEY } from "@/scene/blackjack/shortcuts";
 import type { BankruptcyOffer } from "@/state/blackjackAtoms";
@@ -23,9 +23,9 @@ export function MarkerOffer({
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
       <p className="text-text-muted min-w-0 flex-1 text-sm">
-        {`You’re under the table’s minimum. A marker lends you ${formatCredits(MARKER_CENTS)}, which you owe until you pay it back.`}
+        You’re under the minimum bet. A marker is a loan.
         {bankruptcy === "afterLeaving" &&
-          " Or leave your seat to declare bankruptcy."}
+          " To declare bankruptcy, leave your seat."}
       </p>
       <div className="flex shrink-0 flex-wrap gap-2 *:flex-1">
         {bankruptcy === "open" && (

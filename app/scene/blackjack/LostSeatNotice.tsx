@@ -12,7 +12,7 @@ export function lostSeatText(balanceCents: number): string {
   const reason = "You lost your seat for not betting.";
   return balanceCents === 0
     ? reason
-    : `${reason} Your credits went back to your wallet.`;
+    : `${reason} Your credits are back in your wallet.`;
 }
 
 /** Says the table took your seat, on a line of its own, since it's too long to sit beside the bar's title. */

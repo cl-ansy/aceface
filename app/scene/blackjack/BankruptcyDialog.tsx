@@ -14,15 +14,12 @@ import {
   bankruptcyQuestionAtom,
   bankruptcyStatusAtom,
   canSendAtom,
-  debtCentsAtom,
   declareBankruptcyAtom,
 } from "@/state/blackjackAtoms";
 import type { WalletRequestStatus } from "@/state/blackjackAtoms";
 
 /** What bankruptcy does, before it's done. */
-export function bankruptcyText(debtCents: number): string {
-  return `This clears the ${formatCredits(debtCents)} you owe. You start again with ${formatCredits(STARTING_BALANCE_CENTS)}. You can do it once a day, and a new day starts at midnight UTC.`;
-}
+export const BANKRUPTCY_TEXT = `Clears your debt and starts you again with ${formatCredits(STARTING_BALANCE_CENTS)}. Once a day.`;
 
 /** What came of the last try, or null while there's nothing to say. */
 export function bankruptcyOutcomeText(
@@ -43,7 +40,6 @@ export function bankruptcyOutcomeText(
 export function BankruptcyDialog() {
   const [isAsked, setAsked] = useAtom(bankruptcyQuestionAtom);
   const status = useAtomValue(bankruptcyStatusAtom);
-  const debtCents = useAtomValue(debtCentsAtom) ?? 0;
   const canSend = useAtomValue(canSendAtom);
   const declare = useSetAtom(declareBankruptcyAtom);
   const close = () => setAsked(false);
@@ -60,7 +56,7 @@ export function BankruptcyDialog() {
         }}
       >
         <DialogTitle>Declare bankruptcy?</DialogTitle>
-        <DialogDescription>{bankruptcyText(debtCents)}</DialogDescription>
+        <DialogDescription>{BANKRUPTCY_TEXT}</DialogDescription>
         {outcome !== null && (
           <p
             role="alert"
