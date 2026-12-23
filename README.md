@@ -36,6 +36,46 @@ curl -b jar -X POST localhost:5173/api/wallet/bankruptcies -H 'Origin: http://lo
 
 Markers and repayments also need an `Idempotency-Key` header, a UUID made once per tap and sent again on a retry. A wallet route answers `{"applied": true, "wallet": {...}}`. `applied` is false when nothing moved because an earlier request already did it: a retry of the same key, or another bankruptcy that day from a player with no debt. Bankruptcy has no key of its own, so those two look alike, and `applied` says only that this request changed nothing. A refusal is a 409 with `{"error": "<reason>"}`: `noDebt` for a first bankruptcy with nothing to clear, and `alreadyBankruptToday` for another one that day with a new debt.
 
+### Accounts
+
+A guest saves their account by asking for a link to their email and setting a password from it, and signs in with both on another device. Until then nothing about them changes. Nothing is emailed locally. `pnpm dev` writes each email to a file and prints its path after `Text:`.
+
+| Route under `/api/auth`        | Body                                               | What it does                                                                                                                                                                                    |
+| ------------------------------ | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /request-save`           | `{"email": "..."}`                                 | Emails a guest a link to save their account                                                                                                                                                     |
+| `POST /request-password-reset` | `{"email": "..."}`                                 | Emails a link to set a new password                                                                                                                                                             |
+| `POST /set-password`           | `{"token": "...", "newPassword": "..."}`           | Sets the password a link is for, signs in, and signs out everywhere else. A guest is saved, with their id and wallet, their debt cleared, and a low balance brought up to `SAVED_BALANCE_CENTS` |
+| `POST /sign-in/email`          | `{"email": "...", "password": "..."}`              | Signs in. A guest's wallet stays apart                                                                                                                                                          |
+| `POST /change-password`        | `{"currentPassword": "...", "newPassword": "..."}` | Changes it, and signs out everywhere else                                                                                                                                                       |
+
+`set-password` and `change-password` need no Turnstile token. The rest need one in `x-captcha-response`, a new one for each request. A link is `/#save=<token>` or `/#reset=<token>`, with the email and the player's id after it, and works once, for an hour. The page reads it and posts the token. Asking for a link answers the same whether or not an account has the email, and the email says which. For a save, an account that has the email is sent a link to reset its password.
+
+```sh
+curl -b jar -c jar -X POST localhost:5173/api/auth/request-save -H 'Origin: http://localhost:5173' -H 'x-captcha-response: XXXX.DUMMY.TOKEN.XXXX' -H 'Content-Type: application/json' -d '{"email":"ada@example.com"}'
+curl -b jar -c jar -X POST localhost:5173/api/auth/set-password -H 'Origin: http://localhost:5173' -H 'Content-Type: application/json' -d '{"token":"<token from the link>","newPassword":"correct horse"}'
+```
+
+An error's body has a `code`:
+
+| Status | `code`                      | When                                                                                            |
+| ------ | --------------------------- | ----------------------------------------------------------------------------------------------- |
+| 400    | `INVALID_EMAIL`             | It isn't an email                                                                               |
+| 400    | `INVALID_BODY`              | The body has something else wrong, such as a new password not 8 to 128 characters long          |
+| 400    | `INVALID_PASSWORD`          | The current password is wrong                                                                   |
+| 400    | `INVALID_TOKEN`             | The link is used or too old                                                                     |
+| 401    | `INVALID_EMAIL_OR_PASSWORD` | They don't match, or no account has the email                                                   |
+| 403    | `NOT_SAVED`                 | A guest has no email or password to change                                                      |
+| 403    | `ALREADY_SAVED`             | The guest has been saved already                                                                |
+| 409    | `EMAIL_IN_USE`              | Another account has taken the link's email                                                      |
+| 413    | `BODY_TOO_LARGE`            | The body is over 4 KB                                                                           |
+| 429    | `TOO_MANY_GUESSES`          | In 15 minutes, 5 wrong passwords for one email from one IP, 20 for one email, or 20 from one IP |
+| 429    | `TOO_MANY_EMAILS`           | Over 5 emails an hour or 10 a day to one address, or 20 a day from one IP                       |
+| 503    | `EMAIL_NOT_SENT`            | The Email Service refused it, or everyone together reached 500 emails a day                     |
+
+The limits are in `worker/emailLimits.ts` and `worker/passwordGuesses.ts`. An IPv6 address counts as its /48. Better Auth also allows 3 sign-ins or password changes in 10 seconds, and 3 reset requests a minute, from one IP, and its 429 has a `message` and no `code`.
+
+Hashing a password takes about 90 ms of CPU, over the 10 ms a Worker gets on the Free plan, so accounts need Workers Paid.
+
 ## Accounts and databases
 
 Production and previews each have a D1 database, so a preview never touches a real wallet. Their ids and Turnstile's site key are in `cloudflare.resources.ts`. None of them is secret.
@@ -47,7 +87,15 @@ Production and previews each have a D1 database, so a preview never touches a re
 3. **You:** turn on HTTPS for everyone, before the first deploy with accounts. In the dashboard, on the `gambaly.com` zone, SSL/TLS, Edge Certificates, turn on Always Use HTTPS. Do the same on the `aceface.io` zone while it serves the app. Over plain HTTP a guest's session cookie has no `Secure`, and the HTTPS site then gives them a second account.
 4. **You:** set `BETTER_AUTH_SECRET` and `TURNSTILE_SECRET_KEY`, type Secret, in the dashboard under Workers & Pages, `aceface`, Settings, Variables and secrets, once under **Production** and once under **Previews Base**. Make each `BETTER_AUTH_SECRET` with `openssl rand -base64 32` in your own terminal, a different one for each. Don't set them with `!`, which would put them in the chat. A deploy fails while one is missing, and a preview takes the base secrets only when it's first created, so set them before pushing the branch.
 
-Changing `BETTER_AUTH_SECRET` signs every guest out for good, since the cookie is the only key to a guest's wallet.
+Changing `BETTER_AUTH_SECRET` signs everyone out. A player with a saved account can sign in again. A guest can't, since the cookie is the only key to a guest's wallet.
+
+### Email
+
+Emails come from `accounts@gambaly.com` (`SENDER` in `worker/email.ts`) through Cloudflare Email Service. Until the domain is onboarded, asking for a link answers 503 `EMAIL_NOT_SENT`, so no guest can save their account and nobody who forgets their password can get back in. Everything else works.
+
+1. **You:** onboard the sender domain. In the dashboard, Compute, Email Service, Email Sending, Onboard Domain, pick `gambaly.com`, then Done. It adds DNS records under `cf-bounce.gambaly.com`, and a DMARC record of `p=reject` if the domain has none, which makes other servers reject mail from any other service that sends as `gambaly.com`.
+2. **You:** turn off Email preview, which starts on and keeps every email's text, links included, in the dashboard for about a week. In Email Sending, pick `gambaly.com`, Settings, Enable email preview.
+3. **You:** check the account's daily sending limit in the dashboard under Manage account, Settings, Limits. A new account starts with a low one. If it's under the 500 in `MAX_PER_DAY` (`worker/emailLimits.ts`), request an increase there.
 
 ### Migrations
 
@@ -72,6 +120,8 @@ The build settings live in the Cloudflare dashboard (Workers & Pages, `aceface`,
 - Build command: `pnpm run verify`
 - Deploy command: `pnpm db:migrate:production && pnpm exec cf deploy`
 - Preview command: `pnpm db:migrate:preview && pnpm exec cf previews deploy`
+
+The preview command is under Previews Base. A preview copies those settings when it's created, so a change there doesn't reach the previews that already exist. Change it in each one's own settings too.
 
 The defaults are Wrangler's, so all three commands need setting. The migrations apply only what's new in `migrations/`, to the database whose id is in `cloudflare.resources.ts`, and one that fails stops the deploy. Each `cf` command builds the project itself, so the build command only runs checks, and a failing `verify` stops the deploy. Builds reads the Node version from `.nvmrc` and pnpm from `packageManager`.
 

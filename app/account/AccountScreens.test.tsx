@@ -1,0 +1,254 @@
+import type { ReactNode } from "react";
+import { createStore, Provider } from "jotai";
+import type { Store } from "jotai";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import { MARKER_CENTS, viewFor } from "@aceface/engine/blackjack";
+import { seatedTable } from "@aceface/engine/blackjack/testing";
+
+import AccountScreens from "@/account/AccountScreens";
+import { Dialog } from "@/components/ui/Dialog";
+import type { AccountLink } from "@/session/accountLink";
+import {
+  accountAtom,
+  accountLinkAtom,
+  sentLinkAtom,
+} from "@/state/accountAtoms";
+import { tableViewAtom, walletAtom } from "@/state/blackjackAtoms";
+
+const SEAT = 3;
+const EMAIL = "ada@example.com";
+const GUEST = { id: "guest-1", email: null };
+const SAVED = { id: "player-1", email: EMAIL };
+const SIGN_OUT_BUTTON = /<button[^>]*>Sign out<\/button>/;
+const RESET_LINK: AccountLink = {
+  purpose: "reset",
+  token: "abc",
+  email: EMAIL,
+  playerId: "player-1",
+};
+const SAVE_LINK: AccountLink = {
+  ...RESET_LINK,
+  purpose: "save",
+  playerId: "guest-1",
+};
+
+function markup(screen: ReactNode, store: Store): string {
+  return renderToStaticMarkup(
+    <Provider store={store}>
+      <Dialog open>{screen}</Dialog>
+    </Provider>,
+  );
+}
+
+/** What the dialog opens on. */
+function opened({
+  account = null,
+  link = null,
+  isSeated = false,
+  isLinkSent = false,
+  debtCents = 0,
+}: {
+  account?: typeof GUEST | typeof SAVED | null;
+  link?: AccountLink | null;
+  isSeated?: boolean;
+  isLinkSent?: boolean;
+  debtCents?: number;
+}): string {
+  const store = createStore();
+  store.set(accountAtom, account);
+  store.set(accountLinkAtom, link);
+  store.set(walletAtom, { balanceCents: 0, debtCents, isBankruptToday: false });
+  if (isLinkSent) {
+    store.set(sentLinkAtom, { purpose: "save", email: EMAIL });
+  }
+  if (isSeated) {
+    store.set(tableViewAtom, viewFor(seatedTable([SEAT]), [SEAT]));
+  }
+  return markup(<AccountScreens />, store);
+}
+
+/** Each field's type and autocomplete, in order. */
+function fields(screen: string): ReadonlyArray<string> {
+  return (screen.match(/<input[^>]*>/g) ?? []).map((input) =>
+    ["type", "autoComplete"]
+      .map((name) => new RegExp(`${name}="([^"]*)"`, "i").exec(input)?.[1])
+      .join(" "),
+  );
+}
+
+describe("a guest's account", () => {
+  it("opens on saving it, from a seat too", () => {
+    expect(opened({ account: GUEST, isSeated: true })).toContain(
+      "Save your account",
+    );
+  });
+
+  it("says that saving it clears a debt", () => {
+    expect(opened({ account: GUEST, debtCents: MARKER_CENTS })).toContain(
+      "clear your debt",
+    );
+  });
+
+  it("doesn't mention a debt there isn't", () => {
+    expect(opened({ account: GUEST })).not.toContain("debt");
+  });
+
+  it("asks only for an email", () => {
+    expect(fields(opened({ account: GUEST }))).toEqual(["email username"]);
+  });
+
+  it("says which inbox to check once a link is sent", () => {
+    const screen = opened({ account: GUEST, isLinkSent: true });
+
+    expect(screen).toContain(EMAIL);
+    expect(screen).toContain("Send again");
+    expect(screen).toContain("Use a different email");
+  });
+
+  it("offers a way to sign in instead", () => {
+    expect(opened({ account: GUEST })).toContain(
+      "Already have an account? Sign in",
+    );
+  });
+
+  it("never offers to sign out", () => {
+    expect(opened({ account: GUEST })).not.toContain("Sign out");
+  });
+
+  it("asks a phone for its email keyboard", () => {
+    expect(opened({ account: GUEST })).toMatch(/<input[^>]*inputMode="email"/);
+  });
+});
+
+describe("a signed-out player", () => {
+  it("is asked for the password they have", () => {
+    expect(fields(opened({}))).toEqual([
+      "email username",
+      "password current-password",
+    ]);
+  });
+
+  it("can ask for a new one", () => {
+    expect(opened({})).toContain("Forgot your password?");
+  });
+
+  it("has no guest to warn about", () => {
+    expect(opened({})).not.toContain("guest");
+  });
+});
+
+describe("a saved account", () => {
+  it("says which email", () => {
+    expect(opened({ account: SAVED })).toContain(EMAIL);
+  });
+
+  it("can sign out", () => {
+    expect(SIGN_OUT_BUTTON.exec(opened({ account: SAVED }))?.[0]).not.toContain(
+      'disabled=""',
+    );
+  });
+
+  it("can't sign out from a seat", () => {
+    const screen = opened({ account: SAVED, isSeated: true });
+
+    expect(SIGN_OUT_BUTTON.exec(screen)?.[0]).toContain('disabled=""');
+  });
+
+  it("says to leave the seat first", () => {
+    expect(opened({ account: SAVED, isSeated: true })).toContain(
+      "Leave your seat",
+    );
+  });
+});
+
+describe("a link to reset a password", () => {
+  it("shows whose it is, out of the way of the password", () => {
+    expect(opened({ link: RESET_LINK })).toMatch(
+      new RegExp(`<input[^>]*tabindex="-1"[^>]*value="${RESET_LINK.email}"`),
+    );
+  });
+
+  it("asks for a new one", () => {
+    expect(fields(opened({ link: RESET_LINK }))).toEqual([
+      "email username",
+      "password new-password",
+    ]);
+  });
+
+  it("warns a guest, who would lose their credits", () => {
+    expect(opened({ account: GUEST, link: RESET_LINK })).toContain(
+      "won’t come with you",
+    );
+  });
+
+  it("waits for a guest to leave their seat", () => {
+    const screen = opened({
+      account: GUEST,
+      link: RESET_LINK,
+      isSeated: true,
+    });
+
+    expect(fields(screen)).toEqual([]);
+  });
+
+  it("works from the seat of a saved account", () => {
+    const screen = opened({
+      account: SAVED,
+      link: RESET_LINK,
+      isSeated: true,
+    });
+
+    expect(fields(screen)).toHaveLength(2);
+  });
+});
+
+describe("a link to save an account", () => {
+  it("asks for a password, from the guest's seat too", () => {
+    const screen = opened({ account: GUEST, link: SAVE_LINK, isSeated: true });
+
+    expect(fields(screen)).toEqual(["email username", "password new-password"]);
+  });
+
+  it("says it clears the guest's debt", () => {
+    const screen = opened({
+      account: GUEST,
+      link: SAVE_LINK,
+      debtCents: MARKER_CENTS,
+    });
+
+    expect(screen).toContain("clears your debt");
+  });
+
+  it("doesn't speak of another guest's debt", () => {
+    const screen = opened({
+      account: { ...GUEST, id: "guest-2" },
+      link: SAVE_LINK,
+      debtCents: MARKER_CENTS,
+    });
+
+    expect(screen).not.toContain("debt");
+  });
+
+  it("has no warning for the guest it saves", () => {
+    expect(opened({ account: GUEST, link: SAVE_LINK })).not.toContain(
+      "won’t come with you",
+    );
+  });
+
+  it("says it signs the guest out of the browser they asked from", () => {
+    expect(opened({ link: SAVE_LINK })).toContain(
+      "signs you out in the other browser",
+    );
+  });
+
+  it("warns another guest, who would lose their credits", () => {
+    const screen = opened({
+      account: { ...GUEST, id: "guest-2" },
+      link: SAVE_LINK,
+    });
+
+    expect(screen).toContain("won’t come with you");
+  });
+});

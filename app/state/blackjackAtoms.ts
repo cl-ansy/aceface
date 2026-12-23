@@ -85,14 +85,15 @@ export const connectionStatusAtom = atom<ConnectionStatus>("connecting");
 /** The statuses that stay until you ask to reconnect. */
 export type StoppedStatus = Extract<
   ConnectionStatus,
-  "tableFull" | "openedElsewhere" | "signInFailed"
+  "tableFull" | "openedElsewhere" | "signInFailed" | "signedOut"
 >;
 
 function isStopped(status: ConnectionStatus): status is StoppedStatus {
   return (
     status === "tableFull" ||
     status === "openedElsewhere" ||
-    status === "signInFailed"
+    status === "signInFailed" ||
+    status === "signedOut"
   );
 }
 

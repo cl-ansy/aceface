@@ -182,7 +182,48 @@ test("a guest can't delete their account", async () => {
     { method: "POST", headers: { cookie, origin: ORIGIN } },
   );
 
-  expect(response.status).toBe(400);
+  expect(response.status).toBe(404);
+});
+
+function signOut(cookie: string, origin?: string): Promise<Response> {
+  return exports.default.fetch(`${ORIGIN}/api/auth/sign-out`, {
+    method: "POST",
+    headers: { cookie, ...(origin === undefined ? null : { origin }) },
+  });
+}
+
+describe("a sign-out", () => {
+  test("clears the session's cookie for the app", async () => {
+    stubTurnstile(true);
+    const cookie = cookiesFrom(await signInAsGuest());
+
+    const response = await signOut(cookie, ORIGIN);
+
+    expect(sessionTokenCookie(response)).toContain("Max-Age=0");
+  });
+
+  test.each([
+    ["another origin", "https://example.com"],
+    ["no origin", undefined],
+  ])("from %s is refused, cookie or not", async (_name, origin) => {
+    stubTurnstile(true);
+    const cookie = cookiesFrom(await signInAsGuest());
+
+    const responses = [
+      await signOut(cookie, origin),
+      await signOut("", origin),
+    ];
+
+    expect(
+      responses.map(({ status, headers }) => ({
+        status,
+        cookies: headers.getSetCookie(),
+      })),
+    ).toEqual([
+      { status: 403, cookies: [] },
+      { status: 403, cookies: [] },
+    ]);
+  });
 });
 
 test("the migrations hold everything Better Auth writes", async () => {

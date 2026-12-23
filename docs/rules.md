@@ -212,6 +212,7 @@ A marker is the house's loan to a player who's run out, so going broke never end
 - The debt is paid back by hand, any part of it, from the wallet while the player isn't seated. Winnings never go to it on their own, and taking another marker never clears it.
 - At the table a marker is a host `credit` to the seat between rounds, which emits `seatCredited`. A player who isn't seated gets it in their wallet, and takes it with them when they sit. The local table keeps the wallet and the debt in memory, and a refresh starts both again.
 - Bankruptcy clears the debt and gives the 1,000 credits a new player starts with, on top of whatever is left in the wallet. With no fresh credits a player would need a marker at once, and be worse off than a new one. A player can declare it once per UTC day, only while they owe something and are broke with no seat and no hand still to settle **(house decision)**.
+- Saving a guest's account clears their debt and brings a balance under 1,000 credits up to that, once per account. A higher balance stays as it is. For a player with a seat or a hand still to settle, the debt goes at once and the balance is brought up when their money leaves the table, if it's under 1,000 credits then. Resetting a password never does either **(house decision)**.
 
 ### Chips
 

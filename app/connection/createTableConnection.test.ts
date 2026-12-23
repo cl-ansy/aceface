@@ -7,6 +7,7 @@ import { createLocalTable } from "@/connection/LocalTable";
 import type { TableConnection } from "@/connection/TableConnection";
 import { FakeDocument } from "@/connection/testing/fakeDocument";
 import { latestSocket, stubWebSocket } from "@/connection/testing/fakeSocket";
+import type { Account } from "@/session/account";
 
 async function firstMessage(
   connection: TableConnection,
@@ -16,6 +17,8 @@ async function firstMessage(
   await Promise.resolve();
   return listener.mock.calls[0]?.[0];
 }
+
+const onAccount = vi.fn<(account: Account | null) => void>();
 
 function windowAt(origin: string) {
   const { hostname } = new URL(origin);
@@ -28,7 +31,13 @@ function windowAt(origin: string) {
 describe("createTableConnection", () => {
   beforeEach(() => {
     stubWebSocket();
-    vi.stubGlobal("fetch", () => Promise.resolve(new Response()));
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(
+        Response.json({
+          user: { id: "ada", email: null },
+        }),
+      ),
+    );
   });
 
   afterEach(() => {
@@ -42,7 +51,7 @@ describe("createTableConnection", () => {
   ])("plays at %s's table by default", async (origin, socketUrl) => {
     vi.stubEnv("VITE_TABLE_CONNECTION", undefined);
 
-    const connection = createTableConnection(windowAt(origin));
+    const connection = createTableConnection(windowAt(origin), onAccount);
 
     await vi.waitFor(() => {
       expect(latestSocket().url).toBe(socketUrl);
@@ -54,7 +63,7 @@ describe("createTableConnection", () => {
     vi.stubEnv("VITE_TABLE_CONNECTION", "local");
 
     const message = await firstMessage(
-      createTableConnection(windowAt("https://gambaly.com")),
+      createTableConnection(windowAt("https://gambaly.com"), onAccount),
     );
 
     expect(message).toEqual(await firstMessage(createLocalTable()));
@@ -64,7 +73,7 @@ describe("createTableConnection", () => {
     vi.stubEnv("VITE_TABLE_CONNECTION", "carrierPigeon");
 
     expect(() =>
-      createTableConnection(windowAt("https://gambaly.com")),
+      createTableConnection(windowAt("https://gambaly.com"), onAccount),
     ).toThrow("Unknown VITE_TABLE_CONNECTION: carrierPigeon");
   });
 });

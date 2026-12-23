@@ -784,6 +784,31 @@ describe("a browser that can't sign in", () => {
   });
 });
 
+describe("a player who signed out", () => {
+  beforeEach(() => {
+    signIn.mockResolvedValue("signedOut");
+  });
+
+  it("is told at once, and nothing tries again", async () => {
+    const { statuses } = await connect();
+    await vi.advanceTimersByTimeAsync(10 * MAX_RETRY_MS);
+
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect(statuses).toEqual(["signedOut"]);
+  });
+
+  it("can go on as a guest", async () => {
+    const { connection, statuses } = await connect();
+    signIn.mockResolvedValue("signedIn");
+
+    connection.reconnect();
+    await settle();
+    bringUp(latestSocket());
+
+    expect(statuses).toEqual(["signedOut", "connecting", "online"]);
+  });
+});
+
 describe("a socket that keeps dropping", () => {
   it("is tried less and less often, even with a snapshot each time", async () => {
     const minutes = 10;

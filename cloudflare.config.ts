@@ -23,6 +23,7 @@ export default defineConfig(({ isPreview }) => ({
     },
     env: {
       DB: bindings.d1(isPreview ? PREVIEW_DB : PRODUCTION_DB),
+      EMAIL: bindings.sendEmail(),
       BETTER_AUTH_SECRET: bindings.secret(),
       TURNSTILE_SECRET_KEY: bindings.secret(),
     },

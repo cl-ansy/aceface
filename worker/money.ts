@@ -2,19 +2,25 @@ import type { PlayerWallet } from "@aceface/engine";
 import { DEFAULT_TABLE_RULES, MARKER_CENTS } from "@aceface/engine/blackjack";
 
 export const STARTING_GRANT_CENTS = 100_000;
+/** What saving an account brings a lower balance up to. */
+export const SAVED_BALANCE_CENTS = STARTING_GRANT_CENTS;
 
 /** The ledger's table id for money that moves at no table. */
 const NO_TABLE = "wallet";
 const SIGNUP_REF = "signup";
+const SAVE_DEBT_REF = "save-debt";
+const SAVE_TOP_UP_REF = "save-top-up";
+
+const HAS_NO_SITTING = `NOT EXISTS (
+  SELECT 1 FROM open_sittings
+  WHERE open_sittings.user_id = wallets.user_id)`;
 
 /**
  * Under one minimum bet, as the engine's canTakeMarker has it for a seat, and
  * no money at a table, which knows for itself when a seated player is broke.
  */
 const IS_BROKE = `(balance_cents < ${DEFAULT_TABLE_RULES.minBetCents}
-  AND NOT EXISTS (
-    SELECT 1 FROM open_sittings
-    WHERE open_sittings.user_id = wallets.user_id))`;
+  AND ${HAS_NO_SITTING})`;
 
 /** Whether the wallet's player went bankrupt on the UTC day in ?2, which is that entry's ref. */
 const IS_BANKRUPT_TODAY = `EXISTS (
@@ -230,18 +236,74 @@ export async function refundBuyIn(
   db: D1Database,
   { userId, tableId, ref }: LedgerSitting,
 ): Promise<void> {
-  await db
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO ledger
+           (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
+         VALUES (?1, ?2, ?3, 'refund', coalesce((
+           SELECT -balance_change_cents FROM ledger
+           WHERE user_id = ?1 AND table_id = ?2 AND ref = ?3 AND kind = 'buyIn'
+         ), 0), 0)
+         ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING`,
+      )
+      .bind(userId, tableId, ref),
+    savedTopUp(db, userId),
+  ]);
+}
+
+/**
+ * What saving an account is worth, for the batch that saves it: a grant that
+ * clears the debt, once that batch has made the account's row, and the top-up.
+ */
+export function savedGrants(
+  db: D1Database,
+  userId: string,
+  accountId: string,
+): ReadonlyArray<D1PreparedStatement> {
+  return [
+    db
+      .prepare(
+        `INSERT INTO ledger
+           (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
+         SELECT user_id, ?2, ?3, 'grant', 0, -debt_cents
+         FROM wallets
+         WHERE user_id = ?1 AND EXISTS (SELECT 1 FROM "account" WHERE "id" = ?4)
+         ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING`,
+      )
+      .bind(userId, NO_TABLE, SAVE_DEBT_REF, accountId),
+    savedTopUp(db, userId),
+  ];
+}
+
+/**
+ * Brings a saved player's balance up to `SAVED_BALANCE_CENTS`, once. It needs
+ * all of their money, so it waits for what's at a table, and goes in the same
+ * batch as whatever ends a sitting. It's recorded even at nothing, or a rich
+ * player would get it once they'd lost.
+ */
+export function savedTopUp(
+  db: D1Database,
+  userId: string,
+): D1PreparedStatement {
+  return db
     .prepare(
       `INSERT INTO ledger
          (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
-       VALUES (?1, ?2, ?3, 'refund', coalesce((
-         SELECT -balance_change_cents FROM ledger
-         WHERE user_id = ?1 AND table_id = ?2 AND ref = ?3 AND kind = 'buyIn'
-       ), 0), 0)
+       SELECT user_id, ?2, ?3, 'grant', max(0, ?4 - balance_cents), 0
+       FROM wallets
+       WHERE user_id = ?1 AND ${HAS_NO_SITTING} AND EXISTS (
+         SELECT 1 FROM ledger
+         WHERE user_id = ?1 AND table_id = ?2 AND ref = ?5 AND kind = 'grant')
        ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING`,
     )
-    .bind(userId, tableId, ref)
-    .run();
+    .bind(
+      userId,
+      NO_TABLE,
+      SAVE_TOP_UP_REF,
+      SAVED_BALANCE_CENTS,
+      SAVE_DEBT_REF,
+    );
 }
 
 /** Pays back any part of the debt from the balance. */

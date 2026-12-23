@@ -1,0 +1,227 @@
+import { atom } from "jotai";
+import type { Store } from "jotai";
+
+import { hasFlag, setFlag } from "@/lib/browserFlags";
+import {
+  announceAccountChange,
+  forgetEmailAccount,
+  onAccountChange,
+  readAccount,
+  rememberEmailAccount,
+} from "@/session/account";
+import type { Account } from "@/session/account";
+import { takeAccountLink } from "@/session/accountLink";
+import type {
+  AccountLink,
+  LinkPurpose,
+  LinkWindow,
+} from "@/session/accountLink";
+import { setPassword, signIn, signOut } from "@/session/accountRequests";
+import type { AccountAnswer } from "@/session/accountRequests";
+import {
+  connectionStatusAtom,
+  displayedViewAtom,
+  reconnectAtom,
+  seatStatsAtom,
+  stoppedStatusAtom,
+  tableViewAtom,
+} from "@/state/blackjackAtoms";
+
+/** Who you are, null until the server says, while signed out, and always at a table with no accounts. */
+export const accountAtom = atom<Account | null>(null);
+
+/** Whether your account's dialog is open. */
+export const accountDialogAtom = atom(false);
+
+/** The link from an email this page was opened with, until it's used or left. */
+export const accountLinkAtom = atom<AccountLink | null>(null);
+
+type SentLink = { readonly purpose: LinkPurpose; readonly email: string };
+
+const lastSentLinkAtom = atom<SentLink | null>(null);
+
+/** The last link you asked for, so the dialog still says which inbox to check when it's opened again. */
+export const sentLinkAtom = atom(
+  (get) => get(lastSentLinkAtom),
+  (_get, set, link: SentLink | null) => {
+    if (link !== null) {
+      // The link signs this browser out if it's opened in another one.
+      rememberEmailAccount();
+    }
+    set(lastSentLinkAtom, link);
+  },
+);
+
+/**
+ * Takes who the server says you are. A page belongs to one player, down to
+ * its socket, so it starts again when that's no longer you.
+ */
+export const followAccountAtom = atom(
+  null,
+  (get, set, account: Account | null) => {
+    const before = get(accountAtom);
+    if (before !== null && before.id !== account?.id) {
+      location.reload();
+      return;
+    }
+    set(accountAtom, account);
+  },
+);
+
+/** Starts every tab again as whoever the cookie now says. It never settles, since the page is on its way out. */
+export function restartAsNewAccount(): Promise<never> {
+  announceAccountChange();
+  location.reload();
+  return new Promise<never>(() => {});
+}
+
+/** Lets a signed-out player go on as a new guest. */
+export const playAsGuestAtom = atom(null, (_get, set) => {
+  forgetEmailAccount();
+  set(reconnectAtom);
+});
+
+/** Asks the server who you are, after another tab changed it. */
+export const checkAccountAtom = atom(null, async (get, set) => {
+  const found = await readAccount();
+  if (found === "unreachable") {
+    // The next connection asks again.
+    return;
+  }
+  const account = found === "signedOut" ? null : found;
+  if (
+    get(accountAtom) === null &&
+    account !== null &&
+    get(stoppedStatusAtom) !== null
+  ) {
+    // A tab that's still connecting finds the account by itself.
+    location.reload();
+    return;
+  }
+  set(followAccountAtom, account);
+});
+
+/**
+ * Makes sure the cookie is still for the player this page shows, or the one a
+ * link is for, since signing in or out replaces it, and a guest's is the only
+ * key to their wallet. This page may not have heard of a change in another tab.
+ */
+const confirmAccountAtom = atom(
+  null,
+  async (
+    get,
+    set,
+    linkPlayerId?: string,
+  ): Promise<"same" | "guestFound" | "noAnswer"> => {
+    const found = await readAccount();
+    if (found === "unreachable") {
+      return "noAnswer";
+    }
+    const account = found === "signedOut" ? null : found;
+    const before = get(accountAtom);
+    if (
+      before?.id === account?.id ||
+      (linkPlayerId !== undefined && account?.id === linkPlayerId)
+    ) {
+      return "same";
+    }
+    if (before === null && account?.email === null) {
+      set(accountAtom, account);
+      // Shows their seat, if they have one, which holds up a sign-in.
+      set(reconnectAtom);
+      return "guestFound";
+    }
+    location.reload();
+    return new Promise<never>(() => {});
+  },
+);
+
+/** Signs in, unless that would lose a guest the player hasn't been warned about. */
+export const signInAtom = atom(
+  null,
+  async (
+    _get,
+    set,
+    email: string,
+    password: string,
+    token: string,
+  ): Promise<AccountAnswer> => {
+    const confirmed = await set(confirmAccountAtom);
+    return confirmed === "same" ? signIn(email, password, token) : confirmed;
+  },
+);
+
+/** Sets the password a link is for and signs in, with the same care for a guest the link isn't for. */
+export const setPasswordAtom = atom(
+  null,
+  async (
+    _get,
+    set,
+    link: AccountLink,
+    newPassword: string,
+  ): Promise<AccountAnswer> => {
+    const confirmed = await set(confirmAccountAtom, link.playerId);
+    return confirmed === "same"
+      ? setPassword(link.token, newPassword)
+      : confirmed;
+  },
+);
+
+/** Signs out of the account this page shows, and never of another tab's guest. */
+export const signOutAtom = atom(
+  null,
+  async (_get, set): Promise<AccountAnswer> => {
+    const confirmed = await set(confirmAccountAtom);
+    return confirmed === "same" ? signOut() : confirmed;
+  },
+);
+
+export function bindAccountChanges(store: Store): () => void {
+  return onAccountChange(() => void store.set(checkAccountAtom));
+}
+
+type HashWindow = LinkWindow & {
+  addEventListener(type: "hashchange", listener: () => void): void;
+  removeEventListener(type: "hashchange", listener: () => void): void;
+};
+
+/** Opens the account's dialog for a link from an email, in a page that's already open too. */
+export function bindAccountLinks(store: Store, win: HashWindow): () => void {
+  function takeLink(): void {
+    const link = takeAccountLink(win);
+    if (link !== null) {
+      // A visitor with no session is here for an account, not to be a new guest.
+      rememberEmailAccount();
+      store.set(accountLinkAtom, link);
+      store.set(accountDialogAtom, true);
+    }
+  }
+  takeLink();
+  win.addEventListener("hashchange", takeLink);
+  return () => win.removeEventListener("hashchange", takeLink);
+}
+
+const PROMPT_DISMISSED_FLAG = "gambaly.savePromptDismissed";
+/** How many rounds a guest plays before it's suggested they save their account. */
+export const SAVE_PROMPT_ROUNDS = 3;
+
+const promptDismissedAtom = atom(false);
+
+/** Whether to suggest that a guest saves their account: between rounds, once they've played a few, until they say no. */
+export const savePromptAtom = atom(
+  (get) =>
+    get(accountAtom)?.email === null &&
+    get(sentLinkAtom) === null &&
+    get(seatStatsAtom).rounds >= SAVE_PROMPT_ROUNDS &&
+    get(connectionStatusAtom) === "online" &&
+    get(tableViewAtom)?.round === null &&
+    get(displayedViewAtom)?.round === null &&
+    !get(accountDialogAtom) &&
+    !get(promptDismissedAtom) &&
+    !hasFlag(PROMPT_DISMISSED_FLAG),
+);
+
+export const dismissSavePromptAtom = atom(null, (_get, set) => {
+  setFlag(PROMPT_DISMISSED_FLAG);
+  set(promptDismissedAtom, true);
+});

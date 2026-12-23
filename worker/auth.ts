@@ -1,9 +1,39 @@
 import { betterAuth } from "better-auth";
 import { anonymous, captcha } from "better-auth/plugins";
 
+import {
+  ACCOUNT_PATHS,
+  passwordAccounts,
+  SIGN_IN_PATH,
+  TURNSTILE_ACCOUNT_PATHS,
+} from "./accounts.ts";
+
+const BASE_PATH = "/api/auth";
+const GUEST_SIGN_IN_PATH = "/sign-in/anonymous";
+
 const SESSION_CACHE_SECONDS = 5 * 60;
 // A guest's cookie is the only key to their wallet. Browsers stop at 400 days.
 const SESSION_SECONDS = 365 * 24 * 60 * 60;
+
+// One customer can hold a whole /48, so counting each /64 in it would give them
+// 65,536 times every limit on an IP.
+const IPV6_SUBNET = 48;
+
+/** Where a new session replaces the one in the request. */
+export const SIGN_IN_ROUTES: ReadonlySet<string> = new Set(
+  [GUEST_SIGN_IN_PATH, SIGN_IN_PATH].map((path) => `POST ${BASE_PATH}${path}`),
+);
+
+/**
+ * All of Better Auth the Worker serves, by method and path. It has routes for
+ * things a player can't do here, such as a sign-up, whose new user would leave
+ * the guest's wallet behind.
+ */
+export const AUTH_ROUTES: ReadonlySet<string> = new Set(
+  [GUEST_SIGN_IN_PATH, "/sign-out", ...ACCOUNT_PATHS].map(
+    (path) => `POST ${BASE_PATH}${path}`,
+  ),
+);
 
 /**
  * Starts Better Auth's setup at once, so call it only to use it. A request that
@@ -16,11 +46,9 @@ export function createAuth(env: Env, origin: string) {
   }
   return betterAuth({
     baseURL: origin,
-    basePath: "/api/auth",
+    basePath: BASE_PATH,
     secret: env.BETTER_AUTH_SECRET,
     database: env.DB,
-    // It takes a name of any length, and nothing lets a player set one yet.
-    disabledPaths: ["/update-user"],
     session: {
       expiresIn: SESSION_SECONDS,
       cookieCache: { enabled: true, maxAge: SESSION_CACHE_SECONDS },
@@ -32,7 +60,10 @@ export function createAuth(env: Env, origin: string) {
       // It reads the schema three times over in every request, since each has
       // an auth of its own. A test checks the migrations instead.
       database: { validateSchema: false },
-      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
+      ipAddress: {
+        ipAddressHeaders: ["cf-connecting-ip"],
+        ipv6Subnet: IPV6_SUBNET,
+      },
       // Better Auth skips the check under test unless it's set.
       disableOriginCheck: false,
     },
@@ -42,8 +73,9 @@ export function createAuth(env: Env, origin: string) {
       captcha({
         provider: "cloudflare-turnstile",
         secretKey: env.TURNSTILE_SECRET_KEY,
-        endpoints: ["/sign-in/anonymous"],
+        endpoints: [GUEST_SIGN_IN_PATH, ...TURNSTILE_ACCOUNT_PATHS],
       }),
+      passwordAccounts(env, origin),
     ],
   });
 }
