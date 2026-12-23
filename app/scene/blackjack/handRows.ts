@@ -34,7 +34,7 @@ function decidedResult(status: HandStatus): HandResult | null {
   }
 }
 
-/** Every hand on the table this round, or the last round's until the next deal. */
+/** Every hand on the table this round, or the last round's until it's cleared. */
 export function handRows(view: PublicView): ReadonlyArray<HandRow> {
   if (view.round) {
     const { departedSeats } = view.round;

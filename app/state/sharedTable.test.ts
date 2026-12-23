@@ -21,6 +21,7 @@ import type {
   WalletListener,
 } from "@/connection/TableConnection";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
+import { RESULTS_HOLD_MS } from "@/scene/blackjack/timeline/timing";
 import {
   ANSWER_TIMEOUT_MS,
   announcementAtom,
@@ -57,6 +58,8 @@ import {
   linkNoticeAtom,
   sitAtom,
   stoppedStatusAtom,
+  tableStatsAtom,
+  displayedViewAtom,
   takeMarkerAtom,
   TIME_WARNING_SECONDS,
   timeWarningAtom,
@@ -219,7 +222,8 @@ function sharedTable({
       }
     },
     /** Shows everything without motion from here on. */
-    landAtOnce: () => timeline.setInstant("reducedMotion", true),
+    landAtOnce: () =>
+      timeline.setInstant("reducedMotion", true, performance.now()),
     /** Lets the scene play for this long. */
     wait(ms: number) {
       vi.advanceTimersByTime(ms);
@@ -317,6 +321,49 @@ describe("betting at a table with other players", () => {
     play(bet(5), { type: "sitOut", seat: YOU });
 
     expect(store.get(canBetAtom)).toBe(false);
+  });
+});
+
+/** You sat down at seat 5, where someone else's finished hand lay until it was cleared. */
+function clearedAfterYouSat() {
+  const table = sharedTable({ seats: [1, 5], you: null });
+  table.play(bet(1), bet(5), { type: "stand", seat: 1 });
+  table.play({ type: "stand", seat: 5 }, { type: "leave", seat: 5 });
+  table.wait(LANDED_MS);
+  table.seatYou(5);
+  table.wait(LANDED_MS);
+  return table;
+}
+
+describe("clearing a finished round", () => {
+  it("still knows it from a new one after a reconnect", () => {
+    const { store, snapshot } = clearedAfterYouSat();
+
+    snapshot();
+
+    expect(store.get(yourHandSeatsAtom)).toEqual([]);
+  });
+
+  it("changes neither your stats, the announcement nor the open seats", () => {
+    const { store, play, wait } = sharedTable({ seats: [YOU, 5] });
+    play(bet(YOU), bet(5), { type: "stand", seat: YOU });
+    play({ type: "stand", seat: 5 }, { type: "leave", seat: YOU });
+    wait(LANDED_MS);
+    const read = () => [
+      store.get(seatStatsAtom),
+      store.get(tableStatsAtom),
+      store.get(announcementAtom),
+      store.get(openSeatsAtom),
+      store.get(balanceCentsAtom),
+    ];
+    const before = read();
+
+    wait(RESULTS_HOLD_MS);
+
+    expect([store.get(displayedViewAtom)?.lastRound, ...read()]).toEqual([
+      null,
+      ...before,
+    ]);
   });
 });
 

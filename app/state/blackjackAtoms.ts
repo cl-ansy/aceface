@@ -39,6 +39,7 @@ import type {
 import { announcement } from "@/scene/blackjack/announce";
 import { openCountdown } from "@/scene/blackjack/countdown";
 import type { Countdown } from "@/scene/blackjack/countdown";
+import { isSameSummary } from "@/scene/blackjack/roundSummary";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 import { wasAccepted } from "@/state/decisionAnswer";
 import { createRepeatTracker } from "@/state/repeats";
@@ -436,14 +437,6 @@ export const seatStatsAtom = atom<SeatStats>(NO_SEAT_STATS);
 /** The table's rounds since the connection was bound, each added as its end lands. */
 export const tableStatsAtom = atom<TableStats>(NO_TABLE_STATS);
 
-/** A summary comes from the server anew in each view, so it's compared by what it holds. */
-function isSameSummary(
-  before: RoundSummary | null | undefined,
-  after: RoundSummary | null,
-): boolean {
-  return JSON.stringify(before ?? null) === JSON.stringify(after);
-}
-
 const MS_PER_SECOND = 1000;
 
 /** When a screen reader hears that your time is running out. */
@@ -482,6 +475,8 @@ export function bindTableConnection(
   store.set(pendingDecisionAtom, null);
   const seatHistory = createSeatHistory();
   store.set(lastRoundSeatAtom, null);
+  // The last round the scene has shown, which it stops showing once cleared.
+  let lastRoundShown: RoundSummary | null = null;
   // The last event the table had sent when the wallet was reported. A payout
   // is in the wallet before its hand has landed.
   let walletSeq = 0;
@@ -499,6 +494,9 @@ export function bindTableConnection(
   };
   const stopDisplaying = timeline.subscribe((view, landed) => {
     store.set(displayedViewAtom, view);
+    if (view.lastRound !== null || view.round !== null) {
+      lastRoundShown = view.lastRound;
+    }
     showWalletOnceCaughtUp();
     for (const { event } of landed) {
       if (
@@ -700,7 +698,7 @@ export function bindTableConnection(
       store.set(awaitedSeqAtom, message.view.seq);
       // A round that ended unseen is taken as your seat's. A view doesn't say
       // who sat there.
-      if (!isSameSummary(displayed?.lastRound, message.view.lastRound)) {
+      if (!isSameSummary(lastRoundShown, message.view.lastRound)) {
         store.set(lastRoundSeatAtom, seatAfter);
       }
     } else {
@@ -819,7 +817,7 @@ const NO_ACTIONS: ReadonlyArray<LegalAction> = Object.freeze([]);
 const NO_SEATS: ReadonlyArray<YourSeat> = Object.freeze([]);
 const NO_OPEN_SEATS: ReadonlyArray<SeatNumber> = Object.freeze([]);
 
-/** This round's dealer cards, or the last round's until the next bets lock. */
+/** This round's dealer cards, or the last round's until they're cleared. */
 export const dealerCardsAtom = atom((get) => {
   const view = get(displayedViewAtom);
   return view && (view.round?.dealer ?? view.lastRound?.dealer ?? NO_CARDS);
