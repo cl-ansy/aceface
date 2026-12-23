@@ -17,20 +17,26 @@ export const DEAL_MS =
 export const DEAL_STAGGER_MS = DEAL_DRAW_MS + DEAL_PULL_MS + DEAL_RISE_MS;
 /** Any card moving between slots. */
 export const SLIDE_MS = 300;
+/** A card rising to turn over on its way to the discard. */
+export const COLLECT_LIFT_MS = 120;
+/** A collected card turning face down as it travels, until it's over the discard. */
+export const COLLECT_TURN_MS = 280;
+/** A collected card dropping onto the discard. */
+export const COLLECT_SETTLE_MS = 100;
 /** A card's trip to the discard. */
-export const COLLECT_MS = 500;
+export const COLLECT_MS = COLLECT_LIFT_MS + COLLECT_TURN_MS + COLLECT_SETTLE_MS;
 /** Between two cards leaving for the discard. */
 export const COLLECT_STAGGER_MS = 40;
 /** How long a finished round stays on the table once its results have landed. */
 export const RESULTS_HOLD_MS = 6000;
-/** The hole card's half turn, face down to face up. */
-export const FLIP_MS = 350;
-/** The hole card rising off the felt before its turn. */
-export const FLIP_LIFT_MS = 120;
-/** The hole card settling back onto the felt after its turn. */
-export const FLIP_SETTLE_MS = 150;
-/** The pause on dealerPeeked. */
-export const PEEK_HOLD_MS = 500;
+/** The hole card sliding out from under the upcard before it turns over. */
+export const REVEAL_PULL_MS = 140;
+/** The hole card's half turn, face down to face up, from the felt onto the upcard. */
+export const FLIP_MS = 420;
+/** The dealer's two cards squaring up, turning sideways and sliding under the peeker's hood, and coming back. */
+export const PEEK_SLIDE_MS = 380;
+/** The two held there while the dealer looks. */
+export const PEEK_HOLD_MS = 140;
 /** Any chip move: out of the purse, back to it, or into the rack. */
 export const CHIP_MS = 350;
 /** A payout waits beside its bet before both go back to the purse. */

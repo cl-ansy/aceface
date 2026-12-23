@@ -48,6 +48,7 @@ import {
 import type { Easing, Track } from "@/scene/blackjack/timeline/tracks";
 import {
   finalPose,
+  sampleJitterShare,
   samplePose,
   trackEnd,
 } from "@/scene/blackjack/timeline/tracks";
@@ -707,8 +708,8 @@ export function createTimeline({
     const current = restingTargets();
     const after = layoutAfter(event, current, view, purses);
     purses = after.purses;
-    const { moves, holdMs } = choreograph(event, current, after.layout);
-    let end = start + holdMs;
+    const { moves } = choreograph(event, current, after.layout);
+    let end = start;
     for (const move of moves) {
       end = Math.max(end, play(move, event, start));
     }
@@ -806,6 +807,11 @@ export function createTimeline({
       if (track.layerChange && now >= track.start + track.layerChange.atMs) {
         instance.layer = track.layerChange.layer;
       }
+    }
+    if (instance.jitterIn === null) {
+      const share = track ? sampleJitterShare(track, now) : 1;
+      instance.shownJitter =
+        share === 1 ? instance.jitter : scaledJitter(instance.jitter, share);
     }
     advanceJitter(instance, now);
     const frame = frameOf(instance, now >= instance.visibleFrom);

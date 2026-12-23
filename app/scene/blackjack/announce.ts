@@ -131,6 +131,8 @@ export function announce(
   switch (event.type) {
     case "cardDealt":
       return dealtLine(event, viewAfter, seat);
+    case "dealerPeeked":
+      return event.blackjack ? null : "The dealer doesn't have blackjack.";
     case "holeCardRevealed":
       return `The dealer turns over the ${spokenCard(event.card)}. ${dealerTotal(viewAfter)}`;
     case "shoeShuffled":

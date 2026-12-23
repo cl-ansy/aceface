@@ -204,25 +204,34 @@ export const sendIntentAtom = atom(null, (get, set, action: PlayerAction) => {
   get(connectionAtom)?.send(seat, action);
 });
 
-/**
- * Whether you have a bet on the table: one you've placed, or a hand in this
- * round that hasn't settled. A departed seat's hands belong to the player who
- * left it, not to you.
- */
-export const hasBetOutAtom = atom((get) => {
-  const view = get(tableViewAtom);
-  const seat = get(youAtom)?.seat;
-  if (view === null || seat === undefined) {
+/** Whether a seat has a bet placed, or a hand in the round that hasn't settled. */
+function hasSeatBetOut(view: PublicView | null, seat: SeatNumber): boolean {
+  if (view === null) {
     return false;
   }
   if ((view.seats[seat]?.betCents ?? null) !== null) {
     return true;
   }
   const { round } = view;
+  // A departed seat's hands belong to the player who left it.
   return (
     round !== null &&
     !round.departedSeats.includes(seat) &&
     round.hands.some((hand) => hand.seat === seat && hand.settlement === null)
+  );
+}
+
+/**
+ * Whether you have a bet on the table, or still have one on screen. The table
+ * settles every hand before the dealer's peek plays when they have blackjack,
+ * so the latest view alone would give it away.
+ */
+export const hasBetOutAtom = atom((get) => {
+  const seat = get(youAtom)?.seat;
+  return (
+    seat !== undefined &&
+    (hasSeatBetOut(get(tableViewAtom), seat) ||
+      hasSeatBetOut(get(displayedViewAtom), seat))
   );
 });
 

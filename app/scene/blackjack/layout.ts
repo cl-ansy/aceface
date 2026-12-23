@@ -7,6 +7,7 @@ import {
   isSeatNumber,
   SEAT_NUMBERS,
   HIDDEN_CARD,
+  HOLE_CARD_INDEX,
 } from "@aceface/engine/blackjack";
 
 import type { ChipDenomination } from "@/lib/chips";
@@ -523,6 +524,19 @@ export function cardRests(
   return rests;
 }
 
+/**
+ * The dealer's cards while the hole card is face down: it lies flat under the
+ * upcard, which leans on it from the left, so its rest is a card's leaning
+ * from the right, mirrored.
+ */
+function tuckedRests(upcard: ClientCard): ReadonlyArray<CardRest> {
+  const [hole = FLAT_REST, leaning = FLAT_REST] = cardRests(
+    [HIDDEN_CARD, upcard],
+    DEALER_FAN_X,
+  );
+  return [{ rise: leaning.rise, tilt: -leaning.tilt }, hole];
+}
+
 function restingPose(
   frame: Placement,
   localX: number,
@@ -636,7 +650,11 @@ export function cardLayout(
   const dealerFrame: Placement = { ...TABLE.dealerRow, rotationY: 0 };
   const dealerStartX = firstCardX(0, DEALER_FAN_X);
   const dealer = dealerCards(view);
-  const dealerRests = cardRests(dealer, DEALER_FAN_X);
+  const [upcard] = dealer;
+  const dealerRests =
+    upcard !== undefined && dealer[HOLE_CARD_INDEX] === HIDDEN_CARD
+      ? tuckedRests(upcard)
+      : cardRests(dealer, DEALER_FAN_X);
   dealer.forEach((card, index) => {
     const pose = restingPose(
       dealerFrame,

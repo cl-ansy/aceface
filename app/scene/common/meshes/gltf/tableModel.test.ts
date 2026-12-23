@@ -17,21 +17,17 @@ import {
   CHIP_MESH,
   CHIP_SHADOW_MESH,
   FLOAT_CHIP_MESH,
+  PEEKER_MESH,
+  PEEKER_SHADOW_MESH,
   TABLE_MESHES,
   TABLE_MODEL_MESHES,
 } from "@/scene/common/meshes/gltf/tableModel";
-
-// GLB layout: a 12-byte header starting with the magic, then the JSON chunk's
-// length and type, then the JSON itself (glTF 2.0 spec, section 4.4).
-const GLB_MAGIC = 0x46_54_6c_67; // "glTF"
-const JSON_CHUNK_TYPE = 0x4e_4f_53_4a; // "JSON"
-const JSON_CHUNK_LENGTH_OFFSET = 12;
-const JSON_CHUNK_TYPE_OFFSET = 16;
-const JSON_CHUNK_DATA_OFFSET = 20;
+import { readGlbJson } from "@/scene/common/meshes/gltf/testing";
 
 // The card's materials in the order cardGeometry merges its primitives,
 // which is the order createCardInstances gives their materials.
 const CARD_SIDE_MATERIALS = ["CardFace", "CardBack", "CardEdge"];
+const PEEKER_WINDOW_MATERIAL = "PeekerWindow";
 // The chip's 32 sides, a quad each.
 const FLOAT_CHIP_TRIANGLES = 64;
 // Scene units are about a decimetre, so thousandths are tenths of a
@@ -68,7 +64,13 @@ const gltfJsonSchema = z.object({
       ),
     }),
   ),
-  materials: z.array(z.object({ name: z.string() })),
+  materials: z.array(
+    z.object({
+      name: z.string(),
+      alphaMode: z.string().default("OPAQUE"),
+      extensions: z.record(z.string(), z.unknown()).default({}),
+    }),
+  ),
   accessors: z.array(
     z.object({
       componentType: z.number(),
@@ -82,21 +84,7 @@ const gltfJsonSchema = z.object({
 type GltfJson = z.infer<typeof gltfJsonSchema>;
 
 function readGltfJson(dataUrl: string): GltfJson {
-  const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
-  const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-  const view = new DataView(bytes.buffer);
-  if (view.getUint32(0, true) !== GLB_MAGIC) {
-    throw new Error("Blackjack.glb doesn't start with the GLB magic");
-  }
-  if (view.getUint32(JSON_CHUNK_TYPE_OFFSET, true) !== JSON_CHUNK_TYPE) {
-    throw new Error("Blackjack.glb's first chunk isn't JSON");
-  }
-  const length = view.getUint32(JSON_CHUNK_LENGTH_OFFSET, true);
-  const json = bytes.subarray(
-    JSON_CHUNK_DATA_OFFSET,
-    JSON_CHUNK_DATA_OFFSET + length,
-  );
-  return gltfJsonSchema.parse(JSON.parse(new TextDecoder().decode(json)));
+  return readGlbJson(dataUrl, gltfJsonSchema);
 }
 
 type GltfPrimitive = GltfJson["meshes"][number]["primitives"][number];
@@ -269,5 +257,40 @@ describe("Blackjack.glb", () => {
     expect((gltf.accessors[indices]?.count ?? 0) / 3).toBe(
       FLOAT_CHIP_TRIANGLES,
     );
+  });
+
+  it("has a peeker as wide and deep as the table's measures", () => {
+    const [width = 0, , depth = 0] = meshSize(
+      readGltfJson(glbDataUrl),
+      PEEKER_MESH,
+    );
+
+    expect([width, depth].map(toTenthMillimetre)).toEqual([
+      TABLE.peeker.width,
+      TABLE.peeker.depth,
+    ]);
+  });
+
+  it("has a peeker as high as the table's measures", () => {
+    expect(
+      toTenthMillimetre(meshTop(readGltfJson(glbDataUrl), PEEKER_MESH)),
+    ).toBe(TABLE.peeker.height);
+  });
+
+  it("has a peeker shadow wider than the peeker", () => {
+    const [width = 0] = meshSize(readGltfJson(glbDataUrl), PEEKER_SHADOW_MESH);
+
+    expect(width).toBeGreaterThan(TABLE.peeker.width);
+  });
+
+  it("has a peeker window nothing shows through", () => {
+    const window = readGltfJson(glbDataUrl).materials.find(
+      ({ name }) => name === PEEKER_WINDOW_MATERIAL,
+    );
+
+    expect([window?.alphaMode, Object.keys(window?.extensions ?? {})]).toEqual([
+      "OPAQUE",
+      ["KHR_materials_clearcoat"],
+    ]);
   });
 });
