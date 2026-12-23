@@ -29,9 +29,9 @@ export const FLIP_MS = 350;
 export const FLIP_LIFT_MS = 120;
 /** The hole card settling back onto the felt after its turn. */
 export const FLIP_SETTLE_MS = 150;
-/** The hole card sliding over the peek mirror, and home again. */
+/** The hole card sliding over the peeker, and home again. */
 export const PEEK_SLIDE_MS = 160;
-/** The hole card held over the mirror while the dealer looks. */
+/** The hole card held over the lens while the dealer looks. */
 export const PEEK_HOLD_MS = 180;
 /** Any chip move: out of the purse, back to it, or into the rack. */
 export const CHIP_MS = 350;

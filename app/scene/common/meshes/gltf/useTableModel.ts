@@ -10,7 +10,7 @@ import {
   CHIP_MESH,
   CHIP_SHADOW_MESH,
   FLOAT_CHIP_MESH,
-  PEEK_MIRROR_MESH,
+  PEEKER_MESH,
   STOOL_MESH,
   TABLE_MESHES,
   TABLE_MODEL_PATH,
@@ -52,8 +52,8 @@ export function useTableModel(): {
   card: Object3D;
   /** The plane a resting card's shadow is drawn on. */
   cardShadow: Mesh;
-  /** The peek mirror's node, and its block and glass under it. */
-  peekMirror: { readonly node: Object3D; readonly meshes: ReadonlyArray<Mesh> };
+  /** The peeker's node, and its frame and lens under it. */
+  peeker: { readonly node: Object3D; readonly meshes: ReadonlyArray<Mesh> };
 } {
   const gl = useThree((state) => state.gl);
   const { nodes } = useLoader(GLTFLoader, TABLE_MODEL_PATH, (loader) => {
@@ -67,10 +67,10 @@ export function useTableModel(): {
   const chipShadow = meshNode(nodes, CHIP_SHADOW_MESH);
   const card = groupNode(nodes, CARD_MESH);
   const cardShadow = meshNode(nodes, CARD_SHADOW_MESH);
-  const peekMirrorNode = groupNode(nodes, PEEK_MIRROR_MESH);
-  const peekMirror = {
-    node: peekMirrorNode,
-    meshes: peekMirrorNode.children.filter(isMesh),
+  const peekerNode = groupNode(nodes, PEEKER_MESH);
+  const peeker = {
+    node: peekerNode,
+    meshes: peekerNode.children.filter(isMesh),
   };
   return {
     table,
@@ -80,6 +80,6 @@ export function useTableModel(): {
     chipShadow,
     card,
     cardShadow,
-    peekMirror,
+    peeker,
   };
 }

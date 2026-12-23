@@ -7,16 +7,13 @@ import { TABLE } from "@/lib/table";
 import { cardLayout } from "@/scene/blackjack/layout";
 import type { Pose } from "@/scene/blackjack/pose";
 import {
-  clearanceOverPeekMirror,
+  clearanceOverPeeker,
   EXTREME_JITTERS,
   messageTable,
 } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import { CARD_LENGTH, CARD_WIDTH } from "@/scene/common/meshes/cards";
-import {
-  PEEK_MIRROR_DEPTH,
-  PEEK_MIRROR_WIDTH,
-} from "@/scene/common/meshes/peekMirror";
+import { PEEKER_DEPTH, PEEKER_WIDTH } from "@/scene/common/meshes/peeker";
 
 // Seven first cards, then the dealer's 7 up, so the deal needs no peek.
 const SEVEN_SEAT_SHOE: Hand = ["H2", "H3", "H4", "H5", "H6", "S2", "S3", "D7"];
@@ -30,24 +27,22 @@ const STEP_MS = 5;
 const DEAL_OVER_MS = 15_000;
 /** The rack's flat rim, which runs toward the players from its troughs' end. */
 const RACK_RIM_Z = -1.788;
-/** Past this far from the block's middle, no card reaches it. */
+/** Past this far from the peeker's middle, no card reaches it. */
 const REACH =
   Math.hypot(CARD_WIDTH, CARD_LENGTH) / 2 +
-  Math.hypot(PEEK_MIRROR_WIDTH, PEEK_MIRROR_DEPTH) / 2 +
+  Math.hypot(PEEKER_WIDTH, PEEKER_DEPTH) / 2 +
   0.1;
 
 function isNear({ x, z }: Pose): boolean {
-  return Math.hypot(x - TABLE.peekMirror.x, z - TABLE.peekMirror.z) < REACH;
+  return Math.hypot(x - TABLE.peeker.x, z - TABLE.peeker.z) < REACH;
 }
 
-/** The lowest any of these poses passes over the block, at any jitter. */
-function lowestOverMirror(poses: ReadonlyArray<Pose>): number {
+/** The lowest any of these poses passes over the peeker, at any jitter. */
+function lowestOverPeeker(poses: ReadonlyArray<Pose>): number {
   return poses
     .filter(isNear)
     .flatMap((pose) =>
-      EXTREME_JITTERS.map((jitter) =>
-        clearanceOverPeekMirror({ pose, jitter }),
-      ),
+      EXTREME_JITTERS.map((jitter) => clearanceOverPeeker({ pose, jitter })),
     )
     .reduce((low, clearance) => Math.min(low, clearance), Infinity);
 }
@@ -83,15 +78,13 @@ function withDealerHand(view: PublicView, dealer: Hand): PublicView {
   return { ...view, round: { ...view.round, dealer } };
 }
 
-describe("the peek mirror", () => {
+describe("the peeker", () => {
   const deal = sevenSeatDeal();
-  const lowestDealt = lowestOverMirror(deal.poses);
+  const lowestDealt = lowestOverPeeker(deal.poses);
   const longestHand = withDealerHand(deal.view, LONGEST_DEALER_HAND);
 
   it("stands clear of the chip rack's rim", () => {
-    expect(TABLE.peekMirror.z - PEEK_MIRROR_DEPTH / 2).toBeGreaterThan(
-      RACK_RIM_Z,
-    );
+    expect(TABLE.peeker.z - PEEKER_DEPTH / 2).toBeGreaterThan(RACK_RIM_Z);
   });
 
   it("stands clear of the longest dealer hand", () => {
@@ -99,7 +92,7 @@ describe("the peek mirror", () => {
       ({ pose }) => pose,
     );
 
-    expect(lowestOverMirror(resting)).toBe(Infinity);
+    expect(lowestOverPeeker(resting)).toBe(Infinity);
   });
 
   it("is passed over by dealt cards, so the check below holds them", () => {

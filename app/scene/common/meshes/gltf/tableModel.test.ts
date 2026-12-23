@@ -17,15 +17,15 @@ import {
   CHIP_MESH,
   CHIP_SHADOW_MESH,
   FLOAT_CHIP_MESH,
-  PEEK_MIRROR_MESH,
+  PEEKER_MESH,
   TABLE_MESHES,
   TABLE_MODEL_MESHES,
 } from "@/scene/common/meshes/gltf/tableModel";
 import {
-  PEEK_MIRROR_DEPTH,
-  PEEK_MIRROR_HEIGHT,
-  PEEK_MIRROR_WIDTH,
-} from "@/scene/common/meshes/peekMirror";
+  PEEKER_DEPTH,
+  PEEKER_HEIGHT,
+  PEEKER_WIDTH,
+} from "@/scene/common/meshes/peeker";
 
 // GLB layout: a 12-byte header starting with the magic, then the JSON chunk's
 // length and type, then the JSON itself (glTF 2.0 spec, section 4.4).
@@ -277,13 +277,26 @@ describe("Blackjack.glb", () => {
     );
   });
 
-  it("has a peek mirror of PEEK_MIRROR_WIDTH, PEEK_MIRROR_HEIGHT and PEEK_MIRROR_DEPTH", () => {
-    const size = meshSize(readGltfJson(glbDataUrl), PEEK_MIRROR_MESH);
+  it("has a peeker of PEEKER_WIDTH and PEEKER_DEPTH", () => {
+    const [width = 0, , depth = 0] = meshSize(
+      readGltfJson(glbDataUrl),
+      PEEKER_MESH,
+    );
 
-    expect(size.map(toTenthMillimetre)).toEqual([
-      PEEK_MIRROR_WIDTH,
-      PEEK_MIRROR_HEIGHT,
-      PEEK_MIRROR_DEPTH,
+    expect([width, depth].map(toTenthMillimetre)).toEqual([
+      PEEKER_WIDTH,
+      PEEKER_DEPTH,
     ]);
+  });
+
+  it("has its peeker PEEKER_HEIGHT over its origin", () => {
+    expect(meshTop(readGltfJson(glbDataUrl), PEEKER_MESH)).toBeCloseTo(
+      PEEKER_HEIGHT,
+      5,
+    );
+  });
+
+  it("has its peeker over the pieces' shadows", () => {
+    expect(PEEKER_HEIGHT).toBeGreaterThan(FELT_SHADOW_LIFT);
   });
 });

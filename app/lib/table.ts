@@ -48,10 +48,10 @@ export type TableMeasures = {
   /** The dealer's first two cards centre on this point, in front of the chip rack. */
   readonly dealerRow: TablePoint;
   /**
-   * The middle of the peek mirror, on the bare felt past the far corner of the
+   * The middle of the peeker, on the bare felt past the far corner of the
    * dealer's up card, the side their hand doesn't fan toward.
    */
-  readonly peekMirror: TablePoint;
+  readonly peeker: TablePoint;
   /**
    * Where the shoe's mouth stands: at the dealer's left, out past the rack's
    * front corner toward the end of the insurance line, where dealing guides
@@ -77,7 +77,7 @@ export type TableMeasures = {
  * aceface-assets' table-measures.json (faa0021). The boxes were read off the
  * pack's print in a top-down render through the felt's UVs, and the felt's
  * edge off its outline in Blender. The stool stands 3.86 out from the rail's
- * outer edge. The dealer's row and the peek mirror sit in front of the tray,
+ * outer edge. The dealer's row and the peeker sit in front of the tray,
  * the shoe's mouth out past the tray's front corner, the discard on the felt
  * beside the dealer's notch, and each purse on the felt.
  */
@@ -118,7 +118,7 @@ export const TABLE: TableMeasures = {
     playerEndFloorY: 9.06,
   },
   dealerRow: { x: 0, z: -1.09 },
-  peekMirror: { x: -0.96, z: -1.565 },
+  peeker: { x: -0.9, z: -1.565 },
   shoeMouth: { x: 4.6, z: -2.3 },
   discardSpot: { x: -6.2, z: -5 },
   insuranceLocalZ: -1.25,

@@ -82,7 +82,6 @@ import {
   SLIDE_MS,
 } from "@/scene/blackjack/timeline/timing";
 import { CARD_WIDTH } from "@/scene/common/meshes/cards";
-import { PEEK_MIRROR_HEIGHT } from "@/scene/common/meshes/peekMirror";
 
 /**
  * How far out of the shoe's mouth a dealt card has lain down: far enough to
@@ -137,8 +136,8 @@ const DEAL_PULL_LEVEL_MS =
  * rises a little more than that to clear the felt and the upcard it overlaps.
  */
 const FLIP_LIFT = CARD_WIDTH / 2 + 0.05;
-/** The hole card is held this far over the peek mirror, so it's high enough by the time it slides over the block's near side. */
-const PEEK_HOVER = 0.05;
+/** The hole card rises this little as it levels off the upcard it leans on, to slide over that card's bowed top. */
+const PEEK_RISE = 0.025;
 /** A card dealt face down passes this far over its slot, clear of the cards under it. */
 const DEAL_HOVER = 0.05;
 /**
@@ -284,17 +283,17 @@ function flipPath(target: Pose): Path {
   return (from) => turnOverSegments(from, target, FLIP_TIMING);
 }
 
-/** Slides level over the upcard until the near corner is over the middle of the peek mirror, holds, then slides home. */
+/** Slides level over the upcard until its corner is over the peeker's lens, holds, then slides home. */
 function peekPath(from: Pose): ReadonlyArray<Segment> {
-  const overMirror = {
+  const overPeeker = {
     ...from,
-    x: TABLE.peekMirror.x + CARD_WIDTH / 2,
-    y: TABLE.feltY + PEEK_MIRROR_HEIGHT + PEEK_HOVER,
+    x: TABLE.peeker.x + CARD_WIDTH / 2,
+    y: from.y + PEEK_RISE,
     roll: FACE_DOWN_ROLL,
   };
   return [
-    { to: overMirror, durationMs: PEEK_SLIDE_MS, easing: easeInOutCubic },
-    { to: overMirror, durationMs: PEEK_HOLD_MS, easing: easeInOutCubic },
+    { to: overPeeker, durationMs: PEEK_SLIDE_MS, easing: easeInOutCubic },
+    { to: overPeeker, durationMs: PEEK_HOLD_MS, easing: easeInOutCubic },
     { to: from, durationMs: PEEK_SLIDE_MS, easing: easeInOutCubic },
   ];
 }

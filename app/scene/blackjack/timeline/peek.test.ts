@@ -6,7 +6,7 @@ import { TABLE } from "@/lib/table";
 import {
   clearanceOver,
   clearanceOverFelt,
-  clearanceOverPeekMirror,
+  clearanceOverPeeker,
   EXTREME_JITTERS,
   messageTable,
 } from "@/scene/blackjack/timeline/testing";
@@ -63,11 +63,11 @@ describe("the dealer's peek", () => {
     throw new Error("The peek showed no frames");
   }
 
-  it("slides the hole card over the middle of the mirror", () => {
+  it("slides the hole card over the middle of the lens", () => {
     const over = poses.filter(
       ({ x, z }) =>
-        Math.abs(TABLE.peekMirror.x - x) <= CARD_WIDTH / 2 + 1e-9 &&
-        Math.abs(TABLE.peekMirror.z - z) <= CARD_LENGTH / 2,
+        Math.abs(TABLE.peeker.x - x) <= CARD_WIDTH / 2 + 1e-9 &&
+        Math.abs(TABLE.peeker.z - z) <= CARD_LENGTH / 2,
     );
 
     expect(over).not.toEqual([]);
@@ -91,11 +91,9 @@ describe("the dealer's peek", () => {
     expect(Math.min(...poses.map(clearanceOverFelt))).toBeGreaterThan(0);
   });
 
-  it("keeps the hole card out of the mirror's block", () => {
+  it("keeps the hole card off the peeker", () => {
     const clearances = poses.flatMap((pose) =>
-      EXTREME_JITTERS.map((jitter) =>
-        clearanceOverPeekMirror({ pose, jitter }),
-      ),
+      EXTREME_JITTERS.map((jitter) => clearanceOverPeeker({ pose, jitter })),
     );
 
     expect(Math.min(...clearances)).toBeGreaterThan(0);
