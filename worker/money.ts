@@ -279,8 +279,8 @@ export async function repayDebt(
 }
 
 /**
- * Clears the debt and leaves the balance as it is, only while the player is
- * broke and once per UTC day. A marker is how they get credits to play on.
+ * Clears the debt and gives the starting grant again, only while the player is
+ * broke and in debt, and once per UTC day.
  */
 export async function declareBankruptcy(
   db: D1Database,
@@ -297,12 +297,12 @@ export async function declareBankruptcy(
       .prepare(
         `INSERT INTO ledger
            (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
-         SELECT user_id, ?2, ?3, 'bankruptcy', 0, -debt_cents
+         SELECT user_id, ?2, ?3, 'bankruptcy', ?4, -debt_cents
          FROM wallets WHERE user_id = ?1 AND debt_cents > 0 AND ${IS_BROKE}
          ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING
          RETURNING id`,
       )
-      .bind(userId, NO_TABLE, day),
+      .bind(userId, NO_TABLE, day, STARTING_GRANT_CENTS),
     now,
   );
   if (moved.entryBalanceChangeCents === null) {
