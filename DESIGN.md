@@ -325,7 +325,9 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
 ## Voice & Content Strategy
 
 - Say Gambaly. The currency is credits: the coin beside a balance, and the word in a sentence.
-- Speak to the player as you, plainly, and say what to do next.
+- Leave out text the screen already makes clear. A title, a field and a key need no paragraph.
+- Add a sentence only for what the player can't see or would regret missing, such as why a key is off or what they'd lose. Keep it to one short sentence, two at most.
+- Speak to the player as you, and say what to do next.
 - A key says what it does, such as BET 150, TAKE 75 or PAY BACK. Never OK or Submit.
 - No exclamation marks, no emoji, and no cheering at a win or a loss.
 
@@ -335,8 +337,8 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
 - **Bare icons.** The menu, the chevrons and close aren't keys. They're plain strokes in `text` with at least a 44px tap area.
 - **Chip.** A value you pick from is always a chip, never a tile. How many are in the bet shows in an `accent` square at its top right.
 - **Badge.** Yours is 48px and the dealer's 38px, both with a 2px `text` outline, and everyone else's is 26px with none. The hand being played is `accent`. Once it settles, the result goes before the total. A win of yours is `accent`, a bust is `loss`, and a push stays dark. The words and the plus or minus say it too, so color is never the only sign.
-- **Coin.** Credits are a rendered brass coin, 30px beside a balance. It's an object like the chips, so it's never flattened to one color or redrawn as an SVG.
-- **Sheet.** A title or tabs, then what it asks. It ends in one `key-main` and at most one `key-side`, the side one first.
+- **Coin and sign.** The coin has the plain G and goes beside a balance, at 30px. The sign is the G with two lines through it and is written before an amount, at 34px or more. An amount takes one or the other. Both are rendered brass, like the chips, so they're never flattened to one color or redrawn as SVGs. `aceface-assets` builds them with `build-credits.py`.
+- **Sheet.** A title or tabs, then what it asks. It has no description unless there's something to say that the rest doesn't. It ends in one `key-main` and at most one `key-side`, the side one first.
 - **Strategy chart.** 360px wide, or a phone's full width. A cell has the move's key and then, in lower case, the one to use if the first isn't allowed.
 
 ## Do's and Don'ts
