@@ -1,4 +1,4 @@
-const FLOOR_SIZE = 200;
+const FLOOR_SIZE = 400;
 export const FLOOR_COLOR = "#222a30";
 const FLOOR_ROUGHNESS = 0.9;
 const ROOM_COLOR = "#070b0e";
