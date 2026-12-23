@@ -42,12 +42,16 @@ const FULL_WALLET: PlayerWallet = {
   balanceCents: STARTING_GRANT_CENTS,
   debtCents: 0,
   isBankruptToday: false,
+  tableId: null,
 };
 const EMPTY_WALLET: PlayerWallet = {
   balanceCents: 0,
   debtCents: 0,
   isBankruptToday: false,
+  tableId: null,
 };
+/** All of the player's money is at the main table. */
+const AT_TABLE_WALLET: PlayerWallet = { ...EMPTY_WALLET, tableId: "main" };
 /** Longer than any deal takes to land, and shorter than a turn. */
 const DEAL_LANDED_MS = 10_000;
 /** Longer than any deal and the turn after it. */
@@ -351,7 +355,7 @@ describe("sitting down", () => {
     const { view } = await player.until("seatJoined");
     expect(view.seats[3]?.balanceCents).toBe(STARTING_GRANT_CENTS);
     expect(view.you?.seats.map(({ seat }) => seat)).toEqual([3]);
-    expect(await wallet(guest)).toEqual(EMPTY_WALLET);
+    expect(await wallet(guest)).toEqual(AT_TABLE_WALLET);
   });
 
   test("is refused in a taken seat", async () => {
@@ -423,7 +427,7 @@ describe("sitting down", () => {
     });
     const wallets = await Promise.all(guests.map(wallet));
     expect(wallets).toContainEqual(FULL_WALLET);
-    expect(wallets).toContainEqual(EMPTY_WALLET);
+    expect(wallets).toContainEqual(AT_TABLE_WALLET);
   });
 
   test("gives one player in two tabs one seat", async () => {
@@ -537,7 +541,7 @@ describe("a sit that doesn't finish", () => {
     player.sit(3);
     await player.next();
     await acceptAll();
-    expect(await wallet(guest)).toEqual(EMPTY_WALLET);
+    expect(await wallet(guest)).toEqual(AT_TABLE_WALLET);
 
     await runAlarm();
     await sitSettled();
@@ -585,7 +589,7 @@ describe("a sit that doesn't finish", () => {
 
     const { view } = await player.until("seatJoined");
     expect(view.seats[3]?.balanceCents).toBe(STARTING_GRANT_CENTS);
-    expect(await wallet(guest)).toEqual(EMPTY_WALLET);
+    expect(await wallet(guest)).toEqual(AT_TABLE_WALLET);
   });
 
   test("can be tried again", async () => {
@@ -1450,7 +1454,7 @@ describe("a marker at a seat", () => {
     expect(view.seats[3]?.balanceCents).toBe(MARKER_CENTS);
     expect(await response.json()).toEqual({
       applied: true,
-      wallet: { ...EMPTY_WALLET, debtCents: MARKER_CENTS },
+      wallet: { ...AT_TABLE_WALLET, debtCents: MARKER_CENTS },
     });
   });
 
@@ -1463,7 +1467,7 @@ describe("a marker at a seat", () => {
 
     expect(await retry.json()).toEqual({
       applied: false,
-      wallet: { ...EMPTY_WALLET, debtCents: MARKER_CENTS },
+      wallet: { ...AT_TABLE_WALLET, debtCents: MARKER_CENTS },
     });
     expect((await stored()).state.seats[3]?.balanceCents).toBe(MARKER_CENTS);
   });
@@ -1653,7 +1657,7 @@ describe("a player's wallet", () => {
   test("is reported once it's at the seat", async () => {
     const { player } = await seated(3);
 
-    expect(await player.nextWallet()).toEqual(EMPTY_WALLET);
+    expect(await player.nextWallet()).toEqual(AT_TABLE_WALLET);
   });
 
   test("is reported to all the player's tabs", async () => {
@@ -1792,7 +1796,7 @@ describe("a player's wallet", () => {
     await postMarker(guest, crypto.randomUUID());
 
     expect(await player.nextWallet()).toEqual({
-      ...EMPTY_WALLET,
+      ...AT_TABLE_WALLET,
       debtCents: MARKER_CENTS,
     });
   });
@@ -1841,7 +1845,7 @@ describe("a player's wallet", () => {
       vi.advanceTimersByTime(RETRY_MS);
     });
 
-    expect(await player.nextWallet()).toEqual(EMPTY_WALLET);
+    expect(await player.nextWallet()).toEqual(AT_TABLE_WALLET);
     expect(logged(log)).toMatchObject([
       { log: "walletUnread", user: guest.id },
     ]);

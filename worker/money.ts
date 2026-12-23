@@ -71,16 +71,16 @@ export type LedgerEntry = LedgerSitting & {
 };
 
 type WalletKind = "marker" | "repayment" | "bankruptcy";
-type WalletRow = Omit<PlayerWallet, "isBankruptToday"> & {
+type WalletRow = Omit<PlayerWallet, "isBankruptToday" | "tableId"> & {
   readonly isBankruptToday: 0 | 1;
   readonly isBroke: 0 | 1;
+  /** Null when the player has no money at a table. */
+  readonly sittingTableId: string | null;
 };
 type Moved = MovedRow & { readonly applied: boolean };
 type MovedRow = WalletRow & {
   /** Null when no ledger entry has the movement's key. */
   readonly entryBalanceChangeCents: number | null;
-  /** Null when the player has no money at a table. */
-  readonly sittingTableId: string | null;
   readonly sittingRef: string | null;
 };
 
@@ -425,7 +425,10 @@ function selectWallet(db: D1Database, userId: string): D1PreparedStatement {
   return db
     .prepare(
       `SELECT balance_cents AS balanceCents, debt_cents AS debtCents,
-         ${IS_BROKE} AS isBroke, ${IS_BANKRUPT_TODAY} AS isBankruptToday
+         ${IS_BROKE} AS isBroke, ${IS_BANKRUPT_TODAY} AS isBankruptToday,
+         (SELECT table_id FROM open_sittings
+          WHERE open_sittings.user_id = wallets.user_id
+          LIMIT 1) AS sittingTableId
        FROM wallets WHERE user_id = ?1`,
     )
     .bind(userId, utcDay(new Date()));
@@ -443,8 +446,14 @@ function walletFrom({
   balanceCents,
   debtCents,
   isBankruptToday,
+  sittingTableId,
 }: WalletRow): PlayerWallet {
-  return { balanceCents, debtCents, isBankruptToday: isBankruptToday === 1 };
+  return {
+    balanceCents,
+    debtCents,
+    isBankruptToday: isBankruptToday === 1,
+    tableId: sittingTableId,
+  };
 }
 
 /** The day as a bankruptcy's ref has it. */

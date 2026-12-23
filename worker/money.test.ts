@@ -63,7 +63,7 @@ async function brokeInDebt(balanceCents = 0): Promise<string> {
   return userId;
 }
 
-type Sums = Omit<PlayerWallet, "isBankruptToday">;
+type Sums = Omit<PlayerWallet, "isBankruptToday" | "tableId">;
 
 async function ledgerSum(userId: string): Promise<Sums | null> {
   return db
@@ -108,7 +108,7 @@ function applied(
   return {
     ok: true,
     applied: true,
-    wallet: { balanceCents, debtCents, isBankruptToday },
+    wallet: { balanceCents, debtCents, isBankruptToday, tableId: null },
   };
 }
 
@@ -120,7 +120,7 @@ function alreadyApplied(
   return {
     ok: true,
     applied: false,
-    wallet: { balanceCents, debtCents, isBankruptToday },
+    wallet: { balanceCents, debtCents, isBankruptToday, tableId: null },
   };
 }
 
@@ -516,9 +516,16 @@ describe("a marker at a table", () => {
     await cashOut(userId, 0);
     await buyIn(db, { ...sittingOf(userId), ref: "b" });
 
-    expect(await takeMarker(db, userId, "a")).toEqual(
-      alreadyApplied(0, MARKER_CENTS),
-    );
+    expect(await takeMarker(db, userId, "a")).toEqual({
+      ok: true,
+      applied: false,
+      wallet: {
+        balanceCents: 0,
+        debtCents: MARKER_CENTS,
+        isBankruptToday: false,
+        tableId: "main",
+      },
+    });
   });
 
   test("has no sitting to go to after a refund", async () => {
@@ -530,6 +537,41 @@ describe("a marker at a table", () => {
       ok: false,
       reason: "notBroke",
     });
+  });
+});
+
+describe("a wallet's table", () => {
+  test("is null for a player who hasn't sat", async () => {
+    const userId = await playerWith(700);
+
+    expect((await openWallet(db, userId)).tableId).toBeNull();
+  });
+
+  test("is the one the player bought in at", async () => {
+    const userId = await playerWith(700);
+
+    await buyIn(db, sittingOf(userId));
+
+    expect((await openWallet(db, userId)).tableId).toBe("main");
+  });
+
+  test("is null again after the cash-out", async () => {
+    const userId = await playerWith(700);
+    await buyIn(db, sittingOf(userId));
+
+    await cashOut(userId, 700);
+
+    expect((await openWallet(db, userId)).tableId).toBeNull();
+  });
+
+  test("is the other one once the first of two sittings ends", async () => {
+    const userId = await playerWith(700);
+    await buyIn(db, sittingOf(userId));
+    await buyIn(db, { userId, tableId: "other", ref: "b" });
+
+    await cashOut(userId, 700);
+
+    expect((await openWallet(db, userId)).tableId).toBe("other");
   });
 });
 

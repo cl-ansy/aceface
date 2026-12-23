@@ -106,6 +106,8 @@ export type PlayerWallet = {
   readonly debtCents: number;
   /** Bankruptcy works once per UTC day. */
   readonly isBankruptToday: boolean;
+  /** The table that has the player's money, in a seat or a hand they left, or null when none does. */
+  readonly tableId: string | null;
 };
 
 /**

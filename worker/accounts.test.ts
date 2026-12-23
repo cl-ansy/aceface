@@ -177,7 +177,7 @@ function changePassword(
   );
 }
 
-/** The wallet of a player who has never gone bankrupt, as their ledger has it. */
+/** The wallet of a player who has never gone bankrupt or sat down, as their ledger has it. */
 async function ledgerWallet(userId: string) {
   const sums = await env.DB.prepare(
     `SELECT sum(balance_change_cents) AS balanceCents,
@@ -186,7 +186,7 @@ async function ledgerWallet(userId: string) {
   )
     .bind(userId)
     .first();
-  return { ...sums, isBankruptToday: false };
+  return { ...sums, isBankruptToday: false, tableId: null };
 }
 
 async function storedUser(userId: string) {

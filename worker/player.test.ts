@@ -72,6 +72,7 @@ describe("GET /api/me", () => {
         balanceCents: STARTING_GRANT_CENTS,
         debtCents: 0,
         isBankruptToday: false,
+        tableId: null,
       },
     });
   });
@@ -156,6 +157,7 @@ describe("POST /api/wallet/markers", () => {
       balanceCents: MARKER_CENTS,
       debtCents: MARKER_CENTS,
       isBankruptToday: false,
+      tableId: null,
     };
 
     const first = await post("/api/wallet/markers", { key });
@@ -199,6 +201,7 @@ describe("POST /api/wallet/repayments", () => {
         balanceCents: MARKER_CENTS - 40_000,
         debtCents: MARKER_CENTS - 40_000,
         isBankruptToday: false,
+        tableId: null,
       },
     });
   });
@@ -251,6 +254,7 @@ describe("POST /api/wallet/bankruptcies", () => {
         balanceCents: STARTING_GRANT_CENTS,
         debtCents: 0,
         isBankruptToday: true,
+        tableId: null,
       },
     });
   });
@@ -277,6 +281,7 @@ describe("the player's open pages", () => {
       balanceCents: MARKER_CENTS,
       debtCents: MARKER_CENTS,
       isBankruptToday: false,
+      tableId: null,
     });
     page.socket.close();
   });
