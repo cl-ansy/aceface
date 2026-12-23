@@ -31,7 +31,7 @@ export function SavePrompt() {
       </Button>
       <Button
         variant="icon"
-        size="icon"
+        size="flushIcon"
         aria-label="Not now"
         onClick={() => {
           dismiss();

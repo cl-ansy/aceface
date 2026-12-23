@@ -169,7 +169,7 @@ export default function CheatSheet() {
         <h2 className="caps text-tab mr-auto">Basic strategy</h2>
         <Button
           variant="icon"
-          size="icon"
+          size="flushIcon"
           aria-label="Chart"
           aria-expanded={!collapsed}
           onClick={() => setPanel(collapsed ? "open" : "collapsed")}
@@ -178,7 +178,7 @@ export default function CheatSheet() {
         </Button>
         <Button
           variant="icon"
-          size="icon"
+          size="flushIcon"
           aria-label="Close basic strategy"
           onClick={() => setPanel("closed")}
         >

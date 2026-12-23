@@ -31,7 +31,12 @@ export default function TableMenu() {
   return (
     <Menu>
       <MenuTrigger asChild>
-        <Button ref={buttonRef} variant="icon" size="icon" aria-label="Menu">
+        <Button
+          ref={buttonRef}
+          variant="icon"
+          size="flushIcon"
+          aria-label="Menu"
+        >
           <LuMenu aria-hidden className="size-7" />
         </Button>
       </MenuTrigger>

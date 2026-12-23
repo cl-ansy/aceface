@@ -44,6 +44,8 @@ const buttonVariants = cva("shrink-0", {
       /** Above the bar, in an empty box or in a panel. */
       side: "text-side-phone bar:text-side h-11 px-3",
       icon: "size-12",
+      /** Flush with the screen's edge, which would cut off a ring outside it. */
+      flushIcon: "size-12 -outline-offset-3!",
       link: "min-h-11",
     },
   },

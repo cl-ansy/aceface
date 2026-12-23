@@ -32,7 +32,7 @@ const DialogContent = forwardRef<
       <DialogPrimitive.Close asChild>
         <Button
           variant="icon"
-          size="icon"
+          size="flushIcon"
           aria-label="Close"
           className="bar:top-2 bar:right-3 absolute top-1 right-0"
         >
