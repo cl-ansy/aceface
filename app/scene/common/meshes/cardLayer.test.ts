@@ -22,6 +22,7 @@ import { BACK_LAYER, CARD_CAPACITY } from "@/scene/common/meshes/cards";
 import { cardGeometry } from "@/scene/common/meshes/cardGeometry";
 import { cardModelStandIn, shadowStandIn } from "@/scene/common/meshes/testing";
 
+const FACE_GLOW = "totalEmissiveRadiance += diffuseColor.rgb";
 const LAYER_COUNT = 53;
 const BENT_SLOT = 7;
 const HALF_BOW = 0.5;
@@ -66,6 +67,16 @@ describe("patchCardShader", () => {
   it("leaves the face without foil", () => {
     expect(patchedStandardShader("face").fragmentShader).not.toContain(
       "vFoilView",
+    );
+  });
+
+  it("lights the face with its own art", () => {
+    expect(patchedStandardShader("face").fragmentShader).toContain(FACE_GLOW);
+  });
+
+  it("leaves the back without the face's glow", () => {
+    expect(patchedStandardShader("back").fragmentShader).not.toContain(
+      FACE_GLOW,
     );
   });
 });

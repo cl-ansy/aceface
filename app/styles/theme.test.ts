@@ -1,6 +1,6 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { FLOOR_COLOR } from "@/scene/common/meshes/Floor";
+import { FLOOR_COLOR, ROOM_COLOR } from "@/scene/common/meshes/Floor";
 import {
   contrastRatio,
   CONTRAST_PAIRS,
@@ -27,11 +27,13 @@ it.each(CONTRAST_PAIRS)(
   },
 );
 
-it.each(["text", "accent"])(
-  "draws the wordmark's %s clear of the room",
-  (name) => {
-    expect(contrastRatio(color(name), FLOOR_COLOR)).toBeGreaterThanOrEqual(
+describe.each([
+  { surface: "floor", background: FLOOR_COLOR },
+  { surface: "room", background: ROOM_COLOR },
+])("over the $surface", ({ background }) => {
+  it.each(["text", "accent"])("draws the wordmark's %s clear of it", (name) => {
+    expect(contrastRatio(color(name), background)).toBeGreaterThanOrEqual(
       NON_TEXT_RATIO,
     );
-  },
-);
+  });
+});
