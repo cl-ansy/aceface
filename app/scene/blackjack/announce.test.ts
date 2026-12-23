@@ -18,6 +18,10 @@ const BET = formatCredits(DEFAULT_TABLE_RULES.minBetCents);
 const TEN_SIX_SHOE: Hand = ["ST", "D7", "H6", "C8", "SK"];
 // 10-6 against an ace up, with a king in the hole.
 const ACE_UP_SHOE: Hand = ["ST", "HA", "H6", "SK"];
+// 10-6 against a king up, with a 7 or an ace in the hole.
+const PEEK_CLEARS_SHOE: Hand = ["ST", "HK", "H6", "C7"];
+const DEALER_BLACKJACK_SHOE: Hand = ["ST", "HK", "H6", "SA"];
+const NO_DEALER_BLACKJACK = "The dealer doesn't have blackjack.";
 // A blackjack against an ace up.
 const EVEN_MONEY_SHOE: Hand = ["SA", "HA", "SK", "C8"];
 
@@ -106,6 +110,18 @@ describe("announce", () => {
     );
 
     expect(busts).toEqual(["You're dealt the king of spades. Bust."]);
+  });
+
+  it("speaks a peek that finds no blackjack", () => {
+    expect(spoken(PEEK_CLEARS_SHOE, [bet])).toContain(NO_DEALER_BLACKJACK);
+  });
+
+  it("leaves a dealer blackjack to the hole card's reveal", () => {
+    const lines = spoken(DEALER_BLACKJACK_SHOE, [bet]);
+
+    expect(lines.filter((line) => line?.includes("lackjack"))).toEqual([
+      "The dealer turns over the ace of spades. Blackjack.",
+    ]);
   });
 
   it("speaks the hole card's reveal with the dealer's total", () => {
