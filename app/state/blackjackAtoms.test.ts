@@ -891,6 +891,7 @@ function isInPlay(shoeTop: Hand, intents: ReadonlyArray<TableIntent>): boolean {
   }
   const store = createStore();
   store.set(tableViewAtom, viewFor(state, [3]));
+  store.set(displayedViewAtom, publicView(viewFor(state, [3])));
   return store.get(handInPlayAtom);
 }
 
@@ -941,7 +942,7 @@ async function askedToLeave() {
   timeline.advance(performance.now() + LATER_MS);
   store.set(leaveAtom);
   await Promise.resolve();
-  return { store };
+  return { store, timeline };
 }
 
 describe("leaveAtom", () => {
@@ -966,11 +967,12 @@ describe("leaveAtom", () => {
     expect(store.get(yourSeatAtom)).toBe(LOCAL_SEAT);
   });
 
-  it("stops asking once the hand settles", async () => {
-    const { store } = await askedToLeave();
-
+  it("stops asking once the hand has settled on screen", async () => {
+    const { store, timeline } = await askedToLeave();
     store.set(sendIntentAtom, { type: "stand" });
     await Promise.resolve();
+
+    timeline.advance(performance.now() + 2 * LATER_MS);
 
     expect(store.get(leaveQuestionAtom)).toBe(false);
   });

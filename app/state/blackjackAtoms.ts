@@ -205,11 +205,13 @@ export const sendIntentAtom = atom(null, (get, set, action: PlayerAction) => {
 });
 
 /**
- * Whether you have a hand in this round that hasn't settled. A departed
- * seat's hands belong to the player who left it, not to you.
+ * Whether you have a hand on screen that hasn't settled. The table settles
+ * every hand before the dealer's peek plays when they have blackjack, so the
+ * latest view would give it away. A departed seat's hands belong to the
+ * player who left it, not to you.
  */
 export const handInPlayAtom = atom((get) => {
-  const round = get(tableViewAtom)?.round ?? null;
+  const round = get(displayedViewAtom)?.round ?? null;
   const seat = get(youAtom)?.seat;
   return (
     round !== null &&
@@ -526,8 +528,14 @@ export function bindTableConnection(
       store.set(isWalletHeldAtom, false);
     }
   };
+  const closeLeaveQuestionOnceOver = () => {
+    if (!store.get(handInPlayAtom)) {
+      store.set(leaveQuestionAtom, false);
+    }
+  };
   const stopDisplaying = timeline.subscribe((view, landed) => {
     store.set(displayedViewAtom, view);
+    closeLeaveQuestionOnceOver();
     if (view.lastRound !== null || view.round !== null) {
       lastRoundShown = view.lastRound;
     }
@@ -721,9 +729,7 @@ export function bindTableConnection(
     if (message.kind === "snapshot" || seatAfter === null) {
       mayHaveLeft = false;
     }
-    if (!store.get(handInPlayAtom)) {
-      store.set(leaveQuestionAtom, false);
-    }
+    closeLeaveQuestionOnceOver();
     const displayedSeq = displayed?.seq ?? 0;
     const wasHandOut = seatHistory.seatStillOut() !== null;
     seatHistory.follow(viewBefore, message, displayedSeq);

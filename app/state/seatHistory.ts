@@ -65,7 +65,7 @@ export type SeatHistory = {
   ): void;
   /** Your seat as of this event: the one you left mid-round while its hands play on. */
   seatAt(seq: number): SeatNumber | null;
-  /** The seat you left mid-round, while the scene at this event still has that round to finish. */
+  /** The seat you left mid-round, or before the scene had shown the round's end, while the scene at this event still has that round to finish. */
   leftSeatAt(seq: number): SeatNumber | null;
   /** The seat whose hands still play on at the table, whatever the scene shows. */
   seatStillOut(): SeatNumber | null;
@@ -82,6 +82,9 @@ export function createSeatHistory(): SeatHistory {
     /** The event that ended the round, null while it's still on at the table. */
     readonly endSeq: number | null;
   } | null = null;
+  /** Your seat in the last round to end at the table, and the event that ended it. */
+  let ended: { readonly seat: SeatNumber; readonly endSeq: number } | null =
+    null;
 
   function seatStillOut(): SeatNumber | null {
     return left !== null && left.endSeq === null ? left.seat : null;
@@ -93,16 +96,16 @@ export function createSeatHistory(): SeatHistory {
       const seatBefore = heldSeat(before);
       const seatAfter = heldSeat(view);
       seat = seatAfter;
-      if (
-        before !== null &&
-        seatBefore !== null &&
-        seatBefore !== seatAfter &&
-        hasHand(before, seatBefore)
-      ) {
-        left = { seat: seatBefore, endSeq: null };
+      if (before !== null && seatBefore !== null && seatBefore !== seatAfter) {
+        if (hasHand(before, seatBefore)) {
+          left = { seat: seatBefore, endSeq: null };
+        } else if (ended?.seat === seatBefore && landedSeq < ended.endSeq) {
+          left = ended;
+        }
       }
       if (message.kind === "snapshot") {
         updates = [];
+        ended = null;
         const leftSeat =
           seatStillOut() ?? (seatBefore === seatAfter ? null : seatBefore);
         left =
@@ -113,15 +116,23 @@ export function createSeatHistory(): SeatHistory {
             : null;
         return;
       }
+      const roundEnd = message.events.find(
+        (event) => event.type === "roundEnded",
+      );
+      if (
+        roundEnd !== undefined &&
+        before !== null &&
+        seatBefore !== null &&
+        hasHand(before, seatBefore)
+      ) {
+        ended = { seat: seatBefore, endSeq: roundEnd.seq };
+      }
       const outSeat = seatStillOut();
       updates = [
         ...updates.filter(({ lastSeq }) => lastSeq > landedSeq),
         { lastSeq: view.seq, seat: outSeat ?? seatAfter ?? seatBefore },
       ];
       if (outSeat !== null) {
-        const roundEnd = message.events.find(
-          (event) => event.type === "roundEnded",
-        );
         const viewEnd = view.round === null ? view.seq : null;
         left = { seat: outSeat, endSeq: roundEnd?.seq ?? viewEnd };
       }
