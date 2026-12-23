@@ -9,19 +9,23 @@ pnpm dev
 
 `.dev.vars` holds the Worker's secrets for `pnpm dev` and is gitignored. The example's values work as they are: `TURNSTILE_SECRET_KEY` is Turnstile's published test key, which passes any token. `pnpm dev` and `pnpm db:migrate:local` share one local D1 database, in `.cloudflare/state`. Run the migration again after pulling a new file in `migrations/`, and after the production database's id changes, since the local database is kept by that id.
 
-The app doesn't sign anyone in yet, so call the API by hand:
+The page signs a visitor in as a guest and plays at the server's table, so it needs `.dev.vars` and the migrations. To see two players, open a second browser or a private window, since tabs of one browser share a guest. `VITE_TABLE_CONNECTION=local pnpm dev` plays a table in the page instead, with no server, sign-in or saved wallet.
+
+On `localhost` the page uses Turnstile's test site key, which passes everyone, because the live widget only works on the live hostnames. Set `VITE_TURNSTILE_SITE_KEY` to try [another test key](https://developers.cloudflare.com/turnstile/troubleshooting/testing/): `2x00000000000000000000AB` always fails, and `3x00000000000000000000FF` asks for a click. Local sign-in still calls Cloudflare, so it doesn't work offline.
+
+The API can be called by hand too:
 
 ```sh
 curl -c jar -X POST localhost:5173/api/auth/sign-in/anonymous -H 'Origin: http://localhost:5173' -H 'x-captcha-response: XXXX.DUMMY.TOKEN.XXXX'
 curl -b jar localhost:5173/api/me
 ```
 
-| Route                           | What it does                                                                                                                        |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/me`                   | The player and their wallet, opened with the starting grant the first time                                                          |
-| `POST /api/wallet/markers`      | Lends a marker while the player is broke                                                                                            |
-| `POST /api/wallet/repayments`   | Pays `{"amountCents": n}` of the debt from the balance                                                                              |
-| `POST /api/wallet/bankruptcies` | While the player is broke, once a UTC day, clears the debt and restores the starting grant. `applied` says whether this request did |
+| Route                           | What it does                                                                                                                                                           |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/me`                   | The player and their wallet, opened with the starting grant the first time. `isBankruptToday` says whether they have to wait for the next UTC day to go bankrupt again |
+| `POST /api/wallet/markers`      | Lends a marker while the player is broke, to their seat if they have one                                                                                               |
+| `POST /api/wallet/repayments`   | Pays `{"amountCents": n}` of the debt from the balance                                                                                                                 |
+| `POST /api/wallet/bankruptcies` | While the player is broke and in debt, once a UTC day, clears the debt and adds no credits. `applied` says whether this request did                                    |
 
 The wallet routes need an `Origin` header that matches the request's own origin, which a browser sends by itself:
 
@@ -29,7 +33,7 @@ The wallet routes need an `Origin` header that matches the request's own origin,
 curl -b jar -X POST localhost:5173/api/wallet/bankruptcies -H 'Origin: http://localhost:5173'
 ```
 
-Markers and repayments also need an `Idempotency-Key` header, a UUID made once per tap and sent again on a retry. A wallet route answers `{"applied": true, "wallet": {...}}`. `applied` is false when nothing moved because an earlier request already did it: a retry of the same key, or a second bankruptcy that day from a player who isn't broke. Bankruptcy has no key of its own, so those two look alike, and `applied` says only that this request changed nothing. A refusal is a 409 with `{"error": "<reason>"}`, which is what a second bankruptcy gets while broke (`alreadyBankruptToday`).
+Markers and repayments also need an `Idempotency-Key` header, a UUID made once per tap and sent again on a retry. A wallet route answers `{"applied": true, "wallet": {...}}`. `applied` is false when nothing moved because an earlier request already did it: a retry of the same key, or another bankruptcy that day from a player with no debt. Bankruptcy has no key of its own, so those two look alike, and `applied` says only that this request changed nothing. A refusal is a 409 with `{"error": "<reason>"}`: `noDebt` for a first bankruptcy with nothing to clear, and `alreadyBankruptToday` for another one that day with a new debt.
 
 ### Email codes
 
@@ -69,7 +73,7 @@ Production and previews each have a D1 database, so a preview never touches a re
 1. **You:** create both databases, and put each `uuid` in `cloudflare.resources.ts`.
    - `! pnpm exec cf d1 create --name aceface`
    - `! pnpm exec cf d1 create --name aceface-preview`
-2. **You:** create the Turnstile widget in the dashboard under Turnstile, Add widget. Use managed mode and the hostnames `gambaly.com`, `aceface.io` and `<your account subdomain>.workers.dev`, which covers every preview since a hostname covers its subdomains. Put the site key in `TURNSTILE_SITE_KEY` and keep the secret key for step 4.
+2. **You:** create the Turnstile widget in the dashboard under Turnstile, Add widget. Use managed mode and the hostnames `gambaly.com`, `aceface.io` and `<your account subdomain>.workers.dev`, which covers every preview since a hostname covers its subdomains. Put the site key in `TURNSTILE_SITE_KEY`, which the page uses everywhere but `localhost`, and keep the secret key for step 4. Nobody new can play until both are in place, since every visitor signs in through the widget.
 3. **You:** turn on HTTPS for everyone, before the first deploy with accounts. In the dashboard, on the `gambaly.com` zone, SSL/TLS, Edge Certificates, turn on Always Use HTTPS. Do the same on the `aceface.io` zone while it serves the app. Over plain HTTP a guest's session cookie has no `Secure`, and the HTTPS site then gives them a second account.
 4. **You:** set `BETTER_AUTH_SECRET` and `TURNSTILE_SECRET_KEY`, type Secret, in the dashboard under Workers & Pages, `aceface`, Settings, Variables and secrets, once under **Production** and once under **Previews Base**. Make each `BETTER_AUTH_SECRET` with `openssl rand -base64 32` in your own terminal, a different one for each. Don't set them with `!`, which would put them in the chat. A deploy fails while one is missing, and a preview takes the base secrets only when it's first created, so set them before pushing the branch.
 
@@ -96,6 +100,8 @@ Migrations are numbered SQL files in `migrations/`. They run before the new code
 ## Deploys
 
 The app is the `aceface` Worker, served from Workers Static Assets on `gambaly.com` and `aceface.io` (Workers Custom Domains set in `cloudflare.config.ts`) and its `workers.dev` URL. Workers Builds deploys it from GitHub: a merge to `main` deploys production, and every other branch gets a Preview with its own URL, posted on the PR. Nothing deploys from GitHub Actions.
+
+A deploy restarts the table, so every open page reconnects over the next second or so and finds its seat as it was.
 
 The build settings live in the Cloudflare dashboard (Workers & Pages, `aceface`, Settings, Build), not in the repo:
 

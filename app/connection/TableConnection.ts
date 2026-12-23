@@ -1,5 +1,6 @@
 import type {
   PlayerAction,
+  SeatNumber,
   ServerMessage,
   TableView,
 } from "@aceface/engine/blackjack";
@@ -9,14 +10,60 @@ export type TableMessage = Extract<ServerMessage, { view: TableView }>;
 
 export type TableListener = (message: ServerMessage) => void;
 
-export type DebtListener = (debtCents: number) => void;
+/** What the player has away from the table, which sitting moves to the seat, and what they owe in markers. */
+export type Wallet = {
+  readonly balanceCents: number;
+  readonly debtCents: number;
+  /** Bankruptcy works once per UTC day. */
+  readonly isBankruptToday: boolean;
+};
+
+export type WalletListener = (wallet: Wallet) => void;
+
+/**
+ * How the player's link to the table stands. The last three stay as they are
+ * until `reconnect`: the table has all the viewers it takes, the player opened
+ * it in another tab, or they couldn't be signed in as a guest.
+ */
+export type ConnectionStatus =
+  | "connecting"
+  | "online"
+  | "reconnecting"
+  | "tableFull"
+  | "openedElsewhere"
+  | "signInFailed";
+
+export type StatusListener = (status: ConnectionStatus) => void;
 
 export interface TableConnection {
-  send(action: PlayerAction): void;
+  /** Whether the table acts when a view's deadline runs out. Without it there's no time to count down. */
+  readonly hasTimeLimits: boolean;
+  /** Asks to sit down with everything in the player's wallet. */
+  sit(seat: SeatNumber): void;
+  send(seat: SeatNumber, action: PlayerAction): void;
   subscribe(listener: TableListener): () => void;
-  /** Asks for a marker. A seat that isn't broke gets nothing. */
-  takeMarker(): void;
-  /** What the player owes in markers: once on subscribing, then on every change. */
-  subscribeDebt(listener: DebtListener): () => void;
+  /**
+   * Asks for a marker, only while broke. Whether it was lent, or a rejection
+   * when there's no telling. The credits come as messages: an update for a
+   * seat, and the wallet with none.
+   */
+  takeMarker(): Promise<boolean>;
+  /** The player's wallet: once on subscribing, then on every change. */
+  subscribeWallet(listener: WalletListener): () => void;
+  /**
+   * Pays back debt from the wallet, so only with no seat. Whether it went
+   * through, or a rejection when there's no telling. `key` is a UUID, and
+   * asking again with the same one never pays twice.
+   */
+  repayDebt(amountCents: number, key: string): Promise<boolean>;
+  /**
+   * Clears the debt and leaves the balance as it is, only while broke with no
+   * seat. Whether it went through, or a rejection when there's no telling.
+   */
+  declareBankruptcy(): Promise<boolean>;
+  /** How the connection stands: once on subscribing, then on every change. */
+  subscribeStatus(listener: StatusListener): () => void;
+  /** Tries again after a status that waits for it. Does nothing otherwise. */
+  reconnect(): void;
   close(): void;
 }

@@ -1,10 +1,21 @@
-import type { ServerRejectReason } from "@aceface/engine/blackjack";
+import type { Rejection } from "@/state/blackjackAtoms";
+import type { SentMessage } from "@/state/yourEvents";
+
+function isForBetting(sent: SentMessage | null): boolean {
+  if (sent?.kind !== "act") {
+    return false;
+  }
+  const { type } = sent.action;
+  return type === "bet" || type === "withdrawBet" || type === "sitOut";
+}
 
 /** Why the table refused your action, short enough to sit beside the bar's title on a phone. */
-export function rejectionText(reason: ServerRejectReason): string {
+export function rejectionText({ reason, sent }: Rejection): string {
   switch (reason) {
     case "wrongPhase":
-      return "You can’t do that now.";
+      return isForBetting(sent)
+        ? "Bets are already locked."
+        : "You can’t do that now.";
     case "notSeated":
       return "You’re not in that seat.";
     case "notYourTurn":
@@ -21,5 +32,13 @@ export function rejectionText(reason: ServerRejectReason): string {
       return "You can’t take another seat.";
     case "balanceTooLow":
       return "You’re under the minimum bet.";
+    case "tableBusy":
+      return "The table’s busy. Try again.";
+    case "handUnsettled":
+      return "Your last hand isn’t over yet.";
+    case "noAnswer":
+      return "No answer. Try again.";
+    case "tooLate":
+      return "Too late for that.";
   }
 }

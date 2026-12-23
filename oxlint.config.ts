@@ -68,8 +68,8 @@ export default defineConfig({
     },
     {
       files: ["worker/**"],
-      // Workers Issues records a caught error only once it's logged.
-      rules: { "no-console": ["error", { allow: ["error"] }] },
+      // Workers Issues records a caught error only once it's logged. Workers Logs keeps info lines.
+      rules: { "no-console": ["error", { allow: ["error", "info"] }] },
     },
     {
       files: ["app/lib/**"],

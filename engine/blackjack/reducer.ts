@@ -44,6 +44,7 @@ import {
 import { advanceRound } from "./round.ts";
 import { applyShuffle, shuffleRejection } from "./shoe.ts";
 import type { TableState, TimerName } from "./state.ts";
+import { releaseIdleSeats } from "./waiting.ts";
 
 export type ReduceResult =
   | {
@@ -145,6 +146,9 @@ export function legalActions(
 
 function applyTimer(context: Context, timer: TimerName): void {
   switch (timer) {
+    case "idle":
+      releaseIdleSeats(context);
+      return;
     case "betting":
       closeBetting(context);
       return;

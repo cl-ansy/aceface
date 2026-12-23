@@ -10,6 +10,7 @@ import {
 } from "./rules.ts";
 import type { SeatNumber } from "./rules.ts";
 import type { RoundSummary, TableState } from "./state.ts";
+import { reopenBetting, waitForFirstBet } from "./waiting.ts";
 
 function isBettingOpen(state: TableState): boolean {
   return (
@@ -48,6 +49,9 @@ export function applyJoin(
     missedWindows: 0,
   };
   emit(context, { type: "seatJoined", seat, balanceCents });
+  if (context.state.phase === "waiting") {
+    waitForFirstBet(context);
+  }
 }
 
 export function creditRejection(
@@ -199,20 +203,15 @@ export function applyLeaveBeforeLock(context: Context, seat: SeatNumber): void {
   const balanceCents = seatState.balanceCents + (seatState.betCents ?? 0);
   delete state.seats[seat];
   emit(context, { type: "seatLeft", seat, balanceCents });
-  if (state.phase === "betting") {
+  if (Object.keys(state.seats).length === 0) {
+    waitForFirstBet(context);
+  } else if (state.phase === "betting") {
     closeBettingIfEveryoneActed(context);
   }
 }
 
 function closeBettingIfEveryoneActed(context: Context): void {
-  const { state } = context;
-  const seats = Object.values(state.seats);
-  if (seats.length === 0) {
-    state.phase = "waiting";
-    state.nextDeadline = null;
-    return;
-  }
-  const everyoneActed = seats.every(
+  const everyoneActed = Object.values(context.state.seats).every(
     (seatState) => seatState.betCents !== null || seatState.satOut,
   );
   if (everyoneActed) {
@@ -259,7 +258,7 @@ export function closeBetting(context: Context): void {
   }
 
   if (bets.length === 0) {
-    state.phase = "waiting";
+    reopenBetting(context);
     return;
   }
   startRound(context, bets, clearedCards);

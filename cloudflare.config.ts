@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, exports } from "cf/config";
 import { PREVIEW_DB, PRODUCTION_DB } from "./cloudflare.resources.ts";
 import * as entrypoint from "./worker/index.ts" with { type: "cf-worker" };
 
@@ -17,6 +17,9 @@ export default defineConfig(({ isPreview }) => ({
     assets: {
       notFoundHandling: "single-page-application",
       runWorkerFirst: ["/api/*", "/table/*"],
+    },
+    exports: {
+      TableObject: exports.durableObject({ storage: "sqlite" }),
     },
     env: {
       DB: bindings.d1(isPreview ? PREVIEW_DB : PRODUCTION_DB),

@@ -10,6 +10,7 @@ import {
 } from "@/scene/blackjack/shortcuts";
 import {
   canTakeMarkerAtom,
+  leaveAtom,
   legalActionsAtom,
   sendIntentAtom,
   takeMarkerAtom,
@@ -28,6 +29,7 @@ export function useTableShortcuts(betCents: number | null) {
   const sendIntent = useSetAtom(sendIntentAtom);
   const canTakeMarker = useAtomValue(canTakeMarkerAtom);
   const takeMarker = useSetAtom(takeMarkerAtom);
+  const leave = useSetAtom(leaveAtom);
   const setRulesTab = useSetAtom(rulesDialogAtom);
 
   useEffect(() => {
@@ -56,11 +58,21 @@ export function useTableShortcuts(betCents: number | null) {
       event.preventDefault();
       if (action.kind === "takeMarker") {
         takeMarker();
+      } else if (action.kind === "leave") {
+        leave();
       } else {
         sendIntent(action.action);
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [actions, betCents, canTakeMarker, sendIntent, setRulesTab, takeMarker]);
+  }, [
+    actions,
+    betCents,
+    canTakeMarker,
+    leave,
+    sendIntent,
+    setRulesTab,
+    takeMarker,
+  ]);
 }

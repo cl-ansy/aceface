@@ -173,22 +173,26 @@ A casino rules page assumes people sitting at a table. Most of what follows is a
 
 ### Joining, sitting out and leaving
 
-- A player may sit down at any time in any empty seat. Their whole balance goes to the seat with them, with no amount to pick, and it comes back to them when they leave, so they only ever have one balance. A player with less than the table's minimum bet can't sit until they take a marker. Once seated, they can bet in the betting window that's open, or the next one to open, and nobody is dealt into a round already in progress **(house decision)**.
+- A player may sit down at any time in any empty seat. Their whole balance goes to the seat with them, with no amount to pick, and it comes back to them when they leave. The local table finishes a round as its player leaves it, so what their hands settle for is back before they can sit again and they only ever have one balance there. A player with less than the table's minimum bet can't sit until they take a marker. Once seated, they can bet in the betting window that's open, or the next one to open, and nobody is dealt into a round already in progress **(house decision)**.
 - In the betting window a seated player bets, changes their bet, withdraws it, or sits out the round. Sitting out withdraws any bet. Bets lock when the window closes, matching the rule that no wager is made, increased or withdrawn once the first card is dealt ([NJ 2.3(c)][nj-2.3]; [MA 3(c)][ma]).
 - A seated player who places no bet in 3 betting windows in a row loses the seat when the third window closes. Sitting out counts as no bet **(house decision)**.
+- Only a bet opens a betting window, so a table full of players who walked away would never miss one, and nobody else could sit. When a table with anyone seated waits 3 minutes (`IDLE_TABLE_MS` in `engine/blackjack/rules.ts`) for a first bet, every seat is released and each balance goes back to its player's wallet. They can sit again at once **(house decision)**.
 - A player who leaves before bets lock takes their bet back and frees the seat. A player who leaves after bets lock keeps the round in play: their hands stand when their turn comes, any open insurance or even money offer is declined, and the result settles to their wallet. None of that waits for a timer, since the player is gone. The seat frees as they leave **(house decision)**.
-- A player who disconnects sends nothing, so the reducer sees no intent. Their timers run out as usual: turns stand, insurance and even money decline. Telling a disconnect from a slow player is the host's job (phase 7).
+- A player who disconnects sends nothing, so the reducer sees no intent. They keep their seat, and their timers run out as usual: turns stand, insurance and even money decline, and betting windows they miss count toward losing the seat. A player who comes back in time picks up where the table is. The host treats a disconnect as a slow player, so nobody waits longer for one **(house decision)**.
 
 ### Windows and timeouts
 
 Each window has a timer, and a timer that runs out picks the action that never costs the player more money **(house decision)**.
 
+- **Waiting for a first bet.** The 3 minutes start when a player sits down, a round ends or a betting window closes with no bets, whenever that leaves the table waiting with anyone seated. Another player sitting down starts them again. A player leaving or taking a marker doesn't. The last player leaving ends them, and the first bet replaces them with the betting window's timer, so they never run during a window or a round **(house decision)**.
 - **Betting window.** It opens when a seated player places the first bet of the round and runs for `bettingWindowMs`. It closes early once every seated player has bet or sat out. If nobody bets, nothing is dealt and the table waits.
 - **Insurance window.** On an ace up card, one window opens for every seat at once, matching the rule that all insurance is placed before the hole card goes into the reader ([NJ 2.9(b)][nj-2.9]; [PA 633a.8(b)][pa-8]; [MA 9(b)][ma]). Each seat with a blackjack is offered even money, and each other seat is offered insurance. A seat that can't cover half its bet isn't offered insurance. The window closes once every offered seat has answered, or after `insuranceWindowMs`, and a seat that hasn't answered declines.
 - **Turns.** Each hand gets `turnTimeoutMs` for its next decision, reset after every card. When it runs out the hand stands.
 - **The deal comes first.** The reducer deals every card at once, but a player watches them land, so nobody can act on a round, and neither the insurance window nor a turn starts counting, until the deal has had time to land. That time is the round's `opensAt`. It allows for the last bet going out, the last round's cards clearing, each card dealt, and the peek when it comes straight after the deal (`engine/blackjack/opening.ts`), and a test in the app fails when the scene takes longer for an ordinary deal. It doesn't cover a shoe event mid-deal, a seat released as bets lock, a seat's bets and withdrawals still playing one after another, a bet placed or taken back through the rack for change, or bets queued behind the last result, which can still run a little late. A player can still leave before then. Cards dealt later, by a hit, a double or a split, get no allowance, and neither does the peek after an insurance window, since each is over in a second or two **(house decision)**.
 - A timer only counts for the window or turn it was started for. An expiry that arrives after its window has closed changes nothing. The host's timers race the players' intents, so the reducer ignores a stale one instead of applying it to the next window. Each deadline carries the id of the event that opened it, and an expiry with any other id is ignored.
-- The timers keep one slow player from holding up the others. The local table only ever seats one player, so it runs none, and a turn there waits for the player **(house decision)**.
+- A player's action only counts for the decision they were looking at. Online, each one carries the `seq` of the player's latest view, and the host refuses it with `tooLate` when what it would answer came up after that view: the turn for a hit, stand, double, split or surrender, the offer for insurance or even money, and for a bet, a withdrawal or sitting out, betting opening again as a round ends or a window closes with no bets. A view that already has the event that opened the decision is in time. Anything sent from before the player last sat down or left is late too, a sit included. A leave is late only then. Nothing other players do makes an action late, so players can bet, change and withdraw at once within a window **(house decision)**.
+- Every viewer sees which window is open and when it ends (`deadline` in the view), so a player who reconnects can still see the time left. The wait for a first bet isn't shown **(house decision)**.
+- The timers keep one slow player from holding up the others. The local table only ever seats one player, so it runs none. A turn there waits for the player, and they never lose their seat for idling **(house decision)**.
 
 ### Money
 
@@ -206,7 +210,7 @@ A marker is the house's loan to a player who's run out, so going broke never end
 - A marker doesn't start a new run, since taking one means the run you're in has hit bottom.
 - The debt is paid back by hand, any part of it, from the wallet while the player isn't seated. Winnings never go to it on their own, and taking another marker never clears it.
 - At the table a marker is a host `credit` to the seat between rounds, which emits `seatCredited`. A player who isn't seated gets it in their wallet, and takes it with them when they sit. The local table keeps the wallet and the debt in memory, and a refresh starts both again.
-- Bankruptcy, which clears the debt once a day while broke, needs a wallet that lasts, so it comes with the online wallets.
+- Bankruptcy clears the debt and gives no credits, so a player takes a marker to keep playing. Whatever is left in the wallet stays. A player can declare it once per UTC day, only while they owe something and are broke with no seat and no hand still to settle **(house decision)**.
 
 ### Chips
 
@@ -243,6 +247,8 @@ The host refuses some sits before the reducer sees them, for what only it knows.
 - `seatLimit`: the player already holds as many seats as they can.
 - `balanceTooLow`: the player has less than the table's minimum bet.
 
+An online host also refuses what arrives too late, with `tooLate` (Windows and timeouts). That and its other reasons are `HostRefusal` in `engine/tableGame.ts`.
+
 ### Hidden information
 
 - The hole card never reaches a client before it's revealed. The peek runs on the server, and clients learn only the result (section 6) **(house decision)**.
@@ -274,9 +280,9 @@ Every table starts from these. "Per table" rules can be overridden when the tabl
 | Double for less                   | Not offered                                                                     | Fixed                                                                   | Double and split need the full extra amount. If the balance can't cover it, the action isn't offered. This keeps the bet intents to one amount each **(house decision)**.                                                                                              |
 | Burn card                         | None                                                                            | Fixed                                                                   | Section 2 **(house decision)**.                                                                                                                                                                                                                                        |
 | Bet limits                        | 1.00 min, no max, so a bet can pass 10,000.00, up to the balance                | Within 1.00 to 10,000.00, whole credits, max optional, min not over max | The old starting wallet is 1000 (`aceface.firebase/functions/src/triggers.ts`), and a 1.00 minimum keeps a nearly empty balance in play. With no house bank, a maximum protects nobody, and the balance already caps a bet (section 3) **(house decision)**.           |
-| Betting window                    | 15 s from the first bet, or until every seated player has bet or sat out        | 5 to 60 s                                                               | The old design used 10 s after the first bet (`SCHEMA.md`). 15 s is a guess at what's comfortable online **(house decision)**.                                                                                                                                         |
-| Insurance window                  | 10 s, then decline                                                              | 5 to 30 s                                                               | The old "yield" countdown was 10 s (`StateDiagram.drawio.xml`) **(house decision)**.                                                                                                                                                                                   |
-| Turn timeout                      | 20 s per decision, then stand                                                   | 10 to 60 s                                                              | Standing never costs the player more money **(house decision)**.                                                                                                                                                                                                       |
+| Betting window                    | 20 s from the first bet, or until every seated player has bet or sat out        | 5 to 60 s                                                               | The old design used 10 s after the first bet (`SCHEMA.md`). 20 s is a guess at what's comfortable online **(house decision)**.                                                                                                                                         |
+| Insurance window                  | 15 s, then decline                                                              | 5 to 30 s                                                               | The old "yield" countdown was 10 s (`StateDiagram.drawio.xml`), which is short for reading the offer **(house decision)**.                                                                                                                                             |
+| Turn timeout                      | 25 s per decision, then stand                                                   | 10 to 60 s                                                              | Standing never costs the player more money **(house decision)**.                                                                                                                                                                                                       |
 | Seats                             | 7                                                                               | Fixed                                                                   | One per betting box on the felt (below). Phase 6 adds slots for seats 6 and 7.                                                                                                                                                                                         |
 | Seat release                      | After 3 betting windows in a row without a bet                                  | Fixed                                                                   | Section 11 **(house decision)**.                                                                                                                                                                                                                                       |
 
@@ -333,13 +339,13 @@ const DEFAULT_TABLE_RULES: TableRules = {
   surrender: "late",
   minBetCents: 100,
   maxBetCents: null,
-  bettingWindowMs: 15_000,
-  insuranceWindowMs: 10_000,
-  turnTimeoutMs: 20_000,
+  bettingWindowMs: 20_000,
+  insuranceWindowMs: 15_000,
+  turnTimeoutMs: 25_000,
 };
 ```
 
-A table's config is `Partial<TableRules>` merged over `DEFAULT_TABLE_RULES`, validated once by `createTableRules` against the ranges above, then kept in table state for the life of the table. Rules never change mid-round.
+A table's config is `Partial<TableRules>` merged over `DEFAULT_TABLE_RULES`, validated once by `createTableRules` against the ranges above, then kept in table state for the life of the table. The three time limits are the exception: a table the server has stored takes them from its config each time it loads, and a timer already running keeps its deadline. The other rules never change under a table.
 
 A small shoe with seven seats can run out mid-round. That's allowed: section 2's mid-round shuffle handles it, so no deck count is rejected for running short.
 
@@ -367,7 +373,7 @@ The scenario runner sends each intent once the round's `opensAt` has passed, so 
 - `{ seat, type: "insurance", take }` and `{ seat, type: "evenMoney", take }`.
 - `{ seat, type: "hit" | "stand" | "double" | "split" | "surrender" }` act on the seat's current hand.
 - `{ seat, type: "credit", amountCents }` comes from the host. It adds money to a seated player's balance between rounds, such as a marker (section 11), and is refused with `wrongPhase` during a round. The host checks that the amount is whole, positive cents before it sends one, and the reducer throws on any other amount, as it does on a join's bad balance.
-- `{ type: "timerExpired", timer: "betting" | "insurance" | "turn" }` comes from the host. One that names a window that isn't open is ignored: no state change, no event and no reject.
+- `{ type: "timerExpired", timer: "idle" | "betting" | "insurance" | "turn" }` comes from the host. `idle` is the wait for a first bet. One that names a timer that isn't running is ignored: no state change, no event and no reject.
 - `{ type: "shuffle", top }` comes from the host when the reducer asks for a shuffle (`shuffleNeeded`). It works like `shoeTop`: `top` comes first, then the rest of the cards being shuffled in `DECK` order. Between rounds those are the full `deckCount` decks. Mid-round they're the cards from earlier rounds of this shoe (section 2).
 
 ### Expectations
@@ -399,6 +405,7 @@ The three second readers each had to guess at some of these, so they're fixed he
 
 - Players in `seats` are set up before the scenario starts and emit no `seatJoined`.
 - Missing a betting window emits nothing. A seat released on its third missed window emits `seatReleased` right after `betsLocked`.
+- A table that waits too long for a first bet emits one `seatReleased` per seat, in seat order, and nothing else.
 - A player who leaves before bets lock emits `seatLeft` only. The refund needs no event of its own. A player who leaves during their own turn emits `seatLeft`, then `handStood`.
 - `insuranceOffered` and `insuranceClosed` come once per window, not per seat. Taking or declining insurance emits nothing, except that taking even money emits that hand's `handSettled` at once.
 - The peek runs on every ace or ten-value up card, even when no hand is left that depends on it.
@@ -498,7 +505,7 @@ The only seat bets, so the betting window closes at once and no `timerExpired` i
 | Split              | `split-unlike-tens`, `split-to-limit` [twoHands, threeHands], `resplit-aces` [on, off], `hit-split-aces` [on, off], `split-aces-one-card`, `split-21-is-not-blackjack`, `split-refused-short-balance`          |
 | Dealer play        | `dealer-soft-17` [S17, H17], `dealer-multi-card-soft-17` [S17, H17], `dealer-draws-to-17`, `dealer-bust-pays-every-live-hand`, `no-live-hands-dealer-draws-nothing`                                            |
 | Limits             | `bet-below-minimum`, `bet-above-maximum`, `bet-over-balance`                                                                                                                                                   |
-| Multiplayer        | `player-leaves-mid-hand`, `join-mid-round-dealt-next-round`, `out-of-turn-intent-refused`, `seat-released-after-three-missed-windows`, `seat-credited-between-rounds`                                          |
+| Multiplayer        | `player-leaves-mid-hand`, `join-mid-round-dealt-next-round`, `out-of-turn-intent-refused`, `seat-released-after-three-missed-windows`, `idle-table-releases-every-seat`, `seat-credited-between-rounds`        |
 | Shoe               | `cut-card-mid-round` [half, threeQuarters], `one-deck-shoe-runs-out`                                                                                                                                           |
 
 ## Open questions

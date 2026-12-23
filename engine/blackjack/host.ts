@@ -1,18 +1,19 @@
+import type { Shuffle } from "../shoe.ts";
+import type { RoundResult, WalletChange } from "../tableGame.ts";
 import type { TableEvent } from "./events.ts";
-import type { TableIntent } from "./intents.ts";
+import type { PlayerAction, TableIntent } from "./intents.ts";
 import { isBroke } from "./markers.ts";
 import { reduce } from "./reducer.ts";
 import type { ReduceResult } from "./reducer.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
-import type { Hand, TableState } from "./state.ts";
+import { createTable } from "./state.ts";
+import type { TableState } from "./state.ts";
 
 /** The seats one player can hold at a table. The only limit on it: the view and the messages take any number. */
 export const MAX_SEATS_PER_PLAYER = 1;
 
 /** Why a host refuses a player before asking the reducer, which doesn't know who holds a seat or what's in a wallet. */
 export type HostRejectReason = "seatLimit" | "balanceTooLow";
-
-export type Shuffle = (cards: Hand) => Hand;
 
 type Settled = {
   readonly state: TableState;
@@ -42,6 +43,35 @@ export function answerShuffles(
   return { state, events };
 }
 
+/** A new table with its first shoe in, so players can join. */
+export function openTable(
+  rules: TableRules,
+  now: number,
+  shuffle: Shuffle,
+): TableState {
+  return answerShuffles(createTable(rules), now, shuffle).state;
+}
+
+/**
+ * A stored table with its config's time limits. The other rules stay as they
+ * are, since a round and a shoe can be in play under them, and so does a
+ * deadline already set.
+ */
+export function withTimeLimits(
+  state: TableState,
+  { bettingWindowMs, insuranceWindowMs, turnTimeoutMs }: TableRules,
+): TableState {
+  return {
+    ...state,
+    rules: {
+      ...state.rules,
+      bettingWindowMs,
+      insuranceWindowMs,
+      turnTimeoutMs,
+    },
+  };
+}
+
 /**
  * Runs an intent and answers the shuffles it leads to, so the state it returns is never waiting on the host.
  * A stale timer returns the same state object: compare that, not the events, since an insurance answer can emit none.
@@ -64,6 +94,35 @@ export function applyIntent(
   };
 }
 
+/**
+ * Whether an action was meant for an earlier decision than the one it would
+ * answer now, going by the seq of the view it was sent from. Only what opened
+ * the decision counts, so nothing other players do makes an action late.
+ */
+export function isLate(
+  { nextDeadline, bettingSeq }: TableState,
+  { type }: PlayerAction,
+  seq: number,
+): boolean {
+  switch (type) {
+    case "hit":
+    case "stand":
+    case "double":
+    case "split":
+    case "surrender":
+      return nextDeadline?.timer === "turn" && seq < nextDeadline.id;
+    case "insurance":
+    case "evenMoney":
+      return nextDeadline?.timer === "insurance" && seq < nextDeadline.id;
+    case "bet":
+    case "withdrawBet":
+    case "sitOut":
+      return bettingSeq !== undefined && seq < bettingSeq;
+    case "leave":
+      return false;
+  }
+}
+
 /** Why a player can't sit down, or null when only the reducer's `join` is left to refuse the seat. */
 export function sitRejection(
   rules: TableRules,
@@ -76,26 +135,38 @@ export function sitRejection(
   return isBroke(walletCents, rules) ? "balanceTooLow" : null;
 }
 
-/**
- * What an event moves into a player's wallet: their seat's balance once
- * they're out of it, then whatever settles after a mid-round leave. Negative
- * when they sit down.
- *
- * A settlement with a null balance belongs to whoever held the seat at
- * `betsLocked`, not to whoever holds it now, since someone else can sit
- * there before the round ends.
- */
-export function walletChangeCents(event: TableEvent): number {
+/** What an event moves between a seat and a wallet, or null when the money stays at the table. */
+export function walletChange(
+  event: TableEvent,
+): WalletChange<SeatNumber> | null {
   switch (event.type) {
     case "seatJoined":
-      return -event.balanceCents;
+      return { kind: "buyIn", seat: event.seat, cents: -event.balanceCents };
     case "seatLeft":
     case "seatReleased":
-      return event.balanceCents;
+      return { kind: "cashOut", seat: event.seat, cents: event.balanceCents };
     case "handSettled":
     case "insuranceSettled":
-      return event.balanceCents === null ? event.creditCents : 0;
+      return event.balanceCents === null
+        ? { kind: "settlement", seat: event.seat, cents: event.creditCents }
+        : null;
     default:
-      return 0;
+      return null;
   }
+}
+
+/** The round an event ended, with what each seat's hands and insurance came to. */
+export function roundResult(event: TableEvent): RoundResult<SeatNumber> | null {
+  if (event.type !== "roundEnded") {
+    return null;
+  }
+  const { summary } = event;
+  const nets = new Map<SeatNumber, number>();
+  for (const { seat, netCents } of [...summary.hands, ...summary.insurance]) {
+    nets.set(seat, (nets.get(seat) ?? 0) + netCents);
+  }
+  return {
+    summary,
+    seats: Array.from(nets, ([seat, netCents]) => ({ seat, netCents })),
+  };
 }

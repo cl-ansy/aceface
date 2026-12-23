@@ -1,0 +1,82 @@
+{
+  "id": "idle-table-releases-every-seat",
+  "title": "A table where nobody bets releases every seat, and a released player can sit again at once",
+  "seats": {
+    "1": 100000,
+    "2": 100000
+  },
+  "shoeTop": ["ST", "H9", "D7", "CT", "S9", "HK"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "type": "timerExpired",
+      "timer": "idle"
+    },
+    {
+      "seat": 2,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    },
+    {
+      "seat": 2,
+      "type": "stand"
+    },
+    {
+      "type": "timerExpired",
+      "timer": "idle"
+    },
+    {
+      "seat": 2,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "join",
+      "balanceCents": 101000
+    }
+  ],
+  "expect": {
+    "dealer": ["D7", "HK"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["ST", "CT"],
+        "result": "win",
+        "netCents": 1000
+      },
+      {
+        "seat": 2,
+        "cards": ["H9", "S9"],
+        "result": "win",
+        "netCents": 1000
+      }
+    ],
+    "balances": {
+      "1": 101000,
+      "2": 101000
+    },
+    "seated": [1],
+    "rejects": [
+      {
+        "intent": 6,
+        "reason": "notSeated"
+      }
+    ],
+    "events": [
+      "betsLocked",
+      "roundEnded",
+      "seatReleased",
+      "seatReleased",
+      "seatJoined"
+    ]
+  }
+}

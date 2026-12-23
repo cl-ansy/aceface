@@ -1,3 +1,4 @@
+import type { PlayerWallet } from "@aceface/engine";
 import { emailOTP } from "better-auth/plugins";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -9,7 +10,6 @@ import {
   UNUSED_EMAIL_PATHS,
 } from "./emailCodes.ts";
 import { MAX_PER_INBOX_HOUR, MAX_PER_IP_DAY } from "./emailLimits.ts";
-import type { Wallet } from "./money.ts";
 import {
   cookiesFrom,
   ORIGIN,
@@ -20,7 +20,7 @@ import { changeBalance } from "./testing/ledger.ts";
 
 type Me = {
   user: { id: string; isAnonymous: boolean; email: string | null };
-  wallet: Wallet;
+  wallet: PlayerWallet;
 };
 type Email = { to: string; subject: string; text: string };
 
@@ -144,14 +144,16 @@ function requestFromIp(ip: string): Promise<Response> {
   );
 }
 
-async function ledgerSum(userId: string): Promise<Wallet | null> {
-  return env.DB.prepare(
+/** The wallet of a player who has never gone bankrupt, as their ledger has it. */
+async function ledgerWallet(userId: string) {
+  const sums = await env.DB.prepare(
     `SELECT sum(balance_change_cents) AS balanceCents,
        sum(debt_change_cents) AS debtCents
      FROM ledger WHERE user_id = ?1`,
   )
     .bind(userId)
-    .first<Wallet>();
+    .first();
+  return { ...sums, isBankruptToday: false };
 }
 
 async function storedUser(userId: string) {
@@ -195,7 +197,7 @@ describe("a guest who adds an email", () => {
   test("has a wallet its ledger still sums to", async () => {
     const { user, wallet } = await newAccount("sums@example.com");
 
-    expect(await ledgerSum(user.id)).toEqual(wallet);
+    expect(await ledgerWallet(user.id)).toEqual(wallet);
   });
 
   test("can type it with capitals and spaces", async () => {
@@ -405,7 +407,7 @@ describe("signing in with an email", () => {
       user: guest.user,
       wallet: guest.wallet,
     });
-    expect(await ledgerSum(guest.user.id)).toEqual(guest.wallet);
+    expect(await ledgerWallet(guest.user.id)).toEqual(guest.wallet);
   });
 
   test("takes the email with capitals and spaces", async () => {

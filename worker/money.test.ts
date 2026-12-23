@@ -1,19 +1,26 @@
+import type { PlayerWallet } from "@aceface/engine";
 import {
   canTakeMarker,
   DEFAULT_TABLE_RULES,
   MARKER_CENTS,
 } from "@aceface/engine/blackjack";
 import { env } from "cloudflare:workers";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import {
+  buyIn,
   declareBankruptcy,
+  ledgerInsert,
   openWallet,
+  readWallet,
+  payoutEntry,
+  refundBuyIn,
   repayDebt,
+  seatMarkerEntry,
   STARTING_GRANT_CENTS,
   takeMarker,
 } from "./money.ts";
-import type { MoneyResult, Wallet } from "./money.ts";
+import type { LedgerSitting, MarkerResult, MoneyResult } from "./money.ts";
 import { changeBalance } from "./testing/ledger.ts";
 
 const TODAY = new Date("2026-12-22T09:00:00Z");
@@ -49,7 +56,16 @@ async function playerInDebt(): Promise<string> {
   return userId;
 }
 
-async function ledgerSum(userId: string): Promise<Wallet | null> {
+/** Has lost all of a marker but these cents. */
+async function brokeInDebt(balanceCents = 0): Promise<string> {
+  const userId = await playerInDebt();
+  await changeBalance(userId, balanceCents - MARKER_CENTS);
+  return userId;
+}
+
+type Sums = Omit<PlayerWallet, "isBankruptToday">;
+
+async function ledgerSum(userId: string): Promise<Sums | null> {
   return db
     .prepare(
       `SELECT sum(balance_change_cents) AS balanceCents,
@@ -57,7 +73,7 @@ async function ledgerSum(userId: string): Promise<Wallet | null> {
        FROM ledger WHERE user_id = ?1`,
     )
     .bind(userId)
-    .first<Wallet>();
+    .first<Sums>();
 }
 
 async function entryCount(userId: string): Promise<number> {
@@ -68,15 +84,47 @@ async function entryCount(userId: string): Promise<number> {
   return count ?? 0;
 }
 
-function applied(balanceCents: number, debtCents: number): MoneyResult {
-  return { ok: true, applied: true, wallet: { balanceCents, debtCents } };
+function sittingOf(userId: string): LedgerSitting {
+  return { userId, tableId: "main", ref: "a" };
 }
 
-function alreadyApplied(balanceCents: number, debtCents: number): MoneyResult {
-  return { ok: true, applied: false, wallet: { balanceCents, debtCents } };
+/** Ends the sitting, as a table does once it has paid everything it owes. */
+async function cashOut(userId: string, cents: number): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO ledger
+         (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
+       VALUES (?1, 'main', 'a', 'cashOut', ?2, 0)`,
+    )
+    .bind(userId, cents)
+    .run();
 }
 
-function countAccepted(results: ReadonlyArray<MoneyResult>): number {
+function applied(
+  balanceCents: number,
+  debtCents: number,
+  isBankruptToday = false,
+): MoneyResult {
+  return {
+    ok: true,
+    applied: true,
+    wallet: { balanceCents, debtCents, isBankruptToday },
+  };
+}
+
+function alreadyApplied(
+  balanceCents: number,
+  debtCents: number,
+  isBankruptToday = false,
+): MoneyResult {
+  return {
+    ok: true,
+    applied: false,
+    wallet: { balanceCents, debtCents, isBankruptToday },
+  };
+}
+
+function countAccepted(results: ReadonlyArray<MarkerResult>): number {
   return results.filter(({ ok }) => ok).length;
 }
 
@@ -84,7 +132,7 @@ describe("openWallet", () => {
   test("starts with the grant and no debt", async () => {
     const userId = await insertUser();
 
-    expect(await openWallet(db, userId)).toEqual({
+    expect(await openWallet(db, userId)).toMatchObject({
       balanceCents: STARTING_GRANT_CENTS,
       debtCents: 0,
     });
@@ -95,10 +143,27 @@ describe("openWallet", () => {
 
     await Promise.all(Array.from({ length: 5 }, () => openWallet(db, userId)));
 
-    expect(await openWallet(db, userId)).toEqual({
+    expect(await openWallet(db, userId)).toMatchObject({
       balanceCents: STARTING_GRANT_CENTS,
       debtCents: 0,
     });
+  });
+
+  test("says whether the player went bankrupt today", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: TONIGHT });
+    const userId = await playerInDebt();
+    await changeBalance(userId, -MARKER_CENTS);
+    await declareBankruptcy(db, userId, TONIGHT);
+
+    const tonight = await openWallet(db, userId);
+    vi.setSystemTime(TOMORROW);
+    const tomorrow = await openWallet(db, userId);
+
+    vi.useRealTimers();
+    expect([tonight, tomorrow]).toMatchObject([
+      { isBankruptToday: true },
+      { isBankruptToday: false },
+    ]);
   });
 
   test("fails for a user who doesn't exist", async () => {
@@ -172,7 +237,7 @@ describe("takeMarker", () => {
     );
 
     expect(countAccepted(results)).toBe(1);
-    expect(await openWallet(db, userId)).toEqual({
+    expect(await openWallet(db, userId)).toMatchObject({
       balanceCents: MARKER_CENTS,
       debtCents: MARKER_CENTS,
     });
@@ -244,7 +309,7 @@ describe("repayDebt", () => {
     );
 
     expect(countAccepted(results)).toBe(1);
-    expect(await openWallet(db, userId)).toEqual({
+    expect(await openWallet(db, userId)).toMatchObject({
       balanceCents: MARKER_CENTS - 60_000,
       debtCents: MARKER_CENTS - 60_000,
     });
@@ -252,18 +317,26 @@ describe("repayDebt", () => {
 });
 
 describe("declareBankruptcy", () => {
-  test("clears the debt and restores the grant", async () => {
-    const userId = await playerWith(0);
-    await takeMarker(db, userId, "a");
-    await changeBalance(userId, 40 - MARKER_CENTS);
+  test("clears the debt and leaves the balance", async () => {
+    const userId = await brokeInDebt(40);
 
     expect(await declareBankruptcy(db, userId, TODAY)).toEqual(
-      applied(STARTING_GRANT_CENTS, 0),
+      applied(40, 0, true),
     );
   });
 
+  test("is followed by a marker right away", async () => {
+    const userId = await brokeInDebt();
+    await declareBankruptcy(db, userId, TODAY);
+
+    expect(await takeMarker(db, userId, "next")).toMatchObject({
+      applied: true,
+      wallet: { balanceCents: MARKER_CENTS, debtCents: MARKER_CENTS },
+    });
+  });
+
   test("is refused with a minimum bet left", async () => {
-    const userId = await playerWith(minBetCents);
+    const userId = await brokeInDebt(minBetCents);
 
     expect(await declareBankruptcy(db, userId, TODAY)).toEqual({
       ok: false,
@@ -271,29 +344,55 @@ describe("declareBankruptcy", () => {
     });
   });
 
-  test("applies once when sent again", async () => {
+  test("is refused with no debt to clear", async () => {
     const userId = await playerWith(0);
+
+    expect(await declareBankruptcy(db, userId, TODAY)).toEqual({
+      ok: false,
+      reason: "noDebt",
+    });
+  });
+
+  test("applies once when sent again", async () => {
+    const userId = await brokeInDebt();
     await declareBankruptcy(db, userId, TODAY);
 
     expect(await declareBankruptcy(db, userId, TODAY)).toEqual(
-      alreadyApplied(STARTING_GRANT_CENTS, 0),
+      alreadyApplied(0, 0, true),
     );
   });
 
-  test("says it didn't apply to a player who has won since", async () => {
-    const userId = await playerWith(0);
-    await declareBankruptcy(db, userId, TODAY);
-    await changeBalance(userId, 500);
+  test("applies once when sent twice at the same time", async () => {
+    const userId = await brokeInDebt();
+    const entriesBefore = await entryCount(userId);
 
-    expect(await declareBankruptcy(db, userId, TONIGHT)).toEqual(
-      alreadyApplied(STARTING_GRANT_CENTS + 500, 0),
+    const results = await Promise.all([
+      declareBankruptcy(db, userId, TODAY),
+      declareBankruptcy(db, userId, TODAY),
+    ]);
+
+    expect(results).toEqual(
+      expect.arrayContaining([applied(0, 0, true), alreadyApplied(0, 0, true)]),
     );
+    expect(await entryCount(userId)).toBe(entriesBefore + 1);
+  });
+
+  test("is refused after taking on a new debt the same UTC day", async () => {
+    const userId = await brokeInDebt();
+    await declareBankruptcy(db, userId, TODAY);
+    await takeMarker(db, userId, "next");
+
+    expect(await declareBankruptcy(db, userId, TONIGHT)).toEqual({
+      ok: false,
+      reason: "alreadyBankruptToday",
+    });
   });
 
   test("is refused a second time the same UTC day", async () => {
-    const userId = await playerWith(0);
+    const userId = await brokeInDebt();
     await declareBankruptcy(db, userId, TODAY);
-    await changeBalance(userId, -STARTING_GRANT_CENTS);
+    await takeMarker(db, userId, "next");
+    await changeBalance(userId, -MARKER_CENTS);
 
     expect(await declareBankruptcy(db, userId, TONIGHT)).toEqual({
       ok: false,
@@ -302,29 +401,150 @@ describe("declareBankruptcy", () => {
   });
 
   test("is allowed again the next UTC day", async () => {
-    const userId = await playerWith(0);
+    const userId = await brokeInDebt();
     await declareBankruptcy(db, userId, TONIGHT);
-    await changeBalance(userId, -STARTING_GRANT_CENTS);
+    await takeMarker(db, userId, "next");
+    await changeBalance(userId, -MARKER_CENTS);
 
     expect(await declareBankruptcy(db, userId, TOMORROW)).toEqual(
-      applied(STARTING_GRANT_CENTS, 0),
+      applied(0, 0, true),
+    );
+  });
+});
+
+describe("money at a table", () => {
+  test("a buy-in takes what the wallet holds", async () => {
+    const userId = await playerWith(700);
+
+    expect(await buyIn(db, sittingOf(userId))).toBe(700);
+    expect((await openWallet(db, userId)).balanceCents).toBe(0);
+  });
+
+  test("a retried buy-in takes nothing more", async () => {
+    const userId = await playerWith(700);
+    await buyIn(db, sittingOf(userId));
+    await changeBalance(userId, 50);
+
+    expect(await buyIn(db, sittingOf(userId))).toBe(700);
+    expect((await openWallet(db, userId)).balanceCents).toBe(50);
+  });
+
+  test("a refund sent twice gives the buy-in back once", async () => {
+    const userId = await playerWith(700);
+    await buyIn(db, sittingOf(userId));
+
+    await refundBuyIn(db, sittingOf(userId));
+    await refundBuyIn(db, sittingOf(userId));
+
+    expect((await openWallet(db, userId)).balanceCents).toBe(700);
+  });
+
+  test("keeps a player from a marker and from bankruptcy", async () => {
+    const userId = await playerInDebt();
+    await buyIn(db, sittingOf(userId));
+
+    expect(await takeMarker(db, userId, "a")).toMatchObject({ ok: false });
+    expect(await declareBankruptcy(db, userId, TODAY)).toEqual({
+      ok: false,
+      reason: "notBroke",
+    });
+  });
+
+  test("leaves a player who cashed out nothing broke", async () => {
+    const userId = await playerWith(700);
+    await buyIn(db, sittingOf(userId));
+    await cashOut(userId, 0);
+
+    expect(await takeMarker(db, userId, "a")).toEqual(
+      applied(MARKER_CENTS, MARKER_CENTS),
     );
   });
 
-  test("racing a marker, only one of them applies", async () => {
+  test("counts a second sitting after the first is over", async () => {
+    const userId = await playerWith(700);
+    await buyIn(db, sittingOf(userId));
+    await cashOut(userId, 700);
+    const second = { ...sittingOf(userId), ref: "b" };
+    await buyIn(db, second);
+
+    expect(await takeMarker(db, userId, "a")).toEqual({
+      ok: false,
+      reason: "atTable",
+      sitting: second,
+    });
+  });
+});
+
+describe("a marker for a player with no wallet yet", () => {
+  test("opens one, which isn't broke", async () => {
+    const userId = await insertUser();
+
+    expect(await takeMarker(db, userId, "a")).toEqual({
+      ok: false,
+      reason: "notBroke",
+    });
+    expect(await readWallet(db, userId)).toMatchObject({
+      balanceCents: STARTING_GRANT_CENTS,
+      debtCents: 0,
+    });
+  });
+});
+
+describe("a marker at a table", () => {
+  test("goes to the sitting that has the player's money", async () => {
+    const userId = await playerWith(700);
+    await buyIn(db, sittingOf(userId));
+
+    expect(await takeMarker(db, userId, "a")).toEqual({
+      ok: false,
+      reason: "atTable",
+      sitting: sittingOf(userId),
+    });
+  });
+
+  test("is known in the next sitting once it's lent", async () => {
+    const userId = await playerWith(700);
+    await buyIn(db, sittingOf(userId));
+    await ledgerInsert(db, seatMarkerEntry(userId, "a")).run();
+    await cashOut(userId, 0);
+    await buyIn(db, { ...sittingOf(userId), ref: "b" });
+
+    expect(await takeMarker(db, userId, "a")).toEqual(
+      alreadyApplied(0, MARKER_CENTS),
+    );
+  });
+
+  test("has no sitting to go to after a refund", async () => {
+    const userId = await playerWith(700);
+    await buyIn(db, sittingOf(userId));
+    await refundBuyIn(db, sittingOf(userId));
+
+    expect(await takeMarker(db, userId, "a")).toEqual({
+      ok: false,
+      reason: "notBroke",
+    });
+  });
+});
+
+describe("reading a wallet", () => {
+  test("costs D1 the same however often the player has sat", async () => {
     const userId = await playerWith(0);
-    const entriesBefore = await entryCount(userId);
+    const prepare = vi.spyOn(db, "prepare");
+    await openWallet(db, userId);
+    const [sql = ""] = prepare.mock.calls[0] ?? [];
+    prepare.mockRestore();
+    const rowsRead = async () => {
+      const { meta } = await db.prepare(sql).bind(userId, "2026-12-22").run();
+      return meta.rows_read;
+    };
+    const before = await rowsRead();
+    for (let sitting = 0; sitting < 10; sitting += 1) {
+      const at = { ...sittingOf(userId), ref: `sitting-${sitting}` };
+      await buyIn(db, at);
+      await ledgerInsert(db, payoutEntry(at, "cashOut", 0)).run();
+    }
 
-    await Promise.all([
-      takeMarker(db, userId, "a"),
-      declareBankruptcy(db, userId, TODAY),
-      takeMarker(db, userId, "b"),
-      declareBankruptcy(db, userId, TODAY),
-    ]);
-
-    const { balanceCents } = await openWallet(db, userId);
-    expect(balanceCents).toBe(MARKER_CENTS);
-    expect(await entryCount(userId)).toBe(entriesBefore + 1);
+    expect(await rowsRead()).toBe(before);
   });
 });
 
@@ -348,7 +568,9 @@ describe("the ledger", () => {
     ]);
     await repayDebt(db, userId, "c", 1);
 
-    expect(await ledgerSum(userId)).toEqual(await openWallet(db, userId));
+    expect(await openWallet(db, userId)).toMatchObject({
+      ...(await ledgerSum(userId)),
+    });
   });
 
   test("an overdraft fails its whole batch", async () => {
@@ -367,7 +589,7 @@ describe("the ledger", () => {
 
     await expect(batch).rejects.toThrow("CHECK");
     expect(await entryCount(userId)).toBe(entriesBefore);
-    expect(await openWallet(db, userId)).toEqual({
+    expect(await openWallet(db, userId)).toMatchObject({
       balanceCents: 500,
       debtCents: 0,
     });

@@ -3,6 +3,7 @@ import type { CardName } from "../../cards.ts";
 import { shuffleCards } from "../../shoe.ts";
 import type { TableEvent, TableEventType } from "../events.ts";
 import type { SeatedAction, TableIntent } from "../intents.ts";
+import { isLate } from "../host.ts";
 import { legalActions, reduce } from "../reducer.ts";
 import type { LegalAction } from "../reducer.ts";
 import { canTakeMarker, MARKER_CENTS } from "../markers.ts";
@@ -25,6 +26,7 @@ export const INVARIANTS = [
   "holeCardInView",
   "holeCardInEvent",
   "projection",
+  "late",
 ] as const;
 
 export type Invariant = (typeof INVARIANTS)[number];
@@ -34,6 +36,8 @@ export type FuzzReport = {
   readonly eventTypes: ReadonlySet<TableEventType>;
   readonly rounds: number;
   readonly midRoundShuffles: number;
+  /** Times every seat was released because nobody bet. */
+  readonly idleReleases: number;
   /** Bets of at least a funded join's balance placed at tables without a maximum. */
   readonly fundedBetsWithoutMaximum: number;
 };
@@ -359,8 +363,13 @@ function cardsViolation(state: TableState, extraDecks: number): string | null {
     : `${held.length} cards held, ${DECK.length * copies} expected; off: ${miscounted.join(",")}`;
 }
 
-/** A round or betting window with nothing to move it on would stall the table. */
+/** A round, a betting window or seated players with nothing to move them on would stall the table. */
 function deadlineViolation(state: TableState): string | null {
+  const timer = state.nextDeadline?.timer ?? null;
+  const isIdle = state.phase === "waiting" && seatedSeats(state).length > 0;
+  if (isIdle !== (timer === "idle")) {
+    return `${state.phase} with ${seatedSeats(state).length} seated has the timer ${timer}`;
+  }
   const isOpen = state.round !== null || state.phase === "betting";
   return isOpen && state.nextDeadline === null && state.pendingShuffle === null
     ? `${state.phase} has no deadline and no pending shuffle`
@@ -398,11 +407,53 @@ function holeCardInViewViolations(state: TableState): Array<string> {
   });
 }
 
+/** The events that open the decision an action answers. */
+function openers(type: LegalAction): ReadonlyArray<TableEventType> {
+  switch (type) {
+    case "hit":
+    case "stand":
+    case "double":
+    case "split":
+    case "surrender":
+      return ["turnStarted"];
+    case "insurance":
+    case "evenMoney":
+      return ["insuranceOffered"];
+    case "withdrawBet":
+    case "sitOut":
+      return ["betsLocked", "roundEnded"];
+    case "leave":
+      return [];
+  }
+}
+
+/**
+ * What a seat can do now is late when it was sent from the view before these
+ * events and they opened the decision, and never when it's sent from this view.
+ */
+function lateViolations(
+  before: TableState,
+  state: TableState,
+  events: ReadonlyArray<TableEvent>,
+): Array<string> {
+  return seatedSeats(state).flatMap((seat) =>
+    legalActions(state, seat).flatMap((type) => {
+      const action = actionFor(type, seat, true);
+      const isNew = events.some((event) => openers(type).includes(event.type));
+      return isLate(state, action, before.seq) === isNew &&
+        !isLate(state, action, state.seq)
+        ? []
+        : [`seat ${seat} ${type}: ${isNew ? "not late" : "late"}`];
+    }),
+  );
+}
+
 type TableRun = {
   readonly violations: Record<Invariant, Array<string>>;
   readonly eventTypes: Set<TableEventType>;
   rounds: number;
   midRoundShuffles: number;
+  idleReleases: number;
   fundedBetsWithoutMaximum: number;
 };
 
@@ -480,6 +531,13 @@ function playTable(
       continue;
     }
     state = result.state;
+    if (
+      intent.type === "timerExpired" &&
+      before.nextDeadline?.timer === "idle" &&
+      before.nextDeadline.id === intent.deadlineId
+    ) {
+      run.idleReleases += 1;
+    }
 
     for (const event of result.events) {
       run.eventTypes.add(event.type);
@@ -534,6 +592,9 @@ function playTable(
     for (const detail of holeCardInViewViolations(state)) {
       flag("holeCardInView", step, detail);
     }
+    for (const detail of lateViolations(before, state, result.events)) {
+      flag("late", step, detail);
+    }
     const projection = projectionViolation(projected, state, result.events);
     if (projection.violation !== null) {
       flag("projection", step, projection.violation);
@@ -555,12 +616,14 @@ export function fuzzTables({ seed, tables, steps }: FuzzOptions): FuzzReport {
     holeCardInView: [],
     holeCardInEvent: [],
     projection: [],
+    late: [],
   };
   const run: TableRun = {
     violations,
     eventTypes: new Set(),
     rounds: 0,
     midRoundShuffles: 0,
+    idleReleases: 0,
     fundedBetsWithoutMaximum: 0,
   };
   for (let table = 0; table < tables; table += 1) {
@@ -571,6 +634,7 @@ export function fuzzTables({ seed, tables, steps }: FuzzOptions): FuzzReport {
     eventTypes: run.eventTypes,
     rounds: run.rounds,
     midRoundShuffles: run.midRoundShuffles,
+    idleReleases: run.idleReleases,
     fundedBetsWithoutMaximum: run.fundedBetsWithoutMaximum,
   };
 }

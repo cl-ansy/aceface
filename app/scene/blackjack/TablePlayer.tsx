@@ -10,7 +10,11 @@ import {
   cardShadowStrength,
 } from "@/scene/blackjack/cardShadow";
 import ChipLayer from "@/scene/blackjack/ChipLayer";
-import type { ChipInstances } from "@/scene/blackjack/chipInstances";
+import type { ChipLayerInstances } from "@/scene/blackjack/ChipLayer";
+import {
+  chipShadowMatrix,
+  chipShadowStrength,
+} from "@/scene/blackjack/chipShadow";
 import { HIDDEN_MATRIX, poseMatrix } from "@/scene/blackjack/poseMatrix";
 import ShoeStack from "@/scene/blackjack/ShoeStack";
 import {
@@ -24,13 +28,32 @@ import type {
 } from "@/scene/blackjack/timeline/timeline";
 import type { CardInstances } from "@/scene/common/meshes/cardLayer";
 import { setCardBow } from "@/scene/common/meshes/cardLayer";
+import type { FeltShadows } from "@/scene/common/meshes/feltShadow";
 import type { ShoeStackParts } from "@/scene/common/meshes/shoeStack";
 import { timelineAtom } from "@/state/blackjackAtoms";
 
 const matrix = new Matrix4();
 
+function drawShadow(
+  { mesh, strengths, nodeMatrix }: FeltShadows,
+  frame: InstanceFrame,
+  strengthOf: typeof chipShadowStrength,
+  matrixOf: typeof chipShadowMatrix,
+) {
+  const strength = frame.visible ? strengthOf(frame.pose) : 0;
+  mesh.setMatrixAt(
+    frame.slot,
+    strength > 0
+      ? matrixOf(frame.pose, frame.jitter, nodeMatrix, matrix)
+      : HIDDEN_MATRIX,
+  );
+  strengths.setX(frame.slot, strength);
+  mesh.instanceMatrix.needsUpdate = true;
+  strengths.needsUpdate = true;
+}
+
 function drawCard(
-  { mesh, layers, shadows, shadowStrengths, shadowNodeMatrix }: CardInstances,
+  { mesh, layers, shadows }: CardInstances,
   frame: InstanceFrame,
 ) {
   mesh.setMatrixAt(
@@ -44,20 +67,11 @@ function drawCard(
   mesh.instanceMatrix.needsUpdate = true;
   layers.needsUpdate = true;
 
-  const strength = frame.visible ? cardShadowStrength(frame.pose) : 0;
-  shadows.setMatrixAt(
-    frame.slot,
-    strength > 0
-      ? cardShadowMatrix(frame.pose, frame.jitter, shadowNodeMatrix, matrix)
-      : HIDDEN_MATRIX,
-  );
-  shadowStrengths.setX(frame.slot, strength);
-  shadows.instanceMatrix.needsUpdate = true;
-  shadowStrengths.needsUpdate = true;
+  drawShadow(shadows, frame, cardShadowStrength, cardShadowMatrix);
 }
 
 function drawChip(
-  { mesh, layers, nodeMatrix }: ChipInstances,
+  { chips: { mesh, layers, nodeMatrix }, shadows }: ChipLayerInstances,
   frame: InstanceFrame,
 ) {
   mesh.setMatrixAt(
@@ -69,6 +83,7 @@ function drawChip(
   layers.setX(frame.slot, frame.layer);
   mesh.instanceMatrix.needsUpdate = true;
   layers.needsUpdate = true;
+  drawShadow(shadows, frame, chipShadowStrength, chipShadowMatrix);
 }
 
 /**
@@ -98,7 +113,7 @@ function drawShoeStack(
 function drawFrame(
   timeline: Timeline,
   cards: CardInstances,
-  chips: ChipInstances,
+  chips: ChipLayerInstances,
 ) {
   for (const frame of timeline.changedInstances()) {
     if (frame.piece === "card") {
@@ -108,14 +123,15 @@ function drawFrame(
     }
   }
   cards.mesh.count = timeline.slotCount("card");
-  cards.shadows.count = cards.mesh.count;
-  chips.mesh.count = timeline.slotCount("chip");
+  cards.shadows.mesh.count = cards.mesh.count;
+  chips.chips.mesh.count = timeline.slotCount("chip");
+  chips.shadows.mesh.count = chips.chips.mesh.count;
 }
 
 /** Plays the timeline: the one frame callback that moves everything on the table. */
 function PlayTimeline({ timeline }: { timeline: Timeline }) {
   const cards = useRef<CardInstances | null>(null);
-  const chips = useRef<ChipInstances | null>(null);
+  const chips = useRef<ChipLayerInstances | null>(null);
   const stack = useRef<ShoeStackParts>(null);
   const cardsRef = useCallback(
     (instances: CardInstances | null) => {
@@ -127,7 +143,7 @@ function PlayTimeline({ timeline }: { timeline: Timeline }) {
     [timeline],
   );
   const chipsRef = useCallback(
-    (instances: ChipInstances | null) => {
+    (instances: ChipLayerInstances | null) => {
       chips.current = instances;
       if (instances) {
         timeline.redrawAll();

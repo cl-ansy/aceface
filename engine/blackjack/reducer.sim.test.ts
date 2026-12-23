@@ -29,6 +29,10 @@ describe("random tables", () => {
     expect(report.midRoundShuffles).toBeGreaterThan(0);
   });
 
+  it("release the seats of a table nobody bets at", () => {
+    expect(report.idleReleases).toBeGreaterThan(0);
+  });
+
   it("take a funded balance as one bet at a table without a maximum", () => {
     expect(report.fundedBetsWithoutMaximum).toBeGreaterThan(0);
   });

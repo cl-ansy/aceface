@@ -8,6 +8,8 @@ export const INSURANCE_PAYOUT = 2;
 export const INSURANCE_SHARE_OF_BET = 0.5;
 export const SURRENDER_LOSS_SHARE = 0.5;
 export const MISSED_WINDOWS_BEFORE_RELEASE = 3;
+/** How long a table with players seated waits for a first bet before it releases them all. */
+export const IDLE_TABLE_MS = 180_000;
 
 export type SeatNumber = (typeof SEAT_NUMBERS)[number];
 
@@ -73,9 +75,9 @@ export const DEFAULT_TABLE_RULES: TableRules = {
   surrender: "late",
   minBetCents: 100,
   maxBetCents: null,
-  bettingWindowMs: 15_000,
-  insuranceWindowMs: 10_000,
-  turnTimeoutMs: 20_000,
+  bettingWindowMs: 20_000,
+  insuranceWindowMs: 15_000,
+  turnTimeoutMs: 25_000,
 };
 
 export function createTableRules(

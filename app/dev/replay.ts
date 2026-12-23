@@ -1,21 +1,13 @@
-import type {
-  PlayerAction,
-  Viewer,
-  ClientEvent,
-  TableView,
-} from "@aceface/engine/blackjack";
+import type { Viewer, ClientEvent, TableView } from "@aceface/engine/blackjack";
 import { redactEvent, viewFor } from "@aceface/engine/blackjack";
 import { runScenario, startTable } from "@aceface/engine/blackjack/testing";
 import type { Scenario, ScenarioCase } from "@aceface/engine/blackjack/testing";
 
 import type {
-  DebtListener,
   TableConnection,
   TableListener,
   TableMessage,
 } from "@/connection/TableConnection";
-
-const NO_DEBT_CENTS = 0;
 
 export type ReplayStep = {
   readonly view: TableView;
@@ -30,7 +22,7 @@ export type Replay = {
 
 /**
  * Steps through a replay as if a host were sending it. Player actions do
- * nothing, a marker included, and the debt stays at none.
+ * nothing, sitting and a marker included, and there's no wallet to report.
  */
 export type ReplayTable = TableConnection & {
   /** Sends the next step. False once there is none. */
@@ -75,7 +67,6 @@ export function buildReplay(scenario: Scenario, variant: string): Replay {
 
 export function createReplayTable(replay: Replay): ReplayTable {
   const listeners = new Set<TableListener>();
-  const debtListeners = new Set<DebtListener>();
   let position = 0;
   let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -108,7 +99,9 @@ export function createReplayTable(replay: Replay): ReplayTable {
 
   return {
     length: replay.steps.length,
-    send: (_action: PlayerAction) => undefined,
+    hasTimeLimits: false,
+    sit: () => undefined,
+    send: () => undefined,
     subscribe(listener) {
       listeners.add(listener);
       queueMicrotask(() => {
@@ -120,22 +113,17 @@ export function createReplayTable(replay: Replay): ReplayTable {
         listeners.delete(listener);
       };
     },
-    takeMarker: () => undefined,
-    subscribeDebt(listener) {
-      debtListeners.add(listener);
-      queueMicrotask(() => {
-        if (debtListeners.has(listener)) {
-          listener(NO_DEBT_CENTS);
-        }
-      });
-      return () => {
-        debtListeners.delete(listener);
-      };
+    takeMarker: () => Promise.resolve(false),
+    subscribeWallet: () => () => undefined,
+    repayDebt: () => Promise.resolve(false),
+    declareBankruptcy: () => Promise.resolve(false),
+    subscribeStatus(listener) {
+      listener("online");
+      return () => undefined;
     },
     close() {
       pause();
       listeners.clear();
-      debtListeners.clear();
     },
     step,
     play(stepMs) {

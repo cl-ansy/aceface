@@ -12,6 +12,7 @@ import type { PlayAction } from "@/scene/blackjack/actions/actionSlots";
 export const BET_KEY = "B";
 export const WITHDRAW_KEY = "W";
 export const MARKER_KEY = "M";
+export const LEAVE_KEY = "L";
 export const SHORTCUTS_KEY = "?";
 
 export type Shortcut = {
@@ -30,6 +31,7 @@ export const SHORTCUTS: ReadonlyArray<Shortcut> = [
   { key: BET_KEY, label: "Place the bet" },
   { key: WITHDRAW_KEY, label: "Withdraw the bet" },
   { key: MARKER_KEY, label: "Take a marker" },
+  { key: LEAVE_KEY, label: "Leave your seat" },
   { key: SHORTCUTS_KEY, label: "Show these shortcuts" },
 ];
 
@@ -58,10 +60,11 @@ export function shortcutAction(
   return null;
 }
 
-/** What a key does at the table: an action to send, or a marker to take. */
+/** What a key does at the table: an action to send, a marker to take, or your seat to leave, which can ask first. */
 export type KeyAction =
   | { readonly kind: "send"; readonly action: PlayerAction }
-  | { readonly kind: "takeMarker" };
+  | { readonly kind: "takeMarker" }
+  | { readonly kind: "leave" };
 
 /** What the table's buttons could do now, which is all a key can do. */
 export type KeyContext = {
@@ -75,6 +78,9 @@ export type KeyContext = {
 export function keyAction(key: string, context: KeyContext): KeyAction | null {
   if (key === MARKER_KEY) {
     return context.canTakeMarker ? { kind: "takeMarker" } : null;
+  }
+  if (key === LEAVE_KEY) {
+    return context.actions.includes("leave") ? { kind: "leave" } : null;
   }
   if (key === BET_KEY) {
     return context.betCents === null

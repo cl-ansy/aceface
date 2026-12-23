@@ -50,6 +50,9 @@ export function createAuth(env: Env, origin: string) {
     // counts per isolate, so Turnstile is what holds back mass sign-ins.
     rateLimit: { enabled: true },
     advanced: {
+      // It reads the schema three times over in every request, since each has
+      // an auth of its own. A test checks the migrations instead.
+      database: { validateSchema: false },
       ipAddress: {
         ipAddressHeaders: ["cf-connecting-ip"],
         ipv6Subnet: IPV6_SUBNET,
