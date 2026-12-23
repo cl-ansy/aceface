@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { publicView, SEAT_NUMBERS } from "@aceface/engine/blackjack";
-import type { Hand, PublicView } from "@aceface/engine/blackjack";
+import type { Hand, PlayerAction, PublicView } from "@aceface/engine/blackjack";
 
 import { TABLE } from "@/lib/table";
 import { cardLayout } from "@/scene/blackjack/layout";
@@ -21,6 +21,16 @@ const SEVEN_SEAT_SHOE: Hand = [
   "HT", "ST", "DT", "CT", "HJ", "SJ", "DJ", "D7",
   "H8", "S8", "D8", "C8", "H9", "S9", "D9", "CK",
 ];
+// Every seat splits eights and draws to each, and the dealer draws from a 2
+// and a 3 to eight cards.
+// prettier-ignore
+const SPLITTING_SHOE: Hand = [
+  "H8", "S8", "D8", "C8", "H8", "S8", "D8", "D2",
+  "C8", "H8", "S8", "D8", "C8", "H8", "S8", "H3",
+  ...Array.from({ length: 4 }, () => ["HA", "S3", "DA", "C3", "SA", "D3", "CA"] as const).flat(),
+  "H2", "S2", "D2", "C2", "H2", "S2",
+];
+const SPLIT_HAND_CARDS = 3;
 // The most cards a dealer can take, when they hit soft 17.
 const LONGEST_DEALER_HAND: Hand = [
   ...Array.from({ length: 7 }, () => "HA" as const),
@@ -31,6 +41,8 @@ const STEP_MS = 10;
 const LANDED_MS = 20_000;
 /** Longer than a seven-seat round's last card takes to leave. */
 const CLEARED_MS = 4000;
+/** How far a card keeps off the peeker on its way over: more than half as high as it stands. */
+const DISCARD_GAP = TABLE.peeker.height / 2;
 /** The rack's flat rim, which runs toward the players from its troughs' end. */
 const RACK_RIM_Z = -1.788;
 
@@ -45,13 +57,18 @@ function nearest(poses: ReadonlyArray<Pose>): number {
     .reduce((low, clearance) => Math.min(low, clearance), Infinity);
 }
 
+type ActingHand = NonNullable<PublicView["round"]>["hands"][number];
+
 /** A seven-seat round, with every pose its cards take on the way in and to the discard. */
-function sevenSeatRound(): {
+function sevenSeatRound(
+  shoe: Hand,
+  play: (hand: ActingHand) => PlayerAction,
+): {
   readonly view: PublicView;
   readonly dealt: ReadonlyArray<Pose>;
   readonly discarded: ReadonlyArray<Pose>;
 } {
-  const table = messageTable(SEAT_NUMBERS, SEVEN_SEAT_SHOE);
+  const table = messageTable(SEAT_NUMBERS, shoe);
   const timeline = createTimeline({ onWake: () => undefined });
   let now = 0;
   function posesFor(ms: number): ReadonlyArray<Pose> {
@@ -73,14 +90,27 @@ function sevenSeatRound(): {
   }
   const view = publicView(table.snapshot().view);
   const dealt = posesFor(LANDED_MS);
-  for (const seat of SEAT_NUMBERS) {
-    timeline.receive(table.act({ type: "stand" }, seat), now);
+  for (;;) {
+    const acting = table
+      .snapshot()
+      .view.round?.hands.find(({ status }) => status === "acting");
+    if (acting === undefined) {
+      break;
+    }
+    timeline.receive(table.act(play(acting), acting.seat), now);
   }
   while (timeline.displayedSeq() < table.snapshot().view.seq) {
     posesFor(STEP_MS);
   }
   const discarded = posesFor(RESULTS_HOLD_MS + CLEARED_MS);
   return { view, dealt, discarded };
+}
+
+function splitThenHit({ cards }: ActingHand): PlayerAction {
+  if (cards.length === 2 && cards.every((card) => card.endsWith("8"))) {
+    return { type: "split" };
+  }
+  return { type: cards.length < SPLIT_HAND_CARDS ? "hit" : "stand" };
 }
 
 function withDealerHand(view: PublicView, dealer: Hand): PublicView {
@@ -91,7 +121,7 @@ function withDealerHand(view: PublicView, dealer: Hand): PublicView {
 }
 
 describe("the peeker", () => {
-  const round = sevenSeatRound();
+  const round = sevenSeatRound(SEVEN_SEAT_SHOE, () => ({ type: "stand" }));
   const nearestDealt = nearest(round.dealt);
   const nearestDiscarded = nearest(round.discarded);
 
@@ -120,7 +150,13 @@ describe("the peeker", () => {
     expect(nearestDiscarded).toBeLessThan(Infinity);
   });
 
-  it("is never touched by a card on its way to the discard", () => {
-    expect(nearestDiscarded).toBeGreaterThan(0);
+  it("is cleared by every card on its way to the discard", () => {
+    expect(nearestDiscarded).toBeGreaterThan(DISCARD_GAP);
+  });
+
+  it("is cleared by split hands and a long dealer hand on the way there", () => {
+    const { discarded } = sevenSeatRound(SPLITTING_SHOE, splitThenHit);
+
+    expect(nearest(discarded)).toBeGreaterThan(DISCARD_GAP);
   });
 });

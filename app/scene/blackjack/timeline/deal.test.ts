@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Hand } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
+import { FACE_DOWN_REST_Y } from "@/scene/blackjack/layout";
 import type { CardKey } from "@/scene/blackjack/layout";
 import {
   clearanceBetween,
@@ -104,6 +105,21 @@ function hittingRound(): ReadonlyArray<TableMessage> {
   return messages;
 }
 
+/** The dealer's cards in each frame where the upcard moves to let the hole card under it. */
+function upcardLift(
+  frames: ReadonlyArray<Frame>,
+): ReadonlyArray<{ readonly upcard: DrawnCard; readonly hole: DrawnCard }> {
+  const dealers = frames.flatMap((frame) => {
+    const upcard = frame.get("dealer:0");
+    const hole = frame.get("dealer:1");
+    return upcard && hole ? [{ upcard, hole }] : [];
+  });
+  return dealers.filter(({ upcard }, index) => {
+    const before = dealers[index - 1]?.upcard.pose;
+    return before !== undefined && before.roll !== upcard.pose.roll;
+  });
+}
+
 describe("a dealt card", () => {
   const frames = playedFrames(hittingRound(), [...HAND_CARDS, ...DEALER_CARDS]);
 
@@ -127,5 +143,18 @@ describe("a dealt card", () => {
     });
 
     expect(Math.min(...clearances)).toBeGreaterThanOrEqual(-TOUCHING);
+  });
+
+  it("leaves the upcard lying until the hole card is down on the felt", () => {
+    const start = upcardLift(frames)[0];
+
+    expect(start?.hole.pose.y).toBeCloseTo(FACE_DOWN_REST_Y);
+  });
+
+  it("has the upcard up only as the hole card gets to it", () => {
+    const end = upcardLift(frames).at(-1);
+
+    const apart = (end?.hole.pose.x ?? Infinity) - (end?.upcard.pose.x ?? 0);
+    expect(apart).toBeLessThan(1.5 * CARD_WIDTH);
   });
 });

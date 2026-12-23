@@ -12,6 +12,7 @@ import {
 } from "@/scene/blackjack/layout";
 import type { CardKey } from "@/scene/blackjack/layout";
 import {
+  clearanceOver,
   clearanceOverFelt,
   messageTable,
 } from "@/scene/blackjack/timeline/testing";
@@ -19,6 +20,7 @@ import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import type { InstanceFrame } from "@/scene/blackjack/timeline/timeline";
 import {
   CHIP_MS,
+  COLLECT_LIFT_MS,
   COLLECT_MS,
   RESULTS_HOLD_MS,
 } from "@/scene/blackjack/timeline/timing";
@@ -30,6 +32,8 @@ const LANDED_MS = 10_000;
 /** Longer than the last card takes to leave. */
 const CLEARED_MS = 2000;
 const MARKER_CENTS = 100_000;
+// Rounding in the matrices: a thousandth of a millimetre.
+const TOUCHING = 1e-5;
 
 const ALL_CARDS: ReadonlyArray<CardKey> = [
   "dealer:0",
@@ -141,6 +145,38 @@ function clearedFrames(seat: SeatNumber) {
     .filter(({ piece, visible }) => piece === "card" && visible);
 }
 
+/** The lowest a hand's second card stands over its first while the first cards rise off the felt. */
+function lowestInHandAsTheyRise(): number {
+  const played = roundOver();
+  const hands = [
+    ["dealer:0", "dealer:1"],
+    ["hand:0:0", "hand:0:1"],
+  ] as const;
+  const slots = hands.map((hand) =>
+    hand.map((key) => played.timeline.frameFor(key)?.slot),
+  );
+  played.run(RESULTS_HOLD_MS);
+  const before = played.frames.length;
+  played.run(COLLECT_LIFT_MS);
+  const drawn = new Map<number, InstanceFrame>();
+  return Math.min(
+    ...played.frames.flatMap((frame, index) => {
+      for (const instance of frame) {
+        if (instance.piece === "card") {
+          drawn.set(instance.slot, instance);
+        }
+      }
+      return slots.map(([first = -1, second = -1]) => {
+        const lower = drawn.get(first);
+        const upper = drawn.get(second);
+        return index >= before && lower && upper
+          ? clearanceOver(lower, upper)
+          : Infinity;
+      });
+    }),
+  );
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
 });
@@ -189,6 +225,10 @@ describe("a finished round", () => {
       ).toBeGreaterThan(0);
     },
   );
+
+  it("lifts no card of a hand through another", () => {
+    expect(lowestInHandAsTheyRise()).toBeGreaterThanOrEqual(-TOUCHING);
+  });
 
   it("renders nothing while it waits", () => {
     const { run, frames } = roundOver();
