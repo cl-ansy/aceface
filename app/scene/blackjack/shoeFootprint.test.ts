@@ -327,23 +327,25 @@ describe("a full shoe", () => {
   });
 });
 
-/** A shuffle's blocks while they're down on the felt or near it, as their corners. */
-function lowPiles(): ReadonlyArray<ReadonlyArray<Vector3>> {
+/** Every block of a shuffle's cards, piles and in flight, as its corners. */
+function shuffledBlocks(): ReadonlyArray<ReadonlyArray<Vector3>> {
   const plan = { leftInShoe: 70, cardCount: SIX_DECKS, inFrontOfCut: 234 };
   return Array.from({ length: shuffleLength(plan) / STEP_MS }, (_, step) =>
     shuffleFrame(plan, step * STEP_MS),
   )
     .flatMap(({ blocks }) => blocks)
     .filter((block) => block !== null)
-    .map((block) => blockCorners(blockMatrix(block)))
-    .filter(
-      (corners) =>
-        Math.min(...corners.map(({ y }) => y)) < TABLE.feltY + PILE_CLEARANCE,
-    );
+    .map((block) => blockCorners(blockMatrix(block)));
 }
 
 describe("a shuffle's piles", () => {
-  const piles = lowPiles().map(outline);
+  const blocks = shuffledBlocks();
+  const piles = blocks
+    .filter(
+      (corners) =>
+        Math.min(...corners.map(({ y }) => y)) < TABLE.feltY + PILE_CLEARANCE,
+    )
+    .map(outline);
 
   // A hand of five or more is long enough to reach under the pile nearest it.
   it("stand clear of the hands round them, the dealer's up to four cards", () => {
@@ -363,6 +365,21 @@ describe("a shuffle's piles", () => {
     const rack = rackOutline();
 
     expect(piles.filter((pile) => overlaps(pile, rack))).toEqual([]);
+  });
+
+  it("never pass over the peeker, on the felt or on their way there", () => {
+    const peeker = outline(
+      SIGNS.flatMap((x) =>
+        SIGNS.map((z) => ({
+          x: TABLE.peeker.x + (x * TABLE.peeker.width) / 2,
+          z: TABLE.peeker.z + (z * TABLE.peeker.depth) / 2,
+        })),
+      ),
+    );
+
+    expect(blocks.filter((block) => overlaps(outline(block), peeker))).toEqual(
+      [],
+    );
   });
 });
 

@@ -5,11 +5,7 @@ import type { Hand } from "@aceface/engine/blackjack";
 import type { TableMessage } from "@/connection/TableConnection";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
-import {
-  FLIP_LIFT_MS,
-  FLIP_MS,
-  FLIP_SETTLE_MS,
-} from "@/scene/blackjack/timeline/timing";
+import { FLIP_MS, REVEAL_PULL_MS } from "@/scene/blackjack/timeline/timing";
 import { BACK_LAYER, cardLayerIndex } from "@/scene/common/meshes/cards";
 
 const SEAT = 3;
@@ -17,8 +13,8 @@ const SEAT = 3;
 const HOLE_CARD = "C8";
 const STAND_SHOE: Hand = ["ST", "D7", "H6", HOLE_CARD, "SK"];
 const DEALT_MS = 60_000;
-const FLIP_MIDPOINT_MS = FLIP_LIFT_MS + FLIP_MS / 2;
-const FLIP_END_MS = FLIP_LIFT_MS + FLIP_MS + FLIP_SETTLE_MS;
+const FLIP_MIDPOINT_MS = REVEAL_PULL_MS + FLIP_MS / 2;
+const FLIP_END_MS = REVEAL_PULL_MS + FLIP_MS;
 
 /** A timeline with the deal landed and the seat's stand just received at DEALT_MS. */
 function standing() {
