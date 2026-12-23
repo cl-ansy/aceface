@@ -15,8 +15,8 @@ import type { BarAction, Offer } from "@/scene/blackjack/actions/actionSlots";
 import { sendIntentAtom } from "@/state/blackjackAtoms";
 import { hintAtom } from "@/state/strategyAtoms";
 
-// Game night marks each action with an underline and a key in its color. Soft
-// brutal fills the button with it, all but Split, legal less often, which takes an edge.
+// Game night marks each action with a line and a key in its color. Soft brutal
+// fills the button with it.
 const ACTION_STYLES: Readonly<Record<BarAction, string>> = {
   hit: "game-night:border-t-action-hit soft-brutal:bg-action-hit soft-brutal:text-action-hit-text",
   stand:
@@ -24,7 +24,7 @@ const ACTION_STYLES: Readonly<Record<BarAction, string>> = {
   double:
     "game-night:border-t-action-double soft-brutal:bg-action-double soft-brutal:text-action-double-text",
   split:
-    "game-night:border-t-action-split soft-brutal:inset-shadow-[0_4px_0] soft-brutal:inset-shadow-action-split",
+    "game-night:border-t-action-split soft-brutal:bg-action-split soft-brutal:text-action-split-text",
 };
 
 const KEY_STYLES: Readonly<Record<BarAction, string>> = {
