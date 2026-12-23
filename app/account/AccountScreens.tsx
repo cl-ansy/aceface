@@ -390,8 +390,11 @@ function SavedAccount({
 export default function AccountScreens() {
   const account = useAtomValue(accountAtom);
   const [link, setLink] = useAtom(accountLinkAtom);
-  const [screen, setScreen] = useState<"account" | "signIn" | "reset">(
-    "account",
+  const setSentLink = useSetAtom(sentLinkAtom);
+  // Kept when a guest turns up in another tab, or their warning would go unseen.
+  const guestScreen = account === null ? "signIn" : "save";
+  const [screen, setScreen] = useState<"save" | "signIn" | "reset">(
+    guestScreen,
   );
   const [savedTitle, setSavedTitle] = useState("Your account");
   const { hostRef, withToken } = useTurnstile();
@@ -408,10 +411,12 @@ export default function AccountScreens() {
                 ? "Your account is saved"
                 : "Your password is changed",
             );
+            setScreen("save");
+            setSentLink(null);
             setLink(null);
           }}
           onLeave={() => {
-            setScreen(link.purpose === "reset" ? "reset" : "account");
+            setScreen(link.purpose === "reset" ? "reset" : guestScreen);
             setLink(null);
           }}
         />
@@ -425,11 +430,7 @@ export default function AccountScreens() {
           email={email ?? ""}
           withToken={withToken}
         >
-          <LinkButton
-            onClick={() => setScreen(email === null ? "signIn" : "account")}
-          >
-            Back
-          </LinkButton>
+          <LinkButton onClick={() => setScreen("signIn")}>Back</LinkButton>
         </AskForLink>
       );
     }
@@ -442,12 +443,12 @@ export default function AccountScreens() {
         />
       );
     }
-    if (account === null || screen === "signIn") {
+    if (screen === "signIn") {
       return (
         <>
           <SignIn withToken={withToken} onForgot={() => setScreen("reset")} />
           {account !== null && (
-            <LinkButton onClick={() => setScreen("account")}>
+            <LinkButton onClick={() => setScreen("save")}>
               Save this guest account instead
             </LinkButton>
           )}
