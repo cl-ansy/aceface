@@ -199,7 +199,9 @@ describe("a link to save an account", () => {
   });
 
   it("says it signs the guest out of the browser they asked from", () => {
-    expect(opened({ link: SAVE_LINK })).toContain("signs you out there");
+    expect(opened({ link: SAVE_LINK })).toContain(
+      "signs you out in the other browser",
+    );
   });
 
   it("warns another guest, who would lose their credits", () => {

@@ -73,18 +73,16 @@ function GuestWarning() {
 }
 
 const ASK_TEXT: Readonly<
-  Record<LinkPurpose, { title: string; intro: string; sent: string }>
+  Record<LinkPurpose, { title: string; intro: string }>
 > = {
   save: {
     title: "Save your account",
     intro:
       "Add your email to keep your credits. We’ll send you a link to choose a password.",
-    sent: "You’re still a guest until you do.",
   },
   reset: {
     title: "Reset your password",
     intro: "We’ll email you a link to set a new one.",
-    sent: "Your old password works until you do.",
   },
 };
 
@@ -103,7 +101,7 @@ function AskForLink({
   const [sentLink, setSentLink] = useAtom(sentLinkAtom);
   const checkAccount = useSetAtom(checkAccountAtom);
   const [resend, setResend] = useState<AccountAnswer | "sending" | null>(null);
-  const { title, intro, sent } = ASK_TEXT[purpose];
+  const { title, intro } = ASK_TEXT[purpose];
 
   async function send(to: string): Promise<AccountAnswer> {
     const answer = await withToken((token) => requestLink(purpose, to, token));
@@ -138,8 +136,7 @@ function AskForLink({
       <DialogDescription role="status">
         We emailed{" "}
         <strong className="text-text wrap-anywhere">{sentLink.email}</strong>.
-        Open the link in it within an hour to choose a password. {sent} No link
-        in it? The email says why.
+        The link works for an hour.
       </DialogDescription>
       <Failure
         reason={
@@ -193,16 +190,14 @@ function SignIn({
     return (
       <>
         <DialogTitle>Sign in</DialogTitle>
-        <DialogDescription>
-          Leave your seat first. Then you can sign in to your other account.
-        </DialogDescription>
+        <DialogDescription>Leave your seat to sign in.</DialogDescription>
       </>
     );
   }
   return (
     <>
       <DialogTitle>Sign in</DialogTitle>
-      <DialogDescription>
+      <DialogDescription className="sr-only">
         Use the email and password of your Gambaly account.
       </DialogDescription>
       <AccountForm
@@ -253,14 +248,14 @@ function SetPassword({
 
   function description(): string {
     if (isOtherGuest && isSeated) {
-      return "Leave your seat first, then open Account again. Setting a password signs you in to another account.";
+      return "Leave your seat first, then open Account again.";
     }
     if (link.purpose === "reset") {
-      return "This signs you in here, and signs you out everywhere else.";
+      return "This signs you out everywhere else.";
     }
     return isMine
-      ? "This saves your account, with the credits you have."
-      : "This saves the guest account you asked from in another browser. It signs you in here, and signs you out there.";
+      ? "This saves your account and your credits."
+      : "This saves your guest account and signs you out in the other browser.";
   }
 
   return (
