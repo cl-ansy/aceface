@@ -574,8 +574,8 @@ export function createTimeline({
     const current = restingTargets();
     const after = layoutAfter(event, current, view, purses);
     purses = after.purses;
-    const { moves, holdMs } = choreograph(event, current, after.layout);
-    let end = start + holdMs;
+    const { moves } = choreograph(event, current, after.layout);
+    let end = start;
     for (const move of moves) {
       end = Math.max(end, play(move, event, start));
     }

@@ -1,21 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { Vector3 } from "three";
 
 import type { Hand } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
-import { cardBow } from "@/scene/blackjack/cardBow";
-import { bowOffset } from "@/scene/blackjack/layout";
 import type { CardKey } from "@/scene/blackjack/layout";
-import type { Jitter, Pose } from "@/scene/blackjack/pose";
-import { poseMatrix } from "@/scene/blackjack/poseMatrix";
-import { messageTable } from "@/scene/blackjack/timeline/testing";
-import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import {
-  CARD_LENGTH,
-  CARD_THICKNESS,
-  CARD_WIDTH,
-} from "@/scene/common/meshes/cards";
+  clearanceOver,
+  messageTable,
+} from "@/scene/blackjack/timeline/testing";
+import type { DrawnCard } from "@/scene/blackjack/timeline/testing";
+import { createTimeline } from "@/scene/blackjack/timeline/timeline";
+import { CARD_WIDTH } from "@/scene/common/meshes/cards";
 
 const SEAT = 3;
 // Seat 3 gets 2 and 3, the dealer 7 up and 8 in the hole, and seat 3 hits a
@@ -30,51 +25,10 @@ const HAND_CARDS: ReadonlyArray<CardKey> = [
 ];
 const DEALER_CARDS: ReadonlyArray<CardKey> = ["dealer:0", "dealer:1"];
 const STEP_MS = 5;
-/** Across a card and along it, as shares of its half width and half length. */
-const GRID = Array.from({ length: 9 }, (_, step) => step / 4 - 1);
-const SIDES = [-1, 1] as const;
 // Rounding in the matrices: a thousandth of a millimetre.
 const TOUCHING = 1e-5;
 
-type Drawn = { readonly pose: Pose; readonly jitter: Jitter };
-
-/**
- * How far a card's lowest point over another card's outline stands over
- * that card's upper surface, each as bowed as its pose bows it: below zero
- * where it passes into or under it, Infinity where it's nowhere over it.
- */
-function clearanceOver(below: Drawn, above: Drawn): number {
-  const intoBelow = poseMatrix(below.pose, below.jitter).invert();
-  const aboveFrame = poseMatrix(above.pose, above.jitter);
-  const belowBow = cardBow(below.pose);
-  const aboveBow = cardBow(above.pose);
-  // The side of the card under it that faces up, in its own frame.
-  const up = Math.sign(Math.cos(below.pose.roll));
-  const clearances = GRID.flatMap((across) =>
-    GRID.flatMap((along) =>
-      SIDES.map((side) => {
-        const x = (across * CARD_WIDTH) / 2;
-        const point = new Vector3(
-          x,
-          aboveBow * bowOffset("H2", x) + (side * CARD_THICKNESS) / 2,
-          (along * CARD_LENGTH) / 2,
-        )
-          .applyMatrix4(aboveFrame)
-          .applyMatrix4(intoBelow);
-        const over =
-          Math.abs(point.x) <= CARD_WIDTH / 2 &&
-          Math.abs(point.z) <= CARD_LENGTH / 2;
-        return over
-          ? up * (point.y - belowBow * bowOffset("H2", point.x)) -
-              CARD_THICKNESS / 2
-          : Infinity;
-      }),
-    ),
-  );
-  return Math.min(...clearances);
-}
-
-type Frame = ReadonlyMap<CardKey, Drawn>;
+type Frame = ReadonlyMap<CardKey, DrawnCard>;
 
 /**
  * Every frame of the messages' motion, each message played out before the

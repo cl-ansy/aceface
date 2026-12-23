@@ -1,3 +1,5 @@
+import { MathUtils } from "three";
+
 import {
   CENTS_PER_CREDIT,
   SEAT_NUMBERS,
@@ -78,9 +80,11 @@ import {
   FLIP_SETTLE_MS,
   PAYOUT_HOLD_MS,
   PEEK_HOLD_MS,
+  PEEK_LOWER_MS,
+  PEEK_TIP_MS,
   SLIDE_MS,
 } from "@/scene/blackjack/timeline/timing";
-import { CARD_WIDTH } from "@/scene/common/meshes/cards";
+import { CARD_LENGTH, CARD_WIDTH } from "@/scene/common/meshes/cards";
 
 /**
  * How far out of the shoe's mouth a dealt card has lain down: far enough to
@@ -135,6 +139,13 @@ const DEAL_PULL_LEVEL_MS =
  * rises a little more than that to clear the felt and the upcard it overlaps.
  */
 const FLIP_LIFT = CARD_WIDTH / 2 + 0.05;
+/**
+ * How far the hole card tips up for the peek: any further and the lowest
+ * camera at the end seats sees its underside (peek.test.ts).
+ */
+const PEEK_TILT = MathUtils.degToRad(10);
+/** Lifts the tipped card's near edge clear of the upcard, which it leans on at rest. */
+const PEEK_LIFT = 0.02;
 /** A card dealt face down passes this far over its slot, clear of the cards under it. */
 const DEAL_HOVER = 0.05;
 /**
@@ -206,8 +217,6 @@ export type Move =
 
 export type Choreography = {
   readonly moves: ReadonlyArray<Move>;
-  /** How long the event lasts even with nothing moving. */
-  readonly holdMs: number;
 };
 
 /**
@@ -280,6 +289,26 @@ function turnOverSegments(
 
 function flipPath(target: Pose): Path {
   return (from) => turnOverSegments(from, target, FLIP_TIMING);
+}
+
+/**
+ * Tips the far edge up toward the dealer round the near one, holds, then lies
+ * back down. It levels the card's lean on the upcard on the way, since a
+ * leaning card shows its underside to an end seat at less of a tilt.
+ */
+function peekPath(from: Pose): ReadonlyArray<Segment> {
+  const tipped = {
+    ...from,
+    y: from.y + (CARD_LENGTH / 2) * Math.sin(PEEK_TILT) + PEEK_LIFT,
+    z: from.z + (CARD_LENGTH / 2) * (1 - Math.cos(PEEK_TILT)),
+    roll: FACE_DOWN_ROLL,
+    pitch: PEEK_TILT,
+  };
+  return [
+    { to: tipped, durationMs: PEEK_TIP_MS, easing: easeInOutCubic },
+    { to: tipped, durationMs: PEEK_HOLD_MS, easing: easeInOutCubic },
+    { to: from, durationMs: PEEK_LOWER_MS, easing: easeInOutCubic },
+  ];
 }
 
 function slidePath(target: Pose, durationMs: number): Path {
@@ -408,6 +437,18 @@ function flipMove(key: PieceKey, to: PieceTarget): Move {
     path: flipPath(to.pose),
     layer: to.layer,
     layerChange: { layer: to.layer, atMs: FLIP_LIFT_MS + FLIP_MS / 2 },
+  };
+}
+
+function peekMove(key: PieceKey, { layer }: PieceTarget): Move {
+  return {
+    key,
+    kind: "move",
+    piece: "card",
+    delayMs: 0,
+    path: peekPath,
+    layer,
+    layerChange: null,
   };
 }
 
@@ -1167,6 +1208,8 @@ export function choreograph(
       );
     } else if (event.type === "holeCardRevealed" && key === HOLE_CARD) {
       moves.push(flipMove(key, target));
+    } else if (event.type === "dealerPeeked" && key === HOLE_CARD) {
+      moves.push(peekMove(key, target));
     } else if (!isSameTarget(resting, target)) {
       moves.push(slideMove(key, resting, target));
     }
@@ -1187,8 +1230,5 @@ export function choreograph(
     ),
   );
 
-  return {
-    moves,
-    holdMs: event.type === "dealerPeeked" ? PEEK_HOLD_MS : 0,
-  };
+  return { moves };
 }

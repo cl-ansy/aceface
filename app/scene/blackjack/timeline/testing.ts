@@ -1,3 +1,5 @@
+import { Vector3 } from "three";
+
 import type {
   PlayerAction,
   SeatNumber,
@@ -16,12 +18,14 @@ import {
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
 import type { TableMessage } from "@/connection/TableConnection";
+import { cardBow } from "@/scene/blackjack/cardBow";
 import {
   CHIP_DIAMETER,
   CHIP_THICKNESS,
   MAX_PURSE_COLUMN,
 } from "@/scene/blackjack/chips";
 import {
+  bowOffset,
   isPurseKey,
   pieceOf,
   pursePose,
@@ -29,13 +33,19 @@ import {
 } from "@/scene/blackjack/layout";
 import type { PieceKey, PieceTarget } from "@/scene/blackjack/layout";
 import { FACE_UP_ROLL, LEVEL_PITCH } from "@/scene/blackjack/pose";
-import type { Pose } from "@/scene/blackjack/pose";
+import type { Jitter, Pose } from "@/scene/blackjack/pose";
+import { poseMatrix } from "@/scene/blackjack/poseMatrix";
 import { startingPurses } from "@/scene/blackjack/purse";
 import { layoutAfter } from "@/scene/blackjack/timeline/choreography";
 import type { Move } from "@/scene/blackjack/timeline/choreography";
 import { CHIP_MS } from "@/scene/blackjack/timeline/timing";
 import { samplePose, trackEnd } from "@/scene/blackjack/timeline/tracks";
 import type { Track } from "@/scene/blackjack/timeline/tracks";
+import {
+  CARD_LENGTH,
+  CARD_THICKNESS,
+  CARD_WIDTH,
+} from "@/scene/common/meshes/cards";
 
 /**
  * A reducer table that turns seated actions into the messages a connection
@@ -417,4 +427,47 @@ export function rackCrowding(
           : [],
       ),
   );
+}
+
+/** Across a card and along it, as shares of its half width and half length. */
+const GRID = Array.from({ length: 9 }, (_, step) => step / 4 - 1);
+const SIDES = [-1, 1] as const;
+
+export type DrawnCard = { readonly pose: Pose; readonly jitter: Jitter };
+
+/**
+ * How far a card's lowest point over another card's outline stands over
+ * that card's upper surface, each as bowed as its pose bows it: below zero
+ * where it passes into or under it, Infinity where it's nowhere over it. For
+ * tests.
+ */
+export function clearanceOver(below: DrawnCard, above: DrawnCard): number {
+  const intoBelow = poseMatrix(below.pose, below.jitter).invert();
+  const aboveFrame = poseMatrix(above.pose, above.jitter);
+  const belowBow = cardBow(below.pose);
+  const aboveBow = cardBow(above.pose);
+  // The side of the card under it that faces up, in its own frame.
+  const up = Math.sign(Math.cos(below.pose.roll));
+  const clearances = GRID.flatMap((across) =>
+    GRID.flatMap((along) =>
+      SIDES.map((side) => {
+        const x = (across * CARD_WIDTH) / 2;
+        const point = new Vector3(
+          x,
+          aboveBow * bowOffset("H2", x) + (side * CARD_THICKNESS) / 2,
+          (along * CARD_LENGTH) / 2,
+        )
+          .applyMatrix4(aboveFrame)
+          .applyMatrix4(intoBelow);
+        const over =
+          Math.abs(point.x) <= CARD_WIDTH / 2 &&
+          Math.abs(point.z) <= CARD_LENGTH / 2;
+        return over
+          ? up * (point.y - belowBow * bowOffset("H2", point.x)) -
+              CARD_THICKNESS / 2
+          : Infinity;
+      }),
+    ),
+  );
+  return Math.min(...clearances);
 }

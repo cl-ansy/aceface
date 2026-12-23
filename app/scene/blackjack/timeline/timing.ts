@@ -29,8 +29,12 @@ export const FLIP_MS = 350;
 export const FLIP_LIFT_MS = 120;
 /** The hole card settling back onto the felt after its turn. */
 export const FLIP_SETTLE_MS = 150;
-/** The pause on dealerPeeked. */
-export const PEEK_HOLD_MS = 500;
+/** The hole card's far edge tipping up for the dealer's peek. */
+export const PEEK_TIP_MS = 150;
+/** The hole card held tipped while the dealer looks. */
+export const PEEK_HOLD_MS = 200;
+/** The hole card lying back down after the peek. */
+export const PEEK_LOWER_MS = 150;
 /** Any chip move: out of the purse, back to it, or into the rack. */
 export const CHIP_MS = 350;
 /** A payout waits beside its bet before both go back to the purse. */
