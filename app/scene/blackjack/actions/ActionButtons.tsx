@@ -40,12 +40,13 @@ export const PAIR_GRID = "grid grid-cols-2 gap-2 sm:grid-cols-4";
 /**
  * A button that fills its share of the bar to the panel's edges, the safe area
  * under it included, so the bar is as tall as it is with padding round other
- * controls. Its focus and hint rings go inside, since the panel clips it.
+ * controls. Its focus and hint rings go inside, since a neighbour would cover
+ * them.
  */
 export const FLUSH_BUTTON =
-  "relative h-[calc(3.5rem+var(--bar-foot))] rounded-none border-0! px-1 pt-0 pb-[calc(var(--bar-foot)-0.5rem)] text-base not-first:border-l-(length:--theme-panel-border)! focus-visible:-outline-offset-6! sm:h-[calc(4.25rem+var(--bar-foot))] sm:px-2 sm:pb-[calc(var(--bar-foot)-0.625rem)]";
+  "relative h-[calc(3.5rem+var(--bar-foot))] rounded-none border-0! border-solid! px-1 pt-0 pb-[calc(var(--bar-foot)-0.5rem)] text-base not-first:border-l-(length:--theme-panel-border)! focus-visible:-outline-offset-6! sm:h-[calc(4.25rem+var(--bar-foot))] sm:px-2 sm:pb-[calc(var(--bar-foot)-0.625rem)]";
 const FLUSH_HINT =
-  "after:border-hint after:pointer-events-none after:absolute after:inset-0 after:border-4 sm:first:after:rounded-tl-panel sm:last:after:rounded-tr-panel";
+  "after:border-hint after:pointer-events-none after:absolute after:inset-0 after:border-4";
 
 /** A key hint with the table behind it, in either theme. */
 export const TABLE_KEY_HINT =

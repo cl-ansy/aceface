@@ -291,14 +291,12 @@ export function BottomBar() {
       </SeatStrip>
       <div
         className={cn(
-          `group-focus-visible:focus-ring border-panel sm:rounded-t-panel
-          bg-surface shadow-panel pointer-events-auto flex flex-col gap-2
-          border-b-0! [--bar-foot:max(0.5rem,env(safe-area-inset-bottom))]
-          max-sm:mt-2 max-sm:border-x-0!
+          `group-focus-visible:focus-ring border-panel bg-surface shadow-panel
+          pointer-events-auto flex flex-col gap-2 border-b-0!
+          [--bar-foot:max(0.5rem,env(safe-area-inset-bottom))] max-sm:mt-2
+          max-sm:border-x-0!
           sm:[--bar-foot:max(0.625rem,env(safe-area-inset-bottom))]`,
-          isFlush
-            ? "overflow-hidden"
-            : "p-2 pb-(--bar-foot) sm:p-3 sm:pb-(--bar-foot)",
+          !isFlush && "p-2 pb-(--bar-foot) sm:p-3 sm:pb-(--bar-foot)",
         )}
       >
         <LostSeatNotice />
