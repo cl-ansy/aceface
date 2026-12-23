@@ -35,10 +35,13 @@ const AUTOCOMPLETE = {
   newPassword: "new-password",
 } as const satisfies Record<AccountField, string>;
 
-const EMAIL_FAILURES: ReadonlySet<AccountFailure> = new Set<AccountFailure>([
-  "emailInUse",
-  "invalidEmail",
-]);
+/** The field a failure is about. The rest show under the last one. */
+const FAILURE_FIELDS: Readonly<Partial<Record<AccountFailure, AccountField>>> =
+  {
+    emailInUse: "email",
+    invalidEmail: "email",
+    wrongPassword: "currentPassword",
+  };
 
 /** Under 16px, a phone zooms in on the field. */
 const FIELD_TEXT = "pointer-coarse:text-base";
@@ -115,9 +118,7 @@ export function AccountForm({
   const firstEmpty = shown.find((field) => defaultValues[field] === "");
 
   function fieldFor(reason: AccountFailure): AccountField {
-    return EMAIL_FAILURES.has(reason) && shown.includes("email")
-      ? "email"
-      : (shown.at(-1) ?? "email");
+    return FAILURE_FIELDS[reason] ?? shown.at(-1) ?? "email";
   }
 
   return (

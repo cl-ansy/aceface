@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 
@@ -339,7 +339,11 @@ export function ConfirmEmail({
         Confirm it only if you saved a Gambaly account with this email.
       </DialogDescription>
       <Failure reason={answer === null || answer === "sent" ? null : answer} />
-      <Button disabled={answer === "sent"} onClick={() => void confirm()}>
+      <Button
+        autoFocus
+        disabled={answer === "sent"}
+        onClick={() => void confirm()}
+      >
         {answer === "sent" ? "Confirming…" : "Confirm email"}
       </Button>
       <LinkButton onClick={onDone}>Go to your account</LinkButton>
@@ -359,6 +363,8 @@ function Unconfirmed({
 }) {
   const checkAccount = useSetAtom(checkAccountAtom);
   const [resend, setResend] = useState<AccountAnswer | "sending" | null>(null);
+  // The link can have been opened on another device, which can't tell this page.
+  useEffect(() => void checkAccount(), [checkAccount]);
 
   async function sendAgain() {
     setResend("sending");
