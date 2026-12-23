@@ -192,7 +192,10 @@ export function createLocalTable({
       return false;
     }
     bankruptOn = today();
-    setWallet({ ...wallet, debtCents: 0 });
+    setWallet({
+      balanceCents: wallet.balanceCents + STARTING_BALANCE_CENTS,
+      debtCents: 0,
+    });
     return true;
   }
 

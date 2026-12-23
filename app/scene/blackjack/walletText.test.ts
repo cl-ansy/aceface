@@ -86,8 +86,8 @@ describe("bankruptcyText", () => {
     );
   });
 
-  it("says how to keep playing", () => {
-    expect(bankruptcyText(200_000)).toContain("you can take a marker");
+  it("says what you start again with", () => {
+    expect(bankruptcyText(200_000)).toContain("start again with 1,000 credits");
   });
 });
 

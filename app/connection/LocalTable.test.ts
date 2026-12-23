@@ -862,14 +862,14 @@ describe("createLocalTable", () => {
   });
 
   describe("bankruptcy", () => {
-    it("clears the debt without adding credits", async () => {
+    it("clears the debt and gives the starting credits again", async () => {
       const { table } = await goBrokeInDebt();
       await leave(table);
 
       await table.declareBankruptcy();
 
       expect(await walletOf(table)).toEqual({
-        balanceCents: 0,
+        balanceCents: STARTING_BALANCE_CENTS,
         debtCents: 0,
         isBankruptToday: true,
       });
@@ -880,19 +880,6 @@ describe("createLocalTable", () => {
       await leave(table);
 
       expect(await table.declareBankruptcy()).toBe(false);
-    });
-
-    it("leaves a marker to take", async () => {
-      const { table } = await goBrokeInDebt();
-      await leave(table);
-      await table.declareBankruptcy();
-
-      await table.takeMarker();
-
-      expect(await walletOf(table)).toMatchObject({
-        balanceCents: MARKER_CENTS,
-        debtCents: MARKER_CENTS,
-      });
     });
 
     it("is refused while seated", async () => {
