@@ -1,8 +1,13 @@
 import { createStore } from "jotai";
 import { describe, expect, it } from "vitest";
 
+import { FLOOR_COLOR } from "@/scene/common/meshes/Floor";
 import globalsCss from "@/styles/globals.css?raw";
-import { contrastRatio, CONTRAST_PAIRS } from "@/styles/contrast";
+import {
+  contrastRatio,
+  CONTRAST_PAIRS,
+  NON_TEXT_RATIO,
+} from "@/styles/contrast";
 import { bindTheme, DEFAULT_THEME, THEMES, themeAtom } from "@/styles/theme";
 import type { Theme } from "@/styles/theme";
 
@@ -56,6 +61,16 @@ describe.each(THEMES)("the %s theme", (theme) => {
       [...defaults.keys()].toSorted(),
     );
   });
+});
+
+it.each(["logo", "logo-gold"])("draws %s clear of the room", (name) => {
+  const color = new RegExp(`--color-${name}: (#[0-9a-f]{6});`)
+    .exec(globalsCss)
+    ?.at(1);
+
+  expect(contrastRatio(color ?? "", FLOOR_COLOR)).toBeGreaterThanOrEqual(
+    NON_TEXT_RATIO,
+  );
 });
 
 describe("bindTheme", () => {

@@ -15,12 +15,6 @@ export type RulesGroup = {
   readonly rows: ReadonlyArray<RulesRow>;
 };
 
-/** A table sign: the dealer's rule, which stays on a phone, then the rest. */
-export type RulesPlacard = {
-  readonly dealer: string;
-  readonly details: ReadonlyArray<string>;
-};
-
 const MS_PER_SECOND = 1000;
 const MAX_PAYOUT_DENOMINATOR = 10;
 const PERCENT = 100;
@@ -75,29 +69,10 @@ function penetrationText(penetration: number): string {
   return `About ${words} in`;
 }
 
-function placardBets(rules: TableRules): string {
-  const min = formatAmount(rules.minBetCents);
-  return rules.maxBetCents === null
-    ? `Bets from ${min}`
-    : `Bets ${min} to ${formatAmount(rules.maxBetCents)}`;
-}
-
 function betLimitsText(rules: TableRules): string {
   return rules.maxBetCents === null
     ? `${formatAmount(rules.minBetCents)} minimum, no maximum`
     : `${formatAmount(rules.minBetCents)} to ${formatCredits(rules.maxBetCents)}`;
-}
-
-export function rulesPlacard(rules: TableRules): RulesPlacard {
-  return {
-    dealer: rules.dealerHitsSoft17
-      ? "Dealer hits soft 17"
-      : "Dealer stands on soft 17",
-    details: [
-      `Blackjack pays ${payoutText(BLACKJACK_PAYOUT)}`,
-      `${deckText(rules.deckCount)} · ${placardBets(rules)}`,
-    ],
-  };
 }
 
 /** Every rule of the table, with the fixed ones players ask about. */

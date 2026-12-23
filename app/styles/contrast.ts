@@ -53,7 +53,6 @@ export const CONTRAST_PAIRS: ReadonlyArray<ContrastPair> = [
     minimum: BODY_TEXT_RATIO,
   })),
   { foreground: "focus", background: "surface", minimum: NON_TEXT_RATIO },
-  { foreground: "logo", background: "surface", minimum: NON_TEXT_RATIO },
 ];
 
 function channelLuminance(byte: number): number {

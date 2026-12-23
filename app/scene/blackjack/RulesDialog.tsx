@@ -1,18 +1,12 @@
 import { useRef } from "react";
 import { useAtom, useAtomValue } from "jotai";
-import { LuChevronRight } from "react-icons/lu";
 
 import type { TableRules } from "@aceface/engine/blackjack";
 
-import wordmarkUrl from "/brand/gambaly-wordmark-ink.svg";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/Dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/Dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
-import { rulesPlacard, rulesSummary } from "@/scene/blackjack/rulesText";
+import { focusBar } from "@/scene/blackjack/barFocus";
+import { rulesSummary } from "@/scene/blackjack/rulesText";
 import { SHORTCUTS } from "@/scene/blackjack/shortcuts";
 import { statsSummary } from "@/scene/blackjack/statsText";
 import type { FactGroup } from "@/scene/blackjack/statsText";
@@ -169,7 +163,7 @@ export function RulesTabs({ rules }: { rules: TableRules }) {
   );
 }
 
-/** The table's sign, where a real table's stands in the corner over the rail, and its rules, keys, stats and an about text behind it. */
+/** The table's rules, keys, stats and an about text, opened from the table's menu or by a key. */
 export default function RulesDialog() {
   const rules = useAtomValue(tableViewAtom)?.rules;
   const [tab, setTab] = useAtom(rulesDialogAtom);
@@ -177,54 +171,23 @@ export default function RulesDialog() {
   if (!rules) {
     return null;
   }
-  const { dealer, details } = rulesPlacard(rules);
   return (
     <Dialog
       open={tab !== null}
       onOpenChange={(open) => setTab(open ? "rules" : null)}
     >
-      <DialogTrigger
-        className="rounded-panel border-panel bg-surface shadow-panel
-          focus-visible:focus-ring soft-brutal:hover:bg-accent
-          pointer-events-auto flex min-w-0 cursor-pointer flex-col
-          justify-center self-start px-3 py-2 text-left text-sm transition
-          hover:brightness-110 max-sm:mr-auto max-sm:max-w-max max-sm:grow
-          max-sm:basis-32 pointer-coarse:min-h-11"
-      >
-        {/* The colors meet at 75.4%, the gap between the wordmark's last A and its L. */}
-        <span
-          aria-hidden
-          className="from-text to-logo my-1.5 h-3.5 w-24 max-w-full
-            bg-linear-to-r from-[75.4%] to-[75.4%] mask-contain mask-left
-            mask-no-repeat"
-          style={{ maskImage: `url("${wordmarkUrl}")` }}
-        />
-        <span className="flex items-center gap-1 font-semibold">
-          <span className="sr-only">Table rules: </span>
-          {dealer}
-          <LuChevronRight
-            aria-hidden
-            className="text-text-muted size-4 shrink-0"
-          />
-        </span>
-        {details.map((line) => (
-          <span key={line} className="text-text-muted hidden sm:block">
-            {line}
-          </span>
-        ))}
-      </DialogTrigger>
       <DialogContent
         aria-describedby={undefined}
         onOpenAutoFocus={() => {
           openerRef.current = document.querySelector<HTMLElement>(":focus");
         }}
         onCloseAutoFocus={(event) => {
-          // Radix gives focus back to the placard, whatever opened the dialog.
-          // Leave it that when the opener is gone, as a chip is once its bet lands.
+          event.preventDefault();
           const opener = openerRef.current;
           opener?.focus();
-          if (opener && document.activeElement === opener) {
-            event.preventDefault();
+          // Gone when it was a chip whose bet has landed since.
+          if (opener === null || document.activeElement !== opener) {
+            focusBar();
           }
         }}
         className="max-h-[85dvh] grid-rows-[minmax(0,1fr)] max-sm:pt-16"

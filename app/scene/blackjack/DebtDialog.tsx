@@ -1,6 +1,5 @@
 import { lazy, Suspense, useRef } from "react";
 import { useAtom, useAtomValue } from "jotai";
-import { LuChevronRight } from "react-icons/lu";
 
 import { orLoadFailed } from "@/components/LoadFailed";
 import { Button } from "@/components/ui/Button";
@@ -62,7 +61,7 @@ export function DebtDialog() {
         <Button
           ref={debtRef}
           variant="neutral"
-          className="gap-1 px-2 py-0"
+          className="px-2 py-0"
           aria-haspopup="dialog"
           onClick={() => setOpen(true)}
         >
@@ -70,7 +69,6 @@ export function DebtDialog() {
             <span className="text-text-muted text-xs font-normal">Debt</span>
             <span>{formatAmount(debtCents)}</span>
           </span>
-          <LuChevronRight aria-hidden className="text-text-muted size-4" />
         </Button>
       )}
       <Dialog open={isOpen} onOpenChange={setOpen}>

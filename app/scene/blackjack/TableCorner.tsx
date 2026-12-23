@@ -64,7 +64,7 @@ function AccountButton() {
   );
 }
 
-/** Your debt and wallet, whether the link to the table is down, and your account, in the corner across from the placard. */
+/** Your debt and wallet, whether the link to the table is down, and your account, in the corner across from the wordmark. */
 export default function TableCorner() {
   const balanceCents = useAtomValue(balanceCentsAtom);
   const debtCents = useAtomValue(debtCentsAtom);
@@ -84,7 +84,7 @@ export default function TableCorner() {
         {/* Always here, since a screen reader only reads changes to a live
             region it already knows. First in the row, which grows to the left,
             so it moves nothing else. A phone's row has no room for it, so there
-            it hangs below the corner, beside the placard. */}
+            it hangs below the corner. */}
         <div
           role="status"
           className={cn(
