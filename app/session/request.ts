@@ -1,3 +1,5 @@
+/** Carries Turnstile's token on the routes that need one. */
+export const CAPTCHA_HEADER = "x-captcha-response";
 const REQUEST_TIMEOUT_MS = 10_000;
 
 /** The response, or null when there was none. */

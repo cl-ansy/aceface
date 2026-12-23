@@ -63,7 +63,11 @@ describe("GET /api/me", () => {
     const response = await getMe();
 
     expect(await response.json()).toEqual({
-      user: { id: expect.any(String), isAnonymous: true, email: null },
+      user: {
+        id: expect.any(String),
+        isAnonymous: true,
+        email: null,
+      },
       wallet: {
         balanceCents: STARTING_GRANT_CENTS,
         debtCents: 0,

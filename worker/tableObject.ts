@@ -178,6 +178,13 @@ export class TableObject extends DurableObject<Env> {
     return this.#table.reportWallet(userId);
   }
 
+  /** Closes a player's sockets, which were let in on a session that may be gone. A page that still has one connects again. */
+  recheckSessions(userId: string): void {
+    for (const socket of this.#openSocketsOf(userId)) {
+      closeSocket(socket, POLICY_VIOLATION, "Session changed");
+    }
+  }
+
   alarm(): void {
     this.#table.alarm();
   }

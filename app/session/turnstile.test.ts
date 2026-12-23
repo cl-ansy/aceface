@@ -238,6 +238,55 @@ describe("the widget", () => {
   });
 });
 
+/** Asks for a token with the box in a dialog, up to the widget's rendering. */
+async function renderedInDialog(signal: AbortSignal) {
+  win.turnstile = { render, remove: removeWidget };
+  const append = vi.fn<HTMLElement["append"]>();
+  const token = requestTurnstileToken("a-site-key", {
+    host: { append },
+    signal,
+  });
+  const failure = token.then(
+    () => null,
+    (error: unknown) => error,
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  return { append, failure };
+}
+
+describe("a check made in a dialog", () => {
+  it("shows in the dialog", async () => {
+    const { append } = await renderedInDialog(new AbortController().signal);
+
+    expect(append).toHaveBeenCalledOnce();
+  });
+
+  it("goes when the dialog closes", async () => {
+    const closed = new AbortController();
+    const { failure } = await renderedInDialog(closed.signal);
+
+    closed.abort();
+    await failure;
+
+    expect(removeWidget).toHaveBeenCalledWith("widget-1");
+  });
+
+  it("is a failure when the dialog closes", async () => {
+    const closed = new AbortController();
+    const { failure } = await renderedInDialog(closed.signal);
+
+    closed.abort();
+
+    expect(await failure).toBeInstanceOf(Error);
+  });
+
+  it("never shows once the dialog has closed", async () => {
+    const { append } = await renderedInDialog(AbortSignal.abort());
+
+    expect(append).not.toHaveBeenCalled();
+  });
+});
+
 describe("the site key", () => {
   it.each(["localhost", "127.0.0.1"])("is the test one on %s", (hostname) => {
     expect(turnstileSiteKey(hostname)).toBe(TEST_SITE_KEY);

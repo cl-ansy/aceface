@@ -1,14 +1,18 @@
-import { createAuth } from "./auth.ts";
+import { AUTH_ROUTES, createAuth, SIGN_IN_ROUTES } from "./auth.ts";
+import { readBody } from "./body.ts";
 import { postCanvasFailure } from "./canvasFailure.ts";
 import { PLAYER_ROUTES } from "./player.ts";
 import {
   FORBIDDEN,
   INTERNAL_SERVER_ERROR,
   NOT_FOUND,
+  PAYLOAD_TOO_LARGE,
   UNAUTHORIZED,
 } from "./status.ts";
 
 const ME_PATH = "/api/me";
+/** Over the longest email and password, with every character escaped. */
+const MAX_AUTH_BODY_BYTES = 4096;
 const CANVAS_FAILURES_ROUTE = "POST /api/canvas-failures";
 
 export async function handleApi(request: Request, env: Env): Promise<Response> {
@@ -22,20 +26,39 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
 
 async function routeApi(request: Request, env: Env): Promise<Response> {
   const { origin, pathname } = new URL(request.url);
-  if (pathname.startsWith("/api/auth/")) {
-    return createAuth(env, origin).handler(request);
-  }
-  const routeName = `${request.method} ${pathname}`;
-  const route = PLAYER_ROUTES.get(routeName);
-  if (route === undefined && routeName !== CANVAS_FAILURES_ROUTE) {
-    return new Response(null, { status: NOT_FOUND });
-  }
   // The session cookie is SameSite=Lax; this holds if a browser sends it anyway.
+  // Better Auth checks only a request with a cookie, and an answer to one
+  // without can still clear it.
   if (request.method !== "GET" && request.headers.get("origin") !== origin) {
     return new Response(null, { status: FORBIDDEN });
   }
-  if (route === undefined) {
+  const routeName = `${request.method} ${pathname}`;
+  if (AUTH_ROUTES.has(routeName)) {
+    const body = await readBody(request, MAX_AUTH_BODY_BYTES);
+    if (body === null) {
+      return Response.json(
+        { code: "BODY_TOO_LARGE", message: "The body is too large" },
+        { status: PAYLOAD_TOO_LARGE },
+      );
+    }
+    const auth = createAuth(env, origin);
+    const { url, method } = request;
+    const headers = new Headers(request.headers);
+    // The anonymous plugin looks up the request's session after a sign-in, and
+    // for one that has ended it clears the new session's cookies.
+    if (SIGN_IN_ROUTES.has(routeName) && !(await hasSession(auth, headers))) {
+      headers.delete("cookie");
+    }
+    return auth.handler(
+      new Request(url, { method, headers, body: body === "" ? null : body }),
+    );
+  }
+  if (routeName === CANVAS_FAILURES_ROUTE) {
     return postCanvasFailure(request);
+  }
+  const route = PLAYER_ROUTES.get(routeName);
+  if (route === undefined) {
+    return new Response(null, { status: NOT_FOUND });
   }
   const { headers, response: session } = await createAuth(
     env,
@@ -60,4 +83,15 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
     response.headers.append("set-cookie", cookie);
   }
   return response;
+}
+
+async function hasSession(
+  auth: ReturnType<typeof createAuth>,
+  headers: Headers,
+): Promise<boolean> {
+  const session = await auth.api.getSession({
+    headers,
+    query: { disableCookieCache: true, disableRefresh: true },
+  });
+  return session !== null;
 }

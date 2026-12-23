@@ -1,14 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { stubLocalStorage } from "@/lib/testing/fakeStorage";
+import {
+  hasEmailAccount,
+  onAccountChange,
+  rememberEmailAccount,
+} from "@/session/account";
+import type { Account } from "@/session/account";
 import { createGuestSession, LOCK_TIMEOUT_MS } from "@/session/guestSession";
 
 const ME = "/api/me";
 const SIGN_IN = "/api/auth/sign-in/anonymous";
+const GUEST: Account = { id: "guest-1", email: null };
 
 /** The server and the cookie every tab of the browser shares. */
 let isSignedIn: boolean;
 let guestCount: number;
 let fetchStub: ReturnType<typeof vi.fn<typeof fetch>>;
+const onAccount = vi.fn<(account: Account | null) => void>();
 const requestToken = vi.fn<() => Promise<string>>();
 
 function answer(path: string): Response {
@@ -17,7 +26,9 @@ function answer(path: string): Response {
     guestCount += 1;
     return new Response();
   }
-  return new Response(null, { status: isSignedIn ? 200 : 401 });
+  return isSignedIn
+    ? Response.json({ user: GUEST })
+    : new Response(null, { status: 401 });
 }
 
 /** Answers one path with a status of its own, and the rest as the server would. */
@@ -28,6 +39,8 @@ function answerWith(path: string, status: number): void {
 }
 
 beforeEach(() => {
+  stubLocalStorage();
+  onAccount.mockReset();
   isSignedIn = false;
   guestCount = 0;
   fetchStub = vi.fn<typeof fetch>(async (input) => answer(String(input)));
@@ -47,11 +60,13 @@ describe("a player who has a session", () => {
   });
 
   it("is signed in", async () => {
-    expect(await createGuestSession(requestToken).signIn()).toBe("signedIn");
+    expect(await createGuestSession(requestToken, onAccount).signIn()).toBe(
+      "signedIn",
+    );
   });
 
   it("never loads Turnstile", async () => {
-    await createGuestSession(requestToken).signIn();
+    await createGuestSession(requestToken, onAccount).signIn();
 
     expect(requestToken).not.toHaveBeenCalled();
   });
@@ -59,7 +74,7 @@ describe("a player who has a session", () => {
 
 describe("a visitor with no session", () => {
   it("becomes a guest", async () => {
-    const result = await createGuestSession(requestToken).signIn();
+    const result = await createGuestSession(requestToken, onAccount).signIn();
 
     expect({ result, guestCount }).toEqual({
       result: "signedIn",
@@ -68,7 +83,7 @@ describe("a visitor with no session", () => {
   });
 
   it("signs in with Turnstile's token", async () => {
-    await createGuestSession(requestToken).signIn();
+    await createGuestSession(requestToken, onAccount).signIn();
 
     expect(fetchStub).toHaveBeenCalledWith(
       SIGN_IN,
@@ -81,8 +96,8 @@ describe("a visitor with no session", () => {
 
   it("becomes one guest in two tabs opened at once", async () => {
     const results = await Promise.all([
-      createGuestSession(requestToken).signIn(),
-      createGuestSession(requestToken).signIn(),
+      createGuestSession(requestToken, onAccount).signIn(),
+      createGuestSession(requestToken, onAccount).signIn(),
     ]);
 
     expect({ results, guestCount }).toEqual({
@@ -93,13 +108,15 @@ describe("a visitor with no session", () => {
 
   it("doesn't hold up another tab while Turnstile waits for a click", async () => {
     requestToken.mockReturnValueOnce(Promise.withResolvers<string>().promise);
-    void createGuestSession(requestToken).signIn();
+    void createGuestSession(requestToken, onAccount).signIn();
 
-    expect(await createGuestSession(requestToken).signIn()).toBe("signedIn");
+    expect(await createGuestSession(requestToken, onAccount).signIn()).toBe(
+      "signedIn",
+    );
   });
 
   it("has their account asked for once signed in, which opens their wallet", async () => {
-    await createGuestSession(requestToken).signIn();
+    await createGuestSession(requestToken, onAccount).signIn();
 
     expect(fetchStub.mock.calls.map(([path]) => path).slice(-2)).toEqual([
       SIGN_IN,
@@ -110,7 +127,9 @@ describe("a visitor with no session", () => {
   it("can't play in a browser that doesn't keep the cookie", async () => {
     answerWith(ME, 401);
 
-    expect(await createGuestSession(requestToken).signIn()).toBe("unsupported");
+    expect(await createGuestSession(requestToken, onAccount).signIn()).toBe(
+      "unsupported",
+    );
   });
 
   it.each([
@@ -125,7 +144,7 @@ describe("a visitor with no session", () => {
   ])("doesn't become a guest in a browser that %s", async (_name, locks) => {
     vi.stubGlobal("navigator", { locks });
 
-    const result = await createGuestSession(requestToken).signIn();
+    const result = await createGuestSession(requestToken, onAccount).signIn();
 
     expect({ result, guestCount }).toEqual({
       result: "unsupported",
@@ -144,7 +163,7 @@ describe("a visitor with no session", () => {
       "gambaly.guestSignIn",
       () => held.promise,
     );
-    const result = createGuestSession(requestToken).signIn();
+    const result = createGuestSession(requestToken, onAccount).signIn();
     await vi.waitFor(async () => {
       expect((await navigator.locks.query()).pending).toHaveLength(1);
     });
@@ -159,7 +178,7 @@ describe("a visitor with no session", () => {
   it("is refused without a token", async () => {
     requestToken.mockRejectedValue(new Error("Turnstile failed with 300010"));
 
-    const result = await createGuestSession(requestToken).signIn();
+    const result = await createGuestSession(requestToken, onAccount).signIn();
 
     expect({ result, guestCount }).toEqual({
       result: "refused",
@@ -170,13 +189,93 @@ describe("a visitor with no session", () => {
   it("is refused when the server doesn't take the token", async () => {
     answerWith(SIGN_IN, 403);
 
-    expect(await createGuestSession(requestToken).signIn()).toBe("refused");
+    expect(await createGuestSession(requestToken, onAccount).signIn()).toBe(
+      "refused",
+    );
   });
 
   it.each([429, 500])("can try again after a %i", async (status) => {
     answerWith(SIGN_IN, status);
 
-    expect(await createGuestSession(requestToken).signIn()).toBe("unreachable");
+    expect(await createGuestSession(requestToken, onAccount).signIn()).toBe(
+      "unreachable",
+    );
+  });
+});
+
+describe("the browser's other tabs", () => {
+  /** Lets a message on the channel arrive. */
+  const CHANNEL_WAIT_MS = 50;
+  const heard = vi.fn<() => void>();
+  let stopListening: () => void;
+
+  beforeEach(() => {
+    heard.mockReset();
+    stopListening = onAccountChange(heard);
+  });
+
+  afterEach(() => {
+    stopListening();
+  });
+
+  it("hear of a new guest", async () => {
+    await createGuestSession(requestToken, onAccount).signIn();
+
+    await vi.waitFor(() => {
+      expect(heard).toHaveBeenCalledOnce();
+    });
+  });
+
+  it("hear nothing from a tab that finds its session, so none sets off another", async () => {
+    isSignedIn = true;
+
+    await createGuestSession(requestToken, onAccount).signIn();
+    await new Promise((resolve) => {
+      setTimeout(resolve, CHANNEL_WAIT_MS);
+    });
+
+    expect(heard).not.toHaveBeenCalled();
+  });
+});
+
+describe("who the player is", () => {
+  it("is told when they're signed in", async () => {
+    isSignedIn = true;
+
+    await createGuestSession(requestToken, onAccount).signIn();
+
+    expect(onAccount).toHaveBeenCalledExactlyOnceWith(GUEST);
+  });
+
+  it("is told once they've become a guest", async () => {
+    await createGuestSession(requestToken, onAccount).signIn();
+
+    expect(onAccount).toHaveBeenCalledExactlyOnceWith(GUEST);
+  });
+});
+
+describe("a player signed out of an account with an email", () => {
+  beforeEach(rememberEmailAccount);
+
+  it("doesn't become a new guest", async () => {
+    const result = await createGuestSession(requestToken, onAccount).signIn();
+
+    expect({ result, guestCount }).toEqual({
+      result: "signedOut",
+      guestCount: 0,
+    });
+  });
+
+  it("is told to be nobody", async () => {
+    await createGuestSession(requestToken, onAccount).signIn();
+
+    expect(onAccount).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it("is still remembered on the next try", async () => {
+    await createGuestSession(requestToken, onAccount).signIn();
+
+    expect(hasEmailAccount()).toBe(true);
   });
 });
 
@@ -186,7 +285,7 @@ describe("a player the server can't answer for", () => {
     async (status) => {
       answerWith(ME, status);
 
-      const result = await createGuestSession(requestToken).signIn();
+      const result = await createGuestSession(requestToken, onAccount).signIn();
 
       expect({ result, guestCount }).toEqual({
         result: "unreachable",
@@ -201,7 +300,7 @@ describe("a player the server can't answer for", () => {
   ])("doesn't become a new guest on %s", async (error) => {
     fetchStub.mockRejectedValue(error);
 
-    const result = await createGuestSession(requestToken).signIn();
+    const result = await createGuestSession(requestToken, onAccount).signIn();
 
     expect({ result, guestCount }).toEqual({
       result: "unreachable",
@@ -214,7 +313,7 @@ describe("a player the server can't answer for", () => {
       .mockResolvedValueOnce(new Response(null, { status: 401 }))
       .mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
-    const result = await createGuestSession(requestToken).signIn();
+    const result = await createGuestSession(requestToken, onAccount).signIn();
 
     expect({ result, guestCount }).toEqual({
       result: "unreachable",

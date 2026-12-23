@@ -13,10 +13,10 @@ const LOCAL_HOSTNAMES: ReadonlySet<string> = new Set([
 export const TURNSTILE_TIMEOUT_MS = 20_000;
 
 const BOX_HEADING_ID = "turnstile-heading";
-const BOX_HEADING = "Quick check before you play";
+const BOX_HEADING = "Quick check";
 const BOX_TEXT = "Tick the box to show you're not a robot.";
 const BOX_CLASS =
-  "rounded-panel border-panel bg-surface text-text shadow-panel fixed top-1/2 left-1/2 z-50 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-3 p-4 text-center";
+  "rounded-panel border-panel bg-surface text-text shadow-panel fixed top-1/2 left-1/2 z-50 flex w-max max-w-full -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-3 px-2 py-4 text-center";
 
 type RenderOptions = {
   readonly sitekey: string;
@@ -49,19 +49,34 @@ export function turnstileSiteKey(hostname: string): string {
   );
 }
 
+type TokenOptions = {
+  /** Where the box goes. A modal dialog's has to be inside it, or it can't be clicked. */
+  readonly host?: Pick<HTMLElement, "append">;
+  /** Takes the box away, for a visitor who closed what it was for. */
+  readonly signal?: AbortSignal;
+};
+
 /**
  * Gets one token, which works once and for five minutes. The widget shows only
  * if Turnstile wants a box ticked. Rejects when it's blocked, the browser isn't
- * supported or the visitor doesn't pass.
+ * supported, the visitor doesn't pass or `signal` aborts.
  */
-export async function requestTurnstileToken(siteKey: string): Promise<string> {
+export async function requestTurnstileToken(
+  siteKey: string,
+  { host = document.body, signal }: TokenOptions = {},
+): Promise<string> {
   const turnstile = await loadTurnstile();
+  signal?.throwIfAborted();
   const { box, container } = createBox();
-  document.body.append(box);
+  host.append(box);
   const { promise, resolve, reject } = Promise.withResolvers<string>();
   const giveUp = () => {
     reject(new Error("Turnstile didn't answer"));
   };
+  const stop = () => {
+    reject(new Error("Turnstile isn't needed any more"));
+  };
+  signal?.addEventListener("abort", stop);
   let timer = setTimeout(giveUp, TURNSTILE_TIMEOUT_MS);
   let widgetId: string | null = null;
   try {
@@ -93,6 +108,7 @@ export async function requestTurnstileToken(siteKey: string): Promise<string> {
     return await promise;
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", stop);
     if (widgetId !== null) {
       turnstile.remove(widgetId);
     }

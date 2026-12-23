@@ -15,10 +15,10 @@ export default function TableMenu() {
   const setDevPanelOpen = useSetAtom(devPanelOpenAtom);
   const setStrategyPanel = useSetAtom(strategyPanelAtom);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const pickedTabRef = useRef<RulesTab | null>(null);
+  const openPickedRef = useRef<(() => void) | null>(null);
 
   function pickTab(tab: RulesTab) {
-    pickedTabRef.current = tab;
+    openPickedRef.current = () => setRulesTab(tab);
   }
 
   return (
@@ -45,16 +45,16 @@ export default function TableMenu() {
         side="top"
         align="start"
         onCloseAutoFocus={(event) => {
-          const tab = pickedTabRef.current;
-          if (tab === null) {
+          const openPicked = openPickedRef.current;
+          if (openPicked === null) {
             return;
           }
           // The dialog gives focus back to whatever had it as it opened, so
           // it opens only once the picked item is gone and the button has it.
-          pickedTabRef.current = null;
+          openPickedRef.current = null;
           event.preventDefault();
           buttonRef.current?.focus();
-          setRulesTab(tab);
+          openPicked();
         }}
       >
         <MenuItem onSelect={() => pickTab("rules")}>Rules</MenuItem>

@@ -2,6 +2,7 @@ import { createLocalTable } from "@/connection/LocalTable";
 import { createRemoteTable } from "@/connection/RemoteTable";
 import type { ConnectionWindow } from "@/connection/RemoteTable";
 import type { TableConnection } from "@/connection/TableConnection";
+import type { Account } from "@/session/account";
 import { createGuestSession } from "@/session/guestSession";
 import { requestTurnstileToken, turnstileSiteKey } from "@/session/turnstile";
 
@@ -14,7 +15,11 @@ type PageWindow = ConnectionWindow & {
   readonly location: { readonly hostname: string; readonly origin: string };
 };
 
-export function createTableConnection(win: PageWindow): TableConnection {
+/** `onAccount` hears who the player is. A local table has no accounts, so it never does. */
+export function createTableConnection(
+  win: PageWindow,
+  onAccount: (account: Account | null) => void,
+): TableConnection {
   const kind = import.meta.env.VITE_TABLE_CONNECTION ?? REMOTE_CONNECTION;
   if (kind === LOCAL_CONNECTION) {
     return createLocalTable();
@@ -26,8 +31,9 @@ export function createTableConnection(win: PageWindow): TableConnection {
   return createRemoteTable({
     // http becomes ws, and https wss.
     socketUrl: `${origin.replace(/^http/, "ws")}${TABLE_SOCKET_PATH}`,
-    session: createGuestSession(() =>
-      requestTurnstileToken(turnstileSiteKey(hostname)),
+    session: createGuestSession(
+      () => requestTurnstileToken(turnstileSiteKey(hostname)),
+      onAccount,
     ),
     win,
   });

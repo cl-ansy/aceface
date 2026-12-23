@@ -40,7 +40,7 @@ const SOCKET_REPLACED: HostCloseCodes["socketReplaced"] = 4002;
 /** The statuses that wait for `reconnect`. */
 type StoppedStatus = Extract<
   ConnectionStatus,
-  "tableFull" | "openedElsewhere" | "signInFailed"
+  "tableFull" | "openedElsewhere" | "signInFailed" | "signedOut"
 >;
 
 const STOPPED_BY_CLOSE: ReadonlyMap<number, StoppedStatus> = new Map([
@@ -51,6 +51,7 @@ const STOPPED: ReadonlySet<ConnectionStatus> = new Set<StoppedStatus>([
   "tableFull",
   "openedElsewhere",
   "signInFailed",
+  "signedOut",
 ]);
 
 /** What the table sends, as JSON. */
@@ -140,6 +141,10 @@ export function createRemoteTable({
     if (result === "signedIn") {
       refusals = 0;
       openSocket();
+      return;
+    }
+    if (result === "signedOut") {
+      setStatus("signedOut");
       return;
     }
     if (result === "refused") {

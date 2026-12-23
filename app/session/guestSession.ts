@@ -1,10 +1,13 @@
-import { isOk, requestStatus } from "@/session/request";
+import {
+  announceAccountChange,
+  hasEmailAccount,
+  readAccount,
+} from "@/session/account";
+import type { Account } from "@/session/account";
+import { CAPTCHA_HEADER, isOk, requestStatus } from "@/session/request";
 
-const ME_PATH = "/api/me";
 const GUEST_SIGN_IN_PATH = "/api/auth/sign-in/anonymous";
-const CAPTCHA_HEADER = "x-captcha-response";
 const SIGN_IN_LOCK = "gambaly.guestSignIn";
-const UNAUTHORIZED = 401;
 const FORBIDDEN = 403;
 
 /** How long to wait for another tab to finish making the guest. */
@@ -12,22 +15,60 @@ export const LOCK_TIMEOUT_MS = 30_000;
 
 /**
  * `refused` is a visitor Turnstile doesn't pass, `unsupported` a browser that
- * can't lock or doesn't keep the cookie, which no retry changes, and
- * `unreachable` anything that says nothing about who they are.
+ * can't lock or doesn't keep the cookie, which no retry changes,
+ * `unreachable` anything that says nothing about who they are, and `signedOut`
+ * a player whose account has an email, who can sign in to it again.
  */
 export type SignInResult =
-  "signedIn" | "refused" | "unsupported" | "unreachable";
+  "signedIn" | "refused" | "unsupported" | "unreachable" | "signedOut";
 
 export type GuestSession = {
-  /** Finds the player's session, or makes them a guest when they have none. */
+  /** Finds the player's session, or makes them a guest when they have none and this browser had no account with an email. */
   signIn(): Promise<SignInResult>;
 };
 
-type Account = "signedIn" | "signedOut" | "unreachable";
+type Found = "signedIn" | "signedOut" | "unreachable";
 
+/** `onAccount` hears who the player is each time that's asked, null once they're signed out. */
 export function createGuestSession(
   requestToken: () => Promise<string>,
+  onAccount: (account: Account | null) => void,
 ): GuestSession {
+  /**
+   * Only `signedOut` makes a new guest. Its cookie replaces the old one, which
+   * is a guest's only key to their wallet.
+   */
+  async function findAccount(): Promise<Found> {
+    const account = await readAccount();
+    if (typeof account === "string") {
+      return account;
+    }
+    onAccount(account);
+    return "signedIn";
+  }
+
+  async function createGuest(token: string): Promise<SignInResult> {
+    const status = await requestStatus(GUEST_SIGN_IN_PATH, {
+      method: "POST",
+      headers: { [CAPTCHA_HEADER]: token },
+    });
+    if (status === FORBIDDEN) {
+      return "refused";
+    }
+    if (!isOk(status)) {
+      return "unreachable";
+    }
+    // Opens their wallet, which the table can't report before then. A browser
+    // that didn't keep the cookie would become a new guest on every try.
+    const account = await findAccount();
+    if (account === "signedOut") {
+      return "unsupported";
+    }
+    // A signed-out tab would otherwise sign in over this guest without a word.
+    announceAccountChange();
+    return account;
+  }
+
   async function signInAsGuest(): Promise<SignInResult> {
     let token: string;
     try {
@@ -63,36 +104,14 @@ export function createGuestSession(
   return {
     async signIn() {
       const account = await findAccount();
-      return account === "signedOut" ? signInAsGuest() : account;
+      if (account !== "signedOut") {
+        return account;
+      }
+      if (hasEmailAccount()) {
+        onAccount(null);
+        return "signedOut";
+      }
+      return signInAsGuest();
     },
   };
-}
-
-/**
- * Only a 401 means signed out. A new guest's cookie replaces the old one, which
- * is the player's only key to their wallet.
- */
-async function findAccount(): Promise<Account> {
-  const status = await requestStatus(ME_PATH, { cache: "no-store" });
-  if (status === UNAUTHORIZED) {
-    return "signedOut";
-  }
-  return isOk(status) ? "signedIn" : "unreachable";
-}
-
-async function createGuest(token: string): Promise<SignInResult> {
-  const status = await requestStatus(GUEST_SIGN_IN_PATH, {
-    method: "POST",
-    headers: { [CAPTCHA_HEADER]: token },
-  });
-  if (status === FORBIDDEN) {
-    return "refused";
-  }
-  if (!isOk(status)) {
-    return "unreachable";
-  }
-  // Opens their wallet, which the table can't report before then. A browser
-  // that didn't keep the cookie would become a new guest on every try.
-  const account = await findAccount();
-  return account === "signedOut" ? "unsupported" : account;
 }

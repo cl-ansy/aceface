@@ -1,4 +1,4 @@
-import { ledgerInsert } from "./money.ts";
+import { ledgerInsert, savedTopUp } from "./money.ts";
 import type { LedgerEntry } from "./money.ts";
 
 /** A round that's over, for its history. */
@@ -115,8 +115,11 @@ function insertsFor(
   db: D1Database,
   entry: OutboxEntry,
 ): ReadonlyArray<D1PreparedStatement> {
-  return entry.kind === "round"
-    ? roundInserts(db, entry)
+  if (entry.kind === "round") {
+    return roundInserts(db, entry);
+  }
+  return entry.kind === "cashOut"
+    ? [ledgerInsert(db, entry), savedTopUp(db, entry.userId)]
     : [ledgerInsert(db, entry)];
 }
 

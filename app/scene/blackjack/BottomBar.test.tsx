@@ -386,6 +386,7 @@ describe("BottomBar once the connection has stopped", () => {
     ["tableFull", "The table is full"],
     ["openedElsewhere", "You’re playing in another tab"],
     ["signInFailed", "We couldn’t let you in"],
+    ["signedOut", "You’re signed out"],
   ])("explains %s", (stopped, title) => {
     expect(stoppedBar(stopped)).toContain(title);
   });
@@ -397,6 +398,13 @@ describe("BottomBar once the connection has stopped", () => {
   ])("offers one button for %s", (stopped, label) => {
     expect(stoppedBar(stopped).match(/<button.*?<\/button>/g)).toEqual([
       expect.stringContaining(label),
+    ]);
+  });
+
+  it("offers a signed-out player their account or a new guest", () => {
+    expect(stoppedBar("signedOut").match(/<button.*?<\/button>/g)).toEqual([
+      expect.stringContaining("Play as a guest"),
+      expect.stringContaining("Sign in"),
     ]);
   });
 

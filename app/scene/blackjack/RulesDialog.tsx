@@ -188,7 +188,8 @@ export default function RulesDialog() {
           focus-visible:focus-ring soft-brutal:hover:bg-accent
           pointer-events-auto flex min-w-0 cursor-pointer flex-col
           justify-center self-start px-3 py-2 text-left text-sm transition
-          hover:brightness-110 pointer-coarse:min-h-11"
+          hover:brightness-110 max-sm:mr-auto max-sm:max-w-max max-sm:grow
+          max-sm:basis-32 pointer-coarse:min-h-11"
       >
         {/* The colors meet at 75.4%, the gap between the wordmark's last A and its L. */}
         <span
