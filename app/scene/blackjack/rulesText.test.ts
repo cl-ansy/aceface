@@ -6,7 +6,7 @@ import {
 } from "@aceface/engine/blackjack";
 import type { TableRules } from "@aceface/engine/blackjack";
 
-import { rulesPlacard, rulesSummary } from "@/scene/blackjack/rulesText";
+import { rulesSummary } from "@/scene/blackjack/rulesText";
 
 function rowValue(rules: TableRules, field: keyof TableRules): string {
   const row = rulesSummary(rules)
@@ -17,35 +17,6 @@ function rowValue(rules: TableRules, field: keyof TableRules): string {
   }
   return row.value;
 }
-
-describe("rulesPlacard", () => {
-  it("says the dealer stands on soft 17 at an S17 table", () => {
-    const placard = rulesPlacard(createTableRules({ dealerHitsSoft17: false }));
-
-    expect(placard.dealer).toBe("Dealer stands on soft 17");
-  });
-
-  it("says the dealer hits soft 17 at an H17 table", () => {
-    const placard = rulesPlacard(createTableRules({ dealerHitsSoft17: true }));
-
-    expect(placard.dealer).toBe("Dealer hits soft 17");
-  });
-
-  it("gives the payout, the shoe and the minimum bet", () => {
-    const placard = rulesPlacard(DEFAULT_TABLE_RULES);
-
-    expect(placard.details).toEqual([
-      "Blackjack pays 3 to 2",
-      "6 decks · Bets from 1",
-    ]);
-  });
-
-  it("gives both bet limits at a table with a maximum", () => {
-    const placard = rulesPlacard(createTableRules({ maxBetCents: 50_000 }));
-
-    expect(placard.details[1]).toBe("6 decks · Bets 1 to 500");
-  });
-});
 
 describe("rulesSummary", () => {
   it("shows every table setting", () => {

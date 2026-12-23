@@ -12,6 +12,7 @@ import { seatHomeAzimuth } from "@/scene/blackjack/layout";
 import RulesDialog from "@/scene/blackjack/RulesDialog";
 import TableCorner from "@/scene/blackjack/TableCorner";
 import TableMenu from "@/scene/blackjack/TableMenu";
+import Wordmark from "@/scene/blackjack/Wordmark";
 import { ui } from "@/scene/ui";
 import { yourSeatAtom } from "@/state/blackjackAtoms";
 
@@ -33,14 +34,9 @@ export default function Blackjack() {
       >
         <div className="relative flex min-h-0 flex-1 flex-col justify-end gap-2">
           <div className="absolute inset-x-0 top-0 flex flex-col gap-2">
-            {/* When a phone hasn't the width for both, the placard's text wraps,
-                and then the placard goes below the corner. */}
-            <div
-              className="flex flex-row-reverse items-start justify-between gap-2
-                max-sm:flex-wrap"
-            >
+            <div className="flex min-h-15 items-center justify-between gap-2">
+              <Wordmark />
               <TableCorner />
-              <RulesDialog />
             </div>
             <SavePrompt />
           </div>
@@ -51,6 +47,7 @@ export default function Blackjack() {
           <ui.Out />
         </div>
         <ConnectingNotice />
+        <RulesDialog />
         <AccountDialog />
       </div>
       <CanvasErrorBoundary>

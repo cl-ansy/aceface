@@ -1,5 +1,5 @@
 const FLOOR_SIZE = 200;
-const FLOOR_COLOR = "#2b2420";
+export const FLOOR_COLOR = "#2b2420";
 const FLOOR_ROUGHNESS = 0.9;
 
 // The background matches the floor, so the floor's far edge doesn't show when
