@@ -1,18 +1,16 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { useAtomValue } from "jotai";
 import { useForm } from "react-hook-form";
+import { LuMenu } from "react-icons/lu";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
-import Badge from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
-  DialogHeader,
+  DialogKeys,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/Dialog";
@@ -32,13 +30,15 @@ import { Progress } from "@/components/ui/Progress";
 import { Switch } from "@/components/ui/Switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { contrastRatio, CONTRAST_PAIRS } from "@/styles/contrast";
-import { themeAtom } from "@/styles/theme";
-import { formatCredits } from "@/lib/currency";
 
-const SAMPLE_BALANCE_CENTS = 100_000;
-
-const BUTTON_VARIANTS = ["default", "neutral", "ghost", "link"] as const;
-const BUTTON_SIZES = ["xs", "sm", "default", "lg"] as const;
+const KEY_VARIANTS = [
+  "hit",
+  "stand",
+  "double",
+  "split",
+  "main",
+  "side",
+] as const;
 const PROGRESS_VALUES = [0, 40, 100] as const;
 const SIGN_IN_CODE_LENGTH = 6;
 
@@ -53,16 +53,16 @@ const signInSchema = z.object({
 });
 type SignIn = z.infer<typeof signInSchema>;
 
-function themeColor(name: string): string {
+function color(name: string): string {
   return getComputedStyle(document.documentElement)
-    .getPropertyValue(`--theme-${name}`)
+    .getPropertyValue(`--color-${name}`)
     .trim();
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-text-muted text-xs font-semibold">{title}</h2>
+      <h2 className="caps text-heading text-accent">{title}</h2>
       {children}
     </section>
   );
@@ -72,21 +72,17 @@ function Swatches() {
   return (
     <ul className="grid grid-cols-2 gap-2">
       {CONTRAST_PAIRS.map(({ foreground, background, minimum }) => {
-        const ratio = contrastRatio(
-          themeColor(foreground),
-          themeColor(background),
-        );
+        const ratio = contrastRatio(color(foreground), color(background));
         return (
           <li
             key={`${foreground}:${background}`}
-            className="rounded-control border-panel flex flex-col gap-1 p-2
-              text-xs"
+            className="text-help border-line flex flex-col gap-1 border-2 p-2"
             style={{
-              background: themeColor(background),
-              color: themeColor(foreground),
+              background: color(background),
+              color: color(foreground),
             }}
           >
-            <span className="font-semibold">
+            <span>
               {foreground} on {background}
             </span>
             <span>
@@ -137,64 +133,57 @@ function SignInForm() {
             </FormItem>
           )}
         />
-        <Button type="submit" className="self-start">
-          Sign in
-        </Button>
+        <Button type="submit">Sign in</Button>
       </form>
     </Form>
   );
 }
 
-/** Every component in each variant and state, over the live table, for checking the themes by eye. */
+/** Every component in each variant and state, over the live table, for checking the look by eye. */
 export default function StyleGuide({ onClose }: { onClose: () => void }) {
-  const theme = useAtomValue(themeAtom);
   const [switchOn, setSwitchOn] = useState(true);
 
   return (
     <div
-      className="rounded-panel border-panel bg-surface shadow-panel fixed top-4
-        right-4 bottom-4 z-30 flex w-md max-w-[calc(100%-2rem)] flex-col gap-6
-        overflow-y-auto p-5"
+      className="bg-surface fixed inset-y-0 right-0 z-30 flex w-md max-w-full
+        flex-col gap-6 overflow-y-auto p-5"
     >
       <div
         className="bg-surface sticky -top-5 z-10 -mx-5 -mt-5 flex items-center
           justify-between px-5 py-4"
       >
-        <h1 className="text-xl font-bold">Style guide</h1>
-        <Button variant="link" size="inline" onClick={onClose}>
+        <h1 className="caps text-title">Style guide</h1>
+        <Button variant="link" size="link" onClick={onClose}>
           Close
         </Button>
       </div>
 
-      <Section title="Theme">
-        <p className="text-sm">
-          Tokens and contrast for {theme}. Switch themes from the Dev panel.
-        </p>
-        <Swatches key={theme} />
+      <Section title="Colors">
+        <Swatches />
       </Section>
 
-      <Section title="Buttons">
-        {BUTTON_VARIANTS.map((variant) => (
+      <Section title="Keys">
+        {KEY_VARIANTS.map((variant) => (
           <div key={variant} className="flex flex-wrap items-center gap-2">
-            {BUTTON_SIZES.map((size) => (
-              <Button key={size} variant={variant} size={size}>
-                {variant} {size}
-              </Button>
-            ))}
+            <Button variant={variant}>{variant}</Button>
             <Button variant={variant} disabled>
-              disabled
+              Off
+            </Button>
+            <Button variant={variant} size="side" data-best>
+              Best
             </Button>
           </div>
         ))}
       </Section>
 
-      <Section title="Badge">
-        <div className="flex gap-2">
-          <Badge
-            className="whitespace-nowrap"
-            text={formatCredits(SAMPLE_BALANCE_CENTS)}
-          />
-          <Badge text="Soft 17" />
+      <Section title="Controls that aren't keys">
+        <div className="flex items-center gap-4">
+          <Button variant="icon" size="icon" aria-label="Menu">
+            <LuMenu aria-hidden className="size-7" />
+          </Button>
+          <Button variant="link" size="link">
+            Link
+          </Button>
         </div>
       </Section>
 
@@ -239,19 +228,15 @@ export default function StyleGuide({ onClose }: { onClose: () => void }) {
               Disabled
             </TabsTrigger>
           </TabsList>
-          <TabsContent value="rules" className="text-sm">
-            The rules tab.
-          </TabsContent>
-          <TabsContent value="shortcuts" className="text-sm">
-            The shortcuts tab.
-          </TabsContent>
+          <TabsContent value="rules">The rules tab.</TabsContent>
+          <TabsContent value="shortcuts">The shortcuts tab.</TabsContent>
         </Tabs>
       </Section>
 
       <Section title="Menu">
         <Menu>
           <MenuTrigger asChild>
-            <Button variant="neutral" className="self-start">
+            <Button variant="side" size="side" className="self-start">
               Open menu
             </Button>
           </MenuTrigger>
@@ -266,18 +251,17 @@ export default function StyleGuide({ onClose }: { onClose: () => void }) {
       <Section title="Dialog">
         <Dialog>
           <DialogTrigger asChild>
-            <Button variant="neutral" className="self-start">
+            <Button variant="side" size="side" className="self-start">
               Open dialog
             </Button>
           </DialogTrigger>
           <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Table rules</DialogTitle>
-              <DialogDescription>
-                Dealer stands on soft 17. Blackjack pays 3 to 2.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>Credits have no cash value.</DialogFooter>
+            <DialogTitle>Declare bankruptcy?</DialogTitle>
+            <DialogDescription>Clears your debt. Once a day.</DialogDescription>
+            <DialogKeys>
+              <Button variant="side">Not now</Button>
+              <Button>Declare</Button>
+            </DialogKeys>
           </DialogContent>
         </Dialog>
       </Section>

@@ -54,12 +54,12 @@ export default class CanvasErrorBoundary extends Component<Props, State> {
     }
     const { title, advice } = FAILURE_TEXT[this.state.failure];
     return (
-      <div className="flex h-dvh items-center justify-center p-4">
+      <div className="flex h-dvh items-center">
         <div
           role="alert"
-          className="rounded-panel border-panel bg-surface shadow-panel flex w-full max-w-sm flex-col items-center gap-3 p-6 text-center"
+          className="bg-surface flex w-full flex-col items-center gap-3 px-4 py-6 text-center *:max-w-120"
         >
-          <h1 className="text-xl font-bold">{title}</h1>
+          <h1 className="caps text-title-phone bar:text-title">{title}</h1>
           <p>{advice}</p>
           {this.state.failure === "noWebGL" && (
             <p>
@@ -68,18 +68,20 @@ export default class CanvasErrorBoundary extends Component<Props, State> {
                 href={WEBGL_TEST_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="focus-visible:focus-ring rounded-control underline underline-offset-4"
+                className="focus-visible:focus-ring underline underline-offset-4"
               >
                 get.webgl.org
               </a>
             </p>
           )}
           {this.state.reason !== null && (
-            <p className="text-text-muted w-full text-sm wrap-break-word whitespace-pre-line">
+            <p className="text-text-muted text-help w-full wrap-break-word whitespace-pre-line">
               Your browser said: {this.state.reason}
             </p>
           )}
-          <Button onClick={() => window.location.reload()}>Reload</Button>
+          <Button className="w-56" onClick={() => window.location.reload()}>
+            Reload
+          </Button>
         </div>
       </div>
     );

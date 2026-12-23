@@ -1,56 +1,45 @@
 import { MARKER_CENTS } from "@aceface/engine/blackjack";
 
 import { Button } from "@/components/ui/Button";
-import { formatAmount } from "@/lib/currency";
+import { formatCredits } from "@/lib/currency";
 import { KeyHint } from "@/scene/blackjack/actions/ActionButtons";
+import { NoticeRow } from "@/scene/blackjack/NoticeRow";
 import { MARKER_KEY } from "@/scene/blackjack/shortcuts";
+import type { SideAction } from "@/scene/blackjack/SeatStrip";
 import type { BankruptcyOffer } from "@/state/blackjackAtoms";
 
-const BUTTON = "h-12 px-4 py-0 text-base sm:h-14";
-
-/** In place of the bet while you're broke: why you can't bet, a marker to take, and bankruptcy or how to get to it. */
+/** In place of the bet while you're broke: a marker to take, and how to get to bankruptcy. */
 export function MarkerOffer({
   disabled,
   bankruptcy,
+  sideAction,
   onTake,
-  onBankruptcy,
 }: {
   disabled: boolean;
   bankruptcy: BankruptcyOffer;
+  /** Bankruptcy, on a phone while it's offered. */
+  sideAction: SideAction | null;
   onTake: () => void;
-  onBankruptcy: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-      <p className="text-text-muted min-w-0 flex-1 text-sm">
-        You’re under the minimum bet. Take a marker for a loan.
-        {bankruptcy === "afterLeaving" &&
-          " To declare bankruptcy, leave your seat."}
-      </p>
-      <div className="flex shrink-0 flex-wrap gap-2 *:flex-1">
-        {bankruptcy === "open" && (
-          <Button
-            variant="neutral"
-            className={BUTTON}
-            disabled={disabled}
-            onClick={onBankruptcy}
-          >
-            Bankruptcy
-          </Button>
-        )}
-        <Button
-          className={BUTTON}
-          aria-keyshortcuts={MARKER_KEY}
-          disabled={disabled}
-          onClick={onTake}
-        >
-          Take a marker · {formatAmount(MARKER_CENTS)}
-          <KeyHint
-            letter={MARKER_KEY}
-            className="game-night:bg-accent-text game-night:text-accent"
-          />
-        </Button>
-      </div>
-    </div>
+    <NoticeRow
+      sideAction={sideAction}
+      text={
+        <p>
+          Take a marker for a loan of {formatCredits(MARKER_CENTS)}.
+          {bankruptcy === "afterLeaving" &&
+            " To declare bankruptcy, leave your seat."}
+        </p>
+      }
+    >
+      <Button
+        aria-keyshortcuts={MARKER_KEY}
+        disabled={disabled}
+        onClick={onTake}
+      >
+        Take a marker
+        <KeyHint letter={MARKER_KEY} />
+      </Button>
+    </NoticeRow>
   );
 }

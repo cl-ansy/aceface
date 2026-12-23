@@ -22,6 +22,8 @@ const SCENARIO_IDS = Object.keys(SCENARIO_FILES).flatMap((path) => {
 });
 const FIRST_SCENARIO = "dealer-bust-pays-every-live-hand";
 const DEFAULT_STEP_MS = 1500;
+const SELECT =
+  "rounded-control border-edge bg-surface-raised focus-visible:focus-ring h-11 border-2 px-2";
 
 type Selection = { readonly scenario: Scenario; readonly variant: string };
 
@@ -86,13 +88,13 @@ export default function ReplayPanel({
 
   return (
     <div
-      className="rounded-panel border-panel bg-surface shadow-panel fixed top-20
-        right-4 z-20 flex w-80 flex-col gap-3 p-4 text-sm"
+      className="bg-surface fixed top-12 left-0 z-20 flex w-80 flex-col gap-3
+        p-4"
     >
-      <div className="font-bold">Replay</div>
+      <div className="caps text-tab">Replay</div>
       <select
         aria-label="Scenario"
-        className="rounded-control border-panel bg-surface-raised p-1"
+        className={SELECT}
         value={scenarioId}
         onChange={(event) => setScenarioId(event.target.value)}
       >
@@ -105,7 +107,7 @@ export default function ReplayPanel({
       {selection && selection.scenario.cases.length > 1 && (
         <select
           aria-label="Variant"
-          className="rounded-control border-panel bg-surface-raised p-1"
+          className={SELECT}
           value={selection.variant}
           onChange={(event) =>
             setSelection({ ...selection, variant: event.target.value })
@@ -125,22 +127,39 @@ export default function ReplayPanel({
           </div>
           <div className="flex flex-wrap gap-2">
             {table.isPlaying() ? (
-              <Button size="sm" onClick={() => act(() => table.pause())}>
+              <Button
+                variant="side"
+                size="side"
+                onClick={() => act(() => table.pause())}
+              >
                 Pause
               </Button>
             ) : (
-              <Button size="sm" onClick={() => act(() => table.play(stepMs))}>
+              <Button
+                variant="side"
+                size="side"
+                onClick={() => act(() => table.play(stepMs))}
+              >
                 Play
               </Button>
             )}
-            <Button size="sm" onClick={() => act(() => table.step())}>
+            <Button
+              variant="side"
+              size="side"
+              onClick={() => act(() => table.step())}
+            >
               Step
             </Button>
-            <Button size="sm" onClick={() => act(() => table.reconnect())}>
+            <Button
+              variant="side"
+              size="side"
+              onClick={() => act(() => table.reconnect())}
+            >
               Reconnect
             </Button>
             <Button
-              size="sm"
+              variant="side"
+              size="side"
               onClick={() => selection && setSelection({ ...selection })}
             >
               Restart

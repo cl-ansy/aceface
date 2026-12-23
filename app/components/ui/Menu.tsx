@@ -3,23 +3,20 @@ import * as MenuPrimitive from "@radix-ui/react-dropdown-menu";
 
 import { cn } from "@/lib/utils";
 
-const TRIGGER_GAP_PX = 8;
-
 const Menu = MenuPrimitive.Root;
 const MenuTrigger = MenuPrimitive.Trigger;
 
 const MenuContent = forwardRef<
   React.ElementRef<typeof MenuPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof MenuPrimitive.Content>
->(({ className, sideOffset = TRIGGER_GAP_PX, ...props }, ref) => (
+>(({ className, ...props }, ref) => (
   <MenuPrimitive.Portal>
     <MenuPrimitive.Content
       ref={ref}
-      sideOffset={sideOffset}
       className={cn(
-        `rounded-panel border-panel bg-surface text-text shadow-panel z-50 flex
-        max-h-(--radix-dropdown-menu-content-available-height) min-w-44 flex-col
-        overflow-y-auto p-1.5`,
+        `border-line bg-surface z-50 flex
+        max-h-(--radix-dropdown-menu-content-available-height) w-52 flex-col
+        overflow-y-auto border-t-2`,
         className,
       )}
       {...props}
@@ -35,11 +32,10 @@ const MenuItem = forwardRef<
   <MenuPrimitive.Item
     ref={ref}
     className={cn(
-      `rounded-control data-[highlighted]:bg-accent
-      data-[highlighted]:text-accent-text flex min-h-9 shrink-0 cursor-pointer
-      items-center px-2.5 text-sm font-semibold outline-none select-none
-      data-[disabled]:pointer-events-none data-[disabled]:opacity-50
-      pointer-coarse:min-h-11`,
+      `caps text-side data-[highlighted]:bg-surface-raised flex h-12 shrink-0
+      cursor-pointer items-center px-4 -outline-offset-3 outline-none
+      select-none focus-visible:outline-3 focus-visible:outline-solid
+      data-[disabled]:pointer-events-none data-[disabled]:opacity-50`,
       className,
     )}
     {...props}

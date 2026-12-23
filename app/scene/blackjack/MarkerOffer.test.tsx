@@ -2,22 +2,32 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { MarkerOffer } from "@/scene/blackjack/MarkerOffer";
+import type { SideAction } from "@/scene/blackjack/SeatStrip";
 import type { BankruptcyOffer } from "@/state/blackjackAtoms";
 
-function offer(bankruptcy: BankruptcyOffer, disabled = false): string {
+const BANKRUPTCY: SideAction = {
+  label: "Bankruptcy",
+  disabled: false,
+  onClick: () => undefined,
+};
+
+function offer(
+  bankruptcy: BankruptcyOffer,
+  { disabled = false, sideAction = null as SideAction | null } = {},
+): string {
   return renderToStaticMarkup(
     <MarkerOffer
       disabled={disabled}
       bankruptcy={bankruptcy}
+      sideAction={sideAction}
       onTake={() => undefined}
-      onBankruptcy={() => undefined}
     />,
   );
 }
 
 function markerButton({ disabled = false } = {}): string {
-  const markup = offer("none", disabled);
-  const button = markup.match(/<button[^>]*>.*?<\/button>/);
+  const markup = offer("none", { disabled });
+  const button = markup.match(/<button[^>]*>.*?<\/button>/s);
   if (button === null) {
     throw new Error("No button in the markup");
   }
@@ -25,8 +35,8 @@ function markerButton({ disabled = false } = {}): string {
 }
 
 describe("MarkerOffer", () => {
-  it("names the marker's amount on its button", () => {
-    expect(markerButton()).toContain("Take a marker · 1,000");
+  it("says how much the marker lends", () => {
+    expect(offer("none")).toContain("a loan of 1,000 credits");
   });
 
   it("gives its button the M key", () => {
@@ -37,8 +47,10 @@ describe("MarkerOffer", () => {
     expect(markerButton({ disabled: true })).toContain('disabled=""');
   });
 
-  it("offers bankruptcy beside the marker with no seat", () => {
-    expect(offer("open").match(/<button/g)).toHaveLength(2);
+  it("puts bankruptcy before the marker on a phone", () => {
+    expect(offer("open", { sideAction: BANKRUPTCY })).toMatch(
+      /Bankruptcy<\/button>.*Take a marker/s,
+    );
   });
 
   it("says to leave your seat for bankruptcy", () => {

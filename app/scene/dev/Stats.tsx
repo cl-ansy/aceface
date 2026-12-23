@@ -35,8 +35,8 @@ export default function Stats() {
   return (
     <ui.In>
       <div
-        className="rounded-control bg-surface text-text absolute top-1/3 left-0
-          px-3 py-2 font-mono text-sm"
+        className="bg-surface text-text absolute top-1/3 left-0 px-3 py-2
+          font-mono text-sm"
       >
         <div>{stats.fps} fps</div>
         <div>{stats.triangles.toLocaleString()} triangles</div>

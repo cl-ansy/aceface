@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { HandRow } from "@/scene/blackjack/handRows";
-import { amountTagTone, badgeTone } from "@/scene/blackjack/handTones";
+import { amountTone, badgeTone } from "@/scene/blackjack/handTones";
 
 const PLAYING: HandRow = {
   key: 0,
@@ -13,6 +13,7 @@ const PLAYING: HandRow = {
   result: null,
   netCents: null,
   departed: false,
+  isSplit: false,
 };
 
 const BUSTED: HandRow = {
@@ -34,29 +35,43 @@ const LOST: HandRow = { ...WON, result: "lose", netCents: -2500 };
 const PUSHED: HandRow = { ...WON, result: "push", netCents: 0 };
 
 describe("badgeTone", () => {
-  it("colors a bust before the round settles", () => {
-    expect(badgeTone(BUSTED)).toBe("bg-negative text-negative-text");
+  it("is brass while the hand is played, outline included", () => {
+    expect(badgeTone(PLAYING, false)).toBe(
+      "border-accent bg-accent text-accent-text",
+    );
   });
 
-  it("leaves a settled hand's badge neutral", () => {
-    expect(badgeTone(WON)).toBe("");
+  it("is brick for a bust before the round settles", () => {
+    expect(badgeTone(BUSTED, true)).toBe("bg-loss text-loss-text");
+  });
+
+  it("is brass for your win", () => {
+    expect(badgeTone(WON, true)).toContain("bg-accent text-accent-text");
+  });
+
+  it("stays dark for someone else's win", () => {
+    expect(badgeTone(WON, false)).toBe("bg-surface text-text");
+  });
+
+  it("stays dark for a loss", () => {
+    expect(badgeTone(LOST, true)).toBe("bg-surface text-text");
   });
 });
 
-describe("amountTagTone", () => {
-  it("keeps the dark tag while the bet is out", () => {
-    expect(amountTagTone(PLAYING)).toBe("bg-black/60 text-white");
+describe("amountTone", () => {
+  it("is dark while the bet is out", () => {
+    expect(amountTone(PLAYING)).toBe("bg-surface text-text");
   });
 
-  it("keeps a win's text color on its fill", () => {
-    expect(amountTagTone(WON)).toBe("bg-positive text-positive-text");
+  it("is brass for a win", () => {
+    expect(amountTone(WON)).toBe("bg-accent text-accent-text");
   });
 
-  it("keeps a loss's text color on its fill", () => {
-    expect(amountTagTone(LOST)).toBe("bg-negative text-negative-text");
+  it("is brick for a loss", () => {
+    expect(amountTone(LOST)).toBe("bg-loss text-loss-text");
   });
 
-  it("gives a push the neutral colors", () => {
-    expect(amountTagTone(PUSHED)).toBe("bg-surface text-text");
+  it("is dark for a push", () => {
+    expect(amountTone(PUSHED)).toBe("bg-surface text-text");
   });
 });

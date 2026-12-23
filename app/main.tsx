@@ -2,8 +2,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { invalidate } from "@react-three/fiber";
 
-import "@fontsource-variable/outfit";
-import "@fontsource-variable/space-grotesk";
+import "@fontsource-variable/sofia-sans-extra-condensed";
+import "@fontsource-variable/sofia-sans-semi-condensed";
 import "@/styles/globals.css";
 
 import { createTableConnection } from "@/connection/createTableConnection";
@@ -18,7 +18,6 @@ import { atomStore } from "@/state/store";
 import Blackjack from "@/scene/blackjack/Blackjack";
 import { bindMotionPreferences } from "@/scene/blackjack/timeline/motionPreferences";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
-import { bindTheme } from "@/styles/theme";
 import { REPLAY_PARAM } from "@/dev/devParams";
 
 const ROOT_ELEMENT_ID = "root";
@@ -27,8 +26,6 @@ const rootElement = document.getElementById(ROOT_ELEMENT_ID);
 if (!rootElement) {
   throw new Error(`Missing #${ROOT_ELEMENT_ID} element`);
 }
-
-bindTheme(atomStore, document.documentElement);
 
 const timeline = createTimeline({ onWake: () => invalidate() });
 if (new URLSearchParams(window.location.search).has(REPLAY_PARAM)) {

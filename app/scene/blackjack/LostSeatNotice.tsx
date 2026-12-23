@@ -15,7 +15,7 @@ export function lostSeatText(balanceCents: number): string {
     : `${reason} Your credits are back in your wallet.`;
 }
 
-/** Says the table took your seat, on a line of its own, since it's too long to sit beside the bar's title. */
+/** Says the table took your seat, over the bar's controls. */
 export function LostSeatNotice() {
   const lostSeat = useAtomValue(lostSeatAtom);
   const isSeated = useAtomValue(youAtom) !== null;
@@ -27,7 +27,8 @@ export function LostSeatNotice() {
   return (
     <div
       role="status"
-      className="w-0 min-w-full text-sm font-semibold empty:sr-only"
+      className="max-bar:px-1 max-bar:pb-1.5 bar:pb-1.5 bar:text-center
+        bar:text-body-large empty:sr-only"
     >
       {isShown && lostSeatText(lostSeat.balanceCents)}
     </div>

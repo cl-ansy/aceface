@@ -5,6 +5,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogKeys,
   DialogTitle,
 } from "@/components/ui/Dialog";
 import { STARTING_BALANCE_CENTS } from "@/connection/LocalTable";
@@ -48,7 +49,6 @@ export function BankruptcyDialog() {
   return (
     <Dialog open={isAsked} onOpenChange={close}>
       <DialogContent
-        className="max-w-sm"
         onCloseAutoFocus={(event) => {
           // The button that opened this is gone once you're no longer broke.
           event.preventDefault();
@@ -58,22 +58,18 @@ export function BankruptcyDialog() {
         <DialogTitle>Declare bankruptcy?</DialogTitle>
         <DialogDescription>{BANKRUPTCY_TEXT}</DialogDescription>
         {outcome !== null && (
-          <p
-            role="alert"
-            className="rounded-control bg-negative text-negative-text px-2 py-1
-              text-sm"
-          >
+          <p role="alert" className="text-error mt-2">
             {outcome}
           </p>
         )}
-        <div className="flex justify-end gap-2">
-          <Button variant="neutral" onClick={close}>
+        <DialogKeys>
+          <Button variant="side" onClick={close}>
             Not now
           </Button>
           <Button disabled={!canSend} onClick={() => declare()}>
-            {status === "unanswered" ? "Try again" : "Declare bankruptcy"}
+            {status === "unanswered" ? "Try again" : "Declare"}
           </Button>
-        </div>
+        </DialogKeys>
       </DialogContent>
     </Dialog>
   );

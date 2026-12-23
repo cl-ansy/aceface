@@ -65,7 +65,7 @@ export default function RepaymentForm({
   return (
     <Form {...form}>
       <form
-        className="flex flex-col gap-4"
+        className="bar:grid-cols-2 mt-2 grid gap-x-2 gap-y-4"
         onSubmit={(event) => {
           if (pending !== null) {
             // The same again, whatever the wallet holds by now.
@@ -101,7 +101,8 @@ export default function RepaymentForm({
             </FormItem>
           )}
         />
-        <Button type="submit" className="self-end" disabled={!canSend}>
+        {/* Level with the field, under its label. */}
+        <Button type="submit" className="bar:mt-6" disabled={!canSend}>
           {status === "unanswered" ? "Try again" : "Pay back"}
         </Button>
       </form>

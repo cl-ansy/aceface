@@ -2,7 +2,6 @@ import { lazy, Suspense, useRef } from "react";
 import { useAtom, useAtomValue } from "jotai";
 
 import { orLoadFailed } from "@/components/LoadFailed";
-import { Button } from "@/components/ui/Button";
 import {
   Dialog,
   DialogContent,
@@ -56,22 +55,20 @@ export function DebtDialog() {
   return (
     <>
       {debtCents > 0 && (
-        <Button
+        <button
           ref={debtRef}
-          variant="neutral"
-          className="px-2 py-0"
+          type="button"
+          className="caps focus-visible:focus-ring border-line mr-3 -ml-3 flex
+            h-12 items-center gap-1.5 border-r-2 px-3 -outline-offset-3!"
           aria-haspopup="dialog"
           onClick={() => setOpen(true)}
         >
-          <span className="flex flex-col items-start leading-tight">
-            <span className="text-text-muted text-xs font-normal">Debt</span>
-            <span>{formatAmount(debtCents)}</span>
-          </span>
-        </Button>
+          <span className="text-text-muted text-heading">Debt</span>
+          {formatAmount(debtCents)}
+        </button>
       )}
       <Dialog open={isOpen} onOpenChange={setOpen}>
         <DialogContent
-          className="max-w-sm"
           {...(text === null && { "aria-describedby": undefined })}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
@@ -88,7 +85,7 @@ export function DebtDialog() {
           {repayableCents > 0 && (
             <Suspense
               fallback={
-                <p role="status" className="text-text-muted text-sm">
+                <p role="status" className="text-text-muted">
                   Loading…
                 </p>
               }

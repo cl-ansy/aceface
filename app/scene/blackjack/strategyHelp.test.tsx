@@ -68,6 +68,12 @@ describe("hints", () => {
 });
 
 describe("CheatSheet", () => {
+  it("clears a phone's notch at each side", () => {
+    expect(markup(<CheatSheet />, { panel: "open" })).toMatch(
+      /<section[^>]*safe-area-inset-right[^>]*safe-area-inset-left/,
+    );
+  });
+
   it("stays away until it's opened", () => {
     expect(markup(<CheatSheet />)).toBe("");
   });

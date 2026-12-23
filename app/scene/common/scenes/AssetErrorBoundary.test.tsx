@@ -9,16 +9,17 @@ vi.mock("@/scene/ui", () => ({
   ui: { In: ({ children }: { children: ReactNode }) => children },
 }));
 
-it("takes the pointer only on its panel, so the menu under it still works", () => {
+it("takes the pointer only on its band, so the menu above it still works", () => {
   // Error boundaries don't catch on the server, so the test sets the failure.
   const boundary = new AssetErrorBoundary({ children: null });
   boundary.state = AssetErrorBoundary.getDerivedStateFromError();
 
   const markup = renderToStaticMarkup(boundary.render());
-  const [overlay, panel] = markup.match(/<div[^>]*>/g) ?? [];
+  const [band = "", ...rest] = [
+    ...markup.matchAll(/<div class="([^"]*)"/g),
+  ].map(([, classes = ""]) => classes);
 
-  expect([overlay, panel]).toEqual([
-    expect.not.stringContaining("pointer-events-auto"),
-    expect.stringContaining("pointer-events-auto"),
-  ]);
+  expect(rest).toEqual([]);
+  expect(band.split(/\s+/)).toContain("pointer-events-auto");
+  expect(band).not.toMatch(/\b(inset-0|inset-y-0|h-full|h-screen)\b/);
 });

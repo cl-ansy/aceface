@@ -131,6 +131,6 @@ CI (`.github/workflows/ci.yml`) runs `pnpm run verify` and `pnpm run build` on e
 
 Work is tracked in [GitHub issues](https://github.com/cl-ansy/aceface/issues), with status on the [AceFace project board](https://github.com/cl-ansy/aceface/projects). An [initiative](https://github.com/cl-ansy/aceface/issues?q=is%3Aissue%20label%3Ainitiative) is a run of numbered phases, which are its sub-issues.
 
-## Theme
+## Design
 
-The UI has two themes, soft brutal (the default) and game night. The Dev panel, opened from the menu in the bottom-left corner, switches between them, and its Style guide switch shows every token and component in the current one. AGENTS.md describes the tokens and the contrast test.
+[DESIGN.md](DESIGN.md) is the UI's design. The Dev panel, opened from the menu in the top-right corner, has a Style guide switch that shows every token and component. AGENTS.md describes the tokens and the contrast test.
