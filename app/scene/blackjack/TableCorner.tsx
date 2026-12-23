@@ -9,7 +9,6 @@ import {
   debtCentsAtom,
   linkNoticeAtom,
 } from "@/state/blackjackAtoms";
-import type { LinkNotice } from "@/state/blackjackAtoms";
 
 function Wallet() {
   const balanceCents = useAtomValue(balanceCentsAtom);
@@ -39,26 +38,16 @@ function Wallet() {
   );
 }
 
-const LINK_NOTICES: Readonly<
-  Record<LinkNotice, { readonly text: string; readonly tone: string }>
-> = {
-  connecting: { text: "Connecting", tone: "bg-surface-raised text-text" },
-  reconnecting: {
-    text: "Reconnecting",
-    tone: "bg-negative text-negative-text",
-  },
-};
-
-/** Your debt and wallet, in the corner across from the placard, and whether there's no link to the table. */
+/** Your debt and wallet, in the corner across from the placard, and whether the link to the table is down. */
 export default function TableCorner() {
   const balanceCents = useAtomValue(balanceCentsAtom);
   const debtCents = useAtomValue(debtCentsAtom);
-  const linkNotice = useAtomValue(linkNoticeAtom);
+  const isReconnecting = useAtomValue(linkNoticeAtom) === "reconnecting";
   const hasMoney = balanceCents !== null || Boolean(debtCents);
   return (
     <div
       className={
-        hasMoney || linkNotice !== null
+        hasMoney || isReconnecting
           ? `rounded-panel border-panel bg-surface shadow-panel
             pointer-events-auto relative flex items-center gap-2 p-2`
           : "sr-only"
@@ -71,14 +60,14 @@ export default function TableCorner() {
       <div
         role="status"
         className={cn(
-          "rounded-control px-2 py-1 text-sm font-semibold empty:sr-only",
+          `rounded-control bg-negative text-negative-text px-2 py-1 text-sm
+          font-semibold empty:sr-only`,
           hasMoney &&
             `max-sm:border-panel max-sm:shadow-panel max-sm:absolute
             max-sm:top-full max-sm:right-0 max-sm:mt-2`,
-          linkNotice !== null && LINK_NOTICES[linkNotice].tone,
         )}
       >
-        {linkNotice !== null && LINK_NOTICES[linkNotice].text}
+        {isReconnecting && "Reconnecting"}
       </div>
       {/* Ahead of the wallet, so the first marker leaves the wallet where it was. */}
       <DebtDialog />

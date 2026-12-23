@@ -26,8 +26,7 @@ export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
   },
   signInFailed: {
     title: "We couldn’t let you in",
-    reason:
-      "Signing you in as a guest didn’t work. Check your connection and try again.",
+    reason: "Signing you in as a guest didn’t work. Try again in a moment.",
     button: "Try again",
   },
 };

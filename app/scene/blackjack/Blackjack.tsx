@@ -4,6 +4,7 @@ import Canvas from "@/scene/Canvas";
 import TableScene from "@/scene/common/scenes/TableScene";
 import BlackjackScene from "@/scene/blackjack/BlackjackScene";
 import CheatSheet from "@/scene/blackjack/CheatSheet";
+import { ConnectingNotice } from "@/scene/blackjack/ConnectingNotice";
 import { seatHomeAzimuth } from "@/scene/blackjack/layout";
 import RulesDialog from "@/scene/blackjack/RulesDialog";
 import TableCorner from "@/scene/blackjack/TableCorner";
@@ -48,6 +49,7 @@ export default function Blackjack() {
           </div>
           <ui.Out />
         </div>
+        <ConnectingNotice />
       </div>
       <Canvas>
         <TableScene

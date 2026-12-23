@@ -78,9 +78,9 @@ describe("TableCorner", () => {
     ).toMatch(/<div role="status"[^>]*>Reconnecting<\/div>/);
   });
 
-  it("says it's connecting before the table's first view", () => {
-    expect(corner(null, null, { linkNotice: "connecting" })).toMatch(
-      /<div role="status"[^>]*>Connecting<\/div>/,
+  it("leaves the first connection to the middle of the screen", () => {
+    expect(corner(null, null, { linkNotice: "connecting" })).toBe(
+      corner(null, null),
     );
   });
 

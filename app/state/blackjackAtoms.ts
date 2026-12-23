@@ -98,10 +98,10 @@ function isStopped(status: ConnectionStatus): status is StoppedStatus {
 /** Why you're not at the table, held while you try again, or null. */
 export const stoppedStatusAtom = atom<StoppedStatus | null>(null);
 
-/** How long you can be without a link before the corner says so. */
+/** How long you can be without a link before the screen says so. */
 export const LINK_NOTICE_DELAY_MS = 1500;
 
-/** What the corner says about a link that's been missing for LINK_NOTICE_DELAY_MS. */
+/** What the screen says about a link that's been missing for LINK_NOTICE_DELAY_MS. */
 export type LinkNotice = Extract<
   ConnectionStatus,
   "connecting" | "reconnecting"
