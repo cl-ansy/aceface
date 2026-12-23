@@ -163,7 +163,7 @@ export default function ReplayPanel({
         <Switch
           checked={reducedMotion}
           onCheckedChange={(checked) => {
-            timeline.setInstant("reducedMotion", checked);
+            timeline.setInstant("reducedMotion", checked, performance.now());
             setReducedMotion(checked);
           }}
         />

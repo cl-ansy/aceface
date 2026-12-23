@@ -102,7 +102,7 @@ function hostedTable(shoeTop: Hand, seats: ReadonlyArray<SeatNumber> = [SEAT]) {
   const listeners = new Set<TableListener>();
   const store = createStore();
   const timeline = createTimeline({ onWake: () => undefined });
-  timeline.setInstant("reducedMotion", true);
+  timeline.setInstant("reducedMotion", true, performance.now());
   const connection: TableConnection = {
     hasTimeLimits: true,
     sit: () => undefined,

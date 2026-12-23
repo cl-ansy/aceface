@@ -428,6 +428,20 @@ function cardLeaveMove(
   };
 }
 
+/** The cards `next` no longer has, going to the discard one after another. */
+export function cardLeaveMoves(
+  current: ReadonlyMap<PieceKey, PieceTarget>,
+  next: ReadonlyMap<PieceKey, PieceTarget>,
+): ReadonlyArray<Move> {
+  const moves: Array<Move> = [];
+  for (const [key, target] of current) {
+    if (!next.has(key) && !isChipKey(key)) {
+      moves.push(cardLeaveMove(key, target, moves.length));
+    }
+  }
+  return moves;
+}
+
 /** What an event does with the chips it takes off the felt. */
 type ChipSettlement = {
   /** The chips that go into the rack. The rest go back to the purse. */
@@ -1158,15 +1172,7 @@ export function choreograph(
     }
   }
 
-  const leavingCards: Array<[PieceKey, PieceTarget]> = [];
-  for (const [key, target] of current) {
-    if (!next.has(key) && !isChipKey(key)) {
-      leavingCards.push([key, target]);
-    }
-  }
-  leavingCards.forEach(([key, target], order) => {
-    moves.push(cardLeaveMove(key, target, order));
-  });
+  moves.push(...cardLeaveMoves(current, next));
 
   const rackClearMs = Math.max(0, ...rackInEnds);
   moves.push(

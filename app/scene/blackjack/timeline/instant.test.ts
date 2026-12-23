@@ -102,7 +102,7 @@ function stubWindow(reducedMotion: boolean) {
 describe("instant mode", () => {
   it("lands every event of an update at once", () => {
     const { table, timeline } = startedTimeline([SEAT], ONE_SEAT_SHOE);
-    timeline.setInstant("reducedMotion", true);
+    timeline.setInstant("reducedMotion", true, 0);
     const bet = table.bet();
 
     timeline.receive(bet, 0);
@@ -119,7 +119,7 @@ describe("instant mode", () => {
     timeline.receive(bet, 0);
     timeline.advance(DEAL_MS / 2);
 
-    timeline.setInstant("hidden", true);
+    timeline.setInstant("hidden", true, DEAL_MS / 2);
     timeline.advance(DEAL_MS / 2);
 
     const { shown, targets } = layoutPoses(timeline, bet);
@@ -134,7 +134,7 @@ describe("instant mode", () => {
     played.timeline.advance(ALL_LANDED_MS);
     timeline.advance(DEAL_MS / 2);
 
-    timeline.setInstant("hidden", true);
+    timeline.setInstant("hidden", true, DEAL_MS / 2);
     timeline.advance(DEAL_MS / 2);
 
     expect(timeline.frameFor("hand:0:0")?.jitter).toEqual(
@@ -144,7 +144,7 @@ describe("instant mode", () => {
 
   it("keeps landing updates at once while reduced motion is on", () => {
     const { table, timeline } = startedTimeline([SEAT], ONE_SEAT_SHOE);
-    timeline.setInstant("reducedMotion", true);
+    timeline.setInstant("reducedMotion", true, 0);
     timeline.receive(table.bet(), 0);
     const hit = table.act({ type: "hit" });
 
@@ -157,9 +157,9 @@ describe("instant mode", () => {
 
   it("animates again once reduced motion is off", () => {
     const { table, timeline } = startedTimeline([SEAT], ONE_SEAT_SHOE);
-    timeline.setInstant("reducedMotion", true);
+    timeline.setInstant("reducedMotion", true, 0);
     timeline.receive(table.bet(), 0);
-    timeline.setInstant("reducedMotion", false);
+    timeline.setInstant("reducedMotion", false, 0);
     const hit = table.act({ type: "hit" });
 
     timeline.receive(hit, 10);

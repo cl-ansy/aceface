@@ -21,9 +21,17 @@ export function bindMotionPreferences(
 ): () => void {
   const reducedMotion = win.matchMedia(REDUCED_MOTION_QUERY);
   const followVisibility = () =>
-    timeline.setInstant("hidden", win.document.visibilityState === "hidden");
+    timeline.setInstant(
+      "hidden",
+      win.document.visibilityState === "hidden",
+      performance.now(),
+    );
   const followReducedMotion = () =>
-    timeline.setInstant("reducedMotion", reducedMotion.matches);
+    timeline.setInstant(
+      "reducedMotion",
+      reducedMotion.matches,
+      performance.now(),
+    );
 
   followVisibility();
   followReducedMotion();
