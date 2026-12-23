@@ -15,9 +15,12 @@ import {
   bindAccountChanges,
   checkAccountAtom,
   dismissSavePromptAtom,
-  emailAddedAtom,
+  emailSavedAtom,
   followAccountAtom,
+  bindAccountLinks,
+  accountLinkAtom,
   playAsGuestAtom,
+  resetPasswordAtom,
   SAVE_PROMPT_ROUNDS,
   savePromptAtom,
   signInAtom,
@@ -31,8 +34,12 @@ import {
   tableViewAtom,
 } from "@/state/blackjackAtoms";
 
-const GUEST: Account = { id: "guest-1", email: null };
-const PLAYER: Account = { id: "player-1", email: "ada@example.com" };
+const GUEST: Account = { id: "guest-1", email: null, isEmailConfirmed: false };
+const PLAYER: Account = {
+  id: "player-1",
+  email: "ada@example.com",
+  isEmailConfirmed: false,
+};
 const SEAT = 3;
 const BET_CENTS = 1000;
 const SIXTEEN_V_SEVEN: Hand = ["ST", "D7", "H6", "C8"];
@@ -78,7 +85,7 @@ describe("following who you are", () => {
     expect(store.get(accountAtom)).toEqual(GUEST);
   });
 
-  it("takes an email added to the same account", () => {
+  it("takes an email saved to the same account", () => {
     store.set(followAccountAtom, GUEST);
 
     store.set(followAccountAtom, { ...GUEST, email: "ada@example.com" });
@@ -167,7 +174,7 @@ describe("a change in another tab", () => {
 });
 
 describe("replacing the browser's account", () => {
-  const CODE = "123456";
+  const PASSWORD = "correct horse";
   const TOKEN = "a-token";
   const sent = vi.fn<(path: string) => void>();
 
@@ -186,7 +193,10 @@ describe("replacing the browser's account", () => {
         : Response.json({ user: account });
     });
   }
-  const signIn = () => store.set(signInAtom, "ada@example.com", CODE, TOKEN);
+  const resetPassword = () =>
+    store.set(resetPasswordAtom, "a-link-token", PASSWORD);
+  const signIn = () =>
+    store.set(signInAtom, "ada@example.com", PASSWORD, TOKEN);
 
   beforeEach(() => {
     sent.mockReset();
@@ -232,8 +242,27 @@ describe("replacing the browser's account", () => {
     });
   });
 
+  it("stops a reset that would lose another tab's guest", async () => {
+    cookieIsFor(GUEST);
+
+    const answer = await resetPassword();
+
+    expect({ answer, requests: sent.mock.calls }).toEqual({
+      answer: "guestFound",
+      requests: [],
+    });
+  });
+
+  it("resets a password for the account the page shows", async () => {
+    store.set(accountAtom, PLAYER);
+    cookieIsFor(PLAYER);
+
+    expect(await resetPassword()).toBe("done");
+  });
+
   it.each([
     ["sign in", signIn],
+    ["reset a password", resetPassword],
     ["sign out", () => store.set(signOutAtom)],
   ])("doesn't %s when the server can't be reached", async (_name, replace) => {
     cookieIsFor("unreachable");
@@ -259,13 +288,13 @@ describe("replacing the browser's account", () => {
   });
 });
 
-describe("adding an email", () => {
+describe("saving an account", () => {
   beforeEach(() => {
     store.set(accountAtom, GUEST);
-    store.set(emailAddedAtom, "ada@example.com");
+    store.set(emailSavedAtom, "ada@example.com");
   });
 
-  it("keeps the account", () => {
+  it("keeps the account, with the email to confirm", () => {
     expect(store.get(accountAtom)).toEqual({
       ...GUEST,
       email: "ada@example.com",
@@ -280,6 +309,43 @@ describe("adding an email", () => {
     store.set(playAsGuestAtom);
 
     expect(hasEmailAccount()).toBe(false);
+  });
+});
+
+/** Opens the page with this after its address. */
+function openPage(hash: string) {
+  const win = Object.assign(new EventTarget(), {
+    location: { hash, pathname: "/", search: "" },
+    history: { replaceState: vi.fn<History["replaceState"]>() },
+  });
+  bindAccountLinks(store, win);
+  return win;
+}
+
+describe("a link from an email", () => {
+  it("opens the account's dialog", () => {
+    openPage("#confirm=abc");
+
+    expect(store.get(accountDialogAtom)).toBe(true);
+    expect(store.get(accountLinkAtom)).toEqual({
+      kind: "confirm",
+      token: "abc",
+    });
+  });
+
+  it("does so in a page that's already open", () => {
+    const win = openPage("");
+    win.location.hash = "#reset=abc&email=ada%40example.com";
+
+    win.dispatchEvent(new Event("hashchange"));
+
+    expect(store.get(accountLinkAtom)?.kind).toBe("reset");
+  });
+
+  it("leaves the dialog closed when there's none", () => {
+    openPage("");
+
+    expect(store.get(accountDialogAtom)).toBe(false);
   });
 });
 

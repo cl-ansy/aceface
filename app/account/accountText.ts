@@ -2,34 +2,54 @@ import { z } from "zod";
 
 import type { AccountFailure } from "@/session/accountRequests";
 
-export const emailFieldsSchema = z.object({
+/** The Worker's limits too, in `worker/accounts.ts`. */
+export const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 128;
+
+export type AccountField = "email" | "currentPassword" | "newPassword";
+
+const FIELD_SCHEMAS = {
   email: z
     .string()
     .trim()
     .toLowerCase()
     .pipe(z.email("Enter your email address")),
-});
-
-export const codeFieldsSchema = z.object({
-  code: z
+  currentPassword: z.string().min(1, "Enter your password"),
+  newPassword: z
     .string()
-    .transform((text) => text.replaceAll(/\s/g, ""))
-    .pipe(z.string().regex(/^\d{6}$/, "Enter the 6 digits from the email")),
-});
+    .min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters`)
+    .max(MAX_PASSWORD_LENGTH, `Use at most ${MAX_PASSWORD_LENGTH} characters`),
+} satisfies Record<AccountField, z.ZodType<string, string>>;
+
+/** Checks the fields a form shows. The rest stay empty. */
+export function accountFieldsSchema(shown: ReadonlyArray<AccountField>) {
+  const schemaOf = (field: AccountField): z.ZodType<string, string> =>
+    shown.includes(field) ? FIELD_SCHEMAS[field] : z.string();
+  return z.object({
+    email: schemaOf("email"),
+    currentPassword: schemaOf("currentPassword"),
+    newPassword: schemaOf("newPassword"),
+  });
+}
 
 /** What went wrong, and what to do about it. */
 export const FAILURE_TEXT: Readonly<Record<AccountFailure, string>> = {
-  wrongCode:
-    "That code didn’t work. Check it, or send a new one if it’s over 5 minutes old or you’ve tried 3 times.",
+  wrongSignIn:
+    "That email and password don’t match. Check both, or reset your password.",
+  wrongPassword: "That isn’t your current password. Check it and try again.",
+  tooManyGuesses:
+    "Too many wrong passwords. Wait 15 minutes, or reset your password.",
   tooManyEmails:
     "Too many emails sent. Try again in an hour, or tomorrow if that doesn’t work.",
   tooManyTries: "Too many tries. Wait a minute and try again.",
   emailNotSent: "We couldn’t send the email. Try again later.",
   emailInUse: "Another account already has this email. Sign in to it instead.",
-  emailAlreadySet: "This account already has an email.",
+  alreadySaved: "This account is already saved.",
+  alreadyConfirmed: "Your email is already confirmed.",
   invalidEmail: "We can’t use that email. Check it and try again.",
+  badLink: "This link has been used or is too old. Ask for a new one.",
   guestFound:
-    "You’re playing as a guest in another tab. Sign in again if you’re sure you want to leave those credits.",
+    "You’re playing as a guest in another tab. Try again if you’re sure you want to leave those credits.",
   checkFailed:
     "We couldn’t check that you’re not a robot. Turn off any ad blocker here and try again.",
   noAnswer: "No answer. Check your connection and try again.",

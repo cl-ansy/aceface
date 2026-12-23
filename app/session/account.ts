@@ -12,10 +12,15 @@ export type Account = {
   readonly id: string;
   /** Null for a guest. */
   readonly email: string | null;
+  readonly isEmailConfirmed: boolean;
 };
 
 const meSchema = z.object({
-  user: z.object({ id: z.string(), email: z.string().nullable() }),
+  user: z.object({
+    id: z.string(),
+    email: z.string().nullable(),
+    isEmailConfirmed: z.boolean(),
+  }),
 });
 
 /** Who the browser's cookie says the player is. Only a 401 means signed out. */

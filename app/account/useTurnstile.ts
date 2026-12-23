@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 
-import type { AccountAnswer } from "@/session/accountRequests";
 import { requestTurnstileToken, turnstileSiteKey } from "@/session/turnstile";
 
 /** Turnstile for requests made in a dialog: its box shows in the element with `hostRef`, and goes when that does. */
@@ -14,9 +13,9 @@ export function useTurnstile() {
   }, []);
 
   /** Sends a request with a token of its own, since each works once. */
-  async function withToken(
-    send: (token: string) => Promise<AccountAnswer>,
-  ): Promise<AccountAnswer> {
+  async function withToken<Answer>(
+    send: (token: string) => Promise<Answer>,
+  ): Promise<Answer | "checkFailed" | "noAnswer"> {
     let token: string;
     try {
       token = await requestTurnstileToken(turnstileSiteKey(location.hostname), {

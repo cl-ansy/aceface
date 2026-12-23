@@ -10,7 +10,9 @@ import {
   rememberEmailAccount,
 } from "@/session/account";
 import type { Account } from "@/session/account";
-import { signIn, signOut } from "@/session/accountRequests";
+import { takeAccountLink } from "@/session/accountLink";
+import type { AccountLink, LinkWindow } from "@/session/accountLink";
+import { resetPassword, signIn, signOut } from "@/session/accountRequests";
 import type { AccountAnswer } from "@/session/accountRequests";
 import {
   connectionStatusAtom,
@@ -26,6 +28,9 @@ export const accountAtom = atom<Account | null>(null);
 
 /** Whether your account's dialog is open. */
 export const accountDialogAtom = atom(false);
+
+/** The link from an email this page was opened with, until it's used or left. */
+export const accountLinkAtom = atom<AccountLink | null>(null);
 
 /**
  * Takes who the server says you are. A page belongs to one player, down to
@@ -43,14 +48,14 @@ export const followAccountAtom = atom(
   },
 );
 
-/** Your guest account has this email now, and is otherwise as it was. */
-export const emailAddedAtom = atom(null, (get, set, email: string) => {
+/** Your account has this email now, to be confirmed, and is otherwise as it was. */
+export const emailSavedAtom = atom(null, (get, set, email: string) => {
   const account = get(accountAtom);
   if (account === null) {
     return;
   }
   rememberEmailAccount();
-  set(accountAtom, { ...account, email });
+  set(accountAtom, { ...account, email, isEmailConfirmed: false });
   announceAccountChange();
 });
 
@@ -115,18 +120,34 @@ const confirmAccountAtom = atom(
   },
 );
 
-/** Signs in with a code, unless that would lose a guest the player hasn't been warned about. */
+/** Signs in, unless that would lose a guest the player hasn't been warned about. */
 export const signInAtom = atom(
   null,
   async (
     _get,
     set,
     email: string,
-    code: string,
+    password: string,
     token: string,
   ): Promise<AccountAnswer> => {
     const confirmed = await set(confirmAccountAtom);
-    return confirmed === "same" ? signIn(email, code, token) : confirmed;
+    return confirmed === "same" ? signIn(email, password, token) : confirmed;
+  },
+);
+
+/** Sets a new password and signs in with it, with the same care for a guest. */
+export const resetPasswordAtom = atom(
+  null,
+  async (
+    _get,
+    set,
+    linkToken: string,
+    newPassword: string,
+  ): Promise<AccountAnswer> => {
+    const confirmed = await set(confirmAccountAtom);
+    return confirmed === "same"
+      ? resetPassword(linkToken, newPassword)
+      : confirmed;
   },
 );
 
@@ -143,13 +164,32 @@ export function bindAccountChanges(store: Store): () => void {
   return onAccountChange(() => void store.set(checkAccountAtom));
 }
 
+type HashWindow = LinkWindow & {
+  addEventListener(type: "hashchange", listener: () => void): void;
+  removeEventListener(type: "hashchange", listener: () => void): void;
+};
+
+/** Opens the account's dialog for a link from an email, in a page that's already open too. */
+export function bindAccountLinks(store: Store, win: HashWindow): () => void {
+  function takeLink(): void {
+    const link = takeAccountLink(win);
+    if (link !== null) {
+      store.set(accountLinkAtom, link);
+      store.set(accountDialogAtom, true);
+    }
+  }
+  takeLink();
+  win.addEventListener("hashchange", takeLink);
+  return () => win.removeEventListener("hashchange", takeLink);
+}
+
 const PROMPT_DISMISSED_FLAG = "gambaly.savePromptDismissed";
-/** How many rounds a guest plays before it's suggested they add an email. */
+/** How many rounds a guest plays before it's suggested they save their account. */
 export const SAVE_PROMPT_ROUNDS = 3;
 
 const promptDismissedAtom = atom(false);
 
-/** Whether to suggest that a guest adds an email: between rounds, once they've played a few, until they say no. */
+/** Whether to suggest that a guest saves their account: between rounds, once they've played a few, until they say no. */
 export const savePromptAtom = atom(
   (get) =>
     get(accountAtom)?.email === null &&

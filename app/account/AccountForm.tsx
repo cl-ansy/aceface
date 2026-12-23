@@ -1,0 +1,190 @@
+import { useState } from "react";
+import type { ComponentProps, ReactNode } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+
+import {
+  accountFieldsSchema,
+  FAILURE_TEXT,
+  MIN_PASSWORD_LENGTH,
+} from "@/account/accountText";
+import type { AccountField } from "@/account/accountText";
+import { Button } from "@/components/ui/Button";
+import {
+  Form,
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/Form";
+import { Input } from "@/components/ui/Input";
+import type { AccountFailure } from "@/session/accountRequests";
+
+const FIELDS: ReadonlyArray<AccountField> = [
+  "email",
+  "currentPassword",
+  "newPassword",
+];
+
+/** What browsers and password managers go by. */
+const AUTOCOMPLETE = {
+  email: "username",
+  currentPassword: "current-password",
+  newPassword: "new-password",
+} as const satisfies Record<AccountField, string>;
+
+const EMAIL_FAILURES: ReadonlySet<AccountFailure> = new Set<AccountFailure>([
+  "emailInUse",
+  "invalidEmail",
+]);
+
+/** Under 16px, a phone zooms in on the field. */
+const FIELD_TEXT = "pointer-coarse:text-base";
+
+function EmailInput(props: ComponentProps<typeof Input>) {
+  return (
+    <FormControl>
+      <Input type="email" inputMode="email" className={FIELD_TEXT} {...props} />
+    </FormControl>
+  );
+}
+
+function PasswordInput(props: ComponentProps<typeof Input>) {
+  const [isShown, setShown] = useState(false);
+  return (
+    <div className="relative">
+      <FormControl>
+        <Input
+          type={isShown ? "text" : "password"}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          className={`${FIELD_TEXT} pr-16`}
+          {...props}
+        />
+      </FormControl>
+      <Button
+        type="button"
+        variant="link"
+        size="inline"
+        aria-label={isShown ? "Hide password" : "Show password"}
+        className="absolute inset-y-0 right-0 px-3"
+        onClick={() => setShown(!isShown)}
+      >
+        {isShown ? "Hide" : "Show"}
+      </Button>
+    </div>
+  );
+}
+
+/** An email, passwords or both, with what went wrong under the field it's about. */
+export function AccountForm({
+  labels,
+  email = "",
+  username,
+  failure = null,
+  button,
+  busyButton,
+  children,
+  onSubmit,
+}: {
+  /** The fields to show. */
+  labels: Readonly<Partial<Record<AccountField, string>>>;
+  email?: string;
+  /** Why the form is shown, until it's sent. */
+  failure?: AccountFailure | null;
+  /** Whose password it is, for a password manager, when the form has no email. */
+  username?: string;
+  button: string;
+  busyButton: string;
+  children?: ReactNode;
+  /** Answers with why it failed, or null. */
+  onSubmit: (
+    fields: Record<AccountField, string>,
+  ) => Promise<AccountFailure | null>;
+}) {
+  const shown = FIELDS.filter((field) => labels[field] !== undefined);
+  const defaultValues = { email, currentPassword: "", newPassword: "" };
+  const form = useForm({
+    resolver: zodResolver(accountFieldsSchema(shown)),
+    defaultValues,
+  });
+  const { isSubmitting, isSubmitted } = form.formState;
+  const firstEmpty = shown.find((field) => defaultValues[field] === "");
+
+  function fieldFor(reason: AccountFailure): AccountField {
+    return EMAIL_FAILURES.has(reason) && shown.includes("email")
+      ? "email"
+      : (shown.at(-1) ?? "email");
+  }
+
+  return (
+    <Form {...form}>
+      <form
+        // The browser's own check would speak before ours.
+        noValidate
+        className="flex flex-col gap-4"
+        onSubmit={(event) =>
+          void form.handleSubmit(async (fields) => {
+            const reason = await onSubmit(fields);
+            if (reason !== null) {
+              form.setError(
+                fieldFor(reason),
+                { message: FAILURE_TEXT[reason] },
+                { shouldFocus: true },
+              );
+            }
+          })(event)
+        }
+      >
+        {username !== undefined && (
+          <input
+            hidden
+            readOnly
+            type="text"
+            autoComplete="username"
+            value={username}
+          />
+        )}
+        {shown.map((name) => (
+          <FormField
+            key={name}
+            control={form.control}
+            name={name}
+            render={({ field }) => {
+              const Field = name === "email" ? EmailInput : PasswordInput;
+              return (
+                <FormItem>
+                  <FormLabel>{labels[name]}</FormLabel>
+                  <Field
+                    autoComplete={AUTOCOMPLETE[name]}
+                    autoFocus={name === firstEmpty}
+                    readOnly={isSubmitting}
+                    {...field}
+                  />
+                  {name === "newPassword" && (
+                    <FormDescription>
+                      At least {MIN_PASSWORD_LENGTH} characters.
+                    </FormDescription>
+                  )}
+                  <FormMessage role="alert">
+                    {failure !== null &&
+                      !isSubmitted &&
+                      name === fieldFor(failure) &&
+                      FAILURE_TEXT[failure]}
+                  </FormMessage>
+                </FormItem>
+              );
+            }}
+          />
+        ))}
+        {children}
+        <Button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? busyButton : button}
+        </Button>
+      </form>
+    </Form>
+  );
+}

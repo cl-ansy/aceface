@@ -32,7 +32,11 @@ describe("createTableConnection", () => {
   beforeEach(() => {
     stubWebSocket();
     vi.stubGlobal("fetch", () =>
-      Promise.resolve(Response.json({ user: { id: "ada", email: null } })),
+      Promise.resolve(
+        Response.json({
+          user: { id: "ada", email: null, isEmailConfirmed: false },
+        }),
+      ),
     );
   });
 

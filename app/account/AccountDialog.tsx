@@ -26,7 +26,7 @@ const AccountScreens = lazy(
   orLoadFailed(() => import("@/account/AccountScreens"), AccountFailed),
 );
 
-/** Where a guest adds an email, and anyone signs in or out. */
+/** Where a guest saves their account, and anyone signs in or out. */
 export function AccountDialog() {
   const [isOpen, setOpen] = useAtom(accountDialogAtom);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -39,7 +39,7 @@ export function AccountDialog() {
         onOpenAutoFocus={() => {
           openerRef.current = document.querySelector<HTMLElement>(":focus");
         }}
-        // A stray tap would lose the step, and another code is another email.
+        // A stray tap would lose what's typed.
         onInteractOutside={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => {
           event.preventDefault();

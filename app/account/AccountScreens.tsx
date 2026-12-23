@@ -1,94 +1,76 @@
 import { useState } from "react";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { useAtomValue, useSetAtom } from "jotai";
-import { useForm } from "react-hook-form";
+import type { ReactNode } from "react";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 
-import {
-  codeFieldsSchema,
-  emailFieldsSchema,
-  FAILURE_TEXT,
-} from "@/account/accountText";
+import { AccountForm } from "@/account/AccountForm";
+import { FAILURE_TEXT } from "@/account/accountText";
 import { useTurnstile } from "@/account/useTurnstile";
 import { Button } from "@/components/ui/Button";
 import { DialogDescription, DialogTitle } from "@/components/ui/Dialog";
+import { announceAccountChange } from "@/session/account";
+import type { AccountLink } from "@/session/accountLink";
 import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/Form";
-import { Input } from "@/components/ui/Input";
-import {
-  addEmail,
-  requestAddCode,
-  requestSignInCode,
+  changePassword,
+  confirmEmail,
+  correctEmail,
+  requestReset,
+  saveAccount,
+  sendConfirmation,
 } from "@/session/accountRequests";
-import type { AccountAnswer, AccountFailure } from "@/session/accountRequests";
+import type {
+  AccountAnswer,
+  AccountFailure,
+  EmailAnswer,
+} from "@/session/accountRequests";
 import {
   accountAtom,
+  accountDialogAtom,
+  accountLinkAtom,
   checkAccountAtom,
-  emailAddedAtom,
+  emailSavedAtom,
+  resetPasswordAtom,
   restartAsNewAccount,
   signInAtom,
   signOutAtom,
 } from "@/state/accountAtoms";
 import { youAtom } from "@/state/blackjackAtoms";
 
-/** Under 16px, a phone zooms in on the field. */
-const FIELD_TEXT = "pointer-coarse:text-base";
+type WithToken = ReturnType<typeof useTurnstile>["withToken"];
 
-type Purpose = "add" | "signIn";
+function failureOf(answer: AccountAnswer): AccountFailure | null {
+  return answer === "done" ? null : answer;
+}
 
-/** The account with an email you're on, and the way out of it. */
-export function SignedIn({ email, isNew }: { email: string; isNew: boolean }) {
-  const isSeated = useAtomValue(youAtom) !== null;
-  const signOut = useSetAtom(signOutAtom);
-  const [answer, setAnswer] = useState<AccountAnswer | "sent" | null>(null);
-
-  async function leaveAccount() {
-    setAnswer("sent");
-    const answered = await signOut();
-    if (answered === "done") {
-      await restartAsNewAccount();
-    }
-    setAnswer(answered);
-  }
-
+function Failure({ reason }: { reason: AccountFailure | null }) {
   return (
-    <>
-      <DialogTitle>
-        {isNew ? "Your account is saved" : "Your account"}
-      </DialogTitle>
-      <DialogDescription>
-        You’re signed in as{" "}
-        <strong className="text-text wrap-anywhere">{email}</strong>. Sign in
-        with it in any browser to play with the same credits.
-      </DialogDescription>
-      {isSeated && (
-        <p className="text-text-muted text-sm">
-          Leave your seat before you sign out.
-        </p>
-      )}
-      {answer !== null && answer !== "sent" && answer !== "done" && (
-        <p
-          role="alert"
-          className="rounded-control bg-negative text-negative-text px-2 py-1
-            text-sm"
-        >
-          {FAILURE_TEXT[answer]}
-        </p>
-      )}
-      <Button
-        variant="neutral"
-        className="self-end justify-self-end"
-        disabled={isSeated || answer === "sent"}
-        onClick={() => void leaveAccount()}
+    reason !== null && (
+      <p
+        role="alert"
+        className="rounded-control bg-negative text-negative-text px-2 py-1
+          text-sm"
       >
-        Sign out
-      </Button>
-    </>
+        {FAILURE_TEXT[reason]}
+      </p>
+    )
+  );
+}
+
+function LinkButton({
+  children,
+  onClick,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      variant="link"
+      size="inline"
+      className="justify-self-start"
+      onClick={onClick}
+    >
+      {children}
+    </Button>
   );
 }
 
@@ -102,292 +84,535 @@ function GuestWarning() {
   );
 }
 
-function EmailForm({
-  email,
-  failure,
-  onSubmit,
+/** Gives a guest an email and a password, or signs in to an account that has them. */
+export function GuestScreens({
+  isSigningIn,
+  withToken,
+  onSwitch,
+  onSaved,
+  onForgot,
 }: {
-  email: string;
-  failure: AccountFailure | null;
-  onSubmit: (email: string) => Promise<AccountAnswer>;
+  isSigningIn: boolean;
+  withToken: WithToken;
+  onSwitch: (isSigningIn: boolean) => void;
+  onSaved: (answer: EmailAnswer) => void;
+  onForgot: () => void;
 }) {
-  const form = useForm({
-    resolver: zodResolver(emailFieldsSchema),
-    defaultValues: { email },
-  });
-  const { isSubmitting } = form.formState;
-  return (
-    <Form {...form}>
-      <form
-        // The browser's own check would speak before ours.
-        noValidate
-        className="flex flex-col gap-4"
-        onSubmit={(event) =>
-          void form.handleSubmit(async (fields) => {
-            const answer = await onSubmit(fields.email);
-            if (answer !== "done") {
-              form.setError(
-                "email",
-                { message: FAILURE_TEXT[answer] },
-                { shouldFocus: true },
-              );
-            }
-          })(event)
-        }
-      >
-        <FormField
-          control={form.control}
-          name="email"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Email</FormLabel>
-              <FormControl>
-                <Input
-                  type="email"
-                  inputMode="email"
-                  autoComplete="email"
-                  autoFocus
-                  className={FIELD_TEXT}
-                  readOnly={isSubmitting}
-                  {...field}
-                />
-              </FormControl>
-              <FormMessage role="alert">
-                {failure && FAILURE_TEXT[failure]}
-              </FormMessage>
-            </FormItem>
-          )}
-        />
-        <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Sending…" : "Email me a code"}
-        </Button>
-      </form>
-    </Form>
-  );
-}
-
-function CodeForm({
-  isLeavingGuest,
-  button,
-  onSubmit,
-  onResend,
-}: {
-  isLeavingGuest: boolean;
-  button: string;
-  onSubmit: (code: string) => Promise<AccountAnswer>;
-  onResend: () => Promise<AccountAnswer>;
-}) {
-  const form = useForm({
-    resolver: zodResolver(codeFieldsSchema),
-    defaultValues: { code: "" },
-  });
-  const [resend, setResend] = useState<"idle" | "sending" | "sent">("idle");
-  const isBusy = form.formState.isSubmitting || resend === "sending";
-
-  function show(answer: AccountAnswer) {
-    if (answer !== "done") {
-      form.setError(
-        "code",
-        { message: FAILURE_TEXT[answer] },
-        { shouldFocus: true },
-      );
-    }
-  }
-
-  async function sendAgain() {
-    setResend("sending");
-    form.reset();
-    const answer = await onResend();
-    setResend(answer === "done" ? "sent" : "idle");
-    form.setFocus("code");
-    show(answer);
-  }
-
-  return (
-    <Form {...form}>
-      <form
-        noValidate
-        className="flex flex-col gap-4"
-        onSubmit={(event) =>
-          void form.handleSubmit(async ({ code }) => {
-            setResend("idle");
-            show(await onSubmit(code));
-          })(event)
-        }
-      >
-        <FormField
-          control={form.control}
-          name="code"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>6-digit code</FormLabel>
-              <FormControl>
-                <Input
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  autoFocus
-                  className={FIELD_TEXT}
-                  readOnly={isBusy}
-                  {...field}
-                />
-              </FormControl>
-              <FormMessage role="alert" />
-            </FormItem>
-          )}
-        />
-        {/* Under the field, which a phone's keyboard would otherwise cover. */}
-        {isLeavingGuest && <GuestWarning />}
-        <Button type="submit" disabled={isBusy}>
-          {form.formState.isSubmitting ? "Checking…" : button}
-        </Button>
-        <div className="flex items-center gap-3">
-          <Button
-            type="button"
-            variant="link"
-            size="inline"
-            disabled={isBusy}
-            onClick={() => void sendAgain()}
-          >
-            {resend === "sending" ? "Sending…" : "Send a new code"}
-          </Button>
-          <span role="status" className="text-text-muted text-sm">
-            {resend === "sent" && "Sent. Use the newest email."}
-          </span>
-        </div>
-      </form>
-    </Form>
-  );
-}
-
-/** An email, then the code sent to it, to add it to the guest you are or to sign in with it. */
-export function EmailSteps({ onAdded }: { onAdded: () => void }) {
   const isGuest = useAtomValue(accountAtom) !== null;
   const isSeated = useAtomValue(youAtom) !== null;
-  const emailAdded = useSetAtom(emailAddedAtom);
+  const emailSaved = useSetAtom(emailSavedAtom);
   const checkAccount = useSetAtom(checkAccountAtom);
   const signIn = useSetAtom(signInAtom);
-  const [purpose, setPurpose] = useState<Purpose>(isGuest ? "add" : "signIn");
-  const [email, setEmail] = useState("");
-  const [isSent, setSent] = useState(false);
-  const [failure, setFailure] = useState<AccountFailure | null>(null);
-  const { hostRef, withToken } = useTurnstile();
-  const isAdding = purpose === "add";
+  const [taken, setTaken] = useState<string | null>(null);
 
-  function startOver(next: Purpose, reason: AccountFailure | null = null) {
-    setPurpose(next);
-    setSent(false);
-    setFailure(reason);
-  }
-
-  async function sendCode(to: string): Promise<AccountAnswer> {
+  async function save(
+    email: string,
+    password: string,
+  ): Promise<AccountFailure | null> {
     const answer = await withToken((token) =>
-      isAdding ? requestAddCode(to, token) : requestSignInCode(to, token),
+      saveAccount(email, password, token),
     );
-    if (answer === "done") {
-      setEmail(to);
-      setSent(true);
-    } else if (answer === "emailAlreadySet") {
-      // Another tab added one, so this shows that account instead.
+    if (answer === "done" || answer === "linkNotSent") {
+      onSaved(answer);
+      emailSaved(email);
+      return null;
+    }
+    if (answer === "emailInUse") {
+      setTaken(email);
+      onSwitch(true);
+    } else if (answer === "alreadySaved") {
+      // By another tab, or a request whose answer was lost. This shows it.
       await checkAccount();
     }
     return answer;
   }
 
-  async function submitCode(code: string): Promise<AccountAnswer> {
-    if (!isAdding) {
-      const answer = await withToken((token) => signIn(email, code, token));
-      return answer === "done" ? restartAsNewAccount() : answer;
-    }
-    const answer = await addEmail(email, code);
-    if (answer === "done") {
-      onAdded();
-      emailAdded(email);
-    } else if (answer === "emailInUse") {
-      startOver("signIn", answer);
-    } else if (answer === "emailAlreadySet") {
-      await checkAccount();
-    }
-    return answer;
+  async function submitSignIn(
+    email: string,
+    password: string,
+  ): Promise<AccountFailure | null> {
+    const answer = await withToken((token) => signIn(email, password, token));
+    return failureOf(answer === "done" ? await restartAsNewAccount() : answer);
   }
 
-  function step() {
-    if (!isAdding && isSeated) {
-      return (
+  if (!isSigningIn) {
+    return (
+      <>
+        <DialogTitle>Save your account</DialogTitle>
+        <DialogDescription>
+          Add an email and a password to keep your credits and play with them in
+          any browser.
+        </DialogDescription>
+        <AccountForm
+          key="save"
+          labels={{ email: "Email", newPassword: "Password" }}
+          button="Save account"
+          busyButton="Saving…"
+          onSubmit={({ email, newPassword }) => save(email, newPassword)}
+        />
+        <LinkButton onClick={() => onSwitch(true)}>
+          Already have an account? Sign in
+        </LinkButton>
+      </>
+    );
+  }
+  return (
+    <>
+      <DialogTitle>Sign in</DialogTitle>
+      {isSeated ? (
         <DialogDescription>
           Leave your seat first. Then you can sign in to your other account.
         </DialogDescription>
-      );
-    }
-    if (isSent) {
-      return (
+      ) : (
         <>
           <DialogDescription>
-            We emailed <span className="text-text wrap-anywhere">{email}</span>.
-            The code lasts 5 minutes. No code in it? The email says what to do.
+            Use the email and password of your Gambaly account.
           </DialogDescription>
-          <CodeForm
-            isLeavingGuest={!isAdding && isGuest}
-            button={isAdding ? "Save account" : "Sign in"}
-            onSubmit={submitCode}
-            onResend={() => sendCode(email)}
-          />
-          <Button
-            variant="link"
-            size="inline"
-            className="justify-self-start"
-            onClick={() => startOver(purpose)}
+          <AccountForm
+            key="signIn"
+            labels={{ email: "Email", currentPassword: "Password" }}
+            email={taken ?? ""}
+            failure={taken === null ? null : "emailInUse"}
+            button="Sign in"
+            busyButton="Signing in…"
+            onSubmit={({ email, currentPassword }) =>
+              submitSignIn(email, currentPassword)
+            }
           >
-            Use a different email
-          </Button>
+            {isGuest && <GuestWarning />}
+          </AccountForm>
+          <LinkButton onClick={onForgot}>Forgot your password?</LinkButton>
         </>
-      );
-    }
-    return (
-      <>
-        <DialogDescription>
-          {isAdding
-            ? "Add your email to keep your credits and play with them in any browser. You can’t change it later."
-            : "Use the email you added to your Gambaly account."}
-        </DialogDescription>
-        {!isAdding && isGuest && <GuestWarning />}
-        <EmailForm
-          key={purpose}
-          email={email}
-          failure={failure}
-          onSubmit={sendCode}
-        />
-      </>
-    );
+      )}
+      {isGuest && (
+        <LinkButton
+          onClick={() => {
+            setTaken(null);
+            onSwitch(false);
+          }}
+        >
+          Save this guest account instead
+        </LinkButton>
+      )}
+    </>
+  );
+}
+
+/** Asks for a link to set a new password. */
+export function ForgotPassword({
+  email,
+  withToken,
+  onBack,
+}: {
+  email: string;
+  withToken: WithToken;
+  onBack: () => void;
+}) {
+  const [sentTo, setSentTo] = useState<string | null>(null);
+
+  async function sendLink(to: string): Promise<AccountFailure | null> {
+    const answer = await withToken((token) => requestReset(to, token));
+    setSentTo(answer === "done" ? to : null);
+    return failureOf(answer);
   }
 
   return (
     <>
-      <DialogTitle>{isAdding ? "Save your account" : "Sign in"}</DialogTitle>
-      {step()}
-      {isGuest && !isSent && (
-        <Button
-          variant="link"
-          size="inline"
-          className="justify-self-start"
-          onClick={() => startOver(isAdding ? "signIn" : "add")}
-        >
-          {isAdding
-            ? "Already have an account? Sign in"
-            : "Save this guest account instead"}
-        </Button>
+      <DialogTitle>Reset your password</DialogTitle>
+      <DialogDescription role="status">
+        {sentTo === null ? (
+          "We’ll email you a link to set a new one."
+        ) : (
+          <>
+            We emailed{" "}
+            <strong className="text-text wrap-anywhere">{sentTo}</strong>. Open
+            the link in it within an hour. No link in it? The email says what to
+            do.
+          </>
+        )}
+      </DialogDescription>
+      <AccountForm
+        labels={{ email: "Email" }}
+        email={email}
+        button={sentTo === null ? "Email me a link" : "Send another link"}
+        busyButton="Sending…"
+        onSubmit={(fields) => sendLink(fields.email)}
+      />
+      <LinkButton onClick={onBack}>Back</LinkButton>
+    </>
+  );
+}
+
+/** Sets a new password, from a link in an email, and signs in with it. */
+export function ResetPassword({
+  link,
+  onForgot,
+}: {
+  link: Extract<AccountLink, { kind: "reset" }>;
+  onForgot: () => void;
+}) {
+  const isGuest = useAtomValue(accountAtom)?.email === null;
+  const isSeated = useAtomValue(youAtom) !== null;
+  const resetPassword = useSetAtom(resetPasswordAtom);
+
+  async function reset(newPassword: string): Promise<AccountFailure | null> {
+    const answer = await resetPassword(link.token, newPassword);
+    return failureOf(answer === "done" ? await restartAsNewAccount() : answer);
+  }
+
+  return (
+    <>
+      <DialogTitle>Set a new password</DialogTitle>
+      {isGuest && isSeated ? (
+        <DialogDescription>
+          Leave your seat first, then open Account from the menu. Setting a
+          password signs you in to that account.
+        </DialogDescription>
+      ) : (
+        <>
+          <DialogDescription>
+            This signs you in here, and signs you out everywhere else.
+          </DialogDescription>
+          <AccountForm
+            labels={{ newPassword: "New password" }}
+            username={link.email}
+            button="Set password and sign in"
+            busyButton="Signing in…"
+            onSubmit={({ newPassword }) => reset(newPassword)}
+          >
+            {isGuest && <GuestWarning />}
+          </AccountForm>
+        </>
       )}
-      {/* Out of the grid's flow, so it takes no gap. */}
-      <div ref={hostRef} className="absolute" />
+      <LinkButton onClick={onForgot}>Get a new link</LinkButton>
+    </>
+  );
+}
+
+/**
+ * Confirms an email, from a link in it. It waits for a click, since a mail
+ * scanner opens links too, and would confirm an account someone else saved
+ * under the email.
+ */
+export function ConfirmEmail({
+  token,
+  onDone,
+}: {
+  token: string;
+  onDone: () => void;
+}) {
+  const setDialogOpen = useSetAtom(accountDialogAtom);
+  const [answer, setAnswer] = useState<AccountAnswer | "sent" | null>(null);
+
+  async function confirm() {
+    setAnswer("sent");
+    const answered = await confirmEmail(token);
+    if (answered === "done") {
+      announceAccountChange();
+    }
+    setAnswer(answered);
+  }
+
+  if (answer === "done") {
+    return (
+      <>
+        <DialogTitle>Your email is confirmed</DialogTitle>
+        <DialogDescription role="status">
+          If you forget your password, you can reset it with this email.
+        </DialogDescription>
+        <Button
+          autoFocus
+          onClick={() => {
+            onDone();
+            setDialogOpen(false);
+          }}
+        >
+          Done
+        </Button>
+      </>
+    );
+  }
+  return (
+    <>
+      <DialogTitle>Confirm your email</DialogTitle>
+      <DialogDescription>
+        Confirm it only if you saved a Gambaly account with this email.
+      </DialogDescription>
+      <Failure reason={answer === null || answer === "sent" ? null : answer} />
+      <Button disabled={answer === "sent"} onClick={() => void confirm()}>
+        {answer === "sent" ? "Confirming…" : "Confirm email"}
+      </Button>
+      <LinkButton onClick={onDone}>Go to your account</LinkButton>
+    </>
+  );
+}
+
+/** An email that isn't confirmed yet, which can still be fixed. */
+function Unconfirmed({
+  isUnsent,
+  withToken,
+  onCorrect,
+}: {
+  isUnsent: boolean;
+  withToken: WithToken;
+  onCorrect: () => void;
+}) {
+  const checkAccount = useSetAtom(checkAccountAtom);
+  const [resend, setResend] = useState<AccountAnswer | "sending" | null>(null);
+
+  async function sendAgain() {
+    setResend("sending");
+    const answer = await withToken(sendConfirmation);
+    if (answer === "alreadyConfirmed") {
+      await checkAccount();
+    }
+    setResend(answer);
+  }
+
+  return (
+    <section
+      aria-label="Confirm your email"
+      className="rounded-panel border-panel flex flex-col gap-3 p-3 text-sm"
+    >
+      <p>
+        {isUnsent && resend !== "done"
+          ? "We couldn’t send the link to confirm your email. Try sending it again."
+          : "Your email isn’t confirmed yet. Open the link we sent to it. You can play meanwhile."}
+      </p>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Button
+          variant="neutral"
+          size="sm"
+          disabled={resend === "sending"}
+          onClick={() => void sendAgain()}
+        >
+          {resend === "sending" ? "Sending…" : "Send again"}
+        </Button>
+        <Button variant="link" size="inline" onClick={onCorrect}>
+          Wrong email?
+        </Button>
+        <span role="status" className="text-text-muted">
+          {resend === "done" && "Sent. Use the newest email."}
+        </span>
+      </div>
+      <Failure
+        reason={
+          resend === null || resend === "sending" ? null : failureOf(resend)
+        }
+      />
+    </section>
+  );
+}
+
+/** The saved account you're on, and the way out of it. */
+export function SavedAccount({
+  email,
+  isConfirmed,
+  saved,
+  withToken,
+  onForgot,
+}: {
+  email: string;
+  isConfirmed: boolean;
+  /** How saving the account just went, or null. */
+  saved: EmailAnswer | null;
+  withToken: WithToken;
+  onForgot: () => void;
+}) {
+  const isSeated = useAtomValue(youAtom) !== null;
+  const emailSaved = useSetAtom(emailSavedAtom);
+  const checkAccount = useSetAtom(checkAccountAtom);
+  const signOut = useSetAtom(signOutAtom);
+  const [screen, setScreen] = useState<"main" | "email" | "password">("main");
+  const [title, setTitle] = useState(
+    saved === null ? "Your account" : "Your account is saved",
+  );
+  const [isUnsent, setUnsent] = useState(saved === "linkNotSent");
+  const [leaving, setLeaving] = useState<AccountAnswer | "sent" | null>(null);
+
+  async function leaveAccount() {
+    setLeaving("sent");
+    const answer = await signOut();
+    if (answer === "done") {
+      await restartAsNewAccount();
+    }
+    setLeaving(answer);
+  }
+
+  async function correct(
+    next: string,
+    password: string,
+  ): Promise<AccountFailure | null> {
+    const answer = await withToken((token) =>
+      correctEmail(next, password, token),
+    );
+    if (answer === "done" || answer === "linkNotSent") {
+      emailSaved(next);
+      setUnsent(answer === "linkNotSent");
+      setTitle("Your email is changed");
+      setScreen("main");
+      return null;
+    }
+    if (answer === "alreadyConfirmed") {
+      await checkAccount();
+      setScreen("main");
+    }
+    return answer;
+  }
+
+  async function submitPassword(
+    current: string,
+    next: string,
+  ): Promise<AccountFailure | null> {
+    const answer = await changePassword(current, next);
+    if (answer === "done") {
+      setTitle("Your password is changed");
+      setScreen("main");
+    }
+    return failureOf(answer);
+  }
+
+  if (screen === "email") {
+    return (
+      <>
+        <DialogTitle>Change your email</DialogTitle>
+        <DialogDescription>
+          We’ll send a new link to confirm it. Once it’s confirmed, you can’t
+          change it.
+        </DialogDescription>
+        <AccountForm
+          labels={{ email: "Email", currentPassword: "Your password" }}
+          email={email}
+          button="Change email"
+          busyButton="Changing…"
+          onSubmit={(fields) => correct(fields.email, fields.currentPassword)}
+        />
+        <LinkButton onClick={() => setScreen("main")}>Back</LinkButton>
+      </>
+    );
+  }
+  if (screen === "password") {
+    return (
+      <>
+        <DialogTitle>Change your password</DialogTitle>
+        <DialogDescription>
+          This signs you out in every other browser.
+        </DialogDescription>
+        <AccountForm
+          labels={{
+            currentPassword: "Current password",
+            newPassword: "New password",
+          }}
+          username={email}
+          button="Change password"
+          busyButton="Changing…"
+          onSubmit={(fields) =>
+            submitPassword(fields.currentPassword, fields.newPassword)
+          }
+        />
+        <LinkButton onClick={onForgot}>Forgot your password?</LinkButton>
+        <LinkButton onClick={() => setScreen("main")}>Back</LinkButton>
+      </>
+    );
+  }
+  return (
+    <>
+      <DialogTitle>{title}</DialogTitle>
+      <DialogDescription>
+        You’re signed in as{" "}
+        <strong className="text-text wrap-anywhere">{email}</strong>. Sign in
+        with it in any browser to play with the same credits.
+      </DialogDescription>
+      {!isConfirmed && (
+        <Unconfirmed
+          isUnsent={isUnsent}
+          withToken={withToken}
+          onCorrect={() => setScreen("email")}
+        />
+      )}
+      {isSeated && (
+        <p className="text-text-muted text-sm">
+          Leave your seat before you sign out.
+        </p>
+      )}
+      <Failure
+        reason={
+          leaving === null || leaving === "sent" ? null : failureOf(leaving)
+        }
+      />
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="neutral" onClick={() => setScreen("password")}>
+          Change password
+        </Button>
+        <Button
+          variant="neutral"
+          disabled={isSeated || leaving === "sent"}
+          onClick={() => void leaveAccount()}
+        >
+          Sign out
+        </Button>
+      </div>
     </>
   );
 }
 
 export default function AccountScreens() {
-  const email = useAtomValue(accountAtom)?.email ?? null;
-  const [isNew, setNew] = useState(false);
-  return email === null ? (
-    <EmailSteps onAdded={() => setNew(true)} />
-  ) : (
-    <SignedIn email={email} isNew={isNew} />
+  const account = useAtomValue(accountAtom);
+  const [link, setLink] = useAtom(accountLinkAtom);
+  const [isSigningIn, setSigningIn] = useState(account === null);
+  const [isForgot, setForgot] = useState(false);
+  const [saved, setSaved] = useState<EmailAnswer | null>(null);
+  const { hostRef, withToken } = useTurnstile();
+  const email = account?.email ?? null;
+
+  function forgot() {
+    setLink(null);
+    setForgot(true);
+  }
+
+  function screen() {
+    if (link?.kind === "confirm") {
+      return <ConfirmEmail token={link.token} onDone={() => setLink(null)} />;
+    }
+    if (link?.kind === "reset") {
+      return <ResetPassword link={link} onForgot={forgot} />;
+    }
+    if (isForgot) {
+      return (
+        <ForgotPassword
+          email={email ?? ""}
+          withToken={withToken}
+          onBack={() => setForgot(false)}
+        />
+      );
+    }
+    if (account === null || email === null) {
+      return (
+        <GuestScreens
+          isSigningIn={isSigningIn}
+          withToken={withToken}
+          onSwitch={setSigningIn}
+          onSaved={setSaved}
+          onForgot={forgot}
+        />
+      );
+    }
+    return (
+      <SavedAccount
+        email={email}
+        isConfirmed={account.isEmailConfirmed}
+        saved={saved}
+        withToken={withToken}
+        onForgot={forgot}
+      />
+    );
+  }
+
+  return (
+    <>
+      {screen()}
+      {/* Out of the grid's flow, so it takes no gap. */}
+      <div ref={hostRef} className="absolute" />
+    </>
   );
 }

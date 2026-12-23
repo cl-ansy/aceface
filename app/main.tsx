@@ -7,7 +7,11 @@ import "@fontsource-variable/space-grotesk";
 import "@/styles/globals.css";
 
 import { createTableConnection } from "@/connection/createTableConnection";
-import { bindAccountChanges, followAccountAtom } from "@/state/accountAtoms";
+import {
+  bindAccountChanges,
+  bindAccountLinks,
+  followAccountAtom,
+} from "@/state/accountAtoms";
 import AtomStoreProvider from "@/state/AtomStoreProvider";
 import { bindTableConnection } from "@/state/blackjackAtoms";
 import { atomStore } from "@/state/store";
@@ -37,6 +41,7 @@ if (new URLSearchParams(window.location.search).has(REPLAY_PARAM)) {
   });
   bindTableConnection(atomStore, connection, timeline);
   bindAccountChanges(atomStore);
+  bindAccountLinks(atomStore, window);
 }
 bindMotionPreferences(timeline, window);
 

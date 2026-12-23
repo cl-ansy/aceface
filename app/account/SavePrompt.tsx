@@ -9,7 +9,7 @@ import {
   savePromptAtom,
 } from "@/state/accountAtoms";
 
-/** Suggests that a guest adds an email, since their credits are lost with this browser's cookie. */
+/** Suggests that a guest saves their account, since their credits are lost with this browser's cookie. */
 export function SavePrompt() {
   const isShown = useAtomValue(savePromptAtom);
   const setDialogOpen = useSetAtom(accountDialogAtom);
@@ -23,9 +23,11 @@ export function SavePrompt() {
       className="rounded-panel border-panel bg-surface shadow-panel
         pointer-events-auto flex max-w-sm items-center gap-2 self-end p-2 pl-3"
     >
-      <p className="text-sm">Add your email so you don’t lose your credits.</p>
+      <p className="text-sm">
+        Save your account so you don’t lose your credits.
+      </p>
       <Button size="sm" onClick={() => setDialogOpen(true)}>
-        Add email
+        Save
       </Button>
       <Button
         variant="ghost"
