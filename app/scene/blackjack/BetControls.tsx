@@ -1,6 +1,6 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { LuChevronLeft, LuChevronRight, LuX } from "react-icons/lu";
-import type { Dispatch, SetStateAction, WheelEvent } from "react";
+import type { Dispatch, ReactNode, SetStateAction, WheelEvent } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
 import type { TableRules } from "@aceface/engine/blackjack";
@@ -22,7 +22,11 @@ import {
   chipButtonName,
   chipLabel,
 } from "@/scene/blackjack/chipFace";
-import { chipsBeyond } from "@/scene/blackjack/chipWindow";
+import {
+  allowedValues,
+  CHIP_WINDOW_SIZE,
+  chipsBeyond,
+} from "@/scene/blackjack/chipWindow";
 import type { ChipWindow } from "@/scene/blackjack/chipWindow";
 import { BET_KEY } from "@/scene/blackjack/shortcuts";
 import { wheelSteps } from "@/scene/blackjack/wheelSteps";
@@ -59,32 +63,25 @@ export function ChipArrow({
   chips,
   chipRow,
   onSlide,
-  className,
 }: {
   way: "smaller" | "larger";
   chips: BetChips;
   chipRow: ChipWindow;
   onSlide: (top: ChipDenomination) => void;
-  className?: string;
 }) {
-  const isPhone = useAtomValue(phoneViewportAtom);
   const top = chipRow[way];
   const count = chipsBeyond(chips, chipRow.values)[way];
   const name = way === "smaller" ? "Smaller chips" : "Larger chips";
   const Icon = way === "smaller" ? LuChevronLeft : LuChevronRight;
   return (
     <Button
-      variant={isPhone ? "neutral" : "ghost"}
+      variant="ghost"
       size="icon"
       aria-label={count === 0 ? name : `${name}, ${count} in the bet`}
       // aria-disabled rather than disabled at the end, so an arrow keeps
       // focus when a slide takes it there.
-      className={cn(
-        `relative h-11 w-9 shrink-0 aria-disabled:cursor-default
-        min-[23rem]:w-11 sm:h-12 sm:w-8 sm:rounded-full
-        sm:aria-disabled:hover:bg-transparent lg:h-14`,
-        className,
-      )}
+      className="relative h-12 w-8 shrink-0 rounded-full
+        aria-disabled:cursor-default aria-disabled:hover:bg-transparent lg:h-14"
       aria-disabled={top === null}
       onClick={() => top !== null && onSlide(top)}
     >
@@ -94,11 +91,81 @@ export function ChipArrow({
   );
 }
 
+/** How much of the next larger chip shows past the last whole one, to say the row scrolls. */
+const PEEK_PX = 22;
+/** How far past the edge a chip can run and still count as on show. */
+const EDGE_SLACK_PX = 4;
+
 /**
- * Five chips that build the bet, each counting how many of it are in, and the
- * bet, which fills the rest of the row. The arrows that slide the chips and
- * the button that clears them stand in the row too, except on a phone, where
- * they're above the bar.
+ * A phone's chips: every value the table takes, in a row that swipes. It
+ * keeps its place in the same window the arrows slide, so it's still there
+ * next round.
+ */
+function ChipScroller({
+  rules,
+  chipRow,
+  onSlide,
+  children,
+}: {
+  rules: TableRules;
+  chipRow: ChipWindow;
+  onSlide: (top: ChipDenomination) => void;
+  /** A button for each of the table's values, smallest first. */
+  children: ReactNode;
+}) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const { top } = chipRow;
+
+  function shownTop(row: HTMLDivElement): ChipDenomination | null {
+    const values = allowedValues(rules).toReversed();
+    const edge = row.getBoundingClientRect().right + EDGE_SLACK_PX;
+    const last = [...row.children].findLastIndex(
+      (chip) => chip.getBoundingClientRect().right <= edge,
+    );
+    const lowest = Math.min(CHIP_WINDOW_SIZE, values.length) - 1;
+    return values[Math.max(last, lowest)] ?? null;
+  }
+
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!row || top === null || shownTop(row) === top) {
+      return;
+    }
+    const chip = row.children[allowedValues(rules).toReversed().indexOf(top)];
+    if (chip) {
+      row.scrollLeft +=
+        chip.getBoundingClientRect().right -
+        row.getBoundingClientRect().right +
+        PEEK_PX;
+    }
+  });
+
+  return (
+    <div
+      ref={rowRef}
+      // Padded so the chips' badges aren't cut off, and so the fade at each
+      // end falls on nothing once the row is scrolled all the way.
+      className="-my-2 -ml-2 flex min-w-0 flex-1 [scrollbar-width:none]
+        items-center gap-1.5 overflow-x-auto overscroll-x-contain
+        mask-[linear-gradient(to_right,transparent,#000_0.75rem,#000_calc(100%-0.75rem),transparent)]
+        px-2 py-2"
+      onScroll={(event) => {
+        const shown = shownTop(event.currentTarget);
+        if (shown !== null && shown !== top) {
+          onSlide(shown);
+        }
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The chips that build the bet, each counting how many of it are in, and the
+ * bet, which fills the rest of the row. There are five, between the arrows
+ * that slide them and beside the button that clears them, or on a phone a row
+ * that swipes, with Clear above the bar.
  */
 export function BetControls({
   rules,
@@ -148,59 +215,63 @@ export function BetControls({
     }
   }
 
+  function chipButton(credits: ChipDenomination) {
+    const count = chipCount(chips, credits);
+    return (
+      <Button
+        key={credits}
+        variant="neutral"
+        size="icon"
+        aria-label={chipButtonName(credits, count)}
+        title="Scroll or right-click to take one off"
+        className={`${CHIP_BUTTON} aria-disabled:cursor-default
+          aria-disabled:opacity-50`}
+        style={{
+          backgroundColor: CHIP_FACES[credits].fill,
+          color: CHIP_FACES[credits].text,
+        }}
+        // Not disabled at the limit, which would block the wheel and
+        // right-click that take chips off.
+        aria-disabled={!canAddChip(chips, credits, rules, balanceCents)}
+        onClick={() => stepChip(credits, 1)}
+        onWheel={(event) => wheelChip(credits, event)}
+        onPointerLeave={() => {
+          wheelCarry.current = 0;
+        }}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          stepChip(credits, -1);
+        }}
+      >
+        {chipLabel(credits)}
+        <CountBadge count={count} />
+      </Button>
+    );
+  }
+
   return (
     <div className="flex items-center gap-2">
-      <div className="flex shrink-0 items-center gap-1.5 lg:gap-2">
-        {!isPhone && (
+      {isPhone ? (
+        <ChipScroller rules={rules} chipRow={chipRow} onSlide={onSlide}>
+          {allowedValues(rules).toReversed().map(chipButton)}
+        </ChipScroller>
+      ) : (
+        <div className="flex shrink-0 items-center gap-1.5 lg:gap-2">
           <ChipArrow
             way="smaller"
             chips={chips}
             chipRow={chipRow}
             onSlide={onSlide}
           />
-        )}
-        {chipRow.values.map((credits) => {
-          const count = chipCount(chips, credits);
-          return (
-            <Button
-              key={credits}
-              variant="neutral"
-              size="icon"
-              aria-label={chipButtonName(credits, count)}
-              title="Scroll or right-click to take one off"
-              className={`${CHIP_BUTTON} aria-disabled:cursor-default
-              aria-disabled:opacity-50`}
-              style={{
-                backgroundColor: CHIP_FACES[credits].fill,
-                color: CHIP_FACES[credits].text,
-              }}
-              // Not disabled at the limit, which would block the wheel and
-              // right-click that take chips off.
-              aria-disabled={!canAddChip(chips, credits, rules, balanceCents)}
-              onClick={() => stepChip(credits, 1)}
-              onWheel={(event) => wheelChip(credits, event)}
-              onPointerLeave={() => {
-                wheelCarry.current = 0;
-              }}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                stepChip(credits, -1);
-              }}
-            >
-              {chipLabel(credits)}
-              <CountBadge count={count} />
-            </Button>
-          );
-        })}
-        {!isPhone && (
+          {chipRow.values.map(chipButton)}
           <ChipArrow
             way="larger"
             chips={chips}
             chipRow={chipRow}
             onSlide={onSlide}
           />
-        )}
-      </div>
+        </div>
+      )}
       {!isPhone && (
         <Button
           variant="neutral"
@@ -214,8 +285,9 @@ export function BetControls({
         </Button>
       )}
       <Button
-        className="h-12 min-w-0 flex-1 px-1 py-0 text-sm leading-5
-          whitespace-normal min-[23rem]:text-base sm:h-14 sm:px-4"
+        className="h-12 min-w-0 px-1 py-0 text-sm leading-5 whitespace-normal
+          max-sm:w-[30%] max-sm:shrink-0 min-[23rem]:text-base
+          max-sm:min-[23rem]:w-[36%] sm:h-14 sm:flex-1 sm:px-4"
         aria-keyshortcuts={BET_KEY}
         disabled={bet === null}
         onClick={() =>

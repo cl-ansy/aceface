@@ -1,7 +1,5 @@
-import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { LuLogOut, LuX } from "react-icons/lu";
 
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
@@ -15,64 +13,6 @@ import {
   rejectionAtom,
   sendIntentAtom,
 } from "@/state/blackjackAtoms";
-import { phoneViewportAtom } from "@/state/phoneViewport";
-
-/** How long a phone's Clear waits before it acts as Leave, so a double tap doesn't leave. */
-export const CLEAR_GUARD_MS = 600;
-
-/**
- * The end of a phone's strip: Clear while the bet you're placing has chips,
- * and Leave once it has none. One button, so it keeps its focus as it turns
- * from one to the other.
- */
-export function ClearOrLeave({
-  onClear,
-  canLeave,
-}: {
-  /** Null with no chips to clear. */
-  onClear: (() => void) | null;
-  /** Whether Leave is offered. */
-  canLeave: boolean;
-}) {
-  const sendIntent = useSetAtom(sendIntentAtom);
-  const canSend = useAtomValue(canSendAtom);
-  const [isGuarded, setGuarded] = useState(false);
-  useEffect(() => {
-    if (!isGuarded) {
-      return;
-    }
-    const timer = setTimeout(() => setGuarded(false), CLEAR_GUARD_MS);
-    return () => clearTimeout(timer);
-  }, [isGuarded]);
-  if (onClear === null && !canLeave) {
-    return null;
-  }
-  function press() {
-    if (onClear !== null) {
-      setGuarded(true);
-      onClear();
-    } else if (!isGuarded) {
-      sendIntent({ type: "leave" });
-      focusBar();
-    }
-  }
-  return (
-    <Button
-      variant="neutral"
-      size="icon"
-      aria-label={onClear === null ? "Leave" : "Clear"}
-      className="size-11 shrink-0"
-      disabled={onClear === null && !canSend}
-      onClick={press}
-    >
-      {onClear === null ? (
-        <LuLogOut aria-hidden className="size-5" />
-      ) : (
-        <LuX aria-hidden className="size-5" />
-      )}
-    </Button>
-  );
-}
 
 function LeaveLink() {
   const sendIntent = useSetAtom(sendIntentAtom);
@@ -119,11 +59,11 @@ export function SeatStrip({
   isYourMove: boolean;
   canSitOut: boolean;
   canLeave: boolean;
+  /** Clears the bet you're building, on a phone. Null with none to clear. */
   onClear: (() => void) | null;
   /** The bar's lesser controls, on a phone. */
   children: ReactNode;
 }) {
-  const isPhone = useAtomValue(phoneViewportAtom);
   const canSend = useAtomValue(canSendAtom);
   const rejection = useAtomValue(rejectionAtom);
   const sendIntent = useSetAtom(sendIntentAtom);
@@ -166,13 +106,22 @@ export function SeatStrip({
           <span key={rejection.id}>{rejectionText(rejection)}</span>
         )}
       </div>
-      <div className="pointer-events-auto ml-auto flex items-center gap-1.5">
+      <div className="pointer-events-auto ml-auto flex items-center gap-4">
         {children}
-        {isPhone ? (
-          <ClearOrLeave onClear={onClear} canLeave={canLeave} />
-        ) : (
-          canLeave && <LeaveLink />
+        {onClear !== null && (
+          <Button
+            variant="link"
+            size="inline"
+            className="text-on-table shrink-0"
+            onClick={() => {
+              onClear();
+              focusBar();
+            }}
+          >
+            Clear
+          </Button>
         )}
+        {canLeave && <LeaveLink />}
       </div>
     </div>
   );

@@ -12,7 +12,7 @@ export const CHIP_WINDOW_SIZE = 5;
 type Limits = Pick<TableRules, "minBetCents" | "maxBetCents">;
 
 /** The values a bet at this table can use, largest first: none under its minimum or over its maximum. */
-function allowedValues(rules: Limits): ReadonlyArray<ChipDenomination> {
+export function allowedValues(rules: Limits): ReadonlyArray<ChipDenomination> {
   return CHIP_DENOMINATIONS.filter((credits) => {
     const cents = credits * CENTS_PER_CREDIT;
     return (

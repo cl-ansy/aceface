@@ -8,8 +8,9 @@ import type { Hand, SeatNumber, TableView } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
 import type { ConnectionStatus } from "@/connection/TableConnection";
+import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import { BottomBar } from "@/scene/blackjack/BottomBar";
-import { ClearOrLeave } from "@/scene/blackjack/SeatStrip";
+import { chipLabel } from "@/scene/blackjack/chipFace";
 import {
   connectionStatusAtom,
   displayedViewAtom,
@@ -213,18 +214,14 @@ function buttonNames(markup: string): ReadonlyArray<string> {
 }
 
 describe("BottomBar on a phone", () => {
-  it("puts the arrows and Leave ahead of the chips and Bet", () => {
+  it("puts Leave above every chip the table takes", () => {
     const markup = bar(phoneStore(viewFor(seatedTable([SEAT]), [SEAT])));
 
     expect(buttonNames(markup)).toEqual([
-      "Smaller chips",
-      "Larger chips",
       "Leave",
-      "Add 25",
-      "Add 50",
-      "Add 100",
-      "Add 500",
-      "Add 1K",
+      ...CHIP_DENOMINATIONS.toReversed().map(
+        (credits) => `Add ${chipLabel(credits)}`,
+      ),
       "Bet",
     ]);
   });
@@ -246,29 +243,6 @@ describe("BottomBar on a phone", () => {
     store.set(phoneViewportAtom, true);
 
     expect(buttonNames(bar(store))).toEqual(["Hit", "Stand", "Double"]);
-  });
-});
-
-/** What a phone's one button for both is called, if it's there. */
-function clearOrLeaveNames(onClear: (() => void) | null, canLeave: boolean) {
-  return buttonNames(
-    renderToStaticMarkup(
-      <ClearOrLeave onClear={onClear} canLeave={canLeave} />,
-    ),
-  );
-}
-
-describe("ClearOrLeave", () => {
-  it("is Clear while the bet has chips", () => {
-    expect(clearOrLeaveNames(() => undefined, true)).toEqual(["Clear"]);
-  });
-
-  it("is Leave with none", () => {
-    expect(clearOrLeaveNames(null, true)).toEqual(["Leave"]);
-  });
-
-  it("goes away with a bet out", () => {
-    expect(clearOrLeaveNames(null, false)).toEqual([]);
   });
 });
 

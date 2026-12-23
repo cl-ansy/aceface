@@ -21,7 +21,7 @@ import { BankruptcyDialog } from "@/scene/blackjack/BankruptcyDialog";
 import { BAR_ID } from "@/scene/blackjack/barFocus";
 import { betToPlace, fitChips, keptChips } from "@/scene/blackjack/betChips";
 import type { BetChips } from "@/scene/blackjack/betChips";
-import { BetControls, ChipArrow } from "@/scene/blackjack/BetControls";
+import { BetControls } from "@/scene/blackjack/BetControls";
 import { heldChipWindow } from "@/scene/blackjack/chipWindow";
 import type { HeldWindow } from "@/scene/blackjack/chipWindow";
 import { LostSeatNotice } from "@/scene/blackjack/LostSeatNotice";
@@ -273,24 +273,10 @@ export function BottomBar() {
         isYourMove={isYourMove}
         canSitOut={stopped === null && offered.includes("sitOut")}
         canLeave={stopped === null && offered.includes("leave")}
-        onClear={buildsBet && chips.length > 0 ? () => setChips([]) : null}
+        onClear={
+          isPhone && buildsBet && chips.length > 0 ? () => setChips([]) : null
+        }
       >
-        {isPhone && buildsBet && (
-          <>
-            <ChipArrow
-              way="smaller"
-              chips={chips}
-              chipRow={chipRow}
-              onSlide={slide}
-            />
-            <ChipArrow
-              way="larger"
-              chips={chips}
-              chipRow={chipRow}
-              onSlide={slide}
-            />
-          </>
-        )}
         {isPhone && stopped === null && offer === null && (
           <LesserActions offered={offered} disabled={!canSend} />
         )}

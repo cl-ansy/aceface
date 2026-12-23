@@ -115,11 +115,9 @@ function SlotButton({
 function PlayButton({
   action,
   disabled,
-  className,
 }: {
   action: PlayAction;
   disabled: boolean;
-  className?: string;
 }) {
   const sendIntent = useSetAtom(sendIntentAtom);
   const hint = useAtomValue(hintAtom);
@@ -133,7 +131,6 @@ function PlayButton({
         "game-night:border-b-3",
         LESSER_ACTIONS.has(action) && LESSER_STYLE,
         ACTION_STYLES[action],
-        className,
       )}
       keyClassName={KEY_STYLES[action]}
       onClick={() => sendIntent({ type: action })}
@@ -162,6 +159,11 @@ export function ActionButtons({
   );
 }
 
+const LINK_UNDERLINES: Readonly<Partial<Record<PlayAction, string>>> = {
+  split: "decoration-action-split",
+  surrender: "decoration-action-surrender",
+};
+
 /** Split and Surrender above a phone's bar, only while they're offered. */
 export function LesserActions({
   offered,
@@ -170,16 +172,31 @@ export function LesserActions({
   offered: ReadonlyArray<LegalAction>;
   disabled: boolean;
 }) {
+  const sendIntent = useSetAtom(sendIntentAtom);
+  const hint = useAtomValue(hintAtom);
   return actionSlots(offered)
     .filter(({ action, enabled }) => enabled && LESSER_ACTIONS.has(action))
-    .map(({ action }) => (
-      <PlayButton
-        key={action}
-        action={action}
-        disabled={disabled}
-        className="h-11 shrink-0"
-      />
-    ));
+    .map(({ action }) => {
+      const isBest = hint?.type === action;
+      return (
+        <Button
+          key={action}
+          variant="link"
+          size="inline"
+          className={cn(
+            "text-on-table shrink-0 text-base decoration-3",
+            LINK_UNDERLINES[action],
+            isBest && "ring-hint px-2 ring-3",
+          )}
+          aria-keyshortcuts={PLAY_ACTION_KEYS[action]}
+          disabled={disabled}
+          onClick={() => sendIntent({ type: action })}
+        >
+          {PLAY_ACTION_LABELS[action]}
+          {isBest && <span className="sr-only">(best play)</span>}
+        </Button>
+      );
+    });
 }
 
 /** Take or decline insurance or even money, in PAIR_GRID's places. */
