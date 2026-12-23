@@ -539,6 +539,21 @@ export const isHandInTheWayAtom = atom(
   (get) => get(stoppedStatusAtom) === null && get(hasBetOutAtom),
 );
 
+/**
+ * How long your money has to come back once your seat is left. It covers the
+ * scene catching up too: your leave can start a full table's round that the
+ * dealer's blackjack ends, and all of that lands before your wallet shows.
+ */
+export const SWITCH_TIMEOUT_MS = 20_000;
+
+/** Whether a switch waits only for your money. A hand you left takes as long as its round. */
+const isAwaitingMoneyAtom = atom(
+  (get) =>
+    get(tableSwitchAtom)?.status === "leaving" &&
+    get(sentMessageAtom) === null &&
+    get(leftSeatAtom) === null,
+);
+
 /** Whether you can go to another table now. */
 export const canSwitchTableAtom = atom((get) => {
   if (get(stoppedStatusAtom) !== null) {
@@ -601,6 +616,13 @@ export function bindTableConnection(
       (current) => current && { ...current, status: "failed" },
     );
   };
+  let switchTimer: ReturnType<typeof setTimeout> | undefined;
+  const stopTimingSwitch = store.sub(isAwaitingMoneyAtom, () => {
+    clearTimeout(switchTimer);
+    if (store.get(isAwaitingMoneyAtom)) {
+      switchTimer = setTimeout(failSwitch, SWITCH_TIMEOUT_MS);
+    }
+  });
   const showWalletOnceCaughtUp = () => {
     const wallet = store.get(latestWalletAtom);
     const displayedSeq = store.get(displayedViewAtom)?.seq ?? 0;
@@ -920,6 +942,8 @@ export function bindTableConnection(
     unsubscribeWallet();
     unsubscribeStatus();
     stopWaiting();
+    stopTimingSwitch();
+    clearTimeout(switchTimer);
     clearTimeout(answerTimer);
     clearTimeout(openingTimer);
     stopCounting();

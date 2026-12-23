@@ -149,10 +149,10 @@ describe("Join with a code", () => {
     expect(JOIN.exec(screen("join"))?.[1]).toContain('disabled=""');
   });
 
-  it("says when you couldn't leave this table", () => {
+  it("says when you couldn't switch tables", () => {
     store.set(tableSwitchAtom, { table: CODE, status: "failed" });
 
-    expect(screen("join")).toContain("couldn’t leave this table");
+    expect(screen("join")).toContain("couldn’t switch tables");
   });
 
   it("says you're leaving while your credits come back", () => {

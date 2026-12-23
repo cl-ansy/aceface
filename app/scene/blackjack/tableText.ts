@@ -4,7 +4,7 @@ import type { JoinFailure, TableDialog } from "@/state/tableAtoms";
 
 export const NEW_TABLE = "New table";
 export const HAND_IN_THE_WAY = "Finish your hand first.";
-export const SWITCH_FAILED = "You couldn’t leave this table. Try again.";
+export const SWITCH_FAILED = "You couldn’t switch tables. Try again.";
 
 const NO_ANSWER = "No answer. Check your connection and try again.";
 const FAILED = "Something went wrong. Refresh the page and try again.";
