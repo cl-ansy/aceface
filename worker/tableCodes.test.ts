@@ -196,7 +196,7 @@ test("a code that's taken is picked again", async () => {
   vi.spyOn(crypto, "getRandomValues").mockImplementation((array) => {
     if (ArrayBuffer.isView(array)) {
       // The same six characters twice, then another six.
-      new DataView(array.buffer).setUint8(0, draws < 12 ? 0 : 1);
+      new DataView(array.buffer).setUint32(0, draws < 12 ? 0 : 1, true);
       draws += 1;
     }
     return array;
