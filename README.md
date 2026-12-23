@@ -121,6 +121,8 @@ The build settings live in the Cloudflare dashboard (Workers & Pages, `aceface`,
 - Deploy command: `pnpm db:migrate:production && pnpm exec cf deploy`
 - Preview command: `pnpm db:migrate:preview && pnpm exec cf previews deploy`
 
+The preview command is under Previews Base. A preview copies those settings when it's created, so a change there doesn't reach the previews that already exist. Change it in each one's own settings too.
+
 The defaults are Wrangler's, so all three commands need setting. The migrations apply only what's new in `migrations/`, to the database whose id is in `cloudflare.resources.ts`, and one that fails stops the deploy. Each `cf` command builds the project itself, so the build command only runs checks, and a failing `verify` stops the deploy. Builds reads the Node version from `.nvmrc` and pnpm from `packageManager`.
 
 CI (`.github/workflows/ci.yml`) runs `pnpm run verify` and `pnpm run build` on every PR and push to `main`. Branch protection on `main` requires it to pass.
