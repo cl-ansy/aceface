@@ -54,11 +54,6 @@ import {
   CARD_THICKNESS,
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
-import {
-  PEEKER_DEPTH,
-  PEEKER_HEIGHT,
-  PEEKER_WIDTH,
-} from "@/scene/common/meshes/peeker";
 
 /**
  * A reducer table that turns seated actions into the messages a connection
@@ -513,11 +508,14 @@ export function clearanceBetween(a: DrawnCard, b: DrawnCard): number {
   return Math.max(clearanceOver(a, b), clearanceOver(b, a));
 }
 
-/** Fine enough across a card that no corner of the peeker fits between two points. */
+/** Fine enough across a card that no corner of what it passes fits between two points. */
 const FINE_GRID = Array.from({ length: 33 }, (_, step) => step / 16 - 1);
 
-/** Points all over a card's top and underside, as bowed as its pose bows it. */
-function cardPoints({ pose, jitter }: DrawnCard): ReadonlyArray<Vector3> {
+/** Points all over a card's top and underside, as bowed as its pose bows it. For tests. */
+export function cardPoints({
+  pose,
+  jitter,
+}: DrawnCard): ReadonlyArray<Vector3> {
   const matrix = poseMatrix(pose, jitter);
   const bow = cardBow(pose);
   return FINE_GRID.flatMap((across) =>
@@ -531,23 +529,6 @@ function cardPoints({ pose, jitter }: DrawnCard): ReadonlyArray<Vector3> {
         ).applyMatrix4(matrix);
       }),
     ),
-  );
-}
-
-/**
- * How far a card's lowest point over the peeker stands over the
- * plate's top: below zero where it could pass into it, Infinity where it's
- * nowhere over it. For tests.
- */
-export function clearanceOverPeeker(card: DrawnCard): number {
-  const { x, z } = TABLE.peeker;
-  return cardPoints(card).reduce(
-    (lowest, point) =>
-      Math.abs(point.x - x) <= PEEKER_WIDTH / 2 &&
-      Math.abs(point.z - z) <= PEEKER_DEPTH / 2
-        ? Math.min(lowest, point.y - TABLE.feltY - PEEKER_HEIGHT)
-        : lowest,
-    Infinity,
   );
 }
 

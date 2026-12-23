@@ -71,8 +71,10 @@ import {
 } from "@/scene/blackjack/timeline/tracks";
 import {
   CHIP_MS,
-  COLLECT_MS,
+  COLLECT_LIFT_MS,
+  COLLECT_SETTLE_MS,
   COLLECT_STAGGER_MS,
+  COLLECT_TURN_MS,
   DEAL_DRAW_MS,
   DEAL_MS,
   DEAL_PULL_MS,
@@ -91,7 +93,6 @@ import {
   CARD_THICKNESS,
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
-import { PEEKER_STOP } from "@/scene/common/meshes/peeker";
 
 /**
  * How far out of the shoe's mouth a dealt card has lain down: far enough to
@@ -146,6 +147,8 @@ const DEAL_PULL_LEVEL_MS =
  * rises a little more than that to clear the felt and the cards it lands on.
  */
 const FLIP_LIFT = CARD_WIDTH / 2 + 0.05;
+/** A collected card rises enough to turn over the peeker too, which many of them pass. */
+const COLLECT_LIFT = FLIP_LIFT + TABLE.peeker.height;
 /** The hole card rises further, since it turns over as it comes back over the upcard. */
 const REVEAL_LIFT = CARD_WIDTH / 2 + 0.12;
 /** The share of its turn over which the hole card comes back over its slot, before it's down on the upcard. */
@@ -155,8 +158,12 @@ const HOLE_PULL_X = 0.45;
 /** Turned sideways, an index corner of a card leads as it slides left. */
 const PEEK_YAW = Math.PI / 2;
 const UPCARD_X = TABLE.dealerRow.x - DEALER_FAN_X / 2;
-const PEEK_X = TABLE.peeker.x + PEEKER_STOP.x + CARD_LENGTH / 2;
-const PEEK_Z = TABLE.peeker.z + PEEKER_STOP.z + CARD_WIDTH / 2;
+/** How far short of the slot's left and back walls the cards stop. */
+const PEEK_GAP = { x: 0.025, z: 0.017 } as const;
+const PEEK_X =
+  TABLE.peeker.x + TABLE.peeker.slot.x + PEEK_GAP.x + CARD_LENGTH / 2;
+const PEEK_Z =
+  TABLE.peeker.z + TABLE.peeker.slot.z + PEEK_GAP.z + CARD_WIDTH / 2;
 /** Between the two cards squared up, on top of the gap each keeps from what it rests on. */
 const SQUARED_GAP = 0.002;
 /** The upcard's centre while it lies square on the hole card. */
@@ -341,6 +348,24 @@ function peekPath(from: Pose): ReadonlyArray<Segment> {
   ];
 }
 
+/** Rises, turns face down as it travels to over the discard, then drops onto it. */
+function collectPath(from: Pose): ReadonlyArray<Segment> {
+  const lifted = { ...from, y: from.y + COLLECT_LIFT };
+  return [
+    { to: lifted, durationMs: COLLECT_LIFT_MS, easing: easeOutCubic },
+    {
+      to: { ...DISCARD_POSE, y: lifted.y },
+      durationMs: COLLECT_TURN_MS,
+      easing: easeInOutCubic,
+    },
+    {
+      to: DISCARD_POSE,
+      durationMs: COLLECT_SETTLE_MS,
+      easing: easeInOutCubic,
+    },
+  ];
+}
+
 function slidePath(target: Pose, durationMs: number): Path {
   return () => [{ to: target, durationMs, easing: easeInOutCubic }];
 }
@@ -496,19 +521,22 @@ function cardLeaveMove(
     kind: "leave",
     piece: "card",
     delayMs: isShoe ? 0 : order * COLLECT_STAGGER_MS,
-    path: isShoe ? stayPut : slidePath(DISCARD_POSE, COLLECT_MS),
+    path: isShoe ? stayPut : collectPath,
     layer: target.layer,
     layerChange: null,
   };
 }
 
-/** The cards `next` no longer has, going to the discard one after another. */
+/**
+ * The cards `next` no longer has, going to the discard one after another, the
+ * last dealt first, so none rises through a card lying on it.
+ */
 export function cardLeaveMoves(
   current: ReadonlyMap<PieceKey, PieceTarget>,
   next: ReadonlyMap<PieceKey, PieceTarget>,
 ): ReadonlyArray<Move> {
   const moves: Array<Move> = [];
-  for (const [key, target] of current) {
+  for (const [key, target] of [...current].toReversed()) {
     if (!next.has(key) && !isChipKey(key)) {
       moves.push(cardLeaveMove(key, target, moves.length));
     }

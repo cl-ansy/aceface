@@ -11,6 +11,7 @@ import {
   CHIP_SHADOW_MESH,
   FLOAT_CHIP_MESH,
   PEEKER_MESH,
+  PEEKER_SHADOW_MESH,
   STOOL_MESH,
   TABLE_MESHES,
   TABLE_MODEL_PATH,
@@ -52,8 +53,10 @@ export function useTableModel(): {
   card: Object3D;
   /** The plane a resting card's shadow is drawn on. */
   cardShadow: Mesh;
-  /** The peeker's node, and its frame and lens under it. */
+  /** The peeker's node, and its housing and window under it. */
   peeker: { readonly node: Object3D; readonly meshes: ReadonlyArray<Mesh> };
+  /** The plane the peeker's shadow is drawn on. */
+  peekerShadow: Mesh;
 } {
   const gl = useThree((state) => state.gl);
   const { nodes } = useLoader(GLTFLoader, TABLE_MODEL_PATH, (loader) => {
@@ -72,6 +75,7 @@ export function useTableModel(): {
     node: peekerNode,
     meshes: peekerNode.children.filter(isMesh),
   };
+  const peekerShadow = meshNode(nodes, PEEKER_SHADOW_MESH);
   return {
     table,
     stool,
@@ -81,5 +85,6 @@ export function useTableModel(): {
     card,
     cardShadow,
     peeker,
+    peekerShadow,
   };
 }

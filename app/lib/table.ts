@@ -22,6 +22,15 @@ export type RackRun = {
   readonly chips: number;
 };
 
+/** The dealer's peeker, about its middle on the felt. */
+export type PeekerMeasures = TablePoint & {
+  readonly width: number;
+  readonly depth: number;
+  readonly height: number;
+  /** The left and back walls of the slot under its hood, from its middle. The slot is open to the right and to the players. */
+  readonly slot: TablePoint;
+};
+
 /** Everything the scene lays out by that's measured off a table model. */
 export type TableMeasures = {
   readonly feltY: number;
@@ -48,10 +57,10 @@ export type TableMeasures = {
   /** The dealer's first two cards centre on this point, in front of the chip rack. */
   readonly dealerRow: TablePoint;
   /**
-   * The middle of the peeker, on the bare felt past the far corner of the
-   * dealer's up card, the side their hand doesn't fan toward.
+   * On the bare felt past the far corner of the dealer's up card, the side
+   * their hand doesn't fan toward, a sliver of felt off the chip rack's rim.
    */
-  readonly peeker: TablePoint;
+  readonly peeker: PeekerMeasures;
   /**
    * Where the shoe's mouth stands: at the dealer's left, out past the rack's
    * front corner toward the end of the insurance line, where dealing guides
@@ -118,7 +127,14 @@ export const TABLE: TableMeasures = {
     playerEndFloorY: 9.06,
   },
   dealerRow: { x: 0, z: -1.09 },
-  peeker: { x: -1.155, z: -1.6 },
+  peeker: {
+    x: -1.155,
+    z: -1.5975,
+    width: 0.95,
+    depth: 0.345,
+    height: 0.062,
+    slot: { x: 0.01, z: -0.0645 },
+  },
   shoeMouth: { x: 4.6, z: -2.3 },
   discardSpot: { x: -6.2, z: -5 },
   insuranceLocalZ: -1.25,

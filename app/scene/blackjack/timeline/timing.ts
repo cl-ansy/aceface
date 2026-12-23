@@ -17,8 +17,14 @@ export const DEAL_MS =
 export const DEAL_STAGGER_MS = DEAL_DRAW_MS + DEAL_PULL_MS + DEAL_RISE_MS;
 /** Any card moving between slots. */
 export const SLIDE_MS = 300;
+/** A card rising to turn over on its way to the discard. */
+export const COLLECT_LIFT_MS = 120;
+/** A collected card turning face down as it travels, until it's over the discard. */
+export const COLLECT_TURN_MS = 280;
+/** A collected card dropping onto the discard. */
+export const COLLECT_SETTLE_MS = 100;
 /** A card's trip to the discard. */
-export const COLLECT_MS = 500;
+export const COLLECT_MS = COLLECT_LIFT_MS + COLLECT_TURN_MS + COLLECT_SETTLE_MS;
 /** Between two cards leaving for the discard. */
 export const COLLECT_STAGGER_MS = 40;
 /** How long a finished round stays on the table once its results have landed. */

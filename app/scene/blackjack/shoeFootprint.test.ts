@@ -41,7 +41,6 @@ import {
   CARD_THICKNESS,
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
-import { PEEKER_DEPTH, PEEKER_WIDTH } from "@/scene/common/meshes/peeker";
 
 const SIX_DECKS = 312;
 const [firstTrough = 0, secondTrough = 0] = TABLE.chipRack.troughXs;
@@ -372,8 +371,8 @@ describe("a shuffle's piles", () => {
     const peeker = outline(
       SIGNS.flatMap((x) =>
         SIGNS.map((z) => ({
-          x: TABLE.peeker.x + (x * PEEKER_WIDTH) / 2,
-          z: TABLE.peeker.z + (z * PEEKER_DEPTH) / 2,
+          x: TABLE.peeker.x + (x * TABLE.peeker.width) / 2,
+          z: TABLE.peeker.z + (z * TABLE.peeker.depth) / 2,
         })),
       ),
     );

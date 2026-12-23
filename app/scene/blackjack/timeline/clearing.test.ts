@@ -11,7 +11,10 @@ import {
   sitAnchorKey,
 } from "@/scene/blackjack/layout";
 import type { CardKey } from "@/scene/blackjack/layout";
-import { messageTable } from "@/scene/blackjack/timeline/testing";
+import {
+  clearanceOverFelt,
+  messageTable,
+} from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import type { InstanceFrame } from "@/scene/blackjack/timeline/timeline";
 import {
@@ -127,6 +130,17 @@ function cleared(seats?: ReadonlyArray<SeatNumber>) {
   return played;
 }
 
+/** Every pose a finished round's cards take from their slots to the discard. */
+function clearedFrames() {
+  const played = roundOver();
+  const before = played.frames.length;
+  played.run(RESULTS_HOLD_MS + CLEARED_MS);
+  return played.frames
+    .slice(before)
+    .flat()
+    .filter(({ piece, visible }) => piece === "card" && visible);
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
 });
@@ -163,6 +177,12 @@ describe("a finished round", () => {
       .flat()
       .findLast(({ piece, visible }) => piece === "card" && visible)?.pose.x;
     expect(lastX).toBeCloseTo(DISCARD_POSE.x, 1);
+  });
+
+  it("keeps its cards out of the felt on their way there", () => {
+    expect(
+      Math.min(...clearedFrames().map(({ pose }) => clearanceOverFelt(pose))),
+    ).toBeGreaterThan(0);
   });
 
   it("renders nothing while it waits", () => {

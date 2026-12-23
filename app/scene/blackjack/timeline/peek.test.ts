@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Hand } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
+import { peekerModel } from "@/scene/blackjack/peekerTesting";
 import type { Jitter } from "@/scene/blackjack/pose";
 import {
   clearanceBetween,
@@ -10,6 +11,7 @@ import {
   EXTREME_JITTERS,
   messageTable,
 } from "@/scene/blackjack/timeline/testing";
+import type { DrawnCard } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import type { InstanceFrame } from "@/scene/blackjack/timeline/timeline";
 import { BACK_LAYER } from "@/scene/common/meshes/cards";
@@ -18,9 +20,12 @@ const SEAT = 3;
 // Seat 3 is dealt 10-9 against a king up, with a 7 or an ace in the hole.
 const NO_BLACKJACK_SHOE: Hand = ["ST", "HK", "D9", "C7"];
 const BLACKJACK_SHOE: Hand = ["ST", "HK", "D9", "SA"];
+const ACE_UP_SHOE: Hand = ["ST", "HA", "D9", "C7"];
 const STEP_MS = 10;
 /** Less than this between two frames, a card has all but stopped. */
 const STOPPED = 1e-3;
+
+const peeker = await peekerModel();
 
 type DealerFrame = {
   readonly hole: InstanceFrame;
@@ -39,7 +44,7 @@ function seqOf(message: TableMessage, type: DealerEvent): number {
   return event.seq;
 }
 
-/** The dealer's cards through one event of a deal, from the event before's landing to its own. */
+/** The dealer's cards through one event of a deal, from the event before's landing to its own. With an ace up, the insurance offer is declined. */
 function dealerFrames(
   shoe: Hand,
   type: DealerEvent,
@@ -47,9 +52,13 @@ function dealerFrames(
   const table = messageTable([SEAT], shoe);
   const timeline = createTimeline({ onWake: () => undefined });
   timeline.receive(table.snapshot(), 0);
-  const deal = table.bet();
-  const seq = seqOf(deal, type);
-  timeline.receive(deal, 0);
+  let last = table.bet();
+  timeline.receive(last, 0);
+  if (last.view.phase === "insurance") {
+    last = table.act({ type: "insurance", take: false });
+    timeline.receive(last, 0);
+  }
+  const seq = seqOf(last, type);
   const frames: Array<DealerFrame> = [];
   for (let now = 0; timeline.displayedSeq() < seq; now += STEP_MS) {
     timeline.advance(now);
@@ -81,6 +90,29 @@ function closest(frames: ReadonlyArray<DealerFrame>): number {
         ),
       );
     }),
+  );
+}
+
+/** Both cards as each frame draws them, jittered as far as any card can be. */
+function jittered(
+  frames: ReadonlyArray<DealerFrame>,
+): ReadonlyArray<DrawnCard> {
+  const resting = frames[0]?.hole.jitter.yaw ?? 0;
+  return frames.flatMap(({ hole, upcard }) =>
+    [hole, upcard].flatMap(({ pose }) =>
+      EXTREME_JITTERS.map((jitter) => ({
+        pose,
+        jitter: scaled(jitter, hole.jitter.yaw / resting),
+      })),
+    ),
+  );
+}
+
+/** The nearest either card comes to the peeker. */
+function nearestToPeeker(frames: ReadonlyArray<DealerFrame>): number {
+  return jittered(frames).reduce(
+    (nearest, card) => Math.min(nearest, peeker.clearance(card)),
+    Infinity,
   );
 }
 
@@ -154,6 +186,24 @@ describe("the dealer's peek", () => {
     expect(closest(frames)).toBeGreaterThan(0);
   });
 
+  it("takes the cards into the peeker, so the check below holds them", () => {
+    expect(nearestToPeeker(frames)).toBeLessThan(Infinity);
+  });
+
+  it.each([
+    ["a ten", NO_BLACKJACK_SHOE],
+    ["a ten and a blackjack", BLACKJACK_SHOE],
+    ["an ace", ACE_UP_SHOE],
+  ])("never touches the peeker with %s", (_, shoe) => {
+    expect(nearestToPeeker(dealerFrames(shoe, "dealerPeeked"))).toBeGreaterThan(
+      0,
+    );
+  });
+
+  it("never takes a card over the peeker's window", () => {
+    expect(jittered(frames).some(peeker.coversWindow)).toBe(false);
+  });
+
   it("moves nothing in instant mode", () => {
     const table = messageTable([SEAT], NO_BLACKJACK_SHOE);
     const timeline = createTimeline({ onWake: () => undefined });
@@ -172,6 +222,10 @@ describe("the dealer's peek", () => {
 
 describe("the hole card's reveal", () => {
   const frames = dealerFrames(BLACKJACK_SHOE, "holeCardRevealed");
+
+  it("never touches the peeker", () => {
+    expect(nearestToPeeker(frames)).toBeGreaterThan(0);
+  });
 
   it("keeps both cards out of the felt", () => {
     expect(lowestOverFelt(frames)).toBeGreaterThan(0);
