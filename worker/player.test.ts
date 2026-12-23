@@ -115,6 +115,8 @@ test.each([
   ["POST", "/api/wallet/markers"],
   ["POST", "/api/wallet/repayments"],
   ["POST", "/api/wallet/bankruptcies"],
+  ["GET", "/api/tables"],
+  ["POST", "/api/tables"],
 ])("%s %s needs a session", async (method, path) => {
   const response = await exports.default.fetch(`${ORIGIN}${path}`, {
     method,
