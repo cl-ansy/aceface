@@ -20,16 +20,18 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
 
 async function routeApi(request: Request, env: Env): Promise<Response> {
   const { origin, pathname } = new URL(request.url);
+  // The session cookie is SameSite=Lax; this holds if a browser sends it anyway.
+  // Better Auth checks only a request with a cookie, and an answer to one
+  // without can still clear it.
+  if (request.method !== "GET" && request.headers.get("origin") !== origin) {
+    return new Response(null, { status: FORBIDDEN });
+  }
   if (pathname.startsWith("/api/auth/")) {
     return createAuth(env, origin).handler(request);
   }
   const route = PLAYER_ROUTES.get(`${request.method} ${pathname}`);
   if (route === undefined) {
     return new Response(null, { status: NOT_FOUND });
-  }
-  // The session cookie is SameSite=Lax; this holds if a browser sends it anyway.
-  if (request.method !== "GET" && request.headers.get("origin") !== origin) {
-    return new Response(null, { status: FORBIDDEN });
   }
   const { headers, response: session } = await createAuth(
     env,
