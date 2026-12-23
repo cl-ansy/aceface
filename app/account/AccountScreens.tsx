@@ -21,7 +21,10 @@ import {
   signInAtom,
   signOutAtom,
 } from "@/state/accountAtoms";
-import { youAtom } from "@/state/blackjackAtoms";
+import { debtCentsAtom, youAtom } from "@/state/blackjackAtoms";
+
+const CLEARS_DEBT_INTRO =
+  "Add your email to keep your credits and clear your debt. We’ll send you a link to choose a password.";
 
 type WithToken = ReturnType<typeof useTurnstile>["withToken"];
 
@@ -101,6 +104,7 @@ function AskForLink({
   const [sentLink, setSentLink] = useAtom(sentLinkAtom);
   const checkAccount = useSetAtom(checkAccountAtom);
   const [resend, setResend] = useState<AccountAnswer | "sending" | null>(null);
+  const hasDebt = Boolean(useAtomValue(debtCentsAtom));
   const { title, intro } = ASK_TEXT[purpose];
 
   async function send(to: string): Promise<AccountAnswer> {
@@ -118,7 +122,9 @@ function AskForLink({
     return (
       <>
         <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>{intro}</DialogDescription>
+        <DialogDescription>
+          {purpose === "save" && hasDebt ? CLEARS_DEBT_INTRO : intro}
+        </DialogDescription>
         <AccountForm
           labels={{ email: "Email" }}
           email={email}
@@ -229,6 +235,7 @@ function SetPassword({
   const isSeated = useAtomValue(youAtom) !== null;
   const setPassword = useSetAtom(setPasswordAtom);
   const checkAccount = useSetAtom(checkAccountAtom);
+  const hasDebt = Boolean(useAtomValue(debtCentsAtom));
   const isMine = account?.id === link.playerId;
   const isOtherGuest = account?.email === null && !isMine;
 
@@ -253,9 +260,12 @@ function SetPassword({
     if (link.purpose === "reset") {
       return "This signs you out everywhere else.";
     }
-    return isMine
-      ? "This saves your account and your credits."
-      : "This saves your guest account and signs you out in the other browser.";
+    if (!isMine) {
+      return "This saves your guest account and signs you out in the other browser.";
+    }
+    return hasDebt
+      ? "This saves your account and clears your debt."
+      : "This saves your account and your credits.";
   }
 
   return (

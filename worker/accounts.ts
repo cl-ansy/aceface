@@ -13,6 +13,7 @@ import { z } from "zod";
 import { sendEmail } from "./email.ts";
 import type { EmailContent } from "./email.ts";
 import { reserveEmail } from "./emailLimits.ts";
+import { savedGrants } from "./money.ts";
 import { forgetGuesses, reserveGuess } from "./passwordGuesses.ts";
 import { tellTables } from "./tellTables.ts";
 
@@ -367,8 +368,8 @@ async function findLink(
 }
 
 /**
- * Does what a link is for, in one batch. A guest becomes a saved player, and
- * either way the account gets the password, and loses every session but the one
+ * Does what a link is for, in one batch. A guest becomes a saved player, with
+ * no debt and a low balance topped up, and either way the account gets the password, and loses every session but the one
  * given, its other links and the guesses at its old password. The account row
  * goes first and the rest need it, so nothing changes when the link is used or
  * its guest has been saved. False then.
@@ -429,6 +430,7 @@ async function finishLink(
       db
         .prepare(`DELETE FROM "verification" WHERE "value" = ?2 AND ${isDone}`)
         .bind(accountId, JSON.stringify(link)),
+      ...(purpose === "save" ? savedGrants(db, userId, accountId) : []),
     ]),
   );
   return inserted?.meta.changes === 1;

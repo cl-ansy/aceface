@@ -4,7 +4,7 @@ import type { Store } from "jotai";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { viewFor } from "@aceface/engine/blackjack";
+import { MARKER_CENTS, viewFor } from "@aceface/engine/blackjack";
 import { seatedTable } from "@aceface/engine/blackjack/testing";
 
 import AccountScreens from "@/account/AccountScreens";
@@ -15,7 +15,7 @@ import {
   accountLinkAtom,
   sentLinkAtom,
 } from "@/state/accountAtoms";
-import { tableViewAtom } from "@/state/blackjackAtoms";
+import { tableViewAtom, walletAtom } from "@/state/blackjackAtoms";
 
 const SEAT = 3;
 const EMAIL = "ada@example.com";
@@ -48,15 +48,18 @@ function opened({
   link = null,
   isSeated = false,
   isLinkSent = false,
+  debtCents = 0,
 }: {
   account?: typeof GUEST | typeof SAVED | null;
   link?: AccountLink | null;
   isSeated?: boolean;
   isLinkSent?: boolean;
+  debtCents?: number;
 }): string {
   const store = createStore();
   store.set(accountAtom, account);
   store.set(accountLinkAtom, link);
+  store.set(walletAtom, { balanceCents: 0, debtCents, isBankruptToday: false });
   if (isLinkSent) {
     store.set(sentLinkAtom, { purpose: "save", email: EMAIL });
   }
@@ -80,6 +83,16 @@ describe("a guest's account", () => {
     expect(opened({ account: GUEST, isSeated: true })).toContain(
       "Save your account",
     );
+  });
+
+  it("says that saving it clears a debt", () => {
+    expect(opened({ account: GUEST, debtCents: MARKER_CENTS })).toContain(
+      "clear your debt",
+    );
+  });
+
+  it("doesn't mention a debt there isn't", () => {
+    expect(opened({ account: GUEST })).not.toContain("debt");
   });
 
   it("asks only for an email", () => {
@@ -196,6 +209,26 @@ describe("a link to save an account", () => {
     const screen = opened({ account: GUEST, link: SAVE_LINK, isSeated: true });
 
     expect(fields(screen)).toEqual(["email username", "password new-password"]);
+  });
+
+  it("says it clears the guest's debt", () => {
+    const screen = opened({
+      account: GUEST,
+      link: SAVE_LINK,
+      debtCents: MARKER_CENTS,
+    });
+
+    expect(screen).toContain("clears your debt");
+  });
+
+  it("doesn't speak of another guest's debt", () => {
+    const screen = opened({
+      account: { ...GUEST, id: "guest-2" },
+      link: SAVE_LINK,
+      debtCents: MARKER_CENTS,
+    });
+
+    expect(screen).not.toContain("debt");
   });
 
   it("has no warning for the guest it saves", () => {
