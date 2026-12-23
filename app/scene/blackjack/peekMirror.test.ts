@@ -5,13 +5,17 @@ import type { Hand, PublicView } from "@aceface/engine/blackjack";
 
 import { TABLE } from "@/lib/table";
 import { cardLayout } from "@/scene/blackjack/layout";
+import type { PieceKey, PieceTarget } from "@/scene/blackjack/layout";
 import type { Pose } from "@/scene/blackjack/pose";
+import { cardLeaveMoves } from "@/scene/blackjack/timeline/choreography";
 import {
+  clearanceOverFelt,
   clearanceOverPeekMirror,
   EXTREME_JITTERS,
   messageTable,
 } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
+import { samplePose, trackDuration } from "@/scene/blackjack/timeline/tracks";
 import { CARD_LENGTH, CARD_WIDTH } from "@/scene/common/meshes/cards";
 import {
   PEEK_MIRROR_DEPTH,
@@ -76,6 +80,23 @@ function sevenSeatDeal(): {
   return { view, poses };
 }
 
+/** Every pose the view's cards take on their way to the discard. */
+function collectedPoses(view: PublicView): ReadonlyArray<Pose> {
+  const resting: ReadonlyMap<PieceKey, PieceTarget> = cardLayout(view);
+  return cardLeaveMoves(resting, new Map()).flatMap((move) => {
+    const from = "key" in move ? resting.get(move.key)?.pose : undefined;
+    if (from === undefined || ("key" in move && move.key === "shoe")) {
+      return [];
+    }
+    const segments = move.path(from);
+    const track = { start: 0, from, segments, layerChange: null };
+    return Array.from(
+      { length: trackDuration(track) / STEP_MS + 1 },
+      (_, step) => samplePose(track, step * STEP_MS),
+    );
+  });
+}
+
 function withDealerHand(view: PublicView, dealer: Hand): PublicView {
   if (view.round === null) {
     throw new Error("No round is being played");
@@ -108,5 +129,29 @@ describe("the peek mirror", () => {
 
   it("is never touched by a card of a seven-seat deal", () => {
     expect(lowestDealt).toBeGreaterThan(0);
+  });
+
+  it("is never touched by a card on its way to the discard", () => {
+    expect(lowestOverMirror(collectedPoses(longestHand))).toBeGreaterThan(0);
+  });
+});
+
+describe("a card on its way to the discard", () => {
+  it("never passes through the felt as it turns over", () => {
+    const lowest = Math.min(
+      ...collectedPoses(sevenSeatDeal().view).map(clearanceOverFelt),
+    );
+
+    expect(lowest).toBeGreaterThanOrEqual(0);
+  });
+
+  it("leaves before the cards it lies on", () => {
+    const hand = cardLeaveMoves(cardLayout(sevenSeatDeal().view), new Map())
+      .flatMap((move) => ("key" in move ? [move] : []))
+      .filter(({ key }) => key.startsWith("hand:0:"))
+      .toSorted((a, b) => a.delayMs - b.delayMs)
+      .map(({ key }) => key);
+
+    expect(hand).toEqual(["hand:0:1", "hand:0:0"]);
   });
 });

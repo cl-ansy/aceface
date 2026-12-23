@@ -331,7 +331,7 @@ describe("createTimeline", () => {
     timeline.receive(table.bet(), 0);
     timeline.receive(table.act({ type: "hit" }), 0);
     timeline.advance(LATER_MS);
-    const slot = timeline.frameFor("hand:0:0")?.slot ?? -1;
+    const slot = timeline.frameFor("hand:0:2")?.slot ?? -1;
 
     timeline.receive(table.bet(), LATER_MS);
     const frames = playTo(
@@ -348,7 +348,7 @@ describe("createTimeline", () => {
     timeline.receive(table.bet(), 0);
     timeline.receive(table.act({ type: "hit" }), 0);
     timeline.advance(LATER_MS);
-    const slot = timeline.frameFor("hand:0:0")?.slot ?? -1;
+    const slot = timeline.frameFor("hand:0:2")?.slot ?? -1;
 
     timeline.receive(table.bet(), LATER_MS);
     const frames = playTo(
