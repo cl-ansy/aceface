@@ -7,14 +7,16 @@ import { SHOE_FLOOR_RISE, SHOE_POSE } from "@/scene/blackjack/layout";
 import { NO_JITTER } from "@/scene/blackjack/pose";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
 import {
+  blockMatrix,
   CUT_CARD_REVEAL,
   cutCardMatrix,
+  shoeBlock,
   shoeCounts,
-  shoeStackMatrix,
 } from "@/scene/blackjack/shoeStackBody";
 import { CARD_THICKNESS, CARD_WIDTH } from "@/scene/common/meshes/cards";
 
 const CARDS_BEHIND = 311;
+const SIX_DECKS = CARDS_BEHIND + 1;
 const FRONT_CARD = poseMatrix(SHOE_POSE, NO_JITTER);
 /** Up the card is its -x, so its lower edge is at +x. */
 const LOWER_EDGE_X = CARD_WIDTH / 2;
@@ -24,7 +26,7 @@ function frontCardPoint(x: number, y: number): Vector3 {
 }
 
 function blockPoint(x: number, y: number): Vector3 {
-  return new Vector3(x, y, 0).applyMatrix4(shoeStackMatrix(CARDS_BEHIND));
+  return new Vector3(x, y, 0).applyMatrix4(blockMatrix(shoeBlock(SIX_DECKS)));
 }
 
 /** How many cards deep a point lies behind the front card's centre, along its face. */
@@ -36,7 +38,7 @@ function cardsDeep(point: Vector3): number {
 /** Well under a card, so a count one card off fails. */
 const CARD_PRECISION = 6;
 
-describe("shoeStackMatrix", () => {
+describe("blockMatrix", () => {
   it("starts the stack at the front card's face", () => {
     expect(cardsDeep(blockPoint(0, 0))).toBeCloseTo(0.5, CARD_PRECISION);
   });
@@ -58,7 +60,6 @@ describe("shoeStackMatrix", () => {
   });
 });
 
-const SIX_DECKS = CARDS_BEHIND + 1;
 const CARDS_IN_FRONT_OF_CUT = 234;
 
 function shoeWith({
@@ -78,7 +79,11 @@ function shoeWith({
 
 function cutCardCentre(): Vector3 {
   return new Vector3().setFromMatrixPosition(
-    cutCardMatrix(CARDS_IN_FRONT_OF_CUT),
+    cutCardMatrix({
+      block: shoeBlock(SIX_DECKS),
+      cardsInFront: CARDS_IN_FRONT_OF_CUT,
+      reveal: CUT_CARD_REVEAL,
+    }),
   );
 }
 

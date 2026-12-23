@@ -10,42 +10,66 @@ import {
   SHOE_POSE,
 } from "@/scene/blackjack/layout";
 import { NO_JITTER } from "@/scene/blackjack/pose";
+import type { Pose } from "@/scene/blackjack/pose";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
 import { CARD_THICKNESS, CARD_WIDTH } from "@/scene/common/meshes/cards";
 
-const FRONT_CARD = poseMatrix(SHOE_POSE, NO_JITTER);
 /**
  * Each card sits a card deeper than the one in front and, along the card,
  * this much further toward its top per unit of depth, so the cards' lower
  * edges climb the shoe's floor. Up the card is the card's -x.
  */
-const FLOOR_SHIFT = Math.tan(SHOE_LEAN + SHOE_FLOOR_RISE);
-// prettier-ignore
-const FLOOR_SHEAR = new Matrix4().set(
-  1, -FLOOR_SHIFT, 0, 0,
-  0, 1, 0, 0,
-  0, 0, 1, 0,
-  0, 0, 0, 1,
-);
+export const SHOE_FLOOR_SHIFT = Math.tan(SHOE_LEAN + SHOE_FLOOR_RISE);
+
+/** Cards face to face behind a front one, standing in the shoe or lying in a pile. */
+export type CardBlock = {
+  readonly front: Pose;
+  /** The front card among them. */
+  readonly cards: number;
+  /** SHOE_FLOOR_SHIFT in the shoe, 0 for a square pile. */
+  readonly floorShift: number;
+};
+
+/** Where a cut card stands in a block. */
+export type CutCardSeat = {
+  readonly block: CardBlock;
+  /** The front card among them. */
+  readonly cardsInFront: number;
+  /** How far it sticks out past the cards' top edges. */
+  readonly reveal: number;
+};
+
+const shear = new Matrix4();
 const behindFrontCard = new Matrix4().makeTranslation(0, CARD_THICKNESS / 2, 0);
 const depth = new Matrix4();
 const cutCardSeat = new Matrix4();
 /** How far the cut card sticks up out of the stack, past the cards' top edges. */
 export const CUT_CARD_REVEAL = 0.25 * CARD_WIDTH;
 
-/**
- * Stretches the stack mesh's unit block over the cards behind the shoe's
- * front one, from the front card's face back, along the shoe's floor.
- */
-export function shoeStackMatrix(
-  cardsBehind: number,
+function blockFrame({ front, floorShift }: CardBlock, target: Matrix4) {
+  // prettier-ignore
+  shear.set(
+    1, -floorShift, 0, 0,
+    0, 1, 0, 0,
+    0, 0, 1, 0,
+    0, 0, 0, 1,
+  );
+  return poseMatrix(front, NO_JITTER, target).multiply(shear);
+}
+
+/** Stretches a stack mesh's unit block over the cards behind a block's front one, from the front card's face back. */
+export function blockMatrix(
+  block: CardBlock,
   target: Matrix4 = new Matrix4(),
 ): Matrix4 {
-  return target
-    .copy(FRONT_CARD)
-    .multiply(FLOOR_SHEAR)
+  return blockFrame(block, target)
     .multiply(behindFrontCard)
-    .multiply(depth.makeScale(1, cardsBehind * CARD_THICKNESS, 1));
+    .multiply(depth.makeScale(1, (block.cards - 1) * CARD_THICKNESS, 1));
+}
+
+/** The cards standing in the shoe. */
+export function shoeBlock(cards: number): CardBlock {
+  return { front: SHOE_POSE, cards, floorShift: SHOE_FLOOR_SHIFT };
 }
 
 /**
@@ -88,17 +112,32 @@ export function shoeCounts(view: ShoeView | null): ShoeCounts {
   };
 }
 
-/**
- * The cut card behind `cardsInFront` cards, the front one among them,
- * sticking up out of the stack. Up the card is its -x.
- */
+/** Every block of cards on the table and the cut card, for the stack's meshes. */
+export type ShoeBody = {
+  readonly blocks: ReadonlyArray<CardBlock | null>;
+  readonly cutCard: CutCardSeat | null;
+};
+
+/** The shoe as it stands between shuffles. */
+export function standingShoe(view: ShoeView | null): ShoeBody {
+  const { behindFront, inFrontOfCut } = shoeCounts(view);
+  const block = shoeBlock(behindFront + 1);
+  return {
+    blocks: [block],
+    cutCard:
+      inFrontOfCut === null
+        ? null
+        : { block, cardsInFront: inFrontOfCut, reveal: CUT_CARD_REVEAL },
+  };
+}
+
+/** The cut card behind the cards in front of it, sticking out of the block. Up the card is its -x. */
 export function cutCardMatrix(
-  cardsInFront: number,
+  { block, cardsInFront, reveal }: CutCardSeat,
   target: Matrix4 = new Matrix4(),
 ): Matrix4 {
   const seam = cardsInFront * CARD_THICKNESS - CARD_THICKNESS / 2;
-  return target
-    .copy(FRONT_CARD)
-    .multiply(FLOOR_SHEAR)
-    .multiply(cutCardSeat.makeTranslation(-CUT_CARD_REVEAL, seam, 0));
+  return blockFrame(block, target).multiply(
+    cutCardSeat.makeTranslation(-reveal, seam, 0),
+  );
 }

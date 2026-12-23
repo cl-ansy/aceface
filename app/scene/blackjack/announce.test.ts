@@ -144,6 +144,14 @@ describe("announce", () => {
     ).toBe(true);
   });
 
+  it("speaks a new shoe", () => {
+    const { view } = messageTable([SEAT], []).snapshot();
+
+    expect(
+      announce({ type: "shoeShuffled", seq: 1, cardCount: 312 }, view, SEAT),
+    ).toBe("New shoe.");
+  });
+
   it("says nothing about another seat's card", () => {
     const theirs = landed(
       TEN_SIX_SHOE,

@@ -9,6 +9,7 @@ import type {
 } from "@aceface/engine/blackjack";
 import {
   SEAT_NUMBERS,
+  applyIntent,
   redactEvent,
   viewFor,
   applyClientEvent,
@@ -39,7 +40,8 @@ import type { Track } from "@/scene/blackjack/timeline/tracks";
 
 /**
  * A reducer table that turns seated actions into the messages a connection
- * sends, viewed from the first seat. For tests.
+ * sends, viewed from the first seat. It leaves the cards of a shuffle in the
+ * order it gets them. For tests.
  */
 export function messageTable(
   seats: ReadonlyArray<SeatNumber>,
@@ -53,7 +55,15 @@ export function messageTable(
       return { kind: "snapshot", view: viewFor(state, viewer) };
     },
     act(action: PlayerAction, seat: SeatNumber = seats[0] ?? 1): TableMessage {
-      const step = applied(state, { ...action, seat });
+      const step = applyIntent(
+        state,
+        { ...action, seat },
+        state.round?.opensAt ?? 0,
+        (cards) => cards,
+      );
+      if (step.kind === "rejected") {
+        throw new Error(`${action.type} refused: ${step.reason}`);
+      }
       state = step.state;
       return {
         kind: "update",
