@@ -10,7 +10,7 @@ import {
   disposeShoeStack,
 } from "@/scene/common/meshes/shoeStack";
 
-/** The cards behind the shoe's front one. It renders once; TablePlayer sizes it. */
+/** The cards behind the shoe's front one, and a shuffle's piles. It renders once; TablePlayer sizes it. */
 export default function ShoeStack({ ref }: { ref: Ref<ShoeStackParts> }) {
   const anisotropy = useThree((state) =>
     state.gl.capabilities.getMaxAnisotropy(),
@@ -30,7 +30,9 @@ export default function ShoeStack({ ref }: { ref: Ref<ShoeStackParts> }) {
 
   return (
     <>
-      <primitive object={stack.mesh} dispose={null} />
+      {stack.blocks.map(({ mesh }) => (
+        <primitive key={mesh.uuid} object={mesh} dispose={null} />
+      ))}
       <primitive object={stack.cutCard} dispose={null} />
     </>
   );
