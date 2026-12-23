@@ -1,14 +1,15 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { LuChevronLeft, LuChevronRight, LuX } from "react-icons/lu";
-import type { Dispatch, SetStateAction, WheelEvent } from "react";
-import { useSetAtom } from "jotai";
+import type { Dispatch, ReactNode, SetStateAction, WheelEvent } from "react";
+import { useAtomValue, useSetAtom } from "jotai";
 
 import type { TableRules } from "@aceface/engine/blackjack";
 
 import type { ChipDenomination } from "@/lib/chips";
 import { Button } from "@/components/ui/Button";
 import { formatAmount } from "@/lib/currency";
-import { KeyHint } from "@/scene/blackjack/actions/ActionButtons";
+import { cn } from "@/lib/utils";
+import { FLUSH_BUTTON, KeyHint } from "@/scene/blackjack/actions/ActionButtons";
 import {
   canAddChip,
   chipCount,
@@ -21,69 +22,156 @@ import {
   chipButtonName,
   chipLabel,
 } from "@/scene/blackjack/chipFace";
-import { chipsOutside } from "@/scene/blackjack/chipWindow";
+import {
+  allowedValues,
+  CHIP_WINDOW_SIZE,
+  chipsBeyond,
+} from "@/scene/blackjack/chipWindow";
 import type { ChipWindow } from "@/scene/blackjack/chipWindow";
 import { BET_KEY } from "@/scene/blackjack/shortcuts";
 import { wheelSteps } from "@/scene/blackjack/wheelSteps";
 import { sendIntentAtom } from "@/state/blackjackAtoms";
+import { phoneViewportAtom } from "@/state/phoneViewport";
 
-// Below sm the chips share the row's width, up to 44 px each, so the row
-// fits a 320 px screen. From sm to lg they're 48 px, so the row and Bet
-// fit the actions' 560 px, and from lg 56 px.
+// Sized so the chips and Bet fit one row: on a 320 px screen, in the 560 px
+// the bar has from sm, and in its 720 px from lg.
 const CHIP_BUTTON =
-  "relative aspect-square h-auto max-w-11 min-w-0 flex-1 rounded-full text-sm pointer-coarse:min-h-0 sm:size-12 sm:max-w-none sm:flex-none sm:text-base lg:size-14";
-// aria-disabled rather than disabled at the end, so an arrow keeps focus
-// when a slide takes it there.
-const SLIDE_BUTTON =
-  "h-11 w-7 shrink-0 rounded-full aria-disabled:cursor-default aria-disabled:opacity-30 aria-disabled:hover:bg-transparent sm:h-12 sm:w-8 lg:h-14";
+  "relative size-10 shrink-0 rounded-full text-sm pointer-coarse:min-h-0 min-[23rem]:size-11 sm:size-12 sm:text-base lg:size-14";
+// Keeps the chips off the safe area, level with the label of a flush Bet.
+const CHIPS_FOOT =
+  "pb-[calc(var(--bar-foot)-0.5rem)] sm:pb-[calc(var(--bar-foot)-0.625rem)]";
 const CLEAR_BUTTON = "size-12 shrink-0 rounded-full lg:size-14";
 
-/**
- * The bet's chips the five on show don't hold, largest first, in one row
- * that clips rather than wraps, so it can't grow the panel. It fades out at
- * its end, so a clipped pill shows there's more.
- */
-export function OutsideChips({
-  chips,
-  shown,
-}: {
-  chips: BetChips;
-  shown: ReadonlyArray<ChipDenomination>;
-}) {
-  const outside = chipsOutside(chips, shown);
-  if (outside.length === 0) {
-    return null;
-  }
+/** How many chips are in the bet, on the corner of the button they're behind. */
+function CountBadge({ count }: { count: number }) {
   return (
-    <ul
-      aria-label="Also in the bet"
-      className="flex min-w-0 gap-1 self-center overflow-hidden
-        mask-[linear-gradient(to_left,transparent,black_0.75rem)] pr-3"
-    >
-      {outside.map(({ credits, count }) => (
-        <li
-          key={credits}
-          className="flex h-6 min-w-6 shrink-0 items-center justify-center
-            rounded-full px-2 text-xs font-semibold whitespace-nowrap"
-          style={{
-            backgroundColor: CHIP_FACES[credits].fill,
-            color: CHIP_FACES[credits].text,
-          }}
-        >
-          <span className="sr-only">{`${count} of ${credits}`}</span>
-          <span aria-hidden>
-            {count > 1 ? `${count}×${chipLabel(credits)}` : chipLabel(credits)}
-          </span>
-        </li>
-      ))}
-    </ul>
+    count > 0 && (
+      <span
+        aria-hidden
+        className="bg-text text-surface absolute -top-1.5 -right-1.5 flex size-6
+          items-center justify-center rounded-full text-xs"
+      >
+        {count}
+      </span>
+    )
   );
 }
 
 /**
- * Five chips that build the bet, each counting how many of it are in, with
- * an arrow at each end that slides them a value smaller or larger; a chip
- * that clears them; and the bet, which fills the rest of the row.
+ * Slides the five chips a value smaller or larger, and counts the bet's chips
+ * that way, which the five don't show.
+ */
+export function ChipArrow({
+  way,
+  chips,
+  chipRow,
+  onSlide,
+}: {
+  way: "smaller" | "larger";
+  chips: BetChips;
+  chipRow: ChipWindow;
+  onSlide: (top: ChipDenomination) => void;
+}) {
+  const top = chipRow[way];
+  const count = chipsBeyond(chips, chipRow.values)[way];
+  const name = way === "smaller" ? "Smaller chips" : "Larger chips";
+  const Icon = way === "smaller" ? LuChevronLeft : LuChevronRight;
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={count === 0 ? name : `${name}, ${count} in the bet`}
+      // aria-disabled rather than disabled at the end, so an arrow keeps
+      // focus when a slide takes it there.
+      className="relative h-12 w-8 shrink-0 rounded-full
+        aria-disabled:cursor-default aria-disabled:hover:bg-transparent lg:h-14"
+      aria-disabled={top === null}
+      onClick={() => top !== null && onSlide(top)}
+    >
+      <Icon className={cn("size-6", top === null && "opacity-30")} />
+      <CountBadge count={count} />
+    </Button>
+  );
+}
+
+/** How much of the next larger chip shows past the last whole one, to say the row scrolls. */
+const PEEK_PX = 22;
+/** How far past the edge a chip can run and still count as on show. */
+const EDGE_SLACK_PX = 4;
+
+/**
+ * A phone's chips: every value the table takes, in a row that swipes. It
+ * keeps its place in the same window the arrows slide, so it's still there
+ * next round.
+ */
+function ChipScroller({
+  rules,
+  chipRow,
+  onSlide,
+  children,
+}: {
+  rules: TableRules;
+  chipRow: ChipWindow;
+  onSlide: (top: ChipDenomination) => void;
+  /** A button for each of the table's values, smallest first. */
+  children: ReactNode;
+}) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const { top } = chipRow;
+
+  function shownTop(row: HTMLDivElement): ChipDenomination | null {
+    const values = allowedValues(rules).toReversed();
+    const edge = row.getBoundingClientRect().right + EDGE_SLACK_PX;
+    const last = [...row.children].findLastIndex(
+      (chip) => chip.getBoundingClientRect().right <= edge,
+    );
+    const lowest = Math.min(CHIP_WINDOW_SIZE, values.length) - 1;
+    return values[Math.max(last, lowest)] ?? null;
+  }
+
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!row || top === null || shownTop(row) === top) {
+      return;
+    }
+    const chip = row.children[allowedValues(rules).toReversed().indexOf(top)];
+    if (chip) {
+      row.scrollLeft +=
+        chip.getBoundingClientRect().right -
+        row.getBoundingClientRect().right +
+        PEEK_PX;
+    }
+  });
+
+  return (
+    <div
+      ref={rowRef}
+      // Padded so the chips' badges aren't cut off, and so the fade at each
+      // end falls on nothing once the row is scrolled all the way.
+      className={cn(
+        `flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1.5
+        overflow-x-auto overscroll-x-contain
+        mask-[linear-gradient(to_right,transparent,#000_0.75rem,#000_calc(100%-0.75rem),transparent)]
+        px-2`,
+        CHIPS_FOOT,
+      )}
+      onScroll={(event) => {
+        const shown = shownTop(event.currentTarget);
+        if (shown !== null && shown !== top) {
+          onSlide(shown);
+        }
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The chips that build the bet, each counting how many of it are in, and the
+ * bet, which fills the rest of the row. There are five, between the arrows
+ * that slide them and beside the button that clears them, or on a phone a row
+ * that swipes, with Clear above the bar.
  */
 export function BetControls({
   rules,
@@ -107,6 +195,7 @@ export function BetControls({
   /** Slides the five chips to a new top value. */
   onSlide: (top: ChipDenomination) => void;
 }) {
+  const isPhone = useAtomValue(phoneViewportAtom);
   const sendIntent = useSetAtom(sendIntentAtom);
   const amount = chipsCents(chips);
   const wheelCarry = useRef(0);
@@ -132,102 +221,100 @@ export function BetControls({
     }
   }
 
+  function chipButton(credits: ChipDenomination) {
+    const count = chipCount(chips, credits);
+    return (
+      <Button
+        key={credits}
+        variant="neutral"
+        size="icon"
+        aria-label={chipButtonName(credits, count)}
+        title="Scroll or right-click to take one off"
+        className={`${CHIP_BUTTON} aria-disabled:cursor-default
+          aria-disabled:opacity-50`}
+        style={{
+          backgroundColor: CHIP_FACES[credits].fill,
+          color: CHIP_FACES[credits].text,
+        }}
+        // Not disabled at the limit, which would block the wheel and
+        // right-click that take chips off.
+        aria-disabled={!canAddChip(chips, credits, rules, balanceCents)}
+        onClick={() => stepChip(credits, 1)}
+        onWheel={(event) => wheelChip(credits, event)}
+        onPointerLeave={() => {
+          wheelCarry.current = 0;
+        }}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          stepChip(credits, -1);
+        }}
+      >
+        {chipLabel(credits)}
+        <CountBadge count={count} />
+      </Button>
+    );
+  }
+
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-      <div className="flex items-center justify-center gap-1.5 lg:gap-2">
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Smaller chips"
-          className={SLIDE_BUTTON}
-          aria-disabled={chipRow.smaller === null}
-          onClick={() => chipRow.smaller !== null && onSlide(chipRow.smaller)}
+    <div className="flex">
+      {isPhone ? (
+        <ChipScroller rules={rules} chipRow={chipRow} onSlide={onSlide}>
+          {allowedValues(rules).toReversed().map(chipButton)}
+        </ChipScroller>
+      ) : (
+        <div
+          className={cn(
+            "flex shrink-0 items-center gap-1.5 px-3 lg:gap-2",
+            CHIPS_FOOT,
+          )}
         >
-          <LuChevronLeft className="size-6" />
-        </Button>
-        {chipRow.values.map((credits) => {
-          const count = chipCount(chips, credits);
-          return (
-            <Button
-              key={credits}
-              variant="neutral"
-              size="icon"
-              aria-label={chipButtonName(credits, count)}
-              title="Scroll or right-click to take one off"
-              className={`${CHIP_BUTTON} aria-disabled:cursor-default
-              aria-disabled:opacity-50`}
-              style={{
-                backgroundColor: CHIP_FACES[credits].fill,
-                color: CHIP_FACES[credits].text,
-              }}
-              // Not disabled at the limit, which would block the wheel and
-              // right-click that take chips off.
-              aria-disabled={!canAddChip(chips, credits, rules, balanceCents)}
-              onClick={() => stepChip(credits, 1)}
-              onWheel={(event) => wheelChip(credits, event)}
-              onPointerLeave={() => {
-                wheelCarry.current = 0;
-              }}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                stepChip(credits, -1);
-              }}
-            >
-              {chipLabel(credits)}
-              {count > 0 && (
-                <span
-                  aria-hidden
-                  className="bg-text text-surface absolute -top-1.5 -right-1.5
-                    flex size-6 items-center justify-center rounded-full
-                    text-xs"
-                >
-                  {count}
-                </span>
-              )}
-            </Button>
-          );
-        })}
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Larger chips"
-          className={SLIDE_BUTTON}
-          aria-disabled={chipRow.larger === null}
-          onClick={() => chipRow.larger !== null && onSlide(chipRow.larger)}
-        >
-          <LuChevronRight className="size-6" />
-        </Button>
-      </div>
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        <Button
-          variant="neutral"
-          size="icon"
-          aria-label="Clear"
-          className={CLEAR_BUTTON}
-          disabled={chips.length === 0}
-          onClick={() => onChips([])}
-        >
-          <LuX className="size-5" />
-        </Button>
-        <Button
-          className="h-12 min-w-0 flex-1 px-4 py-0 text-base leading-5
-            whitespace-normal sm:h-14"
-          aria-keyshortcuts={BET_KEY}
-          disabled={bet === null}
-          onClick={() =>
-            bet !== null && sendIntent({ type: "bet", amountCents: bet })
-          }
-        >
-          {/* Wraps the amount under "Bet" rather than cutting it off. */}
-          <span className="min-w-0 text-center">
-            {amount === 0 ? "Bet" : `Bet ${formatAmount(amount)}`}
-          </span>
-          <KeyHint
-            letter={BET_KEY}
-            className="game-night:bg-accent-text game-night:text-accent"
+          <ChipArrow
+            way="smaller"
+            chips={chips}
+            chipRow={chipRow}
+            onSlide={onSlide}
           />
-        </Button>
-      </div>
+          {chipRow.values.map(chipButton)}
+          <ChipArrow
+            way="larger"
+            chips={chips}
+            chipRow={chipRow}
+            onSlide={onSlide}
+          />
+          <Button
+            variant="neutral"
+            size="icon"
+            aria-label="Clear"
+            className={CLEAR_BUTTON}
+            disabled={chips.length === 0}
+            onClick={() => onChips([])}
+          >
+            <LuX className="size-5" />
+          </Button>
+        </div>
+      )}
+      <Button
+        className={cn(
+          FLUSH_BUTTON,
+          `min-w-0 text-sm leading-5 whitespace-normal max-sm:w-[30%]
+          max-sm:shrink-0 min-[23rem]:text-base max-sm:min-[23rem]:w-[36%]
+          sm:flex-1`,
+        )}
+        aria-keyshortcuts={BET_KEY}
+        disabled={bet === null}
+        onClick={() =>
+          bet !== null && sendIntent({ type: "bet", amountCents: bet })
+        }
+      >
+        {/* Wraps the amount under "Bet" rather than cutting it off. */}
+        <span className="min-w-0 text-center">
+          {amount === 0 ? "Bet" : `Bet ${formatAmount(amount)}`}
+        </span>
+        <KeyHint
+          letter={BET_KEY}
+          className="game-night:bg-accent-text game-night:text-accent"
+        />
+      </Button>
     </div>
   );
 }

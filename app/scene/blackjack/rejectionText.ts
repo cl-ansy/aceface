@@ -9,7 +9,7 @@ function isForBetting(sent: SentMessage | null): boolean {
   return type === "bet" || type === "withdrawBet" || type === "sitOut";
 }
 
-/** Why the table refused your action, short enough to sit beside the bar's title on a phone. */
+/** Why the table refused your action, short enough to take the bar's title's place on a phone, in two lines at most. */
 export function rejectionText({ reason, sent }: Rejection): string {
   switch (reason) {
     case "wrongPhase":

@@ -17,9 +17,9 @@ import {
 
 const SIZE = { width: 1000, height: 500 };
 const PHONE = { width: 390, height: 844 };
-// The bottom bar's band on a 390x844 phone: its top edge stands at about
-// y 668 both while betting and during play, measured in headless Firefox.
-const PHONE_BOTTOM_BAR_HEIGHT = 180;
+// The bottom bar's band on a 390x844 phone, up to the top of the title over
+// the bar, both while betting and during play, measured in Chrome.
+const PHONE_BOTTOM_BAR_HEIGHT = 120;
 
 function cameraAt(z: number): PerspectiveCamera {
   const camera = new PerspectiveCamera(50, SIZE.width / SIZE.height, 0.5, 100);

@@ -1,8 +1,10 @@
 /**
  * Tailwind's default `sm` breakpoint, which globals.css doesn't override.
- * From it up, the bottom bar's actions fit one row.
+ * From it up, all of the bottom bar's controls fit its one row.
  */
 export const SM_BREAKPOINT_REM = 40;
+
+export const PHONE_QUERY = `(width < ${SM_BREAKPOINT_REM}rem)`;
 
 /**
  * From this height up, a one-row bottom bar clears the top of your purse from

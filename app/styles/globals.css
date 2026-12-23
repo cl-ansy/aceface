@@ -128,13 +128,27 @@
   outline-offset: 2px;
 }
 
-/* The countdown on the bottom bar's top edge. */
+/*
+  Text with no panel behind it. It's light in both themes, since what's behind
+  it is the table, and outlined, since a bright chip or cup holder can be too.
+*/
+@utility text-on-table {
+  --color-focus: #ffffff;
+  color: #ffffff;
+  text-shadow:
+    0 0 2px #000000,
+    0 0 3px #000000,
+    0 1px 4px #000000,
+    0 0 10px rgb(0 0 0 / 0.8);
+}
+
+/* The countdown ring beside the bottom bar's title, whose length is 1. */
 @keyframes countdown-drain {
   from {
-    transform: scaleX(1);
+    stroke-dashoffset: 0;
   }
   to {
-    transform: scaleX(0);
+    stroke-dashoffset: 1;
   }
 }
 

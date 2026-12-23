@@ -205,33 +205,35 @@ export const sendIntentAtom = atom(null, (get, set, action: PlayerAction) => {
   get(connectionAtom)?.send(seat, action);
 });
 
-/**
- * Whether you have a hand on screen that hasn't settled. The table settles
- * every hand before the dealer's peek plays when they have blackjack, so the
- * latest view would give it away. A departed seat's hands belong to the
- * player who left it, not to you.
- */
-export const handInPlayAtom = atom((get) => {
-  const round = get(displayedViewAtom)?.round ?? null;
-  const seat = get(youAtom)?.seat;
+/** Whether a seat has a bet placed, or a hand in the round that hasn't settled. */
+function hasSeatBetOut(view: PublicView | null, seat: SeatNumber): boolean {
+  if (view === null) {
+    return false;
+  }
+  if ((view.seats[seat]?.betCents ?? null) !== null) {
+    return true;
+  }
+  const { round } = view;
+  // A departed seat's hands belong to the player who left it.
   return (
     round !== null &&
-    seat !== undefined &&
     !round.departedSeats.includes(seat) &&
     round.hands.some((hand) => hand.seat === seat && hand.settlement === null)
   );
-});
+}
 
-/** Whether you're being asked if you want to leave a hand in play. It closes once there's none. */
-export const leaveQuestionAtom = atom(false);
-
-/** Leaves your seat, or asks first while you have a hand in play. */
-export const leaveAtom = atom(null, (get, set) => {
-  if (get(handInPlayAtom)) {
-    set(leaveQuestionAtom, true);
-  } else {
-    set(sendIntentAtom, { type: "leave" });
-  }
+/**
+ * Whether you have a bet on the table, or still have one on screen. The table
+ * settles every hand before the dealer's peek plays when they have blackjack,
+ * so the latest view alone would give it away.
+ */
+export const hasBetOutAtom = atom((get) => {
+  const seat = get(youAtom)?.seat;
+  return (
+    seat !== undefined &&
+    (hasSeatBetOut(get(tableViewAtom), seat) ||
+      hasSeatBetOut(get(displayedViewAtom), seat))
+  );
 });
 
 /** Sits you down with your whole balance. */
@@ -529,14 +531,8 @@ export function bindTableConnection(
       store.set(isWalletHeldAtom, false);
     }
   };
-  const closeLeaveQuestionOnceOver = () => {
-    if (!store.get(handInPlayAtom)) {
-      store.set(leaveQuestionAtom, false);
-    }
-  };
   const stopDisplaying = timeline.subscribe((view, landed) => {
     store.set(displayedViewAtom, view);
-    closeLeaveQuestionOnceOver();
     if (view.lastRound !== null || view.round !== null) {
       lastRoundShown = view.lastRound;
     }
@@ -730,7 +726,6 @@ export function bindTableConnection(
     if (message.kind === "snapshot" || seatAfter === null) {
       mayHaveLeft = false;
     }
-    closeLeaveQuestionOnceOver();
     const displayedSeq = displayed?.seq ?? 0;
     const wasHandOut = seatHistory.seatStillOut() !== null;
     seatHistory.follow(viewBefore, message, displayedSeq);
@@ -816,7 +811,6 @@ export function bindTableConnection(
       clearRejection();
       mayHaveLeft ||= status === "openedElsewhere";
       store.set(stoppedStatusAtom, status);
-      store.set(leaveQuestionAtom, false);
       store.set(bankruptcyQuestionAtom, false);
     } else if (store.get(stoppedStatusAtom) === null) {
       // Counted from the first moment without a link, however many tries it
@@ -900,16 +894,21 @@ export const yourSeatAtom = atom((get) => {
 /**
  * What the table offers you now, once everything that's happened to you has
  * landed and the round is open. It's what the bar shows, so it stays put
- * while the table can't hear you.
+ * while the table can't hear you. The table lets you leave with a bet out, but
+ * the game doesn't offer it.
  */
 export const offeredActionsAtom = atom((get) => {
   const latest = get(tableViewAtom);
   if (latest === null) {
     return null;
   }
-  return get(caughtUpAtom) && get(roundOpenAtom)
-    ? (get(youAtom)?.actions ?? null)
-    : NO_ACTIONS;
+  if (!get(caughtUpAtom) || !get(roundOpenAtom)) {
+    return NO_ACTIONS;
+  }
+  const actions = get(youAtom)?.actions ?? null;
+  return actions !== null && get(hasBetOutAtom)
+    ? actions.filter((action) => action !== "leave")
+    : actions;
 });
 
 /**

@@ -39,8 +39,8 @@ import {
   debtDialogAtom,
   declareBankruptcyAtom,
   isBrokeAtom,
+  hasBetOutAtom,
   isWalletKnownAtom,
-  leaveQuestionAtom,
   leftSeatAtom,
   legalActionsAtom,
   lostSeatAtom,
@@ -2322,15 +2322,6 @@ describe("stoppedStatusAtom", () => {
 
     expect(store.get(rejectionAtom)).toBeNull();
   });
-
-  it("closes the question about leaving", () => {
-    const { store, status } = sharedTable({ seats: [YOU] });
-    store.set(leaveQuestionAtom, true);
-
-    status("openedElsewhere");
-
-    expect(store.get(leaveQuestionAtom)).toBe(false);
-  });
 });
 
 describe("reconnectAtom", () => {
@@ -2372,12 +2363,11 @@ function insuranceOpen(shoeTop: Hand): SharedTable {
   return table;
 }
 
-/** You've turned insurance down and are being asked if you want to leave, and the dealer has just started to peek. */
-function askedAsTheyPeek(shoeTop: Hand): SharedTable {
+/** Everyone has turned insurance down, and the dealer has just started to peek. */
+function asTheyPeek(shoeTop: Hand): SharedTable {
   const table = insuranceOpen(shoeTop);
   table.play(insurance(YOU));
   table.wait(HALFWAY_MS);
-  table.store.set(leaveQuestionAtom, true);
   table.play(insurance(OTHER));
   table.wait(MID_PEEK_MS);
   return table;
@@ -2388,7 +2378,7 @@ function hud({ store }: SharedTable) {
   const view = store.get(displayedViewAtom);
   const you = store.get(youAtom);
   return {
-    isAsked: store.get(leaveQuestionAtom),
+    hasBetOut: store.get(hasBetOutAtom),
     offered: store.get(offeredActionsAtom),
     legal: store.get(legalActionsAtom),
     title: view && you && roundTitle(view, you.seat, store.get(roundOpenAtom)),
@@ -2431,37 +2421,18 @@ function hasPeeked({ store }: SharedTable): boolean {
 }
 
 describe("the dealer's peek", () => {
-  it.each(EITHER_HOLE_CARD)(
-    "leaves the question about leaving open, with %s",
-    (_, shoeTop) => {
-      const { store } = askedAsTheyPeek(shoeTop);
+  it.each(EITHER_HOLE_CARD)("keeps your bet out, with %s", (_, shoeTop) => {
+    const { store } = asTheyPeek(shoeTop);
 
-      expect(store.get(leaveQuestionAtom)).toBe(true);
-    },
-  );
+    expect(store.get(hasBetOutAtom)).toBe(true);
+  });
 
-  it("closes the question once a blackjack has settled your hand on screen", () => {
-    const { store, wait } = askedAsTheyPeek(ACE_BLACKJACK);
+  it("offers Leave once a blackjack has settled your hand on screen", () => {
+    const { store, wait } = asTheyPeek(ACE_BLACKJACK);
 
     wait(LANDED_MS);
 
-    expect(store.get(leaveQuestionAtom)).toBe(false);
-  });
-
-  it("closes the question once your seat is gone", () => {
-    const { store, play } = askedAsTheyPeek(ACE_BLACKJACK);
-
-    play({ type: "leave", seat: YOU });
-
-    expect(store.get(leaveQuestionAtom)).toBe(false);
-  });
-
-  it("closes the question on a snapshot with no hand to leave", () => {
-    const { store, snapshot } = askedAsTheyPeek(ACE_BLACKJACK);
-
-    snapshot();
-
-    expect(store.get(leaveQuestionAtom)).toBe(false);
+    expect(store.get(legalActionsAtom)).toContain("leave");
   });
 
   it.each<[string, (table: SharedTable) => void]>([
@@ -2493,7 +2464,7 @@ describe("the dealer's peek", () => {
   });
 
   it("gives you what your seat held when you leave during a blackjack's", () => {
-    const { store, play, report, wait } = askedAsTheyPeek(ACE_BLACKJACK);
+    const { store, play, report, wait } = asTheyPeek(ACE_BLACKJACK);
     play({ type: "leave", seat: YOU });
     report(BALANCE_CENTS - BET_CENTS);
 

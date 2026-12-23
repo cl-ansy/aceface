@@ -40,9 +40,7 @@ import {
   canTakeMarkerAtom,
   dealerCardsAtom,
   debtCentsAtom,
-  handInPlayAtom,
-  leaveAtom,
-  leaveQuestionAtom,
+  hasBetOutAtom,
   displayedViewAtom,
   latestBalanceCentsAtom,
   legalActionsAtom,
@@ -465,15 +463,18 @@ describe("while the scene is behind the table", () => {
     expect(store.get(canBetAtom)).toBe(true);
   });
 
-  it("offers the latest view's actions once the deal has landed", async () => {
+  it("offers the latest view's actions, all but leaving, once the deal has landed", async () => {
     const { store, timeline } = await dealing();
     vi.advanceTimersByTime(LATER_MS);
 
     timeline.advance(performance.now() + LATER_MS);
 
-    expect(store.get(legalActionsAtom)).toEqual(
-      store.get(tableViewAtom)?.you?.seats[0]?.actions,
-    );
+    expect(store.get(legalActionsAtom)).toEqual([
+      "hit",
+      "stand",
+      "double",
+      "surrender",
+    ]);
   });
 
   it("shows the balance from before the bet until the bet lands", async () => {
@@ -883,49 +884,55 @@ describe("canTakeMarkerAtom", () => {
 const SEVEN_UP: Hand = ["ST", "HT", "D7", "S9", "H8", "CT"];
 const ACE_UP: Hand = ["ST", "HT", "DA", "S9", "H8", "C7"];
 
-/** Whether seat 3 has a hand in play after these intents. */
-function isInPlay(shoeTop: Hand, intents: ReadonlyArray<TableIntent>): boolean {
+/** Whether seat 3 has a bet on the table after these intents. */
+function hasBetOut(
+  shoeTop: Hand,
+  intents: ReadonlyArray<TableIntent>,
+): boolean {
   let state = seatedTable([3, 5], { shoeTop });
   for (const intent of intents) {
     state = applied(state, intent).state;
   }
   const store = createStore();
   store.set(tableViewAtom, viewFor(state, [3]));
-  store.set(displayedViewAtom, publicView(viewFor(state, [3])));
-  return store.get(handInPlayAtom);
+  return store.get(hasBetOutAtom);
 }
 
 const YOUR_BET = { type: "bet", seat: 3, amountCents: BET_CENTS } as const;
 const THEIR_BET = { type: "bet", seat: 5, amountCents: BET_CENTS } as const;
 
-describe("handInPlayAtom", () => {
-  it("is false for a bet placed before the lock", () => {
-    expect(isInPlay(SEVEN_UP, [YOUR_BET])).toBe(false);
+describe("hasBetOutAtom", () => {
+  it("is false before you bet", () => {
+    expect(hasBetOut(SEVEN_UP, [])).toBe(false);
+  });
+
+  it("is true for a bet placed before the lock", () => {
+    expect(hasBetOut(SEVEN_UP, [YOUR_BET])).toBe(true);
   });
 
   it("is true on your turn", () => {
-    expect(isInPlay(SEVEN_UP, [YOUR_BET, THEIR_BET])).toBe(true);
+    expect(hasBetOut(SEVEN_UP, [YOUR_BET, THEIR_BET])).toBe(true);
   });
 
   it("is true while another seat acts after you", () => {
     expect(
-      isInPlay(SEVEN_UP, [YOUR_BET, THEIR_BET, { type: "stand", seat: 3 }]),
+      hasBetOut(SEVEN_UP, [YOUR_BET, THEIR_BET, { type: "stand", seat: 3 }]),
     ).toBe(true);
   });
 
   it("is true while insurance is open", () => {
-    expect(isInPlay(ACE_UP, [YOUR_BET, THEIR_BET])).toBe(true);
+    expect(hasBetOut(ACE_UP, [YOUR_BET, THEIR_BET])).toBe(true);
   });
 
   it("is false in a round you didn't bet on", () => {
-    expect(isInPlay(SEVEN_UP, [THEIR_BET, { type: "sitOut", seat: 3 }])).toBe(
+    expect(hasBetOut(SEVEN_UP, [THEIR_BET, { type: "sitOut", seat: 3 }])).toBe(
       false,
     );
   });
 
   it("is false for the hand of the player who had your seat before you", () => {
     expect(
-      isInPlay(SEVEN_UP, [
+      hasBetOut(SEVEN_UP, [
         YOUR_BET,
         THEIR_BET,
         { type: "leave", seat: 3 },
@@ -935,46 +942,19 @@ describe("handInPlayAtom", () => {
   });
 });
 
-/** You have asked to leave on your turn, with the scene caught up. */
-async function askedToLeave() {
-  const { store, timeline } = await dealing();
-  vi.advanceTimersByTime(LATER_MS);
-  timeline.advance(performance.now() + LATER_MS);
-  store.set(leaveAtom);
-  await Promise.resolve();
-  return { store, timeline };
-}
-
-describe("leaveAtom", () => {
-  it("leaves at once with no hand in play", async () => {
+describe("leaving", () => {
+  it("is offered with no bet out", async () => {
     const store = await boundStore();
 
-    store.set(leaveAtom);
-    await Promise.resolve();
-
-    expect(store.get(yourSeatAtom)).toBeNull();
+    expect(store.get(legalActionsAtom)).toContain("leave");
   });
 
-  it("asks first with a hand in play", async () => {
-    const { store } = await askedToLeave();
+  it("isn't offered on your turn", async () => {
+    const { store, timeline } = await dealing();
+    vi.advanceTimersByTime(LATER_MS);
+    timeline.advance(performance.now() + LATER_MS);
 
-    expect(store.get(leaveQuestionAtom)).toBe(true);
-  });
-
-  it("keeps your seat while it asks", async () => {
-    const { store } = await askedToLeave();
-
-    expect(store.get(yourSeatAtom)).toBe(LOCAL_SEAT);
-  });
-
-  it("stops asking once the hand has settled on screen", async () => {
-    const { store, timeline } = await askedToLeave();
-    store.set(sendIntentAtom, { type: "stand" });
-    await Promise.resolve();
-
-    timeline.advance(performance.now() + 2 * LATER_MS);
-
-    expect(store.get(leaveQuestionAtom)).toBe(false);
+    expect(store.get(legalActionsAtom)).not.toContain("leave");
   });
 });
 

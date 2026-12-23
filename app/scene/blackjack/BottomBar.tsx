@@ -4,49 +4,47 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 
 import { Button } from "@/components/ui/Button";
+import type { ChipDenomination } from "@/lib/chips";
 import { formatAmount } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import {
-  ACTION_GRID,
+  PAIR_GRID,
   ActionButtons,
   KeyHint,
   OfferButtons,
+  SurrenderLink,
 } from "@/scene/blackjack/actions/ActionButtons";
 import {
   OFFER_QUESTIONS,
   offerFor,
 } from "@/scene/blackjack/actions/actionSlots";
 import { BankruptcyDialog } from "@/scene/blackjack/BankruptcyDialog";
-import { BAR_ID, focusBar } from "@/scene/blackjack/barFocus";
+import { BAR_ID } from "@/scene/blackjack/barFocus";
 import { betToPlace, fitChips, keptChips } from "@/scene/blackjack/betChips";
 import type { BetChips } from "@/scene/blackjack/betChips";
-import { BetControls, OutsideChips } from "@/scene/blackjack/BetControls";
+import { BetControls } from "@/scene/blackjack/BetControls";
 import { heldChipWindow } from "@/scene/blackjack/chipWindow";
 import type { HeldWindow } from "@/scene/blackjack/chipWindow";
-import { CountdownLine } from "@/scene/blackjack/CountdownLine";
-import { LeaveDialog } from "@/scene/blackjack/LeaveDialog";
 import { LostSeatNotice } from "@/scene/blackjack/LostSeatNotice";
 import { MarkerOffer } from "@/scene/blackjack/MarkerOffer";
-import { rejectionText } from "@/scene/blackjack/rejectionText";
 import { roundTitle } from "@/scene/blackjack/roundTitle";
-import { LEAVE_KEY, WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
+import { SeatStrip } from "@/scene/blackjack/SeatStrip";
+import { WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
 import { STOPPED_TEXT, StoppedNotice } from "@/scene/blackjack/StoppedNotice";
 import { useTableShortcuts } from "@/scene/blackjack/useTableShortcuts";
 import {
   bankruptcyOfferAtom,
   bankruptcyQuestionAtom,
   canSendAtom,
+  connectionStatusAtom,
   displayedViewAtom,
-  handInPlayAtom,
   isBrokeAtom,
   isWalletKnownAtom,
   latestBalanceCentsAtom,
-  leaveAtom,
   leftSeatAtom,
   offeredActionsAtom,
   OPEN_FOR_BETS,
   placingBetAtom,
-  rejectionAtom,
   roundOpenAtom,
   sendIntentAtom,
   sentMessageAtom,
@@ -55,15 +53,11 @@ import {
   walletAtom,
   youAtom,
 } from "@/state/blackjackAtoms";
+import { phoneViewportAtom } from "@/state/phoneViewport";
 
 const BROKE_TITLE = "Out of chips";
 const UNSEATED_TITLE = "Take a seat";
 const WATCHING_TITLE = "Watching";
-
-// A touch target is 44 px, 20 more than the title's row. It overhangs the row,
-// mostly upward, so it neither pushes the text down nor sits under the controls.
-const ROW_BUTTON =
-  "pointer-coarse:-mt-4 pointer-coarse:-mb-2.5 pointer-coarse:pt-1.5";
 
 /** Your bet while betting is open: Withdraw takes it back. */
 function PlacedBet({
@@ -75,7 +69,7 @@ function PlacedBet({
 }) {
   const sendIntent = useSetAtom(sendIntentAtom);
   return (
-    <div className={ACTION_GRID}>
+    <div className={PAIR_GRID}>
       <div className="flex h-12 items-center text-base font-semibold sm:h-14">
         Bet {formatAmount(betCents)}
       </div>
@@ -125,13 +119,12 @@ function UnseatedText({
 export function BottomBar() {
   const view = useAtomValue(displayedViewAtom);
   const you = useAtomValue(youAtom);
+  const isPhone = useAtomValue(phoneViewportAtom);
+  const isOnline = useAtomValue(connectionStatusAtom) === "online";
   const stopped = useAtomValue(stoppedStatusAtom);
   const offered = useAtomValue(offeredActionsAtom) ?? [];
   const canSend = useAtomValue(canSendAtom);
   const actions = canSend ? offered : [];
-  const sendIntent = useSetAtom(sendIntentAtom);
-  const leave = useSetAtom(leaveAtom);
-  const isHandInPlay = useAtomValue(handInPlayAtom);
   const isRoundOpen = useAtomValue(roundOpenAtom);
   const isBroke = useAtomValue(isBrokeAtom);
   const takeMarker = useSetAtom(takeMarkerAtom);
@@ -140,7 +133,6 @@ export function BottomBar() {
   const hasWallet = useAtomValue(walletAtom) !== null;
   const isWalletKnown = useAtomValue(isWalletKnownAtom);
   const hasLeftHand = useAtomValue(leftSeatAtom) !== null;
-  const rejection = useAtomValue(rejectionAtom);
   const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
   // Held here rather than in BetControls, which unmounts during a round,
   // so the next round starts from the last bet's chips.
@@ -175,6 +167,26 @@ export function BottomBar() {
     return null;
   }
   const offer = offerFor(offered);
+  const buildsBet =
+    placesBet && chipRow !== null && !isBroke && stopped === null;
+  const isSittingOut = you !== null && view?.seats[you.seat]?.satOut === true;
+  const isYourMove =
+    isOnline &&
+    ((buildsBet && placingBet && !isSittingOut) ||
+      offer !== null ||
+      offered.includes("stand"));
+  // Bet and the action buttons reach the panel's edges, with no padding round
+  // them.
+  const isFlush =
+    stopped === null &&
+    you !== null &&
+    !isBroke &&
+    !(isBetting && betCents !== null);
+  const slide = (top: ChipDenomination) =>
+    seat !== null &&
+    setWindow(
+      isPhone ? { seat, top, swipedAtCents: balanceCents } : { seat, top },
+    );
   // After a reload nothing says a hand someone left is yours, but the table
   // reports no wallet until it has paid you for one.
   const isLastHandOut =
@@ -209,7 +221,7 @@ export function BottomBar() {
         />
       );
     }
-    if (placesBet && chipRow !== null && seat !== null) {
+    if (buildsBet) {
       return (
         <BetControls
           rules={view.rules}
@@ -218,7 +230,7 @@ export function BottomBar() {
           balanceCents={balanceCents}
           chipRow={chipRow}
           onChips={setChips}
-          onSlide={(top) => setWindow({ seat, top })}
+          onSlide={slide}
         />
       );
     }
@@ -233,7 +245,7 @@ export function BottomBar() {
     if (offer !== null) {
       return <OfferButtons offer={offer} disabled={!canSend} />;
     }
-    return <ActionButtons actions={actions} />;
+    return <ActionButtons offered={offered} canSend={canSend} />;
   }
 
   function title(): string {
@@ -256,83 +268,47 @@ export function BottomBar() {
   }
 
   return (
-    <div className="flex justify-center">
-      <section
-        id={BAR_ID}
-        tabIndex={-1}
-        aria-label="Your seat"
-        className="focus-visible:focus-ring rounded-panel border-panel
-          bg-surface shadow-panel pointer-events-auto relative flex w-full
-          flex-col gap-2 p-3 sm:w-auto"
+    <section
+      id={BAR_ID}
+      tabIndex={-1}
+      aria-label="Your seat"
+      // Over the HUD's padding, to the screen's edges.
+      className="group -mb-[max(0.75rem,env(safe-area-inset-bottom))] flex
+        flex-col self-center outline-none max-sm:-mx-3 max-sm:self-stretch
+        sm:gap-1"
+    >
+      <SeatStrip
+        title={title()}
+        // A phone's strip has no room for it, and the bar's Bet says as much.
+        isTitleShown={!isPhone || !buildsBet || isSittingOut}
+        isYourMove={isYourMove}
+        canSitOut={stopped === null && offered.includes("sitOut")}
+        canLeave={stopped === null && offered.includes("leave")}
+        onClear={
+          isPhone && buildsBet && chips.length > 0 ? () => setChips([]) : null
+        }
       >
-        {/* Above the controls, so a longer title, Sit out or the chips
-            outside the five never move them. Zero wide until laid out, so
-            only the controls size the panel. */}
-        <div className="flex h-6 w-0 min-w-full items-baseline gap-3">
-          <div className="shrink-0 text-base font-bold">{title()}</div>
-          {stopped === null && offered.includes("sitOut") && (
-            <Button
-              variant="link"
-              size="inline"
-              className={ROW_BUTTON}
-              disabled={!canSend}
-              onClick={() => sendIntent({ type: "sitOut" })}
-            >
-              Sit out
-            </Button>
-          )}
-          <div className="ml-auto flex min-w-0 items-baseline gap-3">
-            {rejection === null &&
-              stopped === null &&
-              placesBet &&
-              chipRow !== null && (
-                <OutsideChips chips={chips} shown={chipRow.values} />
-              )}
-            {/* Always here, since a screen reader only reads changes to a live
-                region it already knows. */}
-            <div
-              role="status"
-              className="min-w-0 truncate text-sm empty:sr-only"
-            >
-              {rejection && (
-                <span key={rejection.id}>{rejectionText(rejection)}</span>
-              )}
-            </div>
-            {/* At the end, where a longer title doesn't move it. */}
-            {stopped === null && you !== null && (
-              <Button
-                variant="link"
-                size="inline"
-                className={cn("shrink-0", ROW_BUTTON)}
-                aria-keyshortcuts={LEAVE_KEY}
-                disabled={!actions.includes("leave")}
-                onClick={() => {
-                  leave();
-                  if (!isHandInPlay) {
-                    focusBar();
-                  }
-                }}
-              >
-                Leave
-                <KeyHint letter={LEAVE_KEY} />
-              </Button>
-            )}
-          </div>
-        </div>
+        {stopped === null && offered.includes("surrender") && (
+          <SurrenderLink disabled={!canSend} />
+        )}
+      </SeatStrip>
+      <div
+        className={cn(
+          `group-focus-visible:focus-ring border-panel bg-surface shadow-panel
+          pointer-events-auto flex flex-col gap-2 border-b-0!
+          [--bar-foot:max(0.5rem,env(safe-area-inset-bottom))] max-sm:mt-2
+          max-sm:border-x-0!
+          sm:[--bar-foot:max(0.625rem,env(safe-area-inset-bottom))]`,
+          !isFlush && "p-2 pb-(--bar-foot) sm:p-3 sm:pb-(--bar-foot)",
+        )}
+      >
         <LostSeatNotice />
         {/* One width for the bet and the actions, so placing a bet moves nothing. */}
-        <div
-          className={cn(
-            "sm:w-140 lg:w-180",
-            you !== null && "min-h-26 sm:min-h-0",
-          )}
-        >
+        <div className={isFlush ? "sm:w-146 lg:w-186" : "sm:w-140 lg:w-180"}>
           {controls()}
         </div>
-        <CountdownLine />
-      </section>
-      <LeaveDialog offer={offer} />
+      </div>
       <BankruptcyDialog />
-    </div>
+    </section>
   );
 }

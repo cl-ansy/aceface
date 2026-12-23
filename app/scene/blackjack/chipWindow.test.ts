@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  chipsOutside,
+  chipsBeyond,
   chipWindow,
   heldChipWindow,
 } from "@/scene/blackjack/chipWindow";
@@ -173,15 +173,19 @@ describe("chipWindow after you sit down", () => {
   });
 });
 
-describe("chipsOutside", () => {
-  it("lists the bet's chips the window doesn't show, with their counts", () => {
-    const outside = chipsOutside([1000, 5, 5, 100], [25, 50, 100, 500, 1000]);
+describe("chipsBeyond", () => {
+  const SHOWN = [25, 50, 100, 500, 1000] as const;
 
-    expect(outside).toEqual([{ credits: 5, count: 2 }]);
+  it("counts the bet's chips under the window's values", () => {
+    expect(chipsBeyond([1000, 5, 1, 5, 100], SHOWN).smaller).toBe(3);
   });
 
-  it("lists nothing when the window shows every chip in the bet", () => {
-    expect(chipsOutside([1000, 100], [25, 50, 100, 500, 1000])).toEqual([]);
+  it("counts the bet's chips over the window's values", () => {
+    expect(chipsBeyond([5000, 100, 10_000], SHOWN).larger).toBe(2);
+  });
+
+  it("counts nothing when the window shows every chip in the bet", () => {
+    expect(chipsBeyond([1000, 100], SHOWN)).toEqual({ smaller: 0, larger: 0 });
   });
 });
 
@@ -278,5 +282,41 @@ describe("heldChipWindow", () => {
     );
 
     expect(held).toBe(atThousand);
+  });
+
+  it("holds a place you swiped to with nothing you can bet", () => {
+    const swiped = {
+      seat: 3,
+      top: 10_000,
+      swipedAtCents: SIXTY_CREDITS_CENTS,
+    } as const;
+
+    const { row } = heldChipWindow(
+      swiped,
+      3,
+      ANY_BET,
+      SIXTY_CREDITS_CENTS,
+      true,
+    );
+
+    expect(row?.top).toBe(10_000);
+  });
+
+  it("drops a place you swiped to once the balance changes", () => {
+    const swiped = {
+      seat: 3,
+      top: 10_000,
+      swipedAtCents: THOUSAND_CREDITS_CENTS,
+    } as const;
+
+    const { row } = heldChipWindow(
+      swiped,
+      3,
+      ANY_BET,
+      SIXTY_CREDITS_CENTS,
+      true,
+    );
+
+    expect(row?.top).toBe(5000);
   });
 });

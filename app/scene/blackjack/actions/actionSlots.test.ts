@@ -3,22 +3,22 @@ import { describe, expect, it } from "vitest";
 import { actionSlots, offerFor } from "@/scene/blackjack/actions/actionSlots";
 
 describe("actionSlots", () => {
-  it("keeps Hit first and Surrender last whatever order the actions come in", () => {
+  it("keeps the bar's order whatever order the actions come in", () => {
     const order = actionSlots(["surrender", "double", "hit"]).map(
       ({ action }) => action,
     );
 
-    expect(order).toEqual(["hit", "stand", "double", "split", "surrender"]);
+    expect(order).toEqual(["hit", "stand", "double", "split"]);
   });
 
   it("disables the actions that aren't legal", () => {
     const enabled = actionSlots(["hit", "stand"]).map(({ enabled }) => enabled);
 
-    expect(enabled).toEqual([true, true, false, false, false]);
+    expect(enabled).toEqual([true, true, false, false]);
   });
 
   it("keeps every slot when nothing is legal", () => {
-    expect(actionSlots([])).toHaveLength(5);
+    expect(actionSlots([])).toHaveLength(4);
   });
 });
 

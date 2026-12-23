@@ -12,7 +12,7 @@ export const CHIP_WINDOW_SIZE = 5;
 type Limits = Pick<TableRules, "minBetCents" | "maxBetCents">;
 
 /** The values a bet at this table can use, largest first: none under its minimum or over its maximum. */
-function allowedValues(rules: Limits): ReadonlyArray<ChipDenomination> {
+export function allowedValues(rules: Limits): ReadonlyArray<ChipDenomination> {
   return CHIP_DENOMINATIONS.filter((credits) => {
     const cents = credits * CENTS_PER_CREDIT;
     return (
@@ -72,6 +72,8 @@ export function chipWindow(
 export type HeldWindow = {
   readonly seat: SeatNumber;
   readonly top: ChipDenomination | null;
+  /** The balance it was swiped to this place at. Unset where the arrows or the balance put it. */
+  readonly swipedAtCents?: number;
 };
 
 /**
@@ -79,7 +81,9 @@ export type HeldWindow = {
  * next render. They keep their place across rounds and start again from
  * the balance at a new seat. They start, and drop to fit the balance,
  * only while you're placing a bet, so a stake on the table or a bet still
- * landing, already off the latest balance, can't set them.
+ * landing, already off the latest balance, can't set them. A place you
+ * swiped to doesn't drop until the balance changes, or the row would pull
+ * back under your finger.
  */
 export function heldChipWindow(
   held: HeldWindow | null,
@@ -96,7 +100,7 @@ export function heldChipWindow(
     rules,
     balanceCents,
     isHeld ? held.top : null,
-    placingBet,
+    placingBet && !(isHeld && held.swipedAtCents === balanceCents),
   );
   if (!isHeld && !placingBet) {
     return { row, held };
@@ -105,16 +109,15 @@ export function heldChipWindow(
   return { row, held: stays ? held : { seat, top: row.top } };
 }
 
-/** The bet's chips the window doesn't show, largest first, with how many of each are in. */
-export function chipsOutside(
+/** How many of the bet's chips the window doesn't show, past each of its ends. */
+export function chipsBeyond(
   chips: BetChips,
   shown: ReadonlyArray<ChipDenomination>,
-): ReadonlyArray<{
-  readonly credits: ChipDenomination;
-  readonly count: number;
-}> {
-  return CHIP_DENOMINATIONS.flatMap((credits) => {
-    const count = chips.filter((chip) => chip === credits).length;
-    return count > 0 && !shown.includes(credits) ? [{ credits, count }] : [];
-  });
+): { readonly smaller: number; readonly larger: number } {
+  const smallest = Math.min(...shown);
+  const largest = Math.max(...shown);
+  return {
+    smaller: chips.filter((chip) => chip < smallest).length,
+    larger: chips.filter((chip) => chip > largest).length,
+  };
 }

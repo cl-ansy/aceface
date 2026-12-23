@@ -26,11 +26,12 @@ describe("shortcutAction", () => {
     ["P", "split"],
     ["R", "surrender"],
     ["W", "withdrawBet"],
+    ["L", "leave"],
   ] as const)("sends %s as %s when it's legal", (key, action) => {
     expect(shortcutAction(key, [action])).toEqual({ type: action });
   });
 
-  it.each(["H", "S", "D", "P", "R", "W", "I", "N"])(
+  it.each(["H", "S", "D", "P", "R", "W", "L", "I", "N"])(
     "does nothing for %s when its action isn't legal",
     (key) => {
       const actions: ReadonlyArray<LegalAction> = ["sitOut"];
@@ -73,16 +74,6 @@ describe("keyAction", () => {
 
   it("does nothing on M while you can still bet", () => {
     expect(keyAction("M", IDLE)).toBeNull();
-  });
-
-  it("leaves your seat on L", () => {
-    expect(keyAction("L", { ...IDLE, actions: ["leave"] })).toEqual({
-      kind: "leave",
-    });
-  });
-
-  it("does nothing on L while you can't leave", () => {
-    expect(keyAction("L", IDLE)).toBeNull();
   });
 
   it("places the bet on B when there's one to place", () => {

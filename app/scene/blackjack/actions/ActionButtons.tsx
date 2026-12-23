@@ -11,39 +11,47 @@ import {
   PLAY_ACTION_KEYS,
   PLAY_ACTION_LABELS,
 } from "@/scene/blackjack/actions/actionSlots";
-import type { Offer, PlayAction } from "@/scene/blackjack/actions/actionSlots";
+import type { BarAction, Offer } from "@/scene/blackjack/actions/actionSlots";
+import { focusBar } from "@/scene/blackjack/barFocus";
 import { sendIntentAtom } from "@/state/blackjackAtoms";
 import { hintAtom } from "@/state/strategyAtoms";
 
-// Game night marks each action with an underline and a key in its color;
-// soft brutal fills the button with it.
-const ACTION_STYLES: Readonly<Record<PlayAction, string>> = {
-  hit: "game-night:border-b-action-hit soft-brutal:bg-action-hit soft-brutal:text-action-hit-text",
+// Game night marks each action with a line and a key in its color. Soft brutal
+// fills the button with it.
+const ACTION_STYLES: Readonly<Record<BarAction, string>> = {
+  hit: "game-night:border-t-action-hit soft-brutal:bg-action-hit soft-brutal:text-action-hit-text",
   stand:
-    "game-night:border-b-action-stand soft-brutal:bg-action-stand soft-brutal:text-action-stand-text",
+    "game-night:border-t-action-stand soft-brutal:bg-action-stand soft-brutal:text-action-stand-text",
   double:
-    "game-night:border-b-action-double soft-brutal:bg-action-double soft-brutal:text-action-double-text",
+    "game-night:border-t-action-double soft-brutal:bg-action-double soft-brutal:text-action-double-text",
   split:
-    "game-night:border-b-action-split soft-brutal:bg-action-split soft-brutal:text-action-split-text",
-  surrender:
-    "game-night:border-b-action-surrender soft-brutal:bg-action-surrender soft-brutal:text-action-surrender-text",
+    "game-night:border-t-action-split soft-brutal:bg-action-split soft-brutal:text-action-split-text",
 };
 
-const KEY_STYLES: Readonly<Record<PlayAction, string>> = {
+const KEY_STYLES: Readonly<Record<BarAction, string>> = {
   hit: "game-night:bg-action-hit game-night:text-action-hit-text",
   stand: "game-night:bg-action-stand game-night:text-action-stand-text",
   double: "game-night:bg-action-double game-night:text-action-double-text",
   split: "game-night:bg-action-split game-night:text-action-split-text",
-  surrender:
-    "game-night:bg-action-surrender game-night:text-action-surrender-text",
 };
 
+/** Your placed bet and Withdraw: half the bar each on a phone, and the first two action places above that. */
+export const PAIR_GRID = "grid grid-cols-2 gap-2 sm:grid-cols-4";
+
 /**
- * The bar's grid: the same cells hold the play actions and an offer's
- * answers. Key hints show from lg up, where the bar's controls are wide
- * enough for "Surrender" and its key in one cell.
+ * A button that fills its share of the bar to the panel's edges, the safe area
+ * under it included, so the bar is as tall as it is with padding round other
+ * controls. Its focus and hint rings go inside, since a neighbour would cover
+ * them.
  */
-export const ACTION_GRID = "grid grid-cols-3 gap-2 sm:grid-cols-5";
+export const FLUSH_BUTTON =
+  "relative h-[calc(3.5rem+var(--bar-foot))] rounded-none border-0! border-solid! px-1 pt-0 pb-[calc(var(--bar-foot)-0.5rem)] text-base not-first:border-l-(length:--theme-panel-border)! focus-visible:-outline-offset-6! sm:h-[calc(4.25rem+var(--bar-foot))] sm:px-2 sm:pb-[calc(var(--bar-foot)-0.625rem)]";
+const FLUSH_HINT =
+  "after:border-hint after:pointer-events-none after:absolute after:inset-0 after:border-4";
+
+/** A key hint with the table behind it, in either theme. */
+export const TABLE_KEY_HINT =
+  "soft-brutal:bg-white soft-brutal:text-black bg-white text-black text-shadow-none";
 
 export function KeyHint({
   letter,
@@ -88,11 +96,7 @@ function SlotButton({
   return (
     <Button
       variant="neutral"
-      className={cn(
-        "h-12 gap-1.5 px-3 text-base sm:h-14",
-        isBest && "ring-hint ring-offset-surface ring-3 ring-offset-2",
-        className,
-      )}
+      className={cn("gap-1.5", FLUSH_BUTTON, isBest && FLUSH_HINT, className)}
       aria-keyshortcuts={letter}
       disabled={disabled}
       onClick={onClick}
@@ -104,33 +108,94 @@ function SlotButton({
   );
 }
 
-/** Hit, Stand, Double, Split and Surrender, each in its own place, disabled while it isn't legal. */
-export function ActionButtons({
-  actions,
+function PlayButton({
+  action,
+  disabled,
+  isStruck,
 }: {
-  actions: ReadonlyArray<LegalAction>;
+  action: BarAction;
+  disabled: boolean;
+  isStruck: boolean;
 }) {
   const sendIntent = useSetAtom(sendIntentAtom);
   const hint = useAtomValue(hintAtom);
   return (
-    <div className={ACTION_GRID}>
-      {actionSlots(actions).map(({ action, enabled }) => (
-        <SlotButton
+    <SlotButton
+      label={
+        <span className={cn(isStruck && "line-through decoration-2")}>
+          {PLAY_ACTION_LABELS[action]}
+        </span>
+      }
+      letter={PLAY_ACTION_KEYS[action]}
+      disabled={disabled}
+      isBest={hint?.type === action}
+      className={cn("game-night:border-t-3!", ACTION_STYLES[action])}
+      keyClassName={KEY_STYLES[action]}
+      onClick={() => sendIntent({ type: action })}
+    />
+  );
+}
+
+/**
+ * The bar's actions, each in its own place, disabled while it isn't legal. On
+ * your turn those are struck through too. While you wait they're all only
+ * faded, since none of them is ruled out.
+ */
+export function ActionButtons({
+  offered,
+  canSend,
+}: {
+  offered: ReadonlyArray<LegalAction>;
+  canSend: boolean;
+}) {
+  const slots = actionSlots(offered);
+  const isYourTurn = slots.some(({ enabled }) => enabled);
+  return (
+    <div className="grid grid-cols-4">
+      {slots.map(({ action, enabled }) => (
+        <PlayButton
           key={action}
-          label={PLAY_ACTION_LABELS[action]}
-          letter={PLAY_ACTION_KEYS[action]}
-          disabled={!enabled}
-          isBest={hint?.type === action}
-          className={cn("game-night:border-b-3", ACTION_STYLES[action])}
-          keyClassName={KEY_STYLES[action]}
-          onClick={() => sendIntent({ type: action })}
+          action={action}
+          disabled={!enabled || !canSend}
+          isStruck={isYourTurn && !enabled}
         />
       ))}
     </div>
   );
 }
 
-/** Take or decline insurance or even money, in the first two action places. */
+/** Surrender above the bar, only while it's offered. */
+export function SurrenderLink({ disabled }: { disabled: boolean }) {
+  const sendIntent = useSetAtom(sendIntentAtom);
+  const isBest = useAtomValue(hintAtom)?.type === "surrender";
+  return (
+    <Button
+      variant="link"
+      size="inline"
+      className={cn(
+        `text-on-table decoration-action-surrender pointer-events-auto relative
+        ml-1 shrink-0 text-base decoration-3`,
+        // Moves nothing, so the link stays clear of where Leave comes up.
+        isBest &&
+          `after:border-hint after:rounded-control after:pointer-events-none
+          after:absolute after:-inset-x-1 after:-inset-y-1 after:border-3
+          pointer-coarse:after:inset-y-1`,
+      )}
+      aria-keyshortcuts={PLAY_ACTION_KEYS.surrender}
+      disabled={disabled}
+      onClick={() => {
+        sendIntent({ type: "surrender" });
+        focusBar();
+      }}
+    >
+      {PLAY_ACTION_LABELS.surrender}
+      {isBest && <span className="sr-only">(best play)</span>}
+      <KeyHint letter={PLAY_ACTION_KEYS.surrender} className={TABLE_KEY_HINT} />
+    </Button>
+  );
+}
+
+/** Take or decline insurance or even money, half the bar each. */
 export function OfferButtons({
   offer,
   disabled,
@@ -142,7 +207,7 @@ export function OfferButtons({
   const hint = useAtomValue(hintAtom);
   const hintsTake = hint?.type === offer && "take" in hint ? hint.take : null;
   return (
-    <div className={ACTION_GRID}>
+    <div className="grid grid-cols-2">
       <SlotButton
         label="Take"
         letter={OFFER_KEYS.take}
