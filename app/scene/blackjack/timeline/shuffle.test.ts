@@ -7,7 +7,7 @@ import type { Hand, SeatNumber } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import { TABLE } from "@/lib/table";
-import { SHOE_POSE } from "@/scene/blackjack/layout";
+import { SHOE_POSE, handCardKey } from "@/scene/blackjack/layout";
 import { isFaceDown } from "@/scene/blackjack/pose";
 import {
   blockMatrix,
@@ -28,6 +28,14 @@ import { CARD_LENGTH, CARD_WIDTH } from "@/scene/common/meshes/cards";
 
 const FRAME_MS = 10;
 const SETTLED_MS = 60_000;
+/** Longer than anything one update queues takes to play. */
+const ALL_PLAYED_MS = 20_000;
+/** Partway through the riffle of a shuffle between rounds. */
+const LATE_BET_MS = 1500;
+/** Partway through a mid-round shuffle. */
+const MID_SHUFFLE_MS = 300;
+/** Near the end of the shuffle for the dealer's draw, when what's queued is short enough not to land at once. */
+const DEALER_SHUFFLE_MS = 1700;
 const YOU: SeatNumber = 3;
 const SIDES = [-1, 1] as const;
 const MATRIX_PRECISION = 9;
@@ -222,9 +230,13 @@ function cutCardRound(seats: ReadonlyArray<SeatNumber> = [YOU]) {
 }
 
 /** How long until `done`, a frame at a time. */
-function msUntil(timeline: Timeline, now: number, done: () => boolean): number {
+function msUntil(
+  timeline: Timeline,
+  now: number,
+  done: (ms: number) => boolean,
+): number {
   let ms = 0;
-  while (!done()) {
+  while (!done(ms)) {
     ms += FRAME_MS;
     timeline.advance(now + ms);
     if (ms > SETTLED_MS) {
@@ -232,6 +244,29 @@ function msUntil(timeline: Timeline, now: number, done: () => boolean): number {
     }
   }
   return ms;
+}
+
+type ShufflePlay = { readonly startMs: number; lengthMs: number };
+
+/** Every shuffle shown until all that's queued has played: when it starts, and for how long it shows. */
+function shufflesShown(
+  timeline: Timeline,
+  now: number,
+): ReadonlyArray<ShufflePlay> {
+  const shown: Array<ShufflePlay> = [];
+  let current: ShufflePlay | null = null;
+  msUntil(timeline, now, (ms) => {
+    if (timeline.shuffle() === null) {
+      current = null;
+    } else if (current === null) {
+      current = { startMs: ms, lengthMs: FRAME_MS };
+      shown.push(current);
+    } else {
+      current.lengthMs += FRAME_MS;
+    }
+    return ms > ALL_PLAYED_MS;
+  });
+  return shown;
 }
 
 describe("the shuffle between rounds", () => {
@@ -345,15 +380,29 @@ describe("a bet placed as the round ends", () => {
 
   it("finds the shuffle over as its first card leaves the shoe", () => {
     const { table, timeline, now } = cutCardRound();
-    timeline.receive(table.bet(), now);
+    const deal = table.bet();
+    const firstCard = handCardKey(deal.view.round?.hands[0]?.id ?? 0, 0);
+    timeline.receive(deal, now);
 
-    msUntil(timeline, now, () => timeline.shuffle() === null);
+    msUntil(
+      timeline,
+      now,
+      () => timeline.frameFor(firstCard)?.visible === true,
+    );
 
-    const seat = Object.keys(timeline.displayed()?.seats ?? {}).length;
-    expect([seat, timeline.displayed()?.round?.hands[0]?.cards ?? []]).toEqual([
-      1,
-      [],
-    ]);
+    expect(timeline.shuffle()).toBeNull();
+  });
+
+  it("speeds the shuffle up from where it had got to", () => {
+    const { table, timeline, now } = cutCardRound();
+    timeline.advance(now + LATE_BET_MS);
+    const reached = timeline.shuffle();
+
+    timeline.receive(table.bet(), now + LATE_BET_MS);
+    timeline.advance(now + LATE_BET_MS);
+
+    expect(reached).not.toBeNull();
+    expect(timeline.shuffle()).toEqual(reached);
   });
 
   it("still sees the whole shuffle, only faster", () => {
@@ -430,7 +479,7 @@ const RUN_OUT_SHOE: Hand = [
 ];
 
 /** Two rounds of seven standing hands leave 20 cards in a one-deck shoe, the third deals 16 of them, and first base hits the rest. */
-function shoeRunsOut() {
+function emptyShoe() {
   const table = messageTable(SEAT_NUMBERS, RUN_OUT_SHOE, {
     rules: { deckCount: 1 },
   });
@@ -452,28 +501,109 @@ function shoeRunsOut() {
       last = standAll(table, SEAT_NUMBERS, last, show);
     }
   }
-  while (!hasEvent(last, "shoeShuffled")) {
+  while (last.view.shoe.remaining > 0) {
     last = table.act({ type: "hit" }, 1);
     show(last);
   }
-  return { timeline, now, last };
+  return { table, timeline, last, show, now: () => now };
+}
+
+/** First base hits again once the shoe is empty. */
+function shoeRunsOut() {
+  const { table, timeline, show, now } = emptyShoe();
+  const last = table.act({ type: "hit" }, 1);
+  show(last);
+  return { table, timeline, now: now(), last };
+}
+
+/** Everyone stands once the shoe is empty, so the dealer's draw and the round's end each bring a shuffle, in one update. */
+function dealerRunsOut() {
+  const { table, timeline, last, show, now } = emptyShoe();
+  standAll(table, SEAT_NUMBERS, last, show);
+  return { table, timeline, now: now() };
 }
 
 describe("a shoe that runs out mid-round", () => {
-  it("shuffles before the next card is dealt", () => {
-    const { timeline, now, last } = shoeRunsOut();
+  it("shuffles for as long as the next card waits", () => {
+    const { timeline, now } = shoeRunsOut();
 
-    const ms = msUntil(
-      timeline,
-      now,
-      () => timeline.displayedSeq() >= last.view.seq,
-    );
+    const [shuffle, ...others] = shufflesShown(timeline, now);
 
-    expect(ms).toBeGreaterThan(MID_ROUND_SHUFFLE_MS);
+    expect(others).toEqual([]);
+    expect(
+      Math.abs((shuffle?.lengthMs ?? 0) - MID_ROUND_SHUFFLE_MS),
+    ).toBeLessThanOrEqual(FRAME_MS);
   });
 
   it("is quicker than one between rounds", () => {
     expect(MID_ROUND_SHUFFLE_MS).toBeLessThan(shuffleLength(EMPTY_SHOE) / 2);
+  });
+
+  it("shuffles for the dealer's draw and again as the round ends", () => {
+    const { timeline, now } = dealerRunsOut();
+
+    const lengths = shufflesShown(timeline, now).map(
+      ({ lengthMs }) => lengthMs,
+    );
+
+    expect(lengths).toHaveLength(2);
+    expect(
+      Math.abs((lengths[0] ?? 0) - MID_ROUND_SHUFFLE_MS),
+    ).toBeLessThanOrEqual(FRAME_MS);
+    expect(
+      Math.abs((lengths[1] ?? 0) - shuffleLength(ONE_DECK)),
+    ).toBeLessThanOrEqual(FRAME_MS);
+  });
+
+  it("stands no card in the empty shoe before the dealer's draw", () => {
+    const { timeline, now } = dealerRunsOut();
+    const standing: Array<number> = [];
+
+    msUntil(timeline, now, (ms) => {
+      if (timeline.frameFor("shoe")?.visible === true) {
+        standing.push(ms);
+      }
+      return timeline.shuffle() !== null;
+    });
+
+    expect(standing).toEqual([]);
+  });
+
+  it("finishes its shuffle when the round ends with another meanwhile", () => {
+    const { table, timeline, now, last } = shoeRunsOut();
+    timeline.advance(now + MID_SHUFFLE_MS);
+
+    standAll(table, SEAT_NUMBERS, last, (message) =>
+      timeline.receive(message, now + MID_SHUFFLE_MS),
+    );
+
+    const lengths = shufflesShown(timeline, now + MID_SHUFFLE_MS).map(
+      ({ lengthMs }) => lengthMs,
+    );
+    expect(lengths).toHaveLength(2);
+    expect(
+      Math.abs((lengths[0] ?? 0) - (MID_ROUND_SHUFFLE_MS - MID_SHUFFLE_MS)),
+    ).toBeLessThanOrEqual(FRAME_MS);
+  });
+
+  it("gets its second shuffle over before a deal queued during the first", () => {
+    const { table, timeline, now } = dealerRunsOut();
+    timeline.advance(now + DEALER_SHUFFLE_MS);
+    const isShuffling = timeline.shuffle() !== null;
+    let deal = table.snapshot();
+    for (const seat of SEAT_NUMBERS) {
+      deal = table.bet(seat);
+      timeline.receive(deal, now + DEALER_SHUFFLE_MS);
+    }
+    const firstCard = handCardKey(deal.view.round?.hands[0]?.id ?? 0, 0);
+
+    msUntil(
+      timeline,
+      now + DEALER_SHUFFLE_MS,
+      () => timeline.frameFor(firstCard)?.visible === true,
+    );
+
+    expect([isShuffling, timeline.shuffle()]).toEqual([true, null]);
   });
 });
 

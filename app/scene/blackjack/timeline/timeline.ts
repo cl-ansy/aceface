@@ -275,7 +275,8 @@ export function createTimeline({
   let clearTimer: ReturnType<typeof setTimeout> | null = null;
   /** When the last card cleared is off the table. */
   let clearedBy = Number.NEGATIVE_INFINITY;
-  let shuffling: Shuffle | null = null;
+  /** The shuffle playing or next to, then any after it. */
+  const shuffles: Array<Shuffle> = [];
 
   function notify(landed: ReadonlyArray<QueuedEvent> = []): void {
     if (displayedView !== null) {
@@ -443,14 +444,13 @@ export function createTimeline({
     };
     const end =
       start + (isMidRound ? MID_ROUND_SHUFFLE_MS : shuffleLength(plan));
-    endShuffle();
     const cards = Array.from({ length: SHUFFLE_CARDS }, () => {
       const card = allocate("card", null, SHOE_POSE, BACK_LAYER, NO_JITTER);
       card.visibleFrom = Number.POSITIVE_INFINITY;
       card.freeAt = Number.POSITIVE_INFINITY;
       return card;
     });
-    shuffling = {
+    shuffles.push({
       plan,
       front: byKey.get("shoe"),
       cards,
@@ -458,7 +458,7 @@ export function createTimeline({
       playedMs: 0,
       end,
       frame: null,
-    };
+    });
     return isMidRound ? end : start;
   }
 
@@ -470,40 +470,41 @@ export function createTimeline({
     return playedMs + (shuffleLength(plan) - playedMs) * share;
   }
 
-  /** Plays the rest of a shuffle faster, so it's over as the shoe's next card leaves. */
+  /** Plays the rest of the last shuffle faster, so it's over as the shoe's next card leaves. */
   function finishShuffleBy(end: number, now: number): void {
-    if (shuffling === null || end >= shuffling.end) {
+    const shuffle = shuffles.at(-1);
+    if (shuffle === undefined || end >= shuffle.end) {
       return;
     }
-    shuffling.playedMs = shufflePlayedMs(shuffling, now);
-    shuffling.from = Math.max(shuffling.from, now);
-    shuffling.end = end;
+    shuffle.playedMs = shufflePlayedMs(shuffle, now);
+    shuffle.from = Math.max(shuffle.from, now);
+    shuffle.end = end;
   }
 
-  function endShuffle(): void {
-    if (shuffling === null) {
-      return;
-    }
-    const { front, cards } = shuffling;
+  function endShuffle({ front, cards }: Shuffle): void {
     cards.forEach(free);
     if (front) {
       front.pose = front.restPose;
       front.visibleFrom = Number.NEGATIVE_INFINITY;
     }
-    shuffling = null;
   }
 
-  function advanceShuffle(now: number): void {
-    if (shuffling === null || now < shuffling.from) {
+  function endShuffles(): void {
+    shuffles.splice(0).forEach(endShuffle);
+  }
+
+  function advanceShuffles(now: number): void {
+    while (shuffles[0] && now >= shuffles[0].end) {
+      endShuffle(shuffles[0]);
+      shuffles.shift();
+    }
+    const shuffle = shuffles[0];
+    if (shuffle === undefined || now < shuffle.from) {
       return;
     }
-    if (now >= shuffling.end) {
-      endShuffle();
-      return;
-    }
-    const { plan, front, cards } = shuffling;
-    const frame = shuffleFrame(plan, shufflePlayedMs(shuffling, now));
-    shuffling.frame = frame;
+    const { plan, front, cards } = shuffle;
+    const frame = shuffleFrame(plan, shufflePlayedMs(shuffle, now));
+    shuffle.frame = frame;
     const [shoe, ...others] = frame.blocks.map((block) => block?.front);
     placeCard(front, shoe);
     const poses = [...others, ...frame.loose];
@@ -511,7 +512,7 @@ export function createTimeline({
   }
 
   function resync(view: PublicView): void {
-    endShuffle();
+    endShuffles();
     for (const instance of allInstances()) {
       free(instance);
     }
@@ -635,7 +636,7 @@ export function createTimeline({
 
   /** Every track jumps to its end and the displayed view catches up. */
   function landAll(): void {
-    endShuffle();
+    endShuffles();
     for (const instance of allInstances()) {
       if (instance.freeAt !== null) {
         free(instance);
@@ -838,7 +839,7 @@ export function createTimeline({
     advance(now) {
       changed = [];
       clearIfDue(now);
-      advanceShuffle(now);
+      advanceShuffles(now);
       for (const instance of allInstances()) {
         advanceInstance(instance, now);
       }
@@ -899,7 +900,7 @@ export function createTimeline({
 
     displayedSeq: () => displayedView?.seq ?? 0,
 
-    shuffle: () => shuffling?.frame ?? null,
+    shuffle: () => shuffles[0]?.frame ?? null,
 
     setInstant(reason, on, now) {
       if (on) {
