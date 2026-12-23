@@ -31,7 +31,7 @@ const ACTION_STYLES: Readonly<Record<PlayAction, string>> = {
     "game-night:border-b-action-surrender soft-brutal:inset-shadow-action-surrender",
 };
 
-const LESSER_STYLE = "text-sm soft-brutal:inset-shadow-[0_-4px_0]";
+const LESSER_STYLE = "sm:text-sm soft-brutal:inset-shadow-[0_-4px_0]";
 
 const KEY_STYLES: Readonly<Record<PlayAction, string>> = {
   hit: "game-night:bg-action-hit game-night:text-action-hit-text",
@@ -48,10 +48,6 @@ const KEY_STYLES: Readonly<Record<PlayAction, string>> = {
  */
 const WIDE_GRID =
   "sm:grid-cols-[repeat(3,minmax(0,1fr))_6.5rem_6.5rem] lg:grid-cols-[repeat(3,minmax(0,1fr))_7.75rem_7.75rem]";
-
-/** A phone's play actions, with Split's the narrow one. */
-const PHONE_ACTION_COLUMNS =
-  "grid-cols-[repeat(3,minmax(0,1fr))_3.5rem] min-[23rem]:grid-cols-[repeat(3,minmax(0,1fr))_4.5rem]";
 
 /** Your placed bet or an offer's answers: half the bar each on a phone, and the first two action places above that. */
 export const PAIR_GRID = `grid grid-cols-2 gap-2 ${WIDE_GRID}`;
@@ -100,7 +96,7 @@ function SlotButton({
     <Button
       variant="neutral"
       className={cn(
-        "h-12 gap-1.5 px-2 text-base sm:h-14",
+        "h-12 gap-1.5 px-1 text-base sm:h-14 sm:px-2",
         isBest && "ring-hint ring-offset-surface ring-3 ring-offset-2",
         className,
       )}
@@ -152,7 +148,7 @@ export function ActionButtons({
 }) {
   const isPhone = useAtomValue(phoneViewportAtom);
   return (
-    <div className={`grid ${PHONE_ACTION_COLUMNS} gap-2 ${WIDE_GRID}`}>
+    <div className={`grid grid-cols-4 gap-2 ${WIDE_GRID}`}>
       {actionSlots(actions)
         .filter(({ action }) => !isPhone || action !== "surrender")
         .map(({ action, enabled }) => (
