@@ -30,6 +30,24 @@ const IS_BANKRUPT_TODAY = `EXISTS (
     AND bankruptcies.ref = ?2
     AND bankruptcies.kind = 'bankruptcy')`;
 
+/**
+ * Orders a player's open sittings, the one with their money first. A sitting
+ * with an `earlyCashOut` has only a hand left in it. Of the others, the
+ * earliest buy-in took the whole wallet.
+ */
+const MONEY_FIRST = `
+  EXISTS (
+    SELECT 1 FROM ledger AS payouts
+    WHERE payouts.user_id = open_sittings.user_id
+      AND payouts.table_id = open_sittings.table_id
+      AND payouts.ref = open_sittings.ref
+      AND payouts.kind = 'earlyCashOut'),
+  (SELECT buy_ins.id FROM ledger AS buy_ins
+    WHERE buy_ins.user_id = open_sittings.user_id
+      AND buy_ins.table_id = open_sittings.table_id
+      AND buy_ins.ref = open_sittings.ref
+      AND buy_ins.kind = 'buyIn')`;
+
 export type Refusal =
   | "notBroke"
   | "moreThanDebt"
@@ -406,7 +424,8 @@ async function move(
            AND ledger.table_id = ?3 AND ledger.ref = ?4 AND ledger.kind = ?5
          LEFT JOIN open_sittings
            ON open_sittings.user_id = wallets.user_id
-         WHERE wallets.user_id = ?1`,
+         WHERE wallets.user_id = ?1
+         ORDER BY ${MONEY_FIRST} LIMIT 1`,
       )
       .bind(userId, utcDay(now), NO_TABLE, ref, kind),
   ];
@@ -426,10 +445,12 @@ function selectWallet(db: D1Database, userId: string): D1PreparedStatement {
     .prepare(
       `SELECT balance_cents AS balanceCents, debt_cents AS debtCents,
          ${IS_BROKE} AS isBroke, ${IS_BANKRUPT_TODAY} AS isBankruptToday,
-         (SELECT table_id FROM open_sittings
-          WHERE open_sittings.user_id = wallets.user_id
-          LIMIT 1) AS sittingTableId
-       FROM wallets WHERE user_id = ?1`,
+         open_sittings.table_id AS sittingTableId
+       FROM wallets
+       LEFT JOIN open_sittings
+         ON open_sittings.user_id = wallets.user_id
+       WHERE wallets.user_id = ?1
+       ORDER BY ${MONEY_FIRST} LIMIT 1`,
     )
     .bind(userId, utcDay(new Date()));
 }
