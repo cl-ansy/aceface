@@ -625,7 +625,7 @@ function addSeatCards(
 
 /**
  * Where every card on the table rests for this view: this round's, or the
- * last round's until the next bets lock, and the shoe's next card. Motion is
+ * last round's while the view shown has it, and the shoe's next card. Motion is
  * the difference between two of these.
  */
 export function cardLayout(

@@ -21,6 +21,8 @@ export const SLIDE_MS = 300;
 export const COLLECT_MS = 500;
 /** Between two cards leaving for the discard. */
 export const COLLECT_STAGGER_MS = 40;
+/** How long a finished round stays on the table once its results have landed. */
+export const RESULTS_HOLD_MS = 6000;
 /** The hole card's half turn, face down to face up. */
 export const FLIP_MS = 350;
 /** The hole card rising off the felt before its turn. */
