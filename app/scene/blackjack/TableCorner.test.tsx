@@ -88,6 +88,12 @@ describe("TableCorner", () => {
     );
   });
 
+  it("draws the debt's focus ring inside it, since the screen's edge would cut it off", () => {
+    expect(
+      corner(SEATED_VIEW, { ...EMPTY_WALLET, debtCents: MARKER_CENTS }),
+    ).toMatch(/<button[^>]*-outline-offset-3![^>]*><span[^>]*>Debt/);
+  });
+
   it("shows the debt once you owe a marker", () => {
     expect(
       corner(SEATED_VIEW, { ...EMPTY_WALLET, debtCents: MARKER_CENTS }),

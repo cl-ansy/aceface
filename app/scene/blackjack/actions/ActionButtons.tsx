@@ -23,8 +23,7 @@ export function KeyHint({ letter }: { letter: string }) {
   return (
     <span
       aria-hidden
-      className="text-key-hint pointer-fine:bar:block absolute right-3 hidden
-        opacity-75"
+      className="text-key-hint pointer-fine:bar:block absolute right-3 hidden"
     >
       {letter}
     </span>
