@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -20,6 +20,7 @@ import {
   FormMessage,
 } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
+import { Label } from "@/components/ui/Label";
 import type { AccountFailure } from "@/session/accountRequests";
 
 const FIELDS: ReadonlyArray<AccountField> = [
@@ -94,7 +95,7 @@ export function AccountForm({
   /** The fields to show. */
   labels: Readonly<Partial<Record<AccountField, string>>>;
   email?: string;
-  /** Whose password it is, for a password manager, when the form has no email. */
+  /** Whose password it is, shown but fixed, when the form has no email to fill in. */
   username?: string;
   button: string;
   busyButton: string;
@@ -110,6 +111,7 @@ export function AccountForm({
     resolver: zodResolver(accountFieldsSchema(shown)),
     defaultValues,
   });
+  const usernameId = useId();
   const { isSubmitting } = form.formState;
   const firstEmpty = shown.find((field) => defaultValues[field] === "");
 
@@ -137,13 +139,19 @@ export function AccountForm({
         }
       >
         {username !== undefined && (
-          <input
-            hidden
-            readOnly
-            type="text"
-            autoComplete="username"
-            value={username}
-          />
+          <div className="space-y-2">
+            <Label htmlFor={usernameId}>Email</Label>
+            <Input
+              id={usernameId}
+              readOnly
+              // The dialog focuses its first field in the tab order.
+              tabIndex={-1}
+              type="email"
+              autoComplete="username"
+              className={`${FIELD_TEXT} text-text-muted bg-transparent`}
+              value={username}
+            />
+          </div>
         )}
         {shown.map((name) => (
           <FormField

@@ -151,9 +151,15 @@ describe("a saved account", () => {
 });
 
 describe("a link to reset a password", () => {
-  it("asks for a new one, with the email for a password manager", () => {
+  it("shows whose it is, out of the way of the password", () => {
+    expect(opened({ link: RESET_LINK })).toMatch(
+      new RegExp(`<input[^>]*tabindex="-1"[^>]*value="${RESET_LINK.email}"`),
+    );
+  });
+
+  it("asks for a new one", () => {
     expect(fields(opened({ link: RESET_LINK }))).toEqual([
-      "text username",
+      "email username",
       "password new-password",
     ]);
   });
@@ -189,7 +195,7 @@ describe("a link to save an account", () => {
   it("asks for a password, from the guest's seat too", () => {
     const screen = opened({ account: GUEST, link: SAVE_LINK, isSeated: true });
 
-    expect(fields(screen)).toEqual(["text username", "password new-password"]);
+    expect(fields(screen)).toEqual(["email username", "password new-password"]);
   });
 
   it("has no warning for the guest it saves", () => {
