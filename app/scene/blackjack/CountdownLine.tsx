@@ -74,10 +74,13 @@ export function TimeLeft({
         isPageVisible && <DrainingLine key={at} countdown={countdown} />
       )}
       {(isMotionReduced || (isYours && seconds <= LAST_SECONDS)) && (
+        // Between the side actions' feet and the keys' tops, so it covers
+        // neither.
         <span
           className={cn(
-            `caps text-heading bg-surface absolute right-0 bottom-full min-w-9
-            px-2 pt-1 text-center`,
+            `caps text-chart bg-surface pointer-events-none absolute -top-2
+            right-[env(safe-area-inset-right)] h-3.75 min-w-7 px-1.5
+            text-center`,
             isYours ? "text-accent" : "text-text-muted",
           )}
         >
@@ -107,7 +110,14 @@ export function CountdownLine({ isYourMove }: { isYourMove: boolean }) {
       <div role="status" className="sr-only">
         {warning && timeWarningText(warning.timer, warning.seconds)}
       </div>
-      <div aria-hidden className="bg-line absolute inset-x-0 top-0 h-1">
+      {/* `line` is a rule along the bar, too close to `edge` to drain over. */}
+      <div
+        aria-hidden
+        className={cn(
+          "absolute inset-x-0 top-0 h-1",
+          isCounting ? "bg-surface" : "bg-line",
+        )}
+      >
         {isCounting && (
           <TimeLeft
             countdown={countdown}

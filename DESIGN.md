@@ -321,7 +321,7 @@ The table is the show: real felt, chips and cards, lit from above. The interface
 - `error` is a lighter brick, for text on `surface` and `surface-raised` when something is wrong: a form's error and Reconnecting. It's never a fill.
 - `hint` is the only green outside the chips. It rings basic strategy's best play, on its key and on its chart cell.
 - An `-off` color is its key's color mixed at 42% over `surface`, the lip too, and the text at 50%. Its text is under 4.5:1 on purpose, since the key is disabled.
-- `edge` is a field's border, and the countdown while the table waits for someone else. `line` only decorates.
+- `edge` is a field's border, and the countdown while the table waits for someone else, which drains over `surface`, since `line` is too close to it. `line` only decorates.
 - The `chip-*` bodies are a shade quieter than the chips on the table, and are for chips drawn in the bar.
 
 ## Typography
@@ -343,6 +343,7 @@ Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. 
 | Under 856px   | 56px high, 8px in from each side | On the table just above it             |
 
 - From 1440px the bar is three columns, `minmax(0, 1fr) 824px minmax(0, 1fr)`, with a `md` gap and `md` at the sides. That leaves 276px a side, which is two 134px side keys and their gap.
+- Everything at a side of the screen clears a phone's notch and rounded corners. On its side, a phone can be wide enough for this layout with less than 824px between them, so the keys and chips narrow to fit.
 - The keys are centered under your cards: four equal ones on your turn, and two halves otherwise. Each half is as wide as two keys, so nothing moves as the round goes on. Betting under 856px is the exception, where the chips need more than half.
 - What the round is waiting for is at the left. It wraps to a second line beside Sit out.
 - Side actions are at the right. The first place is Surrender or Clear and the second is always Leave, since Leave comes up as a surrendered hand settles and a double tap would land on it. Leave shows only when you can use it.
@@ -388,7 +389,7 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
 ## Motion
 
 - A key goes down at once, with no easing: the lip goes from 6px to 1px and the key moves down 5px, so its foot stays put.
-- The countdown is a 4px line along the top of the bar that drains evenly, and the last five seconds show as a number at its right end. With reduced motion the line stays full and the number shows the whole time.
+- The countdown is a 4px line along the top of the bar that drains evenly, and the last five seconds show as a number on its right end, between the side actions above it and the keys below, so it never covers either. With reduced motion the line stays full and the number shows the whole time.
 - Nothing else in the interface moves by itself.
 
 ## Voice & Content Strategy

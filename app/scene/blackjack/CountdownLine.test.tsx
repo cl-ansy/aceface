@@ -72,6 +72,12 @@ describe("TimeLeft", () => {
     expect(timeLeft(20, { isMotionReduced: true })).not.toContain(DRAIN);
   });
 
+  it("lets a tap through its number to the keys around it", () => {
+    expect(timeLeft(5)).toMatch(
+      /<span class="[^"]*pointer-events-none[^"]*">5</,
+    );
+  });
+
   it("counts every second with reduced motion", () => {
     expect(timeLeft(20, { isMotionReduced: true })).toContain(">20<");
   });
