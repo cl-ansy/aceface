@@ -16,6 +16,8 @@ export type TableRecord<State, Seat extends number> = {
   readonly sittings: ReadonlyArray<Sitting<Seat>>;
   readonly pendingSit: PendingSit<Seat> | null;
   readonly outbox: ReadonlyArray<OutboxItem>;
+  /** When the last socket went, or null while there's one. A table that's kept for good never sets it. */
+  readonly vacatedAt: number | null;
 };
 
 type TableRow = {
@@ -24,10 +26,11 @@ type TableRow = {
   readonly sittings: string;
   readonly pending_sit: string;
   readonly outbox: string;
+  readonly vacated_at: number | null;
 };
 
-/** The table's name in storage, since an object reached by its id, as Data Studio can, isn't told its name. */
-export function storedName(sql: SqlStorage): string | null {
+/** Both reads start with this, since a deleted table's object can be asked for it again. */
+function createIfMissing(sql: SqlStorage): void {
   sql.exec(
     `CREATE TABLE IF NOT EXISTS table_record (
        id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -36,9 +39,22 @@ export function storedName(sql: SqlStorage): string | null {
        state TEXT NOT NULL,
        sittings TEXT NOT NULL,
        pending_sit TEXT NOT NULL,
-       outbox TEXT NOT NULL
+       outbox TEXT NOT NULL,
+       vacated_at INTEGER
      ) STRICT`,
   );
+  // Tables stored before it was a column.
+  const vacatedAtColumn = sql.exec(
+    "SELECT 1 FROM pragma_table_info('table_record') WHERE name = 'vacated_at'",
+  );
+  if (vacatedAtColumn.toArray().length === 0) {
+    sql.exec("ALTER TABLE table_record ADD COLUMN vacated_at INTEGER");
+  }
+}
+
+/** The table's name in storage, since an object reached by its id, as Data Studio can, isn't told its name. */
+export function storedName(sql: SqlStorage): string | null {
+  createIfMissing(sql);
   const [row] = sql
     .exec<{ name: string }>("SELECT name FROM table_record")
     .toArray();
@@ -48,9 +64,10 @@ export function storedName(sql: SqlStorage): string | null {
 export function readRecord<State, Seat extends number>(
   sql: SqlStorage,
 ): TableRecord<State, Seat> | null {
+  createIfMissing(sql);
   const [row] = sql
     .exec<TableRow>(
-      "SELECT instance_id, state, sittings, pending_sit, outbox FROM table_record",
+      "SELECT instance_id, state, sittings, pending_sit, outbox, vacated_at FROM table_record",
     )
     .toArray();
   if (row === undefined) {
@@ -62,6 +79,7 @@ export function readRecord<State, Seat extends number>(
     sittings: parseStored(row.sittings),
     pendingSit: parseStored(row.pending_sit),
     outbox: parseStored(row.outbox),
+    vacatedAt: row.vacated_at,
   };
 }
 
@@ -72,8 +90,8 @@ export function insertRecord<State, Seat extends number>(
 ): void {
   sql.exec(
     `INSERT INTO table_record
-       (id, name, instance_id, state, sittings, pending_sit, outbox)
-     VALUES (1, ?, ?, ?, ?, ?, ?)`,
+       (id, name, instance_id, state, sittings, pending_sit, outbox, vacated_at)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?)`,
     name,
     record.instanceId,
     ...columns(record),
@@ -86,17 +104,20 @@ export function updateRecord<State, Seat extends number>(
 ): void {
   sql.exec(
     `UPDATE table_record
-     SET state = ?, sittings = ?, pending_sit = ?, outbox = ?`,
+     SET state = ?, sittings = ?, pending_sit = ?, outbox = ?, vacated_at = ?`,
     ...columns(record),
   );
 }
 
 function columns<State, Seat extends number>(
   record: TableRecord<State, Seat>,
-): ReadonlyArray<string> {
-  return [record.state, record.sittings, record.pendingSit, record.outbox].map(
-    (value) => JSON.stringify(value),
-  );
+): ReadonlyArray<string | number | null> {
+  return [
+    ...[record.state, record.sittings, record.pendingSit, record.outbox].map(
+      (value) => JSON.stringify(value),
+    ),
+    record.vacatedAt,
+  ];
 }
 
 function parseStored<Value>(json: string): Value {

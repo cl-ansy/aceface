@@ -1,17 +1,23 @@
 import type { CardName } from "@aceface/engine";
 import type { SeatNumber } from "@aceface/engine/blackjack";
-import { runInDurableObject } from "cloudflare:test";
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { VACANT_MS } from "./hostedTable.ts";
 import {
   buyIn,
   openWallet,
   payoutEntry,
   STARTING_GRANT_CENTS,
 } from "./money.ts";
-import { sendEntries } from "./outbox.ts";
-import { createTable } from "./tableCodes.ts";
+import { MAX_RETRY_MS, sendEntries } from "./outbox.ts";
+import { createTable, hasTable, visitTable } from "./tableCodes.ts";
+import { USER_ID_HEADER } from "./tableObject.ts";
 import { tableName } from "./tables.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "./testing/guest.ts";
 import type { Guest } from "./testing/guest.ts";
@@ -93,6 +99,63 @@ async function socketsGone(table: string): Promise<void> {
     );
     expect(attached).toBe(0);
   });
+}
+
+async function leaveTable(player: TablePlayer, table = code): Promise<void> {
+  player.socket.close();
+  await socketsGone(table);
+  await vi.waitFor(async () => {
+    expect(await vacatedAt(table)).not.toBeNull();
+  });
+}
+
+function vacatedAt(table = code): Promise<number | null> {
+  return runInDurableObject(
+    tableNamed(table),
+    (_, { storage }) =>
+      storage.sql
+        .exec<{ vacated_at: number | null }>(
+          "SELECT vacated_at FROM table_record",
+        )
+        .one().vacated_at,
+  );
+}
+
+function alarmTime(table = code): Promise<number | null> {
+  return runInDurableObject(tableNamed(table), (_, { storage }) =>
+    storage.getAlarm(),
+  );
+}
+
+/** The names of what the table has stored, without starting it again. */
+function storedTables(table = code): Promise<ReadonlyArray<string>> {
+  return runInDurableObject(tableNamed(table), (_, { storage }) =>
+    storage.sql
+      .exec<{ name: string }>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'table_record'",
+      )
+      .toArray()
+      .map(({ name }) => name),
+  );
+}
+
+/** Lets the time a vacant table is kept run out, and runs its alarm. */
+async function runCleanup(table = code): Promise<void> {
+  vi.advanceTimersByTime(VACANT_MS);
+  await runDurableObjectAlarm(tableNamed(table));
+}
+
+async function removed(table = code): Promise<void> {
+  await vi.waitFor(async () => {
+    expect(await storedTables(table)).toEqual([]);
+  });
+}
+
+/** Opened, vacated and cleaned up, with its object still running. */
+async function cleanedUp(): Promise<void> {
+  await leaveTable(await join(owner));
+  await runCleanup();
+  await removed();
 }
 
 async function openSittings(guest: Guest): Promise<ReadonlyArray<string>> {
@@ -266,4 +329,268 @@ describe("a page open at another table", () => {
       balanceCents: STARTING_GRANT_CENTS,
     });
   });
+});
+
+describe("a table that's been empty for a day", () => {
+  test("is gone from D1", async () => {
+    await cleanedUp();
+
+    expect(await hasTable(db, code)).toBe(false);
+  });
+
+  test("takes its visits with it", async () => {
+    await cleanedUp();
+
+    const visits = await db
+      .prepare("SELECT count(*) AS n FROM table_visits WHERE code = ?1")
+      .bind(code)
+      .first<number>("n");
+    expect(visits).toBe(0);
+  });
+
+  test("leaves no alarm", async () => {
+    await cleanedUp();
+
+    expect(await alarmTime()).toBeNull();
+  });
+
+  test("is not found after", async () => {
+    await cleanedUp();
+
+    const response = await requestSocket({ cookie: owner.cookie }, code);
+
+    expect(response.status).toBe(404);
+  });
+
+  test("goes after it hibernated too", async () => {
+    await leaveTable(await join(owner));
+    await evictDurableObject(tableNamed(code));
+
+    await runCleanup();
+
+    await removed();
+    expect(await hasTable(db, code)).toBe(false);
+  });
+
+  test("goes when its sockets went without a close", async () => {
+    await join(owner);
+    players = [];
+    await evictDurableObject(tableNamed(code), { webSockets: "close" });
+    // The first look finds nobody there, and the day starts.
+    await runCleanup();
+    expect(await hasTable(db, code)).toBe(true);
+
+    await runCleanup();
+
+    await removed();
+  });
+
+  test("is tried again when D1 doesn't answer", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    await leaveTable(await join(owner));
+    vi.spyOn(db, "batch").mockRejectedValueOnce(new Error("D1 is down"));
+    await runCleanup();
+    expect(await alarmTime()).toBe(Date.now() + MAX_RETRY_MS);
+    await vi.waitFor(() => {
+      expect(log).toHaveBeenCalled();
+    });
+
+    vi.advanceTimersByTime(MAX_RETRY_MS);
+    await runDurableObjectAlarm(tableNamed(code));
+
+    await removed();
+  });
+
+  test("goes when D1 removed it and the answer was lost", async () => {
+    vi.spyOn(console, "error").mockReturnValue();
+    await leaveTable(await join(owner));
+    const batch = db.batch.bind(db);
+    vi.spyOn(db, "batch").mockImplementationOnce(async (statements) => {
+      await batch(statements);
+      throw new Error("The answer was lost");
+    });
+    await runCleanup();
+    await vi.waitFor(async () => {
+      expect(await hasTable(db, code)).toBe(false);
+    });
+
+    vi.advanceTimersByTime(MAX_RETRY_MS);
+    await runDurableObjectAlarm(tableNamed(code));
+
+    await removed();
+  });
+});
+
+describe("a table is kept", () => {
+  test("before it's been empty for a day", async () => {
+    await leaveTable(await join(owner));
+    vi.setSystemTime(((await vacatedAt()) ?? 0) + VACANT_MS - 1);
+
+    await runDurableObjectAlarm(tableNamed(code));
+
+    expect(await storedTables()).toEqual(["table_record"]);
+    expect(await hasTable(db, code)).toBe(true);
+  });
+
+  test("while someone is watching", async () => {
+    await join(owner);
+
+    await runCleanup();
+
+    expect(await hasTable(db, code)).toBe(true);
+    expect(await alarmTime()).toBe(Date.now() + VACANT_MS);
+  });
+
+  test("while a player who closed the page has a seat", async () => {
+    await leaveTable(await sit(owner));
+    await runInDurableObject(tableNamed(code), (_, { storage }) => {
+      storage.sql.exec(
+        "UPDATE table_record SET state = json_set(state, '$.nextDeadline', json('null'))",
+      );
+    });
+    await evictDurableObject(tableNamed(code));
+
+    await runCleanup();
+
+    expect(await hasTable(db, code)).toBe(true);
+    expect(await alarmTime()).toBe(Date.now() + MAX_RETRY_MS);
+  });
+
+  test("when it's main, however long nobody comes", async () => {
+    await join(owner, "main");
+    players[0]?.player.socket.close();
+    await socketsGone("main");
+
+    await runCleanup("main");
+
+    expect(await alarmTime("main")).toBeNull();
+    expect(await storedTables("main")).toEqual(["table_record"]);
+  });
+});
+
+describe("a visit that races the cleanup", () => {
+  test("keeps the table when it's first", async () => {
+    await leaveTable(await join(owner));
+    const vacated = (await vacatedAt()) ?? 0;
+    vi.advanceTimersByTime(VACANT_MS);
+    await visitTable(db, code, owner.id, new Date());
+
+    await runDurableObjectAlarm(tableNamed(code));
+
+    await vi.waitFor(async () => {
+      expect(await vacatedAt()).toBeGreaterThan(vacated);
+    });
+    expect(await hasTable(db, code)).toBe(true);
+  });
+
+  test("still gets a table that works when it lands before the delete", async () => {
+    await leaveTable(await join(owner));
+    const arrived = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    const batch = db.batch.bind(db);
+    vi.spyOn(db, "batch").mockImplementationOnce(async (statements) => {
+      arrived.resolve();
+      await released.promise;
+      return batch(statements);
+    });
+    await runCleanup();
+    await arrived.promise;
+
+    const page = await join(owner);
+    released.resolve();
+
+    page.sit(3);
+    expect(await page.until("seatJoined")).toBeDefined();
+    expect(await hasTable(db, code)).toBe(true);
+  });
+
+  test("is not found when the delete is first", async () => {
+    await leaveTable(await join(owner));
+    let status: number | undefined;
+    const batch = db.batch.bind(db);
+    vi.spyOn(db, "batch").mockImplementationOnce(async (statements) => {
+      const deleted = await batch(statements);
+      // Before the table has heard that it's gone.
+      ({ status } = await requestSocket({ cookie: owner.cookie }, code));
+      return deleted;
+    });
+
+    await runCleanup();
+    await removed();
+
+    expect(status).toBe(404);
+  });
+});
+
+/** Straight to the object, which is how a call that's late gets there. */
+function requestLate(): Promise<Response> {
+  return tableNamed(code).fetch(`${ORIGIN}/table/${code}/socket`, {
+    headers: { upgrade: "websocket", [USER_ID_HEADER]: owner.id },
+  });
+}
+
+describe("a table that was deleted while its object ran", () => {
+  test("answers a late call on the same instance", async () => {
+    const before = await runInDurableObject(
+      tableNamed(code),
+      (instance) => instance,
+    );
+    await cleanedUp();
+
+    const lent = await tableNamed(code).takeMarker(
+      { userId: owner.id, tableId: code, ref: "late" },
+      "key",
+    );
+
+    const after = await runInDurableObject(
+      tableNamed(code),
+      (instance) => instance,
+    );
+    expect(lent).toEqual({ ok: false, reason: "notBroke" });
+    expect(after).toBe(before);
+  });
+
+  test("cleans up again a day after a late call", async () => {
+    await cleanedUp();
+    await tableNamed(code).reportWallet(owner.id);
+    expect(await storedTables()).toEqual(["table_record"]);
+
+    await runCleanup();
+
+    await removed();
+  });
+
+  test("stores what a late socket does", async () => {
+    await cleanedUp();
+    const { webSocket } = await requestLate();
+    webSocket?.accept();
+
+    webSocket?.close();
+
+    await vi.waitFor(async () => {
+      expect(await vacatedAt()).toBe(Date.now());
+    });
+  });
+});
+
+test("an object a late call wakes after its table is gone cleans itself up", async () => {
+  await cleanedUp();
+  await evictDurableObject(tableNamed(code));
+  await tableNamed(code).reportWallet(owner.id);
+  expect(await storedTables()).toEqual(["table_record"]);
+
+  await runCleanup();
+
+  await removed();
+});
+
+test("a table stored before it kept when it was vacated still loads", async () => {
+  await runInDurableObject(tableNamed("main"), (_, { storage }) => {
+    storage.sql.exec("ALTER TABLE table_record DROP COLUMN vacated_at");
+  });
+  await evictDurableObject(tableNamed("main"));
+
+  const player = await sit(owner, "main");
+
+  expect(player.seq()).toBeGreaterThan(0);
 });

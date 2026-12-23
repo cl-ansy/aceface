@@ -24,6 +24,7 @@ import {
 import type { LedgerSitting } from "./money.ts";
 import {
   capRounds,
+  MAX_RETRY_MS,
   newItem,
   nextAttempt,
   RETRY_MS,
@@ -33,9 +34,13 @@ import {
 import type { OutboxEntry, OutboxItem } from "./outbox.ts";
 import { movedPlayers, playerInRound, sittingsAfter } from "./sittings.ts";
 import type { Sitting } from "./sittings.ts";
+import { removeTable } from "./tableCodes.ts";
 import { insertRecord, readRecord, updateRecord } from "./tableStorage.ts";
 import type { PendingSit, TableRecord } from "./tableStorage.ts";
 import { tellTables } from "./tellTables.ts";
+
+/** How long a table is kept after its last socket closes. */
+export const VACANT_MS = 24 * 60 * 60 * 1000;
 
 export type SeatMarkerResult =
   | { readonly ok: true; readonly applied: boolean }
@@ -70,6 +75,8 @@ export type HostedTable = {
    * way to or from it, or in a hand they left. They hear once that has landed.
    */
   readonly reportWallet: (userId: string) => Promise<void>;
+  /** Notes whether anyone's left, as a socket opens or closes. */
+  readonly socketsChanged: () => void;
   readonly alarm: () => void;
   /** Sets the alarm the stored table needs when it has none, as when every retry of the last one failed. */
   readonly restoreAlarm: () => Promise<void>;
@@ -82,10 +89,13 @@ export type TableHost = {
   /** Sends every socket the message for its user. */
   readonly broadcast: (messageFor: (userId: string) => string) => void;
   readonly isConnected: (userId: string) => boolean;
+  readonly hasSockets: () => boolean;
   /** Sends the player's own sockets the message. */
   readonly send: (userId: string, message: string) => void;
   /** Notes on each of the player's sockets that they've just sat down or left. */
   readonly markMoved: (userIds: ReadonlySet<string>, seq: number) => void;
+  /** Deletes all the table has stored. This HostedTable is no use after it. */
+  readonly deleteStorage: () => Promise<void>;
 };
 
 type TableConfig<
@@ -107,6 +117,8 @@ type TableConfig<
     Reason
   >;
   readonly rules: State["rules"];
+  /** Whether it's kept however long nobody comes. */
+  readonly isPermanent: boolean;
 };
 
 type LogDetails = Readonly<
@@ -129,10 +141,21 @@ export function openHostedTable<
   ClientEvent,
   Reason extends string,
 >(
-  { name, storage, db, broadcast, isConnected, send, markMoved }: TableHost,
+  {
+    name,
+    storage,
+    db,
+    broadcast,
+    isConnected,
+    hasSockets,
+    send,
+    markMoved,
+    deleteStorage,
+  }: TableHost,
   {
     game,
     rules,
+    isPermanent,
   }: TableConfig<State, Seat, Action, Event, View, ClientEvent, Reason>,
 ): HostedTable {
   type Refusal = Reason | HostRefusal;
@@ -152,6 +175,9 @@ export function openHostedTable<
   let refundAt: number | null = null;
   /** When a deadline that failed is tried again. */
   let timerRetryAt: number | null = null;
+  /** When a cleanup that's due is tried again. */
+  let cleanupRetryAt = 0;
+  let isRemoving = false;
   /** The newest read of each player's wallet, the only one that's reported. */
   const walletReads = new Map<string, symbol>();
 
@@ -169,6 +195,7 @@ export function openHostedTable<
       sittings: [],
       pendingSit: null,
       outbox: [],
+      vacatedAt: isPermanent ? null : Date.now(),
     };
     insertRecord(storage.sql, name, started);
     return started;
@@ -190,7 +217,7 @@ export function openHostedTable<
     setAlarm();
   }
 
-  /** One alarm, for the game's deadline or for money D1 still has to hear about. */
+  /** One alarm, for the game's deadline, for money D1 still has to hear about or for the cleanup. */
   function setAlarm(): void {
     const deadline = record.state.nextDeadline;
     refundAt =
@@ -198,11 +225,63 @@ export function openHostedTable<
     const times = [
       deadline === null ? null : Math.max(deadline.at, timerRetryAt ?? 0),
       refundAt,
+      cleanupAt(),
       ...record.outbox.map(({ dueAt }) => dueAt),
     ].filter((time) => time !== null);
     void (times.length === 0
       ? storage.deleteAlarm()
       : storage.setAlarm(Math.min(...times)));
+  }
+
+  /** Null for a table that's kept. With someone here it's a day from now, as a look at whether they still are. */
+  function cleanupAt(): number | null {
+    return isPermanent
+      ? null
+      : Math.max((record.vacatedAt ?? Date.now()) + VACANT_MS, cleanupRetryAt);
+  }
+
+  /** Each alarm calls it too, since a socket can go without a close, as in a deploy. */
+  function socketsChanged(): void {
+    if (isPermanent) {
+      return;
+    }
+    const vacatedAt = hasSockets() ? null : (record.vacatedAt ?? Date.now());
+    if (vacatedAt !== record.vacatedAt) {
+      save({ vacatedAt });
+    }
+  }
+
+  function isUnused(): boolean {
+    return (
+      !hasSockets() &&
+      record.sittings.length === 0 &&
+      record.pendingSit === null &&
+      record.outbox.length === 0
+    );
+  }
+
+  /** Deletes a table nobody has come back to, here and in D1. A visit is in D1 before its socket gets here, so D1 decides. */
+  async function removeIfUnused(vacatedAt: number): Promise<void> {
+    if (isRemoving || !isUnused()) {
+      return;
+    }
+    isRemoving = true;
+    try {
+      const isGone = await removeTable(db, name, vacatedAt);
+      if (!isUnused()) {
+        return;
+      }
+      if (isGone) {
+        await deleteStorage();
+        logInfo("removed", {});
+      } else {
+        save({ vacatedAt: Date.now() });
+      }
+    } catch (error) {
+      logError("removalFailed", error);
+    } finally {
+      isRemoving = false;
+    }
   }
 
   /** Runs an intent and tells everyone, or gives the reason it was refused. The user is null for a timer. */
@@ -610,6 +689,7 @@ export function openHostedTable<
 
   return {
     reportWallet,
+    socketsChanged,
     isPlaying(userId) {
       return record.sittings.some(
         (sitting) => sitting.userId === userId && sitting.status !== "owed",
@@ -687,6 +767,13 @@ export function openHostedTable<
     alarm() {
       expireDeadline();
       refundAt = null;
+      socketsChanged();
+      const { vacatedAt } = record;
+      const isCleanupDue =
+        vacatedAt !== null && Date.now() >= vacatedAt + VACANT_MS;
+      if (isCleanupDue) {
+        cleanupRetryAt = Date.now() + MAX_RETRY_MS;
+      }
       // Stored before D1 is asked, so nothing is lost if the object dies waiting for it.
       setAlarm();
       // Not awaited. The next alarm waits for this one, and a turn can't wait for a slow D1.
@@ -695,6 +782,9 @@ export function openHostedTable<
       }
       const now = Date.now();
       void sendOutbox((item) => isUnsent(item) || item.dueAt <= now);
+      if (isCleanupDue) {
+        void removeIfUnused(vacatedAt);
+      }
     },
     async restoreAlarm() {
       try {
