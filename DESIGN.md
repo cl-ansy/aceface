@@ -300,7 +300,7 @@ components:
 
 # Gambaly's design
 
-This is the UI's look. `app/styles/globals.css` has its values as tokens, and AGENTS.md says how they're used, so a change to a value goes in both. The mockups it came from are private, so this file has to stand alone: ask the owner about anything it doesn't settle.
+This is the UI's look. `app/styles/globals.css` has its values as tokens, and `app/styles/AGENTS.md` says how they're used, so a change to a value goes in both. The mockups it came from are private, so this file has to stand alone: ask the owner about anything it doesn't settle.
 
 ## Overview
 
