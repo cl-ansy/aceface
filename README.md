@@ -58,21 +58,21 @@ curl -b jar -c jar -X POST localhost:5173/api/auth/save-account -H 'Origin: http
 
 An error's body has a `code`:
 
-| Status | `code`                                    | When                                                                                            |
-| ------ | ----------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| 400    | `INVALID_EMAIL`                           | It isn't an email                                                                               |
-| 400    | `INVALID_BODY`                            | The body has something else wrong, such as a new password not 8 to 128 characters long          |
-| 400    | `PASSWORD_TOO_SHORT`, `PASSWORD_TOO_LONG` | The same, from `reset-password` and `change-password`                                           |
-| 400    | `INVALID_PASSWORD`                        | The current password is wrong                                                                   |
-| 400    | `INVALID_TOKEN`                           | The link is used or too old, or the email has changed since                                     |
-| 401    | `INVALID_EMAIL_OR_PASSWORD`               | They don't match, or no account has the email                                                   |
-| 403    | `NOT_SAVED`                               | A guest has no email or password to change                                                      |
-| 403    | `ALREADY_SAVED`                           | The account already has an email                                                                |
-| 403    | `ALREADY_CONFIRMED`                       | A confirmed email can't be changed yet                                                          |
-| 409    | `EMAIL_IN_USE`                            | Another account has the email                                                                   |
-| 429    | `TOO_MANY_GUESSES`                        | In 15 minutes, 5 wrong passwords for one email from one IP, 20 for one email, or 20 from one IP |
-| 429    | `TOO_MANY_EMAILS`                         | Over 5 emails an hour or 10 a day to one inbox, or 20 a day from one IP                         |
-| 503    | `EMAIL_NOT_SENT`                          | The Email Service refused it, or everyone together reached 500 emails a day                     |
+| Status | `code`                      | When                                                                                            |
+| ------ | --------------------------- | ----------------------------------------------------------------------------------------------- |
+| 400    | `INVALID_EMAIL`             | It isn't an email                                                                               |
+| 400    | `INVALID_BODY`              | The body has something else wrong, such as a new password not 8 to 128 characters long          |
+| 400    | `INVALID_PASSWORD`          | The current password is wrong                                                                   |
+| 400    | `INVALID_TOKEN`             | The link is used or too old, or the email has changed since                                     |
+| 401    | `INVALID_EMAIL_OR_PASSWORD` | They don't match, or no account has the email                                                   |
+| 403    | `NOT_SAVED`                 | A guest has no email or password to change                                                      |
+| 403    | `ALREADY_SAVED`             | The account already has an email                                                                |
+| 403    | `ALREADY_CONFIRMED`         | A confirmed email can't be changed yet                                                          |
+| 409    | `EMAIL_IN_USE`              | Another account has the email                                                                   |
+| 413    | `BODY_TOO_LARGE`            | The body is over 4 KB                                                                           |
+| 429    | `TOO_MANY_GUESSES`          | In 15 minutes, 5 wrong passwords for one email from one IP, 20 for one email, or 20 from one IP |
+| 429    | `TOO_MANY_EMAILS`           | Over 5 emails an hour or 10 a day to one inbox, or 20 a day from one IP                         |
+| 503    | `EMAIL_NOT_SENT`            | The Email Service refused it, or everyone together reached 500 emails a day                     |
 
 The limits are in `worker/emailLimits.ts` and `worker/passwordGuesses.ts`. An IPv6 address counts as its /48. Better Auth also allows 3 sign-ins or password changes in 10 seconds, and 3 reset requests a minute, from one IP, and its 429 has a `message` and no `code`.
 

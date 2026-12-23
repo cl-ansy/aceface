@@ -16,6 +16,7 @@ import {
   signInAsGuest,
   stubTurnstile,
 } from "./testing/guest.ts";
+import { runBeforeWrite } from "./testing/interleave.ts";
 import { changeBalance } from "./testing/ledger.ts";
 import { acceptSocket, requestSocket } from "./testing/socket.ts";
 
@@ -500,6 +501,27 @@ describe("a link in an email", () => {
     expect(emails.at(-1)?.text).not.toContain("evil.example");
   });
 
+  test.each([
+    ["http://gambaly.com", "https://gambaly.com"],
+    ["http://preview.example.com", "https://preview.example.com"],
+    ["http://localhost:5173", "http://localhost:5173"],
+  ])("asked for at %s is to %s", async (origin, linkOrigin) => {
+    const email = `${new URL(origin).hostname}@example.com`;
+    await newAccount(email);
+
+    await exports.default.fetch(`${origin}/api/auth${REQUEST_RESET}`, {
+      method: "POST",
+      headers: {
+        origin,
+        "content-type": "application/json",
+        "x-captcha-response": "token",
+      },
+      body: JSON.stringify({ email }),
+    });
+
+    expect(emails.at(-1)?.text).toMatch(new RegExp(`\\s${linkOrigin}/#reset=`));
+  });
+
   test("isn't in the subject", async () => {
     await newAccount("subject@example.com");
     await requestReset("subject@example.com");
@@ -856,6 +878,24 @@ describe("resetting a password", () => {
   });
 });
 
+describe("when the database fails during a reset", () => {
+  test("nothing has changed, so the link still works", async () => {
+    await newAccount("d1-down@example.com");
+    const token = await requestReset("d1-down@example.com");
+    vi.spyOn(console, "error").mockReturnValue();
+    vi.spyOn(env.DB, "batch").mockRejectedValueOnce(new Error("D1 is down"));
+
+    const failed = await reset(token);
+
+    const statuses = [
+      failed.status,
+      (await signIn("d1-down@example.com", PASSWORD)).status,
+      (await reset(token)).status,
+    ];
+    expect(statuses).toEqual([500, 200, 200]);
+  });
+});
+
 describe("changing a password", () => {
   test("needs the current one", async () => {
     const { cookie } = await newAccount("change-wrong@example.com");
@@ -915,6 +955,86 @@ describe("changing a password", () => {
     const response = await changePassword(cookie);
 
     expect(await answer(response)).toEqual(refusal(403, "NOT_SAVED"));
+  });
+});
+
+describe("a reset just before a write by whoever saved the account", () => {
+  test("isn't undone by their password change", async () => {
+    const email = "race-change@example.com";
+    const squattersPassword = "the squatter's own";
+    const squatter = await newAccount(email);
+    const token = await requestReset(email);
+    let owner = "";
+    runBeforeWrite(/update "account"/i, async () => {
+      owner = cookiesFrom(await reset(token));
+    });
+
+    const change = await post(
+      CHANGE_PASSWORD,
+      { currentPassword: PASSWORD, newPassword: squattersPassword },
+      { cookie: squatter.cookie, token: null },
+    );
+
+    const statuses = {
+      squatter: (await getMe(cookiesFrom(change))).status,
+      squattersPassword: (await signIn(email, squattersPassword)).status,
+      owner: (await getMe(owner)).status,
+      ownersPassword: (await signIn(email, NEW_PASSWORD)).status,
+    };
+    expect(statuses).toEqual({
+      squatter: 401,
+      squattersPassword: 401,
+      owner: 200,
+      ownersPassword: 200,
+    });
+  });
+
+  // The session it makes, then the check on that session.
+  test.each([
+    ["made", /insert into "session"/i],
+    ["checked", /delete from "session"/i],
+  ])("ends their sign-in, before its session is %s", async (step, sql) => {
+    const email = `race-${step}@example.com`;
+    await newAccount(email);
+    const token = await requestReset(email);
+    runBeforeWrite(sql, async () => {
+      await reset(token);
+    });
+
+    const response = await signIn(email);
+
+    expect(await answer(response)).toEqual(
+      refusal(401, "INVALID_EMAIL_OR_PASSWORD"),
+    );
+  });
+});
+
+test("a reset can't sign its owner in to another email's account", async () => {
+  const squatter = await newAccount("race-move@example.com");
+  const token = await requestReset("race-move@example.com");
+  runBeforeWrite(/update "account"/i, async () => {
+    await correctEmail(squatter.cookie, "race-moved@example.com");
+  });
+
+  const response = await reset(token);
+
+  expect(await answer(response)).toEqual(refusal(400, "INVALID_TOKEN"));
+});
+
+test("a reset asked for as the email changes can't confirm the new one", async () => {
+  const own = "race-own@example.com";
+  const { cookie, user } = await newAccount(own);
+  runBeforeWrite(/insert into "verification"/i, async () => {
+    await correctEmail(cookie, "race-not-mine@example.com");
+  });
+  await post(REQUEST_RESET, { email: own });
+  const token = /#reset=([\w-]+)/.exec(emails.at(-1)?.text ?? "")?.[1] ?? null;
+
+  await reset(token);
+
+  expect(await storedUser(user.id)).toMatchObject({
+    email: "race-not-mine@example.com",
+    emailVerified: 0,
   });
 });
 
@@ -1026,6 +1146,19 @@ test("no token or password is logged", async () => {
     expect(logged).not.toContain(secret);
   }
 });
+
+test.each([...AUTH_ROUTES].map((route) => route.replace("POST ", "")))(
+  "%s refuses a body too large to be real",
+  async (path) => {
+    const response = await exports.default.fetch(`${ORIGIN}${path}`, {
+      method: "POST",
+      headers: { origin: ORIGIN, "content-type": "application/json" },
+      body: JSON.stringify({ token: "x".repeat(5000) }),
+    });
+
+    expect(await answer(response)).toEqual(refusal(413, "BODY_TOO_LARGE"));
+  },
+);
 
 test.each(["not-an-email", "a@b", `${"a".repeat(250)}@example.com`, 7, null])(
   "%s isn't an email",

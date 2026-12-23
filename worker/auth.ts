@@ -38,15 +38,11 @@ export function createAuth(env: Env, origin: string) {
   if (!env.BETTER_AUTH_SECRET) {
     throw new Error("BETTER_AUTH_SECRET is not set");
   }
-  const { emailAndPassword, plugin } = passwordAccounts(env, origin);
   return betterAuth({
     baseURL: origin,
     basePath: BASE_PATH,
     secret: env.BETTER_AUTH_SECRET,
     database: env.DB,
-    emailAndPassword,
-    // A reader of the database can't use a reset link's token.
-    verification: { storeIdentifier: "hashed" },
     session: {
       expiresIn: SESSION_SECONDS,
       cookieCache: { enabled: true, maxAge: SESSION_CACHE_SECONDS },
@@ -73,7 +69,7 @@ export function createAuth(env: Env, origin: string) {
         secretKey: env.TURNSTILE_SECRET_KEY,
         endpoints: [GUEST_SIGN_IN_PATH, ...TURNSTILE_ACCOUNT_PATHS],
       }),
-      plugin,
+      passwordAccounts(env, origin),
     ],
   });
 }

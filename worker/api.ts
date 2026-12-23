@@ -1,13 +1,17 @@
 import { AUTH_ROUTES, createAuth } from "./auth.ts";
+import { readBody } from "./body.ts";
 import { PLAYER_ROUTES } from "./player.ts";
 import {
   FORBIDDEN,
   INTERNAL_SERVER_ERROR,
   NOT_FOUND,
+  PAYLOAD_TOO_LARGE,
   UNAUTHORIZED,
 } from "./status.ts";
 
 const ME_PATH = "/api/me";
+/** Over the longest email and password, with every character escaped. */
+const MAX_AUTH_BODY_BYTES = 4096;
 
 export async function handleApi(request: Request, env: Env): Promise<Response> {
   try {
@@ -28,7 +32,17 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
   }
   const routeName = `${request.method} ${pathname}`;
   if (AUTH_ROUTES.has(routeName)) {
-    return createAuth(env, origin).handler(request);
+    const body = await readBody(request, MAX_AUTH_BODY_BYTES);
+    if (body === null) {
+      return Response.json(
+        { code: "BODY_TOO_LARGE", message: "The body is too large" },
+        { status: PAYLOAD_TOO_LARGE },
+      );
+    }
+    const { url, method, headers } = request;
+    return createAuth(env, origin).handler(
+      new Request(url, { method, headers, body: body === "" ? null : body }),
+    );
   }
   const route = PLAYER_ROUTES.get(routeName);
   if (route === undefined) {
