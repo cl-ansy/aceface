@@ -41,7 +41,7 @@ async function reserveTimes(
   }
 }
 
-describe("an inbox", () => {
+describe("an address", () => {
   test("gets no more than its hourly limit, whoever asks", async () => {
     await reserveTimes(MAX_PER_INBOX_HOUR, () => ({}));
 
@@ -72,18 +72,12 @@ describe("an inbox", () => {
     expect(await reserve({ afterMs: DAY_MS })).toBe("reserved");
   });
 
-  test("shares its limit across its plus and dot addresses", async () => {
-    await reserveTimes(MAX_PER_INBOX_HOUR, (index) => ({
-      email: `ada+${index}@example.com`,
+  test("doesn't share its limit with its plus addresses", async () => {
+    await reserveTimes(MAX_PER_INBOX_HOUR, () => ({
+      email: "ada+1@example.com",
     }));
 
-    expect(await reserve({ email: "a.d.a@example.com" })).toBe("tooManyEmails");
-  });
-
-  test("doesn't share its limit with another domain", async () => {
-    await reserveTimes(MAX_PER_INBOX_HOUR, () => ({}));
-
-    expect(await reserve({ email: "ada@example.org" })).toBe("reserved");
+    expect(await reserve({ email: "ada@example.com" })).toBe("reserved");
   });
 
   test("takes only its limit of requests that arrive together", async () => {
@@ -97,7 +91,7 @@ describe("an inbox", () => {
   });
 });
 
-test("an IP gets no more than its daily limit, whatever the inbox", async () => {
+test("an IP gets no more than its daily limit, whatever the address", async () => {
   const ip = newIp();
   await reserveTimes(MAX_PER_IP_DAY, (index) => ({
     ip,

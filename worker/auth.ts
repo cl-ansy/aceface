@@ -4,6 +4,7 @@ import { anonymous, captcha } from "better-auth/plugins";
 import {
   ACCOUNT_PATHS,
   passwordAccounts,
+  SIGN_IN_PATH,
   TURNSTILE_ACCOUNT_PATHS,
 } from "./accounts.ts";
 
@@ -17,6 +18,11 @@ const SESSION_SECONDS = 365 * 24 * 60 * 60;
 // One customer can hold a whole /48, so counting each /64 in it would give them
 // 65,536 times every limit on an IP.
 const IPV6_SUBNET = 48;
+
+/** Where a new session replaces the one in the request. */
+export const SIGN_IN_ROUTES: ReadonlySet<string> = new Set(
+  [GUEST_SIGN_IN_PATH, SIGN_IN_PATH].map((path) => `POST ${BASE_PATH}${path}`),
+);
 
 /**
  * All of Better Auth the Worker serves, by method and path. It has routes for

@@ -35,7 +35,7 @@ export async function reserveEmail(
            AND (SELECT count(*) FROM email_sends WHERE ip = ?2) < ${MAX_PER_IP_DAY}
            AND (SELECT count(*) FROM email_sends) < ${MAX_PER_DAY}`,
       )
-      .bind(inboxOf(email), ip, nowSeconds),
+      .bind(email, ip, nowSeconds),
     db.prepare("SELECT count(*) AS sentToday FROM email_sends"),
   ]);
   if (inserted?.meta.changes === 1) {
@@ -43,14 +43,4 @@ export async function reserveEmail(
   }
   const sentToday = counted?.results[0]?.sentToday ?? 0;
   return sentToday >= MAX_PER_DAY ? "dailyCapReached" : "tooManyEmails";
-}
-
-/**
- * Many providers deliver a.b+anything@ to ab@, so one inbox has many addresses.
- * Two people sharing a limit by accident costs less than flooding one of them.
- */
-function inboxOf(email: string): string {
-  const at = email.lastIndexOf("@");
-  const [mailbox = ""] = email.slice(0, at).split("+");
-  return mailbox.replaceAll(".", "") + email.slice(at);
 }

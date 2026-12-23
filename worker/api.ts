@@ -1,4 +1,4 @@
-import { AUTH_ROUTES, createAuth } from "./auth.ts";
+import { AUTH_ROUTES, createAuth, SIGN_IN_ROUTES } from "./auth.ts";
 import { readBody } from "./body.ts";
 import { PLAYER_ROUTES } from "./player.ts";
 import {
@@ -39,8 +39,15 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
         { status: PAYLOAD_TOO_LARGE },
       );
     }
-    const { url, method, headers } = request;
-    return createAuth(env, origin).handler(
+    const auth = createAuth(env, origin);
+    const { url, method } = request;
+    const headers = new Headers(request.headers);
+    // The anonymous plugin looks up the request's session after a sign-in, and
+    // for one that has ended it clears the new session's cookies.
+    if (SIGN_IN_ROUTES.has(routeName) && !(await hasSession(auth, headers))) {
+      headers.delete("cookie");
+    }
+    return auth.handler(
       new Request(url, { method, headers, body: body === "" ? null : body }),
     );
   }
@@ -71,4 +78,15 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
     response.headers.append("set-cookie", cookie);
   }
   return response;
+}
+
+async function hasSession(
+  auth: ReturnType<typeof createAuth>,
+  headers: Headers,
+): Promise<boolean> {
+  const session = await auth.api.getSession({
+    headers,
+    query: { disableCookieCache: true, disableRefresh: true },
+  });
+  return session !== null;
 }

@@ -5,7 +5,7 @@ const SENDER = { name: "Gambaly", email: "accounts@gambaly.com" };
 export type EmailContent =
   | { readonly kind: "save"; readonly link: string }
   | { readonly kind: "reset"; readonly link: string }
-  | { readonly kind: "emailInUse" }
+  | { readonly kind: "emailInUse"; readonly link: string }
   | { readonly kind: "noAccount" };
 
 const LINK_LINE =
@@ -59,8 +59,10 @@ function emailText(content: EmailContent): {
       return {
         subject: "Your Gambaly account",
         lines: [
-          "Someone asked to save a Gambaly account with this email, but another account already has it.",
-          "If that was you, sign in with this email instead. If you don't know the password, you can reset it there.",
+          "Someone asked to save a guest account with this email, but a Gambaly account already has this email.",
+          "If it's yours, sign in with your password. If you don't know it, open this link to set a new one for that account:",
+          content.link,
+          LINK_LINE,
           IGNORE_LINE,
         ],
       };

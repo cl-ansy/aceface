@@ -262,7 +262,7 @@ describe("asking for a link to save an account", () => {
     expect(answers[0]).toEqual(answers[1]);
   });
 
-  test("tells an email that has an account so, with no link", async () => {
+  test("tells an email that has an account so", async () => {
     await newAccount("has-account@example.com");
     const { cookie } = await newGuest();
 
@@ -270,8 +270,18 @@ describe("asking for a link to save an account", () => {
 
     expect(emails.at(-1)).toMatchObject({
       to: "has-account@example.com",
-      text: expect.not.stringContaining("#"),
+      text: expect.stringContaining("already has this email"),
     });
+  });
+
+  test("sends an email that has an account a link to reset it", async () => {
+    const owner = await newAccount("has-link@example.com");
+    const { cookie } = await newGuest();
+    await requestSave(cookie, "has-link@example.com");
+
+    const response = await setPassword(lastToken());
+
+    expect((await me(cookiesFrom(response))).user.id).toBe(owner.user.id);
   });
 
   test("isn't for a saved player", async () => {
@@ -572,6 +582,48 @@ describe("signing in", () => {
     expect(wrong).toEqual(refusal(401, "INVALID_EMAIL_OR_PASSWORD"));
     expect(unknown).toEqual(wrong);
   });
+});
+
+/** What a browser still sends once its session was ended elsewhere and the cookie cache has expired. */
+async function endedCookie(email: string): Promise<string> {
+  const { cookie } = await newAccount(email);
+  await setPassword(await resetLink(email));
+  return cookie
+    .split("; ")
+    .filter((pair) => !pair.includes("session_data"))
+    .join("; ");
+}
+
+describe("a browser whose session was ended elsewhere", () => {
+  test("can sign in", async () => {
+    const cookie = await endedCookie("ended@example.com");
+
+    const response = await signIn("ended@example.com", NEW_PASSWORD, {
+      cookie,
+    });
+
+    expect((await getMe(cookiesFrom(response))).status).toBe(200);
+  });
+
+  test("can go on as a new guest", async () => {
+    const cookie = await endedCookie("ended-guest@example.com");
+
+    const response = await signInAsGuest({
+      "x-captcha-response": "token",
+      cookie,
+    });
+
+    expect((await getMe(cookiesFrom(response))).status).toBe(200);
+  });
+});
+
+test("a revoked session is refused while its cookie is still cached", async () => {
+  const { cookie } = await newAccount("revoked@example.com");
+  await setPassword(await resetLink("revoked@example.com"));
+
+  const response = await changePassword(cookie, NEW_PASSWORD);
+
+  expect(response.status).toBe(401);
 });
 
 describe("guesses at a password", () => {
@@ -936,6 +988,36 @@ describe("a reset just before a write by a thief with the old password", () => {
   });
 });
 
+describe("a reset link", () => {
+  test("used just before it's used again sets one password", async () => {
+    const email = "race-twice@example.com";
+    await newAccount(email);
+    const token = await resetLink(email);
+    runBeforeWrite(/insert into "account"/i, async () => {
+      await setPassword(token, NEW_PASSWORD);
+    });
+
+    const second = await setPassword(token, "a third password");
+
+    expect(await answer(second)).toEqual(refusal(400, "INVALID_TOKEN"));
+    expect((await signIn(email, NEW_PASSWORD)).status).toBe(200);
+  });
+
+  test("used just after a password change doesn't undo it", async () => {
+    const email = "race-after@example.com";
+    const { cookie } = await newAccount(email);
+    const token = await resetLink(email);
+    runBeforeWrite(/insert into "account"/i, async () => {
+      await changePassword(cookie);
+    });
+
+    const response = await setPassword(token, "a third password");
+
+    expect(await answer(response)).toEqual(refusal(400, "INVALID_TOKEN"));
+    expect((await signIn(email, NEW_PASSWORD)).status).toBe(200);
+  });
+});
+
 describe("asking for too many emails", () => {
   test("is refused", async () => {
     for (let count = 0; count < MAX_PER_INBOX_HOUR; count += 1) {
@@ -948,6 +1030,19 @@ describe("asking for too many emails", () => {
 
     expect(await answer(response)).toEqual(refusal(429, "TOO_MANY_EMAILS"));
     expect(emails).toHaveLength(MAX_PER_INBOX_HOUR);
+  });
+
+  test("for an owner's plus addresses doesn't stop their reset", async () => {
+    await newAccount("aliased@example.com");
+    for (let count = 0; count < MAX_PER_INBOX_HOUR; count += 1) {
+      await post(REQUEST_RESET, { email: `aliased+${count}@example.com` });
+    }
+
+    const response = await post(REQUEST_RESET, {
+      email: "aliased@example.com",
+    });
+
+    expect(response.status).toBe(200);
   });
 
   test("leaves the last reset link working", async () => {

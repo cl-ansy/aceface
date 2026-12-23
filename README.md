@@ -47,7 +47,7 @@ A guest saves their account by asking for a link to their email and setting a pa
 | `POST /sign-in/email`          | `{"email": "...", "password": "..."}`              | Signs in. A guest's wallet stays apart                                                                               |
 | `POST /change-password`        | `{"currentPassword": "...", "newPassword": "..."}` | Changes it, and signs out everywhere else                                                                            |
 
-`set-password` and `change-password` need no Turnstile token. The rest need one in `x-captcha-response`, a new one for each request. A link is `/#save=<token>` or `/#reset=<token>`, with the email and the player's id after it, and works once, for an hour. The page reads it and posts the token. Asking for a link answers the same whether or not an account has the email, and the email says when there's no link to send.
+`set-password` and `change-password` need no Turnstile token. The rest need one in `x-captcha-response`, a new one for each request. A link is `/#save=<token>` or `/#reset=<token>`, with the email and the player's id after it, and works once, for an hour. The page reads it and posts the token. Asking for a link answers the same whether or not an account has the email, and the email says which. For a save, an account that has the email is sent a link to reset its password.
 
 ```sh
 curl -b jar -c jar -X POST localhost:5173/api/auth/request-save -H 'Origin: http://localhost:5173' -H 'x-captcha-response: XXXX.DUMMY.TOKEN.XXXX' -H 'Content-Type: application/json' -d '{"email":"ada@example.com"}'
@@ -68,7 +68,7 @@ An error's body has a `code`:
 | 409    | `EMAIL_IN_USE`              | Another account has taken the link's email                                                      |
 | 413    | `BODY_TOO_LARGE`            | The body is over 4 KB                                                                           |
 | 429    | `TOO_MANY_GUESSES`          | In 15 minutes, 5 wrong passwords for one email from one IP, 20 for one email, or 20 from one IP |
-| 429    | `TOO_MANY_EMAILS`           | Over 5 emails an hour or 10 a day to one inbox, or 20 a day from one IP                         |
+| 429    | `TOO_MANY_EMAILS`           | Over 5 emails an hour or 10 a day to one address, or 20 a day from one IP                       |
 | 503    | `EMAIL_NOT_SENT`            | The Email Service refused it, or everyone together reached 500 emails a day                     |
 
 The limits are in `worker/emailLimits.ts` and `worker/passwordGuesses.ts`. An IPv6 address counts as its /48. Better Auth also allows 3 sign-ins or password changes in 10 seconds, and 3 reset requests a minute, from one IP, and its 429 has a `message` and no `code`.

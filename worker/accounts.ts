@@ -17,7 +17,7 @@ import { forgetGuesses, reserveGuess } from "./passwordGuesses.ts";
 import { tellTables } from "./tellTables.ts";
 
 const REQUEST_SAVE_PATH = "/request-save";
-const SIGN_IN_PATH = "/sign-in/email";
+export const SIGN_IN_PATH = "/sign-in/email";
 const REQUEST_RESET_PATH = "/request-password-reset";
 const SET_PASSWORD_PATH = "/set-password";
 const CHANGE_PASSWORD_PATH = "/change-password";
@@ -96,22 +96,16 @@ type Session = NonNullable<
  * still its own.
  */
 export function passwordAccounts(env: Env, origin: string) {
-  /** Emails a link, or why there's none, so only the inbox's owner learns whether an account has the email. */
   async function sendLink(
     ctx: EndpointContext,
-    email: string,
-    link: AccountLink | null,
-    whyNone: "emailInUse" | "noAccount",
+    kind: "save" | "reset" | "emailInUse",
+    link: AccountLink,
   ): Promise<void> {
-    await reserve(env.DB, email, clientIp(ctx));
-    if (link === null) {
-      await deliver(env.EMAIL, email, { kind: whyNone });
-      return;
-    }
+    await reserve(env.DB, link.email, clientIp(ctx));
     const token = generateRandomString(LINK_TOKEN_LENGTH);
     await storeLink(env.DB, link, token);
-    await deliver(env.EMAIL, email, {
-      kind: link.purpose,
+    await deliver(env.EMAIL, link.email, {
+      kind,
       link: pageLink(origin, link, token),
     });
   }
@@ -140,14 +134,23 @@ export function passwordAccounts(env: Env, origin: string) {
             throw alreadySaved();
           }
           const { email } = parseBody(emailBodySchema, ctx.body);
-          const isTaken =
-            (await ctx.context.internalAdapter.findUserByEmail(email)) !== null;
-          await sendLink(
-            ctx,
-            email,
-            isTaken ? null : { purpose: "save", userId: user.id, email },
-            "emailInUse",
-          );
+          const taken =
+            await ctx.context.internalAdapter.findUserByEmail(email);
+          if (taken === null) {
+            await sendLink(ctx, "save", {
+              purpose: "save",
+              userId: user.id,
+              email,
+            });
+          } else {
+            // Of use to the inbox's owner, or a stranger could use up its
+            // emails with ones that aren't.
+            await sendLink(ctx, "emailInUse", {
+              purpose: "reset",
+              userId: taken.user.id,
+              email,
+            });
+          }
           return ctx.json({ status: true });
         },
       ),
@@ -157,12 +160,16 @@ export function passwordAccounts(env: Env, origin: string) {
         async (ctx) => {
           const { email } = parseBody(emailBodySchema, ctx.body);
           const found = await findCredential(ctx, email);
-          await sendLink(
-            ctx,
-            email,
-            found && { purpose: "reset", userId: found.user.id, email },
-            "noAccount",
-          );
+          if (found === null) {
+            await reserve(env.DB, email, clientIp(ctx));
+            await deliver(env.EMAIL, email, { kind: "noAccount" });
+          } else {
+            await sendLink(ctx, "reset", {
+              purpose: "reset",
+              userId: found.user.id,
+              email,
+            });
+          }
           return ctx.json({ status: true });
         },
       ),
