@@ -23,6 +23,7 @@ import {
 import type { Rejection, StoppedStatus } from "@/state/blackjackAtoms";
 
 const SEAT = 3;
+const OTHER_SEAT = 5;
 const STATUS_LINE = /<div role="status"[^>]*>(.*?)<\/div>/;
 // Under the default table's 1-credit minimum.
 const BROKE_CENTS = 50;
@@ -163,24 +164,30 @@ describe("BottomBar while you hold no seat", () => {
 describe("BottomBar's Leave", () => {
   const LEAVE = /<button[^>]*aria-keyshortcuts="L"[^>]*>/;
 
-  it("is there while you're seated", () => {
+  it("is there with no bet out", () => {
     expect(LEAVE.exec(barWith(THOUSAND_CREDITS_CENTS))?.[0]).not.toContain(
       'disabled=""',
     );
   });
 
-  it("is there on your turn", () => {
-    const bar = barOnYourTurn({ isRoundOpen: true });
-
-    expect(LEAVE.exec(bar)?.[0]).not.toContain('disabled=""');
+  it("goes away on your turn", () => {
+    expect(barOnYourTurn({ isRoundOpen: true })).not.toMatch(LEAVE);
   });
 
-  it("waits for the deal", () => {
-    const bar = barOnYourTurn({ isRoundOpen: false });
-
-    expect(LEAVE.exec(bar)?.[0]).toContain('disabled=""');
+  it("goes away once your bet is placed", () => {
+    expect(barWithBetPlaced()).not.toMatch(LEAVE);
   });
 });
+
+/** The bar with your bet in and another seat still to bet. */
+function barWithBetPlaced(): string {
+  const { state } = applied(seatedTable([SEAT, OTHER_SEAT]), {
+    type: "bet",
+    seat: SEAT,
+    amountCents: BET_CENTS,
+  });
+  return bar(storeAt(viewFor(state, [SEAT])));
+}
 
 describe("BottomBar while you're broke", () => {
   it("is titled Out of chips", () => {

@@ -38,7 +38,6 @@ import {
   debtDialogAtom,
   declareBankruptcyAtom,
   isBrokeAtom,
-  leaveQuestionAtom,
   leftSeatAtom,
   legalActionsAtom,
   lostSeatAtom,
@@ -2315,15 +2314,6 @@ describe("stoppedStatusAtom", () => {
     status("openedElsewhere");
 
     expect(store.get(rejectionAtom)).toBeNull();
-  });
-
-  it("closes the question about leaving", () => {
-    const { store, status } = sharedTable({ seats: [YOU] });
-    store.set(leaveQuestionAtom, true);
-
-    status("openedElsewhere");
-
-    expect(store.get(leaveQuestionAtom)).toBe(false);
   });
 });
 

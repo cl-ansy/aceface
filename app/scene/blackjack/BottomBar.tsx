@@ -24,7 +24,6 @@ import { BetControls, OutsideChips } from "@/scene/blackjack/BetControls";
 import { heldChipWindow } from "@/scene/blackjack/chipWindow";
 import type { HeldWindow } from "@/scene/blackjack/chipWindow";
 import { CountdownLine } from "@/scene/blackjack/CountdownLine";
-import { LeaveDialog } from "@/scene/blackjack/LeaveDialog";
 import { LostSeatNotice } from "@/scene/blackjack/LostSeatNotice";
 import { MarkerOffer } from "@/scene/blackjack/MarkerOffer";
 import { rejectionText } from "@/scene/blackjack/rejectionText";
@@ -37,11 +36,9 @@ import {
   bankruptcyQuestionAtom,
   canSendAtom,
   displayedViewAtom,
-  handInPlayAtom,
   isBrokeAtom,
   isWalletKnownAtom,
   latestBalanceCentsAtom,
-  leaveAtom,
   leftSeatAtom,
   offeredActionsAtom,
   OPEN_FOR_BETS,
@@ -130,8 +127,6 @@ export function BottomBar() {
   const canSend = useAtomValue(canSendAtom);
   const actions = canSend ? offered : [];
   const sendIntent = useSetAtom(sendIntentAtom);
-  const leave = useSetAtom(leaveAtom);
-  const isHandInPlay = useAtomValue(handInPlayAtom);
   const isRoundOpen = useAtomValue(roundOpenAtom);
   const isBroke = useAtomValue(isBrokeAtom);
   const takeMarker = useSetAtom(takeMarkerAtom);
@@ -299,18 +294,16 @@ export function BottomBar() {
               )}
             </div>
             {/* At the end, where a longer title doesn't move it. */}
-            {stopped === null && you !== null && (
+            {stopped === null && offered.includes("leave") && (
               <Button
                 variant="link"
                 size="inline"
                 className={cn("shrink-0", ROW_BUTTON)}
                 aria-keyshortcuts={LEAVE_KEY}
-                disabled={!actions.includes("leave")}
+                disabled={!canSend}
                 onClick={() => {
-                  leave();
-                  if (!isHandInPlay) {
-                    focusBar();
-                  }
+                  sendIntent({ type: "leave" });
+                  focusBar();
                 }}
               >
                 Leave
@@ -331,7 +324,6 @@ export function BottomBar() {
         </div>
         <CountdownLine />
       </section>
-      <LeaveDialog offer={offer} />
       <BankruptcyDialog />
     </div>
   );

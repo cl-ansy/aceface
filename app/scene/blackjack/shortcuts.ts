@@ -51,6 +51,9 @@ export function shortcutAction(
   if (key === WITHDRAW_KEY) {
     return actions.includes("withdrawBet") ? { type: "withdrawBet" } : null;
   }
+  if (key === LEAVE_KEY) {
+    return actions.includes("leave") ? { type: "leave" } : null;
+  }
   if (key === OFFER_KEYS.take || key === OFFER_KEYS.decline) {
     const offer = offerFor(actions);
     return offer === null
@@ -60,11 +63,10 @@ export function shortcutAction(
   return null;
 }
 
-/** What a key does at the table: an action to send, a marker to take, or your seat to leave, which can ask first. */
+/** What a key does at the table: an action to send, or a marker to take. */
 export type KeyAction =
   | { readonly kind: "send"; readonly action: PlayerAction }
-  | { readonly kind: "takeMarker" }
-  | { readonly kind: "leave" };
+  | { readonly kind: "takeMarker" };
 
 /** What the table's buttons could do now, which is all a key can do. */
 export type KeyContext = {
@@ -78,9 +80,6 @@ export type KeyContext = {
 export function keyAction(key: string, context: KeyContext): KeyAction | null {
   if (key === MARKER_KEY) {
     return context.canTakeMarker ? { kind: "takeMarker" } : null;
-  }
-  if (key === LEAVE_KEY) {
-    return context.actions.includes("leave") ? { kind: "leave" } : null;
   }
   if (key === BET_KEY) {
     return context.betCents === null

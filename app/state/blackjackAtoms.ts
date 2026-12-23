@@ -205,30 +205,25 @@ export const sendIntentAtom = atom(null, (get, set, action: PlayerAction) => {
 });
 
 /**
- * Whether you have a hand in this round that hasn't settled. A departed
- * seat's hands belong to the player who left it, not to you.
+ * Whether you have a bet on the table: one you've placed, or a hand in this
+ * round that hasn't settled. A departed seat's hands belong to the player who
+ * left it, not to you.
  */
-export const handInPlayAtom = atom((get) => {
-  const round = get(tableViewAtom)?.round ?? null;
+export const hasBetOutAtom = atom((get) => {
+  const view = get(tableViewAtom);
   const seat = get(youAtom)?.seat;
+  if (view === null || seat === undefined) {
+    return false;
+  }
+  if ((view.seats[seat]?.betCents ?? null) !== null) {
+    return true;
+  }
+  const { round } = view;
   return (
     round !== null &&
-    seat !== undefined &&
     !round.departedSeats.includes(seat) &&
     round.hands.some((hand) => hand.seat === seat && hand.settlement === null)
   );
-});
-
-/** Whether you're being asked if you want to leave a hand in play. It closes once there's none. */
-export const leaveQuestionAtom = atom(false);
-
-/** Leaves your seat, or asks first while you have a hand in play. */
-export const leaveAtom = atom(null, (get, set) => {
-  if (get(handInPlayAtom)) {
-    set(leaveQuestionAtom, true);
-  } else {
-    set(sendIntentAtom, { type: "leave" });
-  }
 });
 
 /** Sits you down with your whole balance. */
@@ -721,9 +716,6 @@ export function bindTableConnection(
     if (message.kind === "snapshot" || seatAfter === null) {
       mayHaveLeft = false;
     }
-    if (!store.get(handInPlayAtom)) {
-      store.set(leaveQuestionAtom, false);
-    }
     const displayedSeq = displayed?.seq ?? 0;
     const wasHandOut = seatHistory.seatStillOut() !== null;
     seatHistory.follow(viewBefore, message, displayedSeq);
@@ -809,7 +801,6 @@ export function bindTableConnection(
       clearRejection();
       mayHaveLeft ||= status === "openedElsewhere";
       store.set(stoppedStatusAtom, status);
-      store.set(leaveQuestionAtom, false);
       store.set(bankruptcyQuestionAtom, false);
     } else if (store.get(stoppedStatusAtom) === null) {
       // Counted from the first moment without a link, however many tries it
@@ -893,16 +884,21 @@ export const yourSeatAtom = atom((get) => {
 /**
  * What the table offers you now, once everything that's happened to you has
  * landed and the round is open. It's what the bar shows, so it stays put
- * while the table can't hear you.
+ * while the table can't hear you. The table lets you leave with a bet out, but
+ * the game doesn't offer it.
  */
 export const offeredActionsAtom = atom((get) => {
   const latest = get(tableViewAtom);
   if (latest === null) {
     return null;
   }
-  return get(caughtUpAtom) && get(roundOpenAtom)
-    ? (get(youAtom)?.actions ?? null)
-    : NO_ACTIONS;
+  if (!get(caughtUpAtom) || !get(roundOpenAtom)) {
+    return NO_ACTIONS;
+  }
+  const actions = get(youAtom)?.actions ?? null;
+  return actions !== null && get(hasBetOutAtom)
+    ? actions.filter((action) => action !== "leave")
+    : actions;
 });
 
 /**
