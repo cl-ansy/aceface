@@ -15,10 +15,11 @@ it("takes the pointer only on its band, so the menu above it still works", () =>
   boundary.state = AssetErrorBoundary.getDerivedStateFromError();
 
   const markup = renderToStaticMarkup(boundary.render());
-  const covering = (markup.match(/<div[^>]*>/g) ?? []).filter(
-    (element) =>
-      element.includes("inset-0") && element.includes("pointer-events-auto"),
-  );
+  const [band = "", ...rest] = [
+    ...markup.matchAll(/<div class="([^"]*)"/g),
+  ].map(([, classes = ""]) => classes);
 
-  expect(covering).toEqual([]);
+  expect(rest).toEqual([]);
+  expect(band.split(/\s+/)).toContain("pointer-events-auto");
+  expect(band).not.toMatch(/\b(inset-0|inset-y-0|h-full|h-screen)\b/);
 });

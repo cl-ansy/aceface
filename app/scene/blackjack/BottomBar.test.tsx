@@ -15,6 +15,7 @@ import {
   connectionStatusAtom,
   displayedViewAtom,
   leftSeatAtom,
+  lostSeatAtom,
   rejectionAtom,
   roundOpenAtom,
   sentMessageAtom,
@@ -174,6 +175,33 @@ describe("BottomBar while you hold no seat", () => {
   });
 });
 
+function lostSeatBar(isPhone: boolean): string {
+  const { store } = unseatedStore(THOUSAND_CREDITS_CENTS);
+  store.set(lostSeatAtom, { balanceCents: THOUSAND_CREDITS_CENTS });
+  store.set(phoneViewportAtom, isPhone);
+  return bar(store);
+}
+
+describe("BottomBar once you've lost your seat", () => {
+  const LOST = "You lost your seat for not betting.";
+  const HOW_TO_SIT = "Sit in any empty box";
+
+  it("says why in place of how to sit from bar up", () => {
+    const markup = lostSeatBar(false);
+
+    expect([markup.includes(LOST), markup.includes(HOW_TO_SIT)]).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  it("says why over how to sit on a phone", () => {
+    expect(lostSeatBar(true)).toMatch(
+      new RegExp(`${LOST}.*${HOW_TO_SIT}`, "s"),
+    );
+  });
+});
+
 describe("BottomBar's Leave", () => {
   const LEAVE = /<button[^>]*aria-keyshortcuts="L"[^>]*>/;
 
@@ -218,15 +246,19 @@ function buttonNames(markup: string): ReadonlyArray<string> {
   );
 }
 
-/** Whether the title has a plate on the table, or only screen readers get it there. */
-function isTitleOnTable(markup: string, title: string): boolean {
+function titleClasses(markup: string, title: string): ReadonlyArray<string> {
   const classes = new RegExp(`<div class="([^"]*)">${title}</div>`).exec(
     markup,
   )?.[1];
   if (classes === undefined) {
     throw new Error(`No title ${title}`);
   }
-  return !classes.includes("max-wide:sr-only");
+  return classes.split(/\s+/);
+}
+
+/** Whether the title has a plate on the table, or only screen readers get it there. */
+function isTitleOnTable(markup: string, title: string): boolean {
+  return !titleClasses(markup, title).includes("max-wide:sr-only");
 }
 
 describe("BottomBar's title on the table", () => {
@@ -300,6 +332,23 @@ describe("BottomBar's actions you can't take", () => {
 });
 
 describe("BottomBar from bar up", () => {
+  it("clears a phone's notch with the side actions and the keys", () => {
+    const markup = bar(yourTurnStore({ isRoundOpen: true }));
+
+    expect(
+      [...markup.matchAll(/<div class="([^"]*px-safe-[^"]*)"/g)].length,
+    ).toBe(2);
+  });
+
+  it("shows a key's letter at its label's full contrast", () => {
+    const letter = /<span aria-hidden="true" class="([^"]*)">H<\/span>/.exec(
+      bar(yourTurnStore({ isRoundOpen: true })),
+    )?.[1];
+
+    expect(letter).toBeDefined();
+    expect(letter).not.toContain("opacity");
+  });
+
   it("puts Surrender above the bar while it's legal", () => {
     const store = yourTurnStore({ isRoundOpen: true });
 
@@ -511,6 +560,46 @@ describe("BottomBar's rejection line", () => {
     });
 
     expect(statusText(bar)).toContain("Not enough credits for that.");
+  });
+
+  it("takes the title's place in the bar from wide", () => {
+    const store = yourTurnStore({ isRoundOpen: true });
+    store.set(rejectionAtom, { id: 1, reason: "tooLate", sent: null });
+
+    expect(titleClasses(bar(store), "Your move")).toContain("wide:sr-only");
+  });
+
+  it("gives the title its place back once it clears", () => {
+    expect(
+      titleClasses(barOnYourTurn({ isRoundOpen: true }), "Your move"),
+    ).not.toContain("wide:sr-only");
+  });
+
+  it("leaves the title its plate under wide", () => {
+    const { state } = applied(seatedTable([SEAT, OTHER_SEAT]), {
+      type: "bet",
+      seat: SEAT,
+      amountCents: BET_CENTS,
+    });
+    const store = storeAt(viewFor(state, [SEAT]));
+    store.set(rejectionAtom, { id: 1, reason: "tooLate", sent: null });
+
+    expect(isTitleOnTable(bar(store), "Waiting for other bets")).toBe(true);
+  });
+
+  it("has a plate of its own above the side actions under wide", () => {
+    const markup = barWith(THOUSAND_CREDITS_CENTS, {
+      id: 1,
+      reason: "tooLate",
+      sent: null,
+    });
+    const plate = /<div role="status" class="([^"]*)"><span>Too late/.exec(
+      markup,
+    )?.[1];
+
+    expect(plate?.split(/\s+/)).toEqual(
+      expect.arrayContaining(["max-wide:absolute", "max-wide:bottom-full"]),
+    );
   });
 
   it("keeps the bet's controls", () => {
