@@ -66,10 +66,8 @@ import {
 } from "@/scene/blackjack/timeline/tracks";
 import {
   CHIP_MS,
-  COLLECT_LIFT_MS,
-  COLLECT_SETTLE_MS,
+  COLLECT_MS,
   COLLECT_STAGGER_MS,
-  COLLECT_TURN_MS,
   DEAL_DRAW_MS,
   DEAL_PULL_MS,
   DEAL_RISE_MS,
@@ -139,8 +137,6 @@ const DEAL_PULL_LEVEL_MS =
  * rises a little more than that to clear the felt and the upcard it overlaps.
  */
 const FLIP_LIFT = CARD_WIDTH / 2 + 0.05;
-/** A collected card rises enough to turn over the peek mirror too, which many of them pass. */
-const COLLECT_LIFT = FLIP_LIFT + PEEK_MIRROR_HEIGHT;
 /** The hole card is held this far over the peek mirror, so it's high enough by the time it slides over the block's near side. */
 const PEEK_HOVER = 0.05;
 /** A card dealt face down passes this far over its slot, clear of the cards under it. */
@@ -303,24 +299,6 @@ function peekPath(from: Pose): ReadonlyArray<Segment> {
   ];
 }
 
-/** Rises, turns face down as it travels to over the discard, then drops onto it. */
-function collectPath(from: Pose): ReadonlyArray<Segment> {
-  const lifted = { ...from, y: from.y + COLLECT_LIFT };
-  return [
-    { to: lifted, durationMs: COLLECT_LIFT_MS, easing: easeOutCubic },
-    {
-      to: { ...DISCARD_POSE, y: lifted.y },
-      durationMs: COLLECT_TURN_MS,
-      easing: easeInOutCubic,
-    },
-    {
-      to: DISCARD_POSE,
-      durationMs: COLLECT_SETTLE_MS,
-      easing: easeInOutCubic,
-    },
-  ];
-}
-
 function slidePath(target: Pose, durationMs: number): Path {
   return () => [{ to: target, durationMs, easing: easeInOutCubic }];
 }
@@ -473,22 +451,19 @@ function cardLeaveMove(
     kind: "leave",
     piece: "card",
     delayMs: isShoe ? 0 : order * COLLECT_STAGGER_MS,
-    path: isShoe ? stayPut : collectPath,
+    path: isShoe ? stayPut : slidePath(DISCARD_POSE, COLLECT_MS),
     layer: target.layer,
     layerChange: null,
   };
 }
 
-/**
- * The cards `next` no longer has, going to the discard one after another, the
- * last dealt first, so none rises through a card lying on it.
- */
+/** The cards `next` no longer has, going to the discard one after another. */
 export function cardLeaveMoves(
   current: ReadonlyMap<PieceKey, PieceTarget>,
   next: ReadonlyMap<PieceKey, PieceTarget>,
 ): ReadonlyArray<Move> {
   const moves: Array<Move> = [];
-  for (const [key, target] of [...current].toReversed()) {
+  for (const [key, target] of current) {
     if (!next.has(key) && !isChipKey(key)) {
       moves.push(cardLeaveMove(key, target, moves.length));
     }
