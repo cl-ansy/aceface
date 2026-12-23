@@ -26,8 +26,9 @@ curl -b jar localhost:5173/api/me
 | `POST /api/wallet/markers`      | Lends a marker while the player is broke, to their seat if they have one                                                                                               |
 | `POST /api/wallet/repayments`   | Pays `{"amountCents": n}` of the debt from the balance                                                                                                                 |
 | `POST /api/wallet/bankruptcies` | While the player is broke and in debt, once a UTC day, clears the debt and gives the starting grant again. `applied` says whether this request did                     |
+| `POST /api/canvas-failures`     | Logs that a page couldn't draw the table, as `canvasFailed` in Workers Logs, with the browser and its reason. Needs no session                                         |
 
-The wallet routes need an `Origin` header that matches the request's own origin, which a browser sends by itself:
+The POST routes need an `Origin` header that matches the request's own origin, which a browser sends by itself:
 
 ```sh
 curl -b jar -X POST localhost:5173/api/wallet/bankruptcies -H 'Origin: http://localhost:5173'

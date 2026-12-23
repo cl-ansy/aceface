@@ -39,6 +39,15 @@ it("says how to get WebGL when three can't start it", () => {
   expect(markup).toContain("hardware acceleration");
 });
 
+it("shows what the browser said", () => {
+  const boundary = new CanvasErrorBoundary({ children: null });
+  boundary.state = { failure: "noWebGL", reason: "FEATURE_FAILURE" };
+
+  const markup = renderToStaticMarkup(boundary.render());
+
+  expect(markup).toContain("FEATURE_FAILURE");
+});
+
 it("doesn't blame WebGL for any other error", () => {
   const markup = markupAfter(() => {
     throw new Error("A bug in the scene");
