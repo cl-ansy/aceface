@@ -213,6 +213,27 @@ function buttonNames(markup: string): ReadonlyArray<string> {
   );
 }
 
+/** The labels that are struck through. */
+function struckLabels(markup: string): ReadonlyArray<string> {
+  return [
+    ...markup.matchAll(/<span class="[^"]*line-through[^"]*">(.*?)<\/span>/g),
+  ].map(([, label = ""]) => label);
+}
+
+describe("BottomBar's actions you can't take", () => {
+  it("are struck through on your turn", () => {
+    const store = yourTurnStore({ isRoundOpen: true });
+
+    expect(struckLabels(bar(store))).toEqual(["Split"]);
+  });
+
+  it("aren't struck through while you wait", () => {
+    const store = yourTurnStore({ isRoundOpen: false });
+
+    expect(struckLabels(bar(store))).toEqual([]);
+  });
+});
+
 describe("BottomBar from sm up", () => {
   it("puts Surrender above the bar while it's legal", () => {
     const store = yourTurnStore({ isRoundOpen: true });

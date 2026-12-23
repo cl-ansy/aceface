@@ -110,15 +110,21 @@ function SlotButton({
 function PlayButton({
   action,
   disabled,
+  isStruck,
 }: {
   action: BarAction;
   disabled: boolean;
+  isStruck: boolean;
 }) {
   const sendIntent = useSetAtom(sendIntentAtom);
   const hint = useAtomValue(hintAtom);
   return (
     <SlotButton
-      label={PLAY_ACTION_LABELS[action]}
+      label={
+        <span className={cn(isStruck && "line-through decoration-2")}>
+          {PLAY_ACTION_LABELS[action]}
+        </span>
+      }
       letter={PLAY_ACTION_KEYS[action]}
       disabled={disabled}
       isBest={hint?.type === action}
@@ -129,16 +135,29 @@ function PlayButton({
   );
 }
 
-/** The bar's actions, each in its own place, disabled while it isn't legal. */
+/**
+ * The bar's actions, each in its own place, disabled while it isn't legal. On
+ * your turn those are struck through too. While you wait they're all only
+ * faded, since none of them is ruled out.
+ */
 export function ActionButtons({
-  actions,
+  offered,
+  canSend,
 }: {
-  actions: ReadonlyArray<LegalAction>;
+  offered: ReadonlyArray<LegalAction>;
+  canSend: boolean;
 }) {
+  const slots = actionSlots(offered);
+  const isYourTurn = slots.some(({ enabled }) => enabled);
   return (
     <div className="grid grid-cols-4">
-      {actionSlots(actions).map(({ action, enabled }) => (
-        <PlayButton key={action} action={action} disabled={!enabled} />
+      {slots.map(({ action, enabled }) => (
+        <PlayButton
+          key={action}
+          action={action}
+          disabled={!enabled || !canSend}
+          isStruck={isYourTurn && !enabled}
+        />
       ))}
     </div>
   );

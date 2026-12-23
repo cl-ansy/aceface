@@ -242,7 +242,7 @@ export function BottomBar() {
     if (offer !== null) {
       return <OfferButtons offer={offer} disabled={!canSend} />;
     }
-    return <ActionButtons actions={actions} />;
+    return <ActionButtons offered={offered} canSend={canSend} />;
   }
 
   function title(): string {
