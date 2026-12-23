@@ -35,6 +35,7 @@ import { movedPlayers, playerInRound, sittingsAfter } from "./sittings.ts";
 import type { Sitting } from "./sittings.ts";
 import { insertRecord, readRecord, updateRecord } from "./tableStorage.ts";
 import type { PendingSit, TableRecord } from "./tableStorage.ts";
+import { tellTables } from "./tellTables.ts";
 
 export type SeatMarkerResult =
   | { readonly ok: true; readonly applied: boolean }
@@ -370,10 +371,12 @@ export function openHostedTable<
     if (refusal !== null) {
       return refusal;
     }
-    const { balanceCents } = await openWallet(db, userId);
+    const { balanceCents, tableId } = await openWallet(db, userId);
     // Another sit can have started, or come and gone, while D1 answered.
+    // Money at another table comes before an empty wallet, which is only its result.
     const reason =
       hostRefusal(sender, message) ??
+      (tableId === null || tableId === name ? null : "handUnsettled") ??
       game.sitRejection(record.state.rules, seatsOf(userId), balanceCents);
     if (reason !== null) {
       return reason;
@@ -389,6 +392,7 @@ export function openHostedTable<
         await refundPendingSit(pendingSit);
       } else {
         void reportWallet(userId);
+        reportElsewhere(userId);
       }
       isSeating = false;
     }
@@ -487,6 +491,16 @@ export function openHostedTable<
         void reportWallet(userId);
       }
     }
+    for (const entry of recorded) {
+      if (entry.kind === "cashOut") {
+        reportElsewhere(entry.userId);
+      }
+    }
+  }
+
+  /** Has the player's pages at other tables hear what this one did to their wallet. */
+  function reportElsewhere(userId: string): void {
+    tellTables(db, userId, (table) => table.reportWallet(userId), name);
   }
 
   /** Whether the wallet in D1 is still to change by something the table has done, or by a hand the player left. */

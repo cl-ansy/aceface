@@ -11,16 +11,21 @@ import { exports } from "cloudflare:workers";
 import { acceptSocket, requestSocket } from "./socket.ts";
 import type { TestSocket } from "./socket.ts";
 
-export function mainTable() {
-  return exports.TableObject.getByName("main");
+export function tableNamed(name: string) {
+  return exports.TableObject.getByName(name);
 }
 
-/** Clears the main table, with a one-deck shoe that deals `shoeTop` first. */
+export function mainTable() {
+  return tableNamed("main");
+}
+
+/** Clears the table, with a one-deck shoe that deals `shoeTop` first. */
 export async function stackTable(
   shoeTop: ReadonlyArray<CardName>,
+  table = mainTable(),
 ): Promise<void> {
   const state = seatedTable([], { rules: { deckCount: 1 }, shoeTop });
-  await runInDurableObject(mainTable(), async (_, { storage }) => {
+  await runInDurableObject(table, async (_, { storage }) => {
     storage.sql.exec(
       `UPDATE table_record
        SET instance_id = ?, state = ?, sittings = '[]', pending_sit = 'null', outbox = '[]'`,
@@ -29,7 +34,7 @@ export async function stackTable(
     );
     await storage.deleteAlarm();
   });
-  await evictDurableObject(mainTable());
+  await evictDurableObject(table);
 }
 
 /** Deals `shoeTop` next at the main table, with its players still seated. */
@@ -64,9 +69,12 @@ export type TablePlayer = {
   readonly act: (seat: SeatNumber, action: PlayerAction, seq?: number) => void;
 };
 
-/** A signed-in player's socket at the main table, its snapshot already read. */
-export async function joinTable(cookie: string): Promise<TablePlayer> {
-  const socket = acceptSocket(await requestSocket({ cookie }));
+/** A signed-in player's socket at a table, its snapshot already read. */
+export async function joinTable(
+  cookie: string,
+  table = "main",
+): Promise<TablePlayer> {
+  const socket = acceptSocket(await requestSocket({ cookie }, table));
   const received: Array<string> = [];
   const wallets: Array<PlayerWallet> = [];
   let latestSeq = 0;

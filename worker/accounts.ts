@@ -212,7 +212,7 @@ export function passwordAccounts(env: Env, origin: string) {
           if (!isDone) {
             throw invalidToken();
           }
-          tellTables((table) => table.recheckSessions(userId));
+          tellTables(env.DB, userId, (table) => table.recheckSessions(userId));
           const saved = { email, emailVerified: true, isAnonymous: false };
           await setSessionCookie(ctx, { session, user: { ...user, ...saved } });
           return ctx.json({ status: true });
@@ -284,7 +284,9 @@ export function passwordAccounts(env: Env, origin: string) {
             await internalAdapter.deleteSession(session.token);
             throw wrongPassword();
           }
-          tellTables((table) => table.recheckSessions(user.id));
+          tellTables(env.DB, user.id, (table) =>
+            table.recheckSessions(user.id),
+          );
           await setSessionCookie(ctx, { session, user });
           return ctx.json({ status: true });
         },

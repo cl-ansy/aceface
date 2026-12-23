@@ -71,6 +71,7 @@ async function postMarker(
   }
   const lent = await takeMarker(db, player.id, key.data);
   return moneyResponse(
+    db,
     player,
     !lent.ok && lent.reason === "atTable"
       ? await takeMarkerAtTable(db, lent.sitting, key.data)
@@ -112,6 +113,7 @@ async function postRepayment(
   }
   await openWallet(db, player.id);
   return moneyResponse(
+    db,
     player,
     await repayDebt(db, player.id, key.data, amountCents),
   );
@@ -124,6 +126,7 @@ async function postBankruptcy(
 ): Promise<Response> {
   await openWallet(db, player.id);
   return moneyResponse(
+    db,
     player,
     await declareBankruptcy(db, player.id, new Date()),
   );
@@ -157,10 +160,14 @@ function parseRepayment(text: string): number | null {
 }
 
 /** Answers as soon as D1 has: a slow table mustn't make a movement that's done look like one that failed. */
-function moneyResponse(player: Player, result: MoneyResult): Response {
+function moneyResponse(
+  db: D1Database,
+  player: Player,
+  result: MoneyResult,
+): Response {
   // A player's pages, other tabs included, hear about their wallet only from a
   // table. After a refusal too, since the page asked because it had it wrong.
-  tellTables((table) => table.reportWallet(player.id));
+  tellTables(db, player.id, (table) => table.reportWallet(player.id));
   return result.ok
     ? Response.json({ applied: result.applied, wallet: result.wallet })
     : errorResponse(result.reason, CONFLICT);
