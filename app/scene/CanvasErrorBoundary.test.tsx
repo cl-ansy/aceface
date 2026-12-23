@@ -48,6 +48,15 @@ it("shows what the browser said", () => {
   expect(markup).toContain("FEATURE_FAILURE");
 });
 
+it("links to a test of the WebGL version three needs", () => {
+  const boundary = new CanvasErrorBoundary({ children: null });
+  boundary.state = { failure: "noWebGL", reason: null };
+
+  const markup = renderToStaticMarkup(boundary.render());
+
+  expect(markup).toContain('href="https://get.webgl.org/webgl2/"');
+});
+
 it("doesn't blame WebGL for any other error", () => {
   const markup = markupAfter(() => {
     throw new Error("A bug in the scene");

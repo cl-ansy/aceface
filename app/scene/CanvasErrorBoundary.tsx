@@ -16,6 +16,9 @@ type State = {
   reason: string | null;
 };
 
+// The site's front page tests only WebGL 1, and three needs 2.
+const WEBGL_TEST_URL = "https://get.webgl.org/webgl2/";
+
 const FAILURE_TEXT: Readonly<
   Record<FailureKind, { readonly title: string; readonly advice: string }>
 > = {
@@ -58,6 +61,19 @@ export default class CanvasErrorBoundary extends Component<Props, State> {
         >
           <h1 className="text-xl font-bold">{title}</h1>
           <p>{advice}</p>
+          {this.state.failure === "noWebGL" && (
+            <p>
+              Check if WebGL works at{" "}
+              <a
+                href={WEBGL_TEST_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="focus-visible:focus-ring rounded-control underline underline-offset-4"
+              >
+                get.webgl.org
+              </a>
+            </p>
+          )}
           {this.state.reason !== null && (
             <p className="text-text-muted w-full text-sm wrap-break-word whitespace-pre-line">
               Your browser said: {this.state.reason}
