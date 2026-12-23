@@ -31,8 +31,7 @@ const ACTION_STYLES: Readonly<Record<PlayAction, string>> = {
     "game-night:border-b-action-surrender soft-brutal:inset-shadow-action-surrender",
 };
 
-const LESSER_STYLE =
-  "text-sm game-night:text-text-muted soft-brutal:inset-shadow-[0_-4px_0]";
+const LESSER_STYLE = "text-sm soft-brutal:inset-shadow-[0_-4px_0]";
 
 const KEY_STYLES: Readonly<Record<PlayAction, string>> = {
   hit: "game-night:bg-action-hit game-night:text-action-hit-text",
@@ -49,6 +48,10 @@ const KEY_STYLES: Readonly<Record<PlayAction, string>> = {
  */
 const WIDE_GRID =
   "sm:grid-cols-[repeat(3,minmax(0,1fr))_6.5rem_6.5rem] lg:grid-cols-[repeat(3,minmax(0,1fr))_7.75rem_7.75rem]";
+
+/** A phone's play actions, with Split's the narrow one. */
+const PHONE_ACTION_COLUMNS =
+  "grid-cols-[repeat(3,minmax(0,1fr))_3.5rem] min-[23rem]:grid-cols-[repeat(3,minmax(0,1fr))_4.5rem]";
 
 /** Your placed bet or an offer's answers: half the bar each on a phone, and the first two action places above that. */
 export const PAIR_GRID = `grid grid-cols-2 gap-2 ${WIDE_GRID}`;
@@ -140,7 +143,7 @@ function PlayButton({
 
 /**
  * The play actions, each in its own place, disabled while it isn't legal. On
- * a phone the lesser ones stand above the bar instead, as LesserActions.
+ * a phone Surrender stands above the bar instead, as SurrenderLink.
  */
 export function ActionButtons({
   actions,
@@ -149,9 +152,9 @@ export function ActionButtons({
 }) {
   const isPhone = useAtomValue(phoneViewportAtom);
   return (
-    <div className={`grid grid-cols-3 gap-2 ${WIDE_GRID}`}>
+    <div className={`grid ${PHONE_ACTION_COLUMNS} gap-2 ${WIDE_GRID}`}>
       {actionSlots(actions)
-        .filter(({ action }) => !isPhone || !LESSER_ACTIONS.has(action))
+        .filter(({ action }) => !isPhone || action !== "surrender")
         .map(({ action, enabled }) => (
           <PlayButton key={action} action={action} disabled={!enabled} />
         ))}
@@ -159,44 +162,27 @@ export function ActionButtons({
   );
 }
 
-const LINK_UNDERLINES: Readonly<Partial<Record<PlayAction, string>>> = {
-  split: "decoration-action-split",
-  surrender: "decoration-action-surrender",
-};
-
-/** Split and Surrender above a phone's bar, only while they're offered. */
-export function LesserActions({
-  offered,
-  disabled,
-}: {
-  offered: ReadonlyArray<LegalAction>;
-  disabled: boolean;
-}) {
+/** Surrender above a phone's bar, only while it's offered. */
+export function SurrenderLink({ disabled }: { disabled: boolean }) {
   const sendIntent = useSetAtom(sendIntentAtom);
-  const hint = useAtomValue(hintAtom);
-  return actionSlots(offered)
-    .filter(({ action, enabled }) => enabled && LESSER_ACTIONS.has(action))
-    .map(({ action }) => {
-      const isBest = hint?.type === action;
-      return (
-        <Button
-          key={action}
-          variant="link"
-          size="inline"
-          className={cn(
-            "text-on-table shrink-0 text-base decoration-3",
-            LINK_UNDERLINES[action],
-            isBest && "ring-hint px-2 ring-3",
-          )}
-          aria-keyshortcuts={PLAY_ACTION_KEYS[action]}
-          disabled={disabled}
-          onClick={() => sendIntent({ type: action })}
-        >
-          {PLAY_ACTION_LABELS[action]}
-          {isBest && <span className="sr-only">(best play)</span>}
-        </Button>
-      );
-    });
+  const isBest = useAtomValue(hintAtom)?.type === "surrender";
+  return (
+    <Button
+      variant="link"
+      size="inline"
+      className={cn(
+        `text-on-table decoration-action-surrender shrink-0 text-base
+        decoration-3`,
+        isBest && "ring-hint px-2 ring-3",
+      )}
+      aria-keyshortcuts={PLAY_ACTION_KEYS.surrender}
+      disabled={disabled}
+      onClick={() => sendIntent({ type: "surrender" })}
+    >
+      {PLAY_ACTION_LABELS.surrender}
+      {isBest && <span className="sr-only">(best play)</span>}
+    </Button>
+  );
 }
 
 /** Take or decline insurance or even money, in PAIR_GRID's places. */

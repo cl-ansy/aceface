@@ -226,7 +226,7 @@ describe("BottomBar on a phone", () => {
     ]);
   });
 
-  it("puts Surrender above the bar while it's legal, without Split", () => {
+  it("puts Surrender above the bar while it's legal", () => {
     const store = yourTurnStore({ isRoundOpen: true });
     store.set(phoneViewportAtom, true);
 
@@ -235,6 +235,7 @@ describe("BottomBar on a phone", () => {
       "Hit",
       "Stand",
       "Double",
+      "Split",
     ]);
   });
 
@@ -242,7 +243,12 @@ describe("BottomBar on a phone", () => {
     const store = yourTurnStore({ isRoundOpen: false });
     store.set(phoneViewportAtom, true);
 
-    expect(buttonNames(bar(store))).toEqual(["Hit", "Stand", "Double"]);
+    expect(buttonNames(bar(store))).toEqual([
+      "Hit",
+      "Stand",
+      "Double",
+      "Split",
+    ]);
   });
 });
 

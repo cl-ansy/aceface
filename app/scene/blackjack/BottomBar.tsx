@@ -10,8 +10,8 @@ import {
   PAIR_GRID,
   ActionButtons,
   KeyHint,
-  LesserActions,
   OfferButtons,
+  SurrenderLink,
 } from "@/scene/blackjack/actions/ActionButtons";
 import {
   OFFER_QUESTIONS,
@@ -277,8 +277,8 @@ export function BottomBar() {
           isPhone && buildsBet && chips.length > 0 ? () => setChips([]) : null
         }
       >
-        {isPhone && stopped === null && offer === null && (
-          <LesserActions offered={offered} disabled={!canSend} />
+        {isPhone && stopped === null && offered.includes("surrender") && (
+          <SurrenderLink disabled={!canSend} />
         )}
       </SeatStrip>
       <div
