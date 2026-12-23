@@ -1,19 +1,16 @@
 import { useRef } from "react";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useSetAtom } from "jotai";
 import { LuMenu } from "react-icons/lu";
 
 import { Button } from "@/components/ui/Button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/Menu";
 import { devPanelOpenAtom } from "@/dev/devPanelAtom";
-import { accountAtom, accountDialogAtom } from "@/state/accountAtoms";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 import type { RulesTab } from "@/state/rulesDialogAtom";
 import { strategyPanelAtom } from "@/state/strategyAtoms";
 
-/** Your account, the rules dialog's tabs, basic strategy and the dev panel, behind one button in the bottom-left corner. */
+/** The rules dialog's tabs, basic strategy and the dev panel, behind one button in the bottom-left corner. */
 export default function TableMenu() {
-  const hasAccount = useAtomValue(accountAtom) !== null;
-  const setAccountDialogOpen = useSetAtom(accountDialogAtom);
   const setRulesTab = useSetAtom(rulesDialogAtom);
   const setDevPanelOpen = useSetAtom(devPanelOpenAtom);
   const setStrategyPanel = useSetAtom(strategyPanelAtom);
@@ -55,15 +52,6 @@ export default function TableMenu() {
           openPicked();
         }}
       >
-        {hasAccount && (
-          <MenuItem
-            onSelect={() => {
-              openPickedRef.current = () => setAccountDialogOpen(true);
-            }}
-          >
-            Account
-          </MenuItem>
-        )}
         <MenuItem onSelect={() => pickTab("rules")}>Rules</MenuItem>
         <MenuItem onSelect={() => pickTab("shortcuts")}>Shortcuts</MenuItem>
         <MenuItem onSelect={() => pickTab("stats")}>Stats</MenuItem>

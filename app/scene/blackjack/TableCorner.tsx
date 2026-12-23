@@ -1,9 +1,12 @@
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
+import { LuUser } from "react-icons/lu";
 
 import symbolUrl from "/brand/gambaly-symbol.svg";
+import { Button } from "@/components/ui/Button";
 import { CURRENCY_NAME, formatAmount } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { DebtDialog } from "@/scene/blackjack/DebtDialog";
+import { accountAtom, accountDialogAtom } from "@/state/accountAtoms";
 import {
   balanceCentsAtom,
   debtCentsAtom,
@@ -38,16 +41,39 @@ function Wallet() {
   );
 }
 
-/** Your debt and wallet, in the corner across from the placard, and whether the link to the table is down. */
+function AccountButton() {
+  const setDialogOpen = useSetAtom(accountDialogAtom);
+  return (
+    <Button
+      variant="neutral"
+      size="icon"
+      aria-label="Account"
+      aria-haspopup="dialog"
+      className="shrink-0 sm:w-auto sm:px-3 pointer-coarse:min-w-11"
+      onClick={(event) => {
+        // Safari doesn't focus a clicked button, and the dialog gives focus
+        // back to whatever had it.
+        event.currentTarget.focus();
+        setDialogOpen(true);
+      }}
+    >
+      <LuUser aria-hidden className="size-5" />
+      <span className="max-sm:hidden">Account</span>
+    </Button>
+  );
+}
+
+/** Your debt, wallet and account, in the corner across from the placard, and whether the link to the table is down. */
 export default function TableCorner() {
   const balanceCents = useAtomValue(balanceCentsAtom);
   const debtCents = useAtomValue(debtCentsAtom);
   const isReconnecting = useAtomValue(linkNoticeAtom) === "reconnecting";
-  const hasMoney = balanceCents !== null || Boolean(debtCents);
+  const hasAccount = useAtomValue(accountAtom) !== null;
+  const hasContent = hasAccount || balanceCents !== null || Boolean(debtCents);
   return (
     <div
       className={
-        hasMoney || isReconnecting
+        hasContent || isReconnecting
           ? `rounded-panel border-panel bg-surface shadow-panel
             pointer-events-auto relative flex shrink-0 items-center gap-2 p-2`
           : "sr-only"
@@ -55,14 +81,14 @@ export default function TableCorner() {
     >
       {/* Always here, since a screen reader only reads changes to a live
           region it already knows. First in the row, which grows to the left,
-          so it moves neither the debt nor the wallet. A phone's row has no
-          room for all three, so there it hangs below, beside the placard. */}
+          so it moves nothing else. A phone's row has no room for it, so there
+          it hangs below, beside the placard. */}
       <div
         role="status"
         className={cn(
           `rounded-control bg-negative text-negative-text px-2 py-1 text-sm
           font-semibold empty:sr-only`,
-          hasMoney &&
+          hasContent &&
             `max-sm:border-panel max-sm:shadow-panel max-sm:absolute
             max-sm:top-full max-sm:right-0 max-sm:mt-2`,
         )}
@@ -72,6 +98,7 @@ export default function TableCorner() {
       {/* Ahead of the wallet, so the first marker leaves the wallet where it was. */}
       <DebtDialog />
       <Wallet />
+      {hasAccount && <AccountButton />}
     </div>
   );
 }

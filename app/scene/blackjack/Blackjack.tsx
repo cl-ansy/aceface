@@ -32,10 +32,11 @@ export default function Blackjack() {
       >
         <div className="relative flex min-h-0 flex-1 flex-col justify-end gap-2">
           <div className="absolute inset-x-0 top-0 flex flex-col gap-2">
-            {/* The placard's text wraps when a phone hasn't the width for both. */}
+            {/* When a phone hasn't the width for both, the placard's text wraps,
+                and then the placard goes below the corner. */}
             <div
-              className="flex flex-row-reverse items-start justify-between
-                gap-2"
+              className="flex flex-row-reverse items-start justify-between gap-2
+                max-sm:flex-wrap"
             >
               <TableCorner />
               <RulesDialog />

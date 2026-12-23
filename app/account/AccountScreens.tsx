@@ -78,7 +78,7 @@ const ASK_TEXT: Readonly<
   save: {
     title: "Save your account",
     intro:
-      "Add your email to keep your credits and play with them in any browser. We’ll send you a link to choose a password.",
+      "Add your email to keep your credits. We’ll send you a link to choose a password.",
     sent: "You’re still a guest until you do.",
   },
   reset: {
@@ -253,7 +253,7 @@ function SetPassword({
 
   function description(): string {
     if (isOtherGuest && isSeated) {
-      return "Leave your seat first, then open Account from the menu. Setting a password signs you in to another account.";
+      return "Leave your seat first, then open Account again. Setting a password signs you in to another account.";
     }
     if (link.purpose === "reset") {
       return "This signs you in here, and signs you out everywhere else.";
@@ -358,8 +358,7 @@ function SavedAccount({
       <DialogTitle>{title}</DialogTitle>
       <DialogDescription>
         You’re signed in as{" "}
-        <strong className="text-text wrap-anywhere">{email}</strong>. Sign in
-        with it in any browser to play with the same credits.
+        <strong className="text-text wrap-anywhere">{email}</strong>.
       </DialogDescription>
       {isSeated && (
         <p className="text-text-muted text-sm">
