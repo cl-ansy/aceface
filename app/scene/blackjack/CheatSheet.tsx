@@ -164,7 +164,6 @@ export default function CheatSheet() {
   return (
     <section
       aria-label="Basic strategy"
-      data-collapsed={collapsed || undefined}
       className={cn(
         `rounded-panel border-panel bg-surface shadow-panel pointer-events-auto
         relative z-10 mb-auto flex min-h-0 w-full flex-col gap-2 p-3 sm:mt-17

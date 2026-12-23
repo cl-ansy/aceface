@@ -283,4 +283,40 @@ describe("heldChipWindow", () => {
 
     expect(held).toBe(atThousand);
   });
+
+  it("holds a place you swiped to with nothing you can bet", () => {
+    const swiped = {
+      seat: 3,
+      top: 10_000,
+      swipedAtCents: SIXTY_CREDITS_CENTS,
+    } as const;
+
+    const { row } = heldChipWindow(
+      swiped,
+      3,
+      ANY_BET,
+      SIXTY_CREDITS_CENTS,
+      true,
+    );
+
+    expect(row?.top).toBe(10_000);
+  });
+
+  it("drops a place you swiped to once the balance changes", () => {
+    const swiped = {
+      seat: 3,
+      top: 10_000,
+      swipedAtCents: THOUSAND_CREDITS_CENTS,
+    } as const;
+
+    const { row } = heldChipWindow(
+      swiped,
+      3,
+      ANY_BET,
+      SIXTY_CREDITS_CENTS,
+      true,
+    );
+
+    expect(row?.top).toBe(5000);
+  });
 });

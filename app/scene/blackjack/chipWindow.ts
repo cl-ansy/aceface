@@ -72,6 +72,8 @@ export function chipWindow(
 export type HeldWindow = {
   readonly seat: SeatNumber;
   readonly top: ChipDenomination | null;
+  /** The balance it was swiped to this place at. Unset where the arrows or the balance put it. */
+  readonly swipedAtCents?: number;
 };
 
 /**
@@ -79,7 +81,9 @@ export type HeldWindow = {
  * next render. They keep their place across rounds and start again from
  * the balance at a new seat. They start, and drop to fit the balance,
  * only while you're placing a bet, so a stake on the table or a bet still
- * landing, already off the latest balance, can't set them.
+ * landing, already off the latest balance, can't set them. A place you
+ * swiped to doesn't drop until the balance changes, or the row would pull
+ * back under your finger.
  */
 export function heldChipWindow(
   held: HeldWindow | null,
@@ -96,7 +100,7 @@ export function heldChipWindow(
     rules,
     balanceCents,
     isHeld ? held.top : null,
-    placingBet,
+    placingBet && !(isHeld && held.swipedAtCents === balanceCents),
   );
   if (!isHeld && !placingBet) {
     return { row, held };

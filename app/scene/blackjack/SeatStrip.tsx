@@ -78,15 +78,22 @@ export function SeatStrip({
         className={cn(
           "text-on-table min-w-0 leading-5 font-bold sm:text-lg",
           !isTitleShown && "sr-only",
+          rejection && "max-sm:sr-only",
         )}
       >
         {title}
       </div>
+      {/* Beside the title, since Leave comes up at the strip's other end as a
+          surrendered hand settles, and a double tap would land on it. */}
+      {children}
       {canSitOut && (
         <Button
           variant="link"
           size="inline"
-          className="text-on-table pointer-events-auto shrink-0"
+          className={cn(
+            "text-on-table pointer-events-auto shrink-0",
+            rejection && "max-sm:sr-only",
+          )}
           disabled={!canSend}
           onClick={() => sendIntent({ type: "sitOut" })}
         >
@@ -94,19 +101,18 @@ export function SeatStrip({
         </Button>
       )}
       {/* Always here, since a screen reader only reads changes to a live
-          region it already knows. Over a phone's strip, which has no room. */}
+          region it already knows. On a phone it takes the title's place, since
+          basic strategy's panel can stand right above the strip. */}
       <div
         role="status"
-        className="text-on-table text-sm font-semibold empty:sr-only
-          max-sm:absolute max-sm:bottom-full max-sm:left-0 max-sm:pb-1
-          sm:min-w-0 sm:truncate"
+        className="text-on-table min-w-0 text-sm font-semibold empty:sr-only
+          max-sm:leading-5 sm:truncate"
       >
         {rejection && (
           <span key={rejection.id}>{rejectionText(rejection)}</span>
         )}
       </div>
       <div className="pointer-events-auto ml-auto flex items-center gap-4">
-        {children}
         {onClear !== null && (
           <Button
             variant="link"

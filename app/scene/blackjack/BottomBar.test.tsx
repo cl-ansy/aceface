@@ -213,6 +213,28 @@ function buttonNames(markup: string): ReadonlyArray<string> {
   );
 }
 
+/** The classes of the title that says this. */
+function titleClasses(markup: string, title: string): string {
+  return (
+    new RegExp(`<div class="([^"]*)">${title}</div>`).exec(markup)?.[1] ?? ""
+  );
+}
+
+describe("BottomBar's refusal on a phone", () => {
+  it("takes the title's place", () => {
+    const store = yourTurnStore({ isRoundOpen: true });
+    store.set(rejectionAtom, { id: 1, reason: "tooLate", sent: null });
+
+    expect(titleClasses(bar(store), "Your move")).toContain("max-sm:sr-only");
+  });
+
+  it("gives the title its place back once it clears", () => {
+    const store = yourTurnStore({ isRoundOpen: true });
+
+    expect(titleClasses(bar(store), "Your move")).not.toContain("sr-only");
+  });
+});
+
 /** The labels that are struck through. */
 function struckLabels(markup: string): ReadonlyArray<string> {
   return [

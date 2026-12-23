@@ -183,7 +183,10 @@ export function BottomBar() {
     !isBroke &&
     !(isBetting && betCents !== null);
   const slide = (top: ChipDenomination) =>
-    seat !== null && setWindow({ seat, top });
+    seat !== null &&
+    setWindow(
+      isPhone ? { seat, top, swipedAtCents: balanceCents } : { seat, top },
+    );
   // After a reload nothing says a hand someone left is yours, but the table
   // reports no wallet until it has paid you for one.
   const isLastHandOut =

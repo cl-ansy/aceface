@@ -12,6 +12,7 @@ import {
   PLAY_ACTION_LABELS,
 } from "@/scene/blackjack/actions/actionSlots";
 import type { BarAction, Offer } from "@/scene/blackjack/actions/actionSlots";
+import { focusBar } from "@/scene/blackjack/barFocus";
 import { sendIntentAtom } from "@/state/blackjackAtoms";
 import { hintAtom } from "@/state/strategyAtoms";
 
@@ -172,13 +173,20 @@ export function SurrenderLink({ disabled }: { disabled: boolean }) {
       variant="link"
       size="inline"
       className={cn(
-        `text-on-table decoration-action-surrender shrink-0 text-base
-        decoration-3`,
-        isBest && "ring-hint px-2 ring-3",
+        `text-on-table decoration-action-surrender pointer-events-auto relative
+        ml-1 shrink-0 text-base decoration-3`,
+        // Moves nothing, so the link stays clear of where Leave comes up.
+        isBest &&
+          `after:border-hint after:rounded-control after:pointer-events-none
+          after:absolute after:-inset-x-1 after:-inset-y-1 after:border-3
+          pointer-coarse:after:inset-y-1`,
       )}
       aria-keyshortcuts={PLAY_ACTION_KEYS.surrender}
       disabled={disabled}
-      onClick={() => sendIntent({ type: "surrender" })}
+      onClick={() => {
+        sendIntent({ type: "surrender" });
+        focusBar();
+      }}
     >
       {PLAY_ACTION_LABELS.surrender}
       {isBest && <span className="sr-only">(best play)</span>}
