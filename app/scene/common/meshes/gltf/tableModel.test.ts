@@ -17,9 +17,15 @@ import {
   CHIP_MESH,
   CHIP_SHADOW_MESH,
   FLOAT_CHIP_MESH,
+  PEEK_MIRROR_MESH,
   TABLE_MESHES,
   TABLE_MODEL_MESHES,
 } from "@/scene/common/meshes/gltf/tableModel";
+import {
+  PEEK_MIRROR_DEPTH,
+  PEEK_MIRROR_HEIGHT,
+  PEEK_MIRROR_WIDTH,
+} from "@/scene/common/meshes/peekMirror";
 
 // GLB layout: a 12-byte header starting with the magic, then the JSON chunk's
 // length and type, then the JSON itself (glTF 2.0 spec, section 4.4).
@@ -269,5 +275,15 @@ describe("Blackjack.glb", () => {
     expect((gltf.accessors[indices]?.count ?? 0) / 3).toBe(
       FLOAT_CHIP_TRIANGLES,
     );
+  });
+
+  it("has a peek mirror of PEEK_MIRROR_WIDTH, PEEK_MIRROR_HEIGHT and PEEK_MIRROR_DEPTH", () => {
+    const size = meshSize(readGltfJson(glbDataUrl), PEEK_MIRROR_MESH);
+
+    expect(size.map(toTenthMillimetre)).toEqual([
+      PEEK_MIRROR_WIDTH,
+      PEEK_MIRROR_HEIGHT,
+      PEEK_MIRROR_DEPTH,
+    ]);
   });
 });

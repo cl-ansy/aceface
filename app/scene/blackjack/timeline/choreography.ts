@@ -1,5 +1,3 @@
-import { MathUtils } from "three";
-
 import {
   CENTS_PER_CREDIT,
   SEAT_NUMBERS,
@@ -80,11 +78,11 @@ import {
   FLIP_SETTLE_MS,
   PAYOUT_HOLD_MS,
   PEEK_HOLD_MS,
-  PEEK_LOWER_MS,
-  PEEK_TIP_MS,
+  PEEK_SLIDE_MS,
   SLIDE_MS,
 } from "@/scene/blackjack/timeline/timing";
-import { CARD_LENGTH, CARD_WIDTH } from "@/scene/common/meshes/cards";
+import { CARD_WIDTH } from "@/scene/common/meshes/cards";
+import { PEEK_MIRROR_HEIGHT } from "@/scene/common/meshes/peekMirror";
 
 /**
  * How far out of the shoe's mouth a dealt card has lain down: far enough to
@@ -139,13 +137,8 @@ const DEAL_PULL_LEVEL_MS =
  * rises a little more than that to clear the felt and the upcard it overlaps.
  */
 const FLIP_LIFT = CARD_WIDTH / 2 + 0.05;
-/**
- * How far the hole card tips up for the peek: any further and the lowest
- * camera at the end seats sees its underside (peek.test.ts).
- */
-const PEEK_TILT = MathUtils.degToRad(10);
-/** Lifts the tipped card's near edge clear of the upcard, which it leans on at rest. */
-const PEEK_LIFT = 0.02;
+/** The hole card is held this far over the peek mirror, so it's high enough by the time it slides over the block's near side. */
+const PEEK_HOVER = 0.05;
 /** A card dealt face down passes this far over its slot, clear of the cards under it. */
 const DEAL_HOVER = 0.05;
 /**
@@ -291,23 +284,18 @@ function flipPath(target: Pose): Path {
   return (from) => turnOverSegments(from, target, FLIP_TIMING);
 }
 
-/**
- * Tips the far edge up toward the dealer round the near one, holds, then lies
- * back down. It levels the card's lean on the upcard on the way, since a
- * leaning card shows its underside to an end seat at less of a tilt.
- */
+/** Slides level over the upcard until the near corner is over the middle of the peek mirror, holds, then slides home. */
 function peekPath(from: Pose): ReadonlyArray<Segment> {
-  const tipped = {
+  const overMirror = {
     ...from,
-    y: from.y + (CARD_LENGTH / 2) * Math.sin(PEEK_TILT) + PEEK_LIFT,
-    z: from.z + (CARD_LENGTH / 2) * (1 - Math.cos(PEEK_TILT)),
+    x: TABLE.peekMirror.x + CARD_WIDTH / 2,
+    y: TABLE.feltY + PEEK_MIRROR_HEIGHT + PEEK_HOVER,
     roll: FACE_DOWN_ROLL,
-    pitch: PEEK_TILT,
   };
   return [
-    { to: tipped, durationMs: PEEK_TIP_MS, easing: easeInOutCubic },
-    { to: tipped, durationMs: PEEK_HOLD_MS, easing: easeInOutCubic },
-    { to: from, durationMs: PEEK_LOWER_MS, easing: easeInOutCubic },
+    { to: overMirror, durationMs: PEEK_SLIDE_MS, easing: easeInOutCubic },
+    { to: overMirror, durationMs: PEEK_HOLD_MS, easing: easeInOutCubic },
+    { to: from, durationMs: PEEK_SLIDE_MS, easing: easeInOutCubic },
   ];
 }
 

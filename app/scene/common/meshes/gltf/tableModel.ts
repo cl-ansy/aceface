@@ -22,6 +22,8 @@ export const CHIP_SHADOW_MESH = "ChipShadow";
 export const CARD_MESH = "Card";
 /** A plane under a resting card with its contact shadow, baked from the bowed card. */
 export const CARD_SHADOW_MESH = "CardShadow";
+/** The dealer's peek mirror: its block and its glass, two primitives of one mesh. */
+export const PEEK_MIRROR_MESH = "PeekMirror";
 export const TABLE_MODEL_MESHES: ReadonlyArray<string> = [
   ...TABLE_MESHES,
   STOOL_MESH,
@@ -30,4 +32,5 @@ export const TABLE_MODEL_MESHES: ReadonlyArray<string> = [
   CHIP_SHADOW_MESH,
   CARD_MESH,
   CARD_SHADOW_MESH,
+  PEEK_MIRROR_MESH,
 ];

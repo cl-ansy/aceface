@@ -18,6 +18,7 @@ import {
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
 import type { TableMessage } from "@/connection/TableConnection";
+import { TABLE } from "@/lib/table";
 import { cardBow } from "@/scene/blackjack/cardBow";
 import {
   CHIP_DIAMETER,
@@ -32,7 +33,13 @@ import {
   tableLayout,
 } from "@/scene/blackjack/layout";
 import type { PieceKey, PieceTarget } from "@/scene/blackjack/layout";
-import { FACE_UP_ROLL, LEVEL_PITCH } from "@/scene/blackjack/pose";
+import {
+  FACE_UP_ROLL,
+  JITTER_OFFSET,
+  JITTER_YAW,
+  LEVEL_PITCH,
+  NO_JITTER,
+} from "@/scene/blackjack/pose";
 import type { Jitter, Pose } from "@/scene/blackjack/pose";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
 import { startingPurses } from "@/scene/blackjack/purse";
@@ -46,6 +53,11 @@ import {
   CARD_THICKNESS,
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
+import {
+  PEEK_MIRROR_DEPTH,
+  PEEK_MIRROR_HEIGHT,
+  PEEK_MIRROR_WIDTH,
+} from "@/scene/common/meshes/peekMirror";
 
 /**
  * A reducer table that turns seated actions into the messages a connection
@@ -433,6 +445,17 @@ export function rackCrowding(
 const GRID = Array.from({ length: 9 }, (_, step) => step / 4 - 1);
 const SIDES = [-1, 1] as const;
 
+/** The furthest a piece's jitter takes it, each way along x and z and each way round. For tests. */
+export const EXTREME_JITTERS: ReadonlyArray<Jitter> = SIDES.flatMap((x) =>
+  SIDES.flatMap((z) =>
+    SIDES.map((yaw) => ({
+      x: x * JITTER_OFFSET,
+      z: z * JITTER_OFFSET,
+      yaw: yaw * JITTER_YAW,
+    })),
+  ),
+);
+
 export type DrawnCard = { readonly pose: Pose; readonly jitter: Jitter };
 
 /**
@@ -470,4 +493,50 @@ export function clearanceOver(below: DrawnCard, above: DrawnCard): number {
     ),
   );
   return Math.min(...clearances);
+}
+
+/** Fine enough across a card that no corner of the peek mirror fits between two points. */
+const FINE_GRID = Array.from({ length: 33 }, (_, step) => step / 16 - 1);
+
+/** Points all over a card's top and underside, as bowed as its pose bows it. */
+function cardPoints({ pose, jitter }: DrawnCard): ReadonlyArray<Vector3> {
+  const matrix = poseMatrix(pose, jitter);
+  const bow = cardBow(pose);
+  return FINE_GRID.flatMap((across) =>
+    FINE_GRID.flatMap((along) =>
+      SIDES.map((side) => {
+        const x = (across * CARD_WIDTH) / 2;
+        return new Vector3(
+          x,
+          bow * bowOffset("H2", x) + (side * CARD_THICKNESS) / 2,
+          (along * CARD_LENGTH) / 2,
+        ).applyMatrix4(matrix);
+      }),
+    ),
+  );
+}
+
+/**
+ * How far a card's lowest point over the peek mirror stands over the block's
+ * highest: below zero where it could pass into it, Infinity where it's
+ * nowhere over it. For tests.
+ */
+export function clearanceOverPeekMirror(card: DrawnCard): number {
+  const { x, z } = TABLE.peekMirror;
+  return cardPoints(card).reduce(
+    (lowest, point) =>
+      Math.abs(point.x - x) <= PEEK_MIRROR_WIDTH / 2 &&
+      Math.abs(point.z - z) <= PEEK_MIRROR_DEPTH / 2
+        ? Math.min(lowest, point.y - TABLE.feltY - PEEK_MIRROR_HEIGHT)
+        : lowest,
+    Infinity,
+  );
+}
+
+/** How high the card's lowest point stands over the felt. Jitter only moves a card along the felt and turns it there, so it can't change this. For tests. */
+export function clearanceOverFelt(pose: Pose): number {
+  return cardPoints({ pose, jitter: NO_JITTER }).reduce(
+    (lowest, { y }) => Math.min(lowest, y - TABLE.feltY),
+    Infinity,
+  );
 }
