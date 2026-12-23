@@ -99,6 +99,7 @@ export function createReplayTable(replay: Replay): ReplayTable {
 
   return {
     length: replay.steps.length,
+    hasTimeLimits: false,
     sit: () => undefined,
     send: () => undefined,
     subscribe(listener) {
@@ -112,8 +113,14 @@ export function createReplayTable(replay: Replay): ReplayTable {
         listeners.delete(listener);
       };
     },
-    takeMarker: () => undefined,
+    takeMarker: () => Promise.resolve(false),
     subscribeWallet: () => () => undefined,
+    repayDebt: () => Promise.resolve(false),
+    declareBankruptcy: () => Promise.resolve(false),
+    subscribeStatus(listener) {
+      listener("online");
+      return () => undefined;
+    },
     close() {
       pause();
       listeners.clear();

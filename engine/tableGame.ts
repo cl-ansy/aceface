@@ -92,6 +92,35 @@ export type GameClientMessage<Seat extends number, Action extends GameAction> =
 export type HostRefusal =
   "tableBusy" | "handUnsettled" | "seatTaken" | "notSeated" | "tooLate";
 
+/** How a host closes a socket whose client shouldn't come back by itself, since it would only be closed again. */
+export type HostCloseCodes = {
+  /** The table has all the viewers it takes. */
+  readonly tableFull: 4001;
+  /** The player opened another socket, and this was their oldest. */
+  readonly socketReplaced: 4002;
+};
+
+/** What a player has away from every table, and what they owe in markers. */
+export type PlayerWallet = {
+  readonly balanceCents: number;
+  readonly debtCents: number;
+  /** Bankruptcy works once per UTC day. */
+  readonly isBankruptToday: boolean;
+};
+
+/**
+ * What a host tells a player beside the game itself. `tableFull` comes before
+ * the close with that code, since a close event can take ten seconds to arrive
+ * at a client that hasn't sent anything. `wallet` never comes while money of
+ * the player's is on its way to or from it.
+ */
+export type HostNotice =
+  | { readonly kind: "tableFull" }
+  | { readonly kind: "wallet"; readonly wallet: PlayerWallet };
+
+/** A message with the host's clock as it was sent, which is the clock its times are by. */
+export type Stamped<Message> = Message & { readonly sentAt: number };
+
 /** What a host sends: a snapshot first, then an update for each change, or why it refused what the client asked for. */
 export type GameServerMessage<View, ClientEvent, Reason extends string> =
   | { readonly kind: "snapshot"; readonly view: View }

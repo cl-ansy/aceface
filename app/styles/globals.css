@@ -127,6 +127,16 @@
   outline-offset: 2px;
 }
 
+/* The countdown on the bottom bar's top edge. */
+@keyframes countdown-drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
 @layer base {
   html {
     scrollbar-color: var(--color-line) transparent;

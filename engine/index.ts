@@ -11,8 +11,12 @@ export type {
   GameResult,
   GameServerMessage,
   GameState,
+  HostCloseCodes,
+  HostNotice,
   HostRefusal,
+  PlayerWallet,
   RoundResult,
+  Stamped,
   TableGame,
   WalletChange,
 } from "./tableGame.ts";

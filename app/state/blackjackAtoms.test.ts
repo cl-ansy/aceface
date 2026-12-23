@@ -120,11 +120,19 @@ async function boundStore() {
 
 function stubConnection(): TableConnection {
   return {
+    hasTimeLimits: true,
     sit: vi.fn(),
     send: vi.fn(),
     subscribe: () => () => undefined,
-    takeMarker: vi.fn(),
+    takeMarker: vi.fn(() => Promise.resolve(true)),
     subscribeWallet: () => () => undefined,
+    repayDebt: () => Promise.resolve(false),
+    declareBankruptcy: () => Promise.resolve(false),
+    subscribeStatus(listener) {
+      listener("online");
+      return () => undefined;
+    },
+    reconnect: vi.fn(),
     close: vi.fn(),
   };
 }

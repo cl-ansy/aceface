@@ -1,10 +1,12 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ServerMessage } from "@aceface/engine/blackjack";
 
 import { createTableConnection } from "@/connection/createTableConnection";
 import { createLocalTable } from "@/connection/LocalTable";
 import type { TableConnection } from "@/connection/TableConnection";
+import { FakeDocument } from "@/connection/testing/fakeDocument";
+import { latestSocket, stubWebSocket } from "@/connection/testing/fakeSocket";
 
 async function firstMessage(
   connection: TableConnection,
@@ -15,24 +17,54 @@ async function firstMessage(
   return listener.mock.calls[0]?.[0];
 }
 
+function windowAt(origin: string) {
+  const { hostname } = new URL(origin);
+  return Object.assign(new EventTarget(), {
+    document: new FakeDocument(),
+    location: { hostname, origin },
+  });
+}
+
 describe("createTableConnection", () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
+  beforeEach(() => {
+    stubWebSocket();
+    vi.stubGlobal("fetch", () => Promise.resolve(new Response()));
   });
 
-  it("creates a local table when VITE_TABLE_CONNECTION is unset", async () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["https://gambaly.com", "wss://gambaly.com/table/main/socket"],
+    ["http://localhost:5173", "ws://localhost:5173/table/main/socket"],
+  ])("plays at %s's table by default", async (origin, socketUrl) => {
     vi.stubEnv("VITE_TABLE_CONNECTION", undefined);
 
-    const message = await firstMessage(createTableConnection());
+    const connection = createTableConnection(windowAt(origin));
+
+    await vi.waitFor(() => {
+      expect(latestSocket().url).toBe(socketUrl);
+    });
+    connection.close();
+  });
+
+  it("creates a local table when VITE_TABLE_CONNECTION is local", async () => {
+    vi.stubEnv("VITE_TABLE_CONNECTION", "local");
+
+    const message = await firstMessage(
+      createTableConnection(windowAt("https://gambaly.com")),
+    );
 
     expect(message).toEqual(await firstMessage(createLocalTable()));
   });
 
   it("throws on an unknown connection kind", () => {
-    vi.stubEnv("VITE_TABLE_CONNECTION", "remote");
+    vi.stubEnv("VITE_TABLE_CONNECTION", "carrierPigeon");
 
-    expect(() => createTableConnection()).toThrow(
-      "Unknown VITE_TABLE_CONNECTION: remote",
-    );
+    expect(() =>
+      createTableConnection(windowAt("https://gambaly.com")),
+    ).toThrow("Unknown VITE_TABLE_CONNECTION: carrierPigeon");
   });
 });

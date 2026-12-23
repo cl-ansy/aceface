@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { useAtom, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
 import {
@@ -10,7 +10,11 @@ import {
 } from "@/components/ui/Dialog";
 import type { Offer } from "@/scene/blackjack/actions/actionSlots";
 import { focusBar } from "@/scene/blackjack/barFocus";
-import { leaveQuestionAtom, sendIntentAtom } from "@/state/blackjackAtoms";
+import {
+  canSendAtom,
+  leaveQuestionAtom,
+  sendIntentAtom,
+} from "@/state/blackjackAtoms";
 
 const DECLINED_OFFERS: Readonly<Record<Offer, string>> = {
   insurance: "You turn down insurance.",
@@ -21,6 +25,7 @@ const DECLINED_OFFERS: Readonly<Record<Offer, string>> = {
 export function LeaveDialog({ offer }: { offer: Offer | null }) {
   const [isOpen, setOpen] = useAtom(leaveQuestionAtom);
   const sendIntent = useSetAtom(sendIntentAtom);
+  const canSend = useAtomValue(canSendAtom);
   const openerRef = useRef<HTMLElement | null>(null);
   return (
     <Dialog open={isOpen} onOpenChange={setOpen}>
@@ -49,6 +54,7 @@ export function LeaveDialog({ offer }: { offer: Offer | null }) {
             Stay
           </Button>
           <Button
+            disabled={!canSend}
             onClick={() => {
               // The Leave button that opened this is about to go away.
               openerRef.current = null;

@@ -17,11 +17,14 @@ import {
 } from "@/connection/LocalTable";
 import type { TableConnection, Wallet } from "@/connection/TableConnection";
 
+// The same loss again: 5 and 6 against a dealer 9 with 7 in the hole, who draws 2.
+const SECOND_LOSS: Hand = ["C5", "D9", "S6", "H7", "C2"];
 // Seat 3 gets 5 and 6 against a dealer 9 with 7 in the hole. A hit draws 2.
 const SHOE_TOP: Hand = ["H5", "S9", "D6", "C7", "H2"];
 const BET_CENTS = 1000;
 const OTHER_SEAT = 5;
 const DAY_MS = 86_400_000;
+const REPAYMENT_KEY = "5e0c1f0a-8f0e-4b52-9d0f-6f3f0c8f2a11";
 // The first shuffle emits shoeShuffled, then the local join emits seatJoined.
 const SEQ_AFTER_JOIN = 2;
 
@@ -191,13 +194,33 @@ function eventTypes(listener: Listener): Array<string> {
 /** Loses the whole starting balance on one hand: 5 and 6 stand against 9, 7 and 2. */
 async function goBroke(): Promise<OpenTable> {
   const opened = await openTable();
+  await loseAll(opened.table, STARTING_BALANCE_CENTS);
+  return opened;
+}
+
+async function loseAll(
+  table: TableConnection,
+  balanceCents: number,
+): Promise<void> {
   for (const action of [
-    { type: "bet", amountCents: STARTING_BALANCE_CENTS },
+    { type: "bet", amountCents: balanceCents },
     { type: "stand" },
   ] as const) {
-    opened.table.send(LOCAL_SEAT, action);
+    table.send(LOCAL_SEAT, action);
     await flushDeal();
   }
+}
+
+/** Loses the starting balance, then a marker's credits too. */
+async function goBrokeInDebt(): Promise<OpenTable> {
+  const opened = await subscribed(
+    createLocalTable({
+      shuffle: stackedShuffle([...SHOE_TOP, ...SECOND_LOSS]),
+    }),
+  );
+  await loseAll(opened.table, STARTING_BALANCE_CENTS);
+  await opened.table.takeMarker();
+  await loseAll(opened.table, MARKER_CENTS);
   return opened;
 }
 
@@ -220,6 +243,14 @@ function lastView(listener: Listener): TableView | undefined {
 async function leave(table: TableConnection): Promise<void> {
   table.send(LOCAL_SEAT, { type: "leave" });
   await flushMicrotasks();
+}
+
+/** A player with no seat who owes one marker and has it in their wallet. */
+async function inDebt(): Promise<OpenTable> {
+  const opened = await goBroke();
+  await leave(opened.table);
+  await opened.table.takeMarker();
+  return opened;
 }
 
 async function sit(table: TableConnection, seat: SeatNumber): Promise<void> {
@@ -673,8 +704,7 @@ describe("createLocalTable", () => {
     it("takes a marker's credits along", async () => {
       const { table, listener } = await goBroke();
       await leave(table);
-      table.takeMarker();
-      await flushMicrotasks();
+      await table.takeMarker();
 
       await sit(table, OTHER_SEAT);
 
@@ -688,8 +718,7 @@ describe("createLocalTable", () => {
     it("credits a broke seat with a marker", async () => {
       const { table, listener } = await goBroke();
 
-      table.takeMarker();
-      await flushMicrotasks();
+      await table.takeMarker();
 
       expect(lastView(listener)?.seats[LOCAL_SEAT]?.balanceCents).toBe(
         MARKER_CENTS,
@@ -699,17 +728,25 @@ describe("createLocalTable", () => {
     it("sends the credit as seatCredited", async () => {
       const { table, listener } = await goBroke();
 
-      table.takeMarker();
-      await flushMicrotasks();
+      await table.takeMarker();
 
       expect(lastEventTypes(listener)).toEqual(["seatCredited"]);
+    });
+
+    it("says a broke player's marker was lent", async () => {
+      const { table } = await goBroke();
+
+      expect(await table.takeMarker()).toBe(true);
+    });
+
+    it("says no to a player who can still bet", async () => {
+      expect(await createLocalTable().takeMarker()).toBe(false);
     });
 
     it("adds the marker to the debt", async () => {
       const { table } = await goBroke();
 
-      table.takeMarker();
-      await flushMicrotasks();
+      await table.takeMarker();
 
       expect((await walletOf(table))?.debtCents).toBe(MARKER_CENTS);
     });
@@ -720,22 +757,33 @@ describe("createLocalTable", () => {
       table.subscribeWallet(({ debtCents }) => debts.push(debtCents));
       await flushMicrotasks();
 
-      table.takeMarker();
-      await flushMicrotasks();
+      await table.takeMarker();
 
       expect(debts).toEqual([0, MARKER_CENTS]);
+    });
+
+    it("tells a wallet listener of a seat left with nothing in it", async () => {
+      const { table } = await goBroke();
+      const wallet = vi.fn<(wallet: Wallet) => void>();
+      table.subscribeWallet(wallet);
+      await flushMicrotasks();
+      wallet.mockClear();
+
+      await leave(table);
+
+      expect(wallet).toHaveBeenCalledOnce();
     });
 
     it("lends to a broke player who has left their seat", async () => {
       const { table } = await goBroke();
       await leave(table);
 
-      table.takeMarker();
-      await flushMicrotasks();
+      await table.takeMarker();
 
       expect(await walletOf(table)).toEqual({
         balanceCents: MARKER_CENTS,
         debtCents: MARKER_CENTS,
+        isBankruptToday: false,
       });
     });
 
@@ -743,12 +791,12 @@ describe("createLocalTable", () => {
       const { table } = await openTable();
       await leave(table);
 
-      table.takeMarker();
-      await flushMicrotasks();
+      await table.takeMarker();
 
       expect(await walletOf(table)).toEqual({
         balanceCents: STARTING_BALANCE_CENTS,
         debtCents: 0,
+        isBankruptToday: false,
       });
     });
 
@@ -756,8 +804,7 @@ describe("createLocalTable", () => {
       const { table, listener } = await openTable();
       const calls = listener.mock.calls.length;
 
-      table.takeMarker();
-      await flushMicrotasks();
+      await table.takeMarker();
 
       expect(listener.mock.calls.length).toBe(calls);
     });
@@ -765,10 +812,109 @@ describe("createLocalTable", () => {
     it("lends nothing to a seat that can still bet", async () => {
       const { table } = await openTable();
 
-      table.takeMarker();
-      await flushMicrotasks();
+      await table.takeMarker();
 
       expect((await walletOf(table))?.debtCents).toBe(0);
     });
+  });
+
+  describe("paying back", () => {
+    it("takes the payment from the wallet and the debt", async () => {
+      const { table } = await inDebt();
+
+      await table.repayDebt(MARKER_CENTS / 2, REPAYMENT_KEY);
+
+      expect(await walletOf(table)).toMatchObject({
+        balanceCents: MARKER_CENTS / 2,
+        debtCents: MARKER_CENTS / 2,
+      });
+    });
+
+    it("pays once however often it's asked with one key", async () => {
+      const { table } = await inDebt();
+      await table.repayDebt(MARKER_CENTS / 4, REPAYMENT_KEY);
+
+      await table.repayDebt(MARKER_CENTS / 4, REPAYMENT_KEY);
+
+      expect((await walletOf(table))?.debtCents).toBe((MARKER_CENTS / 4) * 3);
+    });
+
+    it("answers a repeated key with a yes", async () => {
+      const { table } = await inDebt();
+      await table.repayDebt(MARKER_CENTS, REPAYMENT_KEY);
+
+      expect(await table.repayDebt(MARKER_CENTS, REPAYMENT_KEY)).toBe(true);
+    });
+
+    it("refuses more than the debt", async () => {
+      const { table } = await openTable();
+      await leave(table);
+
+      expect(await table.repayDebt(1, REPAYMENT_KEY)).toBe(false);
+    });
+
+    it("refuses while the wallet is at the seat", async () => {
+      const { table } = await inDebt();
+      await sit(table, OTHER_SEAT);
+
+      expect(await table.repayDebt(MARKER_CENTS, REPAYMENT_KEY)).toBe(false);
+    });
+  });
+
+  describe("bankruptcy", () => {
+    it("clears the debt without adding credits", async () => {
+      const { table } = await goBrokeInDebt();
+      await leave(table);
+
+      await table.declareBankruptcy();
+
+      expect(await walletOf(table)).toEqual({
+        balanceCents: 0,
+        debtCents: 0,
+        isBankruptToday: true,
+      });
+    });
+
+    it("is refused with no debt to clear", async () => {
+      const { table } = await goBroke();
+      await leave(table);
+
+      expect(await table.declareBankruptcy()).toBe(false);
+    });
+
+    it("leaves a marker to take", async () => {
+      const { table } = await goBrokeInDebt();
+      await leave(table);
+      await table.declareBankruptcy();
+
+      await table.takeMarker();
+
+      expect(await walletOf(table)).toMatchObject({
+        balanceCents: MARKER_CENTS,
+        debtCents: MARKER_CENTS,
+      });
+    });
+
+    it("is refused while seated", async () => {
+      const { table } = await goBrokeInDebt();
+
+      expect(await table.declareBankruptcy()).toBe(false);
+    });
+
+    it("is refused to a player who isn't broke", async () => {
+      const { table } = await inDebt();
+
+      expect(await table.declareBankruptcy()).toBe(false);
+    });
+  });
+
+  it("is online from the start", async () => {
+    const { table } = await openTable();
+    const statuses: Array<string> = [];
+
+    table.subscribeStatus((status) => statuses.push(status));
+    await flushMicrotasks();
+
+    expect(statuses).toEqual(["online"]);
   });
 });

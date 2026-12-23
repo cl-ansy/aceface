@@ -7,6 +7,8 @@ import {
   UNAUTHORIZED,
 } from "./status.ts";
 
+const ME_PATH = "/api/me";
+
 export async function handleApi(request: Request, env: Env): Promise<Response> {
   try {
     return await routeApi(request, env);
@@ -34,6 +36,8 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
     origin,
   ).api.getSession({
     headers: request.headers,
+    // The page asks this before each socket, whose own check skips the cache too.
+    query: { disableCookieCache: pathname === ME_PATH },
     returnHeaders: true,
   });
   if (session === null) {

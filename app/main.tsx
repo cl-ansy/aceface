@@ -31,7 +31,7 @@ if (new URLSearchParams(window.location.search).has(REPLAY_PARAM)) {
     startReplay(atomStore, timeline);
   });
 } else {
-  bindTableConnection(atomStore, createTableConnection(), timeline);
+  bindTableConnection(atomStore, createTableConnection(window), timeline);
 }
 bindMotionPreferences(timeline, window);
 

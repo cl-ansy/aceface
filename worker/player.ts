@@ -1,16 +1,16 @@
-import { exports } from "cloudflare:workers";
+import { exports, waitUntil } from "cloudflare:workers";
 import { z } from "zod";
 
 import { readBody } from "./body.ts";
 import {
   declareBankruptcy,
-  markerAt,
   openWallet,
   repayDebt,
   takeMarker,
 } from "./money.ts";
-import type { MoneyResult } from "./money.ts";
+import type { LedgerSitting, MoneyResult } from "./money.ts";
 import { BAD_REQUEST, CONFLICT, PAYLOAD_TOO_LARGE } from "./status.ts";
+import { TABLE_NAMES } from "./tables.ts";
 
 export type Player = {
   readonly id: string;
@@ -27,6 +27,8 @@ type PlayerRoute = (
 
 const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
 const MAX_BODY_BYTES = 1024;
+/** How long to wait before asking a table that failed again. They fit in the 30 seconds a response's waitUntil has. */
+export const TELL_RETRY_WAITS_MS: ReadonlyArray<number> = [1000, 4000, 10_000];
 const idempotencyKeySchema = z.uuid();
 const repaymentSchema = z.object({ amountCents: z.int().positive() });
 
@@ -58,30 +60,25 @@ async function postMarker(
   if (!key.success) {
     return errorResponse("idempotencyKeyRequired", BAD_REQUEST);
   }
-  await openWallet(db, player.id);
   const lent = await takeMarker(db, player.id, key.data);
   return moneyResponse(
-    lent.ok ? lent : await takeMarkerAtTable(db, player.id, key.data),
+    player,
+    !lent.ok && lent.reason === "atTable"
+      ? await takeMarkerAtTable(db, lent.sitting, key.data)
+      : lent,
   );
 }
 
 /** A seated player's money is at their table, so it's the table that knows if they're broke. */
 async function takeMarkerAtTable(
   db: D1Database,
-  userId: string,
+  sitting: LedgerSitting,
   key: string,
 ): Promise<MoneyResult> {
-  const { isLent, sitting } = await markerAt(db, userId, key);
-  if (isLent) {
-    return { ok: true, applied: false, wallet: await openWallet(db, userId) };
-  }
-  if (sitting === null) {
-    return { ok: false, reason: "notBroke" };
-  }
   const table = exports.TableObject.getByName(sitting.tableId);
   const lent = await table.takeMarker(sitting, key);
   return lent.ok
-    ? { ...lent, wallet: await openWallet(db, userId) }
+    ? { ...lent, wallet: await openWallet(db, sitting.userId) }
     : { ...lent };
 }
 
@@ -105,7 +102,10 @@ async function postRepayment(
     return errorResponse("invalidAmount", BAD_REQUEST);
   }
   await openWallet(db, player.id);
-  return moneyResponse(await repayDebt(db, player.id, key.data, amountCents));
+  return moneyResponse(
+    player,
+    await repayDebt(db, player.id, key.data, amountCents),
+  );
 }
 
 async function postBankruptcy(
@@ -114,7 +114,10 @@ async function postBankruptcy(
   player: Player,
 ): Promise<Response> {
   await openWallet(db, player.id);
-  return moneyResponse(await declareBankruptcy(db, player.id, new Date()));
+  return moneyResponse(
+    player,
+    await declareBankruptcy(db, player.id, new Date()),
+  );
 }
 
 function parseRepayment(text: string): number | null {
@@ -125,10 +128,34 @@ function parseRepayment(text: string): number | null {
   }
 }
 
-function moneyResponse(result: MoneyResult): Response {
+/** Answers as soon as D1 has: a slow table mustn't make a movement that's done look like one that failed. */
+function moneyResponse(player: Player, result: MoneyResult): Response {
+  // After a refusal too, since the page asked because it had the wallet wrong.
+  waitUntil(Promise.all(TABLE_NAMES.map((name) => tellPages(name, player.id))));
   return result.ok
     ? Response.json({ applied: result.applied, wallet: result.wallet })
     : errorResponse(result.reason, CONFLICT);
+}
+
+/** A player's pages, other tabs included, hear about their wallet only from a table. */
+async function tellPages(tableName: string, userId: string): Promise<void> {
+  const report = () =>
+    exports.TableObject.getByName(tableName).reportWallet(userId);
+  for (const waitMs of TELL_RETRY_WAITS_MS) {
+    try {
+      await report();
+      return;
+    } catch {
+      await new Promise((resolve) => {
+        setTimeout(resolve, waitMs);
+      });
+    }
+  }
+  try {
+    await report();
+  } catch (error) {
+    console.error(error);
+  }
 }
 
 function errorResponse(error: string, status: number): Response {

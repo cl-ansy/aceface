@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
-import type { Phase } from "@aceface/engine/blackjack";
+import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 
 import { Button } from "@/components/ui/Button";
 import { formatAmount } from "@/lib/currency";
@@ -16,50 +16,54 @@ import {
   OFFER_QUESTIONS,
   offerFor,
 } from "@/scene/blackjack/actions/actionSlots";
+import { BankruptcyDialog } from "@/scene/blackjack/BankruptcyDialog";
 import { BAR_ID, focusBar } from "@/scene/blackjack/barFocus";
 import { betToPlace, fitChips, keptChips } from "@/scene/blackjack/betChips";
 import type { BetChips } from "@/scene/blackjack/betChips";
 import { BetControls, OutsideChips } from "@/scene/blackjack/BetControls";
 import { heldChipWindow } from "@/scene/blackjack/chipWindow";
 import type { HeldWindow } from "@/scene/blackjack/chipWindow";
+import { CountdownLine } from "@/scene/blackjack/CountdownLine";
 import { LeaveDialog } from "@/scene/blackjack/LeaveDialog";
+import { LostSeatNotice } from "@/scene/blackjack/LostSeatNotice";
 import { MarkerOffer } from "@/scene/blackjack/MarkerOffer";
 import { rejectionText } from "@/scene/blackjack/rejectionText";
+import { roundTitle } from "@/scene/blackjack/roundTitle";
 import { LEAVE_KEY, WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
+import { STOPPED_TEXT, StoppedNotice } from "@/scene/blackjack/StoppedNotice";
 import { useTableShortcuts } from "@/scene/blackjack/useTableShortcuts";
 import {
-  canTakeMarkerAtom,
+  bankruptcyOfferAtom,
+  bankruptcyQuestionAtom,
+  canSendAtom,
   displayedViewAtom,
   handInPlayAtom,
+  isBrokeAtom,
+  isWalletKnownAtom,
   latestBalanceCentsAtom,
   leaveAtom,
-  legalActionsAtom,
+  leftSeatAtom,
+  offeredActionsAtom,
   OPEN_FOR_BETS,
-  openSeatsAtom,
   placingBetAtom,
   rejectionAtom,
   roundOpenAtom,
   sendIntentAtom,
+  sentMessageAtom,
+  stoppedStatusAtom,
   takeMarkerAtom,
+  walletAtom,
   youAtom,
 } from "@/state/blackjackAtoms";
 
 const BROKE_TITLE = "Out of chips";
 const UNSEATED_TITLE = "Take a seat";
+const WATCHING_TITLE = "Watching";
 
 // A touch target is 44 px, 20 more than the title's row. It overhangs the row,
 // mostly upward, so it neither pushes the text down nor sits under the controls.
 const ROW_BUTTON =
   "pointer-coarse:-mt-4 pointer-coarse:-mb-2.5 pointer-coarse:pt-1.5";
-
-const PHASE_LABELS: Readonly<Record<Phase, string>> = {
-  waiting: "Place a bet",
-  betting: "Betting",
-  dealing: "Dealing",
-  insurance: "Insurance",
-  playing: "Your move",
-  dealerPlay: "Dealer's turn",
-};
 
 /** Your bet while betting is open: Withdraw takes it back. */
 function PlacedBet({
@@ -89,18 +93,53 @@ function PlacedBet({
   );
 }
 
+/** How to get a seat, or why you can't have one yet. */
+function UnseatedText({
+  hasEmptySeat,
+  isLastHandOut,
+  isWalletKnown,
+}: {
+  hasEmptySeat: boolean;
+  isWalletKnown: boolean;
+  isLastHandOut: boolean;
+}) {
+  const isSitting = useAtomValue(sentMessageAtom)?.kind === "sit";
+  function text(): string {
+    if (isSitting) {
+      return "Taking your seat…";
+    }
+    if (isLastHandOut) {
+      return "You can sit again once your last hand is over.";
+    }
+    if (!hasEmptySeat) {
+      return "Every seat is taken. You can watch until one opens up.";
+    }
+    return isWalletKnown
+      ? "Sit in any empty box to play. Drag the table to see them all."
+      : "Getting your credits…";
+  }
+  return <p className="text-text-muted text-sm">{text()}</p>;
+}
+
 /** Your seat's controls, at the foot of the screen, or how to get a seat. */
 export function BottomBar() {
   const view = useAtomValue(displayedViewAtom);
   const you = useAtomValue(youAtom);
-  const actions = useAtomValue(legalActionsAtom) ?? [];
+  const stopped = useAtomValue(stoppedStatusAtom);
+  const offered = useAtomValue(offeredActionsAtom) ?? [];
+  const canSend = useAtomValue(canSendAtom);
+  const actions = canSend ? offered : [];
   const sendIntent = useSetAtom(sendIntentAtom);
   const leave = useSetAtom(leaveAtom);
   const isHandInPlay = useAtomValue(handInPlayAtom);
   const isRoundOpen = useAtomValue(roundOpenAtom);
-  const canTakeMarker = useAtomValue(canTakeMarkerAtom);
+  const isBroke = useAtomValue(isBrokeAtom);
   const takeMarker = useSetAtom(takeMarkerAtom);
-  const canSit = useAtomValue(openSeatsAtom).length > 0;
+  const bankruptcy = useAtomValue(bankruptcyOfferAtom);
+  const setBankruptcyQuestion = useSetAtom(bankruptcyQuestionAtom);
+  const hasWallet = useAtomValue(walletAtom) !== null;
+  const isWalletKnown = useAtomValue(isWalletKnownAtom);
+  const hasLeftHand = useAtomValue(leftSeatAtom) !== null;
   const rejection = useAtomValue(rejectionAtom);
   const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
   // Held here rather than in BetControls, which unmounts during a round,
@@ -132,25 +171,42 @@ export function BottomBar() {
   const bet =
     view && placingBet ? betToPlace(chips, view.rules, balanceCents) : null;
   useTableShortcuts(bet);
-  if (!view) {
+  if (!view && stopped === null) {
     return null;
   }
-  const offer = offerFor(actions);
+  const offer = offerFor(offered);
+  // After a reload nothing says a hand someone left is yours, but the table
+  // reports no wallet until it has paid you for one.
+  const isLastHandOut =
+    hasLeftHand || (!hasWallet && (view?.round?.departedSeats.length ?? 0) > 0);
+  const hasEmptySeat = SEAT_NUMBERS.some(
+    (each) => view?.seats[each] === undefined,
+  );
 
   function controls() {
+    if (stopped !== null) {
+      return <StoppedNotice stopped={stopped} />;
+    }
     if (!view) {
       return null;
     }
-    if (canTakeMarker) {
-      return <MarkerOffer onTake={takeMarker} />;
+    if (isBroke) {
+      return (
+        <MarkerOffer
+          disabled={!canSend}
+          bankruptcy={bankruptcy}
+          onTake={takeMarker}
+          onBankruptcy={() => setBankruptcyQuestion(true)}
+        />
+      );
     }
     if (you === null) {
       return (
-        <p className="text-text-muted text-sm">
-          {canSit
-            ? "Sit in any empty box to play. Drag the table to see them all."
-            : "You can sit again once the table has settled."}
-        </p>
+        <UnseatedText
+          hasEmptySeat={hasEmptySeat}
+          isLastHandOut={isLastHandOut}
+          isWalletKnown={isWalletKnown}
+        />
       );
     }
     if (placesBet && chipRow !== null && seat !== null) {
@@ -175,30 +231,28 @@ export function BottomBar() {
       );
     }
     if (offer !== null) {
-      return <OfferButtons offer={offer} />;
+      return <OfferButtons offer={offer} disabled={!canSend} />;
     }
     return <ActionButtons actions={actions} />;
   }
 
   function title(): string {
+    if (stopped !== null) {
+      return STOPPED_TEXT[stopped].title;
+    }
     if (!view) {
       return "";
     }
     if (offer !== null) {
       return OFFER_QUESTIONS[offer];
     }
-    if (canTakeMarker) {
+    if (isBroke) {
       return BROKE_TITLE;
     }
     if (you === null) {
-      return UNSEATED_TITLE;
+      return hasEmptySeat && !isLastHandOut ? UNSEATED_TITLE : WATCHING_TITLE;
     }
-    if (view.phase === "playing" && !isRoundOpen) {
-      return PHASE_LABELS.dealing;
-    }
-    const showsLastRound =
-      view.round === null && view.lastRound !== null && betCents === null;
-    return showsLastRound ? "Round over" : PHASE_LABELS[view.phase];
+    return roundTitle(view, you.seat, isRoundOpen);
   }
 
   return (
@@ -208,28 +262,32 @@ export function BottomBar() {
         tabIndex={-1}
         aria-label="Your seat"
         className="focus-visible:focus-ring rounded-panel border-panel
-          bg-surface shadow-panel pointer-events-auto flex w-full flex-col gap-2
-          p-3 sm:w-auto"
+          bg-surface shadow-panel pointer-events-auto relative flex w-full
+          flex-col gap-2 p-3 sm:w-auto"
       >
         {/* Above the controls, so a longer title, Sit out or the chips
             outside the five never move them. Zero wide until laid out, so
             only the controls size the panel. */}
         <div className="flex h-6 w-0 min-w-full items-baseline gap-3">
           <div className="shrink-0 text-base font-bold">{title()}</div>
-          {actions.includes("sitOut") && (
+          {stopped === null && offered.includes("sitOut") && (
             <Button
               variant="link"
               size="inline"
               className={ROW_BUTTON}
+              disabled={!canSend}
               onClick={() => sendIntent({ type: "sitOut" })}
             >
               Sit out
             </Button>
           )}
           <div className="ml-auto flex min-w-0 items-baseline gap-3">
-            {rejection === null && placesBet && chipRow !== null && (
-              <OutsideChips chips={chips} shown={chipRow.values} />
-            )}
+            {rejection === null &&
+              stopped === null &&
+              placesBet &&
+              chipRow !== null && (
+                <OutsideChips chips={chips} shown={chipRow.values} />
+              )}
             {/* Always here, since a screen reader only reads changes to a live
                 region it already knows. */}
             <div
@@ -237,13 +295,11 @@ export function BottomBar() {
               className="min-w-0 truncate text-sm empty:sr-only"
             >
               {rejection && (
-                <span key={rejection.id}>
-                  {rejectionText(rejection.reason)}
-                </span>
+                <span key={rejection.id}>{rejectionText(rejection)}</span>
               )}
             </div>
             {/* At the end, where a longer title doesn't move it. */}
-            {you !== null && (
+            {stopped === null && you !== null && (
               <Button
                 variant="link"
                 size="inline"
@@ -263,6 +319,7 @@ export function BottomBar() {
             )}
           </div>
         </div>
+        <LostSeatNotice />
         {/* One width for the bet and the actions, so placing a bet moves nothing. */}
         <div
           className={cn(
@@ -272,8 +329,10 @@ export function BottomBar() {
         >
           {controls()}
         </div>
+        <CountdownLine />
       </section>
       <LeaveDialog offer={offer} />
+      <BankruptcyDialog />
     </div>
   );
 }

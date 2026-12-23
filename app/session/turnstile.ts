@@ -1,0 +1,158 @@
+import { TURNSTILE_SITE_KEY } from "../../cloudflare.resources.ts";
+
+// Turnstile has to be loaded from this exact URL: a copy breaks when they update it.
+const SCRIPT_URL =
+  "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+/** Turnstile's own test key, which passes everyone. The live widget doesn't work on these hosts. */
+const TEST_SITE_KEY = "1x00000000000000000000AA";
+const LOCAL_HOSTNAMES: ReadonlySet<string> = new Set([
+  "localhost",
+  "127.0.0.1",
+]);
+/** How long the script, and then the widget, can say nothing. A visitor asked to tick a box has as long as they like. */
+export const TURNSTILE_TIMEOUT_MS = 20_000;
+
+const BOX_HEADING_ID = "turnstile-heading";
+const BOX_HEADING = "Quick check before you play";
+const BOX_TEXT = "Tick the box to show you're not a robot.";
+const BOX_CLASS =
+  "rounded-panel border-panel bg-surface text-text shadow-panel fixed top-1/2 left-1/2 z-50 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-3 p-4 text-center";
+
+type RenderOptions = {
+  readonly sitekey: string;
+  readonly appearance: "interaction-only";
+  readonly retry: "never";
+  readonly theme: "dark" | "light";
+  readonly "response-field": false;
+  readonly callback: (token: string) => void;
+  readonly "error-callback": (code: string) => boolean;
+  readonly "unsupported-callback": () => void;
+  readonly "before-interactive-callback": () => void;
+  readonly "after-interactive-callback": () => void;
+};
+
+type Turnstile = {
+  render(container: HTMLElement, options: RenderOptions): string;
+  remove(widgetId: string): void;
+};
+
+declare global {
+  interface Window {
+    turnstile?: Turnstile;
+  }
+}
+
+export function turnstileSiteKey(hostname: string): string {
+  return (
+    import.meta.env.VITE_TURNSTILE_SITE_KEY ??
+    (LOCAL_HOSTNAMES.has(hostname) ? TEST_SITE_KEY : TURNSTILE_SITE_KEY)
+  );
+}
+
+/**
+ * Gets one token, which works once and for five minutes. The widget shows only
+ * if Turnstile wants a box ticked. Rejects when it's blocked, the browser isn't
+ * supported or the visitor doesn't pass.
+ */
+export async function requestTurnstileToken(siteKey: string): Promise<string> {
+  const turnstile = await loadTurnstile();
+  const { box, container } = createBox();
+  document.body.append(box);
+  const { promise, resolve, reject } = Promise.withResolvers<string>();
+  const giveUp = () => {
+    reject(new Error("Turnstile didn't answer"));
+  };
+  let timer = setTimeout(giveUp, TURNSTILE_TIMEOUT_MS);
+  let widgetId: string | null = null;
+  try {
+    widgetId = turnstile.render(container, {
+      sitekey: siteKey,
+      appearance: "interaction-only",
+      // Whoever asked tries again, with a new widget.
+      retry: "never",
+      theme: isDark() ? "dark" : "light",
+      "response-field": false,
+      callback: resolve,
+      "error-callback": (code) => {
+        reject(new Error(`Turnstile failed with ${code}`));
+        return true;
+      },
+      "unsupported-callback": () => {
+        reject(new Error("Turnstile doesn't support this browser"));
+      },
+      "before-interactive-callback": () => {
+        clearTimeout(timer);
+        box.style.visibility = "visible";
+        box.focus();
+      },
+      "after-interactive-callback": () => {
+        clearTimeout(timer);
+        timer = setTimeout(giveUp, TURNSTILE_TIMEOUT_MS);
+      },
+    });
+    return await promise;
+  } finally {
+    clearTimeout(timer);
+    if (widgetId !== null) {
+      turnstile.remove(widgetId);
+    }
+    box.remove();
+  }
+}
+
+/** Adds the script the first time, and again after it failed to load. */
+async function loadTurnstile(): Promise<Turnstile> {
+  if (window.turnstile !== undefined) {
+    return window.turnstile;
+  }
+  const script = document.createElement("script");
+  script.src = SCRIPT_URL;
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  script.addEventListener("load", () => {
+    resolve();
+  });
+  script.addEventListener("error", () => {
+    reject(new Error("Turnstile's script didn't load"));
+  });
+  const timer = setTimeout(() => {
+    reject(new Error("Turnstile's script took too long to load"));
+  }, TURNSTILE_TIMEOUT_MS);
+  document.head.append(script);
+  try {
+    await promise;
+  } catch (error) {
+    script.remove();
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (window.turnstile === undefined) {
+    throw new Error("Turnstile's script loaded without Turnstile");
+  }
+  return window.turnstile;
+}
+
+function createBox() {
+  const heading = document.createElement("h2");
+  heading.id = BOX_HEADING_ID;
+  heading.className = "text-lg font-bold";
+  heading.textContent = BOX_HEADING;
+  const text = document.createElement("p");
+  text.className = "text-text-muted text-sm";
+  text.textContent = BOX_TEXT;
+  const container = document.createElement("div");
+  const box = document.createElement("div");
+  box.className = BOX_CLASS;
+  // Not display: none, which a widget can't be sized in.
+  box.style.visibility = "hidden";
+  box.tabIndex = -1;
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-labelledby", BOX_HEADING_ID);
+  box.append(heading, text, container);
+  return { box, container };
+}
+
+/** Each theme in globals.css sets its color scheme. */
+function isDark(): boolean {
+  return getComputedStyle(document.documentElement).colorScheme === "dark";
+}

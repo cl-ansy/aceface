@@ -178,7 +178,7 @@ describe("announcement", () => {
   it("joins everything that landed together into one message", () => {
     const deal = landed(TEN_SIX_SHOE, [bet]);
 
-    expect(announcement(deal, SEAT)).toBe(
+    expect(announcement(deal, () => SEAT)).toBe(
       [
         "You're dealt the ten of spades. 10.",
         "The dealer shows the seven of diamonds.",
@@ -191,6 +191,6 @@ describe("announcement", () => {
   it("is null when nothing that landed speaks", () => {
     const quiet = landed(TEN_SIX_SHOE, [theirBet], [SEAT, OTHER_SEAT]);
 
-    expect(announcement(quiet, SEAT)).toBeNull();
+    expect(announcement(quiet, () => SEAT)).toBeNull();
   });
 });

@@ -131,7 +131,13 @@ export function ActionButtons({
 }
 
 /** Take or decline insurance or even money, in the first two action places. */
-export function OfferButtons({ offer }: { offer: Offer }) {
+export function OfferButtons({
+  offer,
+  disabled,
+}: {
+  offer: Offer;
+  disabled: boolean;
+}) {
   const sendIntent = useSetAtom(sendIntentAtom);
   const hint = useAtomValue(hintAtom);
   const hintsTake = hint?.type === offer && "take" in hint ? hint.take : null;
@@ -140,6 +146,7 @@ export function OfferButtons({ offer }: { offer: Offer }) {
       <SlotButton
         label="Take"
         letter={OFFER_KEYS.take}
+        disabled={disabled}
         isBest={hintsTake === true}
         className="bg-accent text-accent-text"
         keyClassName="game-night:bg-accent-text game-night:text-accent"
@@ -148,6 +155,7 @@ export function OfferButtons({ offer }: { offer: Offer }) {
       <SlotButton
         label="Decline"
         letter={OFFER_KEYS.decline}
+        disabled={disabled}
         isBest={hintsTake === false}
         onClick={() => sendIntent({ type: offer, take: false })}
       />

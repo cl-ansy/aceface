@@ -1,3 +1,4 @@
+import type { PlayerWallet } from "@aceface/engine";
 import { MARKER_CENTS } from "@aceface/engine/blackjack";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -9,11 +10,13 @@ import {
   signInAsGuest,
   stubTurnstile,
 } from "./testing/guest.ts";
+import { TableObject } from "./tableObject.ts";
 import { changeBalance } from "./testing/ledger.ts";
+import { joinTable } from "./testing/seats.ts";
 
 type Me = {
   user: { id: string; isAnonymous: boolean; email: string | null };
-  wallet: { balanceCents: number; debtCents: number };
+  wallet: PlayerWallet;
 };
 
 let cookie: string;
@@ -61,7 +64,11 @@ describe("GET /api/me", () => {
 
     expect(await response.json()).toEqual({
       user: { id: expect.any(String), isAnonymous: true, email: null },
-      wallet: { balanceCents: STARTING_GRANT_CENTS, debtCents: 0 },
+      wallet: {
+        balanceCents: STARTING_GRANT_CENTS,
+        debtCents: 0,
+        isBankruptToday: false,
+      },
     });
   });
 
@@ -76,18 +83,26 @@ describe("GET /api/me", () => {
     expect(cookiesFrom(response)).toContain("session_data");
   });
 
-  test("logs an error it answers with a 500", async () => {
-    const log = vi.spyOn(console, "error").mockReturnValue();
-    // The session cookie's cache outlives the user, who then can't own a wallet.
-    await env.DB.exec(
-      `DELETE FROM "user" WHERE "id" NOT IN (SELECT user_id FROM wallets)`,
-    );
+  test("knows at once that the session has gone", async () => {
+    await env.DB.exec(`DELETE FROM "session"`);
 
-    const response = await getMe();
-
-    expect(response.status).toBe(500);
-    expect(log).toHaveBeenCalledWith(expect.any(Error));
+    expect((await getMe()).status).toBe(401);
   });
+});
+
+test("an error answered with a 500 is logged", async () => {
+  const log = vi.spyOn(console, "error").mockReturnValue();
+  // The session cookie's cache outlives the user, who then can't own a wallet.
+  await env.DB.exec(
+    `DELETE FROM "user" WHERE "id" NOT IN (SELECT user_id FROM wallets)`,
+  );
+
+  const response = await post("/api/wallet/markers", {
+    key: crypto.randomUUID(),
+  });
+
+  expect(response.status).toBe(500);
+  expect(log).toHaveBeenCalledWith(expect.any(Error));
 });
 
 test.each([
@@ -124,7 +139,7 @@ describe.each(["markers", "repayments", "bankruptcies"])(
 
       const { wallet } = await (await getMe()).json<Me>();
       expect(response.status).toBe(403);
-      expect(wallet).toEqual({ balanceCents: 0, debtCents: 0 });
+      expect(wallet).toMatchObject({ balanceCents: 0, debtCents: 0 });
     });
   },
 );
@@ -133,7 +148,11 @@ describe("POST /api/wallet/markers", () => {
   test("lends once for a request and its retry", async () => {
     await goBroke();
     const key = crypto.randomUUID();
-    const wallet = { balanceCents: MARKER_CENTS, debtCents: MARKER_CENTS };
+    const wallet = {
+      balanceCents: MARKER_CENTS,
+      debtCents: MARKER_CENTS,
+      isBankruptToday: false,
+    };
 
     const first = await post("/api/wallet/markers", { key });
     const retry = await post("/api/wallet/markers", { key });
@@ -175,6 +194,7 @@ describe("POST /api/wallet/repayments", () => {
       wallet: {
         balanceCents: MARKER_CENTS - 40_000,
         debtCents: MARKER_CENTS - 40_000,
+        isBankruptToday: false,
       },
     });
   });
@@ -213,13 +233,87 @@ describe("POST /api/wallet/repayments", () => {
   });
 });
 
-test("POST /api/wallet/bankruptcies restores the grant", async () => {
-  await goBroke();
+describe("POST /api/wallet/bankruptcies", () => {
+  test("clears the debt and adds no credits", async () => {
+    await goBroke();
+    await post("/api/wallet/markers", { key: crypto.randomUUID() });
+    await goBroke();
 
-  const response = await post("/api/wallet/bankruptcies");
+    const response = await post("/api/wallet/bankruptcies");
 
-  expect(await response.json()).toEqual({
-    applied: true,
-    wallet: { balanceCents: STARTING_GRANT_CENTS, debtCents: 0 },
+    expect(await response.json()).toEqual({
+      applied: true,
+      wallet: { balanceCents: 0, debtCents: 0, isBankruptToday: true },
+    });
+  });
+
+  test("says why it's refused with no debt", async () => {
+    await goBroke();
+
+    const response = await post("/api/wallet/bankruptcies");
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "noDebt" });
+  });
+});
+
+describe("the player's open pages", () => {
+  test("hear about a wallet a route changed", async () => {
+    await goBroke();
+    const page = await joinTable(cookie);
+    await page.nextWallet();
+
+    await post("/api/wallet/markers", { key: crypto.randomUUID() });
+
+    expect(await page.nextWallet()).toEqual({
+      balanceCents: MARKER_CENTS,
+      debtCents: MARKER_CENTS,
+      isBankruptToday: false,
+    });
+    page.socket.close();
+  });
+
+  test("hear about it again when the wallet refuses", async () => {
+    await getMe();
+    const page = await joinTable(cookie);
+    await page.nextWallet();
+
+    await post("/api/wallet/markers", { key: crypto.randomUUID() });
+
+    expect(await page.nextWallet()).toMatchObject({
+      balanceCents: STARTING_GRANT_CENTS,
+    });
+    page.socket.close();
+  });
+
+  test("hear about it when the table fails the first time", async () => {
+    await goBroke();
+    const page = await joinTable(cookie);
+    await page.nextWallet();
+    vi.spyOn(TableObject.prototype, "reportWallet").mockRejectedValueOnce(
+      new Error("The table restarted"),
+    );
+
+    await post("/api/wallet/markers", { key: crypto.randomUUID() });
+
+    expect(await page.nextWallet()).toMatchObject({
+      balanceCents: MARKER_CENTS,
+    });
+    page.socket.close();
+  });
+
+  test("don't hold up the answer while the table is slow", async () => {
+    await goBroke();
+    const table = Promise.withResolvers<void>();
+    vi.spyOn(TableObject.prototype, "reportWallet").mockReturnValue(
+      table.promise,
+    );
+
+    const response = await post("/api/wallet/markers", {
+      key: crypto.randomUUID(),
+    });
+
+    expect(response.status).toBe(200);
+    table.resolve();
   });
 });

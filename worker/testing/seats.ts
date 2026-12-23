@@ -1,4 +1,4 @@
-import type { CardName } from "@aceface/engine";
+import type { CardName, HostNotice, PlayerWallet } from "@aceface/engine";
 import type {
   PlayerAction,
   SeatNumber,
@@ -50,6 +50,11 @@ export type TablePlayer = {
   readonly socket: TestSocket;
   /** Everything the socket has received so far, as sent. */
   readonly received: ReadonlyArray<string>;
+  /** Each wallet the table has reported among what's been read. */
+  readonly wallets: ReadonlyArray<PlayerWallet>;
+  /** Reads on to the next report of the player's wallet. */
+  readonly nextWallet: () => Promise<PlayerWallet>;
+  /** The next message about the game. Wallet reports come whenever D1 has answered. */
   readonly next: () => Promise<ServerMessage>;
   /** Reads on to the update with this event. */
   readonly until: (eventType: string) => Promise<Update>;
@@ -63,17 +68,34 @@ export type TablePlayer = {
 export async function joinTable(cookie: string): Promise<TablePlayer> {
   const socket = acceptSocket(await requestSocket({ cookie }));
   const received: Array<string> = [];
+  const wallets: Array<PlayerWallet> = [];
   let latestSeq = 0;
 
-  async function next(): Promise<ServerMessage> {
+  async function read(): Promise<ServerMessage | HostNotice> {
     const text = await socket.next();
     received.push(text);
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the table's own message
-    const message = JSON.parse(text) as ServerMessage;
-    if (message.kind !== "rejected") {
+    const message = JSON.parse(text) as ServerMessage | HostNotice;
+    if (message.kind === "wallet") {
+      wallets.push(message.wallet);
+    }
+    if (message.kind === "snapshot" || message.kind === "update") {
       latestSeq = message.view.seq;
     }
     return message;
+  }
+
+  async function next(): Promise<ServerMessage> {
+    const message = await read();
+    if (message.kind === "tableFull") {
+      throw new Error("The table is full");
+    }
+    return message.kind === "wallet" ? next() : message;
+  }
+
+  async function nextWallet(): Promise<PlayerWallet> {
+    const message = await read();
+    return message.kind === "wallet" ? message.wallet : nextWallet();
   }
 
   async function until(eventType: string): Promise<Update> {
@@ -91,6 +113,8 @@ export async function joinTable(cookie: string): Promise<TablePlayer> {
   return {
     socket,
     received,
+    wallets,
+    nextWallet,
     next,
     until,
     seq: () => latestSeq,

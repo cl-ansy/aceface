@@ -10,18 +10,29 @@ import type { Wallet } from "@/connection/TableConnection";
 import TableCorner from "@/scene/blackjack/TableCorner";
 import {
   displayedViewAtom,
+  linkNoticeAtom,
   tableViewAtom,
   walletAtom,
 } from "@/state/blackjackAtoms";
+import type { LinkNotice } from "@/state/blackjackAtoms";
 
 const SEAT = 3;
 const SEATED_VIEW = viewFor(seatedTable([SEAT]), [SEAT]);
 const UNSEATED_VIEW = viewFor(seatedTable([]), []);
-const EMPTY_WALLET: Wallet = { balanceCents: 0, debtCents: 0 };
+const EMPTY_WALLET: Wallet = {
+  balanceCents: 0,
+  debtCents: 0,
+  isBankruptToday: false,
+};
 
 /** The corner for this view and wallet, the scene caught up with the table. */
-function corner(view: TableView | null, wallet: Wallet | null): string {
+function corner(
+  view: TableView | null,
+  wallet: Wallet | null,
+  { linkNotice = null }: { linkNotice?: LinkNotice | null } = {},
+): string {
   const store = createStore();
+  store.set(linkNoticeAtom, linkNotice);
   store.set(tableViewAtom, view);
   store.set(displayedViewAtom, view && publicView(view));
   store.set(walletAtom, wallet);
@@ -53,8 +64,24 @@ describe("TableCorner", () => {
     expect(corner(SEATED_VIEW, EMPTY_WALLET)).not.toContain("Debt");
   });
 
-  it("renders nothing with no balance or debt to show", () => {
-    expect(corner(null, null)).toBe("");
+  it("shows no panel with no balance or debt to show", () => {
+    expect(corner(null, null)).not.toContain("bg-surface");
+  });
+
+  it("keeps an empty live region while the link is up", () => {
+    expect(corner(null, null)).toMatch(/<div role="status"[^>]*><\/div>/);
+  });
+
+  it("says it's reconnecting once the link has been down a while", () => {
+    expect(
+      corner(SEATED_VIEW, EMPTY_WALLET, { linkNotice: "reconnecting" }),
+    ).toMatch(/<div role="status"[^>]*>Reconnecting<\/div>/);
+  });
+
+  it("leaves the first connection to the middle of the screen", () => {
+    expect(corner(null, null, { linkNotice: "connecting" })).toBe(
+      corner(null, null),
+    );
   });
 
   it("shows the debt once you owe a marker", () => {
