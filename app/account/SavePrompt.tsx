@@ -23,9 +23,7 @@ export function SavePrompt() {
       className="rounded-panel border-panel bg-surface shadow-panel
         pointer-events-auto flex max-w-sm items-center gap-2 self-end p-2 pl-3"
     >
-      <p className="text-sm">
-        Your credits are only in this browser. Add your email to keep them.
-      </p>
+      <p className="text-sm">Add your email so you don’t lose your credits.</p>
       <Button size="sm" onClick={() => setDialogOpen(true)}>
         Add email
       </Button>

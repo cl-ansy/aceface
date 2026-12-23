@@ -166,10 +166,12 @@ function EmailForm({
 }
 
 function CodeForm({
+  isLeavingGuest,
   button,
   onSubmit,
   onResend,
 }: {
+  isLeavingGuest: boolean;
   button: string;
   onSubmit: (code: string) => Promise<AccountAnswer>;
   onResend: () => Promise<AccountAnswer>;
@@ -196,6 +198,7 @@ function CodeForm({
     form.reset();
     const answer = await onResend();
     setResend(answer === "done" ? "sent" : "idle");
+    form.setFocus("code");
     show(answer);
   }
 
@@ -231,6 +234,8 @@ function CodeForm({
             </FormItem>
           )}
         />
+        {/* Under the field, which a phone's keyboard would otherwise cover. */}
+        {isLeavingGuest && <GuestWarning />}
         <Button type="submit" disabled={isBusy}>
           {form.formState.isSubmitting ? "Checking…" : button}
         </Button>
@@ -316,11 +321,10 @@ export function EmailSteps({ onAdded }: { onAdded: () => void }) {
         <>
           <DialogDescription>
             We emailed <span className="text-text wrap-anywhere">{email}</span>.
-            Enter the code within 5 minutes. If there’s no code in the email, it
-            says what to do.
+            The code lasts 5 minutes. No code in it? The email says what to do.
           </DialogDescription>
-          {!isAdding && isGuest && <GuestWarning />}
           <CodeForm
+            isLeavingGuest={!isAdding && isGuest}
             button={isAdding ? "Save account" : "Sign in"}
             onSubmit={submitCode}
             onResend={() => sendCode(email)}
