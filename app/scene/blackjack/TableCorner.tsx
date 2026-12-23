@@ -49,7 +49,7 @@ export default function TableCorner() {
       className={
         hasMoney || isReconnecting
           ? `rounded-panel border-panel bg-surface shadow-panel
-            pointer-events-auto relative flex items-center gap-2 p-2`
+            pointer-events-auto relative flex shrink-0 items-center gap-2 p-2`
           : "sr-only"
       }
     >
