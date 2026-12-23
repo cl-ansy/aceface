@@ -13,6 +13,7 @@ colors:
   accent: "#dcb35c"
   accent-text: "#1a1408"
   hint: "#93c08c"
+  error: "#e58a72"
   scrim: "rgba(8,8,8,0.62)"
   key-hit: "#6b5622"
   key-hit-lip: "#43350f"
@@ -44,9 +45,12 @@ colors:
   key-split-off: "#372336"
   key-split-off-lip: "#261926"
   key-split-off-text: "#827480"
+  key-main-off: "#3e3118"
+  key-main-off-lip: "#2b2210"
+  key-main-off-text: "#888174"
   key-side-off: "#232323"
   key-side-off-lip: "#1a1a1a"
-  key-side-off-text: "#85817a"
+  key-side-off-text: "#767470"
   loss: "{colors.key-stand}"
   loss-text: "{colors.key-stand-text}"
   chip-1: "#c9c4b8"
@@ -57,6 +61,8 @@ colors:
   chip-100: "#232323"
   chip-500: "#70409a"
   chip-1k: "#d9b224"
+  chip-5k: "#7a5130"
+  chip-10k: "#6b6b69"
   chip-badge: "#ddd7ca"
   chip-ink: "#1b1917"
 typography:
@@ -105,6 +111,11 @@ typography:
     fontSize: 21px
     fontWeight: 900
     lineHeight: 21px
+  amount-other:
+    fontFamily: Sofia Sans Extra Condensed
+    fontSize: 18px
+    fontWeight: 900
+    lineHeight: 18px
   title:
     fontFamily: Sofia Sans Extra Condensed
     fontSize: 36px
@@ -205,9 +216,21 @@ components:
     typography: "{typography.action}"
     rounded: "{rounded.control}"
     height: 60px
+  key-main-disabled:
+    backgroundColor: "{colors.key-main-off}"
+    textColor: "{colors.key-main-off-text}"
+    typography: "{typography.action}"
+    rounded: "{rounded.control}"
+    height: 60px
   key-side:
     backgroundColor: "{colors.key-side}"
     textColor: "{colors.key-side-text}"
+    typography: "{typography.side}"
+    rounded: "{rounded.control}"
+    height: 60px
+  key-side-disabled:
+    backgroundColor: "{colors.key-side-off}"
+    textColor: "{colors.key-side-off-text}"
     typography: "{typography.side}"
     rounded: "{rounded.control}"
     height: 60px
@@ -253,12 +276,20 @@ components:
   badge-live:
     backgroundColor: "{colors.accent}"
     textColor: "{colors.accent-text}"
-    typography: "{typography.total-yours}"
     rounded: "{rounded.panel}"
   badge-loss:
     backgroundColor: "{colors.loss}"
     textColor: "{colors.loss-text}"
-    typography: "{typography.total-other}"
+    rounded: "{rounded.panel}"
+  amount-yours:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text}"
+    typography: "{typography.amount}"
+    rounded: "{rounded.panel}"
+  amount-other:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text}"
+    typography: "{typography.amount-other}"
     rounded: "{rounded.panel}"
   chip:
     backgroundColor: "{colors.chip-badge}"
@@ -269,44 +300,79 @@ components:
 
 # Gambaly's design
 
-This is the look the UI is moving to. The app doesn't have it yet: it still runs the two themes in `app/styles/globals.css`, which AGENTS.md describes. The mockups and the brand kit with the logos, the coin and every component live in claude.ai, and the values above match the kit's.
+This is the look the UI is moving to. The app doesn't have it yet: it still runs the two themes in `app/styles/globals.css`, which AGENTS.md describes. It replaces both of them. The mockups it came from are private, so this file has to stand alone: what it doesn't settle is under [Not decided yet](#not-decided-yet), and a builder asks about those.
 
 ## Overview
 
 The table is the show: real felt, chips and cards, lit from above. The interface is a tote board under it, near-black and flat, with huge condensed capitals and a few deep colors. It has to be quiet enough to look at for an hour.
 
 - **Quiet.** Big areas are dark and words are bone, never white. Nothing in the interface is as bright as a card.
-- **Pressable.** Anything that acts is a key with a solid lip. Anything that only tells you something is flat.
+- **Pressable.** What you do at the table is a key with a solid lip. Anything that only tells you something is flat. The few controls that aren't keys are listed under Components.
 - **Full.** Text is as large as its space allows, and the bar runs edge to edge.
 - **Still.** Things keep their places as the round moves on. A key you can't use dims where it stands.
 
 ## Colors
 
 - `surface` is the only ground: the bar, the top corner, sheets, panels and badges. `surface-raised` is the inside of a text field.
-- `accent` is brass and means live or won. It's for the hand being played, your countdown, a win and a chip's count. A sheet's headings are the one place it's only a color.
-- Each action has a hue of its own: Hit is ochre, Stand brick, Double navy, Split plum. The strategy chart's cells use the same four.
+- `accent` is brass and means live or won. It's for the hand being played, your countdown, a win and a chip's count. It's only a color on a sheet's headings and under its selected tab.
+- Each action has a hue of its own: Hit is ochre, Stand brick, Double navy, Split plum. The strategy chart's cells use the same four, and `key-side` for surrender, as its key does.
 - `key-main` is for the one key that commits you, such as Bet, Take, Sit or Pay back. `key-side` is for every other key.
-- `loss` is Stand's brick. It's for busts and lost amounts, never for a warning.
-- `hint` is the only green. It rings basic strategy's best play, on its key and on its chart cell.
-- An `-off` color is its key's color mixed at 42% over `surface`, and the text at 50%. Its text is under 4.5:1 on purpose, since the key is disabled.
+- `loss` is Stand's brick. It's for a bust and a lost amount, never for a warning.
+- `error` is a lighter brick, for text on `surface` and `surface-raised` when something is wrong: a form's error and Reconnecting. It's never a fill.
+- `hint` is the only green outside the chips. It rings basic strategy's best play, on its key and on its chart cell.
+- An `-off` color is its key's color mixed at 42% over `surface`, the lip too, and the text at 50%. Its text is under 4.5:1 on purpose, since the key is disabled.
 - `edge` is a field's border, and the countdown while the table waits for someone else. `line` only decorates.
 - The `chip-*` bodies are a shade quieter than the chips on the table, and are for chips drawn in the bar.
 
 ## Typography
 
-Everything short is Sofia Sans Extra Condensed at 900, in capitals: keys, totals, amounts, titles and tabs. Every full sentence is Sofia Sans Semi Condensed at 500, in sentence case. A sentence is never in capitals. Numbers are tabular, so an amount doesn't shift as it changes.
+Everything short is Sofia Sans Extra Condensed at 900, in capitals: keys, totals, amounts, titles and tabs. Every full sentence is Sofia Sans Semi Condensed at 500, in sentence case. A sentence is never in capitals. Numbers are tabular, so an amount doesn't shift as it changes. A chip of 1,000 or more says 1K, 5K or 10K.
 
-Both faces are on Google Fonts under the Open Font License. On a phone, actions use `action-phone`, side keys are 22px, a sheet's title is 32px and its tabs are 24px.
+Both faces are on Google Fonts under the Open Font License. Under 856px, actions use `action-phone`, side keys are 22px, a sheet's title is 32px and its tabs are 24px. Above the bar on a wider window, side keys are 24px.
 
 ## Layout
 
-- Use `sm` inside a group and `md` between groups.
-- On a wide screen the bar is three columns, `1fr 824px 1fr`. The middle one is centered under your cards and holds four equal keys. Betting uses the same columns: the chips are as wide as Hit and Stand, and Bet is as wide as Double and Split. Nothing moves as the round goes on.
-- What the round is waiting for is at the left. Side actions are at the right. The first place is Surrender or Clear and the second is always Leave, since Leave comes up as a surrendered hand settles and a double tap would land on it. Leave shows only when you can use it.
-- On a phone the bar holds only the keys, 56px high and 8px in from each side. Side actions are 44px high and stand on the table just above it, on the left. A plain plate there says what the round is waiting for when it isn't your move.
+Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. A key's height includes its lip, so a 60px key has a 54px face.
+
+### The bar
+
+| Window        | Keys                             | State and side actions                 |
+| ------------- | -------------------------------- | -------------------------------------- |
+| 1440px and up | 60px high, 824px in all          | In the bar, left and right of the keys |
+| 856 to 1439px | The same, centered in the bar    | On the table just above it             |
+| Under 856px   | 56px high, 8px in from each side | On the table just above it             |
+
+- From 1440px the bar is three columns, `minmax(0, 1fr) 824px minmax(0, 1fr)`, with a `md` gap and `md` at the sides. That leaves 276px a side, which is two 134px side keys and their gap.
+- The keys are centered under your cards: four equal ones on your turn, and two halves otherwise. Each half is as wide as two keys, so nothing moves as the round goes on. Betting under 856px is the exception, where the chips need more than half.
+- What the round is waiting for is at the left. It wraps to a second line beside Sit out.
+- Side actions are at the right. The first place is Surrender or Clear and the second is always Leave, since Leave comes up as a surrendered hand settles and a double tap would land on it. Leave shows only when you can use it.
+- Above the bar, side actions are 44px high and start at the left. When it isn't your move, a plain 36px plate there says what the round is waiting for.
+
+### What goes in it
+
+| When                                             | Left half                                    | Right half                      |
+| ------------------------------------------------ | -------------------------------------------- | ------------------------------- |
+| Betting                                          | The chips                                    | Bet                             |
+| Your bet is placed                               | Withdraw, a `key-side`                       | YOUR BET and the amount, flat   |
+| Insurance or even money                          | Take, a `key-main`                           | Decline, a `key-side`           |
+| Out of chips                                     | "Take a marker for a loan of 1,000 credits." | Take a marker                   |
+| The table is full, or the connection has stopped | Why, in a sentence                           | One `key-main` that tries again |
+| No seat                                          | How to take one, across both halves          |                                 |
+
+- **Placed bet.** Withdraw is never where Bet was, or a double tap on Bet would take the bet back.
+- **Chips.** Five 60px chips stand between two chevrons, 8px apart. A chevron is drawn 30px wide, and its tap area runs 7px past each side into the gaps, which makes 44px.
+- **Chips under 856px.** Every value is in one row of 50px chips that swipes, with no chevrons and part of the next chip showing. Bet is 116px wide beside it.
+- **Sit out.** It's a 134px side key at the left, right of what the round is waiting for and away from Clear and Leave. Above the bar it's at the right end of the row.
+- **Bankruptcy.** It's offered only without a seat. It's a `key-side` in the first side place, and in the bar's left half under 856px.
+- **Offers and notices under 856px.** The bar grows: the state, then the sentence, then the keys under them. A lost seat says why there, with how to take a new one under it in `text-muted`. On a wider window that sentence goes where "how to take one" does.
+
+### The rest of the screen
+
 - The wordmark is at the top left. Your credits, any debt and the menu are in the top right corner, 48px high and flush with both edges. The menu and the strategy chart hang from it.
-- A dialog is a sheet that comes up from the bottom edge over the bar, with `scrim` behind it. Its contents line up with the 824px of keys.
-- Nothing you tap is under 44px.
+- Account is in the menu, with Basic strategy, Rules, Stats and About.
+- Reconnecting is a 36px plate that hangs from the corner, in `error`. The keys go to their waiting state and stay where they are.
+- An empty box has a 44px Sit key in it, a `key-main`.
+- A dialog is a sheet that comes up from the bottom edge over the bar, with `scrim` behind it. Its contents line up with the 824px of keys, or fill the width under 856px.
 
 ## Elevation & Depth
 
@@ -333,19 +399,44 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
 
 ## Components
 
-- **Key.** A flat face, a lip, a label, and the keyboard letter at the right edge on a wide screen with a mouse. Hover is 14% brighter. Focus is a 3px `text` ring 2px out, and the best play is the same ring in `hint`. A key the rules don't allow is dimmed and struck through. One you're only waiting for is dimmed and not struck through.
-- **Bare icons.** The menu, the chevrons and close aren't keys. They're plain strokes in `text` with at least a 44px tap area.
-- **Chip.** A value you pick from is always a chip, never a tile. How many are in the bet shows in an `accent` square at its top right.
-- **Badge.** Yours is 48px and the dealer's 38px, both with a 2px `text` outline, and everyone else's is 26px with none. The hand being played is `accent`. Once it settles, the result goes before the total. A win of yours is `accent`, a bust is `loss`, and a push stays dark. The words and the plus or minus say it too, so color is never the only sign.
-- **Coin and sign.** The coin has the plain G and goes beside a balance, at 30px. The sign is the G with two lines through it and is written before an amount, at 34px or more. An amount takes one or the other. Both are rendered brass, like the chips, so they're never flattened to one color or redrawn as SVGs. `aceface-assets` builds them with `build-credits.py`.
+- **Key.** A flat face, a lip, a label, and the keyboard letter at the right edge on a wide screen with a mouse. Hover is 14% brighter. The best play is a 3px `hint` ring 2px outside the key. Focus on a key is a 3px `text` ring just inside its face, so both show at once. A key the rules don't allow is dimmed and struck through. One you're only waiting for, or with nothing to act on, is dimmed and not struck through.
+- **Controls that aren't keys.** All of them have at least a 44px tap area, and their focus is a 3px `text` ring 2px outside.
+  - The menu, the chevrons and close are plain strokes in `text`.
+  - A chip in the bar is the chip itself.
+  - A tab is a word in `text-muted`. The selected one is `text` with a 4px `accent` line under it.
+  - A menu item is a full-width 48px row with a 24px word in `text`.
+  - Your debt is DEBT in `text-muted` and the amount in `text`, inside the corner. It opens the sheet that pays it back.
+- **Chip.** A value you pick from is always a chip, never a tile. The value is in `chip-ink` on a `chip-badge` disc at the chip's center, and the body color is the ring around it. How many are in the bet shows in an `accent` square at its top right.
+- **Badge.** A hand's total, over its cards. Its size says whose it is and never changes: yours is 48px and the dealer's 38px, both with a 2px `text` outline, and everyone else's is 26px with none. Only its color changes. The hand being played is `accent`, outline included.
+- **Amount.** A plate beside each hand's chips with its bet, 21px for yours and 18px for everyone else's, with no outline. Once the hand settles it shows what the hand came to, with a plus or minus.
+- **Results.** The word goes before the total in the badge, except where it says it all. The words and the plus or minus say it too, so color is never the only sign.
+
+  | Result    | Badge                             | Amount   |
+  | --------- | --------------------------------- | -------- |
+  | Win       | WIN 20, `accent` if it's yours    | `accent` |
+  | Blackjack | BLACKJACK, `accent` if it's yours | `accent` |
+  | Push      | PUSH 19, dark                     | 0, dark  |
+  | Lose      | LOSE 16, dark                     | `loss`   |
+  | Bust      | BUST, `loss`                      | `loss`   |
+  | Surrender | SURRENDERED 16, dark              | `loss`   |
+
+- **Coin and sign.** The coin has the plain G and goes beside a balance, at 30px. The sign is the G with two lines through it and is written before an amount, at 34px or more. An amount takes one or the other. No screen uses the sign yet: an amount on a badge, a key or a plate is a bare number. Both are rendered brass, like the chips, so they're never flattened to one color or redrawn as SVGs. `build-credits.py` in `aceface-assets` renders them. Nothing exports them to this repo yet, so whoever builds the corner adds that export, into `public/assets/` like the other builds.
 - **Sheet.** A title or tabs, then what it asks. It has no description unless there's something to say that the rest doesn't. It ends in one `key-main` and at most one `key-side`, the side one first.
-- **Strategy chart.** 360px wide, or a phone's full width. A cell has the move's key and then, in lower case, the one to use if the first isn't allowed.
+- **Strategy chart.** 360px wide, or the full width under 856px. A cell has the move's key and then, in lower case, the one to use if the first isn't allowed.
 
 ## Do's and Don'ts
 
 - Do keep a disabled key's shape and place.
 - Do put every control on the same center line, measured on the keys' faces and not their lips.
-- Don't give the menu, the chevrons or a close button a key's face.
+- Don't give the menu, the chevrons, a tab or a close button a key's face.
 - Don't put chip values in square buttons.
-- Don't use `accent` for decoration, or any green but `hint`.
+- Don't use `accent` for decoration, or any green but `hint` outside a chip.
 - Don't round a panel, or float a small card in empty space.
+
+## Not decided yet
+
+Ask the owner before building any of these.
+
+- Where a refused action's reason shows, such as "Not enough credits for that."
+- What the dealer's badge says and looks like on a bust.
+- Where the save prompt goes from 856px up. Under that it hangs from the corner, across the full width.
