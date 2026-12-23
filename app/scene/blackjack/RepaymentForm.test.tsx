@@ -2,7 +2,7 @@ import { createStore, Provider } from "jotai";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { RepaymentForm } from "@/scene/blackjack/DebtDialog";
+import RepaymentForm from "@/scene/blackjack/RepaymentForm";
 import { repaymentAtom } from "@/state/blackjackAtoms";
 import type { Repayment } from "@/state/blackjackAtoms";
 

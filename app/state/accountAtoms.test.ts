@@ -1,0 +1,252 @@
+import { createStore } from "jotai";
+import type { Store } from "jotai";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { publicView, viewFor } from "@aceface/engine/blackjack";
+import type { Hand, TableView } from "@aceface/engine/blackjack";
+import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
+
+import { blockLocalStorage, stubLocalStorage } from "@/lib/testing/fakeStorage";
+import { announceAccountChange, hasEmailAccount } from "@/session/account";
+import type { Account } from "@/session/account";
+import {
+  accountAtom,
+  accountDialogAtom,
+  bindAccountChanges,
+  checkAccountAtom,
+  dismissSavePromptAtom,
+  emailAddedAtom,
+  followAccountAtom,
+  playAsGuestAtom,
+  SAVE_PROMPT_ROUNDS,
+  savePromptAtom,
+} from "@/state/accountAtoms";
+import {
+  connectionStatusAtom,
+  displayedViewAtom,
+  seatStatsAtom,
+  tableViewAtom,
+} from "@/state/blackjackAtoms";
+
+const GUEST: Account = { id: "guest-1", email: null };
+const PLAYER: Account = { id: "player-1", email: "ada@example.com" };
+const SEAT = 3;
+const BET_CENTS = 1000;
+const SIXTEEN_V_SEVEN: Hand = ["ST", "D7", "H6", "C8"];
+
+const BETWEEN_ROUNDS = viewFor(seatedTable([SEAT]), [SEAT]);
+const IN_ROUND = viewFor(
+  applied(seatedTable([SEAT], { shoeTop: SIXTEEN_V_SEVEN }), {
+    type: "bet",
+    seat: SEAT,
+    amountCents: BET_CENTS,
+  }).state,
+  [SEAT],
+);
+
+const reload = vi.fn<() => void>();
+let store: Store;
+
+beforeEach(() => {
+  stubLocalStorage();
+  reload.mockReset();
+  vi.stubGlobal("location", { reload });
+  store = createStore();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+function serverSays(account: Account | null): void {
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(
+      account === null
+        ? new Response(null, { status: 401 })
+        : Response.json({ user: account }),
+    ),
+  );
+}
+
+describe("following who you are", () => {
+  it("takes the first account the server says", () => {
+    store.set(followAccountAtom, GUEST);
+
+    expect(store.get(accountAtom)).toEqual(GUEST);
+  });
+
+  it("takes an email added to the same account", () => {
+    store.set(followAccountAtom, GUEST);
+
+    store.set(followAccountAtom, { ...GUEST, email: "ada@example.com" });
+
+    expect(store.get(accountAtom)?.email).toBe("ada@example.com");
+  });
+
+  it("doesn't start again for the same account", () => {
+    store.set(followAccountAtom, GUEST);
+
+    store.set(followAccountAtom, { ...GUEST, email: "ada@example.com" });
+
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["another account", PLAYER],
+    ["nobody", null],
+  ])("starts the page again for %s", (_name, next) => {
+    store.set(followAccountAtom, GUEST);
+
+    store.set(followAccountAtom, next);
+
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("doesn't start a signed-out page again and again", () => {
+    store.set(followAccountAtom, null);
+    store.set(followAccountAtom, null);
+
+    expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe("a change in another tab", () => {
+  it("starts this one again when it signed in to another account", async () => {
+    store.set(accountAtom, GUEST);
+    serverSays(PLAYER);
+
+    await store.set(checkAccountAtom);
+
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("starts a signed-out tab again when it signed in", async () => {
+    serverSays(PLAYER);
+
+    await store.set(checkAccountAtom);
+
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("changes nothing while the server can't be reached", async () => {
+    store.set(accountAtom, GUEST);
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Offline")));
+
+    await store.set(checkAccountAtom);
+
+    expect(store.get(accountAtom)).toEqual(GUEST);
+  });
+
+  it("is heard over the browser's channel", async () => {
+    store.set(accountAtom, GUEST);
+    serverSays({ ...GUEST, email: "ada@example.com" });
+    const unbind = bindAccountChanges(store);
+
+    announceAccountChange();
+
+    await vi.waitFor(() => {
+      expect(store.get(accountAtom)?.email).toBe("ada@example.com");
+    });
+    unbind();
+  });
+});
+
+describe("adding an email", () => {
+  beforeEach(() => {
+    store.set(accountAtom, GUEST);
+    store.set(emailAddedAtom, "ada@example.com");
+  });
+
+  it("keeps the account", () => {
+    expect(store.get(accountAtom)).toEqual({
+      ...GUEST,
+      email: "ada@example.com",
+    });
+  });
+
+  it("has the browser remember it", () => {
+    expect(hasEmailAccount()).toBe(true);
+  });
+
+  it("is forgotten once you play as a guest", () => {
+    store.set(playAsGuestAtom);
+
+    expect(hasEmailAccount()).toBe(false);
+  });
+});
+
+/** A guest who has played this many rounds, looking at this view. */
+function played(rounds: number, view: TableView): void {
+  store.set(accountAtom, GUEST);
+  store.set(connectionStatusAtom, "online");
+  store.set(tableViewAtom, view);
+  store.set(displayedViewAtom, publicView(view));
+  store.set(seatStatsAtom, (stats) => ({ ...stats, rounds }));
+}
+
+describe("the suggestion to save your account", () => {
+  it("shows between rounds once a guest has played a few", () => {
+    played(SAVE_PROMPT_ROUNDS, BETWEEN_ROUNDS);
+
+    expect(store.get(savePromptAtom)).toBe(true);
+  });
+
+  it("waits for those rounds", () => {
+    played(SAVE_PROMPT_ROUNDS - 1, BETWEEN_ROUNDS);
+
+    expect(store.get(savePromptAtom)).toBe(false);
+  });
+
+  it("never shows during a round", () => {
+    played(SAVE_PROMPT_ROUNDS, IN_ROUND);
+
+    expect(store.get(savePromptAtom)).toBe(false);
+  });
+
+  it("goes as soon as the table deals, before the cards show", () => {
+    played(SAVE_PROMPT_ROUNDS, BETWEEN_ROUNDS);
+
+    store.set(tableViewAtom, IN_ROUND);
+
+    expect(store.get(savePromptAtom)).toBe(false);
+  });
+
+  it("never shows on an account with an email", () => {
+    played(SAVE_PROMPT_ROUNDS, BETWEEN_ROUNDS);
+    store.set(accountAtom, PLAYER);
+
+    expect(store.get(savePromptAtom)).toBe(false);
+  });
+
+  it("never shows at a table with no accounts", () => {
+    played(SAVE_PROMPT_ROUNDS, BETWEEN_ROUNDS);
+    store.set(accountAtom, null);
+
+    expect(store.get(savePromptAtom)).toBe(false);
+  });
+
+  it("makes way for the dialog", () => {
+    played(SAVE_PROMPT_ROUNDS, BETWEEN_ROUNDS);
+    store.set(accountDialogAtom, true);
+
+    expect(store.get(savePromptAtom)).toBe(false);
+  });
+
+  it("stays away after a no, in a page opened later too", () => {
+    store.set(dismissSavePromptAtom);
+    store = createStore();
+
+    played(SAVE_PROMPT_ROUNDS, BETWEEN_ROUNDS);
+
+    expect(store.get(savePromptAtom)).toBe(false);
+  });
+
+  it("stays away after a no where storage is blocked", () => {
+    blockLocalStorage();
+    played(SAVE_PROMPT_ROUNDS, BETWEEN_ROUNDS);
+
+    store.set(dismissSavePromptAtom);
+
+    expect(store.get(savePromptAtom)).toBe(false);
+  });
+});

@@ -7,6 +7,7 @@ import "@fontsource-variable/space-grotesk";
 import "@/styles/globals.css";
 
 import { createTableConnection } from "@/connection/createTableConnection";
+import { bindAccountChanges, followAccountAtom } from "@/state/accountAtoms";
 import AtomStoreProvider from "@/state/AtomStoreProvider";
 import { bindTableConnection } from "@/state/blackjackAtoms";
 import { atomStore } from "@/state/store";
@@ -31,7 +32,11 @@ if (new URLSearchParams(window.location.search).has(REPLAY_PARAM)) {
     startReplay(atomStore, timeline);
   });
 } else {
-  bindTableConnection(atomStore, createTableConnection(window), timeline);
+  const connection = createTableConnection(window, (account) => {
+    atomStore.set(followAccountAtom, account);
+  });
+  bindTableConnection(atomStore, connection, timeline);
+  bindAccountChanges(atomStore);
 }
 bindMotionPreferences(timeline, window);
 

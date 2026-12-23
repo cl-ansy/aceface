@@ -21,9 +21,10 @@ export type Wallet = {
 export type WalletListener = (wallet: Wallet) => void;
 
 /**
- * How the player's link to the table stands. The last three stay as they are
+ * How the player's link to the table stands. The last four stay as they are
  * until `reconnect`: the table has all the viewers it takes, the player opened
- * it in another tab, or they couldn't be signed in as a guest.
+ * it in another tab, they couldn't be signed in as a guest, or they signed out
+ * of an account they can sign in to again.
  */
 export type ConnectionStatus =
   | "connecting"
@@ -31,7 +32,8 @@ export type ConnectionStatus =
   | "reconnecting"
   | "tableFull"
   | "openedElsewhere"
-  | "signInFailed";
+  | "signInFailed"
+  | "signedOut";
 
 export type StatusListener = (status: ConnectionStatus) => void;
 

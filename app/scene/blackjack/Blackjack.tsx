@@ -1,5 +1,7 @@
 import { useAtomValue } from "jotai";
 
+import { AccountDialog } from "@/account/AccountDialog";
+import { SavePrompt } from "@/account/SavePrompt";
 import Canvas from "@/scene/Canvas";
 import TableScene from "@/scene/common/scenes/TableScene";
 import BlackjackScene from "@/scene/blackjack/BlackjackScene";
@@ -29,13 +31,16 @@ export default function Blackjack() {
           pl-[max(0.75rem,env(safe-area-inset-left))]"
       >
         <div className="relative flex min-h-0 flex-1 flex-col justify-end gap-2">
-          {/* The placard's text wraps when a phone hasn't the width for both. */}
-          <div
-            className="absolute inset-x-0 top-0 flex flex-row-reverse
-              items-start justify-between gap-2"
-          >
-            <TableCorner />
-            <RulesDialog />
+          <div className="absolute inset-x-0 top-0 flex flex-col gap-2">
+            {/* The placard's text wraps when a phone hasn't the width for both. */}
+            <div
+              className="flex flex-row-reverse items-start justify-between
+                gap-2"
+            >
+              <TableCorner />
+              <RulesDialog />
+            </div>
+            <SavePrompt />
           </div>
           {/* On a phone the collapsed cheat sheet shares the menu button's row. */}
           <div
@@ -50,6 +55,7 @@ export default function Blackjack() {
           <ui.Out />
         </div>
         <ConnectingNotice />
+        <AccountDialog />
       </div>
       <Canvas>
         <TableScene
