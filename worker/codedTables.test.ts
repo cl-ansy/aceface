@@ -15,14 +15,20 @@ import {
   payoutEntry,
   STARTING_GRANT_CENTS,
 } from "./money.ts";
-import { MAX_RETRY_MS, sendEntries } from "./outbox.ts";
+import { MAX_RETRY_MS, RETRY_MS, sendEntries } from "./outbox.ts";
 import { createTable, hasTable, visitTable } from "./tableCodes.ts";
 import { USER_ID_HEADER } from "./tableObject.ts";
 import { tableName } from "./tables.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "./testing/guest.ts";
 import type { Guest } from "./testing/guest.ts";
 import { runBeforeWrite } from "./testing/interleave.ts";
-import { joinTable, stackTable, tableNamed } from "./testing/seats.ts";
+import { acceptAll, refuseLedger } from "./testing/ledger.ts";
+import {
+  crashWithPendingSit,
+  joinTable,
+  stackTable,
+  tableNamed,
+} from "./testing/seats.ts";
 import type { TablePlayer } from "./testing/seats.ts";
 import { requestSocket } from "./testing/socket.ts";
 
@@ -59,6 +65,7 @@ afterEach(async () => {
     player.socket.close();
   }
   players = [];
+  await acceptAll();
   for (const table of tables) {
     await socketsGone(table);
   }
@@ -309,6 +316,44 @@ describe("a page open at another table", () => {
     await page.nextWallet();
 
     player.act(3, { type: "leave" });
+
+    expect(await page.nextWallet()).toMatchObject({
+      balanceCents: STARTING_GRANT_CENTS,
+      tableId: null,
+    });
+  });
+
+  test("hears of a sit the alarm refunds", async () => {
+    const ref = await crashWithPendingSit(owner.id, tableNamed(code));
+    await buyIn(db, { userId: owner.id, tableId: code, ref });
+    const page = await join(owner, "main");
+    expect(await page.nextWallet()).toMatchObject({ tableId: code });
+
+    await runDurableObjectAlarm(tableNamed(code));
+
+    expect(await page.nextWallet()).toMatchObject({
+      balanceCents: STARTING_GRANT_CENTS,
+      tableId: null,
+    });
+  });
+
+  test("hears of a cash-out the alarm sends after D1 refused it", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const page = await join(owner, "main");
+    await page.nextWallet();
+    const player = await sit(owner);
+    await page.nextWallet();
+    await refuseLedger("NEW.kind = 'cashOut'");
+    player.act(3, { type: "leave" });
+    await vi.waitFor(() => {
+      expect(log).toHaveBeenCalledWith(
+        expect.stringContaining("outboxEntryFailed"),
+      );
+    });
+    await acceptAll();
+
+    vi.advanceTimersByTime(RETRY_MS);
+    await runDurableObjectAlarm(tableNamed(code));
 
     expect(await page.nextWallet()).toMatchObject({
       balanceCents: STARTING_GRANT_CENTS,

@@ -8,6 +8,7 @@ import { seatedTable } from "@aceface/engine/blackjack/testing";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 
+import { RETRY_MS } from "../outbox.ts";
 import { acceptSocket, requestSocket } from "./socket.ts";
 import type { TestSocket } from "./socket.ts";
 
@@ -47,6 +48,23 @@ export async function restack(shoeTop: ReadonlyArray<CardName>): Promise<void> {
     );
   });
   await evictDurableObject(mainTable());
+}
+
+/** Leaves the table as a crash would, with a sit begun and its alarm set. */
+export async function crashWithPendingSit(
+  userId: string,
+  table = mainTable(),
+): Promise<string> {
+  const ref = crypto.randomUUID();
+  await runInDurableObject(table, async (_, { storage }) => {
+    storage.sql.exec(
+      "UPDATE table_record SET pending_sit = ?",
+      JSON.stringify({ ref, seat: 3, userId }),
+    );
+    await storage.setAlarm(Date.now() + RETRY_MS);
+  });
+  await evictDurableObject(table);
+  return ref;
 }
 
 type Update = Extract<ServerMessage, { kind: "update" }>;

@@ -513,6 +513,7 @@ export function openHostedTable<
         save({ pendingSit: null });
       }
       void reportWallet(pendingSit.userId);
+      reportElsewhere(pendingSit.userId);
     } catch (error) {
       logError("refundFailed", error, {
         user: pendingSit.userId,
