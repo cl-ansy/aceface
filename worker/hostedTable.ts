@@ -239,8 +239,11 @@ export function openHostedTable<
     return isPermanent || record.reportedSeats === seatsTaken();
   }
 
-  /** Stores the change with the alarm it needs. Nothing leaves the object until both are on disk. */
+  /** Stores the change with the alarm it needs. Nothing leaves the object until both are on disk. Throws once the table is removed, or it would write over the one opened since. */
   function save(changes: Partial<TableRecord<State, Seat>>): void {
+    if (isRemoved) {
+      throw new Error("The table was removed");
+    }
     const next = { ...record, ...changes };
     updateRecord(storage.sql, next);
     record = next;
