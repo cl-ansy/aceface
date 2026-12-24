@@ -42,5 +42,5 @@ Then the states you didn't see, and one sentence on what works and should stay.
 
 - Judge only what's in the pictures. If you can't tell something from them, such as motion, focus or contrast you can only guess at, say so.
 - The table's print and models come with the asset pack. Leave them out unless the change is to them.
-- Don't redesign the screen. Change the least that fixes the problem.
+- Don't redesign the screen. Change the least that fixes the problem: words, a size, a gap, a color token or an order before anything new on the screen. When only something new would fix it, say so, since that's the owner's decision.
 - Change no files.
