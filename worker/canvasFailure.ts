@@ -5,14 +5,10 @@ import {
   MAX_FAILURE_TEXT_LENGTH,
 } from "../apiContract.ts";
 import type { CanvasFailure } from "../apiContract.ts";
-import { readBody } from "./body.ts";
+import { readJson } from "./body.ts";
 import { ipFrom } from "./clientIp.ts";
-import {
-  BAD_REQUEST,
-  NO_CONTENT,
-  PAYLOAD_TOO_LARGE,
-  TOO_MANY_REQUESTS,
-} from "./status.ts";
+import { errorResponse } from "./errorResponse.ts";
+import { NO_CONTENT, TOO_MANY_REQUESTS } from "./status.ts";
 
 const MAX_BODY_BYTES = 32 * 1024;
 
@@ -33,30 +29,23 @@ export async function postCanvasFailure(
     key: ipFrom(request.headers),
   });
   if (!isWithinLimit) {
-    return new Response(null, { status: TOO_MANY_REQUESTS });
+    return errorResponse("tooManyRequests", TOO_MANY_REQUESTS);
   }
-  const body = await readBody(request, MAX_BODY_BYTES);
-  if (body === null) {
-    return new Response(null, { status: PAYLOAD_TOO_LARGE });
-  }
-  const failure = parseFailure(body);
-  if (failure === null) {
-    return new Response(null, { status: BAD_REQUEST });
+  const failure = await readJson(
+    request,
+    MAX_BODY_BYTES,
+    failureSchema,
+    "invalidFailure",
+  );
+  if (!failure.ok) {
+    return failure.refusal;
   }
   console.info(
     JSON.stringify({
       log: "canvasFailed",
-      ...failure,
+      ...failure.body,
       userAgent: request.headers.get("user-agent"),
     }),
   );
   return new Response(null, { status: NO_CONTENT });
-}
-
-function parseFailure(body: string): CanvasFailure | null {
-  try {
-    return failureSchema.parse(JSON.parse(body));
-  } catch {
-    return null;
-  }
 }

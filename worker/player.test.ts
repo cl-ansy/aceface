@@ -305,6 +305,7 @@ describe("POST /api/wallet/repayments", () => {
     });
 
     expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: "bodyTooLarge" });
   });
 
   test("needs an idempotency key", async () => {

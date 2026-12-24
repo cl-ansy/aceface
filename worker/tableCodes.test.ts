@@ -190,6 +190,7 @@ describe("POST /api/tables", () => {
     });
 
     expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: "bodyTooLarge" });
   });
 });
 

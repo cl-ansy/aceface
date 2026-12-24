@@ -26,14 +26,12 @@ function report(
   });
 }
 
-/** The status each report in a loop got. */
-async function loopFrom(ip: string): Promise<Array<number>> {
-  const responses = await Promise.all(
+function loopFrom(ip: string): Promise<Array<Response>> {
+  return Promise.all(
     Array.from({ length: LOOP_REPORTS }, () =>
       report(JSON.stringify(FAILURE), { ip }),
     ),
   );
-  return responses.map(({ status }) => status);
 }
 
 test("a failure is logged with its browser, without a session", async () => {
@@ -47,29 +45,45 @@ test("a failure is logged with its browser, without a session", async () => {
 });
 
 test.each([
-  ["another origin", JSON.stringify(FAILURE), "https://example.com", 403],
-  ["a body that isn't JSON", "no", ORIGIN, 400],
-  ["an unknown kind", JSON.stringify({ ...FAILURE, kind: "x" }), ORIGIN, 400],
-  ["a body past the limit", "x".repeat(33 * 1024), ORIGIN, 413],
-])("%s is refused", async (_name, body, origin, status) => {
-  const response = await report(body, { origin });
+  ["a body that isn't JSON", "no", 400, "invalidFailure"],
+  [
+    "an unknown kind",
+    JSON.stringify({ ...FAILURE, kind: "x" }),
+    400,
+    "invalidFailure",
+  ],
+  ["a body past the limit", "x".repeat(33 * 1024), 413, "bodyTooLarge"],
+])("%s is refused", async (_name, body, status, error) => {
+  const response = await report(body);
 
   expect(response.status).toBe(status);
+  expect(await response.json()).toEqual({ error });
+});
+
+test("another origin is refused", async () => {
+  const response = await report(JSON.stringify(FAILURE), {
+    origin: "https://example.com",
+  });
+
+  expect(response.status).toBe(403);
 });
 
 describe("a loop from one IP", () => {
   test("is refused", async () => {
     vi.spyOn(console, "info").mockReturnValue();
 
-    expect(await loopFrom("192.0.2.2")).toContain(429);
+    const responses = await loopFrom("192.0.2.2");
+
+    const refused = responses.find(({ status }) => status === 429);
+    expect(await refused?.json()).toEqual({ error: "tooManyRequests" });
   });
 
   test("is logged only as far as it's let through", async () => {
     const log = vi.spyOn(console, "info").mockReturnValue();
 
-    const statuses = await loopFrom("192.0.2.3");
+    const responses = await loopFrom("192.0.2.3");
 
-    const accepted = statuses.filter((status) => status === 204);
+    const accepted = responses.filter(({ status }) => status === 204);
     expect(accepted.length).toBeLessThan(LOOP_REPORTS);
     expect(log).toHaveBeenCalledTimes(accepted.length);
   });

@@ -3,6 +3,7 @@ import type { OwnAccountErrorCode } from "../apiContract.ts";
 import { AUTH_ROUTES, createAuth, SIGN_IN_ROUTES } from "./auth.ts";
 import { readBody } from "./body.ts";
 import { postCanvasFailure } from "./canvasFailure.ts";
+import { errorResponse } from "./errorResponse.ts";
 import { PLAYER_ROUTES } from "./player.ts";
 import {
   FORBIDDEN,
@@ -89,10 +90,7 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
         name: username ?? name,
         canPickName: isAnonymous !== true && typeof username !== "string",
       })
-    : Response.json(
-        { error: "tooManyRequests" },
-        { status: TOO_MANY_REQUESTS },
-      );
+    : errorResponse("tooManyRequests", TOO_MANY_REQUESTS);
   // Better Auth renews the session as it reads it, and only these keep it going.
   for (const cookie of headers.getSetCookie()) {
     response.headers.append("set-cookie", cookie);

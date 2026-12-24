@@ -9,7 +9,7 @@ import type {
   RepaymentRequest,
   TableAnswer,
 } from "../apiContract.ts";
-import { readBody } from "./body.ts";
+import { readJson } from "./body.ts";
 import { ipFrom } from "./clientIp.ts";
 import { errorResponse } from "./errorResponse.ts";
 import { readLobby } from "./lobby.ts";
@@ -25,7 +25,6 @@ import {
   CONFLICT,
   CREATED,
   NOT_FOUND,
-  PAYLOAD_TOO_LARGE,
   TOO_MANY_REQUESTS,
 } from "./status.ts";
 import { createTable, hasTable, parseCode } from "./tableCodes.ts";
@@ -124,19 +123,20 @@ async function postRepayment(
   if (!key.success) {
     return errorResponse("idempotencyKeyRequired", BAD_REQUEST);
   }
-  const body = await readBody(request, MAX_BODY_BYTES);
-  if (body === null) {
-    return errorResponse("bodyTooLarge", PAYLOAD_TOO_LARGE);
-  }
-  const amountCents = parseRepayment(body);
-  if (amountCents === null) {
-    return errorResponse("invalidAmount", BAD_REQUEST);
+  const repayment = await readJson(
+    request,
+    MAX_BODY_BYTES,
+    repaymentSchema,
+    "invalidAmount",
+  );
+  if (!repayment.ok) {
+    return repayment.refusal;
   }
   await openWallet(db, player.id);
   return moneyResponse(
     db,
     player,
-    await repayDebt(db, player.id, key.data, amountCents),
+    await repayDebt(db, player.id, key.data, repayment.body.amountCents),
   );
 }
 
@@ -165,15 +165,16 @@ async function postTable(
   db: D1Database,
   player: Player,
 ): Promise<Response> {
-  const body = await readBody(request, MAX_BODY_BYTES);
-  if (body === null) {
-    return errorResponse("bodyTooLarge", PAYLOAD_TOO_LARGE);
+  const newTable = await readJson(
+    request,
+    MAX_BODY_BYTES,
+    newTableSchema,
+    "invalidTable",
+  );
+  if (!newTable.ok) {
+    return newTable.refusal;
   }
-  const newTable = parseNewTable(body);
-  if (newTable === null) {
-    return errorResponse("invalidTable", BAD_REQUEST);
-  }
-  const name = tidyTableName(newTable.name ?? "");
+  const name = tidyTableName(newTable.body.name ?? "");
   if (!isTableNameAllowed(name)) {
     return errorResponse("nameNotAllowed", BAD_REQUEST);
   }
@@ -193,22 +194,6 @@ async function getLobby(_request: Request, db: D1Database): Promise<Response> {
   return Response.json({
     tables: await readLobby(db),
   } satisfies LobbyTables);
-}
-
-function parseNewTable(text: string): NewTableRequest | null {
-  try {
-    return newTableSchema.parse(JSON.parse(text));
-  } catch {
-    return null;
-  }
-}
-
-function parseRepayment(text: string): number | null {
-  try {
-    return repaymentSchema.parse(JSON.parse(text)).amountCents;
-  } catch {
-    return null;
-  }
 }
 
 /** Answers as soon as D1 has: a slow table mustn't make a movement that's done look like one that failed. */

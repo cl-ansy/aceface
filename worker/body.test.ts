@@ -1,9 +1,22 @@
 import { describe, expect, test } from "vitest";
+import { z } from "zod";
 
-import { readBody } from "./body.ts";
+import { readBody, readJson } from "./body.ts";
 
 function requestWith(body: BodyInit | null): Request {
   return new Request("https://gambaly.com", { method: "POST", body });
+}
+
+const amountSchema = z.object({ amountCents: z.int() });
+
+async function refusalOf(
+  ...args: Parameters<typeof readJson>
+): Promise<Response> {
+  const answer = await readJson(...args);
+  if (answer.ok) {
+    throw new Error("The body was accepted");
+  }
+  return answer.refusal;
 }
 
 describe("readBody", () => {
@@ -37,4 +50,44 @@ describe("readBody", () => {
     expect(await readBody(request, 10)).toBeNull();
     expect(chunksSent).toBeLessThan(10);
   });
+});
+
+describe("readJson", () => {
+  test("gives a body that fits", async () => {
+    const body = await readJson(
+      requestWith('{"amountCents":100}'),
+      100,
+      amountSchema,
+      "invalidAmount",
+    );
+
+    expect(body).toEqual({ ok: true, body: { amountCents: 100 } });
+  });
+
+  test("answers a 413 for one too large", async () => {
+    const answer = await refusalOf(
+      requestWith('{"amountCents":100}'),
+      5,
+      amountSchema,
+      "invalidAmount",
+    );
+
+    expect(answer.status).toBe(413);
+    expect(await answer.json()).toEqual({ error: "bodyTooLarge" });
+  });
+
+  test.each(["not json", '{"amountCents":"100"}'])(
+    "answers a 400 with the route's error for one that doesn't parse, %s",
+    async (text) => {
+      const answer = await refusalOf(
+        requestWith(text),
+        100,
+        amountSchema,
+        "invalidAmount",
+      );
+
+      expect(answer.status).toBe(400);
+      expect(await answer.json()).toEqual({ error: "invalidAmount" });
+    },
+  );
 });
