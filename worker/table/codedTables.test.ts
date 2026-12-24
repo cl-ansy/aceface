@@ -8,7 +8,7 @@ import {
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { VACANT_MS } from "./hostedTable.ts";
+import { VACANT_MS } from "./alarmTime.ts";
 import {
   buyIn,
   openWallet,

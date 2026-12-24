@@ -20,6 +20,7 @@ import {
   seatMarkerEntry,
 } from "../money.ts";
 import type { LedgerSitting } from "../money.ts";
+import { areSeatsReported, nextAlarmAt, VACANT_MS } from "./alarmTime.ts";
 import {
   capRounds,
   MAX_RETRY_MS,
@@ -51,8 +52,6 @@ import { insertRecord, readRecord, updateRecord } from "./tableStorage.ts";
 import type { PendingSit, TableRecord } from "./tableStorage.ts";
 import { tellTables } from "./tellTables.ts";
 
-/** How long a table is kept after its last socket closes. */
-export const VACANT_MS = 24 * 60 * 60 * 1000;
 /** How long a sit waits for D1 to take the money, and as long again to give it back. */
 export const SIT_ANSWER_MS = 3000;
 
@@ -219,11 +218,6 @@ export function openHostedTable<
     return seatedSittings(record.sittings).length;
   }
 
-  /** The permanent table has no row to report to. */
-  function areSeatsReported(): boolean {
-    return isPermanent || record.reportedSeats === seatsTaken();
-  }
-
   /** Stores the change with the alarm it needs. Nothing leaves the object until both are on disk. Throws once the table is removed, or it would write over the one opened since. */
   function save(changes: Partial<TableRecord<State, Seat>>): void {
     if (isRemoved) {
@@ -237,26 +231,15 @@ export function openHostedTable<
 
   /** One alarm, for the game's deadline, for what D1 still has to hear about or for the cleanup. */
   function setAlarm(): void {
-    const deadline = record.state.nextDeadline;
-    refundAt =
-      record.pendingSit === null ? null : (refundAt ?? Date.now() + RETRY_MS);
-    const times = [
-      deadline === null ? null : Math.max(deadline.at, timerRetryAt ?? 0),
-      refundAt,
-      cleanupAt(),
-      areSeatsReported() ? null : (seatReportRetryAt ?? Date.now() + RETRY_MS),
-      ...record.outbox.map(({ dueAt }) => dueAt),
-    ].filter((time) => time !== null);
-    void (times.length === 0
-      ? storage.deleteAlarm()
-      : storage.setAlarm(Math.min(...times)));
-  }
-
-  /** Null for a table that's kept. With someone here it's a day from now, as a look at whether they still are. */
-  function cleanupAt(): number | null {
-    return isPermanent
-      ? null
-      : Math.max((record.vacatedAt ?? Date.now()) + VACANT_MS, cleanupRetryAt);
+    const now = Date.now();
+    refundAt = record.pendingSit === null ? null : (refundAt ?? now + RETRY_MS);
+    const alarmAt = nextAlarmAt(
+      record,
+      { refundAt, timerRetryAt, cleanupRetryAt, seatReportRetryAt },
+      isPermanent,
+      now,
+    );
+    void (alarmAt === null ? storage.deleteAlarm() : storage.setAlarm(alarmAt));
   }
 
   /** Each alarm calls it too, since a socket can go without a close, as in a deploy. */
@@ -316,7 +299,7 @@ export function openHostedTable<
     }
     isReportingSeats = true;
     try {
-      while (!areSeatsReported()) {
+      while (!areSeatsReported(record, isPermanent)) {
         const reportedSeats = seatsTaken();
         seatReportRetryAt = Date.now() + retryDelay(seatReportAttempts);
         seatReportAttempts += 1;
