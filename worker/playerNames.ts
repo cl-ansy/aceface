@@ -24,11 +24,13 @@ export function normalizeUsername(text: string): string {
   return tidyTableName(text).toLowerCase();
 }
 
-/** Whether strangers can be shown a normalized username, and it can't pass for a guest's name. */
+/** Whether strangers can be shown a normalized username, it names someone, and it can't pass for a guest's name. */
 export function isUsernameAllowed(username: string): boolean {
+  const stripped = username.replaceAll(NOT_LETTER_OR_DIGIT, "");
   return (
     isTableNameAllowed(username) &&
-    !GUEST_WORD.test(username.replaceAll(NOT_LETTER_OR_DIGIT, ""))
+    stripped !== "" &&
+    !GUEST_WORD.test(stripped)
   );
 }
 

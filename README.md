@@ -71,7 +71,7 @@ An error's body has a `code`:
 | 400    | `INVALID_TOKEN`             | The link is used or too old                                                                     |
 | 400    | `USERNAME_TOO_SHORT`        | It's under 3 characters                                                                         |
 | 400    | `USERNAME_TOO_LONG`         | It's over 16 characters                                                                         |
-| 400    | `INVALID_USERNAME`          | It has a character or a word a table's name can't have, or looks like a guest's                 |
+| 400    | `INVALID_USERNAME`          | It has what a table's name can't, has no letter or digit, or looks like a guest's               |
 | 400    | `USERNAME_IS_ALREADY_TAKEN` | Another player has it, in any case                                                              |
 | 401    | `INVALID_EMAIL_OR_PASSWORD` | They don't match, or no account has the email                                                   |
 | 403    | `NOT_SAVED`                 | A guest has no email, password or username to change                                            |
