@@ -25,6 +25,15 @@ export default defineConfig(({ isPreview }) => ({
     env: {
       DB: bindings.d1(isPreview ? PREVIEW_DB : PRODUCTION_DB),
       EMAIL: bindings.sendEmail(),
+      // A namespace is the account's: limits with the same one share their counts, previews included.
+      PLAYER_REQUEST_LIMIT: bindings.rateLimit({
+        namespace: "16801",
+        simple: { limit: 100, period: 60 },
+      }),
+      CANVAS_FAILURE_LIMIT: bindings.rateLimit({
+        namespace: "16802",
+        simple: { limit: 10, period: 60 },
+      }),
       BETTER_AUTH_SECRET: bindings.secret(),
       TURNSTILE_SECRET_KEY: bindings.secret(),
     },
