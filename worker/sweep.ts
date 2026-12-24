@@ -1,4 +1,4 @@
-export const ROUND_AGE_SECONDS = 30 * 24 * 60 * 60;
+const ROUND_AGE_SECONDS = 30 * 24 * 60 * 60;
 export const BATCH_ROWS = 100;
 const MAX_BATCHES = 500;
 

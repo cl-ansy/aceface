@@ -6,12 +6,13 @@ import worker from "./index.ts";
 import { openWallet } from "./money.ts";
 import { sendEntries } from "./outbox.ts";
 import type { RoundEntry } from "./outbox.ts";
-import { BATCH_ROWS, ROUND_AGE_SECONDS } from "./sweep.ts";
+import { BATCH_ROWS } from "./sweep.ts";
 import { createGuest, stubTurnstile } from "./testing/guest.ts";
 import { runBeforeWrite } from "./testing/interleave.ts";
 
 const NOW = new Date("2027-03-01T12:17:00.000Z");
-const CUTOFF_SECONDS = NOW.getTime() / 1000 - ROUND_AGE_SECONDS;
+const THIRTY_DAYS_BEFORE = new Date("2027-01-30T12:17:00.000Z");
+const CUTOFF_SECONDS = THIRTY_DAYS_BEFORE.getTime() / 1000;
 const D1_ERROR = new Error("D1 is down");
 
 beforeEach(async () => {
@@ -146,6 +147,14 @@ describe("expired sessions", () => {
 
   test("a session that hasn't expired stays", async () => {
     await guestWithSession(new Date(NOW.getTime() + 1));
+
+    await runCron();
+
+    expect(await rowCount("session")).toBe(1);
+  });
+
+  test("a session with the expiry its sign-in wrote stays", async () => {
+    await createGuest();
 
     await runCron();
 
