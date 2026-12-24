@@ -851,6 +851,67 @@ describe("playing", () => {
   });
 });
 
+/** Seat 5 is taken while a viewer has a view that throws. The newest socket is told first, so the viewer connects after seat 3. */
+async function failedUpdate() {
+  const log = vi.spyOn(console, "error").mockReturnValue();
+  const { player } = await seated(3);
+  const guest = await createGuest();
+  const viewer = await join(guest.cookie);
+  // Workerd holds a close event back for ten seconds from a client that has sent nothing.
+  // https://github.com/cloudflare/workerd/issues/7566
+  viewer.socket.send("ping");
+  const other = await join((await createGuest()).cookie);
+  const viewFor = blackjack.viewFor;
+  vi.spyOn(blackjack, "viewFor").mockImplementation((state, seats) => {
+    if (seats.length === 0) {
+      throw new Error("The view broke");
+    }
+    return viewFor(state, seats);
+  });
+  other.sit(5);
+  return { log, guest, viewer, player };
+}
+
+describe("an update one socket can't be sent", () => {
+  test("still reaches the players", async () => {
+    const { player } = await failedUpdate();
+
+    const { view } = await player.until("seatJoined");
+
+    expect(view.seats[5]).toBeDefined();
+  });
+
+  test("is followed by the names", async () => {
+    const { player } = await failedUpdate();
+    await player.until("seatJoined");
+
+    const names = await player.nextNames();
+
+    expect(names.map(({ seat }) => seat)).toEqual([3, 5]);
+  });
+
+  test("closes that socket", async () => {
+    const { viewer } = await failedUpdate();
+
+    expect(await viewer.socket.closed).toEqual({ code: 1011 });
+  });
+
+  test("is logged with whose it was", async () => {
+    const { log, guest, player } = await failedUpdate();
+
+    await player.until("seatJoined");
+
+    expect(logged(log)).toEqual([
+      {
+        log: "updateUnsent",
+        table: "main",
+        user: guest.id,
+        error: expect.stringContaining("The view broke"),
+      },
+    ]);
+  });
+});
+
 /** Why the table refused the player, reading past its updates. */
 async function refusal(player: TablePlayer): Promise<string> {
   const message = await player.next();
