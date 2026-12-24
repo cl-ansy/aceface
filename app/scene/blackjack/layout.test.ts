@@ -30,6 +30,7 @@ import type { CardKey, CardRest, PieceTarget } from "@/scene/blackjack/layout";
 import {
   bowOffset,
   CARD_FAN_X,
+  cardAreas,
   cardLayout,
   CARD_REST_Y,
   cardRests,
@@ -557,6 +558,32 @@ const FANNED_HANDS = [
 ] as const;
 // A card on the felt sits a hair over it: within a fifth of a millimetre.
 const ON_FELT = 0.002;
+
+/** The least and greatest x, then z, of these points. */
+function extent(points: ReadonlyArray<readonly [number, number]>) {
+  const xs = points.map(([x]) => x);
+  const zs = points.map(([, z]) => z);
+  return [xs, zs].flatMap((values) => [
+    Math.min(...values),
+    Math.max(...values),
+  ]);
+}
+
+describe("cardAreas", () => {
+  it("reaches the edges of a split seat's cards", () => {
+    const view = viewWith({
+      hands: [hand(0, 1, ["H2", "S3"]), hand(1, 1, FIVE_CARDS)],
+    });
+    const cards = [0, 1].flatMap((id) => handTargets(cardLayout(view), id));
+
+    const [area = []] = cardAreas(view);
+
+    const reached = extent(area.map(({ x, z }) => [x, z] as const));
+    extent(cards.map(footprint).flatMap(corners)).forEach((edge, index) => {
+      expect(reached[index]).toBeCloseTo(edge);
+    });
+  });
+});
 
 describe("cardRests", () => {
   it("lays a hand's first card flat on the felt", () => {

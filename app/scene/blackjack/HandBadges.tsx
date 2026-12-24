@@ -20,13 +20,19 @@ import { Button } from "@/components/ui/Button";
 import { formatAmount, formatNet } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { focusBar } from "@/scene/blackjack/barFocus";
-import { badgePlacement } from "@/scene/blackjack/badgePlacement";
+import {
+  badgePlacement,
+  namePlacement,
+} from "@/scene/blackjack/badgePlacement";
+import type { NameHold } from "@/scene/blackjack/badgePlacement";
 import { totalLabel } from "@/scene/blackjack/cardText";
 import { handRows } from "@/scene/blackjack/handRows";
 import { amountTone, badgeTone } from "@/scene/blackjack/handTones";
 import type { HandRow } from "@/scene/blackjack/handRows";
 import {
   amountAnchorKey,
+  boxAnchor,
+  cardAreas,
   handAnchorKey,
   handAnchors,
   nameAnchorKey,
@@ -46,12 +52,9 @@ import {
 } from "@/state/blackjackAtoms";
 
 type CanvasSize = { readonly width: number; readonly height: number };
-/** Pins a badge to its anchor: the ref for the badge's element. One that's kept on screen stops at the canvas's sides. */
-type Pin = (
-  anchor: Anchor,
-  isKeptOnScreen?: boolean,
-) => RefCallback<HTMLDivElement>;
-type Pinned = { readonly anchor: Anchor; readonly isKeptOnScreen: boolean };
+/** Pins a badge to its anchor: the ref for the badge's element. A name comes with what holds it on screen. */
+type Pin = (anchor: Anchor, hold?: NameHold) => RefCallback<HTMLDivElement>;
+type Pinned = { readonly anchor: Anchor; readonly hold: NameHold | undefined };
 
 const RESULT_LABELS: Readonly<Record<HandResult, string>> = {
   blackjack: "Blackjack",
@@ -85,22 +88,27 @@ function amountText(row: HandRow): string | null {
 /** Moves a badge's element over its anchor as the camera sees it, without a React render. */
 function place(
   element: HTMLElement,
-  { anchor, isKeptOnScreen }: Pinned,
+  { anchor, hold }: Pinned,
   camera: Camera,
   size: CanvasSize,
 ) {
-  const placement = badgePlacement(anchor, camera, size);
+  const placement =
+    hold === undefined
+      ? badgePlacement(anchor, camera, size)
+      : namePlacement(
+          anchor,
+          hold,
+          { width: element.offsetWidth, height: element.offsetHeight },
+          camera,
+          size,
+        );
   if (placement === null) {
     element.style.visibility = "hidden";
     return;
   }
   const { x, y, scale } = placement;
   element.style.visibility = "";
-  // A percentage here is of the badge's own width.
-  const left = isKeptOnScreen
-    ? `clamp(50%, ${x}px, ${size.width}px - 50%)`
-    : `${x}px`;
-  element.style.transform = `translate(${left}, ${y}px) translate(-50%, -50%) scale(${scale})`;
+  element.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${scale})`;
 }
 
 type Owner = "yours" | "dealer" | "other";
@@ -209,23 +217,32 @@ function AmountTag({
   );
 }
 
-/** Who's in a taken seat, on the near edge of their purse. From an outer seat, a phone cuts your own purse off, so your name stays on screen without it. */
+/** Who's in a taken seat, on the near edge of their purse, or held on screen when the purse isn't. */
 function NamePlate({
   seat,
   name,
   anchor,
   pin,
   isYours,
+  areas,
+  tags,
 }: {
   seat: SeatNumber;
   name: string;
   anchor: Anchor;
   pin: Pin;
   isYours: boolean;
+  areas: NameHold["cardAreas"];
+  tags: NameHold["tags"];
 }) {
   return (
     <div
-      ref={pin(anchor, isYours)}
+      ref={pin(anchor, {
+        isYours,
+        box: boxAnchor(seat),
+        cardAreas: areas,
+        tags,
+      })}
       className="caps text-amount-other bg-surface text-text absolute top-0
         left-0 px-2 pt-0.75 pb-0.5 whitespace-nowrap"
     >
@@ -298,26 +315,28 @@ export function HandBadges() {
 
   // The tunnel mounts a badge in the DOM's commit, after this one, so each
   // badge is placed as it mounts rather than waiting for the next frame.
-  const pin: Pin =
-    (anchor, isKeptOnScreen = false) =>
-    (element) => {
-      if (element === null) {
-        return;
-      }
-      const badge = { anchor, isKeptOnScreen };
-      pinned.current.set(element, badge);
-      const { camera, size } = getThree();
-      place(element, badge, camera, size);
-      return () => {
-        pinned.current.delete(element);
-      };
+  const pin: Pin = (anchor, hold) => (element) => {
+    if (element === null) {
+      return;
+    }
+    const badge = { anchor, hold };
+    pinned.current.set(element, badge);
+    const { camera, size } = getThree();
+    place(element, badge, camera, size);
+    return () => {
+      pinned.current.delete(element);
     };
+  };
 
   if (view === null) {
     return null;
   }
   const anchors = handAnchors(view);
+  const areas = cardAreas(view);
   const rows = handRows(view);
+  const tags = rows.flatMap(
+    ({ key }) => anchors.get(amountAnchorKey(key)) ?? [],
+  );
   const dealerAnchor = anchors.get("dealer");
   const dealerFaceUp = faceUp(dealerCards ?? []);
   const dealerIsNatural =
@@ -345,6 +364,8 @@ export function HandBadges() {
                 anchor={anchor}
                 pin={pin}
                 isYours={yourSeats.some((yours) => yours.seat === seat)}
+                areas={areas}
+                tags={tags}
               />
             )
           );

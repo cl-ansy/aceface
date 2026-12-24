@@ -835,6 +835,37 @@ export function nameAnchorKey(seat: SeatNumber): AnchorKey {
   return `name:${seat}`;
 }
 
+/** The middle of a seat's betting box. */
+export function boxAnchor(seat: SeatNumber): Anchor {
+  const { x, z } = seatFrame(seat);
+  return { x, y: BADGE_Y, z };
+}
+
+/** The corners of the rectangle each seat's cards lie in, all its hands in one. */
+export function cardAreas(
+  view: PublicView,
+): ReadonlyArray<ReadonlyArray<Anchor>> {
+  const bySeat = Map.groupBy(seatHands(view), (hand) => hand.seat);
+  return [...bySeat].map(([seat, hands]) => {
+    const frame = seatFrame(seat);
+    const starts = hands.map((_, handPlace) =>
+      firstCardX(handSpotX(handPlace, hands.length), CARD_FAN_X),
+    );
+    const ends = hands.map(
+      ({ cards }, handPlace) =>
+        (starts[handPlace] ?? 0) + (cards.length - 1) * CARD_FAN_X,
+    );
+    const left = Math.min(...starts) - CARD_WIDTH / 2;
+    const right = Math.max(...starts, ...ends) + CARD_WIDTH / 2;
+    return [left, right].flatMap((localX) =>
+      [-CARD_LENGTH / 2, CARD_LENGTH / 2].map((localZ) => {
+        const { x, z } = inFrame(frame, localX, localZ);
+        return { x, y: TABLE.feltY, z };
+      }),
+    );
+  });
+}
+
 /**
  * Where each hand's badge floats, and the dealer's: on the hand's spot, past
  * its cards, with the hand's amount tag past its bet, so a split hand's badge
@@ -872,11 +903,10 @@ export function handAnchors(view: PublicView): ReadonlyMap<AnchorKey, Anchor> {
       const { x, z } = inFrame(purseFrame(seat), 0, NAME_LOCAL_Z);
       anchors.set(nameAnchorKey(seat), { x, y: BADGE_Y, z });
     } else {
-      const { x, z } = seatFrame(seat);
       const [nearestTag] = (bySeat.get(seat) ?? [])
         .flatMap(({ id }) => anchors.get(amountAnchorKey(id)) ?? [])
         .toSorted((a, b) => b.z - a.z);
-      anchors.set(sitAnchorKey(seat), nearestTag ?? { x, y: BADGE_Y, z });
+      anchors.set(sitAnchorKey(seat), nearestTag ?? boxAnchor(seat));
     }
   }
   return anchors;

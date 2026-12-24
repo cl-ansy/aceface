@@ -5,6 +5,7 @@ import { TABLE } from "@/lib/table";
 import {
   badgePlacement,
   FULL_SIZE_DISTANCE,
+  namePlacement,
 } from "@/scene/blackjack/badgePlacement";
 import { DEALER_BADGE_ANCHOR } from "@/scene/blackjack/layout";
 import {
@@ -130,5 +131,93 @@ describe("badgePlacement", () => {
     const placement = badgePlacement({ x: 0, y: 0, z: 0 }, cameraAt(5), SIZE);
 
     expect(placement?.scale).toBe(1);
+  });
+});
+
+describe("namePlacement", () => {
+  const PLATE = { width: 100, height: 20 };
+  const EDGE_GAP = 8;
+  const LEFTMOST = EDGE_GAP + PLATE.width / 2;
+  // Close enough that a plate draws at full size.
+  const camera = cameraAt(5);
+
+  /** The point in the camera's plane that lands `x` and `y` pixels into the canvas. */
+  function at(x: number, y: number) {
+    const unit = badgePlacement({ x: 1, y: 0, z: 0 }, camera, SIZE);
+    const pixels = (unit?.x ?? 0) - SIZE.width / 2;
+    return {
+      x: (x - SIZE.width / 2) / pixels,
+      y: (SIZE.height / 2 - y) / pixels,
+      z: 0,
+    };
+  }
+
+  /** Where a name goes with its anchor past the left edge, at mid height. */
+  function heldAt(
+    hold: {
+      isYours?: boolean;
+      box?: { x: number; y: number; z: number };
+      tags?: ReadonlyArray<{ x: number; y: number; z: number }>;
+      cardAreas?: ReadonlyArray<
+        ReadonlyArray<{ x: number; y: number; z: number }>
+      >;
+    } = {},
+    anchor = at(-60, 250),
+  ) {
+    return namePlacement(
+      anchor,
+      { isYours: false, box: at(200, 250), cardAreas: [], tags: [], ...hold },
+      PLATE,
+      camera,
+      SIZE,
+    );
+  }
+
+  it("leaves a name that's on the canvas at its anchor", () => {
+    expect(heldAt({}, at(300, 250))?.x).toBeCloseTo(300);
+  });
+
+  it("holds a name off the side while its box is on the canvas", () => {
+    expect(heldAt()?.x).toBeCloseTo(LEFTMOST);
+  });
+
+  it("holds a name off the top the same way", () => {
+    expect(heldAt({}, at(300, -30))?.y).toBeCloseTo(
+      EDGE_GAP + PLATE.height / 2,
+    );
+  });
+
+  it("lets a name go with a box that's off the canvas", () => {
+    expect(heldAt({ box: at(-1, 250) })?.x).toBeCloseTo(-60);
+  });
+
+  it("holds yours with its box off the canvas", () => {
+    expect(heldAt({ isYours: true, box: at(-1, 250) })?.x).toBeCloseTo(
+      LEFTMOST,
+    );
+  });
+
+  it("stops a name at the cards in its way", () => {
+    const cards = [at(70, 200), at(170, 200), at(70, 300), at(170, 300)];
+
+    expect(heldAt({ cardAreas: [cards] })?.x).toBeCloseTo(70 - PLATE.width / 2);
+  });
+
+  it("isn't stopped by cards above it", () => {
+    const cards = [at(70, 100), at(170, 100), at(70, 200), at(170, 200)];
+
+    expect(heldAt({ cardAreas: [cards] })?.x).toBeCloseTo(LEFTMOST);
+  });
+
+  it("stops a name at a bet tag in its way", () => {
+    const TAG_WIDTH = 60;
+
+    expect(heldAt({ tags: [at(90, 250)] })?.x).toBeCloseTo(
+      90 - TAG_WIDTH / 2 - PLATE.width / 2,
+    );
+  });
+
+  it("passes over a tag that's off the canvas", () => {
+    expect(heldAt({ tags: [at(-40, 250)] })?.x).toBeCloseTo(LEFTMOST);
   });
 });
