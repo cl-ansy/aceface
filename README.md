@@ -31,6 +31,8 @@ curl -b jar localhost:5173/api/me
 | `GET /api/lobby`                | The main table and the ones players made that have someone seated, up to 50, as `{"tables": [{"code", "name", "game", "minBetCents", "seats", "seatsTaken"}]}`. The main table comes first, or is left out when it fails or takes too long to answer, then tables with an open seat, most seated first, then full ones                                                                                  |
 | `POST /api/canvas-failures`     | Logs that a page couldn't draw the table, as `canvasFailed` in Workers Logs, with the browser and its reason. Needs no session                                                                                                                                                                                                                                                                          |
 
+A player can send each signed-in route 100 requests a minute, and one more is a 429 with `{"error": "tooManyRequests"}`. The count is Cloudflare's, roughly right and kept apart in each of its locations, and the limit is set in `cloudflare.config.ts`.
+
 The POST routes need an `Origin` header that matches the request's own origin, which a browser sends by itself:
 
 ```sh
