@@ -8,6 +8,8 @@ import { createGuestSession } from "@/session/guestSession";
 import { findTable } from "@/session/tableRequests";
 import { requestTurnstileToken, turnstileSiteKey } from "@/session/turnstile";
 
+import { tableSocketPath } from "../../apiContract.ts";
+
 const REMOTE_CONNECTION = "remote";
 const LOCAL_CONNECTION = "local";
 
@@ -32,7 +34,7 @@ export function createTableConnection(
   const table = tableAt(pathname);
   return createRemoteTable({
     // http becomes ws, and https wss.
-    socketUrl: `${origin.replace(/^http/, "ws")}/table/${table}/socket`,
+    socketUrl: `${origin.replace(/^http/, "ws")}${tableSocketPath(table)}`,
     lookUp: table === MAIN_TABLE ? null : () => findTable(table),
     session: createGuestSession(
       () => requestTurnstileToken(turnstileSiteKey(hostname)),

@@ -7,6 +7,7 @@ import {
 } from "@/session/tableRequests";
 
 const CODE = "ABC234";
+const KEY = "0b0d2ab5-6f4f-4c77-9f39-1c1c2a6a3d1e";
 const NIGHT_OWLS = {
   code: CODE,
   name: "Night Owls",
@@ -30,7 +31,7 @@ afterEach(() => {
 /** The body sent for a table made with this name. */
 async function bodyFor(name: string): Promise<string> {
   fetchStub.mockResolvedValue(Response.json({ code: CODE }, { status: 201 }));
-  await requestNewTable(name);
+  await requestNewTable(name, KEY);
   return String(fetchStub.mock.calls[0]?.[1]?.body);
 }
 
@@ -52,10 +53,19 @@ describe("requestNewTable's body", () => {
 });
 
 describe("requestNewTable", () => {
+  it("sends the key it's given", async () => {
+    fetchStub.mockResolvedValue(Response.json({ code: CODE }, { status: 201 }));
+
+    await requestNewTable("", KEY);
+
+    const headers = new Headers(fetchStub.mock.calls[0]?.[1]?.headers);
+    expect(headers.get("idempotency-key")).toBe(KEY);
+  });
+
   it("gives the new table's code", async () => {
     fetchStub.mockResolvedValue(Response.json({ code: CODE }, { status: 201 }));
 
-    expect(await requestNewTable("")).toEqual({
+    expect(await requestNewTable("", KEY)).toEqual({
       kind: "made",
       code: CODE,
     });
@@ -66,7 +76,7 @@ describe("requestNewTable", () => {
       Response.json({ error: "tooManyTables" }, { status: 429 }),
     );
 
-    expect(await requestNewTable("")).toEqual({
+    expect(await requestNewTable("", KEY)).toEqual({
       kind: "failed",
       reason: "tooManyTables",
     });
@@ -77,7 +87,7 @@ describe("requestNewTable", () => {
       Response.json({ error: "tooManyRequests" }, { status: 429 }),
     );
 
-    expect(await requestNewTable("")).toEqual({
+    expect(await requestNewTable("", KEY)).toEqual({
       kind: "failed",
       reason: "failed",
     });
@@ -88,7 +98,7 @@ describe("requestNewTable", () => {
       Response.json({ error: "nameNotAllowed" }, { status: 400 }),
     );
 
-    expect(await requestNewTable("é")).toEqual({
+    expect(await requestNewTable("é", KEY)).toEqual({
       kind: "failed",
       reason: "nameNotAllowed",
     });
@@ -99,7 +109,7 @@ describe("requestNewTable", () => {
       Response.json({ error: "invalidTable" }, { status: 400 }),
     );
 
-    expect(await requestNewTable("")).toEqual({
+    expect(await requestNewTable("", KEY)).toEqual({
       kind: "failed",
       reason: "failed",
     });
@@ -108,7 +118,7 @@ describe("requestNewTable", () => {
   it("isn't sent again when there's no answer", async () => {
     fetchStub.mockRejectedValue(new TypeError("Failed to fetch"));
 
-    await requestNewTable("");
+    await requestNewTable("", KEY);
 
     expect(fetchStub).toHaveBeenCalledOnce();
   });
@@ -116,7 +126,7 @@ describe("requestNewTable", () => {
   it("says when there's no answer", async () => {
     fetchStub.mockRejectedValue(new TypeError("Failed to fetch"));
 
-    expect(await requestNewTable("")).toEqual({
+    expect(await requestNewTable("", KEY)).toEqual({
       kind: "failed",
       reason: "noAnswer",
     });
@@ -125,7 +135,7 @@ describe("requestNewTable", () => {
   it.each([400, 401, 500])("fails on a %i", async (status) => {
     fetchStub.mockResolvedValue(new Response(null, { status }));
 
-    expect(await requestNewTable("")).toEqual({
+    expect(await requestNewTable("", KEY)).toEqual({
       kind: "failed",
       reason: "failed",
     });

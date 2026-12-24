@@ -45,6 +45,7 @@ The repo is shaped like what `cf init` scaffolds for a Vite + React app, with th
   - `components/ui/`: Radix wrappers. `styles/`: the design's tokens. `dev/`: the Dev panel, the style guide and `/?replay`.
   - `lib/`: what the app shares, such as the table's measures (`table.ts`) and the chip values (`chips.ts`), with no scene imports.
 - `engine/`: the rules engine, the workspace package `@aceface/engine`. Intents go in, state and events come out, and it says what each viewer may see.
+- `apiContract.ts`: the paths, answers, error codes and limits the app and the Worker share. `cloudflare.config.ts` must never import it, or `pnpm dev` won't serve it to the Worker.
 - `worker/`: the Worker. It routes `/api/*` and `/table/*`, runs a Durable Object per table, and keeps auth and money in D1.
 - `migrations/` for D1, `docs/rules.md` and `docs/scenarios/` for the game's rules, and `DESIGN.md` for the design.
 - Source art lives in the private repo `~/Code/aceface-assets`. Only its builds under `public/assets/` belong in this repo, never the original files.

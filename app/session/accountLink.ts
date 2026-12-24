@@ -1,5 +1,9 @@
-/** What an email's link sets a password for: a guest being saved, or an account that has one. */
-export type LinkPurpose = "save" | "reset";
+import {
+  LINK_EMAIL_PARAM,
+  LINK_PLAYER_PARAM,
+  LINK_PURPOSES,
+} from "../../apiContract.ts";
+import type { LinkPurpose } from "../../apiContract.ts";
 
 /** A link from an email. Only its token counts to the server, since anyone can write a link. */
 export type AccountLink = {
@@ -8,8 +12,6 @@ export type AccountLink = {
   readonly email: string;
   readonly playerId: string;
 };
-
-const PURPOSES: ReadonlyArray<LinkPurpose> = ["save", "reset"];
 
 /** The parts of a window this reads, so tests can pass a stub. */
 export type LinkWindow = {
@@ -23,7 +25,7 @@ export function takeAccountLink({
   history,
 }: LinkWindow): AccountLink | null {
   const params = new URLSearchParams(location.hash.slice(1));
-  const purpose = PURPOSES.find((name) => params.has(name));
+  const purpose = LINK_PURPOSES.find((name) => params.has(name));
   if (purpose === undefined) {
     return null;
   }
@@ -31,7 +33,7 @@ export function takeAccountLink({
   return {
     purpose,
     token: params.get(purpose) ?? "",
-    email: params.get("email") ?? "",
-    playerId: params.get("player") ?? "",
+    email: params.get(LINK_EMAIL_PARAM) ?? "",
+    playerId: params.get(LINK_PLAYER_PARAM) ?? "",
   };
 }

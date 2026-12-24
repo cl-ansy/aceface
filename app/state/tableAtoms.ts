@@ -4,6 +4,7 @@ import {
   findTable,
   requestLobby,
   requestNewTable,
+  sentName,
 } from "@/session/tableRequests";
 import type {
   LobbyTable,
@@ -32,14 +33,23 @@ export type NewTable =
 /** The table you've made from this page. It stays, so opening the dialog again shows its code and makes no other. */
 export const newTableAtom = atom<NewTable | null>(null);
 
-/** Makes a table, unless this page has one or is waiting for one. */
+type TableRequest = { readonly name: string | null; readonly key: string };
+
+/** The last request for a table, with the name as it was sent. It outlives the failure `newTableAtom` drops as the dialog opens, since the server may have made the table. */
+const tableRequestAtom = atom<TableRequest | null>(null);
+
+/** Makes a table, unless this page has one or is waiting for one. The same name again asks with the same key, so it never makes two. */
 export const makeTableAtom = atom(null, async (get, set, name: string) => {
   const kind = get(newTableAtom)?.kind;
   if (kind === "making" || kind === "made") {
     return;
   }
+  const last = get(tableRequestAtom);
+  const sent = sentName(name);
+  const { key } = last?.name === sent ? last : { key: crypto.randomUUID() };
+  set(tableRequestAtom, { name: sent, key });
   set(newTableAtom, { kind: "making", name });
-  const answer = await requestNewTable(name);
+  const answer = await requestNewTable(name, key);
   set(newTableAtom, answer.kind === "failed" ? { ...answer, name } : answer);
 });
 

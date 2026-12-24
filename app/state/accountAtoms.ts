@@ -11,11 +11,7 @@ import {
 } from "@/session/account";
 import type { Account } from "@/session/account";
 import { takeAccountLink } from "@/session/accountLink";
-import type {
-  AccountLink,
-  LinkPurpose,
-  LinkWindow,
-} from "@/session/accountLink";
+import type { AccountLink, LinkWindow } from "@/session/accountLink";
 import { setPassword, signIn, signOut } from "@/session/accountRequests";
 import type { AccountAnswer } from "@/session/accountRequests";
 import {
@@ -26,6 +22,8 @@ import {
   stoppedStatusAtom,
   tableViewAtom,
 } from "@/state/blackjackAtoms";
+
+import type { LinkPurpose } from "../../apiContract.ts";
 
 /** Who you are, null until the server says, while signed out, and always at a table with no accounts. */
 export const accountAtom = atom<Account | null>(null);

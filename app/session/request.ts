@@ -1,6 +1,12 @@
+import { refusalSchema } from "../../apiContract.ts";
+import type { RouteError } from "../../apiContract.ts";
+
 /** Carries Turnstile's token on the routes that need one. */
 export const CAPTCHA_HEADER = "x-captcha-response";
 const REQUEST_TIMEOUT_MS = 10_000;
+
+/** Says nothing of the money, since an earlier try may have moved it. */
+export const SESSION_ENDED_TEXT = "Your session has ended. Refresh the page.";
 
 /** The response, or null when there was none. */
 export async function request(
@@ -23,6 +29,17 @@ export async function requestStatus(
   init: RequestInit,
 ): Promise<number | null> {
   return (await request(path, init))?.status ?? null;
+}
+
+/** Why one of our own routes refused, or null when it doesn't say. */
+export async function refusalIn(
+  response: Response,
+): Promise<RouteError | null> {
+  try {
+    return refusalSchema.parse(await response.json()).error;
+  } catch {
+    return null;
+  }
 }
 
 export function isOk(status: number | null): boolean {

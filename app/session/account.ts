@@ -1,9 +1,8 @@
-import { z } from "zod";
-
 import { clearFlag, hasFlag, setFlag } from "@/lib/browserFlags";
 import { request } from "@/session/request";
 
-const ME_PATH = "/api/me";
+import { API_PATHS, meSchema } from "../../apiContract.ts";
+
 const UNAUTHORIZED = 401;
 const EMAIL_ACCOUNT_FLAG = "gambaly.hasEmailAccount";
 const ACCOUNT_CHANNEL = "gambaly.account";
@@ -18,20 +17,11 @@ export type Account = {
   readonly canPickName: boolean;
 };
 
-const meSchema = z.object({
-  user: z.object({
-    id: z.string(),
-    email: z.string().nullable(),
-    name: z.string(),
-    canPickName: z.boolean(),
-  }),
-});
-
 /** Who the browser's cookie says the player is. Only a 401 means signed out. */
 export async function readAccount(): Promise<
   Account | "signedOut" | "unreachable"
 > {
-  const response = await request(ME_PATH, { cache: "no-store" });
+  const response = await request(API_PATHS.me, { cache: "no-store" });
   if (response?.status === UNAUTHORIZED) {
     return "signedOut";
   }

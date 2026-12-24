@@ -1,13 +1,14 @@
 import { z } from "zod";
 
 import type { AccountFailure } from "@/session/accountRequests";
+import { SESSION_ENDED_TEXT } from "@/session/request";
 
-/** The Worker's limits too, in `worker/accounts.ts`. */
-export const MIN_PASSWORD_LENGTH = 8;
-const MAX_PASSWORD_LENGTH = 128;
-/** The Worker's limits too, in `worker/playerNames.ts`. */
-const MIN_NAME_LENGTH = 3;
-const MAX_NAME_LENGTH = 16;
+import {
+  MAX_PASSWORD_LENGTH,
+  MAX_USERNAME_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  MIN_USERNAME_LENGTH,
+} from "../../apiContract.ts";
 
 export type AccountField = "email" | "currentPassword" | "newPassword" | "name";
 
@@ -54,13 +55,14 @@ export const FAILURE_TEXT: Readonly<Record<AccountFailure, string>> = {
     "This account is already saved. Sign in with its email and password.",
   invalidEmail: "We can’t use that email. Check it and try again.",
   badLink: "This link is used or too old. Sign in, or ask for a new one.",
-  nameTooShort: `Use at least ${MIN_NAME_LENGTH} characters.`,
-  nameTooLong: `Use at most ${MAX_NAME_LENGTH} characters.`,
+  nameTooShort: `Use at least ${MIN_USERNAME_LENGTH} characters.`,
+  nameTooLong: `Use at most ${MAX_USERNAME_LENGTH} characters.`,
   nameNotAllowed: "That name isn’t allowed. Try another.",
   nameTaken: "That name is taken. Try another.",
   nameAlreadyPicked: "You’ve already picked a name.",
   guestFound:
     "You’re playing as a guest in another tab. Try again if you’re sure you want to leave those credits.",
+  sessionEnded: SESSION_ENDED_TEXT,
   checkFailed:
     "We couldn’t check that you’re not a robot. Turn off any ad blocker here and try again.",
   noAnswer: "No answer. Check your connection and try again.",

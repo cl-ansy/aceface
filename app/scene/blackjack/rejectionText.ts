@@ -1,3 +1,4 @@
+import { SESSION_ENDED_TEXT } from "@/session/request";
 import type { Rejection } from "@/state/blackjackAtoms";
 import type { SentMessage } from "@/state/yourEvents";
 
@@ -38,6 +39,8 @@ export function rejectionText({ reason, sent }: Rejection): string {
       return "Your credits are still at a table.";
     case "noAnswer":
       return "No answer. Try again.";
+    case "sessionEnded":
+      return SESSION_ENDED_TEXT;
     case "tooLate":
       return "Too late for that.";
   }

@@ -1733,9 +1733,10 @@ describe("a marker at a seat", () => {
 
     const { view } = await player.until("seatCredited");
     expect(view.seats[3]?.balanceCents).toBe(MARKER_CENTS);
-    expect(await response.json()).toEqual({
-      applied: true,
-      wallet: { ...AT_TABLE_WALLET, debtCents: MARKER_CENTS },
+    expect(await response.json()).toEqual({ applied: true });
+    expect(await wallet(guest)).toEqual({
+      ...AT_TABLE_WALLET,
+      debtCents: MARKER_CENTS,
     });
   });
 
@@ -1746,9 +1747,10 @@ describe("a marker at a seat", () => {
 
     const retry = await postMarker(guest, key);
 
-    expect(await retry.json()).toEqual({
-      applied: false,
-      wallet: { ...AT_TABLE_WALLET, debtCents: MARKER_CENTS },
+    expect(await retry.json()).toEqual({ applied: false });
+    expect(await wallet(guest)).toEqual({
+      ...AT_TABLE_WALLET,
+      debtCents: MARKER_CENTS,
     });
     expect((await stored()).state.seats[3]?.balanceCents).toBe(MARKER_CENTS);
   });

@@ -1,12 +1,12 @@
-import type { PlayerWallet } from "@aceface/engine";
 import { MARKER_CENTS } from "@aceface/engine/blackjack";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 
-import { STARTING_GRANT_CENTS } from "./money.ts";
+import { openWallet, readWallet, STARTING_GRANT_CENTS } from "./money.ts";
 import {
   cookiesFrom,
+  createGuest,
   ORIGIN,
   signInAsGuest,
   stubTurnstile,
@@ -22,7 +22,6 @@ type Me = {
     email: string | null;
     name: string;
   };
-  wallet: PlayerWallet;
 };
 
 const ROUTES = [
@@ -37,11 +36,12 @@ const ROUTES = [
 // Twice the limit and one more, since the minute it counts can turn partway through.
 const LOOP_REQUESTS = 201;
 
+let playerId: string;
 let cookie: string;
 
 beforeEach(async () => {
   stubTurnstile(true);
-  cookie = cookiesFrom(await signInAsGuest());
+  ({ id: playerId, cookie } = await createGuest());
 });
 
 afterEach(() => {
@@ -92,12 +92,30 @@ function post(
 }
 
 async function goBroke(): Promise<void> {
-  const { user, wallet } = await (await getMe()).json<Me>();
-  await changeBalance(user.id, -wallet.balanceCents);
+  const { user } = await (await getMe()).json<Me>();
+  const { balanceCents } = await openWallet(env.DB, user.id);
+  await changeBalance(user.id, -balanceCents);
+}
+
+/** Has the player owe one marker. */
+async function goIntoDebt(): Promise<void> {
+  await goBroke();
+  await post("/api/wallet/markers", { key: crypto.randomUUID() });
+}
+
+/** The SQL of every statement from now on, in the order it's prepared. */
+function recordStatements(): ReadonlyArray<string> {
+  const statements: Array<string> = [];
+  const prepare = env.DB.prepare.bind(env.DB);
+  vi.spyOn(env.DB, "prepare").mockImplementation((sql) => {
+    statements.push(sql);
+    return prepare(sql);
+  });
+  return statements;
 }
 
 describe("GET /api/me", () => {
-  test("gives a new guest their account and the starting grant", async () => {
+  test("gives a new guest their account", async () => {
     const response = await getMe();
 
     expect(await response.json()).toEqual({
@@ -108,12 +126,17 @@ describe("GET /api/me", () => {
         name: expect.stringMatching(/^Guest \d{4}$/),
         canPickName: false,
       },
-      wallet: {
-        balanceCents: STARTING_GRANT_CENTS,
-        debtCents: 0,
-        isBankruptToday: false,
-        tableId: null,
-      },
+    });
+  });
+
+  test("opens a new guest's wallet with the starting grant", async () => {
+    await getMe();
+
+    expect(await readWallet(env.DB, playerId)).toEqual({
+      balanceCents: STARTING_GRANT_CENTS,
+      debtCents: 0,
+      isBankruptToday: false,
+      tableId: null,
     });
   });
 
@@ -219,9 +242,11 @@ describe.each(["markers", "repayments", "bankruptcies"])(
         origin,
       });
 
-      const { wallet } = await (await getMe()).json<Me>();
       expect(response.status).toBe(403);
-      expect(wallet).toMatchObject({ balanceCents: 0, debtCents: 0 });
+      expect(await readWallet(env.DB, playerId)).toMatchObject({
+        balanceCents: 0,
+        debtCents: 0,
+      });
     });
   },
 );
@@ -230,18 +255,18 @@ describe("POST /api/wallet/markers", () => {
   test("lends once for a request and its retry", async () => {
     await goBroke();
     const key = crypto.randomUUID();
-    const wallet = {
-      balanceCents: MARKER_CENTS,
-      debtCents: MARKER_CENTS,
-      isBankruptToday: false,
-      tableId: null,
-    };
 
     const first = await post("/api/wallet/markers", { key });
     const retry = await post("/api/wallet/markers", { key });
 
-    expect(await first.json()).toEqual({ applied: true, wallet });
-    expect(await retry.json()).toEqual({ applied: false, wallet });
+    expect(await first.json()).toEqual({ applied: true });
+    expect(await retry.json()).toEqual({ applied: false });
+    expect(await readWallet(env.DB, playerId)).toEqual({
+      balanceCents: MARKER_CENTS,
+      debtCents: MARKER_CENTS,
+      isBankruptToday: false,
+      tableId: null,
+    });
   });
 
   test("is a conflict while the player has money", async () => {
@@ -264,22 +289,51 @@ describe("POST /api/wallet/markers", () => {
 
 describe("POST /api/wallet/repayments", () => {
   test("pays part of the debt", async () => {
-    await goBroke();
-    await post("/api/wallet/markers", { key: crypto.randomUUID() });
+    await goIntoDebt();
 
     const response = await post("/api/wallet/repayments", {
       key: crypto.randomUUID(),
       body: JSON.stringify({ amountCents: 40_000 }),
     });
 
-    expect(await response.json()).toEqual({
-      applied: true,
-      wallet: {
-        balanceCents: MARKER_CENTS - 40_000,
-        debtCents: MARKER_CENTS - 40_000,
-        isBankruptToday: false,
-        tableId: null,
-      },
+    expect(await response.json()).toEqual({ applied: true });
+    expect(await readWallet(env.DB, playerId)).toEqual({
+      balanceCents: MARKER_CENTS - 40_000,
+      debtCents: MARKER_CENTS - 40_000,
+      isBankruptToday: false,
+      tableId: null,
+    });
+  });
+
+  test("goes straight to the ledger", async () => {
+    await goIntoDebt();
+    const statements = recordStatements();
+
+    await post("/api/wallet/repayments", {
+      key: crypto.randomUUID(),
+      body: '{"amountCents":100}',
+    });
+
+    expect(statements[0]).toContain("INSERT INTO ledger");
+  });
+
+  test("by a player with no wallet is refused", async () => {
+    const response = await post("/api/wallet/repayments", {
+      key: crypto.randomUUID(),
+      body: '{"amountCents":100}',
+    });
+
+    expect(await response.json()).toEqual({ error: "moreThanDebt" });
+  });
+
+  test("by a player with no wallet opens one", async () => {
+    await post("/api/wallet/repayments", {
+      key: crypto.randomUUID(),
+      body: '{"amountCents":100}',
+    });
+
+    expect(await readWallet(env.DB, playerId)).toMatchObject({
+      balanceCents: STARTING_GRANT_CENTS,
     });
   });
 
@@ -306,6 +360,7 @@ describe("POST /api/wallet/repayments", () => {
     });
 
     expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: "bodyTooLarge" });
   });
 
   test("needs an idempotency key", async () => {
@@ -319,20 +374,40 @@ describe("POST /api/wallet/repayments", () => {
 
 describe("POST /api/wallet/bankruptcies", () => {
   test("clears the debt and gives the starting credits again", async () => {
-    await goBroke();
-    await post("/api/wallet/markers", { key: crypto.randomUUID() });
+    await goIntoDebt();
     await goBroke();
 
     const response = await post("/api/wallet/bankruptcies");
 
-    expect(await response.json()).toEqual({
-      applied: true,
-      wallet: {
-        balanceCents: STARTING_GRANT_CENTS,
-        debtCents: 0,
-        isBankruptToday: true,
-        tableId: null,
-      },
+    expect(await response.json()).toEqual({ applied: true });
+    expect(await readWallet(env.DB, playerId)).toEqual({
+      balanceCents: STARTING_GRANT_CENTS,
+      debtCents: 0,
+      isBankruptToday: true,
+      tableId: null,
+    });
+  });
+
+  test("goes straight to the ledger", async () => {
+    await goBroke();
+    const statements = recordStatements();
+
+    await post("/api/wallet/bankruptcies");
+
+    expect(statements[0]).toContain("INSERT INTO ledger");
+  });
+
+  test("by a player with no wallet is refused", async () => {
+    const response = await post("/api/wallet/bankruptcies");
+
+    expect(await response.json()).toEqual({ error: "noDebt" });
+  });
+
+  test("by a player with no wallet opens one", async () => {
+    await post("/api/wallet/bankruptcies");
+
+    expect(await readWallet(env.DB, playerId)).toMatchObject({
+      balanceCents: STARTING_GRANT_CENTS,
     });
   });
 

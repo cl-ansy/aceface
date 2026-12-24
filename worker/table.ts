@@ -1,5 +1,6 @@
 import { exports } from "cloudflare:workers";
 
+import { tableSocketPath } from "../apiContract.ts";
 import { createAuth } from "./auth.ts";
 import {
   FORBIDDEN,
@@ -12,7 +13,7 @@ import { visitTable } from "./tableCodes.ts";
 import { USER_ID_HEADER } from "./tableObject.ts";
 import { MAIN_TABLE, tableName } from "./tables.ts";
 
-const TABLE_SOCKET = new URLPattern({ pathname: "/table/:name/socket" });
+const TABLE_SOCKET = new URLPattern({ pathname: tableSocketPath(":name") });
 
 export async function handleTable(
   request: Request,

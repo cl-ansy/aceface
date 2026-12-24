@@ -2,23 +2,23 @@ import { betterAuth } from "better-auth";
 import { anonymous, captcha, username } from "better-auth/plugins";
 
 import {
+  AUTH_BASE_PATH,
+  AUTH_PATHS,
+  MAX_USERNAME_LENGTH,
+  MIN_USERNAME_LENGTH,
+} from "../apiContract.ts";
+import {
   ACCOUNT_PATHS,
   passwordAccounts,
-  SIGN_IN_PATH,
   TURNSTILE_ACCOUNT_PATHS,
 } from "./accounts.ts";
 import { IP_ADDRESS_OPTIONS } from "./clientIp.ts";
 import {
   isUsernameAllowed,
-  MAX_USERNAME_LENGTH,
-  MIN_USERNAME_LENGTH,
   normalizeUsername,
   randomGuestName,
 } from "./playerNames.ts";
 import { tellTables } from "./tellTables.ts";
-
-const BASE_PATH = "/api/auth";
-const GUEST_SIGN_IN_PATH = "/sign-in/anonymous";
 
 const SESSION_CACHE_SECONDS = 5 * 60;
 // A guest's cookie is the only key to their wallet. Browsers stop at 400 days.
@@ -26,7 +26,9 @@ const SESSION_SECONDS = 365 * 24 * 60 * 60;
 
 /** Where a new session replaces the one in the request. */
 export const SIGN_IN_ROUTES: ReadonlySet<string> = new Set(
-  [GUEST_SIGN_IN_PATH, SIGN_IN_PATH].map((path) => `POST ${BASE_PATH}${path}`),
+  [AUTH_PATHS.guestSignIn, AUTH_PATHS.signIn].map(
+    (path) => `POST ${AUTH_BASE_PATH}${path}`,
+  ),
 );
 
 /**
@@ -35,8 +37,8 @@ export const SIGN_IN_ROUTES: ReadonlySet<string> = new Set(
  * the guest's wallet behind.
  */
 export const AUTH_ROUTES: ReadonlySet<string> = new Set(
-  [GUEST_SIGN_IN_PATH, "/sign-out", ...ACCOUNT_PATHS].map(
-    (path) => `POST ${BASE_PATH}${path}`,
+  [AUTH_PATHS.guestSignIn, AUTH_PATHS.signOut, ...ACCOUNT_PATHS].map(
+    (path) => `POST ${AUTH_BASE_PATH}${path}`,
   ),
 );
 
@@ -51,7 +53,7 @@ export function createAuth(env: Env, origin: string) {
   }
   return betterAuth({
     baseURL: origin,
-    basePath: BASE_PATH,
+    basePath: AUTH_BASE_PATH,
     secret: env.BETTER_AUTH_SECRET,
     database: env.DB,
     session: {
@@ -87,7 +89,7 @@ export function createAuth(env: Env, origin: string) {
       captcha({
         provider: "cloudflare-turnstile",
         secretKey: env.TURNSTILE_SECRET_KEY,
-        endpoints: [GUEST_SIGN_IN_PATH, ...TURNSTILE_ACCOUNT_PATHS],
+        endpoints: [AUTH_PATHS.guestSignIn, ...TURNSTILE_ACCOUNT_PATHS],
       }),
       passwordAccounts(env, origin),
       // After ours, whose check on who's asking has to run before this one's on the name.

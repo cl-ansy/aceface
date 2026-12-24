@@ -1,11 +1,8 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import {
-  MAX_USERNAME_LENGTH,
-  MIN_USERNAME_LENGTH,
-  readNames,
-} from "./playerNames.ts";
+import { MAX_USERNAME_LENGTH, MIN_USERNAME_LENGTH } from "../apiContract.ts";
+import { readNames } from "./playerNames.ts";
 import {
   createGuest,
   ORIGIN,

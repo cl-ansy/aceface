@@ -1,8 +1,10 @@
-import { z } from "zod";
+import { SessionEndedError } from "@/connection/TableConnection";
+import { refusalIn, request } from "@/session/request";
 
-import { request } from "@/session/request";
+import { API_PATHS, IDEMPOTENCY_KEY_HEADER } from "../../apiContract.ts";
+import type { RepaymentRequest, RouteError } from "../../apiContract.ts";
 
-const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
+const UNAUTHORIZED = 401;
 /**
  * The answers that say the wallet hasn't changed: the request was no good, or
  * the ledger has no entry for it. Any other failure can follow a try that did
@@ -14,24 +16,28 @@ export const RETRY_WAITS_MS: ReadonlyArray<number> = [1000, 3000];
 
 /*
  * Each says whether the wallet has the change, and rejects when that isn't
- * known. The table sends the wallet itself, to every tab the player has open.
+ * known, at once and with a SessionEndedError when the session has ended. The table sends the wallet itself, to every tab the player has open.
  */
 
 export function requestMarker(): Promise<boolean> {
-  return post("/api/wallet/markers", crypto.randomUUID());
+  return post(API_PATHS.markers, crypto.randomUUID());
 }
 
 export function requestRepayment(
   amountCents: number,
   key: string,
 ): Promise<boolean> {
-  return post("/api/wallet/repayments", key, JSON.stringify({ amountCents }));
+  return post(
+    API_PATHS.repayments,
+    key,
+    JSON.stringify({ amountCents } satisfies RepaymentRequest),
+  );
 }
 
 /** Has no key of its own: the server allows one a day. */
 export async function requestBankruptcy(): Promise<boolean> {
   const { isDone, reason, isRetry } = await answerTo(
-    "/api/wallet/bankruptcies",
+    API_PATHS.bankruptcies,
     null,
   );
   if (isDone || !isRetry) {
@@ -56,7 +62,7 @@ async function post(
 type Answer = {
   readonly isDone: boolean;
   /** Why the wallet refused. */
-  readonly reason: string | null;
+  readonly reason: RouteError | null;
   /** Whether an earlier try got no answer, so it may have gone through. */
   readonly isRetry: boolean;
 };
@@ -82,19 +88,12 @@ async function answerTo(
     if (response?.ok === true) {
       return { isDone: true, reason: null, isRetry };
     }
+    if (response?.status === UNAUTHORIZED) {
+      throw new SessionEndedError(`No session for ${path}`);
+    }
     if (response !== null && REFUSALS.has(response.status)) {
-      return { isDone: false, reason: await reasonIn(response), isRetry };
+      return { isDone: false, reason: await refusalIn(response), isRetry };
     }
   }
   throw new Error(`No answer from ${path}`);
-}
-
-const refusalSchema = z.object({ error: z.string() });
-
-async function reasonIn(response: Response): Promise<string | null> {
-  try {
-    return refusalSchema.parse(await response.json()).error;
-  } catch {
-    return null;
-  }
 }

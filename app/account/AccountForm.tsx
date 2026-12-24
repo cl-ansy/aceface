@@ -3,11 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
-import {
-  accountFieldsSchema,
-  FAILURE_TEXT,
-  MIN_PASSWORD_LENGTH,
-} from "@/account/accountText";
+import { accountFieldsSchema, FAILURE_TEXT } from "@/account/accountText";
 import type { AccountField } from "@/account/accountText";
 import { Button } from "@/components/ui/Button";
 import {
@@ -23,6 +19,8 @@ import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { cn } from "@/lib/utils";
 import type { AccountFailure } from "@/session/accountRequests";
+
+import { MIN_PASSWORD_LENGTH } from "../../apiContract.ts";
 
 const FIELDS: ReadonlyArray<AccountField> = [
   "email",

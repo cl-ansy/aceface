@@ -1,11 +1,8 @@
 import { cuss } from "cuss";
 import { describe, expect, test } from "vitest";
 
-import {
-  isTableNameAllowed,
-  MAX_TABLE_NAME_LENGTH,
-  tidyTableName,
-} from "./tableNames.ts";
+import { MAX_TABLE_NAME_LENGTH } from "../apiContract.ts";
+import { isTableNameAllowed, tidyTableName } from "./tableNames.ts";
 
 describe("a tidied name", () => {
   test("has no spaces around it", () => {

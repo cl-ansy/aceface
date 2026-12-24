@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { MAX_TABLE_NAME_LENGTH } from "../apiContract.ts";
 import {
   createTable,
   hasTable,
@@ -8,7 +9,6 @@ import {
   MAX_TABLES_PER_PLAYER_DAY,
   visitTable,
 } from "./tableCodes.ts";
-import { MAX_TABLE_NAME_LENGTH } from "./tableNames.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "./testing/guest.ts";
 import type { Guest } from "./testing/guest.ts";
 
@@ -38,14 +38,18 @@ function newIp(): string {
 
 function create({
   creatorId = guest.id,
+  key = crypto.randomUUID(),
   ip = newIp(),
+  name = null,
   afterMs = 0,
 }: {
   creatorId?: string;
+  key?: string;
   ip?: string;
+  name?: string | null;
   afterMs?: number;
 } = {}): Promise<string | null> {
-  return createTable(db, creatorId, ip, null, new Date(START + afterMs));
+  return createTable(db, creatorId, key, ip, name, new Date(START + afterMs));
 }
 
 async function createOne(afterMs = 0): Promise<string> {
@@ -78,16 +82,23 @@ const UNNAMED_BODY = '{"name":null}';
 
 function postTable({
   origin = ORIGIN,
+  key = crypto.randomUUID(),
   ip = newIp(),
   body = UNNAMED_BODY,
 }: {
   origin?: string;
+  key?: string | null;
   ip?: string;
   body?: string | null;
 } = {}): Promise<Response> {
   return exports.default.fetch(`${ORIGIN}/api/tables`, {
     method: "POST",
-    headers: { origin, cookie: guest.cookie, "cf-connecting-ip": ip },
+    headers: {
+      origin,
+      cookie: guest.cookie,
+      "cf-connecting-ip": ip,
+      ...(key === null ? null : { "idempotency-key": key }),
+    },
     body,
   });
 }
@@ -184,12 +195,35 @@ describe("POST /api/tables", () => {
     expect(await response.json()).toEqual({ error: "invalidTable" });
   });
 
+  test.each([null, "not a uuid"])(
+    "needs an idempotency key, not %s",
+    async (key) => {
+      const response = await postTable({ key });
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        error: "idempotencyKeyRequired",
+      });
+    },
+  );
+
+  test("answers a repeat with the first table's code", async () => {
+    const key = crypto.randomUUID();
+    const first = await postTable({ key });
+
+    const repeat = await postTable({ key });
+
+    expect(repeat.status).toBe(201);
+    expect(await repeat.json()).toEqual(await first.json());
+  });
+
   test("refuses a body too large to be a table", async () => {
     const response = await postTable({
       body: `${UNNAMED_BODY}${" ".repeat(1024)}`,
     });
 
     expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: "bodyTooLarge" });
   });
 });
 
@@ -260,6 +294,77 @@ describe("an IP", () => {
 
     expect(made(codes)).toBe(MAX_TABLES_PER_IP_DAY);
   });
+});
+
+describe("a repeat", () => {
+  test("gets the first table", async () => {
+    const key = crypto.randomUUID();
+    const code = await create({ key });
+
+    expect(await create({ key })).toBe(code);
+    expect(await storedNames()).toHaveLength(1);
+  });
+
+  test("at the daily limit gets its table", async () => {
+    const key = crypto.randomUUID();
+    const code = await create({ key });
+    for (let count = 1; count < MAX_TABLES_PER_PLAYER_DAY; count += 1) {
+      await createOne();
+    }
+
+    expect(await create({ key })).toBe(code);
+  });
+
+  test("that arrives with the first makes no other table", async () => {
+    const key = crypto.randomUUID();
+
+    const codes = await Promise.all([create({ key }), create({ key })]);
+
+    expect(new Set(codes).size).toBe(1);
+    expect(await storedNames()).toHaveLength(1);
+  });
+
+  test("that draws a taken code gets its table", async () => {
+    vi.spyOn(crypto, "getRandomValues").mockImplementation((array) => {
+      if (ArrayBuffer.isView(array)) {
+        new DataView(array.buffer).setUint32(0, 0, true);
+      }
+      return array;
+    });
+    const key = crypto.randomUUID();
+    await create({ key });
+
+    expect(await create({ key })).toBe("222222");
+  });
+
+  test("with another name gets the first table as it was", async () => {
+    const key = crypto.randomUUID();
+    const code = await create({ key, name: "Night Owls" });
+
+    expect(await create({ key, name: "Early Birds" })).toBe(code);
+    expect(await storedNames()).toEqual(["Night Owls"]);
+  });
+
+  test("after the cleanup makes a new table", async () => {
+    const key = crypto.randomUUID();
+    const code = await create({ key });
+
+    const repeated = await create({ key, afterMs: DAY_MS });
+
+    expect(repeated).not.toBe(code);
+    expect(await hasTable(db, repeated ?? "")).toBe(true);
+  });
+});
+
+test("another player's same key makes their own table", async () => {
+  const key = crypto.randomUUID();
+  const code = await create({ key });
+  const other = await createGuest();
+
+  const theirs = await create({ creatorId: other.id, key });
+
+  expect(theirs).not.toBe(code);
+  expect(await hasTable(db, theirs ?? "")).toBe(true);
 });
 
 test("a code that's taken is picked again", async () => {

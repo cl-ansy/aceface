@@ -1,8 +1,18 @@
 import { exports } from "cloudflare:workers";
 import { z } from "zod";
 
-import { readBody } from "./body.ts";
+import { API_PATHS, IDEMPOTENCY_KEY_HEADER } from "../apiContract.ts";
+import type {
+  LobbyTables,
+  MeAnswer,
+  NewTableRequest,
+  RepaymentRequest,
+  TableAnswer,
+} from "../apiContract.ts";
+import { readJson } from "./body.ts";
 import { ipFrom } from "./clientIp.ts";
+import { errorResponse } from "./errorResponse.ts";
+import type { SeatMarkerResult } from "./hostedTable.ts";
 import { readLobby } from "./lobby.ts";
 import {
   declareBankruptcy,
@@ -16,7 +26,6 @@ import {
   CONFLICT,
   CREATED,
   NOT_FOUND,
-  PAYLOAD_TOO_LARGE,
   TOO_MANY_REQUESTS,
 } from "./status.ts";
 import { createTable, hasTable, parseCode } from "./tableCodes.ts";
@@ -40,23 +49,25 @@ type PlayerRoute = (
   player: Player,
 ) => Promise<Response>;
 
-const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
 const MAX_BODY_BYTES = 1024;
 const idempotencyKeySchema = z.uuid();
-const repaymentSchema = z.object({ amountCents: z.int().positive() });
+const repaymentSchema = z.object({
+  amountCents: z.int().positive(),
+}) satisfies z.ZodType<RepaymentRequest>;
 // Strict, so a page that asks for anything else, such as a private table, isn't given a public one.
-const newTableSchema = z.strictObject({ name: z.string().nullable() });
-type NewTable = z.infer<typeof newTableSchema>;
+const newTableSchema = z.strictObject({
+  name: z.string().nullable(),
+}) satisfies z.ZodType<NewTableRequest>;
 
 /** What a signed-in player can ask for, by method and path. */
 export const PLAYER_ROUTES: ReadonlyMap<string, PlayerRoute> = new Map([
-  ["GET /api/me", getMe],
-  ["POST /api/wallet/markers", postMarker],
-  ["POST /api/wallet/repayments", postRepayment],
-  ["POST /api/wallet/bankruptcies", postBankruptcy],
-  ["GET /api/tables", getTable],
-  ["POST /api/tables", postTable],
-  ["GET /api/lobby", getLobby],
+  [`GET ${API_PATHS.me}`, getMe],
+  [`POST ${API_PATHS.markers}`, postMarker],
+  [`POST ${API_PATHS.repayments}`, postRepayment],
+  [`POST ${API_PATHS.bankruptcies}`, postBankruptcy],
+  [`GET ${API_PATHS.tables}`, getTable],
+  [`POST ${API_PATHS.tables}`, postTable],
+  [`GET ${API_PATHS.lobby}`, getLobby],
 ]);
 
 async function getMe(
@@ -64,8 +75,8 @@ async function getMe(
   db: D1Database,
   player: Player,
 ): Promise<Response> {
-  const wallet = await openWallet(db, player.id);
-  return Response.json({ user: player, wallet });
+  await openWallet(db, player.id);
+  return Response.json({ user: player } satisfies MeAnswer);
 }
 
 async function postMarker(
@@ -73,33 +84,29 @@ async function postMarker(
   db: D1Database,
   player: Player,
 ): Promise<Response> {
-  const key = idempotencyKeySchema.safeParse(
-    request.headers.get(IDEMPOTENCY_KEY_HEADER),
-  );
-  if (!key.success) {
+  const key = idempotencyKey(request);
+  if (key === null) {
     return errorResponse("idempotencyKeyRequired", BAD_REQUEST);
   }
-  const lent = await takeMarker(db, player.id, key.data);
+  const lent = await takeMarker(db, player.id, key);
   return moneyResponse(
     db,
     player,
     !lent.ok && lent.reason === "atTable"
-      ? await takeMarkerAtTable(db, lent.sitting, key.data)
+      ? await takeMarkerAtTable(lent.sitting, key)
       : lent,
   );
 }
 
 /** A seated player's money is at their table, so it's the table that knows if they're broke. */
 async function takeMarkerAtTable(
-  db: D1Database,
   sitting: LedgerSitting,
   key: string,
-): Promise<MoneyResult> {
-  const table = exports.TableObject.getByName(sitting.tableId);
-  const lent = await table.takeMarker(sitting, key);
-  return lent.ok
-    ? { ...lent, wallet: await openWallet(db, sitting.userId) }
-    : { ...lent };
+): Promise<SeatMarkerResult> {
+  return exports.TableObject.getByName(sitting.tableId).takeMarker(
+    sitting,
+    key,
+  );
 }
 
 async function postRepayment(
@@ -107,25 +114,23 @@ async function postRepayment(
   db: D1Database,
   player: Player,
 ): Promise<Response> {
-  const key = idempotencyKeySchema.safeParse(
-    request.headers.get(IDEMPOTENCY_KEY_HEADER),
-  );
-  if (!key.success) {
+  const key = idempotencyKey(request);
+  if (key === null) {
     return errorResponse("idempotencyKeyRequired", BAD_REQUEST);
   }
-  const body = await readBody(request, MAX_BODY_BYTES);
-  if (body === null) {
-    return errorResponse("bodyTooLarge", PAYLOAD_TOO_LARGE);
+  const repayment = await readJson(
+    request,
+    MAX_BODY_BYTES,
+    repaymentSchema,
+    "invalidAmount",
+  );
+  if (!repayment.ok) {
+    return repayment.refusal;
   }
-  const amountCents = parseRepayment(body);
-  if (amountCents === null) {
-    return errorResponse("invalidAmount", BAD_REQUEST);
-  }
-  await openWallet(db, player.id);
   return moneyResponse(
     db,
     player,
-    await repayDebt(db, player.id, key.data, amountCents),
+    await repayDebt(db, player.id, key, repayment.body.amountCents),
   );
 }
 
@@ -134,7 +139,6 @@ async function postBankruptcy(
   db: D1Database,
   player: Player,
 ): Promise<Response> {
-  await openWallet(db, player.id);
   return moneyResponse(
     db,
     player,
@@ -145,7 +149,7 @@ async function postBankruptcy(
 async function getTable(request: Request, db: D1Database): Promise<Response> {
   const code = parseCode(new URL(request.url).searchParams.get("code") ?? "");
   return code !== null && (await hasTable(db, code))
-    ? Response.json({ code })
+    ? Response.json({ code } satisfies TableAnswer)
     : errorResponse("tableNotFound", NOT_FOUND);
 }
 
@@ -154,64 +158,59 @@ async function postTable(
   db: D1Database,
   player: Player,
 ): Promise<Response> {
-  const body = await readBody(request, MAX_BODY_BYTES);
-  if (body === null) {
-    return errorResponse("bodyTooLarge", PAYLOAD_TOO_LARGE);
+  const key = idempotencyKey(request);
+  if (key === null) {
+    return errorResponse("idempotencyKeyRequired", BAD_REQUEST);
   }
-  const newTable = parseNewTable(body);
-  if (newTable === null) {
-    return errorResponse("invalidTable", BAD_REQUEST);
+  const newTable = await readJson(
+    request,
+    MAX_BODY_BYTES,
+    newTableSchema,
+    "invalidTable",
+  );
+  if (!newTable.ok) {
+    return newTable.refusal;
   }
-  const name = tidyTableName(newTable.name ?? "");
+  const name = tidyTableName(newTable.body.name ?? "");
   if (!isTableNameAllowed(name)) {
     return errorResponse("nameNotAllowed", BAD_REQUEST);
   }
   const code = await createTable(
     db,
     player.id,
+    key,
     ipFrom(request.headers),
     name === "" ? null : name,
     new Date(),
   );
   return code === null
     ? errorResponse("tooManyTables", TOO_MANY_REQUESTS)
-    : Response.json({ code }, { status: CREATED });
+    : Response.json({ code } satisfies TableAnswer, { status: CREATED });
 }
 
 async function getLobby(_request: Request, db: D1Database): Promise<Response> {
-  return Response.json({ tables: await readLobby(db) });
+  return Response.json({
+    tables: await readLobby(db),
+  } satisfies LobbyTables);
 }
 
-function parseNewTable(text: string): NewTable | null {
-  try {
-    return newTableSchema.parse(JSON.parse(text));
-  } catch {
-    return null;
-  }
-}
-
-function parseRepayment(text: string): number | null {
-  try {
-    return repaymentSchema.parse(JSON.parse(text)).amountCents;
-  } catch {
-    return null;
-  }
+function idempotencyKey(request: Request): string | null {
+  const key = idempotencyKeySchema.safeParse(
+    request.headers.get(IDEMPOTENCY_KEY_HEADER),
+  );
+  return key.success ? key.data : null;
 }
 
 /** Answers as soon as D1 has: a slow table mustn't make a movement that's done look like one that failed. */
 function moneyResponse(
   db: D1Database,
   player: Player,
-  result: MoneyResult,
+  result: MoneyResult | SeatMarkerResult,
 ): Response {
   // A player's pages, other tabs included, hear about their wallet only from a
   // table. After a refusal too, since the page asked because it had it wrong.
   tellTables(db, player.id, (table) => table.reportWallet(player.id));
   return result.ok
-    ? Response.json({ applied: result.applied, wallet: result.wallet })
+    ? Response.json({ applied: result.applied })
     : errorResponse(result.reason, CONFLICT);
-}
-
-function errorResponse(error: string, status: number): Response {
-  return Response.json({ error }, { status });
 }

@@ -1,10 +1,12 @@
 import { request } from "@/session/request";
 
-export type FailureKind = "noWebGL" | "crashed";
+import { API_PATHS, MAX_FAILURE_TEXT_LENGTH } from "../../apiContract.ts";
+import type { CanvasFailure } from "../../apiContract.ts";
+
+export type FailureKind = CanvasFailure["kind"];
 
 // three has no error class for this, only the message.
 const NO_WEBGL_MESSAGE = "Error creating WebGL context";
-const MAX_TEXT_LENGTH = 2000;
 
 export function failureKind(error: unknown): FailureKind {
   return error instanceof Error && error.message.includes(NO_WEBGL_MESSAGE)
@@ -36,13 +38,13 @@ export async function reportFailure(
 ): Promise<void> {
   const { message, stack } =
     error instanceof Error ? error : { message: String(error), stack: null };
-  await request("/api/canvas-failures", {
+  await request(API_PATHS.canvasFailures, {
     method: "POST",
     body: JSON.stringify({
       kind,
-      message: message.slice(0, MAX_TEXT_LENGTH),
-      stack: stack?.slice(0, MAX_TEXT_LENGTH) ?? null,
-      reason: reason?.slice(0, MAX_TEXT_LENGTH) ?? null,
-    }),
+      message: message.slice(0, MAX_FAILURE_TEXT_LENGTH),
+      stack: stack?.slice(0, MAX_FAILURE_TEXT_LENGTH) ?? null,
+      reason: reason?.slice(0, MAX_FAILURE_TEXT_LENGTH) ?? null,
+    } satisfies CanvasFailure),
   });
 }

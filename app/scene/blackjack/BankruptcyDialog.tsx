@@ -11,6 +11,7 @@ import {
 import { STARTING_BALANCE_CENTS } from "@/connection/LocalTable";
 import { formatCredits } from "@/lib/currency";
 import { focusBar } from "@/scene/blackjack/barFocus";
+import { SESSION_ENDED_TEXT } from "@/session/request";
 import {
   bankruptcyQuestionAtom,
   bankruptcyStatusAtom,
@@ -29,6 +30,8 @@ export function bankruptcyOutcomeText(
   switch (status) {
     case "unanswered":
       return "No answer yet. Try again.";
+    case "sessionEnded":
+      return SESSION_ENDED_TEXT;
     case "refused":
       return "That didn’t go through. Check your balance and try again.";
     case "sent":

@@ -13,6 +13,7 @@ import type {
 } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
+import { SessionEndedError } from "@/connection/TableConnection";
 import type {
   StatusListener,
   TableConnection,
@@ -57,6 +58,7 @@ import {
   LINK_NOTICE_DELAY_MS,
   reconnectAtom,
   payDebtAtom,
+  REJECTION_MS,
   rejectionAtom,
   repayableCentsAtom,
   repaymentAtom,
@@ -947,6 +949,30 @@ describe("a repayment with no answer", () => {
   });
 });
 
+describe("a repayment after the session has ended", () => {
+  it("says the session has ended", async () => {
+    const { store, answer } = inDebt();
+    store.set(payDebtAtom, BET_CENTS);
+
+    answer.reject(new SessionEndedError());
+    await settled();
+
+    expect(store.get(repaymentAtom)?.status).toBe("sessionEnded");
+  });
+
+  it("is tried again with the same amount and key", async () => {
+    const table = inDebt();
+    table.store.set(payDebtAtom, BET_CENTS);
+    table.answer.reject(new SessionEndedError());
+    await settled();
+
+    table.store.set(payDebtAtom, 2 * BET_CENTS);
+
+    const [first, second] = sentRepayments(table);
+    expect(second).toEqual(first);
+  });
+});
+
 /** You're broke with no seat, being asked about bankruptcy. */
 function askedAboutBankruptcy() {
   const table = inDebt({ balanceCents: 0 });
@@ -1012,6 +1038,30 @@ describe("declareBankruptcyAtom", () => {
     report(0, { isBankruptToday: true });
 
     expect(store.get(canSendAtom)).toBe(true);
+  });
+});
+
+describe("a bankruptcy after the session has ended", () => {
+  it("says the session has ended", async () => {
+    const { store, answer } = askedAboutBankruptcy();
+    store.set(declareBankruptcyAtom);
+
+    answer.reject(new SessionEndedError());
+    await settled();
+
+    expect(store.get(bankruptcyStatusAtom)).toBe("sessionEnded");
+  });
+
+  it("is forgotten once you can't declare it", async () => {
+    const { store, answer, report } = askedAboutBankruptcy();
+    store.set(declareBankruptcyAtom);
+    answer.reject(new SessionEndedError());
+    await settled();
+
+    report(BALANCE_CENTS, { debtCents: DEBT_CENTS });
+    await settled();
+
+    expect(store.get(bankruptcyStatusAtom)).toBeNull();
   });
 });
 
@@ -2051,6 +2101,35 @@ describe.each([
     expect(store.get(canTakeMarkerAtom)).toBe(true);
   });
 
+  it("says the session has ended", async () => {
+    const { store } = asked(Promise.reject(new SessionEndedError()));
+
+    await flushMicrotasks();
+
+    expect(store.get(rejectionAtom)?.reason).toBe("sessionEnded");
+  });
+
+  it("goes on saying so until you act", async () => {
+    const { store, wait } = asked(Promise.reject(new SessionEndedError()));
+    await flushMicrotasks();
+
+    wait(REJECTION_MS);
+
+    expect(store.get(rejectionAtom)?.reason).toBe("sessionEnded");
+  });
+
+  it("stops saying so once it's asked for again", async () => {
+    const { store, connection } = asked(
+      Promise.reject(new SessionEndedError()),
+    );
+    await flushMicrotasks();
+    vi.mocked(connection.takeMarker).mockReturnValue(NO_ANSWER);
+
+    store.set(takeMarkerAtom);
+
+    expect(store.get(rejectionAtom)).toBeNull();
+  });
+
   it("can be asked for again when nothing comes", () => {
     const { store, wait } = asked(NO_ANSWER);
 
@@ -2058,6 +2137,27 @@ describe.each([
 
     expect(store.get(canTakeMarkerAtom)).toBe(true);
   });
+});
+
+it("the session's end outlasts the time an earlier refusal had left", async () => {
+  const table = askedWithNoSeat(Promise.reject(new SessionEndedError()));
+  table.refuse("tableBusy");
+  await flushMicrotasks();
+
+  table.wait(REJECTION_MS);
+
+  expect(table.store.get(rejectionAtom)?.reason).toBe("sessionEnded");
+});
+
+it("says nothing of the session's end once the wait for an answer is over", async () => {
+  const answer = Promise.withResolvers<boolean>();
+  const { store, wait } = askedWithNoSeat(answer.promise);
+  wait(ANSWER_TIMEOUT_MS);
+
+  answer.reject(new SessionEndedError());
+  await flushMicrotasks();
+
+  expect(store.get(rejectionAtom)).toBeNull();
 });
 
 describe("a marker's credits", () => {

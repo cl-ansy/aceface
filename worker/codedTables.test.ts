@@ -79,6 +79,7 @@ async function newTable(): Promise<string> {
     db,
     owner.id,
     crypto.randomUUID(),
+    crypto.randomUUID(),
     null,
     new Date(),
   );

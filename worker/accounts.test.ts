@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ACCOUNT_PATHS, TURNSTILE_ACCOUNT_PATHS } from "./accounts.ts";
 import { AUTH_ROUTES, createAuth } from "./auth.ts";
 import { MAX_PER_INBOX_HOUR, MAX_PER_IP_DAY } from "./emailLimits.ts";
+import { readWallet } from "./money.ts";
 import {
   MAX_GUESSES_PER_EMAIL,
   MAX_GUESSES_PER_EMAIL_AND_IP,
@@ -28,7 +29,7 @@ type Me = {
     email: string | null;
     name: string;
   };
-  wallet: PlayerWallet;
+  wallet: PlayerWallet | null;
 };
 type Email = { to: string; subject: string; text: string };
 type Player = Me & { cookie: string };
@@ -109,8 +110,8 @@ function getMe(cookie: string): Promise<Response> {
 }
 
 async function me(cookie: string): Promise<Me> {
-  const response = await getMe(cookie);
-  return response.json<Me>();
+  const { user } = await (await getMe(cookie)).json<Pick<Me, "user">>();
+  return { user, wallet: await readWallet(env.DB, user.id) };
 }
 
 /** A guest whose wallet has moved, so a reset or a merge would show. */
@@ -924,10 +925,16 @@ describe("changing a password", () => {
 
 test("a new password closes the player's sockets at every table they've been to", async () => {
   const { user, cookie } = await newAccount("tables@example.com");
-  const codes = [
-    await createTable(env.DB, user.id, "192.0.2.1", null, new Date()),
-    await createTable(env.DB, user.id, "192.0.2.1", null, new Date()),
-  ];
+  const newTable = () =>
+    createTable(
+      env.DB,
+      user.id,
+      crypto.randomUUID(),
+      "192.0.2.1",
+      null,
+      new Date(),
+    );
+  const codes = [await newTable(), await newTable()];
   const sockets = await Promise.all(
     codes.map((code) => openSocket(cookie, code ?? "")),
   );
