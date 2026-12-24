@@ -23,7 +23,7 @@ const REQUEST_RESET_PATH = "/request-password-reset";
 const SET_PASSWORD_PATH = "/set-password";
 const CHANGE_PASSWORD_PATH = "/change-password";
 /** Better Auth's own route, which would change more than a username. */
-const UPDATE_USER_PATH = "/update-user";
+export const UPDATE_USER_PATH = "/update-user";
 
 /** The paths that send an email, and the one where a stranger can guess at a password. */
 export const TURNSTILE_ACCOUNT_PATHS = [

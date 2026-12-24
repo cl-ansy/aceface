@@ -107,6 +107,21 @@ describe("a username", () => {
     expect(await refusal(response)).toEqual({ status: 400, code });
   });
 
+  test("can change 5 times a minute from one address", async () => {
+    const answers = [];
+    for (const letter of "abcdef") {
+      const username = `flicker ${letter}`;
+      const response = await updateUser(player, { username }, "192.0.2.1");
+      answers.push(await refusal(response));
+    }
+
+    // Its 429 has no code, which the app reads as too many tries.
+    expect(answers).toEqual([
+      ...Array.from({ length: 5 }, () => ({ status: 200, code: undefined })),
+      { status: 429, code: undefined },
+    ]);
+  });
+
   test("isn't for guests", async () => {
     const response = await updateUser(await createGuest(), {
       username: "sneaky",
