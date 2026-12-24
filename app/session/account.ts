@@ -12,12 +12,15 @@ export type Account = {
   readonly id: string;
   /** Null for a guest. */
   readonly email: string | null;
+  /** What others at a table see. */
+  readonly name: string;
 };
 
 const meSchema = z.object({
   user: z.object({
     id: z.string(),
     email: z.string().nullable(),
+    name: z.string(),
   }),
 });
 

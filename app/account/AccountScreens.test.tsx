@@ -19,8 +19,8 @@ import { tableViewAtom, walletAtom } from "@/state/blackjackAtoms";
 
 const SEAT = 3;
 const EMAIL = "ada@example.com";
-const GUEST = { id: "guest-1", email: null };
-const SAVED = { id: "player-1", email: EMAIL };
+const GUEST = { id: "guest-1", email: null, name: "Guest 4821" };
+const SAVED = { id: "player-1", email: EMAIL, name: "ada lovelace" };
 const SIGN_OUT_BUTTON = /<button[^>]*>Sign out<\/button>/;
 const RESET_LINK: AccountLink = {
   purpose: "reset",
@@ -118,6 +118,10 @@ describe("a guest's account", () => {
     );
   });
 
+  it("can't change the name", () => {
+    expect(opened({ account: GUEST })).not.toContain("Change name");
+  });
+
   it("never offers to sign out", () => {
     expect(opened({ account: GUEST })).not.toContain("Sign out");
   });
@@ -147,6 +151,14 @@ describe("a signed-out player", () => {
 describe("a saved account", () => {
   it("says which email", () => {
     expect(opened({ account: SAVED })).toContain(EMAIL);
+  });
+
+  it("shows the player's name", () => {
+    expect(opened({ account: SAVED })).toContain(SAVED.name);
+  });
+
+  it("can change the name", () => {
+    expect(opened({ account: SAVED })).toContain("Change name");
   });
 
   it("can sign out", () => {

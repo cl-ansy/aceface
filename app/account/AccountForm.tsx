@@ -28,6 +28,7 @@ const FIELDS: ReadonlyArray<AccountField> = [
   "email",
   "currentPassword",
   "newPassword",
+  "name",
 ];
 
 /** What browsers and password managers go by. */
@@ -35,6 +36,7 @@ const AUTOCOMPLETE = {
   email: "username",
   currentPassword: "current-password",
   newPassword: "new-password",
+  name: "off",
 } as const satisfies Record<AccountField, string>;
 
 /** The field a failure is about. The rest show under the last one. */
@@ -51,6 +53,19 @@ function EmailInput(props: ComponentProps<typeof Input>) {
   return (
     <FormControl>
       <Input type="email" inputMode="email" className={FIELD_TEXT} {...props} />
+    </FormControl>
+  );
+}
+
+function NameInput(props: ComponentProps<typeof Input>) {
+  return (
+    <FormControl>
+      <Input
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        {...props}
+      />
     </FormControl>
   );
 }
@@ -83,7 +98,14 @@ function PasswordInput(props: ComponentProps<typeof Input>) {
   );
 }
 
-/** An email, passwords or both, with what went wrong under the field it's about. */
+const INPUTS = {
+  email: EmailInput,
+  currentPassword: PasswordInput,
+  newPassword: PasswordInput,
+  name: NameInput,
+} as const satisfies Record<AccountField, typeof EmailInput>;
+
+/** An email, passwords, both or a name, with what went wrong under the field it's about. */
 export function AccountForm({
   labels,
   email = "",
@@ -107,7 +129,12 @@ export function AccountForm({
   ) => Promise<AccountFailure | null>;
 }) {
   const shown = FIELDS.filter((field) => labels[field] !== undefined);
-  const defaultValues = { email, currentPassword: "", newPassword: "" };
+  const defaultValues = {
+    email,
+    currentPassword: "",
+    newPassword: "",
+    name: "",
+  };
   const form = useForm({
     resolver: zodResolver(accountFieldsSchema(shown)),
     defaultValues,
@@ -164,7 +191,7 @@ export function AccountForm({
             control={form.control}
             name={name}
             render={({ field }) => {
-              const Field = name === "email" ? EmailInput : PasswordInput;
+              const Field = INPUTS[name];
               return (
                 <FormItem>
                   <FormLabel>{labels[name]}</FormLabel>

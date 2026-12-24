@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  changeName,
   changePassword,
   requestLink,
   setPassword,
@@ -71,6 +72,13 @@ describe("each request", () => {
       { currentPassword: PASSWORD, newPassword: NEW_PASSWORD },
       null,
     ],
+    [
+      "changes a name, with a phone's curly apostrophe made plain",
+      () => changeName("Ada’s ace"),
+      "/update-user",
+      { username: "Ada's ace" },
+      null,
+    ],
     ["signs out", () => signOut(), "/sign-out", {}, null],
   ])("%s", async (_name, send, path, body, token) => {
     const answer = await send();
@@ -89,6 +97,10 @@ describe("a refused request", () => {
     [400, "INVALID_EMAIL", "invalidEmail"],
     [400, "INVALID_PASSWORD", "wrongPassword"],
     [400, "INVALID_TOKEN", "badLink"],
+    [400, "USERNAME_TOO_SHORT", "nameTooShort"],
+    [400, "USERNAME_TOO_LONG", "nameTooLong"],
+    [400, "INVALID_USERNAME", "nameNotAllowed"],
+    [400, "USERNAME_IS_ALREADY_TAKEN", "nameTaken"],
     [401, "INVALID_EMAIL_OR_PASSWORD", "wrongSignIn"],
     [403, "ALREADY_SAVED", "alreadySaved"],
     [403, "VERIFICATION_FAILED", "checkFailed"],

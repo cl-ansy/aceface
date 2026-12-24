@@ -313,7 +313,7 @@ describe("BottomBar with your bet placed", () => {
   });
 });
 
-const GUEST = { id: "guest-1", email: null };
+const GUEST = { id: "guest-1", email: null, name: "Guest 4821" };
 
 function fullSeatsStore(): Store {
   const { store } = unseatedStore(THOUSAND_CREDITS_CENTS, SEAT_NUMBERS);

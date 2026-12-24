@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { accountFieldsSchema } from "@/account/accountText";
 import type { AccountField } from "@/account/accountText";
 
-const EMPTY = { email: "", currentPassword: "", newPassword: "" };
+const EMPTY = { email: "", currentPassword: "", newPassword: "", name: "" };
 
 function isAccepted(field: AccountField, text: string): boolean {
   return accountFieldsSchema([field]).safeParse({ ...EMPTY, [field]: text })
@@ -44,6 +44,21 @@ describe("a new password", () => {
     });
 
     expect(fields.newPassword).toBe(newPassword);
+  });
+});
+
+describe("a new name", () => {
+  it("loses the spaces around it", () => {
+    const fields = accountFieldsSchema(["name"]).parse({
+      ...EMPTY,
+      name: " Ada Lovelace ",
+    });
+
+    expect(fields.name).toBe("Ada Lovelace");
+  });
+
+  it("can't be only spaces", () => {
+    expect(isAccepted("name", "  ")).toBe(false);
   });
 });
 
