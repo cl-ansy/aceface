@@ -9,6 +9,13 @@ const RETRY_WAITS_MS: ReadonlyArray<number> = [1000, 4000, 10_000];
 
 type Tell = (table: DurableObjectStub<TableObject>) => Promise<void>;
 
+/** What a failed try is logged with. Never a player's name. */
+type FailureLine = {
+  readonly log: string;
+  readonly table?: string;
+  readonly user: string;
+};
+
 /** Tells every table a player can have a page open at something about them, without holding up the response. A table that's telling the others leaves itself out. */
 export function tellTables(
   db: D1Database,
@@ -21,27 +28,36 @@ export function tellTables(
       names.flatMap((name) =>
         name === teller
           ? []
-          : [withRetries(() => tell(exports.TableObject.getByName(name)))],
+          : [
+              withRetries(() => tell(exports.TableObject.getByName(name)), {
+                log: "tellFailed",
+                table: name,
+                user: userId,
+              }),
+            ],
       ),
     );
   waitUntil(
     Promise.all([
       tellAll([MAIN_TABLE]),
-      withRetries(async () => visitedTables(db, userId)).then((names) =>
-        tellAll(names ?? []),
-      ),
+      withRetries(async () => visitedTables(db, userId), {
+        log: "visitsUnread",
+        user: userId,
+      }).then((names) => tellAll(names ?? [])),
     ]),
   );
 }
 
-/** What it answers in the end, or null once every try has failed. */
+/** What it answers in the end, or null once every try has failed. Each failure is logged. */
 async function withRetries<Result>(
   attempt: () => Promise<Result>,
+  line: FailureLine,
 ): Promise<Result | null> {
   for (const waitMs of RETRY_WAITS_MS) {
     try {
       return await attempt();
-    } catch {
+    } catch (error) {
+      logFailure(line, true, error);
       await new Promise((resolve) => {
         setTimeout(resolve, waitMs);
       });
@@ -50,7 +66,16 @@ async function withRetries<Result>(
   try {
     return await attempt();
   } catch (error) {
-    console.error(error);
+    logFailure(line, false, error);
     return null;
   }
+}
+
+function logFailure(
+  line: FailureLine,
+  willRetry: boolean,
+  error: unknown,
+): void {
+  const cause = error instanceof Error ? error.stack : String(error);
+  console.error(JSON.stringify({ ...line, willRetry, error: cause }));
 }
