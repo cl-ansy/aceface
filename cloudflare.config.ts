@@ -14,7 +14,10 @@ export default defineConfig(({ isPreview }) => ({
     workersDev: true,
     previewUrls: true,
     domains: ["gambaly.com", "aceface.io"],
-    triggers: [triggers.scheduled({ schedule: "17 * * * *" })],
+    // `cf previews deploy` refuses a config with triggers.
+    ...(isPreview
+      ? null
+      : { triggers: [triggers.scheduled({ schedule: "17 * * * *" })] }),
     assets: {
       notFoundHandling: "single-page-application",
       runWorkerFirst: ["/api/*", "/table/*"],
