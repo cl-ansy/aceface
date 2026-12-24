@@ -66,9 +66,9 @@ describe("the menu's items for tables", () => {
 
   it("invite and lead back to main at a table with a code", () => {
     expect(tableItems(true, CODE, false)).toEqual([
+      "invite",
       "new",
       "join",
-      "invite",
       "main",
     ]);
   });
