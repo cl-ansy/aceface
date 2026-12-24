@@ -14,6 +14,7 @@ import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 
+import { SIT_ANSWER_MS } from "./hostedTable.ts";
 import {
   buyIn,
   openWallet,
@@ -70,6 +71,10 @@ const AT_TABLE_WALLET: PlayerWallet = { ...EMPTY_WALLET, tableId: "main" };
 const DEAL_LANDED_MS = 10_000;
 /** Longer than any deal and the turn after it. */
 const TURN_OVER_MS = 60_000;
+const POLL_MS = 5;
+
+/** Still the real one in a test that fakes it. */
+const setRealTimeout = globalThis.setTimeout;
 
 // Seats 3 and 5 get 20 and 18. The dealer shows 6 with a 10 under it and busts on the 9.
 const BOTH_WIN_SHOE: ReadonlyArray<CardName> = [
@@ -267,6 +272,38 @@ function holdNextRead(): {
   return { isRead: () => isRead, answer: answer.resolve };
 }
 
+type Hold = {
+  /** Keeps its caller waiting until the release. */
+  readonly wait: () => Promise<void>;
+  /** Waits until something is held. */
+  readonly held: () => Promise<void>;
+  readonly release: () => void;
+};
+
+async function poll(isReached: () => boolean): Promise<void> {
+  while (!isReached()) {
+    await new Promise((resolve) => {
+      setRealTimeout(resolve, POLL_MS);
+    });
+  }
+}
+
+/** Each side polls, since workerd won't have the test and a table wait on one promise. */
+function newHold(): Hold {
+  let isHeld = false;
+  let isReleased = false;
+  return {
+    wait: () => {
+      isHeld = true;
+      return poll(() => isReleased);
+    },
+    held: () => poll(() => isHeld),
+    release: () => {
+      isReleased = true;
+    },
+  };
+}
+
 /** Waits until D1 has all the table owes it. */
 async function outboxSent(): Promise<void> {
   await vi.waitFor(async () => {
@@ -447,6 +484,20 @@ describe("sitting down", () => {
   });
 });
 
+function refuseNextJoin(): void {
+  vi.spyOn(blackjack, "applyIntent").mockReturnValueOnce({
+    kind: "rejected",
+    reason: "seatTaken",
+  });
+}
+
+function fakeTimeouts(): void {
+  vi.useFakeTimers({
+    toFake: ["Date", "setTimeout", "clearTimeout"],
+    now: Date.now(),
+  });
+}
+
 describe("a sit that doesn't finish", () => {
   test("leaves the wallet alone when it stopped before the buy-in", async () => {
     const guest = await createGuest();
@@ -595,6 +646,108 @@ describe("a sit that doesn't finish", () => {
 
     const { view } = await player.until("seatJoined");
     expect(view.seats[3]?.balanceCents).toBe(STARTING_GRANT_CENTS);
+  });
+
+  describe("while an answer from D1 is held back", () => {
+    let hold: Hold;
+
+    beforeEach(() => {
+      hold = newHold();
+    });
+
+    afterEach(async () => {
+      hold.release();
+      await sitSettled();
+    });
+
+    /** Has the guest's buy-in land, with its answer held back. */
+    function holdBuyInAnswer({ id }: Guest): void {
+      runBeforeWrite(/'buyIn', -balance_cents/, async () => {
+        const ref = (await stored()).pendingSit?.ref ?? "";
+        await buyIn(env.DB, { userId: id, tableId: "main", ref });
+        await hold.wait();
+      });
+    }
+
+    function holdRefund(): void {
+      runBeforeWrite(/'refund', coalesce/, hold.wait);
+    }
+
+    /** Runs out the table's wait for the answer that's held. */
+    async function runOutAnswerLimit(): Promise<void> {
+      await hold.held();
+      await runInDurableObject(mainTable(), () => {
+        vi.advanceTimersByTime(SIT_ANSWER_MS);
+      });
+    }
+
+    test("gives the wallet back when the buy-in's answer never comes", async () => {
+      fakeTimeouts();
+      vi.spyOn(console, "error").mockReturnValue();
+      const guest = await createGuest();
+      const player = await join(guest.cookie);
+      holdBuyInAnswer(guest);
+      player.sit(3);
+
+      await runOutAnswerLimit();
+
+      expect(await player.next()).toEqual({
+        kind: "rejected",
+        reason: "tableBusy",
+      });
+      expect(await wallet(guest)).toEqual(FULL_WALLET);
+      expect(await stored()).toMatchObject({ pendingSit: null, sittings: [] });
+    });
+
+    test("lets someone else sit once a buy-in has hung", async () => {
+      fakeTimeouts();
+      vi.spyOn(console, "error").mockReturnValue();
+      const guest = await createGuest();
+      const player = await join(guest.cookie);
+      const other = await join((await createGuest()).cookie);
+      holdBuyInAnswer(guest);
+      player.sit(3);
+      await runOutAnswerLimit();
+      await player.next();
+
+      other.sit(3);
+
+      const { view } = await other.until("seatJoined");
+      expect(view.you?.seats.map(({ seat }) => seat)).toEqual([3]);
+    });
+
+    test("is refunded by the alarm while an earlier refund hangs", async () => {
+      const guest = await createGuest();
+      const player = await join(guest.cookie);
+      refuseNextJoin();
+      holdRefund();
+      player.sit(3);
+      await hold.held();
+
+      await runAlarm();
+      await sitSettled();
+
+      expect(await wallet(guest)).toEqual(FULL_WALLET);
+      hold.release();
+      await player.next();
+      expect(await wallet(guest)).toEqual(FULL_WALLET);
+    });
+
+    test("is answered when its refund never comes back", async () => {
+      fakeTimeouts();
+      vi.spyOn(console, "error").mockReturnValue();
+      const player = await join((await createGuest()).cookie);
+      refuseNextJoin();
+      holdRefund();
+      player.sit(3);
+
+      await runOutAnswerLimit();
+
+      expect(await player.next()).toEqual({
+        kind: "rejected",
+        reason: "tableBusy",
+      });
+    });
   });
 });
 

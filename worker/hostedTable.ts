@@ -43,6 +43,8 @@ import { tellTables } from "./tellTables.ts";
 
 /** How long a table is kept after its last socket closes. */
 export const VACANT_MS = 24 * 60 * 60 * 1000;
+/** How long a sit waits for D1 to take the money, and as long again to give it back. */
+export const SIT_ANSWER_MS = 3000;
 
 export type SeatMarkerResult =
   | { readonly ok: true; readonly applied: boolean }
@@ -532,16 +534,27 @@ export function openHostedTable<
     isSeating = true;
     try {
       save({ pendingSit });
-      return join(pendingSit, await buyIn(db, ledgerSitting(pendingSit)));
+      return join(
+        pendingSit,
+        await answerInTime(
+          buyIn(db, ledgerSitting(pendingSit)),
+          "D1 took too long to answer a buy-in",
+        ),
+      );
     } finally {
+      // Before the refund, so the alarm can send another while this one hangs.
+      isSeating = false;
       // Still pending when the join didn't happen, so whatever left the wallet goes back.
       if (record.pendingSit === pendingSit) {
-        await refundPendingSit(pendingSit);
+        // Only the player stops waiting. A refund that lands late still ends the pending sit.
+        await answerInTime(
+          refundPendingSit(pendingSit),
+          "D1 took too long to answer a refund",
+        );
       } else {
         void reportWallet(userId);
         reportElsewhere(userId);
       }
-      isSeating = false;
     }
   }
 
@@ -909,4 +922,20 @@ export function openHostedTable<
 
 function isUnsent({ attempts }: OutboxItem): boolean {
   return attempts === 0;
+}
+
+/** What D1 answers, or an error once a sit has waited long enough for it. */
+async function answerInTime<Answer>(
+  answer: Promise<Answer>,
+  lateMessage: string,
+): Promise<Answer> {
+  const timeout = Promise.withResolvers<never>();
+  const timer = setTimeout(() => {
+    timeout.reject(new Error(lateMessage));
+  }, SIT_ANSWER_MS);
+  try {
+    return await Promise.race([answer, timeout.promise]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
