@@ -1046,6 +1046,19 @@ describe("handAnchors", () => {
     expect(anchors.get("sit:1")?.z).toBe(Math.max(...tags.map(({ z }) => z)));
   });
 
+  it("puts a name anchor at each taken seat, with no hand in a round", () => {
+    const view: PublicView = {
+      ...viewWith({}),
+      seats: { 3: { balanceCents: 1000, betCents: null, satOut: false } },
+    };
+
+    const keys = [...handAnchors(view).keys()].filter((key) =>
+      key.startsWith("name:"),
+    );
+
+    expect(keys).toEqual(["name:3"]);
+  });
+
   it("leaves the dealer out before any card is dealt", () => {
     const view = viewWith({ dealer: [] });
 

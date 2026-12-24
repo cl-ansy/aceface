@@ -28,6 +28,7 @@ import {
 } from "@/connection/RemoteTable";
 import type {
   ConnectionStatus,
+  SeatNames,
   TableConnection,
   Wallet,
 } from "@/connection/TableConnection";
@@ -758,6 +759,39 @@ async function walletsHeard(
   await settle();
   return wallets;
 }
+
+async function namesHeard(
+  connection: TableConnection,
+): Promise<ReadonlyArray<SeatNames>> {
+  const heard: Array<SeatNames> = [];
+  connection.subscribeNames((names) => heard.push(names));
+  await settle();
+  return heard;
+}
+
+describe("the names at the table", () => {
+  const NAMES_MESSAGE = {
+    kind: "names",
+    names: [{ seat: 3, name: "ada lovelace" }],
+  };
+  const NAMES: SeatNames = new Map([[3, "ada lovelace"]]);
+
+  it("are reported when the table sends them", async () => {
+    const { connection } = await online();
+    const heard = await namesHeard(connection);
+
+    latestSocket().receive(NAMES_MESSAGE);
+
+    expect(heard).toEqual([NAMES]);
+  });
+
+  it("are the latest ones for a late listener", async () => {
+    const { connection } = await online();
+    latestSocket().receive(NAMES_MESSAGE);
+
+    expect(await namesHeard(connection)).toEqual([NAMES]);
+  });
+});
 
 /** Keeps the socket up as the clock moves on. */
 async function pass(ms: number): Promise<void> {

@@ -291,6 +291,11 @@ components:
     textColor: "{colors.text}"
     typography: "{typography.amount-other}"
     rounded: "{rounded.panel}"
+  name:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text}"
+    typography: "{typography.amount-other}"
+    rounded: "{rounded.panel}"
   chip:
     backgroundColor: "{colors.chip-badge}"
     textColor: "{colors.chip-ink}"
@@ -417,6 +422,7 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
 - **Chip.** A value you pick from is always a chip, never a tile. The value is in `chip-ink` on a `chip-badge` disc at the chip's center, and the body color is the ring around it. How many are in the bet shows in an `accent` square at its top right.
 - **Badge.** A hand's total, over its cards. Its size says whose it is and never changes: yours is 48px and the dealer's 38px, both with a 2px `text` outline, and everyone else's is 26px with none. Only its color changes. The hand being played is `accent`, outline included. When the dealer busts, their badge says BUST, dark with its usual outline.
 - **Amount.** A plate beside each hand's chips with its bet, 21px for yours and 18px for everyone else's, with no outline. Once the hand settles it shows what the hand came to, with a plus or minus.
+- **Name.** A flat plate on the near edge of a taken seat's purse, in capitals, the same as everyone else's amount and the same size for every seat, yours included. It shows with or without a hand in the round. Badges, amounts and Sit keys go over it. Yours stops at the screen's sides, since a phone cuts an outer seat's purse off.
 - **Results.** The word goes before the total in the badge, except where it says it all. The words and the plus or minus say it too, so color is never the only sign. On hands from a split the word goes over the total, since side by side they'd cover each other.
 
   | Result     | Badge                              | Amount   |

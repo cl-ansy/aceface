@@ -8,6 +8,8 @@ import type {
 
 import type {
   ConnectionStatus,
+  NamesListener,
+  SeatNames,
   StatusListener,
   TableConnection,
   TableListener,
@@ -70,6 +72,7 @@ const MESSAGE_KINDS: ReadonlySet<unknown> = new Set<WireMessage["kind"]>([
   "rejected",
   "tableFull",
   "wallet",
+  "names",
 ]);
 
 type Listenable = {
@@ -109,6 +112,7 @@ export function createRemoteTable({
   let status: ConnectionStatus = "connecting";
   let latestView: TableView | null = null;
   let latestWallet: Wallet | null = null;
+  let latestNames: SeatNames | null = null;
   let isClosed = false;
   let socket: WebSocket | null = null;
   /** Stops hearing the current socket. */
@@ -131,6 +135,7 @@ export function createRemoteTable({
   /** How far this page's clock is ahead of the table's. */
   let aheadMs = 0;
   const walletListeners = new Set<WalletListener>();
+  const namesListeners = new Set<NamesListener>();
   const statusListeners = new Set<StatusListener>();
 
   function setStatus(next: ConnectionStatus): void {
@@ -260,7 +265,6 @@ export function createRemoteTable({
     const message = parseMessage(data);
     switch (message?.kind) {
       case undefined:
-      case "names":
         return;
       case "tableFull":
         dropSocket();
@@ -268,6 +272,12 @@ export function createRemoteTable({
         return;
       case "wallet":
         setWallet(message.wallet);
+        return;
+      case "names":
+        latestNames = new Map(
+          message.names.map(({ seat, name }) => [seat, name]),
+        );
+        tell(namesListeners, latestNames);
         return;
       case "rejected":
         tell(listeners, message);
@@ -397,6 +407,8 @@ export function createRemoteTable({
     takeMarker: requestMarker,
     subscribeWallet: (listener) =>
       subscribeTo(walletListeners, listener, () => latestWallet),
+    subscribeNames: (listener) =>
+      subscribeTo(namesListeners, listener, () => latestNames),
     repayDebt: requestRepayment,
     declareBankruptcy: requestBankruptcy,
     subscribeStatus: (listener) =>
@@ -419,6 +431,7 @@ export function createRemoteTable({
       win.document.removeEventListener("visibilitychange", checkWhenVisible);
       listeners.clear();
       walletListeners.clear();
+      namesListeners.clear();
       statusListeners.clear();
     },
   };

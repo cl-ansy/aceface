@@ -8,10 +8,19 @@ import {
   createTableRules,
   viewFor,
 } from "@aceface/engine/blackjack";
-import type { HandResult, RoundSummary } from "@aceface/engine/blackjack";
+import type {
+  HandResult,
+  RoundSummary,
+  SeatNumber,
+} from "@aceface/engine/blackjack";
+import { seatedTable } from "@aceface/engine/blackjack/testing";
 
 import { HandBadges } from "@/scene/blackjack/HandBadges";
-import { displayedViewAtom } from "@/state/blackjackAtoms";
+import {
+  displayedViewAtom,
+  seatNamesAtom,
+  tableViewAtom,
+} from "@/state/blackjackAtoms";
 
 // The tunnel renders nothing on the server, and there's no canvas to read a
 // camera from.
@@ -111,5 +120,42 @@ describe("HandBadges once a hand settles", () => {
       words: "Bust",
       isStacked: false,
     });
+  });
+});
+
+describe("HandBadges' name plates", () => {
+  const NAMES = new Map([[SEAT, "ada lovelace"]]);
+
+  /** The words on the table with these seats taken and no round. */
+  function wordsWith(
+    taken: ReadonlyArray<SeatNumber>,
+    yours: ReadonlyArray<SeatNumber> = [],
+  ): string {
+    const store = createStore();
+    const view = viewFor(seatedTable(taken), yours);
+    store.set(tableViewAtom, view);
+    store.set(displayedViewAtom, view);
+    store.set(seatNamesAtom, NAMES);
+    return renderToStaticMarkup(
+      <Provider store={store}>
+        <HandBadges />
+      </Provider>,
+    ).replaceAll(/<[^>]*>/g, "");
+  }
+
+  it("say whose seat it is, without a hand in a round", () => {
+    expect(wordsWith([SEAT])).toBe("Seat 3 ada lovelace");
+  });
+
+  it("say which one is yours", () => {
+    expect(wordsWith([SEAT], [SEAT])).toBe("Your seat ada lovelace");
+  });
+
+  it("wait for a seat to be taken on screen", () => {
+    expect(wordsWith([])).toBe("");
+  });
+
+  it("leave out a seat with no name yet", () => {
+    expect(wordsWith([SEAT, 5])).toBe("Seat 3 ada lovelace");
   });
 });

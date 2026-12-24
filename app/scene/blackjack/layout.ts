@@ -61,9 +61,13 @@ export type PieceTarget = {
   readonly layer: number;
 };
 
-/** A hand's badge or its amount tag, by the hand's id, an empty seat's Sit button, or the dealer's badge. */
+/** A hand's badge or its amount tag, by the hand's id, an empty seat's Sit button, a taken seat's name, or the dealer's badge. */
 export type AnchorKey =
-  `hand:${number}` | `amount:${number}` | `sit:${number}` | "dealer";
+  | `hand:${number}`
+  | `amount:${number}`
+  | `sit:${number}`
+  | `name:${number}`
+  | "dealer";
 
 export type Anchor = {
   readonly x: number;
@@ -130,6 +134,9 @@ export const DEALER_BADGE_ANCHOR: Anchor = {
 // reads from the dealer down: its badge, its cards, its chips, its amount.
 const AMOUNT_CLEARANCE = 0.12;
 const AMOUNT_LOCAL_Z = BET_LOCAL_Z + CHIP_DIAMETER / 2 + AMOUNT_CLEARANCE;
+
+/** A name lies on the player's edge of the seat's purse. */
+const NAME_LOCAL_Z = CHIP_DIAMETER / 2;
 
 const SHOE_MOUTH = TABLE.shoeMouth;
 /** The seat whose betting box the shoe points at, in the middle of the play area. */
@@ -824,13 +831,17 @@ export function sitAnchorKey(seat: SeatNumber): AnchorKey {
   return `sit:${seat}`;
 }
 
+export function nameAnchorKey(seat: SeatNumber): AnchorKey {
+  return `name:${seat}`;
+}
+
 /**
  * Where each hand's badge floats, and the dealer's: on the hand's spot, past
  * its cards, with the hand's amount tag past its bet, so a split hand's badge
  * and tag move with it. Keys are hand ids, which stay the same from the round
  * to its summary. An empty seat's anchor is the middle of its box, or, while
  * a hand still lies there, that hand's amount tag, the nearest the players
- * if it was split.
+ * if it was split. A taken seat's name goes on the near edge of its purse.
  */
 export function handAnchors(view: PublicView): ReadonlyMap<AnchorKey, Anchor> {
   const anchors = new Map<AnchorKey, Anchor>();
@@ -857,7 +868,10 @@ export function handAnchors(view: PublicView): ReadonlyMap<AnchorKey, Anchor> {
     });
   }
   for (const seat of SEAT_NUMBERS) {
-    if (view.seats[seat] === undefined) {
+    if (view.seats[seat] !== undefined) {
+      const { x, z } = inFrame(purseFrame(seat), 0, NAME_LOCAL_Z);
+      anchors.set(nameAnchorKey(seat), { x, y: BADGE_Y, z });
+    } else {
       const { x, z } = seatFrame(seat);
       const [nearestTag] = (bySeat.get(seat) ?? [])
         .flatMap(({ id }) => anchors.get(amountAnchorKey(id)) ?? [])
