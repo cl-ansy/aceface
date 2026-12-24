@@ -111,14 +111,23 @@ export type PlayerWallet = {
 };
 
 /**
- * What a host tells a player beside the game itself. `tableFull` comes before
+ * What a host tells a client beside the game itself. `tableFull` comes before
  * the close with that code, since a close event can take ten seconds to arrive
- * at a client that hasn't sent anything. `wallet` never comes while money of
- * the player's is on its way to or from it.
+ * at a client that hasn't sent anything. `wallet` is the player's own, and never
+ * comes while money of theirs is on its way to or from it. `names` lists the
+ * taken seats and who's in each, and goes to every viewer, spectators included.
+ * It comes from the host because the game knows seats and not people.
  */
 export type HostNotice =
   | { readonly kind: "tableFull" }
-  | { readonly kind: "wallet"; readonly wallet: PlayerWallet };
+  | { readonly kind: "wallet"; readonly wallet: PlayerWallet }
+  | {
+      readonly kind: "names";
+      readonly names: ReadonlyArray<{
+        readonly seat: number;
+        readonly name: string;
+      }>;
+    };
 
 /** A message with the host's clock as it was sent, which is the clock its times are by. */
 export type Stamped<Message> = Message & { readonly sentAt: number };

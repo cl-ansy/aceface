@@ -260,6 +260,7 @@ export function createRemoteTable({
     const message = parseMessage(data);
     switch (message?.kind) {
       case undefined:
+      case "names":
         return;
       case "tableFull":
         dropSocket();

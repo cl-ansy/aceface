@@ -116,7 +116,9 @@ export async function joinTable(
     if (message.kind === "tableFull") {
       throw new Error("The table is full");
     }
-    return message.kind === "wallet" ? next() : message;
+    return message.kind === "wallet" || message.kind === "names"
+      ? next()
+      : message;
   }
 
   async function nextWallet(): Promise<PlayerWallet> {
