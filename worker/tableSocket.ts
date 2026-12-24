@@ -1,7 +1,7 @@
 import { exports } from "cloudflare:workers";
 
 import { tableSocketPath } from "../apiContract.ts";
-import { createAuth } from "./auth.ts";
+import { createAuth } from "./accounts/auth.ts";
 import {
   FORBIDDEN,
   INTERNAL_SERVER_ERROR,

@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { MAX_USERNAME_LENGTH, MIN_USERNAME_LENGTH } from "../apiContract.ts";
+import { MAX_USERNAME_LENGTH, MIN_USERNAME_LENGTH } from "../../apiContract.ts";
 import { readNames } from "./playerNames.ts";
 import {
   createGuest,
@@ -9,8 +9,8 @@ import {
   saveGuest,
   stubTurnstile,
   updateUser,
-} from "./testing/guest.ts";
-import type { Guest } from "./testing/guest.ts";
+} from "../testing/guest.ts";
+import type { Guest } from "../testing/guest.ts";
 
 const NAMES_MIGRATION = "0008_player_names.sql";
 const GUEST_NAME = /^Guest \d{4}$/;

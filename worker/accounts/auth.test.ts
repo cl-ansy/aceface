@@ -8,7 +8,7 @@ import {
   ORIGIN,
   signInAsGuest,
   stubTurnstile,
-} from "./testing/guest.ts";
+} from "../testing/guest.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();

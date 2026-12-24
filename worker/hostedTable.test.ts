@@ -29,7 +29,7 @@ import {
   sendEntries,
 } from "./outbox.ts";
 import type { OutboxItem } from "./outbox.ts";
-import { readNames } from "./playerNames.ts";
+import { readNames } from "./accounts/playerNames.ts";
 import { TableObject } from "./tableObject.ts";
 import type { PendingSit } from "./tableStorage.ts";
 import {

@@ -33,7 +33,7 @@ import {
   walletOf,
 } from "./outbox.ts";
 import type { OutboxEntry, OutboxItem } from "./outbox.ts";
-import { readNames } from "./playerNames.ts";
+import { readNames } from "./accounts/playerNames.ts";
 import { movedPlayers, playerInRound, sittingsAfter } from "./sittings.ts";
 import type { Sitting } from "./sittings.ts";
 import { removeTable, saveSeatsTaken } from "./tableCodes.ts";

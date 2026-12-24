@@ -5,22 +5,22 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ACCOUNT_PATHS, TURNSTILE_ACCOUNT_PATHS } from "./accounts.ts";
 import { AUTH_ROUTES, createAuth } from "./auth.ts";
 import { MAX_PER_INBOX_HOUR, MAX_PER_IP_DAY } from "./emailLimits.ts";
-import { readWallet } from "./money.ts";
+import { readWallet } from "../money.ts";
 import {
   MAX_GUESSES_PER_EMAIL,
   MAX_GUESSES_PER_EMAIL_AND_IP,
   reserveGuess,
 } from "./passwordGuesses.ts";
-import { createTable } from "./tableCodes.ts";
+import { createTable } from "../tableCodes.ts";
 import {
   cookiesFrom,
   ORIGIN,
   signInAsGuest,
   stubTurnstile,
-} from "./testing/guest.ts";
-import { runBeforeWrite } from "./testing/interleave.ts";
-import { changeBalance } from "./testing/ledger.ts";
-import { acceptSocket, requestSocket } from "./testing/socket.ts";
+} from "../testing/guest.ts";
+import { runBeforeWrite } from "../testing/interleave.ts";
+import { changeBalance } from "../testing/ledger.ts";
+import { acceptSocket, requestSocket } from "../testing/socket.ts";
 
 type Me = {
   user: {
