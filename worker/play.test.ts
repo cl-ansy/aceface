@@ -139,6 +139,7 @@ afterEach(async () => {
     expect(open).toBe(0);
   });
   await acceptAll();
+  await acceptStorage();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -302,6 +303,42 @@ function newHold(): Hold {
       isReleased = true;
     },
   };
+}
+
+type HeldWrite = {
+  readonly sql: RegExp;
+  readonly userId: string;
+  readonly hold: Hold;
+};
+
+/** Holds back the first batch with each of these. One spy has them all, since a second `runBeforeWrite` would call itself. */
+function holdWrites(writes: ReadonlyArray<HeldWrite>): void {
+  const prepare = env.DB.prepare.bind(env.DB);
+  const batch = env.DB.batch.bind(env.DB);
+  const unseen = new Set(writes);
+  const holds = new Map<D1PreparedStatement, Hold>();
+  vi.spyOn(env.DB, "prepare").mockImplementation((text) => {
+    const statement = prepare(text);
+    const bind = statement.bind.bind(statement);
+    vi.spyOn(statement, "bind").mockImplementation((...values) => {
+      const bound = bind(...values);
+      const write = [...unseen].find(
+        ({ sql, userId }) => sql.test(text) && values[0] === userId,
+      );
+      if (write !== undefined) {
+        unseen.delete(write);
+        holds.set(bound, write.hold);
+      }
+      return bound;
+    });
+    return statement;
+  });
+  vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
+    for (const statement of statements) {
+      await holds.get(statement)?.wait();
+    }
+    return batch(statements);
+  });
 }
 
 /** Waits until D1 has all the table owes it. */
@@ -650,13 +687,16 @@ describe("a sit that doesn't finish", () => {
 
   describe("while an answer from D1 is held back", () => {
     let hold: Hold;
+    let nextHold: Hold;
 
     beforeEach(() => {
       hold = newHold();
+      nextHold = newHold();
     });
 
     afterEach(async () => {
       hold.release();
+      nextHold.release();
       await sitSettled();
     });
 
@@ -731,6 +771,35 @@ describe("a sit that doesn't finish", () => {
       hold.release();
       await player.next();
       expect(await wallet(guest)).toEqual(FULL_WALLET);
+    });
+
+    test("doesn't cost the next player their refund when its own lands late", async () => {
+      const guest = await createGuest();
+      const next = await createGuest();
+      const player = await join(guest.cookie);
+      const nextPlayer = await join(next.cookie);
+      holdWrites([
+        { sql: /'refund', coalesce/, userId: guest.id, hold },
+        { sql: /'buyIn', -balance_cents/, userId: next.id, hold: nextHold },
+      ]);
+      refuseNextJoin();
+      player.sit(3);
+      await hold.held();
+      await runAlarm();
+      await sitSettled();
+      refuseNextJoin();
+      nextPlayer.sit(3);
+      await nextHold.held();
+
+      hold.release();
+      await player.next();
+      nextHold.release();
+
+      expect(await nextPlayer.next()).toEqual({
+        kind: "rejected",
+        reason: "seatTaken",
+      });
+      expect(await wallet(next)).toEqual(FULL_WALLET);
     });
 
     test("is answered when its refund never comes back", async () => {
@@ -1150,7 +1219,7 @@ async function refuseStorage(): Promise<void> {
 
 async function acceptStorage(): Promise<void> {
   await runInDurableObject(mainTable(), (_, { storage }) => {
-    storage.sql.exec("DROP TRIGGER full");
+    storage.sql.exec("DROP TRIGGER IF EXISTS full");
   });
 }
 
@@ -2281,7 +2350,6 @@ describe("money D1 doesn't have yet", () => {
         error: expect.stringContaining("No room"),
       });
     });
-    await acceptStorage();
   });
 
   test("never closes a sitting before its earlier payment", async () => {
