@@ -1,0 +1,38 @@
+import { atom } from "jotai";
+
+import { atomStore } from "@/state/store";
+
+// Fixed sizes, not each response's Content-Length: headers arrive at different
+// times, so a total built from them would grow mid-load and pull the bar back.
+export const ASSET_BYTES = {
+  "/assets/models/Blackjack.glb": 9_947_512,
+  "/assets/cards/cards.ktx2": 1_355_424,
+  "/assets/chips/chips.ktx2": 2_749_225,
+} as const;
+
+export type AssetPath = keyof typeof ASSET_BYTES;
+
+const TOTAL_BYTES = Object.values(ASSET_BYTES).reduce(
+  (total, bytes) => total + bytes,
+  0,
+);
+
+const loadedBytesAtom = atom<Readonly<Partial<Record<AssetPath, number>>>>({});
+
+/** How much of the table's files has downloaded, from 0 to 100. */
+export const loadingPercentageAtom = atom((get) => {
+  const loaded = Object.values(get(loadedBytesAtom)).reduce(
+    (total, bytes) => total + bytes,
+    0,
+  );
+  return (loaded / TOTAL_BYTES) * 100;
+});
+
+/** Records how many of a file's bytes have arrived so far, not how many are new. */
+export function recordLoadedBytes(path: AssetPath, bytes: number): void {
+  atomStore.set(loadedBytesAtom, (loaded) => ({ ...loaded, [path]: bytes }));
+}
+
+export function resetLoadedBytes(): void {
+  atomStore.set(loadedBytesAtom, {});
+}

@@ -4,6 +4,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { useLoader, useThree } from "@react-three/fiber";
 
 import { getKtx2Loader } from "@/scene/common/loaders/ktx2Loader";
+import { recordLoadedBytes } from "@/scene/common/loaders/loadingProgress";
 import {
   CARD_MESH,
   CARD_SHADOW_MESH,
@@ -59,10 +60,17 @@ export function useTableModel(): {
   peekerShadow: Mesh;
 } {
   const gl = useThree((state) => state.gl);
-  const { nodes } = useLoader(GLTFLoader, TABLE_MODEL_PATH, (loader) => {
-    loader.setKTX2Loader(getKtx2Loader(gl));
-    loader.setMeshoptDecoder(MeshoptDecoder);
-  });
+  const { nodes } = useLoader(
+    GLTFLoader,
+    TABLE_MODEL_PATH,
+    (loader) => {
+      loader.setKTX2Loader(getKtx2Loader(gl));
+      loader.setMeshoptDecoder(MeshoptDecoder);
+    },
+    ({ loaded }) => {
+      recordLoadedBytes(TABLE_MODEL_PATH, loaded);
+    },
+  );
   const table = TABLE_MESHES.map((name) => meshNode(nodes, name));
   const stool = meshNode(nodes, STOOL_MESH);
   const chip = meshNode(nodes, CHIP_MESH);
