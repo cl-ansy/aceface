@@ -15,7 +15,7 @@ import {
   seatMarkerEntry,
 } from "./money.ts";
 import type { LedgerSitting } from "./money.ts";
-import { sendEntries } from "./outbox.ts";
+import { sendEntries } from "./table/outbox.ts";
 import {
   cookiesFrom,
   createGuest,

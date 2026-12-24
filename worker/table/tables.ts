@@ -4,7 +4,7 @@ import {
   SEAT_COUNT,
 } from "@aceface/engine/blackjack";
 
-import { MAIN_TABLE } from "../apiContract.ts";
+import { MAIN_TABLE } from "../../apiContract.ts";
 import { parseCode } from "./tableCodes.ts";
 
 export { MAIN_TABLE };

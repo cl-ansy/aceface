@@ -11,7 +11,7 @@ import {
   signInAsGuest,
   stubTurnstile,
 } from "./testing/guest.ts";
-import { TableObject } from "./tableObject.ts";
+import { TableObject } from "./table/tableObject.ts";
 import { changeBalance } from "./testing/ledger.ts";
 import { joinTable } from "./testing/seats.ts";
 

@@ -11,7 +11,7 @@ import {
   MAX_GUESSES_PER_EMAIL_AND_IP,
   reserveGuess,
 } from "./passwordGuesses.ts";
-import { createTable } from "../tableCodes.ts";
+import { createTable } from "../table/tableCodes.ts";
 import {
   cookiesFrom,
   ORIGIN,

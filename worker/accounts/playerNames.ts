@@ -1,6 +1,6 @@
 import { createRandomInt } from "@aceface/engine";
 
-import { isTableNameAllowed, tidyTableName } from "../tableNames.ts";
+import { isTableNameAllowed, tidyTableName } from "../table/tableNames.ts";
 
 const GUEST_NUMBERS = 10_000;
 const GUEST_NUMBER_DIGITS = 4;

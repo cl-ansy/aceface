@@ -8,7 +8,7 @@ import { seatedTable } from "@aceface/engine/blackjack/testing";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 
-import { RETRY_MS } from "../outbox.ts";
+import { RETRY_MS } from "../table/outbox.ts";
 import { acceptSocket, requestSocket } from "./socket.ts";
 import type { TestSocket } from "./socket.ts";
 

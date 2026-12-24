@@ -20,8 +20,8 @@ import {
   openWallet,
   payoutEntry,
   STARTING_GRANT_CENTS,
-} from "./money.ts";
-import type { LedgerSitting } from "./money.ts";
+} from "../money.ts";
+import type { LedgerSitting } from "../money.ts";
 import {
   MAX_RETRY_MS,
   MAX_UNSENT_ROUNDS,
@@ -29,7 +29,7 @@ import {
   sendEntries,
 } from "./outbox.ts";
 import type { OutboxItem } from "./outbox.ts";
-import { readNames } from "./accounts/playerNames.ts";
+import { readNames } from "../accounts/playerNames.ts";
 import { TableObject } from "./tableObject.ts";
 import type { PendingSit } from "./tableStorage.ts";
 import {
@@ -38,19 +38,19 @@ import {
   saveGuest,
   stubTurnstile,
   updateUser,
-} from "./testing/guest.ts";
-import type { Guest } from "./testing/guest.ts";
-import { runBeforeWrite } from "./testing/interleave.ts";
-import { acceptAll, changeBalance, refuseLedger } from "./testing/ledger.ts";
-import { watchRoundTrips } from "./testing/roundTrips.ts";
+} from "../testing/guest.ts";
+import type { Guest } from "../testing/guest.ts";
+import { runBeforeWrite } from "../testing/interleave.ts";
+import { acceptAll, changeBalance, refuseLedger } from "../testing/ledger.ts";
+import { watchRoundTrips } from "../testing/roundTrips.ts";
 import {
   crashWithPendingSit,
   joinTable,
   mainTable,
   restack,
   stackTable,
-} from "./testing/seats.ts";
-import type { TablePlayer } from "./testing/seats.ts";
+} from "../testing/seats.ts";
+import type { TablePlayer } from "../testing/seats.ts";
 
 const BET_CENTS = 1000;
 const FULL_WALLET: PlayerWallet = {

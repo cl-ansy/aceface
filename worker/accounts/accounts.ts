@@ -24,7 +24,7 @@ import type { EmailContent } from "./email.ts";
 import { reserveEmail } from "./emailLimits.ts";
 import { savedGrants } from "../money.ts";
 import { forgetGuesses, reserveGuess } from "./passwordGuesses.ts";
-import { tellTables } from "../tellTables.ts";
+import { tellTables } from "../table/tellTables.ts";
 
 /** The paths that send an email, and the one where a stranger can guess at a password. */
 export const TURNSTILE_ACCOUNT_PATHS = [

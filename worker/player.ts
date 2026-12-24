@@ -12,8 +12,8 @@ import type {
 import { readJson } from "./body.ts";
 import { ipFrom } from "./clientIp.ts";
 import { errorResponse } from "./errorResponse.ts";
-import type { SeatMarkerResult } from "./hostedTable.ts";
-import { readLobby } from "./lobby.ts";
+import type { SeatMarkerResult } from "./table/hostedTable.ts";
+import { readLobby } from "./table/lobby.ts";
 import {
   declareBankruptcy,
   openWallet,
@@ -28,9 +28,9 @@ import {
   NOT_FOUND,
   TOO_MANY_REQUESTS,
 } from "./status.ts";
-import { createTable, hasTable, parseCode } from "./tableCodes.ts";
-import { isTableNameAllowed, tidyTableName } from "./tableNames.ts";
-import { tellTables } from "./tellTables.ts";
+import { createTable, hasTable, parseCode } from "./table/tableCodes.ts";
+import { isTableNameAllowed, tidyTableName } from "./table/tableNames.ts";
+import { tellTables } from "./table/tellTables.ts";
 
 export type Player = {
   readonly id: string;

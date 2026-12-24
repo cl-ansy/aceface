@@ -9,17 +9,17 @@ import {
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import type { LobbyTable } from "../apiContract.ts";
+import type { LobbyTable } from "../../apiContract.ts";
 import { VACANT_MS } from "./hostedTable.ts";
 import { MAIN_TIMEOUT_MS, MAX_LISTED_TABLES } from "./lobby.ts";
 import { RETRY_MS } from "./outbox.ts";
 import { createTable } from "./tableCodes.ts";
 import { TableObject } from "./tableObject.ts";
-import { createGuest, ORIGIN, stubTurnstile } from "./testing/guest.ts";
-import type { Guest } from "./testing/guest.ts";
-import { holdSeatCount, interceptSeatCount } from "./testing/seatCounts.ts";
-import { joinTable, stackTable, tableNamed } from "./testing/seats.ts";
-import type { TablePlayer } from "./testing/seats.ts";
+import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
+import type { Guest } from "../testing/guest.ts";
+import { holdSeatCount, interceptSeatCount } from "../testing/seatCounts.ts";
+import { joinTable, stackTable, tableNamed } from "../testing/seats.ts";
+import type { TablePlayer } from "../testing/seats.ts";
 
 const NAME = "Night Owls";
 const BET_CENTS = 1000;

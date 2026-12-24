@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { MAX_TABLE_NAME_LENGTH } from "../apiContract.ts";
+import { MAX_TABLE_NAME_LENGTH } from "../../apiContract.ts";
 import {
   createTable,
   hasTable,
@@ -9,8 +9,8 @@ import {
   MAX_TABLES_PER_PLAYER_DAY,
   visitTable,
 } from "./tableCodes.ts";
-import { createGuest, ORIGIN, stubTurnstile } from "./testing/guest.ts";
-import type { Guest } from "./testing/guest.ts";
+import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
+import type { Guest } from "../testing/guest.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const START = Date.parse("2026-12-22T12:00:00Z");

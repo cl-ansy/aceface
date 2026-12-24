@@ -14,10 +14,10 @@ import {
   TABLE_FULL,
   USER_ID_HEADER,
 } from "./tableObject.ts";
-import { createGuest, ORIGIN, stubTurnstile } from "./testing/guest.ts";
-import { mainTable, stackTable } from "./testing/seats.ts";
-import { acceptSocket, requestSocket } from "./testing/socket.ts";
-import type { TestSocket } from "./testing/socket.ts";
+import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
+import { mainTable, stackTable } from "../testing/seats.ts";
+import { acceptSocket, requestSocket } from "../testing/socket.ts";
+import type { TestSocket } from "../testing/socket.ts";
 
 const POLICY_VIOLATION = 1008;
 const MESSAGE_TOO_BIG = 1009;

@@ -1,6 +1,6 @@
 import { exports } from "cloudflare:workers";
 
-import type { LobbyTable } from "../apiContract.ts";
+import type { LobbyTable } from "../../apiContract.ts";
 import { listedTables } from "./tableCodes.ts";
 import type { ListedTable } from "./tableCodes.ts";
 import { findTable, MAIN_TABLE } from "./tables.ts";
