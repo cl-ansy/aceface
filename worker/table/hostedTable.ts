@@ -7,7 +7,6 @@ import type {
   GameIntent,
   GameServerMessage,
   GameState,
-  HostNotice,
   HostRefusal,
   Stamped,
   TableGame,
@@ -17,7 +16,6 @@ import {
   buyIn,
   openWallet,
   payoutEntry,
-  readWallet,
   refundBuyIn,
   seatMarkerEntry,
 } from "../money.ts";
@@ -33,10 +31,8 @@ import {
   walletOf,
 } from "./outbox.ts";
 import type { OutboxEntry, OutboxItem } from "./outbox.ts";
-import { readNames } from "../accounts/playerNames.ts";
 import {
   findSeated,
-  hasLeftUnpaid,
   isOwed,
   isPlaying,
   isSeatTaken,
@@ -48,6 +44,8 @@ import {
   sittingsAfter,
 } from "./sittings.ts";
 import type { Sitting } from "./sittings.ts";
+import { createSocketReports } from "./socketReports.ts";
+import type { ReportHost } from "./socketReports.ts";
 import { removeTable, saveSeatsTaken } from "./tableCodes.ts";
 import { insertRecord, readRecord, updateRecord } from "./tableStorage.ts";
 import type { PendingSit, TableRecord } from "./tableStorage.ts";
@@ -101,16 +99,10 @@ export type HostedTable = {
   readonly restoreAlarm: () => Promise<void>;
 };
 
-export type TableHost = {
+export type TableHost = ReportHost & {
   readonly name: string;
   readonly storage: DurableObjectStorage;
-  readonly db: D1Database;
-  /** Sends every socket the message for its user. */
-  readonly broadcast: (messageFor: (userId: string) => string) => void;
-  readonly isConnected: (userId: string) => boolean;
   readonly hasSockets: () => boolean;
-  /** Sends the player's own sockets the message. */
-  readonly send: (userId: string, message: string) => void;
   /** Notes on each of the player's sockets that they've just sat down or left. */
   readonly markMoved: (userIds: ReadonlySet<string>, seq: number) => void;
   /** Deletes all the table has stored. This HostedTable is no use after it. */
@@ -160,29 +152,21 @@ export function openHostedTable<
   ClientEvent,
   Reason extends string,
 >(
-  {
-    name,
-    storage,
-    db,
-    broadcast,
-    isConnected,
-    hasSockets,
-    send,
-    markMoved,
-    deleteStorage,
-  }: TableHost,
+  host: TableHost,
   {
     game,
     rules,
     isPermanent,
   }: TableConfig<State, Seat, Action, Event, View, ClientEvent, Reason>,
 ): HostedTable {
+  const { name, storage, db, broadcast, hasSockets, markMoved, deleteStorage } =
+    host;
+
   type Refusal = Reason | HostRefusal;
   type Message = GameServerMessage<View, ClientEvent, Refusal>;
   type SentMessage =
     | Stamped<Extract<Message, { view: View }>>
-    | Extract<Message, { kind: "rejected" }>
-    | HostNotice;
+    | Extract<Message, { kind: "rejected" }>;
   type ClientMessage = GameClientMessage<Seat, Action>;
   type SitMessage = Extract<ClientMessage, { type: "sit" }>;
   type ActMessage = Extract<ClientMessage, { type: "act" }>;
@@ -204,10 +188,11 @@ export function openHostedTable<
   let seatReportAttempts = 0;
   /** When a seat count D1 hasn't taken is sent again. */
   let seatReportRetryAt: number | null = null;
-  /** The newest read of each player's wallet, the only one that's reported. */
-  const walletReads = new Map<string, symbol>();
-  /** The newest read of the seated players' names, the only one that's sent. */
-  let namesRead: symbol | null = null;
+  const { reportWallet, reportNames } = createSocketReports(
+    host,
+    () => record,
+    logError,
+  );
 
   function storedRecord(): TableRecord<State, Seat> | null {
     const stored = readRecord<State, Seat>(storage.sql);
@@ -660,75 +645,6 @@ export function openHostedTable<
   /** Has the player's pages at other tables hear what this one did to their wallet. */
   function reportElsewhere(userId: string): void {
     tellTables(db, userId, (table) => table.reportWallet(userId), name);
-  }
-
-  /** Whether the wallet in D1 is still to change by something the table has done, or by a hand the player left. */
-  function isMoneyMoving(userId: string): boolean {
-    return (
-      record.pendingSit?.userId === userId ||
-      hasLeftUnpaid(record.sittings, userId) ||
-      record.outbox.some(({ entry }) => walletOf(entry) === userId)
-    );
-  }
-
-  async function reportWallet(userId: string): Promise<void> {
-    const read = Symbol(userId);
-    walletReads.set(userId, read);
-    if (isMoneyMoving(userId) || !isConnected(userId)) {
-      walletReads.delete(userId);
-      return;
-    }
-    try {
-      const wallet = await readWallet(db, userId);
-      if (walletReads.get(userId) !== read) {
-        return;
-      }
-      walletReads.delete(userId);
-      if (wallet !== null && !isMoneyMoving(userId)) {
-        send(userId, encode({ kind: "wallet", wallet }));
-      }
-    } catch (error) {
-      logError("walletUnread", error, { user: userId });
-      // Only in memory. If the object dies its sockets go too, and a new one gets a report.
-      setTimeout(() => {
-        if (walletReads.get(userId) === read) {
-          void reportWallet(userId);
-        }
-      }, RETRY_MS);
-    }
-  }
-
-  async function reportNames(): Promise<void> {
-    const read = Symbol("names");
-    namesRead = read;
-    try {
-      const userIds = seatedSittings(record.sittings).map(
-        ({ userId }) => userId,
-      );
-      const names =
-        userIds.length === 0
-          ? new Map<string, string>()
-          : await readNames(db, userIds);
-      if (namesRead !== read) {
-        return;
-      }
-      const message = encode({
-        kind: "names",
-        names: seatedSittings(record.sittings).flatMap(({ seat, userId }) => {
-          const name = names.get(userId);
-          return name === undefined ? [] : [{ seat, name }];
-        }),
-      });
-      broadcast(() => message);
-    } catch (error) {
-      logError("namesUnread", error);
-      // Only in memory, as a wallet's is.
-      setTimeout(() => {
-        if (namesRead === read) {
-          void reportNames();
-        }
-      }, RETRY_MS);
-    }
   }
 
   /** Null for a seq the table hasn't reached too, which no view of its own has. */
