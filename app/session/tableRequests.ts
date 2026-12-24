@@ -103,7 +103,7 @@ export async function requestLobby(): Promise<LobbyAnswer> {
 }
 
 /** A phone types curly apostrophes, which the server refuses. */
-function sentName(name: string): string | null {
+export function sentName(name: string): string | null {
   const plain = name.trim().replaceAll(/[‘’]/g, "'");
   return plain === "" ? null : plain;
 }

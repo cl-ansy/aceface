@@ -144,6 +144,20 @@ describe("making a table", () => {
     expect(second).toBe(first);
   });
 
+  it.each([
+    ["a space after it", "Dealer's Den", "Dealer's Den "],
+    ["a curly apostrophe", "Dealer's Den", "Dealer’s Den"],
+  ])("keeps the key for a name retyped with %s", async (_how, typed, again) => {
+    fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await store.set(makeTableAtom, typed);
+
+    await store.set(makeTableAtom, again);
+
+    const [first, second] = sentKeys();
+    expect(first).toEqual(expect.any(String));
+    expect(second).toBe(first);
+  });
+
   it("makes a new key for another name", async () => {
     fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await store.set(makeTableAtom, NAME);
