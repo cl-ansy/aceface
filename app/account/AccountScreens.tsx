@@ -391,9 +391,10 @@ function SavedAccount({
         You’re signed in as{" "}
         <strong className="text-text wrap-anywhere">{email}</strong>.
       </DialogDescription>
-      <div className="mt-2 flex flex-wrap items-center gap-x-4">
-        <p className="caps text-state">
-          <span className="text-text-muted">Name</span> {name}
+      <div className="flex flex-wrap items-center gap-x-4">
+        <p className="text-body-large">
+          You play as{" "}
+          <strong className="text-text wrap-anywhere uppercase">{name}</strong>.
         </p>
         <LinkButton onClick={() => setChanging("name")}>Change name</LinkButton>
       </div>

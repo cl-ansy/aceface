@@ -153,8 +153,10 @@ describe("a saved account", () => {
     expect(opened({ account: SAVED })).toContain(EMAIL);
   });
 
-  it("shows the player's name", () => {
-    expect(opened({ account: SAVED })).toContain(SAVED.name);
+  it("says who you play as", () => {
+    const text = opened({ account: SAVED }).replaceAll(/<[^>]*>/g, "");
+
+    expect(text).toContain(`You play as ${SAVED.name}.`);
   });
 
   it("can change the name", () => {
