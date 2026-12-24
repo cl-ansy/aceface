@@ -58,6 +58,7 @@ export const FAILURE_TEXT: Readonly<Record<AccountFailure, string>> = {
   nameTooLong: `Use at most ${MAX_NAME_LENGTH} characters.`,
   nameNotAllowed: "That name isn’t allowed. Try another.",
   nameTaken: "That name is taken. Try another.",
+  nameAlreadyPicked: "You’ve already picked a name.",
   guestFound:
     "You’re playing as a guest in another tab. Try again if you’re sure you want to leave those credits.",
   checkFailed:

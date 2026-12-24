@@ -21,6 +21,7 @@ export type AccountFailure =
   | "emailNotSent"
   | "emailInUse"
   | "alreadySaved"
+  | "nameAlreadyPicked"
   | "invalidEmail"
   | "badLink"
   | "nameTooShort"
@@ -42,6 +43,7 @@ const FAILURES: ReadonlyMap<string, AccountFailure> = new Map([
   ["EMAIL_NOT_SENT", "emailNotSent"],
   ["EMAIL_IN_USE", "emailInUse"],
   ["ALREADY_SAVED", "alreadySaved"],
+  ["NAME_ALREADY_PICKED", "nameAlreadyPicked"],
   ["INVALID_EMAIL", "invalidEmail"],
   ["INVALID_TOKEN", "badLink"],
   ["USERNAME_TOO_SHORT", "nameTooShort"],
@@ -89,8 +91,8 @@ export function changePassword(
   return post("/change-password", { currentPassword, newPassword });
 }
 
-/** Changes a saved player's name, which others at a table see. */
-export function changeName(name: string): Promise<AccountAnswer> {
+/** Picks a saved player's name for good, which others at a table see. */
+export function pickName(name: string): Promise<AccountAnswer> {
   // A phone types curly apostrophes, which the server refuses.
   return post("/update-user", { username: name.replaceAll(/[‘’]/g, "'") });
 }

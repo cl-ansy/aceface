@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  changeName,
   changePassword,
+  pickName,
   requestLink,
   setPassword,
   signIn,
@@ -73,8 +73,8 @@ describe("each request", () => {
       null,
     ],
     [
-      "changes a name, with a phone's curly apostrophe made plain",
-      () => changeName("Ada’s ace"),
+      "picks a name, with a phone's curly apostrophe made plain",
+      () => pickName("Ada’s ace"),
       "/update-user",
       { username: "Ada's ace" },
       null,
@@ -103,6 +103,7 @@ describe("a refused request", () => {
     [400, "USERNAME_IS_ALREADY_TAKEN", "nameTaken"],
     [401, "INVALID_EMAIL_OR_PASSWORD", "wrongSignIn"],
     [403, "ALREADY_SAVED", "alreadySaved"],
+    [403, "NAME_ALREADY_PICKED", "nameAlreadyPicked"],
     [403, "VERIFICATION_FAILED", "checkFailed"],
     [409, "EMAIL_IN_USE", "emailInUse"],
     [429, "TOO_MANY_EMAILS", "tooManyEmails"],

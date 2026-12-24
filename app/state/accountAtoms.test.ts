@@ -35,11 +35,17 @@ import {
   tableViewAtom,
 } from "@/state/blackjackAtoms";
 
-const GUEST: Account = { id: "guest-1", email: null, name: "Guest 4821" };
+const GUEST: Account = {
+  id: "guest-1",
+  email: null,
+  name: "Guest 4821",
+  canPickName: false,
+};
 const PLAYER: Account = {
   id: "player-1",
   email: "ada@example.com",
   name: "ada lovelace",
+  canPickName: true,
 };
 const SEAT = 3;
 const BET_CENTS = 1000;
