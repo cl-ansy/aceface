@@ -1,7 +1,7 @@
 import { exports } from "cloudflare:workers";
 
 import { tableSocketPath } from "../apiContract.ts";
-import { createAuth } from "./auth.ts";
+import { createAuth } from "./accounts/auth.ts";
 import {
   FORBIDDEN,
   INTERNAL_SERVER_ERROR,
@@ -9,9 +9,9 @@ import {
   UNAUTHORIZED,
   UPGRADE_REQUIRED,
 } from "./status.ts";
-import { visitTable } from "./tableCodes.ts";
-import { USER_ID_HEADER } from "./tableObject.ts";
-import { MAIN_TABLE, tableName } from "./tables.ts";
+import { visitTable } from "./table/tableCodes.ts";
+import { USER_ID_HEADER } from "./table/tableObject.ts";
+import { MAIN_TABLE, tableName } from "./table/tables.ts";
 
 const TABLE_SOCKET = new URLPattern({ pathname: tableSocketPath(":name") });
 

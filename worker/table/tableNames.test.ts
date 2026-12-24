@@ -1,7 +1,7 @@
 import { cuss } from "cuss";
 import { describe, expect, test } from "vitest";
 
-import { MAX_TABLE_NAME_LENGTH } from "../apiContract.ts";
+import { MAX_TABLE_NAME_LENGTH } from "../../apiContract.ts";
 import { isTableNameAllowed, tidyTableName } from "./tableNames.ts";
 
 describe("a tidied name", () => {

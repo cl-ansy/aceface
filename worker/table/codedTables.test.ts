@@ -14,23 +14,23 @@ import {
   openWallet,
   payoutEntry,
   STARTING_GRANT_CENTS,
-} from "./money.ts";
+} from "../money.ts";
 import { MAX_RETRY_MS, RETRY_MS, sendEntries } from "./outbox.ts";
 import { createTable, hasTable, visitTable } from "./tableCodes.ts";
 import { USER_ID_HEADER } from "./tableObject.ts";
 import { tableName } from "./tables.ts";
-import { createGuest, ORIGIN, stubTurnstile } from "./testing/guest.ts";
-import type { Guest } from "./testing/guest.ts";
-import { runBeforeWrite } from "./testing/interleave.ts";
-import { acceptAll, refuseLedger } from "./testing/ledger.ts";
+import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
+import type { Guest } from "../testing/guest.ts";
+import { runBeforeWrite } from "../testing/interleave.ts";
+import { acceptAll, refuseLedger } from "../testing/ledger.ts";
 import {
   crashWithPendingSit,
   joinTable,
   stackTable,
   tableNamed,
-} from "./testing/seats.ts";
-import type { TablePlayer } from "./testing/seats.ts";
-import { requestSocket } from "./testing/socket.ts";
+} from "../testing/seats.ts";
+import type { TablePlayer } from "../testing/seats.ts";
+import { requestSocket } from "../testing/socket.ts";
 
 const BET_CENTS = 1000;
 /** Longer than any deal takes to land, and shorter than a turn. */

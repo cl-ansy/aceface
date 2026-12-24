@@ -1,6 +1,6 @@
 import { API_PATHS } from "../apiContract.ts";
 import type { OwnAccountErrorCode } from "../apiContract.ts";
-import { AUTH_ROUTES, createAuth, SIGN_IN_ROUTES } from "./auth.ts";
+import { AUTH_ROUTES, createAuth, SIGN_IN_ROUTES } from "./accounts/auth.ts";
 import { readBody } from "./body.ts";
 import { postCanvasFailure } from "./canvasFailure.ts";
 import { errorResponse } from "./errorResponse.ts";

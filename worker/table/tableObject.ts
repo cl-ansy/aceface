@@ -4,8 +4,8 @@ import { z } from "zod";
 
 import { openHostedTable } from "./hostedTable.ts";
 import type { HostedTable, SeatMarkerResult } from "./hostedTable.ts";
-import type { LedgerSitting } from "./money.ts";
-import { SWITCHING_PROTOCOLS, TOO_MANY_REQUESTS } from "./status.ts";
+import type { LedgerSitting } from "../money.ts";
+import { SWITCHING_PROTOCOLS, TOO_MANY_REQUESTS } from "../status.ts";
 import { findTable } from "./tables.ts";
 import { storedName } from "./tableStorage.ts";
 

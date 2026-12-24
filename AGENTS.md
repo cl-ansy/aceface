@@ -46,7 +46,9 @@ The repo is shaped like what `cf init` scaffolds for a Vite + React app, with th
   - `lib/`: what the app shares, such as the table's measures (`table.ts`) and the chip values (`chips.ts`), with no scene imports.
 - `engine/`: the rules engine, the workspace package `@aceface/engine`. Intents go in, state and events come out, and it says what each viewer may see.
 - `apiContract.ts`: the paths, answers, error codes and limits the app and the Worker share. `cloudflare.config.ts` must never import it, or `pnpm dev` won't serve it to the Worker.
-- `worker/`: the Worker. It routes `/api/*` and `/table/*`, runs a Durable Object per table, and keeps auth and money in D1.
+- `worker/`: the Worker. It routes `/api/*` and `/table/*`, and keeps auth and money in D1. Every change to a wallet is in `money.ts`.
+  - `accounts/`: Better Auth, accounts with an email and a password, the emails and players' names.
+  - `table/`: a Durable Object per table and the game it hosts, the tables players make and the lobby.
 - `migrations/` for D1, `docs/rules.md` and `docs/scenarios/` for the game's rules, and `DESIGN.md` for the design.
 - Source art lives in the private repo `~/Code/aceface-assets`. Only its builds under `public/assets/` belong in this repo, never the original files.
 
@@ -57,6 +59,8 @@ Each folder below has an `AGENTS.md` of its own, with the constraints its code c
 | Before you touch                                                                | Read                                     |
 | ------------------------------------------------------------------------------- | ---------------------------------------- |
 | `worker/`, `migrations/`, `cloudflare.config.ts`, `cloudflare.resources.ts`     | `worker/AGENTS.md`                       |
+| `worker/accounts/`, a session, an email, a password or a username               | `worker/accounts/AGENTS.md`              |
+| `worker/table/`, the Durable Object, the lobby, a table's code or name          | `worker/table/AGENTS.md`                 |
 | `engine/`                                                                       | `engine/AGENTS.md`                       |
 | `app/scene/`, `public/assets/`, `app/lib/table.ts`, the models, cards, the shoe | `app/scene/AGENTS.md`                    |
 | the bar, the badges, the panels, chips, purses or keys                          | `app/scene/blackjack/AGENTS.md`          |

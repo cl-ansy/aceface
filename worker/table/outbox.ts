@@ -1,5 +1,5 @@
-import { ledgerInsert, savedTopUp } from "./money.ts";
-import type { LedgerEntry } from "./money.ts";
+import { ledgerInsert, savedTopUp } from "../money.ts";
+import type { LedgerEntry } from "../money.ts";
 
 /** A round that's over, for its history. */
 export type RoundEntry = {
