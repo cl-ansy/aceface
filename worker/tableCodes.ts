@@ -25,13 +25,15 @@ export function parseCode(text: string): string | null {
 }
 
 /**
- * Makes a table and gives its code, or null past a limit. The limits are in the
- * insert's WHERE, so requests that arrive together can't all pass. A table
- * nobody has opened has no object to clean it up, so old ones go here.
+ * Makes a table and gives its code, or null past a limit. A repeat, with the
+ * same key, gets the first table as it was. The limits are in the insert's
+ * WHERE, so requests that arrive together can't all pass. A table nobody has
+ * opened has no object to clean it up, so old ones go here.
  */
 export async function createTable(
   db: D1Database,
   creatorId: string,
+  key: string,
   ip: string,
   name: string | null,
   now: Date,
@@ -39,7 +41,7 @@ export async function createTable(
   const nowSeconds = toSeconds(now.getTime());
   for (;;) {
     const code = randomCode();
-    const [, taken, inserted] = await db.batch([
+    const [, taken, , keyed] = await db.batch<{ code: string }>([
       db
         .prepare(
           "DELETE FROM tables WHERE last_visit_at IS NULL AND created_at <= ?1",
@@ -48,18 +50,32 @@ export async function createTable(
       selectTable(db, code),
       db
         .prepare(
-          `INSERT INTO tables (code, creator_id, ip, created_at, is_listed, name)
-           SELECT ?1, ?2, ?3, ?4, 1, ?6
+          `INSERT INTO tables (code, creator_id, ip, created_at, is_listed, name, idempotency_key)
+           SELECT ?1, ?2, ?3, ?4, 1, ?6, ?7
            WHERE (SELECT count(*) FROM tables
                   WHERE creator_id = ?2 AND created_at > ?5) < ${MAX_TABLES_PER_PLAYER_DAY}
              AND (SELECT count(*) FROM tables
                   WHERE ip = ?3 AND created_at > ?5) < ${MAX_TABLES_PER_IP_DAY}
-           ON CONFLICT (code) DO NOTHING`,
+           ON CONFLICT DO NOTHING`,
         )
-        .bind(code, creatorId, ip, nowSeconds, nowSeconds - DAY_SECONDS, name),
+        .bind(
+          code,
+          creatorId,
+          ip,
+          nowSeconds,
+          nowSeconds - DAY_SECONDS,
+          name,
+          key,
+        ),
+      db
+        .prepare(
+          "SELECT code FROM tables WHERE creator_id = ?1 AND idempotency_key = ?2",
+        )
+        .bind(creatorId, key),
     ]);
-    if (inserted?.meta.changes === 1) {
-      return code;
+    const made = keyed?.results[0];
+    if (made !== undefined) {
+      return made.code;
     }
     if (taken?.results.length === 0) {
       return null;

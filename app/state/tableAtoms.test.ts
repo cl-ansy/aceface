@@ -52,6 +52,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The idempotency key of each request so far. */
+function sentKeys(): ReadonlyArray<string | null> {
+  return fetchStub.mock.calls.map(([, init]) =>
+    new Headers(init?.headers).get("idempotency-key"),
+  );
+}
+
 describe("making a table", () => {
   it("doesn't start as New table is opened", () => {
     store.set(tableDialogAtom, "new");
@@ -112,6 +119,39 @@ describe("making a table", () => {
     await store.set(makeTableAtom, NAME);
 
     expect(store.get(newTableAtom)).toEqual({ kind: "made", code: CODE });
+  });
+
+  it("tries the same name again with the same key", async () => {
+    fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await store.set(makeTableAtom, NAME);
+
+    await store.set(makeTableAtom, NAME);
+
+    const [first, second] = sentKeys();
+    expect(first).toEqual(expect.any(String));
+    expect(second).toBe(first);
+  });
+
+  it("keeps the key when the dialog is opened again", async () => {
+    fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await store.set(makeTableAtom, NAME);
+    store.set(tableDialogAtom, "new");
+
+    await store.set(makeTableAtom, NAME);
+
+    const [first, second] = sentKeys();
+    expect(first).toEqual(expect.any(String));
+    expect(second).toBe(first);
+  });
+
+  it("makes a new key for another name", async () => {
+    fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await store.set(makeTableAtom, NAME);
+
+    await store.set(makeTableAtom, "Early Birds");
+
+    const [first, second] = sentKeys();
+    expect(second).not.toBe(first);
   });
 });
 

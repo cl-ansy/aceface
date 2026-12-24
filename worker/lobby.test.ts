@@ -98,6 +98,7 @@ async function newTable(
     db,
     owner.id,
     crypto.randomUUID(),
+    crypto.randomUUID(),
     name,
     new Date(Date.now() - ageMs),
   );

@@ -1,6 +1,11 @@
 import { refusalIn, request } from "@/session/request";
 
-import { API_PATHS, lobbySchema, tableSchema } from "../../apiContract.ts";
+import {
+  API_PATHS,
+  IDEMPOTENCY_KEY_HEADER,
+  lobbySchema,
+  tableSchema,
+} from "../../apiContract.ts";
 import type { LobbyTable, NewTableRequest } from "../../apiContract.ts";
 
 export type { LobbyTable };
@@ -28,11 +33,17 @@ export type LobbyAnswer =
   | { readonly kind: "listed"; readonly tables: ReadonlyArray<LobbyTable> }
   | { readonly kind: "failed"; readonly reason: ReadFailure };
 
-/** Makes a table, which strangers find in the lobby. It's never sent again by itself: each one that arrives makes another. */
-export async function requestNewTable(name: string): Promise<NewTableAnswer> {
+/** Makes a table, which strangers find in the lobby. `key` is a UUID, and asking again with the same one gives the same table. */
+export async function requestNewTable(
+  name: string,
+  key: string,
+): Promise<NewTableAnswer> {
   const response = await request(API_PATHS.tables, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      [IDEMPOTENCY_KEY_HEADER]: key,
+    },
     body: JSON.stringify({ name: sentName(name) } satisfies NewTableRequest),
   });
   if (response === null) {

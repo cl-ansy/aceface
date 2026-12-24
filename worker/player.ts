@@ -84,18 +84,16 @@ async function postMarker(
   db: D1Database,
   player: Player,
 ): Promise<Response> {
-  const key = idempotencyKeySchema.safeParse(
-    request.headers.get(IDEMPOTENCY_KEY_HEADER),
-  );
-  if (!key.success) {
+  const key = idempotencyKey(request);
+  if (key === null) {
     return errorResponse("idempotencyKeyRequired", BAD_REQUEST);
   }
-  const lent = await takeMarker(db, player.id, key.data);
+  const lent = await takeMarker(db, player.id, key);
   return moneyResponse(
     db,
     player,
     !lent.ok && lent.reason === "atTable"
-      ? await takeMarkerAtTable(lent.sitting, key.data)
+      ? await takeMarkerAtTable(lent.sitting, key)
       : lent,
   );
 }
@@ -116,10 +114,8 @@ async function postRepayment(
   db: D1Database,
   player: Player,
 ): Promise<Response> {
-  const key = idempotencyKeySchema.safeParse(
-    request.headers.get(IDEMPOTENCY_KEY_HEADER),
-  );
-  if (!key.success) {
+  const key = idempotencyKey(request);
+  if (key === null) {
     return errorResponse("idempotencyKeyRequired", BAD_REQUEST);
   }
   const repayment = await readJson(
@@ -134,7 +130,7 @@ async function postRepayment(
   return moneyResponse(
     db,
     player,
-    await repayDebt(db, player.id, key.data, repayment.body.amountCents),
+    await repayDebt(db, player.id, key, repayment.body.amountCents),
   );
 }
 
@@ -162,6 +158,10 @@ async function postTable(
   db: D1Database,
   player: Player,
 ): Promise<Response> {
+  const key = idempotencyKey(request);
+  if (key === null) {
+    return errorResponse("idempotencyKeyRequired", BAD_REQUEST);
+  }
   const newTable = await readJson(
     request,
     MAX_BODY_BYTES,
@@ -178,6 +178,7 @@ async function postTable(
   const code = await createTable(
     db,
     player.id,
+    key,
     ipFrom(request.headers),
     name === "" ? null : name,
     new Date(),
@@ -191,6 +192,13 @@ async function getLobby(_request: Request, db: D1Database): Promise<Response> {
   return Response.json({
     tables: await readLobby(db),
   } satisfies LobbyTables);
+}
+
+function idempotencyKey(request: Request): string | null {
+  const key = idempotencyKeySchema.safeParse(
+    request.headers.get(IDEMPOTENCY_KEY_HEADER),
+  );
+  return key.success ? key.data : null;
 }
 
 /** Answers as soon as D1 has: a slow table mustn't make a movement that's done look like one that failed. */
