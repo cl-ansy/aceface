@@ -55,7 +55,7 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
     );
   }
   if (routeName === CANVAS_FAILURES_ROUTE) {
-    return postCanvasFailure(request);
+    return postCanvasFailure(request, env.CANVAS_FAILURE_LIMIT);
   }
   const route = PLAYER_ROUTES.get(routeName);
   if (route === undefined) {

@@ -1,7 +1,13 @@
 import { z } from "zod";
 
 import { readBody } from "./body.ts";
-import { BAD_REQUEST, NO_CONTENT, PAYLOAD_TOO_LARGE } from "./status.ts";
+import { ipFrom } from "./clientIp.ts";
+import {
+  BAD_REQUEST,
+  NO_CONTENT,
+  PAYLOAD_TOO_LARGE,
+  TOO_MANY_REQUESTS,
+} from "./status.ts";
 
 const MAX_BODY_BYTES = 32 * 1024;
 const MAX_TEXT_LENGTH = 2000;
@@ -15,7 +21,16 @@ const failureSchema = z.object({
 });
 
 /** Logs that a page couldn't draw the table. It needs no session, since that can happen before there's a guest. */
-export async function postCanvasFailure(request: Request): Promise<Response> {
+export async function postCanvasFailure(
+  request: Request,
+  limiter: RateLimit,
+): Promise<Response> {
+  const { success: isWithinLimit } = await limiter.limit({
+    key: ipFrom(request.headers),
+  });
+  if (!isWithinLimit) {
+    return new Response(null, { status: TOO_MANY_REQUESTS });
+  }
   const body = await readBody(request, MAX_BODY_BYTES);
   if (body === null) {
     return new Response(null, { status: PAYLOAD_TOO_LARGE });
