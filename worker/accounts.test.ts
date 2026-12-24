@@ -922,8 +922,8 @@ describe("changing a password", () => {
 test("a new password closes the player's sockets at every table they've been to", async () => {
   const { user, cookie } = await newAccount("tables@example.com");
   const codes = [
-    await createTable(env.DB, user.id, "192.0.2.1", new Date()),
-    await createTable(env.DB, user.id, "192.0.2.1", new Date()),
+    await createTable(env.DB, user.id, "192.0.2.1", null, new Date()),
+    await createTable(env.DB, user.id, "192.0.2.1", null, new Date()),
   ];
   const sockets = await Promise.all(
     codes.map((code) => openSocket(cookie, code ?? "")),

@@ -74,7 +74,13 @@ afterEach(async () => {
 });
 
 async function newTable(): Promise<string> {
-  const made = await createTable(db, owner.id, crypto.randomUUID(), new Date());
+  const made = await createTable(
+    db,
+    owner.id,
+    crypto.randomUUID(),
+    null,
+    new Date(),
+  );
   if (made === null) {
     throw new Error("The owner is past a limit");
   }
@@ -629,13 +635,16 @@ test("an object a late call wakes after its table is gone cleans itself up", asy
   await removed();
 });
 
-test("a table stored before it kept when it was vacated still loads", async () => {
-  await runInDurableObject(tableNamed("main"), (_, { storage }) => {
-    storage.sql.exec("ALTER TABLE table_record DROP COLUMN vacated_at");
-  });
-  await evictDurableObject(tableNamed("main"));
+test.each(["vacated_at", "reported_seats"])(
+  "a table stored before it had %s still loads",
+  async (column) => {
+    await runInDurableObject(tableNamed("main"), (_, { storage }) => {
+      storage.sql.exec(`ALTER TABLE table_record DROP COLUMN ${column}`);
+    });
+    await evictDurableObject(tableNamed("main"));
 
-  const player = await sit(owner, "main");
+    const player = await sit(owner, "main");
 
-  expect(player.seq()).toBeGreaterThan(0);
-});
+    expect(player.seq()).toBeGreaterThan(0);
+  },
+);

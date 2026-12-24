@@ -8,6 +8,7 @@ import {
   MAX_TABLES_PER_PLAYER_DAY,
   visitTable,
 } from "./tableCodes.ts";
+import { MAX_TABLE_NAME_LENGTH } from "./tableNames.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "./testing/guest.ts";
 import type { Guest } from "./testing/guest.ts";
 
@@ -44,7 +45,7 @@ function create({
   ip?: string;
   afterMs?: number;
 } = {}): Promise<string | null> {
-  return createTable(db, creatorId, ip, new Date(START + afterMs));
+  return createTable(db, creatorId, ip, null, new Date(START + afterMs));
 }
 
 async function createOne(afterMs = 0): Promise<string> {
@@ -73,11 +74,33 @@ function made(codes: ReadonlyArray<string | null>): number {
   return codes.filter((code) => code !== null).length;
 }
 
-function postTable(origin = ORIGIN, ip = newIp()): Promise<Response> {
+const UNNAMED_BODY = '{"name":null}';
+
+function postTable({
+  origin = ORIGIN,
+  ip = newIp(),
+  body = UNNAMED_BODY,
+}: {
+  origin?: string;
+  ip?: string;
+  body?: string | null;
+} = {}): Promise<Response> {
   return exports.default.fetch(`${ORIGIN}/api/tables`, {
     method: "POST",
     headers: { origin, cookie: guest.cookie, "cf-connecting-ip": ip },
+    body,
   });
+}
+
+function postNamed(name: string): Promise<Response> {
+  return postTable({ body: JSON.stringify({ name }) });
+}
+
+async function storedNames(): Promise<ReadonlyArray<unknown>> {
+  const { results } = await db
+    .prepare("SELECT name FROM tables")
+    .all<{ name: string | null }>();
+  return results.map(({ name }) => name);
 }
 
 function getTable(query: string): Promise<Response> {
@@ -97,7 +120,9 @@ describe("POST /api/tables", () => {
   });
 
   test("is refused from another origin", async () => {
-    expect((await postTable("https://example.com")).status).toBe(403);
+    expect((await postTable({ origin: "https://example.com" })).status).toBe(
+      403,
+    );
   });
 
   test("says when the player has made too many", async () => {
@@ -112,13 +137,59 @@ describe("POST /api/tables", () => {
   });
 
   test("counts an IPv6 customer's addresses as one", async () => {
-    await postTable(ORIGIN, "2001:db8:1:2::3");
-    await postTable(ORIGIN, "2001:db8:1:9::4");
+    await postTable({ ip: "2001:db8:1:2::3" });
+    await postTable({ ip: "2001:db8:1:9::4" });
 
     const ips = await db
       .prepare("SELECT count(DISTINCT ip) AS n FROM tables")
       .first<number>("n");
     expect(ips).toBe(1);
+  });
+
+  test("keeps the tidied name", async () => {
+    await postNamed("  Night   Owls ");
+
+    expect(await storedNames()).toEqual(["Night Owls"]);
+  });
+
+  test("takes only spaces as no name", async () => {
+    await postNamed("   ");
+
+    expect(await storedNames()).toEqual([null]);
+  });
+
+  test("refuses a name strangers shouldn't see", async () => {
+    const response = await postNamed("fuck");
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "nameNotAllowed" });
+  });
+
+  test("makes no table for a name it refuses", async () => {
+    await postNamed("n".repeat(MAX_TABLE_NAME_LENGTH + 1));
+
+    expect(await storedNames()).toEqual([]);
+  });
+
+  test.each([
+    null,
+    "not json",
+    "{}",
+    '{"name":7}',
+    '{"isListed":false,"name":null}',
+  ])("refuses the body %s", async (body) => {
+    const response = await postTable({ body });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalidTable" });
+  });
+
+  test("refuses a body too large to be a table", async () => {
+    const response = await postTable({
+      body: `${UNNAMED_BODY}${" ".repeat(1024)}`,
+    });
+
+    expect(response.status).toBe(413);
   });
 });
 

@@ -326,7 +326,7 @@ The table is the show: real felt, chips and cards, lit from above. The interface
 
 ## Typography
 
-Everything short is Sofia Sans Extra Condensed at 900, in capitals: keys, totals, amounts, titles and tabs. Every full sentence is Sofia Sans Semi Condensed at 500, in sentence case. A sentence is never in capitals. Numbers are tabular, so an amount doesn't shift as it changes. A chip of 1,000 or more says 1K, 5K or 10K.
+Everything short is Sofia Sans Extra Condensed at 900, in capitals: keys, totals, amounts, titles and tabs. Every full sentence is Sofia Sans Semi Condensed at 500, in sentence case. A sentence is never in capitals. Facts listed under a name, as in a lobby row, are in the sentences' face and case too, since capitals next to capitals run together. Numbers are tabular, so an amount doesn't shift as it changes. A chip of 1,000 or more says 1K, 5K or 10K.
 
 Both faces are on Google Fonts under the Open Font License. Under 856px, actions use `action-phone`, side keys are 22px, a sheet's title is 32px and its tabs are 24px. Above the bar on a wider window, side keys are 24px.
 
@@ -360,7 +360,7 @@ Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. 
 | Out of chips                      | "Take a marker for a loan of 1,000 credits." | Take a marker                   |
 | The connection has stopped        | Why, in a sentence                           | One `key-main` that tries again |
 | No table has the link's code      | Why, in a sentence                           | Main table                      |
-| Every seat is taken               | Why, in a sentence                           | New table                       |
+| Every seat is taken               | Why, in a sentence                           | Lobby                           |
 | Your credits are at another table | Which one, in a sentence                     | Go there                        |
 | No seat                           | How to take one, across both halves          |                                 |
 
@@ -369,13 +369,13 @@ Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. 
 - **Chips under 856px.** Every value is in one row of 50px chips that swipes, with no chevrons and part of the next chip showing. Bet is 116px wide beside it.
 - **Sit out.** It's a 134px side key at the left, right of what the round is waiting for and away from Clear and Leave. Above the bar it's at the right end of the row.
 - **Bankruptcy.** It's offered only without a seat. It's a `key-side` in the first side place, and in the bar's left half under 856px. Play as a guest goes in the same places when you're signed out, with Sign in as the `key-main`.
-- **Other tables.** Join by code goes there too when every seat is taken. When the table has all its viewers, New table and Join by code are both side keys and Try again is the `key-main`, under them on a phone.
+- **Other tables.** New table goes there too when every seat is taken, with Lobby as the `key-main`. When the table has all its viewers, New table and Lobby are both side keys and Try again is the `key-main`, under them on a phone.
 - **Offers and notices under 856px.** The bar grows: the state, then the sentence, then the keys under them. A lost seat says why there, with how to take a new one under it in `text-muted`. On a wider window that sentence goes where "how to take one" does.
 
 ### The rest of the screen
 
 - The wordmark is at the top left. Your credits, any debt and the menu are in the top right corner, 48px high and flush with both edges. The menu and the strategy chart hang from it.
-- The menu has up to three groups with a rule between them and no headings. Basic strategy and Rules and stats come first, then the tables, then Account and Dev. Stats and About are tabs behind Rules and stats. The tables are New table and Join with a code, and at a table with a code Invite goes before them and Main table after. With no account the tables and Account are left out. Main table is off during a hand and says why under its name.
+- The menu has up to three groups with a rule between them and no headings. Basic strategy and Rules and stats come first, then the tables, then Account and Dev. Stats and About are tabs behind Rules and stats. The tables are Lobby, New table and Join with a code, and at a table with a code Invite goes after Lobby and Main table goes last. With no account the tables and Account are left out. Main table is off during a hand and says why under its name.
 - The save prompt hangs from the corner too, 360px wide, or across the full width under 856px. The chart goes below it when both are open.
 - Connecting, loading and a table that failed to load are flat bands across the screen.
 - Reconnecting is a 36px plate that hangs from the corner, in `error`. The keys go to their waiting state and stay where they are.
@@ -431,6 +431,7 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
 
 - **Coin and sign.** The coin has the plain G and goes beside a balance, at 30px. The sign is the G with two lines through it and is written before an amount, at 34px or more. An amount takes one or the other. No screen uses the sign yet: an amount on a badge, a key or a plate is a bare number. Both are rendered brass, like the chips, so they're never flattened to one color or redrawn as SVGs. `build-credits.py` in `aceface-assets` renders them. Its export puts the coin in `public/assets/credits/`. The sign has no export until a screen uses it.
 - **Sheet.** A title or tabs, then what it asks. It has no description unless there's something to say that the rest doesn't. It ends in one `key-main` and at most one `key-side`, the side one first.
+- **Lobby.** A sheet with a row for each table and a 2px `line` between them. A row has the table's name in 28px capitals, the one heavy thing in it besides the key. The rest is `body`. Under the name are the game, the minimum bet and the seats taken over the total, as in 3/7 seated, all in `text-muted`. While someone is seated and there's room, the count taken is in `text` at 700, since that's what a player picks by. The code is in `text-muted`: from 856px in a column of its own, 24px left of the key, and under that right after the name. A table with no name has its code in the name's place. The main table is the only one with no code, since a player can name theirs MAIN TABLE too. The 44px Join key is a `key-side`, since no one table is the main choice. A full table's name is `text-muted` too and its key is off, so the whole row drops back, and the table you're at says You're here in place of the key. Only the rows scroll, so the title and Refresh stay on screen. Refresh is a 44px `key-side` at the right, quieter than a sheet's own keys. With no rows it says no tables are open.
 - **Strategy chart.** 360px wide, or the full width under 856px. A cell has the move's key and then, in lower case, the one to use if the first isn't allowed.
 
 ## Do's and Don'ts

@@ -196,6 +196,11 @@ export class TableObject extends DurableObject<Env> {
     return this.#hosted().takeMarker(sitting, key);
   }
 
+  /** How many are seated, for the lobby. */
+  seatsTaken(): number {
+    return this.#hosted().seatsTaken();
+  }
+
   /** Tells the player's sockets what's in their wallet, after a wallet route changed it. */
   reportWallet(userId: string): Promise<void> {
     return this.#hosted().reportWallet(userId);

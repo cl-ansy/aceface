@@ -1,4 +1,8 @@
-import { blackjack, createTableRules } from "@aceface/engine/blackjack";
+import {
+  blackjack,
+  createTableRules,
+  SEAT_COUNT,
+} from "@aceface/engine/blackjack";
 
 import { parseCode } from "./tableCodes.ts";
 
@@ -16,7 +20,9 @@ export function findTable(name: string) {
   }
   return {
     game: blackjack,
+    gameName: "blackjack",
     rules: createTableRules(),
+    seatCount: SEAT_COUNT,
     isPermanent: name === MAIN_TABLE,
   };
 }

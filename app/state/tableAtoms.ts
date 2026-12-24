@@ -1,7 +1,15 @@
 import { atom } from "jotai";
 
-import { findTable, requestNewTable } from "@/session/tableRequests";
-import type { NewTableAnswer } from "@/session/tableRequests";
+import {
+  findTable,
+  requestLobby,
+  requestNewTable,
+} from "@/session/tableRequests";
+import type {
+  LobbyTable,
+  ReadFailure,
+  TableRequestFailure,
+} from "@/session/tableRequests";
 import {
   currentTableAtom,
   isHandInTheWayAtom,
@@ -9,36 +17,76 @@ import {
   tableSwitchAtom,
 } from "@/state/blackjackAtoms";
 
-export type TableDialog = "new" | "join" | "invite";
+export type TableDialog = "lobby" | "new" | "join" | "invite";
+
+/** A table being made keeps the name it was given, so a form opened again meanwhile still has it. */
+export type NewTable =
+  | { readonly kind: "making"; readonly name: string }
+  | { readonly kind: "made"; readonly code: string }
+  | {
+      readonly kind: "failed";
+      readonly reason: TableRequestFailure;
+      readonly name: string;
+    };
 
 /** The table you've made from this page. It stays, so opening the dialog again shows its code and makes no other. */
-export const newTableAtom = atom<NewTableAnswer | { kind: "making" } | null>(
-  null,
-);
+export const newTableAtom = atom<NewTable | null>(null);
 
 /** Makes a table, unless this page has one or is waiting for one. */
-export const makeTableAtom = atom(null, async (get, set) => {
+export const makeTableAtom = atom(null, async (get, set, name: string) => {
   const kind = get(newTableAtom)?.kind;
   if (kind === "making" || kind === "made") {
     return;
   }
-  set(newTableAtom, { kind: "making" });
-  set(newTableAtom, await requestNewTable());
+  set(newTableAtom, { kind: "making", name });
+  const answer = await requestNewTable(name);
+  set(newTableAtom, answer.kind === "failed" ? { ...answer, name } : answer);
+});
+
+export type Lobby = {
+  /** The last list that came, or null before the first. */
+  readonly tables: ReadonlyArray<LobbyTable> | null;
+  readonly status: "loading" | "loaded" | ReadFailure;
+};
+
+export const lobbyAtom = atom<Lobby | null>(null);
+
+/** Loads the lobby, with the rows it has left on show. Only the newest load's answer counts. */
+export const loadLobbyAtom = atom(null, async (get, set) => {
+  const loading: Lobby = {
+    tables: get(lobbyAtom)?.tables ?? null,
+    status: "loading",
+  };
+  set(lobbyAtom, loading);
+  const answer = await requestLobby();
+  if (get(lobbyAtom) !== loading) {
+    return;
+  }
+  set(
+    lobbyAtom,
+    answer.kind === "failed"
+      ? { ...loading, status: answer.reason }
+      : { tables: answer.tables, status: "loaded" },
+  );
 });
 
 /** A new object each time one opens, so what an opening started can tell it from the next. */
 const shownDialogAtom = atom<{ readonly dialog: TableDialog } | null>(null);
 
-/** The open dialog about tables, or null. Opening one takes down an old failure, and New table makes the table. */
+/** The open dialog about tables, or null. Opening one takes down an old failure, and the lobby loads a new list. */
 export const tableDialogAtom = atom(
   (get) => get(shownDialogAtom)?.dialog ?? null,
   (get, set, dialog: TableDialog | null) => {
     if (get(tableSwitchAtom)?.status === "failed") {
       set(tableSwitchAtom, null);
     }
+    if (get(newTableAtom)?.kind === "failed") {
+      set(newTableAtom, null);
+    }
     set(shownDialogAtom, dialog === null ? null : { dialog });
-    if (dialog === "new") {
-      void set(makeTableAtom);
+    if (dialog === "lobby") {
+      set(lobbyAtom, null);
+      void set(loadLobbyAtom);
     }
   },
 );

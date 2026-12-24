@@ -50,6 +50,8 @@ const workerProject = defineProject({
     name: "worker",
     setupFiles: ["worker/testing/applyMigrations.ts"],
     include: ["worker/**/*.test.ts"],
+    // Its ES module wraps a CommonJS one in a way the plugin can't load unbundled.
+    deps: { optimizer: { ssr: { enabled: true, include: ["obscenity"] } } },
   },
 });
 

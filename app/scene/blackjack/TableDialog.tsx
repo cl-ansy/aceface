@@ -11,7 +11,7 @@ const TableScreens = lazy(
   orLoadFailed(() => import("@/scene/blackjack/TableScreens")),
 );
 
-/** Where you make a table, join one by its code or invite others to yours. */
+/** Where you find a table, make one, join one by its code or invite others to yours. */
 export function TableDialog() {
   const [dialog, setDialog] = useAtom(tableDialogAtom);
   const openerRef = useRef<HTMLElement | null>(null);

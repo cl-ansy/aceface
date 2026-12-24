@@ -323,17 +323,20 @@ function fullSeatsStore(): Store {
 
 describe("BottomBar when the table has no room", () => {
   it("offers other tables when every seat is taken", () => {
-    expect(buttonNames(bar(fullSeatsStore()))).toEqual([
-      "Join by code",
-      "New table",
-    ]);
+    expect(buttonNames(bar(fullSeatsStore()))).toEqual(["New table", "Lobby"]);
   });
 
   it("offers them in a phone's bar, once", () => {
     const store = fullSeatsStore();
     store.set(phoneViewportAtom, true);
 
-    expect(buttonNames(bar(store))).toEqual(["Join by code", "New table"]);
+    expect(buttonNames(bar(store))).toEqual(["New table", "Lobby"]);
+  });
+
+  it("makes the lobby the main key when every seat is taken", () => {
+    expect(bar(fullSeatsStore())).toMatch(
+      /<button[^>]*class="[^"]*bg-key-main [^"]*"[^>]*>Lobby</,
+    );
   });
 
   it("offers none with no account", () => {
@@ -357,7 +360,7 @@ describe("BottomBar when the table has no room", () => {
 
     expect(buttonNames(bar(store))).toEqual([
       "New table",
-      "Join by code",
+      "Lobby",
       "Try again",
     ]);
   });

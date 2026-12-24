@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { readBody } from "./body.ts";
 import { ipFrom } from "./clientIp.ts";
+import { readLobby } from "./lobby.ts";
 import {
   declareBankruptcy,
   openWallet,
@@ -19,6 +20,7 @@ import {
   TOO_MANY_REQUESTS,
 } from "./status.ts";
 import { createTable, hasTable, parseCode } from "./tableCodes.ts";
+import { isTableNameAllowed, tidyTableName } from "./tableNames.ts";
 import { tellTables } from "./tellTables.ts";
 
 export type Player = {
@@ -38,6 +40,9 @@ const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
 const MAX_BODY_BYTES = 1024;
 const idempotencyKeySchema = z.uuid();
 const repaymentSchema = z.object({ amountCents: z.int().positive() });
+// Strict, so a page that asks for anything else, such as a private table, isn't given a public one.
+const newTableSchema = z.strictObject({ name: z.string().nullable() });
+type NewTable = z.infer<typeof newTableSchema>;
 
 /** What a signed-in player can ask for, by method and path. */
 export const PLAYER_ROUTES: ReadonlyMap<string, PlayerRoute> = new Map([
@@ -47,6 +52,7 @@ export const PLAYER_ROUTES: ReadonlyMap<string, PlayerRoute> = new Map([
   ["POST /api/wallet/bankruptcies", postBankruptcy],
   ["GET /api/tables", getTable],
   ["POST /api/tables", postTable],
+  ["GET /api/lobby", getLobby],
 ]);
 
 async function getMe(
@@ -144,11 +150,40 @@ async function postTable(
   db: D1Database,
   player: Player,
 ): Promise<Response> {
-  const ip = ipFrom(request.headers);
-  const code = await createTable(db, player.id, ip, new Date());
+  const body = await readBody(request, MAX_BODY_BYTES);
+  if (body === null) {
+    return errorResponse("bodyTooLarge", PAYLOAD_TOO_LARGE);
+  }
+  const newTable = parseNewTable(body);
+  if (newTable === null) {
+    return errorResponse("invalidTable", BAD_REQUEST);
+  }
+  const name = tidyTableName(newTable.name ?? "");
+  if (!isTableNameAllowed(name)) {
+    return errorResponse("nameNotAllowed", BAD_REQUEST);
+  }
+  const code = await createTable(
+    db,
+    player.id,
+    ipFrom(request.headers),
+    name === "" ? null : name,
+    new Date(),
+  );
   return code === null
     ? errorResponse("tooManyTables", TOO_MANY_REQUESTS)
     : Response.json({ code }, { status: CREATED });
+}
+
+async function getLobby(_request: Request, db: D1Database): Promise<Response> {
+  return Response.json({ tables: await readLobby(db) });
+}
+
+function parseNewTable(text: string): NewTable | null {
+  try {
+    return newTableSchema.parse(JSON.parse(text));
+  } catch {
+    return null;
+  }
 }
 
 function parseRepayment(text: string): number | null {
