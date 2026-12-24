@@ -34,7 +34,11 @@ import { SeatStrip } from "@/scene/blackjack/SeatStrip";
 import type { SideAction } from "@/scene/blackjack/SeatStrip";
 import { WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
 import { STOPPED_TEXT, StoppedNotice } from "@/scene/blackjack/StoppedNotice";
-import { moneyElsewhereText, NEW_TABLE } from "@/scene/blackjack/tableText";
+import {
+  LOBBY,
+  moneyElsewhereText,
+  NEW_TABLE,
+} from "@/scene/blackjack/tableText";
 import { useTableShortcuts } from "@/scene/blackjack/useTableShortcuts";
 import {
   bankruptcyOfferAtom,
@@ -249,18 +253,18 @@ export function BottomBar() {
     if (!offersTables) {
       return [firstAction()].filter((action) => action !== null);
     }
-    const join: SideAction = {
-      label: "Join by code",
+    const lobby: SideAction = {
+      label: LOBBY,
       disabled: false,
-      onClick: () => setTableDialog("join"),
+      onClick: () => setTableDialog("lobby"),
     };
     const start: SideAction = {
       label: NEW_TABLE,
       disabled: false,
       onClick: () => setTableDialog("new"),
     };
-    // With only the seats taken, New table is the main key.
-    return stopped === null ? [join] : [start, join];
+    // With only the seats taken, Lobby is the main key.
+    return stopped === null ? [start] : [start, lobby];
   }
 
   /** The side action in the first place. */
@@ -348,7 +352,7 @@ export function BottomBar() {
     if (offersTables) {
       return (
         <NoticeRow sideActions={barSideActions} text={<p>{SEATS_TAKEN}</p>}>
-          <Button onClick={() => setTableDialog("new")}>{NEW_TABLE}</Button>
+          <Button onClick={() => setTableDialog("lobby")}>{LOBBY}</Button>
         </NoticeRow>
       );
     }

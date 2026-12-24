@@ -1,8 +1,14 @@
 import { MAIN_TABLE } from "@/connection/tablePath";
-import type { TableRequestFailure } from "@/session/tableRequests";
-import type { JoinFailure, TableDialog } from "@/state/tableAtoms";
+import type {
+  LobbyTable,
+  ReadFailure,
+  TableRequestFailure,
+} from "@/session/tableRequests";
+import type { JoinFailure, Lobby, TableDialog } from "@/state/tableAtoms";
 
+export const LOBBY = "Lobby";
 export const NEW_TABLE = "New table";
+export const REFRESHING = "Refreshing…";
 export const HAND_IN_THE_WAY = "Finish your hand first.";
 export const SWITCH_FAILED = "You couldn’t switch tables. Try again.";
 
@@ -12,6 +18,7 @@ const FAILED = "Something went wrong. Refresh the page and try again.";
 export type TableItem = TableDialog | "main";
 
 export const TABLE_ITEM_LABELS: Readonly<Record<TableItem, string>> = {
+  lobby: LOBBY,
   new: NEW_TABLE,
   join: "Join with a code",
   invite: "Invite",
@@ -28,16 +35,18 @@ export function tableItems(
     return [];
   }
   if (table === MAIN_TABLE) {
-    return ["new", "join"];
+    return ["lobby", "new", "join"];
   }
   return isMissing
-    ? ["new", "join", "main"]
-    : ["invite", "new", "join", "main"];
+    ? ["lobby", "new", "join", "main"]
+    : ["lobby", "invite", "new", "join", "main"];
 }
 
 export const NEW_TABLE_FAILURE_TEXT: Readonly<
   Record<TableRequestFailure, string>
 > = {
+  nameNotAllowed:
+    "That name isn’t allowed. Use plain letters and numbers, and no swearing.",
   tooManyTables: "That’s all the new tables for today. Try again tomorrow.",
   noAnswer: NO_ANSWER,
   failed: FAILED,
@@ -51,6 +60,33 @@ export const JOIN_FAILURE_TEXT: Readonly<Record<JoinFailure, string>> = {
   noAnswer: NO_ANSWER,
   failed: FAILED,
 };
+
+export const LOBBY_FAILURE_TEXT: Readonly<Record<ReadFailure, string>> = {
+  noAnswer: NO_ANSWER,
+  failed: FAILED,
+};
+
+/** How the list is coming along. A failure is an alert of its own. */
+export function lobbyStatusText(
+  status: Lobby["status"],
+  tables: Lobby["tables"],
+): string | null {
+  if (status === "loading") {
+    return tables === null ? "Loading…" : REFRESHING;
+  }
+  if (status !== "loaded" || tables === null) {
+    return null;
+  }
+  if (tables.length === 0) {
+    return "No tables are open.";
+  }
+  return tables.length === 1 ? "1 table" : `${tables.length} tables`;
+}
+
+/** What a table goes by in the lobby: its name, or its code when it has none. */
+export function lobbyName({ code, name }: LobbyTable): string {
+  return name ?? (code === MAIN_TABLE ? TABLE_ITEM_LABELS.main : code);
+}
 
 /** Where your money is, when this isn't the table that has it. */
 export function moneyElsewhereText(table: string): string {

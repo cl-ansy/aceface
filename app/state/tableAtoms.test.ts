@@ -12,6 +12,8 @@ import {
 } from "@/state/blackjackAtoms";
 import {
   joinTableAtom,
+  loadLobbyAtom,
+  lobbyAtom,
   makeTableAtom,
   newTableAtom,
   tableDialogAtom,
@@ -19,6 +21,16 @@ import {
 import type { TableDialog } from "@/state/tableAtoms";
 
 const CODE = "ABC234";
+const NAME = "Night Owls";
+const NIGHT_OWLS = {
+  code: CODE,
+  name: NAME,
+  game: "blackjack",
+  minBetCents: 100,
+  seats: 7,
+  seatsTaken: 1,
+};
+const EARLY_BIRDS = { ...NIGHT_OWLS, name: "Early Birds" };
 const SEAT = 3;
 const BET_CENTS = 1000;
 
@@ -41,34 +53,63 @@ afterEach(() => {
 });
 
 describe("making a table", () => {
-  it("starts as New table is opened", async () => {
+  it("doesn't start as New table is opened", () => {
     store.set(tableDialogAtom, "new");
 
-    await vi.waitFor(() => {
-      expect(store.get(newTableAtom)).toEqual({ kind: "made", code: CODE });
-    });
+    expect(fetchStub).not.toHaveBeenCalled();
   });
 
-  it("sends one request for a double tap", async () => {
-    await Promise.all([store.set(makeTableAtom), store.set(makeTableAtom)]);
+  it("gives the new table's code", async () => {
+    await store.set(makeTableAtom, NAME);
+
+    expect(store.get(newTableAtom)).toEqual({ kind: "made", code: CODE });
+  });
+
+  it("makes one table for a double submit", async () => {
+    await Promise.all([
+      store.set(makeTableAtom, NAME),
+      store.set(makeTableAtom, NAME),
+    ]);
+
+    expect(fetchStub).toHaveBeenCalledOnce();
+  });
+
+  it("makes no other once it has made one", async () => {
+    await store.set(makeTableAtom, NAME);
+
+    await store.set(makeTableAtom, NAME);
 
     expect(fetchStub).toHaveBeenCalledOnce();
   });
 
   it("keeps the table it made when it's opened again", async () => {
-    await store.set(makeTableAtom);
+    await store.set(makeTableAtom, NAME);
     store.set(tableDialogAtom, null);
 
     store.set(tableDialogAtom, "new");
 
-    expect(fetchStub).toHaveBeenCalledOnce();
+    expect(store.get(newTableAtom)).toEqual({ kind: "made", code: CODE });
+  });
+
+  it("keeps the name when it fails", async () => {
+    fetchStub.mockResolvedValue(
+      Response.json({ error: "nameNotAllowed" }, { status: 400 }),
+    );
+
+    await store.set(makeTableAtom, NAME);
+
+    expect(store.get(newTableAtom)).toEqual({
+      kind: "failed",
+      reason: "nameNotAllowed",
+      name: NAME,
+    });
   });
 
   it("can be tried again after a failure", async () => {
     fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    await store.set(makeTableAtom);
+    await store.set(makeTableAtom, NAME);
 
-    await store.set(makeTableAtom);
+    await store.set(makeTableAtom, NAME);
 
     expect(store.get(newTableAtom)).toEqual({ kind: "made", code: CODE });
   });
@@ -81,12 +122,92 @@ describe("opening a dialog about tables", () => {
     expect(fetchStub).not.toHaveBeenCalled();
   });
 
+  it("takes down an old failure to make a table", async () => {
+    fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await store.set(makeTableAtom, NAME);
+
+    store.set(tableDialogAtom, "new");
+
+    expect(store.get(newTableAtom)).toBeNull();
+  });
+
   it("takes down an old failure to leave", () => {
     store.set(tableSwitchAtom, { table: CODE, status: "failed" });
 
     store.set(tableDialogAtom, "join");
 
     expect(store.get(tableSwitchAtom)).toBeNull();
+  });
+});
+
+describe("the lobby", () => {
+  beforeEach(() => {
+    fetchStub.mockImplementation(async () =>
+      Response.json({ tables: [NIGHT_OWLS] }),
+    );
+  });
+
+  it("loads as it's opened", async () => {
+    store.set(tableDialogAtom, "lobby");
+
+    await vi.waitFor(() => {
+      expect(store.get(lobbyAtom)).toEqual({
+        tables: [NIGHT_OWLS],
+        status: "loaded",
+      });
+    });
+  });
+
+  it("shows no rows from the last time it was open", async () => {
+    await store.set(loadLobbyAtom);
+
+    store.set(tableDialogAtom, "lobby");
+
+    expect(store.get(lobbyAtom)).toEqual({ tables: null, status: "loading" });
+  });
+
+  it("keeps its rows while it's refreshed", async () => {
+    await store.set(loadLobbyAtom);
+
+    void store.set(loadLobbyAtom);
+
+    expect(store.get(lobbyAtom)).toEqual({
+      tables: [NIGHT_OWLS],
+      status: "loading",
+    });
+  });
+
+  it("shows the refreshed list", async () => {
+    await store.set(loadLobbyAtom);
+    fetchStub.mockResolvedValue(Response.json({ tables: [EARLY_BIRDS] }));
+
+    await store.set(loadLobbyAtom);
+
+    expect(store.get(lobbyAtom)?.tables).toEqual([EARLY_BIRDS]);
+  });
+
+  it("ignores an older answer that comes late", async () => {
+    const older = Promise.withResolvers<Response>();
+    fetchStub.mockReturnValueOnce(older.promise);
+    const olderLoad = store.set(loadLobbyAtom);
+    await store.set(loadLobbyAtom);
+
+    older.resolve(Response.json({ tables: [EARLY_BIRDS] }));
+    await olderLoad;
+
+    expect(store.get(lobbyAtom)?.tables).toEqual([NIGHT_OWLS]);
+  });
+
+  it("keeps its rows when a refresh fails", async () => {
+    await store.set(loadLobbyAtom);
+    fetchStub.mockRejectedValue(new TypeError("Failed to fetch"));
+
+    await store.set(loadLobbyAtom);
+
+    expect(store.get(lobbyAtom)).toEqual({
+      tables: [NIGHT_OWLS],
+      status: "noAnswer",
+    });
   });
 });
 
