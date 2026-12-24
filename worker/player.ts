@@ -1,8 +1,17 @@
 import { exports } from "cloudflare:workers";
 import { z } from "zod";
 
+import { API_PATHS, IDEMPOTENCY_KEY_HEADER } from "../apiContract.ts";
+import type {
+  LobbyTables,
+  MeAnswer,
+  NewTableRequest,
+  RepaymentRequest,
+  TableAnswer,
+} from "../apiContract.ts";
 import { readBody } from "./body.ts";
 import { ipFrom } from "./clientIp.ts";
+import { errorResponse } from "./errorResponse.ts";
 import { readLobby } from "./lobby.ts";
 import {
   declareBankruptcy,
@@ -40,23 +49,25 @@ type PlayerRoute = (
   player: Player,
 ) => Promise<Response>;
 
-const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
 const MAX_BODY_BYTES = 1024;
 const idempotencyKeySchema = z.uuid();
-const repaymentSchema = z.object({ amountCents: z.int().positive() });
+const repaymentSchema = z.object({
+  amountCents: z.int().positive(),
+}) satisfies z.ZodType<RepaymentRequest>;
 // Strict, so a page that asks for anything else, such as a private table, isn't given a public one.
-const newTableSchema = z.strictObject({ name: z.string().nullable() });
-type NewTable = z.infer<typeof newTableSchema>;
+const newTableSchema = z.strictObject({
+  name: z.string().nullable(),
+}) satisfies z.ZodType<NewTableRequest>;
 
 /** What a signed-in player can ask for, by method and path. */
 export const PLAYER_ROUTES: ReadonlyMap<string, PlayerRoute> = new Map([
-  ["GET /api/me", getMe],
-  ["POST /api/wallet/markers", postMarker],
-  ["POST /api/wallet/repayments", postRepayment],
-  ["POST /api/wallet/bankruptcies", postBankruptcy],
-  ["GET /api/tables", getTable],
-  ["POST /api/tables", postTable],
-  ["GET /api/lobby", getLobby],
+  [`GET ${API_PATHS.me}`, getMe],
+  [`POST ${API_PATHS.markers}`, postMarker],
+  [`POST ${API_PATHS.repayments}`, postRepayment],
+  [`POST ${API_PATHS.bankruptcies}`, postBankruptcy],
+  [`GET ${API_PATHS.tables}`, getTable],
+  [`POST ${API_PATHS.tables}`, postTable],
+  [`GET ${API_PATHS.lobby}`, getLobby],
 ]);
 
 async function getMe(
@@ -65,7 +76,7 @@ async function getMe(
   player: Player,
 ): Promise<Response> {
   const wallet = await openWallet(db, player.id);
-  return Response.json({ user: player, wallet });
+  return Response.json({ user: player satisfies MeAnswer["user"], wallet });
 }
 
 async function postMarker(
@@ -145,7 +156,7 @@ async function postBankruptcy(
 async function getTable(request: Request, db: D1Database): Promise<Response> {
   const code = parseCode(new URL(request.url).searchParams.get("code") ?? "");
   return code !== null && (await hasTable(db, code))
-    ? Response.json({ code })
+    ? Response.json({ code } satisfies TableAnswer)
     : errorResponse("tableNotFound", NOT_FOUND);
 }
 
@@ -175,14 +186,16 @@ async function postTable(
   );
   return code === null
     ? errorResponse("tooManyTables", TOO_MANY_REQUESTS)
-    : Response.json({ code }, { status: CREATED });
+    : Response.json({ code } satisfies TableAnswer, { status: CREATED });
 }
 
 async function getLobby(_request: Request, db: D1Database): Promise<Response> {
-  return Response.json({ tables: await readLobby(db) });
+  return Response.json({
+    tables: await readLobby(db),
+  } satisfies LobbyTables);
 }
 
-function parseNewTable(text: string): NewTable | null {
+function parseNewTable(text: string): NewTableRequest | null {
   try {
     return newTableSchema.parse(JSON.parse(text));
   } catch {
@@ -210,8 +223,4 @@ function moneyResponse(
   return result.ok
     ? Response.json({ applied: result.applied, wallet: result.wallet })
     : errorResponse(result.reason, CONFLICT);
-}
-
-function errorResponse(error: string, status: number): Response {
-  return Response.json({ error }, { status });
 }

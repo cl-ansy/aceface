@@ -2,9 +2,6 @@ import { createRandomInt } from "@aceface/engine";
 
 import { isTableNameAllowed, tidyTableName } from "./tableNames.ts";
 
-export const MIN_USERNAME_LENGTH = 3;
-export const MAX_USERNAME_LENGTH = 16;
-
 const GUEST_NUMBERS = 10_000;
 const GUEST_NUMBER_DIGITS = 4;
 

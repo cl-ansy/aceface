@@ -1,9 +1,14 @@
 import { z } from "zod";
 
-import type { LinkPurpose } from "@/session/accountLink";
 import { CAPTCHA_HEADER, request } from "@/session/request";
 
-const AUTH_PATH = "/api/auth";
+import { AUTH_BASE_PATH, AUTH_PATHS } from "../../apiContract.ts";
+import type {
+  AccountBodies,
+  AccountErrorCode,
+  LinkPurpose,
+} from "../../apiContract.ts";
+
 const TOO_MANY_REQUESTS = 429;
 
 /**
@@ -35,7 +40,10 @@ export type AccountFailure =
 
 export type AccountAnswer = "done" | AccountFailure;
 
-const FAILURES: ReadonlyMap<string, AccountFailure> = new Map([
+const FAILURES: ReadonlyMap<string, AccountFailure> = new Map<
+  AccountErrorCode,
+  AccountFailure
+>([
   ["INVALID_EMAIL_OR_PASSWORD", "wrongSignIn"],
   ["INVALID_PASSWORD", "wrongPassword"],
   ["TOO_MANY_GUESSES", "tooManyGuesses"],
@@ -53,10 +61,10 @@ const FAILURES: ReadonlyMap<string, AccountFailure> = new Map([
   ["VERIFICATION_FAILED", "checkFailed"],
 ]);
 
-const LINK_PATHS: Readonly<Record<LinkPurpose, string>> = {
-  save: "/request-save",
-  reset: "/request-password-reset",
-};
+const LINK_ROUTES = {
+  save: "requestSave",
+  reset: "requestReset",
+} as const satisfies Record<LinkPurpose, keyof AccountBodies>;
 
 /** Emails a link to set a password. It's `done` when the email can't have one too, and its owner is told why instead. */
 export function requestLink(
@@ -64,7 +72,7 @@ export function requestLink(
   email: string,
   token: string,
 ): Promise<AccountAnswer> {
-  return post(LINK_PATHS[purpose], { email }, token);
+  return post(LINK_ROUTES[purpose], { email }, token);
 }
 
 /** Sets the password a link is for and signs in, as `signIn` does. */
@@ -72,7 +80,7 @@ export function setPassword(
   linkToken: string,
   newPassword: string,
 ): Promise<AccountAnswer> {
-  return post("/set-password", { token: linkToken, newPassword });
+  return post("setPassword", { token: linkToken, newPassword });
 }
 
 /** Puts the browser's cookie on the account with this email, in place of any guest's. */
@@ -81,36 +89,36 @@ export function signIn(
   password: string,
   token: string,
 ): Promise<AccountAnswer> {
-  return post("/sign-in/email", { email, password }, token);
+  return post("signIn", { email, password }, token);
 }
 
 export function changePassword(
   currentPassword: string,
   newPassword: string,
 ): Promise<AccountAnswer> {
-  return post("/change-password", { currentPassword, newPassword });
+  return post("changePassword", { currentPassword, newPassword });
 }
 
 /** Picks a saved player's name for good, which others at a table see. */
 export function pickName(name: string): Promise<AccountAnswer> {
   // A phone types curly apostrophes, which the server refuses.
-  return post("/update-user", { username: name.replaceAll(/[‘’]/g, "'") });
+  return post("updateUser", { username: name.replaceAll(/[‘’]/g, "'") });
 }
 
 export function signOut(): Promise<AccountAnswer> {
-  return post("/sign-out", {});
+  return post("signOut", {});
 }
 
-async function post(
-  path: string,
-  body: Readonly<Record<string, string>>,
+async function post<Route extends keyof AccountBodies>(
+  route: Route,
+  body: AccountBodies[Route],
   token?: string,
 ): Promise<AccountAnswer> {
   const headers = new Headers({ "content-type": "application/json" });
   if (token !== undefined) {
     headers.set(CAPTCHA_HEADER, token);
   }
-  const response = await request(`${AUTH_PATH}${path}`, {
+  const response = await request(`${AUTH_BASE_PATH}${AUTH_PATHS[route]}`, {
     method: "POST",
     headers,
     body: JSON.stringify(body),

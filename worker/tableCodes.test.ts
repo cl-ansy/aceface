@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { MAX_TABLE_NAME_LENGTH } from "../apiContract.ts";
 import {
   createTable,
   hasTable,
@@ -8,7 +9,6 @@ import {
   MAX_TABLES_PER_PLAYER_DAY,
   visitTable,
 } from "./tableCodes.ts";
-import { MAX_TABLE_NAME_LENGTH } from "./tableNames.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "./testing/guest.ts";
 import type { Guest } from "./testing/guest.ts";
 

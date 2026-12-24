@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/Dialog";
 import { announceAccountChange } from "@/session/account";
-import type { AccountLink, LinkPurpose } from "@/session/accountLink";
+import type { AccountLink } from "@/session/accountLink";
 import {
   changePassword,
   pickName,
@@ -30,6 +30,8 @@ import {
   signOutAtom,
 } from "@/state/accountAtoms";
 import { debtCentsAtom, youAtom } from "@/state/blackjackAtoms";
+
+import type { LinkPurpose } from "../../apiContract.ts";
 
 const CLEARS_DEBT_INTRO =
   "Saving clears your debt. We’ll email you a link to choose a password.";

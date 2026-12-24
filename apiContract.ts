@@ -1,0 +1,152 @@
+import type { captcha, USERNAME_ERROR_CODES } from "better-auth/plugins";
+import { z } from "zod";
+
+export const API_PATHS = {
+  me: "/api/me",
+  markers: "/api/wallet/markers",
+  repayments: "/api/wallet/repayments",
+  bankruptcies: "/api/wallet/bankruptcies",
+  tables: "/api/tables",
+  lobby: "/api/lobby",
+  canvasFailures: "/api/canvas-failures",
+} as const;
+
+export const AUTH_BASE_PATH = "/api/auth";
+
+/** Under `AUTH_BASE_PATH`. */
+export const AUTH_PATHS = {
+  guestSignIn: "/sign-in/anonymous",
+  signOut: "/sign-out",
+  signIn: "/sign-in/email",
+  requestSave: "/request-save",
+  requestReset: "/request-password-reset",
+  setPassword: "/set-password",
+  changePassword: "/change-password",
+  /** Better Auth's own route, which would change more than a username. */
+  updateUser: "/update-user",
+} as const;
+
+export const MAIN_TABLE = "main";
+
+export function tableSocketPath(name: string): string {
+  return `/table/${name}/socket`;
+}
+
+export const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
+
+export const MIN_PASSWORD_LENGTH = 8;
+export const MAX_PASSWORD_LENGTH = 128;
+export const MIN_USERNAME_LENGTH = 3;
+export const MAX_USERNAME_LENGTH = 16;
+export const MAX_TABLE_NAME_LENGTH = 24;
+export const MAX_FAILURE_TEXT_LENGTH = 2000;
+
+export const meSchema = z.object({
+  user: z.object({
+    id: z.string(),
+    email: z.string().nullable(),
+    name: z.string(),
+    canPickName: z.boolean(),
+  }),
+});
+export type MeAnswer = z.infer<typeof meSchema>;
+
+export const tableSchema = z.object({ code: z.string() });
+export type TableAnswer = z.infer<typeof tableSchema>;
+
+const lobbyTableSchema = z.object({
+  code: z.string(),
+  name: z.string().nullable(),
+  game: z.string(),
+  minBetCents: z.number(),
+  seats: z.number(),
+  seatsTaken: z.number(),
+});
+/** A table a player can join from the lobby. Its name is null when its creator gave it none, and for the main table. */
+export type LobbyTable = Readonly<z.infer<typeof lobbyTableSchema>>;
+
+export const lobbySchema = z.object({
+  tables: z.array(lobbyTableSchema).readonly(),
+});
+export type LobbyTables = z.infer<typeof lobbySchema>;
+
+/** Why one of our own routes refused. The account routes have codes instead. */
+export const ROUTE_ERRORS = [
+  "idempotencyKeyRequired",
+  "bodyTooLarge",
+  "invalidAmount",
+  "invalidTable",
+  "invalidFailure",
+  "nameNotAllowed",
+  "tooManyTables",
+  "tooManyRequests",
+  "tableNotFound",
+  "notBroke",
+  "moreThanDebt",
+  "insufficientFunds",
+  "keyReused",
+  "noDebt",
+  "alreadyBankruptToday",
+] as const;
+export type RouteError = (typeof ROUTE_ERRORS)[number];
+
+export const refusalSchema = z.object({ error: z.enum(ROUTE_ERRORS) });
+export type RouteRefusal = z.infer<typeof refusalSchema>;
+
+/** The account routes' codes that the Worker sends itself. */
+export type OwnAccountErrorCode =
+  | "ALREADY_SAVED"
+  | "BODY_TOO_LARGE"
+  | "EMAIL_IN_USE"
+  | "EMAIL_NOT_SENT"
+  | "INVALID_BODY"
+  | "INVALID_EMAIL"
+  | "INVALID_EMAIL_OR_PASSWORD"
+  | "INVALID_PASSWORD"
+  | "INVALID_TOKEN"
+  | "NAME_ALREADY_PICKED"
+  | "NOT_SAVED"
+  | "TOO_MANY_EMAILS"
+  | "TOO_MANY_GUESSES"
+  | "UNAUTHORIZED";
+
+/** Those and Better Auth's own. */
+export type AccountErrorCode =
+  | OwnAccountErrorCode
+  | keyof typeof USERNAME_ERROR_CODES
+  | keyof ReturnType<typeof captcha>["$ERROR_CODES"];
+
+export type RepaymentRequest = { readonly amountCents: number };
+
+export type NewTableRequest = { readonly name: string | null };
+
+/** What each account route takes, by its key in `AUTH_PATHS`. */
+export type AccountBodies = {
+  readonly signOut: Readonly<Record<string, never>>;
+  readonly signIn: { readonly email: string; readonly password: string };
+  readonly requestSave: { readonly email: string };
+  readonly requestReset: { readonly email: string };
+  readonly setPassword: {
+    readonly token: string;
+    readonly newPassword: string;
+  };
+  readonly changePassword: {
+    readonly currentPassword: string;
+    readonly newPassword: string;
+  };
+  readonly updateUser: { readonly username: string };
+};
+
+export const CANVAS_FAILURE_KINDS = ["noWebGL", "crashed"] as const;
+export type CanvasFailure = {
+  readonly kind: (typeof CANVAS_FAILURE_KINDS)[number];
+  readonly message: string;
+  readonly stack: string | null;
+  readonly reason: string | null;
+};
+
+/** What an email's link sets a password for: a guest being saved, or an account that has one. In the link it names the token. */
+export const LINK_PURPOSES = ["save", "reset"] as const;
+export type LinkPurpose = (typeof LINK_PURPOSES)[number];
+export const LINK_EMAIL_PARAM = "email";
+export const LINK_PLAYER_PARAM = "player";

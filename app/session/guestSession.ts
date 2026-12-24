@@ -6,7 +6,9 @@ import {
 import type { Account } from "@/session/account";
 import { CAPTCHA_HEADER, isOk, requestStatus } from "@/session/request";
 
-const GUEST_SIGN_IN_PATH = "/api/auth/sign-in/anonymous";
+import { AUTH_BASE_PATH, AUTH_PATHS } from "../../apiContract.ts";
+
+const GUEST_SIGN_IN_PATH = `${AUTH_BASE_PATH}${AUTH_PATHS.guestSignIn}`;
 const SIGN_IN_LOCK = "gambaly.guestSignIn";
 const FORBIDDEN = 403;
 

@@ -1,9 +1,10 @@
-import { z } from "zod";
+import { refusalIn, request } from "@/session/request";
 
-import { request } from "@/session/request";
+import { API_PATHS, lobbySchema, tableSchema } from "../../apiContract.ts";
+import type { LobbyTable, NewTableRequest } from "../../apiContract.ts";
 
-const TABLES_PATH = "/api/tables";
-const LOBBY_PATH = "/api/lobby";
+export type { LobbyTable };
+
 const BAD_REQUEST = 400;
 const NOT_FOUND = 404;
 const TOO_MANY_REQUESTS = 429;
@@ -23,31 +24,16 @@ export type TableLookup =
   | { readonly kind: "missing" }
   | { readonly kind: "failed"; readonly reason: ReadFailure };
 
-const tableSchema = z.object({ code: z.string() });
-const refusalSchema = z.object({ error: z.string() });
-const lobbyTableSchema = z.object({
-  code: z.string(),
-  name: z.string().nullable(),
-  game: z.string(),
-  minBetCents: z.number(),
-  seats: z.number(),
-  seatsTaken: z.number(),
-});
-const lobbySchema = z.object({ tables: z.array(lobbyTableSchema) });
-
-/** A table in the lobby. Its name is null when it has none, as the main table's is. */
-export type LobbyTable = Readonly<z.infer<typeof lobbyTableSchema>>;
-
 export type LobbyAnswer =
   | { readonly kind: "listed"; readonly tables: ReadonlyArray<LobbyTable> }
   | { readonly kind: "failed"; readonly reason: ReadFailure };
 
 /** Makes a table, which strangers find in the lobby. It's never sent again by itself: each one that arrives makes another. */
 export async function requestNewTable(name: string): Promise<NewTableAnswer> {
-  const response = await request(TABLES_PATH, {
+  const response = await request(API_PATHS.tables, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: sentName(name) }),
+    body: JSON.stringify({ name: sentName(name) } satisfies NewTableRequest),
   });
   if (response === null) {
     return { kind: "failed", reason: "noAnswer" };
@@ -73,7 +59,7 @@ export async function requestNewTable(name: string): Promise<NewTableAnswer> {
 /** Whether a code has a table. Only a 404 means it hasn't. */
 export async function findTable(code: string): Promise<TableLookup> {
   const response = await request(
-    `${TABLES_PATH}?code=${encodeURIComponent(code)}`,
+    `${API_PATHS.tables}?code=${encodeURIComponent(code)}`,
     { cache: "no-store" },
   );
   if (response === null) {
@@ -90,7 +76,7 @@ export async function findTable(code: string): Promise<TableLookup> {
 
 /** The tables a player can join, in the order to show them. */
 export async function requestLobby(): Promise<LobbyAnswer> {
-  const response = await request(LOBBY_PATH, { cache: "no-store" });
+  const response = await request(API_PATHS.lobby, { cache: "no-store" });
   if (response === null) {
     return { kind: "failed", reason: "noAnswer" };
   }
@@ -109,14 +95,6 @@ export async function requestLobby(): Promise<LobbyAnswer> {
 function sentName(name: string): string | null {
   const plain = name.trim().replaceAll(/[‘’]/g, "'");
   return plain === "" ? null : plain;
-}
-
-async function refusalIn(response: Response): Promise<string | null> {
-  try {
-    return refusalSchema.parse(await response.json()).error;
-  } catch {
-    return null;
-  }
 }
 
 async function codeIn(response: Response): Promise<string | null> {

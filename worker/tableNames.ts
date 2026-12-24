@@ -5,7 +5,7 @@ import {
   RegExpMatcher,
 } from "obscenity";
 
-export const MAX_TABLE_NAME_LENGTH = 24;
+import { MAX_TABLE_NAME_LENGTH } from "../apiContract.ts";
 
 const ALLOWED_CHARACTERS = /^[A-Za-z0-9 '&!?-]*$/;
 

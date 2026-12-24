@@ -4,9 +4,10 @@ import {
   SEAT_COUNT,
 } from "@aceface/engine/blackjack";
 
+import { MAIN_TABLE } from "../apiContract.ts";
 import { parseCode } from "./tableCodes.ts";
 
-export const MAIN_TABLE = "main";
+export { MAIN_TABLE };
 
 /** The table's one name, since a code can come in either case, or null for a name no table can have. */
 export function tableName(text: string): string | null {

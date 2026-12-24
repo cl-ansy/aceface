@@ -1,3 +1,5 @@
+import { API_PATHS } from "../apiContract.ts";
+import type { OwnAccountErrorCode } from "../apiContract.ts";
 import { AUTH_ROUTES, createAuth, SIGN_IN_ROUTES } from "./auth.ts";
 import { readBody } from "./body.ts";
 import { postCanvasFailure } from "./canvasFailure.ts";
@@ -11,10 +13,9 @@ import {
   UNAUTHORIZED,
 } from "./status.ts";
 
-const ME_PATH = "/api/me";
 /** Over the longest email and password, with every character escaped. */
 const MAX_AUTH_BODY_BYTES = 4096;
-const CANVAS_FAILURES_ROUTE = "POST /api/canvas-failures";
+const CANVAS_FAILURES_ROUTE = `POST ${API_PATHS.canvasFailures}`;
 
 export async function handleApi(request: Request, env: Env): Promise<Response> {
   try {
@@ -38,7 +39,10 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
     const body = await readBody(request, MAX_AUTH_BODY_BYTES);
     if (body === null) {
       return Response.json(
-        { code: "BODY_TOO_LARGE", message: "The body is too large" },
+        {
+          code: "BODY_TOO_LARGE" satisfies OwnAccountErrorCode,
+          message: "The body is too large",
+        },
         { status: PAYLOAD_TOO_LARGE },
       );
     }
@@ -67,7 +71,7 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
   ).api.getSession({
     headers: request.headers,
     // The page asks this before each socket, whose own check skips the cache too.
-    query: { disableCookieCache: pathname === ME_PATH },
+    query: { disableCookieCache: pathname === API_PATHS.me },
     returnHeaders: true,
   });
   if (session === null) {

@@ -9,9 +9,9 @@ import {
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import type { LobbyTable } from "../apiContract.ts";
 import { VACANT_MS } from "./hostedTable.ts";
 import { MAIN_TIMEOUT_MS, MAX_LISTED_TABLES } from "./lobby.ts";
-import type { LobbyTable } from "./lobby.ts";
 import { RETRY_MS } from "./outbox.ts";
 import { createTable } from "./tableCodes.ts";
 import { TableObject } from "./tableObject.ts";

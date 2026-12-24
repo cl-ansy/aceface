@@ -9,6 +9,15 @@ import { setSessionCookie } from "better-auth/cookies";
 import { generateRandomString } from "better-auth/crypto";
 import { z } from "zod";
 
+import {
+  AUTH_PATHS,
+  LINK_EMAIL_PARAM,
+  LINK_PLAYER_PARAM,
+  LINK_PURPOSES,
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+} from "../apiContract.ts";
+import type { AccountBodies, OwnAccountErrorCode } from "../apiContract.ts";
 import { ipFrom } from "./clientIp.ts";
 import { sendEmail } from "./email.ts";
 import type { EmailContent } from "./email.ts";
@@ -17,30 +26,20 @@ import { savedGrants } from "./money.ts";
 import { forgetGuesses, reserveGuess } from "./passwordGuesses.ts";
 import { tellTables } from "./tellTables.ts";
 
-const REQUEST_SAVE_PATH = "/request-save";
-export const SIGN_IN_PATH = "/sign-in/email";
-const REQUEST_RESET_PATH = "/request-password-reset";
-const SET_PASSWORD_PATH = "/set-password";
-const CHANGE_PASSWORD_PATH = "/change-password";
-/** Better Auth's own route, which would change more than a username. */
-const UPDATE_USER_PATH = "/update-user";
-
 /** The paths that send an email, and the one where a stranger can guess at a password. */
 export const TURNSTILE_ACCOUNT_PATHS = [
-  REQUEST_SAVE_PATH,
-  REQUEST_RESET_PATH,
-  SIGN_IN_PATH,
+  AUTH_PATHS.requestSave,
+  AUTH_PATHS.requestReset,
+  AUTH_PATHS.signIn,
 ];
 
 export const ACCOUNT_PATHS = [
   ...TURNSTILE_ACCOUNT_PATHS,
-  SET_PASSWORD_PATH,
-  CHANGE_PASSWORD_PATH,
-  UPDATE_USER_PATH,
+  AUTH_PATHS.setPassword,
+  AUTH_PATHS.changePassword,
+  AUTH_PATHS.updateUser,
 ];
 
-export const MIN_PASSWORD_LENGTH = 8;
-export const MAX_PASSWORD_LENGTH = 128;
 const LINK_SECONDS = 60 * 60;
 const LINK_TOKEN_LENGTH = 32;
 /** The longest address SMTP can carry. */
@@ -63,23 +62,29 @@ const newPasswordSchema = z
   .max(MAX_PASSWORD_LENGTH);
 const currentPasswordSchema = z.string().max(MAX_PASSWORD_LENGTH);
 
-const emailBodySchema = z.strictObject({ email: emailSchema });
+const emailBodySchema = z.strictObject({
+  email: emailSchema,
+}) satisfies z.ZodType<
+  AccountBodies["requestSave"] & AccountBodies["requestReset"]
+>;
 const signInBodySchema = z.strictObject({
   email: emailSchema,
   password: currentPasswordSchema,
-});
+}) satisfies z.ZodType<AccountBodies["signIn"]>;
 const setPasswordBodySchema = z.strictObject({
   token: z.string(),
   newPassword: newPasswordSchema,
-});
+}) satisfies z.ZodType<AccountBodies["setPassword"]>;
 const changePasswordBodySchema = z.strictObject({
   currentPassword: currentPasswordSchema,
   newPassword: newPasswordSchema,
-});
-const usernameBodySchema = z.strictObject({ username: z.string() });
+}) satisfies z.ZodType<AccountBodies["changePassword"]>;
+const usernameBodySchema = z.strictObject({
+  username: z.string(),
+}) satisfies z.ZodType<AccountBodies["updateUser"]>;
 /** What a link is for. Its token's row holds this. */
 const accountLinkSchema = z.object({
-  purpose: z.enum(["save", "reset"]),
+  purpose: z.enum(LINK_PURPOSES),
   userId: z.string(),
   email: z.string(),
 });
@@ -119,7 +124,7 @@ export function passwordAccounts(env: Env, origin: string) {
     email: string,
   ): Promise<void> {
     if (!(await reserveGuess(env.DB, email, clientIp(ctx), new Date()))) {
-      throw APIError.from("TOO_MANY_REQUESTS", {
+      throw accountError("TOO_MANY_REQUESTS", {
         code: "TOO_MANY_GUESSES",
         message: "Too many wrong passwords. Try again later.",
       });
@@ -131,7 +136,7 @@ export function passwordAccounts(env: Env, origin: string) {
     hooks: {
       before: [
         {
-          matcher: ({ path }) => path === UPDATE_USER_PATH,
+          matcher: ({ path }) => path === AUTH_PATHS.updateUser,
           handler: createAuthMiddleware(async (ctx) => {
             const { user } = await requireSession(ctx);
             if (user.isAnonymous === true) {
@@ -147,7 +152,7 @@ export function passwordAccounts(env: Env, origin: string) {
     },
     endpoints: {
       requestSave: createAuthEndpoint(
-        REQUEST_SAVE_PATH,
+        AUTH_PATHS.requestSave,
         { method: "POST" },
         async (ctx) => {
           const { user } = await requireSession(ctx);
@@ -176,7 +181,7 @@ export function passwordAccounts(env: Env, origin: string) {
         },
       ),
       requestPasswordReset: createAuthEndpoint(
-        REQUEST_RESET_PATH,
+        AUTH_PATHS.requestReset,
         { method: "POST" },
         async (ctx) => {
           const { email } = parseBody(emailBodySchema, ctx.body);
@@ -197,7 +202,7 @@ export function passwordAccounts(env: Env, origin: string) {
       // It signs in at once, so guesses at the new password can't keep the
       // owner out.
       setPassword: createAuthEndpoint(
-        SET_PASSWORD_PATH,
+        AUTH_PATHS.setPassword,
         { method: "POST" },
         async (ctx) => {
           const { token, newPassword } = parseBody(
@@ -240,7 +245,7 @@ export function passwordAccounts(env: Env, origin: string) {
         },
       ),
       signInEmail: createAuthEndpoint(
-        SIGN_IN_PATH,
+        AUTH_PATHS.signIn,
         { method: "POST" },
         async (ctx) => {
           const { email, password } = parseBody(signInBodySchema, ctx.body);
@@ -266,7 +271,7 @@ export function passwordAccounts(env: Env, origin: string) {
         },
       ),
       changePassword: createAuthEndpoint(
-        CHANGE_PASSWORD_PATH,
+        AUTH_PATHS.changePassword,
         { method: "POST" },
         async (ctx) => {
           const { user } = await requireSession(ctx);
@@ -340,8 +345,8 @@ function pageLink(origin: string, link: AccountLink, token: string): string {
   }
   url.hash = new URLSearchParams({
     [link.purpose]: token,
-    email: link.email,
-    player: link.userId,
+    [LINK_EMAIL_PARAM]: link.email,
+    [LINK_PLAYER_PARAM]: link.userId,
   }).toString();
   return url.href;
 }
@@ -540,7 +545,7 @@ async function refuseTakenEmail<Result>(
     return await write;
   } catch (error) {
     if (error instanceof Error && error.message.includes(EMAIL_TAKEN_MESSAGE)) {
-      throw APIError.from("CONFLICT", {
+      throw accountError("CONFLICT", {
         code: "EMAIL_IN_USE",
         message: "Another account already has this email",
       });
@@ -557,7 +562,7 @@ function parseBody<Body>(schema: z.ZodType<Body>, value: unknown): Body {
   const body = schema.safeParse(value);
   if (!body.success) {
     const isEmail = body.error.issues[0]?.path[0] === "email";
-    throw APIError.from("BAD_REQUEST", {
+    throw accountError("BAD_REQUEST", {
       code: isEmail ? "INVALID_EMAIL" : "INVALID_BODY",
       message: isEmail ? "Invalid email" : "Invalid body",
     });
@@ -569,7 +574,7 @@ function parseBody<Body>(schema: z.ZodType<Body>, value: unknown): Body {
 async function requireSession(ctx: EndpointContext): Promise<Session> {
   const session = await getAuthoritativeSessionFromCtx(ctx);
   if (session === null) {
-    throw APIError.from("UNAUTHORIZED", {
+    throw accountError("UNAUTHORIZED", {
       code: "UNAUTHORIZED",
       message: "Unauthorized",
     });
@@ -577,43 +582,50 @@ async function requireSession(ctx: EndpointContext): Promise<Session> {
   return session;
 }
 
+function accountError(
+  status: Parameters<typeof APIError.from>[0],
+  error: { readonly code: OwnAccountErrorCode; readonly message: string },
+): APIError {
+  return APIError.from(status, error);
+}
+
 function notSaved(): APIError {
-  return APIError.from("FORBIDDEN", {
+  return accountError("FORBIDDEN", {
     code: "NOT_SAVED",
     message: "A guest has to save their account first",
   });
 }
 
 function wrongPassword(): APIError {
-  return APIError.from("BAD_REQUEST", {
+  return accountError("BAD_REQUEST", {
     code: "INVALID_PASSWORD",
     message: "Invalid password",
   });
 }
 
 function wrongEmailOrPassword(): APIError {
-  return APIError.from("UNAUTHORIZED", {
+  return accountError("UNAUTHORIZED", {
     code: "INVALID_EMAIL_OR_PASSWORD",
     message: "Invalid email or password",
   });
 }
 
 function invalidToken(): APIError {
-  return APIError.from("BAD_REQUEST", {
+  return accountError("BAD_REQUEST", {
     code: "INVALID_TOKEN",
     message: "Invalid token",
   });
 }
 
 function alreadySaved(): APIError {
-  return APIError.from("FORBIDDEN", {
+  return accountError("FORBIDDEN", {
     code: "ALREADY_SAVED",
     message: "This account already has an email",
   });
 }
 
 function nameAlreadyPicked(): APIError {
-  return APIError.from("FORBIDDEN", {
+  return accountError("FORBIDDEN", {
     code: "NAME_ALREADY_PICKED",
     message: "This player already has a username",
   });
@@ -626,7 +638,7 @@ async function reserve(
 ): Promise<void> {
   const reservation = await reserveEmail(db, email, ip, new Date());
   if (reservation === "tooManyEmails") {
-    throw APIError.from("TOO_MANY_REQUESTS", {
+    throw accountError("TOO_MANY_REQUESTS", {
       code: "TOO_MANY_EMAILS",
       message: "Too many emails were requested. Try again later.",
     });
@@ -651,7 +663,7 @@ async function deliver(
 }
 
 function emailNotSent(): APIError {
-  return APIError.from("SERVICE_UNAVAILABLE", {
+  return accountError("SERVICE_UNAVAILABLE", {
     code: "EMAIL_NOT_SENT",
     message: "The email couldn't be sent. Try again later.",
   });

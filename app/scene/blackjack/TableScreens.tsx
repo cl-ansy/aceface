@@ -50,7 +50,7 @@ import {
 } from "@/state/tableAtoms";
 import type { TableDialog } from "@/state/tableAtoms";
 
-const MAX_NAME_LENGTH = 24;
+import { MAX_TABLE_NAME_LENGTH } from "../../../apiContract.ts";
 
 const codeSchema = z.object({
   code: z.string().trim().min(1, "Enter a table’s code"),
@@ -167,7 +167,7 @@ function NewTableForm() {
                   }
                   aria-invalid={failure === "nameNotAllowed"}
                   autoComplete="off"
-                  maxLength={MAX_NAME_LENGTH}
+                  maxLength={MAX_TABLE_NAME_LENGTH}
                   readOnly={isMaking}
                   {...field}
                 />
