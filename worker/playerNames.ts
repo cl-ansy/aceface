@@ -11,6 +11,10 @@ const GUEST_NUMBER_DIGITS = 4;
 const NOT_LETTER_OR_DIGIT = /[^a-z0-9]/g;
 /** What a guest is called now, or was before guests had numbers, wherever it is in a name. */
 const GUEST_WORD = /guest|anonymous/;
+/** The game's own name, wherever it is in a player's. */
+const GAME_NAME = /gambaly/;
+/** Words that pass for staff, but not inside another word, such as "badminton". */
+const STAFF_WORD = /\b(?:admin|dealer|support|moderator)\d*\b/;
 
 const randomInt = createRandomInt((array) => crypto.getRandomValues(array));
 
@@ -24,13 +28,16 @@ export function normalizeUsername(text: string): string {
   return tidyTableName(text).toLowerCase();
 }
 
-/** Whether strangers can be shown a normalized username, it names someone, and it can't pass for a guest's name. */
+/** Whether strangers can be shown a normalized username, it names someone, and it can't pass for a guest's name or for staff. */
 export function isUsernameAllowed(username: string): boolean {
   const stripped = username.replaceAll(NOT_LETTER_OR_DIGIT, "");
   return (
     isTableNameAllowed(username) &&
     stripped !== "" &&
-    !GUEST_WORD.test(stripped)
+    !GUEST_WORD.test(stripped) &&
+    !GAME_NAME.test(stripped) &&
+    // Stripped too, for "a-d-m-i-n".
+    ![username, stripped].some((name) => STAFF_WORD.test(name))
   );
 }
 
