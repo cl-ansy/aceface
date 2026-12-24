@@ -94,6 +94,9 @@ describe("a username", () => {
     ["INVALID_USERNAME", "Guest 1234"],
     ["INVALID_USERNAME", "guest12"],
     ["INVALID_USERNAME", "GUEST - 48 21!"],
+    ["INVALID_USERNAME", "Guest 482O"],
+    ["INVALID_USERNAME", "Guests 4821"],
+    ["INVALID_USERNAME", "A Guest 4821"],
     ["INVALID_USERNAME", "Anonymous"],
   ])("is refused as %s when it's %j", async (code, username) => {
     const response = await updateUser(player, { username });

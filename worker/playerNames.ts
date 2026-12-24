@@ -9,8 +9,8 @@ const GUEST_NUMBERS = 10_000;
 const GUEST_NUMBER_DIGITS = 4;
 
 const NOT_LETTER_OR_DIGIT = /[^a-z0-9]/g;
-/** What a guest is called now, or was before guests had numbers. */
-const GUEST_NAME = /^(?:guest\d+|anonymous)$/;
+/** What a guest is called now, or was before guests had numbers, wherever it is in a name. */
+const GUEST_WORD = /guest|anonymous/;
 
 const randomInt = createRandomInt((array) => crypto.getRandomValues(array));
 
@@ -28,7 +28,7 @@ export function normalizeUsername(text: string): string {
 export function isUsernameAllowed(username: string): boolean {
   return (
     isTableNameAllowed(username) &&
-    !GUEST_NAME.test(username.replaceAll(NOT_LETTER_OR_DIGIT, ""))
+    !GUEST_WORD.test(username.replaceAll(NOT_LETTER_OR_DIGIT, ""))
   );
 }
 
