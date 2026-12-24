@@ -900,7 +900,11 @@ export function openHostedTable<
         void refundPendingSit(record.pendingSit);
       }
       const now = Date.now();
-      void sendOutbox((item) => isUnsent(item) || item.dueAt <= now);
+      void sendOutbox((item) => isUnsent(item) || item.dueAt <= now).catch(
+        (error: unknown) => {
+          logError("outboxSendFailed", error);
+        },
+      );
       if (isSeatReportDue) {
         void reportSeats();
       }

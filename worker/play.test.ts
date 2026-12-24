@@ -1139,21 +1139,30 @@ function cardsIn(messages: ReadonlyArray<string>): Set<string> {
   );
 }
 
-/** Seat 3's bet at a table whose storage refuses it. */
-async function failedBet() {
-  const log = vi.spyOn(console, "error").mockReturnValue();
-  const { guest, player } = await seated(3);
-  const before = await stored();
+/** Has the table's storage refuse every change, until `acceptStorage`. */
+async function refuseStorage(): Promise<void> {
   await runInDurableObject(mainTable(), (_, { storage }) => {
     storage.sql.exec(
       "CREATE TRIGGER full BEFORE UPDATE ON table_record BEGIN SELECT RAISE(ABORT, 'No room'); END",
     );
   });
-  player.act(3, { type: "bet", amountCents: BET_CENTS });
-  const reply = await player.next();
+}
+
+async function acceptStorage(): Promise<void> {
   await runInDurableObject(mainTable(), (_, { storage }) => {
     storage.sql.exec("DROP TRIGGER full");
   });
+}
+
+/** Seat 3's bet at a table whose storage refuses it. */
+async function failedBet() {
+  const log = vi.spyOn(console, "error").mockReturnValue();
+  const { guest, player } = await seated(3);
+  const before = await stored();
+  await refuseStorage();
+  player.act(3, { type: "bet", amountCents: BET_CENTS });
+  const reply = await player.next();
+  await acceptStorage();
   return { log, guest, player, before, reply };
 }
 
@@ -2256,6 +2265,23 @@ describe("money D1 doesn't have yet", () => {
         }),
       );
     });
+  });
+
+  test("is logged when the alarm can't store its send", async () => {
+    await leftUnpaid();
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    await refuseStorage();
+
+    await runNextAlarm();
+
+    await vi.waitFor(() => {
+      expect(logged(log)).toContainEqual({
+        log: "outboxSendFailed",
+        table: "main",
+        error: expect.stringContaining("No room"),
+      });
+    });
+    await acceptStorage();
   });
 
   test("never closes a sitting before its earlier payment", async () => {
