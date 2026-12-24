@@ -1,4 +1,4 @@
-import { bindings, defineConfig, exports } from "cf/config";
+import { bindings, defineConfig, exports, triggers } from "cf/config";
 import { PREVIEW_DB, PRODUCTION_DB } from "./cloudflare.resources.ts";
 import * as entrypoint from "./worker/index.ts" with { type: "cf-worker" };
 
@@ -14,6 +14,7 @@ export default defineConfig(({ isPreview }) => ({
     workersDev: true,
     previewUrls: true,
     domains: ["gambaly.com", "aceface.io"],
+    triggers: [triggers.scheduled({ schedule: "17 * * * *" })],
     assets: {
       notFoundHandling: "single-page-application",
       runWorkerFirst: ["/api/*", "/table/*"],
