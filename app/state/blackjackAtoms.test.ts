@@ -245,7 +245,12 @@ describe("seatNamesAtom", () => {
         view: viewFor(seatedTable(seats), []),
         events: [],
       });
-    return { store, unbind, seat };
+    const reconnect = (seats: ReadonlyArray<SeatNumber>) =>
+      listeners[0]?.({
+        kind: "snapshot",
+        view: viewFor(seatedTable(seats), []),
+      });
+    return { store, unbind, seat, reconnect };
   }
 
   it("holds the names the table sent", () => {
@@ -260,6 +265,14 @@ describe("seatNamesAtom", () => {
     seat([LOCAL_SEAT]);
 
     expect([...store.get(seatNamesAtom).keys()]).toEqual([LOCAL_SEAT]);
+  });
+
+  it("drops every name on a reconnect, as a seat can have changed hands", () => {
+    const { store, reconnect } = namedTable();
+
+    reconnect([LOCAL_SEAT, OTHER_SEAT]);
+
+    expect(store.get(seatNamesAtom).size).toBe(0);
   });
 
   it("goes with the connection it came from", () => {

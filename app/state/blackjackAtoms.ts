@@ -832,11 +832,12 @@ export function bindTableConnection(
     const seatBefore = heldSeat(viewBefore);
     const seatAfter = heldSeat(message.view);
     store.set(tableViewAtom, message.view);
-    // Or whoever sits there next has the old name until the table sends theirs.
-    store.set(
-      seatNamesAtom,
-      (names) =>
-        new Map([...names].filter(([seat]) => seat in message.view.seats)),
+    // Or whoever has the seat next shows under the old name until the table
+    // sends theirs. A snapshot doesn't say which seats changed hands offline.
+    store.set(seatNamesAtom, (names) =>
+      message.kind === "snapshot"
+        ? NO_SEAT_NAMES
+        : new Map([...names].filter(([seat]) => seat in message.view.seats)),
     );
     if (seatAfter !== null) {
       store.set(lostSeatAtom, null);
