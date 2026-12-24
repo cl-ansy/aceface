@@ -82,7 +82,7 @@ An error's body has a `code`:
 | 429    | `TOO_MANY_EMAILS`           | Over 5 emails an hour or 10 a day to one address, or 20 a day from one IP                       |
 | 503    | `EMAIL_NOT_SENT`            | The Email Service refused it, or everyone together reached 500 emails a day                     |
 
-The limits are in `worker/emailLimits.ts` and `worker/passwordGuesses.ts`. An IPv6 address counts as its /48. Better Auth also allows 3 sign-ins or password changes in 10 seconds, and 3 reset requests or 5 name changes a minute, from one IP, and its 429 has a `message` and no `code`.
+The limits are in `worker/emailLimits.ts` and `worker/passwordGuesses.ts`. An IPv6 address counts as its /48. Better Auth also allows 3 sign-ins or password changes in 10 seconds, and 3 reset requests a minute, from one IP, and its 429 has a `message` and no `code`.
 
 Hashing a password takes about 90 ms of CPU, over the 10 ms a Worker gets on the Free plan, so accounts need Workers Paid.
 

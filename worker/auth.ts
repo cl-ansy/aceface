@@ -6,7 +6,6 @@ import {
   passwordAccounts,
   SIGN_IN_PATH,
   TURNSTILE_ACCOUNT_PATHS,
-  UPDATE_USER_PATH,
 } from "./accounts.ts";
 import { IP_ADDRESS_OPTIONS } from "./clientIp.ts";
 import {
@@ -24,9 +23,6 @@ const GUEST_SIGN_IN_PATH = "/sign-in/anonymous";
 const SESSION_CACHE_SECONDS = 5 * 60;
 // A guest's cookie is the only key to their wallet. Browsers stop at 400 days.
 const SESSION_SECONDS = 365 * 24 * 60 * 60;
-
-/** For one IP. Everyone at a table sees each new name, so a script could flicker one. */
-const NAME_CHANGE_LIMIT = { window: 60, max: 5 };
 
 /** Where a new session replaces the one in the request. */
 export const SIGN_IN_ROUTES: ReadonlySet<string> = new Set(
@@ -73,10 +69,7 @@ export function createAuth(env: Env, origin: string) {
     },
     // Better Auth turns this on by NODE_ENV, which a Worker doesn't set. It
     // counts per isolate, so Turnstile is what holds back mass sign-ins.
-    rateLimit: {
-      enabled: true,
-      customRules: { [UPDATE_USER_PATH]: NAME_CHANGE_LIMIT },
-    },
+    rateLimit: { enabled: true },
     advanced: {
       // It reads the schema three times over in every request, since each has
       // an auth of its own. A test checks the migrations instead.

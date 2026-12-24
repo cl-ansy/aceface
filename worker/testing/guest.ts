@@ -54,23 +54,13 @@ export async function saveGuest({ id }: Guest, email: string): Promise<void> {
     .run();
 }
 
-let updateCount = 0;
-
-/** Name changes are limited per address, so each comes from its own unless it's given one. */
 export function updateUser(
   { cookie }: Guest,
   body: unknown,
-  ip?: string,
 ): Promise<Response> {
-  updateCount += 1;
   return exports.default.fetch(`${ORIGIN}/api/auth/update-user`, {
     method: "POST",
-    headers: {
-      cookie,
-      origin: ORIGIN,
-      "content-type": "application/json",
-      "cf-connecting-ip": ip ?? `198.51.100.${updateCount}`,
-    },
+    headers: { cookie, origin: ORIGIN, "content-type": "application/json" },
     body: JSON.stringify(body),
   });
 }
