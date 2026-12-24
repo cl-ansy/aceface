@@ -78,6 +78,7 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
     isAnonymous: isAnonymous === true,
     email: isAnonymous === true ? null : email,
     name: username ?? name,
+    canPickName: isAnonymous !== true && typeof username !== "string",
   });
   // Better Auth renews the session as it reads it, and only these keep it going.
   for (const cookie of headers.getSetCookie()) {

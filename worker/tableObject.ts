@@ -207,7 +207,7 @@ export class TableObject extends DurableObject<Env> {
     return this.#hosted().reportWallet(userId);
   }
 
-  /** Tells every socket who's seated, after one of them may have changed their name. */
+  /** Tells every socket who's seated, after one of them may have picked a username. */
   reportNames(): Promise<void> {
     return this.#hosted().reportNames();
   }

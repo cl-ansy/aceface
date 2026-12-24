@@ -30,6 +30,8 @@ export type Player = {
   readonly email: string | null;
   /** What others see them as. Only `/api/me` reads it fresh. Any other route's can be 5 minutes old. */
   readonly name: string;
+  /** Whether they can pick a username, which is once and never as a guest. As fresh as `name`. */
+  readonly canPickName: boolean;
 };
 
 type PlayerRoute = (

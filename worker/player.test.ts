@@ -73,6 +73,7 @@ describe("GET /api/me", () => {
         isAnonymous: true,
         email: null,
         name: expect.stringMatching(/^Guest \d{4}$/),
+        canPickName: false,
       },
       wallet: {
         balanceCents: STARTING_GRANT_CENTS,

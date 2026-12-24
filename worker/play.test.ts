@@ -1904,9 +1904,9 @@ describe("the names of who's seated", () => {
     ]);
   });
 
-  test("go to a viewer when someone changes theirs", async () => {
+  test("go to a viewer when someone picks a username", async () => {
     const { guest } = await seated(3);
-    await saveGuest(guest, "renamed@example.com");
+    await saveGuest(guest, "picker@example.com");
     const viewer = await join((await createGuest()).cookie);
     await viewer.nextNames();
 

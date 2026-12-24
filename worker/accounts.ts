@@ -137,6 +137,9 @@ export function passwordAccounts(env: Env, origin: string) {
             if (user.isAnonymous === true) {
               throw notSaved();
             }
+            if (typeof user.username === "string") {
+              throw nameAlreadyPicked();
+            }
             parseBody(usernameBodySchema, ctx.body);
           }),
         },
@@ -606,6 +609,13 @@ function alreadySaved(): APIError {
   return APIError.from("FORBIDDEN", {
     code: "ALREADY_SAVED",
     message: "This account already has an email",
+  });
+}
+
+function nameAlreadyPicked(): APIError {
+  return APIError.from("FORBIDDEN", {
+    code: "NAME_ALREADY_PICKED",
+    message: "This player already has a username",
   });
 }
 

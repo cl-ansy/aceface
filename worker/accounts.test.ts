@@ -315,6 +315,7 @@ describe("a guest who sets a password from the link", () => {
         isAnonymous: false,
         email: "keeps@example.com",
         name: guest.user.name,
+        canPickName: true,
       },
       wallet: guest.wallet,
     });

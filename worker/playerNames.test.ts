@@ -35,13 +35,19 @@ async function createSaved(): Promise<Guest> {
   return guest;
 }
 
-/** The name `/api/me` gives, with the cookie from before any change. */
-async function myName({ cookie }: Guest): Promise<string> {
+type Me = { readonly name: string; readonly canPickName: boolean };
+
+/** What `/api/me` gives, with the cookie from before any pick. */
+async function me({ cookie }: Guest): Promise<Me> {
   const response = await exports.default.fetch(`${ORIGIN}/api/me`, {
     headers: { cookie },
   });
-  const { user } = await response.json<{ user: { name: string } }>();
-  return user.name;
+  const { user } = await response.json<{ user: Me }>();
+  return user;
+}
+
+async function myName(guest: Guest): Promise<string> {
+  return (await me(guest)).name;
 }
 
 async function refusal(response: Response) {
@@ -56,12 +62,35 @@ describe("a username", () => {
     expect(await myName(player)).toBe("night owl");
   });
 
-  test("can be changed", async () => {
+  test("can't be picked twice", async () => {
     await updateUser(player, { username: "first pick" });
 
-    await updateUser(player, { username: "second pick" });
+    const response = await updateUser(player, { username: "second pick" });
 
-    expect(await myName(player)).toBe("second pick");
+    expect(await refusal(response)).toEqual({
+      status: 403,
+      code: "NAME_ALREADY_PICKED",
+    });
+  });
+
+  test("is still the first one after a second pick", async () => {
+    await updateUser(player, { username: "kept pick" });
+
+    await updateUser(player, { username: "late pick" });
+
+    expect(await myName(player)).toBe("kept pick");
+  });
+
+  test.each([
+    ["not allowed", "crap", "after refused"],
+    ["taken", "Early Bird", "after taken"],
+  ])("can be picked after one that's %s", async (_, refused, next) => {
+    await updateUser(await createSaved(), { username: "Early Bird" });
+    await updateUser(player, { username: refused });
+
+    const response = await updateUser(player, { username: next });
+
+    expect(response.status).toBe(200);
   });
 
   test("is refused when another player has it in another case", async () => {
@@ -142,6 +171,22 @@ describe("a username", () => {
       status: 401,
       code: "UNAUTHORIZED",
     });
+  });
+});
+
+describe("canPickName", () => {
+  test("is true for a saved player with no username", async () => {
+    expect((await me(player)).canPickName).toBe(true);
+  });
+
+  test("is false for a guest", async () => {
+    expect((await me(await createGuest())).canPickName).toBe(false);
+  });
+
+  test("is false once they've picked", async () => {
+    await updateUser(player, { username: "only pick" });
+
+    expect((await me(player)).canPickName).toBe(false);
   });
 });
 
