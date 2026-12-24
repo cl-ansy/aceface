@@ -1,4 +1,4 @@
-import { exports } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { vi } from "vitest";
 
 export const ORIGIN = "https://gambaly.com";
@@ -42,6 +42,27 @@ export async function createGuest(): Promise<Guest> {
   const cookie = cookiesFrom(response);
   const { user } = await response.json<{ user: { id: string } }>();
   return { id: user.id, cookie };
+}
+
+/** Makes the guest a saved player, without the email and the password hashing. */
+export async function saveGuest({ id }: Guest, email: string): Promise<void> {
+  await env.DB.prepare(
+    `UPDATE "user" SET "email" = ?2, "emailVerified" = 1, "isAnonymous" = 0
+     WHERE "id" = ?1`,
+  )
+    .bind(id, email)
+    .run();
+}
+
+export function updateUser(
+  { cookie }: Guest,
+  body: unknown,
+): Promise<Response> {
+  return exports.default.fetch(`${ORIGIN}/api/auth/update-user`, {
+    method: "POST",
+    headers: { cookie, origin: ORIGIN, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
 }
 
 export function cookiesFrom(response: Response): string {

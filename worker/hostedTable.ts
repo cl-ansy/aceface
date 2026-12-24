@@ -33,6 +33,7 @@ import {
   walletOf,
 } from "./outbox.ts";
 import type { OutboxEntry, OutboxItem } from "./outbox.ts";
+import { readNames } from "./playerNames.ts";
 import { movedPlayers, playerInRound, sittingsAfter } from "./sittings.ts";
 import type { Sitting } from "./sittings.ts";
 import { removeTable, saveSeatsTaken } from "./tableCodes.ts";
@@ -76,6 +77,8 @@ export type HostedTable = {
    * way to or from it, or in a hand they left. They hear once that has landed.
    */
   readonly reportWallet: (userId: string) => Promise<void>;
+  /** Tells every socket the name of whoever is in each seat. */
+  readonly reportNames: () => Promise<void>;
   readonly seatsTaken: () => number;
   /** Notes whether anyone's left, as a socket opens or closes. */
   readonly socketsChanged: () => void;
@@ -189,6 +192,8 @@ export function openHostedTable<
   let seatReportRetryAt: number | null = null;
   /** The newest read of each player's wallet, the only one that's reported. */
   const walletReads = new Map<string, symbol>();
+  /** The newest read of the seated players' names, the only one that's sent. */
+  let namesRead: symbol | null = null;
 
   function storedRecord(): TableRecord<State, Seat> | null {
     const stored = readRecord<State, Seat>(storage.sql);
@@ -219,8 +224,12 @@ export function openHostedTable<
       .map(({ seat }) => seat);
   }
 
+  function seatedSittings(): ReadonlyArray<Sitting<Seat>> {
+    return record.sittings.filter(({ status }) => status === "seated");
+  }
+
   function seatsTaken(): number {
-    return record.sittings.filter(({ status }) => status === "seated").length;
+    return seatedSittings().length;
   }
 
   /** The permanent table has no row to report to. */
@@ -395,6 +404,7 @@ export function openHostedTable<
     // Only for a change, or every action would send a count that's waiting to be tried again.
     if (seatsTaken() !== seatsTakenBefore) {
       void reportSeats();
+      void reportNames();
     }
     return null;
   }
@@ -679,6 +689,37 @@ export function openHostedTable<
     }
   }
 
+  async function reportNames(): Promise<void> {
+    const read = Symbol("names");
+    namesRead = read;
+    try {
+      const userIds = seatedSittings().map(({ userId }) => userId);
+      const names =
+        userIds.length === 0
+          ? new Map<string, string>()
+          : await readNames(db, userIds);
+      if (namesRead !== read) {
+        return;
+      }
+      const message = encode({
+        kind: "names",
+        names: seatedSittings().flatMap(({ seat, userId }) => {
+          const name = names.get(userId);
+          return name === undefined ? [] : [{ seat, name }];
+        }),
+      });
+      broadcast(() => message);
+    } catch (error) {
+      logError("namesUnread", error);
+      // Only in memory, as a wallet's is.
+      setTimeout(() => {
+        if (namesRead === read) {
+          void reportNames();
+        }
+      }, RETRY_MS);
+    }
+  }
+
   /** Null for a seq the table hasn't reached too, which no view of its own has. */
   function parse(message: string | ArrayBuffer): ClientMessage | null {
     if (typeof message !== "string") {
@@ -748,6 +789,7 @@ export function openHostedTable<
 
   return {
     reportWallet,
+    reportNames,
     seatsTaken,
     socketsChanged,
     isPlaying(userId) {

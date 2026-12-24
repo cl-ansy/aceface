@@ -1,0 +1,48 @@
+import { createRandomInt } from "@aceface/engine";
+
+import { isTableNameAllowed, tidyTableName } from "./tableNames.ts";
+
+export const MIN_USERNAME_LENGTH = 3;
+export const MAX_USERNAME_LENGTH = 16;
+
+const GUEST_NUMBERS = 10_000;
+const GUEST_NUMBER_DIGITS = 4;
+
+const NOT_LETTER_OR_DIGIT = /[^a-z0-9]/g;
+/** What a guest is called now, or was before guests had numbers. */
+const GUEST_NAME = /^(?:guest\d+|anonymous)$/;
+
+const randomInt = createRandomInt((array) => crypto.getRandomValues(array));
+
+export function randomGuestName(): string {
+  const number = String(randomInt(GUEST_NUMBERS));
+  return `Guest ${number.padStart(GUEST_NUMBER_DIGITS, "0")}`;
+}
+
+/** The username as it's stored, so one name can't be taken twice in two cases. */
+export function normalizeUsername(text: string): string {
+  return tidyTableName(text).toLowerCase();
+}
+
+/** Whether strangers can be shown a normalized username, and it can't pass for a guest's name. */
+export function isUsernameAllowed(username: string): boolean {
+  return (
+    isTableNameAllowed(username) &&
+    !GUEST_NAME.test(username.replaceAll(NOT_LETTER_OR_DIGIT, ""))
+  );
+}
+
+/** What others see each player as, by user id. */
+export async function readNames(
+  db: D1Database,
+  userIds: ReadonlyArray<string>,
+): Promise<ReadonlyMap<string, string>> {
+  const { results } = await db
+    .prepare(
+      `SELECT "id", coalesce("username", "name") AS name FROM "user"
+       WHERE "id" IN (SELECT value FROM json_each(?1))`,
+    )
+    .bind(JSON.stringify(userIds))
+    .all<{ id: string; name: string }>();
+  return new Map(results.map(({ id, name }) => [id, name]));
+}

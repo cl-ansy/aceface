@@ -157,21 +157,21 @@ test("auth won't start without a secret", () => {
   expect(() => createAuth(unsafeEnv, ORIGIN)).toThrow("BETTER_AUTH_SECRET");
 });
 
-test.each(["/update-user", "/update-user/"])(
-  "a guest can't rename themselves through %s",
-  async (path) => {
-    stubTurnstile(true);
-    const cookie = cookiesFrom(await signInAsGuest());
+test("a trailing slash doesn't reach a player's name", async () => {
+  stubTurnstile(true);
+  const cookie = cookiesFrom(await signInAsGuest());
 
-    const response = await exports.default.fetch(`${ORIGIN}/api/auth${path}`, {
+  const response = await exports.default.fetch(
+    `${ORIGIN}/api/auth/update-user/`,
+    {
       method: "POST",
       headers: { cookie, origin: ORIGIN, "content-type": "application/json" },
-      body: JSON.stringify({ name: "a".repeat(100_000) }),
-    });
+      body: JSON.stringify({ name: "Ada" }),
+    },
+  );
 
-    expect(response.status).toBe(404);
-  },
-);
+  expect(response.status).toBe(404);
+});
 
 test("a guest can't delete their account", async () => {
   stubTurnstile(true);

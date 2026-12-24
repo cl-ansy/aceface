@@ -26,6 +26,7 @@ type Me = {
     id: string;
     isAnonymous: boolean;
     email: string | null;
+    name: string;
   };
   wallet: PlayerWallet;
 };
@@ -302,7 +303,7 @@ describe("asking for a link to save an account", () => {
 });
 
 describe("a guest who sets a password from the link", () => {
-  test("keeps their id and wallet", async () => {
+  test("keeps their id, name and wallet", async () => {
     const guest = await newGuest();
     const token = await saveLink(guest, "keeps@example.com");
 
@@ -313,6 +314,7 @@ describe("a guest who sets a password from the link", () => {
         id: guest.user.id,
         isAnonymous: false,
         email: "keeps@example.com",
+        name: guest.user.name,
       },
       wallet: guest.wallet,
     });
@@ -1221,6 +1223,8 @@ describe("Better Auth's other routes", () => {
   test.each([
     ["POST", "/sign-up/email"],
     ["POST", "/sign-in/social"],
+    ["POST", "/sign-in/username"],
+    ["POST", "/is-username-available"],
     ["POST", "/change-email"],
     ["POST", "/send-verification-email"],
     ["POST", "/delete-user"],

@@ -141,6 +141,7 @@ export class TableObject extends DurableObject<Env> {
       closeOldest(own.filter(({ socket }) => isOpen(socket)));
       server.send(this.#hosted().snapshot(userId));
       void this.#hosted().reportWallet(userId);
+      void this.#hosted().reportNames();
     }
     this.#hosted().socketsChanged();
     return new Response(null, {
@@ -204,6 +205,11 @@ export class TableObject extends DurableObject<Env> {
   /** Tells the player's sockets what's in their wallet, after a wallet route changed it. */
   reportWallet(userId: string): Promise<void> {
     return this.#hosted().reportWallet(userId);
+  }
+
+  /** Tells every socket who's seated, after one of them may have changed their name. */
+  reportNames(): Promise<void> {
+    return this.#hosted().reportNames();
   }
 
   /** Closes a player's sockets, which were let in on a session that may be gone. A page that still has one connects again. */

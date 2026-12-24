@@ -28,6 +28,8 @@ export type Player = {
   readonly isAnonymous: boolean;
   /** Null for a guest, whose stored address is a placeholder. */
   readonly email: string | null;
+  /** What others see them as. Only `/api/me` reads it fresh. Any other route's can be 5 minutes old. */
+  readonly name: string;
 };
 
 type PlayerRoute = (

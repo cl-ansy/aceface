@@ -15,7 +15,12 @@ import { changeBalance } from "./testing/ledger.ts";
 import { joinTable } from "./testing/seats.ts";
 
 type Me = {
-  user: { id: string; isAnonymous: boolean; email: string | null };
+  user: {
+    id: string;
+    isAnonymous: boolean;
+    email: string | null;
+    name: string;
+  };
   wallet: PlayerWallet;
 };
 
@@ -67,6 +72,7 @@ describe("GET /api/me", () => {
         id: expect.any(String),
         isAnonymous: true,
         email: null,
+        name: expect.stringMatching(/^Guest \d{4}$/),
       },
       wallet: {
         balanceCents: STARTING_GRANT_CENTS,
