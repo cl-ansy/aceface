@@ -87,6 +87,12 @@ describe("bankruptcyOutcomeText", () => {
   it("says when it was refused", () => {
     expect(bankruptcyOutcomeText("refused")).toContain("didn’t go through");
   });
+
+  it("says when the session has ended", () => {
+    expect(bankruptcyOutcomeText("sessionEnded")).toBe(
+      "Your session has ended. Refresh the page.",
+    );
+  });
 });
 
 describe("BANKRUPTCY_TEXT", () => {
@@ -96,6 +102,12 @@ describe("BANKRUPTCY_TEXT", () => {
 });
 
 describe("rejectionText", () => {
+  it("says when the session has ended", () => {
+    expect(rejectionText({ id: 1, reason: "sessionEnded", sent: null })).toBe(
+      "Your session has ended. Refresh the page.",
+    );
+  });
+
   it("says bets are locked for a bet that came too late", () => {
     const sent = {
       kind: "act",

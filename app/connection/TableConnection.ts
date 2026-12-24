@@ -45,6 +45,11 @@ export type ConnectionStatus =
 
 export type StatusListener = (status: ConnectionStatus) => void;
 
+/** The server no longer knows who the player is, so no retry gets an answer. An earlier try may have gone through. */
+export class SessionEndedError extends Error {
+  override readonly name = "SessionEndedError";
+}
+
 export interface TableConnection {
   /** Whether the table acts when a view's deadline runs out. Without it there's no time to count down. */
   readonly hasTimeLimits: boolean;
@@ -55,7 +60,8 @@ export interface TableConnection {
   /**
    * Asks for a marker, only while broke. Whether it was lent, or a rejection
    * when there's no telling. The credits come as messages: an update for a
-   * seat, and the wallet with none.
+   * seat, and the wallet with none. A session that has ended rejects with a
+   * `SessionEndedError`, here and in `repayDebt` and `declareBankruptcy`.
    */
   takeMarker(): Promise<boolean>;
   /** The player's wallet: once on subscribing, then on every change. */

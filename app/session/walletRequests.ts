@@ -1,8 +1,10 @@
+import { SessionEndedError } from "@/connection/TableConnection";
 import { refusalIn, request } from "@/session/request";
 
 import { API_PATHS, IDEMPOTENCY_KEY_HEADER } from "../../apiContract.ts";
 import type { RepaymentRequest, RouteError } from "../../apiContract.ts";
 
+const UNAUTHORIZED = 401;
 /**
  * The answers that say the wallet hasn't changed: the request was no good, or
  * the ledger has no entry for it. Any other failure can follow a try that did
@@ -14,7 +16,7 @@ export const RETRY_WAITS_MS: ReadonlyArray<number> = [1000, 3000];
 
 /*
  * Each says whether the wallet has the change, and rejects when that isn't
- * known. The table sends the wallet itself, to every tab the player has open.
+ * known, at once and with a SessionEndedError when the session has ended. The table sends the wallet itself, to every tab the player has open.
  */
 
 export function requestMarker(): Promise<boolean> {
@@ -85,6 +87,9 @@ async function answerTo(
     const response = await request(path, { method: "POST", headers, body });
     if (response?.ok === true) {
       return { isDone: true, reason: null, isRetry };
+    }
+    if (response?.status === UNAUTHORIZED) {
+      throw new SessionEndedError(`No session for ${path}`);
     }
     if (response !== null && REFUSALS.has(response.status)) {
       return { isDone: false, reason: await refusalIn(response), isRetry };

@@ -31,6 +31,7 @@ import {
   sitRejection,
 } from "@aceface/engine/blackjack";
 
+import { SessionEndedError } from "@/connection/TableConnection";
 import type {
   ConnectionStatus,
   SeatNames,
@@ -169,17 +170,20 @@ export const REJECTION_MS = 4000;
 /**
  * Why the table last refused your action, null once it's been up for
  * REJECTION_MS or you act again. A repeat takes the next id, so it's read
- * out again.
+ * out again. An ended session stays up until you act.
  */
 export type Rejection = {
   readonly id: number;
-  /** `noAnswer` when the table never said, so what you sent may have gone through. */
-  readonly reason: ServerRejectReason | "noAnswer";
+  /** `noAnswer` when the table never said, so what you sent may have gone through. `sessionEnded` when the server didn't know who asked for a marker. */
+  readonly reason: ServerRejectReason | "noAnswer" | "sessionEnded";
   /** What you'd sent, or null when nothing was waiting on an answer. */
   readonly sent: SentMessage | null;
 };
 
 export const rejectionAtom = atom<Rejection | null>(null);
+
+/** The table's refusals count from 1. */
+const SESSION_ENDED: Rejection = { id: 0, reason: "sessionEnded", sent: null };
 
 /** The seat the table took from you for not betting, with what you had there. It's up until you act or sit again. */
 export const lostSeatAtom = atom<{ readonly balanceCents: number } | null>(
@@ -323,16 +327,28 @@ export const takeMarkerAtom = atom(null, (get, set) => {
       set(askedMarkerAtom, null);
     }
   };
+  set(rejectionAtom, null);
   set(lostSeatAtom, null);
   set(askedMarkerAtom, asked);
   // A yes can come before the credits it's about, so it ends nothing. The
   // timer does if they never come.
   setTimeout(end, ANSWER_TIMEOUT_MS);
-  connection.takeMarker().then((isLent) => {
-    if (!isLent) {
+  connection.takeMarker().then(
+    (isLent) => {
+      if (!isLent) {
+        end();
+      }
+    },
+    (error: unknown) => {
+      if (
+        error instanceof SessionEndedError &&
+        get(askedMarkerAtom) === asked
+      ) {
+        set(rejectionAtom, SESSION_ENDED);
+      }
       end();
-    }
-  }, end);
+    },
+  );
 });
 
 /** Whether the latest from the table, or from your wallet with no seat, has you out of credits to bet. */
@@ -347,27 +363,30 @@ const isLatestBrokeAtom = atom((get) => {
   );
 });
 
-/** Hears the wallet's yes or no, however late, or that there's none after ANSWER_TIMEOUT_MS or a failure. */
+/** Hears the wallet's yes or no, however late, or why there's none: a failure, an ended session or ANSWER_TIMEOUT_MS gone by. */
 function hearAnswer(
   answer: Promise<boolean>,
   onAnswer: (wentThrough: boolean) => void,
-  onNone: () => void,
+  onNone: (status: "unanswered" | "sessionEnded") => void,
 ): void {
-  const timer = setTimeout(onNone, ANSWER_TIMEOUT_MS);
+  const timer = setTimeout(() => onNone("unanswered"), ANSWER_TIMEOUT_MS);
   answer.then(
     (wentThrough) => {
       clearTimeout(timer);
       onAnswer(wentThrough);
     },
-    () => {
+    (error: unknown) => {
       clearTimeout(timer);
-      onNone();
+      onNone(
+        error instanceof SessionEndedError ? "sessionEnded" : "unanswered",
+      );
     },
   );
 }
 
-/** How a request to the wallet stands: `unanswered` can still go through, and `refused` is over and stays to say so. */
-export type WalletRequestStatus = "sent" | "unanswered" | "refused";
+/** How a request to the wallet stands: `unanswered` can still go through, `sessionEnded` may have before the session ended, and `refused` is over and stays to say so. */
+export type WalletRequestStatus =
+  "sent" | "unanswered" | "sessionEnded" | "refused";
 
 /** What you've asked to pay back, until the wallet says yes or no. */
 export type Repayment = {
@@ -414,7 +433,7 @@ const endRepaymentAtom = atom(
   },
 );
 
-/** Pays back this much, or tries the one that got no answer again as it was. */
+/** Pays back this much, or tries the one that got no yes or no again as it was. */
 export const payDebtAtom = atom(null, (get, set, amountCents: number) => {
   const connection = get(connectionAtom);
   const wallet = get(walletAtom);
@@ -423,7 +442,7 @@ export const payDebtAtom = atom(null, (get, set, amountCents: number) => {
   }
   const last = get(repaymentAtom);
   const repayment =
-    last?.status === "unanswered"
+    last?.status === "unanswered" || last?.status === "sessionEnded"
       ? last
       : {
           amountCents,
@@ -434,10 +453,10 @@ export const payDebtAtom = atom(null, (get, set, amountCents: number) => {
   set(lostSeatAtom, null);
   set(isWalletBusyAtom, true);
   set(repaymentAtom, { ...repayment, status: "sent" });
-  const giveUp = () => {
+  const giveUp = (status: "unanswered" | "sessionEnded") => {
     const current = get(repaymentAtom);
     if (current?.key === key && current.status === "sent") {
-      set(repaymentAtom, { ...current, status: "unanswered" });
+      set(repaymentAtom, { ...current, status });
       set(isWalletBusyAtom, false);
     }
   };
@@ -491,9 +510,9 @@ export const declareBankruptcyAtom = atom(null, (get, set) => {
   hearAnswer(
     connection.declareBankruptcy(),
     (wentThrough) => set(endBankruptcyAtom, wentThrough),
-    () => {
+    (status) => {
       if (get(bankruptcyStatusAtom) === "sent") {
-        set(bankruptcyStatusAtom, "unanswered");
+        set(bankruptcyStatusAtom, status);
         set(isWalletBusyAtom, false);
       }
     },
@@ -707,9 +726,14 @@ export function bindTableConnection(
     sent: SentMessage | null,
   ) => {
     rejectionCount += 1;
+    const rejection = { id: rejectionCount, reason, sent };
     clearTimeout(rejectionTimer);
-    store.set(rejectionAtom, { id: rejectionCount, reason, sent });
-    rejectionTimer = setTimeout(clearRejection, REJECTION_MS);
+    store.set(rejectionAtom, rejection);
+    rejectionTimer = setTimeout(() => {
+      if (store.get(rejectionAtom) === rejection) {
+        clearRejection();
+      }
+    }, REJECTION_MS);
   };
   // Whether a seat that's gone after a reconnect could be your own doing: a
   // leave whose answer was lost, however long ago, or another tab.
@@ -790,7 +814,8 @@ export function bindTableConnection(
         return;
       }
       store.set(bankruptcyQuestionAtom, false);
-      if (store.get(bankruptcyStatusAtom) === "unanswered") {
+      const status = store.get(bankruptcyStatusAtom);
+      if (status === "unanswered" || status === "sessionEnded") {
         store.set(bankruptcyStatusAtom, null);
       }
     }),

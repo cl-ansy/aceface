@@ -78,6 +78,7 @@ An error's body has a `code`:
 | 400    | `INVALID_USERNAME`          | It has what a table's name can't, has no letter or digit, or looks like a guest's or staff's    |
 | 400    | `USERNAME_IS_ALREADY_TAKEN` | Another player has it, in any case                                                              |
 | 401    | `INVALID_EMAIL_OR_PASSWORD` | They don't match, or no account has the email                                                   |
+| 401    | `UNAUTHORIZED`              | A route that needs a session has none, or one that has ended                                    |
 | 403    | `NOT_SAVED`                 | A guest has no password to change and can't pick a username                                     |
 | 403    | `ALREADY_SAVED`             | The guest has been saved already                                                                |
 | 403    | `NAME_ALREADY_PICKED`       | The player has a username, which can't be changed                                               |

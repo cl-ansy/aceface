@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { SessionEndedError } from "@/connection/TableConnection";
 import {
   requestBankruptcy,
   requestMarker,
@@ -97,7 +98,32 @@ describe("a wallet request", () => {
     expect(fetchStub).toHaveBeenCalledTimes(1);
   });
 
-  it.each([401, 403, 429, 500, 503])(
+  it("ends at once on a 401", async () => {
+    answerWith(401);
+    const outcome = expect(requestRepayment(100, KEY)).rejects.toThrow(
+      SessionEndedError,
+    );
+
+    await vi.runAllTimersAsync();
+
+    await outcome;
+    expect(fetchStub).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends on a 401 that follows an unanswered try", async () => {
+    answerWith(401);
+    fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const outcome = expect(requestRepayment(100, KEY)).rejects.toThrow(
+      SessionEndedError,
+    );
+
+    await vi.runAllTimersAsync();
+
+    await outcome;
+    expect(fetchStub).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([403, 429, 500, 503])(
     "doesn't say whether it went through on a %i",
     async (status) => {
       fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));

@@ -5,6 +5,9 @@ import type { RouteError } from "../../apiContract.ts";
 export const CAPTCHA_HEADER = "x-captcha-response";
 const REQUEST_TIMEOUT_MS = 10_000;
 
+/** Says nothing of the money, since an earlier try may have moved it. */
+export const SESSION_ENDED_TEXT = "Your session has ended. Refresh the page.";
+
 /** The response, or null when there was none. */
 export async function request(
   path: string,

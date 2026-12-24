@@ -34,6 +34,7 @@ export type AccountFailure =
   | "nameNotAllowed"
   | "nameTaken"
   | "guestFound"
+  | "sessionEnded"
   | "checkFailed"
   | "noAnswer"
   | "failed";
@@ -45,6 +46,7 @@ const FAILURES: ReadonlyMap<string, AccountFailure> = new Map<
   AccountFailure
 >([
   ["INVALID_EMAIL_OR_PASSWORD", "wrongSignIn"],
+  ["UNAUTHORIZED", "sessionEnded"],
   ["INVALID_PASSWORD", "wrongPassword"],
   ["TOO_MANY_GUESSES", "tooManyGuesses"],
   ["TOO_MANY_EMAILS", "tooManyEmails"],

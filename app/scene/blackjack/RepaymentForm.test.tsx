@@ -39,7 +39,13 @@ describe("RepaymentForm", () => {
     expect(form("unanswered")).toContain('value="450"');
   });
 
-  it.each(["sent", "unanswered"] as const)(
+  it("says when the session has ended", () => {
+    expect(form("sessionEnded")).toContain(
+      "Your session has ended. Refresh the page.",
+    );
+  });
+
+  it.each(["sent", "unanswered", "sessionEnded"] as const)(
     "locks the amount while it's %s",
     (status) => {
       expect(form(status)).toContain("readOnly");

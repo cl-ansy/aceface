@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/Input";
 import { formatAmount } from "@/lib/currency";
 import { repaymentCents, repaymentSchema } from "@/scene/blackjack/repayment";
 import type { RepaymentFields } from "@/scene/blackjack/repayment";
+import { SESSION_ENDED_TEXT } from "@/session/request";
 import {
   canSendAtom,
   payDebtAtom,
@@ -31,6 +32,8 @@ function outcomeText(status: Repayment["status"] | undefined): string | null {
   switch (status) {
     case "unanswered":
       return "No answer yet. Try again.";
+    case "sessionEnded":
+      return SESSION_ENDED_TEXT;
     case "refused":
       return "That didn’t go through. Check what you owe and try again.";
     case "sent":
@@ -57,7 +60,11 @@ export default function RepaymentForm({
   });
   const { setFocus } = form;
   useEffect(() => {
-    if (status === "unanswered" || status === "refused") {
+    if (
+      status === "unanswered" ||
+      status === "sessionEnded" ||
+      status === "refused"
+    ) {
       setFocus("credits");
     }
   }, [status, setFocus]);

@@ -102,6 +102,7 @@ describe("a refused request", () => {
     [400, "INVALID_USERNAME", "nameNotAllowed"],
     [400, "USERNAME_IS_ALREADY_TAKEN", "nameTaken"],
     [401, "INVALID_EMAIL_OR_PASSWORD", "wrongSignIn"],
+    [401, "UNAUTHORIZED", "sessionEnded"],
     [403, "ALREADY_SAVED", "alreadySaved"],
     [403, "NAME_ALREADY_PICKED", "nameAlreadyPicked"],
     [403, "VERIFICATION_FAILED", "checkFailed"],
