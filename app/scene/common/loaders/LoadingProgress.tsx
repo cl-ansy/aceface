@@ -1,10 +1,11 @@
-import { useProgress } from "@react-three/drei";
+import { useAtomValue } from "jotai";
 
 import { Progress } from "@/components/ui/Progress";
+import { loadingPercentageAtom } from "@/scene/common/loaders/loadingProgress";
 import { ui } from "@/scene/ui";
 
 export default function LoadingProgress() {
-  const { progress } = useProgress();
+  const percentage = useAtomValue(loadingPercentageAtom);
 
   return (
     <ui.In>
@@ -14,7 +15,7 @@ export default function LoadingProgress() {
       >
         <span className="caps text-state">Setting up the table</span>
         <Progress
-          value={progress}
+          value={percentage}
           aria-label="Loading the table"
           className="w-56"
         />

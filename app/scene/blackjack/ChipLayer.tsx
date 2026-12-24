@@ -24,8 +24,10 @@ export type ChipLayerInstances = {
 
 /** Every wagered chip and its shadow, drawn as two instanced meshes. It renders once; TablePlayer moves the chips. */
 export default function ChipLayer({ ref }: { ref: Ref<ChipLayerInstances> }) {
-  const { chip, chipShadow } = useTableModel();
+  // Before the model, which suspends: after it, the chips would only start
+  // loading once the GLB is in.
   const texture = useChipTexture();
+  const { chip, chipShadow } = useTableModel();
   const instances = useMemo(() => {
     const created = createChipInstances(chip, texture, CHIP_CAPACITY);
     created.mesh.instanceMatrix.setUsage(DynamicDrawUsage);

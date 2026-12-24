@@ -8,8 +8,10 @@ import { useTableModel } from "@/scene/common/meshes/gltf/useTableModel";
 
 /** The dealer's rack, filled. It never moves, so it sits outside the timeline. */
 export default function RackFloat() {
-  const { chip, floatChip } = useTableModel();
+  // Before the model, which suspends: after it, the chips would only start
+  // loading once the GLB is in.
   const texture = useChipTexture();
+  const { chip, floatChip } = useTableModel();
   const instances = useMemo(
     () => createFloatInstances(rackFloat(), { chip, floatChip }, texture),
     [chip, floatChip, texture],

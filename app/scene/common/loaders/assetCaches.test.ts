@@ -7,7 +7,12 @@ import {
   CHIP_TEXTURE_KEY,
   clearAssetCaches,
 } from "@/scene/common/loaders/assetCaches";
+import {
+  loadingPercentageAtom,
+  recordLoadedBytes,
+} from "@/scene/common/loaders/loadingProgress";
 import { TABLE_MODEL_PATH } from "@/scene/common/meshes/gltf/tableModel";
+import { atomStore } from "@/state/store";
 
 function settle(): Promise<void> {
   return new Promise((resolve) => {
@@ -62,5 +67,13 @@ describe("clearAssetCaches", () => {
     expect(startsNewLoad(() => suspend(() => Promise.resolve(), keys))).toBe(
       true,
     );
+  });
+
+  it("starts the loading bar over", () => {
+    recordLoadedBytes(TABLE_MODEL_PATH, 1_000_000);
+
+    clearAssetCaches();
+
+    expect(atomStore.get(loadingPercentageAtom)).toBe(0);
   });
 });

@@ -3,6 +3,7 @@ import { useLoader } from "@react-three/fiber";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 import { resetKtx2Loader } from "@/scene/common/loaders/ktx2Loader";
+import { resetLoadedBytes } from "@/scene/common/loaders/loadingProgress";
 import { TABLE_MODEL_PATH } from "@/scene/common/meshes/gltf/tableModel";
 
 export const CARD_TEXTURE_KEY = "card-texture";
@@ -16,4 +17,5 @@ export function clearAssetCaches(): void {
   clear([CARD_TEXTURE_KEY]);
   clear([CHIP_TEXTURE_KEY]);
   useLoader.clear(GLTFLoader, TABLE_MODEL_PATH);
+  resetLoadedBytes();
 }
