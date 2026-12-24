@@ -28,13 +28,14 @@ import {
   newItem,
   nextAttempt,
   RETRY_MS,
+  retryDelay,
   sendEntries,
   walletOf,
 } from "./outbox.ts";
 import type { OutboxEntry, OutboxItem } from "./outbox.ts";
 import { movedPlayers, playerInRound, sittingsAfter } from "./sittings.ts";
 import type { Sitting } from "./sittings.ts";
-import { removeTable } from "./tableCodes.ts";
+import { removeTable, saveSeatsTaken } from "./tableCodes.ts";
 import { insertRecord, readRecord, updateRecord } from "./tableStorage.ts";
 import type { PendingSit, TableRecord } from "./tableStorage.ts";
 import { tellTables } from "./tellTables.ts";
@@ -75,6 +76,7 @@ export type HostedTable = {
    * way to or from it, or in a hand they left. They hear once that has landed.
    */
   readonly reportWallet: (userId: string) => Promise<void>;
+  readonly seatsTaken: () => number;
   /** Notes whether anyone's left, as a socket opens or closes. */
   readonly socketsChanged: () => void;
   readonly alarm: () => void;
@@ -178,6 +180,13 @@ export function openHostedTable<
   /** When a cleanup that's due is tried again. */
   let cleanupRetryAt = 0;
   let isRemoving = false;
+  /** Set as the storage goes, so nothing that's still waiting for D1 stores any more. */
+  let isRemoved = false;
+  let isReportingSeats = false;
+  /** Tries since D1 last took the seat count. */
+  let seatReportAttempts = 0;
+  /** When a seat count D1 hasn't taken is sent again. */
+  let seatReportRetryAt: number | null = null;
   /** The newest read of each player's wallet, the only one that's reported. */
   const walletReads = new Map<string, symbol>();
 
@@ -196,6 +205,7 @@ export function openHostedTable<
       pendingSit: null,
       outbox: [],
       vacatedAt: isPermanent ? null : Date.now(),
+      reportedSeats: 0,
     };
     insertRecord(storage.sql, name, started);
     return started;
@@ -209,6 +219,15 @@ export function openHostedTable<
       .map(({ seat }) => seat);
   }
 
+  function seatsTaken(): number {
+    return record.sittings.filter(({ status }) => status === "seated").length;
+  }
+
+  /** The permanent table has no row to report to. */
+  function areSeatsReported(): boolean {
+    return isPermanent || record.reportedSeats === seatsTaken();
+  }
+
   /** Stores the change with the alarm it needs. Nothing leaves the object until both are on disk. */
   function save(changes: Partial<TableRecord<State, Seat>>): void {
     const next = { ...record, ...changes };
@@ -217,7 +236,7 @@ export function openHostedTable<
     setAlarm();
   }
 
-  /** One alarm, for the game's deadline, for money D1 still has to hear about or for the cleanup. */
+  /** One alarm, for the game's deadline, for what D1 still has to hear about or for the cleanup. */
   function setAlarm(): void {
     const deadline = record.state.nextDeadline;
     refundAt =
@@ -226,6 +245,7 @@ export function openHostedTable<
       deadline === null ? null : Math.max(deadline.at, timerRetryAt ?? 0),
       refundAt,
       cleanupAt(),
+      areSeatsReported() ? null : (seatReportRetryAt ?? Date.now() + RETRY_MS),
       ...record.outbox.map(({ dueAt }) => dueAt),
     ].filter((time) => time !== null);
     void (times.length === 0
@@ -272,6 +292,7 @@ export function openHostedTable<
         return;
       }
       if (isGone) {
+        isRemoved = true;
         await deleteStorage();
         logInfo("removed", {});
       } else {
@@ -281,6 +302,38 @@ export function openHostedTable<
       logError("removalFailed", error);
     } finally {
       isRemoving = false;
+    }
+  }
+
+  /**
+   * Has the lobby hear how many are seated, one write at a time, so counts land
+   * in order. D1's count is unknown from before each write until its answer,
+   * since one that fails can have landed. It can also land later, over a newer
+   * count, which then stays until the next sit, leave or cleanup.
+   */
+  async function reportSeats(): Promise<void> {
+    if (isReportingSeats) {
+      return;
+    }
+    isReportingSeats = true;
+    try {
+      while (!areSeatsReported()) {
+        const reportedSeats = seatsTaken();
+        seatReportRetryAt = Date.now() + retryDelay(seatReportAttempts);
+        seatReportAttempts += 1;
+        save({ reportedSeats: null });
+        await saveSeatsTaken(db, name, reportedSeats);
+        if (isRemoved) {
+          return;
+        }
+        seatReportAttempts = 0;
+        seatReportRetryAt = null;
+        save({ reportedSeats });
+      }
+    } catch (error) {
+      logError("seatsUnreported", error);
+    } finally {
+      isReportingSeats = false;
     }
   }
 
@@ -299,6 +352,7 @@ export function openHostedTable<
       return null;
     }
     const seatedBefore = record.sittings;
+    const seatsTakenBefore = seatsTaken();
     const before = changes.sittings ?? record.sittings;
     const { sittings, payments } = sittingsAfter(
       before,
@@ -338,6 +392,10 @@ export function openHostedTable<
         sentAt: Date.now(),
       }),
     );
+    // Only for a change, or every action would send a count that's waiting to be tried again.
+    if (seatsTaken() !== seatsTakenBefore) {
+      void reportSeats();
+    }
     return null;
   }
 
@@ -690,6 +748,7 @@ export function openHostedTable<
 
   return {
     reportWallet,
+    seatsTaken,
     socketsChanged,
     isPlaying(userId) {
       return record.sittings.some(
@@ -775,6 +834,10 @@ export function openHostedTable<
       if (isCleanupDue) {
         cleanupRetryAt = Date.now() + MAX_RETRY_MS;
       }
+      const isSeatReportDue = Date.now() >= (seatReportRetryAt ?? 0);
+      if (isSeatReportDue) {
+        seatReportRetryAt = null;
+      }
       // Stored before D1 is asked, so nothing is lost if the object dies waiting for it.
       setAlarm();
       // Not awaited. The next alarm waits for this one, and a turn can't wait for a slow D1.
@@ -783,6 +846,9 @@ export function openHostedTable<
       }
       const now = Date.now();
       void sendOutbox((item) => isUnsent(item) || item.dueAt <= now);
+      if (isSeatReportDue) {
+        void reportSeats();
+      }
       if (isCleanupDue) {
         void removeIfUnused(vacatedAt);
       }

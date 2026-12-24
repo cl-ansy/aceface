@@ -9,6 +9,13 @@ const DAY_SECONDS = 24 * 60 * 60;
 export const MAX_TABLES_PER_PLAYER_DAY = 10;
 export const MAX_TABLES_PER_IP_DAY = 20;
 
+/** A table in the lobby, as D1 has it. */
+export type ListedTable = {
+  readonly code: string;
+  readonly name: string | null;
+  readonly seatsTaken: number;
+};
+
 const randomInt = createRandomInt((array) => crypto.getRandomValues(array));
 
 /** The code as it's stored, whatever case it was typed in, or null when it can't be one. */
@@ -26,6 +33,7 @@ export async function createTable(
   db: D1Database,
   creatorId: string,
   ip: string,
+  name: string | null,
   now: Date,
 ): Promise<string | null> {
   const nowSeconds = toSeconds(now.getTime());
@@ -40,15 +48,15 @@ export async function createTable(
       selectTable(db, code),
       db
         .prepare(
-          `INSERT INTO tables (code, creator_id, ip, created_at)
-           SELECT ?1, ?2, ?3, ?4
+          `INSERT INTO tables (code, creator_id, ip, created_at, is_listed, name)
+           SELECT ?1, ?2, ?3, ?4, 1, ?6
            WHERE (SELECT count(*) FROM tables
                   WHERE creator_id = ?2 AND created_at > ?5) < ${MAX_TABLES_PER_PLAYER_DAY}
              AND (SELECT count(*) FROM tables
                   WHERE ip = ?3 AND created_at > ?5) < ${MAX_TABLES_PER_IP_DAY}
            ON CONFLICT (code) DO NOTHING`,
         )
-        .bind(code, creatorId, ip, nowSeconds, nowSeconds - DAY_SECONDS),
+        .bind(code, creatorId, ip, nowSeconds, nowSeconds - DAY_SECONDS, name),
     ]);
     if (inserted?.meta.changes === 1) {
       return code;
@@ -100,6 +108,38 @@ export async function visitedTables(
     .bind(userId)
     .all<{ code: string }>();
   return results.map(({ code }) => code);
+}
+
+/** The listed tables with someone seated, most seated first, then newest. Past the limit the fullest are left out, since a full one can't be joined. */
+export async function listedTables(
+  db: D1Database,
+  limit: number,
+): Promise<ReadonlyArray<ListedTable>> {
+  const { results } = await db
+    .prepare(
+      `SELECT code, name, seats_taken AS seatsTaken FROM (
+         SELECT code, name, seats_taken, created_at FROM tables
+         WHERE is_listed = 1 AND seats_taken > 0
+         ORDER BY seats_taken, created_at DESC, code
+         LIMIT ?1
+       )
+       ORDER BY seats_taken DESC, created_at DESC, code`,
+    )
+    .bind(limit)
+    .all<ListedTable>();
+  return results;
+}
+
+/** Says how many are seated, for the lobby. A table that's gone has no row to say it in, which is no error. */
+export async function saveSeatsTaken(
+  db: D1Database,
+  code: string,
+  seatsTaken: number,
+): Promise<void> {
+  await db
+    .prepare("UPDATE tables SET seats_taken = ?2 WHERE code = ?1")
+    .bind(code, seatsTaken)
+    .run();
 }
 
 /**

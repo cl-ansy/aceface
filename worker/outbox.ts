@@ -35,10 +35,18 @@ export function newItem(entry: OutboxEntry, now: number): OutboxItem {
   return { entry, attempts: 0, dueAt: now + RETRY_MS };
 }
 
-/** The item as it's sent once more, with twice as long to wait each time. */
+/** How long to wait for a try before the next, twice as long each time. */
+export function retryDelay(attempts: number): number {
+  return Math.min(RETRY_MS * 2 ** attempts, MAX_RETRY_MS);
+}
+
+/** The item as it's sent once more. */
 export function nextAttempt(item: OutboxItem, now: number): OutboxItem {
-  const delayMs = Math.min(RETRY_MS * 2 ** item.attempts, MAX_RETRY_MS);
-  return { ...item, attempts: item.attempts + 1, dueAt: now + delayMs };
+  return {
+    ...item,
+    attempts: item.attempts + 1,
+    dueAt: now + retryDelay(item.attempts),
+  };
 }
 
 /** Drops the oldest rounds past the cap, and never money. */
