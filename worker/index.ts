@@ -1,6 +1,6 @@
 import { handleApi } from "./api.ts";
 import { NOT_FOUND } from "./status.ts";
-import { handleTable } from "./table.ts";
+import { handleTable } from "./tableSocket.ts";
 
 export { TableObject } from "./tableObject.ts";
 
