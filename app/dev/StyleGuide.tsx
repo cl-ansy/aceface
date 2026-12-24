@@ -25,7 +25,13 @@ import {
 } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/Menu";
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@/components/ui/Menu";
 import { Progress } from "@/components/ui/Progress";
 import { Switch } from "@/components/ui/Switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
@@ -243,6 +249,7 @@ export default function StyleGuide({ onClose }: { onClose: () => void }) {
           <MenuContent align="start">
             <MenuItem>Rules</MenuItem>
             <MenuItem>Shortcuts</MenuItem>
+            <MenuSeparator />
             <MenuItem disabled>Disabled</MenuItem>
           </MenuContent>
         </Menu>

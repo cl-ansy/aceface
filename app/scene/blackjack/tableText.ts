@@ -32,7 +32,7 @@ export function tableItems(
   }
   return isMissing
     ? ["new", "join", "main"]
-    : ["new", "join", "invite", "main"];
+    : ["invite", "new", "join", "main"];
 }
 
 export const NEW_TABLE_FAILURE_TEXT: Readonly<

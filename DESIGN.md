@@ -375,7 +375,7 @@ Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. 
 ### The rest of the screen
 
 - The wordmark is at the top left. Your credits, any debt and the menu are in the top right corner, 48px high and flush with both edges. The menu and the strategy chart hang from it.
-- Account is in the menu, with Basic strategy, Rules, Stats and About. New table and Join with a code are too, and at a table with a code so are Invite and Main table. Main table is off during a hand and says why under its name.
+- The menu has up to three groups with a rule between them and no headings. Basic strategy and Rules and stats come first, then the tables, then Account and Dev. Stats and About are tabs behind Rules and stats. The tables are New table and Join with a code, and at a table with a code Invite goes before them and Main table after. With no account the tables and Account are left out. Main table is off during a hand and says why under its name.
 - The save prompt hangs from the corner too, 360px wide, or across the full width under 856px. The chart goes below it when both are open.
 - Connecting, loading and a table that failed to load are flat bands across the screen.
 - Reconnecting is a 36px plate that hangs from the corner, in `error`. The keys go to their waiting state and stay where they are.
@@ -412,7 +412,7 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
   - The menu, the chevrons and close are plain strokes in `text`.
   - A chip in the bar is the chip itself.
   - A tab is a word in `text-muted`. The selected one is `text` with a 4px `accent` line under it.
-  - A menu item is a full-width 48px row with a 24px word in `text`.
+  - A menu item is a full-width 48px row with a 24px word in `text`. The rule between groups is 2px of `line`, like the menu's top border.
   - Your debt is DEBT in `text-muted` and the amount in `text`, inside the corner. It opens the sheet that pays it back.
 - **Chip.** A value you pick from is always a chip, never a tile. The value is in `chip-ink` on a `chip-badge` disc at the chip's center, and the body color is the ring around it. How many are in the bet shows in an `accent` square at its top right.
 - **Badge.** A hand's total, over its cards. Its size says whose it is and never changes: yours is 48px and the dealer's 38px, both with a 2px `text` outline, and everyone else's is 26px with none. Only its color changes. The hand being played is `accent`, outline included. When the dealer busts, their badge says BUST, dark with its usual outline.
