@@ -1,6 +1,7 @@
 import { MARKER_CENTS } from "@aceface/engine/blackjack";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { z } from "zod";
 
 import { openWallet, readWallet, STARTING_GRANT_CENTS } from "./money.ts";
 import {
@@ -420,6 +421,35 @@ describe("POST /api/wallet/bankruptcies", () => {
   });
 });
 
+function skipRetryWaits(): void {
+  const setTimer = globalThis.setTimeout;
+  vi.spyOn(globalThis, "setTimeout").mockImplementation((run) =>
+    setTimer(run, 0),
+  );
+}
+
+function failNextVisitsRead(): void {
+  const prepare = env.DB.prepare.bind(env.DB);
+  let hasFailed = false;
+  vi.spyOn(env.DB, "prepare").mockImplementation((sql) => {
+    if (!hasFailed && sql.includes("FROM table_visits")) {
+      hasFailed = true;
+      throw new Error("D1 is down");
+    }
+    return prepare(sql);
+  });
+}
+
+const logLineSchema = z.record(z.string(), z.json());
+
+function linesOf(log: {
+  readonly mock: { readonly calls: ReadonlyArray<ReadonlyArray<string>> };
+}): ReadonlyArray<z.infer<typeof logLineSchema>> {
+  return log.mock.calls.map(([line]) =>
+    logLineSchema.parse(JSON.parse(line ?? "")),
+  );
+}
+
 describe("the player's open pages", () => {
   test("hear about a wallet a route changed", async () => {
     await goBroke();
@@ -479,5 +509,48 @@ describe("the player's open pages", () => {
 
     expect(response.status).toBe(200);
     table.resolve();
+  });
+
+  test("are logged by table and player each time one can't be told", async () => {
+    skipRetryWaits();
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const { user } = await (await getMe()).json<Me>();
+    vi.spyOn(TableObject.prototype, "reportWallet").mockRejectedValue(
+      new Error("The table is down"),
+    );
+
+    await post("/api/wallet/markers", { key: crypto.randomUUID() });
+
+    await vi.waitFor(() => {
+      expect(linesOf(log)).toEqual(
+        [true, true, true, false].map((willRetry) => ({
+          log: "tellFailed",
+          table: "main",
+          user: user.id,
+          willRetry,
+          error: expect.stringContaining("The table is down"),
+        })),
+      );
+    });
+  });
+
+  test("are logged by player when their tables can't be looked up", async () => {
+    skipRetryWaits();
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const { user } = await (await getMe()).json<Me>();
+    failNextVisitsRead();
+
+    await post("/api/wallet/markers", { key: crypto.randomUUID() });
+
+    await vi.waitFor(() => {
+      expect(linesOf(log)).toEqual([
+        {
+          log: "visitsUnread",
+          user: user.id,
+          willRetry: true,
+          error: expect.stringContaining("D1 is down"),
+        },
+      ]);
+    });
   });
 });

@@ -24,6 +24,7 @@ export const RATE_WINDOW_MS = 10_000;
 
 const POLICY_VIOLATION = 1008;
 const MESSAGE_TOO_BIG = 1009;
+const INTERNAL_ERROR = 1011;
 /** Codes a close can be reported with but never sent with. */
 const REPORTED_CODES: ReadonlySet<number> = new Set([1004, 1005, 1006, 1015]);
 /** The table has all the viewers it takes. */
@@ -223,10 +224,24 @@ export class TableObject extends DurableObject<Env> {
     this.#hosted().alarm();
   }
 
+  /** Closes a socket whose message fails, so the rest still get theirs and its page connects again for a snapshot. */
   #broadcast(messageFor: (userId: string) => string): void {
     for (const { socket, userId } of this.#attachedSockets()) {
-      if (isOpen(socket)) {
+      if (!isOpen(socket)) {
+        continue;
+      }
+      try {
         socket.send(messageFor(userId));
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            log: "updateUnsent",
+            table: this.#name,
+            user: userId,
+            error: error instanceof Error ? error.stack : String(error),
+          }),
+        );
+        closeSocket(socket, INTERNAL_ERROR, "Update failed");
       }
     }
   }

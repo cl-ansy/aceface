@@ -39,6 +39,7 @@ const DEAL_LANDED_MS = 10_000;
 const WINNING_SHOE: ReadonlyArray<CardName> = ["ST", "D6", "HT", "CT", "C9"];
 // Seat 3 gets 11, stands, and loses to the dealer's 9, 7 and 2.
 const LOSING_SHOE: ReadonlyArray<CardName> = ["H5", "S9", "D6", "C7", "H2"];
+const POLL_MS = 5;
 /** Looks like a code, and no test makes it. */
 const UNKNOWN_CODE = "ZZZZZZ";
 
@@ -581,6 +582,42 @@ function requestLate(): Promise<Response> {
   });
 }
 
+/** The owner has left their seat and the page while D1 refused to pay them, and takes it again now. */
+async function leftUnpaid() {
+  const log = vi.spyOn(console, "error").mockReturnValue();
+  const player = await sit(owner);
+  await refuseLedger("NEW.kind = 'cashOut'");
+  player.act(3, { type: "leave" });
+  await vi.waitFor(() => {
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining("outboxEntryFailed"),
+    );
+  });
+  await leaveTable(player);
+  await acceptAll();
+  return log;
+}
+
+/** Keeps the next payout from D1 until it's released. The table polls, since workerd can hang one that waits for a promise the test resolves. */
+function holdNextPayout(): () => void {
+  let isReleased = false;
+  runBeforeWrite(/\?4, \?5, \?6\)/, async () => {
+    while (!isReleased) {
+      await new Promise((resolve) => {
+        setTimeout(resolve, POLL_MS);
+      });
+    }
+  });
+  return () => {
+    isReleased = true;
+  };
+}
+
+async function runAlarmAfter(waitMs: number): Promise<void> {
+  vi.advanceTimersByTime(waitMs);
+  await runDurableObjectAlarm(tableNamed(code));
+}
+
 describe("a table that was deleted while its object ran", () => {
   test("answers a late call on the same instance", async () => {
     const before = await runInDurableObject(
@@ -622,6 +659,29 @@ describe("a table that was deleted while its object ran", () => {
     await vi.waitFor(async () => {
       expect(await vacatedAt()).toBe(Date.now());
     });
+  });
+
+  test("isn't overwritten by a send from before", async () => {
+    const log = await leftUnpaid();
+    const release = holdNextPayout();
+    await runAlarmAfter(RETRY_MS);
+    await runAlarmAfter(2 * RETRY_MS);
+    await vi.waitFor(async () => {
+      expect(await openSittings(owner)).toEqual([]);
+    });
+    await runCleanup();
+    await removed();
+    await tableNamed(code).reportWallet(owner.id);
+    const reopenedAt = await vacatedAt();
+
+    release();
+
+    await vi.waitFor(() => {
+      expect(log).toHaveBeenCalledWith(
+        expect.stringContaining("outboxSendFailed"),
+      );
+    });
+    expect(await vacatedAt()).toBe(reopenedAt);
   });
 });
 
