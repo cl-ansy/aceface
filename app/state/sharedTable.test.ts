@@ -2149,6 +2149,17 @@ it("the session's end outlasts the time an earlier refusal had left", async () =
   expect(table.store.get(rejectionAtom)?.reason).toBe("sessionEnded");
 });
 
+it("says nothing of the session's end once the wait for an answer is over", async () => {
+  const answer = Promise.withResolvers<boolean>();
+  const { store, wait } = askedWithNoSeat(answer.promise);
+  wait(ANSWER_TIMEOUT_MS);
+
+  answer.reject(new SessionEndedError());
+  await flushMicrotasks();
+
+  expect(store.get(rejectionAtom)).toBeNull();
+});
+
 describe("a marker's credits", () => {
   it("let you bet at your seat once they land", () => {
     const { store, play, wait } = askedForMarker(NO_ANSWER);
