@@ -34,7 +34,19 @@ import {
 } from "./outbox.ts";
 import type { OutboxEntry, OutboxItem } from "./outbox.ts";
 import { readNames } from "../accounts/playerNames.ts";
-import { movedPlayers, playerInRound, sittingsAfter } from "./sittings.ts";
+import {
+  findSeated,
+  hasLeftUnpaid,
+  isOwed,
+  isPlaying,
+  isSeatTaken,
+  isSettling,
+  movedPlayers,
+  playerInRound,
+  seatedSittings,
+  seatsOf,
+  sittingsAfter,
+} from "./sittings.ts";
 import type { Sitting } from "./sittings.ts";
 import { removeTable, saveSeatsTaken } from "./tableCodes.ts";
 import { insertRecord, readRecord, updateRecord } from "./tableStorage.ts";
@@ -218,20 +230,8 @@ export function openHostedTable<
     return started;
   }
 
-  function seatsOf(userId: string): ReadonlyArray<Seat> {
-    return record.sittings
-      .filter(
-        (sitting) => sitting.userId === userId && sitting.status === "seated",
-      )
-      .map(({ seat }) => seat);
-  }
-
-  function seatedSittings(): ReadonlyArray<Sitting<Seat>> {
-    return record.sittings.filter(({ status }) => status === "seated");
-  }
-
   function seatsTaken(): number {
-    return seatedSittings().length;
+    return seatedSittings(record.sittings).length;
   }
 
   /** The permanent table has no row to report to. */
@@ -401,7 +401,7 @@ export function openHostedTable<
     broadcast((viewerId) =>
       encode({
         kind: "update",
-        view: game.viewFor(state, seatsOf(viewerId)),
+        view: game.viewFor(state, seatsOf(record.sittings, viewerId)),
         events: clientEvents,
         sentAt: Date.now(),
       }),
@@ -461,28 +461,15 @@ export function openHostedTable<
     if (seq < movedSeq()) {
       return "tooLate";
     }
-    if (
-      record.sittings.some(
-        (sitting) => sitting.userId === userId && sitting.status === "settling",
-      )
-    ) {
+    if (isSettling(record.sittings, userId)) {
       return "handUnsettled";
     }
-    if (
-      record.sittings.some(
-        (sitting) => sitting.seat === seat && sitting.status === "seated",
-      )
-    ) {
+    if (isSeatTaken(record.sittings, seat)) {
       return "seatTaken";
     }
-    return record.pendingSit === null && !isOwed(userId) ? null : "tableBusy";
-  }
-
-  /** Whether money from the player's last sitting is still on its way to their wallet. */
-  function isOwed(userId: string): boolean {
-    return record.sittings.some(
-      (sitting) => sitting.userId === userId && sitting.status === "owed",
-    );
+    return record.pendingSit === null && !isOwed(record.sittings, userId)
+      ? null
+      : "tableBusy";
   }
 
   /** Why the player isn't sitting, or null once they are. */
@@ -510,13 +497,13 @@ export function openHostedTable<
     // Whatever's in the wallet, so a player with no seat left to take costs D1 nothing.
     const limit = game.sitRejection(
       record.state.rules,
-      seatsOf(userId),
+      seatsOf(record.sittings, userId),
       Infinity,
     );
     if (limit !== null) {
       return limit;
     }
-    if (isOwed(userId)) {
+    if (isOwed(record.sittings, userId)) {
       await sendOutbox(({ entry }) => walletOf(entry) === userId);
     }
     const refusal = hostRefusal(sender, message);
@@ -529,7 +516,11 @@ export function openHostedTable<
     const reason =
       hostRefusal(sender, message) ??
       (tableId === null || tableId === name ? null : "handUnsettled") ??
-      game.sitRejection(record.state.rules, seatsOf(userId), balanceCents);
+      game.sitRejection(
+        record.state.rules,
+        seatsOf(record.sittings, userId),
+        balanceCents,
+      );
     if (reason !== null) {
       return reason;
     }
@@ -570,7 +561,11 @@ export function openHostedTable<
     }
     // The wallet can have changed since it was read.
     return (
-      game.sitRejection(record.state.rules, seatsOf(userId), balanceCents) ??
+      game.sitRejection(
+        record.state.rules,
+        seatsOf(record.sittings, userId),
+        balanceCents,
+      ) ??
       run({ type: "join", seat, balanceCents }, userId, {
         pendingSit: null,
         sittings: [
@@ -671,9 +666,7 @@ export function openHostedTable<
   function isMoneyMoving(userId: string): boolean {
     return (
       record.pendingSit?.userId === userId ||
-      record.sittings.some(
-        (sitting) => sitting.userId === userId && sitting.status !== "seated",
-      ) ||
+      hasLeftUnpaid(record.sittings, userId) ||
       record.outbox.some(({ entry }) => walletOf(entry) === userId)
     );
   }
@@ -709,7 +702,9 @@ export function openHostedTable<
     const read = Symbol("names");
     namesRead = read;
     try {
-      const userIds = seatedSittings().map(({ userId }) => userId);
+      const userIds = seatedSittings(record.sittings).map(
+        ({ userId }) => userId,
+      );
       const names =
         userIds.length === 0
           ? new Map<string, string>()
@@ -719,7 +714,7 @@ export function openHostedTable<
       }
       const message = encode({
         kind: "names",
-        names: seatedSittings().flatMap(({ seat, userId }) => {
+        names: seatedSittings(record.sittings).flatMap(({ seat, userId }) => {
           const name = names.get(userId);
           return name === undefined ? [] : [{ seat, name }];
         }),
@@ -754,7 +749,7 @@ export function openHostedTable<
     { userId, movedSeq }: Sender,
     { seat, seq, action }: ActMessage,
   ): Refusal | null {
-    if (!seatsOf(userId).includes(seat)) {
+    if (!seatsOf(record.sittings, userId).includes(seat)) {
       return "notSeated";
     }
     if (seq < movedSeq() || game.isLate(record.state, action, seq)) {
@@ -809,14 +804,12 @@ export function openHostedTable<
     seatsTaken,
     socketsChanged,
     isPlaying(userId) {
-      return record.sittings.some(
-        (sitting) => sitting.userId === userId && sitting.status !== "owed",
-      );
+      return isPlaying(record.sittings, userId);
     },
     snapshot(userId) {
       return encode({
         kind: "snapshot",
-        view: game.viewFor(record.state, seatsOf(userId)),
+        view: game.viewFor(record.state, seatsOf(record.sittings, userId)),
         sentAt: Date.now(),
       });
     },
@@ -840,12 +833,7 @@ export function openHostedTable<
       await sendOutbox(isUnsent);
     },
     async takeMarker({ userId, ref }, key) {
-      const sitting = record.sittings.find(
-        (held) =>
-          held.ref === ref &&
-          held.userId === userId &&
-          held.status === "seated",
-      );
+      const sitting = findSeated(record.sittings, { ref, userId });
       if (sitting?.markerKeys.includes(key) === true) {
         return { ok: true, applied: false };
       }
