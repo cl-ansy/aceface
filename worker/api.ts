@@ -72,11 +72,13 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
   if (session === null) {
     return new Response(null, { status: UNAUTHORIZED });
   }
-  const { id, email, isAnonymous } = session.user;
+  const { id, email, isAnonymous, name, username } = session.user;
   const response = await route(request, env.DB, {
     id,
     isAnonymous: isAnonymous === true,
     email: isAnonymous === true ? null : email,
+    name: username ?? name,
+    canPickName: isAnonymous !== true && typeof username !== "string",
   });
   // Better Auth renews the session as it reads it, and only these keep it going.
   for (const cookie of headers.getSetCookie()) {

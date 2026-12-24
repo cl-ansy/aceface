@@ -12,12 +12,18 @@ export type Account = {
   readonly id: string;
   /** Null for a guest. */
   readonly email: string | null;
+  /** What others at a table see. */
+  readonly name: string;
+  /** Whether you can pick a username, which is once and never as a guest. */
+  readonly canPickName: boolean;
 };
 
 const meSchema = z.object({
   user: z.object({
     id: z.string(),
     email: z.string().nullable(),
+    name: z.string(),
+    canPickName: z.boolean(),
   }),
 });
 

@@ -247,6 +247,7 @@ export function createLocalTable({
         walletListeners.delete(listener);
       };
     },
+    subscribeNames: () => () => undefined,
     repayDebt: (amountCents, key) => Promise.resolve(repay(amountCents, key)),
     declareBankruptcy: () => Promise.resolve(goBankrupt()),
     subscribeStatus(listener) {

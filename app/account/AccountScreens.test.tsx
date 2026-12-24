@@ -19,8 +19,19 @@ import { tableViewAtom, walletAtom } from "@/state/blackjackAtoms";
 
 const SEAT = 3;
 const EMAIL = "ada@example.com";
-const GUEST = { id: "guest-1", email: null };
-const SAVED = { id: "player-1", email: EMAIL };
+const GUEST = {
+  id: "guest-1",
+  email: null,
+  name: "Guest 4821",
+  canPickName: false,
+};
+const SAVED = {
+  id: "player-1",
+  email: EMAIL,
+  name: "Guest 1234",
+  canPickName: true,
+};
+const NAMED = { ...SAVED, name: "ada lovelace", canPickName: false };
 const SIGN_OUT_BUTTON = /<button[^>]*>Sign out<\/button>/;
 const RESET_LINK: AccountLink = {
   purpose: "reset",
@@ -118,6 +129,10 @@ describe("a guest's account", () => {
     );
   });
 
+  it("can't pick a name", () => {
+    expect(opened({ account: GUEST })).not.toContain("Pick a name");
+  });
+
   it("never offers to sign out", () => {
     expect(opened({ account: GUEST })).not.toContain("Sign out");
   });
@@ -147,6 +162,20 @@ describe("a signed-out player", () => {
 describe("a saved account", () => {
   it("says which email", () => {
     expect(opened({ account: SAVED })).toContain(EMAIL);
+  });
+
+  it("says who you play as", () => {
+    const text = opened({ account: NAMED }).replaceAll(/<[^>]*>/g, "");
+
+    expect(text).toContain(`You play as ${NAMED.name}.`);
+  });
+
+  it("can pick a name", () => {
+    expect(opened({ account: SAVED })).toContain("Pick a name");
+  });
+
+  it("can't pick a second name", () => {
+    expect(opened({ account: NAMED })).not.toContain("Pick a name");
   });
 
   it("can sign out", () => {

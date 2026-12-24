@@ -166,6 +166,7 @@ function sharedTable({
       walletListeners.add(listener);
       return () => walletListeners.delete(listener);
     },
+    subscribeNames: () => () => undefined,
     repayDebt: () => Promise.resolve(false),
     declareBankruptcy: () => Promise.resolve(false),
     subscribeStatus(listener) {

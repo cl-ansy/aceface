@@ -13,6 +13,7 @@ import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 import type {
   Hand,
   RoundSummary,
+  SeatNumber,
   TableIntent,
   ClientEvent,
   TableView,
@@ -24,6 +25,7 @@ import {
   STARTING_BALANCE_CENTS,
 } from "@/connection/LocalTable";
 import type {
+  SeatNames,
   TableConnection,
   TableListener,
 } from "@/connection/TableConnection";
@@ -48,6 +50,7 @@ import {
   placingBetAtom,
   REJECTION_MS,
   rejectionAtom,
+  seatNamesAtom,
   seatStatsAtom,
   sendIntentAtom,
   sitAtom,
@@ -124,6 +127,7 @@ function stubConnection(): TableConnection {
     subscribe: () => () => undefined,
     takeMarker: vi.fn(() => Promise.resolve(true)),
     subscribeWallet: () => () => undefined,
+    subscribeNames: () => () => undefined,
     repayDebt: () => Promise.resolve(false),
     declareBankruptcy: () => Promise.resolve(false),
     subscribeStatus(listener) {
@@ -207,6 +211,76 @@ describe("bindTableConnection", () => {
     bindTableConnection(store, createLocalTable(), timeline);
 
     expect(store.get(timelineAtom)).toBe(timeline);
+  });
+});
+
+describe("seatNamesAtom", () => {
+  const NAMES: SeatNames = new Map([
+    [LOCAL_SEAT, "ada lovelace"],
+    [OTHER_SEAT, "Guest 4821"],
+  ]);
+
+  /** A bound store whose table has sent both names, and the table's own say. */
+  function namedTable() {
+    const store = createStore();
+    const listeners: Array<TableListener> = [];
+    const unbind = bindTableConnection(
+      store,
+      {
+        ...stubConnection(),
+        subscribe(listener) {
+          listeners.push(listener);
+          return () => undefined;
+        },
+        subscribeNames(listener) {
+          listener(NAMES);
+          return () => undefined;
+        },
+      },
+      quietTimeline(),
+    );
+    const seat = (seats: ReadonlyArray<SeatNumber>) =>
+      listeners[0]?.({
+        kind: "update",
+        view: viewFor(seatedTable(seats), []),
+        events: [],
+      });
+    const reconnect = (seats: ReadonlyArray<SeatNumber>) =>
+      listeners[0]?.({
+        kind: "snapshot",
+        view: viewFor(seatedTable(seats), []),
+      });
+    return { store, unbind, seat, reconnect };
+  }
+
+  it("holds the names the table sent", () => {
+    const { store } = namedTable();
+
+    expect(store.get(seatNamesAtom)).toEqual(NAMES);
+  });
+
+  it("drops the name of a seat that empties", () => {
+    const { store, seat } = namedTable();
+
+    seat([LOCAL_SEAT]);
+
+    expect([...store.get(seatNamesAtom).keys()]).toEqual([LOCAL_SEAT]);
+  });
+
+  it("drops every name on a reconnect, as a seat can have changed hands", () => {
+    const { store, reconnect } = namedTable();
+
+    reconnect([LOCAL_SEAT, OTHER_SEAT]);
+
+    expect(store.get(seatNamesAtom).size).toBe(0);
+  });
+
+  it("goes with the connection it came from", () => {
+    const { store, unbind } = namedTable();
+
+    unbind();
+
+    expect(store.get(seatNamesAtom).size).toBe(0);
   });
 });
 

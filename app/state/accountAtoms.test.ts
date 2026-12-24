@@ -35,10 +35,17 @@ import {
   tableViewAtom,
 } from "@/state/blackjackAtoms";
 
-const GUEST: Account = { id: "guest-1", email: null };
+const GUEST: Account = {
+  id: "guest-1",
+  email: null,
+  name: "Guest 4821",
+  canPickName: false,
+};
 const PLAYER: Account = {
   id: "player-1",
   email: "ada@example.com",
+  name: "ada lovelace",
+  canPickName: true,
 };
 const SEAT = 3;
 const BET_CENTS = 1000;
@@ -91,6 +98,14 @@ describe("following who you are", () => {
     store.set(followAccountAtom, { ...GUEST, email: "ada@example.com" });
 
     expect(store.get(accountAtom)?.email).toBe("ada@example.com");
+  });
+
+  it("takes a new name for the same account", () => {
+    store.set(followAccountAtom, PLAYER);
+
+    store.set(followAccountAtom, { ...PLAYER, name: "countess" });
+
+    expect(store.get(accountAtom)?.name).toBe("countess");
   });
 
   it("doesn't start again for the same account", () => {

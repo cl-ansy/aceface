@@ -64,6 +64,12 @@ async function connect(
   return socket;
 }
 
+/** The snapshot and the names, which come at once while nobody's seated. */
+async function readGreeting(socket: TestSocket): Promise<void> {
+  await socket.next();
+  await socket.next();
+}
+
 /** A socket the table has closed whose client hasn't answered, so the table still lists it. */
 async function leaveClosing(userId: string): Promise<void> {
   const response = await requestAs(userId);
@@ -379,7 +385,7 @@ describe("a table's socket", () => {
 
   test("answers a ping", async () => {
     const socket = await connect();
-    await socket.next();
+    await readGreeting(socket);
 
     socket.send("ping");
 
@@ -424,7 +430,7 @@ describe("a table's socket", () => {
     }
     await busy.closed;
     const socket = await connect();
-    await socket.next();
+    await readGreeting(socket);
 
     socket.send("{}");
     socket.send("ping");

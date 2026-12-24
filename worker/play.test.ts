@@ -28,10 +28,18 @@ import {
   sendEntries,
 } from "./outbox.ts";
 import type { OutboxItem } from "./outbox.ts";
+import { readNames } from "./playerNames.ts";
 import { TableObject } from "./tableObject.ts";
 import type { PendingSit } from "./tableStorage.ts";
-import { createGuest, ORIGIN, stubTurnstile } from "./testing/guest.ts";
+import {
+  createGuest,
+  ORIGIN,
+  saveGuest,
+  stubTurnstile,
+  updateUser,
+} from "./testing/guest.ts";
 import type { Guest } from "./testing/guest.ts";
+import { runBeforeWrite } from "./testing/interleave.ts";
 import { acceptAll, changeBalance, refuseLedger } from "./testing/ledger.ts";
 import { watchRoundTrips } from "./testing/roundTrips.ts";
 import {
@@ -1658,6 +1666,7 @@ describe("a player's wallet", () => {
     await leave(player, 3);
     await player.nextWallet();
     await other.until("seatLeft");
+    await other.nextNames();
     other.socket.send("ping");
 
     expect(await other.socket.next()).toBe("pong");
@@ -1747,7 +1756,9 @@ describe("a player's wallet", () => {
       five.player.act(5, { type: "leave" });
       await three.player.nextWallet();
 
-      const [ended, last] = three.player.received.slice(-2);
+      const [ended, last] = three.player.received
+        .filter((message) => !message.includes('"kind":"names"'))
+        .slice(-2);
       expect(ended).toContain('"roundEnded"');
       expect(last).toContain('"kind":"wallet"');
     });
@@ -1830,6 +1841,138 @@ describe("a player's wallet", () => {
     expect(logged(log)).toMatchObject([
       { log: "walletUnread", user: guest.id },
     ]);
+  });
+});
+
+async function nameOf({ id }: Guest): Promise<string | undefined> {
+  return (await readNames(env.DB, [id])).get(id);
+}
+
+/** Every message the test hasn't read that was sent before now. */
+async function unreadMessages({
+  socket,
+}: TablePlayer): Promise<ReadonlyArray<string>> {
+  socket.send("ping");
+  const messages = [];
+  let message = await socket.next();
+  while (message !== "pong") {
+    messages.push(message);
+    message = await socket.next();
+  }
+  return messages;
+}
+
+describe("the names of who's seated", () => {
+  test("are none at an empty table", async () => {
+    const viewer = await join((await createGuest()).cookie);
+
+    expect(await viewer.nextNames()).toEqual([]);
+  });
+
+  test("go to a viewer who connects", async () => {
+    const { guest } = await seated(3);
+
+    const viewer = await join((await createGuest()).cookie);
+
+    expect(await viewer.nextNames()).toEqual([
+      { seat: 3, name: await nameOf(guest) },
+    ]);
+  });
+
+  test("go to a viewer when someone sits", async () => {
+    const viewer = await join((await createGuest()).cookie);
+    await viewer.nextNames();
+
+    const { guest } = await seated(3);
+    await viewer.until("seatJoined");
+
+    expect(await viewer.nextNames()).toEqual([
+      { seat: 3, name: await nameOf(guest) },
+    ]);
+  });
+
+  test("go to a viewer when someone leaves", async () => {
+    const three = await seated(3);
+    const five = await seated(5);
+    const viewer = await join((await createGuest()).cookie);
+
+    await leave(three.player, 3);
+    await viewer.until("seatLeft");
+
+    expect(await viewer.nextNames()).toEqual([
+      { seat: 5, name: await nameOf(five.guest) },
+    ]);
+  });
+
+  test("go to a viewer when someone picks a username", async () => {
+    const { guest } = await seated(3);
+    await saveGuest(guest, "picker@example.com");
+    const viewer = await join((await createGuest()).cookie);
+    await viewer.nextNames();
+
+    await updateUser(guest, { username: "Lucky Ada" });
+
+    expect(await viewer.nextNames()).toEqual([{ seat: 3, name: "lucky ada" }]);
+  });
+
+  test("are still right once the table has slept", async () => {
+    const { guest, player } = await seated(3);
+    await player.nextNames();
+    await evictDurableObject(mainTable());
+
+    await join((await createGuest()).cookie);
+
+    expect(await player.nextNames()).toEqual([
+      { seat: 3, name: await nameOf(guest) },
+    ]);
+  });
+
+  test("come with no email or user id", async () => {
+    const { guest, player } = await seated(3);
+    await saveGuest(guest, "private@example.com");
+    const viewer = await join((await createGuest()).cookie);
+    await viewer.nextNames();
+
+    await leave(player, 3);
+    await viewer.until("seatLeft");
+    await viewer.nextNames();
+
+    const received = viewer.received.join("");
+    expect(received).not.toContain(guest.id);
+    expect(received).not.toContain("@");
+  });
+
+  test("aren't sent from a read a newer one overtook", async () => {
+    const { player } = await seated(3);
+    await player.nextNames();
+    runBeforeWrite(/coalesce\("username"/, () => mainTable().reportNames());
+
+    await mainTable().reportNames();
+
+    const received = await unreadMessages(player);
+    expect(
+      received.filter((message) => message.includes('"kind":"names"')),
+    ).toHaveLength(1);
+  });
+
+  test("are read again after D1 couldn't answer", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout"], now: Date.now() });
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const { guest, player } = await seated(3);
+    await player.nextNames();
+    vi.spyOn(env.DB, "prepare").mockImplementationOnce(() => {
+      throw new Error("D1 is down");
+    });
+    await mainTable().reportNames();
+
+    await runInDurableObject(mainTable(), () => {
+      vi.advanceTimersByTime(RETRY_MS);
+    });
+
+    expect(await player.nextNames()).toEqual([
+      { seat: 3, name: await nameOf(guest) },
+    ]);
+    expect(logged(log)).toMatchObject([{ log: "namesUnread" }]);
   });
 });
 

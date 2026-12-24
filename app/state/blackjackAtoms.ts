@@ -33,6 +33,7 @@ import {
 
 import type {
   ConnectionStatus,
+  SeatNames,
   TableConnection,
   Wallet,
 } from "@/connection/TableConnection";
@@ -59,6 +60,11 @@ export const tableViewAtom = atom<TableView | null>(null);
  * reads this, so nothing it says gets ahead of the cards.
  */
 export const displayedViewAtom = atom<PublicView | null>(null);
+
+const NO_SEAT_NAMES: SeatNames = new Map();
+
+/** Who's in each seat, as the table last said. A seat just taken has no name for a moment. */
+export const seatNamesAtom = atom(NO_SEAT_NAMES);
 
 /**
  * Whether the round's `opensAt` has passed, so the table takes actions on
@@ -826,6 +832,13 @@ export function bindTableConnection(
     const seatBefore = heldSeat(viewBefore);
     const seatAfter = heldSeat(message.view);
     store.set(tableViewAtom, message.view);
+    // Or whoever has the seat next shows under the old name until the table
+    // sends theirs. A snapshot doesn't say which seats changed hands offline.
+    store.set(seatNamesAtom, (names) =>
+      message.kind === "snapshot"
+        ? NO_SEAT_NAMES
+        : new Map([...names].filter(([seat]) => seat in message.view.seats)),
+    );
     if (seatAfter !== null) {
       store.set(lostSeatAtom, null);
     }
@@ -905,6 +918,9 @@ export function bindTableConnection(
       store.set(endBankruptcyAtom, true);
     }
   });
+  const unsubscribeNames = connection.subscribeNames((names) =>
+    store.set(seatNamesAtom, names),
+  );
   let linkNoticeTimer: ReturnType<typeof setTimeout> | null = null;
   const hideLinkNotice = () => {
     if (linkNoticeTimer !== null) {
@@ -940,6 +956,7 @@ export function bindTableConnection(
   return () => {
     unsubscribe();
     unsubscribeWallet();
+    unsubscribeNames();
     unsubscribeStatus();
     stopWaiting();
     stopTimingSwitch();
@@ -953,6 +970,7 @@ export function bindTableConnection(
     stopDisplaying();
     clearRejection();
     hideLinkNotice();
+    store.set(seatNamesAtom, NO_SEAT_NAMES);
     store.set(connectionStatusAtom, "connecting");
     store.set(stoppedStatusAtom, null);
     store.set(sentMessageAtom, null);

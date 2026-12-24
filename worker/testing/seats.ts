@@ -68,6 +68,7 @@ export async function crashWithPendingSit(
 }
 
 type Update = Extract<ServerMessage, { kind: "update" }>;
+type Names = Extract<HostNotice, { kind: "names" }>["names"];
 
 export type TablePlayer = {
   readonly socket: TestSocket;
@@ -77,7 +78,9 @@ export type TablePlayer = {
   readonly wallets: ReadonlyArray<PlayerWallet>;
   /** Reads on to the next report of the player's wallet. */
   readonly nextWallet: () => Promise<PlayerWallet>;
-  /** The next message about the game. Wallet reports come whenever D1 has answered. */
+  /** Reads on to the next list of who's seated. */
+  readonly nextNames: () => Promise<Names>;
+  /** The next message about the game. Wallets and names come whenever D1 has answered. */
   readonly next: () => Promise<ServerMessage>;
   /** Reads on to the update with this event. */
   readonly until: (eventType: string) => Promise<Update>;
@@ -126,6 +129,11 @@ export async function joinTable(
     return message.kind === "wallet" ? message.wallet : nextWallet();
   }
 
+  async function nextNames(): Promise<Names> {
+    const message = await read();
+    return message.kind === "names" ? message.names : nextNames();
+  }
+
   async function until(eventType: string): Promise<Update> {
     const message = await next();
     if (message.kind === "rejected") {
@@ -143,6 +151,7 @@ export async function joinTable(
     received,
     wallets,
     nextWallet,
+    nextNames,
     next,
     until,
     seq: () => latestSeq,

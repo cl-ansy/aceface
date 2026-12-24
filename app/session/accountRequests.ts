@@ -21,8 +21,13 @@ export type AccountFailure =
   | "emailNotSent"
   | "emailInUse"
   | "alreadySaved"
+  | "nameAlreadyPicked"
   | "invalidEmail"
   | "badLink"
+  | "nameTooShort"
+  | "nameTooLong"
+  | "nameNotAllowed"
+  | "nameTaken"
   | "guestFound"
   | "checkFailed"
   | "noAnswer"
@@ -38,8 +43,13 @@ const FAILURES: ReadonlyMap<string, AccountFailure> = new Map([
   ["EMAIL_NOT_SENT", "emailNotSent"],
   ["EMAIL_IN_USE", "emailInUse"],
   ["ALREADY_SAVED", "alreadySaved"],
+  ["NAME_ALREADY_PICKED", "nameAlreadyPicked"],
   ["INVALID_EMAIL", "invalidEmail"],
   ["INVALID_TOKEN", "badLink"],
+  ["USERNAME_TOO_SHORT", "nameTooShort"],
+  ["USERNAME_TOO_LONG", "nameTooLong"],
+  ["INVALID_USERNAME", "nameNotAllowed"],
+  ["USERNAME_IS_ALREADY_TAKEN", "nameTaken"],
   ["VERIFICATION_FAILED", "checkFailed"],
 ]);
 
@@ -79,6 +89,12 @@ export function changePassword(
   newPassword: string,
 ): Promise<AccountAnswer> {
   return post("/change-password", { currentPassword, newPassword });
+}
+
+/** Picks a saved player's name for good, which others at a table see. */
+export function pickName(name: string): Promise<AccountAnswer> {
+  // A phone types curly apostrophes, which the server refuses.
+  return post("/update-user", { username: name.replaceAll(/[‘’]/g, "'") });
 }
 
 export function signOut(): Promise<AccountAnswer> {

@@ -4,7 +4,11 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { Camera } from "three";
 
-import { isTwoCardTwentyOne, HIDDEN_CARD } from "@aceface/engine/blackjack";
+import {
+  isTwoCardTwentyOne,
+  HIDDEN_CARD,
+  SEAT_NUMBERS,
+} from "@aceface/engine/blackjack";
 import type {
   HandResult,
   ClientCard,
@@ -16,15 +20,22 @@ import { Button } from "@/components/ui/Button";
 import { formatAmount, formatNet } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { focusBar } from "@/scene/blackjack/barFocus";
-import { badgePlacement } from "@/scene/blackjack/badgePlacement";
+import {
+  badgePlacement,
+  namePlacement,
+} from "@/scene/blackjack/badgePlacement";
+import type { NameHold } from "@/scene/blackjack/badgePlacement";
 import { totalLabel } from "@/scene/blackjack/cardText";
 import { handRows } from "@/scene/blackjack/handRows";
 import { amountTone, badgeTone } from "@/scene/blackjack/handTones";
 import type { HandRow } from "@/scene/blackjack/handRows";
 import {
   amountAnchorKey,
+  boxAnchor,
+  cardAreas,
   handAnchorKey,
   handAnchors,
+  nameAnchorKey,
   sitAnchorKey,
 } from "@/scene/blackjack/layout";
 import type { Anchor } from "@/scene/blackjack/layout";
@@ -34,13 +45,16 @@ import {
   dealerCardsAtom,
   displayedViewAtom,
   openSeatsAtom,
+  seatNamesAtom,
   sitAtom,
   yourHandSeatsAtom,
+  yourSeatsAtom,
 } from "@/state/blackjackAtoms";
 
 type CanvasSize = { readonly width: number; readonly height: number };
-/** Pins a badge to its anchor: the ref for the badge's element. */
-type Pin = (anchor: Anchor) => RefCallback<HTMLDivElement>;
+/** Pins a badge to its anchor: the ref for the badge's element. A name comes with what holds it on screen. */
+type Pin = (anchor: Anchor, hold?: NameHold) => RefCallback<HTMLDivElement>;
+type Pinned = { readonly anchor: Anchor; readonly hold: NameHold | undefined };
 
 const RESULT_LABELS: Readonly<Record<HandResult, string>> = {
   blackjack: "Blackjack",
@@ -74,11 +88,20 @@ function amountText(row: HandRow): string | null {
 /** Moves a badge's element over its anchor as the camera sees it, without a React render. */
 function place(
   element: HTMLElement,
-  anchor: Anchor,
+  { anchor, hold }: Pinned,
   camera: Camera,
   size: CanvasSize,
 ) {
-  const placement = badgePlacement(anchor, camera, size);
+  const placement =
+    hold === undefined
+      ? badgePlacement(anchor, camera, size)
+      : namePlacement(
+          anchor,
+          hold,
+          { width: element.offsetWidth, height: element.offsetHeight },
+          camera,
+          size,
+        );
   if (placement === null) {
     element.style.visibility = "hidden";
     return;
@@ -194,6 +217,41 @@ function AmountTag({
   );
 }
 
+/** Who's in a taken seat, on the near edge of their purse, or held on screen when the purse isn't. */
+function NamePlate({
+  seat,
+  name,
+  anchor,
+  pin,
+  isYours,
+  areas,
+  tags,
+}: {
+  seat: SeatNumber;
+  name: string;
+  anchor: Anchor;
+  pin: Pin;
+  isYours: boolean;
+  areas: NameHold["cardAreas"];
+  tags: NameHold["tags"];
+}) {
+  return (
+    <div
+      ref={pin(anchor, {
+        isYours,
+        box: boxAnchor(seat),
+        cardAreas: areas,
+        tags,
+      })}
+      className="caps text-amount-other bg-surface text-text absolute top-0
+        left-0 px-2 pt-0.75 pb-0.5 whitespace-nowrap"
+    >
+      <span className="sr-only">{isYours ? "Your seat" : `Seat ${seat}`} </span>
+      {name}
+    </div>
+  );
+}
+
 /** Sits you down in an empty box, from under the last hand's amount tag while one lies there. */
 function SitButton({
   seat,
@@ -233,35 +291,38 @@ function SitButton({
 
 /**
  * Each hand's total and result over its cards, and its bet or what it came
- * to past its chips, for every seat, the dealer's total, and a Sit button in
- * each box you can sit at. Badges are
- * plain DOM in the HUD layer, since drei's Html mounts a React root per
- * badge (see app/scene/AGENTS.md), and each frame the demand frameloop renders
- * moves them with the camera.
+ * to past its chips, for every seat, the dealer's total, the name of everyone
+ * seated, and a Sit button in each box you can sit at. Badges are plain DOM in
+ * the HUD layer, since drei's Html mounts a React root per badge (see
+ * app/scene/AGENTS.md), and each frame the demand frameloop renders moves them
+ * with the camera.
  */
 export function HandBadges() {
   const view = useAtomValue(displayedViewAtom);
   const yourHandSeats = useAtomValue(yourHandSeatsAtom);
   const openSeats = useAtomValue(openSeatsAtom);
+  const seatNames = useAtomValue(seatNamesAtom);
+  const yourSeats = useAtomValue(yourSeatsAtom);
   const dealerCards = useAtomValue(dealerCardsAtom);
   const getThree = useThree((state) => state.get);
-  const pinned = useRef(new Map<HTMLElement, Anchor>());
+  const pinned = useRef(new Map<HTMLElement, Pinned>());
 
   useFrame(({ camera, size }) => {
-    for (const [element, anchor] of pinned.current) {
-      place(element, anchor, camera, size);
+    for (const [element, badge] of pinned.current) {
+      place(element, badge, camera, size);
     }
   });
 
   // The tunnel mounts a badge in the DOM's commit, after this one, so each
   // badge is placed as it mounts rather than waiting for the next frame.
-  const pin: Pin = (anchor) => (element) => {
+  const pin: Pin = (anchor, hold) => (element) => {
     if (element === null) {
       return;
     }
-    pinned.current.set(element, anchor);
+    const badge = { anchor, hold };
+    pinned.current.set(element, badge);
     const { camera, size } = getThree();
-    place(element, anchor, camera, size);
+    place(element, badge, camera, size);
     return () => {
       pinned.current.delete(element);
     };
@@ -271,7 +332,11 @@ export function HandBadges() {
     return null;
   }
   const anchors = handAnchors(view);
+  const areas = cardAreas(view);
   const rows = handRows(view);
+  const tags = rows.flatMap(
+    ({ key }) => anchors.get(amountAnchorKey(key)) ?? [],
+  );
   const dealerAnchor = anchors.get("dealer");
   const dealerFaceUp = faceUp(dealerCards ?? []);
   const dealerIsNatural =
@@ -285,6 +350,26 @@ export function HandBadges() {
           Clipped, not hidden, which would scroll to a Sit button that takes
           focus off the screen and shift every badge. */}
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-clip">
+        {/* First, so they never cover a total, an amount or a Sit button. */}
+        {SEAT_NUMBERS.map((seat) => {
+          const name = seatNames.get(seat);
+          const anchor = anchors.get(nameAnchorKey(seat));
+          return (
+            name !== undefined &&
+            anchor && (
+              <NamePlate
+                key={seat}
+                seat={seat}
+                name={name}
+                anchor={anchor}
+                pin={pin}
+                isYours={yourSeats.some((yours) => yours.seat === seat)}
+                areas={areas}
+                tags={tags}
+              />
+            )
+          );
+        })}
         {dealerAnchor && dealerTotal !== "" && (
           <Badge anchor={dealerAnchor} pin={pin} owner="dealer">
             {dealerTotal}

@@ -13,7 +13,11 @@ import {
 } from "@/components/ui/Dialog";
 import { announceAccountChange } from "@/session/account";
 import type { AccountLink, LinkPurpose } from "@/session/accountLink";
-import { changePassword, requestLink } from "@/session/accountRequests";
+import {
+  changePassword,
+  pickName,
+  requestLink,
+} from "@/session/accountRequests";
 import type { AccountAnswer, AccountFailure } from "@/session/accountRequests";
 import {
   accountAtom,
@@ -301,9 +305,11 @@ function SavedAccount({
   firstTitle: string;
   onForgot: () => void;
 }) {
+  const account = useAtomValue(accountAtom);
   const isSeated = useAtomValue(youAtom) !== null;
   const signOut = useSetAtom(signOutAtom);
-  const [isChanging, setChanging] = useState(false);
+  const checkAccount = useSetAtom(checkAccountAtom);
+  const [openForm, setOpenForm] = useState<"name" | "password" | null>(null);
   const [title, setTitle] = useState(firstTitle);
   const [leaving, setLeaving] = useState<AccountAnswer | "sent" | null>(null);
 
@@ -323,12 +329,42 @@ function SavedAccount({
     const answer = await changePassword(current, next);
     if (answer === "done") {
       setTitle("Your password is changed");
-      setChanging(false);
+      setOpenForm(null);
     }
     return failureOf(answer);
   }
 
-  if (isChanging) {
+  async function submitName(next: string): Promise<AccountFailure | null> {
+    const answer = await pickName(next);
+    if (answer === "done") {
+      announceAccountChange();
+      await checkAccount();
+      setTitle("Your name is saved");
+      setOpenForm(null);
+    } else if (answer === "nameAlreadyPicked") {
+      await checkAccount();
+    }
+    return failureOf(answer);
+  }
+
+  if (openForm === "name") {
+    return (
+      <>
+        <DialogTitle>Pick a name</DialogTitle>
+        <DialogDescription>
+          Everyone at your table sees it. You can’t change it later.
+        </DialogDescription>
+        <AccountForm
+          labels={{ name: "Name" }}
+          button="Save name"
+          busyButton="Saving…"
+          onSubmit={(fields) => submitName(fields.name)}
+        />
+        <LinkButton onClick={() => setOpenForm(null)}>Back</LinkButton>
+      </>
+    );
+  }
+  if (openForm === "password") {
     return (
       <>
         <DialogTitle>Change your password</DialogTitle>
@@ -348,7 +384,7 @@ function SavedAccount({
           }
         />
         <LinkButton onClick={onForgot}>Forgot your password?</LinkButton>
-        <LinkButton onClick={() => setChanging(false)}>Back</LinkButton>
+        <LinkButton onClick={() => setOpenForm(null)}>Back</LinkButton>
       </>
     );
   }
@@ -359,6 +395,20 @@ function SavedAccount({
         You’re signed in as{" "}
         <strong className="text-text wrap-anywhere">{email}</strong>.
       </DialogDescription>
+      <div className="flex flex-wrap items-center gap-x-4">
+        <p className="text-body-large">
+          You play as{" "}
+          <strong className="text-text wrap-anywhere uppercase">
+            {account?.name}
+          </strong>
+          .
+        </p>
+        {account?.canPickName === true && (
+          <LinkButton onClick={() => setOpenForm("name")}>
+            Pick a name
+          </LinkButton>
+        )}
+      </div>
       {isSeated && (
         <p className="text-text-muted">Leave your seat before you sign out.</p>
       )}
@@ -368,7 +418,7 @@ function SavedAccount({
         }
       />
       <DialogKeys className="max-bar:grid-cols-1">
-        <Button variant="side" onClick={() => setChanging(true)}>
+        <Button variant="side" onClick={() => setOpenForm("password")}>
           Change password
         </Button>
         <Button

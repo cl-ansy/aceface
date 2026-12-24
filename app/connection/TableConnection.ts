@@ -22,6 +22,11 @@ export type Wallet = {
 
 export type WalletListener = (wallet: Wallet) => void;
 
+/** Who's in each taken seat, by seat number. */
+export type SeatNames = ReadonlyMap<number, string>;
+
+export type NamesListener = (names: SeatNames) => void;
+
 /**
  * How the player's link to the table stands. The last five stay as they are
  * until `reconnect`: the table has all the viewers it takes, no table has the
@@ -55,6 +60,8 @@ export interface TableConnection {
   takeMarker(): Promise<boolean>;
   /** The player's wallet: once on subscribing, then on every change. */
   subscribeWallet(listener: WalletListener): () => void;
+  /** The names of everyone seated: once on subscribing, if the table has said, then each time it does. */
+  subscribeNames(listener: NamesListener): () => void;
   /**
    * Pays back debt from the wallet, so only with no seat. Whether it went
    * through, or a rejection when there's no telling. `key` is a UUID, and

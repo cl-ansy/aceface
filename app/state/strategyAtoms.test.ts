@@ -113,6 +113,7 @@ function hostedTable(shoeTop: Hand, seats: ReadonlyArray<SeatNumber> = [SEAT]) {
     },
     takeMarker: () => Promise.resolve(false),
     subscribeWallet: () => () => undefined,
+    subscribeNames: () => () => undefined,
     repayDebt: () => Promise.resolve(false),
     declareBankruptcy: () => Promise.resolve(false),
     subscribeStatus(listener) {

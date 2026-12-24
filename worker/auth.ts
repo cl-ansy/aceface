@@ -1,5 +1,5 @@
 import { betterAuth } from "better-auth";
-import { anonymous, captcha } from "better-auth/plugins";
+import { anonymous, captcha, username } from "better-auth/plugins";
 
 import {
   ACCOUNT_PATHS,
@@ -8,6 +8,14 @@ import {
   TURNSTILE_ACCOUNT_PATHS,
 } from "./accounts.ts";
 import { IP_ADDRESS_OPTIONS } from "./clientIp.ts";
+import {
+  isUsernameAllowed,
+  MAX_USERNAME_LENGTH,
+  MIN_USERNAME_LENGTH,
+  normalizeUsername,
+  randomGuestName,
+} from "./playerNames.ts";
+import { tellTables } from "./tellTables.ts";
 
 const BASE_PATH = "/api/auth";
 const GUEST_SIGN_IN_PATH = "/sign-in/anonymous";
@@ -50,6 +58,15 @@ export function createAuth(env: Env, origin: string) {
       expiresIn: SESSION_SECONDS,
       cookieCache: { enabled: true, maxAge: SESSION_CACHE_SECONDS },
     },
+    databaseHooks: {
+      user: {
+        update: {
+          after: async ({ id }) => {
+            tellTables(env.DB, id, (table) => table.reportNames());
+          },
+        },
+      },
+    },
     // Better Auth turns this on by NODE_ENV, which a Worker doesn't set. It
     // counts per isolate, so Turnstile is what holds back mass sign-ins.
     rateLimit: { enabled: true },
@@ -63,13 +80,26 @@ export function createAuth(env: Env, origin: string) {
     },
     plugins: [
       // A wallet references its user, so a guest is never deleted.
-      anonymous({ disableDeleteAnonymousUser: true }),
+      anonymous({
+        disableDeleteAnonymousUser: true,
+        generateName: randomGuestName,
+      }),
       captcha({
         provider: "cloudflare-turnstile",
         secretKey: env.TURNSTILE_SECRET_KEY,
         endpoints: [GUEST_SIGN_IN_PATH, ...TURNSTILE_ACCOUNT_PATHS],
       }),
       passwordAccounts(env, origin),
+      // After ours, whose check on who's asking has to run before this one's on the name.
+      username({
+        // It could be anything, so a player could pass for another.
+        displayUsername: false,
+        minUsernameLength: MIN_USERNAME_LENGTH,
+        maxUsernameLength: MAX_USERNAME_LENGTH,
+        usernameNormalization: normalizeUsername,
+        usernameValidator: isUsernameAllowed,
+        validationOrder: { username: "post-normalization" },
+      }),
     ],
   });
 }

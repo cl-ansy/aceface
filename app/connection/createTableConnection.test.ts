@@ -36,7 +36,14 @@ describe("createTableConnection", () => {
         Response.json(
           path.startsWith("/api/tables")
             ? { code: "ABC234" }
-            : { user: { id: "ada", email: null } },
+            : {
+                user: {
+                  id: "ada",
+                  email: null,
+                  name: "Guest 4821",
+                  canPickName: false,
+                },
+              },
         ),
       ),
     );

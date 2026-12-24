@@ -1,8 +1,8 @@
 import type { BetterAuthPlugin } from "better-auth";
-import type { createAuthMiddleware } from "better-auth/api";
 import {
   APIError,
   createAuthEndpoint,
+  createAuthMiddleware,
   getAuthoritativeSessionFromCtx,
 } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
@@ -22,6 +22,8 @@ export const SIGN_IN_PATH = "/sign-in/email";
 const REQUEST_RESET_PATH = "/request-password-reset";
 const SET_PASSWORD_PATH = "/set-password";
 const CHANGE_PASSWORD_PATH = "/change-password";
+/** Better Auth's own route, which would change more than a username. */
+const UPDATE_USER_PATH = "/update-user";
 
 /** The paths that send an email, and the one where a stranger can guess at a password. */
 export const TURNSTILE_ACCOUNT_PATHS = [
@@ -34,6 +36,7 @@ export const ACCOUNT_PATHS = [
   ...TURNSTILE_ACCOUNT_PATHS,
   SET_PASSWORD_PATH,
   CHANGE_PASSWORD_PATH,
+  UPDATE_USER_PATH,
 ];
 
 export const MIN_PASSWORD_LENGTH = 8;
@@ -73,6 +76,7 @@ const changePasswordBodySchema = z.strictObject({
   currentPassword: currentPasswordSchema,
   newPassword: newPasswordSchema,
 });
+const usernameBodySchema = z.strictObject({ username: z.string() });
 /** What a link is for. Its token's row holds this. */
 const accountLinkSchema = z.object({
   purpose: z.enum(["save", "reset"]),
@@ -124,6 +128,23 @@ export function passwordAccounts(env: Env, origin: string) {
 
   return {
     id: "password-accounts",
+    hooks: {
+      before: [
+        {
+          matcher: ({ path }) => path === UPDATE_USER_PATH,
+          handler: createAuthMiddleware(async (ctx) => {
+            const { user } = await requireSession(ctx);
+            if (user.isAnonymous === true) {
+              throw notSaved();
+            }
+            if (typeof user.username === "string") {
+              throw nameAlreadyPicked();
+            }
+            parseBody(usernameBodySchema, ctx.body);
+          }),
+        },
+      ],
+    },
     endpoints: {
       requestSave: createAuthEndpoint(
         REQUEST_SAVE_PATH,
@@ -559,7 +580,7 @@ async function requireSession(ctx: EndpointContext): Promise<Session> {
 function notSaved(): APIError {
   return APIError.from("FORBIDDEN", {
     code: "NOT_SAVED",
-    message: "A guest has no email or password",
+    message: "A guest has to save their account first",
   });
 }
 
@@ -588,6 +609,13 @@ function alreadySaved(): APIError {
   return APIError.from("FORBIDDEN", {
     code: "ALREADY_SAVED",
     message: "This account already has an email",
+  });
+}
+
+function nameAlreadyPicked(): APIError {
+  return APIError.from("FORBIDDEN", {
+    code: "NAME_ALREADY_PICKED",
+    message: "This player already has a username",
   });
 }
 

@@ -61,9 +61,13 @@ export type PieceTarget = {
   readonly layer: number;
 };
 
-/** A hand's badge or its amount tag, by the hand's id, an empty seat's Sit button, or the dealer's badge. */
+/** A hand's badge or its amount tag, by the hand's id, an empty seat's Sit button, a taken seat's name, or the dealer's badge. */
 export type AnchorKey =
-  `hand:${number}` | `amount:${number}` | `sit:${number}` | "dealer";
+  | `hand:${number}`
+  | `amount:${number}`
+  | `sit:${number}`
+  | `name:${number}`
+  | "dealer";
 
 export type Anchor = {
   readonly x: number;
@@ -130,6 +134,9 @@ export const DEALER_BADGE_ANCHOR: Anchor = {
 // reads from the dealer down: its badge, its cards, its chips, its amount.
 const AMOUNT_CLEARANCE = 0.12;
 const AMOUNT_LOCAL_Z = BET_LOCAL_Z + CHIP_DIAMETER / 2 + AMOUNT_CLEARANCE;
+
+/** A name lies on the player's edge of the seat's purse. */
+const NAME_LOCAL_Z = CHIP_DIAMETER / 2;
 
 const SHOE_MOUTH = TABLE.shoeMouth;
 /** The seat whose betting box the shoe points at, in the middle of the play area. */
@@ -824,13 +831,48 @@ export function sitAnchorKey(seat: SeatNumber): AnchorKey {
   return `sit:${seat}`;
 }
 
+export function nameAnchorKey(seat: SeatNumber): AnchorKey {
+  return `name:${seat}`;
+}
+
+/** The middle of a seat's betting box. */
+export function boxAnchor(seat: SeatNumber): Anchor {
+  const { x, z } = seatFrame(seat);
+  return { x, y: BADGE_Y, z };
+}
+
+/** The corners of the rectangle each seat's cards lie in, all its hands in one. */
+export function cardAreas(
+  view: PublicView,
+): ReadonlyArray<ReadonlyArray<Anchor>> {
+  const bySeat = Map.groupBy(seatHands(view), (hand) => hand.seat);
+  return [...bySeat].map(([seat, hands]) => {
+    const frame = seatFrame(seat);
+    const starts = hands.map((_, handPlace) =>
+      firstCardX(handSpotX(handPlace, hands.length), CARD_FAN_X),
+    );
+    const ends = hands.map(
+      ({ cards }, handPlace) =>
+        (starts[handPlace] ?? 0) + (cards.length - 1) * CARD_FAN_X,
+    );
+    const left = Math.min(...starts) - CARD_WIDTH / 2;
+    const right = Math.max(...starts, ...ends) + CARD_WIDTH / 2;
+    return [left, right].flatMap((localX) =>
+      [-CARD_LENGTH / 2, CARD_LENGTH / 2].map((localZ) => {
+        const { x, z } = inFrame(frame, localX, localZ);
+        return { x, y: TABLE.feltY, z };
+      }),
+    );
+  });
+}
+
 /**
  * Where each hand's badge floats, and the dealer's: on the hand's spot, past
  * its cards, with the hand's amount tag past its bet, so a split hand's badge
  * and tag move with it. Keys are hand ids, which stay the same from the round
  * to its summary. An empty seat's anchor is the middle of its box, or, while
  * a hand still lies there, that hand's amount tag, the nearest the players
- * if it was split.
+ * if it was split. A taken seat's name goes on the near edge of its purse.
  */
 export function handAnchors(view: PublicView): ReadonlyMap<AnchorKey, Anchor> {
   const anchors = new Map<AnchorKey, Anchor>();
@@ -857,12 +899,14 @@ export function handAnchors(view: PublicView): ReadonlyMap<AnchorKey, Anchor> {
     });
   }
   for (const seat of SEAT_NUMBERS) {
-    if (view.seats[seat] === undefined) {
-      const { x, z } = seatFrame(seat);
+    if (view.seats[seat] !== undefined) {
+      const { x, z } = inFrame(purseFrame(seat), 0, NAME_LOCAL_Z);
+      anchors.set(nameAnchorKey(seat), { x, y: BADGE_Y, z });
+    } else {
       const [nearestTag] = (bySeat.get(seat) ?? [])
         .flatMap(({ id }) => anchors.get(amountAnchorKey(id)) ?? [])
         .toSorted((a, b) => b.z - a.z);
-      anchors.set(sitAnchorKey(seat), nearestTag ?? { x, y: BADGE_Y, z });
+      anchors.set(sitAnchorKey(seat), nearestTag ?? boxAnchor(seat));
     }
   }
   return anchors;
