@@ -72,6 +72,17 @@ describe("requestNewTable", () => {
     });
   });
 
+  it("doesn't call another 429 the daily limit", async () => {
+    fetchStub.mockResolvedValue(
+      Response.json({ error: "tooManyRequests" }, { status: 429 }),
+    );
+
+    expect(await requestNewTable("")).toEqual({
+      kind: "failed",
+      reason: "failed",
+    });
+  });
+
   it("says when the name is refused", async () => {
     fetchStub.mockResolvedValue(
       Response.json({ error: "nameNotAllowed" }, { status: 400 }),

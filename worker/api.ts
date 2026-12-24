@@ -7,6 +7,7 @@ import {
   INTERNAL_SERVER_ERROR,
   NOT_FOUND,
   PAYLOAD_TOO_LARGE,
+  TOO_MANY_REQUESTS,
   UNAUTHORIZED,
 } from "./status.ts";
 
@@ -54,7 +55,7 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
     );
   }
   if (routeName === CANVAS_FAILURES_ROUTE) {
-    return postCanvasFailure(request);
+    return postCanvasFailure(request, env.CANVAS_FAILURE_LIMIT);
   }
   const route = PLAYER_ROUTES.get(routeName);
   if (route === undefined) {
@@ -73,13 +74,21 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
     return new Response(null, { status: UNAUTHORIZED });
   }
   const { id, email, isAnonymous, name, username } = session.user;
-  const response = await route(request, env.DB, {
-    id,
-    isAnonymous: isAnonymous === true,
-    email: isAnonymous === true ? null : email,
-    name: username ?? name,
-    canPickName: isAnonymous !== true && typeof username !== "string",
+  const { success: isWithinLimit } = await env.PLAYER_REQUEST_LIMIT.limit({
+    key: `${routeName} ${id}`,
   });
+  const response = isWithinLimit
+    ? await route(request, env.DB, {
+        id,
+        isAnonymous: isAnonymous === true,
+        email: isAnonymous === true ? null : email,
+        name: username ?? name,
+        canPickName: isAnonymous !== true && typeof username !== "string",
+      })
+    : Response.json(
+        { error: "tooManyRequests" },
+        { status: TOO_MANY_REQUESTS },
+      );
   // Better Auth renews the session as it reads it, and only these keep it going.
   for (const cookie of headers.getSetCookie()) {
     response.headers.append("set-cookie", cookie);

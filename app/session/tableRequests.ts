@@ -52,10 +52,16 @@ export async function requestNewTable(name: string): Promise<NewTableAnswer> {
   if (response === null) {
     return { kind: "failed", reason: "noAnswer" };
   }
-  if (response.status === TOO_MANY_REQUESTS) {
+  if (
+    response.status === TOO_MANY_REQUESTS &&
+    (await refusalIn(response)) === "tooManyTables"
+  ) {
     return { kind: "failed", reason: "tooManyTables" };
   }
-  if (response.status === BAD_REQUEST && (await isNameRefused(response))) {
+  if (
+    response.status === BAD_REQUEST &&
+    (await refusalIn(response)) === "nameNotAllowed"
+  ) {
     return { kind: "failed", reason: "nameNotAllowed" };
   }
   const code = await codeIn(response);
@@ -105,12 +111,11 @@ function sentName(name: string): string | null {
   return plain === "" ? null : plain;
 }
 
-async function isNameRefused(response: Response): Promise<boolean> {
+async function refusalIn(response: Response): Promise<string | null> {
   try {
-    const { error } = refusalSchema.parse(await response.json());
-    return error === "nameNotAllowed";
+    return refusalSchema.parse(await response.json()).error;
   } catch {
-    return false;
+    return null;
   }
 }
 

@@ -25,6 +25,18 @@ type Me = {
   wallet: PlayerWallet;
 };
 
+const ROUTES = [
+  ["GET", "/api/me"],
+  ["POST", "/api/wallet/markers"],
+  ["POST", "/api/wallet/repayments"],
+  ["POST", "/api/wallet/bankruptcies"],
+  ["GET", "/api/tables"],
+  ["POST", "/api/tables"],
+  ["GET", "/api/lobby"],
+] as const;
+// Twice the limit and one more, since the minute it counts can turn partway through.
+const LOOP_REQUESTS = 201;
+
 let cookie: string;
 
 beforeEach(async () => {
@@ -38,6 +50,26 @@ afterEach(() => {
 
 function getMe(): Promise<Response> {
   return exports.default.fetch(`${ORIGIN}/api/me`, { headers: { cookie } });
+}
+
+/** Has Better Auth read the session from D1, which renews its cookies. */
+function dropCachedSession(): void {
+  cookie = cookie
+    .split("; ")
+    .filter((pair) => !pair.includes("session_data"))
+    .join("; ");
+}
+
+/** Asks for a table with no code, which is a 404 that costs no query. */
+function getTable(): Promise<Response> {
+  return exports.default.fetch(`${ORIGIN}/api/tables`, { headers: { cookie } });
+}
+
+async function loopOnTables(): Promise<Array<number>> {
+  const responses = await Promise.all(
+    Array.from({ length: LOOP_REQUESTS }, getTable),
+  );
+  return responses.map(({ status }) => status);
 }
 
 function post(
@@ -86,10 +118,7 @@ describe("GET /api/me", () => {
   });
 
   test("passes on the session cookies Better Auth renews", async () => {
-    cookie = cookie
-      .split("; ")
-      .filter((pair) => !pair.includes("session_data"))
-      .join("; ");
+    dropCachedSession();
 
     const response = await getMe();
 
@@ -118,21 +147,58 @@ test("an error answered with a 500 is logged", async () => {
   expect(log).toHaveBeenCalledWith(expect.any(Error));
 });
 
-test.each([
-  ["GET", "/api/me"],
-  ["POST", "/api/wallet/markers"],
-  ["POST", "/api/wallet/repayments"],
-  ["POST", "/api/wallet/bankruptcies"],
-  ["GET", "/api/tables"],
-  ["POST", "/api/tables"],
-  ["GET", "/api/lobby"],
-])("%s %s needs a session", async (method, path) => {
+test.each(ROUTES)("%s %s needs a session", async (method, path) => {
   const response = await exports.default.fetch(`${ORIGIN}${path}`, {
     method,
     headers: { origin: ORIGIN },
   });
 
   expect(response.status).toBe(401);
+});
+
+describe("a player's requests", () => {
+  test.each(ROUTES)("%s %s is refused past the limit", async (method, path) => {
+    vi.spyOn(env.PLAYER_REQUEST_LIMIT, "limit").mockResolvedValue({
+      success: false,
+    });
+
+    const response = await exports.default.fetch(`${ORIGIN}${path}`, {
+      method,
+      headers: { cookie, origin: ORIGIN },
+    });
+
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: "tooManyRequests" });
+  });
+
+  test("a refusal passes on the session cookies Better Auth renews", async () => {
+    vi.spyOn(env.PLAYER_REQUEST_LIMIT, "limit").mockResolvedValue({
+      success: false,
+    });
+    dropCachedSession();
+
+    const response = await getTable();
+
+    expect(response.status).toBe(429);
+    expect(cookiesFrom(response)).toContain("session_data");
+  });
+
+  test("a loop on one route is refused", async () => {
+    expect(await loopOnTables()).toContain(429);
+  });
+
+  test("a loop on one route leaves the others open", async () => {
+    await loopOnTables();
+
+    expect((await getMe()).status).toBe(200);
+  });
+
+  test("a loop by one player doesn't keep another out", async () => {
+    await loopOnTables();
+    cookie = cookiesFrom(await signInAsGuest());
+
+    expect((await getTable()).status).toBe(404);
+  });
 });
 
 describe.each(["markers", "repayments", "bankruptcies"])(
