@@ -12,6 +12,7 @@ import type {
 import { readJson } from "./body.ts";
 import { ipFrom } from "./clientIp.ts";
 import { errorResponse } from "./errorResponse.ts";
+import type { SeatMarkerResult } from "./hostedTable.ts";
 import { readLobby } from "./lobby.ts";
 import {
   declareBankruptcy,
@@ -74,8 +75,8 @@ async function getMe(
   db: D1Database,
   player: Player,
 ): Promise<Response> {
-  const wallet = await openWallet(db, player.id);
-  return Response.json({ user: player satisfies MeAnswer["user"], wallet });
+  await openWallet(db, player.id);
+  return Response.json({ user: player } satisfies MeAnswer);
 }
 
 async function postMarker(
@@ -94,22 +95,20 @@ async function postMarker(
     db,
     player,
     !lent.ok && lent.reason === "atTable"
-      ? await takeMarkerAtTable(db, lent.sitting, key.data)
+      ? await takeMarkerAtTable(lent.sitting, key.data)
       : lent,
   );
 }
 
 /** A seated player's money is at their table, so it's the table that knows if they're broke. */
 async function takeMarkerAtTable(
-  db: D1Database,
   sitting: LedgerSitting,
   key: string,
-): Promise<MoneyResult> {
-  const table = exports.TableObject.getByName(sitting.tableId);
-  const lent = await table.takeMarker(sitting, key);
-  return lent.ok
-    ? { ...lent, wallet: await openWallet(db, sitting.userId) }
-    : { ...lent };
+): Promise<SeatMarkerResult> {
+  return exports.TableObject.getByName(sitting.tableId).takeMarker(
+    sitting,
+    key,
+  );
 }
 
 async function postRepayment(
@@ -132,7 +131,6 @@ async function postRepayment(
   if (!repayment.ok) {
     return repayment.refusal;
   }
-  await openWallet(db, player.id);
   return moneyResponse(
     db,
     player,
@@ -145,7 +143,6 @@ async function postBankruptcy(
   db: D1Database,
   player: Player,
 ): Promise<Response> {
-  await openWallet(db, player.id);
   return moneyResponse(
     db,
     player,
@@ -200,12 +197,12 @@ async function getLobby(_request: Request, db: D1Database): Promise<Response> {
 function moneyResponse(
   db: D1Database,
   player: Player,
-  result: MoneyResult,
+  result: MoneyResult | SeatMarkerResult,
 ): Response {
   // A player's pages, other tabs included, hear about their wallet only from a
   // table. After a refusal too, since the page asked because it had it wrong.
   tellTables(db, player.id, (table) => table.reportWallet(player.id));
   return result.ok
-    ? Response.json({ applied: result.applied, wallet: result.wallet })
+    ? Response.json({ applied: result.applied })
     : errorResponse(result.reason, CONFLICT);
 }
