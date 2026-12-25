@@ -9,14 +9,14 @@ export const RELATIVE_ENGINE_IMPORT = {
 };
 
 const APP_OR_WORKER_IMPORT = {
-  regex: String.raw`^(\.\./)+(app/|worker/|apiContract)`,
+  regex: String.raw`\.\./(app/|worker/|apiContract)`,
   message: "engine/ holds pure logic: no app or Worker imports.",
 };
 
 // Has to stay the last pattern: once a group's ! entries let a path back in, no pattern after it, and no other group, reports that path.
-const UNDECLARED_PACKAGE_IMPORT = {
+const OTHER_PACKAGE_IMPORT = {
   group: ["*", "!zod", "!vitest", "!node:*", "!./**", "!../**"],
-  message: "engine/ imports only its own files and the packages it declares.",
+  message: "engine/ imports only its own files, zod, vitest and node:.",
 };
 
 export default defineConfig({
@@ -45,7 +45,7 @@ export default defineConfig({
                 regex: String.raw`/testing(/|$)`,
                 message: "Only tests import from testing/.",
               },
-              UNDECLARED_PACKAGE_IMPORT,
+              OTHER_PACKAGE_IMPORT,
             ],
           },
         ],
@@ -114,7 +114,7 @@ export default defineConfig({
       rules: {
         "no-restricted-imports": [
           "error",
-          { patterns: [APP_OR_WORKER_IMPORT, UNDECLARED_PACKAGE_IMPORT] },
+          { patterns: [APP_OR_WORKER_IMPORT, OTHER_PACKAGE_IMPORT] },
         ],
       },
     },

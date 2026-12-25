@@ -76,10 +76,11 @@ export default { ...repoConfig, options: { typeAware: false, typeCheck: false } 
 }
 
 const NO_APP_OR_WORKER = "no app or Worker imports";
-const NO_UNDECLARED_PACKAGE = "the packages it declares";
+const NO_OTHER_PACKAGE = "only its own files, zod, vitest and node:";
 const NO_TESTING = "Only tests import from testing/";
 const NO_CLOCK = "The reducer takes the time as an input";
 const NO_RANDOMNESS = "Randomness comes from the host";
+const NO_CRYPTO = "Unexpected use of 'crypto'. Randomness comes from the host";
 const NO_GLOBAL_THIS = "Unexpected use of 'globalThis'";
 const NO_INTL = "Unexpected use of 'Intl'";
 
@@ -89,12 +90,16 @@ const REFUSED = [
   ["source", importing("../../apiContract.ts"), NO_APP_OR_WORKER],
   ["source", importing("../../worker/api.ts"), NO_APP_OR_WORKER],
   ["source", importing("../../app/lib/table.ts"), NO_APP_OR_WORKER],
-  ["source", importing("@/lib/table"), NO_UNDECLARED_PACKAGE],
-  ["source", importing("jotai"), NO_UNDECLARED_PACKAGE],
+  ["source", importing("./../../app/x.ts"), NO_APP_OR_WORKER],
+  ["source", importing("@/lib/table"), NO_OTHER_PACKAGE],
+  ["source", importing("jotai"), NO_OTHER_PACKAGE],
   ["source", importing("./testing/tables.ts"), NO_TESTING],
   ["source", importing("./testing/index.ts"), NO_TESTING],
   ["source", "export const at = globalThis.Date.now();", NO_GLOBAL_THIS],
   ["source", "export const format = new Intl.NumberFormat();", NO_INTL],
+  ["source", "export const id = crypto.randomUUID();", NO_CRYPTO],
+  ["a test", importing("../../app/lib/table.ts"), NO_APP_OR_WORKER],
+  ["testing/", importing("jotai"), NO_OTHER_PACKAGE],
   ["testing/", "export const at = Date.now();", NO_CLOCK],
   ["testing/", "export const roll = Math.random();", NO_RANDOMNESS],
 ] as const;
