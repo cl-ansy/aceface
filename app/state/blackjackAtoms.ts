@@ -402,6 +402,9 @@ function hearAnswer(
 export type WalletRequestStatus =
   "sent" | "unanswered" | "sessionEnded" | "refused";
 
+/** The latest try at a repayment or a bankruptcy, so one that fails late can't end the next. */
+const walletAttemptAtom = atom<symbol | null>(null);
+
 /** What you've asked to pay back, until the wallet says yes or no. */
 export type Repayment = {
   readonly amountCents: number;
@@ -466,10 +469,12 @@ export const payDebtAtom = atom(null, (get, set, amountCents: number) => {
       };
   const { key } = repayment;
   set(lostSeatAtom, null);
+  const attempt = Symbol("repayment");
+  set(walletAttemptAtom, attempt);
   set(repaymentAtom, { ...repayment, status: "sent" });
   const giveUp = (status: "unanswered" | "sessionEnded") => {
     const current = get(repaymentAtom);
-    if (current?.key === key && current.status === "sent") {
+    if (current?.status === "sent" && get(walletAttemptAtom) === attempt) {
       set(repaymentAtom, { ...current, status });
     }
   };
@@ -519,12 +524,17 @@ export const declareBankruptcyAtom = atom(null, (get, set) => {
     return;
   }
   set(lostSeatAtom, null);
+  const attempt = Symbol("bankruptcy");
+  set(walletAttemptAtom, attempt);
   set(bankruptcyStatusAtom, "sent");
   hearAnswer(
     connection.declareBankruptcy(),
     (wentThrough) => set(endBankruptcyAtom, wentThrough),
     (status) => {
-      if (get(bankruptcyStatusAtom) === "sent") {
+      if (
+        get(bankruptcyStatusAtom) === "sent" &&
+        get(walletAttemptAtom) === attempt
+      ) {
         set(bankruptcyStatusAtom, status);
       }
     },

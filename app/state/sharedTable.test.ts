@@ -25,6 +25,11 @@ import { roundTitle } from "@/scene/blackjack/roundTitle";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import { RESULTS_HOLD_MS } from "@/scene/blackjack/timeline/timing";
 import {
+  requestBankruptcy,
+  requestRepayment,
+  RETRY_WAITS_MS,
+} from "@/session/walletRequests";
+import {
   ANSWER_TIMEOUT_MS,
   announcementAtom,
   balanceCentsAtom,
@@ -1175,6 +1180,78 @@ describe("a bankruptcy with no answer", () => {
     await settled();
 
     expect(store.get(bankruptcyStatusAtom)).toBeNull();
+  });
+});
+
+const BETWEEN_TRIES_MS = 500;
+
+/**
+ * You asked, had no answer and asked again, and since then the first try has
+ * failed its last retry. The test answers the second.
+ */
+async function firstTryFailedLate(
+  balanceCents: number,
+  ask: (store: Store) => void,
+) {
+  const { store, connection } = inDebt({ balanceCents });
+  connection.repayDebt = requestRepayment;
+  connection.declareBankruptcy = requestBankruptcy;
+  const secondAnswer = Promise.withResolvers<Response>();
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockImplementation(() =>
+      Promise.resolve(new Response(null, { status: 500 })),
+    )
+    // Fake timers don't drive the AbortSignal.timeout that ends a real one.
+    .mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          setTimeout(
+            () => reject(new Error("The request timed out")),
+            ANSWER_TIMEOUT_MS,
+          );
+        }),
+    )
+    .mockImplementationOnce(() => secondAnswer.promise);
+  vi.stubGlobal("fetch", fetchMock);
+  ask(store);
+  await vi.advanceTimersByTimeAsync(ANSWER_TIMEOUT_MS + BETWEEN_TRIES_MS);
+  ask(store);
+  await vi.advanceTimersByTimeAsync(
+    RETRY_WAITS_MS.reduce((total, waitMs) => total + waitMs, 0),
+  );
+  return { store, secondAnswer };
+}
+
+describe.each([
+  {
+    request: "repayment",
+    balanceCents: BALANCE_CENTS,
+    ask: (store: Store) => store.set(payDebtAtom, BET_CENTS),
+  },
+  {
+    request: "bankruptcy",
+    balanceCents: 0,
+    ask: (store: Store) => store.set(declareBankruptcyAtom),
+  },
+])("a second $request while the first fails late", ({ balanceCents, ask }) => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("still holds everything else", async () => {
+    const { store } = await firstTryFailedLate(balanceCents, ask);
+
+    expect(store.get(canSendAtom)).toBe(false);
+  });
+
+  it("frees your controls once it's answered itself", async () => {
+    const { store, secondAnswer } = await firstTryFailedLate(balanceCents, ask);
+
+    secondAnswer.resolve(new Response(null, { status: 200 }));
+    await settled();
+
+    expect(store.get(canSendAtom)).toBe(true);
   });
 });
 
