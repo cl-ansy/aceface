@@ -7,7 +7,10 @@ import { publicView, SEAT_NUMBERS, viewFor } from "@aceface/engine/blackjack";
 import type { Hand, SeatNumber, TableView } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
-import type { ConnectionStatus } from "@/connection/TableConnection";
+import type {
+  ConnectionStatus,
+  StoppedStatus,
+} from "@/connection/TableConnection";
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import { BottomBar } from "@/scene/blackjack/BottomBar";
 import { chipLabel } from "@/scene/blackjack/chipFace";
@@ -23,7 +26,7 @@ import {
   tableViewAtom,
   walletAtom,
 } from "@/state/blackjackAtoms";
-import type { Rejection, StoppedStatus } from "@/state/blackjackAtoms";
+import type { Rejection } from "@/state/blackjackAtoms";
 import { accountAtom } from "@/state/accountAtoms";
 import { phoneViewportAtom } from "@/state/phoneViewport";
 

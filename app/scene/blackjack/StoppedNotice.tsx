@@ -1,13 +1,13 @@
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
+import type { StoppedStatus } from "@/connection/TableConnection";
 import { MAIN_TABLE, tablePath } from "@/connection/tablePath";
 import { focusBar } from "@/scene/blackjack/barFocus";
 import { NoticeRow } from "@/scene/blackjack/NoticeRow";
 import type { SideAction } from "@/scene/blackjack/SeatStrip";
 import { accountDialogAtom } from "@/state/accountAtoms";
 import { connectionStatusAtom, reconnectAtom } from "@/state/blackjackAtoms";
-import type { StoppedStatus } from "@/state/blackjackAtoms";
 
 type StoppedText = {
   readonly title: string;

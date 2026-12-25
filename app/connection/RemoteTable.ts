@@ -6,11 +6,13 @@ import type {
   TableView,
 } from "@aceface/engine/blackjack";
 
+import { isStopped } from "@/connection/TableConnection";
 import type {
   ConnectionStatus,
   NamesListener,
   SeatNames,
   StatusListener,
+  StoppedStatus,
   TableConnection,
   TableListener,
   TableMessage,
@@ -30,7 +32,11 @@ export const HEARTBEAT_MS = 20_000;
 export const HEARTBEAT_TIMEOUT_MS = 10_000;
 export const FIRST_RETRY_MS = 1000;
 export const MAX_RETRY_MS = 30_000;
-/** How often in a row Turnstile can refuse a visitor before they're asked to try again themselves. */
+/**
+ * How many times Turnstile can refuse a visitor, with no sign-in in between,
+ * before they're asked to try again themselves. A try that gets no answer
+ * neither counts nor starts the count over.
+ */
 export const MAX_SIGN_IN_REFUSALS = 3;
 
 /** The table answers this pair without waking up. */
@@ -40,40 +46,23 @@ const PONG = "pong";
 const TABLE_FULL: HostCloseCodes["tableFull"] = 4001;
 const SOCKET_REPLACED: HostCloseCodes["socketReplaced"] = 4002;
 
-/** The statuses that wait for `reconnect`. */
-type StoppedStatus = Extract<
-  ConnectionStatus,
-  | "tableFull"
-  | "tableMissing"
-  | "openedElsewhere"
-  | "signInFailed"
-  | "signedOut"
->;
-
 const STOPPED_BY_CLOSE: ReadonlyMap<number, StoppedStatus> = new Map([
   [TABLE_FULL, "tableFull"],
   [SOCKET_REPLACED, "openedElsewhere"],
-]);
-const STOPPED: ReadonlySet<ConnectionStatus> = new Set<StoppedStatus>([
-  "tableFull",
-  "tableMissing",
-  "openedElsewhere",
-  "signInFailed",
-  "signedOut",
 ]);
 
 /** What the table sends, as JSON. */
 type WireMessage =
   Stamped<TableMessage> | Exclude<ServerMessage, TableMessage> | HostNotice;
 
-const MESSAGE_KINDS: ReadonlySet<unknown> = new Set<WireMessage["kind"]>([
-  "snapshot",
-  "update",
-  "rejected",
-  "tableFull",
-  "wallet",
-  "names",
-]);
+const MESSAGE_KINDS = {
+  snapshot: true,
+  update: true,
+  rejected: true,
+  tableFull: true,
+  wallet: true,
+  names: true,
+} satisfies Record<WireMessage["kind"], true>;
 
 type Listenable = {
   addEventListener(type: string, listener: () => void): void;
@@ -450,7 +439,7 @@ export function createRemoteTable({
     subscribeStatus: (listener) =>
       subscribeTo(statusListeners, listener, () => status),
     reconnect() {
-      if (isClosed || !STOPPED.has(status)) {
+      if (isClosed || !isStopped(status)) {
         return;
       }
       failures = 0;
@@ -553,6 +542,7 @@ function isWireMessage(message: unknown): message is WireMessage {
     typeof message === "object" &&
     message !== null &&
     "kind" in message &&
-    MESSAGE_KINDS.has(message.kind)
+    typeof message.kind === "string" &&
+    Object.hasOwn(MESSAGE_KINDS, message.kind)
   );
 }
