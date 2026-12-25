@@ -42,6 +42,7 @@ const TEN_THOUSAND_CREDITS_CENTS = 1_000_000;
 // 4,999 credits takes 17 chips, past RACK_PLACES.
 const AWKWARD_BET_CENTS = 499_900;
 const FIVE_CREDITS_CENTS = 500;
+const TWENTY_CREDITS_CENTS = 2000;
 const OTHER_SEAT = 5;
 const TWENTY_THOUSAND_CREDITS_CENTS = 2_000_000;
 // 20,100 credits start as twenty 1,000s and a 100, so a blackjack's 500
@@ -302,6 +303,24 @@ describe("a 500 bet in place of a 1,000 bet", () => {
     expect(entering?.kind === "enter" && entering.from).toEqual(
       current.get(box)?.pose,
     );
+  });
+});
+
+describe("a 100 bet in place of a 20 bet", () => {
+  it("sends the box's chip off before another takes its key", () => {
+    const table = messageTable([SEAT, OTHER_SEAT], WIN_SHOE);
+    const snapshot = table.snapshot();
+    const updates = [
+      table.act({ type: "bet", amountCents: TWENTY_CREDITS_CENTS }),
+      table.act({ type: "bet", amountCents: HUNDRED_CREDITS_CENTS }),
+    ];
+
+    const replaced = choreographed(snapshot, updates).at(-1);
+    const kinds = replaced?.moves.flatMap((move) =>
+      "key" in move && move.key === `stack:${SEAT}:0:0` ? [move.kind] : [],
+    );
+
+    expect(kinds).toEqual(["leave", "enter"]);
   });
 });
 
