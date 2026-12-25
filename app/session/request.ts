@@ -42,3 +42,8 @@ export async function refusalIn(
 export function isOk(status: number | null): boolean {
   return status !== null && status >= 200 && status < 300;
 }
+
+/** A phone types curly apostrophes, which the server refuses in a name. */
+export function withPlainApostrophes(name: string): string {
+  return name.replaceAll(/[‘’]/g, "'");
+}

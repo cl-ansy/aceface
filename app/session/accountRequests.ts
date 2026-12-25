@@ -1,6 +1,10 @@
 import { z } from "zod";
 
-import { CAPTCHA_HEADER, request } from "@/session/request";
+import {
+  CAPTCHA_HEADER,
+  request,
+  withPlainApostrophes,
+} from "@/session/request";
 
 import { AUTH_BASE_PATH, AUTH_PATHS } from "../../apiContract.ts";
 import type {
@@ -113,8 +117,7 @@ export function changePassword(
 
 /** Picks a saved player's name for good, which others at a table see. */
 export function pickName(name: string): Promise<AccountAnswer> {
-  // A phone types curly apostrophes, which the server refuses.
-  return post("updateUser", { username: name.replaceAll(/[‘’]/g, "'") });
+  return post("updateUser", { username: withPlainApostrophes(name) });
 }
 
 export function signOut(): Promise<AccountAnswer> {

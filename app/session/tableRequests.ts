@@ -1,4 +1,4 @@
-import { refusalIn, request } from "@/session/request";
+import { refusalIn, request, withPlainApostrophes } from "@/session/request";
 
 import {
   API_PATHS,
@@ -103,9 +103,9 @@ export async function requestLobby(): Promise<LobbyAnswer> {
   }
 }
 
-/** A phone types curly apostrophes, which the server refuses. */
+/** The name as the server gets it, null for none. */
 export function sentName(name: string): string | null {
-  const plain = name.trim().replaceAll(/[‘’]/g, "'");
+  const plain = withPlainApostrophes(name.trim());
   return plain === "" ? null : plain;
 }
 
