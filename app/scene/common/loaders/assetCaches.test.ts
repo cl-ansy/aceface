@@ -2,11 +2,7 @@ import { describe, expect, it } from "vitest";
 import { preload, suspend } from "suspend-react";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
-import {
-  CARD_TEXTURE_KEY,
-  CHIP_TEXTURE_KEY,
-  clearAssetCaches,
-} from "@/scene/common/loaders/assetCaches";
+import { clearAssetCaches } from "@/scene/common/loaders/assetCaches";
 import {
   loadingPercentageAtom,
   recordLoadedBytes,
@@ -32,20 +28,8 @@ function startsNewLoad(render: () => void): boolean {
 }
 
 describe("clearAssetCaches", () => {
-  it("lets the card texture load again after a failure", async () => {
-    const keys = [CARD_TEXTURE_KEY];
-    preload(() => Promise.reject(new Error("503")), keys);
-    await settle();
-
-    clearAssetCaches();
-
-    expect(startsNewLoad(() => suspend(() => Promise.resolve(), keys))).toBe(
-      true,
-    );
-  });
-
-  it("lets the chip texture load again after a failure", async () => {
-    const keys = [CHIP_TEXTURE_KEY];
+  it("lets an asset it doesn't name load again after a failure", async () => {
+    const keys = ["an-asset-added-later"];
     preload(() => Promise.reject(new Error("503")), keys);
     await settle();
 
