@@ -1,10 +1,8 @@
-import { useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 
 import { Button } from "@/components/ui/Button";
-import type { ChipDenomination } from "@/lib/chips";
 import {
   ActionButtons,
   OfferButtons,
@@ -16,11 +14,7 @@ import {
 } from "@/scene/blackjack/actions/actionSlots";
 import { BankruptcyDialog } from "@/scene/blackjack/BankruptcyDialog";
 import { BAR_ID, focusBar } from "@/scene/blackjack/barFocus";
-import { betToPlace, fitChips, keptChips } from "@/scene/blackjack/betChips";
-import type { BetChips } from "@/scene/blackjack/betChips";
 import { BetControls } from "@/scene/blackjack/BetControls";
-import { heldChipWindow } from "@/scene/blackjack/chipWindow";
-import type { HeldWindow } from "@/scene/blackjack/chipWindow";
 import { CountdownLine } from "@/scene/blackjack/CountdownLine";
 import { LostSeatNotice } from "@/scene/blackjack/LostSeatNotice";
 import { MarkerOffer } from "@/scene/blackjack/MarkerOffer";
@@ -37,6 +31,7 @@ import {
   NEW_TABLE,
 } from "@/scene/blackjack/tableText";
 import { SEATS_TAKEN, UnseatedText } from "@/scene/blackjack/UnseatedText";
+import { useBetBuilder } from "@/scene/blackjack/useBetBuilder";
 import { useTableShortcuts } from "@/scene/blackjack/useTableShortcuts";
 import {
   bankruptcyOfferAtom,
@@ -47,7 +42,6 @@ import {
   displayedViewAtom,
   isBrokeAtom,
   isWalletKnownAtom,
-  latestBalanceCentsAtom,
   leftSeatAtom,
   lostSeatAtom,
   moneyElsewhereAtom,
@@ -99,36 +93,15 @@ export function BottomBar() {
   const hasWallet = useAtomValue(walletAtom) !== null;
   const isWalletKnown = useAtomValue(isWalletKnownAtom);
   const hasLeftHand = useAtomValue(leftSeatAtom) !== null;
-  const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
-  // Held here rather than in BetControls, which unmounts during a round,
-  // so the next round starts from the last bet's chips.
-  const [heldChips, setChips] = useState<BetChips>([]);
-  // The chips on show are set from the balance when you sit down and then
-  // stay where you slide them, held here for the same reason.
-  const [heldWindow, setWindow] = useState<HeldWindow | null>(null);
+  const { chips, chipRow, bet, balanceCents, setChips, slide } =
+    useBetBuilder();
+  useTableShortcuts(bet);
   const seat = you?.seat ?? null;
   const betCents = (you && view?.seats[you.seat]?.betCents) ?? null;
   const isBetting = view !== null && OPEN_FOR_BETS.has(view.phase);
   const placesBet =
     view !== null && you !== null && isBetting && betCents === null;
   const placingBet = useAtomValue(placingBetAtom);
-  const kept = view
-    ? keptChips(heldChips, view.rules, balanceCents, placingBet)
-    : heldChips;
-  if (kept !== heldChips) {
-    setChips(kept);
-  }
-  const chips = view ? fitChips(kept, view.rules, balanceCents) : [];
-  const chipPanel = view
-    ? heldChipWindow(heldWindow, seat, view.rules, balanceCents, placingBet)
-    : { row: null, held: heldWindow };
-  if (chipPanel.held !== heldWindow) {
-    setWindow(chipPanel.held);
-  }
-  const chipRow = chipPanel.row;
-  const bet =
-    view && placingBet ? betToPlace(chips, view.rules, balanceCents) : null;
-  useTableShortcuts(bet);
   if (!view && stopped === null) {
     return null;
   }
@@ -147,11 +120,6 @@ export function BottomBar() {
   // The keys say it's your move, so the table is left clear.
   const isTitleOnTable =
     !(isPhone && isNotice) && !(buildsBet && !isSittingOut) && !isYourTurn;
-  const slide = (top: ChipDenomination) =>
-    seat !== null &&
-    setWindow(
-      isPhone ? { seat, top, swipedAtCents: balanceCents } : { seat, top },
-    );
   // After a reload nothing says a hand someone left is yours, but the table
   // reports no wallet until it has paid you for one.
   const isLastHandOut =
