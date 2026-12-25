@@ -127,6 +127,7 @@ const ENGINE_FIXTURE_PATHS = {
 const NO_DREI = "HTML in the 3D tree goes through <ui.In>";
 const NO_RELATIVE_ENGINE = "Import the engine through @aceface/engine";
 
+const NO_LAZY = "A lazy that rejects takes the table down";
 const NO_TABLE_VIEW = "The scene reads displayedViewAtom";
 
 const importingName = (name: string, source: string) =>
@@ -153,9 +154,13 @@ const APP_REFUSED = [
     importingName("tableViewAtom", "../../state/tableViews.ts"),
     NO_TABLE_VIEW,
   ],
+  ["the scene", importingName("lazy", "react"), NO_LAZY],
+  ["app/lib", importingName("lazy", "react"), NO_LAZY],
+  ["app/account", importingName("lazy", "react"), NO_LAZY],
 ] as const;
 
 const APP_ALLOWED = [
+  ["the scene", importingName("useState", "react")],
   ["the scene", importingName("displayedViewAtom", "@/state/blackjackAtoms")],
   ["a scene test", importingName("tableViewAtom", "@/state/blackjackAtoms")],
   ["the scene", importingName("CameraControls", DREI)],

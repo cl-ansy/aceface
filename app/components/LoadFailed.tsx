@@ -1,4 +1,6 @@
-import type { ComponentType } from "react";
+// oxlint-disable-next-line no-restricted-imports -- the one place that wraps it
+import { lazy } from "react";
+import type { ComponentType, LazyExoticComponent } from "react";
 
 import { Button } from "@/components/ui/Button";
 
@@ -15,12 +17,13 @@ export function LoadFailed() {
 }
 
 /**
- * For `lazy`. A deploy replaces a chunk's file, so a page opened before it
- * can't load the chunk, and a `lazy` that rejects takes the table down.
+ * A `lazy` part of the page, or `Failed` in its place. A deploy replaces a
+ * chunk's file, so a page opened before it can't load the chunk, and a `lazy`
+ * that rejects takes the table down.
  */
 export function orLoadFailed<Props>(
   load: () => Promise<{ default: ComponentType<Props> }>,
   Failed: ComponentType<Props> = LoadFailed,
-): () => Promise<{ default: ComponentType<Props> }> {
-  return () => load().catch(() => ({ default: Failed }));
+): LazyExoticComponent<ComponentType<Props>> {
+  return lazy(() => load().catch(() => ({ default: Failed })));
 }

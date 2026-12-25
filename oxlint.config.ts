@@ -14,9 +14,16 @@ const DREI_IMPORT = {
     "HTML in the 3D tree goes through <ui.In>, and the GLB loads through useTableModel.",
 };
 
+const LAZY_IMPORT = {
+  name: "react",
+  importNames: ["lazy"],
+  message:
+    "A lazy that rejects takes the table down: load it with orLoadFailed.",
+};
+
 // A later override's no-restricted-imports replaces an earlier one's, so every
 // override for app/ repeats these and RELATIVE_ENGINE_IMPORT.
-const APP_PATHS = [DREI_IMPORT];
+const APP_PATHS = [DREI_IMPORT, LAZY_IMPORT];
 
 const TABLE_VIEW_IMPORT = {
   regex: String.raw`(^|/)state/(blackjackAtoms|tableViews)(\.ts)?$`,

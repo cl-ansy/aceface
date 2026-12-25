@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef } from "react";
+import { Suspense, useRef } from "react";
 import { useAtom } from "jotai";
 
 import { LoadFailed, orLoadFailed } from "@/components/LoadFailed";
@@ -22,8 +22,9 @@ function AccountFailed() {
   );
 }
 
-const AccountScreens = lazy(
-  orLoadFailed(() => import("@/account/AccountScreens"), AccountFailed),
+const AccountScreens = orLoadFailed(
+  () => import("@/account/AccountScreens"),
+  AccountFailed,
 );
 
 /** Where a guest saves their account, and anyone signs in or out. */

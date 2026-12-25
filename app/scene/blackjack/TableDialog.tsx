@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef } from "react";
+import { Suspense, useRef } from "react";
 import { useAtom } from "jotai";
 
 import { orLoadFailed } from "@/components/LoadFailed";
@@ -7,8 +7,8 @@ import { focusBar } from "@/scene/blackjack/barFocus";
 import { TABLE_ITEM_LABELS } from "@/scene/blackjack/tableText";
 import { tableDialogAtom } from "@/state/tableAtoms";
 
-const TableScreens = lazy(
-  orLoadFailed(() => import("@/scene/blackjack/TableScreens")),
+const TableScreens = orLoadFailed(
+  () => import("@/scene/blackjack/TableScreens"),
 );
 
 /** Where you find a table, make one, join one by its code or invite others to yours. */

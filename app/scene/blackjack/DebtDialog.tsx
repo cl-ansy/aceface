@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef } from "react";
+import { Suspense, useRef } from "react";
 import { useAtom, useAtomValue } from "jotai";
 
 import { orLoadFailed } from "@/components/LoadFailed";
@@ -19,8 +19,8 @@ import {
   youAtom,
 } from "@/state/blackjackAtoms";
 
-const RepaymentForm = lazy(
-  orLoadFailed(() => import("@/scene/blackjack/RepaymentForm")),
+const RepaymentForm = orLoadFailed(
+  () => import("@/scene/blackjack/RepaymentForm"),
 );
 
 /** Why you can't pay any of it back now, or null when you can. */
