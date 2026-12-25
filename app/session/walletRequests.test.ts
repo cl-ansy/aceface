@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { SessionEndedError } from "@/connection/TableConnection";
 import {
   requestBankruptcy,
   requestMarker,
   requestRepayment,
   RETRY_WAITS_MS,
+  SessionEndedError,
 } from "@/session/walletRequests";
 
 const ALL_TRIES = RETRY_WAITS_MS.length + 1;

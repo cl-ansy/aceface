@@ -1142,7 +1142,7 @@ describe("a browser that can't sign in", () => {
     await vi.advanceTimersByTimeAsync(10 * MAX_RETRY_MS);
 
     expect(signIn).toHaveBeenCalledTimes(1);
-    expect(statuses).toEqual(["signInFailed"]);
+    expect(statuses).toEqual(["unsupportedBrowser"]);
   });
 });
 
@@ -1279,7 +1279,7 @@ describe("a visitor Turnstile refuses", () => {
     await vi.advanceTimersByTimeAsync(10 * MAX_RETRY_MS);
 
     expect(signIn).toHaveBeenCalledTimes(MAX_SIGN_IN_REFUSALS);
-    expect(statuses.at(-1)).toBe("signInFailed");
+    expect(statuses.at(-1)).toBe("checkFailed");
   });
 
   it("can try as often again", async () => {

@@ -31,9 +31,16 @@ export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
     reason: "You can only play in one at a time.",
     button: "Play here",
   },
-  signInFailed: {
+  checkFailed: {
     title: "We couldn’t let you in",
-    reason: "Try again in a moment.",
+    reason:
+      "We couldn’t check that you’re not a robot. Turn off any ad blocker, or try another browser.",
+    button: "Try again",
+  },
+  unsupportedBrowser: {
+    title: "We couldn’t let you in",
+    reason:
+      "Your browser is blocking cookies or is too old. Allow cookies here, or try another browser.",
     button: "Try again",
   },
   signedOut: {

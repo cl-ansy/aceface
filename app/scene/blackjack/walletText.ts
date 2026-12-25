@@ -1,4 +1,4 @@
-import { SESSION_ENDED_TEXT } from "@/session/request";
+import { SESSION_ENDED_TEXT } from "@/lib/failureText";
 import type { WalletRequestStatus } from "@/state/blackjackAtoms";
 
 /** What came of the last try at the wallet, or null while there's nothing to say. */

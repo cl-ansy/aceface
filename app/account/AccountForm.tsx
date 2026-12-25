@@ -3,7 +3,11 @@ import type { ComponentProps, ReactNode } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
-import { accountFieldsSchema, FAILURE_TEXT } from "@/account/accountText";
+import {
+  accountFieldsSchema,
+  FAILURE_TEXT,
+  failureField,
+} from "@/account/accountText";
 import type { AccountField } from "@/account/accountText";
 import { Button } from "@/components/ui/Button";
 import {
@@ -18,7 +22,7 @@ import {
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { cn } from "@/lib/utils";
-import type { AccountFailure } from "@/session/accountRequests";
+import type { AccountFailure } from "@/state/accountAtoms";
 
 import { MIN_PASSWORD_LENGTH } from "../../apiContract.ts";
 
@@ -36,13 +40,6 @@ const AUTOCOMPLETE = {
   newPassword: "new-password",
   name: "off",
 } as const satisfies Record<AccountField, string>;
-
-/** The field a failure is about. The rest show under the last one. */
-const FAILURE_FIELDS: Readonly<Partial<Record<AccountFailure, AccountField>>> =
-  {
-    invalidEmail: "email",
-    wrongPassword: "currentPassword",
-  };
 
 /** An email or a password is case-sensitive and long, so it isn't set like an amount. */
 const FIELD_TEXT = "text-body-large font-sans font-medium";
@@ -145,10 +142,6 @@ export function AccountForm({
     (shown.length + (username === undefined ? 0 : 1)) % 2 === 1;
   const firstEmpty = shown.find((field) => defaultValues[field] === "");
 
-  function fieldFor(reason: AccountFailure): AccountField {
-    return FAILURE_FIELDS[reason] ?? shown.at(-1) ?? "email";
-  }
-
   return (
     <Form {...form}>
       <form
@@ -160,7 +153,7 @@ export function AccountForm({
             const reason = await onSubmit(fields);
             if (reason !== null) {
               form.setError(
-                fieldFor(reason),
+                failureField(reason, shown),
                 { message: FAILURE_TEXT[reason] },
                 { shouldFocus: true },
               );
