@@ -1,7 +1,6 @@
-import { Fragment, useRef } from "react";
-import type { ReactNode, RefCallback } from "react";
+import { Fragment } from "react";
+import type { ReactNode } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { useFrame, useThree } from "@react-three/fiber";
 
 import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import type { SeatNumber } from "@aceface/engine/blackjack";
@@ -10,16 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { formatAmount, formatNet } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { focusBar } from "@/scene/blackjack/barFocus";
-import {
-  badgePlacement,
-  cameraView,
-  namePlacement,
-} from "@/scene/blackjack/badgePlacement";
-import type {
-  CameraView,
-  NameHold,
-  NameObstacles,
-} from "@/scene/blackjack/badgePlacement";
+import type { NameObstacles } from "@/scene/blackjack/badgePlacement";
 import { dealerLabel, totalLabel } from "@/scene/blackjack/cardText";
 import { handRows } from "@/scene/blackjack/handRows";
 import {
@@ -39,6 +29,8 @@ import {
   sitAnchorKey,
 } from "@/scene/blackjack/layout";
 import type { Anchor } from "@/scene/blackjack/layout";
+import { usePinned, usePinRef } from "@/scene/blackjack/usePinned";
+import type { Pins } from "@/scene/blackjack/usePinned";
 import { ui } from "@/scene/ui";
 import {
   canSendAtom,
@@ -51,40 +43,12 @@ import {
   yourSeatsAtom,
 } from "@/state/blackjackAtoms";
 
-/** Pins a badge to its anchor: the ref for the badge's element. A name comes with what holds it on screen. */
-type Pin = (anchor: Anchor, hold?: NameHold) => RefCallback<HTMLDivElement>;
-type Pinned = { readonly anchor: Anchor; readonly hold: NameHold | undefined };
-
 /** What the hand came to once settled, else its bet. */
 function amountText(row: HandRow): string | null {
   if (row.netCents !== null) {
     return formatNet(row.netCents);
   }
   return row.betCents === null ? null : formatAmount(row.betCents);
-}
-
-/** Moves a badge's element over its anchor as the camera sees it, without a React render. */
-function place(
-  element: HTMLElement,
-  { anchor, hold }: Pinned,
-  view: CameraView,
-) {
-  const placement =
-    hold === undefined
-      ? badgePlacement(anchor, view)
-      : namePlacement(
-          anchor,
-          hold,
-          { width: element.offsetWidth, height: element.offsetHeight },
-          view,
-        );
-  if (placement === null) {
-    element.style.visibility = "hidden";
-    return;
-  }
-  const { x, y, scale } = placement;
-  element.style.visibility = "";
-  element.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${scale})`;
 }
 
 type Owner = "yours" | "dealer" | "other";
@@ -98,20 +62,21 @@ const BADGE_SIZES: Readonly<Record<Owner, string>> = {
 
 function Badge({
   anchor,
-  pin,
+  pins,
   owner,
   className,
   children,
 }: {
   anchor: Anchor;
-  pin: Pin;
+  pins: Pins;
   owner: Owner;
   className?: string;
   children: ReactNode;
 }) {
+  const ref = usePinRef(pins, anchor);
   return (
     <div
-      ref={pin(anchor)}
+      ref={ref}
       className={cn(
         `caps bg-surface absolute top-0 left-0 flex items-baseline gap-1.5 px-2
         pt-0.75 pb-0.5 whitespace-nowrap`,
@@ -127,12 +92,12 @@ function Badge({
 function HandBadge({
   row,
   anchor,
-  pin,
+  pins,
   isYours,
 }: {
   row: HandRow;
   anchor: Anchor;
-  pin: Pin;
+  pins: Pins;
   isYours: boolean;
 }) {
   const total = totalLabel(row.cards, row.isNatural);
@@ -147,7 +112,7 @@ function HandBadge({
   return (
     <Badge
       anchor={anchor}
-      pin={pin}
+      pins={pins}
       owner={isYours ? "yours" : "other"}
       className={cn(
         badgeTone(row, isYours),
@@ -167,21 +132,22 @@ function HandBadge({
 function AmountTag({
   row,
   anchor,
-  pin,
+  pins,
   isYours,
 }: {
   row: HandRow;
   anchor: Anchor;
-  pin: Pin;
+  pins: Pins;
   isYours: boolean;
 }) {
+  const ref = usePinRef(pins, anchor);
   const amount = amountText(row);
   if (amount === null) {
     return null;
   }
   return (
     <div
-      ref={pin(anchor)}
+      ref={ref}
       className={cn(
         "caps absolute top-0 left-0 px-2 pt-0.75 pb-0.5 whitespace-nowrap",
         isYours ? "text-amount" : "text-amount-other",
@@ -198,24 +164,25 @@ function NamePlate({
   seat,
   name,
   anchor,
-  pin,
+  pins,
   isYours,
   obstacles,
 }: {
   seat: SeatNumber;
   name: string;
   anchor: Anchor;
-  pin: Pin;
+  pins: Pins;
   isYours: boolean;
   obstacles: NameObstacles;
 }) {
+  const ref = usePinRef(pins, anchor, {
+    isYours,
+    box: boxAnchor(seat),
+    obstacles,
+  });
   return (
     <div
-      ref={pin(anchor, {
-        isYours,
-        box: boxAnchor(seat),
-        obstacles,
-      })}
+      ref={ref}
       className="caps text-amount-other bg-surface text-text absolute top-0
         left-0 px-2 pt-0.75 pb-0.5 whitespace-nowrap"
     >
@@ -229,19 +196,20 @@ function NamePlate({
 function SitButton({
   seat,
   anchor,
-  pin,
+  pins,
   isUnderTag,
 }: {
   seat: SeatNumber;
   anchor: Anchor;
-  pin: Pin;
+  pins: Pins;
   isUnderTag: boolean;
 }) {
   const sit = useSetAtom(sitAtom);
   const canSend = useAtomValue(canSendAtom);
+  const ref = usePinRef(pins, anchor);
   return (
     <div
-      ref={pin(anchor)}
+      ref={ref}
       // Centred on the tag, so the padding puts the button below it on
       // screen, whichever way the seat faces.
       className={cn("absolute top-0 left-0", isUnderTag && "pt-20")}
@@ -277,30 +245,7 @@ export function HandBadges() {
   const seatNames = useAtomValue(seatNamesAtom);
   const yourSeats = useAtomValue(yourSeatsAtom);
   const dealerCards = useAtomValue(dealerCardsAtom);
-  const getThree = useThree((state) => state.get);
-  const pinned = useRef(new Map<HTMLElement, Pinned>());
-
-  useFrame(({ camera, size }) => {
-    const seen = cameraView(camera, size);
-    for (const [element, badge] of pinned.current) {
-      place(element, badge, seen);
-    }
-  });
-
-  // The tunnel mounts a badge in the DOM's commit, after this one, so each
-  // badge is placed as it mounts rather than waiting for the next frame.
-  const pin: Pin = (anchor, hold) => (element) => {
-    if (element === null) {
-      return;
-    }
-    const badge = { anchor, hold };
-    pinned.current.set(element, badge);
-    const { camera, size } = getThree();
-    place(element, badge, cameraView(camera, size));
-    return () => {
-      pinned.current.delete(element);
-    };
-  };
+  const pins = usePinned();
 
   if (view === null) {
     return null;
@@ -332,7 +277,7 @@ export function HandBadges() {
                 seat={seat}
                 name={name}
                 anchor={anchor}
-                pin={pin}
+                pins={pins}
                 isYours={yourSeats.some((yours) => yours.seat === seat)}
                 obstacles={obstacles}
               />
@@ -340,7 +285,7 @@ export function HandBadges() {
           );
         })}
         {dealerAnchor && dealerTotal !== "" && (
-          <Badge anchor={dealerAnchor} pin={pin} owner="dealer">
+          <Badge anchor={dealerAnchor} pins={pins} owner="dealer">
             {dealerTotal}
           </Badge>
         )}
@@ -354,7 +299,7 @@ export function HandBadges() {
                 <HandBadge
                   row={row}
                   anchor={badgeAnchor}
-                  pin={pin}
+                  pins={pins}
                   isYours={isYours}
                 />
               )}
@@ -362,7 +307,7 @@ export function HandBadges() {
                 <AmountTag
                   row={row}
                   anchor={amountAnchor}
-                  pin={pin}
+                  pins={pins}
                   isYours={isYours}
                 />
               )}
@@ -378,7 +323,7 @@ export function HandBadges() {
                 key={seat}
                 seat={seat}
                 anchor={anchor}
-                pin={pin}
+                pins={pins}
                 isUnderTag={rows.some((row) => row.seat === seat)}
               />
             )
