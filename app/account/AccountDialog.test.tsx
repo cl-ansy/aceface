@@ -462,6 +462,50 @@ describe("a link that was sent", () => {
       screen.getByRole("dialog", { name: "Check your email" }),
     ).toBeDefined();
   });
+
+  it.each([
+    {
+      sent: "save",
+      other: "reset",
+      route: "requestSave",
+      toSentForm: [],
+      toOtherForm: [
+        "Already have an account? Sign in",
+        "Forgot your password?",
+      ],
+    },
+    {
+      sent: "reset",
+      other: "save",
+      route: "requestReset",
+      toSentForm: ["Already have an account? Sign in", "Forgot your password?"],
+      toOtherForm: ["Back", "Save this guest account instead"],
+    },
+  ] as const)(
+    "keeps what's typed for a $other when a $sent is answered late",
+    async ({ route, toSentForm, toOtherForm }) => {
+      const answer = Promise.withResolvers<Response>();
+      stubPost(route, { email: EMAIL }, () => answer.promise);
+      const user = await openDialog(GUEST);
+      for (const name of toSentForm) {
+        await press(user, name);
+      }
+      await user.type(screen.getByLabelText("Email"), EMAIL);
+      await press(user, "Email me a link");
+      await waitFor(() => expect(requestsTo(route)).toBe(1));
+      for (const name of toOtherForm) {
+        await press(user, name);
+      }
+      await user.type(screen.getByLabelText("Email"), OTHER_EMAIL);
+
+      await act(async () => answer.resolve(Response.json({})));
+
+      expect(screen.getByLabelText("Email")).toHaveProperty(
+        "value",
+        OTHER_EMAIL,
+      );
+    },
+  );
 });
 
 const SIGN_OUT_BODY: AccountBodies["signOut"] = {};

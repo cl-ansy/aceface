@@ -469,6 +469,10 @@ export default function AccountScreens() {
   const [savedTitle, setSavedTitle] = useState<string | null>(null);
   const { hostRef, withToken } = useTurnstile();
 
+  function askKey(purpose: LinkPurpose): string {
+    return `${purpose} ${sentLink?.purpose === purpose ? sentLink.email : ""}`;
+  }
+
   function content() {
     if (link !== null) {
       return (
@@ -494,7 +498,7 @@ export default function AccountScreens() {
     if (screen === "reset") {
       return (
         <AskForLink
-          key={`reset ${sentLink?.email}`}
+          key={askKey("reset")}
           purpose="reset"
           email={email ?? ""}
           withToken={withToken}
@@ -546,7 +550,7 @@ export default function AccountScreens() {
     }
     return (
       <AskForLink
-        key={`save ${sentLink?.email}`}
+        key={askKey("save")}
         purpose="save"
         email=""
         withToken={withToken}
