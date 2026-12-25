@@ -36,9 +36,9 @@ type Found = "signedIn" | "signedOut" | "unreachable";
 type TryResult = SignInResult | "accountChanged";
 
 /**
- * `requestToken` rejects once its signal aborts, which a change of account in
- * another tab does. `onAccount` hears who the player is each time that's asked,
- * null once they're signed out.
+ * `requestToken` rejects once its signal aborts, which a change of account
+ * does, in another tab or by a link opened in this one. `onAccount` hears who
+ * the player is each time that's asked, null once they're signed out.
  */
 export function createGuestSession(
   requestToken: (signal: AbortSignal) => Promise<string>,

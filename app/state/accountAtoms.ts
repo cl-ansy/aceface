@@ -97,7 +97,7 @@ export const playAsGuestAtom = atom(null, (_get, set) => {
   set(reconnectAtom);
 });
 
-/** Asks the server who you are, after another tab changed it. */
+/** Asks the server who you are, after this page or another tab may have changed it. */
 export const checkAccountAtom = atom(null, async (get, set) => {
   const found = await readAccount();
   if (found === "unreachable") {

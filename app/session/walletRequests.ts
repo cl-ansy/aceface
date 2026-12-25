@@ -5,9 +5,9 @@ import type { RepaymentRequest, RouteError } from "../../apiContract.ts";
 
 const UNAUTHORIZED = 401;
 /**
- * The answers that say the wallet hasn't changed: the request was no good, or
- * the ledger has no entry for it. Any other failure can follow a try that did
- * go through.
+ * The answers that say this request changed nothing: it was no good, or the
+ * wallet refused it, as it does a key already used for another amount. Any
+ * other failure can follow a try that did go through.
  */
 const REFUSALS: ReadonlySet<number> = new Set([400, 409]);
 /** How long to wait before each retry of a request without an answer. */
