@@ -1,4 +1,4 @@
-import { refusalIn, request } from "@/session/request";
+import { refusalIn, request, withPlainApostrophes } from "@/session/request";
 
 import {
   API_PATHS,
@@ -11,11 +11,12 @@ import type { LobbyTable, NewTableRequest } from "../../apiContract.ts";
 export type { LobbyTable };
 
 const BAD_REQUEST = 400;
+const UNAUTHORIZED = 401;
 const NOT_FOUND = 404;
 const TOO_MANY_REQUESTS = 429;
 
 /** Why a request that changes nothing got no answer it could use. */
-export type ReadFailure = "noAnswer" | "failed";
+export type ReadFailure = "noAnswer" | "sessionEnded" | "failed";
 
 export type TableRequestFailure =
   "nameNotAllowed" | "tooManyTables" | ReadFailure;
@@ -63,7 +64,7 @@ export async function requestNewTable(
   }
   const code = await codeIn(response);
   return code === null
-    ? { kind: "failed", reason: "failed" }
+    ? { kind: "failed", reason: failureFor(response.status) }
     : { kind: "made", code };
 }
 
@@ -81,7 +82,7 @@ export async function findTable(code: string): Promise<TableLookup> {
   }
   const found = await codeIn(response);
   return found === null
-    ? { kind: "failed", reason: "failed" }
+    ? { kind: "failed", reason: failureFor(response.status) }
     : { kind: "found", code: found };
 }
 
@@ -92,7 +93,7 @@ export async function requestLobby(): Promise<LobbyAnswer> {
     return { kind: "failed", reason: "noAnswer" };
   }
   if (!response.ok) {
-    return { kind: "failed", reason: "failed" };
+    return { kind: "failed", reason: failureFor(response.status) };
   }
   try {
     const { tables } = lobbySchema.parse(await response.json());
@@ -102,10 +103,14 @@ export async function requestLobby(): Promise<LobbyAnswer> {
   }
 }
 
-/** A phone types curly apostrophes, which the server refuses. */
+/** The name as the server gets it, null for none. */
 export function sentName(name: string): string | null {
-  const plain = name.trim().replaceAll(/[‘’]/g, "'");
+  const plain = withPlainApostrophes(name.trim());
   return plain === "" ? null : plain;
+}
+
+function failureFor(status: number): ReadFailure {
+  return status === UNAUTHORIZED ? "sessionEnded" : "failed";
 }
 
 async function codeIn(response: Response): Promise<string | null> {

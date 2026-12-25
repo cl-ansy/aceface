@@ -1,11 +1,11 @@
 import type { Store } from "jotai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { SessionEndedError } from "@/connection/TableConnection";
 import {
   requestBankruptcy,
   requestRepayment,
   RETRY_WAITS_MS,
+  SessionEndedError,
 } from "@/session/walletRequests";
 import {
   ANSWER_TIMEOUT_MS,

@@ -9,8 +9,8 @@ import {
   DialogTitle,
 } from "@/components/ui/Dialog";
 import { formatCredits } from "@/lib/currency";
+import { SESSION_ENDED_TEXT } from "@/lib/failureText";
 import { focusBar } from "@/scene/blackjack/barFocus";
-import { SESSION_ENDED_TEXT } from "@/session/request";
 import {
   bankruptcyQuestionAtom,
   bankruptcyStatusAtom,

@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { stubLocalStorage } from "@/lib/testing/fakeStorage";
 import {
+  announceAccountChange,
   hasEmailAccount,
   onAccountChange,
   rememberEmailAccount,
 } from "@/session/account";
 import type { Account } from "@/session/account";
 import { createGuestSession, LOCK_TIMEOUT_MS } from "@/session/guestSession";
+import type { SignInResult } from "@/session/guestSession";
 
 const ME = "/api/me";
 const SIGN_IN = "/api/auth/sign-in/anonymous";
@@ -23,7 +25,7 @@ let isSignedIn: boolean;
 let guestCount: number;
 let fetchStub: ReturnType<typeof vi.fn<typeof fetch>>;
 const onAccount = vi.fn<(account: Account | null) => void>();
-const requestToken = vi.fn<() => Promise<string>>();
+const requestToken = vi.fn<(signal: AbortSignal) => Promise<string>>();
 
 function answer(path: string): Response {
   if (path === SIGN_IN) {
@@ -41,6 +43,38 @@ function answerWith(path: string, status: number): void {
   fetchStub.mockImplementation(async (input) =>
     input === path ? new Response(null, { status }) : answer(String(input)),
   );
+}
+
+/** Turnstile's box with nobody ticking it, which goes only when it's aborted. */
+function waitForClick(signal: AbortSignal): Promise<string> {
+  const { promise, reject } = Promise.withResolvers<string>();
+  const stop = () => {
+    reject(new Error("Turnstile isn't needed any more"));
+  };
+  signal.addEventListener("abort", stop);
+  if (signal.aborted) {
+    stop();
+  }
+  return promise;
+}
+
+/** The browser's channels that are open, from here on. */
+function stubChannels(): ReadonlySet<BroadcastChannel> {
+  const open = new Set<BroadcastChannel>();
+  vi.stubGlobal(
+    "BroadcastChannel",
+    class extends BroadcastChannel {
+      constructor(name: string) {
+        super(name);
+        open.add(this);
+      }
+      override close(): void {
+        open.delete(this);
+        super.close();
+      }
+    },
+  );
+  return open;
 }
 
 beforeEach(() => {
@@ -112,12 +146,13 @@ describe("a visitor with no session", () => {
   });
 
   it("doesn't hold up another tab while Turnstile waits for a click", async () => {
-    requestToken.mockReturnValueOnce(Promise.withResolvers<string>().promise);
-    void createGuestSession(requestToken, onAccount).signIn();
+    requestToken.mockImplementationOnce(waitForClick);
+    const waiting = createGuestSession(requestToken, onAccount).signIn();
 
     expect(await createGuestSession(requestToken, onAccount).signIn()).toBe(
       "signedIn",
     );
+    await waiting;
   });
 
   it("has their account asked for once signed in, which opens their wallet", async () => {
@@ -199,7 +234,7 @@ describe("a visitor with no session", () => {
     );
   });
 
-  it.each([429, 500])("can try again after a %i", async (status) => {
+  it.each([409, 429, 500])("can try again after a %i", async (status) => {
     answerWith(SIGN_IN, status);
 
     expect(await createGuestSession(requestToken, onAccount).signIn()).toBe(
@@ -243,6 +278,95 @@ describe("the browser's other tabs", () => {
   });
 });
 
+describe("a tab waiting for a click when another tab changes the account", () => {
+  let result: Promise<SignInResult>;
+
+  beforeEach(async () => {
+    requestToken.mockImplementationOnce(waitForClick);
+    result = createGuestSession(requestToken, onAccount).signIn();
+    await vi.waitFor(() => {
+      expect(requestToken).toHaveBeenCalledOnce();
+    });
+  });
+
+  it("is signed in as the other tab's guest", async () => {
+    await createGuestSession(requestToken, onAccount).signIn();
+
+    expect({ result: await result, guestCount }).toEqual({
+      result: "signedIn",
+      guestCount: 1,
+    });
+  });
+
+  it("waits again when there's still no session", async () => {
+    requestToken.mockImplementationOnce(waitForClick);
+
+    announceAccountChange();
+
+    await vi.waitFor(() => {
+      expect(requestToken).toHaveBeenCalledTimes(2);
+    });
+    expect(guestCount).toBe(0);
+    isSignedIn = true;
+    announceAccountChange();
+    await result;
+  });
+
+  it("doesn't become a guest when the server can't say who they are", async () => {
+    answerWith(ME, 500);
+
+    announceAccountChange();
+
+    expect({ result: await result, guestCount }).toEqual({
+      result: "unreachable",
+      guestCount: 0,
+    });
+  });
+});
+
+describe("listening for another tab's change", () => {
+  it("starts before the first look at the account", async () => {
+    const firstLook = Promise.withResolvers<Response>();
+    fetchStub.mockReturnValueOnce(firstLook.promise);
+    requestToken.mockImplementationOnce(waitForClick);
+    const result = createGuestSession(requestToken, onAccount).signIn();
+    isSignedIn = true;
+    announceAccountChange();
+
+    firstLook.resolve(new Response(null, { status: 401 }));
+
+    expect(await result).toBe("signedIn");
+  });
+
+  it("stops once the sign-in settles", async () => {
+    const open = stubChannels();
+
+    await createGuestSession(requestToken, onAccount).signIn();
+
+    expect(open.size).toBe(0);
+  });
+
+  it("stops for a wait that ended before the next one starts", async () => {
+    const open = stubChannels();
+    requestToken
+      .mockImplementationOnce(waitForClick)
+      .mockImplementationOnce(waitForClick);
+    const result = createGuestSession(requestToken, onAccount).signIn();
+    await vi.waitFor(() => {
+      expect(requestToken).toHaveBeenCalledOnce();
+    });
+    announceAccountChange();
+    await vi.waitFor(() => {
+      expect(requestToken).toHaveBeenCalledTimes(2);
+    });
+
+    expect(open.size).toBe(1);
+    isSignedIn = true;
+    announceAccountChange();
+    await result;
+  });
+});
+
 describe("who the player is", () => {
   it("is told when they're signed in", async () => {
     isSignedIn = true;
@@ -281,6 +405,30 @@ describe("a player signed out of an account with an email", () => {
     await createGuestSession(requestToken, onAccount).signIn();
 
     expect(hasEmailAccount()).toBe(true);
+  });
+});
+
+describe("a visitor who opens a link to an account while Turnstile waits", () => {
+  beforeEach(() => {
+    requestToken.mockImplementation(async () => {
+      rememberEmailAccount();
+      return "the-token";
+    });
+  });
+
+  it("doesn't become a new guest", async () => {
+    const result = await createGuestSession(requestToken, onAccount).signIn();
+
+    expect({ result, guestCount }).toEqual({
+      result: "signedOut",
+      guestCount: 0,
+    });
+  });
+
+  it("is told to be nobody", async () => {
+    await createGuestSession(requestToken, onAccount).signIn();
+
+    expect(onAccount).toHaveBeenCalledExactlyOnceWith(null);
   });
 });
 

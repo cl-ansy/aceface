@@ -94,6 +94,7 @@ describe("each request", () => {
 
 describe("a refused request", () => {
   it.each([
+    [400, "INVALID_BODY", "failed"],
     [400, "INVALID_EMAIL", "invalidEmail"],
     [400, "INVALID_PASSWORD", "wrongPassword"],
     [400, "INVALID_TOKEN", "badLink"],
@@ -105,8 +106,10 @@ describe("a refused request", () => {
     [401, "UNAUTHORIZED", "sessionEnded"],
     [403, "ALREADY_SAVED", "alreadySaved"],
     [403, "NAME_ALREADY_PICKED", "nameAlreadyPicked"],
+    [403, "NOT_SAVED", "failed"],
     [403, "VERIFICATION_FAILED", "checkFailed"],
     [409, "EMAIL_IN_USE", "emailInUse"],
+    [413, "BODY_TOO_LARGE", "failed"],
     [429, "TOO_MANY_EMAILS", "tooManyEmails"],
     [429, "TOO_MANY_GUESSES", "tooManyGuesses"],
     [503, "EMAIL_NOT_SENT", "emailNotSent"],
