@@ -2,7 +2,7 @@ import type { Matrix4 } from "three";
 
 import { TABLE } from "@/lib/table";
 import { cardBow } from "@/scene/blackjack/cardBow";
-import { CARD_REST_Y } from "@/scene/blackjack/layout";
+import { CARD_REST_Y } from "@/scene/blackjack/cardRests";
 import { FACE_UP_ROLL, LEVEL_PITCH } from "@/scene/blackjack/pose";
 import type { Jitter, Pose } from "@/scene/blackjack/pose";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
+import type { Anchor } from "@/scene/blackjack/anchors";
 import type { NameHold } from "@/scene/blackjack/badgePlacement";
-import type { Anchor } from "@/scene/blackjack/layout";
 import { usePinRef } from "@/scene/blackjack/usePinned";
 import type { Pins } from "@/scene/blackjack/usePinned";
 

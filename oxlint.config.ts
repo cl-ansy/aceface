@@ -140,8 +140,10 @@ export default defineConfig({
     {
       files: [
         "app/scene/blackjack/timeline/**",
+        "app/scene/blackjack/cardRests.ts",
         "app/scene/blackjack/layout.ts",
         "app/scene/blackjack/purse.ts",
+        "app/scene/blackjack/rack.ts",
       ],
       rules: {
         "no-restricted-globals": [

@@ -3,14 +3,15 @@ import { describe, expect, it } from "vitest";
 import { publicView } from "@aceface/engine/blackjack";
 
 import { cardBow } from "@/scene/blackjack/cardBow";
-import { cardLayout, FACE_DOWN_BOW, SHOE_POSE } from "@/scene/blackjack/layout";
+import { FACE_DOWN_BOW } from "@/scene/blackjack/cardRests";
+import { cardLayout, SHOE_POSE } from "@/scene/blackjack/layout";
 import {
   FACE_DOWN_ROLL,
   FACE_UP_ROLL,
   isFaceDown,
 } from "@/scene/blackjack/pose";
+import { DRAWN_POSE } from "@/scene/blackjack/timeline/paths";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
-import { DRAWN_POSE } from "@/scene/blackjack/timeline/choreography";
 
 const SEAT = 3;
 // Seat 3 hits to five cards against the dealer's hole card.

@@ -175,8 +175,10 @@ const APP_REFUSED = [
   ["app/account", importingName("lazy", "react"), NO_LAZY],
   ["the timeline", READS_CLOCK, NO_MOTION_CLOCK],
   ["the timeline", ROLLS, NO_MOTION_CHANCE],
+  ["cardRests.ts", READS_CLOCK, NO_MOTION_CLOCK],
   ["layout.ts", READS_CLOCK, NO_MOTION_CLOCK],
   ["purse.ts", ROLLS, NO_MOTION_CHANCE],
+  ["rack.ts", ROLLS, NO_MOTION_CHANCE],
 ] as const;
 
 const APP_ALLOWED = [
@@ -191,8 +193,10 @@ const APP_FIXTURE_PATHS = {
   "the scene": (name: string) => `app/scene/blackjack/${name}.ts`,
   "a scene test": (name: string) => `app/scene/blackjack/${name}.test.ts`,
   "the timeline": (name: string) => `app/scene/blackjack/timeline/${name}.ts`,
+  "cardRests.ts": () => "app/scene/blackjack/cardRests.ts",
   "layout.ts": () => "app/scene/blackjack/layout.ts",
   "purse.ts": () => "app/scene/blackjack/purse.ts",
+  "rack.ts": () => "app/scene/blackjack/rack.ts",
   "app/lib": (name: string) => `app/lib/${name}.ts`,
   "app/account": (name: string) => `app/account/${name}.ts`,
 } as const;

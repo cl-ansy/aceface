@@ -2,7 +2,7 @@ import { useEffect, useMemo } from "react";
 
 import { disposeChipInstances } from "@/scene/blackjack/chipInstances";
 import { createFloatInstances } from "@/scene/blackjack/floatInstances";
-import { rackFloat } from "@/scene/blackjack/layout";
+import { rackFloat } from "@/scene/blackjack/rack";
 import { useChipTexture } from "@/scene/blackjack/useChipTexture";
 import { useTableModel } from "@/scene/common/meshes/gltf/useTableModel";
 

@@ -17,7 +17,8 @@ import { isPurseKey } from "@/scene/blackjack/layout";
 import type { ChipKey, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
 import type { Pose } from "@/scene/blackjack/pose";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
-import type { Move } from "@/scene/blackjack/timeline/choreography";
+import type { InstanceFrame } from "@/scene/blackjack/timeline/instancePool";
+import type { Move } from "@/scene/blackjack/timeline/moves";
 import {
   chipsIntoTheRack,
   crowdedAppearances,
@@ -29,10 +30,7 @@ import {
   strayLandings,
 } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
-import type {
-  InstanceFrame,
-  Timeline,
-} from "@/scene/blackjack/timeline/timeline";
+import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 
 const SEAT = 3;
 const LATER_MS = 60_000;

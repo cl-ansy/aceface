@@ -33,10 +33,7 @@ import {
 } from "@/scene/blackjack/chips";
 import { chipLayout, isPurseKey, pieceOf } from "@/scene/blackjack/layout";
 import type { PieceKey, PieceTarget } from "@/scene/blackjack/layout";
-import {
-  choreograph,
-  purseFlows,
-} from "@/scene/blackjack/timeline/choreography";
+import { choreograph } from "@/scene/blackjack/timeline/choreography";
 import { seededRandom } from "@/scene/blackjack/timeline/random";
 import {
   chipsIntoTheRack,
@@ -45,6 +42,7 @@ import {
   rackCrowding,
   seatOverlaps,
   layoutSteps,
+  purseFlows,
   strayLandings,
 } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";

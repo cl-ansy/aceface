@@ -4,25 +4,16 @@ import { publicView } from "@aceface/engine/blackjack";
 import type { Hand } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
-import {
-  CARD_REST_Y,
-  cardLayout,
-  DISCARD_POSE,
-  SHOE_POSE,
-} from "@/scene/blackjack/layout";
+import { CARD_REST_Y } from "@/scene/blackjack/cardRests";
+import { cardLayout, DISCARD_POSE, SHOE_POSE } from "@/scene/blackjack/layout";
 import { FACE_UP_ROLL, NO_JITTER } from "@/scene/blackjack/pose";
-import {
-  DRAWN_POSE,
-  PULLED_POSE,
-} from "@/scene/blackjack/timeline/choreography";
 import type { CardKey } from "@/scene/blackjack/layout";
+import type { InstanceFrame } from "@/scene/blackjack/timeline/instancePool";
+import { DRAWN_POSE, PULLED_POSE } from "@/scene/blackjack/timeline/paths";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import { easeOutCubic } from "@/scene/blackjack/timeline/tracks";
-import type {
-  InstanceFrame,
-  Timeline,
-} from "@/scene/blackjack/timeline/timeline";
+import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 import {
   CHIP_MS,
   COLLECT_MS,

@@ -21,37 +21,35 @@ import {
   LARGE_VIEWPORT_MIN_WIDTH_REM,
 } from "@/lib/viewport";
 import {
+  cardAreas,
+  handAnchors,
+  seatHomeAzimuth,
+} from "@/scene/blackjack/anchors";
+import {
+  bowOffset,
+  CARD_REST_Y,
+  cardRests,
+  FACE_DOWN_BOW,
+} from "@/scene/blackjack/cardRests";
+import type { CardRest } from "@/scene/blackjack/cardRests";
+import {
   CHIP_DIAMETER,
   CHIP_THICKNESS,
   RACK_PLACES,
   MAX_PURSE_COLUMN,
 } from "@/scene/blackjack/chips";
-import type {
-  CardKey,
-  CardRest,
-  ChipKey,
-  PieceTarget,
-} from "@/scene/blackjack/layout";
+import type { CardKey, ChipKey, PieceTarget } from "@/scene/blackjack/layout";
 import {
-  bowOffset,
   CARD_FAN_X,
-  cardAreas,
   cardLayout,
-  CARD_REST_Y,
-  cardRests,
   chipIndex,
   chipLayout,
   chipSeat,
   DEALER_FAN_X,
-  FACE_DOWN_BOW,
-  handAnchors,
   insuranceChipKey,
   purseChipKey,
-  rackFloat,
-  seatHomeAzimuth,
   SHOE_POSE,
   stackChipKey,
-  trayPose,
 } from "@/scene/blackjack/layout";
 import {
   FACE_UP_ROLL,
@@ -69,6 +67,7 @@ import {
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
+import { rackFloat, trayPose } from "@/scene/blackjack/rack";
 import {
   AZIMUTH_LIMIT,
   cameraPosition,

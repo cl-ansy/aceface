@@ -3,7 +3,7 @@ import { Box3, Vector3 } from "three";
 import glbDataUrl from "/public/assets/models/Blackjack.glb?inline";
 import { TABLE } from "@/lib/table";
 import { cardBow } from "@/scene/blackjack/cardBow";
-import { bowOffset } from "@/scene/blackjack/layout";
+import { bowOffset } from "@/scene/blackjack/cardRests";
 import type { Pose } from "@/scene/blackjack/pose";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
 import { cardPoints } from "@/scene/blackjack/timeline/testing";

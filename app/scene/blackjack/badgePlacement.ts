@@ -2,8 +2,8 @@ import { Vector3 } from "three";
 import type { Camera } from "three";
 
 import { TABLE } from "@/lib/table";
-import { DEALER_BADGE_ANCHOR } from "@/scene/blackjack/layout";
-import type { Anchor } from "@/scene/blackjack/layout";
+import { DEALER_BADGE_ANCHOR } from "@/scene/blackjack/anchors";
+import type { Anchor } from "@/scene/blackjack/anchors";
 import {
   cameraPosition,
   railAzimuth,

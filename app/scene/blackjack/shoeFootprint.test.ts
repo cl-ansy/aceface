@@ -17,19 +17,15 @@ import type {
 import type { TableMessage } from "@/connection/TableConnection";
 import { TABLE } from "@/lib/table";
 import { cardBow } from "@/scene/blackjack/cardBow";
+import { bowOffset } from "@/scene/blackjack/cardRests";
 import { CHIP_DIAMETER, CHIP_THICKNESS } from "@/scene/blackjack/chips";
-import {
-  bowOffset,
-  cardLayout,
-  chipLayout,
-  SHOE_POSE,
-} from "@/scene/blackjack/layout";
+import { cardLayout, chipLayout, SHOE_POSE } from "@/scene/blackjack/layout";
 import type { CardKey } from "@/scene/blackjack/layout";
 import { FACE_DOWN_ROLL, NO_JITTER } from "@/scene/blackjack/pose";
 import type { Jitter, Pose } from "@/scene/blackjack/pose";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
 import { blockMatrix, shoeBlock } from "@/scene/blackjack/shoeStackBody";
-import { PULLED_POSE } from "@/scene/blackjack/timeline/choreography";
+import { PULLED_POSE } from "@/scene/blackjack/timeline/paths";
 import {
   shuffleFrame,
   shuffleLength,

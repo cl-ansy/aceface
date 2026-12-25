@@ -69,6 +69,8 @@ export type TableMeasures = {
   readonly shoeMouth: TablePoint;
   /** The discard holder, at the dealer's right. */
   readonly discardSpot: TablePoint;
+  /** Where a shuffle's piles stand: the open felt in front of the shoe's mouth, between the dealer's hand and first base's. */
+  readonly shuffleSpot: TablePoint;
   /** On the insurance line, between a box and the dealer, in the box's frame. */
   readonly insuranceLocalZ: number;
   /** How far from the box toward its cup holder a seat's purse sits. */
@@ -137,6 +139,7 @@ export const TABLE: TableMeasures = {
   },
   shoeMouth: { x: 4.6, z: -2.3 },
   discardSpot: { x: -6.2, z: -5 },
+  shuffleSpot: { x: 2.85, z: -0.95 },
   insuranceLocalZ: -1.25,
   purseShare: 0.55,
   rackFloat: [

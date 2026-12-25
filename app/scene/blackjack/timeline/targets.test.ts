@@ -7,7 +7,7 @@ import { buildReplay } from "@/dev/replay";
 import type { PieceKey, PieceTarget } from "@/scene/blackjack/layout";
 import type { Pose } from "@/scene/blackjack/pose";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
-import type { Move } from "@/scene/blackjack/timeline/choreography";
+import type { Move } from "@/scene/blackjack/timeline/moves";
 import { layoutSteps } from "@/scene/blackjack/timeline/testing";
 import { finalPose } from "@/scene/blackjack/timeline/tracks";
 
