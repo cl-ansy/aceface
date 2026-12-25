@@ -4,6 +4,7 @@ import type { ServerMessage } from "@aceface/engine/blackjack";
 import { parseScenario } from "@aceface/engine/blackjack/testing";
 
 import { buildReplay, createReplayTable } from "@/dev/replay";
+import type { ReplayTable } from "@/dev/replay";
 import splitUnlikeTensJson from "/docs/scenarios/split-unlike-tens.json?raw";
 
 const STEP_MS = 100;
@@ -80,6 +81,31 @@ describe("createReplayTable", () => {
 
     expect([heardAtReturn, heard]).toEqual([[], ["online"]]);
   });
+
+  it.each([
+    {
+      kind: "message",
+      subscribe: (table: ReplayTable, listener: () => void) =>
+        table.subscribe(listener),
+    },
+    {
+      kind: "status",
+      subscribe: (table: ReplayTable, listener: () => void) =>
+        table.subscribeStatus(listener),
+    },
+  ])(
+    "tells a $kind listener that subscribes after close nothing",
+    async ({ subscribe }) => {
+      const table = createReplayTable(splitReplay());
+      const listener = vi.fn();
+      table.close();
+
+      subscribe(table, listener);
+      await Promise.resolve();
+
+      expect(listener).not.toHaveBeenCalled();
+    },
+  );
 
   it("sends each step in order", async () => {
     const { table, messages } = await subscribed();

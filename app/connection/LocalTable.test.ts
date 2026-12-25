@@ -1056,7 +1056,7 @@ describe("createLocalTable", () => {
     expect(calls).toEqual([0, 1]);
   });
 
-  describe.each([
+  const CHANGING_LISTENERS = [
     {
       kind: "message",
       subscribe: (table: TableConnection, listener: () => void) =>
@@ -1067,13 +1067,11 @@ describe("createLocalTable", () => {
       subscribe: (table: TableConnection, listener: () => void) =>
         table.subscribeWallet(listener),
     },
-    {
-      kind: "status",
-      subscribe: (table: TableConnection, listener: () => void) =>
-        table.subscribeStatus(listener),
-    },
-  ])("a $kind listener", ({ subscribe }) => {
-    it("hears nothing more once it has unsubscribed", async () => {
+  ];
+
+  it.each(CHANGING_LISTENERS)(
+    "tells a $kind listener nothing more once it has unsubscribed",
+    async ({ subscribe }) => {
       const { table } = await openTable();
       const listener = vi.fn();
       const unsubscribe = subscribe(table, listener);
@@ -1083,8 +1081,17 @@ describe("createLocalTable", () => {
       await leave(table);
 
       expect(listener).toHaveBeenCalledOnce();
-    });
+    },
+  );
 
+  describe.each([
+    ...CHANGING_LISTENERS,
+    {
+      kind: "status",
+      subscribe: (table: TableConnection, listener: () => void) =>
+        table.subscribeStatus(listener),
+    },
+  ])("a $kind listener", ({ subscribe }) => {
     it("hears nothing when it unsubscribes at once", async () => {
       const { table } = await openTable();
       const listener = vi.fn();

@@ -37,7 +37,7 @@ describe("createFeed", () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
-  it("tells what's current before a change made in the same turn", async () => {
+  it("tells a change made before the first delivery only once", async () => {
     const { feed, change } = changingFeed("first");
     const heard: Array<string> = [];
     queueMicrotask(() => {
