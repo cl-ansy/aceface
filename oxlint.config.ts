@@ -16,14 +16,24 @@ const DREI_IMPORT = {
 
 const LAZY_IMPORT = {
   name: "react",
-  importNames: ["lazy"],
+  importNames: ["lazy", "default"],
   message:
-    "A lazy that rejects takes the table down: load it with orLoadFailed.",
+    "A lazy that rejects takes the table down: load it with orLoadFailed, and import React's other parts by name.",
+};
+
+const DEEP_DREI_IMPORT = {
+  regex: "^@react-three/drei/",
+  message: "Import from @react-three/drei, where Html and useGLTF are refused.",
 };
 
 // A later override's no-restricted-imports replaces an earlier one's, so every
-// override for app/ repeats these and RELATIVE_ENGINE_IMPORT.
-const APP_PATHS = [DREI_IMPORT, LAZY_IMPORT];
+// override for app/ takes its imports from here.
+function appImports(...patterns: ReadonlyArray<object>) {
+  return {
+    paths: [DREI_IMPORT, LAZY_IMPORT],
+    patterns: [...patterns, DEEP_DREI_IMPORT, RELATIVE_ENGINE_IMPORT],
+  };
+}
 
 const TABLE_VIEW_IMPORT = {
   regex: String.raw`(^|/)state/(blackjackAtoms|tableViews)(\.ts)?$`,
@@ -116,10 +126,7 @@ export default defineConfig({
     {
       files: ["app/**"],
       rules: {
-        "no-restricted-imports": [
-          "error",
-          { paths: APP_PATHS, patterns: [RELATIVE_ENGINE_IMPORT] },
-        ],
+        "no-restricted-imports": ["error", appImports()],
       },
     },
     {
@@ -127,13 +134,7 @@ export default defineConfig({
       // The scene's tests set the view, as the connection does.
       excludeFiles: ["**/*.test.{ts,tsx}"],
       rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            paths: APP_PATHS,
-            patterns: [TABLE_VIEW_IMPORT, RELATIVE_ENGINE_IMPORT],
-          },
-        ],
+        "no-restricted-imports": ["error", appImports(TABLE_VIEW_IMPORT)],
       },
     },
     {
@@ -163,16 +164,10 @@ export default defineConfig({
       rules: {
         "no-restricted-imports": [
           "error",
-          {
-            paths: APP_PATHS,
-            patterns: [
-              {
-                group: ["@/scene/**", "**/scene/**"],
-                message: "app/lib is shared by the app: no scene imports.",
-              },
-              RELATIVE_ENGINE_IMPORT,
-            ],
-          },
+          appImports({
+            group: ["@/scene/**", "**/scene/**"],
+            message: "app/lib is shared by the app: no scene imports.",
+          }),
         ],
       },
     },

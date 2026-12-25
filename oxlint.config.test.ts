@@ -128,6 +128,7 @@ const ENGINE_FIXTURE_PATHS = {
 } as const;
 
 const NO_DREI = "HTML in the 3D tree goes through <ui.In>";
+const NO_DEEP_DREI = "Import from @react-three/drei, where";
 const NO_RELATIVE_ENGINE = "Import the engine through @aceface/engine";
 
 const NO_LAZY = "A lazy that rejects takes the table down";
@@ -140,7 +141,17 @@ const importingName = (name: string, source: string) =>
 
 const DREI = "@react-three/drei";
 
+const DEEP_HTML = importingName("Html", `${DREI}/web/Html`);
+const DEFAULT_REACT = `import React from "react";
+export const Part = React.lazy(() => import("./Part"));`;
+
 const APP_REFUSED = [
+  ["the scene", DEEP_HTML, NO_DEEP_DREI],
+  ["app/lib", DEEP_HTML, NO_DEEP_DREI],
+  ["app/account", DEEP_HTML, NO_DEEP_DREI],
+  ["the scene", DEFAULT_REACT, NO_LAZY],
+  ["app/lib", DEFAULT_REACT, NO_LAZY],
+  ["app/account", DEFAULT_REACT, NO_LAZY],
   ["the scene", importingName("Html", DREI), NO_DREI],
   ["the scene", importingName("useGLTF", DREI), NO_DREI],
   ["a scene test", importingName("Html", DREI), NO_DREI],
