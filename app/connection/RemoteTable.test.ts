@@ -204,6 +204,26 @@ describe("connecting", () => {
     expect(late).toEqual([{ kind: "snapshot", view }]);
   });
 
+  it("gives a listener that subscribes while disconnected only the next snapshot", async () => {
+    const { connection } = await online();
+    latestSocket().closeWith(ABNORMAL_CLOSURE);
+    const late: Array<ServerMessage> = [];
+    connection.subscribe((message) => late.push(message));
+    await settle();
+    const heardWhileDisconnected = [...late];
+
+    await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
+    bringUp(latestSocket());
+
+    expect([heardWhileDisconnected, late]).toEqual([[], [SNAPSHOT]]);
+  });
+
+  it("acts on a deadline that runs out", async () => {
+    const { connection } = await connect();
+
+    expect(connection.hasTimeLimits).toBe(true);
+  });
+
   it("tells a listener that unsubscribed nothing", async () => {
     const { connection } = await connect();
     const listener = vi.fn();
@@ -697,6 +717,15 @@ describe("reconnecting", () => {
     await settle();
 
     expect(FakeSocket.opened).toHaveLength(1);
+  });
+
+  it("doesn't ping a socket that's still connecting when the browser comes online", async () => {
+    await connect();
+    const send = vi.spyOn(latestSocket(), "send");
+
+    win.dispatchEvent(new Event("online"));
+
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("makes one attempt at a time", async () => {
@@ -1313,5 +1342,62 @@ describe("close", () => {
     await settle();
 
     expect(FakeSocket.opened).toEqual([]);
+  });
+});
+
+/** Online, with something current to tell every kind of listener. */
+async function withEverythingIn(): Promise<TableConnection> {
+  const { connection } = await online();
+  latestSocket().receive({ kind: "wallet", wallet: EMPTY_WALLET });
+  latestSocket().receive({ kind: "names", names: [] });
+  return connection;
+}
+
+describe.each([
+  {
+    kind: "message",
+    subscribe: (connection: TableConnection, listener: () => void) =>
+      connection.subscribe(listener),
+  },
+  {
+    kind: "wallet",
+    subscribe: (connection: TableConnection, listener: () => void) =>
+      connection.subscribeWallet(listener),
+  },
+  {
+    kind: "names",
+    subscribe: (connection: TableConnection, listener: () => void) =>
+      connection.subscribeNames(listener),
+  },
+  {
+    kind: "status",
+    subscribe: (connection: TableConnection, listener: () => void) =>
+      connection.subscribeStatus(listener),
+  },
+])("a $kind listener", ({ subscribe }) => {
+  it("hears nothing more once it has unsubscribed", async () => {
+    const connection = await withEverythingIn();
+    const listener = vi.fn();
+    const unsubscribe = subscribe(connection, listener);
+    await settle();
+
+    unsubscribe();
+    latestSocket().receive({ kind: "rejected", reason: "seatTaken" });
+    latestSocket().receive({ kind: "wallet", wallet: EMPTY_WALLET });
+    latestSocket().receive({ kind: "names", names: [] });
+    latestSocket().closeWith(ABNORMAL_CLOSURE);
+
+    expect(listener).toHaveBeenCalledOnce();
+  });
+
+  it("hears nothing when it subscribes after close", async () => {
+    const connection = await withEverythingIn();
+    const listener = vi.fn();
+    connection.close();
+
+    subscribe(connection, listener);
+    await settle();
+
+    expect(listener).not.toHaveBeenCalled();
   });
 });

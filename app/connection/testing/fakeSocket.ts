@@ -16,7 +16,14 @@ export class FakeSocket extends EventTarget {
     FakeSocket.opened.push(this);
   }
 
+  /** As a page's does, it throws only while connecting: one that's closing drops the message. */
   send(message: string): void {
+    if (this.readyState === FakeSocket.CONNECTING) {
+      throw new DOMException(
+        "The socket is still connecting",
+        "InvalidStateError",
+      );
+    }
     this.sent.push(message);
   }
 
