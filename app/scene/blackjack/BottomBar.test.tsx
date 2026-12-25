@@ -321,7 +321,7 @@ describe("BottomBar's title on the table", () => {
     );
   });
 
-  it("is left out when the connection stops on your turn", () => {
+  it("says why when the connection stops on your turn", () => {
     const store = yourTurnStore({
       isRoundOpen: true,
       status: "openedElsewhere",
@@ -329,7 +329,7 @@ describe("BottomBar's title on the table", () => {
     store.set(stoppedStatusAtom, "openedElsewhere");
 
     expect(isTitleOnTable(bar(store), "You’re playing in another tab")).toBe(
-      false,
+      true,
     );
   });
 });

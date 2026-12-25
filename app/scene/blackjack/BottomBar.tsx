@@ -105,9 +105,7 @@ export function BottomBar() {
   const place = titlePlace(state);
   // On a phone the bar grows for these, with the title and every key inside.
   const isNotice = place === "notice";
-  const isStoppedOnYourTurn = stopped !== null && offered.includes("stand");
-  const isTitleOnTable =
-    (place === "plate" || (isNotice && !isPhone)) && !isStoppedOnYourTurn;
+  const isTitleOnTable = place === "plate" || (isNotice && !isPhone);
 
   const besideLeave = sideActions(state, {
     canSend,
