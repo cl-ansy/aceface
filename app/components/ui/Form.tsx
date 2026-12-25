@@ -4,6 +4,8 @@ import { Slot } from "@radix-ui/react-slot";
 import type { ControllerProps, FieldPath, FieldValues } from "react-hook-form";
 import { Controller, FormProvider, useFormContext } from "react-hook-form";
 
+import { Button } from "@/components/ui/Button";
+import type { ButtonProps } from "@/components/ui/Button";
 import { Label } from "@/components/ui/Label";
 import { cn } from "@/lib/utils";
 
@@ -156,6 +158,23 @@ const FormMessage = forwardRef<
 });
 FormMessage.displayName = "FormMessage";
 
+/** A sheet's form with one field and its key beside it, or under it on a phone. */
+function OneFieldForm({ className, ...props }: React.ComponentProps<"form">) {
+  return (
+    <form
+      className={cn("bar:grid-cols-2 mt-2 grid gap-x-2 gap-y-4", className)}
+      {...props}
+    />
+  );
+}
+
+function OneFieldFormKey({ className, ...props }: ButtonProps) {
+  return (
+    // Level with the field, under its label.
+    <Button type="submit" className={cn("bar:mt-6", className)} {...props} />
+  );
+}
+
 export {
   useFormField,
   Form,
@@ -165,4 +184,6 @@ export {
   FormDescription,
   FormMessage,
   FormField,
+  OneFieldForm,
+  OneFieldFormKey,
 };

@@ -5,7 +5,6 @@ import { useForm } from "react-hook-form";
 
 import { CENTS_PER_CREDIT } from "@aceface/engine/blackjack";
 
-import { Button } from "@/components/ui/Button";
 import {
   Form,
   FormControl,
@@ -14,6 +13,8 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
+  OneFieldForm,
+  OneFieldFormKey,
 } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
 import { formatAmount } from "@/lib/currency";
@@ -71,8 +72,7 @@ export default function RepaymentForm({
 
   return (
     <Form {...form}>
-      <form
-        className="bar:grid-cols-2 mt-2 grid gap-x-2 gap-y-4"
+      <OneFieldForm
         onSubmit={(event) => {
           if (pending !== null) {
             // The same again, whatever the wallet holds by now.
@@ -108,11 +108,10 @@ export default function RepaymentForm({
             </FormItem>
           )}
         />
-        {/* Level with the field, under its label. */}
-        <Button type="submit" className="bar:mt-6" disabled={!canSend}>
+        <OneFieldFormKey disabled={!canSend}>
           {status === "unanswered" ? "Try again" : "Pay back"}
-        </Button>
-      </form>
+        </OneFieldFormKey>
+      </OneFieldForm>
     </Form>
   );
 }

@@ -5,6 +5,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogError,
   DialogKeys,
   DialogTitle,
 } from "@/components/ui/Dialog";
@@ -61,11 +62,7 @@ export function BankruptcyDialog() {
       >
         <DialogTitle>Declare bankruptcy?</DialogTitle>
         <DialogDescription>{BANKRUPTCY_TEXT}</DialogDescription>
-        {outcome !== null && (
-          <p role="alert" className="text-error mt-2">
-            {outcome}
-          </p>
-        )}
+        {outcome !== null && <DialogError>{outcome}</DialogError>}
         <DialogKeys>
           <Button variant="side" onClick={close}>
             Not now

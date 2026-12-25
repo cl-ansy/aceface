@@ -89,6 +89,13 @@ function DialogKeys({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+/** Why what a sheet asked for didn't happen. */
+function DialogError({ className, ...props }: React.ComponentProps<"p">) {
+  return (
+    <p role="alert" className={cn("text-error mt-2", className)} {...props} />
+  );
+}
+
 export {
   Dialog,
   DialogTrigger,
@@ -96,4 +103,5 @@ export {
   DialogTitle,
   DialogDescription,
   DialogKeys,
+  DialogError,
 };

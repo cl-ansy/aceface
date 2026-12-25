@@ -8,6 +8,7 @@ import { useTurnstile } from "@/account/useTurnstile";
 import { Button } from "@/components/ui/Button";
 import {
   DialogDescription,
+  DialogError,
   DialogKeys,
   DialogTitle,
 } from "@/components/ui/Dialog";
@@ -43,13 +44,7 @@ function failureOf(answer: AccountAnswer): AccountFailure | null {
 }
 
 function Failure({ reason }: { reason: AccountFailure | null }) {
-  return (
-    reason !== null && (
-      <p role="alert" className="text-error mt-2">
-        {FAILURE_TEXT[reason]}
-      </p>
-    )
-  );
+  return reason !== null && <DialogError>{FAILURE_TEXT[reason]}</DialogError>;
 }
 
 function LinkButton({

@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { Button } from "@/components/ui/Button";
-import { DialogKeys } from "@/components/ui/Dialog";
+import { DialogError, DialogKeys } from "@/components/ui/Dialog";
 import {
   Form,
   FormControl,
@@ -15,6 +15,8 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
+  OneFieldForm,
+  OneFieldFormKey,
 } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
@@ -148,8 +150,7 @@ function NewTableForm() {
   }, [failure, setFocus]);
   return (
     <Form {...form}>
-      <form
-        className="bar:grid-cols-2 mt-2 grid gap-x-2 gap-y-4"
+      <OneFieldForm
         onSubmit={(event) =>
           void form.handleSubmit(({ name }) => makeTable(name))(event)
         }
@@ -182,11 +183,10 @@ function NewTableForm() {
             </FormItem>
           )}
         />
-        {/* Level with the field, under its label. */}
-        <Button type="submit" className="bar:mt-6" disabled={isMaking}>
+        <OneFieldFormKey disabled={isMaking}>
           {isMaking ? "Making…" : "Make table"}
-        </Button>
-      </form>
+        </OneFieldFormKey>
+      </OneFieldForm>
     </Form>
   );
 }
@@ -216,11 +216,7 @@ function NewTableScreen() {
           {isLeaving ? "Leaving…" : "Go to table"}
         </Button>
       </ShareTable>
-      {problem !== null && (
-        <p role="alert" className="text-error mt-2">
-          {problem}
-        </p>
-      )}
+      {problem !== null && <DialogError>{problem}</DialogError>}
     </>
   );
 }
@@ -338,15 +334,9 @@ function LobbyList() {
         </ul>
       )}
       {status !== "loading" && status !== "loaded" && (
-        <p role="alert" className="text-error mt-2">
-          {LOBBY_FAILURE_TEXT[status]}
-        </p>
+        <DialogError>{LOBBY_FAILURE_TEXT[status]}</DialogError>
       )}
-      {problem !== null && (
-        <p role="alert" className="text-error mt-2">
-          {problem}
-        </p>
-      )}
+      {problem !== null && <DialogError>{problem}</DialogError>}
       {/* Never off while it loads, which would drop its focus. */}
       <Button
         variant="side"
@@ -372,8 +362,7 @@ function JoinTable() {
   const { isSubmitting } = form.formState;
   return (
     <Form {...form}>
-      <form
-        className="bar:grid-cols-2 mt-2 grid gap-x-2 gap-y-4"
+      <OneFieldForm
         onSubmit={(event) =>
           void form.handleSubmit(async ({ code }) => {
             const failure = await joinTable(code);
@@ -409,15 +398,10 @@ function JoinTable() {
             </FormItem>
           )}
         />
-        {/* Level with the field, under its label. */}
-        <Button
-          type="submit"
-          className="bar:mt-6"
-          disabled={isSubmitting || !canSwitch}
-        >
+        <OneFieldFormKey disabled={isSubmitting || !canSwitch}>
           {isLeaving ? "Leaving…" : "Join"}
-        </Button>
-      </form>
+        </OneFieldFormKey>
+      </OneFieldForm>
     </Form>
   );
 }
