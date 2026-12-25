@@ -641,6 +641,66 @@ export const switchTableAtom = atom(
   },
 );
 
+function createOpeningTimer(store: Store): {
+  readonly follow: (opensAt: number) => void;
+  readonly stop: () => void;
+} {
+  let openingTimer: ReturnType<typeof setTimeout> | undefined;
+  const follow = (opensAt: number) => {
+    clearTimeout(openingTimer);
+    const waitMs = opensAt - Date.now();
+    store.set(roundOpenAtom, waitMs <= 0);
+    if (waitMs > 0) {
+      openingTimer = setTimeout(() => follow(opensAt), waitMs);
+    }
+  };
+  return { follow, stop: () => clearTimeout(openingTimer) };
+}
+
+function countSecondsLeft(store: Store): () => void {
+  let counted: Countdown | null = null;
+  let countingTimer: ReturnType<typeof setTimeout> | undefined;
+  let warnedAt: number | null = null;
+  const count = ({ timer, at, lengthMs, isYours }: Countdown) => {
+    const leftMs = Math.max(0, at - Date.now());
+    const seconds = Math.ceil(Math.min(leftMs, lengthMs) / MS_PER_SECOND);
+    store.set(secondsLeftAtom, seconds);
+    if (
+      isYours &&
+      warnedAt !== at &&
+      seconds > 0 &&
+      seconds <= TIME_WARNING_SECONDS
+    ) {
+      warnedAt = at;
+      store.set(timeWarningAtom, { timer, seconds });
+    }
+    if (seconds > 0) {
+      countingTimer = setTimeout(
+        () => count({ timer, at, lengthMs, isYours }),
+        leftMs - (seconds - 1) * MS_PER_SECOND,
+      );
+    }
+  };
+  const followCountdown = () => {
+    const countdown = store.get(countdownAtom);
+    if (isSameCountdown(counted, countdown)) {
+      return;
+    }
+    counted = countdown;
+    clearTimeout(countingTimer);
+    store.set(secondsLeftAtom, null);
+    store.set(timeWarningAtom, null);
+    if (countdown !== null) {
+      count(countdown);
+    }
+  };
+  const unsubscribe = store.sub(countdownAtom, followCountdown);
+  return () => {
+    unsubscribe();
+    clearTimeout(countingTimer);
+  };
+}
+
 export function bindTableConnection(
   store: Store,
   connection: TableConnection,
@@ -787,52 +847,8 @@ export function bindTableConnection(
       }
     }, ANSWER_TIMEOUT_MS);
   });
-  let openingTimer: ReturnType<typeof setTimeout> | undefined;
-  const followOpening = (opensAt: number) => {
-    clearTimeout(openingTimer);
-    const waitMs = opensAt - Date.now();
-    store.set(roundOpenAtom, waitMs <= 0);
-    if (waitMs > 0) {
-      openingTimer = setTimeout(() => followOpening(opensAt), waitMs);
-    }
-  };
-  let counted: Countdown | null = null;
-  let countingTimer: ReturnType<typeof setTimeout> | undefined;
-  let warnedAt: number | null = null;
-  const count = ({ timer, at, lengthMs, isYours }: Countdown) => {
-    const leftMs = Math.max(0, at - Date.now());
-    const seconds = Math.ceil(Math.min(leftMs, lengthMs) / MS_PER_SECOND);
-    store.set(secondsLeftAtom, seconds);
-    if (
-      isYours &&
-      warnedAt !== at &&
-      seconds > 0 &&
-      seconds <= TIME_WARNING_SECONDS
-    ) {
-      warnedAt = at;
-      store.set(timeWarningAtom, { timer, seconds });
-    }
-    if (seconds > 0) {
-      countingTimer = setTimeout(
-        () => count({ timer, at, lengthMs, isYours }),
-        leftMs - (seconds - 1) * MS_PER_SECOND,
-      );
-    }
-  };
-  const followCountdown = () => {
-    const countdown = store.get(countdownAtom);
-    if (isSameCountdown(counted, countdown)) {
-      return;
-    }
-    counted = countdown;
-    clearTimeout(countingTimer);
-    store.set(secondsLeftAtom, null);
-    store.set(timeWarningAtom, null);
-    if (countdown !== null) {
-      count(countdown);
-    }
-  };
-  const stopCounting = store.sub(countdownAtom, followCountdown);
+  const opening = createOpeningTimer(store);
+  const stopCounting = countSecondsLeft(store);
   // Once whatever changed is all in, since a message is taken in one step at
   // a time.
   const stopCheckingQuestion = store.sub(canDeclareBankruptcyAtom, () =>
@@ -877,7 +893,7 @@ export function bindTableConnection(
       showRejection(message.reason, sent);
       return;
     }
-    followOpening(message.view.round?.opensAt ?? 0);
+    opening.follow(message.view.round?.opensAt ?? 0);
     const displayed = store.get(displayedViewAtom);
     const shownCents = store.get(balanceCentsAtom);
     const viewBefore = store.get(tableViewAtom);
@@ -1014,9 +1030,8 @@ export function bindTableConnection(
     stopTimingSwitch();
     clearTimeout(switchTimer);
     clearTimeout(answerTimer);
-    clearTimeout(openingTimer);
+    opening.stop();
     stopCounting();
-    clearTimeout(countingTimer);
     store.set(secondsLeftAtom, null);
     store.set(timeWarningAtom, null);
     stopDisplaying();
