@@ -93,6 +93,10 @@ function splitAllowed(
   );
 }
 
+function coversBet(state: TableState, hand: PlayerHand): boolean {
+  return (state.seats[hand.seat]?.balanceCents ?? 0) >= hand.betCents;
+}
+
 export function playStep(context: Context): boolean {
   const { state } = context;
   const { round } = state;
@@ -124,7 +128,7 @@ export function playStep(context: Context): boolean {
     round.departedSeats.includes(hand.seat) ||
     (isSplitAce(hand) &&
       !state.rules.hitSplitAces &&
-      !splitAllowed(round, hand, state.rules))
+      !(splitAllowed(round, hand, state.rules) && coversBet(state, hand)))
   ) {
     finishHand(context, hand, "stood");
   } else {
@@ -216,8 +220,7 @@ export function doubleRejection(
   ) {
     return "notAllowed";
   }
-  const balanceCents = state.seats[seat]?.balanceCents ?? 0;
-  return balanceCents < hand.betCents ? "insufficientBalance" : null;
+  return coversBet(state, hand) ? null : "insufficientBalance";
 }
 
 /** The full bet again, then exactly one card. */
@@ -253,8 +256,7 @@ export function splitRejection(
   if (round === null || !splitAllowed(round, hand, state.rules)) {
     return "notAllowed";
   }
-  const balanceCents = state.seats[seat]?.balanceCents ?? 0;
-  return balanceCents < hand.betCents ? "insufficientBalance" : null;
+  return coversBet(state, hand) ? null : "insufficientBalance";
 }
 
 /**

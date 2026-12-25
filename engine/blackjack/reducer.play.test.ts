@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { walletChange } from "./host.ts";
 import { DEFAULT_TABLE_RULES } from "./rules.ts";
+import type { TableRules } from "./rules.ts";
 import type { TableState } from "./state.ts";
 import { reduce } from "./reducer.ts";
 import { openTime } from "./testing/scenarioRunner.ts";
@@ -25,6 +26,22 @@ function onFirstTurn(): TableState {
     { type: "bet", seat: 1, amountCents: BET_CENTS },
     BET_START,
   ).state;
+}
+
+// Seat 1 gets SA and DA against a dealer 9, no peek, splits them, and SA draws HA.
+function onSplitAces(
+  balanceCents: number,
+  rules: Partial<TableRules>,
+): TableState {
+  const dealt = applied(
+    seatedTable([1], {
+      rules,
+      shoeTop: ["SA", "C9", "DA", "C8", "HA", "S9"],
+      balanceCents,
+    }),
+    { type: "bet", seat: 1, amountCents: BET_CENTS },
+  ).state;
+  return applied(dealt, { type: "split", seat: 1 }).state;
 }
 
 describe("turn deadlines", () => {
@@ -263,6 +280,32 @@ describe("a split ace that can be split again", () => {
     const result = reduce(state, { type: "hit", seat: 1 }, openTime(state));
 
     expect(result).toEqual({ kind: "rejected", reason: "notAllowed" });
+  });
+});
+
+describe("a split ace that draws another ace", () => {
+  it("waits when the balance covers exactly one more bet", () => {
+    const { round } = onSplitAces(3000, { resplitAces: true });
+
+    expect(round?.hands[0]?.status).toBe("acting");
+  });
+
+  it("stands when the balance is a cent short of one more bet", () => {
+    const { lastRound } = onSplitAces(2999, { resplitAces: true });
+
+    expect(lastRound?.hands[0]).toMatchObject({
+      cards: ["SA", "HA"],
+      result: "lose",
+    });
+  });
+
+  it("waits a cent short when the table lets split aces hit", () => {
+    const { round } = onSplitAces(2999, {
+      resplitAces: true,
+      hitSplitAces: true,
+    });
+
+    expect(round?.hands[0]?.status).toBe("acting");
   });
 });
 
