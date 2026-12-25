@@ -17,9 +17,9 @@ import {
 } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
 import { formatAmount } from "@/lib/currency";
+import { SESSION_ENDED_TEXT } from "@/lib/failureText";
 import { repaymentCents, repaymentSchema } from "@/scene/blackjack/repayment";
 import type { RepaymentFields } from "@/scene/blackjack/repayment";
-import { SESSION_ENDED_TEXT } from "@/session/request";
 import {
   canSendAtom,
   payDebtAtom,

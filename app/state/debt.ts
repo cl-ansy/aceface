@@ -6,7 +6,7 @@ import {
   isBroke,
 } from "@aceface/engine/blackjack";
 
-import { SessionEndedError } from "@/connection/TableConnection";
+import { SessionEndedError } from "@/session/walletRequests";
 import {
   ANSWER_TIMEOUT_MS,
   askedMarkerAtom,

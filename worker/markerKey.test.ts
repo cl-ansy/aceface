@@ -10,6 +10,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { fakeConnection } from "@/connection/testing/fakeConnection";
 import { requestMarker, RETRY_WAITS_MS } from "@/session/walletRequests";
+import { takeMarkerAtom } from "@/state/debt";
 import { ANSWER_TIMEOUT_MS } from "@/state/sending";
 import {
   connectionAtom,
@@ -18,7 +19,6 @@ import {
   tableViewAtom,
 } from "@/state/tableViews";
 import { walletAtom } from "@/state/wallet";
-import { takeMarkerAtom } from "@/state/walletRequests";
 
 import { IDEMPOTENCY_KEY_HEADER } from "../apiContract.ts";
 import { openWallet, readWallet } from "./money.ts";

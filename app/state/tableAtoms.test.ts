@@ -315,6 +315,12 @@ describe("joining with a code", () => {
     expect(await store.set(joinTableAtom, CODE)).toBe("noAnswer");
   });
 
+  it("says when the session has ended", async () => {
+    fetchStub.mockResolvedValue(new Response(null, { status: 401 }));
+
+    expect(await store.set(joinTableAtom, CODE)).toBe("sessionEnded");
+  });
+
   it("says when you're already there", async () => {
     store.set(currentTableAtom, CODE);
 

@@ -1,12 +1,17 @@
 import { z } from "zod";
 
-import { CAPTCHA_HEADER, request } from "@/session/request";
+import {
+  CAPTCHA_HEADER,
+  request,
+  withPlainApostrophes,
+} from "@/session/request";
 
 import { AUTH_BASE_PATH, AUTH_PATHS } from "../../apiContract.ts";
 import type {
   AccountBodies,
   AccountErrorCode,
   LinkPurpose,
+  OwnAccountErrorCode,
 } from "../../apiContract.ts";
 
 const TOO_MANY_REQUESTS = 429;
@@ -14,11 +19,9 @@ const TOO_MANY_REQUESTS = 429;
 /**
  * Why an account request didn't go through. `wrongSignIn` is an email with no
  * account too: the server doesn't tell them apart, since that would tell a
- * stranger which emails have accounts. `guestFound` is a guest made in another
- * tab, whose credits signing in would lose. `seated` is a seat that has to be
- * left first.
+ * stranger which emails have accounts.
  */
-export type AccountFailure =
+export type AccountRequestFailure =
   | "wrongSignIn"
   | "wrongPassword"
   | "tooManyGuesses"
@@ -34,36 +37,40 @@ export type AccountFailure =
   | "nameTooLong"
   | "nameNotAllowed"
   | "nameTaken"
-  | "guestFound"
-  | "seated"
   | "sessionEnded"
   | "checkFailed"
   | "noAnswer"
   | "failed";
 
-export type AccountAnswer = "done" | AccountFailure;
+export type AccountRequestAnswer = "done" | AccountRequestFailure;
 
-const FAILURES: ReadonlyMap<string, AccountFailure> = new Map<
-  AccountErrorCode,
-  AccountFailure
->([
-  ["INVALID_EMAIL_OR_PASSWORD", "wrongSignIn"],
-  ["UNAUTHORIZED", "sessionEnded"],
-  ["INVALID_PASSWORD", "wrongPassword"],
-  ["TOO_MANY_GUESSES", "tooManyGuesses"],
-  ["TOO_MANY_EMAILS", "tooManyEmails"],
-  ["EMAIL_NOT_SENT", "emailNotSent"],
-  ["EMAIL_IN_USE", "emailInUse"],
-  ["ALREADY_SAVED", "alreadySaved"],
-  ["NAME_ALREADY_PICKED", "nameAlreadyPicked"],
-  ["INVALID_EMAIL", "invalidEmail"],
-  ["INVALID_TOKEN", "badLink"],
-  ["USERNAME_TOO_SHORT", "nameTooShort"],
-  ["USERNAME_TOO_LONG", "nameTooLong"],
-  ["INVALID_USERNAME", "nameNotAllowed"],
-  ["USERNAME_IS_ALREADY_TAKEN", "nameTaken"],
-  ["VERIFICATION_FAILED", "checkFailed"],
-]);
+const FAILURES = {
+  INVALID_EMAIL_OR_PASSWORD: "wrongSignIn",
+  UNAUTHORIZED: "sessionEnded",
+  INVALID_PASSWORD: "wrongPassword",
+  TOO_MANY_GUESSES: "tooManyGuesses",
+  TOO_MANY_EMAILS: "tooManyEmails",
+  EMAIL_NOT_SENT: "emailNotSent",
+  EMAIL_IN_USE: "emailInUse",
+  ALREADY_SAVED: "alreadySaved",
+  NAME_ALREADY_PICKED: "nameAlreadyPicked",
+  INVALID_EMAIL: "invalidEmail",
+  INVALID_TOKEN: "badLink",
+  INVALID_BODY: "failed",
+  BODY_TOO_LARGE: "failed",
+  NOT_SAVED: "failed",
+  USERNAME_TOO_SHORT: "nameTooShort",
+  USERNAME_TOO_LONG: "nameTooLong",
+  INVALID_USERNAME: "nameNotAllowed",
+  USERNAME_IS_ALREADY_TAKEN: "nameTaken",
+  VERIFICATION_FAILED: "checkFailed",
+} as const satisfies Record<OwnAccountErrorCode, AccountRequestFailure> &
+  Partial<Record<AccountErrorCode, AccountRequestFailure>>;
+
+/** A map, since the server can send any string and an object also finds the names it inherits. */
+const FAILURE_BY_CODE: ReadonlyMap<string, AccountRequestFailure> = new Map(
+  Object.entries(FAILURES),
+);
 
 const LINK_ROUTES = {
   save: "requestSave",
@@ -75,7 +82,7 @@ export function requestLink(
   purpose: LinkPurpose,
   email: string,
   token: string,
-): Promise<AccountAnswer> {
+): Promise<AccountRequestAnswer> {
   return post(LINK_ROUTES[purpose], { email }, token);
 }
 
@@ -83,7 +90,7 @@ export function requestLink(
 export function setPassword(
   linkToken: string,
   newPassword: string,
-): Promise<AccountAnswer> {
+): Promise<AccountRequestAnswer> {
   return post("setPassword", { token: linkToken, newPassword });
 }
 
@@ -92,24 +99,23 @@ export function signIn(
   email: string,
   password: string,
   token: string,
-): Promise<AccountAnswer> {
+): Promise<AccountRequestAnswer> {
   return post("signIn", { email, password }, token);
 }
 
 export function changePassword(
   currentPassword: string,
   newPassword: string,
-): Promise<AccountAnswer> {
+): Promise<AccountRequestAnswer> {
   return post("changePassword", { currentPassword, newPassword });
 }
 
 /** Picks a saved player's name for good, which others at a table see. */
-export function pickName(name: string): Promise<AccountAnswer> {
-  // A phone types curly apostrophes, which the server refuses.
-  return post("updateUser", { username: name.replaceAll(/[‘’]/g, "'") });
+export function pickName(name: string): Promise<AccountRequestAnswer> {
+  return post("updateUser", { username: withPlainApostrophes(name) });
 }
 
-export function signOut(): Promise<AccountAnswer> {
+export function signOut(): Promise<AccountRequestAnswer> {
   return post("signOut", {});
 }
 
@@ -117,7 +123,7 @@ async function post<Route extends keyof AccountBodies>(
   route: Route,
   body: AccountBodies[Route],
   token?: string,
-): Promise<AccountAnswer> {
+): Promise<AccountRequestAnswer> {
   const headers = new Headers({ "content-type": "application/json" });
   if (token !== undefined) {
     headers.set(CAPTCHA_HEADER, token);
@@ -135,7 +141,7 @@ async function post<Route extends keyof AccountBodies>(
 
 const failureSchema = z.object({ code: z.string() });
 
-async function failureIn(response: Response): Promise<AccountFailure> {
+async function failureIn(response: Response): Promise<AccountRequestFailure> {
   let code = "";
   try {
     code = failureSchema.parse(await response.json()).code;
@@ -143,7 +149,7 @@ async function failureIn(response: Response): Promise<AccountFailure> {
     // Better Auth's own limit has no code, and a server that broke has no JSON.
   }
   return (
-    FAILURES.get(code) ??
+    FAILURE_BY_CODE.get(code) ??
     (response.status === TOO_MANY_REQUESTS ? "tooManyTries" : "failed")
   );
 }

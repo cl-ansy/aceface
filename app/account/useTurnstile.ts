@@ -32,3 +32,5 @@ export function useTurnstile() {
 
   return { hostRef, withToken };
 }
+
+export type WithToken = ReturnType<typeof useTurnstile>["withToken"];

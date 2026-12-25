@@ -5,9 +5,6 @@ import type { RouteError } from "../../apiContract.ts";
 export const CAPTCHA_HEADER = "x-captcha-response";
 const REQUEST_TIMEOUT_MS = 10_000;
 
-/** Says nothing of the money, since an earlier try may have moved it. */
-export const SESSION_ENDED_TEXT = "Your session has ended. Refresh the page.";
-
 /** The response, or null when there was none. */
 export async function request(
   path: string,
@@ -23,14 +20,6 @@ export async function request(
   }
 }
 
-/** The response's status, or null when there was none. */
-export async function requestStatus(
-  path: string,
-  init: RequestInit,
-): Promise<number | null> {
-  return (await request(path, init))?.status ?? null;
-}
-
 /** Why one of our own routes refused, or null when it doesn't say. */
 export async function refusalIn(
   response: Response,
@@ -42,6 +31,7 @@ export async function refusalIn(
   }
 }
 
-export function isOk(status: number | null): boolean {
-  return status !== null && status >= 200 && status < 300;
+/** A phone types curly apostrophes, which the server refuses in a name. */
+export function withPlainApostrophes(name: string): string {
+  return name.replaceAll(/[‘’]/g, "'");
 }

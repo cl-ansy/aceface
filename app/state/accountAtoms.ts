@@ -12,8 +12,13 @@ import {
 import type { Account } from "@/session/account";
 import { takeAccountLink } from "@/session/accountLink";
 import type { AccountLink, LinkWindow } from "@/session/accountLink";
-import { setPassword, signIn, signOut } from "@/session/accountRequests";
-import type { AccountAnswer } from "@/session/accountRequests";
+import {
+  pickName,
+  setPassword,
+  signIn,
+  signOut,
+} from "@/session/accountRequests";
+import type { AccountRequestFailure } from "@/session/accountRequests";
 import {
   connectionStatusAtom,
   displayedViewAtom,
@@ -25,6 +30,17 @@ import {
 } from "@/state/blackjackAtoms";
 
 import type { LinkPurpose } from "../../apiContract.ts";
+
+/**
+ * Why something you asked of your account didn't happen. `guestFound` is a
+ * guest made in another tab, whose credits signing in would lose. `seated` is
+ * a seat that has to be left first. `badSaveLink` is a `badLink` that was to
+ * save a guest.
+ */
+export type AccountFailure =
+  AccountRequestFailure | "guestFound" | "seated" | "badSaveLink";
+
+export type AccountAnswer = "done" | AccountFailure;
 
 /** Who you are, null until the server says, while signed out, and always at a table with no accounts. */
 export const accountAtom = atom<Account | null>(null);
@@ -77,10 +93,11 @@ export function restartAsNewAccount(): Promise<never> {
 /** Lets a signed-out player go on as a new guest. */
 export const playAsGuestAtom = atom(null, (_get, set) => {
   forgetEmailAccount();
+  set(sentLinkAtom, null);
   set(reconnectAtom);
 });
 
-/** Asks the server who you are, after another tab changed it. */
+/** Asks the server who you are, after this page or another tab may have changed it. */
 export const checkAccountAtom = atom(null, async (get, set) => {
   const found = await readAccount();
   if (found === "unreachable") {
@@ -93,8 +110,11 @@ export const checkAccountAtom = atom(null, async (get, set) => {
     account !== null &&
     get(stoppedStatusAtom) !== null
   ) {
-    // A tab that's still connecting finds the account by itself.
-    location.reload();
+    // A tab that's still connecting needs none: its sign-in hears the same change and asks again.
+    // A reload would lose an open link, and using the link asks who you are first.
+    if (get(accountLinkAtom) === null) {
+      location.reload();
+    }
     return;
   }
   set(followAccountAtom, account);
@@ -104,7 +124,8 @@ export const checkAccountAtom = atom(null, async (get, set) => {
  * Makes sure the cookie is still for the player this page shows, or the one a
  * link is for, since signing in or out replaces it, and a guest's is the only
  * key to their wallet. This page may not have heard of a change in another tab.
- * Answers `seated` when the player has to leave their seat first.
+ * Answers `seated` when the player has to leave their seat first, which the
+ * player whose id it's given never does.
  */
 const confirmAccountAtom = atom(
   null,
@@ -164,9 +185,22 @@ export const setPasswordAtom = atom(
     newPassword: string,
   ): Promise<AccountAnswer> => {
     const confirmed = await set(confirmAccountAtom, link.playerId);
-    return confirmed === "same"
-      ? setPassword(link.token, newPassword)
-      : confirmed;
+    if (confirmed !== "same") {
+      return confirmed;
+    }
+    const answer = await setPassword(link.token, newPassword);
+    return answer === "badLink" && link.purpose === "save"
+      ? "badSaveLink"
+      : answer;
+  },
+);
+
+/** Picks the name of the account this page shows, and never of another tab's, since a pick is for good. */
+export const pickNameAtom = atom(
+  null,
+  async (get, set, name: string): Promise<AccountAnswer> => {
+    const confirmed = await set(confirmAccountAtom, get(accountAtom)?.id);
+    return confirmed === "same" ? pickName(name) : confirmed;
   },
 );
 
@@ -197,6 +231,11 @@ export function bindAccountLinks(store: Store, win: HashWindow): () => void {
       rememberEmailAccount();
       store.set(accountLinkAtom, link);
       store.set(accountDialogAtom, true);
+      // Ends a wait for Turnstile, whose box would cover the dialog. A page that
+      // shows an account could reload on hearing it, and lose the link.
+      if (store.get(accountAtom) === null) {
+        announceAccountChange();
+      }
     }
   }
   takeLink();
