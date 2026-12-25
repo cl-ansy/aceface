@@ -78,6 +78,8 @@ export const FAILURE_TEXT: Readonly<Record<AccountFailure, string>> = {
     "This account is already saved. Sign in with its email and password.",
   invalidEmail: "We can’t use that email. Check it and try again.",
   badLink: "This link is used or too old. Sign in, or ask for a new one.",
+  badSaveLink:
+    "This link is used or too old. Sign in if you’ve set a password, or ask for a new link in the browser you play in.",
   nameTooShort: `Use at least ${MIN_USERNAME_LENGTH} characters.`,
   nameTooLong: `Use at most ${MAX_USERNAME_LENGTH} characters.`,
   nameNotAllowed:

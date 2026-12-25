@@ -16,7 +16,7 @@ const TOO_MANY_REQUESTS = 429;
  * account too: the server doesn't tell them apart, since that would tell a
  * stranger which emails have accounts. `guestFound` is a guest made in another
  * tab, whose credits signing in would lose. `seated` is a seat that has to be
- * left first.
+ * left first. `badSaveLink` is a `badLink` that was to save a guest.
  */
 export type AccountFailure =
   | "wrongSignIn"
@@ -30,6 +30,7 @@ export type AccountFailure =
   | "nameAlreadyPicked"
   | "invalidEmail"
   | "badLink"
+  | "badSaveLink"
   | "nameTooShort"
   | "nameTooLong"
   | "nameNotAllowed"
