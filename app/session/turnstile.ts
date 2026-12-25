@@ -16,7 +16,7 @@ const BOX_HEADING_ID = "turnstile-heading";
 const BOX_HEADING = "Quick check";
 const BOX_TEXT = "Tick the box to show you're not a robot.";
 const BOX_CLASS =
-  "bg-surface fixed inset-x-0 top-1/2 z-50 flex -translate-y-1/2 flex-col items-center gap-2 px-2 py-4 text-center outline-none";
+  "bg-surface fixed inset-x-0 top-1/2 z-60 flex -translate-y-1/2 flex-col items-center gap-2 px-2 py-4 text-center outline-none";
 
 type RenderOptions = {
   readonly sitekey: string;
@@ -50,7 +50,7 @@ export function turnstileSiteKey(hostname: string): string {
 }
 
 type TokenOptions = {
-  /** Where the box goes. A modal dialog's has to be inside it, or it can't be clicked. */
+  /** Where the box goes. A modal dialog's has to be inside it, since the dialog keeps the keyboard's focus. */
   readonly host?: Pick<HTMLElement, "append">;
   /** Takes the box away, for a visitor who closed what it was for. */
   readonly signal?: AbortSignal;
@@ -65,7 +65,7 @@ export async function requestTurnstileToken(
   siteKey: string,
   { host = document.body, signal }: TokenOptions = {},
 ): Promise<string> {
-  const turnstile = await loadTurnstile();
+  const turnstile = await loadUnlessAborted(signal);
   signal?.throwIfAborted();
   const { box, container } = createBox();
   host.append(box);
@@ -116,11 +116,35 @@ export async function requestTurnstileToken(
   }
 }
 
+/** An abort ends only this wait, since others can be waiting for the same script. */
+async function loadUnlessAborted(signal?: AbortSignal): Promise<Turnstile> {
+  signal?.throwIfAborted();
+  const { promise: aborted, reject } = Promise.withResolvers<never>();
+  const stop = () => {
+    reject(new Error("Turnstile isn't needed any more"));
+  };
+  signal?.addEventListener("abort", stop);
+  try {
+    return await Promise.race([loadTurnstile(), aborted]);
+  } finally {
+    signal?.removeEventListener("abort", stop);
+  }
+}
+
+let pendingLoad: Promise<Turnstile> | null = null;
+
 /** Adds the script the first time, and again after it failed to load. */
 async function loadTurnstile(): Promise<Turnstile> {
   if (window.turnstile !== undefined) {
     return window.turnstile;
   }
+  pendingLoad ??= addScript().finally(() => {
+    pendingLoad = null;
+  });
+  return pendingLoad;
+}
+
+async function addScript(): Promise<Turnstile> {
   const script = document.createElement("script");
   script.src = SCRIPT_URL;
   const { promise, resolve, reject } = Promise.withResolvers<void>();
@@ -161,6 +185,8 @@ function createBox() {
   box.className = BOX_CLASS;
   // Not display: none, which a widget can't be sized in.
   box.style.visibility = "hidden";
+  // An open modal dialog turns them off on `body`, which the box inherits.
+  box.style.pointerEvents = "auto";
   box.tabIndex = -1;
   box.setAttribute("role", "dialog");
   box.setAttribute("aria-labelledby", BOX_HEADING_ID);

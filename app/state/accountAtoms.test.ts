@@ -10,6 +10,7 @@ import { blockLocalStorage, stubLocalStorage } from "@/lib/testing/fakeStorage";
 import { announceAccountChange, hasEmailAccount } from "@/session/account";
 import type { Account } from "@/session/account";
 import type { AccountLink } from "@/session/accountLink";
+import { createGuestSession } from "@/session/guestSession";
 import {
   accountAtom,
   accountDialogAtom,
@@ -266,6 +267,23 @@ describe("replacing the browser's account", () => {
     });
   });
 
+  describe("from a signed-out page with a link open, after another tab became a guest", () => {
+    beforeEach(async () => {
+      store.set(stoppedStatusAtom, "signedOut");
+      store.set(accountLinkAtom, linkFor("someone-else"));
+      cookieIsFor(GUEST);
+      await store.set(checkAccountAtom);
+    });
+
+    it("keeps the link", () => {
+      expect(reload).not.toHaveBeenCalled();
+    });
+
+    it("stops before setting the password", async () => {
+      expect(await setPassword()).toBe("guestFound");
+    });
+  });
+
   it("stops a link that would lose another tab's guest", async () => {
     cookieIsFor(GUEST);
 
@@ -412,6 +430,9 @@ function openPage(hash: string) {
 }
 
 describe("a link from an email", () => {
+  /** Lets a message on the channel arrive. */
+  const CHANNEL_WAIT_MS = 50;
+
   it("opens the account's dialog", () => {
     openPage("#save=abc&email=ada%40example.com&player=p1");
 
@@ -432,6 +453,53 @@ describe("a link from an email", () => {
     win.dispatchEvent(new Event("hashchange"));
 
     expect(store.get(accountLinkAtom)?.purpose).toBe("reset");
+  });
+
+  it("ends a wait for Turnstile without making a guest", async () => {
+    const fetchStub = vi.fn<typeof fetch>(
+      async () => new Response(null, { status: 401 }),
+    );
+    vi.stubGlobal("fetch", fetchStub);
+    const requestToken = vi.fn(
+      (signal: AbortSignal) =>
+        new Promise<string>((_resolve, reject) => {
+          signal.addEventListener("abort", () => {
+            reject(new Error("Turnstile isn't needed any more"));
+          });
+        }),
+    );
+    const win = openPage("");
+    const result = createGuestSession(requestToken, vi.fn()).signIn();
+    await vi.waitFor(() => {
+      expect(requestToken).toHaveBeenCalledOnce();
+    });
+    win.location.hash = "#save=abc";
+
+    win.dispatchEvent(new Event("hashchange"));
+
+    expect({
+      result: await result,
+      tokenRequests: requestToken.mock.calls.length,
+      paths: fetchStub.mock.calls.map(([path]) => path),
+    }).toEqual({
+      result: "signedOut",
+      tokenRequests: 1,
+      paths: ["/api/me", "/api/me"],
+    });
+  });
+
+  it("isn't lost to a reload on a page whose session has ended", async () => {
+    store.set(accountAtom, GUEST);
+    serverSays(null);
+    const unbind = bindAccountChanges(store);
+
+    openPage("#save=abc");
+    await new Promise((resolve) => {
+      setTimeout(resolve, CHANNEL_WAIT_MS);
+    });
+
+    expect(reload).not.toHaveBeenCalled();
+    unbind();
   });
 
   it("leaves the dialog closed when there's none", () => {

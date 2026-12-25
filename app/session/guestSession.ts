@@ -1,6 +1,7 @@
 import {
   announceAccountChange,
   hasEmailAccount,
+  onAccountChange,
   readAccount,
 } from "@/session/account";
 import type { Account } from "@/session/account";
@@ -31,9 +32,16 @@ export type GuestSession = {
 
 type Found = "signedIn" | "signedOut" | "unreachable";
 
-/** `onAccount` hears who the player is each time that's asked, null once they're signed out. */
+/** `accountChanged` is a try another one has to follow. */
+type TryResult = SignInResult | "accountChanged";
+
+/**
+ * `requestToken` rejects once its signal aborts, which a change of account in
+ * another tab does. `onAccount` hears who the player is each time that's asked,
+ * null once they're signed out.
+ */
 export function createGuestSession(
-  requestToken: () => Promise<string>,
+  requestToken: (signal: AbortSignal) => Promise<string>,
   onAccount: (account: Account | null) => void,
 ): GuestSession {
   /**
@@ -71,11 +79,16 @@ export function createGuestSession(
     return account;
   }
 
-  async function signInAsGuest(): Promise<SignInResult> {
+  async function signInAsGuest(
+    accountChanged: AbortSignal,
+  ): Promise<TryResult> {
     let token: string;
     try {
-      token = await requestToken();
+      token = await requestToken(accountChanged);
     } catch (error) {
+      if (accountChanged.aborted) {
+        return "accountChanged";
+      }
       // oxlint-disable-next-line no-console -- Turnstile's error code is all there is to go on
       console.error(error);
       return "refused";
@@ -89,7 +102,15 @@ export function createGuestSession(
         { signal },
         async () => {
           const account = await findAccount();
-          return account === "signedOut" ? createGuest(token) : account;
+          if (account !== "signedOut") {
+            return account;
+          }
+          // A link opened since the first look sets it.
+          if (hasEmailAccount()) {
+            onAccount(null);
+            return "signedOut";
+          }
+          return createGuest(token);
         },
       );
     } catch (error) {
@@ -103,8 +124,13 @@ export function createGuestSession(
     }
   }
 
-  return {
-    async signIn() {
+  async function trySignIn(): Promise<TryResult> {
+    const change = new AbortController();
+    // Before the first look, or a guest made right after it would be missed.
+    const stopListening = onAccountChange(() => {
+      change.abort();
+    });
+    try {
       const account = await findAccount();
       if (account !== "signedOut") {
         return account;
@@ -113,7 +139,19 @@ export function createGuestSession(
         onAccount(null);
         return "signedOut";
       }
-      return signInAsGuest();
+      return await signInAsGuest(change.signal);
+    } finally {
+      stopListening();
+    }
+  }
+
+  return {
+    async signIn() {
+      let result = await trySignIn();
+      while (result === "accountChanged") {
+        result = await trySignIn();
+      }
+      return result;
     },
   };
 }
