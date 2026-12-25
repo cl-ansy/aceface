@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { MarkerOffer } from "@/scene/blackjack/MarkerOffer";
-import type { SideAction } from "@/scene/blackjack/SeatStrip";
+import type { SideAction } from "@/scene/blackjack/sideActions";
 import type { BankruptcyOffer } from "@/state/blackjackAtoms";
 
 const BANKRUPTCY: SideAction = {

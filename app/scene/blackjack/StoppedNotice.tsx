@@ -5,7 +5,7 @@ import type { StoppedStatus } from "@/connection/TableConnection";
 import { MAIN_TABLE, tablePath } from "@/connection/tablePath";
 import { focusBar } from "@/scene/blackjack/barFocus";
 import { NoticeRow } from "@/scene/blackjack/NoticeRow";
-import type { SideAction } from "@/scene/blackjack/SeatStrip";
+import type { SideAction } from "@/scene/blackjack/sideActions";
 import { accountDialogAtom } from "@/state/accountAtoms";
 import { connectionStatusAtom, reconnectAtom } from "@/state/blackjackAtoms";
 

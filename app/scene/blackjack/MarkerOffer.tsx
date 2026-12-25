@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { formatCredits } from "@/lib/currency";
 import { NoticeRow } from "@/scene/blackjack/NoticeRow";
 import { TABLE_KEYS } from "@/scene/blackjack/shortcuts";
-import type { SideAction } from "@/scene/blackjack/SeatStrip";
+import type { SideAction } from "@/scene/blackjack/sideActions";
 import type { BankruptcyOffer } from "@/state/blackjackAtoms";
 
 /** In place of the bet while you're broke: a marker to take, and how to get to bankruptcy. */

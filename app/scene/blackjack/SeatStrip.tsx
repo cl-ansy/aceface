@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { focusBar } from "@/scene/blackjack/barFocus";
 import { rejectionText } from "@/scene/blackjack/rejectionText";
 import { TABLE_KEYS } from "@/scene/blackjack/shortcuts";
+import type { SideAction } from "@/scene/blackjack/sideActions";
 import {
   canSendAtom,
   rejectionAtom,
@@ -16,15 +17,6 @@ const SIDE_KEY = "bar:min-w-side-key wide:h-15";
 
 /** Keeps a long label clear of the key's letter. */
 const LETTERED = "pointer-fine:bar:pr-7 pointer-fine:bar:pl-2";
-
-export type SideAction = {
-  readonly label: string;
-  readonly letter?: string;
-  readonly disabled: boolean;
-  /** Basic strategy's pick, while hints are on. */
-  readonly isBest?: boolean;
-  readonly onClick: () => void;
-};
 
 /**
  * What the round is waiting for and the side actions: in the bar, left and
