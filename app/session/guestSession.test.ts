@@ -211,7 +211,7 @@ describe("a visitor with no session", () => {
     );
   });
 
-  it.each([429, 500])("can try again after a %i", async (status) => {
+  it.each([409, 429, 500])("can try again after a %i", async (status) => {
     answerWith(SIGN_IN, status);
 
     expect(await createGuestSession(requestToken, onAccount).signIn()).toBe(

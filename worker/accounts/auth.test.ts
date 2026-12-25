@@ -5,7 +5,9 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { createAuth } from "./auth.ts";
 import {
   cookiesFrom,
+  createGuest,
   ORIGIN,
+  saveGuest,
   signInAsGuest,
   stubTurnstile,
 } from "../testing/guest.ts";
@@ -109,6 +111,39 @@ describe("guest sign-in", () => {
     });
 
     expect(response.status).toBe(403);
+  });
+});
+
+async function savedPlayer() {
+  const guest = await createGuest();
+  await saveGuest(guest, "live@example.com");
+  // Without the cached session, which still says they're a guest.
+  const cookie = guest.cookie
+    .split("; ")
+    .filter((part) => part.includes("session_token="))
+    .join("; ");
+  return { ...guest, cookie };
+}
+
+describe("a guest sign-in over a live session", () => {
+  test.each([
+    ["a guest's", createGuest],
+    ["a saved player's", savedPlayer],
+  ])("is refused when it's %s", async (_name, createPlayer) => {
+    stubTurnstile(true);
+    const { cookie } = await createPlayer();
+    const usersBefore = await userCount();
+
+    const response = await signInAsGuest({
+      "x-captcha-response": "token",
+      cookie,
+    });
+
+    expect({
+      status: response.status,
+      cookies: response.headers.getSetCookie(),
+      users: await userCount(),
+    }).toEqual({ status: 409, cookies: [], users: usersBefore });
   });
 });
 

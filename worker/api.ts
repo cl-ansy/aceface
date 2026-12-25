@@ -1,4 +1,4 @@
-import { API_PATHS } from "../apiContract.ts";
+import { API_PATHS, AUTH_BASE_PATH, AUTH_PATHS } from "../apiContract.ts";
 import type { OwnAccountErrorCode } from "../apiContract.ts";
 import { AUTH_ROUTES, createAuth, SIGN_IN_ROUTES } from "./accounts/auth.ts";
 import { readBody } from "./body.ts";
@@ -6,6 +6,7 @@ import { postCanvasFailure } from "./canvasFailure.ts";
 import { errorResponse } from "./errorResponse.ts";
 import { PLAYER_ROUTES } from "./player.ts";
 import {
+  CONFLICT,
   FORBIDDEN,
   INTERNAL_SERVER_ERROR,
   NOT_FOUND,
@@ -16,6 +17,7 @@ import {
 
 /** Over the longest email and password, with every character escaped. */
 const MAX_AUTH_BODY_BYTES = 4096;
+const GUEST_SIGN_IN_ROUTE = `POST ${AUTH_BASE_PATH}${AUTH_PATHS.guestSignIn}`;
 const CANVAS_FAILURES_ROUTE = `POST ${API_PATHS.canvasFailures}`;
 
 export async function handleApi(request: Request, env: Env): Promise<Response> {
@@ -50,10 +52,15 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
     const auth = createAuth(env, origin);
     const { url, method } = request;
     const headers = new Headers(request.headers);
-    // The anonymous plugin looks up the request's session after a sign-in, and
-    // for one that has ended it clears the new session's cookies.
-    if (SIGN_IN_ROUTES.has(routeName) && !(await hasSession(auth, headers))) {
-      headers.delete("cookie");
+    if (SIGN_IN_ROUTES.has(routeName)) {
+      if (!(await hasSession(auth, headers))) {
+        // The anonymous plugin looks up the request's session after a sign-in,
+        // and for one that has ended it clears the new session's cookies.
+        headers.delete("cookie");
+      } else if (routeName === GUEST_SIGN_IN_ROUTE) {
+        // The new guest's cookie would replace that session's.
+        return new Response(null, { status: CONFLICT });
+      }
     }
     return auth.handler(
       new Request(url, { method, headers, body: body === "" ? null : body }),
