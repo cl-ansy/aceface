@@ -98,7 +98,13 @@ export async function requestTurnstileToken(
       "before-interactive-callback": () => {
         clearTimeout(timer);
         box.style.visibility = "visible";
-        box.focus();
+        // An open modal dialog would take focus back and select its field's text.
+        const isBehindModal =
+          host === document.body &&
+          document.body.style.pointerEvents === "none";
+        if (!isBehindModal) {
+          box.focus();
+        }
       },
       "after-interactive-callback": () => {
         clearTimeout(timer);
