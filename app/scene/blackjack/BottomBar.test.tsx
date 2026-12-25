@@ -332,6 +332,19 @@ describe("BottomBar's title on the table", () => {
       true,
     );
   });
+
+  it("leaves it to a phone's bar when the connection stops", () => {
+    const store = yourTurnStore({
+      isRoundOpen: true,
+      status: "openedElsewhere",
+    });
+    store.set(stoppedStatusAtom, "openedElsewhere");
+    store.set(phoneViewportAtom, true);
+
+    expect(isTitleOnTable(bar(store), "You’re playing in another tab")).toBe(
+      false,
+    );
+  });
 });
 
 describe("BottomBar's side actions", () => {
@@ -608,6 +621,17 @@ function liveButtons(markup: string): ReadonlyArray<string> {
   );
 }
 
+describe("BottomBar's line along the top", () => {
+  it.each<[string, ConnectionStatus, boolean]>([
+    ["is yours on your turn", "online", true],
+    ["isn't while the link is down", "reconnecting", false],
+  ])("%s", (_, status, isYours) => {
+    const markup = barOnYourTurn({ isRoundOpen: true, status });
+
+    expect(/class="[^"]*origin-left bg-accent"/.test(markup)).toBe(isYours);
+  });
+});
+
 describe("BottomBar while the link is down", () => {
   it("turns off every action on your turn", () => {
     const markup = barOnYourTurn({
@@ -693,6 +717,10 @@ describe("BottomBar once the connection has stopped", () => {
 
   it("turns its button off while it tries again", () => {
     expect(liveButtons(stoppedBar("tableFull", "connecting"))).toEqual([]);
+  });
+
+  it("turns a new guest off too while it tries again", () => {
+    expect(liveButtons(stoppedBar("signedOut", "connecting"))).toEqual([]);
   });
 });
 
