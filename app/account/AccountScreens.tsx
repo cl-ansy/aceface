@@ -268,7 +268,7 @@ function SetPassword({
       return "This signs you out everywhere else.";
     }
     if (!isMine) {
-      return "This saves your guest account and signs you out in the other browser.";
+      return "This saves your guest account and signs you out everywhere else.";
     }
     return hasDebt
       ? "This saves your account and clears your debt."

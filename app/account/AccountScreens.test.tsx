@@ -280,9 +280,9 @@ describe("a link to save an account", () => {
     );
   });
 
-  it("says it signs the guest out of the browser they asked from", () => {
+  it("says it signs the guest out everywhere else", () => {
     expect(opened({ link: SAVE_LINK })).toContain(
-      "signs you out in the other browser",
+      "signs you out everywhere else",
     );
   });
 
