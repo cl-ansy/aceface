@@ -4,9 +4,11 @@ import { describe, expect, it } from "vitest";
 import { TABLE } from "@/lib/table";
 import {
   badgePlacement,
+  cameraView,
   FULL_SIZE_DISTANCE,
   namePlacement,
 } from "@/scene/blackjack/badgePlacement";
+import type { NameHold, NameObstacles } from "@/scene/blackjack/badgePlacement";
 import { DEALER_BADGE_ANCHOR } from "@/scene/blackjack/layout";
 import {
   cameraPosition,
@@ -55,8 +57,7 @@ describe("badgePlacement", () => {
     (box) => {
       const placement = badgePlacement(
         DEALER_BADGE_ANCHOR,
-        phoneStartView(railAzimuth(box)),
-        PHONE,
+        cameraView(phoneStartView(railAzimuth(box)), PHONE),
       );
 
       expect(placement?.x).toSatisfy((x: number) => x > 0 && x < PHONE.width);
@@ -68,8 +69,7 @@ describe("badgePlacement", () => {
     (box) => {
       const placement = badgePlacement(
         DEALER_BADGE_ANCHOR,
-        phoneStartView(railAzimuth(box)),
-        PHONE,
+        cameraView(phoneStartView(railAzimuth(box)), PHONE),
       );
 
       expect(placement?.y).toSatisfy(
@@ -91,8 +91,7 @@ describe("badgePlacement", () => {
     ({ distance, box }) => {
       const placement = badgePlacement(
         DEALER_BADGE_ANCHOR,
-        startView(railAzimuth(box), distance, SIZE),
-        SIZE,
+        cameraView(startView(railAzimuth(box), distance, SIZE), SIZE),
       );
 
       expect(placement?.scale).toBe(1);
@@ -100,35 +99,61 @@ describe("badgePlacement", () => {
   );
 
   it("puts a badge the camera looks straight at in the canvas's centre", () => {
-    const placement = badgePlacement({ x: 0, y: 0, z: 0 }, cameraAt(10), SIZE);
+    const placement = badgePlacement(
+      { x: 0, y: 0, z: 0 },
+      cameraView(cameraAt(10), SIZE),
+    );
 
     expect(placement).toMatchObject({ x: 500, y: 250 });
   });
 
   it("puts a badge above the centre higher on the canvas", () => {
-    const placement = badgePlacement({ x: 0, y: 1, z: 0 }, cameraAt(10), SIZE);
+    const placement = badgePlacement(
+      { x: 0, y: 1, z: 0 },
+      cameraView(cameraAt(10), SIZE),
+    );
 
     expect(placement?.y).toBeLessThan(250);
   });
 
   it("hides a badge behind the camera", () => {
-    const placement = badgePlacement({ x: 0, y: 0, z: 20 }, cameraAt(10), SIZE);
+    const placement = badgePlacement(
+      { x: 0, y: 0, z: 20 },
+      cameraView(cameraAt(10), SIZE),
+    );
 
     expect(placement).toBeNull();
+  });
+
+  it("follows a camera whose matrices are behind its position", () => {
+    const anchor = { x: 1, y: 0, z: 0 };
+    const moved = cameraAt(10);
+    const built = cameraAt(10);
+    for (const camera of [moved, built]) {
+      camera.position.set(3, 2, 8);
+      camera.lookAt(0, 1, 0);
+    }
+    built.updateMatrixWorld();
+
+    expect(badgePlacement(anchor, cameraView(moved, SIZE))).toEqual(
+      badgePlacement(anchor, cameraView(built, SIZE)),
+    );
   });
 
   it("halves a badge twice as far as the starting view", () => {
     const placement = badgePlacement(
       { x: 0, y: 0, z: 0 },
-      cameraAt(2 * FULL_SIZE_DISTANCE),
-      SIZE,
+      cameraView(cameraAt(2 * FULL_SIZE_DISTANCE), SIZE),
     );
 
     expect(placement?.scale).toBeCloseTo(0.5);
   });
 
   it("keeps a badge closer than the starting view at full size", () => {
-    const placement = badgePlacement({ x: 0, y: 0, z: 0 }, cameraAt(5), SIZE);
+    const placement = badgePlacement(
+      { x: 0, y: 0, z: 0 },
+      cameraView(cameraAt(5), SIZE),
+    );
 
     expect(placement?.scale).toBe(1);
   });
@@ -139,11 +164,11 @@ describe("namePlacement", () => {
   const EDGE_GAP = 8;
   const LEFTMOST = EDGE_GAP + PLATE.width / 2;
   // Close enough that a plate draws at full size.
-  const camera = cameraAt(5);
+  const view = cameraView(cameraAt(5), SIZE);
 
   /** The point in the camera's plane that lands `x` and `y` pixels into the canvas. */
   function at(x: number, y: number) {
-    const unit = badgePlacement({ x: 1, y: 0, z: 0 }, camera, SIZE);
+    const unit = badgePlacement({ x: 1, y: 0, z: 0 }, view);
     const pixels = (unit?.x ?? 0) - SIZE.width / 2;
     return {
       x: (x - SIZE.width / 2) / pixels,
@@ -154,22 +179,19 @@ describe("namePlacement", () => {
 
   /** Where a name goes with its anchor past the left edge, at mid height. */
   function heldAt(
-    hold: {
-      isYours?: boolean;
-      box?: { x: number; y: number; z: number };
-      tags?: ReadonlyArray<{ x: number; y: number; z: number }>;
-      cardAreas?: ReadonlyArray<
-        ReadonlyArray<{ x: number; y: number; z: number }>
-      >;
-    } = {},
+    {
+      isYours = false,
+      box = at(200, 250),
+      cardAreas = [],
+      tags = [],
+    }: Partial<Omit<NameHold, "obstacles"> & NameObstacles> = {},
     anchor = at(-60, 250),
   ) {
     return namePlacement(
       anchor,
-      { isYours: false, box: at(200, 250), cardAreas: [], tags: [], ...hold },
+      { isYours, box, obstacles: { cardAreas, tags } },
       PLATE,
-      camera,
-      SIZE,
+      view,
     );
   }
 
