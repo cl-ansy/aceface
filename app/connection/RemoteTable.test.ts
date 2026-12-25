@@ -216,6 +216,18 @@ describe("connecting", () => {
   });
 });
 
+/** What says the browser may be able to connect again. */
+const COMEBACKS = [
+  {
+    name: "an online event",
+    comeBack: () => win.dispatchEvent(new Event("online")),
+  },
+  {
+    name: "a tab show",
+    comeBack: () => document.dispatchEvent(new Event("visibilitychange")),
+  },
+];
+
 function lookUpWith(answer: TableLookup) {
   return vi.fn(() => Promise.resolve(answer));
 }
@@ -283,6 +295,34 @@ describe("a table with a code", () => {
 
     expect(FakeSocket.opened).toHaveLength(1);
   });
+
+  it("is asked about again when the lookup throws", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const bug = new Error("A bug in the lookup");
+    const lookUp = lookUpWith(FOUND).mockRejectedValueOnce(bug);
+    await connect(undefined, lookUp);
+
+    await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
+
+    expect(FakeSocket.opened).toHaveLength(1);
+    expect(log).toHaveBeenCalledExactlyOnceWith(bug);
+    log.mockRestore();
+  });
+
+  it.each(COMEBACKS)(
+    "is asked about again at once when $name came during the lookup",
+    async ({ comeBack }) => {
+      const { promise, resolve } = Promise.withResolvers<TableLookup>();
+      const lookUp = lookUpWith(FOUND).mockReturnValueOnce(promise);
+      await connect(undefined, lookUp);
+
+      comeBack();
+      resolve(FAILED);
+      await settle();
+
+      expect(FakeSocket.opened).toHaveLength(1);
+    },
+  );
 
   it("opens no socket when it's found after a close", async () => {
     const { promise, resolve } = Promise.withResolvers<TableLookup>();
@@ -363,6 +403,19 @@ describe("sending", () => {
     expect(latestSocket().sent).toEqual(["ping"]);
   });
 
+  it("sends nothing on a new socket before its snapshot", async () => {
+    const { connection } = await online();
+    await waitsUntilAttempts(1);
+    latestSocket().open();
+
+    connection.send(3, { type: "hit" });
+    bringUp(latestSocket());
+
+    expect(new Set(FakeSocket.opened.flatMap(({ sent }) => sent))).toEqual(
+      new Set(["ping"]),
+    );
+  });
+
   it("drops an action sent while disconnected", async () => {
     const { connection } = await online();
     latestSocket().closeWith(ABNORMAL_CLOSURE);
@@ -421,9 +474,23 @@ describe("the heartbeat", () => {
     await vi.advanceTimersByTimeAsync(HEARTBEAT_MS + HEARTBEAT_TIMEOUT_MS);
 
     dead.receive(SNAPSHOT);
-    dead.closeWith(TABLE_FULL);
 
     expect(messages).toEqual([SNAPSHOT]);
+  });
+
+  it("keeps the new socket when a dead one closes late", async () => {
+    const { statuses } = await online();
+    const dead = latestSocket();
+    await vi.advanceTimersByTimeAsync(
+      HEARTBEAT_MS + HEARTBEAT_TIMEOUT_MS + FIRST_RETRY_MS,
+    );
+    bringUp(latestSocket());
+
+    dead.closeWith(TABLE_FULL);
+
+    expect(statuses.at(-1)).toBe("online");
+    expect(latestSocket().readyState).toBe(FakeSocket.OPEN);
+    expect(FakeSocket.opened).toHaveLength(2);
   });
 });
 
@@ -529,6 +596,96 @@ describe("reconnecting", () => {
     await settle();
 
     expect(FakeSocket.opened).toHaveLength(2);
+  });
+
+  it.each(COMEBACKS)(
+    "tries again at once when $name came during sign-in",
+    async ({ comeBack }) => {
+      const { promise, resolve } = Promise.withResolvers<SignInResult>();
+      signIn.mockReturnValueOnce(promise);
+      await connect();
+
+      comeBack();
+      resolve("unreachable");
+      await settle();
+
+      expect(FakeSocket.opened).toHaveLength(1);
+    },
+  );
+
+  it("tries again at once when the browser came online while connecting", async () => {
+    await connect();
+
+    win.dispatchEvent(new Event("online"));
+    latestSocket().closeWith(ABNORMAL_CLOSURE);
+    await settle();
+
+    expect(FakeSocket.opened).toHaveLength(2);
+  });
+
+  it("tries at once only once, and keeps the count", async () => {
+    await online();
+    await waitsUntilAttempts(3);
+
+    win.dispatchEvent(new Event("online"));
+    win.dispatchEvent(new Event("online"));
+    const waits = await waitsUntilAttempts(2);
+
+    expect(waits).toEqual([0, 16_000]);
+  });
+
+  it("forgets the browser came online once it's online itself", async () => {
+    await connect();
+    win.dispatchEvent(new Event("online"));
+    bringUp(latestSocket());
+
+    const waits = await waitsUntilAttempts(1);
+
+    expect(waits).toEqual([FIRST_RETRY_MS]);
+  });
+
+  it("forgets the browser came online while stopped", async () => {
+    const { connection } = await online();
+    latestSocket().closeWith(TABLE_FULL);
+    win.dispatchEvent(new Event("online"));
+    connection.reconnect();
+    await settle();
+
+    const waits = await waitsUntilAttempts(1);
+
+    expect(waits).toEqual([FIRST_RETRY_MS]);
+  });
+
+  it("tries again when signing in throws", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const bug = new Error("A bug in signing in");
+    signIn.mockRejectedValueOnce(bug);
+    await connect();
+
+    await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
+
+    expect(FakeSocket.opened).toHaveLength(1);
+    expect(log).toHaveBeenCalledExactlyOnceWith(bug);
+    log.mockRestore();
+  });
+
+  it.each([
+    ["isn't JSON", "{"],
+    ["has no view", { kind: "snapshot", sentAt: 0 }],
+  ])("starts again on a first message that %s", async (_name, unreadable) => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const { messages, statuses } = await connect();
+    const socket = latestSocket();
+    socket.open();
+
+    socket.receive(unreadable);
+    socket.receive({ kind: "update", view: VIEW, events: [], sentAt: 0 });
+    await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
+    bringUp(latestSocket());
+
+    expect(messages).toEqual([SNAPSHOT]);
+    expect(statuses).toEqual(["connecting", "reconnecting", "online"]);
+    log.mockRestore();
   });
 
   it("keeps waiting when the tab is hidden", async () => {
@@ -881,6 +1038,50 @@ describe("the wallet", () => {
 
       expect(wallets).toEqual([BANKRUPT, EMPTY_WALLET]);
     });
+
+    it("can after midnight when a listener threw on the wallet", async () => {
+      vi.setSystemTime(EVENING);
+      const listen = vi.spyOn(FakeSocket.prototype, "addEventListener");
+      const { connection } = await online();
+      const hearMessage = listen.mock.calls.find(
+        ([type]) => type === "message",
+      )?.[1];
+      listen.mockRestore();
+      const bug = new Error("A bug in the wallet's badge");
+      const listener = vi.fn<(wallet: Wallet) => void>();
+      listener.mockImplementationOnce(() => {
+        throw bug;
+      });
+      connection.subscribeWallet(listener);
+      await settle();
+      const data = JSON.stringify({ kind: "wallet", wallet: BANKRUPT });
+      // Not through the socket: Node reports a throw inside dispatchEvent as uncaught.
+      expect(() => {
+        if (typeof hearMessage === "function") {
+          hearMessage(new MessageEvent("message", { data }));
+        }
+      }).toThrow(bug);
+
+      await pass(2 * HOUR_MS);
+
+      expect(listener).toHaveBeenLastCalledWith(EMPTY_WALLET);
+    });
+
+    it("can when midnight falls between two reads of the clock", async () => {
+      const midnight = EVENING + 2 * HOUR_MS;
+      vi.setSystemTime(midnight - 1);
+      const { connection } = await online();
+      const wallets = await walletsHeard(connection);
+      const now = vi
+        .spyOn(Date, "now")
+        .mockReturnValue(midnight)
+        .mockReturnValueOnce(midnight - 1);
+
+      latestSocket().receive({ kind: "wallet", wallet: BANKRUPT });
+
+      expect(wallets.at(-1)).toEqual(EMPTY_WALLET);
+      now.mockRestore();
+    });
   });
 
   it("isn't a message about the game", async () => {
@@ -984,6 +1185,45 @@ describe("a listener that throws", () => {
 
     expect(FakeSocket.opened).toHaveLength(openedBefore);
     log.mockRestore();
+  });
+});
+
+async function onReconnecting(
+  connection: TableConnection,
+  act: () => void,
+): Promise<void> {
+  connection.subscribeStatus((status) => {
+    if (status === "reconnecting") {
+      act();
+    }
+  });
+  await settle();
+}
+
+describe("a status listener on a lost connection", () => {
+  it("doesn't stop the next try when it throws", async () => {
+    const { connection } = await connect();
+    const bug = new Error("A bug in the status");
+    await onReconnecting(connection, () => {
+      throw bug;
+    });
+    await expect(
+      vi.advanceTimersByTimeAsync(HEARTBEAT_TIMEOUT_MS),
+    ).rejects.toThrow(bug);
+
+    await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
+
+    expect(FakeSocket.opened).toHaveLength(2);
+  });
+
+  it("stops the next try when it closes the connection", async () => {
+    const { connection } = await connect();
+    await onReconnecting(connection, () => connection.close());
+
+    latestSocket().closeWith(ABNORMAL_CLOSURE);
+    await vi.advanceTimersByTimeAsync(MAX_RETRY_MS);
+
+    expect(signIn).toHaveBeenCalledTimes(1);
   });
 });
 

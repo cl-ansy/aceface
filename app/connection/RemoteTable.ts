@@ -17,7 +17,7 @@ import type {
   Wallet,
   WalletListener,
 } from "@/connection/TableConnection";
-import type { GuestSession } from "@/session/guestSession";
+import type { GuestSession, SignInResult } from "@/session/guestSession";
 import type { TableLookup } from "@/session/tableRequests";
 import {
   requestBankruptcy,
@@ -122,6 +122,8 @@ export function createRemoteTable({
   /** Set only while waiting to try again, so there's never more than one attempt. */
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let failures = 0;
+  /** Set when the browser came back during an attempt, so if it fails the next one doesn't wait. */
+  let isRetryDue = false;
   let refusals = 0;
   const listeners = new Set<TableListener>();
   /** Set while the wallet says the player went bankrupt today. */
@@ -149,7 +151,15 @@ export function createRemoteTable({
   async function connect(): Promise<void> {
     clearTimeout(retryTimer);
     retryTimer = undefined;
-    const result = await session.signIn();
+    isRetryDue = false;
+    let result: SignInResult;
+    try {
+      result = await session.signIn();
+    } catch (error) {
+      // oxlint-disable-next-line no-console -- a bug in signing in, which nothing else would report
+      console.error(error);
+      result = "unreachable";
+    }
     if (isClosed) {
       return;
     }
@@ -173,7 +183,14 @@ export function createRemoteTable({
   }
 
   async function enterTable(): Promise<void> {
-    const lookup = await lookUp?.();
+    let lookup: TableLookup | undefined;
+    try {
+      lookup = await lookUp?.();
+    } catch (error) {
+      // oxlint-disable-next-line no-console -- a bug in the lookup, which nothing else would report
+      console.error(error);
+      lookup = { kind: "failed", reason: "failed" };
+    }
     if (isClosed) {
       return;
     }
@@ -187,14 +204,17 @@ export function createRemoteTable({
   }
 
   function retryLater(): void {
-    setStatus("reconnecting");
-    const waitMs = Math.min(FIRST_RETRY_MS * 2 ** failures, MAX_RETRY_MS);
+    const waitMs = isRetryDue
+      ? 0
+      : Math.min(FIRST_RETRY_MS * 2 ** failures, MAX_RETRY_MS);
     failures += 1;
     // A deploy drops everyone at once, so they don't all come back at once.
     retryTimer = setTimeout(
       () => void connect(),
       waitMs * (0.5 + random() / 2),
     );
+    // Last, since a listener can throw, or close the connection and its timer.
+    setStatus("reconnecting");
   }
 
   function openSocket(): void {
@@ -262,7 +282,16 @@ export function createRemoteTable({
       pongTimer = undefined;
       return;
     }
-    const message = parseMessage(data);
+    let message: WireMessage | null;
+    try {
+      message = parseMessage(data);
+    } catch (error) {
+      // oxlint-disable-next-line no-console -- a bug in what the table sent, which nothing else would report
+      console.error(error);
+      dropSocket();
+      retryLater();
+      return;
+    }
     switch (message?.kind) {
       case undefined:
         return;
@@ -291,19 +320,20 @@ export function createRemoteTable({
         // Through performance.now(), which doesn't jump when the device's clock is
         // set. Where it stops during sleep, the next message has the new least.
         aheadMs = leastDelayMs + Date.now() - performance.now();
-        const received = onOwnClock(message, aheadMs);
-        latestView = received.view;
         try {
+          const received = onOwnClock(message, aheadMs);
+          latestView = received.view;
           tell(listeners, received);
         } catch (error) {
           // The app no longer shows the table as it is, so it starts again from a snapshot.
-          // oxlint-disable-next-line no-console -- a bug in a listener, which nothing else would report
+          // oxlint-disable-next-line no-console -- a bug in a listener or the message, which nothing else would report
           console.error(error);
           dropSocket();
           retryLater();
           return;
         }
         if (message.kind === "snapshot") {
+          isRetryDue = false;
           setStatus("online");
         }
       }
@@ -316,8 +346,9 @@ export function createRemoteTable({
     bankruptDayEndsAt = wallet.isBankruptToday
       ? nextUtcDay(Date.now() - aheadMs) + aheadMs
       : null;
-    tell(walletListeners, wallet);
     checkBankruptDay();
+    // Not `wallet`, which is out of date if the day just ended in checkBankruptDay.
+    tell(walletListeners, latestWallet);
   }
 
   /** The table doesn't report a wallet for the day alone, so it's worked out here. */
@@ -346,11 +377,16 @@ export function createRemoteTable({
     }
   }
 
-  /** Tries now instead of waiting, or finds out whether the socket outlived a sleep. */
+  /** Tries now instead of waiting, or once the attempt under way fails, or finds out whether the socket outlived a sleep. */
   function checkNow(): void {
     if (retryTimer !== undefined) {
       void connect();
-    } else if (socket?.readyState === WebSocket.OPEN) {
+      return;
+    }
+    if (status !== "online") {
+      isRetryDue = true;
+    }
+    if (socket?.readyState === WebSocket.OPEN) {
       ping();
     }
   }
