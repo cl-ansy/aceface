@@ -13,16 +13,13 @@ import {
 } from "@/components/ui/Dialog";
 import { announceAccountChange } from "@/session/account";
 import type { AccountLink } from "@/session/accountLink";
-import {
-  changePassword,
-  pickName,
-  requestLink,
-} from "@/session/accountRequests";
+import { changePassword, requestLink } from "@/session/accountRequests";
 import type { AccountAnswer, AccountFailure } from "@/session/accountRequests";
 import {
   accountAtom,
   accountLinkAtom,
   checkAccountAtom,
+  pickNameAtom,
   restartAsNewAccount,
   sentLinkAtom,
   setPasswordAtom,
@@ -34,6 +31,8 @@ import { debtCentsAtom, youAtom } from "@/state/blackjackAtoms";
 import { durationText, LINK_SECONDS } from "../../apiContract.ts";
 import type { LinkPurpose } from "../../apiContract.ts";
 
+const ACCOUNT_TITLE = "Your account";
+const NAME_SAVED_TITLE = "Your name is saved";
 const CLEARS_DEBT_INTRO =
   "Saving clears your debt. We’ll email you a link to choose a password.";
 
@@ -109,9 +108,7 @@ function AskForLink({
 
   async function send(to: string): Promise<AccountAnswer> {
     const answer = await withToken((token) => requestLink(purpose, to, token));
-    if (answer === "done") {
-      setSentLink({ purpose, email: to });
-    } else if (answer === "alreadySaved") {
+    if (answer === "alreadySaved") {
       // By another tab. This shows it.
       await checkAccount();
     }
@@ -130,7 +127,13 @@ function AskForLink({
           email={email}
           button="Email me a link"
           busyButton="Sending…"
-          onSubmit={async (fields) => failureOf(await send(fields.email))}
+          onSubmit={async (fields) => {
+            const answer = await send(fields.email);
+            if (answer === "done") {
+              setSentLink({ purpose, email: fields.email });
+            }
+            return failureOf(answer);
+          }}
         />
         {children}
       </>
@@ -154,8 +157,10 @@ function AskForLink({
           autoFocus
           variant="side"
           size="side"
-          disabled={resend === "sending"}
           onClick={() => {
+            if (resend === "sending") {
+              return;
+            }
             setResend("sending");
             void send(sentLink.email).then(setResend);
           }}
@@ -239,6 +244,7 @@ function SetPassword({
   const hasDebt = Boolean(useAtomValue(debtCentsAtom));
   const isMine = account?.id === link.playerId;
   const isOtherGuest = account?.email === null && !isMine;
+  const mustLeaveSeat = isOtherGuest && isSeated;
 
   async function submit(newPassword: string): Promise<AccountFailure | null> {
     const answer = await setPassword(link, newPassword);
@@ -255,14 +261,14 @@ function SetPassword({
   }
 
   function description(): string {
-    if (isOtherGuest && isSeated) {
+    if (mustLeaveSeat) {
       return "Leave your seat first, then open Account again.";
     }
     if (link.purpose === "reset") {
       return "This signs you out everywhere else.";
     }
     if (!isMine) {
-      return "This saves your guest account and signs you out in the other browser.";
+      return "This saves your guest account and signs you out everywhere else.";
     }
     return hasDebt
       ? "This saves your account and clears your debt."
@@ -275,7 +281,7 @@ function SetPassword({
         {link.purpose === "save" ? "Choose a password" : "Set a new password"}
       </DialogTitle>
       <DialogDescription>{description()}</DialogDescription>
-      {!(isOtherGuest && isSeated) && (
+      {!mustLeaveSeat && (
         <AccountForm
           labels={{ newPassword: "New password" }}
           username={link.email}
@@ -290,9 +296,11 @@ function SetPassword({
           {isOtherGuest && <GuestWarning />}
         </AccountForm>
       )}
-      <LinkButton onClick={onLeave}>
-        {link.purpose === "save" ? "Not now" : "Get a new link"}
-      </LinkButton>
+      {!(mustLeaveSeat && link.purpose === "reset") && (
+        <LinkButton onClick={onLeave}>
+          {link.purpose === "save" ? "Not now" : "Get a new link"}
+        </LinkButton>
+      )}
     </>
   );
 }
@@ -311,12 +319,25 @@ function SavedAccount({
   const account = useAtomValue(accountAtom);
   const isSeated = useAtomValue(youAtom) !== null;
   const signOut = useSetAtom(signOutAtom);
+  const pickName = useSetAtom(pickNameAtom);
   const checkAccount = useSetAtom(checkAccountAtom);
   const [openForm, setOpenForm] = useState<"name" | "password" | null>(null);
   const [title, setTitle] = useState(firstTitle);
   const [leaving, setLeaving] = useState<AccountAnswer | "sent" | null>(null);
+  const isNameUnread =
+    title === NAME_SAVED_TITLE && account?.canPickName === true;
+
+  function open(form: "name" | "password") {
+    if (leaving !== "sent") {
+      setLeaving(null);
+    }
+    setOpenForm(form);
+  }
 
   async function leaveAccount() {
+    if (leaving === "sent") {
+      return;
+    }
     setLeaving("sent");
     const answer = await signOut();
     if (answer === "done") {
@@ -342,7 +363,7 @@ function SavedAccount({
     if (answer === "done") {
       announceAccountChange();
       await checkAccount();
-      setTitle("Your name is saved");
+      setTitle(NAME_SAVED_TITLE);
       setOpenForm(null);
     } else if (answer === "nameAlreadyPicked") {
       await checkAccount();
@@ -393,25 +414,29 @@ function SavedAccount({
   }
   return (
     <>
-      <DialogTitle>{title}</DialogTitle>
+      <DialogTitle>{isNameUnread ? ACCOUNT_TITLE : title}</DialogTitle>
       <DialogDescription>
         You’re signed in as{" "}
         <strong className="text-text wrap-anywhere">{email}</strong>.
       </DialogDescription>
-      <div className="flex flex-wrap items-center gap-x-4">
-        <p className="text-body-large">
-          You play as{" "}
-          <strong className="text-text wrap-anywhere uppercase">
-            {account?.name}
-          </strong>
-          .
+      {isNameUnread ? (
+        <p role="alert" className="text-body-large mt-2">
+          Your name is saved, but it didn’t load. Refresh the page to see it.
         </p>
-        {account?.canPickName === true && (
-          <LinkButton onClick={() => setOpenForm("name")}>
-            Pick a name
-          </LinkButton>
-        )}
-      </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-4">
+          <p className="text-body-large">
+            You play as{" "}
+            <strong className="text-text wrap-anywhere uppercase">
+              {account?.name}
+            </strong>
+            .
+          </p>
+          {account?.canPickName === true && (
+            <LinkButton onClick={() => open("name")}>Pick a name</LinkButton>
+          )}
+        </div>
+      )}
       {isSeated && (
         <p className="text-text-muted">Leave your seat before you sign out.</p>
       )}
@@ -421,15 +446,15 @@ function SavedAccount({
         }
       />
       <DialogKeys className="max-bar:grid-cols-1">
-        <Button variant="side" onClick={() => setOpenForm("password")}>
+        <Button variant="side" onClick={() => open("password")}>
           Change password
         </Button>
         <Button
           variant="side"
-          disabled={isSeated || leaving === "sent"}
+          disabled={isSeated}
           onClick={() => void leaveAccount()}
         >
-          Sign out
+          {leaving === "sent" ? "Signing out…" : "Sign out"}
         </Button>
       </DialogKeys>
     </>
@@ -439,15 +464,19 @@ function SavedAccount({
 export default function AccountScreens() {
   const account = useAtomValue(accountAtom);
   const [link, setLink] = useAtom(accountLinkAtom);
-  const setSentLink = useSetAtom(sentLinkAtom);
+  const [sentLink, setSentLink] = useAtom(sentLinkAtom);
+  const email = account?.email ?? null;
   // Kept when a guest turns up in another tab, or their warning would go unseen.
   const guestScreen = account === null ? "signIn" : "save";
   const [screen, setScreen] = useState<"save" | "signIn" | "reset">(
-    guestScreen,
+    email === null && sentLink?.purpose === "reset" ? "reset" : guestScreen,
   );
-  const [savedTitle, setSavedTitle] = useState("Your account");
+  const [savedTitle, setSavedTitle] = useState<string | null>(null);
   const { hostRef, withToken } = useTurnstile();
-  const email = account?.email ?? null;
+
+  function askKey(purpose: LinkPurpose): string {
+    return `${purpose} ${sentLink?.purpose === purpose ? sentLink.email : ""}`;
+  }
 
   function content() {
     if (link !== null) {
@@ -474,12 +503,21 @@ export default function AccountScreens() {
     if (screen === "reset") {
       return (
         <AskForLink
-          key="reset"
+          key={askKey("reset")}
           purpose="reset"
           email={email ?? ""}
           withToken={withToken}
         >
-          <LinkButton onClick={() => setScreen("signIn")}>Back</LinkButton>
+          <LinkButton
+            onClick={() => {
+              if (sentLink?.purpose === "reset") {
+                setSentLink(null);
+              }
+              setScreen("signIn");
+            }}
+          >
+            Back
+          </LinkButton>
         </AskForLink>
       );
     }
@@ -487,9 +525,20 @@ export default function AccountScreens() {
       return (
         <SavedAccount
           email={email}
-          firstTitle={savedTitle}
+          firstTitle={savedTitle ?? ACCOUNT_TITLE}
           onForgot={() => setScreen("reset")}
         />
+      );
+    }
+    if (savedTitle !== null) {
+      return (
+        <>
+          <DialogTitle>{ACCOUNT_TITLE}</DialogTitle>
+          <DialogDescription role="alert">
+            Your password is set, but your account didn’t load. Refresh the page
+            to see it.
+          </DialogDescription>
+        </>
       );
     }
     if (screen === "signIn") {
@@ -505,7 +554,12 @@ export default function AccountScreens() {
       );
     }
     return (
-      <AskForLink key="save" purpose="save" email="" withToken={withToken}>
+      <AskForLink
+        key={askKey("save")}
+        purpose="save"
+        email=""
+        withToken={withToken}
+      >
         <LinkButton onClick={() => setScreen("signIn")}>
           Already have an account? Sign in
         </LinkButton>

@@ -20,6 +20,7 @@ import {
   followAccountAtom,
   bindAccountLinks,
   accountLinkAtom,
+  pickNameAtom,
   playAsGuestAtom,
   sentLinkAtom,
   setPasswordAtom,
@@ -336,6 +337,7 @@ describe("replacing the browser's account", () => {
   it.each([
     ["sign in", signIn],
     ["set a password", setPassword],
+    ["pick a name", () => store.set(pickNameAtom, "countess")],
     ["sign out", () => store.set(signOutAtom)],
   ])("doesn't %s when the server can't be reached", async (_name, replace) => {
     cookieIsFor("unreachable");
@@ -390,6 +392,14 @@ describe("replacing the browser's account", () => {
     expect(await setPassword()).toBe("done");
   });
 
+  it("picks a name from the player's own seat", async () => {
+    store.set(accountAtom, PLAYER);
+    store.set(tableViewAtom, BETWEEN_ROUNDS);
+    cookieIsFor(PLAYER);
+
+    expect(await store.set(pickNameAtom, "countess")).toBe("done");
+  });
+
   it("never signs out another tab's guest", async () => {
     store.set(accountAtom, PLAYER);
     cookieIsFor(GUEST);
@@ -416,6 +426,12 @@ describe("asking for a link", () => {
     store.set(playAsGuestAtom);
 
     expect(hasEmailAccount()).toBe(false);
+  });
+
+  it("leaves no inbox to check once you play as a guest", () => {
+    store.set(playAsGuestAtom);
+
+    expect(store.get(sentLinkAtom)).toBeNull();
   });
 });
 
