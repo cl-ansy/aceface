@@ -14,13 +14,9 @@ import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 
+import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
 import { SIT_ANSWER_MS } from "./hostedTable.ts";
-import {
-  buyIn,
-  openWallet,
-  payoutEntry,
-  STARTING_GRANT_CENTS,
-} from "../money.ts";
+import { buyIn, openWallet, payoutEntry } from "../money.ts";
 import type { LedgerSitting } from "../money.ts";
 import {
   MAX_RETRY_MS,

@@ -6,18 +6,17 @@ import type {
   TableView,
 } from "@aceface/engine/blackjack";
 
+import { createFeed } from "@/connection/feed";
+import { isStopped } from "@/connection/TableConnection";
 import type {
   ConnectionStatus,
-  NamesListener,
   SeatNames,
-  StatusListener,
+  StoppedStatus,
   TableConnection,
-  TableListener,
   TableMessage,
   Wallet,
-  WalletListener,
 } from "@/connection/TableConnection";
-import type { GuestSession } from "@/session/guestSession";
+import type { GuestSession, SignInResult } from "@/session/guestSession";
 import type { TableLookup } from "@/session/tableRequests";
 import {
   requestBankruptcy,
@@ -30,7 +29,12 @@ export const HEARTBEAT_MS = 20_000;
 export const HEARTBEAT_TIMEOUT_MS = 10_000;
 export const FIRST_RETRY_MS = 1000;
 export const MAX_RETRY_MS = 30_000;
-/** How often in a row Turnstile can refuse a visitor before they're asked to try again themselves. */
+/**
+ * How many tries can end `refused`, with no sign-in in between, before the
+ * visitor is asked to try again themselves. Turnstile not loading or not
+ * answering counts. An `unreachable` try neither counts nor starts the count
+ * over.
+ */
 export const MAX_SIGN_IN_REFUSALS = 3;
 
 /** The table answers this pair without waking up. */
@@ -40,40 +44,23 @@ const PONG = "pong";
 const TABLE_FULL: HostCloseCodes["tableFull"] = 4001;
 const SOCKET_REPLACED: HostCloseCodes["socketReplaced"] = 4002;
 
-/** The statuses that wait for `reconnect`. */
-type StoppedStatus = Extract<
-  ConnectionStatus,
-  | "tableFull"
-  | "tableMissing"
-  | "openedElsewhere"
-  | "signInFailed"
-  | "signedOut"
->;
-
 const STOPPED_BY_CLOSE: ReadonlyMap<number, StoppedStatus> = new Map([
   [TABLE_FULL, "tableFull"],
   [SOCKET_REPLACED, "openedElsewhere"],
-]);
-const STOPPED: ReadonlySet<ConnectionStatus> = new Set<StoppedStatus>([
-  "tableFull",
-  "tableMissing",
-  "openedElsewhere",
-  "signInFailed",
-  "signedOut",
 ]);
 
 /** What the table sends, as JSON. */
 type WireMessage =
   Stamped<TableMessage> | Exclude<ServerMessage, TableMessage> | HostNotice;
 
-const MESSAGE_KINDS: ReadonlySet<unknown> = new Set<WireMessage["kind"]>([
-  "snapshot",
-  "update",
-  "rejected",
-  "tableFull",
-  "wallet",
-  "names",
-]);
+const MESSAGE_KINDS = {
+  snapshot: true,
+  update: true,
+  rejected: true,
+  tableFull: true,
+  wallet: true,
+  names: true,
+} satisfies Record<WireMessage["kind"], true>;
 
 type Listenable = {
   addEventListener(type: string, listener: () => void): void;
@@ -122,8 +109,9 @@ export function createRemoteTable({
   /** Set only while waiting to try again, so there's never more than one attempt. */
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let failures = 0;
+  /** Set when the browser came back during an attempt, so if it fails the next one doesn't wait. */
+  let isRetryDue = false;
   let refusals = 0;
-  const listeners = new Set<TableListener>();
   /** Set while the wallet says the player went bankrupt today. */
   let bankruptDayTimer: ReturnType<typeof setTimeout> | undefined;
   let bankruptDayEndsAt: number | null = null;
@@ -134,22 +122,35 @@ export function createRemoteTable({
   let leastDelayMs = Infinity;
   /** How far this page's clock is ahead of the table's. */
   let aheadMs = 0;
-  const walletListeners = new Set<WalletListener>();
-  const namesListeners = new Set<NamesListener>();
-  const statusListeners = new Set<StatusListener>();
+  const messages = createFeed<ServerMessage>(() =>
+    status === "online" && latestView !== null
+      ? { kind: "snapshot", view: latestView }
+      : null,
+  );
+  const wallets = createFeed(() => latestWallet);
+  const names = createFeed(() => latestNames);
+  const statuses = createFeed(() => status);
 
   function setStatus(next: ConnectionStatus): void {
     if (next === status) {
       return;
     }
     status = next;
-    tell(statusListeners, status);
+    statuses.tell(status);
   }
 
   async function connect(): Promise<void> {
     clearTimeout(retryTimer);
     retryTimer = undefined;
-    const result = await session.signIn();
+    isRetryDue = false;
+    let result: SignInResult;
+    try {
+      result = await session.signIn();
+    } catch (error) {
+      // oxlint-disable-next-line no-console -- a bug in signing in, which nothing else would report
+      console.error(error);
+      result = "unreachable";
+    }
     if (isClosed) {
       return;
     }
@@ -173,7 +174,14 @@ export function createRemoteTable({
   }
 
   async function enterTable(): Promise<void> {
-    const lookup = await lookUp?.();
+    let lookup: TableLookup | undefined;
+    try {
+      lookup = await lookUp?.();
+    } catch (error) {
+      // oxlint-disable-next-line no-console -- a bug in the lookup, which nothing else would report
+      console.error(error);
+      lookup = { kind: "failed", reason: "failed" };
+    }
     if (isClosed) {
       return;
     }
@@ -187,14 +195,17 @@ export function createRemoteTable({
   }
 
   function retryLater(): void {
-    setStatus("reconnecting");
-    const waitMs = Math.min(FIRST_RETRY_MS * 2 ** failures, MAX_RETRY_MS);
+    const waitMs = isRetryDue
+      ? 0
+      : Math.min(FIRST_RETRY_MS * 2 ** failures, MAX_RETRY_MS);
     failures += 1;
     // A deploy drops everyone at once, so they don't all come back at once.
     retryTimer = setTimeout(
       () => void connect(),
       waitMs * (0.5 + random() / 2),
     );
+    // Last, since a listener can throw, or close the connection and its timer.
+    setStatus("reconnecting");
   }
 
   function openSocket(): void {
@@ -262,7 +273,16 @@ export function createRemoteTable({
       pongTimer = undefined;
       return;
     }
-    const message = parseMessage(data);
+    let message: WireMessage | null;
+    try {
+      message = parseMessage(data);
+    } catch (error) {
+      // oxlint-disable-next-line no-console -- a bug in what the table sent, which nothing else would report
+      console.error(error);
+      dropSocket();
+      retryLater();
+      return;
+    }
     switch (message?.kind) {
       case undefined:
         return;
@@ -277,10 +297,10 @@ export function createRemoteTable({
         latestNames = new Map(
           message.names.map(({ seat, name }) => [seat, name]),
         );
-        tell(namesListeners, latestNames);
+        names.tell(latestNames);
         return;
       case "rejected":
-        tell(listeners, message);
+        messages.tell(message);
         return;
       case "snapshot":
       case "update": {
@@ -291,19 +311,20 @@ export function createRemoteTable({
         // Through performance.now(), which doesn't jump when the device's clock is
         // set. Where it stops during sleep, the next message has the new least.
         aheadMs = leastDelayMs + Date.now() - performance.now();
-        const received = onOwnClock(message, aheadMs);
-        latestView = received.view;
         try {
-          tell(listeners, received);
+          const received = onOwnClock(message, aheadMs);
+          latestView = received.view;
+          messages.tell(received);
         } catch (error) {
           // The app no longer shows the table as it is, so it starts again from a snapshot.
-          // oxlint-disable-next-line no-console -- a bug in a listener, which nothing else would report
+          // oxlint-disable-next-line no-console -- a bug in a listener or the message, which nothing else would report
           console.error(error);
           dropSocket();
           retryLater();
           return;
         }
         if (message.kind === "snapshot") {
+          isRetryDue = false;
           setStatus("online");
         }
       }
@@ -316,8 +337,9 @@ export function createRemoteTable({
     bankruptDayEndsAt = wallet.isBankruptToday
       ? nextUtcDay(Date.now() - aheadMs) + aheadMs
       : null;
-    tell(walletListeners, wallet);
     checkBankruptDay();
+    // Not `wallet`, which is out of date if the day just ended in checkBankruptDay.
+    wallets.tell(latestWallet);
   }
 
   /** The table doesn't report a wallet for the day alone, so it's worked out here. */
@@ -346,11 +368,16 @@ export function createRemoteTable({
     }
   }
 
-  /** Tries now instead of waiting, or finds out whether the socket outlived a sleep. */
+  /** Tries now instead of waiting, or once the attempt under way fails, or finds out whether the socket outlived a sleep. */
   function checkNow(): void {
     if (retryTimer !== undefined) {
       void connect();
-    } else if (socket?.readyState === WebSocket.OPEN) {
+      return;
+    }
+    if (status !== "online") {
+      isRetryDue = true;
+    }
+    if (socket?.readyState === WebSocket.OPEN) {
       ping();
     }
   }
@@ -361,29 +388,6 @@ export function createRemoteTable({
       checkBankruptDay();
       checkNow();
     }
-  }
-
-  /** Tells a new listener what's current, if anything is, and then every change. */
-  function subscribeTo<Value>(
-    set: Set<(value: Value) => void>,
-    listener: (value: Value) => void,
-    current: () => Value | null,
-  ): () => void {
-    let isSubscribed = true;
-    queueMicrotask(() => {
-      if (!isSubscribed || isClosed) {
-        return;
-      }
-      set.add(listener);
-      const value = current();
-      if (value !== null) {
-        listener(value);
-      }
-    });
-    return () => {
-      isSubscribed = false;
-      set.delete(listener);
-    };
   }
 
   win.addEventListener("online", checkNow);
@@ -398,23 +402,15 @@ export function createRemoteTable({
     send(seat, action) {
       sendMessage((seq) => ({ type: "act", seat, seq, action }));
     },
-    subscribe: (listener) =>
-      subscribeTo<ServerMessage>(listeners, listener, () =>
-        status === "online" && latestView !== null
-          ? { kind: "snapshot", view: latestView }
-          : null,
-      ),
+    subscribe: messages.subscribe,
     takeMarker: requestMarker,
-    subscribeWallet: (listener) =>
-      subscribeTo(walletListeners, listener, () => latestWallet),
-    subscribeNames: (listener) =>
-      subscribeTo(namesListeners, listener, () => latestNames),
+    subscribeWallet: wallets.subscribe,
+    subscribeNames: names.subscribe,
     repayDebt: requestRepayment,
     declareBankruptcy: requestBankruptcy,
-    subscribeStatus: (listener) =>
-      subscribeTo(statusListeners, listener, () => status),
+    subscribeStatus: statuses.subscribe,
     reconnect() {
-      if (isClosed || !STOPPED.has(status)) {
+      if (isClosed || !isStopped(status)) {
         return;
       }
       failures = 0;
@@ -429,21 +425,12 @@ export function createRemoteTable({
       clearTimeout(bankruptDayTimer);
       win.removeEventListener("online", checkNow);
       win.document.removeEventListener("visibilitychange", checkWhenVisible);
-      listeners.clear();
-      walletListeners.clear();
-      namesListeners.clear();
-      statusListeners.clear();
+      messages.close();
+      wallets.close();
+      names.close();
+      statuses.close();
     },
   };
-}
-
-function tell<Value>(
-  listeners: ReadonlySet<(value: Value) => void>,
-  value: Value,
-): void {
-  for (const listener of listeners) {
-    listener(value);
-  }
 }
 
 /**
@@ -517,6 +504,7 @@ function isWireMessage(message: unknown): message is WireMessage {
     typeof message === "object" &&
     message !== null &&
     "kind" in message &&
-    MESSAGE_KINDS.has(message.kind)
+    typeof message.kind === "string" &&
+    Object.hasOwn(MESSAGE_KINDS, message.kind)
   );
 }

@@ -2,7 +2,8 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["es2024"],
-    "types": ["@cloudflare/vitest-plugin/types", "vite/types/importMeta.d.ts"]
+    "types": ["@cloudflare/vitest-plugin/types", "vite/types/importMeta.d.ts"],
+    "paths": { "@/*": ["./app/*"] }
   },
   "files": [".cloudflare/types/index.d.ts"],
   "include": ["worker/**/*.test.ts", "worker/testing", "cloudflare.config.ts"]

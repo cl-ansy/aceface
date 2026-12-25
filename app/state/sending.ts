@@ -37,6 +37,9 @@ export const isWalletBusyAtom = atom(
 /** The marker you've asked for, until its credits are here or there won't be any. */
 export const askedMarkerAtom = atom<symbol | null>(null);
 
+/** Sent with every try at a marker until that's settled, which can be after `askedMarkerAtom` has given up on it. */
+export const markerKeyAtom = atom<string | null>(null);
+
 /** How long to wait for an answer before you can try again. */
 export const ANSWER_TIMEOUT_MS = 10_000;
 

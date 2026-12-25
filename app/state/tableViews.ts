@@ -19,6 +19,7 @@ import {
 import type {
   ConnectionStatus,
   SeatNames,
+  StoppedStatus,
   TableConnection,
 } from "@/connection/TableConnection";
 import { MAIN_TABLE } from "@/connection/tablePath";
@@ -66,16 +67,6 @@ export const caughtUpAtom = atom((get) => {
 
 /** How your link to the table stands, as the connection last said. */
 export const connectionStatusAtom = atom<ConnectionStatus>("connecting");
-
-/** The statuses that stay until you ask to reconnect. */
-export type StoppedStatus = Extract<
-  ConnectionStatus,
-  | "tableFull"
-  | "tableMissing"
-  | "openedElsewhere"
-  | "signInFailed"
-  | "signedOut"
->;
 
 /** Why you're not at the table, held while you try again, or null. */
 export const stoppedStatusAtom = atom<StoppedStatus | null>(null);

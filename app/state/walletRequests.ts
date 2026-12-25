@@ -12,6 +12,7 @@ import {
   askedMarkerAtom,
   bankruptcyStatusAtom,
   canSendAtom,
+  markerKeyAtom,
   rejectionAtom,
   repaymentAtom,
 } from "@/state/sending";
@@ -36,6 +37,7 @@ export const takeMarkerAtom = atom(null, (get, set) => {
     return;
   }
   const asked = Symbol("marker");
+  const key = get(markerKeyAtom) ?? crypto.randomUUID();
   const end = () => {
     if (get(askedMarkerAtom) === asked) {
       set(askedMarkerAtom, null);
@@ -44,11 +46,15 @@ export const takeMarkerAtom = atom(null, (get, set) => {
   set(rejectionAtom, null);
   set(lostSeatAtom, null);
   set(askedMarkerAtom, asked);
+  set(markerKeyAtom, key);
   // A yes can come before the credits it's about, so it ends nothing. The
   // timer does if they never come.
   setTimeout(end, ANSWER_TIMEOUT_MS);
-  connection.takeMarker().then(
+  connection.takeMarker(key).then(
     (isLent) => {
+      if (get(markerKeyAtom) === key) {
+        set(markerKeyAtom, null);
+      }
       if (!isLent) {
         end();
       }

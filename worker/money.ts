@@ -1,7 +1,8 @@
 import type { PlayerWallet } from "@aceface/engine";
 import { DEFAULT_TABLE_RULES, MARKER_CENTS } from "@aceface/engine/blackjack";
 
-export const STARTING_GRANT_CENTS = 100_000;
+import { STARTING_GRANT_CENTS } from "../apiContract.ts";
+
 /** What saving an account brings a lower balance up to. */
 export const SAVED_BALANCE_CENTS = STARTING_GRANT_CENTS;
 

@@ -4,6 +4,7 @@ import type { ServerMessage } from "@aceface/engine/blackjack";
 import { parseScenario } from "@aceface/engine/blackjack/testing";
 
 import { buildReplay, createReplayTable } from "@/dev/replay";
+import type { ReplayTable } from "@/dev/replay";
 import splitUnlikeTensJson from "/docs/scenarios/split-unlike-tens.json?raw";
 
 const STEP_MS = 100;
@@ -58,6 +59,53 @@ describe("createReplayTable", () => {
 
     expect(messages).toEqual([{ kind: "snapshot", view: replay.snapshot }]);
   });
+
+  it("sends a snapshot first to a listener that subscribes in the turn of a step", async () => {
+    const table = createReplayTable(splitReplay());
+    const kinds: Array<string> = [];
+
+    table.subscribe(({ kind }) => kinds.push(kind));
+    table.step();
+    await Promise.resolve();
+
+    expect(kinds).toEqual(["snapshot"]);
+  });
+
+  it("says it's online only after subscribeStatus returns", async () => {
+    const table = createReplayTable(splitReplay());
+    const heard: Array<string> = [];
+
+    table.subscribeStatus((status) => heard.push(status));
+    const heardAtReturn = [...heard];
+    await Promise.resolve();
+
+    expect([heardAtReturn, heard]).toEqual([[], ["online"]]);
+  });
+
+  it.each([
+    {
+      kind: "message",
+      subscribe: (table: ReplayTable, listener: () => void) =>
+        table.subscribe(listener),
+    },
+    {
+      kind: "status",
+      subscribe: (table: ReplayTable, listener: () => void) =>
+        table.subscribeStatus(listener),
+    },
+  ])(
+    "tells a $kind listener that subscribes after close nothing",
+    async ({ subscribe }) => {
+      const table = createReplayTable(splitReplay());
+      const listener = vi.fn();
+      table.close();
+
+      subscribe(table, listener);
+      await Promise.resolve();
+
+      expect(listener).not.toHaveBeenCalled();
+    },
+  );
 
   it("sends each step in order", async () => {
     const { table, messages } = await subscribed();

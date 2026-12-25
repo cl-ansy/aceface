@@ -1,12 +1,17 @@
-import type { Viewer, ClientEvent, TableView } from "@aceface/engine/blackjack";
+import type {
+  Viewer,
+  ClientEvent,
+  ServerMessage,
+  TableView,
+} from "@aceface/engine/blackjack";
 import { redactEvent, viewFor } from "@aceface/engine/blackjack";
 import { runScenario, startTable } from "@aceface/engine/blackjack/testing";
 import type { Scenario, ScenarioCase } from "@aceface/engine/blackjack/testing";
 
+import { createFeed } from "@/connection/feed";
 import type {
+  ConnectionStatus,
   TableConnection,
-  TableListener,
-  TableMessage,
 } from "@/connection/TableConnection";
 
 export type ReplayStep = {
@@ -66,18 +71,14 @@ export function buildReplay(scenario: Scenario, variant: string): Replay {
 }
 
 export function createReplayTable(replay: Replay): ReplayTable {
-  const listeners = new Set<TableListener>();
+  const messages = createFeed<ServerMessage>(currentSnapshot);
+  const statuses = createFeed<ConnectionStatus>(() => "online");
   let position = 0;
   let timer: ReturnType<typeof setInterval> | null = null;
 
-  function currentView(): TableView {
-    return replay.steps[position - 1]?.view ?? replay.snapshot;
-  }
-
-  function send(message: TableMessage): void {
-    for (const listener of listeners) {
-      listener(message);
-    }
+  function currentSnapshot(): ServerMessage {
+    const view = replay.steps[position - 1]?.view ?? replay.snapshot;
+    return { kind: "snapshot", view };
   }
 
   function step(): boolean {
@@ -86,7 +87,7 @@ export function createReplayTable(replay: Replay): ReplayTable {
       return false;
     }
     position += 1;
-    send({ kind: "update", view: next.view, events: next.events });
+    messages.tell({ kind: "update", view: next.view, events: next.events });
     return true;
   }
 
@@ -102,29 +103,17 @@ export function createReplayTable(replay: Replay): ReplayTable {
     hasTimeLimits: false,
     sit: () => undefined,
     send: () => undefined,
-    subscribe(listener) {
-      listeners.add(listener);
-      queueMicrotask(() => {
-        if (listeners.has(listener)) {
-          listener({ kind: "snapshot", view: currentView() });
-        }
-      });
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    subscribe: messages.subscribe,
     takeMarker: () => Promise.resolve(false),
     subscribeWallet: () => () => undefined,
     subscribeNames: () => () => undefined,
     repayDebt: () => Promise.resolve(false),
     declareBankruptcy: () => Promise.resolve(false),
-    subscribeStatus(listener) {
-      listener("online");
-      return () => undefined;
-    },
+    subscribeStatus: statuses.subscribe,
     close() {
       pause();
-      listeners.clear();
+      messages.close();
+      statuses.close();
     },
     step,
     play(stepMs) {
@@ -139,7 +128,7 @@ export function createReplayTable(replay: Replay): ReplayTable {
     pause,
     isPlaying: () => timer !== null,
     reconnect() {
-      send({ kind: "snapshot", view: currentView() });
+      messages.tell(currentSnapshot());
     },
     position: () => position,
   };

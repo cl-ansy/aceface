@@ -14,6 +14,7 @@ import {
   rejectionAtom,
   takeMarkerAtom,
 } from "@/state/blackjackAtoms";
+import { markerKeyAtom } from "@/state/sending";
 import {
   BALANCE_CENTS,
   bet,
@@ -47,6 +48,17 @@ function askedWithNoSeat(answer: Promise<boolean>) {
   vi.mocked(table.connection.takeMarker).mockReturnValue(answer);
   table.store.set(takeMarkerAtom);
   return table;
+}
+
+/** The key each press sent, in order. */
+function keysSent({ connection }: ReturnType<typeof sharedTable>) {
+  return vi.mocked(connection.takeMarker).mock.calls.map(([key]) => key);
+}
+
+/** Your marker's credits reach your wallet, and you lose them. */
+function comeAndGo({ report }: ReturnType<typeof sharedTable>): void {
+  report(MARKER_CENTS, { debtCents: MARKER_CENTS });
+  report(0, { debtCents: MARKER_CENTS });
 }
 
 const NO_ANSWER = Promise.withResolvers<boolean>().promise;
@@ -204,5 +216,82 @@ describe("a marker's credits", () => {
     await flushMicrotasks();
 
     expect(store.get(canTakeMarkerAtom)).toBe(false);
+  });
+});
+
+describe("a marker's key", () => {
+  it("is sent again when nothing has come", () => {
+    const table = askedWithNoSeat(NO_ANSWER);
+    table.wait(ANSWER_TIMEOUT_MS);
+
+    table.store.set(takeMarkerAtom);
+
+    const [first, second] = keysSent(table);
+    expect(second).toBe(first);
+  });
+
+  it.each([
+    { after: "a failure", error: new Error("No answer") },
+    { after: "the session's end", error: new SessionEndedError() },
+  ])("is sent again after $after", async ({ error }) => {
+    const table = askedWithNoSeat(Promise.reject(error));
+    await flushMicrotasks();
+
+    table.store.set(takeMarkerAtom);
+
+    const [first, second] = keysSent(table);
+    expect(second).toBe(first);
+  });
+
+  it("is new after a no", async () => {
+    const table = askedWithNoSeat(Promise.resolve(false));
+    await flushMicrotasks();
+
+    table.store.set(takeMarkerAtom);
+
+    expect(new Set(keysSent(table)).size).toBe(2);
+  });
+
+  it("is new after a yes whose credits never came", async () => {
+    const table = askedWithNoSeat(Promise.resolve(true));
+    await flushMicrotasks();
+    table.wait(ANSWER_TIMEOUT_MS);
+
+    table.store.set(takeMarkerAtom);
+
+    expect(new Set(keysSent(table)).size).toBe(2);
+  });
+
+  it("is new once the credits have come and gone", () => {
+    const table = askedWithNoSeat(NO_ANSWER);
+    comeAndGo(table);
+
+    table.store.set(takeMarkerAtom);
+
+    expect(new Set(keysSent(table)).size).toBe(2);
+  });
+
+  it("outlasts the late answer of an earlier marker", async () => {
+    const answer = Promise.withResolvers<boolean>();
+    const table = askedWithNoSeat(answer.promise);
+    comeAndGo(table);
+    vi.mocked(table.connection.takeMarker).mockReturnValue(NO_ANSWER);
+    table.store.set(takeMarkerAtom);
+    answer.resolve(true);
+    await flushMicrotasks();
+    table.wait(ANSWER_TIMEOUT_MS);
+
+    table.store.set(takeMarkerAtom);
+
+    const [, second, ...later] = keysSent(table);
+    expect(later).toEqual([second]);
+  });
+
+  it("goes with its connection", () => {
+    const { store, unbind } = askedWithNoSeat(NO_ANSWER);
+
+    unbind();
+
+    expect(store.get(markerKeyAtom)).toBeNull();
   });
 });

@@ -10,7 +10,6 @@ import {
 } from "@aceface/engine/blackjack";
 
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
-import { STARTING_BALANCE_CENTS } from "@/connection/LocalTable";
 import {
   chipStack,
   MAX_CHIPS_PER_STACK,
@@ -20,6 +19,8 @@ import {
   PURSE_TOP_MIN,
   purseRuns,
 } from "@/scene/blackjack/chips";
+
+import { STARTING_GRANT_CENTS } from "../../../apiContract.ts";
 
 // The KTX2 header: a 12-byte identifier, then uint32 fields vkFormat,
 // typeSize, pixelWidth, pixelHeight, pixelDepth and layerCount.
@@ -115,15 +116,15 @@ describe("purseRuns", () => {
   );
 
   it("keeps the starting balance's top through its smallest bet", () => {
-    const after = STARTING_BALANCE_CENTS - DEFAULT_TABLE_RULES.minBetCents;
+    const after = STARTING_GRANT_CENTS - DEFAULT_TABLE_RULES.minBetCents;
 
     expect(purseRuns(after)[0]?.denomination).toBe(
-      purseRuns(STARTING_BALANCE_CENTS)[0]?.denomination,
+      purseRuns(STARTING_GRANT_CENTS)[0]?.denomination,
     );
   });
 
   it("shows the starting balance as twenty fifties", () => {
-    expect(purseRuns(STARTING_BALANCE_CENTS)).toEqual([
+    expect(purseRuns(STARTING_GRANT_CENTS)).toEqual([
       { denomination: 50, chips: 20 },
     ]);
   });

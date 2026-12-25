@@ -28,20 +28,33 @@ export type SeatNames = ReadonlyMap<number, string>;
 export type NamesListener = (names: SeatNames) => void;
 
 /**
- * How the player's link to the table stands. The last five stay as they are
- * until `reconnect`: the table has all the viewers it takes, no table has the
- * page's code, the player opened it in another tab, they couldn't be signed in
- * as a guest, or they signed out of an account they can sign in to again.
+ * The statuses that stay as they are until `reconnect`: the table has all the
+ * viewers it takes, no table has the page's code, the player opened it in
+ * another tab, they couldn't be signed in as a guest, or they signed out of an
+ * account they can sign in to again.
  */
-export type ConnectionStatus =
-  | "connecting"
-  | "online"
-  | "reconnecting"
+export type StoppedStatus =
   | "tableFull"
   | "tableMissing"
   | "openedElsewhere"
   | "signInFailed"
   | "signedOut";
+
+const STOPPED_STATUSES = {
+  tableFull: true,
+  tableMissing: true,
+  openedElsewhere: true,
+  signInFailed: true,
+  signedOut: true,
+} satisfies Record<StoppedStatus, true>;
+
+/** How the player's link to the table stands. */
+export type ConnectionStatus =
+  "connecting" | "online" | "reconnecting" | StoppedStatus;
+
+export function isStopped(status: ConnectionStatus): status is StoppedStatus {
+  return Object.hasOwn(STOPPED_STATUSES, status);
+}
 
 export type StatusListener = (status: ConnectionStatus) => void;
 
@@ -60,11 +73,16 @@ export interface TableConnection {
   /**
    * Asks for a marker, only while broke. Whether it was lent, or a rejection
    * when there's no telling. The credits come as messages: an update for a
-   * seat, and the wallet with none. A session that has ended rejects with a
+   * seat, and the wallet with none. `key` is a UUID, and asking again with the
+   * same one never lends twice. A session that has ended rejects with a
    * `SessionEndedError`, here and in `repayDebt` and `declareBankruptcy`.
    */
-  takeMarker(): Promise<boolean>;
-  /** The player's wallet: once on subscribing, then on every change. */
+  takeMarker(key: string): Promise<boolean>;
+  /**
+   * The player's wallet: once on subscribing, if it's known, then whenever the
+   * balance or the debt changes. It can also come unchanged, or with only
+   * `isBankruptToday` turned false.
+   */
   subscribeWallet(listener: WalletListener): () => void;
   /** The names of everyone seated: once on subscribing, if the table has said, then each time it does. */
   subscribeNames(listener: NamesListener): () => void;
@@ -75,8 +93,9 @@ export interface TableConnection {
    */
   repayDebt(amountCents: number, key: string): Promise<boolean>;
   /**
-   * Clears the debt and leaves the balance as it is, only while broke with no
-   * seat. Whether it went through, or a rejection when there's no telling.
+   * Clears the debt and adds the starting credits to the balance, only while
+   * broke with no seat. Whether it went through, or a rejection when there's no
+   * telling.
    */
   declareBankruptcy(): Promise<boolean>;
   /** How the connection stands: once on subscribing, then on every change. */

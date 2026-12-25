@@ -34,6 +34,9 @@ export function tableSocketPath(name: string): string {
 
 export const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
 
+/** What a new player starts with, and what a bankruptcy gives again. */
+export const STARTING_GRANT_CENTS = 100_000;
+
 export const MIN_PASSWORD_LENGTH = 8;
 export const MAX_PASSWORD_LENGTH = 128;
 export const MIN_USERNAME_LENGTH = 3;

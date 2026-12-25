@@ -9,7 +9,6 @@ import {
 } from "@/session/walletRequests";
 
 const ALL_TRIES = RETRY_WAITS_MS.length + 1;
-const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/;
 
 const fetchStub = vi.fn<typeof fetch>();
 
@@ -44,7 +43,7 @@ const KEY = "5e0c1f0a-8f0e-4b52-9d0f-6f3f0c8f2a11";
 
 describe("a wallet request", () => {
   it.each([
-    ["/api/wallet/markers", requestMarker],
+    ["/api/wallet/markers", () => requestMarker(KEY)],
     ["/api/wallet/bankruptcies", requestBankruptcy],
   ])("posts to %s", async (path, request) => {
     expect(await finish(request())).toBe(true);
@@ -74,21 +73,12 @@ describe("a wallet request", () => {
     });
   });
 
-  it("asks for a marker with the same key on every try", async () => {
+  it("asks for a marker with the key it's given, on every try", async () => {
     fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));
 
-    await finish(requestMarker());
+    await finish(requestMarker(KEY));
 
-    const [first, second] = keys();
-    expect(first).toMatch(UUID);
-    expect(second).toBe(first);
-  });
-
-  it("asks for each marker with a key of its own", async () => {
-    await finish(requestMarker());
-    await finish(requestMarker());
-
-    expect(new Set(keys()).size).toBe(2);
+    expect(keys()).toEqual([KEY, KEY]);
   });
 
   it("didn't go through when the wallet says so", async () => {

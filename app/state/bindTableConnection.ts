@@ -9,10 +9,8 @@ import {
   NO_TABLE_STATS,
 } from "@aceface/engine/blackjack";
 
-import type {
-  ConnectionStatus,
-  TableConnection,
-} from "@/connection/TableConnection";
+import { isStopped } from "@/connection/TableConnection";
+import type { TableConnection } from "@/connection/TableConnection";
 import { tablePath } from "@/connection/tablePath";
 import { announcement } from "@/scene/blackjack/announce";
 import type { Countdown } from "@/scene/blackjack/countdown";
@@ -33,6 +31,7 @@ import {
   askedMarkerAtom,
   bankruptcyStatusAtom,
   isWalletBusyAtom,
+  markerKeyAtom,
   REJECTION_MS,
   rejectionAtom,
   repaymentAtom,
@@ -67,7 +66,6 @@ import {
   timelineAtom,
   youAtom,
 } from "@/state/tableViews";
-import type { StoppedStatus } from "@/state/tableViews";
 import {
   balanceCentsAtom,
   isWalletHeldAtom,
@@ -84,16 +82,6 @@ import {
 } from "@/state/walletRequests";
 import { isAnswered, lastAwaitedSeq } from "@/state/yourEvents";
 import type { SentMessage } from "@/state/yourEvents";
-
-function isStopped(status: ConnectionStatus): status is StoppedStatus {
-  return (
-    status === "tableFull" ||
-    status === "tableMissing" ||
-    status === "openedElsewhere" ||
-    status === "signInFailed" ||
-    status === "signedOut"
-  );
-}
 
 const MS_PER_SECOND = 1000;
 
@@ -197,6 +185,7 @@ function resetConnectionState(store: Store): void {
   store.set(isWalletHeldAtom, false);
   store.set(sentMessageAtom, null);
   store.set(askedMarkerAtom, null);
+  store.set(markerKeyAtom, null);
   store.set(rejectionAtom, null);
   store.set(repaymentAtom, null);
   store.set(debtDialogAtom, false);
@@ -368,6 +357,7 @@ export function bindTableConnection(
   const endMarkerOnceHere = () => {
     if (!store.get(isLatestBrokeAtom)) {
       store.set(askedMarkerAtom, null);
+      store.set(markerKeyAtom, null);
     }
   };
   const unsubscribe = connection.subscribe((message) => {

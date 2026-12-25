@@ -27,11 +27,7 @@ export {
   yourSeatAtom,
   latestBalanceCentsAtom,
 } from "@/state/tableViews";
-export type {
-  StoppedStatus,
-  LinkNotice,
-  Announcement,
-} from "@/state/tableViews";
+export type { LinkNotice, Announcement } from "@/state/tableViews";
 
 export {
   walletAtom,

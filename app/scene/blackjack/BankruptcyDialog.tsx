@@ -8,7 +8,6 @@ import {
   DialogKeys,
   DialogTitle,
 } from "@/components/ui/Dialog";
-import { STARTING_BALANCE_CENTS } from "@/connection/LocalTable";
 import { formatCredits } from "@/lib/currency";
 import { focusBar } from "@/scene/blackjack/barFocus";
 import { SESSION_ENDED_TEXT } from "@/session/request";
@@ -20,8 +19,10 @@ import {
 } from "@/state/blackjackAtoms";
 import type { WalletRequestStatus } from "@/state/blackjackAtoms";
 
+import { STARTING_GRANT_CENTS } from "../../../apiContract.ts";
+
 /** What bankruptcy does, before it's done. */
-export const BANKRUPTCY_TEXT = `Clears your debt and starts you again with ${formatCredits(STARTING_BALANCE_CENTS)}. Once a day.`;
+export const BANKRUPTCY_TEXT = `Clears your debt and starts you again with ${formatCredits(STARTING_GRANT_CENTS)}. Once a day.`;
 
 /** What came of the last try, or null while there's nothing to say. */
 export function bankruptcyOutcomeText(
