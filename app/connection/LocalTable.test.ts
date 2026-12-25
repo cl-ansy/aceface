@@ -849,6 +849,18 @@ describe("createLocalTable", () => {
       expect(await table.takeMarker(MARKER_KEY)).toBe(true);
     });
 
+    it("says no however often a closed table is asked with one key", async () => {
+      const { table } = await goBroke();
+      table.close();
+
+      const answers = [
+        await table.takeMarker(MARKER_KEY),
+        await table.takeMarker(MARKER_KEY),
+      ];
+
+      expect(answers).toEqual([false, false]);
+    });
+
     it("adds the marker to the debt", async () => {
       const { table } = await goBroke();
 

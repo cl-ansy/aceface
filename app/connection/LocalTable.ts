@@ -153,7 +153,7 @@ export function createLocalTable({
       seat === undefined
         ? isBroke(wallet.balanceCents, state.rules)
         : canTakeMarker(state, seat);
-    if (!canLend) {
+    if (isClosed || !canLend) {
       return false;
     }
     lentKeys.add(key);
