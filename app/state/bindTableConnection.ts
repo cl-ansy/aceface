@@ -171,7 +171,8 @@ function countSecondsLeft(store: Store): () => void {
 /**
  * Puts back everything that belongs to one connection. `announcementAtom`
  * isn't here, since its ids go on counting, and neither is
- * `currentTableAtom`, which belongs to the page.
+ * `currentTableAtom`, which belongs to the page. `walletAttemptAtom` is left
+ * out too, since an old symbol can't match a new try.
  */
 function resetConnectionState(store: Store): void {
   store.set(connectionAtom, null);
