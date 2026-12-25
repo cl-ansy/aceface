@@ -7,11 +7,11 @@ import type {
 } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
-import { cardLayout, tableLayout } from "@/scene/blackjack/layout";
-import type { Piece, PieceKey } from "@/scene/blackjack/layout";
-import { startingPurses } from "@/scene/blackjack/purse";
-import type { Purse } from "@/scene/blackjack/purse";
-import { isSameSummary } from "@/scene/blackjack/roundSummary";
+import { cardLayout, tableLayout } from "@/scene/blackjack/pieces/layout";
+import type { Piece, PieceKey } from "@/scene/blackjack/pieces/layout";
+import { startingPurses } from "@/scene/blackjack/pieces/purse";
+import type { Purse } from "@/scene/blackjack/pieces/purse";
+import { isSameSummary } from "@/scene/blackjack/timeline/roundSummary";
 import { cardLeaveMoves } from "@/scene/blackjack/timeline/cardMoves";
 import {
   choreograph,

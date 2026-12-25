@@ -26,9 +26,9 @@ import type {
 import { createLocalTable, LOCAL_SEAT } from "@/connection/LocalTable";
 import type { SeatNames } from "@/connection/TableConnection";
 import { fakeConnection } from "@/connection/testing/fakeConnection";
-import { keptChips } from "@/scene/blackjack/betChips";
-import { heldChipWindow } from "@/scene/blackjack/chipWindow";
-import type { BetChips } from "@/scene/blackjack/betChips";
+import { keptChips } from "@/scene/blackjack/bar/betChips";
+import { heldChipWindow } from "@/scene/blackjack/bar/chipWindow";
+import type { BetChips } from "@/scene/blackjack/bar/betChips";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import type {
   DisplayedListener,

@@ -20,13 +20,8 @@ import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import { TABLE } from "@/lib/table";
-import { cardBow } from "@/scene/blackjack/cardBow";
-import { bowOffset } from "@/scene/blackjack/cardRests";
-import {
-  CHIP_DIAMETER,
-  CHIP_THICKNESS,
-  MAX_PURSE_COLUMN,
-} from "@/scene/blackjack/chips";
+import { cardBow } from "@/scene/blackjack/pieces/cardBow";
+import { bowOffset } from "@/scene/blackjack/pieces/cardRests";
 import {
   chipIndex,
   chipSeat,
@@ -34,19 +29,26 @@ import {
   isPurseKey,
   pursePose,
   tableLayout,
-} from "@/scene/blackjack/layout";
-import type { ChipKey, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
+} from "@/scene/blackjack/pieces/layout";
+import type {
+  ChipKey,
+  PieceKey,
+  PieceTarget,
+} from "@/scene/blackjack/pieces/layout";
 import {
   FACE_UP_ROLL,
   JITTER_OFFSET,
   JITTER_YAW,
   LEVEL_PITCH,
   NO_JITTER,
-} from "@/scene/blackjack/pose";
-import type { Jitter, Pose } from "@/scene/blackjack/pose";
-import { poseMatrix } from "@/scene/blackjack/poseMatrix";
-import { startingPurses } from "@/scene/blackjack/purse";
-import type { PurseFlow } from "@/scene/blackjack/purse";
+} from "@/scene/blackjack/pieces/pose";
+import type { Jitter, Pose } from "@/scene/blackjack/pieces/pose";
+import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
+import {
+  MAX_PURSE_COLUMN,
+  startingPurses,
+} from "@/scene/blackjack/pieces/purse";
+import type { PurseFlow } from "@/scene/blackjack/pieces/purse";
 import type { Move } from "@/scene/blackjack/timeline/moves";
 import {
   boxChipChanges,
@@ -61,6 +63,7 @@ import {
   CARD_THICKNESS,
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
+import { CHIP_DIAMETER, CHIP_THICKNESS } from "@/scene/common/meshes/chipModel";
 
 /**
  * A reducer table that turns seated actions into the messages a connection

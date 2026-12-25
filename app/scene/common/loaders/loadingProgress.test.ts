@@ -9,9 +9,9 @@ import {
   recordLoadedBytes,
   resetLoadedBytes,
 } from "@/scene/common/loaders/loadingProgress";
+import { CHIP_TEXTURE_PATH } from "@/scene/common/meshes/chipModel";
 import { TABLE_MODEL_PATH } from "@/scene/common/meshes/gltf/tableModel";
 import { CARD_TEXTURE_PATH } from "@/scene/common/meshes/cards";
-import { CHIP_TEXTURE_PATH } from "@/scene/blackjack/chips";
 import { atomStore } from "@/state/store";
 
 const TOTAL_BYTES =

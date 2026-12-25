@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ShaderLib, Vector3 } from "three";
 
-import { CHIP_FOIL } from "@/scene/blackjack/chipInstances";
+import { CHIP_FOIL } from "@/scene/blackjack/pieces/chipInstances";
 import { CARD_BACK_FOIL } from "@/scene/common/meshes/cardLayer";
 import type { Foil } from "@/scene/common/shaders/foil";
 import { patchFoilShader } from "@/scene/common/shaders/foil";

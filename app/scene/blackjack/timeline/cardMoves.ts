@@ -5,8 +5,8 @@ import {
   isChipKey,
   pieceOf,
   SHOE_POSE,
-} from "@/scene/blackjack/layout";
-import type { PieceKey, PieceTarget } from "@/scene/blackjack/layout";
+} from "@/scene/blackjack/pieces/layout";
+import type { PieceKey, PieceTarget } from "@/scene/blackjack/pieces/layout";
 import type { JitterIn, Move } from "@/scene/blackjack/timeline/moves";
 import {
   dealPath,

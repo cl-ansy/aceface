@@ -7,14 +7,14 @@ import type { Hand, SeatNumber } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import { TABLE } from "@/lib/table";
-import { SHOE_POSE, handCardKey } from "@/scene/blackjack/layout";
-import { isFaceDown } from "@/scene/blackjack/pose";
+import { SHOE_POSE, handCardKey } from "@/scene/blackjack/pieces/layout";
+import { isFaceDown } from "@/scene/blackjack/pieces/pose";
 import {
   blockMatrix,
   cutCardMatrix,
   shoeBlock,
-} from "@/scene/blackjack/shoeStackBody";
-import type { CardBlock } from "@/scene/blackjack/shoeStackBody";
+} from "@/scene/blackjack/pieces/shoeStackBody";
+import type { CardBlock } from "@/scene/blackjack/pieces/shoeStackBody";
 import {
   shuffleFrame,
   shuffleLength,

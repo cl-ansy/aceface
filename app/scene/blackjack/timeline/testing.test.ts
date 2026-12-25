@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { chipLayerIndex } from "@/scene/blackjack/chips";
-import { pursePose } from "@/scene/blackjack/layout";
-import { trayPose } from "@/scene/blackjack/rack";
+import { pursePose } from "@/scene/blackjack/pieces/layout";
+import { trayPose } from "@/scene/blackjack/pieces/rack";
 import type { Move } from "@/scene/blackjack/timeline/moves";
 import { rackCrowding } from "@/scene/blackjack/timeline/testing";
 import { CHIP_MS } from "@/scene/blackjack/timeline/timing";
 import { easeInOutCubic } from "@/scene/blackjack/timeline/tracks";
+import { chipLayerIndex } from "@/scene/common/meshes/chipModel";
 
 const SEAT = 3;
 const DENOMINATION = 25;

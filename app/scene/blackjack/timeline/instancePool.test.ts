@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { SHOE_POSE } from "@/scene/blackjack/layout";
+import { SHOE_POSE } from "@/scene/blackjack/pieces/layout";
 import { createInstancePool } from "@/scene/blackjack/timeline/instancePool";
 import { BACK_LAYER } from "@/scene/common/meshes/cards";
 

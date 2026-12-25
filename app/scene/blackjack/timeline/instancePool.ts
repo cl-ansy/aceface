@@ -1,10 +1,18 @@
 import type { ClientEvent } from "@aceface/engine/blackjack";
 
-import { CHIP_CAPACITY } from "@/scene/blackjack/chips";
-import { pieceOf, SHOE_POSE } from "@/scene/blackjack/layout";
-import type { Piece, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
-import { JITTER_OFFSET, JITTER_YAW, NO_JITTER } from "@/scene/blackjack/pose";
-import type { Jitter, Pose } from "@/scene/blackjack/pose";
+import { CHIP_CAPACITY } from "@/scene/blackjack/pieces/chipStack";
+import { pieceOf, SHOE_POSE } from "@/scene/blackjack/pieces/layout";
+import type {
+  Piece,
+  PieceKey,
+  PieceTarget,
+} from "@/scene/blackjack/pieces/layout";
+import {
+  JITTER_OFFSET,
+  JITTER_YAW,
+  NO_JITTER,
+} from "@/scene/blackjack/pieces/pose";
+import type { Jitter, Pose } from "@/scene/blackjack/pieces/pose";
 import type { Move } from "@/scene/blackjack/timeline/moves";
 import { hashSeed, seededRandom } from "@/scene/blackjack/timeline/random";
 import type { Easing, Track } from "@/scene/blackjack/timeline/tracks";

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useReducer, useState } from "react";
+import { useAtomValue } from "jotai";
 import type { Store } from "jotai";
 
 import { parseScenario } from "@aceface/engine/blackjack/testing";
@@ -7,7 +8,9 @@ import type { Scenario } from "@aceface/engine/blackjack/testing";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Switch } from "@/components/ui/Switch";
+import { devPanelOpenAtom } from "@/dev/devPanelAtom";
 import { buildReplay, createReplayTable } from "@/dev/replay";
+import { cn } from "@/lib/utils";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 import { bindTableConnection } from "@/state/bindTableConnection";
 
@@ -43,6 +46,7 @@ export default function ReplayPanel({
   store: Store;
   timeline: Timeline;
 }) {
+  const isDevPanelOpen = useAtomValue(devPanelOpenAtom, { store });
   const [scenarioId, setScenarioId] = useState(FIRST_SCENARIO);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [stepMs, setStepMs] = useState(DEFAULT_STEP_MS);
@@ -88,8 +92,11 @@ export default function ReplayPanel({
 
   return (
     <div
-      className="bg-surface fixed top-12 left-0 z-20 flex w-80 flex-col gap-3
-        p-4"
+      className={cn(
+        "bg-surface fixed top-12 left-0 z-20 flex w-80 flex-col gap-3 p-4",
+        // Under the Dev panel on a phone, and beside it from `bar`.
+        isDevPanelOpen && "bar:top-12 bar:left-56 top-48",
+      )}
     >
       <div className="caps text-tab">Replay</div>
       <select

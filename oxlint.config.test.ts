@@ -1,11 +1,17 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { describe, expect, test } from "vitest";
 
-import { RELATIVE_ENGINE_IMPORT } from "./oxlint.config.ts";
+import repoConfig, { RELATIVE_ENGINE_IMPORT } from "./oxlint.config.ts";
 
 const relativeEngineImport = new RegExp(RELATIVE_ENGINE_IMPORT.regex);
 
@@ -193,10 +199,10 @@ const APP_FIXTURE_PATHS = {
   "the scene": (name: string) => `app/scene/blackjack/${name}.ts`,
   "a scene test": (name: string) => `app/scene/blackjack/${name}.test.ts`,
   "the timeline": (name: string) => `app/scene/blackjack/timeline/${name}.ts`,
-  "cardRests.ts": () => "app/scene/blackjack/cardRests.ts",
-  "layout.ts": () => "app/scene/blackjack/layout.ts",
-  "purse.ts": () => "app/scene/blackjack/purse.ts",
-  "rack.ts": () => "app/scene/blackjack/rack.ts",
+  "cardRests.ts": () => "app/scene/blackjack/pieces/cardRests.ts",
+  "layout.ts": () => "app/scene/blackjack/pieces/layout.ts",
+  "purse.ts": () => "app/scene/blackjack/pieces/purse.ts",
+  "rack.ts": () => "app/scene/blackjack/pieces/rack.ts",
   "app/lib": (name: string) => `app/lib/${name}.ts`,
   "app/account": (name: string) => `app/account/${name}.ts`,
 } as const;
@@ -235,4 +241,14 @@ describe("the engine's lint", () => {
 
 describe("the app's lint", () => {
   testLint(APP_FIXTURE_PATHS, APP_REFUSED, APP_ALLOWED);
+});
+
+describe("the overrides", () => {
+  const paths = (repoConfig.overrides ?? []).flatMap(({ files }) => files);
+
+  test.each(paths)("name %s, which exists", (path) => {
+    const beforeGlob = path.split("*")[0] ?? path;
+
+    expect(existsSync(join(import.meta.dirname, beforeGlob))).toBe(true);
+  });
 });
