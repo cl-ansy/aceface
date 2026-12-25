@@ -1,9 +1,6 @@
 import { TABLE } from "@/lib/table";
-import {
-  DISCARD_POSE,
-  FACE_DOWN_REST_Y,
-  SHOE_POSE,
-} from "@/scene/blackjack/layout";
+import { FACE_DOWN_REST_Y } from "@/scene/blackjack/cardRests";
+import { DISCARD_POSE, SHOE_POSE } from "@/scene/blackjack/layout";
 import { FACE_DOWN_ROLL, LEVEL_PITCH } from "@/scene/blackjack/pose";
 import type { Pose } from "@/scene/blackjack/pose";
 import {

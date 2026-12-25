@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { Matrix4, Vector3 } from "three";
 
 import { TABLE } from "@/lib/table";
+import { CARD_REST_Y, cardRests } from "@/scene/blackjack/cardRests";
 import {
   cardShadowMatrix,
   cardShadowStrength,
 } from "@/scene/blackjack/cardShadow";
-import { CARD_FAN_X, CARD_REST_Y, cardRests } from "@/scene/blackjack/layout";
+import { CARD_FAN_X } from "@/scene/blackjack/layout";
 import {
   FACE_DOWN_ROLL,
   FACE_UP_ROLL,

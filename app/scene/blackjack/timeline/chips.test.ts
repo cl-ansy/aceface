@@ -16,7 +16,8 @@ import {
   RACK_PLACES,
 } from "@/scene/blackjack/chips";
 import { TABLE } from "@/lib/table";
-import { chipLayout, trayPose } from "@/scene/blackjack/layout";
+import { chipLayout } from "@/scene/blackjack/layout";
+import { trayPose } from "@/scene/blackjack/rack";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
 import { layoutSteps, messageTable } from "@/scene/blackjack/timeline/testing";
 import { CHIP_MS } from "@/scene/blackjack/timeline/timing";

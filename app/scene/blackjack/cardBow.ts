@@ -1,8 +1,5 @@
-import {
-  FACE_DOWN_BOW,
-  MAX_CARD_TILT,
-  SHOE_LEAN,
-} from "@/scene/blackjack/layout";
+import { FACE_DOWN_BOW, MAX_CARD_TILT } from "@/scene/blackjack/cardRests";
+import { SHOE_LEAN } from "@/scene/blackjack/layout";
 import { isFaceDown } from "@/scene/blackjack/pose";
 import type { Pose } from "@/scene/blackjack/pose";
 

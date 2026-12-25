@@ -21,13 +21,13 @@ import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 import type { TableMessage } from "@/connection/TableConnection";
 import { TABLE } from "@/lib/table";
 import { cardBow } from "@/scene/blackjack/cardBow";
+import { bowOffset } from "@/scene/blackjack/cardRests";
 import {
   CHIP_DIAMETER,
   CHIP_THICKNESS,
   MAX_PURSE_COLUMN,
 } from "@/scene/blackjack/chips";
 import {
-  bowOffset,
   chipIndex,
   chipSeat,
   isChipKey,

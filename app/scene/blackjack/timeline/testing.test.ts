@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { chipLayerIndex } from "@/scene/blackjack/chips";
-import { pursePose, trayPose } from "@/scene/blackjack/layout";
+import { pursePose } from "@/scene/blackjack/layout";
+import { trayPose } from "@/scene/blackjack/rack";
 import type { Move } from "@/scene/blackjack/timeline/choreography";
 import { rackCrowding } from "@/scene/blackjack/timeline/testing";
 import { CHIP_MS } from "@/scene/blackjack/timeline/timing";

@@ -4,12 +4,8 @@ import { publicView } from "@aceface/engine/blackjack";
 import type { Hand } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
-import {
-  CARD_REST_Y,
-  cardLayout,
-  DISCARD_POSE,
-  SHOE_POSE,
-} from "@/scene/blackjack/layout";
+import { CARD_REST_Y } from "@/scene/blackjack/cardRests";
+import { cardLayout, DISCARD_POSE, SHOE_POSE } from "@/scene/blackjack/layout";
 import { FACE_UP_ROLL, NO_JITTER } from "@/scene/blackjack/pose";
 import {
   DRAWN_POSE,

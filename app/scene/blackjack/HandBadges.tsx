@@ -8,6 +8,16 @@ import type { SeatNumber } from "@aceface/engine/blackjack";
 import { Button } from "@/components/ui/Button";
 import { formatAmount, formatNet } from "@/lib/currency";
 import { cn } from "@/lib/utils";
+import {
+  amountAnchorKey,
+  boxAnchor,
+  cardAreas,
+  handAnchorKey,
+  handAnchors,
+  nameAnchorKey,
+  sitAnchorKey,
+} from "@/scene/blackjack/anchors";
+import type { Anchor } from "@/scene/blackjack/anchors";
 import { focusBar } from "@/scene/blackjack/barFocus";
 import type { NameObstacles } from "@/scene/blackjack/badgePlacement";
 import { dealerLabel, totalLabel } from "@/scene/blackjack/cardText";
@@ -19,16 +29,6 @@ import {
   WHOLE_RESULTS,
 } from "@/scene/blackjack/handTones";
 import type { HandRow } from "@/scene/blackjack/handRows";
-import {
-  amountAnchorKey,
-  boxAnchor,
-  cardAreas,
-  handAnchorKey,
-  handAnchors,
-  nameAnchorKey,
-  sitAnchorKey,
-} from "@/scene/blackjack/layout";
-import type { Anchor } from "@/scene/blackjack/layout";
 import { Plate } from "@/scene/blackjack/Plate";
 import { usePinned, usePinRef } from "@/scene/blackjack/usePinned";
 import type { Pins } from "@/scene/blackjack/usePinned";

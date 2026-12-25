@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { publicView } from "@aceface/engine/blackjack";
 
 import { cardBow } from "@/scene/blackjack/cardBow";
-import { cardLayout, FACE_DOWN_BOW, SHOE_POSE } from "@/scene/blackjack/layout";
+import { FACE_DOWN_BOW } from "@/scene/blackjack/cardRests";
+import { cardLayout, SHOE_POSE } from "@/scene/blackjack/layout";
 import {
   FACE_DOWN_ROLL,
   FACE_UP_ROLL,

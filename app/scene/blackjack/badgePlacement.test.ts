@@ -2,6 +2,7 @@ import { PerspectiveCamera } from "three";
 import { describe, expect, it } from "vitest";
 
 import { TABLE } from "@/lib/table";
+import { DEALER_BADGE_ANCHOR } from "@/scene/blackjack/anchors";
 import {
   badgePlacement,
   cameraView,
@@ -9,7 +10,6 @@ import {
   namePlacement,
 } from "@/scene/blackjack/badgePlacement";
 import type { NameHold, NameObstacles } from "@/scene/blackjack/badgePlacement";
-import { DEALER_BADGE_ANCHOR } from "@/scene/blackjack/layout";
 import {
   cameraPosition,
   orbitPose,

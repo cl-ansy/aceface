@@ -11,6 +11,7 @@ import type {
 
 import type { ChipDenomination } from "@/lib/chips";
 import { TABLE } from "@/lib/table";
+import { CARD_REST_Y, FACE_DOWN_REST_Y } from "@/scene/blackjack/cardRests";
 import {
   CHIP_DIAMETER,
   CHIP_THICKNESS,
@@ -26,13 +27,11 @@ import type {
   PieceTarget,
 } from "@/scene/blackjack/layout";
 import {
-  CARD_REST_Y,
   chipIndex,
   chipSeat,
   DEALER_FAN_X,
   dealerCardKey,
   DISCARD_POSE,
-  FACE_DOWN_REST_Y,
   handCardKey,
   isChipKey,
   isPurseKey,
@@ -42,7 +41,6 @@ import {
   SHOE_POSE,
   stackPose,
   tableLayout,
-  trayPose,
 } from "@/scene/blackjack/layout";
 import { nextPurses } from "@/scene/blackjack/purse";
 import type { Purse, PurseFlow } from "@/scene/blackjack/purse";
@@ -53,6 +51,7 @@ import {
   LEVEL_PITCH,
 } from "@/scene/blackjack/pose";
 import type { Pose } from "@/scene/blackjack/pose";
+import { trayPose } from "@/scene/blackjack/rack";
 import type {
   Easing,
   LayerChange,
