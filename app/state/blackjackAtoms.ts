@@ -307,6 +307,13 @@ export const moneyElsewhereAtom = atom((get) => {
     : null;
 });
 
+/** Your wallet while its money is yours to spend here, or null. */
+const usableWalletAtom = atom((get) =>
+  get(isWalletKnownAtom) && get(moneyElsewhereAtom) === null
+    ? get(walletAtom)
+    : null,
+);
+
 /**
  * The seat you held in the round that's last landed, so the hands lying there
  * are yours. Null when you had none.
@@ -1164,12 +1171,10 @@ export const isBrokeAtom = atom((get) => {
   if (you !== null) {
     return canTakeMarker(latest, you.seat);
   }
-  const wallet = get(walletAtom);
+  const wallet = get(usableWalletAtom);
   return (
     wallet !== null &&
-    get(isWalletKnownAtom) &&
     get(leftSeatAtom) === null &&
-    get(moneyElsewhereAtom) === null &&
     isBroke(wallet.balanceCents, latest.rules)
   );
 });
@@ -1201,13 +1206,8 @@ const canDeclareBankruptcyAtom = atom(
  * your money is on its way back from it.
  */
 export const repayableCentsAtom = atom((get) => {
-  const wallet = get(walletAtom);
-  if (
-    wallet === null ||
-    !get(isWalletKnownAtom) ||
-    get(youAtom) !== null ||
-    get(moneyElsewhereAtom) !== null
-  ) {
+  const wallet = get(usableWalletAtom);
+  if (wallet === null || get(youAtom) !== null) {
     return 0;
   }
   const cents = Math.min(wallet.balanceCents, wallet.debtCents);
@@ -1222,14 +1222,12 @@ export const repayableCentsAtom = atom((get) => {
 export const openSeatsAtom = atom((get) => {
   const latest = get(tableViewAtom);
   const displayed = get(displayedViewAtom);
-  const wallet = get(walletAtom);
+  const wallet = get(usableWalletAtom);
   if (
     latest === null ||
     displayed === null ||
     wallet === null ||
-    !get(isWalletKnownAtom) ||
     get(leftSeatAtom) !== null ||
-    get(moneyElsewhereAtom) !== null ||
     !get(caughtUpAtom)
   ) {
     return NO_OPEN_SEATS;
