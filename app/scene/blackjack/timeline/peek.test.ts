@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Hand } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
-import { peekerModel } from "@/scene/blackjack/peekerTesting";
+import { peekerModel } from "@/scene/blackjack/testing/peekerModel";
 import type { Jitter } from "@/scene/blackjack/pose";
 import type { InstanceFrame } from "@/scene/blackjack/timeline/instancePool";
 import {
