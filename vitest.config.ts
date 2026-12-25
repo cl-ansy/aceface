@@ -46,6 +46,7 @@ const workerProject = defineProject({
       },
     })),
   ],
+  resolve: { tsconfigPaths: true },
   test: {
     name: "worker",
     setupFiles: ["worker/testing/applyMigrations.ts"],
