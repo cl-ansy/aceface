@@ -20,7 +20,7 @@ export function NoticeRow({
     <div
       className="bar:grid bar:grid-cols-2 bar:items-center flex flex-col gap-2"
     >
-      <div className="max-bar:px-1 max-bar:pb-1 bar:pb-1.5 text-pretty">
+      <div className="max-bar:px-1 max-bar:pb-1 bar:pb-lip text-pretty">
         {text}
       </div>
       {/* Two keys don't fit the narrowest phones at full size. */}

@@ -269,8 +269,9 @@ function LobbyRow({ table }: { table: LobbyTable }) {
           {code !== null && (
             // A column of its own from `bar`: the key's width and a gap from the end.
             <span
-              className="text-text-muted bar:absolute bar:right-32 bar:top-1/2
-                bar:-translate-y-1/2"
+              className="text-text-muted bar:absolute
+                bar:right-[calc(var(--spacing-side-key-short)+--spacing(6))]
+                bar:top-1/2 bar:-translate-y-1/2"
             >
               {code}
             </span>
@@ -302,7 +303,7 @@ function LobbyRow({ table }: { table: LobbyTable }) {
         <Button
           variant="side"
           size="side"
-          className="min-w-26"
+          className="min-w-side-key-short"
           aria-label={isLeaving ? undefined : `Join ${fullName}`}
           disabled={!canSwitch || isFull}
           onClick={() => switchTable(table.code)}
@@ -350,7 +351,7 @@ function LobbyList() {
       <Button
         variant="side"
         size="side"
-        className="mt-5 min-w-33.5 self-end"
+        className="min-w-side-key mt-5 self-end"
         onClick={() => void loadLobby()}
       >
         {status === "loading" && tables !== null ? REFRESHING : "Refresh"}

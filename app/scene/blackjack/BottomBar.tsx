@@ -94,8 +94,8 @@ function PlacedBet({
         Withdraw
       </Button>
       <div
-        className="caps text-action-phone bar:text-action flex items-center
-          justify-center gap-2 pb-1.5"
+        className="caps text-action-phone bar:text-action pb-lip flex
+          items-center justify-center gap-2"
       >
         <span className="text-text-muted text-side-phone bar:text-state">
           Your bet
@@ -133,7 +133,7 @@ function UnseatedText({
   }
   return (
     <p
-      className="max-bar:px-1 max-bar:pb-1 bar:pb-1.5 bar:text-center
+      className="max-bar:px-1 max-bar:pb-1 bar:pb-lip bar:text-center
         bar:text-body-large max-bar:text-text-muted"
     >
       {text()}
@@ -427,7 +427,7 @@ export function BottomBar() {
       // From `wide` this is the bar. Under that, only the keys' part is, and
       // the strip is on the table above it.
       className="group wide:pointer-events-auto wide:bg-surface wide:grid
-        wide:grid-cols-[minmax(0,1fr)_--spacing(206)_minmax(0,1fr)]
+        wide:grid-cols-[minmax(0,1fr)_var(--spacing-keys)_minmax(0,1fr)]
         wide:items-center wide:gap-4 wide:px-4 wide:pt-3
         wide:pb-[max(0.5rem,env(safe-area-inset-bottom))]
         wide:focus-visible:focus-ring wide:-outline-offset-3! relative shrink-0
@@ -449,7 +449,7 @@ export function BottomBar() {
       >
         <CountdownLine isYourMove={isYourMove} />
         <div
-          className="bar:mx-auto bar:flex bar:min-h-15 bar:max-w-206
+          className="bar:mx-auto bar:flex bar:min-h-15 bar:max-w-keys
             bar:flex-col bar:justify-center"
         >
           {isPhone && isNotice && (

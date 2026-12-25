@@ -181,9 +181,9 @@ function ChipScroller({
       ref={rowRef}
       // Padded so the chips' counts and focus rings aren't cut off, and level
       // with Bet's face.
-      className="-mt-2 -ml-2 flex h-16 min-w-0 flex-1 [scrollbar-width:none]
-        items-center gap-1.5 overflow-x-auto overscroll-x-contain pt-2 pb-1.5
-        pl-2"
+      className="pb-lip -mt-2 -ml-2 flex h-16 min-w-0 flex-1
+        [scrollbar-width:none] items-center gap-1.5 overflow-x-auto
+        overscroll-x-contain pt-2 pl-2"
       onScroll={(event) => {
         const shown = shownTop(event.currentTarget);
         if (shown !== null && shown !== top) {
@@ -287,7 +287,7 @@ export function BetControls({
           {allowedValues(rules).toReversed().map(chipButton)}
         </ChipScroller>
       ) : (
-        <div className="flex h-15 items-center justify-between gap-2 pb-1.5">
+        <div className="pb-lip flex h-15 items-center justify-between gap-2">
           <ChipArrow
             way="smaller"
             chips={chips}

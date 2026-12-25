@@ -352,7 +352,7 @@ describe("BottomBar's side actions", () => {
 
   it("hold the first place empty for Leave", () => {
     expect(barWith(THOUSAND_CREDITS_CENTS)).toMatch(
-      /<div aria-hidden="true" class="[^"]*min-w-26[^"]*"><\/div><button[^>]*aria-keyshortcuts="L"/,
+      /<div aria-hidden="true" class="[^"]*min-w-side-key-short[^"]*"><\/div><button[^>]*aria-keyshortcuts="L"/,
     );
   });
 });
