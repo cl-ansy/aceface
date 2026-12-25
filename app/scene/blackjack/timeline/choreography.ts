@@ -26,7 +26,6 @@ import type {
   PieceTarget,
 } from "@/scene/blackjack/layout";
 import {
-  besidePose,
   CARD_REST_Y,
   chipSeat,
   DEALER_FAN_X,
@@ -35,7 +34,7 @@ import {
   FACE_DOWN_REST_Y,
   handCardKey,
   isPurseKey,
-  PAYOUT_LOCAL_X,
+  payoutPose,
   pieceOf,
   pursePose,
   SHOE_POSE,
@@ -179,8 +178,6 @@ const PEEK_TURN_SHARE = 0.66;
 const DEAL_RISE_SHARE = DEAL_RISE_MS / (DEAL_RISE_MS + DEAL_TURN_MS);
 const HOLE_CARD = dealerCardKey(HOLE_CARD_INDEX);
 const UPCARD = dealerCardKey(0);
-/** Two poses this close, in metres, stand on the same spot: they differ only by rounding. */
-const SAME_SPOT = 1e-6;
 /** A chip going into the rack or out of it passes this high, over the rack's rim. */
 const RACK_CLEARANCE_Y = TABLE.feltY + 0.3;
 /** The share of a rack move spent dropping into a trough or rising out of it. */
@@ -298,6 +295,11 @@ function revealPath(target: Pose): Path {
     return [
       { to: out, durationMs: REVEAL_PULL_MS, easing: easeOutQuad },
       ...sampledSegments(FLIP_MS, (progress) => {
+        // The sums below round, and a card a hair off its place slides
+        // back to it on the next event.
+        if (progress === 1) {
+          return { to: target };
+        }
         const turn = smoothstep(progress);
         const level = lerpPose(out, target, turn);
         const back = partProgress(progress, 0, FLIP_BACK_SHARE);
@@ -627,20 +629,6 @@ function chipLeaveMove(
     layer: target.layer,
     layerChange: null,
   };
-}
-
-/** Where a payout stands beside a bet: past its second stack, if it has one. */
-function payoutSpot(
-  betBase: Pose,
-  leaving: ReadonlyArray<readonly [ChipKey, PieceTarget]>,
-): Pose {
-  const beside = besidePose(betBase, PAYOUT_LOCAL_X);
-  const taken = leaving.some(
-    ([, { pose }]) =>
-      Math.abs(pose.x - beside.x) < SAME_SPOT &&
-      Math.abs(pose.z - beside.z) < SAME_SPOT,
-  );
-  return taken ? besidePose(betBase, 2 * PAYOUT_LOCAL_X) : beside;
 }
 
 /**
@@ -1124,7 +1112,10 @@ export function choreograph(
   if (paidBeside !== undefined) {
     const [betKey, { pose: betBase }] = paidBeside;
     const seat = chipSeat(betKey);
-    const spot = payoutSpot(betBase, changes.leaving);
+    const spot = payoutPose(
+      betBase,
+      changes.leaving.map(([, { pose }]) => pose),
+    );
     chipStack(paidCents).forEach((denomination, index) => {
       const from = fromRack(denomination, 0);
       const payout = (home: Pose | RackSpot) =>

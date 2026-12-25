@@ -21,7 +21,7 @@ import { yourSeatAtom } from "@/state/blackjackAtoms";
  * drag can start anywhere but on a panel. What hangs from the corner shrinks
  * to stay above the bar.
  */
-export default function Blackjack() {
+function Game() {
   const yourSeat = useAtomValue(yourSeatAtom);
   return (
     <>
@@ -55,5 +55,17 @@ export default function Blackjack() {
         </Canvas>
       </CanvasErrorBoundary>
     </>
+  );
+}
+
+/**
+ * The outer boundary catches what fails in the HUD. The inner one keeps the
+ * HUD up when only the canvas fails, such as with no WebGL.
+ */
+export default function Blackjack() {
+  return (
+    <CanvasErrorBoundary>
+      <Game />
+    </CanvasErrorBoundary>
   );
 }

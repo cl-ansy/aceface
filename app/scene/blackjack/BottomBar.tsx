@@ -15,7 +15,6 @@ import {
 import {
   OFFER_QUESTIONS,
   offerFor,
-  PLAY_ACTION_KEYS,
   PLAY_ACTION_LABELS,
 } from "@/scene/blackjack/actions/actionSlots";
 import { BankruptcyDialog } from "@/scene/blackjack/BankruptcyDialog";
@@ -32,7 +31,7 @@ import { NoticeRow } from "@/scene/blackjack/NoticeRow";
 import { roundTitle } from "@/scene/blackjack/roundTitle";
 import { SeatStrip } from "@/scene/blackjack/SeatStrip";
 import type { SideAction } from "@/scene/blackjack/SeatStrip";
-import { WITHDRAW_KEY } from "@/scene/blackjack/shortcuts";
+import { TABLE_KEYS } from "@/scene/blackjack/shortcuts";
 import { STOPPED_TEXT, StoppedNotice } from "@/scene/blackjack/StoppedNotice";
 import {
   LOBBY,
@@ -89,12 +88,12 @@ function PlacedBet({
       {/* Never where Bet was, or a double tap on Bet would take it back. */}
       <Button
         variant="side"
-        aria-keyshortcuts={WITHDRAW_KEY}
+        aria-keyshortcuts={TABLE_KEYS.withdrawBet}
         disabled={!canWithdraw}
         onClick={() => sendIntent({ type: "withdrawBet" })}
       >
         Withdraw
-        <KeyHint letter={WITHDRAW_KEY} />
+        <KeyHint letter={TABLE_KEYS.withdrawBet} />
       </Button>
       <div
         className="caps text-action-phone bar:text-action flex items-center
@@ -293,7 +292,7 @@ export function BottomBar() {
     if (offered.includes("surrender")) {
       return {
         label: PLAY_ACTION_LABELS.surrender,
-        letter: PLAY_ACTION_KEYS.surrender,
+        letter: TABLE_KEYS.surrender,
         disabled: !canSend,
         isBest: hint?.type === "surrender",
         onClick: () => {

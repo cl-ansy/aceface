@@ -1,19 +1,34 @@
 import type { PlayerAction, LegalAction } from "@aceface/engine/blackjack";
 
 import {
-  OFFER_KEYS,
   offerFor,
-  PLAY_ACTION_KEYS,
   PLAY_ACTION_LABELS,
   PLAY_ACTIONS,
 } from "@/scene/blackjack/actions/actionSlots";
-import type { PlayAction } from "@/scene/blackjack/actions/actionSlots";
 
-export const BET_KEY = "B";
-export const WITHDRAW_KEY = "W";
-export const MARKER_KEY = "M";
-export const LEAVE_KEY = "L";
-export const SHORTCUTS_KEY = "?";
+type TableAction = LegalAction | "bet" | "sit" | "takeMarker" | "showShortcuts";
+
+type ActionKeys =
+  string | { readonly take: string; readonly decline: string } | null;
+
+/** Each table action's key, null for one that has none. */
+export const TABLE_KEYS = {
+  hit: "H",
+  stand: "S",
+  double: "D",
+  split: "P",
+  surrender: "R",
+  insurance: { take: "I", decline: "N" },
+  evenMoney: { take: "I", decline: "N" },
+  bet: "B",
+  withdrawBet: "W",
+  sitOut: "O",
+  takeMarker: "M",
+  leave: "L",
+  // The box is the target, and a key couldn't say which one.
+  sit: null,
+  showShortcuts: "?",
+} as const satisfies Readonly<Record<TableAction, ActionKeys>>;
 
 export type Shortcut = {
   readonly key: string;
@@ -23,42 +38,42 @@ export type Shortcut = {
 /** Every key at the table, with what its button says. */
 export const SHORTCUTS: ReadonlyArray<Shortcut> = [
   ...PLAY_ACTIONS.map((action) => ({
-    key: PLAY_ACTION_KEYS[action],
+    key: TABLE_KEYS[action],
     label: PLAY_ACTION_LABELS[action],
   })),
-  { key: OFFER_KEYS.take, label: "Take insurance or even money" },
-  { key: OFFER_KEYS.decline, label: "Decline insurance or even money" },
-  { key: BET_KEY, label: "Place the bet" },
-  { key: WITHDRAW_KEY, label: "Withdraw the bet" },
-  { key: MARKER_KEY, label: "Take a marker" },
-  { key: LEAVE_KEY, label: "Leave your seat" },
-  { key: SHORTCUTS_KEY, label: "Show these shortcuts" },
+  { key: TABLE_KEYS.insurance.take, label: "Take insurance or even money" },
+  {
+    key: TABLE_KEYS.insurance.decline,
+    label: "Decline insurance or even money",
+  },
+  { key: TABLE_KEYS.bet, label: "Place the bet" },
+  { key: TABLE_KEYS.withdrawBet, label: "Withdraw the bet" },
+  { key: TABLE_KEYS.sitOut, label: "Sit out the round" },
+  { key: TABLE_KEYS.takeMarker, label: "Take a marker" },
+  { key: TABLE_KEYS.leave, label: "Leave your seat" },
+  { key: TABLE_KEYS.showShortcuts, label: "Show these shortcuts" },
 ];
-
-const PLAY_ACTION_BY_KEY: ReadonlyMap<string, PlayAction> = new Map(
-  PLAY_ACTIONS.map((action) => [PLAY_ACTION_KEYS[action], action]),
-);
 
 /** What a key does now: its action if that's legal, else nothing. */
 export function shortcutAction(
   key: string,
   actions: ReadonlyArray<LegalAction>,
 ): PlayerAction | null {
-  const playAction = PLAY_ACTION_BY_KEY.get(key);
-  if (playAction !== undefined) {
-    return actions.includes(playAction) ? { type: playAction } : null;
+  const offer = offerFor(actions);
+  if (offer !== null) {
+    const { take, decline } = TABLE_KEYS[offer];
+    if (key === take || key === decline) {
+      return { type: offer, take: key === take };
+    }
   }
-  if (key === WITHDRAW_KEY) {
-    return actions.includes("withdrawBet") ? { type: "withdrawBet" } : null;
-  }
-  if (key === LEAVE_KEY) {
-    return actions.includes("leave") ? { type: "leave" } : null;
-  }
-  if (key === OFFER_KEYS.take || key === OFFER_KEYS.decline) {
-    const offer = offerFor(actions);
-    return offer === null
-      ? null
-      : { type: offer, take: key === OFFER_KEYS.take };
+  for (const action of actions) {
+    if (
+      action !== "insurance" &&
+      action !== "evenMoney" &&
+      key === TABLE_KEYS[action]
+    ) {
+      return { type: action };
+    }
   }
   return null;
 }
@@ -78,10 +93,10 @@ export type KeyContext = {
 
 /** What a key does now, as its button would, or nothing when its button couldn't. */
 export function keyAction(key: string, context: KeyContext): KeyAction | null {
-  if (key === MARKER_KEY) {
+  if (key === TABLE_KEYS.takeMarker) {
     return context.canTakeMarker ? { kind: "takeMarker" } : null;
   }
-  if (key === BET_KEY) {
+  if (key === TABLE_KEYS.bet) {
     return context.betCents === null
       ? null
       : {

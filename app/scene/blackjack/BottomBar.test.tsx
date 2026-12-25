@@ -236,6 +236,20 @@ describe("BottomBar's Leave", () => {
   });
 });
 
+describe("BottomBar's Sit out", () => {
+  it("has its key while betting is open", () => {
+    const { state } = applied(seatedTable([SEAT, OTHER_SEAT]), {
+      type: "bet",
+      seat: OTHER_SEAT,
+      amountCents: BET_CENTS,
+    });
+
+    expect(bar(storeAt(viewFor(state, [SEAT])))).toMatch(
+      /<button[^>]*aria-keyshortcuts="O"[^>]*>Sit out</,
+    );
+  });
+});
+
 /** The bar with your bet in and another seat still to bet. */
 function barWithBetPlaced(): string {
   const { state } = applied(seatedTable([SEAT, OTHER_SEAT]), {

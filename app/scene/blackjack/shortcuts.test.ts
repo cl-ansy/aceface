@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import type { LegalAction } from "@aceface/engine/blackjack";
-
 import {
   isTextEntry,
   keyAction,
   shortcutAction,
   SHORTCUTS,
+  TABLE_KEYS,
 } from "@/scene/blackjack/shortcuts";
 import type { KeyContext } from "@/scene/blackjack/shortcuts";
 
@@ -15,6 +14,17 @@ describe("SHORTCUTS", () => {
     const keys = SHORTCUTS.map(({ key }) => key);
 
     expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("lists every table action's key", () => {
+    const listed = SHORTCUTS.map(({ key }) => key);
+    const keys = Object.values(TABLE_KEYS).flatMap((actionKeys) =>
+      actionKeys === null || typeof actionKeys === "string"
+        ? (actionKeys ?? [])
+        : [actionKeys.take, actionKeys.decline],
+    );
+
+    expect(listed).toEqual(expect.arrayContaining(keys));
   });
 });
 
@@ -26,17 +36,16 @@ describe("shortcutAction", () => {
     ["P", "split"],
     ["R", "surrender"],
     ["W", "withdrawBet"],
+    ["O", "sitOut"],
     ["L", "leave"],
   ] as const)("sends %s as %s when it's legal", (key, action) => {
     expect(shortcutAction(key, [action])).toEqual({ type: action });
   });
 
-  it.each(["H", "S", "D", "P", "R", "W", "L", "I", "N"])(
+  it.each(["H", "S", "D", "P", "R", "W", "O", "L", "I", "N"])(
     "does nothing for %s when its action isn't legal",
     (key) => {
-      const actions: ReadonlyArray<LegalAction> = ["sitOut"];
-
-      expect(shortcutAction(key, actions)).toBeNull();
+      expect(shortcutAction(key, [])).toBeNull();
     },
   );
 

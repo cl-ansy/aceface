@@ -6,7 +6,7 @@ import type { LegalAction } from "@aceface/engine/blackjack";
 import {
   isTextEntry,
   keyAction,
-  SHORTCUTS_KEY,
+  TABLE_KEYS,
 } from "@/scene/blackjack/shortcuts";
 import {
   canTakeMarkerAtom,
@@ -40,7 +40,7 @@ export function useTableShortcuts(betCents: number | null) {
       if (isTextEntry(target) || document.querySelector(OPEN_OVERLAY)) {
         return;
       }
-      if (event.key === SHORTCUTS_KEY) {
+      if (event.key === TABLE_KEYS.showShortcuts) {
         event.preventDefault();
         setRulesTab("shortcuts");
         return;

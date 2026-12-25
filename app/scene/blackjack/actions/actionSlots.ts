@@ -16,22 +16,12 @@ export const PLAY_ACTION_LABELS: Readonly<Record<PlayAction, string>> = {
   surrender: "Surrender",
 };
 
-export const PLAY_ACTION_KEYS: Readonly<Record<PlayAction, string>> = {
-  hit: "H",
-  stand: "S",
-  double: "D",
-  split: "P",
-  surrender: "R",
-};
-
 export type Offer = "insurance" | "evenMoney";
 
 export const OFFER_QUESTIONS: Readonly<Record<Offer, string>> = {
   insurance: "Insurance?",
   evenMoney: "Even money?",
 };
-
-export const OFFER_KEYS = { take: "I", decline: "N" } as const;
 
 export type ActionSlot = {
   readonly action: BarAction;
