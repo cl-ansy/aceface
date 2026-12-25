@@ -137,6 +137,28 @@ export default defineConfig({
       },
     },
     {
+      files: [
+        "app/scene/blackjack/timeline/**",
+        "app/scene/blackjack/layout.ts",
+        "app/scene/blackjack/purse.ts",
+      ],
+      rules: {
+        "no-restricted-globals": [
+          "error",
+          { name: "Date", message: "Motion takes the time as now." },
+        ],
+        "no-restricted-properties": [
+          "error",
+          {
+            object: "Math",
+            property: "random",
+            message:
+              "Every client sees the same motion: seed it through random.ts.",
+          },
+        ],
+      },
+    },
+    {
       files: ["app/lib/**"],
       rules: {
         "no-restricted-imports": [

@@ -91,6 +91,9 @@ const NO_INTL = "Unexpected use of 'Intl'";
 
 const importing = (source: string) => `export { value } from "${source}";`;
 
+const READS_CLOCK = "export const at = Date.now();";
+const ROLLS = "export const roll = Math.random();";
+
 const ENGINE_REFUSED = [
   ["source", importing("../../apiContract.ts"), NO_APP_OR_WORKER],
   ["source", importing("../../worker/api.ts"), NO_APP_OR_WORKER],
@@ -105,8 +108,8 @@ const ENGINE_REFUSED = [
   ["source", "export const id = crypto.randomUUID();", NO_CRYPTO],
   ["a test", importing("../../app/lib/table.ts"), NO_APP_OR_WORKER],
   ["testing/", importing("jotai"), NO_OTHER_PACKAGE],
-  ["testing/", "export const at = Date.now();", NO_CLOCK],
-  ["testing/", "export const roll = Math.random();", NO_RANDOMNESS],
+  ["testing/", READS_CLOCK, NO_CLOCK],
+  ["testing/", ROLLS, NO_RANDOMNESS],
 ] as const;
 
 const ENGINE_ALLOWED = [
@@ -128,6 +131,8 @@ const NO_DREI = "HTML in the 3D tree goes through <ui.In>";
 const NO_RELATIVE_ENGINE = "Import the engine through @aceface/engine";
 
 const NO_LAZY = "A lazy that rejects takes the table down";
+const NO_MOTION_CLOCK = "Motion takes the time as now";
+const NO_MOTION_CHANCE = "Every client sees the same motion";
 const NO_TABLE_VIEW = "The scene reads displayedViewAtom";
 
 const importingName = (name: string, source: string) =>
@@ -157,9 +162,14 @@ const APP_REFUSED = [
   ["the scene", importingName("lazy", "react"), NO_LAZY],
   ["app/lib", importingName("lazy", "react"), NO_LAZY],
   ["app/account", importingName("lazy", "react"), NO_LAZY],
+  ["the timeline", READS_CLOCK, NO_MOTION_CLOCK],
+  ["the timeline", ROLLS, NO_MOTION_CHANCE],
+  ["layout.ts", READS_CLOCK, NO_MOTION_CLOCK],
+  ["purse.ts", ROLLS, NO_MOTION_CHANCE],
 ] as const;
 
 const APP_ALLOWED = [
+  ["the timeline", "export const at = performance.now();"],
   ["the scene", importingName("useState", "react")],
   ["the scene", importingName("displayedViewAtom", "@/state/blackjackAtoms")],
   ["a scene test", importingName("tableViewAtom", "@/state/blackjackAtoms")],
@@ -170,6 +180,8 @@ const APP_FIXTURE_PATHS = {
   "the scene": (name: string) => `app/scene/blackjack/${name}.ts`,
   "a scene test": (name: string) => `app/scene/blackjack/${name}.test.ts`,
   "the timeline": (name: string) => `app/scene/blackjack/timeline/${name}.ts`,
+  "layout.ts": () => "app/scene/blackjack/layout.ts",
+  "purse.ts": () => "app/scene/blackjack/purse.ts",
   "app/lib": (name: string) => `app/lib/${name}.ts`,
   "app/account": (name: string) => `app/account/${name}.ts`,
 } as const;
