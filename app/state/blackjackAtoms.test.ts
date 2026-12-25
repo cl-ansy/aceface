@@ -43,6 +43,7 @@ import {
   announcementAtom,
   balanceCentsAtom,
   canBetAtom,
+  canSendAtom,
   canTakeMarkerAtom,
   dealerCardsAtom,
   debtCentsAtom,
@@ -238,6 +239,22 @@ describe("bindTableConnection", () => {
     next.broadcast({ kind: "snapshot", view });
 
     expect(store.get(openSeatsAtom)).toEqual([]);
+  });
+
+  it("lets you send on a new connection after one left a message unanswered", () => {
+    const store = createStore();
+    const last = fakeConnection();
+    const unbind = bindTableConnection(store, last.connection, quietTimeline());
+    last.broadcast({
+      kind: "snapshot",
+      view: viewFor(seatedTable([LOCAL_SEAT]), [LOCAL_SEAT]),
+    });
+    store.set(sendIntentAtom, { type: "hit" });
+    unbind();
+
+    bindTableConnection(store, fakeConnection().connection, quietTimeline());
+
+    expect(store.get(canSendAtom)).toBe(true);
   });
 });
 
