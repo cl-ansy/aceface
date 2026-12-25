@@ -29,6 +29,7 @@ import {
   sitAnchorKey,
 } from "@/scene/blackjack/layout";
 import type { Anchor } from "@/scene/blackjack/layout";
+import { Plate } from "@/scene/blackjack/Plate";
 import { usePinned, usePinRef } from "@/scene/blackjack/usePinned";
 import type { Pins } from "@/scene/blackjack/usePinned";
 import { ui } from "@/scene/ui";
@@ -73,19 +74,18 @@ function Badge({
   className?: string;
   children: ReactNode;
 }) {
-  const ref = usePinRef(pins, anchor);
   return (
-    <div
-      ref={ref}
+    <Plate
+      pins={pins}
+      anchor={anchor}
       className={cn(
-        `caps bg-surface absolute top-0 left-0 flex items-baseline gap-1.5 px-2
-        pt-0.75 pb-0.5 whitespace-nowrap`,
+        "bg-surface flex items-baseline gap-1.5",
         BADGE_SIZES[owner],
         className,
       )}
     >
       {children}
-    </div>
+    </Plate>
   );
 }
 
@@ -140,22 +140,21 @@ function AmountTag({
   pins: Pins;
   isYours: boolean;
 }) {
-  const ref = usePinRef(pins, anchor);
   const amount = amountText(row);
   if (amount === null) {
     return null;
   }
   return (
-    <div
-      ref={ref}
+    <Plate
+      pins={pins}
+      anchor={anchor}
       className={cn(
-        "caps absolute top-0 left-0 px-2 pt-0.75 pb-0.5 whitespace-nowrap",
         isYours ? "text-amount" : "text-amount-other",
         amountTone(row),
       )}
     >
       {amount}
-    </div>
+    </Plate>
   );
 }
 
@@ -175,20 +174,16 @@ function NamePlate({
   isYours: boolean;
   obstacles: NameObstacles;
 }) {
-  const ref = usePinRef(pins, anchor, {
-    isYours,
-    box: boxAnchor(seat),
-    obstacles,
-  });
   return (
-    <div
-      ref={ref}
-      className="caps text-amount-other bg-surface text-text absolute top-0
-        left-0 px-2 pt-0.75 pb-0.5 whitespace-nowrap"
+    <Plate
+      pins={pins}
+      anchor={anchor}
+      hold={{ isYours, box: boxAnchor(seat), obstacles }}
+      className="bg-surface text-amount-other text-text"
     >
       <span className="sr-only">{isYours ? "Your seat" : `Seat ${seat}`} </span>
       {name}
-    </div>
+    </Plate>
   );
 }
 
