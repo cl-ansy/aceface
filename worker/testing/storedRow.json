@@ -1,0 +1,238 @@
+{
+  "id": 1,
+  "name": "main",
+  "instance_id": "696b6268-65ca-4822-a879-079d0e5cf712",
+  "state": {
+    "rules": {
+      "deckCount": 1,
+      "penetration": 0.75,
+      "dealerHitsSoft17": false,
+      "doubleOn": "anyTwo",
+      "doubleAfterSplit": true,
+      "maxSplitHands": 3,
+      "resplitAces": false,
+      "hitSplitAces": false,
+      "surrender": "late",
+      "minBetCents": 100,
+      "maxBetCents": null,
+      "bettingWindowMs": 20000,
+      "insuranceWindowMs": 15000,
+      "turnTimeoutMs": 25000
+    },
+    "seq": 32,
+    "phase": "playing",
+    "seats": {
+      "5": {
+        "balanceCents": 99000,
+        "betCents": null,
+        "satOut": false,
+        "missedWindows": 0
+      }
+    },
+    "shoe": {
+      "cards": [
+        "S9",
+        "D6",
+        "H5",
+        "C7",
+        "H2",
+        "H3",
+        "ST",
+        "H9",
+        "D4",
+        "HT",
+        "D9",
+        "CT",
+        "C9",
+        "H4",
+        "H6",
+        "H7",
+        "H8",
+        "HJ",
+        "HQ",
+        "HK",
+        "HA",
+        "S2",
+        "S3",
+        "S4",
+        "S5",
+        "S6",
+        "S7",
+        "S8",
+        "SJ",
+        "SQ",
+        "SK",
+        "SA",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C8",
+        "CJ",
+        "CQ",
+        "CK",
+        "CA",
+        "D2",
+        "D3",
+        "D5",
+        "D7",
+        "D8",
+        "DT",
+        "DJ",
+        "DQ",
+        "DK",
+        "DA"
+      ],
+      "dealt": 12,
+      "cutCardAt": 39,
+      "cutCardReached": false,
+      "discards": ["D6", "C7", "H2", "H3", "S9", "H5"]
+    },
+    "pendingShuffle": null,
+    "round": {
+      "dealer": ["D4", "CT"],
+      "holeCardRevealed": false,
+      "hands": [
+        {
+          "id": 0,
+          "seat": 3,
+          "cards": ["ST", "HT"],
+          "betCents": 1000,
+          "fromSplit": false,
+          "doubled": false,
+          "drawPending": false,
+          "status": "stood",
+          "settlement": null
+        },
+        {
+          "id": 1,
+          "seat": 5,
+          "cards": ["H9", "D9"],
+          "betCents": 1000,
+          "fromSplit": false,
+          "doubled": false,
+          "drawPending": false,
+          "status": "acting",
+          "settlement": null
+        }
+      ],
+      "insurance": [],
+      "departedSeats": [3],
+      "clearedCards": 6,
+      "opensAt": 1798212904115
+    },
+    "lastRound": null,
+    "nextDeadline": {
+      "id": 32,
+      "timer": "turn",
+      "at": 1798212935415
+    },
+    "bettingSeq": 15
+  },
+  "sittings": [
+    {
+      "ref": "f5190053-4f85-42eb-92c2-db9bdf6b8607",
+      "seat": 5,
+      "userId": "5LekVNnl7AHtJHycS4bm9ARRi9DsuRo7",
+      "status": "seated",
+      "owedCents": 0,
+      "markerKeys": ["a19b8d71-7ec1-4592-8fba-55748b98b9d5"]
+    },
+    {
+      "ref": "49a1a509-cfde-41a3-a486-9b4370169b3f",
+      "seat": 1,
+      "userId": "pboCbdftYl7vs2CiThXdARzzocOOZpMV",
+      "status": "owed",
+      "owedCents": 0,
+      "markerKeys": []
+    },
+    {
+      "ref": "5d89aed1-8f37-4b20-b95c-cd06ab0cfb6b",
+      "seat": 3,
+      "userId": "ZyM5yckxL9LmY0iTKg0F0Ptp3ptyNJ8X",
+      "status": "settling",
+      "owedCents": 0,
+      "markerKeys": []
+    }
+  ],
+  "pending_sit": {
+    "ref": "4a8b7299-4671-442a-889d-864461e8bfc3",
+    "seat": 7,
+    "userId": "TiZ0Eszzhr8iNsJakAIuFK34Q089QaCy"
+  },
+  "outbox": [
+    {
+      "entry": {
+        "kind": "round",
+        "ref": "696b6268-65ca-4822-a879-079d0e5cf712:15",
+        "tableId": "main",
+        "endedAtSeconds": 1798212900,
+        "summary": {
+          "dealer": ["D6", "C7", "H2", "H3"],
+          "hands": [
+            {
+              "seat": 5,
+              "hand": 0,
+              "cards": ["S9", "H5"],
+              "betCents": 1000,
+              "doubled": false,
+              "natural": false,
+              "result": "lose",
+              "netCents": -1000
+            }
+          ],
+          "insurance": [],
+          "departedSeats": []
+        },
+        "players": [
+          {
+            "seat": 5,
+            "userId": "5LekVNnl7AHtJHycS4bm9ARRi9DsuRo7",
+            "netCents": -1000
+          }
+        ]
+      },
+      "attempts": 1,
+      "dueAt": 1798212905415
+    },
+    {
+      "entry": {
+        "userId": "5LekVNnl7AHtJHycS4bm9ARRi9DsuRo7",
+        "tableId": "wallet",
+        "ref": "a19b8d71-7ec1-4592-8fba-55748b98b9d5",
+        "kind": "marker",
+        "balanceChangeCents": 0,
+        "debtChangeCents": 100000
+      },
+      "attempts": 1,
+      "dueAt": 1798212905415
+    },
+    {
+      "entry": {
+        "userId": "pboCbdftYl7vs2CiThXdARzzocOOZpMV",
+        "tableId": "main",
+        "ref": "49a1a509-cfde-41a3-a486-9b4370169b3f",
+        "kind": "cashOut",
+        "balanceChangeCents": 100000,
+        "debtChangeCents": 0
+      },
+      "attempts": 1,
+      "dueAt": 1798212905415
+    },
+    {
+      "entry": {
+        "userId": "ZyM5yckxL9LmY0iTKg0F0Ptp3ptyNJ8X",
+        "tableId": "main",
+        "ref": "5d89aed1-8f37-4b20-b95c-cd06ab0cfb6b",
+        "kind": "earlyCashOut",
+        "balanceChangeCents": 99000,
+        "debtChangeCents": 0
+      },
+      "attempts": 1,
+      "dueAt": 1798212915415
+    }
+  ],
+  "vacated_at": null,
+  "reported_seats": 0
+}

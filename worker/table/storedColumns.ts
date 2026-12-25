@@ -1,0 +1,46 @@
+// What's already in the table's stored columns, written out by hand so a
+// change to `TableRecord` that wouldn't load it fails the typecheck. These
+// types only grow, and are never edited to fit a rename.
+
+export type StoredSitting<Seat extends number> = {
+  readonly ref: string;
+  readonly seat: Seat;
+  readonly userId: string;
+  readonly status: "seated" | "settling" | "owed";
+  readonly owedCents: number;
+  readonly markerKeys: ReadonlyArray<string>;
+};
+
+export type StoredPendingSit<Seat extends number> = {
+  readonly ref: string;
+  readonly seat: Seat;
+  readonly userId: string;
+};
+
+type StoredMoneyEntry = {
+  readonly kind: "marker" | "earlyCashOut" | "cashOut";
+  readonly userId: string;
+  readonly tableId: string;
+  readonly ref: string;
+  readonly balanceChangeCents: number;
+  readonly debtChangeCents: number;
+};
+
+type StoredRoundEntry = {
+  readonly kind: "round";
+  readonly ref: string;
+  readonly tableId: string;
+  readonly endedAtSeconds: number;
+  readonly summary: unknown;
+  readonly players: ReadonlyArray<{
+    readonly seat: number;
+    readonly userId: string;
+    readonly netCents: number;
+  }>;
+};
+
+export type StoredOutboxItem = {
+  readonly entry: StoredMoneyEntry | StoredRoundEntry;
+  readonly attempts: number;
+  readonly dueAt: number;
+};
