@@ -1,9 +1,9 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, test } from "vitest";
 
+import { GUESS_WINDOW_SECONDS } from "../../apiContract.ts";
 import {
   forgetGuesses,
-  GUESS_WINDOW_SECONDS,
   MAX_GUESSES_PER_EMAIL,
   MAX_GUESSES_PER_EMAIL_AND_IP,
   MAX_GUESSES_PER_IP,

@@ -164,9 +164,13 @@ export const setPasswordAtom = atom(
     newPassword: string,
   ): Promise<AccountAnswer> => {
     const confirmed = await set(confirmAccountAtom, link.playerId);
-    return confirmed === "same"
-      ? setPassword(link.token, newPassword)
-      : confirmed;
+    if (confirmed !== "same") {
+      return confirmed;
+    }
+    const answer = await setPassword(link.token, newPassword);
+    return answer === "badLink" && link.purpose === "save"
+      ? "badSaveLink"
+      : answer;
   },
 );
 

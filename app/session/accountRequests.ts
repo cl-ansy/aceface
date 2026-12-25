@@ -7,6 +7,7 @@ import type {
   AccountBodies,
   AccountErrorCode,
   LinkPurpose,
+  OwnAccountErrorCode,
 } from "../../apiContract.ts";
 
 const TOO_MANY_REQUESTS = 429;
@@ -16,7 +17,7 @@ const TOO_MANY_REQUESTS = 429;
  * account too: the server doesn't tell them apart, since that would tell a
  * stranger which emails have accounts. `guestFound` is a guest made in another
  * tab, whose credits signing in would lose. `seated` is a seat that has to be
- * left first.
+ * left first. `badSaveLink` is a `badLink` that was to save a guest.
  */
 export type AccountFailure =
   | "wrongSignIn"
@@ -30,6 +31,7 @@ export type AccountFailure =
   | "nameAlreadyPicked"
   | "invalidEmail"
   | "badLink"
+  | "badSaveLink"
   | "nameTooShort"
   | "nameTooLong"
   | "nameNotAllowed"
@@ -43,27 +45,33 @@ export type AccountFailure =
 
 export type AccountAnswer = "done" | AccountFailure;
 
-const FAILURES: ReadonlyMap<string, AccountFailure> = new Map<
-  AccountErrorCode,
-  AccountFailure
->([
-  ["INVALID_EMAIL_OR_PASSWORD", "wrongSignIn"],
-  ["UNAUTHORIZED", "sessionEnded"],
-  ["INVALID_PASSWORD", "wrongPassword"],
-  ["TOO_MANY_GUESSES", "tooManyGuesses"],
-  ["TOO_MANY_EMAILS", "tooManyEmails"],
-  ["EMAIL_NOT_SENT", "emailNotSent"],
-  ["EMAIL_IN_USE", "emailInUse"],
-  ["ALREADY_SAVED", "alreadySaved"],
-  ["NAME_ALREADY_PICKED", "nameAlreadyPicked"],
-  ["INVALID_EMAIL", "invalidEmail"],
-  ["INVALID_TOKEN", "badLink"],
-  ["USERNAME_TOO_SHORT", "nameTooShort"],
-  ["USERNAME_TOO_LONG", "nameTooLong"],
-  ["INVALID_USERNAME", "nameNotAllowed"],
-  ["USERNAME_IS_ALREADY_TAKEN", "nameTaken"],
-  ["VERIFICATION_FAILED", "checkFailed"],
-]);
+const FAILURES = {
+  INVALID_EMAIL_OR_PASSWORD: "wrongSignIn",
+  UNAUTHORIZED: "sessionEnded",
+  INVALID_PASSWORD: "wrongPassword",
+  TOO_MANY_GUESSES: "tooManyGuesses",
+  TOO_MANY_EMAILS: "tooManyEmails",
+  EMAIL_NOT_SENT: "emailNotSent",
+  EMAIL_IN_USE: "emailInUse",
+  ALREADY_SAVED: "alreadySaved",
+  NAME_ALREADY_PICKED: "nameAlreadyPicked",
+  INVALID_EMAIL: "invalidEmail",
+  INVALID_TOKEN: "badLink",
+  INVALID_BODY: "failed",
+  BODY_TOO_LARGE: "failed",
+  NOT_SAVED: "failed",
+  USERNAME_TOO_SHORT: "nameTooShort",
+  USERNAME_TOO_LONG: "nameTooLong",
+  INVALID_USERNAME: "nameNotAllowed",
+  USERNAME_IS_ALREADY_TAKEN: "nameTaken",
+  VERIFICATION_FAILED: "checkFailed",
+} as const satisfies Record<OwnAccountErrorCode, AccountFailure> &
+  Partial<Record<AccountErrorCode, AccountFailure>>;
+
+/** A map, since the server can send any string and an object also finds the names it inherits. */
+const FAILURE_BY_CODE: ReadonlyMap<string, AccountFailure> = new Map(
+  Object.entries(FAILURES),
+);
 
 const LINK_ROUTES = {
   save: "requestSave",
@@ -143,7 +151,7 @@ async function failureIn(response: Response): Promise<AccountFailure> {
     // Better Auth's own limit has no code, and a server that broke has no JSON.
   }
   return (
-    FAILURES.get(code) ??
+    FAILURE_BY_CODE.get(code) ??
     (response.status === TOO_MANY_REQUESTS ? "tooManyTries" : "failed")
   );
 }

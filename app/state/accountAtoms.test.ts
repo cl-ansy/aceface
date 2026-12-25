@@ -289,6 +289,25 @@ describe("replacing the browser's account", () => {
     expect(answer).toBe("done");
   });
 
+  it.each([
+    ["save", "badSaveLink"],
+    ["reset", "badLink"],
+  ] as const)("says a used %s link is a %s", async (purpose, failure) => {
+    vi.stubGlobal("fetch", async (path: string) =>
+      path === "/api/me"
+        ? Response.json({ user: GUEST })
+        : Response.json({ code: "INVALID_TOKEN" }, { status: 400 }),
+    );
+
+    const answer = await store.set(
+      setPasswordAtom,
+      { ...linkFor(GUEST.id), purpose },
+      PASSWORD,
+    );
+
+    expect(answer).toBe(failure);
+  });
+
   it("resets a password for the account the page shows", async () => {
     store.set(accountAtom, PLAYER);
     cookieIsFor(PLAYER);

@@ -17,6 +17,8 @@ import {
 } from "@/state/accountAtoms";
 import { tableViewAtom, walletAtom } from "@/state/blackjackAtoms";
 
+import { durationText, LINK_SECONDS } from "../../apiContract.ts";
+
 const SEAT = 3;
 const EMAIL = "ada@example.com";
 const GUEST = {
@@ -121,6 +123,13 @@ describe("a guest's account", () => {
     expect(screen).toContain(EMAIL);
     expect(screen).toContain("Send again");
     expect(screen).toContain("Use a different email");
+  });
+
+  it("says how long a sent link works", () => {
+    const screen = opened({ account: GUEST, isLinkSent: true });
+
+    expect(screen).toContain("works for an hour");
+    expect(screen).toContain(`works for ${durationText(LINK_SECONDS)}`);
   });
 
   it("offers a way to sign in instead", () => {

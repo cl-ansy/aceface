@@ -103,7 +103,7 @@ export const tableDialogAtom = atom(
 
 /** Why a code didn't take you to its table. */
 export type JoinFailure =
-  "missing" | "alreadyHere" | "handInTheWay" | "notNow" | "noAnswer" | "failed";
+  "missing" | "alreadyHere" | "handInTheWay" | "notNow" | ReadFailure;
 
 /** Goes to the table with this code, or says why not. Closing the dialog while the server looks for it calls it off. */
 export const joinTableAtom = atom(

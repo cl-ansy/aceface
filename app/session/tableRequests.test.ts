@@ -132,7 +132,16 @@ describe("requestNewTable", () => {
     });
   });
 
-  it.each([400, 401, 500])("fails on a %i", async (status) => {
+  it("says when the session has ended", async () => {
+    fetchStub.mockResolvedValue(new Response(null, { status: 401 }));
+
+    expect(await requestNewTable("", KEY)).toEqual({
+      kind: "failed",
+      reason: "sessionEnded",
+    });
+  });
+
+  it.each([400, 500])("fails on a %i", async (status) => {
     fetchStub.mockResolvedValue(new Response(null, { status }));
 
     expect(await requestNewTable("", KEY)).toEqual({
@@ -173,7 +182,16 @@ describe("requestLobby", () => {
     });
   });
 
-  it.each([401, 500])("fails on a %i", async (status) => {
+  it("says when the session has ended", async () => {
+    fetchStub.mockResolvedValue(new Response(null, { status: 401 }));
+
+    expect(await requestLobby()).toEqual({
+      kind: "failed",
+      reason: "sessionEnded",
+    });
+  });
+
+  it.each([500])("fails on a %i", async (status) => {
     fetchStub.mockResolvedValue(new Response(null, { status }));
 
     expect(await requestLobby()).toEqual({ kind: "failed", reason: "failed" });
@@ -207,7 +225,16 @@ describe("findTable", () => {
     expect(await findTable(CODE)).toEqual({ kind: "missing" });
   });
 
-  it.each([401, 500, 503])("isn't missing on a %i", async (status) => {
+  it("says when the session has ended", async () => {
+    fetchStub.mockResolvedValue(new Response(null, { status: 401 }));
+
+    expect(await findTable(CODE)).toEqual({
+      kind: "failed",
+      reason: "sessionEnded",
+    });
+  });
+
+  it.each([500, 503])("isn't missing on a %i", async (status) => {
     fetchStub.mockResolvedValue(new Response(null, { status }));
 
     expect(await findTable(CODE)).toEqual({ kind: "failed", reason: "failed" });
