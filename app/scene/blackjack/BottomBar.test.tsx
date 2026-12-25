@@ -597,7 +597,8 @@ describe("BottomBar once the connection has stopped", () => {
     ["tableFull", "The table is full"],
     ["tableMissing", "There’s no table here"],
     ["openedElsewhere", "You’re playing in another tab"],
-    ["signInFailed", "We couldn’t let you in"],
+    ["checkFailed", "We couldn’t let you in"],
+    ["unsupportedBrowser", "We couldn’t let you in"],
     ["signedOut", "You’re signed out"],
   ])("explains %s", (stopped, title) => {
     expect(stoppedBar(stopped)).toContain(title);
@@ -607,11 +608,20 @@ describe("BottomBar once the connection has stopped", () => {
     ["tableFull", "Try again"],
     ["tableMissing", "Main table"],
     ["openedElsewhere", "Play here"],
-    ["signInFailed", "Try again"],
+    ["checkFailed", "Try again"],
+    ["unsupportedBrowser", "Try again"],
   ])("offers one button for %s", (stopped, label) => {
     expect(stoppedBar(stopped).match(/<button.*?<\/button>/gs)).toEqual([
       expect.stringContaining(label),
     ]);
+  });
+
+  it("blames an ad blocker when Turnstile doesn't pass them", () => {
+    expect(stoppedBar("checkFailed")).toContain("ad blocker");
+  });
+
+  it("asks for cookies in a browser it can't sign in", () => {
+    expect(stoppedBar("unsupportedBrowser")).toContain("Allow cookies");
   });
 
   it("offers a signed-out player their account or a new guest", () => {
