@@ -1,6 +1,6 @@
-// This file runs the atoms against a real `LocalTable`, and is the only test of
-// the order a connection reports the wallet in. The other state tests use a
-// fake connection or a bare store.
+// Most of this file runs the atoms against a real `LocalTable`, the only tests
+// of the order a connection reports the wallet in. A few tests here use a fake
+// connection or a bare store, like the other state tests.
 
 import { createStore } from "jotai";
 import type { Atom, Store } from "jotai";
