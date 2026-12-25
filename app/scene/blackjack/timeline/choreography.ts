@@ -27,12 +27,14 @@ import type {
 } from "@/scene/blackjack/layout";
 import {
   CARD_REST_Y,
+  chipIndex,
   chipSeat,
   DEALER_FAN_X,
   dealerCardKey,
   DISCARD_POSE,
   FACE_DOWN_REST_Y,
   handCardKey,
+  isChipKey,
   isPurseKey,
   payoutPose,
   pieceOf,
@@ -424,14 +426,6 @@ function isSameTarget(a: PieceTarget, b: PieceTarget): boolean {
     a.pose.yaw === b.pose.yaw &&
     a.pose.roll === b.pose.roll
   );
-}
-
-function isChipKey(key: PieceKey): key is ChipKey {
-  return pieceOf(key) === "chip";
-}
-
-function chipIndex(key: ChipKey): number {
-  return Number(key.split(":").at(-1));
 }
 
 /** Keys an event hands from one card to another, applied before the diff. */

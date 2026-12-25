@@ -53,6 +53,7 @@ export type ChipKey =
   | `stack:${number}:${number}:${number}`
   | `insurance:${number}:${number}`
   | `purse:${number}:${number}:${number}`;
+type PurseKey = Extract<ChipKey, `purse:${string}`>;
 export type PieceKey = CardKey | ChipKey;
 export type Piece = "card" | "chip";
 
@@ -212,6 +213,10 @@ export function pieceOf(key: PieceKey): Piece {
     : "card";
 }
 
+export function isChipKey(key: PieceKey): key is ChipKey {
+  return pieceOf(key) === "chip";
+}
+
 /**
  * A chip of a seat's purse: the `index`th of its chips of this denomination,
  * counted from the bottom of their first column.
@@ -224,7 +229,7 @@ export function purseChipKey(
   return `purse:${seat}:${denomination}:${index}`;
 }
 
-export function isPurseKey(key: PieceKey): boolean {
+export function isPurseKey(key: PieceKey): key is PurseKey {
   return key.startsWith("purse:");
 }
 
@@ -235,6 +240,11 @@ export function chipSeat(key: ChipKey): SeatNumber {
     throw new Error(`${key} names no seat`);
   }
   return seat;
+}
+
+/** A chip's place among those its key counts, from 0 at the bottom. */
+export function chipIndex(key: ChipKey): number {
+  return Number(key.split(":").at(-1));
 }
 
 /** The chip `index` up a stack whose bottom chip is at `base`. */
