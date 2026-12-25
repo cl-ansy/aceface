@@ -86,6 +86,11 @@ typography:
     fontSize: 24px
     fontWeight: 900
     lineHeight: 24px
+  side-phone:
+    fontFamily: Sofia Sans Extra Condensed
+    fontSize: 22px
+    fontWeight: 900
+    lineHeight: 22px
   key-hint:
     fontFamily: Sofia Sans Extra Condensed
     fontSize: 18px
@@ -121,11 +126,21 @@ typography:
     fontSize: 36px
     fontWeight: 900
     lineHeight: 36px
+  title-phone:
+    fontFamily: Sofia Sans Extra Condensed
+    fontSize: 32px
+    fontWeight: 900
+    lineHeight: 32px
   tab:
     fontFamily: Sofia Sans Extra Condensed
     fontSize: 28px
     fontWeight: 900
     lineHeight: 28px
+  tab-phone:
+    fontFamily: Sofia Sans Extra Condensed
+    fontSize: 24px
+    fontWeight: 900
+    lineHeight: 24px
   heading:
     fontFamily: Sofia Sans Extra Condensed
     fontSize: 20px
