@@ -147,45 +147,54 @@ describe("when a player who sat the round out leaves during it", () => {
 
 describe("double", () => {
   it.each([
-    { total: 8, cards: ["S5", "D3"], allowedBy: [] },
-    { total: 9, cards: ["S5", "D4"], allowedBy: ["nineToEleven"] },
     {
-      total: 10,
+      name: "8 isn't allowed under either rule",
+      cards: ["S5", "D3"],
+      allowedBy: [],
+    },
+    {
+      name: "9 is allowed under nineToEleven only",
+      cards: ["S5", "D4"],
+      allowedBy: ["nineToEleven"],
+    },
+    {
+      name: "10 is allowed under both rules",
       cards: ["S6", "D4"],
       allowedBy: ["nineToEleven", "tenToEleven"],
     },
     {
-      total: 11,
+      name: "11 is allowed under both rules",
       cards: ["S6", "D5"],
       allowedBy: ["nineToEleven", "tenToEleven"],
     },
-    { total: 12, cards: ["ST", "D2"], allowedBy: [] },
-  ] as const)(
-    "on $total is allowed by $allowedBy",
-    ({ cards: [first, second], allowedBy }) => {
-      const limits = ["nineToEleven", "tenToEleven"] as const;
-
-      const allowing = limits.filter((doubleOn) => {
-        const table = seatedTable([1], {
-          rules: { doubleOn },
-          shoeTop: [first, "H7", second, "D9"],
-        });
-        const { state } = applied(table, {
-          type: "bet",
-          seat: 1,
-          amountCents: BET_CENTS,
-        });
-        const result = reduce(
-          state,
-          { type: "double", seat: 1 },
-          openTime(state),
-        );
-        return result.kind === "applied";
-      });
-
-      expect(allowing).toEqual(allowedBy);
+    {
+      name: "12 isn't allowed under either rule",
+      cards: ["ST", "D2"],
+      allowedBy: [],
     },
-  );
+  ] as const)("on $name", ({ cards: [first, second], allowedBy }) => {
+    const limits = ["nineToEleven", "tenToEleven"] as const;
+
+    const allowing = limits.filter((doubleOn) => {
+      const table = seatedTable([1], {
+        rules: { doubleOn },
+        shoeTop: [first, "H7", second, "D9"],
+      });
+      const { state } = applied(table, {
+        type: "bet",
+        seat: 1,
+        amountCents: BET_CENTS,
+      });
+      const result = reduce(
+        state,
+        { type: "double", seat: 1 },
+        openTime(state),
+      );
+      return result.kind === "applied";
+    });
+
+    expect(allowing).toEqual(allowedBy);
+  });
 
   it("emits handDoubled with the doubled bet and the balance after it", () => {
     const { events } = applied(onFirstTurn(), { type: "double", seat: 1 });

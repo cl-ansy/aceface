@@ -229,6 +229,8 @@ describe("what a client is sent before the reveal", () => {
   const INSURE = { type: "insurance", seat: 1, take: true } as const;
   const HIT = { type: "hit", seat: 1 } as const;
   const STAND = { type: "stand", seat: 1 } as const;
+  const DOUBLE = { type: "double", seat: 1 } as const;
+  const SURRENDER = { type: "surrender", seat: 1 } as const;
 
   it("is the same for any hole card under a ten", () => {
     const intents = [BET, HIT, STAND];
@@ -244,6 +246,24 @@ describe("what a client is sent before the reveal", () => {
 
     const withFive = sentBeforeReveal(["S9", "HA", "D4", "D5", "C2"], intents);
     const withNine = sentBeforeReveal(["S9", "HA", "D4", "D9", "C2"], intents);
+
+    expect(withFive).toEqual(withNine);
+  });
+
+  it("is the same for any hole card when a hand doubles", () => {
+    const intents = [BET, DOUBLE];
+
+    const withFive = sentBeforeReveal(["S5", "HK", "S6", "D5", "C2"], intents);
+    const withNine = sentBeforeReveal(["S5", "HK", "S6", "D9", "C2"], intents);
+
+    expect(withFive).toEqual(withNine);
+  });
+
+  it("is the same for any hole card when a hand surrenders", () => {
+    const intents = [BET, SURRENDER];
+
+    const withFive = sentBeforeReveal(["ST", "HK", "D6", "D5"], intents);
+    const withNine = sentBeforeReveal(["ST", "HK", "D6", "D9"], intents);
 
     expect(withFive).toEqual(withNine);
   });
