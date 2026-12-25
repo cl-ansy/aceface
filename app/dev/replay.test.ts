@@ -3,12 +3,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ServerMessage } from "@aceface/engine/blackjack";
 import { parseScenario } from "@aceface/engine/blackjack/testing";
 
+import type { SeatNames } from "@/connection/TableConnection";
 import { buildReplay, createReplayTable } from "@/dev/replay";
 import type { ReplayTable } from "@/dev/replay";
+import skippedSeatsJson from "/docs/scenarios/deal-order-skips-empty-seats.json?raw";
 import splitUnlikeTensJson from "/docs/scenarios/split-unlike-tens.json?raw";
 
 const STEP_MS = 100;
 const splitUnlikeTens: unknown = JSON.parse(splitUnlikeTensJson);
+const skippedSeats: unknown = JSON.parse(skippedSeatsJson);
 
 function splitReplay() {
   return buildReplay(
@@ -93,6 +96,11 @@ describe("createReplayTable", () => {
       subscribe: (table: ReplayTable, listener: () => void) =>
         table.subscribeStatus(listener),
     },
+    {
+      kind: "names",
+      subscribe: (table: ReplayTable, listener: () => void) =>
+        table.subscribeNames(listener),
+    },
   ])(
     "tells a $kind listener that subscribes after close nothing",
     async ({ subscribe }) => {
@@ -130,6 +138,37 @@ describe("createReplayTable", () => {
       kind: "snapshot",
       view: splitReplay().steps[1]?.view,
     });
+  });
+
+  it("names every taken seat", async () => {
+    const replay = buildReplay(
+      parseScenario(skippedSeats, "deal-order-skips-empty-seats"),
+      "default",
+    );
+    const listener = vi.fn<(names: SeatNames) => void>();
+
+    createReplayTable(replay).subscribeNames(listener);
+    await Promise.resolve();
+
+    expect(listener.mock.lastCall?.[0]).toEqual(
+      new Map([1, 3, 5].map((seat) => [seat, `Player ${seat}`])),
+    );
+  });
+
+  it.each([
+    { sends: "a step", send: (table: ReplayTable) => table.step() },
+    { sends: "a reconnect", send: (table: ReplayTable) => table.reconnect() },
+  ])("tells the names after the message on $sends", async ({ send }) => {
+    const { table } = await subscribed();
+    const heard: Array<string> = [];
+    table.subscribe(({ kind }) => heard.push(kind));
+    table.subscribeNames(() => heard.push("names"));
+    await Promise.resolve();
+    const heardBefore = heard.length;
+
+    send(table);
+
+    expect(heard.slice(heardBefore)).toEqual([expect.any(String), "names"]);
   });
 
   it("plays a step per interval and stops at the end", async () => {

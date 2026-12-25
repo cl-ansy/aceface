@@ -11,6 +11,7 @@ import type { Scenario, ScenarioCase } from "@aceface/engine/blackjack/testing";
 import { createFeed } from "@/connection/feed";
 import type {
   ConnectionStatus,
+  SeatNames,
   TableConnection,
 } from "@/connection/TableConnection";
 
@@ -70,15 +71,26 @@ export function buildReplay(scenario: Scenario, variant: string): Replay {
   return { snapshot: viewFor(startTable(scenarioCase), viewer), steps };
 }
 
+/** Made-up names, since a scenario has none. */
+function seatNames(view: TableView): SeatNames {
+  return new Map(
+    Object.keys(view.seats).map((seat) => [Number(seat), `Player ${seat}`]),
+  );
+}
+
 export function createReplayTable(replay: Replay): ReplayTable {
   const messages = createFeed<ServerMessage>(currentSnapshot);
+  const names = createFeed(() => seatNames(currentView()));
   const statuses = createFeed<ConnectionStatus>(() => "online");
   let position = 0;
   let timer: ReturnType<typeof setInterval> | null = null;
 
+  function currentView(): TableView {
+    return replay.steps[position - 1]?.view ?? replay.snapshot;
+  }
+
   function currentSnapshot(): ServerMessage {
-    const view = replay.steps[position - 1]?.view ?? replay.snapshot;
-    return { kind: "snapshot", view };
+    return { kind: "snapshot", view: currentView() };
   }
 
   function step(): boolean {
@@ -88,6 +100,7 @@ export function createReplayTable(replay: Replay): ReplayTable {
     }
     position += 1;
     messages.tell({ kind: "update", view: next.view, events: next.events });
+    names.tell(seatNames(next.view));
     return true;
   }
 
@@ -106,13 +119,14 @@ export function createReplayTable(replay: Replay): ReplayTable {
     subscribe: messages.subscribe,
     takeMarker: () => Promise.resolve(false),
     subscribeWallet: () => () => undefined,
-    subscribeNames: () => () => undefined,
+    subscribeNames: names.subscribe,
     repayDebt: () => Promise.resolve(false),
     declareBankruptcy: () => Promise.resolve(false),
     subscribeStatus: statuses.subscribe,
     close() {
       pause();
       messages.close();
+      names.close();
       statuses.close();
     },
     step,
@@ -129,6 +143,8 @@ export function createReplayTable(replay: Replay): ReplayTable {
     isPlaying: () => timer !== null,
     reconnect() {
       messages.tell(currentSnapshot());
+      // After the snapshot, which clears the names.
+      names.tell(seatNames(currentView()));
     },
     position: () => position,
   };
