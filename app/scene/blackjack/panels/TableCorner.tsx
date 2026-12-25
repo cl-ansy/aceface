@@ -2,8 +2,8 @@ import { useAtomValue } from "jotai";
 
 import { CURRENCY_NAME, formatAmount } from "@/lib/currency";
 import { cn } from "@/lib/utils";
-import { DebtDialog } from "@/scene/blackjack/DebtDialog";
-import TableMenu from "@/scene/blackjack/TableMenu";
+import { DebtDialog } from "@/scene/blackjack/panels/DebtDialog";
+import TableMenu from "@/scene/blackjack/panels/TableMenu";
 import { balanceCentsAtom, linkNoticeAtom } from "@/state/blackjackAtoms";
 
 const COIN_URL = "/assets/credits/coin.webp";

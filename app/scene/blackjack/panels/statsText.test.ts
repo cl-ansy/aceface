@@ -7,7 +7,7 @@ import type {
 } from "@aceface/engine/blackjack";
 import { NO_SEAT_STATS, NO_STRATEGY_STATS } from "@aceface/engine/blackjack";
 
-import { statsSummary } from "@/scene/blackjack/statsText";
+import { statsSummary } from "@/scene/blackjack/panels/statsText";
 
 // Every count differs, so a row showing the wrong one fails.
 const SEAT_STATS: SeatStats = {

@@ -16,9 +16,9 @@ import {
   OneFieldFormKey,
 } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
-import { ShareTable } from "@/scene/blackjack/ShareTable";
+import { ShareTable } from "@/scene/blackjack/panels/ShareTable";
 import { NEW_TABLE_FAILURE_TEXT } from "@/scene/blackjack/tableText";
-import { useSwitchProblem } from "@/scene/blackjack/useSwitchProblem";
+import { useSwitchProblem } from "@/scene/blackjack/panels/useSwitchProblem";
 import {
   canSwitchTableAtom,
   switchTableAtom,
@@ -26,7 +26,7 @@ import {
 } from "@/state/blackjackAtoms";
 import { makeTableAtom, newTableAtom } from "@/state/tableAtoms";
 
-import { MAX_TABLE_NAME_LENGTH } from "../../../apiContract.ts";
+import { MAX_TABLE_NAME_LENGTH } from "../../../../apiContract.ts";
 
 function NewTableForm() {
   const newTable = useAtomValue(newTableAtom);

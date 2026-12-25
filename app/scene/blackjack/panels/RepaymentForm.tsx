@@ -18,8 +18,11 @@ import {
 } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
 import { formatAmount } from "@/lib/currency";
-import { repaymentCents, repaymentSchema } from "@/scene/blackjack/repayment";
-import type { RepaymentFields } from "@/scene/blackjack/repayment";
+import {
+  repaymentCents,
+  repaymentSchema,
+} from "@/scene/blackjack/panels/repayment";
+import type { RepaymentFields } from "@/scene/blackjack/panels/repayment";
 import { walletOutcomeText } from "@/scene/blackjack/walletText";
 import {
   canSendAtom,

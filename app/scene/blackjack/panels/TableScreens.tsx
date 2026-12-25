@@ -1,9 +1,9 @@
 import { useAtomValue } from "jotai";
 
-import { JoinTable } from "@/scene/blackjack/JoinTable";
-import { LobbyList } from "@/scene/blackjack/LobbyList";
-import { NewTable } from "@/scene/blackjack/NewTable";
-import { ShareTable } from "@/scene/blackjack/ShareTable";
+import { JoinTable } from "@/scene/blackjack/panels/JoinTable";
+import { LobbyList } from "@/scene/blackjack/panels/LobbyList";
+import { NewTable } from "@/scene/blackjack/panels/NewTable";
+import { ShareTable } from "@/scene/blackjack/panels/ShareTable";
 import { currentTableAtom } from "@/state/blackjackAtoms";
 import type { TableDialog } from "@/state/tableAtoms";
 

@@ -4,10 +4,10 @@ import type { TableRules } from "@aceface/engine/blackjack";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/Dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
-import { rulesSummary } from "@/scene/blackjack/rulesText";
+import { rulesSummary } from "@/scene/blackjack/panels/rulesText";
 import { SHORTCUTS } from "@/scene/blackjack/bar/shortcuts";
-import { statsSummary } from "@/scene/blackjack/statsText";
-import type { FactGroup } from "@/scene/blackjack/statsText";
+import { statsSummary } from "@/scene/blackjack/panels/statsText";
+import type { FactGroup } from "@/scene/blackjack/panels/statsText";
 import { useOpenerFocus } from "@/components/ui/useOpenerFocus";
 import {
   seatStatsAtom,

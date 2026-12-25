@@ -7,7 +7,7 @@ import type { TableView } from "@aceface/engine/blackjack";
 import { seatedTable } from "@aceface/engine/blackjack/testing";
 
 import type { Wallet } from "@/connection/TableConnection";
-import TableCorner from "@/scene/blackjack/TableCorner";
+import TableCorner from "@/scene/blackjack/panels/TableCorner";
 import {
   displayedViewAtom,
   linkNoticeAtom,

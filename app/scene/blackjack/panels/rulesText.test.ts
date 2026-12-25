@@ -6,7 +6,7 @@ import {
 } from "@aceface/engine/blackjack";
 import type { TableRules } from "@aceface/engine/blackjack";
 
-import { rulesSummary } from "@/scene/blackjack/rulesText";
+import { rulesSummary } from "@/scene/blackjack/panels/rulesText";
 
 function rowValue(rules: TableRules, field: keyof TableRules): string {
   const row = rulesSummary(rules)

@@ -22,7 +22,7 @@ import {
   cellCode,
   isSpot,
   rowLabel,
-} from "@/scene/blackjack/cheatSheetText";
+} from "@/scene/blackjack/panels/cheatSheetText";
 import { TABLE_KEYS } from "@/scene/blackjack/bar/shortcuts";
 import { tableRulesAtom } from "@/state/blackjackAtoms";
 import { chartSpotAtom, strategyPanelAtom } from "@/state/strategyAtoms";

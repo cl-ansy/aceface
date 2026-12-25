@@ -8,7 +8,7 @@ import type { Hand } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
 import { BottomBar } from "@/scene/blackjack/bar/BottomBar";
-import CheatSheet from "@/scene/blackjack/CheatSheet";
+import CheatSheet from "@/scene/blackjack/panels/CheatSheet";
 import { displayedViewAtom, tableViewAtom } from "@/state/blackjackAtoms";
 import { strategyPanelAtom } from "@/state/strategyAtoms";
 import type { StrategyPanel } from "@/state/strategyAtoms";

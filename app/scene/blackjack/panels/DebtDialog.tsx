@@ -20,7 +20,7 @@ import {
 } from "@/state/blackjackAtoms";
 
 const RepaymentForm = orLoadFailed(
-  () => import("@/scene/blackjack/RepaymentForm"),
+  () => import("@/scene/blackjack/panels/RepaymentForm"),
 );
 
 /** Why you can't pay any of it back now, or null when you can. */

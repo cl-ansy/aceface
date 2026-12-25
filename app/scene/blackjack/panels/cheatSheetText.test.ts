@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { ChartRow } from "@aceface/engine/blackjack";
 
-import { cellCode, isSpot, rowLabel } from "@/scene/blackjack/cheatSheetText";
+import {
+  cellCode,
+  isSpot,
+  rowLabel,
+} from "@/scene/blackjack/panels/cheatSheetText";
 
 const SIX_INDEX = 4;
 

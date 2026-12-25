@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 import { viewFor } from "@aceface/engine/blackjack";
 import { seatedTable } from "@aceface/engine/blackjack/testing";
 
-import RulesDialog, { RulesTabs } from "@/scene/blackjack/RulesDialog";
+import RulesDialog, { RulesTabs } from "@/scene/blackjack/panels/RulesDialog";
 import { tableViewAtom } from "@/state/blackjackAtoms";
 import { RULES_TABS, rulesDialogAtom } from "@/state/rulesDialogAtom";
 

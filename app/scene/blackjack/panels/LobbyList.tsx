@@ -10,7 +10,7 @@ import {
   lobbyStatusText,
   REFRESHING,
 } from "@/scene/blackjack/tableText";
-import { useSwitchProblem } from "@/scene/blackjack/useSwitchProblem";
+import { useSwitchProblem } from "@/scene/blackjack/panels/useSwitchProblem";
 import type { LobbyTable } from "@/session/tableRequests";
 import {
   canSwitchTableAtom,
