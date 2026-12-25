@@ -347,7 +347,7 @@ const DEFAULT_TABLE_RULES: TableRules = {
 };
 ```
 
-A table's config is `Partial<TableRules>` merged over `DEFAULT_TABLE_RULES`, validated once by `createTableRules` against the ranges above, then kept in table state for the life of the table. The three time limits are the exception: a table the server has stored takes them from its config each time it loads, and a timer already running keeps its deadline. The other rules never change under a table.
+A table's config is `Partial<TableRules>` merged over `DEFAULT_TABLE_RULES`, validated once by `createTableRules` against the ranges above, then kept in table state for the life of the table. The three time limits are the exception: a table the server has stored takes them from its config each time it loads, and a timer already running keeps its deadline. A table stored before a rule existed gets its config's value for it, which is what the table already did. The other rules never change under a table.
 
 A small shoe with seven seats can run out mid-round. That's allowed: section 2's mid-round shuffle handles it, so no deck count is rejected for running short.
 

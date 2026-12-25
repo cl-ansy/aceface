@@ -53,21 +53,22 @@ export function openTable(
 }
 
 /**
- * A stored table with its config's time limits. The other rules stay as they
- * are, since a round and a shoe can be in play under them, and so does a
- * deadline already set.
+ * A stored table with its config's time limits, and the config's value for any
+ * rule it was stored without. The other rules stay as they are, since a round
+ * and a shoe can be in play under them, and so does a deadline already set.
  */
 export function withTimeLimits(
-  state: TableState,
-  { bettingWindowMs, insuranceWindowMs, turnTimeoutMs }: TableRules,
+  stored: TableState,
+  rules: TableRules,
 ): TableState {
   return {
-    ...state,
+    ...stored,
     rules: {
-      ...state.rules,
-      bettingWindowMs,
-      insuranceWindowMs,
-      turnTimeoutMs,
+      ...rules,
+      ...stored.rules,
+      bettingWindowMs: rules.bettingWindowMs,
+      insuranceWindowMs: rules.insuranceWindowMs,
+      turnTimeoutMs: rules.turnTimeoutMs,
     },
   };
 }

@@ -62,7 +62,7 @@ describe("withTimeLimits", () => {
     turnTimeoutMs: 45_000,
   };
 
-  it("takes only the time limits from the config", () => {
+  it("keeps the stored rules but for the time limits", () => {
     const state = lastRoundOfShoe();
     const config = createTableRules({
       ...LIMITS,
@@ -75,6 +75,28 @@ describe("withTimeLimits", () => {
       ...state,
       rules: { ...state.rules, ...LIMITS },
     });
+  });
+
+  it("plays with the config's value for a rule it was stored without", () => {
+    const table = seatedTable([1]);
+    const storedJson = JSON.stringify({
+      ...table,
+      rules: { ...table.rules, minBetCents: undefined },
+    });
+    const stored: TableState = JSON.parse(storedJson);
+    const loaded = withTimeLimits(
+      stored,
+      createTableRules({ minBetCents: 500 }),
+    );
+
+    const result = applyIntent(
+      loaded,
+      { type: "bet", seat: 1, amountCents: 100 },
+      NOW,
+      inOrder,
+    );
+
+    expect(result).toEqual({ kind: "rejected", reason: "betOutOfRange" });
   });
 
   it("gives the next turn the new limit", () => {

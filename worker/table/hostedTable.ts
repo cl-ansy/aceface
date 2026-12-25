@@ -141,7 +141,7 @@ function shuffle(cards: ReadonlyArray<CardName>): ReadonlyArray<CardName> {
   return shuffleCards(cards, randomInt);
 }
 
-/** Opens the table in storage, or starts it from its config the first time. After that only the time limits come from the config, and the other rules are the stored ones. */
+/** Opens the table in storage, or starts it from its config the first time. After that only the time limits and any rule the table was stored without come from the config, and the other rules are the stored ones. */
 export function openHostedTable<
   State extends GameState<Seat>,
   Seat extends number,
