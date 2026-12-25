@@ -87,8 +87,8 @@ function AboutText() {
         <h3 className={HEADING}>Fair play</h3>
         <p>
           The server shuffles and deals. No player’s device is ever sent the
-          order of the shoe, and none is sent the dealer’s hidden card until the
-          dealer’s turn or a dealer blackjack. Bets, balances and results never
+          order of the shoe, and none is sent the dealer’s hidden card while any
+          player still has a decision to make. Bets, balances and results never
           affect the shuffle.
         </p>
       </section>
