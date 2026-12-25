@@ -1,8 +1,11 @@
 import type { ChipDenomination } from "@/lib/chips";
 import { TABLE } from "@/lib/table";
-import { CHIP_DIAMETER, CHIP_THICKNESS } from "@/scene/blackjack/chips";
 import { FACE_UP_ROLL } from "@/scene/blackjack/pose";
 import type { Pose } from "@/scene/blackjack/pose";
+import { CHIP_DIAMETER, CHIP_THICKNESS } from "@/scene/common/meshes/chipModel";
+
+/** The places a rack trough has past its float for chips of one value going in or out at once. */
+export const RACK_PLACES = 15;
 
 /**
  * Standing on edge across a trough, tipped up from lying flat, so its face

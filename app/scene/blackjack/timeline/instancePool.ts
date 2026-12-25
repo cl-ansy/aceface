@@ -1,6 +1,6 @@
 import type { ClientEvent } from "@aceface/engine/blackjack";
 
-import { CHIP_CAPACITY } from "@/scene/blackjack/chips";
+import { CHIP_CAPACITY } from "@/scene/blackjack/chipStack";
 import { pieceOf, SHOE_POSE } from "@/scene/blackjack/layout";
 import type { Piece, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
 import { JITTER_OFFSET, JITTER_YAW, NO_JITTER } from "@/scene/blackjack/pose";

@@ -1,6 +1,5 @@
 import { TABLE } from "@/lib/table";
 import { CARD_REST_Y, FACE_DOWN_REST_Y } from "@/scene/blackjack/cardRests";
-import { CHIP_DIAMETER } from "@/scene/blackjack/chips";
 import {
   DEALER_FAN_X,
   DISCARD_POSE,
@@ -45,6 +44,7 @@ import {
   CARD_THICKNESS,
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
+import { CHIP_DIAMETER } from "@/scene/common/meshes/chipModel";
 
 /**
  * How far out of the shoe's mouth a dealt card has lain down: far enough to

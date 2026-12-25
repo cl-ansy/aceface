@@ -2,13 +2,7 @@ import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import type { SeatNumber, ClientEvent } from "@aceface/engine/blackjack";
 
 import type { ChipDenomination } from "@/lib/chips";
-import {
-  CHIP_THICKNESS,
-  chipDenomination,
-  chipLayerIndex,
-  chipStack,
-  RACK_PLACES,
-} from "@/scene/blackjack/chips";
+import { chipStack } from "@/scene/blackjack/chipStack";
 import type { ChipKey, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
 import {
   chipIndex,
@@ -21,7 +15,7 @@ import {
   stackPose,
 } from "@/scene/blackjack/layout";
 import type { Pose } from "@/scene/blackjack/pose";
-import { trayPose } from "@/scene/blackjack/rack";
+import { RACK_PLACES, trayPose } from "@/scene/blackjack/rack";
 import {
   HOLE_CARD,
   UPCARD,
@@ -57,6 +51,11 @@ import {
   REVEAL_PULL_MS,
   SLIDE_MS,
 } from "@/scene/blackjack/timeline/timing";
+import {
+  CHIP_THICKNESS,
+  chipDenomination,
+  chipLayerIndex,
+} from "@/scene/common/meshes/chipModel";
 
 type Choreography = {
   readonly moves: ReadonlyArray<Move>;

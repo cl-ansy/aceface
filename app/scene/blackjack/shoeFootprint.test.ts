@@ -18,7 +18,6 @@ import type { TableMessage } from "@/connection/TableConnection";
 import { TABLE } from "@/lib/table";
 import { cardBow } from "@/scene/blackjack/cardBow";
 import { bowOffset } from "@/scene/blackjack/cardRests";
-import { CHIP_DIAMETER, CHIP_THICKNESS } from "@/scene/blackjack/chips";
 import { cardLayout, chipLayout, SHOE_POSE } from "@/scene/blackjack/layout";
 import type { CardKey } from "@/scene/blackjack/layout";
 import { FACE_DOWN_ROLL, NO_JITTER } from "@/scene/blackjack/pose";
@@ -37,6 +36,7 @@ import {
   CARD_THICKNESS,
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
+import { CHIP_DIAMETER, CHIP_THICKNESS } from "@/scene/common/meshes/chipModel";
 
 const SIX_DECKS = 312;
 const [firstTrough = 0, secondTrough = 0] = TABLE.chipRack.troughXs;

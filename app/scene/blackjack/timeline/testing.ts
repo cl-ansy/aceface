@@ -23,11 +23,6 @@ import { TABLE } from "@/lib/table";
 import { cardBow } from "@/scene/blackjack/cardBow";
 import { bowOffset } from "@/scene/blackjack/cardRests";
 import {
-  CHIP_DIAMETER,
-  CHIP_THICKNESS,
-  MAX_PURSE_COLUMN,
-} from "@/scene/blackjack/chips";
-import {
   chipIndex,
   chipSeat,
   isChipKey,
@@ -45,7 +40,7 @@ import {
 } from "@/scene/blackjack/pose";
 import type { Jitter, Pose } from "@/scene/blackjack/pose";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
-import { startingPurses } from "@/scene/blackjack/purse";
+import { MAX_PURSE_COLUMN, startingPurses } from "@/scene/blackjack/purse";
 import type { PurseFlow } from "@/scene/blackjack/purse";
 import type { Move } from "@/scene/blackjack/timeline/moves";
 import {
@@ -61,6 +56,7 @@ import {
   CARD_THICKNESS,
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
+import { CHIP_DIAMETER, CHIP_THICKNESS } from "@/scene/common/meshes/chipModel";
 
 /**
  * A reducer table that turns seated actions into the messages a connection

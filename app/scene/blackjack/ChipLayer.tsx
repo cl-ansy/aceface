@@ -7,7 +7,7 @@ import {
   createChipInstances,
   disposeChipInstances,
 } from "@/scene/blackjack/chipInstances";
-import { CHIP_CAPACITY } from "@/scene/blackjack/chips";
+import { CHIP_CAPACITY } from "@/scene/blackjack/chipStack";
 import { useChipTexture } from "@/scene/blackjack/useChipTexture";
 import type { FeltShadows } from "@/scene/common/meshes/feltShadow";
 import {

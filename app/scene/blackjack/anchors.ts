@@ -2,7 +2,6 @@ import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import type { PublicView, SeatNumber } from "@aceface/engine/blackjack";
 
 import { TABLE } from "@/lib/table";
-import { CHIP_DIAMETER } from "@/scene/blackjack/chips";
 import {
   CARD_FAN_X,
   BET_LOCAL_Z,
@@ -16,6 +15,7 @@ import {
 } from "@/scene/blackjack/layout";
 import { DEFAULT_AZIMUTH, railAzimuth } from "@/scene/common/cameras/orbit";
 import { CARD_LENGTH, CARD_WIDTH } from "@/scene/common/meshes/cards";
+import { CHIP_DIAMETER } from "@/scene/common/meshes/chipModel";
 
 /** A hand's badge or its amount tag, by the hand's id, an empty seat's Sit button, a taken seat's name, or the dealer's badge. */
 type AnchorKey =

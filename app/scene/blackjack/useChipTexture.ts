@@ -2,10 +2,10 @@ import type { CompressedArrayTexture } from "three";
 import { useThree } from "@react-three/fiber";
 import { suspend } from "suspend-react";
 
-import { CHIP_TEXTURE_PATH } from "@/scene/blackjack/chips";
 import { loadArrayTexture } from "@/scene/common/loaders/arrayTexture";
 import { CHIP_TEXTURE_KEY } from "@/scene/common/loaders/assetCaches";
 import { getKtx2Loader } from "@/scene/common/loaders/ktx2Loader";
+import { CHIP_TEXTURE_PATH } from "@/scene/common/meshes/chipModel";
 
 /** Every value's body colour, loaded once for the chip layer and the rack. */
 export function useChipTexture(): CompressedArrayTexture {

@@ -21,17 +21,15 @@ import {
 } from "@/scene/blackjack/cardRests";
 import type { CardRest } from "@/scene/blackjack/cardRests";
 import {
-  CHIP_DIAMETER,
-  CHIP_GAP,
-  CHIP_THICKNESS,
-  chipLayerIndex,
   chipStack,
   MAX_CHIPS_PER_STACK,
   WAGER_STACKS,
+} from "@/scene/blackjack/chipStack";
+import {
   MAX_PURSE_COLUMN,
   PURSE_SLOTS,
-} from "@/scene/blackjack/chips";
-import { startingPurse } from "@/scene/blackjack/purse";
+  startingPurse,
+} from "@/scene/blackjack/purse";
 import type { Purse } from "@/scene/blackjack/purse";
 import {
   FACE_DOWN_ROLL,
@@ -46,6 +44,11 @@ import {
   CARD_WIDTH,
   cardLayerIndex,
 } from "@/scene/common/meshes/cards";
+import {
+  CHIP_DIAMETER,
+  CHIP_THICKNESS,
+  chipLayerIndex,
+} from "@/scene/common/meshes/chipModel";
 
 export type CardKey = `dealer:${number}` | `hand:${number}:${number}` | "shoe";
 /**
@@ -77,6 +80,8 @@ export const CARD_FAN_X = CARD_WIDTH * CARD_FAN_SHARE;
 const HAND_SPACING = CARD_WIDTH + (FANNED_CARDS - 1) * CARD_FAN_X + HAND_GAP;
 export const DEALER_FAN_X = CARD_WIDTH * DEALER_FAN_SHARE;
 const FELT_CLEARANCE = 0.004;
+/** Between two stacks side by side. */
+export const CHIP_GAP = 0.05;
 
 /** The base of a chip lying on the felt. */
 export const CHIP_REST_Y = TABLE.feltY + FELT_CLEARANCE;

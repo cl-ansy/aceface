@@ -6,7 +6,7 @@ import type {
 } from "@aceface/engine/blackjack";
 
 import type { ChipDenomination } from "@/lib/chips";
-import { chipDenomination, chipStack } from "@/scene/blackjack/chips";
+import { chipStack } from "@/scene/blackjack/chipStack";
 import {
   boxChipLayout,
   cardLayout,
@@ -19,6 +19,7 @@ import {
 import type { ChipKey, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
 import { nextPurses } from "@/scene/blackjack/purse";
 import type { Purse, PurseFlow } from "@/scene/blackjack/purse";
+import { chipDenomination } from "@/scene/common/meshes/chipModel";
 
 /** What an event does with the chips it takes off the felt. */
 type ChipSettlement = {

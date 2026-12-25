@@ -32,12 +32,7 @@ import {
   FACE_DOWN_BOW,
 } from "@/scene/blackjack/cardRests";
 import type { CardRest } from "@/scene/blackjack/cardRests";
-import {
-  CHIP_DIAMETER,
-  CHIP_THICKNESS,
-  RACK_PLACES,
-  MAX_PURSE_COLUMN,
-} from "@/scene/blackjack/chips";
+import { MAX_PURSE_COLUMN } from "@/scene/blackjack/purse";
 import type { CardKey, ChipKey, PieceTarget } from "@/scene/blackjack/layout";
 import {
   CARD_FAN_X,
@@ -67,7 +62,7 @@ import {
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
-import { rackFloat, trayPose } from "@/scene/blackjack/rack";
+import { RACK_PLACES, rackFloat, trayPose } from "@/scene/blackjack/rack";
 import {
   AZIMUTH_LIMIT,
   cameraPosition,
@@ -76,6 +71,7 @@ import {
   START_DISTANCE,
   START_POLAR,
 } from "@/scene/common/cameras/orbit";
+import { CHIP_DIAMETER, CHIP_THICKNESS } from "@/scene/common/meshes/chipModel";
 
 // The rank and suit printed in a card's top-left corner, measured off the
 // card art: 13% of its width and 24% of its length, with a little margin.

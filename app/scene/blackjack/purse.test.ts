@@ -3,27 +3,46 @@ import { describe, expect, it } from "vitest";
 import type { ClientEvent, PublicView } from "@aceface/engine/blackjack";
 import {
   CENTS_PER_CREDIT,
+  DEFAULT_TABLE_RULES,
   publicView,
   redactEvent,
   viewFor,
 } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
+import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import type { ChipDenomination } from "@/lib/chips";
 import {
   MAX_PURSE_CHIPS,
   MAX_PURSE_COLUMN,
+  nextPurse,
+  nextPurses,
+  PURSE_DENOMINATIONS,
   PURSE_SLOTS,
   PURSE_TOP_COLUMNS,
-} from "@/scene/blackjack/chips";
-import type { PurseRun } from "@/scene/blackjack/chips";
-import { nextPurse, nextPurses, startingPurse } from "@/scene/blackjack/purse";
-import type { Purse } from "@/scene/blackjack/purse";
+  PURSE_TOP_MIN,
+  purseRuns,
+  startingPurse,
+} from "@/scene/blackjack/purse";
+import type { Purse, PurseRun } from "@/scene/blackjack/purse";
 
+import { STARTING_GRANT_CENTS } from "../../../apiContract.ts";
+
+// Every whole credit to 200,000, the balances the purse's limits are held to.
+const EVERY_BALANCE_CENTS = Array.from(
+  { length: 200_001 },
+  (_, credits) => credits * CENTS_PER_CREDIT,
+);
+const MAX_PURSE_COLUMNS = 6;
 const THOUSAND_CREDITS_CENTS = 100_000;
 // 40 million credits, 4,000 of the largest chip.
 const HUGE_BALANCE_CENTS = 4_000_000_000;
 const NO_FLOW = { out: [], back: [] } as const;
+
+// Math.max spreads its arguments onto the stack, which 200,000 overflows.
+function largestOver(values: ReadonlyArray<number>): number {
+  return values.reduce((largest, value) => Math.max(largest, value), 0);
+}
 
 function centsOf(runs: ReadonlyArray<PurseRun>): number {
   return (
@@ -105,6 +124,91 @@ const HUNDREDS_PURSE: Purse = {
   ]),
 };
 const HUNDREDS_PURSE_CREDITS = 4982;
+
+describe("purseRuns", () => {
+  it("breaks the credits largest first", () => {
+    expect(purseRuns(98_800)).toEqual([
+      { denomination: 50, chips: 19 },
+      { denomination: 25, chips: 1 },
+      { denomination: 10, chips: 1 },
+    ]);
+  });
+
+  it.each(CHIP_DENOMINATIONS.filter((value) => value > 1))(
+    "tops the purse with %s from twelve of it",
+    (denomination) => {
+      const balanceCents = denomination * PURSE_TOP_MIN * CENTS_PER_CREDIT;
+
+      expect(purseRuns(balanceCents)[0]?.denomination).toBe(denomination);
+    },
+  );
+
+  it.each(CHIP_DENOMINATIONS.filter((value) => value > 1))(
+    "tops the purse with less than %s a credit short of twelve of it",
+    (denomination) => {
+      const balanceCents =
+        (denomination * PURSE_TOP_MIN - 1) * CENTS_PER_CREDIT;
+
+      expect(purseRuns(balanceCents)[0]?.denomination).toBeLessThan(
+        denomination,
+      );
+    },
+  );
+
+  it("keeps the starting balance's top through its smallest bet", () => {
+    const after = STARTING_GRANT_CENTS - DEFAULT_TABLE_RULES.minBetCents;
+
+    expect(purseRuns(after)[0]?.denomination).toBe(
+      purseRuns(STARTING_GRANT_CENTS)[0]?.denomination,
+    );
+  });
+
+  it("shows the starting balance as twenty fifties", () => {
+    expect(purseRuns(STARTING_GRANT_CENTS)).toEqual([
+      { denomination: 50, chips: 20 },
+    ]);
+  });
+
+  it(`draws at most ${PURSE_DENOMINATIONS} denominations to 200,000 credits`, () => {
+    const widest = largestOver(
+      EVERY_BALANCE_CENTS.map((cents) => purseRuns(cents).length),
+    );
+
+    expect(widest).toBeLessThanOrEqual(PURSE_DENOMINATIONS);
+  });
+
+  it(`draws at most ${MAX_PURSE_CHIPS} chips to 200,000 credits`, () => {
+    const most = largestOver(
+      EVERY_BALANCE_CENTS.map((cents) =>
+        purseRuns(cents).reduce((total, run) => total + run.chips, 0),
+      ),
+    );
+
+    expect(most).toBeLessThanOrEqual(MAX_PURSE_CHIPS);
+  });
+
+  it("stands in at most six columns to 200,000 credits", () => {
+    const most = largestOver(
+      EVERY_BALANCE_CENTS.map((cents) =>
+        purseRuns(cents).reduce(
+          (total, run) => total + Math.ceil(run.chips / MAX_PURSE_COLUMN),
+          0,
+        ),
+      ),
+    );
+
+    expect(most).toBeLessThanOrEqual(MAX_PURSE_COLUMNS);
+  });
+
+  it("stops at the most chips a purse shows", () => {
+    const chips = purseRuns(100_000_000).reduce(
+      (total, run) => total + run.chips,
+      0,
+    );
+
+    expect(chips).toBe(MAX_PURSE_CHIPS);
+  });
+});
 
 describe("startingPurse", () => {
   it("breaks 1,000 credits into 20 fifties", () => {

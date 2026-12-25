@@ -3,7 +3,6 @@ import { z } from "zod";
 
 import glbDataUrl from "/public/assets/models/Blackjack.glb?inline";
 import { TABLE } from "@/lib/table";
-import { CHIP_DIAMETER, CHIP_THICKNESS } from "@/scene/blackjack/chips";
 import { CARD_SIDES } from "@/scene/common/meshes/cardGeometry";
 import {
   CARD_BOW,
@@ -11,6 +10,7 @@ import {
   CARD_THICKNESS,
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
+import { CHIP_DIAMETER, CHIP_THICKNESS } from "@/scene/common/meshes/chipModel";
 import { FELT_SHADOW_LIFT } from "@/scene/common/meshes/feltShadow";
 import {
   CARD_MESH,

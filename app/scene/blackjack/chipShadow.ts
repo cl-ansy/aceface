@@ -1,11 +1,11 @@
 import type { Matrix4 } from "three";
 
 import { TABLE } from "@/lib/table";
-import { CHIP_THICKNESS } from "@/scene/blackjack/chips";
 import { CHIP_REST_Y } from "@/scene/blackjack/layout";
 import { LEVEL_PITCH } from "@/scene/blackjack/pose";
 import type { Jitter, Pose } from "@/scene/blackjack/pose";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
+import { CHIP_THICKNESS } from "@/scene/common/meshes/chipModel";
 import { FELT_SHADOW_LIFT } from "@/scene/common/meshes/feltShadow";
 
 /** A chip tipped this far, in radians, has no shadow left on the felt. */

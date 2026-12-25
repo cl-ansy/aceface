@@ -7,13 +7,8 @@ import { parseScenario } from "@aceface/engine/blackjack/testing";
 import type { TableMessage } from "@/connection/TableConnection";
 import { TABLE } from "@/lib/table";
 import { buildReplay } from "@/dev/replay";
-import {
-  CHIP_DIAMETER,
-  CHIP_GAP,
-  chipLayerIndex,
-  MAX_PURSE_CHIPS,
-} from "@/scene/blackjack/chips";
-import { isPurseKey } from "@/scene/blackjack/layout";
+import { MAX_PURSE_CHIPS } from "@/scene/blackjack/purse";
+import { CHIP_GAP, isPurseKey } from "@/scene/blackjack/layout";
 import type { ChipKey, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
 import type { Pose } from "@/scene/blackjack/pose";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
@@ -31,6 +26,7 @@ import {
 } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
+import { CHIP_DIAMETER, chipLayerIndex } from "@/scene/common/meshes/chipModel";
 
 const SEAT = 3;
 const LATER_MS = 60_000;

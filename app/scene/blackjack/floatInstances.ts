@@ -3,10 +3,10 @@ import { Matrix4 } from "three";
 
 import type { ChipInstances } from "@/scene/blackjack/chipInstances";
 import { createChipInstances } from "@/scene/blackjack/chipInstances";
-import { chipLayerIndex } from "@/scene/blackjack/chips";
 import { NO_JITTER } from "@/scene/blackjack/pose";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
 import type { FloatChip } from "@/scene/blackjack/rack";
+import { chipLayerIndex } from "@/scene/common/meshes/chipModel";
 
 const matrix = new Matrix4();
 

@@ -6,11 +6,11 @@ import {
   chipShadowMatrix,
   chipShadowStrength,
 } from "@/scene/blackjack/chipShadow";
-import { CHIP_THICKNESS } from "@/scene/blackjack/chips";
 import { CHIP_REST_Y, stackPose } from "@/scene/blackjack/layout";
 import { FACE_UP_ROLL, LEVEL_PITCH } from "@/scene/blackjack/pose";
 import type { Pose } from "@/scene/blackjack/pose";
 import { rackFloat } from "@/scene/blackjack/rack";
+import { CHIP_THICKNESS } from "@/scene/common/meshes/chipModel";
 import { FELT_SHADOW_LIFT } from "@/scene/common/meshes/feltShadow";
 
 const RESTING: Pose = {
