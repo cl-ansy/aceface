@@ -9,6 +9,7 @@ import {
 import { userEvent } from "@testing-library/user-event";
 import { createStore, Provider } from "jotai";
 import type { Store } from "jotai";
+import type { MockInstance } from "vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AccountDialog } from "@/account/AccountDialog";
@@ -99,6 +100,14 @@ async function openDialog(
   );
   await waitFor(() => expect(screen.queryByText("Loading…")).toBeNull());
   return userEvent.setup();
+}
+
+async function askForLink() {
+  const user = await openDialog(GUEST);
+  await user.type(screen.getByLabelText("Email"), EMAIL);
+  await user.click(screen.getByRole("button", { name: "Email me a link" }));
+  await waitFor(() => expect(renderWidget).toHaveBeenCalledOnce());
+  return user;
 }
 
 function errorUnder(label: string): string | null | undefined {
@@ -203,5 +212,46 @@ describe("the account screens", () => {
     expect(
       await screen.findByRole("dialog", { name: "Your password is changed" }),
     ).toBeDefined();
+  });
+});
+
+describe("Turnstile's check", () => {
+  let logged: MockInstance<typeof console.error>;
+
+  beforeEach(() => {
+    logged = vi.spyOn(console, "error").mockReturnValue();
+    renderWidget.mockReset().mockReturnValue(WIDGET_ID);
+  });
+
+  afterEach(async () => {
+    cleanup();
+    await waitFor(() => expect(logged).toHaveBeenCalledOnce());
+  });
+
+  it("shows inside the dialog", async () => {
+    await askForLink();
+
+    const dialog = screen.getByRole("dialog", { name: "Save your account" });
+    expect(within(dialog).getByText("Quick check")).toBeDefined();
+  });
+
+  it("goes when the dialog closes", async () => {
+    const user = await askForLink();
+
+    await user.click(screen.getByRole("button", { name: "Close" }));
+
+    await waitFor(() => expect(removeWidget).toHaveBeenCalledWith(WIDGET_ID));
+  });
+
+  it.each([
+    ["the check when the browser is online", true, FAILURE_TEXT.checkFailed],
+    ["the connection when it's offline", false, FAILURE_TEXT.noAnswer],
+  ])("blames %s", async (_blamed, isOnline, text) => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(isOnline);
+    await askForLink();
+
+    renderWidget.mock.lastCall?.[1]["error-callback"]("300010");
+
+    expect((await screen.findByRole("alert")).textContent).toBe(text);
   });
 });
