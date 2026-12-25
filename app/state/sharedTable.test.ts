@@ -7,20 +7,14 @@ import { DEFAULT_TABLE_RULES } from "@aceface/engine/blackjack";
 import type {
   Hand,
   SeatNumber,
-  ServerMessage,
   ServerRejectReason,
   TableIntent,
 } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
 import { SessionEndedError } from "@/connection/TableConnection";
-import type {
-  StatusListener,
-  TableConnection,
-  TableListener,
-  Wallet,
-  WalletListener,
-} from "@/connection/TableConnection";
+import type { Wallet } from "@/connection/TableConnection";
+import { fakeConnection } from "@/connection/testing/fakeConnection";
 import { roundTitle } from "@/scene/blackjack/roundTitle";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import { RESULTS_HOLD_MS } from "@/scene/blackjack/timeline/timing";
@@ -157,41 +151,12 @@ function sharedTable({
 }) {
   let state = seatedTable(seats, { shoeTop, balanceCents });
   let yourSeat = you;
-  const listeners = new Set<TableListener>();
-  const walletListeners = new Set<WalletListener>();
-  const statusListeners = new Set<StatusListener>();
-  const connection: TableConnection = {
-    hasTimeLimits,
-    sit: vi.fn(),
-    send: vi.fn(),
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    takeMarker: vi.fn(() => Promise.resolve(true)),
-    subscribeWallet(listener) {
-      walletListeners.add(listener);
-      return () => walletListeners.delete(listener);
-    },
-    subscribeNames: () => () => undefined,
-    repayDebt: () => Promise.resolve(false),
-    declareBankruptcy: () => Promise.resolve(false),
-    subscribeStatus(listener) {
-      statusListeners.add(listener);
-      return () => statusListeners.delete(listener);
-    },
-    reconnect: vi.fn(),
-    close: () => undefined,
-  };
+  const link = fakeConnection({ hasTimeLimits });
+  const { connection, broadcast } = link;
   const store = createStore();
   const timeline = createTimeline({ onWake: () => undefined });
   const unbind = bindTableConnection(store, connection, timeline);
 
-  const broadcast = (message: ServerMessage) => {
-    for (const listener of listeners) {
-      listener(message);
-    }
-  };
   const view = () => viewFor(state, yourSeat === null ? [] : [yourSeat]);
   /** Carries out an intent, giving its events. */
   const carryOut = (intent: TableIntent) => {
@@ -253,20 +218,14 @@ function sharedTable({
         tableId = null,
       }: Partial<Wallet> = {},
     ) {
-      for (const listener of walletListeners) {
-        listener({
-          balanceCents: balance,
-          debtCents,
-          isBankruptToday,
-          tableId,
-        });
-      }
+      link.report({
+        balanceCents: balance,
+        debtCents,
+        isBankruptToday,
+        tableId,
+      });
     },
-    status(status: Parameters<StatusListener>[0]) {
-      for (const listener of statusListeners) {
-        listener(status);
-      }
-    },
+    status: link.status,
     /** Shows everything without motion from here on. */
     landAtOnce: () =>
       timeline.setInstant("reducedMotion", true, performance.now()),
@@ -277,7 +236,6 @@ function sharedTable({
     },
   };
   table.snapshot();
-  table.status("online");
   if (isPaid) {
     table.report(you === null ? balanceCents : 0);
   }

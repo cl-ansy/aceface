@@ -24,11 +24,8 @@ import {
   LOCAL_SEAT,
   STARTING_BALANCE_CENTS,
 } from "@/connection/LocalTable";
-import type {
-  SeatNames,
-  TableConnection,
-  TableListener,
-} from "@/connection/TableConnection";
+import type { SeatNames } from "@/connection/TableConnection";
+import { fakeConnection } from "@/connection/testing/fakeConnection";
 import { keptChips } from "@/scene/blackjack/betChips";
 import { heldChipWindow } from "@/scene/blackjack/chipWindow";
 import type { BetChips } from "@/scene/blackjack/betChips";
@@ -119,26 +116,6 @@ async function boundStore() {
   return store;
 }
 
-function stubConnection(): TableConnection {
-  return {
-    hasTimeLimits: true,
-    sit: vi.fn(),
-    send: vi.fn(),
-    subscribe: () => () => undefined,
-    takeMarker: vi.fn(() => Promise.resolve(true)),
-    subscribeWallet: () => () => undefined,
-    subscribeNames: () => () => undefined,
-    repayDebt: () => Promise.resolve(false),
-    declareBankruptcy: () => Promise.resolve(false),
-    subscribeStatus(listener) {
-      listener("online");
-      return () => undefined;
-    },
-    reconnect: vi.fn(),
-    close: vi.fn(),
-  };
-}
-
 describe("bindTableConnection", () => {
   it("writes the snapshot view into the store", async () => {
     const store = await boundStore();
@@ -148,7 +125,7 @@ describe("bindTableConnection", () => {
 
   it("forwards intents from sendIntentAtom to the connection for your seat", async () => {
     const store = createStore();
-    const connection = stubConnection();
+    const { connection } = fakeConnection();
     bindTableConnection(store, connection, quietTimeline());
     store.set(tableViewAtom, await firstSnapshot());
 
@@ -159,7 +136,7 @@ describe("bindTableConnection", () => {
 
   it("sends no intent while you hold no seat", async () => {
     const store = createStore();
-    const connection = stubConnection();
+    const { connection } = fakeConnection();
     bindTableConnection(store, connection, quietTimeline());
     const view = await firstSnapshot();
     store.set(tableViewAtom, view && { ...view, you: null });
@@ -203,30 +180,17 @@ describe("seatNamesAtom", () => {
   /** A bound store whose table has sent both names, and the table's own say. */
   function namedTable() {
     const store = createStore();
-    const listeners: Array<TableListener> = [];
-    const unbind = bindTableConnection(
-      store,
-      {
-        ...stubConnection(),
-        subscribe(listener) {
-          listeners.push(listener);
-          return () => undefined;
-        },
-        subscribeNames(listener) {
-          listener(NAMES);
-          return () => undefined;
-        },
-      },
-      quietTimeline(),
-    );
+    const { connection, broadcast, sendNames } = fakeConnection();
+    const unbind = bindTableConnection(store, connection, quietTimeline());
+    sendNames(NAMES);
     const seat = (seats: ReadonlyArray<SeatNumber>) =>
-      listeners[0]?.({
+      broadcast({
         kind: "update",
         view: viewFor(seatedTable(seats), []),
         events: [],
       });
     const reconnect = (seats: ReadonlyArray<SeatNumber>) =>
-      listeners[0]?.({
+      broadcast({
         kind: "snapshot",
         view: viewFor(seatedTable(seats), []),
       });
@@ -337,18 +301,11 @@ describe("rejectionAtom", () => {
       throw new Error("The table sent no snapshot");
     }
     const store = createStore();
-    const listeners: Array<TableListener> = [];
-    const connection: TableConnection = {
-      ...stubConnection(),
-      subscribe(listener) {
-        listeners.push(listener);
-        return () => undefined;
-      },
-    };
+    const { connection, broadcast } = fakeConnection();
     bindTableConnection(store, connection, quietTimeline());
-    listeners[0]?.({ kind: "rejected", reason: "notYourTurn" });
+    broadcast({ kind: "rejected", reason: "notYourTurn" });
 
-    listeners[0]?.({ kind: "update", view, events: [] });
+    broadcast({ kind: "update", view, events: [] });
 
     expect(store.get(rejectionAtom)?.reason).toBe("notYourTurn");
   });
@@ -618,24 +575,10 @@ async function waiting(store = createStore()) {
 
 /** Binds `store` to a connection that sends only the snapshots it's given. */
 function snapshotConnection(store: Store) {
-  const listeners = new Set<TableListener>();
-  bindTableConnection(
-    store,
-    {
-      ...stubConnection(),
-      subscribe(listener) {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-    },
-    quietTimeline(),
-  );
+  const { connection, broadcast } = fakeConnection();
+  bindTableConnection(store, connection, quietTimeline());
   return {
-    send(view: TableView) {
-      for (const listener of listeners) {
-        listener({ kind: "snapshot", view });
-      }
-    },
+    send: (view: TableView) => broadcast({ kind: "snapshot", view }),
   };
 }
 
