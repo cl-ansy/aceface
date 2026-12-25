@@ -19,6 +19,7 @@ import {
   orbitPose,
   START_DISTANCE,
 } from "@/scene/common/cameras/orbit";
+import { sendHome } from "@/scene/common/controls/sendHome";
 
 const { ACTION } = CameraControlsPrimitive;
 // No truck: it would slide the target off the rail centre, and every later
@@ -54,6 +55,7 @@ export default function TableControls({
   const ref = useRef<CameraControlsPrimitive>(null);
   const placed = useRef<Placed | null>(null);
   const camera = useThree((state) => state.camera);
+  const clock = useThree((state) => state.clock);
 
   // drei builds new controls when TableCamera becomes the default camera,
   // after this component's first effects have run, so a new camera lands on
@@ -81,21 +83,13 @@ export default function TableControls({
       return;
     }
     const isLargeViewport = window.matchMedia(LARGE_VIEWPORT_QUERY).matches;
-    const { position, target } = orbitPose(
+    const pose = orbitPose(
       homeAzimuth ?? DEFAULT_AZIMUTH,
       isLargeViewport ? START_DISTANCE.large : START_DISTANCE.small,
     );
-    void controls.setLookAt(
-      position.x,
-      position.y,
-      position.z,
-      target.x,
-      target.y,
-      target.z,
-      move.transition,
-    );
+    sendHome(controls, clock, pose, move.transition);
     invalidate();
-  }, [camera, homeAzimuth]);
+  }, [camera, clock, homeAzimuth]);
 
   return (
     <CameraControls
