@@ -47,7 +47,7 @@ export const NEW_TABLE_FAILURE_TEXT: Readonly<
   Record<TableRequestFailure, string>
 > = {
   nameNotAllowed:
-    "That name isn’t allowed. Use plain letters, numbers and spaces, with only ' & ! ? - as punctuation, and no swearing.",
+    "That name isn’t allowed. Use plain letters, numbers and spaces, with only '\u00a0&\u00a0!\u00a0?\u00a0- as punctuation, and no swearing.",
   tooManyTables: "That’s all the new tables for now. Try again in 24 hours.",
   noAnswer: NO_ANSWER,
   sessionEnded: SESSION_ENDED_TEXT,

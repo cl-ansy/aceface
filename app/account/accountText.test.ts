@@ -125,7 +125,9 @@ describe("a failure's text", () => {
   });
 
   it("says which punctuation a name can have", () => {
-    expect(FAILURE_TEXT.nameNotAllowed).toContain("' & ! ? -");
+    expect(FAILURE_TEXT.nameNotAllowed).toContain(
+      "'\u00a0&\u00a0!\u00a0?\u00a0-",
+    );
   });
 
   it("says when more emails can be sent", () => {

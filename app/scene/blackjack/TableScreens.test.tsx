@@ -139,7 +139,9 @@ describe("New table", () => {
   });
 
   it("says which punctuation a name can have", () => {
-    expect(NEW_TABLE_FAILURE_TEXT.nameNotAllowed).toContain("' & ! ? -");
+    expect(NEW_TABLE_FAILURE_TEXT.nameNotAllowed).toContain(
+      "'\u00a0&\u00a0!\u00a0?\u00a0-",
+    );
   });
 
   it("marks the field of a refused name", () => {

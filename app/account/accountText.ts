@@ -83,7 +83,7 @@ export const FAILURE_TEXT: Readonly<Record<AccountFailure, string>> = {
   nameTooShort: `Use at least ${MIN_USERNAME_LENGTH} characters.`,
   nameTooLong: `Use at most ${MAX_USERNAME_LENGTH} characters.`,
   nameNotAllowed:
-    "That name isn’t allowed. Use letters, numbers, spaces and ' & ! ? - only, and no swearing.",
+    "That name isn’t allowed. Use letters, numbers, spaces and '\u00a0&\u00a0!\u00a0?\u00a0- only, and no swearing.",
   nameTaken: "That name is taken. Try another.",
   nameAlreadyPicked: "You’ve already picked a name.",
   guestFound:
