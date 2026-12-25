@@ -104,6 +104,7 @@ export const checkAccountAtom = atom(null, async (get, set) => {
  * Makes sure the cookie is still for the player this page shows, or the one a
  * link is for, since signing in or out replaces it, and a guest's is the only
  * key to their wallet. This page may not have heard of a change in another tab.
+ * Answers `seated` when the player has to leave their seat first.
  */
 const confirmAccountAtom = atom(
   null,
