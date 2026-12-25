@@ -420,7 +420,7 @@ function SavedAccount({
         <strong className="text-text wrap-anywhere">{email}</strong>.
       </DialogDescription>
       {isNameUnread ? (
-        <p role="alert" className="text-body-large">
+        <p role="alert" className="text-body-large mt-2">
           Your name is saved, but it didn’t load. Refresh the page to see it.
         </p>
       ) : (
