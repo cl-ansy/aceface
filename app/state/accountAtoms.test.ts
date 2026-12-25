@@ -266,6 +266,23 @@ describe("replacing the browser's account", () => {
     });
   });
 
+  describe("from a signed-out page with a link open, after another tab became a guest", () => {
+    beforeEach(async () => {
+      store.set(stoppedStatusAtom, "signedOut");
+      store.set(accountLinkAtom, linkFor("someone-else"));
+      cookieIsFor(GUEST);
+      await store.set(checkAccountAtom);
+    });
+
+    it("keeps the link", () => {
+      expect(reload).not.toHaveBeenCalled();
+    });
+
+    it("stops before setting the password", async () => {
+      expect(await setPassword()).toBe("guestFound");
+    });
+  });
+
   it("stops a link that would lose another tab's guest", async () => {
     cookieIsFor(GUEST);
 

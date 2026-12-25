@@ -94,7 +94,10 @@ export const checkAccountAtom = atom(null, async (get, set) => {
     get(stoppedStatusAtom) !== null
   ) {
     // A tab that's still connecting needs none: its sign-in hears the same change and asks again.
-    location.reload();
+    // A reload would lose an open link, and using the link asks who you are first.
+    if (get(accountLinkAtom) === null) {
+      location.reload();
+    }
     return;
   }
   set(followAccountAtom, account);
