@@ -104,7 +104,7 @@ type StoredRoundSummary = {
 /**
  * The tables already in storage, written out by hand so a change to
  * `TableState` that wouldn't load them fails the typecheck. It only grows, and
- * is never edited to fit a rename.
+ * is never edited to fit a rename, which `StaleStoredField` in `host.ts` catches.
  */
 export type StoredTable = {
   readonly rules: StoredRules;
