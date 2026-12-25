@@ -11,8 +11,8 @@ import type {
 } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
+import { bindTableConnection } from "@/state/bindTableConnection";
 import {
-  bindTableConnection,
   displayedViewAtom,
   sendIntentAtom,
   strategyStatsAtom,

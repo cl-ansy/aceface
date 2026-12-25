@@ -38,10 +38,10 @@ import type {
   DisplayedListener,
   Timeline,
 } from "@/scene/blackjack/timeline/timeline";
+import { bindTableConnection } from "@/state/bindTableConnection";
 import {
   announcementAtom,
   balanceCentsAtom,
-  bindTableConnection,
   canBetAtom,
   canTakeMarkerAtom,
   dealerCardsAtom,

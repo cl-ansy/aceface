@@ -13,7 +13,8 @@ import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 import type { Wallet } from "@/connection/TableConnection";
 import { fakeConnection } from "@/connection/testing/fakeConnection";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
-import { bindTableConnection, countdownAtom } from "@/state/blackjackAtoms";
+import { bindTableConnection } from "@/state/bindTableConnection";
+import { countdownAtom } from "@/state/blackjackAtoms";
 
 export const YOU = 3;
 export const BALANCE_CENTS = 100_000;
