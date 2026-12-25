@@ -6,6 +6,7 @@ import type { TableEvent } from "./events.ts";
 import type { TableIntent } from "./intents.ts";
 import { createTableRules } from "./rules.ts";
 import type { TableState } from "./state.ts";
+import type { StoredTable } from "./storedTable.ts";
 
 // Tables as a Durable Object stored them: mid-round on a split, between
 // rounds, and on a round's last turn. They stand for the tables already out
@@ -20,7 +21,7 @@ const BET_CENTS = 1000;
 function loadStoredTable(fileName: string): TableState {
   const file = new URL(`testing/${fileName}`, import.meta.url);
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the claim under test
-  const stored = JSON.parse(readFileSync(file, "utf8")) as TableState;
+  const stored = JSON.parse(readFileSync(file, "utf8")) as StoredTable;
   return blackjack.withTimeLimits(stored, createTableRules());
 }
 

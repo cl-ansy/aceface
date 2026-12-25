@@ -8,6 +8,7 @@ import type { ReduceResult } from "./reducer.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
 import { createTable } from "./state.ts";
 import type { TableState } from "./state.ts";
+import type { StoredTable } from "./storedTable.ts";
 
 /** The seats one player can hold at a table. The only limit on it: the view and the messages take any number. */
 export const MAX_SEATS_PER_PLAYER = 1;
@@ -58,7 +59,7 @@ export function openTable(
  * and a shoe can be in play under them, and so does a deadline already set.
  */
 export function withTimeLimits(
-  stored: TableState,
+  stored: StoredTable,
   rules: TableRules,
 ): TableState {
   return {

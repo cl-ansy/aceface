@@ -116,6 +116,7 @@ type TableConfig<
   View,
   ClientEvent,
   Reason extends string,
+  Stored,
 > = {
   readonly game: TableGame<
     State,
@@ -124,7 +125,8 @@ type TableConfig<
     Event,
     View,
     ClientEvent,
-    Reason
+    Reason,
+    Stored
   >;
   readonly rules: State["rules"];
   /** Whether it's kept however long nobody comes. */
@@ -150,13 +152,14 @@ export function openHostedTable<
   View,
   ClientEvent,
   Reason extends string,
+  Stored,
 >(
   host: TableHost,
   {
     game,
     rules,
     isPermanent,
-  }: TableConfig<State, Seat, Action, Event, View, ClientEvent, Reason>,
+  }: TableConfig<State, Seat, Action, Event, View, ClientEvent, Reason, Stored>,
 ): HostedTable {
   const { name, storage, db, broadcast, hasSockets, markMoved, deleteStorage } =
     host;
@@ -194,7 +197,7 @@ export function openHostedTable<
   );
 
   function storedRecord(): TableRecord<State, Seat> | null {
-    const stored = readRecord<State, Seat>(storage.sql);
+    const stored = readRecord<Stored, Seat>(storage.sql);
     return (
       stored && { ...stored, state: game.withTimeLimits(stored.state, rules) }
     );
