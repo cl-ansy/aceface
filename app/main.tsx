@@ -14,7 +14,8 @@ import {
   followAccountAtom,
 } from "@/state/accountAtoms";
 import AtomStoreProvider from "@/state/AtomStoreProvider";
-import { bindTableConnection, currentTableAtom } from "@/state/blackjackAtoms";
+import { bindTableConnection } from "@/state/bindTableConnection";
+import { currentTableAtom } from "@/state/blackjackAtoms";
 import { atomStore } from "@/state/store";
 import Blackjack from "@/scene/blackjack/Blackjack";
 import { bindMotionPreferences } from "@/scene/blackjack/timeline/motionPreferences";

@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/Input";
 import { Switch } from "@/components/ui/Switch";
 import { buildReplay, createReplayTable } from "@/dev/replay";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
-import { bindTableConnection } from "@/state/blackjackAtoms";
+import { bindTableConnection } from "@/state/bindTableConnection";
 
 const SCENARIO_FILES = import.meta.glob<string>("/docs/scenarios/*.json", {
   query: "?raw",

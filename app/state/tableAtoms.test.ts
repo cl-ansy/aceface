@@ -331,4 +331,10 @@ describe("joining with a code", () => {
 
     expect(await store.set(joinTableAtom, CODE)).toBe("handInTheWay");
   });
+
+  it("says when your seat can't be left yet", async () => {
+    store.set(tableViewAtom, viewFor(seatedTable([SEAT, 5]), [SEAT]));
+
+    expect(await store.set(joinTableAtom, CODE)).toBe("notNow");
+  });
 });

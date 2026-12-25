@@ -15,7 +15,8 @@ const TOO_MANY_REQUESTS = 429;
  * Why an account request didn't go through. `wrongSignIn` is an email with no
  * account too: the server doesn't tell them apart, since that would tell a
  * stranger which emails have accounts. `guestFound` is a guest made in another
- * tab, whose credits signing in would lose.
+ * tab, whose credits signing in would lose. `seated` is a seat that has to be
+ * left first.
  */
 export type AccountFailure =
   | "wrongSignIn"
@@ -34,6 +35,7 @@ export type AccountFailure =
   | "nameNotAllowed"
   | "nameTaken"
   | "guestFound"
+  | "seated"
   | "sessionEnded"
   | "checkFailed"
   | "noAnswer"
