@@ -5,10 +5,8 @@ import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 
 import { Button } from "@/components/ui/Button";
 import type { ChipDenomination } from "@/lib/chips";
-import { formatAmount } from "@/lib/currency";
 import {
   ActionButtons,
-  HALVES,
   OfferButtons,
 } from "@/scene/blackjack/actions/ActionButtons";
 import {
@@ -27,6 +25,7 @@ import { CountdownLine } from "@/scene/blackjack/CountdownLine";
 import { LostSeatNotice } from "@/scene/blackjack/LostSeatNotice";
 import { MarkerOffer } from "@/scene/blackjack/MarkerOffer";
 import { NoticeRow } from "@/scene/blackjack/NoticeRow";
+import { PlacedBet } from "@/scene/blackjack/PlacedBet";
 import { roundTitle } from "@/scene/blackjack/roundTitle";
 import { SeatStrip } from "@/scene/blackjack/SeatStrip";
 import type { SideAction } from "@/scene/blackjack/SeatStrip";
@@ -37,6 +36,7 @@ import {
   moneyElsewhereText,
   NEW_TABLE,
 } from "@/scene/blackjack/tableText";
+import { SEATS_TAKEN, UnseatedText } from "@/scene/blackjack/UnseatedText";
 import { useTableShortcuts } from "@/scene/blackjack/useTableShortcuts";
 import {
   bankruptcyOfferAtom,
@@ -56,7 +56,6 @@ import {
   placingBetAtom,
   roundOpenAtom,
   sendIntentAtom,
-  sentMessageAtom,
   stoppedStatusAtom,
   switchTableAtom,
   takeMarkerAtom,
@@ -71,75 +70,6 @@ import { tableDialogAtom } from "@/state/tableAtoms";
 const BROKE_TITLE = "Out of chips";
 const UNSEATED_TITLE = "Take a seat";
 const WATCHING_TITLE = "Watching";
-const SEATS_TAKEN = "Every seat is taken. Watch until one opens.";
-
-/** Your bet while betting is open: Withdraw takes it back. */
-function PlacedBet({
-  betCents,
-  canWithdraw,
-}: {
-  betCents: number;
-  canWithdraw: boolean;
-}) {
-  const sendIntent = useSetAtom(sendIntentAtom);
-  return (
-    <div className={HALVES}>
-      {/* Never where Bet was, or a double tap on Bet would take it back. */}
-      <Button
-        variant="side"
-        shortcut={TABLE_KEYS.withdrawBet}
-        disabled={!canWithdraw}
-        onClick={() => sendIntent({ type: "withdrawBet" })}
-      >
-        Withdraw
-      </Button>
-      <div
-        className="caps text-action-phone bar:text-action pb-lip flex
-          items-center justify-center gap-2"
-      >
-        <span className="text-text-muted text-side-phone bar:text-state">
-          Your bet
-        </span>
-        {formatAmount(betCents)}
-      </div>
-    </div>
-  );
-}
-
-/** How to get a seat, or why you can't have one yet. */
-function UnseatedText({
-  hasEmptySeat,
-  isLastHandOut,
-  isWalletKnown,
-}: {
-  hasEmptySeat: boolean;
-  isWalletKnown: boolean;
-  isLastHandOut: boolean;
-}) {
-  const isSitting = useAtomValue(sentMessageAtom)?.kind === "sit";
-  function text(): string {
-    if (isSitting) {
-      return "Taking your seat…";
-    }
-    if (isLastHandOut) {
-      return "You can sit again once your last hand is over.";
-    }
-    if (!hasEmptySeat) {
-      return SEATS_TAKEN;
-    }
-    return isWalletKnown
-      ? "Sit in any empty box. Drag to see more."
-      : "Getting your credits…";
-  }
-  return (
-    <p
-      className="max-bar:px-1 max-bar:pb-1 bar:pb-lip bar:text-center
-        bar:text-body-large max-bar:text-text-muted"
-    >
-      {text()}
-    </p>
-  );
-}
 
 /** Your seat's controls, at the foot of the screen, or how to get a seat. */
 export function BottomBar() {
