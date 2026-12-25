@@ -65,6 +65,14 @@ it("leaves the field being typed in as it was when the connection's box shows", 
   });
 });
 
+it("shows the connection's box over an open dialog", async () => {
+  openDialog();
+
+  const box = await shownBox();
+
+  expect(box?.style.visibility).toBe("visible");
+});
+
 it("gives focus to a box in the dialog", async () => {
   const { dialog } = openDialog();
 
