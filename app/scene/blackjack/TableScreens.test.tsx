@@ -10,6 +10,7 @@ import { MAIN_TABLE } from "@/connection/tablePath";
 import {
   copyOutcomeText,
   JOIN_FAILURE_TEXT,
+  NEW_TABLE_FAILURE_TEXT,
   tableItems,
 } from "@/scene/blackjack/tableText";
 import TableScreens from "@/scene/blackjack/TableScreens";
@@ -136,6 +137,10 @@ describe("New table", () => {
     expect(screen("new")).toContain("That name isn’t allowed.");
   });
 
+  it("says which punctuation a name can have", () => {
+    expect(NEW_TABLE_FAILURE_TEXT.nameNotAllowed).toContain("' & ! ? -");
+  });
+
   it("marks the field of a refused name", () => {
     store.set(newTableAtom, {
       kind: "failed",
@@ -234,14 +239,24 @@ describe("New table", () => {
     expect(screen("new")).toContain("Finish your hand first.");
   });
 
-  it("says when you've made too many today", () => {
+  it("says when you can make more tables", () => {
     store.set(newTableAtom, {
       kind: "failed",
       reason: "tooManyTables",
       name: "",
     });
 
-    expect(screen("new")).toContain("Try again tomorrow.");
+    expect(screen("new")).toContain("Try again in 24 hours.");
+  });
+
+  it("says when the session has ended", () => {
+    store.set(newTableAtom, {
+      kind: "failed",
+      reason: "sessionEnded",
+      name: "",
+    });
+
+    expect(screen("new")).toContain("Your session has ended.");
   });
 
   it("offers no other try past the limit", () => {
@@ -450,6 +465,12 @@ describe("the lobby", () => {
     store.set(lobbyAtom, { tables: null, status: "noAnswer" });
 
     expect(screen("lobby")).toContain("No answer.");
+  });
+
+  it("says when the session has ended", () => {
+    store.set(lobbyAtom, { tables: null, status: "sessionEnded" });
+
+    expect(screen("lobby")).toContain("Your session has ended.");
   });
 
   it("keeps its rows beside a failed refresh", () => {

@@ -1,4 +1,5 @@
 import { MAIN_TABLE } from "@/connection/tablePath";
+import { SESSION_ENDED_TEXT } from "@/session/request";
 import type {
   LobbyTable,
   ReadFailure,
@@ -46,9 +47,10 @@ export const NEW_TABLE_FAILURE_TEXT: Readonly<
   Record<TableRequestFailure, string>
 > = {
   nameNotAllowed:
-    "That name isn’t allowed. Use plain letters and numbers, and no swearing.",
-  tooManyTables: "That’s all the new tables for today. Try again tomorrow.",
+    "That name isn’t allowed. Use plain letters, numbers and spaces, with only ' & ! ? - as punctuation, and no swearing.",
+  tooManyTables: "That’s all the new tables for now. Try again in 24 hours.",
   noAnswer: NO_ANSWER,
+  sessionEnded: SESSION_ENDED_TEXT,
   failed: FAILED,
 };
 
@@ -58,11 +60,13 @@ export const JOIN_FAILURE_TEXT: Readonly<Record<JoinFailure, string>> = {
   handInTheWay: HAND_IN_THE_WAY,
   notNow: SWITCH_FAILED,
   noAnswer: NO_ANSWER,
+  sessionEnded: SESSION_ENDED_TEXT,
   failed: FAILED,
 };
 
 export const LOBBY_FAILURE_TEXT: Readonly<Record<ReadFailure, string>> = {
   noAnswer: NO_ANSWER,
+  sessionEnded: SESSION_ENDED_TEXT,
   failed: FAILED,
 };
 
