@@ -15,7 +15,7 @@ import type {
 } from "@aceface/engine/blackjack";
 import { seatedTable } from "@aceface/engine/blackjack/testing";
 
-import { HandBadges } from "@/scene/blackjack/HandBadges";
+import { HandBadges } from "@/scene/blackjack/badges/HandBadges";
 import {
   displayedViewAtom,
   seatNamesAtom,

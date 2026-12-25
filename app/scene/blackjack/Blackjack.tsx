@@ -5,7 +5,7 @@ import { SavePrompt } from "@/account/SavePrompt";
 import Canvas from "@/scene/Canvas";
 import CanvasErrorBoundary from "@/scene/CanvasErrorBoundary";
 import TableScene from "@/scene/common/scenes/TableScene";
-import { seatHomeAzimuth } from "@/scene/blackjack/anchors";
+import { seatHomeAzimuth } from "@/scene/blackjack/badges/anchors";
 import BlackjackScene from "@/scene/blackjack/BlackjackScene";
 import CheatSheet from "@/scene/blackjack/CheatSheet";
 import { ConnectingNotice } from "@/scene/blackjack/ConnectingNotice";

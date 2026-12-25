@@ -4,7 +4,7 @@ import { publicView, SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import type { Hand, SeatNumber } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
-import { handAnchors, sitAnchorKey } from "@/scene/blackjack/anchors";
+import { handAnchors, sitAnchorKey } from "@/scene/blackjack/badges/anchors";
 import { cardLayout, DISCARD_POSE } from "@/scene/blackjack/layout";
 import type { CardKey } from "@/scene/blackjack/layout";
 import type { InstanceFrame } from "@/scene/blackjack/timeline/instancePool";

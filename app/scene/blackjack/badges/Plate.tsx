@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
-import type { Anchor } from "@/scene/blackjack/anchors";
-import type { NameHold } from "@/scene/blackjack/badgePlacement";
-import { usePinRef } from "@/scene/blackjack/usePinned";
-import type { Pins } from "@/scene/blackjack/usePinned";
+import type { Anchor } from "@/scene/blackjack/badges/anchors";
+import type { NameHold } from "@/scene/blackjack/badges/badgePlacement";
+import { usePinRef } from "@/scene/blackjack/badges/usePinned";
+import type { Pins } from "@/scene/blackjack/badges/usePinned";
 
 /** A small label that stays over `anchor`. A name comes with what holds it on screen. */
 export function Plate({

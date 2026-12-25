@@ -1,7 +1,7 @@
 import TablePlayer from "@/scene/blackjack/TablePlayer";
 import { Announcement } from "@/scene/blackjack/Announcement";
 import { BottomBar } from "@/scene/blackjack/bar/BottomBar";
-import { HandBadges } from "@/scene/blackjack/HandBadges";
+import { HandBadges } from "@/scene/blackjack/badges/HandBadges";
 import { ui } from "@/scene/ui";
 
 export default function BlackjackParts() {

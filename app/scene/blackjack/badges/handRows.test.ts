@@ -12,7 +12,7 @@ import type {
   RoundView,
 } from "@aceface/engine/blackjack";
 
-import { handRows } from "@/scene/blackjack/handRows";
+import { handRows } from "@/scene/blackjack/badges/handRows";
 
 const SEAT = 3;
 

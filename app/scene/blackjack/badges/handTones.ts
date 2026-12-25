@@ -1,6 +1,6 @@
 import type { HandResult } from "@aceface/engine/blackjack";
 
-import type { HandRow } from "@/scene/blackjack/handRows";
+import type { HandRow } from "@/scene/blackjack/badges/handRows";
 
 export const RESULT_LABELS: Readonly<Record<HandResult, string>> = {
   blackjack: "Blackjack",

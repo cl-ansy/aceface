@@ -1,8 +1,11 @@
 import { PerspectiveCamera } from "three";
 import { describe, expect, it } from "vitest";
 
-import { badgePlacement, cameraView } from "@/scene/blackjack/badgePlacement";
-import { createPins } from "@/scene/blackjack/usePinned";
+import {
+  badgePlacement,
+  cameraView,
+} from "@/scene/blackjack/badges/badgePlacement";
+import { createPins } from "@/scene/blackjack/badges/usePinned";
 
 const SIZE = { width: 1000, height: 500 };
 const CENTRE = { x: 0, y: 0, z: 0 };

@@ -16,22 +16,22 @@ import {
   handAnchors,
   nameAnchorKey,
   sitAnchorKey,
-} from "@/scene/blackjack/anchors";
-import type { Anchor } from "@/scene/blackjack/anchors";
+} from "@/scene/blackjack/badges/anchors";
+import type { Anchor } from "@/scene/blackjack/badges/anchors";
 import { focusBar } from "@/lib/barFocus";
-import type { NameObstacles } from "@/scene/blackjack/badgePlacement";
+import type { NameObstacles } from "@/scene/blackjack/badges/badgePlacement";
 import { dealerLabel, totalLabel } from "@/scene/blackjack/cardText";
-import { handRows } from "@/scene/blackjack/handRows";
+import { handRows } from "@/scene/blackjack/badges/handRows";
 import {
   amountTone,
   badgeTone,
   RESULT_LABELS,
   WHOLE_RESULTS,
-} from "@/scene/blackjack/handTones";
-import type { HandRow } from "@/scene/blackjack/handRows";
-import { Plate } from "@/scene/blackjack/Plate";
-import { usePinned, usePinRef } from "@/scene/blackjack/usePinned";
-import type { Pins } from "@/scene/blackjack/usePinned";
+} from "@/scene/blackjack/badges/handTones";
+import type { HandRow } from "@/scene/blackjack/badges/handRows";
+import { Plate } from "@/scene/blackjack/badges/Plate";
+import { usePinned, usePinRef } from "@/scene/blackjack/badges/usePinned";
+import type { Pins } from "@/scene/blackjack/badges/usePinned";
 import { ui } from "@/scene/ui";
 import {
   canSendAtom,

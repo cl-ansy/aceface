@@ -18,7 +18,7 @@ import {
   cardAreas,
   handAnchors,
   seatHomeAzimuth,
-} from "@/scene/blackjack/anchors";
+} from "@/scene/blackjack/badges/anchors";
 import { cardLayout, chipLayout, stackChipKey } from "@/scene/blackjack/layout";
 import {
   corners,

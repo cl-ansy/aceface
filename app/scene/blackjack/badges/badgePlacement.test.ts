@@ -2,14 +2,17 @@ import { PerspectiveCamera } from "three";
 import { describe, expect, it } from "vitest";
 
 import { TABLE } from "@/lib/table";
-import { DEALER_BADGE_ANCHOR } from "@/scene/blackjack/anchors";
+import { DEALER_BADGE_ANCHOR } from "@/scene/blackjack/badges/anchors";
 import {
   badgePlacement,
   cameraView,
   FULL_SIZE_DISTANCE,
   namePlacement,
-} from "@/scene/blackjack/badgePlacement";
-import type { NameHold, NameObstacles } from "@/scene/blackjack/badgePlacement";
+} from "@/scene/blackjack/badges/badgePlacement";
+import type {
+  NameHold,
+  NameObstacles,
+} from "@/scene/blackjack/badges/badgePlacement";
 import {
   cameraPosition,
   orbitPose,

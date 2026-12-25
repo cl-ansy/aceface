@@ -3,13 +3,16 @@ import type { RefCallback } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { RootState } from "@react-three/fiber";
 
-import type { Anchor } from "@/scene/blackjack/anchors";
+import type { Anchor } from "@/scene/blackjack/badges/anchors";
 import {
   badgePlacement,
   cameraView,
   namePlacement,
-} from "@/scene/blackjack/badgePlacement";
-import type { CameraView, NameHold } from "@/scene/blackjack/badgePlacement";
+} from "@/scene/blackjack/badges/badgePlacement";
+import type {
+  CameraView,
+  NameHold,
+} from "@/scene/blackjack/badges/badgePlacement";
 
 type Seen = Pick<RootState, "camera" | "size">;
 type PinnedElement = Pick<HTMLElement, "offsetWidth" | "offsetHeight"> & {

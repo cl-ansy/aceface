@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { HandRow } from "@/scene/blackjack/handRows";
-import { amountTone, badgeTone } from "@/scene/blackjack/handTones";
+import type { HandRow } from "@/scene/blackjack/badges/handRows";
+import { amountTone, badgeTone } from "@/scene/blackjack/badges/handTones";
 
 const PLAYING: HandRow = {
   key: 0,
