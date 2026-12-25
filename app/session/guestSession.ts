@@ -32,6 +32,9 @@ export type GuestSession = {
 
 type Found = "signedIn" | "signedOut" | "unreachable";
 
+/** `accountChanged` is a try another one has to follow. */
+type TryResult = SignInResult | "accountChanged";
+
 /**
  * `requestToken` rejects once its signal aborts, which a change of account in
  * another tab does. `onAccount` hears who the player is each time that's asked,
@@ -78,13 +81,13 @@ export function createGuestSession(
 
   async function signInAsGuest(
     accountChanged: AbortSignal,
-  ): Promise<SignInResult> {
+  ): Promise<TryResult> {
     let token: string;
     try {
       token = await requestToken(accountChanged);
     } catch (error) {
       if (accountChanged.aborted) {
-        return signIn();
+        return "accountChanged";
       }
       // oxlint-disable-next-line no-console -- Turnstile's error code is all there is to go on
       console.error(error);
@@ -121,7 +124,7 @@ export function createGuestSession(
     }
   }
 
-  async function signIn(): Promise<SignInResult> {
+  async function trySignIn(): Promise<TryResult> {
     const change = new AbortController();
     // Before the first look, or a guest made right after it would be missed.
     const stopListening = onAccountChange(() => {
@@ -142,5 +145,13 @@ export function createGuestSession(
     }
   }
 
-  return { signIn };
+  return {
+    async signIn() {
+      let result = await trySignIn();
+      while (result === "accountChanged") {
+        result = await trySignIn();
+      }
+      return result;
+    },
+  };
 }

@@ -48,10 +48,33 @@ function answerWith(path: string, status: number): void {
 /** Turnstile's box with nobody ticking it, which goes only when it's aborted. */
 function waitForClick(signal: AbortSignal): Promise<string> {
   const { promise, reject } = Promise.withResolvers<string>();
-  signal.addEventListener("abort", () => {
+  const stop = () => {
     reject(new Error("Turnstile isn't needed any more"));
-  });
+  };
+  signal.addEventListener("abort", stop);
+  if (signal.aborted) {
+    stop();
+  }
   return promise;
+}
+
+/** The browser's channels that are open, from here on. */
+function stubChannels(): ReadonlySet<BroadcastChannel> {
+  const open = new Set<BroadcastChannel>();
+  vi.stubGlobal(
+    "BroadcastChannel",
+    class extends BroadcastChannel {
+      constructor(name: string) {
+        super(name);
+        open.add(this);
+      }
+      override close(): void {
+        open.delete(this);
+        super.close();
+      }
+    },
+  );
+  return open;
 }
 
 beforeEach(() => {
@@ -298,6 +321,49 @@ describe("a tab waiting for a click when another tab changes the account", () =>
       result: "unreachable",
       guestCount: 0,
     });
+  });
+});
+
+describe("listening for another tab's change", () => {
+  it("starts before the first look at the account", async () => {
+    const firstLook = Promise.withResolvers<Response>();
+    fetchStub.mockReturnValueOnce(firstLook.promise);
+    requestToken.mockImplementationOnce(waitForClick);
+    const result = createGuestSession(requestToken, onAccount).signIn();
+    isSignedIn = true;
+    announceAccountChange();
+
+    firstLook.resolve(new Response(null, { status: 401 }));
+
+    expect(await result).toBe("signedIn");
+  });
+
+  it("stops once the sign-in settles", async () => {
+    const open = stubChannels();
+
+    await createGuestSession(requestToken, onAccount).signIn();
+
+    expect(open.size).toBe(0);
+  });
+
+  it("stops for a wait that ended before the next one starts", async () => {
+    const open = stubChannels();
+    requestToken
+      .mockImplementationOnce(waitForClick)
+      .mockImplementationOnce(waitForClick);
+    const result = createGuestSession(requestToken, onAccount).signIn();
+    await vi.waitFor(() => {
+      expect(requestToken).toHaveBeenCalledOnce();
+    });
+    announceAccountChange();
+    await vi.waitFor(() => {
+      expect(requestToken).toHaveBeenCalledTimes(2);
+    });
+
+    expect(open.size).toBe(1);
+    isSignedIn = true;
+    announceAccountChange();
+    await result;
   });
 });
 
