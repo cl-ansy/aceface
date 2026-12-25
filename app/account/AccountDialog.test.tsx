@@ -13,6 +13,9 @@ import type { Store } from "jotai";
 import type { MockInstance } from "vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { viewFor } from "@aceface/engine/blackjack";
+import { seatedTable } from "@aceface/engine/blackjack/testing";
+
 import { AccountDialog } from "@/account/AccountDialog";
 import { FAILURE_TEXT } from "@/account/accountText";
 import type { Account } from "@/session/account";
@@ -24,10 +27,12 @@ import {
   accountLinkAtom,
   sentLinkAtom,
 } from "@/state/accountAtoms";
+import { tableViewAtom } from "@/state/blackjackAtoms";
 
 import { API_PATHS, AUTH_BASE_PATH, AUTH_PATHS } from "../../apiContract.ts";
 import type { AccountBodies, LinkPurpose } from "../../apiContract.ts";
 
+const SEAT = 3;
 const EMAIL = "ada@example.com";
 const OTHER_EMAIL = "grace@example.com";
 const PASSWORD = "correct horse";
@@ -57,6 +62,12 @@ const SAVE_LINK: AccountLink = {
   token: "a-link-token",
   email: EMAIL,
   playerId: GUEST.id,
+};
+
+const RESET_LINK: AccountLink = {
+  ...SAVE_LINK,
+  purpose: "reset",
+  playerId: SAVED.id,
 };
 
 type Turnstile = NonNullable<Window["turnstile"]>;
@@ -256,6 +267,14 @@ describe("the account screens", () => {
 
     await waitFor(() => expect(reload).toHaveBeenCalledOnce());
     expect(requestsTo("updateUser")).toBe(0);
+  });
+
+  it("offers a seated guest no new link in place of someone else's", async () => {
+    store.set(tableViewAtom, viewFor(seatedTable([SEAT]), [SEAT]));
+
+    await openDialog(GUEST, RESET_LINK);
+
+    expect(screen.queryByRole("button", { name: "Get a new link" })).toBeNull();
   });
 
   it("says the password is changed", async () => {

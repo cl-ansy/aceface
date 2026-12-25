@@ -242,6 +242,7 @@ function SetPassword({
   const hasDebt = Boolean(useAtomValue(debtCentsAtom));
   const isMine = account?.id === link.playerId;
   const isOtherGuest = account?.email === null && !isMine;
+  const mustLeaveSeat = isOtherGuest && isSeated;
 
   async function submit(newPassword: string): Promise<AccountFailure | null> {
     const answer = await setPassword(link, newPassword);
@@ -258,7 +259,7 @@ function SetPassword({
   }
 
   function description(): string {
-    if (isOtherGuest && isSeated) {
+    if (mustLeaveSeat) {
       return "Leave your seat first, then open Account again.";
     }
     if (link.purpose === "reset") {
@@ -278,7 +279,7 @@ function SetPassword({
         {link.purpose === "save" ? "Choose a password" : "Set a new password"}
       </DialogTitle>
       <DialogDescription>{description()}</DialogDescription>
-      {!(isOtherGuest && isSeated) && (
+      {!mustLeaveSeat && (
         <AccountForm
           labels={{ newPassword: "New password" }}
           username={link.email}
@@ -293,9 +294,11 @@ function SetPassword({
           {isOtherGuest && <GuestWarning />}
         </AccountForm>
       )}
-      <LinkButton onClick={onLeave}>
-        {link.purpose === "save" ? "Not now" : "Get a new link"}
-      </LinkButton>
+      {!(mustLeaveSeat && link.purpose === "reset") && (
+        <LinkButton onClick={onLeave}>
+          {link.purpose === "save" ? "Not now" : "Get a new link"}
+        </LinkButton>
+      )}
     </>
   );
 }
