@@ -10,8 +10,12 @@
   --font-condensed:
     "Sofia Sans Extra Condensed Variable", "Arial Narrow", sans-serif;
 
-  /* The keys' 824px and their margins, then those with a column each side. */
+  /*
+    Past the narrowest phones, then the keys' 824px and their margins, then
+    those with a column each side.
+  */
   --breakpoint-*: initial;
+  --breakpoint-narrow: 22.5rem;
   --breakpoint-bar: 53.5rem;
   --breakpoint-wide: 90rem;
 

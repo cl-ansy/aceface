@@ -26,7 +26,7 @@ export function NoticeRow({
       {/* Two keys don't fit the narrowest phones at full size. */}
       <div
         className={cn(
-          "max-[22.5rem]:*:text-side grid gap-2",
+          "max-narrow:*:text-side grid gap-2",
           // Three in a row don't fit a phone, so the main one goes under the others.
           sideActions.length > 1
             ? "grid-cols-2 *:last:col-span-2"
