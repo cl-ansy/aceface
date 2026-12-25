@@ -138,6 +138,7 @@ export function createTimeline({
   let clearTimer: ReturnType<typeof setTimeout> | null = null;
   /** When the last card cleared is off the table. */
   let clearedBy = Number.NEGATIVE_INFINITY;
+
   function notify(landed: ReadonlyArray<QueuedEvent> = []): void {
     if (displayedView !== null) {
       const events = landed.map(({ event, view }) => ({ event, view }));
