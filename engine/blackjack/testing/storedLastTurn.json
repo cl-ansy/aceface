@@ -1,0 +1,163 @@
+{
+  "rules": {
+    "deckCount": 1,
+    "penetration": 0.75,
+    "dealerHitsSoft17": false,
+    "doubleOn": "anyTwo",
+    "doubleAfterSplit": true,
+    "maxSplitHands": 3,
+    "resplitAces": false,
+    "hitSplitAces": false,
+    "surrender": "late",
+    "minBetCents": 100,
+    "maxBetCents": null,
+    "bettingWindowMs": 15000,
+    "insuranceWindowMs": 10000,
+    "turnTimeoutMs": 20000
+  },
+  "seq": 27,
+  "phase": "playing",
+  "seats": {
+    "1": {
+      "balanceCents": 98000,
+      "betCents": null,
+      "satOut": false,
+      "missedWindows": 0
+    },
+    "3": {
+      "balanceCents": 99000,
+      "betCents": null,
+      "satOut": false,
+      "missedWindows": 0
+    },
+    "5": {
+      "balanceCents": 99000,
+      "betCents": null,
+      "satOut": false,
+      "missedWindows": 0
+    },
+    "7": {
+      "balanceCents": 99000,
+      "betCents": null,
+      "satOut": false,
+      "missedWindows": 0
+    }
+  },
+  "shoe": {
+    "cards": [
+      "H5",
+      "SA",
+      "HT",
+      "CK",
+      "D6",
+      "S6",
+      "HK",
+      "C7",
+      "D4",
+      "ST",
+      "DT",
+      "SQ",
+      "C4",
+      "H2",
+      "H3",
+      "H4",
+      "H6",
+      "H7",
+      "H8",
+      "H9",
+      "HJ",
+      "HQ",
+      "HA",
+      "S2",
+      "S3",
+      "S4",
+      "S5",
+      "S7",
+      "S8",
+      "S9",
+      "SJ",
+      "SK",
+      "C2",
+      "C3",
+      "C5",
+      "C6",
+      "C8",
+      "C9",
+      "CT",
+      "CJ",
+      "CQ",
+      "CA",
+      "D2",
+      "D3",
+      "D5",
+      "D7",
+      "D8",
+      "D9",
+      "DJ",
+      "DQ",
+      "DK",
+      "DA"
+    ],
+    "dealt": 11,
+    "cutCardAt": 39,
+    "cutCardReached": false,
+    "discards": []
+  },
+  "pendingShuffle": null,
+  "round": {
+    "dealer": ["D6", "ST"],
+    "holeCardRevealed": false,
+    "hands": [
+      {
+        "id": 0,
+        "seat": 1,
+        "cards": ["H5", "S6", "DT"],
+        "betCents": 2000,
+        "fromSplit": false,
+        "doubled": true,
+        "drawPending": false,
+        "status": "stood",
+        "settlement": null
+      },
+      {
+        "id": 1,
+        "seat": 3,
+        "cards": ["SA", "HK"],
+        "betCents": 1000,
+        "fromSplit": false,
+        "doubled": false,
+        "drawPending": false,
+        "status": "natural",
+        "settlement": null
+      },
+      {
+        "id": 2,
+        "seat": 5,
+        "cards": ["HT", "C7"],
+        "betCents": 1000,
+        "fromSplit": false,
+        "doubled": false,
+        "drawPending": false,
+        "status": "stood",
+        "settlement": null
+      },
+      {
+        "id": 3,
+        "seat": 7,
+        "cards": ["CK", "D4"],
+        "betCents": 1000,
+        "fromSplit": false,
+        "doubled": false,
+        "drawPending": false,
+        "status": "acting",
+        "settlement": null
+      }
+    ],
+    "insurance": [],
+    "departedSeats": [],
+    "clearedCards": 0,
+    "opensAt": 8540
+  },
+  "lastRound": null,
+  "nextDeadline": { "id": 27, "timer": "turn", "at": 29540 }
+}

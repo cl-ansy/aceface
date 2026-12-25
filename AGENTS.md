@@ -80,7 +80,7 @@ These are the ones that cost the most when broken. Each folder's file has the re
 - The engine decides and the game shows. What the server needs, or what a client getting wrong would be a bug, is the engine's: rules, hand math, views and their projection, the host loop and the wire format. How a thing looks, moves or reads is the app's. The engine is what the server will trust, so changes to it land in PRs of their own, never in a UI change, and the app never changes the engine to make itself easier. A name the app newly needs is added to an index on purpose.
 - The app and the Worker import the engine only through `@aceface/engine`, `@aceface/engine/blackjack` and `@aceface/engine/blackjack/testing`.
 - The engine has no DOM, `Date`, `crypto` or `Math.random`. Time and shuffles come from the host.
-- Tables are stored as `TableState` JSON, so a change to `TableState` has to load what's already stored, or come with a conversion. The fixture behind `storedTable.test.ts` is never regenerated.
+- Tables are stored as `TableState` JSON, so a change to `TableState` has to load what's already stored, or come with a conversion. The fixtures behind `storedTable.test.ts` are never regenerated.
 
 ### What a player may see
 
