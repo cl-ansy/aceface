@@ -229,6 +229,35 @@ async function walletOf(table: TableConnection): Promise<Wallet | undefined> {
   return wallet.mock.lastCall?.[0];
 }
 
+/** How often the wallet was told by the time `ask` returned, and by its answer. */
+async function walletCallsAround(
+  table: TableConnection,
+  ask: () => Promise<boolean>,
+): Promise<[atReturn: number, atAnswer: number]> {
+  const wallet = vi.fn<(wallet: Wallet) => void>();
+  table.subscribeWallet(wallet);
+  await flushMicrotasks();
+  wallet.mockClear();
+  const answer = ask();
+  const atReturn = wallet.mock.calls.length;
+  await answer;
+  return [atReturn, wallet.mock.calls.length];
+}
+
+/** Runs `act` and gives back the microtask it queued, for a test to run itself. */
+function queuedBy(act: () => void): () => void {
+  const queue = vi
+    .spyOn(globalThis, "queueMicrotask")
+    .mockImplementation(() => undefined);
+  act();
+  const queued = queue.mock.lastCall?.[0];
+  queue.mockRestore();
+  if (queued === undefined) {
+    throw new Error("No microtask was queued");
+  }
+  return queued;
+}
+
 function lastMessage(listener: Listener): ServerMessage | undefined {
   return listener.mock.lastCall?.[0];
 }
@@ -479,6 +508,17 @@ describe("createLocalTable", () => {
     table.subscribe(listener);
 
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("sends a snapshot first to a listener that subscribes after a send", async () => {
+    const table = createLocalTable();
+    const kinds: Array<string> = [];
+    table.send(LOCAL_SEAT, { type: "bet", amountCents: BET_CENTS });
+
+    table.subscribe(({ kind }) => kinds.push(kind));
+    await flushMicrotasks();
+
+    expect(kinds).toEqual(["snapshot"]);
   });
 
   it("stops delivery after unsubscribe", async () => {
@@ -892,6 +932,58 @@ describe("createLocalTable", () => {
 
       expect(await table.declareBankruptcy()).toBe(false);
     });
+  });
+
+  describe("a message listener that throws", () => {
+    const BUG = new Error("A bug in the scene");
+
+    function throwOnce(listener: Listener): void {
+      listener.mockImplementationOnce(() => {
+        throw BUG;
+      });
+    }
+
+    it("doesn't lose the money a leave brings back", async () => {
+      const { table, listener } = await openTable();
+      throwOnce(listener);
+      const deliver = queuedBy(() => {
+        table.send(LOCAL_SEAT, { type: "leave" });
+      });
+
+      expect(deliver).toThrow(BUG);
+
+      expect((await walletOf(table))?.balanceCents).toBe(STARTING_GRANT_CENTS);
+    });
+
+    it("doesn't lose a marker's debt", async () => {
+      const { table, listener } = await goBroke();
+      throwOnce(listener);
+
+      await expect(table.takeMarker()).rejects.toThrow(BUG);
+
+      expect((await walletOf(table))?.debtCents).toBe(MARKER_CENTS);
+    });
+  });
+
+  it("tells the wallet only after repayDebt returns", async () => {
+    const { table } = await inDebt();
+
+    const calls = await walletCallsAround(table, () =>
+      table.repayDebt(MARKER_CENTS, REPAYMENT_KEY),
+    );
+
+    expect(calls).toEqual([0, 1]);
+  });
+
+  it("tells the wallet only after declareBankruptcy returns", async () => {
+    const { table } = await goBrokeInDebt();
+    await leave(table);
+
+    const calls = await walletCallsAround(table, () =>
+      table.declareBankruptcy(),
+    );
+
+    expect(calls).toEqual([0, 1]);
   });
 
   it("is online from the start", async () => {
