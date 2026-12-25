@@ -2,20 +2,13 @@ import { clearFlag, hasFlag, setFlag } from "@/lib/browserFlags";
 import { request } from "@/session/request";
 
 import { API_PATHS, meSchema } from "../../apiContract.ts";
+import type { MeAnswer } from "../../apiContract.ts";
 
 const UNAUTHORIZED = 401;
 const EMAIL_ACCOUNT_FLAG = "gambaly.hasEmailAccount";
 const ACCOUNT_CHANNEL = "gambaly.account";
 
-export type Account = {
-  readonly id: string;
-  /** Null for a guest. */
-  readonly email: string | null;
-  /** What others at a table see. */
-  readonly name: string;
-  /** Whether you can pick a username, which is once and never as a guest. */
-  readonly canPickName: boolean;
-};
+export type Account = Readonly<MeAnswer["user"]>;
 
 /** Who the browser's cookie says the player is. Only a 401 means signed out. */
 export async function readAccount(): Promise<
