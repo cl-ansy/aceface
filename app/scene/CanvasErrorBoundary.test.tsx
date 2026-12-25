@@ -64,3 +64,22 @@ it("doesn't blame WebGL for any other error", () => {
 
   expect(markup).toContain("The table stopped working");
 });
+
+it("reports a crash to the server", () => {
+  const fetchStub = vi.fn<typeof fetch>(async () => new Response());
+  vi.stubGlobal("fetch", fetchStub);
+  const boundary = new CanvasErrorBoundary({ children: null });
+  // It's never mounted, so React would warn about setting its state.
+  vi.spyOn(boundary, "setState").mockImplementation(() => {});
+
+  boundary.componentDidCatch(new Error("A bug in the HUD"));
+
+  expect(fetchStub).toHaveBeenCalledExactlyOnceWith(
+    "/api/canvas-failures",
+    expect.objectContaining({
+      body: expect.stringContaining(
+        '"kind":"crashed","message":"A bug in the HUD"',
+      ),
+    }),
+  );
+});
