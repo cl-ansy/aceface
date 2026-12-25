@@ -138,7 +138,7 @@ export function RulesTabs({ rules }: { rules: TableRules }) {
 export default function RulesDialog() {
   const rules = useAtomValue(tableRulesAtom);
   const [tab, setTab] = useAtom(rulesDialogAtom);
-  const openerFocus = useOpenerFocus();
+  const openerFocus = useOpenerFocus(tab !== null);
   if (!rules) {
     return null;
   }

@@ -30,7 +30,7 @@ const AccountScreens = orLoadFailed(
 /** Where a guest saves their account, and anyone signs in or out. */
 export function AccountDialog() {
   const [isOpen, setOpen] = useAtom(accountDialogAtom);
-  const openerFocus = useOpenerFocus();
+  const openerFocus = useOpenerFocus(isOpen);
   return (
     <Dialog open={isOpen} onOpenChange={setOpen}>
       <DialogContent
