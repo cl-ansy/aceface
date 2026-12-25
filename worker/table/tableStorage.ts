@@ -1,5 +1,10 @@
 import type { OutboxItem } from "./outbox.ts";
 import type { Sitting } from "./sittings.ts";
+import type {
+  StoredOutboxItem,
+  StoredPendingSit,
+  StoredSitting,
+} from "./storedColumns.ts";
 
 /** A sit whose buy-in may or may not have left the wallet. */
 export type PendingSit<Seat extends number> = {
@@ -83,9 +88,9 @@ export function readRecord<State, Seat extends number>(
   return {
     instanceId: row.instance_id,
     state: parseStored(row.state),
-    sittings: parseStored(row.sittings),
-    pendingSit: parseStored(row.pending_sit),
-    outbox: parseStored(row.outbox),
+    sittings: parseStored<ReadonlyArray<StoredSitting<Seat>>>(row.sittings),
+    pendingSit: parseStored<StoredPendingSit<Seat> | null>(row.pending_sit),
+    outbox: parseStored<ReadonlyArray<StoredOutboxItem>>(row.outbox),
     vacatedAt: row.vacated_at,
     reportedSeats: row.reported_seats,
   };

@@ -1464,6 +1464,22 @@ describe("the table's alarm", () => {
 
     expect(await three.player.until("handStood")).toBeDefined();
   });
+
+  test("waits when its timer changes nothing", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    await dealtRound();
+    vi.advanceTimersByTime(TURN_OVER_MS);
+    vi.spyOn(blackjack, "applyIntent").mockImplementationOnce((state) => ({
+      kind: "applied",
+      state: { ...state },
+      events: [],
+    }));
+
+    await runAlarm();
+
+    expect(await alarmTime()).toBe(Date.now() + RETRY_MS);
+    expect(logged(log)).toMatchObject([{ log: "timerFailed" }]);
+  });
 });
 
 describe("a D1 that doesn't answer", () => {

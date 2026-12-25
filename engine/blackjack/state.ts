@@ -6,14 +6,14 @@ export type Hand = ReadonlyArray<CardName>;
 
 export type TimerName = "idle" | "betting" | "insurance" | "turn";
 
-export type Deadline = {
+type Deadline = {
   /** The seq of the event that started it. */
   readonly id: number;
   readonly timer: TimerName;
   readonly at: number;
 };
 
-export type Seat = {
+type Seat = {
   readonly balanceCents: number;
   /** The bet placed in the open betting window, already out of the balance. */
   readonly betCents: number | null;
@@ -62,7 +62,7 @@ export type PlayerHand = {
   readonly settlement: Settlement | null;
 };
 
-export type InsuranceAnswer = "pending" | "taken" | "declined";
+type InsuranceAnswer = "pending" | "taken" | "declined";
 
 export type InsuranceOffer =
   | {
@@ -130,7 +130,7 @@ export type Round = {
 export type Phase =
   "waiting" | "betting" | "dealing" | "insurance" | "playing" | "dealerPlay";
 
-export type Shoe = {
+type Shoe = {
   readonly cards: Hand;
   readonly dealt: number;
   readonly cutCardAt: number;

@@ -29,9 +29,9 @@ export const INVARIANTS = [
   "late",
 ] as const;
 
-export type Invariant = (typeof INVARIANTS)[number];
+type Invariant = (typeof INVARIANTS)[number];
 
-export type FuzzReport = {
+type FuzzReport = {
   readonly violations: Readonly<Record<Invariant, ReadonlyArray<string>>>;
   readonly eventTypes: ReadonlySet<TableEventType>;
   readonly rounds: number;
@@ -42,7 +42,7 @@ export type FuzzReport = {
   readonly fundedBetsWithoutMaximum: number;
 };
 
-export type FuzzOptions = {
+type FuzzOptions = {
   readonly seed: number;
   readonly tables: number;
   readonly steps: number;

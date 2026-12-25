@@ -8,8 +8,13 @@ import type { ReduceResult } from "./reducer.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
 import { createTable } from "./state.ts";
 import type { TableState } from "./state.ts";
+import type { StoredTable } from "./storedTable.ts";
 
-/** The seats one player can hold at a table. The only limit on it: the view and the messages take any number. */
+/**
+ * The seats one player can hold at a table. The view and the messages take any
+ * number, but a buy-in takes the whole wallet, so raising this alone still gets
+ * a second sit refused with `balanceTooLow`.
+ */
 export const MAX_SEATS_PER_PLAYER = 1;
 
 /** Why a host refuses a player before asking the reducer, which doesn't know who holds a seat or what's in a wallet. */
@@ -52,22 +57,44 @@ export function openTable(
   return answerShuffles(createTable(rules), now, shuffle).state;
 }
 
+/** The path to every field, such as `rules.minBetCents`. A list's items share its path. */
+type FieldPath<Value, Prefix extends string = ""> =
+  Value extends ReadonlyArray<infer Item>
+    ? FieldPath<Item, Prefix>
+    : Value extends object
+      ? {
+          [Key in keyof Value & (string | number)]-?:
+            `${Prefix}${Key}` | FieldPath<Value[Key], `${Prefix}${Key}.`>;
+        }[keyof Value & (string | number)]
+      : never;
+
+type None<Path extends never> = Path;
+
 /**
- * A stored table with its config's time limits. The other rules stay as they
- * are, since a round and a shoe can be in play under them, and so does a
- * deadline already set.
+ * Fails the typecheck with the path of any stored field the engine no longer
+ * has. `withTimeLimits` can't: a spread carries an old name along unnoticed.
+ */
+export type StaleStoredField = None<
+  Exclude<FieldPath<StoredTable>, FieldPath<TableState>>
+>;
+
+/**
+ * A stored table with its config's time limits, and the config's value for any
+ * rule it was stored without. The other rules stay as they are, since a round
+ * and a shoe can be in play under them, and so does a deadline already set.
  */
 export function withTimeLimits(
-  state: TableState,
-  { bettingWindowMs, insuranceWindowMs, turnTimeoutMs }: TableRules,
+  stored: StoredTable,
+  rules: TableRules,
 ): TableState {
   return {
-    ...state,
+    ...stored,
     rules: {
-      ...state.rules,
-      bettingWindowMs,
-      insuranceWindowMs,
-      turnTimeoutMs,
+      ...rules,
+      ...stored.rules,
+      bettingWindowMs: rules.bettingWindowMs,
+      insuranceWindowMs: rules.insuranceWindowMs,
+      turnTimeoutMs: rules.turnTimeoutMs,
     },
   };
 }
@@ -150,7 +177,26 @@ export function walletChange(
       return event.balanceCents === null
         ? { kind: "settlement", seat: event.seat, cents: event.creditCents }
         : null;
-    default:
+    case "seatCredited":
+    case "betPlaced":
+    case "betWithdrawn":
+    case "satOut":
+    case "betsLocked":
+    case "cardDealt":
+    case "holeCardRevealed":
+    case "insuranceOffered":
+    case "insuranceClosed":
+    case "dealerPeeked":
+    case "turnStarted":
+    case "handSplit":
+    case "handDoubled":
+    case "handSurrendered":
+    case "handStood":
+    case "handBusted":
+    case "roundEnded":
+    case "cutCardReached":
+    case "shuffleNeeded":
+    case "shoeShuffled":
       return null;
   }
 }

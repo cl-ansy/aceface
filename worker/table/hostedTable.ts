@@ -116,6 +116,7 @@ type TableConfig<
   View,
   ClientEvent,
   Reason extends string,
+  Stored,
 > = {
   readonly game: TableGame<
     State,
@@ -124,7 +125,8 @@ type TableConfig<
     Event,
     View,
     ClientEvent,
-    Reason
+    Reason,
+    Stored
   >;
   readonly rules: State["rules"];
   /** Whether it's kept however long nobody comes. */
@@ -141,7 +143,7 @@ function shuffle(cards: ReadonlyArray<CardName>): ReadonlyArray<CardName> {
   return shuffleCards(cards, randomInt);
 }
 
-/** Opens the table in storage, or starts it from its config the first time. After that only the time limits come from the config, and the other rules are the stored ones. */
+/** Opens the table in storage, or starts it from its config the first time. After that only the time limits and any rule the table was stored without come from the config, and the other rules are the stored ones. */
 export function openHostedTable<
   State extends GameState<Seat>,
   Seat extends number,
@@ -150,13 +152,14 @@ export function openHostedTable<
   View,
   ClientEvent,
   Reason extends string,
+  Stored,
 >(
   host: TableHost,
   {
     game,
     rules,
     isPermanent,
-  }: TableConfig<State, Seat, Action, Event, View, ClientEvent, Reason>,
+  }: TableConfig<State, Seat, Action, Event, View, ClientEvent, Reason, Stored>,
 ): HostedTable {
   const { name, storage, db, broadcast, hasSockets, markMoved, deleteStorage } =
     host;
@@ -194,7 +197,7 @@ export function openHostedTable<
   );
 
   function storedRecord(): TableRecord<State, Seat> | null {
-    const stored = readRecord<State, Seat>(storage.sql);
+    const stored = readRecord<Stored, Seat>(storage.sql);
     return (
       stored && { ...stored, state: game.withTimeLimits(stored.state, rules) }
     );
@@ -690,6 +693,9 @@ export function openHostedTable<
       );
       if (reason !== null) {
         throw new Error(`The table refused its own timer: ${reason}`);
+      }
+      if (record.state.nextDeadline?.id === deadline.id) {
+        throw new Error("The table's timer ran out and is still set");
       }
     } catch (error) {
       logError("timerFailed", error);

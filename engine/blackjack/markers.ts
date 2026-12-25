@@ -3,7 +3,7 @@ import type { SeatNumber, TableRules } from "./rules.ts";
 export const MARKER_CENTS = 100_000;
 
 /** What a marker needs to know of a table: the host's state and a client's view both fit. */
-export type MarkerTable = {
+type MarkerTable = {
   readonly rules: Pick<TableRules, "minBetCents">;
   readonly round: unknown;
   readonly seats: Readonly<

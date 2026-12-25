@@ -129,3 +129,8 @@ export const EVENT_TYPES = [
   "shuffleNeeded",
   "shoeShuffled",
 ] as const satisfies ReadonlyArray<TableEventType>;
+
+// Fails the typecheck, naming it, when the list above misses one.
+type _Unlisted<
+  Missing extends never = Exclude<TableEventType, (typeof EVENT_TYPES)[number]>,
+> = Missing;

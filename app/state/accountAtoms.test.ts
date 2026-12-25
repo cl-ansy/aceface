@@ -311,6 +311,48 @@ describe("replacing the browser's account", () => {
     });
   });
 
+  it.each([
+    ["sign in", GUEST, signIn],
+    ["set a password from someone else's link", GUEST, setPassword],
+    ["sign out", PLAYER, () => store.set(signOutAtom)],
+  ])("doesn't %s from a seat", async (_name, account, replace) => {
+    store.set(accountAtom, account);
+    store.set(tableViewAtom, BETWEEN_ROUNDS);
+    cookieIsFor(account);
+
+    const answer = await replace();
+
+    expect({ answer, requests: sent.mock.calls }).toEqual({
+      answer: "seated",
+      requests: [],
+    });
+  });
+
+  it.each([
+    ["the guest it's for", GUEST],
+    ["the player it's for", PLAYER],
+  ])("sets a password from the seat of %s", async (_name, account) => {
+    store.set(accountAtom, account);
+    store.set(tableViewAtom, BETWEEN_ROUNDS);
+    cookieIsFor(account);
+
+    const answer = await store.set(
+      setPasswordAtom,
+      linkFor(account.id),
+      PASSWORD,
+    );
+
+    expect(answer).toBe("done");
+  });
+
+  it("sets a password from a saved player's seat with a link for another account", async () => {
+    store.set(accountAtom, PLAYER);
+    store.set(tableViewAtom, BETWEEN_ROUNDS);
+    cookieIsFor(PLAYER);
+
+    expect(await setPassword()).toBe("done");
+  });
+
   it("never signs out another tab's guest", async () => {
     store.set(accountAtom, PLAYER);
     cookieIsFor(GUEST);

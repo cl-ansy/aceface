@@ -86,6 +86,23 @@ describe("the insurance window", () => {
     ).toMatchObject({ offers: [{ seat: 1, kind: "insurance" }] });
   });
 
+  it("includes a seat whose balance is exactly half its bet", () => {
+    const state = seatedTable([1], {
+      shoeTop: ["ST", "HA", "S9", "D7"],
+      balanceCents: 1500,
+    });
+
+    const { events } = applied(state, {
+      type: "bet",
+      seat: 1,
+      amountCents: 1000,
+    });
+
+    expect(
+      events.find((event) => event.type === "insuranceOffered"),
+    ).toMatchObject({ offers: [{ seat: 1, kind: "insurance" }] });
+  });
+
   it("closes once the other seats answer when a seat leaves", () => {
     const state = applied(inInsuranceWindow(), {
       type: "leave",

@@ -21,6 +21,7 @@ import {
   seatStatsAtom,
   stoppedStatusAtom,
   tableViewAtom,
+  youAtom,
 } from "@/state/blackjackAtoms";
 
 import type { LinkPurpose } from "../../apiContract.ts";
@@ -103,6 +104,7 @@ export const checkAccountAtom = atom(null, async (get, set) => {
  * Makes sure the cookie is still for the player this page shows, or the one a
  * link is for, since signing in or out replaces it, and a guest's is the only
  * key to their wallet. This page may not have heard of a change in another tab.
+ * Answers `seated` when the player has to leave their seat first.
  */
 const confirmAccountAtom = atom(
   null,
@@ -110,7 +112,7 @@ const confirmAccountAtom = atom(
     get,
     set,
     linkPlayerId?: string,
-  ): Promise<"same" | "guestFound" | "noAnswer"> => {
+  ): Promise<"same" | "guestFound" | "seated" | "noAnswer"> => {
     const found = await readAccount();
     if (found === "unreachable") {
       return "noAnswer";
@@ -121,7 +123,10 @@ const confirmAccountAtom = atom(
       before?.id === account?.id ||
       (linkPlayerId !== undefined && account?.id === linkPlayerId)
     ) {
-      return "same";
+      const isOtherGuest =
+        account?.email === null && account.id !== linkPlayerId;
+      const isSeatInTheWay = linkPlayerId === undefined || isOtherGuest;
+      return isSeatInTheWay && get(youAtom) !== null ? "seated" : "same";
     }
     if (before === null && account?.email === null) {
       set(accountAtom, account);

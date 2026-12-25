@@ -7,7 +7,7 @@ export type ChartHand = {
 };
 
 /** The hands that play alike, then a code for each of `UP_CARD_VALUES`. */
-export type PublishedRow = readonly [
+type PublishedRow = readonly [
   kind: ChartHand["kind"],
   values: ReadonlyArray<number>,
   codes: string,

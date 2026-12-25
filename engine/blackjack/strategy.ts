@@ -42,7 +42,7 @@ export type ChartSpot = {
 };
 
 /** What strategy needs to know of a table: the host's state and a client's view both fit. */
-export type StrategyTable = {
+type StrategyTable = {
   readonly rules: TableRules;
   readonly round: {
     readonly dealer: ReadonlyArray<ClientCard>;

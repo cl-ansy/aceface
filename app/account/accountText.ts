@@ -62,6 +62,7 @@ export const FAILURE_TEXT: Readonly<Record<AccountFailure, string>> = {
   nameAlreadyPicked: "You’ve already picked a name.",
   guestFound:
     "You’re playing as a guest in another tab. Try again if you’re sure you want to leave those credits.",
+  seated: "Leave your seat first, then try again.",
   sessionEnded: SESSION_ENDED_TEXT,
   checkFailed:
     "We couldn’t check that you’re not a robot. Turn off any ad blocker here and try again.",

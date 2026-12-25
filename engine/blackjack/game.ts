@@ -15,6 +15,7 @@ import { canTakeMarker } from "./markers.ts";
 import { clientMessageSchema } from "./messages.ts";
 import type { SeatNumber } from "./rules.ts";
 import type { TableState } from "./state.ts";
+import type { StoredTable } from "./storedTable.ts";
 import { redactEvent, viewFor } from "./view.ts";
 import type { ClientEvent, TableView } from "./view.ts";
 
@@ -25,7 +26,8 @@ export const blackjack: TableGame<
   TableEvent,
   TableView,
   ClientEvent,
-  RejectReason | HostRejectReason
+  RejectReason | HostRejectReason,
+  StoredTable
 > = {
   openTable,
   withTimeLimits,

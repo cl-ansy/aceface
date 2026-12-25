@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { walletChange } from "./host.ts";
 import { DEFAULT_TABLE_RULES } from "./rules.ts";
+import type { TableRules } from "./rules.ts";
 import type { TableState } from "./state.ts";
 import { reduce } from "./reducer.ts";
 import { openTime } from "./testing/scenarioRunner.ts";
@@ -24,6 +26,22 @@ function onFirstTurn(): TableState {
     { type: "bet", seat: 1, amountCents: BET_CENTS },
     BET_START,
   ).state;
+}
+
+// Seat 1 gets SA and DA against a dealer 9, no peek, splits them, and SA draws HA.
+function onSplitAces(
+  balanceCents: number,
+  rules: Partial<TableRules>,
+): TableState {
+  const dealt = applied(
+    seatedTable([1], {
+      rules,
+      shoeTop: ["SA", "C9", "DA", "C8", "HA", "S9"],
+      balanceCents,
+    }),
+    { type: "bet", seat: 1, amountCents: BET_CENTS },
+  ).state;
+  return applied(dealt, { type: "split", seat: 1 }).state;
 }
 
 describe("turn deadlines", () => {
@@ -101,7 +119,100 @@ describe("turn deadlines", () => {
   });
 });
 
+describe("after a surrender", () => {
+  it("starts the next player's turn with a whole deadline", () => {
+    // Seats 1 and 2 hold 16 and 19 against a dealer 7.
+    let state = seatedTable([1, 2], {
+      shoeTop: ["ST", "HT", "D7", "C6", "S9", "CK"],
+    });
+    for (const seat of [1, 2] as const) {
+      state = applied(
+        state,
+        { type: "bet", seat, amountCents: BET_CENTS },
+        BET_START,
+      ).state;
+    }
+
+    const { events } = applied(state, { type: "surrender", seat: 1 }, HIT_TIME);
+
+    expect(events).toMatchObject([
+      { type: "handSurrendered", seat: 1 },
+      { type: "turnStarted", seat: 2, deadlineAt: HIT_TIME + 25_000 },
+    ]);
+  });
+});
+
+describe("when a player who sat the round out leaves during it", () => {
+  const betting = applied(seatedTable([1, 2], { shoeTop: SHOE_TOP }), {
+    type: "bet",
+    seat: 1,
+    amountCents: BET_CENTS,
+  }).state;
+  const dealt = applied(betting, { type: "sitOut", seat: 2 }).state;
+  const left = applied(dealt, { type: "leave", seat: 2 });
+
+  it("cashes them out at once", () => {
+    expect(left.events.map(walletChange)).toEqual([
+      { kind: "cashOut", seat: 2, cents: 100_000 },
+    ]);
+  });
+
+  it("doesn't count them as gone from the round", () => {
+    expect(left.state.round?.departedSeats).toEqual([]);
+  });
+});
+
 describe("double", () => {
+  it.each([
+    {
+      name: "8 isn't allowed under either rule",
+      cards: ["S5", "D3"],
+      allowedBy: [],
+    },
+    {
+      name: "9 is allowed under nineToEleven only",
+      cards: ["S5", "D4"],
+      allowedBy: ["nineToEleven"],
+    },
+    {
+      name: "10 is allowed under both rules",
+      cards: ["S6", "D4"],
+      allowedBy: ["nineToEleven", "tenToEleven"],
+    },
+    {
+      name: "11 is allowed under both rules",
+      cards: ["S6", "D5"],
+      allowedBy: ["nineToEleven", "tenToEleven"],
+    },
+    {
+      name: "12 isn't allowed under either rule",
+      cards: ["ST", "D2"],
+      allowedBy: [],
+    },
+  ] as const)("on $name", ({ cards: [first, second], allowedBy }) => {
+    const limits = ["nineToEleven", "tenToEleven"] as const;
+
+    const allowing = limits.filter((doubleOn) => {
+      const table = seatedTable([1], {
+        rules: { doubleOn },
+        shoeTop: [first, "H7", second, "D9"],
+      });
+      const { state } = applied(table, {
+        type: "bet",
+        seat: 1,
+        amountCents: BET_CENTS,
+      });
+      const result = reduce(
+        state,
+        { type: "double", seat: 1 },
+        openTime(state),
+      );
+      return result.kind === "applied";
+    });
+
+    expect(allowing).toEqual(allowedBy);
+  });
+
   it("emits handDoubled with the doubled bet and the balance after it", () => {
     const { events } = applied(onFirstTurn(), { type: "double", seat: 1 });
 
@@ -150,6 +261,51 @@ describe("split", () => {
     const result = reduce(state, { type: "split", seat: 1 }, openTime(state));
 
     expect(result).toEqual({ kind: "rejected", reason: "notAllowed" });
+  });
+});
+
+describe("a split ace that can be split again", () => {
+  it("can't be hit while it waits", () => {
+    const table = seatedTable([1], {
+      rules: { resplitAces: true },
+      shoeTop: ["SA", "C9", "DA", "C8", "HA"],
+    });
+    const dealt = applied(table, {
+      type: "bet",
+      seat: 1,
+      amountCents: BET_CENTS,
+    }).state;
+    const { state } = applied(dealt, { type: "split", seat: 1 });
+
+    const result = reduce(state, { type: "hit", seat: 1 }, openTime(state));
+
+    expect(result).toEqual({ kind: "rejected", reason: "notAllowed" });
+  });
+});
+
+describe("a split ace that draws another ace", () => {
+  it("waits when the balance covers exactly one more bet", () => {
+    const { round } = onSplitAces(3000, { resplitAces: true });
+
+    expect(round?.hands[0]?.status).toBe("acting");
+  });
+
+  it("stands when the balance is a cent short of one more bet", () => {
+    const { lastRound } = onSplitAces(2999, { resplitAces: true });
+
+    expect(lastRound?.hands[0]).toMatchObject({
+      cards: ["SA", "HA"],
+      result: "lose",
+    });
+  });
+
+  it("waits a cent short when the table lets split aces hit", () => {
+    const { round } = onSplitAces(2999, {
+      resplitAces: true,
+      hitSplitAces: true,
+    });
+
+    expect(round?.hands[0]?.status).toBe("acting");
   });
 });
 

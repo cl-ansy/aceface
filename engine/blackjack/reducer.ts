@@ -61,7 +61,7 @@ function leaveRejection(
   return state.seats[seat] ? null : "notSeated";
 }
 
-export function rejection(
+function rejection(
   state: TableState,
   intent: TableIntent,
 ): RejectReason | null {
@@ -101,7 +101,7 @@ export function rejection(
 /** Every action but `bet`, which takes an amount the view's limits cover. */
 export type LegalAction = Exclude<PlayerActionType, "bet">;
 
-const LEGAL_ACTION_ORDER: ReadonlyArray<LegalAction> = [
+const LEGAL_ACTION_ORDER = [
   "withdrawBet",
   "sitOut",
   "insurance",
@@ -112,7 +112,15 @@ const LEGAL_ACTION_ORDER: ReadonlyArray<LegalAction> = [
   "split",
   "surrender",
   "leave",
-];
+] as const satisfies ReadonlyArray<LegalAction>;
+
+// Fails the typecheck, naming it, when the list above misses one.
+type _Unlisted<
+  Missing extends never = Exclude<
+    LegalAction,
+    (typeof LEGAL_ACTION_ORDER)[number]
+  >,
+> = Missing;
 
 function seatedAction(type: LegalAction, seat: SeatNumber): SeatedAction {
   switch (type) {
@@ -235,7 +243,14 @@ function isBeforeOpening(
     case "split":
     case "surrender":
       return round !== null && round.opensAt !== null && now < round.opensAt;
-    default:
+    case "join":
+    case "credit":
+    case "shuffle":
+    case "timerExpired":
+    case "bet":
+    case "withdrawBet":
+    case "sitOut":
+    case "leave":
       return false;
   }
 }

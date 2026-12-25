@@ -1,24 +1,18 @@
 import { createStore } from "jotai";
 import { describe, expect, it } from "vitest";
 
-import { publicView, redactEvent, viewFor } from "@aceface/engine/blackjack";
+import { publicView, viewFor } from "@aceface/engine/blackjack";
 import type {
   Hand,
   PlayerAction,
   PlayMove,
   SeatNumber,
-  ServerMessage,
   TableIntent,
 } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
-import type {
-  TableConnection,
-  TableListener,
-} from "@/connection/TableConnection";
-import { createTimeline } from "@/scene/blackjack/timeline/timeline";
+import { bindTableConnection } from "@/state/bindTableConnection";
 import {
-  bindTableConnection,
   displayedViewAtom,
   sendIntentAtom,
   strategyStatsAtom,
@@ -29,9 +23,17 @@ import {
   hintAtom,
   strategyPanelAtom,
 } from "@/state/strategyAtoms";
+import {
+  bet,
+  BET_CENTS,
+  fakeClock,
+  LANDED_MS,
+  sharedTable,
+} from "@/state/testing/sharedTable";
+
+fakeClock();
 
 const SEAT = 3;
-const BET_CENTS = 1000;
 // You get 5-6 against the dealer's 6 up.
 const ELEVEN_V_SIX: Hand = ["H5", "D6", "S6", "CT"];
 
@@ -98,61 +100,15 @@ describe("chartSpotAtom", () => {
 
 /** A table played by the test, which answers only what `answer` is given. */
 function hostedTable(shoeTop: Hand, seats: ReadonlyArray<SeatNumber> = [SEAT]) {
-  let state = seatedTable(seats, { shoeTop });
-  const listeners = new Set<TableListener>();
-  const store = createStore();
-  const timeline = createTimeline({ onWake: () => undefined });
-  timeline.setInstant("reducedMotion", true, performance.now());
-  const connection: TableConnection = {
-    hasTimeLimits: true,
-    sit: () => undefined,
-    send: () => undefined,
-    subscribe(subscriber) {
-      listeners.add(subscriber);
-      return () => undefined;
-    },
-    takeMarker: () => Promise.resolve(false),
-    subscribeWallet: () => () => undefined,
-    subscribeNames: () => () => undefined,
-    repayDebt: () => Promise.resolve(false),
-    declareBankruptcy: () => Promise.resolve(false),
-    subscribeStatus(listener) {
-      listener("online");
-      return () => undefined;
-    },
-    reconnect: () => undefined,
-    close: () => undefined,
-  };
-  bindTableConnection(store, connection, timeline);
-
-  const broadcast = (message: ServerMessage) => {
-    for (const listener of listeners) {
-      listener(message);
-    }
-  };
-  const reconnect = () => {
-    broadcast({ kind: "snapshot", view: viewFor(state, [SEAT]) });
-  };
-  const refuse = () => {
-    broadcast({ kind: "rejected", reason: "notAllowed" });
-  };
-  const answer = (intent: TableIntent) => {
-    const step = applied(state, intent);
-    state = step.state;
-    broadcast({
-      kind: "update",
-      view: viewFor(state, [SEAT]),
-      events: step.events.map(redactEvent),
-    });
-  };
-  reconnect();
-  for (const seat of seats) {
-    answer({ type: "bet", seat, amountCents: BET_CENTS });
-  }
+  const table = sharedTable({ seats, shoeTop });
+  const { store, connection, timeline } = table;
+  table.landAtOnce();
+  table.play(...seats.map(bet));
+  table.wait(LANDED_MS);
   return {
-    answer,
-    refuse,
-    reconnect,
+    answer: (intent: TableIntent) => table.play(intent),
+    refuse: () => table.refuse("notAllowed"),
+    reconnect: table.snapshot,
     bindAgain: () => bindTableConnection(store, connection, timeline),
     send: (action: PlayerAction) => {
       store.set(sendIntentAtom, action);

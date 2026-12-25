@@ -8,7 +8,6 @@ export type {
   GameClientMessage,
   GameEvent,
   GameIntent,
-  GameResult,
   GameServerMessage,
   GameState,
   HostCloseCodes,

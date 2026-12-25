@@ -62,7 +62,7 @@ describe("withTimeLimits", () => {
     turnTimeoutMs: 45_000,
   };
 
-  it("takes only the time limits from the config", () => {
+  it("keeps the stored rules but for the time limits", () => {
     const state = lastRoundOfShoe();
     const config = createTableRules({
       ...LIMITS,
@@ -75,6 +75,28 @@ describe("withTimeLimits", () => {
       ...state,
       rules: { ...state.rules, ...LIMITS },
     });
+  });
+
+  it("plays with the config's value for a rule it was stored without", () => {
+    const table = seatedTable([1]);
+    const storedJson = JSON.stringify({
+      ...table,
+      rules: { ...table.rules, minBetCents: undefined },
+    });
+    const stored: TableState = JSON.parse(storedJson);
+    const loaded = withTimeLimits(
+      stored,
+      createTableRules({ minBetCents: 500 }),
+    );
+
+    const result = applyIntent(
+      loaded,
+      { type: "bet", seat: 1, amountCents: 100 },
+      NOW,
+      inOrder,
+    );
+
+    expect(result).toEqual({ kind: "rejected", reason: "betOutOfRange" });
   });
 
   it("gives the next turn the new limit", () => {
@@ -302,6 +324,40 @@ describe("walletChange", () => {
     }).toEqual({
       changes: [{ kind: "settlement", seat: 3, cents: 2 * BET_CENTS }],
       newPlayerCents: BALANCE_CENTS,
+    });
+  });
+
+  it("moves a departed player's insurance past the player now in their seat", () => {
+    // Seat 3 gets 19 and seat 5 gets 18. The dealer has A-K.
+    let state = seatedTable([3, 5], {
+      shoeTop: ["ST", "S9", "HA", "H9", "D9", "CK"],
+    });
+    const intents: ReadonlyArray<TableIntent> = [
+      { type: "bet", seat: 3, amountCents: BET_CENTS },
+      { type: "bet", seat: 5, amountCents: BET_CENTS },
+      { type: "insurance", seat: 3, take: true },
+      { type: "leave", seat: 3 },
+      { type: "join", seat: 3, balanceCents: BALANCE_CENTS },
+    ];
+    for (const intent of intents) {
+      state = applied(state, intent).state;
+    }
+
+    const settledRound = applied(state, {
+      type: "insurance",
+      seat: 5,
+      take: false,
+    });
+
+    expect({
+      changes: settledRound.events.map(walletChange).filter(Boolean),
+      newPlayerCents: settledRound.state.seats[3]?.balanceCents,
+    }).toEqual({
+      changes: [
+        { kind: "settlement", seat: 3, cents: 0 },
+        { kind: "settlement", seat: 3, cents: 1500 },
+      ],
+      newPlayerCents: 5000,
     });
   });
 
