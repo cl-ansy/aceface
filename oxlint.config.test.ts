@@ -1,11 +1,17 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { describe, expect, test } from "vitest";
 
-import { RELATIVE_ENGINE_IMPORT } from "./oxlint.config.ts";
+import repoConfig, { RELATIVE_ENGINE_IMPORT } from "./oxlint.config.ts";
 
 const relativeEngineImport = new RegExp(RELATIVE_ENGINE_IMPORT.regex);
 
@@ -235,4 +241,14 @@ describe("the engine's lint", () => {
 
 describe("the app's lint", () => {
   testLint(APP_FIXTURE_PATHS, APP_REFUSED, APP_ALLOWED);
+});
+
+describe("the overrides", () => {
+  const paths = (repoConfig.overrides ?? []).flatMap(({ files }) => files);
+
+  test.each(paths)("name %s, which exists", (path) => {
+    const beforeGlob = path.split("*")[0] ?? path;
+
+    expect(existsSync(join(import.meta.dirname, beforeGlob))).toBe(true);
+  });
 });
