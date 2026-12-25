@@ -18,59 +18,70 @@ import { announcement } from "@/scene/blackjack/announce";
 import type { Countdown } from "@/scene/blackjack/countdown";
 import { isSameSummary } from "@/scene/blackjack/roundSummary";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
+import { wasAccepted } from "@/state/decisionAnswer";
 import {
-  announcementAtom,
+  countdownAtom,
+  pendingDecisionAtom,
+  secondsLeftAtom,
+  TIME_WARNING_SECONDS,
+  timeWarningAtom,
+} from "@/state/play";
+import { createRepeatTracker } from "@/state/repeats";
+import { createSeatHistory, heldSeat } from "@/state/seatHistory";
+import {
   ANSWER_TIMEOUT_MS,
   askedMarkerAtom,
-  awaitedSeqAtom,
-  balanceCentsAtom,
-  bankruptcyQuestionAtom,
   bankruptcyStatusAtom,
-  canDeclareBankruptcyAtom,
+  isWalletBusyAtom,
+  REJECTION_MS,
+  rejectionAtom,
+  repaymentAtom,
+  sentMessageAtom,
+} from "@/state/sending";
+import type { Rejection } from "@/state/sending";
+import {
+  isAwaitingMoneyAtom,
+  SWITCH_TIMEOUT_MS,
+  tableSwitchAtom,
+} from "@/state/switching";
+import {
+  announcementAtom,
+  awaitedSeqAtom,
   caughtUpAtom,
   connectionAtom,
   connectionStatusAtom,
-  countdownAtom,
-  debtDialogAtom,
   displayedViewAtom,
-  endBankruptcyAtom,
-  endRepaymentAtom,
-  isAwaitingMoneyAtom,
-  isLatestBrokeAtom,
-  isWalletBusyAtom,
-  isWalletHeldAtom,
   lastRoundSeatAtom,
-  latestWalletAtom,
   leftSeatAtom,
   LINK_NOTICE_DELAY_MS,
   linkNoticeAtom,
   lostSeatAtom,
   NO_SEAT_NAMES,
-  pendingDecisionAtom,
-  REJECTION_MS,
-  rejectionAtom,
-  repaymentAtom,
   roundOpenAtom,
   seatNamesAtom,
   seatStatsAtom,
-  secondsLeftAtom,
-  sentMessageAtom,
   stoppedStatusAtom,
   strategyStatsAtom,
-  SWITCH_TIMEOUT_MS,
   tableStatsAtom,
-  tableSwitchAtom,
   tableViewAtom,
-  TIME_WARNING_SECONDS,
   timelineAtom,
-  timeWarningAtom,
-  walletAtom,
   youAtom,
-} from "@/state/blackjackAtoms";
-import type { Rejection, StoppedStatus } from "@/state/blackjackAtoms";
-import { wasAccepted } from "@/state/decisionAnswer";
-import { createRepeatTracker } from "@/state/repeats";
-import { createSeatHistory, heldSeat } from "@/state/seatHistory";
+} from "@/state/tableViews";
+import type { StoppedStatus } from "@/state/tableViews";
+import {
+  balanceCentsAtom,
+  isWalletHeldAtom,
+  latestWalletAtom,
+  walletAtom,
+} from "@/state/wallet";
+import {
+  bankruptcyQuestionAtom,
+  canDeclareBankruptcyAtom,
+  debtDialogAtom,
+  endBankruptcyAtom,
+  endRepaymentAtom,
+  isLatestBrokeAtom,
+} from "@/state/walletRequests";
 import { isAnswered, lastAwaitedSeq } from "@/state/yourEvents";
 import type { SentMessage } from "@/state/yourEvents";
 
