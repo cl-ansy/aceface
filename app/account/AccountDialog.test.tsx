@@ -130,6 +130,23 @@ async function openDialog(
   return userEvent.setup();
 }
 
+type User = ReturnType<typeof userEvent.setup>;
+
+async function press(user: User, name: string): Promise<void> {
+  await user.click(screen.getByRole("button", { name }));
+}
+
+async function pickName(user: User, name: string): Promise<void> {
+  await press(user, "Pick a name");
+  await user.type(screen.getByLabelText("Name"), name);
+  await press(user, "Save name");
+}
+
+function requestsTo(route: keyof AccountBodies): number {
+  const path = `${AUTH_BASE_PATH}${AUTH_PATHS[route]}`;
+  return fetchStub.mock.calls.filter(([sentTo]) => sentTo === path).length;
+}
+
 async function askForLink() {
   const user = await openDialog(GUEST);
   await user.type(screen.getByLabelText("Email"), EMAIL);
@@ -217,14 +234,23 @@ describe("the account screens", () => {
     stubPost("updateUser", { username: name });
     const user = await openDialog(SAVED);
 
-    await user.click(screen.getByRole("button", { name: "Pick a name" }));
-    await user.type(screen.getByLabelText("Name"), name);
-    await user.click(screen.getByRole("button", { name: "Save name" }));
+    await pickName(user, name);
 
     const dialog = await screen.findByRole("dialog", {
       name: "Your name is saved",
     });
     expect(within(dialog).getByText(name)).toBeDefined();
+  });
+
+  it("never names another tab's account", async () => {
+    const reload = vi.spyOn(location, "reload").mockReturnValue();
+    stubMe(() => ({ ...SAVED, id: "player-2" }));
+    const user = await openDialog(SAVED);
+
+    await pickName(user, "countess");
+
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    expect(requestsTo("updateUser")).toBe(0);
   });
 
   it("says the password is changed", async () => {

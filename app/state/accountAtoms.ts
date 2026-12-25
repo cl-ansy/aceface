@@ -12,7 +12,12 @@ import {
 import type { Account } from "@/session/account";
 import { takeAccountLink } from "@/session/accountLink";
 import type { AccountLink, LinkWindow } from "@/session/accountLink";
-import { setPassword, signIn, signOut } from "@/session/accountRequests";
+import {
+  pickName,
+  setPassword,
+  signIn,
+  signOut,
+} from "@/session/accountRequests";
 import type { AccountAnswer } from "@/session/accountRequests";
 import {
   connectionStatusAtom,
@@ -107,7 +112,8 @@ export const checkAccountAtom = atom(null, async (get, set) => {
  * Makes sure the cookie is still for the player this page shows, or the one a
  * link is for, since signing in or out replaces it, and a guest's is the only
  * key to their wallet. This page may not have heard of a change in another tab.
- * Answers `seated` when the player has to leave their seat first.
+ * Answers `seated` when the player has to leave their seat first, which the
+ * player whose id it's given never does.
  */
 const confirmAccountAtom = atom(
   null,
@@ -174,6 +180,15 @@ export const setPasswordAtom = atom(
     return answer === "badLink" && link.purpose === "save"
       ? "badSaveLink"
       : answer;
+  },
+);
+
+/** Picks the name of the account this page shows, and never of another tab's, since a pick is for good. */
+export const pickNameAtom = atom(
+  null,
+  async (get, set, name: string): Promise<AccountAnswer> => {
+    const confirmed = await set(confirmAccountAtom, get(accountAtom)?.id);
+    return confirmed === "same" ? pickName(name) : confirmed;
   },
 );
 

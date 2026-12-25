@@ -13,16 +13,13 @@ import {
 } from "@/components/ui/Dialog";
 import { announceAccountChange } from "@/session/account";
 import type { AccountLink } from "@/session/accountLink";
-import {
-  changePassword,
-  pickName,
-  requestLink,
-} from "@/session/accountRequests";
+import { changePassword, requestLink } from "@/session/accountRequests";
 import type { AccountAnswer, AccountFailure } from "@/session/accountRequests";
 import {
   accountAtom,
   accountLinkAtom,
   checkAccountAtom,
+  pickNameAtom,
   restartAsNewAccount,
   sentLinkAtom,
   setPasswordAtom,
@@ -311,6 +308,7 @@ function SavedAccount({
   const account = useAtomValue(accountAtom);
   const isSeated = useAtomValue(youAtom) !== null;
   const signOut = useSetAtom(signOutAtom);
+  const pickName = useSetAtom(pickNameAtom);
   const checkAccount = useSetAtom(checkAccountAtom);
   const [openForm, setOpenForm] = useState<"name" | "password" | null>(null);
   const [title, setTitle] = useState(firstTitle);
