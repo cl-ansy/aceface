@@ -1,23 +1,42 @@
+import { Suspense } from "react";
+import type { ComponentType } from "react";
+import { prerender } from "react-dom/static";
 import { expect, it } from "vitest";
 
-import { LoadFailed, orLoadFailed } from "@/components/LoadFailed";
+import { orLoadFailed } from "@/components/LoadFailed";
 
-const Form = () => null;
+const Form = () => <p>The form</p>;
+const FormFailed = () => <p>No form</p>;
 
-it("loads the chunk", async () => {
-  const { default: loaded } = await orLoadFailed(async () => ({
-    default: Form,
-  }))();
+function goneChunk(): Promise<{ default: typeof Form }> {
+  return Promise.reject(
+    new TypeError("Failed to fetch dynamically imported module"),
+  );
+}
 
-  expect(loaded).toBe(Form);
+async function markupOf(Part: ComponentType): Promise<string> {
+  const { prelude } = await prerender(
+    <Suspense fallback={null}>
+      <Part />
+    </Suspense>,
+  );
+  return new Response(prelude).text();
+}
+
+it("shows the part once its chunk loads", async () => {
+  const Part = orLoadFailed(async () => ({ default: Form }));
+
+  expect(await markupOf(Part)).toContain("The form");
 });
 
 it("says so instead of failing the table when the chunk is gone", async () => {
-  const { default: loaded } = await orLoadFailed(() =>
-    Promise.reject<{ default: typeof Form }>(
-      new TypeError("Failed to fetch dynamically imported module"),
-    ),
-  )();
+  expect(await markupOf(orLoadFailed(goneChunk))).toContain(
+    "This didn’t load.",
+  );
+});
 
-  expect(loaded).toBe(LoadFailed);
+it("shows the part's own note when it has one", async () => {
+  expect(await markupOf(orLoadFailed(goneChunk, FormFailed))).toContain(
+    "No form",
+  );
 });

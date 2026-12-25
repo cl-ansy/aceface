@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { Hand } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
-import { peekerModel } from "@/scene/blackjack/peekerTesting";
-import type { Jitter } from "@/scene/blackjack/pose";
+import { peekerModel } from "@/scene/blackjack/pieces/testing/peekerModel";
+import type { Jitter } from "@/scene/blackjack/pieces/pose";
+import type { InstanceFrame } from "@/scene/blackjack/timeline/instancePool";
 import {
   clearanceBetween,
   clearanceOverFelt,
@@ -13,7 +14,6 @@ import {
 } from "@/scene/blackjack/timeline/testing";
 import type { DrawnCard } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
-import type { InstanceFrame } from "@/scene/blackjack/timeline/timeline";
 import { BACK_LAYER } from "@/scene/common/meshes/cards";
 
 const SEAT = 3;

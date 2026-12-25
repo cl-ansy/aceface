@@ -1,6 +1,7 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { useAtom } from "jotai";
 
+import { LoadFailed, orLoadFailed } from "@/components/LoadFailed";
 import { Button } from "@/components/ui/Button";
 import { Label } from "@/components/ui/Label";
 import { Switch } from "@/components/ui/Switch";
@@ -8,7 +9,19 @@ import { devPanelOpenAtom } from "@/dev/devPanelAtom";
 import { REPLAY_PARAM } from "@/dev/devParams";
 import { statsAtom } from "@/scene/dev/statsAtom";
 
-const StyleGuide = lazy(() => import("@/dev/StyleGuide"));
+/** On the style guide's side, at the foot, where the panel doesn't cover it on a phone. */
+function StyleGuideFailed() {
+  return (
+    <div className="bg-surface fixed right-0 bottom-0 z-30 w-md max-w-full p-5">
+      <LoadFailed />
+    </div>
+  );
+}
+
+const StyleGuide = orLoadFailed(
+  () => import("@/dev/StyleGuide"),
+  StyleGuideFailed,
+);
 
 /** Switches for the dev flags and a link to the replay page, opened from the table's menu. */
 export default function DevPanel() {

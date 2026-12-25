@@ -25,18 +25,15 @@ import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import type { TableMessage } from "@/connection/TableConnection";
 
+import { CHIP_CAPACITY } from "@/scene/blackjack/pieces/chipStack";
+import { MAX_PURSE_CHIPS, PURSE_SLOTS } from "@/scene/blackjack/pieces/purse";
 import {
-  CHIP_CAPACITY,
-  chipDenomination,
-  MAX_PURSE_CHIPS,
-  PURSE_SLOTS,
-} from "@/scene/blackjack/chips";
-import { chipLayout, isPurseKey, pieceOf } from "@/scene/blackjack/layout";
-import type { PieceKey, PieceTarget } from "@/scene/blackjack/layout";
-import {
-  choreograph,
-  purseFlows,
-} from "@/scene/blackjack/timeline/choreography";
+  chipLayout,
+  isPurseKey,
+  pieceOf,
+} from "@/scene/blackjack/pieces/layout";
+import type { PieceKey, PieceTarget } from "@/scene/blackjack/pieces/layout";
+import { choreograph } from "@/scene/blackjack/timeline/choreography";
 import { seededRandom } from "@/scene/blackjack/timeline/random";
 import {
   chipsIntoTheRack,
@@ -45,9 +42,11 @@ import {
   rackCrowding,
   seatOverlaps,
   layoutSteps,
+  purseFlows,
   strayLandings,
 } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
+import { chipDenomination } from "@/scene/common/meshes/chipModel";
 
 const SESSION_COUNT = 70;
 const ROUNDS = 12;

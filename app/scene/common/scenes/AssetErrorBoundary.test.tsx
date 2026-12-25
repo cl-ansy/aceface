@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import AssetErrorBoundary from "@/scene/common/scenes/AssetErrorBoundary";
 
@@ -8,6 +8,10 @@ import AssetErrorBoundary from "@/scene/common/scenes/AssetErrorBoundary";
 vi.mock("@/scene/ui", () => ({
   ui: { In: ({ children }: { children: ReactNode }) => children },
 }));
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 it("takes the pointer only on its band, so the menu above it still works", () => {
   // Error boundaries don't catch on the server, so the test sets the failure.
@@ -22,4 +26,21 @@ it("takes the pointer only on its band, so the menu above it still works", () =>
   expect(rest).toEqual([]);
   expect(band.split(/\s+/)).toContain("pointer-events-auto");
   expect(band).not.toMatch(/\b(inset-0|inset-y-0|h-full|h-screen)\b/);
+});
+
+it("reports what failed to the server", () => {
+  const fetchStub = vi.fn<typeof fetch>(async () => new Response());
+  vi.stubGlobal("fetch", fetchStub);
+  const boundary = new AssetErrorBoundary({ children: null });
+
+  boundary.componentDidCatch(new Error("Could not load Blackjack.glb"));
+
+  expect(fetchStub).toHaveBeenCalledExactlyOnceWith(
+    "/api/canvas-failures",
+    expect.objectContaining({
+      body: expect.stringContaining(
+        '"kind":"crashed","message":"Could not load Blackjack.glb"',
+      ),
+    }),
+  );
 });

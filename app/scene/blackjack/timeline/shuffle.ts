@@ -1,15 +1,16 @@
-import {
-  DISCARD_POSE,
-  FACE_DOWN_REST_Y,
-  SHOE_POSE,
-} from "@/scene/blackjack/layout";
-import { FACE_DOWN_ROLL, LEVEL_PITCH } from "@/scene/blackjack/pose";
-import type { Pose } from "@/scene/blackjack/pose";
+import { TABLE } from "@/lib/table";
+import { FACE_DOWN_REST_Y } from "@/scene/blackjack/pieces/cardRests";
+import { DISCARD_POSE, SHOE_POSE } from "@/scene/blackjack/pieces/layout";
+import { FACE_DOWN_ROLL, LEVEL_PITCH } from "@/scene/blackjack/pieces/pose";
+import type { Pose } from "@/scene/blackjack/pieces/pose";
 import {
   CUT_CARD_REVEAL,
   SHOE_FLOOR_SHIFT,
-} from "@/scene/blackjack/shoeStackBody";
-import type { CardBlock, ShoeBody } from "@/scene/blackjack/shoeStackBody";
+} from "@/scene/blackjack/pieces/shoeStackBody";
+import type {
+  CardBlock,
+  ShoeBody,
+} from "@/scene/blackjack/pieces/shoeStackBody";
 import { hashSeed, seededRandom } from "@/scene/blackjack/timeline/random";
 import {
   SHUFFLE_CUT_MS,
@@ -31,8 +32,6 @@ import {
 import type { Easing } from "@/scene/blackjack/timeline/tracks";
 import { CARD_THICKNESS, CARD_WIDTH } from "@/scene/common/meshes/cards";
 
-/** The open felt in front of the shoe's mouth, between the dealer's hand and first base's. */
-const SPOT = { x: 2.85, z: -0.95 } as const;
 /** From the middle of the spot to either pile, a gap clear of the cards falling between them. */
 const PILE_X = CARD_WIDTH + 0.05;
 /** How high the discards pass over the rack's chips and the dealer's hand. */
@@ -107,9 +106,9 @@ function raised(pose: Pose, by: number): Pose {
 /** The top card of a pile of `cards` standing face down at the spot, `x` along from its middle, on `under` other cards. */
 function pileTop(cards: number, x = 0, under = 0): Pose {
   return {
-    x: SPOT.x + x,
+    x: TABLE.shuffleSpot.x + x,
     y: FACE_DOWN_REST_Y + Math.max(under + cards - 1, 0) * CARD_THICKNESS,
-    z: SPOT.z,
+    z: TABLE.shuffleSpot.z,
     yaw: 0,
     roll: FACE_DOWN_ROLL,
     pitch: LEVEL_PITCH,

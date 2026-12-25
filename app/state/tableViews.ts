@@ -1,4 +1,5 @@
 import { atom } from "jotai";
+import { selectAtom } from "jotai/utils";
 
 import type {
   PublicView,
@@ -6,6 +7,7 @@ import type {
   ClientCard,
   SeatStats,
   StrategyStats,
+  TableRules,
   TableStats,
   TableView,
   YourSeat,
@@ -14,6 +16,7 @@ import {
   NO_SEAT_STATS,
   NO_STRATEGY_STATS,
   NO_TABLE_STATS,
+  tableRulesSchema,
 } from "@aceface/engine/blackjack";
 
 import type {
@@ -30,6 +33,24 @@ export const currentTableAtom = atom(MAIN_TABLE);
 
 /** The latest view the table sent. */
 export const tableViewAtom = atom<TableView | null>(null);
+
+const RULE_NAMES = tableRulesSchema.keyof().options;
+
+function rulesOf(view: TableView | null): TableRules | null {
+  return view?.rules ?? null;
+}
+
+function areSameRules(a: TableRules | null, b: TableRules | null): boolean {
+  return (
+    a === b ||
+    (a !== null &&
+      b !== null &&
+      RULE_NAMES.every((name) => a[name] === b[name]))
+  );
+}
+
+/** The table's rules, the same object until one changes, though each view brings its own copy. */
+export const tableRulesAtom = selectAtom(tableViewAtom, rulesOf, areSameRules);
 
 /**
  * The view as of the last event the scene has finished showing. The HUD

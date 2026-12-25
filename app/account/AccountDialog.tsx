@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef } from "react";
+import { Suspense } from "react";
 import { useAtom } from "jotai";
 
 import { LoadFailed, orLoadFailed } from "@/components/LoadFailed";
@@ -8,7 +8,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/Dialog";
-import { focusBar } from "@/scene/blackjack/barFocus";
+import { useOpenerFocus } from "@/components/ui/useOpenerFocus";
 import { accountDialogAtom } from "@/state/accountAtoms";
 
 const TITLE = "Your account";
@@ -22,30 +22,21 @@ function AccountFailed() {
   );
 }
 
-const AccountScreens = lazy(
-  orLoadFailed(() => import("@/account/AccountScreens"), AccountFailed),
+const AccountScreens = orLoadFailed(
+  () => import("@/account/AccountScreens"),
+  AccountFailed,
 );
 
 /** Where a guest saves their account, and anyone signs in or out. */
 export function AccountDialog() {
   const [isOpen, setOpen] = useAtom(accountDialogAtom);
-  const openerRef = useRef<HTMLElement | null>(null);
+  const openerFocus = useOpenerFocus();
   return (
     <Dialog open={isOpen} onOpenChange={setOpen}>
       <DialogContent
-        onOpenAutoFocus={() => {
-          openerRef.current = document.querySelector<HTMLElement>(":focus");
-        }}
         // A stray tap would lose what's typed.
         onInteractOutside={(event) => event.preventDefault()}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          const opener = openerRef.current;
-          opener?.focus();
-          if (opener === null || document.activeElement !== opener) {
-            focusBar();
-          }
-        }}
+        {...openerFocus}
       >
         <Suspense
           fallback={

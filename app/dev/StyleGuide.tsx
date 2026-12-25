@@ -10,6 +10,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogError,
   DialogKeys,
   DialogTitle,
   DialogTrigger,
@@ -22,6 +23,8 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
+  OneFieldForm,
+  OneFieldFormKey,
 } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
@@ -36,15 +39,8 @@ import { Progress } from "@/components/ui/Progress";
 import { Switch } from "@/components/ui/Switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { contrastRatio, CONTRAST_PAIRS } from "@/styles/contrast";
+import { KEY_VARIANTS } from "@/styles/keyVariants";
 
-const KEY_VARIANTS = [
-  "hit",
-  "stand",
-  "double",
-  "split",
-  "main",
-  "side",
-] as const;
 const PROGRESS_VALUES = [0, 40, 100] as const;
 const SIGN_IN_CODE_LENGTH = 6;
 
@@ -145,6 +141,31 @@ function SignInForm() {
   );
 }
 
+function CodeForm() {
+  const form = useForm({ defaultValues: { tableCode: "" } });
+  return (
+    <Form {...form}>
+      <OneFieldForm
+        onSubmit={(event) => void form.handleSubmit(() => form.reset())(event)}
+      >
+        <FormField
+          control={form.control}
+          name="tableCode"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Table code</FormLabel>
+              <FormControl>
+                <Input {...field} />
+              </FormControl>
+            </FormItem>
+          )}
+        />
+        <OneFieldFormKey>Join</OneFieldFormKey>
+      </OneFieldForm>
+    </Form>
+  );
+}
+
 /** Every component in each variant and state, over the live table, for checking the look by eye. */
 export default function StyleGuide({ onClose }: { onClose: () => void }) {
   const [switchOn, setSwitchOn] = useState(true);
@@ -175,7 +196,7 @@ export default function StyleGuide({ onClose }: { onClose: () => void }) {
             <Button variant={variant} disabled>
               Off
             </Button>
-            <Button variant={variant} size="side" data-best>
+            <Button variant={variant} size="side" isBest>
               Best
             </Button>
           </div>
@@ -204,6 +225,10 @@ export default function StyleGuide({ onClose }: { onClose: () => void }) {
 
       <Section title="Form">
         <SignInForm />
+      </Section>
+
+      <Section title="Form with one field">
+        <CodeForm />
       </Section>
 
       <Section title="Progress">
@@ -265,6 +290,7 @@ export default function StyleGuide({ onClose }: { onClose: () => void }) {
           <DialogContent>
             <DialogTitle>Declare bankruptcy?</DialogTitle>
             <DialogDescription>Clears your debt. Once a day.</DialogDescription>
+            <DialogError>No answer yet. Try again.</DialogError>
             <DialogKeys>
               <Button variant="side">Not now</Button>
               <Button>Declare</Button>

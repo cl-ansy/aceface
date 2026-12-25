@@ -1,0 +1,151 @@
+import { HOLE_CARD_INDEX } from "@aceface/engine/blackjack";
+
+import {
+  dealerCardKey,
+  isChipKey,
+  pieceOf,
+  SHOE_POSE,
+} from "@/scene/blackjack/pieces/layout";
+import type { PieceKey, PieceTarget } from "@/scene/blackjack/pieces/layout";
+import type { JitterIn, Move } from "@/scene/blackjack/timeline/moves";
+import {
+  dealPath,
+  revealPath,
+  peekPath,
+  collectPath,
+  slidePath,
+  stayPut,
+} from "@/scene/blackjack/timeline/paths";
+import {
+  CHIP_MS,
+  COLLECT_STAGGER_MS,
+  DEAL_DRAW_MS,
+  DEAL_PULL_MS,
+  DEAL_RISE_MS,
+  DEAL_TURN_MS,
+  FLIP_MS,
+  REVEAL_PULL_MS,
+  SLIDE_MS,
+} from "@/scene/blackjack/timeline/timing";
+import { easeOutCubic, trackDuration } from "@/scene/blackjack/timeline/tracks";
+
+export const HOLE_CARD = dealerCardKey(HOLE_CARD_INDEX);
+export const UPCARD = dealerCardKey(0);
+
+/**
+ * A dealt card leaves the shoe square to it, since a jittered card would
+ * lean back into the cards behind the mouth, and takes on its jitter as it
+ * travels to its slot, so it doesn't turn as it drops onto it.
+ */
+const DEAL_JITTER_IN: JitterIn = {
+  atMs: DEAL_DRAW_MS + DEAL_PULL_MS,
+  durationMs: DEAL_RISE_MS + DEAL_TURN_MS,
+  easing: easeOutCubic,
+};
+
+export function enterMove(key: PieceKey, target: PieceTarget): Move {
+  const base = {
+    key,
+    kind: "enter",
+    piece: "card",
+    delayMs: 0,
+    layer: target.layer,
+    layerChange: null,
+  } as const;
+  if (key === "shoe") {
+    // The shoe's next card appears in place when the shoe fills.
+    return { ...base, from: target.pose, path: stayPut, jitterIn: null };
+  }
+  return {
+    ...base,
+    from: SHOE_POSE,
+    path: dealPath(target.pose),
+    jitterIn: DEAL_JITTER_IN,
+  };
+}
+
+export function slideMove(
+  key: PieceKey,
+  from: PieceTarget,
+  to: PieceTarget,
+): Move {
+  const piece = pieceOf(key);
+  const path = slidePath(to.pose, piece === "chip" ? CHIP_MS : SLIDE_MS);
+  return {
+    key,
+    kind: "move",
+    piece,
+    delayMs: 0,
+    path,
+    layer: to.layer,
+    layerChange:
+      from.layer === to.layer
+        ? null
+        : {
+            layer: to.layer,
+            atMs: trackDuration({ segments: path(from.pose) }),
+          },
+  };
+}
+
+/** The face shows from the middle of the half turn, while the card is edge-on. */
+export function flipMove(key: PieceKey, to: PieceTarget): Move {
+  return {
+    key,
+    kind: "move",
+    piece: "card",
+    delayMs: 0,
+    path: revealPath(to.pose),
+    layer: to.layer,
+    layerChange: {
+      layer: to.layer,
+      atMs: REVEAL_PULL_MS + FLIP_MS / 2,
+    },
+  };
+}
+
+export function peekMove(key: PieceKey, { layer }: PieceTarget): Move {
+  return {
+    key,
+    kind: "move",
+    piece: "card",
+    delayMs: 0,
+    path: peekPath,
+    layer,
+    layerChange: null,
+  };
+}
+
+function cardLeaveMove(
+  key: PieceKey,
+  target: PieceTarget,
+  order: number,
+): Move {
+  const isShoe = key === "shoe";
+  return {
+    key,
+    kind: "leave",
+    piece: "card",
+    delayMs: isShoe ? 0 : order * COLLECT_STAGGER_MS,
+    path: isShoe ? stayPut : collectPath,
+    layer: target.layer,
+    layerChange: null,
+  };
+}
+
+/**
+ * The cards `next` no longer has, going to the discard one after another, the
+ * last dealt first, so none rises through a card lying on it.
+ */
+export function cardLeaveMoves(
+  current: ReadonlyMap<PieceKey, PieceTarget>,
+  next: ReadonlyMap<PieceKey, PieceTarget>,
+): ReadonlyArray<Move> {
+  const moves: Array<Move> = [];
+  for (const [key, target] of [...current].toReversed()) {
+    if (!next.has(key) && !isChipKey(key)) {
+      moves.push(cardLeaveMove(key, target, moves.length));
+    }
+  }
+  return moves;
+}

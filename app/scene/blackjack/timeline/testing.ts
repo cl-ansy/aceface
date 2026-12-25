@@ -20,32 +20,41 @@ import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
 import type { TableMessage } from "@/connection/TableConnection";
 import { TABLE } from "@/lib/table";
-import { cardBow } from "@/scene/blackjack/cardBow";
+import { cardBow } from "@/scene/blackjack/pieces/cardBow";
+import { bowOffset } from "@/scene/blackjack/pieces/cardRests";
 import {
-  CHIP_DIAMETER,
-  CHIP_THICKNESS,
-  MAX_PURSE_COLUMN,
-} from "@/scene/blackjack/chips";
-import {
-  bowOffset,
+  chipIndex,
+  chipSeat,
+  isChipKey,
   isPurseKey,
-  pieceOf,
   pursePose,
   tableLayout,
-} from "@/scene/blackjack/layout";
-import type { PieceKey, PieceTarget } from "@/scene/blackjack/layout";
+} from "@/scene/blackjack/pieces/layout";
+import type {
+  ChipKey,
+  PieceKey,
+  PieceTarget,
+} from "@/scene/blackjack/pieces/layout";
 import {
   FACE_UP_ROLL,
   JITTER_OFFSET,
   JITTER_YAW,
   LEVEL_PITCH,
   NO_JITTER,
-} from "@/scene/blackjack/pose";
-import type { Jitter, Pose } from "@/scene/blackjack/pose";
-import { poseMatrix } from "@/scene/blackjack/poseMatrix";
-import { startingPurses } from "@/scene/blackjack/purse";
-import { layoutAfter } from "@/scene/blackjack/timeline/choreography";
-import type { Move } from "@/scene/blackjack/timeline/choreography";
+} from "@/scene/blackjack/pieces/pose";
+import type { Jitter, Pose } from "@/scene/blackjack/pieces/pose";
+import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
+import {
+  MAX_PURSE_COLUMN,
+  startingPurses,
+} from "@/scene/blackjack/pieces/purse";
+import type { PurseFlow } from "@/scene/blackjack/pieces/purse";
+import type { Move } from "@/scene/blackjack/timeline/moves";
+import {
+  boxChipChanges,
+  layoutAfter,
+  purseFlows as flowsOf,
+} from "@/scene/blackjack/timeline/purseSteps";
 import { CHIP_MS } from "@/scene/blackjack/timeline/timing";
 import { samplePose, trackEnd } from "@/scene/blackjack/timeline/tracks";
 import type { Track } from "@/scene/blackjack/timeline/tracks";
@@ -54,6 +63,7 @@ import {
   CARD_THICKNESS,
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
+import { CHIP_DIAMETER, CHIP_THICKNESS } from "@/scene/common/meshes/chipModel";
 
 /**
  * A reducer table that turns seated actions into the messages a connection
@@ -138,6 +148,15 @@ export function layoutSteps(
   });
 }
 
+/** The chips each seat's purse pays and gets back between two layouts. For tests. */
+export function purseFlows(
+  event: ClientEvent,
+  current: ReadonlyMap<PieceKey, PieceTarget>,
+  next: ReadonlyMap<PieceKey, PieceTarget>,
+): ReadonlyMap<SeatNumber, PurseFlow> {
+  return flowsOf(boxChipChanges(event, current, next));
+}
+
 /** A chip's part in one event: its track from the event's start, and when it shows. */
 type ChipTrack = {
   readonly label: string;
@@ -157,11 +176,11 @@ function chipTracks(
     moves.flatMap((move) => ("key" in move ? [move.key] : [])),
   );
   const standing = [...current].flatMap(([key, { pose }]): Array<ChipTrack> =>
-    pieceOf(key) === "chip" && !moved.has(key)
+    isChipKey(key) && !moved.has(key)
       ? [
           {
             label: key,
-            seat: seatOf(key),
+            seat: chipSeat(key),
             move: null,
             track: { start: 0, from: pose, segments: [], layerChange: null },
             shownFrom: Number.NEGATIVE_INFINITY,
@@ -192,7 +211,7 @@ function chipTracks(
     return [
       {
         label: `${move.kind} ${"key" in move ? move.key : index}`,
-        seat: "key" in move ? seatOf(move.key) : null,
+        seat: "key" in move && isChipKey(move.key) ? chipSeat(move.key) : null,
         move,
         track,
         shownFrom: appears ? move.delayMs : Number.NEGATIVE_INFINITY,
@@ -201,10 +220,6 @@ function chipTracks(
     ];
   });
   return [...standing, ...moving];
-}
-
-function seatOf(key: PieceKey): number {
-  return Number(key.split(":")[1]);
 }
 
 /** A chip lying face up, as on the felt, rather than on edge in the rack. */
@@ -263,7 +278,7 @@ export function strayLandings(
       (seat) =>
         spotOf(pursePose(seat, 0)) === spot &&
         ![...next.keys()].some(
-          (key) => isPurseKey(key) && seatOf(key) === seat,
+          (key) => isPurseKey(key) && chipSeat(key) === seat,
         ),
     );
     const backIntoRack = !isLyingFlat(endOf(track));
@@ -335,7 +350,7 @@ export function seatOverlaps(
   const columns = new Map<string, { seat: number; x: number; z: number }>();
   for (const [key, { pose }] of layout) {
     if (isPurseKey(key)) {
-      const seat = seatOf(key);
+      const seat = chipSeat(key);
       columns.set(`${seat}:${pose.x.toFixed(6)},${pose.z.toFixed(6)}`, {
         seat,
         x: pose.x,
@@ -365,13 +380,13 @@ export function landingsOutOfOrder(
   current: ReadonlyMap<PieceKey, PieceTarget>,
   next: ReadonlyMap<PieceKey, PieceTarget>,
 ): ReadonlyArray<string> {
-  const freshAt = new Map<string, PieceKey>();
+  const freshAt = new Map<string, ChipKey>();
   for (const [key, { pose }] of next) {
     if (isPurseKey(key) && !current.has(key)) {
       freshAt.set(spotOf(pose), key);
     }
   }
-  const restsAt = new Map<PieceKey, number>();
+  const restsAt = new Map<ChipKey, number>();
   for (const { move, track } of chipTracks(moves, current)) {
     if (move === null) {
       continue;
@@ -390,7 +405,7 @@ export function landingsOutOfOrder(
   return [...restsAt].flatMap(([key, atMs]) =>
     [...restsAt].flatMap(([above, aboveMs]) =>
       purseColumnOf(above) === purseColumnOf(key) &&
-      chipIndexOf(above) > chipIndexOf(key) &&
+      chipIndex(above) > chipIndex(key) &&
       aboveMs < atMs
         ? [`${key} at ${atMs} under ${above} at ${aboveMs}`]
         : [],
@@ -398,13 +413,9 @@ export function landingsOutOfOrder(
   );
 }
 
-function purseColumnOf(key: PieceKey): string {
-  const [, seat, value, index] = key.split(":");
-  return `${seat}:${value}:${Math.floor(Number(index) / MAX_PURSE_COLUMN)}`;
-}
-
-function chipIndexOf(key: PieceKey): number {
-  return Number(key.split(":").at(-1));
+function purseColumnOf(key: ChipKey): string {
+  const value = key.slice(0, key.lastIndexOf(":"));
+  return `${value}:${Math.floor(chipIndex(key) / MAX_PURSE_COLUMN)}`;
 }
 
 /**

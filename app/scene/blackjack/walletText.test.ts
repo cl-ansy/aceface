@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
+import { BANKRUPTCY_TEXT } from "@/scene/blackjack/bar/BankruptcyDialog";
+import { debtText } from "@/scene/blackjack/panels/DebtDialog";
+import { rejectionText } from "@/scene/blackjack/bar/rejectionText";
 import {
-  BANKRUPTCY_TEXT,
-  bankruptcyOutcomeText,
-} from "@/scene/blackjack/BankruptcyDialog";
-import { debtText } from "@/scene/blackjack/DebtDialog";
-import { rejectionText } from "@/scene/blackjack/rejectionText";
-import { repaymentCents, repaymentSchema } from "@/scene/blackjack/repayment";
+  repaymentCents,
+  repaymentSchema,
+} from "@/scene/blackjack/panels/repayment";
+import { walletOutcomeText } from "@/scene/blackjack/walletText";
 
 const MAX_CENTS = 145_000;
 
@@ -77,21 +78,27 @@ describe("debtText", () => {
   });
 });
 
-describe("bankruptcyOutcomeText", () => {
+describe("walletOutcomeText", () => {
+  const REFUSED = "Not this time.";
+
   it("says when there's been no answer", () => {
-    expect(bankruptcyOutcomeText("unanswered")).toBe(
+    expect(walletOutcomeText("unanswered", REFUSED)).toBe(
       "No answer yet. Try again.",
     );
   });
 
-  it("says when it was refused", () => {
-    expect(bankruptcyOutcomeText("refused")).toContain("didn’t go through");
+  it("says what it's given when it was refused", () => {
+    expect(walletOutcomeText("refused", REFUSED)).toBe(REFUSED);
   });
 
   it("says when the session has ended", () => {
-    expect(bankruptcyOutcomeText("sessionEnded")).toBe(
+    expect(walletOutcomeText("sessionEnded", REFUSED)).toBe(
       "Your session has ended. Refresh the page.",
     );
+  });
+
+  it("says nothing with nothing asked for", () => {
+    expect(walletOutcomeText(null, REFUSED)).toBeNull();
   });
 });
 

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Component } from "react";
 
 import { Button } from "@/components/ui/Button";
+import { reportFailure } from "@/scene/canvasFailure";
 import { clearAssetCaches } from "@/scene/common/loaders/assetCaches";
 import { ui } from "@/scene/ui";
 
@@ -15,6 +16,10 @@ export default class AssetErrorBoundary extends Component<Props, State> {
 
   static getDerivedStateFromError(): State {
     return { failed: true };
+  }
+
+  override componentDidCatch(error: unknown) {
+    void reportFailure("crashed", error, null);
   }
 
   retry = () => {

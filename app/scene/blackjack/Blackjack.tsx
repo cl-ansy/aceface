@@ -5,13 +5,13 @@ import { SavePrompt } from "@/account/SavePrompt";
 import Canvas from "@/scene/Canvas";
 import CanvasErrorBoundary from "@/scene/CanvasErrorBoundary";
 import TableScene from "@/scene/common/scenes/TableScene";
+import { seatHomeAzimuth } from "@/scene/blackjack/badges/anchors";
 import BlackjackScene from "@/scene/blackjack/BlackjackScene";
-import CheatSheet from "@/scene/blackjack/CheatSheet";
+import CheatSheet from "@/scene/blackjack/panels/CheatSheet";
 import { ConnectingNotice } from "@/scene/blackjack/ConnectingNotice";
-import { seatHomeAzimuth } from "@/scene/blackjack/layout";
-import RulesDialog from "@/scene/blackjack/RulesDialog";
-import TableCorner from "@/scene/blackjack/TableCorner";
-import { TableDialog } from "@/scene/blackjack/TableDialog";
+import RulesDialog from "@/scene/blackjack/panels/RulesDialog";
+import TableCorner from "@/scene/blackjack/panels/TableCorner";
+import { TableDialog } from "@/scene/blackjack/panels/TableDialog";
 import Wordmark from "@/scene/blackjack/Wordmark";
 import { ui } from "@/scene/ui";
 import { yourSeatAtom } from "@/state/blackjackAtoms";
@@ -21,7 +21,7 @@ import { yourSeatAtom } from "@/state/blackjackAtoms";
  * drag can start anywhere but on a panel. What hangs from the corner shrinks
  * to stay above the bar.
  */
-export default function Blackjack() {
+function Game() {
   const yourSeat = useAtomValue(yourSeatAtom);
   return (
     <>
@@ -55,5 +55,17 @@ export default function Blackjack() {
         </Canvas>
       </CanvasErrorBoundary>
     </>
+  );
+}
+
+/**
+ * The outer boundary catches what fails in the HUD. The inner one keeps the
+ * HUD up when only the canvas fails, such as with no WebGL.
+ */
+export default function Blackjack() {
+  return (
+    <CanvasErrorBoundary>
+      <Game />
+    </CanvasErrorBoundary>
   );
 }

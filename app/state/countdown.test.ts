@@ -1,245 +1,127 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_TABLE_RULES } from "@aceface/engine/blackjack";
+import { publicView, viewFor } from "@aceface/engine/blackjack";
+import type {
+  Hand,
+  PublicView,
+  SeatNumber,
+  TableIntent,
+} from "@aceface/engine/blackjack";
+import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
-import {
-  countdownAtom,
-  legalActionsAtom,
-  secondsLeftAtom,
-  TIME_WARNING_SECONDS,
-  timeWarningAtom,
-} from "@/state/blackjackAtoms";
-import {
-  bet,
-  ELEVEN_AND_EIGHTEEN,
-  fakeClock,
-  HALFWAY_MS,
-  LANDED_SOON_MS,
-  sharedTable,
-  STEP_MS,
-  YOU,
-  yourTurn,
-} from "@/state/testing/sharedTable";
+import { openCountdown, timeWarningText } from "@/state/countdown";
 
-fakeClock();
+const YOU = 3;
+const OTHER = 5;
+const STILL_TO_BET = 7;
+const BET_CENTS = 1000;
+const LEFT_SECONDS = 10;
+// You get 10-9 and seat 5 gets 10-8, against the dealer's ace and 7.
+const ACE_UP: Hand = ["ST", "HT", "DA", "S9", "H8", "C7"];
+// The same hands against the dealer's 7 and 10.
+const SEVEN_UP: Hand = ["ST", "HT", "D7", "S9", "H8", "CT"];
 
-/** How long your turn's countdown is when it starts. */
-const TURN_SECONDS = DEFAULT_TABLE_RULES.turnTimeoutMs / 1000;
-const BETTING_SECONDS = DEFAULT_TABLE_RULES.bettingWindowMs / 1000;
-
-function secondsPast(seconds: number): number {
-  return seconds * 1000 + STEP_MS;
+function bet(seat: SeatNumber): TableIntent {
+  return { type: "bet", seat, amountCents: BET_CENTS };
 }
 
-describe("countdownAtom", () => {
-  it("is there while others can still bet", () => {
-    const { store, play, wait } = sharedTable({ seats: [YOU, 5] });
+function viewAfter(
+  shoeTop: Hand,
+  intents: ReadonlyArray<TableIntent>,
+  seats: ReadonlyArray<SeatNumber> = [YOU, OTHER],
+): PublicView {
+  let state = seatedTable(seats, { shoeTop });
+  for (const intent of intents) {
+    state = applied(state, intent).state;
+  }
+  return publicView(viewFor(state, []));
+}
 
-    play(bet(5));
-    wait(STEP_MS);
-    wait(LANDED_SOON_MS);
+const BOTH_BET = [bet(YOU), bet(OTHER)];
 
-    expect(store.get(countdownAtom)).toMatchObject({
+describe("openCountdown", () => {
+  it("is null before anyone bets", () => {
+    expect(openCountdown(viewAfter(SEVEN_UP, []), YOU)).toBeNull();
+  });
+
+  it("is yours until you've bet", () => {
+    const view = viewAfter(SEVEN_UP, [bet(OTHER)]);
+
+    expect(openCountdown(view, YOU)).toMatchObject({
       timer: "betting",
+      lengthMs: view.rules.bettingWindowMs,
       isYours: true,
     });
   });
 
   it("isn't yours once you've bet", () => {
-    const { store, play, wait } = sharedTable({ seats: [YOU, 5] });
+    const view = viewAfter(SEVEN_UP, [bet(OTHER)]);
 
-    play(bet(YOU));
-    wait(LANDED_SOON_MS);
-
-    expect(store.get(countdownAtom)).toMatchObject({
-      timer: "betting",
-      isYours: false,
-    });
+    expect(openCountdown(view, OTHER)?.isYours).toBe(false);
   });
 
-  it("waits for the deal to land", () => {
-    const { store, play, wait } = sharedTable({ seats: [YOU, 5] });
+  it("isn't yours once you sit out", () => {
+    const view = viewAfter(
+      SEVEN_UP,
+      [bet(OTHER), { type: "sitOut", seat: YOU }],
+      [YOU, OTHER, STILL_TO_BET],
+    );
 
-    play(bet(YOU), bet(5));
-    wait(HALFWAY_MS);
-
-    expect(store.get(countdownAtom)).toBeNull();
+    expect(openCountdown(view, YOU)?.isYours).toBe(false);
   });
 
-  it("waits for the table to open when the cards land at once", () => {
-    const { store, play, landAtOnce } = sharedTable({ seats: [YOU, 5] });
-    landAtOnce();
+  it("is yours while your insurance answer is open", () => {
+    const view = viewAfter(ACE_UP, BOTH_BET);
 
-    play(bet(YOU), bet(5));
-
-    expect(store.get(countdownAtom)).toBeNull();
-  });
-
-  it("starts with your controls", () => {
-    const { store } = yourTurn();
-
-    expect(store.get(legalActionsAtom)).toContain("stand");
-  });
-
-  it("is yours on your turn", () => {
-    const { store } = yourTurn();
-
-    expect(store.get(countdownAtom)).toMatchObject({
-      timer: "turn",
+    expect(openCountdown(view, YOU)).toMatchObject({
+      timer: "insurance",
+      lengthMs: view.rules.insuranceWindowMs,
       isYours: true,
     });
   });
 
-  it("is someone else's on their turn", () => {
-    const { store, play, wait } = yourTurn();
+  it("isn't yours once you've answered", () => {
+    const view = viewAfter(ACE_UP, [
+      ...BOTH_BET,
+      { type: "insurance", seat: YOU, take: false },
+    ]);
 
-    play({ type: "stand", seat: YOU });
-    wait(LANDED_SOON_MS);
+    expect(openCountdown(view, YOU)?.isYours).toBe(false);
+  });
 
-    expect(store.get(countdownAtom)).toMatchObject({
+  it("is yours on your turn", () => {
+    const view = viewAfter(SEVEN_UP, BOTH_BET);
+
+    expect(openCountdown(view, YOU)).toMatchObject({
       timer: "turn",
-      isYours: false,
+      lengthMs: view.rules.turnTimeoutMs,
+      isYours: true,
     });
   });
 
-  it("isn't there while the link is down", () => {
-    const { store, status } = yourTurn();
-
-    status("reconnecting");
-
-    expect(store.get(countdownAtom)).toBeNull();
-  });
-
-  it("isn't there at a table with no time limits", () => {
-    const { store, play, wait } = sharedTable({
-      seats: [YOU, 5],
-      hasTimeLimits: false,
-    });
-
-    play(bet(5));
-    wait(LANDED_SOON_MS);
-
-    expect(store.get(countdownAtom)).toBeNull();
-  });
-});
-
-describe("secondsLeftAtom", () => {
-  it("starts from the whole window", () => {
-    const { store } = yourTurn();
-
-    expect(store.get(secondsLeftAtom)).toBe(TURN_SECONDS);
-  });
-
-  it("counts down", () => {
-    const { store, wait } = yourTurn();
-
-    wait(secondsPast(3));
-
-    expect(store.get(secondsLeftAtom)).toBe(TURN_SECONDS - 3);
-  });
-
-  it("starts again after a hit", () => {
-    const { store, play, wait } = yourTurn({ shoeTop: ELEVEN_AND_EIGHTEEN });
-    wait(secondsPast(8));
-
-    play({ type: "hit", seat: YOU });
-    wait(LANDED_SOON_MS);
-
-    expect(store.get(secondsLeftAtom)).toBe(
-      TURN_SECONDS - Math.floor(LANDED_SOON_MS / 1000),
+  it("isn't yours on another player's turn", () => {
+    expect(openCountdown(viewAfter(SEVEN_UP, BOTH_BET), OTHER)?.isYours).toBe(
+      false,
     );
   });
 
-  it("stops at none", () => {
-    const { store, wait } = yourTurn();
-
-    wait(secondsPast(TURN_SECONDS + 5));
-
-    expect(store.get(secondsLeftAtom)).toBe(0);
-  });
-
-  it("starts part-way after a reconnect", () => {
-    const { store, status, snapshot, wait } = yourTurn();
-    status("reconnecting");
-    wait(secondsPast(5));
-
-    snapshot();
-    status("online");
-
-    expect(store.get(secondsLeftAtom)).toBe(TURN_SECONDS - 5);
+  it("isn't yours while you watch", () => {
+    expect(openCountdown(viewAfter(SEVEN_UP, BOTH_BET), null)?.isYours).toBe(
+      false,
+    );
   });
 });
 
-describe("your time running out before the table says so", () => {
-  it("leaves your controls on", () => {
-    const { store, wait } = yourTurn();
-
-    wait(secondsPast(TURN_SECONDS + 5));
-
-    expect(store.get(legalActionsAtom)).toContain("stand");
-  });
-});
-
-describe("timeWarningAtom", () => {
-  it("is said again for your next decision", () => {
-    const { store, play, wait } = yourTurn({ shoeTop: ELEVEN_AND_EIGHTEEN });
-    wait(secondsPast(TURN_SECONDS - TIME_WARNING_SECONDS));
-    play({ type: "hit", seat: YOU });
-    wait(LANDED_SOON_MS);
-
-    wait(secondsPast(TURN_SECONDS - TIME_WARNING_SECONDS));
-
-    expect(store.get(timeWarningAtom)).not.toBeNull();
+describe("timeWarningText", () => {
+  it.each([
+    { timer: "betting", text: "10 seconds left to bet." },
+    { timer: "insurance", text: "10 seconds left to answer." },
+    { timer: "turn", text: "10 seconds left to play your hand." },
+  ] as const)("names what the $timer window is for", ({ timer, text }) => {
+    expect(timeWarningText(timer, LEFT_SECONDS)).toBe(text);
   });
 
-  it("waits until your time is running out", () => {
-    const { store, wait } = yourTurn();
-
-    wait(secondsPast(TURN_SECONDS - TIME_WARNING_SECONDS - 2));
-
-    expect(store.get(timeWarningAtom)).toBeNull();
-  });
-
-  it("says the same thing to the end", () => {
-    const { store, wait } = yourTurn();
-    const warnings = new Set<unknown>();
-    store.sub(timeWarningAtom, () => warnings.add(store.get(timeWarningAtom)));
-
-    wait(secondsPast(TURN_SECONDS));
-
-    expect([...warnings]).toEqual([
-      { timer: "turn", seconds: TIME_WARNING_SECONDS },
-    ]);
-  });
-
-  it("isn't repeated after a reconnect", () => {
-    const { store, status, snapshot, wait } = yourTurn();
-    wait(secondsPast(TURN_SECONDS - TIME_WARNING_SECONDS));
-    status("reconnecting");
-
-    snapshot();
-    status("online");
-
-    expect(store.get(timeWarningAtom)).toBeNull();
-  });
-
-  it("says nothing about time that's already gone", () => {
-    const { store, status, snapshot, wait } = yourTurn();
-    status("reconnecting");
-    wait(secondsPast(TURN_SECONDS + 5));
-
-    snapshot();
-    status("online");
-
-    expect(store.get(timeWarningAtom)).toBeNull();
-  });
-
-  it("stays quiet on someone else's time", () => {
-    const { store, play, wait } = sharedTable({ seats: [YOU, 5] });
-    play(bet(YOU));
-
-    wait(secondsPast(BETTING_SECONDS));
-
-    expect(store.get(timeWarningAtom)).toBeNull();
+  it("counts one second as one", () => {
+    expect(timeWarningText("turn", 1)).toContain("1 second left");
   });
 });

@@ -32,9 +32,14 @@ if (!rootElement) {
 atomStore.set(currentTableAtom, tableAt(window.location.pathname));
 const timeline = createTimeline({ onWake: () => invalidate() });
 if (new URLSearchParams(window.location.search).has(REPLAY_PARAM)) {
-  void import("@/dev/startReplay").then(({ startReplay }) => {
-    startReplay(atomStore, timeline);
-  });
+  void import("@/dev/startReplay")
+    .then(({ startReplay }) => {
+      startReplay(atomStore, timeline);
+    })
+    .catch((error: unknown) => {
+      // oxlint-disable-next-line no-console -- nothing on the page says the replay is missing
+      console.error("The replay didn't load", error);
+    });
 } else {
   const connection = createTableConnection(window, (account) => {
     atomStore.set(followAccountAtom, account);
@@ -45,9 +50,14 @@ if (new URLSearchParams(window.location.search).has(REPLAY_PARAM)) {
 }
 bindMotionPreferences(timeline, window);
 
-void import("@/dev/startDevPanel").then(({ startDevPanel }) => {
-  startDevPanel();
-});
+void import("@/dev/startDevPanel")
+  .then(({ startDevPanel }) => {
+    startDevPanel();
+  })
+  .catch((error: unknown) => {
+    // oxlint-disable-next-line no-console -- nothing on the page says the Dev panel is missing
+    console.error("The Dev panel didn't load", error);
+  });
 
 createRoot(rootElement).render(
   <StrictMode>

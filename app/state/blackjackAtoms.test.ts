@@ -26,9 +26,9 @@ import type {
 import { createLocalTable, LOCAL_SEAT } from "@/connection/LocalTable";
 import type { SeatNames } from "@/connection/TableConnection";
 import { fakeConnection } from "@/connection/testing/fakeConnection";
-import { keptChips } from "@/scene/blackjack/betChips";
-import { heldChipWindow } from "@/scene/blackjack/chipWindow";
-import type { BetChips } from "@/scene/blackjack/betChips";
+import { keptChips } from "@/scene/blackjack/bar/betChips";
+import { heldChipWindow } from "@/scene/blackjack/bar/chipWindow";
+import type { BetChips } from "@/scene/blackjack/bar/betChips";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import type {
   DisplayedListener,
@@ -56,6 +56,7 @@ import {
   seatStatsAtom,
   sendIntentAtom,
   sitAtom,
+  tableRulesAtom,
   tableStatsAtom,
   takeMarkerAtom,
   tableViewAtom,
@@ -403,6 +404,37 @@ describe("rejectionAtom", () => {
     const { store, viewBefore } = await refusedStand();
 
     expect(store.get(tableViewAtom)).toBe(viewBefore);
+  });
+});
+
+describe("tableRulesAtom", () => {
+  const view = viewFor(seatedTable([LOCAL_SEAT]), [LOCAL_SEAT]);
+
+  it("is null before the table's first view", () => {
+    expect(createStore().get(tableRulesAtom)).toBeNull();
+  });
+
+  it("keeps the same rules when a new view brings an equal copy", () => {
+    const store = createStore();
+    store.set(tableViewAtom, view);
+    const rules = store.get(tableRulesAtom);
+
+    store.set(tableViewAtom, structuredClone(view));
+
+    expect(store.get(tableRulesAtom)).toBe(rules);
+  });
+
+  it("follows a rule that changes", () => {
+    const store = createStore();
+    store.set(tableViewAtom, view);
+    store.get(tableRulesAtom);
+
+    store.set(tableViewAtom, {
+      ...view,
+      rules: { ...view.rules, dealerHitsSoft17: true },
+    });
+
+    expect(store.get(tableRulesAtom)?.dealerHitsSoft17).toBe(true);
   });
 });
 

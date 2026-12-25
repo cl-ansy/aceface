@@ -33,7 +33,7 @@ const FAILURE_TEXT: Readonly<
   },
 };
 
-/** Keeps the page up when the canvas fails, which AssetErrorBoundary, inside it, can't catch. */
+/** Keeps the page up when what it holds fails: the canvas, or the whole game with its HUD. AssetErrorBoundary catches a failed load before it. */
 export default class CanvasErrorBoundary extends Component<Props, State> {
   override state: State = { failure: null, reason: null };
 

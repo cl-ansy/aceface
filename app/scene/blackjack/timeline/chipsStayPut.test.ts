@@ -7,12 +7,17 @@ import { parseScenario } from "@aceface/engine/blackjack/testing";
 import type { TableMessage } from "@/connection/TableConnection";
 import { TABLE } from "@/lib/table";
 import { buildReplay } from "@/dev/replay";
-import { chipLayerIndex, MAX_PURSE_CHIPS } from "@/scene/blackjack/chips";
-import { isPurseKey } from "@/scene/blackjack/layout";
-import type { ChipKey, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
-import type { Pose } from "@/scene/blackjack/pose";
+import { MAX_PURSE_CHIPS } from "@/scene/blackjack/pieces/purse";
+import { CHIP_GAP, isPurseKey } from "@/scene/blackjack/pieces/layout";
+import type {
+  ChipKey,
+  PieceKey,
+  PieceTarget,
+} from "@/scene/blackjack/pieces/layout";
+import type { Pose } from "@/scene/blackjack/pieces/pose";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
-import type { Move } from "@/scene/blackjack/timeline/choreography";
+import type { InstanceFrame } from "@/scene/blackjack/timeline/instancePool";
+import type { Move } from "@/scene/blackjack/timeline/moves";
 import {
   chipsIntoTheRack,
   crowdedAppearances,
@@ -24,10 +29,8 @@ import {
   strayLandings,
 } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
-import type {
-  InstanceFrame,
-  Timeline,
-} from "@/scene/blackjack/timeline/timeline";
+import type { Timeline } from "@/scene/blackjack/timeline/timeline";
+import { CHIP_DIAMETER, chipLayerIndex } from "@/scene/common/meshes/chipModel";
 
 const SEAT = 3;
 const LATER_MS = 60_000;
@@ -38,6 +41,7 @@ const TEN_THOUSAND_CREDITS_CENTS = 1_000_000;
 // 4,999 credits takes 17 chips, past RACK_PLACES.
 const AWKWARD_BET_CENTS = 499_900;
 const FIVE_CREDITS_CENTS = 500;
+const TWENTY_CREDITS_CENTS = 2000;
 const OTHER_SEAT = 5;
 const TWENTY_THOUSAND_CREDITS_CENTS = 2_000_000;
 // 20,100 credits start as twenty 1,000s and a 100, so a blackjack's 500
@@ -65,6 +69,9 @@ const SIX_HUNDRED_THOUSAND_CREDITS_CENTS = 60_000_000;
 const DOUBLED_LOSS_SHOE: Hand = ["S6", "D9", "H5", "CT", "S2"];
 // 10-6 against the dealer's 10 up and 9 in the hole: a stand loses.
 const LOSS_SHOE: Hand = ["ST", "DT", "H6", "C9"];
+// 6-5 against the dealer's 7 up and 10 in the hole, doubled onto a 10: 21
+// beats 17.
+const DOUBLED_WIN_SHOE: Hand = ["S6", "D7", "H5", "CT", "ST"];
 /**
  * Events that bring chips back to a purse or colour it up. A bet changes
  * its purse's chips in place instead.
@@ -295,6 +302,24 @@ describe("a 500 bet in place of a 1,000 bet", () => {
     expect(entering?.kind === "enter" && entering.from).toEqual(
       current.get(box)?.pose,
     );
+  });
+});
+
+describe("a 100 bet in place of a 20 bet", () => {
+  it("sends the box's chip off before another takes its key", () => {
+    const table = messageTable([SEAT, OTHER_SEAT], WIN_SHOE);
+    const snapshot = table.snapshot();
+    const updates = [
+      table.act({ type: "bet", amountCents: TWENTY_CREDITS_CENTS }),
+      table.act({ type: "bet", amountCents: HUNDRED_CREDITS_CENTS }),
+    ];
+
+    const replaced = choreographed(snapshot, updates).at(-1);
+    const kinds = replaced?.moves.flatMap((move) =>
+      "key" in move && move.key === `stack:${SEAT}:0:0` ? [move.kind] : [],
+    );
+
+    expect(kinds).toEqual(["leave", "enter"]);
   });
 });
 
@@ -596,7 +621,95 @@ function betStep(steps: ReturnType<typeof lostBet>) {
   return step;
 }
 
+/**
+ * How near across the felt a bet's payout waits to any of the bet's chips,
+ * once it's won by `action`.
+ */
+function payoutClearance(
+  betCents: number,
+  shoe: Hand,
+  action: "stand" | "double",
+) {
+  const table = messageTable([SEAT], shoe, {
+    balanceCents: SIX_HUNDRED_THOUSAND_CREDITS_CENTS,
+  });
+  const snapshot = table.snapshot();
+  const updates = [
+    table.act({ type: "bet", amountCents: betCents }),
+    table.act({ type: action }),
+  ];
+  const paid = choreographed(snapshot, updates).find(
+    ({ event }) => event.type === "handSettled",
+  );
+  if (paid === undefined) {
+    throw new Error("The hand never settled");
+  }
+  const bet = [...paid.current].flatMap(([key, { pose }]) =>
+    key.startsWith(`stack:${SEAT}:`) ? [pose] : [],
+  );
+  const waiting = paid.moves.flatMap((move) =>
+    move.kind === "pass" ? (restOf(move) ?? []) : [],
+  );
+  if (waiting.length === 0) {
+    throw new Error("The win paid no chips");
+  }
+  const gaps = waiting.flatMap((payout) =>
+    bet.map((chip) => Math.hypot(payout.x - chip.x, payout.z - chip.z)),
+  );
+  return { betChips: bet.length, nearest: Math.min(...gaps) };
+}
+
+/** Where a payout's chip waits beside the bet: the pose its path holds. */
+function restOf(move: Move & { readonly kind: "pass" }): Pose | undefined {
+  const poses = move.path(move.from).map(({ to }) => to);
+  return poses.find((pose, index) => pose === poses[index + 1]);
+}
+
+describe("a bet of one stack", () => {
+  it("is paid right beside it", () => {
+    const { nearest } = payoutClearance(
+      THOUSAND_CREDITS_CENTS,
+      WIN_SHOE,
+      "stand",
+    );
+
+    expect(nearest).toBeCloseTo(CHIP_DIAMETER + CHIP_GAP);
+  });
+
+  it("is paid right beside it once doubled", () => {
+    const { nearest } = payoutClearance(
+      THOUSAND_CREDITS_CENTS,
+      DOUBLED_WIN_SHOE,
+      "double",
+    );
+
+    expect(nearest).toBeCloseTo(CHIP_DIAMETER + CHIP_GAP);
+  });
+});
+
 describe("a bet past a stack's chips", () => {
+  it("is paid clear of its own chips", () => {
+    const { betChips, nearest } = payoutClearance(
+      QUARTER_MILLION_CREDITS_CENTS,
+      WIN_SHOE,
+      "stand",
+    );
+
+    expect(betChips).toBe(25);
+    expect(nearest).toBeGreaterThanOrEqual(CHIP_DIAMETER);
+  });
+
+  it("is paid clear of its own chips once doubled", () => {
+    const { betChips, nearest } = payoutClearance(
+      QUARTER_MILLION_CREDITS_CENTS,
+      DOUBLED_WIN_SHOE,
+      "double",
+    );
+
+    expect(betChips).toBe(50);
+    expect(nearest).toBeGreaterThanOrEqual(CHIP_DIAMETER);
+  });
+
   it("stands whole in the box in two stacks", () => {
     const { next } = betStep(
       lostBet(

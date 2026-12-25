@@ -17,7 +17,17 @@ describe("contrastRatio", () => {
     );
   });
 
-  it("refuses a color that isn't six-digit hex", () => {
-    expect(() => contrastRatio("#fff", "#000000")).toThrow(/six-digit hex/);
+  // The build's CSS minifier shortens what it can.
+  it("reads a short hex as its long form", () => {
+    expect(contrastRatio("#18f", "#111")).toBe(
+      contrastRatio("#1188ff", "#111111"),
+    );
   });
+
+  it.each(["", "#ffff", "#ggg", "rgb(255 255 255)"])(
+    "refuses %j, which isn't a three- or six-digit hex",
+    (color) => {
+      expect(() => contrastRatio(color, "#000000")).toThrow(/hex color/);
+    },
+  );
 });

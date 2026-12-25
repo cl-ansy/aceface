@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Hand, SeatNumber, TableIntent } from "@aceface/engine/blackjack";
 
-import { roundTitle } from "@/scene/blackjack/roundTitle";
+import { roundTitle } from "@/scene/blackjack/bar/roundTitle";
 import {
   announcementAtom,
   balanceCentsAtom,
