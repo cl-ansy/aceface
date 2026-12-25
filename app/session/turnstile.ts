@@ -65,7 +65,7 @@ export async function requestTurnstileToken(
   siteKey: string,
   { host = document.body, signal }: TokenOptions = {},
 ): Promise<string> {
-  const turnstile = await loadTurnstile();
+  const turnstile = await loadUnlessAborted(signal);
   signal?.throwIfAborted();
   const { box, container } = createBox();
   host.append(box);
@@ -116,11 +116,35 @@ export async function requestTurnstileToken(
   }
 }
 
+/** An abort ends only this wait, since others can be waiting for the same script. */
+async function loadUnlessAborted(signal?: AbortSignal): Promise<Turnstile> {
+  signal?.throwIfAborted();
+  const { promise: aborted, reject } = Promise.withResolvers<never>();
+  const stop = () => {
+    reject(new Error("Turnstile isn't needed any more"));
+  };
+  signal?.addEventListener("abort", stop);
+  try {
+    return await Promise.race([loadTurnstile(), aborted]);
+  } finally {
+    signal?.removeEventListener("abort", stop);
+  }
+}
+
+let pendingLoad: Promise<Turnstile> | null = null;
+
 /** Adds the script the first time, and again after it failed to load. */
 async function loadTurnstile(): Promise<Turnstile> {
   if (window.turnstile !== undefined) {
     return window.turnstile;
   }
+  pendingLoad ??= addScript().finally(() => {
+    pendingLoad = null;
+  });
+  return pendingLoad;
+}
+
+async function addScript(): Promise<Turnstile> {
   const script = document.createElement("script");
   script.src = SCRIPT_URL;
   const { promise, resolve, reject } = Promise.withResolvers<void>();

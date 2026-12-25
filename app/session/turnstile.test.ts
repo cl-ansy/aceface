@@ -110,6 +110,53 @@ describe("Turnstile's script", () => {
     expect(head.children).toHaveLength(1);
   });
 
+  it("is added once for two requests at the same time", async () => {
+    void requestTurnstileToken("a-site-key");
+    void requestTurnstileToken("a-site-key");
+
+    expect(head.children).toHaveLength(1);
+    loadScript();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
+  it("gives each request that waited for it a widget", async () => {
+    void requestTurnstileToken("a-site-key");
+    void requestTurnstileToken("a-site-key");
+
+    loadScript();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(render).toHaveBeenCalledTimes(2);
+  });
+
+  it("doesn't hold up a request that's aborted while it loads", async () => {
+    const closed = new AbortController();
+    const token = requestTurnstileToken("a-site-key", {
+      signal: closed.signal,
+    });
+
+    closed.abort();
+
+    await expect(token).rejects.toThrow("isn't needed");
+    loadScript();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
+  it("still loads for the others when one request is aborted", async () => {
+    const closed = new AbortController();
+    const aborted = requestTurnstileToken("a-site-key", {
+      signal: closed.signal,
+    });
+    void requestTurnstileToken("a-site-key");
+    closed.abort();
+    await aborted.catch(() => undefined);
+
+    loadScript();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(render).toHaveBeenCalledOnce();
+  });
+
   it("is a failure when it's blocked", async () => {
     const token = requestTurnstileToken("a-site-key");
 
