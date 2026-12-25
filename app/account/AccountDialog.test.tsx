@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -21,12 +22,14 @@ import {
   accountAtom,
   accountDialogAtom,
   accountLinkAtom,
+  sentLinkAtom,
 } from "@/state/accountAtoms";
 
 import { API_PATHS, AUTH_BASE_PATH, AUTH_PATHS } from "../../apiContract.ts";
-import type { AccountBodies } from "../../apiContract.ts";
+import type { AccountBodies, LinkPurpose } from "../../apiContract.ts";
 
 const EMAIL = "ada@example.com";
+const OTHER_EMAIL = "grace@example.com";
 const PASSWORD = "correct horse";
 const NEW_PASSWORD = "battery staple";
 const WIDGET_ID = "widget-1";
@@ -58,7 +61,9 @@ const SAVE_LINK: AccountLink = {
 
 type Turnstile = NonNullable<Window["turnstile"]>;
 
-const answers = new Map<unknown, (init?: RequestInit) => Response>();
+type Answer = Response | Promise<Response>;
+
+const answers = new Map<unknown, (init?: RequestInit) => Answer>();
 const fetchStub = vi.fn<typeof fetch>();
 const renderWidget = vi.fn<Turnstile["render"]>();
 const removeWidget = vi.fn<Turnstile["remove"]>();
@@ -102,7 +107,7 @@ function stubMe(me: () => Account | null): void {
 function stubPost<Route extends keyof AccountBodies>(
   route: Route,
   body: AccountBodies[Route],
-  answer = () => Response.json({}),
+  answer: () => Answer = () => Response.json({}),
 ): void {
   const token = CAPTCHA_ROUTES.has(route) ? CAPTCHA_TOKEN : null;
   answers.set(`${AUTH_BASE_PATH}${AUTH_PATHS[route]}`, (init) => {
@@ -267,6 +272,46 @@ describe("the account screens", () => {
 
     expect(
       await screen.findByRole("dialog", { name: "Your password is changed" }),
+    ).toBeDefined();
+  });
+});
+
+function linkSent(purpose: LinkPurpose): void {
+  store.set(sentLinkAtom, { purpose, email: EMAIL });
+}
+
+describe("a link that was sent", () => {
+  it("doesn't show the last address's failure under a new one", async () => {
+    linkSent("save");
+    stubPost("requestSave", { email: EMAIL }, () =>
+      Response.json({ code: "TOO_MANY_EMAILS" }, { status: 429 }),
+    );
+    const user = await openDialog(GUEST);
+    await press(user, "Send again");
+    await screen.findByRole("alert");
+    stubPost("requestSave", { email: OTHER_EMAIL });
+
+    await press(user, "Use a different email");
+    await user.type(screen.getByLabelText("Email"), OTHER_EMAIL);
+    await press(user, "Email me a link");
+
+    await screen.findByText(OTHER_EMAIL);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("doesn't bring the last address back with a late answer", async () => {
+    linkSent("save");
+    const answer = Promise.withResolvers<Response>();
+    stubPost("requestSave", { email: EMAIL }, () => answer.promise);
+    const user = await openDialog(GUEST);
+    await press(user, "Send again");
+    await waitFor(() => expect(requestsTo("requestSave")).toBe(1));
+
+    await press(user, "Use a different email");
+    await act(async () => answer.resolve(Response.json({})));
+
+    expect(
+      screen.getByRole("dialog", { name: "Save your account" }),
     ).toBeDefined();
   });
 });

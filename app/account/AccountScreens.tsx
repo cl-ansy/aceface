@@ -106,9 +106,7 @@ function AskForLink({
 
   async function send(to: string): Promise<AccountAnswer> {
     const answer = await withToken((token) => requestLink(purpose, to, token));
-    if (answer === "done") {
-      setSentLink({ purpose, email: to });
-    } else if (answer === "alreadySaved") {
+    if (answer === "alreadySaved") {
       // By another tab. This shows it.
       await checkAccount();
     }
@@ -127,7 +125,13 @@ function AskForLink({
           email={email}
           button="Email me a link"
           busyButton="Sending…"
-          onSubmit={async (fields) => failureOf(await send(fields.email))}
+          onSubmit={async (fields) => {
+            const answer = await send(fields.email);
+            if (answer === "done") {
+              setSentLink({ purpose, email: fields.email });
+            }
+            return failureOf(answer);
+          }}
         />
         {children}
       </>
@@ -437,7 +441,7 @@ function SavedAccount({
 export default function AccountScreens() {
   const account = useAtomValue(accountAtom);
   const [link, setLink] = useAtom(accountLinkAtom);
-  const setSentLink = useSetAtom(sentLinkAtom);
+  const [sentLink, setSentLink] = useAtom(sentLinkAtom);
   // Kept when a guest turns up in another tab, or their warning would go unseen.
   const guestScreen = account === null ? "signIn" : "save";
   const [screen, setScreen] = useState<"save" | "signIn" | "reset">(
@@ -472,7 +476,7 @@ export default function AccountScreens() {
     if (screen === "reset") {
       return (
         <AskForLink
-          key="reset"
+          key={`reset ${sentLink?.email}`}
           purpose="reset"
           email={email ?? ""}
           withToken={withToken}
@@ -503,7 +507,12 @@ export default function AccountScreens() {
       );
     }
     return (
-      <AskForLink key="save" purpose="save" email="" withToken={withToken}>
+      <AskForLink
+        key={`save ${sentLink?.email}`}
+        purpose="save"
+        email=""
+        withToken={withToken}
+      >
         <LinkButton onClick={() => setScreen("signIn")}>
           Already have an account? Sign in
         </LinkButton>
