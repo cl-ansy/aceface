@@ -77,8 +77,8 @@ export {
   canTakeMarkerAtom,
   bankruptcyOfferAtom,
   repayableCentsAtom,
-} from "@/state/walletRequests";
-export type { BankruptcyOffer } from "@/state/walletRequests";
+} from "@/state/debt";
+export type { BankruptcyOffer } from "@/state/debt";
 
 export {
   tableSwitchAtom,

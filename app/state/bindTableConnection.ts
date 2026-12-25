@@ -16,6 +16,14 @@ import { announcement } from "@/scene/blackjack/announce";
 import type { Countdown } from "@/scene/blackjack/countdown";
 import { isSameSummary } from "@/scene/blackjack/roundSummary";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
+import {
+  bankruptcyQuestionAtom,
+  canDeclareBankruptcyAtom,
+  debtDialogAtom,
+  endBankruptcyAtom,
+  endRepaymentAtom,
+  isLatestBrokeAtom,
+} from "@/state/debt";
 import { wasAccepted } from "@/state/decisionAnswer";
 import {
   countdownAtom,
@@ -72,14 +80,6 @@ import {
   latestWalletAtom,
   walletAtom,
 } from "@/state/wallet";
-import {
-  bankruptcyQuestionAtom,
-  canDeclareBankruptcyAtom,
-  debtDialogAtom,
-  endBankruptcyAtom,
-  endRepaymentAtom,
-  isLatestBrokeAtom,
-} from "@/state/walletRequests";
 import { isAnswered, lastAwaitedSeq } from "@/state/yourEvents";
 import type { SentMessage } from "@/state/yourEvents";
 
