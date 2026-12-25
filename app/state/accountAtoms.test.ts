@@ -6,7 +6,9 @@ import { publicView, viewFor } from "@aceface/engine/blackjack";
 import type { Hand, TableView } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
+import { fakeConnection } from "@/connection/testing/fakeConnection";
 import { blockLocalStorage, stubLocalStorage } from "@/lib/testing/fakeStorage";
+import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import { announceAccountChange, hasEmailAccount } from "@/session/account";
 import type { Account } from "@/session/account";
 import { takeAccountLink } from "@/session/accountLink";
@@ -30,6 +32,7 @@ import {
   signInAtom,
   signOutAtom,
 } from "@/state/accountAtoms";
+import { bindTableConnection } from "@/state/bindTableConnection";
 import {
   connectionStatusAtom,
   displayedViewAtom,
@@ -319,6 +322,26 @@ describe("replacing the browser's account", () => {
       expect(await setPassword()).toBe("done");
     });
   });
+
+  it.each([
+    ["guest", GUEST],
+    ["saved account", PLAYER],
+  ])(
+    "reconnects a signed-out page when its link finds another tab's %s",
+    async (_name, account) => {
+      const { connection } = fakeConnection();
+      bindTableConnection(
+        store,
+        connection,
+        createTimeline({ onWake: () => undefined }),
+      );
+      cookieIsFor(account);
+
+      await setPassword();
+
+      expect(connection.reconnect).toHaveBeenCalledOnce();
+    },
+  );
 
   it("starts a signed-out page again when signing in finds another tab's account", async () => {
     cookieIsFor(PLAYER);

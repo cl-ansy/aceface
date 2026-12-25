@@ -174,7 +174,7 @@ const confirmAccountAtom = atom(
       (account.email === null || linkPlayerId !== undefined)
     ) {
       set(accountAtom, account);
-      // Shows their seat, if they have one, which holds up a sign-in.
+      // Shows their seat, if they have one. A guest's holds up a sign-in.
       set(reconnectAtom);
       return account.email === null ? "guestFound" : "accountFound";
     }
