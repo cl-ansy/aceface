@@ -236,16 +236,26 @@ describe("BottomBar's Leave", () => {
   });
 });
 
+/** The bar while you can bet or sit out, once another seat has bet. */
+function barWithAnotherBet(): string {
+  const { state } = applied(seatedTable([SEAT, OTHER_SEAT]), {
+    type: "bet",
+    seat: OTHER_SEAT,
+    amountCents: BET_CENTS,
+  });
+  return bar(storeAt(viewFor(state, [SEAT])));
+}
+
 describe("BottomBar's Sit out", () => {
   it("has its key while betting is open", () => {
-    const { state } = applied(seatedTable([SEAT, OTHER_SEAT]), {
-      type: "bet",
-      seat: OTHER_SEAT,
-      amountCents: BET_CENTS,
-    });
-
-    expect(bar(storeAt(viewFor(state, [SEAT])))).toMatch(
+    expect(barWithAnotherBet()).toMatch(
       /<button[^>]*aria-keyshortcuts="O"[^>]*>Sit out</,
+    );
+  });
+
+  it("shows its key's letter", () => {
+    expect(barWithAnotherBet()).toMatch(
+      />Sit out<span aria-hidden="true"[^>]*>O<\/span>/,
     );
   });
 });

@@ -48,16 +48,40 @@ const buttonVariants = cva("shrink-0", {
 });
 
 export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> &
-  VariantProps<typeof buttonVariants>;
+  VariantProps<typeof buttonVariants> & {
+    /** The key that does the same, shown at the button's right edge. */
+    shortcut?: string;
+    /** Basic strategy's pick, while hints are on. */
+    isBest?: boolean;
+    "aria-keyshortcuts"?: never;
+    "data-best"?: never;
+  };
+
+function KeyHint({ letter }: { letter: string }) {
+  return (
+    <span
+      aria-hidden
+      className="text-key-hint pointer-fine:bar:block absolute right-3 hidden"
+    >
+      {letter}
+    </span>
+  );
+}
 
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, ...props }, ref) => (
+  ({ className, variant, size, shortcut, isBest, children, ...props }, ref) => (
     <button
       ref={ref}
       type="button"
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
-    />
+      aria-keyshortcuts={shortcut}
+      data-best={isBest || undefined}
+    >
+      {children}
+      {isBest && <span className="sr-only">(best play)</span>}
+      {shortcut && <KeyHint letter={shortcut} />}
+    </button>
   ),
 );
 Button.displayName = "Button";

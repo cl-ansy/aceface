@@ -168,7 +168,7 @@ export default function StyleGuide({ onClose }: { onClose: () => void }) {
             <Button variant={variant} disabled>
               Off
             </Button>
-            <Button variant={variant} size="side" data-best>
+            <Button variant={variant} size="side" isBest>
               Best
             </Button>
           </div>

@@ -2,7 +2,6 @@ import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
-import { KeyHint } from "@/scene/blackjack/actions/ActionButtons";
 import { focusBar } from "@/scene/blackjack/barFocus";
 import { rejectionText } from "@/scene/blackjack/rejectionText";
 import { TABLE_KEYS } from "@/scene/blackjack/shortcuts";
@@ -102,12 +101,11 @@ export function SeatStrip({
               min-w-21`,
               LETTERED,
             )}
-            aria-keyshortcuts={TABLE_KEYS.sitOut}
+            shortcut={TABLE_KEYS.sitOut}
             disabled={!canSend}
             onClick={() => sendIntent({ type: "sitOut" })}
           >
             Sit out
-            <KeyHint letter={TABLE_KEYS.sitOut} />
           </Button>
         )}
       </div>
@@ -121,14 +119,12 @@ export function SeatStrip({
             variant="side"
             size="side"
             className={cn(SIDE_KEY, "min-w-26", action.letter && LETTERED)}
-            aria-keyshortcuts={action.letter}
-            data-best={action.isBest || undefined}
+            shortcut={action.letter}
+            isBest={action.isBest}
             disabled={action.disabled}
             onClick={action.onClick}
           >
             {action.label}
-            {action.isBest && <span className="sr-only">(best play)</span>}
-            {action.letter && <KeyHint letter={action.letter} />}
           </Button>
         ))}
         {holdsFirstPlace && (
@@ -146,7 +142,7 @@ export function SeatStrip({
             variant="side"
             size="side"
             className={cn(SIDE_KEY, "min-w-18", LETTERED)}
-            aria-keyshortcuts={TABLE_KEYS.leave}
+            shortcut={TABLE_KEYS.leave}
             disabled={!canSend}
             onClick={() => {
               sendIntent({ type: "leave" });
@@ -154,7 +150,6 @@ export function SeatStrip({
             }}
           >
             Leave
-            <KeyHint letter={TABLE_KEYS.leave} />
           </Button>
         )}
       </div>

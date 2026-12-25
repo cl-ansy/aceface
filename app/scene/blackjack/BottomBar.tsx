@@ -9,7 +9,6 @@ import { formatAmount } from "@/lib/currency";
 import {
   ActionButtons,
   HALVES,
-  KeyHint,
   OfferButtons,
 } from "@/scene/blackjack/actions/ActionButtons";
 import {
@@ -88,12 +87,11 @@ function PlacedBet({
       {/* Never where Bet was, or a double tap on Bet would take it back. */}
       <Button
         variant="side"
-        aria-keyshortcuts={TABLE_KEYS.withdrawBet}
+        shortcut={TABLE_KEYS.withdrawBet}
         disabled={!canWithdraw}
         onClick={() => sendIntent({ type: "withdrawBet" })}
       >
         Withdraw
-        <KeyHint letter={TABLE_KEYS.withdrawBet} />
       </Button>
       <div
         className="caps text-action-phone bar:text-action flex items-center

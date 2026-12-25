@@ -9,7 +9,7 @@ import type { ChipDenomination } from "@/lib/chips";
 import { Button } from "@/components/ui/Button";
 import { formatAmount } from "@/lib/currency";
 import { cn } from "@/lib/utils";
-import { HALVES, KeyHint } from "@/scene/blackjack/actions/ActionButtons";
+import { HALVES } from "@/scene/blackjack/actions/ActionButtons";
 import {
   canAddChip,
   chipCount,
@@ -308,14 +308,13 @@ export function BetControls({
           "max-bar:w-29 max-bar:whitespace-normal",
           amount >= LONG_BET_CENTS && "max-bar:text-side-phone",
         )}
-        aria-keyshortcuts={TABLE_KEYS.bet}
+        shortcut={TABLE_KEYS.bet}
         disabled={bet === null}
         onClick={() =>
           bet !== null && sendIntent({ type: "bet", amountCents: bet })
         }
       >
         {amount === 0 ? "Bet" : `Bet ${formatAmount(amount)}`}
-        <KeyHint letter={TABLE_KEYS.bet} />
       </Button>
     </div>
   );
