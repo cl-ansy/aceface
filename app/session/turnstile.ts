@@ -16,7 +16,7 @@ const BOX_HEADING_ID = "turnstile-heading";
 const BOX_HEADING = "Quick check";
 const BOX_TEXT = "Tick the box to show you're not a robot.";
 const BOX_CLASS =
-  "bg-surface fixed inset-x-0 top-1/2 z-50 flex -translate-y-1/2 flex-col items-center gap-2 px-2 py-4 text-center outline-none";
+  "bg-surface fixed inset-x-0 top-1/2 z-60 flex -translate-y-1/2 flex-col items-center gap-2 px-2 py-4 text-center outline-none";
 
 type RenderOptions = {
   readonly sitekey: string;
@@ -50,7 +50,7 @@ export function turnstileSiteKey(hostname: string): string {
 }
 
 type TokenOptions = {
-  /** Where the box goes. A modal dialog's has to be inside it, or it can't be clicked. */
+  /** Where the box goes. A modal dialog's has to be inside it, since the dialog keeps the keyboard's focus. */
   readonly host?: Pick<HTMLElement, "append">;
   /** Takes the box away, for a visitor who closed what it was for. */
   readonly signal?: AbortSignal;
@@ -185,6 +185,8 @@ function createBox() {
   box.className = BOX_CLASS;
   // Not display: none, which a widget can't be sized in.
   box.style.visibility = "hidden";
+  // An open modal dialog turns them off on `body`, which the box inherits.
+  box.style.pointerEvents = "auto";
   box.tabIndex = -1;
   box.setAttribute("role", "dialog");
   box.setAttribute("aria-labelledby", BOX_HEADING_ID);

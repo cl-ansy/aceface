@@ -228,6 +228,12 @@ describe("the widget", () => {
     expect(box.isFocused).toBe(true);
   });
 
+  it("can be clicked while a modal dialog is open", async () => {
+    const { box } = await rendered();
+
+    expect(box.style.pointerEvents).toBe("auto");
+  });
+
   it("waits as long as it takes for the visitor", async () => {
     const { token, callbacks } = await rendered();
     callbacks["before-interactive-callback"]?.();
