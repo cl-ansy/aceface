@@ -44,6 +44,7 @@ import {
   isSwappedChip,
   boxChipChanges,
 } from "@/scene/blackjack/timeline/purseSteps";
+import type { BoxChipChanges } from "@/scene/blackjack/timeline/purseSteps";
 import {
   easeInOutCubic,
   trackDuration,
@@ -60,6 +61,9 @@ import {
 type Choreography = {
   readonly moves: ReadonlyArray<Move>;
 };
+
+type Layout = ReadonlyMap<PieceKey, PieceTarget>;
+type RestingChip = readonly [ChipKey, PieceTarget];
 
 /** Keys an event hands from one card to another, applied before the diff. */
 export function renamedKeys(
@@ -88,6 +92,8 @@ function chipLeaveMove(
   };
 }
 
+type PassMove = Move & { readonly kind: "pass" };
+
 /**
  * The `index`th chip of a payout: out of the rack to beside the bet at
  * `spot`, where it waits, then to its spot in the seat's purse, or back into
@@ -100,7 +106,7 @@ function payoutMove(
   from: RackSpot,
   spot: Pose,
   home: Pose | RackSpot,
-): Move & { readonly kind: "pass" } {
+): PassMove {
   const rest = stackPose(spot, index);
   return {
     kind: "pass",
@@ -153,6 +159,12 @@ function purseChipsMissing(
 /** A purse chip new to a layout, where a chip coming home lands. */
 type Landing = { readonly key: ChipKey; readonly pose: Pose };
 
+type PurseLandings = {
+  readonly take: (seat: SeatNumber, layer: number) => Landing | undefined;
+  readonly land: (key: ChipKey, atMs: number) => void;
+  readonly landedMs: ReadonlyMap<ChipKey, number>;
+};
+
 /**
  * Hands out the spots where chips coming home land in a layout's purses:
  * the purse's new chips of their value, bottom first per seat, so a chip
@@ -163,12 +175,12 @@ type Landing = { readonly key: ChipKey; readonly pose: Pose };
 function purseLandings(
   current: ReadonlyMap<PieceKey, PieceTarget>,
   next: ReadonlyMap<PieceKey, PieceTarget>,
-) {
+): PurseLandings {
   const arriving = purseChipsMissing(next, current, "bottomFirst");
   const taken = new Map<string, number>();
   const landedMs = new Map<ChipKey, number>();
   return {
-    take: (seat: SeatNumber, layer: number): Landing | undefined => {
+    take: (seat, layer) => {
       const id = purseId(seat, chipDenomination(layer));
       const count = taken.get(id) ?? 0;
       const chip = arriving.get(id)?.[count];
@@ -178,7 +190,7 @@ function purseLandings(
       taken.set(id, count + 1);
       return { key: chip[0], pose: chip[1].pose };
     },
-    land: (key: ChipKey, atMs: number) => {
+    land: (key, atMs) => {
       landedMs.set(key, atMs);
     },
     landedMs,
@@ -385,175 +397,265 @@ function takeChip(
   return index === -1 ? undefined : chips.splice(index, 1)[0];
 }
 
-/**
- * How the table gets from where its pieces rest to the next layout: new cards
- * come from the shoe, and new chips in a box slide from their seat's purse,
- * off a chip of their value where it holds one, while the purse's chips
- * change in place. A colour up trades its chips at the rack. Cards that
- * leave go to the discard and chips back to the purse or into the rack, the
- * hole card flips when it's revealed, a won hand is paid before its chips go
- * back, and the rest slide. A chip coming home lands on a chip new to the
- * purse; one the purse pays straight back out stays in the box as the new
- * chip, and one it breaks for change goes in place.
- * The event decides how things move, never where they end up.
- */
-export function choreograph(
-  event: ClientEvent,
-  current: ReadonlyMap<PieceKey, PieceTarget>,
-  next: ReadonlyMap<PieceKey, PieceTarget>,
-): Choreography {
-  const moves: Array<Move> = [];
-  const changes = boxChipChanges(event, current, next);
-  const fromRack = rackSpots();
-  const landings = purseLandings(current, next);
-  const vanish = ([key, target]: readonly [ChipKey, PieceTarget]) => {
-    moves.push(chipLeaveMove(key, target, 0, stayPut));
-  };
-  // When each chip going into the rack is in, so none comes out over it.
-  const rackInEnds: Array<number> = [];
-  const intoTheRack = (
-    [key, target]: readonly [ChipKey, PieceTarget],
-    delayMs: number,
-  ): Move => {
-    const { pose: into, waitMs } = fromRack(
-      chipDenomination(target.layer),
-      delayMs + CHIP_MS,
-    );
-    const move = chipLeaveMove(
-      key,
-      target,
-      delayMs,
-      intoRackPath(into, waitMs),
-    );
-    rackInEnds.push(moveEndMs(move, target.pose));
-    return move;
-  };
+/** What the steps of an event's chip moves change as they go. */
+type ChipState = {
+  /** Its places depend on the order chips ask for them. */
+  readonly rack: RackPlaces;
+  /** When each chip going into the rack is in, so none comes out over it. */
+  readonly rackInEnds: Array<number>;
+  /**
+   * Seats whose chips go into the rack for others: at a colour up, a
+   * credit's fresh break, or for change when the purse can't stand the
+   * chips it gets or pays.
+   */
+  readonly trading: Set<SeatNumber>;
+  readonly landings: PurseLandings;
+};
 
-  // Seats whose chips go into the rack for others: at a colour up, a
-  // credit's fresh break, or for change when the purse can't stand the
-  // chips it gets or pays.
+function chipState(
+  event: ClientEvent,
+  current: Layout,
+  next: Layout,
+): ChipState {
   const coloursUp = event.type === "roundEnded";
   const trading = new Set<SeatNumber>(coloursUp ? SEAT_NUMBERS : []);
   if (event.type === "seatCredited") {
     trading.add(event.seat);
   }
+  return {
+    rack: rackSpots(),
+    rackInEnds: [],
+    trading,
+    landings: purseLandings(current, next),
+  };
+}
 
-  // A paid bet waits for the chips paid beside it, then goes. Each chip
-  // coming home takes the lowest new spot left in its purse in the order
-  // they land, so none lands over a gap.
-  const { paidBeside, paidCents } = changes;
-  const chipDelayMs = paidBeside !== undefined ? CHIP_MS + PAYOUT_HOLD_MS : 0;
-  const payouts: Array<Move> = [];
-  const goingHome: Array<Move> = [];
-  const keptInBox: Array<readonly [ChipKey, PieceTarget]> = [];
-  const homecoming: Array<{
-    readonly seat: SeatNumber;
-    readonly layer: number;
-    readonly landsMs: number;
-    readonly settle: (landing: Landing | undefined) => void;
-  }> = [];
-  if (paidBeside !== undefined) {
-    const [betKey, { pose: betBase }] = paidBeside;
-    const seat = chipSeat(betKey);
-    const spot = payoutPose(
-      betBase,
-      changes.leaving.map(([, { pose }]) => pose),
-    );
-    chipStack(paidCents).forEach((denomination, index) => {
-      const from = fromRack(denomination, 0);
-      const payout = (home: Pose | RackSpot) =>
-        payoutMove(event, index, denomination, from, spot, home);
-      const lands = payout(stackPose(spot, index));
-      homecoming.push({
-        seat,
-        layer: lands.layer,
-        landsMs: moveEndMs(lands, lands.from),
-        settle: (landing) => {
-          if (landing === undefined) {
-            trading.add(seat);
-            const back = payout(
-              fromRack(denomination, moveEndMs(lands, lands.from)),
-            );
-            payouts.push(back);
-            rackInEnds.push(moveEndMs(back, back.from));
-            return;
-          }
-          const move = payout(landing.pose);
-          payouts.push(move);
-          landings.land(landing.key, moveEndMs(move, move.from));
-        },
-      });
-    });
+function intoTheRack(
+  { rack, rackInEnds }: ChipState,
+  [key, target]: RestingChip,
+  delayMs: number,
+): Move {
+  const { pose: into, waitMs } = rack(
+    chipDenomination(target.layer),
+    delayMs + CHIP_MS,
+  );
+  const move = chipLeaveMove(key, target, delayMs, intoRackPath(into, waitMs));
+  rackInEnds.push(moveEndMs(move, target.pose));
+  return move;
+}
+
+/** A chip that goes at once, as another shows in its place. */
+function vanishMove([key, target]: RestingChip): Move {
+  return chipLeaveMove(key, target, 0, stayPut);
+}
+
+/** A chip on its way to a purse, and its move once it's known where it lands. */
+type HomingChip = {
+  readonly seat: SeatNumber;
+  readonly layer: number;
+  readonly landsMs: number;
+} & (
+  | {
+      readonly kind: "payout";
+      readonly denomination: ChipDenomination;
+      readonly moveTo: (home: Pose | RackSpot) => PassMove;
+    }
+  | {
+      readonly kind: "bet";
+      readonly resting: RestingChip;
+      readonly moveTo: (home: Pose) => Move;
+    }
+);
+
+function payoutChips(
+  { rack }: ChipState,
+  event: ClientEvent,
+  { paidBeside, paidCents, leaving }: BoxChipChanges,
+): ReadonlyArray<HomingChip> {
+  if (paidBeside === undefined) {
+    return [];
   }
-  for (const [key, target] of changes.leaving) {
-    if (changes.lost.has(key)) {
-      goingHome.push(intoTheRack([key, target], chipDelayMs));
+  const [betKey, { pose: betBase }] = paidBeside;
+  const spot = payoutPose(
+    betBase,
+    leaving.map(([, { pose }]) => pose),
+  );
+  return chipStack(paidCents).map((denomination, index) => {
+    const from = rack(denomination, 0);
+    const moveTo = (home: Pose | RackSpot) =>
+      payoutMove(event, index, denomination, from, spot, home);
+    const lands = moveTo(stackPose(spot, index));
+    return {
+      kind: "payout",
+      seat: chipSeat(betKey),
+      layer: lands.layer,
+      landsMs: moveEndMs(lands, lands.from),
+      denomination,
+      moveTo,
+    };
+  });
+}
+
+function betChip(resting: RestingChip, delayMs: number): HomingChip {
+  const [key, target] = resting;
+  const seat = chipSeat(key);
+  const moveTo = (home: Pose) =>
+    chipLeaveMove(key, target, delayMs, slidePath(home, CHIP_MS));
+  return {
+    kind: "bet",
+    seat,
+    layer: target.layer,
+    landsMs: moveEndMs(moveTo(pursePose(seat, 0)), target.pose),
+    resting,
+    moveTo,
+  };
+}
+
+type Homecoming = {
+  readonly payouts: ReadonlyArray<Move>;
+  /** The boxes' chips, home to the purse or lost to the rack. */
+  readonly leaving: ReadonlyArray<Move>;
+  /** The boxes' chips their purse has no place for. */
+  readonly unplaced: ReadonlyArray<RestingChip>;
+};
+
+/**
+ * Sends lost chips to the rack and the rest home. Each chip coming home
+ * takes the lowest new spot left in its purse in the order they land, so
+ * none lands over a gap.
+ */
+function settleHomecoming(
+  state: ChipState,
+  event: ClientEvent,
+  changes: BoxChipChanges,
+  next: Layout,
+  delayMs: number,
+): Homecoming {
+  const { rack, rackInEnds, trading, landings } = state;
+  const homing = [...payoutChips(state, event, changes)];
+  const payouts: Array<Move> = [];
+  const leaving: Array<Move> = [];
+  const unplaced: Array<RestingChip> = [];
+  for (const chip of changes.leaving) {
+    if (changes.lost.has(chip[0])) {
+      leaving.push(intoTheRack(state, chip, delayMs));
+    } else {
+      homing.push(betChip(chip, delayMs));
+    }
+  }
+  for (const chip of homing.toSorted((a, b) => a.landsMs - b.landsMs)) {
+    const { seat } = chip;
+    const landing = landings.take(seat, chip.layer);
+    if (chip.kind === "payout") {
+      if (landing === undefined) {
+        trading.add(seat);
+        const back = chip.moveTo(rack(chip.denomination, chip.landsMs));
+        payouts.push(back);
+        rackInEnds.push(moveEndMs(back, back.from));
+      } else {
+        const move = chip.moveTo(landing.pose);
+        payouts.push(move);
+        landings.land(landing.key, moveEndMs(move, move.from));
+      }
       continue;
     }
-    const seat = chipSeat(key);
     // A player who left, with no purse and no bet coming in, takes their
     // chips with them.
     const departed =
       !hasPurse(next, seat) &&
-      !changes.entering.some(([chip]) => chipSeat(chip) === seat);
-    const slide = (to: Pose) =>
-      chipLeaveMove(key, target, chipDelayMs, slidePath(to, CHIP_MS));
-    const lands = slide(pursePose(seat, 0));
-    homecoming.push({
-      seat,
-      layer: target.layer,
-      landsMs: moveEndMs(lands, target.pose),
-      settle: (landing) => {
-        if (landing === undefined && !departed) {
-          keptInBox.push([key, target]);
-          return;
-        }
-        const move = slide(landing?.pose ?? pursePose(seat, 0));
-        goingHome.push(move);
-        if (landing !== undefined) {
-          landings.land(landing.key, moveEndMs(move, target.pose));
-        }
-      },
-    });
+      !changes.entering.some(([key]) => chipSeat(key) === seat);
+    if (landing === undefined && !departed) {
+      unplaced.push(chip.resting);
+      continue;
+    }
+    const move = chip.moveTo(landing?.pose ?? pursePose(seat, 0));
+    leaving.push(move);
+    if (landing !== undefined) {
+      const [, { pose }] = chip.resting;
+      landings.land(landing.key, moveEndMs(move, pose));
+    }
   }
-  for (const chip of homecoming.toSorted((a, b) => a.landsMs - b.landsMs)) {
-    chip.settle(landings.take(chip.seat, chip.layer));
-  }
+  return { payouts, leaving, unplaced };
+}
 
-  // A bet's chips come straight off the purse, or stay in the box from the
-  // chips going back, which change in place.
+type Sources = {
+  /** Where each chip new to a box starts. */
+  readonly from: ReadonlyMap<ChipKey, Pose>;
+  /** The chips they start as, which go as they appear. */
+  readonly used: ReadonlyArray<RestingChip>;
+  /** What's left of the chips coming home with no place. */
+  readonly unplaced: ReadonlyArray<RestingChip>;
+  /** What's left of the chips the purses pay. */
+  readonly leavingPurse: ReadonlyArray<RestingChip>;
+  /** What each purse pays, the chips used included. */
+  readonly paidCredits: ReadonlyMap<SeatNumber, number>;
+};
+
+/**
+ * A bet's chips come straight off the purse, or stay in the box from the
+ * chips going back, which change in place.
+ */
+function sourceEntering(
+  entering: BoxChipChanges["entering"],
+  comingHome: ReadonlyArray<RestingChip>,
+  current: Layout,
+  next: Layout,
+): Sources {
+  const unplaced = [...comingHome];
   const leavingPurse = [
     ...purseChipsMissing(current, next, "topFirst").values(),
   ].flat();
-  const paidCredits = creditsBySeat([...leavingPurse, ...keptInBox]);
-  // A chip with none of the purse's or the box's to come from, change for
-  // a chip broken, comes off the top of the purse's tallest column.
-  const fromPurse = new Map<ChipKey, Pose>();
+  const paidCredits = creditsBySeat([...leavingPurse, ...unplaced]);
+  const from = new Map<ChipKey, Pose>();
+  const used: Array<RestingChip> = [];
   const offTheTop = new Map<SeatNumber, number>();
-  for (const [key, target] of changes.entering) {
+  for (const [key, target] of entering) {
     const seat = chipSeat(key);
     const sameSeat = (chip: ChipKey) => chipSeat(chip) === seat;
     const sameChip = (chip: ChipKey, { layer }: PieceTarget) =>
       sameSeat(chip) && layer === target.layer;
     const source =
-      takeChip(keptInBox, sameChip) ??
+      takeChip(unplaced, sameChip) ??
       takeChip(leavingPurse, sameChip) ??
-      takeChip(keptInBox, sameSeat) ??
+      takeChip(unplaced, sameSeat) ??
       takeChip(leavingPurse, sameSeat);
     if (source !== undefined) {
-      vanish(source);
-      fromPurse.set(key, source[1].pose);
+      used.push(source);
+      from.set(key, source[1].pose);
       continue;
     }
+    // A chip with none of the purse's or the box's to come from, change for
+    // a chip broken, comes off the top of the purse's tallest column.
     const above = (offTheTop.get(seat) ?? 0) + 1;
     offTheTop.set(seat, above);
     const top = purseTop(current, seat);
-    fromPurse.set(key, { ...top, y: top.y + above * CHIP_THICKNESS });
+    from.set(key, { ...top, y: top.y + above * CHIP_THICKNESS });
   }
+  return { from, used, unplaced, leavingPurse, paidCredits };
+}
+
+type RackTrades = {
+  /** The boxes' chips a new bet's chips are change for. */
+  readonly inPlace: ReadonlyArray<Move>;
+  readonly fromPurse: ReadonlyArray<Move>;
+  readonly fromBox: ReadonlyArray<Move>;
+};
+
+/** Which of the chips no box drew go into the rack, and which change in place. */
+function decideRackTrades(
+  state: ChipState,
+  { unplaced, leavingPurse, paidCredits }: Sources,
+  entering: BoxChipChanges["entering"],
+  betting: ReadonlySet<SeatNumber>,
+  current: Layout,
+  next: Layout,
+  delayMs: number,
+): RackTrades {
+  const { trading, landings } = state;
   // What a purse pays, with the chips coming home it pays straight back out,
   // that its boxes and its change don't draw goes into the rack.
   const drawnCredits = creditsBySeat([
-    ...changes.entering,
+    ...entering,
     ...[...purseChipsMissing(next, current, "bottomFirst").values()]
       .flat()
       .filter(([key]) => !landings.landedMs.has(key)),
@@ -565,27 +667,84 @@ export function choreograph(
   }
   // A chip coming home the purse can't stand goes into the rack for change,
   // unless a new bet is going out that draws it all, which it's change for.
-  const betting = new Set(changes.entering.map(([key]) => chipSeat(key)));
-  for (const chip of keptInBox) {
-    const [key] = chip;
-    const seat = chipSeat(key);
+  const inPlace: Array<Move> = [];
+  const fromBox: Array<Move> = [];
+  for (const chip of unplaced) {
+    const seat = chipSeat(chip[0]);
     if (betting.has(seat) && !trading.has(seat)) {
-      vanish(chip);
+      inPlace.push(vanishMove(chip));
       continue;
     }
     trading.add(seat);
-    goingHome.push(intoTheRack(chip, chipDelayMs));
+    fromBox.push(intoTheRack(state, chip, delayMs));
   }
-  for (const chip of leavingPurse) {
-    if (trading.has(chipSeat(chip[0]))) {
-      moves.push(intoTheRack(chip, 0));
-    } else {
-      vanish(chip);
-    }
-  }
+  const fromPurse = leavingPurse.map((chip) =>
+    trading.has(chipSeat(chip[0]))
+      ? intoTheRack(state, chip, 0)
+      : vanishMove(chip),
+  );
+  return { inPlace, fromPurse, fromBox };
+}
 
-  // A chip goes before one of another value takes its key.
-  moves.push(...payouts, ...goingHome);
+type ChipMoves = {
+  readonly leaving: ReadonlyArray<Move>;
+  /** Where each chip new to a box starts. */
+  readonly from: ReadonlyMap<ChipKey, Pose>;
+  readonly purse: ReadonlyArray<Move>;
+};
+
+function chipMoves(
+  event: ClientEvent,
+  current: Layout,
+  next: Layout,
+  changes: BoxChipChanges,
+): ChipMoves {
+  const { entering, paidBeside } = changes;
+  const state = chipState(event, current, next);
+  // A paid bet waits for the chips paid beside it, then goes.
+  const delayMs = paidBeside !== undefined ? CHIP_MS + PAYOUT_HOLD_MS : 0;
+  const betting = new Set(entering.map(([key]) => chipSeat(key)));
+  const home = settleHomecoming(state, event, changes, next, delayMs);
+  const sources = sourceEntering(entering, home.unplaced, current, next);
+  const trades = decideRackTrades(
+    state,
+    sources,
+    entering,
+    betting,
+    current,
+    next,
+    delayMs,
+  );
+  return {
+    leaving: [
+      ...sources.used.map(vanishMove),
+      ...trades.inPlace,
+      ...trades.fromPurse,
+      ...home.payouts,
+      ...home.leaving,
+      ...trades.fromBox,
+    ],
+    from: sources.from,
+    purse: purseMoves(
+      current,
+      next,
+      state.landings.landedMs,
+      betting,
+      state.trading,
+      state.rack,
+      Math.max(0, ...state.rackInEnds),
+    ),
+  };
+}
+
+/** The cards and the boxes' chips that `next` has, new or in a new place. */
+function pieceMoves(
+  event: ClientEvent,
+  current: Layout,
+  next: Layout,
+  chipsFrom: ReadonlyMap<ChipKey, Pose>,
+): ReadonlyArray<Move> {
+  const moves: Array<Move> = [];
   for (const [key, target] of next) {
     if (isPurseKey(key)) {
       continue;
@@ -597,7 +756,7 @@ export function choreograph(
           ? boxChipEnterMove(
               key,
               target,
-              fromPurse.get(key) ?? purseTop(current, chipSeat(key)),
+              chipsFrom.get(key) ?? purseTop(current, chipSeat(key)),
             )
           : enterMove(key, target),
       );
@@ -627,21 +786,39 @@ export function choreograph(
       moves.push(slideMove(key, resting, target));
     }
   }
+  return moves;
+}
 
-  moves.push(...cardLeaveMoves(current, next));
-
-  const rackClearMs = Math.max(0, ...rackInEnds);
-  moves.push(
-    ...purseMoves(
-      current,
-      next,
-      landings.landedMs,
-      betting,
-      trading,
-      fromRack,
-      rackClearMs,
-    ),
+/**
+ * How the table gets from where its pieces rest to the next layout: new cards
+ * come from the shoe, and new chips in a box slide from their seat's purse,
+ * off a chip of their value where it holds one, while the purse's chips
+ * change in place. A colour up trades its chips at the rack. Cards that
+ * leave go to the discard and chips back to the purse or into the rack, the
+ * hole card flips when it's revealed, a won hand is paid before its chips go
+ * back, and the rest slide. A chip coming home lands on a chip new to the
+ * purse; one the purse pays straight back out stays in the box as the new
+ * chip, and one it breaks for change goes in place.
+ * The event decides how things move, never where they end up.
+ */
+export function choreograph(
+  event: ClientEvent,
+  current: ReadonlyMap<PieceKey, PieceTarget>,
+  next: ReadonlyMap<PieceKey, PieceTarget>,
+): Choreography {
+  const chips = chipMoves(
+    event,
+    current,
+    next,
+    boxChipChanges(event, current, next),
   );
-
-  return { moves };
+  return {
+    moves: [
+      // A chip goes before one of another value takes its key.
+      ...chips.leaving,
+      ...pieceMoves(event, current, next, chips.from),
+      ...cardLeaveMoves(current, next),
+      ...chips.purse,
+    ],
+  };
 }
