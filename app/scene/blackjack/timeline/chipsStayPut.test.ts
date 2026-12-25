@@ -9,6 +9,7 @@ import { TABLE } from "@/lib/table";
 import { buildReplay } from "@/dev/replay";
 import {
   CHIP_DIAMETER,
+  CHIP_GAP,
   chipLayerIndex,
   MAX_PURSE_CHIPS,
 } from "@/scene/blackjack/chips";
@@ -623,16 +624,20 @@ function betStep(steps: ReturnType<typeof lostBet>) {
 }
 
 /**
- * How near across the felt a 250,000 bet's payout waits to any of the bet's
- * chips, once it's won by `action`.
+ * How near across the felt a bet's payout waits to any of the bet's chips,
+ * once it's won by `action`.
  */
-function payoutClearance(shoe: Hand, action: "stand" | "double") {
+function payoutClearance(
+  betCents: number,
+  shoe: Hand,
+  action: "stand" | "double",
+) {
   const table = messageTable([SEAT], shoe, {
     balanceCents: SIX_HUNDRED_THOUSAND_CREDITS_CENTS,
   });
   const snapshot = table.snapshot();
   const updates = [
-    table.act({ type: "bet", amountCents: QUARTER_MILLION_CREDITS_CENTS }),
+    table.act({ type: "bet", amountCents: betCents }),
     table.act({ type: action }),
   ];
   const paid = choreographed(snapshot, updates).find(
@@ -662,16 +667,46 @@ function restOf(move: Move & { readonly kind: "pass" }): Pose | undefined {
   return poses.find((pose, index) => pose === poses[index + 1]);
 }
 
+describe("a bet of one stack", () => {
+  it("is paid right beside it", () => {
+    const { nearest } = payoutClearance(
+      THOUSAND_CREDITS_CENTS,
+      WIN_SHOE,
+      "stand",
+    );
+
+    expect(nearest).toBeCloseTo(CHIP_DIAMETER + CHIP_GAP);
+  });
+
+  it("is paid right beside it once doubled", () => {
+    const { nearest } = payoutClearance(
+      THOUSAND_CREDITS_CENTS,
+      DOUBLED_WIN_SHOE,
+      "double",
+    );
+
+    expect(nearest).toBeCloseTo(CHIP_DIAMETER + CHIP_GAP);
+  });
+});
+
 describe("a bet past a stack's chips", () => {
   it("is paid clear of its own chips", () => {
-    const { betChips, nearest } = payoutClearance(WIN_SHOE, "stand");
+    const { betChips, nearest } = payoutClearance(
+      QUARTER_MILLION_CREDITS_CENTS,
+      WIN_SHOE,
+      "stand",
+    );
 
     expect(betChips).toBe(25);
     expect(nearest).toBeGreaterThanOrEqual(CHIP_DIAMETER);
   });
 
   it("is paid clear of its own chips once doubled", () => {
-    const { betChips, nearest } = payoutClearance(DOUBLED_WIN_SHOE, "double");
+    const { betChips, nearest } = payoutClearance(
+      QUARTER_MILLION_CREDITS_CENTS,
+      DOUBLED_WIN_SHOE,
+      "double",
+    );
 
     expect(betChips).toBe(50);
     expect(nearest).toBeGreaterThanOrEqual(CHIP_DIAMETER);
