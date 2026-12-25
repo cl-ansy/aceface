@@ -5,7 +5,7 @@ import {
   readAccount,
 } from "@/session/account";
 import type { Account } from "@/session/account";
-import { CAPTCHA_HEADER, isOk, requestStatus } from "@/session/request";
+import { CAPTCHA_HEADER, request } from "@/session/request";
 
 import { AUTH_BASE_PATH, AUTH_PATHS } from "../../apiContract.ts";
 
@@ -36,9 +36,9 @@ type Found = "signedIn" | "signedOut" | "unreachable";
 type TryResult = SignInResult | "accountChanged";
 
 /**
- * `requestToken` rejects once its signal aborts, which a change of account in
- * another tab does. `onAccount` hears who the player is each time that's asked,
- * null once they're signed out.
+ * `requestToken` rejects once its signal aborts, which a change of account
+ * does, in another tab or by a link opened in this one. `onAccount` hears who
+ * the player is each time that's asked, null once they're signed out.
  */
 export function createGuestSession(
   requestToken: (signal: AbortSignal) => Promise<string>,
@@ -58,14 +58,14 @@ export function createGuestSession(
   }
 
   async function createGuest(token: string): Promise<SignInResult> {
-    const status = await requestStatus(GUEST_SIGN_IN_PATH, {
+    const response = await request(GUEST_SIGN_IN_PATH, {
       method: "POST",
       headers: { [CAPTCHA_HEADER]: token },
     });
-    if (status === FORBIDDEN) {
+    if (response?.status === FORBIDDEN) {
       return "refused";
     }
-    if (!isOk(status)) {
+    if (response?.ok !== true) {
       return "unreachable";
     }
     // Opens their wallet, which the table can't report before then. A browser

@@ -7,6 +7,7 @@ import { viewFor } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
 import { MAIN_TABLE } from "@/connection/tablePath";
+import { SESSION_ENDED_TEXT } from "@/lib/failureText";
 import {
   copyOutcomeText,
   JOIN_FAILURE_TEXT,
@@ -19,7 +20,6 @@ import {
   tableSwitchAtom,
   tableViewAtom,
 } from "@/state/blackjackAtoms";
-import { SESSION_ENDED_TEXT } from "@/session/request";
 import type { LobbyTable } from "@/session/tableRequests";
 import { lobbyAtom, newTableAtom } from "@/state/tableAtoms";
 import type { TableDialog } from "@/state/tableAtoms";

@@ -53,10 +53,8 @@ beforeEach(() => {
   vi.stubGlobal("document", {
     head,
     body,
-    documentElement: {},
     createElement: (tagName: string) => new FakeElement(tagName),
   });
-  vi.stubGlobal("getComputedStyle", () => ({ colorScheme: "dark" }));
 });
 
 afterEach(() => {
@@ -207,7 +205,7 @@ describe("the widget", () => {
     );
   });
 
-  it("takes the theme's color scheme", async () => {
+  it("is dark, as the page is", async () => {
     await rendered();
 
     expect(render.mock.lastCall?.[1]).toMatchObject({ theme: "dark" });

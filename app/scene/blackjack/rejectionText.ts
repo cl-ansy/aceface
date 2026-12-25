@@ -1,5 +1,5 @@
+import { SESSION_ENDED_TEXT } from "@/lib/failureText";
 import { SWITCH_FAILED } from "@/scene/blackjack/tableText";
-import { SESSION_ENDED_TEXT } from "@/session/request";
 import type { Rejection } from "@/state/blackjackAtoms";
 import type { SentMessage } from "@/state/yourEvents";
 

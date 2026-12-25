@@ -57,8 +57,11 @@ export function durationText(seconds: number): string {
 export const meSchema = z.object({
   user: z.object({
     id: z.string(),
+    /** Null for a guest. */
     email: z.string().nullable(),
+    /** What others at a table see. */
     name: z.string(),
+    /** Whether you can pick a username, which is once and never as a guest. */
     canPickName: z.boolean(),
   }),
 });

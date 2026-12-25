@@ -1,7 +1,11 @@
 import { z } from "zod";
 
-import type { AccountFailure } from "@/session/accountRequests";
-import { SESSION_ENDED_TEXT } from "@/session/request";
+import {
+  FAILED_TEXT,
+  NO_ANSWER_TEXT,
+  SESSION_ENDED_TEXT,
+} from "@/lib/failureText";
+import type { AccountFailure } from "@/state/accountAtoms";
 
 import {
   durationText,
@@ -83,7 +87,7 @@ export const FAILURE_TEXT: Readonly<Record<AccountFailure, string>> = {
   nameTooShort: `Use at least ${MIN_USERNAME_LENGTH} characters.`,
   nameTooLong: `Use at most ${MAX_USERNAME_LENGTH} characters.`,
   nameNotAllowed:
-    "That name isn’t allowed. Use letters, numbers, spaces and '\u00a0&\u00a0!\u00a0?\u00a0- only, and no swearing.",
+    "That name isn’t allowed. Use plain letters, numbers and spaces, with only '\u00a0&\u00a0!\u00a0?\u00a0- as punctuation, and no swearing or words like guest or admin.",
   nameTaken: "That name is taken. Try another.",
   nameAlreadyPicked: "You’ve already picked a name.",
   guestFound:
@@ -92,6 +96,6 @@ export const FAILURE_TEXT: Readonly<Record<AccountFailure, string>> = {
   sessionEnded: SESSION_ENDED_TEXT,
   checkFailed:
     "We couldn’t check that you’re not a robot. Turn off any ad blocker here and try again.",
-  noAnswer: "No answer. Check your connection and try again.",
-  failed: "Something went wrong. Refresh the page and try again.",
+  noAnswer: NO_ANSWER_TEXT,
+  failed: FAILED_TEXT,
 };
