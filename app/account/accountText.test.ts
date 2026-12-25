@@ -7,6 +7,8 @@ import {
 } from "@/account/accountText";
 import type { AccountField } from "@/account/accountText";
 
+import { durationText, GUESS_WINDOW_SECONDS } from "../../apiContract.ts";
+
 const EMPTY = { email: "", currentPassword: "", newPassword: "", name: "" };
 
 function isAccepted(field: AccountField, text: string): boolean {
@@ -113,6 +115,13 @@ describe("the field a failure shows under", () => {
 describe("a failure's text", () => {
   it("says how long to wait after too many wrong passwords", () => {
     expect(FAILURE_TEXT.tooManyGuesses).toContain("Wait 15 minutes");
+    expect(FAILURE_TEXT.tooManyGuesses).toContain(
+      `Wait ${durationText(GUESS_WINDOW_SECONDS)}`,
+    );
+  });
+
+  it("says where to ask for a new link to save a guest", () => {
+    expect(FAILURE_TEXT.badSaveLink).toContain("in the browser you play in");
   });
 
   it("says which punctuation a name can have", () => {

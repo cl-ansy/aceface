@@ -19,6 +19,7 @@ import {
   tableSwitchAtom,
   tableViewAtom,
 } from "@/state/blackjackAtoms";
+import { SESSION_ENDED_TEXT } from "@/session/request";
 import type { LobbyTable } from "@/session/tableRequests";
 import { lobbyAtom, newTableAtom } from "@/state/tableAtoms";
 import type { TableDialog } from "@/state/tableAtoms";
@@ -518,6 +519,10 @@ describe("Join with a code", () => {
     store.set(tableSwitchAtom, { table: CODE, status: "leaving" });
 
     expect(screen("join")).toContain("Leaving…");
+  });
+
+  it("says when the session has ended", () => {
+    expect(JOIN_FAILURE_TEXT.sessionEnded).toBe(SESSION_ENDED_TEXT);
   });
 
   it("tells a wrong code from a failed request", () => {

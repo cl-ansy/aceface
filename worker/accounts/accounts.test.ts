@@ -2,6 +2,7 @@ import type { PlayerWallet } from "@aceface/engine";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { durationText, LINK_SECONDS } from "../../apiContract.ts";
 import { ACCOUNT_PATHS, TURNSTILE_ACCOUNT_PATHS } from "./accounts.ts";
 import { AUTH_ROUTES, createAuth } from "./auth.ts";
 import { MAX_PER_INBOX_HOUR, MAX_PER_IP_DAY } from "./emailLimits.ts";
@@ -522,6 +523,7 @@ describe("a link in an email", () => {
     await saveLink(await newGuest(), "duration@example.com");
 
     expect(emails.at(-1)?.text).toContain("for an hour");
+    expect(emails.at(-1)?.text).toContain(`for ${durationText(LINK_SECONDS)}`);
   });
 
   test("isn't in the subject", async () => {
