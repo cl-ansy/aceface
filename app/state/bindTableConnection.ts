@@ -31,6 +31,7 @@ import {
   askedMarkerAtom,
   bankruptcyStatusAtom,
   isWalletBusyAtom,
+  markerKeyAtom,
   REJECTION_MS,
   rejectionAtom,
   repaymentAtom,
@@ -184,6 +185,7 @@ function resetConnectionState(store: Store): void {
   store.set(isWalletHeldAtom, false);
   store.set(sentMessageAtom, null);
   store.set(askedMarkerAtom, null);
+  store.set(markerKeyAtom, null);
   store.set(rejectionAtom, null);
   store.set(repaymentAtom, null);
   store.set(debtDialogAtom, false);
@@ -355,6 +357,7 @@ export function bindTableConnection(
   const endMarkerOnceHere = () => {
     if (!store.get(isLatestBrokeAtom)) {
       store.set(askedMarkerAtom, null);
+      store.set(markerKeyAtom, null);
     }
   };
   const unsubscribe = connection.subscribe((message) => {
