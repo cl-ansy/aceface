@@ -363,6 +363,56 @@ describe("a link that was sent", () => {
   });
 });
 
+const SIGN_OUT_BODY: AccountBodies["signOut"] = {};
+
+describe.each([
+  {
+    key: "Send again",
+    busyName: "Sending…",
+    account: GUEST,
+    route: "requestSave",
+    body: { email: EMAIL },
+  },
+  {
+    key: "Sign out",
+    busyName: "Signing out…",
+    account: SAVED,
+    route: "signOut",
+    body: SIGN_OUT_BODY,
+  },
+] as const)("$key while busy", ({ key, busyName, account, route, body }) => {
+  async function pressKey() {
+    linkSent("save");
+    stubMe(() => account);
+    stubPost(route, body, () => new Promise<Response>(() => {}));
+    const user = await openDialog(account);
+    await press(user, key);
+    await waitFor(() => expect(requestsTo(route)).toBe(1));
+    return { user, busyKey: screen.getByRole("button", { name: busyName }) };
+  }
+
+  it("isn't disabled", async () => {
+    const { busyKey } = await pressKey();
+
+    expect(busyKey).toHaveProperty("disabled", false);
+  });
+
+  it("keeps the focus", async () => {
+    const { busyKey } = await pressKey();
+
+    expect(document.activeElement).toBe(busyKey);
+  });
+
+  it("sends nothing more", async () => {
+    const { user, busyKey } = await pressKey();
+
+    await user.click(busyKey);
+    await act(async () => {});
+
+    expect(requestsTo(route)).toBe(1);
+  });
+});
+
 describe("Turnstile's check", () => {
   let logged: MockInstance<typeof console.error>;
 

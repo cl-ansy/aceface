@@ -155,8 +155,10 @@ function AskForLink({
           autoFocus
           variant="side"
           size="side"
-          disabled={resend === "sending"}
           onClick={() => {
+            if (resend === "sending") {
+              return;
+            }
             setResend("sending");
             void send(sentLink.email).then(setResend);
           }}
@@ -319,6 +321,9 @@ function SavedAccount({
   const [leaving, setLeaving] = useState<AccountAnswer | "sent" | null>(null);
 
   async function leaveAccount() {
+    if (leaving === "sent") {
+      return;
+    }
     setLeaving("sent");
     const answer = await signOut();
     if (answer === "done") {
@@ -428,10 +433,10 @@ function SavedAccount({
         </Button>
         <Button
           variant="side"
-          disabled={isSeated || leaving === "sent"}
+          disabled={isSeated}
           onClick={() => void leaveAccount()}
         >
-          Sign out
+          {leaving === "sent" ? "Signing out…" : "Sign out"}
         </Button>
       </DialogKeys>
     </>
