@@ -341,12 +341,12 @@ async function saveName(): Promise<void> {
 }
 
 describe("a change the server took before it stopped answering", () => {
-  it("says a guest's password is set", async () => {
+  it("says a guest's account is saved", async () => {
     await saveGuest();
 
     const dialog = screen.getByRole("dialog", { name: "Your account" });
     expect(within(dialog).getByRole("alert").textContent).toBe(
-      "Your password is set, but your account didn’t load. Refresh the page to see it.",
+      "Your account is saved, but it didn’t load. Refresh the page to see it.",
     );
   });
 

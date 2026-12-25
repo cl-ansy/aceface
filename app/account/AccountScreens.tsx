@@ -143,6 +143,7 @@ function AskForLink({
     <>
       <DialogTitle>Check your email</DialogTitle>
       <DialogDescription role="status">
+        {purpose === "reset" && "You asked to reset your password. "}
         We emailed{" "}
         <strong className="text-text wrap-anywhere">{sentLink.email}</strong>.
         The link works for {durationText(LINK_SECONDS)}.
@@ -535,8 +536,8 @@ export default function AccountScreens() {
         <>
           <DialogTitle>{ACCOUNT_TITLE}</DialogTitle>
           <DialogDescription role="alert">
-            Your password is set, but your account didn’t load. Refresh the page
-            to see it.
+            Your account is saved, but it didn’t load. Refresh the page to see
+            it.
           </DialogDescription>
         </>
       );

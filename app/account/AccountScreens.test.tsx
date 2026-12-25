@@ -18,6 +18,7 @@ import {
 import { tableViewAtom, walletAtom } from "@/state/blackjackAtoms";
 
 import { durationText, LINK_SECONDS } from "../../apiContract.ts";
+import type { LinkPurpose } from "../../apiContract.ts";
 
 const SEAT = 3;
 const EMAIL = "ada@example.com";
@@ -60,13 +61,13 @@ function opened({
   account = null,
   link = null,
   isSeated = false,
-  isLinkSent = false,
+  sentPurpose = null,
   debtCents = 0,
 }: {
   account?: typeof GUEST | typeof SAVED | null;
   link?: AccountLink | null;
   isSeated?: boolean;
-  isLinkSent?: boolean;
+  sentPurpose?: LinkPurpose | null;
   debtCents?: number;
 }): string {
   const store = createStore();
@@ -78,13 +79,17 @@ function opened({
     isBankruptToday: false,
     tableId: null,
   });
-  if (isLinkSent) {
-    store.set(sentLinkAtom, { purpose: "save", email: EMAIL });
+  if (sentPurpose !== null) {
+    store.set(sentLinkAtom, { purpose: sentPurpose, email: EMAIL });
   }
   if (isSeated) {
     store.set(tableViewAtom, viewFor(seatedTable([SEAT]), [SEAT]));
   }
   return markup(<AccountScreens />, store);
+}
+
+function textOf(screen: string): string {
+  return screen.replaceAll(/<[^>]*>/g, "");
 }
 
 /** Each field's type and autocomplete, in order. */
@@ -118,7 +123,7 @@ describe("a guest's account", () => {
   });
 
   it("says which inbox to check once a link is sent", () => {
-    const screen = opened({ account: GUEST, isLinkSent: true });
+    const screen = opened({ account: GUEST, sentPurpose: "save" });
 
     expect(screen).toContain(EMAIL);
     expect(screen).toContain("Send again");
@@ -126,10 +131,16 @@ describe("a guest's account", () => {
   });
 
   it("says how long a sent link works", () => {
-    const screen = opened({ account: GUEST, isLinkSent: true });
+    const screen = opened({ account: GUEST, sentPurpose: "save" });
 
     expect(screen).toContain("works for an hour");
     expect(screen).toContain(`works for ${durationText(LINK_SECONDS)}`);
+  });
+
+  it("doesn't speak of a reset once a link is sent", () => {
+    expect(opened({ account: GUEST, sentPurpose: "save" })).not.toContain(
+      "reset",
+    );
   });
 
   it("offers a way to sign in instead", () => {
@@ -163,6 +174,12 @@ describe("a signed-out player", () => {
     expect(opened({})).toContain("Forgot your password?");
   });
 
+  it("is told what a sent link is for", () => {
+    expect(textOf(opened({ sentPurpose: "reset" }))).toContain(
+      `You asked to reset your password. We emailed ${EMAIL}. The link works for an hour.`,
+    );
+  });
+
   it("has no guest to warn about", () => {
     expect(opened({})).not.toContain("guest");
   });
@@ -174,9 +191,9 @@ describe("a saved account", () => {
   });
 
   it("says who you play as", () => {
-    const text = opened({ account: NAMED }).replaceAll(/<[^>]*>/g, "");
-
-    expect(text).toContain(`You play as ${NAMED.name}.`);
+    expect(textOf(opened({ account: NAMED }))).toContain(
+      `You play as ${NAMED.name}.`,
+    );
   });
 
   it("can pick a name", () => {

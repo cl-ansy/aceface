@@ -130,6 +130,12 @@ describe("a failure's text", () => {
     );
   });
 
+  it("says which words a name can't have", () => {
+    expect(FAILURE_TEXT.nameNotAllowed).toContain(
+      "no swearing or words like guest or admin",
+    );
+  });
+
   it("says when more emails can be sent", () => {
     expect(FAILURE_TEXT.tooManyEmails).toContain("in 24 hours");
   });
