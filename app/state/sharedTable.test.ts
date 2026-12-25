@@ -442,6 +442,15 @@ describe("what you've sent", () => {
     expect(store.get(canBetAtom)).toBe(false);
   });
 
+  it("goes out alone until the table answers", () => {
+    const { store, connection } = sharedTable({ seats: [YOU, 5] });
+    store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+
+    store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+
+    expect(connection.send).toHaveBeenCalledOnce();
+  });
+
   it("isn't answered by another seat's bet", () => {
     const { store, play } = sharedTable({ seats: [YOU, 5, 6] });
     store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
@@ -795,6 +804,14 @@ describe("payDebtAtom", () => {
     expect(sentRepayments(table)).toHaveLength(0);
   });
 
+  it("sends nothing over what your wallet covers", () => {
+    const table = inDebt();
+
+    table.store.set(payDebtAtom, BALANCE_CENTS + BET_CENTS);
+
+    expect(sentRepayments(table)).toHaveLength(0);
+  });
+
   it("closes the dialog on a yes", async () => {
     const { store, answer } = inDebt();
     store.set(debtDialogAtom, true);
@@ -886,6 +903,16 @@ describe("a repayment with no answer", () => {
     const table = repaymentUnanswered();
 
     table.store.set(payDebtAtom, 2 * BET_CENTS);
+
+    const [first, second] = sentRepayments(table);
+    expect(second).toEqual(first);
+  });
+
+  it("is tried again when the wallet no longer covers it", () => {
+    const table = repaymentUnanswered();
+    table.report(0, { debtCents: DEBT_CENTS });
+
+    table.store.set(payDebtAtom, BET_CENTS);
 
     const [first, second] = sentRepayments(table);
     expect(second).toEqual(first);
@@ -987,6 +1014,14 @@ describe("declareBankruptcyAtom", () => {
     store.set(declareBankruptcyAtom);
 
     expect(store.get(canSendAtom)).toBe(false);
+  });
+
+  it("sends nothing while you can still bet", () => {
+    const { store, connection } = inDebt();
+
+    store.set(declareBankruptcyAtom);
+
+    expect(connection.declareBankruptcy).not.toHaveBeenCalled();
   });
 
   it("closes the question on a yes", async () => {
@@ -1280,6 +1315,39 @@ describe("watching a table with no seat", () => {
     play(bet(1));
 
     expect(store.get(canTakeMarkerAtom)).toBe(true);
+  });
+
+  it("asks for no marker while you can still bet", () => {
+    const { store, connection } = sharedTable({ seats: [1], you: null });
+
+    store.set(takeMarkerAtom);
+
+    expect(connection.takeMarker).not.toHaveBeenCalled();
+  });
+
+  it("asks the table for the seat you pick", () => {
+    const { store, connection } = sharedTable({ seats: [1], you: null });
+
+    store.set(sitAtom, 5);
+
+    expect(connection.sit).toHaveBeenCalledWith(5);
+  });
+
+  it("asks for no seat that someone else has", () => {
+    const { store, connection } = sharedTable({ seats: [1], you: null });
+
+    store.set(sitAtom, 1);
+
+    expect(connection.sit).not.toHaveBeenCalled();
+  });
+
+  it("asks for no second seat before the table answers", () => {
+    const { store, connection } = sharedTable({ seats: [1], you: null });
+    store.set(sitAtom, 5);
+
+    store.set(sitAtom, 6);
+
+    expect(connection.sit).toHaveBeenCalledOnce();
   });
 
   it("holds the other seats while the table seats you", () => {
@@ -2004,14 +2072,24 @@ describe("lostSeatAtom", () => {
   });
 
   it.each([
-    { act: "sit", run: (store: Store) => store.set(sitAtom, YOU) },
-    { act: "take a marker", run: (store: Store) => store.set(takeMarkerAtom) },
+    {
+      act: "sit",
+      balanceCents: BALANCE_CENTS,
+      run: (store: Store) => store.set(sitAtom, YOU),
+    },
+    {
+      act: "take a marker",
+      balanceCents: 0,
+      run: (store: Store) => store.set(takeMarkerAtom),
+    },
     {
       act: "pay back debt",
+      balanceCents: BALANCE_CENTS,
       run: (store: Store) => store.set(payDebtAtom, BET_CENTS),
     },
-  ])("is over once you $act", ({ run }) => {
-    const { store } = releasedForIdling();
+  ])("is over once you $act", ({ balanceCents, run }) => {
+    const { store, report } = releasedForIdling();
+    report(balanceCents, { debtCents: DEBT_CENTS });
 
     run(store);
 
@@ -2324,6 +2402,27 @@ describe("while the link is down", () => {
     status("reconnecting");
 
     expect(store.get(legalActionsAtom)).toEqual([]);
+  });
+
+  it("sends no action set directly", () => {
+    const { store, connection, status } = sharedTable({ seats: [YOU, 5] });
+    status("reconnecting");
+
+    store.set(sendIntentAtom, { type: "bet", amountCents: BET_CENTS });
+
+    expect(connection.send).not.toHaveBeenCalled();
+  });
+
+  it("asks for no seat", () => {
+    const { store, connection, status } = sharedTable({
+      seats: [1],
+      you: null,
+    });
+    status("reconnecting");
+
+    store.set(sitAtom, 5);
+
+    expect(connection.sit).not.toHaveBeenCalled();
   });
 
   it("keeps what's offered in place", () => {

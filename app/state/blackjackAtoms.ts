@@ -211,7 +211,7 @@ const pendingDecisionAtom = atom<{
 export const sendIntentAtom = atom(null, (get, set, action: PlayerAction) => {
   const view = get(tableViewAtom);
   const you = get(youAtom);
-  if (you === null) {
+  if (you === null || !get(canSendAtom)) {
     return;
   }
   const { seat } = you;
@@ -261,6 +261,9 @@ export const hasBetOutAtom = atom((get) => {
 
 /** Sits you down with your whole balance. */
 export const sitAtom = atom(null, (get, set, seat: SeatNumber) => {
+  if (!get(canSendAtom) || !get(openSeatsAtom).includes(seat)) {
+    return;
+  }
   set(rejectionAtom, null);
   set(lostSeatAtom, null);
   set(sentMessageAtom, { kind: "sit" });
@@ -325,7 +328,7 @@ export const debtCentsAtom = atom((get) => get(walletAtom)?.debtCents ?? null);
 
 export const takeMarkerAtom = atom(null, (get, set) => {
   const connection = get(connectionAtom);
-  if (connection === null || !get(canSendAtom)) {
+  if (connection === null || !get(canTakeMarkerAtom)) {
     return;
   }
   const asked = Symbol("marker");
@@ -448,14 +451,18 @@ export const payDebtAtom = atom(null, (get, set, amountCents: number) => {
     return;
   }
   const last = get(repaymentAtom);
-  const repayment =
-    last?.status === "unanswered" || last?.status === "sessionEnded"
-      ? last
-      : {
-          amountCents,
-          key: crypto.randomUUID(),
-          debtCents: wallet.debtCents,
-        };
+  const isRetry =
+    last?.status === "unanswered" || last?.status === "sessionEnded";
+  if (!isRetry && amountCents > get(repayableCentsAtom)) {
+    return;
+  }
+  const repayment = isRetry
+    ? last
+    : {
+        amountCents,
+        key: crypto.randomUUID(),
+        debtCents: wallet.debtCents,
+      };
   const { key } = repayment;
   set(lostSeatAtom, null);
   set(isWalletBusyAtom, true);
@@ -508,7 +515,11 @@ const endBankruptcyAtom = atom(null, (get, set, wentThrough: boolean) => {
 /** Declares bankruptcy. It works once a day, so trying again is safe. */
 export const declareBankruptcyAtom = atom(null, (get, set) => {
   const connection = get(connectionAtom);
-  if (connection === null || !get(canSendAtom)) {
+  if (
+    connection === null ||
+    !get(canSendAtom) ||
+    !get(canDeclareBankruptcyAtom)
+  ) {
     return;
   }
   set(lostSeatAtom, null);

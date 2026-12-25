@@ -169,26 +169,6 @@ describe("bindTableConnection", () => {
     expect(connection.send).not.toHaveBeenCalled();
   });
 
-  it("forwards sitAtom to the connection", () => {
-    const store = createStore();
-    const connection = stubConnection();
-    bindTableConnection(store, connection, quietTimeline());
-
-    store.set(sitAtom, OTHER_SEAT);
-
-    expect(connection.sit).toHaveBeenCalledWith(OTHER_SEAT);
-  });
-
-  it("forwards takeMarkerAtom to the connection", () => {
-    const store = createStore();
-    const connection = stubConnection();
-    bindTableConnection(store, connection, quietTimeline());
-
-    store.set(takeMarkerAtom);
-
-    expect(connection.takeMarker).toHaveBeenCalled();
-  });
-
   it("writes the connection's debt into the store", async () => {
     const store = await boundStore();
 
