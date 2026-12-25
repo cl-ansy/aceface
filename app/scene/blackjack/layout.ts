@@ -63,7 +63,7 @@ export type PieceTarget = {
 };
 
 /** A hand's badge or its amount tag, by the hand's id, an empty seat's Sit button, a taken seat's name, or the dealer's badge. */
-export type AnchorKey =
+type AnchorKey =
   | `hand:${number}`
   | `amount:${number}`
   | `sit:${number}`
@@ -85,8 +85,7 @@ const FANNED_CARDS = 5;
 /** Between two hands at one seat, each fanned out in full. */
 const HAND_GAP = 0.08;
 export const CARD_FAN_X = CARD_WIDTH * CARD_FAN_SHARE;
-export const HAND_SPACING =
-  CARD_WIDTH + (FANNED_CARDS - 1) * CARD_FAN_X + HAND_GAP;
+const HAND_SPACING = CARD_WIDTH + (FANNED_CARDS - 1) * CARD_FAN_X + HAND_GAP;
 export const DEALER_FAN_X = CARD_WIDTH * DEALER_FAN_SHARE;
 const FELT_CLEARANCE = 0.004;
 const CARD_GAP = 0.001;
@@ -546,10 +545,13 @@ export function cardRests(
  * upcard, which leans on it from the left, so its rest is a card's leaning
  * from the right, mirrored.
  */
-function tuckedRests(upcard: ClientCard): ReadonlyArray<CardRest> {
+function tuckedRests(
+  upcard: ClientCard,
+  fanX: number,
+): ReadonlyArray<CardRest> {
   const [hole = FLAT_REST, leaning = FLAT_REST] = cardRests(
     [HIDDEN_CARD, upcard],
-    DEALER_FAN_X,
+    fanX,
   );
   return [{ rise: leaning.rise, tilt: -leaning.tilt }, hole];
 }
@@ -560,16 +562,10 @@ function restingPose(
   rest: CardRest,
   card: ClientCard,
 ): Pose {
-  const cos = Math.cos(frame.rotationY);
-  const sin = Math.sin(frame.rotationY);
   return {
-    // The frame's +x, turned by its yaw about +y.
-    x: frame.x + localX * cos,
+    ...inFrame(frame, localX, 0),
     y: CARD_REST_Y + rest.rise,
-    z: frame.z - localX * sin,
-    yaw: frame.rotationY,
     roll: (card === HIDDEN_CARD ? FACE_DOWN_ROLL : FACE_UP_ROLL) + rest.tilt,
-    pitch: LEVEL_PITCH,
   };
 }
 
@@ -670,7 +666,7 @@ export function cardLayout(
   const [upcard] = dealer;
   const dealerRests =
     upcard !== undefined && dealer[HOLE_CARD_INDEX] === HIDDEN_CARD
-      ? tuckedRests(upcard)
+      ? tuckedRests(upcard, DEALER_FAN_X)
       : cardRests(dealer, DEALER_FAN_X);
   dealer.forEach((card, index) => {
     const pose = restingPose(

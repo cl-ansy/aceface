@@ -238,7 +238,7 @@ export type Move =
       readonly from: Pose;
     });
 
-export type Choreography = {
+type Choreography = {
   readonly moves: ReadonlyArray<Move>;
 };
 

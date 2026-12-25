@@ -83,7 +83,7 @@ export type DisplayedListener = (
 ) => void;
 
 /** Why the table skips its motion: a hidden tab, or a player who prefers less motion. */
-export type InstantReason = "hidden" | "reducedMotion";
+type InstantReason = "hidden" | "reducedMotion";
 
 export type Timeline = {
   /** Takes every snapshot and update the table connection sends, in order. */
