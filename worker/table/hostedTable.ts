@@ -694,6 +694,9 @@ export function openHostedTable<
       if (reason !== null) {
         throw new Error(`The table refused its own timer: ${reason}`);
       }
+      if (record.state.nextDeadline?.id === deadline.id) {
+        throw new Error("The table's timer ran out and is still set");
+      }
     } catch (error) {
       logError("timerFailed", error);
       timerRetryAt = Date.now() + RETRY_MS;
