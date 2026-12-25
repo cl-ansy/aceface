@@ -19,13 +19,11 @@ import { TABLE } from "@/lib/table";
 import { chipLayout } from "@/scene/blackjack/layout";
 import { trayPose } from "@/scene/blackjack/rack";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
+import type { InstanceFrame } from "@/scene/blackjack/timeline/instancePool";
 import { layoutSteps, messageTable } from "@/scene/blackjack/timeline/testing";
 import { CHIP_MS } from "@/scene/blackjack/timeline/timing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
-import type {
-  InstanceFrame,
-  Timeline,
-} from "@/scene/blackjack/timeline/timeline";
+import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 
 const SEAT = 3;
 const OTHER_SEAT = 4;

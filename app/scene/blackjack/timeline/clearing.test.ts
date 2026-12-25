@@ -7,13 +7,13 @@ import type { TableMessage } from "@/connection/TableConnection";
 import { handAnchors, sitAnchorKey } from "@/scene/blackjack/anchors";
 import { cardLayout, DISCARD_POSE } from "@/scene/blackjack/layout";
 import type { CardKey } from "@/scene/blackjack/layout";
+import type { InstanceFrame } from "@/scene/blackjack/timeline/instancePool";
 import {
   clearanceOver,
   clearanceOverFelt,
   messageTable,
 } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
-import type { InstanceFrame } from "@/scene/blackjack/timeline/timeline";
 import {
   CHIP_MS,
   COLLECT_LIFT_MS,
