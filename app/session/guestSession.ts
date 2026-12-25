@@ -89,7 +89,15 @@ export function createGuestSession(
         { signal },
         async () => {
           const account = await findAccount();
-          return account === "signedOut" ? createGuest(token) : account;
+          if (account !== "signedOut") {
+            return account;
+          }
+          // A link opened while Turnstile waited sets it.
+          if (hasEmailAccount()) {
+            onAccount(null);
+            return "signedOut";
+          }
+          return createGuest(token);
         },
       );
     } catch (error) {

@@ -284,6 +284,30 @@ describe("a player signed out of an account with an email", () => {
   });
 });
 
+describe("a visitor who opens a link to an account while Turnstile waits", () => {
+  beforeEach(() => {
+    requestToken.mockImplementation(async () => {
+      rememberEmailAccount();
+      return "the-token";
+    });
+  });
+
+  it("doesn't become a new guest", async () => {
+    const result = await createGuestSession(requestToken, onAccount).signIn();
+
+    expect({ result, guestCount }).toEqual({
+      result: "signedOut",
+      guestCount: 0,
+    });
+  });
+
+  it("is told to be nobody", async () => {
+    await createGuestSession(requestToken, onAccount).signIn();
+
+    expect(onAccount).toHaveBeenCalledExactlyOnceWith(null);
+  });
+});
+
 describe("a player the server can't answer for", () => {
   it.each([403, 429, 500, 503])(
     "doesn't become a new guest on a %i",
