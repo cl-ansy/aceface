@@ -82,6 +82,7 @@ export function restartAsNewAccount(): Promise<never> {
 /** Lets a signed-out player go on as a new guest. */
 export const playAsGuestAtom = atom(null, (_get, set) => {
   forgetEmailAccount();
+  set(sentLinkAtom, null);
   set(reconnectAtom);
 });
 

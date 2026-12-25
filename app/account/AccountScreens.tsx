@@ -442,14 +442,14 @@ export default function AccountScreens() {
   const account = useAtomValue(accountAtom);
   const [link, setLink] = useAtom(accountLinkAtom);
   const [sentLink, setSentLink] = useAtom(sentLinkAtom);
+  const email = account?.email ?? null;
   // Kept when a guest turns up in another tab, or their warning would go unseen.
   const guestScreen = account === null ? "signIn" : "save";
   const [screen, setScreen] = useState<"save" | "signIn" | "reset">(
-    guestScreen,
+    email === null && sentLink?.purpose === "reset" ? "reset" : guestScreen,
   );
   const [savedTitle, setSavedTitle] = useState("Your account");
   const { hostRef, withToken } = useTurnstile();
-  const email = account?.email ?? null;
 
   function content() {
     if (link !== null) {
@@ -481,7 +481,16 @@ export default function AccountScreens() {
           email={email ?? ""}
           withToken={withToken}
         >
-          <LinkButton onClick={() => setScreen("signIn")}>Back</LinkButton>
+          <LinkButton
+            onClick={() => {
+              if (sentLink?.purpose === "reset") {
+                setSentLink(null);
+              }
+              setScreen("signIn");
+            }}
+          >
+            Back
+          </LinkButton>
         </AskForLink>
       );
     }

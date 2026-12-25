@@ -314,6 +314,53 @@ describe("a link that was sent", () => {
       screen.getByRole("dialog", { name: "Save your account" }),
     ).toBeDefined();
   });
+
+  it.each([
+    ["a signed-out player", null],
+    ["a guest", GUEST],
+  ])("opens on the inbox to check for %s's reset", async (_who, account) => {
+    linkSent("reset");
+
+    await openDialog(account);
+
+    expect(
+      screen.getByRole("dialog", { name: "Check your email" }),
+    ).toBeDefined();
+  });
+
+  it("opens on a saved player's account, though they asked for a reset", async () => {
+    linkSent("reset");
+
+    await openDialog(SAVED);
+
+    expect(screen.getByRole("dialog", { name: "Your account" })).toBeDefined();
+  });
+
+  it("forgets a reset on the way back", async () => {
+    linkSent("reset");
+    const user = await openDialog(null);
+
+    await press(user, "Back");
+    await press(user, "Forgot your password?");
+
+    expect(
+      screen.getByRole("dialog", { name: "Reset your password" }),
+    ).toBeDefined();
+  });
+
+  it("keeps a guest's save link on the way back from a reset", async () => {
+    linkSent("save");
+    const user = await openDialog(GUEST);
+    await press(user, "Already have an account? Sign in");
+    await press(user, "Forgot your password?");
+
+    await press(user, "Back");
+    await press(user, "Save this guest account instead");
+
+    expect(
+      screen.getByRole("dialog", { name: "Check your email" }),
+    ).toBeDefined();
+  });
 });
 
 describe("Turnstile's check", () => {

@@ -427,6 +427,12 @@ describe("asking for a link", () => {
 
     expect(hasEmailAccount()).toBe(false);
   });
+
+  it("leaves no inbox to check once you play as a guest", () => {
+    store.set(playAsGuestAtom);
+
+    expect(store.get(sentLinkAtom)).toBeNull();
+  });
 });
 
 /** Opens the page with this after its address. */
