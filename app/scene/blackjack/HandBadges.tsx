@@ -5,7 +5,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import type { Camera } from "three";
 
 import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
-import type { HandResult, SeatNumber } from "@aceface/engine/blackjack";
+import type { SeatNumber } from "@aceface/engine/blackjack";
 
 import { Button } from "@/components/ui/Button";
 import { formatAmount, formatNet } from "@/lib/currency";
@@ -18,7 +18,12 @@ import {
 import type { NameHold } from "@/scene/blackjack/badgePlacement";
 import { dealerLabel, totalLabel } from "@/scene/blackjack/cardText";
 import { handRows } from "@/scene/blackjack/handRows";
-import { amountTone, badgeTone } from "@/scene/blackjack/handTones";
+import {
+  amountTone,
+  badgeTone,
+  RESULT_LABELS,
+  WHOLE_RESULTS,
+} from "@/scene/blackjack/handTones";
 import type { HandRow } from "@/scene/blackjack/handRows";
 import {
   amountAnchorKey,
@@ -46,23 +51,6 @@ type CanvasSize = { readonly width: number; readonly height: number };
 /** Pins a badge to its anchor: the ref for the badge's element. A name comes with what holds it on screen. */
 type Pin = (anchor: Anchor, hold?: NameHold) => RefCallback<HTMLDivElement>;
 type Pinned = { readonly anchor: Anchor; readonly hold: NameHold | undefined };
-
-const RESULT_LABELS: Readonly<Record<HandResult, string>> = {
-  blackjack: "Blackjack",
-  win: "Win",
-  push: "Push",
-  lose: "Lose",
-  bust: "Bust",
-  surrender: "Surrendered",
-  evenMoney: "Even money",
-};
-
-/** The results that leave the total out. */
-const WHOLE_RESULTS: ReadonlySet<HandResult> = new Set([
-  "blackjack",
-  "bust",
-  "evenMoney",
-]);
 
 /** What the hand came to once settled, else its bet. */
 function amountText(row: HandRow): string | null {
