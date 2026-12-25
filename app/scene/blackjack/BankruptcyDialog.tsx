@@ -5,41 +5,27 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogError,
   DialogKeys,
   DialogTitle,
 } from "@/components/ui/Dialog";
 import { formatCredits } from "@/lib/currency";
 import { focusBar } from "@/scene/blackjack/barFocus";
-import { SESSION_ENDED_TEXT } from "@/session/request";
+import { walletOutcomeText } from "@/scene/blackjack/walletText";
 import {
   bankruptcyQuestionAtom,
   bankruptcyStatusAtom,
   canSendAtom,
   declareBankruptcyAtom,
 } from "@/state/blackjackAtoms";
-import type { WalletRequestStatus } from "@/state/blackjackAtoms";
 
 import { STARTING_GRANT_CENTS } from "../../../apiContract.ts";
 
 /** What bankruptcy does, before it's done. */
 export const BANKRUPTCY_TEXT = `Clears your debt and starts you again with ${formatCredits(STARTING_GRANT_CENTS)}. Once a day.`;
 
-/** What came of the last try, or null while there's nothing to say. */
-export function bankruptcyOutcomeText(
-  status: WalletRequestStatus | null,
-): string | null {
-  switch (status) {
-    case "unanswered":
-      return "No answer yet. Try again.";
-    case "sessionEnded":
-      return SESSION_ENDED_TEXT;
-    case "refused":
-      return "That didn’t go through. Check your balance and try again.";
-    case "sent":
-    case null:
-      return null;
-  }
-}
+const REFUSED_TEXT =
+  "That didn’t go through. Check your balance and try again.";
 
 /** Asks before you declare bankruptcy. */
 export function BankruptcyDialog() {
@@ -48,7 +34,7 @@ export function BankruptcyDialog() {
   const canSend = useAtomValue(canSendAtom);
   const declare = useSetAtom(declareBankruptcyAtom);
   const close = () => setAsked(false);
-  const outcome = bankruptcyOutcomeText(status);
+  const outcome = walletOutcomeText(status, REFUSED_TEXT);
 
   return (
     <Dialog open={isAsked} onOpenChange={close}>
@@ -61,11 +47,7 @@ export function BankruptcyDialog() {
       >
         <DialogTitle>Declare bankruptcy?</DialogTitle>
         <DialogDescription>{BANKRUPTCY_TEXT}</DialogDescription>
-        {outcome !== null && (
-          <p role="alert" className="text-error mt-2">
-            {outcome}
-          </p>
-        )}
+        {outcome !== null && <DialogError>{outcome}</DialogError>}
         <DialogKeys>
           <Button variant="side" onClick={close}>
             Not now

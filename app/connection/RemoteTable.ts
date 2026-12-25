@@ -163,11 +163,15 @@ export function createRemoteTable({
       setStatus("signedOut");
       return;
     }
+    if (result === "unsupported") {
+      setStatus("unsupportedBrowser");
+      return;
+    }
     if (result === "refused") {
       refusals += 1;
     }
-    if (result === "unsupported" || refusals >= MAX_SIGN_IN_REFUSALS) {
-      setStatus("signInFailed");
+    if (refusals >= MAX_SIGN_IN_REFUSALS) {
+      setStatus("checkFailed");
     } else {
       retryLater();
     }

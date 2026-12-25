@@ -30,21 +30,24 @@ export type NamesListener = (names: SeatNames) => void;
 /**
  * The statuses that stay as they are until `reconnect`: the table has all the
  * viewers it takes, no table has the page's code, the player opened it in
- * another tab, they couldn't be signed in as a guest, or they signed out of an
- * account they can sign in to again.
+ * another tab, Turnstile didn't pass them, their browser has no Web Locks or
+ * doesn't keep cookies, or they signed out of an account they can sign in to
+ * again.
  */
 export type StoppedStatus =
   | "tableFull"
   | "tableMissing"
   | "openedElsewhere"
-  | "signInFailed"
+  | "checkFailed"
+  | "unsupportedBrowser"
   | "signedOut";
 
 const STOPPED_STATUSES = {
   tableFull: true,
   tableMissing: true,
   openedElsewhere: true,
-  signInFailed: true,
+  checkFailed: true,
+  unsupportedBrowser: true,
   signedOut: true,
 } satisfies Record<StoppedStatus, true>;
 
@@ -57,11 +60,6 @@ export function isStopped(status: ConnectionStatus): status is StoppedStatus {
 }
 
 export type StatusListener = (status: ConnectionStatus) => void;
-
-/** The server no longer knows who the player is, so no retry gets an answer. An earlier try may have gone through. */
-export class SessionEndedError extends Error {
-  override readonly name = "SessionEndedError";
-}
 
 export interface TableConnection {
   /** Whether the table acts when a view's deadline runs out. Without it there's no time to count down. */

@@ -7,9 +7,11 @@ import { viewFor } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
 import { MAIN_TABLE } from "@/connection/tablePath";
+import { SESSION_ENDED_TEXT } from "@/lib/failureText";
 import {
   copyOutcomeText,
   JOIN_FAILURE_TEXT,
+  NEW_TABLE_FAILURE_TEXT,
   tableItems,
 } from "@/scene/blackjack/tableText";
 import TableScreens from "@/scene/blackjack/TableScreens";
@@ -136,6 +138,12 @@ describe("New table", () => {
     expect(screen("new")).toContain("That name isn’t allowed.");
   });
 
+  it("says which punctuation a name can have", () => {
+    expect(NEW_TABLE_FAILURE_TEXT.nameNotAllowed).toContain(
+      "'\u00a0&\u00a0!\u00a0?\u00a0-",
+    );
+  });
+
   it("marks the field of a refused name", () => {
     store.set(newTableAtom, {
       kind: "failed",
@@ -234,14 +242,24 @@ describe("New table", () => {
     expect(screen("new")).toContain("Finish your hand first.");
   });
 
-  it("says when you've made too many today", () => {
+  it("says when you can make more tables", () => {
     store.set(newTableAtom, {
       kind: "failed",
       reason: "tooManyTables",
       name: "",
     });
 
-    expect(screen("new")).toContain("Try again tomorrow.");
+    expect(screen("new")).toContain("Try again in 24 hours.");
+  });
+
+  it("says when the session has ended", () => {
+    store.set(newTableAtom, {
+      kind: "failed",
+      reason: "sessionEnded",
+      name: "",
+    });
+
+    expect(screen("new")).toContain("Your session has ended.");
   });
 
   it("offers no other try past the limit", () => {
@@ -452,6 +470,12 @@ describe("the lobby", () => {
     expect(screen("lobby")).toContain("No answer.");
   });
 
+  it("says when the session has ended", () => {
+    store.set(lobbyAtom, { tables: null, status: "sessionEnded" });
+
+    expect(screen("lobby")).toContain("Your session has ended.");
+  });
+
   it("keeps its rows beside a failed refresh", () => {
     store.set(lobbyAtom, { tables: [NIGHT_OWLS], status: "failed" });
 
@@ -497,6 +521,10 @@ describe("Join with a code", () => {
     store.set(tableSwitchAtom, { table: CODE, status: "leaving" });
 
     expect(screen("join")).toContain("Leaving…");
+  });
+
+  it("says when the session has ended", () => {
+    expect(JOIN_FAILURE_TEXT.sessionEnded).toBe(SESSION_ENDED_TEXT);
   });
 
   it("tells a wrong code from a failed request", () => {

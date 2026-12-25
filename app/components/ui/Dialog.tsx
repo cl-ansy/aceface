@@ -18,9 +18,10 @@ const DialogContent = forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        `border-line bg-surface bar:max-w-218 bar:px-safe-6 bar:pt-2
-        bar:pb-[max(1.5rem,env(safe-area-inset-bottom))] px-safe-4 fixed
-        inset-x-0 bottom-0 z-50 mx-auto flex max-h-[85dvh] flex-col
+        `border-line bg-surface
+        bar:max-w-[calc(var(--spacing-keys)+--spacing(12))] bar:px-safe-6
+        bar:pt-2 bar:pb-[max(1.5rem,env(safe-area-inset-bottom))] px-safe-4
+        fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[85dvh] flex-col
         overflow-y-auto border-t-4 pt-1
         pb-[max(1rem,env(safe-area-inset-bottom))] outline-none`,
         className,
@@ -88,6 +89,13 @@ function DialogKeys({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+/** Why what a sheet asked for didn't happen. */
+function DialogError({ className, ...props }: React.ComponentProps<"p">) {
+  return (
+    <p role="alert" className={cn("text-error mt-2", className)} {...props} />
+  );
+}
+
 export {
   Dialog,
   DialogTrigger,
@@ -95,4 +103,5 @@ export {
   DialogTitle,
   DialogDescription,
   DialogKeys,
+  DialogError,
 };

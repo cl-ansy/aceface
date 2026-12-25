@@ -10,6 +10,7 @@ import { blockLocalStorage, stubLocalStorage } from "@/lib/testing/fakeStorage";
 import { announceAccountChange, hasEmailAccount } from "@/session/account";
 import type { Account } from "@/session/account";
 import type { AccountLink } from "@/session/accountLink";
+import { createGuestSession } from "@/session/guestSession";
 import {
   accountAtom,
   accountDialogAtom,
@@ -19,6 +20,7 @@ import {
   followAccountAtom,
   bindAccountLinks,
   accountLinkAtom,
+  pickNameAtom,
   playAsGuestAtom,
   sentLinkAtom,
   setPasswordAtom,
@@ -266,6 +268,23 @@ describe("replacing the browser's account", () => {
     });
   });
 
+  describe("from a signed-out page with a link open, after another tab became a guest", () => {
+    beforeEach(async () => {
+      store.set(stoppedStatusAtom, "signedOut");
+      store.set(accountLinkAtom, linkFor("someone-else"));
+      cookieIsFor(GUEST);
+      await store.set(checkAccountAtom);
+    });
+
+    it("keeps the link", () => {
+      expect(reload).not.toHaveBeenCalled();
+    });
+
+    it("stops before setting the password", async () => {
+      expect(await setPassword()).toBe("guestFound");
+    });
+  });
+
   it("stops a link that would lose another tab's guest", async () => {
     cookieIsFor(GUEST);
 
@@ -289,6 +308,25 @@ describe("replacing the browser's account", () => {
     expect(answer).toBe("done");
   });
 
+  it.each([
+    ["save", "badSaveLink"],
+    ["reset", "badLink"],
+  ] as const)("says a used %s link is a %s", async (purpose, failure) => {
+    vi.stubGlobal("fetch", async (path: string) =>
+      path === "/api/me"
+        ? Response.json({ user: GUEST })
+        : Response.json({ code: "INVALID_TOKEN" }, { status: 400 }),
+    );
+
+    const answer = await store.set(
+      setPasswordAtom,
+      { ...linkFor(GUEST.id), purpose },
+      PASSWORD,
+    );
+
+    expect(answer).toBe(failure);
+  });
+
   it("resets a password for the account the page shows", async () => {
     store.set(accountAtom, PLAYER);
     cookieIsFor(PLAYER);
@@ -299,6 +337,7 @@ describe("replacing the browser's account", () => {
   it.each([
     ["sign in", signIn],
     ["set a password", setPassword],
+    ["pick a name", () => store.set(pickNameAtom, "countess")],
     ["sign out", () => store.set(signOutAtom)],
   ])("doesn't %s when the server can't be reached", async (_name, replace) => {
     cookieIsFor("unreachable");
@@ -353,6 +392,14 @@ describe("replacing the browser's account", () => {
     expect(await setPassword()).toBe("done");
   });
 
+  it("picks a name from the player's own seat", async () => {
+    store.set(accountAtom, PLAYER);
+    store.set(tableViewAtom, BETWEEN_ROUNDS);
+    cookieIsFor(PLAYER);
+
+    expect(await store.set(pickNameAtom, "countess")).toBe("done");
+  });
+
   it("never signs out another tab's guest", async () => {
     store.set(accountAtom, PLAYER);
     cookieIsFor(GUEST);
@@ -380,6 +427,12 @@ describe("asking for a link", () => {
 
     expect(hasEmailAccount()).toBe(false);
   });
+
+  it("leaves no inbox to check once you play as a guest", () => {
+    store.set(playAsGuestAtom);
+
+    expect(store.get(sentLinkAtom)).toBeNull();
+  });
 });
 
 /** Opens the page with this after its address. */
@@ -393,6 +446,9 @@ function openPage(hash: string) {
 }
 
 describe("a link from an email", () => {
+  /** Lets a message on the channel arrive. */
+  const CHANNEL_WAIT_MS = 50;
+
   it("opens the account's dialog", () => {
     openPage("#save=abc&email=ada%40example.com&player=p1");
 
@@ -413,6 +469,53 @@ describe("a link from an email", () => {
     win.dispatchEvent(new Event("hashchange"));
 
     expect(store.get(accountLinkAtom)?.purpose).toBe("reset");
+  });
+
+  it("ends a wait for Turnstile without making a guest", async () => {
+    const fetchStub = vi.fn<typeof fetch>(
+      async () => new Response(null, { status: 401 }),
+    );
+    vi.stubGlobal("fetch", fetchStub);
+    const requestToken = vi.fn(
+      (signal: AbortSignal) =>
+        new Promise<string>((_resolve, reject) => {
+          signal.addEventListener("abort", () => {
+            reject(new Error("Turnstile isn't needed any more"));
+          });
+        }),
+    );
+    const win = openPage("");
+    const result = createGuestSession(requestToken, vi.fn()).signIn();
+    await vi.waitFor(() => {
+      expect(requestToken).toHaveBeenCalledOnce();
+    });
+    win.location.hash = "#save=abc";
+
+    win.dispatchEvent(new Event("hashchange"));
+
+    expect({
+      result: await result,
+      tokenRequests: requestToken.mock.calls.length,
+      paths: fetchStub.mock.calls.map(([path]) => path),
+    }).toEqual({
+      result: "signedOut",
+      tokenRequests: 1,
+      paths: ["/api/me", "/api/me"],
+    });
+  });
+
+  it("isn't lost to a reload on a page whose session has ended", async () => {
+    store.set(accountAtom, GUEST);
+    serverSays(null);
+    const unbind = bindAccountChanges(store);
+
+    openPage("#save=abc");
+    await new Promise((resolve) => {
+      setTimeout(resolve, CHANNEL_WAIT_MS);
+    });
+
+    expect(reload).not.toHaveBeenCalled();
+    unbind();
   });
 
   it("leaves the dialog closed when there's none", () => {

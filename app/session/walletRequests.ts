@@ -1,4 +1,3 @@
-import { SessionEndedError } from "@/connection/TableConnection";
 import { refusalIn, request } from "@/session/request";
 
 import { API_PATHS, IDEMPOTENCY_KEY_HEADER } from "../../apiContract.ts";
@@ -6,13 +5,18 @@ import type { RepaymentRequest, RouteError } from "../../apiContract.ts";
 
 const UNAUTHORIZED = 401;
 /**
- * The answers that say the wallet hasn't changed: the request was no good, or
- * the ledger has no entry for it. Any other failure can follow a try that did
- * go through.
+ * The answers that say this request changed nothing: it was no good, or the
+ * wallet refused it, as it does a key already used for another amount. Any
+ * other failure can follow a try that did go through.
  */
 const REFUSALS: ReadonlySet<number> = new Set([400, 409]);
 /** How long to wait before each retry of a request without an answer. */
 export const RETRY_WAITS_MS: ReadonlyArray<number> = [1000, 3000];
+
+/** The server no longer knows who the player is, so no retry gets an answer. An earlier try may have gone through. */
+export class SessionEndedError extends Error {
+  override readonly name = "SessionEndedError";
+}
 
 /*
  * Each says whether the wallet has the change, and rejects when that isn't

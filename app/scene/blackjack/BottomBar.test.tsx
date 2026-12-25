@@ -45,6 +45,7 @@ const BROKE_WALLET = {
 const BET_CENTS = 1000;
 const SIXTEEN_V_SEVEN: Hand = ["ST", "D7", "H6", "C8"];
 const NINETEEN_V_ACE: Hand = ["HT", "DA", "S9", "C8"];
+const BLACKJACK_V_ACE: Hand = ["HA", "DA", "SK", "C8"];
 
 /** What the bar's live regions say. */
 function statusText(markup: string): string {
@@ -319,6 +320,31 @@ describe("BottomBar's title on the table", () => {
       true,
     );
   });
+
+  it("says why when the connection stops on your turn", () => {
+    const store = yourTurnStore({
+      isRoundOpen: true,
+      status: "openedElsewhere",
+    });
+    store.set(stoppedStatusAtom, "openedElsewhere");
+
+    expect(isTitleOnTable(bar(store), "You’re playing in another tab")).toBe(
+      true,
+    );
+  });
+
+  it("leaves it to a phone's bar when the connection stops", () => {
+    const store = yourTurnStore({
+      isRoundOpen: true,
+      status: "openedElsewhere",
+    });
+    store.set(stoppedStatusAtom, "openedElsewhere");
+    store.set(phoneViewportAtom, true);
+
+    expect(isTitleOnTable(bar(store), "You’re playing in another tab")).toBe(
+      false,
+    );
+  });
 });
 
 describe("BottomBar's side actions", () => {
@@ -339,7 +365,7 @@ describe("BottomBar's side actions", () => {
 
   it("hold the first place empty for Leave", () => {
     expect(barWith(THOUSAND_CREDITS_CENTS)).toMatch(
-      /<div aria-hidden="true" class="[^"]*min-w-26[^"]*"><\/div><button[^>]*aria-keyshortcuts="L"/,
+      /<div aria-hidden="true" class="[^"]*min-w-side-key-short[^"]*"><\/div><button[^>]*aria-keyshortcuts="L"/,
     );
   });
 });
@@ -569,12 +595,42 @@ describe("BottomBar on your turn", () => {
   });
 });
 
+/** A store once your bet is in and these cards are dealt. */
+function dealtStore(shoeTop: Hand): Store {
+  const { state } = applied(seatedTable([SEAT], { shoeTop }), {
+    type: "bet",
+    seat: SEAT,
+    amountCents: BET_CENTS,
+  });
+  return storeAt(viewFor(state, [SEAT]));
+}
+
+describe("BottomBar's title for the dealer's ace", () => {
+  it.each<[string, Hand, string]>([
+    ["insurance", NINETEEN_V_ACE, "Insurance?"],
+    ["even money", BLACKJACK_V_ACE, "Even money?"],
+  ])("asks about %s", (_, shoeTop, question) => {
+    expect(bar(dealtStore(shoeTop))).toContain(`>${question}</div>`);
+  });
+});
+
 /** Every button in the markup that isn't disabled. */
 function liveButtons(markup: string): ReadonlyArray<string> {
   return (markup.match(/<button[^>]*>/g) ?? []).filter(
     (button) => !button.includes('disabled=""'),
   );
 }
+
+describe("BottomBar's line along the top", () => {
+  it.each<[string, ConnectionStatus, boolean]>([
+    ["is yours on your turn", "online", true],
+    ["isn't while the link is down", "reconnecting", false],
+  ])("%s", (_, status, isYours) => {
+    const markup = barOnYourTurn({ isRoundOpen: true, status });
+
+    expect(/class="[^"]*origin-left bg-accent"/.test(markup)).toBe(isYours);
+  });
+});
 
 describe("BottomBar while the link is down", () => {
   it("turns off every action on your turn", () => {
@@ -587,11 +643,7 @@ describe("BottomBar while the link is down", () => {
   });
 
   it("keeps an insurance offer up, with its price", () => {
-    const { state } = applied(
-      seatedTable([SEAT], { shoeTop: NINETEEN_V_ACE }),
-      { type: "bet", seat: SEAT, amountCents: BET_CENTS },
-    );
-    const store = storeAt(viewFor(state, [SEAT]));
+    const store = dealtStore(NINETEEN_V_ACE);
     store.set(connectionStatusAtom, "reconnecting");
 
     expect(bar(store)).toContain("Take 5<");
@@ -621,7 +673,8 @@ describe("BottomBar once the connection has stopped", () => {
     ["tableFull", "The table is full"],
     ["tableMissing", "There’s no table here"],
     ["openedElsewhere", "You’re playing in another tab"],
-    ["signInFailed", "We couldn’t let you in"],
+    ["checkFailed", "We couldn’t let you in"],
+    ["unsupportedBrowser", "We couldn’t let you in"],
     ["signedOut", "You’re signed out"],
   ])("explains %s", (stopped, title) => {
     expect(stoppedBar(stopped)).toContain(title);
@@ -631,11 +684,20 @@ describe("BottomBar once the connection has stopped", () => {
     ["tableFull", "Try again"],
     ["tableMissing", "Main table"],
     ["openedElsewhere", "Play here"],
-    ["signInFailed", "Try again"],
+    ["checkFailed", "Try again"],
+    ["unsupportedBrowser", "Try again"],
   ])("offers one button for %s", (stopped, label) => {
     expect(stoppedBar(stopped).match(/<button.*?<\/button>/gs)).toEqual([
       expect.stringContaining(label),
     ]);
+  });
+
+  it("blames an ad blocker when Turnstile doesn't pass them", () => {
+    expect(stoppedBar("checkFailed")).toContain("ad blocker");
+  });
+
+  it("asks for cookies in a browser it can't sign in", () => {
+    expect(stoppedBar("unsupportedBrowser")).toContain("Allow cookies");
   });
 
   it("offers a signed-out player their account or a new guest", () => {
@@ -655,6 +717,10 @@ describe("BottomBar once the connection has stopped", () => {
 
   it("turns its button off while it tries again", () => {
     expect(liveButtons(stoppedBar("tableFull", "connecting"))).toEqual([]);
+  });
+
+  it("turns a new guest off too while it tries again", () => {
+    expect(liveButtons(stoppedBar("signedOut", "connecting"))).toEqual([]);
   });
 });
 

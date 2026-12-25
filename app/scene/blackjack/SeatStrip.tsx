@@ -12,7 +12,7 @@ import {
 } from "@/state/blackjackAtoms";
 
 /** Two of these and their gap fill the bar's side from `wide`. */
-const SIDE_KEY = "bar:min-w-33.5 wide:h-15";
+const SIDE_KEY = "bar:min-w-side-key wide:h-15";
 
 /** Keeps a long label clear of the key's letter. */
 const LETTERED = "pointer-fine:bar:pr-7 pointer-fine:bar:pl-2";
@@ -66,10 +66,10 @@ export function SeatStrip({
         <div
           className={cn(
             `caps text-side-phone wide:text-state bg-surface wide:min-w-0
-            wide:flex-1 wide:p-0 wide:pb-1.5 max-wide:pointer-events-auto
-            max-wide:bar:min-w-33.5 max-wide:mt-px max-wide:flex max-wide:h-9
-            max-wide:min-w-26 max-wide:items-center max-wide:justify-center
-            max-wide:px-3 max-wide:whitespace-nowrap`,
+            wide:flex-1 wide:p-0 wide:pb-lip max-wide:pointer-events-auto
+            max-wide:bar:min-w-side-key max-wide:mt-px max-wide:flex
+            max-wide:h-9 max-wide:min-w-side-key-short max-wide:items-center
+            max-wide:justify-center max-wide:px-3 max-wide:whitespace-nowrap`,
             // Where Sit out was, which leaves the other keys in their places.
             isBuildingBet && "max-wide:order-3 max-wide:ml-auto",
             !isTitleOnTable && "max-wide:sr-only",
@@ -85,7 +85,7 @@ export function SeatStrip({
           role="status"
           className="text-error bg-surface max-wide:pointer-events-auto
             max-wide:absolute max-wide:bottom-full max-wide:z-20 max-wide:px-3
-            max-wide:py-1.75 wide:flex-1 wide:pb-1.5 empty:sr-only"
+            max-wide:py-1.75 wide:flex-1 wide:pb-lip empty:sr-only"
         >
           {rejection && (
             <span key={rejection.id}>{rejectionText(rejection)}</span>
@@ -118,7 +118,11 @@ export function SeatStrip({
             key={action.label}
             variant="side"
             size="side"
-            className={cn(SIDE_KEY, "min-w-26", action.letter && LETTERED)}
+            className={cn(
+              SIDE_KEY,
+              "min-w-side-key-short",
+              action.letter && LETTERED,
+            )}
             shortcut={action.letter}
             isBest={action.isBest}
             disabled={action.disabled}
@@ -132,7 +136,7 @@ export function SeatStrip({
             aria-hidden
             className={cn(
               SIDE_KEY,
-              "min-w-26",
+              "min-w-side-key-short",
               isTitleOnTable && !isBuildingBet && "max-wide:hidden",
             )}
           />

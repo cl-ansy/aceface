@@ -5,7 +5,6 @@ import { useForm } from "react-hook-form";
 
 import { CENTS_PER_CREDIT } from "@aceface/engine/blackjack";
 
-import { Button } from "@/components/ui/Button";
 import {
   Form,
   FormControl,
@@ -14,33 +13,22 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
+  OneFieldForm,
+  OneFieldFormKey,
 } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
 import { formatAmount } from "@/lib/currency";
 import { repaymentCents, repaymentSchema } from "@/scene/blackjack/repayment";
 import type { RepaymentFields } from "@/scene/blackjack/repayment";
-import { SESSION_ENDED_TEXT } from "@/session/request";
+import { walletOutcomeText } from "@/scene/blackjack/walletText";
 import {
   canSendAtom,
   payDebtAtom,
   repaymentAtom,
 } from "@/state/blackjackAtoms";
-import type { Repayment } from "@/state/blackjackAtoms";
 
-/** What came of the last try, or nothing while there's no telling. */
-function outcomeText(status: Repayment["status"] | undefined): string | null {
-  switch (status) {
-    case "unanswered":
-      return "No answer yet. Try again.";
-    case "sessionEnded":
-      return SESSION_ENDED_TEXT;
-    case "refused":
-      return "That didn’t go through. Check what you owe and try again.";
-    case "sent":
-    case undefined:
-      return null;
-  }
-}
+const REFUSED_TEXT =
+  "That didn’t go through. Check what you owe and try again.";
 
 /** The amount stays as it was asked for until there's an answer, since it may have been paid. */
 export default function RepaymentForm({
@@ -71,8 +59,7 @@ export default function RepaymentForm({
 
   return (
     <Form {...form}>
-      <form
-        className="bar:grid-cols-2 mt-2 grid gap-x-2 gap-y-4"
+      <OneFieldForm
         onSubmit={(event) => {
           if (pending !== null) {
             // The same again, whatever the wallet holds by now.
@@ -104,15 +91,16 @@ export default function RepaymentForm({
               <FormDescription>
                 Up to {formatAmount(repayableCents)}.
               </FormDescription>
-              <FormMessage role="alert">{outcomeText(status)}</FormMessage>
+              <FormMessage role="alert">
+                {walletOutcomeText(status ?? null, REFUSED_TEXT)}
+              </FormMessage>
             </FormItem>
           )}
         />
-        {/* Level with the field, under its label. */}
-        <Button type="submit" className="bar:mt-6" disabled={!canSend}>
+        <OneFieldFormKey disabled={!canSend}>
           {status === "unanswered" ? "Try again" : "Pay back"}
-        </Button>
-      </form>
+        </OneFieldFormKey>
+      </OneFieldForm>
     </Form>
   );
 }

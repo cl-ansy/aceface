@@ -26,8 +26,16 @@ export const TEXT_SIZES: ReadonlyArray<string> = [
   "help",
 ];
 
+/** The `--spacing-*` sizes in globals.css, which tailwind-merge would otherwise keep beside the size they replace. */
+export const SPACING_SIZES: ReadonlyArray<string> = [
+  "keys",
+  "side-key",
+  "side-key-short",
+  "lip",
+];
+
 const twMerge = extendTailwindMerge({
-  extend: { theme: { text: [...TEXT_SIZES] } },
+  extend: { theme: { text: [...TEXT_SIZES], spacing: [...SPACING_SIZES] } },
 });
 
 export function cn(...inputs: Array<ClassValue>) {

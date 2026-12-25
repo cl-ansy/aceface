@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 function answerWith(user: unknown): void {
-  fetchStub.mockResolvedValue(Response.json({ user, wallet: {} }));
+  fetchStub.mockResolvedValue(Response.json({ user }));
 }
 
 describe("readAccount", () => {
