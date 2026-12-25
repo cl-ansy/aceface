@@ -518,6 +518,12 @@ describe("a link in an email", () => {
     expect(emails.at(-1)?.text).toMatch(new RegExp(`\\s${linkOrigin}/#reset=`));
   });
 
+  test("says how long it works", async () => {
+    await saveLink(await newGuest(), "duration@example.com");
+
+    expect(emails.at(-1)?.text).toContain("for an hour");
+  });
+
   test("isn't in the subject", async () => {
     await newAccount("subject@example.com");
     await resetLink("subject@example.com");

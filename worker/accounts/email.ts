@@ -1,3 +1,5 @@
+import { durationText, LINK_SECONDS } from "../../apiContract.ts";
+
 /** Its domain has to be onboarded: README, Email. */
 const SENDER = { name: "Gambaly", email: "accounts@gambaly.com" };
 
@@ -8,8 +10,7 @@ export type EmailContent =
   | { readonly kind: "emailInUse"; readonly link: string }
   | { readonly kind: "noAccount" };
 
-const LINK_LINE =
-  "The link works once, for an hour. Don't share it with anyone.";
+const LINK_LINE = `The link works once, for ${durationText(LINK_SECONDS)}. Don't share it with anyone.`;
 const IGNORE_LINE = "If this wasn't you, you can ignore this email.";
 
 /**

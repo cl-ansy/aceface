@@ -1,4 +1,4 @@
-export const GUESS_WINDOW_SECONDS = 15 * 60;
+import { GUESS_WINDOW_SECONDS } from "../../apiContract.ts";
 
 /** From one IP at one email. Below the email's own limit, so one stranger can't use that up and lock its owner out. */
 export const MAX_GUESSES_PER_EMAIL_AND_IP = 5;

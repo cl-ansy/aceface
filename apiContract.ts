@@ -39,10 +39,20 @@ export const STARTING_GRANT_CENTS = 100_000;
 
 export const MIN_PASSWORD_LENGTH = 8;
 export const MAX_PASSWORD_LENGTH = 128;
+/** How long a link in an email works. */
+export const LINK_SECONDS = 60 * 60;
+/** How long a wrong password counts against the limits. */
+export const GUESS_WINDOW_SECONDS = 15 * 60;
 export const MIN_USERNAME_LENGTH = 3;
 export const MAX_USERNAME_LENGTH = 16;
 export const MAX_TABLE_NAME_LENGTH = 24;
 export const MAX_FAILURE_TEXT_LENGTH = 2000;
+
+/** In words, for a whole number of minutes. */
+export function durationText(seconds: number): string {
+  const minutes = seconds / 60;
+  return minutes === 60 ? "an hour" : `${minutes} minutes`;
+}
 
 export const meSchema = z.object({
   user: z.object({
