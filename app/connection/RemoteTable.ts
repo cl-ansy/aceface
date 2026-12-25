@@ -33,9 +33,10 @@ export const HEARTBEAT_TIMEOUT_MS = 10_000;
 export const FIRST_RETRY_MS = 1000;
 export const MAX_RETRY_MS = 30_000;
 /**
- * How many times Turnstile can refuse a visitor, with no sign-in in between,
- * before they're asked to try again themselves. A try that gets no answer
- * neither counts nor starts the count over.
+ * How many tries can end `refused`, with no sign-in in between, before the
+ * visitor is asked to try again themselves. Turnstile not loading or not
+ * answering counts. An `unreachable` try neither counts nor starts the count
+ * over.
  */
 export const MAX_SIGN_IN_REFUSALS = 3;
 

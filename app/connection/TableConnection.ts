@@ -77,7 +77,11 @@ export interface TableConnection {
    * `SessionEndedError`, here and in `repayDebt` and `declareBankruptcy`.
    */
   takeMarker(): Promise<boolean>;
-  /** The player's wallet: once on subscribing, if the table has said, then each time it does. */
+  /**
+   * The player's wallet: once on subscribing, if it's known, then whenever the
+   * balance or the debt changes. It can also come unchanged, or with only
+   * `isBankruptToday` turned false.
+   */
   subscribeWallet(listener: WalletListener): () => void;
   /** The names of everyone seated: once on subscribing, if the table has said, then each time it does. */
   subscribeNames(listener: NamesListener): () => void;
