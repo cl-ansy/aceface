@@ -6,18 +6,15 @@ import type {
   TableView,
 } from "@aceface/engine/blackjack";
 
+import { createFeed } from "@/connection/feed";
 import { isStopped } from "@/connection/TableConnection";
 import type {
   ConnectionStatus,
-  NamesListener,
   SeatNames,
-  StatusListener,
   StoppedStatus,
   TableConnection,
-  TableListener,
   TableMessage,
   Wallet,
-  WalletListener,
 } from "@/connection/TableConnection";
 import type { GuestSession, SignInResult } from "@/session/guestSession";
 import type { TableLookup } from "@/session/tableRequests";
@@ -115,7 +112,6 @@ export function createRemoteTable({
   /** Set when the browser came back during an attempt, so if it fails the next one doesn't wait. */
   let isRetryDue = false;
   let refusals = 0;
-  const listeners = new Set<TableListener>();
   /** Set while the wallet says the player went bankrupt today. */
   let bankruptDayTimer: ReturnType<typeof setTimeout> | undefined;
   let bankruptDayEndsAt: number | null = null;
@@ -126,16 +122,21 @@ export function createRemoteTable({
   let leastDelayMs = Infinity;
   /** How far this page's clock is ahead of the table's. */
   let aheadMs = 0;
-  const walletListeners = new Set<WalletListener>();
-  const namesListeners = new Set<NamesListener>();
-  const statusListeners = new Set<StatusListener>();
+  const messages = createFeed<ServerMessage>(() =>
+    status === "online" && latestView !== null
+      ? { kind: "snapshot", view: latestView }
+      : null,
+  );
+  const wallets = createFeed(() => latestWallet);
+  const names = createFeed(() => latestNames);
+  const statuses = createFeed(() => status);
 
   function setStatus(next: ConnectionStatus): void {
     if (next === status) {
       return;
     }
     status = next;
-    tell(statusListeners, status);
+    statuses.tell(status);
   }
 
   async function connect(): Promise<void> {
@@ -296,10 +297,10 @@ export function createRemoteTable({
         latestNames = new Map(
           message.names.map(({ seat, name }) => [seat, name]),
         );
-        tell(namesListeners, latestNames);
+        names.tell(latestNames);
         return;
       case "rejected":
-        tell(listeners, message);
+        messages.tell(message);
         return;
       case "snapshot":
       case "update": {
@@ -313,7 +314,7 @@ export function createRemoteTable({
         try {
           const received = onOwnClock(message, aheadMs);
           latestView = received.view;
-          tell(listeners, received);
+          messages.tell(received);
         } catch (error) {
           // The app no longer shows the table as it is, so it starts again from a snapshot.
           // oxlint-disable-next-line no-console -- a bug in a listener or the message, which nothing else would report
@@ -338,7 +339,7 @@ export function createRemoteTable({
       : null;
     checkBankruptDay();
     // Not `wallet`, which is out of date if the day just ended in checkBankruptDay.
-    tell(walletListeners, latestWallet);
+    wallets.tell(latestWallet);
   }
 
   /** The table doesn't report a wallet for the day alone, so it's worked out here. */
@@ -389,29 +390,6 @@ export function createRemoteTable({
     }
   }
 
-  /** Tells a new listener what's current, if anything is, and then every change. */
-  function subscribeTo<Value>(
-    set: Set<(value: Value) => void>,
-    listener: (value: Value) => void,
-    current: () => Value | null,
-  ): () => void {
-    let isSubscribed = true;
-    queueMicrotask(() => {
-      if (!isSubscribed || isClosed) {
-        return;
-      }
-      set.add(listener);
-      const value = current();
-      if (value !== null) {
-        listener(value);
-      }
-    });
-    return () => {
-      isSubscribed = false;
-      set.delete(listener);
-    };
-  }
-
   win.addEventListener("online", checkNow);
   win.document.addEventListener("visibilitychange", checkWhenVisible);
   void connect();
@@ -424,21 +402,13 @@ export function createRemoteTable({
     send(seat, action) {
       sendMessage((seq) => ({ type: "act", seat, seq, action }));
     },
-    subscribe: (listener) =>
-      subscribeTo<ServerMessage>(listeners, listener, () =>
-        status === "online" && latestView !== null
-          ? { kind: "snapshot", view: latestView }
-          : null,
-      ),
+    subscribe: messages.subscribe,
     takeMarker: requestMarker,
-    subscribeWallet: (listener) =>
-      subscribeTo(walletListeners, listener, () => latestWallet),
-    subscribeNames: (listener) =>
-      subscribeTo(namesListeners, listener, () => latestNames),
+    subscribeWallet: wallets.subscribe,
+    subscribeNames: names.subscribe,
     repayDebt: requestRepayment,
     declareBankruptcy: requestBankruptcy,
-    subscribeStatus: (listener) =>
-      subscribeTo(statusListeners, listener, () => status),
+    subscribeStatus: statuses.subscribe,
     reconnect() {
       if (isClosed || !isStopped(status)) {
         return;
@@ -455,21 +425,12 @@ export function createRemoteTable({
       clearTimeout(bankruptDayTimer);
       win.removeEventListener("online", checkNow);
       win.document.removeEventListener("visibilitychange", checkWhenVisible);
-      listeners.clear();
-      walletListeners.clear();
-      namesListeners.clear();
-      statusListeners.clear();
+      messages.close();
+      wallets.close();
+      names.close();
+      statuses.close();
     },
   };
-}
-
-function tell<Value>(
-  listeners: ReadonlySet<(value: Value) => void>,
-  value: Value,
-): void {
-  for (const listener of listeners) {
-    listener(value);
-  }
 }
 
 /**
