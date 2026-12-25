@@ -290,6 +290,14 @@ describe("the account screens", () => {
     expect(screen.queryByRole("button", { name: "Get a new link" })).toBeNull();
   });
 
+  it("lets a seated guest leave someone else's save link", async () => {
+    store.set(tableViewAtom, viewFor(seatedTable([SEAT]), [SEAT]));
+
+    await openDialog(GUEST, { ...SAVE_LINK, playerId: "guest-2" });
+
+    expect(screen.getByRole("button", { name: "Not now" })).toBeDefined();
+  });
+
   it("says the password is changed", async () => {
     stubPost("changePassword", {
       currentPassword: PASSWORD,
