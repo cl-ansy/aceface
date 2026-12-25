@@ -1,22 +1,12 @@
-import { createStore } from "jotai";
 import type { Store } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MARKER_CENTS, redactEvent, viewFor } from "@aceface/engine/blackjack";
+import { MARKER_CENTS } from "@aceface/engine/blackjack";
 import { DEFAULT_TABLE_RULES } from "@aceface/engine/blackjack";
-import type {
-  Hand,
-  SeatNumber,
-  ServerRejectReason,
-  TableIntent,
-} from "@aceface/engine/blackjack";
-import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
+import type { Hand, SeatNumber, TableIntent } from "@aceface/engine/blackjack";
 
 import { SessionEndedError } from "@/connection/TableConnection";
-import type { Wallet } from "@/connection/TableConnection";
-import { fakeConnection } from "@/connection/testing/fakeConnection";
 import { roundTitle } from "@/scene/blackjack/roundTitle";
-import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import { RESULTS_HOLD_MS } from "@/scene/blackjack/timeline/timing";
 import {
   requestBankruptcy,
@@ -30,7 +20,6 @@ import {
   bankruptcyOfferAtom,
   bankruptcyQuestionAtom,
   bankruptcyStatusAtom,
-  bindTableConnection,
   canBetAtom,
   canSendAtom,
   canTakeMarkerAtom,
@@ -79,31 +68,35 @@ import {
   yourHandSeatsAtom,
 } from "@/state/blackjackAtoms";
 import { hintAtom, strategyPanelAtom } from "@/state/strategyAtoms";
+import {
+  BALANCE_CENTS,
+  bet,
+  BET_CENTS,
+  DEBT_CENTS,
+  ELEVEN_AND_EIGHTEEN,
+  fakeClock,
+  flushMicrotasks,
+  HALFWAY_MS,
+  LANDED_MS,
+  LANDED_SOON_MS,
+  NINETEEN_AND_EIGHTEEN,
+  sharedTable,
+  SIXTEEN_AND_EIGHTEEN,
+  STEP_MS,
+  YOU,
+  yourTurn,
+} from "@/state/testing/sharedTable";
 
-const YOU = 3;
-const BALANCE_CENTS = 100_000;
-const BET_CENTS = 1000;
-// Longer than any one motion, and shorter than two.
-const HALFWAY_MS = 200;
-const LANDED_MS = 60_000;
+fakeClock();
+
 const HOUR_MS = 3_600_000;
-const STEP_MS = 100;
-// Long enough for a bet or a stand to land, and well inside any window.
-const LANDED_SOON_MS = 3000;
 // Long enough for a stand to land, and for no answer to be given up on.
 const TURN_STARTED_MS = ANSWER_TIMEOUT_MS - 1000;
 
-// Seat 3 gets 10-9 and seat 5 gets 10-8, against the dealer's 7 and 10.
-const NINETEEN_AND_EIGHTEEN: Hand = ["ST", "HT", "D7", "S9", "H8", "CT"];
 // How many bets in a row the table lets a player miss.
 const MISSED_BETS = 3;
 // One seat gets 10-8, against the dealer's 7 and 10.
 const EIGHTEEN_V_SEVENTEEN: Hand = ["HT", "D7", "H8", "CT"];
-// Seat 3 gets 10-6 and seat 5 gets 10-8, against the dealer's 7 and 10.
-const SIXTEEN_AND_EIGHTEEN: Hand = ["ST", "HT", "D7", "S6", "H8", "CT"];
-// Seat 3 gets 5-6 and seat 5 gets 10-8, against the dealer's 7 and 10.
-const ELEVEN_AND_EIGHTEEN: Hand = ["H5", "HT", "D7", "D6", "H8", "CT", "H2"];
-
 // Six seats get 10s and then 8s, against the dealer's ace and king.
 const DEALER_BLACKJACK: Hand = [
   "ST",
@@ -121,136 +114,6 @@ const DEALER_BLACKJACK: Hand = [
   "H7",
   "CA",
 ];
-
-const flushMicrotasks = () => Promise.resolve();
-
-function bet(seat: SeatNumber): TableIntent {
-  return { type: "bet", seat, amountCents: BET_CENTS };
-}
-
-/**
- * A server's table with these players. What you send goes nowhere: the test
- * says when the table answers, and what everyone else does.
- */
-function sharedTable({
-  seats,
-  you = YOU,
-  shoeTop = NINETEEN_AND_EIGHTEEN,
-  balanceCents = BALANCE_CENTS,
-  isPaid = true,
-  hasTimeLimits = true,
-}: {
-  seats: ReadonlyArray<SeatNumber>;
-  /** Null to watch with no seat. */
-  you?: SeatNumber | null;
-  shoeTop?: Hand;
-  balanceCents?: number;
-  /** Whether your wallet is reported from the start. */
-  isPaid?: boolean;
-  hasTimeLimits?: boolean;
-}) {
-  let state = seatedTable(seats, { shoeTop, balanceCents });
-  let yourSeat = you;
-  const link = fakeConnection({ hasTimeLimits });
-  const { connection, broadcast } = link;
-  const store = createStore();
-  const timeline = createTimeline({ onWake: () => undefined });
-  const unbind = bindTableConnection(store, connection, timeline);
-
-  const view = () => viewFor(state, yourSeat === null ? [] : [yourSeat]);
-  /** Carries out an intent, giving its events. */
-  const carryOut = (intent: TableIntent) => {
-    const { state: after, events } = applied(
-      state,
-      intent,
-      Math.max(Date.now(), state.round?.opensAt ?? 0),
-    );
-    state = after;
-    if (yourSeat !== null && state.seats[yourSeat] === undefined) {
-      yourSeat = null;
-    }
-    return events;
-  };
-  const expiry = (): TableIntent => {
-    const deadlineId = state.nextDeadline?.id;
-    if (deadlineId === undefined) {
-      throw new Error("No timer is open");
-    }
-    return { type: "timerExpired", deadlineId };
-  };
-  const table = {
-    store,
-    connection,
-    unbind,
-    /** Sends what these intents lead to, one update each. */
-    play(...intents: ReadonlyArray<TableIntent>) {
-      for (const intent of intents) {
-        const events = carryOut(intent);
-        broadcast({
-          kind: "update",
-          view: view(),
-          events: events.map(redactEvent),
-        });
-      }
-    },
-    /** Carries out an intent while your link is down. */
-    playUnheard: carryOut,
-    /** Runs out the table's open timer. */
-    expire: () => table.play(expiry()),
-    /** Runs it out while your link is down. */
-    expireUnheard: () => carryOut(expiry()),
-    /** Seats someone else while your link is down. */
-    seatOther: (seat: SeatNumber) =>
-      carryOut({ type: "join", seat, balanceCents }),
-    /** Carries out your sit. */
-    seatYou(seat: SeatNumber) {
-      yourSeat = seat;
-      table.play({ type: "join", seat, balanceCents });
-    },
-    refuse: (reason: ServerRejectReason = "wrongPhase") =>
-      broadcast({ kind: "rejected", reason }),
-    snapshot: () => broadcast({ kind: "snapshot", view: view() }),
-    report(
-      balance: number,
-      {
-        debtCents = 0,
-        isBankruptToday = false,
-        tableId = null,
-      }: Partial<Wallet> = {},
-    ) {
-      link.report({
-        balanceCents: balance,
-        debtCents,
-        isBankruptToday,
-        tableId,
-      });
-    },
-    status: link.status,
-    /** Shows everything without motion from here on. */
-    landAtOnce: () =>
-      timeline.setInstant("reducedMotion", true, performance.now()),
-    /** Lets the scene play for this long. */
-    wait(ms: number) {
-      vi.advanceTimersByTime(ms);
-      timeline.advance(performance.now());
-    },
-  };
-  table.snapshot();
-  if (isPaid) {
-    table.report(you === null ? balanceCents : 0);
-  }
-  return table;
-}
-
-beforeEach(() => {
-  vi.useFakeTimers({
-    toFake: ["setTimeout", "clearTimeout", "Date", "performance"],
-  });
-});
-
-afterEach(() => {
-  vi.useRealTimers();
-});
 
 describe("betting at a table with other players", () => {
   it("stays open while every other seat bets at once", () => {
@@ -701,7 +564,6 @@ describe("an answer that never comes", () => {
   });
 });
 
-const DEBT_CENTS = 200_000;
 // More promise steps than an answer takes to be heard.
 const SETTLING_STEPS = 10;
 
@@ -1744,18 +1606,6 @@ function releasedForIdling() {
 /** How long your turn's countdown is when it starts. */
 const TURN_SECONDS = DEFAULT_TABLE_RULES.turnTimeoutMs / 1000;
 const BETTING_SECONDS = DEFAULT_TABLE_RULES.bettingWindowMs / 1000;
-
-/** Your turn has started, with a full window ahead. */
-function yourTurn({ shoeTop }: { shoeTop?: Hand } = {}) {
-  const table = sharedTable({ seats: [YOU, 5], shoeTop });
-  table.play(bet(YOU), bet(5));
-  let waitedMs = 0;
-  while (table.store.get(countdownAtom) === null && waitedMs < LANDED_MS) {
-    table.wait(STEP_MS);
-    waitedMs += STEP_MS;
-  }
-  return table;
-}
 
 function secondsPast(seconds: number): number {
   return seconds * 1000 + STEP_MS;
