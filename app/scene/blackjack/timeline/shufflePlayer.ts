@@ -2,8 +2,8 @@ import type { PublicView } from "@aceface/engine/blackjack";
 
 import { shoeCounts } from "@/scene/blackjack/shoeStackBody";
 import type {
-  Instance,
   InstancePool,
+  PooledInstance,
 } from "@/scene/blackjack/timeline/instancePool";
 import {
   SHUFFLE_CARDS,
@@ -20,8 +20,8 @@ import { MID_ROUND_SHUFFLE_MS } from "@/scene/blackjack/timeline/timing";
 type Shuffle = {
   readonly plan: ShufflePlan;
   /** The shoe's front card, and the others the shuffle draws. */
-  readonly front: Instance | undefined;
-  readonly cards: ReadonlyArray<Instance>;
+  readonly front: PooledInstance | undefined;
+  readonly cards: ReadonlyArray<PooledInstance>;
   /** It has played `playedMs` of its own time at `from`, and plays the rest by `end`. */
   from: number;
   playedMs: number;

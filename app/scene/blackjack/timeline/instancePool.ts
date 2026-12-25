@@ -35,8 +35,7 @@ export type InstanceFrame = {
 /** A track with its end worked out once, since every frame asks for it. */
 type PlayingTrack = Track & { readonly end: number };
 
-/** A card or chip drawn on the table. Only the pool writes its fields. */
-export type Instance = {
+type Instance = {
   readonly piece: Piece;
   readonly slot: number;
   key: PieceKey | null;
@@ -59,6 +58,9 @@ export type Instance = {
   freeAt: number | null;
   shown: InstanceFrame | null;
 };
+
+/** A card or chip drawn on the table. Only the pool writes its fields. */
+export type PooledInstance = Readonly<Instance>;
 
 export type InstancePool = {
   /** Lays a piece at rest at a key. */
@@ -83,14 +85,14 @@ export type InstancePool = {
   frameFor(key: PieceKey): InstanceFrame | undefined;
   /** The next advance reports every slot, empty ones included. */
   redrawAll(): void;
-  at(key: PieceKey): Instance | undefined;
+  at(key: PieceKey): PooledInstance | undefined;
   /** A card with no key, out of sight until it's shown somewhere and held until it's freed. */
-  lendCard(): Instance;
+  lendCard(): PooledInstance;
   /** Puts an instance at a pose, or out of sight without one. */
-  showAt(instance: Instance, pose: Pose | undefined): void;
+  showAt(instance: PooledInstance, pose: Pose | undefined): void;
   /** Shows an instance where it rests again. */
-  putBack(instance: Instance): void;
-  free(instance: Instance): void;
+  putBack(instance: PooledInstance): void;
+  free(instance: PooledInstance): void;
 };
 
 type Pool = {
@@ -442,7 +444,7 @@ export function createInstancePool(): InstancePool {
       return card;
     },
 
-    showAt(instance, pose) {
+    showAt(instance: Instance, pose: Pose | undefined) {
       instance.pose = pose ?? instance.pose;
       instance.visibleFrom =
         pose === undefined
@@ -450,7 +452,7 @@ export function createInstancePool(): InstancePool {
           : Number.NEGATIVE_INFINITY;
     },
 
-    putBack(instance) {
+    putBack(instance: Instance) {
       instance.pose = instance.restPose;
       instance.visibleFrom = Number.NEGATIVE_INFINITY;
     },
