@@ -327,6 +327,13 @@ function SavedAccount({
   const isNameUnread =
     title === NAME_SAVED_TITLE && account?.canPickName === true;
 
+  function open(form: "name" | "password") {
+    if (leaving !== "sent") {
+      setLeaving(null);
+    }
+    setOpenForm(form);
+  }
+
   async function leaveAccount() {
     if (leaving === "sent") {
       return;
@@ -426,9 +433,7 @@ function SavedAccount({
             .
           </p>
           {account?.canPickName === true && (
-            <LinkButton onClick={() => setOpenForm("name")}>
-              Pick a name
-            </LinkButton>
+            <LinkButton onClick={() => open("name")}>Pick a name</LinkButton>
           )}
         </div>
       )}
@@ -441,7 +446,7 @@ function SavedAccount({
         }
       />
       <DialogKeys className="max-bar:grid-cols-1">
-        <Button variant="side" onClick={() => setOpenForm("password")}>
+        <Button variant="side" onClick={() => open("password")}>
           Change password
         </Button>
         <Button

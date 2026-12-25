@@ -70,6 +70,8 @@ const RESET_LINK: AccountLink = {
   playerId: SAVED.id,
 };
 
+const SIGN_OUT_BODY: AccountBodies["signOut"] = {};
+
 type Turnstile = NonNullable<Window["turnstile"]>;
 
 type Answer = Response | Promise<Response>;
@@ -389,6 +391,35 @@ describe("a change the server took before it stopped answering", () => {
   });
 });
 
+describe("a sign-out that failed", () => {
+  it("isn't blamed on the name picked next", async () => {
+    stubMe(() => ({ ...SAVED, name: "countess", canPickName: false }));
+    stubPost("signOut", SIGN_OUT_BODY, () => Response.error());
+    stubPost("updateUser", { username: "countess" });
+    const user = await openDialog(SAVED);
+    await press(user, "Sign out");
+    await screen.findByRole("alert");
+
+    await pickName(user, "countess");
+
+    await screen.findByRole("dialog", { name: "Your name is saved" });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("isn't shown again after the password form", async () => {
+    stubMe(() => SAVED);
+    stubPost("signOut", SIGN_OUT_BODY, () => Response.error());
+    const user = await openDialog(SAVED);
+    await press(user, "Sign out");
+    await screen.findByRole("alert");
+
+    await press(user, "Change password");
+    await press(user, "Back");
+
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
 describe("a link that was sent", () => {
   it("doesn't show the last address's failure under a new one", async () => {
     linkSent("save");
@@ -516,8 +547,6 @@ describe("a link that was sent", () => {
   );
 });
 
-const SIGN_OUT_BODY: AccountBodies["signOut"] = {};
-
 describe.each([
   {
     key: "Send again",
@@ -564,6 +593,18 @@ describe.each([
 
     expect(requestsTo(route)).toBe(1);
   });
+});
+
+it("stays busy signing out while another form is open", async () => {
+  stubMe(() => SAVED);
+  stubPost("signOut", SIGN_OUT_BODY, () => new Promise<Response>(() => {}));
+  const user = await openDialog(SAVED);
+  await press(user, "Sign out");
+
+  await press(user, "Change password");
+  await press(user, "Back");
+
+  expect(screen.getByRole("button", { name: "Signing out…" })).toBeDefined();
 });
 
 describe("Turnstile's check", () => {
