@@ -7,6 +7,7 @@ import {
 import { env } from "cloudflare:workers";
 import { describe, expect, test, vi } from "vitest";
 
+import { STARTING_GRANT_CENTS } from "../apiContract.ts";
 import {
   buyIn,
   declareBankruptcy,
@@ -17,7 +18,6 @@ import {
   refundBuyIn,
   repayDebt,
   seatMarkerEntry,
-  STARTING_GRANT_CENTS,
   takeMarker,
 } from "./money.ts";
 import type { LedgerSitting, MarkerResult, MoneyResult } from "./money.ts";

@@ -3,7 +3,8 @@ import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 
-import { openWallet, readWallet, STARTING_GRANT_CENTS } from "./money.ts";
+import { STARTING_GRANT_CENTS } from "../apiContract.ts";
+import { openWallet, readWallet } from "./money.ts";
 import {
   cookiesFrom,
   createGuest,

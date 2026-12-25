@@ -19,11 +19,7 @@ import type {
   TableView,
 } from "@aceface/engine/blackjack";
 
-import {
-  createLocalTable,
-  LOCAL_SEAT,
-  STARTING_BALANCE_CENTS,
-} from "@/connection/LocalTable";
+import { createLocalTable, LOCAL_SEAT } from "@/connection/LocalTable";
 import type {
   SeatNames,
   TableConnection,
@@ -61,6 +57,8 @@ import {
   youAtom,
   yourSeatAtom,
 } from "@/state/blackjackAtoms";
+
+import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
 
 const BET_CENTS = 1000;
 const OTHER_SEAT = 5;
@@ -454,7 +452,7 @@ describe("the derived atoms", () => {
   it("reads the balance from your seat", async () => {
     const store = await boundStore();
 
-    expect(store.get(balanceCentsAtom)).toBe(STARTING_BALANCE_CENTS);
+    expect(store.get(balanceCentsAtom)).toBe(STARTING_GRANT_CENTS);
   });
 
   it("reads the legal actions from you", async () => {
@@ -483,7 +481,7 @@ const LOST_HAND: ClientEvent = {
   result: "lose",
   netCents: -1000,
   creditCents: 0,
-  balanceCents: STARTING_BALANCE_CENTS - BET_CENTS,
+  balanceCents: STARTING_GRANT_CENTS - BET_CENTS,
 };
 
 async function dealing() {
@@ -554,7 +552,7 @@ describe("while the scene is behind the table", () => {
   it("shows the balance from before the bet until the bet lands", async () => {
     const { store } = await dealing();
 
-    expect(store.get(balanceCentsAtom)).toBe(STARTING_BALANCE_CENTS);
+    expect(store.get(balanceCentsAtom)).toBe(STARTING_GRANT_CENTS);
   });
 
   it("says nothing until the deal lands", async () => {
@@ -612,7 +610,7 @@ describe("while the scene is behind the table", () => {
     const { store } = await dealing();
 
     expect(store.get(latestBalanceCentsAtom)).toBe(
-      STARTING_BALANCE_CENTS - BET_CENTS,
+      STARTING_GRANT_CENTS - BET_CENTS,
     );
   });
 });
@@ -745,7 +743,7 @@ async function betWholeBalance() {
   await Promise.resolve();
   store.set(sendIntentAtom, {
     type: "bet",
-    amountCents: STARTING_BALANCE_CENTS,
+    amountCents: STARTING_GRANT_CENTS,
   });
   await Promise.resolve();
   await Promise.resolve();
@@ -843,7 +841,7 @@ async function broke({ landed }: { landed: boolean }) {
   await Promise.resolve();
   store.set(sendIntentAtom, {
     type: "bet",
-    amountCents: STARTING_BALANCE_CENTS,
+    amountCents: STARTING_GRANT_CENTS,
   });
   await Promise.resolve();
   vi.advanceTimersByTime(LATER_MS);
@@ -885,9 +883,7 @@ describe("your balance as you leave and sit", () => {
   it("holds what your seat showed until the hand you left settles", async () => {
     const { store } = await leftMidRound();
 
-    expect(store.get(balanceCentsAtom)).toBe(
-      STARTING_BALANCE_CENTS - BET_CENTS,
-    );
+    expect(store.get(balanceCentsAtom)).toBe(STARTING_GRANT_CENTS - BET_CENTS);
   });
 
   it("shows the wallet once the hand you left has settled", async () => {
@@ -895,9 +891,7 @@ describe("your balance as you leave and sit", () => {
 
     timeline.advance(performance.now() + 2 * LATER_MS);
 
-    expect(store.get(balanceCentsAtom)).toBe(
-      STARTING_BALANCE_CENTS + BET_CENTS,
-    );
+    expect(store.get(balanceCentsAtom)).toBe(STARTING_GRANT_CENTS + BET_CENTS);
   });
 
   it("stays the same while you sit down", async () => {
@@ -907,9 +901,7 @@ describe("your balance as you leave and sit", () => {
     store.set(sitAtom, OTHER_SEAT);
     await Promise.resolve();
 
-    expect(store.get(balanceCentsAtom)).toBe(
-      STARTING_BALANCE_CENTS + BET_CENTS,
-    );
+    expect(store.get(balanceCentsAtom)).toBe(STARTING_GRANT_CENTS + BET_CENTS);
   });
 
   it("shows your new seat's once you've landed in it", async () => {
@@ -920,9 +912,7 @@ describe("your balance as you leave and sit", () => {
 
     timeline.advance(performance.now() + 3 * LATER_MS);
 
-    expect(store.get(balanceCentsAtom)).toBe(
-      STARTING_BALANCE_CENTS + BET_CENTS,
-    );
+    expect(store.get(balanceCentsAtom)).toBe(STARTING_GRANT_CENTS + BET_CENTS);
   });
 });
 
@@ -1010,7 +1000,7 @@ describe("hasBetOutAtom", () => {
         YOUR_BET,
         THEIR_BET,
         { type: "leave", seat: 3 },
-        { type: "join", seat: 3, balanceCents: STARTING_BALANCE_CENTS },
+        { type: "join", seat: 3, balanceCents: STARTING_GRANT_CENTS },
       ]),
     ).toBe(false);
   });
@@ -1162,7 +1152,7 @@ describe("the stats atoms", () => {
     expect(store.get(seatStatsAtom)).toMatchObject({
       rounds: 1,
       lost: 1,
-      netCents: -STARTING_BALANCE_CENTS,
+      netCents: -STARTING_GRANT_CENTS,
     });
   });
 
@@ -1177,7 +1167,7 @@ describe("the stats atoms", () => {
 
     timeline.advance(performance.now() + LATER_MS);
 
-    expect(store.get(seatStatsAtom).netCents).toBe(-STARTING_BALANCE_CENTS);
+    expect(store.get(seatStatsAtom).netCents).toBe(-STARTING_GRANT_CENTS);
   });
 
   it("start again with a new connection", async () => {

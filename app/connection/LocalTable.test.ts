@@ -10,12 +10,10 @@ import type {
 } from "@aceface/engine/blackjack";
 import { HIDDEN_CARD, MARKER_CENTS } from "@aceface/engine/blackjack";
 
-import {
-  createLocalTable,
-  LOCAL_SEAT,
-  STARTING_BALANCE_CENTS,
-} from "@/connection/LocalTable";
+import { createLocalTable, LOCAL_SEAT } from "@/connection/LocalTable";
 import type { TableConnection, Wallet } from "@/connection/TableConnection";
+
+import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
 
 // The same loss again: 5 and 6 against a dealer 9 with 7 in the hole, who draws 2.
 const SECOND_LOSS: Hand = ["C5", "D9", "S6", "H7", "C2"];
@@ -194,7 +192,7 @@ function eventTypes(listener: Listener): Array<string> {
 /** Loses the whole starting balance on one hand: 5 and 6 stand against 9, 7 and 2. */
 async function goBroke(): Promise<OpenTable> {
   const opened = await openTable();
-  await loseAll(opened.table, STARTING_BALANCE_CENTS);
+  await loseAll(opened.table, STARTING_GRANT_CENTS);
   return opened;
 }
 
@@ -218,7 +216,7 @@ async function goBrokeInDebt(): Promise<OpenTable> {
       shuffle: stackedShuffle([...SHOE_TOP, ...SECOND_LOSS]),
     }),
   );
-  await loseAll(opened.table, STARTING_BALANCE_CENTS);
+  await loseAll(opened.table, STARTING_GRANT_CENTS);
   await opened.table.takeMarker();
   await loseAll(opened.table, MARKER_CENTS);
   return opened;
@@ -360,7 +358,7 @@ describe("createLocalTable", () => {
     const { listener } = await openTable();
 
     expect(lastView(listener)?.seats[LOCAL_SEAT]?.balanceCents).toBe(
-      STARTING_BALANCE_CENTS,
+      STARTING_GRANT_CENTS,
     );
   });
 
@@ -557,9 +555,7 @@ describe("createLocalTable", () => {
 
       await leave(table);
 
-      expect((await walletOf(table))?.balanceCents).toBe(
-        STARTING_BALANCE_CENTS,
-      );
+      expect((await walletOf(table))?.balanceCents).toBe(STARTING_GRANT_CENTS);
     });
 
     it("gets a spectator's view", async () => {
@@ -588,7 +584,7 @@ describe("createLocalTable", () => {
       const { table } = await leaveMidRound(point);
 
       expect((await walletOf(table))?.balanceCents).toBe(
-        STARTING_BALANCE_CENTS + point.netCents,
+        STARTING_GRANT_CENTS + point.netCents,
       );
     });
 
@@ -619,7 +615,7 @@ describe("createLocalTable", () => {
     await leave(table);
 
     expect((await walletOf(table))?.balanceCents).toBe(
-      STARTING_BALANCE_CENTS - BET_CENTS,
+      STARTING_GRANT_CENTS - BET_CENTS,
     );
   });
 
@@ -651,7 +647,7 @@ describe("createLocalTable", () => {
 
       expect(lastView(listener)?.seats).toEqual({
         [OTHER_SEAT]: {
-          balanceCents: STARTING_BALANCE_CENTS,
+          balanceCents: STARTING_GRANT_CENTS,
           betCents: null,
           satOut: false,
         },
@@ -795,7 +791,7 @@ describe("createLocalTable", () => {
       await table.takeMarker();
 
       expect(await walletOf(table)).toEqual({
-        balanceCents: STARTING_BALANCE_CENTS,
+        balanceCents: STARTING_GRANT_CENTS,
         debtCents: 0,
         isBankruptToday: false,
         tableId: null,
@@ -871,7 +867,7 @@ describe("createLocalTable", () => {
       await table.declareBankruptcy();
 
       expect(await walletOf(table)).toEqual({
-        balanceCents: STARTING_BALANCE_CENTS,
+        balanceCents: STARTING_GRANT_CENTS,
         debtCents: 0,
         isBankruptToday: true,
         tableId: null,

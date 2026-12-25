@@ -29,9 +29,10 @@ import type {
 } from "@/connection/TableConnection";
 import { MAIN_TABLE } from "@/connection/tablePath";
 
+import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
+
 /** Where the player starts. */
 export const LOCAL_SEAT: SeatNumber = 3;
-export const STARTING_BALANCE_CENTS = 100_000;
 
 export type LocalTableOptions = {
   readonly rules?: Partial<TableRules>;
@@ -50,8 +51,8 @@ function cryptoShuffle(cards: Hand): Hand {
 }
 
 /**
- * Runs the reducer in the browser, as Multiplayer's table Durable Object will
- * on the server. It sets no timers: they keep a slow player from holding up the
+ * Runs the reducer in the browser, as the table's Durable Object does on the
+ * server. It sets no timers: they keep a slow player from holding up the
  * others, and this table only ever has the local player, so the reducer's
  * deadlines go unused here. The wallet, which holds the player's balance while
  * they're not seated and their debt, lives in memory until a refresh.
@@ -63,7 +64,7 @@ export function createLocalTable({
 }: LocalTableOptions = {}): TableConnection {
   let state = openTable(createTableRules(rules), now(), shuffle);
   let wallet: Omit<Wallet, "isBankruptToday" | "tableId"> = {
-    balanceCents: STARTING_BALANCE_CENTS,
+    balanceCents: STARTING_GRANT_CENTS,
     debtCents: 0,
   };
   let bankruptOn: string | null = null;
@@ -198,7 +199,7 @@ export function createLocalTable({
     }
     bankruptOn = today();
     setWallet({
-      balanceCents: wallet.balanceCents + STARTING_BALANCE_CENTS,
+      balanceCents: wallet.balanceCents + STARTING_GRANT_CENTS,
       debtCents: 0,
     });
     return true;

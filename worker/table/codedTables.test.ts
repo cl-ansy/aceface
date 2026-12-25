@@ -8,13 +8,9 @@ import {
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
 import { VACANT_MS } from "./alarmTime.ts";
-import {
-  buyIn,
-  openWallet,
-  payoutEntry,
-  STARTING_GRANT_CENTS,
-} from "../money.ts";
+import { buyIn, openWallet, payoutEntry } from "../money.ts";
 import { MAX_RETRY_MS, RETRY_MS, sendEntries } from "./outbox.ts";
 import { createTable, hasTable, visitTable } from "./tableCodes.ts";
 import { USER_ID_HEADER } from "./tableObject.ts";
