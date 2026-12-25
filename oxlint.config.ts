@@ -8,6 +8,17 @@ export const RELATIVE_ENGINE_IMPORT = {
   message: "Import the engine through @aceface/engine.",
 };
 
+const APP_OR_WORKER_IMPORT = {
+  regex: String.raw`^(\.\./)+(app/|worker/|apiContract)`,
+  message: "engine/ holds pure logic: no app or Worker imports.",
+};
+
+// Has to stay the last pattern: once a group's ! entries let a path back in, no pattern after it, and no other group, reports that path.
+const UNDECLARED_PACKAGE_IMPORT = {
+  group: ["*", "!zod", "!vitest", "!node:*", "!./**", "!../**"],
+  message: "engine/ imports only its own files and the packages it declares.",
+};
+
 export default defineConfig({
   extends: [cloudflare],
   env: cloudflare.env,
@@ -29,10 +40,12 @@ export default defineConfig({
           "error",
           {
             patterns: [
+              APP_OR_WORKER_IMPORT,
               {
-                group: ["@/**", "**/app/**", "**/worker/**"],
-                message: "engine/ holds pure logic: no app or Worker imports.",
+                regex: String.raw`/testing(/|$)`,
+                message: "Only tests import from testing/.",
               },
+              UNDECLARED_PACKAGE_IMPORT,
             ],
           },
         ],
@@ -45,6 +58,14 @@ export default defineConfig({
           {
             name: "crypto",
             message: "Randomness comes from the host as a shuffle intent.",
+          },
+          {
+            name: "globalThis",
+            message: "Time and randomness come from the host.",
+          },
+          {
+            name: "Intl",
+            message: "Its formatters read the clock and the locale.",
           },
         ],
         "no-restricted-properties": [
@@ -91,8 +112,10 @@ export default defineConfig({
     {
       files: ["engine/**/*.test.ts", "engine/**/testing/**"],
       rules: {
-        "no-restricted-globals": "off",
-        "no-restricted-properties": "off",
+        "no-restricted-imports": [
+          "error",
+          { patterns: [APP_OR_WORKER_IMPORT, UNDECLARED_PACKAGE_IMPORT] },
+        ],
       },
     },
   ],
