@@ -1,0 +1,37 @@
+{
+  "id": "dealer-soft-18-stands-under-h17",
+  "title": "An H17 dealer stands on a soft 18",
+  "rules": {
+    "dealerHitsSoft17": true
+  },
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["ST", "D7", "S9", "CA", "S3"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    }
+  ],
+  "expect": {
+    "dealer": ["D7", "CA"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["ST", "S9"],
+        "result": "win",
+        "netCents": 1000
+      }
+    ],
+    "balances": {
+      "1": 101000
+    },
+    "events": ["handStood", "holeCardRevealed", "handSettled", "roundEnded"]
+  }
+}

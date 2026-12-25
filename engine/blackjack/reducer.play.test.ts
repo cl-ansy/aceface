@@ -146,6 +146,47 @@ describe("when a player who sat the round out leaves during it", () => {
 });
 
 describe("double", () => {
+  it.each([
+    { total: 8, cards: ["S5", "D3"], allowedBy: [] },
+    { total: 9, cards: ["S5", "D4"], allowedBy: ["nineToEleven"] },
+    {
+      total: 10,
+      cards: ["S6", "D4"],
+      allowedBy: ["nineToEleven", "tenToEleven"],
+    },
+    {
+      total: 11,
+      cards: ["S6", "D5"],
+      allowedBy: ["nineToEleven", "tenToEleven"],
+    },
+    { total: 12, cards: ["ST", "D2"], allowedBy: [] },
+  ] as const)(
+    "on $total is allowed by $allowedBy",
+    ({ cards: [first, second], allowedBy }) => {
+      const limits = ["nineToEleven", "tenToEleven"] as const;
+
+      const allowing = limits.filter((doubleOn) => {
+        const table = seatedTable([1], {
+          rules: { doubleOn },
+          shoeTop: [first, "H7", second, "D9"],
+        });
+        const { state } = applied(table, {
+          type: "bet",
+          seat: 1,
+          amountCents: BET_CENTS,
+        });
+        const result = reduce(
+          state,
+          { type: "double", seat: 1 },
+          openTime(state),
+        );
+        return result.kind === "applied";
+      });
+
+      expect(allowing).toEqual(allowedBy);
+    },
+  );
+
   it("emits handDoubled with the doubled bet and the balance after it", () => {
     const { events } = applied(onFirstTurn(), { type: "double", seat: 1 });
 
@@ -192,6 +233,25 @@ describe("split", () => {
     const state = onFirstTurn();
 
     const result = reduce(state, { type: "split", seat: 1 }, openTime(state));
+
+    expect(result).toEqual({ kind: "rejected", reason: "notAllowed" });
+  });
+});
+
+describe("a split ace that can be split again", () => {
+  it("can't be hit while it waits", () => {
+    const table = seatedTable([1], {
+      rules: { resplitAces: true },
+      shoeTop: ["SA", "C9", "DA", "C8", "HA"],
+    });
+    const dealt = applied(table, {
+      type: "bet",
+      seat: 1,
+      amountCents: BET_CENTS,
+    }).state;
+    const { state } = applied(dealt, { type: "split", seat: 1 });
+
+    const result = reduce(state, { type: "hit", seat: 1 }, openTime(state));
 
     expect(result).toEqual({ kind: "rejected", reason: "notAllowed" });
   });
