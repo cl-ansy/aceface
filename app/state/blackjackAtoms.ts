@@ -131,7 +131,11 @@ export const linkNoticeAtom = atom<LinkNotice | null>(null);
 export const sentMessageAtom = atom<SentMessage | null>(null);
 
 /** Whether a repayment or a bankruptcy is waiting for its answer. */
-const isWalletBusyAtom = atom(false);
+const isWalletBusyAtom = atom(
+  (get) =>
+    get(repaymentAtom)?.status === "sent" ||
+    get(bankruptcyStatusAtom) === "sent",
+);
 
 /** The marker you've asked for, until its credits are here or there won't be any. */
 const askedMarkerAtom = atom<symbol | null>(null);
@@ -431,9 +435,6 @@ const endRepaymentAtom = atom(
     if (repayment?.key !== key || repayment.status === "refused") {
       return;
     }
-    if (repayment.status === "sent") {
-      set(isWalletBusyAtom, false);
-    }
     if (wentThrough) {
       set(repaymentAtom, null);
       set(debtDialogAtom, false);
@@ -465,13 +466,11 @@ export const payDebtAtom = atom(null, (get, set, amountCents: number) => {
       };
   const { key } = repayment;
   set(lostSeatAtom, null);
-  set(isWalletBusyAtom, true);
   set(repaymentAtom, { ...repayment, status: "sent" });
   const giveUp = (status: "unanswered" | "sessionEnded") => {
     const current = get(repaymentAtom);
     if (current?.key === key && current.status === "sent") {
       set(repaymentAtom, { ...current, status });
-      set(isWalletBusyAtom, false);
     }
   };
   hearAnswer(
@@ -503,9 +502,6 @@ const endBankruptcyAtom = atom(null, (get, set, wentThrough: boolean) => {
   if (status === null || status === "refused") {
     return;
   }
-  if (status === "sent") {
-    set(isWalletBusyAtom, false);
-  }
   set(bankruptcyStatusAtom, wentThrough ? null : "refused");
   if (wentThrough) {
     set(bankruptcyQuestionAtom, false);
@@ -523,7 +519,6 @@ export const declareBankruptcyAtom = atom(null, (get, set) => {
     return;
   }
   set(lostSeatAtom, null);
-  set(isWalletBusyAtom, true);
   set(bankruptcyStatusAtom, "sent");
   hearAnswer(
     connection.declareBankruptcy(),
@@ -531,7 +526,6 @@ export const declareBankruptcyAtom = atom(null, (get, set) => {
     (status) => {
       if (get(bankruptcyStatusAtom) === "sent") {
         set(bankruptcyStatusAtom, status);
-        set(isWalletBusyAtom, false);
       }
     },
   );
@@ -1017,7 +1011,6 @@ export function bindTableConnection(
     store.set(connectionStatusAtom, "connecting");
     store.set(stoppedStatusAtom, null);
     store.set(sentMessageAtom, null);
-    store.set(isWalletBusyAtom, false);
     store.set(askedMarkerAtom, null);
     stopCheckingQuestion();
     store.set(bankruptcyQuestionAtom, false);
