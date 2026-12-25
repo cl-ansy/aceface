@@ -1011,6 +1011,18 @@ describe("the wallet", () => {
     expect(await walletsHeard(connection)).toEqual([EMPTY_WALLET]);
   });
 
+  it("asks the markers route for a marker", async () => {
+    const { connection } = await online();
+    const fetchStub = vi.fn<typeof fetch>(async () => new Response());
+    vi.stubGlobal("fetch", fetchStub);
+
+    await connection.takeMarker(crypto.randomUUID());
+
+    expect(fetchStub.mock.calls.map(([path]) => path)).toEqual([
+      "/api/wallet/markers",
+    ]);
+  });
+
   describe("of a player who went bankrupt today", () => {
     const EVENING = Date.UTC(2026, 11, 22, 22);
     const HOUR_MS = 3_600_000;

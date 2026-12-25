@@ -25,6 +25,7 @@ const OTHER_SEAT = 5;
 const DAY_MS = 86_400_000;
 const NOON = Date.UTC(2026, 11, 22, 12);
 const REPAYMENT_KEY = "5e0c1f0a-8f0e-4b52-9d0f-6f3f0c8f2a11";
+const MARKER_KEY = "0b7d3c52-1f64-4e0e-8a35-9c1d2e7f4b60";
 // The first shuffle emits shoeShuffled, then the local join emits seatJoined.
 const SEQ_AFTER_JOIN = 2;
 
@@ -212,14 +213,17 @@ async function loseAll(
 }
 
 /** Loses the starting balance, then a marker's credits too. */
-async function goBrokeInDebt(laterCards: Hand = []): Promise<OpenTable> {
+async function goBrokeInDebt(
+  laterCards: Hand = [],
+  markerKey: string = crypto.randomUUID(),
+): Promise<OpenTable> {
   const opened = await subscribed(
     createLocalTable({
       shuffle: stackedShuffle([...SHOE_TOP, ...SECOND_LOSS, ...laterCards]),
     }),
   );
   await loseAll(opened.table, STARTING_GRANT_CENTS);
-  await opened.table.takeMarker();
+  await opened.table.takeMarker(markerKey);
   await loseAll(opened.table, MARKER_CENTS);
   return opened;
 }
@@ -231,7 +235,7 @@ async function goBrokeAfterBankruptcy(): Promise<TableConnection> {
   await table.declareBankruptcy();
   await sit(table, LOCAL_SEAT);
   await loseAll(table, STARTING_GRANT_CENTS);
-  await table.takeMarker();
+  await table.takeMarker(crypto.randomUUID());
   await loseAll(table, MARKER_CENTS);
   await leave(table);
   return table;
@@ -291,7 +295,7 @@ async function leave(table: TableConnection): Promise<void> {
 async function inDebt(): Promise<OpenTable> {
   const opened = await goBroke();
   await leave(opened.table);
-  await opened.table.takeMarker();
+  await opened.table.takeMarker(crypto.randomUUID());
   return opened;
 }
 
@@ -789,7 +793,7 @@ describe("createLocalTable", () => {
     it("takes a marker's credits along", async () => {
       const { table, listener } = await goBroke();
       await leave(table);
-      await table.takeMarker();
+      await table.takeMarker(crypto.randomUUID());
 
       await sit(table, OTHER_SEAT);
 
@@ -803,7 +807,7 @@ describe("createLocalTable", () => {
     it("credits a broke seat with a marker", async () => {
       const { table, listener } = await goBroke();
 
-      await table.takeMarker();
+      await table.takeMarker(crypto.randomUUID());
 
       expect(lastView(listener)?.seats[LOCAL_SEAT]?.balanceCents).toBe(
         MARKER_CENTS,
@@ -813,7 +817,7 @@ describe("createLocalTable", () => {
     it("sends the credit as seatCredited", async () => {
       const { table, listener } = await goBroke();
 
-      await table.takeMarker();
+      await table.takeMarker(crypto.randomUUID());
 
       expect(lastEventTypes(listener)).toEqual(["seatCredited"]);
     });
@@ -821,17 +825,34 @@ describe("createLocalTable", () => {
     it("says a broke player's marker was lent", async () => {
       const { table } = await goBroke();
 
-      expect(await table.takeMarker()).toBe(true);
+      expect(await table.takeMarker(crypto.randomUUID())).toBe(true);
     });
 
     it("says no to a player who can still bet", async () => {
-      expect(await createLocalTable().takeMarker()).toBe(false);
+      expect(await createLocalTable().takeMarker(crypto.randomUUID())).toBe(
+        false,
+      );
+    });
+
+    it("lends once however often it's asked with one key", async () => {
+      const { table } = await goBrokeInDebt([], MARKER_KEY);
+
+      await table.takeMarker(MARKER_KEY);
+
+      expect((await walletOf(table))?.debtCents).toBe(MARKER_CENTS);
+    });
+
+    it("answers a repeated key with a yes", async () => {
+      const { table } = await goBroke();
+      await table.takeMarker(MARKER_KEY);
+
+      expect(await table.takeMarker(MARKER_KEY)).toBe(true);
     });
 
     it("adds the marker to the debt", async () => {
       const { table } = await goBroke();
 
-      await table.takeMarker();
+      await table.takeMarker(crypto.randomUUID());
 
       expect((await walletOf(table))?.debtCents).toBe(MARKER_CENTS);
     });
@@ -842,7 +863,7 @@ describe("createLocalTable", () => {
       table.subscribeWallet(({ debtCents }) => debts.push(debtCents));
       await flushMicrotasks();
 
-      await table.takeMarker();
+      await table.takeMarker(crypto.randomUUID());
 
       expect(debts).toEqual([0, MARKER_CENTS]);
     });
@@ -863,7 +884,7 @@ describe("createLocalTable", () => {
       const { table } = await goBroke();
       await leave(table);
 
-      await table.takeMarker();
+      await table.takeMarker(crypto.randomUUID());
 
       expect(await walletOf(table)).toEqual({
         balanceCents: MARKER_CENTS,
@@ -877,7 +898,7 @@ describe("createLocalTable", () => {
       const { table } = await openTable();
       await leave(table);
 
-      await table.takeMarker();
+      await table.takeMarker(crypto.randomUUID());
 
       expect(await walletOf(table)).toEqual({
         balanceCents: STARTING_GRANT_CENTS,
@@ -891,7 +912,7 @@ describe("createLocalTable", () => {
       const { table, listener } = await openTable();
       const calls = listener.mock.calls.length;
 
-      await table.takeMarker();
+      await table.takeMarker(crypto.randomUUID());
 
       expect(listener.mock.calls.length).toBe(calls);
     });
@@ -899,7 +920,7 @@ describe("createLocalTable", () => {
     it("lends nothing to a seat that can still bet", async () => {
       const { table } = await openTable();
 
-      await table.takeMarker();
+      await table.takeMarker(crypto.randomUUID());
 
       expect((await walletOf(table))?.debtCents).toBe(0);
     });
@@ -1029,7 +1050,7 @@ describe("createLocalTable", () => {
       const { table, listener } = await goBroke();
       throwOnce(listener);
 
-      await expect(table.takeMarker()).rejects.toThrow(BUG);
+      await expect(table.takeMarker(crypto.randomUUID())).rejects.toThrow(BUG);
 
       expect((await walletOf(table))?.debtCents).toBe(MARKER_CENTS);
     });

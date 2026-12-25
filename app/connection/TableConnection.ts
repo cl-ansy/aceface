@@ -73,10 +73,11 @@ export interface TableConnection {
   /**
    * Asks for a marker, only while broke. Whether it was lent, or a rejection
    * when there's no telling. The credits come as messages: an update for a
-   * seat, and the wallet with none. A session that has ended rejects with a
+   * seat, and the wallet with none. `key` is a UUID, and asking again with the
+   * same one never lends twice. A session that has ended rejects with a
    * `SessionEndedError`, here and in `repayDebt` and `declareBankruptcy`.
    */
-  takeMarker(): Promise<boolean>;
+  takeMarker(key: string): Promise<boolean>;
   /**
    * The player's wallet: once on subscribing, if it's known, then whenever the
    * balance or the debt changes. It can also come unchanged, or with only

@@ -69,6 +69,7 @@ export function createLocalTable({
   };
   let bankruptOn: string | null = null;
   const paidKeys = new Set<string>();
+  const lentKeys = new Set<string>();
   let isClosed = false;
   const messages = createFeed<ServerMessage>(() => ({
     kind: "snapshot",
@@ -143,16 +144,21 @@ export function createLocalTable({
     run({ type: "join", seat, balanceCents });
   }
 
-  function lendMarker(): boolean {
-    const [seat] = heldSeats();
-    if (seat !== undefined) {
-      return (
-        canTakeMarker(state, seat) &&
-        run({ type: "credit", seat, amountCents: MARKER_CENTS })
-      );
+  function lendMarker(key: string): boolean {
+    if (lentKeys.has(key)) {
+      return true;
     }
-    if (!isBroke(wallet.balanceCents, state.rules)) {
+    const [seat] = heldSeats();
+    const canLend =
+      seat === undefined
+        ? isBroke(wallet.balanceCents, state.rules)
+        : canTakeMarker(state, seat);
+    if (!canLend) {
       return false;
+    }
+    lentKeys.add(key);
+    if (seat !== undefined) {
+      return run({ type: "credit", seat, amountCents: MARKER_CENTS });
     }
     setWallet({
       balanceCents: wallet.balanceCents + MARKER_CENTS,
@@ -215,7 +221,7 @@ export function createLocalTable({
       });
     },
     subscribe: messages.subscribe,
-    takeMarker: () => Promise.resolve().then(lendMarker),
+    takeMarker: (key) => Promise.resolve().then(() => lendMarker(key)),
     subscribeWallet: wallets.subscribe,
     subscribeNames: () => () => undefined,
     repayDebt: (amountCents, key) =>

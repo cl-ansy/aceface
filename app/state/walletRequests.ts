@@ -47,7 +47,7 @@ export const takeMarkerAtom = atom(null, (get, set) => {
   // A yes can come before the credits it's about, so it ends nothing. The
   // timer does if they never come.
   setTimeout(end, ANSWER_TIMEOUT_MS);
-  connection.takeMarker().then(
+  connection.takeMarker(crypto.randomUUID()).then(
     (isLent) => {
       if (!isLent) {
         end();

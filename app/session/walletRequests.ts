@@ -19,8 +19,8 @@ export const RETRY_WAITS_MS: ReadonlyArray<number> = [1000, 3000];
  * known, at once and with a SessionEndedError when the session has ended. The table sends the wallet itself, to every tab the player has open.
  */
 
-export function requestMarker(): Promise<boolean> {
-  return post(API_PATHS.markers, crypto.randomUUID());
+export function requestMarker(key: string): Promise<boolean> {
+  return post(API_PATHS.markers, key);
 }
 
 export function requestRepayment(
