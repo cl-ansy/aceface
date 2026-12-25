@@ -467,6 +467,14 @@ export function chipLayout(
       addPurse(targets, seat, purses.get(seat) ?? startingPurse(balanceCents));
     }
   }
+  return new Map([...targets, ...boxChipLayout(view)]);
+}
+
+/** Where every chip in the boxes rests for this view, whatever the purses hold. */
+export function boxChipLayout(
+  view: PublicView,
+): ReadonlyMap<ChipKey, PieceTarget> {
+  const targets = new Map<ChipKey, PieceTarget>();
   if (view.round === null) {
     for (const seat of SEAT_NUMBERS) {
       const betCents = view.seats[seat]?.betCents;

@@ -46,8 +46,13 @@ import {
 import type { Jitter, Pose } from "@/scene/blackjack/pose";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
 import { startingPurses } from "@/scene/blackjack/purse";
+import type { PurseFlow } from "@/scene/blackjack/purse";
 import type { Move } from "@/scene/blackjack/timeline/moves";
-import { layoutAfter } from "@/scene/blackjack/timeline/purseSteps";
+import {
+  boxChipChanges,
+  layoutAfter,
+  purseFlows as flowsOf,
+} from "@/scene/blackjack/timeline/purseSteps";
 import { CHIP_MS } from "@/scene/blackjack/timeline/timing";
 import { samplePose, trackEnd } from "@/scene/blackjack/timeline/tracks";
 import type { Track } from "@/scene/blackjack/timeline/tracks";
@@ -138,6 +143,15 @@ export function layoutSteps(
     current = step.layout;
     return result;
   });
+}
+
+/** The chips each seat's purse pays and gets back between two layouts. For tests. */
+export function purseFlows(
+  event: ClientEvent,
+  current: ReadonlyMap<PieceKey, PieceTarget>,
+  next: ReadonlyMap<PieceKey, PieceTarget>,
+): ReadonlyMap<SeatNumber, PurseFlow> {
+  return flowsOf(boxChipChanges(event, current, next));
 }
 
 /** A chip's part in one event: its track from the event's start, and when it shows. */

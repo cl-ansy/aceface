@@ -8,6 +8,8 @@ import type {
 import type { ChipDenomination } from "@/lib/chips";
 import { chipDenomination, chipStack } from "@/scene/blackjack/chips";
 import {
+  boxChipLayout,
+  cardLayout,
   chipIndex,
   chipSeat,
   isChipKey,
@@ -146,16 +148,13 @@ export function boxChipChanges(
  * The chips each seat's purse pays into its boxes in an event, and the
  * chips it gets back: its bets' chips that aren't lost, and any payout.
  */
-export function purseFlows(
-  event: ClientEvent,
-  current: ReadonlyMap<PieceKey, PieceTarget>,
-  next: ReadonlyMap<PieceKey, PieceTarget>,
-): ReadonlyMap<SeatNumber, PurseFlow> {
-  const { entering, leaving, lost, paidBeside, paidCents } = boxChipChanges(
-    event,
-    current,
-    next,
-  );
+export function purseFlows({
+  entering,
+  leaving,
+  lost,
+  paidBeside,
+  paidCents,
+}: BoxChipChanges): ReadonlyMap<SeatNumber, PurseFlow> {
   const flows = new Map<
     SeatNumber,
     { out: Array<ChipDenomination>; back: Array<ChipDenomination> }
@@ -181,9 +180,21 @@ export function purseFlows(
 }
 
 /**
+ * Events that change no bet, purse or settlement. An event that isn't here is
+ * only slower. Comparing the views instead would miss insurance chips: an
+ * answer emits no event, so both views can have chips not laid out yet.
+ */
+const MOVES_NO_CHIPS: ReadonlySet<ClientEvent["type"]> = new Set([
+  "cardDealt",
+  "dealerPeeked",
+  "holeCardRevealed",
+]);
+
+/**
  * The purses after an event, and where everything rests then: each purse
  * pays for the chips its boxes take, gets back the chips that come home,
- * and colours up once the round has ended.
+ * and colours up once the round has ended. `boxChips` is null for an event
+ * that moves no chips.
  */
 export function layoutAfter(
   event: ClientEvent,
@@ -193,8 +204,17 @@ export function layoutAfter(
 ): {
   readonly layout: ReadonlyMap<PieceKey, PieceTarget>;
   readonly purses: ReadonlyMap<SeatNumber, Purse>;
+  readonly boxChips: BoxChipChanges | null;
 } {
-  const flows = purseFlows(event, current, tableLayout(view, purses));
-  const after = nextPurses(purses, flows, view, event);
-  return { layout: tableLayout(view, after), purses: after };
+  if (MOVES_NO_CHIPS.has(event.type)) {
+    const chips = [...current].filter(([key]) => isChipKey(key));
+    return {
+      layout: new Map([...cardLayout(view), ...chips]),
+      purses,
+      boxChips: null,
+    };
+  }
+  const boxChips = boxChipChanges(event, current, boxChipLayout(view));
+  const after = nextPurses(purses, purseFlows(boxChips), view, event);
+  return { layout: tableLayout(view, after), purses: after, boxChips };
 }

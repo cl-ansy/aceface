@@ -693,6 +693,8 @@ type ChipMoves = {
   readonly purse: ReadonlyArray<Move>;
 };
 
+const NO_CHIP_MOVES: ChipMoves = { leaving: [], from: new Map(), purse: [] };
+
 function chipMoves(
   event: ClientEvent,
   current: Layout,
@@ -799,19 +801,17 @@ function pieceMoves(
  * back, and the rest slide. A chip coming home lands on a chip new to the
  * purse; one the purse pays straight back out stays in the box as the new
  * chip, and one it breaks for change goes in place.
- * The event decides how things move, never where they end up.
+ * The event decides how things move, never where they end up. `changes` is
+ * null for an event that moves no chips.
  */
 export function choreograph(
   event: ClientEvent,
   current: ReadonlyMap<PieceKey, PieceTarget>,
   next: ReadonlyMap<PieceKey, PieceTarget>,
+  changes: BoxChipChanges | null = boxChipChanges(event, current, next),
 ): Choreography {
-  const chips = chipMoves(
-    event,
-    current,
-    next,
-    boxChipChanges(event, current, next),
-  );
+  const chips =
+    changes === null ? NO_CHIP_MOVES : chipMoves(event, current, next, changes);
   return {
     moves: [
       // A chip goes before one of another value takes its key.
