@@ -1,5 +1,9 @@
 import { MAIN_TABLE } from "@/connection/tablePath";
-import { SESSION_ENDED_TEXT } from "@/session/request";
+import {
+  FAILED_TEXT,
+  NO_ANSWER_TEXT,
+  SESSION_ENDED_TEXT,
+} from "@/lib/failureText";
 import type {
   LobbyTable,
   ReadFailure,
@@ -12,9 +16,6 @@ export const NEW_TABLE = "New table";
 export const REFRESHING = "Refreshing…";
 export const HAND_IN_THE_WAY = "Finish your hand first.";
 export const SWITCH_FAILED = "You couldn’t switch tables. Try again.";
-
-const NO_ANSWER = "No answer. Check your connection and try again.";
-const FAILED = "Something went wrong. Refresh the page and try again.";
 
 export type TableItem = TableDialog | "main";
 
@@ -49,9 +50,9 @@ export const NEW_TABLE_FAILURE_TEXT: Readonly<
   nameNotAllowed:
     "That name isn’t allowed. Use plain letters, numbers and spaces, with only '\u00a0&\u00a0!\u00a0?\u00a0- as punctuation, and no swearing.",
   tooManyTables: "That’s all the new tables for now. Try again in 24 hours.",
-  noAnswer: NO_ANSWER,
+  noAnswer: NO_ANSWER_TEXT,
   sessionEnded: SESSION_ENDED_TEXT,
-  failed: FAILED,
+  failed: FAILED_TEXT,
 };
 
 export const JOIN_FAILURE_TEXT: Readonly<Record<JoinFailure, string>> = {
@@ -59,15 +60,15 @@ export const JOIN_FAILURE_TEXT: Readonly<Record<JoinFailure, string>> = {
   alreadyHere: "You’re already at this table.",
   handInTheWay: HAND_IN_THE_WAY,
   notNow: SWITCH_FAILED,
-  noAnswer: NO_ANSWER,
+  noAnswer: NO_ANSWER_TEXT,
   sessionEnded: SESSION_ENDED_TEXT,
-  failed: FAILED,
+  failed: FAILED_TEXT,
 };
 
 export const LOBBY_FAILURE_TEXT: Readonly<Record<ReadFailure, string>> = {
-  noAnswer: NO_ANSWER,
+  noAnswer: NO_ANSWER_TEXT,
   sessionEnded: SESSION_ENDED_TEXT,
-  failed: FAILED,
+  failed: FAILED_TEXT,
 };
 
 /** How the list is coming along. A failure is an alert of its own. */

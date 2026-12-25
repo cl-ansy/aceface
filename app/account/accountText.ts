@@ -1,7 +1,11 @@
 import { z } from "zod";
 
+import {
+  FAILED_TEXT,
+  NO_ANSWER_TEXT,
+  SESSION_ENDED_TEXT,
+} from "@/lib/failureText";
 import type { AccountFailure } from "@/session/accountRequests";
-import { SESSION_ENDED_TEXT } from "@/session/request";
 
 import {
   durationText,
@@ -92,6 +96,6 @@ export const FAILURE_TEXT: Readonly<Record<AccountFailure, string>> = {
   sessionEnded: SESSION_ENDED_TEXT,
   checkFailed:
     "We couldn’t check that you’re not a robot. Turn off any ad blocker here and try again.",
-  noAnswer: "No answer. Check your connection and try again.",
-  failed: "Something went wrong. Refresh the page and try again.",
+  noAnswer: NO_ANSWER_TEXT,
+  failed: FAILED_TEXT,
 };
