@@ -12,13 +12,12 @@ import designMd from "/DESIGN.md?raw";
 const REM_PX = 16;
 /** A name for the accent that the design format asks for, with no token of its own. */
 const DESIGN_ONLY_COLOR = "primary";
+const css = globalsCss.replaceAll(/\/\*.*?\*\//gs, "");
 
 type TextSize = { readonly fontPx: number; readonly linePx: number };
 
 function color(name: string): string {
-  const value = new RegExp(`--color-${name}: (#[0-9a-f]{6});`)
-    .exec(globalsCss)
-    ?.at(1);
+  const value = new RegExp(`--color-${name}: (#[0-9a-f]{6});`).exec(css)?.at(1);
   if (value === undefined) {
     throw new Error(`No --color-${name}`);
   }
@@ -75,11 +74,15 @@ function designSection(name: string): string {
 
 /** The theme's declarations whose names start with `--${prefix}-`, without it. */
 function themeTokens(prefix: string): ReadonlyMap<string, string> {
-  const [theme = ""] = captured(
-    /^@theme static \{\n(.*?)\n\}/ms,
-    globalsCss,
+  const [before = "", theme = "", after = ""] = captured(
+    /^(.*?)^@theme static \{\n(.*?)\n\}(.*)$/ms,
+    css,
     "the theme",
   );
+  const stray = new RegExp(`--${prefix}-[\\w*-]+\\s*:`).exec(before + after);
+  if (stray !== null) {
+    throw new Error(`Set outside the theme: ${stray[0]}`);
+  }
   const lines = theme
     .split("\n")
     .filter((line) => line.trimStart().startsWith(`--${prefix}-`));
@@ -109,8 +112,9 @@ function colorValue(value: string): string {
       ).join(" ");
 }
 
-function designColors(): Readonly<Record<string, string>> {
-  const written = new Map(
+/** DESIGN.md's colors as written, references included. */
+function writtenColors(): ReadonlyMap<string, string> {
+  return new Map(
     designSection("colors")
       .split("\n")
       .map((line) => {
@@ -122,9 +126,13 @@ function designColors(): Readonly<Record<string, string>> {
         return [name, value];
       }),
   );
-  written.delete(DESIGN_ONLY_COLOR);
+}
+
+function designColors(): Readonly<Record<string, string>> {
+  const written = writtenColors();
+  const tokens = [...written].filter(([name]) => name !== DESIGN_ONLY_COLOR);
   return Object.fromEntries(
-    [...written].map(([name, value]) => {
+    tokens.map(([name, value]) => {
       const reference = /^\{colors\.([\w-]+)\}$/.exec(value)?.[1];
       return [
         name,
@@ -182,6 +190,10 @@ function themeSizes(): Readonly<Record<string, TextSize>> {
 }
 
 describe("DESIGN.md's front matter", () => {
+  it("has the accent as its primary", () => {
+    expect(writtenColors().get(DESIGN_ONLY_COLOR)).toBe("{colors.accent}");
+  });
+
   it("has the theme's colors", () => {
     expect(designColors()).toEqual(themeColors());
   });
