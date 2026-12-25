@@ -10,8 +10,12 @@
   --font-condensed:
     "Sofia Sans Extra Condensed Variable", "Arial Narrow", sans-serif;
 
-  /* The keys' 824px and their margins, then those with a column each side. */
+  /*
+    Past the narrowest phones, then the keys' 824px and their margins, then
+    those with a column each side.
+  */
   --breakpoint-*: initial;
+  --breakpoint-narrow: 22.5rem;
   --breakpoint-bar: 53.5rem;
   --breakpoint-wide: 90rem;
 
@@ -124,6 +128,15 @@
   --text-help--line-height: 1.25rem;
 
   --radius-control: 4px;
+
+  /*
+    The bar's keys in all, a side key and one where there's less room, and a
+    key's lip. A new one goes in SPACING_SIZES in lib/utils.ts too.
+  */
+  --spacing-keys: 51.5rem;
+  --spacing-side-key: 8.375rem;
+  --spacing-side-key-short: 6.5rem;
+  --spacing-lip: 6px;
 }
 
 /* Everything short: keys, totals, amounts, titles and tabs. Never a sentence. */
@@ -157,7 +170,7 @@
 */
 @utility key {
   position: relative;
-  border-bottom: 6px solid;
+  border-bottom: var(--spacing-lip) solid;
   border-radius: var(--radius-control);
   outline: none;
 
@@ -177,15 +190,16 @@
 
   /* Moved down and cut off at the foot, which leaves 1px of the lip. */
   &:active {
-    translate: 0 5px;
-    clip-path: inset(-8px -8px 5px);
+    --key-press: calc(var(--spacing-lip) - 1px);
+    translate: 0 var(--key-press);
+    clip-path: inset(-8px -8px var(--key-press));
 
     /* What the key moved away from, or a press on its top edge isn't a click. */
     &::before {
       content: "";
       position: absolute;
-      inset: -5px 0 auto;
-      height: 5px;
+      inset: calc(-1 * var(--key-press)) 0 auto;
+      height: var(--key-press);
     }
   }
 }

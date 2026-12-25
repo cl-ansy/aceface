@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { FAILURE_TEXT } from "@/account/accountText";
 import { Button } from "@/components/ui/Button";
+import { DialogError } from "@/components/ui/Dialog";
 import type { AccountAnswer, AccountFailure } from "@/state/accountAtoms";
 
 export const ACCOUNT_TITLE = "Your account";
@@ -11,13 +12,7 @@ export function failureOf(answer: AccountAnswer): AccountFailure | null {
 }
 
 export function Failure({ reason }: { reason: AccountFailure | null }) {
-  return (
-    reason !== null && (
-      <p role="alert" className="text-error mt-2">
-        {FAILURE_TEXT[reason]}
-      </p>
-    )
-  );
+  return reason !== null && <DialogError>{FAILURE_TEXT[reason]}</DialogError>;
 }
 
 export function LinkButton({

@@ -1,0 +1,48 @@
+// @vitest-environment happy-dom
+import type { ReactNode } from "react";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
+import { createStore, Provider } from "jotai";
+import type { Store } from "jotai";
+import { afterEach, expect, it } from "vitest";
+
+import { viewFor } from "@aceface/engine/blackjack";
+import { seatedTable } from "@aceface/engine/blackjack/testing";
+
+import RulesDialog from "@/scene/blackjack/RulesDialog";
+import { TableDialog } from "@/scene/blackjack/TableDialog";
+import { tableViewAtom } from "@/state/blackjackAtoms";
+import { rulesDialogAtom } from "@/state/rulesDialogAtom";
+import { tableDialogAtom } from "@/state/tableAtoms";
+
+afterEach(cleanup);
+
+it.each<[string, ReactNode, (store: Store) => void]>([
+  [
+    "the rules",
+    <RulesDialog key="rules" />,
+    (store) => store.set(rulesDialogAtom, "rules"),
+  ],
+  [
+    "a table dialog",
+    <TableDialog key="table" />,
+    (store) => store.set(tableDialogAtom, "join"),
+  ],
+])("gives focus back to what opened %s", async (_, dialog, open) => {
+  const store = createStore();
+  store.set(tableViewAtom, viewFor(seatedTable([]), []));
+  render(
+    <Provider store={store}>
+      <button type="button">Opener</button>
+      {dialog}
+    </Provider>,
+  );
+  const opener = screen.getByRole("button", { name: "Opener" });
+  opener.focus();
+  act(() => open(store));
+  await screen.findByRole("dialog");
+
+  await userEvent.keyboard("{Escape}");
+
+  await expect.poll(() => document.activeElement).toBe(opener);
+});

@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { Button } from "@/components/ui/Button";
-import { DialogKeys } from "@/components/ui/Dialog";
+import { DialogError, DialogKeys } from "@/components/ui/Dialog";
 import {
   Form,
   FormControl,
@@ -15,6 +15,8 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
+  OneFieldForm,
+  OneFieldFormKey,
 } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
@@ -148,8 +150,7 @@ function NewTableForm() {
   }, [failure, setFocus]);
   return (
     <Form {...form}>
-      <form
-        className="bar:grid-cols-2 mt-2 grid gap-x-2 gap-y-4"
+      <OneFieldForm
         onSubmit={(event) =>
           void form.handleSubmit(({ name }) => makeTable(name))(event)
         }
@@ -182,11 +183,10 @@ function NewTableForm() {
             </FormItem>
           )}
         />
-        {/* Level with the field, under its label. */}
-        <Button type="submit" className="bar:mt-6" disabled={isMaking}>
+        <OneFieldFormKey disabled={isMaking}>
           {isMaking ? "Making…" : "Make table"}
-        </Button>
-      </form>
+        </OneFieldFormKey>
+      </OneFieldForm>
     </Form>
   );
 }
@@ -216,11 +216,7 @@ function NewTableScreen() {
           {isLeaving ? "Leaving…" : "Go to table"}
         </Button>
       </ShareTable>
-      {problem !== null && (
-        <p role="alert" className="text-error mt-2">
-          {problem}
-        </p>
-      )}
+      {problem !== null && <DialogError>{problem}</DialogError>}
     </>
   );
 }
@@ -269,8 +265,9 @@ function LobbyRow({ table }: { table: LobbyTable }) {
           {code !== null && (
             // A column of its own from `bar`: the key's width and a gap from the end.
             <span
-              className="text-text-muted bar:absolute bar:right-32 bar:top-1/2
-                bar:-translate-y-1/2"
+              className="text-text-muted bar:absolute
+                bar:right-[calc(var(--spacing-side-key-short)+--spacing(6))]
+                bar:top-1/2 bar:-translate-y-1/2"
             >
               {code}
             </span>
@@ -302,7 +299,7 @@ function LobbyRow({ table }: { table: LobbyTable }) {
         <Button
           variant="side"
           size="side"
-          className="min-w-26"
+          className="min-w-side-key-short"
           aria-label={isLeaving ? undefined : `Join ${fullName}`}
           disabled={!canSwitch || isFull}
           onClick={() => switchTable(table.code)}
@@ -337,20 +334,14 @@ function LobbyList() {
         </ul>
       )}
       {status !== "loading" && status !== "loaded" && (
-        <p role="alert" className="text-error mt-2">
-          {LOBBY_FAILURE_TEXT[status]}
-        </p>
+        <DialogError>{LOBBY_FAILURE_TEXT[status]}</DialogError>
       )}
-      {problem !== null && (
-        <p role="alert" className="text-error mt-2">
-          {problem}
-        </p>
-      )}
+      {problem !== null && <DialogError>{problem}</DialogError>}
       {/* Never off while it loads, which would drop its focus. */}
       <Button
         variant="side"
         size="side"
-        className="mt-5 min-w-33.5 self-end"
+        className="min-w-side-key mt-5 self-end"
         onClick={() => void loadLobby()}
       >
         {status === "loading" && tables !== null ? REFRESHING : "Refresh"}
@@ -371,8 +362,7 @@ function JoinTable() {
   const { isSubmitting } = form.formState;
   return (
     <Form {...form}>
-      <form
-        className="bar:grid-cols-2 mt-2 grid gap-x-2 gap-y-4"
+      <OneFieldForm
         onSubmit={(event) =>
           void form.handleSubmit(async ({ code }) => {
             const failure = await joinTable(code);
@@ -408,15 +398,10 @@ function JoinTable() {
             </FormItem>
           )}
         />
-        {/* Level with the field, under its label. */}
-        <Button
-          type="submit"
-          className="bar:mt-6"
-          disabled={isSubmitting || !canSwitch}
-        >
+        <OneFieldFormKey disabled={isSubmitting || !canSwitch}>
           {isLeaving ? "Leaving…" : "Join"}
-        </Button>
-      </form>
+        </OneFieldFormKey>
+      </OneFieldForm>
     </Form>
   );
 }

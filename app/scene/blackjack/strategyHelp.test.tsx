@@ -16,6 +16,7 @@ import type { StrategyPanel } from "@/state/strategyAtoms";
 const SEAT = 3;
 const BET_CENTS = 1000;
 const ELEVEN_V_SIX: Hand = ["H5", "D6", "S6", "CT"];
+const SIXTEEN_V_TEN: Hand = ["ST", "DT", "H6", "C8"];
 const NINETEEN_V_ACE: Hand = ["HT", "DA", "S9", "C8"];
 
 function markup(
@@ -60,6 +61,15 @@ describe("hints", () => {
     });
 
     expect(markedButtons(html)).toEqual(["Decline"]);
+  });
+
+  it("mark Surrender when it's the best play", () => {
+    const html = markup(<BottomBar />, {
+      shoeTop: SIXTEEN_V_TEN,
+      panel: "open",
+    });
+
+    expect(markedButtons(html)).toEqual(["Surrender"]);
   });
 
   it("mark nothing while basic strategy is closed", () => {

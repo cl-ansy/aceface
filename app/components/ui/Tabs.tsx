@@ -11,7 +11,7 @@ const TabsList = forwardRef<
 >(({ className, ...props }, ref) => (
   <TabsPrimitive.List
     ref={ref}
-    className={cn("bar:gap-7 flex gap-5 max-[22.5rem]:gap-3", className)}
+    className={cn("bar:gap-7 max-narrow:gap-3 flex gap-5", className)}
     {...props}
   />
 ));
@@ -24,11 +24,10 @@ const TabsTrigger = forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      `caps text-tab-phone max-[22.5rem]:text-heading bar:text-tab
-      text-text-muted data-[state=active]:border-accent
-      data-[state=active]:text-text focus-visible:focus-ring h-12 border-b-4
-      border-transparent pt-1 whitespace-nowrap disabled:pointer-events-none
-      disabled:opacity-50`,
+      `caps text-tab-phone max-narrow:text-heading bar:text-tab text-text-muted
+      data-[state=active]:border-accent data-[state=active]:text-text
+      focus-visible:focus-ring h-12 border-b-4 border-transparent pt-1
+      whitespace-nowrap disabled:pointer-events-none disabled:opacity-50`,
       className,
     )}
     {...props}

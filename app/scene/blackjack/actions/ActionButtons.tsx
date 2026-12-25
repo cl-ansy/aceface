@@ -32,7 +32,7 @@ function PlayButton({
     <Button
       variant={action}
       // Four across don't fit the narrowest phones at full size.
-      className="max-[22.5rem]:text-side"
+      className="max-narrow:text-side"
       shortcut={TABLE_KEYS[action]}
       isBest={isBest}
       disabled={disabled}
