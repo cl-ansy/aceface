@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import { DECK } from "../cards.ts";
-import type { SeatedAction } from "./intents.ts";
+import type { SeatedAction, TableIntent } from "./intents.ts";
 import { reduce } from "./reducer.ts";
 import { createTableRules } from "./rules.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
 import { createTable, HOLE_CARD_INDEX } from "./state.ts";
-import type { TableState } from "./state.ts";
+import type { Hand, TableState } from "./state.ts";
 import { openTime, runScenario } from "./testing/scenarioRunner.ts";
 import { loadScenarios } from "./testing/scenarios.ts";
 import { applied, seatedTable } from "./testing/tables.ts";
 import { HIDDEN_CARD, redactEvent, viewFor } from "./view.ts";
-import type { ClientCard } from "./view.ts";
+import type { ClientCard, ClientEvent, TableView } from "./view.ts";
 
 const BET_CENTS = 1000;
 const SIX_DECKS = 6;
@@ -201,6 +201,51 @@ describe("viewFor", () => {
     const view = viewFor(onPairTurn(), [1]);
 
     expect(view.shoe.remaining).toBe(DECK.length * SIX_DECKS - 4);
+  });
+});
+
+/** Every event and view seat 1 gets in a round, up to the hole card's reveal. */
+function sentBeforeReveal(
+  shoeTop: Hand,
+  intents: ReadonlyArray<TableIntent>,
+): ReadonlyArray<ClientEvent | TableView> {
+  let state = seatedTable([1], { shoeTop });
+  const sent: Array<ClientEvent | TableView> = [];
+  for (const intent of intents) {
+    const step = applied(state, intent);
+    const events = step.events.map(redactEvent);
+    const reveal = events.findIndex(({ type }) => type === "holeCardRevealed");
+    if (reveal !== -1) {
+      return [...sent, ...events.slice(0, reveal)];
+    }
+    state = step.state;
+    sent.push(...events, viewFor(state, [1]));
+  }
+  throw new Error("The hole card was never revealed");
+}
+
+describe("what a client is sent before the reveal", () => {
+  const BET = { type: "bet", seat: 1, amountCents: BET_CENTS } as const;
+  const INSURE = { type: "insurance", seat: 1, take: true } as const;
+  const HIT = { type: "hit", seat: 1 } as const;
+  const STAND = { type: "stand", seat: 1 } as const;
+
+  it("is the same for any hole card under a ten", () => {
+    const intents = [BET, HIT, STAND];
+
+    const withFive = sentBeforeReveal(["S9", "HK", "D4", "D5", "C2"], intents);
+    const withNine = sentBeforeReveal(["S9", "HK", "D4", "D9", "C2"], intents);
+
+    expect(withFive).toEqual(withNine);
+  });
+
+  it("is the same for any hole card under an ace", () => {
+    const intents = [BET, INSURE, HIT, STAND];
+
+    const withFive = sentBeforeReveal(["S9", "HA", "D4", "D5", "C2"], intents);
+    const withNine = sentBeforeReveal(["S9", "HA", "D4", "D9", "C2"], intents);
+
+    expect(withFive).toEqual(withNine);
   });
 });
 
