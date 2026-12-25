@@ -18,7 +18,7 @@ import {
   sitAnchorKey,
 } from "@/scene/blackjack/anchors";
 import type { Anchor } from "@/scene/blackjack/anchors";
-import { focusBar } from "@/scene/blackjack/barFocus";
+import { focusBar } from "@/lib/barFocus";
 import type { NameObstacles } from "@/scene/blackjack/badgePlacement";
 import { dealerLabel, totalLabel } from "@/scene/blackjack/cardText";
 import { handRows } from "@/scene/blackjack/handRows";

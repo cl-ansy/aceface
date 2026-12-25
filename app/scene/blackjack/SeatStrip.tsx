@@ -2,7 +2,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
-import { focusBar } from "@/scene/blackjack/barFocus";
+import { focusBar } from "@/lib/barFocus";
 import { rejectionText } from "@/scene/blackjack/rejectionText";
 import { TABLE_KEYS } from "@/scene/blackjack/shortcuts";
 import type { SideAction } from "@/scene/blackjack/sideActions";

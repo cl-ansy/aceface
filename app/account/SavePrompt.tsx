@@ -2,7 +2,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { LuX } from "react-icons/lu";
 
 import { Button } from "@/components/ui/Button";
-import { focusBar } from "@/scene/blackjack/barFocus";
+import { focusBar } from "@/lib/barFocus";
 import {
   accountDialogAtom,
   dismissSavePromptAtom,

@@ -4,7 +4,7 @@ import { BottomBar } from "@/scene/blackjack/BottomBar";
 import { HandBadges } from "@/scene/blackjack/HandBadges";
 import { ui } from "@/scene/ui";
 
-export default function BlackjackGameManager() {
+export default function BlackjackParts() {
   return (
     <>
       <ui.In>

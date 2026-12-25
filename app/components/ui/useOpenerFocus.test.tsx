@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BAR_ID } from "@/scene/blackjack/barFocus";
-import { useOpenerFocus } from "@/scene/blackjack/useOpenerFocus";
+import { BAR_ID } from "@/lib/barFocus";
+import { useOpenerFocus } from "@/components/ui/useOpenerFocus";
 
 type Focusable = { readonly focus: () => void };
 

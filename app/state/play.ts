@@ -13,8 +13,8 @@ import {
   sitRejection,
 } from "@aceface/engine/blackjack";
 
-import { openCountdown } from "@/scene/blackjack/countdown";
-import type { Countdown } from "@/scene/blackjack/countdown";
+import { openCountdown } from "@/state/countdown";
+import type { Countdown } from "@/state/countdown";
 import { canSendAtom, rejectionAtom, sentMessageAtom } from "@/state/sending";
 import {
   caughtUpAtom,

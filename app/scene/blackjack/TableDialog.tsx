@@ -4,7 +4,7 @@ import { useAtom } from "jotai";
 import { orLoadFailed } from "@/components/LoadFailed";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/Dialog";
 import { TABLE_ITEM_LABELS } from "@/scene/blackjack/tableText";
-import { useOpenerFocus } from "@/scene/blackjack/useOpenerFocus";
+import { useOpenerFocus } from "@/components/ui/useOpenerFocus";
 import { tableDialogAtom } from "@/state/tableAtoms";
 
 const TableScreens = orLoadFailed(

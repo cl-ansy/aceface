@@ -13,7 +13,7 @@ import { isStopped } from "@/connection/TableConnection";
 import type { TableConnection } from "@/connection/TableConnection";
 import { tablePath } from "@/connection/tablePath";
 import { announcement } from "@/scene/blackjack/announce";
-import type { Countdown } from "@/scene/blackjack/countdown";
+import type { Countdown } from "@/state/countdown";
 import { isSameSummary } from "@/scene/blackjack/roundSummary";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 import {

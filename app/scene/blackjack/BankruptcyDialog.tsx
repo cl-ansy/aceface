@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/Dialog";
 import { formatCredits } from "@/lib/currency";
-import { focusBar } from "@/scene/blackjack/barFocus";
+import { focusBar } from "@/lib/barFocus";
 import { walletOutcomeText } from "@/scene/blackjack/walletText";
 import {
   bankruptcyQuestionAtom,

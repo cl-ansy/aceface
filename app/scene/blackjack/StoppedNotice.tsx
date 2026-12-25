@@ -3,7 +3,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { Button } from "@/components/ui/Button";
 import type { StoppedStatus } from "@/connection/TableConnection";
 import { MAIN_TABLE, tablePath } from "@/connection/tablePath";
-import { focusBar } from "@/scene/blackjack/barFocus";
+import { focusBar } from "@/lib/barFocus";
 import { NoticeRow } from "@/scene/blackjack/NoticeRow";
 import type { SideAction } from "@/scene/blackjack/sideActions";
 import { accountDialogAtom } from "@/state/accountAtoms";

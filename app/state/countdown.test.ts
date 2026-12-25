@@ -9,7 +9,7 @@ import type {
 } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
-import { openCountdown, timeWarningText } from "@/scene/blackjack/countdown";
+import { openCountdown, timeWarningText } from "@/state/countdown";
 
 const YOU = 3;
 const OTHER = 5;

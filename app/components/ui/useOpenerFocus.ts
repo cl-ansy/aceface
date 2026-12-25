@@ -1,6 +1,6 @@
 import { useRef } from "react";
 
-import { focusBar } from "@/scene/blackjack/barFocus";
+import { focusBar } from "@/lib/barFocus";
 
 /** Gives focus back, as a dialog closes, to what had it as the dialog opened. Spread it on `DialogContent`. */
 export function useOpenerFocus() {

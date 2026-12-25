@@ -8,7 +8,7 @@ import { rulesSummary } from "@/scene/blackjack/rulesText";
 import { SHORTCUTS } from "@/scene/blackjack/shortcuts";
 import { statsSummary } from "@/scene/blackjack/statsText";
 import type { FactGroup } from "@/scene/blackjack/statsText";
-import { useOpenerFocus } from "@/scene/blackjack/useOpenerFocus";
+import { useOpenerFocus } from "@/components/ui/useOpenerFocus";
 import {
   seatStatsAtom,
   strategyStatsAtom,

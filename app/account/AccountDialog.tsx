@@ -8,7 +8,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/Dialog";
-import { useOpenerFocus } from "@/scene/blackjack/useOpenerFocus";
+import { useOpenerFocus } from "@/components/ui/useOpenerFocus";
 import { accountDialogAtom } from "@/state/accountAtoms";
 
 const TITLE = "Your account";

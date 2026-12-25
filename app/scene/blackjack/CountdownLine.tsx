@@ -2,8 +2,8 @@ import { useState } from "react";
 import { useAtomValue } from "jotai";
 
 import { cn } from "@/lib/utils";
-import { timeWarningText } from "@/scene/blackjack/countdown";
-import type { Countdown } from "@/scene/blackjack/countdown";
+import { timeWarningText } from "@/state/countdown";
+import type { Countdown } from "@/state/countdown";
 import {
   countdownAtom,
   secondsLeftAtom,

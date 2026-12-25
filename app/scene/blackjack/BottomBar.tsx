@@ -8,7 +8,7 @@ import {
 } from "@/scene/blackjack/actions/ActionButtons";
 import { OFFER_QUESTIONS } from "@/scene/blackjack/actions/actionSlots";
 import { BankruptcyDialog } from "@/scene/blackjack/BankruptcyDialog";
-import { BAR_ID, focusBar } from "@/scene/blackjack/barFocus";
+import { BAR_ID, focusBar } from "@/lib/barFocus";
 import { barState, isYourMove, titlePlace } from "@/scene/blackjack/barState";
 import { BetControls } from "@/scene/blackjack/BetControls";
 import { CountdownLine } from "@/scene/blackjack/CountdownLine";
