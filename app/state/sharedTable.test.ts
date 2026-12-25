@@ -1016,6 +1016,15 @@ describe("declareBankruptcyAtom", () => {
     expect(store.get(canSendAtom)).toBe(false);
   });
 
+  it("goes out once, however often you press", () => {
+    const { store, connection } = askedAboutBankruptcy();
+    store.set(declareBankruptcyAtom);
+
+    store.set(declareBankruptcyAtom);
+
+    expect(connection.declareBankruptcy).toHaveBeenCalledOnce();
+  });
+
   it("sends nothing while you can still bet", () => {
     const { store, connection } = inDebt();
 
