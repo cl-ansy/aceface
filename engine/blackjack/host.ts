@@ -173,7 +173,26 @@ export function walletChange(
       return event.balanceCents === null
         ? { kind: "settlement", seat: event.seat, cents: event.creditCents }
         : null;
-    default:
+    case "seatCredited":
+    case "betPlaced":
+    case "betWithdrawn":
+    case "satOut":
+    case "betsLocked":
+    case "cardDealt":
+    case "holeCardRevealed":
+    case "insuranceOffered":
+    case "insuranceClosed":
+    case "dealerPeeked":
+    case "turnStarted":
+    case "handSplit":
+    case "handDoubled":
+    case "handSurrendered":
+    case "handStood":
+    case "handBusted":
+    case "roundEnded":
+    case "cutCardReached":
+    case "shuffleNeeded":
+    case "shoeShuffled":
       return null;
   }
 }
