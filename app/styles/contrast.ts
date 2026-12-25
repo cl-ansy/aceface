@@ -3,6 +3,7 @@ import { KEY_VARIANTS } from "@/styles/keyVariants";
 // WCAG 2.2 relative luminance and contrast ratio:
 // https://www.w3.org/TR/WCAG22/#dfn-relative-luminance
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const SHORT_HEX_COLOR = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i;
 const LINEAR_THRESHOLD = 0.04045;
 const LUMINANCE_OFFSET = 0.05;
 
@@ -66,9 +67,10 @@ function channel(hex: string, start: number): number {
   return channelLuminance(Number.parseInt(hex.slice(start, start + 2), 16));
 }
 
-function relativeLuminance(hex: string): number {
+function relativeLuminance(color: string): number {
+  const hex = color.replace(SHORT_HEX_COLOR, "#$1$1$2$2$3$3");
   if (!HEX_COLOR.test(hex)) {
-    throw new Error(`Not a six-digit hex color: ${hex}`);
+    throw new Error(`Not a three- or six-digit hex color: ${color}`);
   }
   return (
     0.2126 * channel(hex, 1) +
