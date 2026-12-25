@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { pursePose } from "@/scene/blackjack/layout";
-import { trayPose } from "@/scene/blackjack/rack";
+import { pursePose } from "@/scene/blackjack/pieces/layout";
+import { trayPose } from "@/scene/blackjack/pieces/rack";
 import type { Move } from "@/scene/blackjack/timeline/moves";
 import { rackCrowding } from "@/scene/blackjack/timeline/testing";
 import { CHIP_MS } from "@/scene/blackjack/timeline/timing";

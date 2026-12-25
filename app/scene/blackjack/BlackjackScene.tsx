@@ -7,8 +7,8 @@ import StatsFailed from "@/scene/dev/StatsFailed";
 import Stools from "@/scene/common/meshes/Stools";
 import TableMesh from "@/scene/common/meshes/TableMesh";
 import BlackjackParts from "@/scene/blackjack/BlackjackParts";
-import Peeker from "@/scene/blackjack/Peeker";
-import RackFloat from "@/scene/blackjack/RackFloat";
+import Peeker from "@/scene/blackjack/pieces/Peeker";
+import RackFloat from "@/scene/blackjack/pieces/RackFloat";
 
 const Stats = orLoadFailed(() => import("@/scene/dev/Stats"), StatsFailed);
 

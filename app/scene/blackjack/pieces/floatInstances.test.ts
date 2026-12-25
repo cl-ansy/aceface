@@ -10,8 +10,8 @@ import {
 import type { InstancedBufferAttribute } from "three";
 
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
-import { createFloatInstances } from "@/scene/blackjack/floatInstances";
-import { rackFloat } from "@/scene/blackjack/rack";
+import { createFloatInstances } from "@/scene/blackjack/pieces/floatInstances";
+import { rackFloat } from "@/scene/blackjack/pieces/rack";
 import { chipLayerIndex } from "@/scene/common/meshes/chipModel";
 
 const CHIP_VERTICES = 3;

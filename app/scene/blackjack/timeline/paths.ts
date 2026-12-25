@@ -1,17 +1,20 @@
 import { TABLE } from "@/lib/table";
-import { CARD_REST_Y, FACE_DOWN_REST_Y } from "@/scene/blackjack/cardRests";
+import {
+  CARD_REST_Y,
+  FACE_DOWN_REST_Y,
+} from "@/scene/blackjack/pieces/cardRests";
 import {
   DEALER_FAN_X,
   DISCARD_POSE,
   SHOE_POSE,
-} from "@/scene/blackjack/layout";
+} from "@/scene/blackjack/pieces/layout";
 import {
   FACE_DOWN_ROLL,
   FACE_UP_ROLL,
   isFaceDown,
   LEVEL_PITCH,
-} from "@/scene/blackjack/pose";
-import type { Pose } from "@/scene/blackjack/pose";
+} from "@/scene/blackjack/pieces/pose";
+import type { Pose } from "@/scene/blackjack/pieces/pose";
 import {
   CHIP_MS,
   COLLECT_LIFT_MS,

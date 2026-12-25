@@ -18,25 +18,25 @@ import {
   FLAT_REST,
   cardRests,
   tuckedRests,
-} from "@/scene/blackjack/cardRests";
-import type { CardRest } from "@/scene/blackjack/cardRests";
+} from "@/scene/blackjack/pieces/cardRests";
+import type { CardRest } from "@/scene/blackjack/pieces/cardRests";
 import {
   chipStack,
   MAX_CHIPS_PER_STACK,
   WAGER_STACKS,
-} from "@/scene/blackjack/chipStack";
+} from "@/scene/blackjack/pieces/chipStack";
 import {
   MAX_PURSE_COLUMN,
   PURSE_SLOTS,
   startingPurse,
-} from "@/scene/blackjack/purse";
-import type { Purse } from "@/scene/blackjack/purse";
+} from "@/scene/blackjack/pieces/purse";
+import type { Purse } from "@/scene/blackjack/pieces/purse";
 import {
   FACE_DOWN_ROLL,
   FACE_UP_ROLL,
   LEVEL_PITCH,
-} from "@/scene/blackjack/pose";
-import type { Pose } from "@/scene/blackjack/pose";
+} from "@/scene/blackjack/pieces/pose";
+import type { Pose } from "@/scene/blackjack/pieces/pose";
 import {
   BACK_LAYER,
   CARD_LENGTH,

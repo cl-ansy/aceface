@@ -8,10 +8,10 @@ import {
   SHOE_FLOOR_RISE,
   SHOE_LEAN,
   SHOE_POSE,
-} from "@/scene/blackjack/layout";
-import { NO_JITTER } from "@/scene/blackjack/pose";
-import type { Pose } from "@/scene/blackjack/pose";
-import { poseMatrix } from "@/scene/blackjack/poseMatrix";
+} from "@/scene/blackjack/pieces/layout";
+import { NO_JITTER } from "@/scene/blackjack/pieces/pose";
+import type { Pose } from "@/scene/blackjack/pieces/pose";
+import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
 import { CARD_THICKNESS, CARD_WIDTH } from "@/scene/common/meshes/cards";
 
 /**

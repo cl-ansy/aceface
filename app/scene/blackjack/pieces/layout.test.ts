@@ -7,9 +7,9 @@ import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import { Vector3 } from "three";
 
 import { TABLE } from "@/lib/table";
-import { FACE_DOWN_BOW } from "@/scene/blackjack/cardRests";
-import { MAX_PURSE_COLUMN } from "@/scene/blackjack/purse";
-import type { ChipKey, PieceTarget } from "@/scene/blackjack/layout";
+import { FACE_DOWN_BOW } from "@/scene/blackjack/pieces/cardRests";
+import { MAX_PURSE_COLUMN } from "@/scene/blackjack/pieces/purse";
+import type { ChipKey, PieceTarget } from "@/scene/blackjack/pieces/layout";
 import {
   cardLayout,
   chipIndex,
@@ -19,9 +19,13 @@ import {
   purseChipKey,
   SHOE_POSE,
   stackChipKey,
-} from "@/scene/blackjack/layout";
-import { FACE_UP_ROLL, isFaceDown, NO_JITTER } from "@/scene/blackjack/pose";
-import type { Pose } from "@/scene/blackjack/pose";
+} from "@/scene/blackjack/pieces/layout";
+import {
+  FACE_UP_ROLL,
+  isFaceDown,
+  NO_JITTER,
+} from "@/scene/blackjack/pieces/pose";
+import type { Pose } from "@/scene/blackjack/pieces/pose";
 import {
   BACK_LAYER,
   CARD_BOW,
@@ -29,7 +33,7 @@ import {
   CARD_THICKNESS,
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
-import { poseMatrix } from "@/scene/blackjack/poseMatrix";
+import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
 import { CHIP_DIAMETER } from "@/scene/common/meshes/chipModel";
 import {
   axes,
@@ -39,8 +43,8 @@ import {
   hand,
   handTargets,
   viewWith,
-} from "@/scene/blackjack/testing/layouts";
-import type { Rect } from "@/scene/blackjack/testing/layouts";
+} from "@/scene/blackjack/pieces/testing/layouts";
+import type { Rect } from "@/scene/blackjack/pieces/testing/layouts";
 
 // The rank and suit printed in a card's top-left corner, measured off the
 // card art: 13% of its width and 24% of its length, with a little margin.

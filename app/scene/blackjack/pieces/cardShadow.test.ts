@@ -2,19 +2,19 @@ import { describe, expect, it } from "vitest";
 import { Matrix4, Vector3 } from "three";
 
 import { TABLE } from "@/lib/table";
-import { CARD_REST_Y, cardRests } from "@/scene/blackjack/cardRests";
+import { CARD_REST_Y, cardRests } from "@/scene/blackjack/pieces/cardRests";
 import {
   cardShadowMatrix,
   cardShadowStrength,
-} from "@/scene/blackjack/cardShadow";
-import { CARD_FAN_X } from "@/scene/blackjack/layout";
+} from "@/scene/blackjack/pieces/cardShadow";
+import { CARD_FAN_X } from "@/scene/blackjack/pieces/layout";
 import {
   FACE_DOWN_ROLL,
   FACE_UP_ROLL,
   LEVEL_PITCH,
   NO_JITTER,
-} from "@/scene/blackjack/pose";
-import type { Pose } from "@/scene/blackjack/pose";
+} from "@/scene/blackjack/pieces/pose";
+import type { Pose } from "@/scene/blackjack/pieces/pose";
 import { FELT_SHADOW_LIFT } from "@/scene/common/meshes/feltShadow";
 
 const RESTING: Pose = {

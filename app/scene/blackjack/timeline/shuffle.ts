@@ -1,13 +1,16 @@
 import { TABLE } from "@/lib/table";
-import { FACE_DOWN_REST_Y } from "@/scene/blackjack/cardRests";
-import { DISCARD_POSE, SHOE_POSE } from "@/scene/blackjack/layout";
-import { FACE_DOWN_ROLL, LEVEL_PITCH } from "@/scene/blackjack/pose";
-import type { Pose } from "@/scene/blackjack/pose";
+import { FACE_DOWN_REST_Y } from "@/scene/blackjack/pieces/cardRests";
+import { DISCARD_POSE, SHOE_POSE } from "@/scene/blackjack/pieces/layout";
+import { FACE_DOWN_ROLL, LEVEL_PITCH } from "@/scene/blackjack/pieces/pose";
+import type { Pose } from "@/scene/blackjack/pieces/pose";
 import {
   CUT_CARD_REVEAL,
   SHOE_FLOOR_SHIFT,
-} from "@/scene/blackjack/shoeStackBody";
-import type { CardBlock, ShoeBody } from "@/scene/blackjack/shoeStackBody";
+} from "@/scene/blackjack/pieces/shoeStackBody";
+import type {
+  CardBlock,
+  ShoeBody,
+} from "@/scene/blackjack/pieces/shoeStackBody";
 import { hashSeed, seededRandom } from "@/scene/blackjack/timeline/random";
 import {
   SHUFFLE_CUT_MS,

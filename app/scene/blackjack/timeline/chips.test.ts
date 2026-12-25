@@ -9,10 +9,10 @@ import type {
 } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
-import { chipStack } from "@/scene/blackjack/chipStack";
+import { chipStack } from "@/scene/blackjack/pieces/chipStack";
 import { TABLE } from "@/lib/table";
-import { chipLayout } from "@/scene/blackjack/layout";
-import { RACK_PLACES, trayPose } from "@/scene/blackjack/rack";
+import { chipLayout } from "@/scene/blackjack/pieces/layout";
+import { RACK_PLACES, trayPose } from "@/scene/blackjack/pieces/rack";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
 import type { InstanceFrame } from "@/scene/blackjack/timeline/instancePool";
 import { layoutSteps, messageTable } from "@/scene/blackjack/timeline/testing";

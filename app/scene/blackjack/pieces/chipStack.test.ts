@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { CENTS_PER_CREDIT } from "@aceface/engine/blackjack";
 
-import { chipStack, MAX_CHIPS_PER_STACK } from "@/scene/blackjack/chipStack";
+import {
+  chipStack,
+  MAX_CHIPS_PER_STACK,
+} from "@/scene/blackjack/pieces/chipStack";
 
 describe("chipStack", () => {
   it("draws a 10,000 bet as one chip", () => {

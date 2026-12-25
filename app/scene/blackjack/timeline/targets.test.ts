@@ -4,8 +4,8 @@ import { publicView } from "@aceface/engine/blackjack";
 import { parseScenario } from "@aceface/engine/blackjack/testing";
 
 import { buildReplay } from "@/dev/replay";
-import type { PieceKey, PieceTarget } from "@/scene/blackjack/layout";
-import type { Pose } from "@/scene/blackjack/pose";
+import type { PieceKey, PieceTarget } from "@/scene/blackjack/pieces/layout";
+import type { Pose } from "@/scene/blackjack/pieces/pose";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
 import type { Move } from "@/scene/blackjack/timeline/moves";
 import { layoutSteps } from "@/scene/blackjack/timeline/testing";

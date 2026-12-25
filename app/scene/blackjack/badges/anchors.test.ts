@@ -19,7 +19,11 @@ import {
   handAnchors,
   seatHomeAzimuth,
 } from "@/scene/blackjack/badges/anchors";
-import { cardLayout, chipLayout, stackChipKey } from "@/scene/blackjack/layout";
+import {
+  cardLayout,
+  chipLayout,
+  stackChipKey,
+} from "@/scene/blackjack/pieces/layout";
 import {
   corners,
   FIVE_CARDS,
@@ -28,7 +32,7 @@ import {
   handTargets,
   rimPoints,
   viewWith,
-} from "@/scene/blackjack/testing/layouts";
+} from "@/scene/blackjack/pieces/testing/layouts";
 import {
   AZIMUTH_LIMIT,
   cameraPosition,

@@ -6,13 +6,21 @@ import { HIDDEN_CARD } from "@aceface/engine/blackjack";
 import { Vector3 } from "three";
 
 import { TABLE } from "@/lib/table";
-import { bowOffset, CARD_REST_Y, cardRests } from "@/scene/blackjack/cardRests";
-import type { CardRest } from "@/scene/blackjack/cardRests";
-import { CARD_FAN_X, DEALER_FAN_X } from "@/scene/blackjack/layout";
-import { JITTER_OFFSET, JITTER_YAW, NO_JITTER } from "@/scene/blackjack/pose";
-import type { Jitter } from "@/scene/blackjack/pose";
-import { poseMatrix } from "@/scene/blackjack/poseMatrix";
-import { FIVE_CARDS } from "@/scene/blackjack/testing/layouts";
+import {
+  bowOffset,
+  CARD_REST_Y,
+  cardRests,
+} from "@/scene/blackjack/pieces/cardRests";
+import type { CardRest } from "@/scene/blackjack/pieces/cardRests";
+import { CARD_FAN_X, DEALER_FAN_X } from "@/scene/blackjack/pieces/layout";
+import {
+  JITTER_OFFSET,
+  JITTER_YAW,
+  NO_JITTER,
+} from "@/scene/blackjack/pieces/pose";
+import type { Jitter } from "@/scene/blackjack/pieces/pose";
+import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
+import { FIVE_CARDS } from "@/scene/blackjack/pieces/testing/layouts";
 import {
   CARD_LENGTH,
   CARD_THICKNESS,

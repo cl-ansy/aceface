@@ -5,8 +5,8 @@ import type { ClientEvent, PublicView } from "@aceface/engine/blackjack";
 import { parseScenario } from "@aceface/engine/blackjack/testing";
 
 import { buildReplay } from "@/dev/replay";
-import { tableLayout } from "@/scene/blackjack/layout";
-import { nextPurses, startingPurses } from "@/scene/blackjack/purse";
+import { tableLayout } from "@/scene/blackjack/pieces/layout";
+import { nextPurses, startingPurses } from "@/scene/blackjack/pieces/purse";
 import { layoutAfter } from "@/scene/blackjack/timeline/purseSteps";
 
 const SCENARIO_PATH = /^\/docs\/scenarios\/(.+)\.json$/;

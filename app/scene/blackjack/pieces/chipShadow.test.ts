@@ -5,11 +5,11 @@ import { TABLE } from "@/lib/table";
 import {
   chipShadowMatrix,
   chipShadowStrength,
-} from "@/scene/blackjack/chipShadow";
-import { CHIP_REST_Y, stackPose } from "@/scene/blackjack/layout";
-import { FACE_UP_ROLL, LEVEL_PITCH } from "@/scene/blackjack/pose";
-import type { Pose } from "@/scene/blackjack/pose";
-import { rackFloat } from "@/scene/blackjack/rack";
+} from "@/scene/blackjack/pieces/chipShadow";
+import { CHIP_REST_Y, stackPose } from "@/scene/blackjack/pieces/layout";
+import { FACE_UP_ROLL, LEVEL_PITCH } from "@/scene/blackjack/pieces/pose";
+import type { Pose } from "@/scene/blackjack/pieces/pose";
+import { rackFloat } from "@/scene/blackjack/pieces/rack";
 import { CHIP_THICKNESS } from "@/scene/common/meshes/chipModel";
 import { FELT_SHADOW_LIFT } from "@/scene/common/meshes/feltShadow";
 

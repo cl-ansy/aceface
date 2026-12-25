@@ -23,10 +23,10 @@ import {
   PURSE_TOP_MIN,
   purseRuns,
   startingPurse,
-} from "@/scene/blackjack/purse";
-import type { Purse, PurseRun } from "@/scene/blackjack/purse";
+} from "@/scene/blackjack/pieces/purse";
+import type { Purse, PurseRun } from "@/scene/blackjack/pieces/purse";
 
-import { STARTING_GRANT_CENTS } from "../../../apiContract.ts";
+import { STARTING_GRANT_CENTS } from "../../../../apiContract.ts";
 
 // Every whole credit to 200,000, the balances the purse's limits are held to.
 const EVERY_BALANCE_CENTS = Array.from(

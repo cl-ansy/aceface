@@ -4,7 +4,7 @@ import { publicView, SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import type { Hand, SeatNumber } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/TableConnection";
-import { cardLayout } from "@/scene/blackjack/layout";
+import { cardLayout } from "@/scene/blackjack/pieces/layout";
 import { bindMotionPreferences } from "@/scene/blackjack/timeline/motionPreferences";
 import type { MotionWindow } from "@/scene/blackjack/timeline/motionPreferences";
 import { messageTable } from "@/scene/blackjack/timeline/testing";

@@ -6,7 +6,7 @@ import {
 
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import type { ChipDenomination } from "@/lib/chips";
-import { MAX_PURSE_CHIPS } from "@/scene/blackjack/purse";
+import { MAX_PURSE_CHIPS } from "@/scene/blackjack/pieces/purse";
 
 /**
  * The most chips a stack draws, and what the meshes budget for one: the

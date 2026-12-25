@@ -1,10 +1,10 @@
 import type { Matrix4 } from "three";
 
 import { TABLE } from "@/lib/table";
-import { CHIP_REST_Y } from "@/scene/blackjack/layout";
-import { LEVEL_PITCH } from "@/scene/blackjack/pose";
-import type { Jitter, Pose } from "@/scene/blackjack/pose";
-import { poseMatrix } from "@/scene/blackjack/poseMatrix";
+import { CHIP_REST_Y } from "@/scene/blackjack/pieces/layout";
+import { LEVEL_PITCH } from "@/scene/blackjack/pieces/pose";
+import type { Jitter, Pose } from "@/scene/blackjack/pieces/pose";
+import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
 import { CHIP_THICKNESS } from "@/scene/common/meshes/chipModel";
 import { FELT_SHADOW_LIFT } from "@/scene/common/meshes/feltShadow";
 

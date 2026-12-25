@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Hand } from "@aceface/engine/blackjack";
 
-import { insuranceChipKey } from "@/scene/blackjack/layout";
+import { insuranceChipKey } from "@/scene/blackjack/pieces/layout";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 

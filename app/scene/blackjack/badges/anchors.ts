@@ -12,7 +12,7 @@ import {
   firstCardX,
   seatFrame,
   handSpotX,
-} from "@/scene/blackjack/layout";
+} from "@/scene/blackjack/pieces/layout";
 import { DEFAULT_AZIMUTH, railAzimuth } from "@/scene/common/cameras/orbit";
 import { CARD_LENGTH, CARD_WIDTH } from "@/scene/common/meshes/cards";
 import { CHIP_DIAMETER } from "@/scene/common/meshes/chipModel";

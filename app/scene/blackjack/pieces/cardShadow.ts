@@ -1,11 +1,11 @@
 import type { Matrix4 } from "three";
 
 import { TABLE } from "@/lib/table";
-import { cardBow } from "@/scene/blackjack/cardBow";
-import { CARD_REST_Y } from "@/scene/blackjack/cardRests";
-import { FACE_UP_ROLL, LEVEL_PITCH } from "@/scene/blackjack/pose";
-import type { Jitter, Pose } from "@/scene/blackjack/pose";
-import { poseMatrix } from "@/scene/blackjack/poseMatrix";
+import { cardBow } from "@/scene/blackjack/pieces/cardBow";
+import { CARD_REST_Y } from "@/scene/blackjack/pieces/cardRests";
+import { FACE_UP_ROLL, LEVEL_PITCH } from "@/scene/blackjack/pieces/pose";
+import type { Jitter, Pose } from "@/scene/blackjack/pieces/pose";
+import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
 import { CARD_WIDTH } from "@/scene/common/meshes/cards";
 import { FELT_SHADOW_LIFT } from "@/scene/common/meshes/feltShadow";
 

@@ -3,16 +3,16 @@ import { Vector3 } from "three";
 
 import { createTableRules } from "@aceface/engine/blackjack";
 
-import { SHOE_FLOOR_RISE, SHOE_POSE } from "@/scene/blackjack/layout";
-import { NO_JITTER } from "@/scene/blackjack/pose";
-import { poseMatrix } from "@/scene/blackjack/poseMatrix";
+import { SHOE_FLOOR_RISE, SHOE_POSE } from "@/scene/blackjack/pieces/layout";
+import { NO_JITTER } from "@/scene/blackjack/pieces/pose";
+import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
 import {
   blockMatrix,
   CUT_CARD_REVEAL,
   cutCardMatrix,
   shoeBlock,
   shoeCounts,
-} from "@/scene/blackjack/shoeStackBody";
+} from "@/scene/blackjack/pieces/shoeStackBody";
 import { CARD_THICKNESS, CARD_WIDTH } from "@/scene/common/meshes/cards";
 
 const CARDS_BEHIND = 311;

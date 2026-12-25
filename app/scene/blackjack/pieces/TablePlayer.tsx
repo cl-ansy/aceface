@@ -3,25 +3,25 @@ import { Matrix4 } from "three";
 import { useFrame } from "@react-three/fiber";
 import { useAtomValue } from "jotai";
 
-import { cardBow } from "@/scene/blackjack/cardBow";
-import CardLayer from "@/scene/blackjack/CardLayer";
+import { cardBow } from "@/scene/blackjack/pieces/cardBow";
+import CardLayer from "@/scene/blackjack/pieces/CardLayer";
 import {
   cardShadowMatrix,
   cardShadowStrength,
-} from "@/scene/blackjack/cardShadow";
-import ChipLayer from "@/scene/blackjack/ChipLayer";
-import type { ChipLayerInstances } from "@/scene/blackjack/ChipLayer";
+} from "@/scene/blackjack/pieces/cardShadow";
+import ChipLayer from "@/scene/blackjack/pieces/ChipLayer";
+import type { ChipLayerInstances } from "@/scene/blackjack/pieces/ChipLayer";
 import {
   chipShadowMatrix,
   chipShadowStrength,
-} from "@/scene/blackjack/chipShadow";
-import { HIDDEN_MATRIX, poseMatrix } from "@/scene/blackjack/poseMatrix";
-import ShoeStack from "@/scene/blackjack/ShoeStack";
+} from "@/scene/blackjack/pieces/chipShadow";
+import { HIDDEN_MATRIX, poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
+import ShoeStack from "@/scene/blackjack/pieces/ShoeStack";
 import {
   blockMatrix,
   cutCardMatrix,
   standingShoe,
-} from "@/scene/blackjack/shoeStackBody";
+} from "@/scene/blackjack/pieces/shoeStackBody";
 import type { InstanceFrame } from "@/scene/blackjack/timeline/instancePool";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 import type { CardInstances } from "@/scene/common/meshes/cardLayer";

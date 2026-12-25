@@ -25,10 +25,14 @@ import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import type { TableMessage } from "@/connection/TableConnection";
 
-import { CHIP_CAPACITY } from "@/scene/blackjack/chipStack";
-import { MAX_PURSE_CHIPS, PURSE_SLOTS } from "@/scene/blackjack/purse";
-import { chipLayout, isPurseKey, pieceOf } from "@/scene/blackjack/layout";
-import type { PieceKey, PieceTarget } from "@/scene/blackjack/layout";
+import { CHIP_CAPACITY } from "@/scene/blackjack/pieces/chipStack";
+import { MAX_PURSE_CHIPS, PURSE_SLOTS } from "@/scene/blackjack/pieces/purse";
+import {
+  chipLayout,
+  isPurseKey,
+  pieceOf,
+} from "@/scene/blackjack/pieces/layout";
+import type { PieceKey, PieceTarget } from "@/scene/blackjack/pieces/layout";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
 import { seededRandom } from "@/scene/blackjack/timeline/random";
 import {

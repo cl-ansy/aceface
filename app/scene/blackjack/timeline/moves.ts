@@ -1,5 +1,9 @@
-import type { Piece, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
-import type { Pose } from "@/scene/blackjack/pose";
+import type {
+  Piece,
+  PieceKey,
+  PieceTarget,
+} from "@/scene/blackjack/pieces/layout";
+import type { Pose } from "@/scene/blackjack/pieces/pose";
 import type { Path } from "@/scene/blackjack/timeline/paths";
 import type { Easing, LayerChange } from "@/scene/blackjack/timeline/tracks";
 

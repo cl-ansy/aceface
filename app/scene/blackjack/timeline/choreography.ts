@@ -2,8 +2,12 @@ import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import type { SeatNumber, ClientEvent } from "@aceface/engine/blackjack";
 
 import type { ChipDenomination } from "@/lib/chips";
-import { chipStack } from "@/scene/blackjack/chipStack";
-import type { ChipKey, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
+import { chipStack } from "@/scene/blackjack/pieces/chipStack";
+import type {
+  ChipKey,
+  PieceKey,
+  PieceTarget,
+} from "@/scene/blackjack/pieces/layout";
 import {
   chipIndex,
   chipSeat,
@@ -13,9 +17,9 @@ import {
   payoutPose,
   pursePose,
   stackPose,
-} from "@/scene/blackjack/layout";
-import type { Pose } from "@/scene/blackjack/pose";
-import { RACK_PLACES, trayPose } from "@/scene/blackjack/rack";
+} from "@/scene/blackjack/pieces/layout";
+import type { Pose } from "@/scene/blackjack/pieces/pose";
+import { RACK_PLACES, trayPose } from "@/scene/blackjack/pieces/rack";
 import {
   HOLE_CARD,
   UPCARD,

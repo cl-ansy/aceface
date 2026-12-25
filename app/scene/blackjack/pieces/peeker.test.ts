@@ -4,9 +4,9 @@ import { publicView, SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import type { Hand, PlayerAction, PublicView } from "@aceface/engine/blackjack";
 
 import { TABLE } from "@/lib/table";
-import { cardLayout } from "@/scene/blackjack/layout";
-import { peekerModel } from "@/scene/blackjack/testing/peekerModel";
-import type { Pose } from "@/scene/blackjack/pose";
+import { cardLayout } from "@/scene/blackjack/pieces/layout";
+import { peekerModel } from "@/scene/blackjack/pieces/testing/peekerModel";
+import type { Pose } from "@/scene/blackjack/pieces/pose";
 import {
   EXTREME_JITTERS,
   messageTable,

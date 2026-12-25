@@ -16,14 +16,18 @@ import type {
 
 import type { TableMessage } from "@/connection/TableConnection";
 import { TABLE } from "@/lib/table";
-import { cardBow } from "@/scene/blackjack/cardBow";
-import { bowOffset } from "@/scene/blackjack/cardRests";
-import { cardLayout, chipLayout, SHOE_POSE } from "@/scene/blackjack/layout";
-import type { CardKey } from "@/scene/blackjack/layout";
-import { FACE_DOWN_ROLL, NO_JITTER } from "@/scene/blackjack/pose";
-import type { Jitter, Pose } from "@/scene/blackjack/pose";
-import { poseMatrix } from "@/scene/blackjack/poseMatrix";
-import { blockMatrix, shoeBlock } from "@/scene/blackjack/shoeStackBody";
+import { cardBow } from "@/scene/blackjack/pieces/cardBow";
+import { bowOffset } from "@/scene/blackjack/pieces/cardRests";
+import {
+  cardLayout,
+  chipLayout,
+  SHOE_POSE,
+} from "@/scene/blackjack/pieces/layout";
+import type { CardKey } from "@/scene/blackjack/pieces/layout";
+import { FACE_DOWN_ROLL, NO_JITTER } from "@/scene/blackjack/pieces/pose";
+import type { Jitter, Pose } from "@/scene/blackjack/pieces/pose";
+import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
+import { blockMatrix, shoeBlock } from "@/scene/blackjack/pieces/shoeStackBody";
 import { PULLED_POSE } from "@/scene/blackjack/timeline/paths";
 import {
   shuffleFrame,

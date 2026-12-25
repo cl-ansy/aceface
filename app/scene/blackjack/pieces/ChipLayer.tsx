@@ -2,13 +2,13 @@ import { useEffect, useImperativeHandle, useMemo } from "react";
 import type { Ref } from "react";
 import { DynamicDrawUsage } from "three";
 
-import type { ChipInstances } from "@/scene/blackjack/chipInstances";
+import type { ChipInstances } from "@/scene/blackjack/pieces/chipInstances";
 import {
   createChipInstances,
   disposeChipInstances,
-} from "@/scene/blackjack/chipInstances";
-import { CHIP_CAPACITY } from "@/scene/blackjack/chipStack";
-import { useChipTexture } from "@/scene/blackjack/useChipTexture";
+} from "@/scene/blackjack/pieces/chipInstances";
+import { CHIP_CAPACITY } from "@/scene/blackjack/pieces/chipStack";
+import { useChipTexture } from "@/scene/blackjack/pieces/useChipTexture";
 import type { FeltShadows } from "@/scene/common/meshes/feltShadow";
 import {
   createFeltShadows,

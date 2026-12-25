@@ -9,10 +9,10 @@ import { createTableRules } from "@aceface/engine/blackjack";
 
 import { Vector3 } from "three";
 
-import type { CardKey, PieceTarget } from "@/scene/blackjack/layout";
-import { NO_JITTER } from "@/scene/blackjack/pose";
-import type { Pose } from "@/scene/blackjack/pose";
-import { poseMatrix } from "@/scene/blackjack/poseMatrix";
+import type { CardKey, PieceTarget } from "@/scene/blackjack/pieces/layout";
+import { NO_JITTER } from "@/scene/blackjack/pieces/pose";
+import type { Pose } from "@/scene/blackjack/pieces/pose";
+import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
 import { CARD_LENGTH, CARD_WIDTH } from "@/scene/common/meshes/cards";
 import { CHIP_DIAMETER, CHIP_THICKNESS } from "@/scene/common/meshes/chipModel";
 

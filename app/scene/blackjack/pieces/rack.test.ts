@@ -4,11 +4,15 @@ import { Vector3 } from "three";
 
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import { TABLE } from "@/lib/table";
-import { NO_JITTER } from "@/scene/blackjack/pose";
-import type { Pose } from "@/scene/blackjack/pose";
-import { poseMatrix } from "@/scene/blackjack/poseMatrix";
-import { RACK_PLACES, rackFloat, trayPose } from "@/scene/blackjack/rack";
-import { rimPoints } from "@/scene/blackjack/testing/layouts";
+import { NO_JITTER } from "@/scene/blackjack/pieces/pose";
+import type { Pose } from "@/scene/blackjack/pieces/pose";
+import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
+import {
+  RACK_PLACES,
+  rackFloat,
+  trayPose,
+} from "@/scene/blackjack/pieces/rack";
+import { rimPoints } from "@/scene/blackjack/pieces/testing/layouts";
 import { CHIP_THICKNESS } from "@/scene/common/meshes/chipModel";
 
 // Positions are worked out in floating point.

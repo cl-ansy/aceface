@@ -1,6 +1,6 @@
 import type { PublicView } from "@aceface/engine/blackjack";
 
-import { shoeCounts } from "@/scene/blackjack/shoeStackBody";
+import { shoeCounts } from "@/scene/blackjack/pieces/shoeStackBody";
 import type {
   InstancePool,
   PooledInstance,

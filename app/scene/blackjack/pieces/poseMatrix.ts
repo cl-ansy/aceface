@@ -1,6 +1,6 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from "three";
 
-import type { Jitter, Pose } from "@/scene/blackjack/pose";
+import type { Jitter, Pose } from "@/scene/blackjack/pieces/pose";
 
 const UNIT_SCALE = new Vector3(1, 1, 1);
 const position = new Vector3();
