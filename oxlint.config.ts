@@ -18,6 +18,13 @@ const DREI_IMPORT = {
 // override for app/ repeats these and RELATIVE_ENGINE_IMPORT.
 const APP_PATHS = [DREI_IMPORT];
 
+const TABLE_VIEW_IMPORT = {
+  regex: String.raw`(^|/)state/(blackjackAtoms|tableViews)(\.ts)?$`,
+  importNames: ["tableViewAtom"],
+  message:
+    "The scene reads displayedViewAtom. For what the table's latest view has, add an atom in app/state/.",
+};
+
 const APP_OR_WORKER_IMPORT = {
   regex: String.raw`\.\./(app/|worker/|apiContract)`,
   message: "engine/ holds pure logic: no app or Worker imports.",
@@ -105,6 +112,20 @@ export default defineConfig({
         "no-restricted-imports": [
           "error",
           { paths: APP_PATHS, patterns: [RELATIVE_ENGINE_IMPORT] },
+        ],
+      },
+    },
+    {
+      files: ["app/scene/**"],
+      // The scene's tests set the view, as the connection does.
+      excludeFiles: ["**/*.test.{ts,tsx}"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: APP_PATHS,
+            patterns: [TABLE_VIEW_IMPORT, RELATIVE_ENGINE_IMPORT],
+          },
         ],
       },
     },

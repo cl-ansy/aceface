@@ -13,8 +13,8 @@ import type { FactGroup } from "@/scene/blackjack/statsText";
 import {
   seatStatsAtom,
   strategyStatsAtom,
+  tableRulesAtom,
   tableStatsAtom,
-  tableViewAtom,
   yourSeatAtom,
 } from "@/state/blackjackAtoms";
 import { RULES_TABS, rulesDialogAtom } from "@/state/rulesDialogAtom";
@@ -137,7 +137,7 @@ export function RulesTabs({ rules }: { rules: TableRules }) {
 
 /** The table's rules, keys, stats and an about text, opened from the table's menu or by a key. */
 export default function RulesDialog() {
-  const rules = useAtomValue(tableViewAtom)?.rules;
+  const rules = useAtomValue(tableRulesAtom);
   const [tab, setTab] = useAtom(rulesDialogAtom);
   const openerRef = useRef<HTMLElement | null>(null);
   if (!rules) {

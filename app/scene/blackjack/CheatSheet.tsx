@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, useMemo } from "react";
 import { useAtom, useAtomValue } from "jotai";
 import { LuChevronDown, LuChevronUp, LuX } from "react-icons/lu";
 
@@ -24,7 +24,7 @@ import {
   rowLabel,
 } from "@/scene/blackjack/cheatSheetText";
 import { TABLE_KEYS } from "@/scene/blackjack/shortcuts";
-import { tableViewAtom } from "@/state/blackjackAtoms";
+import { tableRulesAtom } from "@/state/blackjackAtoms";
 import { chartSpotAtom, strategyPanelAtom } from "@/state/strategyAtoms";
 
 const SECTIONS: ReadonlyArray<{ kind: ChartHand["kind"]; title: string }> = [
@@ -72,7 +72,7 @@ function Cell({ cell, isYours }: { cell: ChartCell; isYours: boolean }) {
 }
 
 function Chart({ rules, spot }: { rules: TableRules; spot: ChartSpot | null }) {
-  const rows = strategyChart(rules);
+  const rows = useMemo(() => strategyChart(rules), [rules]);
   return (
     <table
       className="caps text-chart w-full table-fixed border-separate
@@ -152,7 +152,7 @@ function Legend() {
  */
 export default function CheatSheet() {
   const [panel, setPanel] = useAtom(strategyPanelAtom);
-  const rules = useAtomValue(tableViewAtom)?.rules;
+  const rules = useAtomValue(tableRulesAtom);
   const spot = useAtomValue(chartSpotAtom);
   if (panel === "closed" || !rules) {
     return null;

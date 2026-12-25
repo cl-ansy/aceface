@@ -127,6 +127,8 @@ const ENGINE_FIXTURE_PATHS = {
 const NO_DREI = "HTML in the 3D tree goes through <ui.In>";
 const NO_RELATIVE_ENGINE = "Import the engine through @aceface/engine";
 
+const NO_TABLE_VIEW = "The scene reads displayedViewAtom";
+
 const importingName = (name: string, source: string) =>
   `export { ${name} } from "${source}";`;
 
@@ -141,9 +143,21 @@ const APP_REFUSED = [
   ["the timeline", importingName("Html", DREI), NO_DREI],
   ["the scene", importing("../../../engine/cards.ts"), NO_RELATIVE_ENGINE],
   ["app/lib", importing("../../engine/cards.ts"), NO_RELATIVE_ENGINE],
+  [
+    "the scene",
+    importingName("tableViewAtom", "@/state/blackjackAtoms"),
+    NO_TABLE_VIEW,
+  ],
+  [
+    "the scene",
+    importingName("tableViewAtom", "../../state/tableViews.ts"),
+    NO_TABLE_VIEW,
+  ],
 ] as const;
 
 const APP_ALLOWED = [
+  ["the scene", importingName("displayedViewAtom", "@/state/blackjackAtoms")],
+  ["a scene test", importingName("tableViewAtom", "@/state/blackjackAtoms")],
   ["the scene", importingName("CameraControls", DREI)],
 ] as const;
 
