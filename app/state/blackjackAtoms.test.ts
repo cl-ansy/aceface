@@ -50,6 +50,7 @@ import {
   displayedViewAtom,
   latestBalanceCentsAtom,
   legalActionsAtom,
+  lostSeatAtom,
   openSeatsAtom,
   placingBetAtom,
   REJECTION_MS,
@@ -196,6 +197,47 @@ describe("bindTableConnection", () => {
     bindTableConnection(store, createLocalTable(), timeline);
 
     expect(store.get(timelineAtom)).toBe(timeline);
+  });
+
+  it("doesn't take the last table's seat as lost", () => {
+    const store = createStore();
+    const last = fakeConnection();
+    const unbind = bindTableConnection(store, last.connection, quietTimeline());
+    last.broadcast({
+      kind: "snapshot",
+      view: viewFor(seatedTable([LOCAL_SEAT]), [LOCAL_SEAT]),
+    });
+    unbind();
+
+    const next = fakeConnection();
+    bindTableConnection(store, next.connection, quietTimeline());
+    next.broadcast({
+      kind: "snapshot",
+      view: viewFor(seatedTable([OTHER_SEAT]), []),
+    });
+
+    expect(store.get(lostSeatAtom)).toBeNull();
+  });
+
+  it("offers no seat until the new connection reports your wallet", () => {
+    const store = createStore();
+    const view = viewFor(seatedTable([OTHER_SEAT]), []);
+    const last = fakeConnection();
+    const unbind = bindTableConnection(store, last.connection, quietTimeline());
+    last.broadcast({ kind: "snapshot", view });
+    last.report({
+      balanceCents: STARTING_BALANCE_CENTS,
+      debtCents: 0,
+      isBankruptToday: false,
+      tableId: null,
+    });
+    unbind();
+
+    const next = fakeConnection();
+    bindTableConnection(store, next.connection, quietTimeline());
+    next.broadcast({ kind: "snapshot", view });
+
+    expect(store.get(openSeatsAtom)).toEqual([]);
   });
 });
 

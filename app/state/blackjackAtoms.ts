@@ -197,7 +197,7 @@ export const lostSeatAtom = atom<{ readonly balanceCents: number } | null>(
 
 const connectionAtom = atom<TableConnection | null>(null);
 
-/** What plays the table's events in the scene. Set once, by bindTableConnection. */
+/** What plays the table's events in the scene, or null while no connection is bound. */
 export const timelineAtom = atom<Timeline | null>(null);
 
 /** Your decisions against basic strategy since the connection was bound. */
@@ -701,19 +701,53 @@ function countSecondsLeft(store: Store): () => void {
   };
 }
 
+/**
+ * Puts back everything that belongs to one connection. `announcementAtom`
+ * isn't here, since its ids go on counting, and neither is
+ * `currentTableAtom`, which belongs to the page.
+ */
+function resetConnectionState(store: Store): void {
+  store.set(connectionAtom, null);
+  store.set(timelineAtom, null);
+  store.set(connectionStatusAtom, "connecting");
+  store.set(stoppedStatusAtom, null);
+  store.set(linkNoticeAtom, null);
+  store.set(tableViewAtom, null);
+  store.set(displayedViewAtom, null);
+  store.set(seatNamesAtom, NO_SEAT_NAMES);
+  store.set(roundOpenAtom, true);
+  store.set(awaitedSeqAtom, null);
+  store.set(lostSeatAtom, null);
+  store.set(leftSeatAtom, null);
+  store.set(lastRoundSeatAtom, null);
+  store.set(seatStatsAtom, NO_SEAT_STATS);
+  store.set(tableStatsAtom, NO_TABLE_STATS);
+  store.set(strategyStatsAtom, NO_STRATEGY_STATS);
+  store.set(pendingDecisionAtom, null);
+  store.set(latestWalletAtom, null);
+  store.set(walletAtom, null);
+  store.set(isWalletHeldAtom, false);
+  store.set(sentMessageAtom, null);
+  store.set(askedMarkerAtom, null);
+  store.set(rejectionAtom, null);
+  store.set(repaymentAtom, null);
+  store.set(debtDialogAtom, false);
+  store.set(bankruptcyStatusAtom, null);
+  store.set(bankruptcyQuestionAtom, false);
+  store.set(secondsLeftAtom, null);
+  store.set(timeWarningAtom, null);
+  store.set(tableSwitchAtom, null);
+}
+
 export function bindTableConnection(
   store: Store,
   connection: TableConnection,
   timeline: Timeline,
 ): () => void {
+  resetConnectionState(store);
   store.set(connectionAtom, connection);
   store.set(timelineAtom, timeline);
-  store.set(seatStatsAtom, NO_SEAT_STATS);
-  store.set(tableStatsAtom, NO_TABLE_STATS);
-  store.set(strategyStatsAtom, NO_STRATEGY_STATS);
-  store.set(pendingDecisionAtom, null);
   const seatHistory = createSeatHistory();
-  store.set(lastRoundSeatAtom, null);
   // The last round the scene has shown, which it stops showing once cleared.
   let lastRoundShown: RoundSummary | null = null;
   // The last event the table had sent when the wallet was reported. A payout
@@ -1028,31 +1062,15 @@ export function bindTableConnection(
     unsubscribeStatus();
     stopWaiting();
     stopTimingSwitch();
+    stopCounting();
+    stopCheckingQuestion();
+    stopDisplaying();
     clearTimeout(switchTimer);
     clearTimeout(answerTimer);
     opening.stop();
-    stopCounting();
-    store.set(secondsLeftAtom, null);
-    store.set(timeWarningAtom, null);
-    stopDisplaying();
     clearRejection();
     hideLinkNotice();
-    store.set(seatNamesAtom, NO_SEAT_NAMES);
-    store.set(connectionStatusAtom, "connecting");
-    store.set(stoppedStatusAtom, null);
-    store.set(sentMessageAtom, null);
-    store.set(askedMarkerAtom, null);
-    stopCheckingQuestion();
-    store.set(bankruptcyQuestionAtom, false);
-    store.set(bankruptcyStatusAtom, null);
-    store.set(repaymentAtom, null);
-    store.set(debtDialogAtom, false);
-    store.set(tableSwitchAtom, null);
-    store.set(leftSeatAtom, null);
-    store.set(lostSeatAtom, null);
-    store.set(awaitedSeqAtom, null);
-    store.set(connectionAtom, null);
-    store.set(timelineAtom, null);
+    resetConnectionState(store);
   };
 }
 
