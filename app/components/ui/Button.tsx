@@ -3,37 +3,28 @@ import { cva } from "class-variance-authority";
 import type { VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
+import { KEY_VARIANTS } from "@/styles/keyVariants";
+import type { KeyVariant } from "@/styles/keyVariants";
 
 const KEY =
   "key caps inline-flex min-w-0 items-center justify-center whitespace-nowrap hover:brightness-114 disabled:pointer-events-none";
 
+const KEY_STYLES: Readonly<Record<KeyVariant, string>> = {
+  hit: "border-key-hit-lip bg-key-hit text-key-hit-text disabled:border-key-hit-off-lip disabled:bg-key-hit-off disabled:text-key-hit-off-text",
+  stand:
+    "border-key-stand-lip bg-key-stand text-key-stand-text disabled:border-key-stand-off-lip disabled:bg-key-stand-off disabled:text-key-stand-off-text",
+  double:
+    "border-key-double-lip bg-key-double text-key-double-text disabled:border-key-double-off-lip disabled:bg-key-double-off disabled:text-key-double-off-text",
+  split:
+    "border-key-split-lip bg-key-split text-key-split-text disabled:border-key-split-off-lip disabled:bg-key-split-off disabled:text-key-split-off-text",
+  main: "border-key-main-lip bg-key-main text-key-main-text disabled:border-key-main-off-lip disabled:bg-key-main-off disabled:text-key-main-off-text",
+  side: "border-key-side-lip bg-key-side text-key-side-text disabled:border-key-side-off-lip disabled:bg-key-side-off disabled:text-key-side-off-text",
+};
+
 const buttonVariants = cva("shrink-0", {
   variants: {
     variant: {
-      hit: [
-        KEY,
-        "border-key-hit-lip bg-key-hit text-key-hit-text disabled:border-key-hit-off-lip disabled:bg-key-hit-off disabled:text-key-hit-off-text",
-      ],
-      stand: [
-        KEY,
-        "border-key-stand-lip bg-key-stand text-key-stand-text disabled:border-key-stand-off-lip disabled:bg-key-stand-off disabled:text-key-stand-off-text",
-      ],
-      double: [
-        KEY,
-        "border-key-double-lip bg-key-double text-key-double-text disabled:border-key-double-off-lip disabled:bg-key-double-off disabled:text-key-double-off-text",
-      ],
-      split: [
-        KEY,
-        "border-key-split-lip bg-key-split text-key-split-text disabled:border-key-split-off-lip disabled:bg-key-split-off disabled:text-key-split-off-text",
-      ],
-      main: [
-        KEY,
-        "border-key-main-lip bg-key-main text-key-main-text disabled:border-key-main-off-lip disabled:bg-key-main-off disabled:text-key-main-off-text",
-      ],
-      side: [
-        KEY,
-        "border-key-side-lip bg-key-side text-key-side-text disabled:border-key-side-off-lip disabled:bg-key-side-off disabled:text-key-side-off-text",
-      ],
+      ...KEY_STYLES,
       /** A plain stroke: the menu, a chevron or close. */
       icon: "text-text focus-visible:focus-ring inline-flex items-center justify-center",
       link: "text-text focus-visible:focus-ring inline-flex items-center underline underline-offset-4",
@@ -49,6 +40,7 @@ const buttonVariants = cva("shrink-0", {
       link: "min-h-11",
     },
   },
+  compoundVariants: [{ variant: [...KEY_VARIANTS], className: KEY }],
   defaultVariants: {
     variant: "main",
     size: "action",

@@ -1,3 +1,5 @@
+import { KEY_VARIANTS } from "@/styles/keyVariants";
+
 // WCAG 2.2 relative luminance and contrast ratio:
 // https://www.w3.org/TR/WCAG22/#dfn-relative-luminance
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
@@ -16,9 +18,11 @@ export type ContrastPair = {
   readonly minimum: number;
 };
 
-const KEYS = ["hit", "stand", "double", "split", "main", "side"] as const;
-/** The keys basic strategy's ring can go round. */
-const HINTED_KEYS = ["hit", "stand", "double", "split", "side"] as const;
+/**
+ * The keys whose color the strategy chart draws its ring on. No cell has
+ * main's. Round a button the ring is outside the key, on the surface.
+ */
+const HINTED_KEYS = KEY_VARIANTS.filter((key) => key !== "main");
 
 function pair(
   foreground: string,
@@ -40,10 +44,11 @@ export const CONTRAST_PAIRS: ReadonlyArray<ContrastPair> = [
   pair("error", "surface-raised", BODY_TEXT_RATIO),
   pair("loss-text", "loss", BODY_TEXT_RATIO),
   pair("chip-ink", "chip-badge", BODY_TEXT_RATIO),
-  ...KEYS.map((key) => pair(`key-${key}-text`, `key-${key}`, BODY_TEXT_RATIO)),
+  ...KEY_VARIANTS.map((key) =>
+    pair(`key-${key}-text`, `key-${key}`, BODY_TEXT_RATIO),
+  ),
   // Focus on a key is a ring of text inside its face.
-  ...KEYS.map((key) => pair("text", `key-${key}`, NON_TEXT_RATIO)),
-  // On the strategy chart the ring is on the cell.
+  ...KEY_VARIANTS.map((key) => pair("text", `key-${key}`, NON_TEXT_RATIO)),
   ...HINTED_KEYS.map((key) => pair("hint", `key-${key}`, NON_TEXT_RATIO)),
   pair("hint", "surface", NON_TEXT_RATIO),
   pair("edge", "surface", NON_TEXT_RATIO),
