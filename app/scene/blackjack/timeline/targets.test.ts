@@ -58,23 +58,54 @@ function offTarget(
   });
 }
 
+/** The pieces new to the layout, or changed in it, that nothing brings there. */
+function unmoved(
+  moves: ReadonlyArray<Move>,
+  current: ReadonlyMap<PieceKey, PieceTarget>,
+  next: ReadonlyMap<PieceKey, PieceTarget>,
+): ReadonlyArray<string> {
+  const brought = new Set(
+    moves.flatMap((move) =>
+      move.kind === "enter" || move.kind === "move" ? [move.key] : [],
+    ),
+  );
+  return [...next].flatMap(([key, target]) => {
+    const resting = current.get(key);
+    const isInPlace =
+      resting !== undefined &&
+      resting.layer === target.layer &&
+      isSamePose(resting.pose, target.pose);
+    return isInPlace || brought.has(key) ? [] : [key];
+  });
+}
+
 describe.each(SCENARIOS)("moves over $id", (scenario) => {
-  it.each(scenario.cases.map(({ variant }) => variant))(
+  const variants = scenario.cases.map(({ variant }) => variant);
+
+  /** What `find` finds in each event of a variant, with the event's type. */
+  function found(variant: string, find: typeof offTarget) {
+    const replay = buildReplay(scenario, variant);
+    return layoutSteps(
+      publicView(replay.snapshot),
+      replay.steps.flatMap(({ events }) => events),
+    ).flatMap(({ event, current, next }) =>
+      find(choreograph(event, current, next).moves, current, next).map(
+        (key) => `${key} on ${event.type}`,
+      ),
+    );
+  }
+
+  it.each(variants)(
     "end exactly where the layout rests their pieces in %s",
     (variant) => {
-      const replay = buildReplay(scenario, variant);
-      const steps = layoutSteps(
-        publicView(replay.snapshot),
-        replay.steps.flatMap(({ events }) => events),
-      );
+      expect(found(variant, offTarget)).toEqual([]);
+    },
+  );
 
-      const missed = steps.flatMap(({ event, current, next }) =>
-        offTarget(choreograph(event, current, next).moves, current, next).map(
-          (key) => `${key} on ${event.type}`,
-        ),
-      );
-
-      expect(missed).toEqual([]);
+  it.each(variants)(
+    "bring every piece the layout adds or changes in %s",
+    (variant) => {
+      expect(found(variant, unmoved)).toEqual([]);
     },
   );
 });
