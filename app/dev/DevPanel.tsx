@@ -9,10 +9,10 @@ import { devPanelOpenAtom } from "@/dev/devPanelAtom";
 import { REPLAY_PARAM } from "@/dev/devParams";
 import { statsAtom } from "@/scene/dev/statsAtom";
 
-/** Where the style guide would be, since the panel's root is below the table's. */
+/** On the style guide's side, at the foot, where the panel doesn't cover it on a phone. */
 function StyleGuideFailed() {
   return (
-    <div className="bg-surface fixed top-0 right-0 z-30 w-md max-w-full p-5">
+    <div className="bg-surface fixed right-0 bottom-0 z-30 w-md max-w-full p-5">
       <LoadFailed />
     </div>
   );
