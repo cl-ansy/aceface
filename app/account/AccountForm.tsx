@@ -22,7 +22,7 @@ import {
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { cn } from "@/lib/utils";
-import type { AccountFailure } from "@/session/accountRequests";
+import type { AccountFailure } from "@/state/accountAtoms";
 
 import { MIN_PASSWORD_LENGTH } from "../../apiContract.ts";
 

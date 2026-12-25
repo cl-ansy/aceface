@@ -5,7 +5,7 @@ import {
   NO_ANSWER_TEXT,
   SESSION_ENDED_TEXT,
 } from "@/lib/failureText";
-import type { AccountFailure } from "@/session/accountRequests";
+import type { AccountFailure } from "@/state/accountAtoms";
 
 import {
   durationText,

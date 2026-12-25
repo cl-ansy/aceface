@@ -18,7 +18,7 @@ import {
   signIn,
   signOut,
 } from "@/session/accountRequests";
-import type { AccountAnswer } from "@/session/accountRequests";
+import type { AccountRequestFailure } from "@/session/accountRequests";
 import {
   connectionStatusAtom,
   displayedViewAtom,
@@ -30,6 +30,17 @@ import {
 } from "@/state/blackjackAtoms";
 
 import type { LinkPurpose } from "../../apiContract.ts";
+
+/**
+ * Why something you asked of your account didn't happen. `guestFound` is a
+ * guest made in another tab, whose credits signing in would lose. `seated` is
+ * a seat that has to be left first. `badSaveLink` is a `badLink` that was to
+ * save a guest.
+ */
+export type AccountFailure =
+  AccountRequestFailure | "guestFound" | "seated" | "badSaveLink";
+
+export type AccountAnswer = "done" | AccountFailure;
 
 /** Who you are, null until the server says, while signed out, and always at a table with no accounts. */
 export const accountAtom = atom<Account | null>(null);

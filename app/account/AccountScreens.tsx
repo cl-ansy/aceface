@@ -14,7 +14,6 @@ import {
 import { announceAccountChange } from "@/session/account";
 import type { AccountLink } from "@/session/accountLink";
 import { changePassword, requestLink } from "@/session/accountRequests";
-import type { AccountAnswer, AccountFailure } from "@/session/accountRequests";
 import {
   accountAtom,
   accountLinkAtom,
@@ -26,6 +25,7 @@ import {
   signInAtom,
   signOutAtom,
 } from "@/state/accountAtoms";
+import type { AccountAnswer, AccountFailure } from "@/state/accountAtoms";
 import { debtCentsAtom, youAtom } from "@/state/blackjackAtoms";
 
 import { durationText, LINK_SECONDS } from "../../apiContract.ts";

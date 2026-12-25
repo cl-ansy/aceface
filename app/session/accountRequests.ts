@@ -19,11 +19,9 @@ const TOO_MANY_REQUESTS = 429;
 /**
  * Why an account request didn't go through. `wrongSignIn` is an email with no
  * account too: the server doesn't tell them apart, since that would tell a
- * stranger which emails have accounts. `guestFound` is a guest made in another
- * tab, whose credits signing in would lose. `seated` is a seat that has to be
- * left first. `badSaveLink` is a `badLink` that was to save a guest.
+ * stranger which emails have accounts.
  */
-export type AccountFailure =
+export type AccountRequestFailure =
   | "wrongSignIn"
   | "wrongPassword"
   | "tooManyGuesses"
@@ -35,19 +33,16 @@ export type AccountFailure =
   | "nameAlreadyPicked"
   | "invalidEmail"
   | "badLink"
-  | "badSaveLink"
   | "nameTooShort"
   | "nameTooLong"
   | "nameNotAllowed"
   | "nameTaken"
-  | "guestFound"
-  | "seated"
   | "sessionEnded"
   | "checkFailed"
   | "noAnswer"
   | "failed";
 
-export type AccountAnswer = "done" | AccountFailure;
+export type AccountRequestAnswer = "done" | AccountRequestFailure;
 
 const FAILURES = {
   INVALID_EMAIL_OR_PASSWORD: "wrongSignIn",
@@ -69,11 +64,11 @@ const FAILURES = {
   INVALID_USERNAME: "nameNotAllowed",
   USERNAME_IS_ALREADY_TAKEN: "nameTaken",
   VERIFICATION_FAILED: "checkFailed",
-} as const satisfies Record<OwnAccountErrorCode, AccountFailure> &
-  Partial<Record<AccountErrorCode, AccountFailure>>;
+} as const satisfies Record<OwnAccountErrorCode, AccountRequestFailure> &
+  Partial<Record<AccountErrorCode, AccountRequestFailure>>;
 
 /** A map, since the server can send any string and an object also finds the names it inherits. */
-const FAILURE_BY_CODE: ReadonlyMap<string, AccountFailure> = new Map(
+const FAILURE_BY_CODE: ReadonlyMap<string, AccountRequestFailure> = new Map(
   Object.entries(FAILURES),
 );
 
@@ -87,7 +82,7 @@ export function requestLink(
   purpose: LinkPurpose,
   email: string,
   token: string,
-): Promise<AccountAnswer> {
+): Promise<AccountRequestAnswer> {
   return post(LINK_ROUTES[purpose], { email }, token);
 }
 
@@ -95,7 +90,7 @@ export function requestLink(
 export function setPassword(
   linkToken: string,
   newPassword: string,
-): Promise<AccountAnswer> {
+): Promise<AccountRequestAnswer> {
   return post("setPassword", { token: linkToken, newPassword });
 }
 
@@ -104,23 +99,23 @@ export function signIn(
   email: string,
   password: string,
   token: string,
-): Promise<AccountAnswer> {
+): Promise<AccountRequestAnswer> {
   return post("signIn", { email, password }, token);
 }
 
 export function changePassword(
   currentPassword: string,
   newPassword: string,
-): Promise<AccountAnswer> {
+): Promise<AccountRequestAnswer> {
   return post("changePassword", { currentPassword, newPassword });
 }
 
 /** Picks a saved player's name for good, which others at a table see. */
-export function pickName(name: string): Promise<AccountAnswer> {
+export function pickName(name: string): Promise<AccountRequestAnswer> {
   return post("updateUser", { username: withPlainApostrophes(name) });
 }
 
-export function signOut(): Promise<AccountAnswer> {
+export function signOut(): Promise<AccountRequestAnswer> {
   return post("signOut", {});
 }
 
@@ -128,7 +123,7 @@ async function post<Route extends keyof AccountBodies>(
   route: Route,
   body: AccountBodies[Route],
   token?: string,
-): Promise<AccountAnswer> {
+): Promise<AccountRequestAnswer> {
   const headers = new Headers({ "content-type": "application/json" });
   if (token !== undefined) {
     headers.set(CAPTCHA_HEADER, token);
@@ -146,7 +141,7 @@ async function post<Route extends keyof AccountBodies>(
 
 const failureSchema = z.object({ code: z.string() });
 
-async function failureIn(response: Response): Promise<AccountFailure> {
+async function failureIn(response: Response): Promise<AccountRequestFailure> {
   let code = "";
   try {
     code = failureSchema.parse(await response.json()).code;
