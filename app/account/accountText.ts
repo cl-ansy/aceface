@@ -4,6 +4,8 @@ import type { AccountFailure } from "@/session/accountRequests";
 import { SESSION_ENDED_TEXT } from "@/session/request";
 
 import {
+  durationText,
+  GUESS_WINDOW_SECONDS,
   MAX_PASSWORD_LENGTH,
   MAX_USERNAME_LENGTH,
   MIN_PASSWORD_LENGTH,
@@ -18,7 +20,13 @@ const FIELD_SCHEMAS = {
     .trim()
     .toLowerCase()
     .pipe(z.email("Enter your email address")),
-  currentPassword: z.string().min(1, "Enter your password"),
+  currentPassword: z
+    .string()
+    .min(1, "Enter your password")
+    .max(
+      MAX_PASSWORD_LENGTH,
+      "That isn’t your password. Check it and try again.",
+    ),
   newPassword: z
     .string()
     .min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters`)
@@ -39,15 +47,30 @@ export function accountFieldsSchema(shown: ReadonlyArray<AccountField>) {
   });
 }
 
+/** The field a failure is about. The rest show under the last one. */
+const FAILURE_FIELDS: Readonly<Partial<Record<AccountFailure, AccountField>>> =
+  {
+    invalidEmail: "email",
+    wrongPassword: "currentPassword",
+    tooManyGuesses: "currentPassword",
+  };
+
+/** The field to show a failure under, of those a form shows. */
+export function failureField(
+  reason: AccountFailure,
+  shown: ReadonlyArray<AccountField>,
+): AccountField {
+  return FAILURE_FIELDS[reason] ?? shown.at(-1) ?? "email";
+}
+
 /** What went wrong, and what to do about it. */
 export const FAILURE_TEXT: Readonly<Record<AccountFailure, string>> = {
   wrongSignIn:
     "That email and password don’t match. Check both, or reset your password.",
   wrongPassword: "That isn’t your current password. Check it and try again.",
-  tooManyGuesses:
-    "Too many wrong passwords. Wait 15 minutes, or reset your password.",
+  tooManyGuesses: `Too many wrong passwords. Wait ${durationText(GUESS_WINDOW_SECONDS)}, or reset your password.`,
   tooManyEmails:
-    "Too many emails sent. Try again in an hour, or tomorrow if that doesn’t work.",
+    "Too many emails sent. Try again in an hour, or in 24 hours if that doesn’t work.",
   tooManyTries: "Too many tries. Wait a minute and try again.",
   emailNotSent: "We couldn’t send the email. Try again later.",
   emailInUse: "Another account already has this email. Sign in to it instead.",
@@ -57,7 +80,8 @@ export const FAILURE_TEXT: Readonly<Record<AccountFailure, string>> = {
   badLink: "This link is used or too old. Sign in, or ask for a new one.",
   nameTooShort: `Use at least ${MIN_USERNAME_LENGTH} characters.`,
   nameTooLong: `Use at most ${MAX_USERNAME_LENGTH} characters.`,
-  nameNotAllowed: "That name isn’t allowed. Try another.",
+  nameNotAllowed:
+    "That name isn’t allowed. Use letters, numbers, spaces and ' & ! ? - only, and no swearing.",
   nameTaken: "That name is taken. Try another.",
   nameAlreadyPicked: "You’ve already picked a name.",
   guestFound:

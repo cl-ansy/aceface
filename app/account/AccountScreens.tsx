@@ -31,6 +31,7 @@ import {
 } from "@/state/accountAtoms";
 import { debtCentsAtom, youAtom } from "@/state/blackjackAtoms";
 
+import { durationText, LINK_SECONDS } from "../../apiContract.ts";
 import type { LinkPurpose } from "../../apiContract.ts";
 
 const CLEARS_DEBT_INTRO =
@@ -141,7 +142,7 @@ function AskForLink({
       <DialogDescription role="status">
         We emailed{" "}
         <strong className="text-text wrap-anywhere">{sentLink.email}</strong>.
-        The link works for an hour.
+        The link works for {durationText(LINK_SECONDS)}.
       </DialogDescription>
       <Failure
         reason={

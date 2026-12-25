@@ -123,6 +123,12 @@ describe("a guest's account", () => {
     expect(screen).toContain("Use a different email");
   });
 
+  it("says how long a sent link works", () => {
+    expect(opened({ account: GUEST, isLinkSent: true })).toContain(
+      "works for an hour",
+    );
+  });
+
   it("offers a way to sign in instead", () => {
     expect(opened({ account: GUEST })).toContain(
       "Already have an account? Sign in",
