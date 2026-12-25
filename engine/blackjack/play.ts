@@ -153,7 +153,7 @@ export function turnRejection(
     : "notYourTurn";
 }
 
-function decidingHand(context: Context): DraftHand {
+function stopTimerOnActingHand(context: Context): DraftHand {
   const { round } = context.state;
   const hand = round && actingHand(round);
   if (!hand) {
@@ -177,11 +177,11 @@ export function hitRejection(
 }
 
 export function applyHit(context: Context): void {
-  decidingHand(context).drawPending = true;
+  stopTimerOnActingHand(context).drawPending = true;
 }
 
 export function applyStand(context: Context): void {
-  finishHand(context, decidingHand(context), "stood");
+  finishHand(context, stopTimerOnActingHand(context), "stood");
 }
 
 const DOUBLE_TOTALS: Readonly<
@@ -225,7 +225,7 @@ export function doubleRejection(
 
 /** The full bet again, then exactly one card. */
 export function applyDouble(context: Context): void {
-  const hand = decidingHand(context);
+  const hand = stopTimerOnActingHand(context);
   const seatState = context.state.seats[hand.seat];
   if (!seatState) {
     throw new Error(`Seat ${hand.seat} has no player`);
@@ -264,7 +264,7 @@ export function splitRejection(
  * after its source, which gets its own second card first.
  */
 export function applySplit(context: Context): void {
-  const hand = decidingHand(context);
+  const hand = stopTimerOnActingHand(context);
   const { round, seats } = context.state;
   const seatState = seats[hand.seat];
   const secondCard = hand.cards[1];
@@ -314,7 +314,7 @@ export function surrenderRejection(
 }
 
 export function applySurrender(context: Context): void {
-  const hand = decidingHand(context);
+  const hand = stopTimerOnActingHand(context);
   hand.status = "surrendered";
   emit(context, {
     type: "handSurrendered",

@@ -61,7 +61,7 @@ function leaveRejection(
   return state.seats[seat] ? null : "notSeated";
 }
 
-export function rejection(
+function rejection(
   state: TableState,
   intent: TableIntent,
 ): RejectReason | null {

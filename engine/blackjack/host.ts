@@ -10,7 +10,11 @@ import { createTable } from "./state.ts";
 import type { TableState } from "./state.ts";
 import type { StoredTable } from "./storedTable.ts";
 
-/** The seats one player can hold at a table. The only limit on it: the view and the messages take any number. */
+/**
+ * The seats one player can hold at a table. The view and the messages take any
+ * number, but a buy-in takes the whole wallet, so raising this alone still gets
+ * a second sit refused with `balanceTooLow`.
+ */
 export const MAX_SEATS_PER_PLAYER = 1;
 
 /** Why a host refuses a player before asking the reducer, which doesn't know who holds a seat or what's in a wallet. */

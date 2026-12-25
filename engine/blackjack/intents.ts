@@ -28,7 +28,7 @@ export type PlayerActionType = PlayerAction["type"];
 export type SeatedAction = PlayerAction & { readonly seat: SeatNumber };
 
 /** Intents only the host sends. A client never sets a balance or a seat. */
-export type HostIntent =
+type HostIntent =
   | {
       readonly type: "join";
       readonly seat: SeatNumber;

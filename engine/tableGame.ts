@@ -39,7 +39,7 @@ export type GameIntent<Seat extends number, Action extends GameAction> =
     }
   | { readonly type: "timerExpired"; readonly deadlineId: number };
 
-export type GameResult<State, Event, Reason extends string> =
+type GameResult<State, Event, Reason extends string> =
   | {
       readonly kind: "applied";
       readonly state: State;

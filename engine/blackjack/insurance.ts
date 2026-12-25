@@ -6,7 +6,7 @@ import { windowStart } from "./opening.ts";
 import { roundSeatRejection } from "./rejections.ts";
 import { INSURANCE_SHARE_OF_BET } from "./rules.ts";
 import type { SeatNumber } from "./rules.ts";
-import { credit, netCents } from "./settlement.ts";
+import { settleHand } from "./settlement.ts";
 import type { InsuranceOffer, TableState } from "./state.ts";
 
 /**
@@ -144,19 +144,8 @@ export function applyEvenMoney(
   if (!take || !round || !hand) {
     return;
   }
-  const net = netCents(hand.betCents, "evenMoney");
-  const creditCents = hand.betCents + net;
   hand.status = "evenMoney";
-  hand.settlement = { result: "evenMoney", netCents: net };
-  emit(context, {
-    type: "handSettled",
-    seat,
-    hand: hand.id,
-    result: "evenMoney",
-    netCents: net,
-    creditCents,
-    balanceCents: credit(context, round, seat, creditCents),
-  });
+  settleHand(context, round, hand, "evenMoney");
 }
 
 /** The window's timer ran out: every unanswered offer declines. */

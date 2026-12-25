@@ -31,7 +31,7 @@ const CARD_VALUES: ReadonlyMap<CardName, number> = new Map(
   ),
 );
 
-export type HandValue = { total: number; soft: boolean };
+type HandValue = { total: number; soft: boolean };
 
 /** An ace counts 1 here; `handValue` decides when it counts 11. */
 export function cardValue(card: CardName): number {

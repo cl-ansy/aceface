@@ -49,7 +49,6 @@ export type {
   ChartSpot,
   PlayMove,
   StrategyStats,
-  StrategyTable,
 } from "./strategy.ts";
 export { UP_CARD_VALUES } from "./strategyCharts.ts";
 export type { ChartHand } from "./strategyCharts.ts";
