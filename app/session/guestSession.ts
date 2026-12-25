@@ -105,7 +105,7 @@ export function createGuestSession(
           if (account !== "signedOut") {
             return account;
           }
-          // A link opened while Turnstile waited sets it.
+          // A link opened since the first look sets it.
           if (hasEmailAccount()) {
             onAccount(null);
             return "signedOut";

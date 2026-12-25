@@ -200,6 +200,11 @@ export function bindAccountLinks(store: Store, win: HashWindow): () => void {
       rememberEmailAccount();
       store.set(accountLinkAtom, link);
       store.set(accountDialogAtom, true);
+      // Ends a wait for Turnstile, whose box would cover the dialog. A page that
+      // shows an account could reload on hearing it, and lose the link.
+      if (store.get(accountAtom) === null) {
+        announceAccountChange();
+      }
     }
   }
   takeLink();
