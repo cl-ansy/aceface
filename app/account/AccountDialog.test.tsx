@@ -255,3 +255,34 @@ describe("Turnstile's check", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(text);
   });
 });
+
+describe("a chunk that's gone", () => {
+  const SCREENS_PATH = "@/account/AccountScreens";
+
+  afterEach(() => {
+    vi.doUnmock(SCREENS_PATH);
+    vi.resetModules();
+  });
+
+  it("offers a refresh when the screens don't load", async () => {
+    vi.resetModules();
+    vi.doMock(SCREENS_PATH, () => {
+      throw new TypeError("Failed to fetch dynamically imported module");
+    });
+    const fresh = await import("@/account/AccountDialog");
+    const freshAtoms = await import("@/state/accountAtoms");
+    const reload = vi.spyOn(location, "reload").mockReturnValue();
+    store.set(freshAtoms.accountDialogAtom, true);
+    render(
+      <Provider store={store}>
+        <fresh.AccountDialog />
+      </Provider>,
+    );
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Refresh" }),
+    );
+
+    expect(reload).toHaveBeenCalledOnce();
+  });
+});
