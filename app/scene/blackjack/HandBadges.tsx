@@ -4,17 +4,8 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { Camera } from "three";
 
-import {
-  isTwoCardTwentyOne,
-  HIDDEN_CARD,
-  SEAT_NUMBERS,
-} from "@aceface/engine/blackjack";
-import type {
-  HandResult,
-  ClientCard,
-  SeatNumber,
-} from "@aceface/engine/blackjack";
-import type { CardName } from "@aceface/engine";
+import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
+import type { HandResult, SeatNumber } from "@aceface/engine/blackjack";
 
 import { Button } from "@/components/ui/Button";
 import { formatAmount, formatNet } from "@/lib/currency";
@@ -25,7 +16,7 @@ import {
   namePlacement,
 } from "@/scene/blackjack/badgePlacement";
 import type { NameHold } from "@/scene/blackjack/badgePlacement";
-import { totalLabel } from "@/scene/blackjack/cardText";
+import { dealerLabel, totalLabel } from "@/scene/blackjack/cardText";
 import { handRows } from "@/scene/blackjack/handRows";
 import { amountTone, badgeTone } from "@/scene/blackjack/handTones";
 import type { HandRow } from "@/scene/blackjack/handRows";
@@ -72,10 +63,6 @@ const WHOLE_RESULTS: ReadonlySet<HandResult> = new Set([
   "bust",
   "evenMoney",
 ]);
-
-function faceUp(cards: ReadonlyArray<ClientCard>): ReadonlyArray<CardName> {
-  return cards.filter((card): card is CardName => card !== HIDDEN_CARD);
-}
 
 /** What the hand came to once settled, else its bet. */
 function amountText(row: HandRow): string | null {
@@ -338,11 +325,7 @@ export function HandBadges() {
     ({ key }) => anchors.get(amountAnchorKey(key)) ?? [],
   );
   const dealerAnchor = anchors.get("dealer");
-  const dealerFaceUp = faceUp(dealerCards ?? []);
-  const dealerIsNatural =
-    dealerFaceUp.length === dealerCards?.length &&
-    isTwoCardTwentyOne(dealerFaceUp);
-  const dealerTotal = totalLabel(dealerCards ?? [], dealerIsNatural);
+  const dealerTotal = dealerLabel(dealerCards ?? []);
 
   return (
     <ui.In>

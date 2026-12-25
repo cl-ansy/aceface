@@ -3,13 +3,12 @@ import type {
   PublicView,
   SeatNumber,
   HandResult,
-  ClientCard,
   ClientEvent,
 } from "@aceface/engine/blackjack";
 import type { CardName, Rank, Suit } from "@aceface/engine";
 
 import { formatCredits } from "@/lib/currency";
-import { totalLabel } from "@/scene/blackjack/cardText";
+import { dealerLabel, totalLabel } from "@/scene/blackjack/cardText";
 import type { LandedEvent } from "@/scene/blackjack/timeline/timeline";
 
 const RANK_WORDS: Readonly<Record<Rank, string>> = {
@@ -54,20 +53,12 @@ export function spokenCard(card: CardName): string {
 }
 
 /** "15.", "Soft 17.", "Bust." or "Blackjack." */
-function spokenTotal(
-  cards: ReadonlyArray<ClientCard>,
-  isNatural: boolean,
-): string {
-  const label = totalLabel(cards, isNatural);
+function spokenTotal(label: string): string {
   return `${label.charAt(0).toUpperCase()}${label.slice(1)}.`;
 }
 
 function dealerTotal(view: PublicView): string {
-  const dealer = view.round?.dealer ?? [];
-  const faceUp = dealer.filter(
-    (card): card is CardName => card !== HIDDEN_CARD,
-  );
-  return spokenTotal(dealer, isTwoCardTwentyOne(faceUp));
+  return spokenTotal(dealerLabel(view.round?.dealer ?? []));
 }
 
 function settledLine(result: HandResult, netCents: number): string {
@@ -110,7 +101,7 @@ function dealtLine(
     return null;
   }
   const isNatural = !hand.fromSplit && isTwoCardTwentyOne(hand.cards);
-  return `You're dealt the ${card}. ${spokenTotal(hand.cards, isNatural)}`;
+  return `You're dealt the ${card}. ${spokenTotal(totalLabel(hand.cards, isNatural))}`;
 }
 
 function turnLine(view: PublicView, seat: SeatNumber, handId: number): string {
