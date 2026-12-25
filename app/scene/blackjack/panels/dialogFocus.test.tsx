@@ -46,3 +46,30 @@ it.each<[string, ReactNode, (store: Store) => void]>([
 
   await expect.poll(() => document.activeElement).toBe(opener);
 });
+
+it("gives focus back to what opened a dialog last", async () => {
+  const store = createStore();
+  store.set(tableViewAtom, viewFor(seatedTable([]), []));
+  const openJoin = () => store.set(tableDialogAtom, "join");
+  render(
+    <Provider store={store}>
+      <button type="button" onClick={openJoin}>
+        First
+      </button>
+      <button type="button" onClick={openJoin}>
+        Second
+      </button>
+      <TableDialog />
+    </Provider>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "First" }));
+  await screen.findByLabelText("Code");
+  await userEvent.keyboard("{Escape}");
+  const second = screen.getByRole("button", { name: "Second" });
+  await userEvent.click(second);
+  await screen.findByLabelText("Code");
+
+  await userEvent.keyboard("{Escape}");
+
+  await expect.poll(() => document.activeElement).toBe(second);
+});

@@ -1,79 +1,73 @@
-import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// @vitest-environment happy-dom
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BAR_ID } from "@/lib/barFocus";
 import { useOpenerFocus } from "@/components/ui/useOpenerFocus";
 
-type Focusable = { readonly focus: () => void };
+type OpenerFocus = ReturnType<typeof useOpenerFocus>;
 
-let focused: Focusable | null;
-let bar: Focusable;
-
-/** Something that takes focus, unless it's gone from the page. */
-function element({ isGone = false } = {}): Focusable {
-  const self: Focusable = {
-    focus: () => {
-      if (!isGone) {
-        focused = self;
-      }
-    },
-  };
-  return self;
-}
-
-beforeEach(() => {
-  focused = null;
-  bar = element();
-  vi.stubGlobal("document", {
-    get activeElement() {
-      return focused;
-    },
-    querySelector: () => focused,
-    getElementById: (id: string) => (id === BAR_ID ? bar : null),
-  });
-});
+type PageProps = { readonly isOpen: boolean; readonly hasOpener: boolean };
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  cleanup();
+  vi.restoreAllMocks();
 });
 
+function button(name: string): HTMLElement {
+  return screen.getByRole("button", { name });
+}
+
 /** Opens and closes a dialog over what has the focus, and returns the closing event. */
-function openAndClose(): Event {
-  const handlers: Array<ReturnType<typeof useOpenerFocus>> = [];
-  function Probe() {
-    handlers.push(useOpenerFocus());
-    return null;
-  }
-  renderToStaticMarkup(<Probe />);
+function openAndClose({
+  hasFocusedOpener = true,
+  isOpenerGone = false,
+} = {}): Event {
   const closing = new Event("close", { cancelable: true });
-  handlers[0]?.onOpenAutoFocus();
-  focused = element();
-  handlers[0]?.onCloseAutoFocus(closing);
+  let openerFocus: OpenerFocus | undefined;
+  function Page({ isOpen, hasOpener }: PageProps) {
+    openerFocus = useOpenerFocus(isOpen);
+    return (
+      <>
+        <button type="button" id={BAR_ID}>
+          Bar
+        </button>
+        {hasOpener && <button type="button">Opener</button>}
+        <button type="button">In the dialog</button>
+      </>
+    );
+  }
+  const { rerender } = render(<Page isOpen={false} hasOpener />);
+  if (hasFocusedOpener) {
+    button("Opener").focus();
+  }
+  rerender(<Page isOpen hasOpener />);
+  button("In the dialog").focus();
+  rerender(<Page isOpen={false} hasOpener={!isOpenerGone} />);
+  openerFocus?.onCloseAutoFocus(closing);
   return closing;
 }
 
 describe("useOpenerFocus", () => {
   it("gives focus back to what had it", () => {
-    const opener = element();
-    focused = opener;
-
     openAndClose();
 
-    expect(focused).toBe(opener);
+    expect(document.activeElement).toBe(button("Opener"));
   });
 
   it("gives it to the bar when what had it is gone", () => {
-    focused = element({ isGone: true });
+    openAndClose({ isOpenerGone: true });
 
-    openAndClose();
-
-    expect(focused).toBe(bar);
+    expect(document.activeElement).toBe(button("Bar"));
   });
 
   it("gives it to the bar when nothing had it", () => {
-    openAndClose();
+    // With nothing focused, happy-dom's `:focus` matches the body, and a browser's matches nothing.
+    vi.spyOn(document, "querySelector").mockReturnValue(null);
 
-    expect(focused).toBe(bar);
+    openAndClose({ hasFocusedOpener: false });
+
+    expect(document.activeElement).toBe(button("Bar"));
   });
 
   it("stops the dialog from placing focus itself", () => {

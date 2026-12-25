@@ -66,6 +66,7 @@ function NewTableForm() {
                   }
                   aria-invalid={failure === "nameNotAllowed"}
                   autoComplete="off"
+                  autoFocus
                   maxLength={MAX_TABLE_NAME_LENGTH}
                   readOnly={isMaking}
                   {...field}

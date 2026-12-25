@@ -1,14 +1,17 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 import { focusBar } from "@/lib/barFocus";
 
 /** Gives focus back, as a dialog closes, to what had it as the dialog opened. Spread it on `DialogContent`. */
-export function useOpenerFocus() {
+export function useOpenerFocus(isOpen: boolean) {
   const openerRef = useRef<HTMLElement | null>(null);
-  return {
-    onOpenAutoFocus: () => {
+  // Not in onOpenAutoFocus, which Radix skips when a field's autoFocus has already moved the focus into the dialog. This runs before the dialog's portal mounts its fields.
+  useLayoutEffect(() => {
+    if (isOpen) {
       openerRef.current = document.querySelector<HTMLElement>(":focus");
-    },
+    }
+  }, [isOpen]);
+  return {
     onCloseAutoFocus: (event: Event) => {
       event.preventDefault();
       const opener = openerRef.current;

@@ -14,7 +14,7 @@ const TableScreens = orLoadFailed(
 /** Where you find a table, make one, join one by its code or invite others to yours. */
 export function TableDialog() {
   const [dialog, setDialog] = useAtom(tableDialogAtom);
-  const openerFocus = useOpenerFocus();
+  const openerFocus = useOpenerFocus(dialog !== null);
   return (
     <Dialog open={dialog !== null} onOpenChange={() => setDialog(null)}>
       <DialogContent aria-describedby={undefined} {...openerFocus}>
