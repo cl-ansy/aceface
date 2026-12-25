@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { BANKRUPTCY_TEXT } from "@/scene/blackjack/BankruptcyDialog";
+import { BANKRUPTCY_TEXT } from "@/scene/blackjack/bar/BankruptcyDialog";
 import { debtText } from "@/scene/blackjack/DebtDialog";
-import { rejectionText } from "@/scene/blackjack/rejectionText";
+import { rejectionText } from "@/scene/blackjack/bar/rejectionText";
 import { repaymentCents, repaymentSchema } from "@/scene/blackjack/repayment";
 import { walletOutcomeText } from "@/scene/blackjack/walletText";
 

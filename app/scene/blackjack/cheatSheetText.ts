@@ -1,7 +1,7 @@
 import { UP_CARD_VALUES } from "@aceface/engine/blackjack";
 import type { ChartCell, ChartRow, ChartSpot } from "@aceface/engine/blackjack";
 
-import { TABLE_KEYS } from "@/scene/blackjack/shortcuts";
+import { TABLE_KEYS } from "@/scene/blackjack/bar/shortcuts";
 
 const ACE = 1;
 

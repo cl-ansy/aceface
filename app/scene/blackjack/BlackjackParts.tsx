@@ -1,6 +1,6 @@
 import TablePlayer from "@/scene/blackjack/TablePlayer";
 import { Announcement } from "@/scene/blackjack/Announcement";
-import { BottomBar } from "@/scene/blackjack/BottomBar";
+import { BottomBar } from "@/scene/blackjack/bar/BottomBar";
 import { HandBadges } from "@/scene/blackjack/HandBadges";
 import { ui } from "@/scene/ui";
 
