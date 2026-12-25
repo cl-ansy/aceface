@@ -1,0 +1,42 @@
+{
+  "id": "even-money-declined-no-dealer-blackjack",
+  "title": "A blackjack that declines even money pays 3 to 2 when the dealer has no blackjack",
+  "seats": {
+    "1": 100000
+  },
+  "shoeTop": ["SA", "HA", "SK", "C9"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "evenMoney",
+      "take": false
+    }
+  ],
+  "expect": {
+    "dealer": ["HA", "C9"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["SA", "SK"],
+        "result": "blackjack",
+        "netCents": 1500
+      }
+    ],
+    "balances": {
+      "1": 101500
+    },
+    "events": [
+      "insuranceOffered",
+      "insuranceClosed",
+      "dealerPeeked",
+      "holeCardRevealed",
+      "handSettled",
+      "roundEnded"
+    ]
+  }
+}

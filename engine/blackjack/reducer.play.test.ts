@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { walletChange } from "./host.ts";
 import { DEFAULT_TABLE_RULES } from "./rules.ts";
 import type { TableState } from "./state.ts";
 import { reduce } from "./reducer.ts";
@@ -98,6 +99,49 @@ describe("turn deadlines", () => {
     it("keeps the acting hand's deadline", () => {
       expect(left.state.nextDeadline).toEqual(state.nextDeadline);
     });
+  });
+});
+
+describe("after a surrender", () => {
+  it("starts the next player's turn with a whole deadline", () => {
+    // Seats 1 and 2 hold 16 and 19 against a dealer 7.
+    let state = seatedTable([1, 2], {
+      shoeTop: ["ST", "HT", "D7", "C6", "S9", "CK"],
+    });
+    for (const seat of [1, 2] as const) {
+      state = applied(
+        state,
+        { type: "bet", seat, amountCents: BET_CENTS },
+        BET_START,
+      ).state;
+    }
+
+    const { events } = applied(state, { type: "surrender", seat: 1 }, HIT_TIME);
+
+    expect(events).toMatchObject([
+      { type: "handSurrendered", seat: 1 },
+      { type: "turnStarted", seat: 2, deadlineAt: HIT_TIME + 25_000 },
+    ]);
+  });
+});
+
+describe("when a player who sat the round out leaves during it", () => {
+  const betting = applied(seatedTable([1, 2], { shoeTop: SHOE_TOP }), {
+    type: "bet",
+    seat: 1,
+    amountCents: BET_CENTS,
+  }).state;
+  const dealt = applied(betting, { type: "sitOut", seat: 2 }).state;
+  const left = applied(dealt, { type: "leave", seat: 2 });
+
+  it("cashes them out at once", () => {
+    expect(left.events.map(walletChange)).toEqual([
+      { kind: "cashOut", seat: 2, cents: 100_000 },
+    ]);
+  });
+
+  it("doesn't count them as gone from the round", () => {
+    expect(left.state.round?.departedSeats).toEqual([]);
   });
 });
 

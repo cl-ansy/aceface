@@ -327,6 +327,40 @@ describe("walletChange", () => {
     });
   });
 
+  it("moves a departed player's insurance past the player now in their seat", () => {
+    // Seat 3 gets 19 and seat 5 gets 18. The dealer has A-K.
+    let state = seatedTable([3, 5], {
+      shoeTop: ["ST", "S9", "HA", "H9", "D9", "CK"],
+    });
+    const intents: ReadonlyArray<TableIntent> = [
+      { type: "bet", seat: 3, amountCents: BET_CENTS },
+      { type: "bet", seat: 5, amountCents: BET_CENTS },
+      { type: "insurance", seat: 3, take: true },
+      { type: "leave", seat: 3 },
+      { type: "join", seat: 3, balanceCents: BALANCE_CENTS },
+    ];
+    for (const intent of intents) {
+      state = applied(state, intent).state;
+    }
+
+    const settledRound = applied(state, {
+      type: "insurance",
+      seat: 5,
+      take: false,
+    });
+
+    expect({
+      changes: settledRound.events.map(walletChange).filter(Boolean),
+      newPlayerCents: settledRound.state.seats[3]?.balanceCents,
+    }).toEqual({
+      changes: [
+        { kind: "settlement", seat: 3, cents: 0 },
+        { kind: "settlement", seat: 3, cents: 1500 },
+      ],
+      newPlayerCents: 5000,
+    });
+  });
+
   it("settles a seat two players left once, for the hand's own bet", () => {
     let state = seatedTable([3, 5], { shoeTop: BOTH_WIN_SHOE });
     const events: Array<TableEvent> = [];
