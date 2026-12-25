@@ -194,6 +194,14 @@ function errorUnder(label: string): string | null | undefined {
   return document.getElementById(errorId)?.textContent;
 }
 
+async function submitLinkAfterOtherSignIn(): Promise<void> {
+  stubMe(() => SAVED);
+  const user = await openDialog(null, SAVE_LINK);
+  await user.type(screen.getByLabelText("New password"), NEW_PASSWORD);
+  await press(user, "Save account");
+  await screen.findByRole("alert");
+}
+
 describe("the account screens", () => {
   it("tells a guest which inbox to check once the link is sent", async () => {
     stubPost("requestSave", { email: EMAIL });
@@ -257,6 +265,23 @@ describe("the account screens", () => {
     expect(
       await screen.findByRole("dialog", { name: "Your account is saved" }),
     ).toBeDefined();
+  });
+
+  describe("a link used after another tab signed in to another account", () => {
+    it("says so under the password", async () => {
+      await submitLinkAfterOtherSignIn();
+
+      expect(errorUnder("New password")).toBe(FAILURE_TEXT.accountFound);
+    });
+
+    it("keeps the typed password", async () => {
+      await submitLinkAfterOtherSignIn();
+
+      expect(screen.getByLabelText("New password")).toHaveProperty(
+        "value",
+        NEW_PASSWORD,
+      );
+    });
   });
 
   it("shows the name a player picked", async () => {

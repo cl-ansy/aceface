@@ -37,3 +37,21 @@ export function takeAccountLink({
     playerId: params.get(LINK_PLAYER_PARAM) ?? "",
   };
 }
+
+/** Puts a link back in the address bar, for the page a reload opens. */
+export function restoreAccountLink(
+  link: AccountLink,
+  { location, history }: LinkWindow,
+): void {
+  const params = new URLSearchParams({
+    [link.purpose]: link.token,
+    [LINK_EMAIL_PARAM]: link.email,
+    [LINK_PLAYER_PARAM]: link.playerId,
+  });
+  // Setting location.hash would fire hashchange, and this page would take the link out again.
+  history.replaceState(
+    null,
+    "",
+    `${location.pathname}${location.search}#${params}`,
+  );
+}

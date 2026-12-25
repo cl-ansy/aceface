@@ -10,7 +10,7 @@ import {
   rememberEmailAccount,
 } from "@/session/account";
 import type { Account } from "@/session/account";
-import { takeAccountLink } from "@/session/accountLink";
+import { restoreAccountLink, takeAccountLink } from "@/session/accountLink";
 import type { AccountLink, LinkWindow } from "@/session/accountLink";
 import {
   pickName,
@@ -33,12 +33,17 @@ import type { LinkPurpose } from "../../apiContract.ts";
 
 /**
  * Why something you asked of your account didn't happen. `guestFound` is a
- * guest made in another tab, whose credits signing in would lose. `seated` is
- * a seat that has to be left first. `badSaveLink` is a `badLink` that was to
- * save a guest.
+ * guest made in another tab, whose credits signing in would lose.
+ * `accountFound` is a saved account another tab signed in to, which using a
+ * link would sign out. `seated` is a seat that has to be left first.
+ * `badSaveLink` is a `badLink` that was to save a guest.
  */
 export type AccountFailure =
-  AccountRequestFailure | "guestFound" | "seated" | "badSaveLink";
+  | AccountRequestFailure
+  | "guestFound"
+  | "accountFound"
+  | "seated"
+  | "badSaveLink";
 
 export type AccountAnswer = "done" | AccountFailure;
 
@@ -50,6 +55,9 @@ export const accountDialogAtom = atom(false);
 
 /** The link from an email this page was opened with, until it's used or left. */
 export const accountLinkAtom = atom<AccountLink | null>(null);
+
+/** The token of the last link that set a password. The page can still show that link while it reloads. */
+const usedLinkTokenAtom = atom<string | null>(null);
 
 type SentLink = { readonly purpose: LinkPurpose; readonly email: string };
 
@@ -67,6 +75,15 @@ export const sentLinkAtom = atom(
   },
 );
 
+/** Starts the page again, with a link that's open and not used yet. */
+const reloadWithLinkAtom = atom(null, (get) => {
+  const link = get(accountLinkAtom);
+  if (link !== null && link.token !== get(usedLinkTokenAtom)) {
+    restoreAccountLink(link, { location, history });
+  }
+  location.reload();
+});
+
 /**
  * Takes who the server says you are. A page belongs to one player, down to
  * its socket, so it starts again when that's no longer you.
@@ -76,7 +93,7 @@ export const followAccountAtom = atom(
   (get, set, account: Account | null) => {
     const before = get(accountAtom);
     if (before !== null && before.id !== account?.id) {
-      location.reload();
+      set(reloadWithLinkAtom);
       return;
     }
     set(accountAtom, account);
@@ -111,7 +128,7 @@ export const checkAccountAtom = atom(null, async (get, set) => {
     get(stoppedStatusAtom) !== null
   ) {
     // A tab that's still connecting needs none: its sign-in hears the same change and asks again.
-    // A reload would lose an open link, and using the link asks who you are first.
+    // A reload would lose a password typed for an open link, and using the link asks who you are first.
     if (get(accountLinkAtom) === null) {
       location.reload();
     }
@@ -133,7 +150,9 @@ const confirmAccountAtom = atom(
     get,
     set,
     linkPlayerId?: string,
-  ): Promise<"same" | "guestFound" | "seated" | "noAnswer"> => {
+  ): Promise<
+    "same" | "guestFound" | "accountFound" | "seated" | "noAnswer"
+  > => {
     const found = await readAccount();
     if (found === "unreachable") {
       return "noAnswer";
@@ -149,13 +168,17 @@ const confirmAccountAtom = atom(
       const isSeatInTheWay = linkPlayerId === undefined || isOtherGuest;
       return isSeatInTheWay && get(youAtom) !== null ? "seated" : "same";
     }
-    if (before === null && account?.email === null) {
+    if (
+      before === null &&
+      account !== null &&
+      (account.email === null || linkPlayerId !== undefined)
+    ) {
       set(accountAtom, account);
       // Shows their seat, if they have one, which holds up a sign-in.
       set(reconnectAtom);
-      return "guestFound";
+      return account.email === null ? "guestFound" : "accountFound";
     }
-    location.reload();
+    set(reloadWithLinkAtom);
     return new Promise<never>(() => {});
   },
 );
@@ -189,6 +212,9 @@ export const setPasswordAtom = atom(
       return confirmed;
     }
     const answer = await setPassword(link.token, newPassword);
+    if (answer === "done") {
+      set(usedLinkTokenAtom, link.token);
+    }
     return answer === "badLink" && link.purpose === "save"
       ? "badSaveLink"
       : answer;
@@ -232,7 +258,7 @@ export function bindAccountLinks(store: Store, win: HashWindow): () => void {
       store.set(accountLinkAtom, link);
       store.set(accountDialogAtom, true);
       // Ends a wait for Turnstile, whose box would cover the dialog. A page that
-      // shows an account could reload on hearing it, and lose the link.
+      // shows an account has no such wait, and could reload on hearing it.
       if (store.get(accountAtom) === null) {
         announceAccountChange();
       }

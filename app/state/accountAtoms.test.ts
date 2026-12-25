@@ -9,6 +9,7 @@ import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 import { blockLocalStorage, stubLocalStorage } from "@/lib/testing/fakeStorage";
 import { announceAccountChange, hasEmailAccount } from "@/session/account";
 import type { Account } from "@/session/account";
+import { takeAccountLink } from "@/session/accountLink";
 import type { AccountLink } from "@/session/accountLink";
 import { createGuestSession } from "@/session/guestSession";
 import {
@@ -64,12 +65,15 @@ const IN_ROUND = viewFor(
 );
 
 const reload = vi.fn<() => void>();
+const replaceState = vi.fn<History["replaceState"]>();
 let store: Store;
 
 beforeEach(() => {
   stubLocalStorage();
   reload.mockReset();
-  vi.stubGlobal("location", { reload });
+  replaceState.mockReset();
+  vi.stubGlobal("location", { reload, pathname: "/", search: "" });
+  vi.stubGlobal("history", { replaceState });
   store = createStore();
 });
 
@@ -199,6 +203,15 @@ function linkFor(playerId: string): AccountLink {
   };
 }
 
+/** The link a reloaded page would open with. */
+function linkInAddress(): AccountLink | null {
+  const address = replaceState.mock.lastCall?.[2] ?? "/";
+  return takeAccountLink({
+    location: new URL(address, "https://gambaly.com"),
+    history: { replaceState: vi.fn<History["replaceState"]>() },
+  });
+}
+
 describe("replacing the browser's account", () => {
   const PASSWORD = "correct horse";
   const TOKEN = "a-token";
@@ -283,6 +296,88 @@ describe("replacing the browser's account", () => {
     it("stops before setting the password", async () => {
       expect(await setPassword()).toBe("guestFound");
     });
+  });
+
+  describe("from a signed-out page with a link open, after another tab signed in", () => {
+    beforeEach(() => {
+      store.set(accountLinkAtom, linkFor("someone-else"));
+      cookieIsFor(PLAYER);
+    });
+
+    it("stops before setting the password", async () => {
+      const answer = await setPassword();
+
+      expect({ answer, requests: sent.mock.calls }).toEqual({
+        answer: "accountFound",
+        requests: [],
+      });
+    });
+
+    it("sets the password once the player says so again", async () => {
+      await setPassword();
+
+      expect(await setPassword()).toBe("done");
+    });
+  });
+
+  it("starts a signed-out page again when signing in finds another tab's account", async () => {
+    cookieIsFor(PLAYER);
+
+    void signIn();
+
+    await vi.waitFor(() => {
+      expect(reload).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe.each([
+    ["another account", GUEST],
+    ["nobody", null],
+  ])("a page with a link open that starts again for %s", (_name, next) => {
+    const link = linkFor("someone-else");
+
+    beforeEach(() => {
+      store.set(accountAtom, PLAYER);
+      store.set(accountLinkAtom, link);
+      cookieIsFor(next);
+    });
+
+    it("keeps the link when it hears of the change", () => {
+      store.set(followAccountAtom, next);
+
+      expect(linkInAddress()).toEqual(link);
+    });
+
+    it("keeps the link when using it finds the change", async () => {
+      void setPassword();
+      await vi.waitFor(() => {
+        expect(reload).toHaveBeenCalledOnce();
+      });
+
+      expect(linkInAddress()).toEqual(link);
+    });
+  });
+
+  it("doesn't bring back a link that has set a password", async () => {
+    store.set(accountAtom, GUEST);
+    store.set(accountLinkAtom, linkFor("someone-else"));
+    cookieIsFor(GUEST);
+    await setPassword();
+
+    store.set(followAccountAtom, PLAYER);
+
+    expect({
+      reloads: reload.mock.calls.length,
+      link: linkInAddress(),
+    }).toEqual({ reloads: 1, link: null });
+  });
+
+  it("leaves the address alone when it starts again with no link open", () => {
+    store.set(accountAtom, GUEST);
+
+    store.set(followAccountAtom, PLAYER);
+
+    expect(replaceState).not.toHaveBeenCalled();
   });
 
   it("stops a link that would lose another tab's guest", async () => {
