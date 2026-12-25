@@ -20,28 +20,15 @@ import { Input } from "@/components/ui/Input";
 import { formatAmount } from "@/lib/currency";
 import { repaymentCents, repaymentSchema } from "@/scene/blackjack/repayment";
 import type { RepaymentFields } from "@/scene/blackjack/repayment";
-import { SESSION_ENDED_TEXT } from "@/session/request";
+import { walletOutcomeText } from "@/scene/blackjack/walletText";
 import {
   canSendAtom,
   payDebtAtom,
   repaymentAtom,
 } from "@/state/blackjackAtoms";
-import type { Repayment } from "@/state/blackjackAtoms";
 
-/** What came of the last try, or nothing while there's no telling. */
-function outcomeText(status: Repayment["status"] | undefined): string | null {
-  switch (status) {
-    case "unanswered":
-      return "No answer yet. Try again.";
-    case "sessionEnded":
-      return SESSION_ENDED_TEXT;
-    case "refused":
-      return "That didn’t go through. Check what you owe and try again.";
-    case "sent":
-    case undefined:
-      return null;
-  }
-}
+const REFUSED_TEXT =
+  "That didn’t go through. Check what you owe and try again.";
 
 /** The amount stays as it was asked for until there's an answer, since it may have been paid. */
 export default function RepaymentForm({
@@ -104,7 +91,9 @@ export default function RepaymentForm({
               <FormDescription>
                 Up to {formatAmount(repayableCents)}.
               </FormDescription>
-              <FormMessage role="alert">{outcomeText(status)}</FormMessage>
+              <FormMessage role="alert">
+                {walletOutcomeText(status ?? null, REFUSED_TEXT)}
+              </FormMessage>
             </FormItem>
           )}
         />
