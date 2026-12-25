@@ -178,8 +178,9 @@ export const REJECTION_MS = 4000;
  */
 export type Rejection = {
   readonly id: number;
-  /** `noAnswer` when the table never said, so what you sent may have gone through. `sessionEnded` when the server didn't know who asked for a marker. */
-  readonly reason: ServerRejectReason | "noAnswer" | "sessionEnded";
+  /** `noAnswer` when the table never said, so what you sent may have gone through. `sessionEnded` when the server didn't know who asked for a marker. `switchFailed` when your money didn't come back in time to go to another table. */
+  readonly reason:
+    ServerRejectReason | "noAnswer" | "sessionEnded" | "switchFailed";
   /** What you'd sent, or null when nothing was waiting on an answer. */
   readonly sent: SentMessage | null;
 };
@@ -631,6 +632,7 @@ export const switchTableAtom = atom(
       location.assign(tablePath(table));
       return true;
     }
+    set(rejectionAtom, null);
     set(tableSwitchAtom, { table, status: "leaving" });
     if (isSeated) {
       set(sendIntentAtom, { type: "leave" });
@@ -667,7 +669,10 @@ export function bindTableConnection(
   const stopTimingSwitch = store.sub(isAwaitingMoneyAtom, () => {
     clearTimeout(switchTimer);
     if (store.get(isAwaitingMoneyAtom)) {
-      switchTimer = setTimeout(failSwitch, SWITCH_TIMEOUT_MS);
+      switchTimer = setTimeout(() => {
+        failSwitch();
+        showRejection("switchFailed", null);
+      }, SWITCH_TIMEOUT_MS);
     }
   });
   const showWalletOnceCaughtUp = () => {

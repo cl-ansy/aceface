@@ -2975,6 +2975,20 @@ describe("going to another table", () => {
     expect(store.get(tableSwitchAtom)?.status).toBe("failed");
   });
 
+  it("says so when your money doesn't come", () => {
+    const { store } = timedOut();
+
+    expect(store.get(rejectionAtom)?.reason).toBe("switchFailed");
+  });
+
+  it("stops saying so when you try again", () => {
+    const { store } = timedOut();
+
+    store.set(switchTableAtom, OTHER_TABLE);
+
+    expect(store.get(rejectionAtom)).toBeNull();
+  });
+
   it("doesn't go by itself when your money comes too late", () => {
     const { report } = timedOut();
 

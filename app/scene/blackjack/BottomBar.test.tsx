@@ -176,6 +176,16 @@ describe("BottomBar while you hold no seat", () => {
 
     expect(statusText(bar)).toContain("That seat is taken.");
   });
+
+  it("says you couldn't switch tables", () => {
+    const bar = barWithNoSeat(THOUSAND_CREDITS_CENTS, {
+      id: 1,
+      reason: "switchFailed",
+      sent: null,
+    });
+
+    expect(statusText(bar)).toContain("You couldn’t switch tables. Try again.");
+  });
 });
 
 function lostSeatBar(isPhone: boolean): string {

@@ -1,3 +1,4 @@
+import { SWITCH_FAILED } from "@/scene/blackjack/tableText";
 import { SESSION_ENDED_TEXT } from "@/session/request";
 import type { Rejection } from "@/state/blackjackAtoms";
 import type { SentMessage } from "@/state/yourEvents";
@@ -41,6 +42,8 @@ export function rejectionText({ reason, sent }: Rejection): string {
       return "No answer. Try again.";
     case "sessionEnded":
       return SESSION_ENDED_TEXT;
+    case "switchFailed":
+      return SWITCH_FAILED;
     case "tooLate":
       return "Too late for that.";
   }
