@@ -2,7 +2,6 @@ import { Fragment, useRef } from "react";
 import type { ReactNode, RefCallback } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useFrame, useThree } from "@react-three/fiber";
-import type { Camera } from "three";
 
 import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import type { SeatNumber } from "@aceface/engine/blackjack";
@@ -13,9 +12,14 @@ import { cn } from "@/lib/utils";
 import { focusBar } from "@/scene/blackjack/barFocus";
 import {
   badgePlacement,
+  cameraView,
   namePlacement,
 } from "@/scene/blackjack/badgePlacement";
-import type { NameHold } from "@/scene/blackjack/badgePlacement";
+import type {
+  CameraView,
+  NameHold,
+  NameObstacles,
+} from "@/scene/blackjack/badgePlacement";
 import { dealerLabel, totalLabel } from "@/scene/blackjack/cardText";
 import { handRows } from "@/scene/blackjack/handRows";
 import {
@@ -47,7 +51,6 @@ import {
   yourSeatsAtom,
 } from "@/state/blackjackAtoms";
 
-type CanvasSize = { readonly width: number; readonly height: number };
 /** Pins a badge to its anchor: the ref for the badge's element. A name comes with what holds it on screen. */
 type Pin = (anchor: Anchor, hold?: NameHold) => RefCallback<HTMLDivElement>;
 type Pinned = { readonly anchor: Anchor; readonly hold: NameHold | undefined };
@@ -64,18 +67,16 @@ function amountText(row: HandRow): string | null {
 function place(
   element: HTMLElement,
   { anchor, hold }: Pinned,
-  camera: Camera,
-  size: CanvasSize,
+  view: CameraView,
 ) {
   const placement =
     hold === undefined
-      ? badgePlacement(anchor, camera, size)
+      ? badgePlacement(anchor, view)
       : namePlacement(
           anchor,
           hold,
           { width: element.offsetWidth, height: element.offsetHeight },
-          camera,
-          size,
+          view,
         );
   if (placement === null) {
     element.style.visibility = "hidden";
@@ -199,24 +200,21 @@ function NamePlate({
   anchor,
   pin,
   isYours,
-  areas,
-  tags,
+  obstacles,
 }: {
   seat: SeatNumber;
   name: string;
   anchor: Anchor;
   pin: Pin;
   isYours: boolean;
-  areas: NameHold["cardAreas"];
-  tags: NameHold["tags"];
+  obstacles: NameObstacles;
 }) {
   return (
     <div
       ref={pin(anchor, {
         isYours,
         box: boxAnchor(seat),
-        cardAreas: areas,
-        tags,
+        obstacles,
       })}
       className="caps text-amount-other bg-surface text-text absolute top-0
         left-0 px-2 pt-0.75 pb-0.5 whitespace-nowrap"
@@ -283,8 +281,9 @@ export function HandBadges() {
   const pinned = useRef(new Map<HTMLElement, Pinned>());
 
   useFrame(({ camera, size }) => {
+    const seen = cameraView(camera, size);
     for (const [element, badge] of pinned.current) {
-      place(element, badge, camera, size);
+      place(element, badge, seen);
     }
   });
 
@@ -297,7 +296,7 @@ export function HandBadges() {
     const badge = { anchor, hold };
     pinned.current.set(element, badge);
     const { camera, size } = getThree();
-    place(element, badge, camera, size);
+    place(element, badge, cameraView(camera, size));
     return () => {
       pinned.current.delete(element);
     };
@@ -307,11 +306,11 @@ export function HandBadges() {
     return null;
   }
   const anchors = handAnchors(view);
-  const areas = cardAreas(view);
   const rows = handRows(view);
-  const tags = rows.flatMap(
-    ({ key }) => anchors.get(amountAnchorKey(key)) ?? [],
-  );
+  const obstacles: NameObstacles = {
+    cardAreas: cardAreas(view),
+    tags: rows.flatMap(({ key }) => anchors.get(amountAnchorKey(key)) ?? []),
+  };
   const dealerAnchor = anchors.get("dealer");
   const dealerTotal = dealerLabel(dealerCards ?? []);
 
@@ -335,8 +334,7 @@ export function HandBadges() {
                 anchor={anchor}
                 pin={pin}
                 isYours={yourSeats.some((yours) => yours.seat === seat)}
-                areas={areas}
-                tags={tags}
+                obstacles={obstacles}
               />
             )
           );
