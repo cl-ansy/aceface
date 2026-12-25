@@ -61,11 +61,6 @@ export function isStopped(status: ConnectionStatus): status is StoppedStatus {
 
 export type StatusListener = (status: ConnectionStatus) => void;
 
-/** The server no longer knows who the player is, so no retry gets an answer. An earlier try may have gone through. */
-export class SessionEndedError extends Error {
-  override readonly name = "SessionEndedError";
-}
-
 export interface TableConnection {
   /** Whether the table acts when a view's deadline runs out. Without it there's no time to count down. */
   readonly hasTimeLimits: boolean;
