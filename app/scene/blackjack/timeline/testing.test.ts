@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { chipLayerIndex } from "@/scene/blackjack/chips";
 import { pursePose } from "@/scene/blackjack/layout";
 import { trayPose } from "@/scene/blackjack/rack";
-import type { Move } from "@/scene/blackjack/timeline/choreography";
+import type { Move } from "@/scene/blackjack/timeline/moves";
 import { rackCrowding } from "@/scene/blackjack/timeline/testing";
 import { CHIP_MS } from "@/scene/blackjack/timeline/timing";
 import { easeInOutCubic } from "@/scene/blackjack/timeline/tracks";

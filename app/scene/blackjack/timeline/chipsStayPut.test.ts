@@ -17,7 +17,7 @@ import { isPurseKey } from "@/scene/blackjack/layout";
 import type { ChipKey, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
 import type { Pose } from "@/scene/blackjack/pose";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
-import type { Move } from "@/scene/blackjack/timeline/choreography";
+import type { Move } from "@/scene/blackjack/timeline/moves";
 import {
   chipsIntoTheRack,
   crowdedAppearances,

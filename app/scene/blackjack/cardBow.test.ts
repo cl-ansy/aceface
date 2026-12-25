@@ -10,8 +10,8 @@ import {
   FACE_UP_ROLL,
   isFaceDown,
 } from "@/scene/blackjack/pose";
+import { DRAWN_POSE } from "@/scene/blackjack/timeline/paths";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
-import { DRAWN_POSE } from "@/scene/blackjack/timeline/choreography";
 
 const SEAT = 3;
 // Seat 3 hits to five cards against the dealer's hole card.

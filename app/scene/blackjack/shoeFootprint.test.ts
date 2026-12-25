@@ -25,7 +25,7 @@ import { FACE_DOWN_ROLL, NO_JITTER } from "@/scene/blackjack/pose";
 import type { Jitter, Pose } from "@/scene/blackjack/pose";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
 import { blockMatrix, shoeBlock } from "@/scene/blackjack/shoeStackBody";
-import { PULLED_POSE } from "@/scene/blackjack/timeline/choreography";
+import { PULLED_POSE } from "@/scene/blackjack/timeline/paths";
 import {
   shuffleFrame,
   shuffleLength,

@@ -21,13 +21,13 @@ import type { Purse } from "@/scene/blackjack/purse";
 import type { Jitter, Pose } from "@/scene/blackjack/pose";
 import { shoeCounts } from "@/scene/blackjack/shoeStackBody";
 import { isSameSummary } from "@/scene/blackjack/roundSummary";
+import { cardLeaveMoves } from "@/scene/blackjack/timeline/cardMoves";
 import {
-  cardLeaveMoves,
   choreograph,
-  layoutAfter,
   renamedKeys,
 } from "@/scene/blackjack/timeline/choreography";
-import type { Move } from "@/scene/blackjack/timeline/choreography";
+import type { Move } from "@/scene/blackjack/timeline/moves";
+import { layoutAfter } from "@/scene/blackjack/timeline/purseSteps";
 import { hashSeed, seededRandom } from "@/scene/blackjack/timeline/random";
 import {
   SHUFFLE_CARDS,

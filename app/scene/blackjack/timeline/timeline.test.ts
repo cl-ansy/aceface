@@ -7,11 +7,8 @@ import type { TableMessage } from "@/connection/TableConnection";
 import { CARD_REST_Y } from "@/scene/blackjack/cardRests";
 import { cardLayout, DISCARD_POSE, SHOE_POSE } from "@/scene/blackjack/layout";
 import { FACE_UP_ROLL, NO_JITTER } from "@/scene/blackjack/pose";
-import {
-  DRAWN_POSE,
-  PULLED_POSE,
-} from "@/scene/blackjack/timeline/choreography";
 import type { CardKey } from "@/scene/blackjack/layout";
+import { DRAWN_POSE, PULLED_POSE } from "@/scene/blackjack/timeline/paths";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import { easeOutCubic } from "@/scene/blackjack/timeline/tracks";

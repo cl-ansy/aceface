@@ -46,8 +46,8 @@ import {
 import type { Jitter, Pose } from "@/scene/blackjack/pose";
 import { poseMatrix } from "@/scene/blackjack/poseMatrix";
 import { startingPurses } from "@/scene/blackjack/purse";
-import { layoutAfter } from "@/scene/blackjack/timeline/choreography";
-import type { Move } from "@/scene/blackjack/timeline/choreography";
+import type { Move } from "@/scene/blackjack/timeline/moves";
+import { layoutAfter } from "@/scene/blackjack/timeline/purseSteps";
 import { CHIP_MS } from "@/scene/blackjack/timeline/timing";
 import { samplePose, trackEnd } from "@/scene/blackjack/timeline/tracks";
 import type { Track } from "@/scene/blackjack/timeline/tracks";
