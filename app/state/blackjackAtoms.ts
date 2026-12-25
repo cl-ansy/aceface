@@ -4,6 +4,7 @@
 export {
   currentTableAtom,
   tableViewAtom,
+  tableRulesAtom,
   displayedViewAtom,
   seatNamesAtom,
   roundOpenAtom,

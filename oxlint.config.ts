@@ -2,10 +2,44 @@ import cloudflare from "@cloudflare/oxlint-config";
 import { defineConfig } from "oxlint";
 
 // Matches only ../ segments then engine, as the repo's engine/ is reached from app/ and worker/.
-// A later override's no-restricted-imports replaces an earlier one's, so app/lib repeats this.
 export const RELATIVE_ENGINE_IMPORT = {
   regex: String.raw`^(\.\./)+engine(/|$)`,
   message: "Import the engine through @aceface/engine.",
+};
+
+const DREI_IMPORT = {
+  name: "@react-three/drei",
+  importNames: ["Html", "useGLTF"],
+  message:
+    "HTML in the 3D tree goes through <ui.In>, and the GLB loads through useTableModel.",
+};
+
+const LAZY_IMPORT = {
+  name: "react",
+  importNames: ["lazy", "default"],
+  message:
+    "A lazy that rejects takes the table down: load it with orLoadFailed, and import React's other parts by name.",
+};
+
+const DEEP_DREI_IMPORT = {
+  regex: "^@react-three/drei/",
+  message: "Import from @react-three/drei, where Html and useGLTF are refused.",
+};
+
+// A later override's no-restricted-imports replaces an earlier one's, so every
+// override for app/ takes its imports from here.
+function appImports(...patterns: ReadonlyArray<object>) {
+  return {
+    paths: [DREI_IMPORT, LAZY_IMPORT],
+    patterns: [...patterns, DEEP_DREI_IMPORT, RELATIVE_ENGINE_IMPORT],
+  };
+}
+
+const TABLE_VIEW_IMPORT = {
+  regex: String.raw`(^|/)state/(blackjackAtoms|tableViews)(\.ts)?$`,
+  importNames: ["tableViewAtom"],
+  message:
+    "The scene reads displayedViewAtom. For what the table's latest view has, add an atom in app/state/.",
 };
 
 const APP_OR_WORKER_IMPORT = {
@@ -79,8 +113,10 @@ export default defineConfig({
       },
     },
     {
-      files: ["app/**", "worker/**"],
+      files: ["worker/**"],
       rules: {
+        // Workers Issues records a caught error only once it's logged. Workers Logs keeps info lines.
+        "no-console": ["error", { allow: ["error", "info"] }],
         "no-restricted-imports": [
           "error",
           { patterns: [RELATIVE_ENGINE_IMPORT] },
@@ -88,24 +124,50 @@ export default defineConfig({
       },
     },
     {
-      files: ["worker/**"],
-      // Workers Issues records a caught error only once it's logged. Workers Logs keeps info lines.
-      rules: { "no-console": ["error", { allow: ["error", "info"] }] },
+      files: ["app/**"],
+      rules: {
+        "no-restricted-imports": ["error", appImports()],
+      },
+    },
+    {
+      files: ["app/scene/**"],
+      // The scene's tests set the view, as the connection does.
+      excludeFiles: ["**/*.test.{ts,tsx}"],
+      rules: {
+        "no-restricted-imports": ["error", appImports(TABLE_VIEW_IMPORT)],
+      },
+    },
+    {
+      files: [
+        "app/scene/blackjack/timeline/**",
+        "app/scene/blackjack/layout.ts",
+        "app/scene/blackjack/purse.ts",
+      ],
+      rules: {
+        "no-restricted-globals": [
+          "error",
+          { name: "Date", message: "Motion takes the time as now." },
+        ],
+        "no-restricted-properties": [
+          "error",
+          {
+            object: "Math",
+            property: "random",
+            message:
+              "Every client sees the same motion: seed it through random.ts.",
+          },
+        ],
+      },
     },
     {
       files: ["app/lib/**"],
       rules: {
         "no-restricted-imports": [
           "error",
-          {
-            patterns: [
-              {
-                group: ["@/scene/**", "**/scene/**"],
-                message: "app/lib is shared by the app: no scene imports.",
-              },
-              RELATIVE_ENGINE_IMPORT,
-            ],
-          },
+          appImports({
+            group: ["@/scene/**", "**/scene/**"],
+            message: "app/lib is shared by the app: no scene imports.",
+          }),
         ],
       },
     },

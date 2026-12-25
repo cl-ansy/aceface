@@ -26,7 +26,12 @@ import {
   RACK_PLACES,
   MAX_PURSE_COLUMN,
 } from "@/scene/blackjack/chips";
-import type { CardKey, CardRest, PieceTarget } from "@/scene/blackjack/layout";
+import type {
+  CardKey,
+  CardRest,
+  ChipKey,
+  PieceTarget,
+} from "@/scene/blackjack/layout";
 import {
   bowOffset,
   CARD_FAN_X,
@@ -34,10 +39,14 @@ import {
   cardLayout,
   CARD_REST_Y,
   cardRests,
+  chipIndex,
   chipLayout,
+  chipSeat,
   DEALER_FAN_X,
   FACE_DOWN_BOW,
   handAnchors,
+  insuranceChipKey,
+  purseChipKey,
   rackFloat,
   seatHomeAzimuth,
   SHOE_POSE,
@@ -730,6 +739,24 @@ function rimPoints(pose: Pose): ReadonlyArray<Vector3> {
     }),
   );
 }
+
+describe("chipIndex", () => {
+  it.each([
+    stackChipKey(3, 1, 4),
+    insuranceChipKey(3, 4),
+    purseChipKey(3, 50, 4),
+  ])("reads the index of %s", (key) => {
+    expect(chipIndex(key)).toBe(4);
+  });
+});
+
+describe("chipSeat", () => {
+  it("throws on a key with no seat", () => {
+    const key: ChipKey = "stack:9:0:0";
+
+    expect(() => chipSeat(key)).toThrow("names no seat");
+  });
+});
 
 describe("rackFloat", () => {
   it("stands every chip over a trough's centre", () => {

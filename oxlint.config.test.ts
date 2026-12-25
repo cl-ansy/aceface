@@ -38,6 +38,8 @@ type OxlintReport = {
   }>;
 };
 
+const LINTED_FOLDERS = ["engine", "app"] as const;
+
 /** What oxlint reports on each file, linted together under the repo's config. */
 function lintReports(
   files: Readonly<Record<string, string>>,
@@ -52,13 +54,16 @@ function lintReports(
 export default { ...repoConfig, options: { typeAware: false, typeCheck: false } };
 `,
     );
+    for (const linted of LINTED_FOLDERS) {
+      mkdirSync(join(folder, linted));
+    }
     for (const [path, source] of Object.entries(files)) {
       mkdirSync(dirname(join(folder, path)), { recursive: true });
       writeFileSync(join(folder, path), `${source}\n`);
     }
     const { stdout } = spawnSync(
       join(import.meta.dirname, "node_modules/.bin/oxlint"),
-      ["-f", "json", "engine"],
+      ["-f", "json", ...LINTED_FOLDERS],
       { cwd: folder, encoding: "utf8" },
     );
     const { diagnostics }: OxlintReport = JSON.parse(stdout);
@@ -86,7 +91,10 @@ const NO_INTL = "Unexpected use of 'Intl'";
 
 const importing = (source: string) => `export { value } from "${source}";`;
 
-const REFUSED = [
+const READS_CLOCK = "export const at = Date.now();";
+const ROLLS = "export const roll = Math.random();";
+
+const ENGINE_REFUSED = [
   ["source", importing("../../apiContract.ts"), NO_APP_OR_WORKER],
   ["source", importing("../../worker/api.ts"), NO_APP_OR_WORKER],
   ["source", importing("../../app/lib/table.ts"), NO_APP_OR_WORKER],
@@ -100,11 +108,11 @@ const REFUSED = [
   ["source", "export const id = crypto.randomUUID();", NO_CRYPTO],
   ["a test", importing("../../app/lib/table.ts"), NO_APP_OR_WORKER],
   ["testing/", importing("jotai"), NO_OTHER_PACKAGE],
-  ["testing/", "export const at = Date.now();", NO_CLOCK],
-  ["testing/", "export const roll = Math.random();", NO_RANDOMNESS],
+  ["testing/", READS_CLOCK, NO_CLOCK],
+  ["testing/", ROLLS, NO_RANDOMNESS],
 ] as const;
 
-const ALLOWED = [
+const ENGINE_ALLOWED = [
   ["source", importing("zod")],
   ["source", importing("../cards.ts")],
   ["source", importing("./reducer.ts")],
@@ -113,20 +121,94 @@ const ALLOWED = [
   ["a test", importing("node:fs")],
 ] as const;
 
-const FIXTURE_PATHS = {
+const ENGINE_FIXTURE_PATHS = {
   source: (name: string) => `engine/blackjack/${name}.ts`,
   "testing/": (name: string) => `engine/blackjack/testing/${name}.ts`,
   "a test": (name: string) => `engine/blackjack/${name}.test.ts`,
 } as const;
 
-describe("the engine's lint", () => {
-  const refused = REFUSED.map(
+const NO_DREI = "HTML in the 3D tree goes through <ui.In>";
+const NO_DEEP_DREI = "Import from @react-three/drei, where";
+const NO_RELATIVE_ENGINE = "Import the engine through @aceface/engine";
+
+const NO_LAZY = "A lazy that rejects takes the table down";
+const NO_MOTION_CLOCK = "Motion takes the time as now";
+const NO_MOTION_CHANCE = "Every client sees the same motion";
+const NO_TABLE_VIEW = "The scene reads displayedViewAtom";
+
+const importingName = (name: string, source: string) =>
+  `export { ${name} } from "${source}";`;
+
+const DREI = "@react-three/drei";
+
+const DEEP_HTML = importingName("Html", `${DREI}/web/Html`);
+const DEFAULT_REACT = `import React from "react";
+export const Part = React.lazy(() => import("./Part"));`;
+
+const APP_REFUSED = [
+  ["the scene", DEEP_HTML, NO_DEEP_DREI],
+  ["app/lib", DEEP_HTML, NO_DEEP_DREI],
+  ["app/account", DEEP_HTML, NO_DEEP_DREI],
+  ["the scene", DEFAULT_REACT, NO_LAZY],
+  ["app/lib", DEFAULT_REACT, NO_LAZY],
+  ["app/account", DEFAULT_REACT, NO_LAZY],
+  ["the scene", importingName("Html", DREI), NO_DREI],
+  ["the scene", importingName("useGLTF", DREI), NO_DREI],
+  ["a scene test", importingName("Html", DREI), NO_DREI],
+  ["app/lib", importingName("Html", DREI), NO_DREI],
+  ["app/account", importingName("useGLTF", DREI), NO_DREI],
+  ["the timeline", importingName("Html", DREI), NO_DREI],
+  ["the scene", importing("../../../engine/cards.ts"), NO_RELATIVE_ENGINE],
+  ["app/lib", importing("../../engine/cards.ts"), NO_RELATIVE_ENGINE],
+  [
+    "the scene",
+    importingName("tableViewAtom", "@/state/blackjackAtoms"),
+    NO_TABLE_VIEW,
+  ],
+  [
+    "the scene",
+    importingName("tableViewAtom", "../../state/tableViews.ts"),
+    NO_TABLE_VIEW,
+  ],
+  ["the scene", importingName("lazy", "react"), NO_LAZY],
+  ["app/lib", importingName("lazy", "react"), NO_LAZY],
+  ["app/account", importingName("lazy", "react"), NO_LAZY],
+  ["the timeline", READS_CLOCK, NO_MOTION_CLOCK],
+  ["the timeline", ROLLS, NO_MOTION_CHANCE],
+  ["layout.ts", READS_CLOCK, NO_MOTION_CLOCK],
+  ["purse.ts", ROLLS, NO_MOTION_CHANCE],
+] as const;
+
+const APP_ALLOWED = [
+  ["the timeline", "export const at = performance.now();"],
+  ["the scene", importingName("useState", "react")],
+  ["the scene", importingName("displayedViewAtom", "@/state/blackjackAtoms")],
+  ["a scene test", importingName("tableViewAtom", "@/state/blackjackAtoms")],
+  ["the scene", importingName("CameraControls", DREI)],
+] as const;
+
+const APP_FIXTURE_PATHS = {
+  "the scene": (name: string) => `app/scene/blackjack/${name}.ts`,
+  "a scene test": (name: string) => `app/scene/blackjack/${name}.test.ts`,
+  "the timeline": (name: string) => `app/scene/blackjack/timeline/${name}.ts`,
+  "layout.ts": () => "app/scene/blackjack/layout.ts",
+  "purse.ts": () => "app/scene/blackjack/purse.ts",
+  "app/lib": (name: string) => `app/lib/${name}.ts`,
+  "app/account": (name: string) => `app/account/${name}.ts`,
+} as const;
+
+function testLint<Place extends string>(
+  paths: Readonly<Record<Place, (name: string) => string>>,
+  refusedCode: ReadonlyArray<readonly [Place, string, string]>,
+  allowedCode: ReadonlyArray<readonly [Place, string]>,
+) {
+  const refused = refusedCode.map(
     ([place, code, reason], index) =>
-      [code, place, FIXTURE_PATHS[place](`refused${index}`), reason] as const,
+      [code, place, paths[place](`refused${index}`), reason] as const,
   );
-  const allowed = ALLOWED.map(
+  const allowed = allowedCode.map(
     ([place, code], index) =>
-      [code, place, FIXTURE_PATHS[place](`allowed${index}`)] as const,
+      [code, place, paths[place](`allowed${index}`)] as const,
   );
   const reports = lintReports(
     Object.fromEntries(
@@ -141,4 +223,12 @@ describe("the engine's lint", () => {
   test.each(allowed)("allows %s in %s", (_code, _place, path) => {
     expect(reports.get(path)).toEqual([]);
   });
+}
+
+describe("the engine's lint", () => {
+  testLint(ENGINE_FIXTURE_PATHS, ENGINE_REFUSED, ENGINE_ALLOWED);
+});
+
+describe("the app's lint", () => {
+  testLint(APP_FIXTURE_PATHS, APP_REFUSED, APP_ALLOWED);
 });

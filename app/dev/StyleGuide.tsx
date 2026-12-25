@@ -36,15 +36,8 @@ import { Progress } from "@/components/ui/Progress";
 import { Switch } from "@/components/ui/Switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { contrastRatio, CONTRAST_PAIRS } from "@/styles/contrast";
+import { KEY_VARIANTS } from "@/styles/keyVariants";
 
-const KEY_VARIANTS = [
-  "hit",
-  "stand",
-  "double",
-  "split",
-  "main",
-  "side",
-] as const;
 const PROGRESS_VALUES = [0, 40, 100] as const;
 const SIGN_IN_CODE_LENGTH = 6;
 
@@ -175,7 +168,7 @@ export default function StyleGuide({ onClose }: { onClose: () => void }) {
             <Button variant={variant} disabled>
               Off
             </Button>
-            <Button variant={variant} size="side" data-best>
+            <Button variant={variant} size="side" isBest>
               Best
             </Button>
           </div>

@@ -28,12 +28,14 @@ import {
 } from "@/scene/blackjack/chips";
 import {
   bowOffset,
+  chipIndex,
+  chipSeat,
+  isChipKey,
   isPurseKey,
-  pieceOf,
   pursePose,
   tableLayout,
 } from "@/scene/blackjack/layout";
-import type { PieceKey, PieceTarget } from "@/scene/blackjack/layout";
+import type { ChipKey, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
 import {
   FACE_UP_ROLL,
   JITTER_OFFSET,
@@ -157,11 +159,11 @@ function chipTracks(
     moves.flatMap((move) => ("key" in move ? [move.key] : [])),
   );
   const standing = [...current].flatMap(([key, { pose }]): Array<ChipTrack> =>
-    pieceOf(key) === "chip" && !moved.has(key)
+    isChipKey(key) && !moved.has(key)
       ? [
           {
             label: key,
-            seat: seatOf(key),
+            seat: chipSeat(key),
             move: null,
             track: { start: 0, from: pose, segments: [], layerChange: null },
             shownFrom: Number.NEGATIVE_INFINITY,
@@ -192,7 +194,7 @@ function chipTracks(
     return [
       {
         label: `${move.kind} ${"key" in move ? move.key : index}`,
-        seat: "key" in move ? seatOf(move.key) : null,
+        seat: "key" in move && isChipKey(move.key) ? chipSeat(move.key) : null,
         move,
         track,
         shownFrom: appears ? move.delayMs : Number.NEGATIVE_INFINITY,
@@ -201,10 +203,6 @@ function chipTracks(
     ];
   });
   return [...standing, ...moving];
-}
-
-function seatOf(key: PieceKey): number {
-  return Number(key.split(":")[1]);
 }
 
 /** A chip lying face up, as on the felt, rather than on edge in the rack. */
@@ -263,7 +261,7 @@ export function strayLandings(
       (seat) =>
         spotOf(pursePose(seat, 0)) === spot &&
         ![...next.keys()].some(
-          (key) => isPurseKey(key) && seatOf(key) === seat,
+          (key) => isPurseKey(key) && chipSeat(key) === seat,
         ),
     );
     const backIntoRack = !isLyingFlat(endOf(track));
@@ -335,7 +333,7 @@ export function seatOverlaps(
   const columns = new Map<string, { seat: number; x: number; z: number }>();
   for (const [key, { pose }] of layout) {
     if (isPurseKey(key)) {
-      const seat = seatOf(key);
+      const seat = chipSeat(key);
       columns.set(`${seat}:${pose.x.toFixed(6)},${pose.z.toFixed(6)}`, {
         seat,
         x: pose.x,
@@ -365,13 +363,13 @@ export function landingsOutOfOrder(
   current: ReadonlyMap<PieceKey, PieceTarget>,
   next: ReadonlyMap<PieceKey, PieceTarget>,
 ): ReadonlyArray<string> {
-  const freshAt = new Map<string, PieceKey>();
+  const freshAt = new Map<string, ChipKey>();
   for (const [key, { pose }] of next) {
     if (isPurseKey(key) && !current.has(key)) {
       freshAt.set(spotOf(pose), key);
     }
   }
-  const restsAt = new Map<PieceKey, number>();
+  const restsAt = new Map<ChipKey, number>();
   for (const { move, track } of chipTracks(moves, current)) {
     if (move === null) {
       continue;
@@ -390,7 +388,7 @@ export function landingsOutOfOrder(
   return [...restsAt].flatMap(([key, atMs]) =>
     [...restsAt].flatMap(([above, aboveMs]) =>
       purseColumnOf(above) === purseColumnOf(key) &&
-      chipIndexOf(above) > chipIndexOf(key) &&
+      chipIndex(above) > chipIndex(key) &&
       aboveMs < atMs
         ? [`${key} at ${atMs} under ${above} at ${aboveMs}`]
         : [],
@@ -398,13 +396,9 @@ export function landingsOutOfOrder(
   );
 }
 
-function purseColumnOf(key: PieceKey): string {
-  const [, seat, value, index] = key.split(":");
-  return `${seat}:${value}:${Math.floor(Number(index) / MAX_PURSE_COLUMN)}`;
-}
-
-function chipIndexOf(key: PieceKey): number {
-  return Number(key.split(":").at(-1));
+function purseColumnOf(key: ChipKey): string {
+  const value = key.slice(0, key.lastIndexOf(":"));
+  return `${value}:${Math.floor(chipIndex(key) / MAX_PURSE_COLUMN)}`;
 }
 
 /**
