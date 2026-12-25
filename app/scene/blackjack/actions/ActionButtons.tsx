@@ -7,11 +7,10 @@ import { formatAmount } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import {
   actionSlots,
-  OFFER_KEYS,
-  PLAY_ACTION_KEYS,
   PLAY_ACTION_LABELS,
 } from "@/scene/blackjack/actions/actionSlots";
 import type { BarAction, Offer } from "@/scene/blackjack/actions/actionSlots";
+import { TABLE_KEYS } from "@/scene/blackjack/shortcuts";
 import { sendIntentAtom } from "@/state/blackjackAtoms";
 import { hintAtom } from "@/state/strategyAtoms";
 
@@ -46,7 +45,7 @@ function PlayButton({
       variant={action}
       // Four across don't fit the narrowest phones at full size.
       className="max-[22.5rem]:text-side"
-      aria-keyshortcuts={PLAY_ACTION_KEYS[action]}
+      aria-keyshortcuts={TABLE_KEYS[action]}
       data-best={isBest || undefined}
       disabled={disabled}
       onClick={() => sendIntent({ type: action })}
@@ -55,7 +54,7 @@ function PlayButton({
         {PLAY_ACTION_LABELS[action]}
       </span>
       {isBest && <span className="sr-only">(best play)</span>}
-      <KeyHint letter={PLAY_ACTION_KEYS[action]} />
+      <KeyHint letter={TABLE_KEYS[action]} />
     </Button>
   );
 }
@@ -105,7 +104,7 @@ export function OfferButtons({
   return (
     <div className={HALVES}>
       <Button
-        aria-keyshortcuts={OFFER_KEYS.take}
+        aria-keyshortcuts={TABLE_KEYS[offer].take}
         data-best={hintsTake === true || undefined}
         disabled={disabled}
         onClick={() => sendIntent({ type: offer, take: true })}
@@ -114,18 +113,18 @@ export function OfferButtons({
           ? "Take"
           : `Take ${formatAmount(insuranceCents)}`}
         {hintsTake === true && <span className="sr-only">(best play)</span>}
-        <KeyHint letter={OFFER_KEYS.take} />
+        <KeyHint letter={TABLE_KEYS[offer].take} />
       </Button>
       <Button
         variant="side"
-        aria-keyshortcuts={OFFER_KEYS.decline}
+        aria-keyshortcuts={TABLE_KEYS[offer].decline}
         data-best={hintsTake === false || undefined}
         disabled={disabled}
         onClick={() => sendIntent({ type: offer, take: false })}
       >
         Decline
         {hintsTake === false && <span className="sr-only">(best play)</span>}
-        <KeyHint letter={OFFER_KEYS.decline} />
+        <KeyHint letter={TABLE_KEYS[offer].decline} />
       </Button>
     </div>
   );

@@ -1,7 +1,7 @@
 import { UP_CARD_VALUES } from "@aceface/engine/blackjack";
 import type { ChartCell, ChartRow, ChartSpot } from "@aceface/engine/blackjack";
 
-import { PLAY_ACTION_KEYS } from "@/scene/blackjack/actions/actionSlots";
+import { TABLE_KEYS } from "@/scene/blackjack/shortcuts";
 
 const ACE = 1;
 
@@ -21,8 +21,8 @@ export function rowLabel({ kind, values }: ChartRow): string {
 /** The move's key, then the fallback's in lower case, such as "Dh". */
 export function cellCode({ move, otherwise }: ChartCell): string {
   return (
-    PLAY_ACTION_KEYS[move] +
-    (otherwise === null ? "" : PLAY_ACTION_KEYS[otherwise].toLowerCase())
+    TABLE_KEYS[move] +
+    (otherwise === null ? "" : TABLE_KEYS[otherwise].toLowerCase())
   );
 }
 

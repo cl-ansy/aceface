@@ -28,7 +28,7 @@ import {
   chipsBeyond,
 } from "@/scene/blackjack/chipWindow";
 import type { ChipWindow } from "@/scene/blackjack/chipWindow";
-import { BET_KEY } from "@/scene/blackjack/shortcuts";
+import { TABLE_KEYS } from "@/scene/blackjack/shortcuts";
 import { wheelSteps } from "@/scene/blackjack/wheelSteps";
 import { sendIntentAtom } from "@/state/blackjackAtoms";
 import { phoneViewportAtom } from "@/state/phoneViewport";
@@ -308,14 +308,14 @@ export function BetControls({
           "max-bar:w-29 max-bar:whitespace-normal",
           amount >= LONG_BET_CENTS && "max-bar:text-side-phone",
         )}
-        aria-keyshortcuts={BET_KEY}
+        aria-keyshortcuts={TABLE_KEYS.bet}
         disabled={bet === null}
         onClick={() =>
           bet !== null && sendIntent({ type: "bet", amountCents: bet })
         }
       >
         {amount === 0 ? "Bet" : `Bet ${formatAmount(amount)}`}
-        <KeyHint letter={BET_KEY} />
+        <KeyHint letter={TABLE_KEYS.bet} />
       </Button>
     </div>
   );

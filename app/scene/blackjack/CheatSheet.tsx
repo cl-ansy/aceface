@@ -14,7 +14,6 @@ import type {
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import {
-  PLAY_ACTION_KEYS,
   PLAY_ACTION_LABELS,
   PLAY_ACTIONS,
 } from "@/scene/blackjack/actions/actionSlots";
@@ -24,6 +23,7 @@ import {
   isSpot,
   rowLabel,
 } from "@/scene/blackjack/cheatSheetText";
+import { TABLE_KEYS } from "@/scene/blackjack/shortcuts";
 import { tableViewAtom } from "@/state/blackjackAtoms";
 import { chartSpotAtom, strategyPanelAtom } from "@/state/strategyAtoms";
 
@@ -135,7 +135,7 @@ function Legend() {
       {PLAY_ACTIONS.map((move) => (
         <Fragment key={move}>
           <dt className={cn("w-5 text-center", MOVE_STYLES[move])}>
-            {PLAY_ACTION_KEYS[move]}
+            {TABLE_KEYS[move]}
           </dt>
           <dd className="not-last:mr-2">{PLAY_ACTION_LABELS[move]}</dd>
         </Fragment>

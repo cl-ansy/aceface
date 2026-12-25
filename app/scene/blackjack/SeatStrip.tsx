@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { KeyHint } from "@/scene/blackjack/actions/ActionButtons";
 import { focusBar } from "@/scene/blackjack/barFocus";
 import { rejectionText } from "@/scene/blackjack/rejectionText";
-import { LEAVE_KEY } from "@/scene/blackjack/shortcuts";
+import { TABLE_KEYS } from "@/scene/blackjack/shortcuts";
 import {
   canSendAtom,
   rejectionAtom,
@@ -100,11 +100,14 @@ export function SeatStrip({
               SIDE_KEY,
               `max-wide:pointer-events-auto max-wide:order-4 max-wide:ml-auto
               min-w-21`,
+              LETTERED,
             )}
+            aria-keyshortcuts={TABLE_KEYS.sitOut}
             disabled={!canSend}
             onClick={() => sendIntent({ type: "sitOut" })}
           >
             Sit out
+            <KeyHint letter={TABLE_KEYS.sitOut} />
           </Button>
         )}
       </div>
@@ -143,7 +146,7 @@ export function SeatStrip({
             variant="side"
             size="side"
             className={cn(SIDE_KEY, "min-w-18", LETTERED)}
-            aria-keyshortcuts={LEAVE_KEY}
+            aria-keyshortcuts={TABLE_KEYS.leave}
             disabled={!canSend}
             onClick={() => {
               sendIntent({ type: "leave" });
@@ -151,7 +154,7 @@ export function SeatStrip({
             }}
           >
             Leave
-            <KeyHint letter={LEAVE_KEY} />
+            <KeyHint letter={TABLE_KEYS.leave} />
           </Button>
         )}
       </div>

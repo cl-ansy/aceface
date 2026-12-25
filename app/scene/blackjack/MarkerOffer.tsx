@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { formatCredits } from "@/lib/currency";
 import { KeyHint } from "@/scene/blackjack/actions/ActionButtons";
 import { NoticeRow } from "@/scene/blackjack/NoticeRow";
-import { MARKER_KEY } from "@/scene/blackjack/shortcuts";
+import { TABLE_KEYS } from "@/scene/blackjack/shortcuts";
 import type { SideAction } from "@/scene/blackjack/SeatStrip";
 import type { BankruptcyOffer } from "@/state/blackjackAtoms";
 
@@ -33,12 +33,12 @@ export function MarkerOffer({
       }
     >
       <Button
-        aria-keyshortcuts={MARKER_KEY}
+        aria-keyshortcuts={TABLE_KEYS.takeMarker}
         disabled={disabled}
         onClick={onTake}
       >
         Take a marker
-        <KeyHint letter={MARKER_KEY} />
+        <KeyHint letter={TABLE_KEYS.takeMarker} />
       </Button>
     </NoticeRow>
   );
