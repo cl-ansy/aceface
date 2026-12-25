@@ -2,11 +2,21 @@ import cloudflare from "@cloudflare/oxlint-config";
 import { defineConfig } from "oxlint";
 
 // Matches only ../ segments then engine, as the repo's engine/ is reached from app/ and worker/.
-// A later override's no-restricted-imports replaces an earlier one's, so app/lib repeats this.
 export const RELATIVE_ENGINE_IMPORT = {
   regex: String.raw`^(\.\./)+engine(/|$)`,
   message: "Import the engine through @aceface/engine.",
 };
+
+const DREI_IMPORT = {
+  name: "@react-three/drei",
+  importNames: ["Html", "useGLTF"],
+  message:
+    "HTML in the 3D tree goes through <ui.In>, and the GLB loads through useTableModel.",
+};
+
+// A later override's no-restricted-imports replaces an earlier one's, so every
+// override for app/ repeats these and RELATIVE_ENGINE_IMPORT.
+const APP_PATHS = [DREI_IMPORT];
 
 const APP_OR_WORKER_IMPORT = {
   regex: String.raw`\.\./(app/|worker/|apiContract)`,
@@ -79,8 +89,10 @@ export default defineConfig({
       },
     },
     {
-      files: ["app/**", "worker/**"],
+      files: ["worker/**"],
       rules: {
+        // Workers Issues records a caught error only once it's logged. Workers Logs keeps info lines.
+        "no-console": ["error", { allow: ["error", "info"] }],
         "no-restricted-imports": [
           "error",
           { patterns: [RELATIVE_ENGINE_IMPORT] },
@@ -88,9 +100,13 @@ export default defineConfig({
       },
     },
     {
-      files: ["worker/**"],
-      // Workers Issues records a caught error only once it's logged. Workers Logs keeps info lines.
-      rules: { "no-console": ["error", { allow: ["error", "info"] }] },
+      files: ["app/**"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          { paths: APP_PATHS, patterns: [RELATIVE_ENGINE_IMPORT] },
+        ],
+      },
     },
     {
       files: ["app/lib/**"],
@@ -98,6 +114,7 @@ export default defineConfig({
         "no-restricted-imports": [
           "error",
           {
+            paths: APP_PATHS,
             patterns: [
               {
                 group: ["@/scene/**", "**/scene/**"],

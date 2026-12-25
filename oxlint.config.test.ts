@@ -38,6 +38,8 @@ type OxlintReport = {
   }>;
 };
 
+const LINTED_FOLDERS = ["engine", "app"] as const;
+
 /** What oxlint reports on each file, linted together under the repo's config. */
 function lintReports(
   files: Readonly<Record<string, string>>,
@@ -52,13 +54,16 @@ function lintReports(
 export default { ...repoConfig, options: { typeAware: false, typeCheck: false } };
 `,
     );
+    for (const linted of LINTED_FOLDERS) {
+      mkdirSync(join(folder, linted));
+    }
     for (const [path, source] of Object.entries(files)) {
       mkdirSync(dirname(join(folder, path)), { recursive: true });
       writeFileSync(join(folder, path), `${source}\n`);
     }
     const { stdout } = spawnSync(
       join(import.meta.dirname, "node_modules/.bin/oxlint"),
-      ["-f", "json", "engine"],
+      ["-f", "json", ...LINTED_FOLDERS],
       { cwd: folder, encoding: "utf8" },
     );
     const { diagnostics }: OxlintReport = JSON.parse(stdout);
@@ -86,7 +91,7 @@ const NO_INTL = "Unexpected use of 'Intl'";
 
 const importing = (source: string) => `export { value } from "${source}";`;
 
-const REFUSED = [
+const ENGINE_REFUSED = [
   ["source", importing("../../apiContract.ts"), NO_APP_OR_WORKER],
   ["source", importing("../../worker/api.ts"), NO_APP_OR_WORKER],
   ["source", importing("../../app/lib/table.ts"), NO_APP_OR_WORKER],
@@ -104,7 +109,7 @@ const REFUSED = [
   ["testing/", "export const roll = Math.random();", NO_RANDOMNESS],
 ] as const;
 
-const ALLOWED = [
+const ENGINE_ALLOWED = [
   ["source", importing("zod")],
   ["source", importing("../cards.ts")],
   ["source", importing("./reducer.ts")],
@@ -113,20 +118,55 @@ const ALLOWED = [
   ["a test", importing("node:fs")],
 ] as const;
 
-const FIXTURE_PATHS = {
+const ENGINE_FIXTURE_PATHS = {
   source: (name: string) => `engine/blackjack/${name}.ts`,
   "testing/": (name: string) => `engine/blackjack/testing/${name}.ts`,
   "a test": (name: string) => `engine/blackjack/${name}.test.ts`,
 } as const;
 
-describe("the engine's lint", () => {
-  const refused = REFUSED.map(
+const NO_DREI = "HTML in the 3D tree goes through <ui.In>";
+const NO_RELATIVE_ENGINE = "Import the engine through @aceface/engine";
+
+const importingName = (name: string, source: string) =>
+  `export { ${name} } from "${source}";`;
+
+const DREI = "@react-three/drei";
+
+const APP_REFUSED = [
+  ["the scene", importingName("Html", DREI), NO_DREI],
+  ["the scene", importingName("useGLTF", DREI), NO_DREI],
+  ["a scene test", importingName("Html", DREI), NO_DREI],
+  ["app/lib", importingName("Html", DREI), NO_DREI],
+  ["app/account", importingName("useGLTF", DREI), NO_DREI],
+  ["the timeline", importingName("Html", DREI), NO_DREI],
+  ["the scene", importing("../../../engine/cards.ts"), NO_RELATIVE_ENGINE],
+  ["app/lib", importing("../../engine/cards.ts"), NO_RELATIVE_ENGINE],
+] as const;
+
+const APP_ALLOWED = [
+  ["the scene", importingName("CameraControls", DREI)],
+] as const;
+
+const APP_FIXTURE_PATHS = {
+  "the scene": (name: string) => `app/scene/blackjack/${name}.ts`,
+  "a scene test": (name: string) => `app/scene/blackjack/${name}.test.ts`,
+  "the timeline": (name: string) => `app/scene/blackjack/timeline/${name}.ts`,
+  "app/lib": (name: string) => `app/lib/${name}.ts`,
+  "app/account": (name: string) => `app/account/${name}.ts`,
+} as const;
+
+function testLint<Place extends string>(
+  paths: Readonly<Record<Place, (name: string) => string>>,
+  refusedCode: ReadonlyArray<readonly [Place, string, string]>,
+  allowedCode: ReadonlyArray<readonly [Place, string]>,
+) {
+  const refused = refusedCode.map(
     ([place, code, reason], index) =>
-      [code, place, FIXTURE_PATHS[place](`refused${index}`), reason] as const,
+      [code, place, paths[place](`refused${index}`), reason] as const,
   );
-  const allowed = ALLOWED.map(
+  const allowed = allowedCode.map(
     ([place, code], index) =>
-      [code, place, FIXTURE_PATHS[place](`allowed${index}`)] as const,
+      [code, place, paths[place](`allowed${index}`)] as const,
   );
   const reports = lintReports(
     Object.fromEntries(
@@ -141,4 +181,12 @@ describe("the engine's lint", () => {
   test.each(allowed)("allows %s in %s", (_code, _place, path) => {
     expect(reports.get(path)).toEqual([]);
   });
+}
+
+describe("the engine's lint", () => {
+  testLint(ENGINE_FIXTURE_PATHS, ENGINE_REFUSED, ENGINE_ALLOWED);
+});
+
+describe("the app's lint", () => {
+  testLint(APP_FIXTURE_PATHS, APP_REFUSED, APP_ALLOWED);
 });
