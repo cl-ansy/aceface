@@ -1,15 +1,14 @@
-import { useRef } from "react";
 import { useAtom, useAtomValue } from "jotai";
 
 import type { TableRules } from "@aceface/engine/blackjack";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/Dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
-import { focusBar } from "@/scene/blackjack/barFocus";
 import { rulesSummary } from "@/scene/blackjack/rulesText";
 import { SHORTCUTS } from "@/scene/blackjack/shortcuts";
 import { statsSummary } from "@/scene/blackjack/statsText";
 import type { FactGroup } from "@/scene/blackjack/statsText";
+import { useOpenerFocus } from "@/scene/blackjack/useOpenerFocus";
 import {
   seatStatsAtom,
   strategyStatsAtom,
@@ -139,7 +138,7 @@ export function RulesTabs({ rules }: { rules: TableRules }) {
 export default function RulesDialog() {
   const rules = useAtomValue(tableRulesAtom);
   const [tab, setTab] = useAtom(rulesDialogAtom);
-  const openerRef = useRef<HTMLElement | null>(null);
+  const openerFocus = useOpenerFocus();
   if (!rules) {
     return null;
   }
@@ -148,21 +147,7 @@ export default function RulesDialog() {
       open={tab !== null}
       onOpenChange={(open) => setTab(open ? "rules" : null)}
     >
-      <DialogContent
-        aria-describedby={undefined}
-        onOpenAutoFocus={() => {
-          openerRef.current = document.querySelector<HTMLElement>(":focus");
-        }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          const opener = openerRef.current;
-          opener?.focus();
-          // Gone when it was a chip whose bet has landed since.
-          if (opener === null || document.activeElement !== opener) {
-            focusBar();
-          }
-        }}
-      >
+      <DialogContent aria-describedby={undefined} {...openerFocus}>
         <DialogTitle className="sr-only">
           Table rules, shortcuts, stats and about
         </DialogTitle>
