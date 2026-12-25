@@ -36,7 +36,12 @@ const SITTING_DOWN = {
 const MARKER_KEY = "a19b8d71-7ec1-4592-8fba-55748b98b9d5";
 const ROUND_REF = "696b6268-65ca-4822-a879-079d0e5cf712:15";
 
-/** After every time in the row. It's far off so workerd, which has the real clock, never runs an alarm set from it. */
+/**
+ * After every time in the row. It's far off so workerd, which has the real
+ * clock, never runs an alarm set from it. The row's own times have passed, so
+ * workerd may run the restored alarm before the test does, and a second run
+ * is harmless.
+ */
 const LOADED_AT = Date.UTC(2100, 0, 1);
 
 async function openPlayer({ id, ref }: typeof OWED): Promise<void> {
