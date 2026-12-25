@@ -10,7 +10,7 @@ import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { LobbyTable } from "../../apiContract.ts";
-import { VACANT_MS } from "./hostedTable.ts";
+import { VACANT_MS } from "./alarmTime.ts";
 import { MAIN_TIMEOUT_MS, MAX_LISTED_TABLES } from "./lobby.ts";
 import { RETRY_MS } from "./outbox.ts";
 import { createTable } from "./tableCodes.ts";

@@ -1,6 +1,7 @@
 import { exports } from "cloudflare:workers";
 
 import { tableSocketPath } from "../apiContract.ts";
+import { isSessionStored } from "./accounts/accountWrites.ts";
 import { createAuth } from "./accounts/auth.ts";
 import {
   FORBIDDEN,
@@ -66,16 +67,8 @@ async function openSocket(request: Request, env: Env): Promise<Response> {
     headers: { upgrade: "websocket", [USER_ID_HEADER]: session.user.id },
   });
   // One that ended since it was read has already had its sockets closed.
-  if (!(await isStored(env.DB, session.session.id))) {
+  if (!(await isSessionStored(env.DB, session.session.id))) {
     await table.recheckSessions(session.user.id);
   }
   return response;
-}
-
-async function isStored(db: D1Database, sessionId: string): Promise<boolean> {
-  const row = await db
-    .prepare(`SELECT 1 FROM "session" WHERE "id" = ?1`)
-    .bind(sessionId)
-    .first();
-  return row !== null;
 }

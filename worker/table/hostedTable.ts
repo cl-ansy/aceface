@@ -7,7 +7,6 @@ import type {
   GameIntent,
   GameServerMessage,
   GameState,
-  HostNotice,
   HostRefusal,
   Stamped,
   TableGame,
@@ -17,11 +16,11 @@ import {
   buyIn,
   openWallet,
   payoutEntry,
-  readWallet,
   refundBuyIn,
   seatMarkerEntry,
 } from "../money.ts";
 import type { LedgerSitting } from "../money.ts";
+import { areSeatsReported, nextAlarmAt, VACANT_MS } from "./alarmTime.ts";
 import {
   capRounds,
   MAX_RETRY_MS,
@@ -33,16 +32,26 @@ import {
   walletOf,
 } from "./outbox.ts";
 import type { OutboxEntry, OutboxItem } from "./outbox.ts";
-import { readNames } from "../accounts/playerNames.ts";
-import { movedPlayers, playerInRound, sittingsAfter } from "./sittings.ts";
+import {
+  findSeated,
+  isOwed,
+  isPlaying,
+  isSeatTaken,
+  isSettling,
+  movedPlayers,
+  playerInRound,
+  seatedSittings,
+  seatsOf,
+  sittingsAfter,
+} from "./sittings.ts";
 import type { Sitting } from "./sittings.ts";
+import { createSocketReports } from "./socketReports.ts";
+import type { ReportHost } from "./socketReports.ts";
 import { removeTable, saveSeatsTaken } from "./tableCodes.ts";
 import { insertRecord, readRecord, updateRecord } from "./tableStorage.ts";
 import type { PendingSit, TableRecord } from "./tableStorage.ts";
 import { tellTables } from "./tellTables.ts";
 
-/** How long a table is kept after its last socket closes. */
-export const VACANT_MS = 24 * 60 * 60 * 1000;
 /** How long a sit waits for D1 to take the money, and as long again to give it back. */
 export const SIT_ANSWER_MS = 3000;
 
@@ -89,16 +98,10 @@ export type HostedTable = {
   readonly restoreAlarm: () => Promise<void>;
 };
 
-export type TableHost = {
+export type TableHost = ReportHost & {
   readonly name: string;
   readonly storage: DurableObjectStorage;
-  readonly db: D1Database;
-  /** Sends every socket the message for its user. */
-  readonly broadcast: (messageFor: (userId: string) => string) => void;
-  readonly isConnected: (userId: string) => boolean;
   readonly hasSockets: () => boolean;
-  /** Sends the player's own sockets the message. */
-  readonly send: (userId: string, message: string) => void;
   /** Notes on each of the player's sockets that they've just sat down or left. */
   readonly markMoved: (userIds: ReadonlySet<string>, seq: number) => void;
   /** Deletes all the table has stored. This HostedTable is no use after it. */
@@ -148,29 +151,21 @@ export function openHostedTable<
   ClientEvent,
   Reason extends string,
 >(
-  {
-    name,
-    storage,
-    db,
-    broadcast,
-    isConnected,
-    hasSockets,
-    send,
-    markMoved,
-    deleteStorage,
-  }: TableHost,
+  host: TableHost,
   {
     game,
     rules,
     isPermanent,
   }: TableConfig<State, Seat, Action, Event, View, ClientEvent, Reason>,
 ): HostedTable {
+  const { name, storage, db, broadcast, hasSockets, markMoved, deleteStorage } =
+    host;
+
   type Refusal = Reason | HostRefusal;
   type Message = GameServerMessage<View, ClientEvent, Refusal>;
   type SentMessage =
     | Stamped<Extract<Message, { view: View }>>
-    | Extract<Message, { kind: "rejected" }>
-    | HostNotice;
+    | Extract<Message, { kind: "rejected" }>;
   type ClientMessage = GameClientMessage<Seat, Action>;
   type SitMessage = Extract<ClientMessage, { type: "sit" }>;
   type ActMessage = Extract<ClientMessage, { type: "act" }>;
@@ -192,10 +187,11 @@ export function openHostedTable<
   let seatReportAttempts = 0;
   /** When a seat count D1 hasn't taken is sent again. */
   let seatReportRetryAt: number | null = null;
-  /** The newest read of each player's wallet, the only one that's reported. */
-  const walletReads = new Map<string, symbol>();
-  /** The newest read of the seated players' names, the only one that's sent. */
-  let namesRead: symbol | null = null;
+  const { reportWallet, reportNames } = createSocketReports(
+    host,
+    () => record,
+    logError,
+  );
 
   function storedRecord(): TableRecord<State, Seat> | null {
     const stored = readRecord<State, Seat>(storage.sql);
@@ -218,25 +214,8 @@ export function openHostedTable<
     return started;
   }
 
-  function seatsOf(userId: string): ReadonlyArray<Seat> {
-    return record.sittings
-      .filter(
-        (sitting) => sitting.userId === userId && sitting.status === "seated",
-      )
-      .map(({ seat }) => seat);
-  }
-
-  function seatedSittings(): ReadonlyArray<Sitting<Seat>> {
-    return record.sittings.filter(({ status }) => status === "seated");
-  }
-
   function seatsTaken(): number {
-    return seatedSittings().length;
-  }
-
-  /** The permanent table has no row to report to. */
-  function areSeatsReported(): boolean {
-    return isPermanent || record.reportedSeats === seatsTaken();
+    return seatedSittings(record.sittings).length;
   }
 
   /** Stores the change with the alarm it needs. Nothing leaves the object until both are on disk. Throws once the table is removed, or it would write over the one opened since. */
@@ -252,26 +231,15 @@ export function openHostedTable<
 
   /** One alarm, for the game's deadline, for what D1 still has to hear about or for the cleanup. */
   function setAlarm(): void {
-    const deadline = record.state.nextDeadline;
-    refundAt =
-      record.pendingSit === null ? null : (refundAt ?? Date.now() + RETRY_MS);
-    const times = [
-      deadline === null ? null : Math.max(deadline.at, timerRetryAt ?? 0),
-      refundAt,
-      cleanupAt(),
-      areSeatsReported() ? null : (seatReportRetryAt ?? Date.now() + RETRY_MS),
-      ...record.outbox.map(({ dueAt }) => dueAt),
-    ].filter((time) => time !== null);
-    void (times.length === 0
-      ? storage.deleteAlarm()
-      : storage.setAlarm(Math.min(...times)));
-  }
-
-  /** Null for a table that's kept. With someone here it's a day from now, as a look at whether they still are. */
-  function cleanupAt(): number | null {
-    return isPermanent
-      ? null
-      : Math.max((record.vacatedAt ?? Date.now()) + VACANT_MS, cleanupRetryAt);
+    const now = Date.now();
+    refundAt = record.pendingSit === null ? null : (refundAt ?? now + RETRY_MS);
+    const alarmAt = nextAlarmAt(
+      record,
+      { refundAt, timerRetryAt, cleanupRetryAt, seatReportRetryAt },
+      isPermanent,
+      now,
+    );
+    void (alarmAt === null ? storage.deleteAlarm() : storage.setAlarm(alarmAt));
   }
 
   /** Each alarm calls it too, since a socket can go without a close, as in a deploy. */
@@ -331,7 +299,7 @@ export function openHostedTable<
     }
     isReportingSeats = true;
     try {
-      while (!areSeatsReported()) {
+      while (!areSeatsReported(record, isPermanent)) {
         const reportedSeats = seatsTaken();
         seatReportRetryAt = Date.now() + retryDelay(seatReportAttempts);
         seatReportAttempts += 1;
@@ -401,7 +369,7 @@ export function openHostedTable<
     broadcast((viewerId) =>
       encode({
         kind: "update",
-        view: game.viewFor(state, seatsOf(viewerId)),
+        view: game.viewFor(state, seatsOf(record.sittings, viewerId)),
         events: clientEvents,
         sentAt: Date.now(),
       }),
@@ -461,28 +429,15 @@ export function openHostedTable<
     if (seq < movedSeq()) {
       return "tooLate";
     }
-    if (
-      record.sittings.some(
-        (sitting) => sitting.userId === userId && sitting.status === "settling",
-      )
-    ) {
+    if (isSettling(record.sittings, userId)) {
       return "handUnsettled";
     }
-    if (
-      record.sittings.some(
-        (sitting) => sitting.seat === seat && sitting.status === "seated",
-      )
-    ) {
+    if (isSeatTaken(record.sittings, seat)) {
       return "seatTaken";
     }
-    return record.pendingSit === null && !isOwed(userId) ? null : "tableBusy";
-  }
-
-  /** Whether money from the player's last sitting is still on its way to their wallet. */
-  function isOwed(userId: string): boolean {
-    return record.sittings.some(
-      (sitting) => sitting.userId === userId && sitting.status === "owed",
-    );
+    return record.pendingSit === null && !isOwed(record.sittings, userId)
+      ? null
+      : "tableBusy";
   }
 
   /** Why the player isn't sitting, or null once they are. */
@@ -510,13 +465,13 @@ export function openHostedTable<
     // Whatever's in the wallet, so a player with no seat left to take costs D1 nothing.
     const limit = game.sitRejection(
       record.state.rules,
-      seatsOf(userId),
+      seatsOf(record.sittings, userId),
       Infinity,
     );
     if (limit !== null) {
       return limit;
     }
-    if (isOwed(userId)) {
+    if (isOwed(record.sittings, userId)) {
       await sendOutbox(({ entry }) => walletOf(entry) === userId);
     }
     const refusal = hostRefusal(sender, message);
@@ -529,7 +484,11 @@ export function openHostedTable<
     const reason =
       hostRefusal(sender, message) ??
       (tableId === null || tableId === name ? null : "handUnsettled") ??
-      game.sitRejection(record.state.rules, seatsOf(userId), balanceCents);
+      game.sitRejection(
+        record.state.rules,
+        seatsOf(record.sittings, userId),
+        balanceCents,
+      );
     if (reason !== null) {
       return reason;
     }
@@ -570,7 +529,11 @@ export function openHostedTable<
     }
     // The wallet can have changed since it was read.
     return (
-      game.sitRejection(record.state.rules, seatsOf(userId), balanceCents) ??
+      game.sitRejection(
+        record.state.rules,
+        seatsOf(record.sittings, userId),
+        balanceCents,
+      ) ??
       run({ type: "join", seat, balanceCents }, userId, {
         pendingSit: null,
         sittings: [
@@ -667,75 +630,6 @@ export function openHostedTable<
     tellTables(db, userId, (table) => table.reportWallet(userId), name);
   }
 
-  /** Whether the wallet in D1 is still to change by something the table has done, or by a hand the player left. */
-  function isMoneyMoving(userId: string): boolean {
-    return (
-      record.pendingSit?.userId === userId ||
-      record.sittings.some(
-        (sitting) => sitting.userId === userId && sitting.status !== "seated",
-      ) ||
-      record.outbox.some(({ entry }) => walletOf(entry) === userId)
-    );
-  }
-
-  async function reportWallet(userId: string): Promise<void> {
-    const read = Symbol(userId);
-    walletReads.set(userId, read);
-    if (isMoneyMoving(userId) || !isConnected(userId)) {
-      walletReads.delete(userId);
-      return;
-    }
-    try {
-      const wallet = await readWallet(db, userId);
-      if (walletReads.get(userId) !== read) {
-        return;
-      }
-      walletReads.delete(userId);
-      if (wallet !== null && !isMoneyMoving(userId)) {
-        send(userId, encode({ kind: "wallet", wallet }));
-      }
-    } catch (error) {
-      logError("walletUnread", error, { user: userId });
-      // Only in memory. If the object dies its sockets go too, and a new one gets a report.
-      setTimeout(() => {
-        if (walletReads.get(userId) === read) {
-          void reportWallet(userId);
-        }
-      }, RETRY_MS);
-    }
-  }
-
-  async function reportNames(): Promise<void> {
-    const read = Symbol("names");
-    namesRead = read;
-    try {
-      const userIds = seatedSittings().map(({ userId }) => userId);
-      const names =
-        userIds.length === 0
-          ? new Map<string, string>()
-          : await readNames(db, userIds);
-      if (namesRead !== read) {
-        return;
-      }
-      const message = encode({
-        kind: "names",
-        names: seatedSittings().flatMap(({ seat, userId }) => {
-          const name = names.get(userId);
-          return name === undefined ? [] : [{ seat, name }];
-        }),
-      });
-      broadcast(() => message);
-    } catch (error) {
-      logError("namesUnread", error);
-      // Only in memory, as a wallet's is.
-      setTimeout(() => {
-        if (namesRead === read) {
-          void reportNames();
-        }
-      }, RETRY_MS);
-    }
-  }
-
   /** Null for a seq the table hasn't reached too, which no view of its own has. */
   function parse(message: string | ArrayBuffer): ClientMessage | null {
     if (typeof message !== "string") {
@@ -754,7 +648,7 @@ export function openHostedTable<
     { userId, movedSeq }: Sender,
     { seat, seq, action }: ActMessage,
   ): Refusal | null {
-    if (!seatsOf(userId).includes(seat)) {
+    if (!seatsOf(record.sittings, userId).includes(seat)) {
       return "notSeated";
     }
     if (seq < movedSeq() || game.isLate(record.state, action, seq)) {
@@ -809,14 +703,12 @@ export function openHostedTable<
     seatsTaken,
     socketsChanged,
     isPlaying(userId) {
-      return record.sittings.some(
-        (sitting) => sitting.userId === userId && sitting.status !== "owed",
-      );
+      return isPlaying(record.sittings, userId);
     },
     snapshot(userId) {
       return encode({
         kind: "snapshot",
-        view: game.viewFor(record.state, seatsOf(userId)),
+        view: game.viewFor(record.state, seatsOf(record.sittings, userId)),
         sentAt: Date.now(),
       });
     },
@@ -840,12 +732,7 @@ export function openHostedTable<
       await sendOutbox(isUnsent);
     },
     async takeMarker({ userId, ref }, key) {
-      const sitting = record.sittings.find(
-        (held) =>
-          held.ref === ref &&
-          held.userId === userId &&
-          held.status === "seated",
-      );
+      const sitting = findSeated(record.sittings, { ref, userId });
       if (sitting?.markerKeys.includes(key) === true) {
         return { ok: true, applied: false };
       }

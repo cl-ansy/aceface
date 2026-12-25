@@ -63,9 +63,7 @@ export function sittingsAfter<Seat extends number>(
     const hasHand =
       departedSeats.includes(sitting.seat) &&
       firstAt(credited, sitting.seat, "settling") === sitting;
-    const hasJustLeft = before.some(
-      ({ ref, status }) => ref === sitting.ref && status === "seated",
-    );
+    const hasJustLeft = isSeatedIn(before, sitting.ref);
     const isPaid = sitting.status === "settling" && (!hasHand || hasJustLeft);
     if (isPaid) {
       payments.push({
@@ -88,10 +86,6 @@ export function movedPlayers<Seat extends number>(
   before: ReadonlyArray<Sitting<Seat>>,
   after: ReadonlyArray<Sitting<Seat>>,
 ): ReadonlySet<string> {
-  const isSeatedIn = (sittings: ReadonlyArray<Sitting<Seat>>, ref: string) =>
-    sittings.some(
-      (sitting) => sitting.ref === ref && sitting.status === "seated",
-    );
   return new Set(
     [...before, ...after].flatMap(({ ref, userId }) =>
       isSeatedIn(before, ref) === isSeatedIn(after, ref) ? [] : [userId],
@@ -113,6 +107,90 @@ export function playerInRound<Seat extends number>(
     throw new Error(`Seat ${seat} played a round and has no player`);
   }
   return sitting.userId;
+}
+
+export function seatsOf<Seat extends number>(
+  sittings: ReadonlyArray<Sitting<Seat>>,
+  userId: string,
+): ReadonlyArray<Seat> {
+  return sittings.flatMap((sitting) =>
+    sitting.userId === userId && sitting.status === "seated"
+      ? [sitting.seat]
+      : [],
+  );
+}
+
+export function seatedSittings<Seat extends number>(
+  sittings: ReadonlyArray<Sitting<Seat>>,
+): ReadonlyArray<Sitting<Seat>> {
+  return sittings.filter(({ status }) => status === "seated");
+}
+
+/** The sitting itself, not a copy, while the player is still in the seat. */
+export function findSeated<Seat extends number>(
+  sittings: ReadonlyArray<Sitting<Seat>>,
+  { ref, userId }: Pick<Sitting<Seat>, "ref" | "userId">,
+): Sitting<Seat> | undefined {
+  return sittings.find(
+    (held) =>
+      held.ref === ref && held.userId === userId && held.status === "seated",
+  );
+}
+
+export function isSeatTaken(
+  sittings: ReadonlyArray<Sitting<number>>,
+  seat: number,
+): boolean {
+  return firstAt(sittings, seat, "seated") !== undefined;
+}
+
+/** Whether the player holds a seat or has a hand still in the round. */
+export function isPlaying(
+  sittings: ReadonlyArray<Sitting<number>>,
+  userId: string,
+): boolean {
+  return sittings.some(
+    (sitting) => sitting.userId === userId && sitting.status !== "owed",
+  );
+}
+
+/** Whether the player left with a hand still in the round. */
+export function isSettling(
+  sittings: ReadonlyArray<Sitting<number>>,
+  userId: string,
+): boolean {
+  return sittings.some(
+    (sitting) => sitting.userId === userId && sitting.status === "settling",
+  );
+}
+
+/** Whether money from the player's last sitting is still on its way to their wallet. */
+export function isOwed(
+  sittings: ReadonlyArray<Sitting<number>>,
+  userId: string,
+): boolean {
+  return sittings.some(
+    (sitting) => sitting.userId === userId && sitting.status === "owed",
+  );
+}
+
+/** Whether the player left and their `cashOut` isn't in D1 yet. */
+export function hasLeftUnpaid(
+  sittings: ReadonlyArray<Sitting<number>>,
+  userId: string,
+): boolean {
+  return sittings.some(
+    (sitting) => sitting.userId === userId && sitting.status !== "seated",
+  );
+}
+
+function isSeatedIn(
+  sittings: ReadonlyArray<Sitting<number>>,
+  ref: string,
+): boolean {
+  return sittings.some(
+    (sitting) => sitting.ref === ref && sitting.status === "seated",
+  );
 }
 
 function firstAt<Seat extends number>(

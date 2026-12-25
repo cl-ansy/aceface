@@ -802,6 +802,22 @@ describe("a sit that doesn't finish", () => {
       expect(await wallet(next)).toEqual(FULL_WALLET);
     });
 
+    test("keeps its refund's time when something else is stored", async () => {
+      const five = await seated(5);
+      const player = await join((await createGuest()).cookie);
+      refuseNextJoin();
+      holdRefund();
+      player.sit(3);
+      await hold.held();
+      const refundAt = Date.now() + RETRY_MS;
+
+      vi.advanceTimersByTime(1000);
+      five.player.act(5, { type: "bet", amountCents: BET_CENTS });
+      await five.player.until("turnStarted");
+
+      expect(await alarmTime()).toBe(refundAt);
+    });
+
     test("is answered when its refund never comes back", async () => {
       fakeTimeouts();
       vi.spyOn(console, "error").mockReturnValue();
@@ -2115,6 +2131,27 @@ describe("a player's wallet", () => {
 
     expect(reported).toEqual(FULL_WALLET);
     expect(await player.socket.next()).toBe("pong");
+  });
+
+  test("isn't reported from a read when D1 won't take a leave made since", async () => {
+    const { guest, player } = await seated(3);
+    await player.nextWallet();
+    const slow = holdNextRead();
+    const early = mainTable().reportWallet(guest.id);
+    await vi.waitFor(() => {
+      expect(slow.isRead()).toBe(true);
+    });
+    vi.spyOn(console, "error").mockReturnValue();
+    vi.spyOn(env.DB, "batch").mockRejectedValue(new Error("D1 is down"));
+
+    await leave(player, 3);
+    slow.answer();
+    await early;
+
+    const messages = await unreadMessages(player);
+    expect(
+      messages.filter((message) => message.includes('"kind":"wallet"')),
+    ).toEqual([]);
   });
 
   test("is read again after D1 couldn't answer", async () => {
