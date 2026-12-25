@@ -93,6 +93,10 @@ function splitAllowed(
   );
 }
 
+function coversBet(state: TableState, hand: PlayerHand): boolean {
+  return (state.seats[hand.seat]?.balanceCents ?? 0) >= hand.betCents;
+}
+
 export function playStep(context: Context): boolean {
   const { state } = context;
   const { round } = state;
@@ -124,7 +128,7 @@ export function playStep(context: Context): boolean {
     round.departedSeats.includes(hand.seat) ||
     (isSplitAce(hand) &&
       !state.rules.hitSplitAces &&
-      !splitAllowed(round, hand, state.rules))
+      !(splitAllowed(round, hand, state.rules) && coversBet(state, hand)))
   ) {
     finishHand(context, hand, "stood");
   } else {
@@ -149,7 +153,7 @@ export function turnRejection(
     : "notYourTurn";
 }
 
-function decidingHand(context: Context): DraftHand {
+function stopTimerOnActingHand(context: Context): DraftHand {
   const { round } = context.state;
   const hand = round && actingHand(round);
   if (!hand) {
@@ -173,11 +177,11 @@ export function hitRejection(
 }
 
 export function applyHit(context: Context): void {
-  decidingHand(context).drawPending = true;
+  stopTimerOnActingHand(context).drawPending = true;
 }
 
 export function applyStand(context: Context): void {
-  finishHand(context, decidingHand(context), "stood");
+  finishHand(context, stopTimerOnActingHand(context), "stood");
 }
 
 const DOUBLE_TOTALS: Readonly<
@@ -216,13 +220,12 @@ export function doubleRejection(
   ) {
     return "notAllowed";
   }
-  const balanceCents = state.seats[seat]?.balanceCents ?? 0;
-  return balanceCents < hand.betCents ? "insufficientBalance" : null;
+  return coversBet(state, hand) ? null : "insufficientBalance";
 }
 
 /** The full bet again, then exactly one card. */
 export function applyDouble(context: Context): void {
-  const hand = decidingHand(context);
+  const hand = stopTimerOnActingHand(context);
   const seatState = context.state.seats[hand.seat];
   if (!seatState) {
     throw new Error(`Seat ${hand.seat} has no player`);
@@ -253,8 +256,7 @@ export function splitRejection(
   if (round === null || !splitAllowed(round, hand, state.rules)) {
     return "notAllowed";
   }
-  const balanceCents = state.seats[seat]?.balanceCents ?? 0;
-  return balanceCents < hand.betCents ? "insufficientBalance" : null;
+  return coversBet(state, hand) ? null : "insufficientBalance";
 }
 
 /**
@@ -262,7 +264,7 @@ export function splitRejection(
  * after its source, which gets its own second card first.
  */
 export function applySplit(context: Context): void {
-  const hand = decidingHand(context);
+  const hand = stopTimerOnActingHand(context);
   const { round, seats } = context.state;
   const seatState = seats[hand.seat];
   const secondCard = hand.cards[1];
@@ -312,7 +314,7 @@ export function surrenderRejection(
 }
 
 export function applySurrender(context: Context): void {
-  const hand = decidingHand(context);
+  const hand = stopTimerOnActingHand(context);
   hand.status = "surrendered";
   emit(context, {
     type: "handSurrendered",

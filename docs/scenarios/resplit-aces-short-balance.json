@@ -1,0 +1,51 @@
+{
+  "id": "resplit-aces-short-balance",
+  "title": "A split ace the balance can't resplit stands by itself",
+  "seats": {
+    "1": 2500
+  },
+  "rules": {
+    "resplitAces": true
+  },
+  "shoeTop": ["SA", "C9", "DA", "C8", "HA", "S9"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "split"
+    }
+  ],
+  "expect": {
+    "dealer": ["C9", "C8"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["SA", "HA"],
+        "result": "lose",
+        "netCents": -1000
+      },
+      {
+        "seat": 1,
+        "cards": ["DA", "S9"],
+        "result": "win",
+        "netCents": 1000
+      }
+    ],
+    "balances": {
+      "1": 2500
+    },
+    "events": [
+      "handSplit",
+      "cardDealt",
+      "handStood",
+      "cardDealt",
+      "handStood",
+      "holeCardRevealed",
+      "handSettled"
+    ]
+  }
+}

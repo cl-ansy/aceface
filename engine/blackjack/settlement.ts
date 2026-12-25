@@ -1,5 +1,5 @@
 import { emit } from "./draft.ts";
-import type { Context, DraftRound } from "./draft.ts";
+import type { Context, DraftHand, DraftRound } from "./draft.ts";
 import { BLACKJACK_TOTAL, handValue, isTwoCardTwentyOne } from "./hand.ts";
 import {
   BLACKJACK_PAYOUT,
@@ -49,7 +49,7 @@ function handResult(hand: PlayerHand, dealer: Hand): HandResult {
   return playerTotal === dealerTotal ? "push" : "lose";
 }
 
-export function netCents(betCents: number, result: HandResult): number {
+function netCents(betCents: number, result: HandResult): number {
   return betCents * NET_MULTIPLIER[result];
 }
 
@@ -57,7 +57,7 @@ export function netCents(betCents: number, result: HandResult): number {
  * Pays the seat, or returns null when its player has left, in which case
  * the host pays the credit into their wallet.
  */
-export function credit(
+function credit(
   context: Context,
   round: DraftRound,
   seat: SeatNumber,
@@ -72,6 +72,26 @@ export function credit(
   }
   seatState.balanceCents += creditCents;
   return seatState.balanceCents;
+}
+
+export function settleHand(
+  context: Context,
+  round: DraftRound,
+  hand: DraftHand,
+  result: HandResult,
+): void {
+  const net = netCents(hand.betCents, result);
+  const creditCents = hand.betCents + net;
+  hand.settlement = { result, netCents: net };
+  emit(context, {
+    type: "handSettled",
+    seat: hand.seat,
+    hand: hand.id,
+    result,
+    netCents: net,
+    creditCents,
+    balanceCents: credit(context, round, hand.seat, creditCents),
+  });
 }
 
 /** The round's cards join the discards, and a cut card out means a new shoe. */
@@ -94,19 +114,7 @@ export function settleRound(context: Context, round: DraftRound): void {
     if (hand.settlement !== null) {
       continue;
     }
-    const result = handResult(hand, round.dealer);
-    const net = netCents(hand.betCents, result);
-    const creditCents = hand.betCents + net;
-    hand.settlement = { result, netCents: net };
-    emit(context, {
-      type: "handSettled",
-      seat: hand.seat,
-      hand: hand.id,
-      result,
-      netCents: net,
-      creditCents,
-      balanceCents: credit(context, round, hand.seat, creditCents),
-    });
+    settleHand(context, round, hand, handResult(hand, round.dealer));
   }
 
   const dealerBlackjack = isTwoCardTwentyOne(round.dealer);

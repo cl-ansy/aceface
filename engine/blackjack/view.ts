@@ -24,7 +24,7 @@ export type ClientCard = CardName | typeof HIDDEN_CARD;
 /** The seats a viewer holds. With none, they see what a spectator sees. */
 export type Viewer = ReadonlyArray<SeatNumber> | "spectator";
 
-export type SeatView = {
+type SeatView = {
   readonly balanceCents: number;
   readonly betCents: number | null;
   readonly satOut: boolean;
@@ -57,7 +57,7 @@ export type YourSeat = {
   readonly actions: ReadonlyArray<LegalAction>;
 };
 
-export type YouView = {
+type YouView = {
   /** Each seat you hold, in seat order. Never empty. */
   readonly seats: ReadonlyArray<YourSeat>;
 };

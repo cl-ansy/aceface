@@ -10,7 +10,7 @@ export type Draft<T> =
       : T;
 
 /** The rules stay read-only, since `draftOf` shares them with the input state. */
-export type DraftState = Omit<Draft<TableState>, "rules"> & {
+type DraftState = Omit<Draft<TableState>, "rules"> & {
   readonly rules: TableRules;
 };
 

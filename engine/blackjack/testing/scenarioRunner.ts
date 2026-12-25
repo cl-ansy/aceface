@@ -155,8 +155,8 @@ const scenarioSchema = z
   })
   .strict();
 
-export type ScenarioIntent = z.infer<typeof intentSchema>;
-export type ScenarioExpect = z.infer<typeof expectSchema>;
+type ScenarioIntent = z.infer<typeof intentSchema>;
+type ScenarioExpect = z.infer<typeof expectSchema>;
 export type RoundExpect = z.infer<typeof roundExpectSchema>;
 
 export type ScenarioCase = {
@@ -264,7 +264,7 @@ export function isSubsequence(
   return position === expected.length;
 }
 
-export type RoundOutcome = {
+type RoundOutcome = {
   dealer: Hand;
   hands: Array<{
     seat: SeatNumber;
@@ -275,7 +275,7 @@ export type RoundOutcome = {
   insurance: Record<string, number>;
 };
 
-export type ScenarioOutcome = {
+type ScenarioOutcome = {
   rounds: Array<RoundOutcome>;
   balances: Record<string, number>;
   seated: Array<SeatNumber>;
@@ -283,7 +283,7 @@ export type ScenarioOutcome = {
   eventTypes: Array<string>;
 };
 
-export type ScenarioStep = {
+type ScenarioStep = {
   readonly state: TableState;
   readonly events: ReadonlyArray<TableEvent>;
 };

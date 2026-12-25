@@ -21,8 +21,18 @@ function refusedSit<
   View,
   ClientEvent,
   Reason extends string,
+  Stored,
 >(
-  game: TableGame<State, Seat, Action, Event, View, ClientEvent, Reason>,
+  game: TableGame<
+    State,
+    Seat,
+    Action,
+    Event,
+    View,
+    ClientEvent,
+    Reason,
+    Stored
+  >,
   rules: State["rules"],
   walletCents: number,
 ): GameServerMessage<View, ClientEvent, Reason | HostRefusal> {

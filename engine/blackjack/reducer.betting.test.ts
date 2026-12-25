@@ -423,6 +423,18 @@ describe("closing the betting window", () => {
     expect(eventTypes(events).slice(0, 2)).toEqual(["satOut", "betsLocked"]);
   });
 
+  it("locks bets when the last undecided player leaves", () => {
+    const state = applied(seatedTable([1, 2]), {
+      type: "bet",
+      seat: 1,
+      amountCents: BET_CENTS,
+    }).state;
+
+    const { events } = applied(state, { type: "leave", seat: 2 });
+
+    expect(eventTypes(events).slice(0, 2)).toEqual(["seatLeft", "betsLocked"]);
+  });
+
   it("locks bets when the window's timer expires", () => {
     const state = applied(seatedTable([1, 2]), {
       type: "bet",

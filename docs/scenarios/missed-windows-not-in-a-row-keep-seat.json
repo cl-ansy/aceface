@@ -1,0 +1,111 @@
+{
+  "id": "missed-windows-not-in-a-row-keep-seat",
+  "title": "A bet between missed windows starts the count again, so four misses that aren't three in a row keep the seat",
+  "seats": {
+    "1": 100000,
+    "2": 100000
+  },
+  "shoeTop": ["ST", "HT", "D7", "S9", "C8", "CK"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "withdrawBet"
+    },
+    {
+      "type": "timerExpired",
+      "timer": "betting"
+    },
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "withdrawBet"
+    },
+    {
+      "type": "timerExpired",
+      "timer": "betting"
+    },
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 2,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "stand"
+    },
+    {
+      "seat": 2,
+      "type": "stand"
+    },
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "withdrawBet"
+    },
+    {
+      "type": "timerExpired",
+      "timer": "betting"
+    },
+    {
+      "seat": 1,
+      "type": "bet",
+      "amountCents": 1000
+    },
+    {
+      "seat": 1,
+      "type": "withdrawBet"
+    },
+    {
+      "type": "timerExpired",
+      "timer": "betting"
+    }
+  ],
+  "expect": {
+    "dealer": ["D7", "CK"],
+    "hands": [
+      {
+        "seat": 1,
+        "cards": ["ST", "S9"],
+        "result": "win",
+        "netCents": 1000
+      },
+      {
+        "seat": 2,
+        "cards": ["HT", "C8"],
+        "result": "win",
+        "netCents": 1000
+      }
+    ],
+    "balances": {
+      "1": 101000,
+      "2": 101000
+    },
+    "seated": [1, 2],
+    "events": [
+      "betsLocked",
+      "betsLocked",
+      "betsLocked",
+      "roundEnded",
+      "betsLocked",
+      "betsLocked"
+    ]
+  }
+}

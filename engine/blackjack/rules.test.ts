@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  createTableRules,
-  DEFAULT_TABLE_RULES,
-  MAX_DECK_COUNT,
-} from "./rules.ts";
+import { createTableRules, IDLE_TABLE_MS, MAX_DECK_COUNT } from "./rules.ts";
 import type { TableRules } from "./rules.ts";
 
 type Override = { readonly [Rule in keyof TableRules]?: number };
@@ -53,11 +49,18 @@ const createFrom = (override: object) => createTableRules(override);
 
 describe("createTableRules", () => {
   it("returns the defaults with no overrides", () => {
-    expect(createTableRules()).toEqual(DEFAULT_TABLE_RULES);
-  });
-
-  it("gives 20 s to bet, 15 s for insurance and 25 s a turn by default", () => {
-    expect(createTableRules()).toMatchObject({
+    expect(createTableRules()).toEqual({
+      deckCount: 6,
+      penetration: 0.75,
+      dealerHitsSoft17: false,
+      doubleOn: "anyTwo",
+      doubleAfterSplit: true,
+      maxSplitHands: 3,
+      resplitAces: false,
+      hitSplitAces: false,
+      surrender: "late",
+      minBetCents: 100,
+      maxBetCents: null,
       bettingWindowMs: 20_000,
       insuranceWindowMs: 15_000,
       turnTimeoutMs: 25_000,
@@ -88,6 +91,12 @@ describe("createTableRules", () => {
 
   it("refuses an unknown rule", () => {
     expect(() => createFrom({ cutCardAt: 10 })).toThrow();
+  });
+});
+
+describe("IDLE_TABLE_MS", () => {
+  it("is 10 minutes", () => {
+    expect(IDLE_TABLE_MS).toBe(600_000);
   });
 });
 
