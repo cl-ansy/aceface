@@ -298,6 +298,11 @@ function revealPath(target: Pose): Path {
     return [
       { to: out, durationMs: REVEAL_PULL_MS, easing: easeOutQuad },
       ...sampledSegments(FLIP_MS, (progress) => {
+        // The sums below round, and a card a hair off its place slides
+        // back to it on the next event.
+        if (progress === 1) {
+          return { to: target };
+        }
         const turn = smoothstep(progress);
         const level = lerpPose(out, target, turn);
         const back = partProgress(progress, 0, FLIP_BACK_SHARE);
