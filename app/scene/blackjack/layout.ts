@@ -109,7 +109,7 @@ const BET_LOCAL_Z = CARD_LENGTH / 2 + CHIP_DIAMETER / 2 + CHIP_GAP;
 /** A doubled hand's second stack, beside its first on the right. */
 const DOUBLE_LOCAL_X = CHIP_DIAMETER + CHIP_GAP;
 /** A payout lands beside the bet on the left, and a bet's second stack stands there. */
-export const PAYOUT_LOCAL_X = -(CHIP_DIAMETER + CHIP_GAP);
+const PAYOUT_LOCAL_X = -(CHIP_DIAMETER + CHIP_GAP);
 /** Between two of a purse's columns. */
 const PURSE_COLUMN_GAP = 0.02;
 /**
@@ -353,7 +353,7 @@ export function inFrame(
 }
 
 /** The same spot moved `localX` along its own frame's x. */
-export function besidePose(pose: Pose, localX: number): Pose {
+function besidePose(pose: Pose, localX: number): Pose {
   return {
     ...pose,
     x: pose.x + localX * Math.cos(pose.yaw),
@@ -683,6 +683,25 @@ export function cardLayout(
   return targets;
 }
 
+/** The base of a wager's nth stack, each `besideX` along from the last. */
+function wagerStackPose(base: Pose, stack: number, besideX: number): Pose {
+  return besidePose(base, stack * besideX);
+}
+
+/**
+ * Where a payout stands beside a bet: the first place for a stack past the
+ * bet's own with no `standing` chip on it, or the place after the last.
+ */
+export function payoutPose(betBase: Pose, standing: ReadonlyArray<Pose>): Pose {
+  for (let stack = 1; stack < WAGER_STACKS; stack++) {
+    const place = wagerStackPose(betBase, stack, PAYOUT_LOCAL_X);
+    if (!standing.some(({ x, z }) => x === place.x && z === place.z)) {
+      return place;
+    }
+  }
+  return wagerStackPose(betBase, WAGER_STACKS, PAYOUT_LOCAL_X);
+}
+
 /**
  * A wager's chips, in up to WAGER_STACKS stacks of MAX_CHIPS_PER_STACK
  * from `base`, each further one `besideX` along from the last.
@@ -700,7 +719,7 @@ function addStack(
     const stack = Math.floor(index / MAX_CHIPS_PER_STACK);
     targets.set(key(firstIndex + index), {
       pose: stackPose(
-        besidePose(base, stack * besideX),
+        wagerStackPose(base, stack, besideX),
         index % MAX_CHIPS_PER_STACK,
       ),
       layer: chipLayerIndex(denomination),

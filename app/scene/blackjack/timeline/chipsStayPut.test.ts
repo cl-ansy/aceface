@@ -7,7 +7,11 @@ import { parseScenario } from "@aceface/engine/blackjack/testing";
 import type { TableMessage } from "@/connection/TableConnection";
 import { TABLE } from "@/lib/table";
 import { buildReplay } from "@/dev/replay";
-import { chipLayerIndex, MAX_PURSE_CHIPS } from "@/scene/blackjack/chips";
+import {
+  CHIP_DIAMETER,
+  chipLayerIndex,
+  MAX_PURSE_CHIPS,
+} from "@/scene/blackjack/chips";
 import { isPurseKey } from "@/scene/blackjack/layout";
 import type { ChipKey, PieceKey, PieceTarget } from "@/scene/blackjack/layout";
 import type { Pose } from "@/scene/blackjack/pose";
@@ -65,6 +69,9 @@ const SIX_HUNDRED_THOUSAND_CREDITS_CENTS = 60_000_000;
 const DOUBLED_LOSS_SHOE: Hand = ["S6", "D9", "H5", "CT", "S2"];
 // 10-6 against the dealer's 10 up and 9 in the hole: a stand loses.
 const LOSS_SHOE: Hand = ["ST", "DT", "H6", "C9"];
+// 6-5 against the dealer's 7 up and 10 in the hole, doubled onto a 10: 21
+// beats 17.
+const DOUBLED_WIN_SHOE: Hand = ["S6", "D7", "H5", "CT", "ST"];
 /**
  * Events that bring chips back to a purse or colour it up. A bet changes
  * its purse's chips in place instead.
@@ -596,7 +603,61 @@ function betStep(steps: ReturnType<typeof lostBet>) {
   return step;
 }
 
+/**
+ * How near across the felt a 250,000 bet's payout waits to any of the bet's
+ * chips, once it's won by `action`.
+ */
+function payoutClearance(shoe: Hand, action: "stand" | "double") {
+  const table = messageTable([SEAT], shoe, {
+    balanceCents: SIX_HUNDRED_THOUSAND_CREDITS_CENTS,
+  });
+  const snapshot = table.snapshot();
+  const updates = [
+    table.act({ type: "bet", amountCents: QUARTER_MILLION_CREDITS_CENTS }),
+    table.act({ type: action }),
+  ];
+  const paid = choreographed(snapshot, updates).find(
+    ({ event }) => event.type === "handSettled",
+  );
+  if (paid === undefined) {
+    throw new Error("The hand never settled");
+  }
+  const bet = [...paid.current].flatMap(([key, { pose }]) =>
+    key.startsWith(`stack:${SEAT}:`) ? [pose] : [],
+  );
+  const waiting = paid.moves.flatMap((move) =>
+    move.kind === "pass" ? (restOf(move) ?? []) : [],
+  );
+  if (waiting.length === 0) {
+    throw new Error("The win paid no chips");
+  }
+  const gaps = waiting.flatMap((payout) =>
+    bet.map((chip) => Math.hypot(payout.x - chip.x, payout.z - chip.z)),
+  );
+  return { betChips: bet.length, nearest: Math.min(...gaps) };
+}
+
+/** Where a payout's chip waits beside the bet: the pose its path holds. */
+function restOf(move: Move & { readonly kind: "pass" }): Pose | undefined {
+  const poses = move.path(move.from).map(({ to }) => to);
+  return poses.find((pose, index) => pose === poses[index + 1]);
+}
+
 describe("a bet past a stack's chips", () => {
+  it("is paid clear of its own chips", () => {
+    const { betChips, nearest } = payoutClearance(WIN_SHOE, "stand");
+
+    expect(betChips).toBe(25);
+    expect(nearest).toBeGreaterThanOrEqual(CHIP_DIAMETER);
+  });
+
+  it("is paid clear of its own chips once doubled", () => {
+    const { betChips, nearest } = payoutClearance(DOUBLED_WIN_SHOE, "double");
+
+    expect(betChips).toBe(50);
+    expect(nearest).toBeGreaterThanOrEqual(CHIP_DIAMETER);
+  });
+
   it("stands whole in the box in two stacks", () => {
     const { next } = betStep(
       lostBet(
