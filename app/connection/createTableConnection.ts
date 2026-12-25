@@ -37,7 +37,7 @@ export function createTableConnection(
     socketUrl: `${origin.replace(/^http/, "ws")}${tableSocketPath(table)}`,
     lookUp: table === MAIN_TABLE ? null : () => findTable(table),
     session: createGuestSession(
-      () => requestTurnstileToken(turnstileSiteKey(hostname)),
+      (signal) => requestTurnstileToken(turnstileSiteKey(hostname), { signal }),
       onAccount,
     ),
     win,

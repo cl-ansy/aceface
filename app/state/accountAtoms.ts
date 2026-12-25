@@ -93,7 +93,7 @@ export const checkAccountAtom = atom(null, async (get, set) => {
     account !== null &&
     get(stoppedStatusAtom) !== null
   ) {
-    // A tab that's still connecting finds the account by itself.
+    // A tab that's still connecting needs none: its sign-in hears the same change and asks again.
     location.reload();
     return;
   }

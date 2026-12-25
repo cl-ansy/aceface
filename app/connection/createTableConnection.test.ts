@@ -7,6 +7,8 @@ import { createLocalTable } from "@/connection/LocalTable";
 import type { TableConnection } from "@/connection/TableConnection";
 import { FakeDocument } from "@/connection/testing/fakeDocument";
 import { latestSocket, stubWebSocket } from "@/connection/testing/fakeSocket";
+import { stubLocalStorage } from "@/lib/testing/fakeStorage";
+import { announceAccountChange } from "@/session/account";
 import type { Account } from "@/session/account";
 
 async function firstMessage(
@@ -19,6 +21,12 @@ async function firstMessage(
 }
 
 const onAccount = vi.fn<(account: Account | null) => void>();
+const GUEST: Account = {
+  id: "ada",
+  email: null,
+  name: "Guest 4821",
+  canPickName: false,
+};
 
 function windowAt(origin: string, pathname = "/") {
   const { hostname } = new URL(origin);
@@ -34,16 +42,7 @@ describe("createTableConnection", () => {
     vi.stubGlobal("fetch", (path: string) =>
       Promise.resolve(
         Response.json(
-          path.startsWith("/api/tables")
-            ? { code: "ABC234" }
-            : {
-                user: {
-                  id: "ada",
-                  email: null,
-                  name: "Guest 4821",
-                  canPickName: false,
-                },
-              },
+          path.startsWith("/api/tables") ? { code: "ABC234" } : { user: GUEST },
         ),
       ),
     );
@@ -93,6 +92,34 @@ describe("createTableConnection", () => {
 
     expect(fetchSpy.mock.calls.map(([path]) => path)).toEqual(["/api/me"]);
     connection.close();
+  });
+
+  it("stops waiting for Turnstile once another tab makes the guest", async () => {
+    const script = Object.assign(new EventTarget(), { remove: vi.fn() });
+    const addScript = vi.fn<(element: unknown) => void>();
+    stubLocalStorage();
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("document", {
+      head: { append: addScript },
+      createElement: () => script,
+    });
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 401 }));
+    const connection = createTableConnection(
+      windowAt("https://gambaly.com"),
+      onAccount,
+    );
+    await vi.waitFor(() => {
+      expect(addScript).toHaveBeenCalledOnce();
+    });
+
+    vi.stubGlobal("fetch", async () => Response.json({ user: GUEST }));
+    announceAccountChange();
+
+    await vi.waitFor(() => {
+      expect(latestSocket().url).toContain("/table/main/socket");
+    });
+    connection.close();
+    script.dispatchEvent(new Event("error"));
   });
 
   it("creates a local table when VITE_TABLE_CONNECTION is local", async () => {
