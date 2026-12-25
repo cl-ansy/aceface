@@ -59,6 +59,28 @@ describe("createReplayTable", () => {
     expect(messages).toEqual([{ kind: "snapshot", view: replay.snapshot }]);
   });
 
+  it("sends a snapshot first to a listener that subscribes in the turn of a step", async () => {
+    const table = createReplayTable(splitReplay());
+    const kinds: Array<string> = [];
+
+    table.subscribe(({ kind }) => kinds.push(kind));
+    table.step();
+    await Promise.resolve();
+
+    expect(kinds).toEqual(["snapshot"]);
+  });
+
+  it("says it's online only after subscribeStatus returns", async () => {
+    const table = createReplayTable(splitReplay());
+    const heard: Array<string> = [];
+
+    table.subscribeStatus((status) => heard.push(status));
+    const heardAtReturn = [...heard];
+    await Promise.resolve();
+
+    expect([heardAtReturn, heard]).toEqual([[], ["online"]]);
+  });
+
   it("sends each step in order", async () => {
     const { table, messages } = await subscribed();
 
