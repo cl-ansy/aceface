@@ -31,6 +31,8 @@ import { debtCentsAtom, youAtom } from "@/state/blackjackAtoms";
 import { durationText, LINK_SECONDS } from "../../apiContract.ts";
 import type { LinkPurpose } from "../../apiContract.ts";
 
+const ACCOUNT_TITLE = "Your account";
+const NAME_SAVED_TITLE = "Your name is saved";
 const CLEARS_DEBT_INTRO =
   "Saving clears your debt. We’ll email you a link to choose a password.";
 
@@ -322,6 +324,8 @@ function SavedAccount({
   const [openForm, setOpenForm] = useState<"name" | "password" | null>(null);
   const [title, setTitle] = useState(firstTitle);
   const [leaving, setLeaving] = useState<AccountAnswer | "sent" | null>(null);
+  const isNameUnread =
+    title === NAME_SAVED_TITLE && account?.canPickName === true;
 
   async function leaveAccount() {
     if (leaving === "sent") {
@@ -352,7 +356,7 @@ function SavedAccount({
     if (answer === "done") {
       announceAccountChange();
       await checkAccount();
-      setTitle("Your name is saved");
+      setTitle(NAME_SAVED_TITLE);
       setOpenForm(null);
     } else if (answer === "nameAlreadyPicked") {
       await checkAccount();
@@ -403,25 +407,31 @@ function SavedAccount({
   }
   return (
     <>
-      <DialogTitle>{title}</DialogTitle>
+      <DialogTitle>{isNameUnread ? ACCOUNT_TITLE : title}</DialogTitle>
       <DialogDescription>
         You’re signed in as{" "}
         <strong className="text-text wrap-anywhere">{email}</strong>.
       </DialogDescription>
-      <div className="flex flex-wrap items-center gap-x-4">
-        <p className="text-body-large">
-          You play as{" "}
-          <strong className="text-text wrap-anywhere uppercase">
-            {account?.name}
-          </strong>
-          .
+      {isNameUnread ? (
+        <p role="alert" className="text-body-large">
+          Your name is saved, but it didn’t load. Refresh the page to see it.
         </p>
-        {account?.canPickName === true && (
-          <LinkButton onClick={() => setOpenForm("name")}>
-            Pick a name
-          </LinkButton>
-        )}
-      </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-4">
+          <p className="text-body-large">
+            You play as{" "}
+            <strong className="text-text wrap-anywhere uppercase">
+              {account?.name}
+            </strong>
+            .
+          </p>
+          {account?.canPickName === true && (
+            <LinkButton onClick={() => setOpenForm("name")}>
+              Pick a name
+            </LinkButton>
+          )}
+        </div>
+      )}
       {isSeated && (
         <p className="text-text-muted">Leave your seat before you sign out.</p>
       )}
@@ -456,7 +466,7 @@ export default function AccountScreens() {
   const [screen, setScreen] = useState<"save" | "signIn" | "reset">(
     email === null && sentLink?.purpose === "reset" ? "reset" : guestScreen,
   );
-  const [savedTitle, setSavedTitle] = useState("Your account");
+  const [savedTitle, setSavedTitle] = useState<string | null>(null);
   const { hostRef, withToken } = useTurnstile();
 
   function content() {
@@ -506,9 +516,20 @@ export default function AccountScreens() {
       return (
         <SavedAccount
           email={email}
-          firstTitle={savedTitle}
+          firstTitle={savedTitle ?? ACCOUNT_TITLE}
           onForgot={() => setScreen("reset")}
         />
+      );
+    }
+    if (savedTitle !== null) {
+      return (
+        <>
+          <DialogTitle>{ACCOUNT_TITLE}</DialogTitle>
+          <DialogDescription role="alert">
+            Your password is set, but your account didn’t load. Refresh the page
+            to see it.
+          </DialogDescription>
+        </>
       );
     }
     if (screen === "signIn") {

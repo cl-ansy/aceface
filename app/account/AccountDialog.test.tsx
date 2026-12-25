@@ -128,6 +128,19 @@ function stubPost<Route extends keyof AccountBodies>(
   });
 }
 
+/** The server takes this, then can't say who the player is. */
+function stubLastPost<Route extends keyof AccountBodies>(
+  account: Account,
+  route: Route,
+  body: AccountBodies[Route],
+): void {
+  stubMe(() => account);
+  stubPost(route, body, () => {
+    answers.set(API_PATHS.me, () => new Response(null, { status: 500 }));
+    return Response.json({});
+  });
+}
+
 async function openDialog(
   account: Account | null,
   link: AccountLink | null = null,
@@ -298,6 +311,75 @@ describe("the account screens", () => {
 function linkSent(purpose: LinkPurpose): void {
   store.set(sentLinkAtom, { purpose, email: EMAIL });
 }
+
+async function saveGuest(): Promise<void> {
+  stubLastPost(GUEST, "setPassword", {
+    token: SAVE_LINK.token,
+    newPassword: NEW_PASSWORD,
+  });
+  const user = await openDialog(GUEST, SAVE_LINK);
+  await user.type(screen.getByLabelText("New password"), NEW_PASSWORD);
+  await press(user, "Save account");
+  await screen.findByRole("alert");
+}
+
+async function saveName(): Promise<void> {
+  stubLastPost(SAVED, "updateUser", { username: "countess" });
+  const user = await openDialog(SAVED);
+  await pickName(user, "countess");
+  await screen.findByRole("alert");
+}
+
+describe("a change the server took before it stopped answering", () => {
+  it("says a guest's password is set", async () => {
+    await saveGuest();
+
+    const dialog = screen.getByRole("dialog", { name: "Your account" });
+    expect(within(dialog).getByRole("alert").textContent).toBe(
+      "Your password is set, but your account didn’t load. Refresh the page to see it.",
+    );
+  });
+
+  it("says the account is saved once it loads", async () => {
+    await saveGuest();
+
+    act(() => store.set(accountAtom, { ...GUEST, email: EMAIL }));
+
+    expect(
+      screen.getByRole("dialog", { name: "Your account is saved" }),
+    ).toBeDefined();
+  });
+
+  it("says a player's name is saved", async () => {
+    await saveName();
+
+    const dialog = screen.getByRole("dialog", { name: "Your account" });
+    expect(within(dialog).getByRole("alert").textContent).toBe(
+      "Your name is saved, but it didn’t load. Refresh the page to see it.",
+    );
+  });
+
+  it("doesn't offer to pick a name again", async () => {
+    await saveName();
+
+    expect(screen.queryByRole("button", { name: "Pick a name" })).toBeNull();
+  });
+
+  it("still says a reset password is changed", async () => {
+    stubLastPost(SAVED, "setPassword", {
+      token: RESET_LINK.token,
+      newPassword: NEW_PASSWORD,
+    });
+    const user = await openDialog(SAVED, RESET_LINK);
+
+    await user.type(screen.getByLabelText("New password"), NEW_PASSWORD);
+    await press(user, "Set password and sign in");
+
+    expect(
+      await screen.findByRole("dialog", { name: "Your password is changed" }),
+    ).toBeDefined();
+  });
+});
 
 describe("a link that was sent", () => {
   it("doesn't show the last address's failure under a new one", async () => {
