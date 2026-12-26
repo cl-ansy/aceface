@@ -9,10 +9,11 @@ import {
 
 import { SPOTS } from "@aceface/engine/roulette";
 
-import { pocketBox } from "@/lib/rouletteSpots";
+import { outsideBox, pocketBox } from "@/lib/rouletteSpots";
 import {
   createFeltLight,
   MAX_LIT_BOXES,
+  MAX_OUTLINED_BOXES,
   patchFeltLightShader,
 } from "@/scene/roulette/pieces/feltLight";
 
@@ -36,6 +37,26 @@ describe("the felt's light", () => {
     );
   });
 
+  it("has room for a line round every number of a bet on the numbers", () => {
+    const inside = SPOTS.filter((spot) => outsideBox(spot) === null);
+
+    expect(Math.max(...inside.map(({ pockets }) => pockets.length))).toBe(
+      MAX_OUTLINED_BOXES,
+    );
+  });
+
+  it("gives its shader the boxes to outline, and how thickly", () => {
+    const { light, uniforms } = litFelt();
+
+    light({ lit: [], outlined: [pocketBox("17")], outlinePx: 3 });
+
+    expect(uniforms).toMatchObject({
+      litBoxCount: { value: 0 },
+      outlinedBoxCount: { value: 1 },
+      outlinePx: { value: 3 },
+    });
+  });
+
   it("starts with nothing lit", () => {
     expect(litFelt().uniforms).toHaveProperty("litBoxCount.value", 0);
   });
@@ -47,7 +68,7 @@ describe("the felt's light", () => {
     const { uniforms } = shader;
     const { minX, minZ, maxX, maxZ } = pocketBox("17");
 
-    light([pocketBox("17")]);
+    light({ lit: [pocketBox("17")], outlined: [], outlinePx: 0 });
 
     expect(uniforms).toMatchObject({ litBoxCount: { value: 1 } });
     expect(uniforms).toHaveProperty(
@@ -65,10 +86,7 @@ describe("the felt's light", () => {
   it("keeps the felt's print", () => {
     const shader = standardShader();
 
-    patchFeltLightShader(shader, {
-      litBoxes: { value: [] },
-      litBoxCount: { value: 0 },
-    });
+    patchFeltLightShader(shader, litFelt().uniforms);
 
     expect(shader.fragmentShader).toContain("#include <map_fragment>");
   });

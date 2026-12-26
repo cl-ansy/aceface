@@ -13,6 +13,8 @@ import {
 } from "@/scene/roulette/camera/views";
 
 const RING_POINTS = 24;
+/** The plate over the bar's keys, and the gap under it. */
+const PLATE_PX = 32;
 
 const { felt, layout, wheel, ball } = ROULETTE_TABLE;
 
@@ -87,6 +89,18 @@ describe.each(SCREENS)("on a $width by $height screen", (screen) => {
       Math.min(left, right, top - HEADER_PX, bottom - BAR_PX),
     ).toBeGreaterThan(0);
   });
+});
+
+it("prints 19 to 36 clear of the bar's plate on the shortest phone", () => {
+  const foot = new Vector3(
+    layout.streetXs.at(-1),
+    felt.y,
+    layout.evenMoney.maxZ,
+  );
+
+  const { bottom } = screenBox([foot], false, { width: 320, height: 568 });
+
+  expect(bottom).toBeGreaterThan(BAR_PX + PLATE_PX);
 });
 
 it("has the zeros at the top of an upright screen", () => {

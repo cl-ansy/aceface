@@ -83,7 +83,7 @@ function around(boxes: ReadonlyArray<LayoutBox>): LayoutBox {
 }
 
 /** The printed box of a dozen, a column or an even-money bet, or null for a bet on the numbers themselves. */
-function outsideBox({ id, kind, pockets }: Spot): LayoutBox | null {
+export function outsideBox({ id, kind, pockets }: Spot): LayoutBox | null {
   const { minX, maxX, minZ, maxZ } = around(pockets.map(pocketBox));
   switch (kind) {
     case "dozen":

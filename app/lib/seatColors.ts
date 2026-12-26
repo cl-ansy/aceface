@@ -2,7 +2,8 @@ import type { SeatNumber } from "@aceface/engine/roulette";
 
 /**
  * Each roulette seat's chips. Picked to stay apart from each other, the felt
- * and its red and black print, with every kind of color blindness too.
+ * and its red and black print. With protanopia and deuteranopia 2 and 7 are
+ * still hard to tell apart.
  */
 export const SEAT_COLORS: Readonly<Record<SeatNumber, string>> = {
   1: "#00ffff",

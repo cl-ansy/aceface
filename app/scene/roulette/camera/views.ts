@@ -33,6 +33,9 @@ export const MAX_DISTANCE = 40;
 /** How far the camera is from the layout when it fills a screen with no HUD. */
 const UPRIGHT_FULL_DISTANCE = 9.46;
 const SHORT_FULL_DISTANCE = 3.6;
+/** A phone this short leaves too little room for the plate under 19 to 36. */
+const SMALL_PHONE_PX = 600;
+const SMALL_PHONE_SHARE = 1.03;
 
 /** About where the numbers are on the turning wheel. */
 const WHEEL_TARGET = { x: wheel.x, y: 9.6, z: wheel.z + 1 };
@@ -79,7 +82,8 @@ function fittedDistance(fullDistance: number, height: number): number {
 }
 
 function uprightLayoutView(height: number): View {
-  const distance = fittedDistance(UPRIGHT_FULL_DISTANCE, height);
+  const share = height < SMALL_PHONE_PX ? SMALL_PHONE_SHARE : 1;
+  const distance = fittedDistance(UPRIGHT_FULL_DISTANCE * share, height);
   return {
     target: {
       x:

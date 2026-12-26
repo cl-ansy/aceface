@@ -55,7 +55,7 @@ export function ChipPicker({
           >
             <ChipFace
               credits={credits}
-              bodyColor={SEAT_COLORS[seat]}
+              bodyColor={`color-mix(in srgb, ${SEAT_COLORS[seat]} 75%, var(--color-surface))`}
               spotColor="var(--color-chip-ink)"
               outlineColor={
                 seat === DARK_SEAT ? "var(--color-edge)" : undefined

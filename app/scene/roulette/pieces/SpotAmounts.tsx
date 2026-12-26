@@ -56,11 +56,11 @@ function AmountLabels({
           }}
           style={{ borderColor: SEAT_COLORS[amount.seat] }}
           className={cn(
-            `caps text-spot-phone bar:text-spot absolute top-0 left-0 min-w-5
-            rounded-full border-2 px-0.5 py-px text-center`,
+            `caps text-spot-phone absolute top-0 left-0 min-w-5 rounded-full
+            border-2 px-0.5 py-px text-center`,
             amount.isWin
               ? "bg-accent text-accent-text"
-              : "bg-chip-badge text-chip-ink",
+              : "bg-chip-badge text-chip-ink bar:text-spot",
           )}
         >
           {amount.text}

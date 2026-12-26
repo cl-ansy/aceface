@@ -80,7 +80,7 @@ export function rulesSummary(rules: TableRules): ReadonlyArray<FactGroup> {
       title: "Bets",
       rows: BETS.map(({ kind, label, covers }) => ({
         label,
-        value: `${covers}. Pays ${payoutText(spotOf(kind))}.`,
+        value: `${payoutText(spotOf(kind))}. ${covers}.`,
       })),
     },
     {
