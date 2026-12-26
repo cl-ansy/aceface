@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the schema in an empty database and tests it there, in a throwaway
+# Runs the migrations in an empty database and tests the schema there, in a throwaway
 # Postgres 18 that it starts with podman and leaves running for the next time.
 # This stops it and removes it:
 #   podman stop aceface-db-tests
@@ -34,7 +34,7 @@ for attempt in {1..60}; do
   sleep 0.5
 done
 
-echo "== An empty database, then roles.sql, schema.sql and grants.sql"
+echo "== An empty database, then roles.sql and the migrations"
 sql postgres postgres -q <<SQL
 SET client_min_messages = warning;
 DROP DATABASE IF EXISTS $DATABASE WITH (FORCE);
@@ -43,8 +43,7 @@ DROP ROLE IF EXISTS aceface_owner, aceface_worker;
 CREATE DATABASE $DATABASE;
 SQL
 sql postgres $DATABASE -q < ../roles.sql
-sql aceface_owner $DATABASE -q --single-transaction < ../schema.sql
-sql aceface_owner $DATABASE -q --single-transaction < ../grants.sql
+cat ../migrations/*.sql | sql aceface_owner $DATABASE -q --single-transaction
 sql postgres postgres -q -c "CREATE DATABASE $QUERY_DATABASE TEMPLATE $DATABASE"
 sql postgres $DATABASE -q < helpers.sql
 
