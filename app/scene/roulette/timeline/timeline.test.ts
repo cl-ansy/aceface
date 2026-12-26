@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { Pocket, SeatNumber } from "@aceface/engine/roulette";
 
+import type { TableMessage } from "@/connection/roulette";
 import { restFrame } from "@/scene/roulette/timeline/spin";
 import { messageTable } from "@/scene/roulette/timeline/testing";
-import type { RouletteMessage } from "@/scene/roulette/timeline/testing";
 import { createTimeline } from "@/scene/roulette/timeline/timeline";
 import {
   BALL_LANDS_MS,
@@ -28,7 +28,7 @@ function playedTable(seats: ReadonlyArray<SeatNumber> = [YOU]) {
   });
   timeline.receive(table.snapshot(), 0);
 
-  function receive(messages: ReadonlyArray<RouletteMessage>, now: number) {
+  function receive(messages: ReadonlyArray<TableMessage>, now: number) {
     for (const message of messages) {
       timeline.receive(message, now);
     }

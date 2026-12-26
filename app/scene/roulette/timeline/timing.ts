@@ -23,3 +23,6 @@ export const WHEEL_STOPS_MS = 10_000;
 
 /** Queued time from earlier updates before a flush: one spin never sets it off, and with two whole ones queued the next update lands both. */
 export const MAX_BACKLOG_MS = WHEEL_STOPS_MS;
+
+/** How long the camera stays on the wheel once the ball has landed, a little past the wheel's stop. */
+export const WATCH_LANDED_MS = 2500;
