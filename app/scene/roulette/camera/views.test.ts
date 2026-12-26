@@ -7,11 +7,15 @@ import { CAMERA_FOV } from "@/scene/common/cameras/TableCamera";
 import {
   BAR_PX,
   BETS_PANEL_PX,
+  CORNER_PX,
   HEADER_PX,
   MAX_DISTANCE,
+  RECENT_NUMBER_HEIGHT_PX,
+  RECENT_NUMBERS_PX,
   viewOf,
   viewPose,
 } from "@/scene/roulette/camera/views";
+import { MAX_COUNT, PHONE_COUNT } from "@/scene/roulette/hud/RecentNumbers";
 import globalsCss from "@/styles/globals.css?raw";
 
 const RING_POINTS = 24;
@@ -24,6 +28,12 @@ const EIGHT_PLAYERS_PX = 236;
 /** Your bets' title and total. */
 const LIST_HEAD_PX = 42;
 const BET_ROW_PX = 56;
+/** What a phone on its side keeps clear at its left, at most. */
+const NOTCH_PX = 59;
+/** Under this a screen shows the recent numbers it has room for. */
+const SHORT_SCREEN_PX = 480;
+/** `bar`. */
+const BAR_BREAKPOINT_PX = 856;
 
 const { felt, layout, wheel, ball } = ROULETTE_TABLE;
 
@@ -98,6 +108,81 @@ describe.each(SCREENS)("on a $width by $height screen", (screen) => {
       Math.min(left, right, top - HEADER_PX, bottom - BAR_PX),
     ).toBeGreaterThan(0);
   });
+
+  it.each([
+    { what: "layout", points: LAYOUT_CORNERS, isWatchingWheel: false },
+    { what: "wheel's numbers", points: NUMBER_RING, isWatchingWheel: true },
+  ])(
+    "shows the $what right of the recent numbers",
+    ({ points, isWatchingWheel }) => {
+      const notchPx = screen.height < SHORT_SCREEN_PX ? NOTCH_PX : 0;
+
+      const { left } = screenBox(points, isWatchingWheel, screen);
+
+      expect(left).toBeGreaterThan(notchPx + RECENT_NUMBERS_PX);
+    },
+  );
+});
+
+it.each(SCREENS.filter(({ height }) => height >= SHORT_SCREEN_PX))(
+  "has every recent number clear of the bar's plate at $width by $height",
+  ({ width, height }) => {
+    const count = width < BAR_BREAKPOINT_PX ? PHONE_COUNT : MAX_COUNT;
+
+    expect(CORNER_PX + count * RECENT_NUMBER_HEIGHT_PX).toBeLessThanOrEqual(
+      height - BAR_PX - PLATE_PX,
+    );
+  },
+);
+
+describe("the recent numbers on a squarish window", () => {
+  const [
+    ,
+    minWidthRatio,
+    minHeightRatio,
+    widthRatio,
+    heightRatio,
+    shortPx,
+    shortWidthRatio,
+    shortHeightRatio,
+  ] = (
+    /squarish \(@media \(aspect-ratio >= (\d+)\/(\d+)\) and \(\(aspect-ratio <= (\d+)\/(\d+)\) or \(\(height < (\d+)px\) and \(aspect-ratio <= (\d+)\/(\d+)\)\)\)\)/.exec(
+      globalsCss,
+    ) ?? []
+  ).map(Number);
+  const minRatio = minWidthRatio! / minHeightRatio!;
+  const maxRatio = widthRatio! / heightRatio!;
+  const maxShortRatio = shortWidthRatio! / shortHeightRatio!;
+
+  function isHidden({ width, height }: (typeof SCREENS)[number]): boolean {
+    const ratio = width / height;
+    return (
+      ratio >= minRatio &&
+      ratio <= (height < shortPx! ? maxShortRatio : maxRatio)
+    );
+  }
+
+  it.each(SCREENS)("still show at $width by $height", (screen) => {
+    expect(isHidden(screen)).toBe(false);
+  });
+
+  it("are hidden where they'd cover bets", () => {
+    expect(isHidden({ width: 620, height: 460 })).toBe(true);
+  });
+
+  it.each([
+    { height: shortPx! - 1, ratio: maxShortRatio },
+    { height: shortPx!, ratio: maxRatio },
+  ])(
+    "have room beside the layout just past the cutoff, $height high",
+    ({ height, ratio }) => {
+      const width = Math.floor(height * ratio) + 1;
+
+      const { left } = screenBox(LAYOUT_CORNERS, false, { width, height });
+
+      expect(left).toBeGreaterThan(RECENT_NUMBERS_PX);
+    },
+  );
 });
 
 it("prints 19 to 36 clear of the bar's plate on the shortest phone", () => {

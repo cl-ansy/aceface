@@ -11,6 +11,7 @@ import { RecentNumbers } from "@/scene/roulette/hud/RecentNumbers";
 import { RouletteCorner } from "@/scene/roulette/hud/RouletteCorner";
 import { PlayersDialog, PlayersPanel } from "@/scene/roulette/panels/Players";
 import { RouletteRules } from "@/scene/roulette/panels/RouletteRules";
+import { SpinHistoryDialog } from "@/scene/roulette/panels/SpinHistory";
 import {
   YourBetsDialog,
   YourBetsPanel,
@@ -55,6 +56,7 @@ export default function Roulette() {
         <RouletteRules />
         <YourBetsDialog />
         <PlayersDialog />
+        <SpinHistoryDialog />
         <AccountDialog />
         <TableDialog />
       </div>

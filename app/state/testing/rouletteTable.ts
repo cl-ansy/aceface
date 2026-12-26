@@ -3,7 +3,11 @@ import type { Store } from "jotai";
 import { vi } from "vitest";
 
 import type { HostRefusal } from "@aceface/engine";
-import { createTableRules, POCKETS } from "@aceface/engine/roulette";
+import {
+  createTableRules,
+  POCKETS,
+  publicView,
+} from "@aceface/engine/roulette";
 import type {
   PlayerAction,
   Pocket,
@@ -24,6 +28,7 @@ import { WHEEL_STOPS_MS } from "@/scene/roulette/timeline/timing";
 import { bindRouletteTable } from "@/state/bindRouletteTable";
 import { gameAtom } from "@/state/game";
 import {
+  displayedRouletteViewAtom,
   latestRouletteViewAtom,
   ROULETTE_GAME_ATOMS,
 } from "@/state/rouletteAtoms";
@@ -93,6 +98,15 @@ export function sitAtRoulette(store: Store): void {
   store.set(gameAtom, ROULETTE_GAME_ATOMS);
   const { view } = messageTable([1]).snapshot();
   store.set(latestRouletteViewAtom, view);
+}
+
+/** Has a page show these as the table's past numbers, newest first. */
+export function showPastPockets(
+  store: Store,
+  pastPockets: ReadonlyArray<Pocket>,
+): void {
+  const { view } = messageTable([1]).snapshot();
+  store.set(displayedRouletteViewAtom, { ...publicView(view), pastPockets });
 }
 
 /** Your wallet with no seat anywhere. */

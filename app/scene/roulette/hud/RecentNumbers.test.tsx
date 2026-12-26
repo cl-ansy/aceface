@@ -2,14 +2,15 @@ import { createStore, Provider } from "jotai";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 
+import { POCKETS } from "@aceface/engine/roulette";
 import type { Pocket } from "@aceface/engine/roulette";
 
 import { RecentNumbers } from "@/scene/roulette/hud/RecentNumbers";
-import { recentPocketsAtom } from "@/state/rouletteAtoms";
+import { showPastPockets } from "@/state/testing/rouletteTable";
 
-function shownRow(pockets: ReadonlyArray<Pocket>): string {
+function shownColumn(pockets: ReadonlyArray<Pocket>): string {
   const store = createStore();
-  store.set(recentPocketsAtom, pockets);
+  showPastPockets(store, pockets);
   return renderToStaticMarkup(
     <Provider store={store}>
       <RecentNumbers />
@@ -25,11 +26,11 @@ function spoken(markup: string): ReadonlyArray<string> {
 }
 
 it("shows nothing before a spin", () => {
-  expect(shownRow([])).toBe("");
+  expect(shownColumn([])).toBe("");
 });
 
 it("lists the newest first, each with its color in words", () => {
-  expect(spoken(shownRow(["17", "32", "00", "0"]))).toEqual([
+  expect(spoken(shownColumn(["17", "32", "00", "0"]))).toEqual([
     "17 black",
     "32 red",
     "00 green",
@@ -37,16 +38,18 @@ it("lists the newest first, each with its color in words", () => {
   ]);
 });
 
-it("is named for a screen reader", () => {
-  expect(shownRow(["17"])).toContain('aria-label="Recent numbers"');
+it("stops at ten", () => {
+  expect(spoken(shownColumn(POCKETS))).toHaveLength(10);
 });
 
-it("leaves five on a phone on its side", () => {
-  const cells = shownRow(["1", "2", "3", "4", "5", "6", "7", "8"]).match(
-    /<li[^>]*>/g,
-  );
+it("is named for a screen reader", () => {
+  expect(shownColumn(["17"])).toContain('aria-label="Recent numbers"');
+});
+
+it("leaves eight on a phone", () => {
+  const items = shownColumn(POCKETS).match(/<li[^>]*>/g);
 
   expect(
-    cells?.filter((cell) => !cell.includes("(height&lt;480px)]:hidden")),
-  ).toHaveLength(5);
+    items?.filter((item) => !item.includes("max-bar:hidden")),
+  ).toHaveLength(8);
 });
