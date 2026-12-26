@@ -1,0 +1,153 @@
+{
+  "id": "one-win-of-each-kind",
+  "title": "A 10-credit bet of each kind wins at its odds",
+  "seats": {
+    "1": 100000
+  },
+  "draws": ["17", "20", "16", "19", "18", "25", "34", "36"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "17": 1000
+      }
+    },
+    {
+      "seat": 1,
+      "type": "ready"
+    },
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "17-20": 1000
+      }
+    },
+    {
+      "seat": 1,
+      "type": "ready"
+    },
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "16-17-18": 1000
+      }
+    },
+    {
+      "seat": 1,
+      "type": "ready"
+    },
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "16-17-19-20": 1000
+      }
+    },
+    {
+      "seat": 1,
+      "type": "ready"
+    },
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "13-14-15-16-17-18": 1000
+      }
+    },
+    {
+      "seat": 1,
+      "type": "ready"
+    },
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "dozen3": 1000
+      }
+    },
+    {
+      "seat": 1,
+      "type": "ready"
+    },
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "column1": 1000
+      }
+    },
+    {
+      "seat": 1,
+      "type": "ready"
+    },
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "red": 1000
+      }
+    },
+    {
+      "seat": 1,
+      "type": "ready"
+    }
+  ],
+  "expect": {
+    "rounds": [
+      {
+        "pocket": "17",
+        "netCents": {
+          "1": 35000
+        }
+      },
+      {
+        "pocket": "20",
+        "netCents": {
+          "1": 17000
+        }
+      },
+      {
+        "pocket": "16",
+        "netCents": {
+          "1": 11000
+        }
+      },
+      {
+        "pocket": "19",
+        "netCents": {
+          "1": 8000
+        }
+      },
+      {
+        "pocket": "18",
+        "netCents": {
+          "1": 5000
+        }
+      },
+      {
+        "pocket": "25",
+        "netCents": {
+          "1": 2000
+        }
+      },
+      {
+        "pocket": "34",
+        "netCents": {
+          "1": 2000
+        }
+      },
+      {
+        "pocket": "36",
+        "netCents": {
+          "1": 1000
+        }
+      }
+    ],
+    "balances": {
+      "1": 181000
+    }
+  }
+}

@@ -1,0 +1,141 @@
+{
+  "id": "disconnected-player-paid-then-released",
+  "title": "A player who goes quiet is paid for the bet they left, then loses the seat at the third window they miss",
+  "seats": {
+    "1": 100000,
+    "2": 100000
+  },
+  "draws": ["5", "2", "4", "6"],
+  "intents": [
+    {
+      "seat": 2,
+      "type": "setBets",
+      "bets": {
+        "5": 1000
+      }
+    },
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "red": 1000
+      }
+    },
+    {
+      "seat": 1,
+      "type": "ready"
+    },
+    {
+      "type": "timerExpired",
+      "timer": "betting"
+    },
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "red": 1000
+      }
+    },
+    {
+      "seat": 1,
+      "type": "ready"
+    },
+    {
+      "type": "timerExpired",
+      "timer": "betting"
+    },
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "red": 1000
+      }
+    },
+    {
+      "seat": 1,
+      "type": "ready"
+    },
+    {
+      "type": "timerExpired",
+      "timer": "betting"
+    },
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "red": 1000
+      }
+    },
+    {
+      "seat": 1,
+      "type": "ready"
+    },
+    {
+      "type": "timerExpired",
+      "timer": "betting"
+    }
+  ],
+  "expect": {
+    "rounds": [
+      {
+        "pocket": "5",
+        "netCents": {
+          "1": 1000,
+          "2": 35000
+        }
+      },
+      {
+        "pocket": "2",
+        "netCents": {
+          "1": -1000
+        }
+      },
+      {
+        "pocket": "4",
+        "netCents": {
+          "1": -1000
+        }
+      },
+      {
+        "pocket": "6",
+        "netCents": {
+          "1": -1000
+        }
+      }
+    ],
+    "balances": {
+      "1": 98000,
+      "2": 135000
+    },
+    "seated": [1],
+    "events": [
+      "betsSet",
+      "betsSet",
+      "seatReady",
+      "betsLocked",
+      "numberDrawn",
+      "betsSettled",
+      "betsSettled",
+      "roundEnded",
+      "betsSet",
+      "seatReady",
+      "betsLocked",
+      "numberDrawn",
+      "betsSettled",
+      "roundEnded",
+      "betsSet",
+      "seatReady",
+      "betsLocked",
+      "numberDrawn",
+      "betsSettled",
+      "roundEnded",
+      "betsSet",
+      "seatReady",
+      "betsLocked",
+      "seatReleased",
+      "numberDrawn",
+      "betsSettled",
+      "roundEnded"
+    ]
+  }
+}

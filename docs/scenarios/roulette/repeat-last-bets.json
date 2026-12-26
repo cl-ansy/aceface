@@ -1,0 +1,80 @@
+{
+  "id": "repeat-last-bets",
+  "title": "A player bets the same layout again, after skipping a spin",
+  "seats": {
+    "1": 100000,
+    "2": 100000
+  },
+  "draws": ["11", "2", "36"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "10-11": 1000,
+        "high": 2000
+      }
+    },
+    {
+      "seat": 2,
+      "type": "ready"
+    },
+    {
+      "seat": 1,
+      "type": "ready"
+    },
+    {
+      "seat": 2,
+      "type": "setBets",
+      "bets": {
+        "black": 1000
+      }
+    },
+    {
+      "seat": 1,
+      "type": "ready"
+    },
+    {
+      "seat": 2,
+      "type": "ready"
+    },
+    {
+      "seat": 1,
+      "type": "repeatBets"
+    },
+    {
+      "seat": 2,
+      "type": "ready"
+    },
+    {
+      "seat": 1,
+      "type": "ready"
+    }
+  ],
+  "expect": {
+    "rounds": [
+      {
+        "pocket": "11",
+        "netCents": {
+          "1": 15000
+        }
+      },
+      {
+        "pocket": "2",
+        "netCents": {
+          "2": 1000
+        }
+      },
+      {
+        "pocket": "36",
+        "netCents": {
+          "1": 1000
+        }
+      }
+    ],
+    "balances": {
+      "1": 116000,
+      "2": 101000
+    }
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "id": "leave-with-bets-down",
+  "title": "A player who leaves takes their stakes, and the wheel spins for those who are ready",
+  "seats": {
+    "1": 100000,
+    "2": 100000
+  },
+  "draws": ["7"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "7": 5000
+      }
+    },
+    {
+      "seat": 2,
+      "type": "setBets",
+      "bets": {
+        "black": 1000
+      }
+    },
+    {
+      "seat": 2,
+      "type": "ready"
+    },
+    {
+      "seat": 1,
+      "type": "leave"
+    }
+  ],
+  "expect": {
+    "rounds": [
+      {
+        "pocket": "7",
+        "netCents": {
+          "2": -1000
+        }
+      }
+    ],
+    "balances": {
+      "1": 100000,
+      "2": 99000
+    },
+    "seated": [2],
+    "events": [
+      "betsSet",
+      "betsSet",
+      "seatReady",
+      "seatLeft",
+      "betsLocked",
+      "numberDrawn",
+      "betsSettled",
+      "roundEnded"
+    ]
+  }
+}

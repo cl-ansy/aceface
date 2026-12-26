@@ -30,7 +30,7 @@ pnpm verify      # format:check, lint, typecheck, test: what CI and Workers Buil
 
 Tests import from `vitest`, and `vitest.config.ts` splits them into two projects. `node` runs `engine/`, `app/` and `oxlint.config.test.ts` in Node. A test that clicks or types starts with `// @vitest-environment happy-dom` and uses Testing Library. `worker` runs `worker/**/*.test.ts` inside workerd through `@cloudflare/vitest-plugin`, with the bindings `cloudflare.config.ts` declares, and calls the Worker with `exports.default.fetch` from `cloudflare:workers`. `pnpm exec vitest run --project worker` runs one. Keep the plugin on the miniflare version `@cloudflare/vite-plugin` brings (`pnpm why miniflare`), so tests and `pnpm dev` run the same workerd. `.cloudflare/types/index.d.ts` is generated and gitignored, so run `pnpm typecheck` (not bare `tsc -b`) on a fresh checkout.
 
-Simulation tests, `*.sim.test.ts`, play many seeded random sessions at a table through the real code, which takes minutes. The reducer's simulation checks that the engine agrees with itself (such as cards conserved, money summing and views matching the projection) and keeps the hole card hidden, and the purse's checks how chips stand and move. Payouts and legal play are the unit tests' and the scenarios' job. `vitest.config.ts` leaves them out of every run unless `SIM=1` is set, which `pnpm test:sim` does, so `pnpm test`, `pnpm verify` and a bare `vitest run` never load them, and CI runs them on every PR. Only a test of that kind goes there: any other slow test is made faster. Run `pnpm test:sim` once before committing a change to code a simulation covers (`reducer.sim.test.ts`: `engine/blackjack/`; `purse.sim.test.ts`: `purse.ts`, `chipStack.ts`, `layout.ts` and `rack.ts` in `pieces/`, and `timeline/` in both `blackjack/` and `common/`), never to investigate; reproduce a failure in a unit test instead.
+Simulation tests, `*.sim.test.ts`, play many seeded random sessions at a table through the real code, which takes minutes. The reducer's simulation checks that the engine agrees with itself (such as cards conserved, money summing and views matching the projection) and keeps the hole card hidden, and the purse's checks how chips stand and move. Payouts and legal play are the unit tests' and the scenarios' job. `vitest.config.ts` leaves them out of every run unless `SIM=1` is set, which `pnpm test:sim` does, so `pnpm test`, `pnpm verify` and a bare `vitest run` never load them, and CI runs them on every PR. Only a test of that kind goes there: any other slow test is made faster. Run `pnpm test:sim` once before committing a change to code a simulation covers (`reducer.sim.test.ts` in each game: `engine/blackjack/` and `engine/roulette/`; `purse.sim.test.ts`: `purse.ts`, `chipStack.ts`, `layout.ts` and `rack.ts` in `pieces/`, and `timeline/` in both `blackjack/` and `common/`), never to investigate; reproduce a failure in a unit test instead.
 
 Check the app in a browser with the chrome-devtools MCP, which runs headless and closes its own Chrome. A script that has to launch Chrome itself passes `--headless=new --enable-gpu` (without the GPU flag there's no WebGL2), closes it in a `finally` and runs under `timeout`, or the Chrome outlives the session.
 
@@ -51,7 +51,7 @@ The repo is shaped like what `cf init` scaffolds for a Vite + React app, with th
 - `worker/`: the Worker. It routes `/api/*` and `/table/*`, and keeps auth and money in D1. Every change to a wallet is in `money.ts`.
   - `accounts/`: Better Auth, accounts with an email and a password, the emails and players' names.
   - `table/`: a Durable Object per table and the game it hosts, the tables players make and the lobby.
-- `migrations/` for D1, `docs/rules.md` and `docs/scenarios/` for the game's rules, and `DESIGN.md` for the design.
+- `migrations/` for D1, `docs/rules.md` and `docs/scenarios/` for blackjack's rules, `docs/roulette.md` and `docs/scenarios/roulette/` for roulette's, and `DESIGN.md` for the design.
 - Source art lives in the private repo `~/Code/aceface-assets`. Only its builds under `public/assets/` belong in this repo, never the original files.
 
 ## Read before you change
@@ -81,8 +81,8 @@ These are the ones that cost the most when broken. Each folder's file has the re
 ### Engine and app
 
 - The engine decides and the game shows. What the server needs, or what a client getting wrong would be a bug, is the engine's: rules, hand math, views and their projection, the host loop and the wire format. How a thing looks, moves or reads is the app's. The engine is what the server will trust, so changes to it land in PRs of their own, never in a UI change, and the app never changes the engine to make itself easier. A name the app newly needs is added to an index on purpose.
-- The app and the Worker import the engine only through `@aceface/engine`, `@aceface/engine/blackjack` and `@aceface/engine/blackjack/testing`.
-- The engine has no DOM, `Date`, `crypto` or `Math.random`. Time and shuffles come from the host.
+- The app and the Worker import the engine only through `@aceface/engine`, `@aceface/engine/blackjack`, `@aceface/engine/blackjack/testing` and `@aceface/engine/roulette`.
+- The engine has no DOM, `Date`, `crypto` or `Math.random`. Time and randomness come from the host.
 - Tables are stored as `TableState` JSON, so a change to `TableState` has to load what's already stored, or come with a conversion. The fixtures behind `storedTable.test.ts` are never regenerated.
 
 ### What a player may see

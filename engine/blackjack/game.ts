@@ -1,3 +1,4 @@
+import { shuffleCards } from "../shoe.ts";
 import type { TableGame } from "../tableGame.ts";
 import type { TableEvent } from "./events.ts";
 import {
@@ -29,9 +30,11 @@ export const blackjack: TableGame<
   RejectReason | HostRejectReason,
   StoredTable
 > = {
-  openTable,
+  openTable: (rules, now, randomInt) =>
+    openTable(rules, now, (cards) => shuffleCards(cards, randomInt)),
   withTimeLimits,
-  applyIntent,
+  applyIntent: (state, intent, now, randomInt) =>
+    applyIntent(state, intent, now, (cards) => shuffleCards(cards, randomInt)),
   isLate,
   sitRejection,
   canTakeMarker,

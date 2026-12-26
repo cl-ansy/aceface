@@ -1,3 +1,4 @@
+import { deepFreeze } from "../../testing/values.ts";
 import type { TableEvent } from "../events.ts";
 import type { TableIntent } from "../intents.ts";
 import { reduce } from "../reducer.ts";
@@ -5,7 +6,7 @@ import { createTableRules } from "../rules.ts";
 import type { SeatNumber, TableRules } from "../rules.ts";
 import { createTable } from "../state.ts";
 import type { Hand, TableState } from "../state.ts";
-import { deepFreeze, openTime, orderFromTop } from "./scenarioRunner.ts";
+import { openTime, orderFromTop } from "./scenarioRunner.ts";
 
 export const START_BALANCE_CENTS = 100_000;
 

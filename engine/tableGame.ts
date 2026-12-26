@@ -1,6 +1,6 @@
 import type { ZodType } from "zod";
 
-import type { Shuffle } from "./shoe.ts";
+import type { RandomInt } from "./shoe.ts";
 
 /** What a host reads of a table's state. The rest is the game's, and all of it is plain JSON, since a host stores it. */
 export type GameState<Seat extends number> = {
@@ -162,7 +162,7 @@ export type TableGame<
   readonly openTable: (
     rules: State["rules"],
     now: number,
-    shuffle: Shuffle,
+    randomInt: RandomInt,
   ) => State;
   /** A stored table with the time limits these rules give it, and their value for any rule it was stored without. Nothing else changes. */
   readonly withTimeLimits: (stored: Stored, rules: State["rules"]) => State;
@@ -171,7 +171,7 @@ export type TableGame<
     state: State,
     intent: GameIntent<Seat, Action>,
     now: number,
-    shuffle: Shuffle,
+    randomInt: RandomInt,
   ) => GameResult<State, Event, Reason>;
   /**
    * Whether the decision this action would answer came up after the view with
