@@ -27,7 +27,7 @@ function LobbyRow({ table }: { table: LobbyTable }) {
   const tableSwitch = useAtomValue(tableSwitchAtom);
   const switchTable = useSetAtom(switchTableAtom);
   const name = lobbyName(table);
-  // Shown too, since two tables can have one name, "Main table" included.
+  // Shown too, since two tables can have one name, "Blackjack table" included.
   const code = table.name === null ? null : table.code;
   const fullName = code === null ? name : `${name} ${code}`;
   const isFull = table.seatsTaken >= table.seats;

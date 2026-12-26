@@ -373,7 +373,7 @@ describe("the lobby's rows", () => {
 
     expect(
       lobbyWith({ ...NIGHT_OWLS, code: MAIN_TABLE, name: null }),
-    ).toContain(">Main table<");
+    ).toContain(">Blackjack table<");
   });
 
   it("call the roulette table by its name", () => {
@@ -606,7 +606,7 @@ describe("Invite", () => {
 
 describe("moneyElsewhereText", () => {
   it.each([
-    [MAIN_TABLE, "Your credits are at the main table."],
+    [MAIN_TABLE, "Your credits are at the blackjack table."],
     [ROULETTE_TABLE, "Your credits are at the roulette table."],
     [CODE, "Your credits are at table ABC234."],
   ])("says where %s is", (table, text) => {

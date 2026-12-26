@@ -5,6 +5,7 @@ import type { StoppedStatus } from "@/connection/TableConnection";
 import { MAIN_TABLE, tablePath } from "@/connection/tablePath";
 import { focusBar } from "@/lib/barFocus";
 import { NoticeRow } from "@/scene/common/hud/NoticeRow";
+import { TABLE_ITEM_LABELS } from "@/scene/common/panels/tableText";
 import type { SideAction } from "@/scene/common/hud/sideAction";
 import { accountDialogAtom } from "@/state/accountAtoms";
 import { connectionStatusAtom, reconnectAtom } from "@/state/table";
@@ -24,7 +25,7 @@ export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
   tableMissing: {
     title: "There’s no table here",
     reason: "The code may be wrong, or the table closed after everyone left.",
-    button: "Main table",
+    button: TABLE_ITEM_LABELS[MAIN_TABLE],
   },
   openedElsewhere: {
     title: "You’re playing in another tab",

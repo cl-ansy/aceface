@@ -23,7 +23,9 @@ it("leads from a missing table to the main table's address", async () => {
     </Provider>,
   );
 
-  await userEvent.click(screen.getByRole("button", { name: "Main table" }));
+  await userEvent.click(
+    screen.getByRole("button", { name: "Blackjack table" }),
+  );
 
   expect(assign).toHaveBeenCalledWith("/t/blackjack");
 });

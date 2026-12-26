@@ -34,8 +34,8 @@ it("names its button Menu before the table's first view", () => {
 
 it.each([
   ["main", ["Roulette table"]],
-  ["roulette", ["Main table"]],
-  ["RABC234", ["Main table", "Roulette table"]],
+  ["roulette", ["Blackjack table"]],
+  ["RABC234", ["Blackjack table", "Roulette table"]],
 ])("leads to the tables you're not at from %s", async (table, rows) => {
   const store = createStore();
   store.set(currentTableAtom, table);
@@ -51,7 +51,7 @@ it.each([
   const labels = screen
     .getAllByRole("menuitem")
     .map((item) => item.textContent)
-    .filter((label) => /^(Main|Roulette) table$/.test(label));
+    .filter((label) => /^(Blackjack|Roulette) table$/.test(label));
   expect(labels).toEqual(rows);
 });
 
@@ -73,6 +73,6 @@ it("says why the other tables are off while a ball rolls", async () => {
   });
 
   expect(
-    screen.getByRole("menuitem", { name: /^Main table/ }).textContent,
-  ).toBe("Main tableWait for the ball to land.");
+    screen.getByRole("menuitem", { name: /^Blackjack table/ }).textContent,
+  ).toBe("Blackjack tableWait for the ball to land.");
 });

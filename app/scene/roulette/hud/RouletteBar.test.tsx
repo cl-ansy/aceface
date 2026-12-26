@@ -442,7 +442,7 @@ it("says which table has your credits", async () => {
 
   await act(() => report({ balanceCents: 0, tableId: "main" }));
 
-  expect(says("Your credits are at the main table.")).toBe(true);
+  expect(says("Your credits are at the blackjack table.")).toBe(true);
 });
 
 it("says why you lost your seat", async () => {

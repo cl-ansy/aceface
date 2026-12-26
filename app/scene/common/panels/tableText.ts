@@ -31,7 +31,7 @@ export const TABLE_ITEM_LABELS: Readonly<Record<TableItem, string>> = {
   new: NEW_TABLE,
   join: "Join with a code",
   invite: "Invite",
-  [MAIN_TABLE]: "Main table",
+  [MAIN_TABLE]: "Blackjack table",
   [ROULETTE_TABLE]: "Roulette table",
 };
 
