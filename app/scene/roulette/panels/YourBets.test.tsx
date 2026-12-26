@@ -11,10 +11,13 @@ import {
   YourBetsPanel,
 } from "@/scene/roulette/panels/YourBets";
 import { BALL_LANDS_MS } from "@/scene/roulette/timeline/timing";
+import { betsDialogAtom } from "@/state/betsDialogAtom";
 import { clearBetsAtom, placeChipAtom, spinAtom } from "@/state/rouletteBets";
 import { seatNamesAtom } from "@/state/table";
 import { rouletteTable } from "@/state/testing/rouletteTable";
 import { fakeClock } from "@/state/testing/sharedTable";
+
+const SCROLLED_PX = 66;
 
 fakeClock();
 afterEach(cleanup);
@@ -76,9 +79,48 @@ it("says what a winning bet won", async () => {
   await act(() => table.wait(BALL_LANDS_MS));
 
   expect(listed()).toEqual([
-    ["17", "10", "35 to 1", "+350"],
+    ["Number 17", "10", "35 to 1", "+350"],
     ["Red", "10", "1 to 1"],
   ]);
+});
+
+/** The panel or the sheet at a table with two bets down, its list scrolled. */
+async function scrolledDown(isDialog: boolean) {
+  const table = await shown(
+    isDialog ? <YourBetsDialog /> : <YourBetsPanel />,
+    "17",
+    "red",
+  );
+  if (isDialog) {
+    act(() => table.store.set(betsDialogAtom, true));
+  }
+  screen.getByRole("list").scrollTop = SCROLLED_PX;
+  return table;
+}
+
+it.each([
+  { where: "panel", isDialog: false },
+  { where: "sheet", isDialog: true },
+])(
+  "goes back to the top of the $where as the ball lands",
+  async ({ isDialog }) => {
+    const table = await scrolledDown(isDialog);
+    act(() => table.store.set(spinAtom));
+    await act(() => table.wait(0));
+    await act(() => table.wait(0));
+
+    await act(() => table.wait(BALL_LANDS_MS));
+
+    expect(screen.getByRole("list").scrollTop).toBe(0);
+  },
+);
+
+it("stays where you scrolled it as you bet", async () => {
+  const table = await scrolledDown(false);
+
+  act(() => table.store.set(placeChipAtom, "5"));
+
+  expect(screen.getByRole("list").scrollTop).toBe(SCROLLED_PX);
 });
 
 it("isn't there with nothing down", async () => {

@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/Dialog";
@@ -17,8 +18,9 @@ function Bet({ name, payout, cents, netCents }: BetRow) {
   const hasWon = netCents !== null && netCents > 0;
   return (
     <li
-      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3
-        py-1.5"
+      // As wide as if nothing scrolled, or the scroll bar would push the amounts.
+      className="grid w-[calc(100cqw-2rem)] grid-cols-[minmax(0,1fr)_auto]
+        items-center gap-x-3 py-1.5"
     >
       <span
         className={cn("caps text-side-phone", hasLost && "text-text-muted")}
@@ -44,22 +46,31 @@ function Bet({ name, payout, cents, netCents }: BetRow) {
 }
 
 /** The part that scrolls. It's a Tab stop, so the arrows can scroll it. */
-function BetRows({ className }: { className: string }) {
+function BetRows({ className }: { className?: string }) {
   const { rows } = useAtomValue(betListAtom);
+  const hasLanded = rows.some(({ netCents }) => netCents !== null);
+  const listRef = useRef<HTMLUListElement>(null);
+  // The winning bets go first, which a list scrolled down would leave out of view.
+  useLayoutEffect(() => {
+    if (hasLanded && listRef.current !== null) {
+      listRef.current.scrollTop = 0;
+    }
+  }, [hasLanded]);
   return (
-    <ul
-      aria-label={YOUR_BETS}
-      tabIndex={0}
-      className={cn(
-        `focus-visible:focus-ring min-h-0 overflow-y-auto -outline-offset-3!
-        outline-none`,
-        className,
-      )}
-    >
-      {rows.map((row) => (
-        <Bet key={row.spotId} {...row} />
-      ))}
-    </ul>
+    <div className={cn("@container flex min-h-0 flex-col", className)}>
+      <ul
+        ref={listRef}
+        aria-label={YOUR_BETS}
+        tabIndex={0}
+        // Thin, so the scroll bar fits in the margin right of the amounts.
+        className="focus-visible:focus-ring min-h-0 [scrollbar-width:thin]
+          overflow-y-auto pb-1 pl-4 -outline-offset-3! outline-none"
+      >
+        {rows.map((row) => (
+          <Bet key={row.spotId} {...row} />
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -79,7 +90,7 @@ export function YourBetsPanel() {
         <h2>{YOUR_BETS}</h2>
         <span>{formatAmount(totalCents)}</span>
       </div>
-      <BetRows className="px-4 pb-1" />
+      <BetRows />
     </div>
   );
 }
@@ -120,7 +131,7 @@ export function YourBetsDialog() {
           <p>You have no bets down.</p>
         ) : (
           // Into the sheet's margins, so neither the scroll bar nor the focus ring is drawn over a bet.
-          <BetRows className="-mx-4 px-4" />
+          <BetRows className="-mx-4" />
         )}
       </DialogContent>
     </Dialog>

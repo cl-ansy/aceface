@@ -1,7 +1,7 @@
 import { atom } from "jotai";
 
 import { spotCreditCents, SPOTS } from "@aceface/engine/roulette";
-import type { Bets, Pocket } from "@aceface/engine/roulette";
+import type { Bets, Pocket, Spot } from "@aceface/engine/roulette";
 
 import { payoutText, spotName } from "@/scene/roulette/hud/spotText";
 import { roundOnFelt } from "@/scene/roulette/pieces/layoutChips";
@@ -28,6 +28,12 @@ export type BetList = {
 
 const NO_BETS: Bets = {};
 
+/** A bare number would read as an amount beside the one that's down. */
+function betName(spot: Spot): string {
+  const name = spotName(spot);
+  return spot.kind === "straight" ? `Number ${name}` : name;
+}
+
 function isWin({ netCents }: BetRow): boolean {
   return netCents !== null && netCents > 0;
 }
@@ -41,7 +47,7 @@ export function betList(bets: Bets, pocket: Pocket | null): BetList {
       : [
           {
             spotId: spot.id,
-            name: spotName(spot),
+            name: betName(spot),
             payout: payoutText(spot),
             cents,
             netCents:

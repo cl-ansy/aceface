@@ -31,7 +31,7 @@ describe("a list of bets", () => {
 
     expect(namesOf(betList(bets, null))).toEqual([
       "Black",
-      "5",
+      "Number 5",
       "17 and 20",
       "Red",
     ]);
@@ -53,10 +53,16 @@ describe("a list of bets", () => {
     ]);
   });
 
+  it.each(["5", "0", "00"])("calls a bet on %s alone a number", (spotId) => {
+    expect(namesOf(betList({ [spotId]: 1000 }, null))).toEqual([
+      `Number ${spotId}`,
+    ]);
+  });
+
   it("has the winning ones first once the ball has landed", () => {
     expect(namesOf(betList(BETS, "17"))).toEqual([
       "Black",
-      "17",
+      "Number 17",
       "17 and 20",
       "Red",
     ]);
@@ -89,7 +95,7 @@ describe("at a table", () => {
 
     store.set(undoBetAtom);
 
-    expect(namesOf(store.get(betListAtom))).toEqual(["17"]);
+    expect(namesOf(store.get(betListAtom))).toEqual(["Number 17"]);
   });
 
   it("never has anyone else's bets while they bet", async () => {
@@ -98,7 +104,7 @@ describe("at a table", () => {
 
     await otherBets();
 
-    expect(namesOf(store.get(betListAtom))).toEqual(["17"]);
+    expect(namesOf(store.get(betListAtom))).toEqual(["Number 17"]);
   });
 
   it("has nothing after a spin only someone else bet on", async () => {
@@ -183,7 +189,7 @@ describe("a spin on a local table", () => {
         .get(betListAtom)
         .rows.map(({ name, netCents }) => [name, netCents]),
     ).toEqual([
-      ["17", 35 * BET_CENTS],
+      ["Number 17", 35 * BET_CENTS],
       ["Black", BET_CENTS],
       ["Red", -2 * BET_CENTS],
     ]);
@@ -196,6 +202,6 @@ describe("a spin on a local table", () => {
 
     table.store.set(placeChipAtom, "5");
 
-    expect(namesOf(table.store.get(betListAtom))).toEqual(["5"]);
+    expect(namesOf(table.store.get(betListAtom))).toEqual(["Number 5"]);
   });
 });
