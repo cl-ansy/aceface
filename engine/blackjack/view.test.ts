@@ -354,6 +354,26 @@ function acceptedActions(state: TableState, seat: SeatNumber): Array<string> {
   );
 }
 
+describe("a round's record", () => {
+  it("isn't in the event a client gets", () => {
+    const { events } = applied(onPairTurn(), { type: "stand", seat: 1 });
+    const ended = events.find((event) => event.type === "roundEnded");
+    if (!ended) {
+      throw new Error("The round didn't end");
+    }
+
+    expect(redactEvent(ended)).toStrictEqual({
+      type: "roundEnded",
+      seq: ended.seq,
+      summary: ended.summary,
+    });
+  });
+
+  it("isn't in the view", () => {
+    expect(viewFor(onPairTurn(), [1]).round).not.toHaveProperty("record");
+  });
+});
+
 describe("the view's actions", () => {
   const states: ReadonlyArray<[string, TableState]> = [
     ["a waiting table", seatedTable([1])],

@@ -1,6 +1,7 @@
 import { dealerStep } from "./dealer.ts";
 import { dealStep } from "./deal.ts";
 import type { Context } from "./draft.ts";
+import { hiLoCount } from "./hand.ts";
 import { insuranceStep } from "./insurance.ts";
 import { playStep } from "./play.ts";
 import type { SeatNumber } from "./rules.ts";
@@ -11,6 +12,7 @@ export function startRound(
   clearedCards: number,
 ): void {
   const { state } = context;
+  const { shoe } = state;
   state.round = {
     dealer: [],
     holeCardRevealed: false,
@@ -29,6 +31,12 @@ export function startRound(
     departedSeats: [],
     clearedCards,
     opensAt: null,
+    record: {
+      cardsLeft: shoe.cards.length - shoe.dealt,
+      hiLoCount: hiLoCount(shoe.cards.slice(0, shoe.dealt)),
+      decisions: [],
+      departedBalances: {},
+    },
   };
   state.phase = "dealing";
 }

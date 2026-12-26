@@ -50,6 +50,18 @@ export function isTenValue(card: CardName): boolean {
   return cardValue(card) === TEN_VALUE;
 }
 
+const HI_LO_LOW_VALUES: ReadonlySet<number> = new Set([2, 3, 4, 5, 6]);
+
+/** The Hi-Lo count of these cards: 2 to 6 add one, tens and aces take one off. */
+export function hiLoCount(cards: ReadonlyArray<CardName>): number {
+  return cards.reduce((count, card) => {
+    if (HI_LO_LOW_VALUES.has(cardValue(card))) {
+      return count + 1;
+    }
+    return isTenValue(card) || isAce(card) ? count - 1 : count;
+  }, 0);
+}
+
 export function handValue(cards: ReadonlyArray<CardName>): HandValue {
   const hardTotal = cards.reduce((sum, card) => sum + cardValue(card), 0);
   const soft =

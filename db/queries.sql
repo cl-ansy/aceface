@@ -711,8 +711,8 @@ SELECT
 --   whether it was open isn't recorded, by decision.
 -- What else a player could have done: best_moves has the best move allowed, and
 --   not the others.
--- Which hands the timer stood: they have no letter for it, but neither does a
---   hand that stood at 21 by itself.
+-- Which hands the timer stood: they have an S for it, the same as a hand the
+--   player stood.
 -- Insurance by count, five-card 21s and suited blackjacks for a round whose
 --   details have moved to R2. They'd have to be counted first.
 -- What was bet at roulette, by number or kind of bet: only in round_details,

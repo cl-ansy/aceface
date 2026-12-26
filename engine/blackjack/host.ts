@@ -4,11 +4,19 @@ import type { None, StaleField } from "../storedField.ts";
 import type { RoundResult, WalletChange } from "../tableGame.ts";
 import type { TableEvent } from "./events.ts";
 import type { PlayerAction, TableIntent } from "./intents.ts";
+import { BLACKJACK_TOTAL, handValue, isTwoCardTwentyOne } from "./hand.ts";
 import { reduce } from "./reducer.ts";
 import type { ReduceResult } from "./reducer.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
 import { createTable } from "./state.ts";
-import type { TableState } from "./state.ts";
+import type {
+  Hand,
+  HandResult,
+  RoundRecord,
+  RoundSummary,
+  TableState,
+} from "./state.ts";
+import { insuranceStakeCents } from "./stats.ts";
 import type { StoredTable } from "./storedTable.ts";
 
 /**
@@ -187,18 +195,86 @@ export function walletChange(
   }
 }
 
-/** The round an event ended, with what each seat's hands and insurance came to. */
-export function roundResult(event: TableEvent): RoundResult<SeatNumber> | null {
+/** The dealer's hand in a word: `blackjack`, `bust` or its total. */
+function dealerOutcome(dealer: Hand): string {
+  if (isTwoCardTwentyOne(dealer)) {
+    return "blackjack";
+  }
+  const { total } = handValue(dealer);
+  return total > BLACKJACK_TOTAL ? "bust" : String(total);
+}
+
+/** What `save_round` in `db/schema.sql` reads of a hand. */
+type HandRow = {
+  readonly seat: SeatNumber;
+  readonly hand: number;
+  readonly betCents: number;
+  readonly netCents: number;
+  readonly result: HandResult;
+  readonly isDoubled: boolean;
+  readonly isNatural: boolean;
+  /** A letter for each decision, and basic strategy's pick for each. */
+  readonly moves: string;
+  readonly bestMoves: string;
+};
+
+function handRows(
+  { hands }: RoundSummary,
+  { decisions }: RoundRecord,
+): ReadonlyArray<HandRow> {
+  return hands.map(
+    ({ seat, hand, betCents, netCents, result, doubled, natural }) => {
+      const made = decisions.filter((decision) => decision.hand === hand);
+      return {
+        seat,
+        hand,
+        betCents,
+        netCents,
+        result,
+        isDoubled: doubled,
+        isNatural: natural,
+        moves: made.map(({ move }) => move).join(""),
+        bestMoves: made.map(({ best }) => best).join(""),
+      };
+    },
+  );
+}
+
+/** The round an event ended, with what each seat bet on hands and insurance and what that came to. */
+export function roundResult(
+  event: TableEvent,
+): RoundResult<SeatNumber, HandRow> | null {
   if (event.type !== "roundEnded") {
     return null;
   }
-  const { summary } = event;
-  const nets = new Map<SeatNumber, number>();
-  for (const { seat, netCents } of [...summary.hands, ...summary.insurance]) {
-    nets.set(seat, (nets.get(seat) ?? 0) + netCents);
+  const { summary, record } = event;
+  const bets = [
+    ...summary.hands,
+    ...summary.insurance.map(({ seat, netCents }) => ({
+      seat,
+      betCents: insuranceStakeCents(netCents),
+      netCents,
+    })),
+  ];
+  const totals = new Map<
+    SeatNumber,
+    { readonly wageredCents: number; readonly netCents: number }
+  >();
+  for (const { seat, betCents, netCents } of bets) {
+    const total = totals.get(seat);
+    totals.set(seat, {
+      wageredCents: (total?.wageredCents ?? 0) + betCents,
+      netCents: (total?.netCents ?? 0) + netCents,
+    });
   }
   return {
     summary,
-    seats: Array.from(nets, ([seat, netCents]) => ({ seat, netCents })),
+    outcome: dealerOutcome(summary.dealer),
+    seats: Array.from(totals, ([seat, total]) => ({ seat, ...total })),
+    hands: record === null ? [] : handRows(summary, record),
+    shoe: record && {
+      cardsLeft: record.cardsLeft,
+      hiLoCount: record.hiLoCount,
+    },
   };
 }

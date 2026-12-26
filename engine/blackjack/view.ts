@@ -89,7 +89,8 @@ export type TableView = {
 };
 
 type ClientEventBody =
-  | Exclude<TableEventBody, { type: "cardDealt" }>
+  | Exclude<TableEventBody, { type: "cardDealt" | "roundEnded" }>
+  | { type: "roundEnded"; summary: RoundSummary }
   | {
       type: "cardDealt";
       to: CardTarget;
@@ -177,8 +178,11 @@ export function viewFor(state: TableState, viewer: Viewer): TableView {
   };
 }
 
-/** Hides a face-down card. Every other event is public as it is. */
+/** Hides a face-down card and leaves out a round's record. Every other event is public as it is. */
 export function redactEvent(event: TableEvent): ClientEvent {
+  if (event.type === "roundEnded") {
+    return { type: event.type, seq: event.seq, summary: event.summary };
+  }
   return event.type === "cardDealt" && event.faceDown
     ? { ...event, card: HIDDEN_CARD }
     : event;

@@ -1,10 +1,24 @@
 import { describe, expect, it } from "vitest";
 
-import { cardValue, handValue, isTwoCardTwentyOne } from "./hand.ts";
+import { cardValue, handValue, hiLoCount, isTwoCardTwentyOne } from "./hand.ts";
 
 describe("cardValue", () => {
   it.each(["HT", "SJ", "CQ", "DK"] as const)("counts %s as 10", (card) => {
     expect(cardValue(card)).toBe(10);
+  });
+});
+
+describe("hiLoCount", () => {
+  it("adds one for each of 2 to 6", () => {
+    expect(hiLoCount(["H2", "S3", "C4", "D5", "H6"])).toBe(5);
+  });
+
+  it("counts nothing for 7 to 9", () => {
+    expect(hiLoCount(["H7", "S8", "C9"])).toBe(0);
+  });
+
+  it("takes one off for each ten-value card and ace", () => {
+    expect(hiLoCount(["HT", "SJ", "CQ", "DK", "HA"])).toBe(-5);
   });
 });
 

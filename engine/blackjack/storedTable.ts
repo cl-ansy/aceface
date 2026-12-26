@@ -72,6 +72,21 @@ type StoredInsuranceOffer =
       readonly answer: StoredInsuranceAnswer;
     };
 
+type StoredMoveLetter = "H" | "S" | "D" | "P" | "R" | "I" | "E" | "N";
+
+type StoredRoundRecord = {
+  readonly cardsLeft: number;
+  readonly hiLoCount: number;
+  readonly decisions: ReadonlyArray<{
+    readonly hand: number;
+    readonly move: StoredMoveLetter;
+    readonly best: StoredMoveLetter;
+  }>;
+  readonly departedBalances: Readonly<
+    Partial<Record<StoredSeatNumber, number>>
+  >;
+};
+
 type StoredRound = {
   readonly dealer: StoredCards;
   readonly holeCardRevealed: boolean;
@@ -80,6 +95,7 @@ type StoredRound = {
   readonly departedSeats: ReadonlyArray<StoredSeatNumber>;
   readonly clearedCards: number;
   readonly opensAt: number | null;
+  readonly record?: StoredRoundRecord;
 };
 
 type StoredRoundSummary = {

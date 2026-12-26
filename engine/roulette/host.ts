@@ -4,7 +4,7 @@ import type { RoundResult, WalletChange } from "../tableGame.ts";
 import type { TableEvent } from "./events.ts";
 import type { PlayerAction } from "./intents.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
-import { hasBets } from "./state.ts";
+import { hasBets, stakeCents } from "./state.ts";
 import type { TableState } from "./state.ts";
 import type { StoredTable } from "./storedTable.ts";
 
@@ -102,7 +102,7 @@ export function walletChange(
   }
 }
 
-/** The round an event ended, with what each seat's bets came to. */
+/** The round an event ended, with what each seat bet and what that came to. */
 export function roundResult(event: TableEvent): RoundResult<SeatNumber> | null {
   if (event.type !== "roundEnded") {
     return null;
@@ -110,6 +110,13 @@ export function roundResult(event: TableEvent): RoundResult<SeatNumber> | null {
   const { summary } = event;
   return {
     summary,
-    seats: summary.seats.map(({ seat, netCents }) => ({ seat, netCents })),
+    outcome: summary.pocket,
+    seats: summary.seats.map(({ seat, bets, netCents }) => ({
+      seat,
+      wageredCents: stakeCents(bets),
+      netCents,
+    })),
+    hands: [],
+    shoe: null,
   };
 }

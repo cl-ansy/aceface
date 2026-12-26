@@ -1,3 +1,4 @@
+import { recordAnswer } from "./decisions.ts";
 import { peek } from "./peek.ts";
 import { emit } from "./draft.ts";
 import type { Context, DraftRound } from "./draft.ts";
@@ -125,6 +126,7 @@ export function applyInsurance(
   if (offer.kind !== "insurance" || !seatState) {
     throw new Error(`Seat ${seat} has no insurance offer`);
   }
+  recordAnswer(context.state, offer, take);
   offer.answer = take ? "taken" : "declined";
   if (take) {
     seatState.balanceCents -= offer.amountCents;
@@ -138,6 +140,7 @@ export function applyEvenMoney(
   take: boolean,
 ): void {
   const offer = pendingOffer(context, seat);
+  recordAnswer(context.state, offer, take);
   offer.answer = take ? "taken" : "declined";
   const { round } = context.state;
   const hand = round?.hands.find((candidate) => candidate.seat === seat);
@@ -152,6 +155,7 @@ export function applyEvenMoney(
 export function declineUnanswered(context: Context): void {
   for (const offer of context.state.round?.insurance ?? []) {
     if (offer.answer === "pending") {
+      recordAnswer(context.state, offer, false);
       offer.answer = "declined";
     }
   }
@@ -161,6 +165,7 @@ export function declineUnanswered(context: Context): void {
 export function declineOnLeave(context: Context, seat: SeatNumber): void {
   for (const offer of context.state.round?.insurance ?? []) {
     if (offer.seat === seat && offer.answer === "pending") {
+      recordAnswer(context.state, offer, false);
       offer.answer = "declined";
     }
   }

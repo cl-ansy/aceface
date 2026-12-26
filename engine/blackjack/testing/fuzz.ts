@@ -3,15 +3,17 @@ import type { CardName } from "../../cards.ts";
 import { MARKER_CENTS } from "../../markers.ts";
 import { shuffleCards } from "../../shoe.ts";
 import type { TableEvent, TableEventType } from "../events.ts";
-import type { SeatedAction, TableIntent } from "../intents.ts";
-import { isLate } from "../host.ts";
+import { BLACKJACK_TOTAL, handValue, isAce } from "../hand.ts";
+import type { PlayerAction, SeatedAction, TableIntent } from "../intents.ts";
+import { isLate, roundResult } from "../host.ts";
 import { legalActions, reduce } from "../reducer.ts";
 import type { LegalAction } from "../reducer.ts";
 import { canTakeMarker } from "../markers.ts";
 import { CENTS_PER_CREDIT, createTableRules, SEAT_NUMBERS } from "../rules.ts";
 import type { SeatNumber, TableRules } from "../rules.ts";
 import { createTable, HOLE_CARD_INDEX } from "../state.ts";
-import type { TableState } from "../state.ts";
+import type { RoundSummary, TableState } from "../state.ts";
+import { bestAction } from "../strategy.ts";
 import { applyClientEvent, publicView } from "../project.ts";
 import type { PublicView } from "../project.ts";
 import { HIDDEN_CARD, redactEvent, viewFor } from "../view.ts";
@@ -30,6 +32,7 @@ export const INVARIANTS = [
   "holeCardInEvent",
   "projection",
   "late",
+  "roundResult",
 ] as const;
 
 type Invariant = (typeof INVARIANTS)[number];
@@ -416,6 +419,251 @@ function lateViolations(
   );
 }
 
+type ShoeCount = { cardsLeft: number; hiLoCount: number };
+
+const HI_LO_COUNTS: Readonly<Record<string, number>> = {
+  "2": 1,
+  "3": 1,
+  "4": 1,
+  "5": 1,
+  "6": 1,
+  "7": 0,
+  "8": 0,
+  "9": 0,
+  T: -1,
+  J: -1,
+  Q: -1,
+  K: -1,
+  A: -1,
+};
+
+function hiLo(card: CardName): number {
+  const count = HI_LO_COUNTS[card.slice(1)];
+  if (count === undefined) {
+    throw new Error(`Not a card: ${card}`);
+  }
+  return count;
+}
+
+/** Counts what a player at the table sees, so the hole card counts once it's turned over. */
+function countCards(shoe: ShoeCount, event: TableEvent): void {
+  switch (event.type) {
+    case "shoeShuffled":
+      shoe.cardsLeft = event.cardCount;
+      shoe.hiLoCount = 0;
+      return;
+    case "cardDealt":
+      shoe.cardsLeft -= 1;
+      shoe.hiLoCount += event.faceDown ? 0 : hiLo(event.card);
+      return;
+    case "holeCardRevealed":
+      shoe.hiLoCount += hiLo(event.card);
+      return;
+    default:
+  }
+}
+
+type ExpectedMove = {
+  readonly hand: number;
+  readonly move: string;
+  readonly best: string;
+};
+
+/** What a round's rows should say, worked out from the intents and events alone. */
+type ExpectedRound = {
+  readonly moves: Array<ExpectedMove>;
+  /** What each hand's player left with, by seat. */
+  readonly departed: Map<SeatNumber, number>;
+};
+
+/** A best move the fuzzer can't work out without the engine's own code for it. */
+const ANY_BEST = "?";
+
+function letterOf(action: PlayerAction): string {
+  switch (action.type) {
+    case "hit":
+      return "H";
+    case "stand":
+      return "S";
+    case "double":
+      return "D";
+    case "split":
+      return "P";
+    case "surrender":
+      return "R";
+    case "insurance":
+      return action.take ? "I" : "N";
+    case "evenMoney":
+      return action.take ? "E" : "N";
+    default:
+      throw new Error(`${action.type} has no letter`);
+  }
+}
+
+function turnMove(before: TableState, move: string): ExpectedMove {
+  const hand = before.round?.hands.find(({ status }) => status === "acting");
+  const best =
+    hand && bestAction(before, hand.seat, legalActions(before, hand.seat));
+  if (!hand || !best) {
+    throw new Error("A move was applied with nothing to decide");
+  }
+  return { hand: hand.id, move, best: letterOf(best) };
+}
+
+function answers(
+  { round }: TableState,
+  move: string,
+  seat?: SeatNumber,
+): Array<ExpectedMove> {
+  return (round?.insurance ?? [])
+    .filter(
+      (offer) =>
+        offer.answer === "pending" &&
+        (seat === undefined || offer.seat === seat),
+    )
+    .flatMap((offer) =>
+      (round?.hands ?? [])
+        .filter((hand) => hand.seat === offer.seat)
+        .map(({ id }) => ({ hand: id, move, best: "N" })),
+    );
+}
+
+/** The decisions an applied intent makes, from the table it was sent to. */
+function movesFrom(
+  before: TableState,
+  intent: TableIntent,
+): Array<ExpectedMove> {
+  switch (intent.type) {
+    case "hit":
+    case "stand":
+    case "double":
+    case "split":
+    case "surrender":
+      return [turnMove(before, letterOf(intent))];
+    case "insurance":
+    case "evenMoney":
+      return answers(before, letterOf(intent), intent.seat);
+    case "timerExpired":
+      if (before.nextDeadline?.id !== intent.deadlineId) {
+        return [];
+      }
+      if (before.nextDeadline.timer === "turn") {
+        return [turnMove(before, "S")];
+      }
+      return before.nextDeadline.timer === "insurance"
+        ? answers(before, "N")
+        : [];
+    case "leave": {
+      const isTheirTurn =
+        before.nextDeadline?.timer === "turn" &&
+        legalActions(before, intent.seat).includes("stand");
+      return isTheirTurn
+        ? [turnMove(before, "S")]
+        : answers(before, "N", intent.seat);
+    }
+    default:
+      return [];
+  }
+}
+
+/** Whether a hand that stood after its player left had left them anything to decide. */
+function hadDecision(
+  {
+    cards,
+    betCents,
+    doubled,
+  }: Pick<RoundSummary["hands"][number], "cards" | "betCents" | "doubled">,
+  seatHands: number,
+  leftWithCents: number,
+  rules: TableRules,
+): boolean {
+  if (doubled || handValue(cards).total === BLACKJACK_TOTAL) {
+    return false;
+  }
+  const [first, second] = cards;
+  const isSplitAce = seatHands > 1 && first !== undefined && isAce(first);
+  const canResplit =
+    rules.resplitAces &&
+    cards.length === 2 &&
+    second !== undefined &&
+    isAce(second) &&
+    seatHands < rules.maxSplitHands &&
+    leftWithCents >= betCents;
+  return !isSplitAce || rules.hitSplitAces || canResplit;
+}
+
+/** A stood hand never changes again, so the table after the step has it as it stood. */
+function departedStand(
+  expected: ExpectedRound,
+  event: Extract<TableEvent, { type: "handStood" }>,
+  state: TableState,
+): Array<ExpectedMove> {
+  const leftWithCents = expected.departed.get(event.seat);
+  if (leftWithCents === undefined) {
+    return [];
+  }
+  const hands = (
+    state.round?.hands.map((hand) => ({ ...hand, hand: hand.id })) ??
+    state.lastRound?.hands ??
+    []
+  ).filter(({ seat }) => seat === event.seat);
+  const stood = hands.find(({ hand }) => hand === event.hand);
+  if (!stood) {
+    throw new Error(`Hand ${event.hand} stood and isn't at the table`);
+  }
+  return hadDecision(stood, hands.length, leftWithCents, state.rules)
+    ? [{ hand: event.hand, move: "S", best: ANY_BEST }]
+    : [];
+}
+
+// What db/schema.sql takes.
+const MOVES = /^[IEN]?[HSDPR]*$/;
+const BEST_MOVES = /^N?[HSDPR]*$/;
+
+function matchesBest(actual: string, expected: string): boolean {
+  return (
+    actual.length === expected.length &&
+    Array.from(expected).every(
+      (letter, index) => letter === ANY_BEST || letter === actual[index],
+    )
+  );
+}
+
+function roundResultViolations(
+  event: TableEvent,
+  locked: ShoeCount,
+  expected: ExpectedRound,
+): Array<string> {
+  const result = roundResult(event);
+  if (result === null) {
+    return [];
+  }
+  const { hands, seats, shoe } = result;
+  const shoeDifference = firstDifference(shoe, locked, "shoe");
+  return [
+    ...(shoeDifference === null ? [] : [shoeDifference]),
+    ...(hands.length === 0 ? ["no hands"] : []),
+    ...hands.flatMap(({ hand, moves, bestMoves }) => {
+      const made = expected.moves.filter((each) => each.hand === hand);
+      const expectedMoves = made.map(({ move }) => move).join("");
+      const expectedBest = made.map(({ best }) => best).join("");
+      return moves === expectedMoves &&
+        matchesBest(bestMoves, expectedBest) &&
+        MOVES.test(moves) &&
+        BEST_MOVES.test(bestMoves)
+        ? []
+        : [
+            `hand ${hand} has moves "${moves}" and best moves "${bestMoves}", expected "${expectedMoves}" and "${expectedBest}"`,
+          ];
+    }),
+    ...seats.flatMap(({ seat, wageredCents, netCents }) =>
+      wageredCents > 0 && netCents >= -wageredCents
+        ? []
+        : [`seat ${seat} bet ${wageredCents} and came to ${netCents}`],
+    ),
+  ];
+}
+
 type TableRun = {
   readonly violations: Record<Invariant, Array<string>>;
   readonly eventTypes: Set<TableEventType>;
@@ -466,6 +714,9 @@ function playTable(
   let now = 0;
   let extraDecks = 0;
   let dealerCards = 0;
+  const shoe: ShoeCount = { cardsLeft: 0, hiLoCount: 0 };
+  let lockedShoe: ShoeCount = { ...shoe };
+  let expected: ExpectedRound = { moves: [], departed: new Map() };
   const ledger: Ledger = {
     depositedCents: 0,
     departedCents: 0,
@@ -507,14 +758,37 @@ function playTable(
       run.idleReleases += 1;
     }
 
+    const stepMoves = movesFrom(before, intent);
+    expected.moves.push(...stepMoves);
+
     for (const event of result.events) {
       run.eventTypes.add(event.type);
       record(ledger, event);
+      countCards(shoe, event);
+      if (
+        event.type === "seatLeft" &&
+        before.round?.hands.some(({ seat }) => seat === event.seat) &&
+        !expected.departed.has(event.seat)
+      ) {
+        expected.departed.set(event.seat, event.balanceCents);
+      }
+      // A player who left on their turn already has this stand from the intent.
+      if (
+        event.type === "handStood" &&
+        !stepMoves.some(({ hand, move }) => hand === event.hand && move === "S")
+      ) {
+        expected.moves.push(...departedStand(expected, event, state));
+      }
+      for (const detail of roundResultViolations(event, lockedShoe, expected)) {
+        flag("roundResult", step, detail);
+      }
       if (event.type === "roundEnded") {
         run.rounds += 1;
       }
       if (event.type === "betsLocked") {
         dealerCards = 0;
+        lockedShoe = { ...shoe };
+        expected = { moves: [], departed: new Map() };
       }
       if (
         event.type === "betPlaced" &&
@@ -585,6 +859,7 @@ export function fuzzTables({ seed, tables, steps }: FuzzOptions): FuzzReport {
     holeCardInEvent: [],
     projection: [],
     late: [],
+    roundResult: [],
   };
   const run: TableRun = {
     violations,

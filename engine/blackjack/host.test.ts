@@ -408,19 +408,125 @@ describe("roundResult", () => {
     departedSeats: [],
   };
 
-  it("adds up each seat's hands and insurance", () => {
-    const result = roundResult({ type: "roundEnded", seq: 1, summary });
+  function resultOf(changes: Partial<RoundSummary>) {
+    return roundResult({
+      type: "roundEnded",
+      seq: 1,
+      summary: { ...summary, ...changes },
+      record: null,
+    });
+  }
 
-    expect(result?.seats).toEqual([
-      { seat: 3, netCents: -1000 },
-      { seat: 5, netCents: -1000 },
+  it("adds up each seat's hands and insurance", () => {
+    expect(resultOf({})?.seats).toEqual([
+      { seat: 3, wageredCents: 2500, netCents: -1000 },
+      { seat: 5, wageredCents: 1000, netCents: -1000 },
     ]);
   });
 
-  it("gives the round's summary", () => {
-    const result = roundResult({ type: "roundEnded", seq: 1, summary });
+  it("counts an insurance bet that lost", () => {
+    const result = resultOf({ insurance: [{ seat: 5, netCents: -500 }] });
 
-    expect(result?.summary).toEqual(summary);
+    expect(result?.seats[1]).toEqual({
+      seat: 5,
+      wageredCents: 1500,
+      netCents: -1500,
+    });
+  });
+
+  it("counts a doubled hand's whole bet", () => {
+    const result = resultOf({
+      hands: [
+        {
+          ...hand,
+          seat: 3,
+          betCents: 2 * BET_CENTS,
+          doubled: true,
+          result: "win",
+          netCents: 2 * BET_CENTS,
+        },
+      ],
+      insurance: [],
+    });
+
+    expect(result?.seats).toEqual([
+      { seat: 3, wageredCents: 2000, netCents: 2000 },
+    ]);
+  });
+
+  it.each<{ name: string; dealer: Hand; outcome: string }>([
+    { name: "a blackjack", dealer: ["SA", "HK"], outcome: "blackjack" },
+    { name: "a bust", dealer: ["ST", "H6", "D9"], outcome: "bust" },
+    { name: "a drawn 21", dealer: ["S7", "H7", "D7"], outcome: "21" },
+    { name: "a soft 17", dealer: ["SA", "H6"], outcome: "17" },
+    {
+      name: "a total nobody was left to beat",
+      dealer: ["ST", "H3"],
+      outcome: "13",
+    },
+  ])("calls $name $outcome", ({ dealer, outcome }) => {
+    expect(resultOf({ dealer })?.outcome).toBe(outcome);
+  });
+
+  it("gives the round's summary", () => {
+    expect(resultOf({})?.summary).toEqual(summary);
+  });
+
+  it("gives a row for each hand", () => {
+    const natural = { ...hand, seat: 3, natural: true } as const;
+    const doubled = { ...hand, seat: 5, hand: 1, doubled: true } as const;
+
+    const result = roundResult({
+      type: "roundEnded",
+      seq: 1,
+      summary: {
+        ...summary,
+        hands: [
+          { ...natural, result: "blackjack", netCents: 1500 },
+          { ...doubled, result: "win", netCents: BET_CENTS },
+        ],
+        insurance: [],
+      },
+      record: {
+        cardsLeft: 200,
+        hiLoCount: -3,
+        decisions: [
+          { hand: 0, move: "N", best: "N" },
+          { hand: 1, move: "H", best: "S" },
+          { hand: 1, move: "D", best: "H" },
+        ],
+        departedBalances: {},
+      },
+    });
+
+    expect(result?.hands).toStrictEqual([
+      {
+        seat: 3,
+        hand: 0,
+        betCents: BET_CENTS,
+        netCents: 1500,
+        result: "blackjack",
+        isDoubled: false,
+        isNatural: true,
+        moves: "N",
+        bestMoves: "N",
+      },
+      {
+        seat: 5,
+        hand: 1,
+        betCents: BET_CENTS,
+        netCents: BET_CENTS,
+        result: "win",
+        isDoubled: true,
+        isNatural: false,
+        moves: "HD",
+        bestMoves: "SH",
+      },
+    ]);
+  });
+
+  it("has no hands or shoe for a round with no record", () => {
+    expect(resultOf({})).toMatchObject({ hands: [], shoe: null });
   });
 
   it("gives nothing for an event that doesn't end a round", () => {
