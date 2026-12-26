@@ -29,7 +29,7 @@ export type OutboxItem = {
 
 export const RETRY_MS = 5000;
 export const MAX_RETRY_MS = 300_000;
-/** A round takes about 2 kB, and under 6 kB at its largest, in a row SQLite caps at 8 MB. */
+/** The table's row is capped at 8 MB. A blackjack round is under 6 kB. A roulette one with a bet on every spot at every seat is about 22 kB, and 33 kB with the longest amounts a message has room for. */
 export const MAX_UNSENT_ROUNDS = 200;
 
 export function newItem(entry: OutboxEntry, now: number): OutboxItem {
