@@ -7,6 +7,8 @@ import { recentPocketsAtom } from "@/state/rouletteAtoms";
 
 /** What fits across the narrowest phone. The rest show from `bar`. */
 const PHONE_COUNT = 8;
+/** What stops short of the printed racetrack on a phone on its side. */
+const SIDEWAYS_PHONE_COUNT = 7;
 
 const CELL_COLORS: Readonly<Record<PocketColor, string>> = {
   red: "bg-chip-5",
@@ -36,6 +38,7 @@ export function RecentNumbers() {
               "text-text flex h-9 min-w-9 items-center justify-center",
               CELL_COLORS[color],
               index >= PHONE_COUNT && "max-bar:hidden",
+              index >= SIDEWAYS_PHONE_COUNT && "max-bar:landscape:hidden",
             )}
           >
             {pocket}
