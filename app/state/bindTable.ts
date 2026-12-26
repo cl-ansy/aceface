@@ -1,5 +1,7 @@
 import type { Store } from "jotai";
 
+import type { HostRefusal } from "@aceface/engine";
+
 import { isStopped } from "@/connection/TableConnection";
 import type {
   GameTypes,
@@ -81,6 +83,11 @@ export type GameSession<Game extends GameTypes> = {
       LandedEvent<PublicViewOf<Game["view"]>, Game["event"]>
     >,
   ): void;
+  /** Takes a refusal once it has settled what you sent, and says whether the game has dealt with it, so the screen says nothing. */
+  refused?(
+    reason: Game["reason"] | HostRefusal,
+    sent: SentMessage<Game> | null,
+  ): boolean;
   /** What you sent has had no answer in time. */
   gaveUp(): void;
   stop(): void;
@@ -323,7 +330,9 @@ export function bindTable(
         mayHaveLeft = false;
         failSwitch();
       }
-      showRejection(message.reason, sent);
+      if (session.refused?.(message.reason, sent) !== true) {
+        showRejection(message.reason, sent);
+      }
       return;
     }
     opening.follow(game.opensAt(message.view) ?? 0);
