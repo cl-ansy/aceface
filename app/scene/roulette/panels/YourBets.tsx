@@ -46,7 +46,14 @@ function Bet({ name, payout, cents, netCents }: BetRow) {
 }
 
 /** The part that scrolls. It's a Tab stop, so the arrows can scroll it. */
-function BetRows({ className }: { className?: string }) {
+function BetRows({
+  className,
+  listClassName,
+}: {
+  className?: string;
+  /** Its foot, which scrolls with the rows. */
+  listClassName: string;
+}) {
   const { rows } = useAtomValue(betListAtom);
   const hasLanded = rows.some(({ netCents }) => netCents !== null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -63,8 +70,11 @@ function BetRows({ className }: { className?: string }) {
         aria-label={YOUR_BETS}
         tabIndex={0}
         // Thin, so the scroll bar fits in the margin right of the amounts.
-        className="focus-visible:focus-ring min-h-0 [scrollbar-width:thin]
-          overflow-y-auto pb-1 pl-4 -outline-offset-3! outline-none"
+        className={cn(
+          `focus-visible:focus-ring min-h-0 [scrollbar-width:thin]
+          overflow-y-auto pl-4 -outline-offset-3! outline-none`,
+          listClassName,
+        )}
       >
         {rows.map((row) => (
           <Bet key={row.spotId} {...row} />
@@ -87,10 +97,10 @@ export function YourBetsPanel() {
         className="caps text-side-phone border-line flex shrink-0
           justify-between gap-3 border-b-2 px-4 py-2"
       >
-        <h2>{YOUR_BETS}</h2>
+        <h2 className="text-text-muted">{YOUR_BETS}</h2>
         <span>{formatAmount(totalCents)}</span>
       </div>
-      <BetRows />
+      <BetRows listClassName="pb-1" />
     </div>
   );
 }
@@ -118,7 +128,12 @@ export function YourBetsDialog() {
   const isEmpty = rows.length === 0;
   return (
     <Dialog open={isOpen} onOpenChange={setOpen}>
-      <DialogContent aria-describedby={undefined} {...openerFocus}>
+      <DialogContent
+        aria-describedby={undefined}
+        // The rows scroll down to the screen's edge, and have the sheet's foot after the last one.
+        className={cn(!isEmpty && "bar:pb-0 pb-0")}
+        {...openerFocus}
+      >
         <div className="flex shrink-0 items-center gap-3 pr-12">
           <DialogTitle className="pr-0">{YOUR_BETS}</DialogTitle>
           {!isEmpty && (
@@ -131,7 +146,10 @@ export function YourBetsDialog() {
           <p>You have no bets down.</p>
         ) : (
           // Into the sheet's margins, so neither the scroll bar nor the focus ring is drawn over a bet.
-          <BetRows className="-mx-4" />
+          <BetRows
+            className="-mx-4"
+            listClassName="bar:pb-[max(1.5rem,env(safe-area-inset-bottom))] pb-[max(1rem,env(safe-area-inset-bottom))]"
+          />
         )}
       </DialogContent>
     </Dialog>
