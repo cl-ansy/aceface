@@ -11,17 +11,17 @@ import {
   JITTER_OFFSET,
   JITTER_YAW,
   NO_JITTER,
-} from "@/scene/blackjack/pieces/pose";
-import type { Jitter, Pose } from "@/scene/blackjack/pieces/pose";
+} from "@/scene/common/meshes/pose";
+import type { Jitter, Pose } from "@/scene/common/meshes/pose";
 import type { Move } from "@/scene/blackjack/timeline/moves";
-import { hashSeed, seededRandom } from "@/scene/blackjack/timeline/random";
-import type { Easing, Track } from "@/scene/blackjack/timeline/tracks";
+import { hashSeed, seededRandom } from "@/scene/common/timeline/random";
+import type { Easing, Track } from "@/scene/common/timeline/tracks";
 import {
   finalPose,
   sampleJitterShare,
   samplePose,
   trackEnd,
-} from "@/scene/blackjack/timeline/tracks";
+} from "@/scene/common/timeline/tracks";
 import { BACK_LAYER, CARD_CAPACITY } from "@/scene/common/meshes/cards";
 
 /** The most of each piece the meshes can draw at once. */

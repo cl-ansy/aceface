@@ -16,7 +16,7 @@ import {
   createChipInstances,
   createChipMaterial,
   patchChipShader,
-} from "@/scene/blackjack/pieces/chipInstances";
+} from "@/scene/common/meshes/chipInstances";
 
 const CAPACITY = 12;
 

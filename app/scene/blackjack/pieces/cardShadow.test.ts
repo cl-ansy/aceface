@@ -13,8 +13,8 @@ import {
   FACE_UP_ROLL,
   LEVEL_PITCH,
   NO_JITTER,
-} from "@/scene/blackjack/pieces/pose";
-import type { Pose } from "@/scene/blackjack/pieces/pose";
+} from "@/scene/common/meshes/pose";
+import type { Pose } from "@/scene/common/meshes/pose";
 import { FELT_SHADOW_LIFT } from "@/scene/common/meshes/feltShadow";
 
 const RESTING: Pose = {

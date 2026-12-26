@@ -14,7 +14,7 @@ import type {
   PieceKey,
   PieceTarget,
 } from "@/scene/blackjack/pieces/layout";
-import type { Pose } from "@/scene/blackjack/pieces/pose";
+import type { Pose } from "@/scene/common/meshes/pose";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
 import type { InstanceFrame } from "@/scene/blackjack/timeline/instancePool";
 import type { Move } from "@/scene/blackjack/timeline/moves";

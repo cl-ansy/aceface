@@ -24,9 +24,9 @@ import {
   SHOE_POSE,
 } from "@/scene/blackjack/pieces/layout";
 import type { CardKey } from "@/scene/blackjack/pieces/layout";
-import { FACE_DOWN_ROLL, NO_JITTER } from "@/scene/blackjack/pieces/pose";
-import type { Jitter, Pose } from "@/scene/blackjack/pieces/pose";
-import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
+import { FACE_DOWN_ROLL, NO_JITTER } from "@/scene/common/meshes/pose";
+import type { Jitter, Pose } from "@/scene/common/meshes/pose";
+import { poseMatrix } from "@/scene/common/meshes/poseMatrix";
 import { blockMatrix, shoeBlock } from "@/scene/blackjack/pieces/shoeStackBody";
 import { PULLED_POSE } from "@/scene/blackjack/timeline/paths";
 import {

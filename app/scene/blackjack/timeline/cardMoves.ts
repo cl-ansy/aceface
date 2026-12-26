@@ -27,7 +27,7 @@ import {
   REVEAL_PULL_MS,
   SLIDE_MS,
 } from "@/scene/blackjack/timeline/timing";
-import { easeOutCubic, trackDuration } from "@/scene/blackjack/timeline/tracks";
+import { easeOutCubic, trackDuration } from "@/scene/common/timeline/tracks";
 
 export const HOLE_CARD = dealerCardKey(HOLE_CARD_INDEX);
 export const UPCARD = dealerCardKey(0);

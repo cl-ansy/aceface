@@ -34,7 +34,7 @@ import {
 } from "@/scene/blackjack/pieces/layout";
 import type { PieceKey, PieceTarget } from "@/scene/blackjack/pieces/layout";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
-import { seededRandom } from "@/scene/blackjack/timeline/random";
+import { seededRandom } from "@/scene/common/timeline/random";
 import {
   chipsIntoTheRack,
   crowdedAppearances,

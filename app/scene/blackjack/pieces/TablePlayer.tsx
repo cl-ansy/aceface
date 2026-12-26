@@ -3,6 +3,7 @@ import { Matrix4 } from "three";
 import { useFrame } from "@react-three/fiber";
 import { useAtomValue } from "jotai";
 
+import { TABLE } from "@/lib/table";
 import { cardBow } from "@/scene/blackjack/pieces/cardBow";
 import CardLayer from "@/scene/blackjack/pieces/CardLayer";
 import {
@@ -10,12 +11,12 @@ import {
   cardShadowStrength,
 } from "@/scene/blackjack/pieces/cardShadow";
 import ChipLayer from "@/scene/blackjack/pieces/ChipLayer";
-import type { ChipLayerInstances } from "@/scene/blackjack/pieces/ChipLayer";
 import {
   chipShadowMatrix,
   chipShadowStrength,
-} from "@/scene/blackjack/pieces/chipShadow";
-import { HIDDEN_MATRIX, poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
+} from "@/scene/common/meshes/chipShadow";
+import { HIDDEN_MATRIX, poseMatrix } from "@/scene/common/meshes/poseMatrix";
+import { CHIP_REST_Y } from "@/scene/blackjack/pieces/layout";
 import ShoeStack from "@/scene/blackjack/pieces/ShoeStack";
 import {
   blockMatrix,
@@ -26,6 +27,7 @@ import type { InstanceFrame } from "@/scene/blackjack/timeline/instancePool";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 import type { CardInstances } from "@/scene/common/meshes/cardLayer";
 import { setCardBow } from "@/scene/common/meshes/cardLayer";
+import type { ChipLayerInstances } from "@/scene/common/meshes/chipLayer";
 import type { FeltShadows } from "@/scene/common/meshes/feltShadow";
 import type { ShoeStackParts } from "@/scene/common/meshes/shoeStack";
 import { timelineAtom } from "@/state/blackjackAtoms";
@@ -35,8 +37,8 @@ const matrix = new Matrix4();
 function drawShadow(
   { mesh, strengths, nodeMatrix }: FeltShadows,
   frame: InstanceFrame,
-  strengthOf: typeof chipShadowStrength,
-  matrixOf: typeof chipShadowMatrix,
+  strengthOf: typeof cardShadowStrength,
+  matrixOf: typeof cardShadowMatrix,
 ) {
   const strength = frame.visible ? strengthOf(frame.pose) : 0;
   mesh.setMatrixAt(
@@ -81,7 +83,13 @@ function drawChip(
   layers.setX(frame.slot, frame.layer);
   mesh.instanceMatrix.needsUpdate = true;
   layers.needsUpdate = true;
-  drawShadow(shadows, frame, chipShadowStrength, chipShadowMatrix);
+  drawShadow(
+    shadows,
+    frame,
+    (pose) => chipShadowStrength(pose, TABLE.feltY, CHIP_REST_Y),
+    (pose, jitter, shadowNode, target) =>
+      chipShadowMatrix(pose, jitter, TABLE.feltY, shadowNode, target),
+  );
 }
 
 /**

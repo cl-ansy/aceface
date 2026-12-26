@@ -6,7 +6,7 @@ import type { Hand, PlayerAction, PublicView } from "@aceface/engine/blackjack";
 import { TABLE } from "@/lib/table";
 import { cardLayout } from "@/scene/blackjack/pieces/layout";
 import { peekerModel } from "@/scene/blackjack/pieces/testing/peekerModel";
-import type { Pose } from "@/scene/blackjack/pieces/pose";
+import type { Pose } from "@/scene/common/meshes/pose";
 import {
   EXTREME_JITTERS,
   messageTable,

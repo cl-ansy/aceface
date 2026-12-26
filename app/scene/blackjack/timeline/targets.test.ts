@@ -5,11 +5,11 @@ import { parseScenario } from "@aceface/engine/blackjack/testing";
 
 import { buildReplay } from "@/dev/replay";
 import type { PieceKey, PieceTarget } from "@/scene/blackjack/pieces/layout";
-import type { Pose } from "@/scene/blackjack/pieces/pose";
+import type { Pose } from "@/scene/common/meshes/pose";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
 import type { Move } from "@/scene/blackjack/timeline/moves";
 import { layoutSteps } from "@/scene/blackjack/timeline/testing";
-import { finalPose } from "@/scene/blackjack/timeline/tracks";
+import { finalPose } from "@/scene/common/timeline/tracks";
 
 const SCENARIO_PATH = /^\/docs\/scenarios\/(.+)\.json$/;
 

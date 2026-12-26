@@ -35,8 +35,8 @@ import {
   FACE_DOWN_ROLL,
   FACE_UP_ROLL,
   LEVEL_PITCH,
-} from "@/scene/blackjack/pieces/pose";
-import type { Pose } from "@/scene/blackjack/pieces/pose";
+} from "@/scene/common/meshes/pose";
+import type { Pose } from "@/scene/common/meshes/pose";
 import {
   BACK_LAYER,
   CARD_LENGTH,

@@ -41,9 +41,9 @@ import {
   JITTER_YAW,
   LEVEL_PITCH,
   NO_JITTER,
-} from "@/scene/blackjack/pieces/pose";
-import type { Jitter, Pose } from "@/scene/blackjack/pieces/pose";
-import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
+} from "@/scene/common/meshes/pose";
+import type { Jitter, Pose } from "@/scene/common/meshes/pose";
+import { poseMatrix } from "@/scene/common/meshes/poseMatrix";
 import {
   MAX_PURSE_COLUMN,
   startingPurses,
@@ -56,8 +56,8 @@ import {
   purseFlows as flowsOf,
 } from "@/scene/blackjack/timeline/purseSteps";
 import { CHIP_MS } from "@/scene/blackjack/timeline/timing";
-import { samplePose, trackEnd } from "@/scene/blackjack/timeline/tracks";
-import type { Track } from "@/scene/blackjack/timeline/tracks";
+import { samplePose, trackEnd } from "@/scene/common/timeline/tracks";
+import type { Track } from "@/scene/common/timeline/tracks";
 import {
   CARD_LENGTH,
   CARD_THICKNESS,

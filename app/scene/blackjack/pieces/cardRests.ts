@@ -2,7 +2,7 @@ import { HIDDEN_CARD } from "@aceface/engine/blackjack";
 import type { ClientCard } from "@aceface/engine/blackjack";
 
 import { TABLE } from "@/lib/table";
-import { JITTER_OFFSET, JITTER_YAW } from "@/scene/blackjack/pieces/pose";
+import { JITTER_OFFSET, JITTER_YAW } from "@/scene/common/meshes/pose";
 import {
   CARD_BOW,
   CARD_LENGTH,

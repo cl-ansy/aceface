@@ -24,8 +24,8 @@ import {
   FACE_UP_ROLL,
   isFaceDown,
   NO_JITTER,
-} from "@/scene/blackjack/pieces/pose";
-import type { Pose } from "@/scene/blackjack/pieces/pose";
+} from "@/scene/common/meshes/pose";
+import type { Pose } from "@/scene/common/meshes/pose";
 import {
   BACK_LAYER,
   CARD_BOW,
@@ -33,7 +33,7 @@ import {
   CARD_THICKNESS,
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
-import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
+import { poseMatrix } from "@/scene/common/meshes/poseMatrix";
 import { CHIP_DIAMETER } from "@/scene/common/meshes/chipModel";
 import {
   axes,

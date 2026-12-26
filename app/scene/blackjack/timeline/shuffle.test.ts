@@ -8,7 +8,7 @@ import type { Hand, SeatNumber } from "@aceface/engine/blackjack";
 import type { TableMessage } from "@/connection/TableConnection";
 import { TABLE } from "@/lib/table";
 import { SHOE_POSE, handCardKey } from "@/scene/blackjack/pieces/layout";
-import { isFaceDown } from "@/scene/blackjack/pieces/pose";
+import { isFaceDown } from "@/scene/common/meshes/pose";
 import {
   blockMatrix,
   cutCardMatrix,

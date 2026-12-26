@@ -18,7 +18,7 @@ import {
   pursePose,
   stackPose,
 } from "@/scene/blackjack/pieces/layout";
-import type { Pose } from "@/scene/blackjack/pieces/pose";
+import type { Pose } from "@/scene/common/meshes/pose";
 import { RACK_PLACES, trayPose } from "@/scene/blackjack/pieces/rack";
 import {
   HOLE_CARD,
@@ -43,10 +43,7 @@ import {
   boxChipChanges,
 } from "@/scene/blackjack/timeline/purseSteps";
 import type { BoxChipChanges } from "@/scene/blackjack/timeline/purseSteps";
-import {
-  easeInOutCubic,
-  trackDuration,
-} from "@/scene/blackjack/timeline/tracks";
+import { easeInOutCubic, trackDuration } from "@/scene/common/timeline/tracks";
 import {
   CHIP_MS,
   DEAL_MS,

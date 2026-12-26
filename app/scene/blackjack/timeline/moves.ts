@@ -3,9 +3,9 @@ import type {
   PieceKey,
   PieceTarget,
 } from "@/scene/blackjack/pieces/layout";
-import type { Pose } from "@/scene/blackjack/pieces/pose";
+import type { Pose } from "@/scene/common/meshes/pose";
 import type { Path } from "@/scene/blackjack/timeline/paths";
-import type { Easing, LayerChange } from "@/scene/blackjack/timeline/tracks";
+import type { Easing, LayerChange } from "@/scene/common/timeline/tracks";
 
 /**
  * The stretch of an entering piece's track over which it takes on its

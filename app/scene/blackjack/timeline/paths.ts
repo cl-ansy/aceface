@@ -13,8 +13,8 @@ import {
   FACE_UP_ROLL,
   isFaceDown,
   LEVEL_PITCH,
-} from "@/scene/blackjack/pieces/pose";
-import type { Pose } from "@/scene/blackjack/pieces/pose";
+} from "@/scene/common/meshes/pose";
+import type { Pose } from "@/scene/common/meshes/pose";
 import {
   CHIP_MS,
   COLLECT_LIFT_MS,
@@ -40,8 +40,8 @@ import {
   lerpPose,
   sampledSegments,
   smoothstep,
-} from "@/scene/blackjack/timeline/tracks";
-import type { Segment } from "@/scene/blackjack/timeline/tracks";
+} from "@/scene/common/timeline/tracks";
+import type { Segment } from "@/scene/common/timeline/tracks";
 import {
   CARD_LENGTH,
   CARD_THICKNESS,

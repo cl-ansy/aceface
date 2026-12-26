@@ -5,10 +5,10 @@ import { TABLE } from "@/lib/table";
 import {
   chipShadowMatrix,
   chipShadowStrength,
-} from "@/scene/blackjack/pieces/chipShadow";
+} from "@/scene/common/meshes/chipShadow";
 import { CHIP_REST_Y, stackPose } from "@/scene/blackjack/pieces/layout";
-import { FACE_UP_ROLL, LEVEL_PITCH } from "@/scene/blackjack/pieces/pose";
-import type { Pose } from "@/scene/blackjack/pieces/pose";
+import { FACE_UP_ROLL, LEVEL_PITCH } from "@/scene/common/meshes/pose";
+import type { Pose } from "@/scene/common/meshes/pose";
 import { rackFloat } from "@/scene/blackjack/pieces/rack";
 import { CHIP_THICKNESS } from "@/scene/common/meshes/chipModel";
 import { FELT_SHADOW_LIFT } from "@/scene/common/meshes/feltShadow";
@@ -29,44 +29,66 @@ const JITTER = { x: 0.01, z: -0.02, yaw: 0.03 };
 
 function shadowCentre(pose: Pose): Vector3 {
   return new Vector3().setFromMatrixPosition(
-    chipShadowMatrix(pose, JITTER, new Matrix4(), new Matrix4()),
+    chipShadowMatrix(pose, JITTER, TABLE.feltY, new Matrix4(), new Matrix4()),
   );
 }
 
 describe("chipShadowStrength", () => {
   it("is full under a chip on the felt", () => {
-    expect(chipShadowStrength(RESTING)).toBe(1);
+    expect(chipShadowStrength(RESTING, TABLE.feltY, CHIP_REST_Y)).toBe(1);
   });
 
   it("fades as the chip lifts", () => {
     expect(
-      chipShadowStrength({ ...RESTING, y: CHIP_REST_Y + CHIP_THICKNESS / 2 }),
+      chipShadowStrength(
+        { ...RESTING, y: CHIP_REST_Y + CHIP_THICKNESS / 2 },
+        TABLE.feltY,
+        CHIP_REST_Y,
+      ),
     ).toBeCloseTo(0.5);
   });
 
   it("is none for the second chip of a stack", () => {
-    expect(chipShadowStrength(stackPose(RESTING, 1))).toBeCloseTo(0);
+    expect(
+      chipShadowStrength(stackPose(RESTING, 1), TABLE.feltY, CHIP_REST_Y),
+    ).toBeCloseTo(0);
   });
 
   it("is none for a chip under the felt", () => {
     expect(
-      chipShadowStrength({ ...RESTING, y: TABLE.feltY - CHIP_THICKNESS }),
+      chipShadowStrength(
+        { ...RESTING, y: TABLE.feltY - CHIP_THICKNESS },
+        TABLE.feltY,
+        CHIP_REST_Y,
+      ),
     ).toBe(0);
   });
 
   it("is partial for a chip tipped a little", () => {
-    const strength = chipShadowStrength({ ...RESTING, pitch: SLIGHT_TIP });
+    const strength = chipShadowStrength(
+      { ...RESTING, pitch: SLIGHT_TIP },
+      TABLE.feltY,
+      CHIP_REST_Y,
+    );
 
     expect(strength).toBeGreaterThan(0.5);
     expect(strength).toBeLessThan(1);
   });
 
   it("is none for a chip on edge at the felt's height", () => {
-    expect(chipShadowStrength({ ...RESTING, pitch: ON_EDGE })).toBe(0);
+    expect(
+      chipShadowStrength(
+        { ...RESTING, pitch: ON_EDGE },
+        TABLE.feltY,
+        CHIP_REST_Y,
+      ),
+    ).toBe(0);
   });
 
   it("is none for the rack's chips", () => {
-    const strengths = rackFloat().map(({ pose }) => chipShadowStrength(pose));
+    const strengths = rackFloat().map(({ pose }) =>
+      chipShadowStrength(pose, TABLE.feltY, CHIP_REST_Y),
+    );
 
     expect(new Set(strengths)).toEqual(new Set([0]));
   });
@@ -100,6 +122,7 @@ describe("chipShadowMatrix", () => {
       chipShadowMatrix(
         { ...RESTING, pitch: SLIGHT_TIP },
         JITTER,
+        TABLE.feltY,
         new Matrix4(),
         new Matrix4(),
       ),
