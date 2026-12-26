@@ -1,19 +1,15 @@
 import { atom } from "jotai";
 
 import { tablePath } from "@/connection/tablePath";
-import { legalActionsAtom, sendIntentAtom } from "@/state/play";
+import { caughtUpAtom, gameAtom, heldSeatAtom } from "@/state/game";
 import {
   canSendAtom,
   isAnsweredAtom,
   rejectionAtom,
+  sendActionAtom,
   sentMessageAtom,
 } from "@/state/sending";
-import {
-  hasBetOutAtom,
-  leftSeatAtom,
-  stoppedStatusAtom,
-  youAtom,
-} from "@/state/tableViews";
+import { leftSeatAtom, roundOpenAtom, stoppedStatusAtom } from "@/state/table";
 import { isWalletHeldAtom } from "@/state/wallet";
 
 /** The table you're on your way to while this one gives your money back, or that you couldn't leave for. */
@@ -27,7 +23,7 @@ export const tableSwitchAtom = atom<{
  * play one, and its last view can say it has a bet out for good.
  */
 export const isHandInTheWayAtom = atom(
-  (get) => get(stoppedStatusAtom) === null && get(hasBetOutAtom),
+  (get) => get(stoppedStatusAtom) === null && get(get(gameAtom).hasBetOut),
 );
 
 /**
@@ -45,6 +41,16 @@ export const isAwaitingMoneyAtom = atom(
     get(leftSeatAtom) === null,
 );
 
+/** Whether you can leave your seat now, with no bet out and everything that's happened to you landed. */
+const canLeaveAtom = atom(
+  (get) =>
+    get(heldSeatAtom)?.actions.includes("leave") === true &&
+    get(caughtUpAtom) &&
+    get(roundOpenAtom) &&
+    !get(get(gameAtom).hasBetOut) &&
+    get(canSendAtom),
+);
+
 /** Whether you can go to another table now. */
 export const canSwitchTableAtom = atom((get) => {
   if (get(stoppedStatusAtom) !== null) {
@@ -53,8 +59,8 @@ export const canSwitchTableAtom = atom((get) => {
   if (get(tableSwitchAtom)?.status === "leaving") {
     return false;
   }
-  if (get(youAtom) !== null) {
-    return get(legalActionsAtom)?.includes("leave") === true;
+  if (get(heldSeatAtom) !== null) {
+    return get(canLeaveAtom);
   }
   return get(isWalletHeldAtom) ? get(canSendAtom) : get(isAnsweredAtom);
 });
@@ -70,7 +76,7 @@ export const switchTableAtom = atom(
       return false;
     }
     const isStopped = get(stoppedStatusAtom) !== null;
-    const isSeated = get(youAtom) !== null;
+    const isSeated = get(heldSeatAtom) !== null;
     if (isStopped || (!isSeated && !get(isWalletHeldAtom))) {
       location.assign(tablePath(table));
       return true;
@@ -78,7 +84,7 @@ export const switchTableAtom = atom(
     set(rejectionAtom, null);
     set(tableSwitchAtom, { table, status: "leaving" });
     if (isSeated) {
-      set(sendIntentAtom, { type: "leave" });
+      set(sendActionAtom, { type: "leave" });
     }
     return true;
   },

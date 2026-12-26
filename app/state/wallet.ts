@@ -1,11 +1,8 @@
 import { atom } from "jotai";
 
 import type { Wallet } from "@/connection/TableConnection";
-import {
-  currentTableAtom,
-  displayedViewAtom,
-  youAtom,
-} from "@/state/tableViews";
+import { gameAtom, heldSeatAtom } from "@/state/game";
+import { currentTableAtom } from "@/state/table";
 
 /** Your wallet as the connection last said, null until it first says. */
 export const latestWalletAtom = atom<Wallet | null>(null);
@@ -31,7 +28,7 @@ export const isWalletKnownAtom = atom(
  */
 export const moneyElsewhereAtom = atom((get) => {
   const tableId = get(walletAtom)?.tableId ?? null;
-  return get(youAtom) === null && tableId !== get(currentTableAtom)
+  return get(heldSeatAtom) === null && tableId !== get(currentTableAtom)
     ? tableId
     : null;
 });
@@ -51,8 +48,8 @@ export const debtCentsAtom = atom((get) => get(walletAtom)?.debtCents ?? null);
  * seat's, or your wallet's while the scene doesn't show you seated.
  */
 export const balanceCentsAtom = atom((get) => {
-  const view = get(displayedViewAtom);
-  const you = get(youAtom);
+  const view = get(get(gameAtom).displayedView);
+  const you = get(heldSeatAtom);
   return (
     (you && view?.seats[you.seat]?.balanceCents) ??
     get(walletAtom)?.balanceCents ??

@@ -54,11 +54,8 @@ import {
 import {
   announcementAtom,
   awaitedSeqAtom,
-  caughtUpAtom,
   connectionAtom,
   connectionStatusAtom,
-  displayedViewAtom,
-  lastRoundSeatAtom,
   leftSeatAtom,
   LINK_NOTICE_DELAY_MS,
   linkNoticeAtom,
@@ -66,14 +63,19 @@ import {
   NO_SEAT_NAMES,
   roundOpenAtom,
   seatNamesAtom,
-  seatStatsAtom,
   stoppedStatusAtom,
+} from "@/state/table";
+import {
+  displayedViewAtom,
+  lastRoundSeatAtom,
+  seatStatsAtom,
   strategyStatsAtom,
   tableStatsAtom,
   tableViewAtom,
   timelineAtom,
   youAtom,
 } from "@/state/tableViews";
+import { caughtUpAtom } from "@/state/game";
 import {
   balanceCentsAtom,
   isWalletHeldAtom,

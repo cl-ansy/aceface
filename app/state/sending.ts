@@ -1,9 +1,20 @@
 import { atom } from "jotai";
 
-import type { ServerRejectReason } from "@aceface/engine/blackjack";
+import type { HostRefusal } from "@aceface/engine";
 
-import { connectionStatusAtom } from "@/state/tableViews";
-import type { SentMessage } from "@/state/yourEvents";
+import type { GameTypes } from "@/connection/TableConnection";
+import { heldSeatAtom } from "@/state/game";
+import type { AnyGame } from "@/state/games";
+import { connectionAtom, connectionStatusAtom } from "@/state/table";
+
+/** What you've sent the table and are waiting to hear about. */
+export type SentMessage<Game extends GameTypes = AnyGame> =
+  | { readonly kind: "sit" }
+  | {
+      readonly kind: "act";
+      readonly seat: Game["seat"];
+      readonly action: Game["action"];
+    };
 
 /** What the table hasn't answered yet. */
 export const sentMessageAtom = atom<SentMessage | null>(null);
@@ -72,9 +83,28 @@ export type Rejection = {
   readonly id: number;
   /** `noAnswer` when the table never said, so what you sent may have gone through. `sessionEnded` when the server didn't know who asked for a marker. `switchFailed` when your money didn't come back in time to go to another table. */
   readonly reason:
-    ServerRejectReason | "noAnswer" | "sessionEnded" | "switchFailed";
+    | AnyGame["reason"]
+    | HostRefusal
+    | "noAnswer"
+    | "sessionEnded"
+    | "switchFailed";
   /** What you'd sent, or null when nothing was waiting on an answer. */
   readonly sent: SentMessage | null;
 };
 
 export const rejectionAtom = atom<Rejection | null>(null);
+
+/** Sends an action for your seat, unless the table can't hear you. */
+export const sendActionAtom = atom(
+  null,
+  (get, set, action: AnyGame["action"]) => {
+    const held = get(heldSeatAtom);
+    if (held === null || !get(canSendAtom)) {
+      return;
+    }
+    const { seat } = held;
+    set(rejectionAtom, null);
+    set(sentMessageAtom, { kind: "act", seat, action });
+    get(connectionAtom)?.send(seat, action);
+  },
+);

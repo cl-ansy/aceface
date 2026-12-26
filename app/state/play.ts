@@ -15,16 +15,23 @@ import {
 
 import { openCountdown } from "@/state/countdown";
 import type { Countdown } from "@/state/countdown";
-import { canSendAtom, rejectionAtom, sentMessageAtom } from "@/state/sending";
+import { caughtUpAtom } from "@/state/game";
 import {
-  caughtUpAtom,
+  canSendAtom,
+  rejectionAtom,
+  sendActionAtom,
+  sentMessageAtom,
+} from "@/state/sending";
+import {
   connectionAtom,
   connectionStatusAtom,
-  displayedViewAtom,
-  hasBetOutAtom,
   leftSeatAtom,
   lostSeatAtom,
   roundOpenAtom,
+} from "@/state/table";
+import {
+  displayedViewAtom,
+  hasBetOutAtom,
   strategyStatsAtom,
   tableViewAtom,
   youAtom,
@@ -57,9 +64,7 @@ export const sendIntentAtom = atom(null, (get, set, action: PlayerAction) => {
       set(pendingDecisionAtom, { action, seat, stats });
     }
   }
-  set(rejectionAtom, null);
-  set(sentMessageAtom, { kind: "act", seat, action });
-  get(connectionAtom)?.send(seat, action);
+  set(sendActionAtom, action);
 });
 
 /** Sits you down with your whole balance. */

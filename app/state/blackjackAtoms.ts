@@ -3,9 +3,6 @@
 
 export {
   currentTableAtom,
-  tableViewAtom,
-  tableRulesAtom,
-  displayedViewAtom,
   seatNamesAtom,
   roundOpenAtom,
   connectionStatusAtom,
@@ -14,21 +11,27 @@ export {
   linkNoticeAtom,
   announcementAtom,
   lostSeatAtom,
+  reconnectAtom,
+  leftSeatAtom,
+} from "@/state/table";
+export type { LinkNotice, Announcement } from "@/state/table";
+
+export {
+  tableViewAtom,
+  tableRulesAtom,
+  displayedViewAtom,
   timelineAtom,
   strategyStatsAtom,
   hasBetOutAtom,
-  reconnectAtom,
-  leftSeatAtom,
   seatStatsAtom,
   tableStatsAtom,
   dealerCardsAtom,
   yourSeatsAtom,
   yourHandSeatsAtom,
   youAtom,
-  yourSeatAtom,
-  latestBalanceCentsAtom,
 } from "@/state/tableViews";
-export type { LinkNotice, Announcement } from "@/state/tableViews";
+
+export { yourSeatAtom, latestBalanceCentsAtom } from "@/state/game";
 
 export {
   walletAtom,

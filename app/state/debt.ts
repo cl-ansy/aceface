@@ -1,12 +1,14 @@
 import { atom } from "jotai";
 
-import {
-  canTakeMarker,
-  CENTS_PER_CREDIT,
-  isBroke,
-} from "@aceface/engine/blackjack";
+import { CENTS_PER_CREDIT, isBroke } from "@aceface/engine/blackjack";
 
 import { SessionEndedError } from "@/session/walletRequests";
+import {
+  caughtUpAtom,
+  gameAtom,
+  heldSeatAtom,
+  latestBalanceCentsAtom,
+} from "@/state/game";
 import {
   ANSWER_TIMEOUT_MS,
   askedMarkerAtom,
@@ -17,15 +19,7 @@ import {
   repaymentAtom,
 } from "@/state/sending";
 import type { Rejection } from "@/state/sending";
-import {
-  caughtUpAtom,
-  connectionAtom,
-  latestBalanceCentsAtom,
-  leftSeatAtom,
-  lostSeatAtom,
-  tableViewAtom,
-  youAtom,
-} from "@/state/tableViews";
+import { connectionAtom, leftSeatAtom, lostSeatAtom } from "@/state/table";
 import { latestWalletAtom, usableWalletAtom, walletAtom } from "@/state/wallet";
 
 /** The table's refusals count from 1. */
@@ -73,7 +67,7 @@ export const takeMarkerAtom = atom(null, (get, set) => {
 
 /** Whether the latest from the table, or from your wallet with no seat, has you out of credits to bet. */
 export const isLatestBrokeAtom = atom((get) => {
-  const view = get(tableViewAtom);
+  const view = get(get(gameAtom).latestView);
   const balanceCents =
     get(latestBalanceCentsAtom) ?? get(latestWalletAtom)?.balanceCents;
   return (
@@ -238,13 +232,12 @@ export const declareBankruptcyAtom = atom(null, (get, set) => {
  * money can be on its way back, so you're not broke until both are done.
  */
 export const isBrokeAtom = atom((get) => {
-  const latest = get(tableViewAtom);
-  const you = get(youAtom);
+  const latest = get(get(gameAtom).latestView);
   if (latest === null || !get(caughtUpAtom)) {
     return false;
   }
-  if (you !== null) {
-    return canTakeMarker(latest, you.seat);
+  if (get(heldSeatAtom) !== null) {
+    return get(get(gameAtom).isSeatBroke);
   }
   const wallet = get(usableWalletAtom);
   return (
@@ -267,7 +260,7 @@ export const bankruptcyOfferAtom = atom((get): BankruptcyOffer => {
   if (wallet === null || wallet.isBankruptToday || wallet.debtCents === 0) {
     return "none";
   }
-  return get(youAtom) === null ? "open" : "afterLeaving";
+  return get(heldSeatAtom) === null ? "open" : "afterLeaving";
 });
 
 /** Whether you can declare bankruptcy, which is all that keeps its question open. */
@@ -282,7 +275,7 @@ export const canDeclareBankruptcyAtom = atom(
  */
 export const repayableCentsAtom = atom((get) => {
   const wallet = get(usableWalletAtom);
-  if (wallet === null || get(youAtom) !== null) {
+  if (wallet === null || get(heldSeatAtom) !== null) {
     return 0;
   }
   const cents = Math.min(wallet.balanceCents, wallet.debtCents);
