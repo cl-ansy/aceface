@@ -6,15 +6,15 @@ import { ROULETTE_TABLE } from "@/lib/rouletteTable";
 import { CAMERA_FOV } from "@/scene/common/cameras/TableCamera";
 import {
   BAR_PX,
-  BETS_OVER_BAR_PX,
+  BETS_OVER_BAR,
   BETS_PANEL_PX,
   CORNER_PX,
   HEADER_PX,
   MAX_DISTANCE,
   RECENT_NUMBER_HEIGHT_PX,
   RECENT_NUMBERS_PX,
-  SHORT_BETS_OVER_BAR_PX,
-  SMALL_PHONE_PX,
+  SHORT_BETS_OVER_BAR,
+  TALL_BETS_SCREEN_PX,
   viewOf,
   viewPose,
 } from "@/scene/roulette/camera/views";
@@ -33,6 +33,8 @@ const LIST_HEAD_PX = 48;
 const BET_ROW_PX = 62;
 /** What a phone on its side keeps clear at its left, at most. */
 const NOTCH_PX = 59;
+/** The widest phone on its side with no notch. */
+const NOTCHLESS_WIDTH_PX = 667;
 /** Under this a screen shows the recent numbers it has room for. */
 const SHORT_SCREEN_PX = 480;
 /** `bar`. */
@@ -48,6 +50,9 @@ const SCREENS = [
   { width: 932, height: 430 },
   { width: 430, height: 932 },
   { width: 390, height: 844 },
+  { width: 390, height: 640 },
+  { width: 390, height: 639 },
+  { width: 390, height: 600 },
   { width: 375, height: 667 },
   { width: 360, height: 640 },
   { width: 320, height: 568 },
@@ -234,26 +239,43 @@ describe("your bets during a spin", () => {
   const isBesideWheel = ({ width, height }: (typeof SCREENS)[number]) =>
     width / height >= minRatio;
 
+  /** How far up a full list above the bar reaches. */
+  function listTopPx({ width, height }: (typeof SCREENS)[number]): number {
+    const plateRowPx = width < height ? PLATE_PX : 0;
+    const bets =
+      height < TALL_BETS_SCREEN_PX ? SHORT_BETS_OVER_BAR : BETS_OVER_BAR;
+    return BAR_PX + plateRowPx + bets.gap + bets.height;
+  }
+
   it.each(SCREENS.filter((screen) => !isBesideWheel(screen)))(
     "stay under the wheel's numbers at $width by $height",
     (screen) => {
-      const { width, height } = screen;
-      const plateRowPx = width < height ? PLATE_PX : 0;
-      const betsPx =
-        height < SMALL_PHONE_PX ? SHORT_BETS_OVER_BAR_PX : BETS_OVER_BAR_PX;
-
       const { bottom } = screenBox(NUMBER_RING, true, screen);
 
-      expect(bottom).toBeGreaterThan(BAR_PX + plateRowPx + betsPx);
+      expect(bottom).toBeGreaterThan(listTopPx(screen));
+    },
+  );
+
+  it.each(SCREENS.filter(({ width, height }) => width < height))(
+    "stay under eight recent numbers at $width by $height",
+    (screen) => {
+      const numbersFootPx = CORNER_PX + PHONE_COUNT * RECENT_NUMBER_HEIGHT_PX;
+
+      expect(screen.height - listTopPx(screen)).toBeGreaterThanOrEqual(
+        numbersFootPx,
+      );
     },
   );
 
   it.each(SCREENS.filter(isBesideWheel))(
     "stay right of the wheel's numbers at $width by $height",
     (screen) => {
+      const { width, height } = screen;
+      const hasNotch = height < SHORT_SCREEN_PX && width > NOTCHLESS_WIDTH_PX;
+
       const { right } = screenBox(NUMBER_RING, true, screen);
 
-      expect(right).toBeGreaterThan(BETS_PANEL_PX);
+      expect(right).toBeGreaterThan(BETS_PANEL_PX + (hasNotch ? NOTCH_PX : 0));
     },
   );
 
@@ -267,7 +289,7 @@ describe("your bets during a spin", () => {
         viewOf(true, { width: 2 * width, height }).target.z,
     );
 
-    expect(lifts).toEqual([expect.closeTo(2.87, 2), 0]);
+    expect(lifts).toEqual([expect.closeTo(3.23, 2), 0]);
   });
 });
 

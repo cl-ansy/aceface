@@ -8,9 +8,9 @@ import { formatAmount, formatNet } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import type { DialogRow } from "@/scene/common/panels/TableMenu";
 import {
-  BETS_OVER_BAR_PX,
+  BETS_OVER_BAR,
   BETS_PANEL_PX,
-  SHORT_BETS_OVER_BAR_PX,
+  SHORT_BETS_OVER_BAR,
 } from "@/scene/roulette/camera/views";
 import { betListAtom } from "@/scene/roulette/hud/betList";
 import type { BetRow } from "@/scene/roulette/hud/betList";
@@ -19,9 +19,11 @@ import { isSpinOnScreenAtom } from "@/state/rouletteAtoms";
 
 const YOUR_BETS = "Your bets";
 
-const OVER_BAR_HEIGHTS: CSSProperties & Record<`--${string}`, string> = {
-  "--bets-height": `${BETS_OVER_BAR_PX}px`,
-  "--short-bets-height": `${SHORT_BETS_OVER_BAR_PX}px`,
+const OVER_BAR_SIZES: CSSProperties & Record<`--${string}`, string> = {
+  "--bets-height": `${BETS_OVER_BAR.height}px`,
+  "--bets-gap": `${BETS_OVER_BAR.gap}px`,
+  "--short-bets-height": `${SHORT_BETS_OVER_BAR.height}px`,
+  "--short-bets-gap": `${SHORT_BETS_OVER_BAR.gap}px`,
 };
 
 /** The size of a name and an amount, larger for a spin on a window with room beside the layout. */
@@ -137,11 +139,12 @@ export function YourBetsOverBar() {
   const isSpinOnScreen = useAtomValue(isSpinOnScreenAtom);
   return isEmpty || !isSpinOnScreen ? null : (
     <div
-      style={OVER_BAR_HEIGHTS}
+      style={OVER_BAR_SIZES}
       className="bg-surface border-line max-w-keys beside-wheel:hidden
-        pointer-events-auto mx-auto mt-auto flex max-h-(--bets-height) min-h-0
-        w-full flex-col border-t-2
-        [@media(height<600px)]:max-h-(--short-bets-height)"
+        pointer-events-auto mx-auto mt-auto mb-(--bets-gap) flex
+        max-h-(--bets-height) min-h-0 w-full flex-col border-t-2
+        [@media(height<640px)]:mb-(--short-bets-gap)
+        [@media(height<640px)]:max-h-(--short-bets-height)"
     >
       <PanelHead />
       <BetRows listClassName="pb-1" />

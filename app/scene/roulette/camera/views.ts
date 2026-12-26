@@ -36,15 +36,17 @@ export const RECENT_NUMBERS_PX = 44;
 export const RECENT_NUMBER_HEIGHT_PX = 28;
 /** The list of your bets, at the right of the layout on a window that shows it there. */
 export const BETS_PANEL_PX = 232;
-/** The most of the list above the bar during a spin: two and a half bets, or one and a half on a screen under `SMALL_PHONE_PX` high. */
-export const BETS_OVER_BAR_PX = 182;
-export const SHORT_BETS_OVER_BAR_PX = 126;
+/** From this height up, the list above the bar during a spin has room for two and a half bets, and under it for one and a half. */
+export const TALL_BETS_SCREEN_PX = 640;
+/** The most of that list, and the table left between it and the bar. */
+export const BETS_OVER_BAR = { height: 182, gap: 16 };
+export const SHORT_BETS_OVER_BAR = { height: 126, gap: 8 };
 export const MAX_DISTANCE = 40;
 /** How far the camera is from the layout when it fills a screen with no HUD. */
 const UPRIGHT_FULL_DISTANCE = 9.46;
 const SHORT_FULL_DISTANCE = 3.6;
 /** A phone this short leaves too little room for the plate under 19 to 36. */
-export const SMALL_PHONE_PX = 600;
+const SMALL_PHONE_PX = 600;
 const SMALL_PHONE_SHARE = 1.03;
 
 /** About where the numbers are on the turning wheel. */
@@ -65,8 +67,8 @@ const WHEEL_VIEW: View = {
 /** From this shape on, `beside-wheel`, your bets are at the wheel's right. The rest have them above the bar. */
 const BESIDE_WHEEL_RATIO = 3 / 2;
 const OVER_BAR_WHEEL_DISTANCE = 20;
-/** Toward the players, for 80px of lift clear of your bets. */
-const OVER_BAR_WHEEL_Z = 86.15;
+/** Toward the players, for 90px of lift clear of your bets. */
+const OVER_BAR_WHEEL_Z = 96.92;
 const LAYOUT_VIEW: View = {
   target: { x: LAYOUT_MIDDLE.x, y: felt.y, z: LAYOUT_MIDDLE.z + 0.3 },
   azimuth: PLAYERS_SIDE,
