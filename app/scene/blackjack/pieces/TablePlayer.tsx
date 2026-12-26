@@ -70,6 +70,16 @@ function drawCard(
   drawShadow(shadows, frame, cardShadowStrength, cardShadowMatrix);
 }
 
+const feltChipShadowStrength: typeof cardShadowStrength = (pose) =>
+  chipShadowStrength(pose, TABLE.feltY, CHIP_REST_Y);
+
+const feltChipShadowMatrix: typeof cardShadowMatrix = (
+  pose,
+  jitter,
+  nodeMatrix,
+  target,
+) => chipShadowMatrix(pose, jitter, TABLE.feltY, nodeMatrix, target);
+
 function drawChip(
   { chips: { mesh, layers, nodeMatrix }, shadows }: ChipLayerInstances,
   frame: InstanceFrame,
@@ -83,13 +93,7 @@ function drawChip(
   layers.setX(frame.slot, frame.layer);
   mesh.instanceMatrix.needsUpdate = true;
   layers.needsUpdate = true;
-  drawShadow(
-    shadows,
-    frame,
-    (pose) => chipShadowStrength(pose, TABLE.feltY, CHIP_REST_Y),
-    (pose, jitter, shadowNode, target) =>
-      chipShadowMatrix(pose, jitter, TABLE.feltY, shadowNode, target),
-  );
+  drawShadow(shadows, frame, feltChipShadowStrength, feltChipShadowMatrix);
 }
 
 /**
