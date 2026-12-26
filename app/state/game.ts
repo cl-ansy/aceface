@@ -28,16 +28,6 @@ export const heldSeatAtom = atom(
     get(get(gameAtom).latestView)?.you?.seats[0] ?? null,
 );
 
-/**
- * The seat you sit at: undefined until the table's first view, and null for
- * a spectator. A number, so it only notifies when you move seats.
- */
-export const yourSeatAtom = atom((get) => {
-  return get(get(gameAtom).latestView) === null
-    ? undefined
-    : (get(heldSeatAtom)?.seat ?? null);
-});
-
 /** Your balance as the table holds it, for limits on what you can send. */
 export const latestBalanceCentsAtom = atom((get) => {
   const view = get(get(gameAtom).latestView);

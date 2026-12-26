@@ -205,7 +205,7 @@ const APP_ALLOWED = [
   ["the timeline", "export const at = performance.now();"],
   ["the scene", importingName("useState", "react")],
   ["the scene", importingName("displayedViewAtom", "@/state/blackjackAtoms")],
-  ["the scene", importingName("yourSeatAtom", "@/state/game")],
+  ["the scene", importingName("caughtUpAtom", "@/state/game")],
   ["a scene test", importingName("tableViewAtom", "@/state/blackjackAtoms")],
   ["the scene", importingName("CameraControls", DREI)],
 ] as const;
