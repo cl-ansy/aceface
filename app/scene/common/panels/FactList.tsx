@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+
 export type FactRow = {
   readonly label: string;
   /** Goes right after the label. */
@@ -14,9 +16,15 @@ export type FactGroup = {
 /** A heading in the rules dialog. */
 export const FACT_HEADING = "caps text-heading text-accent mb-1.5";
 
-export function FactList({ groups }: { groups: ReadonlyArray<FactGroup> }) {
+export function FactList({
+  groups,
+  className,
+}: {
+  groups: ReadonlyArray<FactGroup>;
+  className?: string;
+}) {
   return (
-    <div className="bar:columns-2 gap-12">
+    <div className={cn("bar:columns-2 gap-12", className)}>
       {groups.map((group) => (
         <section key={group.title} className="break-inside-avoid not-last:mb-5">
           <h3 className={FACT_HEADING}>{group.title}</h3>

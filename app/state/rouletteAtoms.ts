@@ -21,8 +21,12 @@ export const displayedRouletteViewAtom = atom<PublicView | null>(null);
 /** What plays the table's events in the scene, or null while no connection is bound. */
 export const rouletteTimelineAtom = atom<Timeline | null>(null);
 
-/** The numbers the scene has shown, newest first. */
-export const recentPocketsAtom = atom<ReadonlyArray<Pocket>>([]);
+const NO_POCKETS: ReadonlyArray<Pocket> = [];
+
+/** The table's last numbers the scene has shown, newest first, from before you arrived too. */
+export const pastPocketsAtom = atom(
+  (get) => get(displayedRouletteViewAtom)?.pastPockets ?? NO_POCKETS,
+);
 
 /** Your seat in the last round the scene has shown, or null if you had none. Whoever has that seat now can be someone else. */
 export const lastRoundSeatAtom = atom<SeatNumber | null>(null);

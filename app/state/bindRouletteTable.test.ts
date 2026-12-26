@@ -1,7 +1,6 @@
 import { createStore } from "jotai";
 import { describe, expect, it } from "vitest";
 
-import { POCKETS } from "@aceface/engine/roulette";
 import type { PlayerAction, TableView } from "@aceface/engine/roulette";
 
 import type { RouletteTypes } from "@/connection/roulette";
@@ -18,7 +17,7 @@ import { caughtUpAtom } from "@/state/game";
 import {
   displayedRouletteViewAtom,
   isWatchingWheelAtom,
-  recentPocketsAtom,
+  pastPocketsAtom,
   ROULETTE_GAME_ATOMS,
 } from "@/state/rouletteAtoms";
 import { layoutBetsAtom, placeChipAtom, spinAtom } from "@/state/rouletteBets";
@@ -38,7 +37,6 @@ const YOU = 1;
 const OTHER = 2;
 const RED = { type: "setBets", bets: { red: BET_CENTS } } as const;
 const STEP_MS = 100;
-const MAX_RECENT = 10;
 
 fakeClock();
 
@@ -47,7 +45,7 @@ function shown({ store }: Table) {
   return {
     pocket: store.get(displayedRouletteViewAtom)?.lastRound?.pocket ?? null,
     balanceCents: store.get(balanceCentsAtom),
-    recent: store.get(recentPocketsAtom),
+    past: store.get(pastPocketsAtom),
     announced: store.get(announcementAtom)?.text ?? null,
     isCaughtUp: store.get(caughtUpAtom),
   };
@@ -116,31 +114,20 @@ describe("a spin on a local table", () => {
     expect(shown(table)).toEqual({
       pocket: "32",
       balanceCents: (balanceCents ?? 0) + BET_CENTS,
-      recent: ["32"],
+      past: ["32"],
       announced: "32 red. You won 10 credits.",
       isCaughtUp: true,
     });
   });
 });
 
-describe("the recent numbers", () => {
+describe("the past numbers", () => {
   it("have the newest first", async () => {
     const table = await rouletteTable();
     await table.playRound("32");
     await table.playRound("00");
 
-    expect(table.store.get(recentPocketsAtom)).toEqual(["00", "32"]);
-  });
-
-  it("stop at ten", async () => {
-    const table = await rouletteTable();
-    for (const pocket of POCKETS.slice(0, MAX_RECENT + 1)) {
-      await table.playRound(pocket);
-    }
-
-    expect(table.store.get(recentPocketsAtom)).toEqual(
-      POCKETS.slice(1, MAX_RECENT + 1).toReversed(),
-    );
+    expect(table.store.get(pastPocketsAtom)).toEqual(["00", "32"]);
   });
 });
 
@@ -231,19 +218,24 @@ describe("the bound atoms", () => {
 
     table.unbind();
 
-    expect(table.store.get(recentPocketsAtom)).toEqual([]);
+    expect(table.store.get(pastPocketsAtom)).toEqual([]);
   });
 });
 
-/** Two players at a server's table, you in the first seat. */
-function sharedRoulette(balanceCents?: number) {
-  const table = messageTable([YOU, OTHER], balanceCents);
+/** A page that opens at a server's table. */
+function openPage(table: ReturnType<typeof messageTable>) {
   const { connection, broadcast } = fakeConnection<RouletteTypes>();
   const store = createStore();
   const timeline = createTimeline({ onWake: () => undefined });
   bindRouletteTable(store, connection, timeline);
   broadcast(table.snapshot());
-  return { table, store, timeline, broadcast };
+  return { store, timeline, broadcast };
+}
+
+/** Two players at a server's table, you in the first seat. */
+function sharedRoulette(balanceCents?: number) {
+  const table = messageTable([YOU, OTHER], balanceCents);
+  return { table, ...openPage(table) };
 }
 
 describe("a table with someone else at it", () => {
@@ -255,17 +247,31 @@ describe("a table with someone else at it", () => {
     expect(store.get(caughtUpAtom)).toBe(true);
   });
 
-  it("starts the row again from a snapshot with a number it hasn't shown", () => {
+  it("has the numbers it missed from a snapshot", () => {
     const { table, store, broadcast } = sharedRoulette();
-    broadcast(table.act(YOU, RED));
-    table.spin("17");
+    for (const pocket of ["17", "8"] as const) {
+      table.act(YOU, RED);
+      table.spin(pocket);
+    }
 
     broadcast(table.snapshot());
 
-    expect(store.get(recentPocketsAtom)).toEqual(["17"]);
+    expect(store.get(pastPocketsAtom)).toEqual(["8", "17"]);
   });
 
-  it("keeps the row at a snapshot with the number it shows", () => {
+  it("gives a page that opens late every number from before it", () => {
+    const table = messageTable([YOU, OTHER]);
+    for (const pocket of ["17", "8", "00"] as const) {
+      table.act(YOU, RED);
+      table.spin(pocket);
+    }
+
+    const { store } = openPage(table);
+
+    expect(store.get(pastPocketsAtom)).toEqual(["00", "8", "17"]);
+  });
+
+  it("keeps the numbers at a snapshot with the ones it shows", () => {
     const { table, store, broadcast, timeline } = sharedRoulette();
     timeline.setInstant("reducedMotion", true, 0);
     for (const pocket of ["17", "8"] as const) {
@@ -277,7 +283,7 @@ describe("a table with someone else at it", () => {
 
     broadcast(table.snapshot());
 
-    expect(store.get(recentPocketsAtom)).toEqual(["8", "17"]);
+    expect(store.get(pastPocketsAtom)).toEqual(["8", "17"]);
   });
 
   it("has you broke with nothing down and too little to bet", () => {
@@ -292,12 +298,12 @@ it("shows a round once when a reload or a dropped link comes back to it mid-roll
   await table.otherBets();
   await table.lock();
   await table.wait(BALL_LANDS_MS / 2);
-  const rolling = table.store.get(recentPocketsAtom);
+  const rolling = table.store.get(pastPocketsAtom);
 
   await table.reconnect();
   await table.wait(BALL_LANDS_MS);
 
-  expect([rolling, table.store.get(recentPocketsAtom)]).toEqual([[], ["0"]]);
+  expect([rolling, table.store.get(pastPocketsAtom)]).toEqual([[], ["0"]]);
 });
 
 describe("the binding's answers", () => {

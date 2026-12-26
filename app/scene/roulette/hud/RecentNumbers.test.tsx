@@ -2,14 +2,15 @@ import { createStore, Provider } from "jotai";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 
+import { POCKETS } from "@aceface/engine/roulette";
 import type { Pocket } from "@aceface/engine/roulette";
 
 import { RecentNumbers } from "@/scene/roulette/hud/RecentNumbers";
-import { recentPocketsAtom } from "@/state/rouletteAtoms";
+import { showPastPockets } from "@/state/testing/rouletteTable";
 
 function shownRow(pockets: ReadonlyArray<Pocket>): string {
   const store = createStore();
-  store.set(recentPocketsAtom, pockets);
+  showPastPockets(store, pockets);
   return renderToStaticMarkup(
     <Provider store={store}>
       <RecentNumbers />
@@ -35,6 +36,10 @@ it("lists the newest first, each with its color in words", () => {
     "00 green",
     "0 green",
   ]);
+});
+
+it("stops at ten", () => {
+  expect(spoken(shownRow(POCKETS))).toHaveLength(10);
 });
 
 it("is named for a screen reader", () => {
