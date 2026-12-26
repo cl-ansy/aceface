@@ -6,15 +6,24 @@ import { ROULETTE_TABLE } from "@/lib/rouletteTable";
 import { CAMERA_FOV } from "@/scene/common/cameras/TableCamera";
 import {
   BAR_PX,
+  BETS_PANEL_PX,
   HEADER_PX,
   MAX_DISTANCE,
   viewOf,
   viewPose,
 } from "@/scene/roulette/camera/views";
+import globalsCss from "@/styles/globals.css?raw";
 
 const RING_POINTS = 24;
 /** The plate over the bar's keys, and the gap under it. */
 const PLATE_PX = 32;
+const REM_PX = 16;
+/** The corner over the player list and your bets, and what they stop above. */
+const AROUND_LIST_PX = 192;
+const EIGHT_PLAYERS_PX = 236;
+/** Your bets' title and total. */
+const LIST_HEAD_PX = 42;
+const BET_ROW_PX = 56;
 
 const { felt, layout, wheel, ball } = ROULETTE_TABLE;
 
@@ -101,6 +110,30 @@ it("prints 19 to 36 clear of the bar's plate on the shortest phone", () => {
   const { bottom } = screenBox([foot], false, { width: 320, height: 568 });
 
   expect(bottom).toBeGreaterThan(BAR_PX + PLATE_PX);
+});
+
+describe("the smallest windows that list your bets beside the layout", () => {
+  const [, minWidthRem, minHeight, ratioWidth, ratioHeight] = (
+    /beside-layout \(@media \(width >= ([\d.]+)rem\) and \(height >= (\d+)px\) and \(aspect-ratio >= (\d+)\/(\d+)\)\)/.exec(
+      globalsCss,
+    ) ?? []
+  ).map(Number);
+
+  it("have the layout printed clear of the list", () => {
+    const width = minWidthRem! * REM_PX;
+    const height = (width * ratioHeight!) / ratioWidth!;
+
+    const { right } = screenBox(LAYOUT_CORNERS, false, { width, height });
+
+    expect(right).toBeGreaterThan(BETS_PANEL_PX);
+  });
+
+  it("have room for two bets under eight players", () => {
+    const rowsPx =
+      minHeight! - AROUND_LIST_PX - EIGHT_PLAYERS_PX - LIST_HEAD_PX;
+
+    expect(rowsPx).toBeGreaterThanOrEqual(2 * BET_ROW_PX);
+  });
 });
 
 it("has the zeros at the top of an upright screen", () => {

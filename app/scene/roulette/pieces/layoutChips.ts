@@ -6,6 +6,7 @@ import type {
   Bets,
   Pocket,
   PublicView,
+  RoundSummary,
   SeatNumber,
 } from "@aceface/engine/roulette";
 
@@ -72,15 +73,23 @@ export function shortAmount(cents: number): string {
     : `${Math.floor((credits * TENTHS) / THOUSAND) / TENTHS}K`;
 }
 
+/** The last round while its bets are still what shows: until the next window opens or you place a chip. */
+export function roundOnFelt(
+  { round, phase, lastRound }: PublicView,
+  yourBets: Bets,
+): RoundSummary | null {
+  const isNextWindow = phase === "betting" || stakeCents(yourBets) > 0;
+  return round === null && !isNextWindow ? lastRound : null;
+}
+
 function shownBets(
   view: PublicView,
   yourSeat: SeatNumber | null,
   yourBets: Bets,
   isWatchingWheel: boolean,
 ): Shown {
-  const { round, phase, lastRound } = view;
-  const isNextWindow = phase === "betting" || stakeCents(yourBets) > 0;
-  if (round === null && lastRound !== null && !isNextWindow) {
+  const lastRound = roundOnFelt(view, yourBets);
+  if (lastRound !== null) {
     return {
       seats: lastRound.seats,
       sweptBy: isWatchingWheel ? null : lastRound.pocket,

@@ -2,10 +2,11 @@ import { DebtDialog } from "@/scene/common/panels/DebtDialog";
 import Wallet from "@/scene/common/hud/Wallet";
 import TableMenu from "@/scene/common/panels/TableMenu";
 import { usePlayersRow } from "@/scene/roulette/panels/Players";
+import { useYourBetsRow } from "@/scene/roulette/panels/YourBets";
 
 /** Your debt, your credits and the menu, flush in the corner across from the wordmark. */
 export function RouletteCorner() {
-  const dialogRows = usePlayersRow();
+  const dialogRows = [...useYourBetsRow(), ...usePlayersRow()];
   return (
     <div
       className="caps text-state bg-surface pointer-events-auto flex shrink-0
