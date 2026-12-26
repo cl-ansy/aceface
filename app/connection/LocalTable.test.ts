@@ -10,9 +10,12 @@ import type {
 } from "@aceface/engine/blackjack";
 import { HIDDEN_CARD, MARKER_CENTS } from "@aceface/engine/blackjack";
 
-import { createLocalTable, LOCAL_SEAT } from "@/connection/LocalTable";
-import type { TableConnection, Wallet } from "@/connection/TableConnection";
+import { LOCAL_SEAT, localBlackjack } from "@/connection/blackjack";
+import type { TableConnection } from "@/connection/blackjack";
+import { createLocalTable } from "@/connection/LocalTable";
+import type { Wallet } from "@/connection/TableConnection";
 import { MAIN_TABLE } from "@/connection/tablePath";
+import { stackedBlackjack } from "@/connection/testing/stackedBlackjack";
 
 import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
 
@@ -123,15 +126,16 @@ async function subscribed(table: TableConnection): Promise<OpenTable> {
 }
 
 function openTable(): Promise<OpenTable> {
-  return subscribed(createLocalTable({ shuffle: stackedShuffle(SHOE_TOP) }));
+  return subscribed(
+    createLocalTable(stackedBlackjack(stackedShuffle(SHOE_TOP))),
+  );
 }
 
 function openShoeTable(penetration: number): Promise<OpenTable> {
   return subscribed(
-    createLocalTable({
-      rules: { deckCount: 1, penetration },
-      shuffle: firstShoe(RUN_OUT_ORDER),
-    }),
+    createLocalTable(
+      stackedBlackjack(firstShoe(RUN_OUT_ORDER), { deckCount: 1, penetration }),
+    ),
   );
 }
 
@@ -218,9 +222,11 @@ async function goBrokeInDebt(
   markerKey: string = crypto.randomUUID(),
 ): Promise<OpenTable> {
   const opened = await subscribed(
-    createLocalTable({
-      shuffle: stackedShuffle([...SHOE_TOP, ...SECOND_LOSS, ...laterCards]),
-    }),
+    createLocalTable(
+      stackedBlackjack(
+        stackedShuffle([...SHOE_TOP, ...SECOND_LOSS, ...laterCards]),
+      ),
+    ),
   );
   await loseAll(opened.table, STARTING_GRANT_CENTS);
   await opened.table.takeMarker(markerKey);
@@ -383,7 +389,7 @@ async function leaveMidRound({
   actions,
 }: MidRoundLeave): Promise<OpenTable> {
   const opened = await subscribed(
-    createLocalTable({ shuffle: stackedShuffle(shoeTop) }),
+    createLocalTable(stackedBlackjack(stackedShuffle(shoeTop))),
   );
   await playRound(opened.table, actions);
   if (lastView(opened.listener)?.round === null) {
@@ -510,7 +516,7 @@ describe("createLocalTable", () => {
   });
 
   it("acts on no deadline", () => {
-    expect(createLocalTable().hasTimeLimits).toBe(false);
+    expect(createLocalTable(localBlackjack()).hasTimeLimits).toBe(false);
   });
 
   it.each([
@@ -538,7 +544,7 @@ describe("createLocalTable", () => {
   });
 
   it("sends no snapshot after close", async () => {
-    const table = createLocalTable();
+    const table = createLocalTable(localBlackjack());
     const listener: Listener = vi.fn();
     table.close();
 
@@ -549,7 +555,7 @@ describe("createLocalTable", () => {
   });
 
   it("delivers messages asynchronously", () => {
-    const table = createLocalTable();
+    const table = createLocalTable(localBlackjack());
     const listener: Listener = vi.fn();
 
     table.subscribe(listener);
@@ -558,7 +564,7 @@ describe("createLocalTable", () => {
   });
 
   it("sends a snapshot first to a listener that subscribes after a send", async () => {
-    const table = createLocalTable();
+    const table = createLocalTable(localBlackjack());
     const kinds: Array<string> = [];
     table.send(LOCAL_SEAT, { type: "bet", amountCents: BET_CENTS });
 
@@ -569,7 +575,7 @@ describe("createLocalTable", () => {
   });
 
   it("stops delivery after unsubscribe", async () => {
-    const table = createLocalTable();
+    const table = createLocalTable(localBlackjack());
     const listener: Listener = vi.fn();
     const unsubscribe = table.subscribe(listener);
 
@@ -581,7 +587,7 @@ describe("createLocalTable", () => {
   });
 
   it("stops delivery after close", async () => {
-    const table = createLocalTable();
+    const table = createLocalTable(localBlackjack());
     const listener: Listener = vi.fn();
     table.subscribe(listener);
 
@@ -829,9 +835,11 @@ describe("createLocalTable", () => {
     });
 
     it("says no to a player who can still bet", async () => {
-      expect(await createLocalTable().takeMarker(crypto.randomUUID())).toBe(
-        false,
-      );
+      expect(
+        await createLocalTable(localBlackjack()).takeMarker(
+          crypto.randomUUID(),
+        ),
+      ).toBe(false);
     });
 
     it("lends once however often it's asked with one key", async () => {

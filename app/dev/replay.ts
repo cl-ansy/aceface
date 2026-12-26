@@ -9,11 +9,8 @@ import { runScenario, startTable } from "@aceface/engine/blackjack/testing";
 import type { Scenario, ScenarioCase } from "@aceface/engine/blackjack/testing";
 
 import { createFeed } from "@/connection/feed";
-import type {
-  ConnectionStatus,
-  SeatNames,
-  TableConnection,
-} from "@/connection/TableConnection";
+import type { TableConnection } from "@/connection/blackjack";
+import type { ConnectionStatus, SeatNames } from "@/connection/TableConnection";
 
 export type ReplayStep = {
   readonly view: TableView;

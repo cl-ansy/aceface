@@ -10,7 +10,7 @@ import {
 } from "@aceface/engine/blackjack";
 
 import { isStopped } from "@/connection/TableConnection";
-import type { TableConnection } from "@/connection/TableConnection";
+import type { TableConnection } from "@/connection/blackjack";
 import { tablePath } from "@/connection/tablePath";
 import { announcement } from "@/scene/blackjack/announce";
 import type { Countdown } from "@/state/countdown";

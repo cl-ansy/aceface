@@ -1,14 +1,34 @@
 import type {
-  PlayerAction,
-  SeatNumber,
-  ServerMessage,
-  TableView,
-} from "@aceface/engine/blackjack";
+  GameAction,
+  GameEvent,
+  GameServerMessage,
+  HostRefusal,
+} from "@aceface/engine";
+
+/** What a connection carries for the game played at its table. */
+export type GameTypes = {
+  readonly seat: number;
+  readonly action: GameAction;
+  readonly view: { readonly seq: number };
+  readonly event: GameEvent;
+  readonly reason: string;
+};
+
+export type ServerMessage<Game extends GameTypes> = GameServerMessage<
+  Game["view"],
+  Game["event"],
+  Game["reason"] | HostRefusal
+>;
 
 /** The messages that carry the table's view, which are the ones the timeline plays. */
-export type TableMessage = Extract<ServerMessage, { view: TableView }>;
+export type TableMessage<Game extends GameTypes> = Extract<
+  ServerMessage<Game>,
+  { view: Game["view"] }
+>;
 
-export type TableListener = (message: ServerMessage) => void;
+export type TableListener<Game extends GameTypes> = (
+  message: ServerMessage<Game>,
+) => void;
 
 /** What the player has away from the table, which sitting moves to the seat, and what they owe in markers. */
 export type Wallet = {
@@ -61,13 +81,13 @@ export function isStopped(status: ConnectionStatus): status is StoppedStatus {
 
 export type StatusListener = (status: ConnectionStatus) => void;
 
-export interface TableConnection {
+export interface TableConnection<Game extends GameTypes> {
   /** Whether the table acts when a view's deadline runs out. Without it there's no time to count down. */
   readonly hasTimeLimits: boolean;
   /** Asks to sit down with everything in the player's wallet. */
-  sit(seat: SeatNumber): void;
-  send(seat: SeatNumber, action: PlayerAction): void;
-  subscribe(listener: TableListener): () => void;
+  sit(seat: Game["seat"]): void;
+  send(seat: Game["seat"], action: Game["action"]): void;
+  subscribe(listener: TableListener<Game>): () => void;
   /**
    * Asks for a marker, only while broke. Whether it was lent, or a rejection
    * when there's no telling. The credits come as messages: an update for a

@@ -8,7 +8,7 @@ import type {
   SeatNumber,
 } from "@aceface/engine/blackjack";
 
-import type { TableMessage } from "@/connection/TableConnection";
+import type { TableMessage } from "@/connection/blackjack";
 import { chipStack } from "@/scene/blackjack/pieces/chipStack";
 import { TABLE } from "@/lib/table";
 import { chipLayout } from "@/scene/blackjack/pieces/layout";

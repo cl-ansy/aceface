@@ -14,7 +14,7 @@ import type {
   HandView,
 } from "@aceface/engine/blackjack";
 
-import type { TableMessage } from "@/connection/TableConnection";
+import type { TableMessage } from "@/connection/blackjack";
 import { TABLE } from "@/lib/table";
 import { cardBow } from "@/scene/blackjack/pieces/cardBow";
 import { bowOffset } from "@/scene/blackjack/pieces/cardRests";

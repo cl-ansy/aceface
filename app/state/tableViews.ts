@@ -19,11 +19,11 @@ import {
   tableRulesSchema,
 } from "@aceface/engine/blackjack";
 
+import type { TableConnection } from "@/connection/blackjack";
 import type {
   ConnectionStatus,
   SeatNames,
   StoppedStatus,
-  TableConnection,
 } from "@/connection/TableConnection";
 import { MAIN_TABLE } from "@/connection/tablePath";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";

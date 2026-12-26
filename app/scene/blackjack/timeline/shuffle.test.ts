@@ -5,7 +5,7 @@ import type { Matrix4 } from "three";
 import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import type { Hand, SeatNumber } from "@aceface/engine/blackjack";
 
-import type { TableMessage } from "@/connection/TableConnection";
+import type { TableMessage } from "@/connection/blackjack";
 import { TABLE } from "@/lib/table";
 import { SHOE_POSE, handCardKey } from "@/scene/blackjack/pieces/layout";
 import { isFaceDown } from "@/scene/common/meshes/pose";

@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerMessage } from "@aceface/engine/blackjack";
 
 import { createTableConnection } from "@/connection/createTableConnection";
+import { localBlackjack } from "@/connection/blackjack";
+import type { TableConnection } from "@/connection/blackjack";
 import { createLocalTable } from "@/connection/LocalTable";
-import type { TableConnection } from "@/connection/TableConnection";
 import { FakeDocument } from "@/connection/testing/fakeDocument";
 import { latestSocket, stubWebSocket } from "@/connection/testing/fakeSocket";
 import { stubLocalStorage } from "@/lib/testing/fakeStorage";
@@ -129,7 +130,9 @@ describe("createTableConnection", () => {
       createTableConnection(windowAt("https://gambaly.com"), onAccount),
     );
 
-    expect(message).toEqual(await firstMessage(createLocalTable()));
+    expect(message).toEqual(
+      await firstMessage(createLocalTable(localBlackjack())),
+    );
   });
 
   it("throws on an unknown connection kind", () => {

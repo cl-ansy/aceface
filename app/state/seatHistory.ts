@@ -1,6 +1,6 @@
 import type { SeatNumber, TableView } from "@aceface/engine/blackjack";
 
-import type { TableMessage } from "@/connection/TableConnection";
+import type { TableMessage } from "@/connection/blackjack";
 
 export function heldSeat(view: TableView | null): SeatNumber | null {
   return view?.you?.seats[0]?.seat ?? null;

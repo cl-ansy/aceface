@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { publicView } from "@aceface/engine/blackjack";
 import type { Hand } from "@aceface/engine/blackjack";
 
-import type { TableMessage } from "@/connection/TableConnection";
+import type { TableMessage } from "@/connection/blackjack";
 import { CARD_REST_Y } from "@/scene/blackjack/pieces/cardRests";
 import {
   cardLayout,

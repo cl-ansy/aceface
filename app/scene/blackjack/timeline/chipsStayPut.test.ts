@@ -4,7 +4,7 @@ import { publicView } from "@aceface/engine/blackjack";
 import type { Hand, ClientEvent } from "@aceface/engine/blackjack";
 import { parseScenario } from "@aceface/engine/blackjack/testing";
 
-import type { TableMessage } from "@/connection/TableConnection";
+import type { TableMessage } from "@/connection/blackjack";
 import { TABLE } from "@/lib/table";
 import { buildReplay } from "@/dev/replay";
 import { MAX_PURSE_CHIPS } from "@/scene/blackjack/pieces/purse";

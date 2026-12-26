@@ -23,7 +23,7 @@ import {
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
-import type { TableMessage } from "@/connection/TableConnection";
+import type { TableMessage } from "@/connection/blackjack";
 
 import { CHIP_CAPACITY } from "@/scene/blackjack/pieces/chipStack";
 import { MAX_PURSE_CHIPS, PURSE_SLOTS } from "@/scene/blackjack/pieces/purse";

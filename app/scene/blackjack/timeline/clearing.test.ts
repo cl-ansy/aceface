@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { publicView, SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import type { Hand, SeatNumber } from "@aceface/engine/blackjack";
 
-import type { TableMessage } from "@/connection/TableConnection";
+import type { TableMessage } from "@/connection/blackjack";
 import { handAnchors, sitAnchorKey } from "@/scene/blackjack/badges/anchors";
 import { cardLayout, DISCARD_POSE } from "@/scene/blackjack/pieces/layout";
 import type { CardKey } from "@/scene/blackjack/pieces/layout";
