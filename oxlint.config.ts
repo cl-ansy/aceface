@@ -37,9 +37,15 @@ function appImports(...patterns: ReadonlyArray<object>) {
 
 const TABLE_VIEW_IMPORT = {
   regex: String.raw`(^|/)state/(blackjackAtoms|tableViews)(\.ts)?$`,
-  importNames: ["tableViewAtom"],
+  importNames: ["tableViewAtom", "BLACKJACK_GAME_ATOMS"],
   message:
     "The scene reads displayedViewAtom. For what the table's latest view has, add an atom in app/state/.",
+};
+
+const GAME_ATOM_IMPORT = {
+  regex: String.raw`(^|/)state/game(\.ts)?$`,
+  importNames: ["gameAtom"],
+  message: TABLE_VIEW_IMPORT.message,
 };
 
 const APP_OR_WORKER_IMPORT = {
@@ -134,7 +140,10 @@ export default defineConfig({
       // The scene's tests set the view, as the connection does.
       excludeFiles: ["**/*.test.{ts,tsx}"],
       rules: {
-        "no-restricted-imports": ["error", appImports(TABLE_VIEW_IMPORT)],
+        "no-restricted-imports": [
+          "error",
+          appImports(TABLE_VIEW_IMPORT, GAME_ATOM_IMPORT),
+        ],
       },
     },
     {

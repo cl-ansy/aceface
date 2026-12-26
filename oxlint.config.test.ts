@@ -176,6 +176,18 @@ const APP_REFUSED = [
     importingName("tableViewAtom", "../../state/tableViews.ts"),
     NO_TABLE_VIEW,
   ],
+  [
+    "the scene",
+    importingName("BLACKJACK_GAME_ATOMS", "@/state/tableViews"),
+    NO_TABLE_VIEW,
+  ],
+  ["the scene", importingName("gameAtom", "@/state/game"), NO_TABLE_VIEW],
+  [
+    "the scene",
+    importingName("gameAtom", "../../state/game.ts"),
+    NO_TABLE_VIEW,
+  ],
+  ["the timeline", importingName("gameAtom", "@/state/game"), NO_TABLE_VIEW],
   ["the scene", importingName("lazy", "react"), NO_LAZY],
   ["app/lib", importingName("lazy", "react"), NO_LAZY],
   ["app/account", importingName("lazy", "react"), NO_LAZY],
@@ -193,6 +205,7 @@ const APP_ALLOWED = [
   ["the timeline", "export const at = performance.now();"],
   ["the scene", importingName("useState", "react")],
   ["the scene", importingName("displayedViewAtom", "@/state/blackjackAtoms")],
+  ["the scene", importingName("yourSeatAtom", "@/state/game")],
   ["a scene test", importingName("tableViewAtom", "@/state/blackjackAtoms")],
   ["the scene", importingName("CameraControls", DREI)],
 ] as const;
