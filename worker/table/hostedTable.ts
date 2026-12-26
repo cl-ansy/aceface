@@ -1,6 +1,5 @@
-import { createRandomInt, shuffleCards } from "@aceface/engine";
+import { createRandomInt } from "@aceface/engine";
 import type {
-  CardName,
   GameAction,
   GameClientMessage,
   GameEvent,
@@ -139,10 +138,6 @@ type LogDetails = Readonly<
 
 const randomInt = createRandomInt((array) => crypto.getRandomValues(array));
 
-function shuffle(cards: ReadonlyArray<CardName>): ReadonlyArray<CardName> {
-  return shuffleCards(cards, randomInt);
-}
-
 /** Opens the table in storage, or starts it from its config the first time. After that only the time limits and any rule the table was stored without come from the config, and the other rules are the stored ones. */
 export function openHostedTable<
   State extends GameState<Seat>,
@@ -206,7 +201,7 @@ export function openHostedTable<
   function startRecord(): TableRecord<State, Seat> {
     const started: TableRecord<State, Seat> = {
       instanceId: crypto.randomUUID(),
-      state: game.openTable(rules, Date.now(), shuffle),
+      state: game.openTable(rules, Date.now(), randomInt),
       sittings: [],
       pendingSit: null,
       outbox: [],
@@ -328,7 +323,12 @@ export function openHostedTable<
     userId: string | null,
     changes: Partial<TableRecord<State, Seat>> = {},
   ): Reason | null {
-    const result = game.applyIntent(record.state, intent, Date.now(), shuffle);
+    const result = game.applyIntent(
+      record.state,
+      intent,
+      Date.now(),
+      randomInt,
+    );
     if (result.kind === "rejected") {
       return result.reason;
     }

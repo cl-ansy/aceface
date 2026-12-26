@@ -91,7 +91,7 @@ export default defineConfig({
           },
           {
             name: "crypto",
-            message: "Randomness comes from the host as a shuffle intent.",
+            message: "Randomness comes from the host.",
           },
           {
             name: "globalThis",
@@ -107,7 +107,7 @@ export default defineConfig({
           {
             object: "Math",
             property: "random",
-            message: "Randomness comes from the host as a shuffle intent.",
+            message: "Randomness comes from the host.",
           },
         ],
       },
