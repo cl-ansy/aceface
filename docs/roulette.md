@@ -52,6 +52,7 @@ A round is a betting window, one draw and the payout.
 - Bets are whole credits, and money is integer cents. Every payout is a whole multiple of the stake, so nothing rounds.
 - The minimum and maximum hold for each spot, and the balance caps the total. A layout with one amount out of range, or over the balance, is refused whole **(house decision)**.
 - There's no maximum unless a table sets one, as in blackjack **(house decision)**.
+- The default minimum is the same as blackjack's, since a wallet with less than that is broke and can take a marker, whatever the player wants to play **(house decision)**.
 
 | `TableRules`      | Default          | Range                                                  |
 | ----------------- | ---------------- | ------------------------------------------------------ |
