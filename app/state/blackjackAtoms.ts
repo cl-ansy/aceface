@@ -59,7 +59,6 @@ export type {
 export {
   sendIntentAtom,
   sitAtom,
-  TIME_WARNING_SECONDS,
   secondsLeftAtom,
   timeWarningAtom,
   offeredActionsAtom,
@@ -70,6 +69,8 @@ export {
   placingBetAtom,
   openSeatsAtom,
 } from "@/state/play";
+
+export { TIME_WARNING_SECONDS } from "@/state/countSecondsLeft";
 
 export {
   takeMarkerAtom,

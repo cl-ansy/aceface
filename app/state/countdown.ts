@@ -5,14 +5,9 @@ import type {
   TableRules,
 } from "@aceface/engine/blackjack";
 
-export type Countdown = {
-  readonly timer: DeadlineView["timer"];
-  /** When the window ends. It can be more than its length away, until the deal lands. */
-  readonly at: number;
-  readonly lengthMs: number;
-  /** Whether it's you the table is waiting for. */
-  readonly isYours: boolean;
-};
+import type { Countdown as CountdownOf } from "@/state/countSecondsLeft";
+
+export type Countdown = CountdownOf<DeadlineView["timer"]>;
 
 function windowMs(rules: TableRules, timer: Countdown["timer"]): number {
   switch (timer) {

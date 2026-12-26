@@ -15,6 +15,7 @@ import {
 
 import { openCountdown } from "@/state/countdown";
 import type { Countdown } from "@/state/countdown";
+import type { TimeWarning } from "@/state/countSecondsLeft";
 import { caughtUpAtom } from "@/state/game";
 import {
   canSendAtom,
@@ -78,17 +79,13 @@ export const sitAtom = atom(null, (get, set, seat: SeatNumber) => {
   get(connectionAtom)?.sit(seat);
 });
 
-/** When a screen reader hears that your time is running out. */
-export const TIME_WARNING_SECONDS = 10;
-
 /** The whole seconds left in the open window, counted while there's a countdown. */
 export const secondsLeftAtom = atom<number | null>(null);
 
 /** Said once in each window that's waiting for you, or null. */
-export const timeWarningAtom = atom<{
-  readonly timer: Countdown["timer"];
-  readonly seconds: number;
-} | null>(null);
+export const timeWarningAtom = atom<TimeWarning<Countdown["timer"]> | null>(
+  null,
+);
 
 // Shared empties, so an atom with nothing to show keeps its value across
 // updates and its components don't re-render.
