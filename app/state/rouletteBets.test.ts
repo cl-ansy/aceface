@@ -347,6 +347,29 @@ describe("Leave", () => {
     ]);
   });
 
+  it("still goes after your last layout is refused", async () => {
+    const table = sharedRoulette();
+    tap(table, "17");
+    await table.shown();
+    table.store.set(leaveAtom);
+    await table.shown();
+
+    await table.refuse("insufficientBalance");
+
+    expect(table.sent()).toEqual([setBets({ 17: CHIP_CENTS }), LEAVE]);
+  });
+
+  it("isn't sent again once it's refused itself", async () => {
+    const table = sharedRoulette();
+    table.store.set(leaveAtom);
+    await table.shown();
+
+    await table.refuse("tableBusy");
+    await table.wait(LAYOUT_INTERVAL_MS);
+
+    expect(table.sent()).toEqual([LEAVE]);
+  });
+
   it("goes in place of chips the table hasn't been sent", async () => {
     const table = sharedRoulette();
     tap(table, "17");

@@ -51,10 +51,15 @@ export function createBetSender(store: Store): BetSender {
   let isStopped = false;
 
   /** Leaves this on the felt, or what the scene shows of the table's bets. */
-  function dropFor(bets: Bets | null): void {
+  function dropBets(bets: Bets | null): void {
     store.set(draftBetsAtom, bets);
     store.set(betHistoryAtom, []);
     store.set(wantsSpinAtom, false);
+  }
+
+  /** Forgets a Leave that hasn't gone too. */
+  function dropFor(bets: Bets | null): void {
+    dropBets(bets);
     store.set(wantsLeaveAtom, false);
   }
 
@@ -191,7 +196,8 @@ export function createBetSender(store: Store): BetSender {
   return {
     received(message) {
       if (message.kind === "rejected") {
-        drop();
+        // A Leave still waiting hasn't been sent, so it isn't what's refused.
+        dropBets(null);
       } else if (message.kind === "snapshot") {
         drop();
         clearLate();
