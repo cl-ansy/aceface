@@ -29,6 +29,8 @@ const NOTCH_PX = 100;
 const FAST_NOTCH_PX = 1000;
 const SMALL_STEP_PX = 25;
 const FIREFOX_NOTCH_LINES = 3;
+const NO_PAUSE_MS = 150;
+const PAUSE_MS = 250;
 
 const spotUnder = ({ clientX }: { readonly clientX: number }): Spot | null =>
   SPOTS[Math.floor(clientX / SPOT_PX)] ?? null;
@@ -74,7 +76,11 @@ function layout({ isOpen = true } = {}) {
     );
   }
   /** Turns the wheel, and says whether it was kept from the camera's controls. */
-  function wheel(clientX: number, deltaY: number, init = {}): boolean {
+  function wheel(
+    clientX: number,
+    deltaY: number,
+    { at: timeStamp = 0, ...init }: { at?: number } & WheelEventInit = {},
+  ): boolean {
     const event = new WheelEvent("wheel", {
       deltaY,
       bubbles: true,
@@ -82,6 +88,7 @@ function layout({ isOpen = true } = {}) {
     });
     // happy-dom's has no pointer.
     Object.assign(event, { clientX, ctrlKey: false, buttons: 0, ...init });
+    Object.defineProperty(event, "timeStamp", { value: timeStamp });
     const heardFurtherOut = vi.fn();
     const frame = document.createElement("div");
     frame.append(element);
@@ -435,6 +442,34 @@ describe("the wheel", () => {
     wheel(at(3), -SMALL_STEP_PX);
 
     expect(placed).toEqual([id(3)]);
+  });
+
+  it("keeps zooming onto a spot until it pauses", () => {
+    const { placed, wheel } = layout();
+    const kept = [
+      wheel(OFF_PRINT, -NOTCH_PX, { at: 0 }),
+      wheel(at(3), -NOTCH_PX, { at: NO_PAUSE_MS }),
+      wheel(at(3), -NOTCH_PX, { at: 2 * NO_PAUSE_MS }),
+    ];
+
+    expect([kept, placed]).toEqual([[false, false, false], []]);
+  });
+
+  it("bets again once a zoom has paused", () => {
+    const { placed, wheel } = layout();
+    wheel(OFF_PRINT, -NOTCH_PX, { at: 0 });
+    wheel(at(3), -NOTCH_PX, { at: PAUSE_MS });
+
+    expect(placed).toEqual([id(3)]);
+  });
+
+  it("drops a part of a notch when a zoom starts", () => {
+    const { placed, wheel } = layout();
+    wheel(at(3), -2 * SMALL_STEP_PX, { at: 0 });
+    wheel(at(3), -SMALL_STEP_PX, { at: 0, ctrlKey: true });
+    wheel(at(3), -SMALL_STEP_PX, { at: PAUSE_MS });
+
+    expect(placed).toEqual([]);
   });
 
   it("is kept from the camera over a spot", () => {

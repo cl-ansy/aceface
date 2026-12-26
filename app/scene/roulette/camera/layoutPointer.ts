@@ -12,6 +12,8 @@ const RIGHT_BUTTON = 2;
 const NOTCH_PX = 60;
 const LINES_PER_NOTCH = 3;
 const LINE_PX = NOTCH_PX / LINES_PER_NOTCH;
+/** How long the wheel rests before a scroll that zoomed can bet. */
+const ZOOM_PAUSE_MS = 200;
 
 const FELT_PLANE = new Plane(new Vector3(0, 1, 0), -ROULETTE_TABLE.felt.y);
 
@@ -97,6 +99,8 @@ export function listenToLayout(
   let aimingButton: number | null = null;
   /** How far the wheel has turned over the lit spot since it last moved a chip. */
   let wheeledPx = 0;
+  /** When the wheel last zoomed, on the clock of the events' own times. */
+  let zoomedAt = -Infinity;
   /** Where the pointer that aims is, or null while none does. */
   let aimedFrom: ScreenPoint | null = null;
   let litSpot: Spot | null = null;
@@ -249,14 +253,19 @@ export function listenToLayout(
   }
 
   function onWheel(event: WheelEvent): void {
+    // Zooming in can bring a spot under a pointer that was off the layout.
+    const isStillZooming = event.timeStamp - zoomedAt < ZOOM_PAUSE_MS;
     const isTurningTable = event.buttons !== 0 && aimingButton === null;
     // A trackpad's pinch comes as the wheel with Ctrl.
     if (
+      isStillZooming ||
       event.ctrlKey ||
       isTurningTable ||
       !isBettingOpen() ||
       spotUnder(event) === null
     ) {
+      zoomedAt = event.timeStamp;
+      wheeledPx = 0;
       return;
     }
     event.preventDefault();
