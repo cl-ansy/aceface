@@ -3,7 +3,6 @@ import {
   APIError,
   createAuthEndpoint,
   createAuthMiddleware,
-  getAuthoritativeSessionFromCtx,
 } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { generateRandomString } from "better-auth/crypto";
@@ -91,9 +90,7 @@ const usernameBodySchema = z.strictObject({
 type EndpointContext = Parameters<
   Parameters<typeof createAuthMiddleware>[0]
 >[0];
-type Session = NonNullable<
-  Awaited<ReturnType<typeof getAuthoritativeSessionFromCtx>>
->;
+type Session = NonNullable<EndpointContext["context"]["session"]>;
 
 /**
  * Accounts with an email and a password, which a guest's becomes once they set
@@ -383,15 +380,25 @@ function parseBody<Body>(schema: z.ZodType<Body>, value: unknown): Body {
   return body.data;
 }
 
-/** From the database, since the cookie can outlive a sign-out. */
+/**
+ * From the database, since the cookie can outlive a sign-out. Better Auth's own
+ * helper would turn a D1 error into no session. The context keeps the session,
+ * or Better Auth's /update-user would read it again through that helper.
+ */
 async function requireSession(ctx: EndpointContext): Promise<Session> {
-  const session = await getAuthoritativeSessionFromCtx(ctx);
-  if (session === null) {
+  const { authCookies, internalAdapter, secret } = ctx.context;
+  const token = await ctx.getSignedCookie(
+    authCookies.sessionToken.name,
+    secret,
+  );
+  const session = token ? await internalAdapter.findSession(token) : null;
+  if (session === null || session.session.expiresAt < new Date()) {
     throw accountError("UNAUTHORIZED", {
       code: "UNAUTHORIZED",
       message: "Unauthorized",
     });
   }
+  ctx.context.session = session;
   return session;
 }
 

@@ -40,11 +40,13 @@ const REQUEST_RESET = "/request-password-reset";
 const SIGN_IN = "/sign-in/email";
 const SET_PASSWORD = "/set-password";
 const CHANGE_PASSWORD = "/change-password";
+const UPDATE_USER = "/update-user";
 const PASSWORD = "correct horse";
 const NEW_PASSWORD = "battery staple";
 const WRONG_PASSWORD = "not the password";
 const POLICY_VIOLATION = 1008;
 const HOUR_MS = 60 * 60 * 1000;
+const SESSION_READ = /from "session"/i;
 
 let emails: Array<Email>;
 let requestCount = 0;
@@ -597,14 +599,19 @@ describe("signing in", () => {
   });
 });
 
-/** What a browser still sends once its session was ended elsewhere and the cookie cache has expired. */
-async function endedCookie(email: string): Promise<string> {
-  const { cookie } = await newAccount(email);
-  await setPassword(await resetLink(email));
+/** What a browser sends once the cookie cache has expired. */
+function withoutCachedSession(cookie: string): string {
   return cookie
     .split("; ")
     .filter((pair) => !pair.includes("session_data"))
     .join("; ");
+}
+
+/** What a browser still sends once its session was ended elsewhere and the cookie cache has expired. */
+async function endedCookie(email: string): Promise<string> {
+  const { cookie } = await newAccount(email);
+  await setPassword(await resetLink(email));
+  return withoutCachedSession(cookie);
 }
 
 describe("a browser whose session was ended elsewhere", () => {
@@ -637,6 +644,68 @@ test("a revoked session is refused while its cookie is still cached", async () =
   const response = await changePassword(cookie, NEW_PASSWORD);
 
   expect(response.status).toBe(401);
+});
+
+test("a session past its end in the database is refused", async () => {
+  const { user, cookie } = await newAccount("expired@example.com");
+  await env.DB.prepare(
+    `UPDATE "session" SET "expiresAt" = ?2 WHERE "userId" = ?1`,
+  )
+    .bind(user.id, new Date(Date.now() - HOUR_MS).toISOString())
+    .run();
+
+  const response = await changePassword(cookie);
+
+  expect(await answer(response)).toEqual(refusal(401, "UNAUTHORIZED"));
+});
+
+test.each([
+  {
+    path: REQUEST_SAVE,
+    newPlayer: newGuest,
+    body: { email: "unread-save@example.com" },
+  },
+  {
+    path: CHANGE_PASSWORD,
+    newPlayer: () => newAccount("unread-change@example.com"),
+    body: { currentPassword: PASSWORD, newPassword: NEW_PASSWORD },
+  },
+  {
+    path: UPDATE_USER,
+    newPlayer: () => newAccount("unread-update@example.com"),
+    body: { username: "Unread Session" },
+  },
+])(
+  "$path answers 500 when the database can't read the session",
+  async ({ path, newPlayer, body }) => {
+    const { cookie } = await newPlayer();
+    vi.spyOn(console, "error").mockReturnValue();
+    const prepare = env.DB.prepare.bind(env.DB);
+    vi.spyOn(env.DB, "prepare").mockImplementation((sql) => {
+      if (SESSION_READ.test(sql)) {
+        throw new Error("D1 is down");
+      }
+      return prepare(sql);
+    });
+
+    const response = await post(path, body, { cookie });
+
+    expect(response.status).toBe(500);
+  },
+);
+
+test("picking a username reads the session once", async () => {
+  const { cookie } = await newAccount("read-once@example.com");
+  const prepare = vi.spyOn(env.DB, "prepare");
+
+  await post(
+    UPDATE_USER,
+    { username: "Read Once" },
+    { cookie: withoutCachedSession(cookie) },
+  );
+
+  const reads = prepare.mock.calls.filter(([sql]) => SESSION_READ.test(sql));
+  expect(reads).toHaveLength(1);
 });
 
 describe("guesses at a password", () => {
