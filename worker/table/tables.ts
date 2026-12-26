@@ -35,6 +35,7 @@ const TABLES_BY_GAME: Readonly<Record<GameName, GameTables>> = {
     open: (host, isPermanent) =>
       openHostedTable(host, {
         game: blackjack,
+        gameName: "blackjack",
         rules: BLACKJACK_RULES,
         isPermanent,
       }),
@@ -45,6 +46,7 @@ const TABLES_BY_GAME: Readonly<Record<GameName, GameTables>> = {
     open: (host, isPermanent) =>
       openHostedTable(host, {
         game: roulette,
+        gameName: "roulette",
         rules: ROULETTE_RULES,
         isPermanent,
       }),

@@ -11,6 +11,7 @@ import type {
   TableGame,
 } from "@aceface/engine";
 
+import type { GameName } from "../../apiContract.ts";
 import {
   buyIn,
   openWallet,
@@ -127,6 +128,8 @@ type TableConfig<
     Reason,
     Stored
   >;
+  /** As its rounds are recorded. */
+  readonly gameName: GameName;
   readonly rules: State["rules"];
   /** Whether it's kept however long nobody comes. */
   readonly isPermanent: boolean;
@@ -152,6 +155,7 @@ export function openHostedTable<
   host: TableHost,
   {
     game,
+    gameName,
     rules,
     isPermanent,
   }: TableConfig<State, Seat, Action, Event, View, ClientEvent, Reason, Stored>,
@@ -597,6 +601,7 @@ export function openHostedTable<
     });
     const { recorded, failures, batchError } = await sendEntries(
       db,
+      gameName,
       sent.map(({ entry }) => entry),
     );
     if (batchError !== null) {

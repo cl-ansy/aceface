@@ -2334,6 +2334,7 @@ describe("money D1 doesn't have yet", () => {
     const guest = await leftUnpaid();
     await sendEntries(
       env.DB,
+      "blackjack",
       (await stored()).outbox.map(({ entry }) => entry),
     );
     expect(await wallet(guest)).toEqual(FULL_WALLET);
@@ -2517,7 +2518,7 @@ describe("a round that's over", () => {
       event.type === "roundEnded" ? [event.summary] : [],
     );
     const { results: rounds } = await env.DB.prepare(
-      `SELECT rounds.table_id AS tableId, summary, ended_at AS endedAt,
+      `SELECT rounds.table_id AS tableId, game, summary, ended_at AS endedAt,
          json_group_array(json_array(seat, round_players.user_id, net_cents)
            ORDER BY seat) AS players
        FROM rounds JOIN round_players ON round_id = rounds.id
@@ -2534,6 +2535,7 @@ describe("a round that's over", () => {
     ).toEqual([
       {
         tableId: "main",
+        game: "blackjack",
         summary,
         endedAt,
         players: [

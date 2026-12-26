@@ -1,3 +1,4 @@
+import type { GameName } from "../../apiContract.ts";
 import { ledgerInsert, savedTopUp } from "../money.ts";
 import type { LedgerEntry } from "../money.ts";
 
@@ -85,18 +86,20 @@ export type SendResult = {
  */
 export async function sendEntries(
   db: D1Database,
+  game: GameName,
   entries: ReadonlyArray<OutboxEntry>,
 ): Promise<SendResult> {
   try {
-    await db.batch(entries.flatMap((entry) => insertsFor(db, entry)));
+    await db.batch(entries.flatMap((entry) => insertsFor(db, game, entry)));
     return { recorded: entries, failures: [], batchError: null };
   } catch (error) {
-    return { ...(await sendOneByOne(db, entries)), batchError: error };
+    return { ...(await sendOneByOne(db, game, entries)), batchError: error };
   }
 }
 
 async function sendOneByOne(
   db: D1Database,
+  game: GameName,
   entries: ReadonlyArray<OutboxEntry>,
 ): Promise<Omit<SendResult, "batchError">> {
   const recorded: Array<OutboxEntry> = [];
@@ -110,7 +113,7 @@ async function sendOneByOne(
       continue;
     }
     try {
-      await db.batch([...insertsFor(db, entry)]);
+      await db.batch([...insertsFor(db, game, entry)]);
       recorded.push(entry);
     } catch (error) {
       failures.push({ entry, error });
@@ -121,10 +124,11 @@ async function sendOneByOne(
 
 function insertsFor(
   db: D1Database,
+  game: GameName,
   entry: OutboxEntry,
 ): ReadonlyArray<D1PreparedStatement> {
   if (entry.kind === "round") {
-    return roundInserts(db, entry);
+    return roundInserts(db, game, entry);
   }
   return entry.kind === "cashOut"
     ? [ledgerInsert(db, entry), savedTopUp(db, entry.userId)]
@@ -133,16 +137,17 @@ function insertsFor(
 
 function roundInserts(
   db: D1Database,
+  game: GameName,
   { ref, tableId, endedAtSeconds, summary, players }: RoundEntry,
 ): ReadonlyArray<D1PreparedStatement> {
   return [
     db
       .prepare(
-        `INSERT INTO rounds (id, table_id, summary, ended_at)
-         VALUES (?1, ?2, ?3, ?4)
+        `INSERT INTO rounds (id, table_id, game, summary, ended_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)
          ON CONFLICT (id) DO NOTHING`,
       )
-      .bind(ref, tableId, JSON.stringify(summary), endedAtSeconds),
+      .bind(ref, tableId, game, JSON.stringify(summary), endedAtSeconds),
     ...players.map(({ seat, userId, netCents }) =>
       db
         .prepare(
