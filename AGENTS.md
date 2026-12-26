@@ -41,7 +41,7 @@ Production serves on `gambaly.com` and `aceface.io` (Workers Custom Domains in `
 The repo is shaped like what `cf init` scaffolds for a Vite + React app, with the `cf` CLI, `@cloudflare/vite-plugin` v2 and a typed `cloudflare.config.ts` instead of Wrangler. The plugin expects the Worker and its config inside the Vite project, so the root stays the app and the Worker, and the one other package is the engine. `pnpm-workspace.yaml` lists the root (`.`) beside `engine`, since `cf build` refuses to run at a workspace root that isn't one of its packages. Don't split the repo further.
 
 - `app/`: the React app, with the path alias `@/*`. `app/main.tsx` is the entry, loaded by the root `index.html`.
-  - `scene/`: the R3F scene and the HUD. `common/` is game-agnostic, and `blackjack/` is the table, in `bar/`, `badges/`, `panels/`, `pieces/` for the cards and chips, and `timeline/` for its motion, which runs on `common/timeline/`.
+  - `scene/`: the R3F scene and the HUD. `common/` is game-agnostic, and `blackjack/` is the table, in `bar/`, `badges/`, `panels/`, `pieces/` for the cards and chips, and `timeline/` for its motion, which runs on `common/timeline/`. `roulette/` is the roulette table, which `/?roulette` opens on a local table.
   - `state/`: Jotai atoms on one explicit store. `connection/`: `TableConnection`, `RemoteTable`, `LocalTable` and the factory that picks one.
   - `session/` and `account/`: who the player is to the server, and the account's screens.
   - `components/ui/`: Radix wrappers. `styles/`: the design's tokens. `dev/`: the Dev panel, the style guide and `/?replay`.
@@ -68,6 +68,7 @@ Each folder below has an `AGENTS.md` of its own, with the constraints its code c
 | `app/scene/blackjack/`: `bar/`, `badges/`, `panels/`, `pieces/`, chips, purses or keys                               | `app/scene/blackjack/AGENTS.md`          |
 | `app/scene/common/timeline/`, or anything that moves                                                                 | `app/scene/common/timeline/AGENTS.md`    |
 | `blackjack/timeline/`, `layout.ts`, `cardRests.ts`, `rack.ts` or `purse.ts` in `pieces/`, or what moves in blackjack | `app/scene/blackjack/timeline/AGENTS.md` |
+| `app/scene/roulette/`, the wheel, the spin or `app/lib/rouletteTable.ts`                                             | `app/scene/roulette/AGENTS.md`           |
 | `app/state/`                                                                                                         | `app/state/AGENTS.md`                    |
 | `app/connection/`                                                                                                    | `app/connection/AGENTS.md`               |
 | `app/session/`, `app/account/`                                                                                       | `app/session/AGENTS.md`                  |

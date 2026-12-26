@@ -339,10 +339,10 @@ The table is the show: real felt, chips and cards, lit from above. The interface
 - `key-main` is for the one key that commits you, such as Bet, Take, Sit or Pay back. `key-side` is for every other key.
 - `loss` is Stand's brick. It's for a bust and a lost amount, never for a warning.
 - `error` is a lighter brick, for text on `surface` and `surface-raised` when something is wrong: a form's error and Reconnecting. It's never a fill.
-- `hint` is the only green outside the chips. It rings basic strategy's best play, on its key and on its chart cell.
+- `hint` is the only green outside the chips and roulette's recent numbers. It rings basic strategy's best play, on its key and on its chart cell.
 - An `-off` color is its key's color mixed at 42% over `surface`, the lip too, and the text at 50%. Its text is under 4.5:1 on purpose, since the key is disabled.
 - `edge` is a field's border, and the countdown while the table waits for someone else, which drains over `surface`, since `line` is too close to it. `line` only decorates.
-- The `chip-*` bodies are a shade quieter than the chips on the table, and are for chips drawn in the bar.
+- The `chip-*` bodies are a shade quieter than the chips on the table, and are for chips drawn in the bar. The one exception is roulette's recent numbers, which use `chip-5`, `chip-100` and `chip-25` as the wheel's red, black and green, since players read the row by its colors.
 
 ## Typography
 
@@ -450,6 +450,7 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
   | Even money | EVEN MONEY, `accent` if it's yours | `accent` |
   | Surrender  | SURRENDERED 16, dark               | `loss`   |
 
+- **Recent numbers.** Where roulette's ball has landed, newest at the left, in one flat row under the wordmark and flush with the left edge. A cell is 36px high and at least 36px wide, with the number in `text` at `side-phone`'s size on `chip-5` for red, `chip-100` for black and `chip-25` for 0 and 00. The last ten show, or eight under `bar`, and nothing before the first spin.
 - **Coin and sign.** The coin has the plain G and goes beside a balance, at 30px. The sign is the G with two lines through it and is written before an amount, at 34px or more. An amount takes one or the other. No screen uses the sign yet: an amount on a badge, a key or a plate is a bare number. Both are rendered brass, like the chips, so they're never flattened to one color or redrawn as SVGs. `build-credits.py` in `aceface-assets` renders them. Its export puts the coin in `public/assets/credits/`. The sign has no export until a screen uses it.
 - **Sheet.** A title or tabs, then what it asks. It has no description unless there's something to say that the rest doesn't. It ends in one `key-main` and at most one `key-side`, the side one first.
 - **Lobby.** A sheet with a row for each table and a 2px `line` between them. A row has the table's name in 28px capitals, the one heavy thing in it besides the key. The rest is `body`. Under the name are the game, the minimum bet and the seats taken over the total, as in 3/7 seated, all in `text-muted`. While someone is seated and there's room, the count taken is in `text` at 700, since that's what a player picks by. The code is in `text-muted`: from 856px in a column of its own, 24px left of the key, and under that right after the name. A table with no name has its code in the name's place. The main table is the only one with no code, since a player can name theirs MAIN TABLE too. The 44px Join key is a `key-side`, since no one table is the main choice. A full table's name is `text-muted` too and its key is off, so the whole row drops back, and the table you're at says You're here in place of the key. Only the rows scroll, so the title and Refresh stay on screen. Refresh is a 44px `key-side` at the right, quieter than a sheet's own keys. With no rows it says no tables are open.
@@ -461,5 +462,5 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
 - Do put every control on the same center line, measured on the keys' faces and not their lips.
 - Don't give the menu, the chevrons, a tab or a close button a key's face.
 - Don't put chip values in square buttons.
-- Don't use `accent` for decoration, or any green but `hint` outside a chip.
+- Don't use `accent` for decoration, or any green but `hint` outside a chip and roulette's recent numbers.
 - Don't round a panel, or float a small card in empty space.
