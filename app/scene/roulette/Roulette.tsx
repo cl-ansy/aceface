@@ -14,6 +14,7 @@ import { RouletteRules } from "@/scene/roulette/panels/RouletteRules";
 import { SpinHistoryDialog } from "@/scene/roulette/panels/SpinHistory";
 import {
   YourBetsDialog,
+  YourBetsOverBar,
   YourBetsPanel,
 } from "@/scene/roulette/panels/YourBets";
 import RouletteScene from "@/scene/roulette/RouletteScene";
@@ -51,6 +52,7 @@ export default function Roulette() {
             </div>
           </div>
         </div>
+        <YourBetsOverBar />
         <ui.Out />
         <ConnectingNotice />
         <RouletteRules />

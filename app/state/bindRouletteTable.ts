@@ -16,6 +16,7 @@ import type {
 import { announcement } from "@/scene/roulette/announce";
 import type { Timeline } from "@/scene/roulette/timeline/timeline";
 import { WATCH_LANDED_MS } from "@/scene/roulette/timeline/timing";
+import { betsDialogAtom } from "@/state/betsDialogAtom";
 import { bindTable } from "@/state/bindTable";
 import type { GameBinding, GameSession } from "@/state/bindTable";
 import { countSecondsLeft } from "@/state/countSecondsLeft";
@@ -158,6 +159,13 @@ function startSession(
     received(message) {
       if (message.kind === "snapshot") {
         snapshotBets = message.view.you?.seats[0]?.lastBets ?? null;
+      } else if (
+        message.kind === "update" &&
+        !timeline.isInstant() &&
+        message.events.some(({ type }) => type === "betsLocked")
+      ) {
+        // The list shows by itself while the ball rolls. With no motion it never does, so the sheet stays.
+        store.set(betsDialogAtom, false);
       }
       betSender.received(message);
     },
