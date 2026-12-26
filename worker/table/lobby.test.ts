@@ -11,7 +11,7 @@ import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { PERMANENT_TABLES } from "../../apiContract.ts";
-import type { LobbyTable } from "../../apiContract.ts";
+import type { GameName, LobbyTable } from "../../apiContract.ts";
 import { VACANT_MS } from "./alarmTime.ts";
 import { MAX_LISTED_TABLES, PERMANENT_TIMEOUT_MS } from "./lobby.ts";
 import { RETRY_MS } from "./outbox.ts";
@@ -20,7 +20,12 @@ import { TableObject } from "./tableObject.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
 import { holdSeatCount, interceptSeatCount } from "../testing/seatCounts.ts";
-import { joinTable, stackTable, tableNamed } from "../testing/seats.ts";
+import {
+  joinRoulette,
+  joinTable,
+  stackTable,
+  tableNamed,
+} from "../testing/seats.ts";
 import type { TablePlayer } from "../testing/seats.ts";
 
 const NAME = "Night Owls";
@@ -101,6 +106,7 @@ async function socketsGone(table: string): Promise<void> {
 async function newTable(
   name: string | null = NAME,
   ageMs = 0,
+  game: GameName = "blackjack",
 ): Promise<string> {
   const code = await createTable(
     db,
@@ -108,6 +114,7 @@ async function newTable(
     crypto.randomUUID(),
     crypto.randomUUID(),
     name,
+    game,
     new Date(Date.now() - ageMs),
   );
   if (code === null) {
@@ -353,6 +360,23 @@ describe("a new table", () => {
     three.act(3, { type: "leave" });
 
     await seatsReported(code, 1);
+  });
+
+  test("shows its game", async () => {
+    const code = await newTable(NAME, 0, "roulette");
+    const player = await joinRoulette(owner.cookie, code);
+    player.sit(8);
+    await player.until("seatJoined");
+    await seatsReported(code, 1);
+
+    expect((await lobby())[2]).toEqual({
+      ...EMPTY_ROULETTE,
+      code,
+      name: NAME,
+      seatsTaken: 1,
+    });
+    player.socket.close();
+    await socketsGone(code);
   });
 
   test("shows no name when it has none", async () => {

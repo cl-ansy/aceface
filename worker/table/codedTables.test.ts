@@ -77,6 +77,7 @@ async function newTable(): Promise<string> {
     crypto.randomUUID(),
     crypto.randomUUID(),
     null,
+    "blackjack",
     new Date(),
   );
   if (made === null) {

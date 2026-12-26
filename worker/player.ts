@@ -1,7 +1,11 @@
 import { exports } from "cloudflare:workers";
 import { z } from "zod";
 
-import { API_PATHS, IDEMPOTENCY_KEY_HEADER } from "../apiContract.ts";
+import {
+  API_PATHS,
+  GAME_NAMES,
+  IDEMPOTENCY_KEY_HEADER,
+} from "../apiContract.ts";
 import type {
   LobbyTables,
   MeAnswer,
@@ -57,6 +61,7 @@ const repaymentSchema = z.object({
 // Strict, so a page that asks for anything else, such as a private table, isn't given a public one.
 const newTableSchema = z.strictObject({
   name: z.string().nullable(),
+  game: z.enum(GAME_NAMES).optional(),
 }) satisfies z.ZodType<NewTableRequest>;
 
 /** What a signed-in player can ask for, by method and path. */
@@ -171,6 +176,7 @@ async function postTable(
   if (!newTable.ok) {
     return newTable.refusal;
   }
+  const { game = "blackjack" } = newTable.body;
   const name = tidyTableName(newTable.body.name ?? "");
   if (!isTableNameAllowed(name)) {
     return errorResponse("nameNotAllowed", BAD_REQUEST);
@@ -181,6 +187,7 @@ async function postTable(
     key,
     ipFrom(request.headers),
     name === "" ? null : name,
+    game,
     new Date(),
   );
   return code === null

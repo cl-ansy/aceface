@@ -1,6 +1,7 @@
 import { createRandomInt } from "@aceface/engine";
 
 import { CODE_LENGTH, CODE_PREFIXES } from "../../apiContract.ts";
+import type { GameName } from "../../apiContract.ts";
 
 /** Without 0, O, 1, I and L, which look alike. */
 const CODE_CHARACTERS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -29,9 +30,10 @@ export function parseCode(text: string): string | null {
 
 /**
  * Makes a table and gives its code, or null past a limit. A repeat, with the
- * same key, gets the first table as it was. The limits are in the insert's
- * WHERE, so requests that arrive together can't all pass. A table nobody has
- * opened has no object to clean it up, so old ones go here.
+ * same key, gets the first table as it was, whatever game it asks for. The
+ * limits are in the insert's WHERE, so requests that arrive together can't all
+ * pass. A table nobody has opened has no object to clean it up, so old ones go
+ * here.
  */
 export async function createTable(
   db: D1Database,
@@ -39,11 +41,12 @@ export async function createTable(
   key: string,
   ip: string,
   name: string | null,
+  game: GameName,
   now: Date,
 ): Promise<string | null> {
   const nowSeconds = toSeconds(now.getTime());
   for (;;) {
-    const code = randomCode();
+    const code = randomCode(game);
     const [, taken, , keyed] = await db.batch<{ code: string }>([
       db
         .prepare(
@@ -183,10 +186,11 @@ function selectTable(db: D1Database, code: string): D1PreparedStatement {
   return db.prepare("SELECT code FROM tables WHERE code = ?1").bind(code);
 }
 
-function randomCode(): string {
-  return Array.from({ length: CODE_LENGTH }, () =>
+function randomCode(game: GameName): string {
+  const characters = Array.from({ length: CODE_LENGTH }, () =>
     CODE_CHARACTERS.charAt(randomInt(CODE_CHARACTERS.length)),
-  ).join("");
+  );
+  return CODE_PREFIXES[game] + characters.join("");
 }
 
 function toSeconds(ms: number): number {

@@ -160,7 +160,11 @@ export type AccountErrorCode =
 
 export type RepaymentRequest = { readonly amountCents: number };
 
-export type NewTableRequest = { readonly name: string | null };
+export type NewTableRequest = {
+  readonly name: string | null;
+  /** Blackjack when it's left out, as by a page from before there was a choice. */
+  readonly game?: GameName;
+};
 
 /** What each account route takes, by its key in `AUTH_PATHS`. */
 export type AccountBodies = {
