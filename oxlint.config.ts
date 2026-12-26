@@ -55,6 +55,13 @@ const GAME_ATOM_IMPORT = {
   message: TABLE_VIEW_IMPORT.message,
 };
 
+const LATEST_BALANCE_IMPORT = {
+  regex: String.raw`(^|/)state/(game|blackjackAtoms)(\.ts)?$`,
+  importNames: ["latestBalanceCentsAtom"],
+  message:
+    "Roulette's scene reads balanceCentsAtom. The latest balance has the win while the ball still rolls.",
+};
+
 const APP_OR_WORKER_IMPORT = {
   regex: String.raw`\.\./(app/|worker/|apiContract)`,
   message: "engine/ holds pure logic: no app or Worker imports.",
@@ -150,6 +157,21 @@ export default defineConfig({
         "no-restricted-imports": [
           "error",
           appImports(TABLE_VIEW_IMPORT, ROULETTE_VIEW_IMPORT, GAME_ATOM_IMPORT),
+        ],
+      },
+    },
+    {
+      files: ["app/scene/roulette/**"],
+      excludeFiles: ["**/*.test.{ts,tsx}"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          appImports(
+            TABLE_VIEW_IMPORT,
+            ROULETTE_VIEW_IMPORT,
+            GAME_ATOM_IMPORT,
+            LATEST_BALANCE_IMPORT,
+          ),
         ],
       },
     },

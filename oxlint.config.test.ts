@@ -142,6 +142,7 @@ const NO_MOTION_CLOCK = "Motion takes the time as now";
 const NO_MOTION_CHANCE = "Every client sees the same motion";
 const NO_TABLE_VIEW = "The scene reads displayedViewAtom";
 const NO_ROULETTE_VIEW = "The scene reads displayedRouletteViewAtom";
+const NO_LATEST_BALANCE = "Roulette's scene reads balanceCentsAtom";
 
 const importingName = (name: string, source: string) =>
   `export { ${name} } from "${source}";`;
@@ -199,6 +200,26 @@ const APP_REFUSED = [
     NO_TABLE_VIEW,
   ],
   ["the timeline", importingName("gameAtom", "@/state/game"), NO_TABLE_VIEW],
+  [
+    "roulette's scene",
+    importingName("latestBalanceCentsAtom", "@/state/game"),
+    NO_LATEST_BALANCE,
+  ],
+  [
+    "roulette's scene",
+    importingName("latestBalanceCentsAtom", "@/state/blackjackAtoms"),
+    NO_LATEST_BALANCE,
+  ],
+  [
+    "roulette's scene",
+    importingName("gameAtom", "@/state/game"),
+    NO_TABLE_VIEW,
+  ],
+  [
+    "roulette's scene",
+    importingName("latestRouletteViewAtom", "@/state/rouletteAtoms"),
+    NO_ROULETTE_VIEW,
+  ],
   ["the scene", importingName("lazy", "react"), NO_LAZY],
   ["app/lib", importingName("lazy", "react"), NO_LAZY],
   ["app/account", importingName("lazy", "react"), NO_LAZY],
@@ -219,6 +240,8 @@ const APP_ALLOWED = [
   ["the scene", importingName("useState", "react")],
   ["the scene", importingName("displayedViewAtom", "@/state/blackjackAtoms")],
   ["the scene", importingName("caughtUpAtom", "@/state/game")],
+  ["the scene", importingName("latestBalanceCentsAtom", "@/state/game")],
+  ["roulette's scene", importingName("balanceCentsAtom", "@/state/wallet")],
   [
     "the scene",
     importingName("displayedRouletteViewAtom", "@/state/rouletteAtoms"),
@@ -233,6 +256,7 @@ const APP_FIXTURE_PATHS = {
   "the timeline": (name: string) => `app/scene/blackjack/timeline/${name}.ts`,
   "the shared timeline": (name: string) =>
     `app/scene/common/timeline/${name}.ts`,
+  "roulette's scene": (name: string) => `app/scene/roulette/${name}.ts`,
   "roulette's timeline": (name: string) =>
     `app/scene/roulette/timeline/${name}.ts`,
   "cardRests.ts": () => "app/scene/blackjack/pieces/cardRests.ts",
