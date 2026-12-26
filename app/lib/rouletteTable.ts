@@ -1,6 +1,6 @@
 import type { TablePoint } from "@/lib/table";
 
-/** A flat rectangle on the felt. */
+/** The box round the felt's flat top, which is L-shaped, so this takes in the corner the wheel stands in. */
 export type FeltBounds = {
   readonly minX: number;
   readonly maxX: number;
@@ -51,7 +51,9 @@ export type RouletteMeasures = {
     /**
      * Straight between points: running in the bowl's groove, where the bowl's
      * slope meets the wheel's, the slope's foot at the pockets' outer wall,
-     * and at rest in a pocket.
+     * and at rest in a pocket. The first leg passes through the bowl's
+     * deflectors. The last is only clear in the middle of a pocket, so the
+     * ball has to turn with the wheel by then.
      */
     readonly path: ReadonlyArray<BallPathPoint>;
   };
