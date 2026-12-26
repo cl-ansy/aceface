@@ -22,9 +22,6 @@ import {
 
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 
-// worker/markerKey.test.ts imports these two from here.
-export { connectionAtom, connectionStatusAtom } from "@/state/table";
-
 /** The latest view the table sent. */
 export const tableViewAtom = atom<TableView | null>(null);
 
