@@ -1,6 +1,6 @@
 import { exports, waitUntil } from "cloudflare:workers";
 
-import { MAIN_TABLE } from "../../apiContract.ts";
+import { PERMANENT_TABLES } from "../../apiContract.ts";
 import { visitedTables } from "./tableCodes.ts";
 import type { TableObject } from "./tableObject.ts";
 
@@ -39,7 +39,7 @@ export function tellTables(
     );
   waitUntil(
     Promise.all([
-      tellAll([MAIN_TABLE]),
+      tellAll(PERMANENT_TABLES),
       withRetries(async () => visitedTables(db, userId), {
         log: "visitsUnread",
         user: userId,

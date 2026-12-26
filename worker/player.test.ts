@@ -3,7 +3,7 @@ import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 
-import { STARTING_GRANT_CENTS } from "../apiContract.ts";
+import { PERMANENT_TABLES, STARTING_GRANT_CENTS } from "../apiContract.ts";
 import { openWallet, readWallet } from "./money.ts";
 import {
   cookiesFrom,
@@ -512,28 +512,31 @@ describe("the player's open pages", () => {
     table.resolve();
   });
 
-  test("are logged by table and player each time one can't be told", async () => {
-    skipRetryWaits();
-    const log = vi.spyOn(console, "error").mockReturnValue();
-    const { user } = await (await getMe()).json<Me>();
-    vi.spyOn(TableObject.prototype, "reportWallet").mockRejectedValue(
-      new Error("The table is down"),
-    );
-
-    await post("/api/wallet/markers", { key: crypto.randomUUID() });
-
-    await vi.waitFor(() => {
-      expect(linesOf(log)).toEqual(
-        [true, true, true, false].map((willRetry) => ({
-          log: "tellFailed",
-          table: "main",
-          user: user.id,
-          willRetry,
-          error: expect.stringContaining("The table is down"),
-        })),
+  test.each(PERMANENT_TABLES)(
+    "are logged by player each time %s can't be told",
+    async (table) => {
+      skipRetryWaits();
+      const log = vi.spyOn(console, "error").mockReturnValue();
+      const { user } = await (await getMe()).json<Me>();
+      vi.spyOn(TableObject.prototype, "reportWallet").mockRejectedValue(
+        new Error("The table is down"),
       );
-    });
-  });
+
+      await post("/api/wallet/markers", { key: crypto.randomUUID() });
+
+      await vi.waitFor(() => {
+        expect(linesOf(log).filter((line) => line.table === table)).toEqual(
+          [true, true, true, false].map((willRetry) => ({
+            log: "tellFailed",
+            table,
+            user: user.id,
+            willRetry,
+            error: expect.stringContaining("The table is down"),
+          })),
+        );
+      });
+    },
+  );
 
   test("are logged by player when their tables can't be looked up", async () => {
     skipRetryWaits();

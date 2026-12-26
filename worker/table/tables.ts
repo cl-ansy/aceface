@@ -9,13 +9,11 @@ import {
   SEAT_COUNT as ROULETTE_SEAT_COUNT,
 } from "@aceface/engine/roulette";
 
-import { gameAt, MAIN_TABLE, PERMANENT_TABLES } from "../../apiContract.ts";
+import { gameAt, PERMANENT_TABLES } from "../../apiContract.ts";
 import type { GameName } from "../../apiContract.ts";
 import { openHostedTable } from "./hostedTable.ts";
 import type { HostedTable, TableHost } from "./hostedTable.ts";
 import { parseCode } from "./tableCodes.ts";
-
-export { MAIN_TABLE };
 
 /** What a game's new tables are like. `open` keeps the game's own types inside, so the two fit in one record. */
 type GameTables = {
