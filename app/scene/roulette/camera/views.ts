@@ -29,6 +29,10 @@ const SHORT_SCREEN_PX = 480;
 /** The header and the keys, with the plate above them, which the layout has to clear. */
 export const HEADER_PX = 84;
 export const BAR_PX = 128;
+/** The wordmark and the corner, which the recent numbers are under. */
+export const CORNER_PX = 48;
+/** The recent numbers' tap area, at the left of the layout and the wheel. */
+export const RECENT_NUMBERS_PX = 44;
 /** The list of your bets, at the right of the layout on a window that shows it there. */
 export const BETS_PANEL_PX = 232;
 export const MAX_DISTANCE = 40;

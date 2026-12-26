@@ -10,25 +10,25 @@ const CELL_COLORS: Readonly<Record<PocketColor, string>> = {
   green: "bg-chip-25",
 };
 
-/** A number the ball landed on, in a list of them, in the wheel's own colors. */
+/** A number the ball landed on, in the wheel's own colors. */
 export function PocketCell({
   pocket,
   className,
 }: {
   pocket: Pocket;
-  className?: string;
+  className: string;
 }) {
   const color = pocketColor(pocket);
   return (
-    <li
+    <span
       className={cn(
-        "text-text flex h-9 min-w-9 items-center justify-center",
+        "text-text flex items-center justify-center",
         CELL_COLORS[color],
         className,
       )}
     >
       {pocket}
       <span className="sr-only"> {color}</span>
-    </li>
+    </span>
   );
 }

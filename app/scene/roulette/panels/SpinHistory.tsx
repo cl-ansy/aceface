@@ -6,37 +6,55 @@ import { FactList } from "@/scene/common/panels/FactList";
 import type { DialogRow } from "@/scene/common/panels/TableMenu";
 import { PocketCell } from "@/scene/roulette/hud/PocketCell";
 import { spinSummary } from "@/scene/roulette/panels/spinSummary";
+import { pocketColor } from "@/scene/roulette/pocketText";
+import type { PocketColor } from "@/scene/roulette/pocketText";
 import { pastPocketsAtom } from "@/state/rouletteAtoms";
 import { spinHistoryDialogAtom } from "@/state/spinHistoryDialogAtom";
 
 export const SPIN_HISTORY = "Spin history";
 
-/** The numbers, with how often they came up beside them, or under them on an upright phone. */
+/** Red at the left and black at the right, with the zeros between them. */
+const LANES: Readonly<Record<PocketColor, string>> = {
+  red: "col-start-1",
+  green: "col-start-2",
+  black: "col-start-3",
+};
+
+/** A spin to a row, newest at the top, with how often each came up beside them, or under them on an upright phone. */
 function PastSpins() {
   const pockets = useAtomValue(pastPocketsAtom);
   return (
-    <section
-      aria-label={SPIN_HISTORY}
-      // It scrolls, and it's a Tab stop so the arrows can scroll it.
-      tabIndex={0}
-      className="focus-visible:focus-ring -mx-4 flex min-h-0 flex-wrap gap-x-12
-        gap-y-5 overflow-y-auto px-4 pt-1 -outline-offset-3! outline-none"
+    <div
+      className="bar:flex-row bar:gap-x-12 flex min-h-0 flex-col gap-x-6 gap-y-5
+        landscape:flex-row"
     >
       <ol
         aria-label="Past numbers, newest first"
-        className="caps text-side-phone grid w-full max-w-90 grid-cols-10
-          content-start"
+        // It scrolls, and it's a Tab stop so the arrows can scroll it. Relative,
+        // or the colors in words are laid out in the sheet and make that scroll too.
+        tabIndex={0}
+        className="caps text-side-phone focus-visible:focus-ring bar:basis-90
+          relative max-h-90 min-h-0 w-full max-w-90 [scrollbar-width:thin]
+          overflow-y-auto outline-none landscape:basis-90"
       >
         {pockets.map((pocket, index) => (
-          // Numbers repeat, so a cell is known by its place in the list.
-          <PocketCell key={index} pocket={pocket} className="min-w-0" />
+          <li
+            // Numbers repeat, so a spin is known by its place in the list.
+            key={index}
+            className="border-line grid h-9 grid-cols-[2fr_1fr_2fr] border-b"
+          >
+            <PocketCell
+              pocket={pocket}
+              className={LANES[pocketColor(pocket)]}
+            />
+          </li>
         ))}
       </ol>
-      <div className="grow basis-64">
+      <div className="bar:grow shrink-0 landscape:min-w-64 landscape:grow">
         <FactList groups={[spinSummary(pockets)]} className="bar:columns-1" />
         <p className="mt-5">Past spins don’t change the next one.</p>
       </div>
-    </section>
+    </div>
   );
 }
 

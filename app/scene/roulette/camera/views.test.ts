@@ -7,11 +7,14 @@ import { CAMERA_FOV } from "@/scene/common/cameras/TableCamera";
 import {
   BAR_PX,
   BETS_PANEL_PX,
+  CORNER_PX,
   HEADER_PX,
   MAX_DISTANCE,
+  RECENT_NUMBERS_PX,
   viewOf,
   viewPose,
 } from "@/scene/roulette/camera/views";
+import { MAX_COUNT, PHONE_COUNT } from "@/scene/roulette/hud/RecentNumbers";
 import globalsCss from "@/styles/globals.css?raw";
 
 const RING_POINTS = 24;
@@ -24,6 +27,13 @@ const EIGHT_PLAYERS_PX = 236;
 /** Your bets' title and total. */
 const LIST_HEAD_PX = 42;
 const BET_ROW_PX = 56;
+const RECENT_NUMBER_PX = 28;
+/** What a phone on its side keeps clear at its left, at most. */
+const NOTCH_PX = 59;
+/** Under this a screen shows the recent numbers it has room for. */
+const SHORT_SCREEN_PX = 480;
+/** `bar`. */
+const BAR_BREAKPOINT_PX = 856;
 
 const { felt, layout, wheel, ball } = ROULETTE_TABLE;
 
@@ -98,7 +108,32 @@ describe.each(SCREENS)("on a $width by $height screen", (screen) => {
       Math.min(left, right, top - HEADER_PX, bottom - BAR_PX),
     ).toBeGreaterThan(0);
   });
+
+  it.each([
+    { what: "layout", points: LAYOUT_CORNERS, isWatchingWheel: false },
+    { what: "wheel's numbers", points: NUMBER_RING, isWatchingWheel: true },
+  ])(
+    "shows the $what right of the recent numbers",
+    ({ points, isWatchingWheel }) => {
+      const notchPx = screen.height < SHORT_SCREEN_PX ? NOTCH_PX : 0;
+
+      const { left } = screenBox(points, isWatchingWheel, screen);
+
+      expect(left).toBeGreaterThan(notchPx + RECENT_NUMBERS_PX);
+    },
+  );
 });
+
+it.each(SCREENS.filter(({ height }) => height >= SHORT_SCREEN_PX))(
+  "has every recent number clear of the bar's plate at $width by $height",
+  ({ width, height }) => {
+    const count = width < BAR_BREAKPOINT_PX ? PHONE_COUNT : MAX_COUNT;
+
+    expect(CORNER_PX + count * RECENT_NUMBER_PX).toBeLessThanOrEqual(
+      height - BAR_PX - PLATE_PX,
+    );
+  },
+);
 
 it("prints 19 to 36 clear of the bar's plate on the shortest phone", () => {
   const foot = new Vector3(

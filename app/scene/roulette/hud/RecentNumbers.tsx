@@ -1,18 +1,24 @@
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { cn } from "@/lib/utils";
+import {
+  BAR_PX,
+  CORNER_PX,
+  RECENT_NUMBERS_PX,
+} from "@/scene/roulette/camera/views";
 import { PocketCell } from "@/scene/roulette/hud/PocketCell";
 import { SPIN_HISTORY } from "@/scene/roulette/panels/SpinHistory";
 import { pastPocketsAtom } from "@/state/rouletteAtoms";
 import { spinHistoryDialogAtom } from "@/state/spinHistoryDialogAtom";
 
-const MAX_COUNT = 10;
-/** What fits across the narrowest phone. The rest show from `bar`. */
-const PHONE_COUNT = 8;
-/** What stops short of the printed racetrack on a phone on its side, whatever its width. The layout's view changes at the same height, in `views.ts`. */
-const SHORT_SCREEN_COUNT = 5;
+export const MAX_COUNT = 10;
+/** The rest show from `bar`. */
+export const PHONE_COUNT = 8;
 
-/** Where the ball has landed, newest first. Pressing it opens the rest. */
+/** As many whole numbers as a short screen has room for between the corner and the keys, which have 8px of the bottom inset in them. */
+const FITTED_HEIGHT = `round(down, 100dvh - ${CORNER_PX + BAR_PX}px - env(safe-area-inset-top) - max(0px, env(safe-area-inset-bottom) - 8px), 1.75rem)`;
+
+/** Where the ball has landed, newest at the top. Pressing it opens the rest. */
 export function RecentNumbers() {
   const pockets = useAtomValue(pastPocketsAtom);
   const setHistoryOpen = useSetAtom(spinHistoryDialogAtom);
@@ -20,35 +26,32 @@ export function RecentNumbers() {
     return null;
   }
   return (
-    // Under the corner, which the top of the tap area can reach on a phone.
-    <div className="relative -z-1 min-w-0">
-      <ol
-        aria-label="Recent numbers"
-        // What Reconnecting leaves no room for wraps, and is cut off whole.
-        className="caps text-side-phone flex h-9 flex-wrap overflow-hidden
-          pl-[env(safe-area-inset-left)]"
-      >
-        {pockets.slice(0, MAX_COUNT).map((pocket, index) => (
-          <PocketCell
-            // Numbers repeat, so a cell is known by its place in the row.
-            key={index}
-            pocket={pocket}
-            className={cn(
-              index >= PHONE_COUNT && "max-bar:hidden",
-              index >= SHORT_SCREEN_COUNT && "[@media(height<480px)]:hidden",
-            )}
-          />
-        ))}
-      </ol>
+    <div className="relative shrink-0">
+      {/* Over the numbers, and larger than they are while there's one. */}
       <button
         type="button"
         aria-label={SPIN_HISTORY}
         onClick={() => setHistoryOpen(true)}
-        // Its tap area grows up to 44px and never down, where the printed layout starts.
-        className="focus-visible:focus-ring pointer-events-auto absolute inset-0
-          -outline-offset-3! outline-none before:absolute before:inset-x-0
-          before:-top-2 before:bottom-0 before:min-w-11"
+        className="peer pointer-events-auto absolute top-0 left-0 size-full
+          min-h-11 outline-none"
+        style={{ minWidth: RECENT_NUMBERS_PX }}
       />
+      <ol
+        aria-label="Recent numbers"
+        className="caps text-side-phone bg-surface peer-focus-visible:focus-ring
+          overflow-hidden pl-[env(safe-area-inset-left)] -outline-offset-3!"
+        style={{ maxHeight: FITTED_HEIGHT }}
+      >
+        {pockets.slice(0, MAX_COUNT).map((pocket, index) => (
+          <li
+            // Numbers repeat, so one is known by its place in the column.
+            key={index}
+            className={cn(index >= PHONE_COUNT && "max-bar:hidden")}
+          >
+            <PocketCell pocket={pocket} className="h-7 w-9" />
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
