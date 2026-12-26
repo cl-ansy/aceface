@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Countdown } from "@/state/countdown";
-import { TimeLeft } from "@/scene/blackjack/bar/CountdownLine";
+import { TimeLeft } from "@/scene/common/hud/CountdownLine";
 
 const LENGTH_MS = 25_000;
 const DRAIN = "countdown-drain";

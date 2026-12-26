@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { BANKRUPTCY_TEXT } from "@/scene/blackjack/bar/BankruptcyDialog";
-import { debtText } from "@/scene/blackjack/panels/DebtDialog";
+import { BANKRUPTCY_TEXT } from "@/scene/common/hud/BankruptcyDialog";
+import { debtText } from "@/scene/common/panels/DebtDialog";
 import {
   repaymentCents,
   repaymentSchema,
-} from "@/scene/blackjack/panels/repayment";
-import { walletOutcomeText } from "@/scene/blackjack/walletText";
+} from "@/scene/common/panels/repayment";
+import { walletOutcomeText } from "@/scene/common/hud/walletText";
 
 const MAX_CENTS = 145_000;
 

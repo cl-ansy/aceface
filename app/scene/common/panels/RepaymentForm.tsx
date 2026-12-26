@@ -21,14 +21,11 @@ import { formatAmount } from "@/lib/currency";
 import {
   repaymentCents,
   repaymentSchema,
-} from "@/scene/blackjack/panels/repayment";
-import type { RepaymentFields } from "@/scene/blackjack/panels/repayment";
-import { walletOutcomeText } from "@/scene/blackjack/walletText";
-import {
-  canSendAtom,
-  payDebtAtom,
-  repaymentAtom,
-} from "@/state/blackjackAtoms";
+} from "@/scene/common/panels/repayment";
+import type { RepaymentFields } from "@/scene/common/panels/repayment";
+import { walletOutcomeText } from "@/scene/common/hud/walletText";
+import { payDebtAtom } from "@/state/debt";
+import { canSendAtom, repaymentAtom } from "@/state/sending";
 
 const REFUSED_TEXT =
   "That didn’t go through. Check what you owe and try again.";

@@ -14,7 +14,7 @@ import {
   NEW_TABLE_FAILURE_TEXT,
   tableItems,
 } from "@/scene/common/panels/tableText";
-import TableScreens from "@/scene/blackjack/panels/TableScreens";
+import TableScreens from "@/scene/common/panels/TableScreens";
 import {
   currentTableAtom,
   tableSwitchAtom,

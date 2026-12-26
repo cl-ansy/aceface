@@ -2,13 +2,7 @@ import { useState } from "react";
 import { useAtomValue } from "jotai";
 
 import { cn } from "@/lib/utils";
-import { timeWarningText } from "@/state/countdown";
-import type { Countdown } from "@/state/countdown";
-import {
-  countdownAtom,
-  secondsLeftAtom,
-  timeWarningAtom,
-} from "@/state/blackjackAtoms";
+import type { Countdown } from "@/state/countSecondsLeft";
 import { pageVisibleAtom } from "@/state/pageVisibility";
 import { reducedMotionAtom } from "@/state/reducedMotion";
 
@@ -35,7 +29,7 @@ function Line({
 function DrainingLine({
   countdown: { at, lengthMs, isYours },
 }: {
-  countdown: Countdown;
+  countdown: Countdown<string>;
 }) {
   // Read once, since a new delay would make the animation jump.
   const [delayMs] = useState(() => at - lengthMs - Date.now());
@@ -58,7 +52,7 @@ export function TimeLeft({
   isMotionReduced,
   isPageVisible,
 }: {
-  countdown: Countdown;
+  countdown: Countdown<string>;
   seconds: number;
   isMotionReduced: boolean;
   isPageVisible: boolean;
@@ -96,10 +90,19 @@ export function TimeLeft({
  * the table waits for you with no time limit, and an empty one while it isn't
  * waiting.
  */
-export function CountdownLine({ isYourMove }: { isYourMove: boolean }) {
-  const countdown = useAtomValue(countdownAtom);
-  const seconds = useAtomValue(secondsLeftAtom);
-  const warning = useAtomValue(timeWarningAtom);
+export function CountdownLine({
+  countdown,
+  seconds,
+  warning,
+  isYourMove,
+}: {
+  countdown: Countdown<string> | null;
+  /** The whole seconds left, or null while nothing counts them. */
+  seconds: number | null;
+  /** What a screen reader says as your time runs out, or null until then. */
+  warning: string | null;
+  isYourMove: boolean;
+}) {
   const isMotionReduced = useAtomValue(reducedMotionAtom);
   const isPageVisible = useAtomValue(pageVisibleAtom);
   const isCounting = countdown !== null && seconds !== null;
@@ -108,7 +111,7 @@ export function CountdownLine({ isYourMove }: { isYourMove: boolean }) {
       {/* Always here, since a screen reader only reads changes to a live
           region it already knows. */}
       <div role="status" className="sr-only">
-        {warning && timeWarningText(warning.timer, warning.seconds)}
+        {warning}
       </div>
       {/* `line` is a rule along the bar, too close to `edge` to drain over. */}
       <div

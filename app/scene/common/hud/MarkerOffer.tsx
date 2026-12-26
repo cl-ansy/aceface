@@ -1,11 +1,11 @@
-import { MARKER_CENTS } from "@aceface/engine/blackjack";
+import { MARKER_CENTS } from "@aceface/engine";
 
 import { Button } from "@/components/ui/Button";
 import { formatCredits } from "@/lib/currency";
-import { NoticeRow } from "@/scene/blackjack/bar/NoticeRow";
-import { TABLE_KEYS } from "@/scene/blackjack/bar/shortcuts";
-import type { SideAction } from "@/scene/blackjack/bar/sideActions";
-import type { BankruptcyOffer } from "@/state/blackjackAtoms";
+import { NoticeRow } from "@/scene/common/hud/NoticeRow";
+import type { SideAction } from "@/scene/common/hud/sideAction";
+import { MARKER_KEY } from "@/scene/common/hud/tableKeys";
+import type { BankruptcyOffer } from "@/state/debt";
 
 /** In place of the bet while you're broke: a marker to take, and how to get to bankruptcy. */
 export function MarkerOffer({
@@ -31,11 +31,7 @@ export function MarkerOffer({
         </p>
       }
     >
-      <Button
-        shortcut={TABLE_KEYS.takeMarker}
-        disabled={disabled}
-        onClick={onTake}
-      >
+      <Button shortcut={MARKER_KEY} disabled={disabled} onClick={onTake}>
         Take a marker
       </Button>
     </NoticeRow>

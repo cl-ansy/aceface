@@ -1,6 +1,6 @@
 import { useAtomValue } from "jotai";
 
-import { linkNoticeAtom } from "@/state/blackjackAtoms";
+import { linkNoticeAtom } from "@/state/table";
 
 /**
  * Says the first connection is taking a while, over the empty table. It

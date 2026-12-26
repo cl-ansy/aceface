@@ -8,7 +8,7 @@ import { useOpenerFocus } from "@/components/ui/useOpenerFocus";
 import { tableDialogAtom } from "@/state/tableAtoms";
 
 const TableScreens = orLoadFailed(
-  () => import("@/scene/blackjack/panels/TableScreens"),
+  () => import("@/scene/common/panels/TableScreens"),
 );
 
 /** Where you find a table, make one, join one by its code or invite others to yours. */

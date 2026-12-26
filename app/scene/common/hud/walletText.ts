@@ -1,5 +1,5 @@
 import { SESSION_ENDED_TEXT } from "@/lib/failureText";
-import type { WalletRequestStatus } from "@/state/blackjackAtoms";
+import type { WalletRequestStatus } from "@/state/sending";
 
 /** What came of the last try at the wallet, or null while there's nothing to say. */
 export function walletOutcomeText(

@@ -9,7 +9,7 @@ import { seatedTable } from "@aceface/engine/blackjack/testing";
 import {
   LostSeatNotice,
   lostSeatText,
-} from "@/scene/blackjack/bar/LostSeatNotice";
+} from "@/scene/common/hud/LostSeatNotice";
 import {
   lostSeatAtom,
   stoppedStatusAtom,

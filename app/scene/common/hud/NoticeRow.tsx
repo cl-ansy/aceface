@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
-import type { SideAction } from "@/scene/blackjack/bar/sideActions";
+import type { SideAction } from "@/scene/common/hud/sideAction";
 
 /** A sentence in the bar's left half and what to do about it in the right, or on a phone with the keys under it. */
 export function NoticeRow({

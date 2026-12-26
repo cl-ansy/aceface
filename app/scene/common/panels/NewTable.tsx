@@ -16,14 +16,14 @@ import {
   OneFieldFormKey,
 } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
-import { ShareTable } from "@/scene/blackjack/panels/ShareTable";
+import { ShareTable } from "@/scene/common/panels/ShareTable";
 import { NEW_TABLE_FAILURE_TEXT } from "@/scene/common/panels/tableText";
-import { useSwitchProblem } from "@/scene/blackjack/panels/useSwitchProblem";
+import { useSwitchProblem } from "@/scene/common/panels/useSwitchProblem";
 import {
   canSwitchTableAtom,
   switchTableAtom,
   tableSwitchAtom,
-} from "@/state/blackjackAtoms";
+} from "@/state/switching";
 import { makeTableAtom, newTableAtom } from "@/state/tableAtoms";
 
 import { MAX_TABLE_NAME_LENGTH } from "../../../../apiContract.ts";

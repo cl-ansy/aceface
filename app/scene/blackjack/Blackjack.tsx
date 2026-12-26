@@ -10,10 +10,10 @@ import TableScene from "@/scene/common/scenes/TableScene";
 import { seatHomeAzimuth } from "@/scene/blackjack/badges/anchors";
 import BlackjackScene from "@/scene/blackjack/BlackjackScene";
 import CheatSheet from "@/scene/blackjack/panels/CheatSheet";
-import { ConnectingNotice } from "@/scene/blackjack/ConnectingNotice";
+import { ConnectingNotice } from "@/scene/common/hud/ConnectingNotice";
 import RulesDialog from "@/scene/blackjack/panels/RulesDialog";
 import TableCorner from "@/scene/blackjack/panels/TableCorner";
-import { TableDialog } from "@/scene/blackjack/panels/TableDialog";
+import { TableDialog } from "@/scene/common/panels/TableDialog";
 import { ui } from "@/scene/ui";
 import { yourSeatAtom } from "@/state/blackjackAtoms";
 

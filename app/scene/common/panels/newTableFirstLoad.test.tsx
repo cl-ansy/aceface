@@ -4,7 +4,7 @@ import { userEvent } from "@testing-library/user-event";
 import { createStore, Provider } from "jotai";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { TableDialog } from "@/scene/blackjack/panels/TableDialog";
+import { TableDialog } from "@/scene/common/panels/TableDialog";
 import { tableDialogAtom } from "@/state/tableAtoms";
 
 import { API_PATHS } from "../../../../apiContract.ts";

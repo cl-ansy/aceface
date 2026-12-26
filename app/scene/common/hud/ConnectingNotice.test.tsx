@@ -2,7 +2,7 @@ import { createStore, Provider } from "jotai";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { ConnectingNotice } from "@/scene/blackjack/ConnectingNotice";
+import { ConnectingNotice } from "@/scene/common/hud/ConnectingNotice";
 import { linkNoticeAtom } from "@/state/blackjackAtoms";
 import type { LinkNotice } from "@/state/blackjackAtoms";
 

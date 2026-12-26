@@ -4,6 +4,9 @@ export type Shortcut = {
   readonly label: string;
 };
 
+/** Takes a marker, at every game's table. */
+export const MARKER_KEY = "M";
+
 /** The fields of an event target that say whether typing there enters text. */
 export type KeyTarget = {
   readonly tagName?: string;

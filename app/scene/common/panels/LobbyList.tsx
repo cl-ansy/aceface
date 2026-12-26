@@ -10,14 +10,14 @@ import {
   lobbyStatusText,
   REFRESHING,
 } from "@/scene/common/panels/tableText";
-import { useSwitchProblem } from "@/scene/blackjack/panels/useSwitchProblem";
+import { useSwitchProblem } from "@/scene/common/panels/useSwitchProblem";
 import type { LobbyTable } from "@/session/tableRequests";
 import {
   canSwitchTableAtom,
-  currentTableAtom,
   switchTableAtom,
   tableSwitchAtom,
-} from "@/state/blackjackAtoms";
+} from "@/state/switching";
+import { currentTableAtom } from "@/state/table";
 import { loadLobbyAtom, lobbyAtom } from "@/state/tableAtoms";
 
 /** A table in the lobby, with a key that goes there unless you're at it. */

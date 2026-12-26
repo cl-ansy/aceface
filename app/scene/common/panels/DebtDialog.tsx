@@ -10,17 +10,16 @@ import {
 } from "@/components/ui/Dialog";
 import { formatAmount } from "@/lib/currency";
 import { focusBar } from "@/lib/barFocus";
+import { debtDialogAtom, repayableCentsAtom } from "@/state/debt";
+import { heldSeatAtom } from "@/state/game";
 import {
   debtCentsAtom,
-  debtDialogAtom,
   isWalletKnownAtom,
   moneyElsewhereAtom,
-  repayableCentsAtom,
-  youAtom,
-} from "@/state/blackjackAtoms";
+} from "@/state/wallet";
 
 const RepaymentForm = orLoadFailed(
-  () => import("@/scene/blackjack/panels/RepaymentForm"),
+  () => import("@/scene/common/panels/RepaymentForm"),
 );
 
 /** Why you can't pay any of it back now, or null when you can. */
@@ -53,7 +52,7 @@ export function debtText({
 export function DebtDialog() {
   const debtCents = useAtomValue(debtCentsAtom) ?? 0;
   const repayableCents = useAtomValue(repayableCentsAtom);
-  const isSeated = useAtomValue(youAtom) !== null;
+  const isSeated = useAtomValue(heldSeatAtom) !== null;
   const isWalletKnown = useAtomValue(isWalletKnownAtom);
   const isMoneyElsewhere = useAtomValue(moneyElsewhereAtom) !== null;
   const [isOpen, setOpen] = useAtom(debtDialogAtom);

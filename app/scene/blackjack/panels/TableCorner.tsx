@@ -2,7 +2,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 
 import { MenuItem } from "@/components/ui/Menu";
 import { cn } from "@/lib/utils";
-import { DebtDialog } from "@/scene/blackjack/panels/DebtDialog";
+import { DebtDialog } from "@/scene/common/panels/DebtDialog";
 import TableMenu from "@/scene/common/panels/TableMenu";
 import Wallet from "@/scene/common/hud/Wallet";
 import { linkNoticeAtom } from "@/state/blackjackAtoms";

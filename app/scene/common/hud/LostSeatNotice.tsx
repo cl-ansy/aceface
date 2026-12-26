@@ -1,11 +1,8 @@
 import { useAtomValue } from "jotai";
 
-import {
-  lostSeatAtom,
-  stoppedStatusAtom,
-  youAtom,
-} from "@/state/blackjackAtoms";
+import { heldSeatAtom } from "@/state/game";
 import { pageVisibleAtom } from "@/state/pageVisibility";
+import { lostSeatAtom, stoppedStatusAtom } from "@/state/table";
 
 /** Why the table took your seat, and where what you had there went. */
 export function lostSeatText(balanceCents: number): string {
@@ -18,7 +15,7 @@ export function lostSeatText(balanceCents: number): string {
 /** Says the table took your seat, over the bar's controls. */
 export function LostSeatNotice() {
   const lostSeat = useAtomValue(lostSeatAtom);
-  const isSeated = useAtomValue(youAtom) !== null;
+  const isSeated = useAtomValue(heldSeatAtom) !== null;
   const isStopped = useAtomValue(stoppedStatusAtom) !== null;
   // Filled in as you come back to the tab, which is when a screen reader
   // reads it.

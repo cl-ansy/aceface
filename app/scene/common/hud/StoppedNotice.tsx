@@ -4,10 +4,10 @@ import { Button } from "@/components/ui/Button";
 import type { StoppedStatus } from "@/connection/TableConnection";
 import { MAIN_TABLE, tablePath } from "@/connection/tablePath";
 import { focusBar } from "@/lib/barFocus";
-import { NoticeRow } from "@/scene/blackjack/bar/NoticeRow";
-import type { SideAction } from "@/scene/blackjack/bar/sideActions";
+import { NoticeRow } from "@/scene/common/hud/NoticeRow";
+import type { SideAction } from "@/scene/common/hud/sideAction";
 import { accountDialogAtom } from "@/state/accountAtoms";
-import { connectionStatusAtom, reconnectAtom } from "@/state/blackjackAtoms";
+import { connectionStatusAtom, reconnectAtom } from "@/state/table";
 
 type StoppedText = {
   readonly title: string;

@@ -11,13 +11,9 @@ import {
 } from "@/components/ui/Dialog";
 import { formatCredits } from "@/lib/currency";
 import { focusBar } from "@/lib/barFocus";
-import { walletOutcomeText } from "@/scene/blackjack/walletText";
-import {
-  bankruptcyQuestionAtom,
-  bankruptcyStatusAtom,
-  canSendAtom,
-  declareBankruptcyAtom,
-} from "@/state/blackjackAtoms";
+import { walletOutcomeText } from "@/scene/common/hud/walletText";
+import { bankruptcyQuestionAtom, declareBankruptcyAtom } from "@/state/debt";
+import { bankruptcyStatusAtom, canSendAtom } from "@/state/sending";
 
 import { STARTING_GRANT_CENTS } from "../../../../apiContract.ts";
 

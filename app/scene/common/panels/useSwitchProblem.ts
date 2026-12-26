@@ -4,7 +4,7 @@ import {
   HAND_IN_THE_WAY,
   SWITCH_FAILED,
 } from "@/scene/common/panels/tableText";
-import { isHandInTheWayAtom, tableSwitchAtom } from "@/state/blackjackAtoms";
+import { isHandInTheWayAtom, tableSwitchAtom } from "@/state/switching";
 
 /** Why you can't go to another table, or couldn't, or null. */
 export function useSwitchProblem(): string | null {

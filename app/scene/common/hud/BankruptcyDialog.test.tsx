@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { afterEach, expect, it } from "vitest";
 
-import { BankruptcyDialog } from "@/scene/blackjack/bar/BankruptcyDialog";
+import { BankruptcyDialog } from "@/scene/common/hud/BankruptcyDialog";
 import {
   bankruptcyQuestionAtom,
   bankruptcyStatusAtom,
