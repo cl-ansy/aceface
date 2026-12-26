@@ -32,6 +32,7 @@ function layout({ isOpen = true } = {}) {
   const placed: Array<string> = [];
   const holdCamera = vi.fn();
   const stillCamera = vi.fn();
+  const pressCamera = vi.fn();
   let shiftPx = 0;
   const { cameraMoved, stop } = listenToLayout(element, {
     spotUnder: ({ clientX }) => spotUnder({ clientX: clientX + shiftPx }),
@@ -40,6 +41,7 @@ function layout({ isOpen = true } = {}) {
     place: (spot) => placed.push(spot.id),
     holdCamera,
     stillCamera,
+    pressCamera,
   });
   function fire(
     type: string,
@@ -56,6 +58,7 @@ function layout({ isOpen = true } = {}) {
     placed,
     holdCamera,
     stillCamera,
+    pressCamera,
     stop,
     /** The camera moves by this many spots, and the scene says so when it draws. */
     slideCamera(spots: number) {
@@ -77,6 +80,29 @@ const id = (index: number) => SPOTS[index]?.id;
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("the camera's controls", () => {
+  it.each(["mouse", "pen"] as const)("hear of a %s's press", (kind) => {
+    const { pressCamera, down } = layout();
+    down(kind, at(3));
+
+    expect(pressCamera).toHaveBeenCalledOnce();
+  });
+
+  it("hear of a finger off the print", () => {
+    const { pressCamera, down } = layout();
+    down("touch", PRINT_END_PX + 1);
+
+    expect(pressCamera).toHaveBeenCalledOnce();
+  });
+
+  it("don't hear of a finger that aims", () => {
+    const { pressCamera, down } = layout();
+    down("touch", at(3));
+
+    expect(pressCamera).not.toHaveBeenCalled();
+  });
 });
 
 describe("a finger", () => {

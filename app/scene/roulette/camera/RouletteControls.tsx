@@ -18,6 +18,7 @@ import {
   listenToLayout,
 } from "@/scene/roulette/camera/layoutPointer";
 import type { LayoutPointer } from "@/scene/roulette/camera/layoutPointer";
+import { resumeAfterClick } from "@/scene/roulette/camera/resumeAfterClick";
 import { MAX_DISTANCE, viewOf, viewPose } from "@/scene/roulette/camera/views";
 import { isWatchingWheelAtom } from "@/state/rouletteAtoms";
 import {
@@ -48,6 +49,7 @@ export default function RouletteControls() {
   const placedCamera = useRef<Camera | null>(null);
   const pointer = useRef<LayoutPointer | null>(null);
   const sendOn = useRef<(() => void) | null>(null);
+  const callOffResume = useRef<(() => void) | null>(null);
   const [seenFrom] = useState(() => new Matrix4());
   const camera = useThree((state) => state.camera);
   const clock = useThree((state) => state.clock);
@@ -73,8 +75,9 @@ export default function RouletteControls() {
       placedCamera.current === camera &&
       !window.matchMedia(REDUCED_MOTION_QUERY).matches;
     placedCamera.current = camera;
-    // Where a finger stopped it going is out of date.
+    // Where a press stopped it going is out of date.
     sendOn.current = null;
+    callOffResume.current?.();
     sendHome(controls, clock, viewPose(view), isEasing);
     // setLookAt fires no event, so nothing else asks for a frame.
     invalidate();
@@ -100,10 +103,17 @@ export default function RouletteControls() {
         }
         invalidate();
       },
+      pressCamera(press) {
+        callOffResume.current?.();
+        if (ref.current !== null) {
+          callOffResume.current = resumeAfterClick(ref.current, clock, press);
+        }
+      },
     });
     pointer.current = layout;
     return () => {
       pointer.current = null;
+      callOffResume.current?.();
       layout.stop();
     };
   }, [camera, canvas, clock, store]);
