@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { BROKE_BELOW_CENTS } from "../markers.ts";
+
 export const SEAT_NUMBERS = [1, 2, 3, 4, 5, 6, 7] as const;
 export const SEAT_COUNT = SEAT_NUMBERS.length;
 export const CENTS_PER_CREDIT = 100;
@@ -73,7 +75,7 @@ export const DEFAULT_TABLE_RULES: TableRules = {
   resplitAces: false,
   hitSplitAces: false,
   surrender: "late",
-  minBetCents: 100,
+  minBetCents: BROKE_BELOW_CENTS,
   maxBetCents: null,
   bettingWindowMs: 20_000,
   insuranceWindowMs: 15_000,

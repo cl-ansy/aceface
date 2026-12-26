@@ -1,6 +1,5 @@
+import { isBroke } from "../markers.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
-
-export const MARKER_CENTS = 100_000;
 
 /** What a marker needs to know of a table: the host's state and a client's view both fit. */
 type MarkerTable = {
@@ -15,14 +14,6 @@ type MarkerTable = {
     >
   >;
 };
-
-/** Whether a balance is under the table's minimum bet, so it can't play. */
-export function isBroke(
-  balanceCents: number,
-  rules: MarkerTable["rules"],
-): boolean {
-  return balanceCents < rules.minBetCents;
-}
 
 /**
  * A seat can take a marker only while broke: between rounds, with no bet in

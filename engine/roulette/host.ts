@@ -1,3 +1,4 @@
+import { isBroke } from "../markers.ts";
 import type { RoundResult, WalletChange } from "../tableGame.ts";
 import type { TableEvent } from "./events.ts";
 import type { PlayerAction } from "./intents.ts";
@@ -41,11 +42,6 @@ export function isLate(
     case "leave":
       return false;
   }
-}
-
-/** Whether a balance is under the table's minimum bet, so it can't play. */
-function isBroke(balanceCents: number, { minBetCents }: TableRules): boolean {
-  return balanceCents < minBetCents;
 }
 
 /** Why a player can't sit down, or null when only the reducer's `join` is left to refuse the seat. */

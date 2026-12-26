@@ -1,8 +1,8 @@
+import { isBroke } from "../markers.ts";
 import type { Shuffle } from "../shoe.ts";
 import type { RoundResult, WalletChange } from "../tableGame.ts";
 import type { TableEvent } from "./events.ts";
 import type { PlayerAction, TableIntent } from "./intents.ts";
-import { isBroke } from "./markers.ts";
 import { reduce } from "./reducer.ts";
 import type { ReduceResult } from "./reducer.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";

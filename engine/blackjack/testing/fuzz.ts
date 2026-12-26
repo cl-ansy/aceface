@@ -1,12 +1,13 @@
 import { DECK } from "../../cards.ts";
 import type { CardName } from "../../cards.ts";
+import { MARKER_CENTS } from "../../markers.ts";
 import { shuffleCards } from "../../shoe.ts";
 import type { TableEvent, TableEventType } from "../events.ts";
 import type { SeatedAction, TableIntent } from "../intents.ts";
 import { isLate } from "../host.ts";
 import { legalActions, reduce } from "../reducer.ts";
 import type { LegalAction } from "../reducer.ts";
-import { canTakeMarker, MARKER_CENTS } from "../markers.ts";
+import { canTakeMarker } from "../markers.ts";
 import { CENTS_PER_CREDIT, createTableRules, SEAT_NUMBERS } from "../rules.ts";
 import type { SeatNumber, TableRules } from "../rules.ts";
 import { createTable, HOLE_CARD_INDEX } from "../state.ts";
