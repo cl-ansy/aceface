@@ -27,6 +27,7 @@ import {
   ROULETTE_GAME_ATOMS,
   rouletteTimelineAtom,
   seatStakeCents,
+  spinSeqAtom,
 } from "@/state/rouletteAtoms";
 import {
   betHistoryAtom,
@@ -34,7 +35,6 @@ import {
   focusedSpotAtom,
   isDraftLateAtom,
   pointerSpotAtom,
-  spinSeqAtom,
   wantsLeaveAtom,
   wantsSpinAtom,
 } from "@/state/rouletteBets";

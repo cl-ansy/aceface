@@ -9,6 +9,7 @@ import type {
   ReadFailure,
   TableRequestFailure,
 } from "@/session/tableRequests";
+import type { SwitchObstacle } from "@/state/switching";
 import type { JoinFailure, Lobby, TableDialog } from "@/state/tableAtoms";
 
 import type { GameName } from "../../../../apiContract.ts";
@@ -16,7 +17,6 @@ import type { GameName } from "../../../../apiContract.ts";
 export const LOBBY = "Lobby";
 export const NEW_TABLE = "New table";
 export const REFRESHING = "Refreshing…";
-export const HAND_IN_THE_WAY = "Finish your round first.";
 export const SWITCH_FAILED = "You couldn’t switch tables. Try again.";
 
 /** The tables that are always there, in the menu's order. */
@@ -70,10 +70,16 @@ export const NEW_TABLE_FAILURE_TEXT: Readonly<
   failed: FAILED_TEXT,
 };
 
+/** Why you can't go to another table. */
+export const SWITCH_OBSTACLE_TEXT: Readonly<Record<SwitchObstacle, string>> = {
+  handInTheWay: "Finish your round first.",
+  ballRolling: "Wait for the ball to land.",
+};
+
 export const JOIN_FAILURE_TEXT: Readonly<Record<JoinFailure, string>> = {
   missing: "No table has that code. Check it and try again.",
   alreadyHere: "You’re already at this table.",
-  handInTheWay: HAND_IN_THE_WAY,
+  ...SWITCH_OBSTACLE_TEXT,
   notNow: SWITCH_FAILED,
   noAnswer: NO_ANSWER_TEXT,
   sessionEnded: SESSION_ENDED_TEXT,

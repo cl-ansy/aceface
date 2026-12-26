@@ -28,6 +28,7 @@ import { useRouletteShortcuts } from "@/scene/roulette/hud/useRouletteShortcuts"
 import { bankruptcyQuestionAtom, takeMarkerAtom } from "@/state/debt";
 import { phoneViewportAtom } from "@/state/phoneViewport";
 import {
+  areBetsLockedAtom,
   displayedRouletteViewAtom,
   isWatchingWheelAtom,
   lastSpinAtom,
@@ -36,7 +37,6 @@ import {
 import {
   aimedSpotAtom,
   aimRefusalAtom,
-  areBetsLockedAtom,
   canClearAtom,
   canLeaveAtom,
   canRepeatAtom,

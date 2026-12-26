@@ -88,7 +88,7 @@ export type { BankruptcyOffer } from "@/state/debt";
 
 export {
   tableSwitchAtom,
-  isHandInTheWayAtom,
+  switchObstacleAtom,
   SWITCH_TIMEOUT_MS,
   canSwitchTableAtom,
   switchTableAtom,

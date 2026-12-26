@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/Menu";
 import { devPanelOpenAtom } from "@/dev/devPanelAtom";
 import {
-  HAND_IN_THE_WAY,
+  SWITCH_OBSTACLE_TEXT,
   isPermanentTable,
   TABLE_ITEM_LABELS,
   tableItems,
@@ -22,7 +22,7 @@ import { accountAtom, accountDialogAtom } from "@/state/accountAtoms";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 import {
   canSwitchTableAtom,
-  isHandInTheWayAtom,
+  switchObstacleAtom,
   switchTableAtom,
 } from "@/state/switching";
 import { currentTableAtom, stoppedStatusAtom } from "@/state/table";
@@ -57,7 +57,7 @@ export default function TableMenu({
   const isMissing = useAtomValue(stoppedStatusAtom) === "tableMissing";
   const setTableDialog = useSetAtom(tableDialogAtom);
   const canSwitchTable = useAtomValue(canSwitchTableAtom);
-  const isHandInTheWay = useAtomValue(isHandInTheWayAtom);
+  const obstacle = useAtomValue(switchObstacleAtom);
   const switchTable = useSetAtom(switchTableAtom);
   const tableRows = tableItems(hasAccount, table, isMissing);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -121,11 +121,11 @@ export default function TableMenu({
               onSelect={() => switchTable(item)}
             >
               {TABLE_ITEM_LABELS[item]}
-              {isHandInTheWay && (
+              {obstacle !== null && (
                 <span
                   className="text-help pb-1 font-sans font-medium normal-case"
                 >
-                  {HAND_IN_THE_WAY}
+                  {SWITCH_OBSTACLE_TEXT[obstacle]}
                 </span>
               )}
             </MenuItem>

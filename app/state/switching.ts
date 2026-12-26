@@ -18,13 +18,27 @@ export const tableSwitchAtom = atom<{
   readonly status: "leaving" | "failed";
 } | null>(null);
 
+/** What at this table keeps you from another. */
+export type SwitchObstacle = "handInTheWay" | "ballRolling";
+
 /**
- * Whether a hand keeps you from another table. A page that has stopped can't
- * play one, and its last view can say it has a bet out for good.
+ * What keeps you from another table, or null. A page that has stopped can't
+ * play a hand, and its last view can say it has a bet out for good.
  */
-export const isHandInTheWayAtom = atom(
-  (get) => get(stoppedStatusAtom) === null && get(get(gameAtom).hasBetOut),
-);
+export const switchObstacleAtom = atom((get): SwitchObstacle | null => {
+  if (get(stoppedStatusAtom) !== null) {
+    return null;
+  }
+  const { hasBetOut, isBallRolling } = get(gameAtom);
+  if (get(hasBetOut)) {
+    return "handInTheWay";
+  }
+  const isWaitingForBall =
+    get(heldSeatAtom) !== null &&
+    isBallRolling !== undefined &&
+    get(isBallRolling);
+  return isWaitingForBall ? "ballRolling" : null;
+});
 
 /**
  * How long your money has to come back once your seat is left. It covers the

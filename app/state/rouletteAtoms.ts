@@ -30,6 +30,15 @@ export const lastRoundSeatAtom = atom<SeatNumber | null>(null);
 /** Whether the camera looks at the wheel, and not at the layout. */
 export const isWatchingWheelAtom = atom(false);
 
+/** The seq the last update that locked bets ended at. Betting opens again once the scene has shown it. */
+export const spinSeqAtom = atom(0);
+
+/** Whether bets are locked, from the moment the table says so until the ball lands. The scene can still be showing the wheel's last spin as they lock. */
+export const areBetsLockedAtom = atom((get) => {
+  const view = get(displayedRouletteViewAtom);
+  return view !== null && (view.round !== null || view.seq < get(spinSeqAtom));
+});
+
 /** What these bets come to. */
 export function stakeCents(bets: Bets): number {
   return Object.values(bets).reduce((sum, cents) => sum + cents, 0);
@@ -98,4 +107,5 @@ export const ROULETTE_GAME_ATOMS: GameAtoms<TableView> = {
   displayedView: displayedRouletteViewAtom,
   hasBetOut: hasBetOutAtom,
   isSeatBroke: isSeatBrokeAtom,
+  isBallRolling: areBetsLockedAtom,
 };

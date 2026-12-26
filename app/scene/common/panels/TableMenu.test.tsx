@@ -1,15 +1,26 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { createStore, Provider } from "jotai";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import TableMenu from "@/scene/common/panels/TableMenu";
 import { accountAtom } from "@/state/accountAtoms";
 import { currentTableAtom } from "@/state/table";
+import { sharedRoulette } from "@/state/testing/rouletteTable";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const ACCOUNT = {
+  id: "player-1",
+  email: null,
+  name: "Guest 4821",
+  canPickName: false,
+};
 
 it("names its button Menu before the table's first view", () => {
   const markup = renderToStaticMarkup(
@@ -28,12 +39,7 @@ it.each([
 ])("leads to the tables you're not at from %s", async (table, rows) => {
   const store = createStore();
   store.set(currentTableAtom, table);
-  store.set(accountAtom, {
-    id: "player-1",
-    email: null,
-    name: "Guest 4821",
-    canPickName: false,
-  });
+  store.set(accountAtom, ACCOUNT);
   render(
     <Provider store={store}>
       <TableMenu rulesLabel="Rules" />
@@ -47,4 +53,26 @@ it.each([
     .map((item) => item.textContent)
     .filter((label) => /^(Main|Roulette) table$/.test(label));
   expect(labels).toEqual(rows);
+});
+
+it("says why the other tables are off while a ball rolls", async () => {
+  vi.useFakeTimers();
+  const { store, otherBets, lock } = sharedRoulette();
+  store.set(currentTableAtom, "roulette");
+  store.set(accountAtom, ACCOUNT);
+  await otherBets();
+  await lock();
+  render(
+    <Provider store={store}>
+      <TableMenu rulesLabel="Rules" />
+    </Provider>,
+  );
+
+  fireEvent.keyDown(screen.getByRole("button", { name: "Menu" }), {
+    key: "Enter",
+  });
+
+  expect(
+    screen.getByRole("menuitem", { name: /^Main table/ }).textContent,
+  ).toBe("Main tableWait for the ball to land.");
 });

@@ -9,6 +9,7 @@ import type { ChipDenomination } from "@/lib/chips";
 import { rejectionText } from "@/scene/common/hud/rejectionText";
 import { spokenChip, spokenStake } from "@/scene/roulette/announce";
 import {
+  areBetsLockedAtom,
   displayedRouletteViewAtom,
   latestRouletteViewAtom,
   seatStakeCents,
@@ -33,9 +34,6 @@ export const wantsSpinAtom = atom(false);
 
 /** Whether you've pressed Leave and the table hasn't been told yet. */
 export const wantsLeaveAtom = atom(false);
-
-/** The seq the last update that locked bets ended at. Betting opens again once the scene has shown it. */
-export const spinSeqAtom = atom(0);
 
 /** Whether bets locked before the table was sent your last chips. */
 export const isDraftLateAtom = atom(false);
@@ -118,12 +116,6 @@ export const layoutBetsAtom = atom(
 export const isLayoutUnsentAtom = atom((get) => {
   const draft = get(draftBetsAtom);
   return draft !== null && !isSameBets(draft, get(tableBetsAtom));
-});
-
-/** Whether bets are locked, from the moment the table says so until the ball lands. The scene can still be showing the wheel's last spin as they lock. */
-export const areBetsLockedAtom = atom((get) => {
-  const view = get(displayedRouletteViewAtom);
-  return view !== null && (view.round !== null || view.seq < get(spinSeqAtom));
 });
 
 /** Whether a chip can go down: you have a seat, the link is up and no spin is on its way or on screen. */

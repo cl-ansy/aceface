@@ -1,8 +1,12 @@
 import { atom } from "jotai";
 
 import type { Countdown, TimeWarning } from "@/state/countSecondsLeft";
-import { displayedRouletteViewAtom, yourSeatAtom } from "@/state/rouletteAtoms";
-import { areBetsLockedAtom, isBettingOpenAtom } from "@/state/rouletteBets";
+import {
+  areBetsLockedAtom,
+  displayedRouletteViewAtom,
+  yourSeatAtom,
+} from "@/state/rouletteAtoms";
+import { isBettingOpenAtom } from "@/state/rouletteBets";
 import { connectionAtom, connectionStatusAtom } from "@/state/table";
 
 type BettingCountdown = Countdown<"betting">;

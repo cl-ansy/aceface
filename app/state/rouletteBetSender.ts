@@ -12,11 +12,11 @@ import {
   isDraftLateAtom,
   isLayoutUnsentAtom,
   isSameBets,
-  spinSeqAtom,
   tableBetsAtom,
   wantsLeaveAtom,
   wantsSpinAtom,
 } from "@/state/rouletteBets";
+import { spinSeqAtom } from "@/state/rouletteAtoms";
 import {
   canSendAtom,
   REJECTION_MS,

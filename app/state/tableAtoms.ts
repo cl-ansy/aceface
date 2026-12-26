@@ -13,10 +13,11 @@ import type {
 } from "@/session/tableRequests";
 import {
   currentTableAtom,
-  isHandInTheWayAtom,
+  switchObstacleAtom,
   switchTableAtom,
   tableSwitchAtom,
 } from "@/state/blackjackAtoms";
+import type { SwitchObstacle } from "@/state/switching";
 
 import { gameAt } from "../../apiContract.ts";
 import type { GameName } from "../../apiContract.ts";
@@ -128,7 +129,7 @@ export const tableDialogAtom = atom(
 
 /** Why a code didn't take you to its table. */
 export type JoinFailure =
-  "missing" | "alreadyHere" | "handInTheWay" | "notNow" | ReadFailure;
+  "missing" | "alreadyHere" | "notNow" | SwitchObstacle | ReadFailure;
 
 /** Goes to the table with this code, or says why not. Closing the dialog while the server looks for it calls it off. */
 export const joinTableAtom = atom(
@@ -151,6 +152,6 @@ export const joinTableAtom = atom(
     if (set(switchTableAtom, lookup.code)) {
       return null;
     }
-    return get(isHandInTheWayAtom) ? "handInTheWay" : "notNow";
+    return get(switchObstacleAtom) ?? "notNow";
   },
 );

@@ -3,13 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Hand } from "@aceface/engine/blackjack";
 
 import { tableAt } from "@/connection/tablePath";
+import { BALL_LANDS_MS } from "@/scene/roulette/timeline/timing";
 import {
   ANSWER_TIMEOUT_MS,
   tableSwitchAtom,
   SWITCH_TIMEOUT_MS,
   switchTableAtom,
   moneyElsewhereAtom,
-  isHandInTheWayAtom,
+  switchObstacleAtom,
   canSwitchTableAtom,
   currentTableAtom,
   isBrokeAtom,
@@ -17,6 +18,7 @@ import {
   rejectionAtom,
   repayableCentsAtom,
 } from "@/state/blackjackAtoms";
+import { sharedRoulette, watchedRoulette } from "@/state/testing/rouletteTable";
 import {
   BALANCE_CENTS,
   bet,
@@ -173,7 +175,41 @@ describe("going to another table", () => {
 
     play(bet(YOU));
 
-    expect(store.get(isHandInTheWayAtom)).toBe(true);
+    expect(store.get(switchObstacleAtom)).toBe("handInTheWay");
+  });
+
+  it("says the ball is rolling while others wait for it", async () => {
+    const { store, otherBets, lock } = sharedRoulette();
+    await otherBets();
+
+    await lock();
+
+    expect([
+      store.get(switchObstacleAtom),
+      store.get(canSwitchTableAtom),
+    ]).toEqual(["ballRolling", false]);
+  });
+
+  it("has nothing in the way once the ball lands", async () => {
+    const { store, otherBets, lock, wait } = sharedRoulette();
+    await otherBets();
+    await lock();
+
+    await wait(BALL_LANDS_MS);
+
+    expect([
+      store.get(switchObstacleAtom),
+      store.get(canSwitchTableAtom),
+    ]).toEqual([null, true]);
+  });
+
+  it("has no ball in the way of a player with no seat", async () => {
+    const { store, hear, table } = watchedRoulette([2]);
+    await hear(table.act(2, { type: "setBets", bets: { red: 1000 } }));
+
+    await hear(table.expire());
+
+    expect(store.get(switchObstacleAtom)).toBeNull();
   });
 
   it("can be tried again after the table refuses the leave", () => {
