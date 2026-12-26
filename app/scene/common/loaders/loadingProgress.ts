@@ -5,7 +5,8 @@ import { atomStore } from "@/state/store";
 // Fixed sizes, not each response's Content-Length: headers arrive at different
 // times, so a total built from them would grow mid-load and pull the bar back.
 export const ASSET_BYTES = {
-  "/assets/models/Blackjack.glb": 9_947_512,
+  "/assets/models/Blackjack.glb": 9_249_348,
+  "/assets/models/Chips.glb": 699_684,
   "/assets/models/Roulette.glb": 14_416_380,
   "/assets/cards/cards.ktx2": 1_355_424,
   "/assets/chips/chips.ktx2": 2_749_225,
@@ -16,6 +17,7 @@ export type AssetPath = keyof typeof ASSET_BYTES;
 /** The files this page loads, which the loading bar counts. */
 export const pageAssetsAtom = atom<ReadonlyArray<AssetPath>>([
   "/assets/models/Blackjack.glb",
+  "/assets/models/Chips.glb",
   "/assets/cards/cards.ktx2",
   "/assets/chips/chips.ktx2",
 ]);
