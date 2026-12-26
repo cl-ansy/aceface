@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { ROULETTE_TABLE } from "@/lib/rouletteTable";
+import { POCKETS as ENGINE_POCKETS } from "@aceface/engine/roulette";
+
+import { pocketAngle, ROULETTE_TABLE } from "@/lib/rouletteTable";
 
 const POCKETS = 38;
 // A line on each side of the 12 streets and of the 3 columns.
@@ -16,6 +18,10 @@ function ascending(values: ReadonlyArray<number>): Array<number> {
 describe("ROULETTE_TABLE", () => {
   it("has 38 different pockets", () => {
     expect(new Set(wheel.pockets).size).toBe(POCKETS);
+  });
+
+  it("has the pockets the engine draws from", () => {
+    expect(wheel.pockets.toSorted()).toEqual(ENGINE_POCKETS.toSorted());
   });
 
   it("lists each pocket once", () => {
@@ -70,5 +76,17 @@ describe("ROULETTE_TABLE", () => {
     ];
 
     expect(zs).toEqual(ascending(zs));
+  });
+});
+
+describe("pocketAngle", () => {
+  it("is the first pocket's own angle", () => {
+    expect(pocketAngle("0")).toBe(wheel.firstPocketAngle);
+  });
+
+  it("goes down by a pocket's width clockwise from above", () => {
+    expect(pocketAngle("0") - pocketAngle("28")).toBeCloseTo(
+      (2 * Math.PI) / POCKETS,
+    );
   });
 });

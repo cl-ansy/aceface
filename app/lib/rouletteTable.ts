@@ -1,3 +1,5 @@
+import type { Pocket } from "@aceface/engine/roulette";
+
 import type { TablePoint } from "@/lib/table";
 
 /** The box round the felt's flat top, which is L-shaped, so this takes in the corner the wheel stands in. */
@@ -30,13 +32,24 @@ export type RouletteLayout = {
 export type RouletteWheel = TablePoint & {
   readonly y: number;
   /** The numbers clockwise from above. */
-  readonly pockets: ReadonlyArray<string>;
+  readonly pockets: ReadonlyArray<Pocket>;
   /**
    * The angle of the first pocket's middle on an unturned wheel, as
    * Math.atan2(x, z) from the axis, so turning the wheel by rotation.y adds
    * to it. Each pocket after it is 2π / 38 less.
    */
   readonly firstPocketAngle: number;
+};
+
+/** The bowl's steel deflectors, the first at angle 0. */
+export type Deflectors = {
+  /** The angle from one to the next. */
+  readonly spacing: number;
+  /** How far the ball's centre has to be from one's middle to pass it, either way. */
+  readonly clearance: number;
+  /** Where the ball's centre is while it passes them. */
+  readonly minRadius: number;
+  readonly maxRadius: number;
 };
 
 /** The ball's centre, out from the wheel's axis. */
@@ -56,13 +69,17 @@ export type RouletteMeasures = {
      * ball has to turn with the wheel by then.
      */
     readonly path: ReadonlyArray<BallPathPoint>;
+    /** From this height up, the ball's centre can be over a divider between two pockets. */
+    readonly dividerY: number;
   };
+  readonly deflectors: Deflectors;
 };
 
 /**
  * The Casino Collection's roulette table in Roulette.glb's ROULETTE_MESHES,
- * from aceface-assets' roulette-measures.json (649edf1). The layout's lines
- * were read off the pack's print in a top-down render.
+ * from aceface-assets' roulette-measures.json (d512247). The layout's lines
+ * were read off the pack's print in a top-down render, and the deflectors and
+ * the dividers' height were measured from the GLB.
  */
 export const ROULETTE_TABLE: RouletteMeasures = {
   felt: { y: 8.705, minX: -11.88, maxX: 9.742, minZ: -6.07, maxZ: 3.63 },
@@ -131,5 +148,20 @@ export const ROULETTE_TABLE: RouletteMeasures = {
       { radius: 2.083, y: 9.346 },
       { radius: 2.019, y: 9.28 },
     ],
+    dividerY: 9.39,
+  },
+  deflectors: {
+    spacing: Math.PI / 4,
+    clearance: Math.PI / 36,
+    minRadius: 2.8,
+    maxRadius: 3.26,
   },
 };
+
+/** The angle of a pocket's middle on an unturned wheel, measured as `firstPocketAngle` is. */
+export function pocketAngle(pocket: Pocket): number {
+  const { pockets, firstPocketAngle } = ROULETTE_TABLE.wheel;
+  return (
+    firstPocketAngle - (pockets.indexOf(pocket) * 2 * Math.PI) / pockets.length
+  );
+}
