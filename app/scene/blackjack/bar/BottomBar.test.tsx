@@ -13,7 +13,7 @@ import type {
 } from "@/connection/TableConnection";
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import { BottomBar } from "@/scene/blackjack/bar/BottomBar";
-import { chipLabel } from "@/scene/blackjack/bar/chipFace";
+import { chipLabel } from "@/scene/common/hud/ChipFace";
 import {
   connectionStatusAtom,
   displayedViewAtom,

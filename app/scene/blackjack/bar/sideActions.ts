@@ -1,7 +1,7 @@
 import { PLAY_ACTION_LABELS } from "@/scene/blackjack/bar/actionSlots";
 import type { BarState } from "@/scene/blackjack/bar/barState";
 import { TABLE_KEYS } from "@/scene/blackjack/bar/shortcuts";
-import { LOBBY, NEW_TABLE } from "@/scene/blackjack/tableText";
+import { LOBBY, NEW_TABLE } from "@/scene/common/panels/tableText";
 
 export type SideAction = {
   readonly label: string;

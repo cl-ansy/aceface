@@ -5,6 +5,7 @@ import { z } from "zod";
 import glbDataUrl from "/public/assets/models/Roulette.glb?inline";
 import type { BallPathPoint } from "@/lib/rouletteTable";
 import { ROULETTE_TABLE } from "@/lib/rouletteTable";
+import { FELT_SHADOW_LIFT } from "@/scene/common/meshes/feltShadow";
 import {
   ROULETTE_BALL_MESH,
   ROULETTE_BOWL_MESH,
@@ -112,6 +113,10 @@ describe("Roulette.glb", () => {
     expect(Math.abs(felt.max.y - ROULETTE_TABLE.felt.y)).toBeLessThan(
       TOLERANCE,
     );
+  });
+
+  it("has the felt's top under the chips' shadows", () => {
+    expect(felt.max.y).toBeLessThan(ROULETTE_TABLE.felt.y + FELT_SHADOW_LIFT);
   });
 
   it("has the felt's flat top fill the table's felt bounds", () => {

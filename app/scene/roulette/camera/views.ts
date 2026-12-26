@@ -21,7 +21,21 @@ const PLAYERS_SIDE = 0;
 /** From the 2:1 boxes, so an upright phone has the zeros at the top. */
 const LAYOUTS_END = MathUtils.degToRad(90);
 const POLAR = MathUtils.degToRad(30);
-const LAYOUTS_END_POLAR = MathUtils.degToRad(20);
+const LAYOUTS_END_POLAR = MathUtils.degToRad(10);
+const SHORT_SCREEN_POLAR = MathUtils.degToRad(20);
+
+/** Under this height a screen is a phone's on its side. */
+const SHORT_SCREEN_PX = 480;
+/** The header and the keys, with the plate above them, which the layout has to clear. */
+export const HEADER_PX = 84;
+export const BAR_PX = 128;
+export const MAX_DISTANCE = 40;
+/** How far the camera is from the layout when it fills a screen with no HUD. */
+const UPRIGHT_FULL_DISTANCE = 9.46;
+const SHORT_FULL_DISTANCE = 3.6;
+/** A phone this short leaves too little room for the plate under 19 to 36. */
+const SMALL_PHONE_PX = 600;
+const SMALL_PHONE_SHARE = 1.03;
 
 /** About where the numbers are on the turning wheel. */
 const WHEEL_TARGET = { x: wheel.x, y: 9.6, z: wheel.z + 1 };
@@ -45,19 +59,61 @@ const LAYOUT_VIEW: View = {
   polar: POLAR,
   distance: 10,
 };
-const UPRIGHT_LAYOUT_VIEW: View = {
-  target: { x: LAYOUT_MIDDLE.x + 0.8, y: felt.y, z: LAYOUT_MIDDLE.z },
-  azimuth: LAYOUTS_END,
-  polar: LAYOUTS_END_POLAR,
-  distance: 14,
-};
+/** Toward the players: an upright screen leaves the racetrack off its far side, and a short one's keys are taller than its header. */
+const UPRIGHT_TARGET_Z = LAYOUT_MIDDLE.z + 0.6;
+const SHORT_TARGET_Z = LAYOUT_MIDDLE.z + 0.57;
+/** Toward the 2:1 boxes: for the lean, and a screen's worth of pixels for the keys being taller than the header. */
+const UPRIGHT_LEAN_X = 0.14;
+const UPRIGHT_KEYS_X = 20.5;
 
-/** The view of the wheel or the layout, on a screen that's upright or not. */
-export function viewOf(isWatchingWheel: boolean, isUpright: boolean): View {
+export type ScreenSize = { readonly width: number; readonly height: number };
+
+/** Whether the layout is seen from its end, with the zeros at the top. */
+export function isUpright({ width, height }: ScreenSize): boolean {
+  return width < height;
+}
+
+/** As close as the layout still fits between the header and the keys. */
+function fittedDistance(fullDistance: number, height: number): number {
+  const freeHeight = height - HEADER_PX - BAR_PX;
+  return freeHeight > 0
+    ? Math.min((fullDistance * height) / freeHeight, MAX_DISTANCE)
+    : MAX_DISTANCE;
+}
+
+function uprightLayoutView(height: number): View {
+  const share = height < SMALL_PHONE_PX ? SMALL_PHONE_SHARE : 1;
+  const distance = fittedDistance(UPRIGHT_FULL_DISTANCE * share, height);
+  return {
+    target: {
+      x:
+        LAYOUT_MIDDLE.x + UPRIGHT_LEAN_X + (UPRIGHT_KEYS_X * distance) / height,
+      y: felt.y,
+      z: UPRIGHT_TARGET_Z,
+    },
+    azimuth: LAYOUTS_END,
+    polar: LAYOUTS_END_POLAR,
+    distance,
+  };
+}
+
+/** The view of the wheel or the layout on a screen. On a phone the layout's follows the screen's height. */
+export function viewOf(isWatchingWheel: boolean, screen: ScreenSize): View {
+  const { height } = screen;
   if (isWatchingWheel) {
-    return isUpright ? UPRIGHT_WHEEL_VIEW : WHEEL_VIEW;
+    return isUpright(screen) ? UPRIGHT_WHEEL_VIEW : WHEEL_VIEW;
   }
-  return isUpright ? UPRIGHT_LAYOUT_VIEW : LAYOUT_VIEW;
+  if (isUpright(screen)) {
+    return uprightLayoutView(height);
+  }
+  return height < SHORT_SCREEN_PX
+    ? {
+        target: { x: LAYOUT_MIDDLE.x, y: felt.y, z: SHORT_TARGET_Z },
+        azimuth: PLAYERS_SIDE,
+        polar: SHORT_SCREEN_POLAR,
+        distance: fittedDistance(SHORT_FULL_DISTANCE, height),
+      }
+    : LAYOUT_VIEW;
 }
 
 export function viewPose({

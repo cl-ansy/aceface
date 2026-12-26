@@ -3,9 +3,6 @@ import type { Mesh, Object3D } from "three";
 import {
   CARD_MESH,
   CARD_SHADOW_MESH,
-  CHIP_MESH,
-  CHIP_SHADOW_MESH,
-  FLOAT_CHIP_MESH,
   PEEKER_MESH,
   PEEKER_SHADOW_MESH,
   STOOL_MESH,
@@ -35,12 +32,6 @@ export function useTableModel(): {
   /** The table's material zones, in TABLE_MESHES order. */
   table: ReadonlyArray<Mesh>;
   stool: Mesh;
-  /** Every value's chip, its base colour left to chips.ktx2. */
-  chip: Mesh;
-  /** The chip's rim alone, sharing its material. */
-  floatChip: Mesh;
-  /** The plane a resting chip's shadow is drawn on. */
-  chipShadow: Mesh;
   /** The card's node, a group of its face, back and edge, for cardGeometry. */
   card: Object3D;
   /** The plane a resting card's shadow is drawn on. */
@@ -55,9 +46,6 @@ export function useTableModel(): {
     meshNode(TABLE_MODEL_PATH, nodes, name),
   );
   const stool = meshNode(TABLE_MODEL_PATH, nodes, STOOL_MESH);
-  const chip = meshNode(TABLE_MODEL_PATH, nodes, CHIP_MESH);
-  const floatChip = meshNode(TABLE_MODEL_PATH, nodes, FLOAT_CHIP_MESH);
-  const chipShadow = meshNode(TABLE_MODEL_PATH, nodes, CHIP_SHADOW_MESH);
   const card = groupNode(nodes, CARD_MESH);
   const cardShadow = meshNode(TABLE_MODEL_PATH, nodes, CARD_SHADOW_MESH);
   const peekerNode = groupNode(nodes, PEEKER_MESH);
@@ -69,9 +57,6 @@ export function useTableModel(): {
   return {
     table,
     stool,
-    chip,
-    floatChip,
-    chipShadow,
     card,
     cardShadow,
     peeker,

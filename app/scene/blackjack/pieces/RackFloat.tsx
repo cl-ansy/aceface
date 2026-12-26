@@ -3,15 +3,15 @@ import { useEffect, useMemo } from "react";
 import { disposeChipInstances } from "@/scene/common/meshes/chipInstances";
 import { createFloatInstances } from "@/scene/blackjack/pieces/floatInstances";
 import { rackFloat } from "@/scene/blackjack/pieces/rack";
-import { useChipTexture } from "@/scene/blackjack/pieces/useChipTexture";
-import { useTableModel } from "@/scene/common/meshes/gltf/useTableModel";
+import { useChipsModel } from "@/scene/common/meshes/gltf/useChipsModel";
+import { useChipTexture } from "@/scene/common/meshes/useChipTexture";
 
 /** The dealer's rack, filled. It never moves, so it sits outside the timeline. */
 export default function RackFloat() {
-  // Before the model, which suspends: after it, the chips would only start
-  // loading once the GLB is in.
+  // Each of these suspends until its file is in. ChipLayer asks for them the
+  // other way round, so neither file waits for the other.
+  const { chip, floatChip } = useChipsModel();
   const texture = useChipTexture();
-  const { chip, floatChip } = useTableModel();
   const instances = useMemo(
     () => createFloatInstances(rackFloat(), { chip, floatChip }, texture),
     [chip, floatChip, texture],

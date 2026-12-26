@@ -1,11 +1,20 @@
 import { createStore } from "jotai";
 import { vi } from "vitest";
 
-import { POCKETS } from "@aceface/engine/roulette";
-import type { Pocket } from "@aceface/engine/roulette";
+import { createTableRules, POCKETS } from "@aceface/engine/roulette";
+import type {
+  PlayerAction,
+  Pocket,
+  SeatNumber,
+  ServerRejectReason,
+  TableRules,
+} from "@aceface/engine/roulette";
 
 import { createLocalTable } from "@/connection/LocalTable";
 import { localRoulette } from "@/connection/roulette";
+import type { RouletteTypes, ServerMessage } from "@/connection/roulette";
+import { fakeConnection } from "@/connection/testing/fakeConnection";
+import { messageTable } from "@/scene/roulette/timeline/testing";
 import { createTimeline } from "@/scene/roulette/timeline/timeline";
 import { WHEEL_STOPS_MS } from "@/scene/roulette/timeline/timing";
 import { bindRouletteTable } from "@/state/bindRouletteTable";
@@ -22,10 +31,14 @@ async function delivered(): Promise<void> {
  * You at a real local table, with every spin landing where the test says. It
  * needs the fake clock.
  */
-export async function rouletteTable(startPocket: Pocket = "32") {
+export async function rouletteTable(
+  startPocket: Pocket = "32",
+  rules: Partial<TableRules> = {},
+) {
   let pocket = startPocket;
   const connection = createLocalTable({
     ...localRoulette(),
+    rules: createTableRules(rules),
     randomInt: () => POCKETS.indexOf(pocket),
   });
   const store = createStore();
@@ -63,4 +76,82 @@ export async function rouletteTable(startPocket: Pocket = "32") {
     },
   };
   return table;
+}
+
+const YOU: SeatNumber = 1;
+const OTHER: SeatNumber = 2;
+
+/**
+ * You in the first seat of a server's table, with someone else in the second.
+ * The table answers what you send only when the test says, or at once from
+ * `answerAtOnce` on.
+ */
+export function sharedRoulette() {
+  const table = messageTable([YOU, OTHER]);
+  const { connection, broadcast, status } = fakeConnection<RouletteTypes>();
+  const store = createStore();
+  const timeline = createTimeline({ onWake: () => undefined });
+  const unbind = bindRouletteTable(store, connection, timeline);
+  const sent: Array<{ at: number; action: PlayerAction }> = [];
+  const unanswered: Array<PlayerAction> = [];
+  let isAnsweringAtOnce = false;
+
+  /** Everything you've done is in, and what's landed shows. */
+  async function shown() {
+    await vi.advanceTimersByTimeAsync(0);
+    timeline.advance(performance.now());
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  async function hear(...messages: ReadonlyArray<ServerMessage>) {
+    for (const message of messages) {
+      broadcast(message);
+    }
+    await shown();
+  }
+  function nextUnanswered(): PlayerAction {
+    const action = unanswered.shift();
+    if (action === undefined) {
+      throw new Error("The table has answered everything");
+    }
+    return action;
+  }
+  vi.spyOn(connection, "send").mockImplementation((_seat, action) => {
+    sent.push({ at: performance.now(), action });
+    if (isAnsweringAtOnce) {
+      broadcast(table.act(YOU, action));
+    } else {
+      unanswered.push(action);
+    }
+  });
+  broadcast(table.snapshot());
+
+  return {
+    store,
+    timeline,
+    unbind,
+    /** What you've sent, oldest first. */
+    sent: () => sent.map(({ action }) => action),
+    sentAt: () => sent.map(({ at }) => at),
+    shown,
+    /** The table takes the oldest thing you sent that it hasn't answered. */
+    answer: () => hear(table.act(YOU, nextUnanswered())),
+    refuse(reason: ServerRejectReason) {
+      nextUnanswered();
+      return hear({ kind: "rejected", reason });
+    },
+    answerAtOnce() {
+      isAnsweringAtOnce = true;
+    },
+    otherBets: () =>
+      hear(table.act(OTHER, { type: "setBets", bets: { black: BET_CENTS } })),
+    /** The window runs out, which spins if anyone has a bet down. */
+    lock: () => hear(table.expire()),
+    reconnect: () => hear(table.snapshot()),
+    status,
+    /** Lets the scene play for this long. */
+    async wait(ms: number) {
+      await vi.advanceTimersByTimeAsync(ms);
+      await shown();
+    },
+  };
 }

@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import type { ReactNode } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { LuMenu } from "react-icons/lu";
 
@@ -16,24 +17,29 @@ import {
   HAND_IN_THE_WAY,
   TABLE_ITEM_LABELS,
   tableItems,
-} from "@/scene/blackjack/tableText";
+} from "@/scene/common/panels/tableText";
 import { accountAtom, accountDialogAtom } from "@/state/accountAtoms";
+import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 import {
   canSwitchTableAtom,
-  currentTableAtom,
   isHandInTheWayAtom,
-  stoppedStatusAtom,
   switchTableAtom,
-} from "@/state/blackjackAtoms";
-import { rulesDialogAtom } from "@/state/rulesDialogAtom";
-import { strategyPanelAtom } from "@/state/strategyAtoms";
+} from "@/state/switching";
+import { currentTableAtom, stoppedStatusAtom } from "@/state/table";
 import { tableDialogAtom } from "@/state/tableAtoms";
 
-/** Basic strategy, the rules dialog, other tables, your account and the dev panel, behind one button in the corner. */
-export default function TableMenu() {
+/** The game's own rows, the rules dialog, other tables, your account and the dev panel, behind one button in the corner. */
+export default function TableMenu({
+  rulesLabel,
+  children,
+}: {
+  /** What the row that opens the rules dialog says. */
+  rulesLabel: string;
+  /** The game's own rows, which come first. */
+  children?: ReactNode;
+}) {
   const setRulesTab = useSetAtom(rulesDialogAtom);
   const setDevPanelOpen = useSetAtom(devPanelOpenAtom);
-  const setStrategyPanel = useSetAtom(strategyPanelAtom);
   const setAccountDialogOpen = useSetAtom(accountDialogAtom);
   const hasAccount = useAtomValue(accountAtom) !== null;
   const table = useAtomValue(currentTableAtom);
@@ -81,10 +87,8 @@ export default function TableMenu() {
           openPicked();
         }}
       >
-        <MenuItem onSelect={() => setStrategyPanel("open")}>
-          Basic strategy
-        </MenuItem>
-        <MenuItem onSelect={pickRules}>Rules and stats</MenuItem>
+        {children}
+        <MenuItem onSelect={pickRules}>{rulesLabel}</MenuItem>
         {tableRows.length > 0 && <MenuSeparator />}
         {tableRows.map((item) =>
           item === "main" ? (

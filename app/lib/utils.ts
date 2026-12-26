@@ -15,6 +15,8 @@ export const TEXT_SIZES: ReadonlyArray<string> = [
   "total-other",
   "amount",
   "amount-other",
+  "spot",
+  "spot-phone",
   "title",
   "title-phone",
   "tab",

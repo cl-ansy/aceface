@@ -27,7 +27,7 @@ import {
   STOPPED_TEXT,
   StoppedNotice,
 } from "@/scene/blackjack/bar/StoppedNotice";
-import { LOBBY, moneyElsewhereText } from "@/scene/blackjack/tableText";
+import { LOBBY, moneyElsewhereText } from "@/scene/common/panels/tableText";
 import { SEATS_TAKEN, UnseatedText } from "@/scene/blackjack/bar/UnseatedText";
 import { useBetBuilder } from "@/scene/blackjack/bar/useBetBuilder";
 import { useTableShortcuts } from "@/scene/blackjack/bar/useTableShortcuts";

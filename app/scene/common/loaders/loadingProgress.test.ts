@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import cardDataUrl from "/public/assets/cards/cards.ktx2?inline";
 import chipDataUrl from "/public/assets/chips/chips.ktx2?inline";
 import glbDataUrl from "/public/assets/models/Blackjack.glb?inline";
+import chipsDataUrl from "/public/assets/models/Chips.glb?inline";
 import rouletteDataUrl from "/public/assets/models/Roulette.glb?inline";
 import {
   ASSET_BYTES,
@@ -12,6 +13,7 @@ import {
   resetLoadedBytes,
 } from "@/scene/common/loaders/loadingProgress";
 import { CHIP_TEXTURE_PATH } from "@/scene/common/meshes/chipModel";
+import { CHIPS_MODEL_PATH } from "@/scene/common/meshes/gltf/chipsModel";
 import { ROULETTE_MODEL_PATH } from "@/scene/common/meshes/gltf/rouletteModel";
 import { TABLE_MODEL_PATH } from "@/scene/common/meshes/gltf/tableModel";
 import { CARD_TEXTURE_PATH } from "@/scene/common/meshes/cards";
@@ -19,6 +21,7 @@ import { atomStore } from "@/state/store";
 
 const TOTAL_BYTES =
   ASSET_BYTES[TABLE_MODEL_PATH] +
+  ASSET_BYTES[CHIPS_MODEL_PATH] +
   ASSET_BYTES[CARD_TEXTURE_PATH] +
   ASSET_BYTES[CHIP_TEXTURE_PATH];
 
@@ -67,6 +70,7 @@ describe("loadingPercentageAtom", () => {
 
   it("reaches 100 once every file is in", () => {
     recordLoadedBytes(TABLE_MODEL_PATH, ASSET_BYTES[TABLE_MODEL_PATH]);
+    recordLoadedBytes(CHIPS_MODEL_PATH, ASSET_BYTES[CHIPS_MODEL_PATH]);
     recordLoadedBytes(CARD_TEXTURE_PATH, ASSET_BYTES[CARD_TEXTURE_PATH]);
     recordLoadedBytes(CHIP_TEXTURE_PATH, ASSET_BYTES[CHIP_TEXTURE_PATH]);
 
@@ -86,6 +90,7 @@ describe("ASSET_BYTES", () => {
   it("matches the files in public/", () => {
     expect(ASSET_BYTES).toEqual({
       [TABLE_MODEL_PATH]: byteSize(glbDataUrl),
+      [CHIPS_MODEL_PATH]: byteSize(chipsDataUrl),
       [ROULETTE_MODEL_PATH]: byteSize(rouletteDataUrl),
       [CARD_TEXTURE_PATH]: byteSize(cardDataUrl),
       [CHIP_TEXTURE_PATH]: byteSize(chipDataUrl),

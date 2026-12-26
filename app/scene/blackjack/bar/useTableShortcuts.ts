@@ -3,11 +3,8 @@ import { useAtomValue, useSetAtom } from "jotai";
 
 import type { LegalAction } from "@aceface/engine/blackjack";
 
-import {
-  isTextEntry,
-  keyAction,
-  TABLE_KEYS,
-} from "@/scene/blackjack/bar/shortcuts";
+import { keyAction, TABLE_KEYS } from "@/scene/blackjack/bar/shortcuts";
+import { isOverlayOpen, isTextEntry } from "@/scene/common/hud/tableKeys";
 import {
   canTakeMarkerAtom,
   legalActionsAtom,
@@ -17,7 +14,6 @@ import {
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 
 const NO_ACTIONS: ReadonlyArray<LegalAction> = [];
-const OPEN_OVERLAY = '[role="dialog"], [role="alertdialog"], [role="menu"]';
 
 /**
  * A key for each of your seat's actions, sent as its button would send it.
@@ -37,7 +33,7 @@ export function useTableShortcuts(betCents: number | null) {
       }
       // A keydown goes to the focused element, so this is its target.
       const target = document.activeElement;
-      if (isTextEntry(target) || document.querySelector(OPEN_OVERLAY)) {
+      if (isTextEntry(target) || isOverlayOpen()) {
         return;
       }
       if (event.key === TABLE_KEYS.showShortcuts) {

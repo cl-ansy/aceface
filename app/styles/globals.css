@@ -108,6 +108,10 @@
   --text-amount--line-height: 1;
   --text-amount-other: 1.125rem;
   --text-amount-other--line-height: 1;
+  --text-spot: 0.9375rem;
+  --text-spot--line-height: 1;
+  --text-spot-phone: 0.8125rem;
+  --text-spot-phone--line-height: 1;
   --text-title: 2.25rem;
   --text-title--line-height: 1;
   --text-title-phone: 2rem;

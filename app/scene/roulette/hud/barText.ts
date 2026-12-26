@@ -1,28 +1,95 @@
-import type { PublicView, SeatNumber } from "@aceface/engine/roulette";
+import type { Bets, Spot } from "@aceface/engine/roulette";
 
 import { formatAmount } from "@/lib/currency";
+import { rejectionText } from "@/scene/common/hud/rejectionText";
+import { payoutText } from "@/scene/roulette/hud/spotText";
 import { pocketText } from "@/scene/roulette/pocketText";
-import { seatStakeCents } from "@/state/rouletteAtoms";
+import { stakeCents } from "@/state/rouletteAtoms";
+import type { LastSpin } from "@/state/rouletteAtoms";
+import type { PlacementRefusal } from "@/state/rouletteBets";
+import type { Rejection } from "@/state/sending";
+
+const LATE_TEXT = "Too late for your last chips";
 
 export type BarText = {
   readonly title: string;
   /** What the last spin came to for you, or null when there's nothing to say. */
   readonly netCents: number | null;
+  /** Whether the title is why your chip can't go where you're aiming. */
+  readonly isRefusal: boolean;
 };
 
-/** What the table is waiting for, or how the last spin ended, from the displayed view, which has no number before the ball lands. */
-export function barText(view: PublicView, seat: SeatNumber | null): BarText {
-  if (view.round !== null) {
-    return { title: "No more bets", netCents: null };
+export type BarState = {
+  readonly areBetsLocked: boolean;
+  /** Whether the camera is on the wheel, as it is for a moment after a ball lands. */
+  readonly isWatchingWheel: boolean;
+  readonly aimedSpot: Spot | null;
+  readonly aimRefusal: PlacementRefusal | null;
+  /** Your chips as they stand on the felt. */
+  readonly bets: Bets;
+  readonly isReady: boolean;
+  readonly lastSpin: LastSpin | null;
+};
+
+/** Why the table didn't take your chips, or null. It goes before everything else the bar says. */
+export function problemText(
+  rejection: Rejection | null,
+  areChipsLate: boolean,
+): string | null {
+  if (rejection !== null) {
+    return rejectionText(rejection);
   }
-  const stake = seat === null ? 0 : seatStakeCents(view, seat);
-  if (stake > 0) {
-    return { title: `Your bet ${formatAmount(stake)} on red`, netCents: null };
+  return areChipsLate ? LATE_TEXT : null;
+}
+
+function said(title: string, netCents: number | null = null): BarText {
+  return { title, netCents, isRefusal: false };
+}
+
+function aimText(spot: Spot, bets: Bets): string {
+  const downCents = bets[spot.id] ?? 0;
+  const payout = payoutText(spot);
+  return downCents === 0
+    ? `Pays ${payout}`
+    : `${formatAmount(downCents)} pays ${payout}`;
+}
+
+/** What the table is waiting for, what the spot you're aiming at pays, or how the last spin ended. */
+export function barText({
+  areBetsLocked,
+  isWatchingWheel,
+  aimedSpot,
+  aimRefusal,
+  bets,
+  isReady,
+  lastSpin,
+}: BarState): BarText {
+  if (areBetsLocked) {
+    return said("No more bets");
   }
-  if (view.lastRound === null) {
-    return { title: "Place a bet", netCents: null };
+  const result =
+    lastSpin === null
+      ? null
+      : said(pocketText(lastSpin.pocket), lastSpin.netCents);
+  // A spot can still be aimed at from before the spin.
+  if (result !== null && isWatchingWheel) {
+    return result;
   }
-  const { pocket, seats } = view.lastRound;
-  const yours = seats.find((each) => each.seat === seat);
-  return { title: pocketText(pocket), netCents: yours?.netCents ?? null };
+  if (aimedSpot !== null) {
+    return aimRefusal === null
+      ? said(aimText(aimedSpot, bets))
+      : {
+          title: rejectionText({ reason: aimRefusal, sent: null }),
+          netCents: null,
+          isRefusal: true,
+        };
+  }
+  if (isReady) {
+    return said("Waiting for the others");
+  }
+  const downCents = stakeCents(bets);
+  if (downCents > 0) {
+    return said(`Your bet ${formatAmount(downCents)}`);
+  }
+  return result ?? said("Bet on the layout");
 }

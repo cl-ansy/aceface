@@ -8,7 +8,7 @@ The replay page, the roulette page's param and the Dev panel. The root `AGENTS.m
 
 ## Roulette page
 
-`/?roulette`, in any build, opens a roulette table on a `LocalTable`, whatever `VITE_TABLE_CONNECTION` says, with credits a refresh starts again. `/?roulette=17` has every spin land on 17, and a value that isn't on the wheel is ignored. It has no menu, so open the Dev panel before following its link if you want it there.
+`/?roulette`, in any build, opens a roulette table on a `LocalTable`, whatever `VITE_TABLE_CONNECTION` says, with credits a refresh starts again. `/?roulette=17` has every spin land on 17, and a value that isn't on the wheel is ignored.
 
 ## Dev panel
 

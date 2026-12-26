@@ -5,9 +5,13 @@ import { orLoadFailed } from "@/components/LoadFailed";
 import { Announcement } from "@/scene/common/hud/Announcement";
 import { statsAtom } from "@/scene/dev/statsAtom";
 import StatsFailed from "@/scene/dev/StatsFailed";
+import { LayoutButtons } from "@/scene/roulette/hud/LayoutButtons";
 import { RouletteBar } from "@/scene/roulette/hud/RouletteBar";
+import Chips from "@/scene/roulette/pieces/Chips";
+import ChipShadows from "@/scene/roulette/pieces/ChipShadows";
 import RouletteMesh from "@/scene/roulette/pieces/RouletteMesh";
 import RoulettePlayer from "@/scene/roulette/pieces/RoulettePlayer";
+import SpotAmounts from "@/scene/roulette/pieces/SpotAmounts";
 import { ui } from "@/scene/ui";
 
 const Stats = orLoadFailed(() => import("@/scene/dev/Stats"), StatsFailed);
@@ -17,9 +21,13 @@ export default function RouletteScene() {
   return (
     <>
       <RouletteMesh />
+      <ChipShadows />
+      <Chips />
+      <SpotAmounts />
       <RoulettePlayer />
       <ui.In>
         <Announcement />
+        <LayoutButtons />
         <RouletteBar />
       </ui.In>
       {/* Its own boundary, so loading the chunk mid-spin doesn't put the table's loading bar back. */}

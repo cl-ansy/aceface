@@ -7,7 +7,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { rulesSummary } from "@/scene/blackjack/panels/rulesText";
 import { SHORTCUTS } from "@/scene/blackjack/bar/shortcuts";
 import { statsSummary } from "@/scene/blackjack/panels/statsText";
-import type { FactGroup } from "@/scene/blackjack/panels/statsText";
+import { FACT_HEADING, FactList } from "@/scene/common/panels/FactList";
+import { ShortcutList } from "@/scene/common/panels/ShortcutList";
 import { useOpenerFocus } from "@/components/ui/useOpenerFocus";
 import {
   seatStatsAtom,
@@ -19,53 +20,6 @@ import {
 import { RULES_TABS, rulesDialogAtom } from "@/state/rulesDialogAtom";
 
 const TAB_PANEL = "-mr-3 min-h-0 overflow-y-auto pr-3";
-const HEADING = "caps text-heading text-accent mb-1.5";
-
-function FactList({ groups }: { groups: ReadonlyArray<FactGroup> }) {
-  return (
-    <div className="bar:columns-2 gap-12">
-      {groups.map((group) => (
-        <section key={group.title} className="break-inside-avoid not-last:mb-5">
-          <h3 className={HEADING}>{group.title}</h3>
-          <dl
-            className="bar:grid-cols-[10.5rem_minmax(0,1fr)] grid
-              grid-cols-[9rem_minmax(0,1fr)] gap-x-4 gap-y-1"
-          >
-            {group.rows.map((row) => (
-              <div key={row.label} className="contents">
-                <dt className="text-text-muted">{row.label}</dt>
-                <dd>{row.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      ))}
-    </div>
-  );
-}
-
-function ShortcutList() {
-  return (
-    <dl className="bar:columns-2 gap-12">
-      {SHORTCUTS.map(({ key, label }) => (
-        <div
-          key={key}
-          className="flex break-inside-avoid items-center gap-4 pb-2"
-        >
-          <dt>
-            <kbd
-              className="caps text-key-hint bg-line flex size-7 items-center
-                justify-center"
-            >
-              {key}
-            </kbd>
-          </dt>
-          <dd>{label}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
 
 function StatsList() {
   const isSeated = typeof useAtomValue(yourSeatAtom) === "number";
@@ -83,7 +37,7 @@ function AboutText() {
   return (
     <div className="bar:grid-cols-2 grid gap-x-12 gap-y-5">
       <section>
-        <h3 className={HEADING}>Fair play</h3>
+        <h3 className={FACT_HEADING}>Fair play</h3>
         <p>
           The server shuffles and deals. No player’s device is ever sent the
           order of the shoe, and none is sent the dealer’s hidden card while any
@@ -92,7 +46,7 @@ function AboutText() {
         </p>
       </section>
       <section>
-        <h3 className={HEADING}>How we shuffle</h3>
+        <h3 className={FACT_HEADING}>How we shuffle</h3>
         <p>
           A Fisher-Yates shuffle, picking with a cryptographic random number
           generator. Every order of the shoe is equally likely.
@@ -122,7 +76,7 @@ export function RulesTabs({ rules }: { rules: TableRules }) {
         <FactList groups={rulesSummary(rules)} />
       </TabsContent>
       <TabsContent value="shortcuts" className={TAB_PANEL}>
-        <ShortcutList />
+        <ShortcutList shortcuts={SHORTCUTS} />
       </TabsContent>
       <TabsContent value="stats" className={TAB_PANEL}>
         <StatsList />

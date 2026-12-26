@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { tablePath } from "@/connection/tablePath";
 import { copyText } from "@/lib/clipboard";
-import { copyOutcomeText } from "@/scene/blackjack/tableText";
+import { copyOutcomeText } from "@/scene/common/panels/tableText";
 
 /** Text to share, in a field so that it can be selected. */
 function SharedText({

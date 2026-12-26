@@ -1,7 +1,6 @@
 import { SESSION_ENDED_TEXT } from "@/lib/failureText";
-import { SWITCH_FAILED } from "@/scene/blackjack/tableText";
-import type { Rejection } from "@/state/blackjackAtoms";
-import type { SentMessage } from "@/state/sending";
+import { SWITCH_FAILED } from "@/scene/common/panels/tableText";
+import type { Rejection, SentMessage } from "@/state/sending";
 
 function isForBetting(sent: SentMessage | null): boolean {
   if (sent?.kind !== "act") {
@@ -12,7 +11,10 @@ function isForBetting(sent: SentMessage | null): boolean {
 }
 
 /** Why the table refused your action, short enough to take the title's place in the bar from `wide`, in two lines at most. Under that it has a plate of its own. */
-export function rejectionText({ reason, sent }: Rejection): string {
+export function rejectionText({
+  reason,
+  sent,
+}: Pick<Rejection, "reason" | "sent">): string {
   switch (reason) {
     case "wrongPhase":
       return isForBetting(sent)
