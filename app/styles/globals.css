@@ -143,6 +143,12 @@
   --spacing-lip: 6px;
 }
 
+/*
+  A window with room for the list of roulette's bets at the right of the
+  printed layout. views.test.ts holds the narrowest one clear.
+*/
+@custom-variant beside-layout (@media (width >= 80rem) and (height >= 480px) and (aspect-ratio >= 8/5));
+
 /* Everything short: keys, totals, amounts, titles and tabs. Never a sentence. */
 @utility caps {
   font-family: var(--font-condensed);

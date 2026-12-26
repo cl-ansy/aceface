@@ -6,6 +6,7 @@ import { ROULETTE_TABLE } from "@/lib/rouletteTable";
 import { CAMERA_FOV } from "@/scene/common/cameras/TableCamera";
 import {
   BAR_PX,
+  BETS_PANEL_PX,
   HEADER_PX,
   MAX_DISTANCE,
   viewOf,
@@ -101,6 +102,15 @@ it("prints 19 to 36 clear of the bar's plate on the shortest phone", () => {
   const { bottom } = screenBox([foot], false, { width: 320, height: 568 });
 
   expect(bottom).toBeGreaterThan(BAR_PX + PLATE_PX);
+});
+
+it("prints the layout clear of your bets on the tightest window that lists them", () => {
+  const { right } = screenBox(LAYOUT_CORNERS, false, {
+    width: 1280,
+    height: 800,
+  });
+
+  expect(right).toBeGreaterThan(BETS_PANEL_PX);
 });
 
 it("has the zeros at the top of an upright screen", () => {

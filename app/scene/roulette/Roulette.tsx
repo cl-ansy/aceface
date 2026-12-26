@@ -11,6 +11,10 @@ import { RecentNumbers } from "@/scene/roulette/hud/RecentNumbers";
 import { RouletteCorner } from "@/scene/roulette/hud/RouletteCorner";
 import { PlayersDialog, PlayersPanel } from "@/scene/roulette/panels/Players";
 import { RouletteRules } from "@/scene/roulette/panels/RouletteRules";
+import {
+  YourBetsDialog,
+  YourBetsPanel,
+} from "@/scene/roulette/panels/YourBets";
 import RouletteScene from "@/scene/roulette/RouletteScene";
 import { ui } from "@/scene/ui";
 
@@ -33,15 +37,23 @@ export default function Roulette() {
           </div>
           <div className="flex h-9 items-start">
             <RecentNumbers />
-            <div className="ml-auto flex shrink-0 items-start">
-              <ReconnectingPlate />
-              <PlayersPanel />
+            {/* Stops above the bar and, under `wide`, the row with Repeat over it. */}
+            <div
+              className="ml-auto flex max-h-[calc(100dvh-12rem)] shrink-0
+                flex-col items-end"
+            >
+              <div className="flex shrink-0 items-start">
+                <ReconnectingPlate />
+                <PlayersPanel />
+              </div>
+              <YourBetsPanel />
             </div>
           </div>
         </div>
         <ui.Out />
         <ConnectingNotice />
         <RouletteRules />
+        <YourBetsDialog />
         <PlayersDialog />
         <AccountDialog />
         <TableDialog />
