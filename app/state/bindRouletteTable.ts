@@ -24,7 +24,6 @@ import {
   isWatchingWheelAtom,
   lastRoundSeatAtom,
   latestRouletteViewAtom,
-  recentPocketsAtom,
   ROULETTE_GAME_ATOMS,
   rouletteTimelineAtom,
   seatStakeCents,
@@ -50,9 +49,6 @@ import { askedSeatsAtom, askForSeatAtom } from "@/state/rouletteSeats";
 import type { SeatHistory } from "@/state/seatHistory";
 import type { SentMessage } from "@/state/sending";
 import { announcementAtom } from "@/state/table";
-
-/** The most recent numbers the widest row shows. */
-const MAX_RECENT_POCKETS = 10;
 
 /** What each action does first, by the event that shows the table took it. */
 const ANSWERS: Readonly<Record<PlayerAction["type"], ClientEvent["type"]>> = {
@@ -100,7 +96,6 @@ function reset(store: Store): void {
   store.set(rouletteTimelineAtom, null);
   store.set(latestRouletteViewAtom, null);
   store.set(displayedRouletteViewAtom, null);
-  store.set(recentPocketsAtom, []);
   store.set(lastRoundSeatAtom, null);
   store.set(isWatchingWheelAtom, false);
   store.set(draftBetsAtom, null);
@@ -120,7 +115,7 @@ function isSameRound(a: RoundSummary | null, b: RoundSummary | null): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** Sends your bets, finds you a seat, and keeps the recent numbers, the countdown, what's announced and where the camera looks for one connection. */
+/** Sends your bets, finds you a seat, and keeps the countdown, what's announced and where the camera looks for one connection. */
 function startSession(
   store: Store,
   timeline: Timeline,
@@ -172,16 +167,11 @@ function startSession(
       followBall(round !== null);
       for (const { event } of landed) {
         if (event.type === "roundEnded") {
-          const { summary } = event;
-          lastRoundShown = summary;
+          lastRoundShown = event.summary;
           store.set(lastRoundSeatAtom, seatHistory.seatAt(event.seq));
-          store.set(recentPocketsAtom, (recent) =>
-            [summary.pocket, ...recent].slice(0, MAX_RECENT_POCKETS),
-          );
         }
       }
-      // Only a snapshot brings a round no event did, and it doesn't say how
-      // many others were missed.
+      // Only a snapshot brings a round no event did.
       if (lastRound !== null && !isSameRound(lastRound, lastRoundShown)) {
         lastRoundShown = lastRound;
         const seat = seatHistory.seatAt(view.seq);
@@ -192,7 +182,6 @@ function startSession(
           snapshotBets !== null &&
           isSameBets(bets, snapshotBets);
         store.set(lastRoundSeatAtom, isYours ? seat : null);
-        store.set(recentPocketsAtom, [lastRound.pocket]);
       }
       const text = announcement(landed, (seq) => seatHistory.seatAt(seq));
       if (text !== null) {

@@ -1,52 +1,59 @@
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 
 import { cn } from "@/lib/utils";
-import { pocketColor } from "@/scene/roulette/pocketText";
-import type { PocketColor } from "@/scene/roulette/pocketText";
-import { recentPocketsAtom } from "@/state/rouletteAtoms";
+import {
+  BAR_PX,
+  CORNER_PX,
+  RECENT_NUMBER_HEIGHT_PX,
+  RECENT_NUMBERS_PX,
+} from "@/scene/roulette/camera/views";
+import { PocketCell } from "@/scene/roulette/hud/PocketCell";
+import { SPIN_HISTORY } from "@/scene/roulette/panels/SpinHistory";
+import { pastPocketsAtom } from "@/state/rouletteAtoms";
+import { spinHistoryDialogAtom } from "@/state/spinHistoryDialogAtom";
 
-/** What fits across the narrowest phone. The rest show from `bar`. */
-const PHONE_COUNT = 8;
-/** What stops short of the printed racetrack on a phone on its side, whatever its width. The layout's view changes at the same height, in `views.ts`. */
-const SHORT_SCREEN_COUNT = 5;
+export const MAX_COUNT = 10;
+/** The rest show from `bar`. */
+export const PHONE_COUNT = 8;
 
-const CELL_COLORS: Readonly<Record<PocketColor, string>> = {
-  red: "bg-chip-5",
-  black: "bg-chip-100",
-  green: "bg-chip-25",
-};
+/** As many whole numbers as a short screen has room for between the corner and the keys, which have 8px of the bottom inset in them. */
+const FITTED_HEIGHT = `round(down, 100dvh - ${CORNER_PX + BAR_PX}px - env(safe-area-inset-top) - max(0px, env(safe-area-inset-bottom) - 8px), ${RECENT_NUMBER_HEIGHT_PX}px)`;
 
-/** Where the ball has landed, newest first, in the wheel's own colors. */
+/** Where the ball has landed, newest at the top. Pressing it opens the rest. A squarish window has no room for it. */
 export function RecentNumbers() {
-  const pockets = useAtomValue(recentPocketsAtom);
+  const pockets = useAtomValue(pastPocketsAtom);
+  const setHistoryOpen = useSetAtom(spinHistoryDialogAtom);
   if (pockets.length === 0) {
     return null;
   }
   return (
-    <ol
-      aria-label="Recent numbers"
-      // What Reconnecting leaves no room for wraps, and is cut off whole.
-      className="caps text-side-phone flex h-9 min-w-0 flex-wrap overflow-hidden
-        pl-[env(safe-area-inset-left)]"
-    >
-      {pockets.map((pocket, index) => {
-        const color = pocketColor(pocket);
-        return (
+    <div className="squarish:hidden relative shrink-0">
+      {/* Over the numbers, and larger than they are while there's one. */}
+      <button
+        type="button"
+        aria-label={SPIN_HISTORY}
+        onClick={() => setHistoryOpen(true)}
+        className="peer pointer-events-auto absolute top-0 left-0 size-full
+          min-h-11 outline-none"
+        style={{ minWidth: RECENT_NUMBERS_PX }}
+      />
+      <ol
+        aria-label="Recent numbers"
+        className="caps text-side-phone bg-surface peer-focus-visible:focus-ring
+          overflow-hidden pl-[env(safe-area-inset-left)] -outline-offset-3!"
+        style={{ maxHeight: FITTED_HEIGHT }}
+      >
+        {pockets.slice(0, MAX_COUNT).map((pocket, index) => (
           <li
-            // Numbers repeat, so a cell is known by its place in the row.
+            // Numbers repeat, so one is known by its place in the column.
             key={index}
-            className={cn(
-              "text-text flex h-9 min-w-9 items-center justify-center",
-              CELL_COLORS[color],
-              index >= PHONE_COUNT && "max-bar:hidden",
-              index >= SHORT_SCREEN_COUNT && "[@media(height<480px)]:hidden",
-            )}
+            className={cn(index >= PHONE_COUNT && "max-bar:hidden")}
+            style={{ height: RECENT_NUMBER_HEIGHT_PX }}
           >
-            {pocket}
-            <span className="sr-only"> {color}</span>
+            <PocketCell pocket={pocket} className="h-full w-9" />
           </li>
-        );
-      })}
-    </ol>
+        ))}
+      </ol>
+    </div>
   );
 }
