@@ -56,8 +56,9 @@ import { canSwitchTableAtom, switchTableAtom } from "@/state/switching";
 import { connectionStatusAtom } from "@/state/table";
 import { tableDialogAtom } from "@/state/tableAtoms";
 
-const SIDE_KEY = `max-wide:pointer-events-auto wide:h-15 pointer-fine:bar:pr-7
-  pointer-fine:bar:pl-2`;
+/** Four fit in a row down to 320px. */
+const SIDE_KEY = `max-narrow:px-2 max-wide:pointer-events-auto wide:h-15
+  pointer-fine:bar:pr-7 pointer-fine:bar:pl-2`;
 /** Three of these and their gaps fill the bar's side from `wide`. */
 const LAYOUT_KEY = "bar:min-w-side-key-short wide:min-w-0 wide:flex-1";
 
