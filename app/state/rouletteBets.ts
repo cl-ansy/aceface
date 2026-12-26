@@ -15,7 +15,7 @@ import {
   stakeCents,
   yourSeatAtom,
 } from "@/state/rouletteAtoms";
-import { canSendAtom } from "@/state/sending";
+import { canSendAtom, sentMessageAtom } from "@/state/sending";
 import { announcementAtom, connectionStatusAtom } from "@/state/table";
 import { balanceCentsAtom } from "@/state/wallet";
 
@@ -30,6 +30,9 @@ export const betHistoryAtom = atom<ReadonlyArray<Bets>>([]);
 
 /** Whether you've pressed Spin and the table hasn't been told yet. It hears your whole layout first. */
 export const wantsSpinAtom = atom(false);
+
+/** Whether you've pressed Leave and the table hasn't been told yet. */
+export const wantsLeaveAtom = atom(false);
 
 /** The seq the last update that locked bets ended at. Betting opens again once the scene has shown it. */
 export const spinSeqAtom = atom(0);
@@ -283,5 +286,19 @@ export const canSpinAtom = atom((get) => {
 export const spinAtom = atom(null, (get, set) => {
   if (get(canSpinAtom)) {
     set(wantsSpinAtom, true);
+  }
+});
+
+/** Whether you can leave your seat: not once bets lock, when what you have down is in the spin. */
+export const canLeaveAtom = atom((get) => {
+  const sent = get(sentMessageAtom);
+  const isLeaving = sent?.kind === "act" && sent.action.type === "leave";
+  return get(isBettingOpenAtom) && !get(wantsLeaveAtom) && !isLeaving;
+});
+
+/** Leaves your seat, with what you have down, once the table has answered what you last sent. */
+export const leaveAtom = atom(null, (get, set) => {
+  if (get(canLeaveAtom)) {
+    set(wantsLeaveAtom, true);
   }
 });

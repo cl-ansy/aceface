@@ -24,6 +24,9 @@ export const rouletteTimelineAtom = atom<Timeline | null>(null);
 /** The numbers the scene has shown, newest first. */
 export const recentPocketsAtom = atom<ReadonlyArray<Pocket>>([]);
 
+/** Your seat in the last round the scene has shown, or null if you had none. Whoever has that seat now can be someone else. */
+export const lastRoundSeatAtom = atom<SeatNumber | null>(null);
+
 /** Whether the camera looks at the wheel, and not at the layout. */
 export const isWatchingWheelAtom = atom(false);
 
@@ -57,7 +60,7 @@ export const lastSpinAtom = atom((get): LastSpin | null => {
   if (lastRound === null) {
     return null;
   }
-  const seat = get(yourSeatAtom);
+  const seat = get(lastRoundSeatAtom);
   const yours = lastRound.seats.find((each) => each.seat === seat);
   return { pocket: lastRound.pocket, netCents: yours?.netCents ?? null };
 });

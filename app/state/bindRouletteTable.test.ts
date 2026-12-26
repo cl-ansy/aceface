@@ -24,7 +24,11 @@ import {
 import { layoutBetsAtom, placeChipAtom, spinAtom } from "@/state/rouletteBets";
 import { canSendAtom, sentMessageAtom } from "@/state/sending";
 import { announcementAtom } from "@/state/table";
-import { BET_CENTS, rouletteTable } from "@/state/testing/rouletteTable";
+import {
+  BET_CENTS,
+  rouletteTable,
+  sharedRoulette as serverRoulette,
+} from "@/state/testing/rouletteTable";
 import { fakeClock } from "@/state/testing/sharedTable";
 import { balanceCentsAtom } from "@/state/wallet";
 
@@ -281,6 +285,19 @@ describe("a table with someone else at it", () => {
 
     expect(store.get(ROULETTE_GAME_ATOMS.isSeatBroke)).toBe(true);
   });
+});
+
+it("shows a round once when a reload or a dropped link comes back to it mid-roll", async () => {
+  const table = serverRoulette();
+  await table.otherBets();
+  await table.lock();
+  await table.wait(BALL_LANDS_MS / 2);
+  const rolling = table.store.get(recentPocketsAtom);
+
+  await table.reconnect();
+  await table.wait(BALL_LANDS_MS);
+
+  expect([rolling, table.store.get(recentPocketsAtom)]).toEqual([[], ["0"]]);
 });
 
 describe("the binding's answers", () => {

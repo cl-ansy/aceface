@@ -1,13 +1,32 @@
+import type { ReactElement } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
-import { BAR_ID } from "@/lib/barFocus";
+import { Button } from "@/components/ui/Button";
+import { accountAtom, playAsGuestAtom } from "@/state/accountAtoms";
+import { BAR_ID, focusBar } from "@/lib/barFocus";
 import { formatNet } from "@/lib/currency";
 import { cn } from "@/lib/utils";
+import { BankruptcyDialog } from "@/scene/common/hud/BankruptcyDialog";
+import { LostSeatNotice } from "@/scene/common/hud/LostSeatNotice";
+import { MarkerOffer } from "@/scene/common/hud/MarkerOffer";
+import { NoticeRow } from "@/scene/common/hud/NoticeRow";
+import type { SideAction } from "@/scene/common/hud/sideAction";
+import { StoppedNotice } from "@/scene/common/hud/StoppedNotice";
+import {
+  LOBBY,
+  moneyElsewhereText,
+  NEW_TABLE,
+} from "@/scene/common/panels/tableText";
 import { BarKey } from "@/scene/roulette/hud/BarKey";
+import { barStateAtom, noticeTitle } from "@/scene/roulette/hud/barState";
+import type { BarState } from "@/scene/roulette/hud/barState";
 import { barText, problemText } from "@/scene/roulette/hud/barText";
 import { ChipPicker } from "@/scene/roulette/hud/ChipPicker";
+import { RouletteCountdown } from "@/scene/roulette/hud/RouletteCountdown";
 import { ROULETTE_KEYS } from "@/scene/roulette/hud/shortcuts";
 import { useRouletteShortcuts } from "@/scene/roulette/hud/useRouletteShortcuts";
+import { bankruptcyQuestionAtom, takeMarkerAtom } from "@/state/debt";
+import { phoneViewportAtom } from "@/state/phoneViewport";
 import {
   displayedRouletteViewAtom,
   isWatchingWheelAtom,
@@ -19,20 +38,28 @@ import {
   aimRefusalAtom,
   areBetsLockedAtom,
   canClearAtom,
+  canLeaveAtom,
   canRepeatAtom,
   canSpinAtom,
   canUndoAtom,
   clearBetsAtom,
   isDraftLateAtom,
   layoutBetsAtom,
+  leaveAtom,
   repeatBetsAtom,
   spinAtom,
   undoBetAtom,
 } from "@/state/rouletteBets";
-import { rejectionAtom } from "@/state/sending";
+import { canJoinAtom, joinAtom } from "@/state/rouletteSeats";
+import { canSendAtom, rejectionAtom } from "@/state/sending";
+import { canSwitchTableAtom, switchTableAtom } from "@/state/switching";
+import { connectionStatusAtom } from "@/state/table";
+import { tableDialogAtom } from "@/state/tableAtoms";
 
-const SIDE_KEY = `max-wide:pointer-events-auto bar:min-w-side-key wide:h-15
-  pointer-fine:bar:pr-7 pointer-fine:bar:pl-2`;
+const SIDE_KEY = `max-wide:pointer-events-auto wide:h-15 pointer-fine:bar:pr-7
+  pointer-fine:bar:pl-2`;
+/** Three of these and their gaps fill the bar's side from `wide`. */
+const LAYOUT_KEY = "bar:min-w-side-key-short wide:min-w-0 wide:flex-1";
 
 /** Why a chip isn't down. In two lines from `wide`, so the bar keeps its height as you aim. */
 const REFUSAL = "text-error wide:text-side-phone";
@@ -51,16 +78,18 @@ function netTone(netCents: number): string {
     : "bg-loss text-loss-text px-2";
 }
 
-/** What the bar says: why your chips weren't taken, or else what the round is waiting for or came to. */
-function StatePlate() {
+/** What the bar says: why the table refused you, or else what the round is waiting for or came to. */
+function StatePlate({ state }: { state: BarState }) {
+  const isStopped = state.kind === "stopped";
   const seat = useAtomValue(yourSeatAtom);
   const view = useAtomValue(displayedRouletteViewAtom);
   const areBetsLocked = useAtomValue(areBetsLockedAtom);
   const isDraftLate = useAtomValue(isDraftLateAtom);
   const rejection = useAtomValue(rejectionAtom);
   const { title, netCents, isRefusal } = barText({
-    areBetsLocked,
-    isWatchingWheel: useAtomValue(isWatchingWheelAtom),
+    areBetsLocked: areBetsLocked && !isStopped,
+    isWatchingWheel: useAtomValue(isWatchingWheelAtom) && !isStopped,
+    notice: noticeTitle(state),
     aimedSpot: useAtomValue(aimedSpotAtom),
     aimRefusal: useAtomValue(aimRefusalAtom),
     bets: useAtomValue(layoutBetsAtom),
@@ -108,14 +137,16 @@ function StatePlate() {
   );
 }
 
-/** Undo and Clear, which take chips back, and Repeat, away from both. */
+/** Undo, Clear and Leave, which take chips back, and Repeat, away from them. */
 function LayoutKeys() {
   const canUndo = useAtomValue(canUndoAtom);
   const canClear = useAtomValue(canClearAtom);
   const canRepeat = useAtomValue(canRepeatAtom);
+  const canLeave = useAtomValue(canLeaveAtom);
   const undo = useSetAtom(undoBetAtom);
   const clear = useSetAtom(clearBetsAtom);
   const repeat = useSetAtom(repeatBetsAtom);
+  const leave = useSetAtom(leaveAtom);
   return (
     <>
       <div
@@ -125,7 +156,7 @@ function LayoutKeys() {
         <BarKey
           variant="side"
           label="Undo"
-          className={SIDE_KEY}
+          className={cn(SIDE_KEY, LAYOUT_KEY)}
           shortcut={ROULETTE_KEYS.undo}
           isOn={canUndo}
           onPress={undo}
@@ -133,10 +164,23 @@ function LayoutKeys() {
         <BarKey
           variant="side"
           label="Clear"
-          className={SIDE_KEY}
+          className={cn(SIDE_KEY, LAYOUT_KEY)}
           shortcut={ROULETTE_KEYS.clear}
           isOn={canClear}
           onPress={clear}
+        />
+        <BarKey
+          variant="side"
+          label="Leave"
+          className={cn(SIDE_KEY, LAYOUT_KEY)}
+          shortcut={ROULETTE_KEYS.leave}
+          isOn={canLeave}
+          onPress={() => {
+            if (canLeave) {
+              leave();
+              focusBar();
+            }
+          }}
         />
       </div>
       <BarKey
@@ -144,8 +188,9 @@ function LayoutKeys() {
         label="Repeat"
         className={cn(
           SIDE_KEY,
-          `max-wide:order-3 max-wide:ml-auto wide:min-w-side-key-short
-          wide:col-start-1 wide:row-start-1 wide:justify-self-end`,
+          `max-wide:order-3 max-wide:ml-auto bar:min-w-side-key
+          wide:min-w-side-key-short wide:col-start-1 wide:row-start-1
+          wide:justify-self-end`,
         )}
         shortcut={ROULETTE_KEYS.repeat}
         isOn={canRepeat}
@@ -170,14 +215,163 @@ function SpinKey() {
   );
 }
 
-/** What the round is waiting for, the chips you bet with, and the keys that change your bets and spin. */
-export function RouletteBar() {
-  const rules = useAtomValue(displayedRouletteViewAtom)?.rules;
-  const seat = useAtomValue(yourSeatAtom);
-  useRouletteShortcuts();
-  if (rules === undefined) {
-    return null;
+function JoinKey() {
+  const canJoin = useAtomValue(canJoinAtom);
+  const join = useSetAtom(joinAtom);
+  return (
+    <BarKey
+      variant="main"
+      label="Join"
+      className="w-full"
+      shortcut={ROULETTE_KEYS.join}
+      isOn={canJoin}
+      onPress={() => {
+        if (canJoin) {
+          join();
+          focusBar();
+        }
+      }}
+    />
+  );
+}
+
+/** What else you can do about a notice, if anything. */
+function useSideActions(state: BarState): ReadonlyArray<SideAction> {
+  const canSend = useAtomValue(canSendAtom);
+  const status = useAtomValue(connectionStatusAtom);
+  const hasAccount = useAtomValue(accountAtom) !== null;
+  const playAsGuest = useSetAtom(playAsGuestAtom);
+  const setBankruptcyQuestion = useSetAtom(bankruptcyQuestionAtom);
+  const setTableDialog = useSetAtom(tableDialogAtom);
+  if (state.kind === "broke" && state.bankruptcy === "open") {
+    return [
+      {
+        label: "Bankruptcy",
+        disabled: !canSend,
+        onClick: () => setBankruptcyQuestion(true),
+      },
+    ];
   }
+  if (state.kind !== "stopped") {
+    return [];
+  }
+  if (state.stopped === "signedOut") {
+    return [
+      {
+        label: "Play as a guest",
+        disabled: status !== state.stopped,
+        onClick: () => {
+          playAsGuest();
+          focusBar();
+        },
+      },
+    ];
+  }
+  return state.stopped === "tableFull" && hasAccount
+    ? [
+        {
+          label: NEW_TABLE,
+          disabled: false,
+          onClick: () => setTableDialog("new"),
+        },
+        {
+          label: LOBBY,
+          disabled: false,
+          onClick: () => setTableDialog("lobby"),
+        },
+      ]
+    : [];
+}
+
+/** Where Undo and Clear are while you bet. A phone has these in the bar. */
+function SideActionKeys({ actions }: { actions: ReadonlyArray<SideAction> }) {
+  return (
+    <div
+      className="max-wide:order-1 wide:col-start-3 wide:row-start-1 flex gap-2"
+    >
+      {actions.map(({ label, disabled, onClick }) => (
+        <Button
+          key={label}
+          variant="side"
+          size="side"
+          className="max-wide:pointer-events-auto min-w-side-key wide:h-15"
+          disabled={disabled}
+          onClick={onClick}
+        >
+          {label}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+/** The bar's own keys: the chips and Spin, Join, or what to do about a notice. */
+function MainKeys({
+  state,
+  sideActions,
+}: {
+  state: BarState;
+  sideActions: ReadonlyArray<SideAction>;
+}): ReactElement {
+  const canSend = useAtomValue(canSendAtom);
+  const takeMarker = useSetAtom(takeMarkerAtom);
+  const canSwitchTable = useAtomValue(canSwitchTableAtom);
+  const switchTable = useSetAtom(switchTableAtom);
+  switch (state.kind) {
+    case "stopped":
+      return (
+        <StoppedNotice stopped={state.stopped} sideActions={sideActions} />
+      );
+    case "broke":
+      return (
+        <MarkerOffer
+          disabled={!canSend}
+          bankruptcy={state.bankruptcy}
+          sideActions={sideActions}
+          onTake={() => {
+            takeMarker();
+            focusBar();
+          }}
+        />
+      );
+    case "moneyElsewhere":
+      return (
+        <NoticeRow
+          sideActions={sideActions}
+          text={<p>{moneyElsewhereText(state.table)}</p>}
+        >
+          <Button
+            disabled={!canSwitchTable}
+            onClick={() => switchTable(state.table)}
+          >
+            Go there
+          </Button>
+        </NoticeRow>
+      );
+    case "noSeat":
+      return <JoinKey />;
+    case "seated":
+      return (
+        <div className="flex gap-2">
+          <ChipPicker rules={state.rules} seat={state.seat} />
+          <SpinKey />
+        </div>
+      );
+  }
+}
+
+/** What the round is waiting for and the keys: the chips, those that change your bets and Spin while you're seated, or how to get there. */
+export function RouletteBar() {
+  const state = useAtomValue(barStateAtom);
+  useRouletteShortcuts();
+  return state === null ? null : <Bar state={state} />;
+}
+
+function Bar({ state }: { state: BarState }) {
+  const isPhone = useAtomValue(phoneViewportAtom);
+  const sideActions = useSideActions(state);
+  const isSeated =
+    state.kind === "seated" || (state.kind === "broke" && state.isSeated);
   return (
     <section
       id={BAR_ID}
@@ -189,28 +383,33 @@ export function RouletteBar() {
         wide:grid-cols-[minmax(0,1fr)_var(--spacing-keys)_minmax(0,1fr)]
         wide:items-center wide:gap-4 wide:px-4 wide:pt-3
         wide:pb-[max(0.5rem,env(safe-area-inset-bottom))]
-        wide:focus-visible:focus-ring wide:-outline-offset-3! shrink-0
+        wide:focus-visible:focus-ring wide:-outline-offset-3! relative shrink-0
         outline-none"
     >
       <div
         className="bar:max-wide:px-safe-4 max-wide:px-safe-2 wide:contents flex
           flex-wrap items-center gap-x-2 gap-y-1 pb-2"
       >
-        <StatePlate />
-        <LayoutKeys />
+        <StatePlate state={state} />
+        {isSeated && <LayoutKeys />}
+        {!isPhone && sideActions.length > 0 && (
+          <SideActionKeys actions={sideActions} />
+        )}
       </div>
       <div
         className="max-wide:group-focus-visible:focus-ring
           max-wide:-outline-offset-3! max-wide:pointer-events-auto
-          max-wide:bg-surface max-wide:px-safe-2 max-wide:pt-3
+          max-wide:bg-surface max-wide:relative max-wide:px-safe-2 max-wide:pt-3
           max-wide:pb-[max(0.5rem,env(safe-area-inset-bottom))] wide:col-start-2
           wide:row-start-1"
       >
-        <div className="bar:mx-auto bar:max-w-keys flex gap-2">
-          {seat !== null && <ChipPicker rules={rules} seat={seat} />}
-          <SpinKey />
+        <RouletteCountdown />
+        <div className="bar:mx-auto bar:max-w-keys">
+          <LostSeatNotice />
+          <MainKeys state={state} sideActions={isPhone ? sideActions : []} />
         </div>
       </div>
+      <BankruptcyDialog />
     </section>
   );
 }
