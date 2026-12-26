@@ -1,14 +1,17 @@
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 
+import { MenuItem } from "@/components/ui/Menu";
 import { cn } from "@/lib/utils";
 import { DebtDialog } from "@/scene/blackjack/panels/DebtDialog";
-import TableMenu from "@/scene/blackjack/panels/TableMenu";
+import TableMenu from "@/scene/common/panels/TableMenu";
 import Wallet from "@/scene/common/hud/Wallet";
 import { linkNoticeAtom } from "@/state/blackjackAtoms";
+import { strategyPanelAtom } from "@/state/strategyAtoms";
 
 /** Your debt, your wallet and the menu, flush in the corner across from the wordmark, and whether the link to the table is down. */
 export default function TableCorner() {
   const isReconnecting = useAtomValue(linkNoticeAtom) === "reconnecting";
+  const setStrategyPanel = useSetAtom(strategyPanelAtom);
   return (
     <div className="flex shrink-0 flex-col items-end">
       <div
@@ -19,7 +22,11 @@ export default function TableCorner() {
         {/* Ahead of the wallet, so the first marker leaves the wallet where it was. */}
         <DebtDialog />
         <Wallet />
-        <TableMenu />
+        <TableMenu rulesLabel="Rules and stats">
+          <MenuItem onSelect={() => setStrategyPanel("open")}>
+            Basic strategy
+          </MenuItem>
+        </TableMenu>
       </div>
       {/* Always here, since a screen reader only reads changes to a live
           region it already knows. */}

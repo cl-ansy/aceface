@@ -1,7 +1,6 @@
 import { SESSION_ENDED_TEXT } from "@/lib/failureText";
-import { SWITCH_FAILED } from "@/scene/blackjack/tableText";
-import type { Rejection } from "@/state/blackjackAtoms";
-import type { SentMessage } from "@/state/sending";
+import { SWITCH_FAILED } from "@/scene/common/panels/tableText";
+import type { Rejection, SentMessage } from "@/state/sending";
 
 function isForBetting(sent: SentMessage | null): boolean {
   if (sent?.kind !== "act") {

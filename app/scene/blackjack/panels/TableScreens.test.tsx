@@ -13,7 +13,7 @@ import {
   JOIN_FAILURE_TEXT,
   NEW_TABLE_FAILURE_TEXT,
   tableItems,
-} from "@/scene/blackjack/tableText";
+} from "@/scene/common/panels/tableText";
 import TableScreens from "@/scene/blackjack/panels/TableScreens";
 import {
   currentTableAtom,

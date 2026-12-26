@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  isTextEntry,
   keyAction,
   shortcutAction,
   SHORTCUTS,
@@ -101,31 +100,5 @@ describe("keyAction", () => {
       kind: "send",
       action: { type: "hit" },
     });
-  });
-});
-
-describe("isTextEntry", () => {
-  it("counts a text input", () => {
-    expect(isTextEntry({ tagName: "INPUT", type: "text" })).toBe(true);
-  });
-
-  it("counts a numeric input", () => {
-    expect(isTextEntry({ tagName: "INPUT", type: "number" })).toBe(true);
-  });
-
-  it("leaves out a button", () => {
-    expect(isTextEntry({ tagName: "BUTTON" })).toBe(false);
-  });
-
-  it("leaves out a checkbox", () => {
-    expect(isTextEntry({ tagName: "INPUT", type: "checkbox" })).toBe(false);
-  });
-
-  it("counts a select", () => {
-    expect(isTextEntry({ tagName: "SELECT" })).toBe(true);
-  });
-
-  it("counts an editable element", () => {
-    expect(isTextEntry({ tagName: "DIV", isContentEditable: true })).toBe(true);
   });
 });

@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
 import { ShareTable } from "@/scene/blackjack/panels/ShareTable";
-import { NEW_TABLE_FAILURE_TEXT } from "@/scene/blackjack/tableText";
+import { NEW_TABLE_FAILURE_TEXT } from "@/scene/common/panels/tableText";
 import { useSwitchProblem } from "@/scene/blackjack/panels/useSwitchProblem";
 import {
   canSwitchTableAtom,

@@ -5,17 +5,7 @@ import type {
 } from "@aceface/engine/blackjack";
 
 import { CURRENCY_NAME, formatCredits, formatNet } from "@/lib/currency";
-
-type FactRow = {
-  readonly label: string;
-  readonly value: string;
-};
-
-/** A titled list of facts, as the rules dialog shows them. */
-export type FactGroup = {
-  readonly title: string;
-  readonly rows: ReadonlyArray<FactRow>;
-};
+import type { FactGroup, FactRow } from "@/scene/common/panels/FactList";
 
 const countFormat = new Intl.NumberFormat("en-US");
 

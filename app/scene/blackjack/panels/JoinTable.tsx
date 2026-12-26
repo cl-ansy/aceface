@@ -14,7 +14,7 @@ import {
   OneFieldFormKey,
 } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
-import { JOIN_FAILURE_TEXT } from "@/scene/blackjack/tableText";
+import { JOIN_FAILURE_TEXT } from "@/scene/common/panels/tableText";
 import { useSwitchProblem } from "@/scene/blackjack/panels/useSwitchProblem";
 import { canSwitchTableAtom, tableSwitchAtom } from "@/state/blackjackAtoms";
 import { joinTableAtom } from "@/state/tableAtoms";

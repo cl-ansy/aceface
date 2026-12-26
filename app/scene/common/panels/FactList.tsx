@@ -1,0 +1,36 @@
+export type FactRow = {
+  readonly label: string;
+  readonly value: string;
+};
+
+/** A titled list of facts, as the rules dialog shows them. */
+export type FactGroup = {
+  readonly title: string;
+  readonly rows: ReadonlyArray<FactRow>;
+};
+
+/** A heading in the rules dialog. */
+export const FACT_HEADING = "caps text-heading text-accent mb-1.5";
+
+export function FactList({ groups }: { groups: ReadonlyArray<FactGroup> }) {
+  return (
+    <div className="bar:columns-2 gap-12">
+      {groups.map((group) => (
+        <section key={group.title} className="break-inside-avoid not-last:mb-5">
+          <h3 className={FACT_HEADING}>{group.title}</h3>
+          <dl
+            className="bar:grid-cols-[10.5rem_minmax(0,1fr)] grid
+              grid-cols-[9rem_minmax(0,1fr)] gap-x-4 gap-y-1"
+          >
+            {group.rows.map((row) => (
+              <div key={row.label} className="contents">
+                <dt className="text-text-muted">{row.label}</dt>
+                <dd>{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
+    </div>
+  );
+}

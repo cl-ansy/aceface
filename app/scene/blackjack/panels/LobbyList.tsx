@@ -9,7 +9,7 @@ import {
   lobbyName,
   lobbyStatusText,
   REFRESHING,
-} from "@/scene/blackjack/tableText";
+} from "@/scene/common/panels/tableText";
 import { useSwitchProblem } from "@/scene/blackjack/panels/useSwitchProblem";
 import type { LobbyTable } from "@/session/tableRequests";
 import {
