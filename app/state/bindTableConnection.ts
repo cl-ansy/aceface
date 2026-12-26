@@ -31,6 +31,7 @@ import { heldSeat } from "@/state/seatHistory";
 import type { HandsLeft, SeatHistory } from "@/state/seatHistory";
 import { announcementAtom } from "@/state/table";
 import {
+  BLACKJACK_GAME_ATOMS,
   displayedViewAtom,
   lastRoundSeatAtom,
   seatStatsAtom,
@@ -179,8 +180,7 @@ function startSession(
 
 function blackjackBinding(timeline: Timeline): GameBinding<BlackjackTypes> {
   return {
-    latestView: tableViewAtom,
-    displayedView: displayedViewAtom,
+    atoms: BLACKJACK_GAME_ATOMS,
     setLatestView: (store, view) => store.set(tableViewAtom, view),
     setDisplayedView: (store, view) => store.set(displayedViewAtom, view),
     reset,

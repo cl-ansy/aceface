@@ -21,6 +21,7 @@ import {
 } from "@aceface/engine/blackjack";
 
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
+import type { GameAtoms } from "@/state/games";
 
 /** The latest view the table sent. */
 export const tableViewAtom = atom<TableView | null>(null);
@@ -131,3 +132,10 @@ export const isSeatBrokeAtom = atom((get) => {
   const you = get(youAtom);
   return view !== null && you !== null && canTakeMarker(view, you.seat);
 });
+
+export const BLACKJACK_GAME_ATOMS: GameAtoms<TableView> = {
+  latestView: tableViewAtom,
+  displayedView: displayedViewAtom,
+  hasBetOut: hasBetOutAtom,
+  isSeatBroke: isSeatBrokeAtom,
+};

@@ -1,4 +1,4 @@
-import type { Atom, Store } from "jotai";
+import type { Store } from "jotai";
 
 import { isStopped } from "@/connection/TableConnection";
 import type {
@@ -20,8 +20,8 @@ import {
   endRepaymentAtom,
   isLatestBrokeAtom,
 } from "@/state/debt";
-import { caughtUpAtom, heldSeatAtom } from "@/state/game";
-import type { AnyGame, GameView, PublicViewOf } from "@/state/games";
+import { caughtUpAtom, gameAtom, heldSeatAtom } from "@/state/game";
+import type { AnyGame, GameAtoms, GameView, PublicViewOf } from "@/state/games";
 import { createRepeatTracker } from "@/state/repeats";
 import { createSeatHistory, heldSeat } from "@/state/seatHistory";
 import type { HandsLeft, SeatHistory } from "@/state/seatHistory";
@@ -88,8 +88,8 @@ export type GameSession<Game extends GameTypes> = {
 
 /** What a game answers for `bindTable`. The functions are methods, so one game's binding stands in for any game's. */
 export type GameBinding<Game extends GameTypes> = {
-  readonly latestView: Atom<Game["view"] | null>;
-  readonly displayedView: Atom<PublicViewOf<Game["view"]> | null>;
+  /** What `gameAtom` holds from the time the game is bound. */
+  readonly atoms: GameAtoms<Game["view"]>;
   setLatestView(store: Store, view: Game["view"]): void;
   setDisplayedView(store: Store, view: PublicViewOf<Game["view"]>): void;
   /** Puts back the game's own atoms that belong to one connection, both views included. */
@@ -176,6 +176,7 @@ export function bindTable(
     resetSharedState(store);
     game.reset(store);
   };
+  store.set(gameAtom, game.atoms);
   reset();
   store.set(connectionAtom, connection);
   const seatHistory = createSeatHistory(game.handsLeft);
@@ -201,7 +202,7 @@ export function bindTable(
   });
   const showWalletOnceCaughtUp = () => {
     const wallet = store.get(latestWalletAtom);
-    const displayedSeq = store.get(game.displayedView)?.seq ?? 0;
+    const displayedSeq = store.get(game.atoms.displayedView)?.seq ?? 0;
     if (
       wallet !== null &&
       store.get(caughtUpAtom) &&
@@ -326,9 +327,9 @@ export function bindTable(
       return;
     }
     opening.follow(game.opensAt(message.view) ?? 0);
-    const displayed = store.get(game.displayedView);
+    const displayed = store.get(game.atoms.displayedView);
     const shownCents = store.get(balanceCentsAtom);
-    const viewBefore = store.get(game.latestView);
+    const viewBefore = store.get(game.atoms.latestView);
     const seatBefore = heldSeat(viewBefore);
     const seatAfter = heldSeat(message.view);
     game.setLatestView(store, message.view);
@@ -402,7 +403,7 @@ export function bindTable(
     walletSeq =
       store.get(isWalletBusyAtom) || store.get(askedMarkerAtom) !== null
         ? 0
-        : (store.get(game.latestView)?.seq ?? 0);
+        : (store.get(game.atoms.latestView)?.seq ?? 0);
     showWalletOnceCaughtUp();
     endMarkerOnceHere();
     const repayment = store.get(repaymentAtom);

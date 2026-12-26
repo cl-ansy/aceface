@@ -1,33 +1,11 @@
 import { atom } from "jotai";
-import type { Atom } from "jotai";
 
-import type { GameView, HeldSeat, PublicViewOf } from "@/state/games";
+import type { GameAtoms, HeldSeat } from "@/state/games";
 import { awaitedSeqAtom } from "@/state/table";
-import {
-  displayedViewAtom,
-  hasBetOutAtom,
-  isSeatBrokeAtom,
-  tableViewAtom,
-} from "@/state/tableViews";
+import { BLACKJACK_GAME_ATOMS } from "@/state/tableViews";
 
-/** What the atoms every game shares read of the game this page plays. */
-export type GameAtoms = {
-  /** The latest view the table sent. */
-  readonly latestView: Atom<GameView | null>;
-  /** The view as of the last event the scene has finished showing. */
-  readonly displayedView: Atom<PublicViewOf<GameView> | null>;
-  /** Whether a bet of yours keeps you in your seat. */
-  readonly hasBetOut: Atom<boolean>;
-  /** Whether the table would lend you a marker at your seat. */
-  readonly isSeatBroke: Atom<boolean>;
-};
-
-export const gameAtom = atom<GameAtoms>({
-  latestView: tableViewAtom,
-  displayedView: displayedViewAtom,
-  hasBetOut: hasBetOutAtom,
-  isSeatBroke: isSeatBrokeAtom,
-});
+/** What the shared atoms read of the game this page plays. `bindTable` sets it. */
+export const gameAtom = atom<GameAtoms>(BLACKJACK_GAME_ATOMS);
 
 /**
  * Whether the scene shows everything that's happened to you. Other seats'
