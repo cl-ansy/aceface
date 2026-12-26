@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/Dialog";
 import { useOpenerFocus } from "@/components/ui/useOpenerFocus";
+import { focusBar } from "@/lib/barFocus";
 import { formatAmount, formatNet } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import type { DialogRow } from "@/scene/common/panels/TableMenu";
@@ -141,22 +142,61 @@ function PanelHead() {
   );
 }
 
+/** A list that comes and goes by itself. If the keyboard is on it as it goes, the bar gets its focus. */
+function Panel({
+  className,
+  style,
+  children,
+}: {
+  className: string;
+  style: CSSProperties;
+  children: ReactNode;
+}) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  // Its classes can hide it with the list still in the page.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (panel?.contains(document.activeElement) && !panel.checkVisibility()) {
+      focusBar();
+    }
+  }, [className]);
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    return () => {
+      if (panel?.contains(document.activeElement)) {
+        focusBar();
+      }
+    };
+  }, []);
+  return (
+    <div
+      ref={panelRef}
+      style={style}
+      className={cn(
+        "bg-surface border-line pointer-events-auto min-h-0 flex-col border-t-2",
+        className,
+      )}
+    >
+      <PanelHead />
+      {children}
+    </div>
+  );
+}
+
 /** Your bets under the corner, on a window with room beside the layout, or beside the wheel for a spin. The rest have them in a dialog, and above the bar for a spin. */
 export function YourBetsPanel() {
   const isEmpty = useAtomValue(betListAtom).rows.length === 0;
   const isSpinOnScreen = useAtomValue(isSpinOnScreenAtom);
   return isEmpty ? null : (
-    <div
+    <Panel
       style={{ width: `calc(${BETS_PANEL_PX}px + env(safe-area-inset-right))` }}
       className={cn(
-        `bg-surface border-line pointer-events-auto hidden min-h-0 flex-col
-          border-t-2 pr-[env(safe-area-inset-right)]`,
+        "hidden pr-[env(safe-area-inset-right)]",
         isSpinOnScreen ? "beside-wheel:flex" : "beside-layout:flex",
       )}
     >
-      <PanelHead />
       <BetRows listClassName="pb-1" />
-    </div>
+    </Panel>
   );
 }
 
@@ -165,17 +205,15 @@ export function YourBetsOverBar() {
   const isEmpty = useAtomValue(betListAtom).rows.length === 0;
   const isSpinOnScreen = useAtomValue(isSpinOnScreenAtom);
   return isEmpty || !isSpinOnScreen ? null : (
-    <div
+    <Panel
       style={OVER_BAR_SIZES}
-      className="bg-surface border-line max-w-keys beside-wheel:hidden
-        pointer-events-auto mx-auto mt-auto mb-(--bets-gap) flex
-        max-h-(--bets-height) min-h-0 w-full flex-col border-t-2
+      className="max-w-keys beside-wheel:hidden mx-auto mt-auto mb-(--bets-gap)
+        flex max-h-(--bets-height) w-full
         [@media(height<640px)]:mb-(--short-bets-gap)
         [@media(height<640px)]:max-h-(--short-bets-height)"
     >
-      <PanelHead />
       <BetRows isOneLine listClassName="pb-1" />
-    </div>
+    </Panel>
   );
 }
 

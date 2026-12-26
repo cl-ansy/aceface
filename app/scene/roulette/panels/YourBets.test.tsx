@@ -5,6 +5,7 @@ import { Provider } from "jotai";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { BAR_ID } from "@/lib/barFocus";
 import { RouletteCorner } from "@/scene/roulette/hud/RouletteCorner";
 import {
   YourBetsDialog,
@@ -25,7 +26,10 @@ import { fakeClock } from "@/state/testing/sharedTable";
 const SCROLLED_PX = 66;
 
 fakeClock();
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 /** What's here at a table where you've tapped these spots. */
 async function shown(children: ReactNode, ...spotIds: ReadonlyArray<string>) {
@@ -224,6 +228,75 @@ describe("above the bar", () => {
     await spin(table);
 
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+/** A list and the bar at a table with a bet on 17. */
+async function besideBar(panel: ReactNode) {
+  return shown(
+    <>
+      {panel}
+      <section id={BAR_ID} tabIndex={-1}>
+        <button type="button">Leave</button>
+      </section>
+    </>,
+    "17",
+  );
+}
+
+describe("the keyboard's focus", () => {
+  it("goes from the panel above the bar to the bar after the spin", async () => {
+    const table = await besideBar(<YourBetsOverBar />);
+    await spin(table);
+    act(() => screen.getByRole("list").focus());
+    await act(() => table.wait(BALL_LANDS_MS));
+
+    await act(() => table.wait(WATCH_LANDED_MS));
+
+    expect(document.activeElement?.id).toBe(BAR_ID);
+  });
+
+  it("goes from the column to the bar as the list empties", async () => {
+    const { store } = await besideBar(<YourBetsPanel />);
+    act(() => screen.getByRole("list").focus());
+
+    act(() => store.set(clearBetsAtom));
+
+    expect(document.activeElement?.id).toBe(BAR_ID);
+  });
+
+  it("goes from the column to the bar as the window hides it after a spin", async () => {
+    const { store } = await besideBar(<YourBetsPanel />);
+    act(() => store.set(isWatchingWheelAtom, true));
+    act(() => screen.getByRole("list").focus());
+    vi.spyOn(Element.prototype, "checkVisibility").mockReturnValue(false);
+
+    act(() => store.set(isWatchingWheelAtom, false));
+
+    expect(document.activeElement?.id).toBe(BAR_ID);
+  });
+
+  it("stays on the column where it still shows after a spin", async () => {
+    const { store } = await besideBar(<YourBetsPanel />);
+    act(() => store.set(isWatchingWheelAtom, true));
+    act(() => screen.getByRole("list").focus());
+    vi.spyOn(Element.prototype, "checkVisibility").mockReturnValue(true);
+
+    act(() => store.set(isWatchingWheelAtom, false));
+
+    expect(document.activeElement).toBe(screen.getByRole("list"));
+  });
+
+  it("stays where it is when the list doesn't have it", async () => {
+    const table = await besideBar(<YourBetsOverBar />);
+    await spin(table);
+    const leave = screen.getByRole("button", { name: "Leave" });
+    act(() => leave.focus());
+    await act(() => table.wait(BALL_LANDS_MS));
+
+    await act(() => table.wait(WATCH_LANDED_MS));
+
+    expect(document.activeElement).toBe(leave);
   });
 });
 
