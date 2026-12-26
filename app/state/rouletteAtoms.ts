@@ -1,0 +1,80 @@
+import { atom } from "jotai";
+
+import { roulette } from "@aceface/engine/roulette";
+import type {
+  Bets,
+  Pocket,
+  PublicView,
+  SeatNumber,
+  TableView,
+} from "@aceface/engine/roulette";
+
+import type { Timeline } from "@/scene/roulette/timeline/timeline";
+import type { GameAtoms } from "@/state/games";
+
+/** The latest view the table sent. It has the number while the ball still rolls. */
+export const latestRouletteViewAtom = atom<TableView | null>(null);
+
+/** The view as of the last event the scene has finished showing. */
+export const displayedRouletteViewAtom = atom<PublicView | null>(null);
+
+/** What plays the table's events in the scene, or null while no connection is bound. */
+export const rouletteTimelineAtom = atom<Timeline | null>(null);
+
+/** The numbers the scene has shown, newest first. */
+export const recentPocketsAtom = atom<ReadonlyArray<Pocket>>([]);
+
+/** Whether the camera looks at the wheel, and not at the layout. */
+export const isWatchingWheelAtom = atom(false);
+
+/** What these bets come to. */
+export function stakeCents(bets: Bets): number {
+  return Object.values(bets).reduce((sum, cents) => sum + cents, 0);
+}
+
+/** What's down at a seat, or nothing when it's empty. */
+export function seatStakeCents(
+  view: PublicView | null,
+  seat: SeatNumber,
+): number {
+  return stakeCents(view?.seats[seat]?.bets ?? {});
+}
+
+const yourSeatAtom = atom(
+  (get) => get(latestRouletteViewAtom)?.you?.seats[0]?.seat ?? null,
+);
+
+/**
+ * Whether you have a bet down, or still have one on screen. The table pays a
+ * spin as the ball starts, so the latest view alone would give it away.
+ */
+const hasBetOutAtom = atom((get) => {
+  const seat = get(yourSeatAtom);
+  return (
+    seat !== null &&
+    (seatStakeCents(get(latestRouletteViewAtom), seat) > 0 ||
+      seatStakeCents(get(displayedRouletteViewAtom), seat) > 0)
+  );
+});
+
+/** Whether the table would lend you a marker at your seat: nothing down, and too little to sit with. */
+const isSeatBrokeAtom = atom((get) => {
+  const view = get(latestRouletteViewAtom);
+  const seat = get(yourSeatAtom);
+  const balanceCents =
+    seat === null ? undefined : view?.seats[seat]?.balanceCents;
+  return (
+    view !== null &&
+    seat !== null &&
+    balanceCents !== undefined &&
+    seatStakeCents(view, seat) === 0 &&
+    roulette.sitRejection(view.rules, [], balanceCents) !== null
+  );
+});
+
+export const ROULETTE_GAME_ATOMS: GameAtoms<TableView> = {
+  latestView: latestRouletteViewAtom,
+  displayedView: displayedRouletteViewAtom,
+  hasBetOut: hasBetOutAtom,
+  isSeatBroke: isSeatBrokeAtom,
+};

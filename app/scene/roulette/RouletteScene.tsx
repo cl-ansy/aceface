@@ -1,0 +1,33 @@
+import { Suspense } from "react";
+import { useAtomValue } from "jotai";
+
+import { orLoadFailed } from "@/components/LoadFailed";
+import { Announcement } from "@/scene/common/hud/Announcement";
+import { statsAtom } from "@/scene/dev/statsAtom";
+import StatsFailed from "@/scene/dev/StatsFailed";
+import { RouletteBar } from "@/scene/roulette/hud/RouletteBar";
+import RouletteMesh from "@/scene/roulette/pieces/RouletteMesh";
+import RoulettePlayer from "@/scene/roulette/pieces/RoulettePlayer";
+import { ui } from "@/scene/ui";
+
+const Stats = orLoadFailed(() => import("@/scene/dev/Stats"), StatsFailed);
+
+export default function RouletteScene() {
+  const statsOn = useAtomValue(statsAtom);
+  return (
+    <>
+      <RouletteMesh />
+      <RoulettePlayer />
+      <ui.In>
+        <Announcement />
+        <RouletteBar />
+      </ui.In>
+      {/* Its own boundary, so loading the chunk mid-spin doesn't put the table's loading bar back. */}
+      {statsOn ? (
+        <Suspense fallback={null}>
+          <Stats />
+        </Suspense>
+      ) : null}
+    </>
+  );
+}

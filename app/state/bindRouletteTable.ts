@@ -1,0 +1,180 @@
+import type { Store } from "jotai";
+
+import type {
+  ClientEvent,
+  PlayerAction,
+  RoundSummary,
+  SeatNumber,
+} from "@aceface/engine/roulette";
+
+import type {
+  RouletteTypes,
+  ServerMessage,
+  TableConnection,
+} from "@/connection/roulette";
+import { announcement } from "@/scene/roulette/announce";
+import type { Timeline } from "@/scene/roulette/timeline/timeline";
+import { WATCH_LANDED_MS } from "@/scene/roulette/timeline/timing";
+import { bindTable } from "@/state/bindTable";
+import type { GameBinding, GameSession } from "@/state/bindTable";
+import {
+  displayedRouletteViewAtom,
+  isWatchingWheelAtom,
+  latestRouletteViewAtom,
+  recentPocketsAtom,
+  ROULETTE_GAME_ATOMS,
+  rouletteTimelineAtom,
+  seatStakeCents,
+} from "@/state/rouletteAtoms";
+import type { SeatHistory } from "@/state/seatHistory";
+import type { SentMessage } from "@/state/sending";
+import { announcementAtom } from "@/state/table";
+
+/** The most recent numbers the widest row shows. */
+const MAX_RECENT_POCKETS = 10;
+
+/** What each action does first, by the event that shows the table took it. */
+const ANSWERS: Readonly<Record<PlayerAction["type"], ClientEvent["type"]>> = {
+  setBets: "betsSet",
+  ready: "seatReady",
+  leave: "seatLeft",
+};
+
+/** The seat an event is about, or null for one about the whole table. */
+function seatOf(event: ClientEvent): SeatNumber | null {
+  return "seat" in event ? event.seat : null;
+}
+
+/** Whether a message settles what you sent, as blackjack's does in yourEvents.ts. */
+function isAnswered(
+  sent: SentMessage<RouletteTypes>,
+  message: ServerMessage,
+): boolean {
+  if (message.kind !== "update") {
+    return true;
+  }
+  if (sent.kind === "sit") {
+    return message.view.you !== null;
+  }
+  const first = message.events.find((event) => seatOf(event) === sent.seat);
+  return first?.type === ANSWERS[sent.action.type];
+}
+
+/** The last event about a seat of yours or the whole table, so your controls wait for the ball and never for another player's bet. */
+function lastAwaitedSeq(
+  events: ReadonlyArray<ClientEvent>,
+  yourSeats: ReadonlyArray<SeatNumber>,
+): number | null {
+  if (yourSeats.length === 0) {
+    return null;
+  }
+  const last = events.findLast((event) => {
+    const seat = seatOf(event);
+    return seat === null || yourSeats.includes(seat);
+  });
+  return last?.seq ?? null;
+}
+
+function reset(store: Store): void {
+  store.set(rouletteTimelineAtom, null);
+  store.set(latestRouletteViewAtom, null);
+  store.set(displayedRouletteViewAtom, null);
+  store.set(recentPocketsAtom, []);
+  store.set(isWatchingWheelAtom, false);
+}
+
+function isSameRound(a: RoundSummary | null, b: RoundSummary | null): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** Keeps the recent numbers, what's announced and where the camera looks for one connection. */
+function startSession(
+  store: Store,
+  timeline: Timeline,
+  seatHistory: SeatHistory<RouletteTypes>,
+): GameSession<RouletteTypes> {
+  store.set(rouletteTimelineAtom, timeline);
+  // The last round the scene has shown. The view loses it as bets lock.
+  let lastRoundShown: RoundSummary | null = null;
+  let watchTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function stopWatchTimer(): void {
+    if (watchTimer !== null) {
+      clearTimeout(watchTimer);
+      watchTimer = null;
+    }
+  }
+
+  /** The camera follows a rolling ball, and goes back a moment after it lands. */
+  function followBall(isRolling: boolean): void {
+    if (isRolling) {
+      stopWatchTimer();
+      store.set(isWatchingWheelAtom, true);
+    } else if (store.get(isWatchingWheelAtom)) {
+      watchTimer ??= setTimeout(() => {
+        watchTimer = null;
+        store.set(isWatchingWheelAtom, false);
+      }, WATCH_LANDED_MS);
+    }
+  }
+
+  return {
+    received: () => undefined,
+    landed(view, landed) {
+      const { round, lastRound } = view;
+      followBall(round !== null);
+      for (const { event } of landed) {
+        if (event.type === "roundEnded") {
+          const { summary } = event;
+          lastRoundShown = summary;
+          store.set(recentPocketsAtom, (recent) =>
+            [summary.pocket, ...recent].slice(0, MAX_RECENT_POCKETS),
+          );
+        }
+      }
+      // Only a snapshot brings a round no event did, and it doesn't say how
+      // many others were missed.
+      if (lastRound !== null && !isSameRound(lastRound, lastRoundShown)) {
+        lastRoundShown = lastRound;
+        store.set(recentPocketsAtom, [lastRound.pocket]);
+      }
+      const text = announcement(landed, (seq) => seatHistory.seatAt(seq));
+      if (text !== null) {
+        // Counted from the store's last id, so a rebinding never reuses one.
+        const id = (store.get(announcementAtom)?.id ?? 0) + 1;
+        store.set(announcementAtom, { id, text });
+      }
+    },
+    gaveUp: () => undefined,
+    stop: stopWatchTimer,
+  };
+}
+
+export function rouletteBinding(
+  timeline: Timeline,
+): GameBinding<RouletteTypes> {
+  return {
+    atoms: ROULETTE_GAME_ATOMS,
+    setLatestView: (store, view) => store.set(latestRouletteViewAtom, view),
+    setDisplayedView: (store, view) =>
+      store.set(displayedRouletteViewAtom, view),
+    reset,
+    opensAt: () => null,
+    isAnswered,
+    lastAwaitedSeq,
+    releasedSeat: (event) => (event.type === "seatReleased" ? event : null),
+    // Once the latest view has no bets, a spin has paid them.
+    unlockedBetCents: (latest, displayed, seat) =>
+      seatStakeCents(latest, seat) > 0 ? seatStakeCents(displayed, seat) : 0,
+    start: (store, seatHistory) => startSession(store, timeline, seatHistory),
+  };
+}
+
+/** Binds a roulette table's connection and its timeline to the store. */
+export function bindRouletteTable(
+  store: Store,
+  connection: TableConnection,
+  timeline: Timeline,
+): () => void {
+  return bindTable(store, connection, timeline, rouletteBinding(timeline));
+}

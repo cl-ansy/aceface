@@ -11,7 +11,7 @@ const DREI_IMPORT = {
   name: "@react-three/drei",
   importNames: ["Html", "useGLTF"],
   message:
-    "HTML in the 3D tree goes through <ui.In>, and the GLB loads through useTableModel.",
+    "HTML in the 3D tree goes through <ui.In>, and a GLB loads through useModelNodes.",
 };
 
 const LAZY_IMPORT = {
@@ -42,10 +42,24 @@ const TABLE_VIEW_IMPORT = {
     "The scene reads displayedViewAtom. For what the table's latest view has, add an atom in app/state/.",
 };
 
+const ROULETTE_VIEW_IMPORT = {
+  regex: String.raw`(^|/)state/rouletteAtoms(\.ts)?$`,
+  importNames: ["latestRouletteViewAtom", "ROULETTE_GAME_ATOMS"],
+  message:
+    "The scene reads displayedRouletteViewAtom. The latest view has the number while the ball still rolls.",
+};
+
 const GAME_ATOM_IMPORT = {
   regex: String.raw`(^|/)state/game(\.ts)?$`,
   importNames: ["gameAtom"],
   message: TABLE_VIEW_IMPORT.message,
+};
+
+const LATEST_BALANCE_IMPORT = {
+  regex: String.raw`(^|/)state/(game|blackjackAtoms)(\.ts)?$`,
+  importNames: ["latestBalanceCentsAtom"],
+  message:
+    "Roulette's scene reads balanceCentsAtom. The latest balance has the win while the ball still rolls.",
 };
 
 const APP_OR_WORKER_IMPORT = {
@@ -142,7 +156,22 @@ export default defineConfig({
       rules: {
         "no-restricted-imports": [
           "error",
-          appImports(TABLE_VIEW_IMPORT, GAME_ATOM_IMPORT),
+          appImports(TABLE_VIEW_IMPORT, ROULETTE_VIEW_IMPORT, GAME_ATOM_IMPORT),
+        ],
+      },
+    },
+    {
+      files: ["app/scene/roulette/**"],
+      excludeFiles: ["**/*.test.{ts,tsx}"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          appImports(
+            TABLE_VIEW_IMPORT,
+            ROULETTE_VIEW_IMPORT,
+            GAME_ATOM_IMPORT,
+            LATEST_BALANCE_IMPORT,
+          ),
         ],
       },
     },
@@ -150,6 +179,7 @@ export default defineConfig({
       files: [
         "app/scene/common/timeline/**",
         "app/scene/blackjack/timeline/**",
+        "app/scene/roulette/timeline/**",
         "app/scene/blackjack/pieces/cardRests.ts",
         "app/scene/blackjack/pieces/layout.ts",
         "app/scene/blackjack/pieces/purse.ts",

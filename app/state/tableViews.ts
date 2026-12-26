@@ -126,6 +126,14 @@ export const yourHandSeatsAtom = atom((get): ReadonlyArray<SeatNumber> => {
 /** The seat the controls act for: the only one you can hold until MAX_SEATS_PER_PLAYER goes up. */
 export const youAtom = atom((get) => get(yourSeatsAtom)[0] ?? null);
 
+/**
+ * The seat you sit at: undefined until the table's first view, and null for
+ * a spectator. A number, so it only notifies when you move seats.
+ */
+export const yourSeatAtom = atom((get) => {
+  return get(tableViewAtom) === null ? undefined : (get(youAtom)?.seat ?? null);
+});
+
 /** Whether the table would lend you a marker at your seat. */
 export const isSeatBrokeAtom = atom((get) => {
   const view = get(tableViewAtom);

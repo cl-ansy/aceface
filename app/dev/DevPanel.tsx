@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Label } from "@/components/ui/Label";
 import { Switch } from "@/components/ui/Switch";
 import { devPanelOpenAtom } from "@/dev/devPanelAtom";
-import { REPLAY_PARAM } from "@/dev/devParams";
+import { REPLAY_PARAM, ROULETTE_PARAM } from "@/dev/devParams";
 import { statsAtom } from "@/scene/dev/statsAtom";
 
 /** On the style guide's side, at the foot, where the panel doesn't cover it on a phone. */
@@ -23,14 +23,17 @@ const StyleGuide = orLoadFailed(
   StyleGuideFailed,
 );
 
-/** Switches for the dev flags and a link to the replay page, opened from the table's menu. */
+const PAGES = [
+  { param: REPLAY_PARAM, label: "Replay" },
+  { param: ROULETTE_PARAM, label: "Roulette" },
+] as const;
+
+/** Switches for the dev flags and links to the dev pages, opened from the table's menu. */
 export default function DevPanel() {
   const [open, setOpen] = useAtom(devPanelOpenAtom);
   const [statsOn, setStatsOn] = useAtom(statsAtom);
   const [styleGuideOn, setStyleGuideOn] = useState(false);
-  const onReplay = new URLSearchParams(window.location.search).has(
-    REPLAY_PARAM,
-  );
+  const params = new URLSearchParams(window.location.search);
 
   return (
     <>
@@ -45,14 +48,17 @@ export default function DevPanel() {
               Close
             </Button>
           </div>
-          {!onReplay && (
-            <a
-              href={`${window.location.pathname}?${REPLAY_PARAM}`}
-              className="focus-visible:focus-ring self-start underline
-                underline-offset-4"
-            >
-              Replay
-            </a>
+          {PAGES.map(({ param, label }) =>
+            params.has(param) ? null : (
+              <a
+                key={param}
+                href={`${window.location.pathname}?${param}`}
+                className="focus-visible:focus-ring self-start underline
+                  underline-offset-4"
+              >
+                {label}
+              </a>
+            ),
           )}
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2">

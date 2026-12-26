@@ -1,9 +1,10 @@
 import type { Atom } from "jotai";
 
 import type { BlackjackTypes } from "@/connection/blackjack";
+import type { RouletteTypes } from "@/connection/roulette";
 
 /** Every game a page can play. */
-export type AnyGame = BlackjackTypes;
+export type AnyGame = BlackjackTypes | RouletteTypes;
 
 /** What the atoms every game shares read of a view. */
 export type GameView = {

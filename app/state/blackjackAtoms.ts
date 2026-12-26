@@ -29,9 +29,10 @@ export {
   yourSeatsAtom,
   yourHandSeatsAtom,
   youAtom,
+  yourSeatAtom,
 } from "@/state/tableViews";
 
-export { yourSeatAtom, latestBalanceCentsAtom } from "@/state/game";
+export { latestBalanceCentsAtom } from "@/state/game";
 
 export {
   walletAtom,

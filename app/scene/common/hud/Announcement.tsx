@@ -1,6 +1,6 @@
 import { useAtomValue } from "jotai";
 
-import { announcementAtom } from "@/state/blackjackAtoms";
+import { announcementAtom } from "@/state/table";
 
 /** Read out by screen readers as each event lands. */
 export function Announcement() {

@@ -67,7 +67,7 @@ export function finalPose(track: Pick<Track, "from" | "segments">): Pose {
   return track.segments.at(-1)?.to ?? track.from;
 }
 
-function lerp(from: number, to: number, amount: number): number {
+export function lerp(from: number, to: number, amount: number): number {
   return from + (to - from) * amount;
 }
 

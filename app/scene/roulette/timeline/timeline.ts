@@ -1,0 +1,91 @@
+import { applyClientEvent, publicView } from "@aceface/engine/roulette";
+import type {
+  ClientEvent,
+  PublicView,
+  TableView,
+} from "@aceface/engine/roulette";
+
+import { createInstancePool } from "@/scene/common/timeline/instancePool";
+import { createPlayback } from "@/scene/common/timeline/playback";
+import type {
+  GameMotion,
+  LandedEvent as GameLandedEvent,
+  Playback,
+} from "@/scene/common/timeline/playback";
+import type { SpinFrame } from "@/scene/roulette/timeline/spin";
+import {
+  BALL_LANDS_MS,
+  MAX_BACKLOG_MS,
+} from "@/scene/roulette/timeline/timing";
+import { createWheelPlayer } from "@/scene/roulette/timeline/wheelPlayer";
+import type { WheelPlayer } from "@/scene/roulette/timeline/wheelPlayer";
+
+export type LandedEvent = GameLandedEvent<PublicView, ClientEvent>;
+
+/** Roulette's playback. It has no pieces in a pool, only the wheel and its ball. */
+export type Timeline = Playback<
+  never,
+  never,
+  TableView,
+  PublicView,
+  ClientEvent
+> & {
+  /** Where the wheel and the ball are at `now`. */
+  wheel(now: number): SpinFrame;
+};
+
+function createRouletteMotion(
+  wheel: WheelPlayer,
+): GameMotion<TableView, PublicView, ClientEvent> {
+  return {
+    publicView,
+    applyClientEvent,
+    rest: ({ lastRound }) => wheel.rest(lastRound?.pocket ?? null),
+    startOf(event, { last }, now) {
+      const afterOthers = Math.max(now, last?.end ?? now);
+      return event.type === "betsLocked"
+        ? Math.max(afterOthers, wheel.stopsAt() ?? now)
+        : afterOthers;
+    },
+    play(event, _before, _after, start) {
+      if (event.type !== "numberDrawn") {
+        return start;
+      }
+      wheel.start(event.pocket, start);
+      return start + BALL_LANDS_MS;
+    },
+    advance: () => undefined,
+    stop: () => wheel.finish(),
+  };
+}
+
+export function createTimeline({
+  onWake,
+  onError,
+}: {
+  onWake: () => void;
+  /** Hears an update the timeline couldn't play. It lands the update's view instead. */
+  onError?: (error: unknown) => void;
+}): Timeline {
+  const wheel = createWheelPlayer();
+  const playback = createPlayback({
+    pool: createInstancePool<never, never, ClientEvent>({
+      capacity: {},
+      pieceOf: (key) => key,
+      jitterSeed: () => null,
+    }),
+    motion: () => createRouletteMotion(wheel),
+    maxBacklogMs: MAX_BACKLOG_MS,
+    onWake,
+    onError,
+  });
+  return {
+    ...playback,
+    // The wheel turns on after the round's last event has landed.
+    advance(now) {
+      const isPlaying = playback.advance(now);
+      return isPlaying || (wheel.stopsAt() ?? now) > now;
+    },
+    wheel: (now) => wheel.frame(now),
+  };
+}
