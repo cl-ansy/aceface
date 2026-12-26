@@ -1,6 +1,8 @@
 import type { SeatNumber, TableRules } from "./rules.ts";
 import type { Pocket } from "./wheel.ts";
 
+export const MAX_PAST_POCKETS = 100;
+
 /** Cents by spot id. A spot with nothing on it is left out. */
 export type Bets = Readonly<Record<string, number>>;
 
@@ -38,6 +40,8 @@ export type TableState = {
   /** Always null: a round is over in the update that locks its bets. */
   readonly round: null;
   readonly lastRound: RoundSummary | null;
+  /** Where the ball landed in the last `MAX_PAST_POCKETS` spins, newest first. */
+  readonly pastPockets: ReadonlyArray<Pocket>;
   readonly nextDeadline: {
     /** The seq of the event that started it. */
     readonly id: number;
@@ -58,10 +62,18 @@ export function createTable(rules: TableRules): TableState {
     seats: {},
     round: null,
     lastRound: null,
+    pastPockets: [],
     nextDeadline: null,
     bettingSeq: 0,
     ballLandsAt: null,
   };
+}
+
+export function withPastPocket(
+  pastPockets: ReadonlyArray<Pocket>,
+  pocket: Pocket,
+): ReadonlyArray<Pocket> {
+  return [pocket, ...pastPockets].slice(0, MAX_PAST_POCKETS);
 }
 
 export function stakeCents(bets: Bets): number {

@@ -11,7 +11,7 @@ import {
 } from "./rules.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
 import { spotCreditCents } from "./spots.ts";
-import { hasBets, stakeCents } from "./state.ts";
+import { hasBets, stakeCents, withPastPocket } from "./state.ts";
 import type { Bets, RoundSummary, Seat, TableState } from "./state.ts";
 import { POCKETS } from "./wheel.ts";
 import type { Pocket } from "./wheel.ts";
@@ -339,6 +339,7 @@ function spin(context: Context): void {
   const summary = { pocket, seats: settled };
   emit(context, { type: "roundEnded", summary });
   state.lastRound = summary;
+  state.pastPockets = withPastPocket(state.pastPockets, pocket);
   state.ballLandsAt = now + SPIN_MS;
 }
 
