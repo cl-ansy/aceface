@@ -22,6 +22,23 @@ describe("ROULETTE_TABLE", () => {
     expect(wheel.pockets).toHaveLength(POCKETS);
   });
 
+  it("puts each odd number across from the next even one, and 0 from 00", () => {
+    const across = wheel.pockets
+      .slice(0, POCKETS / 2)
+      .map((pocket, index) =>
+        [pocket, wheel.pockets[index + POCKETS / 2]].toSorted(
+          (a, b) => Number(a) - Number(b),
+        ),
+      )
+      .toSorted(([a], [b]) => Number(a) - Number(b));
+    const oddThenEven = Array.from({ length: POCKETS / 2 - 1 }, (_, index) => [
+      String(index * 2 + 1),
+      String(index * 2 + 2),
+    ]);
+
+    expect(across).toEqual([["0", "00"], ...oddThenEven]);
+  });
+
   it("has a line on each side of every street", () => {
     expect(layout.streetXs).toHaveLength(STREET_LINES);
   });
