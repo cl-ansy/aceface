@@ -16,6 +16,7 @@ import {
   layoutBetsAtom,
   placeChipAtom,
   pointerSpotAtom,
+  takeChipBackAtom,
 } from "@/state/rouletteBets";
 
 const GROUPS: ReadonlyArray<{
@@ -47,9 +48,10 @@ function turned({ x, z }: LayoutDirection): LayoutDirection {
   return { x: z, z: -x };
 }
 
-function isSpaceOrEnter(key: string): boolean {
-  return key === "Enter" || key === " ";
-}
+const TAKE_BACK_KEY = "Backspace";
+
+/** The keys that put a chip down or take one back. */
+const CHIP_KEYS: ReadonlySet<string> = new Set(["Enter", " ", TAKE_BACK_KEY]);
 
 /**
  * The layout for a keyboard and a screen reader: a button for each spot that
@@ -63,15 +65,21 @@ export function LayoutButtons() {
   const setFocusedSpot = useSetAtom(focusedSpotAtom);
   const setPointerSpot = useSetAtom(pointerSpotAtom);
   const placeChip = useSetAtom(placeChipAtom);
+  const takeChipBack = useSetAtom(takeChipBackAtom);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     // Such as Alt and an arrow, which goes back a page.
     if (event.altKey || event.ctrlKey || event.metaKey) {
       return;
     }
-    // A held key would put down a chip for each repeat.
-    if (event.repeat && isSpaceOrEnter(event.key)) {
+    // A held key would move a chip for each repeat.
+    if (event.repeat && CHIP_KEYS.has(event.key)) {
       event.preventDefault();
+      return;
+    }
+    if (event.key === TAKE_BACK_KEY) {
+      event.preventDefault();
+      takeChipBack(tabStop);
       return;
     }
     const arrow = ARROWS.get(event.key);

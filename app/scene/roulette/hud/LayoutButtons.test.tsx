@@ -164,6 +164,29 @@ it("places one chip while Enter is held", async () => {
   expect(store.get(layoutBetsAtom)).toEqual({ 17: 1000 });
 });
 
+it("takes a chip back on Backspace", async () => {
+  const { store, user } = await typedLayout();
+  act(() => store.set(placeChipAtom, "17"));
+  act(() => store.set(placeChipAtom, "17"));
+  focusOn("17, pays 35 to 1, 20 down");
+
+  await user.keyboard("{Backspace}");
+
+  expect(store.get(layoutBetsAtom)).toEqual({ 17: 1000 });
+});
+
+it("takes one chip back while Backspace is held", async () => {
+  const { store, user } = await typedLayout();
+  act(() => store.set(placeChipAtom, "17"));
+  act(() => store.set(placeChipAtom, "17"));
+  act(() => store.set(placeChipAtom, "17"));
+  focusOn("17, pays 35 to 1, 30 down");
+
+  await user.keyboard("{Backspace>5/}");
+
+  expect(store.get(layoutBetsAtom)).toEqual({ 17: 2000 });
+});
+
 it("has what a chip did read out", async () => {
   const { store, user } = await typedLayout();
   act(() => store.set(placeChipAtom, "red"));

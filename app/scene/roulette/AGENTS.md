@@ -10,7 +10,7 @@ The roulette table, its wheel and its HUD, at `/t/roulette` and at any table who
 - Whether a chip can go down is `isBettingOpenAtom`, never `caughtUpAtom` or the displayed view alone. A second spin can lock while the wheel still turns, and a tap then would land in the next window.
 - The balance a chip is checked against is the displayed one. The latest has the winnings while the ball rolls.
 - The layout's views in `camera/views.ts` are fitted between the header and the keys, and `views.test.ts` holds them clear. After changing the HUD's height, change `HEADER_PX` or `BAR_PX`.
-- The camera's controls end its turn at any press, and hear it after the canvas does. A finger that aims goes through `holdStill`, and any other press through `resumeAfterClick`, or a click leaves the camera between two views.
+- The camera's controls end its turn at any press, and hear it after the canvas does. A press that aims, by a finger, a mouse or a pen, goes through `holdStill`, and any other press through `resumeAfterClick`, or a click leaves the camera between two views.
 - A snapshot can't say a ball is still rolling, so a page that reloads or reconnects during a spin shows the ball in its pocket and how the spin ended at once.
 - `LayoutButtons` is the layout for a keyboard and a screen reader, and the line round what's lit is its focus mark. Anything a tap can do has to work there too.
 - A chip goes on the spot that's lit, never on one looked up as the pointer lifts. The camera can move under a pointer that doesn't.

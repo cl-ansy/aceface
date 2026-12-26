@@ -24,6 +24,7 @@ import {
   pointerSpotAtom,
   repeatBetsAtom,
   spinAtom,
+  takeChipBackAtom,
   undoBetAtom,
 } from "@/state/rouletteBets";
 import {
@@ -31,6 +32,7 @@ import {
   REJECTION_MS,
   rejectionAtom,
 } from "@/state/sending";
+import { announcementAtom } from "@/state/table";
 import { rouletteTable, sharedRoulette } from "@/state/testing/rouletteTable";
 import { fakeClock } from "@/state/testing/sharedTable";
 import { balanceCentsAtom } from "@/state/wallet";
@@ -69,6 +71,8 @@ function mostInWindow({
 }
 
 const layout = ({ store }: Table): Bets => store.get(layoutBetsAtom);
+
+const takeBack = ({ store }: Table) => store.set(takeChipBackAtom, "17");
 
 function pick({ store }: Table, credits: ChipDenomination): void {
   store.set(pickedChipAtom, credits);
@@ -283,6 +287,10 @@ describe("Spin", () => {
       change: ({ store }: Table) => store.set(placeChipAtom, "20"),
     },
     { what: "Undo", change: ({ store }: Table) => store.set(undoBetAtom) },
+    {
+      what: "a chip taken back",
+      change: ({ store }: Table) => store.set(takeChipBackAtom, "18"),
+    },
   ])("is taken back by $what", async ({ change }) => {
     const table = sharedRoulette();
     tap(table, "17");
@@ -649,6 +657,79 @@ describe("what a chip can go on", () => {
       expect(store.get(pickedChipAtom)).toBe(credits);
     },
   );
+});
+
+describe("taking a chip back", () => {
+  it("leaves the rest of the bet", async () => {
+    const table = await rouletteTable();
+    tap(table, "17", "17", "20");
+    takeBack(table);
+
+    expect(layout(table)).toEqual({ "17": CHIP_CENTS, "20": CHIP_CENTS });
+  });
+
+  it("takes the whole bet when what's left would be under the minimum", async () => {
+    const table = await rouletteTable("0", { minBetCents: CHIP_CENTS });
+    pick(table, 25);
+    tap(table, "17");
+    pick(table, 10);
+    takeBack(table);
+    const above = layout(table);
+    takeBack(table);
+
+    expect([above, layout(table)]).toEqual([{ "17": 1500 }, {}]);
+  });
+
+  it("takes the whole bet when it's worth less than the chip", async () => {
+    const table = await rouletteTable();
+    tap(table, "17");
+    pick(table, 100);
+    takeBack(table);
+
+    expect(layout(table)).toEqual({});
+  });
+
+  it("works with no credits left", async () => {
+    const table = await rouletteTable();
+    pick(table, 500);
+    tap(table, "17", "17");
+    takeBack(table);
+
+    expect(layout(table)).toEqual({ "17": 50_000 });
+  });
+
+  it("can be undone", async () => {
+    const table = await rouletteTable();
+    tap(table, "17");
+    takeBack(table);
+    table.store.set(undoBetAtom);
+
+    expect(layout(table)).toEqual({ "17": CHIP_CENTS });
+  });
+
+  it("leaves nothing to undo on an empty spot", async () => {
+    const table = await rouletteTable();
+    takeBack(table);
+
+    expect(table.store.get(canUndoAtom)).toBe(false);
+  });
+
+  it("does nothing once bets are locked", async () => {
+    const table = await lockedOut();
+    takeBack(table);
+
+    expect(layout(table)).toEqual({ "17": CHIP_CENTS });
+  });
+
+  it("says when nothing's left on the spot", async () => {
+    const table = await rouletteTable();
+    tap(table, "17", "20");
+    takeBack(table);
+
+    expect(table.store.get(announcementAtom)?.text).toBe(
+      "Nothing on 17. 10 down in all.",
+    );
+  });
 });
 
 describe("Undo and Clear", () => {

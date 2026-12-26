@@ -362,7 +362,7 @@ Both faces are on Google Fonts under the Open Font License. Under 856px, actions
 
 ## Layout
 
-Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. The one exception is roulette's printed layout, whose spots are as large as the screen lets them be. The numbers a finger is on light before it lifts, sliding changes them, and sliding off the print calls it off. The light is faint, so the numbers stay readable, with a `text` line round what you're aiming at. The line is 2px, or 3px where it's the keyboard's focus, and it goes round the numbers a bet covers, or round an outside bet's own box while its numbers light. A key's height includes its lip, so a 60px key has a 54px face.
+Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. The one exception is roulette's printed layout, whose spots are as large as the screen lets them be. The numbers a finger is on light before it lifts, sliding changes them, and sliding off the print calls it off. The light is faint, so the numbers stay readable, with a `text` line round what you're aiming at. The line is 2px, or 3px where it's the keyboard's focus, and it goes round the numbers a bet covers, or round an outside bet's own box while its numbers light. A ring of the same line marks where the chip will stand, a little wider than the chip, so it still shows round one that's already there. A key's height includes its lip, so a 60px key has a 54px face.
 
 ### The bar
 

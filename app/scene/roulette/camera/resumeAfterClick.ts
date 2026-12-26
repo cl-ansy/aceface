@@ -4,7 +4,9 @@ import type CameraControls from "camera-controls";
 
 import { sendHome } from "@/scene/common/controls/sendHome";
 import { endPose } from "@/scene/roulette/camera/holdStill";
-import { CLICK_SLACK_PX } from "@/scene/roulette/camera/layoutPointer";
+
+/** How far a pointer can move between its press and its release and still click. */
+const CLICK_SLACK_PX = 6;
 
 /**
  * The controls stop the camera's turn at any press, though not its move, which
