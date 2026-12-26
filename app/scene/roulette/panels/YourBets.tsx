@@ -33,27 +33,51 @@ function useBetSize(): string {
     : "text-side-phone";
 }
 
-function Bet({ name, payout, cents, netCents }: BetRow) {
+function Bet({
+  name,
+  payout,
+  cents,
+  netCents,
+  isOneLine,
+}: BetRow & { isOneLine: boolean }) {
   const size = useBetSize();
   const hasLost = netCents !== null && netCents < 0;
   const hasWon = netCents !== null && netCents > 0;
   return (
     <li
       // As wide as if nothing scrolled, or the scroll bar would push the amounts.
-      className="grid w-[calc(100cqw-2rem)] grid-cols-[minmax(0,1fr)_auto]
-        items-center gap-x-3 py-1.5"
+      className={cn(
+        "w-[calc(100cqw-2rem)] items-center py-1.5",
+        isOneLine
+          ? "flex gap-x-2"
+          : `grid grid-flow-col grid-cols-[minmax(0,1fr)_auto]
+            grid-rows-[auto_auto] gap-x-3`,
+      )}
     >
       <span className={cn("caps", size, hasLost && "text-text-muted")}>
         {name}
       </span>
+      <span className={cn("text-text-muted", isOneLine && "mr-auto shrink-0")}>
+        {payout}
+      </span>
       <span
-        className={cn("caps text-right", size, hasLost && "text-text-muted")}
+        className={cn(
+          "caps text-right",
+          size,
+          hasLost && "text-text-muted",
+          isOneLine && "order-last shrink-0",
+        )}
       >
         {formatAmount(cents)}
       </span>
-      <span className="text-text-muted">{payout}</span>
       {hasWon && (
-        <span className={cn("caps bg-accent text-accent-text px-2", size)}>
+        <span
+          className={cn(
+            "caps bg-accent text-accent-text px-2",
+            size,
+            isOneLine && "shrink-0",
+          )}
+        >
           {formatNet(netCents)}
         </span>
       )}
@@ -65,8 +89,11 @@ function Bet({ name, payout, cents, netCents }: BetRow) {
 function BetRows({
   className,
   listClassName,
+  isOneLine = false,
 }: {
   className?: string;
+  /** With what a bet pays beside its name, and what it won beside its amount. */
+  isOneLine?: boolean;
   /** Its foot, which scrolls with the rows. */
   listClassName: string;
 }) {
@@ -93,7 +120,7 @@ function BetRows({
         )}
       >
         {rows.map((row) => (
-          <Bet key={row.spotId} {...row} />
+          <Bet key={row.spotId} {...row} isOneLine={isOneLine} />
         ))}
       </ul>
     </div>
@@ -147,7 +174,7 @@ export function YourBetsOverBar() {
         [@media(height<640px)]:max-h-(--short-bets-height)"
     >
       <PanelHead />
-      <BetRows listClassName="pb-1" />
+      <BetRows isOneLine listClassName="pb-1" />
     </div>
   );
 }

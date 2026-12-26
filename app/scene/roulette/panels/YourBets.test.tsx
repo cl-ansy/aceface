@@ -71,8 +71,8 @@ it("lists each bet with its amount and what it pays", async () => {
   await shown(<YourBetsPanel />, "17-20", "red", "red");
 
   expect(listed()).toEqual([
-    ["Red", "20", "1 to 1"],
-    ["17 and 20", "10", "17 to 1"],
+    ["Red", "1 to 1", "20"],
+    ["17 and 20", "17 to 1", "10"],
   ]);
 });
 
@@ -91,8 +91,8 @@ it("says what a winning bet won", async () => {
   await act(() => table.wait(BALL_LANDS_MS));
 
   expect(listed()).toEqual([
-    ["Number 17", "10", "35 to 1", "+350"],
-    ["Red", "10", "1 to 1"],
+    ["Number 17", "35 to 1", "10", "+350"],
+    ["Red", "1 to 1", "10"],
   ]);
 });
 
@@ -183,8 +183,8 @@ describe("above the bar", () => {
     await spin(table);
 
     expect(listed()).toEqual([
-      ["Number 17", "10", "35 to 1"],
-      ["Red", "10", "1 to 1"],
+      ["Number 17", "35 to 1", "10"],
+      ["Red", "1 to 1", "10"],
     ]);
   });
 
@@ -195,8 +195,8 @@ describe("above the bar", () => {
     await act(() => table.wait(BALL_LANDS_MS));
 
     expect(listed()).toEqual([
-      ["Number 17", "10", "35 to 1", "+350"],
-      ["Number 5", "20", "35 to 1"],
+      ["Number 17", "35 to 1", "10", "+350"],
+      ["Number 5", "35 to 1", "20"],
     ]);
   });
 
@@ -255,7 +255,7 @@ describe("the sheet", () => {
 
     await spin(table);
 
-    expect(listed()).toEqual([["Number 17", "10", "35 to 1", "+350"]]);
+    expect(listed()).toEqual([["Number 17", "35 to 1", "10", "+350"]]);
   });
 });
 

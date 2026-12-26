@@ -36,10 +36,10 @@ export const RECENT_NUMBERS_PX = 44;
 export const RECENT_NUMBER_HEIGHT_PX = 28;
 /** The list of your bets, at the right of the layout on a window that shows it there. */
 export const BETS_PANEL_PX = 232;
-/** From this height up, the list above the bar during a spin has room for two and a half bets, and under it for one and a half. */
+/** From this height up, the list above the bar during a spin has room for three and a half bets, and under it for two and a half. */
 export const TALL_BETS_SCREEN_PX = 640;
 /** The most of that list, and the table left between it and the bar. */
-export const BETS_OVER_BAR = { height: 182, gap: 16 };
+export const BETS_OVER_BAR = { height: 160, gap: 16 };
 export const SHORT_BETS_OVER_BAR = { height: 126, gap: 8 };
 export const MAX_DISTANCE = 40;
 /** How far the camera is from the layout when it fills a screen with no HUD. */
