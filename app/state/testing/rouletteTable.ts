@@ -1,4 +1,5 @@
 import { createStore } from "jotai";
+import type { Store } from "jotai";
 import { vi } from "vitest";
 
 import { createTableRules, POCKETS } from "@aceface/engine/roulette";
@@ -18,6 +19,11 @@ import { messageTable } from "@/scene/roulette/timeline/testing";
 import { createTimeline } from "@/scene/roulette/timeline/timeline";
 import { WHEEL_STOPS_MS } from "@/scene/roulette/timeline/timing";
 import { bindRouletteTable } from "@/state/bindRouletteTable";
+import { gameAtom } from "@/state/game";
+import {
+  latestRouletteViewAtom,
+  ROULETTE_GAME_ATOMS,
+} from "@/state/rouletteAtoms";
 import { sendActionAtom } from "@/state/sending";
 
 export const BET_CENTS = 1000;
@@ -76,6 +82,13 @@ export async function rouletteTable(
     },
   };
   return table;
+}
+
+/** Shows a roulette page's store the table's view, with you seated. */
+export function sitAtRoulette(store: Store): void {
+  store.set(gameAtom, ROULETTE_GAME_ATOMS);
+  const { view } = messageTable([1]).snapshot();
+  store.set(latestRouletteViewAtom, view);
 }
 
 const YOU: SeatNumber = 1;

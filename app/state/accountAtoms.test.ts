@@ -40,6 +40,7 @@ import {
   stoppedStatusAtom,
   tableViewAtom,
 } from "@/state/blackjackAtoms";
+import { sitAtRoulette } from "@/state/testing/rouletteTable";
 
 const GUEST: Account = {
   id: "guest-1",
@@ -475,6 +476,23 @@ describe("replacing the browser's account", () => {
   ])("doesn't %s from a seat", async (_name, account, replace) => {
     store.set(accountAtom, account);
     store.set(tableViewAtom, BETWEEN_ROUNDS);
+    cookieIsFor(account);
+
+    const answer = await replace();
+
+    expect({ answer, requests: sent.mock.calls }).toEqual({
+      answer: "seated",
+      requests: [],
+    });
+  });
+
+  it.each([
+    ["sign in", GUEST, signIn],
+    ["set a password from someone else's link", GUEST, setPassword],
+    ["sign out", PLAYER, () => store.set(signOutAtom)],
+  ])("doesn't %s from a roulette seat", async (_name, account, replace) => {
+    sitAtRoulette(store);
+    store.set(accountAtom, account);
     cookieIsFor(account);
 
     const answer = await replace();

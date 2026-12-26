@@ -26,8 +26,8 @@ import {
   seatStatsAtom,
   stoppedStatusAtom,
   tableViewAtom,
-  youAtom,
 } from "@/state/blackjackAtoms";
+import { heldSeatAtom } from "@/state/game";
 
 import type { LinkPurpose } from "../../apiContract.ts";
 
@@ -166,7 +166,7 @@ const confirmAccountAtom = atom(
       const isOtherGuest =
         account?.email === null && account.id !== linkPlayerId;
       const isSeatInTheWay = linkPlayerId === undefined || isOtherGuest;
-      return isSeatInTheWay && get(youAtom) !== null ? "seated" : "same";
+      return isSeatInTheWay && get(heldSeatAtom) !== null ? "seated" : "same";
     }
     if (
       before === null &&

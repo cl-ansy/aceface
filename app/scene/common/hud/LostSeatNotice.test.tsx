@@ -16,6 +16,7 @@ import {
   tableViewAtom,
 } from "@/state/blackjackAtoms";
 import { pageVisibleAtom } from "@/state/pageVisibility";
+import { sitAtRoulette } from "@/state/testing/rouletteTable";
 
 const SEAT = 3;
 const BALANCE_CENTS = 100_000;
@@ -61,6 +62,15 @@ describe("LostSeatNotice", () => {
   it("says nothing while you have a seat", () => {
     const store = lostStore();
     store.set(tableViewAtom, viewFor(seatedTable([SEAT]), [SEAT]));
+
+    expect(notice(store)).not.toContain(LOST);
+  });
+});
+
+describe("LostSeatNotice at a roulette table", () => {
+  it("says nothing while you have a seat", () => {
+    const store = lostStore();
+    sitAtRoulette(store);
 
     expect(notice(store)).not.toContain(LOST);
   });
