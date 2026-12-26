@@ -51,6 +51,7 @@ The repo is shaped like what `cf init` scaffolds for a Vite + React app, with th
 - `worker/`: the Worker. It routes `/api/*` and `/table/*`, and keeps auth and money in D1. Every change to a wallet is in `money.ts`.
   - `accounts/`: Better Auth, accounts with an email and a password, the emails and players' names.
   - `table/`: a Durable Object per table and the game it hosts, the tables players make and the lobby.
+- `db/`: the Postgres schema and its queries, tested by `db/tests/run.sh`, which needs podman. Nothing uses it until Postgres 2 (#235).
 - `migrations/` for D1, `docs/rules.md` and `docs/scenarios/` for blackjack's rules, `docs/roulette.md` and `docs/scenarios/roulette/` for roulette's, and `DESIGN.md` for the design.
 - Source art lives in the private repo `~/Code/aceface-assets`. Only its builds under `public/assets/` belong in this repo, never the original files.
 
