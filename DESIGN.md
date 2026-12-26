@@ -121,6 +121,16 @@ typography:
     fontSize: 18px
     fontWeight: 900
     lineHeight: 18px
+  spot:
+    fontFamily: Sofia Sans Extra Condensed
+    fontSize: 15px
+    fontWeight: 900
+    lineHeight: 15px
+  spot-phone:
+    fontFamily: Sofia Sans Extra Condensed
+    fontSize: 13px
+    fontWeight: 900
+    lineHeight: 13px
   title:
     fontFamily: Sofia Sans Extra Condensed
     fontSize: 36px

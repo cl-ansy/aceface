@@ -1,12 +1,14 @@
 export const ROULETTE_MODEL_PATH = "/assets/models/Roulette.glb";
 
+/** The felt, whose lit numbers need a mesh of their own. */
+export const ROULETTE_FELT_MESH = "RouletteFelt";
 /** The table's material zones, a mesh each with a material of its own. */
 export const ROULETTE_TABLE_MESHES: ReadonlyArray<string> = [
   "RouletteWood",
   "RouletteArmrest",
   "RouletteMetal",
   "RoulettePosts",
-  "RouletteFelt",
+  ROULETTE_FELT_MESH,
 ];
 /** The still bowl, placed with the table. */
 export const ROULETTE_BOWL_MESH = "RouletteBowl";

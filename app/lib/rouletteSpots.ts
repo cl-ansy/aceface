@@ -21,8 +21,8 @@ const COLUMN_COUNT = 3;
 /** The even-money boxes from the zeros' end, two rows of numbers each two lines wide. */
 const EVEN_MONEY_ORDER = ["low", "even", "red", "black", "odd", "high"];
 const STREETS_PER_EVEN_MONEY_BOX = 2;
-/** How far the zeros' boxes come to a point past their straight part. */
-const ZERO_TIP = 0.2;
+/** Where the zeros' boxes come to a point, past their straight part. */
+export const ZEROS_TIP_X = -0.5;
 
 function lineAt(lines: ReadonlyArray<number>, index: number): number {
   const line = lines[index];
@@ -151,7 +151,7 @@ function isOn({ x, z }: LayoutPoint, box: LayoutBox): boolean {
 }
 
 const INSIDE_AREA: LayoutBox = {
-  minX: zeros.minX - ZERO_TIP,
+  minX: ZEROS_TIP_X,
   maxX: NUMBERS_MAX_X,
   minZ: DEALERS_EDGE_Z,
   maxZ: INSIDE_MAX_Z,

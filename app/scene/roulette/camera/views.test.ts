@@ -1,14 +1,17 @@
 import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 
+import { spotPoint, ZEROS_TIP_X } from "@/lib/rouletteSpots";
 import { ROULETTE_TABLE } from "@/lib/rouletteTable";
 import { CAMERA_FOV } from "@/scene/common/cameras/TableCamera";
-import { viewOf, viewPose } from "@/scene/roulette/camera/views";
+import {
+  BAR_PX,
+  HEADER_PX,
+  MAX_DISTANCE,
+  viewOf,
+  viewPose,
+} from "@/scene/roulette/camera/views";
 
-/** The top corner and the recent numbers under the wordmark. */
-const HEADER_PX = 84;
-/** The keys and the plate above them. */
-const BAR_PX = 120;
 const RING_POINTS = 24;
 
 const { felt, layout, wheel, ball } = ROULETTE_TABLE;
@@ -17,16 +20,22 @@ const SCREENS = [
   { width: 1440, height: 900 },
   { width: 1024, height: 768 },
   { width: 844, height: 390 },
+  { width: 667, height: 375 },
+  { width: 932, height: 430 },
+  { width: 430, height: 932 },
   { width: 390, height: 844 },
+  { width: 375, height: 667 },
   { width: 360, height: 640 },
   { width: 320, height: 568 },
 ];
 
-const LAYOUT_CORNERS = [layout.zeros.minX, layout.columnBetsMaxX].flatMap((x) =>
-  [layout.columnZs[0]!, layout.evenMoney.maxZ].map(
-    (z) => new Vector3(x, felt.y, z),
+const LAYOUT_CORNERS = [
+  ...[layout.zeros.minX, layout.columnBetsMaxX].flatMap((x) =>
+    [layout.columnZs[0]!, layout.evenMoney.maxZ].map((z) => ({ x, z })),
   ),
-);
+  { x: ZEROS_TIP_X, z: spotPoint("0").z },
+  { x: ZEROS_TIP_X, z: spotPoint("00").z },
+].map(({ x, z }) => new Vector3(x, felt.y, z));
 
 /** Round the pockets, out to where the wheel meets the bowl. */
 const NUMBER_RING = Array.from({ length: RING_POINTS }, (_, index) => {
@@ -47,7 +56,7 @@ function screenBox(
 ) {
   const camera = new PerspectiveCamera(CAMERA_FOV, width / height);
   const { position, target } = viewPose(
-    viewOf(isWatchingWheel, width < height),
+    viewOf(isWatchingWheel, { width, height }),
   );
   camera.position.copy(position);
   camera.lookAt(target);
@@ -81,7 +90,21 @@ describe.each(SCREENS)("on a $width by $height screen", (screen) => {
 });
 
 it("has the zeros at the top of an upright screen", () => {
-  const { position, target } = viewPose(viewOf(false, true));
+  const { position, target } = viewPose(
+    viewOf(false, { width: 390, height: 844 }),
+  );
 
   expect(position.x).toBeGreaterThan(target.x);
+});
+
+it("keeps a desktop window's view of the layout as it's resized", () => {
+  expect(viewOf(false, { width: 1440, height: 900 })).toBe(
+    viewOf(false, { width: 1200, height: 700 }),
+  );
+});
+
+it("stays in reach on a window too short for the HUD", () => {
+  const { distance } = viewOf(false, { width: 400, height: 200 });
+
+  expect(distance).toBe(MAX_DISTANCE);
 });

@@ -149,6 +149,13 @@ export const aimRefusalAtom = atom((get) => {
   return spot === null ? null : placementRefusal(get, spot.id);
 });
 
+/** The spot whose numbers are lit: the one you're aiming at, while a chip can go there. */
+export const litSpotAtom = atom((get) =>
+  get(isBettingOpenAtom) && get(aimRefusalAtom) === null
+    ? get(aimedSpotAtom)
+    : null,
+);
+
 /** Puts a new layout on the felt. Any change takes back a Spin the table hasn't heard. */
 function putDown(get: Getter, set: Setter, bets: Bets): void {
   set(betHistoryAtom, (history) => [...history, get(layoutBetsAtom)]);
