@@ -21,18 +21,6 @@ describe("rejectionText", () => {
     );
   });
 
-  it("says bets are locked for a roulette layout that came too late", () => {
-    const sent = {
-      kind: "act",
-      seat: 3,
-      action: { type: "setBets", bets: { red: 1000 } },
-    } as const;
-
-    expect(rejectionText({ reason: "wrongPhase", sent })).toBe(
-      "Bets are already locked.",
-    );
-  });
-
   it("is general for a hand's action at the wrong time", () => {
     const sent = { kind: "act", seat: 3, action: { type: "hit" } } as const;
 

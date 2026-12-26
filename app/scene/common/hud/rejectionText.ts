@@ -7,12 +7,7 @@ function isForBetting(sent: SentMessage | null): boolean {
     return false;
   }
   const { type } = sent.action;
-  return (
-    type === "bet" ||
-    type === "withdrawBet" ||
-    type === "sitOut" ||
-    type === "setBets"
-  );
+  return type === "bet" || type === "withdrawBet" || type === "sitOut";
 }
 
 /** Why the table refused your action, short enough to take the title's place in the bar from `wide`, in two lines at most. Under that it has a plate of its own. */
