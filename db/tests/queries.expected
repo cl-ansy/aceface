@@ -1,0 +1,431 @@
+======== BOB
+
+== player_by_id
+id|joined_at|email|name|balance_cents|debt_cents|seated_at
+00000000-0000-7000-8000-00000000000b|<time>||Guest 0002|100000|0|{}
+(1 row)
+
+== player_by_email
+id
+00000000-0000-7000-8000-00000000000b
+(1 row)
+
+== player_ledger
+id|created_at|kind|table_code|ref|balance_change_cents|debt_change_cents|balance_after_cents|debt_after_cents
+4|<time>|grant|wallet|signup|100000|0|100000|0
+10|<time>|buyIn|main|bbbbbbbb-0000-4000-8000-000000000001|-100000|0|0|0
+14|<time>|marker|wallet|dddddddd-0000-4000-8000-000000000001|0|100000|0|100000
+16|<time>|cashOut|main|bbbbbbbb-0000-4000-8000-000000000001|200000|0|200000|100000
+18|<time>|repayment|wallet|dddddddd-0000-4000-8000-000000000002|-60000|-60000|140000|40000
+20|<time>|buyIn|roulette|bbbbbbbb-0000-4000-8000-000000000002|-140000|0|0|40000
+22|<time>|cashOut|roulette|bbbbbbbb-0000-4000-8000-000000000002|0|0|0|40000
+24|<time>|bankruptcy|wallet|2026-12-26|100000|-40000|100000|0
+(8 rows)
+
+== player_rounds
+round_id|ended_at|game|code|outcome|seat|wagered_cents|net_cents
+6|<time>|roulette|roulette|17|4|140000|-140000
+5|<time>|blackjack|main|bust|2|100000|100000
+4|<time>|blackjack|main|19|2|98000|-98000
+1|<time>|blackjack|main|20|2|2000|-2000
+(4 rows)
+
+== full_round
+id|ended_at|code|instance_id|seq|game|rules|outcome|shoe_cards_left|hi_lo_count|summary
+6|<time>|roulette|11111111-0000-4000-8000-000000000002|9|roulette|{"maxBetCents": null, "minBetCents": 100}|17|||{"seats": [{"bets": {"red": 140000}, "seat": 4, "netCents": -140000}], "pocket": "17"}
+(1 row)
+
+== full_round_players
+seat|user_id|name|wagered_cents|net_cents
+4|00000000-0000-7000-8000-00000000000b|Guest 0002|140000|-140000
+(1 row)
+
+== full_round_hands
+seat|hand|bet_cents|net_cents|result|is_doubled|is_natural|moves|best_moves
+(0 rows)
+
+== numbers_at_a_table
+outcome|rounds
+17|1
+(1 row)
+
+== dealer_at_a_table
+rounds|busts|blackjacks
+1|0|0
+(1 row)
+
+== wallet_against_ledger
+wallet_is_the_sum|wrong_rows
+t|0
+(1 row)
+
+== sitting_audit
+table_code|ref|started_at|is_over|rounds|buy_in_cents|marker_cents|net_cents|paid_out_cents|unexplained_cents
+main|bbbbbbbb-0000-4000-8000-000000000001|<time>|t|3|100000|100000|0|200000|0
+roulette|bbbbbbbb-0000-4000-8000-000000000002|<time>|t|1|140000|0|-140000|0|0
+(2 rows)
+
+== best_worth_board
+user_id|best_worth_cents
+00000000-0000-7000-8000-00000000000a|114000
+00000000-0000-7000-8000-00000000000b|100000
+00000000-0000-7000-8000-00000000000c|100000
+00000000-0000-7000-8000-00000000000e|100000
+(4 rows)
+
+== player_runs
+run|started_at|best_worth_cents
+0|<time>|100000
+1|<time>|100000
+(2 rows)
+
+== peak_worth_at_a_table
+peak_worth_cents
+100000
+(1 row)
+
+== strategy_accuracy_board
+user_id|hands|decisions|accuracy
+00000000-0000-7000-8000-00000000000a|3|7|0.857
+00000000-0000-7000-8000-00000000000b|3|3|0.333
+(2 rows)
+
+== bets_follow_count_board
+user_id|rounds|match
+00000000-0000-7000-8000-00000000000a|3|0.756
+00000000-0000-7000-8000-00000000000b|3|-0.849
+(2 rows)
+
+== insurance_by_count
+true_count|taken|declined
+(0 rows)
+
+== net_in_period_board
+user_id|rounds|net_cents
+00000000-0000-7000-8000-00000000000a|3|14000
+00000000-0000-7000-8000-00000000000c|1|3500
+00000000-0000-7000-8000-00000000000b|4|-140000
+00000000-0000-7000-8000-00000000000e|4|-150000
+(4 rows)
+
+== hands_before_refill
+most_hands
+2
+(1 row)
+
+== sitting_net
+rounds|net_cents
+3|0
+(1 row)
+
+== table_session_board
+user_id|rounds|net_cents
+00000000-0000-7000-8000-00000000000c|1|3500
+(1 row)
+
+== hand_numbers
+hands|blackjacks|biggest_win_cents
+3|0|100000
+(1 row)
+
+== longest_winning_streak
+longest_streak
+1
+(1 row)
+
+== best_run_of_perfect_hands
+best_run
+1
+(1 row)
+
+== best_comeback
+best_climb_cents
+100000
+(1 row)
+
+== splits_that_all_won
+round_id|hands|net_cents
+(0 rows)
+
+== five_card_21s
+round_id|hand|cards
+(0 rows)
+
+== suited_blackjacks
+suit
+(0 rows)
+
+== seats_won_from
+game|seats
+blackjack|{2}
+(1 row)
+
+== last_credits_doubled
+round_id|wagered_cents
+5|100000
+(1 row)
+======== EVE
+== peak_worth_at_a_table
+peak_worth_cents
+250000
+(1 row)
+======== ANN
+
+== player_by_id
+id|joined_at|email|name|balance_cents|debt_cents|seated_at
+00000000-0000-7000-8000-00000000000a|<time>|ann@example.com|ann|114000|0|{}
+(1 row)
+
+== player_by_email
+id
+00000000-0000-7000-8000-00000000000a
+(1 row)
+
+== player_ledger
+id|created_at|kind|table_code|ref|balance_change_cents|debt_change_cents|balance_after_cents|debt_after_cents
+2|<time>|grant|wallet|signup|100000|0|100000|0
+8|<time>|buyIn|main|aaaaaaaa-0000-4000-8000-000000000001|-100000|0|0|0
+12|<time>|cashOut|main|aaaaaaaa-0000-4000-8000-000000000001|114000|0|114000|0
+(3 rows)
+
+== player_rounds
+round_id|ended_at|game|code|outcome|seat|wagered_cents|net_cents
+3|<time>|blackjack|main|17|1|14000|10000
+2|<time>|blackjack|main|16|1|2000|3000
+1|<time>|blackjack|main|20|1|1000|1000
+(3 rows)
+
+== full_round
+id|ended_at|code|instance_id|seq|game|rules|outcome|shoe_cards_left|hi_lo_count|summary
+3|<time>|main|11111111-0000-4000-8000-000000000001|120|blackjack|{"deckCount": 6, "surrender": "late", "minBetCents": 100}|17|208|8|{"hands": [{"hand": 0, "seat": 1, "cards": ["H8", "S3", "HT"], "result": "win", "doubled": true, "natural": false, "betCents": 8000, "netCents": 8000}, {"hand": 1, "seat": 1, "cards": ["C8", "DT"], "result": "win", "doubled": false, "natural": false, "betCents": 4000, "netCents": 4000}], "dealer": ["CA", "D6"], "insurance": [{"seat": 1, "netCents": -2000}], "departedSeats": []}
+(1 row)
+
+== full_round_players
+seat|user_id|name|wagered_cents|net_cents
+1|00000000-0000-7000-8000-00000000000a|ann|14000|10000
+(1 row)
+
+== full_round_hands
+seat|hand|bet_cents|net_cents|result|is_doubled|is_natural|moves|best_moves
+1|0|8000|8000|win|t|f|IPD|NPD
+1|1|4000|4000|win|f|f|S|S
+(2 rows)
+
+== numbers_at_a_table
+outcome|rounds
+16|1
+17|1
+19|1
+20|1
+bust|1
+(5 rows)
+
+== dealer_at_a_table
+rounds|busts|blackjacks
+5|1|0
+(1 row)
+
+== wallet_against_ledger
+wallet_is_the_sum|wrong_rows
+t|0
+(1 row)
+
+== sitting_audit
+table_code|ref|started_at|is_over|rounds|buy_in_cents|marker_cents|net_cents|paid_out_cents|unexplained_cents
+main|aaaaaaaa-0000-4000-8000-000000000001|<time>|t|3|100000|0|14000|114000|0
+(1 row)
+
+== best_worth_board
+user_id|best_worth_cents
+00000000-0000-7000-8000-00000000000a|114000
+00000000-0000-7000-8000-00000000000b|100000
+00000000-0000-7000-8000-00000000000c|100000
+00000000-0000-7000-8000-00000000000e|100000
+(4 rows)
+
+== player_runs
+run|started_at|best_worth_cents
+0|<time>|114000
+(1 row)
+
+== peak_worth_at_a_table
+peak_worth_cents
+114000
+(1 row)
+
+== strategy_accuracy_board
+user_id|hands|decisions|accuracy
+00000000-0000-7000-8000-00000000000a|3|7|0.857
+00000000-0000-7000-8000-00000000000b|3|3|0.333
+(2 rows)
+
+== bets_follow_count_board
+user_id|rounds|match
+00000000-0000-7000-8000-00000000000a|3|0.756
+00000000-0000-7000-8000-00000000000b|3|-0.849
+(2 rows)
+
+== insurance_by_count
+true_count|taken|declined
+1|1|0
+(1 row)
+
+== net_in_period_board
+user_id|rounds|net_cents
+00000000-0000-7000-8000-00000000000a|3|14000
+00000000-0000-7000-8000-00000000000c|1|3500
+00000000-0000-7000-8000-00000000000b|4|-140000
+00000000-0000-7000-8000-00000000000e|4|-150000
+(4 rows)
+
+== hands_before_refill
+most_hands
+4
+(1 row)
+
+== sitting_net
+rounds|net_cents
+3|14000
+(1 row)
+
+== table_session_board
+user_id|rounds|net_cents
+00000000-0000-7000-8000-00000000000c|1|3500
+(1 row)
+
+== hand_numbers
+hands|blackjacks|biggest_win_cents
+4|1|8000
+(1 row)
+
+== longest_winning_streak
+longest_streak
+4
+(1 row)
+
+== best_run_of_perfect_hands
+best_run
+1
+(1 row)
+
+== best_comeback
+best_climb_cents
+0
+(1 row)
+
+== splits_that_all_won
+round_id|hands|net_cents
+3|2|12000
+(1 row)
+
+== five_card_21s
+round_id|hand|cards
+1|0|["H2", "S3", "D4", "C5", "H7"]
+(1 row)
+
+== suited_blackjacks
+suit
+H
+(1 row)
+
+== seats_won_from
+game|seats
+blackjack|{1}
+(1 row)
+
+== last_credits_doubled
+round_id|wagered_cents
+(0 rows)
+
+== open_wallet
+INSERT 0 1
+
+== buy_in
+BEGIN
+lock_wallets
+
+(1 row)
+INSERT 0 1
+taken_cents
+100000
+(1 row)
+COMMIT
+
+== read_wallet
+balance_cents|debt_cents|is_bankrupt_today|table_code
+0|0|f|R7K2PQM
+(1 row)
+
+== refund
+BEGIN
+lock_wallets
+
+(1 row)
+INSERT 0 1
+INSERT 0 0
+COMMIT
+
+== cash_out
+BEGIN
+lock_wallets
+
+(1 row)
+INSERT 0 1
+INSERT 0 0
+COMMIT
+
+== take_marker
+BEGIN
+lock_wallets
+
+(1 row)
+kind|balance_after_cents|debt_after_cents
+(0 rows)
+INSERT 0 0
+COMMIT
+
+== player_names
+id|name
+00000000-0000-7000-8000-00000000000a|ann
+00000000-0000-7000-8000-00000000000d|Guest 0004
+(2 rows)
+
+== visit_table
+BEGIN
+code
+R7K2PQM
+(1 row)
+UPDATE 1
+INSERT 0 1
+COMMIT
+
+== visited_tables
+code
+R7K2PQM
+(1 row)
+
+== save_seats_taken
+UPDATE 1
+
+== lobby
+code|name|seats_taken
+AB23CD||5
+R7K2PQM|Lucky wheel|1
+(2 rows)
+
+== tables_made_today
+by_player|by_ip
+2|2
+(1 row)
+
+== remove_unopened_tables
+DELETE 1
+
+== remove_table
+DELETE 0
+
+== password_guesses_made
+DELETE 1
+by_both|by_email|by_ip
+1|2|1
+(1 row)
