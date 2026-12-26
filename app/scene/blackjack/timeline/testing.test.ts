@@ -5,7 +5,7 @@ import { trayPose } from "@/scene/blackjack/pieces/rack";
 import type { Move } from "@/scene/blackjack/timeline/moves";
 import { rackCrowding } from "@/scene/blackjack/timeline/testing";
 import { CHIP_MS } from "@/scene/blackjack/timeline/timing";
-import { easeInOutCubic } from "@/scene/blackjack/timeline/tracks";
+import { easeInOutCubic } from "@/scene/common/timeline/tracks";
 import { chipLayerIndex } from "@/scene/common/meshes/chipModel";
 
 const SEAT = 3;

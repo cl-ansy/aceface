@@ -17,6 +17,9 @@ const LAST_TURN = "storedLastTurn.json";
 
 const BET_CENTS = 1000;
 
+/** Swaps each card with itself, so a shuffle leaves them in order. */
+const keepOrder = (bound: number) => bound - 1;
+
 /** The table as the Worker loads it. */
 function loadStoredTable(fileName: string): TableState {
   const file = new URL(`testing/${fileName}`, import.meta.url);
@@ -30,7 +33,7 @@ function applied(
   intent: Exclude<TableIntent, { type: "shuffle" }>,
   now: number,
 ) {
-  const result = blackjack.applyIntent(state, intent, now, (cards) => cards);
+  const result = blackjack.applyIntent(state, intent, now, keepOrder);
   if (result.kind === "rejected") {
     throw new Error(`${intent.type} was refused: ${result.reason}`);
   }

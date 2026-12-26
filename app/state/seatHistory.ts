@@ -1,89 +1,70 @@
-import type { SeatNumber, TableView } from "@aceface/engine/blackjack";
+import type { GameTypes, TableMessage } from "@/connection/TableConnection";
+import type { AnyGame } from "@/state/games";
 
-import type { TableMessage } from "@/connection/TableConnection";
-
-export function heldSeat(view: TableView | null): SeatNumber | null {
+export function heldSeat<Seat extends number>(
+  view: {
+    readonly you: {
+      readonly seats: ReadonlyArray<{ readonly seat: Seat }>;
+    } | null;
+  } | null,
+): Seat | null {
   return view?.you?.seats[0]?.seat ?? null;
 }
 
-/** Whether the player at this seat has a hand in the round. A departed seat's hands belong to the player who left it. */
-function hasHand({ round }: TableView, seat: SeatNumber): boolean {
-  return (
-    round !== null &&
-    !round.departedSeats.includes(seat) &&
-    round.hands.some((hand) => hand.seat === seat)
-  );
-}
-
-/**
- * Whether it's the round it was before a dropped link. Views carry no round
- * id and hand ids start again each round, so the cards tell them apart: each
- * hand keeps its first one, even split.
- */
-function isSameRound(
-  before: NonNullable<TableView["round"]>,
-  after: NonNullable<TableView["round"]>,
-): boolean {
-  return (
-    before.dealer[0] === after.dealer[0] &&
-    before.hands.every(({ id, seat, cards }) =>
-      after.hands.some(
-        (hand) =>
-          hand.id === id && hand.seat === seat && hand.cards[0] === cards[0],
-      ),
-    )
-  );
-}
-
-/** Whether a hand you left at this seat is in the round a dropped link comes back to. */
-function isStillOut(
-  before: TableView,
-  after: TableView,
-  seat: SeatNumber,
-): boolean {
-  if (after.round === null || !after.round.departedSeats.includes(seat)) {
-    return false;
-  }
-  return before.round === null
-    ? (before.seats[seat]?.betCents ?? null) !== null
-    : isSameRound(before.round, after.round);
-}
+/** What a game answers when a player can leave a hand behind in the round. */
+export type HandsLeft<Game extends GameTypes> = {
+  /** Whether the player at this seat has a hand in the round. */
+  hasHand(view: Game["view"], seat: Game["seat"]): boolean;
+  /** Whether a hand you left at this seat is in the round a dropped link comes back to. */
+  isStillOut(
+    before: Game["view"],
+    after: Game["view"],
+    seat: Game["seat"],
+  ): boolean;
+  /** The seq at which an update ended the round, or null while it's still on. */
+  roundEndSeq(
+    view: Game["view"],
+    events: ReadonlyArray<Game["event"]>,
+  ): number | null;
+};
 
 /**
  * Which seat was yours as each event happened. The scene lands events after
  * the table sends them, and you can have left or sat down in between.
  */
-export type SeatHistory = {
+export type SeatHistory<Game extends GameTypes> = {
   /**
    * Takes each view as it arrives, with the one before it, before the scene
    * plays it. Events up to `landedSeq` are over and won't be asked about.
    */
   follow(
-    before: TableView | null,
-    message: TableMessage,
+    before: Game["view"] | null,
+    message: TableMessage<Game>,
     landedSeq: number,
   ): void;
   /** Your seat as of this event: the one you left mid-round while its hands play on. */
-  seatAt(seq: number): SeatNumber | null;
+  seatAt(seq: number): Game["seat"] | null;
   /** The seat you left mid-round, while the scene at this event still has that round to finish. */
-  leftSeatAt(seq: number): SeatNumber | null;
+  leftSeatAt(seq: number): Game["seat"] | null;
   /** The seat whose hands still play on at the table, whatever the scene shows. */
-  seatStillOut(): SeatNumber | null;
+  seatStillOut(): Game["seat"] | null;
 };
 
-export function createSeatHistory(): SeatHistory {
-  let seat: SeatNumber | null = null;
+export function createSeatHistory(
+  handsLeft?: HandsLeft<AnyGame>,
+): SeatHistory<AnyGame> {
+  let seat: AnyGame["seat"] | null = null;
   let updates: ReadonlyArray<{
     readonly lastSeq: number;
-    readonly seat: SeatNumber | null;
+    readonly seat: AnyGame["seat"] | null;
   }> = [];
   let left: {
-    readonly seat: SeatNumber;
+    readonly seat: AnyGame["seat"];
     /** The event that ended the round, null while it's still on at the table. */
     readonly endSeq: number | null;
   } | null = null;
 
-  function seatStillOut(): SeatNumber | null {
+  function seatStillOut(): AnyGame["seat"] | null {
     return left !== null && left.endSeq === null ? left.seat : null;
   }
 
@@ -97,7 +78,7 @@ export function createSeatHistory(): SeatHistory {
         before !== null &&
         seatBefore !== null &&
         seatBefore !== seatAfter &&
-        hasHand(before, seatBefore)
+        handsLeft?.hasHand(before, seatBefore)
       ) {
         left = { seat: seatBefore, endSeq: null };
       }
@@ -108,7 +89,7 @@ export function createSeatHistory(): SeatHistory {
         left =
           before !== null &&
           leftSeat !== null &&
-          isStillOut(before, view, leftSeat)
+          handsLeft?.isStillOut(before, view, leftSeat)
             ? { seat: leftSeat, endSeq: null }
             : null;
         return;
@@ -119,11 +100,10 @@ export function createSeatHistory(): SeatHistory {
         { lastSeq: view.seq, seat: outSeat ?? seatAfter ?? seatBefore },
       ];
       if (outSeat !== null) {
-        const roundEnd = message.events.find(
-          (event) => event.type === "roundEnded",
-        );
-        const viewEnd = view.round === null ? view.seq : null;
-        left = { seat: outSeat, endSeq: roundEnd?.seq ?? viewEnd };
+        left = {
+          seat: outSeat,
+          endSeq: handsLeft?.roundEndSeq(view, message.events) ?? null,
+        };
       }
     },
     seatAt(seq) {

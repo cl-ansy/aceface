@@ -1,5 +1,5 @@
+import { BROKE_BELOW_CENTS, MARKER_CENTS } from "@aceface/engine";
 import type { PlayerWallet } from "@aceface/engine";
-import { DEFAULT_TABLE_RULES, MARKER_CENTS } from "@aceface/engine/blackjack";
 
 import { STARTING_GRANT_CENTS } from "../apiContract.ts";
 
@@ -17,10 +17,10 @@ const HAS_NO_SITTING = `NOT EXISTS (
   WHERE open_sittings.user_id = wallets.user_id)`;
 
 /**
- * Under one minimum bet, as the engine's canTakeMarker has it for a seat, and
+ * Under any table's minimum bet, as the engine's canTakeMarker has it for a seat, and
  * no money at a table, which knows for itself when a seated player is broke.
  */
-const IS_BROKE = `(balance_cents < ${DEFAULT_TABLE_RULES.minBetCents}
+const IS_BROKE = `(balance_cents < ${BROKE_BELOW_CENTS}
   AND ${HAS_NO_SITTING})`;
 
 /** Whether the wallet's player went bankrupt on the UTC day in ?2, which is that entry's ref. */

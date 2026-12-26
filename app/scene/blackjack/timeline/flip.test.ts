@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Hand } from "@aceface/engine/blackjack";
 
-import type { TableMessage } from "@/connection/TableConnection";
+import type { TableMessage } from "@/connection/blackjack";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import { FLIP_MS, REVEAL_PULL_MS } from "@/scene/blackjack/timeline/timing";

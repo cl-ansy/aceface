@@ -10,7 +10,7 @@ import {
   signInAtom,
 } from "@/state/accountAtoms";
 import type { AccountFailure } from "@/state/accountAtoms";
-import { youAtom } from "@/state/blackjackAtoms";
+import { heldSeatAtom } from "@/state/game";
 
 export function SignIn({
   withToken,
@@ -20,7 +20,7 @@ export function SignIn({
   onForgot: () => void;
 }) {
   const isGuest = useAtomValue(accountAtom) !== null;
-  const isSeated = useAtomValue(youAtom) !== null;
+  const isSeated = useAtomValue(heldSeatAtom) !== null;
   const signIn = useSetAtom(signInAtom);
 
   async function submit(

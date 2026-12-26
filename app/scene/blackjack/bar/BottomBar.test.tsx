@@ -13,7 +13,7 @@ import type {
 } from "@/connection/TableConnection";
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import { BottomBar } from "@/scene/blackjack/bar/BottomBar";
-import { chipLabel } from "@/scene/blackjack/bar/chipFace";
+import { chipLabel } from "@/scene/common/hud/ChipFace";
 import {
   connectionStatusAtom,
   displayedViewAtom,
@@ -682,7 +682,7 @@ describe("BottomBar once the connection has stopped", () => {
 
   it.each<[StoppedStatus, string]>([
     ["tableFull", "Try again"],
-    ["tableMissing", "Main table"],
+    ["tableMissing", "Blackjack table"],
     ["openedElsewhere", "Play here"],
     ["checkFailed", "Try again"],
     ["unsupportedBrowser", "Try again"],

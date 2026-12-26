@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import { shuffleCards } from "../shoe.ts";
 import type {
   GameAction,
   GameEvent,
@@ -11,6 +12,10 @@ import type {
 import { blackjack } from "./game.ts";
 import type { ServerMessage } from "./messages.ts";
 import { DEFAULT_TABLE_RULES } from "./rules.ts";
+import { fullShoe } from "./state.ts";
+
+const NOW = 0;
+const lowestInt = () => 0;
 
 /** Refuses a sit as a host does, knowing only the contract. */
 function refusedSit<
@@ -45,4 +50,12 @@ it("gives a host only reasons blackjack's clients know", () => {
   const message: ServerMessage = refusedSit(blackjack, DEFAULT_TABLE_RULES, 0);
 
   expect(message).toEqual({ kind: "rejected", reason: "balanceTooLow" });
+});
+
+it("opens a table with the shoe its random ints shuffle", () => {
+  const table = blackjack.openTable(DEFAULT_TABLE_RULES, NOW, lowestInt);
+
+  expect(table.shoe.cards).toEqual(
+    shuffleCards(fullShoe(DEFAULT_TABLE_RULES.deckCount), lowestInt),
+  );
 });

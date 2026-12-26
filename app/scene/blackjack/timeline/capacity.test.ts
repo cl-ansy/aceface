@@ -5,7 +5,7 @@ import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import { parseScenario } from "@aceface/engine/blackjack/testing";
 import type { CardName } from "@aceface/engine";
 
-import type { TableMessage } from "@/connection/TableConnection";
+import type { TableMessage } from "@/connection/blackjack";
 import { buildReplay } from "@/dev/replay";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";

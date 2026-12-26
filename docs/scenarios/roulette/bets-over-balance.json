@@ -1,0 +1,49 @@
+{
+  "id": "bets-over-balance",
+  "title": "A layout over the balance is refused whole, and one for all of it is taken",
+  "seats": {
+    "1": 10000
+  },
+  "draws": ["0"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "17": 6000,
+        "red": 5000
+      }
+    },
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "17": 6000,
+        "red": 4000
+      }
+    },
+    {
+      "seat": 1,
+      "type": "ready"
+    }
+  ],
+  "expect": {
+    "rounds": [
+      {
+        "pocket": "0",
+        "netCents": {
+          "1": -10000
+        }
+      }
+    ],
+    "balances": {
+      "1": 0
+    },
+    "rejects": [
+      {
+        "intent": 0,
+        "reason": "insufficientBalance"
+      }
+    ]
+  }
+}

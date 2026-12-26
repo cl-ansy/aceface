@@ -28,9 +28,7 @@ export default function DevPanel() {
   const [open, setOpen] = useAtom(devPanelOpenAtom);
   const [statsOn, setStatsOn] = useAtom(statsAtom);
   const [styleGuideOn, setStyleGuideOn] = useState(false);
-  const onReplay = new URLSearchParams(window.location.search).has(
-    REPLAY_PARAM,
-  );
+  const params = new URLSearchParams(window.location.search);
 
   return (
     <>
@@ -45,7 +43,7 @@ export default function DevPanel() {
               Close
             </Button>
           </div>
-          {!onReplay && (
+          {!params.has(REPLAY_PARAM) && (
             <a
               href={`${window.location.pathname}?${REPLAY_PARAM}`}
               className="focus-visible:focus-ring self-start underline

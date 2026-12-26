@@ -3,9 +3,6 @@
 
 export {
   currentTableAtom,
-  tableViewAtom,
-  tableRulesAtom,
-  displayedViewAtom,
   seatNamesAtom,
   roundOpenAtom,
   connectionStatusAtom,
@@ -14,11 +11,18 @@ export {
   linkNoticeAtom,
   announcementAtom,
   lostSeatAtom,
+  reconnectAtom,
+  leftSeatAtom,
+} from "@/state/table";
+export type { LinkNotice, Announcement } from "@/state/table";
+
+export {
+  tableViewAtom,
+  tableRulesAtom,
+  displayedViewAtom,
   timelineAtom,
   strategyStatsAtom,
   hasBetOutAtom,
-  reconnectAtom,
-  leftSeatAtom,
   seatStatsAtom,
   tableStatsAtom,
   dealerCardsAtom,
@@ -26,9 +30,9 @@ export {
   yourHandSeatsAtom,
   youAtom,
   yourSeatAtom,
-  latestBalanceCentsAtom,
 } from "@/state/tableViews";
-export type { LinkNotice, Announcement } from "@/state/tableViews";
+
+export { latestBalanceCentsAtom } from "@/state/game";
 
 export {
   walletAtom,
@@ -56,7 +60,6 @@ export type {
 export {
   sendIntentAtom,
   sitAtom,
-  TIME_WARNING_SECONDS,
   secondsLeftAtom,
   timeWarningAtom,
   offeredActionsAtom,
@@ -67,6 +70,8 @@ export {
   placingBetAtom,
   openSeatsAtom,
 } from "@/state/play";
+
+export { TIME_WARNING_SECONDS } from "@/state/countSecondsLeft";
 
 export {
   takeMarkerAtom,
@@ -83,7 +88,7 @@ export type { BankruptcyOffer } from "@/state/debt";
 
 export {
   tableSwitchAtom,
-  isHandInTheWayAtom,
+  switchObstacleAtom,
   SWITCH_TIMEOUT_MS,
   canSwitchTableAtom,
   switchTableAtom,

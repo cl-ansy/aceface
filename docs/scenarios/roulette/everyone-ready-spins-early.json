@@ -1,0 +1,49 @@
+{
+  "id": "everyone-ready-spins-early",
+  "title": "The wheel spins once every player is ready, one without a bet included",
+  "seats": {
+    "1": 100000,
+    "2": 100000
+  },
+  "draws": ["1"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "red": 1000
+      }
+    },
+    {
+      "seat": 2,
+      "type": "ready"
+    },
+    {
+      "seat": 1,
+      "type": "ready"
+    }
+  ],
+  "expect": {
+    "rounds": [
+      {
+        "pocket": "1",
+        "netCents": {
+          "1": 1000
+        }
+      }
+    ],
+    "balances": {
+      "1": 101000,
+      "2": 100000
+    },
+    "events": [
+      "betsSet",
+      "seatReady",
+      "seatReady",
+      "betsLocked",
+      "numberDrawn",
+      "betsSettled",
+      "roundEnded"
+    ]
+  }
+}

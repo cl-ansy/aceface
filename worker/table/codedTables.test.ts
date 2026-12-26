@@ -77,6 +77,7 @@ async function newTable(): Promise<string> {
     crypto.randomUUID(),
     crypto.randomUUID(),
     null,
+    "blackjack",
     new Date(),
   );
   if (made === null) {
@@ -289,7 +290,9 @@ describe("a sit while the player's money is at another table", () => {
     // Left a hand there, so there's money in the wallet for a buy-in to take.
     runBeforeWrite(/'buyIn', -balance_cents/, async () => {
       await buyIn(db, first);
-      await sendEntries(db, [payoutEntry(first, "earlyCashOut", 600)]);
+      await sendEntries(db, "blackjack", [
+        payoutEntry(first, "earlyCashOut", 600),
+      ]);
     });
 
     player.sit(3);

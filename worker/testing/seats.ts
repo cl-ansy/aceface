@@ -1,10 +1,25 @@
-import type { CardName, HostNotice, PlayerWallet } from "@aceface/engine";
 import type {
+  CardName,
+  GameAction,
+  GameServerMessage,
+  HostNotice,
+  PlayerWallet,
+} from "@aceface/engine";
+import type {
+  ClientEvent,
   PlayerAction,
   SeatNumber,
-  ServerMessage,
+  ServerRejectReason,
+  TableView,
 } from "@aceface/engine/blackjack";
 import { seatedTable } from "@aceface/engine/blackjack/testing";
+import type {
+  ClientEvent as RouletteEvent,
+  PlayerAction as RouletteAction,
+  SeatNumber as RouletteSeat,
+  ServerRejectReason as RouletteReason,
+  TableView as RouletteView,
+} from "@aceface/engine/roulette";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 
@@ -67,10 +82,21 @@ export async function crashWithPendingSit(
   return ref;
 }
 
-type Update = Extract<ServerMessage, { kind: "update" }>;
+type AnyView = { readonly seq: number };
+type AnyEvent = { readonly type: string };
+type Update<View, Event> = Extract<
+  GameServerMessage<View, Event, string>,
+  { kind: "update" }
+>;
 type Names = Extract<HostNotice, { kind: "names" }>["names"];
 
-export type TablePlayer = {
+type PlayerOf<
+  View extends AnyView,
+  Event extends AnyEvent,
+  Reason extends string,
+  Seat extends number,
+  Action extends GameAction,
+> = {
   readonly socket: TestSocket;
   /** Everything the socket has received so far, as sent. */
   readonly received: ReadonlyArray<string>;
@@ -81,30 +107,67 @@ export type TablePlayer = {
   /** Reads on to the next list of who's seated. */
   readonly nextNames: () => Promise<Names>;
   /** The next message about the game. Wallets and names come whenever D1 has answered. */
-  readonly next: () => Promise<ServerMessage>;
+  readonly next: () => Promise<GameServerMessage<View, Event, Reason>>;
   /** Reads on to the update with this event. */
-  readonly until: (eventType: string) => Promise<Update>;
+  readonly until: (eventType: string) => Promise<Update<View, Event>>;
   /** The seq of the last view the test has read, which `sit` and `act` send unless they're given another. */
   readonly seq: () => number;
-  readonly sit: (seat: SeatNumber, seq?: number) => void;
-  readonly act: (seat: SeatNumber, action: PlayerAction, seq?: number) => void;
+  readonly sit: (seat: Seat, seq?: number) => void;
+  readonly act: (seat: Seat, action: Action, seq?: number) => void;
 };
 
-/** A signed-in player's socket at a table, its snapshot already read. */
-export async function joinTable(
+export type TablePlayer = PlayerOf<
+  TableView,
+  ClientEvent,
+  ServerRejectReason,
+  SeatNumber,
+  PlayerAction
+>;
+export type RoulettePlayer = PlayerOf<
+  RouletteView,
+  RouletteEvent,
+  RouletteReason,
+  RouletteSeat,
+  RouletteAction
+>;
+
+/** A signed-in player's socket at a blackjack table, its snapshot already read. */
+export function joinTable(
   cookie: string,
   table = "main",
 ): Promise<TablePlayer> {
+  return joinGame(cookie, table);
+}
+
+/** The same at a roulette table. */
+export function joinRoulette(
+  cookie: string,
+  table = "roulette",
+): Promise<RoulettePlayer> {
+  return joinGame(cookie, table);
+}
+
+async function joinGame<
+  View extends AnyView,
+  Event extends AnyEvent,
+  Reason extends string,
+  Seat extends number,
+  Action extends GameAction,
+>(
+  cookie: string,
+  table: string,
+): Promise<PlayerOf<View, Event, Reason, Seat, Action>> {
+  type Message = GameServerMessage<View, Event, Reason>;
   const socket = acceptSocket(await requestSocket({ cookie }, table));
   const received: Array<string> = [];
   const wallets: Array<PlayerWallet> = [];
   let latestSeq = 0;
 
-  async function read(): Promise<ServerMessage | HostNotice> {
+  async function read(): Promise<Message | HostNotice> {
     const text = await socket.next();
     received.push(text);
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the table's own message
-    const message = JSON.parse(text) as ServerMessage | HostNotice;
+    const message = JSON.parse(text) as Message | HostNotice;
     if (message.kind === "wallet") {
       wallets.push(message.wallet);
     }
@@ -114,7 +177,7 @@ export async function joinTable(
     return message;
   }
 
-  async function next(): Promise<ServerMessage> {
+  async function next(): Promise<Message> {
     const message = await read();
     if (message.kind === "tableFull") {
       throw new Error("The table is full");
@@ -134,7 +197,7 @@ export async function joinTable(
     return message.kind === "names" ? message.names : nextNames();
   }
 
-  async function until(eventType: string): Promise<Update> {
+  async function until(eventType: string): Promise<Update<View, Event>> {
     const message = await next();
     if (message.kind === "rejected") {
       throw new Error(`Refused before ${eventType}: ${message.reason}`);

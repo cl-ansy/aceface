@@ -12,12 +12,8 @@ import { fakeConnection } from "@/connection/testing/fakeConnection";
 import { requestMarker, RETRY_WAITS_MS } from "@/session/walletRequests";
 import { takeMarkerAtom } from "@/state/debt";
 import { ANSWER_TIMEOUT_MS } from "@/state/sending";
-import {
-  connectionAtom,
-  connectionStatusAtom,
-  displayedViewAtom,
-  tableViewAtom,
-} from "@/state/tableViews";
+import { connectionAtom, connectionStatusAtom } from "@/state/table";
+import { displayedViewAtom, tableViewAtom } from "@/state/tableViews";
 import { walletAtom } from "@/state/wallet";
 
 import { IDEMPOTENCY_KEY_HEADER } from "../apiContract.ts";

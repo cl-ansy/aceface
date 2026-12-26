@@ -1,7 +1,7 @@
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import type { ChipDenomination } from "@/lib/chips";
 
-/** Every chip's size, which Blackjack.glb's chip must match. A chip's origin is its base. */
+/** Every chip's size, which Chips.glb's chip must match. A chip's origin is its base. */
 export const CHIP_DIAMETER = 0.39;
 export const CHIP_THICKNESS = 0.035;
 /** Every value's body colour, one layer each in CHIP_DENOMINATIONS order. */

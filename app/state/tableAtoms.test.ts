@@ -16,6 +16,7 @@ import {
   lobbyAtom,
   makeTableAtom,
   newTableAtom,
+  newTableGameAtom,
   tableDialogAtom,
 } from "@/state/tableAtoms";
 import type { TableDialog } from "@/state/tableAtoms";
@@ -67,30 +68,30 @@ describe("making a table", () => {
   });
 
   it("gives the new table's code", async () => {
-    await store.set(makeTableAtom, NAME);
+    await store.set(makeTableAtom, NAME, "blackjack");
 
     expect(store.get(newTableAtom)).toEqual({ kind: "made", code: CODE });
   });
 
   it("makes one table for a double submit", async () => {
     await Promise.all([
-      store.set(makeTableAtom, NAME),
-      store.set(makeTableAtom, NAME),
+      store.set(makeTableAtom, NAME, "blackjack"),
+      store.set(makeTableAtom, NAME, "blackjack"),
     ]);
 
     expect(fetchStub).toHaveBeenCalledOnce();
   });
 
   it("makes no other once it has made one", async () => {
-    await store.set(makeTableAtom, NAME);
+    await store.set(makeTableAtom, NAME, "blackjack");
 
-    await store.set(makeTableAtom, NAME);
+    await store.set(makeTableAtom, NAME, "blackjack");
 
     expect(fetchStub).toHaveBeenCalledOnce();
   });
 
   it("keeps the table it made when it's opened again", async () => {
-    await store.set(makeTableAtom, NAME);
+    await store.set(makeTableAtom, NAME, "blackjack");
     store.set(tableDialogAtom, null);
 
     store.set(tableDialogAtom, "new");
@@ -103,7 +104,7 @@ describe("making a table", () => {
       Response.json({ error: "nameNotAllowed" }, { status: 400 }),
     );
 
-    await store.set(makeTableAtom, NAME);
+    await store.set(makeTableAtom, NAME, "blackjack");
 
     expect(store.get(newTableAtom)).toEqual({
       kind: "failed",
@@ -114,18 +115,18 @@ describe("making a table", () => {
 
   it("can be tried again after a failure", async () => {
     fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    await store.set(makeTableAtom, NAME);
+    await store.set(makeTableAtom, NAME, "blackjack");
 
-    await store.set(makeTableAtom, NAME);
+    await store.set(makeTableAtom, NAME, "blackjack");
 
     expect(store.get(newTableAtom)).toEqual({ kind: "made", code: CODE });
   });
 
   it("tries the same name again with the same key", async () => {
     fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    await store.set(makeTableAtom, NAME);
+    await store.set(makeTableAtom, NAME, "blackjack");
 
-    await store.set(makeTableAtom, NAME);
+    await store.set(makeTableAtom, NAME, "blackjack");
 
     const [first, second] = sentKeys();
     expect(first).toEqual(expect.any(String));
@@ -134,10 +135,10 @@ describe("making a table", () => {
 
   it("keeps the key when the dialog is opened again", async () => {
     fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    await store.set(makeTableAtom, NAME);
+    await store.set(makeTableAtom, NAME, "blackjack");
     store.set(tableDialogAtom, "new");
 
-    await store.set(makeTableAtom, NAME);
+    await store.set(makeTableAtom, NAME, "blackjack");
 
     const [first, second] = sentKeys();
     expect(first).toEqual(expect.any(String));
@@ -149,9 +150,9 @@ describe("making a table", () => {
     ["a curly apostrophe", "Dealer's Den", "Dealer’s Den"],
   ])("keeps the key for a name retyped with %s", async (_how, typed, again) => {
     fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    await store.set(makeTableAtom, typed);
+    await store.set(makeTableAtom, typed, "blackjack");
 
-    await store.set(makeTableAtom, again);
+    await store.set(makeTableAtom, again, "blackjack");
 
     const [first, second] = sentKeys();
     expect(first).toEqual(expect.any(String));
@@ -160,12 +161,36 @@ describe("making a table", () => {
 
   it("makes a new key for another name", async () => {
     fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    await store.set(makeTableAtom, NAME);
+    await store.set(makeTableAtom, NAME, "blackjack");
 
-    await store.set(makeTableAtom, "Early Birds");
+    await store.set(makeTableAtom, "Early Birds", "blackjack");
 
     const [first, second] = sentKeys();
     expect(second).not.toBe(first);
+  });
+
+  it("makes a new key for the same name at another game", async () => {
+    fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await store.set(makeTableAtom, NAME, "blackjack");
+
+    await store.set(makeTableAtom, NAME, "roulette");
+
+    const [first, second] = sentKeys();
+    expect(second).not.toBe(first);
+  });
+
+  it("starts on the game you're at", () => {
+    store.set(currentTableAtom, "RABC234");
+
+    expect(store.get(newTableGameAtom)).toBe("roulette");
+  });
+
+  it("stays on the game that's being made", () => {
+    fetchStub.mockReturnValue(new Promise(() => {}));
+
+    void store.set(makeTableAtom, NAME, "roulette");
+
+    expect(store.get(newTableGameAtom)).toBe("roulette");
   });
 });
 
@@ -178,7 +203,7 @@ describe("opening a dialog about tables", () => {
 
   it("takes down an old failure to make a table", async () => {
     fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    await store.set(makeTableAtom, NAME);
+    await store.set(makeTableAtom, NAME, "blackjack");
 
     store.set(tableDialogAtom, "new");
 
@@ -281,6 +306,14 @@ describe("joining with a code", () => {
     await store.set(joinTableAtom, "abc234");
 
     expect(assign).toHaveBeenCalledWith("/t/ABC234");
+  });
+
+  it("goes to a roulette table by its longer code", async () => {
+    fetchStub.mockResolvedValue(Response.json({ code: "RABC234" }));
+
+    await store.set(joinTableAtom, "rabc234");
+
+    expect(assign).toHaveBeenCalledWith("/t/RABC234");
   });
 
   it.each([null, "join"] as const)(

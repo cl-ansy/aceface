@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { SeatNumber, Hand } from "@aceface/engine/blackjack";
 import { DEFAULT_TABLE_RULES, MARKER_CENTS } from "@aceface/engine/blackjack";
 
-import type { TableMessage } from "@/connection/TableConnection";
+import type { TableMessage } from "@/connection/blackjack";
 import { formatCredits } from "@/lib/currency";
 import { announce, announcement, spokenCard } from "@/scene/blackjack/announce";
 import { messageTable } from "@/scene/blackjack/timeline/testing";

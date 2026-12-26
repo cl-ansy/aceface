@@ -4,15 +4,16 @@ import { AccountDialog } from "@/account/AccountDialog";
 import { SavePrompt } from "@/account/SavePrompt";
 import Canvas from "@/scene/Canvas";
 import CanvasErrorBoundary from "@/scene/CanvasErrorBoundary";
+import TableControls from "@/scene/common/controls/TableControls";
+import Wordmark from "@/scene/common/hud/Wordmark";
 import TableScene from "@/scene/common/scenes/TableScene";
 import { seatHomeAzimuth } from "@/scene/blackjack/badges/anchors";
 import BlackjackScene from "@/scene/blackjack/BlackjackScene";
 import CheatSheet from "@/scene/blackjack/panels/CheatSheet";
-import { ConnectingNotice } from "@/scene/blackjack/ConnectingNotice";
+import { ConnectingNotice } from "@/scene/common/hud/ConnectingNotice";
 import RulesDialog from "@/scene/blackjack/panels/RulesDialog";
 import TableCorner from "@/scene/blackjack/panels/TableCorner";
-import { TableDialog } from "@/scene/blackjack/panels/TableDialog";
-import Wordmark from "@/scene/blackjack/Wordmark";
+import { TableDialog } from "@/scene/common/panels/TableDialog";
 import { ui } from "@/scene/ui";
 import { yourSeatAtom } from "@/state/blackjackAtoms";
 
@@ -46,8 +47,12 @@ function Game() {
       <CanvasErrorBoundary>
         <Canvas>
           <TableScene
-            homeAzimuth={
-              yourSeat === undefined ? undefined : seatHomeAzimuth(yourSeat)
+            controls={
+              <TableControls
+                homeAzimuth={
+                  yourSeat === undefined ? undefined : seatHomeAzimuth(yourSeat)
+                }
+              />
             }
           >
             <BlackjackScene />

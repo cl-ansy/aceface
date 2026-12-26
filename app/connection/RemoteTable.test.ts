@@ -26,10 +26,11 @@ import {
   MAX_RETRY_MS,
   MAX_SIGN_IN_REFUSALS,
 } from "@/connection/RemoteTable";
+import { onOwnClock } from "@/connection/blackjack";
+import type { BlackjackTypes, TableConnection } from "@/connection/blackjack";
 import type {
   ConnectionStatus,
   SeatNames,
-  TableConnection,
   Wallet,
 } from "@/connection/TableConnection";
 import { FakeDocument } from "@/connection/testing/fakeDocument";
@@ -91,11 +92,12 @@ async function connect(
   random = () => LONGEST_WAIT,
   lookUp: (() => Promise<TableLookup>) | null = null,
 ) {
-  const connection = createRemoteTable({
+  const connection = createRemoteTable<BlackjackTypes>({
     socketUrl: SOCKET_URL,
     lookUp,
     session: { signIn },
     win,
+    onOwnClock,
     random,
   });
   connections.push(connection);

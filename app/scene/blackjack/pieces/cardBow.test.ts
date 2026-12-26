@@ -9,7 +9,7 @@ import {
   FACE_DOWN_ROLL,
   FACE_UP_ROLL,
   isFaceDown,
-} from "@/scene/blackjack/pieces/pose";
+} from "@/scene/common/meshes/pose";
 import { DRAWN_POSE } from "@/scene/blackjack/timeline/paths";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 

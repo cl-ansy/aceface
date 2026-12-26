@@ -45,6 +45,10 @@ export const CONTRAST_PAIRS: ReadonlyArray<ContrastPair> = [
   pair("error", "surface-raised", BODY_TEXT_RATIO),
   pair("loss-text", "loss", BODY_TEXT_RATIO),
   pair("chip-ink", "chip-badge", BODY_TEXT_RATIO),
+  // Roulette's recent numbers, on red, black and green.
+  pair("text", "chip-5", BODY_TEXT_RATIO),
+  pair("text", "chip-100", BODY_TEXT_RATIO),
+  pair("text", "chip-25", BODY_TEXT_RATIO),
   ...KEY_VARIANTS.map((key) =>
     pair(`key-${key}-text`, `key-${key}`, BODY_TEXT_RATIO),
   ),

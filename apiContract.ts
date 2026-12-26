@@ -26,7 +26,33 @@ export const AUTH_PATHS = {
   updateUser: "/update-user",
 } as const;
 
+export const GAME_NAMES = ["blackjack", "roulette"] as const;
+export type GameName = (typeof GAME_NAMES)[number];
+
 export const MAIN_TABLE = "main";
+export const ROULETTE_TABLE = "roulette";
+/** The tables nobody made, which are always there, in the lobby's order. */
+export const PERMANENT_TABLES: ReadonlyArray<string> = [
+  MAIN_TABLE,
+  ROULETTE_TABLE,
+];
+
+/** How many characters a code has after its game's prefix. */
+export const CODE_LENGTH = 6;
+/** What a code starts with, which with its length says its game. Codes are links players keep, so these never change. */
+export const CODE_PREFIXES: Readonly<Record<GameName, string>> = {
+  blackjack: "",
+  roulette: "R",
+};
+
+/** The game a table plays, by its name with a code in upper case. A name no table can have gives blackjack. */
+export function gameAt(table: string): GameName {
+  const { roulette } = CODE_PREFIXES;
+  const isRouletteCode =
+    table.startsWith(roulette) &&
+    table.length === roulette.length + CODE_LENGTH;
+  return table === ROULETTE_TABLE || isRouletteCode ? "roulette" : "blackjack";
+}
 
 export function tableSocketPath(name: string): string {
   return `/table/${name}/socket`;
@@ -134,7 +160,11 @@ export type AccountErrorCode =
 
 export type RepaymentRequest = { readonly amountCents: number };
 
-export type NewTableRequest = { readonly name: string | null };
+export type NewTableRequest = {
+  readonly name: string | null;
+  /** Blackjack when it's left out, as by a page from before there was a choice. */
+  readonly game?: GameName;
+};
 
 /** What each account route takes, by its key in `AUTH_PATHS`. */
 export type AccountBodies = {

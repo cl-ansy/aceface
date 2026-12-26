@@ -1,11 +1,12 @@
 import { vi } from "vitest";
 
-import type { ServerMessage } from "@aceface/engine/blackjack";
-
+import type { BlackjackTypes } from "@/connection/blackjack";
 import type {
   ConnectionStatus,
+  GameTypes,
   NamesListener,
   SeatNames,
+  ServerMessage,
   StatusListener,
   TableConnection,
   TableListener,
@@ -14,12 +15,14 @@ import type {
 } from "@/connection/TableConnection";
 
 /** A connection that sends nothing anywhere: the test says what the table answers. */
-export function fakeConnection({ hasTimeLimits = true } = {}) {
-  const listeners = new Set<TableListener>();
+export function fakeConnection<Game extends GameTypes = BlackjackTypes>({
+  hasTimeLimits = true,
+} = {}) {
+  const listeners = new Set<TableListener<Game>>();
   const walletListeners = new Set<WalletListener>();
   const namesListeners = new Set<NamesListener>();
   const statusListeners = new Set<StatusListener>();
-  const connection: TableConnection = {
+  const connection: TableConnection<Game> = {
     hasTimeLimits,
     sit: vi.fn(),
     send: vi.fn(),
@@ -48,7 +51,7 @@ export function fakeConnection({ hasTimeLimits = true } = {}) {
   };
   return {
     connection,
-    broadcast: (message: ServerMessage) => {
+    broadcast: (message: ServerMessage<Game>) => {
       for (const listener of listeners) {
         listener(message);
       }

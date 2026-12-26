@@ -18,7 +18,7 @@ import {
 } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
-import type { TableMessage } from "@/connection/TableConnection";
+import type { TableMessage } from "@/connection/blackjack";
 import { TABLE } from "@/lib/table";
 import { cardBow } from "@/scene/blackjack/pieces/cardBow";
 import { bowOffset } from "@/scene/blackjack/pieces/cardRests";
@@ -30,20 +30,17 @@ import {
   pursePose,
   tableLayout,
 } from "@/scene/blackjack/pieces/layout";
-import type {
-  ChipKey,
-  PieceKey,
-  PieceTarget,
-} from "@/scene/blackjack/pieces/layout";
+import type { ChipKey, PieceKey } from "@/scene/blackjack/pieces/layout";
+import type { PieceTarget } from "@/scene/common/timeline/moves";
 import {
   FACE_UP_ROLL,
   JITTER_OFFSET,
   JITTER_YAW,
   LEVEL_PITCH,
   NO_JITTER,
-} from "@/scene/blackjack/pieces/pose";
-import type { Jitter, Pose } from "@/scene/blackjack/pieces/pose";
-import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
+} from "@/scene/common/meshes/pose";
+import type { Jitter, Pose } from "@/scene/common/meshes/pose";
+import { poseMatrix } from "@/scene/common/meshes/poseMatrix";
 import {
   MAX_PURSE_COLUMN,
   startingPurses,
@@ -56,8 +53,8 @@ import {
   purseFlows as flowsOf,
 } from "@/scene/blackjack/timeline/purseSteps";
 import { CHIP_MS } from "@/scene/blackjack/timeline/timing";
-import { samplePose, trackEnd } from "@/scene/blackjack/timeline/tracks";
-import type { Track } from "@/scene/blackjack/timeline/tracks";
+import { samplePose, trackEnd } from "@/scene/common/timeline/tracks";
+import type { Track } from "@/scene/common/timeline/tracks";
 import {
   CARD_LENGTH,
   CARD_THICKNESS,

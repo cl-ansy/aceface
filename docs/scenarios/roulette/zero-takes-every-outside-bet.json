@@ -1,0 +1,45 @@
+{
+  "id": "zero-takes-every-outside-bet",
+  "title": "A 0 loses every outside bet in full",
+  "seats": {
+    "1": 100000
+  },
+  "draws": ["0"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "dozen1": 1000,
+        "dozen2": 1000,
+        "dozen3": 1000,
+        "column1": 1000,
+        "column2": 1000,
+        "column3": 1000,
+        "red": 1000,
+        "black": 1000,
+        "odd": 1000,
+        "even": 1000,
+        "low": 1000,
+        "high": 1000
+      }
+    },
+    {
+      "seat": 1,
+      "type": "ready"
+    }
+  ],
+  "expect": {
+    "rounds": [
+      {
+        "pocket": "0",
+        "netCents": {
+          "1": -12000
+        }
+      }
+    ],
+    "balances": {
+      "1": 88000
+    }
+  }
+}

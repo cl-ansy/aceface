@@ -23,9 +23,11 @@ import type {
   TableView,
 } from "@aceface/engine/blackjack";
 
-import { createLocalTable, LOCAL_SEAT } from "@/connection/LocalTable";
+import { LOCAL_SEAT, localBlackjack } from "@/connection/blackjack";
+import { createLocalTable } from "@/connection/LocalTable";
 import type { SeatNames } from "@/connection/TableConnection";
 import { fakeConnection } from "@/connection/testing/fakeConnection";
+import { stackedBlackjack } from "@/connection/testing/stackedBlackjack";
 import { keptChips } from "@/scene/blackjack/bar/betChips";
 import { heldChipWindow } from "@/scene/blackjack/bar/chipWindow";
 import type { BetChips } from "@/scene/blackjack/bar/betChips";
@@ -110,7 +112,7 @@ const LAST_ROUND: RoundSummary = {
 
 async function firstSnapshot(): Promise<TableView | null> {
   let view: TableView | null = null;
-  createLocalTable().subscribe((message) => {
+  createLocalTable(localBlackjack()).subscribe((message) => {
     if (message.kind === "snapshot") {
       view = message.view;
     }
@@ -135,7 +137,7 @@ async function boundTable({
   shoeTop?: Hand;
   betCents?: number;
 } = {}) {
-  const table = createLocalTable({ shuffle: stackedShuffle(shoeTop) });
+  const table = createLocalTable(stackedBlackjack(stackedShuffle(shoeTop)));
   const unbind = bindTableConnection(store, table, timeline);
   await flushMicrotasks();
   if (betCents !== undefined) {
@@ -183,7 +185,11 @@ describe("bindTableConnection", () => {
 
   it("hands the snapshot to the timeline", async () => {
     const timeline = quietTimeline();
-    bindTableConnection(createStore(), createLocalTable(), timeline);
+    bindTableConnection(
+      createStore(),
+      createLocalTable(localBlackjack()),
+      timeline,
+    );
     await flushMicrotasks();
 
     const view = await firstSnapshot();
@@ -194,7 +200,7 @@ describe("bindTableConnection", () => {
     const store = createStore();
     const timeline = quietTimeline();
 
-    bindTableConnection(store, createLocalTable(), timeline);
+    bindTableConnection(store, createLocalTable(localBlackjack()), timeline);
 
     expect(store.get(timelineAtom)).toBe(timeline);
   });
@@ -606,7 +612,7 @@ describe("while the scene is behind the table", () => {
   it("reads out a line again when the next one says the same", async () => {
     const store = createStore();
     const display: { listener?: DisplayedListener } = {};
-    bindTableConnection(store, createLocalTable(), {
+    bindTableConnection(store, createLocalTable(localBlackjack()), {
       ...quietTimeline(),
       subscribe(listener) {
         display.listener = listener;
@@ -1161,7 +1167,11 @@ describe("the stats atoms", () => {
   it("start again with a new connection", async () => {
     const { store } = await broke({ landed: true });
 
-    bindTableConnection(store, createLocalTable(), quietTimeline());
+    bindTableConnection(
+      store,
+      createLocalTable(localBlackjack()),
+      quietTimeline(),
+    );
 
     expect([store.get(seatStatsAtom), store.get(tableStatsAtom)]).toEqual([
       NO_SEAT_STATS,

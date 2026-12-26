@@ -9,7 +9,8 @@ import { Vector3 } from "three";
 import { TABLE } from "@/lib/table";
 import { FACE_DOWN_BOW } from "@/scene/blackjack/pieces/cardRests";
 import { MAX_PURSE_COLUMN } from "@/scene/blackjack/pieces/purse";
-import type { ChipKey, PieceTarget } from "@/scene/blackjack/pieces/layout";
+import type { ChipKey } from "@/scene/blackjack/pieces/layout";
+import type { PieceTarget } from "@/scene/common/timeline/moves";
 import {
   cardLayout,
   chipIndex,
@@ -24,8 +25,8 @@ import {
   FACE_UP_ROLL,
   isFaceDown,
   NO_JITTER,
-} from "@/scene/blackjack/pieces/pose";
-import type { Pose } from "@/scene/blackjack/pieces/pose";
+} from "@/scene/common/meshes/pose";
+import type { Pose } from "@/scene/common/meshes/pose";
 import {
   BACK_LAYER,
   CARD_BOW,
@@ -33,7 +34,7 @@ import {
   CARD_THICKNESS,
   CARD_WIDTH,
 } from "@/scene/common/meshes/cards";
-import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
+import { poseMatrix } from "@/scene/common/meshes/poseMatrix";
 import { CHIP_DIAMETER } from "@/scene/common/meshes/chipModel";
 import {
   axes,

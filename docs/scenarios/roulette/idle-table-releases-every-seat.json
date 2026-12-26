@@ -1,0 +1,24 @@
+{
+  "id": "idle-table-releases-every-seat",
+  "title": "A table nobody bets at lets every player go",
+  "seats": {
+    "1": 100000,
+    "2": 5000
+  },
+  "draws": [],
+  "intents": [
+    {
+      "type": "timerExpired",
+      "timer": "idle"
+    }
+  ],
+  "expect": {
+    "rounds": [],
+    "balances": {
+      "1": 100000,
+      "2": 5000
+    },
+    "seated": [],
+    "events": ["seatReleased", "seatReleased"]
+  }
+}

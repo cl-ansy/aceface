@@ -17,11 +17,7 @@ import {
   stepChips,
 } from "@/scene/blackjack/bar/betChips";
 import type { BetChips } from "@/scene/blackjack/bar/betChips";
-import {
-  CHIP_COLORS,
-  chipButtonName,
-  chipLabel,
-} from "@/scene/blackjack/bar/chipFace";
+import { CHIP_COLORS, chipButtonName } from "@/scene/blackjack/bar/chipFace";
 import {
   allowedValues,
   CHIP_WINDOW_SIZE,
@@ -30,6 +26,7 @@ import {
 import type { ChipWindow } from "@/scene/blackjack/bar/chipWindow";
 import { TABLE_KEYS } from "@/scene/blackjack/bar/shortcuts";
 import { wheelSteps } from "@/scene/blackjack/bar/wheelSteps";
+import { ChipFace } from "@/scene/common/hud/ChipFace";
 import { sendIntentAtom } from "@/state/blackjackAtoms";
 import { phoneViewportAtom } from "@/state/phoneViewport";
 
@@ -48,45 +45,6 @@ function CountBadge({ count }: { count: number }) {
         {count}
       </span>
     )
-  );
-}
-
-/** A chip from above: its body color round a badge with its value. */
-function ChipFace({ credits }: { credits: ChipDenomination }) {
-  const label = chipLabel(credits);
-  return (
-    <svg aria-hidden viewBox="-28 -28 56 56" className="size-full">
-      <circle r="28" fill={CHIP_COLORS[credits]} />
-      <circle
-        r="24"
-        fill="none"
-        stroke="var(--color-chip-badge)"
-        strokeWidth="8"
-        strokeDasharray="9.55 15.58"
-        transform="rotate(-11)"
-      />
-      <circle
-        r="17.6"
-        fill="none"
-        stroke="var(--color-chip-badge)"
-        strokeWidth="1.6"
-        strokeDasharray="3.69 2.46"
-      />
-      <circle r="15.4" fill="var(--color-chip-badge)" />
-      {/* The 100 is as dark as the bar. */}
-      {credits === 100 && (
-        <circle r="27.4" fill="none" stroke="var(--color-edge)" />
-      )}
-      <text
-        className="caps"
-        textAnchor="middle"
-        dominantBaseline="central"
-        fontSize={label.length > 2 ? 17 : 20}
-        fill="var(--color-chip-ink)"
-      >
-        {label}
-      </text>
-    </svg>
   );
 }
 
@@ -274,7 +232,13 @@ export function BetControls({
           stepChip(credits, -1);
         }}
       >
-        <ChipFace credits={credits} />
+        <ChipFace
+          credits={credits}
+          bodyColor={CHIP_COLORS[credits]}
+          spotColor="var(--color-chip-badge)"
+          // The 100 is as dark as the bar.
+          outlineColor={credits === 100 ? "var(--color-edge)" : undefined}
+        />
         <CountBadge count={count} />
       </Button>
     );

@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 import type { Camera } from "three";
 import { invalidate, useThree } from "@react-three/fiber";
 import { CameraControls } from "@react-three/drei";
-import CameraControlsPrimitive from "camera-controls";
+import type CameraControlsPrimitive from "camera-controls";
 
 import { REDUCED_MOTION_QUERY } from "@/lib/motion";
 import { LARGE_VIEWPORT_QUERY } from "@/lib/viewport";
@@ -19,22 +19,11 @@ import {
   orbitPose,
   START_DISTANCE,
 } from "@/scene/common/cameras/orbit";
+import {
+  ORBIT_MOUSE_BUTTONS,
+  ORBIT_TOUCHES,
+} from "@/scene/common/controls/orbitInputs";
 import { sendHome } from "@/scene/common/controls/sendHome";
-
-const { ACTION } = CameraControlsPrimitive;
-// No truck: it would slide the target off the rail centre, and every later
-// drag would orbit somewhere off the rail's curve.
-const MOUSE_BUTTONS = {
-  left: ACTION.ROTATE,
-  right: ACTION.ROTATE,
-  wheel: ACTION.DOLLY,
-  middle: ACTION.DOLLY,
-};
-const TOUCHES = {
-  one: ACTION.TOUCH_ROTATE,
-  two: ACTION.TOUCH_DOLLY,
-  three: ACTION.NONE,
-};
 
 type Placed = {
   readonly camera: Camera;
@@ -100,8 +89,8 @@ export default function TableControls({
       maxPolarAngle={MAX_POLAR}
       minAzimuthAngle={-AZIMUTH_LIMIT}
       maxAzimuthAngle={AZIMUTH_LIMIT}
-      mouseButtons={MOUSE_BUTTONS}
-      touches={TOUCHES}
+      mouseButtons={ORBIT_MOUSE_BUTTONS}
+      touches={ORBIT_TOUCHES}
       {...props}
     />
   );

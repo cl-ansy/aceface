@@ -35,8 +35,9 @@ import {
   FACE_DOWN_ROLL,
   FACE_UP_ROLL,
   LEVEL_PITCH,
-} from "@/scene/blackjack/pieces/pose";
-import type { Pose } from "@/scene/blackjack/pieces/pose";
+} from "@/scene/common/meshes/pose";
+import type { Pose } from "@/scene/common/meshes/pose";
+import type { PieceTarget } from "@/scene/common/timeline/moves";
 import {
   BACK_LAYER,
   CARD_LENGTH,
@@ -62,11 +63,6 @@ export type ChipKey =
 type PurseKey = Extract<ChipKey, `purse:${string}`>;
 export type PieceKey = CardKey | ChipKey;
 export type Piece = "card" | "chip";
-
-export type PieceTarget = {
-  readonly pose: Pose;
-  readonly layer: number;
-};
 
 /** The share of a card's width each card in a hand shows of the one under it, its corner index. */
 const CARD_FAN_SHARE = 0.2;

@@ -1,0 +1,111 @@
+import { atom } from "jotai";
+
+import { roulette } from "@aceface/engine/roulette";
+import type {
+  Bets,
+  Pocket,
+  PublicView,
+  SeatNumber,
+  TableView,
+} from "@aceface/engine/roulette";
+
+import type { Timeline } from "@/scene/roulette/timeline/timeline";
+import type { GameAtoms } from "@/state/games";
+
+/** The latest view the table sent. It has the number while the ball still rolls. */
+export const latestRouletteViewAtom = atom<TableView | null>(null);
+
+/** The view as of the last event the scene has finished showing. */
+export const displayedRouletteViewAtom = atom<PublicView | null>(null);
+
+/** What plays the table's events in the scene, or null while no connection is bound. */
+export const rouletteTimelineAtom = atom<Timeline | null>(null);
+
+/** The numbers the scene has shown, newest first. */
+export const recentPocketsAtom = atom<ReadonlyArray<Pocket>>([]);
+
+/** Your seat in the last round the scene has shown, or null if you had none. Whoever has that seat now can be someone else. */
+export const lastRoundSeatAtom = atom<SeatNumber | null>(null);
+
+/** Whether the camera looks at the wheel, and not at the layout. */
+export const isWatchingWheelAtom = atom(false);
+
+/** The seq the last update that locked bets ended at. Betting opens again once the scene has shown it. */
+export const spinSeqAtom = atom(0);
+
+/** Whether bets are locked, from the moment the table says so until the ball lands. The scene can still be showing the wheel's last spin as they lock. */
+export const areBetsLockedAtom = atom((get) => {
+  const view = get(displayedRouletteViewAtom);
+  return view !== null && (view.round !== null || view.seq < get(spinSeqAtom));
+});
+
+/** What these bets come to. */
+export function stakeCents(bets: Bets): number {
+  return Object.values(bets).reduce((sum, cents) => sum + cents, 0);
+}
+
+/** What's down at a seat, or nothing when it's empty. */
+export function seatStakeCents(
+  view: PublicView | null,
+  seat: SeatNumber,
+): number {
+  return stakeCents(view?.seats[seat]?.bets ?? {});
+}
+
+/** The seat you hold, or null. */
+export const yourSeatAtom = atom(
+  (get) => get(latestRouletteViewAtom)?.you?.seats[0]?.seat ?? null,
+);
+
+/** Where the ball last landed, and what it came to for you, or null if you had nothing down. */
+export type LastSpin = {
+  readonly pocket: Pocket;
+  readonly netCents: number | null;
+};
+
+/** The last spin the scene has shown, until bets lock again. */
+export const lastSpinAtom = atom((get): LastSpin | null => {
+  const lastRound = get(displayedRouletteViewAtom)?.lastRound ?? null;
+  if (lastRound === null) {
+    return null;
+  }
+  const seat = get(lastRoundSeatAtom);
+  const yours = lastRound.seats.find((each) => each.seat === seat);
+  return { pocket: lastRound.pocket, netCents: yours?.netCents ?? null };
+});
+
+/**
+ * Whether you have a bet down, or still have one on screen. The table pays a
+ * spin as the ball starts, so the latest view alone would give it away.
+ */
+const hasBetOutAtom = atom((get) => {
+  const seat = get(yourSeatAtom);
+  return (
+    seat !== null &&
+    (seatStakeCents(get(latestRouletteViewAtom), seat) > 0 ||
+      seatStakeCents(get(displayedRouletteViewAtom), seat) > 0)
+  );
+});
+
+/** Whether the table would lend you a marker at your seat: nothing down, and too little to sit with. */
+const isSeatBrokeAtom = atom((get) => {
+  const view = get(latestRouletteViewAtom);
+  const seat = get(yourSeatAtom);
+  const balanceCents =
+    seat === null ? undefined : view?.seats[seat]?.balanceCents;
+  return (
+    view !== null &&
+    seat !== null &&
+    balanceCents !== undefined &&
+    seatStakeCents(view, seat) === 0 &&
+    roulette.sitRejection(view.rules, [], balanceCents) !== null
+  );
+});
+
+export const ROULETTE_GAME_ATOMS: GameAtoms<TableView> = {
+  latestView: latestRouletteViewAtom,
+  displayedView: displayedRouletteViewAtom,
+  hasBetOut: hasBetOutAtom,
+  isSeatBroke: isSeatBrokeAtom,
+  isBallRolling: areBetsLockedAtom,
+};

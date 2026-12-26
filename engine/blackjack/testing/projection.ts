@@ -38,37 +38,3 @@ export function comparableView(view: PublicView): PublicView {
     },
   };
 }
-
-/** The path of the first place two plain values differ, or null when they're equal. */
-export function firstDifference(
-  actual: unknown,
-  expected: unknown,
-  path = "view",
-): string | null {
-  if (Object.is(actual, expected)) {
-    return null;
-  }
-  if (
-    typeof actual !== "object" ||
-    typeof expected !== "object" ||
-    actual === null ||
-    expected === null ||
-    Array.isArray(actual) !== Array.isArray(expected)
-  ) {
-    return `${path}: ${JSON.stringify(actual)} is not ${JSON.stringify(expected)}`;
-  }
-  const actualEntries = new Map<string, unknown>(Object.entries(actual));
-  const expectedEntries = new Map<string, unknown>(Object.entries(expected));
-  const keys = new Set([...actualEntries.keys(), ...expectedEntries.keys()]);
-  for (const key of keys) {
-    const difference = firstDifference(
-      actualEntries.get(key),
-      expectedEntries.get(key),
-      `${path}.${key}`,
-    );
-    if (difference !== null) {
-      return difference;
-    }
-  }
-  return null;
-}

@@ -1,6 +1,5 @@
-import { createRandomInt, shuffleCards } from "@aceface/engine";
+import { createRandomInt } from "@aceface/engine";
 import type {
-  CardName,
   GameAction,
   GameClientMessage,
   GameEvent,
@@ -12,6 +11,7 @@ import type {
   TableGame,
 } from "@aceface/engine";
 
+import type { GameName } from "../../apiContract.ts";
 import {
   buyIn,
   openWallet,
@@ -128,6 +128,8 @@ type TableConfig<
     Reason,
     Stored
   >;
+  /** As its rounds are recorded. */
+  readonly gameName: GameName;
   readonly rules: State["rules"];
   /** Whether it's kept however long nobody comes. */
   readonly isPermanent: boolean;
@@ -138,10 +140,6 @@ type LogDetails = Readonly<
 >;
 
 const randomInt = createRandomInt((array) => crypto.getRandomValues(array));
-
-function shuffle(cards: ReadonlyArray<CardName>): ReadonlyArray<CardName> {
-  return shuffleCards(cards, randomInt);
-}
 
 /** Opens the table in storage, or starts it from its config the first time. After that only the time limits and any rule the table was stored without come from the config, and the other rules are the stored ones. */
 export function openHostedTable<
@@ -157,6 +155,7 @@ export function openHostedTable<
   host: TableHost,
   {
     game,
+    gameName,
     rules,
     isPermanent,
   }: TableConfig<State, Seat, Action, Event, View, ClientEvent, Reason, Stored>,
@@ -206,7 +205,7 @@ export function openHostedTable<
   function startRecord(): TableRecord<State, Seat> {
     const started: TableRecord<State, Seat> = {
       instanceId: crypto.randomUUID(),
-      state: game.openTable(rules, Date.now(), shuffle),
+      state: game.openTable(rules, Date.now(), randomInt),
       sittings: [],
       pendingSit: null,
       outbox: [],
@@ -328,7 +327,12 @@ export function openHostedTable<
     userId: string | null,
     changes: Partial<TableRecord<State, Seat>> = {},
   ): Reason | null {
-    const result = game.applyIntent(record.state, intent, Date.now(), shuffle);
+    const result = game.applyIntent(
+      record.state,
+      intent,
+      Date.now(),
+      randomInt,
+    );
     if (result.kind === "rejected") {
       return result.reason;
     }
@@ -597,6 +601,7 @@ export function openHostedTable<
     });
     const { recorded, failures, batchError } = await sendEntries(
       db,
+      gameName,
       sent.map(({ entry }) => entry),
     );
     if (batchError !== null) {

@@ -1,0 +1,74 @@
+{
+  "id": "bets-outside-the-limits",
+  "title": "Each spot's amount is held to the limits, and nothing down is nothing to clear or spin",
+  "rules": {
+    "minBetCents": 500,
+    "maxBetCents": 2000
+  },
+  "seats": {
+    "1": 100000
+  },
+  "draws": [],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "red": 400
+      }
+    },
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "red": 2100
+      }
+    },
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "black": 1000,
+        "red": 550
+      }
+    },
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {}
+    },
+    {
+      "seat": 1,
+      "type": "ready"
+    }
+  ],
+  "expect": {
+    "rounds": [],
+    "balances": {
+      "1": 100000
+    },
+    "rejects": [
+      {
+        "intent": 0,
+        "reason": "betOutOfRange"
+      },
+      {
+        "intent": 1,
+        "reason": "betOutOfRange"
+      },
+      {
+        "intent": 2,
+        "reason": "betOutOfRange"
+      },
+      {
+        "intent": 3,
+        "reason": "notAllowed"
+      },
+      {
+        "intent": 4,
+        "reason": "notAllowed"
+      }
+    ],
+    "events": []
+  }
+}

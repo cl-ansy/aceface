@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { isCardName } from "../../cards.ts";
 import type { CardName } from "../../cards.ts";
+import { deepFreeze } from "../../testing/values.ts";
 import { EVENT_TYPES } from "../events.ts";
 import type { TableEvent } from "../events.ts";
 import { REJECT_REASONS } from "../intents.ts";
@@ -287,17 +288,6 @@ type ScenarioStep = {
   readonly state: TableState;
   readonly events: ReadonlyArray<TableEvent>;
 };
-
-/** Freezes the state all the way down, so a reducer that writes to its input throws. */
-export function deepFreeze<T>(value: T): T {
-  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const child of Object.values(value)) {
-      deepFreeze(child);
-    }
-  }
-  return value;
-}
 
 function applyOrThrow(state: TableState, intent: TableIntent): TableState {
   const result = reduce(state, intent, openTime(state));

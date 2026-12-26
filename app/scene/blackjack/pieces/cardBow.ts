@@ -3,8 +3,8 @@ import {
   MAX_CARD_TILT,
 } from "@/scene/blackjack/pieces/cardRests";
 import { SHOE_LEAN } from "@/scene/blackjack/pieces/layout";
-import { isFaceDown } from "@/scene/blackjack/pieces/pose";
-import type { Pose } from "@/scene/blackjack/pieces/pose";
+import { isFaceDown } from "@/scene/common/meshes/pose";
+import type { Pose } from "@/scene/common/meshes/pose";
 
 /** How level a card standing in the shoe lies: it leans SHOE_LEAN back from upright. */
 const SHOE_LEVEL = Math.sin(SHOE_LEAN);

@@ -12,7 +12,9 @@ const JSON_CHUNK_TYPE_OFFSET = 16;
 const JSON_CHUNK_DATA_OFFSET = 20;
 const CHUNK_HEADER_BYTES = 8;
 
-const INT16_MAX = 32_767;
+// meshopt stores positions as normalized int16, dequantized by the node's
+// scale and translation (glTF 2.0 spec, section 3.11).
+export const INT16_MAX = 32_767;
 const INT16_BYTES = 2;
 const INT16 = 5122;
 const INDEX_BYTES: Readonly<Record<number, 2 | 4>> = { 5123: 2, 5125: 4 };
@@ -99,6 +101,94 @@ export function readGlbJson<Schema extends z.ZodType>(
   schema: Schema,
 ): z.infer<Schema> {
   return schema.parse(splitGlb(dataUrl).json);
+}
+
+// Scene units are about a decimetre, so thousandths are tenths of a
+// millimetre, fine enough for the chip's 3.5 mm.
+const THOUSANDTHS = 1000;
+
+export function toTenthMillimetre(size: number): number {
+  return Math.round(size * THOUSANDTHS) / THOUSANDTHS;
+}
+
+const gltfJsonSchema = z.object({
+  nodes: z.array(
+    z.object({
+      name: z.string(),
+      mesh: z.number().optional(),
+      scale: vector.optional(),
+      translation: vector.optional(),
+    }),
+  ),
+  meshes: z.array(
+    z.object({
+      primitives: z.array(
+        z.object({
+          attributes: z.object({ POSITION: z.number() }),
+          targets: z.array(z.object({ POSITION: z.number() })).optional(),
+          indices: z.number().optional(),
+          material: z.number().optional(),
+        }),
+      ),
+    }),
+  ),
+  materials: z.array(
+    z.object({
+      name: z.string(),
+      alphaMode: z.string().default("OPAQUE"),
+      extensions: z.record(z.string(), z.unknown()).default({}),
+    }),
+  ),
+  accessors: z.array(
+    z.object({
+      componentType: z.number(),
+      normalized: z.boolean().optional(),
+      count: z.number(),
+      min: vector.optional(),
+      max: vector.optional(),
+    }),
+  ),
+});
+export type GltfJson = z.infer<typeof gltfJsonSchema>;
+
+/** The parts of a GLB's JSON chunk its nodes, sizes and materials are read from. For tests. */
+export function readGltfJson(dataUrl: string): GltfJson {
+  return readGlbJson(dataUrl, gltfJsonSchema);
+}
+
+type GltfPrimitive = GltfJson["meshes"][number]["primitives"][number];
+
+/** A mesh's size across all its primitives, with its node's scale: of its positions, or of what another accessor of theirs holds. */
+export function meshSize(
+  gltf: GltfJson,
+  name: string,
+  accessorOf: (primitive: GltfPrimitive) => number | undefined = (primitive) =>
+    primitive.attributes.POSITION,
+): ReadonlyArray<number> {
+  const node = gltf.nodes.find((each) => each.name === name);
+  const positions = (gltf.meshes[node?.mesh ?? -1]?.primitives ?? []).map(
+    (primitive) => gltf.accessors[accessorOf(primitive) ?? -1],
+  );
+  if (!node || positions.length === 0) {
+    throw new Error(`The model has no bounded mesh named ${name}`);
+  }
+  const scale = node.scale ?? [1, 1, 1];
+  return [0, 1, 2].map((axis) => {
+    const ends = positions.map((position) => {
+      if (!position?.min || !position.max) {
+        throw new Error(`${name} has a primitive with no bounds`);
+      }
+      const divisor =
+        position.normalized && position.componentType === INT16 ? INT16_MAX : 1;
+      return {
+        min: (position.min[axis] ?? 0) / divisor,
+        max: (position.max[axis] ?? 0) / divisor,
+      };
+    });
+    const min = Math.min(...ends.map((end) => end.min));
+    const max = Math.max(...ends.map((end) => end.max));
+    return (max - min) * (scale[axis] ?? 1);
+  });
 }
 
 /** One of a mesh's primitives, its points where its node puts them. */

@@ -1,7 +1,6 @@
-import type { ServerMessage } from "@aceface/engine/blackjack";
-
-import { isAnswered } from "@/state/yourEvents";
-import type { SentMessage } from "@/state/yourEvents";
+import type { ServerMessage } from "@/connection/TableConnection";
+import type { AnyGame } from "@/state/games";
+import type { SentMessage } from "@/state/sending";
 
 function isRepeat(sent: SentMessage, first: SentMessage): boolean {
   return sent.kind === "act" && JSON.stringify(sent) === JSON.stringify(first);
@@ -16,10 +15,15 @@ export type RepeatTracker = {
   /** Takes an action whose answer hasn't come in time. */
   gaveUpOn(sent: SentMessage): void;
   /** Takes each message, with what's waiting for an answer. Whether it only refuses a repeat. */
-  isRepeatRefused(message: ServerMessage, waiting: SentMessage | null): boolean;
+  isRepeatRefused(
+    message: ServerMessage<AnyGame>,
+    waiting: SentMessage | null,
+  ): boolean;
 };
 
-export function createRepeatTracker(): RepeatTracker {
+export function createRepeatTracker(
+  isAnswered: (sent: SentMessage, message: ServerMessage<AnyGame>) => boolean,
+): RepeatTracker {
   let unanswered: ReadonlyArray<SentMessage> = [];
   let repeats: ReadonlyArray<SentMessage> = [];
   return {

@@ -24,7 +24,7 @@ import {
   signOutAtom,
 } from "@/state/accountAtoms";
 import type { AccountAnswer, AccountFailure } from "@/state/accountAtoms";
-import { youAtom } from "@/state/blackjackAtoms";
+import { heldSeatAtom } from "@/state/game";
 
 const NAME_SAVED_TITLE = "Your name is saved";
 
@@ -40,7 +40,7 @@ export function SavedAccount({
   onForgot: () => void;
 }) {
   const account = useAtomValue(accountAtom);
-  const isSeated = useAtomValue(youAtom) !== null;
+  const isSeated = useAtomValue(heldSeatAtom) !== null;
   const signOut = useSetAtom(signOutAtom);
   const pickName = useSetAtom(pickNameAtom);
   const checkAccount = useSetAtom(checkAccountAtom);

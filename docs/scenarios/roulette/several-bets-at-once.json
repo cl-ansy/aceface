@@ -1,0 +1,49 @@
+{
+  "id": "several-bets-at-once",
+  "title": "Two players' layouts settle spot by spot",
+  "seats": {
+    "1": 100000,
+    "2": 100000
+  },
+  "draws": ["8"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "8": 500,
+        "8-9": 1000,
+        "dozen1": 2000,
+        "black": 5000,
+        "odd": 1000
+      }
+    },
+    {
+      "seat": 2,
+      "type": "setBets",
+      "bets": {
+        "red": 3000,
+        "column2": 1000
+      }
+    },
+    {
+      "type": "timerExpired",
+      "timer": "betting"
+    }
+  ],
+  "expect": {
+    "rounds": [
+      {
+        "pocket": "8",
+        "netCents": {
+          "1": 42500,
+          "2": -1000
+        }
+      }
+    ],
+    "balances": {
+      "1": 142500,
+      "2": 99000
+    }
+  }
+}

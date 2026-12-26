@@ -1,7 +1,7 @@
 ---
 version: alpha
 name: Gambaly
-description: A browser blackjack table with a flat, near-black tote board under it.
+description: Browser blackjack and roulette tables with a flat, near-black tote board under it.
 colors:
   primary: "{colors.accent}"
   surface: "#111111"
@@ -121,6 +121,16 @@ typography:
     fontSize: 18px
     fontWeight: 900
     lineHeight: 18px
+  spot:
+    fontFamily: Sofia Sans Extra Condensed
+    fontSize: 15px
+    fontWeight: 900
+    lineHeight: 15px
+  spot-phone:
+    fontFamily: Sofia Sans Extra Condensed
+    fontSize: 13px
+    fontWeight: 900
+    lineHeight: 13px
   title:
     fontFamily: Sofia Sans Extra Condensed
     fontSize: 36px
@@ -339,10 +349,10 @@ The table is the show: real felt, chips and cards, lit from above. The interface
 - `key-main` is for the one key that commits you, such as Bet, Take, Sit or Pay back. `key-side` is for every other key.
 - `loss` is Stand's brick. It's for a bust and a lost amount, never for a warning.
 - `error` is a lighter brick, for text on `surface` and `surface-raised` when something is wrong: a form's error and Reconnecting. It's never a fill.
-- `hint` is the only green outside the chips. It rings basic strategy's best play, on its key and on its chart cell.
+- `hint` is the only green outside the chips and roulette's recent numbers. It rings basic strategy's best play, on its key and on its chart cell.
 - An `-off` color is its key's color mixed at 42% over `surface`, the lip too, and the text at 50%. Its text is under 4.5:1 on purpose, since the key is disabled.
 - `edge` is a field's border, and the countdown while the table waits for someone else, which drains over `surface`, since `line` is too close to it. `line` only decorates.
-- The `chip-*` bodies are a shade quieter than the chips on the table, and are for chips drawn in the bar.
+- The `chip-*` bodies are a shade quieter than the chips on the table, and are for chips drawn in the bar. The one exception is roulette's recent numbers, which use `chip-5`, `chip-100` and `chip-25` as the wheel's red, black and green, since players read the row by its colors.
 
 ## Typography
 
@@ -352,7 +362,7 @@ Both faces are on Google Fonts under the Open Font License. Under 856px, actions
 
 ## Layout
 
-Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. A key's height includes its lip, so a 60px key has a 54px face.
+Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. The one exception is roulette's printed layout, whose spots are as large as the screen lets them be. The numbers a finger is on light before it lifts, sliding changes them, and sliding off the print calls it off. The light is faint, so the numbers stay readable, with a `text` line round what you're aiming at. The line is 2px, or 3px where it's the keyboard's focus, and it goes round the numbers a bet covers, or round an outside bet's own box while its numbers light. A key's height includes its lip, so a 60px key has a 54px face.
 
 ### The bar
 
@@ -367,7 +377,7 @@ Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. 
 - The keys are centered under your cards: four equal ones on your turn, and two halves otherwise. Each half is as wide as two keys, so nothing moves as the round goes on. Betting under 856px is the exception, where the chips need more than half.
 - What the round is waiting for is at the left. It wraps to a second line beside Sit out.
 - Side actions are at the right. The first place is Surrender or Clear and the second is always Leave, since Leave comes up as a surrendered hand settles and a double tap would land on it. Leave shows only when you can use it.
-- Above the bar, side actions are 44px high and start at the left. When it isn't your move, a plain 36px plate there says what the round is waiting for, or asks insurance's question. On your turn and while you build a bet there's no plate, since the keys say it. The one exception is sitting out: that plate goes at the right end, where Sit out was, so nothing else moves.
+- Above the bar, side actions are 44px high and start at the left. When it isn't your move, a plain 36px plate there says what the round is waiting for, or asks insurance's question. On your turn and while you build a bet there's no plate, since the keys say it. The one exception is sitting out: that plate goes at the right end, where Sit out was, so nothing else moves. Roulette keeps its plate while you bet, since its keys don't say where a bet goes, what it pays or what you have down in all.
 - A refused action's reason, such as "Not enough credits for that.", shows in `error`: in place of what the round is waiting for from 1440px, and under that on a plate just above the side actions.
 
 ### What goes in it
@@ -379,7 +389,7 @@ Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. 
 | Insurance or even money           | Take, a `key-main`                           | Decline, a `key-side`           |
 | Out of chips                      | "Take a marker for a loan of 1,000 credits." | Take a marker                   |
 | The connection has stopped        | Why, in a sentence                           | One `key-main` that tries again |
-| No table has the link's code      | Why, in a sentence                           | Main table                      |
+| No table has the link's code      | Why, in a sentence                           | Blackjack table                 |
 | Every seat is taken               | Why, in a sentence                           | Lobby                           |
 | Your credits are at another table | Which one, in a sentence                     | Go there                        |
 | No seat                           | How to take one, across both halves          |                                 |
@@ -392,13 +402,31 @@ Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. 
 - **Other tables.** New table goes there too when every seat is taken, with Lobby as the `key-main`. When the table has all its viewers, New table and Lobby are both side keys and Try again is the `key-main`, under them on a phone.
 - **Offers and notices under 856px.** The bar grows: the state, then the sentence, then the keys under them. A lost seat says why there, with how to take a new one under it in `text-muted`. On a wider window that sentence goes where "how to take one" does.
 
+### Roulette's bar
+
+| Part               | 1440px and up                               | Under 1440px                                                       |
+| ------------------ | ------------------------------------------- | ------------------------------------------------------------------ |
+| Chips, Spin        | The 824px of keys                           | In the bar. Under 856px the chips swipe beside a 116px Spin        |
+| Undo, Clear, Leave | Right of the keys, a third of the side each | On the table above the bar, at the left                            |
+| Join or Lobby      | The 824px of keys, while you have no seat   | Across the bar                                                     |
+| Repeat             | Left of the keys, 104px                     | At the right end of that row                                       |
+| What it says       | At the far left                             | After Leave, or on a line of its own over Undo on an upright phone |
+
+- Every key keeps its place and dims while it's off. The words change as you aim, so nothing else is placed by how long they are, and the bar keeps its height.
+- Every chip the table takes is in one row, 54px or 50px under 856px, in your seat's color with the value on the badge. The color is mixed 75% over `surface`, which quiets it for the bar and stays well clear of one you can't afford. The picked one has a 4px `accent` line under it. One you can't afford is at 40%, and it's never swapped for a smaller one.
+- It says the first of these that holds: why your chips weren't taken, that there are no more bets, how the spin ended while the camera is still on the wheel, that you've no seat or no credits to bet, what the spot you're aiming at pays, that others are still betting, your bet in all, how the last spin ended, or where to bet. A spin that nets nothing says NET 0 after the number, since a bare 0 there reads as part of it. A reason a chip can't go down or wasn't taken is in `error`. Under 856px it's a sentence in `help`, not caps. On an upright phone at least 700px high it breaks into two lines, which stops it short of the first 2:1. A shorter phone keeps it in one line, over the 2:1 boxes, so that it's clear of 19 to 36.
+- Join takes the first empty seat, since a seat is only a color here. With no seat, Undo, Clear, Leave and Repeat aren't shown. With every seat taken the bar says so, and Lobby is the `key-main` in Join's place. It needs an account, so without one Join stays there, off.
+- Leave gives back the chips on the layout, and is off from no more bets until the ball lands.
+- The line on the bar's top edge counts down the betting time as blackjack's does. It's `accent` until you press Spin and `edge` after that or while you've no seat. A window someone opens while the wheel still turns starts to drain once it stops. From 1440px the last seconds are at `state`'s size and stand over the line, on the table.
+- A marker, bankruptcy, a lost seat and credits at another table look as they do in blackjack's bar.
+
 ### The rest of the screen
 
 - The wordmark is at the top left. Your credits, any debt and the menu are in the top right corner, 48px high and flush with both edges. The menu and the strategy chart hang from it.
-- The menu has up to three groups with a rule between them and no headings. Basic strategy and Rules and stats come first, then the tables, then Account and Dev. Stats and About are tabs behind Rules and stats. The tables are Lobby, New table and Join with a code, and at a table with a code Invite goes after Lobby and Main table goes last. With no account the tables and Account are left out. Main table is off during a hand and says why under its name.
+- The menu has up to three groups with a rule between them and no headings. Basic strategy and Rules and stats come first, or Players and Rules at roulette, then the tables, then Account and Dev. Stats and About are tabs behind Rules and stats. The tables are Lobby, New table and Join with a code, and at a table with a code Invite goes after Lobby. Blackjack table and Roulette table go last, each only when you aren't there. With no account the tables and Account are left out. Those two are off while you have a bet out, and at roulette while a ball rolls, and say why under their names.
 - The save prompt hangs from the corner too, 360px wide, or across the full width under 856px. The chart goes below it when both are open.
 - Connecting, loading and a table that failed to load are flat bands across the screen.
-- Reconnecting is a 36px plate that hangs from the corner, in `error`. The keys go to their waiting state and stay where they are.
+- Reconnecting is a 36px plate that hangs from the corner, in `error`. At roulette it's in the recent numbers' row, which drops the oldest that no longer fit. The keys go to their waiting state and stay where they are.
 - An empty box has a 44px Sit key in it, a `key-main`.
 - A dialog is a sheet that comes up from the bottom edge over the bar, with `scrim` behind it. Its contents line up with the 824px of keys, or fill the width under 856px.
 
@@ -450,9 +478,15 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
   | Even money | EVEN MONEY, `accent` if it's yours | `accent` |
   | Surrender  | SURRENDERED 16, dark               | `loss`   |
 
+- **Player's chip.** Roulette's chips have no value on them. Each player's are a solid face in their seat's color, one to a spot however much is on it, at two thirds of a chip's size. Yours is in the middle and on top, and everyone else's is at its seat's own side of the spot. The seats are cyan `#00ffff`, pink `#ff4d99`, lemon `#e6ff00`, violet `#8066ff`, peach `#ffccb3`, olive `#999900`, teal `#00b3b3` and plum `#4d3366`, picked to stay apart from each other, the felt and its print. Pink and teal are hard to tell apart with protanopia and deuteranopia. Plum has an `edge` outline in the bar.
+- **Spot's amount.** What you have on a spot, over your chip at `spot`'s size, or `spot-phone`'s under 856px and for a win at any width, since wins next to each other are too wide for `spot`. It's `chip-ink` on a round `chip-badge` plate with a 2px edge in your seat's color. From 1,000 it's shortened and rounded down, as in 1.2K. A winning one says what it won on `accent`. Nobody else's chips have one.
+- **Recent numbers.** Where roulette's ball has landed, newest at the left, in one flat row under the wordmark and flush with the left edge. A cell is 36px high and at least 36px wide, with the number in `text` at `side-phone`'s size on `chip-5` for red, `chip-100` for black and `chip-25` for 0 and 00. The last ten show, or eight under 856px, and nothing before the first spin. A screen under 480px high, such as any phone on its side, shows five, which clears the printed racetrack.
+- **Players.** Who's seated at roulette, in seat order: a dot in the seat's color, then the name in `side-phone` capitals, or You. From 856px it hangs from the corner, in rows 28px apart. Under that, and on a screen under 480px high, it's a sheet the menu's Players row opens. A table that names nobody has neither.
+- **Roulette's bets.** In the rules, a bet's name is in `text-muted` with what it pays right after it in `text`. What it covers is on the right.
 - **Coin and sign.** The coin has the plain G and goes beside a balance, at 30px. The sign is the G with two lines through it and is written before an amount, at 34px or more. An amount takes one or the other. No screen uses the sign yet: an amount on a badge, a key or a plate is a bare number. Both are rendered brass, like the chips, so they're never flattened to one color or redrawn as SVGs. `build-credits.py` in `aceface-assets` renders them. Its export puts the coin in `public/assets/credits/`. The sign has no export until a screen uses it.
 - **Sheet.** A title or tabs, then what it asks. It has no description unless there's something to say that the rest doesn't. It ends in one `key-main` and at most one `key-side`, the side one first.
-- **Lobby.** A sheet with a row for each table and a 2px `line` between them. A row has the table's name in 28px capitals, the one heavy thing in it besides the key. The rest is `body`. Under the name are the game, the minimum bet and the seats taken over the total, as in 3/7 seated, all in `text-muted`. While someone is seated and there's room, the count taken is in `text` at 700, since that's what a player picks by. The code is in `text-muted`: from 856px in a column of its own, 24px left of the key, and under that right after the name. A table with no name has its code in the name's place. The main table is the only one with no code, since a player can name theirs MAIN TABLE too. The 44px Join key is a `key-side`, since no one table is the main choice. A full table's name is `text-muted` too and its key is off, so the whole row drops back, and the table you're at says You're here in place of the key. Only the rows scroll, so the title and Refresh stay on screen. Refresh is a 44px `key-side` at the right, quieter than a sheet's own keys. With no rows it says no tables are open.
+- **Lobby.** A sheet with a row for each table and a 2px `line` between them. A row has the table's name in 28px capitals, the one heavy thing in it besides the key. The rest is `body`. Under the name are the game, the minimum bet and the seats taken over the total, as in 3/7 seated, all in `text-muted`. While someone is seated and there's room, the count taken is in `text` at 700, since that's what a player picks by. The code is in `text-muted`: from 856px in a column of its own, 24px left of the key, and under that right after the name. A table with no name has its code in the name's place. Only the blackjack and roulette tables that are always there have no code, since a player can name theirs BLACKJACK TABLE too. The 44px Join key is a `key-side`, since no one table is the main choice. A full table's name is `text-muted` too and its key is off, so the whole row drops back, and the table you're at says You're here in place of the key. Only the rows scroll, so the title and Refresh stay on screen. Refresh is a 44px `key-side` at the right, quieter than a sheet's own keys. With no rows it says no tables are open.
+- **Choice.** Native radios side by side under a label, each with its word in `body` in a row 44px high, and the picked one in `accent`. New table's Game is the only one.
 - **Strategy chart.** 360px wide, or the full width under 856px. A cell has the move's key and then, in lower case, the one to use if the first isn't allowed.
 
 ## Do's and Don'ts
@@ -461,5 +495,5 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
 - Do put every control on the same center line, measured on the keys' faces and not their lips.
 - Don't give the menu, the chevrons, a tab or a close button a key's face.
 - Don't put chip values in square buttons.
-- Don't use `accent` for decoration, or any green but `hint` outside a chip.
+- Don't use `accent` for decoration, or any green but `hint` outside a chip and roulette's recent numbers.
 - Don't round a panel, or float a small card in empty space.

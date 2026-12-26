@@ -2,22 +2,21 @@ import { Suspense } from "react";
 
 import LoadingProgress from "@/scene/common/loaders/LoadingProgress";
 import TableCamera from "@/scene/common/cameras/TableCamera";
-import TableControls from "@/scene/common/controls/TableControls";
 import TableLighting from "@/scene/common/lighting/TableLighting";
 import Floor from "@/scene/common/meshes/Floor";
 import AssetErrorBoundary from "@/scene/common/scenes/AssetErrorBoundary";
 
 export default function TableScene({
-  homeAzimuth,
+  controls,
   children,
 }: {
-  readonly homeAzimuth?: number;
+  readonly controls: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <>
       <TableCamera />
-      <TableControls homeAzimuth={homeAzimuth} />
+      {controls}
       <TableLighting />
       <Floor />
 

@@ -13,10 +13,14 @@ import type {
 } from "@/session/tableRequests";
 import {
   currentTableAtom,
-  isHandInTheWayAtom,
+  switchObstacleAtom,
   switchTableAtom,
   tableSwitchAtom,
 } from "@/state/blackjackAtoms";
+import type { SwitchObstacle } from "@/state/switching";
+
+import { gameAt } from "../../apiContract.ts";
+import type { GameName } from "../../apiContract.ts";
 
 export type TableDialog = "lobby" | "new" | "join" | "invite";
 
@@ -33,25 +37,47 @@ export type NewTable =
 /** The table you've made from this page. It stays, so opening the dialog again shows its code and makes no other. */
 export const newTableAtom = atom<NewTable | null>(null);
 
-type TableRequest = { readonly name: string | null; readonly key: string };
+type TableRequest = {
+  readonly name: string | null;
+  readonly game: GameName;
+  readonly key: string;
+};
 
 /** The last request for a table, with the name as it was sent. It outlives the failure `newTableAtom` drops as the dialog opens, since the server may have made the table. */
 const tableRequestAtom = atom<TableRequest | null>(null);
 
-/** Makes a table, unless this page has one or is waiting for one. The same name again asks with the same key, so it never makes two. */
-export const makeTableAtom = atom(null, async (get, set, name: string) => {
-  const kind = get(newTableAtom)?.kind;
-  if (kind === "making" || kind === "made") {
-    return;
-  }
-  const last = get(tableRequestAtom);
-  const sent = sentName(name);
-  const { key } = last?.name === sent ? last : { key: crypto.randomUUID() };
-  set(tableRequestAtom, { name: sent, key });
-  set(newTableAtom, { kind: "making", name });
-  const answer = await requestNewTable(name, key);
-  set(newTableAtom, answer.kind === "failed" ? { ...answer, name } : answer);
+/** The game New table starts on: the one being made, or else this table's. */
+export const newTableGameAtom = atom((get) => {
+  const request = get(tableRequestAtom);
+  return get(newTableAtom)?.kind === "making" && request !== null
+    ? request.game
+    : gameAt(get(currentTableAtom));
 });
+
+/**
+ * Makes a table, unless this page has one or is waiting for one. The same name
+ * and game again ask with the same key, so they never make two. Another game
+ * needs another key, or the server would answer with the first one's table.
+ */
+export const makeTableAtom = atom(
+  null,
+  async (get, set, name: string, game: GameName) => {
+    const kind = get(newTableAtom)?.kind;
+    if (kind === "making" || kind === "made") {
+      return;
+    }
+    const last = get(tableRequestAtom);
+    const sent = sentName(name);
+    const key =
+      last !== null && last.name === sent && last.game === game
+        ? last.key
+        : crypto.randomUUID();
+    set(tableRequestAtom, { name: sent, game, key });
+    set(newTableAtom, { kind: "making", name });
+    const answer = await requestNewTable(name, game, key);
+    set(newTableAtom, answer.kind === "failed" ? { ...answer, name } : answer);
+  },
+);
 
 export type Lobby = {
   /** The last list that came, or null before the first. */
@@ -103,7 +129,7 @@ export const tableDialogAtom = atom(
 
 /** Why a code didn't take you to its table. */
 export type JoinFailure =
-  "missing" | "alreadyHere" | "handInTheWay" | "notNow" | ReadFailure;
+  "missing" | "alreadyHere" | "notNow" | SwitchObstacle | ReadFailure;
 
 /** Goes to the table with this code, or says why not. Closing the dialog while the server looks for it calls it off. */
 export const joinTableAtom = atom(
@@ -126,6 +152,6 @@ export const joinTableAtom = atom(
     if (set(switchTableAtom, lookup.code)) {
       return null;
     }
-    return get(isHandInTheWayAtom) ? "handInTheWay" : "notNow";
+    return get(switchObstacleAtom) ?? "notNow";
   },
 );

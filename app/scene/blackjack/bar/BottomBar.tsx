@@ -7,7 +7,7 @@ import {
   OfferButtons,
 } from "@/scene/blackjack/bar/ActionButtons";
 import { OFFER_QUESTIONS } from "@/scene/blackjack/bar/actionSlots";
-import { BankruptcyDialog } from "@/scene/blackjack/bar/BankruptcyDialog";
+import { BankruptcyDialog } from "@/scene/common/hud/BankruptcyDialog";
 import { BAR_ID, focusBar } from "@/lib/barFocus";
 import {
   barState,
@@ -15,19 +15,16 @@ import {
   titlePlace,
 } from "@/scene/blackjack/bar/barState";
 import { BetControls } from "@/scene/blackjack/bar/BetControls";
-import { CountdownLine } from "@/scene/blackjack/bar/CountdownLine";
-import { LostSeatNotice } from "@/scene/blackjack/bar/LostSeatNotice";
-import { MarkerOffer } from "@/scene/blackjack/bar/MarkerOffer";
-import { NoticeRow } from "@/scene/blackjack/bar/NoticeRow";
+import { LostSeatNotice } from "@/scene/common/hud/LostSeatNotice";
+import { MarkerOffer } from "@/scene/common/hud/MarkerOffer";
+import { NoticeRow } from "@/scene/common/hud/NoticeRow";
 import { PlacedBet } from "@/scene/blackjack/bar/PlacedBet";
+import { RoundCountdown } from "@/scene/blackjack/bar/RoundCountdown";
 import { roundTitle } from "@/scene/blackjack/bar/roundTitle";
 import { SeatStrip } from "@/scene/blackjack/bar/SeatStrip";
 import { sideActions } from "@/scene/blackjack/bar/sideActions";
-import {
-  STOPPED_TEXT,
-  StoppedNotice,
-} from "@/scene/blackjack/bar/StoppedNotice";
-import { LOBBY, moneyElsewhereText } from "@/scene/blackjack/tableText";
+import { STOPPED_TEXT, StoppedNotice } from "@/scene/common/hud/StoppedNotice";
+import { LOBBY, moneyElsewhereText } from "@/scene/common/panels/tableText";
 import { SEATS_TAKEN, UnseatedText } from "@/scene/blackjack/bar/UnseatedText";
 import { useBetBuilder } from "@/scene/blackjack/bar/useBetBuilder";
 import { useTableShortcuts } from "@/scene/blackjack/bar/useTableShortcuts";
@@ -266,7 +263,9 @@ export function BottomBar() {
           max-wide:bg-surface max-wide:relative max-wide:px-safe-2 max-wide:pt-3
           max-wide:pb-[max(0.5rem,env(safe-area-inset-bottom))] wide:order-2"
       >
-        <CountdownLine isYourMove={isOnline && isYourMove(state, placingBet)} />
+        <RoundCountdown
+          isYourMove={isOnline && isYourMove(state, placingBet)}
+        />
         <div
           className="bar:mx-auto bar:flex bar:min-h-15 bar:max-w-keys
             bar:flex-col bar:justify-center"

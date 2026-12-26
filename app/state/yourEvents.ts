@@ -5,6 +5,9 @@ import type {
   ServerMessage,
 } from "@aceface/engine/blackjack";
 
+import type { BlackjackTypes } from "@/connection/blackjack";
+import type { SentMessage as SentTo } from "@/state/sending";
+
 /** The seat an event is about, or null for one about the whole table. */
 function seatOf(event: ClientEvent): SeatNumber | null {
   if (event.type === "cardDealt") {
@@ -52,14 +55,7 @@ const ANSWERS: Readonly<
   surrender: "handSurrendered",
 };
 
-/** What you've sent the table and are waiting to hear about. */
-export type SentMessage =
-  | { readonly kind: "sit" }
-  | {
-      readonly kind: "act";
-      readonly seat: SeatNumber;
-      readonly action: PlayerAction;
-    };
+export type SentMessage = SentTo<BlackjackTypes>;
 
 /**
  * Whether a message settles what you sent. A refusal does, as you only ever

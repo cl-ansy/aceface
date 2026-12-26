@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
-import {
-  CHIP_COLORS,
-  chipButtonName,
-  chipLabel,
-} from "@/scene/blackjack/bar/chipFace";
+import { CHIP_COLORS, chipButtonName } from "@/scene/blackjack/bar/chipFace";
 import globalsCss from "@/styles/globals.css?raw";
 
 describe("CHIP_COLORS", () => {
@@ -17,20 +13,6 @@ describe("CHIP_COLORS", () => {
       expect(globalsCss).toContain(`${name}: #`);
     },
   );
-});
-
-describe("chipLabel", () => {
-  it.each([
-    [1000, "1K"],
-    [5000, "5K"],
-    [10_000, "10K"],
-  ] as const)("labels %s as %s", (credits, label) => {
-    expect(chipLabel(credits)).toBe(label);
-  });
-
-  it("labels a value under 1,000 in full", () => {
-    expect(chipLabel(500)).toBe("500");
-  });
 });
 
 describe("chipButtonName", () => {

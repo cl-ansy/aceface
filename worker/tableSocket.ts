@@ -1,6 +1,6 @@
 import { exports } from "cloudflare:workers";
 
-import { tableSocketPath } from "../apiContract.ts";
+import { PERMANENT_TABLES, tableSocketPath } from "../apiContract.ts";
 import { isSessionStored } from "./accounts/accountWrites.ts";
 import { createAuth } from "./accounts/auth.ts";
 import {
@@ -12,7 +12,7 @@ import {
 } from "./status.ts";
 import { visitTable } from "./table/tableCodes.ts";
 import { USER_ID_HEADER } from "./table/tableObject.ts";
-import { MAIN_TABLE, tableName } from "./table/tables.ts";
+import { tableName } from "./table/tables.ts";
 
 const TABLE_SOCKET = new URLPattern({ pathname: tableSocketPath(":name") });
 
@@ -56,7 +56,7 @@ async function openSocket(request: Request, env: Env): Promise<Response> {
     return new Response(null, { status: UNAUTHORIZED });
   }
   if (
-    name !== MAIN_TABLE &&
+    !PERMANENT_TABLES.includes(name) &&
     !(await visitTable(env.DB, name, session.user.id, new Date()))
   ) {
     return new Response(null, { status: NOT_FOUND });

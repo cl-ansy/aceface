@@ -308,7 +308,9 @@ describe("a saved player's sitting that ends in D1", () => {
   test("isn't topped up by an earlier payment", async () => {
     const { userId, sitting } = await savedAtTable(LOW_CENTS);
 
-    await sendEntries(db, [payoutEntry(sitting, "earlyCashOut", LOW_CENTS)]);
+    await sendEntries(db, "blackjack", [
+      payoutEntry(sitting, "earlyCashOut", LOW_CENTS),
+    ]);
 
     expect(await walletOf(userId)).toEqual(wallet(LOW_CENTS, 0, "main"));
   });
@@ -316,10 +318,10 @@ describe("a saved player's sitting that ends in D1", () => {
   test("is topped up once for a cash-out that lands twice", async () => {
     const { userId, sitting } = await savedAtTable(LOW_CENTS);
     const cashOut = payoutEntry(sitting, "cashOut", LOW_CENTS);
-    await sendEntries(db, [cashOut]);
+    await sendEntries(db, "blackjack", [cashOut]);
     await setBalance(userId, 0);
 
-    await sendEntries(db, [cashOut]);
+    await sendEntries(db, "blackjack", [cashOut]);
 
     expect(await walletOf(userId)).toEqual(wallet(0));
   });
@@ -328,19 +330,26 @@ describe("a saved player's sitting that ends in D1", () => {
     const { userId, sitting } = await savedAtTable(LOW_CENTS);
     const cashOut = payoutEntry(sitting, "cashOut", LOW_CENTS);
 
-    await Promise.all([sendEntries(db, [cashOut]), sendEntries(db, [cashOut])]);
+    await Promise.all([
+      sendEntries(db, "blackjack", [cashOut]),
+      sendEntries(db, "blackjack", [cashOut]),
+    ]);
 
     expect(await walletOf(userId)).toEqual(wallet(SAVED_BALANCE_CENTS));
   });
 
   test("isn't topped up again after a rich one", async () => {
     const { userId, sitting } = await savedAtTable(RICH_CENTS);
-    await sendEntries(db, [payoutEntry(sitting, "cashOut", RICH_CENTS)]);
+    await sendEntries(db, "blackjack", [
+      payoutEntry(sitting, "cashOut", RICH_CENTS),
+    ]);
     await setBalance(userId, LOW_CENTS);
     const next = sittingOf(userId);
     await buyIn(db, next);
 
-    await sendEntries(db, [payoutEntry(next, "cashOut", LOW_CENTS)]);
+    await sendEntries(db, "blackjack", [
+      payoutEntry(next, "cashOut", LOW_CENTS),
+    ]);
 
     expect(await walletOf(userId)).toEqual(wallet(LOW_CENTS));
   });
@@ -358,7 +367,9 @@ describe("a saved player's sitting that ends in D1", () => {
     const sitting = sittingOf(guest.id);
     await buyIn(db, sitting);
 
-    await sendEntries(db, [payoutEntry(sitting, "cashOut", LOW_CENTS)]);
+    await sendEntries(db, "blackjack", [
+      payoutEntry(sitting, "cashOut", LOW_CENTS),
+    ]);
 
     expect(await walletOf(guest.id)).toEqual(wallet(LOW_CENTS));
   });

@@ -1,10 +1,10 @@
 import type { CompressedArrayTexture, Mesh } from "three";
 import { Matrix4 } from "three";
 
-import type { ChipInstances } from "@/scene/blackjack/pieces/chipInstances";
-import { createChipInstances } from "@/scene/blackjack/pieces/chipInstances";
-import { NO_JITTER } from "@/scene/blackjack/pieces/pose";
-import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
+import type { ChipInstances } from "@/scene/common/meshes/chipInstances";
+import { createChipInstances } from "@/scene/common/meshes/chipInstances";
+import { NO_JITTER } from "@/scene/common/meshes/pose";
+import { poseMatrix } from "@/scene/common/meshes/poseMatrix";
 import type { FloatChip } from "@/scene/blackjack/pieces/rack";
 import { chipLayerIndex } from "@/scene/common/meshes/chipModel";
 

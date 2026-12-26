@@ -8,6 +8,7 @@ import { MARKER_CENTS, viewFor } from "@aceface/engine/blackjack";
 import { seatedTable } from "@aceface/engine/blackjack/testing";
 
 import AccountScreens from "@/account/AccountScreens";
+import { SignIn } from "@/account/SignIn";
 import { Dialog } from "@/components/ui/Dialog";
 import type { AccountLink } from "@/session/accountLink";
 import {
@@ -16,6 +17,7 @@ import {
   sentLinkAtom,
 } from "@/state/accountAtoms";
 import { tableViewAtom, walletAtom } from "@/state/blackjackAtoms";
+import { sitAtRoulette } from "@/state/testing/rouletteTable";
 
 import { durationText, LINK_SECONDS } from "../../apiContract.ts";
 import type { LinkPurpose } from "../../apiContract.ts";
@@ -61,12 +63,15 @@ function opened({
   account = null,
   link = null,
   isSeated = false,
+  isAtRoulette = false,
   sentPurpose = null,
   debtCents = 0,
 }: {
   account?: typeof GUEST | typeof SAVED | null;
   link?: AccountLink | null;
   isSeated?: boolean;
+  /** Seated at a roulette table. */
+  isAtRoulette?: boolean;
   sentPurpose?: LinkPurpose | null;
   debtCents?: number;
 }): string {
@@ -84,6 +89,9 @@ function opened({
   }
   if (isSeated) {
     store.set(tableViewAtom, viewFor(seatedTable([SEAT]), [SEAT]));
+  }
+  if (isAtRoulette) {
+    sitAtRoulette(store);
   }
   return markup(<AccountScreens />, store);
 }
@@ -220,6 +228,40 @@ describe("a saved account", () => {
     expect(opened({ account: SAVED, isSeated: true })).toContain(
       "Leave your seat",
     );
+  });
+});
+
+describe("a seat at a roulette table", () => {
+  it("keeps a saved player from signing out", () => {
+    const screen = opened({ account: SAVED, isAtRoulette: true });
+
+    expect(SIGN_OUT_BUTTON.exec(screen)?.[0]).toContain('disabled=""');
+  });
+
+  it("holds up another account's link for a guest", () => {
+    const screen = opened({
+      account: GUEST,
+      link: RESET_LINK,
+      isAtRoulette: true,
+    });
+
+    expect(fields(screen)).toEqual([]);
+  });
+
+  it("keeps a guest from signing in", () => {
+    const store = createStore();
+    store.set(accountAtom, GUEST);
+    sitAtRoulette(store);
+
+    const screen = markup(
+      <SignIn
+        withToken={() => Promise.resolve("noAnswer")}
+        onForgot={() => {}}
+      />,
+      store,
+    );
+
+    expect(textOf(screen)).toContain("Leave your seat to sign in.");
   });
 });
 

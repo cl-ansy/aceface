@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import { publicView, SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import type { Hand, SeatNumber } from "@aceface/engine/blackjack";
 
-import type { TableMessage } from "@/connection/TableConnection";
+import type { TableMessage } from "@/connection/blackjack";
 import { cardLayout } from "@/scene/blackjack/pieces/layout";
-import { bindMotionPreferences } from "@/scene/blackjack/timeline/motionPreferences";
-import type { MotionWindow } from "@/scene/blackjack/timeline/motionPreferences";
+import { bindMotionPreferences } from "@/scene/common/timeline/motionPreferences";
+import type { MotionWindow } from "@/scene/common/timeline/motionPreferences";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";

@@ -3,9 +3,9 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { focusBar } from "@/lib/barFocus";
-import { rejectionText } from "@/scene/blackjack/bar/rejectionText";
+import { rejectionText } from "@/scene/common/hud/rejectionText";
 import { TABLE_KEYS } from "@/scene/blackjack/bar/shortcuts";
-import type { SideAction } from "@/scene/blackjack/bar/sideActions";
+import type { SideAction } from "@/scene/common/hud/sideAction";
 import {
   canSendAtom,
   rejectionAtom,

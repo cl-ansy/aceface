@@ -1,0 +1,37 @@
+{
+  "id": "double-zero-pays-its-trios",
+  "title": "A 00 pays its two trios and its split with 0, and not the trio it isn't in",
+  "seats": {
+    "1": 100000
+  },
+  "draws": ["00"],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "00-2-3": 1000,
+        "0-00-2": 1000,
+        "0-00": 1000,
+        "0-1-2": 1000
+      }
+    },
+    {
+      "seat": 1,
+      "type": "ready"
+    }
+  ],
+  "expect": {
+    "rounds": [
+      {
+        "pocket": "00",
+        "netCents": {
+          "1": 38000
+        }
+      }
+    ],
+    "balances": {
+      "1": 138000
+    }
+  }
+}

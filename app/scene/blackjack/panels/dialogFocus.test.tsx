@@ -10,7 +10,7 @@ import { viewFor } from "@aceface/engine/blackjack";
 import { seatedTable } from "@aceface/engine/blackjack/testing";
 
 import RulesDialog from "@/scene/blackjack/panels/RulesDialog";
-import { TableDialog } from "@/scene/blackjack/panels/TableDialog";
+import { TableDialog } from "@/scene/common/panels/TableDialog";
 import { tableViewAtom } from "@/state/blackjackAtoms";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 import { tableDialogAtom } from "@/state/tableAtoms";

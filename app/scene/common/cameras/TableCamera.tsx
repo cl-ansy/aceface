@@ -1,10 +1,19 @@
 import type { ComponentProps } from "react";
 import { PerspectiveCamera } from "@react-three/drei";
 
+/** The camera's height of view, in degrees. */
+export const CAMERA_FOV = 50;
+
 export default function TableCamera(
   props: ComponentProps<typeof PerspectiveCamera>,
 ) {
   return (
-    <PerspectiveCamera makeDefault fov={50} near={0.5} far={100} {...props} />
+    <PerspectiveCamera
+      makeDefault
+      fov={CAMERA_FOV}
+      near={0.5}
+      far={100}
+      {...props}
+    />
   );
 }
