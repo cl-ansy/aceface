@@ -4,7 +4,6 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { Button } from "@/components/ui/Button";
 import { accountAtom, playAsGuestAtom } from "@/state/accountAtoms";
 import { BAR_ID, focusBar } from "@/lib/barFocus";
-import { formatNet } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { BankruptcyDialog } from "@/scene/common/hud/BankruptcyDialog";
 import { LostSeatNotice } from "@/scene/common/hud/LostSeatNotice";
@@ -20,7 +19,7 @@ import {
 import { BarKey } from "@/scene/roulette/hud/BarKey";
 import { barStateAtom, noticeTitle } from "@/scene/roulette/hud/barState";
 import type { BarState } from "@/scene/roulette/hud/barState";
-import { barText, problemText } from "@/scene/roulette/hud/barText";
+import { barText, netText, problemText } from "@/scene/roulette/hud/barText";
 import { ChipPicker } from "@/scene/roulette/hud/ChipPicker";
 import { RouletteCountdown } from "@/scene/roulette/hud/RouletteCountdown";
 import { ROULETTE_KEYS } from "@/scene/roulette/hud/shortcuts";
@@ -124,7 +123,7 @@ function StatePlate({ state }: { state: BarState }) {
           {title}
           {netCents !== null && (
             <span className={cn("max-wide:py-0.5", netTone(netCents))}>
-              {formatNet(netCents)}
+              {netText(netCents)}
             </span>
           )}
         </span>
@@ -306,7 +305,7 @@ function SideActionKeys({ actions }: { actions: ReadonlyArray<SideAction> }) {
   );
 }
 
-/** The bar's own keys: the chips and Spin, Join, or what to do about a notice. */
+/** The bar's own keys: the chips and Spin, Join, Lobby at a full table, or what to do about a notice. */
 function MainKeys({
   state,
   sideActions,
@@ -318,6 +317,7 @@ function MainKeys({
   const takeMarker = useSetAtom(takeMarkerAtom);
   const canSwitchTable = useAtomValue(canSwitchTableAtom);
   const switchTable = useSetAtom(switchTableAtom);
+  const setTableDialog = useSetAtom(tableDialogAtom);
   switch (state.kind) {
     case "stopped":
       return (
@@ -351,6 +351,12 @@ function MainKeys({
       );
     case "noSeat":
       return <JoinKey />;
+    case "seatsTaken":
+      return (
+        <Button className="w-full" onClick={() => setTableDialog("lobby")}>
+          {LOBBY}
+        </Button>
+      );
     case "seated":
       return (
         <div className="flex gap-2">

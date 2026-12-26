@@ -51,11 +51,13 @@ export function TimeLeft({
   seconds,
   isMotionReduced,
   isPageVisible,
+  secondsClassName,
 }: {
   countdown: Countdown<string>;
   seconds: number;
   isMotionReduced: boolean;
   isPageVisible: boolean;
+  secondsClassName?: string;
 }) {
   const { at, isYours } = countdown;
   return (
@@ -76,6 +78,7 @@ export function TimeLeft({
             right-[env(safe-area-inset-right)] h-3.75 min-w-7 px-1.5
             text-center`,
             isYours ? "text-accent" : "text-text-muted",
+            secondsClassName,
           )}
         >
           {seconds}
@@ -95,6 +98,7 @@ export function CountdownLine({
   seconds,
   warning,
   isYourMove,
+  secondsClassName,
 }: {
   countdown: Countdown<string> | null;
   /** The whole seconds left, or null while nothing counts them. */
@@ -102,6 +106,7 @@ export function CountdownLine({
   /** What a screen reader says as your time runs out, or null until then. */
   warning: string | null;
   isYourMove: boolean;
+  secondsClassName?: string;
 }) {
   const isMotionReduced = useAtomValue(reducedMotionAtom);
   const isPageVisible = useAtomValue(pageVisibleAtom);
@@ -127,6 +132,7 @@ export function CountdownLine({
             seconds={seconds}
             isMotionReduced={isMotionReduced}
             isPageVisible={isPageVisible}
+            secondsClassName={secondsClassName}
           />
         )}
         {!isCounting && isYourMove && <Line isYours />}

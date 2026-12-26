@@ -47,9 +47,9 @@ export function PlayersPanel() {
   const isEmpty = useAtomValue(seatNamesAtom).size === 0;
   return isEmpty ? null : (
     <PlayerList
-      className="caps text-amount-other bg-surface border-line
-        bar:[@media(height>=480px)]:flex hidden max-w-48 flex-col gap-1.5
-        border-t-2 px-4 py-2"
+      className="caps text-side-phone bg-surface border-line
+        bar:[@media(height>=480px)]:flex wide:max-w-56 hidden max-w-48 flex-col
+        gap-1.5 border-t-2 px-4 py-2"
     />
   );
 }

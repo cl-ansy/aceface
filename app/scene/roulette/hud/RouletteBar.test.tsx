@@ -28,6 +28,7 @@ import {
   watchedRoulette,
 } from "@/state/testing/rouletteTable";
 import { lostSeatAtom } from "@/state/table";
+import { tableDialogAtom } from "@/state/tableAtoms";
 import { fakeClock } from "@/state/testing/sharedTable";
 
 const KEYS = ["Undo", "Clear", "Repeat", "Spin"] as const;
@@ -44,7 +45,10 @@ const LETTERS: Readonly<Record<Key, string>> = {
 };
 
 fakeClock();
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const key = (name: Key) => screen.getByRole("button", { name });
 const canPress = (name: Key) =>
@@ -329,7 +333,7 @@ it("says when chips came too late for a window nobody bet in", async () => {
   expect(statuses()).toContain("Too late for your last chips");
 });
 
-it("waits for others once you're ready", async () => {
+it("says others are betting once you're ready", async () => {
   const { place, press, answer, otherBets } = shownBar(sharedRoulette());
   await act(otherBets);
   await place("red");
@@ -338,10 +342,16 @@ it("waits for others once you're ready", async () => {
 
   await act(answer);
 
-  expect(says("Waiting for others")).toBe(true);
+  expect(says("Others betting")).toBe(true);
 });
 
 const EIGHT_SEATS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
+const ACCOUNT = {
+  id: "guest-1",
+  email: null,
+  name: "Guest 4821",
+  canPickName: false,
+};
 
 async function watchedBar(taken: Parameters<typeof watchedRoulette>[0] = [1]) {
   const bar = shownBar(watchedRoulette(taken));
@@ -369,13 +379,37 @@ it("has the chips and Spin once you have a seat", async () => {
   ]).toEqual([null, true]);
 });
 
-it("says every seat is taken, with Join off", async () => {
+it("says every seat is taken, with Join off without an account", async () => {
   await watchedBar(EIGHT_SEATS);
 
   expect([says("Every seat is taken"), canPress("Join")]).toEqual([
     true,
     false,
   ]);
+});
+
+it("has Lobby in place of Join at a full table", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({})));
+  const { store } = await watchedBar(EIGHT_SEATS);
+  act(() => store.set(accountAtom, ACCOUNT));
+
+  fireEvent.click(screen.getByRole("button", { name: "Lobby" }));
+
+  expect([
+    says("Every seat is taken"),
+    screen.queryByRole("button", { name: "Join" }),
+    store.get(tableDialogAtom),
+  ]).toEqual([true, null, "lobby"]);
+});
+
+it("says a spin that nets nothing did", async () => {
+  const { place, press, wait } = await localBar("17");
+  await place("red", "black");
+  await press("Spin");
+
+  await wait(BALL_LANDS_MS);
+
+  expect([says("17 black"), says("Net 0")]).toEqual([true, true]);
 });
 
 it("keeps the focus in the bar as Join goes away", async () => {
@@ -466,12 +500,7 @@ it("says why the connection stopped in place of the keys", async () => {
 
 it("offers other tables when this one has all its viewers", async () => {
   const { status, store } = await watchedBar();
-  store.set(accountAtom, {
-    id: "guest-1",
-    email: null,
-    name: "Guest 4821",
-    canPickName: false,
-  });
+  store.set(accountAtom, ACCOUNT);
 
   act(() => status("tableFull"));
 

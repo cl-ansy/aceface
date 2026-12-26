@@ -21,6 +21,8 @@ export function RouletteCountdown() {
       seconds={seconds}
       warning={warning && timeWarningText(warning.timer, warning.seconds)}
       isYourMove={isYourMove}
+      // Up over the table, where the bar has nothing for it to cover.
+      secondsClassName="wide:text-state wide:-top-5.25 wide:h-7"
     />
   );
 }

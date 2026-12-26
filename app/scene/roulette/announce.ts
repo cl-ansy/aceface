@@ -2,13 +2,14 @@ import { SPOTS } from "@aceface/engine/roulette";
 import type { Bets, RoundSummary, SeatNumber } from "@aceface/engine/roulette";
 
 import { formatAmount, formatCredits } from "@/lib/currency";
+import { netText } from "@/scene/roulette/hud/barText";
 import { spotName } from "@/scene/roulette/hud/spotText";
 import { pocketText } from "@/scene/roulette/pocketText";
 import type { LandedEvent } from "@/scene/roulette/timeline/timeline";
 
 function outcomeLine(netCents: number): string {
   if (netCents === 0) {
-    return "You broke even.";
+    return `${netText(netCents)}.`;
   }
   return netCents > 0
     ? `You won ${formatCredits(netCents)}.`

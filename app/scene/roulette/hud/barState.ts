@@ -4,6 +4,7 @@ import type { SeatNumber, TableRules } from "@aceface/engine/roulette";
 
 import type { StoppedStatus } from "@/connection/TableConnection";
 import { STOPPED_TEXT } from "@/scene/common/hud/StoppedNotice";
+import { accountAtom } from "@/state/accountAtoms";
 import { bankruptcyOfferAtom, isBrokeAtom } from "@/state/debt";
 import type { BankruptcyOffer } from "@/state/debt";
 import { displayedRouletteViewAtom, yourSeatAtom } from "@/state/rouletteAtoms";
@@ -24,20 +25,27 @@ export type BarState =
     }
   | { readonly kind: "moneyElsewhere"; readonly table: string }
   | { readonly kind: "noSeat"; readonly title: string }
+  /** Every seat is taken, and you have an account to go to another table with. */
+  | { readonly kind: "seatsTaken" }
   | {
       readonly kind: "seated";
       readonly rules: TableRules;
       readonly seat: SeatNumber;
     };
 
-const noSeatTitleAtom = atom((get) => {
+const noSeatStateAtom = atom((get): BarState => {
   if (get(sentMessageAtom)?.kind === "sit") {
-    return "Taking your seat";
+    return { kind: "noSeat", title: "Taking your seat" };
   }
   if (get(emptySeatsAtom).length === 0) {
-    return NO_SEATS_LEFT;
+    return get(accountAtom) === null
+      ? { kind: "noSeat", title: NO_SEATS_LEFT }
+      : { kind: "seatsTaken" };
   }
-  return get(isWalletKnownAtom) ? "Take a seat" : "Getting your credits";
+  return {
+    kind: "noSeat",
+    title: get(isWalletKnownAtom) ? "Take a seat" : "Getting your credits",
+  };
 });
 
 /** Null until the table's first view, unless the connection has stopped. */
@@ -63,7 +71,7 @@ export const barStateAtom = atom((get): BarState | null => {
     return { kind: "moneyElsewhere", table };
   }
   return seat === null
-    ? { kind: "noSeat", title: get(noSeatTitleAtom) }
+    ? get(noSeatStateAtom)
     : { kind: "seated", rules: view.rules, seat };
 });
 
@@ -78,6 +86,8 @@ export function noticeTitle(state: BarState): string | null {
       return "Watching";
     case "noSeat":
       return state.title;
+    case "seatsTaken":
+      return NO_SEATS_LEFT;
     case "seated":
       return null;
   }

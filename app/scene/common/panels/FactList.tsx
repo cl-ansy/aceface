@@ -1,5 +1,7 @@
 export type FactRow = {
   readonly label: string;
+  /** Goes right after the label. */
+  readonly note?: string;
   readonly value: string;
 };
 
@@ -24,7 +26,12 @@ export function FactList({ groups }: { groups: ReadonlyArray<FactGroup> }) {
           >
             {group.rows.map((row) => (
               <div key={row.label} className="contents">
-                <dt className="text-text-muted">{row.label}</dt>
+                <dt className="text-text-muted">
+                  {row.label}
+                  {row.note !== undefined && (
+                    <span className="text-text"> {row.note}</span>
+                  )}
+                </dt>
                 <dd>{row.value}</dd>
               </div>
             ))}

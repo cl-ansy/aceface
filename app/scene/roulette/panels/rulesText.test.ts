@@ -15,16 +15,20 @@ function rows(rules: Partial<TableRules> = {}): ReadonlyMap<string, string> {
 }
 
 it.each([
-  ["Straight", "35 to 1."],
-  ["Split", "17 to 1."],
-  ["Street", "11 to 1."],
-  ["Corner", "8 to 1."],
-  ["Six line", "5 to 1."],
-  ["Dozen", "2 to 1."],
-  ["Column", "2 to 1."],
-  ["Even money", "1 to 1."],
-])("says first what a %s bet pays", (label, payout) => {
-  expect(rows().get(label)?.startsWith(payout)).toBe(true);
+  ["Straight", "35 to 1"],
+  ["Split", "17 to 1"],
+  ["Street", "11 to 1"],
+  ["Corner", "8 to 1"],
+  ["Six line", "5 to 1"],
+  ["Dozen", "2 to 1"],
+  ["Column", "2 to 1"],
+  ["Even money", "1 to 1"],
+])("says what a %s bet pays", (label, payout) => {
+  const row = rulesSummary(createTableRules())
+    .flatMap((group) => group.rows)
+    .find((each) => each.label === label);
+
+  expect(row?.note).toBe(payout);
 });
 
 it("gives a double-zero wheel's house edge", () => {
