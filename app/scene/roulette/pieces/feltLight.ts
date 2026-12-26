@@ -1,9 +1,11 @@
 import type { Material, Mesh } from "three";
-import { Color, Vector4 } from "three";
+import { Color, Vector2, Vector4 } from "three";
 
-import type { LayoutBox } from "@/lib/rouletteSpots";
+import type { LayoutBox, LayoutPoint } from "@/lib/rouletteSpots";
+import { CHIP_DIAMETER } from "@/scene/common/meshes/chipModel";
 import type { ShaderSource } from "@/scene/common/shaders/shaderSource";
 import { replaceChunk } from "@/scene/common/shaders/shaderSource";
+import { LAYOUT_CHIP_SCALE } from "@/scene/roulette/pieces/layoutChips";
 
 /** An even-money bet covers this many numbers, the most of any. */
 export const MAX_LIT_BOXES = 18;
@@ -12,6 +14,8 @@ const LIT_FELT_PROGRAM_KEY = "lit-felt";
 const LIT_SHARE = "0.065";
 /** The boxes a line can go round: a six line's numbers, or an outside bet's own box. */
 export const MAX_OUTLINED_BOXES = 6;
+/** The ring's inner edge, clear of the chip that stands in it. */
+const RING_RADIUS = 1.2 * (CHIP_DIAMETER / 2) * LAYOUT_CHIP_SCALE;
 /** `text`, from globals.css. */
 const OUTLINE_COLOR = new Color("#dcd8d0");
 
@@ -22,6 +26,9 @@ type FeltLightUniforms = {
   /** The line goes round these together, so boxes that touch have none between them. */
   readonly outlinedBoxes: { readonly value: ReadonlyArray<Vector4> };
   readonly outlinedBoxCount: { value: number };
+  readonly ringCenter: { readonly value: Vector2 };
+  /** To its inner edge, or 0 for no ring. */
+  readonly ringRadius: { value: number };
   /** In the canvas's own pixels. */
   readonly outlinePx: { value: number };
   readonly outlineColor: { readonly value: Color };
@@ -30,6 +37,8 @@ type FeltLightUniforms = {
 export type FeltAim = {
   readonly lit: ReadonlyArray<LayoutBox>;
   readonly outlined: ReadonlyArray<LayoutBox>;
+  /** Where the chip will stand. */
+  readonly ring: LayoutPoint | null;
   readonly outlinePx: number;
 };
 
@@ -40,7 +49,7 @@ export type FeltLight = {
   readonly light: (aim: FeltAim) => void;
 };
 
-/** Lightens the felt inside the lit boxes and draws a line inside the edge of the outlined ones, by where each point of it is on the table. */
+/** Lightens the felt inside the lit boxes and draws a line inside the edge of the outlined ones and a ring round where the chip will stand, by where each point of it is on the table. */
 export function patchFeltLightShader(
   shader: ShaderSource,
   uniforms: FeltLightUniforms,
@@ -66,6 +75,8 @@ uniform vec4 litBoxes[ ${MAX_LIT_BOXES} ];
 uniform int litBoxCount;
 uniform vec4 outlinedBoxes[ ${MAX_OUTLINED_BOXES} ];
 uniform int outlinedBoxCount;
+uniform vec2 ringCenter;
+uniform float ringRadius;
 uniform float outlinePx;
 uniform vec3 outlineColor;
 varying vec2 vFeltPoint;
@@ -98,6 +109,13 @@ if ( isOutlined( vFeltPoint ) && !(
   isOutlined( vFeltPoint + vec2( 0.0, lineWidth.y ) ) && isOutlined( vFeltPoint - vec2( 0.0, lineWidth.y ) )
 ) ) {
   gl_FragColor.rgb = outlineColor;
+}
+float ringDistance = distance( vFeltPoint, ringCenter );
+float ringPixel = length( vec2( dFdx( ringDistance ), dFdy( ringDistance ) ) );
+if ( ringRadius > 0.0 ) {
+  float pastInner = ( ringDistance - ringRadius ) / ringPixel;
+  float ringShare = smoothstep( -0.5, 0.5, pastInner ) * ( 1.0 - smoothstep( -0.5, 0.5, pastInner - outlinePx ) );
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, outlineColor, ringShare );
 }`,
   );
 }
@@ -122,11 +140,14 @@ export function createFeltLight(felt: Mesh): FeltLight {
     { length: MAX_OUTLINED_BOXES },
     () => new Vector4(),
   );
+  const ringCenter = new Vector2();
   const uniforms: FeltLightUniforms = {
     litBoxes: { value: litBoxes },
     litBoxCount: { value: 0 },
     outlinedBoxes: { value: outlinedBoxes },
     outlinedBoxCount: { value: 0 },
+    ringCenter: { value: ringCenter },
+    ringRadius: { value: 0 },
     outlinePx: { value: 0 },
     outlineColor: { value: OUTLINE_COLOR },
   };
@@ -138,9 +159,13 @@ export function createFeltLight(felt: Mesh): FeltLight {
   return {
     material,
     uniforms,
-    light({ lit, outlined, outlinePx }) {
+    light({ lit, outlined, ring, outlinePx }) {
       uniforms.litBoxCount.value = fill(litBoxes, lit);
       uniforms.outlinedBoxCount.value = fill(outlinedBoxes, outlined);
+      if (ring !== null) {
+        ringCenter.set(ring.x, ring.z);
+      }
+      uniforms.ringRadius.value = ring === null ? 0 : RING_RADIUS;
       uniforms.outlinePx.value = outlinePx;
     },
   };
