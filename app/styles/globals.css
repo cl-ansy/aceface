@@ -145,9 +145,10 @@
 
 /*
   A window with room for the list of roulette's bets at the right of the
-  printed layout. views.test.ts holds the narrowest one clear.
+  printed layout, and under eight players. views.test.ts holds the smallest
+  ones to both.
 */
-@custom-variant beside-layout (@media (width >= 80rem) and (height >= 480px) and (aspect-ratio >= 8/5));
+@custom-variant beside-layout (@media (width >= 80rem) and (height >= 600px) and (aspect-ratio >= 8/5));
 
 /* Everything short: keys, totals, amounts, titles and tabs. Never a sentence. */
 @utility caps {
