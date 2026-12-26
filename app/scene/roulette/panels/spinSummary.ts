@@ -8,7 +8,7 @@ import type { PocketColor } from "@/scene/roulette/pocketText";
 /** More numbers than this with the same count are counted, not named. */
 const MAX_NAMED = 6;
 
-const FEW_TIMES = ["never", "once", "twice"];
+const FEW_TIMES: Readonly<Record<number, string>> = { 1: "once", 2: "twice" };
 
 function timesText(count: number): string {
   return FEW_TIMES[count] ?? `${count} times`;
@@ -28,20 +28,25 @@ export function spinSummary(pastPockets: ReadonlyArray<Pocket>): FactGroup {
   const colorCount = (color: PocketColor) =>
     pastPockets.filter((each) => pocketColor(each) === color).length;
   const counts = POCKETS.map(timesOf);
-  const rowAt = (label: string, count: number) => ({
-    label,
-    note: timesText(count),
-    value: pocketsText(POCKETS.filter((_, index) => counts[index] === count)),
-  });
+  const most = Math.max(...counts);
+  const least = Math.min(...counts);
+  const pocketsAt = (count: number) =>
+    pocketsText(POCKETS.filter((_, index) => counts[index] === count));
   return {
     title: spins === 1 ? "Last spin" : `Last ${spins} spins`,
     rows: [
       { label: "Red", value: String(colorCount("red")) },
       { label: "Black", value: String(colorCount("black")) },
-      { label: "0", value: String(timesOf("0")) },
-      { label: "00", value: String(timesOf("00")) },
-      rowAt("Most often", Math.max(...counts)),
-      rowAt("Least often", Math.min(...counts)),
+      { label: "Number 0", value: String(timesOf("0")) },
+      { label: "Number 00", value: String(timesOf("00")) },
+      { label: "Most often", note: timesText(most), value: pocketsAt(most) },
+      least === 0
+        ? { label: "Never", value: pocketsAt(least) }
+        : {
+            label: "Least often",
+            note: timesText(least),
+            value: pocketsAt(least),
+          },
     ],
   };
 }

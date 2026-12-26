@@ -2,6 +2,7 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/Dialog";
 import { useOpenerFocus } from "@/components/ui/useOpenerFocus";
+import { cn } from "@/lib/utils";
 import { FactList } from "@/scene/common/panels/FactList";
 import type { DialogRow } from "@/scene/common/panels/TableMenu";
 import { PocketCell } from "@/scene/roulette/hud/PocketCell";
@@ -20,6 +21,14 @@ const LANES: Readonly<Record<PocketColor, string>> = {
   black: "col-start-3",
 };
 
+/**
+ * Ten rows and a half, so the cut through the next one says there are more. An
+ * upright phone too short for that drops whole rows, by the 85dvh a sheet can
+ * be less the 19.75rem of it that isn't the board.
+ */
+const BOARD_HEIGHT = `max-h-94.5
+  max-bar:portrait:max-h-[min(23.625rem,round(down,85dvh_-_19.875rem_-_max(1rem,env(safe-area-inset-bottom)),2.25rem)_+_1.125rem)]`;
+
 /** A spin to a row, newest at the top, with how often each came up beside them, or under them on an upright phone. */
 function PastSpins() {
   const pockets = useAtomValue(pastPocketsAtom);
@@ -33,9 +42,12 @@ function PastSpins() {
         // It scrolls, and it's a Tab stop so the arrows can scroll it. Relative,
         // or the colors in words are laid out in the sheet and make that scroll too.
         tabIndex={0}
-        className="caps text-side-phone focus-visible:focus-ring bar:basis-90
-          relative max-h-90 min-h-0 w-full max-w-90 [scrollbar-width:thin]
-          overflow-y-auto outline-none landscape:basis-90"
+        className={cn(
+          `caps text-side-phone focus-visible:focus-ring bar:basis-90 relative
+          min-h-0 w-full max-w-90 [scrollbar-width:thin] overflow-y-auto
+          outline-none landscape:basis-90`,
+          BOARD_HEIGHT,
+        )}
       >
         {pockets.map((pocket, index) => (
           <li

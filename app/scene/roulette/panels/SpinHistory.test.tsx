@@ -59,6 +59,29 @@ it("opens from the menu", async () => {
   expect(await sheet()).toBeTruthy();
 });
 
+it("gives focus back to the recent numbers as it closes", async () => {
+  const { user } = atTable("17");
+  const opener = screen.getByRole("button", { name: "Spin history" });
+  await user.click(opener);
+  await sheet();
+
+  await user.keyboard("{Escape}");
+
+  expect(document.activeElement).toBe(opener);
+});
+
+it("gives focus back to the menu's button when it opened from there", async () => {
+  const { user } = atTable("17");
+  const menu = screen.getByRole("button", { name: "Menu" });
+  await user.click(menu);
+  await user.click(screen.getByRole("menuitem", { name: "Spin history" }));
+  await sheet();
+
+  await user.keyboard("{Escape}");
+
+  expect(document.activeElement).toBe(menu);
+});
+
 it("comes between Players and Rules in the menu", async () => {
   const { user } = atTable("17");
 
@@ -89,6 +112,29 @@ it("lists every number, each with its color in words", () => {
     ["00 green", "17 black", "32 red"],
     POCKETS.length + 3,
   ]);
+});
+
+it.each([
+  { color: "red", pocket: "32", lane: "col-start-1" },
+  { color: "green", pocket: "00", lane: "col-start-2" },
+  { color: "black", pocket: "17", lane: "col-start-3" },
+] as const)("has $color in its own lane", ({ pocket, lane }) => {
+  const { store } = atTable(pocket);
+
+  act(() => store.set(spinHistoryDialogAtom, true));
+
+  const [row] = within(screen.getByRole("dialog")).getAllByRole("listitem");
+  expect(row?.firstElementChild?.classList).toContain(lane);
+});
+
+it("says past spins don't change the next one", () => {
+  const { store } = atTable("17");
+
+  act(() => store.set(spinHistoryDialogAtom, true));
+
+  expect(
+    screen.queryByText("Past spins don’t change the next one."),
+  ).not.toBeNull();
 });
 
 it("says so when it's open with no spins", () => {
