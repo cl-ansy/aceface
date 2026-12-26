@@ -1,0 +1,35 @@
+{
+  "id": "place-then-clear",
+  "title": "A layout taken back leaves nothing to spin for",
+  "seats": {
+    "1": 100000
+  },
+  "draws": [],
+  "intents": [
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {
+        "17": 1000,
+        "red": 2000
+      }
+    },
+    {
+      "seat": 1,
+      "type": "setBets",
+      "bets": {}
+    },
+    {
+      "type": "timerExpired",
+      "timer": "betting"
+    }
+  ],
+  "expect": {
+    "rounds": [],
+    "balances": {
+      "1": 100000
+    },
+    "seated": [1],
+    "events": ["betsSet", "betsSet", "betsLocked"]
+  }
+}

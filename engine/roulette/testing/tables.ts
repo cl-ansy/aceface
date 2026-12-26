@@ -1,4 +1,5 @@
 import type { RandomInt } from "../../shoe.ts";
+import { deepFreeze } from "../../testing/values.ts";
 import type { TableEvent } from "../events.ts";
 import type { TableIntent } from "../intents.ts";
 import { reduce } from "../reducer.ts";
@@ -36,7 +37,7 @@ export function applied(
   intent: TableIntent,
   { now = 0, randomInt = noDraw }: StepOptions = {},
 ): Step {
-  const result = reduce(state, intent, now, randomInt);
+  const result = reduce(deepFreeze(state), intent, now, randomInt);
   if (result.kind === "rejected") {
     throw new Error(`${intent.type} refused: ${result.reason}`);
   }
