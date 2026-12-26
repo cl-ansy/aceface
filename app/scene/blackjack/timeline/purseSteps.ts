@@ -16,11 +16,8 @@ import {
   isPurseKey,
   tableLayout,
 } from "@/scene/blackjack/pieces/layout";
-import type {
-  ChipKey,
-  PieceKey,
-  PieceTarget,
-} from "@/scene/blackjack/pieces/layout";
+import type { ChipKey, PieceKey } from "@/scene/blackjack/pieces/layout";
+import type { PieceTarget } from "@/scene/common/timeline/moves";
 import { nextPurses } from "@/scene/blackjack/pieces/purse";
 import type { Purse, PurseFlow } from "@/scene/blackjack/pieces/purse";
 import { chipDenomination } from "@/scene/common/meshes/chipModel";

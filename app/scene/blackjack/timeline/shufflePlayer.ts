@@ -1,10 +1,11 @@
 import type { PublicView } from "@aceface/engine/blackjack";
 
+import { SHOE_POSE } from "@/scene/blackjack/pieces/layout";
 import { shoeCounts } from "@/scene/blackjack/pieces/shoeStackBody";
 import type {
-  InstancePool,
-  PooledInstance,
-} from "@/scene/blackjack/timeline/instancePool";
+  TableInstance,
+  TablePool,
+} from "@/scene/blackjack/timeline/tablePool";
 import {
   SHUFFLE_CARDS,
   shuffleFrame,
@@ -15,13 +16,14 @@ import type {
   ShufflePlan,
 } from "@/scene/blackjack/timeline/shuffle";
 import { MID_ROUND_SHUFFLE_MS } from "@/scene/blackjack/timeline/timing";
+import { BACK_LAYER } from "@/scene/common/meshes/cards";
 
 /** A shuffle playing or about to. */
 type Shuffle = {
   readonly plan: ShufflePlan;
   /** The shoe's front card, and the others the shuffle draws. */
-  readonly front: PooledInstance | undefined;
-  readonly cards: ReadonlyArray<PooledInstance>;
+  readonly front: TableInstance | undefined;
+  readonly cards: ReadonlyArray<TableInstance>;
   /** It has played `playedMs` of its own time at `from`, and plays the rest by `end`. */
   from: number;
   playedMs: number;
@@ -30,7 +32,7 @@ type Shuffle = {
 };
 
 /** Plays shuffles one after another, with cards lent by the pool. */
-export function createShufflePlayer(pool: InstancePool) {
+export function createShufflePlayer(pool: TablePool) {
   /** The shuffle playing or next to, then any after it. */
   const shuffles: Array<Shuffle> = [];
 
@@ -56,7 +58,9 @@ export function createShufflePlayer(pool: InstancePool) {
     };
     const end =
       start + (isMidRound ? MID_ROUND_SHUFFLE_MS : shuffleLength(plan));
-    const cards = Array.from({ length: SHUFFLE_CARDS }, () => pool.lendCard());
+    const cards = Array.from({ length: SHUFFLE_CARDS }, () =>
+      pool.lend("card", SHOE_POSE, BACK_LAYER),
+    );
     shuffles.push({
       plan,
       front: pool.at("shoe"),
@@ -130,3 +134,5 @@ export function createShufflePlayer(pool: InstancePool) {
     frame: () => shuffles[0]?.frame ?? null,
   };
 }
+
+export type ShufflePlayer = ReturnType<typeof createShufflePlayer>;

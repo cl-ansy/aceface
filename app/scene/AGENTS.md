@@ -1,6 +1,6 @@
 # app/scene
 
-The canvas, the camera, the models and how cards and chips are drawn. The bar, badges and purses are in `blackjack/AGENTS.md`, and everything that moves is in `blackjack/timeline/AGENTS.md`. The root `AGENTS.md` has the rules that hold everywhere.
+The canvas, the camera, the models and how cards and chips are drawn. The bar, badges and purses are in `blackjack/AGENTS.md`, and everything that moves is in `common/timeline/AGENTS.md`, with blackjack's own motion in `blackjack/timeline/AGENTS.md`. The root `AGENTS.md` has the rules that hold everywhere.
 
 ## Rendering pipeline
 

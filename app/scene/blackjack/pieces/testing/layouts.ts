@@ -9,7 +9,8 @@ import { createTableRules } from "@aceface/engine/blackjack";
 
 import { Vector3 } from "three";
 
-import type { CardKey, PieceTarget } from "@/scene/blackjack/pieces/layout";
+import type { CardKey } from "@/scene/blackjack/pieces/layout";
+import type { PieceTarget } from "@/scene/common/timeline/moves";
 import { NO_JITTER } from "@/scene/common/meshes/pose";
 import type { Pose } from "@/scene/common/meshes/pose";
 import { poseMatrix } from "@/scene/common/meshes/poseMatrix";

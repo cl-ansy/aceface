@@ -23,7 +23,7 @@ import {
   cutCardMatrix,
   standingShoe,
 } from "@/scene/blackjack/pieces/shoeStackBody";
-import type { InstanceFrame } from "@/scene/blackjack/timeline/instancePool";
+import type { InstanceFrame } from "@/scene/common/timeline/instancePool";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 import type { CardInstances } from "@/scene/common/meshes/cardLayer";
 import { setCardBow } from "@/scene/common/meshes/cardLayer";

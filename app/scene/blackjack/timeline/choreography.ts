@@ -3,11 +3,8 @@ import type { SeatNumber, ClientEvent } from "@aceface/engine/blackjack";
 
 import type { ChipDenomination } from "@/lib/chips";
 import { chipStack } from "@/scene/blackjack/pieces/chipStack";
-import type {
-  ChipKey,
-  PieceKey,
-  PieceTarget,
-} from "@/scene/blackjack/pieces/layout";
+import type { ChipKey, PieceKey } from "@/scene/blackjack/pieces/layout";
+import type { PieceTarget } from "@/scene/common/timeline/moves";
 import {
   chipIndex,
   chipSeat,
@@ -29,7 +26,7 @@ import {
   peekMove,
   cardLeaveMoves,
 } from "@/scene/blackjack/timeline/cardMoves";
-import { isSameTarget } from "@/scene/blackjack/timeline/moves";
+import { isSameTarget } from "@/scene/common/timeline/moves";
 import type { Move } from "@/scene/blackjack/timeline/moves";
 import {
   slidePath,
@@ -37,7 +34,7 @@ import {
   outOfRackSegments,
   stayPut,
 } from "@/scene/blackjack/timeline/paths";
-import type { Path } from "@/scene/blackjack/timeline/paths";
+import type { Path } from "@/scene/common/timeline/moves";
 import {
   isSwappedChip,
   boxChipChanges,

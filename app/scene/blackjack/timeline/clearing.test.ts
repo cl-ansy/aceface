@@ -7,7 +7,7 @@ import type { TableMessage } from "@/connection/TableConnection";
 import { handAnchors, sitAnchorKey } from "@/scene/blackjack/badges/anchors";
 import { cardLayout, DISCARD_POSE } from "@/scene/blackjack/pieces/layout";
 import type { CardKey } from "@/scene/blackjack/pieces/layout";
-import type { InstanceFrame } from "@/scene/blackjack/timeline/instancePool";
+import type { InstanceFrame } from "@/scene/common/timeline/instancePool";
 import {
   clearanceOver,
   clearanceOverFelt,

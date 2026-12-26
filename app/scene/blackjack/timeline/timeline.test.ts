@@ -12,7 +12,7 @@ import {
 } from "@/scene/blackjack/pieces/layout";
 import { FACE_UP_ROLL, NO_JITTER } from "@/scene/common/meshes/pose";
 import type { CardKey } from "@/scene/blackjack/pieces/layout";
-import type { InstanceFrame } from "@/scene/blackjack/timeline/instancePool";
+import type { InstanceFrame } from "@/scene/common/timeline/instancePool";
 import { DRAWN_POSE, PULLED_POSE } from "@/scene/blackjack/timeline/paths";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";

@@ -32,7 +32,8 @@ import {
   isPurseKey,
   pieceOf,
 } from "@/scene/blackjack/pieces/layout";
-import type { PieceKey, PieceTarget } from "@/scene/blackjack/pieces/layout";
+import type { PieceKey } from "@/scene/blackjack/pieces/layout";
+import type { PieceTarget } from "@/scene/common/timeline/moves";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
 import { seededRandom } from "@/scene/common/timeline/random";
 import {

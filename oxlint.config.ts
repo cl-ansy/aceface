@@ -139,6 +139,7 @@ export default defineConfig({
     },
     {
       files: [
+        "app/scene/common/timeline/**",
         "app/scene/blackjack/timeline/**",
         "app/scene/blackjack/pieces/cardRests.ts",
         "app/scene/blackjack/pieces/layout.ts",

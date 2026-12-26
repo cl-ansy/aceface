@@ -6,8 +6,10 @@ import {
   pieceOf,
   SHOE_POSE,
 } from "@/scene/blackjack/pieces/layout";
-import type { PieceKey, PieceTarget } from "@/scene/blackjack/pieces/layout";
-import type { JitterIn, Move } from "@/scene/blackjack/timeline/moves";
+import type { PieceKey } from "@/scene/blackjack/pieces/layout";
+import type { PieceTarget } from "@/scene/common/timeline/moves";
+import type { Move } from "@/scene/blackjack/timeline/moves";
+import type { JitterIn } from "@/scene/common/timeline/moves";
 import {
   dealPath,
   revealPath,

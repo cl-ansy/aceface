@@ -6,7 +6,7 @@ The bar, the badges, the panels, chips and purses, and the keys. `../AGENTS.md` 
 - `badges/`: the hands' badges, tags and names, the Sit buttons, and where they stand.
 - `panels/`: the corner, its menu and what they open.
 - `pieces/`: the cards, the chips, the shoe and the peeker, where they rest, and the meshes that draw them.
-- `timeline/`: all motion, with an `AGENTS.md` of its own.
+- `timeline/`: blackjack's motion, with an `AGENTS.md` of its own. It runs on `../common/timeline/`.
 
 A file goes with the group that mounts it or that it's about, and its test goes with it. One that two groups use equally stays in this folder, so the bar never imports another group.
 

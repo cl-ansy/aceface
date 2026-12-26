@@ -5,7 +5,7 @@ import type { Hand } from "@aceface/engine/blackjack";
 import type { TableMessage } from "@/connection/TableConnection";
 import { peekerModel } from "@/scene/blackjack/pieces/testing/peekerModel";
 import type { Jitter } from "@/scene/common/meshes/pose";
-import type { InstanceFrame } from "@/scene/blackjack/timeline/instancePool";
+import type { InstanceFrame } from "@/scene/common/timeline/instancePool";
 import {
   clearanceBetween,
   clearanceOverFelt,

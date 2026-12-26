@@ -9,7 +9,8 @@ import { Vector3 } from "three";
 import { TABLE } from "@/lib/table";
 import { FACE_DOWN_BOW } from "@/scene/blackjack/pieces/cardRests";
 import { MAX_PURSE_COLUMN } from "@/scene/blackjack/pieces/purse";
-import type { ChipKey, PieceTarget } from "@/scene/blackjack/pieces/layout";
+import type { ChipKey } from "@/scene/blackjack/pieces/layout";
+import type { PieceTarget } from "@/scene/common/timeline/moves";
 import {
   cardLayout,
   chipIndex,
