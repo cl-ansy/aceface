@@ -6,26 +6,32 @@ import { atomStore } from "@/state/store";
 // times, so a total built from them would grow mid-load and pull the bar back.
 export const ASSET_BYTES = {
   "/assets/models/Blackjack.glb": 9_947_512,
+  "/assets/models/Roulette.glb": 14_416_380,
   "/assets/cards/cards.ktx2": 1_355_424,
   "/assets/chips/chips.ktx2": 2_749_225,
 } as const;
 
 export type AssetPath = keyof typeof ASSET_BYTES;
 
-const TOTAL_BYTES = Object.values(ASSET_BYTES).reduce(
-  (total, bytes) => total + bytes,
-  0,
-);
+/** The files this page loads, which the loading bar counts. */
+export const pageAssetsAtom = atom<ReadonlyArray<AssetPath>>([
+  "/assets/models/Blackjack.glb",
+  "/assets/cards/cards.ktx2",
+  "/assets/chips/chips.ktx2",
+]);
 
 const loadedBytesAtom = atom<Readonly<Partial<Record<AssetPath, number>>>>({});
 
 /** How much of the table's files has downloaded, from 0 to 100. */
 export const loadingPercentageAtom = atom((get) => {
-  const loaded = Object.values(get(loadedBytesAtom)).reduce(
-    (total, bytes) => total + bytes,
+  const paths = get(pageAssetsAtom);
+  const loadedBytes = get(loadedBytesAtom);
+  const loaded = paths.reduce(
+    (total, path) => total + (loadedBytes[path] ?? 0),
     0,
   );
-  return (loaded / TOTAL_BYTES) * 100;
+  const size = paths.reduce((total, path) => total + ASSET_BYTES[path], 0);
+  return (loaded / size) * 100;
 });
 
 /** Records how many of a file's bytes have arrived so far, not how many are new. */
