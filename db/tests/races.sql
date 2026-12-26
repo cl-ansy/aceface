@@ -120,6 +120,38 @@ SELECT test.run('b', test.refund(:'player', 'one')) \g /dev/null
 SELECT test.ok(balance_cents = 100000, '  and trying again gives the money back')
 FROM wallets WHERE user_id = :'player';
 
+-- AN EARLY CASH-OUT AND A REFUND
+
+CREATE FUNCTION test.early_cash_out(player uuid, sitting text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('SELECT test.move(%L, %L, ''earlyCashOut'', 60000, 0); ',
+    player, sitting);
+$$;
+
+SELECT test.new_player(100000) AS player \gset
+SELECT test.move(:'player', 'one', 'buyIn', -100000, 0) \g /dev/null
+SELECT test.race(test.lock(:'player') || test.early_cash_out(:'player', 'one'),
+  test.lock(:'player') || test.refund(:'player', 'one')) AS outcome \gset
+SELECT test.ok(:'outcome' = '23514' AND balance_cents = 60000,
+  'a refund that arrives during an early cash-out fails')
+FROM wallets WHERE user_id = :'player';
+
+SELECT test.new_player(100000) AS player \gset
+SELECT test.move(:'player', 'one', 'buyIn', -100000, 0) \g /dev/null
+SELECT test.race(test.early_cash_out(:'player', 'one'), test.refund(:'player', 'one'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = '23514' AND balance_cents = 60000,
+  '  and without the lock too')
+FROM wallets WHERE user_id = :'player';
+
+SELECT test.new_player(100000) AS player \gset
+SELECT test.move(:'player', 'one', 'buyIn', -100000, 0) \g /dev/null
+SELECT test.race(test.lock(:'player') || test.refund(:'player', 'one'),
+  test.lock(:'player') || test.early_cash_out(:'player', 'one')) AS outcome \gset
+SELECT test.ok(:'outcome' = '23514' AND balance_cents = 100000,
+  'an early cash-out that arrives during a refund fails')
+FROM wallets WHERE user_id = :'player';
+
 -- THE ORDER OF A PLAYER'S ROWS
 -- b's insert draws its id first and waits. a's then goes in ahead of it. Neither
 -- the ids nor the totals may say otherwise, though b never called lock_wallets.
@@ -183,11 +215,12 @@ SELECT test.ok(
 SELECT test.new_player(0) AS player \gset
 SELECT uuidv7() AS instance \gset
 SELECT test.run('a', 'BEGIN; ' || test.lock(:'player')) \g /dev/null
-SELECT test.run('b', 'SET lock_timeout = ''1s''; ' || format(
+SELECT test.start('b', 'SET lock_timeout = ''1s''; ' || format(
   'SELECT test.save_round(%L, 10, %L); RESET lock_timeout;',
   :'instance', :'player')) \g /dev/null
+SELECT test.finish('b') AS outcome \gset
 SELECT test.run('a', 'COMMIT;') \g /dev/null
-SELECT test.ok(true, 'a round is saved while its player''s wallet is locked');
+SELECT test.ok(:'outcome' = 'done', 'a round is saved while its player''s wallet is locked');
 
 SELECT test.run('admin', format(
   'BEGIN; SELECT user_id FROM wallets WHERE user_id = %L FOR UPDATE;',
@@ -196,8 +229,8 @@ SELECT test.start('b', format('SELECT test.save_round(%L, 11, %L);',
   :'instance', :'player')) \g /dev/null
 SELECT test.wait_until_blocked('b', 'admin') \g /dev/null
 SELECT test.run('admin', 'COMMIT;') \g /dev/null
-SELECT test.finish('b') \g /dev/null
-SELECT test.ok(true, '  with FOR UPDATE and not NO KEY, it has to wait');
+SELECT test.finish('b') AS outcome \gset
+SELECT test.ok(:'outcome' = 'done', '  with FOR UPDATE and not NO KEY, it has to wait');
 
 SELECT uuidv7() AS instance \gset
 SELECT format('SELECT test.save_round(%L, 10, %L, ''{"deckCount": 2}''); ',

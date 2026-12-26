@@ -96,6 +96,15 @@ FROM wallets WHERE user_id = :'player';
 SELECT test.fails(format('SELECT test.move(%L, ''one'', ''refund'', 100000, 0)', :'player'),
   '23514', 'a refund after a cash-out fails');
 
+SELECT test.new_player(100000) AS early \gset
+SELECT test.move(:'early', 'one', 'buyIn', -100000, 0) \g /dev/null
+SELECT test.move(:'early', 'one', 'earlyCashOut', 60000, 0) \g /dev/null
+SELECT test.fails(format('SELECT test.move(%L, ''one'', ''refund'', 100000, 0)', :'early'),
+  '23514', 'a refund after an early cash-out fails');
+SELECT test.move(:'early', 'one', 'cashOut', 50000, 0) \g /dev/null
+SELECT test.ok(balance_cents = 110000, 'and the cash-out still pays after it')
+FROM wallets WHERE user_id = :'early';
+
 SELECT test.move(:'player', 'two', 'buyIn', -110000, 0) \g /dev/null
 SELECT test.move(:'player', 'two', 'refund', 110000, 0) \g /dev/null
 SELECT test.fails(format('SELECT test.move(%L, ''two'', %L, 110000, 0)', :'player', kind),
@@ -108,6 +117,55 @@ SELECT test.fails(format('SELECT test.move(%L, ''three'', ''earlyCashOut'', 1, 0
   '23514', 'an early cash-out after the cash-out fails');
 SELECT test.ok(balance_cents = 110000, 'none of those paid anything')
 FROM wallets WHERE user_id = :'player';
+
+-- EVERY ORDER OF THE FOUR KINDS ON ONE SITTING
+-- Five in a row, so each also comes twice, and after ones that failed.
+
+CREATE FUNCTION pg_temp.sitting(kinds text[]) RETURNS text
+LANGUAGE plpgsql AS $$
+DECLARE
+  player uuid := test.new_player(100000);
+  kind text;
+BEGIN
+  FOREACH kind IN ARRAY kinds LOOP
+    BEGIN
+      PERFORM test.move(player, 'one', kind, CASE kind
+        WHEN 'buyIn' THEN -100000
+        WHEN 'earlyCashOut' THEN 60000
+        WHEN 'cashOut' THEN 50000
+        ELSE coalesce((
+          SELECT -balance_change_cents FROM ledger
+          WHERE user_id = player AND ref = 'one' AND ledger.kind = 'buyIn'), 0)
+      END, 0);
+    EXCEPTION WHEN check_violation THEN
+      NULL;
+    END;
+  END LOOP;
+  RETURN (
+    SELECT concat_ws(', ', string_agg(ledger.kind, ', ' ORDER BY id), balance_cents)
+    FROM wallets
+    LEFT JOIN ledger ON ledger.user_id = wallets.user_id AND ref = 'one'
+    WHERE wallets.user_id = player GROUP BY balance_cents
+  );
+END;
+$$;
+WITH kinds (kind) AS (
+  VALUES ('buyIn'), ('earlyCashOut'), ('cashOut'), ('refund')
+), endings AS MATERIALIZED (
+  SELECT pg_temp.sitting(ARRAY[a.kind, b.kind, c.kind, d.kind, e.kind]) AS ending
+  FROM kinds AS a, kinds AS b, kinds AS c, kinds AS d, kinds AS e
+)
+SELECT test.ok(count(*) = 1024 AND count(DISTINCT ending) = 7
+    AND bool_and(ending IN (
+      '100000',
+      'refund, 100000',
+      'buyIn, 0',
+      'buyIn, refund, 100000',
+      'buyIn, cashOut, 50000',
+      'buyIn, earlyCashOut, 60000',
+      'buyIn, earlyCashOut, cashOut, 110000')),
+  format('all %s orders end in one of the 7 ways they may', count(*)))
+FROM endings;
 
 -- WHAT ISN'T ALLOWED FAILS WHOLE
 
@@ -153,6 +211,13 @@ FROM (VALUES
   (:'seated', 'cashOut', 100, 100, NULL, 'ledger_signs_check'),
   (:'seated', 'cashOut', 100, 0, uuidv7(), 'ledger_sitting_ref_check')
 ) AS wrong (player, kind, balance_change, debt_change, sitting, broken);
+
+INSERT INTO "user" ("name", "email", "emailVerified")
+VALUES ('Guest 0001', gen_random_uuid() || '@example.com', false)
+RETURNING "id" AS walletless \gset
+SELECT test.fails(format('SELECT test.move(%L, ''x'', %L, 0, 0)', :'walletless', kind),
+  '23503', format('a %s for a player with no wallet fails', kind))
+FROM (VALUES ('cashOut'), ('refund')) AS payouts (kind);
 
 SELECT test.fails(
   format('INSERT INTO ledger (user_id, table_code, ref, kind,
@@ -294,6 +359,19 @@ FROM tables WHERE instance_id = :'instance';
 SELECT test.ok(pg_temp.save(:'instance', 1, 'blackjack', 312, 0, :'players', :'hands')
     AND NOT pg_temp.save(:'instance', 1, 'blackjack', 312, 0, '[]', '[]'),
   'a round that''s saved still says so, whatever comes with it again');
+
+SELECT test.fails(format('SELECT pg_temp.save(%L, 2, %L, NULL, NULL, %L, ''[]'')',
+    :'instance', game, :'players'), '23514',
+  format('a round with no hands at a stored blackjack table, sent as %s, is refused',
+    coalesce(game, 'null')))
+FROM (VALUES ('roulette'), (NULL)) AS wrong (game);
+
+SELECT :'players'::jsonb || jsonb_build_array(jsonb_build_object('seat', 2,
+  'userId', :'player', 'sittingRef', uuidv7(), 'wageredCents', 100,
+  'netCents', 100)) AS two_players \gset
+SELECT test.fails(format('SELECT pg_temp.save(%L, 2, ''blackjack'', 312, 0, %L, %L)',
+    :'instance', :'two_players', :'hands'), '23514',
+  'a blackjack round with a seat that has no hand is refused');
 
 SELECT test.fails(format('UPDATE %I SET %I = NULL', name, changed), '42501',
   format('%s can''t be updated', name))

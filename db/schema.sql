@@ -215,6 +215,16 @@ BEGIN
       RAISE EXCEPTION 'refund % is not what its buy-in took', NEW.ref
         USING ERRCODE = 'check_violation';
     END IF;
+
+    -- An early cash-out leaves the sitting open, for the cash-out after it.
+    IF EXISTS (
+      SELECT FROM public.ledger
+      WHERE user_id = NEW.user_id AND table_code = NEW.table_code
+        AND ref = NEW.ref AND kind = 'earlyCashOut'
+    ) THEN
+      RAISE EXCEPTION 'refund % comes after an early cash-out', NEW.ref
+        USING ERRCODE = 'check_violation';
+    END IF;
   END IF;
 
   -- Money comes back only from an open sitting. A refund with no buy-in gives
@@ -447,10 +457,12 @@ LANGUAGE plpgsql SET search_path = ''
 AS $$
 DECLARE
   saved_table_id bigint;
+  -- The table's own, whatever p_game says about one that's already stored.
+  saved_game text;
   saved_round_id bigint;
   has_hands boolean;
 BEGIN
-  SELECT id INTO saved_table_id
+  SELECT id, game INTO saved_table_id, saved_game
   FROM public.tables WHERE instance_id = p_instance_id;
 
   IF NOT FOUND THEN
@@ -460,7 +472,7 @@ BEGIN
     VALUES (p_instance_id, p_table_code, p_game, p_rules)
     ON CONFLICT (instance_id) DO NOTHING;
 
-    SELECT id INTO STRICT saved_table_id
+    SELECT id, game INTO STRICT saved_table_id, saved_game
     FROM public.tables WHERE instance_id = p_instance_id;
   END IF;
 
@@ -482,11 +494,22 @@ BEGIN
   END IF;
 
   has_hands := coalesce(jsonb_array_length(p_hands), 0) > 0;
-  IF has_hands <> (p_game = 'blackjack')
+  IF has_hands <> (saved_game = 'blackjack')
     OR has_hands <> (p_shoe_cards_left IS NOT NULL)
     OR has_hands <> (p_hi_lo_count IS NOT NULL)
   THEN
     RAISE EXCEPTION 'round % needs hands, cards left and a count at blackjack, and only there', p_seq
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  IF has_hands AND EXISTS (
+    SELECT FROM jsonb_to_recordset(p_players) AS player (seat smallint)
+    WHERE NOT EXISTS (
+      SELECT FROM jsonb_to_recordset(p_hands) AS dealt (seat smallint)
+      WHERE dealt.seat = player.seat
+    )
+  ) THEN
+    RAISE EXCEPTION 'round % has a seat with no hand', p_seq
       USING ERRCODE = 'check_violation';
   END IF;
 
