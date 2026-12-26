@@ -43,3 +43,15 @@ it.each([
 it("says when there's no maximum", () => {
   expect(rows({ maxBetCents: null }).get("Maximum")).toBe("None");
 });
+
+it("says how long you have to bet", () => {
+  expect(rows({ bettingWindowMs: 20_000 }).get("Betting")).toBe(
+    "20 seconds from the first bet",
+  );
+});
+
+it("says when you lose your seat", () => {
+  expect(rows().get("Your seat")).toBe(
+    "Lost after 3 rounds in a row with no bet",
+  );
+});

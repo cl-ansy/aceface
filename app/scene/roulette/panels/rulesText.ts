@@ -1,4 +1,9 @@
-import { POCKETS, spotCreditCents, SPOTS } from "@aceface/engine/roulette";
+import {
+  MISSED_WINDOWS_BEFORE_RELEASE,
+  POCKETS,
+  spotCreditCents,
+  SPOTS,
+} from "@aceface/engine/roulette";
 import type { Spot, TableRules } from "@aceface/engine/roulette";
 
 import { formatAmount } from "@/lib/currency";
@@ -7,6 +12,7 @@ import { payoutText } from "@/scene/roulette/hud/spotText";
 
 const PERCENT = 100;
 const EDGE_DECIMALS = 2;
+const MS_PER_SECOND = 1000;
 
 const BETS: ReadonlyArray<{
   readonly kind: Spot["kind"];
@@ -72,7 +78,7 @@ function limitRows({
   ];
 }
 
-/** Every bet with what it covers and pays, and this table's odds and limits. */
+/** Every bet with what it covers and pays, and this table's odds, limits and timing. */
 export function rulesSummary(rules: TableRules): ReadonlyArray<FactGroup> {
   const edge = (houseEdge(spotOf("straight")) * PERCENT).toFixed(EDGE_DECIMALS);
   return [
@@ -89,6 +95,14 @@ export function rulesSummary(rules: TableRules): ReadonlyArray<FactGroup> {
         { label: "0 and 00", value: "Every outside bet loses" },
         { label: "House edge", value: `${edge}% on every bet` },
         ...limitRows(rules),
+        {
+          label: "Betting",
+          value: `${rules.bettingWindowMs / MS_PER_SECOND} seconds from the first bet`,
+        },
+        {
+          label: "Your seat",
+          value: `Lost after ${MISSED_WINDOWS_BEFORE_RELEASE} rounds in a row with no bet`,
+        },
       ],
     },
   ];
