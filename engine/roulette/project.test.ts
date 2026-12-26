@@ -70,6 +70,17 @@ describe("the projection between a spin's events", () => {
     expect(viewAt("numberDrawn").round).toEqual({ pocket: "1" });
   });
 
+  it.each<TableEventType>(["betsLocked", "numberDrawn", "betsSettled"])(
+    "leaves the number out of the past ones at %s",
+    (type) => {
+      expect(viewAt(type).pastPockets).toEqual(["1"]);
+    },
+  );
+
+  it("adds the number to the past ones as the round ends", () => {
+    expect(viewAt("roundEnded").pastPockets).toEqual(["1", "1"]);
+  });
+
   it("leaves the chips down until their seat is settled", () => {
     expect(viewAt("numberDrawn").seats[1]?.bets).toEqual(RED);
   });

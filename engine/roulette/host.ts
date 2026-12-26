@@ -21,7 +21,8 @@ export type StaleStoredField = None<StaleField<StoredTable, TableState>>;
 
 /**
  * A stored table with its config's betting window, and the config's value for
- * any rule it was stored without. A deadline already set stays as it is.
+ * any rule it was stored without. A deadline already set stays as it is. A
+ * table stored before `pastPockets` starts from its last round's.
  */
 export function withTimeLimits(
   stored: StoredTable,
@@ -34,6 +35,9 @@ export function withTimeLimits(
       ...stored.rules,
       bettingWindowMs: rules.bettingWindowMs,
     },
+    pastPockets:
+      stored.pastPockets ??
+      (stored.lastRound === null ? [] : [stored.lastRound.pocket]),
   };
 }
 

@@ -11,11 +11,13 @@ import type { Step } from "./testing/tables.ts";
 import type { Pocket } from "./wheel.ts";
 
 // Tables as a Durable Object stores them: one nobody has sat at, one with a
-// bet on every spot, and one between rounds. They stand for the tables already
-// out there, so a change to TableState never regenerates them.
+// bet on every spot, one between rounds, all three from before past numbers
+// were kept, and one with some. They stand for the tables already out there, so
+// a change to TableState never regenerates them.
 const FRESH = "storedFresh.json";
 const MID_WINDOW = "storedMidWindow.json";
 const BETWEEN_ROUNDS = "storedBetweenRounds.json";
+const WITH_PAST_POCKETS = "storedWithPastPockets.json";
 
 /** The table as the Worker loads it. */
 function loadStoredTable(fileName: string): TableState {
@@ -107,6 +109,10 @@ describe("a table stored between rounds", () => {
     });
   });
 
+  it("starts its past numbers from its last round", () => {
+    expect(loadStoredTable(BETWEEN_ROUNDS).pastPockets).toEqual(["17"]);
+  });
+
   it("takes a player's last bets again", () => {
     const spun = timedOut(repeated(), { randomInt: landingOn("17") });
 
@@ -132,12 +138,37 @@ describe("a table stored between rounds", () => {
   });
 });
 
-it("a table stored before anyone sat takes a first player", () => {
-  const { state } = applied(loadStoredTable(FRESH), {
-    type: "join",
-    seat: 1,
-    balanceCents: 1000,
+describe("a table stored with past numbers", () => {
+  it("keeps them", () => {
+    expect(loadStoredTable(WITH_PAST_POCKETS).pastPockets).toEqual([
+      "00",
+      "32",
+      "0",
+      "17",
+    ]);
   });
 
-  expect(state.seats[1]?.balanceCents).toBe(1000);
+  it("adds the next spin's", () => {
+    const { state } = timedOut(loadStoredTable(WITH_PAST_POCKETS), {
+      randomInt: landingOn("5"),
+    });
+
+    expect(state.pastPockets).toEqual(["5", "00", "32", "0", "17"]);
+  });
+});
+
+describe("a table stored before anyone sat", () => {
+  it("takes a first player", () => {
+    const { state } = applied(loadStoredTable(FRESH), {
+      type: "join",
+      seat: 1,
+      balanceCents: 1000,
+    });
+
+    expect(state.seats[1]?.balanceCents).toBe(1000);
+  });
+
+  it("has no past numbers", () => {
+    expect(loadStoredTable(FRESH).pastPockets).toEqual([]);
+  });
 });

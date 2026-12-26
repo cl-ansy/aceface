@@ -4,6 +4,7 @@ import type { TableIntent } from "./intents.ts";
 import { reduce } from "./reducer.ts";
 import { IDLE_TABLE_MS, SPIN_MS } from "./rules.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
+import { MAX_PAST_POCKETS } from "./state.ts";
 import type { Bets, TableState } from "./state.ts";
 import {
   after,
@@ -14,6 +15,7 @@ import {
   timedOut,
 } from "./testing/tables.ts";
 import { POCKETS } from "./wheel.ts";
+import type { Pocket } from "./wheel.ts";
 
 const NOW = 1000;
 const WINDOW_MS = 20_000;
@@ -44,6 +46,13 @@ function betting(
 /** Plays a spin that only seat 1 bets on. */
 function missedOnce(state: TableState) {
   return timedOut(after(state, [setBets(1, RED)]), ON_BLACK);
+}
+
+/** Plays a spin that lands in this pocket. */
+function spunTo(state: TableState, pocket: Pocket): TableState {
+  return timedOut(after(state, [setBets(1, RED)]), {
+    randomInt: landingOn(pocket),
+  }).state;
 }
 
 function refusal(state: TableState, intent: TableIntent): string | null {
@@ -302,6 +311,27 @@ describe("a spin", () => {
     expect(next.seats[1]?.lastBets).toEqual(RED);
   });
 
+  it("puts its number ahead of the ones before", () => {
+    const state = spunTo(spunTo(seatedTable([1]), "17"), "00");
+
+    expect(state.pastPockets).toEqual(["00", "17"]);
+  });
+
+  it("drops the oldest number once the list is full", () => {
+    const full: TableState = {
+      ...seatedTable([1]),
+      pastPockets: [
+        ...Array.from({ length: MAX_PAST_POCKETS - 1 }, () => "5" as const),
+        "17",
+      ],
+    };
+
+    expect(spunTo(full, "00").pastPockets).toEqual([
+      "00",
+      ...full.pastPockets.slice(0, -1),
+    ]);
+  });
+
   it("draws once, from every pocket", () => {
     const randomInt = vi.fn(landingOn("2"));
 
@@ -339,6 +369,13 @@ describe("a window that ends with no bets", () => {
     const empty = after(state, [setBets(1, RED), setBets(1, {})]);
 
     expect(timedOut(empty).state.lastRound).toEqual(state.lastRound);
+  });
+
+  it("adds no past number", () => {
+    const { state } = timedOut(betting(), ON_BLACK);
+    const empty = after(state, [setBets(1, RED), setBets(1, {})]);
+
+    expect(timedOut(empty).state.pastPockets).toEqual(["2"]);
   });
 });
 

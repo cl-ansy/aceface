@@ -37,6 +37,7 @@ A round is a betting window, one draw and the payout.
 - **The draw.** The number is drawn as the bets lock, each pocket as likely as any other, and everyone is sent it in the same update. Before that it doesn't exist, so nothing can leak it **(house decision)**.
 - **The payout** comes in that update too. Losing bets go to the house and winning ones pay their odds with the stake back. The ball takes up to 10 seconds to land on screen (`SPIN_MS`). A player can bet again before it does, and the new window then counts from the landing, so skipping the animation takes no time from the others **(house decision)**.
 - **A window that closes with no bets** spins nothing, and the table waits for a first bet again **(house decision)**.
+- **Past numbers.** The table keeps the last 100 numbers the ball landed on and shows them to everyone, seated or not **(house decision)**.
 - Bets and a ready sent from a view older than the last lock are refused with `tooLate`, since they were meant for the spin that's over **(house decision)**.
 
 ## 4. Seats

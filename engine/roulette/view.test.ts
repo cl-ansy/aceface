@@ -38,6 +38,12 @@ describe("viewFor", () => {
     expect(viewFor(seatedTable([1]), []).deadline).toBeNull();
   });
 
+  it("shows a spectator the past numbers", () => {
+    const { state } = timedOut(betting, { randomInt: landingOn("0") });
+
+    expect(viewFor(state, []).pastPockets).toEqual(["0"]);
+  });
+
   it("lists a seat's legal actions", () => {
     expect(viewFor(betting, [2]).you?.seats).toMatchObject([
       { seat: 2, actions: ["ready", "leave"] },

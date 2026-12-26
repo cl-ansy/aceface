@@ -78,6 +78,7 @@ export type StoredTable = {
   readonly seats: Readonly<Partial<Record<StoredSeatNumber, StoredSeat>>>;
   readonly round: null;
   readonly lastRound: StoredRoundSummary | null;
+  readonly pastPockets?: ReadonlyArray<StoredPocket>;
   readonly nextDeadline: {
     readonly id: number;
     readonly timer: "idle" | "betting";

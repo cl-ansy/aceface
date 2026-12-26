@@ -1,6 +1,6 @@
 import { SEAT_NUMBERS } from "./rules.ts";
 import type { SeatNumber } from "./rules.ts";
-import { hasBets } from "./state.ts";
+import { hasBets, withPastPocket } from "./state.ts";
 import type { ClientEvent, SeatView, TableView } from "./view.ts";
 
 /** What every viewer of the table sees: a view without the viewer's own part. */
@@ -109,7 +109,12 @@ function apply(view: PublicView, event: ClientEvent): PublicView {
       };
     }
     case "roundEnded":
-      return { ...view, round: null, lastRound: event.summary };
+      return {
+        ...view,
+        round: null,
+        lastRound: event.summary,
+        pastPockets: withPastPocket(view.pastPockets, event.summary.pocket),
+      };
   }
 }
 

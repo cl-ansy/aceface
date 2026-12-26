@@ -47,6 +47,7 @@ function viewWith(
     ),
     round: null,
     lastRound: null,
+    pastPockets: [],
     deadline: null,
     ...changes,
   };
