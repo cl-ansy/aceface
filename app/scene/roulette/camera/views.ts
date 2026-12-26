@@ -33,6 +33,7 @@ export const BAR_PX = 128;
 export const CORNER_PX = 48;
 /** The recent numbers' tap area, at the left of the layout and the wheel. */
 export const RECENT_NUMBERS_PX = 44;
+export const RECENT_NUMBER_HEIGHT_PX = 28;
 /** The list of your bets, at the right of the layout on a window that shows it there. */
 export const BETS_PANEL_PX = 232;
 export const MAX_DISTANCE = 40;

@@ -10,6 +10,7 @@ import {
   CORNER_PX,
   HEADER_PX,
   MAX_DISTANCE,
+  RECENT_NUMBER_HEIGHT_PX,
   RECENT_NUMBERS_PX,
   viewOf,
   viewPose,
@@ -27,7 +28,6 @@ const EIGHT_PLAYERS_PX = 236;
 /** Your bets' title and total. */
 const LIST_HEAD_PX = 42;
 const BET_ROW_PX = 56;
-const RECENT_NUMBER_PX = 28;
 /** What a phone on its side keeps clear at its left, at most. */
 const NOTCH_PX = 59;
 /** Under this a screen shows the recent numbers it has room for. */
@@ -129,11 +129,61 @@ it.each(SCREENS.filter(({ height }) => height >= SHORT_SCREEN_PX))(
   ({ width, height }) => {
     const count = width < BAR_BREAKPOINT_PX ? PHONE_COUNT : MAX_COUNT;
 
-    expect(CORNER_PX + count * RECENT_NUMBER_PX).toBeLessThanOrEqual(
+    expect(CORNER_PX + count * RECENT_NUMBER_HEIGHT_PX).toBeLessThanOrEqual(
       height - BAR_PX - PLATE_PX,
     );
   },
 );
+
+describe("the recent numbers on a squarish window", () => {
+  const [
+    ,
+    minWidthRatio,
+    minHeightRatio,
+    widthRatio,
+    heightRatio,
+    shortPx,
+    shortWidthRatio,
+    shortHeightRatio,
+  ] = (
+    /squarish \(@media \(aspect-ratio >= (\d+)\/(\d+)\) and \(\(aspect-ratio <= (\d+)\/(\d+)\) or \(\(height < (\d+)px\) and \(aspect-ratio <= (\d+)\/(\d+)\)\)\)\)/.exec(
+      globalsCss,
+    ) ?? []
+  ).map(Number);
+  const minRatio = minWidthRatio! / minHeightRatio!;
+  const maxRatio = widthRatio! / heightRatio!;
+  const maxShortRatio = shortWidthRatio! / shortHeightRatio!;
+
+  function isHidden({ width, height }: (typeof SCREENS)[number]): boolean {
+    const ratio = width / height;
+    return (
+      ratio >= minRatio &&
+      ratio <= (height < shortPx! ? maxShortRatio : maxRatio)
+    );
+  }
+
+  it.each(SCREENS)("still show at $width by $height", (screen) => {
+    expect(isHidden(screen)).toBe(false);
+  });
+
+  it("are hidden where they'd cover bets", () => {
+    expect(isHidden({ width: 620, height: 460 })).toBe(true);
+  });
+
+  it.each([
+    { height: shortPx! - 1, ratio: maxShortRatio },
+    { height: shortPx!, ratio: maxRatio },
+  ])(
+    "have room beside the layout just past the cutoff, $height high",
+    ({ height, ratio }) => {
+      const width = Math.floor(height * ratio) + 1;
+
+      const { left } = screenBox(LAYOUT_CORNERS, false, { width, height });
+
+      expect(left).toBeGreaterThan(RECENT_NUMBERS_PX);
+    },
+  );
+});
 
 it("prints 19 to 36 clear of the bar's plate on the shortest phone", () => {
   const foot = new Vector3(

@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import {
   BAR_PX,
   CORNER_PX,
+  RECENT_NUMBER_HEIGHT_PX,
   RECENT_NUMBERS_PX,
 } from "@/scene/roulette/camera/views";
 import { PocketCell } from "@/scene/roulette/hud/PocketCell";
@@ -16,9 +17,9 @@ export const MAX_COUNT = 10;
 export const PHONE_COUNT = 8;
 
 /** As many whole numbers as a short screen has room for between the corner and the keys, which have 8px of the bottom inset in them. */
-const FITTED_HEIGHT = `round(down, 100dvh - ${CORNER_PX + BAR_PX}px - env(safe-area-inset-top) - max(0px, env(safe-area-inset-bottom) - 8px), 1.75rem)`;
+const FITTED_HEIGHT = `round(down, 100dvh - ${CORNER_PX + BAR_PX}px - env(safe-area-inset-top) - max(0px, env(safe-area-inset-bottom) - 8px), ${RECENT_NUMBER_HEIGHT_PX}px)`;
 
-/** Where the ball has landed, newest at the top. Pressing it opens the rest. */
+/** Where the ball has landed, newest at the top. Pressing it opens the rest. A squarish window has no room for it. */
 export function RecentNumbers() {
   const pockets = useAtomValue(pastPocketsAtom);
   const setHistoryOpen = useSetAtom(spinHistoryDialogAtom);
@@ -26,7 +27,7 @@ export function RecentNumbers() {
     return null;
   }
   return (
-    <div className="relative shrink-0">
+    <div className="squarish:hidden relative shrink-0">
       {/* Over the numbers, and larger than they are while there's one. */}
       <button
         type="button"
@@ -47,8 +48,9 @@ export function RecentNumbers() {
             // Numbers repeat, so one is known by its place in the column.
             key={index}
             className={cn(index >= PHONE_COUNT && "max-bar:hidden")}
+            style={{ height: RECENT_NUMBER_HEIGHT_PX }}
           >
-            <PocketCell pocket={pocket} className="h-7 w-9" />
+            <PocketCell pocket={pocket} className="h-full w-9" />
           </li>
         ))}
       </ol>

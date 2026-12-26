@@ -150,6 +150,13 @@
 */
 @custom-variant beside-layout (@media (width >= 80rem) and (height >= 600px) and (aspect-ratio >= 8/5));
 
+/*
+  A squarish window, where the printed layout reaches the left edge, so the
+  recent numbers would take presses from its bets. views.test.ts holds the
+  windows just wider to the room they need.
+*/
+@custom-variant squarish (@media (aspect-ratio >= 1/1) and ((aspect-ratio <= 6/5) or ((height < 480px) and (aspect-ratio <= 7/4))));
+
 /* Everything short: keys, totals, amounts, titles and tabs. Never a sentence. */
 @utility caps {
   font-family: var(--font-condensed);
