@@ -1,19 +1,41 @@
 import { expect, it } from "vitest";
 
-import { POCKETS } from "@aceface/engine/roulette";
+import { onOwnClock } from "@/connection/roulette";
+import { messageTable } from "@/scene/roulette/timeline/testing";
 
-import { landingOn } from "@/connection/roulette";
+const AHEAD_MS = 5000;
 
-it.each(["0", "00", "17"])(
-  "draws %s every time when asked for it",
-  (number) => {
-    expect(POCKETS[landingOn(number)?.(POCKETS.length) ?? -1]).toBe(number);
-  },
-);
+/** The message that opens a betting window. The table's clock stays at 0. */
+function windowOpened() {
+  const table = messageTable([1, 2]);
+  const bet = table.act(1, { type: "setBets", bets: { red: 1000 } });
+  return { table, bet, at: bet.view.deadline?.at ?? 0 };
+}
 
-it.each([null, "", "37", "017", "red"])(
-  "leaves the draw alone for %j, which isn't on the wheel",
-  (number) => {
-    expect(landingOn(number)).toBeUndefined();
-  },
-);
+it("moves the window's end onto the page's clock, in the view and its event alike", () => {
+  const { bet, at } = windowOpened();
+
+  const moved = onOwnClock({ ...bet, sentAt: 0 }, AHEAD_MS);
+
+  expect(moved).toMatchObject({
+    view: { deadline: { timer: "betting", at: at + AHEAD_MS } },
+    events: [{ type: "betsSet", deadlineAt: at + AHEAD_MS }],
+  });
+});
+
+it("moves a snapshot's window", () => {
+  const { table, at } = windowOpened();
+
+  const moved = onOwnClock({ ...table.snapshot(), sentAt: 0 }, AHEAD_MS);
+
+  expect(moved.view.deadline?.at).toBe(at + AHEAD_MS);
+});
+
+it("leaves bets that opened no window without a time", () => {
+  const { table } = windowOpened();
+  const second = table.act(2, { type: "setBets", bets: { black: 1000 } });
+
+  const moved = onOwnClock({ ...second, sentAt: 0 }, AHEAD_MS);
+
+  expect(moved).toMatchObject({ events: [{ deadlineAt: null }] });
+});

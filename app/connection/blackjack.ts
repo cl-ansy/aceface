@@ -13,7 +13,9 @@ import type {
   TableView,
 } from "@aceface/engine/blackjack";
 
+import { createLocalTable } from "@/connection/LocalTable";
 import type {
+  ConnectedGame,
   TableConnection as ConnectionTo,
   TableMessage as MessageOf,
 } from "@/connection/TableConnection";
@@ -91,3 +93,8 @@ function shiftTimes(event: ClientEvent, byMs: number): ClientEvent {
         : event;
   }
 }
+
+export const connectedBlackjack: ConnectedGame<BlackjackTypes> = {
+  onOwnClock,
+  openLocal: (table) => createLocalTable({ ...localBlackjack(), table }),
+};

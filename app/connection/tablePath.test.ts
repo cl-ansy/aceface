@@ -7,6 +7,21 @@ import {
   tablePath,
 } from "@/connection/tablePath";
 
+import { gameAt } from "../../apiContract.ts";
+
+describe("the game a page plays", () => {
+  it.each([
+    ["/", "blackjack"],
+    ["/t/blackjack", "blackjack"],
+    ["/t/abc234", "blackjack"],
+    ["/t/roulette", "roulette"],
+    ["/t/rabc234", "roulette"],
+    ["/t/RABC23", "blackjack"],
+  ])("at %s is %s", (pathname, game) => {
+    expect(gameAt(tableAt(pathname))).toBe(game);
+  });
+});
+
 describe("tableAt", () => {
   it.each(["/t/ABC234", "/t/abc234", "/t/aBc234/"])(
     "reads the code in %s",

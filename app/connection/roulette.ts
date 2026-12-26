@@ -1,6 +1,6 @@
-import type { RandomInt } from "@aceface/engine";
-import { MARKER_CENTS } from "@aceface/engine/blackjack";
-import { createTableRules, POCKETS, roulette } from "@aceface/engine/roulette";
+import { MARKER_CENTS } from "@aceface/engine";
+import type { Stamped } from "@aceface/engine";
+import { createTableRules, roulette } from "@aceface/engine/roulette";
 import type {
   ClientEvent,
   PlayerAction,
@@ -9,7 +9,9 @@ import type {
   TableView,
 } from "@aceface/engine/roulette";
 
+import { createLocalTable } from "@/connection/LocalTable";
 import type {
+  ConnectedGame,
   ServerMessage as ServerMessageOf,
   TableConnection as ConnectionTo,
   TableMessage as MessageOf,
@@ -42,9 +44,32 @@ export function localRoulette() {
   };
 }
 
-/** A random source that has every spin land on this number, or undefined when it isn't one. */
-export function landingOn(number: string | null): RandomInt | undefined {
-  const pockets: ReadonlyArray<string | null> = POCKETS;
-  const index = pockets.indexOf(number);
-  return index === -1 ? undefined : () => index;
+function shiftDeadline(event: ClientEvent, byMs: number): ClientEvent {
+  return event.type === "betsSet" && event.deadlineAt !== null
+    ? { ...event, deadlineAt: event.deadlineAt + byMs }
+    : event;
 }
+
+/** The message with its times moved from the table's clock onto this page's. The events' go with the view's, since the scene rebuilds the view from them. */
+export function onOwnClock(
+  { sentAt: _sentAt, ...message }: Stamped<TableMessage>,
+  aheadMs: number,
+): TableMessage {
+  const { deadline } = message.view;
+  const view: TableView = {
+    ...message.view,
+    deadline: deadline && { ...deadline, at: deadline.at + aheadMs },
+  };
+  return message.kind === "snapshot"
+    ? { ...message, view }
+    : {
+        ...message,
+        view,
+        events: message.events.map((event) => shiftDeadline(event, aheadMs)),
+      };
+}
+
+export const connectedRoulette: ConnectedGame<RouletteTypes> = {
+  onOwnClock,
+  openLocal: (table) => createLocalTable({ ...localRoulette(), table }),
+};

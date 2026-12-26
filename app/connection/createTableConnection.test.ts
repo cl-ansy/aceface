@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerMessage } from "@aceface/engine/blackjack";
 
 import { createTableConnection } from "@/connection/createTableConnection";
-import { localBlackjack } from "@/connection/blackjack";
+import { connectedBlackjack, localBlackjack } from "@/connection/blackjack";
 import type { TableConnection } from "@/connection/blackjack";
 import { createLocalTable } from "@/connection/LocalTable";
+import { connectedRoulette, localRoulette } from "@/connection/roulette";
 import { FakeDocument } from "@/connection/testing/fakeDocument";
 import { latestSocket, stubWebSocket } from "@/connection/testing/fakeSocket";
 import { stubLocalStorage } from "@/lib/testing/fakeStorage";
@@ -60,7 +61,11 @@ describe("createTableConnection", () => {
   ])("plays at %s's table by default", async (origin, socketUrl) => {
     vi.stubEnv("VITE_TABLE_CONNECTION", undefined);
 
-    const connection = createTableConnection(windowAt(origin), onAccount);
+    const connection = createTableConnection(
+      windowAt(origin),
+      connectedBlackjack,
+      onAccount,
+    );
 
     await vi.waitFor(() => {
       expect(latestSocket().url).toBe(socketUrl);
@@ -71,6 +76,7 @@ describe("createTableConnection", () => {
   it("plays at the table whose code is in the path", async () => {
     const connection = createTableConnection(
       windowAt("https://gambaly.com", "/t/abc234"),
+      connectedBlackjack,
       onAccount,
     );
 
@@ -86,11 +92,31 @@ describe("createTableConnection", () => {
       const fetchSpy = vi.spyOn(globalThis, "fetch");
       const connection = createTableConnection(
         windowAt("https://gambaly.com", path),
+        connectedBlackjack,
         onAccount,
       );
 
       await vi.waitFor(() => {
         expect(latestSocket().url).toContain("/table/main/socket");
+      });
+
+      expect(fetchSpy.mock.calls.map(([path]) => path)).toEqual(["/api/me"]);
+      connection.close();
+    },
+  );
+
+  it.each(["/t/roulette", "/t/ROULETTE"])(
+    "asks the server nothing about the roulette table at %s",
+    async (path) => {
+      const fetchSpy = vi.spyOn(globalThis, "fetch");
+      const connection = createTableConnection(
+        windowAt("https://gambaly.com", path),
+        connectedRoulette,
+        onAccount,
+      );
+
+      await vi.waitFor(() => {
+        expect(latestSocket().url).toContain("/table/roulette/socket");
       });
 
       expect(fetchSpy.mock.calls.map(([path]) => path)).toEqual(["/api/me"]);
@@ -110,6 +136,7 @@ describe("createTableConnection", () => {
     vi.stubGlobal("fetch", async () => new Response(null, { status: 401 }));
     const connection = createTableConnection(
       windowAt("https://gambaly.com"),
+      connectedBlackjack,
       onAccount,
     );
     await vi.waitFor(() => {
@@ -130,7 +157,11 @@ describe("createTableConnection", () => {
     vi.stubEnv("VITE_TABLE_CONNECTION", "local");
 
     const message = await firstMessage(
-      createTableConnection(windowAt("https://gambaly.com"), onAccount),
+      createTableConnection(
+        windowAt("https://gambaly.com"),
+        connectedBlackjack,
+        onAccount,
+      ),
     );
 
     expect(message).toEqual(
@@ -138,11 +169,38 @@ describe("createTableConnection", () => {
     );
   });
 
+  it("creates a local roulette table at the page's address", async () => {
+    vi.stubEnv("VITE_TABLE_CONNECTION", "local");
+    const connection = createTableConnection(
+      windowAt("https://gambaly.com", "/t/roulette"),
+      connectedRoulette,
+      onAccount,
+    );
+    const onMessage = vi.fn();
+    const onWallet = vi.fn();
+    connection.subscribe(onMessage);
+    connection.subscribeWallet(onWallet);
+    await Promise.resolve();
+
+    expect([onMessage.mock.calls[0]?.[0], onWallet.mock.calls[0]?.[0]]).toEqual(
+      [
+        expect.objectContaining({
+          view: expect.objectContaining({ rules: localRoulette().rules }),
+        }),
+        expect.objectContaining({ tableId: "roulette" }),
+      ],
+    );
+  });
+
   it("throws on an unknown connection kind", () => {
     vi.stubEnv("VITE_TABLE_CONNECTION", "carrierPigeon");
 
     expect(() =>
-      createTableConnection(windowAt("https://gambaly.com"), onAccount),
+      createTableConnection(
+        windowAt("https://gambaly.com"),
+        connectedBlackjack,
+        onAccount,
+      ),
     ).toThrow("Unknown VITE_TABLE_CONNECTION: carrierPigeon");
   });
 });
