@@ -1,10 +1,12 @@
 import { isBroke } from "../markers.ts";
+import type { None, StaleField } from "../storedField.ts";
 import type { RoundResult, WalletChange } from "../tableGame.ts";
 import type { TableEvent } from "./events.ts";
 import type { PlayerAction } from "./intents.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
 import { hasBets } from "./state.ts";
 import type { TableState } from "./state.ts";
+import type { StoredTable } from "./storedTable.ts";
 
 const MAX_SEATS_PER_PLAYER = 1;
 
@@ -12,11 +14,17 @@ const MAX_SEATS_PER_PLAYER = 1;
 export type HostRejectReason = "seatLimit" | "balanceTooLow";
 
 /**
+ * Fails the typecheck with the path of any stored field the engine no longer
+ * has. `withTimeLimits` can't: a spread carries an old name along unnoticed.
+ */
+export type StaleStoredField = None<StaleField<StoredTable, TableState>>;
+
+/**
  * A stored table with its config's betting window, and the config's value for
  * any rule it was stored without. A deadline already set stays as it is.
  */
 export function withTimeLimits(
-  stored: TableState,
+  stored: StoredTable,
   rules: TableRules,
 ): TableState {
   return {

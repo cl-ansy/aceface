@@ -1,0 +1,15 @@
+{
+  "rules": {
+    "minBetCents": 100,
+    "maxBetCents": null,
+    "bettingWindowMs": 30000
+  },
+  "seq": 0,
+  "phase": "waiting",
+  "seats": {},
+  "round": null,
+  "lastRound": null,
+  "nextDeadline": null,
+  "bettingSeq": 0,
+  "ballLandsAt": null
+}
