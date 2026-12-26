@@ -103,6 +103,28 @@ export type RoundSummary = {
   readonly departedSeats: ReadonlyArray<SeatNumber>;
 };
 
+/**
+ * A decision on a hand. H hit, S stand, D double, P split, R surrender, I took
+ * insurance, E took even money, N took neither.
+ */
+export type MoveLetter = "H" | "S" | "D" | "P" | "R" | "I" | "E" | "N";
+
+/** What the host keeps of a round beside its result. It never goes to a client. */
+export type RoundRecord = {
+  /** As bets locked, like the count. */
+  readonly cardsLeft: number;
+  readonly hiLoCount: number;
+  /** In the order they were made. A hand that stands by itself has none. */
+  readonly decisions: ReadonlyArray<{
+    readonly hand: number;
+    readonly move: MoveLetter;
+    /** Basic strategy's pick of what the player could do. */
+    readonly best: MoveLetter;
+  }>;
+  /** What the player a seat's hands belong to had when they left it. */
+  readonly departedBalances: Readonly<Partial<Record<SeatNumber, number>>>;
+};
+
 /** The dealer's second card, dealt face down. */
 export const HOLE_CARD_INDEX = 1;
 
@@ -121,6 +143,8 @@ export type Round = {
    * on. Null until the round's first window.
    */
   readonly opensAt: number | null;
+  /** Missing on a round stored before this was kept. */
+  readonly record?: RoundRecord;
 };
 
 /**

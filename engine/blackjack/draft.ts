@@ -10,11 +10,13 @@ export type Draft<T> =
       : T;
 
 /** The rules stay read-only, since `draftOf` shares them with the input state. */
-type DraftState = Omit<Draft<TableState>, "rules"> & {
+export type DraftState = Omit<Draft<TableState>, "rules"> & {
   readonly rules: TableRules;
 };
 
 export type DraftRound = NonNullable<DraftState["round"]>;
+
+export type DraftRecord = NonNullable<DraftRound["record"]>;
 
 export type DraftHand = DraftRound["hands"][number];
 
@@ -47,6 +49,11 @@ function draftOf(state: TableState): DraftState {
       })),
       insurance: round.insurance.map((offer) => ({ ...offer })),
       departedSeats: [...round.departedSeats],
+      record: round.record && {
+        ...round.record,
+        decisions: round.record.decisions.map((decision) => ({ ...decision })),
+        departedBalances: { ...round.record.departedBalances },
+      },
     },
     lastRound: lastRound && {
       dealer: [...lastRound.dealer],

@@ -60,7 +60,7 @@ export type WalletChange<Seat extends number> = {
   readonly cents: number;
 };
 
-export type RoundResult<Seat extends number> = {
+export type RoundResult<Seat extends number, HandRow = unknown> = {
   /** The game's own record of the round, plain JSON that hides nothing. */
   readonly summary: unknown;
   /** The result in a word, as each game puts it. */
@@ -73,7 +73,7 @@ export type RoundResult<Seat extends number> = {
     readonly netCents: number;
   }>;
   /** The game's own row for each hand, plain JSON, or none in a game without hands. */
-  readonly hands: ReadonlyArray<unknown>;
+  readonly hands: ReadonlyArray<HandRow>;
   /** The shoe as bets locked, with its Hi-Lo count, or null when it isn't known or the game has none. */
   readonly shoe: {
     readonly cardsLeft: number;

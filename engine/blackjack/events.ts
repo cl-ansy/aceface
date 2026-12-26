@@ -1,6 +1,11 @@
 import type { CardName } from "../cards.ts";
 import type { SeatNumber } from "./rules.ts";
-import type { HandRef, HandResult, RoundSummary } from "./state.ts";
+import type {
+  HandRef,
+  HandResult,
+  RoundRecord,
+  RoundSummary,
+} from "./state.ts";
 
 export type CardTarget = HandRef | "dealer";
 
@@ -93,7 +98,12 @@ export type TableEventBody =
       creditCents: number;
       balanceCents: number | null;
     }
-  | { type: "roundEnded"; summary: RoundSummary }
+  | {
+      type: "roundEnded";
+      summary: RoundSummary;
+      /** For the host only. Null for a round stored before this was kept. */
+      record: RoundRecord | null;
+    }
   | { type: "cutCardReached" }
   | { type: "shuffleNeeded" }
   | { type: "shoeShuffled"; cardCount: number };

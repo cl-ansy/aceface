@@ -413,6 +413,7 @@ describe("roundResult", () => {
       type: "roundEnded",
       seq: 1,
       summary: { ...summary, ...changes },
+      record: null,
     });
   }
 
@@ -468,9 +469,64 @@ describe("roundResult", () => {
   });
 
   it("gives the round's summary", () => {
-    const result = roundResult({ type: "roundEnded", seq: 1, summary });
+    expect(resultOf({})?.summary).toEqual(summary);
+  });
 
-    expect(result?.summary).toEqual(summary);
+  it("gives a row for each hand", () => {
+    const natural = { ...hand, seat: 3, natural: true } as const;
+    const doubled = { ...hand, seat: 5, hand: 1, doubled: true } as const;
+
+    const result = roundResult({
+      type: "roundEnded",
+      seq: 1,
+      summary: {
+        ...summary,
+        hands: [
+          { ...natural, result: "blackjack", netCents: 1500 },
+          { ...doubled, result: "win", netCents: BET_CENTS },
+        ],
+        insurance: [],
+      },
+      record: {
+        cardsLeft: 200,
+        hiLoCount: -3,
+        decisions: [
+          { hand: 0, move: "N", best: "N" },
+          { hand: 1, move: "H", best: "S" },
+          { hand: 1, move: "D", best: "H" },
+        ],
+        departedBalances: {},
+      },
+    });
+
+    expect(result?.hands).toStrictEqual([
+      {
+        seat: 3,
+        hand: 0,
+        betCents: BET_CENTS,
+        netCents: 1500,
+        result: "blackjack",
+        isDoubled: false,
+        isNatural: true,
+        moves: "N",
+        bestMoves: "N",
+      },
+      {
+        seat: 5,
+        hand: 1,
+        betCents: BET_CENTS,
+        netCents: BET_CENTS,
+        result: "win",
+        isDoubled: true,
+        isNatural: false,
+        moves: "HD",
+        bestMoves: "SH",
+      },
+    ]);
+  });
+
+  it("has no hands or shoe for a round with no record", () => {
+    expect(resultOf({})).toMatchObject({ hands: [], shoe: null });
   });
 
   it("gives nothing for an event that doesn't end a round", () => {

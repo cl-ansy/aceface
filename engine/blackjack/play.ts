@@ -1,3 +1,4 @@
+import { recordMove, withPlayerBack } from "./decisions.ts";
 import { emit } from "./draft.ts";
 import type { Context, DraftHand, DraftRound } from "./draft.ts";
 import {
@@ -14,6 +15,7 @@ import { roundSeatRejection } from "./rejections.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
 import { drawCard } from "./shoe.ts";
 import type { PlayerHand, Round, TableState } from "./state.ts";
+import type { PlayMove } from "./strategy.ts";
 
 export function actingHand<Hand extends PlayerHand>(round: {
   readonly hands: ReadonlyArray<Hand>;
@@ -97,6 +99,37 @@ function coversBet(state: TableState, hand: PlayerHand): boolean {
   return (state.seats[hand.seat]?.balanceCents ?? 0) >= hand.betCents;
 }
 
+/** A hand that stands with nothing for its player to decide. */
+function standsByItself(
+  state: TableState,
+  round: Round,
+  hand: PlayerHand,
+): boolean {
+  return (
+    handValue(hand.cards).total === BLACKJACK_TOTAL ||
+    hand.doubled ||
+    (isSplitAce(hand) &&
+      !state.rules.hitSplitAces &&
+      !(splitAllowed(round, hand, state.rules) && coversBet(state, hand)))
+  );
+}
+
+/** Leaving counts as standing, on a hand that had something to decide. */
+function recordDepartedStand(
+  { state }: Context,
+  round: DraftRound,
+  hand: DraftHand,
+): void {
+  const { record } = round;
+  if (!record) {
+    return;
+  }
+  const table = withPlayerBack(state, record, hand.seat);
+  if (!standsByItself(table, round, hand)) {
+    recordMove(record, table, hand, "stand");
+  }
+}
+
 export function playStep(context: Context): boolean {
   const { state } = context;
   const { round } = state;
@@ -119,17 +152,12 @@ export function playStep(context: Context): boolean {
     return false;
   }
 
-  const { total } = handValue(hand.cards);
-  if (total > BLACKJACK_TOTAL) {
+  if (handValue(hand.cards).total > BLACKJACK_TOTAL) {
     finishHand(context, hand, "busted");
-  } else if (
-    total === BLACKJACK_TOTAL ||
-    hand.doubled ||
-    round.departedSeats.includes(hand.seat) ||
-    (isSplitAce(hand) &&
-      !state.rules.hitSplitAces &&
-      !(splitAllowed(round, hand, state.rules) && coversBet(state, hand)))
-  ) {
+  } else if (round.departedSeats.includes(hand.seat)) {
+    recordDepartedStand(context, round, hand);
+    finishHand(context, hand, "stood");
+  } else if (standsByItself(state, round, hand)) {
     finishHand(context, hand, "stood");
   } else {
     startTurn(context, round, hand);
@@ -153,11 +181,15 @@ export function turnRejection(
     : "notYourTurn";
 }
 
-function stopTimerOnActingHand(context: Context): DraftHand {
+/** Records the player's move before it changes anything, which needs their timer still open. */
+function stopTimerOnActingHand(context: Context, move: PlayMove): DraftHand {
   const { round } = context.state;
   const hand = round && actingHand(round);
   if (!hand) {
     throw new Error("No hand is acting");
+  }
+  if (round.record) {
+    recordMove(round.record, context.state, hand, move);
   }
   context.state.nextDeadline = null;
   return hand;
@@ -177,11 +209,11 @@ export function hitRejection(
 }
 
 export function applyHit(context: Context): void {
-  stopTimerOnActingHand(context).drawPending = true;
+  stopTimerOnActingHand(context, "hit").drawPending = true;
 }
 
 export function applyStand(context: Context): void {
-  finishHand(context, stopTimerOnActingHand(context), "stood");
+  finishHand(context, stopTimerOnActingHand(context, "stand"), "stood");
 }
 
 const DOUBLE_TOTALS: Readonly<
@@ -225,7 +257,7 @@ export function doubleRejection(
 
 /** The full bet again, then exactly one card. */
 export function applyDouble(context: Context): void {
-  const hand = stopTimerOnActingHand(context);
+  const hand = stopTimerOnActingHand(context, "double");
   const seatState = context.state.seats[hand.seat];
   if (!seatState) {
     throw new Error(`Seat ${hand.seat} has no player`);
@@ -264,7 +296,7 @@ export function splitRejection(
  * after its source, which gets its own second card first.
  */
 export function applySplit(context: Context): void {
-  const hand = stopTimerOnActingHand(context);
+  const hand = stopTimerOnActingHand(context, "split");
   const { round, seats } = context.state;
   const seatState = seats[hand.seat];
   const secondCard = hand.cards[1];
@@ -314,7 +346,7 @@ export function surrenderRejection(
 }
 
 export function applySurrender(context: Context): void {
-  const hand = stopTimerOnActingHand(context);
+  const hand = stopTimerOnActingHand(context, "surrender");
   hand.status = "surrendered";
   emit(context, {
     type: "handSurrendered",
@@ -345,6 +377,10 @@ export function applyLeaveDuringRound(
   });
   if (round.hands.some((hand) => hand.seat === seat)) {
     round.departedSeats.push(seat);
+    if (round.record) {
+      // A later player leaving the seat has no hand in the round.
+      round.record.departedBalances[seat] ??= seatState.balanceCents;
+    }
   }
   declineOnLeave(context, seat);
   if (actingHand(round)?.seat === seat && isAwaitingDecision(state)) {

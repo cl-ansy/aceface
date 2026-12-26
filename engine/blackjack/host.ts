@@ -9,7 +9,13 @@ import { reduce } from "./reducer.ts";
 import type { ReduceResult } from "./reducer.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
 import { createTable } from "./state.ts";
-import type { Hand, TableState } from "./state.ts";
+import type {
+  Hand,
+  HandResult,
+  RoundRecord,
+  RoundSummary,
+  TableState,
+} from "./state.ts";
 import { insuranceStakeCents } from "./stats.ts";
 import type { StoredTable } from "./storedTable.ts";
 
@@ -198,12 +204,50 @@ function dealerOutcome(dealer: Hand): string {
   return total > BLACKJACK_TOTAL ? "bust" : String(total);
 }
 
+/** What `save_round` in `db/schema.sql` reads of a hand. */
+type HandRow = {
+  readonly seat: SeatNumber;
+  readonly hand: number;
+  readonly betCents: number;
+  readonly netCents: number;
+  readonly result: HandResult;
+  readonly isDoubled: boolean;
+  readonly isNatural: boolean;
+  /** A letter for each decision, and basic strategy's pick for each. */
+  readonly moves: string;
+  readonly bestMoves: string;
+};
+
+function handRows(
+  { hands }: RoundSummary,
+  { decisions }: RoundRecord,
+): ReadonlyArray<HandRow> {
+  return hands.map(
+    ({ seat, hand, betCents, netCents, result, doubled, natural }) => {
+      const made = decisions.filter((decision) => decision.hand === hand);
+      return {
+        seat,
+        hand,
+        betCents,
+        netCents,
+        result,
+        isDoubled: doubled,
+        isNatural: natural,
+        moves: made.map(({ move }) => move).join(""),
+        bestMoves: made.map(({ best }) => best).join(""),
+      };
+    },
+  );
+}
+
 /** The round an event ended, with what each seat bet on hands and insurance and what that came to. */
-export function roundResult(event: TableEvent): RoundResult<SeatNumber> | null {
+export function roundResult(
+  event: TableEvent,
+): RoundResult<SeatNumber, HandRow> | null {
   if (event.type !== "roundEnded") {
     return null;
   }
-  const { summary } = event;
+  const { summary, record } = event;
   const bets = [
     ...summary.hands,
     ...summary.insurance.map(({ seat, netCents }) => ({
@@ -227,7 +271,10 @@ export function roundResult(event: TableEvent): RoundResult<SeatNumber> | null {
     summary,
     outcome: dealerOutcome(summary.dealer),
     seats: Array.from(totals, ([seat, total]) => ({ seat, ...total })),
-    hands: [],
-    shoe: null,
+    hands: record === null ? [] : handRows(summary, record),
+    shoe: record && {
+      cardsLeft: record.cardsLeft,
+      hiLoCount: record.hiLoCount,
+    },
   };
 }

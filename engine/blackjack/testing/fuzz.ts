@@ -4,7 +4,7 @@ import { MARKER_CENTS } from "../../markers.ts";
 import { shuffleCards } from "../../shoe.ts";
 import type { TableEvent, TableEventType } from "../events.ts";
 import type { SeatedAction, TableIntent } from "../intents.ts";
-import { isLate } from "../host.ts";
+import { isLate, roundResult } from "../host.ts";
 import { legalActions, reduce } from "../reducer.ts";
 import type { LegalAction } from "../reducer.ts";
 import { canTakeMarker } from "../markers.ts";
@@ -30,6 +30,7 @@ export const INVARIANTS = [
   "holeCardInEvent",
   "projection",
   "late",
+  "roundResult",
 ] as const;
 
 type Invariant = (typeof INVARIANTS)[number];
@@ -416,6 +417,77 @@ function lateViolations(
   );
 }
 
+type ShoeCount = { cardsLeft: number; hiLoCount: number };
+
+const HI_LO_COUNTS: Readonly<Record<string, number>> = {
+  "2": 1,
+  "3": 1,
+  "4": 1,
+  "5": 1,
+  "6": 1,
+  "7": 0,
+  "8": 0,
+  "9": 0,
+  T: -1,
+  J: -1,
+  Q: -1,
+  K: -1,
+  A: -1,
+};
+
+function hiLo(card: CardName): number {
+  const count = HI_LO_COUNTS[card.slice(1)];
+  if (count === undefined) {
+    throw new Error(`Not a card: ${card}`);
+  }
+  return count;
+}
+
+/** Counts what a player at the table sees, so the hole card counts once it's turned over. */
+function countCards(shoe: ShoeCount, event: TableEvent): void {
+  switch (event.type) {
+    case "shoeShuffled":
+      shoe.cardsLeft = event.cardCount;
+      shoe.hiLoCount = 0;
+      return;
+    case "cardDealt":
+      shoe.cardsLeft -= 1;
+      shoe.hiLoCount += event.faceDown ? 0 : hiLo(event.card);
+      return;
+    case "holeCardRevealed":
+      shoe.hiLoCount += hiLo(event.card);
+      return;
+    default:
+  }
+}
+
+// What db/schema.sql takes.
+const MOVES = /^[IEN]?[HSDPR]*$/;
+const BEST_MOVES = /^N?[HSDPR]*$/;
+
+function roundResultViolations(
+  event: TableEvent,
+  locked: ShoeCount,
+): Array<string> {
+  const result = roundResult(event);
+  if (result === null) {
+    return [];
+  }
+  const { hands, shoe } = result;
+  const shoeDifference = firstDifference(shoe, locked, "shoe");
+  return [
+    ...(shoeDifference === null ? [] : [shoeDifference]),
+    ...(hands.length === 0 ? ["no hands"] : []),
+    ...hands.flatMap(({ hand, moves, bestMoves }) =>
+      moves.length === bestMoves.length &&
+      MOVES.test(moves) &&
+      BEST_MOVES.test(bestMoves)
+        ? []
+        : [`hand ${hand} has moves "${moves}" and best moves "${bestMoves}"`],
+    ),
+  ];
+}
+
 type TableRun = {
   readonly violations: Record<Invariant, Array<string>>;
   readonly eventTypes: Set<TableEventType>;
@@ -466,6 +538,8 @@ function playTable(
   let now = 0;
   let extraDecks = 0;
   let dealerCards = 0;
+  const shoe: ShoeCount = { cardsLeft: 0, hiLoCount: 0 };
+  let lockedShoe: ShoeCount = { ...shoe };
   const ledger: Ledger = {
     depositedCents: 0,
     departedCents: 0,
@@ -510,11 +584,16 @@ function playTable(
     for (const event of result.events) {
       run.eventTypes.add(event.type);
       record(ledger, event);
+      countCards(shoe, event);
+      for (const detail of roundResultViolations(event, lockedShoe)) {
+        flag("roundResult", step, detail);
+      }
       if (event.type === "roundEnded") {
         run.rounds += 1;
       }
       if (event.type === "betsLocked") {
         dealerCards = 0;
+        lockedShoe = { ...shoe };
       }
       if (
         event.type === "betPlaced" &&
@@ -585,6 +664,7 @@ export function fuzzTables({ seed, tables, steps }: FuzzOptions): FuzzReport {
     holeCardInEvent: [],
     projection: [],
     late: [],
+    roundResult: [],
   };
   const run: TableRun = {
     violations,

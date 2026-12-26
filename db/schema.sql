@@ -406,10 +406,12 @@ CREATE TABLE blackjack_hands (
   is_doubled boolean NOT NULL,
   -- A two-card 21 as dealt, whatever it settled as.
   is_natural boolean NOT NULL,
-  -- A letter for each decision the player made themselves, and basic strategy's
-  -- pick for each. H hit, S stand, D double, P split, R surrender. On a seat's
-  -- first hand they can start with an answer to insurance or even money:
-  -- I took insurance, E took even money, N took neither.
+  -- A letter for each decision on the hand, and basic strategy's pick for each.
+  -- H hit, S stand, D double, P split, R surrender. On a seat's first hand they
+  -- can start with an answer to insurance or even money: I took insurance,
+  -- E took even money, N took neither. Running out of time or leaving counts as
+  -- the player's move, S for a hand stood for them and N for an offer they
+  -- didn't answer. A hand that stands by itself, as at 21, gets no letter.
   moves text NOT NULL,
   best_moves text NOT NULL,
   PRIMARY KEY (round_id, hand),

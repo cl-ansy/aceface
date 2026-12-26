@@ -104,6 +104,12 @@ describe("a table stored mid-round", () => {
     ]);
   });
 
+  it("has no hands or shoe to record, since it was dealt before they were kept", () => {
+    const { round } = playedOut(loadStoredTable(MID_ROUND));
+
+    expect(round).toMatchObject({ hands: [], shoe: null });
+  });
+
   it("takes a hit from the turn it was stored in, and none from before", () => {
     const stored = loadStoredTable(MID_ROUND);
 
