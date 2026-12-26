@@ -45,7 +45,13 @@ function RouletteFailed() {
 async function loadRoulette() {
   const { default: Page, startRoulette } =
     await import("@/scene/roulette/start");
-  startRoulette(atomStore, window);
+  try {
+    startRoulette(atomStore, window);
+  } catch (error) {
+    // oxlint-disable-next-line no-console -- the page only says that something didn't load
+    console.error("The roulette table didn't start", error);
+    throw error;
+  }
   return { default: Page };
 }
 
