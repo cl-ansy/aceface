@@ -408,13 +408,63 @@ describe("roundResult", () => {
     departedSeats: [],
   };
 
+  function resultOf(changes: Partial<RoundSummary>) {
+    return roundResult({
+      type: "roundEnded",
+      seq: 1,
+      summary: { ...summary, ...changes },
+    });
+  }
+
   it("adds up each seat's hands and insurance", () => {
-    const result = roundResult({ type: "roundEnded", seq: 1, summary });
+    expect(resultOf({})?.seats).toEqual([
+      { seat: 3, wageredCents: 2500, netCents: -1000 },
+      { seat: 5, wageredCents: 1000, netCents: -1000 },
+    ]);
+  });
+
+  it("counts an insurance bet that lost", () => {
+    const result = resultOf({ insurance: [{ seat: 5, netCents: -500 }] });
+
+    expect(result?.seats[1]).toEqual({
+      seat: 5,
+      wageredCents: 1500,
+      netCents: -1500,
+    });
+  });
+
+  it("counts a doubled hand's whole bet", () => {
+    const result = resultOf({
+      hands: [
+        {
+          ...hand,
+          seat: 3,
+          betCents: 2 * BET_CENTS,
+          doubled: true,
+          result: "win",
+          netCents: 2 * BET_CENTS,
+        },
+      ],
+      insurance: [],
+    });
 
     expect(result?.seats).toEqual([
-      { seat: 3, netCents: -1000 },
-      { seat: 5, netCents: -1000 },
+      { seat: 3, wageredCents: 2000, netCents: 2000 },
     ]);
+  });
+
+  it.each<{ name: string; dealer: Hand; outcome: string }>([
+    { name: "a blackjack", dealer: ["SA", "HK"], outcome: "blackjack" },
+    { name: "a bust", dealer: ["ST", "H6", "D9"], outcome: "bust" },
+    { name: "a drawn 21", dealer: ["S7", "H7", "D7"], outcome: "21" },
+    { name: "a soft 17", dealer: ["SA", "H6"], outcome: "17" },
+    {
+      name: "a total nobody was left to beat",
+      dealer: ["ST", "H3"],
+      outcome: "13",
+    },
+  ])("calls $name $outcome", ({ dealer, outcome }) => {
+    expect(resultOf({ dealer })?.outcome).toBe(outcome);
   });
 
   it("gives the round's summary", () => {

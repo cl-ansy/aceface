@@ -63,7 +63,7 @@ describe("a table stored with a bet on every spot", () => {
       randomInt: landingOn(pocket),
     });
 
-    expect(endedRound(spun)?.seats[0]).toEqual({ seat: 2, netCents });
+    expect(endedRound(spun)?.seats[0]).toMatchObject({ seat: 2, netCents });
   });
 
   it("keeps the deadline it was stored with", () => {
@@ -116,7 +116,9 @@ describe("a table stored between rounds", () => {
   it("takes a player's last bets again", () => {
     const spun = timedOut(repeated(), { randomInt: landingOn("17") });
 
-    expect(endedRound(spun)?.seats).toEqual([{ seat: 1, netCents: 18_500 }]);
+    expect(endedRound(spun)?.seats).toMatchObject([
+      { seat: 1, netCents: 18_500 },
+    ]);
   });
 
   it("releases the seat that misses its third window", () => {

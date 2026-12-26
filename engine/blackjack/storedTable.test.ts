@@ -97,7 +97,7 @@ describe("a table stored mid-round", () => {
 
     // Seat 1 wins with 19 and loses its insurance, and seat 3 loses both
     // halves of a split. Seat 5 left, and loses with 17 to the dealer's 18.
-    expect(round?.seats).toEqual([
+    expect(round?.seats).toMatchObject([
       { seat: 1, netCents: 500 },
       { seat: 3, netCents: -2000 },
       { seat: 5, netCents: -1000 },
@@ -164,7 +164,7 @@ describe("a table stored between rounds", () => {
 
     // Seat 1 has 18 and seat 3 has 20 to the dealer's 19. Then, from the new
     // shoe, seat 1 has 7 and seat 3 has 9 to another 19.
-    expect([first.round?.seats, second.round?.seats]).toEqual([
+    expect([first.round?.seats, second.round?.seats]).toMatchObject([
       [
         { seat: 1, netCents: -1000 },
         { seat: 3, netCents: 1000 },
@@ -222,7 +222,7 @@ describe("a table stored on a round's last turn", () => {
 
     // Seat 7 busts on 24, and the dealer draws to 20. Seat 1 has a doubled 21,
     // seat 3 a natural and seat 5 a 17.
-    expect(endedRound(events)?.seats).toEqual([
+    expect(endedRound(events)?.seats).toMatchObject([
       { seat: 1, netCents: 2000 },
       { seat: 3, netCents: 1500 },
       { seat: 5, netCents: -1000 },

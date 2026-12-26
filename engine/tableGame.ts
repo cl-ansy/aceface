@@ -63,11 +63,22 @@ export type WalletChange<Seat extends number> = {
 export type RoundResult<Seat extends number> = {
   /** The game's own record of the round, plain JSON that hides nothing. */
   readonly summary: unknown;
+  /** The result in a word, as each game puts it. */
+  readonly outcome: string;
   /** Each seat that played, for whoever held it when bets locked. */
   readonly seats: ReadonlyArray<{
     readonly seat: Seat;
+    /** Everything the seat bet in the round. */
+    readonly wageredCents: number;
     readonly netCents: number;
   }>;
+  /** The game's own row for each hand, plain JSON, or none in a game without hands. */
+  readonly hands: ReadonlyArray<unknown>;
+  /** The shoe as bets locked, with its Hi-Lo count, or null when it isn't known or the game has none. */
+  readonly shoe: {
+    readonly cardsLeft: number;
+    readonly hiLoCount: number;
+  } | null;
 };
 
 /** `seq` is the latest view's when the player chose, so a message that arrives late can be told from a new one. */

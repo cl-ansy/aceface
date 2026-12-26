@@ -65,7 +65,7 @@ function sum(amounts: ReadonlyArray<number>): number {
 }
 
 /** Insurance never pushes, so what it came to gives its stake. */
-function insuranceStakeCents(netCents: number): number {
+export function insuranceStakeCents(netCents: number): number {
   return netCents > 0 ? netCents / INSURANCE_PAYOUT : -netCents;
 }
 

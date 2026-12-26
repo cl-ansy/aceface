@@ -33,6 +33,10 @@ function changes({ events }: Pick<typeof spun, "events">) {
   return events.map(walletChange).filter((change) => change !== null);
 }
 
+function resultOf({ events }: Pick<typeof spun, "events">) {
+  return events.map(roundResult).find((result) => result !== null);
+}
+
 describe("isLate", () => {
   const WINDOW_ACTIONS: ReadonlyArray<PlayerAction> = [
     { type: "setBets", bets: RED },
@@ -107,17 +111,32 @@ describe("walletChange", () => {
 });
 
 describe("roundResult", () => {
-  it("gives what each seat that bet came to", () => {
+  it("gives what each seat bet and what it came to", () => {
     const state = after(betting, [
       { type: "setBets", seat: 2, bets: { black: 1000, "17": 500 } },
     ]);
 
-    const results = timedOut(state, ON_BLACK).events.map(roundResult);
+    const result = resultOf(timedOut(state, ON_BLACK));
 
-    expect(results.find((result) => result !== null)?.seats).toEqual([
-      { seat: 1, netCents: -1000 },
-      { seat: 2, netCents: 500 },
+    expect(result?.seats).toEqual([
+      { seat: 1, wageredCents: 1000, netCents: -1000 },
+      { seat: 2, wageredCents: 1500, netCents: 500 },
     ]);
+  });
+
+  it.each(["17", "00"] as const)(
+    "gives the pocket %s as the outcome",
+    (pocket) => {
+      const result = resultOf(
+        timedOut(betting, { randomInt: landingOn(pocket) }),
+      );
+
+      expect(result?.outcome).toBe(pocket);
+    },
+  );
+
+  it("has no hands or shoe", () => {
+    expect(resultOf(spun)).toMatchObject({ hands: [], shoe: null });
   });
 });
 
