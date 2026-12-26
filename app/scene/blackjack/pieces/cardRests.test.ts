@@ -17,9 +17,9 @@ import {
   JITTER_OFFSET,
   JITTER_YAW,
   NO_JITTER,
-} from "@/scene/blackjack/pieces/pose";
-import type { Jitter } from "@/scene/blackjack/pieces/pose";
-import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
+} from "@/scene/common/meshes/pose";
+import type { Jitter } from "@/scene/common/meshes/pose";
+import { poseMatrix } from "@/scene/common/meshes/poseMatrix";
 import { FIVE_CARDS } from "@/scene/blackjack/pieces/testing/layouts";
 import {
   CARD_LENGTH,

@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 
-import { disposeChipInstances } from "@/scene/blackjack/pieces/chipInstances";
+import { disposeChipInstances } from "@/scene/common/meshes/chipInstances";
 import { createFloatInstances } from "@/scene/blackjack/pieces/floatInstances";
 import { rackFloat } from "@/scene/blackjack/pieces/rack";
 import { useChipTexture } from "@/scene/blackjack/pieces/useChipTexture";

@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import type { Hand } from "@aceface/engine/blackjack";
 
-import type { TableMessage } from "@/connection/TableConnection";
+import type { TableMessage } from "@/connection/blackjack";
 import { peekerModel } from "@/scene/blackjack/pieces/testing/peekerModel";
-import type { Jitter } from "@/scene/blackjack/pieces/pose";
-import type { InstanceFrame } from "@/scene/blackjack/timeline/instancePool";
+import type { Jitter } from "@/scene/common/meshes/pose";
+import type { InstanceFrame } from "@/scene/common/timeline/instancePool";
 import {
   clearanceBetween,
   clearanceOverFelt,

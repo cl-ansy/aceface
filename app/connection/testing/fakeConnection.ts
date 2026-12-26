@@ -2,12 +2,12 @@ import { vi } from "vitest";
 
 import type { ServerMessage } from "@aceface/engine/blackjack";
 
+import type { BlackjackTypes, TableConnection } from "@/connection/blackjack";
 import type {
   ConnectionStatus,
   NamesListener,
   SeatNames,
   StatusListener,
-  TableConnection,
   TableListener,
   Wallet,
   WalletListener,
@@ -15,7 +15,7 @@ import type {
 
 /** A connection that sends nothing anywhere: the test says what the table answers. */
 export function fakeConnection({ hasTimeLimits = true } = {}) {
-  const listeners = new Set<TableListener>();
+  const listeners = new Set<TableListener<BlackjackTypes>>();
   const walletListeners = new Set<WalletListener>();
   const namesListeners = new Set<NamesListener>();
   const statusListeners = new Set<StatusListener>();

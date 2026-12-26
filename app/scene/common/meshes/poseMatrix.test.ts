@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { Matrix3, Vector3 } from "three";
 
-import type { Pose } from "@/scene/blackjack/pieces/pose";
+import type { Pose } from "@/scene/common/meshes/pose";
 import {
   FACE_DOWN_ROLL,
   FACE_UP_ROLL,
   LEVEL_PITCH,
-} from "@/scene/blackjack/pieces/pose";
-import { NO_JITTER } from "@/scene/blackjack/pieces/pose";
-import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
+} from "@/scene/common/meshes/pose";
+import { NO_JITTER } from "@/scene/common/meshes/pose";
+import { poseMatrix } from "@/scene/common/meshes/poseMatrix";
 
 const UP = new Vector3(0, 1, 0);
 const TIP = 0.08;

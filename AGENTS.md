@@ -30,7 +30,7 @@ pnpm verify      # format:check, lint, typecheck, test: what CI and Workers Buil
 
 Tests import from `vitest`, and `vitest.config.ts` splits them into two projects. `node` runs `engine/`, `app/` and `oxlint.config.test.ts` in Node. A test that clicks or types starts with `// @vitest-environment happy-dom` and uses Testing Library. `worker` runs `worker/**/*.test.ts` inside workerd through `@cloudflare/vitest-plugin`, with the bindings `cloudflare.config.ts` declares, and calls the Worker with `exports.default.fetch` from `cloudflare:workers`. `pnpm exec vitest run --project worker` runs one. Keep the plugin on the miniflare version `@cloudflare/vite-plugin` brings (`pnpm why miniflare`), so tests and `pnpm dev` run the same workerd. `.cloudflare/types/index.d.ts` is generated and gitignored, so run `pnpm typecheck` (not bare `tsc -b`) on a fresh checkout.
 
-Simulation tests, `*.sim.test.ts`, play many seeded random sessions at a table through the real code, which takes minutes. The reducer's simulation checks that the engine agrees with itself (such as cards conserved, money summing and views matching the projection) and keeps the hole card hidden, and the purse's checks how chips stand and move. Payouts and legal play are the unit tests' and the scenarios' job. `vitest.config.ts` leaves them out of every run unless `SIM=1` is set, which `pnpm test:sim` does, so `pnpm test`, `pnpm verify` and a bare `vitest run` never load them, and CI runs them on every PR. Only a test of that kind goes there: any other slow test is made faster. Run `pnpm test:sim` once before committing a change to code a simulation covers (`reducer.sim.test.ts` in each game: `engine/blackjack/` and `engine/roulette/`; `purse.sim.test.ts`: `purse.ts`, `chipStack.ts`, `layout.ts` and `rack.ts` in `pieces/`, and `timeline/`), never to investigate; reproduce a failure in a unit test instead.
+Simulation tests, `*.sim.test.ts`, play many seeded random sessions at a table through the real code, which takes minutes. The reducer's simulation checks that the engine agrees with itself (such as cards conserved, money summing and views matching the projection) and keeps the hole card hidden, and the purse's checks how chips stand and move. Payouts and legal play are the unit tests' and the scenarios' job. `vitest.config.ts` leaves them out of every run unless `SIM=1` is set, which `pnpm test:sim` does, so `pnpm test`, `pnpm verify` and a bare `vitest run` never load them, and CI runs them on every PR. Only a test of that kind goes there: any other slow test is made faster. Run `pnpm test:sim` once before committing a change to code a simulation covers (`reducer.sim.test.ts` in each game: `engine/blackjack/` and `engine/roulette/`; `purse.sim.test.ts`: `purse.ts`, `chipStack.ts`, `layout.ts` and `rack.ts` in `pieces/`, and `timeline/` in both `blackjack/` and `common/`), never to investigate; reproduce a failure in a unit test instead.
 
 Check the app in a browser with the chrome-devtools MCP, which runs headless and closes its own Chrome. A script that has to launch Chrome itself passes `--headless=new --enable-gpu` (without the GPU flag there's no WebGL2), closes it in a `finally` and runs under `timeout`, or the Chrome outlives the session.
 
@@ -41,7 +41,7 @@ Production serves on `gambaly.com` and `aceface.io` (Workers Custom Domains in `
 The repo is shaped like what `cf init` scaffolds for a Vite + React app, with the `cf` CLI, `@cloudflare/vite-plugin` v2 and a typed `cloudflare.config.ts` instead of Wrangler. The plugin expects the Worker and its config inside the Vite project, so the root stays the app and the Worker, and the one other package is the engine. `pnpm-workspace.yaml` lists the root (`.`) beside `engine`, since `cf build` refuses to run at a workspace root that isn't one of its packages. Don't split the repo further.
 
 - `app/`: the React app, with the path alias `@/*`. `app/main.tsx` is the entry, loaded by the root `index.html`.
-  - `scene/`: the R3F scene and the HUD. `common/` is game-agnostic, and `blackjack/` is the table, in `bar/`, `badges/`, `panels/`, `pieces/` for the cards and chips, and `timeline/` for all motion.
+  - `scene/`: the R3F scene and the HUD. `common/` is game-agnostic, and `blackjack/` is the table, in `bar/`, `badges/`, `panels/`, `pieces/` for the cards and chips, and `timeline/` for its motion, which runs on `common/timeline/`.
   - `state/`: Jotai atoms on one explicit store. `connection/`: `TableConnection`, `RemoteTable`, `LocalTable` and the factory that picks one.
   - `session/` and `account/`: who the player is to the server, and the account's screens.
   - `components/ui/`: Radix wrappers. `styles/`: the design's tokens. `dev/`: the Dev panel, the style guide and `/?replay`.
@@ -58,20 +58,21 @@ The repo is shaped like what `cf init` scaffolds for a Vite + React app, with th
 
 Each folder below has an `AGENTS.md` of its own, with the constraints its code can't show. Open it before you change anything there, or plan a change to it, a search or a one-line edit included. Some tools load it when you read a file in its folder, and none can be counted on to.
 
-| Before you touch                                                                                       | Read                                     |
-| ------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
-| `worker/`, `migrations/`, `cloudflare.config.ts`, `cloudflare.resources.ts`                            | `worker/AGENTS.md`                       |
-| `worker/accounts/`, a session, an email, a password or a username                                      | `worker/accounts/AGENTS.md`              |
-| `worker/table/`, the Durable Object, the lobby, a table's code or name                                 | `worker/table/AGENTS.md`                 |
-| `engine/`                                                                                              | `engine/AGENTS.md`                       |
-| `app/scene/`, `public/assets/`, `app/lib/table.ts`, the models, cards, the shoe                        | `app/scene/AGENTS.md`                    |
-| `app/scene/blackjack/`: `bar/`, `badges/`, `panels/`, `pieces/`, chips, purses or keys                 | `app/scene/blackjack/AGENTS.md`          |
-| `timeline/`, `layout.ts`, `cardRests.ts`, `rack.ts` or `purse.ts` in `pieces/`, or anything that moves | `app/scene/blackjack/timeline/AGENTS.md` |
-| `app/state/`                                                                                           | `app/state/AGENTS.md`                    |
-| `app/connection/`                                                                                      | `app/connection/AGENTS.md`               |
-| `app/session/`, `app/account/`                                                                         | `app/session/AGENTS.md`                  |
-| `app/styles/`, `app/components/ui/`, a token or a restyle                                              | `app/styles/AGENTS.md`                   |
-| `app/dev/`, the replay page                                                                            | `app/dev/AGENTS.md`                      |
+| Before you touch                                                                                                     | Read                                     |
+| -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `worker/`, `migrations/`, `cloudflare.config.ts`, `cloudflare.resources.ts`                                          | `worker/AGENTS.md`                       |
+| `worker/accounts/`, a session, an email, a password or a username                                                    | `worker/accounts/AGENTS.md`              |
+| `worker/table/`, the Durable Object, the lobby, a table's code or name                                               | `worker/table/AGENTS.md`                 |
+| `engine/`                                                                                                            | `engine/AGENTS.md`                       |
+| `app/scene/`, `public/assets/`, `app/lib/table.ts`, the models, cards, the shoe                                      | `app/scene/AGENTS.md`                    |
+| `app/scene/blackjack/`: `bar/`, `badges/`, `panels/`, `pieces/`, chips, purses or keys                               | `app/scene/blackjack/AGENTS.md`          |
+| `app/scene/common/timeline/`, or anything that moves                                                                 | `app/scene/common/timeline/AGENTS.md`    |
+| `blackjack/timeline/`, `layout.ts`, `cardRests.ts`, `rack.ts` or `purse.ts` in `pieces/`, or what moves in blackjack | `app/scene/blackjack/timeline/AGENTS.md` |
+| `app/state/`                                                                                                         | `app/state/AGENTS.md`                    |
+| `app/connection/`                                                                                                    | `app/connection/AGENTS.md`               |
+| `app/session/`, `app/account/`                                                                                       | `app/session/AGENTS.md`                  |
+| `app/styles/`, `app/components/ui/`, a token or a restyle                                                            | `app/styles/AGENTS.md`                   |
+| `app/dev/`, the replay page                                                                                          | `app/dev/AGENTS.md`                      |
 
 ## Rules that hold everywhere
 

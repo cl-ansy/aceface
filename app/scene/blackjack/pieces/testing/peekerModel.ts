@@ -4,8 +4,8 @@ import glbDataUrl from "/public/assets/models/Blackjack.glb?inline";
 import { TABLE } from "@/lib/table";
 import { cardBow } from "@/scene/blackjack/pieces/cardBow";
 import { bowOffset } from "@/scene/blackjack/pieces/cardRests";
-import type { Pose } from "@/scene/blackjack/pieces/pose";
-import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
+import type { Pose } from "@/scene/common/meshes/pose";
+import { poseMatrix } from "@/scene/common/meshes/poseMatrix";
 import { cardPoints } from "@/scene/blackjack/timeline/testing";
 import type { DrawnCard } from "@/scene/blackjack/timeline/testing";
 import {

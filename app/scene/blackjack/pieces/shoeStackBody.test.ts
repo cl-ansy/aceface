@@ -4,8 +4,8 @@ import { Vector3 } from "three";
 import { createTableRules } from "@aceface/engine/blackjack";
 
 import { SHOE_FLOOR_RISE, SHOE_POSE } from "@/scene/blackjack/pieces/layout";
-import { NO_JITTER } from "@/scene/blackjack/pieces/pose";
-import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
+import { NO_JITTER } from "@/scene/common/meshes/pose";
+import { poseMatrix } from "@/scene/common/meshes/poseMatrix";
 import {
   blockMatrix,
   CUT_CARD_REVEAL,

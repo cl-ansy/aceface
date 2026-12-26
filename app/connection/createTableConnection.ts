@@ -1,7 +1,8 @@
+import { localBlackjack, onOwnClock } from "@/connection/blackjack";
+import type { BlackjackTypes, TableConnection } from "@/connection/blackjack";
 import { createLocalTable } from "@/connection/LocalTable";
 import { createRemoteTable } from "@/connection/RemoteTable";
 import type { ConnectionWindow } from "@/connection/RemoteTable";
-import type { TableConnection } from "@/connection/TableConnection";
 import { MAIN_TABLE, tableAt } from "@/connection/tablePath";
 import type { Account } from "@/session/account";
 import { createGuestSession } from "@/session/guestSession";
@@ -25,14 +26,14 @@ export function createTableConnection(
 ): TableConnection {
   const kind = import.meta.env.VITE_TABLE_CONNECTION ?? REMOTE_CONNECTION;
   if (kind === LOCAL_CONNECTION) {
-    return createLocalTable();
+    return createLocalTable(localBlackjack());
   }
   if (kind !== REMOTE_CONNECTION) {
     throw new Error(`Unknown VITE_TABLE_CONNECTION: ${kind}`);
   }
   const { hostname, origin, pathname } = win.location;
   const table = tableAt(pathname);
-  return createRemoteTable({
+  return createRemoteTable<BlackjackTypes>({
     // http becomes ws, and https wss.
     socketUrl: `${origin.replace(/^http/, "ws")}${tableSocketPath(table)}`,
     lookUp: table === MAIN_TABLE ? null : () => findTable(table),
@@ -41,5 +42,6 @@ export function createTableConnection(
       onAccount,
     ),
     win,
+    onOwnClock,
   });
 }

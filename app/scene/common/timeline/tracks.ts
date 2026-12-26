@@ -1,4 +1,4 @@
-import type { Pose } from "@/scene/blackjack/pieces/pose";
+import type { Pose } from "@/scene/common/meshes/pose";
 
 export type Easing = (progress: number) => number;
 

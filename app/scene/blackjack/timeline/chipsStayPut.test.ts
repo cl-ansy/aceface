@@ -4,19 +4,16 @@ import { publicView } from "@aceface/engine/blackjack";
 import type { Hand, ClientEvent } from "@aceface/engine/blackjack";
 import { parseScenario } from "@aceface/engine/blackjack/testing";
 
-import type { TableMessage } from "@/connection/TableConnection";
+import type { TableMessage } from "@/connection/blackjack";
 import { TABLE } from "@/lib/table";
 import { buildReplay } from "@/dev/replay";
 import { MAX_PURSE_CHIPS } from "@/scene/blackjack/pieces/purse";
 import { CHIP_GAP, isPurseKey } from "@/scene/blackjack/pieces/layout";
-import type {
-  ChipKey,
-  PieceKey,
-  PieceTarget,
-} from "@/scene/blackjack/pieces/layout";
-import type { Pose } from "@/scene/blackjack/pieces/pose";
+import type { ChipKey, PieceKey } from "@/scene/blackjack/pieces/layout";
+import type { PieceTarget } from "@/scene/common/timeline/moves";
+import type { Pose } from "@/scene/common/meshes/pose";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
-import type { InstanceFrame } from "@/scene/blackjack/timeline/instancePool";
+import type { InstanceFrame } from "@/scene/common/timeline/instancePool";
 import type { Move } from "@/scene/blackjack/timeline/moves";
 import {
   chipsIntoTheRack,

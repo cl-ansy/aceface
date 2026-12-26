@@ -1,5 +1,5 @@
 import { REDUCED_MOTION_QUERY } from "@/lib/motion";
-import type { Timeline } from "@/scene/blackjack/timeline/timeline";
+import type { InstantReason } from "@/scene/common/timeline/playback";
 
 type Listenable = {
   addEventListener(type: string, listener: () => void): void;
@@ -16,7 +16,9 @@ export type MotionWindow = {
 
 /** Plays the table instantly while the tab is hidden or the player prefers reduced motion. */
 export function bindMotionPreferences(
-  timeline: Pick<Timeline, "setInstant">,
+  timeline: {
+    setInstant(reason: InstantReason, on: boolean, now: number): void;
+  },
   win: MotionWindow,
 ): () => void {
   const reducedMotion = win.matchMedia(REDUCED_MOTION_QUERY);

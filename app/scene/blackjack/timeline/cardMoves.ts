@@ -6,8 +6,10 @@ import {
   pieceOf,
   SHOE_POSE,
 } from "@/scene/blackjack/pieces/layout";
-import type { PieceKey, PieceTarget } from "@/scene/blackjack/pieces/layout";
-import type { JitterIn, Move } from "@/scene/blackjack/timeline/moves";
+import type { PieceKey } from "@/scene/blackjack/pieces/layout";
+import type { PieceTarget } from "@/scene/common/timeline/moves";
+import type { Move } from "@/scene/blackjack/timeline/moves";
+import type { JitterIn } from "@/scene/common/timeline/moves";
 import {
   dealPath,
   revealPath,
@@ -27,7 +29,7 @@ import {
   REVEAL_PULL_MS,
   SLIDE_MS,
 } from "@/scene/blackjack/timeline/timing";
-import { easeOutCubic, trackDuration } from "@/scene/blackjack/timeline/tracks";
+import { easeOutCubic, trackDuration } from "@/scene/common/timeline/tracks";
 
 export const HOLE_CARD = dealerCardKey(HOLE_CARD_INDEX);
 export const UPCARD = dealerCardKey(0);

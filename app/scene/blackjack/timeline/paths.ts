@@ -13,8 +13,8 @@ import {
   FACE_UP_ROLL,
   isFaceDown,
   LEVEL_PITCH,
-} from "@/scene/blackjack/pieces/pose";
-import type { Pose } from "@/scene/blackjack/pieces/pose";
+} from "@/scene/common/meshes/pose";
+import type { Pose } from "@/scene/common/meshes/pose";
 import {
   CHIP_MS,
   COLLECT_LIFT_MS,
@@ -40,8 +40,9 @@ import {
   lerpPose,
   sampledSegments,
   smoothstep,
-} from "@/scene/blackjack/timeline/tracks";
-import type { Segment } from "@/scene/blackjack/timeline/tracks";
+} from "@/scene/common/timeline/tracks";
+import type { Segment } from "@/scene/common/timeline/tracks";
+import type { Path } from "@/scene/common/timeline/moves";
 import {
   CARD_LENGTH,
   CARD_THICKNESS,
@@ -136,8 +137,6 @@ const DEAL_RISE_SHARE = DEAL_RISE_MS / (DEAL_RISE_MS + DEAL_TURN_MS);
 const RACK_CLEARANCE_Y = TABLE.feltY + 0.3;
 /** The share of a rack move spent dropping into a trough or rising out of it. */
 const RACK_DROP_SHARE = 0.3;
-
-export type Path = (from: Pose) => ReadonlyArray<Segment>;
 
 /**
  * As a dealer deals from a shoe, in two strokes. The card slides out of the

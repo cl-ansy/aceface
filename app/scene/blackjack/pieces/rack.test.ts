@@ -4,9 +4,9 @@ import { Vector3 } from "three";
 
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import { TABLE } from "@/lib/table";
-import { NO_JITTER } from "@/scene/blackjack/pieces/pose";
-import type { Pose } from "@/scene/blackjack/pieces/pose";
-import { poseMatrix } from "@/scene/blackjack/pieces/poseMatrix";
+import { NO_JITTER } from "@/scene/common/meshes/pose";
+import type { Pose } from "@/scene/common/meshes/pose";
+import { poseMatrix } from "@/scene/common/meshes/poseMatrix";
 import {
   RACK_PLACES,
   rackFloat,

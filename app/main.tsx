@@ -18,7 +18,7 @@ import { bindTableConnection } from "@/state/bindTableConnection";
 import { currentTableAtom } from "@/state/blackjackAtoms";
 import { atomStore } from "@/state/store";
 import Blackjack from "@/scene/blackjack/Blackjack";
-import { bindMotionPreferences } from "@/scene/blackjack/timeline/motionPreferences";
+import { bindMotionPreferences } from "@/scene/common/timeline/motionPreferences";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import { REPLAY_PARAM } from "@/dev/devParams";
 

@@ -3,20 +3,20 @@ import { describe, expect, it } from "vitest";
 import { publicView } from "@aceface/engine/blackjack";
 import type { Hand } from "@aceface/engine/blackjack";
 
-import type { TableMessage } from "@/connection/TableConnection";
+import type { TableMessage } from "@/connection/blackjack";
 import { CARD_REST_Y } from "@/scene/blackjack/pieces/cardRests";
 import {
   cardLayout,
   DISCARD_POSE,
   SHOE_POSE,
 } from "@/scene/blackjack/pieces/layout";
-import { FACE_UP_ROLL, NO_JITTER } from "@/scene/blackjack/pieces/pose";
+import { FACE_UP_ROLL, NO_JITTER } from "@/scene/common/meshes/pose";
 import type { CardKey } from "@/scene/blackjack/pieces/layout";
-import type { InstanceFrame } from "@/scene/blackjack/timeline/instancePool";
+import type { InstanceFrame } from "@/scene/common/timeline/instancePool";
 import { DRAWN_POSE, PULLED_POSE } from "@/scene/blackjack/timeline/paths";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
-import { easeOutCubic } from "@/scene/blackjack/timeline/tracks";
+import { easeOutCubic } from "@/scene/common/timeline/tracks";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 import {
   CHIP_MS,

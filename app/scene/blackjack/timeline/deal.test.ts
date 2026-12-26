@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Hand } from "@aceface/engine/blackjack";
 
-import type { TableMessage } from "@/connection/TableConnection";
+import type { TableMessage } from "@/connection/blackjack";
 import { FACE_DOWN_REST_Y } from "@/scene/blackjack/pieces/cardRests";
 import type { CardKey } from "@/scene/blackjack/pieces/layout";
 import {

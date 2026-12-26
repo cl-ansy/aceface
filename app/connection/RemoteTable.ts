@@ -1,16 +1,17 @@
-import type { HostCloseCodes, HostNotice, Stamped } from "@aceface/engine";
 import type {
-  ClientEvent,
-  ClientMessage,
-  ServerMessage,
-  TableView,
-} from "@aceface/engine/blackjack";
+  GameClientMessage,
+  HostCloseCodes,
+  HostNotice,
+  Stamped,
+} from "@aceface/engine";
 
 import { createFeed } from "@/connection/feed";
 import { isStopped } from "@/connection/TableConnection";
 import type {
   ConnectionStatus,
+  GameTypes,
   SeatNames,
+  ServerMessage,
   StoppedStatus,
   TableConnection,
   TableMessage,
@@ -50,8 +51,10 @@ const STOPPED_BY_CLOSE: ReadonlyMap<number, StoppedStatus> = new Map([
 ]);
 
 /** What the table sends, as JSON. */
-type WireMessage =
-  Stamped<TableMessage> | Exclude<ServerMessage, TableMessage> | HostNotice;
+type WireMessage<Game extends GameTypes> =
+  | Stamped<TableMessage<Game>>
+  | Exclude<ServerMessage<Game>, TableMessage<Game>>
+  | HostNotice;
 
 const MESSAGE_KINDS = {
   snapshot: true,
@@ -60,7 +63,7 @@ const MESSAGE_KINDS = {
   tableFull: true,
   wallet: true,
   names: true,
-} satisfies Record<WireMessage["kind"], true>;
+} satisfies Record<WireMessage<GameTypes>["kind"], true>;
 
 type Listenable = {
   addEventListener(type: string, listener: () => void): void;
@@ -74,12 +77,20 @@ export type ConnectionWindow = Listenable & {
   };
 };
 
-export type RemoteTableOptions = {
+export type RemoteTableOptions<Game extends GameTypes> = {
   readonly socketUrl: string;
   /** Asks whether the table exists, or null for one that always does. */
   readonly lookUp: (() => Promise<TableLookup>) | null;
   readonly session: GuestSession;
   readonly win: ConnectionWindow;
+  /**
+   * The message with every time in its view and its events moved from the
+   * table's clock onto this page's, which is `aheadMs` ahead of it.
+   */
+  readonly onOwnClock: (
+    message: Stamped<TableMessage<Game>>,
+    aheadMs: number,
+  ) => TableMessage<Game>;
   readonly random?: () => number;
 };
 
@@ -89,15 +100,16 @@ export type RemoteTableOptions = {
  * a socket was refused. Only then does it open one, so a socket's player never
  * changes.
  */
-export function createRemoteTable({
+export function createRemoteTable<Game extends GameTypes>({
   socketUrl,
   lookUp,
   session,
   win,
+  onOwnClock,
   random = Math.random,
-}: RemoteTableOptions): TableConnection {
+}: RemoteTableOptions<Game>): TableConnection<Game> {
   let status: ConnectionStatus = "connecting";
-  let latestView: TableView | null = null;
+  let latestView: Game["view"] | null = null;
   let latestWallet: Wallet | null = null;
   let latestNames: SeatNames | null = null;
   let isClosed = false;
@@ -122,7 +134,7 @@ export function createRemoteTable({
   let leastDelayMs = Infinity;
   /** How far this page's clock is ahead of the table's. */
   let aheadMs = 0;
-  const messages = createFeed<ServerMessage>(() =>
+  const messages = createFeed<ServerMessage<Game>>(() =>
     status === "online" && latestView !== null
       ? { kind: "snapshot", view: latestView }
       : null,
@@ -277,7 +289,7 @@ export function createRemoteTable({
       pongTimer = undefined;
       return;
     }
-    let message: WireMessage | null;
+    let message: WireMessage<Game> | null;
     try {
       message = parseMessage(data);
     } catch (error) {
@@ -366,7 +378,9 @@ export function createRemoteTable({
    * late. Dropped while disconnected and never sent again: the round has moved on
    * by the time the table is back, and it can't tell a repeat on a new socket.
    */
-  function sendMessage(messageAt: (seq: number) => ClientMessage): void {
+  function sendMessage(
+    messageAt: (seq: number) => GameClientMessage<Game["seat"], Game["action"]>,
+  ): void {
     if (status === "online" && latestView !== null) {
       socket?.send(JSON.stringify(messageAt(latestView.seq)));
     }
@@ -437,55 +451,6 @@ export function createRemoteTable({
   };
 }
 
-/**
- * The message with its times moved from the table's clock onto this page's.
- * They count from when it arrived, so one that took a while opens the round a
- * little late and never early. The events' times go with the view's, since the
- * scene rebuilds the view from them.
- */
-function onOwnClock(
-  { sentAt: _sentAt, ...message }: Stamped<TableMessage>,
-  aheadMs: number,
-): TableMessage {
-  const { round, deadline } = message.view;
-  const view: TableView = {
-    ...message.view,
-    round: round && {
-      ...round,
-      opensAt: round.opensAt === null ? null : round.opensAt + aheadMs,
-    },
-    deadline: deadline && { ...deadline, at: deadline.at + aheadMs },
-  };
-  return message.kind === "snapshot"
-    ? { ...message, view }
-    : {
-        ...message,
-        view,
-        events: message.events.map((event) => shiftTimes(event, aheadMs)),
-      };
-}
-
-function shiftTimes(event: ClientEvent, byMs: number): ClientEvent {
-  switch (event.type) {
-    case "insuranceOffered":
-      return {
-        ...event,
-        opensAt: event.opensAt + byMs,
-        deadlineAt: event.deadlineAt === null ? null : event.deadlineAt + byMs,
-      };
-    case "turnStarted":
-      return {
-        ...event,
-        opensAt: event.opensAt + byMs,
-        deadlineAt: event.deadlineAt + byMs,
-      };
-    default:
-      return "deadlineAt" in event && event.deadlineAt !== null
-        ? { ...event, deadlineAt: event.deadlineAt + byMs }
-        : event;
-  }
-}
-
 /** When the UTC day after this time begins. */
 function nextUtcDay(time: number): number {
   const date = new Date(time);
@@ -497,13 +462,17 @@ function nextUtcDay(time: number): number {
 }
 
 /** The table's message, or null for a kind this page is too old to know. */
-function parseMessage(data: unknown): WireMessage | null {
+function parseMessage<Game extends GameTypes>(
+  data: unknown,
+): WireMessage<Game> | null {
   const message: unknown = JSON.parse(String(data));
-  return isWireMessage(message) ? message : null;
+  return isWireMessage<Game>(message) ? message : null;
 }
 
 /** The kind is enough to go by, since only our own server is at the other end. */
-function isWireMessage(message: unknown): message is WireMessage {
+function isWireMessage<Game extends GameTypes>(
+  message: unknown,
+): message is WireMessage<Game> {
   return (
     typeof message === "object" &&
     message !== null &&
