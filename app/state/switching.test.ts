@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Hand } from "@aceface/engine/blackjack";
 
+import { tableAt } from "@/connection/tablePath";
 import {
   ANSWER_TIMEOUT_MS,
   tableSwitchAtom,
@@ -96,12 +97,12 @@ describe("going to another table", () => {
     expect(assign).toHaveBeenCalledWith("/t/ABC234");
   });
 
-  it("goes to main at the root", () => {
+  it("goes to main at its own address", () => {
     const { store } = sharedTable({ seats: [1], you: null });
 
     store.set(switchTableAtom, "main");
 
-    expect(assign).toHaveBeenCalledWith("/");
+    expect(assign).toHaveBeenCalledWith("/t/blackjack");
   });
 
   it("leaves your seat first", () => {
@@ -348,6 +349,18 @@ describe("money at another table", () => {
 
     expect(store.get(moneyElsewhereAtom)).toBeNull();
   });
+
+  it.each(["/", "/t/blackjack"])(
+    "isn't elsewhere at %s when main has it",
+    (path) => {
+      const { store, report } = sharedTable({ seats: [1], you: null });
+      store.set(currentTableAtom, tableAt(path));
+
+      report(0, { tableId: "main" });
+
+      expect(store.get(moneyElsewhereAtom)).toBeNull();
+    },
+  );
 
   it("doesn't leave you broke", () => {
     expect(playingElsewhere().store.get(isBrokeAtom)).toBe(false);

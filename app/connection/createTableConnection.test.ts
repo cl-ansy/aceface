@@ -80,20 +80,23 @@ describe("createTableConnection", () => {
     connection.close();
   });
 
-  it("asks the server nothing about main", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const connection = createTableConnection(
-      windowAt("https://gambaly.com"),
-      onAccount,
-    );
+  it.each(["/", "/t/blackjack"])(
+    "asks the server nothing about main at %s",
+    async (path) => {
+      const fetchSpy = vi.spyOn(globalThis, "fetch");
+      const connection = createTableConnection(
+        windowAt("https://gambaly.com", path),
+        onAccount,
+      );
 
-    await vi.waitFor(() => {
-      expect(latestSocket().url).toContain("/table/main/socket");
-    });
+      await vi.waitFor(() => {
+        expect(latestSocket().url).toContain("/table/main/socket");
+      });
 
-    expect(fetchSpy.mock.calls.map(([path]) => path)).toEqual(["/api/me"]);
-    connection.close();
-  });
+      expect(fetchSpy.mock.calls.map(([path]) => path)).toEqual(["/api/me"]);
+      connection.close();
+    },
+  );
 
   it("stops waiting for Turnstile once another tab makes the guest", async () => {
     const script = Object.assign(new EventTarget(), { remove: vi.fn() });

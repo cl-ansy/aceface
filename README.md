@@ -43,7 +43,7 @@ curl -b jar -X POST localhost:5173/api/wallet/bankruptcies -H 'Origin: http://lo
 
 Markers, repayments and new tables also need an `Idempotency-Key` header, a UUID made once per marker, repayment or table and sent again on every try. One that's missing or isn't a UUID is a 400 with `{"error": "idempotencyKeyRequired"}`. A wallet route answers `{"applied": true}`. `applied` is false when nothing moved because an earlier request already did it: a retry of the same key, or another bankruptcy that day from a player with no debt. Bankruptcy has no key of its own, so those two look alike, and `applied` says only that this request changed nothing. A refusal is a 409 with `{"error": "<reason>"}`: `noDebt` for a first bankruptcy with nothing to clear, and `alreadyBankruptToday` for another one that day with a new debt.
 
-A table's socket is `/table/<name>/socket`, where the name is `main`, `roulette` or a code in either case. A code of six characters is a blackjack table, and one with an `R` before its six is roulette. A code is a 404 until someone makes it, and again once its table has been empty for a day.
+A table's page is `/t/<name>`, with the main blackjack table at `/t/blackjack`, and at `/` too until that's a page of its own. A table's socket is `/table/<name>/socket`, where the name is `main`, `roulette` or a code in either case. A code of six characters is a blackjack table, and one with an `R` before its six is roulette. A code is a 404 until someone makes it, and again once its table has been empty for a day.
 
 ### Accounts
 

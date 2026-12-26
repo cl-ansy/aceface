@@ -30,6 +30,17 @@ describe("tableAt", () => {
     },
   );
 
+  it.each(["/t/blackjack", "/t/BLACKJACK", "/t/blackjack/"])(
+    "is main at %s",
+    (pathname) => {
+      expect(tableAt(pathname)).toBe(MAIN_TABLE);
+    },
+  );
+
+  it("leaves main's stored name for the server to refuse", () => {
+    expect(tableAt("/t/main")).toBe("MAIN");
+  });
+
   it.each(["/", "/t", "/t/", "/t/ABC234/socket", "/x/ABC234"])(
     "is main at %s",
     (pathname) => {
@@ -45,6 +56,10 @@ describe("tablePath", () => {
       expect(tableAt(tablePath(table))).toBe(table);
     },
   );
+
+  it("calls the main table blackjack", () => {
+    expect(tablePath(MAIN_TABLE)).toBe("/t/blackjack");
+  });
 
   it("writes the roulette table's name in lower case", () => {
     expect(tablePath(ROULETTE_TABLE)).toBe("/t/roulette");

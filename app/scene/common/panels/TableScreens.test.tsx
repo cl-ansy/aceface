@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { viewFor } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
-import { MAIN_TABLE, ROULETTE_TABLE } from "@/connection/tablePath";
+import { MAIN_TABLE, ROULETTE_TABLE, tableAt } from "@/connection/tablePath";
 import { SESSION_ENDED_TEXT } from "@/lib/failureText";
 import {
   copyOutcomeText,
@@ -453,6 +453,14 @@ describe("the lobby's rows", () => {
     const markup = lobbyWith({ ...NIGHT_OWLS, seatsTaken: 7 });
 
     expect(joinKey(markup, "Night Owls ABC234")).toContain('disabled=""');
+  });
+
+  it.each(["/", "/t/blackjack"])("mark the main table at %s", (path) => {
+    store.set(currentTableAtom, tableAt(path));
+
+    expect(
+      lobbyWith({ ...NIGHT_OWLS, code: MAIN_TABLE, name: null }),
+    ).toContain("You’re here");
   });
 
   it("mark the table you're at", () => {
