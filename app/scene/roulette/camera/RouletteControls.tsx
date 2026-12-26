@@ -26,6 +26,7 @@ import {
   isKeyboardAimingAtom,
   placeChipAtom,
   pointerSpotAtom,
+  takeChipBackAtom,
 } from "@/state/rouletteBets";
 
 const MIN_POLAR = MathUtils.degToRad(5);
@@ -38,11 +39,17 @@ const AIMING_TOUCHES = {
   ...ORBIT_TOUCHES,
   one: CameraControlsPrimitive.ACTION.NONE,
 };
+const AIMING_MOUSE_BUTTONS = {
+  ...ORBIT_MOUSE_BUTTONS,
+  left: CameraControlsPrimitive.ACTION.NONE,
+  right: CameraControlsPrimitive.ACTION.NONE,
+};
 
 /**
- * Looks at the layout for betting and at the wheel for a spin. A drag orbits
- * what's in view, and the camera goes to its place again when the view
- * changes, as it does when the screen is turned. A tap on the layout bets.
+ * Looks at the layout for betting and at the wheel for a spin. A drag from off
+ * the layout orbits what's in view, and the camera goes to its place again when
+ * the view changes, as it does when the screen is turned. A press on the layout
+ * bets.
  */
 export default function RouletteControls() {
   const ref = useRef<CameraControlsPrimitive>(null);
@@ -89,9 +96,13 @@ export default function RouletteControls() {
       isBettingOpen: () => store.get(isBettingOpenAtom),
       aim: (spot) => store.set(pointerSpotAtom, spot),
       place: (spot) => store.set(placeChipAtom, spot.id),
+      takeBack: (spot) => store.set(takeChipBackAtom, spot.id),
       holdCamera(isHeld) {
         if (ref.current !== null) {
           ref.current.touches = isHeld ? AIMING_TOUCHES : ORBIT_TOUCHES;
+          ref.current.mouseButtons = isHeld
+            ? AIMING_MOUSE_BUTTONS
+            : ORBIT_MOUSE_BUTTONS;
         }
       },
       stillCamera(isStill) {
