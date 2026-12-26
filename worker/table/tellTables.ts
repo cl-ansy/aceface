@@ -1,8 +1,8 @@
 import { exports, waitUntil } from "cloudflare:workers";
 
+import { MAIN_TABLE } from "../../apiContract.ts";
 import { visitedTables } from "./tableCodes.ts";
 import type { TableObject } from "./tableObject.ts";
-import { MAIN_TABLE } from "./tables.ts";
 
 /** How long to wait before asking a table that failed again. They fit in the 30 seconds a response's waitUntil has. */
 const RETRY_WAITS_MS: ReadonlyArray<number> = [1000, 4000, 10_000];

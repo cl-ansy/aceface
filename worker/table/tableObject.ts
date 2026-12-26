@@ -2,7 +2,6 @@ import type { HostCloseCodes, HostNotice } from "@aceface/engine";
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 
-import { openHostedTable } from "./hostedTable.ts";
 import type { HostedTable, SeatMarkerResult } from "./hostedTable.ts";
 import type { LedgerSitting } from "../money.ts";
 import { SWITCHING_PROTOCOLS, TOO_MANY_REQUESTS } from "../status.ts";
@@ -82,31 +81,28 @@ export class TableObject extends DurableObject<Env> {
     if (config === null) {
       throw new Error(`No table is named ${this.#name}`);
     }
-    const table = openHostedTable(
-      {
-        name: this.#name,
-        storage: this.ctx.storage,
-        db: this.env.DB,
-        broadcast: (messageFor) => {
-          this.#broadcast(messageFor);
-        },
-        isConnected: (userId) => this.#openSocketsOf(userId).length > 0,
-        hasSockets: () => this.ctx.getWebSockets().some(isOpen),
-        send: (userId, message) => {
-          for (const socket of this.#openSocketsOf(userId)) {
-            socket.send(message);
-          }
-        },
-        markMoved: (userIds, seq) => {
-          this.#markMoved(userIds, seq);
-        },
-        deleteStorage: () => {
-          this.#table = null;
-          return this.ctx.storage.deleteAll();
-        },
+    const table = config.open({
+      name: this.#name,
+      storage: this.ctx.storage,
+      db: this.env.DB,
+      broadcast: (messageFor) => {
+        this.#broadcast(messageFor);
       },
-      config,
-    );
+      isConnected: (userId) => this.#openSocketsOf(userId).length > 0,
+      hasSockets: () => this.ctx.getWebSockets().some(isOpen),
+      send: (userId, message) => {
+        for (const socket of this.#openSocketsOf(userId)) {
+          socket.send(message);
+        }
+      },
+      markMoved: (userIds, seq) => {
+        this.#markMoved(userIds, seq);
+      },
+      deleteStorage: () => {
+        this.#table = null;
+        return this.ctx.storage.deleteAll();
+      },
+    });
     this.#table = table;
     void this.ctx.blockConcurrencyWhile(() => table.restoreAlarm());
     return table;

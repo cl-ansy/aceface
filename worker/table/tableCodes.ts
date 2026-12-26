@@ -1,9 +1,12 @@
 import { createRandomInt } from "@aceface/engine";
 
+import { CODE_LENGTH, CODE_PREFIXES } from "../../apiContract.ts";
+
 /** Without 0, O, 1, I and L, which look alike. */
 const CODE_CHARACTERS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
-const CODE_LENGTH = 6;
-const CODE_PATTERN = new RegExp(`^[${CODE_CHARACTERS}]{${CODE_LENGTH}}$`);
+const CODE_PATTERN = new RegExp(
+  `^(${Object.values(CODE_PREFIXES).join("|")})[${CODE_CHARACTERS}]{${CODE_LENGTH}}$`,
+);
 const DAY_SECONDS = 24 * 60 * 60;
 
 export const MAX_TABLES_PER_PLAYER_DAY = 10;

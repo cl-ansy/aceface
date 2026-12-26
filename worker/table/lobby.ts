@@ -54,7 +54,7 @@ function lobbyTable({ code, name, seatsTaken }: ListedTable): LobbyTable {
     code,
     name,
     game: config.gameName,
-    minBetCents: config.rules.minBetCents,
+    minBetCents: config.minBetCents,
     seats: config.seatCount,
     seatsTaken,
   };

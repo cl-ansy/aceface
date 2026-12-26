@@ -1,29 +1,79 @@
 import {
   blackjack,
-  createTableRules,
-  SEAT_COUNT,
+  createTableRules as createBlackjackRules,
+  SEAT_COUNT as BLACKJACK_SEAT_COUNT,
 } from "@aceface/engine/blackjack";
+import {
+  createTableRules as createRouletteRules,
+  roulette,
+  SEAT_COUNT as ROULETTE_SEAT_COUNT,
+} from "@aceface/engine/roulette";
 
-import { MAIN_TABLE } from "../../apiContract.ts";
+import { gameAt, MAIN_TABLE, PERMANENT_TABLES } from "../../apiContract.ts";
+import type { GameName } from "../../apiContract.ts";
+import { openHostedTable } from "./hostedTable.ts";
+import type { HostedTable, TableHost } from "./hostedTable.ts";
 import { parseCode } from "./tableCodes.ts";
 
 export { MAIN_TABLE };
 
+/** What a game's new tables are like. `open` keeps the game's own types inside, so the two fit in one record. */
+type GameTables = {
+  readonly seatCount: number;
+  readonly minBetCents: number;
+  readonly open: (host: TableHost, isPermanent: boolean) => HostedTable;
+};
+
+const BLACKJACK_RULES = createBlackjackRules();
+const ROULETTE_RULES = createRouletteRules();
+
+/** The one place that says what each game's tables play. */
+const TABLES_BY_GAME: Readonly<Record<GameName, GameTables>> = {
+  blackjack: {
+    seatCount: BLACKJACK_SEAT_COUNT,
+    minBetCents: BLACKJACK_RULES.minBetCents,
+    open: (host, isPermanent) =>
+      openHostedTable(host, {
+        game: blackjack,
+        rules: BLACKJACK_RULES,
+        isPermanent,
+      }),
+  },
+  roulette: {
+    seatCount: ROULETTE_SEAT_COUNT,
+    minBetCents: ROULETTE_RULES.minBetCents,
+    open: (host, isPermanent) =>
+      openHostedTable(host, {
+        game: roulette,
+        rules: ROULETTE_RULES,
+        isPermanent,
+      }),
+  },
+};
+
+type TableConfig = {
+  readonly gameName: GameName;
+  readonly seatCount: number;
+  readonly minBetCents: number;
+  readonly open: (host: TableHost) => HostedTable;
+};
+
 /** The table's one name, since a code can come in either case, or null for a name no table can have. */
 export function tableName(text: string): string | null {
-  return text === MAIN_TABLE ? text : parseCode(text);
+  return PERMANENT_TABLES.includes(text) ? text : parseCode(text);
 }
 
-/** The one place that says what each table plays. Whether a code's table exists is D1's to say. */
-export function findTable(name: string) {
+/** What the table of this name plays. Whether a code's table exists is D1's to say. */
+export function findTable(name: string): TableConfig | null {
   if (tableName(name) !== name) {
     return null;
   }
+  const gameName = gameAt(name);
+  const { seatCount, minBetCents, open } = TABLES_BY_GAME[gameName];
   return {
-    game: blackjack,
-    gameName: "blackjack",
-    rules: createTableRules(),
-    seatCount: SEAT_COUNT,
-    isPermanent: name === MAIN_TABLE,
+    gameName,
+    seatCount,
+    minBetCents,
+    open: (host) => open(host, PERMANENT_TABLES.includes(name)),
   };
 }
