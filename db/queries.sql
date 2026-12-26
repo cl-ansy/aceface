@@ -34,7 +34,7 @@ ORDER BY id
 LIMIT 50;
 
 -- name: player_rounds
--- A player's rounds, newest first. The next page starts before the last row's time and id, and the first before 'infinity'.
+-- A player's rounds, newest first. The next page starts before the last row's time, id and seat, and the first before 'infinity'. A player can have two seats in one round.
 SELECT round_players.round_id, round_players.ended_at, tables.game,
   tables.code, rounds.outcome, round_players.seat,
   round_players.wagered_cents, round_players.net_cents
@@ -42,9 +42,10 @@ FROM round_players
 JOIN rounds ON rounds.id = round_players.round_id
 JOIN tables ON tables.id = rounds.table_id
 WHERE round_players.user_id = :'player_id'
-  AND (round_players.ended_at, round_players.round_id)
-    < (:'before_ended_at', :before_round_id)
-ORDER BY round_players.ended_at DESC, round_players.round_id DESC
+  AND (round_players.ended_at, round_players.round_id, round_players.seat)
+    < (:'before_ended_at', :before_round_id, :before_seat)
+ORDER BY round_players.ended_at DESC, round_players.round_id DESC,
+  round_players.seat DESC
 LIMIT 50;
 
 -- name: full_round
@@ -508,8 +509,8 @@ ORDER BY played.round_id;
 
 
 -- WHAT THE WORKER RUNS TODAY -----------------------------------------------------
--- 100 is the engine's BROKE_BELOW_CENTS, and 100000 MARKER_CENTS and
--- STARTING_GRANT_CENTS. A repayment, a bankruptcy and the grants for saving an
+-- 100 is the engine's BROKE_BELOW_CENTS, and 100000 MARKER_CENTS,
+-- STARTING_GRANT_CENTS and the Worker's SAVED_BALANCE_CENTS. A repayment, a bankruptcy and the grants for saving an
 -- account have the marker's shape.
 
 -- name: open_wallet
@@ -580,6 +581,46 @@ SELECT :'new_player_id', :'table_code', :'new_sitting_ref', 'refund',
     WHERE user_id = :'new_player_id' AND table_code = :'table_code'
       AND ref = :'new_sitting_ref' AND kind = 'buyIn'
   ), 0), 0;
+-- A player who saved their account is brought up to 100000, once, when no table has money of theirs. It's kept even at 0, or a rich player would get it once they'd lost.
+INSERT INTO ledger
+  (user_id, table_code, ref, kind, balance_change_cents, debt_change_cents)
+SELECT user_id, 'wallet', 'save-top-up', 'grant',
+  greatest(0, 100000 - balance_cents), 0
+FROM wallets
+WHERE user_id = :'new_player_id'
+  AND NOT EXISTS (
+    SELECT FROM open_sittings WHERE open_sittings.user_id = wallets.user_id
+  )
+  AND EXISTS (
+    SELECT FROM ledger
+    WHERE ledger.user_id = wallets.user_id AND ledger.table_code = 'wallet'
+      AND ledger.ref = 'save-debt' AND ledger.kind = 'grant'
+  );
+COMMIT;
+
+-- name: cash_out
+-- Pays a player what they leave a table with, and ends the sitting. An early cash-out, for a hand still in play, is the same without the second insert.
+BEGIN;
+SELECT lock_wallets(ARRAY[:'seated_player_id']::uuid[]);
+INSERT INTO ledger
+  (user_id, table_code, ref, kind, balance_change_cents, debt_change_cents)
+VALUES (:'seated_player_id', :'seated_table_code', :'seated_sitting_ref',
+  'cashOut', :cash_out_cents, 0);
+-- A player who saved their account is brought up to 100000, once, when no table has money of theirs. It's kept even at 0, or a rich player would get it once they'd lost.
+INSERT INTO ledger
+  (user_id, table_code, ref, kind, balance_change_cents, debt_change_cents)
+SELECT user_id, 'wallet', 'save-top-up', 'grant',
+  greatest(0, 100000 - balance_cents), 0
+FROM wallets
+WHERE user_id = :'seated_player_id'
+  AND NOT EXISTS (
+    SELECT FROM open_sittings WHERE open_sittings.user_id = wallets.user_id
+  )
+  AND EXISTS (
+    SELECT FROM ledger
+    WHERE ledger.user_id = wallets.user_id AND ledger.table_code = 'wallet'
+      AND ledger.ref = 'save-debt' AND ledger.kind = 'grant'
+  );
 COMMIT;
 
 -- name: take_marker

@@ -362,6 +362,16 @@ lock_wallets
 
 (1 row)
 INSERT 0 1
+INSERT 0 0
+COMMIT
+
+== cash_out
+BEGIN
+lock_wallets
+
+(1 row)
+INSERT 0 1
+INSERT 0 0
 COMMIT
 
 == take_marker

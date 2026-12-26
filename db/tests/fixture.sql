@@ -170,6 +170,7 @@ SELECT pg_temp.move(:'eve', 'wallet', 'save-top-up', 'grant', 50000, 0);
 \set after_ledger_id 0
 \set before_ended_at infinity
 \set before_round_id 0
+\set before_seat 0
 \set min_hands 1
 \set min_rounds 2
 \set period_start yesterday
@@ -178,6 +179,10 @@ SELECT pg_temp.move(:'eve', 'wallet', 'save-top-up', 'grant', 50000, 0);
 \set table_code R7K2PQM
 \set new_player_id :dan
 \set new_sitting_ref dddddddd-0000-4000-8000-000000000003
+\set seated_player_id :cat
+\set seated_table_code R7K2PQM
+\set seated_sitting_ref :cat_sitting
+\set cash_out_cents 100000
 \set marker_key dddddddd-0000-4000-8000-000000000004
 \set utc_day 2026-12-26
 \set ip 192.0.2.1

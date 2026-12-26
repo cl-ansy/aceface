@@ -1,4 +1,5 @@
--- Run as aceface_worker.
+-- Run as aceface_worker. :player_rounds, :refund and :cash_out are the queries of
+-- those names in queries.sql, which run.sh passes in.
 
 SELECT test.ok(current_user = 'aceface_worker', 'these run as the Worker');
 
@@ -166,6 +167,73 @@ SELECT test.ok(count(*) = 1024 AND count(DISTINCT ending) = 7
       'buyIn, earlyCashOut, cashOut, 110000')),
   format('all %s orders end in one of the 7 ways they may', count(*)))
 FROM endings;
+
+-- THE TOP-UP FOR SAVING AN ACCOUNT
+
+\set table_code main
+\set seated_table_code main
+\set new_sitting_ref one
+\set seated_sitting_ref one
+
+SELECT test.new_player(40000) AS new_player_id \gset
+SELECT test.move(:'new_player_id', 'one', 'buyIn', -40000, 0) \g /dev/null
+SELECT test.move(:'new_player_id', 'save-debt', 'grant', 0, 0) \g /dev/null
+\o /dev/null
+:refund
+:refund
+\o
+SELECT test.ok(balance_cents = 100000,
+  'a player who saved at a table is topped up by the refund, once')
+FROM wallets WHERE user_id = :'new_player_id';
+
+SELECT test.new_player(40000) AS new_player_id \gset
+SELECT test.move(:'new_player_id', 'one', 'buyIn', -40000, 0) \g /dev/null
+\o /dev/null
+:refund
+\o
+SELECT test.ok(balance_cents = 40000, 'one who didn''t save gets the refund alone')
+FROM wallets WHERE user_id = :'new_player_id';
+
+\set cash_out_cents 30000
+SELECT test.new_player(100000) AS seated_player_id \gset
+SELECT test.move(:'seated_player_id', 'one', 'buyIn', -100000, 0) \g /dev/null
+SELECT test.move(:'seated_player_id', 'save-debt', 'grant', 0, 0) \g /dev/null
+\o /dev/null
+:cash_out
+:cash_out
+\o
+SELECT test.ok(balance_cents = 100000,
+  'a player who saved at a table is topped up by the cash-out, once')
+FROM wallets WHERE user_id = :'seated_player_id';
+
+SELECT test.new_player(100000) AS seated_player_id \gset
+SELECT test.move(:'seated_player_id', 'one', 'buyIn', -100000, 0) \g /dev/null
+\o /dev/null
+:cash_out
+\o
+SELECT test.ok(balance_cents = 30000, 'one who didn''t save gets the cash-out alone')
+FROM wallets WHERE user_id = :'seated_player_id';
+
+SELECT test.new_player(100000) AS seated_player_id \gset
+SELECT test.move(:'seated_player_id', 'two', 'buyIn', 0, 0) \g /dev/null
+SELECT test.move(:'seated_player_id', 'one', 'buyIn', -100000, 0) \g /dev/null
+SELECT test.move(:'seated_player_id', 'save-debt', 'grant', 0, 0) \g /dev/null
+\o /dev/null
+:cash_out
+\o
+SELECT test.ok(balance_cents = 30000, 'with money at another table, the top-up waits')
+FROM wallets WHERE user_id = :'seated_player_id';
+\set seated_sitting_ref two
+\set cash_out_cents 170000
+\o /dev/null
+:cash_out
+\o
+SELECT test.ok(balance_cents = 200000 AND count(ref) = 1,
+  'and is written at 0 for a player with enough')
+FROM wallets
+LEFT JOIN ledger ON ledger.user_id = wallets.user_id
+  AND ref = 'save-top-up' AND balance_change_cents = 0
+WHERE wallets.user_id = :'seated_player_id' GROUP BY balance_cents;
 
 -- WHAT ISN'T ALLOWED FAILS WHOLE
 
@@ -372,6 +440,30 @@ SELECT :'players'::jsonb || jsonb_build_array(jsonb_build_object('seat', 2,
 SELECT test.fails(format('SELECT pg_temp.save(%L, 2, ''blackjack'', 312, 0, %L, %L)',
     :'instance', :'two_players', :'hands'), '23514',
   'a blackjack round with a seat that has no hand is refused');
+
+-- A PAGE OF ROUNDS
+-- The oldest round has two seats of one player's, and 49 newer ones have one.
+
+SELECT test.new_player(0) AS player_id \gset
+SELECT uuidv7() AS instance \gset
+SELECT pg_temp.save(:'instance', seq, 'roulette', NULL, NULL,
+  jsonb_path_query_array(replace(:'two_players', :'player', :'player_id')::jsonb,
+    CASE WHEN seq = 0 THEN '$[*]' ELSE '$[0]' END::jsonpath), '[]')
+FROM generate_series(0, 49) AS seq \g /dev/null
+\set before_ended_at infinity
+\set before_round_id 0
+\set before_seat 0
+CREATE TEMP TABLE pages AS :player_rounds
+SELECT test.ok(count(*) = 50 AND count(DISTINCT round_id) = 50,
+  'a page of 50 can end between a player''s two seats in a round')
+FROM pages;
+SELECT ended_at AS before_ended_at, round_id AS before_round_id,
+  seat AS before_seat
+FROM pages ORDER BY ended_at, round_id, seat LIMIT 1 \gset
+INSERT INTO pages :player_rounds
+SELECT test.ok(count(*) = 51 AND count(DISTINCT (round_id, seat)) = 51,
+  'and the next page starts with the other')
+FROM pages;
 
 SELECT test.fails(format('UPDATE %I SET %I = NULL', name, changed), '42501',
   format('%s can''t be updated', name))

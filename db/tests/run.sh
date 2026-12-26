@@ -17,6 +17,11 @@ sql() {
   podman exec -i "$CONTAINER" psql -X -v ON_ERROR_STOP=1 -U "$role" -d "$database" "$@"
 }
 
+# One query of queries.sql, as it's written there.
+query() {
+  awk -v RS= -v name="-- name: $1" 'index($0, name "\n") == 1' ../queries.sql
+}
+
 if [[ -z $(podman ps -q --filter "name=^$CONTAINER\$") ]]; then
   echo "== Starting $CONTAINER"
   podman run -d --rm --name "$CONTAINER" -e POSTGRES_PASSWORD=throwaway \
@@ -48,7 +53,8 @@ CREATE FUNCTION added_later() RETURNS integer LANGUAGE sql AS 'SELECT 1';
 SQL
 
 echo "== The rules, as aceface_worker"
-sql aceface_worker $DATABASE -qtA < rules.sql
+sql aceface_worker $DATABASE -qtA -v player_rounds="$(query player_rounds)" \
+  -v refund="$(query refund)" -v cash_out="$(query cash_out)" < rules.sql
 
 echo "== Races, over connections of aceface_worker's"
 sql postgres $DATABASE -qtA < races.sql
