@@ -45,6 +45,23 @@ export const yourSeatAtom = atom(
   (get) => get(latestRouletteViewAtom)?.you?.seats[0]?.seat ?? null,
 );
 
+/** Where the ball last landed, and what it came to for you, or null if you had nothing down. */
+export type LastSpin = {
+  readonly pocket: Pocket;
+  readonly netCents: number | null;
+};
+
+/** The last spin the scene has shown, until bets lock again. */
+export const lastSpinAtom = atom((get): LastSpin | null => {
+  const lastRound = get(displayedRouletteViewAtom)?.lastRound ?? null;
+  if (lastRound === null) {
+    return null;
+  }
+  const seat = get(yourSeatAtom);
+  const yours = lastRound.seats.find((each) => each.seat === seat);
+  return { pocket: lastRound.pocket, netCents: yours?.netCents ?? null };
+});
+
 /**
  * Whether you have a bet down, or still have one on screen. The table pays a
  * spin as the ball starts, so the latest view alone would give it away.

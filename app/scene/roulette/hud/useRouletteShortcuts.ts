@@ -1,0 +1,50 @@
+import { useEffect } from "react";
+import { useStore } from "jotai";
+import type { Store } from "jotai";
+
+import { isOverlayOpen, isTextEntry } from "@/scene/common/hud/tableKeys";
+import { ROULETTE_KEYS } from "@/scene/roulette/hud/shortcuts";
+import {
+  clearBetsAtom,
+  repeatBetsAtom,
+  spinAtom,
+  undoBetAtom,
+} from "@/state/rouletteBets";
+import { rulesDialogAtom } from "@/state/rulesDialogAtom";
+
+/** What each key does. Like its button, it does nothing while it can't. */
+const KEY_ACTIONS: ReadonlyMap<string, (store: Store) => void> = new Map([
+  [ROULETTE_KEYS.undo, (store) => store.set(undoBetAtom)],
+  [ROULETTE_KEYS.clear, (store) => store.set(clearBetsAtom)],
+  [ROULETTE_KEYS.repeat, (store) => store.set(repeatBetsAtom)],
+  [ROULETTE_KEYS.spin, (store) => store.set(spinAtom)],
+  [
+    ROULETTE_KEYS.showShortcuts,
+    (store) => store.set(rulesDialogAtom, "shortcuts"),
+  ],
+]);
+
+/** A letter for each of the bar's keys. */
+export function useRouletteShortcuts(): void {
+  const store = useStore();
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) {
+        return;
+      }
+      const act = KEY_ACTIONS.get(event.key.toUpperCase());
+      if (
+        act === undefined ||
+        isTextEntry(document.activeElement) ||
+        isOverlayOpen()
+      ) {
+        return;
+      }
+      event.preventDefault();
+      act(store);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [store]);
+}

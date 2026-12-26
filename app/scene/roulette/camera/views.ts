@@ -65,6 +65,11 @@ const UPRIGHT_KEYS_X = 20.5;
 
 export type ScreenSize = { readonly width: number; readonly height: number };
 
+/** Whether the layout is seen from its end, with the zeros at the top. */
+export function isUpright({ width, height }: ScreenSize): boolean {
+  return width < height;
+}
+
 /** As close as the layout still fits between the header and the keys. */
 function fittedDistance(fullDistance: number, height: number): number {
   const freeHeight = height - HEADER_PX - BAR_PX;
@@ -89,15 +94,12 @@ function uprightLayoutView(height: number): View {
 }
 
 /** The view of the wheel or the layout on a screen. On a phone the layout's follows the screen's height. */
-export function viewOf(
-  isWatchingWheel: boolean,
-  { width, height }: ScreenSize,
-): View {
-  const isUpright = width < height;
+export function viewOf(isWatchingWheel: boolean, screen: ScreenSize): View {
+  const { height } = screen;
   if (isWatchingWheel) {
-    return isUpright ? UPRIGHT_WHEEL_VIEW : WHEEL_VIEW;
+    return isUpright(screen) ? UPRIGHT_WHEEL_VIEW : WHEEL_VIEW;
   }
-  if (isUpright) {
+  if (isUpright(screen)) {
     return uprightLayoutView(height);
   }
   return height < SHORT_SCREEN_PX

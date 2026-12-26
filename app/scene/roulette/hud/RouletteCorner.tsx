@@ -1,15 +1,16 @@
 import Wallet from "@/scene/common/hud/Wallet";
+import TableMenu from "@/scene/common/panels/TableMenu";
 
-/** Your credits, flush in the corner across from the wordmark. */
+/** Your credits and the menu, flush in the corner across from the wordmark. */
 export function RouletteCorner() {
   return (
     <div
-      className="caps text-state bg-surface pointer-events-auto flex
-        h-[calc(3rem+env(safe-area-inset-top))] shrink-0 items-center
-        pt-[env(safe-area-inset-top)]
-        pr-[max(0.75rem,env(safe-area-inset-right))] pl-3"
+      className="caps text-state bg-surface pointer-events-auto flex shrink-0
+        items-center pt-[env(safe-area-inset-top)]
+        pr-[env(safe-area-inset-right)] pl-3"
     >
       <Wallet />
+      <TableMenu rulesLabel="Rules" />
     </div>
   );
 }

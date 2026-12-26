@@ -1,6 +1,8 @@
-import type { RoundSummary, SeatNumber } from "@aceface/engine/roulette";
+import { SPOTS } from "@aceface/engine/roulette";
+import type { Bets, RoundSummary, SeatNumber } from "@aceface/engine/roulette";
 
-import { formatCredits } from "@/lib/currency";
+import { formatAmount, formatCredits } from "@/lib/currency";
+import { spotName } from "@/scene/roulette/hud/spotText";
 import { pocketText } from "@/scene/roulette/pocketText";
 import type { LandedEvent } from "@/scene/roulette/timeline/timeline";
 
@@ -23,6 +25,19 @@ export function spokenRound(
   return yours === undefined
     ? number
     : `${number} ${outcomeLine(yours.netCents)}`;
+}
+
+/** What you have down in all. */
+export function spokenStake(bets: Bets): string {
+  const cents = Object.values(bets).reduce((sum, each) => sum + each, 0);
+  return cents === 0 ? "Nothing down." : `${formatAmount(cents)} down in all.`;
+}
+
+/** What's on a spot once a chip has gone there. */
+export function spokenChip(bets: Bets, spotId: string): string {
+  const spot = SPOTS.find(({ id }) => id === spotId);
+  const name = spot === undefined ? spotId : spotName(spot);
+  return `${formatAmount(bets[spotId] ?? 0)} on ${name}. ${spokenStake(bets)}`;
 }
 
 /** What a screen reader says about the events that landed together, or null when no ball did. `seatAt` gives your seat as of an event. */

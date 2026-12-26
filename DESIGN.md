@@ -362,7 +362,7 @@ Both faces are on Google Fonts under the Open Font License. Under 856px, actions
 
 ## Layout
 
-Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. A key's height includes its lip, so a 60px key has a 54px face.
+Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. The one exception is roulette's printed layout, whose spots are as large as the screen lets them be. The numbers a finger is on light before it lifts, sliding changes them, and sliding off the print calls it off. A key's height includes its lip, so a 60px key has a 54px face.
 
 ### The bar
 
@@ -377,7 +377,7 @@ Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. 
 - The keys are centered under your cards: four equal ones on your turn, and two halves otherwise. Each half is as wide as two keys, so nothing moves as the round goes on. Betting under 856px is the exception, where the chips need more than half.
 - What the round is waiting for is at the left. It wraps to a second line beside Sit out.
 - Side actions are at the right. The first place is Surrender or Clear and the second is always Leave, since Leave comes up as a surrendered hand settles and a double tap would land on it. Leave shows only when you can use it.
-- Above the bar, side actions are 44px high and start at the left. When it isn't your move, a plain 36px plate there says what the round is waiting for, or asks insurance's question. On your turn and while you build a bet there's no plate, since the keys say it. The one exception is sitting out: that plate goes at the right end, where Sit out was, so nothing else moves.
+- Above the bar, side actions are 44px high and start at the left. When it isn't your move, a plain 36px plate there says what the round is waiting for, or asks insurance's question. On your turn and while you build a bet there's no plate, since the keys say it. The one exception is sitting out: that plate goes at the right end, where Sit out was, so nothing else moves. Roulette keeps its plate while you bet, since its keys don't say where a bet goes, what it pays or what you have down in all.
 - A refused action's reason, such as "Not enough credits for that.", shows in `error`: in place of what the round is waiting for from 1440px, and under that on a plate just above the side actions.
 
 ### What goes in it
@@ -401,6 +401,19 @@ Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. 
 - **Bankruptcy.** It's offered only without a seat. It's a `key-side` in the first side place, and in the bar's left half under 856px. Play as a guest goes in the same places when you're signed out, with Sign in as the `key-main`.
 - **Other tables.** New table goes there too when every seat is taken, with Lobby as the `key-main`. When the table has all its viewers, New table and Lobby are both side keys and Try again is the `key-main`, under them on a phone.
 - **Offers and notices under 856px.** The bar grows: the state, then the sentence, then the keys under them. A lost seat says why there, with how to take a new one under it in `text-muted`. On a wider window that sentence goes where "how to take one" does.
+
+### Roulette's bar
+
+| Part         | 1440px and up                 | Under 1440px                                                       |
+| ------------ | ----------------------------- | ------------------------------------------------------------------ |
+| Chips, Spin  | The 824px of keys             | In the bar. Under 856px the chips swipe beside a 116px Spin        |
+| Undo, Clear  | Right of the keys, 134px each | On the table above the bar, at the left                            |
+| Repeat       | Left of the keys, 104px       | At the right end of that row                                       |
+| What it says | At the far left               | After Clear, or on a line of its own over Undo on an upright phone |
+
+- Every key keeps its place and dims while it's off. The words change as you aim, so nothing else is placed by how long they are, and the bar keeps its height.
+- Every chip the table takes is in one row, 54px or 50px under 856px, in your seat's color with the value on the badge. The picked one has a 4px `accent` line under it. One you can't afford is at 40%, and it's never swapped for a smaller one.
+- It says the first of these that holds: why your chips weren't taken, that there are no more bets, how the spin ended while the camera is still on the wheel, what the spot you're aiming at pays, that you're waiting for the others, your bet in all, how the last spin ended, or where to bet. A reason a chip can't go down is in `error`.
 
 ### The rest of the screen
 
@@ -460,6 +473,8 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
   | Even money | EVEN MONEY, `accent` if it's yours | `accent` |
   | Surrender  | SURRENDERED 16, dark               | `loss`   |
 
+- **Player's chip.** Roulette's chips have no value on them. Each player's are a solid face in their seat's color, one to a spot however much is on it, at two thirds of a chip's size. Yours is in the middle and on top, and everyone else's is at its seat's own side of the spot. The seats are cyan `#00ffff`, pink `#ff4d99`, lemon `#e6ff00`, violet `#8066ff`, peach `#ffccb3`, olive `#999900`, teal `#00b3b3` and plum `#4d3366`, picked to stay apart from each other, the felt and its print with every kind of color blindness. Plum has an `edge` outline in the bar.
+- **Spot's amount.** What you have on a spot, over your chip at `spot`'s size, or `spot-phone`'s under 856px. It's `chip-ink` on a round `chip-badge` plate with a 2px edge in your seat's color. From 1,000 it's shortened and rounded down, as in 1.2K. A winning one says what it won on `accent`. Nobody else's chips have one.
 - **Recent numbers.** Where roulette's ball has landed, newest at the left, in one flat row under the wordmark and flush with the left edge. A cell is 36px high and at least 36px wide, with the number in `text` at `side-phone`'s size on `chip-5` for red, `chip-100` for black and `chip-25` for 0 and 00. The last ten show, or eight under 856px, and nothing before the first spin. A phone on its side (under 856px and wider than it's tall) shows seven, which clears the printed racetrack at 844px by 390px.
 - **Coin and sign.** The coin has the plain G and goes beside a balance, at 30px. The sign is the G with two lines through it and is written before an amount, at 34px or more. An amount takes one or the other. No screen uses the sign yet: an amount on a badge, a key or a plate is a bare number. Both are rendered brass, like the chips, so they're never flattened to one color or redrawn as SVGs. `build-credits.py` in `aceface-assets` renders them. Its export puts the coin in `public/assets/credits/`. The sign has no export until a screen uses it.
 - **Sheet.** A title or tabs, then what it asks. It has no description unless there's something to say that the rest doesn't. It ends in one `key-main` and at most one `key-side`, the side one first.

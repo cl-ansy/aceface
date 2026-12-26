@@ -6,6 +6,8 @@ import type { Bets, Spot, TableRules } from "@aceface/engine/roulette";
 
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import type { ChipDenomination } from "@/lib/chips";
+import { rejectionText } from "@/scene/common/hud/rejectionText";
+import { spokenChip, spokenStake } from "@/scene/roulette/announce";
 import {
   displayedRouletteViewAtom,
   latestRouletteViewAtom,
@@ -14,7 +16,7 @@ import {
   yourSeatAtom,
 } from "@/state/rouletteAtoms";
 import { canSendAtom } from "@/state/sending";
-import { connectionStatusAtom } from "@/state/table";
+import { announcementAtom, connectionStatusAtom } from "@/state/table";
 import { balanceCentsAtom } from "@/state/wallet";
 
 const NO_BETS: Bets = {};
@@ -156,6 +158,11 @@ export const litSpotAtom = atom((get) =>
     : null,
 );
 
+/** Has a screen reader say this. */
+function say(get: Getter, set: Setter, text: string): void {
+  set(announcementAtom, { id: (get(announcementAtom)?.id ?? 0) + 1, text });
+}
+
 /** Puts a new layout on the felt. Any change takes back a Spin the table hasn't heard. */
 function putDown(get: Getter, set: Setter, bets: Bets): void {
   set(betHistoryAtom, (history) => [...history, get(layoutBetsAtom)]);
@@ -165,12 +172,19 @@ function putDown(get: Getter, set: Setter, bets: Bets): void {
 
 /** Adds the picked chip to a spot, unless it can't go there. */
 export const placeChipAtom = atom(null, (get, set, spotId: string) => {
-  if (!get(isBettingOpenAtom) || placementRefusal(get, spotId) !== null) {
+  if (!get(isBettingOpenAtom)) {
     return;
   }
-  const bets = get(layoutBetsAtom);
+  const refusal = placementRefusal(get, spotId);
+  if (refusal !== null) {
+    say(get, set, rejectionText({ reason: refusal, sent: null }));
+    return;
+  }
+  const down = get(layoutBetsAtom);
   const chipCents = get(pickedChipAtom) * CENTS_PER_CREDIT;
-  putDown(get, set, { ...bets, [spotId]: (bets[spotId] ?? 0) + chipCents });
+  const bets = { ...down, [spotId]: (down[spotId] ?? 0) + chipCents };
+  putDown(get, set, bets);
+  say(get, set, spokenChip(bets, spotId));
 });
 
 export const canUndoAtom = atom(
@@ -187,6 +201,7 @@ export const undoBetAtom = atom(null, (get, set) => {
   set(betHistoryAtom, history.slice(0, -1));
   set(draftBetsAtom, before);
   set(wantsSpinAtom, false);
+  say(get, set, spokenStake(before));
 });
 
 const hasLayoutAtom = atom((get) => stakeCents(get(layoutBetsAtom)) > 0);
@@ -198,6 +213,7 @@ export const canClearAtom = atom(
 export const clearBetsAtom = atom(null, (get, set) => {
   if (get(canClearAtom)) {
     putDown(get, set, NO_BETS);
+    say(get, set, spokenStake(NO_BETS));
   }
 });
 
@@ -219,7 +235,9 @@ export const canRepeatAtom = atom((get) => {
 
 export const repeatBetsAtom = atom(null, (get, set) => {
   if (get(canRepeatAtom)) {
-    putDown(get, set, get(lastBetsAtom));
+    const bets = get(lastBetsAtom);
+    putDown(get, set, bets);
+    say(get, set, spokenStake(bets));
   }
 });
 

@@ -7,3 +7,8 @@ The roulette table, its wheel and its HUD, on `/?roulette`. `../AGENTS.md` cover
 - The wheel always stops with the winning pocket at the front (`restAzimuth`), or the turret can hide it. That place comes from the pocket alone, so a reconnect moves nothing.
 - The ball lands at `BALL_LANDS_MS`, and the wheel has to stop inside the engine's `SPIN_MS`.
 - No test catches a wrong starting angle, since the wheel's mesh is its own mirror image. After changing the model, `pocketAngle` or the spin's angles, spin `/?roulette=17`, `=0`, `=00` and `=8` and check the print beside the ball against the bar.
+- Whether a chip can go down is `isBettingOpenAtom`, never `caughtUpAtom` or the displayed view alone. A second spin can lock while the wheel still turns, and a tap then would land in the next window.
+- The balance a chip is checked against is the displayed one. The latest has the winnings while the ball rolls.
+- The layout's views in `camera/views.ts` are fitted between the header and the keys, and `views.test.ts` holds them clear. After changing the HUD's height, change `HEADER_PX` or `BAR_PX`.
+- `LayoutButtons` is the layout for a keyboard and a screen reader, and the lit numbers are its focus mark. Anything a tap can do has to work there too.
+- Spot ids come from `SPOTS`, never built.

@@ -5,6 +5,7 @@ import TableScene from "@/scene/common/scenes/TableScene";
 import RouletteControls from "@/scene/roulette/camera/RouletteControls";
 import { RecentNumbers } from "@/scene/roulette/hud/RecentNumbers";
 import { RouletteCorner } from "@/scene/roulette/hud/RouletteCorner";
+import { RouletteRules } from "@/scene/roulette/panels/RouletteRules";
 import RouletteScene from "@/scene/roulette/RouletteScene";
 import { ui } from "@/scene/ui";
 
@@ -28,6 +29,7 @@ export default function Roulette() {
           <RecentNumbers />
         </div>
         <ui.Out />
+        <RouletteRules />
       </div>
       <CanvasErrorBoundary>
         <Canvas>
