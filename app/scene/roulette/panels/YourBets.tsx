@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import type { CSSProperties } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/Dialog";
@@ -6,14 +7,32 @@ import { useOpenerFocus } from "@/components/ui/useOpenerFocus";
 import { formatAmount, formatNet } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import type { DialogRow } from "@/scene/common/panels/TableMenu";
-import { BETS_PANEL_PX } from "@/scene/roulette/camera/views";
+import {
+  BETS_OVER_BAR_PX,
+  BETS_PANEL_PX,
+  SHORT_BETS_OVER_BAR_PX,
+} from "@/scene/roulette/camera/views";
 import { betListAtom } from "@/scene/roulette/hud/betList";
 import type { BetRow } from "@/scene/roulette/hud/betList";
 import { betsDialogAtom } from "@/state/betsDialogAtom";
+import { isSpinOnScreenAtom } from "@/state/rouletteAtoms";
 
 const YOUR_BETS = "Your bets";
 
+const OVER_BAR_HEIGHTS: CSSProperties & Record<`--${string}`, string> = {
+  "--bets-height": `${BETS_OVER_BAR_PX}px`,
+  "--short-bets-height": `${SHORT_BETS_OVER_BAR_PX}px`,
+};
+
+/** The size of a name and an amount, larger for a spin on a window with room beside the layout. */
+function useBetSize(): string {
+  return useAtomValue(isSpinOnScreenAtom)
+    ? "text-side-phone beside-layout:text-state"
+    : "text-side-phone";
+}
+
 function Bet({ name, payout, cents, netCents }: BetRow) {
+  const size = useBetSize();
   const hasLost = netCents !== null && netCents < 0;
   const hasWon = netCents !== null && netCents > 0;
   return (
@@ -22,22 +41,17 @@ function Bet({ name, payout, cents, netCents }: BetRow) {
       className="grid w-[calc(100cqw-2rem)] grid-cols-[minmax(0,1fr)_auto]
         items-center gap-x-3 py-1.5"
     >
-      <span
-        className={cn("caps text-side-phone", hasLost && "text-text-muted")}
-      >
+      <span className={cn("caps", size, hasLost && "text-text-muted")}>
         {name}
       </span>
       <span
-        className={cn(
-          "caps text-side-phone text-right",
-          hasLost && "text-text-muted",
-        )}
+        className={cn("caps text-right", size, hasLost && "text-text-muted")}
       >
         {formatAmount(cents)}
       </span>
       <span className="text-text-muted">{payout}</span>
       {hasWon && (
-        <span className="caps text-side-phone bg-accent text-accent-text px-2">
+        <span className={cn("caps bg-accent text-accent-text px-2", size)}>
           {formatNet(netCents)}
         </span>
       )}
@@ -84,32 +98,63 @@ function BetRows({
   );
 }
 
-/** Your bets under the corner, on a window with room beside the layout. The rest have them in a dialog. */
-export function YourBetsPanel() {
-  const { rows, totalCents } = useAtomValue(betListAtom);
-  return rows.length === 0 ? null : (
+/** The title and the total, which stay put over the rows. */
+function PanelHead() {
+  const { totalCents } = useAtomValue(betListAtom);
+  return (
     <div
-      style={{ width: BETS_PANEL_PX }}
-      className="bg-surface border-line beside-layout:flex pointer-events-auto
-        hidden min-h-0 flex-col border-t-2"
+      className="caps text-side-phone border-line flex shrink-0 items-baseline
+        justify-between gap-3 border-b-2 px-4 py-2"
     >
-      <div
-        className="caps text-side-phone border-line flex shrink-0
-          justify-between gap-3 border-b-2 px-4 py-2"
-      >
-        <h2 className="text-text-muted">{YOUR_BETS}</h2>
-        <span>{formatAmount(totalCents)}</span>
-      </div>
+      <h2 className="text-text-muted">{YOUR_BETS}</h2>
+      <span className={useBetSize()}>{formatAmount(totalCents)}</span>
+    </div>
+  );
+}
+
+/** Your bets under the corner, on a window with room beside the layout, or beside the wheel for a spin. The rest have them in a dialog, and above the bar for a spin. */
+export function YourBetsPanel() {
+  const isEmpty = useAtomValue(betListAtom).rows.length === 0;
+  const isSpinOnScreen = useAtomValue(isSpinOnScreenAtom);
+  return isEmpty ? null : (
+    <div
+      style={{ width: `calc(${BETS_PANEL_PX}px + env(safe-area-inset-right))` }}
+      className={cn(
+        `bg-surface border-line pointer-events-auto hidden min-h-0 flex-col
+          border-t-2 pr-[env(safe-area-inset-right)]`,
+        isSpinOnScreen ? "beside-wheel:flex" : "beside-layout:flex",
+      )}
+    >
+      <PanelHead />
       <BetRows listClassName="pb-1" />
     </div>
   );
 }
 
-/** The list's row in the table's menu, on a window with no room for it beside the layout. */
+/** Your bets above the bar for a spin, on a window with no room beside the wheel. */
+export function YourBetsOverBar() {
+  const isEmpty = useAtomValue(betListAtom).rows.length === 0;
+  const isSpinOnScreen = useAtomValue(isSpinOnScreenAtom);
+  return isEmpty || !isSpinOnScreen ? null : (
+    <div
+      style={OVER_BAR_HEIGHTS}
+      className="bg-surface border-line max-w-keys beside-wheel:hidden
+        pointer-events-auto mx-auto mt-auto flex max-h-(--bets-height) min-h-0
+        w-full flex-col border-t-2
+        [@media(height<600px)]:max-h-(--short-bets-height)"
+    >
+      <PanelHead />
+      <BetRows listClassName="pb-1" />
+    </div>
+  );
+}
+
+/** The list's row in the table's menu, on a window with no room for it beside the layout. A spin shows the list by itself. */
 export function useYourBetsRow(): ReadonlyArray<DialogRow> {
   const isEmpty = useAtomValue(betListAtom).rows.length === 0;
+  const isSpinOnScreen = useAtomValue(isSpinOnScreenAtom);
   const setOpen = useSetAtom(betsDialogAtom);
-  return isEmpty
+  return isEmpty || isSpinOnScreen
     ? []
     : [
         {

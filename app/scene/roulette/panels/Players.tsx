@@ -8,8 +8,9 @@ import { useOpenerFocus } from "@/components/ui/useOpenerFocus";
 import { SEAT_COLORS } from "@/lib/seatColors";
 import { cn } from "@/lib/utils";
 import type { DialogRow } from "@/scene/common/panels/TableMenu";
+import { betListAtom } from "@/scene/roulette/hud/betList";
 import { playersDialogAtom } from "@/state/playersDialogAtom";
-import { yourSeatAtom } from "@/state/rouletteAtoms";
+import { isSpinOnScreenAtom, yourSeatAtom } from "@/state/rouletteAtoms";
 import { seatNamesAtom } from "@/state/table";
 
 const PLAYERS = "Players";
@@ -42,14 +43,19 @@ function PlayerList({ className }: { className: string }) {
   );
 }
 
-/** The list under the corner. A phone has it in a dialog, on its side too. */
+/** The list under the corner. A phone has it in a dialog, on its side too. A short window has no room for it over your bets. */
 export function PlayersPanel() {
   const isEmpty = useAtomValue(seatNamesAtom).size === 0;
+  const hasBets = useAtomValue(betListAtom).rows.length > 0;
+  const areBetsShown = useAtomValue(isSpinOnScreenAtom) && hasBets;
   return isEmpty ? null : (
     <PlayerList
-      className="caps text-side-phone bg-surface border-line
-        bar:[@media(height>=480px)]:flex wide:max-w-56 hidden max-w-48 flex-col
-        gap-1.5 border-t-2 px-4 py-2"
+      className={cn(
+        `caps text-side-phone bg-surface border-line
+          bar:[@media(height>=480px)]:flex wide:max-w-56 hidden max-w-48
+          flex-col gap-1.5 border-t-2 px-4 py-2`,
+        areBetsShown && "beside-wheel:[@media(height<600px)]:hidden!",
+      )}
     />
   );
 }

@@ -36,12 +36,15 @@ export const RECENT_NUMBERS_PX = 44;
 export const RECENT_NUMBER_HEIGHT_PX = 28;
 /** The list of your bets, at the right of the layout on a window that shows it there. */
 export const BETS_PANEL_PX = 232;
+/** The most of the list above the bar during a spin: two and a half bets, or one and a half on a screen under `SMALL_PHONE_PX` high. */
+export const BETS_OVER_BAR_PX = 182;
+export const SHORT_BETS_OVER_BAR_PX = 126;
 export const MAX_DISTANCE = 40;
 /** How far the camera is from the layout when it fills a screen with no HUD. */
 const UPRIGHT_FULL_DISTANCE = 9.46;
 const SHORT_FULL_DISTANCE = 3.6;
 /** A phone this short leaves too little room for the plate under 19 to 36. */
-const SMALL_PHONE_PX = 600;
+export const SMALL_PHONE_PX = 600;
 const SMALL_PHONE_SHARE = 1.03;
 
 /** About where the numbers are on the turning wheel. */
@@ -59,7 +62,11 @@ const WHEEL_VIEW: View = {
   polar: POLAR,
   distance: 13,
 };
-const UPRIGHT_WHEEL_VIEW: View = { ...WHEEL_VIEW, distance: 20 };
+/** From this shape on, `beside-wheel`, your bets are at the wheel's right. The rest have them above the bar. */
+const BESIDE_WHEEL_RATIO = 3 / 2;
+const OVER_BAR_WHEEL_DISTANCE = 20;
+/** Toward the players, for 80px of lift clear of your bets. */
+const OVER_BAR_WHEEL_Z = 86.15;
 const LAYOUT_VIEW: View = {
   target: { x: LAYOUT_MIDDLE.x, y: felt.y, z: LAYOUT_MIDDLE.z + 0.3 },
   azimuth: PLAYERS_SIDE,
@@ -104,11 +111,26 @@ function uprightLayoutView(height: number): View {
   };
 }
 
-/** The view of the wheel or the layout on a screen. On a phone the layout's follows the screen's height. */
+/** The wheel, lifted by the same pixels on every screen. */
+function overBarWheelView(height: number): View {
+  const distance = OVER_BAR_WHEEL_DISTANCE;
+  return {
+    ...WHEEL_VIEW,
+    target: {
+      ...WHEEL_TARGET,
+      z: WHEEL_TARGET.z + (OVER_BAR_WHEEL_Z * distance) / height,
+    },
+    distance,
+  };
+}
+
+/** The view of the wheel or the layout on a screen. The wheel's leaves room for your bets, down or not. On a phone the layout's follows the screen's height. */
 export function viewOf(isWatchingWheel: boolean, screen: ScreenSize): View {
-  const { height } = screen;
+  const { width, height } = screen;
   if (isWatchingWheel) {
-    return isUpright(screen) ? UPRIGHT_WHEEL_VIEW : WHEEL_VIEW;
+    return width / height >= BESIDE_WHEEL_RATIO
+      ? WHEEL_VIEW
+      : overBarWheelView(height);
   }
   if (isUpright(screen)) {
     return uprightLayoutView(height);

@@ -43,6 +43,11 @@ export const areBetsLockedAtom = atom((get) => {
   return view !== null && (view.round !== null || view.seq < get(spinSeqAtom));
 });
 
+/** Whether a spin has the screen, from the lock until the camera leaves the wheel. Betting opens again a little before it does. */
+export const isSpinOnScreenAtom = atom(
+  (get) => get(areBetsLockedAtom) || get(isWatchingWheelAtom),
+);
+
 /** What these bets come to. */
 export function stakeCents(bets: Bets): number {
   return Object.values(bets).reduce((sum, cents) => sum + cents, 0);

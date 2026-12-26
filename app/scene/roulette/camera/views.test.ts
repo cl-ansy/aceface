@@ -6,12 +6,15 @@ import { ROULETTE_TABLE } from "@/lib/rouletteTable";
 import { CAMERA_FOV } from "@/scene/common/cameras/TableCamera";
 import {
   BAR_PX,
+  BETS_OVER_BAR_PX,
   BETS_PANEL_PX,
   CORNER_PX,
   HEADER_PX,
   MAX_DISTANCE,
   RECENT_NUMBER_HEIGHT_PX,
   RECENT_NUMBERS_PX,
+  SHORT_BETS_OVER_BAR_PX,
+  SMALL_PHONE_PX,
   viewOf,
   viewPose,
 } from "@/scene/roulette/camera/views";
@@ -25,9 +28,9 @@ const REM_PX = 16;
 /** The corner over the player list and your bets, and what they stop above. */
 const AROUND_LIST_PX = 192;
 const EIGHT_PLAYERS_PX = 236;
-/** Your bets' title and total. */
-const LIST_HEAD_PX = 42;
-const BET_ROW_PX = 56;
+/** Your bets' title and total, and a bet, as large as a spin has them. */
+const LIST_HEAD_PX = 48;
+const BET_ROW_PX = 62;
 /** What a phone on its side keeps clear at its left, at most. */
 const NOTCH_PX = 59;
 /** Under this a screen shows the recent numbers it has room for. */
@@ -218,6 +221,53 @@ describe("the smallest windows that list your bets beside the layout", () => {
       minHeight! - AROUND_LIST_PX - EIGHT_PLAYERS_PX - LIST_HEAD_PX;
 
     expect(rowsPx).toBeGreaterThanOrEqual(2 * BET_ROW_PX);
+  });
+});
+
+describe("your bets during a spin", () => {
+  const [, ratioWidth, ratioHeight] = (
+    /beside-wheel \(@media \(aspect-ratio >= (\d+)\/(\d+)\)\)/.exec(
+      globalsCss,
+    ) ?? []
+  ).map(Number);
+  const minRatio = ratioWidth! / ratioHeight!;
+  const isBesideWheel = ({ width, height }: (typeof SCREENS)[number]) =>
+    width / height >= minRatio;
+
+  it.each(SCREENS.filter((screen) => !isBesideWheel(screen)))(
+    "stay under the wheel's numbers at $width by $height",
+    (screen) => {
+      const { width, height } = screen;
+      const plateRowPx = width < height ? PLATE_PX : 0;
+      const betsPx =
+        height < SMALL_PHONE_PX ? SHORT_BETS_OVER_BAR_PX : BETS_OVER_BAR_PX;
+
+      const { bottom } = screenBox(NUMBER_RING, true, screen);
+
+      expect(bottom).toBeGreaterThan(BAR_PX + plateRowPx + betsPx);
+    },
+  );
+
+  it.each(SCREENS.filter(isBesideWheel))(
+    "stay right of the wheel's numbers at $width by $height",
+    (screen) => {
+      const { right } = screenBox(NUMBER_RING, true, screen);
+
+      expect(right).toBeGreaterThan(BETS_PANEL_PX);
+    },
+  );
+
+  it("have the wheel lifted only where they're above the bar", () => {
+    const height = ratioHeight! * 300;
+    const width = ratioWidth! * 300;
+
+    const lifts = [width - 1, width].map(
+      (each) =>
+        viewOf(true, { width: each, height }).target.z -
+        viewOf(true, { width: 2 * width, height }).target.z,
+    );
+
+    expect(lifts).toEqual([expect.closeTo(2.87, 2), 0]);
   });
 });
 

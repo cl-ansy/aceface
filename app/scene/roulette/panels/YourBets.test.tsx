@@ -3,16 +3,21 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { Provider } from "jotai";
 import type { ReactNode } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RouletteCorner } from "@/scene/roulette/hud/RouletteCorner";
 import {
   YourBetsDialog,
+  YourBetsOverBar,
   YourBetsPanel,
 } from "@/scene/roulette/panels/YourBets";
-import { BALL_LANDS_MS } from "@/scene/roulette/timeline/timing";
+import {
+  BALL_LANDS_MS,
+  WATCH_LANDED_MS,
+} from "@/scene/roulette/timeline/timing";
 import { betsDialogAtom } from "@/state/betsDialogAtom";
 import { clearBetsAtom, placeChipAtom, spinAtom } from "@/state/rouletteBets";
+import { isWatchingWheelAtom } from "@/state/rouletteAtoms";
 import { seatNamesAtom } from "@/state/table";
 import { rouletteTable } from "@/state/testing/rouletteTable";
 import { fakeClock } from "@/state/testing/sharedTable";
@@ -48,6 +53,15 @@ async function openMenu(...spotIds: ReadonlyArray<string>) {
   return { store, user };
 }
 
+type Table = Awaited<ReturnType<typeof shown>>;
+
+/** Locks your bets, and has the ball rolling. */
+async function spin({ store, wait }: Table) {
+  act(() => store.set(spinAtom));
+  await act(() => wait(0));
+  await act(() => wait(0));
+}
+
 const listed = () =>
   screen
     .getAllByRole("listitem")
@@ -72,9 +86,7 @@ it("has the total over the list", async () => {
 
 it("says what a winning bet won", async () => {
   const table = await shown(<YourBetsPanel />, "17", "red");
-  act(() => table.store.set(spinAtom));
-  await act(() => table.wait(0));
-  await act(() => table.wait(0));
+  await spin(table);
 
   await act(() => table.wait(BALL_LANDS_MS));
 
@@ -84,30 +96,15 @@ it("says what a winning bet won", async () => {
   ]);
 });
 
-/** The panel or the sheet at a table with two bets down, its list scrolled. */
-async function scrolledDown(isDialog: boolean) {
-  const table = await shown(
-    isDialog ? <YourBetsDialog /> : <YourBetsPanel />,
-    "17",
-    "red",
-  );
-  if (isDialog) {
-    act(() => table.store.set(betsDialogAtom, true));
-  }
-  screen.getByRole("list").scrollTop = SCROLLED_PX;
-  return table;
-}
-
 it.each([
-  { where: "panel", isDialog: false },
-  { where: "sheet", isDialog: true },
+  { where: "column", panel: <YourBetsPanel /> },
+  { where: "panel above the bar", panel: <YourBetsOverBar /> },
 ])(
   "goes back to the top of the $where as the ball lands",
-  async ({ isDialog }) => {
-    const table = await scrolledDown(isDialog);
-    act(() => table.store.set(spinAtom));
-    await act(() => table.wait(0));
-    await act(() => table.wait(0));
+  async ({ panel }) => {
+    const table = await shown(panel, "17", "red");
+    await spin(table);
+    screen.getByRole("list").scrollTop = SCROLLED_PX;
 
     await act(() => table.wait(BALL_LANDS_MS));
 
@@ -116,7 +113,8 @@ it.each([
 );
 
 it("stays where you scrolled it as you bet", async () => {
-  const table = await scrolledDown(false);
+  const table = await shown(<YourBetsPanel />, "17", "red");
+  screen.getByRole("list").scrollTop = SCROLLED_PX;
 
   act(() => table.store.set(placeChipAtom, "5"));
 
@@ -170,4 +168,91 @@ it("says so when the list empties while it's open", async () => {
   act(() => store.set(clearBetsAtom));
 
   expect(screen.queryByText("You have no bets down.")).not.toBeNull();
+});
+
+describe("above the bar", () => {
+  it("isn't there while you bet", async () => {
+    await shown(<YourBetsOverBar />, "17");
+
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("shows as bets lock", async () => {
+    const table = await shown(<YourBetsOverBar />, "17", "red");
+
+    await spin(table);
+
+    expect(listed()).toEqual([
+      ["Number 17", "10", "35 to 1"],
+      ["Red", "10", "1 to 1"],
+    ]);
+  });
+
+  it("has the winning bets first once the ball lands", async () => {
+    const table = await shown(<YourBetsOverBar />, "17", "5", "5");
+    await spin(table);
+
+    await act(() => table.wait(BALL_LANDS_MS));
+
+    expect(listed()).toEqual([
+      ["Number 17", "10", "35 to 1", "+350"],
+      ["Number 5", "20", "35 to 1"],
+    ]);
+  });
+
+  it("goes when the camera leaves the wheel", async () => {
+    const table = await shown(<YourBetsOverBar />, "17");
+    await spin(table);
+    await act(() => table.wait(BALL_LANDS_MS));
+
+    await act(() => table.wait(WATCH_LANDED_MS));
+
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("isn't there for a spin you have nothing on", async () => {
+    const { store } = await shown(<YourBetsOverBar />);
+
+    act(() => store.set(isWatchingWheelAtom, true));
+
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("takes no focus as it appears", async () => {
+    const table = await shown(<YourBetsOverBar />, "17");
+
+    await spin(table);
+
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe("the sheet", () => {
+  it("closes as bets lock", async () => {
+    const table = await shown(<YourBetsDialog />, "17");
+    act(() => table.store.set(betsDialogAtom, true));
+
+    await spin(table);
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("stays closed after the spin", async () => {
+    const table = await shown(<YourBetsDialog />, "17");
+    act(() => table.store.set(betsDialogAtom, true));
+    await spin(table);
+    await act(() => table.wait(BALL_LANDS_MS));
+
+    await act(() => table.wait(WATCH_LANDED_MS));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+it("has no row in the menu during a spin", async () => {
+  const { store } = await openMenu("17");
+
+  act(() => store.set(isWatchingWheelAtom, true));
+
+  expect(screen.queryByRole("menuitem", { name: "Your bets" })).toBeNull();
 });
