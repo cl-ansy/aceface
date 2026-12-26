@@ -20,7 +20,8 @@ export function RecentNumbers() {
     return null;
   }
   return (
-    <div className="relative min-w-0">
+    // Under the corner, which the top of the tap area can reach on a phone.
+    <div className="relative -z-1 min-w-0">
       <ol
         aria-label="Recent numbers"
         // What Reconnecting leaves no room for wraps, and is cut off whole.
