@@ -3,6 +3,7 @@ import type {
   GameEvent,
   GameServerMessage,
   HostRefusal,
+  Stamped,
 } from "@aceface/engine";
 
 /** What a connection carries for the game played at its table. */
@@ -122,3 +123,17 @@ export interface TableConnection<Game extends GameTypes> {
   reconnect(): void;
   close(): void;
 }
+
+/** What a game gives the connection that plays it. */
+export type ConnectedGame<Game extends GameTypes> = {
+  /**
+   * The message with every time in its view and its events moved from the
+   * table's clock onto this page's, which is `aheadMs` ahead of it.
+   */
+  readonly onOwnClock: (
+    message: Stamped<TableMessage<Game>>,
+    aheadMs: number,
+  ) => TableMessage<Game>;
+  /** The game played in the browser, at the table the page is for. */
+  readonly openLocal: (table: string) => TableConnection<Game>;
+};

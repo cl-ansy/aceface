@@ -12,6 +12,11 @@ function pose(controls: CameraControls, isEnd: boolean): OrbitPose {
   };
 }
 
+/** Where the camera is going, or is once it's still. */
+export function endPose(controls: CameraControls): OrbitPose {
+  return pose(controls, true);
+}
+
 /** Stops the camera partway to where it's going. Gives back what sends it on, or null when it was already still. */
 export function holdStill(
   controls: CameraControls,
@@ -20,7 +25,7 @@ export function holdStill(
   if (!controls.active) {
     return null;
   }
-  const end = pose(controls, true);
+  const end = endPose(controls);
   sendHome(controls, clock, pose(controls, false), false);
   return () => sendHome(controls, clock, end, true);
 }

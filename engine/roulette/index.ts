@@ -11,6 +11,7 @@ export type { PublicView } from "./project.ts";
 export {
   createTableRules,
   DEFAULT_TABLE_RULES,
+  MISSED_WINDOWS_BEFORE_RELEASE,
   SEAT_COUNT,
   SEAT_NUMBERS,
   SPIN_MS,

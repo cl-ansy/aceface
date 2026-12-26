@@ -2,6 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { MAX_TABLE_NAME_LENGTH } from "../../apiContract.ts";
+import type { GameName } from "../../apiContract.ts";
 import {
   createTable,
   hasTable,
@@ -15,6 +16,7 @@ import type { Guest } from "../testing/guest.ts";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const START = Date.parse("2026-12-22T12:00:00Z");
 const CODE = /^[2-9A-HJKMNP-Z]{6}$/;
+const ROULETTE_CODE = /^R[2-9A-HJKMNP-Z]{6}$/;
 
 const db = env.DB;
 
@@ -41,15 +43,25 @@ function create({
   key = crypto.randomUUID(),
   ip = newIp(),
   name = null,
+  game = "blackjack",
   afterMs = 0,
 }: {
   creatorId?: string;
   key?: string;
   ip?: string;
   name?: string | null;
+  game?: GameName;
   afterMs?: number;
 } = {}): Promise<string | null> {
-  return createTable(db, creatorId, key, ip, name, new Date(START + afterMs));
+  return createTable(
+    db,
+    creatorId,
+    key,
+    ip,
+    name,
+    game,
+    new Date(START + afterMs),
+  );
 }
 
 async function createOne(afterMs = 0): Promise<string> {
@@ -130,6 +142,26 @@ describe("POST /api/tables", () => {
     });
   });
 
+  test("makes a roulette table when it's asked to", async () => {
+    const response = await postTable({
+      body: '{"name":null,"game":"roulette"}',
+    });
+
+    expect(await response.json()).toEqual({
+      code: expect.stringMatching(ROULETTE_CODE),
+    });
+  });
+
+  test("makes a blackjack table when it's asked to", async () => {
+    const response = await postTable({
+      body: '{"name":null,"game":"blackjack"}',
+    });
+
+    expect(await response.json()).toEqual({
+      code: expect.stringMatching(CODE),
+    });
+  });
+
   test("is refused from another origin", async () => {
     expect((await postTable({ origin: "https://example.com" })).status).toBe(
       403,
@@ -188,6 +220,8 @@ describe("POST /api/tables", () => {
     "{}",
     '{"name":7}',
     '{"isListed":false,"name":null}',
+    '{"name":null,"game":"poker"}',
+    '{"name":null,"game":null}',
   ])("refuses the body %s", async (body) => {
     const response = await postTable({ body });
 
@@ -237,15 +271,26 @@ describe("GET /api/tables", () => {
     expect(await response.json()).toEqual({ code });
   });
 
-  test.each(["?code=222222", "?code=main", "?code=O0O0O0", ""])(
-    "finds none for %s",
-    async (query) => {
-      const response = await getTable(query);
+  test("finds a roulette table by its code in lower case", async () => {
+    const code = await create({ game: "roulette" });
 
-      expect(response.status).toBe(404);
-      expect(await response.json()).toEqual({ error: "tableNotFound" });
-    },
-  );
+    const response = await getTable(`?code=${code?.toLowerCase()}`);
+
+    expect(await response.json()).toEqual({ code });
+  });
+
+  test.each([
+    "?code=222222",
+    "?code=main",
+    "?code=roulette",
+    "?code=O0O0O0",
+    "",
+  ])("finds none for %s", async (query) => {
+    const response = await getTable(query);
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "tableNotFound" });
+  });
 });
 
 describe("a player", () => {
@@ -343,6 +388,13 @@ describe("a repeat", () => {
 
     expect(await create({ key, name: "Early Birds" })).toBe(code);
     expect(await storedNames()).toEqual(["Night Owls"]);
+  });
+
+  test("with another game gets the first table as it was", async () => {
+    const key = crypto.randomUUID();
+    const code = await create({ key });
+
+    expect(await create({ key, game: "roulette" })).toBe(code);
   });
 
   test("after the cleanup makes a new table", async () => {

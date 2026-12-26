@@ -7,7 +7,7 @@ import { spotAt } from "@/lib/rouletteSpots";
 import { ROULETTE_TABLE } from "@/lib/rouletteTable";
 
 /** How far a mouse can move between its press and its release and still click. */
-const CLICK_SLACK_PX = 6;
+export const CLICK_SLACK_PX = 6;
 const PRIMARY_BUTTON = 0;
 
 const FELT_PLANE = new Plane(new Vector3(0, 1, 0), -ROULETTE_TABLE.felt.y);
@@ -47,6 +47,8 @@ export type LayoutPointerHandlers = {
   readonly holdCamera: (isHeld: boolean) => void;
   /** The table mustn't slide under a finger that's aiming. */
   readonly stillCamera: (isStill: boolean) => void;
+  /** Any press but a finger's that aims, which the camera's controls turn the table by. */
+  readonly pressCamera: (press: PointerEvent) => void;
 };
 
 export type LayoutPointer = {
@@ -73,6 +75,7 @@ export function listenToLayout(
     place,
     holdCamera,
     stillCamera,
+    pressCamera,
   }: LayoutPointerHandlers,
 ): LayoutPointer {
   const fingers = new Set<number>();
@@ -124,6 +127,8 @@ export function listenToLayout(
       holdCamera(true);
       stillCamera(true);
       aimFrom(event);
+    } else {
+      pressCamera(event);
     }
   }
 
@@ -147,7 +152,10 @@ export function listenToLayout(
   function onDown(event: PointerEvent): void {
     if (event.pointerType === "touch") {
       onTouchDown(event);
-    } else if (event.button === PRIMARY_BUTTON) {
+      return;
+    }
+    pressCamera(event);
+    if (event.button === PRIMARY_BUTTON) {
       const { clientX, clientY } = event;
       pressedAt = { clientX, clientY };
       isDragging = false;

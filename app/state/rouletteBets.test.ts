@@ -9,6 +9,7 @@ import { LAYOUT_INTERVAL_MS, MESSAGE_BUDGET } from "@/state/rouletteBetSender";
 import {
   aimRefusalAtom,
   canClearAtom,
+  canLeaveAtom,
   canRepeatAtom,
   canSpinAtom,
   canUndoAtom,
@@ -17,6 +18,7 @@ import {
   isBettingOpenAtom,
   isDraftLateAtom,
   layoutBetsAtom,
+  leaveAtom,
   pickedChipAtom,
   placeChipAtom,
   pointerSpotAtom,
@@ -31,6 +33,7 @@ import {
 } from "@/state/sending";
 import { rouletteTable, sharedRoulette } from "@/state/testing/rouletteTable";
 import { fakeClock } from "@/state/testing/sharedTable";
+import { balanceCentsAtom } from "@/state/wallet";
 
 type Table = Pick<ReturnType<typeof sharedRoulette>, "store">;
 
@@ -43,6 +46,8 @@ fakeClock();
 
 const setBets = (bets: Bets) => ({ type: "setBets", bets });
 const READY = { type: "ready" };
+const LEAVE = { type: "leave" };
+const SEAT_CENTS = 100_000;
 
 function tap({ store }: Table, ...spotIds: ReadonlyArray<string>): void {
   for (const spotId of spotIds) {
@@ -313,6 +318,108 @@ describe("Spin", () => {
     await table.shown();
 
     expect(table.sent()).toEqual([READY]);
+  });
+});
+
+describe("Leave", () => {
+  it("goes at once with nothing on its way", async () => {
+    const table = sharedRoulette();
+
+    table.store.set(leaveAtom);
+    await table.shown();
+
+    expect(table.sent()).toEqual([LEAVE]);
+  });
+
+  it("waits for the answer to your last layout", async () => {
+    const table = sharedRoulette();
+    tap(table, "17");
+    await table.shown();
+    table.store.set(leaveAtom);
+    await table.shown();
+    const before = table.sent();
+
+    await table.answer();
+
+    expect([before, table.sent()]).toEqual([
+      [setBets({ 17: CHIP_CENTS })],
+      [setBets({ 17: CHIP_CENTS }), LEAVE],
+    ]);
+  });
+
+  it("still goes after your last layout is refused", async () => {
+    const table = sharedRoulette();
+    tap(table, "17");
+    await table.shown();
+    table.store.set(leaveAtom);
+    await table.shown();
+
+    await table.refuse("insufficientBalance");
+
+    expect(table.sent()).toEqual([setBets({ 17: CHIP_CENTS }), LEAVE]);
+  });
+
+  it("isn't sent again once it's refused itself", async () => {
+    const table = sharedRoulette();
+    table.store.set(leaveAtom);
+    await table.shown();
+
+    await table.refuse("tableBusy");
+    await table.wait(LAYOUT_INTERVAL_MS);
+
+    expect(table.sent()).toEqual([LEAVE]);
+  });
+
+  it("goes in place of chips the table hasn't been sent", async () => {
+    const table = sharedRoulette();
+    tap(table, "17");
+    await table.shown();
+    tap(table, "20");
+    table.store.set(leaveAtom);
+    await table.answer();
+    await table.answer();
+    await table.wait(LAYOUT_INTERVAL_MS);
+
+    expect(table.sent()).toEqual([setBets({ 17: CHIP_CENTS }), LEAVE]);
+  });
+
+  it("shows your chips back in your balance", async () => {
+    const table = sharedRoulette();
+    tap(table, "17");
+    await table.shown();
+    await table.answer();
+    table.report({ balanceCents: 0, tableId: "roulette" });
+    await table.shown();
+    const seated = table.store.get(balanceCentsAtom);
+
+    table.store.set(leaveAtom);
+    await table.shown();
+    await table.answer();
+
+    expect([seated, table.store.get(balanceCentsAtom)]).toEqual([
+      SEAT_CENTS - CHIP_CENTS,
+      SEAT_CENTS,
+    ]);
+  });
+
+  it("is off while the ball rolls", async () => {
+    const table = await lockedOut();
+
+    expect(table.store.get(canLeaveAtom)).toBe(false);
+  });
+
+  it("isn't sent once bets lock before it goes", async () => {
+    const table = sharedRoulette();
+    await table.otherBets();
+    tap(table, "17");
+    await table.shown();
+    table.store.set(leaveAtom);
+
+    await table.lock();
+    await table.wait(BALL_LANDS_MS);
+    await table.wait(LAYOUT_INTERVAL_MS);
+
+    expect(table.sent()).toEqual([setBets({ 17: CHIP_CENTS })]);
   });
 });
 

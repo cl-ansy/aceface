@@ -1,0 +1,65 @@
+{
+  "rules": {
+    "minBetCents": 500,
+    "maxBetCents": 100000,
+    "bettingWindowMs": 20000
+  },
+  "seq": 15,
+  "phase": "waiting",
+  "seats": {
+    "1": {
+      "balanceCents": 127000,
+      "bets": {},
+      "isReady": false,
+      "missedWindows": 0,
+      "lastBets": {
+        "17": 500,
+        "black": 1000
+      }
+    },
+    "4": {
+      "balanceCents": 48500,
+      "bets": {},
+      "isReady": false,
+      "missedWindows": 0,
+      "lastBets": {
+        "dozen1": 1500
+      }
+    },
+    "8": {
+      "balanceCents": 75000,
+      "bets": {},
+      "isReady": false,
+      "missedWindows": 2,
+      "lastBets": {}
+    }
+  },
+  "round": null,
+  "lastRound": {
+    "pocket": "17",
+    "seats": [
+      {
+        "seat": 1,
+        "bets": {
+          "17": 500,
+          "black": 1000
+        },
+        "netCents": 18500
+      },
+      {
+        "seat": 4,
+        "bets": {
+          "dozen1": 1500
+        },
+        "netCents": -1500
+      }
+    ]
+  },
+  "nextDeadline": {
+    "id": 15,
+    "timer": "idle",
+    "at": 1798287055000
+  },
+  "bettingSeq": 15,
+  "ballLandsAt": 1798286465000
+}

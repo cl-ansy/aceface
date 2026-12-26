@@ -12,7 +12,8 @@ import {
   setPasswordAtom,
 } from "@/state/accountAtoms";
 import type { AccountFailure } from "@/state/accountAtoms";
-import { debtCentsAtom, youAtom } from "@/state/blackjackAtoms";
+import { heldSeatAtom } from "@/state/game";
+import { debtCentsAtom } from "@/state/wallet";
 
 /** Sets the password an email's link is for, which saves a guest or replaces a forgotten one. */
 export function SetPassword({
@@ -25,7 +26,7 @@ export function SetPassword({
   onLeave: () => void;
 }) {
   const account = useAtomValue(accountAtom);
-  const isSeated = useAtomValue(youAtom) !== null;
+  const isSeated = useAtomValue(heldSeatAtom) !== null;
   const setPassword = useSetAtom(setPasswordAtom);
   const checkAccount = useSetAtom(checkAccountAtom);
   const hasDebt = Boolean(useAtomValue(debtCentsAtom));

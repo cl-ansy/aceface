@@ -1009,6 +1009,7 @@ test("a new password closes the player's sockets at every table they've been to"
       crypto.randomUUID(),
       "192.0.2.1",
       null,
+      "blackjack",
       new Date(),
     );
   const codes = [await newTable(), await newTable()];

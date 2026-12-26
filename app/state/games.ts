@@ -40,4 +40,6 @@ export type GameAtoms<View = GameView> = {
   readonly hasBetOut: Atom<boolean>;
   /** Whether the table would lend you a marker at your seat. */
   readonly isSeatBroke: Atom<boolean>;
+  /** Whether a ball keeps everyone in their seat until it lands. Left out by a game without one. */
+  readonly isBallRolling?: Atom<boolean>;
 };

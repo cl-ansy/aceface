@@ -26,7 +26,7 @@ it("says what you lost", () => {
 });
 
 it("says when you broke even", () => {
-  expect(spokenRound(round(0), YOU)).toBe("17 black. You broke even.");
+  expect(spokenRound(round(0), YOU)).toBe("17 black. Net 0.");
 });
 
 it("says only the number when you had no bet", () => {

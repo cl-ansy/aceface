@@ -55,6 +55,8 @@ type LocalTypes<Seat, Action, View, ClientEvent, Reason> = {
 };
 
 export type LocalTableOptions = {
+  /** Where the wallet says the player's credits are while they're seated. */
+  readonly table?: string;
   readonly now?: () => number;
   readonly randomInt?: RandomInt;
 };
@@ -86,6 +88,7 @@ export function createLocalTable<
   rules,
   seat: startingSeat,
   markerCents,
+  table = MAIN_TABLE,
   now = Date.now,
   randomInt = cryptoRandomInt,
 }: LocalGame<State, Seat, Action, Event, View, ClientEvent, Reason, Stored> &
@@ -128,7 +131,7 @@ export function createLocalTable<
     return {
       ...wallet,
       isBankruptToday: bankruptOn === today(),
-      tableId: heldSeats().length > 0 ? MAIN_TABLE : null,
+      tableId: heldSeats().length > 0 ? table : null,
     };
   }
 

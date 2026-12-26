@@ -12,10 +12,11 @@ import {
   isDraftLateAtom,
   isLayoutUnsentAtom,
   isSameBets,
-  spinSeqAtom,
   tableBetsAtom,
+  wantsLeaveAtom,
   wantsSpinAtom,
 } from "@/state/rouletteBets";
+import { spinSeqAtom } from "@/state/rouletteAtoms";
 import {
   canSendAtom,
   REJECTION_MS,
@@ -33,7 +34,7 @@ export const MESSAGE_BUDGET = 16;
 /** What layouts leave of it, so a spin and the layout it takes along seldom wait. */
 const SPIN_RESERVE = 2;
 
-/** Sends the layout you build, and drops it when the table can't take it. */
+/** Sends the layout you build, a spin and a leave, and drops them when the table can't take them. */
 export type BetSender = {
   /** Takes each message before the latest view has it. */
   received(message: ServerMessage): void;
@@ -50,10 +51,16 @@ export function createBetSender(store: Store): BetSender {
   let isStopped = false;
 
   /** Leaves this on the felt, or what the scene shows of the table's bets. */
-  function dropFor(bets: Bets | null): void {
+  function dropBets(bets: Bets | null): void {
     store.set(draftBetsAtom, bets);
     store.set(betHistoryAtom, []);
     store.set(wantsSpinAtom, false);
+  }
+
+  /** Forgets a Leave that hasn't gone too. */
+  function dropFor(bets: Bets | null): void {
+    dropBets(bets);
+    store.set(wantsLeaveAtom, false);
   }
 
   const drop = (): void => dropFor(null);
@@ -122,7 +129,10 @@ export function createBetSender(store: Store): BetSender {
     if (!store.get(isBettingOpenAtom) || !store.get(canSendAtom)) {
       return;
     }
-    if (store.get(isLayoutUnsentAtom)) {
+    if (store.get(wantsLeaveAtom)) {
+      drop();
+      store.set(sendActionAtom, { type: "leave" });
+    } else if (store.get(isLayoutUnsentAtom)) {
       sendLayout();
     } else if (store.get(wantsSpinAtom)) {
       sendReady();
@@ -146,6 +156,7 @@ export function createBetSender(store: Store): BetSender {
   const unsubscribes = [
     draftBetsAtom,
     wantsSpinAtom,
+    wantsLeaveAtom,
     canSendAtom,
     isBettingOpenAtom,
     displayedBetsAtom,
@@ -185,7 +196,8 @@ export function createBetSender(store: Store): BetSender {
   return {
     received(message) {
       if (message.kind === "rejected") {
-        drop();
+        // A Leave still waiting hasn't been sent, so it isn't what's refused.
+        dropBets(null);
       } else if (message.kind === "snapshot") {
         drop();
         clearLate();

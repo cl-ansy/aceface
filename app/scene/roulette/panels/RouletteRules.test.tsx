@@ -52,7 +52,7 @@ const OPEN_TABS: Readonly<Record<RulesTab, string>> = {
   rules: "Rules",
   shortcuts: "Shortcuts",
   stats: "Rules",
-  about: "Rules",
+  about: "About",
 };
 
 it.each(RULES_TABS)("opens on a tab it has for %s", async (tab) => {

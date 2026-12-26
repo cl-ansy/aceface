@@ -11,10 +11,10 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@/components/ui/Menu";
-import { MAIN_TABLE } from "@/connection/tablePath";
 import { devPanelOpenAtom } from "@/dev/devPanelAtom";
 import {
-  HAND_IN_THE_WAY,
+  SWITCH_OBSTACLE_TEXT,
+  isPermanentTable,
   TABLE_ITEM_LABELS,
   tableItems,
 } from "@/scene/common/panels/tableText";
@@ -22,19 +22,30 @@ import { accountAtom, accountDialogAtom } from "@/state/accountAtoms";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 import {
   canSwitchTableAtom,
-  isHandInTheWayAtom,
+  switchObstacleAtom,
   switchTableAtom,
 } from "@/state/switching";
 import { currentTableAtom, stoppedStatusAtom } from "@/state/table";
 import { tableDialogAtom } from "@/state/tableAtoms";
 
+/** A row that opens a dialog of the game's own. */
+export type DialogRow = {
+  readonly label: string;
+  readonly className?: string;
+  readonly open: () => void;
+};
+
+const NO_ROWS: ReadonlyArray<DialogRow> = [];
+
 /** The game's own rows, the rules dialog, other tables, your account and the dev panel, behind one button in the corner. */
 export default function TableMenu({
   rulesLabel,
+  dialogRows = NO_ROWS,
   children,
 }: {
   /** What the row that opens the rules dialog says. */
   rulesLabel: string;
+  dialogRows?: ReadonlyArray<DialogRow>;
   /** The game's own rows, which come first. */
   children?: ReactNode;
 }) {
@@ -46,7 +57,7 @@ export default function TableMenu({
   const isMissing = useAtomValue(stoppedStatusAtom) === "tableMissing";
   const setTableDialog = useSetAtom(tableDialogAtom);
   const canSwitchTable = useAtomValue(canSwitchTableAtom);
-  const isHandInTheWay = useAtomValue(isHandInTheWayAtom);
+  const obstacle = useAtomValue(switchObstacleAtom);
   const switchTable = useSetAtom(switchTableAtom);
   const tableRows = tableItems(hasAccount, table, isMissing);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -88,22 +99,33 @@ export default function TableMenu({
         }}
       >
         {children}
+        {dialogRows.map(({ label, className, open }) => (
+          <MenuItem
+            key={label}
+            className={className}
+            onSelect={() => {
+              openPickedRef.current = open;
+            }}
+          >
+            {label}
+          </MenuItem>
+        ))}
         <MenuItem onSelect={pickRules}>{rulesLabel}</MenuItem>
         {tableRows.length > 0 && <MenuSeparator />}
         {tableRows.map((item) =>
-          item === "main" ? (
+          isPermanentTable(item) ? (
             <MenuItem
               key={item}
               className="h-auto min-h-12 flex-col items-start justify-center"
               disabled={!canSwitchTable}
-              onSelect={() => switchTable(MAIN_TABLE)}
+              onSelect={() => switchTable(item)}
             >
               {TABLE_ITEM_LABELS[item]}
-              {isHandInTheWay && (
+              {obstacle !== null && (
                 <span
                   className="text-help pb-1 font-sans font-medium normal-case"
                 >
-                  {HAND_IN_THE_WAY}
+                  {SWITCH_OBSTACLE_TEXT[obstacle]}
                 </span>
               )}
             </MenuItem>

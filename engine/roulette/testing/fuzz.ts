@@ -1,3 +1,4 @@
+import { MARKER_CENTS } from "../../markers.ts";
 import type { RandomInt } from "../../shoe.ts";
 import { seededRandom } from "../../testing/random.ts";
 import type { Random } from "../../testing/random.ts";
@@ -48,7 +49,6 @@ const MAX_BET_MULTIPLES = [10, 50, 100] as const;
 const STEP_MS = 5000;
 const FUNDED_BALANCE_CENTS = 100_000;
 const SHORT_BALANCE_CENTS = 10_000;
-const MARKER_CENTS = 100_000;
 const MOST_BETS_AT_ONCE = 6;
 const BET_MULTIPLES = 5;
 

@@ -2,9 +2,9 @@
 
 The bar, the badges, the panels, chips and purses, and the keys. `../AGENTS.md` covers the canvas and the models. The root `AGENTS.md` has the rules that hold everywhere.
 
-- `bar/`: `BottomBar`, everything in it and the keys.
+- `bar/`: `BottomBar`, what's only blackjack's in it and the keys. The offers, notices and countdown any game's bar has are in `../common/hud/`.
 - `badges/`: the hands' badges, tags and names, the Sit buttons, and where they stand.
-- `panels/`: the corner and what it and its menu open.
+- `panels/`: the corner, the rules dialog and the strategy chart. The debt and the dialogs about tables are in `../common/panels/`.
 - `pieces/`: the cards, the chips, the shoe and the peeker, where they rest, and the meshes that draw them.
 - `timeline/`: blackjack's motion, with an `AGENTS.md` of its own. It runs on `../common/timeline/`.
 

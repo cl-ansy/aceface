@@ -15,6 +15,7 @@ import { reduce } from "./reducer.ts";
 import type { SeatNumber } from "./rules.ts";
 import { createTable } from "./state.ts";
 import type { TableState } from "./state.ts";
+import type { StoredTable } from "./storedTable.ts";
 import { redactEvent, viewFor } from "./view.ts";
 import type { ClientEvent, TableView } from "./view.ts";
 
@@ -26,8 +27,7 @@ export const roulette: TableGame<
   TableView,
   ClientEvent,
   RejectReason | HostRejectReason,
-  // Needs a stored type of its own, as blackjack's `StoredTable` is, before the first table is stored.
-  TableState
+  StoredTable
 > = {
   openTable: createTable,
   withTimeLimits,

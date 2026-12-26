@@ -1,42 +1,45 @@
 import { exports } from "cloudflare:workers";
 
+import { PERMANENT_TABLES } from "../../apiContract.ts";
 import type { LobbyTable } from "../../apiContract.ts";
 import { listedTables } from "./tableCodes.ts";
 import type { ListedTable } from "./tableCodes.ts";
-import { findTable, MAIN_TABLE } from "./tables.ts";
+import { findTable } from "./tables.ts";
 
 export const MAX_LISTED_TABLES = 50;
-/** How long the rest of the lobby waits for the main table. */
-export const MAIN_TIMEOUT_MS = 1500;
+/** How long the rest of the lobby waits for a permanent table. */
+export const PERMANENT_TIMEOUT_MS = 1500;
 
-/** The main table, if it answers, then the ones players made that have someone seated, with the full ones last. Only the main table's object is asked, so the rest can sleep. */
+/** The permanent tables that answer, then the ones players made that have someone seated, with the full ones last. Only the permanent tables' objects are asked, so the rest can sleep. */
 export async function readLobby(
   db: D1Database,
 ): Promise<ReadonlyArray<LobbyTable>> {
-  const [main, listed] = await Promise.all([
-    readMain(),
+  const [permanent, listed] = await Promise.all([
+    Promise.all(PERMANENT_TABLES.map(readPermanent)),
     listedTables(db, MAX_LISTED_TABLES),
   ]);
   const made = listed.map(lobbyTable);
   return [
-    ...main.map(lobbyTable),
+    ...permanent.flat().map(lobbyTable),
     ...made.filter((table) => !isFull(table)),
     ...made.filter(isFull),
   ];
 }
 
 /** None when its object fails or hangs, as it can in a deploy, since the rest can still be joined. */
-async function readMain(): Promise<ReadonlyArray<ListedTable>> {
+async function readPermanent(
+  name: string,
+): Promise<ReadonlyArray<ListedTable>> {
   const timeout = Promise.withResolvers<never>();
   const timer = setTimeout(() => {
-    timeout.reject(new Error("The main table took too long to answer"));
-  }, MAIN_TIMEOUT_MS);
+    timeout.reject(new Error(`The ${name} table took too long to answer`));
+  }, PERMANENT_TIMEOUT_MS);
   try {
     const seatsTaken = await Promise.race([
-      exports.TableObject.getByName(MAIN_TABLE).seatsTaken(),
+      exports.TableObject.getByName(name).seatsTaken(),
       timeout.promise,
     ]);
-    return [{ code: MAIN_TABLE, name: null, seatsTaken }];
+    return [{ code: name, name: null, seatsTaken }];
   } catch (error) {
     console.error(error);
     return [];
@@ -54,7 +57,7 @@ function lobbyTable({ code, name, seatsTaken }: ListedTable): LobbyTable {
     code,
     name,
     game: config.gameName,
-    minBetCents: config.rules.minBetCents,
+    minBetCents: config.minBetCents,
     seats: config.seatCount,
     seatsTaken,
   };

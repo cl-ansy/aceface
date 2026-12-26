@@ -25,7 +25,8 @@ export function RecentNumbers() {
   return (
     <ol
       aria-label="Recent numbers"
-      className="caps text-side-phone flex self-start
+      // What Reconnecting leaves no room for wraps, and is cut off whole.
+      className="caps text-side-phone flex h-9 min-w-0 flex-wrap overflow-hidden
         pl-[env(safe-area-inset-left)]"
     >
       {pockets.map((pocket, index) => {

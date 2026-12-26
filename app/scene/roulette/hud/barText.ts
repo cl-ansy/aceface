@@ -1,6 +1,6 @@
 import type { Bets, Spot } from "@aceface/engine/roulette";
 
-import { formatAmount } from "@/lib/currency";
+import { formatAmount, formatNet } from "@/lib/currency";
 import { rejectionText } from "@/scene/common/hud/rejectionText";
 import { payoutText } from "@/scene/roulette/hud/spotText";
 import { pocketText } from "@/scene/roulette/pocketText";
@@ -23,6 +23,8 @@ export type BarState = {
   readonly areBetsLocked: boolean;
   /** Whether the camera is on the wheel, as it is for a moment after a ball lands. */
   readonly isWatchingWheel: boolean;
+  /** What the bar says in place of your bets, or null while you can make them. */
+  readonly notice: string | null;
   readonly aimedSpot: Spot | null;
   readonly aimRefusal: PlacementRefusal | null;
   /** Your chips as they stand on the felt. */
@@ -30,6 +32,11 @@ export type BarState = {
   readonly isReady: boolean;
   readonly lastSpin: LastSpin | null;
 };
+
+/** What a spin came to for you. A bare 0 after the number would read as part of it. */
+export function netText(netCents: number): string {
+  return netCents === 0 ? "Net 0" : formatNet(netCents);
+}
 
 /** Why the table didn't take your chips, or null. It goes before everything else the bar says. */
 export function problemText(
@@ -58,6 +65,7 @@ function aimText(spot: Spot, bets: Bets): string {
 export function barText({
   areBetsLocked,
   isWatchingWheel,
+  notice,
   aimedSpot,
   aimRefusal,
   bets,
@@ -75,6 +83,9 @@ export function barText({
   if (result !== null && isWatchingWheel) {
     return result;
   }
+  if (notice !== null) {
+    return said(notice);
+  }
   if (aimedSpot !== null) {
     return aimRefusal === null
       ? said(aimText(aimedSpot, bets))
@@ -85,7 +96,7 @@ export function barText({
         };
   }
   if (isReady) {
-    return said("Waiting for the others");
+    return said("Others betting");
   }
   const downCents = stakeCents(bets);
   if (downCents > 0) {

@@ -1,8 +1,9 @@
+import { isBroke } from "../markers.ts";
 import type { Shuffle } from "../shoe.ts";
+import type { None, StaleField } from "../storedField.ts";
 import type { RoundResult, WalletChange } from "../tableGame.ts";
 import type { TableEvent } from "./events.ts";
 import type { PlayerAction, TableIntent } from "./intents.ts";
-import { isBroke } from "./markers.ts";
 import { reduce } from "./reducer.ts";
 import type { ReduceResult } from "./reducer.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
@@ -57,26 +58,11 @@ export function openTable(
   return answerShuffles(createTable(rules), now, shuffle).state;
 }
 
-/** The path to every field, such as `rules.minBetCents`. A list's items share its path. */
-type FieldPath<Value, Prefix extends string = ""> =
-  Value extends ReadonlyArray<infer Item>
-    ? FieldPath<Item, Prefix>
-    : Value extends object
-      ? {
-          [Key in keyof Value & (string | number)]-?:
-            `${Prefix}${Key}` | FieldPath<Value[Key], `${Prefix}${Key}.`>;
-        }[keyof Value & (string | number)]
-      : never;
-
-type None<Path extends never> = Path;
-
 /**
  * Fails the typecheck with the path of any stored field the engine no longer
  * has. `withTimeLimits` can't: a spread carries an old name along unnoticed.
  */
-export type StaleStoredField = None<
-  Exclude<FieldPath<StoredTable>, FieldPath<TableState>>
->;
+export type StaleStoredField = None<StaleField<StoredTable, TableState>>;
 
 /**
  * A stored table with its config's time limits, and the config's value for any

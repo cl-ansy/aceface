@@ -4,12 +4,15 @@ import type { Store } from "jotai";
 
 import { isOverlayOpen, isTextEntry } from "@/scene/common/hud/tableKeys";
 import { ROULETTE_KEYS } from "@/scene/roulette/hud/shortcuts";
+import { takeMarkerAtom } from "@/state/debt";
 import {
   clearBetsAtom,
+  leaveAtom,
   repeatBetsAtom,
   spinAtom,
   undoBetAtom,
 } from "@/state/rouletteBets";
+import { joinAtom } from "@/state/rouletteSeats";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 
 /** What each key does. Like its button, it does nothing while it can't. */
@@ -18,6 +21,9 @@ const KEY_ACTIONS: ReadonlyMap<string, (store: Store) => void> = new Map([
   [ROULETTE_KEYS.clear, (store) => store.set(clearBetsAtom)],
   [ROULETTE_KEYS.repeat, (store) => store.set(repeatBetsAtom)],
   [ROULETTE_KEYS.spin, (store) => store.set(spinAtom)],
+  [ROULETTE_KEYS.join, (store) => store.set(joinAtom)],
+  [ROULETTE_KEYS.leave, (store) => store.set(leaveAtom)],
+  [ROULETTE_KEYS.takeMarker, (store) => store.set(takeMarkerAtom)],
   [
     ROULETTE_KEYS.showShortcuts,
     (store) => store.set(rulesDialogAtom, "shortcuts"),

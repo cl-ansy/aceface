@@ -6,7 +6,11 @@ import {
   lobbySchema,
   tableSchema,
 } from "../../apiContract.ts";
-import type { LobbyTable, NewTableRequest } from "../../apiContract.ts";
+import type {
+  GameName,
+  LobbyTable,
+  NewTableRequest,
+} from "../../apiContract.ts";
 
 export type { LobbyTable };
 
@@ -37,15 +41,21 @@ export type LobbyAnswer =
 /** Makes a table, which strangers find in the lobby. `key` is a UUID, and asking again with the same one gives the same table. */
 export async function requestNewTable(
   name: string,
+  game: GameName,
   key: string,
 ): Promise<NewTableAnswer> {
+  const body: NewTableRequest = {
+    name: sentName(name),
+    // Left out for blackjack, or a server from before the choice would refuse it.
+    ...(game !== "blackjack" && { game }),
+  };
   const response = await request(API_PATHS.tables, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       [IDEMPOTENCY_KEY_HEADER]: key,
     },
-    body: JSON.stringify({ name: sentName(name) } satisfies NewTableRequest),
+    body: JSON.stringify(body),
   });
   if (response === null) {
     return { kind: "failed", reason: "noAnswer" };

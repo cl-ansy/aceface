@@ -5,6 +5,7 @@ import {
   PLAY_ACTION_LABELS,
   PLAY_ACTIONS,
 } from "@/scene/blackjack/bar/actionSlots";
+import { MARKER_KEY } from "@/scene/common/hud/tableKeys";
 import type { Shortcut } from "@/scene/common/hud/tableKeys";
 
 type TableAction = LegalAction | "bet" | "sit" | "takeMarker" | "showShortcuts";
@@ -24,7 +25,7 @@ export const TABLE_KEYS = {
   bet: "B",
   withdrawBet: "W",
   sitOut: "O",
-  takeMarker: "M",
+  takeMarker: MARKER_KEY,
   leave: "L",
   // The box is the target, and a key couldn't say which one.
   sit: null,

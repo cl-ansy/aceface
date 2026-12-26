@@ -1,6 +1,7 @@
 import type { Store } from "jotai";
 
 import type {
+  Bets,
   ClientEvent,
   PlayerAction,
   RoundSummary,
@@ -17,25 +18,35 @@ import type { Timeline } from "@/scene/roulette/timeline/timeline";
 import { WATCH_LANDED_MS } from "@/scene/roulette/timeline/timing";
 import { bindTable } from "@/state/bindTable";
 import type { GameBinding, GameSession } from "@/state/bindTable";
+import { countSecondsLeft } from "@/state/countSecondsLeft";
 import {
   displayedRouletteViewAtom,
   isWatchingWheelAtom,
+  lastRoundSeatAtom,
   latestRouletteViewAtom,
   recentPocketsAtom,
   ROULETTE_GAME_ATOMS,
   rouletteTimelineAtom,
   seatStakeCents,
+  spinSeqAtom,
 } from "@/state/rouletteAtoms";
 import {
   betHistoryAtom,
   draftBetsAtom,
   focusedSpotAtom,
   isDraftLateAtom,
+  isSameBets,
   pointerSpotAtom,
-  spinSeqAtom,
+  wantsLeaveAtom,
   wantsSpinAtom,
 } from "@/state/rouletteBets";
 import { createBetSender } from "@/state/rouletteBetSender";
+import {
+  rouletteCountdownAtom,
+  rouletteSecondsLeftAtom,
+  rouletteTimeWarningAtom,
+} from "@/state/rouletteCountdown";
+import { askedSeatsAtom, askForSeatAtom } from "@/state/rouletteSeats";
 import type { SeatHistory } from "@/state/seatHistory";
 import type { SentMessage } from "@/state/sending";
 import { announcementAtom } from "@/state/table";
@@ -90,30 +101,42 @@ function reset(store: Store): void {
   store.set(latestRouletteViewAtom, null);
   store.set(displayedRouletteViewAtom, null);
   store.set(recentPocketsAtom, []);
+  store.set(lastRoundSeatAtom, null);
   store.set(isWatchingWheelAtom, false);
   store.set(draftBetsAtom, null);
   store.set(betHistoryAtom, []);
   store.set(wantsSpinAtom, false);
+  store.set(wantsLeaveAtom, false);
   store.set(spinSeqAtom, 0);
   store.set(isDraftLateAtom, false);
   store.set(pointerSpotAtom, null);
   store.set(focusedSpotAtom, null);
+  store.set(rouletteSecondsLeftAtom, null);
+  store.set(rouletteTimeWarningAtom, null);
+  store.set(askedSeatsAtom, []);
 }
 
 function isSameRound(a: RoundSummary | null, b: RoundSummary | null): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** Sends your bets and keeps the recent numbers, what's announced and where the camera looks for one connection. */
+/** Sends your bets, finds you a seat, and keeps the recent numbers, the countdown, what's announced and where the camera looks for one connection. */
 function startSession(
   store: Store,
   timeline: Timeline,
   seatHistory: SeatHistory<RouletteTypes>,
 ): GameSession<RouletteTypes> {
   store.set(rouletteTimelineAtom, timeline);
-  const bets = createBetSender(store);
+  const betSender = createBetSender(store);
+  const stopCounting = countSecondsLeft(store, {
+    countdown: rouletteCountdownAtom,
+    secondsLeft: rouletteSecondsLeftAtom,
+    timeWarning: rouletteTimeWarningAtom,
+  });
   // The last round the scene has shown. The view loses it as bets lock.
   let lastRoundShown: RoundSummary | null = null;
+  // What you had down as bets last locked, as of the last snapshot.
+  let snapshotBets: Bets | null = null;
   let watchTimer: ReturnType<typeof setTimeout> | null = null;
 
   function stopWatchTimer(): void {
@@ -137,15 +160,21 @@ function startSession(
   }
 
   return {
-    received: (message) => bets.received(message),
+    received(message) {
+      if (message.kind === "snapshot") {
+        snapshotBets = message.view.you?.seats[0]?.lastBets ?? null;
+      }
+      betSender.received(message);
+    },
     landed(view, landed) {
-      bets.landed(landed.map(({ event }) => event));
+      betSender.landed(landed.map(({ event }) => event));
       const { round, lastRound } = view;
       followBall(round !== null);
       for (const { event } of landed) {
         if (event.type === "roundEnded") {
           const { summary } = event;
           lastRoundShown = summary;
+          store.set(lastRoundSeatAtom, seatHistory.seatAt(event.seq));
           store.set(recentPocketsAtom, (recent) =>
             [summary.pocket, ...recent].slice(0, MAX_RECENT_POCKETS),
           );
@@ -155,6 +184,14 @@ function startSession(
       // many others were missed.
       if (lastRound !== null && !isSameRound(lastRound, lastRoundShown)) {
         lastRoundShown = lastRound;
+        const seat = seatHistory.seatAt(view.seq);
+        const bets = lastRound.seats.find((each) => each.seat === seat)?.bets;
+        // A view doesn't say who sat there, so it's yours only with your bets.
+        const isYours =
+          bets !== undefined &&
+          snapshotBets !== null &&
+          isSameBets(bets, snapshotBets);
+        store.set(lastRoundSeatAtom, isYours ? seat : null);
         store.set(recentPocketsAtom, [lastRound.pocket]);
       }
       const text = announcement(landed, (seq) => seatHistory.seatAt(seq));
@@ -164,10 +201,16 @@ function startSession(
         store.set(announcementAtom, { id, text });
       }
     },
-    gaveUp: () => bets.gaveUp(),
+    // Someone else got there first, so Join tries the next seat.
+    refused: (reason, sent) =>
+      reason === "seatTaken" &&
+      sent?.kind === "sit" &&
+      store.set(askForSeatAtom),
+    gaveUp: () => betSender.gaveUp(),
     stop() {
+      stopCounting();
       stopWatchTimer();
-      bets.stop();
+      betSender.stop();
     },
   };
 }

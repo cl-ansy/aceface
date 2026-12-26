@@ -8,6 +8,7 @@ import type {
 import { createFeed } from "@/connection/feed";
 import { isStopped } from "@/connection/TableConnection";
 import type {
+  ConnectedGame,
   ConnectionStatus,
   GameTypes,
   SeatNames,
@@ -83,14 +84,7 @@ export type RemoteTableOptions<Game extends GameTypes> = {
   readonly lookUp: (() => Promise<TableLookup>) | null;
   readonly session: GuestSession;
   readonly win: ConnectionWindow;
-  /**
-   * The message with every time in its view and its events moved from the
-   * table's clock onto this page's, which is `aheadMs` ahead of it.
-   */
-  readonly onOwnClock: (
-    message: Stamped<TableMessage<Game>>,
-    aheadMs: number,
-  ) => TableMessage<Game>;
+  readonly onOwnClock: ConnectedGame<Game>["onOwnClock"];
   readonly random?: () => number;
 };
 

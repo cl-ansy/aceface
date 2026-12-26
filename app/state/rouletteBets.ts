@@ -9,13 +9,14 @@ import type { ChipDenomination } from "@/lib/chips";
 import { rejectionText } from "@/scene/common/hud/rejectionText";
 import { spokenChip, spokenStake } from "@/scene/roulette/announce";
 import {
+  areBetsLockedAtom,
   displayedRouletteViewAtom,
   latestRouletteViewAtom,
   seatStakeCents,
   stakeCents,
   yourSeatAtom,
 } from "@/state/rouletteAtoms";
-import { canSendAtom } from "@/state/sending";
+import { canSendAtom, sentMessageAtom } from "@/state/sending";
 import { announcementAtom, connectionStatusAtom } from "@/state/table";
 import { balanceCentsAtom } from "@/state/wallet";
 
@@ -31,8 +32,8 @@ export const betHistoryAtom = atom<ReadonlyArray<Bets>>([]);
 /** Whether you've pressed Spin and the table hasn't been told yet. It hears your whole layout first. */
 export const wantsSpinAtom = atom(false);
 
-/** The seq the last update that locked bets ended at. Betting opens again once the scene has shown it. */
-export const spinSeqAtom = atom(0);
+/** Whether you've pressed Leave and the table hasn't been told yet. */
+export const wantsLeaveAtom = atom(false);
 
 /** Whether bets locked before the table was sent your last chips. */
 export const isDraftLateAtom = atom(false);
@@ -115,12 +116,6 @@ export const layoutBetsAtom = atom(
 export const isLayoutUnsentAtom = atom((get) => {
   const draft = get(draftBetsAtom);
   return draft !== null && !isSameBets(draft, get(tableBetsAtom));
-});
-
-/** Whether bets are locked, from the moment the table says so until the ball lands. The scene can still be showing the wheel's last spin as they lock. */
-export const areBetsLockedAtom = atom((get) => {
-  const view = get(displayedRouletteViewAtom);
-  return view !== null && (view.round !== null || view.seq < get(spinSeqAtom));
 });
 
 /** Whether a chip can go down: you have a seat, the link is up and no spin is on its way or on screen. */
@@ -283,5 +278,19 @@ export const canSpinAtom = atom((get) => {
 export const spinAtom = atom(null, (get, set) => {
   if (get(canSpinAtom)) {
     set(wantsSpinAtom, true);
+  }
+});
+
+/** Whether you can leave your seat: not once bets lock, when what you have down is in the spin. */
+export const canLeaveAtom = atom((get) => {
+  const sent = get(sentMessageAtom);
+  const isLeaving = sent?.kind === "act" && sent.action.type === "leave";
+  return get(isBettingOpenAtom) && !get(wantsLeaveAtom) && !isLeaving;
+});
+
+/** Leaves your seat, with what you have down, once the table has answered what you last sent. */
+export const leaveAtom = atom(null, (get, set) => {
+  if (get(canLeaveAtom)) {
+    set(wantsLeaveAtom, true);
   }
 });

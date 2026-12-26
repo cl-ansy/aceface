@@ -31,7 +31,7 @@ afterEach(() => {
 /** The body sent for a table made with this name. */
 async function bodyFor(name: string): Promise<string> {
   fetchStub.mockResolvedValue(Response.json({ code: CODE }, { status: 201 }));
-  await requestNewTable(name, KEY);
+  await requestNewTable(name, "blackjack", KEY);
   return String(fetchStub.mock.calls[0]?.[1]?.body);
 }
 
@@ -53,10 +53,20 @@ describe("requestNewTable's body", () => {
 });
 
 describe("requestNewTable", () => {
+  it("names the game of a roulette table", async () => {
+    fetchStub.mockResolvedValue(Response.json({ code: CODE }, { status: 201 }));
+
+    await requestNewTable("", "roulette", KEY);
+
+    expect(fetchStub.mock.calls[0]?.[1]?.body).toBe(
+      '{"name":null,"game":"roulette"}',
+    );
+  });
+
   it("sends the key it's given", async () => {
     fetchStub.mockResolvedValue(Response.json({ code: CODE }, { status: 201 }));
 
-    await requestNewTable("", KEY);
+    await requestNewTable("", "blackjack", KEY);
 
     const headers = new Headers(fetchStub.mock.calls[0]?.[1]?.headers);
     expect(headers.get("idempotency-key")).toBe(KEY);
@@ -65,7 +75,7 @@ describe("requestNewTable", () => {
   it("gives the new table's code", async () => {
     fetchStub.mockResolvedValue(Response.json({ code: CODE }, { status: 201 }));
 
-    expect(await requestNewTable("", KEY)).toEqual({
+    expect(await requestNewTable("", "blackjack", KEY)).toEqual({
       kind: "made",
       code: CODE,
     });
@@ -76,7 +86,7 @@ describe("requestNewTable", () => {
       Response.json({ error: "tooManyTables" }, { status: 429 }),
     );
 
-    expect(await requestNewTable("", KEY)).toEqual({
+    expect(await requestNewTable("", "blackjack", KEY)).toEqual({
       kind: "failed",
       reason: "tooManyTables",
     });
@@ -87,7 +97,7 @@ describe("requestNewTable", () => {
       Response.json({ error: "tooManyRequests" }, { status: 429 }),
     );
 
-    expect(await requestNewTable("", KEY)).toEqual({
+    expect(await requestNewTable("", "blackjack", KEY)).toEqual({
       kind: "failed",
       reason: "failed",
     });
@@ -98,7 +108,7 @@ describe("requestNewTable", () => {
       Response.json({ error: "nameNotAllowed" }, { status: 400 }),
     );
 
-    expect(await requestNewTable("é", KEY)).toEqual({
+    expect(await requestNewTable("é", "blackjack", KEY)).toEqual({
       kind: "failed",
       reason: "nameNotAllowed",
     });
@@ -109,7 +119,7 @@ describe("requestNewTable", () => {
       Response.json({ error: "invalidTable" }, { status: 400 }),
     );
 
-    expect(await requestNewTable("", KEY)).toEqual({
+    expect(await requestNewTable("", "blackjack", KEY)).toEqual({
       kind: "failed",
       reason: "failed",
     });
@@ -118,7 +128,7 @@ describe("requestNewTable", () => {
   it("isn't sent again when there's no answer", async () => {
     fetchStub.mockRejectedValue(new TypeError("Failed to fetch"));
 
-    await requestNewTable("", KEY);
+    await requestNewTable("", "blackjack", KEY);
 
     expect(fetchStub).toHaveBeenCalledOnce();
   });
@@ -126,7 +136,7 @@ describe("requestNewTable", () => {
   it("says when there's no answer", async () => {
     fetchStub.mockRejectedValue(new TypeError("Failed to fetch"));
 
-    expect(await requestNewTable("", KEY)).toEqual({
+    expect(await requestNewTable("", "blackjack", KEY)).toEqual({
       kind: "failed",
       reason: "noAnswer",
     });
@@ -135,7 +145,7 @@ describe("requestNewTable", () => {
   it("says when the session has ended", async () => {
     fetchStub.mockResolvedValue(new Response(null, { status: 401 }));
 
-    expect(await requestNewTable("", KEY)).toEqual({
+    expect(await requestNewTable("", "blackjack", KEY)).toEqual({
       kind: "failed",
       reason: "sessionEnded",
     });
@@ -144,7 +154,7 @@ describe("requestNewTable", () => {
   it.each([400, 500])("fails on a %i", async (status) => {
     fetchStub.mockResolvedValue(new Response(null, { status }));
 
-    expect(await requestNewTable("", KEY)).toEqual({
+    expect(await requestNewTable("", "blackjack", KEY)).toEqual({
       kind: "failed",
       reason: "failed",
     });

@@ -1,6 +1,8 @@
 import { createStore } from "jotai";
+import type { Store } from "jotai";
 import { vi } from "vitest";
 
+import type { HostRefusal } from "@aceface/engine";
 import { createTableRules, POCKETS } from "@aceface/engine/roulette";
 import type {
   PlayerAction,
@@ -14,11 +16,19 @@ import { createLocalTable } from "@/connection/LocalTable";
 import { localRoulette } from "@/connection/roulette";
 import type { RouletteTypes, ServerMessage } from "@/connection/roulette";
 import { fakeConnection } from "@/connection/testing/fakeConnection";
+import type { Wallet } from "@/connection/TableConnection";
+import { ROULETTE_TABLE } from "@/connection/tablePath";
 import { messageTable } from "@/scene/roulette/timeline/testing";
 import { createTimeline } from "@/scene/roulette/timeline/timeline";
 import { WHEEL_STOPS_MS } from "@/scene/roulette/timeline/timing";
 import { bindRouletteTable } from "@/state/bindRouletteTable";
+import { gameAtom } from "@/state/game";
+import {
+  latestRouletteViewAtom,
+  ROULETTE_GAME_ATOMS,
+} from "@/state/rouletteAtoms";
 import { sendActionAtom } from "@/state/sending";
+import { currentTableAtom } from "@/state/table";
 
 export const BET_CENTS = 1000;
 
@@ -78,6 +88,71 @@ export async function rouletteTable(
   return table;
 }
 
+/** Shows a roulette page's store the table's view, with you seated. */
+export function sitAtRoulette(store: Store): void {
+  store.set(gameAtom, ROULETTE_GAME_ATOMS);
+  const { view } = messageTable([1]).snapshot();
+  store.set(latestRouletteViewAtom, view);
+}
+
+/** Your wallet with no seat anywhere. */
+const WALLET: Wallet = {
+  balanceCents: 100_000,
+  debtCents: 0,
+  isBankruptToday: false,
+  tableId: null,
+};
+
+/** You with no seat at a server's table, where others have these. */
+export function watchedRoulette(taken: ReadonlyArray<SeatNumber>) {
+  const table = messageTable(taken, undefined, { isWatching: true });
+  const { connection, broadcast, report, sendNames, status } =
+    fakeConnection<RouletteTypes>();
+  const store = createStore();
+  store.set(currentTableAtom, ROULETTE_TABLE);
+  const timeline = createTimeline({ onWake: () => undefined });
+  const unbind = bindRouletteTable(store, connection, timeline);
+
+  async function shown() {
+    await vi.advanceTimersByTimeAsync(0);
+    timeline.advance(performance.now());
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  async function hear(message: ServerMessage) {
+    broadcast(message);
+    await shown();
+  }
+  const asked: Array<SeatNumber> = [];
+  vi.spyOn(connection, "sit").mockImplementation((seat) => {
+    asked.push(seat);
+  });
+  broadcast(table.snapshot());
+  report(WALLET);
+
+  return {
+    store,
+    table,
+    connection,
+    timeline,
+    unbind,
+    hear,
+    sendNames,
+    status,
+    /** The seats asked for, oldest first. */
+    asked: () => asked,
+    refuse: (reason: ServerRejectReason | HostRefusal) =>
+      hear({ kind: "rejected", reason }),
+    async report(wallet: Partial<Wallet>) {
+      report({ ...WALLET, ...wallet });
+      await shown();
+    },
+    async wait(ms: number) {
+      await vi.advanceTimersByTimeAsync(ms);
+      await shown();
+    },
+  };
+}
+
 const YOU: SeatNumber = 1;
 const OTHER: SeatNumber = 2;
 
@@ -88,7 +163,8 @@ const OTHER: SeatNumber = 2;
  */
 export function sharedRoulette() {
   const table = messageTable([YOU, OTHER]);
-  const { connection, broadcast, status } = fakeConnection<RouletteTypes>();
+  const { connection, broadcast, report, sendNames, status } =
+    fakeConnection<RouletteTypes>();
   const store = createStore();
   const timeline = createTimeline({ onWake: () => undefined });
   const unbind = bindRouletteTable(store, connection, timeline);
@@ -147,6 +223,8 @@ export function sharedRoulette() {
     /** The window runs out, which spins if anyone has a bet down. */
     lock: () => hear(table.expire()),
     reconnect: () => hear(table.snapshot()),
+    report: (wallet: Partial<Wallet>) => report({ ...WALLET, ...wallet }),
+    sendNames,
     status,
     /** Lets the scene play for this long. */
     async wait(ms: number) {

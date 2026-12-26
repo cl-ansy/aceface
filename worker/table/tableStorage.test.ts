@@ -133,7 +133,7 @@ test("a stored table pays and lends what its row says", async () => {
 
 test("a stored table records the round its row has", async () => {
   const round = await env.DB.prepare(
-    `SELECT table_id AS tableId, ended_at AS endedAt, seat, user_id AS userId, net_cents AS netCents
+    `SELECT table_id AS tableId, game, ended_at AS endedAt, seat, user_id AS userId, net_cents AS netCents
      FROM rounds JOIN round_players ON round_id = rounds.id WHERE rounds.id = ?1`,
   )
     .bind(ROUND_REF)
@@ -141,6 +141,7 @@ test("a stored table records the round its row has", async () => {
 
   expect(round).toEqual({
     tableId: "main",
+    game: "blackjack",
     endedAt: 1_798_212_900,
     seat: 5,
     userId: BORROWER.id,

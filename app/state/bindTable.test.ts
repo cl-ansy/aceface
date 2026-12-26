@@ -1,5 +1,5 @@
 import { atom, createStore } from "jotai";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { publicView, viewFor } from "@aceface/engine/blackjack";
 import type { PublicView, TableView } from "@aceface/engine/blackjack";
@@ -8,16 +8,26 @@ import { seatedTable } from "@aceface/engine/blackjack/testing";
 import type { BlackjackTypes } from "@/connection/blackjack";
 import { fakeConnection } from "@/connection/testing/fakeConnection";
 import { bindTable } from "@/state/bindTable";
-import type { GameBinding, TableTimeline } from "@/state/bindTable";
+import type {
+  GameBinding,
+  GameSession,
+  TableTimeline,
+} from "@/state/bindTable";
 import { heldSeatAtom } from "@/state/game";
-import { sendActionAtom } from "@/state/sending";
+import {
+  rejectionAtom,
+  sendActionAtom,
+  sentMessageAtom,
+} from "@/state/sending";
 import { balanceCentsAtom } from "@/state/wallet";
 
 const SEAT = 3;
 const BALANCE_CENTS = 4200;
 
 /** A game that keeps its views in atoms of its own, as a second game does. */
-function otherGame(): GameBinding<BlackjackTypes> {
+function otherGame(
+  refused?: GameSession<BlackjackTypes>["refused"],
+): GameBinding<BlackjackTypes> {
   const latestView = atom<TableView | null>(null);
   const displayedView = atom<PublicView | null>(null);
   return {
@@ -43,6 +53,7 @@ function otherGame(): GameBinding<BlackjackTypes> {
       landed: () => undefined,
       gaveUp: () => undefined,
       stop: () => undefined,
+      ...(refused && { refused }),
     }),
   };
 }
@@ -65,13 +76,13 @@ function instantTimeline(): TableTimeline<BlackjackTypes> {
   };
 }
 
-function seatedAtOtherGame() {
+function seatedAtOtherGame(refused?: GameSession<BlackjackTypes>["refused"]) {
   const store = createStore();
   const { connection, broadcast } = fakeConnection();
-  bindTable(store, connection, instantTimeline(), otherGame());
+  bindTable(store, connection, instantTimeline(), otherGame(refused));
   const state = seatedTable([SEAT], { balanceCents: BALANCE_CENTS });
   broadcast({ kind: "snapshot", view: viewFor(state, [SEAT]) });
-  return { store, connection };
+  return { store, connection, broadcast };
 }
 
 test("the shared atoms read your seat from the bound game's latest view", () => {
@@ -92,4 +103,42 @@ test("an action goes out for the seat you hold at the bound game", () => {
   store.set(sendActionAtom, { type: "leave" });
 
   expect(connection.send).toHaveBeenCalledWith(SEAT, { type: "leave" });
+});
+
+test("a refusal the game deals with shows nothing", () => {
+  const { store, broadcast } = seatedAtOtherGame(() => true);
+
+  broadcast({ kind: "rejected", reason: "seatTaken" });
+
+  expect(store.get(rejectionAtom)).toBeNull();
+});
+
+test("a refusal the game leaves alone shows why", () => {
+  const { store, broadcast } = seatedAtOtherGame(() => false);
+
+  broadcast({ kind: "rejected", reason: "seatTaken" });
+
+  expect(store.get(rejectionAtom)?.reason).toBe("seatTaken");
+});
+
+test("a game hears what was refused", () => {
+  const refused = vi.fn(() => true);
+  const { store, broadcast } = seatedAtOtherGame(refused);
+  store.set(sentMessageAtom, { kind: "sit" });
+
+  broadcast({ kind: "rejected", reason: "seatTaken" });
+
+  expect(refused).toHaveBeenCalledWith("seatTaken", { kind: "sit" });
+});
+
+test("a game can send again as it deals with a refusal", () => {
+  const { store, broadcast } = seatedAtOtherGame(() => {
+    store.set(sentMessageAtom, { kind: "sit" });
+    return true;
+  });
+  store.set(sentMessageAtom, { kind: "sit" });
+
+  broadcast({ kind: "rejected", reason: "seatTaken" });
+
+  expect(store.get(sentMessageAtom)).toEqual({ kind: "sit" });
 });

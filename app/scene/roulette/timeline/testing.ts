@@ -17,16 +17,24 @@ const BALANCE_CENTS = 100_000;
 
 /**
  * A roulette table that turns intents into the messages a connection sends,
- * viewed from the first seat. For tests.
+ * viewed from the first seat, or from none. For tests.
  */
 export function messageTable(
   seats: ReadonlyArray<SeatNumber>,
   balanceCents = BALANCE_CENTS,
+  { isWatching = false } = {},
 ) {
   let pocket: Pocket = "0";
   const randomInt = () => POCKETS.indexOf(pocket);
   let state = roulette.openTable(createTableRules(), 0, randomInt);
-  const viewer = seats.slice(0, 1);
+  let viewer = isWatching ? [] : seats.slice(0, 1);
+
+  /** Your seat is gone from it once you've left. */
+  const viewForYou = () =>
+    viewFor(
+      state,
+      viewer.filter((seat) => state.seats[seat] !== undefined),
+    );
 
   function run(
     intent: Parameters<typeof roulette.applyIntent>[1],
@@ -38,7 +46,7 @@ export function messageTable(
     state = result.state;
     return {
       kind: "update",
-      view: viewFor(state, viewer),
+      view: viewForYou(),
       events: result.events.map(redactEvent),
     };
   }
@@ -50,8 +58,15 @@ export function messageTable(
   return {
     snapshot: (): TableMessage => ({
       kind: "snapshot",
-      view: viewFor(state, viewer),
+      view: viewForYou(),
     }),
+    /** You sit down at a seat. */
+    seatYou(seat: SeatNumber): TableMessage {
+      viewer = [seat];
+      return run({ type: "join", seat, balanceCents });
+    },
+    /** Someone else does. */
+    seatOther: (seat: SeatNumber) => run({ type: "join", seat, balanceCents }),
     act: (seat: SeatNumber, action: PlayerAction) => run({ ...action, seat }),
     /** Has everyone say they're ready, the last of which spins to `to`. */
     spin(to: Pocket): ReadonlyArray<TableMessage> {
