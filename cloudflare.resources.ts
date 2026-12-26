@@ -8,5 +8,13 @@ export const PREVIEW_DB = {
   name: "aceface-preview",
 };
 
+/** Placeholders until the owner makes the two Hyperdrive configs. Neither id is secret. */
+export const PRODUCTION_HYPERDRIVE = {
+  id: "REPLACE_WITH_PRODUCTION_HYPERDRIVE_ID",
+};
+export const PREVIEW_HYPERDRIVE = {
+  id: "REPLACE_WITH_PREVIEW_HYPERDRIVE_ID",
+};
+
 /** Public. Its hostnames are the live ones, so local pages need Turnstile's test key, 1x00000000000000000000AA. */
 export const TURNSTILE_SITE_KEY = "0x4AAAAAAG8wMxjN7pe5X1CP";

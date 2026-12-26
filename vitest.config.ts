@@ -2,6 +2,8 @@ import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import react from "@vitejs/plugin-react";
 import { configDefaults, defineConfig, defineProject } from "vitest/config";
 
+import { copyTemplate } from "./db/testDatabases.ts";
+
 const SIMULATION_FILES = "{app,engine}/**/*.sim.test.ts";
 // Simulation tests play minutes of seeded random sessions: only `pnpm test:sim` runs them.
 const runsSimulations = process.env.SIM === "1";
@@ -34,7 +36,8 @@ const nodeProject = defineProject({
 
 const workerProject = defineProject({
   plugins: [
-    cloudflareTest(async () => ({
+    // Called for each test file, which gets a workerd and a Postgres database of its own.
+    cloudflareTest(async ({ inject }) => ({
       config: true,
       remoteBindings: false,
       miniflare: {
@@ -43,12 +46,16 @@ const workerProject = defineProject({
           TURNSTILE_SECRET_KEY: TURNSTILE_ALWAYS_PASSES_SECRET_KEY,
           TEST_MIGRATIONS: await readD1Migrations("migrations"),
         },
+        hyperdrives: {
+          POSTGRES: await copyTemplate(inject("postgresTemplate")),
+        },
       },
     })),
   ],
   resolve: { tsconfigPaths: true },
   test: {
     name: "worker",
+    globalSetup: ["db/testDatabases.ts"],
     setupFiles: ["worker/testing/applyMigrations.ts"],
     include: ["worker/**/*.test.ts"],
     // Its ES module wraps a CommonJS one in a way the plugin can't load unbundled.
@@ -57,6 +64,9 @@ const workerProject = defineProject({
 });
 
 export default defineConfig({
+  // The plugin resolves what a CommonJS package requires with this config, not the
+  // project's. Without workerd, pg gets a socket that's empty outside Workers.
+  ssr: { resolve: { conditions: ["workerd", "worker", "module", "browser"] } },
   test: {
     projects: runsSimulations ? [nodeProject] : [nodeProject, workerProject],
   },
