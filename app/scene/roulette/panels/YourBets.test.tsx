@@ -247,6 +247,16 @@ describe("the sheet", () => {
 
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  it("stays open with the results when the ball lands at once", async () => {
+    const table = await shown(<YourBetsDialog />, "17");
+    table.timeline.setInstant("reducedMotion", true, performance.now());
+    act(() => table.store.set(betsDialogAtom, true));
+
+    await spin(table);
+
+    expect(listed()).toEqual([["Number 17", "10", "35 to 1", "+350"]]);
+  });
 });
 
 it("has no row in the menu during a spin", async () => {
