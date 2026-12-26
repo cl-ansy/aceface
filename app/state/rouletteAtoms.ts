@@ -40,7 +40,8 @@ export function seatStakeCents(
   return stakeCents(view?.seats[seat]?.bets ?? {});
 }
 
-const yourSeatAtom = atom(
+/** The seat you hold, or null. */
+export const yourSeatAtom = atom(
   (get) => get(latestRouletteViewAtom)?.you?.seats[0]?.seat ?? null,
 );
 

@@ -26,6 +26,15 @@ import {
   rouletteTimelineAtom,
   seatStakeCents,
 } from "@/state/rouletteAtoms";
+import {
+  aimedSpotAtom,
+  betHistoryAtom,
+  draftBetsAtom,
+  isDraftLateAtom,
+  spinSeqAtom,
+  wantsSpinAtom,
+} from "@/state/rouletteBets";
+import { createBetSender } from "@/state/rouletteBetSender";
 import type { SeatHistory } from "@/state/seatHistory";
 import type { SentMessage } from "@/state/sending";
 import { announcementAtom } from "@/state/table";
@@ -81,19 +90,26 @@ function reset(store: Store): void {
   store.set(displayedRouletteViewAtom, null);
   store.set(recentPocketsAtom, []);
   store.set(isWatchingWheelAtom, false);
+  store.set(draftBetsAtom, null);
+  store.set(betHistoryAtom, []);
+  store.set(wantsSpinAtom, false);
+  store.set(spinSeqAtom, 0);
+  store.set(isDraftLateAtom, false);
+  store.set(aimedSpotAtom, null);
 }
 
 function isSameRound(a: RoundSummary | null, b: RoundSummary | null): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** Keeps the recent numbers, what's announced and where the camera looks for one connection. */
+/** Sends your bets and keeps the recent numbers, what's announced and where the camera looks for one connection. */
 function startSession(
   store: Store,
   timeline: Timeline,
   seatHistory: SeatHistory<RouletteTypes>,
 ): GameSession<RouletteTypes> {
   store.set(rouletteTimelineAtom, timeline);
+  const bets = createBetSender(store);
   // The last round the scene has shown. The view loses it as bets lock.
   let lastRoundShown: RoundSummary | null = null;
   let watchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -119,8 +135,9 @@ function startSession(
   }
 
   return {
-    received: () => undefined,
+    received: (message) => bets.received(message),
     landed(view, landed) {
+      bets.landed(landed.map(({ event }) => event));
       const { round, lastRound } = view;
       followBall(round !== null);
       for (const { event } of landed) {
@@ -145,8 +162,11 @@ function startSession(
         store.set(announcementAtom, { id, text });
       }
     },
-    gaveUp: () => undefined,
-    stop: stopWatchTimer,
+    gaveUp: () => bets.gaveUp(),
+    stop() {
+      stopWatchTimer();
+      bets.stop();
+    },
   };
 }
 

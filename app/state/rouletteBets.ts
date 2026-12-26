@@ -1,0 +1,249 @@
+import { atom } from "jotai";
+import type { Getter, Setter } from "jotai";
+
+import { CENTS_PER_CREDIT } from "@aceface/engine/blackjack";
+import type { Bets, Spot, TableRules } from "@aceface/engine/roulette";
+
+import { CHIP_DENOMINATIONS } from "@/lib/chips";
+import type { ChipDenomination } from "@/lib/chips";
+import {
+  displayedRouletteViewAtom,
+  latestRouletteViewAtom,
+  seatStakeCents,
+  stakeCents,
+  yourSeatAtom,
+} from "@/state/rouletteAtoms";
+import { canSendAtom } from "@/state/sending";
+import { connectionStatusAtom } from "@/state/table";
+import { balanceCentsAtom } from "@/state/wallet";
+
+const NO_BETS: Bets = {};
+const FIRST_CHIP: ChipDenomination = 10;
+
+/** The layout you want while the table hasn't shown it yet, or null. */
+export const draftBetsAtom = atom<Bets | null>(null);
+
+/** The layouts Undo goes back through, the latest last. */
+export const betHistoryAtom = atom<ReadonlyArray<Bets>>([]);
+
+/** Whether you've pressed Spin and the table hasn't been told yet. It hears your whole layout first. */
+export const wantsSpinAtom = atom(false);
+
+/** The seq the last update that locked bets ended at. Betting opens again once the scene has shown it. */
+export const spinSeqAtom = atom(0);
+
+/** Whether bets locked before the table was sent your last chips. */
+export const isDraftLateAtom = atom(false);
+
+/** The spot under your finger or pointer, or the one the keyboard is on. */
+export const aimedSpotAtom = atom<Spot | null>(null);
+
+const askedChipAtom = atom<ChipDenomination>(FIRST_CHIP);
+
+export function isSameBets(a: Bets, b: Bets): boolean {
+  const spots = Object.keys(a);
+  return (
+    spots.length === Object.keys(b).length &&
+    spots.every((spotId) => a[spotId] === b[spotId])
+  );
+}
+
+/** The chips worth a bet of their own at this table, smallest first. */
+export function chipValues({
+  minBetCents,
+  maxBetCents,
+}: TableRules): ReadonlyArray<ChipDenomination> {
+  return CHIP_DENOMINATIONS.filter((credits) => {
+    const cents = credits * CENTS_PER_CREDIT;
+    return (
+      cents >= minBetCents && (maxBetCents === null || cents <= maxBetCents)
+    );
+  }).toReversed();
+}
+
+/** The chip a tap puts down: the one you picked, or the nearest to it this table takes. */
+export const pickedChipAtom = atom(
+  (get): ChipDenomination => {
+    const asked = get(askedChipAtom);
+    const rules = get(displayedRouletteViewAtom)?.rules;
+    const [nearest = asked] =
+      rules === undefined
+        ? []
+        : chipValues(rules).toSorted(
+            (a, b) => Math.abs(a - asked) - Math.abs(b - asked),
+          );
+    return nearest;
+  },
+  (_get, set, credits: ChipDenomination) => set(askedChipAtom, credits),
+);
+
+/** What the table last said you have down. */
+export const tableBetsAtom = atom((get): Bets => {
+  const seat = get(yourSeatAtom);
+  const view = get(latestRouletteViewAtom);
+  return (seat !== null && view?.seats[seat]?.bets) || NO_BETS;
+});
+
+/** What the scene has shown of your bets at the table. */
+export const displayedBetsAtom = atom((get): Bets => {
+  const seat = get(yourSeatAtom);
+  const view = get(displayedRouletteViewAtom);
+  return (seat !== null && view?.seats[seat]?.bets) || NO_BETS;
+});
+
+/** Your chips as they stand on the felt, with what the table hasn't answered yet. */
+export const layoutBetsAtom = atom(
+  (get) => get(draftBetsAtom) ?? get(displayedBetsAtom),
+);
+
+/** Whether the table still has to be sent your layout. */
+export const isLayoutUnsentAtom = atom((get) => {
+  const draft = get(draftBetsAtom);
+  return draft !== null && !isSameBets(draft, get(tableBetsAtom));
+});
+
+/** Whether bets are locked, from the moment the table says so until the ball lands. The scene can still be showing the wheel's last spin as they lock. */
+export const areBetsLockedAtom = atom((get) => {
+  const view = get(displayedRouletteViewAtom);
+  return view !== null && (view.round !== null || view.seq < get(spinSeqAtom));
+});
+
+/** Whether a chip can go down: you have a seat, the link is up and no spin is on its way or on screen. */
+export const isBettingOpenAtom = atom(
+  (get) =>
+    get(connectionStatusAtom) === "online" &&
+    get(yourSeatAtom) !== null &&
+    get(displayedRouletteViewAtom) !== null &&
+    !get(areBetsLockedAtom),
+);
+
+/** What you have left to bet with, from what the scene shows. */
+export const creditsLeftAtom = atom((get) => {
+  const seat = get(yourSeatAtom);
+  const downCents =
+    seat === null ? 0 : seatStakeCents(get(displayedRouletteViewAtom), seat);
+  return (
+    (get(balanceCentsAtom) ?? 0) + downCents - stakeCents(get(layoutBetsAtom))
+  );
+});
+
+export type PlacementRefusal = "betOutOfRange" | "insufficientBalance";
+
+/** Why the picked chip can't go on a spot, or null when it can. */
+function placementRefusal(
+  get: Getter,
+  spotId: string,
+): PlacementRefusal | null {
+  const chipCents = get(pickedChipAtom) * CENTS_PER_CREDIT;
+  const maxBetCents = get(displayedRouletteViewAtom)?.rules.maxBetCents ?? null;
+  const amountCents = (get(layoutBetsAtom)[spotId] ?? 0) + chipCents;
+  if (maxBetCents !== null && amountCents > maxBetCents) {
+    return "betOutOfRange";
+  }
+  return chipCents > get(creditsLeftAtom) ? "insufficientBalance" : null;
+}
+
+/** Why the picked chip can't go on the spot you're aiming at, or null. */
+export const aimRefusalAtom = atom((get) => {
+  const spot = get(aimedSpotAtom);
+  return spot === null ? null : placementRefusal(get, spot.id);
+});
+
+/** Puts a new layout on the felt. Any change takes back a Spin the table hasn't heard. */
+function putDown(get: Getter, set: Setter, bets: Bets): void {
+  set(betHistoryAtom, (history) => [...history, get(layoutBetsAtom)]);
+  set(draftBetsAtom, bets);
+  set(wantsSpinAtom, false);
+}
+
+/** Adds the picked chip to a spot, unless it can't go there. */
+export const placeChipAtom = atom(null, (get, set, spotId: string) => {
+  if (!get(isBettingOpenAtom) || placementRefusal(get, spotId) !== null) {
+    return;
+  }
+  const bets = get(layoutBetsAtom);
+  const chipCents = get(pickedChipAtom) * CENTS_PER_CREDIT;
+  putDown(get, set, { ...bets, [spotId]: (bets[spotId] ?? 0) + chipCents });
+});
+
+export const canUndoAtom = atom(
+  (get) => get(isBettingOpenAtom) && get(betHistoryAtom).length > 0,
+);
+
+/** Goes back one layout, whether a chip, Clear or Repeat made it. */
+export const undoBetAtom = atom(null, (get, set) => {
+  const history = get(betHistoryAtom);
+  const before = history.at(-1);
+  if (!get(canUndoAtom) || before === undefined) {
+    return;
+  }
+  set(betHistoryAtom, history.slice(0, -1));
+  set(draftBetsAtom, before);
+  set(wantsSpinAtom, false);
+});
+
+const hasLayoutAtom = atom((get) => stakeCents(get(layoutBetsAtom)) > 0);
+
+export const canClearAtom = atom(
+  (get) => get(isBettingOpenAtom) && get(hasLayoutAtom),
+);
+
+export const clearBetsAtom = atom(null, (get, set) => {
+  if (get(canClearAtom)) {
+    putDown(get, set, NO_BETS);
+  }
+});
+
+const lastBetsAtom = atom(
+  (get): Bets =>
+    get(latestRouletteViewAtom)?.you?.seats[0]?.lastBets ?? NO_BETS,
+);
+
+/** Repeat is all or nothing, on a layout with nothing down. */
+export const canRepeatAtom = atom((get) => {
+  const lastCents = stakeCents(get(lastBetsAtom));
+  return (
+    get(isBettingOpenAtom) &&
+    !get(hasLayoutAtom) &&
+    lastCents > 0 &&
+    lastCents <= get(creditsLeftAtom)
+  );
+});
+
+export const repeatBetsAtom = atom(null, (get, set) => {
+  if (get(canRepeatAtom)) {
+    putDown(get, set, get(lastBetsAtom));
+  }
+});
+
+/** Whether anyone else has a bet down, so you can skip the spin with none. */
+const hasOthersBetsAtom = atom((get) => {
+  const yours = get(yourSeatAtom);
+  return Object.entries(get(latestRouletteViewAtom)?.seats ?? {}).some(
+    ([seat, { bets }]) => Number(seat) !== yours && stakeCents(bets) > 0,
+  );
+});
+
+/** Whether the table would take `ready` from you now. */
+export const canSendReadyAtom = atom(
+  (get) =>
+    get(canSendAtom) &&
+    (get(latestRouletteViewAtom)?.you?.seats[0]?.actions.includes("ready") ??
+      false),
+);
+
+export const canSpinAtom = atom((get) => {
+  if (!get(isBettingOpenAtom) || get(wantsSpinAtom)) {
+    return false;
+  }
+  return get(isLayoutUnsentAtom)
+    ? get(hasLayoutAtom) || get(hasOthersBetsAtom)
+    : get(canSendReadyAtom);
+});
+
+/** Says you're done betting, once the table has every chip you see on the felt. */
+export const spinAtom = atom(null, (get, set) => {
+  if (get(canSpinAtom)) {
+    set(wantsSpinAtom, true);
+  }
+});

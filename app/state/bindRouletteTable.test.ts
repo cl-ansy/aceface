@@ -21,6 +21,7 @@ import {
   recentPocketsAtom,
   ROULETTE_GAME_ATOMS,
 } from "@/state/rouletteAtoms";
+import { layoutBetsAtom, placeChipAtom, spinAtom } from "@/state/rouletteBets";
 import { canSendAtom, sentMessageAtom } from "@/state/sending";
 import { announcementAtom } from "@/state/table";
 import { BET_CENTS, rouletteTable } from "@/state/testing/rouletteTable";
@@ -77,6 +78,27 @@ describe("a spin on a local table", () => {
       balanceCents: (before.balanceCents ?? 0) - BET_CENTS,
       isCaughtUp: false,
     });
+  });
+
+  it("keeps your bets on screen as they were until the ball lands", async () => {
+    const table = await rouletteTable();
+    const { store } = table;
+    const seen: Array<string> = [];
+    store.set(placeChipAtom, "17");
+    store.set(placeChipAtom, "red");
+    store.sub(layoutBetsAtom, () =>
+      seen.push(JSON.stringify(store.get(layoutBetsAtom))),
+    );
+    seen.push(JSON.stringify(store.get(layoutBetsAtom)));
+    store.set(spinAtom);
+
+    for (let ms = 0; ms < BALL_LANDS_MS; ms += STEP_MS) {
+      await table.wait(ms === 0 ? 0 : STEP_MS);
+    }
+
+    expect(new Set(seen)).toEqual(
+      new Set([JSON.stringify({ "17": BET_CENTS, red: BET_CENTS })]),
+    );
   });
 
   it("shows all of it when the ball lands", async () => {
