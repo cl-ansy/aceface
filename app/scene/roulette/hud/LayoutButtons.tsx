@@ -11,10 +11,11 @@ import type { LayoutDirection } from "@/lib/rouletteSpots";
 import { isUpright } from "@/scene/roulette/camera/views";
 import { payoutText, spotName } from "@/scene/roulette/hud/spotText";
 import {
-  aimedSpotAtom,
+  focusedSpotAtom,
   isBettingOpenAtom,
   layoutBetsAtom,
   placeChipAtom,
+  pointerSpotAtom,
 } from "@/state/rouletteBets";
 
 const GROUPS: ReadonlyArray<{
@@ -59,10 +60,15 @@ export function LayoutButtons() {
   const [tabStop, setTabStop] = useState(FIRST_SPOT);
   const bets = useAtomValue(layoutBetsAtom);
   const isOpen = useAtomValue(isBettingOpenAtom);
-  const setAimedSpot = useSetAtom(aimedSpotAtom);
+  const setFocusedSpot = useSetAtom(focusedSpotAtom);
+  const setPointerSpot = useSetAtom(pointerSpotAtom);
   const placeChip = useSetAtom(placeChipAtom);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    // Such as Alt and an arrow, which goes back a page.
+    if (event.altKey || event.ctrlKey || event.metaKey) {
+      return;
+    }
     // A held key would put down a chip for each repeat.
     if (event.repeat && isSpaceOrEnter(event.key)) {
       event.preventDefault();
@@ -106,9 +112,11 @@ export function LayoutButtons() {
                 aria-disabled={!isOpen}
                 onFocus={() => {
                   setTabStop(spot.id);
-                  setAimedSpot(spot);
+                  setFocusedSpot(spot);
+                  // A mouse lying on the layout would keep its own spot lit.
+                  setPointerSpot(null);
                 }}
-                onBlur={() => setAimedSpot(null)}
+                onBlur={() => setFocusedSpot(null)}
                 onClick={() => placeChip(spot.id)}
               >
                 {downCents === 0

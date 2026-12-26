@@ -45,30 +45,64 @@ export type LayoutPointerHandlers = {
   readonly place: (spot: Spot) => void;
   /** A finger that's aiming mustn't turn the table too. */
   readonly holdCamera: (isHeld: boolean) => void;
+  /** The table mustn't slide under a finger that's aiming. */
+  readonly stillCamera: (isStill: boolean) => void;
+};
+
+export type LayoutPointer = {
+  /** Aims again, since a pointer that hasn't moved is over another spot. */
+  readonly cameraMoved: () => void;
+  readonly stop: () => void;
 };
 
 /**
- * Bets by pointer. A finger lights the spot under it, sliding changes the
+ * Bets by pointer. A chip goes on the spot that's lit, never on one found as
+ * the pointer lifts, since the camera can have moved. A finger lights the spot under it, sliding changes the
  * spot and lifting places a chip, unless it's off the print or a second
- * finger came down. A mouse lights what it's over, and a click places one.
+ * finger came down. A mouse lights what it's over, and a click places
+ * one. A pen does what a mouse does, as it does to the camera's controls.
  * The camera's controls listen further out than the canvas, so they hear of a
  * finger only once the camera is held.
  */
 export function listenToLayout(
   canvas: HTMLElement,
-  { spotUnder, isBettingOpen, aim, place, holdCamera }: LayoutPointerHandlers,
-): () => void {
+  {
+    spotUnder,
+    isBettingOpen,
+    aim,
+    place,
+    holdCamera,
+    stillCamera,
+  }: LayoutPointerHandlers,
+): LayoutPointer {
   const fingers = new Set<number>();
   let aimingFinger: number | null = null;
   let isCameraHeld = false;
   let pressedAt: ScreenPoint | null = null;
   let isDragging = false;
+  /** Where the pointer that aims is, or null while none does. */
+  let aimedFrom: ScreenPoint | null = null;
+  let litSpot: Spot | null = null;
+
+  function aimFrom(point: ScreenPoint | null): void {
+    aimedFrom =
+      point === null
+        ? null
+        : { clientX: point.clientX, clientY: point.clientY };
+    litSpot = aimedFrom === null ? null : spotUnder(aimedFrom);
+    aim(litSpot);
+  }
+
+  function stopAimingFinger(): void {
+    aimingFinger = null;
+    aimFrom(null);
+    stillCamera(false);
+  }
 
   function liftFinger(id: number): void {
     fingers.delete(id);
     if (aimingFinger === id) {
-      aimingFinger = null;
-      aim(null);
+      stopAimingFinger();
     }
     if (isCameraHeld && fingers.size === 0) {
       isCameraHeld = false;
@@ -80,17 +114,16 @@ export function listenToLayout(
     fingers.add(event.pointerId);
     if (fingers.size > 1) {
       if (aimingFinger !== null) {
-        aimingFinger = null;
-        aim(null);
+        stopAimingFinger();
       }
       return;
     }
-    const spot = isBettingOpen() ? spotUnder(event) : null;
-    if (spot !== null) {
+    if (isBettingOpen() && spotUnder(event) !== null) {
       aimingFinger = event.pointerId;
       isCameraHeld = true;
       holdCamera(true);
-      aim(spot);
+      stillCamera(true);
+      aimFrom(event);
     }
   }
 
@@ -108,30 +141,31 @@ export function listenToLayout(
     ) {
       isDragging = true;
     }
-    aim(isDragging ? null : spotUnder(event));
+    aimFrom(isDragging ? null : event);
   }
 
   function onDown(event: PointerEvent): void {
-    if (event.pointerType !== "mouse") {
+    if (event.pointerType === "touch") {
       onTouchDown(event);
     } else if (event.button === PRIMARY_BUTTON) {
       const { clientX, clientY } = event;
       pressedAt = { clientX, clientY };
       isDragging = false;
+      aimFrom(event);
     }
   }
 
   function onMove(event: PointerEvent): void {
-    if (event.pointerType === "mouse") {
+    if (event.pointerType !== "touch") {
       onMouseMove(event);
     } else if (event.pointerId === aimingFinger) {
-      aim(spotUnder(event));
+      aimFrom(event);
     }
   }
 
   function onUp(event: PointerEvent): void {
-    if (event.pointerType !== "mouse") {
-      const spot = event.pointerId === aimingFinger ? spotUnder(event) : null;
+    if (event.pointerType === "touch") {
+      const spot = event.pointerId === aimingFinger ? litSpot : null;
       liftFinger(event.pointerId);
       if (spot !== null) {
         place(spot);
@@ -142,22 +176,24 @@ export function listenToLayout(
       event.button === PRIMARY_BUTTON && pressedAt !== null && !isDragging;
     pressedAt = null;
     isDragging = false;
-    const spot = spotUnder(event);
-    aim(spot);
-    if (isClick && spot !== null) {
-      place(spot);
+    if (isClick && litSpot !== null) {
+      place(litSpot);
     }
+    aimFrom(event);
   }
 
   function onCancel(event: PointerEvent): void {
-    if (event.pointerType !== "mouse") {
+    if (event.pointerType === "touch") {
       liftFinger(event.pointerId);
+    } else {
+      pressedAt = null;
+      aimFrom(null);
     }
   }
 
   function onLeave(event: PointerEvent): void {
-    if (event.pointerType === "mouse") {
-      aim(null);
+    if (event.pointerType !== "touch") {
+      aimFrom(null);
     }
   }
 
@@ -171,11 +207,19 @@ export function listenToLayout(
   for (const [type, listener] of listeners) {
     canvas.addEventListener(type, listener);
   }
-  return () => {
-    for (const [type, listener] of listeners) {
-      canvas.removeEventListener(type, listener);
-    }
-    aim(null);
-    holdCamera(false);
+  return {
+    cameraMoved() {
+      if (aimedFrom !== null) {
+        aimFrom(aimedFrom);
+      }
+    },
+    stop() {
+      for (const [type, listener] of listeners) {
+        canvas.removeEventListener(type, listener);
+      }
+      aimFrom(null);
+      holdCamera(false);
+      stillCamera(false);
+    },
   };
 }

@@ -27,10 +27,11 @@ import {
   seatStakeCents,
 } from "@/state/rouletteAtoms";
 import {
-  aimedSpotAtom,
   betHistoryAtom,
   draftBetsAtom,
+  focusedSpotAtom,
   isDraftLateAtom,
+  pointerSpotAtom,
   spinSeqAtom,
   wantsSpinAtom,
 } from "@/state/rouletteBets";
@@ -95,7 +96,8 @@ function reset(store: Store): void {
   store.set(wantsSpinAtom, false);
   store.set(spinSeqAtom, 0);
   store.set(isDraftLateAtom, false);
-  store.set(aimedSpotAtom, null);
+  store.set(pointerSpotAtom, null);
+  store.set(focusedSpotAtom, null);
 }
 
 function isSameRound(a: RoundSummary | null, b: RoundSummary | null): boolean {

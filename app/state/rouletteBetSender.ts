@@ -1,6 +1,6 @@
 import type { Store } from "jotai";
 
-import type { Bets, ClientEvent } from "@aceface/engine/roulette";
+import type { Bets, ClientEvent, PlayerAction } from "@aceface/engine/roulette";
 
 import type { ServerMessage } from "@/connection/roulette";
 import {
@@ -16,10 +16,22 @@ import {
   tableBetsAtom,
   wantsSpinAtom,
 } from "@/state/rouletteBets";
-import { canSendAtom, sendActionAtom, sentMessageAtom } from "@/state/sending";
+import {
+  canSendAtom,
+  REJECTION_MS,
+  sendActionAtom,
+  sentMessageAtom,
+} from "@/state/sending";
 
-/** The least time between two layouts, or quick taps would pass the 20 messages in 10 seconds the table closes a socket for. */
+/** The least time between two layouts, so quick taps go together. */
 export const LAYOUT_INTERVAL_MS = 700;
+
+/** The table closes a socket that sends over 20 messages in this long. */
+export const BUDGET_WINDOW_MS = 10_000;
+/** What bets and spins may send in that time, which leaves room for a sit, a leave and a slow network. */
+export const MESSAGE_BUDGET = 16;
+/** What layouts leave of it, so a spin and the layout it takes along seldom wait. */
+const SPIN_RESERVE = 2;
 
 /** Sends the layout you build, and drops it when the table can't take it. */
 export type BetSender = {
@@ -31,7 +43,8 @@ export type BetSender = {
 };
 
 export function createBetSender(store: Store): BetSender {
-  let lastSentAt = -Infinity;
+  let sentAt: ReadonlyArray<number> = [];
+  let lateTimer: ReturnType<typeof setTimeout> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let isFollowing = false;
   let isStopped = false;
@@ -57,24 +70,46 @@ export function createBetSender(store: Store): BetSender {
     }
   }
 
+  function send(action: PlayerAction): void {
+    sentAt = [...sentAt, performance.now()].slice(-MESSAGE_BUDGET);
+    store.set(sendActionAtom, action);
+  }
+
+  /** How long until this many messages or fewer, the next one among them, have gone in the window. */
+  function budgetWaitMs(limit: number): number {
+    const oldest = sentAt.at(-limit);
+    return oldest === undefined
+      ? 0
+      : oldest + BUDGET_WINDOW_MS - performance.now();
+  }
+
   function sendLayout(): void {
     const draft = store.get(draftBetsAtom);
     if (draft === null) {
       return;
     }
-    const waitMs = lastSentAt + LAYOUT_INTERVAL_MS - performance.now();
-    if (waitMs > 0 && !store.get(wantsSpinAtom)) {
+    const intervalMs =
+      (sentAt.at(-1) ?? -Infinity) + LAYOUT_INTERVAL_MS - performance.now();
+    // One that goes with a spin only leaves room for its ready.
+    const waitMs = store.get(wantsSpinAtom)
+      ? budgetWaitMs(MESSAGE_BUDGET - 1)
+      : Math.max(intervalMs, budgetWaitMs(MESSAGE_BUDGET - SPIN_RESERVE));
+    if (waitMs > 0) {
       timer = setTimeout(follow, waitMs);
       return;
     }
-    lastSentAt = performance.now();
-    store.set(sendActionAtom, { type: "setBets", bets: draft });
+    send({ type: "setBets", bets: draft });
   }
 
   function sendReady(): void {
+    const waitMs = budgetWaitMs(MESSAGE_BUDGET);
+    if (waitMs > 0) {
+      timer = setTimeout(follow, waitMs);
+      return;
+    }
     store.set(wantsSpinAtom, false);
     if (store.get(canSendReadyAtom)) {
-      store.set(sendActionAtom, { type: "ready" });
+      send({ type: "ready" });
     }
   }
 
@@ -125,15 +160,25 @@ export function createBetSender(store: Store): BetSender {
     );
   }
 
+  function clearLate(): void {
+    clearTimeout(lateTimer);
+    store.set(isDraftLateAtom, false);
+  }
+
   /** Leaves on the felt what the lock took, until the scene shows the lock too. */
-  function lock(seq: number): void {
+  function lock(seq: number, isSpinning: boolean): void {
     const draft = store.get(draftBetsAtom);
     const locked = store.get(tableBetsAtom);
     // A layout already on its way gets a refusal of its own.
     const isLate =
       draft !== null && !isSameBets(draft, locked) && !isOnItsWay(draft);
     dropFor(draft === null ? null : locked);
+    clearLate();
     store.set(isDraftLateAtom, isLate);
+    // With no ball to land, nothing else would take it down.
+    if (isLate && !isSpinning) {
+      lateTimer = setTimeout(clearLate, REJECTION_MS);
+    }
     store.set(spinSeqAtom, seq);
   }
 
@@ -143,10 +188,13 @@ export function createBetSender(store: Store): BetSender {
         drop();
       } else if (message.kind === "snapshot") {
         drop();
-        store.set(isDraftLateAtom, false);
+        clearLate();
         store.set(spinSeqAtom, 0);
       } else if (message.events.some(({ type }) => type === "betsLocked")) {
-        lock(message.view.seq);
+        lock(
+          message.view.seq,
+          message.events.some(({ type }) => type === "roundEnded"),
+        );
       } else if (message.view.you === null) {
         drop();
       }
@@ -156,13 +204,14 @@ export function createBetSender(store: Store): BetSender {
         store.set(draftBetsAtom, null);
       }
       if (events.some(({ type }) => type === "roundEnded")) {
-        store.set(isDraftLateAtom, false);
+        clearLate();
       }
     },
     gaveUp: drop,
     stop() {
       isStopped = true;
       clearTimeout(timer);
+      clearTimeout(lateTimer);
       for (const unsubscribe of unsubscribes) {
         unsubscribe();
       }

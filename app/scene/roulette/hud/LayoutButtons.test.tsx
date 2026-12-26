@@ -11,6 +11,7 @@ import {
   aimedSpotAtom,
   layoutBetsAtom,
   placeChipAtom,
+  pointerSpotAtom,
 } from "@/state/rouletteBets";
 import { announcementAtom } from "@/state/table";
 import { rouletteTable } from "@/state/testing/rouletteTable";
@@ -113,6 +114,37 @@ it("aims at the spot it's on", async () => {
 
   expect(store.get(aimedSpotAtom)?.id).toBe("17");
 });
+
+it("takes the light from a mouse left on the layout", async () => {
+  const { store } = await shownLayout();
+  act(() => store.set(pointerSpotAtom, SPOTS[0]!));
+
+  focusOn("17, pays 35 to 1");
+
+  expect(store.get(aimedSpotAtom)?.id).toBe("17");
+});
+
+it("has its spot lit again once a mouse leaves the layout", async () => {
+  const { store } = await shownLayout();
+  focusOn("17, pays 35 to 1");
+  act(() => store.set(pointerSpotAtom, SPOTS[0]!));
+
+  act(() => store.set(pointerSpotAtom, null));
+
+  expect(store.get(aimedSpotAtom)?.id).toBe("17");
+});
+
+it.each(["Alt", "Control", "Meta"])(
+  "leaves %s and an arrow to the browser",
+  async (modifier) => {
+    const { user } = await typedLayout();
+    focusOn("17, pays 35 to 1");
+
+    await user.keyboard(`{${modifier}>}{ArrowLeft}{/${modifier}}`);
+
+    expect(focused()).toBe("17, pays 35 to 1");
+  },
+);
 
 it.each(["{Enter}", " "])("places a chip on [%s]", async (press) => {
   const { store, user } = await typedLayout();

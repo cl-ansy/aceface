@@ -24,19 +24,22 @@ const spotUnder = ({ clientX }: { readonly clientX: number }): Spot | null =>
   SPOTS[Math.floor(clientX / SPOT_PX)] ?? null;
 const at = (index: number) => index * SPOT_PX + MIDDLE_PX;
 
-type Kind = "touch" | "mouse";
+type Kind = "touch" | "mouse" | "pen";
 
 function layout({ isOpen = true } = {}) {
   const element = document.createElement("div");
   const aimed: Array<string | null> = [];
   const placed: Array<string> = [];
   const holdCamera = vi.fn();
-  const stop = listenToLayout(element, {
-    spotUnder,
+  const stillCamera = vi.fn();
+  let shiftPx = 0;
+  const { cameraMoved, stop } = listenToLayout(element, {
+    spotUnder: ({ clientX }) => spotUnder({ clientX: clientX + shiftPx }),
     isBettingOpen: () => isOpen,
     aim: (spot) => aimed.push(spot?.id ?? null),
     place: (spot) => placed.push(spot.id),
     holdCamera,
+    stillCamera,
   });
   function fire(
     type: string,
@@ -52,7 +55,13 @@ function layout({ isOpen = true } = {}) {
     aimed,
     placed,
     holdCamera,
+    stillCamera,
     stop,
+    /** The camera moves by this many spots, and the scene says so when it draws. */
+    slideCamera(spots: number) {
+      shiftPx += spots * SPOT_PX;
+    },
+    cameraMoved,
     down: (kind: Kind, x: number, pointerId?: number) =>
       fire("pointerdown", kind, x, { pointerId }),
     move: (kind: Kind, x: number, buttons?: number) =>
@@ -184,7 +193,7 @@ describe("a mouse", () => {
     move("mouse", at(3));
     up("mouse", at(3));
 
-    expect([aimed, placed]).toEqual([[null, null, id(3)], []]);
+    expect([aimed, placed]).toEqual([[id(3), null, null, id(3)], []]);
   });
 
   it("puts the light out as it leaves", () => {
@@ -194,6 +203,65 @@ describe("a mouse", () => {
 
     expect(aimed.at(-1)).toBeNull();
   });
+});
+
+describe("a pen", () => {
+  it("lights the spot it hovers over", () => {
+    const { aimed, move } = layout();
+    move("pen", at(3), 0);
+
+    expect(aimed).toEqual([id(3)]);
+  });
+
+  it("places nothing on a drag, which turns the table", () => {
+    const { placed, down, move, up } = layout();
+    down("pen", at(3));
+    move("pen", at(7));
+    up("pen", at(7));
+
+    expect(placed).toEqual([]);
+  });
+});
+
+describe.each(["touch", "mouse", "pen"] as const)(
+  "a camera that moves under a %s",
+  (kind) => {
+    it("has the spot now under it lit", () => {
+      const { aimed, down, slideCamera, cameraMoved } = layout();
+      down(kind, at(3));
+      slideCamera(2);
+      cameraMoved();
+
+      expect(aimed).toEqual([id(3), id(5)]);
+    });
+
+    it("leaves the chip on the spot that was lit", () => {
+      const { placed, down, slideCamera, up } = layout();
+      down(kind, at(3));
+      slideCamera(2);
+      up(kind, at(3));
+
+      expect(placed).toEqual([id(3)]);
+    });
+  },
+);
+
+it("lights nothing for a camera that moves with no pointer over it", () => {
+  const { aimed, move, leave, slideCamera, cameraMoved } = layout();
+  move("mouse", at(3), 0);
+  leave();
+  slideCamera(2);
+  cameraMoved();
+
+  expect(aimed).toEqual([id(3), null]);
+});
+
+it("keeps the camera still while a finger aims", () => {
+  const { stillCamera, down, up } = layout();
+  down("touch", at(3));
+  up("touch", at(3));
+
+  expect(stillCamera.mock.calls).toEqual([[true], [false]]);
 });
 
 it("hears nothing once it's stopped", () => {

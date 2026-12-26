@@ -5,9 +5,8 @@ import type { Bets } from "@aceface/engine/roulette";
 
 import type { ChipDenomination } from "@/lib/chips";
 import { BALL_LANDS_MS } from "@/scene/roulette/timeline/timing";
-import { LAYOUT_INTERVAL_MS } from "@/state/rouletteBetSender";
+import { LAYOUT_INTERVAL_MS, MESSAGE_BUDGET } from "@/state/rouletteBetSender";
 import {
-  aimedSpotAtom,
   aimRefusalAtom,
   canClearAtom,
   canRepeatAtom,
@@ -20,11 +19,16 @@ import {
   layoutBetsAtom,
   pickedChipAtom,
   placeChipAtom,
+  pointerSpotAtom,
   repeatBetsAtom,
   spinAtom,
   undoBetAtom,
 } from "@/state/rouletteBets";
-import { ANSWER_TIMEOUT_MS, rejectionAtom } from "@/state/sending";
+import {
+  ANSWER_TIMEOUT_MS,
+  REJECTION_MS,
+  rejectionAtom,
+} from "@/state/sending";
 import { rouletteTable, sharedRoulette } from "@/state/testing/rouletteTable";
 import { fakeClock } from "@/state/testing/sharedTable";
 
@@ -32,9 +36,8 @@ type Table = Pick<ReturnType<typeof sharedRoulette>, "store">;
 
 const CHIP_CENTS = 1000;
 const TAP_MS = 100;
+const TAP_AND_SPIN_MS = 900;
 const WINDOW_MS = 10_000;
-/** What the table takes from one socket in that time, less room for a sit, a leave and a ready. */
-const MAX_IN_WINDOW = 17;
 
 fakeClock();
 
@@ -45,6 +48,19 @@ function tap({ store }: Table, ...spotIds: ReadonlyArray<string>): void {
   for (const spotId of spotIds) {
     store.set(placeChipAtom, spotId);
   }
+}
+
+/** The most the table heard from you in any stretch as long as its window. */
+function mostInWindow({
+  sentAt,
+}: Pick<ReturnType<typeof sharedRoulette>, "sentAt">): number {
+  const times = sentAt();
+  return Math.max(
+    ...times.map(
+      (from) =>
+        times.filter((at) => at >= from && at < from + WINDOW_MS).length,
+    ),
+  );
 }
 
 const layout = ({ store }: Table): Bets => store.get(layoutBetsAtom);
@@ -130,12 +146,39 @@ describe("sending the layout", () => {
       await table.wait(TAP_MS);
     }
 
-    const times = table.sentAt();
-    const counts = times.map(
-      (from) =>
-        times.filter((at) => at >= from && at < from + WINDOW_MS).length,
-    );
-    expect(Math.max(...counts)).toBeLessThanOrEqual(MAX_IN_WINDOW);
+    expect(mostInWindow(table)).toBeLessThanOrEqual(MESSAGE_BUDGET);
+  });
+
+  it("stays under it with a Spin after every tap", async () => {
+    const table = sharedRoulette();
+    await table.otherBets();
+    table.answerAtOnce();
+    for (let ms = 0; ms < 2 * WINDOW_MS; ms += TAP_AND_SPIN_MS) {
+      tap(table, "17");
+      await table.shown();
+      table.store.set(spinAtom);
+      await table.wait(TAP_AND_SPIN_MS);
+    }
+
+    expect(mostInWindow(table)).toBeLessThanOrEqual(MESSAGE_BUDGET);
+  });
+
+  it("sends every chip before the ready of a Spin that had to wait", async () => {
+    const table = sharedRoulette();
+    await table.otherBets();
+    table.answerAtOnce();
+    for (let taps = 0; taps < MESSAGE_BUDGET; taps += 1) {
+      tap(table, "17");
+      await table.shown();
+      table.store.set(spinAtom);
+      await table.shown();
+    }
+    tap(table, "20");
+    table.store.set(spinAtom);
+    const onFelt = layout(table);
+    await table.wait(WINDOW_MS);
+
+    expect(table.sent().slice(-2)).toEqual([setBets(onFelt), READY]);
   });
 
   it("sends nothing for a chip taken back before it went", async () => {
@@ -372,6 +415,21 @@ describe("a lock", () => {
     expect(table.store.get(isDraftLateAtom)).toBe(false);
   });
 
+  it("stops saying it was too late after a while when nobody had bet", async () => {
+    const table = sharedRoulette();
+    table.answerAtOnce();
+    tap(table, "17");
+    await table.wait(LAYOUT_INTERVAL_MS);
+    table.store.set(clearBetsAtom);
+    await table.shown();
+    tap(table, "20");
+    await table.lock();
+    const wasLate = table.store.get(isDraftLateAtom);
+    await table.wait(REJECTION_MS);
+
+    expect([wasLate, table.store.get(isDraftLateAtom)]).toEqual([true, false]);
+  });
+
   it("leaves a layout that was on its way to its refusal", async () => {
     const table = sharedRoulette();
     await table.otherBets();
@@ -433,7 +491,7 @@ describe("what a chip can go on", () => {
   it("says a spot is at its maximum", async () => {
     const table = await rouletteTable("0", { maxBetCents: CHIP_CENTS });
     tap(table, "17");
-    table.store.set(aimedSpotAtom, seventeen);
+    table.store.set(pointerSpotAtom, seventeen);
 
     expect(table.store.get(aimRefusalAtom)).toBe("betOutOfRange");
   });
@@ -459,7 +517,7 @@ describe("what a chip can go on", () => {
   it("says you haven't the credits for the picked chip", async () => {
     const table = await rouletteTable();
     pick(table, 5000);
-    table.store.set(aimedSpotAtom, seventeen);
+    table.store.set(pointerSpotAtom, seventeen);
 
     expect(table.store.get(aimRefusalAtom)).toBe("insufficientBalance");
   });

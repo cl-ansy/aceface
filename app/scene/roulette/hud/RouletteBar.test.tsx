@@ -18,7 +18,8 @@ import {
   BALL_LANDS_MS,
   WATCH_LANDED_MS,
 } from "@/scene/roulette/timeline/timing";
-import { aimedSpotAtom, placeChipAtom } from "@/state/rouletteBets";
+import { placeChipAtom, pointerSpotAtom } from "@/state/rouletteBets";
+import { LAYOUT_INTERVAL_MS } from "@/state/rouletteBetSender";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 import { rouletteTable, sharedRoulette } from "@/state/testing/rouletteTable";
 import { fakeClock } from "@/state/testing/sharedTable";
@@ -37,7 +38,8 @@ fakeClock();
 afterEach(cleanup);
 
 const key = (name: Key) => screen.getByRole("button", { name });
-const canPress = (name: Key) => !key(name).hasAttribute("disabled");
+const canPress = (name: Key) =>
+  key(name).getAttribute("aria-disabled") !== "true";
 const says = (text: string) => screen.queryByText(text) !== null;
 
 type Table = {
@@ -75,7 +77,7 @@ function shownBar<T extends Table>(table: T) {
     },
     aim(spotId: string | null) {
       const spot = SPOTS.find(({ id }) => id === spotId) ?? null;
-      act(() => table.store.set(aimedSpotAtom, spot));
+      act(() => table.store.set(pointerSpotAtom, spot));
     },
   };
 }
@@ -197,6 +199,27 @@ it.each(WAYS)("bets the last layout again by %s", async (_, use) => {
   expect(says("Your bet 20")).toBe(true);
 });
 
+it.each(["Undo", "Clear", "Repeat", "Spin"] as const)(
+  "keeps the focus on %s as its press turns it off",
+  async (name) => {
+    const { place, press, wait } = await localBar();
+    await place("red");
+    if (name === "Repeat") {
+      await press("Spin");
+      await wait(BALL_LANDS_MS);
+      await wait(WATCH_LANDED_MS);
+    }
+    key(name).focus();
+
+    await press(name);
+
+    expect([document.activeElement, canPress(name)]).toEqual([
+      key(name),
+      false,
+    ]);
+  },
+);
+
 it("leaves a letter with Ctrl to the browser", async () => {
   const { place, type } = await localBar();
   await place("red");
@@ -276,6 +299,22 @@ it("says when your last chips came too late", async () => {
   const { place, otherBets, answer, lock } = shownBar(sharedRoulette());
   await act(otherBets);
   await place("red");
+  await act(answer);
+  await place("17");
+
+  await act(lock);
+
+  expect(screen.getByRole("status").textContent).toBe(
+    "Too late for your last chips",
+  );
+});
+
+it("says when chips came too late for a window nobody bet in", async () => {
+  const { place, press, answer, lock, wait } = shownBar(sharedRoulette());
+  await place("red");
+  await act(answer);
+  await press("Clear");
+  await wait(LAYOUT_INTERVAL_MS);
   await act(answer);
   await place("17");
 

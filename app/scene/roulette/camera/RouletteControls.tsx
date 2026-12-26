@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef } from "react";
-import { MathUtils } from "three";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { MathUtils, Matrix4 } from "three";
 import type { Camera } from "three";
-import { invalidate, useThree } from "@react-three/fiber";
+import { invalidate, useFrame, useThree } from "@react-three/fiber";
 import { CameraControls } from "@react-three/drei";
 import CameraControlsPrimitive from "camera-controls";
 import { useAtomValue, useStore } from "jotai";
@@ -12,16 +12,19 @@ import {
   ORBIT_TOUCHES,
 } from "@/scene/common/controls/orbitInputs";
 import { sendHome } from "@/scene/common/controls/sendHome";
+import { holdStill } from "@/scene/roulette/camera/holdStill";
 import {
   createSpotFinder,
   listenToLayout,
 } from "@/scene/roulette/camera/layoutPointer";
+import type { LayoutPointer } from "@/scene/roulette/camera/layoutPointer";
 import { MAX_DISTANCE, viewOf, viewPose } from "@/scene/roulette/camera/views";
 import { isWatchingWheelAtom } from "@/state/rouletteAtoms";
 import {
-  aimedSpotAtom,
   isBettingOpenAtom,
+  isKeyboardAimingAtom,
   placeChipAtom,
+  pointerSpotAtom,
 } from "@/state/rouletteBets";
 
 const MIN_POLAR = MathUtils.degToRad(5);
@@ -43,6 +46,9 @@ const AIMING_TOUCHES = {
 export default function RouletteControls() {
   const ref = useRef<CameraControlsPrimitive>(null);
   const placedCamera = useRef<Camera | null>(null);
+  const pointer = useRef<LayoutPointer | null>(null);
+  const sendOn = useRef<(() => void) | null>(null);
+  const [seenFrom] = useState(() => new Matrix4());
   const camera = useThree((state) => state.camera);
   const clock = useThree((state) => state.clock);
   const width = useThree(({ size }) => size.width);
@@ -67,26 +73,52 @@ export default function RouletteControls() {
       placedCamera.current === camera &&
       !window.matchMedia(REDUCED_MOTION_QUERY).matches;
     placedCamera.current = camera;
+    // Where a finger stopped it going is out of date.
+    sendOn.current = null;
     sendHome(controls, clock, viewPose(view), isEasing);
     // setLookAt fires no event, so nothing else asks for a frame.
     invalidate();
   }, [camera, clock, view]);
 
-  useEffect(
-    () =>
-      listenToLayout(canvas, {
-        spotUnder: createSpotFinder(camera, canvas),
-        isBettingOpen: () => store.get(isBettingOpenAtom),
-        aim: (spot) => store.set(aimedSpotAtom, spot),
-        place: (spot) => store.set(placeChipAtom, spot.id),
-        holdCamera(isHeld) {
-          if (ref.current !== null) {
-            ref.current.touches = isHeld ? AIMING_TOUCHES : ORBIT_TOUCHES;
-          }
-        },
-      }),
-    [camera, canvas, store],
-  );
+  useEffect(() => {
+    const layout = listenToLayout(canvas, {
+      spotUnder: createSpotFinder(camera, canvas),
+      isBettingOpen: () => store.get(isBettingOpenAtom),
+      aim: (spot) => store.set(pointerSpotAtom, spot),
+      place: (spot) => store.set(placeChipAtom, spot.id),
+      holdCamera(isHeld) {
+        if (ref.current !== null) {
+          ref.current.touches = isHeld ? AIMING_TOUCHES : ORBIT_TOUCHES;
+        }
+      },
+      stillCamera(isStill) {
+        if (isStill && ref.current !== null) {
+          sendOn.current = holdStill(ref.current, clock);
+        } else {
+          sendOn.current?.();
+          sendOn.current = null;
+        }
+        invalidate();
+      },
+    });
+    pointer.current = layout;
+    return () => {
+      pointer.current = null;
+      layout.stop();
+    };
+  }, [camera, canvas, clock, store]);
+
+  // drei moves the camera before this, in the same frame.
+  useFrame(() => {
+    camera.updateMatrixWorld();
+    if (!seenFrom.equals(camera.matrixWorld)) {
+      seenFrom.copy(camera.matrixWorld);
+      // A mouse left lying on the layout doesn't take over from the keyboard.
+      if (!store.get(isKeyboardAimingAtom)) {
+        pointer.current?.cameraMoved();
+      }
+    }
+  });
 
   return (
     <CameraControls

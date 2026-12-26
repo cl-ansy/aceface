@@ -10,5 +10,6 @@ The roulette table, its wheel and its HUD, on `/?roulette`. `../AGENTS.md` cover
 - Whether a chip can go down is `isBettingOpenAtom`, never `caughtUpAtom` or the displayed view alone. A second spin can lock while the wheel still turns, and a tap then would land in the next window.
 - The balance a chip is checked against is the displayed one. The latest has the winnings while the ball rolls.
 - The layout's views in `camera/views.ts` are fitted between the header and the keys, and `views.test.ts` holds them clear. After changing the HUD's height, change `HEADER_PX` or `BAR_PX`.
-- `LayoutButtons` is the layout for a keyboard and a screen reader, and the lit numbers are its focus mark. Anything a tap can do has to work there too.
+- `LayoutButtons` is the layout for a keyboard and a screen reader, and the line round what's lit is its focus mark. Anything a tap can do has to work there too.
+- A chip goes on the spot that's lit, never on one looked up as the pointer lifts. The camera can move under a pointer that doesn't.
 - Spot ids come from `SPOTS`, never built.

@@ -1,9 +1,9 @@
 import { useAtomValue, useSetAtom } from "jotai";
 
-import { Button } from "@/components/ui/Button";
 import { BAR_ID } from "@/lib/barFocus";
 import { formatNet } from "@/lib/currency";
 import { cn } from "@/lib/utils";
+import { BarKey } from "@/scene/roulette/hud/BarKey";
 import { barText, problemText } from "@/scene/roulette/hud/barText";
 import { ChipPicker } from "@/scene/roulette/hud/ChipPicker";
 import { ROULETTE_KEYS } from "@/scene/roulette/hud/shortcuts";
@@ -34,8 +34,13 @@ import { rejectionAtom } from "@/state/sending";
 const SIDE_KEY = `max-wide:pointer-events-auto bar:min-w-side-key wide:h-15
   pointer-fine:bar:pr-7 pointer-fine:bar:pl-2`;
 
-/** In two lines from `wide`, so the bar keeps its height as you aim. */
+/** Why a chip isn't down. In two lines from `wide`, so the bar keeps its height as you aim. */
 const REFUSAL = "text-error wide:text-side-phone";
+/** A sentence on a phone, in two lines on an upright one, which stops it short of the 2:1 boxes. One too short for a second line without covering 19 to 36 keeps it in one. */
+const REFUSAL_PLATE = `max-bar:text-help max-bar:font-sans max-bar:font-medium
+  max-bar:normal-case max-bar:portrait:h-auto max-bar:portrait:min-h-7
+  max-bar:portrait:py-0.5 max-bar:portrait:[@media(height>=700px)]:max-w-48
+  max-bar:portrait:[@media(height>=700px)]:whitespace-normal`;
 
 function netTone(netCents: number): string {
   if (netCents === 0) {
@@ -62,7 +67,7 @@ function StatePlate() {
     isReady: seat !== null && view?.seats[seat]?.isReady === true,
     lastSpin: useAtomValue(lastSpinAtom),
   });
-  const problem = problemText(rejection, areBetsLocked && isDraftLate);
+  const problem = problemText(rejection, isDraftLate);
   return (
     // The text changes as you aim, so under `wide` it goes after Undo and
     // Clear, which would move with it, and over them on an upright phone.
@@ -72,9 +77,12 @@ function StatePlate() {
         wide:h-15 flex min-w-0"
     >
       <div
-        className="caps text-side-phone wide:text-state bg-surface max-wide:h-9
-          max-narrow:h-8 max-wide:px-3 max-wide:whitespace-nowrap wide:pb-lip
-          flex min-w-0 items-center"
+        className={cn(
+          `caps text-side-phone wide:text-state bg-surface max-wide:h-9
+          max-bar:portrait:h-7 max-wide:px-3 max-wide:whitespace-nowrap
+          wide:pb-lip flex min-w-0 items-center`,
+          (isRefusal || problem !== null) && REFUSAL_PLATE,
+        )}
       >
         <span
           className={cn(
@@ -114,41 +122,35 @@ function LayoutKeys() {
         className="max-wide:order-1 wide:col-start-3 wide:row-start-1 flex
           gap-2"
       >
-        <Button
+        <BarKey
           variant="side"
-          size="side"
+          label="Undo"
           className={SIDE_KEY}
           shortcut={ROULETTE_KEYS.undo}
-          disabled={!canUndo}
-          onClick={undo}
-        >
-          Undo
-        </Button>
-        <Button
+          isOn={canUndo}
+          onPress={undo}
+        />
+        <BarKey
           variant="side"
-          size="side"
+          label="Clear"
           className={SIDE_KEY}
           shortcut={ROULETTE_KEYS.clear}
-          disabled={!canClear}
-          onClick={clear}
-        >
-          Clear
-        </Button>
+          isOn={canClear}
+          onPress={clear}
+        />
       </div>
-      <Button
+      <BarKey
         variant="side"
-        size="side"
+        label="Repeat"
         className={cn(
           SIDE_KEY,
           `max-wide:order-3 max-wide:ml-auto wide:min-w-side-key-short
           wide:col-start-1 wide:row-start-1 wide:justify-self-end`,
         )}
         shortcut={ROULETTE_KEYS.repeat}
-        disabled={!canRepeat}
-        onClick={repeat}
-      >
-        Repeat
-      </Button>
+        isOn={canRepeat}
+        onPress={repeat}
+      />
     </>
   );
 }
@@ -157,14 +159,14 @@ function SpinKey() {
   const canSpin = useAtomValue(canSpinAtom);
   const spin = useSetAtom(spinAtom);
   return (
-    <Button
+    <BarKey
+      variant="main"
+      label="Spin"
       className="bar:min-w-29 bar:flex-1 w-29"
       shortcut={ROULETTE_KEYS.spin}
-      disabled={!canSpin}
-      onClick={spin}
-    >
-      Spin
-    </Button>
+      isOn={canSpin}
+      onPress={spin}
+    />
   );
 }
 

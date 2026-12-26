@@ -37,8 +37,21 @@ export const spinSeqAtom = atom(0);
 /** Whether bets locked before the table was sent your last chips. */
 export const isDraftLateAtom = atom(false);
 
-/** The spot under your finger or pointer, or the one the keyboard is on. */
-export const aimedSpotAtom = atom<Spot | null>(null);
+/** The spot under your finger or your mouse. */
+export const pointerSpotAtom = atom<Spot | null>(null);
+
+/** The spot the keyboard is on. */
+export const focusedSpotAtom = atom<Spot | null>(null);
+
+/** The spot you're aiming at. A pointer goes first, and the keyboard's spot is still there once it leaves. */
+export const aimedSpotAtom = atom(
+  (get) => get(pointerSpotAtom) ?? get(focusedSpotAtom),
+);
+
+/** Whether the spot you're aiming at is the keyboard's. */
+export const isKeyboardAimingAtom = atom(
+  (get) => get(pointerSpotAtom) === null && get(focusedSpotAtom) !== null,
+);
 
 const askedChipAtom = atom<ChipDenomination>(FIRST_CHIP);
 
