@@ -3,7 +3,7 @@ import { MathUtils, Matrix4 } from "three";
 import type { Camera } from "three";
 import { invalidate, useFrame, useThree } from "@react-three/fiber";
 import { CameraControls } from "@react-three/drei";
-import CameraControlsPrimitive from "camera-controls";
+import type CameraControlsPrimitive from "camera-controls";
 import { useAtomValue, useStore } from "jotai";
 
 import { REDUCED_MOTION_QUERY } from "@/lib/motion";
@@ -12,6 +12,7 @@ import {
   ORBIT_TOUCHES,
 } from "@/scene/common/controls/orbitInputs";
 import { sendHome } from "@/scene/common/controls/sendHome";
+import { holdInputs } from "@/scene/roulette/camera/holdInputs";
 import { holdStill } from "@/scene/roulette/camera/holdStill";
 import {
   createSpotFinder,
@@ -34,16 +35,6 @@ const MAX_POLAR = MathUtils.degToRad(60);
 /** How far either way a drag swings from a view. */
 const SWING = MathUtils.degToRad(70);
 const MIN_DISTANCE = 6;
-/** Two fingers still zoom while one aims. */
-const AIMING_TOUCHES = {
-  ...ORBIT_TOUCHES,
-  one: CameraControlsPrimitive.ACTION.NONE,
-};
-const AIMING_MOUSE_BUTTONS = {
-  ...ORBIT_MOUSE_BUTTONS,
-  left: CameraControlsPrimitive.ACTION.NONE,
-  right: CameraControlsPrimitive.ACTION.NONE,
-};
 
 /**
  * Looks at the layout for betting and at the wheel for a spin. A drag from off
@@ -99,10 +90,7 @@ export default function RouletteControls() {
       takeBack: (spot) => store.set(takeChipBackAtom, spot.id),
       holdCamera(isHeld) {
         if (ref.current !== null) {
-          ref.current.touches = isHeld ? AIMING_TOUCHES : ORBIT_TOUCHES;
-          ref.current.mouseButtons = isHeld
-            ? AIMING_MOUSE_BUTTONS
-            : ORBIT_MOUSE_BUTTONS;
+          holdInputs(ref.current, isHeld);
         }
       },
       stillCamera(isStill) {

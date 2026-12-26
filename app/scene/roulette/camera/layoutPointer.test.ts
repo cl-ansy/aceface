@@ -48,10 +48,11 @@ function layout({ isOpen = true } = {}) {
   const holdCamera = vi.fn();
   const stillCamera = vi.fn();
   const pressCamera = vi.fn();
+  let isBettingOpen = isOpen;
   let shiftPx = 0;
   const { cameraMoved, stop } = listenToLayout(element, {
     spotUnder: ({ clientX }) => spotUnder({ clientX: clientX + shiftPx }),
-    isBettingOpen: () => isOpen,
+    isBettingOpen: () => isBettingOpen,
     aim: (spot) => aimed.push(spot?.id ?? null),
     place: (spot) => placed.push(spot.id),
     takeBack: (spot) => takenBack.push(spot.id),
@@ -112,6 +113,9 @@ function layout({ isOpen = true } = {}) {
       shiftPx += spots * SPOT_PX;
     },
     cameraMoved,
+    lockBets() {
+      isBettingOpen = false;
+    },
     down: (kind: Kind, x: number, pointerId?: number) =>
       fire("pointerdown", kind, x, { pointerId }),
     move: (kind: Kind, x: number, buttons?: number) =>
@@ -339,6 +343,40 @@ describe("a mouse", () => {
     element.dispatchEvent(event);
 
     expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("keeps the menu's event from the camera's controls", () => {
+    const { element } = layout();
+    const frame = document.createElement("div");
+    const heardFurtherOut = vi.fn();
+    frame.append(element);
+    frame.addEventListener("contextmenu", heardFurtherOut);
+    element.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+
+    expect(heardFurtherOut).not.toHaveBeenCalled();
+  });
+
+  it("lets go of the camera when bets lock before its release", () => {
+    const { holdCamera, stillCamera, down, lockBets, up } = layout();
+    down("mouse", at(3));
+    lockBets();
+    up("mouse", at(3));
+
+    expect([holdCamera.mock.lastCall, stillCamera.mock.lastCall]).toEqual([
+      [false],
+      [false],
+    ]);
+  });
+
+  it("lets go of the camera when it's stopped during a press", () => {
+    const { holdCamera, stillCamera, down, stop } = layout();
+    down("mouse", at(3));
+    stop();
+
+    expect([holdCamera.mock.lastCall, stillCamera.mock.lastCall]).toEqual([
+      [false],
+      [false],
+    ]);
   });
 
   it.each([
