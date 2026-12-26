@@ -195,6 +195,22 @@ export const placeChipAtom = atom(null, (get, set, spotId: string) => {
   say(get, set, spokenChip(bets, spotId));
 });
 
+/** Takes the picked chip's worth off a spot, or the whole bet when what's left would be under the table's minimum. */
+export const takeChipBackAtom = atom(null, (get, set, spotId: string) => {
+  const { [spotId]: downCents = 0, ...others } = get(layoutBetsAtom);
+  const rules = get(displayedRouletteViewAtom)?.rules;
+  if (!get(isBettingOpenAtom) || rules === undefined || downCents === 0) {
+    return;
+  }
+  const leftCents = downCents - get(pickedChipAtom) * CENTS_PER_CREDIT;
+  const bets =
+    leftCents > 0 && leftCents >= rules.minBetCents
+      ? { ...others, [spotId]: leftCents }
+      : others;
+  putDown(get, set, bets);
+  say(get, set, spokenChip(bets, spotId));
+});
+
 export const canUndoAtom = atom(
   (get) => get(isBettingOpenAtom) && get(betHistoryAtom).length > 0,
 );

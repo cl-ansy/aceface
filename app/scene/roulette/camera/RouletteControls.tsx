@@ -3,7 +3,7 @@ import { MathUtils, Matrix4 } from "three";
 import type { Camera } from "three";
 import { invalidate, useFrame, useThree } from "@react-three/fiber";
 import { CameraControls } from "@react-three/drei";
-import CameraControlsPrimitive from "camera-controls";
+import type CameraControlsPrimitive from "camera-controls";
 import { useAtomValue, useStore } from "jotai";
 
 import { REDUCED_MOTION_QUERY } from "@/lib/motion";
@@ -12,6 +12,7 @@ import {
   ORBIT_TOUCHES,
 } from "@/scene/common/controls/orbitInputs";
 import { sendHome } from "@/scene/common/controls/sendHome";
+import { holdInputs } from "@/scene/roulette/camera/holdInputs";
 import { holdStill } from "@/scene/roulette/camera/holdStill";
 import {
   createSpotFinder,
@@ -26,6 +27,7 @@ import {
   isKeyboardAimingAtom,
   placeChipAtom,
   pointerSpotAtom,
+  takeChipBackAtom,
 } from "@/state/rouletteBets";
 
 const MIN_POLAR = MathUtils.degToRad(5);
@@ -33,16 +35,12 @@ const MAX_POLAR = MathUtils.degToRad(60);
 /** How far either way a drag swings from a view. */
 const SWING = MathUtils.degToRad(70);
 const MIN_DISTANCE = 6;
-/** Two fingers still zoom while one aims. */
-const AIMING_TOUCHES = {
-  ...ORBIT_TOUCHES,
-  one: CameraControlsPrimitive.ACTION.NONE,
-};
 
 /**
- * Looks at the layout for betting and at the wheel for a spin. A drag orbits
- * what's in view, and the camera goes to its place again when the view
- * changes, as it does when the screen is turned. A tap on the layout bets.
+ * Looks at the layout for betting and at the wheel for a spin. A drag from off
+ * the layout orbits what's in view, and the camera goes to its place again when
+ * the view changes, as it does when the screen is turned. A press on the layout
+ * bets.
  */
 export default function RouletteControls() {
   const ref = useRef<CameraControlsPrimitive>(null);
@@ -89,9 +87,10 @@ export default function RouletteControls() {
       isBettingOpen: () => store.get(isBettingOpenAtom),
       aim: (spot) => store.set(pointerSpotAtom, spot),
       place: (spot) => store.set(placeChipAtom, spot.id),
+      takeBack: (spot) => store.set(takeChipBackAtom, spot.id),
       holdCamera(isHeld) {
         if (ref.current !== null) {
-          ref.current.touches = isHeld ? AIMING_TOUCHES : ORBIT_TOUCHES;
+          holdInputs(ref.current, isHeld);
         }
       },
       stillCamera(isStill) {

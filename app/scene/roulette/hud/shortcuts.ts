@@ -21,6 +21,7 @@ export const SHORTCUTS: ReadonlyArray<Shortcut> = [
   { key: ROULETTE_KEYS.spin, label: "Spin" },
   { key: "Arrows", label: "Move on the layout" },
   { key: "Enter", label: "Place a chip" },
+  { key: "Backspace", label: "Take a chip back" },
   { key: ROULETTE_KEYS.join, label: "Join the table" },
   { key: ROULETTE_KEYS.takeMarker, label: "Take a marker" },
   { key: ROULETTE_KEYS.leave, label: "Leave your seat" },
