@@ -167,6 +167,32 @@ it("doesn't show you what the last player in your seat lost", async () => {
   expect(store.get(lastSpinAtom)).toEqual({ pocket: "17", netCents: null });
 });
 
+/** Your page loads again, and the table sends it where things stand. */
+async function reloaded({ table }: ReturnType<typeof watchedRoulette>) {
+  const page = watchedRoulette([]);
+  await page.hear(table.snapshot());
+  return page;
+}
+
+it("doesn't take the last player's loss for yours on a reload", async () => {
+  const { store } = await reloaded(await inTheirSeat());
+
+  expect(store.get(lastSpinAtom)).toEqual({ pocket: "17", netCents: null });
+});
+
+it("still shows what you lost on a reload", async () => {
+  const table = await watching([]);
+  await table.hear(table.table.seatYou(2));
+  await table.hear(
+    table.table.act(2, { type: "setBets", bets: { red: 1000 } }),
+  );
+  await table.hear(table.table.expire());
+
+  const { store } = await reloaded(table);
+
+  expect(store.get(lastSpinAtom)).toEqual({ pocket: "0", netCents: -1000 });
+});
+
 it("keeps your balance as it was when you join while a ball rolls", async () => {
   const table = await watching([2]);
   await table.hear(

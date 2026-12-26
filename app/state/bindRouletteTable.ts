@@ -1,6 +1,7 @@
 import type { Store } from "jotai";
 
 import type {
+  Bets,
   ClientEvent,
   PlayerAction,
   RoundSummary,
@@ -34,6 +35,7 @@ import {
   draftBetsAtom,
   focusedSpotAtom,
   isDraftLateAtom,
+  isSameBets,
   pointerSpotAtom,
   wantsLeaveAtom,
   wantsSpinAtom,
@@ -125,7 +127,7 @@ function startSession(
   seatHistory: SeatHistory<RouletteTypes>,
 ): GameSession<RouletteTypes> {
   store.set(rouletteTimelineAtom, timeline);
-  const bets = createBetSender(store);
+  const betSender = createBetSender(store);
   const stopCounting = countSecondsLeft(store, {
     countdown: rouletteCountdownAtom,
     secondsLeft: rouletteSecondsLeftAtom,
@@ -133,6 +135,8 @@ function startSession(
   });
   // The last round the scene has shown. The view loses it as bets lock.
   let lastRoundShown: RoundSummary | null = null;
+  // What you had down as bets last locked, as of the last snapshot.
+  let snapshotBets: Bets | null = null;
   let watchTimer: ReturnType<typeof setTimeout> | null = null;
 
   function stopWatchTimer(): void {
@@ -156,9 +160,14 @@ function startSession(
   }
 
   return {
-    received: (message) => bets.received(message),
+    received(message) {
+      if (message.kind === "snapshot") {
+        snapshotBets = message.view.you?.seats[0]?.lastBets ?? null;
+      }
+      betSender.received(message);
+    },
     landed(view, landed) {
-      bets.landed(landed.map(({ event }) => event));
+      betSender.landed(landed.map(({ event }) => event));
       const { round, lastRound } = view;
       followBall(round !== null);
       for (const { event } of landed) {
@@ -175,8 +184,14 @@ function startSession(
       // many others were missed.
       if (lastRound !== null && !isSameRound(lastRound, lastRoundShown)) {
         lastRoundShown = lastRound;
-        // A view doesn't say who sat there, so it's taken as your seat's.
-        store.set(lastRoundSeatAtom, seatHistory.seatAt(view.seq));
+        const seat = seatHistory.seatAt(view.seq);
+        const bets = lastRound.seats.find((each) => each.seat === seat)?.bets;
+        // A view doesn't say who sat there, so it's yours only with your bets.
+        const isYours =
+          bets !== undefined &&
+          snapshotBets !== null &&
+          isSameBets(bets, snapshotBets);
+        store.set(lastRoundSeatAtom, isYours ? seat : null);
         store.set(recentPocketsAtom, [lastRound.pocket]);
       }
       const text = announcement(landed, (seq) => seatHistory.seatAt(seq));
@@ -191,11 +206,11 @@ function startSession(
       reason === "seatTaken" &&
       sent?.kind === "sit" &&
       store.set(askForSeatAtom),
-    gaveUp: () => bets.gaveUp(),
+    gaveUp: () => betSender.gaveUp(),
     stop() {
       stopCounting();
       stopWatchTimer();
-      bets.stop();
+      betSender.stop();
     },
   };
 }
