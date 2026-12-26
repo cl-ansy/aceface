@@ -28,13 +28,24 @@ import {
 import { currentTableAtom, stoppedStatusAtom } from "@/state/table";
 import { tableDialogAtom } from "@/state/tableAtoms";
 
+/** A row that opens a dialog of the game's own. */
+export type DialogRow = {
+  readonly label: string;
+  readonly className?: string;
+  readonly open: () => void;
+};
+
+const NO_ROWS: ReadonlyArray<DialogRow> = [];
+
 /** The game's own rows, the rules dialog, other tables, your account and the dev panel, behind one button in the corner. */
 export default function TableMenu({
   rulesLabel,
+  dialogRows = NO_ROWS,
   children,
 }: {
   /** What the row that opens the rules dialog says. */
   rulesLabel: string;
+  dialogRows?: ReadonlyArray<DialogRow>;
   /** The game's own rows, which come first. */
   children?: ReactNode;
 }) {
@@ -88,6 +99,17 @@ export default function TableMenu({
         }}
       >
         {children}
+        {dialogRows.map(({ label, className, open }) => (
+          <MenuItem
+            key={label}
+            className={className}
+            onSelect={() => {
+              openPickedRef.current = open;
+            }}
+          >
+            {label}
+          </MenuItem>
+        ))}
         <MenuItem onSelect={pickRules}>{rulesLabel}</MenuItem>
         {tableRows.length > 0 && <MenuSeparator />}
         {tableRows.map((item) =>
