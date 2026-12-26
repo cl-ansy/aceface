@@ -1,0 +1,319 @@
+-- Run as aceface_worker.
+
+SELECT test.ok(current_user = 'aceface_worker', 'these run as the Worker');
+
+SELECT test.fails('SELECT added_later()', '42501',
+  'a function the owner adds later is closed to the Worker');
+
+-- THE WORKER CAN ONLY ADD TO THE LEDGER
+
+SELECT test.new_player(100000) AS player \gset
+
+SELECT test.fails(statement, '42501', what)
+FROM (VALUES
+  ('UPDATE ledger SET balance_change_cents = 1', 'the ledger can''t be updated'),
+  ('DELETE FROM ledger', 'the ledger can''t be deleted from'),
+  ('TRUNCATE ledger', 'the ledger can''t be emptied'),
+  ('UPDATE wallets SET balance_cents = 1', 'a wallet can''t be updated'),
+  ('DELETE FROM wallets', 'a wallet can''t be deleted'),
+  ('INSERT INTO wallets (user_id) VALUES (uuidv7())', 'a wallet can''t be inserted'),
+  ('SELECT FROM wallets FOR UPDATE', 'a wallet can''t be locked but by lock_wallets'),
+  ('INSERT INTO open_sittings VALUES (uuidv7(), ''main'', ''x'')',
+    'an open sitting can''t be inserted'),
+  ('UPDATE open_sittings SET ref = ''x''', 'an open sitting can''t be updated'),
+  ('DELETE FROM open_sittings', 'an open sitting can''t be deleted')
+) AS forbidden (statement, what);
+
+SELECT test.fails(
+  format('INSERT INTO ledger (user_id, table_code, ref, kind,
+      balance_change_cents, debt_change_cents, %I)
+    OVERRIDING SYSTEM VALUE VALUES (%L, ''wallet'', ''x'', ''grant'', 1, 0, %s)',
+    column_name, :'player', value),
+  '42501', format('a ledger insert can''t set %s', column_name))
+FROM (VALUES ('id', '1'), ('balance_after_cents', '1'),
+  ('debt_after_cents', '1'), ('created_at', 'now()')
+) AS forbidden (column_name, value);
+
+-- A ROW IN THE LEDGER MOVES THE MONEY, ONCE
+
+SELECT test.new_player(100000) AS player \gset
+SELECT test.move(:'player', 'key', 'grant', 500, 0) \g /dev/null
+SELECT test.move(:'player', 'key', 'grant', 500, 0) \g /dev/null
+SELECT test.move(:'player', 'key', 'grant', 700, 0) \g /dev/null
+SELECT test.ok(balance_cents = 100500, 'a repeated ref moves nothing')
+FROM wallets WHERE user_id = :'player';
+SELECT test.ok(count(*) = 1, 'a repeated ref adds no row')
+FROM ledger WHERE user_id = :'player' AND ref = 'key';
+
+SELECT uuidv7() AS sitting \gset
+SELECT test.move(:'player', :'sitting', 'buyIn', -100500, 0) \g /dev/null
+SELECT test.ok(count(*) = 1, 'a buy-in opens a sitting')
+FROM open_sittings WHERE user_id = :'player' AND ref = :'sitting';
+SELECT test.move(:'player', :'sitting', 'earlyCashOut', 100, 0) \g /dev/null
+SELECT test.ok(count(*) = 1, 'an early cash-out leaves it open')
+FROM open_sittings WHERE user_id = :'player';
+SELECT test.move(:'player', :'sitting', 'cashOut', 0, 0) \g /dev/null
+SELECT test.ok(count(*) = 0, 'a cash-out ends it, even one of nothing')
+FROM open_sittings WHERE user_id = :'player';
+
+-- A REFUND IS WHAT ITS BUY-IN TOOK
+
+SELECT test.new_player(100000) AS player \gset
+SELECT test.fails(format('SELECT test.move(%L, ''none'', ''refund'', 1, 0)', :'player'),
+  '23514', 'a refund with no buy-in can''t give anything');
+SELECT test.move(:'player', 'none', 'refund', 0, 0) \g /dev/null
+SELECT test.ok(count(*) = 1, 'a refund of nothing is kept')
+FROM ledger WHERE user_id = :'player' AND ref = 'none';
+SELECT test.fails(format('SELECT test.move(%L, ''none'', ''buyIn'', -100000, 0)', :'player'),
+  '23514', 'a buy-in that comes after its refund fails');
+SELECT test.move(:'player', 'one', 'buyIn', -100000, 0) \g /dev/null
+SELECT test.fails(format('SELECT test.move(%L, ''one'', ''refund'', %s, 0)', :'player', cents),
+  '23514', format('a refund of %s for a buy-in of 100000 fails', cents))
+FROM (VALUES (-1), (0), (99999), (100001)) AS wrong (cents);
+SELECT test.move(:'player', 'one', 'refund', 100000, 0) \g /dev/null
+SELECT test.move(:'player', 'one', 'refund', 100000, 0) \g /dev/null
+SELECT test.move(:'player', 'one', 'buyIn', -100000, 0) \g /dev/null
+SELECT test.ok(balance_cents = 100000,
+  'the right amount goes back once, and sending either again changes nothing')
+FROM wallets WHERE user_id = :'player';
+
+-- MONEY COMES BACK ONLY FROM AN OPEN SITTING
+
+SELECT test.new_player(100000) AS player \gset
+SELECT test.fails(format('SELECT test.move(%L, ''none'', %L, 0, 0)', :'player', kind),
+  '23514', format('%s with no buy-in fails', kind))
+FROM (VALUES ('earlyCashOut'), ('cashOut')) AS payouts (kind);
+
+SELECT test.move(:'player', 'one', 'buyIn', -100000, 0) \g /dev/null
+SELECT test.move(:'player', 'one', 'earlyCashOut', 60000, 0) \g /dev/null
+SELECT test.move(:'player', 'one', 'cashOut', 50000, 0) \g /dev/null
+SELECT test.ok(balance_cents = 110000, 'an early cash-out and then a cash-out both pay')
+FROM wallets WHERE user_id = :'player';
+SELECT test.move(:'player', 'one', 'earlyCashOut', 60000, 0) \g /dev/null
+SELECT test.move(:'player', 'one', 'cashOut', 50000, 0) \g /dev/null
+SELECT test.ok(balance_cents = 110000, 'either one sent again pays nothing')
+FROM wallets WHERE user_id = :'player';
+SELECT test.fails(format('SELECT test.move(%L, ''one'', ''refund'', 100000, 0)', :'player'),
+  '23514', 'a refund after a cash-out fails');
+
+SELECT test.move(:'player', 'two', 'buyIn', -110000, 0) \g /dev/null
+SELECT test.move(:'player', 'two', 'refund', 110000, 0) \g /dev/null
+SELECT test.fails(format('SELECT test.move(%L, ''two'', %L, 110000, 0)', :'player', kind),
+  '23514', format('%s after a refund fails', kind))
+FROM (VALUES ('earlyCashOut'), ('cashOut')) AS payouts (kind);
+
+SELECT test.move(:'player', 'three', 'buyIn', -110000, 0) \g /dev/null
+SELECT test.move(:'player', 'three', 'cashOut', 110000, 0) \g /dev/null
+SELECT test.fails(format('SELECT test.move(%L, ''three'', ''earlyCashOut'', 1, 0)', :'player'),
+  '23514', 'an early cash-out after the cash-out fails');
+SELECT test.ok(balance_cents = 110000, 'none of those paid anything')
+FROM wallets WHERE user_id = :'player';
+
+-- WHAT ISN'T ALLOWED FAILS WHOLE
+
+SELECT test.new_player(1000) AS player \gset
+SELECT test.move(:'player', 'debt', 'marker', 5000, 5000) \g /dev/null
+
+SELECT test.fails(
+  format('SELECT test.move(%L, ''x'', ''buyIn'', -6001, 0)', :'player'),
+  '23514', 'an overdraft fails');
+SELECT test.fails(
+  format('SELECT test.move(%L, ''x'', ''repayment'', -5001, -5001)', :'player'),
+  '23514', 'paying back more than the debt fails');
+SELECT test.fails('SELECT test.move(uuidv7(), ''x'', ''grant'', 1, 0)',
+  '23503', 'money for a player who doesn''t exist fails');
+
+-- The payouts are from a seat the second player has, or the trigger would refuse
+-- them before the constraint.
+SELECT test.new_player(100) AS seated \gset
+SELECT test.move(:'seated', 'x', 'buyIn', -100, 0) \g /dev/null
+SELECT test.fails(
+  format('SELECT test.move(%L, ''x'', %L, %s, %s, %L)', player, kind,
+    balance_change, debt_change, sitting),
+  '23514', format('a %s of %s, with %s of debt%s, fails', kind, balance_change,
+    debt_change, CASE WHEN sitting IS NULL THEN '' ELSE ' and a sitting' END),
+  broken)
+FROM (VALUES
+  (:'player', 'grant', -1, 0, NULL, 'ledger_signs_check'),
+  (:'player', 'grant', 0, 1, NULL, 'ledger_signs_check'),
+  (:'player', 'marker', 100, 0, NULL, 'ledger_signs_check'),
+  (:'player', 'marker', 0, 100, NULL, 'ledger_signs_check'),
+  (:'player', 'marker', -100, 100, NULL, 'ledger_signs_check'),
+  (:'player', 'marker', 100, 100, uuidv7(), 'ledger_signs_check'),
+  (:'player', 'repayment', 100, -100, NULL, 'ledger_signs_check'),
+  (:'player', 'repayment', -100, 0, NULL, 'ledger_signs_check'),
+  (:'player', 'repayment', 0, 0, NULL, 'ledger_signs_check'),
+  (:'player', 'bankruptcy', 0, -100, NULL, 'ledger_signs_check'),
+  (:'player', 'bankruptcy', 100, 0, NULL, 'ledger_signs_check'),
+  (:'player', 'buyIn', 100, 0, NULL, 'ledger_signs_check'),
+  (:'player', 'buyIn', -100, -100, NULL, 'ledger_signs_check'),
+  (:'player', 'tip', 100, 0, NULL, 'ledger_kind_check'),
+  (:'seated', 'refund', 100, 100, NULL, 'ledger_signs_check'),
+  (:'seated', 'earlyCashOut', 100, 100, NULL, 'ledger_signs_check'),
+  (:'seated', 'cashOut', 100, 100, NULL, 'ledger_signs_check'),
+  (:'seated', 'cashOut', 100, 0, uuidv7(), 'ledger_sitting_ref_check')
+) AS wrong (player, kind, balance_change, debt_change, sitting, broken);
+
+SELECT test.fails(
+  format('INSERT INTO ledger (user_id, table_code, ref, kind,
+    balance_change_cents, debt_change_cents) VALUES (%L, %L, ''x'', %L, 0, 0)',
+    :'player', table_code, kind),
+  '23514', format('a %s with the table code %s fails', kind, table_code),
+  'ledger_table_code_check')
+FROM (VALUES ('wallet', 'buyIn'), ('main', 'grant')) AS wrong (table_code, kind);
+
+SELECT test.ok(balance_cents = 0 AND debt_cents = 0 AND count(ref) = 1,
+  'none of those paid the seated player or ended their sitting')
+FROM wallets LEFT JOIN open_sittings USING (user_id)
+WHERE user_id = :'seated' GROUP BY balance_cents, debt_cents;
+SELECT test.ok(balance_cents = 6000 AND debt_cents = 5000,
+  'none of those changed the wallet')
+FROM wallets WHERE user_id = :'player';
+SELECT test.ok(count(*) = 2, 'none of those left a row')
+FROM ledger WHERE user_id = :'player';
+SELECT test.ok(count(*) = 0, 'none of those opened a sitting')
+FROM open_sittings WHERE user_id = :'player';
+
+-- THE STORED TOTALS
+
+SELECT test.new_player(100000) AS player \gset
+SELECT uuidv7() AS sitting \gset
+SELECT test.move(:'player', :'sitting', 'buyIn', -100000, 0) \g /dev/null
+SELECT test.move(:'player', 'seat', 'marker', 0, 100000, :'sitting') \g /dev/null
+SELECT test.move(:'player', :'sitting', 'cashOut', 130000, 0) \g /dev/null
+SELECT test.move(:'player', 'pay', 'repayment', -40000, -40000) \g /dev/null
+INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
+  debt_change_cents)
+VALUES (:'player', 'wallet', 'first', 'repayment', -10000, -10000),
+  (:'player', 'wallet', 'second', 'repayment', -20000, -20000),
+  (:'player', 'wallet', 'second', 'repayment', -20000, -20000);
+
+WITH running AS (
+  SELECT balance_after_cents, debt_after_cents,
+    sum(balance_change_cents) OVER (ORDER BY id) AS balance_sum,
+    sum(debt_change_cents) OVER (ORDER BY id) AS debt_sum
+  FROM ledger WHERE user_id = :'player'
+)
+SELECT test.ok(
+  count(*) = 7
+    AND bool_and(balance_after_cents = balance_sum AND debt_after_cents = debt_sum),
+  'every row stores the running balance and debt, several in one insert too')
+FROM running;
+SELECT test.ok(
+  balance_cents = 60000 AND debt_cents = 30000
+    AND (balance_cents, debt_cents) = (
+      SELECT balance_after_cents, debt_after_cents FROM ledger
+      WHERE user_id = :'player' ORDER BY id DESC LIMIT 1),
+  'the last row has what the wallet has')
+FROM wallets WHERE user_id = :'player';
+
+-- ROUNDS
+
+SELECT test.new_player(100000) AS player \gset
+SELECT uuidv7() AS instance \gset
+
+SELECT test.ok(test.save_round(:'instance', 10, :'player'), 'a round is saved');
+SELECT test.ok(NOT test.save_round(:'instance', 10, :'player'),
+  'the same round again says it was already there');
+SELECT test.ok(
+  count(*) = 1 AND count(round_players.*) = 1 AND count(blackjack_hands.*) = 1
+    AND count(round_details.*) = 1,
+  'it''s stored once, with its player, its hand and its details')
+FROM rounds
+JOIN tables ON tables.id = rounds.table_id
+LEFT JOIN round_players ON round_players.round_id = rounds.id
+LEFT JOIN blackjack_hands ON blackjack_hands.round_id = rounds.id
+LEFT JOIN round_details ON round_details.round_id = rounds.id
+WHERE tables.instance_id = :'instance';
+
+SELECT test.save_round(:'instance', 20, :'player',
+  '{"deckCount": 6, "surrender": "late", "sideBets": false}') \g /dev/null
+SELECT test.ok(count(*) = 1 AND NOT bool_or(rules ? 'sideBets'),
+  'a rule a table gains later leaves its row as it was')
+FROM tables WHERE instance_id = :'instance';
+
+SELECT uuidv7() AS instance \gset
+SELECT test.fails(
+  format('SELECT test.save_round(%L, 10, %L, ''{"deckCount": 1}'', ''draw'')',
+    :'instance', :'player'),
+  '23514', 'a round with a result no hand has is refused');
+SELECT test.ok(count(*) = 0, 'it leaves no table behind')
+FROM tables WHERE instance_id = :'instance';
+
+SELECT save_round(:'instance', 'roulette', 'roulette', '{"minBetCents": 100}',
+  5, now(), '17', NULL, NULL,
+  jsonb_build_array(
+    jsonb_build_object('seat', 1, 'userId', :'player', 'sittingRef', uuidv7(),
+      'wageredCents', 100, 'netCents', 3500),
+    jsonb_build_object('seat', 2, 'userId', :'player', 'sittingRef', uuidv7(),
+      'wageredCents', 100, 'netCents', -100)),
+  '[]', '{"pocket": "17"}') AS saved \gset
+SELECT test.ok(:'saved' AND count(*) = 2,
+  'a roulette round is saved with no hands, and one player can have two seats')
+FROM round_players
+JOIN rounds ON rounds.id = round_id
+JOIN tables ON tables.id = table_id
+WHERE instance_id = :'instance';
+
+SELECT uuidv7() AS instance \gset
+SELECT jsonb_build_array(jsonb_build_object('seat', 1, 'userId', :'player',
+  'sittingRef', uuidv7(), 'wageredCents', 100, 'netCents', 100)) AS players \gset
+SELECT '[{"seat": 1, "hand": 0, "betCents": 100, "netCents": 100, "result": "win", "isDoubled": false, "isNatural": false, "moves": "S", "bestMoves": "S"}]' AS hands \gset
+CREATE FUNCTION pg_temp.save(
+  instance uuid, seq bigint, game text, cards_left integer, hi_lo integer,
+  players jsonb, hands jsonb
+) RETURNS boolean LANGUAGE sql AS $$
+  SELECT save_round(instance, 'main', game, '{}', seq, now(), '17',
+    cards_left::smallint, hi_lo::smallint, players, hands, '{}');
+$$;
+SELECT test.fails(format('SELECT pg_temp.save(%L, 1, %L, %L, %L, %L, %L)', :'instance',
+    game, cards_left, hi_lo, players, hands), '23514', what || ' is refused')
+FROM (VALUES
+  ('a blackjack round with no players', 'blackjack', 312, 0, '[]', :'hands'),
+  ('a roulette round with no players', 'roulette', NULL, NULL, '[]', '[]'),
+  ('a round with null for its players', 'roulette', NULL, NULL, NULL, '[]'),
+  ('a blackjack round with no hands', 'blackjack', 312, 0, :'players', '[]'),
+  ('a blackjack round with no count', 'blackjack', 312, NULL, :'players', :'hands'),
+  ('a blackjack round without the cards left', 'blackjack', NULL, 0, :'players', :'hands'),
+  ('a blackjack round with hands alone', 'blackjack', NULL, NULL, :'players', :'hands'),
+  ('a blackjack round with none of the three', 'blackjack', NULL, NULL, :'players', '[]'),
+  ('a roulette round with all three', 'roulette', 312, 0, :'players', :'hands'),
+  ('a roulette round with hands', 'roulette', NULL, NULL, :'players', :'hands'),
+  ('a roulette round with a count', 'roulette', NULL, 0, :'players', '[]'),
+  ('a roulette round with cards left', 'roulette', 312, NULL, :'players', '[]')
+) AS incomplete (what, game, cards_left, hi_lo, players, hands);
+SELECT test.fails(
+  format('SELECT save_round(%L, ''main'', ''blackjack'', ''{}'', 30, now(), %L,
+    312::smallint, 0::smallint, %L, %L, ''{}'')', :'instance', outcome,
+    :'players', :'hands'),
+  code, format('an outcome of %s is refused', what))
+FROM (VALUES (NULL, '23502', 'nothing'), ('', '23514', 'no letters'),
+  (repeat('9', 21), '23514', '21 letters')) AS wrong (outcome, code, what);
+SELECT test.ok(count(*) = 0, 'none of those left a table or a round')
+FROM tables WHERE instance_id = :'instance';
+SELECT test.ok(pg_temp.save(:'instance', 1, 'blackjack', 312, 0, :'players', :'hands')
+    AND NOT pg_temp.save(:'instance', 1, 'blackjack', 312, 0, '[]', '[]'),
+  'a round that''s saved still says so, whatever comes with it again');
+
+SELECT test.fails(format('UPDATE %I SET %I = NULL', name, changed), '42501',
+  format('%s can''t be updated', name))
+FROM (VALUES ('tables', 'code'), ('rounds', 'seq'),
+  ('round_players', 'net_cents'), ('blackjack_hands', 'moves'),
+  ('round_details', 'summary')) AS history (name, changed);
+SELECT test.fails(format('DELETE FROM %I', name), '42501',
+  format('%s can''t be deleted from', name))
+FROM (VALUES ('tables'), ('rounds'), ('round_players'),
+  ('blackjack_hands'), ('round_details')) AS history (name);
+
+-- LIVE TABLES
+
+INSERT INTO live_tables (code, creator_id, ip, idempotency_key, created_at)
+VALUES ('AAAAAA', :'player', 'unknown', uuidv7(), now());
+INSERT INTO table_visits (user_id, code) VALUES (:'player', 'AAAAAA');
+SELECT test.fails('UPDATE live_tables SET name = ''x''', '42501',
+  'a live table can''t be renamed');
+SELECT test.fails('DELETE FROM table_visits', '42501',
+  'a visit can''t be deleted by itself');
+DELETE FROM live_tables WHERE code = 'AAAAAA';
+SELECT test.ok(count(*) = 0, 'deleting a live table takes its visits with it')
+FROM table_visits WHERE code = 'AAAAAA';
