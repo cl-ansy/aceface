@@ -34,11 +34,13 @@ export function spokenStake(bets: Bets): string {
   return cents === 0 ? "Nothing down." : `${formatAmount(cents)} down in all.`;
 }
 
-/** What's on a spot once a chip has gone there. */
+/** What's on a spot once a chip has gone there or come back. */
 export function spokenChip(bets: Bets, spotId: string): string {
   const spot = SPOTS.find(({ id }) => id === spotId);
   const name = spot === undefined ? spotId : spotName(spot);
-  return `${formatAmount(bets[spotId] ?? 0)} on ${name}. ${spokenStake(bets)}`;
+  const cents = bets[spotId] ?? 0;
+  const amount = cents === 0 ? "Nothing" : formatAmount(cents);
+  return `${amount} on ${name}. ${spokenStake(bets)}`;
 }
 
 /** What a screen reader says about the events that landed together, or null when no ball did. `seatAt` gives your seat as of an event. */
