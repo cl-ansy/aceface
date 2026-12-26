@@ -17,19 +17,27 @@ import {
 } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
 import { ShareTable } from "@/scene/common/panels/ShareTable";
-import { NEW_TABLE_FAILURE_TEXT } from "@/scene/common/panels/tableText";
+import {
+  GAME_LABELS,
+  NEW_TABLE_FAILURE_TEXT,
+} from "@/scene/common/panels/tableText";
 import { useSwitchProblem } from "@/scene/common/panels/useSwitchProblem";
 import {
   canSwitchTableAtom,
   switchTableAtom,
   tableSwitchAtom,
 } from "@/state/switching";
-import { makeTableAtom, newTableAtom } from "@/state/tableAtoms";
+import {
+  makeTableAtom,
+  newTableAtom,
+  newTableGameAtom,
+} from "@/state/tableAtoms";
 
-import { MAX_TABLE_NAME_LENGTH } from "../../../../apiContract.ts";
+import { GAME_NAMES, MAX_TABLE_NAME_LENGTH } from "../../../../apiContract.ts";
 
 function NewTableForm() {
   const newTable = useAtomValue(newTableAtom);
+  const [startGame] = useState(useAtomValue(newTableGameAtom));
   const makeTable = useSetAtom(makeTableAtom);
   const isMaking = newTable?.kind === "making";
   const failure = newTable?.kind === "failed" ? newTable.reason : null;
@@ -38,6 +46,7 @@ function NewTableForm() {
   const form = useForm({
     defaultValues: {
       name: newTable === null || newTable.kind === "made" ? "" : newTable.name,
+      game: startGame,
     },
   });
   const { setFocus } = form;
@@ -50,9 +59,28 @@ function NewTableForm() {
     <Form {...form}>
       <OneFieldForm
         onSubmit={(event) =>
-          void form.handleSubmit(({ name }) => makeTable(name))(event)
+          void form.handleSubmit(({ name, game }) => makeTable(name, game))(
+            event,
+          )
         }
       >
+        <fieldset className="bar:col-span-2" disabled={isMaking}>
+          <legend className="caps text-heading">Game</legend>
+          <div className="flex gap-6">
+            {GAME_NAMES.map((game) => (
+              <label key={game} className="flex h-11 items-center gap-2">
+                <input
+                  type="radio"
+                  value={game}
+                  defaultChecked={game === startGame}
+                  className="accent-accent focus-visible:focus-ring size-5"
+                  {...form.register("game")}
+                />
+                {GAME_LABELS[game]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <FormField
           control={form.control}
           name="name"

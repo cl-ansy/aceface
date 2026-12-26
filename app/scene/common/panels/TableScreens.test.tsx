@@ -6,10 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { viewFor } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
-import { MAIN_TABLE } from "@/connection/tablePath";
+import { MAIN_TABLE, ROULETTE_TABLE } from "@/connection/tablePath";
 import { SESSION_ENDED_TEXT } from "@/lib/failureText";
 import {
   copyOutcomeText,
+  moneyElsewhereText,
   JOIN_FAILURE_TEXT,
   NEW_TABLE_FAILURE_TEXT,
   tableItems,
@@ -86,16 +87,27 @@ describe("the menu's items for tables", () => {
       "lobby",
       "new",
       "join",
+      "roulette",
     ]);
   });
 
-  it("invite and lead back to main at a table with a code", () => {
+  it("lead to main from the roulette table, which has no code to invite with", () => {
+    expect(tableItems(true, ROULETTE_TABLE, false)).toEqual([
+      "lobby",
+      "new",
+      "join",
+      "main",
+    ]);
+  });
+
+  it("invite and lead back to both at a table with a code", () => {
     expect(tableItems(true, CODE, false)).toEqual([
       "lobby",
       "invite",
       "new",
       "join",
       "main",
+      "roulette",
     ]);
   });
 });
@@ -107,7 +119,34 @@ describe("the menu's items at a missing table", () => {
       "new",
       "join",
       "main",
+      "roulette",
     ]);
+  });
+});
+
+/** The game picked in New table. */
+function pickedGame(html: string): string | undefined {
+  const radios = html.match(/<input[^>]*type="radio"[^>]*>/g) ?? [];
+  const picked = radios.filter((radio) => radio.includes('checked=""'));
+  return picked.map((radio) => /value="([^"]*)"/.exec(radio)?.[1]).join(" ");
+}
+
+describe("New table's games", () => {
+  it.each([
+    [MAIN_TABLE, "blackjack"],
+    [CODE, "blackjack"],
+    [ROULETTE_TABLE, "roulette"],
+    ["RABC234", "roulette"],
+  ])("start on this one's at %s", (table, game) => {
+    store.set(currentTableAtom, table);
+
+    expect(pickedGame(screen("new"))).toBe(game);
+  });
+
+  it("can't be changed while the table is being made", () => {
+    store.set(newTableAtom, { kind: "making", name: "" });
+
+    expect(screen("new")).toMatch(/<fieldset[^>]*disabled=""/);
   });
 });
 
@@ -239,7 +278,7 @@ describe("New table", () => {
     store.set(newTableAtom, { kind: "made", code: CODE });
     placeBet();
 
-    expect(screen("new")).toContain("Finish your hand first.");
+    expect(screen("new")).toContain("Finish your round first.");
   });
 
   it("says when you can make more tables", () => {
@@ -335,6 +374,23 @@ describe("the lobby's rows", () => {
     expect(
       lobbyWith({ ...NIGHT_OWLS, code: MAIN_TABLE, name: null }),
     ).toContain(">Main table<");
+  });
+
+  it("call the roulette table by its name", () => {
+    expect(
+      lobbyWith({
+        ...NIGHT_OWLS,
+        code: ROULETTE_TABLE,
+        name: null,
+        game: "roulette",
+      }),
+    ).toContain(">Roulette table<");
+  });
+
+  it("have a roulette table's game", () => {
+    expect(
+      lobbyWith({ ...NIGHT_OWLS, code: "RABC234", game: "roulette" }),
+    ).toContain(">roulette<");
   });
 
   it("have the game", () => {
@@ -486,7 +542,7 @@ describe("the lobby", () => {
     placeBet();
     const markup = lobbyWith(NIGHT_OWLS, { ...NIGHT_OWLS, code: "XYZ789" });
 
-    expect(markup.match(/Finish your hand first\./g)).toHaveLength(1);
+    expect(markup.match(/Finish your round first\./g)).toHaveLength(1);
   });
 
   it("can be refreshed", () => {
@@ -502,7 +558,7 @@ describe("Join with a code", () => {
   it("says to finish your hand first", () => {
     placeBet();
 
-    expect(screen("join")).toContain("Finish your hand first.");
+    expect(screen("join")).toContain("Finish your round first.");
   });
 
   it("can't be sent during a hand", () => {
@@ -537,6 +593,16 @@ describe("Invite", () => {
     store.set(currentTableAtom, CODE);
 
     expect(screen("invite")).toContain('value="ABC234"');
+  });
+});
+
+describe("moneyElsewhereText", () => {
+  it.each([
+    [MAIN_TABLE, "Your credits are at the main table."],
+    [ROULETTE_TABLE, "Your credits are at the roulette table."],
+    [CODE, "Your credits are at table ABC234."],
+  ])("says where %s is", (table, text) => {
+    expect(moneyElsewhereText(table)).toBe(text);
   });
 });
 

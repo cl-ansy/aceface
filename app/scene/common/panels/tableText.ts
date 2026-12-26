@@ -1,4 +1,4 @@
-import { MAIN_TABLE } from "@/connection/tablePath";
+import { MAIN_TABLE, ROULETTE_TABLE } from "@/connection/tablePath";
 import {
   FAILED_TEXT,
   NO_ANSWER_TEXT,
@@ -11,21 +11,38 @@ import type {
 } from "@/session/tableRequests";
 import type { JoinFailure, Lobby, TableDialog } from "@/state/tableAtoms";
 
+import type { GameName } from "../../../../apiContract.ts";
+
 export const LOBBY = "Lobby";
 export const NEW_TABLE = "New table";
 export const REFRESHING = "Refreshing…";
-export const HAND_IN_THE_WAY = "Finish your hand first.";
+export const HAND_IN_THE_WAY = "Finish your round first.";
 export const SWITCH_FAILED = "You couldn’t switch tables. Try again.";
 
-export type TableItem = TableDialog | "main";
+/** The tables that are always there, in the menu's order. */
+const PERMANENT_ITEMS = [MAIN_TABLE, ROULETTE_TABLE] as const;
+type PermanentItem = (typeof PERMANENT_ITEMS)[number];
+
+/** A dialog about tables, or a table to go to. */
+export type TableItem = TableDialog | PermanentItem;
 
 export const TABLE_ITEM_LABELS: Readonly<Record<TableItem, string>> = {
   lobby: LOBBY,
   new: NEW_TABLE,
   join: "Join with a code",
   invite: "Invite",
-  main: "Main table",
+  [MAIN_TABLE]: "Main table",
+  [ROULETTE_TABLE]: "Roulette table",
 };
+
+export const GAME_LABELS: Readonly<Record<GameName, string>> = {
+  blackjack: "Blackjack",
+  roulette: "Roulette",
+};
+
+export function isPermanentTable(table: string): table is PermanentItem {
+  return table === MAIN_TABLE || table === ROULETTE_TABLE;
+}
 
 /** What the menu has for tables. Only a player with an account can use them, which nobody has at a local table. */
 export function tableItems(
@@ -36,12 +53,10 @@ export function tableItems(
   if (!hasAccount) {
     return [];
   }
-  if (table === MAIN_TABLE) {
-    return ["lobby", "new", "join"];
-  }
-  return isMissing
-    ? ["lobby", "new", "join", "main"]
-    : ["lobby", "invite", "new", "join", "main"];
+  const otherTables = PERMANENT_ITEMS.filter((item) => item !== table);
+  return isMissing || isPermanentTable(table)
+    ? ["lobby", "new", "join", ...otherTables]
+    : ["lobby", "invite", "new", "join", ...otherTables];
 }
 
 export const NEW_TABLE_FAILURE_TEXT: Readonly<
@@ -90,13 +105,13 @@ export function lobbyStatusText(
 
 /** What a table goes by in the lobby: its name, or its code when it has none. */
 export function lobbyName({ code, name }: LobbyTable): string {
-  return name ?? (code === MAIN_TABLE ? TABLE_ITEM_LABELS.main : code);
+  return name ?? (isPermanentTable(code) ? TABLE_ITEM_LABELS[code] : code);
 }
 
 /** Where your money is, when this isn't the table that has it. */
 export function moneyElsewhereText(table: string): string {
-  return table === MAIN_TABLE
-    ? "Your credits are at the main table."
+  return isPermanentTable(table)
+    ? `Your credits are at the ${TABLE_ITEM_LABELS[table].toLowerCase()}.`
     : `Your credits are at table ${table}.`;
 }
 

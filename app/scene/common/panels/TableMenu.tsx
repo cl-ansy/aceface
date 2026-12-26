@@ -11,10 +11,10 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@/components/ui/Menu";
-import { MAIN_TABLE } from "@/connection/tablePath";
 import { devPanelOpenAtom } from "@/dev/devPanelAtom";
 import {
   HAND_IN_THE_WAY,
+  isPermanentTable,
   TABLE_ITEM_LABELS,
   tableItems,
 } from "@/scene/common/panels/tableText";
@@ -91,12 +91,12 @@ export default function TableMenu({
         <MenuItem onSelect={pickRules}>{rulesLabel}</MenuItem>
         {tableRows.length > 0 && <MenuSeparator />}
         {tableRows.map((item) =>
-          item === "main" ? (
+          isPermanentTable(item) ? (
             <MenuItem
               key={item}
               className="h-auto min-h-12 flex-col items-start justify-center"
               disabled={!canSwitchTable}
-              onSelect={() => switchTable(MAIN_TABLE)}
+              onSelect={() => switchTable(item)}
             >
               {TABLE_ITEM_LABELS[item]}
               {isHandInTheWay && (
