@@ -54,3 +54,12 @@ test.each(["9007199254740992", "-9007199254740992"])(
     await expect(reading).rejects.toThrow(RangeError);
   },
 );
+
+test("reads a sum cast to bigint as a number", async () => {
+  const { rows } = await client.query(
+    "SELECT sum(cents)::bigint AS total FROM unnest($1::bigint[]) AS cents",
+    [[1000, -250]],
+  );
+
+  expect(rows).toEqual([{ total: 750 }]);
+});
