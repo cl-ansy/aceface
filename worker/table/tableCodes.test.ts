@@ -21,6 +21,7 @@ import {
 import { requestPool } from "../postgres.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
+import { endClients, raceRequests } from "../testing/postgresRaces.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const START = Date.parse("2026-12-22T12:00:00Z");
@@ -40,8 +41,9 @@ beforeEach(async () => {
   guest = await createGuest();
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks();
+  await endClients();
 });
 
 function newIp(): string {
@@ -328,6 +330,24 @@ describe("a player", () => {
 
     expect(made(codes)).toBe(MAX_TABLES_PER_PLAYER_DAY);
   });
+});
+
+test("two requests for a player's last table of the day get one", async () => {
+  for (let count = 1; count < MAX_TABLES_PER_PLAYER_DAY; count += 1) {
+    await createOne(Date.now() - START);
+  }
+
+  const responses = await raceRequests(
+    async (holder) => {
+      // The lock `create_table` takes on the player.
+      await holder.query("SELECT pg_advisory_xact_lock(4, hashtext($1))", [
+        guest.id,
+      ]);
+    },
+    [() => postTable(), () => postTable()],
+  );
+
+  expect(responses.map(({ status }) => status)).toEqual([201, 429]);
 });
 
 describe("an IP", () => {
