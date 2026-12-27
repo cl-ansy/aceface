@@ -1,5 +1,6 @@
 import { bindings, defineConfig, exports } from "cf/config";
 import {
+  POSTGRES_REGION,
   PREVIEW_DB,
   PREVIEW_HYPERDRIVE,
   PRODUCTION_DB,
@@ -22,6 +23,7 @@ export default defineConfig(({ isPreview }) => ({
       enabled: true,
       issues: { enabled: true },
     },
+    placement: { region: POSTGRES_REGION },
     workersDev: true,
     previewUrls: true,
     domains: ["gambaly.com", "aceface.io"],

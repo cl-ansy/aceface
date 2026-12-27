@@ -8,13 +8,16 @@ export const PREVIEW_DB = {
   name: "aceface-preview",
 };
 
-/** Placeholders until the owner makes the two Hyperdrive configs. Neither id is secret. */
+/** Neither id is secret. */
 export const PRODUCTION_HYPERDRIVE = {
-  id: "REPLACE_WITH_PRODUCTION_HYPERDRIVE_ID",
+  id: "625974fe010e4449ac4015b42522c7b2",
 };
 export const PREVIEW_HYPERDRIVE = {
-  id: "REPLACE_WITH_PREVIEW_HYPERDRIVE_ID",
+  id: "65036b7cd9474ed6a299c9e760e878aa",
 };
+
+/** Where both Postgres databases are, so the Worker runs beside them. */
+export const POSTGRES_REGION = "aws:us-east-1";
 
 /** Public. Its hostnames are the live ones, so local pages need Turnstile's test key, 1x00000000000000000000AA. */
 export const TURNSTILE_SITE_KEY = "0x4AAAAAAG8wMxjN7pe5X1CP";
