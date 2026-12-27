@@ -4,11 +4,11 @@ This file provides guidance to coding agents working in this repository.
 
 ## Project
 
-Gambaly is a browser-based multiplayer casino game, currently with 3D blackjack and roulette tables. It was called AceFace, and the repo, the Worker and the packages keep the `aceface` name, so use Gambaly in anything a player sees. A Vite + React SPA served from Cloudflare Workers Static Assets, React Three Fiber for rendering, Jotai for state. A visitor becomes a guest on load, behind Turnstile, and plays at one of the Worker's shared tables, blackjack at `/t/blackjack` and `/` or roulette at `/t/roulette`, with a wallet in D1, or at a table a player made, by its code at `/t/<code>`. A guest can save the account with an email and a password, set from a link sent to the email, and sign in with them on another browser. `VITE_TABLE_CONNECTION=local` plays the reducer in the browser instead, with no sign-in.
+Gambaly is a browser-based multiplayer casino game, currently with 3D blackjack and roulette tables. It was called AceFace, and the repo, the Worker and the packages keep the `aceface` name, so use Gambaly in anything a player sees. A Vite + React SPA served from Cloudflare Workers Static Assets, React Three Fiber for rendering, Jotai for state. A visitor becomes a guest on load, behind Turnstile, and plays at one of the Worker's shared tables, blackjack at `/t/blackjack` and `/` or roulette at `/t/roulette`, with a wallet in Postgres, or at a table a player made, by its code at `/t/<code>`. A guest can save the account with an email and a password, set from a link sent to the email, and sign in with them on another browser. `VITE_TABLE_CONNECTION=local` plays the reducer in the browser instead, with no sign-in.
 
 Work is tracked in GitHub issues on `cl-ansy/aceface`, and the AceFace project board shows their status. Nothing in the repo records what's done. Work runs in initiatives, and several can be open at once. An initiative is an issue labelled `initiative`, and its numbered phases are its sub-issues, labelled `phase` and titled `<Initiative> <n>: <topic>`. The initiative's body says what order its phases run in. A dependency between issues, across initiatives too, is a GitHub blocked-by link, and which initiative goes first is the board's order. Ideas outside an initiative are issues labelled with their kind, the prefix their branch takes (`feat`, `fix`, `refactor`, `perf`, `chore` or `docs`), plus `stretch` for far-off ones. File issues with the `issue` skill and start an initiative with the `initiative` skill, both in `.claude/skills/`. Rebuild (#10) runs from Next to Vite through the state machine, the models and animation, a new look and the brand, and "phase N" in these docs means a Rebuild phase.
 
-The repo keeps no plan files. Build an issue with `/work <issue link>`, which plans in the session from the issue's body and comments, and builds on a branch with the kind as a folder (`fix/bet-panel-layout`). Its PR says `Closes #<n>`, or `Refs #<n>` when it builds part of the issue. Research worth keeping for later work goes in a comment on the issue it's for. A PR splits only when CI/CD needs it, such as a setting that has to be on `main` before the next step can build. In an issue or a session plan, start any step that needs the owner's account (a dashboard or console setting, a login, a manual deploy, creating or deleting a cloud resource, a remote D1 migration) with **You:**, and give the exact console path or `!` command; agents stop at those steps.
+The repo keeps no plan files. Build an issue with `/work <issue link>`, which plans in the session from the issue's body and comments, and builds on a branch with the kind as a folder (`fix/bet-panel-layout`). Its PR says `Closes #<n>`, or `Refs #<n>` when it builds part of the issue. Research worth keeping for later work goes in a comment on the issue it's for. A PR splits only when CI/CD needs it, such as a setting that has to be on `main` before the next step can build. In an issue or a session plan, start any step that needs the owner's account (a dashboard or console setting, a login, a manual deploy, creating or deleting a cloud resource, a migration of a hosted database) with **You:**, and give the exact console path or `!` command; agents stop at those steps.
 
 ## Commands
 
@@ -16,10 +16,10 @@ The repo keeps no plan files. Build an issue with `/work <issue link>`, which pl
 pnpm install
 pnpm dev         # cf dev (Vite with the Cloudflare plugin)
 pnpm db:up       # the local Postgres, with podman: pnpm dev, pnpm test and pnpm verify need it running
-pnpm db:migrate:local  # migrations/ onto pnpm dev's D1 database, then db/migrations/ onto its Postgres; the README covers .dev.vars
-pnpm db:migrate:preview     # both preview databases: Workers Builds and the owner run it, never an agent
+pnpm db:migrate:local  # db/migrations/ onto pnpm dev's Postgres database; the README covers .dev.vars
+pnpm db:migrate:preview     # the preview database: Workers Builds and the owner run it, never an agent
 pnpm db:migrate:production  # production's, the same
-pnpm db:reset:preview       # empties the preview Postgres and migrates it again: the owner runs it, never an agent
+pnpm db:reset:preview       # empties the preview database and migrates it again: the owner runs it, never an agent
 pnpm build       # cf build, output in .cloudflare/output/
 pnpm preview     # cf build, then vite preview
 pnpm typecheck   # cf workers types, then tsc -b over the per-folder tsconfigs
@@ -50,11 +50,11 @@ The repo is shaped like what `cf init` scaffolds for a Vite + React app, with th
   - `lib/`: what the app shares, such as the table's measures (`table.ts`) and the chip values (`chips.ts`), with no scene imports.
 - `engine/`: the rules engine, the workspace package `@aceface/engine`. Intents go in, state and events come out, and it says what each viewer may see.
 - `apiContract.ts`: the paths, answers, error codes and limits the app and the Worker share. `cloudflare.config.ts` must never import it, or `pnpm dev` won't serve it to the Worker.
-- `worker/`: the Worker. It routes `/api/*` and `/table/*`, and keeps auth and money in D1. Every change to a wallet is in `money.ts`.
+- `worker/`: the Worker. It routes `/api/*` and `/table/*`, and keeps auth and money in Postgres. Every change to a wallet is in `money.ts`.
   - `accounts/`: Better Auth, accounts with an email and a password, the emails and players' names.
   - `table/`: a Durable Object per table and the game it hosts, the tables players make and the lobby.
-- `db/`: Postgres, which the Worker can reach and nothing in the game uses yet. `migrations/` has the schema, `queries.sql` the queries, and `db/tests/run.sh` tests both, with podman or on the server in `POSTGRES_ADMIN_URL`. The rest is the local server, the tests' databases and the preview's reset. A change to the schema is a new file in `db/migrations/`, and one that's on `main` is never edited. A database applies the files it lacks in any order across branches, so a new one relies only on those on `main`.
-- `migrations/` for D1, `docs/rules.md` and `docs/scenarios/` for blackjack's rules, `docs/roulette.md` and `docs/scenarios/roulette/` for roulette's, and `DESIGN.md` for the design.
+- `db/`: Postgres, where the Worker keeps accounts, money, rounds and the tables players make. `migrations/` has the schema, `queries.sql` the queries, and `db/tests/run.sh` tests both, with podman or on the server in `POSTGRES_ADMIN_URL`. The rest is the local server, the tests' databases and the preview's reset. A change to the schema is a new file in `db/migrations/`, and one that's on `main` is never edited. A database applies the files it lacks in any order across branches, so a new one relies only on those on `main`.
+- `docs/rules.md` and `docs/scenarios/` for blackjack's rules, `docs/roulette.md` and `docs/scenarios/roulette/` for roulette's, and `DESIGN.md` for the design.
 - Source art lives in the private repo `~/Code/aceface-assets`. Only its builds under `public/assets/` belong in this repo, never the original files.
 
 ## Read before you change
@@ -63,7 +63,7 @@ Each folder below has an `AGENTS.md` of its own, with the constraints its code c
 
 | Before you touch                                                                                                     | Read                                     |
 | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| `worker/`, `migrations/`, `cloudflare.config.ts`, `cloudflare.resources.ts`                                          | `worker/AGENTS.md`                       |
+| `worker/`, `db/migrations/`, `cloudflare.config.ts`, `cloudflare.resources.ts`                                       | `worker/AGENTS.md`                       |
 | `worker/accounts/`, a session, an email, a password or a username                                                    | `worker/accounts/AGENTS.md`              |
 | `worker/table/`, the Durable Object, the lobby, a table's code or name                                               | `worker/table/AGENTS.md`                 |
 | `engine/`                                                                                                            | `engine/AGENTS.md`                       |
@@ -99,7 +99,7 @@ These are the ones that cost the most when broken. Each folder's file has the re
 
 - Every change to a wallet is one insert into `ledger`. Never update `wallets` directly.
 - Every movement has a `ref` that a retry sends again, so a repeat does nothing.
-- What a write depends on goes in its `WHERE`, never in a read before it, since two requests can both pass a read. Account writes follow the same rule.
+- A write that depends on something locks first and checks it in a later statement, never in the same one, which can read what was there before the wait. Account writes follow the same rule.
 - Every sitting gets a `cashOut`, even of nothing, as the last row a table writes for it.
 - The table is the only thing that tells a page its wallet.
 
