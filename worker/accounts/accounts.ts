@@ -23,12 +23,12 @@ import {
   keepSession,
   replacePassword,
   storeLink,
-} from "./accountWrites.ts";
-import type { AccountLink } from "./accountWrites.ts";
+} from "./d1AccountWrites.ts";
+import type { AccountLink } from "./d1AccountWrites.ts";
 import { sendEmail } from "./email.ts";
 import type { EmailContent } from "./email.ts";
-import { reserveEmail } from "./emailLimits.ts";
-import { forgetGuesses, reserveGuess } from "./passwordGuesses.ts";
+import { reserveEmail } from "./d1EmailLimits.ts";
+import { forgetGuesses, reserveGuess } from "./d1PasswordGuesses.ts";
 import { tellTables } from "../table/tellTables.ts";
 
 /** The paths that send an email, and the one where a stranger can guess at a password. */

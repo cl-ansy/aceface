@@ -5,13 +5,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { durationText, LINK_SECONDS } from "../../apiContract.ts";
 import { ACCOUNT_PATHS, TURNSTILE_ACCOUNT_PATHS } from "./accounts.ts";
 import { AUTH_ROUTES, createAuth } from "./auth.ts";
-import { MAX_PER_INBOX_HOUR, MAX_PER_IP_DAY } from "./emailLimits.ts";
+import { MAX_PER_INBOX_HOUR, MAX_PER_IP_DAY } from "./d1EmailLimits.ts";
 import { readWallet } from "../d1Money.ts";
 import {
   MAX_GUESSES_PER_EMAIL,
   MAX_GUESSES_PER_EMAIL_AND_IP,
   reserveGuess,
-} from "./passwordGuesses.ts";
+} from "./d1PasswordGuesses.ts";
 import { createTable } from "../table/tableCodes.ts";
 import {
   cookiesFrom,

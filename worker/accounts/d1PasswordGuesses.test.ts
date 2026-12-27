@@ -8,7 +8,7 @@ import {
   MAX_GUESSES_PER_EMAIL_AND_IP,
   MAX_GUESSES_PER_IP,
   reserveGuess,
-} from "./passwordGuesses.ts";
+} from "./d1PasswordGuesses.ts";
 
 const START = Date.parse("2026-12-22T12:00:00Z");
 const EMAIL = "ada@example.com";

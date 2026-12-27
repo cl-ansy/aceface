@@ -7,7 +7,7 @@ import {
   MAX_PER_INBOX_HOUR,
   MAX_PER_IP_DAY,
   reserveEmail,
-} from "./emailLimits.ts";
+} from "./d1EmailLimits.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;

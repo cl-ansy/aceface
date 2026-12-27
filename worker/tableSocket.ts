@@ -1,7 +1,7 @@
 import { exports } from "cloudflare:workers";
 
 import { PERMANENT_TABLES, tableSocketPath } from "../apiContract.ts";
-import { isSessionStored } from "./accounts/accountWrites.ts";
+import { isSessionStored } from "./accounts/d1AccountWrites.ts";
 import { createAuth } from "./accounts/auth.ts";
 import {
   FORBIDDEN,
