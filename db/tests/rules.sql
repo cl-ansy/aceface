@@ -5,6 +5,13 @@ SELECT test.ok(current_user = 'aceface_worker', 'these run as the Worker');
 
 SELECT test.fails('SELECT added_later()', '42501',
   'a function the owner adds later is closed to the Worker');
+SELECT test.ok(count(*) = 0, 'no function of the owner''s is open to everyone')
+FROM pg_proc
+WHERE proowner = 'aceface_owner'::regrole
+  AND EXISTS (
+    SELECT FROM aclexplode(coalesce(proacl, acldefault('f', proowner)))
+    WHERE grantee = 0
+  );
 
 -- THE WORKER CAN ONLY ADD TO THE LEDGER
 
@@ -234,6 +241,226 @@ FROM wallets
 LEFT JOIN ledger ON ledger.user_id = wallets.user_id
   AND ref = 'save-top-up' AND balance_change_cents = 0
 WHERE wallets.user_id = :'seated_player_id' GROUP BY balance_cents;
+
+-- BUYING IN, AS A FUNCTION
+
+SELECT test.new_player(100000) AS player \gset
+SELECT test.ok(buy_in(:'player', 'main', 'one') = 100000,
+  'buy_in takes the whole wallet and says how much');
+SELECT test.ok(buy_in(:'player', 'main', 'one') = 100000, 'it says so on a repeat too');
+SELECT test.ok(buy_in(:'player', 'roulette', 'two') IS NULL,
+  'it says null with a sitting open at another table');
+SELECT test.ok(balance_cents = 0 AND count(ref) = 1, 'and only the first took anything')
+FROM wallets LEFT JOIN ledger ON ledger.user_id = wallets.user_id AND kind = 'buyIn'
+WHERE wallets.user_id = :'player' GROUP BY balance_cents;
+
+SELECT refund(:'player', 'main', 'one', 100000) \g /dev/null
+SELECT refund(:'player', 'main', 'one', 100000) \g /dev/null
+SELECT test.ok(balance_cents = 100000, 'refund gives it back, once')
+FROM wallets WHERE user_id = :'player';
+SELECT test.ok(buy_in(:'player', 'main', 'one') = 100000,
+  'a buy-in sent again after its refund says what it took then');
+SELECT test.ok(balance_cents = 100000, 'and takes nothing now')
+FROM wallets WHERE user_id = :'player';
+
+SELECT refund(:'player', 'main', 'late', 100000) \g /dev/null
+SELECT test.ok(count(*) = 1, 'refund leaves a row with no buy-in to give back')
+FROM ledger WHERE user_id = :'player' AND ref = 'late' AND balance_change_cents = 0;
+SELECT test.ok(buy_in(:'player', 'main', 'late') IS NULL,
+  'a buy-in that comes after its refund says null');
+
+SELECT test.new_player(0) AS player \gset
+SELECT test.ok(buy_in(:'player', 'main', 'one') = 0,
+  'an empty wallet buys in with 0, which isn''t null');
+SELECT record_entries(jsonb_build_array(jsonb_build_object('kind', 'earlyCashOut',
+  'userId', :'player', 'tableCode', 'main', 'ref', 'one',
+  'balanceChangeCents', 500, 'debtChangeCents', 0)), 100000) \g /dev/null
+SELECT test.fails(format('SELECT refund(%L, ''main'', ''one'', 100000)', :'player'),
+  '23514', 'refund lets the trigger''s error through');
+
+SELECT test.ok(buy_in(uuidv7(), 'main', 'one') IS NULL,
+  'buy_in says null for a player with no wallet');
+SELECT test.fails('SELECT refund(uuidv7(), ''main'', ''one'', 100000)', '23503',
+  'refund fails for one');
+
+-- MARKERS
+
+\set day 2026-12-26
+\set next_day 2026-12-27
+SELECT test.new_player(99) AS player \gset
+SELECT test.ok(moved = ROW(true, 100099, 100000, false, 100000, NULL, NULL)::wallet_movement,
+  'take_marker lends to a player under the threshold')
+FROM take_marker(:'player', 'one', :'day', 100, 100000) AS moved;
+SELECT test.ok(moved = ROW(false, 100099, 100000, false, 100000, NULL, NULL)::wallet_movement,
+  'a repeat has the entry and says it wasn''t applied')
+FROM take_marker(:'player', 'one', :'day', 100, 100000) AS moved;
+SELECT test.ok(moved = ROW(false, 100099, 100000, false, NULL, NULL, NULL)::wallet_movement,
+  'a player who isn''t broke gets no entry and no sitting')
+FROM take_marker(:'player', 'two', :'day', 100, 100000) AS moved;
+
+SELECT test.new_player(100) AS player \gset
+SELECT test.ok(NOT applied AND entry_balance_change_cents IS NULL,
+  'a player right at the threshold isn''t broke')
+FROM take_marker(:'player', 'one', :'day', 100, 100000);
+
+SELECT buy_in(:'player', 'main', 'one') \g /dev/null
+SELECT test.ok(moved = ROW(false, 0, 0, false, NULL, 'main', 'one')::wallet_movement,
+  'one with money at a table gets no entry, and the sitting')
+FROM take_marker(:'player', 'one', :'day', 100, 100000) AS moved;
+
+-- The first sitting took the wallet. The second opened with nothing.
+SELECT test.move(:'player', 'two', 'buyIn', 0, 0) \g /dev/null
+SELECT test.ok(sitting_ref = 'one', 'of two sittings it''s the earlier')
+FROM take_marker(:'player', 'one', :'day', 100, 100000);
+SELECT test.move(:'player', 'one', 'earlyCashOut', 0, 0) \g /dev/null
+SELECT test.ok(sitting_ref = 'two', 'unless that one has only a hand left in it')
+FROM take_marker(:'player', 'one', :'day', 100, 100000);
+
+-- REPAYMENTS
+
+SELECT test.new_player(0) AS player \gset
+SELECT take_marker(:'player', 'debt', :'day', 100, 100000) \g /dev/null
+SELECT test.ok(moved = ROW(true, 40000, 40000, false, -60000, NULL, NULL)::wallet_movement,
+  'repay_debt pays back part of the debt')
+FROM repay_debt(:'player', 'one', 60000, :'day') AS moved;
+SELECT test.ok(moved = ROW(false, 40000, 40000, false, -60000, NULL, NULL)::wallet_movement,
+  'a repeat has the entry and says it wasn''t applied')
+FROM repay_debt(:'player', 'one', 60000, :'day') AS moved;
+SELECT test.ok(NOT applied AND entry_balance_change_cents = -60000,
+  'the same key with another amount has the first one''s entry')
+FROM repay_debt(:'player', 'one', 30000, :'day');
+SELECT test.ok(moved = ROW(false, 40000, 40000, false, NULL, NULL, NULL)::wallet_movement,
+  'more than the debt gets no entry, and the debt to tell by')
+FROM repay_debt(:'player', 'two', 40001, :'day') AS moved;
+SELECT buy_in(:'player', 'main', 'one') \g /dev/null
+SELECT test.ok(moved = ROW(false, 0, 40000, false, NULL, 'main', 'one')::wallet_movement,
+  'more than the balance gets no entry, and a debt that covers it')
+FROM repay_debt(:'player', 'two', 40000, :'day') AS moved;
+SELECT test.fails(format('SELECT repay_debt(%L, ''zero'', 0, %L)', :'player', :'day'),
+  '23514', 'a repayment of nothing fails', 'ledger_signs_check');
+
+-- BANKRUPTCIES
+
+SELECT test.new_player(0) AS player \gset
+SELECT test.ok(moved = ROW(false, 0, 0, false, NULL, NULL, NULL)::wallet_movement,
+  'a player with no debt can''t go bankrupt')
+FROM declare_bankruptcy(:'player', :'day', 100, 100000) AS moved;
+SELECT take_marker(:'player', 'debt', :'day', 100, 100000) \g /dev/null
+SELECT test.ok(moved = ROW(false, 100000, 100000, false, NULL, NULL, NULL)::wallet_movement,
+  'one who isn''t broke can''t either')
+FROM declare_bankruptcy(:'player', :'day', 100, 100000) AS moved;
+SELECT buy_in(:'player', 'main', 'one') \g /dev/null
+SELECT test.ok(moved = ROW(false, 0, 100000, false, NULL, 'main', 'one')::wallet_movement,
+  'nor one with money at a table')
+FROM declare_bankruptcy(:'player', :'day', 100, 100000) AS moved;
+SELECT test.move(:'player', 'one', 'cashOut', 0, 0) \g /dev/null
+SELECT test.ok(moved = ROW(true, 100000, 0, true, 100000, NULL, NULL)::wallet_movement,
+  'one who is broke and in debt loses the debt and gets the starting grant')
+FROM declare_bankruptcy(:'player', :'day', 100, 100000) AS moved;
+SELECT test.ok(moved = ROW(false, 100000, 0, true, 100000, NULL, NULL)::wallet_movement,
+  'a repeat has the entry and no debt')
+FROM declare_bankruptcy(:'player', :'day', 100, 100000) AS moved;
+
+SELECT buy_in(:'player', 'main', 'two') \g /dev/null
+SELECT test.move(:'player', 'two', 'cashOut', 0, 0) \g /dev/null
+SELECT take_marker(:'player', 'again', :'day', 100, 100000) \g /dev/null
+SELECT buy_in(:'player', 'main', 'three') \g /dev/null
+SELECT test.move(:'player', 'three', 'cashOut', 0, 0) \g /dev/null
+SELECT test.ok(moved = ROW(false, 0, 100000, true, 100000, NULL, NULL)::wallet_movement,
+  'a second one that day has the first one''s entry, and a debt')
+FROM declare_bankruptcy(:'player', :'day', 100, 100000) AS moved;
+SELECT test.ok(moved = ROW(true, 100000, 0, true, 100000, NULL, NULL)::wallet_movement,
+  'and the next day it goes through')
+FROM declare_bankruptcy(:'player', :'next_day', 100, 100000) AS moved;
+
+-- A MOVEMENT FOR A PLAYER WITH NO WALLET
+
+SELECT test.ok(
+  NOT EXISTS (SELECT FROM take_marker(uuidv7(), 'one', :'day', 100, 100000))
+    AND NOT EXISTS (SELECT FROM repay_debt(uuidv7(), 'one', 100, :'day'))
+    AND NOT EXISTS (SELECT FROM declare_bankruptcy(uuidv7(), :'day', 100, 100000)),
+  'a marker, a repayment and a bankruptcy give no row without a wallet');
+
+-- WHAT TABLES RECORD
+
+CREATE FUNCTION pg_temp.entry(
+  kind text, player uuid, table_code text, ref text, balance_change bigint,
+  debt_change bigint DEFAULT 0, sitting uuid DEFAULT NULL
+) RETURNS jsonb LANGUAGE sql AS $$
+  SELECT jsonb_strip_nulls(jsonb_build_object('kind', kind, 'userId', player,
+    'tableCode', table_code, 'ref', ref, 'balanceChangeCents', balance_change,
+    'debtChangeCents', debt_change, 'sittingRef', sitting));
+$$;
+
+SELECT uuidv7() AS sitting \gset
+SELECT test.new_player(100000) AS first \gset
+SELECT test.new_player(40000) AS second \gset
+SELECT buy_in(:'first', 'main', :'sitting'), buy_in(:'second', 'main', 'one') \g /dev/null
+SELECT test.move(:'second', 'save-debt', 'grant', 0, 0) \g /dev/null
+SELECT jsonb_build_array(
+  pg_temp.entry('marker', :'first', 'wallet', 'lent', 0, 100000, :'sitting'),
+  pg_temp.entry('cashOut', :'second', 'main', 'one', 30000),
+  pg_temp.entry('earlyCashOut', :'first', 'main', :'sitting', 70000),
+  pg_temp.entry('cashOut', :'first', 'main', :'sitting', 50000)
+) AS entries \gset
+SELECT record_entries(:'entries', 100000) \g /dev/null
+SELECT record_entries(:'entries', 100000) \g /dev/null
+SELECT test.ok(array_agg(kind ORDER BY id) = ARRAY[
+    'marker', 'cashOut', 'grant', 'earlyCashOut', 'cashOut'],
+  'record_entries writes each once, in order, with the top-up after its cash-out')
+FROM ledger
+WHERE user_id IN (:'first', :'second') AND kind <> 'buyIn'
+  AND ref NOT IN ('signup', 'save-debt');
+SELECT test.ok(balance_cents = 120000 AND debt_cents = 100000,
+  'a marker lent at a seat adds only debt, and both payouts pay')
+FROM wallets WHERE user_id = :'first';
+SELECT test.ok(sitting_ref = :'sitting', 'the marker keeps the sitting it was lent in')
+FROM ledger WHERE user_id = :'first' AND kind = 'marker';
+SELECT test.ok(balance_cents = 100000, 'a player who saved at a table is topped up')
+FROM wallets WHERE user_id = :'second';
+
+SELECT buy_in(:'first', 'main', 'two') \g /dev/null
+SELECT test.fails(format('SELECT record_entries(%L, 100000)', jsonb_build_array(
+    pg_temp.entry('cashOut', :'first', 'main', 'two', 120000),
+    pg_temp.entry('cashOut', :'second', 'main', 'never', 1))),
+  '23514', 'one bad entry fails them all');
+SELECT test.ok(count(*) = 1, 'and the good one isn''t written')
+FROM open_sittings WHERE user_id = :'first';
+SELECT test.fails(format('SELECT record_entries(%L, 100000)', jsonb_build_array(
+    pg_temp.entry('cashOut', uuidv7(), 'main', 'one', 1))),
+  '23503', 'an entry for a player with no wallet fails');
+SELECT test.fails(format('SELECT record_entries(%L, 100000)', jsonb_build_array(
+    pg_temp.entry('marker', :'first', 'wallet', 'unseated', 0, 100000))),
+  '23514', 'a marker of only debt fails without its sitting', 'ledger_signs_check');
+
+-- SAVING AN ACCOUNT
+
+SELECT test.new_player(0) AS player \gset
+SELECT take_marker(:'player', 'debt', :'day', 100, 40000) \g /dev/null
+SELECT saved_grants(:'player', uuidv7(), 100000) \g /dev/null
+SELECT test.ok(balance_cents = 40000 AND debt_cents = 40000,
+  'saved_grants gives nothing without the account''s row')
+FROM wallets WHERE user_id = :'player';
+INSERT INTO "account" ("accountId", "providerId", "userId", "updatedAt")
+VALUES (:'player', 'credential', :'player', now())
+RETURNING "id" AS account \gset
+SELECT saved_grants(:'player', :'account', 100000) \g /dev/null
+SELECT saved_grants(:'player', :'account', 100000) \g /dev/null
+SELECT test.ok(balance_cents = 100000 AND debt_cents = 0 AND count(ref) = 2,
+  'with it, the debt is cleared and the balance topped up, once')
+FROM wallets LEFT JOIN ledger ON ledger.user_id = wallets.user_id
+  AND ref IN ('save-debt', 'save-top-up')
+WHERE wallets.user_id = :'player' GROUP BY balance_cents, debt_cents;
+
+SELECT test.new_player(40000) AS player \gset
+SELECT buy_in(:'player', 'main', 'one') \g /dev/null
+INSERT INTO "account" ("accountId", "providerId", "userId", "updatedAt")
+VALUES (:'player', 'credential', :'player', now())
+RETURNING "id" AS account \gset
+SELECT saved_grants(:'player', :'account', 100000) \g /dev/null
+SELECT test.ok(count(*) = 1 AND min(ref) = 'save-debt',
+  'with money at a table, the top-up waits')
+FROM ledger WHERE user_id = :'player' AND ref LIKE 'save-%';
 
 -- WHAT ISN'T ALLOWED FAILS WHOLE
 
