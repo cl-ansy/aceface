@@ -1,11 +1,9 @@
 import { randomBytes } from "node:crypto";
-import { fileURLToPath } from "node:url";
 
-import { runner } from "node-pg-migrate";
 import type { TestProject } from "vitest/node";
 
-import { databaseUrl, WORKER } from "./local.ts";
-import { ADMIN_URL, ownerUrl, withClient } from "./server.ts";
+import { migrate } from "./migrate.ts";
+import { ADMIN_URL, ownerUrl, withClient, workerUrl } from "./server.ts";
 
 declare module "vitest" {
   interface ProvidedContext {
@@ -30,13 +28,7 @@ export default async function setUpTemplate({ provide }: TestProject) {
       { cause: error },
     );
   }
-  await runner({
-    databaseUrl: ownerUrl(template),
-    dir: fileURLToPath(new URL("migrations", import.meta.url)),
-    migrationsTable: "pgmigrations",
-    direction: "up",
-    log: () => {},
-  });
+  await migrate(ownerUrl(template));
   provide("postgresTemplate", template);
 
   return () =>
@@ -57,5 +49,5 @@ export async function copyTemplate(template: string): Promise<string> {
   await withClient(ADMIN_URL, (admin) =>
     admin.query(`CREATE DATABASE ${database} TEMPLATE ${template}`),
   );
-  return databaseUrl(ADMIN_URL, WORKER, database);
+  return workerUrl(database);
 }

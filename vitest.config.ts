@@ -24,6 +24,7 @@ const nodeProject = defineProject({
       : [
           "engine/**/*.test.ts",
           "app/**/*.test.{ts,tsx}",
+          "db/**/*.test.ts",
           "oxlint.config.test.ts",
         ],
     exclude: runsSimulations
