@@ -1,5 +1,4 @@
-const HOUR_SECONDS = 60 * 60;
-const DAY_SECONDS = 24 * HOUR_SECONDS;
+import type { Queryable } from "../postgres.ts";
 
 export const MAX_PER_INBOX_HOUR = 5;
 export const MAX_PER_INBOX_DAY = 10;
@@ -10,37 +9,30 @@ export const MAX_PER_DAY = 500;
 export type EmailReservation = "reserved" | "tooManyEmails" | "dailyCapReached";
 
 /**
- * Counts one email against every limit, or refuses it. The limits are in the
- * insert's WHERE, so two requests can't both take the last place. An email that
- * fails to send still counts, or a failing address could be tried without end.
+ * Counts one email against every limit, or refuses it. An email that fails to
+ * send still counts, or a failing address could be tried without end.
  */
 export async function reserveEmail(
-  db: D1Database,
+  client: Queryable,
   email: string,
   ip: string,
   now: Date,
 ): Promise<EmailReservation> {
-  const nowSeconds = Math.floor(now.getTime() / 1000);
-  const [, inserted, counted] = await db.batch<{ sentToday: number }>([
-    db
-      .prepare("DELETE FROM email_sends WHERE sent_at <= ?1")
-      .bind(nowSeconds - DAY_SECONDS),
-    db
-      .prepare(
-        `INSERT INTO email_sends (inbox, ip, sent_at)
-         SELECT ?1, ?2, ?3
-         WHERE (SELECT count(*) FROM email_sends
-                WHERE inbox = ?1 AND sent_at > ?3 - ${HOUR_SECONDS}) < ${MAX_PER_INBOX_HOUR}
-           AND (SELECT count(*) FROM email_sends WHERE inbox = ?1) < ${MAX_PER_INBOX_DAY}
-           AND (SELECT count(*) FROM email_sends WHERE ip = ?2) < ${MAX_PER_IP_DAY}
-           AND (SELECT count(*) FROM email_sends) < ${MAX_PER_DAY}`,
-      )
-      .bind(email, ip, nowSeconds),
-    db.prepare("SELECT count(*) AS sentToday FROM email_sends"),
-  ]);
-  if (inserted?.meta.changes === 1) {
-    return "reserved";
+  const { rows } = await client.query<{ reservation: EmailReservation }>(
+    "SELECT reserve_email($1, $2, $3, $4, $5, $6, $7) AS reservation",
+    [
+      email,
+      ip,
+      now,
+      MAX_PER_INBOX_HOUR,
+      MAX_PER_INBOX_DAY,
+      MAX_PER_IP_DAY,
+      MAX_PER_DAY,
+    ],
+  );
+  const [row] = rows;
+  if (row === undefined) {
+    throw new Error("reserve_email gave no answer");
   }
-  const sentToday = counted?.results[0]?.sentToday ?? 0;
-  return sentToday >= MAX_PER_DAY ? "dailyCapReached" : "tooManyEmails";
+  return row.reservation;
 }

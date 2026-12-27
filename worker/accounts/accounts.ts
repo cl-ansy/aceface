@@ -17,9 +17,12 @@ import {
 } from "../../apiContract.ts";
 import type { AccountBodies, OwnAccountErrorCode } from "../../apiContract.ts";
 import { ipFrom } from "../clientIp.ts";
+import { openWallet } from "../money.ts";
+import type { Queryable } from "../postgres.ts";
 import {
   findLink,
   finishLink,
+  isEmailTaken,
   keepSession,
   replacePassword,
   storeLink,
@@ -53,7 +56,6 @@ const LOCAL_HOSTNAMES: ReadonlySet<string> = new Set([
   "127.0.0.1",
   "[::1]",
 ]);
-const EMAIL_TAKEN_MESSAGE = "UNIQUE constraint failed: user.email";
 
 const emailSchema = z
   .string()
@@ -99,16 +101,20 @@ type Session = NonNullable<EndpointContext["context"]["session"]>;
  * steps that a request in between can undo. Hashing, sessions and cookies are
  * still its own.
  */
-export function passwordAccounts(env: Env, origin: string) {
+export function passwordAccounts(
+  sender: SendEmail,
+  db: Queryable,
+  origin: string,
+) {
   async function sendLink(
     ctx: EndpointContext,
     kind: "save" | "reset" | "emailInUse",
     link: AccountLink,
   ): Promise<void> {
-    await reserve(env.DB, link.email, clientIp(ctx));
+    await reserve(db, link.email, clientIp(ctx));
     const token = generateRandomString(LINK_TOKEN_LENGTH);
-    await storeLink(env.DB, link, token);
-    await deliver(env.EMAIL, link.email, {
+    await storeLink(db, link, token);
+    await deliver(sender, link.email, {
       kind,
       link: pageLink(origin, link, token),
     });
@@ -118,7 +124,7 @@ export function passwordAccounts(env: Env, origin: string) {
     ctx: EndpointContext,
     email: string,
   ): Promise<void> {
-    if (!(await reserveGuess(env.DB, email, clientIp(ctx), new Date()))) {
+    if (!(await reserveGuess(db, email, clientIp(ctx), new Date()))) {
       throw accountError("TOO_MANY_REQUESTS", {
         code: "TOO_MANY_GUESSES",
         message: "Too many wrong passwords. Try again later.",
@@ -182,8 +188,8 @@ export function passwordAccounts(env: Env, origin: string) {
           const { email } = parseBody(emailBodySchema, ctx.body);
           const found = await findCredential(ctx, email);
           if (found === null) {
-            await reserve(env.DB, email, clientIp(ctx));
-            await deliver(env.EMAIL, email, { kind: "noAccount" });
+            await reserve(db, email, clientIp(ctx));
+            await deliver(sender, email, { kind: "noAccount" });
           } else {
             await sendLink(ctx, "reset", {
               purpose: "reset",
@@ -204,7 +210,7 @@ export function passwordAccounts(env: Env, origin: string) {
             setPasswordBodySchema,
             ctx.body,
           );
-          const link = await findLink(env.DB, token);
+          const link = await findLink(db, token);
           if (link === null) {
             throw invalidToken();
           }
@@ -219,13 +225,18 @@ export function passwordAccounts(env: Env, origin: string) {
             throw alreadySaved();
           }
           const hash = await password.hash(newPassword);
+          if (link.purpose === "save") {
+            // A save locks the wallet first. With none to lock, it could
+            // deadlock with whatever opens one meanwhile.
+            await openWallet(db, userId);
+          }
           // Made before the write, which keeps it, so nothing is left to fail
           // once that's done.
           const session = await internalAdapter.createSession(userId);
           let isDone = false;
           try {
             isDone = await refuseTakenEmail(
-              finishLink(env.DB, link, token, hash, session.token),
+              finishLink(db, link, token, hash, session.token),
             );
           } finally {
             if (!isDone) {
@@ -235,7 +246,7 @@ export function passwordAccounts(env: Env, origin: string) {
           if (!isDone) {
             throw invalidToken();
           }
-          tellTables(env.DB, userId, (table) => table.recheckSessions(userId));
+          tellTables(userId, (table) => table.recheckSessions(userId));
           const saved = { email, emailVerified: true, isAnonymous: false };
           await setSessionCookie(ctx, { session, user: { ...user, ...saved } });
           return ctx.json({ status: true });
@@ -258,9 +269,9 @@ export function passwordAccounts(env: Env, origin: string) {
           if (!(await passwords.verify({ hash, password }))) {
             throw wrongEmailOrPassword();
           }
-          await forgetGuesses(env.DB, email, clientIp(ctx));
+          await forgetGuesses(db, email, clientIp(ctx));
           const session = await internalAdapter.createSession(user.id);
-          if (!(await keepSession(env.DB, session.token, hash))) {
+          if (!(await keepSession(db, session.token, hash))) {
             throw wrongEmailOrPassword();
           }
           await setSessionCookie(ctx, { session, user });
@@ -291,12 +302,12 @@ export function passwordAccounts(env: Env, origin: string) {
           ) {
             throw wrongPassword();
           }
-          await forgetGuesses(env.DB, user.email, clientIp(ctx));
+          await forgetGuesses(db, user.email, clientIp(ctx));
           const hash = await passwords.hash(newPassword);
           const session = await internalAdapter.createSession(user.id);
           if (
             !(await replacePassword(
-              env.DB,
+              db,
               user.id,
               user.email,
               oldHash,
@@ -307,9 +318,7 @@ export function passwordAccounts(env: Env, origin: string) {
             await internalAdapter.deleteSession(session.token);
             throw wrongPassword();
           }
-          tellTables(env.DB, user.id, (table) =>
-            table.recheckSessions(user.id),
-          );
+          tellTables(user.id, (table) => table.recheckSessions(user.id));
           await setSessionCookie(ctx, { session, user });
           return ctx.json({ status: true });
         },
@@ -354,7 +363,7 @@ async function refuseTakenEmail<Result>(
   try {
     return await write;
   } catch (error) {
-    if (error instanceof Error && error.message.includes(EMAIL_TAKEN_MESSAGE)) {
+    if (isEmailTaken(error)) {
       throw accountError("CONFLICT", {
         code: "EMAIL_IN_USE",
         message: "Another account already has this email",
@@ -382,7 +391,7 @@ function parseBody<Body>(schema: z.ZodType<Body>, value: unknown): Body {
 
 /**
  * From the database, since the cookie can outlive a sign-out. Better Auth's own
- * helper would turn a D1 error into no session. The context keeps the session,
+ * helper would turn a database error into no session. The context keeps the session,
  * or Better Auth's /update-user would read it again through that helper.
  */
 async function requireSession(ctx: EndpointContext): Promise<Session> {
@@ -452,7 +461,7 @@ function nameAlreadyPicked(): APIError {
 }
 
 async function reserve(
-  db: D1Database,
+  db: Queryable,
   email: string,
   ip: string,
 ): Promise<void> {

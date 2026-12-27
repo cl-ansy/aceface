@@ -1,8 +1,9 @@
 import { getMigrations } from "better-auth/db/migration";
 import { env, exports } from "cloudflare:workers";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, test, vi } from "vitest";
 
 import { createAuth } from "./auth.ts";
+import { requestPool } from "../postgres.ts";
 import {
   cookiesFrom,
   createGuest,
@@ -12,12 +13,19 @@ import {
   stubTurnstile,
 } from "../testing/guest.ts";
 
+const db = requestPool();
+
+afterAll(() => db.end());
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function userCount(): Promise<number | null> {
-  return env.DB.prepare(`SELECT count(*) AS n FROM "user"`).first<number>("n");
+async function userCount(): Promise<number | undefined> {
+  const { rows } = await db.query<{ n: number }>(
+    `SELECT count(*) AS n FROM "user"`,
+  );
+  return rows[0]?.n;
 }
 
 function sessionTokenCookie(response: Response): string {
@@ -35,12 +43,11 @@ describe("guest sign-in", () => {
     const response = await signInAsGuest();
 
     const { user } = await response.json<{ user: { id: string } }>();
-    const row = await env.DB.prepare(
-      `SELECT "isAnonymous" FROM "user" WHERE "id" = ?`,
-    )
-      .bind(user.id)
-      .first();
-    expect(row).toEqual({ isAnonymous: 1 });
+    const { rows } = await db.query(
+      `SELECT "isAnonymous" FROM "user" WHERE "id" = $1`,
+      [user.id],
+    );
+    expect(rows).toEqual([{ isAnonymous: true }]);
   });
 
   test("sets a session cookie that finds the user", async () => {
@@ -49,7 +56,7 @@ describe("guest sign-in", () => {
     const response = await signInAsGuest();
 
     const { user } = await response.json<{ user: { id: string } }>();
-    const session = await createAuth(env, ORIGIN).api.getSession({
+    const session = await createAuth(env, ORIGIN, db).api.getSession({
       headers: { cookie: cookiesFrom(response) },
     });
     expect(session?.user.id).toBe(user.id);
@@ -163,24 +170,22 @@ describe("a guest's session", () => {
     stubTurnstile(true);
     const signIn = await signInAsGuest();
     const { user } = await signIn.json<{ user: { id: string } }>();
-    const nearlyOver = new Date(Date.now() + 2 * DAY_MS).toISOString();
-    await env.DB.prepare(
-      `UPDATE "session" SET "expiresAt" = ?1 WHERE "userId" = ?2`,
-    )
-      .bind(nearlyOver, user.id)
-      .run();
+    const nearlyOver = new Date(Date.now() + 2 * DAY_MS);
+    await db.query(
+      `UPDATE "session" SET "expiresAt" = $1 WHERE "userId" = $2`,
+      [nearlyOver, user.id],
+    );
 
     const response = await exports.default.fetch(`${ORIGIN}/api/me`, {
       headers: { cookie: sessionTokenCookie(signIn).split(";")[0] ?? "" },
     });
 
-    const expiresAt = await env.DB.prepare(
-      `SELECT "expiresAt" FROM "session" WHERE "userId" = ?1`,
-    )
-      .bind(user.id)
-      .first<string>("expiresAt");
+    const { rows } = await db.query<{ expiresAt: Date }>(
+      `SELECT "expiresAt" FROM "session" WHERE "userId" = $1`,
+      [user.id],
+    );
     expect(sessionTokenCookie(response)).toContain(`Max-Age=${YEAR_SECONDS}`);
-    expect(Date.parse(expiresAt ?? "")).toBeGreaterThan(
+    expect(rows[0]?.expiresAt.getTime()).toBeGreaterThan(
       Date.now() + 364 * DAY_MS,
     );
   });
@@ -189,7 +194,7 @@ describe("a guest's session", () => {
 test("auth won't start without a secret", () => {
   const unsafeEnv = { ...env, BETTER_AUTH_SECRET: "" };
 
-  expect(() => createAuth(unsafeEnv, ORIGIN)).toThrow("BETTER_AUTH_SECRET");
+  expect(() => createAuth(unsafeEnv, ORIGIN, db)).toThrow("BETTER_AUTH_SECRET");
 });
 
 test("a trailing slash doesn't reach a player's name", async () => {
@@ -263,7 +268,7 @@ describe("a sign-out", () => {
 
 test("the migrations hold everything Better Auth writes", async () => {
   const { toBeAdded, toBeCreated } = await getMigrations(
-    createAuth(env, ORIGIN).options,
+    createAuth(env, ORIGIN, db).options,
   );
 
   expect({ toBeAdded, toBeCreated }).toEqual({

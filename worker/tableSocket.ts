@@ -1,8 +1,10 @@
 import { exports } from "cloudflare:workers";
+import type { Pool } from "pg";
 
 import { PERMANENT_TABLES, tableSocketPath } from "../apiContract.ts";
 import { isSessionStored } from "./accounts/accountWrites.ts";
 import { createAuth } from "./accounts/auth.ts";
+import { requestPool } from "./postgres.ts";
 import {
   FORBIDDEN,
   INTERNAL_SERVER_ERROR,
@@ -19,16 +21,24 @@ const TABLE_SOCKET = new URLPattern({ pathname: tableSocketPath(":name") });
 export async function handleTable(
   request: Request,
   env: Env,
+  ctx: ExecutionContext,
 ): Promise<Response> {
+  const pool = requestPool();
   try {
-    return await openSocket(request, env);
+    return await openSocket(request, env, pool);
   } catch (error) {
     console.error(error);
     return new Response(null, { status: INTERNAL_SERVER_ERROR });
+  } finally {
+    ctx.waitUntil(pool.end());
   }
 }
 
-async function openSocket(request: Request, env: Env): Promise<Response> {
+async function openSocket(
+  request: Request,
+  env: Env,
+  pool: Pool,
+): Promise<Response> {
   const name = tableName(
     TABLE_SOCKET.exec(request.url)?.pathname.groups.name ?? "",
   );
@@ -48,7 +58,7 @@ async function openSocket(request: Request, env: Env): Promise<Response> {
   }
   // A renewed session's cookie has no way back from here, so /api/me renews it.
   // The cached one would still open a socket for a player who has signed out.
-  const session = await createAuth(env, origin).api.getSession({
+  const session = await createAuth(env, origin, pool).api.getSession({
     headers: request.headers,
     query: { disableRefresh: true, disableCookieCache: true },
   });
@@ -57,7 +67,7 @@ async function openSocket(request: Request, env: Env): Promise<Response> {
   }
   if (
     !PERMANENT_TABLES.includes(name) &&
-    !(await visitTable(env.DB, name, session.user.id, new Date()))
+    !(await visitTable(pool, name, session.user.id, new Date()))
   ) {
     return new Response(null, { status: NOT_FOUND });
   }
@@ -67,7 +77,7 @@ async function openSocket(request: Request, env: Env): Promise<Response> {
     headers: { upgrade: "websocket", [USER_ID_HEADER]: session.user.id },
   });
   // One that ended since it was read has already had its sockets closed.
-  if (!(await isSessionStored(env.DB, session.session.id))) {
+  if (!(await isSessionStored(pool, session.session.id))) {
     await table.recheckSessions(session.user.id);
   }
   return response;

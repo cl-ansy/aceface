@@ -2,20 +2,28 @@ import type { CardName, PlayerWallet } from "@aceface/engine";
 import { MARKER_CENTS } from "@aceface/engine/blackjack";
 import type { SeatNumber } from "@aceface/engine/blackjack";
 import { env, exports } from "cloudflare:workers";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 
 import {
   buyIn,
   declareBankruptcy,
-  ledgerInsert,
   openWallet,
   payoutEntry,
+  recordEntries,
   refundBuyIn,
   SAVED_BALANCE_CENTS,
   seatMarkerEntry,
 } from "./money.ts";
 import type { LedgerSitting } from "./money.ts";
-import { sendEntries } from "./table/outbox.ts";
+import { requestPool } from "./postgres.ts";
 import {
   cookiesFrom,
   createGuest,
@@ -23,10 +31,14 @@ import {
   stubTurnstile,
 } from "./testing/guest.ts";
 import type { Guest } from "./testing/guest.ts";
-import { runBeforeWrite } from "./testing/interleave.ts";
 import { changeBalance } from "./testing/ledger.ts";
 import { joinTable, stackTable } from "./testing/seats.ts";
 import type { TablePlayer } from "./testing/seats.ts";
+import {
+  endClients,
+  holdWallet,
+  raceRequests,
+} from "./testing/postgresRaces.ts";
 
 const LOW_CENTS = 5000;
 const RICH_CENTS = SAVED_BALANCE_CENTS + 5000;
@@ -42,16 +54,18 @@ const BOTH_WIN_SHOE: ReadonlyArray<CardName> = [
   "CT",
   "C9",
 ];
-const db = env.DB;
+const db = requestPool();
 
 let lastEmail = "";
 let requestCount = 0;
 let players: Array<TablePlayer> = [];
 
+afterAll(() => db.end());
+
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
   stubTurnstile(true);
-  await db.prepare("DELETE FROM email_sends").run();
+  await db.query("DELETE FROM email_sends");
   await stackTable(BOTH_WIN_SHOE);
   vi.spyOn(env.EMAIL, "send").mockImplementation(async (message) => {
     lastEmail = "text" in message ? (message.text ?? "") : "";
@@ -59,11 +73,12 @@ beforeEach(async () => {
   });
 });
 
-afterEach(() => {
+afterEach(async () => {
   for (const { socket } of players) {
     socket.close();
   }
   players = [];
+  await endClients();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -111,7 +126,9 @@ async function save(guest: Guest, email = newEmail()): Promise<string> {
 }
 
 async function owe(userId: string): Promise<void> {
-  await ledgerInsert(db, seatMarkerEntry(userId, crypto.randomUUID())).run();
+  await recordEntries(db, [
+    seatMarkerEntry(sittingOf(userId), crypto.randomUUID()),
+  ]);
 }
 
 async function setBalance(userId: string, cents: number): Promise<void> {
@@ -136,6 +153,17 @@ async function guestWith({
 
 function walletOf(userId: string): Promise<PlayerWallet> {
   return openWallet(db, userId);
+}
+
+/** What saving has given the player, in order. */
+async function grantsOf(userId: string): Promise<ReadonlyArray<string>> {
+  const { rows } = await db.query<{ ref: string }>(
+    `SELECT ref FROM ledger
+     WHERE user_id = $1 AND kind = 'grant' AND ref LIKE 'save-%'
+     ORDER BY id`,
+    [userId],
+  );
+  return rows.map(({ ref }) => ref);
 }
 
 function wallet(
@@ -198,26 +226,27 @@ describe("saving an account with no seat", () => {
     const guest = await guestWith({ balanceCents: LOW_CENTS, isInDebt: true });
     const first = await link("/request-save", newEmail(), guest.cookie);
     const second = await link("/request-save", newEmail(), guest.cookie);
-    runBeforeWrite(/insert into "account"/i, async () => {
-      await setPassword(second);
-      await setBalance(guest.id, 0);
-      await owe(guest.id);
-    });
 
-    const response = await setPassword(first);
+    const responses = await raceRequests(holdWallet(guest.id), [
+      () => setPassword(first),
+      () => setPassword(second),
+    ]);
 
-    expect(response.status).toBe(400);
-    expect(await walletOf(guest.id)).toEqual(wallet(0, MARKER_CENTS));
+    expect(responses.map(({ status }) => status)).toEqual([200, 400]);
+    expect(await grantsOf(guest.id)).toEqual(["save-debt", "save-top-up"]);
   });
 
   test("pays nothing when the link is gone by then", async () => {
     const guest = await guestWith({ balanceCents: LOW_CENTS, isInDebt: true });
     const token = await link("/request-save", newEmail(), guest.cookie);
-    runBeforeWrite(/insert into "account"/i, async () => {
-      await db.prepare(`DELETE FROM "verification"`).run();
-    });
 
-    await setPassword(token);
+    await raceRequests(
+      async (holder) => {
+        await holdWallet(guest.id)(holder);
+        await holder.query(`DELETE FROM "verification"`);
+      },
+      [() => setPassword(token)],
+    );
 
     expect(await walletOf(guest.id)).toEqual(wallet(LOW_CENTS, MARKER_CENTS));
   });
@@ -304,13 +333,11 @@ async function savedAtTable(balanceCents: number) {
   return { userId: guest.id, sitting };
 }
 
-describe("a saved player's sitting that ends in D1", () => {
+describe("a saved player's sitting that ends in Postgres", () => {
   test("isn't topped up by an earlier payment", async () => {
     const { userId, sitting } = await savedAtTable(LOW_CENTS);
 
-    await sendEntries(db, "blackjack", [
-      payoutEntry(sitting, "earlyCashOut", LOW_CENTS),
-    ]);
+    await recordEntries(db, [payoutEntry(sitting, "earlyCashOut", LOW_CENTS)]);
 
     expect(await walletOf(userId)).toEqual(wallet(LOW_CENTS, 0, "main"));
   });
@@ -318,10 +345,10 @@ describe("a saved player's sitting that ends in D1", () => {
   test("is topped up once for a cash-out that lands twice", async () => {
     const { userId, sitting } = await savedAtTable(LOW_CENTS);
     const cashOut = payoutEntry(sitting, "cashOut", LOW_CENTS);
-    await sendEntries(db, "blackjack", [cashOut]);
+    await recordEntries(db, [cashOut]);
     await setBalance(userId, 0);
 
-    await sendEntries(db, "blackjack", [cashOut]);
+    await recordEntries(db, [cashOut]);
 
     expect(await walletOf(userId)).toEqual(wallet(0));
   });
@@ -331,8 +358,8 @@ describe("a saved player's sitting that ends in D1", () => {
     const cashOut = payoutEntry(sitting, "cashOut", LOW_CENTS);
 
     await Promise.all([
-      sendEntries(db, "blackjack", [cashOut]),
-      sendEntries(db, "blackjack", [cashOut]),
+      recordEntries(db, [cashOut]),
+      recordEntries(db, [cashOut]),
     ]);
 
     expect(await walletOf(userId)).toEqual(wallet(SAVED_BALANCE_CENTS));
@@ -340,16 +367,12 @@ describe("a saved player's sitting that ends in D1", () => {
 
   test("isn't topped up again after a rich one", async () => {
     const { userId, sitting } = await savedAtTable(RICH_CENTS);
-    await sendEntries(db, "blackjack", [
-      payoutEntry(sitting, "cashOut", RICH_CENTS),
-    ]);
+    await recordEntries(db, [payoutEntry(sitting, "cashOut", RICH_CENTS)]);
     await setBalance(userId, LOW_CENTS);
     const next = sittingOf(userId);
     await buyIn(db, next);
 
-    await sendEntries(db, "blackjack", [
-      payoutEntry(next, "cashOut", LOW_CENTS),
-    ]);
+    await recordEntries(db, [payoutEntry(next, "cashOut", LOW_CENTS)]);
 
     expect(await walletOf(userId)).toEqual(wallet(LOW_CENTS));
   });
@@ -367,9 +390,7 @@ describe("a saved player's sitting that ends in D1", () => {
     const sitting = sittingOf(guest.id);
     await buyIn(db, sitting);
 
-    await sendEntries(db, "blackjack", [
-      payoutEntry(sitting, "cashOut", LOW_CENTS),
-    ]);
+    await recordEntries(db, [payoutEntry(sitting, "cashOut", LOW_CENTS)]);
 
     expect(await walletOf(guest.id)).toEqual(wallet(LOW_CENTS));
   });

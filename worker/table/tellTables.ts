@@ -1,6 +1,7 @@
 import { exports, waitUntil } from "cloudflare:workers";
 
 import { PERMANENT_TABLES } from "../../apiContract.ts";
+import { withClient } from "../postgres.ts";
 import { visitedTables } from "./tableCodes.ts";
 import type { TableObject } from "./tableObject.ts";
 
@@ -16,9 +17,8 @@ type FailureLine = {
   readonly user: string;
 };
 
-/** Tells every table a player can have a page open at something about them, without holding up the response. A table that's telling the others leaves itself out. */
+/** Tells every table a player can have a page open at something about them, without holding up the response. By then the request's own connections have ended, so each look at their visits has a new one. A table that's telling the others leaves itself out. */
 export function tellTables(
-  db: D1Database,
   userId: string,
   tell: Tell,
   teller: string | null = null,
@@ -40,7 +40,7 @@ export function tellTables(
   waitUntil(
     Promise.all([
       tellAll(PERMANENT_TABLES),
-      withRetries(async () => visitedTables(db, userId), {
+      withRetries(() => withClient((client) => visitedTables(client, userId)), {
         log: "visitsUnread",
         user: userId,
       }).then((names) => tellAll(names ?? [])),

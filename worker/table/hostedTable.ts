@@ -20,6 +20,7 @@ import {
   seatMarkerEntry,
 } from "../money.ts";
 import type { LedgerSitting } from "../money.ts";
+import { withClient } from "../postgres.ts";
 import { areSeatsReported, nextAlarmAt, VACANT_MS } from "./alarmTime.ts";
 import {
   capRounds,
@@ -39,9 +40,9 @@ import {
   isSeatTaken,
   isSettling,
   movedPlayers,
-  playerInRound,
   seatedSittings,
   seatsOf,
+  sittingInRound,
   sittingsAfter,
 } from "./sittings.ts";
 import type { Sitting } from "./sittings.ts";
@@ -52,7 +53,7 @@ import { insertRecord, readRecord, updateRecord } from "./tableStorage.ts";
 import type { PendingSit, TableRecord } from "./tableStorage.ts";
 import { tellTables } from "./tellTables.ts";
 
-/** How long a sit waits for D1 to take the money, and as long again to give it back. */
+/** How long a sit waits for Postgres to take the money, and as long again to give it back. */
 export const SIT_ANSWER_MS = 3000;
 
 export type SeatMarkerResult =
@@ -160,7 +161,7 @@ export function openHostedTable<
     isPermanent,
   }: TableConfig<State, Seat, Action, Event, View, ClientEvent, Reason, Stored>,
 ): HostedTable {
-  const { name, storage, db, broadcast, hasSockets, markMoved, deleteStorage } =
+  const { name, storage, broadcast, hasSockets, markMoved, deleteStorage } =
     host;
 
   type Refusal = Reason | HostRefusal;
@@ -182,12 +183,12 @@ export function openHostedTable<
   /** When a cleanup that's due is tried again. */
   let cleanupRetryAt = 0;
   let isRemoving = false;
-  /** Set as the storage goes, so nothing that's still waiting for D1 stores any more. */
+  /** Set as the storage goes, so nothing that's still waiting for Postgres stores any more. */
   let isRemoved = false;
   let isReportingSeats = false;
-  /** Tries since D1 last took the seat count. */
+  /** Tries since Postgres last took the seat count. */
   let seatReportAttempts = 0;
-  /** When a seat count D1 hasn't taken is sent again. */
+  /** When a seat count Postgres hasn't taken is sent again. */
   let seatReportRetryAt: number | null = null;
   const { reportWallet, reportNames } = createSocketReports(
     host,
@@ -231,7 +232,7 @@ export function openHostedTable<
     setAlarm();
   }
 
-  /** One alarm, for the game's deadline, for what D1 still has to hear about or for the cleanup. */
+  /** One alarm, for the game's deadline, for what Postgres still has to hear about or for the cleanup. */
   function setAlarm(): void {
     const now = Date.now();
     refundAt = record.pendingSit === null ? null : (refundAt ?? now + RETRY_MS);
@@ -264,14 +265,16 @@ export function openHostedTable<
     );
   }
 
-  /** Deletes a table nobody has come back to, here and in D1. A visit is in D1 before its socket gets here, so D1 decides. */
+  /** Deletes a table nobody has come back to, here and in Postgres. A visit is in Postgres before its socket gets here, so Postgres decides. */
   async function removeIfUnused(vacatedAt: number): Promise<void> {
     if (isRemoving || !isUnused()) {
       return;
     }
     isRemoving = true;
     try {
-      const isGone = await removeTable(db, name, vacatedAt);
+      const isGone = await withClient((client) =>
+        removeTable(client, name, vacatedAt),
+      );
       if (!isUnused()) {
         return;
       }
@@ -291,7 +294,7 @@ export function openHostedTable<
 
   /**
    * Has the lobby hear how many are seated, one write at a time, so counts land
-   * in order. D1's count is unknown from before each write until its answer,
+   * in order. Its count is unknown from before each write until its answer,
    * since one that fails can have landed. It can also land later, over a newer
    * count, which then stays until the next sit, leave or cleanup.
    */
@@ -306,7 +309,9 @@ export function openHostedTable<
         seatReportRetryAt = Date.now() + retryDelay(seatReportAttempts);
         seatReportAttempts += 1;
         save({ reportedSeats: null });
-        await saveSeatsTaken(db, name, reportedSeats);
+        await withClient((client) =>
+          saveSeatsTaken(client, name, reportedSeats),
+        );
         if (isRemoved) {
           return;
         }
@@ -404,11 +409,13 @@ export function openHostedTable<
         tableId: name,
         endedAtSeconds: Math.floor(Date.now() / 1000),
         summary: result.summary,
-        players: result.seats.map(({ seat, netCents }) => ({
-          seat,
-          userId: playerInRound(sittings, seat),
-          netCents,
-        })),
+        players: result.seats.map(({ seat, wageredCents, netCents }) => {
+          const { userId, ref } = sittingInRound(sittings, seat);
+          return { seat, userId, sittingRef: ref, wageredCents, netCents };
+        }),
+        outcome: result.outcome,
+        hands: result.hands,
+        shoe: result.shoe,
       },
     ];
   }
@@ -469,7 +476,7 @@ export function openHostedTable<
   ): Promise<Refusal | null> {
     const { userId } = sender;
     const { seat } = message;
-    // Whatever's in the wallet, so a player with no seat left to take costs D1 nothing.
+    // Whatever's in the wallet, so a player with no seat left to take costs Postgres nothing.
     const limit = game.sitRejection(
       record.state.rules,
       seatsOf(record.sittings, userId),
@@ -485,8 +492,10 @@ export function openHostedTable<
     if (refusal !== null) {
       return refusal;
     }
-    const { balanceCents, tableId } = await openWallet(db, userId);
-    // Another sit can have started, or come and gone, while D1 answered.
+    const { balanceCents, tableId } = await withClient((client) =>
+      openWallet(client, userId),
+    );
+    // Another sit can have started, or come and gone, while Postgres answered.
     // Money at another table comes before an empty wallet, which is only its result.
     const reason =
       hostRefusal(sender, message) ??
@@ -506,8 +515,8 @@ export function openHostedTable<
       return join(
         pendingSit,
         await answerInTime(
-          buyIn(db, ledgerSitting(pendingSit)),
-          "D1 took too long to answer a buy-in",
+          withClient((client) => buyIn(client, ledgerSitting(pendingSit))),
+          "Postgres took too long to answer a buy-in",
         ),
       );
     } finally {
@@ -518,7 +527,7 @@ export function openHostedTable<
         // Only the player stops waiting. A refund that lands late still ends the pending sit.
         await answerInTime(
           refundPendingSit(pendingSit),
-          "D1 took too long to answer a refund",
+          "Postgres took too long to answer a refund",
         );
       } else {
         void reportWallet(userId);
@@ -558,10 +567,12 @@ export function openHostedTable<
     return { userId, tableId: name, ref };
   }
 
-  /** Leaves the sit pending when D1 doesn't answer, and the alarm tries again. */
+  /** Leaves the sit pending when Postgres doesn't answer, and the alarm tries again. */
   async function refundPendingSit(pendingSit: PendingSit<Seat>): Promise<void> {
     try {
-      await refundBuyIn(db, ledgerSitting(pendingSit));
+      await withClient((client) =>
+        refundBuyIn(client, ledgerSitting(pendingSit)),
+      );
       // Another try can have finished first, and someone else be sitting down.
       if (record.pendingSit === pendingSit) {
         save({ pendingSit: null });
@@ -578,8 +589,9 @@ export function openHostedTable<
 
   /**
    * Sends what's wanted with everything else for the same wallets, since a
-   * player's entries land in order. What D1 doesn't take waits for the alarm,
-   * which is stored first. A sitting goes once D1 has its `cashOut`.
+   * player's entries land in order. What Postgres doesn't take waits for the
+   * alarm, which is stored first, and what it never will is dropped. A sitting
+   * goes once its `cashOut` is one or the other.
    */
   async function sendOutbox(
     isWanted: (item: OutboxItem) => boolean,
@@ -599,29 +611,31 @@ export function openHostedTable<
         sent.includes(item) ? nextAttempt(item, Date.now()) : item,
       ),
     });
-    const { recorded, failures, batchError } = await sendEntries(
-      db,
-      gameName,
+    const { recorded, refused, failures, batchError } = await sendEntries(
+      { game: gameName, rules: record.state.rules },
       sent.map(({ entry }) => entry),
     );
     if (batchError !== null) {
       logError("outboxBatchFailed", batchError, { entries: sent.length });
     }
     for (const { entry, error } of failures) {
-      logError("outboxEntryFailed", error, {
-        user: walletOf(entry),
-        ref: entry.ref,
-        kind: entry.kind,
+      logError("outboxEntryFailed", error, entryDetails(entry));
+    }
+    for (const { entry, error } of refused) {
+      logError("outboxEntryDropped", error, {
+        ...entryDetails(entry),
+        ...movedCents(entry),
       });
     }
+    const done = [...recorded, ...refused.map(({ entry }) => entry)];
     const endedRefs = new Set(
-      recorded.filter(({ kind }) => kind === "cashOut").map(({ ref }) => ref),
+      done.flatMap(({ kind, ref }) => (kind === "cashOut" ? [ref] : [])),
     );
     save({
-      outbox: record.outbox.filter(({ entry }) => !recorded.includes(entry)),
+      outbox: record.outbox.filter(({ entry }) => !done.includes(entry)),
       sittings: record.sittings.filter(({ ref }) => !endedRefs.has(ref)),
     });
-    for (const userId of new Set(recorded.map(walletOf))) {
+    for (const userId of new Set(done.map(walletOf))) {
       if (userId !== null) {
         void reportWallet(userId);
       }
@@ -635,7 +649,7 @@ export function openHostedTable<
 
   /** Has the player's pages at other tables hear what this one did to their wallet. */
   function reportElsewhere(userId: string): void {
-    tellTables(db, userId, (table) => table.reportWallet(userId), name);
+    tellTables(userId, (table) => table.reportWallet(userId), name);
   }
 
   /** Null for a seq the table hasn't reached too, which no view of its own has. */
@@ -760,7 +774,7 @@ export function openHostedTable<
         return { ok: false, reason: "notBroke" };
       }
       const { seat } = sitting;
-      const debt = seatMarkerEntry(userId, key);
+      const debt = seatMarkerEntry(ledgerSitting(sitting), key);
       const reason = run(
         { type: "credit", seat, amountCents: debt.debtChangeCents },
         userId,
@@ -794,9 +808,9 @@ export function openHostedTable<
       if (isSeatReportDue) {
         seatReportRetryAt = null;
       }
-      // Stored before D1 is asked, so nothing is lost if the object dies waiting for it.
+      // Stored before Postgres is asked, so nothing is lost if the object dies waiting for it.
       setAlarm();
-      // Not awaited. The next alarm waits for this one, and a turn can't wait for a slow D1.
+      // Not awaited. The next alarm waits for this one, and a turn can't wait for a slow Postgres.
       if (record.pendingSit !== null && !isSeating) {
         void refundPendingSit(record.pendingSit);
       }
@@ -825,11 +839,26 @@ export function openHostedTable<
   };
 }
 
+/** Whose entry it is and which one, for a log line. Never its amounts or a round's cards. */
+function entryDetails(entry: OutboxEntry): LogDetails {
+  return { user: walletOf(entry), ref: entry.ref, kind: entry.kind };
+}
+
+/** What a dropped movement was worth, so it can be put right by hand. */
+function movedCents(entry: OutboxEntry): LogDetails {
+  return entry.kind === "round"
+    ? {}
+    : {
+        balanceChangeCents: entry.balanceChangeCents,
+        debtChangeCents: entry.debtChangeCents,
+      };
+}
+
 function isUnsent({ attempts }: OutboxItem): boolean {
   return attempts === 0;
 }
 
-/** What D1 answers, or an error once a sit has waited long enough for it. */
+/** What Postgres answers, or an error once a sit has waited long enough for it. */
 async function answerInTime<Answer>(
   answer: Promise<Answer>,
   lateMessage: string,

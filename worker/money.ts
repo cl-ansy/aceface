@@ -1,53 +1,25 @@
 import { BROKE_BELOW_CENTS, MARKER_CENTS } from "@aceface/engine";
 import type { PlayerWallet } from "@aceface/engine";
+import { DatabaseError } from "pg";
+import { z } from "zod";
 
 import { STARTING_GRANT_CENTS } from "../apiContract.ts";
+import { hasCode } from "./postgres.ts";
+import type { Queryable } from "./postgres.ts";
 
 /** What saving an account brings a lower balance up to. */
 export const SAVED_BALANCE_CENTS = STARTING_GRANT_CENTS;
 
-/** The ledger's table id for money that moves at no table. */
+/** The ledger's table code for money that moves at no table. */
 const NO_TABLE = "wallet";
 const SIGNUP_REF = "signup";
-const SAVE_DEBT_REF = "save-debt";
-const SAVE_TOP_UP_REF = "save-top-up";
 
-const HAS_NO_SITTING = `NOT EXISTS (
-  SELECT 1 FROM open_sittings
-  WHERE open_sittings.user_id = wallets.user_id)`;
+// https://www.postgresql.org/docs/current/errcodes-appendix.html
+const FOREIGN_KEY_VIOLATION = "23503";
+const CHECK_VIOLATION = "23514";
+const INVALID_TEXT = "22P02";
 
-/**
- * Under any table's minimum bet, as the engine's canTakeMarker has it for a seat, and
- * no money at a table, which knows for itself when a seated player is broke.
- */
-const IS_BROKE = `(balance_cents < ${BROKE_BELOW_CENTS}
-  AND ${HAS_NO_SITTING})`;
-
-/** Whether the wallet's player went bankrupt on the UTC day in ?2, which is that entry's ref. */
-const IS_BANKRUPT_TODAY = `EXISTS (
-  SELECT 1 FROM ledger AS bankruptcies
-  WHERE bankruptcies.user_id = wallets.user_id
-    AND bankruptcies.table_id = '${NO_TABLE}'
-    AND bankruptcies.ref = ?2
-    AND bankruptcies.kind = 'bankruptcy')`;
-
-/**
- * Orders a player's open sittings, the one with their money first. A sitting
- * with an `earlyCashOut` has only a hand left in it. Of the others, the
- * earliest buy-in took the whole wallet.
- */
-const MONEY_FIRST = `
-  EXISTS (
-    SELECT 1 FROM ledger AS payouts
-    WHERE payouts.user_id = open_sittings.user_id
-      AND payouts.table_id = open_sittings.table_id
-      AND payouts.ref = open_sittings.ref
-      AND payouts.kind = 'earlyCashOut'),
-  (SELECT buy_ins.id FROM ledger AS buy_ins
-    WHERE buy_ins.user_id = open_sittings.user_id
-      AND buy_ins.table_id = open_sittings.table_id
-      AND buy_ins.ref = open_sittings.ref
-      AND buy_ins.kind = 'buyIn')`;
+const uuidSchema = z.uuid();
 
 export type Refusal =
   | "notBroke"
@@ -82,62 +54,88 @@ export type LedgerSitting = {
   readonly ref: string;
 };
 
-/** A movement a table has already made and D1 doesn't have yet. */
+/** A movement a table has already made and Postgres doesn't have yet. */
 export type LedgerEntry = LedgerSitting & {
   readonly kind: "marker" | "earlyCashOut" | "cashOut";
   readonly balanceChangeCents: number;
   readonly debtChangeCents: number;
+  /** The sitting a marker was lent in, which the schema requires on one lent at a seat. */
+  readonly sittingRef?: string;
 };
 
-type WalletKind = "marker" | "repayment" | "bankruptcy";
-type WalletRow = Omit<PlayerWallet, "isBankruptToday" | "tableId"> & {
-  readonly isBankruptToday: 0 | 1;
-  readonly isBroke: 0 | 1;
+type WalletRow = {
+  readonly balance_cents: number;
+  readonly debt_cents: number;
+  readonly is_bankrupt_today: boolean;
   /** Null when the player has no money at a table. */
-  readonly sittingTableId: string | null;
+  readonly sitting_table_code: string | null;
 };
-type Moved = MovedRow & { readonly applied: boolean };
-type MovedRow = WalletRow & {
+
+type MovementRow = WalletRow & {
+  readonly applied: boolean;
   /** Null when no ledger entry has the movement's key. */
-  readonly entryBalanceChangeCents: number | null;
-  readonly sittingRef: string | null;
+  readonly entry_balance_change_cents: number | null;
+  readonly sitting_ref: string | null;
 };
 
 /** The player's wallet, or null before it's opened. */
 export async function readWallet(
-  db: D1Database,
+  client: Queryable,
   userId: string,
 ): Promise<PlayerWallet | null> {
-  const wallet = await selectWallet(db, userId).first<WalletRow>();
-  return wallet === null ? null : walletFrom(wallet);
+  const { rows } = await client.query<WalletRow>(
+    `SELECT wallets.balance_cents, wallets.debt_cents,
+       EXISTS (
+         SELECT FROM ledger
+         WHERE ledger.user_id = wallets.user_id AND ledger.table_code = $2
+           AND ledger.ref = $3 AND ledger.kind = 'bankruptcy'
+       ) AS is_bankrupt_today,
+       open_sittings.table_code AS sitting_table_code
+     FROM wallets
+     LEFT JOIN open_sittings ON open_sittings.user_id = wallets.user_id
+     WHERE wallets.user_id = $1
+     -- A sitting with an early cash-out has only a hand left in it. Of the
+     -- others, the earliest buy-in took the whole wallet.
+     ORDER BY
+       EXISTS (
+         SELECT FROM ledger
+         WHERE ledger.user_id = open_sittings.user_id
+           AND ledger.table_code = open_sittings.table_code
+           AND ledger.ref = open_sittings.ref AND ledger.kind = 'earlyCashOut'
+       ),
+       (
+         SELECT id FROM ledger
+         WHERE ledger.user_id = open_sittings.user_id
+           AND ledger.table_code = open_sittings.table_code
+           AND ledger.ref = open_sittings.ref AND ledger.kind = 'buyIn'
+       )
+     LIMIT 1`,
+    [userId, NO_TABLE, utcDay(new Date())],
+  );
+  const [wallet] = rows;
+  return wallet === undefined ? null : walletFrom(wallet);
 }
 
 /** The player's wallet, opened with the starting grant the first time. */
 export async function openWallet(
-  db: D1Database,
+  client: Queryable,
   userId: string,
 ): Promise<PlayerWallet> {
-  const wallet = await readWallet(db, userId);
+  const wallet = await readWallet(client, userId);
   if (wallet !== null) {
     return wallet;
   }
-  const [, , opened] = await db.batch<WalletRow>([
-    db
-      .prepare(
-        "INSERT INTO wallets (user_id) VALUES (?1) ON CONFLICT DO NOTHING",
-      )
-      .bind(userId),
-    db
-      .prepare(
-        `INSERT INTO ledger
-           (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
-         VALUES (?1, ?2, ?3, 'grant', ?4, 0)
-         ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING`,
-      )
-      .bind(userId, NO_TABLE, SIGNUP_REF, STARTING_GRANT_CENTS),
-    selectWallet(db, userId),
-  ]);
-  return walletFrom(onlyRow(opened));
+  await client.query(
+    `INSERT INTO ledger
+       (user_id, table_code, ref, kind, balance_change_cents, debt_change_cents)
+     VALUES ($1, $2, $3, 'grant', $4, 0)`,
+    [userId, NO_TABLE, SIGNUP_REF, STARTING_GRANT_CENTS],
+  );
+  const opened = await readWallet(client, userId);
+  if (opened === null) {
+    throw new Error("The player has no wallet");
+  }
+  return opened;
 }
 
 /**
@@ -147,44 +145,38 @@ export async function openWallet(
  * earlier sitting: its debt is in the ledger before that ends.
  */
 export async function takeMarker(
-  db: D1Database,
+  client: Queryable,
   userId: string,
   key: string,
 ): Promise<MarkerResult> {
   const moved = await move(
-    db,
+    client,
     userId,
-    "marker",
-    key,
-    db
-      .prepare(
-        `INSERT INTO ledger
-           (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
-         SELECT user_id, ?2, ?3, 'marker', ?4, ?4
-         FROM wallets WHERE user_id = ?1 AND ${IS_BROKE}
-         ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING
-         RETURNING id`,
-      )
-      .bind(userId, NO_TABLE, key, MARKER_CENTS),
+    "SELECT * FROM take_marker($1, $2, $3, $4, $5)",
+    [userId, key, utcDay(new Date()), BROKE_BELOW_CENTS, MARKER_CENTS],
   );
-  if (moved.entryBalanceChangeCents !== null) {
+  if (moved.entry_balance_change_cents !== null) {
     return accepted(moved);
   }
-  const { sittingTableId: tableId, sittingRef: ref } = moved;
+  const { sitting_table_code: tableId, sitting_ref: ref } = moved;
   return tableId === null || ref === null
     ? refused("notBroke")
     : { ok: false, reason: "atTable", sitting: { userId, tableId, ref } };
 }
 
 /** A marker lent at a seat: the chips are already there, so only the debt moves. */
-export function seatMarkerEntry(userId: string, key: string): LedgerEntry {
+export function seatMarkerEntry(
+  sitting: LedgerSitting,
+  key: string,
+): LedgerEntry {
   return {
-    userId,
+    userId: sitting.userId,
     tableId: NO_TABLE,
     ref: key,
     kind: "marker",
     balanceChangeCents: 0,
     debtChangeCents: MARKER_CENTS,
+    sittingRef: sitting.ref,
   };
 }
 
@@ -197,57 +189,64 @@ export function payoutEntry(
   return { ...sitting, kind, balanceChangeCents: cents, debtChangeCents: 0 };
 }
 
-/** Records a movement that has to happen, once however often it's sent. */
-export function ledgerInsert(
-  db: D1Database,
-  entry: LedgerEntry,
-): D1PreparedStatement {
-  return db
-    .prepare(
-      `INSERT INTO ledger
-         (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-       ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING`,
-    )
-    .bind(
-      entry.userId,
-      entry.tableId,
-      entry.ref,
-      entry.kind,
-      entry.balanceChangeCents,
-      entry.debtChangeCents,
-    );
+/**
+ * Records movements that have to happen, in order and once however often
+ * they're sent. If one fails, none are written.
+ */
+export async function recordEntries(
+  client: Queryable,
+  entries: ReadonlyArray<LedgerEntry>,
+): Promise<void> {
+  const rows = entries.map(({ tableId, ...entry }) => ({
+    ...entry,
+    tableCode: tableId,
+  }));
+  await client.query("SELECT record_entries($1, $2)", [
+    // pg would send an array as a Postgres array, not as JSON.
+    JSON.stringify(rows),
+    SAVED_BALANCE_CENTS,
+  ]);
 }
 
 /**
- * Takes the whole wallet to a table and says how much that was, or null once
- * the sitting is refunded or while the player has another one open.
+ * Whether a movement of this player's, sent alone, failed in a way that sending
+ * it again can't fix: they have no wallet, the sitting isn't open, or their id is
+ * from before Postgres, which isn't a uuid. A table's own CHECK is never one,
+ * since only a bug breaks it and a deploy can fix that.
+ */
+export function isMovementRefused(error: unknown, userId: string): boolean {
+  return (
+    hasCode(error, FOREIGN_KEY_VIOLATION) ||
+    isRaisedByLedger(error) ||
+    (hasCode(error, INVALID_TEXT) && !uuidSchema.safeParse(userId).success)
+  );
+}
+
+/** The ledger's trigger raises a check violation with no constraint, and a CHECK's has its name. */
+function isRaisedByLedger(error: unknown): boolean {
+  return (
+    error instanceof DatabaseError &&
+    error.code === CHECK_VIOLATION &&
+    error.constraint === undefined
+  );
+}
+
+/**
+ * Takes the whole wallet to a table and says how much that was, on a repeat too,
+ * even after a refund. Null, with nothing taken, while the player has another
+ * sitting open or when this one's refund came before its buy-in ever landed.
  */
 export async function buyIn(
-  db: D1Database,
+  client: Queryable,
   { userId, tableId, ref }: LedgerSitting,
 ): Promise<number | null> {
-  const [, taken] = await db.batch<{ cents: number }>([
-    db
-      .prepare(
-        `INSERT INTO ledger
-           (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
-         SELECT user_id, ?2, ?3, 'buyIn', -balance_cents, 0
-         FROM wallets
-         WHERE user_id = ?1 AND ${HAS_NO_SITTING} AND NOT EXISTS (
-           SELECT 1 FROM ledger
-           WHERE user_id = ?1 AND table_id = ?2 AND ref = ?3 AND kind = 'refund')
-         ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING`,
-      )
-      .bind(userId, tableId, ref),
-    db
-      .prepare(
-        `SELECT -balance_change_cents AS cents FROM ledger
-         WHERE user_id = ?1 AND table_id = ?2 AND ref = ?3 AND kind = 'buyIn'`,
-      )
-      .bind(userId, tableId, ref),
-  ]);
-  return taken?.results[0]?.cents ?? null;
+  const { rows } = await againOnCheckViolation(() =>
+    client.query<{ cents: number | null }>(
+      "SELECT buy_in($1, $2, $3) AS cents",
+      [userId, tableId, ref],
+    ),
+  );
+  return rows[0]?.cents ?? null;
 }
 
 /**
@@ -255,109 +254,45 @@ export async function buyIn(
  * leaves a row, which keeps out a buy-in that's sent but hasn't arrived.
  */
 export async function refundBuyIn(
-  db: D1Database,
+  client: Queryable,
   { userId, tableId, ref }: LedgerSitting,
 ): Promise<void> {
-  await db.batch([
-    db
-      .prepare(
-        `INSERT INTO ledger
-           (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
-         VALUES (?1, ?2, ?3, 'refund', coalesce((
-           SELECT -balance_change_cents FROM ledger
-           WHERE user_id = ?1 AND table_id = ?2 AND ref = ?3 AND kind = 'buyIn'
-         ), 0), 0)
-         ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING`,
-      )
-      .bind(userId, tableId, ref),
-    savedTopUp(db, userId),
-  ]);
-}
-
-/**
- * What saving an account is worth, for the batch that saves it: a grant that
- * clears the debt, once that batch has made the account's row, and the top-up.
- */
-export function savedGrants(
-  db: D1Database,
-  userId: string,
-  accountId: string,
-): ReadonlyArray<D1PreparedStatement> {
-  return [
-    db
-      .prepare(
-        `INSERT INTO ledger
-           (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
-         SELECT user_id, ?2, ?3, 'grant', 0, -debt_cents
-         FROM wallets
-         WHERE user_id = ?1 AND EXISTS (SELECT 1 FROM "account" WHERE "id" = ?4)
-         ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING`,
-      )
-      .bind(userId, NO_TABLE, SAVE_DEBT_REF, accountId),
-    savedTopUp(db, userId),
-  ];
-}
-
-/**
- * Brings a saved player's balance up to `SAVED_BALANCE_CENTS`, once. It needs
- * all of their money, so it waits for what's at a table, and goes in the same
- * batch as whatever ends a sitting. It's recorded even at nothing, or a rich
- * player would get it once they'd lost.
- */
-export function savedTopUp(
-  db: D1Database,
-  userId: string,
-): D1PreparedStatement {
-  return db
-    .prepare(
-      `INSERT INTO ledger
-         (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
-       SELECT user_id, ?2, ?3, 'grant', max(0, ?4 - balance_cents), 0
-       FROM wallets
-       WHERE user_id = ?1 AND ${HAS_NO_SITTING} AND EXISTS (
-         SELECT 1 FROM ledger
-         WHERE user_id = ?1 AND table_id = ?2 AND ref = ?5 AND kind = 'grant')
-       ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING`,
-    )
-    .bind(
-      userId,
-      NO_TABLE,
-      SAVE_TOP_UP_REF,
-      SAVED_BALANCE_CENTS,
-      SAVE_DEBT_REF,
+  try {
+    await againOnCheckViolation(() =>
+      client.query("SELECT refund($1, $2, $3, $4)", [
+        userId,
+        tableId,
+        ref,
+        SAVED_BALANCE_CENTS,
+      ]),
     );
+  } catch (error) {
+    // The sitting has paid out already, or the player has no wallet to give it back to.
+    if (!isMovementRefused(error, userId)) {
+      throw error;
+    }
+  }
 }
 
 /** Pays back any part of the debt from the balance. */
 export async function repayDebt(
-  db: D1Database,
+  client: Queryable,
   userId: string,
   key: string,
   amountCents: number,
 ): Promise<MoneyResult> {
   const moved = await move(
-    db,
+    client,
     userId,
-    "repayment",
-    key,
-    db
-      .prepare(
-        `INSERT INTO ledger
-           (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
-         SELECT user_id, ?2, ?3, 'repayment', -?4, -?4
-         FROM wallets
-         WHERE user_id = ?1 AND balance_cents >= ?4 AND debt_cents >= ?4
-         ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING
-         RETURNING id`,
-      )
-      .bind(userId, NO_TABLE, key, amountCents),
+    "SELECT * FROM repay_debt($1, $2, $3, $4)",
+    [userId, key, amountCents, utcDay(new Date())],
   );
-  if (moved.entryBalanceChangeCents === null) {
+  if (moved.entry_balance_change_cents === null) {
     return refused(
-      amountCents > moved.debtCents ? "moreThanDebt" : "insufficientFunds",
+      amountCents > moved.debt_cents ? "moreThanDebt" : "insufficientFunds",
     );
   }
-  return moved.entryBalanceChangeCents === -amountCents
+  return moved.entry_balance_change_cents === -amountCents
     ? accepted(moved)
     : refused("keyReused");
 }
@@ -367,117 +302,66 @@ export async function repayDebt(
  * broke and in debt, and once per UTC day.
  */
 export async function declareBankruptcy(
-  db: D1Database,
+  client: Queryable,
   userId: string,
   now: Date,
 ): Promise<MoneyResult> {
-  const day = utcDay(now);
   const moved = await move(
-    db,
+    client,
     userId,
-    "bankruptcy",
-    day,
-    db
-      .prepare(
-        `INSERT INTO ledger
-           (user_id, table_id, ref, kind, balance_change_cents, debt_change_cents)
-         SELECT user_id, ?2, ?3, 'bankruptcy', ?4, -debt_cents
-         FROM wallets WHERE user_id = ?1 AND debt_cents > 0 AND ${IS_BROKE}
-         ON CONFLICT (user_id, table_id, ref, kind) DO NOTHING
-         RETURNING id`,
-      )
-      .bind(userId, NO_TABLE, day, STARTING_GRANT_CENTS),
-    now,
+    "SELECT * FROM declare_bankruptcy($1, $2, $3, $4)",
+    [userId, utcDay(now), BROKE_BELOW_CENTS, STARTING_GRANT_CENTS],
   );
-  if (moved.entryBalanceChangeCents === null) {
-    return refused(moved.debtCents === 0 ? "noDebt" : "notBroke");
+  if (moved.entry_balance_change_cents === null) {
+    return refused(moved.debt_cents === 0 ? "noDebt" : "notBroke");
   }
   // One that applied leaves no debt, now or before a retry. With a debt taken on since, this is a second one.
-  return moved.debtCents > 0
+  return moved.debt_cents > 0
     ? refused("alreadyBankruptToday")
     : accepted(moved);
 }
 
-/**
- * Runs one conditional ledger insert, which returns a row only if it applied,
- * then reads the wallet, the entry with the movement's key and the player's
- * sitting in the same transaction. The entry is there if this call or an
- * earlier one applied, and missing if the insert's condition didn't hold. A
- * player with no wallet yet gets one, and it all runs again.
- */
+/** Runs a movement's function, which returns no row for a player with no wallet yet. They get one, and it runs again. */
 async function move(
-  db: D1Database,
+  client: Queryable,
   userId: string,
-  kind: WalletKind,
-  ref: string,
-  insert: D1PreparedStatement,
-  now = new Date(),
-): Promise<Moved> {
-  const statements = [
-    insert,
-    db
-      .prepare(
-        `SELECT balance_cents AS balanceCents, debt_cents AS debtCents,
-           ${IS_BROKE} AS isBroke, ${IS_BANKRUPT_TODAY} AS isBankruptToday,
-           balance_change_cents AS entryBalanceChangeCents,
-           open_sittings.table_id AS sittingTableId,
-           open_sittings.ref AS sittingRef
-         FROM wallets
-         LEFT JOIN ledger
-           ON ledger.user_id = wallets.user_id
-           AND ledger.table_id = ?3 AND ledger.ref = ?4 AND ledger.kind = ?5
-         LEFT JOIN open_sittings
-           ON open_sittings.user_id = wallets.user_id
-         WHERE wallets.user_id = ?1
-         ORDER BY ${MONEY_FIRST} LIMIT 1`,
-      )
-      .bind(userId, utcDay(now), NO_TABLE, ref, kind),
-  ];
-  let [inserted, moved] = await db.batch<MovedRow>(statements);
-  if (moved?.results.length === 0) {
-    await openWallet(db, userId);
-    [inserted, moved] = await db.batch<MovedRow>(statements);
+  sql: string,
+  values: ReadonlyArray<string | number>,
+): Promise<MovementRow> {
+  const send = async () =>
+    (await client.query<MovementRow>(sql, [...values])).rows[0];
+  const moved = await send();
+  if (moved !== undefined) {
+    return moved;
   }
-  return {
-    ...onlyRow(moved),
-    applied: inserted !== undefined && inserted.results.length > 0,
-  };
-}
-
-function selectWallet(db: D1Database, userId: string): D1PreparedStatement {
-  return db
-    .prepare(
-      `SELECT balance_cents AS balanceCents, debt_cents AS debtCents,
-         ${IS_BROKE} AS isBroke, ${IS_BANKRUPT_TODAY} AS isBankruptToday,
-         open_sittings.table_id AS sittingTableId
-       FROM wallets
-       LEFT JOIN open_sittings
-         ON open_sittings.user_id = wallets.user_id
-       WHERE wallets.user_id = ?1
-       ORDER BY ${MONEY_FIRST} LIMIT 1`,
-    )
-    .bind(userId, utcDay(new Date()));
-}
-
-function onlyRow<Row>(result: D1Result<Row> | undefined): Row {
-  const row = result?.results[0];
-  if (row === undefined) {
+  await openWallet(client, userId);
+  const movedOnceOpen = await send();
+  if (movedOnceOpen === undefined) {
     throw new Error("The player has no wallet");
   }
-  return row;
+  return movedOnceOpen;
 }
 
-function walletFrom({
-  balanceCents,
-  debtCents,
-  isBankruptToday,
-  sittingTableId,
-}: WalletRow): PlayerWallet {
+/** Sends a call once more when the ledger refuses its row, since it may have read the ledger too early. */
+async function againOnCheckViolation<Result>(
+  send: () => Promise<Result>,
+): Promise<Result> {
+  try {
+    return await send();
+  } catch (error) {
+    if (!hasCode(error, CHECK_VIOLATION)) {
+      throw error;
+    }
+    return send();
+  }
+}
+
+function walletFrom(row: WalletRow): PlayerWallet {
   return {
-    balanceCents,
-    debtCents,
-    isBankruptToday: isBankruptToday === 1,
-    tableId: sittingTableId,
+    balanceCents: row.balance_cents,
+    debtCents: row.debt_cents,
+    isBankruptToday: row.is_bankrupt_today,
+    tableId: row.sitting_table_code,
   };
 }
 
@@ -486,7 +370,7 @@ function utcDay(date: Date): string {
   return date.toISOString().slice(0, "YYYY-MM-DD".length);
 }
 
-function accepted(moved: Moved): MoneyResult {
+function accepted(moved: MovementRow): MoneyResult {
   return { ok: true, applied: moved.applied, wallet: walletFrom(moved) };
 }
 

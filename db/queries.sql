@@ -510,8 +510,12 @@ ORDER BY played.round_id;
 
 -- WHAT THE WORKER RUNS TODAY -----------------------------------------------------
 -- 100 is the engine's BROKE_BELOW_CENTS, and 100000 MARKER_CENTS,
--- STARTING_GRANT_CENTS and the Worker's SAVED_BALANCE_CENTS. A repayment, a bankruptcy and the grants for saving an
--- account have the marker's shape.
+-- STARTING_GRANT_CENTS and the Worker's SAVED_BALANCE_CENTS. The functions are in
+-- migrations/0002_money_functions.sql. repay_debt, declare_bankruptcy and
+-- saved_grants are there too, and called the same way. The two that count
+-- guesses and emails are in migrations/0003_account_functions.sql, with those that
+-- set a password, and their limits are the Worker's. create_table is in
+-- migrations/0004_table_functions.sql, and its limits are the Worker's too.
 
 -- name: open_wallet
 -- Gives a new player their wallet and the starting grant, once.
@@ -520,27 +524,8 @@ INSERT INTO ledger
 VALUES (:'new_player_id', 'wallet', 'signup', 'grant', 100000, 0);
 
 -- name: buy_in
--- Takes the whole wallet to a table, unless the player has a sitting open or this one was refunded. The last statement says how much it was, on a repeat too.
-BEGIN;
-SELECT lock_wallets(ARRAY[:'new_player_id']::uuid[]);
-INSERT INTO ledger
-  (user_id, table_code, ref, kind, balance_change_cents, debt_change_cents)
-SELECT user_id, :'table_code', :'new_sitting_ref', 'buyIn', -balance_cents, 0
-FROM wallets
-WHERE user_id = :'new_player_id'
-  AND NOT EXISTS (
-    SELECT FROM open_sittings WHERE open_sittings.user_id = wallets.user_id
-  )
-  AND NOT EXISTS (
-    SELECT FROM ledger
-    WHERE ledger.user_id = wallets.user_id
-      AND ledger.table_code = :'table_code'
-      AND ledger.ref = :'new_sitting_ref' AND ledger.kind = 'refund'
-  );
-SELECT -balance_change_cents AS taken_cents FROM ledger
-WHERE user_id = :'new_player_id' AND table_code = :'table_code'
-  AND ref = :'new_sitting_ref' AND kind = 'buyIn';
-COMMIT;
+-- Takes the whole wallet to a table, unless the player has a sitting open or this one was refunded. It says how much it was, on a repeat too, or null.
+SELECT buy_in(:'new_player_id', :'table_code', :'new_sitting_ref') AS taken_cents;
 
 -- name: read_wallet
 -- A player's wallet, whether they went bankrupt today, and the table with their money. A seat they're in comes before a hand they left.
@@ -570,73 +555,19 @@ ORDER BY
 LIMIT 1;
 
 -- name: refund
--- Gives a buy-in back. With none to give back it still leaves a row, which keeps out one that arrives late.
-BEGIN;
-SELECT lock_wallets(ARRAY[:'new_player_id']::uuid[]);
-INSERT INTO ledger
-  (user_id, table_code, ref, kind, balance_change_cents, debt_change_cents)
-SELECT :'new_player_id', :'table_code', :'new_sitting_ref', 'refund',
-  coalesce((
-    SELECT -balance_change_cents FROM ledger
-    WHERE user_id = :'new_player_id' AND table_code = :'table_code'
-      AND ref = :'new_sitting_ref' AND kind = 'buyIn'
-  ), 0), 0;
--- A player who saved their account is brought up to 100000, once, when no table has money of theirs. It's kept even at 0, or a rich player would get it once they'd lost.
-INSERT INTO ledger
-  (user_id, table_code, ref, kind, balance_change_cents, debt_change_cents)
-SELECT user_id, 'wallet', 'save-top-up', 'grant',
-  greatest(0, 100000 - balance_cents), 0
-FROM wallets
-WHERE user_id = :'new_player_id'
-  AND NOT EXISTS (
-    SELECT FROM open_sittings WHERE open_sittings.user_id = wallets.user_id
-  )
-  AND EXISTS (
-    SELECT FROM ledger
-    WHERE ledger.user_id = wallets.user_id AND ledger.table_code = 'wallet'
-      AND ledger.ref = 'save-debt' AND ledger.kind = 'grant'
-  );
-COMMIT;
+-- Gives a buy-in back. With none to give back it still leaves a row, which keeps out one that arrives late. A player who saved their account is then topped up, once, if no table has money of theirs.
+SELECT refund(:'new_player_id', :'table_code', :'new_sitting_ref', 100000);
 
 -- name: cash_out
--- Pays a player what they leave a table with, and ends the sitting. An early cash-out, for a hand still in play, is the same without the second insert.
-BEGIN;
-SELECT lock_wallets(ARRAY[:'seated_player_id']::uuid[]);
-INSERT INTO ledger
-  (user_id, table_code, ref, kind, balance_change_cents, debt_change_cents)
-VALUES (:'seated_player_id', :'seated_table_code', :'seated_sitting_ref',
-  'cashOut', :cash_out_cents, 0);
--- A player who saved their account is brought up to 100000, once, when no table has money of theirs. It's kept even at 0, or a rich player would get it once they'd lost.
-INSERT INTO ledger
-  (user_id, table_code, ref, kind, balance_change_cents, debt_change_cents)
-SELECT user_id, 'wallet', 'save-top-up', 'grant',
-  greatest(0, 100000 - balance_cents), 0
-FROM wallets
-WHERE user_id = :'seated_player_id'
-  AND NOT EXISTS (
-    SELECT FROM open_sittings WHERE open_sittings.user_id = wallets.user_id
-  )
-  AND EXISTS (
-    SELECT FROM ledger
-    WHERE ledger.user_id = wallets.user_id AND ledger.table_code = 'wallet'
-      AND ledger.ref = 'save-debt' AND ledger.kind = 'grant'
-  );
-COMMIT;
+-- Pays a player what they leave a table with, and ends the sitting, with the same top-up after it. Early cash-outs and markers lent at a seat go in the same way, and one call takes many players' entries.
+SELECT record_entries(jsonb_build_array(jsonb_build_object(
+  'kind', 'cashOut', 'userId', :'seated_player_id',
+  'tableCode', :'seated_table_code', 'ref', :'seated_sitting_ref',
+  'balanceChangeCents', :cash_out_cents, 'debtChangeCents', 0)), 100000);
 
 -- name: take_marker
--- Lends a marker, only to a player who is broke with no money at a table. It returns a row only if it lent one.
-BEGIN;
-SELECT lock_wallets(ARRAY[:'new_player_id']::uuid[]);
-INSERT INTO ledger
-  (user_id, table_code, ref, kind, balance_change_cents, debt_change_cents)
-SELECT user_id, 'wallet', :'marker_key', 'marker', 100000, 100000
-FROM wallets
-WHERE user_id = :'new_player_id' AND balance_cents < 100
-  AND NOT EXISTS (
-    SELECT FROM open_sittings WHERE open_sittings.user_id = wallets.user_id
-  )
-RETURNING kind, balance_after_cents, debt_after_cents;
-COMMIT;
+-- Lends a marker, only to a player who is broke with no money at a table. Either way it says what the wallet has, and which sitting has their money.
+SELECT * FROM take_marker(:'new_player_id', :'marker_key', :'utc_day', 100, 100000);
 
 -- name: player_names
 -- What others see some players as.
@@ -645,14 +576,16 @@ WHERE "id" = ANY (ARRAY[:'player_id', :'new_player_id']::uuid[])
 ORDER BY name;
 
 -- name: visit_table
--- Notes that a player is on their way to a live table, which keeps the cleanup off it. No row from the first statement means there's no such table.
-BEGIN;
-UPDATE live_tables SET last_visit_at = now()
-WHERE code = :'table_code' RETURNING code;
-INSERT INTO table_visits (user_id, code)
-SELECT :'new_player_id', code FROM live_tables WHERE code = :'table_code'
-ON CONFLICT DO NOTHING;
-COMMIT;
+-- Notes that a player is on their way to a live table, which keeps the cleanup off it. False when there's no such table.
+WITH visited AS (
+  UPDATE live_tables SET last_visit_at = now()
+  WHERE code = :'table_code' RETURNING code
+), noted AS (
+  INSERT INTO table_visits (user_id, code)
+  SELECT :'new_player_id', code FROM visited
+  ON CONFLICT DO NOTHING
+)
+SELECT EXISTS (SELECT FROM visited) AS is_there;
 
 -- name: visited_tables
 -- Every live table a player may have a page open at.
@@ -672,33 +605,23 @@ SELECT code, name, seats_taken FROM (
 ) AS emptiest
 ORDER BY seats_taken DESC, created_at DESC, code;
 
--- name: tables_made_today
--- How many tables a player and an IP have made in a day, for their limits.
-SELECT
-  (SELECT count(*) FROM live_tables
-    WHERE creator_id = :'player_id'
-      AND created_at > now() - interval '1 day') AS by_player,
-  (SELECT count(*) FROM live_tables
-    WHERE ip = :'ip' AND created_at > now() - interval '1 day') AS by_ip;
-
--- name: remove_unopened_tables
--- Clears out tables made over a day ago that nobody opened, which have no object to do it.
-DELETE FROM live_tables
-WHERE last_visit_at IS NULL AND created_at <= now() - interval '1 day';
+-- name: create_table
+-- Makes a table, or says it's a repeat, past a limit, or that its code is taken. Tables made over a day ago that nobody opened are cleared out first, since they have no object to do it.
+SELECT * FROM create_table(:'new_table_code', :'player_id', :'ip', :'request_key',
+  'Night owls', now(), 10, 20);
 
 -- name: remove_table
 -- Takes a table out once it's been empty a day, unless someone has visited since it emptied. Its visits go with it.
 DELETE FROM live_tables
 WHERE code = :'table_code' AND last_visit_at <= now() - interval '1 day';
 
--- name: password_guesses_made
--- How many passwords have been tried at an email and from an IP, for the limits, after the old ones are cleared out.
-DELETE FROM password_guesses WHERE guessed_at <= now() - interval '15 minutes';
-SELECT
-  (SELECT count(*) FROM password_guesses
-    WHERE email = :'email' AND ip = :'ip') AS by_both,
-  (SELECT count(*) FROM password_guesses WHERE email = :'email') AS by_email,
-  (SELECT count(*) FROM password_guesses WHERE ip = :'ip') AS by_ip;
+-- name: reserve_guess
+-- Counts a guess at a password before it's checked, after the old ones are cleared out. False when there have been too many.
+SELECT reserve_guess(:'email', :'ip', now(), 900, 5, 20, 20) AS is_counted;
+
+-- name: reserve_email
+-- Counts an email before it's sent, or says which kind of limit it's past.
+SELECT reserve_email(:'email', :'ip', now(), 5, 10, 20, 500) AS reservation;
 
 
 -- WHAT THE SCHEMA CAN'T ANSWER -----------------------------------------------------

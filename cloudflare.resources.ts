@@ -1,14 +1,4 @@
 /** Neither id is secret. */
-export const PRODUCTION_DB = {
-  id: "4aeee495-c355-4db3-9a7c-90df81949a2e",
-  name: "aceface",
-};
-export const PREVIEW_DB = {
-  id: "a9ef6692-d929-4048-8361-bb52eebddef7",
-  name: "aceface-preview",
-};
-
-/** Neither id is secret. */
 export const PRODUCTION_HYPERDRIVE = {
   id: "625974fe010e4449ac4015b42522c7b2",
 };

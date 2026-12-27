@@ -16,22 +16,34 @@ import {
   runDurableObjectAlarm,
   runInDurableObject,
 } from "cloudflare:test";
-import { env, exports } from "cloudflare:workers";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { exports } from "cloudflare:workers";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 
 import { ROULETTE_TABLE, STARTING_GRANT_CENTS } from "../../apiContract.ts";
 import { readWallet } from "../money.ts";
+import { requestPool } from "../postgres.ts";
 import { sendEntries } from "./outbox.ts";
 import type { OutboxItem } from "./outbox.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
-import { joinRoulette, tableNamed } from "../testing/seats.ts";
+import { acceptAll, refuseRounds } from "../testing/ledger.ts";
+import { dropInstance, joinRoulette, tableNamed } from "../testing/seats.ts";
 import type { RoulettePlayer } from "../testing/seats.ts";
 
 const RED: Bets = { red: 1000 };
 const BLACK_AND_ZEROS: Bets = { black: 2000, "0-00": 500 };
 
-const db = env.DB;
+const db = requestPool();
+
+afterAll(() => db.end());
 
 let players: Array<RoulettePlayer> = [];
 
@@ -54,7 +66,7 @@ afterEach(async () => {
     );
     expect(attached).toBe(0);
   });
-  await acceptRounds();
+  await acceptAll();
   await acceptStorage();
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -66,6 +78,7 @@ function table() {
 
 async function clearTable(): Promise<void> {
   const state = roulette.openTable(createTableRules(), Date.now(), () => 0);
+  await dropInstance(table());
   await runInDurableObject(table(), async (_, { storage }) => {
     storage.sql.exec(
       `UPDATE table_record
@@ -138,17 +151,6 @@ async function outboxSent(): Promise<void> {
   });
 }
 
-/** Has D1 refuse every round until `acceptRounds`. */
-async function refuseRounds(): Promise<void> {
-  await db.exec(
-    "CREATE TRIGGER refused_round BEFORE INSERT ON rounds BEGIN SELECT RAISE(ABORT, 'D1 refused it'); END",
-  );
-}
-
-async function acceptRounds(): Promise<void> {
-  await db.exec("DROP TRIGGER IF EXISTS refused_round");
-}
-
 /** Has the table's storage refuse every change until `acceptStorage`. */
 async function refuseStorage(): Promise<void> {
   await runInDurableObject(table(), (_, { storage }) => {
@@ -194,46 +196,52 @@ async function walletCents({ guest }: Seated): Promise<number | undefined> {
   return (await readWallet(db, guest.id))?.balanceCents;
 }
 
-function ledgerCents({ guest }: Seated): Promise<number | null> {
-  return db
-    .prepare(
-      "SELECT sum(balance_change_cents) AS cents FROM ledger WHERE user_id = ?1",
-    )
-    .bind(guest.id)
-    .first<number>("cents");
+async function ledgerCents({ guest }: Seated): Promise<number | undefined> {
+  const { rows } = await db.query<{ cents: number }>(
+    `SELECT sum(balance_change_cents)::bigint AS cents FROM ledger
+     WHERE user_id = $1`,
+    [guest.id],
+  );
+  return rows[0]?.cents;
 }
 
 async function ledgerKinds({ guest }: Seated): Promise<ReadonlyArray<string>> {
-  const { results } = await db
-    .prepare("SELECT kind FROM ledger WHERE user_id = ?1 ORDER BY id")
-    .bind(guest.id)
-    .all<{ kind: string }>();
-  return results.map(({ kind }) => kind);
+  const { rows } = await db.query<{ kind: string }>(
+    "SELECT kind FROM ledger WHERE user_id = $1 ORDER BY id",
+    [guest.id],
+  );
+  return rows.map(({ kind }) => kind);
 }
 
-function openSittings({ guest }: Seated): Promise<number | null> {
-  return db
-    .prepare("SELECT count(*) AS n FROM open_sittings WHERE user_id = ?1")
-    .bind(guest.id)
-    .first<number>("n");
+async function openSittings({ guest }: Seated): Promise<number | undefined> {
+  const { rows } = await db.query<{ n: number }>(
+    "SELECT count(*) AS n FROM open_sittings WHERE user_id = $1",
+    [guest.id],
+  );
+  return rows[0]?.n;
 }
 
 /** The player's rounds in the history, with what each seat in them came to. */
 async function rounds({ guest }: Seated) {
-  const { results } = await db
-    .prepare(
-      `SELECT game, table_id AS tableId, summary ->> 'pocket' AS pocket,
-         (SELECT json_group_array(json_array(seat, user_id, net_cents) ORDER BY seat)
-          FROM round_players AS everyone WHERE everyone.round_id = rounds.id) AS players
-       FROM rounds JOIN round_players ON round_id = rounds.id
-       WHERE user_id = ?1`,
-    )
-    .bind(guest.id)
-    .all<{ game: string; tableId: string; pocket: string; players: string }>();
-  return results.map((round) => ({
-    ...round,
-    players: JSON.parse(round.players) as unknown,
-  }));
+  const { rows } = await db.query<{
+    game: string;
+    tableId: string;
+    outcome: string;
+    pocket: string;
+    players: ReadonlyArray<ReadonlyArray<string | number>>;
+  }>(
+    `SELECT game, code AS "tableId", outcome, summary ->> 'pocket' AS pocket,
+       (SELECT json_agg(json_build_array(seat, user_id, wagered_cents, net_cents)
+          ORDER BY seat)
+        FROM round_players AS everyone
+        WHERE everyone.round_id = rounds.id) AS players
+     FROM rounds JOIN tables ON tables.id = table_id
+     JOIN round_players ON round_players.round_id = rounds.id
+     JOIN round_details ON round_details.round_id = rounds.id
+     WHERE user_id = $1`,
+    [guest.id],
+  );
+  return rows;
 }
 
 /** Two players bet and both ask for the spin. */
@@ -292,10 +300,11 @@ describe("two players on one spin", () => {
       {
         game: "roulette",
         tableId: ROULETTE_TABLE,
+        outcome: pockets[0],
         pocket: pockets[0],
         players: [
-          [1, one.guest.id, net(RED, pockets[0])],
-          [2, two.guest.id, net(BLACK_AND_ZEROS, pockets[0])],
+          [1, one.guest.id, 1000, net(RED, pockets[0])],
+          [2, two.guest.id, 2500, net(BLACK_AND_ZEROS, pockets[0])],
         ],
       },
     ]);
@@ -364,18 +373,20 @@ describe("a table that dies before a spin is stored", () => {
   });
 });
 
-/** The spin is stored and sent, and D1 doesn't have its round. */
+/** The spin is stored and sent, and Postgres doesn't have its round. */
 async function unrecordedSpin() {
-  vi.spyOn(console, "error").mockReturnValue();
+  const log = vi.spyOn(console, "error").mockReturnValue();
   const one = await seated(1);
   await bet(one, RED);
   await refuseRounds();
   one.player.act(1, { type: "ready" });
   const pocket = await drawnFor(one);
   await vi.waitFor(async () => {
-    expect((await stored()).outbox).toMatchObject([{ attempts: 1 }]);
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining("outboxEntryFailed"),
+    );
   });
-  await acceptRounds();
+  await acceptAll();
   return { one, pocket };
 }
 
@@ -400,12 +411,11 @@ describe("a table that dies once a spin is stored", () => {
     );
   });
 
-  test("records its round once when D1 already had it", async () => {
+  test("records its round once when Postgres already had it", async () => {
     const { one, pocket } = await unrecordedSpin();
     const { outbox } = await stored();
     await sendEntries(
-      db,
-      "roulette",
+      { game: "roulette", rules: createTableRules() },
       outbox.map(({ entry }) => entry),
     );
 
@@ -414,7 +424,7 @@ describe("a table that dies once a spin is stored", () => {
     await outboxSent();
 
     expect(await rounds(one)).toMatchObject([
-      { pocket, players: [[1, one.guest.id, net(RED, pocket)]] },
+      { pocket, players: [[1, one.guest.id, 1000, net(RED, pocket)]] },
     ]);
   });
 });
@@ -437,6 +447,7 @@ describe("every sitting ends in one cashOut", () => {
 
     for (let window = 0; window < MISSED_WINDOWS_BEFORE_RELEASE; window += 1) {
       await bet(one, RED);
+      await outboxSent();
       await runNextAlarm();
       await drawnFor(one);
     }

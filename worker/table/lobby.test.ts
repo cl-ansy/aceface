@@ -7,19 +7,34 @@ import {
   runDurableObjectAlarm,
   runInDurableObject,
 } from "cloudflare:test";
-import { env, exports } from "cloudflare:workers";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { exports } from "cloudflare:workers";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 
 import { PERMANENT_TABLES } from "../../apiContract.ts";
 import type { GameName, LobbyTable } from "../../apiContract.ts";
 import { VACANT_MS } from "./alarmTime.ts";
 import { MAX_LISTED_TABLES, PERMANENT_TIMEOUT_MS } from "./lobby.ts";
 import { RETRY_MS } from "./outbox.ts";
-import { createTable } from "./tableCodes.ts";
+import { createTable, saveSeatsTaken } from "./tableCodes.ts";
 import { TableObject } from "./tableObject.ts";
+import { requestPool } from "../postgres.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
-import { holdSeatCount, interceptSeatCount } from "../testing/seatCounts.ts";
+import { asOwner } from "../testing/ledger.ts";
+import {
+  failNextQuery,
+  hangNextQuery,
+  interceptQuery,
+} from "../testing/queries.ts";
+import { holdSeatCount, SEAT_COUNT_WRITE } from "../testing/seatCounts.ts";
 import {
   joinRoulette,
   joinTable,
@@ -61,7 +76,9 @@ const CODE_ENDS = "23456789"
   .split("")
   .flatMap((one, _, all) => all.map((other) => one + other));
 
-const db = env.DB;
+const db = requestPool();
+
+afterAll(() => db.end());
 
 let owner: Guest;
 let players: Array<{ readonly player: TablePlayer; readonly table: string }> =
@@ -72,7 +89,7 @@ beforeEach(async () => {
   vi.spyOn(console, "info").mockReturnValue();
   stubTurnstile(true);
   await stackTable([]);
-  await db.prepare("DELETE FROM tables").run();
+  await db.query("DELETE FROM live_tables");
   owner = await createGuest();
 });
 
@@ -82,10 +99,6 @@ afterEach(async () => {
     player.socket.close();
   }
   players = [];
-  await db.batch([
-    db.prepare("DROP TRIGGER IF EXISTS log_landed"),
-    db.prepare("DROP TABLE IF EXISTS landed"),
-  ]);
   for (const table of tables) {
     await socketsGone(table);
   }
@@ -123,13 +136,10 @@ async function newTable(
   return code;
 }
 
-/** A table D1 has this many seated at, with no object behind it. */
+/** A table Postgres has this many seated at, with no object behind it. */
 async function tableWith(seatsTaken: number, ageMs = 0): Promise<string> {
   const code = await newTable(NAME, ageMs);
-  await db
-    .prepare("UPDATE tables SET seats_taken = ?2 WHERE code = ?1")
-    .bind(code, seatsTaken)
-    .run();
+  await saveSeatsTaken(db, code, seatsTaken);
   return code;
 }
 
@@ -152,11 +162,11 @@ async function sit(
 
 async function seatsReported(code: string, seatsTaken: number): Promise<void> {
   await vi.waitFor(async () => {
-    const stored = await db
-      .prepare("SELECT seats_taken FROM tables WHERE code = ?1")
-      .bind(code)
-      .first<number>("seats_taken");
-    expect(stored).toBe(seatsTaken);
+    const { rows } = await db.query(
+      "SELECT seats_taken FROM live_tables WHERE code = $1",
+      [code],
+    );
+    expect(rows).toEqual([{ seats_taken: seatsTaken }]);
   });
 }
 
@@ -177,12 +187,10 @@ async function lobbyCodes(): Promise<ReadonlyArray<string>> {
   return (await lobby()).map(({ code }) => code);
 }
 
-/** Has the next count D1 is sent fail, and says when it has. */
+/** Has the next count Postgres is sent fail, and says when it has. */
 function failSeatCount(): () => Promise<void> {
   const log = vi.spyOn(console, "error").mockReturnValue();
-  interceptSeatCount(async () => {
-    throw new Error("D1 is down");
-  });
+  failNextQuery(SEAT_COUNT_WRITE);
   return async () => {
     await vi.waitFor(() => {
       expect(log).toHaveBeenCalledWith(
@@ -300,20 +308,6 @@ test("no timer is left once a permanent table has answered", async () => {
     ([, ms]) => ms === PERMANENT_TIMEOUT_MS,
   );
   expect(clear).toHaveBeenCalledWith(set.mock.results[index]?.value);
-});
-
-test("a table made before there was a lobby never shows, with people at it too", async () => {
-  const code = "222222";
-  await db
-    .prepare(
-      "INSERT INTO tables (code, creator_id, ip, created_at) VALUES (?1, ?2, 'ip', 0)",
-    )
-    .bind(code, owner.id)
-    .run();
-  await sit(code);
-  await seatsReported(code, 1);
-
-  expect(await lobbyCodes()).toEqual(["main", "roulette"]);
 });
 
 describe("a new table", () => {
@@ -437,15 +431,15 @@ describe("the order", () => {
 
 test("past the most it lists, the lobby leaves full tables out first", async () => {
   await tableWith(SEAT_COUNT);
-  await db.batch(
-    Array.from({ length: MAX_LISTED_TABLES }, (_, index) =>
-      db
-        .prepare(
-          `INSERT INTO tables (code, creator_id, ip, created_at, is_listed, seats_taken)
-           VALUES (?1, ?2, 'ip', 0, 1, 1)`,
-        )
-        .bind(`2222${CODE_ENDS[index]}`, owner.id),
-    ),
+  await db.query(
+    `INSERT INTO live_tables
+       (code, creator_id, ip, idempotency_key, created_at, seats_taken)
+     SELECT code, $2, 'ip', gen_random_uuid(), now(), 1
+     FROM unnest($1::text[]) AS code`,
+    [
+      CODE_ENDS.slice(0, MAX_LISTED_TABLES).map((end) => `2222${end}`),
+      owner.id,
+    ],
   );
 
   const coded = (await lobby()).filter(
@@ -457,7 +451,7 @@ test("past the most it lists, the lobby leaves full tables out first", async () 
   );
 });
 
-describe("a seat count D1 didn't take", () => {
+describe("a seat count Postgres didn't take", () => {
   test("is sent again from the alarm", async () => {
     const code = await newTable();
     const failed = failSeatCount();
@@ -476,6 +470,23 @@ describe("a seat count D1 didn't take", () => {
     await sit(code);
     await failed();
     await evictDurableObject(tableNamed(code));
+
+    vi.advanceTimersByTime(RETRY_MS);
+    await runDurableObjectAlarm(tableNamed(code));
+
+    await seatsReported(code, 1);
+  });
+
+  test("is sent again after a write that's never answered", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const code = await newTable();
+    hangNextQuery(SEAT_COUNT_WRITE);
+    await sit(code);
+    await vi.waitFor(() => {
+      expect(log).toHaveBeenCalledWith(
+        expect.stringContaining("seatsUnreported"),
+      );
+    });
 
     vi.advanceTimersByTime(RETRY_MS);
     await runDurableObjectAlarm(tableNamed(code));
@@ -503,7 +514,7 @@ describe("a seat count D1 didn't take", () => {
   test("ends up right when it landed and the answer was lost", async () => {
     vi.spyOn(console, "error").mockReturnValue();
     const code = await newTable();
-    interceptSeatCount(async (write) => {
+    interceptQuery(SEAT_COUNT_WRITE, async (write) => {
       await write();
       throw new Error("The answer was lost");
     });
@@ -516,7 +527,7 @@ describe("a seat count D1 didn't take", () => {
   });
 });
 
-describe("while a seat count is on its way to D1", () => {
+describe("while a seat count is on its way to Postgres", () => {
   test("another player can sit", async () => {
     const code = await newTable();
     const count = holdSeatCount();
@@ -543,13 +554,19 @@ describe("while a seat count is on its way to D1", () => {
   });
 
   test("a newer one waits for it", async () => {
-    await db.batch([
-      db.prepare("CREATE TABLE landed (seats_taken INTEGER)"),
-      db.prepare(
-        `CREATE TRIGGER log_landed AFTER UPDATE OF seats_taken ON tables
-         BEGIN INSERT INTO landed VALUES (NEW.seats_taken); END`,
-      ),
-    ]);
+    await asOwner(`
+      CREATE TABLE landed (
+        id integer GENERATED ALWAYS AS IDENTITY, seats_taken integer
+      );
+      GRANT SELECT, INSERT ON landed TO aceface_worker;
+      CREATE FUNCTION log_landed() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          INSERT INTO public.landed (seats_taken) VALUES (NEW.seats_taken);
+          RETURN NULL;
+        END;
+      $$;
+      CREATE TRIGGER log_landed AFTER UPDATE OF seats_taken ON live_tables
+      FOR EACH ROW EXECUTE FUNCTION log_landed();`);
     const code = await newTable();
     const count = holdSeatCount();
     await sit(code);
@@ -559,8 +576,10 @@ describe("while a seat count is on its way to D1", () => {
     await count.release();
     await seatsReported(code, 2);
 
-    const { results } = await db.prepare("SELECT * FROM landed").all();
-    expect(results).toEqual([{ seats_taken: 1 }, { seats_taken: 2 }]);
+    const { rows } = await db.query(
+      "SELECT seats_taken FROM landed ORDER BY id",
+    );
+    expect(rows).toEqual([{ seats_taken: 1 }, { seats_taken: 2 }]);
   });
 
   test("the cleanup still deletes the table for good", async () => {

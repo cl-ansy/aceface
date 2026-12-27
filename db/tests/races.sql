@@ -8,12 +8,49 @@ SELECT test.connect('b', 'aceface_worker') \g /dev/null
 SELECT test.connect('c', 'aceface_worker') \g /dev/null
 SELECT test.connect('admin', 'postgres') \g /dev/null
 
--- The movements, as they are in queries.sql, with the lock on its own.
 CREATE FUNCTION test.lock(player uuid) RETURNS text LANGUAGE sql AS $$
   SELECT format('SELECT lock_wallets(ARRAY[%L]::uuid[]); ', player);
 $$;
 
+-- The movements, as the Worker calls them. dblink reads one column.
 CREATE FUNCTION test.buy_in(player uuid, sitting text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('SELECT buy_in(%L, ''main'', %L); ', player, sitting);
+$$;
+
+CREATE FUNCTION test.refund(player uuid, sitting text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('SELECT refund(%L, ''main'', %L, 100000); ', player, sitting);
+$$;
+
+CREATE FUNCTION test.marker(player uuid, key text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('SELECT applied FROM take_marker(%L, %L, ''2026-12-26'', 100,
+    100000); ', player, key);
+$$;
+
+CREATE FUNCTION test.repayment(player uuid, key text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('SELECT applied FROM repay_debt(%L, %L, 60000, ''2026-12-26''); ',
+    player, key);
+$$;
+
+CREATE FUNCTION test.bankruptcy(player uuid, utc_day text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('SELECT applied FROM declare_bankruptcy(%L, %L, 100, 100000); ',
+    player, utc_day);
+$$;
+
+CREATE FUNCTION test.early_cash_out(player uuid, sitting text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('SELECT record_entries(%L, 100000); ',
+    jsonb_build_array(jsonb_build_object('kind', 'earlyCashOut', 'userId', player,
+      'tableCode', 'main', 'ref', sitting, 'balanceChangeCents', 60000,
+      'debtChangeCents', 0)));
+$$;
+
+-- The same checks and inserts without the lock, which the functions always take.
+CREATE FUNCTION test.unlocked_buy_in(player uuid, sitting text) RETURNS text
 LANGUAGE sql AS $$
   SELECT format('INSERT INTO ledger (user_id, table_code, ref, kind,
       balance_change_cents, debt_change_cents)
@@ -26,7 +63,7 @@ LANGUAGE sql AS $$
     player, sitting);
 $$;
 
-CREATE FUNCTION test.refund(player uuid, sitting text) RETURNS text
+CREATE FUNCTION test.unlocked_refund(player uuid, sitting text) RETURNS text
 LANGUAGE sql AS $$
   SELECT format('INSERT INTO ledger (user_id, table_code, ref, kind,
       balance_change_cents, debt_change_cents)
@@ -36,7 +73,7 @@ LANGUAGE sql AS $$
     player, sitting);
 $$;
 
-CREATE FUNCTION test.marker(player uuid, key text) RETURNS text
+CREATE FUNCTION test.unlocked_marker(player uuid, key text) RETURNS text
 LANGUAGE sql AS $$
   SELECT format('INSERT INTO ledger (user_id, table_code, ref, kind,
       balance_change_cents, debt_change_cents)
@@ -47,25 +84,52 @@ LANGUAGE sql AS $$
     player, key);
 $$;
 
+CREATE FUNCTION test.unlocked_repayment(player uuid, key text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('INSERT INTO ledger (user_id, table_code, ref, kind,
+      balance_change_cents, debt_change_cents)
+    SELECT user_id, ''wallet'', %2$L, ''repayment'', -60000, -60000 FROM wallets
+    WHERE user_id = %1$L AND balance_cents >= 60000 AND debt_cents >= 60000; ',
+    player, key);
+$$;
+
+CREATE FUNCTION test.unlocked_bankruptcy(player uuid, utc_day text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('INSERT INTO ledger (user_id, table_code, ref, kind,
+      balance_change_cents, debt_change_cents)
+    SELECT user_id, ''wallet'', %2$L, ''bankruptcy'', 100000, -debt_cents
+    FROM wallets
+    WHERE user_id = %1$L AND debt_cents > 0 AND balance_cents < 100
+      AND NOT EXISTS (SELECT FROM open_sittings
+        WHERE open_sittings.user_id = wallets.user_id); ',
+    player, utc_day);
+$$;
+
+CREATE FUNCTION test.unlocked_early_cash_out(player uuid, sitting text)
+RETURNS text LANGUAGE sql AS $$
+  SELECT format('SELECT test.move(%L, %L, ''earlyCashOut'', 60000, 0); ',
+    player, sitting);
+$$;
+
 -- TWO BUY-INS
 
 SELECT test.new_player(100000) AS player \gset
-SELECT test.race(test.lock(:'player') || test.buy_in(:'player', 'one'),
-  test.lock(:'player') || test.buy_in(:'player', 'two')) AS outcome \gset
+SELECT test.race(test.buy_in(:'player', 'one'),
+  test.buy_in(:'player', 'two')) AS outcome \gset
 SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND min(ref) = 'one'
     AND min(balance_change_cents) = -100000,
   'of two buy-ins the first takes the money, and the second takes nothing')
 FROM ledger WHERE user_id = :'player' AND kind = 'buyIn';
 
 SELECT test.new_player(100000) AS player \gset
-SELECT test.race(test.buy_in(:'player', 'one'), test.buy_in(:'player', 'two'))
-  AS outcome \gset
+SELECT test.race(test.unlocked_buy_in(:'player', 'one'),
+  test.unlocked_buy_in(:'player', 'two')) AS outcome \gset
 SELECT test.ok(:'outcome' = '23514',
   '  without the lock, the second passes its check and fails as an overdraft');
 
 SELECT test.new_player(100000) AS player \gset
-SELECT test.race(test.lock(:'player') || test.buy_in(:'player', 'one'),
-  test.lock(:'player') || test.buy_in(:'player', 'one')) AS outcome \gset
+SELECT test.race(test.buy_in(:'player', 'one'),
+  test.buy_in(:'player', 'one')) AS outcome \gset
 SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
   'one buy-in sent twice at once is taken once')
 FROM ledger WHERE user_id = :'player' AND kind = 'buyIn';
@@ -73,81 +137,148 @@ FROM ledger WHERE user_id = :'player' AND kind = 'buyIn';
 -- TWO MARKERS
 
 SELECT test.new_player(0) AS player \gset
-SELECT test.race(test.lock(:'player') || test.marker(:'player', 'one'),
-  test.lock(:'player') || test.marker(:'player', 'two')) AS outcome \gset
+SELECT test.race(test.marker(:'player', 'one'),
+  test.marker(:'player', 'two')) AS outcome \gset
 SELECT test.ok(:'outcome' = 'done' AND debt_cents = 100000,
   'of two markers only the first is lent')
 FROM wallets WHERE user_id = :'player';
 
 SELECT test.new_player(0) AS player \gset
-SELECT test.race(test.marker(:'player', 'one'), test.marker(:'player', 'two'))
-  AS outcome \gset
+SELECT test.race(test.unlocked_marker(:'player', 'one'),
+  test.unlocked_marker(:'player', 'two')) AS outcome \gset
 SELECT test.ok(debt_cents = 200000, '  without the lock, both are lent')
 FROM wallets WHERE user_id = :'player';
+
+-- TWO REPAYMENTS
+
+SELECT test.new_player(0) AS player \gset
+SELECT test.move(:'player', 'debt', 'marker', 100000, 100000) \g /dev/null
+SELECT test.race(test.repayment(:'player', 'one'), test.repayment(:'player', 'two'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND balance_cents = 40000 AND debt_cents = 40000,
+  'of two repayments that can''t both be paid, only the first is')
+FROM wallets WHERE user_id = :'player';
+
+SELECT test.new_player(0) AS player \gset
+SELECT test.move(:'player', 'debt', 'marker', 100000, 100000) \g /dev/null
+SELECT test.race(test.unlocked_repayment(:'player', 'one'),
+  test.unlocked_repayment(:'player', 'two')) AS outcome \gset
+SELECT test.ok(:'outcome' = '23514',
+  '  without the lock, the second passes its check and fails as an overdraft');
+
+-- TWO BANKRUPTCIES
+-- On either side of midnight, since the trigger drops a second one with the same
+-- day whether or not there's a lock.
+
+SELECT test.new_player(0) AS player \gset
+SELECT test.move(:'player', 'debt', 'marker', 100000, 100000) \g /dev/null
+SELECT test.move(:'player', 'one', 'buyIn', -100000, 0) \g /dev/null
+SELECT test.move(:'player', 'one', 'cashOut', 0, 0) \g /dev/null
+SELECT test.race(test.bankruptcy(:'player', '2026-12-26'),
+  test.bankruptcy(:'player', '2026-12-27')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND balance_cents = 100000 AND debt_cents = 0,
+  'of two bankruptcies only the first gives the grant')
+FROM wallets WHERE user_id = :'player';
+
+SELECT test.new_player(0) AS player \gset
+SELECT test.move(:'player', 'debt', 'marker', 100000, 100000) \g /dev/null
+SELECT test.move(:'player', 'one', 'buyIn', -100000, 0) \g /dev/null
+SELECT test.move(:'player', 'one', 'cashOut', 0, 0) \g /dev/null
+SELECT test.race(test.unlocked_bankruptcy(:'player', '2026-12-26'),
+  test.unlocked_bankruptcy(:'player', '2026-12-27')) AS outcome \gset
+SELECT test.ok(:'outcome' = '23514',
+  '  without the lock, the second passes its check and clears a debt that''s gone');
+
+-- A REPAYMENT AND A SAVE
+
+CREATE FUNCTION test.save(player uuid, account uuid) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('SELECT saved_grants(%L, %L, 100000); ', player, account);
+$$;
+
+CREATE FUNCTION test.unlocked_save(player uuid) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('INSERT INTO ledger (user_id, table_code, ref, kind,
+      balance_change_cents, debt_change_cents)
+    SELECT user_id, ''wallet'', ''save-debt'', ''grant'', 0, -debt_cents
+    FROM wallets WHERE user_id = %L; ', player);
+$$;
+
+SELECT test.new_player(0) AS player \gset
+SELECT test.move(:'player', 'debt', 'marker', 100000, 100000) \g /dev/null
+INSERT INTO "account" ("accountId", "providerId", "userId", "updatedAt")
+VALUES (:'player', 'credential', :'player', now())
+RETURNING "id" AS account \gset
+SELECT test.race(test.repayment(:'player', 'one'), test.save(:'player', :'account'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND balance_cents = 100000 AND debt_cents = 0,
+  'a save that arrives during a repayment clears what''s left of the debt')
+FROM wallets WHERE user_id = :'player';
+
+SELECT test.new_player(0) AS player \gset
+SELECT test.move(:'player', 'debt', 'marker', 100000, 100000) \g /dev/null
+SELECT test.race(test.unlocked_repayment(:'player', 'one'),
+  test.unlocked_save(:'player')) AS outcome \gset
+SELECT test.ok(:'outcome' = '23514',
+  '  without the lock, it clears the whole debt and fails');
 
 -- A BUY-IN AND ITS REFUND
 
 SELECT test.new_player(100000) AS player \gset
-SELECT test.race(test.lock(:'player') || test.refund(:'player', 'one'),
-  test.lock(:'player') || test.buy_in(:'player', 'one')) AS outcome \gset
+SELECT test.race(test.refund(:'player', 'one'),
+  test.buy_in(:'player', 'one')) AS outcome \gset
 SELECT test.ok(:'outcome' = 'done' AND balance_cents = 100000,
   'a buy-in that arrives during its refund takes nothing')
 FROM wallets WHERE user_id = :'player';
 
 SELECT test.new_player(100000) AS player \gset
-SELECT test.race(test.refund(:'player', 'one'), test.buy_in(:'player', 'one'))
-  AS outcome \gset
+SELECT test.race(test.unlocked_refund(:'player', 'one'),
+  test.unlocked_buy_in(:'player', 'one')) AS outcome \gset
 SELECT test.ok(:'outcome' = '23514' AND balance_cents = 100000,
   '  without the lock, it fails and leaves the wallet whole')
 FROM wallets WHERE user_id = :'player';
 
 SELECT test.new_player(100000) AS player \gset
-SELECT test.race(test.lock(:'player') || test.buy_in(:'player', 'one'),
-  test.lock(:'player') || test.refund(:'player', 'one')) AS outcome \gset
+SELECT test.race(test.buy_in(:'player', 'one'),
+  test.refund(:'player', 'one')) AS outcome \gset
 SELECT test.ok(:'outcome' = 'done' AND balance_cents = 100000,
   'a refund that arrives during its buy-in gives the money back')
 FROM wallets WHERE user_id = :'player';
 
 SELECT test.new_player(100000) AS player \gset
-SELECT test.race(test.buy_in(:'player', 'one'), test.refund(:'player', 'one'))
-  AS outcome \gset
+SELECT test.race(test.unlocked_buy_in(:'player', 'one'),
+  test.unlocked_refund(:'player', 'one')) AS outcome \gset
 SELECT test.ok(:'outcome' = '23514' AND balance_cents = 0,
   '  without the lock, it finds no buy-in, and fails')
 FROM wallets WHERE user_id = :'player';
 SELECT test.ok(count(*) = 1, '  which leaves the sitting open')
 FROM open_sittings WHERE user_id = :'player';
-SELECT test.run('b', test.refund(:'player', 'one')) \g /dev/null
+SELECT test.run('b', test.unlocked_refund(:'player', 'one')) \g /dev/null
 SELECT test.ok(balance_cents = 100000, '  and trying again gives the money back')
 FROM wallets WHERE user_id = :'player';
 
 -- AN EARLY CASH-OUT AND A REFUND
 
-CREATE FUNCTION test.early_cash_out(player uuid, sitting text) RETURNS text
-LANGUAGE sql AS $$
-  SELECT format('SELECT test.move(%L, %L, ''earlyCashOut'', 60000, 0); ',
-    player, sitting);
-$$;
-
 SELECT test.new_player(100000) AS player \gset
 SELECT test.move(:'player', 'one', 'buyIn', -100000, 0) \g /dev/null
-SELECT test.race(test.lock(:'player') || test.early_cash_out(:'player', 'one'),
-  test.lock(:'player') || test.refund(:'player', 'one')) AS outcome \gset
+SELECT test.race(test.early_cash_out(:'player', 'one'),
+  test.refund(:'player', 'one')) AS outcome \gset
 SELECT test.ok(:'outcome' = '23514' AND balance_cents = 60000,
   'a refund that arrives during an early cash-out fails')
 FROM wallets WHERE user_id = :'player';
 
 SELECT test.new_player(100000) AS player \gset
 SELECT test.move(:'player', 'one', 'buyIn', -100000, 0) \g /dev/null
-SELECT test.race(test.early_cash_out(:'player', 'one'), test.refund(:'player', 'one'))
-  AS outcome \gset
+SELECT test.race(test.unlocked_early_cash_out(:'player', 'one'),
+  test.unlocked_refund(:'player', 'one')) AS outcome \gset
 SELECT test.ok(:'outcome' = '23514' AND balance_cents = 60000,
   '  and without the lock too')
 FROM wallets WHERE user_id = :'player';
 
 SELECT test.new_player(100000) AS player \gset
 SELECT test.move(:'player', 'one', 'buyIn', -100000, 0) \g /dev/null
-SELECT test.race(test.lock(:'player') || test.refund(:'player', 'one'),
-  test.lock(:'player') || test.early_cash_out(:'player', 'one')) AS outcome \gset
+SELECT test.race(test.refund(:'player', 'one'),
+  test.early_cash_out(:'player', 'one')) AS outcome \gset
 SELECT test.ok(:'outcome' = '23514' AND balance_cents = 100000,
   'an early cash-out that arrives during a refund fails')
 FROM wallets WHERE user_id = :'player';
@@ -185,15 +316,16 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION test.lock_both_ways(lock_function text, low uuid, high uuid)
+-- The statement is a format that takes the two players.
+CREATE FUNCTION test.both_ways(statement text, low uuid, high uuid)
 RETURNS text[] LANGUAGE plpgsql AS $$
 DECLARE
-  lock_both text := 'BEGIN; SELECT %s(ARRAY[%L, %L]::uuid[]); COMMIT;';
+  for_both text := 'BEGIN; ' || statement || ' COMMIT;';
 BEGIN
   PERFORM test.run('c', 'BEGIN; ' || test.lock(low));
-  PERFORM test.start('a', format(lock_both, lock_function, low, high));
+  PERFORM test.start('a', format(for_both, low, high));
   PERFORM test.wait_until_blocked('a', 'c');
-  PERFORM test.start('b', format(lock_both, lock_function, high, low));
+  PERFORM test.start('b', format(for_both, high, low));
   PERFORM test.wait_until_blocked('b', 'a');
   PERFORM test.run('c', 'COMMIT;');
   RETURN ARRAY[test.finish('a'), test.finish('b')];
@@ -203,12 +335,30 @@ $$;
 SELECT test.new_player(0) AS low \gset
 SELECT test.new_player(0) AS high \gset
 SELECT test.ok(
-  test.lock_both_ways('lock_wallets', :'low', :'high') = ARRAY['done', 'done'],
+  test.both_ways('SELECT lock_wallets(ARRAY[%L, %L]::uuid[]);', :'low', :'high')
+    = ARRAY['done', 'done'],
   'lock_wallets on the same players in opposite orders doesn''t deadlock');
 SELECT test.ok(
-  '40P01' = ANY (
-    test.lock_both_ways('test.lock_wallets_as_given', :'low', :'high')),
+  '40P01' = ANY (test.both_ways(
+    'SELECT test.lock_wallets_as_given(ARRAY[%L, %L]::uuid[]);', :'low', :'high')),
   '  locking them in the order given does');
+
+SELECT test.move(:'low', 'one', 'buyIn', 0, 0),
+  test.move(:'high', 'one', 'buyIn', 0, 0) \g /dev/null
+SELECT test.ok(
+  test.both_ways($$SELECT record_entries(jsonb_build_array(
+      jsonb_build_object('kind', 'cashOut', 'userId', %L, 'tableCode', 'main',
+        'ref', 'one', 'balanceChangeCents', 500, 'debtChangeCents', 0),
+      jsonb_build_object('kind', 'cashOut', 'userId', %L, 'tableCode', 'main',
+        'ref', 'one', 'balanceChangeCents', 500, 'debtChangeCents', 0)), 100000);$$,
+    :'low', :'high') = ARRAY['done', 'done'],
+  'two tables'' entries for the same players in opposite orders don''t deadlock');
+SELECT test.ok(sum(balance_cents) = 1000, '  and each is paid once')
+FROM wallets WHERE user_id IN (:'low', :'high');
+SELECT test.ok(
+  '40P01' = ANY (test.both_ways($$SELECT test.move(%L, 'x', 'grant', 1, 0);
+    SELECT test.move(%L, 'x', 'grant', 1, 0);$$, :'low', :'high')),
+  '  without locking them all first, they do');
 
 -- SAVING ROUNDS
 
@@ -254,3 +404,436 @@ SELECT test.ok(:'outcome' = 'done' AND count(*) = 2
 FROM rounds
 JOIN tables ON tables.id = table_id
 WHERE instance_id = :'instance';
+
+-- ACCOUNTS
+
+-- Runs the second transaction whole before the first commits, for one that has
+-- no lock to wait for.
+CREATE FUNCTION test.overlap(first text, second text) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM test.run('a', 'BEGIN; ' || first);
+  PERFORM test.run('b', 'BEGIN; ' || second || ' COMMIT;');
+  PERFORM test.run('a', 'COMMIT;');
+END;
+$$;
+
+-- A guest with a link to save their account, or a saved player whose password is
+-- 'old' with a link to reset it. The player's id is the link's token.
+CREATE FUNCTION test.linked_player(purpose text) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE
+  player uuid := test.new_player(0);
+BEGIN
+  UPDATE "user" SET "isAnonymous" = (purpose = 'save') WHERE "id" = player;
+  IF purpose = 'reset' THEN
+    INSERT INTO "account" ("accountId", "providerId", "userId", "password", "updatedAt")
+    VALUES (player, 'credential', player, 'old', now());
+  END IF;
+  INSERT INTO "verification" ("identifier", "value", "expiresAt")
+  VALUES (player, 'link-' || player, now() + interval '1 hour');
+  RETURN player;
+END;
+$$;
+
+CREATE FUNCTION test.finish_link(purpose text, player uuid, hash text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('SELECT finish_link(%L, %L, %L, %L, %L, ''kept'', now(), 100000); ',
+    purpose, player, player || '@example.com', player, hash);
+$$;
+
+CREATE FUNCTION test.replace_password(player uuid) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('SELECT replace_password(%L, ''old'', ''new'', ''kept'', ''none'',
+    now()); ', player);
+$$;
+
+CREATE FUNCTION test.new_session(player uuid) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('INSERT INTO "session" ("token", "userId", "expiresAt", "updatedAt")
+    VALUES (%1$L, %1$L, now() + interval ''1 day'', now()); ', player);
+$$;
+
+CREATE FUNCTION test.keep_session(player uuid) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('SELECT keep_session(%L, ''old''); ', player);
+$$;
+
+-- Only the statements that decide the race.
+CREATE FUNCTION test.unlocked_finish_link(purpose text, player uuid, hash text)
+RETURNS text LANGUAGE sql AS $$
+  SELECT format('INSERT INTO "account"
+      ("accountId", "providerId", "userId", "password", "updatedAt")
+    SELECT "id", ''credential'', "id", %3$L, now() FROM "user"
+    WHERE "id" = %2$L AND "isAnonymous" = (%1$L = ''save'')
+      AND EXISTS (SELECT FROM "verification" WHERE "identifier" = %2$L);
+    UPDATE "user" SET "isAnonymous" = false WHERE "id" = %2$L;
+    DELETE FROM "verification" WHERE "identifier" = %2$L; ',
+    purpose, player, hash);
+$$;
+
+CREATE FUNCTION test.unlocked_keep_session(player uuid) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('DELETE FROM "session" WHERE "token" = %L
+    AND NOT EXISTS (SELECT FROM "account"
+      WHERE "account"."userId" = "session"."userId" AND "password" = ''old''); ',
+    player);
+$$;
+
+-- TWO USES OF ONE LINK
+
+SELECT test.linked_player('save') AS player \gset
+SELECT test.race(test.finish_link('save', :'player', 'one'),
+  test.finish_link('save', :'player', 'two')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND min("password") = 'one',
+  'of two uses of a link that saves a guest, only the first sets a password')
+FROM "account" WHERE "userId" = :'player';
+
+SELECT test.linked_player('save') AS player \gset
+SELECT test.race(test.unlocked_finish_link('save', :'player', 'one'),
+  test.unlocked_finish_link('save', :'player', 'two')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 2, '  without the lock, both do')
+FROM "account" WHERE "userId" = :'player';
+
+SELECT test.linked_player('reset') AS player \gset
+SELECT test.race(test.finish_link('reset', :'player', 'one'),
+  test.finish_link('reset', :'player', 'two')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND min("password") = 'one',
+  'of two uses of a link that resets a password, only the first sets one')
+FROM "account" WHERE "userId" = :'player';
+
+SELECT test.linked_player('reset') AS player \gset
+SELECT test.race(test.unlocked_finish_link('reset', :'player', 'one'),
+  test.unlocked_finish_link('reset', :'player', 'two')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 2, '  without the lock, both do')
+FROM "account" WHERE "userId" = :'player' AND "password" <> 'old';
+
+-- A SIGN-IN AND A NEW PASSWORD
+-- In the first two the session is added after the change has deleted the others,
+-- so only keep_session can end it.
+
+SELECT test.linked_player('reset') AS player \gset
+SELECT test.race(test.replace_password(:'player'),
+  test.new_session(:'player') || test.keep_session(:'player')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 0,
+  'a session made with the old password during a change is ended')
+FROM "session" WHERE "userId" = :'player';
+
+SELECT test.linked_player('reset') AS player \gset
+SELECT test.overlap(test.replace_password(:'player'),
+  test.new_session(:'player') || test.unlocked_keep_session(:'player')) \g /dev/null
+SELECT test.ok(count(*) = 1, '  without the lock, it''s kept')
+FROM "session" WHERE "userId" = :'player';
+
+SELECT test.linked_player('reset') AS player \gset
+SELECT test.run('a', test.new_session(:'player')) \g /dev/null
+SELECT test.race(test.keep_session(:'player'), test.replace_password(:'player'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND count("session"."id") = 0,
+  'a change that arrives while a session is being kept ends it')
+FROM "account" LEFT JOIN "session" USING ("userId")
+WHERE "userId" = :'player' AND "password" = 'new';
+
+SELECT test.linked_player('save') AS player \gset
+SELECT test.run('a', 'BEGIN; ' || test.new_session(:'player')) \g /dev/null
+SELECT test.start('b', test.finish_link('save', :'player', 'new')) \g /dev/null
+SELECT test.wait_until_blocked('b', 'a') \g /dev/null
+SELECT test.start('a', test.keep_session(:'player') || 'COMMIT;') \g /dev/null
+SELECT test.finish('a') AS sign_in, test.finish('b') AS link \gset
+SELECT test.ok(:'sign_in' = 'done' AND :'link' = 'done',
+  'a link and a session added in one transaction with its check don''t deadlock');
+
+-- A SAVE AND A CASH-OUT
+-- a has the wallet when b asks for it, and then changes it twice, which takes a
+-- lock on the user's row too.
+
+CREATE FUNCTION test.cash_out_into(player uuid, save text) RETURNS text[]
+LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM test.run('a', 'BEGIN; ' || test.lock(player));
+  PERFORM test.start('b', 'BEGIN; ' || save || ' COMMIT;');
+  PERFORM test.wait_until_blocked('b', 'a');
+  PERFORM test.start('a', test.early_cash_out(player, 'one')
+    || format('SELECT test.move(%L, ''one'', ''cashOut'', 500, 0); COMMIT;', player));
+  RETURN ARRAY[test.finish('a'), test.finish('b')];
+END;
+$$;
+
+SELECT test.linked_player('save') AS player \gset
+SELECT test.move(:'player', 'one', 'buyIn', 0, 0) \g /dev/null
+SELECT test.ok(
+  test.cash_out_into(:'player', test.finish_link('save', :'player', 'new'))
+    = ARRAY['done', 'done'],
+  'a save that arrives during a cash-out doesn''t deadlock');
+SELECT test.ok(balance_cents = 100000, '  and tops up what was paid out')
+FROM wallets WHERE user_id = :'player';
+
+SELECT test.linked_player('save') AS player \gset
+SELECT test.move(:'player', 'one', 'buyIn', 0, 0) \g /dev/null
+SELECT test.ok(
+  '40P01' = ANY (test.cash_out_into(:'player', format(
+    'SELECT "id" FROM "user" WHERE "id" = %L FOR UPDATE; ', :'player')
+    || test.lock(:'player'))),
+  '  locking the user before the wallet does');
+
+-- THE LAST GUESS UNDER EACH LIMIT
+-- Each limit has one place left, and the other two have room.
+
+CREATE FUNCTION test.guess(email text, ip text, limits text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('SELECT reserve_guess(%L, %L, now(), 900, %s); ', email, ip, limits);
+$$;
+
+CREATE FUNCTION test.unlocked_guess(email text, ip text, limits text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('INSERT INTO password_guesses (email, ip, guessed_at)
+    SELECT %1$L, %2$L, now()
+    FROM (VALUES (%3$s)) AS most (per_both, per_email, per_ip)
+    WHERE (SELECT count(*) FROM password_guesses
+        WHERE email = %1$L AND ip = %2$L) < per_both
+      AND (SELECT count(*) FROM password_guesses WHERE email = %1$L) < per_email
+      AND (SELECT count(*) FROM password_guesses WHERE ip = %2$L) < per_ip; ',
+    email, ip, limits);
+$$;
+
+DELETE FROM password_guesses;
+SELECT test.race(test.guess('a', '1', '1, 9, 9'), test.guess('a', '1', '1, 9, 9'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
+  'of two guesses at the last place for an email and an IP, one is counted')
+FROM password_guesses;
+
+DELETE FROM password_guesses;
+SELECT test.overlap(test.unlocked_guess('a', '1', '1, 9, 9'),
+  test.unlocked_guess('a', '1', '1, 9, 9')) \g /dev/null
+SELECT test.ok(count(*) = 2, '  without the lock, both are') FROM password_guesses;
+
+DELETE FROM password_guesses;
+SELECT test.race(test.guess('a', '1', '9, 1, 9'), test.guess('a', '2', '9, 1, 9'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
+  'of two at the last place for an email, from two IPs, one is counted')
+FROM password_guesses;
+
+DELETE FROM password_guesses;
+SELECT test.overlap(test.unlocked_guess('a', '1', '9, 1, 9'),
+  test.unlocked_guess('a', '2', '9, 1, 9')) \g /dev/null
+SELECT test.ok(count(*) = 2, '  without the lock, both are') FROM password_guesses;
+
+DELETE FROM password_guesses;
+SELECT test.race(test.guess('a', '1', '9, 9, 1'), test.guess('b', '1', '9, 9, 1'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
+  'of two at the last place for an IP, at two emails, one is counted')
+FROM password_guesses;
+
+DELETE FROM password_guesses;
+SELECT test.overlap(test.unlocked_guess('a', '1', '9, 9, 1'),
+  test.unlocked_guess('b', '1', '9, 9, 1')) \g /dev/null
+SELECT test.ok(count(*) = 2, '  without the lock, both are') FROM password_guesses;
+
+DELETE FROM password_guesses;
+SELECT test.overlap(test.guess('a', '1', '1, 1, 1'),
+  test.guess('b', '2', '1, 1, 1')) \g /dev/null
+SELECT test.ok(count(*) = 2, 'two with neither in common don''t wait for each other')
+FROM password_guesses;
+
+-- THE LAST EMAIL UNDER A LIMIT
+
+CREATE FUNCTION test.send(inbox text, ip text, limits text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('SELECT reserve_email(%L, %L, now(), %s); ', inbox, ip, limits);
+$$;
+
+CREATE FUNCTION test.unlocked_send(inbox text, ip text, limits text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('INSERT INTO email_sends (inbox, ip, sent_at)
+    SELECT %1$L, %2$L, now()
+    FROM (VALUES (%3$s)) AS most (per_inbox_hour, per_inbox_day, per_ip_day, per_day)
+    WHERE (SELECT count(*) FROM email_sends WHERE inbox = %1$L
+        AND sent_at > now() - interval ''1 hour'') < per_inbox_hour
+      AND (SELECT count(*) FROM email_sends WHERE inbox = %1$L) < per_inbox_day
+      AND (SELECT count(*) FROM email_sends WHERE ip = %2$L) < per_ip_day
+      AND (SELECT count(*) FROM email_sends) < per_day; ',
+    inbox, ip, limits);
+$$;
+
+DELETE FROM email_sends;
+SELECT test.race(test.send('a', '1', '1, 9, 9, 9'), test.send('a', '2', '1, 9, 9, 9'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
+  'of two emails at the last place for an inbox, one is counted')
+FROM email_sends;
+
+DELETE FROM email_sends;
+SELECT test.overlap(test.unlocked_send('a', '1', '1, 9, 9, 9'),
+  test.unlocked_send('a', '2', '1, 9, 9, 9')) \g /dev/null
+SELECT test.ok(count(*) = 2, '  without the lock, both are') FROM email_sends;
+
+DELETE FROM email_sends;
+SELECT test.race(test.send('a', '1', '9, 9, 9, 1'), test.send('b', '2', '9, 9, 9, 1'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
+  'of two at the last place for everyone, to two inboxes, one is counted')
+FROM email_sends;
+
+DELETE FROM email_sends;
+SELECT test.overlap(test.unlocked_send('a', '1', '9, 9, 9, 1'),
+  test.unlocked_send('b', '2', '9, 9, 9, 1')) \g /dev/null
+SELECT test.ok(count(*) = 2, '  without the lock, both are') FROM email_sends;
+
+-- THE LAST TABLE UNDER EACH LIMIT
+
+-- What each call answered, by the code it drew.
+CREATE TABLE test.answers (code text, outcome text, table_code text);
+GRANT INSERT ON test.answers TO aceface_worker;
+
+CREATE FUNCTION test.make(
+  code text, maker uuid, ip text, limits text, key uuid DEFAULT gen_random_uuid()
+) RETURNS text LANGUAGE sql AS $$
+  SELECT format('INSERT INTO test.answers
+    SELECT %1$L, * FROM create_table(%1$L, %2$L, %3$L, %4$L, NULL, now(), %5$s); ',
+    code, maker, ip, key, limits);
+$$;
+
+CREATE FUNCTION test.unlocked_make(
+  code text, maker uuid, ip text, limits text, key uuid DEFAULT gen_random_uuid()
+) RETURNS text LANGUAGE sql AS $$
+  SELECT format('INSERT INTO live_tables (code, creator_id, ip, idempotency_key,
+      created_at)
+    SELECT %1$L, %2$L, %3$L, %4$L, now()
+    FROM (VALUES (%5$s)) AS most (per_player, per_ip)
+    WHERE NOT EXISTS (SELECT FROM live_tables
+        WHERE creator_id = %2$L AND idempotency_key = %4$L)
+      AND (SELECT count(*) FROM live_tables WHERE creator_id = %2$L) < per_player
+      AND (SELECT count(*) FROM live_tables WHERE ip = %3$L) < per_ip
+    ON CONFLICT (code) DO NOTHING; ',
+    code, maker, ip, key, limits);
+$$;
+
+SELECT test.new_player(0) AS player, test.new_player(0) AS other \gset
+
+DELETE FROM live_tables;
+SELECT test.race(test.make('one', :'player', '1', '1, 9'),
+  test.make('two', :'player', '2', '1, 9')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND min(code) = 'one',
+  'of two tables at a player''s last place, from two IPs, one is made')
+FROM live_tables;
+SELECT test.ok(outcome = 'tooManyTables', '  and the second hears of the limit')
+FROM test.answers WHERE code = 'two';
+
+DELETE FROM live_tables;
+SELECT test.overlap(test.unlocked_make('one', :'player', '1', '1, 9'),
+  test.unlocked_make('two', :'player', '2', '1, 9')) \g /dev/null
+SELECT test.ok(count(*) = 2, '  without the lock, both are') FROM live_tables;
+
+DELETE FROM live_tables;
+SELECT test.race(test.make('one', :'player', '1', '9, 1'),
+  test.make('two', :'other', '1', '9, 1')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND min(code) = 'one',
+  'of two at an IP''s last place, from two players, one is made')
+FROM live_tables;
+
+DELETE FROM live_tables;
+SELECT test.overlap(test.unlocked_make('one', :'player', '1', '9, 1'),
+  test.unlocked_make('two', :'other', '1', '9, 1')) \g /dev/null
+SELECT test.ok(count(*) = 2, '  without the lock, both are') FROM live_tables;
+
+DELETE FROM live_tables;
+SELECT test.overlap(test.make('one', :'player', '1', '1, 1'),
+  test.make('two', :'other', '2', '1, 1')) \g /dev/null
+SELECT test.ok(count(*) = 2, 'two with neither in common don''t wait for each other')
+FROM live_tables;
+
+-- ONE REQUEST SENT TWICE
+-- From two IPs, as when a phone changes networks, so only the player's lock can
+-- hold the second.
+
+DELETE FROM live_tables;
+TRUNCATE test.answers;
+SELECT gen_random_uuid() AS key \gset
+SELECT test.race(test.make('one', :'player', '1', '9, 9', :'key'),
+  test.make('two', :'player', '2', '9, 9', :'key')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
+  'one request sent twice at once makes one table')
+FROM live_tables;
+SELECT test.ok(outcome = 'repeat' AND table_code = 'one', '  and both get its code')
+FROM test.answers WHERE code = 'two';
+
+DELETE FROM live_tables;
+SELECT test.race(test.unlocked_make('one', :'player', '1', '9, 9', :'key'),
+  test.unlocked_make('two', :'player', '2', '9, 9', :'key')) AS outcome \gset
+SELECT test.ok(:'outcome' = '23505', '  without the lock, the second fails');
+
+-- TWO PLAYERS WHO DRAW ONE CODE
+-- The primary key holds the second, with no lock to take.
+
+DELETE FROM live_tables;
+TRUNCATE test.answers;
+SELECT test.race(test.make('one', :'player', '1', '9, 9'),
+  test.make('one', :'other', '2', '9, 9')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done'
+    AND array_agg(answers.outcome ORDER BY answers.outcome) = ARRAY['codeTaken', 'made'],
+  'of two players who draw one code at once, the second has to draw again')
+FROM test.answers;
+
+-- A VISIT AND A CLEANUP
+-- Neither takes a lock of its own. Both write the table's row, so the second
+-- waits, and then checks its WHERE against what the first left.
+
+CREATE FUNCTION test.visit(code text, player uuid) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('WITH visited AS (
+      UPDATE live_tables SET last_visit_at = now() WHERE code = %1$L RETURNING code
+    ), noted AS (
+      INSERT INTO table_visits (user_id, code) SELECT %2$L, code FROM visited
+      ON CONFLICT DO NOTHING
+    )
+    INSERT INTO test.answers
+    SELECT %1$L, EXISTS (SELECT FROM visited); ', code, player);
+$$;
+
+CREATE FUNCTION test.remove_table(code text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('DELETE FROM live_tables
+    WHERE code = %L AND last_visit_at <= now() - interval ''1 day''; ', code);
+$$;
+
+-- Only 'old', made two days ago and last visited then or never.
+CREATE FUNCTION test.old_table(maker uuid, last_visit_at timestamptz) RETURNS void
+LANGUAGE sql AS $$
+  DELETE FROM live_tables;
+  TRUNCATE test.answers;
+  INSERT INTO live_tables (code, creator_id, ip, idempotency_key, created_at,
+    last_visit_at)
+  VALUES ('old', maker, '1', gen_random_uuid(), now() - interval '2 days',
+    last_visit_at);
+$$;
+
+SELECT test.old_table(:'player', NULL) \g /dev/null
+SELECT test.race(test.visit('old', :'other'),
+  test.make('new', :'player', '1', '9, 9')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND count(user_id) = 1,
+  'a table that''s being opened is kept by a cleanup of unopened ones')
+FROM live_tables LEFT JOIN table_visits USING (code) WHERE code = 'old';
+
+SELECT test.old_table(:'player', NULL) \g /dev/null
+SELECT test.race(test.make('new', :'player', '1', '9, 9'),
+  test.visit('old', :'other')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND outcome = 'false',
+  '  and one that arrives during the cleanup finds no table')
+FROM test.answers WHERE code = 'old';
+
+SELECT test.old_table(:'player', now() - interval '2 days') \g /dev/null
+SELECT test.race(test.visit('old', :'other'), test.remove_table('old'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND count(user_id) = 1,
+  'a table someone comes back to is kept by its own removal')
+FROM live_tables LEFT JOIN table_visits USING (code) WHERE code = 'old';
+
+SELECT test.old_table(:'player', now() - interval '2 days') \g /dev/null
+SELECT test.race(test.remove_table('old'), test.visit('old', :'other'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND outcome = 'false',
+  '  and one that arrives during the removal finds no table')
+FROM test.answers WHERE code = 'old';

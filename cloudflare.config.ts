@@ -1,9 +1,7 @@
 import { bindings, defineConfig, exports } from "cf/config";
 import {
   POSTGRES_REGION,
-  PREVIEW_DB,
   PREVIEW_HYPERDRIVE,
-  PRODUCTION_DB,
   PRODUCTION_HYPERDRIVE,
 } from "./cloudflare.resources.ts";
 import {
@@ -35,7 +33,6 @@ export default defineConfig(({ isPreview }) => ({
       TableObject: exports.durableObject({ storage: "sqlite" }),
     },
     env: {
-      DB: bindings.d1(isPreview ? PREVIEW_DB : PRODUCTION_DB),
       POSTGRES: bindings.hyperdrive({
         id: isPreview ? PREVIEW_HYPERDRIVE.id : PRODUCTION_HYPERDRIVE.id,
         dev: {

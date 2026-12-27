@@ -2,6 +2,7 @@ import { exports } from "cloudflare:workers";
 
 import { PERMANENT_TABLES } from "../../apiContract.ts";
 import type { LobbyTable } from "../../apiContract.ts";
+import type { Queryable } from "../postgres.ts";
 import { listedTables } from "./tableCodes.ts";
 import type { ListedTable } from "./tableCodes.ts";
 import { findTable } from "./tables.ts";
@@ -12,7 +13,7 @@ export const PERMANENT_TIMEOUT_MS = 1500;
 
 /** The permanent tables that answer, then the ones players made that have someone seated, with the full ones last. Only the permanent tables' objects are asked, so the rest can sleep. */
 export async function readLobby(
-  db: D1Database,
+  db: Queryable,
 ): Promise<ReadonlyArray<LobbyTable>> {
   const [permanent, listed] = await Promise.all([
     Promise.all(PERMANENT_TABLES.map(readPermanent)),

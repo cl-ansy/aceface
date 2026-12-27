@@ -1,5 +1,14 @@
-import { env, exports } from "cloudflare:workers";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { exports } from "cloudflare:workers";
+import { DatabaseError } from "pg";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 
 import { MAX_TABLE_NAME_LENGTH } from "../../apiContract.ts";
 import type { GameName } from "../../apiContract.ts";
@@ -10,27 +19,32 @@ import {
   MAX_TABLES_PER_PLAYER_DAY,
   visitTable,
 } from "./tableCodes.ts";
+import { requestPool } from "../postgres.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
+import { endClients, raceRequests } from "../testing/postgresRaces.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const START = Date.parse("2026-12-22T12:00:00Z");
 const CODE = /^[2-9A-HJKMNP-Z]{6}$/;
 const ROULETTE_CODE = /^R[2-9A-HJKMNP-Z]{6}$/;
 
-const db = env.DB;
+const db = requestPool();
+
+afterAll(() => db.end());
 
 let guest: Guest;
 let ipCount = 0;
 
 beforeEach(async () => {
   stubTurnstile(true);
-  await db.prepare("DELETE FROM tables").run();
+  await db.query("DELETE FROM live_tables");
   guest = await createGuest();
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks();
+  await endClients();
 });
 
 function newIp(): string {
@@ -120,10 +134,10 @@ function postNamed(name: string): Promise<Response> {
 }
 
 async function storedNames(): Promise<ReadonlyArray<unknown>> {
-  const { results } = await db
-    .prepare("SELECT name FROM tables")
-    .all<{ name: string | null }>();
-  return results.map(({ name }) => name);
+  const { rows } = await db.query<{ name: string | null }>(
+    "SELECT name FROM live_tables",
+  );
+  return rows.map(({ name }) => name);
 }
 
 function getTable(query: string): Promise<Response> {
@@ -183,10 +197,10 @@ describe("POST /api/tables", () => {
     await postTable({ ip: "2001:db8:1:2::3" });
     await postTable({ ip: "2001:db8:1:9::4" });
 
-    const ips = await db
-      .prepare("SELECT count(DISTINCT ip) AS n FROM tables")
-      .first<number>("n");
-    expect(ips).toBe(1);
+    const { rows } = await db.query(
+      "SELECT count(DISTINCT ip) AS ips FROM live_tables",
+    );
+    expect(rows).toEqual([{ ips: 1 }]);
   });
 
   test("keeps the tidied name", async () => {
@@ -319,6 +333,24 @@ describe("a player", () => {
   });
 });
 
+test("two requests for a player's last table of the day get one", async () => {
+  for (let count = 1; count < MAX_TABLES_PER_PLAYER_DAY; count += 1) {
+    await createOne(Date.now() - START);
+  }
+
+  const responses = await raceRequests(
+    async (holder) => {
+      // The lock `create_table` takes on the player.
+      await holder.query("SELECT pg_advisory_xact_lock(4, hashtext($1))", [
+        guest.id,
+      ]);
+    },
+    [() => postTable(), () => postTable()],
+  );
+
+  expect(responses.map(({ status }) => status)).toEqual([201, 429]);
+});
+
 describe("an IP", () => {
   test("makes no more than its daily limit, whoever asks", async () => {
     const ip = newIp();
@@ -339,6 +371,17 @@ describe("an IP", () => {
 
     expect(made(codes)).toBe(MAX_TABLES_PER_IP_DAY);
   });
+});
+
+test("a request that lost a deadlock makes its table once it's sent again", async () => {
+  const deadlock = new DatabaseError("deadlock detected", 0, "error");
+  deadlock.code = "40P01";
+  vi.spyOn(db, "query").mockRejectedValueOnce(deadlock);
+
+  const code = await create();
+
+  expect(code).toMatch(CODE);
+  expect(await storedNames()).toHaveLength(1);
 });
 
 describe("a repeat", () => {

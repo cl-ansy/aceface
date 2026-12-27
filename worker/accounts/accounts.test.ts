@@ -1,17 +1,26 @@
 import type { PlayerWallet } from "@aceface/engine";
 import { env, exports } from "cloudflare:workers";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 
 import { durationText, LINK_SECONDS } from "../../apiContract.ts";
 import { ACCOUNT_PATHS, TURNSTILE_ACCOUNT_PATHS } from "./accounts.ts";
 import { AUTH_ROUTES, createAuth } from "./auth.ts";
 import { MAX_PER_INBOX_HOUR, MAX_PER_IP_DAY } from "./emailLimits.ts";
-import { readWallet } from "../money.ts";
+import { readWallet, SAVED_BALANCE_CENTS } from "../money.ts";
 import {
   MAX_GUESSES_PER_EMAIL,
   MAX_GUESSES_PER_EMAIL_AND_IP,
   reserveGuess,
 } from "./passwordGuesses.ts";
+import { requestPool } from "../postgres.ts";
 import { createTable } from "../table/tableCodes.ts";
 import {
   cookiesFrom,
@@ -19,8 +28,18 @@ import {
   signInAsGuest,
   stubTurnstile,
 } from "../testing/guest.ts";
-import { runBeforeWrite } from "../testing/interleave.ts";
-import { changeBalance } from "../testing/ledger.ts";
+import { asOwner, changeBalance } from "../testing/ledger.ts";
+import {
+  endClients,
+  holdUser,
+  holdWallet,
+  raceRequests,
+} from "../testing/postgresRaces.ts";
+import {
+  failNextQuery,
+  interceptQuery,
+  watchQueries,
+} from "../testing/queries.ts";
 import { acceptSocket, requestSocket } from "../testing/socket.ts";
 
 type Me = {
@@ -48,15 +67,15 @@ const POLICY_VIOLATION = 1008;
 const HOUR_MS = 60 * 60 * 1000;
 const SESSION_READ = /from "session"/i;
 
+const db = requestPool();
+
 let emails: Array<Email>;
 let requestCount = 0;
 
 beforeEach(async () => {
   stubTurnstile(true);
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM email_sends"),
-    env.DB.prepare("DELETE FROM password_guesses"),
-  ]);
+  await db.query("DELETE FROM email_sends");
+  await db.query("DELETE FROM password_guesses");
   emails = [];
   vi.spyOn(env.EMAIL, "send").mockImplementation(async (message) => {
     if (!("subject" in message) || typeof message.to !== "string") {
@@ -71,10 +90,13 @@ beforeEach(async () => {
   });
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  await endClients();
 });
+
+afterAll(() => db.end());
 
 /** Each request comes from its own IP by default, so only limits that follow the account hold. */
 function post(
@@ -114,7 +136,7 @@ function getMe(cookie: string): Promise<Response> {
 
 async function me(cookie: string): Promise<Me> {
   const { user } = await (await getMe(cookie)).json<Pick<Me, "user">>();
-  return { user, wallet: await readWallet(env.DB, user.id) };
+  return { user, wallet: await readWallet(db, user.id) };
 }
 
 /** A guest whose wallet has moved, so a reset or a merge would show. */
@@ -185,24 +207,30 @@ function changePassword(
 
 /** The wallet of a player who has never gone bankrupt or sat down, as their ledger has it. */
 async function ledgerWallet(userId: string) {
-  const sums = await env.DB.prepare(
-    `SELECT sum(balance_change_cents) AS balanceCents,
-       sum(debt_change_cents) AS debtCents
-     FROM ledger WHERE user_id = ?1`,
-  )
-    .bind(userId)
-    .first();
-  return { ...sums, isBankruptToday: false, tableId: null };
+  const { rows } = await db.query<
+    Pick<PlayerWallet, "balanceCents" | "debtCents">
+  >(
+    `SELECT sum(balance_change_cents)::bigint AS "balanceCents",
+       sum(debt_change_cents)::bigint AS "debtCents"
+     FROM ledger WHERE user_id = $1`,
+    [userId],
+  );
+  return { ...rows[0], isBankruptToday: false, tableId: null };
 }
 
 async function storedUser(userId: string) {
-  return env.DB.prepare(
+  const { rows } = await db.query<{
+    email: string;
+    emailVerified: boolean;
+    isAnonymous: boolean;
+    passwords: number;
+  }>(
     `SELECT "email", "emailVerified", "isAnonymous",
        (SELECT count(*) FROM "account" WHERE "userId" = "user"."id") AS passwords
-     FROM "user" WHERE "id" = ?1`,
-  )
-    .bind(userId)
-    .first();
+     FROM "user" WHERE "id" = $1`,
+    [userId],
+  );
+  return rows[0];
 }
 
 async function answer(response: Response) {
@@ -216,7 +244,7 @@ function refusal(status: number, code: string) {
 /** Wrong guesses from other IPs, up to the limit on one email. */
 async function useUpGuesses(email: string): Promise<void> {
   for (let count = 0; count < MAX_GUESSES_PER_EMAIL; count += 1) {
-    await reserveGuess(env.DB, email, `192.0.2.${count}`, new Date());
+    await reserveGuess(db, email, `192.0.2.${count}`, new Date());
   }
 }
 
@@ -251,7 +279,7 @@ describe("asking for a link to save an account", () => {
       wallet: guest.wallet,
     });
     expect(await storedUser(guest.user.id)).toMatchObject({
-      isAnonymous: 1,
+      isAnonymous: true,
       passwords: 0,
     });
   });
@@ -330,8 +358,8 @@ describe("a guest who sets a password from the link", () => {
 
     expect(await storedUser(user.id)).toEqual({
       email: "stops@example.com",
-      emailVerified: 1,
-      isAnonymous: 0,
+      emailVerified: true,
+      isAnonymous: false,
       passwords: 1,
     });
   });
@@ -351,7 +379,7 @@ describe("a guest who sets a password from the link", () => {
   test("isn't a guest in the cookie that keeps their session", async () => {
     const { cookie } = await newAccount("cookies@example.com");
 
-    const session = await createAuth(env, ORIGIN).api.getSession({
+    const session = await createAuth(env, ORIGIN, db).api.getSession({
       headers: { cookie },
     });
 
@@ -415,14 +443,29 @@ describe("a link to save an account", () => {
     expect(await answer(response)).toEqual(refusal(409, "EMAIL_IN_USE"));
   });
 
+  test("saves a guest whose wallet nothing has opened", async () => {
+    const guest = await signInAsGuest();
+    const { user } = await guest.json<{ user: { id: string } }>();
+    await requestSave(cookiesFrom(guest), "no-wallet@example.com");
+    expect(await readWallet(db, user.id)).toBeNull();
+
+    const response = await setPassword(lastToken());
+
+    expect(response.status).toBe(200);
+    expect(await readWallet(db, user.id)).toMatchObject({
+      balanceCents: SAVED_BALANCE_CENTS,
+    });
+  });
+
   test("doesn't work once the guest is gone", async () => {
     const cookie = cookiesFrom(await signInAsGuest());
     await requestSave(cookie, "gone@example.com");
-    await env.DB.prepare(
+    await asOwner(
       `DELETE FROM "user"
-       WHERE "id" = (SELECT "value" ->> 'userId' FROM "verification"
-                     WHERE "value" ->> 'email' = 'gone@example.com')`,
-    ).run();
+       WHERE "id" = (SELECT ("value"::jsonb ->> 'userId')::uuid
+                     FROM "verification"
+                     WHERE "value"::jsonb ->> 'email' = 'gone@example.com')`,
+    );
 
     const response = await setPassword(lastToken());
 
@@ -447,32 +490,39 @@ describe("a link to save an account", () => {
     const guest = await newGuest();
     const first = await saveLink(guest, "first@example.com");
     const second = await saveLink(guest, "second@example.com");
-    runBeforeWrite(/insert into "account"/i, async () => {
-      await setPassword(first, "the first link");
-    });
 
-    const response = await setPassword(second, "the second link");
+    const responses = await raceRequests(holdWallet(guest.user.id), [
+      () => setPassword(first, "the first link"),
+      () => setPassword(second, "the second link"),
+    ]);
 
-    expect(response.status).toBe(400);
+    expect(responses.map(({ status }) => status)).toEqual([200, 400]);
     expect(await storedUser(guest.user.id)).toMatchObject({
       email: "first@example.com",
       passwords: 1,
     });
   });
 
-  test("used just before another guest's for the same email wins", async () => {
-    const [winner, loser] = [await newGuest(), await newGuest()];
-    const first = await saveLink(winner, "both@example.com");
-    const second = await saveLink(loser, "both@example.com");
-    runBeforeWrite(/insert into "account"/i, async () => {
-      await setPassword(first);
-    });
+  test("used with another guest's for the same email saves one of them", async () => {
+    const [one, other] = [await newGuest(), await newGuest()];
+    const first = await saveLink(one, "both@example.com");
+    const second = await saveLink(other, "both@example.com");
 
-    const response = await setPassword(second);
+    const responses = await raceRequests(
+      async (holder) => {
+        await holdWallet(one.user.id)(holder);
+        await holdWallet(other.user.id)(holder);
+      },
+      [() => setPassword(first), () => setPassword(second)],
+    );
 
-    expect(await answer(response)).toEqual(refusal(409, "EMAIL_IN_USE"));
+    // Either can get to the email first.
+    const loser = responses[0]?.status === 200 ? other : one;
+    expect(new Set(responses.map(({ status }) => status))).toEqual(
+      new Set([200, 409]),
+    );
     expect(await storedUser(loser.user.id)).toMatchObject({
-      isAnonymous: 1,
+      isAnonymous: true,
       passwords: 0,
     });
   });
@@ -648,11 +698,10 @@ test("a revoked session is refused while its cookie is still cached", async () =
 
 test("a session past its end in the database is refused", async () => {
   const { user, cookie } = await newAccount("expired@example.com");
-  await env.DB.prepare(
-    `UPDATE "session" SET "expiresAt" = ?2 WHERE "userId" = ?1`,
-  )
-    .bind(user.id, new Date(Date.now() - HOUR_MS).toISOString())
-    .run();
+  await db.query(`UPDATE "session" SET "expiresAt" = $2 WHERE "userId" = $1`, [
+    user.id,
+    new Date(Date.now() - HOUR_MS),
+  ]);
 
   const response = await changePassword(cookie);
 
@@ -680,13 +729,7 @@ test.each([
   async ({ path, newPlayer, body }) => {
     const { cookie } = await newPlayer();
     vi.spyOn(console, "error").mockReturnValue();
-    const prepare = env.DB.prepare.bind(env.DB);
-    vi.spyOn(env.DB, "prepare").mockImplementation((sql) => {
-      if (SESSION_READ.test(sql)) {
-        throw new Error("D1 is down");
-      }
-      return prepare(sql);
-    });
+    failNextQuery(SESSION_READ);
 
     const response = await post(path, body, { cookie });
 
@@ -696,7 +739,7 @@ test.each([
 
 test("picking a username reads the session once", async () => {
   const { cookie } = await newAccount("read-once@example.com");
-  const prepare = vi.spyOn(env.DB, "prepare");
+  const queries = watchQueries();
 
   await post(
     UPDATE_USER,
@@ -704,7 +747,7 @@ test("picking a username reads the session once", async () => {
     { cookie: withoutCachedSession(cookie) },
   );
 
-  const reads = prepare.mock.calls.filter(([sql]) => SESSION_READ.test(sql));
+  const reads = queries.sent().filter((sql) => SESSION_READ.test(sql));
   expect(reads).toHaveLength(1);
 });
 
@@ -713,7 +756,7 @@ describe("guesses at a password", () => {
     const ip = "198.51.100.7";
     await newAccount("one-ip@example.com");
     for (let count = 0; count < MAX_GUESSES_PER_EMAIL_AND_IP; count += 1) {
-      await reserveGuess(env.DB, "one-ip@example.com", ip, new Date());
+      await reserveGuess(db, "one-ip@example.com", ip, new Date());
     }
 
     const response = await signIn("one-ip@example.com", PASSWORD, { ip });
@@ -724,12 +767,7 @@ describe("guesses at a password", () => {
   test("from one IP don't keep the owner out of theirs", async () => {
     await newAccount("owner@example.com");
     for (let count = 0; count <= MAX_GUESSES_PER_EMAIL; count += 1) {
-      await reserveGuess(
-        env.DB,
-        "owner@example.com",
-        "198.51.100.8",
-        new Date(),
-      );
+      await reserveGuess(db, "owner@example.com", "198.51.100.8", new Date());
     }
 
     expect((await signIn("owner@example.com")).status).toBe(200);
@@ -776,10 +814,8 @@ describe("guesses at a password", () => {
 
     await signIn("forgetful@example.com", PASSWORD, { ip });
 
-    const left = await env.DB.prepare(
-      "SELECT count(*) AS n FROM password_guesses",
-    ).first("n");
-    expect(left).toBe(0);
+    const { rows } = await db.query("SELECT FROM password_guesses");
+    expect(rows).toEqual([]);
   });
 });
 
@@ -809,12 +845,10 @@ describe("asking for a reset", () => {
     await newAccount("hashed@example.com");
     const token = await resetLink("hashed@example.com");
 
-    const { results } = await env.DB.prepare(
-      `SELECT * FROM "verification"`,
-    ).all();
+    const { rows } = await db.query(`SELECT * FROM "verification"`);
 
-    expect(results).not.toEqual([]);
-    expect(JSON.stringify(results)).not.toContain(token);
+    expect(rows).not.toEqual([]);
+    expect(JSON.stringify(rows)).not.toContain(token);
   });
 });
 
@@ -912,16 +946,16 @@ describe("resetting a password", () => {
 
 describe("when the database fails during a reset", () => {
   test("nothing has changed, so the link still works", async () => {
-    await newAccount("d1-down@example.com");
-    const token = await resetLink("d1-down@example.com");
+    await newAccount("postgres-down@example.com");
+    const token = await resetLink("postgres-down@example.com");
     vi.spyOn(console, "error").mockReturnValue();
-    vi.spyOn(env.DB, "batch").mockRejectedValueOnce(new Error("D1 is down"));
+    failNextQuery(/finish_link/);
 
     const failed = await setPassword(token);
 
     const statuses = [
       failed.status,
-      (await signIn("d1-down@example.com", PASSWORD)).status,
+      (await signIn("postgres-down@example.com", PASSWORD)).status,
       (await setPassword(token)).status,
     ];
     expect(statuses).toEqual([500, 200, 200]);
@@ -1004,7 +1038,7 @@ test("a new password closes the player's sockets at every table they've been to"
   const { user, cookie } = await newAccount("tables@example.com");
   const newTable = () =>
     createTable(
-      env.DB,
+      db,
       user.id,
       crypto.randomUUID(),
       "192.0.2.1",
@@ -1051,24 +1085,26 @@ describe("a reset just before a write by a thief with the old password", () => {
     const thiefsPassword = "the thief's own";
     const thief = await newAccount(email);
     const token = await resetLink(email);
-    let owner = "";
-    runBeforeWrite(/update "account"/i, async () => {
-      owner = cookiesFrom(await setPassword(token));
-    });
 
-    const change = await post(
-      CHANGE_PASSWORD,
-      { currentPassword: PASSWORD, newPassword: thiefsPassword },
-      { cookie: thief.cookie, token: null },
-    );
+    const [reset, change] = await raceRequests(holdUser(thief.user.id), [
+      () => setPassword(token),
+      () =>
+        post(
+          CHANGE_PASSWORD,
+          { currentPassword: PASSWORD, newPassword: thiefsPassword },
+          { cookie: thief.cookie, token: null },
+        ),
+    ]);
 
     const statuses = {
-      thief: (await getMe(cookiesFrom(change))).status,
+      change: change?.status,
+      thief: (await getMe(thief.cookie)).status,
       thiefsPassword: (await signIn(email, thiefsPassword)).status,
-      owner: (await getMe(owner)).status,
+      owner: (await getMe(cookiesFrom(reset ?? new Response()))).status,
       ownersPassword: (await signIn(email, NEW_PASSWORD)).status,
     };
     expect(statuses).toEqual({
+      change: 400,
       thief: 401,
       thiefsPassword: 401,
       owner: 200,
@@ -1076,16 +1112,13 @@ describe("a reset just before a write by a thief with the old password", () => {
     });
   });
 
-  // The session it makes, then the check on that session.
-  test.each([
-    ["made", /insert into "session"/i],
-    ["checked", /delete from "session"/i],
-  ])("ends their sign-in, before its session is %s", async (step, sql) => {
-    const email = `race-${step}@example.com`;
+  test("ends their sign-in, before its session is made", async () => {
+    const email = "race-made@example.com";
     await newAccount(email);
     const token = await resetLink(email);
-    runBeforeWrite(sql, async () => {
+    interceptQuery(/insert into "session"/i, async (makeSession) => {
       await setPassword(token);
+      return makeSession();
     });
 
     const response = await signIn(email);
@@ -1094,34 +1127,47 @@ describe("a reset just before a write by a thief with the old password", () => {
       refusal(401, "INVALID_EMAIL_OR_PASSWORD"),
     );
   });
+
+  test("ends their sign-in, before its session is checked", async () => {
+    const email = "race-checked@example.com";
+    const { user } = await newAccount(email);
+    const token = await resetLink(email);
+
+    const responses = await raceRequests(holdUser(user.id), [
+      () => setPassword(token),
+      () => signIn(email),
+    ]);
+
+    expect(responses.map(({ status }) => status)).toEqual([200, 401]);
+  });
 });
 
 describe("a reset link", () => {
   test("used just before it's used again sets one password", async () => {
     const email = "race-twice@example.com";
-    await newAccount(email);
+    const { user } = await newAccount(email);
     const token = await resetLink(email);
-    runBeforeWrite(/insert into "account"/i, async () => {
-      await setPassword(token, NEW_PASSWORD);
-    });
 
-    const second = await setPassword(token, "a third password");
+    const responses = await raceRequests(holdUser(user.id), [
+      () => setPassword(token, NEW_PASSWORD),
+      () => setPassword(token, "a third password"),
+    ]);
 
-    expect(await answer(second)).toEqual(refusal(400, "INVALID_TOKEN"));
+    expect(responses.map(({ status }) => status)).toEqual([200, 400]);
     expect((await signIn(email, NEW_PASSWORD)).status).toBe(200);
   });
 
   test("used just after a password change doesn't undo it", async () => {
     const email = "race-after@example.com";
-    const { cookie } = await newAccount(email);
+    const { user, cookie } = await newAccount(email);
     const token = await resetLink(email);
-    runBeforeWrite(/insert into "account"/i, async () => {
-      await changePassword(cookie);
-    });
 
-    const response = await setPassword(token, "a third password");
+    const responses = await raceRequests(holdUser(user.id), [
+      () => changePassword(cookie),
+      () => setPassword(token, "a third password"),
+    ]);
 
-    expect(await answer(response)).toEqual(refusal(400, "INVALID_TOKEN"));
+    expect(responses.map(({ status }) => status)).toEqual([200, 400]);
     expect((await signIn(email, NEW_PASSWORD)).status).toBe(200);
   });
 });
@@ -1168,15 +1214,12 @@ describe("asking for too many emails", () => {
 describe("an IPv6 network at its daily limit", () => {
   beforeEach(async () => {
     await askFromIp("2001:db8:1:1::1");
-    await env.DB.prepare(
-      `WITH RECURSIVE sends (n) AS
-         (SELECT 2 UNION ALL SELECT n + 1 FROM sends WHERE n < ?1)
-       INSERT INTO email_sends (inbox, ip, sent_at)
+    await db.query(
+      `INSERT INTO email_sends (inbox, ip, sent_at)
        SELECT 'player' || n || '@example.com', ip, sent_at
-       FROM sends, (SELECT ip, sent_at FROM email_sends)`,
-    )
-      .bind(MAX_PER_IP_DAY)
-      .run();
+       FROM generate_series(2, $1::integer) AS n, email_sends`,
+      [MAX_PER_IP_DAY],
+    );
   });
 
   test("gets no more from another /64 in its /48", async () => {

@@ -1,10 +1,24 @@
 import { MARKER_CENTS } from "@aceface/engine/blackjack";
 import { env, exports } from "cloudflare:workers";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 import { z } from "zod";
 
 import { PERMANENT_TABLES, STARTING_GRANT_CENTS } from "../apiContract.ts";
+import { createAuth } from "./accounts/auth.ts";
 import { openWallet, readWallet } from "./money.ts";
+import {
+  CONNECT_TIMEOUT_MS,
+  QUERY_TIMEOUT_MS,
+  requestPool,
+} from "./postgres.ts";
 import {
   cookiesFrom,
   createGuest,
@@ -14,7 +28,9 @@ import {
 } from "./testing/guest.ts";
 import { TableObject } from "./table/tableObject.ts";
 import { changeBalance } from "./testing/ledger.ts";
+import { failNextQuery, watchQueries } from "./testing/queries.ts";
 import { joinTable } from "./testing/seats.ts";
+import { requestSocket } from "./testing/socket.ts";
 
 type Me = {
   user: {
@@ -36,6 +52,12 @@ const ROUTES = [
 ] as const;
 // Twice the limit and one more, since the minute it counts can turn partway through.
 const LOOP_REQUESTS = 201;
+/** Better Auth's own kind, which players had before Postgres. */
+const OLD_USER_ID = "5LekVNnl7AHtJHycS4bm9ARRi9DsuRo7";
+
+const db = requestPool();
+
+afterAll(() => db.end());
 
 let playerId: string;
 let cookie: string;
@@ -53,7 +75,7 @@ function getMe(): Promise<Response> {
   return exports.default.fetch(`${ORIGIN}/api/me`, { headers: { cookie } });
 }
 
-/** Has Better Auth read the session from D1, which renews its cookies. */
+/** Has Better Auth read the session from the database, which renews its cookies. */
 function dropCachedSession(): void {
   cookie = cookie
     .split("; ")
@@ -94,7 +116,7 @@ function post(
 
 async function goBroke(): Promise<void> {
   const { user } = await (await getMe()).json<Me>();
-  const { balanceCents } = await openWallet(env.DB, user.id);
+  const { balanceCents } = await openWallet(db, user.id);
   await changeBalance(user.id, -balanceCents);
 }
 
@@ -102,17 +124,6 @@ async function goBroke(): Promise<void> {
 async function goIntoDebt(): Promise<void> {
   await goBroke();
   await post("/api/wallet/markers", { key: crypto.randomUUID() });
-}
-
-/** The SQL of every statement from now on, in the order it's prepared. */
-function recordStatements(): ReadonlyArray<string> {
-  const statements: Array<string> = [];
-  const prepare = env.DB.prepare.bind(env.DB);
-  vi.spyOn(env.DB, "prepare").mockImplementation((sql) => {
-    statements.push(sql);
-    return prepare(sql);
-  });
-  return statements;
 }
 
 describe("GET /api/me", () => {
@@ -133,7 +144,7 @@ describe("GET /api/me", () => {
   test("opens a new guest's wallet with the starting grant", async () => {
     await getMe();
 
-    expect(await readWallet(env.DB, playerId)).toEqual({
+    expect(await readWallet(db, playerId)).toEqual({
       balanceCents: STARTING_GRANT_CENTS,
       debtCents: 0,
       isBankruptToday: false,
@@ -150,18 +161,118 @@ describe("GET /api/me", () => {
   });
 
   test("knows at once that the session has gone", async () => {
-    await env.DB.exec(`DELETE FROM "session"`);
+    await db.query(`DELETE FROM "session"`);
 
     expect((await getMe()).status).toBe(401);
   });
 });
 
+const encoder = new TextEncoder();
+const cachedSessionSchema = z.object({
+  session: z.looseObject({
+    session: z.looseObject({}),
+    user: z.looseObject({}),
+  }),
+  expiresAt: z.number(),
+});
+
+/** The player's cookie from before Postgres: its cached session has their old id, and the database has no session for it. */
+async function putOldIdInCookie(): Promise<void> {
+  const [name = "", value = ""] =
+    cookie
+      .split("; ")
+      .find((pair) => pair.includes("session_data"))
+      ?.split("=") ?? [];
+  const cached = cachedSessionSchema.parse(
+    JSON.parse(atob(value.replaceAll("-", "+").replaceAll("_", "/"))),
+  );
+  const session = {
+    ...cached.session,
+    session: { ...cached.session.session, userId: OLD_USER_ID },
+    user: { ...cached.session.user, id: OLD_USER_ID },
+  };
+  const { expiresAt } = cached;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(env.BETTER_AUTH_SECRET),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    encoder.encode(JSON.stringify({ ...session, expiresAt })),
+  );
+  const moved = base64Url(
+    encoder.encode(
+      JSON.stringify({
+        session,
+        expiresAt,
+        signature: base64Url(new Uint8Array(signature)),
+      }),
+    ),
+  );
+  cookie = cookie.replace(`${name}=${value}`, `${name}=${moved}`);
+  await db.query(`DELETE FROM "session"`);
+}
+
+function base64Url(bytes: Uint8Array): string {
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "");
+}
+
+describe("a cookie from before the move to Postgres", () => {
+  beforeEach(putOldIdInCookie);
+
+  test("is still a session to Better Auth while it's cached", async () => {
+    const session = await createAuth(env, ORIGIN, db).api.getSession({
+      headers: { cookie },
+    });
+
+    expect(session?.user.id).toBe(OLD_USER_ID);
+  });
+
+  test.each(ROUTES)("is a 401 at %s %s", async (method, path) => {
+    const response = await exports.default.fetch(`${ORIGIN}${path}`, {
+      method,
+      headers: {
+        cookie,
+        origin: ORIGIN,
+        "idempotency-key": crypto.randomUUID(),
+      },
+    });
+
+    expect(response.status).toBe(401);
+  });
+
+  test("is a 401 at a table", async () => {
+    expect((await requestSocket({ cookie })).status).toBe(401);
+  });
+
+  test("gives way to a new guest", async () => {
+    const response = await signInAsGuest({
+      "x-captcha-response": "token",
+      cookie,
+    });
+
+    cookie = cookiesFrom(response);
+    expect((await getMe()).status).toBe(200);
+  });
+});
+
+/** The first query of a request, apart from what an earlier one still tells the player's tables. */
+function firstOf({
+  sent,
+}: ReturnType<typeof watchQueries>): string | undefined {
+  return sent().find((sql) => !sql.includes("table_visits"));
+}
+
 test("an error answered with a 500 is logged", async () => {
   const log = vi.spyOn(console, "error").mockReturnValue();
-  // The session cookie's cache outlives the user, who then can't own a wallet.
-  await env.DB.exec(
-    `DELETE FROM "user" WHERE "id" NOT IN (SELECT user_id FROM wallets)`,
-  );
+  failNextQuery(/FROM wallets/);
 
   const response = await post("/api/wallet/markers", {
     key: crypto.randomUUID(),
@@ -244,7 +355,7 @@ describe.each(["markers", "repayments", "bankruptcies"])(
       });
 
       expect(response.status).toBe(403);
-      expect(await readWallet(env.DB, playerId)).toMatchObject({
+      expect(await readWallet(db, playerId)).toMatchObject({
         balanceCents: 0,
         debtCents: 0,
       });
@@ -262,7 +373,7 @@ describe("POST /api/wallet/markers", () => {
 
     expect(await first.json()).toEqual({ applied: true });
     expect(await retry.json()).toEqual({ applied: false });
-    expect(await readWallet(env.DB, playerId)).toEqual({
+    expect(await readWallet(db, playerId)).toEqual({
       balanceCents: MARKER_CENTS,
       debtCents: MARKER_CENTS,
       isBankruptToday: false,
@@ -298,7 +409,7 @@ describe("POST /api/wallet/repayments", () => {
     });
 
     expect(await response.json()).toEqual({ applied: true });
-    expect(await readWallet(env.DB, playerId)).toEqual({
+    expect(await readWallet(db, playerId)).toEqual({
       balanceCents: MARKER_CENTS - 40_000,
       debtCents: MARKER_CENTS - 40_000,
       isBankruptToday: false,
@@ -308,14 +419,14 @@ describe("POST /api/wallet/repayments", () => {
 
   test("goes straight to the ledger", async () => {
     await goIntoDebt();
-    const statements = recordStatements();
+    const queries = watchQueries();
 
     await post("/api/wallet/repayments", {
       key: crypto.randomUUID(),
       body: '{"amountCents":100}',
     });
 
-    expect(statements[0]).toContain("INSERT INTO ledger");
+    expect(firstOf(queries)).toContain("repay_debt");
   });
 
   test("by a player with no wallet is refused", async () => {
@@ -333,7 +444,7 @@ describe("POST /api/wallet/repayments", () => {
       body: '{"amountCents":100}',
     });
 
-    expect(await readWallet(env.DB, playerId)).toMatchObject({
+    expect(await readWallet(db, playerId)).toMatchObject({
       balanceCents: STARTING_GRANT_CENTS,
     });
   });
@@ -381,7 +492,7 @@ describe("POST /api/wallet/bankruptcies", () => {
     const response = await post("/api/wallet/bankruptcies");
 
     expect(await response.json()).toEqual({ applied: true });
-    expect(await readWallet(env.DB, playerId)).toEqual({
+    expect(await readWallet(db, playerId)).toEqual({
       balanceCents: STARTING_GRANT_CENTS,
       debtCents: 0,
       isBankruptToday: true,
@@ -391,11 +502,11 @@ describe("POST /api/wallet/bankruptcies", () => {
 
   test("goes straight to the ledger", async () => {
     await goBroke();
-    const statements = recordStatements();
+    const queries = watchQueries();
 
     await post("/api/wallet/bankruptcies");
 
-    expect(statements[0]).toContain("INSERT INTO ledger");
+    expect(firstOf(queries)).toContain("declare_bankruptcy");
   });
 
   test("by a player with no wallet is refused", async () => {
@@ -407,7 +518,7 @@ describe("POST /api/wallet/bankruptcies", () => {
   test("by a player with no wallet opens one", async () => {
     await post("/api/wallet/bankruptcies");
 
-    expect(await readWallet(env.DB, playerId)).toMatchObject({
+    expect(await readWallet(db, playerId)).toMatchObject({
       balanceCents: STARTING_GRANT_CENTS,
     });
   });
@@ -424,21 +535,13 @@ describe("POST /api/wallet/bankruptcies", () => {
 
 function skipRetryWaits(): void {
   const setTimer = globalThis.setTimeout;
-  vi.spyOn(globalThis, "setTimeout").mockImplementation((run) =>
-    setTimer(run, 0),
+  vi.spyOn(globalThis, "setTimeout").mockImplementation((run, ms) =>
+    // Or no connection has time to open, and no query to be answered.
+    setTimer(
+      run,
+      ms === CONNECT_TIMEOUT_MS || ms === QUERY_TIMEOUT_MS ? ms : 0,
+    ),
   );
-}
-
-function failNextVisitsRead(): void {
-  const prepare = env.DB.prepare.bind(env.DB);
-  let hasFailed = false;
-  vi.spyOn(env.DB, "prepare").mockImplementation((sql) => {
-    if (!hasFailed && sql.includes("FROM table_visits")) {
-      hasFailed = true;
-      throw new Error("D1 is down");
-    }
-    return prepare(sql);
-  });
 }
 
 const logLineSchema = z.record(z.string(), z.json());
@@ -542,7 +645,7 @@ describe("the player's open pages", () => {
     skipRetryWaits();
     const log = vi.spyOn(console, "error").mockReturnValue();
     const { user } = await (await getMe()).json<Me>();
-    failNextVisitsRead();
+    failNextQuery(/FROM table_visits/);
 
     await post("/api/wallet/markers", { key: crypto.randomUUID() });
 
@@ -552,7 +655,7 @@ describe("the player's open pages", () => {
           log: "visitsUnread",
           user: user.id,
           willRetry: true,
-          error: expect.stringContaining("D1 is down"),
+          error: expect.stringContaining("Postgres is down"),
         },
       ]);
     });

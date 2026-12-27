@@ -1,5 +1,5 @@
-import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, test } from "vitest";
+import type { Client } from "pg";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import {
   MAX_PER_DAY,
@@ -8,37 +8,71 @@ import {
   MAX_PER_IP_DAY,
   reserveEmail,
 } from "./emailLimits.ts";
+import {
+  atOnce,
+  connect,
+  endClients,
+  holdWrites,
+  race,
+} from "../testing/postgresRaces.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
+const BURST_LENGTH = 5;
 const START = Date.parse("2026-12-22T12:00:00Z");
 
+type Send = { email?: string; ip?: string; afterMs?: number };
+
+let client: Client;
 let ipCount = 0;
 
 beforeEach(async () => {
-  await env.DB.prepare("DELETE FROM email_sends").run();
+  client = await connect();
+  await client.query("DELETE FROM email_sends");
 });
+
+afterEach(endClients);
 
 function newIp(): string {
   ipCount += 1;
   return `198.51.100.${ipCount}`;
 }
 
-function reserve({
-  email = "ada@example.com",
-  ip = newIp(),
-  afterMs = 0,
-}: { email?: string; ip?: string; afterMs?: number } = {}) {
-  return reserveEmail(env.DB, email, ip, new Date(START + afterMs));
+function reserve(
+  { email = "ada@example.com", ip = newIp(), afterMs = 0 }: Send = {},
+  own = client,
+) {
+  return reserveEmail(own, email, ip, new Date(START + afterMs));
 }
 
 async function reserveTimes(
   count: number,
-  options: (index: number) => Parameters<typeof reserve>[0],
+  options: (index: number) => Send,
 ): Promise<void> {
   for (let index = 0; index < count; index += 1) {
     expect(await reserve(options(index))).toBe("reserved");
   }
+}
+
+/** Asks for emails that all get past the reads before any of them is written. */
+function burst(options: (index: number) => Send) {
+  return race(
+    holdWrites("email_sends"),
+    Array.from(
+      { length: BURST_LENGTH },
+      (_, index) => (own: Client) => reserve(options(index), own),
+    ),
+  );
+}
+
+/** Sends from as many addresses and IPs. */
+async function fillDay(count: number): Promise<void> {
+  await client.query(
+    `INSERT INTO email_sends (inbox, ip, sent_at)
+     SELECT 'player' || n || '@example.com', 'ip' || n, $2
+     FROM generate_series(1, $1::integer) AS n`,
+    [count, new Date(START)],
+  );
 }
 
 describe("an address", () => {
@@ -81,8 +115,11 @@ describe("an address", () => {
   });
 
   test("takes only its limit of requests that arrive together", async () => {
-    const answers = await Promise.all(
-      Array.from({ length: MAX_PER_INBOX_HOUR * 3 }, () => reserve()),
+    const answers = await atOnce(
+      Array.from(
+        { length: MAX_PER_INBOX_HOUR * 3 },
+        () => (own: Client) => reserve({}, own),
+      ),
     );
 
     expect(answers.filter((answer) => answer === "reserved")).toHaveLength(
@@ -104,16 +141,7 @@ test("an IP gets no more than its daily limit, whatever the address", async () =
 });
 
 describe("everyone together", () => {
-  beforeEach(async () => {
-    await env.DB.prepare(
-      `WITH RECURSIVE sends (n) AS
-         (SELECT 1 UNION ALL SELECT n + 1 FROM sends WHERE n < ?1)
-       INSERT INTO email_sends (inbox, ip, sent_at)
-       SELECT 'player' || n || '@example.com', 'ip' || n, ?2 FROM sends`,
-    )
-      .bind(MAX_PER_DAY, START / 1000)
-      .run();
-  });
+  beforeEach(() => fillDay(MAX_PER_DAY));
 
   test("get no more than the daily cap", async () => {
     expect(await reserve()).toBe("dailyCapReached");
@@ -129,8 +157,32 @@ test("the next email deletes the rows over a day old", async () => {
 
   await reserve({ email: "grace@example.com", afterMs: DAY_MS });
 
-  const { results } = await env.DB.prepare(
-    "SELECT inbox FROM email_sends",
-  ).all();
-  expect(results).toEqual([{ inbox: "grace@example.com" }]);
+  const { rows } = await client.query("SELECT inbox FROM email_sends");
+  expect(rows).toEqual([{ inbox: "grace@example.com" }]);
+});
+
+describe("a burst of emails at the last place", () => {
+  test("of one address gets one out", async () => {
+    await reserveTimes(MAX_PER_INBOX_HOUR - 1, () => ({}));
+
+    const answers = await burst(() => ({}));
+
+    expect(answers.toSorted()).toEqual([
+      "reserved",
+      ...Array.from({ length: BURST_LENGTH - 1 }, () => "tooManyEmails"),
+    ]);
+  });
+
+  test("of everyone's day gets one out, whatever the addresses", async () => {
+    await fillDay(MAX_PER_DAY - 1);
+
+    const answers = await burst((index) => ({
+      email: `burst${index}@example.com`,
+    }));
+
+    expect(answers.toSorted()).toEqual([
+      ...Array.from({ length: BURST_LENGTH - 1 }, () => "dailyCapReached"),
+      "reserved",
+    ]);
+  });
 });

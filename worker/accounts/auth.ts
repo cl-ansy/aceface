@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { anonymous, captcha, username } from "better-auth/plugins";
+import type { Pool } from "pg";
 
 import {
   AUTH_BASE_PATH,
@@ -46,7 +47,7 @@ export const AUTH_ROUTES: ReadonlySet<string> = new Set(
  * Starts Better Auth's setup at once, so call it only to use it. A request that
  * answers without awaiting the setup hangs the ones after it.
  */
-export function createAuth(env: Env, origin: string) {
+export function createAuth(env: Env, origin: string, database: Pool) {
   // Without one, Better Auth signs cookies with a default anyone can read.
   if (!env.BETTER_AUTH_SECRET) {
     throw new Error("BETTER_AUTH_SECRET is not set");
@@ -55,7 +56,7 @@ export function createAuth(env: Env, origin: string) {
     baseURL: origin,
     basePath: AUTH_BASE_PATH,
     secret: env.BETTER_AUTH_SECRET,
-    database: env.DB,
+    database,
     session: {
       expiresIn: SESSION_SECONDS,
       cookieCache: { enabled: true, maxAge: SESSION_CACHE_SECONDS },
@@ -64,7 +65,7 @@ export function createAuth(env: Env, origin: string) {
       user: {
         update: {
           after: async ({ id }) => {
-            tellTables(env.DB, id, (table) => table.reportNames());
+            tellTables(id, (table) => table.reportNames());
           },
         },
       },
@@ -75,7 +76,8 @@ export function createAuth(env: Env, origin: string) {
     advanced: {
       // It reads the schema three times over in every request, since each has
       // an auth of its own. A test checks the migrations instead.
-      database: { validateSchema: false },
+      // Postgres has uuid columns for the ids.
+      database: { validateSchema: false, generateId: "uuid" },
       ipAddress: IP_ADDRESS_OPTIONS,
       // Better Auth skips the check under test unless it's set.
       disableOriginCheck: false,
@@ -91,7 +93,7 @@ export function createAuth(env: Env, origin: string) {
         secretKey: env.TURNSTILE_SECRET_KEY,
         endpoints: [AUTH_PATHS.guestSignIn, ...TURNSTILE_ACCOUNT_PATHS],
       }),
-      passwordAccounts(env, origin),
+      passwordAccounts(env.EMAIL, database, origin),
       // After ours, whose check on who's asking has to run before this one's on the name.
       username({
         // It could be anything, so a player could pass for another.

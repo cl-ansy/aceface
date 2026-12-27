@@ -1,10 +1,18 @@
--- Run as aceface_worker. :player_rounds, :refund and :cash_out are the queries of
--- those names in queries.sql, which run.sh passes in.
+-- Run as aceface_worker. :player_rounds, :refund, :cash_out, :visit_table and
+-- :remove_table are the queries of those names in queries.sql, which run.sh passes
+-- in.
 
 SELECT test.ok(current_user = 'aceface_worker', 'these run as the Worker');
 
 SELECT test.fails('SELECT added_later()', '42501',
   'a function the owner adds later is closed to the Worker');
+SELECT test.ok(count(*) = 0, 'no function of the owner''s is open to everyone')
+FROM pg_proc
+WHERE proowner = 'aceface_owner'::regrole
+  AND EXISTS (
+    SELECT FROM aclexplode(coalesce(proacl, acldefault('f', proowner)))
+    WHERE grantee = 0
+  );
 
 -- THE WORKER CAN ONLY ADD TO THE LEDGER
 
@@ -234,6 +242,422 @@ FROM wallets
 LEFT JOIN ledger ON ledger.user_id = wallets.user_id
   AND ref = 'save-top-up' AND balance_change_cents = 0
 WHERE wallets.user_id = :'seated_player_id' GROUP BY balance_cents;
+
+-- BUYING IN, AS A FUNCTION
+
+SELECT test.new_player(100000) AS player \gset
+SELECT test.ok(buy_in(:'player', 'main', 'one') = 100000,
+  'buy_in takes the whole wallet and says how much');
+SELECT test.ok(buy_in(:'player', 'main', 'one') = 100000, 'it says so on a repeat too');
+SELECT test.ok(buy_in(:'player', 'roulette', 'two') IS NULL,
+  'it says null with a sitting open at another table');
+SELECT test.ok(balance_cents = 0 AND count(ref) = 1, 'and only the first took anything')
+FROM wallets LEFT JOIN ledger ON ledger.user_id = wallets.user_id AND kind = 'buyIn'
+WHERE wallets.user_id = :'player' GROUP BY balance_cents;
+
+SELECT refund(:'player', 'main', 'one', 100000) \g /dev/null
+SELECT refund(:'player', 'main', 'one', 100000) \g /dev/null
+SELECT test.ok(balance_cents = 100000, 'refund gives it back, once')
+FROM wallets WHERE user_id = :'player';
+SELECT test.ok(buy_in(:'player', 'main', 'one') = 100000,
+  'a buy-in sent again after its refund says what it took then');
+SELECT test.ok(balance_cents = 100000, 'and takes nothing now')
+FROM wallets WHERE user_id = :'player';
+
+SELECT refund(:'player', 'main', 'late', 100000) \g /dev/null
+SELECT test.ok(count(*) = 1, 'refund leaves a row with no buy-in to give back')
+FROM ledger WHERE user_id = :'player' AND ref = 'late' AND balance_change_cents = 0;
+SELECT test.ok(buy_in(:'player', 'main', 'late') IS NULL,
+  'a buy-in that comes after its refund says null');
+
+SELECT test.new_player(0) AS player \gset
+SELECT test.ok(buy_in(:'player', 'main', 'one') = 0,
+  'an empty wallet buys in with 0, which isn''t null');
+SELECT record_entries(jsonb_build_array(jsonb_build_object('kind', 'earlyCashOut',
+  'userId', :'player', 'tableCode', 'main', 'ref', 'one',
+  'balanceChangeCents', 500, 'debtChangeCents', 0)), 100000) \g /dev/null
+SELECT test.fails(format('SELECT refund(%L, ''main'', ''one'', 100000)', :'player'),
+  '23514', 'refund lets the trigger''s error through');
+
+SELECT test.ok(buy_in(uuidv7(), 'main', 'one') IS NULL,
+  'buy_in says null for a player with no wallet');
+SELECT test.fails('SELECT refund(uuidv7(), ''main'', ''one'', 100000)', '23503',
+  'refund fails for one');
+
+-- MARKERS
+
+\set day 2026-12-26
+\set next_day 2026-12-27
+SELECT test.new_player(99) AS player \gset
+SELECT test.ok(moved = ROW(true, 100099, 100000, false, 100000, NULL, NULL)::wallet_movement,
+  'take_marker lends to a player under the threshold')
+FROM take_marker(:'player', 'one', :'day', 100, 100000) AS moved;
+SELECT test.ok(moved = ROW(false, 100099, 100000, false, 100000, NULL, NULL)::wallet_movement,
+  'a repeat has the entry and says it wasn''t applied')
+FROM take_marker(:'player', 'one', :'day', 100, 100000) AS moved;
+SELECT test.ok(moved = ROW(false, 100099, 100000, false, NULL, NULL, NULL)::wallet_movement,
+  'a player who isn''t broke gets no entry and no sitting')
+FROM take_marker(:'player', 'two', :'day', 100, 100000) AS moved;
+
+SELECT test.new_player(100) AS player \gset
+SELECT test.ok(NOT applied AND entry_balance_change_cents IS NULL,
+  'a player right at the threshold isn''t broke')
+FROM take_marker(:'player', 'one', :'day', 100, 100000);
+
+SELECT buy_in(:'player', 'main', 'one') \g /dev/null
+SELECT test.ok(moved = ROW(false, 0, 0, false, NULL, 'main', 'one')::wallet_movement,
+  'one with money at a table gets no entry, and the sitting')
+FROM take_marker(:'player', 'one', :'day', 100, 100000) AS moved;
+
+-- The first sitting took the wallet. The second opened with nothing.
+SELECT test.move(:'player', 'two', 'buyIn', 0, 0) \g /dev/null
+SELECT test.ok(sitting_ref = 'one', 'of two sittings it''s the earlier')
+FROM take_marker(:'player', 'one', :'day', 100, 100000);
+SELECT test.move(:'player', 'one', 'earlyCashOut', 0, 0) \g /dev/null
+SELECT test.ok(sitting_ref = 'two', 'unless that one has only a hand left in it')
+FROM take_marker(:'player', 'one', :'day', 100, 100000);
+
+-- REPAYMENTS
+
+SELECT test.new_player(0) AS player \gset
+SELECT take_marker(:'player', 'debt', :'day', 100, 100000) \g /dev/null
+SELECT test.ok(moved = ROW(true, 40000, 40000, false, -60000, NULL, NULL)::wallet_movement,
+  'repay_debt pays back part of the debt')
+FROM repay_debt(:'player', 'one', 60000, :'day') AS moved;
+SELECT test.ok(moved = ROW(false, 40000, 40000, false, -60000, NULL, NULL)::wallet_movement,
+  'a repeat has the entry and says it wasn''t applied')
+FROM repay_debt(:'player', 'one', 60000, :'day') AS moved;
+SELECT test.ok(NOT applied AND entry_balance_change_cents = -60000,
+  'the same key with another amount has the first one''s entry')
+FROM repay_debt(:'player', 'one', 30000, :'day');
+SELECT test.ok(moved = ROW(false, 40000, 40000, false, NULL, NULL, NULL)::wallet_movement,
+  'more than the debt gets no entry, and the debt to tell by')
+FROM repay_debt(:'player', 'two', 40001, :'day') AS moved;
+SELECT buy_in(:'player', 'main', 'one') \g /dev/null
+SELECT test.ok(moved = ROW(false, 0, 40000, false, NULL, 'main', 'one')::wallet_movement,
+  'more than the balance gets no entry, and a debt that covers it')
+FROM repay_debt(:'player', 'two', 40000, :'day') AS moved;
+SELECT test.fails(format('SELECT repay_debt(%L, ''zero'', 0, %L)', :'player', :'day'),
+  '23514', 'a repayment of nothing fails', 'ledger_signs_check');
+
+-- BANKRUPTCIES
+
+SELECT test.new_player(0) AS player \gset
+SELECT test.ok(moved = ROW(false, 0, 0, false, NULL, NULL, NULL)::wallet_movement,
+  'a player with no debt can''t go bankrupt')
+FROM declare_bankruptcy(:'player', :'day', 100, 100000) AS moved;
+SELECT take_marker(:'player', 'debt', :'day', 100, 100000) \g /dev/null
+SELECT test.ok(moved = ROW(false, 100000, 100000, false, NULL, NULL, NULL)::wallet_movement,
+  'one who isn''t broke can''t either')
+FROM declare_bankruptcy(:'player', :'day', 100, 100000) AS moved;
+SELECT buy_in(:'player', 'main', 'one') \g /dev/null
+SELECT test.ok(moved = ROW(false, 0, 100000, false, NULL, 'main', 'one')::wallet_movement,
+  'nor one with money at a table')
+FROM declare_bankruptcy(:'player', :'day', 100, 100000) AS moved;
+SELECT test.move(:'player', 'one', 'cashOut', 0, 0) \g /dev/null
+SELECT test.ok(moved = ROW(true, 100000, 0, true, 100000, NULL, NULL)::wallet_movement,
+  'one who is broke and in debt loses the debt and gets the starting grant')
+FROM declare_bankruptcy(:'player', :'day', 100, 100000) AS moved;
+SELECT test.ok(moved = ROW(false, 100000, 0, true, 100000, NULL, NULL)::wallet_movement,
+  'a repeat has the entry and no debt')
+FROM declare_bankruptcy(:'player', :'day', 100, 100000) AS moved;
+
+SELECT buy_in(:'player', 'main', 'two') \g /dev/null
+SELECT test.move(:'player', 'two', 'cashOut', 0, 0) \g /dev/null
+SELECT take_marker(:'player', 'again', :'day', 100, 100000) \g /dev/null
+SELECT buy_in(:'player', 'main', 'three') \g /dev/null
+SELECT test.move(:'player', 'three', 'cashOut', 0, 0) \g /dev/null
+SELECT test.ok(moved = ROW(false, 0, 100000, true, 100000, NULL, NULL)::wallet_movement,
+  'a second one that day has the first one''s entry, and a debt')
+FROM declare_bankruptcy(:'player', :'day', 100, 100000) AS moved;
+SELECT test.ok(moved = ROW(true, 100000, 0, true, 100000, NULL, NULL)::wallet_movement,
+  'and the next day it goes through')
+FROM declare_bankruptcy(:'player', :'next_day', 100, 100000) AS moved;
+
+-- A MOVEMENT FOR A PLAYER WITH NO WALLET
+
+SELECT test.ok(
+  NOT EXISTS (SELECT FROM take_marker(uuidv7(), 'one', :'day', 100, 100000))
+    AND NOT EXISTS (SELECT FROM repay_debt(uuidv7(), 'one', 100, :'day'))
+    AND NOT EXISTS (SELECT FROM declare_bankruptcy(uuidv7(), :'day', 100, 100000)),
+  'a marker, a repayment and a bankruptcy give no row without a wallet');
+
+-- WHAT TABLES RECORD
+
+CREATE FUNCTION pg_temp.entry(
+  kind text, player uuid, table_code text, ref text, balance_change bigint,
+  debt_change bigint DEFAULT 0, sitting uuid DEFAULT NULL
+) RETURNS jsonb LANGUAGE sql AS $$
+  SELECT jsonb_strip_nulls(jsonb_build_object('kind', kind, 'userId', player,
+    'tableCode', table_code, 'ref', ref, 'balanceChangeCents', balance_change,
+    'debtChangeCents', debt_change, 'sittingRef', sitting));
+$$;
+
+SELECT uuidv7() AS sitting \gset
+SELECT test.new_player(100000) AS first \gset
+SELECT test.new_player(40000) AS second \gset
+SELECT buy_in(:'first', 'main', :'sitting'), buy_in(:'second', 'main', 'one') \g /dev/null
+SELECT test.move(:'second', 'save-debt', 'grant', 0, 0) \g /dev/null
+SELECT jsonb_build_array(
+  pg_temp.entry('marker', :'first', 'wallet', 'lent', 0, 100000, :'sitting'),
+  pg_temp.entry('cashOut', :'second', 'main', 'one', 30000),
+  pg_temp.entry('earlyCashOut', :'first', 'main', :'sitting', 70000),
+  pg_temp.entry('cashOut', :'first', 'main', :'sitting', 50000)
+) AS entries \gset
+SELECT record_entries(:'entries', 100000) \g /dev/null
+SELECT record_entries(:'entries', 100000) \g /dev/null
+SELECT test.ok(array_agg(kind ORDER BY id) = ARRAY[
+    'marker', 'cashOut', 'grant', 'earlyCashOut', 'cashOut'],
+  'record_entries writes each once, in order, with the top-up after its cash-out')
+FROM ledger
+WHERE user_id IN (:'first', :'second') AND kind <> 'buyIn'
+  AND ref NOT IN ('signup', 'save-debt');
+SELECT test.ok(balance_cents = 120000 AND debt_cents = 100000,
+  'a marker lent at a seat adds only debt, and both payouts pay')
+FROM wallets WHERE user_id = :'first';
+SELECT test.ok(sitting_ref = :'sitting', 'the marker keeps the sitting it was lent in')
+FROM ledger WHERE user_id = :'first' AND kind = 'marker';
+SELECT test.ok(balance_cents = 100000, 'a player who saved at a table is topped up')
+FROM wallets WHERE user_id = :'second';
+
+SELECT buy_in(:'first', 'main', 'two') \g /dev/null
+SELECT test.fails(format('SELECT record_entries(%L, 100000)', jsonb_build_array(
+    pg_temp.entry('cashOut', :'first', 'main', 'two', 120000),
+    pg_temp.entry('cashOut', :'second', 'main', 'never', 1))),
+  '23514', 'one bad entry fails them all');
+SELECT test.ok(count(*) = 1, 'and the good one isn''t written')
+FROM open_sittings WHERE user_id = :'first';
+SELECT test.fails(format('SELECT record_entries(%L, 100000)', jsonb_build_array(
+    pg_temp.entry('cashOut', uuidv7(), 'main', 'one', 1))),
+  '23503', 'an entry for a player with no wallet fails');
+SELECT test.fails(format('SELECT record_entries(%L, 100000)', jsonb_build_array(
+    pg_temp.entry('marker', :'first', 'wallet', 'unseated', 0, 100000))),
+  '23514', 'a marker of only debt fails without its sitting', 'ledger_signs_check');
+
+-- SAVING AN ACCOUNT
+
+SELECT test.new_player(0) AS player \gset
+SELECT take_marker(:'player', 'debt', :'day', 100, 40000) \g /dev/null
+SELECT saved_grants(:'player', uuidv7(), 100000) \g /dev/null
+SELECT test.ok(balance_cents = 40000 AND debt_cents = 40000,
+  'saved_grants gives nothing without the account''s row')
+FROM wallets WHERE user_id = :'player';
+INSERT INTO "account" ("accountId", "providerId", "userId", "updatedAt")
+VALUES (:'player', 'credential', :'player', now())
+RETURNING "id" AS account \gset
+SELECT saved_grants(:'player', :'account', 100000) \g /dev/null
+SELECT saved_grants(:'player', :'account', 100000) \g /dev/null
+SELECT test.ok(balance_cents = 100000 AND debt_cents = 0 AND count(ref) = 2,
+  'with it, the debt is cleared and the balance topped up, once')
+FROM wallets LEFT JOIN ledger ON ledger.user_id = wallets.user_id
+  AND ref IN ('save-debt', 'save-top-up')
+WHERE wallets.user_id = :'player' GROUP BY balance_cents, debt_cents;
+
+SELECT test.new_player(40000) AS player \gset
+SELECT buy_in(:'player', 'main', 'one') \g /dev/null
+INSERT INTO "account" ("accountId", "providerId", "userId", "updatedAt")
+VALUES (:'player', 'credential', :'player', now())
+RETURNING "id" AS account \gset
+SELECT saved_grants(:'player', :'account', 100000) \g /dev/null
+SELECT test.ok(count(*) = 1 AND min(ref) = 'save-debt',
+  'with money at a table, the top-up waits')
+FROM ledger WHERE user_id = :'player' AND ref LIKE 'save-%';
+
+-- FINISHING A LINK
+
+-- A player with two sessions, a link to save, two to reset and a guess at their
+-- email.
+CREATE FUNCTION pg_temp.linked_player(is_guest boolean) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE
+  player uuid := test.new_player(0);
+BEGIN
+  UPDATE "user" SET "isAnonymous" = is_guest WHERE "id" = player;
+  IF NOT is_guest THEN
+    INSERT INTO "account" ("accountId", "providerId", "userId", "password", "updatedAt")
+    VALUES (player, 'credential', player, 'old', now());
+  END IF;
+  INSERT INTO "session" ("token", "userId", "expiresAt", "updatedAt")
+  SELECT name || player, player, now() + interval '1 day', now()
+  FROM (VALUES ('kept-'), ('other-')) AS sessions (name);
+  INSERT INTO "verification" ("identifier", "value", "expiresAt")
+  SELECT name || player, purpose || '-link-' || player, now() + interval '1 hour'
+  FROM (VALUES ('save-', 'save'), ('reset-', 'reset'), ('second-reset-', 'reset'))
+    AS links (name, purpose);
+  INSERT INTO password_guesses (email, ip, guessed_at)
+  VALUES (player || '@example.com', '192.0.2.1', now());
+  RETURN player;
+END;
+$$;
+
+CREATE FUNCTION pg_temp.finish(purpose text, player uuid, hash text)
+RETURNS boolean LANGUAGE sql AS $$
+  SELECT finish_link(purpose, player, player || '@example.com',
+    purpose || '-' || player, hash, 'kept-' || player, '2026-12-26 12:00Z', 100000);
+$$;
+
+-- Everything these functions can change, in one line.
+CREATE FUNCTION pg_temp.account_of(player uuid) RETURNS text
+LANGUAGE sql AS $$
+  SELECT concat_ws(', ',
+    CASE WHEN "isAnonymous" THEN 'guest' ELSE 'saved' END,
+    CASE WHEN "email" = player || '@example.com' AND "emailVerified"
+      THEN 'confirmed' ELSE 'unconfirmed' END,
+    'password ' || (
+      SELECT string_agg("password", '+') FROM "account" WHERE "userId" = player),
+    'sessions ' || (SELECT count(*) FROM "session" WHERE "userId" = player),
+    'links ' || (
+      SELECT count(*) FROM "verification" WHERE "value" LIKE '%' || player),
+    'guesses ' || (
+      SELECT count(*) FROM password_guesses WHERE email = player || '@example.com'),
+    'balance ' || balance_cents, 'debt ' || debt_cents)
+  FROM "user" JOIN wallets ON user_id = "id" WHERE "id" = player;
+$$;
+
+SELECT pg_temp.linked_player(true) AS player \gset
+SELECT pg_temp.linked_player(true) AS bystander \gset
+SELECT take_marker(:'player', 'debt', :'day', 100, 40000) \g /dev/null
+SELECT test.ok(pg_temp.finish('save', :'player', 'new'), 'finish_link saves a guest');
+SELECT test.ok(
+  pg_temp.account_of(:'player') = 'saved, confirmed, password new, sessions 1, '
+    'links 2, guesses 0, balance 100000, debt 0',
+  'with an email, a password, no debt and a top-up');
+SELECT test.ok("token" = 'kept-' || :'player', 'the session left is the one given')
+FROM "session" WHERE "userId" = :'player';
+SELECT test.ok("accountId" = :'player' AND "providerId" = 'credential'
+    AND "account"."updatedAt" = '2026-12-26 12:00Z'
+    AND "user"."updatedAt" = '2026-12-26 12:00Z',
+  'the account is one with a password, from the time given')
+FROM "account" JOIN "user" ON "user"."id" = "userId" WHERE "userId" = :'player';
+SELECT test.ok(
+  pg_temp.account_of(:'bystander') = 'guest, unconfirmed, sessions 2, links 3, '
+    'guesses 1, balance 0, debt 0',
+  'nobody else is changed');
+
+SELECT test.ok(NOT pg_temp.finish('save', :'player', 'again'),
+  'the link a second time says false');
+INSERT INTO "verification" ("identifier", "value", "expiresAt")
+VALUES ('save-' || :'player', 'save-link-' || :'player', now());
+SELECT test.ok(NOT pg_temp.finish('save', :'player', 'again'),
+  'so does another link, for a guest who has been saved');
+SELECT test.ok(
+  pg_temp.account_of(:'player') = 'saved, confirmed, password new, sessions 1, '
+    'links 3, guesses 0, balance 100000, debt 0',
+  'and neither changes anything');
+
+SELECT pg_temp.linked_player(false) AS player \gset
+SELECT take_marker(:'player', 'debt', :'day', 100, 40000) \g /dev/null
+SELECT test.ok(pg_temp.finish('reset', :'player', 'new'), 'finish_link resets a password');
+SELECT test.ok(
+  pg_temp.account_of(:'player') = 'saved, confirmed, password new, sessions 1, '
+    'links 1, guesses 0, balance 40000, debt 40000',
+  'which ends both reset links and pays nothing');
+SELECT test.ok(NOT pg_temp.finish('reset', :'player', 'again'),
+  'the link a second time says false');
+SELECT test.ok(
+  pg_temp.account_of(:'player') = 'saved, confirmed, password new, sessions 1, '
+    'links 1, guesses 0, balance 40000, debt 40000',
+  'and changes nothing');
+
+SELECT pg_temp.linked_player(true) AS player \gset
+SELECT test.ok(NOT pg_temp.finish('reset', :'player', 'new'),
+  'a guest has no password to reset');
+SELECT "email" AS taken FROM "user" WHERE "id" = :'bystander' \gset
+SELECT test.fails(format('SELECT finish_link(''save'', %L, %L, %L, ''new'', %L, now(),
+    100000)', :'player', :'taken', 'save-' || :'player', 'kept-' || :'player'),
+  '23505', 'an email that another account has fails', 'user_email_key');
+SELECT test.ok(
+  pg_temp.account_of(:'player') = 'guest, unconfirmed, sessions 2, links 3, '
+    'guesses 1, balance 0, debt 0',
+  'and leaves the guest as they were');
+
+-- CHANGING A PASSWORD
+
+SELECT pg_temp.linked_player(false) AS player \gset
+SELECT test.ok(NOT replace_password(:'player', 'wrong', 'new', 'kept-' || :'player',
+    'reset-link-' || :'player', now()),
+  'replace_password says false when the old hash isn''t the one stored');
+SELECT test.ok(
+  pg_temp.account_of(:'player') = 'saved, unconfirmed, password old, sessions 2, '
+    'links 3, guesses 1, balance 0, debt 0',
+  'and changes nothing');
+SELECT test.ok(replace_password(:'player', 'old', 'new', 'kept-' || :'player',
+    'reset-link-' || :'player', '2026-12-26 12:00Z'),
+  'with the right one it says true');
+SELECT test.ok(
+  pg_temp.account_of(:'player') = 'saved, unconfirmed, password new, sessions 1, '
+    'links 1, guesses 1, balance 0, debt 0',
+  'and changes the password, and ends a session and both reset links');
+SELECT test.ok("token" = 'kept-' || :'player', 'the session left is the one given')
+FROM "session" WHERE "userId" = :'player';
+SELECT test.ok("updatedAt" = '2026-12-26 12:00Z', 'the account has the time given')
+FROM "account" WHERE "userId" = :'player';
+
+-- KEEPING A SESSION
+
+SELECT pg_temp.linked_player(false) AS player \gset
+SELECT test.ok(keep_session('other-' || :'player', 'old'),
+  'keep_session keeps a session made with the password stored');
+SELECT test.ok(NOT keep_session('other-' || :'player', 'older'),
+  'it says false for one made with another');
+SELECT test.ok(count(*) = 1 AND min("token") = 'kept-' || :'player',
+  'and ends that one alone')
+FROM "session" WHERE "userId" = :'player';
+SELECT test.ok(NOT keep_session('other-' || :'player', 'old'),
+  'it says false for a session that''s gone');
+
+-- THE LIMITS ON GUESSES
+
+DELETE FROM password_guesses;
+CREATE FUNCTION pg_temp.guess(email text, ip text, seconds integer DEFAULT 0)
+RETURNS boolean LANGUAGE sql AS $$
+  SELECT reserve_guess(email, ip,
+    '2026-12-26 12:00Z'::timestamptz + make_interval(secs => seconds), 900, 2, 3, 4);
+$$;
+
+SELECT test.ok(pg_temp.guess('a', '1') AND pg_temp.guess('a', '1')
+    AND NOT pg_temp.guess('a', '1'),
+  'reserve_guess refuses one past the limit for an email and an IP');
+SELECT test.ok(pg_temp.guess('a', '2') AND NOT pg_temp.guess('a', '3'),
+  'and one past the email''s, from any IP');
+SELECT test.ok(pg_temp.guess('b', '1') AND pg_temp.guess('c', '1')
+    AND NOT pg_temp.guess('d', '1'),
+  'and one past the IP''s, at any email');
+SELECT test.ok(count(*) = 5, 'a guess that''s refused isn''t counted')
+FROM password_guesses;
+SELECT test.ok(NOT pg_temp.guess('a', '1', 899), 'a guess counts until the window ends');
+SELECT test.ok(pg_temp.guess('a', '1', 900), 'and then it doesn''t');
+SELECT test.ok(count(*) = 1, 'since the old ones are cleared') FROM password_guesses;
+
+-- THE LIMITS ON EMAILS
+
+DELETE FROM email_sends;
+CREATE FUNCTION pg_temp.send(inbox text, ip text, seconds integer DEFAULT 0)
+RETURNS text LANGUAGE sql AS $$
+  SELECT reserve_email(inbox, ip,
+    '2026-12-26 12:00Z'::timestamptz + make_interval(secs => seconds), 1, 2, 3, 5);
+$$;
+
+SELECT test.ok(pg_temp.send('a', '1') = 'reserved'
+    AND pg_temp.send('a', '2', 3599) = 'tooManyEmails',
+  'reserve_email refuses one past the inbox''s limit for an hour');
+SELECT test.ok(pg_temp.send('a', '1', 3600) = 'reserved', 'until the hour is over');
+SELECT test.ok(pg_temp.send('a', '2', 7200) = 'tooManyEmails',
+  'and one past the inbox''s limit for a day');
+SELECT test.ok(pg_temp.send('b', '1', 7200) = 'reserved'
+    AND pg_temp.send('c', '1', 7200) = 'tooManyEmails',
+  'and one past the IP''s, to any inbox');
+SELECT test.ok(count(*) = 3, 'an email that''s refused isn''t counted') FROM email_sends;
+SELECT test.ok(pg_temp.send('c', '2', 7200) = 'reserved'
+    AND pg_temp.send('d', '2', 7200) = 'reserved'
+    AND pg_temp.send('e', '3', 7200) = 'dailyCapReached',
+  'one past everyone''s limit gets an answer of its own');
+SELECT test.ok(pg_temp.send('a', '1', 7200) = 'dailyCapReached',
+  'even when the inbox and the IP are past theirs');
+SELECT test.ok(pg_temp.send('e', '3', 86399) = 'dailyCapReached'
+    AND pg_temp.send('e', '3', 86400) = 'reserved',
+  'until the oldest email is a day old');
+SELECT test.ok(count(*) = 5, 'when it''s cleared') FROM email_sends;
 
 -- WHAT ISN'T ALLOWED FAILS WHOLE
 
@@ -487,3 +911,81 @@ SELECT test.fails('DELETE FROM table_visits', '42501',
 DELETE FROM live_tables WHERE code = 'AAAAAA';
 SELECT test.ok(count(*) = 0, 'deleting a live table takes its visits with it')
 FROM table_visits WHERE code = 'AAAAAA';
+
+-- MAKING A TABLE
+-- Two a day for a player and three for an IP. The key is the request's.
+
+SELECT test.new_player(0) AS maker, test.new_player(0) AS other \gset
+CREATE FUNCTION pg_temp.make(
+  code text, maker uuid, ip text, key integer, seconds_later integer DEFAULT 0
+) RETURNS text LANGUAGE sql AS $$
+  SELECT concat_ws(' ', outcome, table_code)
+  FROM create_table(code, maker, ip, lpad(key::text, 32, '0')::uuid, 'Night owls',
+    '2026-12-26 12:00+00'::timestamptz + make_interval(secs => seconds_later), 2, 3);
+$$;
+
+SELECT test.ok(pg_temp.make('AAAAAA', :'maker', '1', 1) = 'made AAAAAA',
+  'create_table makes a table');
+SELECT test.ok(
+  creator_id = :'maker' AND ip = '1' AND name = 'Night owls' AND seats_taken = 0
+    AND created_at = '2026-12-26 12:00+00' AND last_visit_at IS NULL,
+  'with what it was given, and nobody there yet')
+FROM live_tables WHERE code = 'AAAAAA';
+SELECT test.ok(pg_temp.make('BBBBBB', :'maker', '1', 1) = 'repeat AAAAAA',
+  'a repeat gets the table it made before');
+SELECT test.ok(pg_temp.make('AAAAAA', :'maker', '1', 1) = 'repeat AAAAAA',
+  'even when it draws a taken code');
+SELECT test.ok(pg_temp.make('AAAAAA', :'other', '1', 1) = 'codeTaken',
+  'another player''s request with the same key is no repeat, and a taken code is refused');
+SELECT test.ok(count(*) = 1 AND min(creator_id::text) = :'maker',
+  'none of those added a table or changed the first')
+FROM live_tables;
+
+SELECT test.ok(pg_temp.make('BBBBBB', :'maker', '2', 2) = 'made BBBBBB'
+    AND pg_temp.make('CCCCCC', :'maker', '3', 3) = 'tooManyTables',
+  'one past the player''s limit is refused, from any IP');
+SELECT test.ok(pg_temp.make('AAAAAA', :'maker', '3', 3) = 'tooManyTables',
+  'and says so when its code is taken too');
+SELECT test.ok(pg_temp.make('CCCCCC', :'maker', '3', 2) = 'repeat BBBBBB',
+  'a repeat past the limit still gets its table');
+SELECT test.ok(pg_temp.make('CCCCCC', :'other', '1', 1) = 'made CCCCCC'
+    AND pg_temp.make('DDDDDD', test.new_player(0), '1', 1) = 'made DDDDDD'
+    AND pg_temp.make('EEEEEE', test.new_player(0), '1', 1) = 'tooManyTables',
+  'one past the IP''s limit is refused, for any player');
+
+-- VISITING A TABLE
+
+\set new_player_id :other
+\set table_code AAAAAA
+:visit_table \gset
+SELECT test.ok(:'is_there' AND last_visit_at IS NOT NULL AND count(user_id) = 1,
+  'a visit to a table is noted, with who made it')
+FROM live_tables LEFT JOIN table_visits USING (code)
+WHERE code = 'AAAAAA' GROUP BY last_visit_at;
+:visit_table \gset
+SELECT test.ok(:'is_there' AND count(*) = 1, 'a second visit is noted once')
+FROM table_visits WHERE code = 'AAAAAA';
+\set table_code ZZZZZZ
+:visit_table \gset
+SELECT test.ok(NOT :'is_there' AND count(*) = 0, 'a visit to no table says so')
+FROM table_visits WHERE code = 'ZZZZZZ';
+
+-- CLEARING TABLES OUT
+
+SELECT test.ok(pg_temp.make('FFFFFF', :'maker', '3', 3, 86399) = 'tooManyTables',
+  'tables count until they''re a day old');
+SELECT test.ok(count(*) = 4, 'and none goes before that') FROM live_tables;
+SELECT test.ok(pg_temp.make('BBBBBB', :'maker', '3', 3, 86400) = 'made BBBBBB',
+  'then they don''t, and an unopened one''s code can be used again');
+SELECT test.ok(array_agg(code ORDER BY code) = ARRAY['AAAAAA', 'BBBBBB'],
+  'the unopened ones are gone, and the one with a visit is kept')
+FROM live_tables;
+
+\set table_code AAAAAA
+:remove_table
+SELECT test.ok(count(*) = 1, 'a table visited in the last day isn''t removed')
+FROM live_tables WHERE code = 'AAAAAA';
+UPDATE live_tables SET last_visit_at = now() - interval '1 day' WHERE code = 'AAAAAA';
+:remove_table
+SELECT test.ok(count(*) = 0, 'one that wasn''t is')
+FROM live_tables WHERE code = 'AAAAAA';

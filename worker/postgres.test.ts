@@ -1,7 +1,22 @@
-import type { Client } from "pg";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { env } from "cloudflare:workers";
+import { Client, Connection } from "pg";
+import type { QueryResult } from "pg";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { postgresClient } from "./postgres.ts";
+import {
+  CONNECT_TIMEOUT_MS,
+  postgresClient,
+  requestPool,
+  withClient,
+} from "./postgres.ts";
+import { hangNextQuery } from "./testing/queries.ts";
+
+declare module "pg" {
+  interface Connection {
+    /** pg's own, which its types leave out. */
+    startup(config: object): void;
+  }
+}
 
 let client: Client;
 
@@ -10,7 +25,11 @@ beforeEach(async () => {
   await client.connect();
 });
 
-afterEach(() => client.end());
+afterEach(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  await client.end();
+});
 
 test("reads back a row it wrote", async () => {
   await client.query(
@@ -64,6 +83,16 @@ test("reads a sum cast to bigint as a number", async () => {
   expect(rows).toEqual([{ total: 750 }]);
 });
 
+test("leaves the row that broke a constraint off its error", async () => {
+  const taking = client.query(
+    `INSERT INTO "user" ("id", "name", "email", "emailVerified")
+     VALUES (gen_random_uuid(), 'Ann', 'taken@example.com', false),
+            (gen_random_uuid(), 'Bob', 'taken@example.com', false)`,
+  );
+
+  await expect(taking).rejects.not.toHaveProperty("detail");
+});
+
 test("logs a connection that drops while the client is in use", async () => {
   const log = vi.spyOn(console, "error").mockReturnValue();
   const { rows } = await client.query<{ pid: number }>(
@@ -92,4 +121,132 @@ test("doesn't log the error a client emits as it ends", async () => {
 
   await vi.waitFor(() => expect(emitted).toHaveBeenCalled());
   expect(log).not.toHaveBeenCalled();
+});
+
+describe("a request's pool", () => {
+  test("sends one query after another on one connection", async () => {
+    const pool = requestPool();
+    const connected = vi.fn<() => void>();
+    pool.on("connect", connected);
+
+    await pool.query("SELECT 1");
+    await pool.query("SELECT 2");
+
+    expect(connected).toHaveBeenCalledOnce();
+    await pool.end();
+  });
+
+  test("reads a bigint as a number", async () => {
+    const pool = requestPool();
+
+    const { rows } = await pool.query("SELECT 7::bigint AS value");
+
+    expect(rows).toEqual([{ value: 7 }]);
+    await pool.end();
+  });
+
+  test("goes on after a query fails", async () => {
+    const pool = requestPool();
+    await expect(pool.query("SELECT 1 / 0")).rejects.toThrow("division");
+
+    const { rows } = await pool.query("SELECT 1 AS value");
+
+    expect(rows).toEqual([{ value: 1 }]);
+    await pool.end();
+  });
+
+  test("logs nothing as it ends", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const pool = requestPool();
+    const removed = vi.fn<() => void>();
+    pool.on("remove", removed);
+    await pool.query("SELECT 1");
+
+    await pool.end();
+
+    await vi.waitFor(() => expect(removed).toHaveBeenCalled());
+    expect(log).not.toHaveBeenCalled();
+  });
+});
+
+describe("a client for one piece of work", () => {
+  test("gives what the work does", async () => {
+    const { rows } = await withClient((own) => own.query("SELECT 1 AS value"));
+
+    expect(rows).toEqual([{ value: 1 }]);
+  });
+
+  test("ends when it can't connect", async () => {
+    const url = new URL(env.POSTGRES.connectionString);
+    url.pathname = "no_such_database";
+    vi.spyOn(env.POSTGRES, "connectionString", "get").mockReturnValue(url.href);
+    const end = vi.spyOn(Client.prototype, "end");
+
+    const work = withClient((own) => own.query("SELECT 1"));
+
+    await expect(work).rejects.toThrow("does not exist");
+    expect(end).toHaveBeenCalledOnce();
+  });
+
+  test("ends when the work fails", async () => {
+    let used: Client | undefined;
+    const ended = vi.fn<() => void>();
+
+    const work = withClient(async (own) => {
+      used = own;
+      own.on("end", ended);
+      await own.query("SELECT 1 / 0");
+    });
+
+    await expect(work).rejects.toThrow("division");
+    await vi.waitFor(() => expect(ended).toHaveBeenCalled());
+    await expect(used?.query("SELECT 1")).rejects.toThrow();
+  });
+});
+
+test.each<[string, () => Promise<QueryResult>]>([
+  ["a client", () => withClient((own) => own.query("SELECT 1"))],
+  [
+    "a pool",
+    async () => {
+      const pool = requestPool();
+      try {
+        return await pool.query("SELECT 1");
+      } finally {
+        await pool.end();
+      }
+    },
+  ],
+])("%s gives up on a server that never answers", async (_name, ask) => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  // Postgres says nothing until it's sent this.
+  const startup = vi
+    .spyOn(Connection.prototype, "startup")
+    .mockReturnValue(undefined);
+  const failed = vi.fn<(error: unknown) => void>();
+  void ask().catch(failed);
+  await vi.waitFor(() => expect(startup).toHaveBeenCalled());
+
+  vi.advanceTimersByTime(CONNECT_TIMEOUT_MS);
+
+  await vi.waitFor(() => expect(failed).toHaveBeenCalled());
+});
+
+test.each<[string, () => Promise<QueryResult>]>([
+  ["a client", () => withClient((own) => own.query("SELECT $1::int", [1]))],
+  [
+    "a pool",
+    async () => {
+      const pool = requestPool();
+      try {
+        return await pool.query("SELECT $1::int", [1]);
+      } finally {
+        await pool.end();
+      }
+    },
+  ],
+])("%s gives up on a query that's never answered", async (_name, ask) => {
+  hangNextQuery(/SELECT \$1::int/);
+
+  await expect(ask()).rejects.toThrow("Query read timeout");
 });

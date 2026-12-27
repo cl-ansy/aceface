@@ -1,4 +1,4 @@
-import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import react from "@vitejs/plugin-react";
 import { configDefaults, defineConfig, defineProject } from "vitest/config";
 
@@ -45,7 +45,6 @@ const workerProject = defineProject({
         bindings: {
           BETTER_AUTH_SECRET: "a-secret-only-the-worker-tests-use",
           TURNSTILE_SECRET_KEY: TURNSTILE_ALWAYS_PASSES_SECRET_KEY,
-          TEST_MIGRATIONS: await readD1Migrations("migrations"),
         },
         hyperdrives: {
           POSTGRES: await copyTemplate(inject("postgresTemplate")),
@@ -57,7 +56,7 @@ const workerProject = defineProject({
   test: {
     name: "worker",
     globalSetup: ["db/testDatabases.ts"],
-    setupFiles: ["worker/testing/applyMigrations.ts"],
+    setupFiles: ["worker/testing/loadWorker.ts"],
     include: ["worker/**/*.test.ts"],
     // Its ES module wraps a CommonJS one in a way the plugin can't load unbundled.
     deps: { optimizer: { ssr: { enabled: true, include: ["obscenity"] } } },

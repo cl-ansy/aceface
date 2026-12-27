@@ -69,8 +69,11 @@ CREATE FUNCTION added_later() RETURNS integer LANGUAGE sql AS 'SELECT 1';
 SQL
 
 echo "== The rules, as aceface_worker"
+# visit_table loses its semicolon, so that \gset can keep what it answers.
 sql aceface_worker $DATABASE -qtA -v player_rounds="$(query player_rounds)" \
-  -v refund="$(query refund)" -v cash_out="$(query cash_out)" < rules.sql
+  -v refund="$(query refund)" -v cash_out="$(query cash_out)" \
+  -v visit_table="$(query visit_table | tr -d ';')" -v remove_table="$(query remove_table)" \
+  < rules.sql
 
 echo "== Races, over connections of aceface_worker's"
 sql postgres $DATABASE -qtA < races.sql

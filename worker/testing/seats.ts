@@ -35,12 +35,19 @@ export function mainTable() {
   return tableNamed("main");
 }
 
+/** Ends the running table, so an answer from Postgres it still waits for can't store over what comes next. */
+export async function dropInstance(table: DurableObjectStub): Promise<void> {
+  await runInDurableObject(table, () => {});
+  await evictDurableObject(table);
+}
+
 /** Clears the table, with a one-deck shoe that deals `shoeTop` first. */
 export async function stackTable(
   shoeTop: ReadonlyArray<CardName>,
   table = mainTable(),
 ): Promise<void> {
   const state = seatedTable([], { rules: { deckCount: 1 }, shoeTop });
+  await dropInstance(table);
   await runInDurableObject(table, async (_, { storage }) => {
     storage.sql.exec(
       `UPDATE table_record
@@ -106,7 +113,7 @@ type PlayerOf<
   readonly nextWallet: () => Promise<PlayerWallet>;
   /** Reads on to the next list of who's seated. */
   readonly nextNames: () => Promise<Names>;
-  /** The next message about the game. Wallets and names come whenever D1 has answered. */
+  /** The next message about the game. Wallets and names come whenever Postgres has answered. */
   readonly next: () => Promise<GameServerMessage<View, Event, Reason>>;
   /** Reads on to the update with this event. */
   readonly until: (eventType: string) => Promise<Update<View, Event>>;

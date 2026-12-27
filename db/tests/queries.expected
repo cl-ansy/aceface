@@ -341,15 +341,9 @@ round_id|wagered_cents
 INSERT 0 1
 
 == buy_in
-BEGIN
-lock_wallets
-
-(1 row)
-INSERT 0 1
 taken_cents
 100000
 (1 row)
-COMMIT
 
 == read_wallet
 balance_cents|debt_cents|is_bankrupt_today|table_code
@@ -357,32 +351,19 @@ balance_cents|debt_cents|is_bankrupt_today|table_code
 (1 row)
 
 == refund
-BEGIN
-lock_wallets
+refund
 
 (1 row)
-INSERT 0 1
-INSERT 0 0
-COMMIT
 
 == cash_out
-BEGIN
-lock_wallets
+record_entries
 
 (1 row)
-INSERT 0 1
-INSERT 0 0
-COMMIT
 
 == take_marker
-BEGIN
-lock_wallets
-
+applied|balance_cents|debt_cents|is_bankrupt_today|entry_balance_change_cents|sitting_table_code|sitting_ref
+f|100000|0|f|||
 (1 row)
-kind|balance_after_cents|debt_after_cents
-(0 rows)
-INSERT 0 0
-COMMIT
 
 == player_names
 id|name
@@ -391,13 +372,9 @@ id|name
 (2 rows)
 
 == visit_table
-BEGIN
-code
-R7K2PQM
+is_there
+t
 (1 row)
-UPDATE 1
-INSERT 0 1
-COMMIT
 
 == visited_tables
 code
@@ -413,19 +390,20 @@ AB23CD||5
 R7K2PQM|Lucky wheel|1
 (2 rows)
 
-== tables_made_today
-by_player|by_ip
-2|2
+== create_table
+outcome|table_code
+made|CD67EF
 (1 row)
-
-== remove_unopened_tables
-DELETE 1
 
 == remove_table
 DELETE 0
 
-== password_guesses_made
-DELETE 1
-by_both|by_email|by_ip
-1|2|1
+== reserve_guess
+is_counted
+t
+(1 row)
+
+== reserve_email
+reservation
+reserved
 (1 row)

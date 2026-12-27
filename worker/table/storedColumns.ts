@@ -24,6 +24,7 @@ type StoredMoneyEntry = {
   readonly ref: string;
   readonly balanceChangeCents: number;
   readonly debtChangeCents: number;
+  readonly sittingRef?: string;
 };
 
 type StoredRoundEntry = {
@@ -36,7 +37,15 @@ type StoredRoundEntry = {
     readonly seat: number;
     readonly userId: string;
     readonly netCents: number;
+    readonly sittingRef?: string;
+    readonly wageredCents?: number;
   }>;
+  readonly outcome?: string;
+  readonly hands?: ReadonlyArray<unknown>;
+  readonly shoe?: {
+    readonly cardsLeft: number;
+    readonly hiLoCount: number;
+  } | null;
 };
 
 export type StoredOutboxItem = {

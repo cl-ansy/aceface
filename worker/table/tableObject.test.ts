@@ -27,6 +27,17 @@ const HALF_OPEN = { allowHalfOpen: true };
 const sockets: Array<TestSocket> = [];
 const unanswered: Array<Response> = [];
 
+const SOMEONE = "00000000-0000-4000-8000-00000000000a";
+const SOMEONE_ELSE = "00000000-0000-4000-8000-00000000000b";
+const OTHER = "00000000-0000-4000-8000-00000000000c";
+const LATE = "00000000-0000-4000-8000-00000000000d";
+const PLAYER = "00000000-0000-4000-8000-00000000000e";
+const BUSY = "00000000-0000-4000-8000-00000000000f";
+
+function viewerId(index: number): string {
+  return `00000000-0000-4000-9000-${String(index).padStart(12, "0")}`;
+}
+
 beforeEach(() => {
   stubTurnstile(true);
 });
@@ -56,7 +67,7 @@ function requestAs(userId: string): Promise<Response> {
 }
 
 async function connect(
-  userId = "someone",
+  userId = SOMEONE,
   options?: { readonly allowHalfOpen: boolean },
 ): Promise<TestSocket> {
   const socket = acceptSocket(await requestAs(userId), options);
@@ -189,7 +200,7 @@ describe("opening a table's socket", () => {
     const { id, cookie } = await createGuest();
 
     const socket = acceptSocket(
-      await requestSocket({ cookie, [USER_ID_HEADER]: "someone-else" }),
+      await requestSocket({ cookie, [USER_ID_HEADER]: SOMEONE_ELSE }),
     );
     sockets.push(socket);
 
@@ -223,7 +234,7 @@ describe("a player's sockets", () => {
 
   test("don't count one that's closing", async () => {
     await openTabs(MAX_SOCKETS_PER_PLAYER - 1);
-    await leaveClosing("someone");
+    await leaveClosing(SOMEONE);
 
     await connect();
 
@@ -239,37 +250,37 @@ async function fillAttached(userId: string): Promise<void> {
 
 describe("a player who never answers a close", () => {
   test("is refused once they have too many sockets", async () => {
-    await fillAttached("someone");
+    await fillAttached(SOMEONE);
 
-    const { status, webSocket } = await requestAs("someone");
+    const { status, webSocket } = await requestAs(SOMEONE);
 
     expect({ status, webSocket }).toEqual({ status: 429, webSocket: null });
     expect(await attachments()).toHaveLength(MAX_ATTACHED_PER_PLAYER);
   });
 
   test("is still refused after the table wakes", async () => {
-    await fillAttached("someone");
+    await fillAttached(SOMEONE);
     await evictDurableObject(mainTable());
 
-    expect((await requestAs("someone")).status).toBe(429);
+    expect((await requestAs(SOMEONE)).status).toBe(429);
   });
 
   test("doesn't keep anyone else out", async () => {
-    await fillAttached("someone");
+    await fillAttached(SOMEONE);
 
-    const other = await connect("other");
+    const other = await connect(OTHER);
 
     expect(JSON.parse(await other.next())).toMatchObject({ kind: "snapshot" });
   });
 
   test("gets back in once one of their sockets is gone", async () => {
-    await fillAttached("someone");
+    await fillAttached(SOMEONE);
     sockets[0]?.close();
     await vi.waitFor(async () => {
       expect(await attachments()).toHaveLength(MAX_ATTACHED_PER_PLAYER - 1);
     });
 
-    const back = await connect("someone");
+    const back = await connect(SOMEONE);
 
     expect(JSON.parse(await back.next())).toMatchObject({ kind: "snapshot" });
   });
@@ -278,39 +289,38 @@ describe("a player who never answers a close", () => {
 describe("a table with all its viewers", () => {
   beforeEach(async () => {
     await stackTable([]);
-    await Promise.all(
-      Array.from({ length: MAX_VIEWERS }, (_, viewer) =>
-        connect(`viewer-${viewer}`),
-      ),
-    );
+    // One at a time, with their names read, since each has the table connect to a Postgres that takes 100 at once from every test file together.
+    for (let viewer = 0; viewer < MAX_VIEWERS; viewer += 1) {
+      await readGreeting(await connect(viewerId(viewer)));
+    }
   });
 
   test("tells one more that it's full", async () => {
-    const late = await connect("late");
+    const late = await connect(LATE);
 
     expect(await late.closed).toEqual({ code: TABLE_FULL });
     expect(await openCount()).toBe(MAX_VIEWERS);
   });
 
   test("says so in a message, ahead of the close", async () => {
-    const late = await connect("late");
+    const late = await connect(LATE);
 
     expect(JSON.parse(await late.next())).toEqual({ kind: "tableFull" });
   });
 
   test("refuses one it keeps turning away who never answers", async () => {
     for (let turned = 0; turned < MAX_ATTACHED_PER_PLAYER; turned += 1) {
-      const late = await connect("late", HALF_OPEN);
+      const late = await connect(LATE, HALF_OPEN);
       expect(await late.closed).toEqual({ code: TABLE_FULL });
     }
 
-    expect((await requestAs("late")).status).toBe(429);
+    expect((await requestAs(LATE)).status).toBe(429);
   });
 
   test("is still full after it wakes", async () => {
     await evictDurableObject(mainTable());
 
-    const late = await connect("late");
+    const late = await connect(LATE);
 
     expect(await late.closed).toEqual({ code: TABLE_FULL });
   });
@@ -318,9 +328,9 @@ describe("a table with all its viewers", () => {
   test.each(["seated", "settling"])(
     "lets a %s player back in",
     async (status) => {
-      await storeSitting("player", status);
+      await storeSitting(PLAYER, status);
 
-      const player = await connect("player");
+      const player = await connect(PLAYER);
 
       expect(JSON.parse(await player.next())).toMatchObject({
         kind: "snapshot",
@@ -329,15 +339,15 @@ describe("a table with all its viewers", () => {
   );
 
   test("turns away a player whose hand is over", async () => {
-    await storeSitting("player", "owed");
+    await storeSitting(PLAYER, "owed");
 
-    const player = await connect("player");
+    const player = await connect(PLAYER);
 
     expect(await player.closed).toEqual({ code: TABLE_FULL });
   });
 
   test("lets a viewer open another tab", async () => {
-    const tab = await connect("viewer-0");
+    const tab = await connect(viewerId(0));
 
     expect(JSON.parse(await tab.next())).toMatchObject({ kind: "snapshot" });
   });
@@ -347,9 +357,9 @@ describe("a table with all its viewers", () => {
     await vi.waitFor(async () => {
       expect(await openCount()).toBe(MAX_VIEWERS - 1);
     });
-    await leaveClosing("viewer-0");
+    await leaveClosing(viewerId(0));
 
-    const late = await connect("late");
+    const late = await connect(LATE);
 
     expect(JSON.parse(await late.next())).toMatchObject({ kind: "snapshot" });
   });
@@ -360,7 +370,7 @@ describe("a table with all its viewers", () => {
       expect(await openCount()).toBe(MAX_VIEWERS - 1);
     });
 
-    const late = await connect("late");
+    const late = await connect(LATE);
 
     expect(JSON.parse(await late.next())).toMatchObject({ kind: "snapshot" });
   });
@@ -368,7 +378,7 @@ describe("a table with all its viewers", () => {
 
 describe("a table's socket", () => {
   test("answers the client's close", async () => {
-    const socket = await connect("someone", HALF_OPEN);
+    const socket = await connect(SOMEONE, HALF_OPEN);
 
     socket.close(1000, "bye");
 
@@ -376,7 +386,7 @@ describe("a table's socket", () => {
   });
 
   test("answers a close that has no code", async () => {
-    const socket = await connect("someone", HALF_OPEN);
+    const socket = await connect(SOMEONE, HALF_OPEN);
 
     socket.close();
 
@@ -424,7 +434,7 @@ describe("a table's socket", () => {
 
   test("doesn't count one player's messages against another", async () => {
     vi.spyOn(console, "info").mockReturnValue();
-    const busy = await connect("busy");
+    const busy = await connect(BUSY);
     for (let sent = 0; sent <= MAX_MESSAGES_PER_WINDOW; sent += 1) {
       busy.send("{}");
     }
@@ -470,7 +480,7 @@ describe("a table's socket", () => {
           JSON.stringify({
             log: "invalidMessage",
             table: "main",
-            user: "someone",
+            user: SOMEONE,
           }),
         );
       });
@@ -496,18 +506,18 @@ async function isHeard(socket: TestSocket): Promise<boolean> {
   log.mockClear();
   socket.send("not json");
   // Handled after it, so the table has had its chance.
-  const other = await connect("other");
+  const other = await connect(OTHER);
   await other.next();
   other.send("not json either");
   await vi.waitFor(() => {
     expect(log).toHaveBeenCalled();
   });
-  return log.mock.calls.some(([line]) => String(line).includes("someone"));
+  return log.mock.calls.some(([line]) => String(line).includes(SOMEONE));
 }
 
 describe("a socket the table has closed", () => {
   test("isn't heard after a message that's too big", async () => {
-    const socket = await connect("someone", HALF_OPEN);
+    const socket = await connect(SOMEONE, HALF_OPEN);
     socket.send("x".repeat(MAX_MESSAGE_BYTES + 1));
     await socket.closed;
 
@@ -517,7 +527,7 @@ describe("a socket the table has closed", () => {
   test("isn't heard after too many messages, even once its window is over", async () => {
     vi.spyOn(console, "info").mockReturnValue();
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
-    const socket = await connect("someone", HALF_OPEN);
+    const socket = await connect(SOMEONE, HALF_OPEN);
     for (let sent = 0; sent <= MAX_MESSAGES_PER_WINDOW; sent += 1) {
       socket.send("{}");
     }
@@ -528,7 +538,7 @@ describe("a socket the table has closed", () => {
   });
 
   test("isn't heard after a newer one replaced it", async () => {
-    const socket = await connect("someone", HALF_OPEN);
+    const socket = await connect(SOMEONE, HALF_OPEN);
     await openTabs(MAX_SOCKETS_PER_PLAYER);
     await socket.closed;
 
