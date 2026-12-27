@@ -1,5 +1,5 @@
 import type { Client } from "pg";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { postgresClient } from "./postgres.ts";
 
@@ -62,4 +62,34 @@ test("reads a sum cast to bigint as a number", async () => {
   );
 
   expect(rows).toEqual([{ total: 750 }]);
+});
+
+test("logs a connection that drops while the client is in use", async () => {
+  const log = vi.spyOn(console, "error").mockReturnValue();
+  const { rows } = await client.query<{ pid: number }>(
+    "SELECT pg_backend_pid() AS pid",
+  );
+  const other = postgresClient();
+  await other.connect();
+
+  await other.query("SELECT pg_terminate_backend($1)", [rows[0]?.pid]);
+
+  await vi.waitFor(() =>
+    expect(log).toHaveBeenCalledWith(
+      "A Postgres connection dropped",
+      expect.any(Error),
+    ),
+  );
+  await other.end();
+});
+
+test("doesn't log the error a client emits as it ends", async () => {
+  const log = vi.spyOn(console, "error").mockReturnValue();
+  const emitted = vi.fn<(error: Error) => void>();
+  client.on("error", emitted);
+
+  await client.end();
+
+  await vi.waitFor(() => expect(emitted).toHaveBeenCalled());
+  expect(log).not.toHaveBeenCalled();
 });
