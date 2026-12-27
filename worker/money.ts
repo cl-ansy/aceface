@@ -274,23 +274,6 @@ export async function refundBuyIn(
   }
 }
 
-/**
- * What saving an account is worth: a grant that clears the debt, and one that
- * tops the balance up. It goes in the transaction that saves the account, after
- * the account's row, and does nothing without that row.
- */
-export async function savedGrants(
-  client: Queryable,
-  userId: string,
-  accountId: string,
-): Promise<void> {
-  await client.query("SELECT saved_grants($1, $2, $3)", [
-    userId,
-    accountId,
-    SAVED_BALANCE_CENTS,
-  ]);
-}
-
 /** Pays back any part of the debt from the balance. */
 export async function repayDebt(
   client: Queryable,

@@ -1,6 +1,6 @@
 import type { Client } from "pg";
 
-import { readWallet } from "../money.ts";
+import { readWallet, SAVED_BALANCE_CENTS } from "../money.ts";
 
 /** A guest with no wallet yet. */
 export async function insertUser(client: Client): Promise<string> {
@@ -27,6 +27,19 @@ export async function insertAccount(
     [id, userId, userId, passwordHash],
   );
   return id;
+}
+
+/** What `finish_link` gives a player it saves, sent alone. It does nothing without the account's row. */
+export async function savedGrants(
+  client: Client,
+  userId: string,
+  accountId: string,
+): Promise<void> {
+  await client.query("SELECT saved_grants($1, $2, $3)", [
+    userId,
+    accountId,
+    SAVED_BALANCE_CENTS,
+  ]);
 }
 
 /** A saved player with a password, and no wallet yet. */
