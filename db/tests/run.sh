@@ -3,7 +3,8 @@
 # Postgres 18 that it starts with podman and leaves running for the next time.
 # This stops it and removes it:
 #   podman stop aceface-db-tests
-# With POSTGRES_ADMIN_URL set it uses that server, which db/setUp.ts has to have set up.
+# With POSTGRES_ADMIN_URL set it uses that server, which has to be on this machine and set
+# up by db/setUp.ts.
 # With --accept it rewrites queries.expected from this run, to be read over by hand.
 set -euo pipefail
 cd "$(dirname "$0")"

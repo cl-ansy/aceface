@@ -15,8 +15,23 @@ function uniqueName(prefix: string): string {
   return `${prefix}_${randomBytes(4).toString("hex")}`;
 }
 
+/** Drops the template and its copies, whose names start with its own. */
+async function dropTemplate(template: string): Promise<void> {
+  await withClient(ADMIN_URL, async (admin) => {
+    const { rows } = await admin.query<{ datname: string }>(
+      "SELECT datname FROM pg_database WHERE starts_with(datname, $1)",
+      [template],
+    );
+    for (const { datname } of rows) {
+      await admin.query(`DROP DATABASE ${datname} WITH (FORCE)`);
+    }
+  });
+}
+
 /** Migrates a database for this run's test files to copy, and drops it and the copies at the end. */
-export default async function setUpTemplate({ provide }: TestProject) {
+export default async function setUpTemplate({
+  provide,
+}: Pick<TestProject, "provide">) {
   const template = uniqueName("aceface_test");
   try {
     await withClient(ADMIN_URL, (admin) =>
@@ -28,19 +43,16 @@ export default async function setUpTemplate({ provide }: TestProject) {
       { cause: error },
     );
   }
-  await migrate(ownerUrl(template));
-  provide("postgresTemplate", template);
+  // Vitest runs no teardown for a setup that throws.
+  try {
+    await migrate(ownerUrl(template));
+    provide("postgresTemplate", template);
+  } catch (error) {
+    await dropTemplate(template);
+    throw error;
+  }
 
-  return () =>
-    withClient(ADMIN_URL, async (admin) => {
-      const { rows } = await admin.query<{ datname: string }>(
-        "SELECT datname FROM pg_database WHERE starts_with(datname, $1)",
-        [template],
-      );
-      for (const { datname } of rows) {
-        await admin.query(`DROP DATABASE ${datname} WITH (FORCE)`);
-      }
-    });
+  return () => dropTemplate(template);
 }
 
 /** The Worker's URL to a new copy of the template. */
