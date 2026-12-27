@@ -1,13 +1,13 @@
 import type { HostNotice } from "@aceface/engine";
 
 import { readNames } from "../accounts/playerNames.ts";
-import { readWallet } from "../d1Money.ts";
+import { readWallet } from "../money.ts";
+import { withClient } from "../postgres.ts";
 import { RETRY_MS, walletOf } from "./outbox.ts";
 import { hasLeftUnpaid, seatedSittings } from "./sittings.ts";
 import type { TableRecord } from "./tableStorage.ts";
 
 export type ReportHost = {
-  readonly db: D1Database;
   /** Sends every socket the message for its user. */
   readonly broadcast: (messageFor: (userId: string) => string) => void;
   readonly isConnected: (userId: string) => boolean;
@@ -20,9 +20,9 @@ type ReportedRecord = Pick<
   "sittings" | "pendingSit" | "outbox"
 >;
 
-/** Tells sockets what D1 has. `save` replaces the table's record, so `currentRecord` is called again after every await. */
+/** Tells sockets what Postgres has. `save` replaces the table's record, so `currentRecord` is called again after every await. */
 export function createSocketReports(
-  { db, broadcast, isConnected, send }: ReportHost,
+  { broadcast, isConnected, send }: ReportHost,
   currentRecord: () => ReportedRecord,
   logError: (
     log: string,
@@ -46,7 +46,7 @@ export function createSocketReports(
       return;
     }
     try {
-      const wallet = await readWallet(db, userId);
+      const wallet = await withClient((client) => readWallet(client, userId));
       if (walletReads.get(userId) !== read) {
         return;
       }
@@ -75,7 +75,7 @@ export function createSocketReports(
       const names =
         userIds.length === 0
           ? new Map<string, string>()
-          : await readNames(db, userIds);
+          : await withClient((client) => readNames(client, userIds));
       if (namesRead !== read) {
         return;
       }
@@ -103,7 +103,7 @@ export function createSocketReports(
   return { reportWallet, reportNames };
 }
 
-/** Whether the wallet in D1 is still to change by something the table has done, or by a hand the player left. */
+/** Whether the wallet in Postgres is still to change by something the table has done, or by a hand the player left. */
 function isMoneyMoving(record: ReportedRecord, userId: string): boolean {
   return (
     record.pendingSit?.userId === userId ||

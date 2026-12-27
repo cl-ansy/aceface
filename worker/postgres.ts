@@ -1,5 +1,12 @@
-import { env } from "cloudflare:workers";
-import { Client, types, TypeOverrides } from "pg";
+import { env, waitUntil } from "cloudflare:workers";
+import { Client, Pool, types, TypeOverrides } from "pg";
+import type { DatabaseError } from "pg";
+
+/** What a statement can be sent on: a client, or a pool, which picks one. */
+export type Queryable = Pick<Client, "query">;
+
+/** A Worker can have six connections open at once, and Turnstile's check is one. */
+const MAX_REQUEST_CLIENTS = 5;
 
 function safeInteger(text: string): number {
   const value = Number(text);
@@ -15,6 +22,20 @@ TYPES.setTypeParser(types.builtins.INT8, safeInteger);
 class RequestClient extends Client {
   isEnding = false;
 
+  constructor() {
+    super({ connectionString: env.POSTGRES.connectionString, types: TYPES });
+    // On Workers, pg emits an error whenever a client ends, and one with no listener is thrown.
+    this.on("error", (error) => {
+      if (!this.isEnding) {
+        console.error("A Postgres connection dropped", error);
+      }
+    });
+    // It quotes the row that broke a constraint, so a name, an email or a token would be in the log with the error.
+    this.connection.on("errorMessage", (error: DatabaseError) => {
+      delete error.detail;
+    });
+  }
+
   override end(): Promise<void>;
   override end(callback: (error: Error) => void): void;
   override end(callback?: (error: Error) => void): Promise<void> | void {
@@ -25,15 +46,29 @@ class RequestClient extends Client {
 
 /** A new client each time, for the caller to connect and end. Hyperdrive does the pooling. */
 export function postgresClient(): Client {
-  const client = new RequestClient({
-    connectionString: env.POSTGRES.connectionString,
-    types: TYPES,
-  });
-  // On Workers, pg emits an error whenever a client ends, and one with no listener is thrown.
-  client.on("error", (error) => {
-    if (!client.isEnding) {
-      console.error("A Postgres connection dropped", error);
-    }
-  });
-  return client;
+  return new RequestClient();
+}
+
+/**
+ * A new pool for one request, for the caller to end. It connects only once it's
+ * asked something, and what's asked in turn shares a connection.
+ */
+export function requestPool(): Pool {
+  const pool = new Pool({ Client: RequestClient, max: MAX_REQUEST_CLIENTS });
+  // It passes on what its clients emit, which they've logged, and one with no listener is thrown.
+  pool.on("error", () => {});
+  return pool;
+}
+
+/** Runs one piece of work on a client of its own, which ends without holding up the answer. */
+export async function withClient<Result>(
+  work: (client: Client) => Promise<Result>,
+): Promise<Result> {
+  const client = postgresClient();
+  await client.connect();
+  try {
+    return await work(client);
+  } finally {
+    waitUntil(client.end());
+  }
 }

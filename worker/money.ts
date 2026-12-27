@@ -1,9 +1,9 @@
 import { BROKE_BELOW_CENTS, MARKER_CENTS } from "@aceface/engine";
 import type { PlayerWallet } from "@aceface/engine";
 import { DatabaseError } from "pg";
-import type { Client } from "pg";
 
 import { STARTING_GRANT_CENTS } from "../apiContract.ts";
+import type { Queryable } from "./postgres.ts";
 
 /** What saving an account brings a lower balance up to. */
 export const SAVED_BALANCE_CENTS = STARTING_GRANT_CENTS;
@@ -15,6 +15,7 @@ const SIGNUP_REF = "signup";
 // https://www.postgresql.org/docs/current/errcodes-appendix.html
 const FOREIGN_KEY_VIOLATION = "23503";
 const CHECK_VIOLATION = "23514";
+const INVALID_TEXT = "22P02";
 
 export type Refusal =
   | "notBroke"
@@ -75,7 +76,7 @@ type MovementRow = WalletRow & {
 
 /** The player's wallet, or null before it's opened. */
 export async function readWallet(
-  client: Client,
+  client: Queryable,
   userId: string,
 ): Promise<PlayerWallet | null> {
   const { rows } = await client.query<WalletRow>(
@@ -113,7 +114,7 @@ export async function readWallet(
 
 /** The player's wallet, opened with the starting grant the first time. */
 export async function openWallet(
-  client: Client,
+  client: Queryable,
   userId: string,
 ): Promise<PlayerWallet> {
   const wallet = await readWallet(client, userId);
@@ -140,7 +141,7 @@ export async function openWallet(
  * earlier sitting: its debt is in the ledger before that ends.
  */
 export async function takeMarker(
-  client: Client,
+  client: Queryable,
   userId: string,
   key: string,
 ): Promise<MarkerResult> {
@@ -189,7 +190,7 @@ export function payoutEntry(
  * they're sent. If one fails, none are written.
  */
 export async function recordEntries(
-  client: Client,
+  client: Queryable,
   entries: ReadonlyArray<LedgerEntry>,
 ): Promise<void> {
   const rows = entries.map(({ tableId, ...entry }) => ({
@@ -205,11 +206,14 @@ export async function recordEntries(
 
 /**
  * Whether `recordEntries` failed in a way that sending the same entries again
- * can't fix: the player has no wallet, or the sitting isn't open.
+ * can't fix: the player has no wallet, the sitting isn't open, or the id is one
+ * from D1, which isn't a uuid.
  */
 export function isRefusedForGood(error: unknown): boolean {
   return (
-    hasCode(error, CHECK_VIOLATION) || hasCode(error, FOREIGN_KEY_VIOLATION)
+    hasCode(error, CHECK_VIOLATION) ||
+    hasCode(error, FOREIGN_KEY_VIOLATION) ||
+    hasCode(error, INVALID_TEXT)
   );
 }
 
@@ -219,7 +223,7 @@ export function isRefusedForGood(error: unknown): boolean {
  * sitting open or when this one's refund came before its buy-in ever landed.
  */
 export async function buyIn(
-  client: Client,
+  client: Queryable,
   { userId, tableId, ref }: LedgerSitting,
 ): Promise<number | null> {
   const { rows } = await againOnCheckViolation(() =>
@@ -236,7 +240,7 @@ export async function buyIn(
  * leaves a row, which keeps out a buy-in that's sent but hasn't arrived.
  */
 export async function refundBuyIn(
-  client: Client,
+  client: Queryable,
   { userId, tableId, ref }: LedgerSitting,
 ): Promise<void> {
   try {
@@ -249,9 +253,8 @@ export async function refundBuyIn(
       ]),
     );
   } catch (error) {
-    const hasPaidOut = hasCode(error, CHECK_VIOLATION);
-    const hasNoWallet = hasCode(error, FOREIGN_KEY_VIOLATION);
-    if (!hasPaidOut && !hasNoWallet) {
+    // The sitting has paid out already, or the player has no wallet to give it back to.
+    if (!isRefusedForGood(error)) {
       throw error;
     }
   }
@@ -263,7 +266,7 @@ export async function refundBuyIn(
  * the account's row, and does nothing without that row.
  */
 export async function savedGrants(
-  client: Client,
+  client: Queryable,
   userId: string,
   accountId: string,
 ): Promise<void> {
@@ -276,7 +279,7 @@ export async function savedGrants(
 
 /** Pays back any part of the debt from the balance. */
 export async function repayDebt(
-  client: Client,
+  client: Queryable,
   userId: string,
   key: string,
   amountCents: number,
@@ -302,7 +305,7 @@ export async function repayDebt(
  * broke and in debt, and once per UTC day.
  */
 export async function declareBankruptcy(
-  client: Client,
+  client: Queryable,
   userId: string,
   now: Date,
 ): Promise<MoneyResult> {
@@ -323,7 +326,7 @@ export async function declareBankruptcy(
 
 /** Runs a movement's function, which returns no row for a player with no wallet yet. They get one, and it runs again. */
 async function move(
-  client: Client,
+  client: Queryable,
   userId: string,
   sql: string,
   values: ReadonlyArray<string | number>,
@@ -356,7 +359,7 @@ async function againOnCheckViolation<Result>(
   }
 }
 
-function hasCode(error: unknown, code: string): boolean {
+export function hasCode(error: unknown, code: string): boolean {
   return error instanceof DatabaseError && error.code === code;
 }
 

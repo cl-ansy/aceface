@@ -15,7 +15,7 @@ export type PendingSit<Seat extends number> = {
 
 /** All a table has to remember, in one row, so every change to it is whole or not at all. */
 export type TableRecord<State, Seat extends number> = {
-  /** Tells this table from one of the same name in a preview, which shares its D1 database. */
+  /** Tells this table from one of the same name in a preview, which shares its database. */
   readonly instanceId: string;
   readonly state: State;
   readonly sittings: ReadonlyArray<Sitting<Seat>>;
@@ -23,7 +23,7 @@ export type TableRecord<State, Seat extends number> = {
   readonly outbox: ReadonlyArray<OutboxItem>;
   /** When the last socket went, or null while there's one. A table that's kept for good never sets it. */
   readonly vacatedAt: number | null;
-  /** The seats taken that D1 is known to have, or null when it isn't known, as while a write is on its way. */
+  /** The seats taken that Postgres is known to have, or null when it isn't known, as while a write is on its way. */
   readonly reportedSeats: number | null;
 };
 

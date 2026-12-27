@@ -3,7 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 
 import type { HostedTable, SeatMarkerResult } from "./hostedTable.ts";
-import type { LedgerSitting } from "../d1Money.ts";
+import type { LedgerSitting } from "../money.ts";
 import { SWITCHING_PROTOCOLS, TOO_MANY_REQUESTS } from "../status.ts";
 import { findTable } from "./tables.ts";
 import { storedName } from "./tableStorage.ts";
@@ -84,7 +84,6 @@ export class TableObject extends DurableObject<Env> {
     const table = config.open({
       name: this.#name,
       storage: this.ctx.storage,
-      db: this.env.DB,
       broadcast: (messageFor) => {
         this.#broadcast(messageFor);
       },
@@ -168,7 +167,7 @@ export class TableObject extends DurableObject<Env> {
       {
         userId,
         reply: (text) => {
-          // It can have closed while D1 answered.
+          // It can have closed while Postgres answered.
           if (isOpen(socket)) {
             socket.send(text);
           }

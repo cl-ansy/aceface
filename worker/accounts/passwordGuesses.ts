@@ -1,6 +1,5 @@
-import type { Client } from "pg";
-
 import { GUESS_WINDOW_SECONDS } from "../../apiContract.ts";
+import type { Queryable } from "../postgres.ts";
 import { againOnDeadlock } from "./againOnDeadlock.ts";
 
 /** From one IP at one email. Below the email's own limit, so one stranger can't use that up and lock its owner out. */
@@ -17,7 +16,7 @@ export const MAX_GUESSES_PER_IP = 20;
  * `againOnDeadlock`.
  */
 export async function reserveGuess(
-  client: Client,
+  client: Queryable,
   email: string,
   ip: string,
   now: Date,
@@ -44,7 +43,7 @@ export async function reserveGuess(
  * in a caller's transaction, see `againOnDeadlock`.
  */
 export async function forgetGuesses(
-  client: Client,
+  client: Queryable,
   email: string,
   ip: string,
 ): Promise<void> {

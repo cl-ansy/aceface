@@ -1,5 +1,6 @@
 import { createRandomInt } from "@aceface/engine";
 
+import type { Queryable } from "../postgres.ts";
 import { isTableNameAllowed, tidyTableName } from "../table/tableNames.ts";
 
 const GUEST_NUMBERS = 10_000;
@@ -40,15 +41,13 @@ export function isUsernameAllowed(username: string): boolean {
 
 /** What others see each player as, by user id. */
 export async function readNames(
-  db: D1Database,
+  client: Queryable,
   userIds: ReadonlyArray<string>,
 ): Promise<ReadonlyMap<string, string>> {
-  const { results } = await db
-    .prepare(
-      `SELECT "id", coalesce("username", "name") AS name FROM "user"
-       WHERE "id" IN (SELECT value FROM json_each(?1))`,
-    )
-    .bind(JSON.stringify(userIds))
-    .all<{ id: string; name: string }>();
-  return new Map(results.map(({ id, name }) => [id, name]));
+  const { rows } = await client.query<{ id: string; name: string }>(
+    `SELECT "id", coalesce("username", "name") AS name FROM "user"
+     WHERE "id" = ANY ($1::uuid[])`,
+    [userIds],
+  );
+  return new Map(rows.map(({ id, name }) => [id, name]));
 }

@@ -1,9 +1,9 @@
 import { DatabaseError } from "pg";
-import type { Client } from "pg";
 import { z } from "zod";
 
 import { LINK_PURPOSES, LINK_SECONDS } from "../../apiContract.ts";
 import { SAVED_BALANCE_CENTS } from "../money.ts";
+import type { Queryable } from "../postgres.ts";
 import { againOnDeadlock } from "./againOnDeadlock.ts";
 
 // https://www.postgresql.org/docs/current/errcodes-appendix.html
@@ -21,7 +21,7 @@ export type AccountLink = z.infer<typeof accountLinkSchema>;
 
 /** Stores a link's token hashed, so a reader of the database can't use it. */
 export async function storeLink(
-  client: Client,
+  client: Queryable,
   link: AccountLink,
   token: string,
 ): Promise<void> {
@@ -40,7 +40,7 @@ export async function storeLink(
 
 /** What a link is for, or null once it's used or too old. */
 export async function findLink(
-  client: Client,
+  client: Queryable,
   token: string,
 ): Promise<AccountLink | null> {
   const { rows } = await client.query<{ value: string }>(
@@ -63,7 +63,7 @@ export async function findLink(
  * `isEmailTaken` knows. Never in a caller's transaction, see `againOnDeadlock`.
  */
 export async function finishLink(
-  client: Client,
+  client: Queryable,
   link: AccountLink,
   token: string,
   passwordHash: string,
@@ -103,7 +103,7 @@ export function isEmailTaken(error: unknown): boolean {
  * it did, or if the change already had.
  */
 export async function keepSession(
-  client: Client,
+  client: Queryable,
   sessionToken: string,
   passwordHash: string,
 ): Promise<boolean> {
@@ -115,7 +115,7 @@ export async function keepSession(
 }
 
 export async function isSessionStored(
-  client: Client,
+  client: Queryable,
   sessionId: string,
 ): Promise<boolean> {
   const { rows } = await client.query(`SELECT FROM "session" WHERE "id" = $1`, [
@@ -130,7 +130,7 @@ export async function isSessionStored(
  * one.
  */
 export async function replacePassword(
-  client: Client,
+  client: Queryable,
   userId: string,
   email: string,
   oldHash: string,

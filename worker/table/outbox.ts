@@ -1,10 +1,25 @@
-import type { GameName } from "../../apiContract.ts";
-import { ledgerInsert, savedTopUp } from "../d1Money.ts";
-import type { LedgerEntry } from "../d1Money.ts";
+import type { RoundResult } from "@aceface/engine";
 
-/** A round that's over, for its history. */
+import type { GameName } from "../../apiContract.ts";
+import { hasCode, isRefusedForGood, recordEntries } from "../money.ts";
+import type { LedgerEntry } from "../money.ts";
+import { withClient } from "../postgres.ts";
+import type { Queryable } from "../postgres.ts";
+
+// https://www.postgresql.org/docs/current/errcodes-appendix.html
+const NOT_NULL_VIOLATION = "23502";
+
+/** Rules that can change at a table that exists, so its history leaves them out. */
+const TIME_LIMITS: ReadonlySet<string> = new Set([
+  "bettingWindowMs",
+  "insuranceWindowMs",
+  "turnTimeoutMs",
+]);
+
+/** A round that's over, for its history. What's optional is missing from one stored before Postgres, which won't take it. */
 export type RoundEntry = {
   readonly kind: "round";
+  /** The table's `instanceId` and the seq the round ended at, with a colon between. */
   readonly ref: string;
   readonly tableId: string;
   readonly endedAtSeconds: number;
@@ -13,10 +28,15 @@ export type RoundEntry = {
     readonly seat: number;
     readonly userId: string;
     readonly netCents: number;
+    readonly sittingRef?: string;
+    readonly wageredCents?: number;
   }>;
+  readonly outcome?: string;
+  readonly hands?: ReadonlyArray<unknown>;
+  readonly shoe?: RoundResult<number>["shoe"];
 };
 
-/** What a table has done and D1 doesn't have yet. */
+/** What a table has done and Postgres doesn't have yet. */
 export type OutboxEntry = LedgerEntry | RoundEntry;
 
 export type OutboxItem = {
@@ -68,42 +88,78 @@ export function walletOf(entry: OutboxEntry): string | null {
   return entry.kind === "round" ? null : entry.userId;
 }
 
+type Failure = { readonly entry: OutboxEntry; readonly error: unknown };
+
 export type SendResult = {
   readonly recorded: ReadonlyArray<OutboxEntry>;
-  readonly failures: ReadonlyArray<{
-    readonly entry: OutboxEntry;
-    readonly error: unknown;
-  }>;
-  /** Why the entries didn't go in together, or null when they did. */
+  /** What Postgres will never take, however often it's sent. */
+  readonly refused: ReadonlyArray<Failure>;
+  /** What to send again. */
+  readonly failures: ReadonlyArray<Failure>;
+  /** Why the money didn't go in together, or why nothing could be sent, or null. */
   readonly batchError: unknown;
 };
 
+/** What a round's table is, which its entry leaves out. */
+export type RoundTable = {
+  readonly game: GameName;
+  readonly rules: unknown;
+};
+
 /**
- * Writes entries to D1, once each however often they're sent. When they don't
- * all go in together each goes alone, so one D1 won't take holds back only the
- * same player's later ones. A `cashOut` that landed before an earlier payment
- * or a marker's debt would say the player has settled up when they haven't.
+ * Writes entries to Postgres, once each however often they're sent. When the
+ * money doesn't all go in together each movement goes alone, so one Postgres
+ * won't take yet holds back only the same player's later ones. A `cashOut` that
+ * landed before an earlier payment or a marker's debt would say the player has
+ * settled up when they haven't.
  */
 export async function sendEntries(
-  db: D1Database,
-  game: GameName,
+  table: RoundTable,
   entries: ReadonlyArray<OutboxEntry>,
 ): Promise<SendResult> {
   try {
-    await db.batch(entries.flatMap((entry) => insertsFor(db, game, entry)));
-    return { recorded: entries, failures: [], batchError: null };
+    return await withClient(async (client) => {
+      const money = await sendMoney(client, entries.filter(isMoney));
+      const rounds = await sendOneByOne(entries.filter(isRound), (entry) =>
+        saveRound(client, table, entry),
+      );
+      return {
+        recorded: [...money.recorded, ...rounds.recorded],
+        refused: [...money.refused, ...rounds.refused],
+        failures: [...money.failures, ...rounds.failures],
+        batchError: money.batchError,
+      };
+    });
   } catch (error) {
-    return { ...(await sendOneByOne(db, game, entries)), batchError: error };
+    return { recorded: [], refused: [], failures: [], batchError: error };
   }
 }
 
-async function sendOneByOne(
-  db: D1Database,
-  game: GameName,
-  entries: ReadonlyArray<OutboxEntry>,
+async function sendMoney(
+  client: Queryable,
+  entries: ReadonlyArray<LedgerEntry>,
+): Promise<SendResult> {
+  if (entries.length === 0) {
+    return { recorded: [], refused: [], failures: [], batchError: null };
+  }
+  try {
+    await recordEntries(client, entries);
+    return { recorded: entries, refused: [], failures: [], batchError: null };
+  } catch (error) {
+    const alone = await sendOneByOne(entries, (entry) =>
+      recordEntries(client, [entry]),
+    );
+    return { ...alone, batchError: error };
+  }
+}
+
+async function sendOneByOne<Entry extends OutboxEntry>(
+  entries: ReadonlyArray<Entry>,
+  send: (entry: Entry) => Promise<void>,
 ): Promise<Omit<SendResult, "batchError">> {
   const recorded: Array<OutboxEntry> = [];
-  const failures: Array<SendResult["failures"][number]> = [];
+  const refused: Array<Failure> = [];
+  const failures: Array<Failure> = [];
   for (const entry of entries) {
     const userId = walletOf(entry);
     if (
@@ -113,49 +169,67 @@ async function sendOneByOne(
       continue;
     }
     try {
-      await db.batch([...insertsFor(db, game, entry)]);
+      await send(entry);
       recorded.push(entry);
     } catch (error) {
-      failures.push({ entry, error });
+      (isEntryRefused(entry, error) ? refused : failures).push({
+        entry,
+        error,
+      });
     }
   }
-  return { recorded, failures };
+  return { recorded, refused, failures };
 }
 
-function insertsFor(
-  db: D1Database,
-  game: GameName,
-  entry: OutboxEntry,
-): ReadonlyArray<D1PreparedStatement> {
-  if (entry.kind === "round") {
-    return roundInserts(db, game, entry);
-  }
-  return entry.kind === "cashOut"
-    ? [ledgerInsert(db, entry), savedTopUp(db, entry.userId)]
-    : [ledgerInsert(db, entry)];
+function isEntryRefused(entry: OutboxEntry, error: unknown): boolean {
+  return (
+    isRefusedForGood(error) ||
+    // One stored before Postgres lacks what the history needs.
+    (entry.kind === "round" && hasCode(error, NOT_NULL_VIOLATION))
+  );
 }
 
-function roundInserts(
-  db: D1Database,
-  game: GameName,
-  { ref, tableId, endedAtSeconds, summary, players }: RoundEntry,
-): ReadonlyArray<D1PreparedStatement> {
-  return [
-    db
-      .prepare(
-        `INSERT INTO rounds (id, table_id, game, summary, ended_at)
-         VALUES (?1, ?2, ?3, ?4, ?5)
-         ON CONFLICT (id) DO NOTHING`,
-      )
-      .bind(ref, tableId, game, JSON.stringify(summary), endedAtSeconds),
-    ...players.map(({ seat, userId, netCents }) =>
-      db
-        .prepare(
-          `INSERT INTO round_players (round_id, seat, user_id, net_cents)
-           VALUES (?1, ?2, ?3, ?4)
-           ON CONFLICT (round_id, seat) DO NOTHING`,
-        )
-        .bind(ref, seat, userId, netCents),
-    ),
-  ];
+function isRound(entry: OutboxEntry): entry is RoundEntry {
+  return entry.kind === "round";
+}
+
+function isMoney(entry: OutboxEntry): entry is LedgerEntry {
+  return entry.kind !== "round";
+}
+
+/** Adds the round to the history. It's no error that an earlier try already has. */
+async function saveRound(
+  client: Queryable,
+  { game, rules }: RoundTable,
+  {
+    ref,
+    tableId,
+    endedAtSeconds,
+    summary,
+    players,
+    outcome,
+    hands,
+    shoe,
+  }: RoundEntry,
+): Promise<void> {
+  const [instanceId, seq] = ref.split(":");
+  await client.query(
+    "SELECT save_round($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+    [
+      instanceId,
+      tableId,
+      game,
+      JSON.stringify(rules, (key, value: unknown) =>
+        TIME_LIMITS.has(key) ? undefined : value,
+      ),
+      seq,
+      new Date(endedAtSeconds * 1000),
+      outcome,
+      shoe?.cardsLeft,
+      shoe?.hiLoCount,
+      JSON.stringify(players),
+      JSON.stringify(hands ?? []),
+      JSON.stringify(summary),
+    ],
+  );
 }

@@ -16,6 +16,7 @@ import type {
 import { readJson } from "./body.ts";
 import { ipFrom } from "./clientIp.ts";
 import { errorResponse } from "./errorResponse.ts";
+import type { Queryable } from "./postgres.ts";
 import type { SeatMarkerResult } from "./table/hostedTable.ts";
 import { readLobby } from "./table/lobby.ts";
 import {
@@ -23,8 +24,8 @@ import {
   openWallet,
   repayDebt,
   takeMarker,
-} from "./d1Money.ts";
-import type { LedgerSitting, MoneyResult } from "./d1Money.ts";
+} from "./money.ts";
+import type { LedgerSitting, MoneyResult } from "./money.ts";
 import {
   BAD_REQUEST,
   CONFLICT,
@@ -49,7 +50,7 @@ export type Player = {
 
 type PlayerRoute = (
   request: Request,
-  db: D1Database,
+  db: Queryable,
   player: Player,
 ) => Promise<Response>;
 
@@ -77,7 +78,7 @@ export const PLAYER_ROUTES: ReadonlyMap<string, PlayerRoute> = new Map([
 
 async function getMe(
   _request: Request,
-  db: D1Database,
+  db: Queryable,
   player: Player,
 ): Promise<Response> {
   await openWallet(db, player.id);
@@ -86,7 +87,7 @@ async function getMe(
 
 async function postMarker(
   request: Request,
-  db: D1Database,
+  db: Queryable,
   player: Player,
 ): Promise<Response> {
   const key = idempotencyKey(request);
@@ -95,7 +96,6 @@ async function postMarker(
   }
   const lent = await takeMarker(db, player.id, key);
   return moneyResponse(
-    db,
     player,
     !lent.ok && lent.reason === "atTable"
       ? await takeMarkerAtTable(lent.sitting, key)
@@ -116,7 +116,7 @@ async function takeMarkerAtTable(
 
 async function postRepayment(
   request: Request,
-  db: D1Database,
+  db: Queryable,
   player: Player,
 ): Promise<Response> {
   const key = idempotencyKey(request);
@@ -133,7 +133,6 @@ async function postRepayment(
     return repayment.refusal;
   }
   return moneyResponse(
-    db,
     player,
     await repayDebt(db, player.id, key, repayment.body.amountCents),
   );
@@ -141,17 +140,16 @@ async function postRepayment(
 
 async function postBankruptcy(
   _request: Request,
-  db: D1Database,
+  db: Queryable,
   player: Player,
 ): Promise<Response> {
   return moneyResponse(
-    db,
     player,
     await declareBankruptcy(db, player.id, new Date()),
   );
 }
 
-async function getTable(request: Request, db: D1Database): Promise<Response> {
+async function getTable(request: Request, db: Queryable): Promise<Response> {
   const code = parseCode(new URL(request.url).searchParams.get("code") ?? "");
   return code !== null && (await hasTable(db, code))
     ? Response.json({ code } satisfies TableAnswer)
@@ -160,7 +158,7 @@ async function getTable(request: Request, db: D1Database): Promise<Response> {
 
 async function postTable(
   request: Request,
-  db: D1Database,
+  db: Queryable,
   player: Player,
 ): Promise<Response> {
   const key = idempotencyKey(request);
@@ -195,7 +193,7 @@ async function postTable(
     : Response.json({ code } satisfies TableAnswer, { status: CREATED });
 }
 
-async function getLobby(_request: Request, db: D1Database): Promise<Response> {
+async function getLobby(_request: Request, db: Queryable): Promise<Response> {
   return Response.json({
     tables: await readLobby(db),
   } satisfies LobbyTables);
@@ -208,15 +206,14 @@ function idempotencyKey(request: Request): string | null {
   return key.success ? key.data : null;
 }
 
-/** Answers as soon as D1 has: a slow table mustn't make a movement that's done look like one that failed. */
+/** Answers as soon as Postgres has: a slow table mustn't make a movement that's done look like one that failed. */
 function moneyResponse(
-  db: D1Database,
   player: Player,
   result: MoneyResult | SeatMarkerResult,
 ): Response {
   // A player's pages, other tabs included, hear about their wallet only from a
   // table. After a refusal too, since the page asked because it had it wrong.
-  tellTables(db, player.id, (table) => table.reportWallet(player.id));
+  tellTables(player.id, (table) => table.reportWallet(player.id));
   return result.ok
     ? Response.json({ applied: result.applied })
     : errorResponse(result.reason, CONFLICT);

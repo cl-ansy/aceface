@@ -1,4 +1,4 @@
-import type { Client } from "pg";
+import type { Queryable } from "../postgres.ts";
 
 export const MAX_PER_INBOX_HOUR = 5;
 export const MAX_PER_INBOX_DAY = 10;
@@ -13,7 +13,7 @@ export type EmailReservation = "reserved" | "tooManyEmails" | "dailyCapReached";
  * send still counts, or a failing address could be tried without end.
  */
 export async function reserveEmail(
-  client: Client,
+  client: Queryable,
   email: string,
   ip: string,
   now: Date,

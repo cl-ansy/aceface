@@ -63,7 +63,7 @@ export function tableName(text: string): string | null {
   return PERMANENT_TABLES.includes(text) ? text : parseCode(text);
 }
 
-/** What the table of this name plays. Whether a code's table exists is D1's to say. */
+/** What the table of this name plays. Whether a code's table exists is for Postgres to say. */
 export function findTable(name: string): TableConfig | null {
   if (tableName(name) !== name) {
     return null;

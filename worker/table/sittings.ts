@@ -5,7 +5,7 @@ export type Sitting<Seat extends number> = {
   readonly ref: string;
   readonly seat: Seat;
   readonly userId: string;
-  /** `settling` once they've left with a hand still in the round, and `owed` from their `cashOut` until D1 has it. */
+  /** `settling` once they've left with a hand still in the round, and `owed` from their `cashOut` until Postgres has it. */
   readonly status: "seated" | "settling" | "owed";
   /** What the hands they left have paid so far, for their `cashOut`. */
   readonly owedCents: number;
@@ -94,19 +94,19 @@ export function movedPlayers<Seat extends number>(
 }
 
 /**
- * Who held the seat when bets locked: the first to leave it since, or whoever
+ * The sitting that held the seat when bets locked: the first to leave it since, or whoever
  * is still there. A player who sat there later has no hand in the round.
  */
-export function playerInRound<Seat extends number>(
+export function sittingInRound<Seat extends number>(
   sittings: ReadonlyArray<Sitting<Seat>>,
   seat: Seat,
-): string {
+): Sitting<Seat> {
   const sitting =
     firstAt(sittings, seat, "settling") ?? firstAt(sittings, seat, "seated");
   if (sitting === undefined) {
     throw new Error(`Seat ${seat} played a round and has no player`);
   }
-  return sitting.userId;
+  return sitting;
 }
 
 export function seatsOf<Seat extends number>(
@@ -174,7 +174,7 @@ export function isOwed(
   );
 }
 
-/** Whether the player left and their `cashOut` isn't in D1 yet. */
+/** Whether the player left and their `cashOut` isn't in Postgres yet. */
 export function hasLeftUnpaid(
   sittings: ReadonlyArray<Sitting<number>>,
   userId: string,
