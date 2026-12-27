@@ -1,5 +1,7 @@
 import { BROKE_BELOW_CENTS, MARKER_CENTS } from "@aceface/engine";
 import type { PlayerWallet } from "@aceface/engine";
+import { DatabaseError } from "pg";
+import { z } from "zod";
 
 import { STARTING_GRANT_CENTS } from "../apiContract.ts";
 import { hasCode } from "./postgres.ts";
@@ -16,6 +18,8 @@ const SIGNUP_REF = "signup";
 const FOREIGN_KEY_VIOLATION = "23503";
 const CHECK_VIOLATION = "23514";
 const INVALID_TEXT = "22P02";
+
+const uuidSchema = z.uuid();
 
 export type Refusal =
   | "notBroke"
@@ -205,15 +209,25 @@ export async function recordEntries(
 }
 
 /**
- * Whether `recordEntries` failed in a way that sending the same entries again
- * can't fix: the player has no wallet, the sitting isn't open, or the id is
- * from before Postgres, which isn't a uuid.
+ * Whether a movement of this player's, sent alone, failed in a way that sending
+ * it again can't fix: they have no wallet, the sitting isn't open, or their id is
+ * from before Postgres, which isn't a uuid. A table's own CHECK is never one,
+ * since only a bug breaks it and a deploy can fix that.
  */
-export function isRefusedForGood(error: unknown): boolean {
+export function isMovementRefused(error: unknown, userId: string): boolean {
   return (
-    hasCode(error, CHECK_VIOLATION) ||
     hasCode(error, FOREIGN_KEY_VIOLATION) ||
-    hasCode(error, INVALID_TEXT)
+    isRaisedByLedger(error) ||
+    (hasCode(error, INVALID_TEXT) && !uuidSchema.safeParse(userId).success)
+  );
+}
+
+/** The ledger's trigger raises a check violation with no constraint, and a CHECK's has its name. */
+function isRaisedByLedger(error: unknown): boolean {
+  return (
+    error instanceof DatabaseError &&
+    error.code === CHECK_VIOLATION &&
+    error.constraint === undefined
   );
 }
 
@@ -254,7 +268,7 @@ export async function refundBuyIn(
     );
   } catch (error) {
     // The sitting has paid out already, or the player has no wallet to give it back to.
-    if (!isRefusedForGood(error)) {
+    if (!isMovementRefused(error, userId)) {
       throw error;
     }
   }

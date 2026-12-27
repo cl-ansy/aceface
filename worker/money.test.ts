@@ -12,7 +12,7 @@ import { STARTING_GRANT_CENTS } from "../apiContract.ts";
 import {
   buyIn,
   declareBankruptcy,
-  isRefusedForGood,
+  isMovementRefused,
   openWallet,
   payoutEntry,
   readWallet,
@@ -24,7 +24,12 @@ import {
   seatMarkerEntry,
   takeMarker,
 } from "./money.ts";
-import type { LedgerSitting, MarkerResult, MoneyResult } from "./money.ts";
+import type {
+  LedgerEntry,
+  LedgerSitting,
+  MarkerResult,
+  MoneyResult,
+} from "./money.ts";
 import {
   insertAccount,
   insertUser,
@@ -653,6 +658,16 @@ describe("money at a table", () => {
     await expect(refundBuyIn(client, sitting)).rejects.toBe(dropped);
   });
 
+  test("a refund that breaks a table's own CHECK fails", async () => {
+    const { sitting } = await seatedWith(700);
+    const broken = checkViolation();
+    broken.constraint = "ledger_signs_check";
+    vi.spyOn(client, "query").mockRejectedValue(broken);
+
+    await expect(refundBuyIn(client, sitting)).rejects.toBe(broken);
+    vi.restoreAllMocks();
+  });
+
   test("a buy-in that read the ledger too early is sent again", async () => {
     const userId = await playerWith(client, 700);
     vi.spyOn(client, "query").mockRejectedValueOnce(checkViolation());
@@ -876,13 +891,25 @@ describe("recordEntries", () => {
   });
 });
 
-describe("isRefusedForGood", () => {
+function refusedFor(userId: string) {
+  return (error: unknown) => isMovementRefused(error, userId);
+}
+
+/** As a table stored one before Postgres. */
+function markerWithNoSitting(userId: string): LedgerEntry {
+  return {
+    ...seatMarkerEntry(sittingOf(userId), crypto.randomUUID()),
+    sittingRef: undefined,
+  };
+}
+
+describe("isMovementRefused", () => {
   test("is true for a cash-out whose sitting isn't open", async () => {
     const userId = await playerWith(client, 700);
 
     const recording = cashOut(sittingOf(userId), 1);
 
-    await expect(recording).rejects.toSatisfy(isRefusedForGood);
+    await expect(recording).rejects.toSatisfy(refusedFor(userId));
   });
 
   test("is true for a cash-out of a player with no wallet", async () => {
@@ -890,7 +917,45 @@ describe("isRefusedForGood", () => {
 
     const recording = cashOut(sittingOf(userId), 1);
 
-    await expect(recording).rejects.toSatisfy(isRefusedForGood);
+    await expect(recording).rejects.toSatisfy(refusedFor(userId));
+  });
+
+  test("is true for a marker from before Postgres, whose player's id isn't a uuid", async () => {
+    const userId = "u".repeat(32);
+
+    const recording = recordEntries(client, [markerWithNoSitting(userId)]);
+
+    await expect(recording).rejects.toSatisfy(refusedFor(userId));
+  });
+
+  test("is false for a value that isn't a uuid when the player's id is one", async () => {
+    const { userId, sitting } = await seatedWith(700);
+
+    const recording = recordEntries(client, [
+      { ...seatMarkerEntry(sitting, "a"), sittingRef: "not a uuid" },
+    ]);
+
+    await expect(recording).rejects.toMatchObject({ code: "22P02" });
+    await expect(recording).rejects.not.toSatisfy(refusedFor(userId));
+  });
+
+  test.each<[string, (sitting: LedgerSitting) => LedgerEntry]>([
+    ["wallets_balance_check", (sitting) => payoutEntry(sitting, "cashOut", -1)],
+    ["ledger_signs_check", ({ userId }) => markerWithNoSitting(userId)],
+    [
+      "ledger_table_code_check",
+      (sitting) => ({ ...seatMarkerEntry(sitting, "a"), tableId: "main" }),
+    ],
+  ])("is false for one that breaks %s", async (constraint, entryFor) => {
+    const { userId, sitting } = await seatedWith(700);
+
+    const recording = recordEntries(client, [entryFor(sitting)]);
+
+    await expect(recording).rejects.toMatchObject({
+      code: "23514",
+      constraint,
+    });
+    await expect(recording).rejects.not.toSatisfy(refusedFor(userId));
   });
 
   test("is false when the wallet was locked for too long", async () => {
@@ -904,7 +969,7 @@ describe("isRefusedForGood", () => {
     const recording = cashOut(sitting, 700);
 
     await expect(recording).rejects.toMatchObject({ code: "55P03" });
-    await expect(recording).rejects.not.toSatisfy(isRefusedForGood);
+    await expect(recording).rejects.not.toSatisfy(refusedFor(userId));
     await client.query("ROLLBACK");
   });
 });

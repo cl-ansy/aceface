@@ -622,7 +622,10 @@ export function openHostedTable<
       logError("outboxEntryFailed", error, entryDetails(entry));
     }
     for (const { entry, error } of refused) {
-      logError("outboxEntryDropped", error, entryDetails(entry));
+      logError("outboxEntryDropped", error, {
+        ...entryDetails(entry),
+        ...movedCents(entry),
+      });
     }
     const done = [...recorded, ...refused.map(({ entry }) => entry)];
     const endedRefs = new Set(
@@ -839,6 +842,16 @@ export function openHostedTable<
 /** Whose entry it is and which one, for a log line. Never its amounts or a round's cards. */
 function entryDetails(entry: OutboxEntry): LogDetails {
   return { user: walletOf(entry), ref: entry.ref, kind: entry.kind };
+}
+
+/** What a dropped movement was worth, so it can be put right by hand. */
+function movedCents(entry: OutboxEntry): LogDetails {
+  return entry.kind === "round"
+    ? {}
+    : {
+        balanceChangeCents: entry.balanceChangeCents,
+        debtChangeCents: entry.debtChangeCents,
+      };
 }
 
 function isUnsent({ attempts }: OutboxItem): boolean {

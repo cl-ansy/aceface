@@ -47,6 +47,7 @@ import {
 import type { Guest } from "../testing/guest.ts";
 import {
   acceptAll,
+  asOwner,
   changeBalance,
   refuseLedger,
   refuseRounds,
@@ -2284,6 +2285,28 @@ describe("money Postgres doesn't have yet", () => {
 
     expect(await wallet(guest)).toEqual(FULL_WALLET);
     expect(await stored()).toMatchObject({ sittings: [], outbox: [] });
+  });
+
+  test("is kept when it breaks a CHECK, and paid once a deploy fixes that", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const { guest, player } = await seated(3);
+    await asOwner(
+      "ALTER TABLE ledger ADD CONSTRAINT a_bug CHECK (kind <> 'cashOut') NOT VALID",
+    );
+    try {
+      await leave(player, 3);
+      await failures(log, 1);
+      expect((await stored()).outbox).toMatchObject([
+        { entry: { userId: guest.id, kind: "cashOut" } },
+      ]);
+    } finally {
+      await asOwner("ALTER TABLE ledger DROP CONSTRAINT a_bug");
+    }
+
+    await runNextAlarm();
+    await outboxSent();
+
+    expect(await wallet(guest)).toEqual(FULL_WALLET);
   });
 
   test("is paid once when the table dies before it hears back", async () => {

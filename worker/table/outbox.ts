@@ -1,13 +1,24 @@
 import type { RoundResult } from "@aceface/engine";
 
 import type { GameName } from "../../apiContract.ts";
-import { isRefusedForGood, recordEntries } from "../money.ts";
+import { isMovementRefused, recordEntries } from "../money.ts";
 import type { LedgerEntry } from "../money.ts";
 import { hasCode, withClient } from "../postgres.ts";
 import type { Queryable } from "../postgres.ts";
 
 // https://www.postgresql.org/docs/current/errcodes-appendix.html
 const NOT_NULL_VIOLATION = "23502";
+const FOREIGN_KEY_VIOLATION = "23503";
+const CHECK_VIOLATION = "23514";
+const INVALID_TEXT = "22P02";
+
+/** What says Postgres will never take a round. One from before Postgres lacks what the history needs, and its players' ids aren't uuids. */
+const ROUND_REFUSALS = [
+  NOT_NULL_VIOLATION,
+  FOREIGN_KEY_VIOLATION,
+  CHECK_VIOLATION,
+  INVALID_TEXT,
+];
 
 /** Rules that can change at a table that exists, so its history leaves them out. */
 const TIME_LIMITS: ReadonlySet<string> = new Set([
@@ -182,10 +193,15 @@ async function sendOneByOne<Entry extends OutboxEntry>(
 }
 
 function isEntryRefused(entry: OutboxEntry, error: unknown): boolean {
+  if (entry.kind === "round") {
+    return ROUND_REFUSALS.some((code) => hasCode(error, code));
+  }
   return (
-    isRefusedForGood(error) ||
-    // One stored before Postgres lacks what the history needs.
-    (entry.kind === "round" && hasCode(error, NOT_NULL_VIOLATION))
+    isMovementRefused(error, entry.userId) ||
+    // Only one stored before Postgres has no sitting, and no deploy can add it.
+    (entry.kind === "marker" &&
+      entry.sittingRef === undefined &&
+      hasCode(error, CHECK_VIOLATION))
   );
 }
 

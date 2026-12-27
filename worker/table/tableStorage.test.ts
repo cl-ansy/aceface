@@ -1,3 +1,4 @@
+import { MARKER_CENTS } from "@aceface/engine/blackjack";
 import {
   evictDurableObject,
   runDurableObjectAlarm,
@@ -56,7 +57,11 @@ const LOADED_AT = Date.UTC(2100, 0, 1);
 const logLineSchema = z.object({
   log: z.string(),
   kind: z.string().optional(),
+  user: z.string().nullish(),
+  balanceChangeCents: z.number().optional(),
+  debtChangeCents: z.number().optional(),
 });
+type LogLine = z.infer<typeof logLineSchema>;
 const db = requestPool();
 
 async function openPlayer({ id, ref }: typeof OWED): Promise<void> {
@@ -124,13 +129,12 @@ async function settle(borrowerId: string): Promise<void> {
   });
 }
 
-function loggedKinds(log: {
+function droppedLines(log: {
   readonly mock: { readonly calls: ReadonlyArray<ReadonlyArray<string>> };
-}): ReadonlyArray<string | undefined> {
+}): ReadonlyArray<LogLine> {
   return log.mock.calls
     .map(([line]) => logLineSchema.parse(JSON.parse(line ?? "")))
-    .filter(({ log: name }) => name === "outboxEntryDropped")
-    .map(({ kind }) => kind);
+    .filter(({ log: name }) => name === "outboxEntryDropped");
 }
 
 beforeEach(() => {
@@ -184,7 +188,7 @@ test("a table with the same row pays players Postgres knows", async () => {
 });
 
 describe("a table stored with players from before Postgres", () => {
-  let dropped: ReadonlyArray<string | undefined>;
+  let dropped: ReadonlyArray<LogLine>;
 
   // Once, since the table goes on looking for where the player sitting down has been.
   beforeAll(async () => {
@@ -192,12 +196,14 @@ describe("a table stored with players from before Postgres", () => {
     const log = vi.spyOn(console, "error").mockReturnValue();
     await loadStoredRow();
     await settle(BORROWER.id);
-    dropped = loggedKinds(log);
+    dropped = droppedLines(log);
   });
 
   test("drops what Postgres can't take, and logs each once", () => {
     expect(
-      dropped.toSorted((one, other) => (one ?? "").localeCompare(other ?? "")),
+      dropped
+        .map(({ kind }) => kind)
+        .toSorted((one, other) => (one ?? "").localeCompare(other ?? "")),
     ).toEqual([
       "cashOut",
       // Paid as the alarm ended the round, after what the row had.
@@ -207,6 +213,25 @@ describe("a table stored with players from before Postgres", () => {
       "round",
       "round",
     ]);
+  });
+
+  test("logs what each movement was worth", () => {
+    expect(dropped).toContainEqual(
+      expect.objectContaining({
+        kind: "cashOut",
+        user: OWED.id,
+        balanceChangeCents: 100_000,
+        debtChangeCents: 0,
+      }),
+    );
+    expect(dropped).toContainEqual(
+      expect.objectContaining({
+        kind: "marker",
+        user: BORROWER.id,
+        balanceChangeCents: 0,
+        debtChangeCents: MARKER_CENTS,
+      }),
+    );
   });
 
   test("doesn't lend again for a marker its row has", async () => {

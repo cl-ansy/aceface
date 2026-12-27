@@ -18,7 +18,7 @@ import {
 
 import { MAX_UNSENT_ROUNDS, newItem, sendEntries } from "./outbox.ts";
 import type { RoundEntry } from "./outbox.ts";
-import { buyIn, payoutEntry, readWallet } from "../money.ts";
+import { buyIn, payoutEntry, readWallet, seatMarkerEntry } from "../money.ts";
 import type { LedgerSitting } from "../money.ts";
 import { requestPool, withClient } from "../postgres.ts";
 import { acceptAll, refuseLedger } from "../testing/ledger.ts";
@@ -156,6 +156,7 @@ describe("a round", () => {
       }),
     ],
     ["stored before it had an outcome", () => ({ outcome: undefined })],
+    ["that breaks a table's own CHECK", () => ({ outcome: "" })],
   ])("%s is refused for good", async (_name, changes) => {
     const round = roundOf(changes());
 
@@ -214,6 +215,17 @@ describe("money", () => {
     expect(refused).toMatchObject([{ entry: cashOut }]);
   });
 
+  test("of a marker from before Postgres, with no sitting, is refused for good", async () => {
+    const marker = {
+      ...seatMarkerEntry(sitting, crypto.randomUUID()),
+      sittingRef: undefined,
+    };
+
+    const { refused } = await sendEntries(ROULETTE, [marker]);
+
+    expect(refused).toMatchObject([{ entry: marker }]);
+  });
+
   test("that's refused doesn't hold back the player's own", async () => {
     const wrong = payoutEntry(
       { ...sitting, ref: crypto.randomUUID() },
@@ -238,6 +250,19 @@ describe("money", () => {
       refused: [],
       failures: [{ entry: cashOut }],
     });
+  });
+
+  test("that breaks a table's own CHECK is one to send again, and goes in once it's right", async () => {
+    const wrong = payoutEntry(sitting, "cashOut", -1);
+
+    const { refused, failures } = await sendEntries(ROULETTE, [wrong]);
+    await sendEntries(ROULETTE, [
+      payoutEntry(sitting, "cashOut", WALLET_CENTS),
+    ]);
+
+    expect(refused).toEqual([]);
+    expect(failures).toMatchObject([{ entry: wrong }]);
+    expect(await balanceOf(userId)).toBe(WALLET_CENTS);
   });
 
   test("goes in when a round with it is refused", async () => {
