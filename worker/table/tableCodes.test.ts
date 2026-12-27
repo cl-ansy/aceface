@@ -1,4 +1,5 @@
 import { exports } from "cloudflare:workers";
+import { DatabaseError } from "pg";
 import {
   afterAll,
   afterEach,
@@ -370,6 +371,17 @@ describe("an IP", () => {
 
     expect(made(codes)).toBe(MAX_TABLES_PER_IP_DAY);
   });
+});
+
+test("a request that lost a deadlock makes its table once it's sent again", async () => {
+  const deadlock = new DatabaseError("deadlock detected", 0, "error");
+  deadlock.code = "40P01";
+  vi.spyOn(db, "query").mockRejectedValueOnce(deadlock);
+
+  const code = await create();
+
+  expect(code).toMatch(CODE);
+  expect(await storedNames()).toHaveLength(1);
 });
 
 describe("a repeat", () => {

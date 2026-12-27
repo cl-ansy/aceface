@@ -14,7 +14,7 @@ import { durationText, LINK_SECONDS } from "../../apiContract.ts";
 import { ACCOUNT_PATHS, TURNSTILE_ACCOUNT_PATHS } from "./accounts.ts";
 import { AUTH_ROUTES, createAuth } from "./auth.ts";
 import { MAX_PER_INBOX_HOUR, MAX_PER_IP_DAY } from "./emailLimits.ts";
-import { readWallet } from "../money.ts";
+import { readWallet, SAVED_BALANCE_CENTS } from "../money.ts";
 import {
   MAX_GUESSES_PER_EMAIL,
   MAX_GUESSES_PER_EMAIL_AND_IP,
@@ -441,6 +441,20 @@ describe("a link to save an account", () => {
     const response = await setPassword(token);
 
     expect(await answer(response)).toEqual(refusal(409, "EMAIL_IN_USE"));
+  });
+
+  test("saves a guest whose wallet nothing has opened", async () => {
+    const guest = await signInAsGuest();
+    const { user } = await guest.json<{ user: { id: string } }>();
+    await requestSave(cookiesFrom(guest), "no-wallet@example.com");
+    expect(await readWallet(db, user.id)).toBeNull();
+
+    const response = await setPassword(lastToken());
+
+    expect(response.status).toBe(200);
+    expect(await readWallet(db, user.id)).toMatchObject({
+      balanceCents: SAVED_BALANCE_CENTS,
+    });
   });
 
   test("doesn't work once the guest is gone", async () => {
