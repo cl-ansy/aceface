@@ -3,11 +3,14 @@
 ```sh
 pnpm install
 cp .dev.vars.example .dev.vars
+pnpm db:up
 pnpm db:migrate:local
 pnpm dev
 ```
 
 `.dev.vars` holds the Worker's secrets for `pnpm dev` and is gitignored. The example's values work as they are: `TURNSTILE_SECRET_KEY` is Turnstile's published test key, which passes any token. `pnpm dev` and `pnpm db:migrate:local` share one local D1 database, in `.cloudflare/state`. Run the migration again after pulling a new file in `migrations/`, and after the production database's id changes, since the local database is kept by that id.
+
+`pnpm db:up` starts a Postgres 18 with podman, on port 54320, and leaves it running. The Worker's and the database's tests need it, so run it before `pnpm test` or `pnpm verify` too. Nothing in the game reads Postgres yet. `pnpm db:migrate:local` applies `migrations/` to D1 and then `db/migrations/` to the Postgres database `aceface_dev`. `podman stop aceface-postgres` stops the server and keeps its data, and `podman rm -f -v aceface-postgres` removes both. To use another server for the tests, set `POSTGRES_ADMIN_URL` to its admin's URL and run `node db/setUp.ts` once.
 
 The page signs a visitor in as a guest and plays at the server's table, so it needs `.dev.vars` and the migrations. To see two players, open a second browser or a private window, since tabs of one browser share a guest. `VITE_TABLE_CONNECTION=local pnpm dev` plays a table in the page instead, with no server, sign-in or saved wallet.
 
@@ -115,12 +118,12 @@ Emails come from `accounts@gambaly.com` (`SENDER` in `worker/accounts/email.ts`)
 
 ### Migrations
 
-Migrations are numbered SQL files in `migrations/`. They run before the new code deploys, so each one has to work with the code already running: add tables and columns, and never drop or rename one in the PR that stops using it.
+Migrations are numbered SQL files, in `migrations/` for D1 and `db/migrations/` for Postgres. They run before the new code deploys, so each one has to work with the code already running: add tables and columns, and never drop or rename one in the PR that stops using it.
 
 1. **You:** let Workers Builds write to D1. The token it creates can't. In the dashboard, My Profile, API Tokens, edit the token the build uses (named under Workers & Pages, `aceface`, Settings, Build, API token) and add Account, D1, Edit.
-2. **You:** the first time, apply the migrations by hand, to the preview database before the first preview build and to production right before the merge.
-   - `! pnpm db:migrate:preview`
-   - `! pnpm db:migrate:production`
+2. **You:** the first time, apply the migrations by hand, to the preview database before the first preview build and to production right before the merge. Run them in your own terminal, with the migration variables listed under Deploys set.
+   - `pnpm db:migrate:preview`
+   - `pnpm db:migrate:production`
 3. **You:** right before the merge, put the migration step in the deploy and preview commands, as listed under Deploys. A branch without `migrations/` needs `main` merged into it before its next preview.
 
 ## Deploys
@@ -133,15 +136,34 @@ The build settings live in the Cloudflare dashboard (Workers & Pages, `aceface`,
 
 - Git repository: `cl-ansy/aceface`
 - Production branch: `main`, with preview builds on for other branches
-- Build command: `pnpm run verify`
+- Build command: `pnpm run format:check && pnpm run lint && pnpm run typecheck`
 - Deploy command: `pnpm db:migrate:production && pnpm exec cf deploy`
 - Preview command: `pnpm db:migrate:preview && pnpm exec cf previews deploy`
 
-The preview command is under Previews Base. A preview copies those settings when it's created, so a change there doesn't reach the previews that already exist. Change it in each one's own settings too.
+- Build variables, type Secret: `PRODUCTION_MIGRATION_DATABASE_URL` in the production settings only, and `PREVIEW_MIGRATION_DATABASE_URL` under Previews Base. Never put production's under Previews Base, since a PR's code can read everything there
 
-The defaults are Wrangler's, so all three commands need setting. The migrations apply only what's new in `migrations/`, to the database whose id is in `cloudflare.resources.ts`, and one that fails stops the deploy. Each `cf` command builds the project itself, so the build command only runs checks, and a failing `verify` stops the deploy. Builds reads the Node version from `.nvmrc` and pnpm from `packageManager`.
+The preview command is under Previews Base. A preview copies those settings when it's created, so a change there doesn't reach the previews that already exist. Change it in each one's own settings too. A preview made before Postgres keeps `pnpm run verify` as its build command and has no migration variable, so its builds fail until its own settings have both.
 
-CI (`.github/workflows/ci.yml`) runs `pnpm run verify` and `pnpm run build` on every PR and push to `main`. Branch protection on `main` requires it to pass.
+The defaults are Wrangler's, so all three commands need setting. The migrations apply only what's new, to D1 and then to Postgres, and one that fails stops the deploy. D1's database is the one whose id is in `cloudflare.resources.ts`, and Postgres's is the one in the build variable, which has to be set or nothing is migrated. Each `cf` command builds the project itself, so the build command only runs checks, and a failing one stops the deploy. It leaves the tests to CI, since Workers Builds has no Postgres. Builds reads the Node version from `.nvmrc` and pnpm from `packageManager`.
+
+CI (`.github/workflows/ci.yml`) runs `pnpm run verify`, `db/tests/run.sh`, `pnpm run test:sim` and `pnpm run build`, with a Postgres of its own, on every PR and push to `main`. Branch protection on `main` requires it to pass.
+
+### Postgres
+
+The hosted databases are on PlanetScale, in the database `aceface`, both in AWS us-east-1: branch `main` on PS-5 for production, with a daily backup kept 14 days, and branch `preview` on PS-DEV, which every preview shares. `placement` in `cloudflare.config.ts` runs the Worker in the same region, set in `POSTGRES_REGION` (`cloudflare.resources.ts`), so a move of the databases changes it too.
+
+The Worker reaches each one through a Hyperdrive config, whose id is in `cloudflare.resources.ts`. Caching is off in both, since a cached read could still show a session that has signed out. `cf hyperdrive replace` turns it back on, so change a config with `cf hyperdrive edit`.
+
+When a branch's migration has reached the preview database and is then changed or dropped, the database no longer matches `db/migrations/`. **You:** run `pnpm db:reset:preview` with `PREVIEW_MIGRATION_DATABASE_URL` set in your own terminal. It drops everything in the preview's Postgres database and migrates it again from your checkout. It leaves D1 as it is.
+
+To add a database branch, in this order:
+
+1. **You:** create the branch in PlanetScale, on Postgres 18 in AWS us-east-1.
+2. **You:** as the branch's default `postgres` role, on port 5432, run `psql "<its URL>" -f db/roles.sql`.
+3. **You:** in `psql` as that role, set a password for each login with `\password aceface_owner` and `\password aceface_worker`. They sign in as `aceface_owner.<branch_id>` and `aceface_worker.<branch_id>`.
+4. **You:** create a Hyperdrive config that connects as `aceface_worker.<branch_id>` on port 5432, then run `! pnpm exec cf hyperdrive edit <id> --caching-disabled`.
+5. Put the config's id in `cloudflare.resources.ts` and bind it in `cloudflare.config.ts`.
+6. **You:** add the URL of `aceface_owner.<branch_id>`, on port 5432, as a build variable, as listed above. Migrations take a lock that a pooler would lose, so it's never the pooler's port or Hyperdrive.
 
 ## Roadmap
 
