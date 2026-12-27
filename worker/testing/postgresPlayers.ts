@@ -2,12 +2,12 @@ import type { Client } from "pg";
 
 import { readWallet } from "../money.ts";
 
-/** A player with no wallet yet. */
+/** A guest with no wallet yet. */
 export async function insertUser(client: Client): Promise<string> {
   const id = crypto.randomUUID();
   await client.query(
-    `INSERT INTO "user" ("id", "name", "email", "emailVerified")
-     VALUES ($1, 'Guest', $2, false)`,
+    `INSERT INTO "user" ("id", "name", "email", "emailVerified", "isAnonymous")
+     VALUES ($1, 'Guest', $2, false, true)`,
     [id, `${id}@example.com`],
   );
   return id;
@@ -17,14 +17,46 @@ export async function insertUser(client: Client): Promise<string> {
 export async function insertAccount(
   client: Client,
   userId: string,
+  passwordHash: string | null = null,
 ): Promise<string> {
   const id = crypto.randomUUID();
   await client.query(
-    `INSERT INTO "account" ("id", "accountId", "providerId", "userId", "updatedAt")
-     VALUES ($1, $2, 'credential', $3, now())`,
-    [id, userId, userId],
+    `INSERT INTO "account"
+       ("id", "accountId", "providerId", "userId", "password", "updatedAt")
+     VALUES ($1, $2, 'credential', $3, $4, now())`,
+    [id, userId, userId, passwordHash],
   );
   return id;
+}
+
+/** A saved player with a password, and no wallet yet. */
+export async function savedPlayer(
+  client: Client,
+  passwordHash: string,
+): Promise<{ readonly userId: string; readonly email: string }> {
+  const userId = await insertUser(client);
+  const email = `saved-${userId}@example.com`;
+  await client.query(
+    `UPDATE "user"
+     SET "email" = $2, "emailVerified" = true, "isAnonymous" = false
+     WHERE "id" = $1`,
+    [userId, email],
+  );
+  await insertAccount(client, userId, passwordHash);
+  return { userId, email };
+}
+
+export async function insertSession(
+  client: Client,
+  userId: string,
+): Promise<{ readonly id: string; readonly token: string }> {
+  const session = { id: crypto.randomUUID(), token: crypto.randomUUID() };
+  await client.query(
+    `INSERT INTO "session" ("id", "token", "userId", "expiresAt", "updatedAt")
+     VALUES ($1, $2, $3, now() + interval '1 hour', now())`,
+    [session.id, session.token, userId],
+  );
+  return session;
 }
 
 /** A player whose wallet opened with these cents in place of the starting grant. */

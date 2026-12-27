@@ -25,13 +25,19 @@ import {
   takeMarker,
 } from "./money.ts";
 import type { LedgerSitting, MarkerResult, MoneyResult } from "./money.ts";
-import { postgresClient } from "./postgres.ts";
 import {
   insertAccount,
   insertUser,
   playerWith,
   setBalance,
 } from "./testing/postgresPlayers.ts";
+import {
+  atOnce,
+  connect,
+  endClients,
+  holdWallet,
+  race,
+} from "./testing/postgresRaces.ts";
 
 const TODAY = new Date("2026-12-22T09:00:00Z");
 const TONIGHT = new Date("2026-12-22T23:59:59Z");
@@ -43,7 +49,6 @@ const RICH_CENTS = SAVED_BALANCE_CENTS + 5000;
 const SECOND_TABLES = ["another", "other"];
 
 let client: Client;
-let clients: Array<Client> = [];
 
 beforeEach(async () => {
   client = await connect();
@@ -53,17 +58,9 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   const wrong = await walletsOffTheirLedger();
-  await Promise.all(clients.map((open) => open.end()));
-  clients = [];
+  await endClients();
   expect(wrong).toEqual([]);
 });
-
-async function connect(): Promise<Client> {
-  const opened = postgresClient();
-  clients.push(opened);
-  await opened.connect();
-  return opened;
-}
 
 /** Players whose wallet, or a running total in their ledger, isn't the sum of their rows. */
 async function walletsOffTheirLedger(): Promise<
@@ -90,70 +87,6 @@ async function walletsOffTheirLedger(): Promise<
        OR wallets.debt_cents IS DISTINCT FROM sums.debt_cents`,
   );
   return rows;
-}
-
-/** Runs requests at once, each on a connection of its own. */
-function atOnce<Result>(
-  requests: ReadonlyArray<(own: Client) => Promise<Result>>,
-): Promise<ReadonlyArray<Result>> {
-  return Promise.all(requests.map(async (send) => send(await connect())));
-}
-
-/**
- * Holds a player's wallet until both requests wait for it, the first ahead of
- * the second. Each has to get its answer from one call, since one that's sent
- * again after an error can come out right without the wallet's lock.
- */
-async function race<First, Second>(
-  userId: string,
-  first: (own: Client) => Promise<First>,
-  second: (own: Client) => Promise<Second>,
-): Promise<[First, Second]> {
-  const holder = await connect();
-  const firstClient = await connect();
-  const secondClient = await connect();
-  const firstPid = await backendPid(firstClient);
-  const secondPid = await backendPid(secondClient);
-  await holdWallet(holder, userId);
-  const firstQuery = vi.spyOn(firstClient, "query");
-  const secondQuery = vi.spyOn(secondClient, "query");
-
-  const firstResult = first(firstClient);
-  await waitUntilBlocked(holder, firstPid);
-  const secondResult = second(secondClient);
-  await waitUntilBlocked(holder, secondPid);
-  await holder.query("COMMIT");
-
-  const results = await Promise.all([firstResult, secondResult]);
-  expect(firstQuery).toHaveBeenCalledOnce();
-  expect(secondQuery).toHaveBeenCalledOnce();
-  return results;
-}
-
-/** Locks a player's wallet until the holder's transaction ends. */
-async function holdWallet(holder: Client, userId: string): Promise<void> {
-  await holder.query("BEGIN");
-  await holder.query("SELECT lock_wallets(ARRAY[$1]::uuid[])", [userId]);
-}
-
-async function backendPid(of: Client): Promise<number | undefined> {
-  const { rows } = await of.query<{ pid: number }>(
-    "SELECT pg_backend_pid() AS pid",
-  );
-  return rows[0]?.pid;
-}
-
-async function waitUntilBlocked(
-  observer: Client,
-  pid: number | undefined,
-): Promise<void> {
-  await vi.waitFor(async () => {
-    const { rows } = await observer.query(
-      "SELECT cardinality(pg_blocking_pids($1)) > 0 AS is_blocked",
-      [pid],
-    );
-    expect(rows).toEqual([{ is_blocked: true }]);
-  });
 }
 
 /** Holds one marker and owes it. */
@@ -415,11 +348,10 @@ describe("takeMarker", () => {
   test("lends one marker to two requests with their own keys", async () => {
     const userId = await playerWith(client, 0);
 
-    const results = await race(
-      userId,
+    const results = await race(holdWallet(userId), [
       (own) => takeMarker(own, userId, "a"),
       (own) => takeMarker(own, userId, "b"),
-    );
+    ]);
 
     expect(results).toEqual([
       applied(MARKER_CENTS, MARKER_CENTS),
@@ -492,11 +424,10 @@ describe("repayDebt", () => {
     await owe(userId);
     await setBalance(client, userId, MARKER_CENTS);
 
-    const results = await race(
-      userId,
+    const results = await race(holdWallet(userId), [
       (own) => repayDebt(own, userId, "a", 60_000),
       (own) => repayDebt(own, userId, "b", 60_000),
-    );
+    ]);
 
     expect(results).toEqual([
       applied(MARKER_CENTS - 60_000, 2 * MARKER_CENTS - 60_000),
@@ -555,11 +486,10 @@ describe("declareBankruptcy", () => {
   test("clears the debt once for two sent either side of midnight", async () => {
     const userId = await brokeInDebt();
 
-    const results = await race(
-      userId,
+    const results = await race(holdWallet(userId), [
       (own) => declareBankruptcy(own, userId, TODAY),
       (own) => declareBankruptcy(own, userId, TOMORROW),
-    );
+    ]);
 
     expect(results).toEqual([
       applied(STARTING_GRANT_CENTS, 0, true),
@@ -650,11 +580,10 @@ describe("money at a table", () => {
   test("only the first of two buy-ins gets the player's money", async () => {
     const userId = await playerWith(client, 700);
 
-    const taken = await race(
-      userId,
+    const taken = await race(holdWallet(userId), [
       (own) => buyIn(own, sittingOf(userId, "main")),
       (own) => buyIn(own, sittingOf(userId, "other")),
-    );
+    ]);
 
     expect(taken).toEqual([700, null]);
   });
@@ -663,11 +592,10 @@ describe("money at a table", () => {
     const userId = await playerWith(client, 700);
     const sitting = sittingOf(userId);
 
-    await race(
-      userId,
+    await race<number | null | void>(holdWallet(userId), [
       (own) => buyIn(own, sitting),
       (own) => refundBuyIn(own, sitting),
-    );
+    ]);
 
     expect(await readWallet(client, userId)).toEqual(wallet(700));
   });
@@ -676,11 +604,10 @@ describe("money at a table", () => {
     const userId = await playerWith(client, 700);
     const sitting = sittingOf(userId);
 
-    const [, taken] = await race(
-      userId,
+    const [, taken] = await race<number | null | void>(holdWallet(userId), [
       (own) => refundBuyIn(own, sitting),
       (own) => buyIn(own, sitting),
-    );
+    ]);
 
     expect(taken).toBeNull();
     expect(await readWallet(client, userId)).toEqual(wallet(700));
@@ -919,11 +846,10 @@ describe("recordEntries", () => {
     );
     const [low] = seated;
 
-    await race(
-      low?.userId ?? "",
+    await race(holdWallet(low?.userId ?? ""), [
       (own) => recordEntries(own, payouts),
       (own) => recordEntries(own, payouts.toReversed()),
-    );
+    ]);
 
     const wallets = await Promise.all(
       seated.map(({ userId }) => readWallet(client, userId)),
@@ -964,7 +890,8 @@ describe("isRefusedForGood", () => {
   test("is false when the wallet was locked for too long", async () => {
     const { userId, sitting } = await seatedWith(700);
     const holder = await connect();
-    await holdWallet(holder, userId);
+    await holder.query("BEGIN");
+    await holdWallet(userId)(holder);
     await client.query("BEGIN");
     await client.query("SET LOCAL lock_timeout = '50ms'");
 
@@ -1067,11 +994,10 @@ describe("a saved player's sitting that ends", () => {
     const { userId, sitting } = await savedAtTable(LOW_CENTS);
     const payouts = [payoutEntry(sitting, "cashOut", LOW_CENTS)];
 
-    await race(
-      userId,
+    await race(holdWallet(userId), [
       (own) => recordEntries(own, payouts),
       (own) => recordEntries(own, payouts),
-    );
+    ]);
 
     expect(await readWallet(client, userId)).toEqual(
       wallet(SAVED_BALANCE_CENTS),
