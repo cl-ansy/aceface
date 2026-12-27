@@ -16,3 +16,6 @@ export function databaseUrl(
   const { host } = new URL(adminUrl);
   return `postgres://${user}:${password}@${host}/${database}`;
 }
+
+/** The owner's URL to the database `pnpm dev` uses, which POSTGRES_ADMIN_URL never changes. */
+export const DEV_OWNER_URL = databaseUrl(LOCAL_ADMIN_URL, OWNER, DEV_DATABASE);

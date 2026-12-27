@@ -3,7 +3,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { PG_MIGRATE_LOCK_ID } from "node-pg-migrate";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { migrate } from "./migrate.ts";
 import { ADMIN_URL, ownerUrl, withClient } from "./server.ts";
@@ -64,4 +65,23 @@ test("applies a migration numbered below one already applied", async () => {
   );
 
   expect(await tableNames()).toEqual(["0001_base", "0002_a", "0003_b"]);
+});
+
+test("waits for a migration that's already running", async () => {
+  const folder = await branchFolder("0001_base");
+
+  await withClient(ownerUrl(database), async (other) => {
+    await other.query("SELECT pg_advisory_lock($1)", [PG_MIGRATE_LOCK_ID]);
+    const migrating = migrate(ownerUrl(database), folder);
+    await vi.waitFor(async () => {
+      const waiting = await other.query(
+        "SELECT FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
+      );
+      expect(waiting.rowCount).toBe(1);
+    });
+    await other.query("SELECT pg_advisory_unlock($1)", [PG_MIGRATE_LOCK_ID]);
+    await migrating;
+  });
+
+  expect(await tableNames()).toEqual(["0001_base"]);
 });

@@ -15,6 +15,7 @@ export async function migrate(
     direction: "up",
     // Previews share a database, so it can have another branch's migrations.
     checkOrder: false,
+    advisoryLockMode: "wait",
     log: () => {},
   });
 }
