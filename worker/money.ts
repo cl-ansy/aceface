@@ -214,8 +214,9 @@ export function isRefusedForGood(error: unknown): boolean {
 }
 
 /**
- * Takes the whole wallet to a table and says how much that was, or null once
- * the sitting is refunded or while the player has another one open.
+ * Takes the whole wallet to a table and says how much that was, on a repeat too,
+ * even after a refund. Null, with nothing taken, while the player has another
+ * sitting open or when this one's refund came before its buy-in ever landed.
  */
 export async function buyIn(
   client: Client,

@@ -99,7 +99,11 @@ function atOnce<Result>(
   return Promise.all(requests.map(async (send) => send(await connect())));
 }
 
-/** Holds a player's wallet until both requests wait for it, the first ahead of the second. */
+/**
+ * Holds a player's wallet until both requests wait for it, the first ahead of
+ * the second. Each has to get its answer from one call, since one that's sent
+ * again after an error can come out right without the wallet's lock.
+ */
 async function race<First, Second>(
   userId: string,
   first: (own: Client) => Promise<First>,
@@ -111,6 +115,8 @@ async function race<First, Second>(
   const firstPid = await backendPid(firstClient);
   const secondPid = await backendPid(secondClient);
   await holdWallet(holder, userId);
+  const firstQuery = vi.spyOn(firstClient, "query");
+  const secondQuery = vi.spyOn(secondClient, "query");
 
   const firstResult = first(firstClient);
   await waitUntilBlocked(holder, firstPid);
@@ -118,7 +124,10 @@ async function race<First, Second>(
   await waitUntilBlocked(holder, secondPid);
   await holder.query("COMMIT");
 
-  return Promise.all([firstResult, secondResult]);
+  const results = await Promise.all([firstResult, secondResult]);
+  expect(firstQuery).toHaveBeenCalledOnce();
+  expect(secondQuery).toHaveBeenCalledOnce();
+  return results;
 }
 
 /** Locks a player's wallet until the holder's transaction ends. */
@@ -543,18 +552,18 @@ describe("declareBankruptcy", () => {
     );
   });
 
-  test("applies once when sent twice at the same time", async () => {
+  test("clears the debt once for two sent either side of midnight", async () => {
     const userId = await brokeInDebt();
 
     const results = await race(
       userId,
       (own) => declareBankruptcy(own, userId, TODAY),
-      (own) => declareBankruptcy(own, userId, TODAY),
+      (own) => declareBankruptcy(own, userId, TOMORROW),
     );
 
     expect(results).toEqual([
       applied(STARTING_GRANT_CENTS, 0, true),
-      alreadyApplied(STARTING_GRANT_CENTS, 0, true),
+      { ok: false, reason: "noDebt" },
     ]);
   });
 

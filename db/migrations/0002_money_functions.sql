@@ -96,9 +96,9 @@ $$;
 
 -- SITTINGS -------------------------------------------------------------------
 
--- Takes the whole wallet to a table and says how much that was, on a repeat too.
--- Null, with nothing taken, when the player has a sitting open anywhere or this
--- one was refunded.
+-- Takes the whole wallet to a table and says how much that was, on a repeat too,
+-- even after a refund. Null, with nothing taken, when the player has another
+-- sitting open or this one's refund came before its buy-in ever landed.
 CREATE FUNCTION buy_in(p_user_id uuid, p_table_code text, p_ref text)
 RETURNS bigint
 LANGUAGE plpgsql SET search_path = ''
