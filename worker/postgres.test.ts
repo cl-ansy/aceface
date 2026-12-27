@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   CONNECT_TIMEOUT_MS,
   postgresClient,
-  QUERY_TIMEOUT_MS,
   requestPool,
   withClient,
 } from "./postgres.ts";
@@ -247,15 +246,7 @@ test.each<[string, () => Promise<QueryResult>]>([
     },
   ],
 ])("%s gives up on a query that's never answered", async (_name, ask) => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  const hung = hangNextQuery(/SELECT \$1::int/);
-  const failed = vi.fn<(error: unknown) => void>();
-  void ask().catch(failed);
-  await hung();
+  hangNextQuery(/SELECT \$1::int/);
 
-  vi.advanceTimersByTime(QUERY_TIMEOUT_MS);
-
-  await vi.waitFor(() =>
-    expect(failed).toHaveBeenCalledWith(new Error("Query read timeout")),
-  );
+  await expect(ask()).rejects.toThrow("Query read timeout");
 });

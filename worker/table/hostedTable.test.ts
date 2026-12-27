@@ -2125,16 +2125,13 @@ describe("a player's wallet", () => {
   });
 
   test("is read again after Postgres couldn't answer", async () => {
-    vi.useFakeTimers({ toFake: ["Date", "setTimeout"], now: Date.now() });
+    skipRetryWait();
     const log = vi.spyOn(console, "error").mockReturnValue();
     const { guest, player } = await seated(3);
     await player.nextWallet();
     failNextQuery(WALLET_READ);
-    await mainTable().reportWallet(guest.id);
 
-    await runInDurableObject(mainTable(), () => {
-      vi.advanceTimersByTime(RETRY_MS);
-    });
+    await mainTable().reportWallet(guest.id);
 
     expect(await player.nextWallet()).toEqual(AT_TABLE_WALLET);
     expect(logged(log)).toMatchObject([
@@ -2142,6 +2139,17 @@ describe("a player's wallet", () => {
     ]);
   });
 });
+
+/**
+ * Has a report that failed try again at once. A fake clock moved that far would
+ * also time out what the sit still has on its way to Postgres, and `tellTables`
+ * would then wait on a fake timer for good, which keeps the table from evicting.
+ */
+function skipRetryWait(): void {
+  vi.spyOn(globalThis, "setTimeout").mockImplementation((run, ms) =>
+    setRealTimeout(run, ms === RETRY_MS ? 0 : ms),
+  );
+}
 
 async function nameOf({ id }: Guest): Promise<string | undefined> {
   return (await readNames(db, [id])).get(id);
@@ -2258,16 +2266,13 @@ describe("the names of who's seated", () => {
   });
 
   test("are read again after Postgres couldn't answer", async () => {
-    vi.useFakeTimers({ toFake: ["Date", "setTimeout"], now: Date.now() });
+    skipRetryWait();
     const log = vi.spyOn(console, "error").mockReturnValue();
     const { guest, player } = await seated(3);
     await player.nextNames();
     failNextQuery(NAMES_READ);
-    await mainTable().reportNames();
 
-    await runInDurableObject(mainTable(), () => {
-      vi.advanceTimersByTime(RETRY_MS);
-    });
+    await mainTable().reportNames();
 
     expect(await player.nextNames()).toEqual([
       { seat: 3, name: await nameOf(guest) },

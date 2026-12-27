@@ -20,7 +20,7 @@ import { MAX_UNSENT_ROUNDS, newItem, sendEntries } from "./outbox.ts";
 import type { RoundEntry } from "./outbox.ts";
 import { buyIn, payoutEntry, readWallet, seatMarkerEntry } from "../money.ts";
 import type { LedgerSitting } from "../money.ts";
-import { QUERY_TIMEOUT_MS, requestPool, withClient } from "../postgres.ts";
+import { requestPool, withClient } from "../postgres.ts";
 import { acceptAll, refuseLedger } from "../testing/ledger.ts";
 import { insertUser, playerWith } from "../testing/postgresPlayers.ts";
 import { hangNextQuery, stopPostgres } from "../testing/queries.ts";
@@ -47,7 +47,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  vi.useRealTimers();
   vi.restoreAllMocks();
   await acceptAll();
 });
@@ -280,14 +279,11 @@ describe("money", () => {
 
 test("nothing more is sent once an entry is never answered", async () => {
   const [first, second] = [roundOf(), roundOf()];
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  const hung = hangNextQuery(/save_round/);
-  const sending = sendEntries(ROULETTE, [first, second]);
-  await hung();
+  hangNextQuery(/save_round/);
 
-  vi.advanceTimersByTime(QUERY_TIMEOUT_MS);
+  const result = await sendEntries(ROULETTE, [first, second]);
 
-  expect(await sending).toMatchObject({
+  expect(result).toMatchObject({
     recorded: [],
     refused: [],
     failures: [{ entry: first }],

@@ -25,7 +25,7 @@ import { MAX_LISTED_TABLES, PERMANENT_TIMEOUT_MS } from "./lobby.ts";
 import { RETRY_MS } from "./outbox.ts";
 import { createTable, saveSeatsTaken } from "./tableCodes.ts";
 import { TableObject } from "./tableObject.ts";
-import { QUERY_TIMEOUT_MS, requestPool } from "../postgres.ts";
+import { requestPool } from "../postgres.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
 import { asOwner } from "../testing/ledger.ts";
@@ -480,16 +480,8 @@ describe("a seat count Postgres didn't take", () => {
   test("is sent again after a write that's never answered", async () => {
     const log = vi.spyOn(console, "error").mockReturnValue();
     const code = await newTable();
-    vi.useFakeTimers({
-      toFake: ["Date", "setTimeout", "clearTimeout"],
-      now: Date.now(),
-    });
-    const hung = hangNextQuery(SEAT_COUNT_WRITE);
+    hangNextQuery(SEAT_COUNT_WRITE);
     await sit(code);
-    await hung();
-    await runInDurableObject(tableNamed(code), () => {
-      vi.advanceTimersByTime(QUERY_TIMEOUT_MS);
-    });
     await vi.waitFor(() => {
       expect(log).toHaveBeenCalledWith(
         expect.stringContaining("seatsUnreported"),

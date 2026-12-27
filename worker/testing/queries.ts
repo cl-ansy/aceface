@@ -1,7 +1,9 @@
 import { env } from "cloudflare:workers";
 import { Client, Connection } from "pg";
 import type { QueryResult } from "pg";
-import { expect, vi } from "vitest";
+import { vi } from "vitest";
+
+import { QUERY_TIMEOUT_MS } from "../postgres.ts";
 
 declare module "pg" {
   interface Connection {
@@ -84,19 +86,26 @@ export function failNextQuery(sql: RegExp): void {
   interceptQuery(sql, () => Promise.reject(new Error("Postgres is down")));
 }
 
-/** Has the next query whose SQL matches never get an answer, on a connection that stays open, and waits until it's sent. It needs values, since only those wait for a sync. */
-export function hangNextQuery(sql: RegExp): () => Promise<void> {
-  let isSent = false;
+/**
+ * Has the next query whose SQL matches never get an answer, on a connection that
+ * stays open, and time out at once. Every other query keeps its real timeout,
+ * which moving a fake clock would run out too. It needs values, since only those
+ * wait for a sync.
+ */
+export function hangNextQuery(sql: RegExp): void {
   interceptQuery(sql, (send) => {
+    const setTimer = globalThis.setTimeout;
+    const timers = vi
+      .spyOn(globalThis, "setTimeout")
+      .mockImplementation((run, ms) =>
+        setTimer(run, ms === QUERY_TIMEOUT_MS ? 0 : ms),
+      );
     // Postgres holds its answer, and the write, until it's sent this.
     vi.spyOn(Connection.prototype, "sync").mockReturnValueOnce(undefined);
-    isSent = true;
-    return send();
+    const answer = send();
+    timers.mockRestore();
+    return answer;
   });
-  return () =>
-    vi.waitFor(() => {
-      expect(isSent).toBe(true);
-    });
 }
 
 /** Watches what's sent to Postgres from here on. `vi.restoreAllMocks` ends it. */
