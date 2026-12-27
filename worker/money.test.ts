@@ -639,6 +639,12 @@ describe("money at a table", () => {
     expect(await readWallet(client, userId)).toBeNull();
   });
 
+  test("a refund for a player from D1, whose id isn't a uuid, does nothing", async () => {
+    const refund = refundBuyIn(client, sittingOf("u".repeat(32)));
+
+    await expect(refund).resolves.toBeUndefined();
+  });
+
   test("a refund the database couldn't be asked for fails", async () => {
     const { sitting } = await seatedWith(700);
     const dropped = new Error("Connection terminated unexpectedly");

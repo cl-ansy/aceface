@@ -1,5 +1,7 @@
-import { env, exports } from "cloudflare:workers";
+import { exports } from "cloudflare:workers";
 import { vi } from "vitest";
+
+import { withClient } from "../postgres.ts";
 
 export const ORIGIN = "https://gambaly.com";
 
@@ -46,12 +48,14 @@ export async function createGuest(): Promise<Guest> {
 
 /** Makes the guest a saved player, without the email and the password hashing. */
 export async function saveGuest({ id }: Guest, email: string): Promise<void> {
-  await env.DB.prepare(
-    `UPDATE "user" SET "email" = ?2, "emailVerified" = 1, "isAnonymous" = 0
-     WHERE "id" = ?1`,
-  )
-    .bind(id, email)
-    .run();
+  await withClient((client) =>
+    client.query(
+      `UPDATE "user"
+       SET "email" = $2, "emailVerified" = true, "isAnonymous" = false
+       WHERE "id" = $1`,
+      [id, email],
+    ),
+  );
 }
 
 export function updateUser(

@@ -1,8 +1,9 @@
-import { env, exports } from "cloudflare:workers";
+import { exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { MAX_USERNAME_LENGTH, MIN_USERNAME_LENGTH } from "../../apiContract.ts";
-import { readNames } from "./playerNames.ts";
+import { withClient } from "../postgres.ts";
+import { interceptQuery } from "../testing/queries.ts";
 import {
   createGuest,
   ORIGIN,
@@ -11,9 +12,6 @@ import {
   updateUser,
 } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
-
-const NAMES_MIGRATION = "0008_player_names.sql";
-const GUEST_NAME = /^Guest \d{4}$/;
 
 let player: Guest;
 
@@ -68,6 +66,30 @@ describe("a username", () => {
       status: 403,
       code: "NAME_ALREADY_PICKED",
     });
+  });
+
+  test("claimed by another player at the same instant is logged without the name", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const other = await createSaved();
+    interceptQuery(/^update "user"/i, async (claim) => {
+      await updateUser(other, { username: "same instant" });
+      return claim();
+    });
+
+    const response = await updateUser(player, { username: "same instant" });
+
+    expect(response.status).toBe(500);
+    // With everything on the error, as Workers Logs shows it.
+    const logged = log.mock.calls
+      .flat()
+      .map((part) =>
+        part instanceof Error
+          ? JSON.stringify([part.message, Object.entries(part)])
+          : String(part),
+      )
+      .join();
+    expect(logged).toContain("user_username_key");
+    expect(logged).not.toContain("same instant");
   });
 
   test("is still the first one after a second pick", async () => {
@@ -158,9 +180,9 @@ describe("a username", () => {
   });
 
   test("needs a session that hasn't ended", async () => {
-    await env.DB.prepare(`DELETE FROM "session" WHERE "userId" = ?1`)
-      .bind(player.id)
-      .run();
+    await withClient((client) =>
+      client.query(`DELETE FROM "session" WHERE "userId" = $1`, [player.id]),
+    );
 
     const response = await updateUser(player, { username: "signed out" });
 
@@ -200,47 +222,5 @@ test.each([
   expect(await refusal(response)).toEqual({
     status: 400,
     code: "INVALID_BODY",
-  });
-});
-
-/** Runs the part of the migration that changes the rows already there. The rest has run. */
-async function renameAnonymous(): Promise<void> {
-  const update = env.TEST_MIGRATIONS.find(
-    ({ name }) => name === NAMES_MIGRATION,
-  )?.queries.find((query) => query.includes("UPDATE"));
-  if (update === undefined) {
-    throw new Error(`${NAMES_MIGRATION} updates nothing`);
-  }
-  await env.DB.prepare(update).run();
-}
-
-describe("the migration", () => {
-  test("gives each player named Anonymous a guest name of their own", async () => {
-    // Enough that they'd never all draw one number.
-    const ids = Array.from({ length: 10 }, () => crypto.randomUUID());
-    await env.DB.batch(
-      ids.map((id) =>
-        env.DB.prepare(
-          `INSERT INTO "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
-           VALUES (?1, 'Anonymous', ?1, 0, 0, 0)`,
-        ).bind(id),
-      ),
-    );
-
-    await renameAnonymous();
-
-    const names = [...(await readNames(env.DB, ids)).values()];
-    expect(names.filter((name) => GUEST_NAME.test(name))).toHaveLength(
-      ids.length,
-    );
-    expect(new Set(names).size).toBeGreaterThan(1);
-  });
-
-  test("leaves a name that isn't Anonymous", async () => {
-    const before = await myName(player);
-
-    await renameAnonymous();
-
-    expect(await myName(player)).toBe(before);
   });
 });

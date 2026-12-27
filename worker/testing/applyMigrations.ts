@@ -1,4 +1,2 @@
-import { applyD1Migrations } from "cloudflare:test";
-import { env } from "cloudflare:workers";
-
-await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+// Empty, and here only because vitest.config.ts names it. They go together.
+export {};

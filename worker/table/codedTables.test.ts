@@ -5,20 +5,34 @@ import {
   runDurableObjectAlarm,
   runInDurableObject,
 } from "cloudflare:test";
-import { env, exports } from "cloudflare:workers";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { exports } from "cloudflare:workers";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 
 import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
 import { VACANT_MS } from "./alarmTime.ts";
-import { buyIn, openWallet, payoutEntry } from "../d1Money.ts";
-import { MAX_RETRY_MS, RETRY_MS, sendEntries } from "./outbox.ts";
+import { buyIn, openWallet, payoutEntry, recordEntries } from "../money.ts";
+import { requestPool } from "../postgres.ts";
+import { MAX_RETRY_MS, RETRY_MS } from "./outbox.ts";
 import { createTable, hasTable, visitTable } from "./tableCodes.ts";
 import { USER_ID_HEADER } from "./tableObject.ts";
 import { tableName } from "./tables.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
-import { runBeforeWrite } from "../testing/interleave.ts";
 import { acceptAll, refuseLedger } from "../testing/ledger.ts";
+import {
+  endClients,
+  holdLiveTable,
+  raceRequests,
+} from "../testing/postgresRaces.ts";
+import { failNextQuery, interceptQuery } from "../testing/queries.ts";
 import {
   crashWithPendingSit,
   joinTable,
@@ -38,8 +52,12 @@ const LOSING_SHOE: ReadonlyArray<CardName> = ["H5", "S9", "D6", "C7", "H2"];
 const POLL_MS = 5;
 /** Looks like a code, and no test makes it. */
 const UNKNOWN_CODE = "ZZZZZZ";
+/** The cleanup's delete. */
+const REMOVAL = /DELETE FROM live_tables/;
 
-const db = env.DB;
+const db = requestPool();
+
+afterAll(() => db.end());
 
 let owner: Guest;
 let code: string;
@@ -62,6 +80,7 @@ afterEach(async () => {
     player.socket.close();
   }
   players = [];
+  await endClients();
   await acceptAll();
   for (const table of tables) {
     await socketsGone(table);
@@ -133,6 +152,22 @@ function vacatedAt(table = code): Promise<number | null> {
   );
 }
 
+/** Waits until Postgres has the table's seat count, which the alarm would send again. */
+async function seatsReported(): Promise<void> {
+  await vi.waitFor(async () => {
+    const reported = await runInDurableObject(
+      tableNamed(code),
+      (_, { storage }) =>
+        storage.sql
+          .exec<{ reported_seats: number | null }>(
+            "SELECT reported_seats FROM table_record",
+          )
+          .one().reported_seats,
+    );
+    expect(reported).not.toBeNull();
+  });
+}
+
 function alarmTime(table = code): Promise<number | null> {
   return runInDurableObject(tableNamed(table), (_, { storage }) =>
     storage.getAlarm(),
@@ -171,11 +206,11 @@ async function cleanedUp(): Promise<void> {
 }
 
 async function openSittings(guest: Guest): Promise<ReadonlyArray<string>> {
-  const { results } = await db
-    .prepare("SELECT table_id AS tableId FROM open_sittings WHERE user_id = ?1")
-    .bind(guest.id)
-    .all<{ tableId: string }>();
-  return results.map(({ tableId }) => tableId);
+  const { rows } = await db.query<{ table_code: string }>(
+    "SELECT table_code FROM open_sittings WHERE user_id = $1",
+    [guest.id],
+  );
+  return rows.map(({ table_code }) => table_code);
 }
 
 describe("a table's socket", () => {
@@ -272,31 +307,50 @@ describe("a sit while the player's money is at another table", () => {
 
   test("is refused as busy when the other buy-in comes first", async () => {
     const player = await join(owner);
-    runBeforeWrite(/'buyIn', -balance_cents/, async () => {
-      await buyIn(db, { userId: owner.id, tableId: "main", ref: "first" });
-    });
+    await player.nextWallet();
+    const first = {
+      userId: owner.id,
+      tableId: "main",
+      ref: crypto.randomUUID(),
+    };
 
-    player.sit(3);
+    const [refused] = await raceRequests(
+      async (holder) => {
+        await buyIn(holder, first);
+      },
+      [
+        () => {
+          player.sit(3);
+          return player.next();
+        },
+      ],
+    );
 
-    expect(await player.next()).toEqual({
-      kind: "rejected",
-      reason: "tableBusy",
-    });
+    expect(refused).toEqual({ kind: "rejected", reason: "tableBusy" });
   });
 
   test("moves no money and leaves no sitting when the other buy-in comes first", async () => {
     const player = await join(owner);
-    const first = { userId: owner.id, tableId: "main", ref: "first" };
-    // Left a hand there, so there's money in the wallet for a buy-in to take.
-    runBeforeWrite(/'buyIn', -balance_cents/, async () => {
-      await buyIn(db, first);
-      await sendEntries(db, "blackjack", [
-        payoutEntry(first, "earlyCashOut", 600),
-      ]);
-    });
+    await player.nextWallet();
+    const first = {
+      userId: owner.id,
+      tableId: "main",
+      ref: crypto.randomUUID(),
+    };
 
-    player.sit(3);
-    await player.next();
+    await raceRequests(
+      async (holder) => {
+        await buyIn(holder, first);
+        // Left a hand there, so there's money in the wallet for a buy-in to take.
+        await recordEntries(holder, [payoutEntry(first, "earlyCashOut", 600)]);
+      },
+      [
+        () => {
+          player.sit(3);
+          return player.next();
+        },
+      ],
+    );
 
     expect(await openWallet(db, owner.id)).toMatchObject({ balanceCents: 600 });
     expect(await openSittings(owner)).toEqual(["main"]);
@@ -344,7 +398,7 @@ describe("a page open at another table", () => {
     });
   });
 
-  test("hears of a cash-out the alarm sends after D1 refused it", async () => {
+  test("hears of a cash-out the alarm sends after Postgres refused it", async () => {
     const log = vi.spyOn(console, "error").mockReturnValue();
     const page = await join(owner, "main");
     await page.nextWallet();
@@ -384,7 +438,7 @@ describe("a page open at another table", () => {
 });
 
 describe("a table that's been empty for a day", () => {
-  test("is gone from D1", async () => {
+  test("is gone from Postgres", async () => {
     await cleanedUp();
 
     expect(await hasTable(db, code)).toBe(false);
@@ -393,11 +447,11 @@ describe("a table that's been empty for a day", () => {
   test("takes its visits with it", async () => {
     await cleanedUp();
 
-    const visits = await db
-      .prepare("SELECT count(*) AS n FROM table_visits WHERE code = ?1")
-      .bind(code)
-      .first<number>("n");
-    expect(visits).toBe(0);
+    const { rows } = await db.query(
+      "SELECT FROM table_visits WHERE code = $1",
+      [code],
+    );
+    expect(rows).toEqual([]);
   });
 
   test("leaves no alarm", async () => {
@@ -437,10 +491,10 @@ describe("a table that's been empty for a day", () => {
     await removed();
   });
 
-  test("is tried again when D1 doesn't answer", async () => {
+  test("is tried again when Postgres doesn't answer", async () => {
     const log = vi.spyOn(console, "error").mockReturnValue();
     await leaveTable(await join(owner));
-    vi.spyOn(db, "batch").mockRejectedValueOnce(new Error("D1 is down"));
+    failNextQuery(REMOVAL);
     await runCleanup();
     expect(await alarmTime()).toBe(Date.now() + MAX_RETRY_MS);
     await vi.waitFor(() => {
@@ -453,12 +507,11 @@ describe("a table that's been empty for a day", () => {
     await removed();
   });
 
-  test("goes when D1 removed it and the answer was lost", async () => {
+  test("goes when Postgres removed it and the answer was lost", async () => {
     vi.spyOn(console, "error").mockReturnValue();
     await leaveTable(await join(owner));
-    const batch = db.batch.bind(db);
-    vi.spyOn(db, "batch").mockImplementationOnce(async (statements) => {
-      await batch(statements);
+    interceptQuery(REMOVAL, async (remove) => {
+      await remove();
       throw new Error("The answer was lost");
     });
     await runCleanup();
@@ -495,6 +548,7 @@ describe("a table is kept", () => {
 
   test("while a player who closed the page has a seat", async () => {
     await leaveTable(await sit(owner));
+    await seatsReported();
     await runInDurableObject(tableNamed(code), (_, { storage }) => {
       storage.sql.exec(
         "UPDATE table_record SET state = json_set(state, '$.nextDeadline', json('null'))",
@@ -537,40 +591,28 @@ describe("a visit that races the cleanup", () => {
 
   test("still gets a table that works when it lands before the delete", async () => {
     await leaveTable(await join(owner));
-    const arrived = Promise.withResolvers<void>();
-    const released = Promise.withResolvers<void>();
-    const batch = db.batch.bind(db);
-    vi.spyOn(db, "batch").mockImplementationOnce(async (statements) => {
-      arrived.resolve();
-      await released.promise;
-      return batch(statements);
-    });
-    await runCleanup();
-    await arrived.promise;
 
-    const page = await join(owner);
-    released.resolve();
+    await raceRequests<unknown>(holdLiveTable(code), [
+      () => join(owner),
+      () => runCleanup(),
+    ]);
 
-    page.sit(3);
-    expect(await page.until("seatJoined")).toBeDefined();
+    const page = players.at(-1)?.player;
+    page?.sit(3);
+    expect(await page?.until("seatJoined")).toBeDefined();
     expect(await hasTable(db, code)).toBe(true);
   });
 
   test("is not found when the delete is first", async () => {
     await leaveTable(await join(owner));
-    let status: number | undefined;
-    const batch = db.batch.bind(db);
-    vi.spyOn(db, "batch").mockImplementationOnce(async (statements) => {
-      const deleted = await batch(statements);
-      // Before the table has heard that it's gone.
-      ({ status } = await requestSocket({ cookie: owner.cookie }, code));
-      return deleted;
-    });
 
-    await runCleanup();
+    const [, visit] = await raceRequests<Response | void>(holdLiveTable(code), [
+      () => runCleanup(),
+      () => requestSocket({ cookie: owner.cookie }, code),
+    ]);
+
     await removed();
-
-    expect(status).toBe(404);
+    expect(visit?.status).toBe(404);
   });
 });
 
@@ -581,7 +623,7 @@ function requestLate(): Promise<Response> {
   });
 }
 
-/** The owner has left their seat and the page while D1 refused to pay them, and takes it again now. */
+/** The owner has left their seat and the page while Postgres refused to pay them, and takes it again now. */
 async function leftUnpaid() {
   const log = vi.spyOn(console, "error").mockReturnValue();
   const player = await sit(owner);
@@ -597,15 +639,16 @@ async function leftUnpaid() {
   return log;
 }
 
-/** Keeps the next payout from D1 until it's released. The table polls, since workerd can hang one that waits for a promise the test resolves. */
+/** Keeps the next payout from Postgres until it's released. The table polls, since workerd can hang one that waits for a promise the test resolves. */
 function holdNextPayout(): () => void {
   let isReleased = false;
-  runBeforeWrite(/\?4, \?5, \?6\)/, async () => {
+  interceptQuery(/record_entries/, async (pay) => {
     while (!isReleased) {
       await new Promise((resolve) => {
         setTimeout(resolve, POLL_MS);
       });
     }
+    return pay();
   });
   return () => {
     isReleased = true;

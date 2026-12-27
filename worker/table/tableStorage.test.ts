@@ -3,10 +3,20 @@ import {
   runDurableObjectAlarm,
   runInDurableObject,
 } from "cloudflare:test";
-import { env } from "cloudflare:workers";
-import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
+import { z } from "zod";
 
-import { buyIn, openWallet } from "../d1Money.ts";
+import { buyIn, openWallet } from "../money.ts";
+import { requestPool } from "../postgres.ts";
 import { mainTable } from "../testing/seats.ts";
 import storedRow from "../testing/storedRow.json";
 
@@ -34,7 +44,6 @@ const SITTING_DOWN = {
   ref: "4a8b7299-4671-442a-889d-864461e8bfc3",
 };
 const MARKER_KEY = "a19b8d71-7ec1-4592-8fba-55748b98b9d5";
-const ROUND_REF = "696b6268-65ca-4822-a879-079d0e5cf712:15";
 
 /**
  * After every time in the row. It's far off so workerd, which has the real
@@ -44,27 +53,41 @@ const ROUND_REF = "696b6268-65ca-4822-a879-079d0e5cf712:15";
  */
 const LOADED_AT = Date.UTC(2100, 0, 1);
 
+const logLineSchema = z.object({
+  log: z.string(),
+  kind: z.string().optional(),
+});
+const db = requestPool();
+
 async function openPlayer({ id, ref }: typeof OWED): Promise<void> {
-  await env.DB.prepare(
-    `INSERT INTO "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
-     VALUES (?1, 'Guest', ?1, 0, 0, 0)`,
-  )
-    .bind(id)
-    .run();
-  await openWallet(env.DB, id);
-  await buyIn(env.DB, { userId: id, tableId: "main", ref });
+  await db.query(
+    `INSERT INTO "user" ("id", "name", "email", "emailVerified")
+     VALUES ($1, 'Guest', $2, false)`,
+    [id, `${id}@example.com`],
+  );
+  await openWallet(db, id);
+  await buyIn(db, { userId: id, tableId: "main", ref });
 }
 
-async function loadStoredRow(): Promise<void> {
+/** Loads the row as it was stored, or with a uuid for each player in place of their id from D1. */
+async function loadStoredRow(
+  uuids: ReadonlyMap<string, string> = new Map(),
+): Promise<void> {
   const { instance_id, state, sittings, pending_sit, outbox } = storedRow;
+  const [stateJson, ...columns] = [state, sittings, pending_sit, outbox].map(
+    (column) =>
+      [...uuids].reduce(
+        (json, [id, uuid]) => json.replaceAll(id, uuid),
+        JSON.stringify(column),
+      ),
+  );
   await runInDurableObject(mainTable(), async (_, { storage }) => {
     storage.sql.exec(
       `UPDATE table_record
        SET instance_id = ?, state = ?, sittings = ?, pending_sit = ?, outbox = ?`,
       instance_id,
-      ...[state, sittings, pending_sit, outbox].map((column) =>
-        JSON.stringify(column),
-      ),
+      stateJson,
+      ...columns,
     );
     await storage.deleteAlarm();
   });
@@ -89,71 +112,109 @@ function unsettled(): Promise<Unsettled> {
   );
 }
 
-beforeAll(async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: LOADED_AT });
-  for (const player of [BORROWER, OWED, SETTLING, SITTING_DOWN]) {
-    await openPlayer(player);
-  }
-  await loadStoredRow();
+/** Runs the loaded table's alarm, and waits until only the borrower is left of who it had. */
+async function settle(borrowerId: string): Promise<void> {
   await runDurableObjectAlarm(mainTable());
   await vi.waitFor(async () => {
     expect(await unsettled()).toEqual({
       pendingSit: "null",
       outbox: "[]",
-      players: JSON.stringify([BORROWER.id]),
+      players: JSON.stringify([borrowerId]),
     });
   });
+}
+
+function loggedKinds(log: {
+  readonly mock: { readonly calls: ReadonlyArray<ReadonlyArray<string>> };
+}): ReadonlyArray<string | undefined> {
+  return log.mock.calls
+    .map(([line]) => logLineSchema.parse(JSON.parse(line ?? "")))
+    .filter(({ log: name }) => name === "outboxEntryDropped")
+    .map(({ kind }) => kind);
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: LOADED_AT });
 });
 
-afterAll(() => {
+afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
-test("a stored table pays and lends what its row says", async () => {
-  const { results } = await env.DB.prepare(
-    `SELECT user_id AS id, ref, kind, balance_change_cents AS cents, debt_change_cents AS debtCents
-     FROM ledger WHERE kind NOT IN ('grant', 'buyIn') ORDER BY kind, cents DESC`,
-  ).all();
+afterAll(() => db.end());
 
-  expect(results).toEqual([
-    { ...OWED, kind: "cashOut", cents: 100_000, debtCents: 0 },
+test("a table with the same row pays players Postgres knows", async () => {
+  vi.spyOn(console, "error").mockReturnValue();
+  const known = [BORROWER, OWED, SETTLING, SITTING_DOWN].map((player) => ({
+    d1Id: player.id,
+    id: crypto.randomUUID(),
+    ref: player.ref,
+  }));
+  const [borrower, owed, settling, sittingDown] = known;
+  for (const player of known) {
+    await openPlayer(player);
+  }
+
+  await loadStoredRow(new Map(known.map(({ d1Id, id }) => [d1Id, id])));
+  await settle(borrower?.id ?? "");
+
+  const { rows } = await db.query(
+    `SELECT user_id AS id, ref, kind, balance_change_cents AS cents
+     FROM ledger WHERE kind NOT IN ('grant', 'buyIn')
+     ORDER BY kind, cents DESC`,
+  );
+  expect(rows).toEqual([
+    { id: owed?.id, ref: OWED.ref, kind: "cashOut", cents: 100_000 },
     // Their 1000 bet and as much again, since their 20 stands and the dealer's 14 draws a 9.
-    { ...SETTLING, kind: "cashOut", cents: 2000, debtCents: 0 },
-    { ...SETTLING, kind: "earlyCashOut", cents: 99_000, debtCents: 0 },
+    { id: settling?.id, ref: SETTLING.ref, kind: "cashOut", cents: 2000 },
     {
-      id: BORROWER.id,
-      ref: MARKER_KEY,
-      kind: "marker",
-      cents: 0,
-      debtCents: 100_000,
+      id: settling?.id,
+      ref: SETTLING.ref,
+      kind: "earlyCashOut",
+      cents: 99_000,
     },
-    { ...SITTING_DOWN, kind: "refund", cents: 100_000, debtCents: 0 },
+    {
+      id: sittingDown?.id,
+      ref: SITTING_DOWN.ref,
+      kind: "refund",
+      cents: 100_000,
+    },
   ]);
 });
 
-test("a stored table records the round its row has", async () => {
-  const round = await env.DB.prepare(
-    `SELECT table_id AS tableId, game, ended_at AS endedAt, seat, user_id AS userId, net_cents AS netCents
-     FROM rounds JOIN round_players ON round_id = rounds.id WHERE rounds.id = ?1`,
-  )
-    .bind(ROUND_REF)
-    .first();
+describe("a table stored with players from D1", () => {
+  let dropped: ReadonlyArray<string | undefined>;
 
-  expect(round).toEqual({
-    tableId: "main",
-    game: "blackjack",
-    endedAt: 1_798_212_900,
-    seat: 5,
-    userId: BORROWER.id,
-    netCents: -1000,
+  // Once, since the table goes on looking for where the player sitting down has been.
+  beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: LOADED_AT });
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    await loadStoredRow();
+    await settle(BORROWER.id);
+    dropped = loggedKinds(log);
   });
-});
 
-test("a stored table doesn't lend again for a marker its row has", async () => {
-  const result = await mainTable().takeMarker(
-    { userId: BORROWER.id, tableId: "main", ref: BORROWER.ref },
-    MARKER_KEY,
-  );
+  test("drops what Postgres can't take, and logs each once", () => {
+    expect(
+      dropped.toSorted((one, other) => (one ?? "").localeCompare(other ?? "")),
+    ).toEqual([
+      "cashOut",
+      // Paid as the alarm ended the round, after what the row had.
+      "cashOut",
+      "earlyCashOut",
+      "marker",
+      "round",
+      "round",
+    ]);
+  });
 
-  expect(result).toEqual({ ok: true, applied: false });
+  test("doesn't lend again for a marker its row has", async () => {
+    const result = await mainTable().takeMarker(
+      { userId: BORROWER.id, tableId: "main", ref: BORROWER.ref },
+      MARKER_KEY,
+    );
+
+    expect(result).toEqual({ ok: true, applied: false });
+  });
 });

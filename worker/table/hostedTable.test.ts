@@ -10,14 +10,22 @@ import {
   runDurableObjectAlarm,
   runInDurableObject,
 } from "cloudflare:test";
-import { env, exports } from "cloudflare:workers";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { exports } from "cloudflare:workers";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 import { z } from "zod";
 
 import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
 import { SIT_ANSWER_MS } from "./hostedTable.ts";
-import { buyIn, openWallet, payoutEntry } from "../d1Money.ts";
-import type { LedgerSitting } from "../d1Money.ts";
+import { buyIn, openWallet, payoutEntry } from "../money.ts";
+import type { LedgerSitting } from "../money.ts";
 import {
   MAX_RETRY_MS,
   MAX_UNSENT_ROUNDS,
@@ -26,6 +34,7 @@ import {
 } from "./outbox.ts";
 import type { OutboxItem } from "./outbox.ts";
 import { readNames } from "../accounts/playerNames.ts";
+import { requestPool } from "../postgres.ts";
 import { TableObject } from "./tableObject.ts";
 import type { PendingSit } from "./tableStorage.ts";
 import {
@@ -36,9 +45,18 @@ import {
   updateUser,
 } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
-import { runBeforeWrite } from "../testing/interleave.ts";
-import { acceptAll, changeBalance, refuseLedger } from "../testing/ledger.ts";
-import { watchRoundTrips } from "../testing/roundTrips.ts";
+import {
+  acceptAll,
+  changeBalance,
+  refuseLedger,
+  refuseRounds,
+} from "../testing/ledger.ts";
+import {
+  failNextQuery,
+  interceptQuery,
+  stopPostgres,
+  watchQueries,
+} from "../testing/queries.ts";
 import {
   crashWithPendingSit,
   joinTable,
@@ -114,7 +132,17 @@ const SPLIT_SHOE: ReadonlyArray<CardName> = [
   "D2",
 ];
 
+const WALLET_READ = /FROM wallets/;
+const NAMES_READ = /coalesce\("username"/;
+const BUY_IN = /buy_in/;
+const REFUND = /refund\(/;
+const PAYOUT = /record_entries/;
+
+const db = requestPool();
+
 let players: Array<TablePlayer> = [];
+
+afterAll(() => db.end());
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
@@ -226,47 +254,21 @@ async function sitSettled(): Promise<void> {
 }
 
 function wallet(guest: Guest): Promise<PlayerWallet> {
-  return openWallet(env.DB, guest.id);
+  return openWallet(db, guest.id);
 }
 
 /** What the main table has paid the player, oldest first. */
 async function payouts(
   guest: Guest,
 ): Promise<ReadonlyArray<{ kind: string; cents: number }>> {
-  const { results } = await env.DB.prepare(
+  const { rows } = await db.query<{ kind: string; cents: number }>(
     `SELECT kind, balance_change_cents AS cents FROM ledger
-     WHERE user_id = ?1 AND kind IN ('earlyCashOut', 'cashOut') ORDER BY id`,
-  )
-    .bind(guest.id)
-    .all<{ kind: string; cents: number }>();
-  return results;
-}
-
-/** Has D1's next answer wait, with what it read before then. */
-function holdNextRead(): {
-  readonly isRead: () => boolean;
-  readonly answer: () => void;
-} {
-  let isRead = false;
-  const answer = Promise.withResolvers<void>();
-  const prepare = env.DB.prepare.bind(env.DB);
-  vi.spyOn(env.DB, "prepare").mockImplementationOnce((sql) => {
-    const statement = prepare(sql);
-    const bind = statement.bind.bind(statement);
-    vi.spyOn(statement, "bind").mockImplementation((...values) => {
-      const bound = bind(...values);
-      const row = bound.first();
-      vi.spyOn(bound, "first").mockImplementation(async () => {
-        const read = await row;
-        isRead = true;
-        await answer.promise;
-        return read;
-      });
-      return bound;
-    });
-    return statement;
-  });
-  return { isRead: () => isRead, answer: answer.resolve };
+     WHERE user_id = $1 AND table_code = 'main'
+       AND kind IN ('earlyCashOut', 'cashOut')
+     ORDER BY id`,
+    [guest.id],
+  );
+  return rows;
 }
 
 type Hold = {
@@ -301,43 +303,26 @@ function newHold(): Hold {
   };
 }
 
-type HeldWrite = {
-  readonly sql: RegExp;
-  readonly userId: string;
-  readonly hold: Hold;
-};
-
-/** Holds back the first batch with each of these. One spy has them all, since a second `runBeforeWrite` would call itself. */
-function holdWrites(writes: ReadonlyArray<HeldWrite>): void {
-  const prepare = env.DB.prepare.bind(env.DB);
-  const batch = env.DB.batch.bind(env.DB);
-  const unseen = new Set(writes);
-  const holds = new Map<D1PreparedStatement, Hold>();
-  vi.spyOn(env.DB, "prepare").mockImplementation((text) => {
-    const statement = prepare(text);
-    const bind = statement.bind.bind(statement);
-    vi.spyOn(statement, "bind").mockImplementation((...values) => {
-      const bound = bind(...values);
-      const write = [...unseen].find(
-        ({ sql, userId }) => sql.test(text) && values[0] === userId,
-      );
-      if (write !== undefined) {
-        unseen.delete(write);
-        holds.set(bound, write.hold);
-      }
-      return bound;
-    });
-    return statement;
+/** Keeps the next query like this from Postgres until the release. */
+function holdQuery(sql: RegExp, hold = newHold()): Hold {
+  interceptQuery(sql, async (send) => {
+    await hold.wait();
+    return send();
   });
-  vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
-    for (const statement of statements) {
-      await holds.get(statement)?.wait();
-    }
-    return batch(statements);
-  });
+  return hold;
 }
 
-/** Waits until D1 has all the table owes it. */
+/** Has Postgres carry out the next query like this, and keeps its answer from the table until the release. */
+function holdAnswer(sql: RegExp, hold = newHold()): Hold {
+  interceptQuery(sql, async (send) => {
+    const answer = await send();
+    await hold.wait();
+    return answer;
+  });
+  return hold;
+}
+
+/** Waits until Postgres has all the table owes it. */
 async function outboxSent(): Promise<void> {
   await vi.waitFor(async () => {
     expect((await stored()).outbox).toEqual([]);
@@ -361,6 +346,7 @@ async function brokeAtSeat(): Promise<{
   const player = await join(guest.cookie);
   player.sit(3);
   await player.until("seatJoined");
+  await player.nextWallet();
   player.act(3, { type: "bet", amountCents: 100 });
   await player.until("turnStarted");
   vi.advanceTimersByTime(DEAL_LANDED_MS);
@@ -370,12 +356,13 @@ async function brokeAtSeat(): Promise<{
   return { guest, player };
 }
 
-function openSitting(guest: Guest): Promise<LedgerSitting | null> {
-  return env.DB.prepare(
-    "SELECT user_id AS userId, table_id AS tableId, ref FROM open_sittings WHERE user_id = ?1",
-  )
-    .bind(guest.id)
-    .first<LedgerSitting>();
+async function openSitting(guest: Guest): Promise<LedgerSitting | null> {
+  const { rows } = await db.query<LedgerSitting>(
+    `SELECT user_id AS "userId", table_code AS "tableId", ref
+     FROM open_sittings WHERE user_id = $1`,
+    [guest.id],
+  );
+  return rows[0] ?? null;
 }
 
 async function openSittingOf(guest: Guest): Promise<LedgerSitting> {
@@ -443,13 +430,13 @@ describe("sitting down", () => {
     });
   });
 
-  test("is refused as busy when D1 can't open the wallet", async () => {
+  test("is refused as busy when Postgres can't open the wallet", async () => {
     const log = vi.spyOn(console, "error").mockReturnValue();
     const guest = await createGuest();
+    await wallet(guest);
     const player = await join(guest.cookie);
-    vi.spyOn(env.DB, "prepare").mockImplementationOnce(() => {
-      throw new Error("D1 is down");
-    });
+    await player.nextWallet();
+    failNextQuery(WALLET_READ);
 
     player.sit(3);
 
@@ -460,9 +447,19 @@ describe("sitting down", () => {
     expect(logged(log)).toMatchObject([{ log: "sitFailed", user: guest.id }]);
   });
 
-  test("asks D1 for nothing once the player has their seat", async () => {
+  test("asks Postgres for nothing once the player has their seat", async () => {
+    vi.spyOn(console, "info").mockReturnValue();
+    const queries = watchQueries();
     const { player } = await seated(3);
-    const prepare = vi.spyOn(env.DB, "prepare");
+    // What the table tells pages about the sit, some of it after the player has their seat.
+    await player.nextWallet();
+    await vi.waitFor(() => {
+      const sent = queries.sent();
+      const afterSit = sent.slice(sent.findIndex((sql) => BUY_IN.test(sql)));
+      expect(afterSit.join()).toMatch(NAMES_READ);
+      expect(afterSit.join()).toContain("FROM table_visits");
+    });
+    const before = queries.sent();
 
     player.sit(5);
 
@@ -470,7 +467,7 @@ describe("sitting down", () => {
       kind: "rejected",
       reason: "seatLimit",
     });
-    expect(prepare).not.toHaveBeenCalled();
+    expect(queries.sent()).toEqual(before);
   });
 
   test("seats one of two players racing for a seat", async () => {
@@ -551,7 +548,7 @@ describe("a sit that doesn't finish", () => {
     await runAlarm();
     await sitSettled();
 
-    await buyIn(env.DB, { userId: guest.id, tableId: "main", ref });
+    await buyIn(db, { userId: guest.id, tableId: "main", ref });
 
     expect(await wallet(guest)).toEqual(FULL_WALLET);
   });
@@ -560,7 +557,7 @@ describe("a sit that doesn't finish", () => {
     const guest = await createGuest();
     await wallet(guest);
     const ref = await crashWithPendingSit(guest.id);
-    await buyIn(env.DB, { userId: guest.id, tableId: "main", ref });
+    await buyIn(db, { userId: guest.id, tableId: "main", ref });
 
     await runAlarm();
     await sitSettled();
@@ -643,22 +640,12 @@ describe("a sit that doesn't finish", () => {
   test("is left alone by an alarm while its buy-in is on the way", async () => {
     const guest = await createGuest();
     const player = await join(guest.cookie);
-    const arrived = Promise.withResolvers<void>();
-    const released = Promise.withResolvers<void>();
-    const batch = env.DB.batch.bind(env.DB);
-    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
-      const isPending = (await stored()).pendingSit !== null;
-      if (isPending) {
-        arrived.resolve();
-        await released.promise;
-      }
-      return batch(statements);
-    });
+    const hold = holdQuery(BUY_IN);
     player.sit(3);
-    await arrived.promise;
+    await hold.held();
 
     await runAlarm();
-    released.resolve();
+    hold.release();
 
     const { view } = await player.until("seatJoined");
     expect(view.seats[3]?.balanceCents).toBe(STARTING_GRANT_CENTS);
@@ -681,7 +668,7 @@ describe("a sit that doesn't finish", () => {
     expect(view.seats[3]?.balanceCents).toBe(STARTING_GRANT_CENTS);
   });
 
-  describe("while an answer from D1 is held back", () => {
+  describe("while an answer from Postgres is held back", () => {
     let hold: Hold;
     let nextHold: Hold;
 
@@ -696,19 +683,6 @@ describe("a sit that doesn't finish", () => {
       await sitSettled();
     });
 
-    /** Has the guest's buy-in land, with its answer held back. */
-    function holdBuyInAnswer({ id }: Guest): void {
-      runBeforeWrite(/'buyIn', -balance_cents/, async () => {
-        const ref = (await stored()).pendingSit?.ref ?? "";
-        await buyIn(env.DB, { userId: id, tableId: "main", ref });
-        await hold.wait();
-      });
-    }
-
-    function holdRefund(): void {
-      runBeforeWrite(/'refund', coalesce/, hold.wait);
-    }
-
     /** Runs out the table's wait for the answer that's held. */
     async function runOutAnswerLimit(): Promise<void> {
       await hold.held();
@@ -722,7 +696,7 @@ describe("a sit that doesn't finish", () => {
       vi.spyOn(console, "error").mockReturnValue();
       const guest = await createGuest();
       const player = await join(guest.cookie);
-      holdBuyInAnswer(guest);
+      holdAnswer(BUY_IN, hold);
       player.sit(3);
 
       await runOutAnswerLimit();
@@ -741,7 +715,7 @@ describe("a sit that doesn't finish", () => {
       const guest = await createGuest();
       const player = await join(guest.cookie);
       const other = await join((await createGuest()).cookie);
-      holdBuyInAnswer(guest);
+      holdAnswer(BUY_IN, hold);
       player.sit(3);
       await runOutAnswerLimit();
       await player.next();
@@ -756,7 +730,7 @@ describe("a sit that doesn't finish", () => {
       const guest = await createGuest();
       const player = await join(guest.cookie);
       refuseNextJoin();
-      holdRefund();
+      holdQuery(REFUND, hold);
       player.sit(3);
       await hold.held();
 
@@ -774,16 +748,14 @@ describe("a sit that doesn't finish", () => {
       const next = await createGuest();
       const player = await join(guest.cookie);
       const nextPlayer = await join(next.cookie);
-      holdWrites([
-        { sql: /'refund', coalesce/, userId: guest.id, hold },
-        { sql: /'buyIn', -balance_cents/, userId: next.id, hold: nextHold },
-      ]);
+      holdQuery(REFUND, hold);
       refuseNextJoin();
       player.sit(3);
       await hold.held();
       await runAlarm();
       await sitSettled();
       refuseNextJoin();
+      holdQuery(BUY_IN, nextHold);
       nextPlayer.sit(3);
       await nextHold.held();
 
@@ -802,7 +774,7 @@ describe("a sit that doesn't finish", () => {
       const five = await seated(5);
       const player = await join((await createGuest()).cookie);
       refuseNextJoin();
-      holdRefund();
+      holdQuery(REFUND, hold);
       player.sit(3);
       await hold.held();
       const refundAt = Date.now() + RETRY_MS;
@@ -819,7 +791,7 @@ describe("a sit that doesn't finish", () => {
       vi.spyOn(console, "error").mockReturnValue();
       const player = await join((await createGuest()).cookie);
       refuseNextJoin();
-      holdRefund();
+      holdQuery(REFUND, hold);
       player.sit(3);
 
       await runOutAnswerLimit();
@@ -1153,27 +1125,20 @@ describe("a sit that arrives late", () => {
     expect(await refusal(lost)).toBe("tooLate");
   });
 
-  test("doesn't seat a player who sat and left while D1 answered", async () => {
+  test("doesn't seat a player who sat and left while Postgres answered", async () => {
     const guest = await createGuest();
+    await wallet(guest);
     const [lost, back] = [await join(guest.cookie), await join(guest.cookie)];
-    const answered = Promise.withResolvers<void>();
-    const batch = env.DB.batch.bind(env.DB);
-    const asked = vi
-      .spyOn(env.DB, "batch")
-      .mockImplementationOnce(async (statements) => {
-        await answered.promise;
-        return batch(statements);
-      });
+    await Promise.all([lost.nextWallet(), back.nextWallet()]);
+    const answer = holdQuery(WALLET_READ);
     lost.sit(5);
-    await vi.waitFor(() => {
-      expect(asked).toHaveBeenCalled();
-    });
+    await answer.held();
     back.sit(3);
     await back.until("seatJoined");
     await leave(back, 3);
     await outboxSent();
 
-    answered.resolve();
+    answer.release();
 
     expect(await refusal(lost)).toBe("tooLate");
     expect(await wallet(guest)).toEqual(FULL_WALLET);
@@ -1345,7 +1310,7 @@ describe("a table that starts with no alarm", () => {
     expect(await alarmTime()).toBe(state.nextDeadline?.at);
   });
 
-  test("sets one for money D1 doesn't have", async () => {
+  test("sets one for money Postgres doesn't have", async () => {
     const guest = await leftUnpaid();
     const { state, outbox } = await stored();
 
@@ -1482,24 +1447,25 @@ describe("the table's alarm", () => {
   });
 });
 
-describe("a D1 that doesn't answer", () => {
-  let release: (() => void) | null = null;
+/** Every payout from here on, each with the next one's hold in place before its own wait. */
+function holdPayouts(hold: Hold): void {
+  interceptQuery(PAYOUT, async (send) => {
+    holdPayouts(hold);
+    await hold.wait();
+    return send();
+  });
+}
+
+describe("a Postgres that doesn't answer", () => {
+  let hold: Hold;
 
   beforeEach(() => {
-    const answer = Promise.withResolvers<void>();
-    release = answer.resolve;
-    const batch = env.DB.batch.bind(env.DB);
-    vi.spyOn(env.DB, "batch").mockImplementation(async (statements) => {
-      const isPayout = (await stored()).outbox.length > 0;
-      if (isPayout) {
-        await answer.promise;
-      }
-      return batch(statements);
-    });
+    hold = newHold();
+    holdPayouts(hold);
   });
 
   afterEach(async () => {
-    release?.();
+    hold.release();
     await outboxSent();
   });
 
@@ -1507,7 +1473,7 @@ describe("a D1 that doesn't answer", () => {
     const { three, five } = await dealtRound();
     await leave(three.player, 3);
     const { state } = await stored();
-    // The retry, which asks D1 again and gets no answer either.
+    // The retry, which asks Postgres again and gets no answer either.
     await runNextAlarm();
     expect(await alarmTime()).toBeLessThanOrEqual(state.nextDeadline?.at ?? 0);
 
@@ -1532,7 +1498,7 @@ describe("a D1 that doesn't answer", () => {
 
     expect(Date.now()).toBe(releaseAt);
     await five.player.until("seatReleased");
-    release?.();
+    hold.release();
     await outboxSent();
     expect(await wallet(three.guest)).toEqual(FULL_WALLET);
     expect(await wallet(five.guest)).toEqual(FULL_WALLET);
@@ -1556,6 +1522,7 @@ async function releasedForMissedBets() {
   for (let missed = 0; missed < 3; missed += 1) {
     five.player.act(5, { type: "bet", amountCents: BET_CENTS });
     await five.player.until("betPlaced");
+    await outboxSent();
     do {
       await runNextAlarm();
     } while ((await stored()).state.round !== null);
@@ -1800,33 +1767,27 @@ describe("a marker at a seat", () => {
     expect((await stored()).state.seats[3]?.balanceCents).toBe(MARKER_CENTS);
   });
 
-  test("asks D1 once before it asks the table", async () => {
+  test("asks Postgres once before it asks the table", async () => {
     const { guest } = await brokeAtSeat();
     const table = vi.spyOn(TableObject.prototype, "takeMarker");
-    const roundTrips = watchRoundTrips();
+    // Ends what the table still tells pages about the round.
+    await evictDurableObject(mainTable());
+    const queries = watchQueries();
 
     await postMarker(guest, crypto.randomUUID());
 
-    expect(roundTrips.before(table)).toBe(1);
+    expect(queries.countBefore(table)).toBe(1);
   });
 
-  test("reaches the player before D1 has its debt", async () => {
+  test("reaches the player before Postgres has its debt", async () => {
     const { guest, player } = await brokeAtSeat();
-    const debt = Promise.withResolvers<void>();
-    const batch = env.DB.batch.bind(env.DB);
-    // The route's own batch goes through, and the table's waits.
-    vi.spyOn(env.DB, "batch")
-      .mockImplementationOnce(batch)
-      .mockImplementationOnce(async (statements) => {
-        await debt.promise;
-        return batch(statements);
-      });
+    const debt = holdQuery(PAYOUT);
 
     const response = postMarker(guest, crypto.randomUUID());
     await player.until("seatCredited");
 
     expect((await wallet(guest)).debtCents).toBe(0);
-    debt.resolve();
+    debt.release();
     await response;
   });
 
@@ -1870,7 +1831,7 @@ describe("a marker at a seat", () => {
     expect(response.status).toBe(409);
   });
 
-  test("still becomes a debt when D1 fails at first", async () => {
+  test("still becomes a debt when Postgres fails at first", async () => {
     vi.spyOn(console, "error").mockReturnValue();
     const { guest } = await brokeAtSeat();
     await refuseLedger("TRUE");
@@ -1921,7 +1882,7 @@ describe("leaving between rounds", () => {
     expect(view.seats[5]?.balanceCents).toBe(STARTING_GRANT_CENTS);
   });
 
-  test("keeps the player out while D1 won't take their money", async () => {
+  test("keeps the player out while Postgres won't take their money", async () => {
     vi.spyOn(console, "error").mockReturnValue();
     const { player } = await seated(3);
     await refuseLedger("NEW.kind = 'cashOut'");
@@ -1936,7 +1897,7 @@ describe("leaving between rounds", () => {
   });
 });
 
-/** A guest who left seat 3 while D1 refused to pay them, and takes it again now. */
+/** A guest who left seat 3 while Postgres refused to pay them, and takes it again now. */
 async function leftUnpaid(): Promise<Guest> {
   const log = vi.spyOn(console, "error").mockReturnValue();
   const { guest, player } = await seated(3);
@@ -2104,7 +2065,7 @@ describe("a player's wallet", () => {
     expect(await three.player.nextWallet()).toEqual(FULL_WALLET);
   });
 
-  test("has a marker's debt once D1 does", async () => {
+  test("has a marker's debt once Postgres does", async () => {
     const { guest, player } = await brokeAtSeat();
 
     await postMarker(guest, crypto.randomUUID());
@@ -2115,7 +2076,7 @@ describe("a player's wallet", () => {
     });
   });
 
-  test("isn't reported empty while D1 won't take the payout", async () => {
+  test("isn't reported empty while Postgres won't take the payout", async () => {
     const guest = await leftUnpaid();
     const back = await join(guest.cookie);
     await mainTable().reportWallet(guest.id);
@@ -2129,15 +2090,13 @@ describe("a player's wallet", () => {
   test("isn't reported from a read the leave overtook", async () => {
     const { guest, player } = await seated(3);
     await player.nextWallet();
-    const slow = holdNextRead();
+    const slow = holdAnswer(WALLET_READ);
     const early = mainTable().reportWallet(guest.id);
-    await vi.waitFor(() => {
-      expect(slow.isRead()).toBe(true);
-    });
+    await slow.held();
 
     await leave(player, 3);
     const reported = await player.nextWallet();
-    slow.answer();
+    slow.release();
     await early;
     player.socket.send("ping");
 
@@ -2145,19 +2104,17 @@ describe("a player's wallet", () => {
     expect(await player.socket.next()).toBe("pong");
   });
 
-  test("isn't reported from a read when D1 won't take a leave made since", async () => {
+  test("isn't reported from a read when Postgres won't take a leave made since", async () => {
     const { guest, player } = await seated(3);
     await player.nextWallet();
-    const slow = holdNextRead();
+    const slow = holdAnswer(WALLET_READ);
     const early = mainTable().reportWallet(guest.id);
-    await vi.waitFor(() => {
-      expect(slow.isRead()).toBe(true);
-    });
+    await slow.held();
     vi.spyOn(console, "error").mockReturnValue();
-    vi.spyOn(env.DB, "batch").mockRejectedValue(new Error("D1 is down"));
+    await refuseLedger("TRUE");
 
     await leave(player, 3);
-    slow.answer();
+    slow.release();
     await early;
 
     const messages = await unreadMessages(player);
@@ -2166,14 +2123,12 @@ describe("a player's wallet", () => {
     ).toEqual([]);
   });
 
-  test("is read again after D1 couldn't answer", async () => {
+  test("is read again after Postgres couldn't answer", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout"], now: Date.now() });
     const log = vi.spyOn(console, "error").mockReturnValue();
     const { guest, player } = await seated(3);
     await player.nextWallet();
-    vi.spyOn(env.DB, "prepare").mockImplementationOnce(() => {
-      throw new Error("D1 is down");
-    });
+    failNextQuery(WALLET_READ);
     await mainTable().reportWallet(guest.id);
 
     await runInDurableObject(mainTable(), () => {
@@ -2188,7 +2143,7 @@ describe("a player's wallet", () => {
 });
 
 async function nameOf({ id }: Guest): Promise<string | undefined> {
-  return (await readNames(env.DB, [id])).get(id);
+  return (await readNames(db, [id])).get(id);
 }
 
 /** Every message the test hasn't read that was sent before now. */
@@ -2288,7 +2243,10 @@ describe("the names of who's seated", () => {
   test("aren't sent from a read a newer one overtook", async () => {
     const { player } = await seated(3);
     await player.nextNames();
-    runBeforeWrite(/coalesce\("username"/, () => mainTable().reportNames());
+    interceptQuery(NAMES_READ, async (read) => {
+      await mainTable().reportNames();
+      return read();
+    });
 
     await mainTable().reportNames();
 
@@ -2298,14 +2256,12 @@ describe("the names of who's seated", () => {
     ).toHaveLength(1);
   });
 
-  test("are read again after D1 couldn't answer", async () => {
+  test("are read again after Postgres couldn't answer", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout"], now: Date.now() });
     const log = vi.spyOn(console, "error").mockReturnValue();
     const { guest, player } = await seated(3);
     await player.nextNames();
-    vi.spyOn(env.DB, "prepare").mockImplementationOnce(() => {
-      throw new Error("D1 is down");
-    });
+    failNextQuery(NAMES_READ);
     await mainTable().reportNames();
 
     await runInDurableObject(mainTable(), () => {
@@ -2319,8 +2275,8 @@ describe("the names of who's seated", () => {
   });
 });
 
-describe("money D1 doesn't have yet", () => {
-  test("is paid by the alarm once D1 takes it", async () => {
+describe("money Postgres doesn't have yet", () => {
+  test("is paid by the alarm once Postgres takes it", async () => {
     const guest = await leftUnpaid();
 
     await runNextAlarm();
@@ -2333,8 +2289,7 @@ describe("money D1 doesn't have yet", () => {
   test("is paid once when the table dies before it hears back", async () => {
     const guest = await leftUnpaid();
     await sendEntries(
-      env.DB,
-      "blackjack",
+      { game: "blackjack", rules: DEFAULT_TABLE_RULES },
       (await stored()).outbox.map(({ entry }) => entry),
     );
     expect(await wallet(guest)).toEqual(FULL_WALLET);
@@ -2504,6 +2459,7 @@ async function failures(log: LogSpy, count: number): Promise<void> {
 describe("a round that's over", () => {
   test("is in the history with who played it", async () => {
     const { three, five } = await dealtRound();
+    const [threeRef, fiveRef] = (await stored()).sittings.map(({ ref }) => ref);
     await leave(three.player, 3);
     await seated(3);
 
@@ -2517,35 +2473,39 @@ describe("a round that's over", () => {
     const [summary] = events.flatMap((event) =>
       event.type === "roundEnded" ? [event.summary] : [],
     );
-    const { results: rounds } = await env.DB.prepare(
-      `SELECT rounds.table_id AS tableId, game, summary, ended_at AS endedAt,
-         json_group_array(json_array(seat, round_players.user_id, net_cents)
-           ORDER BY seat) AS players
-       FROM rounds JOIN round_players ON round_id = rounds.id
-       WHERE user_id IN (?1, ?2) GROUP BY rounds.id`,
-    )
-      .bind(three.guest.id, five.guest.id)
-      .all<{ summary: string; players: string }>();
-    expect(
-      rounds.map((round) => ({
-        ...round,
-        summary: JSON.parse(round.summary),
-        players: JSON.parse(round.players),
-      })),
-    ).toEqual([
+    const { rows } = await db.query(
+      `SELECT code AS "tableId", game, summary, ended_at AS "endedAt",
+         (SELECT json_agg(json_build_array(seat, user_id, sitting_ref,
+            wagered_cents, net_cents) ORDER BY seat)
+          FROM round_players WHERE round_id = rounds.id) AS players,
+         (SELECT json_agg(json_build_array(seat, moves) ORDER BY seat)
+          FROM blackjack_hands WHERE round_id = rounds.id) AS hands
+       FROM rounds JOIN tables ON tables.id = table_id
+       JOIN round_details ON round_details.round_id = rounds.id
+       WHERE rounds.id IN
+         (SELECT round_id FROM round_players WHERE user_id = ANY ($1::uuid[]))`,
+      [[three.guest.id, five.guest.id]],
+    );
+    expect(rows).toEqual([
       {
         tableId: "main",
         game: "blackjack",
         summary,
-        endedAt,
+        endedAt: new Date(endedAt * 1000),
         players: [
-          [3, three.guest.id, BET_CENTS],
-          [5, five.guest.id, BET_CENTS],
+          [3, three.guest.id, threeRef, BET_CENTS, BET_CENTS],
+          [5, five.guest.id, fiveRef, BET_CENTS, BET_CENTS],
+        ],
+        hands: [
+          [3, "S"],
+          [5, "S"],
         ],
       },
     ]);
   });
 });
+
+const OWED_REF = "5b0c3f0e-3f0d-4c55-9a43-0d3f8f1f5c0a";
 
 function roundRef(guest: Guest, index: number): string {
   return `${guest.id}:${index}`;
@@ -2564,8 +2524,9 @@ async function finishRound({
 
 /** As many unsent rounds as the table keeps, after a payout that's older than all of them. */
 async function fillOutbox(guest: Guest, dueAt: number): Promise<void> {
+  const { ref: sittingRef } = await openSittingOf(guest);
   const payout = payoutEntry(
-    { userId: guest.id, tableId: "main", ref: "owed" },
+    { userId: guest.id, tableId: "main", ref: OWED_REF },
     "cashOut",
     1,
   );
@@ -2575,7 +2536,30 @@ async function fillOutbox(guest: Guest, dueAt: number): Promise<void> {
     tableId: "main",
     endedAtSeconds: 1,
     summary: {},
-    players: [],
+    players: [
+      {
+        seat: 3,
+        userId: guest.id,
+        sittingRef,
+        wageredCents: BET_CENTS,
+        netCents: BET_CENTS,
+      },
+    ],
+    outcome: "bust",
+    hands: [
+      {
+        seat: 3,
+        hand: 0,
+        betCents: BET_CENTS,
+        netCents: BET_CENTS,
+        result: "win",
+        isDoubled: false,
+        isNatural: false,
+        moves: "S",
+        bestMoves: "S",
+      },
+    ],
+    shoe: { cardsLeft: 40, hiLoCount: 0 },
   }));
   const outbox: ReadonlyArray<OutboxItem> = [payout, ...rounds].map(
     (entry) => ({ entry, attempts: 1, dueAt }),
@@ -2589,7 +2573,7 @@ async function fillOutbox(guest: Guest, dueAt: number): Promise<void> {
   await evictDurableObject(mainTable());
 }
 
-describe("rounds D1 doesn't have yet", () => {
+describe("rounds Postgres doesn't have yet", () => {
   test("lose the oldest past the cap, and never a payout", async () => {
     const log = vi.spyOn(console, "error").mockReturnValue();
     const round = await dealtRound();
@@ -2601,7 +2585,7 @@ describe("rounds D1 doesn't have yet", () => {
     await vi.waitFor(async () => {
       const refs = (await stored()).outbox.map(({ entry }) => entry.ref);
       expect(refs).toEqual([
-        "owed",
+        OWED_REF,
         ...Array.from({ length: MAX_UNSENT_ROUNDS - 1 }, (_, index) =>
           roundRef(guest, index + 1),
         ),
@@ -2612,39 +2596,58 @@ describe("rounds D1 doesn't have yet", () => {
     ]);
   });
 
-  test("stay dropped when D1 answers for them late", async () => {
+  test("stay dropped when Postgres answers for them late", async () => {
     vi.spyOn(console, "error").mockReturnValue();
     const round = await dealtRound();
     const { guest } = round.three;
     await fillOutbox(guest, Date.now());
-    const answer = Promise.withResolvers<void>();
-    const batch = env.DB.batch.bind(env.DB);
-    const send = vi
-      .spyOn(env.DB, "batch")
-      .mockImplementationOnce(async (statements) => {
-        await answer.promise;
-        return batch(statements);
-      });
+    const send = holdQuery(PAYOUT);
     await runAlarm();
-    expect(send).toHaveBeenCalled();
+    await send.held();
     await finishRound(round);
 
-    answer.resolve();
+    send.release();
 
     await outboxSent();
-    const row = await env.DB.prepare("SELECT id FROM rounds WHERE id = ?1")
-      .bind(roundRef(guest, 0))
-      .first();
-    expect(row).not.toBeNull();
+    const { rows } = await db.query(
+      `SELECT seq FROM rounds JOIN tables ON tables.id = table_id
+       WHERE instance_id = $1 AND seq = 0`,
+      [guest.id],
+    );
+    expect(rows).toEqual([{ seq: 0 }]);
   });
 });
 
-describe("a batch D1 refuses", () => {
+describe("while Postgres is down", () => {
+  test("a hand in progress plays on, and is paid once it's back", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const round = await dealtRound();
+    const postgres = stopPostgres();
+    await finishRound(round);
+    await leave(round.three.player, 3);
+    await vi.waitFor(() => {
+      expect(logged(log)).toContainEqual(
+        expect.objectContaining({ log: "outboxBatchFailed", entries: 1 }),
+      );
+    });
+    postgres.start();
+
+    await runNextAlarm();
+    await outboxSent();
+
+    expect(await wallet(round.three.guest)).toEqual({
+      ...FULL_WALLET,
+      balanceCents: STARTING_GRANT_CENTS + BET_CENTS,
+    });
+  });
+});
+
+describe("a batch Postgres refuses", () => {
   test("is logged once when its entries then go in alone", async () => {
     const log = vi.spyOn(console, "error").mockReturnValue();
     const guest = await leftUnpaid();
     log.mockClear();
-    vi.spyOn(env.DB, "batch").mockRejectedValueOnce(new Error("D1 is busy"));
+    failNextQuery(PAYOUT);
 
     await runNextAlarm();
     await outboxSent();
@@ -2654,7 +2657,7 @@ describe("a batch D1 refuses", () => {
       expect.objectContaining({
         log: "outboxBatchFailed",
         entries: 1,
-        error: expect.stringContaining("D1 is busy"),
+        error: expect.stringContaining("Postgres is down"),
       }),
     ]);
   });
@@ -2721,9 +2724,7 @@ describe("the table's logs", () => {
     ];
     const { three, five } = await dealtRound();
     three.player.act(3, { type: "stand" });
-    await env.DB.exec(
-      "CREATE TRIGGER no_rounds BEFORE INSERT ON rounds BEGIN SELECT RAISE(ABORT, 'D1 refused it'); END",
-    );
+    await refuseRounds();
     await five.player.until("turnStarted");
     five.player.act(5, { type: "stand" });
     await five.player.until("roundEnded");
@@ -2732,7 +2733,6 @@ describe("the table's logs", () => {
         expect.objectContaining({ log: "outboxEntryFailed", kind: "round" }),
       );
     });
-    await env.DB.exec("DROP TRIGGER no_rounds");
 
     const lines = JSON.stringify(logs.flatMap(({ mock }) => mock.calls));
     expect(lines).toContain("holeCardRevealed");

@@ -1,5 +1,13 @@
-import { env, exports } from "cloudflare:workers";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { exports } from "cloudflare:workers";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 
 import { MAX_TABLE_NAME_LENGTH } from "../../apiContract.ts";
 import type { GameName } from "../../apiContract.ts";
@@ -10,6 +18,7 @@ import {
   MAX_TABLES_PER_PLAYER_DAY,
   visitTable,
 } from "./tableCodes.ts";
+import { requestPool } from "../postgres.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
 
@@ -18,14 +27,16 @@ const START = Date.parse("2026-12-22T12:00:00Z");
 const CODE = /^[2-9A-HJKMNP-Z]{6}$/;
 const ROULETTE_CODE = /^R[2-9A-HJKMNP-Z]{6}$/;
 
-const db = env.DB;
+const db = requestPool();
+
+afterAll(() => db.end());
 
 let guest: Guest;
 let ipCount = 0;
 
 beforeEach(async () => {
   stubTurnstile(true);
-  await db.prepare("DELETE FROM tables").run();
+  await db.query("DELETE FROM live_tables");
   guest = await createGuest();
 });
 
@@ -120,10 +131,10 @@ function postNamed(name: string): Promise<Response> {
 }
 
 async function storedNames(): Promise<ReadonlyArray<unknown>> {
-  const { results } = await db
-    .prepare("SELECT name FROM tables")
-    .all<{ name: string | null }>();
-  return results.map(({ name }) => name);
+  const { rows } = await db.query<{ name: string | null }>(
+    "SELECT name FROM live_tables",
+  );
+  return rows.map(({ name }) => name);
 }
 
 function getTable(query: string): Promise<Response> {
@@ -183,10 +194,10 @@ describe("POST /api/tables", () => {
     await postTable({ ip: "2001:db8:1:2::3" });
     await postTable({ ip: "2001:db8:1:9::4" });
 
-    const ips = await db
-      .prepare("SELECT count(DISTINCT ip) AS n FROM tables")
-      .first<number>("n");
-    expect(ips).toBe(1);
+    const { rows } = await db.query(
+      "SELECT count(DISTINCT ip) AS ips FROM live_tables",
+    );
+    expect(rows).toEqual([{ ips: 1 }]);
   });
 
   test("keeps the tidied name", async () => {

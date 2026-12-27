@@ -118,7 +118,7 @@ describe("the cleanup", () => {
   });
 });
 
-describe("a seat count D1 doesn't have", () => {
+describe("a seat count Postgres doesn't have", () => {
   const record = { ...RECORD, sittings: [SITTING] };
 
   test("is sent again at its retry", () => {

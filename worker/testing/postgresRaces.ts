@@ -68,10 +68,65 @@ export async function race<Result>(
   return results;
 }
 
+/**
+ * The same for whole requests to the Worker or a table, which connect for
+ * themselves. Each has to end up waiting for the lock, in the order given.
+ */
+export async function raceRequests<Result>(
+  hold: (holder: Client) => Promise<void>,
+  requests: ReadonlyArray<() => Promise<Result>>,
+): Promise<ReadonlyArray<Result>> {
+  const holder = await connect();
+  await holder.query("BEGIN");
+  await hold(holder);
+
+  const answers: Array<Promise<Result>> = [];
+  for (const send of requests) {
+    answers.push(send());
+    await waitUntilWaiting(holder, answers.length);
+  }
+  await holder.query("COMMIT");
+  return Promise.all(answers);
+}
+
+/** Waits until this many connections to the test file's database wait for a lock. */
+export async function waitUntilWaiting(
+  observer: Client,
+  count: number,
+): Promise<void> {
+  await vi.waitFor(async () => {
+    // Or a transaction sees what its first look saw.
+    await observer.query("SELECT pg_stat_clear_snapshot()");
+    const { rows } = await observer.query<{ waiting: number }>(
+      `SELECT count(*) AS waiting FROM pg_stat_activity
+       WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+    );
+    expect(rows).toEqual([{ waiting: count }]);
+  });
+}
+
+/** Lets a user's row be read, and sessions added for them, but nothing else until the holder's transaction ends. */
+export function holdUser(userId: string) {
+  return async (holder: Client): Promise<void> => {
+    await holder.query(`SELECT FROM "user" WHERE "id" = $1 FOR NO KEY UPDATE`, [
+      userId,
+    ]);
+  };
+}
+
 /** Locks a player's wallet until the holder's transaction ends. */
 export function holdWallet(userId: string) {
   return async (holder: Client): Promise<void> => {
     await holder.query("SELECT lock_wallets(ARRAY[$1]::uuid[])", [userId]);
+  };
+}
+
+/** Locks a table players made until the holder's transaction ends. */
+export function holdLiveTable(code: string) {
+  return async (holder: Client): Promise<void> => {
+    await holder.query("SELECT FROM live_tables WHERE code = $1 FOR UPDATE", [
+      code,
+    ]);
   };
 }
 

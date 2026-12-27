@@ -4,7 +4,7 @@ import {
   openTable,
   viewFor,
 } from "@aceface/engine/blackjack";
-import { env, exports } from "cloudflare:workers";
+import { exports } from "cloudflare:workers";
 import { createStore } from "jotai";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -17,7 +17,8 @@ import { displayedViewAtom, tableViewAtom } from "@/state/tableViews";
 import { walletAtom } from "@/state/wallet";
 
 import { IDEMPOTENCY_KEY_HEADER } from "../apiContract.ts";
-import { openWallet, readWallet } from "./d1Money.ts";
+import { openWallet, readWallet } from "./money.ts";
+import { withClient } from "./postgres.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "./testing/guest.ts";
 import type { Guest } from "./testing/guest.ts";
 import { changeBalance } from "./testing/ledger.ts";
@@ -30,7 +31,9 @@ afterEach(() => {
 async function brokeGuest(): Promise<Guest> {
   stubTurnstile(true);
   const guest = await createGuest();
-  const { balanceCents } = await openWallet(env.DB, guest.id);
+  const { balanceCents } = await withClient((client) =>
+    openWallet(client, guest.id),
+  );
   await changeBalance(guest.id, -balanceCents);
   return guest;
 }
@@ -104,7 +107,7 @@ test("a marker asked for again before its first request settles is lent once", a
   expect({
     answers,
     keys,
-    wallet: await readWallet(env.DB, guest.id),
+    wallet: await withClient((client) => readWallet(client, guest.id)),
   }).toMatchObject({
     answers: [{ applied: true }, { applied: false }],
     keys: [keys[0], keys[0], keys[0]],

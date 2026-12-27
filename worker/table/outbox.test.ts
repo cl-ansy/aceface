@@ -1,48 +1,271 @@
-import { SEAT_NUMBERS, SPOTS } from "@aceface/engine/roulette";
+import { DEFAULT_TABLE_RULES } from "@aceface/engine/blackjack";
+import {
+  createTableRules,
+  SEAT_NUMBERS,
+  SPOTS,
+} from "@aceface/engine/roulette";
 import type { RoundSummary } from "@aceface/engine/roulette";
 import { runInDurableObject } from "cloudflare:test";
-import { env } from "cloudflare:workers";
-import { expect, test } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 
 import { MAX_UNSENT_ROUNDS, newItem, sendEntries } from "./outbox.ts";
 import type { RoundEntry } from "./outbox.ts";
+import { buyIn, payoutEntry, readWallet } from "../money.ts";
+import type { LedgerSitting } from "../money.ts";
+import { requestPool, withClient } from "../postgres.ts";
+import { acceptAll, refuseLedger } from "../testing/ledger.ts";
+import { insertUser, playerWith } from "../testing/postgresPlayers.ts";
+import { stopPostgres } from "../testing/queries.ts";
 import { tableNamed } from "../testing/seats.ts";
 
 /** https://developers.cloudflare.com/durable-objects/platform/limits/ */
 const MAX_ROW_BYTES = 8_000_000;
 /** One more digit on every spot, and the message that sets the bets is past `MAX_MESSAGE_BYTES`. */
 const LONGEST_AMOUNT_CENTS = 10 ** 14;
-/** As long as Better Auth's. */
-const USER_ID = "u".repeat(32);
+/** As D1 had them, which a table stored before Postgres still has. */
+const D1_USER_ID = "u".repeat(32);
+const ROULETTE = { game: "roulette", rules: createTableRules() } as const;
+const BLACKJACK = { game: "blackjack", rules: DEFAULT_TABLE_RULES } as const;
+const WALLET_CENTS = 700;
 
-function gameOf(roundId: string): Promise<string | null> {
-  return env.DB.prepare("SELECT game FROM rounds WHERE id = ?1")
-    .bind(roundId)
-    .first<string>("game");
-}
+const db = requestPool();
 
-test("a round is recorded with its table's game", async () => {
-  await sendEntries(env.DB, "roulette", [
-    {
-      kind: "round",
-      ref: "roulette-round",
-      tableId: "roulette",
-      endedAtSeconds: 0,
-      summary: {},
-      players: [],
-    },
-  ]);
+let userId: string;
+let sitting: LedgerSitting;
 
-  expect(await gameOf("roulette-round")).toBe("roulette");
+beforeEach(async () => {
+  userId = await withClient((client) => playerWith(client, WALLET_CENTS));
+  sitting = await sittingOf(userId);
 });
 
-test("a round from a Worker that knows no games is blackjack", async () => {
-  await env.DB.prepare(
-    `INSERT INTO rounds (id, table_id, summary, ended_at)
-     VALUES ('old-round', 'main', '{}', 0)`,
-  ).run();
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await acceptAll();
+});
 
-  expect(await gameOf("old-round")).toBe("blackjack");
+afterAll(() => db.end());
+
+/** The player's whole wallet at a table. */
+async function sittingOf(id: string): Promise<LedgerSitting> {
+  const opened = { userId: id, tableId: "roulette", ref: crypto.randomUUID() };
+  await buyIn(db, opened);
+  return opened;
+}
+
+/** A roulette round the player won. */
+function roundOf(changes: Partial<RoundEntry> = {}): RoundEntry {
+  return {
+    kind: "round",
+    ref: `${crypto.randomUUID()}:12`,
+    tableId: "roulette",
+    endedAtSeconds: 1_798_286_400,
+    summary: { pocket: "17" },
+    players: [
+      {
+        seat: 1,
+        userId,
+        sittingRef: sitting.ref,
+        wageredCents: 100,
+        netCents: 100,
+      },
+    ],
+    outcome: "17",
+    hands: [],
+    shoe: null,
+    ...changes,
+  };
+}
+
+async function roundsAt({ ref }: RoundEntry): Promise<ReadonlyArray<unknown>> {
+  const { rows } = await db.query<{
+    code: string;
+    game: string;
+    seq: number;
+    outcome: string;
+  }>(
+    `SELECT code, game, rules, seq, ended_at, outcome, summary
+     FROM tables JOIN rounds ON table_id = tables.id
+     JOIN round_details ON round_id = rounds.id
+     WHERE instance_id = $1`,
+    [ref.split(":")[0]],
+  );
+  return rows;
+}
+
+async function balanceOf(id: string): Promise<number | undefined> {
+  return (await readWallet(db, id))?.balanceCents;
+}
+
+describe("a round", () => {
+  test("is recorded with its table, whose rules leave out the time limits", async () => {
+    const round = roundOf();
+
+    await sendEntries(ROULETTE, [round]);
+
+    const { bettingWindowMs, ...rules } = ROULETTE.rules;
+    expect(bettingWindowMs).toBeGreaterThan(0);
+    expect(await roundsAt(round)).toEqual([
+      {
+        code: "roulette",
+        game: "roulette",
+        rules,
+        seq: 12,
+        ended_at: new Date("2026-12-26T12:00:00Z"),
+        outcome: "17",
+        summary: { pocket: "17" },
+      },
+    ]);
+  });
+
+  test("that's already in is recorded, once", async () => {
+    const round = roundOf();
+    await sendEntries(ROULETTE, [round]);
+
+    const again = await sendEntries(ROULETTE, [round]);
+
+    expect(again.recorded).toEqual([round]);
+    expect(await roundsAt(round)).toHaveLength(1);
+  });
+
+  test.each<[string, () => Partial<RoundEntry>]>([
+    ["with nobody in it", () => ({ players: [] })],
+    [
+      "of a player with no wallet",
+      () => ({
+        players: roundOf().players.map((player) => ({
+          ...player,
+          userId: crypto.randomUUID(),
+        })),
+      }),
+    ],
+    [
+      "of a player from D1",
+      () => ({
+        players: roundOf().players.map((player) => ({
+          ...player,
+          userId: D1_USER_ID,
+        })),
+      }),
+    ],
+    ["stored before it had an outcome", () => ({ outcome: undefined })],
+  ])("%s is refused for good", async (_name, changes) => {
+    const round = roundOf(changes());
+
+    const result = await sendEntries(ROULETTE, [round]);
+
+    expect(result).toMatchObject({
+      recorded: [],
+      refused: [{ entry: round }],
+      failures: [],
+    });
+    expect(await roundsAt(round)).toEqual([]);
+  });
+
+  test("of blackjack with no hands is refused for good", async () => {
+    const round = roundOf();
+
+    const { refused } = await sendEntries(BLACKJACK, [round]);
+
+    expect(refused).toMatchObject([{ entry: round }]);
+  });
+
+  test("that's refused doesn't hold back the next", async () => {
+    const [wrong, right] = [roundOf({ players: [] }), roundOf()];
+
+    const { recorded } = await sendEntries(ROULETTE, [wrong, right]);
+
+    expect(recorded).toEqual([right]);
+  });
+});
+
+describe("money", () => {
+  test("of a player from D1 is refused for good, and the rest is paid", async () => {
+    const theirs = payoutEntry(
+      { ...sitting, userId: D1_USER_ID },
+      "cashOut",
+      WALLET_CENTS,
+    );
+    const ours = payoutEntry(sitting, "cashOut", WALLET_CENTS);
+
+    const result = await sendEntries(ROULETTE, [theirs, ours]);
+
+    expect(result).toMatchObject({
+      recorded: [ours],
+      refused: [{ entry: theirs }],
+      failures: [],
+    });
+    expect(await balanceOf(userId)).toBe(WALLET_CENTS);
+  });
+
+  test("of a player with no wallet is refused for good", async () => {
+    const id = await withClient(insertUser);
+    const cashOut = payoutEntry({ ...sitting, userId: id }, "cashOut", 1);
+
+    const { refused } = await sendEntries(ROULETTE, [cashOut]);
+
+    expect(refused).toMatchObject([{ entry: cashOut }]);
+  });
+
+  test("that's refused doesn't hold back the player's own", async () => {
+    const wrong = payoutEntry(
+      { ...sitting, ref: crypto.randomUUID() },
+      "earlyCashOut",
+      1,
+    );
+    const right = payoutEntry(sitting, "cashOut", WALLET_CENTS);
+
+    await sendEntries(ROULETTE, [wrong, right]);
+
+    expect(await balanceOf(userId)).toBe(WALLET_CENTS);
+  });
+
+  test("that fails for now is one to send again", async () => {
+    const cashOut = payoutEntry(sitting, "cashOut", WALLET_CENTS);
+    await refuseLedger("TRUE");
+
+    const result = await sendEntries(ROULETTE, [cashOut]);
+
+    expect(result).toMatchObject({
+      recorded: [],
+      refused: [],
+      failures: [{ entry: cashOut }],
+    });
+  });
+
+  test("goes in when a round with it is refused", async () => {
+    const cashOut = payoutEntry(sitting, "cashOut", WALLET_CENTS);
+
+    const { recorded } = await sendEntries(ROULETTE, [
+      roundOf({ players: [] }),
+      cashOut,
+    ]);
+
+    expect(recorded).toEqual([cashOut]);
+  });
+});
+
+test("nothing is refused while Postgres is down", async () => {
+  stopPostgres();
+
+  const result = await sendEntries(ROULETTE, [
+    roundOf(),
+    payoutEntry(sitting, "cashOut", WALLET_CENTS),
+  ]);
+
+  expect(result).toEqual({
+    recorded: [],
+    refused: [],
+    failures: [],
+    batchError: expect.any(Error),
+  });
 });
 
 /** Every seat with a bet on every spot. */
@@ -61,7 +284,16 @@ function largestRound(index: number): RoundEntry {
     tableId: "R234567",
     endedAtSeconds: 1_798_286_400,
     summary,
-    players: SEAT_NUMBERS.map((seat) => ({ seat, userId: USER_ID, netCents })),
+    players: SEAT_NUMBERS.map((seat) => ({
+      seat,
+      userId: crypto.randomUUID(),
+      sittingRef: crypto.randomUUID(),
+      wageredCents: -netCents,
+      netCents,
+    })),
+    outcome: "00",
+    hands: [],
+    shoe: null,
   };
 }
 
