@@ -1,7 +1,21 @@
-import type { Client } from "pg";
+import { env } from "cloudflare:workers";
+import { Client, Connection } from "pg";
+import type { QueryResult } from "pg";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { postgresClient, requestPool, withClient } from "./postgres.ts";
+import {
+  CONNECT_TIMEOUT_MS,
+  postgresClient,
+  requestPool,
+  withClient,
+} from "./postgres.ts";
+
+declare module "pg" {
+  interface Connection {
+    /** pg's own, which its types leave out. */
+    startup(config: object): void;
+  }
+}
 
 let client: Client;
 
@@ -10,7 +24,11 @@ beforeEach(async () => {
   await client.connect();
 });
 
-afterEach(() => client.end());
+afterEach(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  await client.end();
+});
 
 test("reads back a row it wrote", async () => {
   await client.query(
@@ -157,6 +175,18 @@ describe("a client for one piece of work", () => {
     expect(rows).toEqual([{ value: 1 }]);
   });
 
+  test("ends when it can't connect", async () => {
+    const url = new URL(env.POSTGRES.connectionString);
+    url.pathname = "no_such_database";
+    vi.spyOn(env.POSTGRES, "connectionString", "get").mockReturnValue(url.href);
+    const end = vi.spyOn(Client.prototype, "end");
+
+    const work = withClient((own) => own.query("SELECT 1"));
+
+    await expect(work).rejects.toThrow("does not exist");
+    expect(end).toHaveBeenCalledOnce();
+  });
+
   test("ends when the work fails", async () => {
     let used: Client | undefined;
     const ended = vi.fn<() => void>();
@@ -171,4 +201,32 @@ describe("a client for one piece of work", () => {
     await vi.waitFor(() => expect(ended).toHaveBeenCalled());
     await expect(used?.query("SELECT 1")).rejects.toThrow();
   });
+});
+
+test.each<[string, () => Promise<QueryResult>]>([
+  ["a client", () => withClient((own) => own.query("SELECT 1"))],
+  [
+    "a pool",
+    async () => {
+      const pool = requestPool();
+      try {
+        return await pool.query("SELECT 1");
+      } finally {
+        await pool.end();
+      }
+    },
+  ],
+])("%s gives up on a server that never answers", async (_name, ask) => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  // Postgres says nothing until it's sent this.
+  const startup = vi
+    .spyOn(Connection.prototype, "startup")
+    .mockReturnValue(undefined);
+  const failed = vi.fn<(error: unknown) => void>();
+  void ask().catch(failed);
+  await vi.waitFor(() => expect(startup).toHaveBeenCalled());
+
+  vi.advanceTimersByTime(CONNECT_TIMEOUT_MS);
+
+  await vi.waitFor(() => expect(failed).toHaveBeenCalled());
 });

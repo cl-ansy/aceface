@@ -14,7 +14,7 @@ import { z } from "zod";
 import { PERMANENT_TABLES, STARTING_GRANT_CENTS } from "../apiContract.ts";
 import { createAuth } from "./accounts/auth.ts";
 import { openWallet, readWallet } from "./money.ts";
-import { requestPool } from "./postgres.ts";
+import { CONNECT_TIMEOUT_MS, requestPool } from "./postgres.ts";
 import {
   cookiesFrom,
   createGuest,
@@ -531,8 +531,9 @@ describe("POST /api/wallet/bankruptcies", () => {
 
 function skipRetryWaits(): void {
   const setTimer = globalThis.setTimeout;
-  vi.spyOn(globalThis, "setTimeout").mockImplementation((run) =>
-    setTimer(run, 0),
+  vi.spyOn(globalThis, "setTimeout").mockImplementation((run, ms) =>
+    // Or no connection has time to open.
+    setTimer(run, ms === CONNECT_TIMEOUT_MS ? ms : 0),
   );
 }
 

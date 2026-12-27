@@ -7,6 +7,8 @@ export type Queryable = Pick<Client, "query">;
 
 /** A Worker can have six connections open at once, and Turnstile's check is one. */
 const MAX_REQUEST_CLIENTS = 5;
+/** Under `SIT_ANSWER_MS`, so a sit hears why its buy-in failed, and under `RETRY_MS`, so a table's next try doesn't start with this one still connecting. */
+export const CONNECT_TIMEOUT_MS = 2000;
 
 function safeInteger(text: string): number {
   const value = Number(text);
@@ -23,7 +25,11 @@ class RequestClient extends Client {
   isEnding = false;
 
   constructor() {
-    super({ connectionString: env.POSTGRES.connectionString, types: TYPES });
+    super({
+      connectionString: env.POSTGRES.connectionString,
+      connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+      types: TYPES,
+    });
     // On Workers, pg emits an error whenever a client ends, and one with no listener is thrown.
     this.on("error", (error) => {
       if (!this.isEnding) {
@@ -54,7 +60,11 @@ export function postgresClient(): Client {
  * asked something, and what's asked in turn shares a connection.
  */
 export function requestPool(): Pool {
-  const pool = new Pool({ Client: RequestClient, max: MAX_REQUEST_CLIENTS });
+  const pool = new Pool({
+    Client: RequestClient,
+    connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+    max: MAX_REQUEST_CLIENTS,
+  });
   // It passes on what its clients emit, which they've logged, and one with no listener is thrown.
   pool.on("error", () => {});
   return pool;
@@ -65,8 +75,8 @@ export async function withClient<Result>(
   work: (client: Client) => Promise<Result>,
 ): Promise<Result> {
   const client = postgresClient();
-  await client.connect();
   try {
+    await client.connect();
     return await work(client);
   } finally {
     waitUntil(client.end());
