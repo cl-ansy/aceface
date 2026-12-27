@@ -1,5 +1,17 @@
 import { bindings, defineConfig, exports } from "cf/config";
-import { PREVIEW_DB, PRODUCTION_DB } from "./cloudflare.resources.ts";
+import {
+  POSTGRES_REGION,
+  PREVIEW_DB,
+  PREVIEW_HYPERDRIVE,
+  PRODUCTION_DB,
+  PRODUCTION_HYPERDRIVE,
+} from "./cloudflare.resources.ts";
+import {
+  databaseUrl,
+  DEV_DATABASE,
+  LOCAL_ADMIN_URL,
+  WORKER,
+} from "./db/local.ts";
 import * as entrypoint from "./worker/index.ts" with { type: "cf-worker" };
 
 export default defineConfig(({ isPreview }) => ({
@@ -11,6 +23,7 @@ export default defineConfig(({ isPreview }) => ({
       enabled: true,
       issues: { enabled: true },
     },
+    placement: { region: POSTGRES_REGION },
     workersDev: true,
     previewUrls: true,
     domains: ["gambaly.com", "aceface.io"],
@@ -23,6 +36,12 @@ export default defineConfig(({ isPreview }) => ({
     },
     env: {
       DB: bindings.d1(isPreview ? PREVIEW_DB : PRODUCTION_DB),
+      POSTGRES: bindings.hyperdrive({
+        id: isPreview ? PREVIEW_HYPERDRIVE.id : PRODUCTION_HYPERDRIVE.id,
+        dev: {
+          connectionString: databaseUrl(LOCAL_ADMIN_URL, WORKER, DEV_DATABASE),
+        },
+      }),
       EMAIL: bindings.sendEmail(),
       // A namespace is the account's: limits with the same one share their counts, previews included.
       PLAYER_REQUEST_LIMIT: bindings.rateLimit({

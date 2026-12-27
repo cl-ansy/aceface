@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Builds the schema in an empty database and tests it there, in a throwaway
+# Runs the migrations in an empty database and tests the schema there, in a throwaway
 # Postgres 18 that it starts with podman and leaves running for the next time.
 # This stops it and removes it:
 #   podman stop aceface-db-tests
+# With POSTGRES_ADMIN_URL set it uses that server, which has to be on this machine and set
+# up by db/setUp.ts.
 # With --accept it rewrites queries.expected from this run, to be read over by hand.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -10,11 +12,21 @@ cd "$(dirname "$0")"
 readonly CONTAINER=aceface-db-tests
 readonly DATABASE=aceface_test
 readonly QUERY_DATABASE=aceface_test_queries
+readonly GIVEN_SERVER=${POSTGRES_ADMIN_URL:-}
+declare -rA URL_FUNCTIONS=(
+  [postgres]=adminUrl [aceface_owner]=ownerUrl [aceface_worker]=workerUrl
+)
 
 sql() {
   local role=$1 database=$2
   shift 2
-  podman exec -i "$CONTAINER" psql -X -v ON_ERROR_STOP=1 -U "$role" -d "$database" "$@"
+  if [[ -n $GIVEN_SERVER ]]; then
+    local url
+    url=$(node -p "require('../server.ts').${URL_FUNCTIONS[$role]}('$database')")
+    psql -X -v ON_ERROR_STOP=1 -d "$url" "$@"
+  else
+    podman exec -i "$CONTAINER" psql -X -v ON_ERROR_STOP=1 -U "$role" -d "$database" "$@"
+  fi
 }
 
 # One query of queries.sql, as it's written there.
@@ -22,29 +34,33 @@ query() {
   awk -v RS= -v name="-- name: $1" 'index($0, name "\n") == 1' ../queries.sql
 }
 
-if [[ -z $(podman ps -q --filter "name=^$CONTAINER\$") ]]; then
-  echo "== Starting $CONTAINER"
-  podman run -d --rm --name "$CONTAINER" -e POSTGRES_PASSWORD=throwaway \
-    docker.io/library/postgres:18 > /dev/null
+if [[ -z $GIVEN_SERVER ]]; then
+  if [[ -z $(podman ps -q --filter "name=^$CONTAINER\$") ]]; then
+    echo "== Starting $CONTAINER"
+    podman run -d --rm --name "$CONTAINER" -e POSTGRES_PASSWORD=throwaway \
+      docker.io/library/postgres:18 > /dev/null
+  fi
+  # Over TCP, since the image's setup starts a server first that has only a socket.
+  for attempt in {1..60}; do
+    podman exec "$CONTAINER" pg_isready -q -h 127.0.0.1 && break
+    [[ $attempt -lt 60 ]] || { echo "Postgres didn't start" >&2; exit 1; }
+    sleep 0.5
+  done
 fi
-# Over TCP, since the image's setup starts a server first that has only a socket.
-for attempt in {1..60}; do
-  podman exec "$CONTAINER" pg_isready -q -h 127.0.0.1 && break
-  [[ $attempt -lt 60 ]] || { echo "Postgres didn't start" >&2; exit 1; }
-  sleep 0.5
-done
 
-echo "== An empty database, then roles.sql, schema.sql and grants.sql"
+echo "== An empty database, then roles.sql and the migrations"
 sql postgres postgres -q <<SQL
 SET client_min_messages = warning;
 DROP DATABASE IF EXISTS $DATABASE WITH (FORCE);
 DROP DATABASE IF EXISTS $QUERY_DATABASE WITH (FORCE);
-DROP ROLE IF EXISTS aceface_owner, aceface_worker;
 CREATE DATABASE $DATABASE;
 SQL
-sql postgres $DATABASE -q < ../roles.sql
-sql aceface_owner $DATABASE -q --single-transaction < ../schema.sql
-sql aceface_owner $DATABASE -q --single-transaction < ../grants.sql
+# A given server has the roles already, and its other databases depend on them.
+if [[ -z $GIVEN_SERVER ]]; then
+  sql postgres $DATABASE -q -c "DROP ROLE IF EXISTS aceface_owner, aceface_worker"
+  sql postgres $DATABASE -q < ../roles.sql
+fi
+cat ../migrations/*.sql | sql aceface_owner $DATABASE -q --single-transaction
 sql postgres postgres -q -c "CREATE DATABASE $QUERY_DATABASE TEMPLATE $DATABASE"
 sql postgres $DATABASE -q < helpers.sql
 

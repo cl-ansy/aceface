@@ -99,8 +99,8 @@ WHERE table_id = :table_id;
 -- Whether a wallet is the sum of its ledger, and how many rows have stored totals that aren't the running sums. It should be 0.
 WITH running AS (
   SELECT balance_after_cents, debt_after_cents,
-    sum(balance_change_cents) OVER (ORDER BY id) AS balance_sum_cents,
-    sum(debt_change_cents) OVER (ORDER BY id) AS debt_sum_cents
+    sum(balance_change_cents) OVER (ORDER BY id)::bigint AS balance_sum_cents,
+    sum(debt_change_cents) OVER (ORDER BY id)::bigint AS debt_sum_cents
   FROM ledger
   WHERE user_id = :'player_id'
 ), totals AS (
@@ -110,8 +110,8 @@ WITH running AS (
     ) AS wrong_rows
   FROM running
 ), sums AS (
-  SELECT sum(balance_change_cents) AS balance_cents,
-    sum(debt_change_cents) AS debt_cents
+  SELECT sum(balance_change_cents)::bigint AS balance_cents,
+    sum(debt_change_cents)::bigint AS debt_cents
   FROM ledger
   WHERE user_id = :'player_id'
 )
@@ -126,21 +126,21 @@ WHERE wallets.user_id = :'player_id';
 WITH sittings AS (
   SELECT table_code, ref, min(id) AS first_id,
     min(created_at) AS started_at,
-    coalesce(-sum(balance_change_cents) FILTER (WHERE kind = 'buyIn'), 0)
+    coalesce(-sum(balance_change_cents) FILTER (WHERE kind = 'buyIn')::bigint, 0)
       AS buy_in_cents,
-    coalesce(sum(balance_change_cents) FILTER (WHERE kind <> 'buyIn'), 0)
+    coalesce(sum(balance_change_cents) FILTER (WHERE kind <> 'buyIn')::bigint, 0)
       AS paid_out_cents,
     bool_or(kind IN ('refund', 'cashOut')) AS is_over
   FROM ledger
   WHERE user_id = :'player_id' AND table_code <> 'wallet'
   GROUP BY table_code, ref
 ), markers AS (
-  SELECT sitting_ref::text AS ref, sum(debt_change_cents) AS cents
+  SELECT sitting_ref::text AS ref, sum(debt_change_cents)::bigint AS cents
   FROM ledger
   WHERE user_id = :'player_id' AND sitting_ref IS NOT NULL
   GROUP BY sitting_ref
 ), nets AS (
-  SELECT sitting_ref::text AS ref, count(*) AS rounds, sum(net_cents) AS cents
+  SELECT sitting_ref::text AS ref, count(*) AS rounds, sum(net_cents)::bigint AS cents
   FROM round_players
   WHERE user_id = :'player_id'
   GROUP BY sitting_ref
@@ -195,9 +195,9 @@ FROM (
     + sum(round_players.net_cents) OVER (
         PARTITION BY round_players.sitting_ref
         ORDER BY round_players.ended_at, round_players.round_id
-      )
+      )::bigint
     + coalesce((
-        SELECT sum(worth_cents) FROM grants
+        SELECT sum(worth_cents)::bigint FROM grants
         WHERE grants.id > buy_ins.id
           AND grants.created_at < round_players.ended_at
       ), 0) AS peak_cents
@@ -283,7 +283,7 @@ WITH answers AS (
       ELSE card_place = 1 AND place <= 2 END
   ) AS dealt
 )
-SELECT floor(true_count) AS true_count,
+SELECT floor(true_count)::bigint AS true_count,
   count(*) FILTER (WHERE is_taken) AS taken,
   count(*) FILTER (WHERE NOT is_taken) AS declined
 FROM counted
@@ -292,7 +292,7 @@ ORDER BY floor(true_count);
 
 -- name: net_in_period_board
 -- What each player won or lost in a week or a month. The nearest to seasons there is, since it counts all play and not a stake of its own.
-SELECT user_id, count(*) AS rounds, sum(net_cents) AS net_cents
+SELECT user_id, count(*) AS rounds, sum(net_cents)::bigint AS net_cents
 FROM round_players
 WHERE ended_at >= :'period_start' AND ended_at < :'period_end'
 GROUP BY user_id
@@ -324,7 +324,7 @@ FROM (
 
 -- name: sitting_net
 -- What a player has won or lost in one sitting. The time only narrows what's read, with an hour to spare since the table and the database have a clock each.
-SELECT count(*) AS rounds, coalesce(sum(round_players.net_cents), 0) AS net_cents
+SELECT count(*) AS rounds, coalesce(sum(round_players.net_cents)::bigint, 0) AS net_cents
 FROM ledger AS buy_ins
 JOIN round_players
   ON round_players.user_id = buy_ins.user_id
@@ -336,7 +336,7 @@ WHERE buy_ins.user_id = :'player_id' AND buy_ins.table_code = :'sitting_table_co
 -- name: table_session_board
 -- The same for everyone sitting at a table now.
 SELECT open_sittings.user_id, count(round_players.round_id) AS rounds,
-  coalesce(sum(round_players.net_cents), 0) AS net_cents
+  coalesce(sum(round_players.net_cents)::bigint, 0) AS net_cents
 FROM open_sittings
 JOIN ledger AS buy_ins
   ON buy_ins.user_id = open_sittings.user_id
@@ -420,7 +420,7 @@ FROM (
 
 -- name: splits_that_all_won
 -- Rounds where the player split and every hand won, most hands first.
-SELECT round_id, count(*) AS hands, sum(blackjack_hands.net_cents) AS net_cents
+SELECT round_id, count(*) AS hands, sum(blackjack_hands.net_cents)::bigint AS net_cents
 FROM round_players
 JOIN blackjack_hands USING (round_id, seat)
 WHERE round_players.user_id = :'player_id'
@@ -493,7 +493,7 @@ WITH chips AS (
     sum(change_cents) OVER (
       PARTITION BY sitting ORDER BY at, round_id
       ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
-    ) AS had_cents
+    )::bigint AS had_cents
   FROM chips
 )
 SELECT played.round_id, played.wagered_cents

@@ -15,9 +15,11 @@ The repo keeps no plan files. Build an issue with `/work <issue link>`, which pl
 ```sh
 pnpm install
 pnpm dev         # cf dev (Vite with the Cloudflare plugin)
-pnpm db:migrate:local  # migrations/ onto pnpm dev's D1 database; the README covers .dev.vars
-pnpm db:migrate:preview     # the preview database: Workers Builds and the owner run it, never an agent
+pnpm db:up       # the local Postgres, with podman: pnpm dev, pnpm test and pnpm verify need it running
+pnpm db:migrate:local  # migrations/ onto pnpm dev's D1 database, then db/migrations/ onto its Postgres; the README covers .dev.vars
+pnpm db:migrate:preview     # both preview databases: Workers Builds and the owner run it, never an agent
 pnpm db:migrate:production  # production's, the same
+pnpm db:reset:preview       # empties the preview Postgres and migrates it again: the owner runs it, never an agent
 pnpm build       # cf build, output in .cloudflare/output/
 pnpm preview     # cf build, then vite preview
 pnpm typecheck   # cf workers types, then tsc -b over the per-folder tsconfigs
@@ -25,10 +27,10 @@ pnpm lint        # cf workers types, then oxlint with @cloudflare/oxlint-config 
 pnpm format      # prettier --write over the repo (tailwind + classnames plugins)
 pnpm test        # vitest run over both projects in vitest.config.ts, simulation tests left out
 pnpm test:sim    # the simulation tests, *.sim.test.ts: about a minute
-pnpm verify      # format:check, lint, typecheck, test: what CI and Workers Builds run; CI runs test:sim after it
+pnpm verify      # format:check, lint, typecheck, test: what CI runs, with db/tests/run.sh and test:sim after it; Workers Builds leaves out the tests
 ```
 
-Tests import from `vitest`, and `vitest.config.ts` splits them into two projects. `node` runs `engine/`, `app/` and `oxlint.config.test.ts` in Node. A test that clicks or types starts with `// @vitest-environment happy-dom` and uses Testing Library. `worker` runs `worker/**/*.test.ts` inside workerd through `@cloudflare/vitest-plugin`, with the bindings `cloudflare.config.ts` declares, and calls the Worker with `exports.default.fetch` from `cloudflare:workers`. `pnpm exec vitest run --project worker` runs one. Keep the plugin on the miniflare version `@cloudflare/vite-plugin` brings (`pnpm why miniflare`), so tests and `pnpm dev` run the same workerd. `.cloudflare/types/index.d.ts` is generated and gitignored, so run `pnpm typecheck` (not bare `tsc -b`) on a fresh checkout.
+Tests import from `vitest`, and `vitest.config.ts` splits them into two projects. `node` runs `engine/`, `app/`, `db/` and `oxlint.config.test.ts` in Node. A test that clicks or types starts with `// @vitest-environment happy-dom` and uses Testing Library. `worker` runs `worker/**/*.test.ts` inside workerd through `@cloudflare/vitest-plugin`, with the bindings `cloudflare.config.ts` declares, and calls the Worker with `exports.default.fetch` from `cloudflare:workers`. `pnpm exec vitest run --project worker` runs one. Keep the plugin on the miniflare version `@cloudflare/vite-plugin` brings (`pnpm why miniflare`), so tests and `pnpm dev` run the same workerd. `.cloudflare/types/index.d.ts` is generated and gitignored, so run `pnpm typecheck` (not bare `tsc -b`) on a fresh checkout.
 
 Simulation tests, `*.sim.test.ts`, play many seeded random sessions at a table through the real code, which takes minutes. The reducer's simulation checks that the engine agrees with itself (such as cards conserved, money summing and views matching the projection) and keeps the hole card hidden, and the purse's checks how chips stand and move. Payouts and legal play are the unit tests' and the scenarios' job. `vitest.config.ts` leaves them out of every run unless `SIM=1` is set, which `pnpm test:sim` does, so `pnpm test`, `pnpm verify` and a bare `vitest run` never load them, and CI runs them on every PR. Only a test of that kind goes there: any other slow test is made faster. Run `pnpm test:sim` once before committing a change to code a simulation covers (`reducer.sim.test.ts` in each game: `engine/blackjack/` and `engine/roulette/`; `purse.sim.test.ts`: `purse.ts`, `chipStack.ts`, `layout.ts` and `rack.ts` in `pieces/`, and `timeline/` in both `blackjack/` and `common/`), never to investigate; reproduce a failure in a unit test instead.
 
@@ -51,7 +53,7 @@ The repo is shaped like what `cf init` scaffolds for a Vite + React app, with th
 - `worker/`: the Worker. It routes `/api/*` and `/table/*`, and keeps auth and money in D1. Every change to a wallet is in `money.ts`.
   - `accounts/`: Better Auth, accounts with an email and a password, the emails and players' names.
   - `table/`: a Durable Object per table and the game it hosts, the tables players make and the lobby.
-- `db/`: the Postgres schema and its queries, tested by `db/tests/run.sh`, which needs podman. Nothing uses it until Postgres 2 (#235).
+- `db/`: Postgres, which the Worker can reach and nothing in the game uses yet. `migrations/` has the schema, `queries.sql` the queries, and `db/tests/run.sh` tests both, with podman or on the server in `POSTGRES_ADMIN_URL`. The rest is the local server, the tests' databases and the preview's reset. A change to the schema is a new file in `db/migrations/`, and one that's on `main` is never edited. A database applies the files it lacks in any order across branches, so a new one relies only on those on `main`.
 - `migrations/` for D1, `docs/rules.md` and `docs/scenarios/` for blackjack's rules, `docs/roulette.md` and `docs/scenarios/roulette/` for roulette's, and `DESIGN.md` for the design.
 - Source art lives in the private repo `~/Code/aceface-assets`. Only its builds under `public/assets/` belong in this repo, never the original files.
 

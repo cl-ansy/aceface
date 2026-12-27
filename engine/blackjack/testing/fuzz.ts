@@ -616,7 +616,7 @@ function departedStand(
     : [];
 }
 
-// What db/schema.sql takes.
+// What db/migrations/0001_schema.sql takes.
 const MOVES = /^[IEN]?[HSDPR]*$/;
 const BEST_MOVES = /^N?[HSDPR]*$/;
 

@@ -204,7 +204,7 @@ function dealerOutcome(dealer: Hand): string {
   return total > BLACKJACK_TOTAL ? "bust" : String(total);
 }
 
-/** What `save_round` in `db/schema.sql` reads of a hand. */
+/** What `save_round` in `db/migrations/0001_schema.sql` reads of a hand. */
 type HandRow = {
   readonly seat: SeatNumber;
   readonly hand: number;

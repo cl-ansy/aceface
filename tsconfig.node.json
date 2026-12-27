@@ -5,6 +5,7 @@
     "types": ["node"]
   },
   "include": [
+    "db",
     "vite.config.ts",
     "vitest.config.ts",
     "oxlint.config.ts",
