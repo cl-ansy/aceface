@@ -1,5 +1,6 @@
--- Run as aceface_worker. :player_rounds, :refund and :cash_out are the queries of
--- those names in queries.sql, which run.sh passes in.
+-- Run as aceface_worker. :player_rounds, :refund, :cash_out, :visit_table and
+-- :remove_table are the queries of those names in queries.sql, which run.sh passes
+-- in.
 
 SELECT test.ok(current_user = 'aceface_worker', 'these run as the Worker');
 
@@ -910,3 +911,81 @@ SELECT test.fails('DELETE FROM table_visits', '42501',
 DELETE FROM live_tables WHERE code = 'AAAAAA';
 SELECT test.ok(count(*) = 0, 'deleting a live table takes its visits with it')
 FROM table_visits WHERE code = 'AAAAAA';
+
+-- MAKING A TABLE
+-- Two a day for a player and three for an IP. The key is the request's.
+
+SELECT test.new_player(0) AS maker, test.new_player(0) AS other \gset
+CREATE FUNCTION pg_temp.make(
+  code text, maker uuid, ip text, key integer, seconds_later integer DEFAULT 0
+) RETURNS text LANGUAGE sql AS $$
+  SELECT concat_ws(' ', outcome, table_code)
+  FROM create_table(code, maker, ip, lpad(key::text, 32, '0')::uuid, 'Night owls',
+    '2026-12-26 12:00+00'::timestamptz + make_interval(secs => seconds_later), 2, 3);
+$$;
+
+SELECT test.ok(pg_temp.make('AAAAAA', :'maker', '1', 1) = 'made AAAAAA',
+  'create_table makes a table');
+SELECT test.ok(
+  creator_id = :'maker' AND ip = '1' AND name = 'Night owls' AND seats_taken = 0
+    AND created_at = '2026-12-26 12:00+00' AND last_visit_at IS NULL,
+  'with what it was given, and nobody there yet')
+FROM live_tables WHERE code = 'AAAAAA';
+SELECT test.ok(pg_temp.make('BBBBBB', :'maker', '1', 1) = 'repeat AAAAAA',
+  'a repeat gets the table it made before');
+SELECT test.ok(pg_temp.make('AAAAAA', :'maker', '1', 1) = 'repeat AAAAAA',
+  'even when it draws a taken code');
+SELECT test.ok(pg_temp.make('AAAAAA', :'other', '1', 1) = 'codeTaken',
+  'another player''s request with the same key is no repeat, and a taken code is refused');
+SELECT test.ok(count(*) = 1 AND min(creator_id::text) = :'maker',
+  'none of those added a table or changed the first')
+FROM live_tables;
+
+SELECT test.ok(pg_temp.make('BBBBBB', :'maker', '2', 2) = 'made BBBBBB'
+    AND pg_temp.make('CCCCCC', :'maker', '3', 3) = 'tooManyTables',
+  'one past the player''s limit is refused, from any IP');
+SELECT test.ok(pg_temp.make('AAAAAA', :'maker', '3', 3) = 'tooManyTables',
+  'and says so when its code is taken too');
+SELECT test.ok(pg_temp.make('CCCCCC', :'maker', '3', 2) = 'repeat BBBBBB',
+  'a repeat past the limit still gets its table');
+SELECT test.ok(pg_temp.make('CCCCCC', :'other', '1', 1) = 'made CCCCCC'
+    AND pg_temp.make('DDDDDD', test.new_player(0), '1', 1) = 'made DDDDDD'
+    AND pg_temp.make('EEEEEE', test.new_player(0), '1', 1) = 'tooManyTables',
+  'one past the IP''s limit is refused, for any player');
+
+-- VISITING A TABLE
+
+\set new_player_id :other
+\set table_code AAAAAA
+:visit_table \gset
+SELECT test.ok(:'is_there' AND last_visit_at IS NOT NULL AND count(user_id) = 1,
+  'a visit to a table is noted, with who made it')
+FROM live_tables LEFT JOIN table_visits USING (code)
+WHERE code = 'AAAAAA' GROUP BY last_visit_at;
+:visit_table \gset
+SELECT test.ok(:'is_there' AND count(*) = 1, 'a second visit is noted once')
+FROM table_visits WHERE code = 'AAAAAA';
+\set table_code ZZZZZZ
+:visit_table \gset
+SELECT test.ok(NOT :'is_there' AND count(*) = 0, 'a visit to no table says so')
+FROM table_visits WHERE code = 'ZZZZZZ';
+
+-- CLEARING TABLES OUT
+
+SELECT test.ok(pg_temp.make('FFFFFF', :'maker', '3', 3, 86399) = 'tooManyTables',
+  'tables count until they''re a day old');
+SELECT test.ok(count(*) = 4, 'and none goes before that') FROM live_tables;
+SELECT test.ok(pg_temp.make('BBBBBB', :'maker', '3', 3, 86400) = 'made BBBBBB',
+  'then they don''t, and an unopened one''s code can be used again');
+SELECT test.ok(array_agg(code ORDER BY code) = ARRAY['AAAAAA', 'BBBBBB'],
+  'the unopened ones are gone, and the one with a visit is kept')
+FROM live_tables;
+
+\set table_code AAAAAA
+:remove_table
+SELECT test.ok(count(*) = 1, 'a table visited in the last day isn''t removed')
+FROM live_tables WHERE code = 'AAAAAA';
+UPDATE live_tables SET last_visit_at = now() - interval '1 day' WHERE code = 'AAAAAA';
+:remove_table
+SELECT test.ok(count(*) = 0, 'one that wasn''t is')
+FROM live_tables WHERE code = 'AAAAAA';

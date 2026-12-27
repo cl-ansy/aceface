@@ -372,13 +372,9 @@ id|name
 (2 rows)
 
 == visit_table
-BEGIN
-code
-R7K2PQM
+is_there
+t
 (1 row)
-UPDATE 1
-INSERT 0 1
-COMMIT
 
 == visited_tables
 code
@@ -394,13 +390,10 @@ AB23CD||5
 R7K2PQM|Lucky wheel|1
 (2 rows)
 
-== tables_made_today
-by_player|by_ip
-2|2
+== create_table
+outcome|table_code
+made|CD67EF
 (1 row)
-
-== remove_unopened_tables
-DELETE 1
 
 == remove_table
 DELETE 0

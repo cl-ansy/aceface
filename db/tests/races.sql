@@ -681,3 +681,159 @@ DELETE FROM email_sends;
 SELECT test.overlap(test.unlocked_send('a', '1', '9, 9, 9, 1'),
   test.unlocked_send('b', '2', '9, 9, 9, 1')) \g /dev/null
 SELECT test.ok(count(*) = 2, '  without the lock, both are') FROM email_sends;
+
+-- THE LAST TABLE UNDER EACH LIMIT
+
+-- What each call answered, by the code it drew.
+CREATE TABLE test.answers (code text, outcome text, table_code text);
+GRANT INSERT ON test.answers TO aceface_worker;
+
+CREATE FUNCTION test.make(
+  code text, maker uuid, ip text, limits text, key uuid DEFAULT gen_random_uuid()
+) RETURNS text LANGUAGE sql AS $$
+  SELECT format('INSERT INTO test.answers
+    SELECT %1$L, * FROM create_table(%1$L, %2$L, %3$L, %4$L, NULL, now(), %5$s); ',
+    code, maker, ip, key, limits);
+$$;
+
+CREATE FUNCTION test.unlocked_make(
+  code text, maker uuid, ip text, limits text, key uuid DEFAULT gen_random_uuid()
+) RETURNS text LANGUAGE sql AS $$
+  SELECT format('INSERT INTO live_tables (code, creator_id, ip, idempotency_key,
+      created_at)
+    SELECT %1$L, %2$L, %3$L, %4$L, now()
+    FROM (VALUES (%5$s)) AS most (per_player, per_ip)
+    WHERE NOT EXISTS (SELECT FROM live_tables
+        WHERE creator_id = %2$L AND idempotency_key = %4$L)
+      AND (SELECT count(*) FROM live_tables WHERE creator_id = %2$L) < per_player
+      AND (SELECT count(*) FROM live_tables WHERE ip = %3$L) < per_ip
+    ON CONFLICT (code) DO NOTHING; ',
+    code, maker, ip, key, limits);
+$$;
+
+SELECT test.new_player(0) AS player, test.new_player(0) AS other \gset
+
+DELETE FROM live_tables;
+SELECT test.race(test.make('one', :'player', '1', '1, 9'),
+  test.make('two', :'player', '2', '1, 9')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND min(code) = 'one',
+  'of two tables at a player''s last place, from two IPs, one is made')
+FROM live_tables;
+SELECT test.ok(outcome = 'tooManyTables', '  and the second hears of the limit')
+FROM test.answers WHERE code = 'two';
+
+DELETE FROM live_tables;
+SELECT test.overlap(test.unlocked_make('one', :'player', '1', '1, 9'),
+  test.unlocked_make('two', :'player', '2', '1, 9')) \g /dev/null
+SELECT test.ok(count(*) = 2, '  without the lock, both are') FROM live_tables;
+
+DELETE FROM live_tables;
+SELECT test.race(test.make('one', :'player', '1', '9, 1'),
+  test.make('two', :'other', '1', '9, 1')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND min(code) = 'one',
+  'of two at an IP''s last place, from two players, one is made')
+FROM live_tables;
+
+DELETE FROM live_tables;
+SELECT test.overlap(test.unlocked_make('one', :'player', '1', '9, 1'),
+  test.unlocked_make('two', :'other', '1', '9, 1')) \g /dev/null
+SELECT test.ok(count(*) = 2, '  without the lock, both are') FROM live_tables;
+
+DELETE FROM live_tables;
+SELECT test.overlap(test.make('one', :'player', '1', '1, 1'),
+  test.make('two', :'other', '2', '1, 1')) \g /dev/null
+SELECT test.ok(count(*) = 2, 'two with neither in common don''t wait for each other')
+FROM live_tables;
+
+-- ONE REQUEST SENT TWICE
+-- From two IPs, as when a phone changes networks, so only the player's lock can
+-- hold the second.
+
+DELETE FROM live_tables;
+TRUNCATE test.answers;
+SELECT gen_random_uuid() AS key \gset
+SELECT test.race(test.make('one', :'player', '1', '9, 9', :'key'),
+  test.make('two', :'player', '2', '9, 9', :'key')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
+  'one request sent twice at once makes one table')
+FROM live_tables;
+SELECT test.ok(outcome = 'repeat' AND table_code = 'one', '  and both get its code')
+FROM test.answers WHERE code = 'two';
+
+DELETE FROM live_tables;
+SELECT test.race(test.unlocked_make('one', :'player', '1', '9, 9', :'key'),
+  test.unlocked_make('two', :'player', '2', '9, 9', :'key')) AS outcome \gset
+SELECT test.ok(:'outcome' = '23505', '  without the lock, the second fails');
+
+-- TWO PLAYERS WHO DRAW ONE CODE
+-- The primary key holds the second, with no lock to take.
+
+DELETE FROM live_tables;
+TRUNCATE test.answers;
+SELECT test.race(test.make('one', :'player', '1', '9, 9'),
+  test.make('one', :'other', '2', '9, 9')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done'
+    AND array_agg(answers.outcome ORDER BY answers.outcome) = ARRAY['codeTaken', 'made'],
+  'of two players who draw one code at once, the second has to draw again')
+FROM test.answers;
+
+-- A VISIT AND A CLEANUP
+-- Neither takes a lock of its own. Both write the table's row, so the second
+-- waits, and then checks its WHERE against what the first left.
+
+CREATE FUNCTION test.visit(code text, player uuid) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('WITH visited AS (
+      UPDATE live_tables SET last_visit_at = now() WHERE code = %1$L RETURNING code
+    ), noted AS (
+      INSERT INTO table_visits (user_id, code) SELECT %2$L, code FROM visited
+      ON CONFLICT DO NOTHING
+    )
+    INSERT INTO test.answers
+    SELECT %1$L, EXISTS (SELECT FROM visited); ', code, player);
+$$;
+
+CREATE FUNCTION test.remove_table(code text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('DELETE FROM live_tables
+    WHERE code = %L AND last_visit_at <= now() - interval ''1 day''; ', code);
+$$;
+
+-- Only 'old', made two days ago and last visited then or never.
+CREATE FUNCTION test.old_table(maker uuid, last_visit_at timestamptz) RETURNS void
+LANGUAGE sql AS $$
+  DELETE FROM live_tables;
+  TRUNCATE test.answers;
+  INSERT INTO live_tables (code, creator_id, ip, idempotency_key, created_at,
+    last_visit_at)
+  VALUES ('old', maker, '1', gen_random_uuid(), now() - interval '2 days',
+    last_visit_at);
+$$;
+
+SELECT test.old_table(:'player', NULL) \g /dev/null
+SELECT test.race(test.visit('old', :'other'),
+  test.make('new', :'player', '1', '9, 9')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND count(user_id) = 1,
+  'a table that''s being opened is kept by a cleanup of unopened ones')
+FROM live_tables LEFT JOIN table_visits USING (code) WHERE code = 'old';
+
+SELECT test.old_table(:'player', NULL) \g /dev/null
+SELECT test.race(test.make('new', :'player', '1', '9, 9'),
+  test.visit('old', :'other')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND outcome = 'false',
+  '  and one that arrives during the cleanup finds no table')
+FROM test.answers WHERE code = 'old';
+
+SELECT test.old_table(:'player', now() - interval '2 days') \g /dev/null
+SELECT test.race(test.visit('old', :'other'), test.remove_table('old'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND count(user_id) = 1,
+  'a table someone comes back to is kept by its own removal')
+FROM live_tables LEFT JOIN table_visits USING (code) WHERE code = 'old';
+
+SELECT test.old_table(:'player', now() - interval '2 days') \g /dev/null
+SELECT test.race(test.remove_table('old'), test.visit('old', :'other'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND outcome = 'false',
+  '  and one that arrives during the removal finds no table')
+FROM test.answers WHERE code = 'old';

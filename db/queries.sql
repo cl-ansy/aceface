@@ -514,7 +514,8 @@ ORDER BY played.round_id;
 -- migrations/0002_money_functions.sql. repay_debt, declare_bankruptcy and
 -- saved_grants are there too, and called the same way. The two that count
 -- guesses and emails are in migrations/0003_account_functions.sql, with those that
--- set a password, and their limits are the Worker's.
+-- set a password, and their limits are the Worker's. create_table is in
+-- migrations/0004_table_functions.sql, and its limits are the Worker's too.
 
 -- name: open_wallet
 -- Gives a new player their wallet and the starting grant, once.
@@ -575,14 +576,16 @@ WHERE "id" = ANY (ARRAY[:'player_id', :'new_player_id']::uuid[])
 ORDER BY name;
 
 -- name: visit_table
--- Notes that a player is on their way to a live table, which keeps the cleanup off it. No row from the first statement means there's no such table.
-BEGIN;
-UPDATE live_tables SET last_visit_at = now()
-WHERE code = :'table_code' RETURNING code;
-INSERT INTO table_visits (user_id, code)
-SELECT :'new_player_id', code FROM live_tables WHERE code = :'table_code'
-ON CONFLICT DO NOTHING;
-COMMIT;
+-- Notes that a player is on their way to a live table, which keeps the cleanup off it. False when there's no such table.
+WITH visited AS (
+  UPDATE live_tables SET last_visit_at = now()
+  WHERE code = :'table_code' RETURNING code
+), noted AS (
+  INSERT INTO table_visits (user_id, code)
+  SELECT :'new_player_id', code FROM visited
+  ON CONFLICT DO NOTHING
+)
+SELECT EXISTS (SELECT FROM visited) AS is_there;
 
 -- name: visited_tables
 -- Every live table a player may have a page open at.
@@ -602,19 +605,10 @@ SELECT code, name, seats_taken FROM (
 ) AS emptiest
 ORDER BY seats_taken DESC, created_at DESC, code;
 
--- name: tables_made_today
--- How many tables a player and an IP have made in a day, for their limits.
-SELECT
-  (SELECT count(*) FROM live_tables
-    WHERE creator_id = :'player_id'
-      AND created_at > now() - interval '1 day') AS by_player,
-  (SELECT count(*) FROM live_tables
-    WHERE ip = :'ip' AND created_at > now() - interval '1 day') AS by_ip;
-
--- name: remove_unopened_tables
--- Clears out tables made over a day ago that nobody opened, which have no object to do it.
-DELETE FROM live_tables
-WHERE last_visit_at IS NULL AND created_at <= now() - interval '1 day';
+-- name: create_table
+-- Makes a table, or says it's a repeat, past a limit, or that its code is taken. Tables made over a day ago that nobody opened are cleared out first, since they have no object to do it.
+SELECT * FROM create_table(:'new_table_code', :'player_id', :'ip', :'request_key',
+  'Night owls', now(), 10, 20);
 
 -- name: remove_table
 -- Takes a table out once it's been empty a day, unless someone has visited since it emptied. Its visits go with it.
