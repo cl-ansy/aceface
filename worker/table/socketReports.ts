@@ -1,7 +1,7 @@
 import type { HostNotice } from "@aceface/engine";
 
 import { readNames } from "../accounts/playerNames.ts";
-import { readWallet } from "../money.ts";
+import { readWallet } from "../d1Money.ts";
 import { RETRY_MS, walletOf } from "./outbox.ts";
 import { hasLeftUnpaid, seatedSittings } from "./sittings.ts";
 import type { TableRecord } from "./tableStorage.ts";

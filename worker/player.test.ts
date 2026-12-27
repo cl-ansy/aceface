@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 
 import { PERMANENT_TABLES, STARTING_GRANT_CENTS } from "../apiContract.ts";
-import { openWallet, readWallet } from "./money.ts";
+import { openWallet, readWallet } from "./d1Money.ts";
 import {
   cookiesFrom,
   createGuest,

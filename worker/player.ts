@@ -23,8 +23,8 @@ import {
   openWallet,
   repayDebt,
   takeMarker,
-} from "./money.ts";
-import type { LedgerSitting, MoneyResult } from "./money.ts";
+} from "./d1Money.ts";
+import type { LedgerSitting, MoneyResult } from "./d1Money.ts";
 import {
   BAD_REQUEST,
   CONFLICT,

@@ -6,7 +6,7 @@ import {
 import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
-import { buyIn, openWallet } from "../money.ts";
+import { buyIn, openWallet } from "../d1Money.ts";
 import { mainTable } from "../testing/seats.ts";
 import storedRow from "../testing/storedRow.json";
 

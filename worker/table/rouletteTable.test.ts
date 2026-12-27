@@ -20,7 +20,7 @@ import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { ROULETTE_TABLE, STARTING_GRANT_CENTS } from "../../apiContract.ts";
-import { readWallet } from "../money.ts";
+import { readWallet } from "../d1Money.ts";
 import { sendEntries } from "./outbox.ts";
 import type { OutboxItem } from "./outbox.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";

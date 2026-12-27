@@ -19,8 +19,8 @@ import {
   repayDebt,
   seatMarkerEntry,
   takeMarker,
-} from "./money.ts";
-import type { LedgerSitting, MarkerResult, MoneyResult } from "./money.ts";
+} from "./d1Money.ts";
+import type { LedgerSitting, MarkerResult, MoneyResult } from "./d1Money.ts";
 import { changeBalance } from "./testing/ledger.ts";
 
 const TODAY = new Date("2026-12-22T09:00:00Z");

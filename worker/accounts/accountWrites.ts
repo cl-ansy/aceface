@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { LINK_PURPOSES, LINK_SECONDS } from "../../apiContract.ts";
-import { savedGrants } from "../money.ts";
+import { savedGrants } from "../d1Money.ts";
 
 /** What a link is for. Its token's row holds this. */
 const accountLinkSchema = z.object({

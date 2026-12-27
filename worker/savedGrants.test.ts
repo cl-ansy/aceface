@@ -13,8 +13,8 @@ import {
   refundBuyIn,
   SAVED_BALANCE_CENTS,
   seatMarkerEntry,
-} from "./money.ts";
-import type { LedgerSitting } from "./money.ts";
+} from "./d1Money.ts";
+import type { LedgerSitting } from "./d1Money.ts";
 import { sendEntries } from "./table/outbox.ts";
 import {
   cookiesFrom,

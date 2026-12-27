@@ -1,6 +1,6 @@
 import type { GameName } from "../../apiContract.ts";
-import { ledgerInsert, savedTopUp } from "../money.ts";
-import type { LedgerEntry } from "../money.ts";
+import { ledgerInsert, savedTopUp } from "../d1Money.ts";
+import type { LedgerEntry } from "../d1Money.ts";
 
 /** A round that's over, for its history. */
 export type RoundEntry = {

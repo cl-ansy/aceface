@@ -18,8 +18,8 @@ import {
   payoutEntry,
   refundBuyIn,
   seatMarkerEntry,
-} from "../money.ts";
-import type { LedgerSitting } from "../money.ts";
+} from "../d1Money.ts";
+import type { LedgerSitting } from "../d1Money.ts";
 import { areSeatsReported, nextAlarmAt, VACANT_MS } from "./alarmTime.ts";
 import {
   capRounds,

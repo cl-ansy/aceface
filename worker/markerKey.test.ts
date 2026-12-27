@@ -17,7 +17,7 @@ import { displayedViewAtom, tableViewAtom } from "@/state/tableViews";
 import { walletAtom } from "@/state/wallet";
 
 import { IDEMPOTENCY_KEY_HEADER } from "../apiContract.ts";
-import { openWallet, readWallet } from "./money.ts";
+import { openWallet, readWallet } from "./d1Money.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "./testing/guest.ts";
 import type { Guest } from "./testing/guest.ts";
 import { changeBalance } from "./testing/ledger.ts";

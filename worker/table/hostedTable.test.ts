@@ -16,8 +16,8 @@ import { z } from "zod";
 
 import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
 import { SIT_ANSWER_MS } from "./hostedTable.ts";
-import { buyIn, openWallet, payoutEntry } from "../money.ts";
-import type { LedgerSitting } from "../money.ts";
+import { buyIn, openWallet, payoutEntry } from "../d1Money.ts";
+import type { LedgerSitting } from "../d1Money.ts";
 import {
   MAX_RETRY_MS,
   MAX_UNSENT_ROUNDS,
