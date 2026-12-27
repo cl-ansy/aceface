@@ -639,7 +639,7 @@ describe("money at a table", () => {
     expect(await readWallet(client, userId)).toBeNull();
   });
 
-  test("a refund for a player from D1, whose id isn't a uuid, does nothing", async () => {
+  test("a refund for a player from before Postgres, whose id isn't a uuid, does nothing", async () => {
     const refund = refundBuyIn(client, sittingOf("u".repeat(32)));
 
     await expect(refund).resolves.toBeUndefined();

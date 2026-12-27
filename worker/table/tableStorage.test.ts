@@ -20,15 +20,15 @@ import { requestPool } from "../postgres.ts";
 import { mainTable } from "../testing/seats.ts";
 import storedRow from "../testing/storedRow.json";
 
-// A row as a table stored it while D1 refused its money. It stands for the
-// tables already out there, so a change to a column never regenerates it.
+// A row as a table stored it while the database refused its money. It stands
+// for the tables already out there, so a change to a column never regenerates it.
 
-/** Has a seat, and a marker D1 hasn't heard of. */
+/** Has a seat, and a marker the database hasn't heard of. */
 const BORROWER = {
   id: "5LekVNnl7AHtJHycS4bm9ARRi9DsuRo7",
   ref: "f5190053-4f85-42eb-92c2-db9bdf6b8607",
 };
-/** Left between rounds, and D1 doesn't have their `cashOut`. */
+/** Left between rounds, and the database doesn't have their `cashOut`. */
 const OWED = {
   id: "pboCbdftYl7vs2CiThXdARzzocOOZpMV",
   ref: "49a1a509-cfde-41a3-a486-9b4370169b3f",
@@ -69,7 +69,7 @@ async function openPlayer({ id, ref }: typeof OWED): Promise<void> {
   await buyIn(db, { userId: id, tableId: "main", ref });
 }
 
-/** Loads the row as it was stored, or with a uuid for each player in place of their id from D1. */
+/** Loads the row as it was stored, or with a uuid for each player in place of their old id. */
 async function loadStoredRow(
   uuids: ReadonlyMap<string, string> = new Map(),
 ): Promise<void> {
@@ -147,7 +147,7 @@ afterAll(() => db.end());
 test("a table with the same row pays players Postgres knows", async () => {
   vi.spyOn(console, "error").mockReturnValue();
   const known = [BORROWER, OWED, SETTLING, SITTING_DOWN].map((player) => ({
-    d1Id: player.id,
+    oldId: player.id,
     id: crypto.randomUUID(),
     ref: player.ref,
   }));
@@ -156,7 +156,7 @@ test("a table with the same row pays players Postgres knows", async () => {
     await openPlayer(player);
   }
 
-  await loadStoredRow(new Map(known.map(({ d1Id, id }) => [d1Id, id])));
+  await loadStoredRow(new Map(known.map(({ oldId, id }) => [oldId, id])));
   await settle(borrower?.id ?? "");
 
   const { rows } = await db.query(
@@ -183,7 +183,7 @@ test("a table with the same row pays players Postgres knows", async () => {
   ]);
 });
 
-describe("a table stored with players from D1", () => {
+describe("a table stored with players from before Postgres", () => {
   let dropped: ReadonlyArray<string | undefined>;
 
   // Once, since the table goes on looking for where the player sitting down has been.

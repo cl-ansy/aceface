@@ -48,8 +48,8 @@ const ROUTES = [
 ] as const;
 // Twice the limit and one more, since the minute it counts can turn partway through.
 const LOOP_REQUESTS = 201;
-/** Better Auth's own kind, which D1 had. */
-const D1_USER_ID = "5LekVNnl7AHtJHycS4bm9ARRi9DsuRo7";
+/** Better Auth's own kind, which players had before Postgres. */
+const OLD_USER_ID = "5LekVNnl7AHtJHycS4bm9ARRi9DsuRo7";
 
 const db = requestPool();
 
@@ -172,8 +172,8 @@ const cachedSessionSchema = z.object({
   expiresAt: z.number(),
 });
 
-/** The player's cookie as D1 left it: its cached session has their old id, and the database has no session for it. */
-async function moveCookieToD1(): Promise<void> {
+/** The player's cookie from before Postgres: its cached session has their old id, and the database has no session for it. */
+async function putOldIdInCookie(): Promise<void> {
   const [name = "", value = ""] =
     cookie
       .split("; ")
@@ -184,8 +184,8 @@ async function moveCookieToD1(): Promise<void> {
   );
   const session = {
     ...cached.session,
-    session: { ...cached.session.session, userId: D1_USER_ID },
-    user: { ...cached.session.user, id: D1_USER_ID },
+    session: { ...cached.session.session, userId: OLD_USER_ID },
+    user: { ...cached.session.user, id: OLD_USER_ID },
   };
   const { expiresAt } = cached;
   const key = await crypto.subtle.importKey(
@@ -221,14 +221,14 @@ function base64Url(bytes: Uint8Array): string {
 }
 
 describe("a cookie from before the move to Postgres", () => {
-  beforeEach(moveCookieToD1);
+  beforeEach(putOldIdInCookie);
 
   test("is still a session to Better Auth while it's cached", async () => {
     const session = await createAuth(env, ORIGIN, db).api.getSession({
       headers: { cookie },
     });
 
-    expect(session?.user.id).toBe(D1_USER_ID);
+    expect(session?.user.id).toBe(OLD_USER_ID);
   });
 
   test.each(ROUTES)("is a 401 at %s %s", async (method, path) => {

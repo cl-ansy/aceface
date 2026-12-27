@@ -206,8 +206,8 @@ export async function recordEntries(
 
 /**
  * Whether `recordEntries` failed in a way that sending the same entries again
- * can't fix: the player has no wallet, the sitting isn't open, or the id is one
- * from D1, which isn't a uuid.
+ * can't fix: the player has no wallet, the sitting isn't open, or the id is
+ * from before Postgres, which isn't a uuid.
  */
 export function isRefusedForGood(error: unknown): boolean {
   return (

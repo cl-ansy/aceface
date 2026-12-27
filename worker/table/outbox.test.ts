@@ -30,8 +30,8 @@ import { tableNamed } from "../testing/seats.ts";
 const MAX_ROW_BYTES = 8_000_000;
 /** One more digit on every spot, and the message that sets the bets is past `MAX_MESSAGE_BYTES`. */
 const LONGEST_AMOUNT_CENTS = 10 ** 14;
-/** As D1 had them, which a table stored before Postgres still has. */
-const D1_USER_ID = "u".repeat(32);
+/** As they were before Postgres, which a table stored then still has. */
+const OLD_USER_ID = "u".repeat(32);
 const ROULETTE = { game: "roulette", rules: createTableRules() } as const;
 const BLACKJACK = { game: "blackjack", rules: DEFAULT_TABLE_RULES } as const;
 const WALLET_CENTS = 700;
@@ -147,11 +147,11 @@ describe("a round", () => {
       }),
     ],
     [
-      "of a player from D1",
+      "of a player from before Postgres",
       () => ({
         players: roundOf().players.map((player) => ({
           ...player,
-          userId: D1_USER_ID,
+          userId: OLD_USER_ID,
         })),
       }),
     ],
@@ -187,9 +187,9 @@ describe("a round", () => {
 });
 
 describe("money", () => {
-  test("of a player from D1 is refused for good, and the rest is paid", async () => {
+  test("of a player from before Postgres is refused for good, and the rest is paid", async () => {
     const theirs = payoutEntry(
-      { ...sitting, userId: D1_USER_ID },
+      { ...sitting, userId: OLD_USER_ID },
       "cashOut",
       WALLET_CENTS,
     );
