@@ -2,7 +2,7 @@ import { createRandomInt } from "@aceface/engine";
 
 import { CODE_LENGTH, CODE_PREFIXES } from "../../apiContract.ts";
 import type { GameName } from "../../apiContract.ts";
-import { againOnDeadlock } from "../accounts/againOnDeadlock.ts";
+import { againOnDeadlock } from "../postgres.ts";
 import type { Queryable } from "../postgres.ts";
 
 /** Without 0, O, 1, I and L, which look alike. */

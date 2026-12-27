@@ -1,8 +1,8 @@
 import { BROKE_BELOW_CENTS, MARKER_CENTS } from "@aceface/engine";
 import type { PlayerWallet } from "@aceface/engine";
-import { DatabaseError } from "pg";
 
 import { STARTING_GRANT_CENTS } from "../apiContract.ts";
+import { hasCode } from "./postgres.ts";
 import type { Queryable } from "./postgres.ts";
 
 /** What saving an account brings a lower balance up to. */
@@ -357,10 +357,6 @@ async function againOnCheckViolation<Result>(
     }
     return send();
   }
-}
-
-export function hasCode(error: unknown, code: string): boolean {
-  return error instanceof DatabaseError && error.code === code;
 }
 
 function walletFrom(row: WalletRow): PlayerWallet {

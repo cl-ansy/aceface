@@ -3,8 +3,8 @@ import { z } from "zod";
 
 import { LINK_PURPOSES, LINK_SECONDS } from "../../apiContract.ts";
 import { SAVED_BALANCE_CENTS } from "../money.ts";
+import { againOnDeadlock } from "../postgres.ts";
 import type { Queryable } from "../postgres.ts";
-import { againOnDeadlock } from "./againOnDeadlock.ts";
 
 // https://www.postgresql.org/docs/current/errcodes-appendix.html
 const UNIQUE_VIOLATION = "23505";

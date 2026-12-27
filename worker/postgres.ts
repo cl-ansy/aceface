@@ -1,9 +1,11 @@
 import { env, waitUntil } from "cloudflare:workers";
-import { Client, Pool, types, TypeOverrides } from "pg";
-import type { DatabaseError } from "pg";
+import { Client, DatabaseError, Pool, types, TypeOverrides } from "pg";
 
 /** What a statement can be sent on: a client, or a pool, which picks one. */
 export type Queryable = Pick<Client, "query">;
+
+// https://www.postgresql.org/docs/current/errcodes-appendix.html
+const DEADLOCK_DETECTED = "40P01";
 
 /** A Worker can have six connections open at once, and Turnstile's check is one. */
 const MAX_REQUEST_CLIENTS = 5;
@@ -80,5 +82,27 @@ export async function withClient<Result>(
     return await work(client);
   } finally {
     waitUntil(client.end());
+  }
+}
+
+export function hasCode(error: unknown, code: string): boolean {
+  return error instanceof DatabaseError && error.code === code;
+}
+
+/**
+ * Sends a call once more when Postgres ended it to break a deadlock, which rolls
+ * it back whole. Two deletes of the same guesses can each wait for the other.
+ * Never for a call in a caller's transaction, which that error has already ended.
+ */
+export async function againOnDeadlock<Result>(
+  send: () => Promise<Result>,
+): Promise<Result> {
+  try {
+    return await send();
+  } catch (error) {
+    if (!hasCode(error, DEADLOCK_DETECTED)) {
+      throw error;
+    }
+    return send();
   }
 }
