@@ -14,6 +14,10 @@
 -- These lock the user's row. One that needs the wallet too locks that first, the
 -- order the movements have: changing a wallet twice in one transaction makes
 -- Postgres check its user again, which takes a lock on that row.
+--
+-- That order needs a wallet to lock. With none, a save has only the user's row,
+-- and a wallet opened just then is locked after it, which can deadlock with a
+-- movement. So the caller opens the wallet before a save.
 
 -- Does what a link is for: 'save' turns a guest into a saved player, with no
 -- debt and a low balance topped up, and 'reset' gives a saved one a new password.

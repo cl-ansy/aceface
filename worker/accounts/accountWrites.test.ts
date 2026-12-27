@@ -474,6 +474,23 @@ describe("two requests at once", () => {
     });
   });
 
+  test("save a guest with no wallet with the first of two links", async () => {
+    const userId = await insertUser(client);
+    const first = await sendSaveLink(userId);
+    const second = await sendSaveLink(userId);
+
+    const results = await race(holdWrites("account"), [
+      (own) => use(first, NEW_HASH, own),
+      (own) => use(second, THIRD_HASH, own),
+    ]);
+
+    expect(results).toEqual([true, false]);
+    expect(await storedUser(userId)).toMatchObject({
+      email: first.link.email,
+      passwords: [NEW_HASH],
+    });
+  });
+
   test("give an email to one of two guests", async () => {
     const email = "both@example.com";
     const guests = [await insertUser(client), await insertUser(client)];
