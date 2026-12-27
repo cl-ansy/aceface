@@ -11,7 +11,7 @@ const DEADLOCK_DETECTED = "40P01";
 const MAX_REQUEST_CLIENTS = 5;
 /** Under `SIT_ANSWER_MS`, so a sit hears why its buy-in failed, and under `RETRY_MS`, so a table's next try doesn't start with this one still connecting. */
 export const CONNECT_TIMEOUT_MS = 2000;
-/** Over the second Postgres waits before it breaks a deadlock, and with `CONNECT_TIMEOUT_MS` under `RETRY_MS`, so a table's next try doesn't start with this one still waiting. Postgres can still carry out what timed out here, so it has to be safe to send again. */
+/** Over the second Postgres waits before it breaks a deadlock, and with `CONNECT_TIMEOUT_MS` under `RETRY_MS`, so a table's next try doesn't start with this one still waiting on a Postgres that never answers. That holds because the outbox sends nothing more in a try once a query goes unanswered. Postgres can still carry out what timed out here, so it has to be safe to send again. */
 export const QUERY_TIMEOUT_MS = 2500;
 
 function safeInteger(text: string): number {

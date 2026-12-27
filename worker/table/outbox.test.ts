@@ -6,6 +6,7 @@ import {
 } from "@aceface/engine/roulette";
 import type { RoundSummary } from "@aceface/engine/roulette";
 import { runInDurableObject } from "cloudflare:test";
+import { DatabaseError } from "pg";
 import {
   afterAll,
   afterEach,
@@ -23,7 +24,12 @@ import type { LedgerSitting } from "../money.ts";
 import { requestPool, withClient } from "../postgres.ts";
 import { acceptAll, refuseLedger } from "../testing/ledger.ts";
 import { insertUser, playerWith } from "../testing/postgresPlayers.ts";
-import { hangNextQuery, stopPostgres } from "../testing/queries.ts";
+import {
+  hangNextQuery,
+  interceptQuery,
+  stopPostgres,
+  watchQueries,
+} from "../testing/queries.ts";
 import { tableNamed } from "../testing/seats.ts";
 
 /** https://developers.cloudflare.com/durable-objects/platform/limits/ */
@@ -289,6 +295,45 @@ test("nothing more is sent once an entry is never answered", async () => {
     failures: [{ entry: first }],
   });
   expect(await roundsAt(second)).toEqual([]);
+});
+
+test("nothing more is sent once the money is never answered", async () => {
+  const other = await withClient((client) => playerWith(client, WALLET_CENTS));
+  const entries = [
+    payoutEntry(sitting, "cashOut", WALLET_CENTS),
+    payoutEntry(await sittingOf(other), "cashOut", WALLET_CENTS),
+    roundOf(),
+  ];
+  hangNextQuery(/record_entries/);
+  const queries = watchQueries();
+
+  const result = await sendEntries(ROULETTE, entries);
+
+  expect(queries.sent()).toEqual([expect.stringContaining("record_entries")]);
+  expect(result).toEqual({
+    recorded: [],
+    refused: [],
+    failures: [],
+    batchError: expect.any(Error),
+  });
+});
+
+test("no round is sent once money sent alone is never answered", async () => {
+  const cashOut = payoutEntry(sitting, "cashOut", WALLET_CENTS);
+  const round = roundOf();
+  interceptQuery(/record_entries/, () =>
+    Promise.reject(new DatabaseError("Postgres is busy", 0, "error")),
+  );
+  hangNextQuery(/record_entries/);
+
+  const result = await sendEntries(ROULETTE, [cashOut, round]);
+
+  expect(result).toMatchObject({
+    recorded: [],
+    refused: [],
+    failures: [{ entry: cashOut }],
+  });
+  expect(await roundsAt(round)).toEqual([]);
 });
 
 test("nothing is refused while Postgres is down", async () => {

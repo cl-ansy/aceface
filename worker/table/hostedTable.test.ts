@@ -11,6 +11,7 @@ import {
   runInDurableObject,
 } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
+import { DatabaseError } from "pg";
 import {
   afterAll,
   afterEach,
@@ -2675,7 +2676,9 @@ describe("a batch Postgres refuses", () => {
     const log = vi.spyOn(console, "error").mockReturnValue();
     const guest = await leftUnpaid();
     log.mockClear();
-    failNextQuery(PAYOUT);
+    interceptQuery(PAYOUT, () =>
+      Promise.reject(new DatabaseError("Postgres is busy", 0, "error")),
+    );
 
     await runNextAlarm();
     await outboxSent();
@@ -2685,7 +2688,7 @@ describe("a batch Postgres refuses", () => {
       expect.objectContaining({
         log: "outboxBatchFailed",
         entries: 1,
-        error: expect.stringContaining("Postgres is down"),
+        error: expect.stringContaining("Postgres is busy"),
       }),
     ]);
   });

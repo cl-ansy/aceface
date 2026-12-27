@@ -123,7 +123,8 @@ export type RoundTable = {
  * money doesn't all go in together each movement goes alone, so one Postgres
  * won't take yet holds back only the same player's later ones. A `cashOut` that
  * landed before an earlier payment or a marker's debt would say the player has
- * settled up when they haven't.
+ * settled up when they haven't. Once Postgres doesn't answer, nothing more is
+ * sent, since each would wait on the same dead connection.
  */
 export async function sendEntries(
   table: RoundTable,
@@ -132,6 +133,12 @@ export async function sendEntries(
   try {
     return await withClient(async (client) => {
       const money = await sendMoney(client, entries.filter(isMoney));
+      if (
+        isUnanswered(money.batchError) ||
+        money.failures.some(({ error }) => isUnanswered(error))
+      ) {
+        return money;
+      }
       const rounds = await sendOneByOne(entries.filter(isRound), (entry) =>
         saveRound(client, table, entry),
       );
@@ -158,6 +165,9 @@ async function sendMoney(
     await recordEntries(client, entries);
     return { recorded: entries, refused: [], failures: [], batchError: null };
   } catch (error) {
+    if (isUnanswered(error)) {
+      return { recorded: [], refused: [], failures: [], batchError: error };
+    }
     const alone = await sendOneByOne(entries, (entry) =>
       recordEntries(client, [entry]),
     );
@@ -188,13 +198,17 @@ async function sendOneByOne<Entry extends OutboxEntry>(
         entry,
         error,
       });
-      // Postgres never answered, so the rest would each wait on the same dead connection.
-      if (!(error instanceof DatabaseError)) {
+      if (isUnanswered(error)) {
         break;
       }
     }
   }
   return { recorded, refused, failures };
+}
+
+/** Whether a query failed with no word from Postgres, as when it times out or the connection drops. */
+function isUnanswered(error: unknown): boolean {
+  return error !== null && !(error instanceof DatabaseError);
 }
 
 function isEntryRefused(entry: OutboxEntry, error: unknown): boolean {
