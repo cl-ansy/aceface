@@ -20,10 +20,10 @@ import { MAX_UNSENT_ROUNDS, newItem, sendEntries } from "./outbox.ts";
 import type { RoundEntry } from "./outbox.ts";
 import { buyIn, payoutEntry, readWallet, seatMarkerEntry } from "../money.ts";
 import type { LedgerSitting } from "../money.ts";
-import { requestPool, withClient } from "../postgres.ts";
+import { QUERY_TIMEOUT_MS, requestPool, withClient } from "../postgres.ts";
 import { acceptAll, refuseLedger } from "../testing/ledger.ts";
 import { insertUser, playerWith } from "../testing/postgresPlayers.ts";
-import { stopPostgres } from "../testing/queries.ts";
+import { hangNextQuery, stopPostgres } from "../testing/queries.ts";
 import { tableNamed } from "../testing/seats.ts";
 
 /** https://developers.cloudflare.com/durable-objects/platform/limits/ */
@@ -47,6 +47,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   await acceptAll();
 });
@@ -275,6 +276,23 @@ describe("money", () => {
 
     expect(recorded).toEqual([cashOut]);
   });
+});
+
+test("nothing more is sent once an entry is never answered", async () => {
+  const [first, second] = [roundOf(), roundOf()];
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const hung = hangNextQuery(/save_round/);
+  const sending = sendEntries(ROULETTE, [first, second]);
+  await hung();
+
+  vi.advanceTimersByTime(QUERY_TIMEOUT_MS);
+
+  expect(await sending).toMatchObject({
+    recorded: [],
+    refused: [],
+    failures: [{ entry: first }],
+  });
+  expect(await roundsAt(second)).toEqual([]);
 });
 
 test("nothing is refused while Postgres is down", async () => {

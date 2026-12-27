@@ -1,4 +1,5 @@
 import type { RoundResult } from "@aceface/engine";
+import { DatabaseError } from "pg";
 
 import type { GameName } from "../../apiContract.ts";
 import { isMovementRefused, recordEntries } from "../money.ts";
@@ -187,6 +188,10 @@ async function sendOneByOne<Entry extends OutboxEntry>(
         entry,
         error,
       });
+      // Postgres never answered, so the rest would each wait on the same dead connection.
+      if (!(error instanceof DatabaseError)) {
+        break;
+      }
     }
   }
   return { recorded, refused, failures };

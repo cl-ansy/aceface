@@ -1,7 +1,14 @@
 import { env } from "cloudflare:workers";
-import { Client } from "pg";
+import { Client, Connection } from "pg";
 import type { QueryResult } from "pg";
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
+
+declare module "pg" {
+  interface Connection {
+    /** pg's own, which its types leave out. */
+    sync(): void;
+  }
+}
 
 type Send = () => Promise<QueryResult>;
 type Interceptor = {
@@ -75,6 +82,21 @@ function isCallback(value: unknown): value is Callback {
 /** Has the next query whose SQL matches fail, as when a connection drops. */
 export function failNextQuery(sql: RegExp): void {
   interceptQuery(sql, () => Promise.reject(new Error("Postgres is down")));
+}
+
+/** Has the next query whose SQL matches never get an answer, on a connection that stays open, and waits until it's sent. It needs values, since only those wait for a sync. */
+export function hangNextQuery(sql: RegExp): () => Promise<void> {
+  let isSent = false;
+  interceptQuery(sql, (send) => {
+    // Postgres holds its answer, and the write, until it's sent this.
+    vi.spyOn(Connection.prototype, "sync").mockReturnValueOnce(undefined);
+    isSent = true;
+    return send();
+  });
+  return () =>
+    vi.waitFor(() => {
+      expect(isSent).toBe(true);
+    });
 }
 
 /** Watches what's sent to Postgres from here on. `vi.restoreAllMocks` ends it. */

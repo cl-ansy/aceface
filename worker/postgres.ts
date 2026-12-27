@@ -11,6 +11,8 @@ const DEADLOCK_DETECTED = "40P01";
 const MAX_REQUEST_CLIENTS = 5;
 /** Under `SIT_ANSWER_MS`, so a sit hears why its buy-in failed, and under `RETRY_MS`, so a table's next try doesn't start with this one still connecting. */
 export const CONNECT_TIMEOUT_MS = 2000;
+/** Over the second Postgres waits before it breaks a deadlock, and with `CONNECT_TIMEOUT_MS` under `RETRY_MS`, so a table's next try doesn't start with this one still waiting. Postgres can still carry out what timed out here, so it has to be safe to send again. */
+export const QUERY_TIMEOUT_MS = 2500;
 
 function safeInteger(text: string): number {
   const value = Number(text);
@@ -30,6 +32,7 @@ class RequestClient extends Client {
     super({
       connectionString: env.POSTGRES.connectionString,
       connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
+      query_timeout: QUERY_TIMEOUT_MS,
       types: TYPES,
     });
     // On Workers, pg emits an error whenever a client ends, and one with no listener is thrown.
