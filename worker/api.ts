@@ -49,7 +49,7 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
         { status: PAYLOAD_TOO_LARGE },
       );
     }
-    const auth = createAuth(env, origin);
+    const auth = createAuth(env, origin, env.DB);
     const { url, method } = request;
     const headers = new Headers(request.headers);
     if (SIGN_IN_ROUTES.has(routeName)) {
@@ -76,6 +76,7 @@ async function routeApi(request: Request, env: Env): Promise<Response> {
   const { headers, response: session } = await createAuth(
     env,
     origin,
+    env.DB,
   ).api.getSession({
     headers: request.headers,
     // The page asks this before each socket, whose own check skips the cache too.

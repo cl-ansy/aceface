@@ -351,7 +351,7 @@ describe("a guest who sets a password from the link", () => {
   test("isn't a guest in the cookie that keeps their session", async () => {
     const { cookie } = await newAccount("cookies@example.com");
 
-    const session = await createAuth(env, ORIGIN).api.getSession({
+    const session = await createAuth(env, ORIGIN, env.DB).api.getSession({
       headers: { cookie },
     });
 

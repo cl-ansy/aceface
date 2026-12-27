@@ -1,6 +1,7 @@
 import { getMigrations } from "better-auth/db/migration";
 import { env, exports } from "cloudflare:workers";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { Pool } from "pg";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { createAuth } from "./auth.ts";
 import {
@@ -49,7 +50,7 @@ describe("guest sign-in", () => {
     const response = await signInAsGuest();
 
     const { user } = await response.json<{ user: { id: string } }>();
-    const session = await createAuth(env, ORIGIN).api.getSession({
+    const session = await createAuth(env, ORIGIN, env.DB).api.getSession({
       headers: { cookie: cookiesFrom(response) },
     });
     expect(session?.user.id).toBe(user.id);
@@ -189,7 +190,9 @@ describe("a guest's session", () => {
 test("auth won't start without a secret", () => {
   const unsafeEnv = { ...env, BETTER_AUTH_SECRET: "" };
 
-  expect(() => createAuth(unsafeEnv, ORIGIN)).toThrow("BETTER_AUTH_SECRET");
+  expect(() => createAuth(unsafeEnv, ORIGIN, env.DB)).toThrow(
+    "BETTER_AUTH_SECRET",
+  );
 });
 
 test("a trailing slash doesn't reach a player's name", async () => {
@@ -261,13 +264,53 @@ describe("a sign-out", () => {
   });
 });
 
-test("the migrations hold everything Better Auth writes", async () => {
-  const { toBeAdded, toBeCreated } = await getMigrations(
-    createAuth(env, ORIGIN).options,
-  );
+describe("on Postgres", () => {
+  let pool: Pool;
 
-  expect({ toBeAdded, toBeCreated }).toEqual({
-    toBeAdded: [],
-    toBeCreated: [],
+  beforeEach(() => {
+    const opened = new Pool({
+      connectionString: env.POSTGRES.connectionString,
+    });
+    // On Workers, pg emits an error whenever a client ends, and one with no listener is thrown.
+    opened.on("error", (error) => {
+      if (!opened.ending) {
+        throw error;
+      }
+    });
+    pool = opened;
+  });
+
+  afterEach(() => pool.end());
+
+  test("the migrations hold everything Better Auth writes", async () => {
+    const { toBeAdded, toBeCreated } = await getMigrations(
+      createAuth(env, ORIGIN, pool).options,
+    );
+
+    expect({ toBeAdded, toBeCreated }).toEqual({
+      toBeAdded: [],
+      toBeCreated: [],
+    });
+  });
+
+  test("a guest signs in", async () => {
+    stubTurnstile(true);
+
+    const response = await createAuth(env, ORIGIN, pool).handler(
+      new Request(`${ORIGIN}/api/auth/sign-in/anonymous`, {
+        method: "POST",
+        headers: { origin: ORIGIN, "x-captcha-response": "token" },
+      }),
+    );
+
+    const { user } = await response.json<{ user: { id: string } }>();
+    const { rows } = await pool.query(
+      `SELECT "isAnonymous",
+         (SELECT count(*)::integer FROM "session"
+          WHERE "userId" = "user"."id") AS sessions
+       FROM "user" WHERE "id" = $1`,
+      [user.id],
+    );
+    expect(rows).toEqual([{ isAnonymous: true, sessions: 1 }]);
   });
 });

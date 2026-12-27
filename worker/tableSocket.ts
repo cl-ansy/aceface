@@ -48,7 +48,7 @@ async function openSocket(request: Request, env: Env): Promise<Response> {
   }
   // A renewed session's cookie has no way back from here, so /api/me renews it.
   // The cached one would still open a socket for a player who has signed out.
-  const session = await createAuth(env, origin).api.getSession({
+  const session = await createAuth(env, origin, env.DB).api.getSession({
     headers: request.headers,
     query: { disableRefresh: true, disableCookieCache: true },
   });
