@@ -2,12 +2,19 @@ import { fileURLToPath } from "node:url";
 
 import { runner } from "node-pg-migrate";
 
-export async function migrate(databaseUrl: string): Promise<void> {
+const MIGRATIONS_FOLDER = fileURLToPath(new URL("migrations", import.meta.url));
+
+export async function migrate(
+  databaseUrl: string,
+  folder = MIGRATIONS_FOLDER,
+): Promise<void> {
   await runner({
     databaseUrl,
-    dir: fileURLToPath(new URL("migrations", import.meta.url)),
+    dir: folder,
     migrationsTable: "pgmigrations",
     direction: "up",
+    // Previews share a database, so it can have another branch's migrations.
+    checkOrder: false,
     log: () => {},
   });
 }
