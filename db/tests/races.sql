@@ -404,3 +404,280 @@ SELECT test.ok(:'outcome' = 'done' AND count(*) = 2
 FROM rounds
 JOIN tables ON tables.id = table_id
 WHERE instance_id = :'instance';
+
+-- ACCOUNTS
+
+-- Runs the second transaction whole before the first commits, for one that has
+-- no lock to wait for.
+CREATE FUNCTION test.overlap(first text, second text) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM test.run('a', 'BEGIN; ' || first);
+  PERFORM test.run('b', 'BEGIN; ' || second || ' COMMIT;');
+  PERFORM test.run('a', 'COMMIT;');
+END;
+$$;
+
+-- A guest with a link to save their account, or a saved player whose password is
+-- 'old' with a link to reset it. The player's id is the link's token.
+CREATE FUNCTION test.linked_player(purpose text) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE
+  player uuid := test.new_player(0);
+BEGIN
+  UPDATE "user" SET "isAnonymous" = (purpose = 'save') WHERE "id" = player;
+  IF purpose = 'reset' THEN
+    INSERT INTO "account" ("accountId", "providerId", "userId", "password", "updatedAt")
+    VALUES (player, 'credential', player, 'old', now());
+  END IF;
+  INSERT INTO "verification" ("identifier", "value", "expiresAt")
+  VALUES (player, 'link-' || player, now() + interval '1 hour');
+  RETURN player;
+END;
+$$;
+
+CREATE FUNCTION test.finish_link(purpose text, player uuid, hash text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('SELECT finish_link(%L, %L, %L, %L, %L, ''kept'', now(), 100000); ',
+    purpose, player, player || '@example.com', player, hash);
+$$;
+
+CREATE FUNCTION test.replace_password(player uuid) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('SELECT replace_password(%L, ''old'', ''new'', ''kept'', ''none'',
+    now()); ', player);
+$$;
+
+CREATE FUNCTION test.new_session(player uuid) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('INSERT INTO "session" ("token", "userId", "expiresAt", "updatedAt")
+    VALUES (%1$L, %1$L, now() + interval ''1 day'', now()); ', player);
+$$;
+
+CREATE FUNCTION test.keep_session(player uuid) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('SELECT keep_session(%L, ''old''); ', player);
+$$;
+
+-- Only the statements that decide the race.
+CREATE FUNCTION test.unlocked_finish_link(purpose text, player uuid, hash text)
+RETURNS text LANGUAGE sql AS $$
+  SELECT format('INSERT INTO "account"
+      ("accountId", "providerId", "userId", "password", "updatedAt")
+    SELECT "id", ''credential'', "id", %3$L, now() FROM "user"
+    WHERE "id" = %2$L AND "isAnonymous" = (%1$L = ''save'')
+      AND EXISTS (SELECT FROM "verification" WHERE "identifier" = %2$L);
+    UPDATE "user" SET "isAnonymous" = false WHERE "id" = %2$L;
+    DELETE FROM "verification" WHERE "identifier" = %2$L; ',
+    purpose, player, hash);
+$$;
+
+CREATE FUNCTION test.unlocked_keep_session(player uuid) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('DELETE FROM "session" WHERE "token" = %L
+    AND NOT EXISTS (SELECT FROM "account"
+      WHERE "account"."userId" = "session"."userId" AND "password" = ''old''); ',
+    player);
+$$;
+
+-- TWO USES OF ONE LINK
+
+SELECT test.linked_player('save') AS player \gset
+SELECT test.race(test.finish_link('save', :'player', 'one'),
+  test.finish_link('save', :'player', 'two')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND min("password") = 'one',
+  'of two uses of a link that saves a guest, only the first sets a password')
+FROM "account" WHERE "userId" = :'player';
+
+SELECT test.linked_player('save') AS player \gset
+SELECT test.race(test.unlocked_finish_link('save', :'player', 'one'),
+  test.unlocked_finish_link('save', :'player', 'two')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 2, '  without the lock, both do')
+FROM "account" WHERE "userId" = :'player';
+
+SELECT test.linked_player('reset') AS player \gset
+SELECT test.race(test.finish_link('reset', :'player', 'one'),
+  test.finish_link('reset', :'player', 'two')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND min("password") = 'one',
+  'of two uses of a link that resets a password, only the first sets one')
+FROM "account" WHERE "userId" = :'player';
+
+SELECT test.linked_player('reset') AS player \gset
+SELECT test.race(test.unlocked_finish_link('reset', :'player', 'one'),
+  test.unlocked_finish_link('reset', :'player', 'two')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 2, '  without the lock, both do')
+FROM "account" WHERE "userId" = :'player' AND "password" <> 'old';
+
+-- A SIGN-IN AND A NEW PASSWORD
+-- In the first two the session is added after the change has deleted the others,
+-- so only keep_session can end it.
+
+SELECT test.linked_player('reset') AS player \gset
+SELECT test.race(test.replace_password(:'player'),
+  test.new_session(:'player') || test.keep_session(:'player')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 0,
+  'a session made with the old password during a change is ended')
+FROM "session" WHERE "userId" = :'player';
+
+SELECT test.linked_player('reset') AS player \gset
+SELECT test.overlap(test.replace_password(:'player'),
+  test.new_session(:'player') || test.unlocked_keep_session(:'player')) \g /dev/null
+SELECT test.ok(count(*) = 1, '  without the lock, it''s kept')
+FROM "session" WHERE "userId" = :'player';
+
+SELECT test.linked_player('reset') AS player \gset
+SELECT test.run('a', test.new_session(:'player')) \g /dev/null
+SELECT test.race(test.keep_session(:'player'), test.replace_password(:'player'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND count("session"."id") = 0,
+  'a change that arrives while a session is being kept ends it')
+FROM "account" LEFT JOIN "session" USING ("userId")
+WHERE "userId" = :'player' AND "password" = 'new';
+
+SELECT test.linked_player('save') AS player \gset
+SELECT test.run('a', 'BEGIN; ' || test.new_session(:'player')) \g /dev/null
+SELECT test.start('b', test.finish_link('save', :'player', 'new')) \g /dev/null
+SELECT test.wait_until_blocked('b', 'a') \g /dev/null
+SELECT test.start('a', test.keep_session(:'player') || 'COMMIT;') \g /dev/null
+SELECT test.finish('a') AS sign_in, test.finish('b') AS link \gset
+SELECT test.ok(:'sign_in' = 'done' AND :'link' = 'done',
+  'a link and a session added in one transaction with its check don''t deadlock');
+
+-- A SAVE AND A CASH-OUT
+-- a has the wallet when b asks for it, and then changes it twice, which takes a
+-- lock on the user's row too.
+
+CREATE FUNCTION test.cash_out_into(player uuid, save text) RETURNS text[]
+LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM test.run('a', 'BEGIN; ' || test.lock(player));
+  PERFORM test.start('b', 'BEGIN; ' || save || ' COMMIT;');
+  PERFORM test.wait_until_blocked('b', 'a');
+  PERFORM test.start('a', test.early_cash_out(player, 'one')
+    || format('SELECT test.move(%L, ''one'', ''cashOut'', 500, 0); COMMIT;', player));
+  RETURN ARRAY[test.finish('a'), test.finish('b')];
+END;
+$$;
+
+SELECT test.linked_player('save') AS player \gset
+SELECT test.move(:'player', 'one', 'buyIn', 0, 0) \g /dev/null
+SELECT test.ok(
+  test.cash_out_into(:'player', test.finish_link('save', :'player', 'new'))
+    = ARRAY['done', 'done'],
+  'a save that arrives during a cash-out doesn''t deadlock');
+SELECT test.ok(balance_cents = 100000, '  and tops up what was paid out')
+FROM wallets WHERE user_id = :'player';
+
+SELECT test.linked_player('save') AS player \gset
+SELECT test.move(:'player', 'one', 'buyIn', 0, 0) \g /dev/null
+SELECT test.ok(
+  '40P01' = ANY (test.cash_out_into(:'player', format(
+    'SELECT "id" FROM "user" WHERE "id" = %L FOR UPDATE; ', :'player')
+    || test.lock(:'player'))),
+  '  locking the user before the wallet does');
+
+-- THE LAST GUESS UNDER EACH LIMIT
+-- Each limit has one place left, and the other two have room.
+
+CREATE FUNCTION test.guess(email text, ip text, limits text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('SELECT reserve_guess(%L, %L, now(), 900, %s); ', email, ip, limits);
+$$;
+
+CREATE FUNCTION test.unlocked_guess(email text, ip text, limits text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('INSERT INTO password_guesses (email, ip, guessed_at)
+    SELECT %1$L, %2$L, now()
+    FROM (VALUES (%3$s)) AS most (per_both, per_email, per_ip)
+    WHERE (SELECT count(*) FROM password_guesses
+        WHERE email = %1$L AND ip = %2$L) < per_both
+      AND (SELECT count(*) FROM password_guesses WHERE email = %1$L) < per_email
+      AND (SELECT count(*) FROM password_guesses WHERE ip = %2$L) < per_ip; ',
+    email, ip, limits);
+$$;
+
+DELETE FROM password_guesses;
+SELECT test.race(test.guess('a', '1', '1, 9, 9'), test.guess('a', '1', '1, 9, 9'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
+  'of two guesses at the last place for an email and an IP, one is counted')
+FROM password_guesses;
+
+DELETE FROM password_guesses;
+SELECT test.overlap(test.unlocked_guess('a', '1', '1, 9, 9'),
+  test.unlocked_guess('a', '1', '1, 9, 9')) \g /dev/null
+SELECT test.ok(count(*) = 2, '  without the lock, both are') FROM password_guesses;
+
+DELETE FROM password_guesses;
+SELECT test.race(test.guess('a', '1', '9, 1, 9'), test.guess('a', '2', '9, 1, 9'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
+  'of two at the last place for an email, from two IPs, one is counted')
+FROM password_guesses;
+
+DELETE FROM password_guesses;
+SELECT test.overlap(test.unlocked_guess('a', '1', '9, 1, 9'),
+  test.unlocked_guess('a', '2', '9, 1, 9')) \g /dev/null
+SELECT test.ok(count(*) = 2, '  without the lock, both are') FROM password_guesses;
+
+DELETE FROM password_guesses;
+SELECT test.race(test.guess('a', '1', '9, 9, 1'), test.guess('b', '1', '9, 9, 1'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
+  'of two at the last place for an IP, at two emails, one is counted')
+FROM password_guesses;
+
+DELETE FROM password_guesses;
+SELECT test.overlap(test.unlocked_guess('a', '1', '9, 9, 1'),
+  test.unlocked_guess('b', '1', '9, 9, 1')) \g /dev/null
+SELECT test.ok(count(*) = 2, '  without the lock, both are') FROM password_guesses;
+
+DELETE FROM password_guesses;
+SELECT test.overlap(test.guess('a', '1', '1, 1, 1'),
+  test.guess('b', '2', '1, 1, 1')) \g /dev/null
+SELECT test.ok(count(*) = 2, 'two with neither in common don''t wait for each other')
+FROM password_guesses;
+
+-- THE LAST EMAIL UNDER A LIMIT
+
+CREATE FUNCTION test.send(inbox text, ip text, limits text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('SELECT reserve_email(%L, %L, now(), %s); ', inbox, ip, limits);
+$$;
+
+CREATE FUNCTION test.unlocked_send(inbox text, ip text, limits text) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('INSERT INTO email_sends (inbox, ip, sent_at)
+    SELECT %1$L, %2$L, now()
+    FROM (VALUES (%3$s)) AS most (per_inbox_hour, per_inbox_day, per_ip_day, per_day)
+    WHERE (SELECT count(*) FROM email_sends WHERE inbox = %1$L
+        AND sent_at > now() - interval ''1 hour'') < per_inbox_hour
+      AND (SELECT count(*) FROM email_sends WHERE inbox = %1$L) < per_inbox_day
+      AND (SELECT count(*) FROM email_sends WHERE ip = %2$L) < per_ip_day
+      AND (SELECT count(*) FROM email_sends) < per_day; ',
+    inbox, ip, limits);
+$$;
+
+DELETE FROM email_sends;
+SELECT test.race(test.send('a', '1', '1, 9, 9, 9'), test.send('a', '2', '1, 9, 9, 9'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
+  'of two emails at the last place for an inbox, one is counted')
+FROM email_sends;
+
+DELETE FROM email_sends;
+SELECT test.overlap(test.unlocked_send('a', '1', '1, 9, 9, 9'),
+  test.unlocked_send('a', '2', '1, 9, 9, 9')) \g /dev/null
+SELECT test.ok(count(*) = 2, '  without the lock, both are') FROM email_sends;
+
+DELETE FROM email_sends;
+SELECT test.race(test.send('a', '1', '9, 9, 9, 1'), test.send('b', '2', '9, 9, 9, 1'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
+  'of two at the last place for everyone, to two inboxes, one is counted')
+FROM email_sends;
+
+DELETE FROM email_sends;
+SELECT test.overlap(test.unlocked_send('a', '1', '9, 9, 9, 1'),
+  test.unlocked_send('b', '2', '9, 9, 9, 1')) \g /dev/null
+SELECT test.ok(count(*) = 2, '  without the lock, both are') FROM email_sends;

@@ -462,6 +462,202 @@ SELECT test.ok(count(*) = 1 AND min(ref) = 'save-debt',
   'with money at a table, the top-up waits')
 FROM ledger WHERE user_id = :'player' AND ref LIKE 'save-%';
 
+-- FINISHING A LINK
+
+-- A player with two sessions, a link to save, two to reset and a guess at their
+-- email.
+CREATE FUNCTION pg_temp.linked_player(is_guest boolean) RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE
+  player uuid := test.new_player(0);
+BEGIN
+  UPDATE "user" SET "isAnonymous" = is_guest WHERE "id" = player;
+  IF NOT is_guest THEN
+    INSERT INTO "account" ("accountId", "providerId", "userId", "password", "updatedAt")
+    VALUES (player, 'credential', player, 'old', now());
+  END IF;
+  INSERT INTO "session" ("token", "userId", "expiresAt", "updatedAt")
+  SELECT name || player, player, now() + interval '1 day', now()
+  FROM (VALUES ('kept-'), ('other-')) AS sessions (name);
+  INSERT INTO "verification" ("identifier", "value", "expiresAt")
+  SELECT name || player, purpose || '-link-' || player, now() + interval '1 hour'
+  FROM (VALUES ('save-', 'save'), ('reset-', 'reset'), ('second-reset-', 'reset'))
+    AS links (name, purpose);
+  INSERT INTO password_guesses (email, ip, guessed_at)
+  VALUES (player || '@example.com', '192.0.2.1', now());
+  RETURN player;
+END;
+$$;
+
+CREATE FUNCTION pg_temp.finish(purpose text, player uuid, hash text)
+RETURNS boolean LANGUAGE sql AS $$
+  SELECT finish_link(purpose, player, player || '@example.com',
+    purpose || '-' || player, hash, 'kept-' || player, '2026-12-26 12:00Z', 100000);
+$$;
+
+-- Everything these functions can change, in one line.
+CREATE FUNCTION pg_temp.account_of(player uuid) RETURNS text
+LANGUAGE sql AS $$
+  SELECT concat_ws(', ',
+    CASE WHEN "isAnonymous" THEN 'guest' ELSE 'saved' END,
+    CASE WHEN "email" = player || '@example.com' AND "emailVerified"
+      THEN 'confirmed' ELSE 'unconfirmed' END,
+    'password ' || (
+      SELECT string_agg("password", '+') FROM "account" WHERE "userId" = player),
+    'sessions ' || (SELECT count(*) FROM "session" WHERE "userId" = player),
+    'links ' || (
+      SELECT count(*) FROM "verification" WHERE "value" LIKE '%' || player),
+    'guesses ' || (
+      SELECT count(*) FROM password_guesses WHERE email = player || '@example.com'),
+    'balance ' || balance_cents, 'debt ' || debt_cents)
+  FROM "user" JOIN wallets ON user_id = "id" WHERE "id" = player;
+$$;
+
+SELECT pg_temp.linked_player(true) AS player \gset
+SELECT pg_temp.linked_player(true) AS bystander \gset
+SELECT take_marker(:'player', 'debt', :'day', 100, 40000) \g /dev/null
+SELECT test.ok(pg_temp.finish('save', :'player', 'new'), 'finish_link saves a guest');
+SELECT test.ok(
+  pg_temp.account_of(:'player') = 'saved, confirmed, password new, sessions 1, '
+    'links 2, guesses 0, balance 100000, debt 0',
+  'with an email, a password, no debt and a top-up');
+SELECT test.ok("token" = 'kept-' || :'player', 'the session left is the one given')
+FROM "session" WHERE "userId" = :'player';
+SELECT test.ok("accountId" = :'player' AND "providerId" = 'credential'
+    AND "account"."updatedAt" = '2026-12-26 12:00Z'
+    AND "user"."updatedAt" = '2026-12-26 12:00Z',
+  'the account is one with a password, from the time given')
+FROM "account" JOIN "user" ON "user"."id" = "userId" WHERE "userId" = :'player';
+SELECT test.ok(
+  pg_temp.account_of(:'bystander') = 'guest, unconfirmed, sessions 2, links 3, '
+    'guesses 1, balance 0, debt 0',
+  'nobody else is changed');
+
+SELECT test.ok(NOT pg_temp.finish('save', :'player', 'again'),
+  'the link a second time says false');
+INSERT INTO "verification" ("identifier", "value", "expiresAt")
+VALUES ('save-' || :'player', 'save-link-' || :'player', now());
+SELECT test.ok(NOT pg_temp.finish('save', :'player', 'again'),
+  'so does another link, for a guest who has been saved');
+SELECT test.ok(
+  pg_temp.account_of(:'player') = 'saved, confirmed, password new, sessions 1, '
+    'links 3, guesses 0, balance 100000, debt 0',
+  'and neither changes anything');
+
+SELECT pg_temp.linked_player(false) AS player \gset
+SELECT take_marker(:'player', 'debt', :'day', 100, 40000) \g /dev/null
+SELECT test.ok(pg_temp.finish('reset', :'player', 'new'), 'finish_link resets a password');
+SELECT test.ok(
+  pg_temp.account_of(:'player') = 'saved, confirmed, password new, sessions 1, '
+    'links 1, guesses 0, balance 40000, debt 40000',
+  'which ends both reset links and pays nothing');
+SELECT test.ok(NOT pg_temp.finish('reset', :'player', 'again'),
+  'the link a second time says false');
+SELECT test.ok(
+  pg_temp.account_of(:'player') = 'saved, confirmed, password new, sessions 1, '
+    'links 1, guesses 0, balance 40000, debt 40000',
+  'and changes nothing');
+
+SELECT pg_temp.linked_player(true) AS player \gset
+SELECT test.ok(NOT pg_temp.finish('reset', :'player', 'new'),
+  'a guest has no password to reset');
+SELECT "email" AS taken FROM "user" WHERE "id" = :'bystander' \gset
+SELECT test.fails(format('SELECT finish_link(''save'', %L, %L, %L, ''new'', %L, now(),
+    100000)', :'player', :'taken', 'save-' || :'player', 'kept-' || :'player'),
+  '23505', 'an email that another account has fails', 'user_email_key');
+SELECT test.ok(
+  pg_temp.account_of(:'player') = 'guest, unconfirmed, sessions 2, links 3, '
+    'guesses 1, balance 0, debt 0',
+  'and leaves the guest as they were');
+
+-- CHANGING A PASSWORD
+
+SELECT pg_temp.linked_player(false) AS player \gset
+SELECT test.ok(NOT replace_password(:'player', 'wrong', 'new', 'kept-' || :'player',
+    'reset-link-' || :'player', now()),
+  'replace_password says false when the old hash isn''t the one stored');
+SELECT test.ok(
+  pg_temp.account_of(:'player') = 'saved, unconfirmed, password old, sessions 2, '
+    'links 3, guesses 1, balance 0, debt 0',
+  'and changes nothing');
+SELECT test.ok(replace_password(:'player', 'old', 'new', 'kept-' || :'player',
+    'reset-link-' || :'player', '2026-12-26 12:00Z'),
+  'with the right one it says true');
+SELECT test.ok(
+  pg_temp.account_of(:'player') = 'saved, unconfirmed, password new, sessions 1, '
+    'links 1, guesses 1, balance 0, debt 0',
+  'and changes the password, and ends a session and both reset links');
+SELECT test.ok("token" = 'kept-' || :'player', 'the session left is the one given')
+FROM "session" WHERE "userId" = :'player';
+SELECT test.ok("updatedAt" = '2026-12-26 12:00Z', 'the account has the time given')
+FROM "account" WHERE "userId" = :'player';
+
+-- KEEPING A SESSION
+
+SELECT pg_temp.linked_player(false) AS player \gset
+SELECT test.ok(keep_session('other-' || :'player', 'old'),
+  'keep_session keeps a session made with the password stored');
+SELECT test.ok(NOT keep_session('other-' || :'player', 'older'),
+  'it says false for one made with another');
+SELECT test.ok(count(*) = 1 AND min("token") = 'kept-' || :'player',
+  'and ends that one alone')
+FROM "session" WHERE "userId" = :'player';
+SELECT test.ok(NOT keep_session('other-' || :'player', 'old'),
+  'it says false for a session that''s gone');
+
+-- THE LIMITS ON GUESSES
+
+DELETE FROM password_guesses;
+CREATE FUNCTION pg_temp.guess(email text, ip text, seconds integer DEFAULT 0)
+RETURNS boolean LANGUAGE sql AS $$
+  SELECT reserve_guess(email, ip,
+    '2026-12-26 12:00Z'::timestamptz + make_interval(secs => seconds), 900, 2, 3, 4);
+$$;
+
+SELECT test.ok(pg_temp.guess('a', '1') AND pg_temp.guess('a', '1')
+    AND NOT pg_temp.guess('a', '1'),
+  'reserve_guess refuses one past the limit for an email and an IP');
+SELECT test.ok(pg_temp.guess('a', '2') AND NOT pg_temp.guess('a', '3'),
+  'and one past the email''s, from any IP');
+SELECT test.ok(pg_temp.guess('b', '1') AND pg_temp.guess('c', '1')
+    AND NOT pg_temp.guess('d', '1'),
+  'and one past the IP''s, at any email');
+SELECT test.ok(count(*) = 5, 'a guess that''s refused isn''t counted')
+FROM password_guesses;
+SELECT test.ok(NOT pg_temp.guess('a', '1', 899), 'a guess counts until the window ends');
+SELECT test.ok(pg_temp.guess('a', '1', 900), 'and then it doesn''t');
+SELECT test.ok(count(*) = 1, 'since the old ones are cleared') FROM password_guesses;
+
+-- THE LIMITS ON EMAILS
+
+DELETE FROM email_sends;
+CREATE FUNCTION pg_temp.send(inbox text, ip text, seconds integer DEFAULT 0)
+RETURNS text LANGUAGE sql AS $$
+  SELECT reserve_email(inbox, ip,
+    '2026-12-26 12:00Z'::timestamptz + make_interval(secs => seconds), 1, 2, 3, 5);
+$$;
+
+SELECT test.ok(pg_temp.send('a', '1') = 'reserved'
+    AND pg_temp.send('a', '2', 3599) = 'tooManyEmails',
+  'reserve_email refuses one past the inbox''s limit for an hour');
+SELECT test.ok(pg_temp.send('a', '1', 3600) = 'reserved', 'until the hour is over');
+SELECT test.ok(pg_temp.send('a', '2', 7200) = 'tooManyEmails',
+  'and one past the inbox''s limit for a day');
+SELECT test.ok(pg_temp.send('b', '1', 7200) = 'reserved'
+    AND pg_temp.send('c', '1', 7200) = 'tooManyEmails',
+  'and one past the IP''s, to any inbox');
+SELECT test.ok(count(*) = 3, 'an email that''s refused isn''t counted') FROM email_sends;
+SELECT test.ok(pg_temp.send('c', '2', 7200) = 'reserved'
+    AND pg_temp.send('d', '2', 7200) = 'reserved'
+    AND pg_temp.send('e', '3', 7200) = 'dailyCapReached',
+  'one past everyone''s limit gets an answer of its own');
+SELECT test.ok(pg_temp.send('a', '1', 7200) = 'dailyCapReached',
+  'even when the inbox and the IP are past theirs');
+SELECT test.ok(pg_temp.send('e', '3', 86399) = 'dailyCapReached'
+    AND pg_temp.send('e', '3', 86400) = 'reserved',
+  'until the oldest email is a day old');
+SELECT test.ok(count(*) = 5, 'when it''s cleared') FROM email_sends;
+
 -- WHAT ISN'T ALLOWED FAILS WHOLE
 
 SELECT test.new_player(1000) AS player \gset

@@ -405,8 +405,12 @@ DELETE 1
 == remove_table
 DELETE 0
 
-== password_guesses_made
-DELETE 1
-by_both|by_email|by_ip
-1|2|1
+== reserve_guess
+is_counted
+t
+(1 row)
+
+== reserve_email
+reservation
+reserved
 (1 row)

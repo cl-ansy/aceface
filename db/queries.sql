@@ -512,7 +512,9 @@ ORDER BY played.round_id;
 -- 100 is the engine's BROKE_BELOW_CENTS, and 100000 MARKER_CENTS,
 -- STARTING_GRANT_CENTS and the Worker's SAVED_BALANCE_CENTS. The functions are in
 -- migrations/0002_money_functions.sql. repay_debt, declare_bankruptcy and
--- saved_grants are there too, and called the same way.
+-- saved_grants are there too, and called the same way. The two that count
+-- guesses and emails are in migrations/0003_account_functions.sql, with those that
+-- set a password, and their limits are the Worker's.
 
 -- name: open_wallet
 -- Gives a new player their wallet and the starting grant, once.
@@ -619,14 +621,13 @@ WHERE last_visit_at IS NULL AND created_at <= now() - interval '1 day';
 DELETE FROM live_tables
 WHERE code = :'table_code' AND last_visit_at <= now() - interval '1 day';
 
--- name: password_guesses_made
--- How many passwords have been tried at an email and from an IP, for the limits, after the old ones are cleared out.
-DELETE FROM password_guesses WHERE guessed_at <= now() - interval '15 minutes';
-SELECT
-  (SELECT count(*) FROM password_guesses
-    WHERE email = :'email' AND ip = :'ip') AS by_both,
-  (SELECT count(*) FROM password_guesses WHERE email = :'email') AS by_email,
-  (SELECT count(*) FROM password_guesses WHERE ip = :'ip') AS by_ip;
+-- name: reserve_guess
+-- Counts a guess at a password before it's checked, after the old ones are cleared out. False when there have been too many.
+SELECT reserve_guess(:'email', :'ip', now(), 900, 5, 20, 20) AS is_counted;
+
+-- name: reserve_email
+-- Counts an email before it's sent, or says which kind of limit it's past.
+SELECT reserve_email(:'email', :'ip', now(), 5, 10, 20, 500) AS reservation;
 
 
 -- WHAT THE SCHEMA CAN'T ANSWER -----------------------------------------------------
