@@ -10,7 +10,7 @@ pnpm dev
 
 `.dev.vars` holds the Worker's secrets for `pnpm dev` and is gitignored. The example's values work as they are: `TURNSTILE_SECRET_KEY` is Turnstile's published test key, which passes any token. `pnpm dev` and `pnpm db:migrate:local` share one local D1 database, in `.cloudflare/state`. Run the migration again after pulling a new file in `migrations/`, and after the production database's id changes, since the local database is kept by that id.
 
-`pnpm db:up` starts a Postgres 18 with podman, on port 54320, and leaves it running. The Worker's and the database's tests need it, so run it before `pnpm test` or `pnpm verify` too. Nothing in the game reads Postgres yet. `pnpm db:migrate:local` applies `migrations/` to D1 and then `db/migrations/` to the Postgres database `aceface_dev`. `podman stop aceface-postgres` stops the server and keeps its data, and `podman rm -f -v aceface-postgres` removes both. To use another server for the tests, set `POSTGRES_ADMIN_URL` to its admin's URL and run `node db/setUp.ts` once.
+`pnpm db:up` starts a Postgres 18 with podman, on port 54320, and leaves it running. The Worker's and the database's tests need it, so run it before `pnpm test` or `pnpm verify` too. Nothing in the game reads Postgres yet. `pnpm db:migrate:local` applies `migrations/` to D1 and then `db/migrations/` to the Postgres database `aceface_dev`. `podman stop aceface-postgres` stops the server and keeps its data, and `podman rm -f -v aceface-postgres` removes both. To use another server on this machine for the tests, set `POSTGRES_ADMIN_URL` to its admin's URL and run `node db/setUp.ts` once.
 
 The page signs a visitor in as a guest and plays at the server's table, so it needs `.dev.vars` and the migrations. To see two players, open a second browser or a private window, since tabs of one browser share a guest. `VITE_TABLE_CONNECTION=local pnpm dev` plays a table in the page instead, with no server, sign-in or saved wallet.
 
@@ -162,7 +162,7 @@ To add a database branch, in this order:
 2. **You:** as the branch's default `postgres` role, on port 5432, run `psql "<its URL>" -f db/roles.sql`.
 3. **You:** in `psql` as that role, set a password for each login with `\password aceface_owner` and `\password aceface_worker`. They sign in as `aceface_owner.<branch_id>` and `aceface_worker.<branch_id>`.
 4. **You:** create a Hyperdrive config that connects as `aceface_worker.<branch_id>` on port 5432, then run `! pnpm exec cf hyperdrive edit <id> --caching-disabled`.
-5. Put the config's id in `cloudflare.resources.ts` and bind it in `cloudflare.config.ts`.
+5. Put the config's id in `cloudflare.resources.ts` and bind it in `cloudflare.config.ts`. A branch that replaces `preview` also needs its `<branch_id>` in `PREVIEW_BRANCH_ID` there, or `pnpm db:reset:preview` refuses its URL.
 6. **You:** add the URL of `aceface_owner.<branch_id>`, on port 5432, as a build variable, as listed above. Migrations take a lock that a pooler would lose, so it's never the pooler's port or Hyperdrive.
 
 ## Roadmap

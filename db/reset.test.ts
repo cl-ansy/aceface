@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
 import { migrate } from "./migrate.ts";
-import { resetDatabase } from "./reset.ts";
+import { isPreviewOwnerUrl, resetDatabase } from "./reset.ts";
 import { ADMIN_URL, ownerUrl, withClient, workerUrl } from "./server.ts";
 
 let database: string;
@@ -56,4 +56,21 @@ test("drops what a migration no longer here made", async () => {
     `),
   );
   expect(rows).toEqual([{ type: null, table: null, migrations: 0 }]);
+});
+
+test("takes the preview owner's URL", () => {
+  expect(
+    isPreviewOwnerUrl(
+      "postgres://aceface_owner.v1ozemm2j5k3:a-password@db.example.com/aceface",
+    ),
+  ).toBe(true);
+});
+
+test.each([
+  "postgres://aceface_owner.production:a-password@db.example.com/aceface",
+  "postgres://aceface_owner:a-password@db.example.com/aceface",
+  "postgres://aceface_worker.v1ozemm2j5k3:a-password@db.example.com/aceface",
+  "postgres://aceface_owner.v1ozemm2j5k3:a-password@db.example.com/aceface?user=aceface_owner.production",
+])("refuses another login's URL, %s", (url) => {
+  expect(isPreviewOwnerUrl(url)).toBe(false);
 });

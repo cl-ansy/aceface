@@ -16,6 +16,9 @@ export const PREVIEW_HYPERDRIVE = {
   id: "65036b7cd9474ed6a299c9e760e878aa",
 };
 
+/** The preview branch's id at PlanetScale, which is in its logins' usernames. Not secret. */
+export const PREVIEW_BRANCH_ID = "v1ozemm2j5k3";
+
 /** Where both Postgres databases are, so the Worker runs beside them. */
 export const POSTGRES_REGION = "aws:us-east-1";
 
