@@ -1,7 +1,7 @@
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import {
   createTable,
@@ -22,6 +22,7 @@ import {
   tableViewAtom,
 } from "@/state/blackjackAtoms";
 
+vi.hoisted(() => vi.resetModules());
 // The tunnel renders nothing on the server, and there's no canvas to read a
 // camera from.
 vi.mock("@/scene/ui", () => ({
@@ -31,6 +32,8 @@ vi.mock("@react-three/fiber", () => ({
   useFrame: () => undefined,
   useThree: () => undefined,
 }));
+
+afterAll(() => vi.resetModules());
 
 const SEAT = 3;
 const STACKED = "flex-col";

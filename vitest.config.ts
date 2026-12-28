@@ -42,6 +42,7 @@ const nodeProject = defineProject({
   assetsInclude: ["**/*.glb", "**/*.ktx2"],
   test: {
     name: "node",
+    isolate: runsSimulations,
     sequence: { groupOrder: OTHER_TESTS_ORDER },
     include: runsSimulations
       ? [SIMULATION_FILES]
