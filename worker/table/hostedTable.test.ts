@@ -88,6 +88,8 @@ const DEAL_LANDED_MS = 10_000;
 /** Longer than any deal and the turn after it. */
 const TURN_OVER_MS = 60_000;
 const POLL_MS = 5;
+/** Long enough for a full outbox, whose rounds go one by one, and shorter than Vitest's limit for a test. */
+const OUTBOX_SENT_MS = 4000;
 
 /** Still the real one in a test that fakes it. */
 const setRealTimeout = globalThis.setTimeout;
@@ -326,9 +328,12 @@ function holdAnswer(sql: RegExp, hold = newHold()): Hold {
 
 /** Waits until Postgres has all the table owes it. */
 async function outboxSent(): Promise<void> {
-  await vi.waitFor(async () => {
-    expect((await stored()).outbox).toEqual([]);
-  });
+  await vi.waitFor(
+    async () => {
+      expect((await stored()).outbox).toEqual([]);
+    },
+    { timeout: OUTBOX_SENT_MS },
+  );
 }
 
 async function leave(player: TablePlayer, seat: SeatNumber): Promise<void> {
