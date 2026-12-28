@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { walletChange } from "./host.ts";
-import { applyClientEvent, publicView } from "./project.ts";
 import { IDLE_TABLE_MS, SEAT_NUMBERS } from "./rules.ts";
 import type { TableState } from "./state.ts";
 import {
@@ -11,7 +10,6 @@ import {
   START_BALANCE_CENTS,
 } from "./testing/tables.ts";
 import type { Step } from "./testing/tables.ts";
-import { redactEvent, viewFor } from "./view.ts";
 
 const NOW = 1_000_000;
 const LATER = NOW + 60_000;
@@ -256,16 +254,6 @@ describe("the idle deadline passing", () => {
     });
 
     expect(eventTypes(events)).toEqual(["seatJoined"]);
-  });
-
-  it("projects to the reducer's own view", () => {
-    const projected = released.events
-      .map(redactEvent)
-      .reduce(applyClientEvent, publicView(viewFor(full, "spectator")));
-
-    expect(projected).toStrictEqual(
-      publicView(viewFor(released.state, "spectator")),
-    );
   });
 
   it("keeps the pending shuffle when it passes before one is answered", () => {

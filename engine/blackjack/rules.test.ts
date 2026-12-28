@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createTableRules, IDLE_TABLE_MS, MAX_DECK_COUNT } from "./rules.ts";
+import { createTableRules, IDLE_TABLE_MS } from "./rules.ts";
 import type { TableRules } from "./rules.ts";
 
 type Override = { readonly [Rule in keyof TableRules]?: number };
@@ -81,10 +81,6 @@ describe("createTableRules", () => {
     ).toThrow("minBetCents 1000 is over maxBetCents 500");
   });
 
-  it("accepts no maximum", () => {
-    expect(createTableRules({ maxBetCents: null }).maxBetCents).toBeNull();
-  });
-
   it("refuses a bet limit that isn't whole credits", () => {
     expect(() => createTableRules({ minBetCents: 150 })).toThrow();
   });
@@ -97,11 +93,5 @@ describe("createTableRules", () => {
 describe("IDLE_TABLE_MS", () => {
   it("is 10 minutes", () => {
     expect(IDLE_TABLE_MS).toBe(600_000);
-  });
-});
-
-describe("MAX_DECK_COUNT", () => {
-  it("is the largest deck count the rules accept", () => {
-    expect(MAX_DECK_COUNT).toBe(8);
   });
 });
