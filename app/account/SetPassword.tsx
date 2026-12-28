@@ -56,11 +56,11 @@ export function SetPassword({
       return "This signs you out everywhere else.";
     }
     if (!isMine) {
-      return "This saves your guest account and signs you out everywhere else.";
+      return "This creates an account with your guest credits and signs you out everywhere else.";
     }
     return hasDebt
-      ? "This saves your account and clears your debt."
-      : "This saves your account and your credits.";
+      ? "This creates your account, keeps your credits and clears your debt."
+      : "This creates your account and keeps your credits.";
   }
 
   return (
@@ -75,10 +75,10 @@ export function SetPassword({
           username={link.email}
           button={
             link.purpose === "save"
-              ? "Save account"
+              ? "Create account"
               : "Set password and sign in"
           }
-          busyButton="Saving…"
+          busyButton={link.purpose === "save" ? "Creating…" : "Saving…"}
           onSubmit={({ newPassword }) => submit(newPassword)}
         >
           {isOtherGuest && <GuestWarning />}

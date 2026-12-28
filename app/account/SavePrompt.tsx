@@ -23,7 +23,7 @@ export function SavePrompt() {
   }
   return (
     <section
-      aria-label="Save your account"
+      aria-label="Create an account"
       className="bg-surface border-line
         bar:w-[calc(22.5rem+env(safe-area-inset-right))] bar:pl-4
         pointer-events-auto flex w-full shrink-0 items-center gap-3 self-end
@@ -31,11 +31,11 @@ export function SavePrompt() {
         pl-[max(1rem,env(safe-area-inset-left))]"
     >
       <p className="pb-lip min-w-0 flex-1 text-pretty">
-        You have {formatCredits(balanceCents)}. Save your account to keep them
+        You have {formatCredits(balanceCents)}. Create an account to keep them
         {hasDebt && " and clear your debt"}.
       </p>
       <Button variant="side" size="side" onClick={() => setDialogOpen(true)}>
-        Save
+        Create
       </Button>
       <Button
         variant="icon"

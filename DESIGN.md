@@ -382,24 +382,24 @@ Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. 
 
 ### What goes in it
 
-| When                              | Left half                                    | Right half                                 |
-| --------------------------------- | -------------------------------------------- | ------------------------------------------ |
-| Betting                           | The chips                                    | Bet                                        |
-| Your bet is placed                | Withdraw, a `key-side`                       | YOUR BET and the amount, flat              |
-| Insurance or even money           | Take, a `key-main`                           | Decline, a `key-side`                      |
-| Out of chips                      | "Take a marker for a loan of 1,000 credits." | Take a marker, or Save account for a guest |
-| The connection has stopped        | Why, in a sentence                           | One `key-main` that tries again            |
-| No table has the link's code      | Why, in a sentence                           | Blackjack table                            |
-| Every seat is taken               | Why, in a sentence                           | Lobby                                      |
-| Your credits are at another table | Which one, in a sentence                     | Go there                                   |
-| No seat                           | How to take one, across both halves          |                                            |
+| When                              | Left half                                    | Right half                                   |
+| --------------------------------- | -------------------------------------------- | -------------------------------------------- |
+| Betting                           | The chips                                    | Bet                                          |
+| Your bet is placed                | Withdraw, a `key-side`                       | YOUR BET and the amount, flat                |
+| Insurance or even money           | Take, a `key-main`                           | Decline, a `key-side`                        |
+| Out of chips                      | "Take a marker for a loan of 1,000 credits." | Take a marker, or Create account for a guest |
+| The connection has stopped        | Why, in a sentence                           | One `key-main` that tries again              |
+| No table has the link's code      | Why, in a sentence                           | Blackjack table                              |
+| Every seat is taken               | Why, in a sentence                           | Lobby                                        |
+| Your credits are at another table | Which one, in a sentence                     | Go there                                     |
+| No seat                           | How to take one, across both halves          |                                              |
 
 - **Placed bet.** Withdraw is never where Bet was, or a double tap on Bet would take the bet back.
 - **Chips.** Five 60px chips stand between two chevrons, 8px apart. A chevron is drawn 30px wide, and its tap area runs 7px past each side into the gaps, which makes 44px.
 - **Chips under 856px.** Every value is in one row of 50px chips that swipes, with no chevrons and part of the next chip showing. Bet is 116px wide beside it.
 - **Sit out.** It's a 134px side key at the left, right of what the round is waiting for and away from Clear and Leave. Above the bar it's at the right end of the row.
 - **Bankruptcy.** It's offered only without a seat. It's a `key-side` in the first side place, and in the bar's left half under 856px. Play as a guest goes in the same places when you're signed out, with Sign in as the `key-main`. A guest's sheet also says what saving the account does, with a link to it under the keys.
-- **Save account.** It's a guest's `key-main` while they're out of chips, and Take a marker is then a `key-side` before it, after Bankruptcy under 856px. The sentence says what saving does first, then the marker. From 856px the two share the right half, so their words are `action-phone`.
+- **Create account.** It's a guest's `key-main` while they're out of chips, and Take a marker is then a `key-side` before it, after Bankruptcy under 856px. The sentence says what an account does first, then the marker. From 856px the two share the right half, so their words are `action-phone`.
 - **Other tables.** New table goes there too when every seat is taken, with Lobby as the `key-main`. When the table has all its viewers, New table and Lobby are both side keys and Try again is the `key-main`, under them on a phone.
 - **Offers and notices under 856px.** The bar grows: the state, then the sentence, then the keys under them. A lost seat says why there, with how to take a new one under it in `text-muted`. On a wider window that sentence goes where "how to take one" does.
 

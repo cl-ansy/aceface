@@ -22,12 +22,12 @@ function guestText(hasDebt: boolean, isSeated: boolean): string {
   const marker = `Or take a marker for a loan of ${formatAmount(MARKER_CENTS)}.`;
   if (isSeated) {
     return hasDebt
-      ? `Save your account to clear your debt, then leave to reach ${credits}. ${marker}`
-      : `Save your account to get back to ${credits} once you leave. ${marker}`;
+      ? `Create an account to clear your debt, then leave to reach ${credits}. ${marker}`
+      : `Create an account to get back to ${credits} once you leave. ${marker}`;
   }
   return hasDebt
-    ? `Save your account to clear your debt and get back to ${credits}. ${marker}`
-    : `Save your account to get back to ${credits}. ${marker}`;
+    ? `Create an account to clear your debt and get back to ${credits}. ${marker}`
+    : `Create an account to get back to ${credits}. ${marker}`;
 }
 
 /** In place of the bet while you're broke: a marker to take and how to get to bankruptcy, or for a guest an account to save first. */
@@ -57,7 +57,7 @@ export function MarkerOffer({
         ]}
         text={<p>{guestText(hasDebt, isSeated)}</p>}
       >
-        <Button onClick={() => setAccountDialog(true)}>Save account</Button>
+        <Button onClick={() => setAccountDialog(true)}>Create account</Button>
       </NoticeRow>
     );
   }

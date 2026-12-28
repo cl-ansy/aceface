@@ -21,7 +21,7 @@ import { STARTING_GRANT_CENTS } from "../../../../apiContract.ts";
 /** What bankruptcy does, before it's done. */
 export const BANKRUPTCY_TEXT = `Clears your debt and starts you again with ${formatCredits(STARTING_GRANT_CENTS)}. Once a day.`;
 
-const GUEST_TEXT = `Clears your debt and starts you again with ${formatCredits(STARTING_GRANT_CENTS)}, once a day. Saving your account also clears it and gets you back to ${formatAmount(STARTING_GRANT_CENTS)}.`;
+const GUEST_TEXT = `Clears your debt and starts you again with ${formatCredits(STARTING_GRANT_CENTS)}, once a day. Creating an account also clears it and gets you back to ${formatAmount(STARTING_GRANT_CENTS)}.`;
 
 const REFUSED_TEXT =
   "That didn’t go through. Check your balance and try again.";
@@ -72,7 +72,7 @@ export function BankruptcyDialog() {
               setAccountDialog(true);
             }}
           >
-            Save your account instead
+            Create an account instead
           </Button>
         )}
       </DialogContent>

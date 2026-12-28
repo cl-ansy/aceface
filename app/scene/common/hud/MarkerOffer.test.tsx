@@ -117,16 +117,16 @@ describe("MarkerOffer for a guest", () => {
   }
 
   it.each([
-    ["with no debt", {}, "Save your account to get back to 1,000 credits."],
+    ["with no debt", {}, "Create an account to get back to 1,000 credits."],
     [
       "with a debt",
       { debtCents: DEBT_CENTS },
-      "Save your account to clear your debt and get back to 1,000 credits.",
+      "Create an account to clear your debt and get back to 1,000 credits.",
     ],
     [
       "in a seat",
       { isSeated: true },
-      "Save your account to get back to 1,000 credits once you leave.",
+      "Create an account to get back to 1,000 credits once you leave.",
     ],
     [
       "in a seat with a debt",
@@ -134,12 +134,12 @@ describe("MarkerOffer for a guest", () => {
         debtCents: DEBT_CENTS,
         isSeated: true,
       },
-      "Save your account to clear your debt, then leave to reach 1,000 credits.",
+      "Create an account to clear your debt, then leave to reach 1,000 credits.",
     ],
   ])("says what saving the account does %s", (_name, options, text) => {
     guestOffer(options);
 
-    expect(screen.getByText(/^Save your account/).textContent).toBe(
+    expect(screen.getByText(/^Create an account/).textContent).toBe(
       `${text} Or take a marker for a loan of 1,000.`,
     );
   });
@@ -147,7 +147,9 @@ describe("MarkerOffer for a guest", () => {
   it("opens the account from its key, even while the table can't hear you", async () => {
     const store = guestOffer({ disabled: true });
 
-    await userEvent.click(screen.getByRole("button", { name: "Save account" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Create account" }),
+    );
 
     expect(store.get(accountDialogAtom)).toBe(true);
   });
@@ -175,12 +177,12 @@ describe("MarkerOffer for a guest", () => {
 
     expect(
       screen.getAllByRole("button").map(({ textContent }) => textContent),
-    ).toEqual(["Bankruptcy", "Take a markerM", "Save account"]);
+    ).toEqual(["Bankruptcy", "Take a markerM", "Create account"]);
   });
 
   it("says nothing of it to a saved player", () => {
     guestOffer({ email: "ada@example.com" });
 
-    expect(document.body.textContent).not.toMatch(/save/i);
+    expect(document.body.textContent).not.toMatch(/create/i);
   });
 });

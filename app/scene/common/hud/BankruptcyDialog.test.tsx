@@ -50,20 +50,20 @@ function ask(email: string | null): void {
   );
 }
 
-const SAVE_LINK = "Save your account instead";
+const SAVE_LINK = "Create an account instead";
 
 it("tells a guest what saving the account does", () => {
   ask(null);
 
   expect(screen.getByRole("dialog").textContent).toContain(
-    "once a day. Saving your account also clears it and gets you back to 1,000.",
+    "once a day. Creating an account also clears it and gets you back to 1,000.",
   );
 });
 
 it("says nothing of saving to a saved player", () => {
   ask("ada@example.com");
 
-  expect(screen.getByRole("dialog").textContent).not.toMatch(/sav/i);
+  expect(screen.getByRole("dialog").textContent).not.toMatch(/creat/i);
 });
 
 it("gives way to the account's dialog", async () => {

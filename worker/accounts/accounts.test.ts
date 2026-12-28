@@ -304,7 +304,7 @@ describe("asking for a link to save an account", () => {
 
     expect(emails.at(-1)).toMatchObject({
       to: "has-account@example.com",
-      text: expect.stringContaining("already has this email"),
+      text: expect.stringContaining("a Gambaly account already has it"),
     });
   });
 
@@ -583,7 +583,7 @@ describe("a link in an email", () => {
     await resetLink("subject@example.com");
 
     expect(emails.map(({ subject }) => subject)).toEqual([
-      "Save your Gambaly account",
+      "Create your Gambaly account",
       "Reset your Gambaly password",
     ]);
   });

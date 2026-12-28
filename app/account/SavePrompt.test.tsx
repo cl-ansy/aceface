@@ -45,12 +45,12 @@ function promptText(balanceCents: number, debtCents: number): string {
 
 it("names what you'd keep", () => {
   expect(promptText(164_000, 0)).toBe(
-    "You have 1,640 credits. Save your account to keep them.",
+    "You have 1,640 credits. Create an account to keep them.",
   );
 });
 
 it("says that saving clears a debt", () => {
   expect(promptText(264_000, 100_000)).toBe(
-    "You have 2,640 credits. Save your account to keep them and clear your debt.",
+    "You have 2,640 credits. Create an account to keep them and clear your debt.",
   );
 });

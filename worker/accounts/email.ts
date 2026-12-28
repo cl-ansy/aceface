@@ -38,9 +38,9 @@ function emailText(content: EmailContent): {
   switch (content.kind) {
     case "save":
       return {
-        subject: "Save your Gambaly account",
+        subject: "Create your Gambaly account",
         lines: [
-          "Open this link to choose a password and save your Gambaly account with this email:",
+          "Open this link to choose a password and create a Gambaly account with this email and your guest credits:",
           content.link,
           LINK_LINE,
           IGNORE_LINE,
@@ -60,7 +60,7 @@ function emailText(content: EmailContent): {
       return {
         subject: "Your Gambaly account",
         lines: [
-          "Someone asked to save a guest account with this email, but a Gambaly account already has this email.",
+          "Someone asked to create an account with this email, but a Gambaly account already has it.",
           "If it's yours, sign in with your password. If you don't know it, open this link to set a new one for that account:",
           content.link,
           LINK_LINE,
@@ -72,7 +72,7 @@ function emailText(content: EmailContent): {
         subject: "Your Gambaly password",
         lines: [
           "Someone asked to reset the password of a Gambaly account with this email, but no account uses it.",
-          "If you have an account, try the other emails you use. If you play as a guest, save your account with this email instead.",
+          "If you have an account, try the other emails you use. If you play as a guest, you can create an account with this email and keep your credits.",
           IGNORE_LINE,
         ],
       };

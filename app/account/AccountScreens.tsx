@@ -41,7 +41,7 @@ export default function AccountScreens() {
           onDone={() => {
             setSavedTitle(
               link.purpose === "save"
-                ? "Your account is saved"
+                ? "Your account is created"
                 : "Your password is changed",
             );
             setScreen("save");
@@ -90,7 +90,7 @@ export default function AccountScreens() {
         <>
           <DialogTitle>{ACCOUNT_TITLE}</DialogTitle>
           <DialogDescription role="alert">
-            Your account is saved, but it didn’t load. Refresh the page to see
+            Your account is created, but it didn’t load. Refresh the page to see
             it.
           </DialogDescription>
         </>
@@ -102,7 +102,7 @@ export default function AccountScreens() {
           <SignIn withToken={withToken} onForgot={() => setScreen("reset")} />
           {account !== null && (
             <LinkButton onClick={() => setScreen("save")}>
-              Save this guest account instead
+              Create an account with these credits instead
             </LinkButton>
           )}
         </>
