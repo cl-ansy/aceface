@@ -9,7 +9,25 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  verify:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        id: setup
+      # Each step runs even when one before it failed, so a run shows every failure.
+      - run: pnpm run lint
+      - run: pnpm run typecheck
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      - run: pnpm run build
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      - run: pnpm run test --project node
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+  postgres-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -19,6 +37,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql
           --health-cmd "pg_isready -h 127.0.0.1"
           --health-interval 2s
           --health-timeout 5s
@@ -27,14 +46,26 @@ jobs:
       POSTGRES_ADMIN_URL: postgres://postgres:throwaway@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: node db/setUp.ts
-      - run: pnpm run verify
+      - run: pnpm run test --project worker --project db --shard=${{ matrix.shard }}/2
       - run: db/tests/run.sh
+        if: matrix.shard == 1
+  simulations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
       - run: pnpm run test:sim
-      - run: pnpm run build
+  # The one check for branch protection to require. It always runs, since a
+  # skipped check counts as passed.
+  verify:
+    if: always()
+    needs: [checks, postgres-tests, simulations]
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
+        if: >-
+          contains(needs.*.result, 'failure') ||
+          contains(needs.*.result, 'cancelled') ||
+          contains(needs.*.result, 'skipped')

@@ -69,8 +69,13 @@ const geometrySchema = z.object({
 });
 
 function glbBytes(dataUrl: string): Uint8Array {
-  const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
-  return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+  const binary = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));
+  // A loop, since Uint8Array.from takes most of a second over a model's 12 MB.
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
 }
 
 function splitGlb(dataUrl: string): {

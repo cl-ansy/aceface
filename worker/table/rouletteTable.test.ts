@@ -37,6 +37,7 @@ import type { Guest } from "../testing/guest.ts";
 import { acceptAll, refuseRounds } from "../testing/ledger.ts";
 import { dropInstance, joinRoulette, tableNamed } from "../testing/seats.ts";
 import type { RoulettePlayer } from "../testing/seats.ts";
+import { waitFor } from "../testing/waitFor.ts";
 
 const RED: Bets = { red: 1000 };
 const BLACK_AND_ZEROS: Bets = { black: 2000, "0-00": 500 };
@@ -59,7 +60,7 @@ afterEach(async () => {
     socket.close();
   }
   players = [];
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     const attached = await runInDurableObject(
       table(),
       (_, state) => state.getWebSockets().length,
@@ -146,7 +147,7 @@ async function runNextAlarm(): Promise<void> {
 }
 
 async function outboxSent(): Promise<void> {
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     expect((await stored()).outbox).toEqual([]);
   });
 }
@@ -381,7 +382,7 @@ async function unrecordedSpin() {
   await refuseRounds();
   one.player.act(1, { type: "ready" });
   const pocket = await drawnFor(one);
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     expect(log).toHaveBeenCalledWith(
       expect.stringContaining("outboxEntryFailed"),
     );

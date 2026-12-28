@@ -3,8 +3,8 @@ import { describe, expect, test } from "vitest";
 
 import { nextAlarmAt, VACANT_MS } from "./alarmTime.ts";
 import type { RetryTimes } from "./alarmTime.ts";
-import { RETRY_MS } from "./outbox.ts";
 import type { OutboxItem } from "./outbox.ts";
+import { RETRY_MS } from "./retries.ts";
 import type { Sitting } from "./sittings.ts";
 import type { TableRecord } from "./tableStorage.ts";
 

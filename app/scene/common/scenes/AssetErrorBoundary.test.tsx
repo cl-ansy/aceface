@@ -1,13 +1,16 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, expect, it, vi } from "vitest";
 
 import AssetErrorBoundary from "@/scene/common/scenes/AssetErrorBoundary";
 
+vi.hoisted(() => vi.resetModules());
 // The tunnel renders nothing on the server.
 vi.mock("@/scene/ui", () => ({
   ui: { In: ({ children }: { children: ReactNode }) => children },
 }));
+
+afterAll(() => vi.resetModules());
 
 afterEach(() => {
   vi.unstubAllGlobals();

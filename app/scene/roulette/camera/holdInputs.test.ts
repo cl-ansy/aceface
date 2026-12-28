@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { expect, it } from "vitest";
+import { afterEach, expect, it } from "vitest";
 
 import { holdInputs } from "@/scene/roulette/camera/holdInputs";
 import {
@@ -13,6 +13,10 @@ const PRESS_PX = 100;
 const DRAG_PX = 80;
 
 installCameraControls();
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
 
 /** Controls that are still, and how far a drag turns them. */
 function stillControls() {

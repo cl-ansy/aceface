@@ -31,6 +31,7 @@ import { changeBalance } from "./testing/ledger.ts";
 import { failNextQuery, watchQueries } from "./testing/queries.ts";
 import { joinTable } from "./testing/seats.ts";
 import { requestSocket } from "./testing/socket.ts";
+import { waitFor } from "./testing/waitFor.ts";
 
 type Me = {
   user: {
@@ -585,6 +586,7 @@ describe("the player's open pages", () => {
   });
 
   test("hear about it when the table fails the first time", async () => {
+    skipRetryWaits();
     await goBroke();
     const page = await joinTable(cookie);
     await page.nextWallet();
@@ -627,7 +629,7 @@ describe("the player's open pages", () => {
 
       await post("/api/wallet/markers", { key: crypto.randomUUID() });
 
-      await vi.waitFor(() => {
+      await waitFor(() => {
         expect(linesOf(log).filter((line) => line.table === table)).toEqual(
           [true, true, true, false].map((willRetry) => ({
             log: "tellFailed",
@@ -649,7 +651,7 @@ describe("the player's open pages", () => {
 
     await post("/api/wallet/markers", { key: crypto.randomUUID() });
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(linesOf(log)).toEqual([
         {
           log: "visitsUnread",

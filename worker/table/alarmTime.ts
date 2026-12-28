@@ -1,6 +1,6 @@
 import type { GameState } from "@aceface/engine";
 
-import { RETRY_MS } from "./outbox.ts";
+import { RETRY_MS } from "./retries.ts";
 import { seatedSittings } from "./sittings.ts";
 import type { TableRecord } from "./tableStorage.ts";
 

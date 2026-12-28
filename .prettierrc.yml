@@ -1,10 +1,16 @@
 plugins:
   - "prettier-plugin-tailwindcss"
-  - "prettier-plugin-classnames"
-  - "prettier-plugin-merge"
 tabWidth: 2
 useTabs: false
 tailwindFunctions:
   - "clsx"
-customFunctions:
-  - "clsx"
+overrides:
+  # These two are slow, and only wrap the long class strings a .tsx file has.
+  - files: "*.tsx"
+    options:
+      plugins:
+        - "prettier-plugin-tailwindcss"
+        - "prettier-plugin-classnames"
+        - "prettier-plugin-merge"
+      customFunctions:
+        - "clsx"

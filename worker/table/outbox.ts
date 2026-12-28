@@ -6,6 +6,7 @@ import { isMovementRefused, recordEntries } from "../money.ts";
 import type { LedgerEntry } from "../money.ts";
 import { hasCode, withClient } from "../postgres.ts";
 import type { Queryable } from "../postgres.ts";
+import { RETRY_MS, retryDelay } from "./retries.ts";
 
 // https://www.postgresql.org/docs/current/errcodes-appendix.html
 const NOT_NULL_VIOLATION = "23502";
@@ -59,18 +60,11 @@ export type OutboxItem = {
   readonly dueAt: number;
 };
 
-export const RETRY_MS = 5000;
-export const MAX_RETRY_MS = 300_000;
 /** The table's row is capped at 8 MB. A blackjack round is under 6 kB. A roulette one with a bet on every spot at every seat is about 22 kB, and 33 kB with the longest amounts a message has room for. */
 export const MAX_UNSENT_ROUNDS = 200;
 
 export function newItem(entry: OutboxEntry, now: number): OutboxItem {
   return { entry, attempts: 0, dueAt: now + RETRY_MS };
-}
-
-/** How long to wait for a try before the next, twice as long each time. */
-export function retryDelay(attempts: number): number {
-  return Math.min(RETRY_MS * 2 ** attempts, MAX_RETRY_MS);
 }
 
 /** The item as it's sent once more. */
