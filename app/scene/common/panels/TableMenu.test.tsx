@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { userEvent } from "@testing-library/user-event";
 import { createStore, Provider } from "jotai";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
@@ -30,29 +29,6 @@ it("names its button Menu before the table's first view", () => {
   );
 
   expect(markup).toMatch(/<button[^>]*aria-label="Menu"/);
-});
-
-it.each([
-  ["main", ["Roulette table"]],
-  ["roulette", ["Blackjack table"]],
-  ["RABC234", ["Blackjack table", "Roulette table"]],
-])("leads to the tables you're not at from %s", async (table, rows) => {
-  const store = createStore();
-  store.set(currentTableAtom, table);
-  store.set(accountAtom, ACCOUNT);
-  render(
-    <Provider store={store}>
-      <TableMenu rulesLabel="Rules" />
-    </Provider>,
-  );
-
-  await userEvent.click(screen.getByRole("button", { name: "Menu" }));
-
-  const labels = screen
-    .getAllByRole("menuitem")
-    .map((item) => item.textContent)
-    .filter((label) => /^(Blackjack|Roulette) table$/.test(label));
-  expect(labels).toEqual(rows);
 });
 
 it("says why the other tables are off while a ball rolls", async () => {

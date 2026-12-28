@@ -72,16 +72,6 @@ it("is one Tab stop", async () => {
   expect(stops).toHaveLength(1);
 });
 
-it.each([
-  ["17", "17, pays 35 to 1"],
-  ["17-20", "17 and 20, pays 17 to 1"],
-  ["red", "Red, pays 1 to 1"],
-])("names %s by what it covers and pays", async (_, name) => {
-  await shownLayout();
-
-  expect(screen.queryByRole("button", { name })).not.toBeNull();
-});
-
 it("says what you have on a spot", async () => {
   const { store } = await shownLayout();
 

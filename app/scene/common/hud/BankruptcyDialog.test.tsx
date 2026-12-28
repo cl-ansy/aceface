@@ -101,29 +101,29 @@ it("leaves the focus in the account's dialog", async () => {
   );
 });
 
+/** The question to a broke player with a debt, whose bankruptcy gets this answer. */
+function askedWhileBroke(answer: Promise<boolean>) {
+  const { store, connection, report } = sharedTable({ seats: [], you: null });
+  report(0, { debtCents: DEBT_CENTS });
+  store.set(bankruptcyQuestionAtom, true);
+  const declareBankruptcy = vi
+    .spyOn(connection, "declareBankruptcy")
+    .mockReturnValue(answer);
+  render(
+    <Provider store={store}>
+      <BankruptcyDialog />
+    </Provider>,
+  );
+  return declareBankruptcy;
+}
+
+async function press(name: string): Promise<void> {
+  fireEvent.click(screen.getByRole("button", { name }));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+}
+
 describe("the question's keys", () => {
   fakeClock();
-
-  /** The question to a broke player with a debt, whose bankruptcy gets this answer. */
-  function askedWhileBroke(answer: Promise<boolean>) {
-    const { store, connection, report } = sharedTable({ seats: [], you: null });
-    report(0, { debtCents: DEBT_CENTS });
-    store.set(bankruptcyQuestionAtom, true);
-    const declareBankruptcy = vi
-      .spyOn(connection, "declareBankruptcy")
-      .mockReturnValue(answer);
-    render(
-      <Provider store={store}>
-        <BankruptcyDialog />
-      </Provider>,
-    );
-    return declareBankruptcy;
-  }
-
-  async function press(name: string): Promise<void> {
-    fireEvent.click(screen.getByRole("button", { name }));
-    await act(() => vi.advanceTimersByTimeAsync(0));
-  }
 
   it("declare bankruptcy, which closes it on a yes", async () => {
     const declareBankruptcy = askedWhileBroke(Promise.resolve(true));

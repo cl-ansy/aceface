@@ -196,10 +196,12 @@ describe("a spin", () => {
 });
 
 describe("restAzimuth", () => {
-  it.each(POCKETS)("stops %s at the front, toward the layout", (pocket) => {
-    const degrees = restAzimuth(pocket) / DEGREE;
+  it("stops every number at the front, toward the layout", () => {
+    const elsewhere = POCKETS.filter(
+      (pocket) => Math.abs(restAzimuth(pocket) / DEGREE - 40) > 20,
+    );
 
-    expect(Math.abs(degrees - 40)).toBeLessThanOrEqual(20);
+    expect(elsewhere).toEqual([]);
   });
 });
 

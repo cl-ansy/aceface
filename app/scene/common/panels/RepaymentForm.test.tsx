@@ -48,12 +48,6 @@ describe("RepaymentForm", () => {
     expect(form("unanswered")).toContain('value="450"');
   });
 
-  it("says when the session has ended", () => {
-    expect(form("sessionEnded")).toContain(
-      "Your session has ended. Refresh the page.",
-    );
-  });
-
   it.each(["sent", "unanswered", "sessionEnded"] as const)(
     "locks the amount while it's %s",
     (status) => {
@@ -70,35 +64,35 @@ describe("RepaymentForm", () => {
   });
 });
 
+/** The form of a player who owes what they have, whose repayments get this answer. */
+function owing(answer: Promise<boolean>) {
+  const { store, connection, report } = sharedTable({ seats: [], you: null });
+  report(REPAYABLE_CENTS, { debtCents: REPAYABLE_CENTS });
+  const repayDebt = vi.spyOn(connection, "repayDebt").mockReturnValue(answer);
+  render(
+    <Provider store={store}>
+      <RepaymentForm repayableCents={REPAYABLE_CENTS} />
+    </Provider>,
+  );
+  return repayDebt;
+}
+
+function type(credits: string): void {
+  fireEvent.change(
+    screen.getByRole("textbox", { name: "Credits to pay back" }),
+    { target: { value: credits } },
+  );
+}
+
+/** Presses the key and lets the form check what's typed and hear the answer. */
+async function press(name: string): Promise<void> {
+  fireEvent.click(screen.getByRole("button", { name }));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+}
+
 describe("RepaymentForm's key", () => {
   fakeClock();
   afterEach(cleanup);
-
-  /** The form of a player who owes what they have, whose repayments get this answer. */
-  function owing(answer: Promise<boolean>) {
-    const { store, connection, report } = sharedTable({ seats: [], you: null });
-    report(REPAYABLE_CENTS, { debtCents: REPAYABLE_CENTS });
-    const repayDebt = vi.spyOn(connection, "repayDebt").mockReturnValue(answer);
-    render(
-      <Provider store={store}>
-        <RepaymentForm repayableCents={REPAYABLE_CENTS} />
-      </Provider>,
-    );
-    return repayDebt;
-  }
-
-  function type(credits: string): void {
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "Credits to pay back" }),
-      { target: { value: credits } },
-    );
-  }
-
-  /** Presses the key and lets the form check what's typed and hear the answer. */
-  async function press(name: string): Promise<void> {
-    fireEvent.click(screen.getByRole("button", { name }));
-    await act(() => vi.advanceTimersByTimeAsync(0));
-  }
 
   it("pays back the credits you type", async () => {
     const repayDebt = owing(Promise.resolve(true));

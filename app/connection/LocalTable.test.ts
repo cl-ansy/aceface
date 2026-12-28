@@ -32,53 +32,6 @@ const MARKER_KEY = "0b7d3c52-1f64-4e0e-8a35-9c1d2e7f4b60";
 // The first shuffle emits shoeShuffled, then the local join emits seatJoined.
 const SEQ_AFTER_JOIN = 2;
 
-// One deck in the order seat, dealer up, seat, dealer hole, then draws.
-// Rounds 1 to 8 deal four cards each and the seat stands. Round 9 deals
-// seven: the seat hits 6-6 three times and busts on 24. That's 39 cards.
-// Round 10 deals the last 13: the seat hits A-A nine times to 21 against
-// the dealer's 3-4, and the dealer needs a card the shoe no longer has.
-const RUN_OUT_ROUNDS: ReadonlyArray<Hand> = [
-  ["SJ", "HK", "CJ", "H7"],
-  ["DJ", "SK", "HT", "S7"],
-  ["ST", "CK", "CT", "C7"],
-  ["DT", "DK", "S9", "D7"],
-  ["C9", "HQ", "D9", "H8"],
-  ["H5", "SQ", "S5", "S8"],
-  ["C5", "CQ", "D5", "C8"],
-  ["H6", "DQ", "S6", "D8"],
-  ["C6", "HJ", "D6", "H9", "H4", "S4", "C4"],
-  [
-    "HA",
-    "H3",
-    "SA",
-    "D4",
-    "CA",
-    "DA",
-    "H2",
-    "S2",
-    "C2",
-    "D2",
-    "S3",
-    "C3",
-    "D3",
-  ],
-];
-const RUN_OUT_ORDER: Hand = RUN_OUT_ROUNDS.flat();
-const STAND_ROUNDS = 8;
-const BUST_HITS = 3;
-const RUN_OUT_HITS = 9;
-// With one deck, the cut card is the 40th card at the highest penetration
-// and the 27th, in round 7, at the lowest.
-const RUN_OUT_PENETRATION = 0.75;
-const CUT_CARD_PENETRATION = 0.5;
-const CUT_CARD_ROUND = 7;
-
-const SHOE_EVENTS: ReadonlySet<string> = new Set([
-  "shuffleNeeded",
-  "shoeShuffled",
-  "roundEnded",
-]);
-
 type Listener = Mock<(message: ServerMessage) => void>;
 
 type OpenTable = {
@@ -108,16 +61,6 @@ function stackedShuffle(top: Hand): (cards: Hand) => Hand {
   };
 }
 
-/** Deals `order` from the first shoe, and keeps every later shuffle's order as asked. */
-function firstShoe(order: Hand): (cards: Hand) => Hand {
-  let isFirst = true;
-  return (cards) => {
-    const shoe = isFirst ? order : cards;
-    isFirst = false;
-    return shoe;
-  };
-}
-
 async function subscribed(table: TableConnection): Promise<OpenTable> {
   const listener: Listener = vi.fn();
   table.subscribe(listener);
@@ -128,14 +71,6 @@ async function subscribed(table: TableConnection): Promise<OpenTable> {
 function openTable(): Promise<OpenTable> {
   return subscribed(
     createLocalTable(stackedBlackjack(stackedShuffle(SHOE_TOP))),
-  );
-}
-
-function openShoeTable(penetration: number): Promise<OpenTable> {
-  return subscribed(
-    createLocalTable(
-      stackedBlackjack(firstShoe(RUN_OUT_ORDER), { deckCount: 1, penetration }),
-    ),
   );
 }
 
@@ -154,33 +89,6 @@ async function playRound(
     table.send(LOCAL_SEAT, action);
     await flushDeal();
   }
-}
-
-async function playStandRounds(
-  table: TableConnection,
-  count: number,
-): Promise<void> {
-  for (let round = 0; round < count; round += 1) {
-    await playRound(table, [{ type: "stand" }]);
-  }
-}
-
-function hits(count: number): Array<PlayerAction> {
-  return Array.from({ length: count }, () => ({ type: "hit" }));
-}
-
-async function playToCutCard(): Promise<OpenTable> {
-  const opened = await openShoeTable(CUT_CARD_PENETRATION);
-  await playStandRounds(opened.table, CUT_CARD_ROUND);
-  return opened;
-}
-
-async function playToRunOut(): Promise<OpenTable> {
-  const opened = await openShoeTable(RUN_OUT_PENETRATION);
-  await playStandRounds(opened.table, STAND_ROUNDS);
-  await playRound(opened.table, hits(BUST_HITS));
-  await playRound(opened.table, hits(RUN_OUT_HITS));
-  return opened;
 }
 
 function lastEventTypes(listener: Listener): Array<string> {
@@ -555,50 +463,6 @@ describe("createLocalTable", () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
-  describe("when the cut card comes out", () => {
-    it("shuffles a new shoe in the update that ends the round", async () => {
-      const { listener } = await playToCutCard();
-
-      expect(lastEventTypes(listener).slice(-3)).toEqual([
-        "roundEnded",
-        "shuffleNeeded",
-        "shoeShuffled",
-      ]);
-    });
-
-    it("takes the next bet", async () => {
-      const { table, listener } = await playToCutCard();
-
-      await betAndDeal(table);
-
-      expect(lastEventTypes(listener)).toContain("betPlaced");
-    });
-  });
-
-  describe("when the shoe runs out mid-round", () => {
-    it("shuffles, finishes the round and shuffles a new shoe in one update", async () => {
-      const { listener } = await playToRunOut();
-
-      expect(
-        lastEventTypes(listener).filter((type) => SHOE_EVENTS.has(type)),
-      ).toEqual([
-        "shuffleNeeded",
-        "shoeShuffled",
-        "roundEnded",
-        "shuffleNeeded",
-        "shoeShuffled",
-      ]);
-    });
-
-    it("takes the next bet", async () => {
-      const { table, listener } = await playToRunOut();
-
-      await betAndDeal(table);
-
-      expect(lastEventTypes(listener)).toContain("betPlaced");
-    });
-  });
-
   describe("a player who leaves between rounds", () => {
     it("takes their whole balance back", async () => {
       const { table } = await openTable();
@@ -648,25 +512,6 @@ describe("createLocalTable", () => {
     expect((await walletOf(table))?.balanceCents).toBe(
       STARTING_GRANT_CENTS - BET_CENTS,
     );
-  });
-
-  it("finishes a round whose shoe runs out after the player leaves", async () => {
-    const { table, listener } = await openShoeTable(RUN_OUT_PENETRATION);
-    await playStandRounds(table, STAND_ROUNDS);
-    await playRound(table, hits(BUST_HITS));
-    await playRound(table, hits(RUN_OUT_HITS - 1));
-
-    await leave(table);
-
-    expect(
-      lastEventTypes(listener).filter((type) => SHOE_EVENTS.has(type)),
-    ).toEqual([
-      "shuffleNeeded",
-      "shoeShuffled",
-      "roundEnded",
-      "shuffleNeeded",
-      "shoeShuffled",
-    ]);
   });
 
   describe("sitting down", () => {

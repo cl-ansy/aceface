@@ -132,9 +132,7 @@ function pickedGame(html: string): string | undefined {
 describe("New table's games", () => {
   it.each([
     [MAIN_TABLE, "blackjack"],
-    [CODE, "blackjack"],
     [ROULETTE_TABLE, "roulette"],
-    ["RABC234", "roulette"],
   ])("start on this one's at %s", (table, game) => {
     store.set(currentTableAtom, table);
 

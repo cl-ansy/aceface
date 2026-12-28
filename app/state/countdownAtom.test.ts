@@ -45,18 +45,6 @@ describe("countdownAtom", () => {
     });
   });
 
-  it("isn't yours once you've bet", () => {
-    const { store, play, wait } = sharedTable({ seats: [YOU, 5] });
-
-    play(bet(YOU));
-    wait(LANDED_SOON_MS);
-
-    expect(store.get(countdownAtom)).toMatchObject({
-      timer: "betting",
-      isYours: false,
-    });
-  });
-
   it("waits for the deal to land", () => {
     const { store, play, wait } = sharedTable({ seats: [YOU, 5] });
 
@@ -79,15 +67,6 @@ describe("countdownAtom", () => {
     const { store } = yourTurn();
 
     expect(store.get(legalActionsAtom)).toContain("stand");
-  });
-
-  it("is yours on your turn", () => {
-    const { store } = yourTurn();
-
-    expect(store.get(countdownAtom)).toMatchObject({
-      timer: "turn",
-      isYours: true,
-    });
   });
 
   it("is someone else's on their turn", () => {

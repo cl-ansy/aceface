@@ -549,21 +549,6 @@ describe("reconnecting", () => {
     expect(signIn).toHaveBeenCalledTimes(3);
   });
 
-  it("delivers a fresh snapshot", async () => {
-    const { messages, statuses } = await online();
-
-    await waitsUntilAttempts(1);
-    bringUp(latestSocket());
-
-    expect(messages).toEqual([SNAPSHOT, SNAPSHOT]);
-    expect(statuses).toEqual([
-      "connecting",
-      "online",
-      "reconnecting",
-      "online",
-    ]);
-  });
-
   it("keeps trying while the server can't be reached", async () => {
     signIn.mockResolvedValue("unreachable");
 

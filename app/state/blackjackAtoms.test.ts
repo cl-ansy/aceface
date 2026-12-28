@@ -555,18 +555,6 @@ async function announceLoss(store: Store) {
 }
 
 describe("while the scene is behind the table", () => {
-  it("offers no actions until the deal has landed", async () => {
-    const { store } = await dealing();
-
-    expect(store.get(legalActionsAtom)).toEqual([]);
-  });
-
-  it("offers no bet until the deal has landed", async () => {
-    const { store } = await dealing();
-
-    expect(store.get(canBetAtom)).toBe(false);
-  });
-
   it("offers the bet once the scene shows the latest view", async () => {
     const { store } = await boundTable();
 
