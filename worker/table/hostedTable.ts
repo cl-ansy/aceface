@@ -35,8 +35,6 @@ import { insertRecord, readRecord, updateRecord } from "./tableStorage.ts";
 import type { TableRecord } from "./tableStorage.ts";
 import { createVacancy } from "./vacancy.ts";
 
-export { SIT_ANSWER_MS } from "./seating.ts";
-
 export type SeatMarkerResult =
   | { readonly ok: true; readonly applied: boolean }
   | { readonly ok: false; readonly reason: "notBroke" };

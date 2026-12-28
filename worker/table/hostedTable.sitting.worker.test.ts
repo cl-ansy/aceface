@@ -3,8 +3,8 @@ import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
-import { SIT_ANSWER_MS } from "./hostedTable.ts";
 import { RETRY_MS } from "./retries.ts";
+import { SIT_ANSWER_MS } from "./seating.ts";
 import { buyIn } from "../money.ts";
 import { createGuest } from "../testing/guest.ts";
 import { holdAnswer, holdQuery, newHold } from "../testing/holds.ts";
