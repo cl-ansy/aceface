@@ -3,7 +3,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { MARKER_CENTS } from "@aceface/engine";
 
 import { Button } from "@/components/ui/Button";
-import { formatCredits } from "@/lib/currency";
+import { formatAmount, formatCredits } from "@/lib/currency";
 import { NoticeRow } from "@/scene/common/hud/NoticeRow";
 import type { SideAction } from "@/scene/common/hud/sideAction";
 import { MARKER_KEY } from "@/scene/common/hud/tableKeys";
@@ -19,7 +19,7 @@ function saveText(hasDebt: boolean, isSeated: boolean): string {
   const credits = formatCredits(STARTING_GRANT_CENTS);
   if (isSeated) {
     return hasDebt
-      ? `Or save your account to clear your debt, and get back to ${credits} once you leave.`
+      ? `Or save your account to clear your debt, then leave to reach ${formatAmount(STARTING_GRANT_CENTS)}.`
       : `Or save your account to get back to ${credits} once you leave.`;
   }
   return hasDebt
@@ -56,7 +56,8 @@ export function MarkerOffer({
         <p>
           Take a marker for a loan of {formatCredits(MARKER_CENTS)}.
           {isGuest && ` ${saveText(hasDebt, isSeated)}`}
-          {bankruptcy === "afterLeaving" &&
+          {!isGuest &&
+            bankruptcy === "afterLeaving" &&
             " To declare bankruptcy, leave your seat."}
         </p>
       }

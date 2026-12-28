@@ -107,7 +107,7 @@ describe("MarkerOffer for a guest", () => {
       <Provider store={store}>
         <MarkerOffer
           disabled={disabled}
-          bankruptcy="none"
+          bankruptcy={isSeated && debtCents > 0 ? "afterLeaving" : "none"}
           sideActions={sideActions}
           onTake={() => undefined}
         />
@@ -130,8 +130,11 @@ describe("MarkerOffer for a guest", () => {
     ],
     [
       "in a seat with a debt",
-      { debtCents: DEBT_CENTS, isSeated: true },
-      "Or save your account to clear your debt, and get back to 1,000 credits once you leave.",
+      {
+        debtCents: DEBT_CENTS,
+        isSeated: true,
+      },
+      "Or save your account to clear your debt, then leave to reach 1,000.",
     ],
   ])("says what saving the account does %s", (_name, options, text) => {
     guestOffer(options);

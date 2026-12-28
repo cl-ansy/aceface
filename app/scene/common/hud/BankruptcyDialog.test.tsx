@@ -52,11 +52,11 @@ function ask(email: string | null): void {
 
 const SAVE_LINK = "Save your account instead";
 
-it("tells a guest that saving the account does the same", () => {
+it("tells a guest what saving the account does", () => {
   ask(null);
 
   expect(screen.getByRole("dialog").textContent).toContain(
-    "Once a day. Saving your account does the same.",
+    "once a day. Saving your account also clears it and gets you back to 1,000.",
   );
 });
 

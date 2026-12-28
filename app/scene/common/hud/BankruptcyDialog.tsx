@@ -9,7 +9,7 @@ import {
   DialogKeys,
   DialogTitle,
 } from "@/components/ui/Dialog";
-import { formatCredits } from "@/lib/currency";
+import { formatAmount, formatCredits } from "@/lib/currency";
 import { focusBar } from "@/lib/barFocus";
 import { walletOutcomeText } from "@/scene/common/hud/walletText";
 import { accountAtom, accountDialogAtom } from "@/state/accountAtoms";
@@ -20,6 +20,8 @@ import { STARTING_GRANT_CENTS } from "../../../../apiContract.ts";
 
 /** What bankruptcy does, before it's done. */
 export const BANKRUPTCY_TEXT = `Clears your debt and starts you again with ${formatCredits(STARTING_GRANT_CENTS)}. Once a day.`;
+
+const GUEST_TEXT = `Clears your debt and starts you again with ${formatCredits(STARTING_GRANT_CENTS)}, once a day. Saving your account also clears it and gets you back to ${formatAmount(STARTING_GRANT_CENTS)}.`;
 
 const REFUSED_TEXT =
   "That didn’t go through. Check your balance and try again.";
@@ -49,8 +51,7 @@ export function BankruptcyDialog() {
       >
         <DialogTitle>Declare bankruptcy?</DialogTitle>
         <DialogDescription>
-          {BANKRUPTCY_TEXT}
-          {isGuest && " Saving your account does the same."}
+          {isGuest ? GUEST_TEXT : BANKRUPTCY_TEXT}
         </DialogDescription>
         {outcome !== null && <DialogError>{outcome}</DialogError>}
         <DialogKeys>
