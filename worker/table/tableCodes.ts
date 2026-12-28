@@ -1,12 +1,9 @@
-import { createRandomInt } from "@aceface/engine";
-
 import { CODE_LENGTH, CODE_PREFIXES } from "../../apiContract.ts";
 import type { GameName } from "../../apiContract.ts";
+import { CODE_CHARACTERS, randomCode } from "../lobby/lobbyCodes.ts";
 import { againOnDeadlock } from "../postgres.ts";
 import type { Queryable } from "../postgres.ts";
 
-/** Without 0, O, 1, I and L, which look alike. */
-const CODE_CHARACTERS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 const CODE_PATTERN = new RegExp(
   `^(${Object.values(CODE_PREFIXES).join("|")})[${CODE_CHARACTERS}]{${CODE_LENGTH}}$`,
 );
@@ -27,8 +24,6 @@ type CreatedRow =
       readonly outcome: "tooManyTables" | "codeTaken";
       readonly table_code: null;
     };
-
-const randomInt = createRandomInt((array) => crypto.getRandomValues(array));
 
 /** The code as it's stored, whatever case it was typed in, or null when it can't be one. */
 export function parseCode(text: string): string | null {
@@ -51,7 +46,7 @@ export async function createTable(
   now: Date,
 ): Promise<string | null> {
   for (;;) {
-    const code = randomCode(game);
+    const code = CODE_PREFIXES[game] + randomCode();
     const { rows } = await againOnDeadlock(() =>
       client.query<CreatedRow>(
         "SELECT * FROM create_table($1, $2, $3, $4, $5, $6, $7, $8)",
@@ -170,11 +165,4 @@ export async function removeTable(
   );
   // In a statement of its own, since one with the delete would read what was there before a visit it waited for.
   return rowCount === 1 || !(await hasTable(client, code));
-}
-
-function randomCode(game: GameName): string {
-  const characters = Array.from({ length: CODE_LENGTH }, () =>
-    CODE_CHARACTERS.charAt(randomInt(CODE_CHARACTERS.length)),
-  );
-  return CODE_PREFIXES[game] + characters.join("");
 }

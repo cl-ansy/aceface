@@ -4,13 +4,16 @@ import { describe, expect, test } from "vitest";
 
 import { gameAt } from "../../apiContract.ts";
 import type { GameName } from "../../apiContract.ts";
-import { findTable } from "./tables.ts";
+import { findTable, tableName } from "./tables.ts";
 import { tableNamed } from "../testing/seats.ts";
 
 const BLACKJACK_CODE = "ABC234";
 /** Starts with roulette's letter, at blackjack's length. */
 const BLACKJACK_R_CODE = "R23456";
 const ROULETTE_CODE = "R234567";
+/** In a lobby whose code is also a blackjack table's. */
+const LOBBY_BLACKJACK = `${BLACKJACK_CODE}-blackjack-1`;
+const LOBBY_ROULETTE = `${BLACKJACK_CODE}-roulette-2`;
 
 const GAMES_BY_NAME: ReadonlyArray<readonly [string, GameName]> = [
   ["main", "blackjack"],
@@ -18,6 +21,8 @@ const GAMES_BY_NAME: ReadonlyArray<readonly [string, GameName]> = [
   [BLACKJACK_R_CODE, "blackjack"],
   ["roulette", "roulette"],
   [ROULETTE_CODE, "roulette"],
+  [LOBBY_BLACKJACK, "blackjack"],
+  [LOBBY_ROULETTE, "roulette"],
 ];
 
 /** The names of the rules an object started its table with. */
@@ -53,10 +58,23 @@ describe("no table", () => {
     ["R and a character no code has", "R23456O"],
     ["a code in lower case, which has another name", "r234567"],
     ["the roulette table in upper case", "ROULETTE"],
+    ["a lobby's table in lower case", LOBBY_ROULETTE.toLowerCase()],
+    ["a lobby's table with no number", `${BLACKJACK_CODE}-roulette`],
+    ["a lobby's tenth roulette", `${BLACKJACK_CODE}-roulette-10`],
+    ["a lobby's table of no game", `${BLACKJACK_CODE}-poker-1`],
+    ["a table in a lobby with a roulette code", `${ROULETTE_CODE}-roulette-1`],
+    ["a table in a lobby with a letter no code has", "K7M2QO-roulette-1"],
   ])("is named %s", (_, name) => {
     expect(findTable(name)).toBeNull();
   });
 });
+
+test.each(["abc234-ROULETTE-2", "ABC234-roulette-2"])(
+  "%s is one table's name",
+  (text) => {
+    expect(tableName(text)).toBe(LOBBY_ROULETTE);
+  },
+);
 
 test.each(["main", "roulette"])(
   "the minimum bet at %s is what the wallet calls broke",

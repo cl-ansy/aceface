@@ -6,6 +6,7 @@
   },
   "include": [
     "db",
+    "apiContract.test.ts",
     "worker/testing/cloudflareWorkers.ts",
     "vite.config.ts",
     "vitest.config.ts",

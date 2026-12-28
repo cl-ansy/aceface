@@ -45,8 +45,81 @@ export const CODE_PREFIXES: Readonly<Record<GameName, string>> = {
   roulette: "R",
 };
 
+/** What a lobby table's name says. */
+export type LobbyTableName = {
+  /** The lobby's code. */
+  readonly lobby: string;
+  readonly game: GameName;
+  /** 1 to 9, counting the lobby's tables of this game. */
+  readonly number: number;
+};
+
+const GAME_PATTERN = GAME_NAMES.join("|");
+const LOBBY_TABLE_NAME = new RegExp(`^(.+)-(${GAME_PATTERN})-([1-9])$`, "i");
+// Any text in the code's place, since only the server knows which codes have a
+// lobby. It's left as the URL has it: decoding a bad escape throws.
+const LOBBY_PATH = new RegExp(
+  `^/l/([^/]+)(?:/(${GAME_PATTERN})(?:-([1-9]))?)?/?$`,
+  "i",
+);
+
+/** Such as `K7M2QX-roulette-1`. */
+export function lobbyTableName({
+  lobby,
+  game,
+  number,
+}: LobbyTableName): string {
+  return `${lobby}-${game}-${number}`;
+}
+
+/** Reads a lobby table's name in any case, and gives null for any other name. */
+export function parseLobbyTable(name: string): LobbyTableName | null {
+  const [, lobby, gameText, number] = LOBBY_TABLE_NAME.exec(name) ?? [];
+  const game = gameNamed(gameText);
+  return lobby === undefined || game === null
+    ? null
+    : { lobby: lobby.toUpperCase(), game, number: Number(number) };
+}
+
+/** The page of a lobby, by its code, or of a table in it, by the table's name. */
+export function lobbyPath(name: string): string {
+  const table = parseLobbyTable(name);
+  if (table === null) {
+    return `/l/${name}`;
+  }
+  const { lobby, game, number } = table;
+  return `/l/${lobby}/${number === 1 ? game : `${game}-${number}`}`;
+}
+
+/** The lobby a page's path is for, with the table's name when it's a table's page. Null for a page of anything else. */
+export function lobbyPlaceAt(
+  pathname: string,
+): { readonly lobby: string; readonly table: string | null } | null {
+  const [, code, gameText, number = "1"] = LOBBY_PATH.exec(pathname) ?? [];
+  if (code === undefined) {
+    return null;
+  }
+  const lobby = code.toUpperCase();
+  const game = gameNamed(gameText);
+  return {
+    lobby,
+    table:
+      game === null
+        ? null
+        : lobbyTableName({ lobby, game, number: Number(number) }),
+  };
+}
+
+function gameNamed(text: string | undefined): GameName | null {
+  return GAME_NAMES.find((game) => game === text?.toLowerCase()) ?? null;
+}
+
 /** The game a table plays, by its name with a code in upper case. A name no table can have gives blackjack. */
 export function gameAt(table: string): GameName {
+  const lobbyTable = parseLobbyTable(table);
+  if (lobbyTable !== null) {
+    return lobbyTable.game;
+  }
   const { roulette } = CODE_PREFIXES;
   const isRouletteCode =
     table.startsWith(roulette) &&
@@ -57,6 +130,19 @@ export function gameAt(table: string): GameName {
 export function tableSocketPath(name: string): string {
   return `/table/${name}/socket`;
 }
+
+/** A lobby's socket. With no code, or one whose lobby is full or closed, the server picks the lobby, and its first message says which. */
+export function lobbySocketPath(code: string | null): string {
+  return code === null ? "/lobby/socket" : `/lobby/${code}/socket`;
+}
+
+/** How a lobby closes a socket. */
+export const LOBBY_CLOSE_CODES = {
+  /** The player opened another socket, and this was their oldest. A client that reconnects on it closes another of its own. */
+  replaced: 4002,
+  /** The lobby is gone, so a client that connects again is placed in another. */
+  closed: 4003,
+} as const;
 
 export const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
 
@@ -111,6 +197,39 @@ export const lobbySchema = z.object({
   tables: z.array(lobbyTableSchema).readonly(),
 });
 export type LobbyTables = z.infer<typeof lobbySchema>;
+
+const lobbyTableViewSchema = z.object({
+  /** As its socket and its address have it. */
+  name: z.string(),
+  game: z.string(),
+  minBetCents: z.number(),
+  seats: z.number(),
+  /** The game's own word, or null before anyone has been to the table. */
+  phase: z.string().nullable(),
+  /** Whether it's on its way out, so nobody new can open it. */
+  isClosing: z.boolean(),
+  taken: z
+    .array(
+      z.object({
+        seat: z.number(),
+        name: z.string(),
+        /** What the seat has bet on this round, or 0. */
+        betCents: z.number(),
+      }),
+    )
+    .readonly(),
+});
+export type LobbyTableView = Readonly<z.infer<typeof lobbyTableViewSchema>>;
+
+/** All a lobby's socket ever sends: the whole lobby, first as it opens and again after each change. */
+export const lobbyMessageSchema = z.object({
+  kind: z.literal("lobby"),
+  code: z.string(),
+  /** Everyone with the lobby open, once each, in the order they arrived. Two guests can have one name. */
+  people: z.array(z.string()).readonly(),
+  tables: z.array(lobbyTableViewSchema).readonly(),
+});
+export type LobbyView = Readonly<z.infer<typeof lobbyMessageSchema>>;
 
 /** Why one of our own routes refused. The account routes have codes instead. */
 export const ROUTE_ERRORS = [
