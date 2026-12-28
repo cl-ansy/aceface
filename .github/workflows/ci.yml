@@ -9,7 +9,22 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  verify:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: pnpm run format:check
+      - run: pnpm run lint
+      - run: pnpm run typecheck
+      - run: pnpm run build
+  node-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: pnpm run test --project node
+  postgres-tests:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -27,14 +42,25 @@ jobs:
       POSTGRES_ADMIN_URL: postgres://postgres:throwaway@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: node db/setUp.ts
-      - run: pnpm run verify
+      - run: pnpm run test --project worker --project db
       - run: db/tests/run.sh
+  simulations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
       - run: pnpm run test:sim
-      - run: pnpm run build
+  # The one check for branch protection to require. It always runs, since a
+  # skipped check counts as passed.
+  verify:
+    if: always()
+    needs: [checks, node-tests, postgres-tests, simulations]
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
+        if: >-
+          contains(needs.*.result, 'failure') ||
+          contains(needs.*.result, 'cancelled') ||
+          contains(needs.*.result, 'skipped')

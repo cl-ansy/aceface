@@ -18,6 +18,10 @@ const WORKER_TESTS_IN_NODE = [
 const TURNSTILE_ALWAYS_PASSES_SECRET_KEY =
   "1x0000000000000000000000000000000AA";
 
+// The db tests go first, on their own. The Worker's files each copy a database as they start, and with those the db tests run past their time limit.
+const DB_TESTS_ORDER = 0;
+const OTHER_TESTS_ORDER = 1;
+
 const nodeProject = defineProject({
   plugins: [react()],
   resolve: { tsconfigPaths: true },
@@ -25,12 +29,12 @@ const nodeProject = defineProject({
   assetsInclude: ["**/*.glb", "**/*.ktx2"],
   test: {
     name: "node",
+    sequence: { groupOrder: OTHER_TESTS_ORDER },
     include: runsSimulations
       ? [SIMULATION_FILES]
       : [
           "engine/**/*.test.ts",
           "app/**/*.test.{ts,tsx}",
-          "db/**/*.test.ts",
           ...WORKER_TESTS_IN_NODE,
           "oxlint.config.test.ts",
         ],
@@ -39,6 +43,15 @@ const nodeProject = defineProject({
       : [...configDefaults.exclude, SIMULATION_FILES],
     // Vitest stubs CSS imports, ?raw too, and the theme test reads globals.css.
     css: { include: [/globals\.css/] },
+  },
+});
+
+// Apart from node's, since CI gives only the job that needs it a Postgres.
+const dbProject = defineProject({
+  test: {
+    name: "db",
+    include: ["db/**/*.test.ts"],
+    sequence: { groupOrder: DB_TESTS_ORDER },
   },
 });
 
@@ -62,6 +75,7 @@ const workerProject = defineProject({
   resolve: { tsconfigPaths: true },
   test: {
     name: "worker",
+    sequence: { groupOrder: OTHER_TESTS_ORDER },
     globalSetup: ["db/testDatabases.ts"],
     setupFiles: ["worker/testing/loadWorker.ts"],
     include: ["worker/**/*.test.ts"],
@@ -76,6 +90,8 @@ export default defineConfig({
   // project's. Without workerd, pg gets a socket that's empty outside Workers.
   ssr: { resolve: { conditions: ["workerd", "worker", "module", "browser"] } },
   test: {
-    projects: runsSimulations ? [nodeProject] : [nodeProject, workerProject],
+    projects: runsSimulations
+      ? [nodeProject]
+      : [nodeProject, dbProject, workerProject],
   },
 });
