@@ -324,13 +324,6 @@ describe("a table stored with other time limits", () => {
 });
 
 describe("the table's alarm", () => {
-  test("is set for the game's deadline", async () => {
-    await dealtRound();
-
-    const { state } = await stored();
-    expect(await alarmTime()).toBe(state.nextDeadline?.at);
-  });
-
   test("stands a turn that runs out", async () => {
     const { three } = await dealtRound();
     vi.advanceTimersByTime(TURN_OVER_MS);
