@@ -7,8 +7,9 @@ import { connectedBlackjack, localBlackjack } from "@/connection/blackjack";
 import type { TableConnection } from "@/connection/blackjack";
 import { createLocalTable } from "@/connection/LocalTable";
 import { connectedRoulette, localRoulette } from "@/connection/roulette";
-import { FakeDocument } from "@/connection/testing/fakeDocument";
 import { latestSocket, stubWebSocket } from "@/connection/testing/fakeSocket";
+import { fakeWindow } from "@/connection/testing/fakeWindow";
+import { MAIN_TABLE, ROULETTE_TABLE } from "@/connection/tablePath";
 import { stubLocalStorage } from "@/lib/testing/fakeStorage";
 import { announceAccountChange } from "@/session/account";
 import type { Account } from "@/session/account";
@@ -30,14 +31,6 @@ const GUEST: Account = {
   canPickName: false,
 };
 
-function windowAt(origin: string, pathname = "/") {
-  const { hostname } = new URL(origin);
-  return Object.assign(new EventTarget(), {
-    document: new FakeDocument(),
-    location: { hostname, origin, pathname },
-  });
-}
-
 describe("createTableConnection", () => {
   beforeEach(() => {
     stubWebSocket();
@@ -58,11 +51,12 @@ describe("createTableConnection", () => {
   it.each([
     ["https://gambaly.com", "wss://gambaly.com/table/main/socket"],
     ["http://localhost:5173", "ws://localhost:5173/table/main/socket"],
-  ])("plays at %s's table by default", async (origin, socketUrl) => {
+  ])("plays at %s by default", async (origin, socketUrl) => {
     vi.stubEnv("VITE_TABLE_CONNECTION", undefined);
 
     const connection = createTableConnection(
-      windowAt(origin),
+      fakeWindow(origin).win,
+      MAIN_TABLE,
       connectedBlackjack,
       onAccount,
     );
@@ -73,9 +67,10 @@ describe("createTableConnection", () => {
     connection.close();
   });
 
-  it("plays at the table whose code is in the path", async () => {
+  it("plays at a table with a code", async () => {
     const connection = createTableConnection(
-      windowAt("https://gambaly.com", "/t/abc234"),
+      fakeWindow("https://gambaly.com").win,
+      "ABC234",
       connectedBlackjack,
       onAccount,
     );
@@ -89,7 +84,8 @@ describe("createTableConnection", () => {
   it("asks the server nothing about main", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const connection = createTableConnection(
-      windowAt("https://gambaly.com", "/"),
+      fakeWindow("https://gambaly.com").win,
+      MAIN_TABLE,
       connectedBlackjack,
       onAccount,
     );
@@ -105,7 +101,8 @@ describe("createTableConnection", () => {
   it("asks the server nothing about the roulette table", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const connection = createTableConnection(
-      windowAt("https://gambaly.com", "/t/roulette"),
+      fakeWindow("https://gambaly.com").win,
+      ROULETTE_TABLE,
       connectedRoulette,
       onAccount,
     );
@@ -129,7 +126,8 @@ describe("createTableConnection", () => {
     });
     vi.stubGlobal("fetch", async () => new Response(null, { status: 401 }));
     const connection = createTableConnection(
-      windowAt("https://gambaly.com"),
+      fakeWindow("https://gambaly.com").win,
+      MAIN_TABLE,
       connectedBlackjack,
       onAccount,
     );
@@ -152,7 +150,8 @@ describe("createTableConnection", () => {
 
     const message = await firstMessage(
       createTableConnection(
-        windowAt("https://gambaly.com"),
+        fakeWindow("https://gambaly.com").win,
+        MAIN_TABLE,
         connectedBlackjack,
         onAccount,
       ),
@@ -163,10 +162,11 @@ describe("createTableConnection", () => {
     );
   });
 
-  it("creates a local roulette table at the page's address", async () => {
+  it("creates a local roulette table", async () => {
     vi.stubEnv("VITE_TABLE_CONNECTION", "local");
     const connection = createTableConnection(
-      windowAt("https://gambaly.com", "/t/roulette"),
+      fakeWindow("https://gambaly.com").win,
+      ROULETTE_TABLE,
       connectedRoulette,
       onAccount,
     );
@@ -191,7 +191,8 @@ describe("createTableConnection", () => {
 
     expect(() =>
       createTableConnection(
-        windowAt("https://gambaly.com"),
+        fakeWindow("https://gambaly.com").win,
+        MAIN_TABLE,
         connectedBlackjack,
         onAccount,
       ),

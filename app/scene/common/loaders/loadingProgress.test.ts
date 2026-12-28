@@ -7,6 +7,7 @@ import chipsDataUrl from "/public/assets/models/Chips.glb?inline";
 import rouletteDataUrl from "/public/assets/models/Roulette.glb?inline";
 import {
   ASSET_BYTES,
+  BLACKJACK_ASSETS,
   loadingPercentageAtom,
   pageAssetsAtom,
   recordLoadedBytes,
@@ -24,8 +25,6 @@ const TOTAL_BYTES =
   ASSET_BYTES[CHIPS_MODEL_PATH] +
   ASSET_BYTES[CARD_TEXTURE_PATH] +
   ASSET_BYTES[CHIP_TEXTURE_PATH];
-
-const BLACKJACK_ASSETS = atomStore.get(pageAssetsAtom);
 
 function percentage(): number {
   return atomStore.get(loadingPercentageAtom);
@@ -77,7 +76,7 @@ describe("loadingPercentageAtom", () => {
     expect(percentage()).toBeCloseTo(100);
   });
 
-  it("reaches 100 on another page's own files", () => {
+  it("reaches 100 on another table's own files", () => {
     atomStore.set(pageAssetsAtom, [ROULETTE_MODEL_PATH]);
 
     recordLoadedBytes(ROULETTE_MODEL_PATH, ASSET_BYTES[ROULETTE_MODEL_PATH]);

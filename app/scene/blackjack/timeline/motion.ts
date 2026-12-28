@@ -231,5 +231,7 @@ export function createBlackjackMotion(
     },
 
     landed: awaitClearing,
+
+    close: stopClearTimer,
   };
 }

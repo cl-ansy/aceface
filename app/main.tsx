@@ -7,8 +7,6 @@ import "@fontsource-variable/sofia-sans-semi-condensed";
 import "@/styles/globals.css";
 
 import { LoadFailed, orLoadFailed } from "@/components/LoadFailed";
-import { connectedBlackjack } from "@/connection/blackjack";
-import { createTableConnection } from "@/connection/createTableConnection";
 import { tableAt } from "@/connection/tablePath";
 import {
   bindAccountChanges,
@@ -16,10 +14,9 @@ import {
   followAccountAtom,
 } from "@/state/accountAtoms";
 import AtomStoreProvider from "@/state/AtomStoreProvider";
-import { bindTableConnection } from "@/state/bindTableConnection";
 import { currentTableAtom } from "@/state/blackjackAtoms";
 import { atomStore } from "@/state/store";
-import Blackjack from "@/scene/blackjack/Blackjack";
+import Blackjack, { startBlackjack } from "@/scene/blackjack/start";
 import { bindMotionPreferences } from "@/scene/common/timeline/motionPreferences";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import { REPLAY_PARAM } from "@/dev/devParams";
@@ -54,7 +51,7 @@ async function loadRoulette() {
   const { default: Page, startRoulette } =
     await import("@/scene/roulette/start");
   try {
-    startRoulette(atomStore, window, onAccount);
+    startRoulette(atomStore, window, table, onAccount);
   } catch (error) {
     // oxlint-disable-next-line no-console -- the page only says that something didn't load
     console.error("The roulette table didn't start", error);
@@ -73,30 +70,23 @@ const isRoulette = !isReplay && gameAt(table) === "roulette";
 
 atomStore.set(currentTableAtom, table);
 
-function startBlackjack(): void {
+function openReplay(): void {
   const timeline = createTimeline({ onWake: () => invalidate() });
-  if (isReplay) {
-    void import("@/dev/startReplay")
-      .then(({ startReplay }) => {
-        startReplay(atomStore, timeline);
-      })
-      .catch((error: unknown) => {
-        // oxlint-disable-next-line no-console -- nothing on the page says the replay is missing
-        console.error("The replay didn't load", error);
-      });
-  } else {
-    const connection = createTableConnection(
-      window,
-      connectedBlackjack,
-      onAccount,
-    );
-    bindTableConnection(atomStore, connection, timeline);
-  }
+  void import("@/dev/startReplay")
+    .then(({ startReplay }) => {
+      startReplay(atomStore, timeline);
+    })
+    .catch((error: unknown) => {
+      // oxlint-disable-next-line no-console -- nothing on the page says the replay is missing
+      console.error("The replay didn't load", error);
+    });
   bindMotionPreferences(timeline, window);
 }
 
-if (!isRoulette) {
-  startBlackjack();
+if (isReplay) {
+  openReplay();
+} else if (!isRoulette) {
+  startBlackjack(atomStore, window, table, onAccount);
 }
 if (!isReplay) {
   bindAccountChanges(atomStore);

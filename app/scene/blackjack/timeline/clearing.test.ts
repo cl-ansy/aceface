@@ -417,6 +417,16 @@ describe("a snapshot with a finished round", () => {
   });
 });
 
+it("leaves no timer for a finished round once the table is left", () => {
+  const { timeline, run } = roundOver();
+  run(FRAME_MS);
+  const before = vi.getTimerCount();
+
+  timeline.close();
+
+  expect([before, vi.getTimerCount()]).toEqual([1, 0]);
+});
+
 describe("a finished round without motion", () => {
   it("is cleared while the tab is hidden", () => {
     const { hide, run, cards } = roundOver();

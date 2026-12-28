@@ -12,6 +12,7 @@ import {
 } from "@/state/blackjackAtoms";
 import {
   joinTableAtom,
+  leaveTableAtom,
   loadLobbyAtom,
   lobbyAtom,
   makeTableAtom,
@@ -191,6 +192,38 @@ describe("making a table", () => {
     void store.set(makeTableAtom, NAME, "roulette");
 
     expect(store.get(newTableGameAtom)).toBe("roulette");
+  });
+});
+
+describe("leaving a table", () => {
+  it("asks for another table with the same name and game", async () => {
+    await store.set(makeTableAtom, NAME, "blackjack");
+    store.set(leaveTableAtom);
+
+    await store.set(makeTableAtom, NAME, "blackjack");
+
+    const [first, second] = sentKeys();
+    expect(second).not.toBe(first);
+  });
+
+  it("keeps a table that's still being made", async () => {
+    const answer = Promise.withResolvers<Response>();
+    fetchStub.mockReturnValue(answer.promise);
+    const made = store.set(makeTableAtom, NAME, "blackjack");
+    store.set(leaveTableAtom);
+
+    answer.resolve(Response.json({ code: CODE }));
+    await made;
+
+    expect(store.get(newTableAtom)).toEqual({ kind: "made", code: CODE });
+  });
+
+  it("closes its dialog", () => {
+    store.set(tableDialogAtom, "join");
+
+    store.set(leaveTableAtom);
+
+    expect(store.get(tableDialogAtom)).toBeNull();
   });
 });
 
