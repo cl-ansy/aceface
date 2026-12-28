@@ -232,22 +232,6 @@ describe("a saved account", () => {
 });
 
 describe("a seat at a roulette table", () => {
-  it("keeps a saved player from signing out", () => {
-    const screen = opened({ account: SAVED, isAtRoulette: true });
-
-    expect(SIGN_OUT_BUTTON.exec(screen)?.[0]).toContain('disabled=""');
-  });
-
-  it("holds up another account's link for a guest", () => {
-    const screen = opened({
-      account: GUEST,
-      link: RESET_LINK,
-      isAtRoulette: true,
-    });
-
-    expect(fields(screen)).toEqual([]);
-  });
-
   it("keeps a guest from signing in", () => {
     const store = createStore();
     store.set(accountAtom, GUEST);

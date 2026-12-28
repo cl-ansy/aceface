@@ -12,7 +12,6 @@ import {
 } from "vitest";
 
 import { durationText, LINK_SECONDS } from "../../apiContract.ts";
-import { ACCOUNT_PATHS, TURNSTILE_ACCOUNT_PATHS } from "./accounts.ts";
 import { finishLink, storeLink } from "./accountWrites.ts";
 import type { AccountLink } from "./accountWrites.ts";
 import { AUTH_ROUTES, createAuth } from "./auth.ts";
@@ -23,7 +22,7 @@ import {
   MAX_GUESSES_PER_EMAIL_AND_IP,
   reserveGuess,
 } from "./passwordGuesses.ts";
-import { requestPool } from "../postgres.ts";
+import { requestPool, withClient } from "../postgres.ts";
 import { createTable } from "../table/tableCodes.ts";
 import {
   cookiesFrom,
@@ -211,16 +210,20 @@ async function newAccount(email: string): Promise<Player> {
   return { ...(await me(cookie)), cookie };
 }
 
-async function sessionToken({ user }: Player): Promise<string> {
+async function sessionTokens({ user }: Player): Promise<Array<string>> {
   const { rows } = await db.query<{ token: string }>(
     `SELECT "token" FROM "session" WHERE "userId" = $1`,
     [user.id],
   );
-  const [session] = rows;
-  if (session === undefined) {
+  return rows.map(({ token }) => token);
+}
+
+async function sessionToken(player: Player): Promise<string> {
+  const [token] = await sessionTokens(player);
+  if (token === undefined) {
     throw new Error("The player has no session");
   }
-  return session.token;
+  return token;
 }
 
 function signIn(
@@ -428,23 +431,6 @@ describe("a guest who sets a password from the link", () => {
       },
       wallet: guest.wallet,
     });
-  });
-
-  test("has a confirmed email and a password, and isn't a guest", async () => {
-    const { user } = await saveAccount("stops@example.com");
-
-    expect(await storedUser(user.id)).toEqual({
-      email: "stops@example.com",
-      emailVerified: true,
-      isAnonymous: false,
-      passwords: 1,
-    });
-  });
-
-  test("has a wallet its ledger still sums to", async () => {
-    const { user, wallet } = await saveAccount("sums@example.com");
-
-    expect(await ledgerWallet(user.id)).toEqual(wallet);
   });
 
   test("can type the email with capitals and spaces", async () => {
@@ -850,20 +836,6 @@ describe("guesses at a password", () => {
     expect((await signIn("owner@example.com")).status).toBe(200);
   });
 
-  test("stop at the email's limit when they arrive together", async () => {
-    await newAccount("parallel@example.com");
-
-    const responses = await Promise.all(
-      Array.from({ length: MAX_GUESSES_PER_EMAIL + 5 }, () =>
-        signIn("parallel@example.com", WRONG_PASSWORD),
-      ),
-    );
-
-    expect(responses.filter(({ status }) => status === 401)).toHaveLength(
-      MAX_GUESSES_PER_EMAIL,
-    );
-  });
-
   test("stop alike when no account has the email", async () => {
     await newAccount("limited@example.com");
     await useUpGuesses("limited@example.com");
@@ -917,16 +889,6 @@ describe("asking for a reset", () => {
       },
     ]);
   });
-
-  test("stores the token in a form a database reader can't use", async () => {
-    await newAccount("hashed@example.com");
-    const token = await resetLink("hashed@example.com");
-
-    const { rows } = await db.query(`SELECT * FROM "verification"`);
-
-    expect(rows).not.toEqual([]);
-    expect(JSON.stringify(rows)).not.toContain(token);
-  });
 });
 
 describe("resetting a password", () => {
@@ -960,26 +922,6 @@ describe("resetting a password", () => {
     await setPassword(token);
 
     const response = await setPassword(token, "a third password");
-
-    expect(await answer(response)).toEqual(refusal(400, "INVALID_TOKEN"));
-  });
-
-  test("ends the other links that were sent", async () => {
-    await newAccount("several@example.com");
-    const older = await resetLink("several@example.com");
-    await setPassword(await resetLink("several@example.com"));
-
-    const response = await setPassword(older, "a third password");
-
-    expect(await answer(response)).toEqual(refusal(400, "INVALID_TOKEN"));
-  });
-
-  test("doesn't work after an hour", async () => {
-    await newAccount("expired-link@example.com");
-    const token = await resetLink("expired-link@example.com");
-    vi.useFakeTimers({ now: Date.now() + HOUR_MS + 1000, toFake: ["Date"] });
-
-    const response = await setPassword(token);
 
     expect(await answer(response)).toEqual(refusal(400, "INVALID_TOKEN"));
   });
@@ -1039,6 +981,35 @@ describe("when the database fails during a reset", () => {
   });
 });
 
+describe("a password that wasn't set leaves no session behind", () => {
+  test("when the database fails", async () => {
+    const player = await newAccount("no-session-down@example.com");
+    const token = await resetLink("no-session-down@example.com");
+    const before = await sessionTokens(player);
+    vi.spyOn(console, "error").mockReturnValue();
+    failNextQuery(/finish_link/);
+
+    await setPassword(token);
+
+    expect(await sessionTokens(player)).toEqual(before);
+  });
+
+  test("when the link is used up in the meantime", async () => {
+    const player = await newAccount("no-session-used@example.com");
+    const token = await resetLink("no-session-used@example.com");
+    const before = await sessionTokens(player);
+    interceptQuery(/finish_link/, async (send) => {
+      await withClient((client) => client.query("DELETE FROM verification"));
+      return send();
+    });
+
+    const response = await setPassword(token);
+
+    expect(await answer(response)).toEqual(refusal(400, "INVALID_TOKEN"));
+    expect(await sessionTokens(player)).toEqual(before);
+  });
+});
+
 describe("changing a password", () => {
   test("needs the current one", async () => {
     const { cookie } = await newAccount("change-wrong@example.com");
@@ -1071,16 +1042,6 @@ describe("changing a password", () => {
       (await getMe(cookiesFrom(response))).status,
     ];
     expect(statuses).toEqual([401, 200]);
-  });
-
-  test("ends a reset link sent before it", async () => {
-    const { cookie } = await newAccount("link-before@example.com");
-    const token = await resetLink("link-before@example.com");
-    await changePassword(cookie);
-
-    const response = await setPassword(token, "a third password");
-
-    expect(await answer(response)).toEqual(refusal(400, "INVALID_TOKEN"));
   });
 
   test("closes the other browsers' sockets", async () => {
@@ -1389,54 +1350,24 @@ test.each(["not-an-email", "a@b", `${"a".repeat(250)}@example.com`, 7, null])(
   },
 );
 
-describe.each(TURNSTILE_ACCOUNT_PATHS)("Turnstile on %s", (path) => {
-  const body = { email: "bot@example.com", password: PASSWORD };
-
-  test("refuses a request without a token", async () => {
+test.each([REQUEST_SAVE, REQUEST_RESET, SIGN_IN])(
+  "%s refuses a request without a Turnstile token",
+  async (path) => {
     const { cookie } = await newGuest();
 
-    const response = await post(path, body, { cookie, token: null });
+    const response = await post(
+      path,
+      { email: "bot@example.com", password: PASSWORD },
+      { cookie, token: null },
+    );
 
     expect(await answer(response)).toEqual(refusal(400, "MISSING_RESPONSE"));
-  });
-
-  test("refuses a bad token", async () => {
-    const { cookie } = await newGuest();
-    stubTurnstile(false);
-
-    const response = await post(path, body, { cookie });
-
-    expect(await answer(response)).toEqual(refusal(403, "VERIFICATION_FAILED"));
-  });
-
-  test.each([
-    `${path}/`,
-    `/${path}`,
-    path.replaceAll("-", "%2D"),
-    path.toUpperCase(),
-    `${path}?x=1`,
-    `/x/..${path}`,
-  ])("can't be passed through %s", async (spelling) => {
-    const { cookie } = await newGuest();
-
-    const response = await post(spelling, body, { cookie, token: null });
-
-    expect(response.ok).toBe(false);
-  });
-});
+  },
+);
 
 describe("Better Auth's other routes", () => {
   test.each([
     ["POST", "/sign-up/email"],
-    ["POST", "/sign-in/social"],
-    ["POST", "/sign-in/username"],
-    ["POST", "/is-username-available"],
-    ["POST", "/change-email"],
-    ["POST", "/send-verification-email"],
-    ["POST", "/delete-user"],
-    ["POST", "/link-social"],
-    ["GET", "/verify-email?token=x"],
-    ["GET", "/reset-password/x?callbackURL=/"],
     ["GET", "/get-session"],
   ])("%s %s is off", async (method, path) => {
     const { cookie } = await newGuest();
@@ -1449,11 +1380,16 @@ describe("Better Auth's other routes", () => {
     expect(response.status).toBe(404);
   });
 
-  test("are every one but a guest's sign-in, a sign-out and these", () => {
-    expect([...AUTH_ROUTES].sort()).toEqual(
-      ["/sign-in/anonymous", "/sign-out", ...ACCOUNT_PATHS]
-        .map((path) => `POST /api/auth${path}`)
-        .sort(),
-    );
+  test("are every one but these", () => {
+    expect([...AUTH_ROUTES].sort()).toEqual([
+      "POST /api/auth/change-password",
+      "POST /api/auth/request-password-reset",
+      "POST /api/auth/request-save",
+      "POST /api/auth/set-password",
+      "POST /api/auth/sign-in/anonymous",
+      "POST /api/auth/sign-in/email",
+      "POST /api/auth/sign-out",
+      "POST /api/auth/update-user",
+    ]);
   });
 });

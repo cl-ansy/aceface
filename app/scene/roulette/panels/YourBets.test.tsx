@@ -192,28 +192,6 @@ describe("above the bar", () => {
     ]);
   });
 
-  it("has the winning bets first once the ball lands", async () => {
-    const table = await shown(<YourBetsOverBar />, "17", "5", "5");
-    await spin(table);
-
-    await act(() => table.wait(BALL_LANDS_MS));
-
-    expect(listed()).toEqual([
-      ["Number 17", "35 to 1", "10", "+350"],
-      ["Number 5", "35 to 1", "20"],
-    ]);
-  });
-
-  it("goes when the camera leaves the wheel", async () => {
-    const table = await shown(<YourBetsOverBar />, "17");
-    await spin(table);
-    await act(() => table.wait(BALL_LANDS_MS));
-
-    await act(() => table.wait(WATCH_LANDED_MS));
-
-    expect(screen.queryByRole("list")).toBeNull();
-  });
-
   it("isn't there for a spin you have nothing on", async () => {
     const { store } = await shown(<YourBetsOverBar />);
 

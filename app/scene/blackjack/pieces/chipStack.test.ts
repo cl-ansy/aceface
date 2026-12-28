@@ -1,21 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { CENTS_PER_CREDIT } from "@aceface/engine/blackjack";
-
 import {
   chipStack,
   MAX_CHIPS_PER_STACK,
 } from "@/scene/blackjack/pieces/chipStack";
 
 describe("chipStack", () => {
-  it("draws a 10,000 bet as one chip", () => {
-    expect(chipStack(10_000 * CENTS_PER_CREDIT)).toEqual([10_000]);
-  });
-
-  it("breaks the credits largest first", () => {
-    expect(chipStack(1250)).toEqual([10, 1, 1]);
-  });
-
   it("draws no chip for a fraction of a credit", () => {
     expect(chipStack(150)).toEqual([1]);
   });

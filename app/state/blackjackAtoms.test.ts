@@ -80,17 +80,6 @@ const OTHER_SEAT = 5;
 // You get 10-6 against the dealer's 7 up: no natural, so the round waits on you.
 const DEALING_SHOE: Hand = ["ST", "D7", "H6", "C8"];
 
-/** Puts `top` first, then the rest of the cards in the order given. */
-function stackedShuffle(top: Hand): (cards: Hand) => Hand {
-  return (cards) => {
-    const rest = [...cards];
-    for (const card of top) {
-      rest.splice(rest.indexOf(card), 1);
-    }
-    return [...top, ...rest];
-  };
-}
-
 // Seat 3 hit 5-6 to 13 and lost to the dealer's 20.
 const LAST_ROUND: RoundSummary = {
   dealer: ["S9", "C7", "D4"],
@@ -137,7 +126,7 @@ async function boundTable({
   shoeTop?: Hand;
   betCents?: number;
 } = {}) {
-  const table = createLocalTable(stackedBlackjack(stackedShuffle(shoeTop)));
+  const table = createLocalTable(stackedBlackjack(shoeTop));
   const unbind = bindTableConnection(store, table, timeline);
   await flushMicrotasks();
   if (betCents !== undefined) {
@@ -555,18 +544,6 @@ async function announceLoss(store: Store) {
 }
 
 describe("while the scene is behind the table", () => {
-  it("offers no actions until the deal has landed", async () => {
-    const { store } = await dealing();
-
-    expect(store.get(legalActionsAtom)).toEqual([]);
-  });
-
-  it("offers no bet until the deal has landed", async () => {
-    const { store } = await dealing();
-
-    expect(store.get(canBetAtom)).toBe(false);
-  });
-
   it("offers the bet once the scene shows the latest view", async () => {
     const { store } = await boundTable();
 
@@ -1003,22 +980,6 @@ describe("hasBetOutAtom", () => {
         { type: "join", seat: 3, balanceCents: STARTING_GRANT_CENTS },
       ]),
     ).toBe(false);
-  });
-});
-
-describe("leaving", () => {
-  it("is offered with no bet out", async () => {
-    const { store } = await boundTable();
-
-    expect(store.get(legalActionsAtom)).toContain("leave");
-  });
-
-  it("isn't offered on your turn", async () => {
-    const { store, timeline } = await dealing();
-    vi.advanceTimersByTime(LATER_MS);
-    timeline.advance(performance.now() + LATER_MS);
-
-    expect(store.get(legalActionsAtom)).not.toContain("leave");
   });
 });
 

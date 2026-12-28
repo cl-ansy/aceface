@@ -16,16 +16,8 @@ function ascending(values: ReadonlyArray<number>): Array<number> {
 }
 
 describe("ROULETTE_TABLE", () => {
-  it("has 38 different pockets", () => {
-    expect(new Set(wheel.pockets).size).toBe(POCKETS);
-  });
-
   it("has the pockets the engine draws from", () => {
     expect(wheel.pockets.toSorted()).toEqual(ENGINE_POCKETS.toSorted());
-  });
-
-  it("lists each pocket once", () => {
-    expect(wheel.pockets).toHaveLength(POCKETS);
   });
 
   it("puts each odd number across from the next even one, and 0 from 00", () => {

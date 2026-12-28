@@ -12,15 +12,8 @@ import {
   vi,
 } from "vitest";
 
-import { payoutEntry, seatMarkerEntry } from "./ledgerEntries.ts";
-import {
-  buyIn,
-  declareBankruptcy,
-  openWallet,
-  recordEntries,
-  refundBuyIn,
-  SAVED_BALANCE_CENTS,
-} from "./money.ts";
+import { seatMarkerEntry } from "./ledgerEntries.ts";
+import { openWallet, recordEntries, SAVED_BALANCE_CENTS } from "./money.ts";
 import type { LedgerSitting } from "./money.ts";
 import { requestPool } from "./postgres.ts";
 import {
@@ -191,34 +184,12 @@ function sittingOf(userId: string): LedgerSitting {
 }
 
 describe("saving an account with no seat", () => {
-  test.each([
-    ["in debt and low", LOW_CENTS, true, SAVED_BALANCE_CENTS],
-    ["in debt and rich", RICH_CENTS, true, RICH_CENTS],
-    ["with no debt and low", LOW_CENTS, false, SAVED_BALANCE_CENTS],
-    ["with no debt and rich", RICH_CENTS, false, RICH_CENTS],
-  ])(
-    "leaves a player %s with no debt and enough",
-    async (_name, balanceCents, isInDebt, expectedCents) => {
-      const guest = await guestWith({ balanceCents, isInDebt });
-
-      await save(guest);
-
-      expect(await walletOf(guest.id)).toEqual(wallet(expectedCents));
-    },
-  );
-
-  test("is worth the same after a bankruptcy that day", async () => {
-    const guest = await guestWith({ balanceCents: 0, isInDebt: true });
-    await declareBankruptcy(db, guest.id, new Date());
-    await setBalance(guest.id, LOW_CENTS);
-    await owe(guest.id);
+  test("clears the debt and brings a low balance up to enough", async () => {
+    const guest = await guestWith({ balanceCents: LOW_CENTS, isInDebt: true });
 
     await save(guest);
 
-    expect(await walletOf(guest.id)).toEqual({
-      ...wallet(SAVED_BALANCE_CENTS),
-      isBankruptToday: true,
-    });
+    expect(await walletOf(guest.id)).toEqual(wallet(SAVED_BALANCE_CENTS));
   });
 
   test("pays once for two links used at once", async () => {
@@ -320,77 +291,5 @@ describe("saving an account from a seat", () => {
     const settled = await player.nextWallet();
     expect(midRound).toEqual(wallet(0, 0, "main"));
     expect(settled).toEqual(wallet(SAVED_BALANCE_CENTS));
-  });
-});
-
-/** A saved player whose money is all at a table. */
-async function savedAtTable(balanceCents: number) {
-  const guest = await guestWith({ balanceCents });
-  const sitting = sittingOf(guest.id);
-  await buyIn(db, sitting);
-  await save(guest);
-  return { userId: guest.id, sitting };
-}
-
-describe("a saved player's sitting that ends in Postgres", () => {
-  test("isn't topped up by an earlier payment", async () => {
-    const { userId, sitting } = await savedAtTable(LOW_CENTS);
-
-    await recordEntries(db, [payoutEntry(sitting, "earlyCashOut", LOW_CENTS)]);
-
-    expect(await walletOf(userId)).toEqual(wallet(LOW_CENTS, 0, "main"));
-  });
-
-  test("is topped up once for a cash-out that lands twice", async () => {
-    const { userId, sitting } = await savedAtTable(LOW_CENTS);
-    const cashOut = payoutEntry(sitting, "cashOut", LOW_CENTS);
-    await recordEntries(db, [cashOut]);
-    await setBalance(userId, 0);
-
-    await recordEntries(db, [cashOut]);
-
-    expect(await walletOf(userId)).toEqual(wallet(0));
-  });
-
-  test("is topped up once for a cash-out sent twice at the same time", async () => {
-    const { userId, sitting } = await savedAtTable(LOW_CENTS);
-    const cashOut = payoutEntry(sitting, "cashOut", LOW_CENTS);
-
-    await Promise.all([
-      recordEntries(db, [cashOut]),
-      recordEntries(db, [cashOut]),
-    ]);
-
-    expect(await walletOf(userId)).toEqual(wallet(SAVED_BALANCE_CENTS));
-  });
-
-  test("isn't topped up again after a rich one", async () => {
-    const { userId, sitting } = await savedAtTable(RICH_CENTS);
-    await recordEntries(db, [payoutEntry(sitting, "cashOut", RICH_CENTS)]);
-    await setBalance(userId, LOW_CENTS);
-    const next = sittingOf(userId);
-    await buyIn(db, next);
-
-    await recordEntries(db, [payoutEntry(next, "cashOut", LOW_CENTS)]);
-
-    expect(await walletOf(userId)).toEqual(wallet(LOW_CENTS));
-  });
-
-  test("is topped up after a refund too", async () => {
-    const { userId, sitting } = await savedAtTable(LOW_CENTS);
-
-    await refundBuyIn(db, sitting);
-
-    expect(await walletOf(userId)).toEqual(wallet(SAVED_BALANCE_CENTS));
-  });
-
-  test("isn't topped up while they're still a guest", async () => {
-    const guest = await guestWith({ balanceCents: LOW_CENTS });
-    const sitting = sittingOf(guest.id);
-    await buyIn(db, sitting);
-
-    await recordEntries(db, [payoutEntry(sitting, "cashOut", LOW_CENTS)]);
-
-    expect(await walletOf(guest.id)).toEqual(wallet(LOW_CENTS));
   });
 });

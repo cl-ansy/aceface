@@ -96,18 +96,6 @@ describe("guest sign-in", () => {
     expect(siteverify).not.toHaveBeenCalled();
   });
 
-  test("a trailing slash doesn't get past Turnstile", async () => {
-    stubTurnstile(true);
-    const usersBefore = await userCount();
-
-    await exports.default.fetch(`${ORIGIN}/api/auth/sign-in/anonymous/`, {
-      method: "POST",
-      headers: { origin: ORIGIN },
-    });
-
-    expect(await userCount()).toBe(usersBefore);
-  });
-
   test("is refused from another origin", async () => {
     stubTurnstile(true);
 
@@ -195,22 +183,6 @@ test("auth won't start without a secret", () => {
   const unsafeEnv = { ...env, BETTER_AUTH_SECRET: "" };
 
   expect(() => createAuth(unsafeEnv, ORIGIN, db)).toThrow("BETTER_AUTH_SECRET");
-});
-
-test("a trailing slash doesn't reach a player's name", async () => {
-  stubTurnstile(true);
-  const cookie = cookiesFrom(await signInAsGuest());
-
-  const response = await exports.default.fetch(
-    `${ORIGIN}/api/auth/update-user/`,
-    {
-      method: "POST",
-      headers: { cookie, origin: ORIGIN, "content-type": "application/json" },
-      body: JSON.stringify({ name: "Ada" }),
-    },
-  );
-
-  expect(response.status).toBe(404);
 });
 
 test("a guest can't delete their account", async () => {

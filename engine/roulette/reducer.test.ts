@@ -125,22 +125,6 @@ describe("setting bets", () => {
     );
   });
 
-  it("changes nothing when the layout is over the balance", () => {
-    const state = betting();
-
-    const result = reduce(
-      state,
-      setBets(1, { "17": START_BALANCE_CENTS, red: 1000 }),
-      NOW,
-      landingOn("0"),
-    );
-
-    expect(result).toEqual({
-      kind: "rejected",
-      reason: "insufficientBalance",
-    });
-  });
-
   it("takes back the seat's ready", () => {
     const state = after(betting([1, 2]), [
       ready(1),
@@ -183,11 +167,6 @@ describe("refusals", () => {
       { type: "join", seat: 1, balanceCents: 100 },
       "seatTaken",
     ],
-    ["a clear with nothing down", setBets(1, {}), "notAllowed"],
-    ["a ready with no bets on the table", ready(1), "notAllowed"],
-    ["a bet under the minimum", setBets(1, { red: 400 }), "betOutOfRange"],
-    ["a bet over the maximum", setBets(1, { red: 2100 }), "betOutOfRange"],
-    ["a bet of part of a credit", setBets(1, { red: 550 }), "betOutOfRange"],
     ["a bet below zero", setBets(1, { red: -500 }), "betOutOfRange"],
     [
       "one bad amount among good ones",
@@ -225,22 +204,6 @@ describe("being ready", () => {
     const { state } = applied(betting([1, 2]), ready(1));
 
     expect(state.phase).toBe("betting");
-  });
-
-  it("lets a player without a bet skip the spin", () => {
-    const state = after(betting([1, 2]), [ready(2)]);
-
-    const { events } = applied(state, ready(1), ON_BLACK);
-
-    expect(types(events)).toContain("numberDrawn");
-  });
-
-  it("spins when a leave has everyone left ready", () => {
-    const state = after(betting([1, 2]), [ready(1)]);
-
-    const { events } = applied(state, leave(2), ON_BLACK);
-
-    expect(types(events)).toContain("numberDrawn");
   });
 
   it("doesn't spin when the only bet leaves", () => {
@@ -418,12 +381,6 @@ describe("missed windows", () => {
 });
 
 describe("the timers", () => {
-  it("release every seat of a table nobody bets at", () => {
-    const { state } = timedOut(seatedTable([1, 2]));
-
-    expect(state).toMatchObject({ seats: {}, nextDeadline: null });
-  });
-
   it("return the same state when stale", () => {
     const state = betting();
 

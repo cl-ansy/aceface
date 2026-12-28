@@ -1,8 +1,14 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore, Provider } from "jotai";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AccountDialog } from "@/account/AccountDialog";
 import { BAR_ID } from "@/lib/barFocus";
@@ -12,6 +18,11 @@ import {
   bankruptcyQuestionAtom,
   bankruptcyStatusAtom,
 } from "@/state/blackjackAtoms";
+import {
+  DEBT_CENTS,
+  fakeClock,
+  sharedTable,
+} from "@/state/testing/sharedTable";
 
 afterEach(cleanup);
 
@@ -88,4 +99,58 @@ it("leaves the focus in the account's dialog", async () => {
   expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(
     true,
   );
+});
+
+/** The question to a broke player with a debt, whose bankruptcy gets this answer. */
+function askedWhileBroke(answer: Promise<boolean>) {
+  const { store, connection, report } = sharedTable({ seats: [], you: null });
+  report(0, { debtCents: DEBT_CENTS });
+  store.set(bankruptcyQuestionAtom, true);
+  const declareBankruptcy = vi
+    .spyOn(connection, "declareBankruptcy")
+    .mockReturnValue(answer);
+  render(
+    <Provider store={store}>
+      <BankruptcyDialog />
+    </Provider>,
+  );
+  return declareBankruptcy;
+}
+
+async function press(name: string): Promise<void> {
+  fireEvent.click(screen.getByRole("button", { name }));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+}
+
+describe("the question's keys", () => {
+  fakeClock();
+
+  it("declare bankruptcy, which closes it on a yes", async () => {
+    const declareBankruptcy = askedWhileBroke(Promise.resolve(true));
+
+    await press("Declare");
+
+    expect(declareBankruptcy).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("try again when there was no answer", async () => {
+    const declareBankruptcy = askedWhileBroke(
+      Promise.reject(new Error("No answer")),
+    );
+    await press("Declare");
+
+    await press("Try again");
+
+    expect(declareBankruptcy).toHaveBeenCalledTimes(2);
+  });
+
+  it("declare nothing on Not now", async () => {
+    const declareBankruptcy = askedWhileBroke(Promise.resolve(true));
+
+    await press("Not now");
+
+    expect(declareBankruptcy).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });

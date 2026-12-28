@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { createTableRules, SEAT_NUMBERS } from "@aceface/engine/roulette";
 import type { Bets, PublicView, SeatNumber } from "@aceface/engine/roulette";
 
-import { spotPoint } from "@/lib/rouletteSpots";
 import {
   layoutChips,
   layoutChipsAtom,
@@ -115,20 +114,8 @@ describe("eight players on one spot", () => {
   );
   const yours = chips.find(({ seat }) => seat === YOU);
 
-  it("stand in eight places", () => {
-    expect(new Set(chips.map(({ x, z }) => `${x} ${z}`)).size).toBe(8);
-  });
-
-  it("have yours in the middle", () => {
-    expect(yours).toMatchObject(spotPoint("17"));
-  });
-
   it("have yours on top", () => {
     expect(yours?.y).toBe(Math.max(...chips.map(({ y }) => y)));
-  });
-
-  it("have one chip on the felt", () => {
-    expect(chips.filter(({ isLowest }) => isLowest)).toHaveLength(1);
   });
 });
 

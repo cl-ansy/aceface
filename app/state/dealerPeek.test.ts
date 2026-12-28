@@ -102,7 +102,7 @@ function hud({ store }: SharedTable) {
   };
 }
 
-/** The HUD in every frame of a peek, until it lands. */
+/** The HUD in every frame of a peek, until it lands. Throws if the scene showed no peek. */
 function hudThroughPeek(
   shoeTop: Hand,
   play: (table: SharedTable) => void,
@@ -115,6 +115,9 @@ function hudThroughPeek(
   while (!hasPeeked(table)) {
     frames.push(hud(table));
     table.wait(FRAME_MS);
+  }
+  if (frames.length * FRAME_MS < MID_PEEK_MS) {
+    throw new Error(`The peek landed after ${frames.length} frames`);
   }
   return frames;
 }

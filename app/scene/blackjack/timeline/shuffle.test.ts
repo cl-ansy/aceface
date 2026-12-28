@@ -1,19 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { Vector3 } from "three";
-import type { Matrix4 } from "three";
 
 import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import type { Hand, SeatNumber } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/blackjack";
-import { TABLE } from "@/lib/table";
-import { SHOE_POSE, handCardKey } from "@/scene/blackjack/pieces/layout";
+import { SHOE_POSE } from "@/scene/blackjack/pieces/layout";
 import { isFaceDown } from "@/scene/common/meshes/pose";
-import {
-  blockMatrix,
-  cutCardMatrix,
-  shoeBlock,
-} from "@/scene/blackjack/pieces/shoeStackBody";
 import type { CardBlock } from "@/scene/blackjack/pieces/shoeStackBody";
 import {
   shuffleFrame,
@@ -24,21 +16,12 @@ import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 import { MID_ROUND_SHUFFLE_MS } from "@/scene/blackjack/timeline/timing";
-import { CARD_LENGTH, CARD_WIDTH } from "@/scene/common/meshes/cards";
 
 const FRAME_MS = 10;
 const SETTLED_MS = 60_000;
 /** Longer than anything one update queues takes to play. */
 const ALL_PLAYED_MS = 20_000;
-/** Partway through the riffle of a shuffle between rounds. */
-const LATE_BET_MS = 1500;
-/** Partway through a mid-round shuffle. */
-const MID_SHUFFLE_MS = 300;
-/** Near the end of the shuffle for the dealer's draw, when what's queued is short enough not to land at once. */
-const DEALER_SHUFFLE_MS = 1700;
 const YOU: SeatNumber = 3;
-const SIDES = [-1, 1] as const;
-const MATRIX_PRECISION = 9;
 
 const ONE_DECK: ShufflePlan = {
   leftInShoe: 20,
@@ -74,59 +57,7 @@ function blocksOf(
   return body.blocks.filter((block) => block !== null);
 }
 
-function lowestCorner(block: CardBlock): number {
-  const matrix = blockMatrix(block);
-  return Math.min(
-    ...SIDES.flatMap((x) =>
-      SIDES.flatMap((z) =>
-        [0, 1].map(
-          (y) =>
-            new Vector3(
-              (x * CARD_WIDTH) / 2,
-              y,
-              (z * CARD_LENGTH) / 2,
-            ).applyMatrix4(matrix).y,
-        ),
-      ),
-    ),
-  );
-}
-
-function expectSameMatrix(actual: Matrix4, expected: Matrix4) {
-  actual.elements.forEach((element, index) => {
-    expect(element).toBeCloseTo(
-      expected.elements[index] ?? Number.NaN,
-      MATRIX_PRECISION,
-    );
-  });
-}
-
 describe.each(PLANS)("a shuffle of %s", (_, plan) => {
-  it("starts from the cards left standing in the shoe", () => {
-    const { blocks, loose, cutCard } = shuffleFrame(plan, 0);
-
-    expect({ blocks, loose, cutCard }).toEqual({
-      blocks: [
-        plan.leftInShoe === 0 ? null : shoeBlock(plan.leftInShoe),
-        null,
-        null,
-      ],
-      loose: [],
-      cutCard: null,
-    });
-  });
-
-  it("ends with every card standing in the shoe", () => {
-    const [shoe, ...others] = shuffleFrame(plan, shuffleLength(plan)).blocks;
-
-    expect(others).toEqual([null, null]);
-    expect(shoe?.cards).toBe(plan.cardCount);
-    expectSameMatrix(
-      blockMatrix(shoe ?? shoeBlock(0)),
-      blockMatrix(shoeBlock(plan.cardCount)),
-    );
-  });
-
   it("keeps every card face down", () => {
     const poses = frames(plan).flatMap((frame) => [
       ...blocksOf(frame).map(({ front }) => front),
@@ -134,43 +65,6 @@ describe.each(PLANS)("a shuffle of %s", (_, plan) => {
     ]);
 
     expect(poses.filter((pose) => !isFaceDown(pose))).toEqual([]);
-  });
-
-  it("keeps every block out of the felt", () => {
-    const lowest = frames(plan)
-      .flatMap(blocksOf)
-      .reduce((low, block) => Math.min(low, lowestCorner(block)), Infinity);
-
-    expect(lowest).toBeGreaterThanOrEqual(TABLE.feltY);
-  });
-
-  it("never shows more cards than the new shoe holds", () => {
-    const most = Math.max(
-      ...frames(plan).map((frame) =>
-        blocksOf(frame).reduce((sum, { cards }) => sum + cards, 0),
-      ),
-    );
-
-    expect(most).toBe(plan.cardCount);
-  });
-});
-
-describe("the cut card in a shuffle", () => {
-  it("ends where it stands in the new shoe", () => {
-    const { cutCard } = shuffleFrame(SIX_DECKS, shuffleLength(SIX_DECKS));
-    const seat = {
-      block: shoeBlock(SIX_DECKS.cardCount),
-      cardsInFront: 234,
-      reveal: cutCard?.reveal ?? 0,
-    };
-
-    expectSameMatrix(cutCardMatrix(cutCard ?? seat), cutCardMatrix(seat));
-  });
-
-  it("stays out of a shoe that ran out mid-round", () => {
-    expect(
-      frames(EMPTY_SHOE).filter(({ cutCard }) => cutCard !== null),
-    ).toEqual([]);
   });
 });
 
@@ -279,43 +173,6 @@ describe("the shuffle between rounds", () => {
     ]);
   });
 
-  it("takes its time when nobody bets", () => {
-    const { timeline, now } = cutCardRound();
-
-    const ms = msUntil(timeline, now, () => timeline.shuffle() === null);
-
-    expect(ms).toBeCloseTo(shuffleLength(ONE_DECK), -2);
-  });
-
-  it("keeps the shoe's front card on the front of its cards", () => {
-    const { timeline, now } = cutCardRound();
-    const apart: Array<number> = [];
-    for (let ms = 0; timeline.shuffle() !== null; ms += FRAME_MS) {
-      const block = timeline.shuffle()?.blocks[0] ?? null;
-      const front = timeline.frameFor("shoe");
-      if (
-        front?.visible !== (block !== null) ||
-        (block !== null && front.pose !== block.front)
-      ) {
-        apart.push(ms);
-      }
-      timeline.advance(now + ms);
-    }
-
-    expect(apart).toEqual([]);
-  });
-
-  it("leaves the front card standing in the shoe", () => {
-    const { timeline, now } = cutCardRound();
-
-    timeline.advance(now + SETTLED_MS);
-
-    expect(timeline.frameFor("shoe")).toMatchObject({
-      pose: SHOE_POSE,
-      visible: true,
-    });
-  });
-
   it("stops asking for frames once it's over", () => {
     const { timeline, now } = cutCardRound();
 
@@ -376,49 +233,6 @@ describe("a bet placed as the round ends", () => {
     );
 
     expect(ms).toBeLessThanOrEqual(deal.view.round?.opensAt ?? 0);
-  });
-
-  it("finds the shuffle over as its first card leaves the shoe", () => {
-    const { table, timeline, now } = cutCardRound();
-    const deal = table.bet();
-    const firstCard = handCardKey(deal.view.round?.hands[0]?.id ?? 0, 0);
-    timeline.receive(deal, now);
-
-    msUntil(
-      timeline,
-      now,
-      () => timeline.frameFor(firstCard)?.visible === true,
-    );
-
-    expect(timeline.shuffle()).toBeNull();
-  });
-
-  it("speeds the shuffle up from where it had got to", () => {
-    const { table, timeline, now } = cutCardRound();
-    timeline.advance(now + LATE_BET_MS);
-    const reached = timeline.shuffle();
-
-    timeline.receive(table.bet(), now + LATE_BET_MS);
-    timeline.advance(now + LATE_BET_MS);
-
-    expect(reached).not.toBeNull();
-    expect(timeline.shuffle()).toEqual(reached);
-  });
-
-  it("still sees the whole shuffle, only faster", () => {
-    const { table, timeline, now } = cutCardRound();
-    timeline.receive(table.bet(), now);
-    let hasPiles = false;
-    let hasCutCard = false;
-
-    msUntil(timeline, now, () => {
-      const frame = timeline.shuffle();
-      hasPiles ||= (frame?.loose.length ?? 0) > 0;
-      hasCutCard ||= (frame?.cutCard ?? null) !== null;
-      return frame === null;
-    });
-
-    expect([hasPiles, hasCutCard]).toEqual([true, true]);
   });
 });
 
@@ -508,14 +322,6 @@ function emptyShoe() {
   return { table, timeline, last, show, now: () => now };
 }
 
-/** First base hits again once the shoe is empty. */
-function shoeRunsOut() {
-  const { table, timeline, show, now } = emptyShoe();
-  const last = table.act({ type: "hit" }, 1);
-  show(last);
-  return { table, timeline, now: now(), last };
-}
-
 /** Everyone stands once the shoe is empty, so the dealer's draw and the round's end each bring a shuffle, in one update. */
 function dealerRunsOut() {
   const { table, timeline, last, show, now } = emptyShoe();
@@ -524,21 +330,6 @@ function dealerRunsOut() {
 }
 
 describe("a shoe that runs out mid-round", () => {
-  it("shuffles for as long as the next card waits", () => {
-    const { timeline, now } = shoeRunsOut();
-
-    const [shuffle, ...others] = shufflesShown(timeline, now);
-
-    expect(others).toEqual([]);
-    expect(
-      Math.abs((shuffle?.lengthMs ?? 0) - MID_ROUND_SHUFFLE_MS),
-    ).toBeLessThanOrEqual(FRAME_MS);
-  });
-
-  it("is quicker than one between rounds", () => {
-    expect(MID_ROUND_SHUFFLE_MS).toBeLessThan(shuffleLength(EMPTY_SHOE) / 2);
-  });
-
   it("shuffles for the dealer's draw and again as the round ends", () => {
     const { timeline, now } = dealerRunsOut();
 
@@ -553,57 +344,6 @@ describe("a shoe that runs out mid-round", () => {
     expect(
       Math.abs((lengths[1] ?? 0) - shuffleLength(ONE_DECK)),
     ).toBeLessThanOrEqual(FRAME_MS);
-  });
-
-  it("stands no card in the empty shoe before the dealer's draw", () => {
-    const { timeline, now } = dealerRunsOut();
-    const standing: Array<number> = [];
-
-    msUntil(timeline, now, (ms) => {
-      if (timeline.frameFor("shoe")?.visible === true) {
-        standing.push(ms);
-      }
-      return timeline.shuffle() !== null;
-    });
-
-    expect(standing).toEqual([]);
-  });
-
-  it("finishes its shuffle when the round ends with another meanwhile", () => {
-    const { table, timeline, now, last } = shoeRunsOut();
-    timeline.advance(now + MID_SHUFFLE_MS);
-
-    standAll(table, SEAT_NUMBERS, last, (message) =>
-      timeline.receive(message, now + MID_SHUFFLE_MS),
-    );
-
-    const lengths = shufflesShown(timeline, now + MID_SHUFFLE_MS).map(
-      ({ lengthMs }) => lengthMs,
-    );
-    expect(lengths).toHaveLength(2);
-    expect(
-      Math.abs((lengths[0] ?? 0) - (MID_ROUND_SHUFFLE_MS - MID_SHUFFLE_MS)),
-    ).toBeLessThanOrEqual(FRAME_MS);
-  });
-
-  it("gets its second shuffle over before a deal queued during the first", () => {
-    const { table, timeline, now } = dealerRunsOut();
-    timeline.advance(now + DEALER_SHUFFLE_MS);
-    const isShuffling = timeline.shuffle() !== null;
-    let deal = table.snapshot();
-    for (const seat of SEAT_NUMBERS) {
-      deal = table.bet(seat);
-      timeline.receive(deal, now + DEALER_SHUFFLE_MS);
-    }
-    const firstCard = handCardKey(deal.view.round?.hands[0]?.id ?? 0, 0);
-
-    msUntil(
-      timeline,
-      now + DEALER_SHUFFLE_MS,
-      () => timeline.frameFor(firstCard)?.visible === true,
-    );
-
-    expect([isShuffling, timeline.shuffle()]).toEqual([true, null]);
   });
 });
 

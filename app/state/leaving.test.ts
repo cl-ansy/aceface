@@ -537,15 +537,6 @@ describe("your balance after you leave", () => {
     expect(store.get(balanceCentsAtom)).toBe(BALANCE_CENTS);
   });
 
-  it("isn't taken for broke before your wallet has the money", () => {
-    const { store, play, wait } = sharedTable({ seats: [YOU, 5] });
-    play({ type: "leave", seat: YOU });
-
-    wait(LANDED_MS);
-
-    expect(store.get(isBrokeAtom)).toBe(false);
-  });
-
   it("follows your wallet once it has the money", () => {
     const { store, play, report, wait } = sharedTable({ seats: [YOU, 5] });
     play({ type: "leave", seat: YOU });

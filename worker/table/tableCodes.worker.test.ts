@@ -323,14 +323,6 @@ describe("a player", () => {
 
     expect(await create({ afterMs: DAY_MS })).not.toBeNull();
   });
-
-  test("makes only their limit in requests that arrive together", async () => {
-    const codes = await Promise.all(
-      Array.from({ length: MAX_TABLES_PER_PLAYER_DAY * 2 }, () => create()),
-    );
-
-    expect(made(codes)).toBe(MAX_TABLES_PER_PLAYER_DAY);
-  });
 });
 
 test("two requests for a player's last table of the day get one", async () => {

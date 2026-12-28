@@ -27,6 +27,9 @@ const BETTING_ACTIONS: ReadonlyArray<PlayerAction> = [
   { type: "withdrawBet" },
   { type: "sitOut" },
 ];
+const HIT: PlayerAction = { type: "hit" };
+const INSURE: PlayerAction = { type: "insurance", take: true };
+const BET: PlayerAction = { type: "bet", amountCents: BET_CENTS };
 const LEAVE: PlayerAction = { type: "leave" };
 
 function after(
@@ -55,76 +58,80 @@ const VISIT: ReadonlyArray<TableIntent> = [
   { type: "leave", seat: 7 },
 ];
 
-describe.each(TURN_ACTIONS)("a late $type", (action) => {
+describe("a turn's action", () => {
   const firstHand = after(dealt(SPLIT_SHOE), [{ type: "split", seat: 1 }]);
   const turnSeq = firstHand.nextDeadline?.id ?? -1;
 
-  it("is one from before the turn started", () => {
-    expect(isLate(firstHand, action, turnSeq - 1)).toBe(true);
+  it.each(TURN_ACTIONS)(
+    "is late from before the turn started, and not from then on: $type",
+    (action) => {
+      expect([
+        isLate(firstHand, action, turnSeq - 1),
+        isLate(firstHand, action, turnSeq),
+      ]).toEqual([true, false]);
+    },
+  );
+
+  it("isn't late from before others came and went", () => {
+    expect(isLate(after(firstHand, VISIT), HIT, turnSeq)).toBe(false);
   });
 
-  it("isn't one from the view the turn started in", () => {
-    expect(isLate(firstHand, action, turnSeq)).toBe(false);
+  it("is late when it's meant for the split hand before", () => {
+    expect(isLate(expired(firstHand), HIT, firstHand.seq)).toBe(true);
   });
 
-  it("isn't one from before others came and went", () => {
-    expect(isLate(after(firstHand, VISIT), action, turnSeq)).toBe(false);
-  });
-
-  it("is one meant for the split hand before", () => {
-    const secondHand = expired(firstHand);
-
-    expect(isLate(secondHand, action, firstHand.seq)).toBe(true);
-  });
-
-  it("is one from before the hand's last card", () => {
+  it("is late from before the hand's last card", () => {
     const hit = after(firstHand, [{ type: "hit", seat: 1 }]);
 
-    expect(isLate(hit, action, firstHand.seq)).toBe(true);
+    expect(isLate(hit, HIT, firstHand.seq)).toBe(true);
   });
 });
 
-describe.each(OFFER_ANSWERS)("a late $type answer", (action) => {
+describe("an answer to an offer", () => {
   const offered = dealt(INSURANCE_SHOE);
   const offerSeq = offered.nextDeadline?.id ?? -1;
 
-  it("is one from before the offer opened", () => {
-    expect(isLate(offered, action, offerSeq - 1)).toBe(true);
-  });
+  it.each(OFFER_ANSWERS)(
+    "is late from before the offer opened, and not from then on: $type",
+    (action) => {
+      expect([
+        isLate(offered, action, offerSeq - 1),
+        isLate(offered, action, offerSeq),
+      ]).toEqual([true, false]);
+    },
+  );
 
-  it("isn't one from the view the offer opened in", () => {
-    expect(isLate(offered, action, offerSeq)).toBe(false);
-  });
-
-  it("isn't one from before another player answered", () => {
+  it("isn't late from before another player answered", () => {
     const answered = after(offered, [
       ...VISIT,
       { type: "evenMoney", seat: 1, take: true },
     ]);
 
     expect(answered.seq).toBeGreaterThan(offerSeq);
-    expect(isLate(answered, action, offerSeq)).toBe(false);
+    expect(isLate(answered, INSURE, offerSeq)).toBe(false);
   });
 });
 
-describe.each(BETTING_ACTIONS)("a late $type", (action) => {
+describe("a betting window's action", () => {
   const firstWindow = seatedTable([1, 2], { shoeTop: SPLIT_SHOE });
   const lastTurn = after(dealt(SPLIT_SHOE), [{ type: "stand", seat: 1 }]);
   const nextWindow = after(lastTurn, [{ type: "stand", seat: 2 }]);
 
-  it("is one from before the last bets locked", () => {
-    expect(isLate(nextWindow, action, firstWindow.seq)).toBe(true);
+  it.each(BETTING_ACTIONS)(
+    "is late from before the last round ended, and not from then on: $type",
+    (action) => {
+      expect([
+        isLate(nextWindow, action, lastTurn.seq),
+        isLate(nextWindow, action, nextWindow.seq),
+      ]).toEqual([true, false]);
+    },
+  );
+
+  it("is late from before the last bets locked", () => {
+    expect(isLate(nextWindow, BET, firstWindow.seq)).toBe(true);
   });
 
-  it("is one from before the last round ended", () => {
-    expect(isLate(nextWindow, action, lastTurn.seq)).toBe(true);
-  });
-
-  it("isn't one from the view the round ended in", () => {
-    expect(isLate(nextWindow, action, nextWindow.seq)).toBe(false);
-  });
-
-  it("isn't one from before others bet in the same window", () => {
+  it("isn't late from before others bet in the same window", () => {
     const busy = after(nextWindow, [
       ...VISIT,
       { type: "bet", seat: 2, amountCents: BET_CENTS },
@@ -132,22 +139,24 @@ describe.each(BETTING_ACTIONS)("a late $type", (action) => {
       { type: "bet", seat: 2, amountCents: 2 * BET_CENTS },
     ]);
 
-    expect(isLate(busy, action, nextWindow.seq)).toBe(false);
+    expect(isLate(busy, BET, nextWindow.seq)).toBe(false);
   });
 
-  it("isn't one from a new table's first window", () => {
-    expect(isLate(firstWindow, action, 0)).toBe(false);
+  it("isn't late from a new table's first window", () => {
+    expect(isLate(firstWindow, BET, 0)).toBe(false);
   });
 
-  it("is one from a window that closed with no bets", () => {
+  it("is late from a window that closed with no bets", () => {
     const open = after(firstWindow, [
       { type: "bet", seat: 1, amountCents: BET_CENTS },
       { type: "withdrawBet", seat: 1 },
     ]);
     const reopened = expired(open);
 
-    expect(isLate(reopened, action, open.seq)).toBe(true);
-    expect(isLate(reopened, action, reopened.seq)).toBe(false);
+    expect([
+      isLate(reopened, BET, open.seq),
+      isLate(reopened, BET, reopened.seq),
+    ]).toEqual([true, false]);
   });
 });
 

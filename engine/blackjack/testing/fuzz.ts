@@ -301,6 +301,12 @@ function tableCents(state: TableState): number {
 }
 
 function moneyViolation(state: TableState, ledger: Ledger): string | null {
+  const overdrawn = Object.values(state.seats).some(
+    ({ balanceCents }) => balanceCents < 0,
+  );
+  if (overdrawn) {
+    return "a balance is below zero";
+  }
   const held = tableCents(state) + ledger.departedCents;
   const owed = ledger.depositedCents + ledger.settledNetCents;
   return held === owed ? null : `table and wallets hold ${held}, owed ${owed}`;

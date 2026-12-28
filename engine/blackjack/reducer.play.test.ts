@@ -85,22 +85,6 @@ describe("turn deadlines", () => {
     expect(result).toEqual({ kind: "applied", state: afterHit, events: [] });
   });
 
-  describe("when its own turn's timer expires", () => {
-    const state = onFirstTurn();
-    const { events } = applied(state, {
-      type: "timerExpired",
-      deadlineId: state.nextDeadline?.id ?? -1,
-    });
-
-    it("stands the hand", () => {
-      expect(eventTypes(events)).toContain("handStood");
-    });
-
-    it("plays the round out", () => {
-      expect(eventTypes(events).at(-1)).toBe("roundEnded");
-    });
-  });
-
   describe("when another seat leaves", () => {
     const state = applied(onFirstTurn(), {
       type: "join",

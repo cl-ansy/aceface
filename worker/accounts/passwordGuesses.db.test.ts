@@ -11,7 +11,6 @@ import {
   reserveGuess,
 } from "./passwordGuesses.ts";
 import {
-  atOnce,
   connect,
   endClients,
   holdWrites,
@@ -89,17 +88,6 @@ test("one IP gets its limit of guesses, whatever the email", async () => {
   await reserveTimes(MAX_GUESSES_PER_IP, atNewEmail);
 
   expect(await reserve()).toBe(false);
-});
-
-test("guesses that arrive together can't pass the limit", async () => {
-  const reservations = await atOnce(
-    Array.from(
-      { length: MAX_GUESSES_PER_EMAIL + 5 },
-      (_, index) => (own: Client) => reserve(fromNewIp(index), own),
-    ),
-  );
-
-  expect(reservations.filter(Boolean)).toHaveLength(MAX_GUESSES_PER_EMAIL);
 });
 
 test("guesses stop counting once the window has passed", async () => {

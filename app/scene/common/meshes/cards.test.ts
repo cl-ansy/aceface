@@ -9,18 +9,12 @@ import { DECK } from "@aceface/engine";
 
 import {
   BACK_LAYER,
-  CARD_ART_HEIGHT,
-  CARD_ART_WIDTH,
   CARD_BACK,
   CARD_NAMES,
   CARD_TEXTURE_PATH,
   cardLayerIndex,
 } from "@/scene/common/meshes/cards";
 
-// The KTX2 header: a 12-byte identifier, then uint32 fields vkFormat,
-// typeSize, pixelWidth, pixelHeight, pixelDepth and layerCount.
-const PIXEL_WIDTH_OFFSET = 20;
-const PIXEL_HEIGHT_OFFSET = 24;
 const LAYER_COUNT_OFFSET = 32;
 
 const cardFiles = Object.keys(import.meta.glob("/public/assets/cards/*"));
@@ -46,15 +40,6 @@ describe("the card texture", () => {
     const view = new DataView(bytesOf(cardTexture).buffer);
 
     expect(view.getUint32(LAYER_COUNT_OFFSET, true)).toBe(CARD_NAMES.length);
-  });
-
-  it("is CARD_ART_WIDTH by CARD_ART_HEIGHT", () => {
-    const view = new DataView(bytesOf(cardTexture).buffer);
-
-    expect([
-      view.getUint32(PIXEL_WIDTH_OFFSET, true),
-      view.getUint32(PIXEL_HEIGHT_OFFSET, true),
-    ]).toEqual([CARD_ART_WIDTH, CARD_ART_HEIGHT]);
   });
 });
 

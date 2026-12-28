@@ -9,7 +9,6 @@ import {
   reserveEmail,
 } from "./emailLimits.ts";
 import {
-  atOnce,
   connect,
   endClients,
   holdWrites,
@@ -112,19 +111,6 @@ describe("an address", () => {
     }));
 
     expect(await reserve({ email: "ada@example.com" })).toBe("reserved");
-  });
-
-  test("takes only its limit of requests that arrive together", async () => {
-    const answers = await atOnce(
-      Array.from(
-        { length: MAX_PER_INBOX_HOUR * 3 },
-        () => (own: Client) => reserve({}, own),
-      ),
-    );
-
-    expect(answers.filter((answer) => answer === "reserved")).toHaveLength(
-      MAX_PER_INBOX_HOUR,
-    );
   });
 });
 

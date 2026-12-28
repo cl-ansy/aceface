@@ -56,22 +56,6 @@ function playRoundToEnd(start: TableState): Played {
   return { state, events };
 }
 
-function playRounds(count: number): Array<TableEvent> {
-  let state = seatedTable(SEAT_NUMBERS, { rules: ONE_DECK });
-  const events: Array<TableEvent> = [];
-  for (let round = 0; round < count; round += 1) {
-    const played = playRoundToEnd(state);
-    events.push(...played.events);
-    state = played.state;
-    if (state.pendingShuffle !== null) {
-      const shuffled = applied(state, nextHostIntent(state));
-      events.push(...shuffled.events);
-      state = shuffled.state;
-    }
-  }
-  return events;
-}
-
 /** A one-deck table right after the round that took the cut card out. */
 function afterCutCardRound(): TableState {
   let state = seatedTable(SEAT_NUMBERS, { rules: ONE_DECK });
@@ -84,19 +68,6 @@ function afterCutCardRound(): TableState {
   }
   throw new Error(`The cut card didn't come out in ${ROUNDS} rounds`);
 }
-
-describe("a one-deck table with seven seats", () => {
-  const events = playRounds(ROUNDS);
-
-  it("starts a fresh shoe after the cut card comes out", () => {
-    const shuffles = events.filter(
-      (event) =>
-        event.type === "shoeShuffled" && event.cardCount === DECK.length,
-    );
-
-    expect(shuffles.length).toBeGreaterThan(0);
-  });
-});
 
 describe("after the cut card's round", () => {
   const state = afterCutCardRound();

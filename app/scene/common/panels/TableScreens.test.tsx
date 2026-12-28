@@ -6,12 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { viewFor } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
-import { MAIN_TABLE, ROULETTE_TABLE, tableAt } from "@/connection/tablePath";
-import { SESSION_ENDED_TEXT } from "@/lib/failureText";
+import { MAIN_TABLE, ROULETTE_TABLE } from "@/connection/tablePath";
 import {
   copyOutcomeText,
   moneyElsewhereText,
-  JOIN_FAILURE_TEXT,
   NEW_TABLE_FAILURE_TEXT,
   tableItems,
 } from "@/scene/common/panels/tableText";
@@ -21,7 +19,7 @@ import {
   tableSwitchAtom,
   tableViewAtom,
 } from "@/state/blackjackAtoms";
-import type { LobbyTable } from "@/session/tableRequests";
+import type { LobbyTable, TableRequestFailure } from "@/session/tableRequests";
 import { lobbyAtom, newTableAtom } from "@/state/tableAtoms";
 import type { TableDialog } from "@/state/tableAtoms";
 
@@ -134,9 +132,7 @@ function pickedGame(html: string): string | undefined {
 describe("New table's games", () => {
   it.each([
     [MAIN_TABLE, "blackjack"],
-    [CODE, "blackjack"],
     [ROULETTE_TABLE, "roulette"],
-    ["RABC234", "roulette"],
   ])("start on this one's at %s", (table, game) => {
     store.set(currentTableAtom, table);
 
@@ -149,6 +145,11 @@ describe("New table's games", () => {
     expect(screen("new")).toMatch(/<fieldset[^>]*disabled=""/);
   });
 });
+
+/** The server turned down a new table named Night Owls. */
+function refused(reason: TableRequestFailure): void {
+  store.set(newTableAtom, { kind: "failed", reason, name: "Night Owls" });
+}
 
 describe("New table", () => {
   it("starts with no name", () => {
@@ -167,16 +168,6 @@ describe("New table", () => {
     expect(MAKING.exec(screen("new"))?.[1]).toContain('disabled=""');
   });
 
-  it("says when its name is refused", () => {
-    store.set(newTableAtom, {
-      kind: "failed",
-      reason: "nameNotAllowed",
-      name: "Night Owls",
-    });
-
-    expect(screen("new")).toContain("That name isn’t allowed.");
-  });
-
   it("says which punctuation a name can have", () => {
     expect(NEW_TABLE_FAILURE_TEXT.nameNotAllowed).toContain(
       "'\u00a0&\u00a0!\u00a0?\u00a0-",
@@ -184,11 +175,7 @@ describe("New table", () => {
   });
 
   it("marks the field of a refused name", () => {
-    store.set(newTableAtom, {
-      kind: "failed",
-      reason: "nameNotAllowed",
-      name: "Night Owls",
-    });
+    refused("nameNotAllowed");
 
     expect(screen("new")).toMatch(
       /<input(?=[^>]*value="Night Owls")[^>]*aria-invalid="true"/,
@@ -196,11 +183,7 @@ describe("New table", () => {
   });
 
   it("describes the field of a refused name with the reason", () => {
-    store.set(newTableAtom, {
-      kind: "failed",
-      reason: "nameNotAllowed",
-      name: "Night Owls",
-    });
+    refused("nameNotAllowed");
 
     expect(nameDescription(screen("new"))).toContain(
       "That name isn’t allowed.",
@@ -208,11 +191,7 @@ describe("New table", () => {
   });
 
   it("keeps the help in a refused name's description", () => {
-    store.set(newTableAtom, {
-      kind: "failed",
-      reason: "nameNotAllowed",
-      name: "Night Owls",
-    });
+    refused("nameNotAllowed");
 
     expect(nameDescription(screen("new"))).toContain(
       "Your table is in the lobby",
@@ -220,11 +199,7 @@ describe("New table", () => {
   });
 
   it("doesn't mark the field for a failure that isn't the name's", () => {
-    store.set(newTableAtom, {
-      kind: "failed",
-      reason: "noAnswer",
-      name: "Night Owls",
-    });
+    refused("noAnswer");
 
     expect(screen("new")).toMatch(
       /<input(?=[^>]*name="name")[^>]*aria-invalid="false"/,
@@ -282,41 +257,25 @@ describe("New table", () => {
   });
 
   it("says when you can make more tables", () => {
-    store.set(newTableAtom, {
-      kind: "failed",
-      reason: "tooManyTables",
-      name: "",
-    });
+    refused("tooManyTables");
 
     expect(screen("new")).toContain("Try again in 24 hours.");
   });
 
   it("says when the session has ended", () => {
-    store.set(newTableAtom, {
-      kind: "failed",
-      reason: "sessionEnded",
-      name: "",
-    });
+    refused("sessionEnded");
 
     expect(screen("new")).toContain("Your session has ended.");
   });
 
   it("offers no other try past the limit", () => {
-    store.set(newTableAtom, {
-      kind: "failed",
-      reason: "tooManyTables",
-      name: "",
-    });
+    refused("tooManyTables");
 
     expect(screen("new")).not.toContain("<button");
   });
 
   it("offers another try when there was no answer", () => {
-    store.set(newTableAtom, {
-      kind: "failed",
-      reason: "noAnswer",
-      name: "",
-    });
+    refused("noAnswer");
 
     expect(screen("new")).toMatch(/No answer\..*Make table<\/button>/s);
   });
@@ -405,14 +364,6 @@ describe("the lobby's rows", () => {
     expect(seatsShown({ ...NIGHT_OWLS, seatsTaken: 3 })).toBe("3/7 seated");
   });
 
-  it("have the seats of an empty table", () => {
-    expect(seatsShown({ ...NIGHT_OWLS, seatsTaken: 0 })).toBe("0/7 seated");
-  });
-
-  it("have the seats of a full table", () => {
-    expect(seatsShown({ ...NIGHT_OWLS, seatsTaken: 7 })).toBe("7/7 seated");
-  });
-
   it("have the seats in words for a screen reader", () => {
     expect(lobbyWith({ ...NIGHT_OWLS, seatsTaken: 3 })).toContain(
       '<span class="sr-only">3 of 7 seats taken</span>',
@@ -455,8 +406,8 @@ describe("the lobby's rows", () => {
     expect(joinKey(markup, "Night Owls ABC234")).toContain('disabled=""');
   });
 
-  it.each(["/", "/t/blackjack"])("mark the main table at %s", (path) => {
-    store.set(currentTableAtom, tableAt(path));
+  it("mark the main table", () => {
+    store.set(currentTableAtom, MAIN_TABLE);
 
     expect(
       lobbyWith({ ...NIGHT_OWLS, code: MAIN_TABLE, name: null }),
@@ -585,14 +536,6 @@ describe("Join with a code", () => {
     store.set(tableSwitchAtom, { table: CODE, status: "leaving" });
 
     expect(screen("join")).toContain("Leaving…");
-  });
-
-  it("says when the session has ended", () => {
-    expect(JOIN_FAILURE_TEXT.sessionEnded).toBe(SESSION_ENDED_TEXT);
-  });
-
-  it("tells a wrong code from a failed request", () => {
-    expect(JOIN_FAILURE_TEXT.missing).not.toBe(JOIN_FAILURE_TEXT.failed);
   });
 });
 

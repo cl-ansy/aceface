@@ -2,30 +2,20 @@ import { describe, expect, it } from "vitest";
 
 import { applyClientEvent } from "@aceface/engine/blackjack";
 import type { ClientEvent, PublicView } from "@aceface/engine/blackjack";
-import { parseScenario } from "@aceface/engine/blackjack/testing";
 
 import { buildReplay } from "@/dev/replay";
+import { SCENARIOS } from "@/scene/blackjack/testing/scenarios";
 import { tableLayout } from "@/scene/blackjack/pieces/layout";
 import { nextPurses, startingPurses } from "@/scene/blackjack/pieces/purse";
 import { layoutAfter } from "@/scene/blackjack/timeline/purseSteps";
 
-const SCENARIO_PATH = /^\/docs\/scenarios\/(.+)\.json$/;
-
-const REPLAYS = Object.entries(
-  import.meta.glob<string>("/docs/scenarios/*.json", {
-    query: "?raw",
-    import: "default",
-    eager: true,
-  }),
-).flatMap(([path, json]) => {
-  const id = SCENARIO_PATH.exec(path)?.[1] ?? path;
-  const scenario = parseScenario(JSON.parse(json), id);
-  return scenario.cases.map(({ variant }) => ({
-    id,
+const REPLAYS = SCENARIOS.flatMap((scenario) =>
+  scenario.cases.map(({ variant }) => ({
+    id: scenario.id,
     variant,
     replay: buildReplay(scenario, variant),
-  }));
-});
+  })),
+);
 
 type Step = Pick<ReturnType<typeof layoutAfter>, "layout" | "purses">;
 

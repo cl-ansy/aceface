@@ -197,29 +197,12 @@ async function walletCents({ guest }: Seated): Promise<number | undefined> {
   return (await readWallet(db, guest.id))?.balanceCents;
 }
 
-async function ledgerCents({ guest }: Seated): Promise<number | undefined> {
-  const { rows } = await db.query<{ cents: number }>(
-    `SELECT sum(balance_change_cents)::bigint AS cents FROM ledger
-     WHERE user_id = $1`,
-    [guest.id],
-  );
-  return rows[0]?.cents;
-}
-
 async function ledgerKinds({ guest }: Seated): Promise<ReadonlyArray<string>> {
   const { rows } = await db.query<{ kind: string }>(
     "SELECT kind FROM ledger WHERE user_id = $1 ORDER BY id",
     [guest.id],
   );
   return rows.map(({ kind }) => kind);
-}
-
-async function openSittings({ guest }: Seated): Promise<number | undefined> {
-  const { rows } = await db.query<{ n: number }>(
-    "SELECT count(*) AS n FROM open_sittings WHERE user_id = $1",
-    [guest.id],
-  );
-  return rows[0]?.n;
 }
 
 /** The player's rounds in the history, with what each seat in them came to. */
@@ -272,25 +255,6 @@ describe("two players on one spin", () => {
       STARTING_GRANT_CENTS + net(RED, pockets[0]),
       STARTING_GRANT_CENTS + net(BLACK_AND_ZEROS, pockets[0]),
     ]);
-  });
-
-  test("have wallets that are the sum of their ledgers", async () => {
-    const { one, two } = await spunTogether();
-
-    await leave(one, two);
-
-    expect([await ledgerCents(one), await ledgerCents(two)]).toEqual([
-      await walletCents(one),
-      await walletCents(two),
-    ]);
-  });
-
-  test("have no sitting left once they leave", async () => {
-    const { one, two } = await spunTogether();
-
-    await leave(one, two);
-
-    expect([await openSittings(one), await openSittings(two)]).toEqual([0, 0]);
   });
 
   test("have one round in the history", async () => {

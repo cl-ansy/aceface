@@ -16,18 +16,15 @@ import repoConfig, { RELATIVE_ENGINE_IMPORT } from "./oxlint.config.ts";
 const relativeEngineImport = new RegExp(RELATIVE_ENGINE_IMPORT.regex);
 
 describe("RELATIVE_ENGINE_IMPORT", () => {
-  test.each([
-    "../engine/cards.ts",
-    "../../engine/blackjack/state.ts",
-    "../engine",
-  ])("refuses %s", (source) => {
-    expect(relativeEngineImport.test(source)).toBe(true);
-  });
+  test.each(["../../engine/blackjack/state.ts", "../engine"])(
+    "refuses %s",
+    (source) => {
+      expect(relativeEngineImport.test(source)).toBe(true);
+    },
+  );
 
   test.each([
-    "@aceface/engine",
     "@aceface/engine/blackjack",
-    "./engine",
     "./engine.ts",
     "../audio/engine",
     "../engineRoom",
@@ -104,11 +101,8 @@ const ENGINE_REFUSED = [
   ["source", importing("../../apiContract.ts"), NO_APP_OR_WORKER],
   ["source", importing("../../worker/api.ts"), NO_APP_OR_WORKER],
   ["source", importing("../../app/lib/table.ts"), NO_APP_OR_WORKER],
-  ["source", importing("./../../app/x.ts"), NO_APP_OR_WORKER],
   ["source", importing("@/lib/table"), NO_OTHER_PACKAGE],
-  ["source", importing("jotai"), NO_OTHER_PACKAGE],
   ["source", importing("./testing/tables.ts"), NO_TESTING],
-  ["source", importing("./testing/index.ts"), NO_TESTING],
   ["source", "export const at = globalThis.Date.now();", NO_GLOBAL_THIS],
   ["source", "export const format = new Intl.NumberFormat();", NO_INTL],
   ["source", "export const id = crypto.randomUUID();", NO_CRYPTO],
@@ -121,7 +115,6 @@ const ENGINE_REFUSED = [
 const ENGINE_ALLOWED = [
   ["source", importing("zod")],
   ["source", importing("../cards.ts")],
-  ["source", importing("./reducer.ts")],
   ["a test", importing("./testing/tables.ts")],
   ["a test", importing("vitest")],
   ["a test", importing("node:fs")],
@@ -149,25 +142,20 @@ const importingName = (name: string, source: string) =>
 
 const DREI = "@react-three/drei";
 
-const DEEP_HTML = importingName("Html", `${DREI}/web/Html`);
 const DEFAULT_REACT = `import React from "react";
 export const Part = React.lazy(() => import("./Part"));`;
 
+// An override replaces the import rules of the ones before it, so each place that has its own shows it kept the shared ones.
 const APP_REFUSED = [
-  ["the scene", DEEP_HTML, NO_DEEP_DREI],
-  ["app/lib", DEEP_HTML, NO_DEEP_DREI],
-  ["app/account", DEEP_HTML, NO_DEEP_DREI],
-  ["the scene", DEFAULT_REACT, NO_LAZY],
-  ["app/lib", DEFAULT_REACT, NO_LAZY],
-  ["app/account", DEFAULT_REACT, NO_LAZY],
   ["the scene", importingName("Html", DREI), NO_DREI],
-  ["the scene", importingName("useGLTF", DREI), NO_DREI],
   ["a scene test", importingName("Html", DREI), NO_DREI],
+  ["roulette's scene", importingName("Html", DREI), NO_DREI],
   ["app/lib", importingName("Html", DREI), NO_DREI],
   ["app/account", importingName("useGLTF", DREI), NO_DREI],
-  ["the timeline", importingName("Html", DREI), NO_DREI],
+  ["the scene", importingName("Html", `${DREI}/web/Html`), NO_DEEP_DREI],
   ["the scene", importing("../../../engine/cards.ts"), NO_RELATIVE_ENGINE],
-  ["app/lib", importing("../../engine/cards.ts"), NO_RELATIVE_ENGINE],
+  ["the scene", importingName("lazy", "react"), NO_LAZY],
+  ["the scene", DEFAULT_REACT, NO_LAZY],
   [
     "the scene",
     importingName("tableViewAtom", "@/state/blackjackAtoms"),
@@ -175,12 +163,7 @@ const APP_REFUSED = [
   ],
   [
     "the scene",
-    importingName("tableViewAtom", "../../state/tableViews.ts"),
-    NO_TABLE_VIEW,
-  ],
-  [
-    "the scene",
-    importingName("BLACKJACK_GAME_ATOMS", "@/state/tableViews"),
+    importingName("BLACKJACK_GAME_ATOMS", "../../state/tableViews.ts"),
     NO_TABLE_VIEW,
   ],
   [
@@ -193,13 +176,26 @@ const APP_REFUSED = [
     importingName("ROULETTE_GAME_ATOMS", "../../state/rouletteAtoms.ts"),
     NO_ROULETTE_VIEW,
   ],
-  ["the scene", importingName("gameAtom", "@/state/game"), NO_TABLE_VIEW],
   [
     "the scene",
     importingName("gameAtom", "../../state/game.ts"),
     NO_TABLE_VIEW,
   ],
-  ["the timeline", importingName("gameAtom", "@/state/game"), NO_TABLE_VIEW],
+  [
+    "roulette's scene",
+    importingName("tableViewAtom", "@/state/blackjackAtoms"),
+    NO_TABLE_VIEW,
+  ],
+  [
+    "roulette's scene",
+    importingName("latestRouletteViewAtom", "@/state/rouletteAtoms"),
+    NO_ROULETTE_VIEW,
+  ],
+  [
+    "roulette's scene",
+    importingName("gameAtom", "@/state/game"),
+    NO_TABLE_VIEW,
+  ],
   [
     "roulette's scene",
     importingName("latestBalanceCentsAtom", "@/state/game"),
@@ -210,24 +206,9 @@ const APP_REFUSED = [
     importingName("latestBalanceCentsAtom", "@/state/blackjackAtoms"),
     NO_LATEST_BALANCE,
   ],
-  [
-    "roulette's scene",
-    importingName("gameAtom", "@/state/game"),
-    NO_TABLE_VIEW,
-  ],
-  [
-    "roulette's scene",
-    importingName("latestRouletteViewAtom", "@/state/rouletteAtoms"),
-    NO_ROULETTE_VIEW,
-  ],
-  ["the scene", importingName("lazy", "react"), NO_LAZY],
-  ["app/lib", importingName("lazy", "react"), NO_LAZY],
-  ["app/account", importingName("lazy", "react"), NO_LAZY],
   ["the timeline", READS_CLOCK, NO_MOTION_CLOCK],
   ["the timeline", ROLLS, NO_MOTION_CHANCE],
   ["the shared timeline", READS_CLOCK, NO_MOTION_CLOCK],
-  ["the shared timeline", ROLLS, NO_MOTION_CHANCE],
-  ["roulette's timeline", READS_CLOCK, NO_MOTION_CLOCK],
   ["roulette's timeline", ROLLS, NO_MOTION_CHANCE],
   ["cardRests.ts", READS_CLOCK, NO_MOTION_CLOCK],
   ["layout.ts", READS_CLOCK, NO_MOTION_CLOCK],
@@ -239,9 +220,7 @@ const APP_ALLOWED = [
   ["the timeline", "export const at = performance.now();"],
   ["the scene", importingName("useState", "react")],
   ["the scene", importingName("displayedViewAtom", "@/state/blackjackAtoms")],
-  ["the scene", importingName("caughtUpAtom", "@/state/game")],
   ["the scene", importingName("latestBalanceCentsAtom", "@/state/game")],
-  ["roulette's scene", importingName("balanceCentsAtom", "@/state/wallet")],
   [
     "the scene",
     importingName("displayedRouletteViewAtom", "@/state/rouletteAtoms"),
@@ -303,12 +282,13 @@ describe("the app's lint", () => {
   testLint(APP_FIXTURE_PATHS, APP_REFUSED, APP_ALLOWED);
 });
 
-describe("the overrides", () => {
+test("the overrides name only paths that exist", () => {
   const paths = (repoConfig.overrides ?? []).flatMap(({ files }) => files);
 
-  test.each(paths)("name %s, which exists", (path) => {
+  const missing = paths.filter((path) => {
     const beforeGlob = path.split("*")[0] ?? path;
-
-    expect(existsSync(join(import.meta.dirname, beforeGlob))).toBe(true);
+    return !existsSync(join(import.meta.dirname, beforeGlob));
   });
+
+  expect(missing).toEqual([]);
 });

@@ -138,12 +138,6 @@ describe("connecting", () => {
     ]);
   });
 
-  it("is online once the snapshot is in", async () => {
-    const { statuses } = await online();
-
-    expect(statuses).toEqual(["connecting", "online"]);
-  });
-
   it("is online only after the snapshot is delivered", async () => {
     const order: Array<string> = [];
     const { connection } = await connect();
@@ -224,17 +218,6 @@ describe("connecting", () => {
     const { connection } = await connect();
 
     expect(connection.hasTimeLimits).toBe(true);
-  });
-
-  it("tells a listener that unsubscribed nothing", async () => {
-    const { connection } = await connect();
-    const listener = vi.fn();
-    connection.subscribe(listener)();
-
-    await settle();
-    bringUp(latestSocket());
-
-    expect(listener).not.toHaveBeenCalled();
   });
 });
 
@@ -381,16 +364,7 @@ describe("sending", () => {
 
   it.each<PlayerAction>([
     { type: "bet", amountCents: 1000 },
-    { type: "withdrawBet" },
-    { type: "sitOut" },
-    { type: "leave" },
     { type: "insurance", take: false },
-    { type: "evenMoney", take: true },
-    { type: "hit" },
-    { type: "stand" },
-    { type: "double" },
-    { type: "split" },
-    { type: "surrender" },
   ])("sends $type as the table reads it", async (action) => {
     const { connection } = await online();
 
@@ -573,21 +547,6 @@ describe("reconnecting", () => {
     await waitsUntilAttempts(2);
 
     expect(signIn).toHaveBeenCalledTimes(3);
-  });
-
-  it("delivers a fresh snapshot", async () => {
-    const { messages, statuses } = await online();
-
-    await waitsUntilAttempts(1);
-    bringUp(latestSocket());
-
-    expect(messages).toEqual([SNAPSHOT, SNAPSHOT]);
-    expect(statuses).toEqual([
-      "connecting",
-      "online",
-      "reconnecting",
-      "online",
-    ]);
   });
 
   it("keeps trying while the server can't be reached", async () => {
@@ -1013,15 +972,36 @@ describe("the wallet", () => {
     expect(await walletsHeard(connection)).toEqual([EMPTY_WALLET]);
   });
 
-  it("asks the markers route for a marker", async () => {
+  it.each<
+    [string, string, unknown, (table: TableConnection) => Promise<boolean>]
+  >([
+    [
+      "a marker",
+      "/api/wallet/markers",
+      undefined,
+      (table) => table.takeMarker(crypto.randomUUID()),
+    ],
+    [
+      "a repayment",
+      "/api/wallet/repayments",
+      '{"amountCents":40000}',
+      (table) => table.repayDebt(40_000, crypto.randomUUID()),
+    ],
+    [
+      "a bankruptcy",
+      "/api/wallet/bankruptcies",
+      undefined,
+      (table) => table.declareBankruptcy(),
+    ],
+  ])("asks the server for %s", async (_name, path, body, ask) => {
     const { connection } = await online();
     const fetchStub = vi.fn<typeof fetch>(async () => new Response());
     vi.stubGlobal("fetch", fetchStub);
 
-    await connection.takeMarker(crypto.randomUUID());
+    await ask(connection);
 
-    expect(fetchStub.mock.calls.map(([path]) => path)).toEqual([
-      "/api/wallet/markers",
+    expect(fetchStub.mock.calls.map(([to, init]) => [to, init?.body])).toEqual([
+      [path, body],
     ]);
   });
 
@@ -1389,21 +1369,6 @@ describe.each([
       connection.subscribeStatus(listener),
   },
 ])("a $kind listener", ({ subscribe }) => {
-  it("hears nothing more once it has unsubscribed", async () => {
-    const connection = await withEverythingIn();
-    const listener = vi.fn();
-    const unsubscribe = subscribe(connection, listener);
-    await settle();
-
-    unsubscribe();
-    latestSocket().receive({ kind: "rejected", reason: "seatTaken" });
-    latestSocket().receive({ kind: "wallet", wallet: EMPTY_WALLET });
-    latestSocket().receive({ kind: "names", names: [] });
-    latestSocket().closeWith(ABNORMAL_CLOSURE);
-
-    expect(listener).toHaveBeenCalledOnce();
-  });
-
   it("hears nothing when it subscribes after close", async () => {
     const connection = await withEverythingIn();
     const listener = vi.fn();

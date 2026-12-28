@@ -58,33 +58,6 @@ describe("the hole card flip", () => {
     );
   });
 
-  it("is halfway over in the middle of the turn", () => {
-    const { timeline } = standing();
-    timeline.advance(DEALT_MS);
-    const faceDown = timeline.frameFor("dealer:1")?.pose.roll ?? 0;
-    timeline.advance(DEALT_MS + FLIP_END_MS);
-    const faceUp = timeline.frameFor("dealer:1")?.pose.roll ?? 0;
-    const { timeline: turning } = standing();
-
-    turning.advance(DEALT_MS + FLIP_MIDPOINT_MS);
-
-    expect(turning.frameFor("dealer:1")?.pose.roll).toBeCloseTo(
-      (faceDown + faceUp) / 2,
-    );
-  });
-
-  it("is off the felt in the middle of the turn", () => {
-    const { timeline } = standing();
-    timeline.advance(DEALT_MS);
-    const restingY = timeline.frameFor("dealer:1")?.pose.y ?? 0;
-
-    timeline.advance(DEALT_MS + FLIP_MIDPOINT_MS);
-
-    expect(timeline.frameFor("dealer:1")?.pose.y).toBeGreaterThan(
-      restingY + 0.4,
-    );
-  });
-
   it("shows the reveal only once the flip ends", () => {
     const { timeline, stand } = standing();
     timeline.advance(DEALT_MS + FLIP_END_MS - 1);

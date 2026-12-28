@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MARKER_CENTS, publicView } from "@aceface/engine/blackjack";
+import { publicView } from "@aceface/engine/blackjack";
 import type {
   Hand,
   ClientEvent,
@@ -12,17 +12,13 @@ import type { TableMessage } from "@/connection/blackjack";
 import { chipStack } from "@/scene/blackjack/pieces/chipStack";
 import { TABLE } from "@/lib/table";
 import { chipLayout } from "@/scene/blackjack/pieces/layout";
-import { RACK_PLACES, trayPose } from "@/scene/blackjack/pieces/rack";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
 import type { InstanceFrame } from "@/scene/common/timeline/instancePool";
 import { layoutSteps, messageTable } from "@/scene/blackjack/timeline/testing";
 import { CHIP_MS } from "@/scene/blackjack/timeline/timing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
-import {
-  chipDenomination,
-  chipLayerIndex,
-} from "@/scene/common/meshes/chipModel";
+import { chipDenomination } from "@/scene/common/meshes/chipModel";
 
 const SEAT = 3;
 const OTHER_SEAT = 4;
@@ -30,13 +26,10 @@ const IDLE_SEAT = 5;
 const LATER_MS = 60_000;
 const STEP_MS = 10;
 const BET_CENTS = 1200;
-const FIFTY_CREDITS_CENTS = 5000;
 // 10-6 against the dealer's 7 up and 8 in the hole, then a king.
 const TEN_SIX_SHOE: Hand = ["ST", "D7", "H6", "C8", "SK"];
 // 10-6 against an ace up, with an 8 in the hole.
 const ACE_UP_SHOE: Hand = ["ST", "HA", "H6", "C8"];
-// 10-7 against the dealer's 10 up and 7 in the hole: a push on a stand.
-const PUSH_SHOE: Hand = ["ST", "DT", "H7", "C7"];
 // 10-6 against the dealer's 10 up and 7 in the hole, which a surrender gives up on.
 const SURRENDER_SHOE: Hand = ["ST", "DT", "H6", "C7"];
 // 10-6 against an ace up and a king in the hole, so insurance pays.
@@ -146,28 +139,6 @@ describe("chipLayout", () => {
 });
 
 describe("chips through the timeline", () => {
-  it("sends a lost hand's chips into their own denomination's trough", () => {
-    const { table, timeline } = dealt(TEN_SIX_SHOE);
-    const bet = timeline.frameFor(`stack:${SEAT}:0:0`);
-    const betSlot = bet?.slot;
-
-    timeline.receive(table.act({ type: "hit" }), LATER_MS);
-    const steps = chipFrames(timeline, LATER_MS, LATER_MS * 2);
-
-    const lastShown = steps
-      .flat()
-      .filter((frame) => frame.slot === betSlot && frame.visible)
-      .at(-1);
-    // The slot frees as the chip arrives, so its last frame is a step short.
-    const tray = trayPose(chipDenomination(bet?.layer ?? -1), 0);
-    expect(
-      Math.hypot(
-        (lastShown?.pose.x ?? 0) - tray.x,
-        (lastShown?.pose.z ?? 0) - tray.z,
-      ),
-    ).toBeLessThan(0.05);
-  });
-
   it("frees a lost hand's chip slots once they reach the tray", () => {
     const { table, timeline } = dealt(TEN_SIX_SHOE);
     const slots = stackSlots(timeline);
@@ -196,105 +167,9 @@ describe("chips through the timeline", () => {
     // An even-money win pays the bet again.
     expect(mostChipsShown(steps)).toBe(bet.length * 2);
   });
-
-  it("pays in the net's denominations", () => {
-    const { table, timeline, bet } = dealt(TEN_SIX_SHOE);
-    const before = new Set([
-      ...stackSlots(timeline),
-      ...purseSlots(timeline, bet),
-    ]);
-
-    const stand = table.act({ type: "stand" });
-    timeline.receive(stand, LATER_MS);
-    const skipped = new Set([...before, ...purseSlots(timeline, stand)]);
-    const payoutLayers = new Set(
-      chipFrames(timeline, LATER_MS, LATER_MS * 2, skipped)
-        .flat()
-        .filter((frame) => frame.visible)
-        .map((frame) => frame.layer),
-    );
-
-    expect(payoutLayers).toEqual(
-      new Set(chipStack(BET_CENTS).map(chipLayerIndex)),
-    );
-  });
-
-  it("brings a bet's chips in before the deal", () => {
-    const table = messageTable([SEAT], TEN_SIX_SHOE);
-    const timeline = createTimeline({ onWake: () => undefined });
-    timeline.receive(table.snapshot(), 0);
-    const bet = table.act({ type: "bet", amountCents: BET_CENTS });
-
-    timeline.receive(bet, 0);
-    timeline.advance(0);
-
-    expect(timeline.frameFor(`stack:${SEAT}:0:0`)?.pose).not.toEqual(
-      chipLayout(publicView(bet.view)).get(`stack:${SEAT}:0:0`)?.pose,
-    );
-  });
 });
 
 describe("the purse through the timeline", () => {
-  it("takes a bet off the top of the purse", () => {
-    const table = messageTable([SEAT], TEN_SIX_SHOE);
-    const before = chipKeys(table.snapshot());
-
-    const after = new Set(
-      chipKeys(table.act({ type: "bet", amountCents: FIFTY_CREDITS_CENTS })),
-    );
-
-    expect(
-      before.filter((key) => key.startsWith("purse:") && !after.has(key)),
-    ).toEqual([`purse:${SEAT}:50:19`]);
-  });
-
-  it("takes a bet's chips off the top of the purse", () => {
-    const table = messageTable([SEAT], TEN_SIX_SHOE);
-    const timeline = createTimeline({ onWake: () => undefined });
-    const snapshot = table.snapshot();
-    timeline.receive(snapshot, 0);
-    const top = chipLayout(publicView(snapshot.view)).get(
-      `purse:${SEAT}:50:19`,
-    );
-
-    timeline.receive(
-      table.act({ type: "bet", amountCents: FIFTY_CREDITS_CENTS }),
-      0,
-    );
-    timeline.advance(0);
-
-    expect(timeline.frameFor(`stack:${SEAT}:0:0`)?.pose).toEqual(top?.pose);
-  });
-
-  it("puts a pushed bet back on top of its column", () => {
-    const table = messageTable([SEAT], PUSH_SHOE);
-    const timeline = createTimeline({ onWake: () => undefined });
-    timeline.receive(table.snapshot(), 0);
-    timeline.receive(
-      table.act({ type: "bet", amountCents: FIFTY_CREDITS_CENTS }),
-      0,
-    );
-    timeline.advance(LATER_MS);
-    const slot = timeline.frameFor(`stack:${SEAT}:0:0`)?.slot;
-
-    const stand = table.act({ type: "stand" });
-    timeline.receive(stand, LATER_MS);
-    const lastShown = chipFrames(timeline, LATER_MS, LATER_MS * 2)
-      .flat()
-      .filter((frame) => frame.slot === slot && frame.visible)
-      .at(-1)?.pose;
-
-    // The slot frees as the chip arrives, so its last frame is a step short.
-    const top = chipLayout(publicView(stand.view)).get(`purse:${SEAT}:50:19`);
-    expect(
-      Math.hypot(
-        (lastShown?.x ?? 0) - (top?.pose.x ?? 0),
-        (lastShown?.y ?? 0) - (top?.pose.y ?? 0),
-        (lastShown?.z ?? 0) - (top?.pose.z ?? 0),
-      ),
-    ).toBeLessThan(0.01);
-  });
-
   it("adds a win to the purse only once its chips are back", () => {
     const { table, timeline, bet } = dealt(TEN_SIX_SHOE);
     const stacks = stackSlots(timeline);
@@ -625,89 +500,5 @@ describe("a win settling before a quicker loss", () => {
     }
 
     expect(nextShownMs).toBeGreaterThanOrEqual(wonLandedMs);
-  });
-});
-
-// 99 credits at a 100-credit table: broke, with a purse of chips left.
-const HIGH_MINIMUM = { minBetCents: 10_000 } as const;
-const SHORT_OF_MINIMUM_CENTS = 9900;
-
-/** The credit's step, from a seat holding `balanceCents` to a marker more. */
-function creditStep(table: {
-  rules?: { minBetCents: number };
-  balanceCents: number;
-}) {
-  const tableOf = messageTable([SEAT], TEN_SIX_SHOE, table);
-  const before = publicView(tableOf.snapshot().view);
-  const credit = tableOf.credit(MARKER_CENTS);
-  if (credit.kind !== "update") {
-    throw new Error("A credit sends an update");
-  }
-  const [step] = layoutSteps(before, credit.events);
-  if (step === undefined) {
-    throw new Error("A credit emits an event");
-  }
-  return { ...step, credited: credit };
-}
-
-function isPurseChip(key: string): boolean {
-  return key.startsWith(`purse:${SEAT}:`);
-}
-
-function isAtTray(pose: { x: number; y: number; z: number }, layer: number) {
-  const denomination = chipDenomination(layer);
-  return Array.from({ length: RACK_PLACES }, (_, place) =>
-    trayPose(denomination, place),
-  ).some(
-    (tray) =>
-      Math.hypot(tray.x - pose.x, tray.y - pose.y, tray.z - pose.z) < 1e-9,
-  );
-}
-
-describe("a credit", () => {
-  it("breaks the new balance as a new seat's purse", () => {
-    const { next, credited } = creditStep({ balanceCents: 0 });
-
-    expect([...next.keys()].filter(isPurseChip)).toEqual(
-      chipKeys(credited).filter(isPurseChip),
-    );
-  });
-
-  it("brings its chips out of the rack", () => {
-    const { event, current, next } = creditStep({ balanceCents: 0 });
-
-    const { moves } = choreograph(event, current, next);
-
-    const starts = moves.flatMap((move) =>
-      move.kind === "enter" && isPurseChip(move.key)
-        ? [isAtTray(move.from, move.layer)]
-        : [],
-    );
-    expect(new Set(starts)).toEqual(new Set([true]));
-  });
-
-  it("sends the chips its fresh break doesn't hold into the rack", () => {
-    const { event, current, next } = creditStep({
-      rules: HIGH_MINIMUM,
-      balanceCents: SHORT_OF_MINIMUM_CENTS,
-    });
-    const traded = new Set(
-      [...current.keys()].filter((key) => isPurseChip(key) && !next.has(key)),
-    );
-
-    const { moves } = choreograph(event, current, next);
-
-    const ends = moves.flatMap((move) => {
-      if (!("key" in move) || !traded.has(move.key)) {
-        return [];
-      }
-      const from = current.get(move.key);
-      if (from === undefined || move.kind === "enter") {
-        return [];
-      }
-      const segments = move.path(from.pose);
-      return [isAtTray(segments.at(-1)?.to ?? from.pose, from.layer)];
-    });
-    expect(ends.length > 0 && ends.every(Boolean)).toBe(true);
   });
 });

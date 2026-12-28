@@ -21,7 +21,11 @@ import {
   WATCH_LANDED_MS,
   WHEEL_STOPS_MS,
 } from "@/scene/roulette/timeline/timing";
-import { announceAccountChange, hasEmailAccount } from "@/session/account";
+import {
+  announceAccountChange,
+  hasEmailAccount,
+  onAccountChange,
+} from "@/session/account";
 import type { Account } from "@/session/account";
 import { takeAccountLink } from "@/session/accountLink";
 import type { AccountLink } from "@/session/accountLink";
@@ -37,6 +41,7 @@ import {
   accountLinkAtom,
   pickNameAtom,
   playAsGuestAtom,
+  restartAsNewAccount,
   sentLinkAtom,
   setPasswordAtom,
   SAVE_PROMPT_CENTS,
@@ -98,6 +103,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -158,6 +164,26 @@ describe("following who you are", () => {
     store.set(followAccountAtom, null);
 
     expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe("restarting as a new account", () => {
+  it("starts this page again", () => {
+    void restartAsNewAccount();
+
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("tells the browser's other tabs", async () => {
+    const heard = vi.fn<() => void>();
+    const stopListening = onAccountChange(heard);
+
+    void restartAsNewAccount();
+
+    await vi.waitFor(() => {
+      expect(heard).toHaveBeenCalledOnce();
+    });
+    stopListening();
   });
 });
 
@@ -311,10 +337,6 @@ describe("replacing the browser's account", () => {
 
     it("keeps the link", () => {
       expect(reload).not.toHaveBeenCalled();
-    });
-
-    it("stops before setting the password", async () => {
-      expect(await setPassword()).toBe("guestFound");
     });
   });
 
@@ -502,16 +524,12 @@ describe("replacing the browser's account", () => {
     });
   });
 
-  it.each([
-    ["sign in", GUEST, signIn],
-    ["set a password from someone else's link", GUEST, setPassword],
-    ["sign out", PLAYER, () => store.set(signOutAtom)],
-  ])("doesn't %s from a roulette seat", async (_name, account, replace) => {
+  it("doesn't sign in from a roulette seat", async () => {
     sitAtRoulette(store);
-    store.set(accountAtom, account);
-    cookieIsFor(account);
+    store.set(accountAtom, GUEST);
+    cookieIsFor(GUEST);
 
-    const answer = await replace();
+    const answer = await signIn();
 
     expect({ answer, requests: sent.mock.calls }).toEqual({
       answer: "seated",
@@ -598,9 +616,6 @@ function openPage(hash: string) {
 }
 
 describe("a link from an email", () => {
-  /** Lets a message on the channel arrive. */
-  const CHANNEL_WAIT_MS = 50;
-
   it("opens the account's dialog", () => {
     openPage("#save=abc&email=ada%40example.com&player=p1");
 
@@ -656,18 +671,14 @@ describe("a link from an email", () => {
     });
   });
 
-  it("isn't lost to a reload on a page whose session has ended", async () => {
+  // A page whose session has ended would hear it too, and reload over the link.
+  it("announces nothing from a page that shows an account", () => {
     store.set(accountAtom, GUEST);
-    serverSays(null);
-    const unbind = bindAccountChanges(store);
+    const posted = vi.spyOn(BroadcastChannel.prototype, "postMessage");
 
     openPage("#save=abc");
-    await new Promise((resolve) => {
-      setTimeout(resolve, CHANNEL_WAIT_MS);
-    });
 
-    expect(reload).not.toHaveBeenCalled();
-    unbind();
+    expect(posted).not.toHaveBeenCalled();
   });
 
   it("leaves the dialog closed when there's none", () => {

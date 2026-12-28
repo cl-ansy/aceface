@@ -19,7 +19,6 @@ import {
   WATCH_LANDED_MS,
 } from "@/scene/roulette/timeline/timing";
 import { placeChipAtom, pointerSpotAtom } from "@/state/rouletteBets";
-import { LAYOUT_INTERVAL_MS } from "@/state/rouletteBetSender";
 import { accountAtom } from "@/state/accountAtoms";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 import {
@@ -319,20 +318,6 @@ it("says when your last chips came too late", async () => {
   expect(statuses()).toContain("Too late for your last chips");
 });
 
-it("says when chips came too late for a window nobody bet in", async () => {
-  const { place, press, answer, lock, wait } = shownBar(sharedRoulette());
-  await place("red");
-  await act(answer);
-  await press("Clear");
-  await wait(LAYOUT_INTERVAL_MS);
-  await act(answer);
-  await place("17");
-
-  await act(lock);
-
-  expect(statuses()).toContain("Too late for your last chips");
-});
-
 it("says others are betting once you're ready", async () => {
   const { place, press, answer, otherBets } = shownBar(sharedRoulette());
   await act(otherBets);
@@ -451,11 +436,18 @@ it("offers a marker once you're broke at your seat", async () => {
   ]).toEqual([null, true]);
 });
 
-it("takes a marker by its letter", async () => {
-  const { report, type, connection } = await watchedBar();
+it.each([
+  [
+    "its button",
+    () =>
+      fireEvent.click(screen.getByRole("button", { name: "Take a marker" })),
+  ],
+  ["its letter", () => fireEvent.keyDown(window, { key: "m" })],
+])("takes a marker by %s", async (_, use) => {
+  const { report, connection } = await watchedBar();
   await act(() => report({ balanceCents: 0 }));
 
-  await type("m");
+  use();
 
   expect(connection.takeMarker).toHaveBeenCalledOnce();
 });

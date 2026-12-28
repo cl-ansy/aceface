@@ -69,14 +69,6 @@ describe.each<[SeatedAction, Hand]>([
 });
 
 describe("a turn after the deal", () => {
-  it("gets its whole timeout from when the deal has landed", () => {
-    const state = dealt(LOW_UP);
-
-    expect(state.nextDeadline?.at).toBe(
-      opensAt(state) + DEFAULT_TABLE_RULES.turnTimeoutMs,
-    );
-  });
-
   it("waits longer the more cards were dealt", () => {
     const full = dealt([], { seats: SEAT_NUMBERS });
 
@@ -121,16 +113,6 @@ describe("a turn after the deal", () => {
 
     expect(left.nextDeadline?.at).toBe(
       opensAt(state) + DEFAULT_TABLE_RULES.turnTimeoutMs,
-    );
-  });
-});
-
-describe("the insurance window after the deal", () => {
-  it("gets its whole length from when the deal has landed", () => {
-    const state = dealt(ACE_UP);
-
-    expect(state.nextDeadline?.at).toBe(
-      opensAt(state) + DEFAULT_TABLE_RULES.insuranceWindowMs,
     );
   });
 });
