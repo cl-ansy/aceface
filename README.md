@@ -139,7 +139,7 @@ The preview command is under Previews Base. A preview copies those settings when
 
 The defaults are Wrangler's, so all three commands need setting. The migrations apply only what's new, and one that fails stops the deploy. What's new is any file whose name the database hasn't applied, whatever its number, so branches can merge out of order and another branch's migration in the preview database stops nothing. A migration can count only on the ones already on `main`. The database is the one in the build variable, which has to be set or nothing is migrated. Each `cf` command builds the project itself, so the build command only runs checks, and a failing one stops the deploy. It leaves the tests to CI, since Workers Builds has no Postgres. Builds reads the Node version from `.nvmrc` and pnpm from `packageManager`.
 
-CI (`.github/workflows/ci.yml`) runs on every PR and push to `main`, in parallel jobs: what `pnpm run verify` does, with a Postgres of its own for the tests that need one, `db/tests/run.sh`, `pnpm run test:sim` and `pnpm run build`. Its last job, `verify`, passes once all the others have, so it's the one check for branch protection on `main` to require.
+CI (`.github/workflows/ci.yml`) runs on every PR and push to `main`, in parallel jobs: lint, typecheck, `pnpm run build`, `pnpm run test`, `db/tests/run.sh` and `pnpm run test:sim`. The tests that need Postgres are split over two jobs, each with one of its own. Workers Builds checks the formatting. Its last job, `verify`, passes once all the others have, so it's the one check for branch protection on `main` to require.
 
 ### Postgres
 

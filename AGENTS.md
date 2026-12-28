@@ -27,7 +27,7 @@ pnpm lint        # cf workers types, then oxlint with @cloudflare/oxlint-config 
 pnpm format      # prettier --write over the repo (tailwind + classnames plugins)
 pnpm test        # vitest run over the three projects in vitest.config.ts, simulation tests left out
 pnpm test:sim    # the simulation tests, *.sim.test.ts: about 20 seconds
-pnpm verify      # format:check, lint, typecheck, test: CI runs these in parallel jobs, with db/tests/run.sh, test:sim and the build; Workers Builds leaves out the tests
+pnpm verify      # format:check, lint, typecheck, test. CI runs all but format:check in parallel jobs, with db/tests/run.sh, test:sim and the build; Workers Builds runs all but the tests
 ```
 
 Tests import from `vitest`, and `vitest.config.ts` splits them into three projects. `node` runs `engine/`, `app/` and `oxlint.config.test.ts` in Node, and `db` runs `db/`, which needs Postgres. A test that clicks or types starts with `// @vitest-environment happy-dom` and uses Testing Library. `worker` runs `worker/**/*.test.ts` inside workerd through `@cloudflare/vitest-plugin`, with the bindings `cloudflare.config.ts` declares, and calls the Worker with `exports.default.fetch` from `cloudflare:workers`. It waits with `waitFor` from `worker/testing/`, never `vi.waitFor`, which checks ten times less often. The few that need no workerd run in `node`, listed in `WORKER_TESTS_IN_NODE`. `pnpm exec vitest run --project worker` runs one. Keep the plugin on the miniflare version `@cloudflare/vite-plugin` brings (`pnpm why miniflare`), so tests and `pnpm dev` run the same workerd. `.cloudflare/types/index.d.ts` is generated and gitignored, so run `pnpm typecheck` (not bare `tsc -b`) on a fresh checkout.
