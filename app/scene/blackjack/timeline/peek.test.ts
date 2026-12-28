@@ -75,6 +75,13 @@ function scaled({ x, z, yaw }: Jitter, share: number): Jitter {
   return { x: x * share, z: z * share, yaw: yaw * share };
 }
 
+/** Where each frame draws the two cards, whatever their faces: all the clearances below read. */
+function places(frames: ReadonlyArray<DealerFrame>) {
+  return frames.map(({ hole, upcard }) =>
+    [hole, upcard].map(({ pose, jitter }) => ({ pose, jitter })),
+  );
+}
+
 /** The closest the two cards come, each jittered as far as any card can be. */
 function closest(frames: ReadonlyArray<DealerFrame>): number {
   const resting = frames[0]?.hole.jitter.yaw ?? 0;
@@ -132,6 +139,7 @@ describe("the dealer's peek", () => {
   if (middle === undefined || resting === undefined) {
     throw new Error("The peek showed no frames");
   }
+  const nearest = nearestToPeeker(frames);
 
   it("squares the upcard on the hole card at the hood", () => {
     const [hole, upcard] = [middle.hole, middle.upcard].map(
@@ -168,6 +176,12 @@ describe("the dealer's peek", () => {
     expect(dealerFrames(BLACKJACK_SHOE, "dealerPeeked")).toEqual(frames);
   });
 
+  it("moves an ace as it moves a ten", () => {
+    expect(places(dealerFrames(ACE_UP_SHOE, "dealerPeeked"))).toEqual(
+      places(frames),
+    );
+  });
+
   it("shows the back on both sides of the hole card", () => {
     expect(new Set(frames.map(({ hole }) => hole.layer))).toEqual(
       new Set([BACK_LAYER]),
@@ -187,17 +201,12 @@ describe("the dealer's peek", () => {
   });
 
   it("takes the cards into the peeker, so the check below holds them", () => {
-    expect(nearestToPeeker(frames)).toBeLessThan(Infinity);
+    expect(nearest).toBeLessThan(Infinity);
   });
 
-  it.each([
-    ["a ten", NO_BLACKJACK_SHOE],
-    ["a ten and a blackjack", BLACKJACK_SHOE],
-    ["an ace", ACE_UP_SHOE],
-  ])("never touches the peeker with %s", (_, shoe) => {
-    expect(nearestToPeeker(dealerFrames(shoe, "dealerPeeked"))).toBeGreaterThan(
-      0,
-    );
+  // For a blackjack and an ace too, whose cards the tests above hold to these places.
+  it("never touches the peeker", () => {
+    expect(nearest).toBeGreaterThan(0);
   });
 
   it("never takes a card over the peeker's window", () => {
