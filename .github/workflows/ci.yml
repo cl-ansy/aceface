@@ -9,7 +9,7 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  checks-and-node-tests:
+  checks:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -61,7 +61,7 @@ jobs:
   # skipped check counts as passed.
   verify:
     if: always()
-    needs: [checks-and-node-tests, postgres-tests, simulations]
+    needs: [checks, postgres-tests, simulations]
     runs-on: ubuntu-latest
     steps:
       - run: exit 1
