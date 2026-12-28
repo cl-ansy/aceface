@@ -25,6 +25,10 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm run test --project node
   postgres-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -45,8 +49,9 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: node db/setUp.ts
-      - run: pnpm run test --project worker --project db
+      - run: pnpm run test --project worker --project db --shard=${{ matrix.shard }}/2
       - run: db/tests/run.sh
+        if: matrix.shard == 1
   simulations:
     runs-on: ubuntu-latest
     steps:
