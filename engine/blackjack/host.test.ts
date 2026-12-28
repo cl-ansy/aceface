@@ -32,17 +32,39 @@ const ONE_DECK = { deckCount: 1 } as const;
 // The seat gets 10-9 against the dealer's 10-7: no natural, so it can stand.
 const STAND_SHOE: Hand = ["ST", "DT", "H9", "C7"];
 
+// The seat gets 10-9 against the dealer's 10-6, so the dealer has to draw.
+const DEALER_DRAWS_SHOE: Hand = ["ST", "DT", "H9", "C6"];
+const SHOE_EVENTS: ReadonlySet<string> = new Set([
+  "shuffleNeeded",
+  "shoeShuffled",
+  "roundEnded",
+]);
+
 const inOrder = (cards: Hand) => cards;
 
 /** Seat 1 waiting to act in a round that has already taken out the cut card. */
-function lastRoundOfShoe(): TableState {
-  const seated = seatedTable([1], { rules: ONE_DECK, shoeTop: STAND_SHOE });
+function lastRoundOfShoe(shoeTop = STAND_SHOE): TableState {
+  const seated = seatedTable([1], { rules: ONE_DECK, shoeTop });
   const { state } = applied(seated, {
     type: "bet",
     seat: 1,
     amountCents: BET_CENTS,
   });
   return { ...state, shoe: { ...state.shoe, cutCardReached: true } };
+}
+
+/** The same with the dealer still to draw, and every card not on the table in the discards. */
+function outOfCardsMidRound(): TableState {
+  const state = lastRoundOfShoe(DEALER_DRAWS_SHOE);
+  const { cards, dealt } = state.shoe;
+  return {
+    ...state,
+    shoe: {
+      ...state.shoe,
+      cards: cards.slice(0, dealt),
+      discards: cards.slice(dealt),
+    },
+  };
 }
 
 function standOnLastRound(shuffle: Shuffle): ReduceResult {
@@ -143,6 +165,31 @@ describe("applyIntent", () => {
       state: { shoe: { cards: DECK.toReversed() } },
     });
   });
+
+  it.each(["hit", "leave"] as const)(
+    "answers the shuffle a %s needs mid-round and the one the round ends with",
+    (type) => {
+      const state = outOfCardsMidRound();
+
+      const result = applyIntent(
+        state,
+        { type, seat: 1 },
+        openTime(state),
+        inOrder,
+      );
+
+      const events = result.kind === "applied" ? result.events : [];
+      expect(
+        eventTypes(events).filter((event) => SHOE_EVENTS.has(event)),
+      ).toEqual([
+        "shuffleNeeded",
+        "shoeShuffled",
+        "roundEnded",
+        "shuffleNeeded",
+        "shoeShuffled",
+      ]);
+    },
+  );
 
   it("returns the same state object for a stale timer", () => {
     const state = lastRoundOfShoe();
