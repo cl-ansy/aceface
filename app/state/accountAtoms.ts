@@ -273,12 +273,13 @@ export const SAVE_PROMPT_CENTS = 150_000;
 
 const promptDismissedAtom = atom(false);
 
-/** Whether no round is on, at the table or still on screen. */
-const isBetweenRoundsAtom = atom((get) => {
-  const { latestView, displayedView, isBallRolling } = get(gameAtom);
+/** Whether no round is on, at the table or still on screen, and no bet of yours is out, which your balance leaves out. */
+const isBetweenBetsAtom = atom((get) => {
+  const { latestView, displayedView, hasBetOut, isBallRolling } = get(gameAtom);
   return (
     get(latestView)?.round === null &&
     get(displayedView)?.round === null &&
+    !get(hasBetOut) &&
     !(isBallRolling !== undefined && get(isBallRolling))
   );
 });
@@ -291,7 +292,7 @@ export const savePromptAtom = atom(
     (get(balanceCentsAtom) ?? 0) - (get(debtCentsAtom) ?? 0) >=
       SAVE_PROMPT_CENTS &&
     get(connectionStatusAtom) === "online" &&
-    get(isBetweenRoundsAtom) &&
+    get(isBetweenBetsAtom) &&
     !get(accountDialogAtom) &&
     !get(promptDismissedAtom) &&
     !hasFlag(PROMPT_DISMISSED_FLAG, "sessionStorage"),

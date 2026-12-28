@@ -3,8 +3,9 @@ import type { Store } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { publicView, viewFor } from "@aceface/engine/blackjack";
-import type { Hand } from "@aceface/engine/blackjack";
+import type { Hand, TableView } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
+import type { Bets } from "@aceface/engine/roulette";
 
 import { fakeConnection } from "@/connection/testing/fakeConnection";
 import {
@@ -49,7 +50,7 @@ import {
   tableViewAtom,
 } from "@/state/blackjackAtoms";
 import { sitAtRoulette } from "@/state/testing/rouletteTable";
-import { walletAtom } from "@/state/wallet";
+import { balanceCentsAtom, walletAtom } from "@/state/wallet";
 
 const GUEST: Account = {
   id: "guest-1",
@@ -64,6 +65,7 @@ const PLAYER: Account = {
   canPickName: true,
 };
 const SEAT = 3;
+const OTHER_SEAT = 5;
 const BET_CENTS = 1000;
 const SIXTEEN_V_SEVEN: Hand = ["ST", "D7", "H6", "C8"];
 
@@ -688,6 +690,12 @@ function guestWith(
   });
 }
 
+/** The table's view, with the scene caught up. */
+function showTable(view: TableView): void {
+  store.set(tableViewAtom, view);
+  store.set(displayedViewAtom, publicView(view));
+}
+
 describe("the suggestion to save your account", () => {
   it("shows once a guest has enough to lose", () => {
     guestWith(SAVE_PROMPT_CENTS);
@@ -704,12 +712,9 @@ describe("the suggestion to save your account", () => {
   it("goes by what's at your seat while you have one", () => {
     guestWith(0);
 
-    const view = viewFor(
-      seatedTable([SEAT], { balanceCents: SAVE_PROMPT_CENTS }),
-      [SEAT],
+    showTable(
+      viewFor(seatedTable([SEAT], { balanceCents: SAVE_PROMPT_CENTS }), [SEAT]),
     );
-    store.set(tableViewAtom, view);
-    store.set(displayedViewAtom, publicView(view));
 
     expect(store.get(savePromptAtom)).toBe(true);
   });
@@ -735,6 +740,40 @@ describe("the suggestion to save your account", () => {
     store.set(tableViewAtom, { ...IN_ROUND, you: null });
 
     expect(store.get(savePromptAtom)).toBe(false);
+  });
+
+  it("waits for the scene to finish a round the table has ended", () => {
+    guestWith(SAVE_PROMPT_CENTS, { view: IN_ROUND });
+
+    store.set(tableViewAtom, { ...BETWEEN_ROUNDS, you: null });
+
+    expect(store.get(savePromptAtom)).toBe(false);
+  });
+
+  it("goes while a bet is out and comes back with the whole balance", () => {
+    const balanceCents = SAVE_PROMPT_CENTS * 2;
+    // With nobody else to wait for, a bet would deal at once.
+    const table = seatedTable([SEAT, OTHER_SEAT], { balanceCents });
+    const placed = applied(table, {
+      type: "bet",
+      seat: SEAT,
+      amountCents: BET_CENTS,
+    }).state;
+    const withdrawn = applied(placed, {
+      type: "withdrawBet",
+      seat: SEAT,
+    }).state;
+    guestWith(0);
+
+    showTable(viewFor(placed, [SEAT]));
+    const isShownWithBet = store.get(savePromptAtom);
+    showTable(viewFor(withdrawn, [SEAT]));
+
+    expect([
+      isShownWithBet,
+      store.get(savePromptAtom),
+      store.get(balanceCentsAtom),
+    ]).toEqual([false, true, balanceCents]);
   });
 
   it("never shows on an account with an email", () => {
@@ -811,16 +850,18 @@ describe("the suggestion at roulette", () => {
       await vi.advanceTimersByTimeAsync(ms);
       timeline.advance(performance.now());
     }
+    async function setBets(bets: Bets) {
+      broadcast(table.act(1, { type: "setBets", bets }));
+      await wait(0);
+    }
     broadcast(table.snapshot());
     await wait(0);
     return {
       unbind,
       wait,
+      setBets,
       async spin() {
-        broadcast(
-          table.act(1, { type: "setBets", bets: { black: BLACK_WIN_CENTS } }),
-        );
-        await wait(0);
+        await setBets({ black: BLACK_WIN_CENTS });
         for (const message of table.spin("2")) {
           broadcast(message);
         }
@@ -859,6 +900,22 @@ describe("the suggestion at roulette", () => {
     await spin();
 
     expect(store.get(savePromptAtom)).toBe(false);
+    unbind();
+  });
+
+  it("goes while a chip is down and comes back with the whole balance", async () => {
+    const balanceCents = SAVE_PROMPT_CENTS * 2;
+    const { unbind, setBets } = await guestAtRoulette(balanceCents);
+
+    await setBets({ black: BLACK_WIN_CENTS });
+    const isShownWithBet = store.get(savePromptAtom);
+    await setBets({});
+
+    expect([
+      isShownWithBet,
+      store.get(savePromptAtom),
+      store.get(balanceCentsAtom),
+    ]).toEqual([false, true, balanceCents]);
     unbind();
   });
 
