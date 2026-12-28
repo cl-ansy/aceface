@@ -10,6 +10,7 @@ const runsSimulations = process.env.SIM === "1";
 
 // Tests of pure code. Each file in the worker project starts a workerd and a database, which these do without.
 const WORKER_TESTS_IN_NODE = [
+  "worker/table/alarmTime.test.ts",
   "worker/table/sittings.test.ts",
   "worker/table/tableNames.test.ts",
 ];

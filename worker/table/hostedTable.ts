@@ -24,15 +24,13 @@ import { withClient } from "../postgres.ts";
 import { areSeatsReported, nextAlarmAt, VACANT_MS } from "./alarmTime.ts";
 import {
   capRounds,
-  MAX_RETRY_MS,
   newItem,
   nextAttempt,
-  RETRY_MS,
-  retryDelay,
   sendEntries,
   walletOf,
 } from "./outbox.ts";
 import type { OutboxEntry, OutboxItem } from "./outbox.ts";
+import { MAX_RETRY_MS, RETRY_MS, retryDelay } from "./retries.ts";
 import {
   findSeated,
   isOwed,

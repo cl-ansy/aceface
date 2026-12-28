@@ -27,13 +27,9 @@ import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
 import { SIT_ANSWER_MS } from "./hostedTable.ts";
 import { buyIn, openWallet, payoutEntry } from "../money.ts";
 import type { LedgerSitting } from "../money.ts";
-import {
-  MAX_RETRY_MS,
-  MAX_UNSENT_ROUNDS,
-  RETRY_MS,
-  sendEntries,
-} from "./outbox.ts";
+import { MAX_UNSENT_ROUNDS, sendEntries } from "./outbox.ts";
 import type { OutboxItem } from "./outbox.ts";
+import { MAX_RETRY_MS, RETRY_MS } from "./retries.ts";
 import { readNames } from "../accounts/playerNames.ts";
 import { requestPool } from "../postgres.ts";
 import { TableObject } from "./tableObject.ts";

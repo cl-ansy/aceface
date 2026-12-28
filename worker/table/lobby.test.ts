@@ -22,7 +22,7 @@ import { PERMANENT_TABLES } from "../../apiContract.ts";
 import type { GameName, LobbyTable } from "../../apiContract.ts";
 import { VACANT_MS } from "./alarmTime.ts";
 import { MAX_LISTED_TABLES, PERMANENT_TIMEOUT_MS } from "./lobby.ts";
-import { RETRY_MS } from "./outbox.ts";
+import { RETRY_MS } from "./retries.ts";
 import { createTable, saveSeatsTaken } from "./tableCodes.ts";
 import { TableObject } from "./tableObject.ts";
 import { requestPool } from "../postgres.ts";

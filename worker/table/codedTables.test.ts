@@ -20,7 +20,7 @@ import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
 import { VACANT_MS } from "./alarmTime.ts";
 import { buyIn, openWallet, payoutEntry, recordEntries } from "../money.ts";
 import { requestPool } from "../postgres.ts";
-import { MAX_RETRY_MS, RETRY_MS } from "./outbox.ts";
+import { MAX_RETRY_MS, RETRY_MS } from "./retries.ts";
 import { createTable, hasTable, visitTable } from "./tableCodes.ts";
 import { USER_ID_HEADER } from "./tableObject.ts";
 import { tableName } from "./tables.ts";
