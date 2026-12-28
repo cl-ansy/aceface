@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { PlayerAction, SeatNumber } from "@aceface/engine/blackjack";
 import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
-import { parseScenario } from "@aceface/engine/blackjack/testing";
 import type { CardName } from "@aceface/engine";
 
 import type { TableMessage } from "@/connection/blackjack";
 import { buildReplay } from "@/dev/replay";
+import { SCENARIOS } from "@/scene/blackjack/testing/scenarios";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 
@@ -15,18 +15,6 @@ import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 const STEP_GAP_MS = 200;
 const FRAME_MS = 16;
 const LATER_MS = 60_000;
-const SCENARIO_PATH = /^\/docs\/scenarios\/(.+)\.json$/;
-
-const SCENARIOS = Object.entries(
-  import.meta.glob<string>("/docs/scenarios/*.json", {
-    query: "?raw",
-    import: "default",
-    eager: true,
-  }),
-).map(([path, json]) =>
-  parseScenario(JSON.parse(json), SCENARIO_PATH.exec(path)?.[1] ?? path),
-);
-
 /** Plays the messages through a timeline a step apart and returns what it reported. */
 function playThrough(
   snapshot: TableMessage,

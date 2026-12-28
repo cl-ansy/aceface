@@ -13,13 +13,8 @@ import type {
   NameHold,
   NameObstacles,
 } from "@/scene/blackjack/badges/badgePlacement";
-import {
-  cameraPosition,
-  orbitPose,
-  railAzimuth,
-  START_DISTANCE,
-  START_POLAR,
-} from "@/scene/common/cameras/orbit";
+import { startView } from "@/scene/blackjack/badges/testing/startView";
+import { railAzimuth, START_DISTANCE } from "@/scene/common/cameras/orbit";
 
 const SIZE = { width: 1000, height: 500 };
 const PHONE = { width: 390, height: 844 };
@@ -31,21 +26,6 @@ function cameraAt(z: number): PerspectiveCamera {
   const camera = new PerspectiveCamera(50, SIZE.width / SIZE.height, 0.5, 100);
   camera.position.set(0, 0, z);
   camera.lookAt(0, 0, 0);
-  camera.updateMatrixWorld();
-  return camera;
-}
-
-/** The start view as camera-controls builds it: turned to the target from the pose, then moved by the focal offset. */
-function startView(
-  azimuth: number,
-  distance: number,
-  size: { readonly width: number; readonly height: number },
-): PerspectiveCamera {
-  const camera = new PerspectiveCamera(50, size.width / size.height, 0.5, 100);
-  const { position, target } = orbitPose(azimuth, distance);
-  camera.position.copy(position);
-  camera.lookAt(target);
-  camera.position.copy(cameraPosition(distance, START_POLAR, azimuth));
   camera.updateMatrixWorld();
   return camera;
 }

@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { publicView } from "@aceface/engine/blackjack";
 import type { Hand, ClientEvent } from "@aceface/engine/blackjack";
-import { parseScenario } from "@aceface/engine/blackjack/testing";
 
 import type { TableMessage } from "@/connection/blackjack";
 import { TABLE } from "@/lib/table";
 import { buildReplay } from "@/dev/replay";
+import { SCENARIOS } from "@/scene/blackjack/testing/scenarios";
 import { CHIP_GAP, isPurseKey } from "@/scene/blackjack/pieces/layout";
 import type { ChipKey, PieceKey } from "@/scene/blackjack/pieces/layout";
 import type { PieceTarget } from "@/scene/common/timeline/moves";
@@ -78,18 +78,6 @@ const COMING_HOME: ReadonlySet<ClientEvent["type"]> = new Set([
   "insuranceSettled",
   "roundEnded",
 ]);
-const SCENARIO_PATH = /^\/docs\/scenarios\/(.+)\.json$/;
-
-const SCENARIOS = Object.entries(
-  import.meta.glob<string>("/docs/scenarios/*.json", {
-    query: "?raw",
-    import: "default",
-    eager: true,
-  }),
-).map(([path, json]) =>
-  parseScenario(JSON.parse(json), SCENARIO_PATH.exec(path)?.[1] ?? path),
-);
-
 /** Seat 3 starts with 20 fifties and bets all 1,000 credits. */
 function thousandBet(shoe: Hand) {
   const table = messageTable([SEAT], shoe);

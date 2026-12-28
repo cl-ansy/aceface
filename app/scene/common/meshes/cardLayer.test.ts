@@ -37,6 +37,14 @@ function cardTexture(): CompressedArrayTexture {
   );
 }
 
+function cardInstances() {
+  return createCardInstances(
+    cardTexture(),
+    cardGeometry(cardModelStandIn()),
+    shadowStandIn(),
+  );
+}
+
 function patchedStandardShader(side: CardSide) {
   const shader = {
     vertexShader: ShaderLib.standard.vertexShader,
@@ -101,31 +109,19 @@ describe("createCardInstances", () => {
   });
 
   it("gives every slot a layer", () => {
-    const { layers } = createCardInstances(
-      cardTexture(),
-      cardGeometry(cardModelStandIn()),
-      shadowStandIn(),
-    );
+    const { layers } = cardInstances();
 
     expect(layers.count).toBe(CARD_CAPACITY);
   });
 
   it("gives every slot a bow", () => {
-    const { mesh } = createCardInstances(
-      cardTexture(),
-      cardGeometry(cardModelStandIn()),
-      shadowStandIn(),
-    );
+    const { mesh } = cardInstances();
 
     expect(mesh.morphTexture?.image.height).toBe(CARD_CAPACITY);
   });
 
   it("bends a card by the bow it's given", () => {
-    const { mesh } = createCardInstances(
-      cardTexture(),
-      cardGeometry(cardModelStandIn()),
-      shadowStandIn(),
-    );
+    const { mesh } = cardInstances();
     const bent = new Mesh();
     bent.morphTargetInfluences = [0];
 
@@ -136,11 +132,7 @@ describe("createCardInstances", () => {
   });
 
   it("keeps the cards' bows through a dispose, for a remount", () => {
-    const instances = createCardInstances(
-      cardTexture(),
-      cardGeometry(cardModelStandIn()),
-      shadowStandIn(),
-    );
+    const instances = cardInstances();
     const bent = new Mesh();
     bent.morphTargetInfluences = [0];
     setCardBow(instances.mesh, BENT_SLOT, HALF_BOW);
@@ -152,31 +144,19 @@ describe("createCardInstances", () => {
   });
 
   it("draws nothing until a card is placed", () => {
-    const { mesh } = createCardInstances(
-      cardTexture(),
-      cardGeometry(cardModelStandIn()),
-      shadowStandIn(),
-    );
+    const { mesh } = cardInstances();
 
     expect(mesh.count).toBe(0);
   });
 
   it("takes the shadows of the chips beside it", () => {
-    const { mesh } = createCardInstances(
-      cardTexture(),
-      cardGeometry(cardModelStandIn()),
-      shadowStandIn(),
-    );
+    const { mesh } = cardInstances();
 
     expect(mesh.receiveShadow).toBe(true);
   });
 
   it("orders its materials face, back, edge", () => {
-    const { mesh } = createCardInstances(
-      cardTexture(),
-      cardGeometry(cardModelStandIn()),
-      shadowStandIn(),
-    );
+    const { mesh } = cardInstances();
     const materials = Array.isArray(mesh.material) ? mesh.material : [];
 
     expect(

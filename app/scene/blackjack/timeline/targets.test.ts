@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { publicView } from "@aceface/engine/blackjack";
-import { parseScenario } from "@aceface/engine/blackjack/testing";
 
 import { buildReplay } from "@/dev/replay";
+import { SCENARIOS } from "@/scene/blackjack/testing/scenarios";
 import type { PieceKey } from "@/scene/blackjack/pieces/layout";
 import type { PieceTarget } from "@/scene/common/timeline/moves";
 import type { Pose } from "@/scene/common/meshes/pose";
@@ -11,18 +11,6 @@ import { choreograph } from "@/scene/blackjack/timeline/choreography";
 import type { Move } from "@/scene/blackjack/timeline/moves";
 import { layoutSteps } from "@/scene/blackjack/timeline/testing";
 import { finalPose } from "@/scene/common/timeline/tracks";
-
-const SCENARIO_PATH = /^\/docs\/scenarios\/(.+)\.json$/;
-
-const SCENARIOS = Object.entries(
-  import.meta.glob<string>("/docs/scenarios/*.json", {
-    query: "?raw",
-    import: "default",
-    eager: true,
-  }),
-).map(([path, json]) =>
-  parseScenario(JSON.parse(json), SCENARIO_PATH.exec(path)?.[1] ?? path),
-);
 
 function isSamePose(a: Pose, b: Pose): boolean {
   return (
@@ -81,32 +69,23 @@ function unmoved(
 }
 
 describe.each(SCENARIOS)("moves over $id", (scenario) => {
-  const variants = scenario.cases.map(({ variant }) => variant);
-
-  /** What `find` finds in each event of a variant, with the event's type. */
-  function found(variant: string, find: typeof offTarget) {
-    const replay = buildReplay(scenario, variant);
-    return layoutSteps(
-      publicView(replay.snapshot),
-      replay.steps.flatMap(({ events }) => events),
-    ).flatMap(({ event, current, next }) =>
-      find(choreograph(event, current, next).moves, current, next).map(
-        (key) => `${key} on ${event.type}`,
-      ),
-    );
-  }
-
-  it.each(variants)(
-    "end exactly where the layout rests their pieces in %s",
+  it.each(scenario.cases.map(({ variant }) => variant))(
+    "bring every piece exactly where the layout rests it in %s",
     (variant) => {
-      expect(found(variant, offTarget)).toEqual([]);
-    },
-  );
+      const replay = buildReplay(scenario, variant);
 
-  it.each(variants)(
-    "bring every piece the layout adds or changes in %s",
-    (variant) => {
-      expect(found(variant, unmoved)).toEqual([]);
+      const astray = layoutSteps(
+        publicView(replay.snapshot),
+        replay.steps.flatMap(({ events }) => events),
+      ).flatMap(({ event, current, next }) => {
+        const { moves } = choreograph(event, current, next);
+        return [
+          ...offTarget(moves, current, next),
+          ...unmoved(moves, current, next),
+        ].map((key) => `${key} on ${event.type}`);
+      });
+
+      expect(astray).toEqual([]);
     },
   );
 });

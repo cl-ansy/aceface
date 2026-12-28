@@ -140,8 +140,6 @@ const gltfJsonSchema = z.object({
   materials: z.array(
     z.object({
       name: z.string(),
-      alphaMode: z.string().default("OPAQUE"),
-      extensions: z.record(z.string(), z.unknown()).default({}),
     }),
   ),
   accessors: z.array(

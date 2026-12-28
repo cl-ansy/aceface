@@ -19,7 +19,7 @@ import {
   tableSwitchAtom,
   tableViewAtom,
 } from "@/state/blackjackAtoms";
-import type { LobbyTable } from "@/session/tableRequests";
+import type { LobbyTable, TableRequestFailure } from "@/session/tableRequests";
 import { lobbyAtom, newTableAtom } from "@/state/tableAtoms";
 import type { TableDialog } from "@/state/tableAtoms";
 
@@ -146,6 +146,11 @@ describe("New table's games", () => {
   });
 });
 
+/** The server turned down a new table named Night Owls. */
+function refused(reason: TableRequestFailure): void {
+  store.set(newTableAtom, { kind: "failed", reason, name: "Night Owls" });
+}
+
 describe("New table", () => {
   it("starts with no name", () => {
     expect(screen("new")).toMatch(/<input(?=[^>]*name="name")[^>]*value=""/);
@@ -170,11 +175,7 @@ describe("New table", () => {
   });
 
   it("marks the field of a refused name", () => {
-    store.set(newTableAtom, {
-      kind: "failed",
-      reason: "nameNotAllowed",
-      name: "Night Owls",
-    });
+    refused("nameNotAllowed");
 
     expect(screen("new")).toMatch(
       /<input(?=[^>]*value="Night Owls")[^>]*aria-invalid="true"/,
@@ -182,11 +183,7 @@ describe("New table", () => {
   });
 
   it("describes the field of a refused name with the reason", () => {
-    store.set(newTableAtom, {
-      kind: "failed",
-      reason: "nameNotAllowed",
-      name: "Night Owls",
-    });
+    refused("nameNotAllowed");
 
     expect(nameDescription(screen("new"))).toContain(
       "That name isn’t allowed.",
@@ -194,11 +191,7 @@ describe("New table", () => {
   });
 
   it("keeps the help in a refused name's description", () => {
-    store.set(newTableAtom, {
-      kind: "failed",
-      reason: "nameNotAllowed",
-      name: "Night Owls",
-    });
+    refused("nameNotAllowed");
 
     expect(nameDescription(screen("new"))).toContain(
       "Your table is in the lobby",
@@ -206,11 +199,7 @@ describe("New table", () => {
   });
 
   it("doesn't mark the field for a failure that isn't the name's", () => {
-    store.set(newTableAtom, {
-      kind: "failed",
-      reason: "noAnswer",
-      name: "Night Owls",
-    });
+    refused("noAnswer");
 
     expect(screen("new")).toMatch(
       /<input(?=[^>]*name="name")[^>]*aria-invalid="false"/,
@@ -268,41 +257,25 @@ describe("New table", () => {
   });
 
   it("says when you can make more tables", () => {
-    store.set(newTableAtom, {
-      kind: "failed",
-      reason: "tooManyTables",
-      name: "",
-    });
+    refused("tooManyTables");
 
     expect(screen("new")).toContain("Try again in 24 hours.");
   });
 
   it("says when the session has ended", () => {
-    store.set(newTableAtom, {
-      kind: "failed",
-      reason: "sessionEnded",
-      name: "",
-    });
+    refused("sessionEnded");
 
     expect(screen("new")).toContain("Your session has ended.");
   });
 
   it("offers no other try past the limit", () => {
-    store.set(newTableAtom, {
-      kind: "failed",
-      reason: "tooManyTables",
-      name: "",
-    });
+    refused("tooManyTables");
 
     expect(screen("new")).not.toContain("<button");
   });
 
   it("offers another try when there was no answer", () => {
-    store.set(newTableAtom, {
-      kind: "failed",
-      reason: "noAnswer",
-      name: "",
-    });
+    refused("noAnswer");
 
     expect(screen("new")).toMatch(/No answer\..*Make table<\/button>/s);
   });

@@ -50,17 +50,6 @@ async function flushDeal(): Promise<void> {
   vi.advanceTimersByTime(DEAL_LANDED_MS);
 }
 
-/** Puts `top` first, then the rest of the cards in the order given. */
-function stackedShuffle(top: Hand): (cards: Hand) => Hand {
-  return (cards) => {
-    const rest = [...cards];
-    for (const card of top) {
-      rest.splice(rest.indexOf(card), 1);
-    }
-    return [...top, ...rest];
-  };
-}
-
 async function subscribed(table: TableConnection): Promise<OpenTable> {
   const listener: Listener = vi.fn();
   table.subscribe(listener);
@@ -69,9 +58,7 @@ async function subscribed(table: TableConnection): Promise<OpenTable> {
 }
 
 function openTable(): Promise<OpenTable> {
-  return subscribed(
-    createLocalTable(stackedBlackjack(stackedShuffle(SHOE_TOP))),
-  );
+  return subscribed(createLocalTable(stackedBlackjack(SHOE_TOP)));
 }
 
 async function betAndDeal(table: TableConnection): Promise<void> {
@@ -131,9 +118,7 @@ async function goBrokeInDebt(
 ): Promise<OpenTable> {
   const opened = await subscribed(
     createLocalTable(
-      stackedBlackjack(
-        stackedShuffle([...SHOE_TOP, ...SECOND_LOSS, ...laterCards]),
-      ),
+      stackedBlackjack([...SHOE_TOP, ...SECOND_LOSS, ...laterCards]),
     ),
   );
   await loseAll(opened.table, STARTING_GRANT_CENTS);
@@ -296,9 +281,7 @@ async function leaveMidRound({
   shoeTop,
   actions,
 }: MidRoundLeave): Promise<OpenTable> {
-  const opened = await subscribed(
-    createLocalTable(stackedBlackjack(stackedShuffle(shoeTop))),
-  );
+  const opened = await subscribed(createLocalTable(stackedBlackjack(shoeTop)));
   await playRound(opened.table, actions);
   if (lastView(opened.listener)?.round === null) {
     throw new Error("The round ended before the player left");

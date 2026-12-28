@@ -7,8 +7,6 @@ import type {
 } from "@aceface/engine/blackjack";
 import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 
-import { PerspectiveCamera } from "three";
-
 import { TABLE } from "@/lib/table";
 import {
   LARGE_VIEWPORT_MIN_HEIGHT_REM,
@@ -19,6 +17,7 @@ import {
   handAnchors,
   seatHomeAzimuth,
 } from "@/scene/blackjack/badges/anchors";
+import { startView } from "@/scene/blackjack/badges/testing/startView";
 import {
   cardLayout,
   chipLayout,
@@ -35,11 +34,9 @@ import {
 } from "@/scene/blackjack/pieces/testing/layouts";
 import {
   AZIMUTH_LIMIT,
-  cameraPosition,
   DEFAULT_AZIMUTH,
   orbitPose,
   START_DISTANCE,
-  START_POLAR,
 } from "@/scene/common/cameras/orbit";
 import { CARD_WIDTH } from "@/scene/common/meshes/cards";
 
@@ -291,34 +288,13 @@ function seatedAt(seat: SeatNumber): PublicView {
   };
 }
 
-/** The seat's start view as camera-controls builds it: turned to the target from the pose, then moved by the focal offset. */
-function startView(
-  seat: SeatNumber,
-  distance: number,
-  viewport: Viewport,
-): PerspectiveCamera {
-  const azimuth = seatHomeAzimuth(seat);
-  const camera = new PerspectiveCamera(
-    50,
-    viewport.width / viewport.height,
-    0.5,
-    100,
-  );
-  const { position, target } = orbitPose(azimuth, distance);
-  camera.position.copy(position);
-  camera.lookAt(target);
-  camera.position.copy(cameraPosition(distance, START_POLAR, azimuth));
-  camera.updateMatrixWorld();
-  return camera;
-}
-
 /** How far down the canvas, in CSS pixels, the lowest edge of the top chip of the seat's starting purse draws. */
 function purseTopChipBottom(
   seat: SeatNumber,
   distance: number,
   viewport: Viewport,
 ): number {
-  const camera = startView(seat, distance, viewport);
+  const camera = startView(seatHomeAzimuth(seat), distance, viewport);
   const purseChips = [...chipLayout(seatedAt(seat))].flatMap(
     ([key, { pose }]) => (key.startsWith(`purse:${seat}:`) ? [pose] : []),
   );
