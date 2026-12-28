@@ -34,6 +34,7 @@ export default function CardLayer({ ref }: { ref: Ref<CardInstances> }) {
     },
     [instances],
   );
+  useEffect(() => () => texture.dispose(), [texture]);
 
   return (
     <>

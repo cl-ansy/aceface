@@ -1,13 +1,16 @@
-import { StrictMode, Suspense } from "react";
+import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { invalidate } from "@react-three/fiber";
 
 import "@fontsource-variable/sofia-sans-extra-condensed";
 import "@fontsource-variable/sofia-sans-semi-condensed";
 import "@/styles/globals.css";
 
-import { LoadFailed, orLoadFailed } from "@/components/LoadFailed";
+import { orLoadFailed } from "@/components/LoadFailed";
 import { tableAt } from "@/connection/tablePath";
+import { REPLAY_PARAM } from "@/dev/devParams";
+import { GameFailed } from "@/navigation/GameFailed";
+import { createTableOpener, openTableAtom } from "@/navigation/openTable";
+import { TablePage } from "@/navigation/TablePage";
 import {
   bindAccountChanges,
   bindAccountLinks,
@@ -16,13 +19,7 @@ import {
 import AtomStoreProvider from "@/state/AtomStoreProvider";
 import { currentTableAtom } from "@/state/blackjackAtoms";
 import { atomStore } from "@/state/store";
-import Blackjack, { startBlackjack } from "@/scene/blackjack/start";
-import { bindMotionPreferences } from "@/scene/common/timeline/motionPreferences";
-import { createTimeline } from "@/scene/blackjack/timeline/timeline";
-import { REPLAY_PARAM } from "@/dev/devParams";
 import type { Account } from "@/session/account";
-
-import { gameAt } from "../apiContract.ts";
 
 const ROOT_ELEMENT_ID = "root";
 
@@ -31,64 +28,48 @@ if (!rootElement) {
   throw new Error(`Missing #${ROOT_ELEMENT_ID} element`);
 }
 
-/** A roulette page whose chunk didn't load. There's nothing else on it. */
-function RouletteFailed() {
-  return (
-    <div className="flex h-full items-center">
-      <div className="bg-surface flex w-full justify-center px-4 py-6">
-        <LoadFailed />
-      </div>
-    </div>
-  );
-}
-
 function onAccount(account: Account | null): void {
   atomStore.set(followAccountAtom, account);
 }
 
-/** Binds the table as its chunk loads, outside React, so Strict Mode can't bind it twice. */
-async function loadRoulette() {
-  const { default: Page, startRoulette } =
-    await import("@/scene/roulette/start");
-  try {
-    startRoulette(atomStore, window, table, onAccount);
-  } catch (error) {
-    // oxlint-disable-next-line no-console -- the page only says that something didn't load
-    console.error("The roulette table didn't start", error);
-    throw error;
-  }
+async function loadReplay() {
+  const [{ default: Page }, { startReplay }] = await Promise.all([
+    import("@/scene/blackjack/start"),
+    import("@/dev/startReplay"),
+  ]);
+  startReplay(atomStore);
   return { default: Page };
 }
 
-const Roulette = orLoadFailed(loadRoulette, RouletteFailed);
-
 const params = new URLSearchParams(window.location.search);
-const isReplay = params.has(REPLAY_PARAM);
 const table = tableAt(window.location.pathname);
-// Only blackjack has a replay.
-const isRoulette = !isReplay && gameAt(table) === "roulette";
 
-atomStore.set(currentTableAtom, table);
-
-function openReplay(): void {
-  const timeline = createTimeline({ onWake: () => invalidate() });
-  void import("@/dev/startReplay")
-    .then(({ startReplay }) => {
-      startReplay(atomStore, timeline);
-    })
-    .catch((error: unknown) => {
-      // oxlint-disable-next-line no-console -- nothing on the page says the replay is missing
-      console.error("The replay didn't load", error);
-    });
-  bindMotionPreferences(timeline, window);
-}
-
-if (isReplay) {
-  openReplay();
-} else if (!isRoulette) {
-  startBlackjack(atomStore, window, table, onAccount);
-}
-if (!isReplay) {
+if (params.has(REPLAY_PARAM)) {
+  // Only blackjack has a replay.
+  atomStore.set(currentTableAtom, table);
+  atomStore.set(openTableAtom, {
+    table,
+    Page: orLoadFailed(loadReplay, GameFailed),
+  });
+} else {
+  const openTable = createTableOpener({
+    store: atomStore,
+    win: window,
+    onAccount,
+    starts: {
+      blackjack: async () => {
+        const { default: Page, startBlackjack } =
+          await import("@/scene/blackjack/start");
+        return { Page, start: startBlackjack };
+      },
+      roulette: async () => {
+        const { default: Page, startRoulette } =
+          await import("@/scene/roulette/start");
+        return { Page, start: startRoulette };
+      },
+    },
+  });
+  openTable(table);
   bindAccountChanges(atomStore);
   bindAccountLinks(atomStore, window);
 }
@@ -106,13 +87,7 @@ createRoot(rootElement).render(
   <StrictMode>
     <AtomStoreProvider>
       <main className="h-dvh">
-        {isRoulette ? (
-          <Suspense fallback={null}>
-            <Roulette />
-          </Suspense>
-        ) : (
-          <Blackjack />
-        )}
+        <TablePage />
       </main>
     </AtomStoreProvider>
   </StrictMode>,

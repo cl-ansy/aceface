@@ -1,13 +1,9 @@
 import { AccountDialog } from "@/account/AccountDialog";
 import { SavePrompt } from "@/account/SavePrompt";
-import Canvas from "@/scene/Canvas";
-import CanvasErrorBoundary from "@/scene/CanvasErrorBoundary";
 import { ConnectingNotice } from "@/scene/common/hud/ConnectingNotice";
 import { ReconnectingPlate } from "@/scene/common/hud/ReconnectingPlate";
 import Wordmark from "@/scene/common/hud/Wordmark";
 import { TableDialog } from "@/scene/common/panels/TableDialog";
-import TableScene from "@/scene/common/scenes/TableScene";
-import RouletteControls from "@/scene/roulette/camera/RouletteControls";
 import { RecentNumbers } from "@/scene/roulette/hud/RecentNumbers";
 import { RouletteCorner } from "@/scene/roulette/hud/RouletteCorner";
 import { PlayersDialog, PlayersPanel } from "@/scene/roulette/panels/Players";
@@ -19,16 +15,12 @@ import {
   YourBetsPanel,
 } from "@/scene/roulette/panels/YourBets";
 import RouletteScene from "@/scene/roulette/RouletteScene";
-import { ui } from "@/scene/ui";
+import { scene, ui } from "@/scene/ui";
 
-/**
- * The HUD lies over the canvas and lets pointer events through. The outer
- * boundary catches what fails in it, and the inner one keeps it up when only
- * the canvas fails.
- */
+/** The HUD lies over the canvas and lets pointer events through. */
 export default function Roulette() {
   return (
-    <CanvasErrorBoundary>
+    <>
       <div className="pointer-events-none fixed inset-0 z-10 flex flex-col">
         <div className="flex shrink-0 items-start justify-between">
           <Wordmark />
@@ -62,13 +54,9 @@ export default function Roulette() {
         <AccountDialog />
         <TableDialog />
       </div>
-      <CanvasErrorBoundary>
-        <Canvas>
-          <TableScene controls={<RouletteControls />}>
-            <RouletteScene />
-          </TableScene>
-        </Canvas>
-      </CanvasErrorBoundary>
-    </CanvasErrorBoundary>
+      <scene.In>
+        <RouletteScene />
+      </scene.In>
+    </>
   );
 }

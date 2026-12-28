@@ -1,0 +1,73 @@
+// @vitest-environment happy-dom
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { createStore, Provider } from "jotai";
+import type { ComponentType } from "react";
+import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { openTableAtom } from "@/navigation/openTable";
+import { TablePage } from "@/navigation/TablePage";
+
+const canvas = vi.hoisted(() => vi.fn<() => null>());
+
+vi.hoisted(() => vi.resetModules());
+vi.mock("@/scene/Canvas", () => ({ default: canvas }));
+
+afterAll(() => vi.resetModules());
+
+beforeEach(() => {
+  canvas.mockReturnValue(null);
+  vi.stubGlobal("fetch", async () => new Response());
+  // React logs what a boundary catches.
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+function Hud() {
+  return <p>The HUD</p>;
+}
+
+function BrokenHud(): never {
+  throw new Error("A bug in the HUD");
+}
+
+function openPage(Page: ComponentType) {
+  const store = createStore();
+  store.set(openTableAtom, { table: "main", Page });
+  render(
+    <Provider store={store}>
+      <TablePage />
+    </Provider>,
+  );
+  return store;
+}
+
+it("keeps the HUD up when the canvas fails", () => {
+  canvas.mockImplementation(() => {
+    throw new Error("A bug in the scene");
+  });
+
+  openPage(Hud);
+
+  expect(screen.getByText("The HUD")).toBeDefined();
+});
+
+it("shows the crash screen when the HUD fails", () => {
+  openPage(BrokenHud);
+
+  expect(screen.getByRole("alert").textContent).toContain(
+    "The table stopped working",
+  );
+});
+
+it("takes the crash screen down at another table", () => {
+  const store = openPage(BrokenHud);
+
+  act(() => store.set(openTableAtom, { table: "roulette", Page: Hud }));
+
+  expect(screen.queryByRole("alert")).toBeNull();
+});

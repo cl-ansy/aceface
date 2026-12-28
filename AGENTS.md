@@ -57,6 +57,7 @@ Production serves on `gambaly.com` and `aceface.io` (Workers Custom Domains in `
 The repo is shaped like what `cf init` scaffolds for a Vite + React app, with the `cf` CLI, `@cloudflare/vite-plugin` v2 and a typed `cloudflare.config.ts` instead of Wrangler. The plugin expects the Worker and its config inside the Vite project, so the root stays the app and the Worker, and the one other package is the engine. `pnpm-workspace.yaml` lists the root (`.`) beside `engine`, since `cf build` refuses to run at a workspace root that isn't one of its packages. Don't split the repo further.
 
 - `app/`: the React app, with the path alias `@/*`. `app/main.tsx` is the entry, loaded by the root `index.html`.
+  - `navigation/`: opening and leaving tables, and the page they all share.
   - `scene/`: the R3F scene and the HUD. `common/` is game-agnostic, and `blackjack/` is the table, in `bar/`, `badges/`, `panels/`, `pieces/` for the cards and chips, and `timeline/` for its motion, which runs on `common/timeline/`. `roulette/` is the roulette table.
   - `state/`: Jotai atoms on one explicit store. `connection/`: `TableConnection`, `RemoteTable`, `LocalTable` and the factory that picks one.
   - `session/` and `account/`: who the player is to the server, and the account's screens.
@@ -138,7 +139,7 @@ These are the ones that cost the most when broken. Each folder's file has the re
 - HTML inside the 3D tree goes through `<ui.In>`, never drei's `Html`.
 - The GLB loads with three's `GLTFLoader` through `useLoader`, not drei's `useGLTF`.
 - Sizes and places come from `TABLE`, `cards.ts` and `chipModel.ts`, never a copied number.
-- A chunk loaded for part of the table goes through `orLoadFailed` (`app/components/LoadFailed.tsx`). A deploy replaces the files under an open page, and a `lazy` that rejects takes the table down. The account screens, the table dialogs and the repayment form load this way, which keeps the form library out of the main chunk.
+- A chunk loaded for part of the table goes through `orLoadFailed` (`app/components/LoadFailed.tsx`). A deploy replaces the files under an open page, and a `lazy` that rejects takes the table down. Each game, the account screens, the table dialogs and the repayment form load this way, and the last three keep the form library out of the main chunk.
 - `DESIGN.md` is the design. Read it before changing how anything in the HUD looks, and use the Tailwind tokens in `app/styles/globals.css`, which has its values.
 - Amounts go through `formatAmount`, and the currency is credits.
 - Every table action has one key in `SHORTCUTS`, with a hint on its button.
