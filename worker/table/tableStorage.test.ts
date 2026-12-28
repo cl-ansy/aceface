@@ -20,6 +20,7 @@ import { buyIn, openWallet } from "../money.ts";
 import { requestPool } from "../postgres.ts";
 import { mainTable } from "../testing/seats.ts";
 import storedRow from "../testing/storedRow.json";
+import { waitFor } from "../testing/waitFor.ts";
 
 // A row as a table stored it while the database refused its money. It stands
 // for the tables already out there, so a change to a column never regenerates it.
@@ -120,7 +121,7 @@ function unsettled(): Promise<Unsettled> {
 /** Runs the loaded table's alarm, and waits until only the borrower is left of who it had. */
 async function settle(borrowerId: string): Promise<void> {
   await runDurableObjectAlarm(mainTable());
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     expect(await unsettled()).toEqual({
       pendingSit: "null",
       outbox: "[]",

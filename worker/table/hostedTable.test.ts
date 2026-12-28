@@ -67,6 +67,7 @@ import {
   stackTable,
 } from "../testing/seats.ts";
 import type { TablePlayer } from "../testing/seats.ts";
+import { waitFor } from "../testing/waitFor.ts";
 
 const BET_CENTS = 1000;
 const FULL_WALLET: PlayerWallet = {
@@ -159,7 +160,7 @@ afterEach(async () => {
     socket.close();
   }
   players = [];
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     const open = await runInDurableObject(
       mainTable(),
       (_, state) => state.getWebSockets().length,
@@ -252,7 +253,7 @@ async function runNextAlarm(): Promise<number> {
 
 /** Waits until a sit that didn't finish is settled. */
 async function sitSettled(): Promise<void> {
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     expect((await stored()).pendingSit).toBeNull();
   });
 }
@@ -328,7 +329,7 @@ function holdAnswer(sql: RegExp, hold = newHold()): Hold {
 
 /** Waits until Postgres has all the table owes it. */
 async function outboxSent(): Promise<void> {
-  await vi.waitFor(
+  await waitFor(
     async () => {
       expect((await stored()).outbox).toEqual([]);
     },
@@ -460,7 +461,7 @@ describe("sitting down", () => {
     const { player } = await seated(3);
     // What the table tells pages about the sit, some of it after the player has their seat.
     await player.nextWallet();
-    await vi.waitFor(() => {
+    await waitFor(() => {
       const sent = queries.sent();
       const afterSit = sent.slice(sent.findIndex((sql) => BUY_IN.test(sql)));
       expect(afterSit.join()).toMatch(NAMES_READ);
@@ -485,7 +486,7 @@ describe("sitting down", () => {
       racer.sit(3);
     }
 
-    await vi.waitFor(async () => {
+    await waitFor(async () => {
       expect((await stored()).sittings).toHaveLength(1);
     });
     const wallets = await Promise.all(guests.map(wallet));
@@ -1173,7 +1174,7 @@ describe("a message from a view the table hasn't reached", () => {
 
     player.act(3, { type: "leave" }, player.seq() + 1);
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(logged(log)).toContainEqual({
         log: "invalidMessage",
         table: "main",
@@ -1594,7 +1595,7 @@ describe("a table where nobody bets", () => {
     three.player.sit(3);
     await three.player.until("seatJoined");
     five.player.sit(5);
-    await vi.waitFor(async () => {
+    await waitFor(async () => {
       expect((await stored()).sittings).toHaveLength(2);
     });
 
@@ -1874,7 +1875,7 @@ describe("leaving between rounds", () => {
     player.act(3, { type: "leave" });
     player.socket.close();
 
-    await vi.waitFor(async () => {
+    await waitFor(async () => {
       expect(await wallet(guest)).toEqual(FULL_WALLET);
     });
   });
@@ -2147,13 +2148,14 @@ describe("a player's wallet", () => {
 });
 
 /**
- * Has a report that failed try again at once. A fake clock moved that far would
- * also time out what the sit still has on its way to Postgres, and `tellTables`
- * would then wait on a fake timer for good, which keeps the table from evicting.
+ * Has a report that failed try again after `waitMs`, or at once. A fake clock
+ * moved that far would also time out what the sit still has on its way to
+ * Postgres, and `tellTables` would then wait on a fake timer for good, which
+ * keeps the table from evicting.
  */
-function skipRetryWait(): void {
+function skipRetryWait(waitMs = 0): void {
   vi.spyOn(globalThis, "setTimeout").mockImplementation((run, ms) =>
-    setRealTimeout(run, ms === RETRY_MS ? 0 : ms),
+    setRealTimeout(run, ms === RETRY_MS ? waitMs : ms),
   );
 }
 
@@ -2346,10 +2348,10 @@ describe("money Postgres doesn't have yet", () => {
 
     await leave(five.player, 5);
 
-    await vi.waitFor(async () => {
+    await waitFor(async () => {
       expect(await wallet(five.guest)).toEqual(FULL_WALLET);
     });
-    await vi.waitFor(async () => {
+    await waitFor(async () => {
       expect((await stored()).outbox).toMatchObject([
         { entry: { userId: three.guest.id, kind: "cashOut" } },
       ]);
@@ -2364,7 +2366,7 @@ describe("money Postgres doesn't have yet", () => {
     await leave(player, 3);
 
     const [sitting] = (await stored()).sittings;
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(logged(log)).toContainEqual(
         expect.objectContaining({
           log: "outboxEntryFailed",
@@ -2384,7 +2386,7 @@ describe("money Postgres doesn't have yet", () => {
 
     await runNextAlarm();
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(logged(log)).toContainEqual({
         log: "outboxSendFailed",
         table: "main",
@@ -2483,7 +2485,7 @@ describe("money Postgres doesn't have yet", () => {
 
 /** Waits until this much has failed, a batch aside, since its entries are tried again alone. */
 async function failures(log: LogSpy, count: number): Promise<void> {
-  await vi.waitFor(() => {
+  await waitFor(() => {
     expect(
       logged(log).filter((line) => line.log !== "outboxBatchFailed").length,
     ).toBeGreaterThanOrEqual(count);
@@ -2616,7 +2618,7 @@ describe("rounds Postgres doesn't have yet", () => {
 
     await finishRound(round);
 
-    await vi.waitFor(async () => {
+    await waitFor(async () => {
       const refs = (await stored()).outbox.map(({ entry }) => entry.ref);
       expect(refs).toEqual([
         OWED_REF,
@@ -2654,12 +2656,14 @@ describe("rounds Postgres doesn't have yet", () => {
 
 describe("while Postgres is down", () => {
   test("a hand in progress plays on, and is paid once it's back", async () => {
+    // Not at once, or the names would be read over and over while it's down.
+    skipRetryWait(POLL_MS);
     const log = vi.spyOn(console, "error").mockReturnValue();
     const round = await dealtRound();
     const postgres = stopPostgres();
     await finishRound(round);
     await leave(round.three.player, 3);
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(logged(log)).toContainEqual(
         expect.objectContaining({ log: "outboxBatchFailed", entries: 1 }),
       );
@@ -2764,7 +2768,7 @@ describe("the table's logs", () => {
     await five.player.until("turnStarted");
     five.player.act(5, { type: "stand" });
     await five.player.until("roundEnded");
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(logs.flatMap(logged)).toContainEqual(
         expect.objectContaining({ log: "outboxEntryFailed", kind: "round" }),
       );

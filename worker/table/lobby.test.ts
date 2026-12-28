@@ -42,6 +42,7 @@ import {
   tableNamed,
 } from "../testing/seats.ts";
 import type { TablePlayer } from "../testing/seats.ts";
+import { waitFor } from "../testing/waitFor.ts";
 
 const NAME = "Night Owls";
 const BET_CENTS = 1000;
@@ -107,7 +108,7 @@ afterEach(async () => {
 });
 
 async function socketsGone(table: string): Promise<void> {
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     const attached = await runInDurableObject(
       tableNamed(table),
       (_, state) => state.getWebSockets().length,
@@ -161,7 +162,7 @@ async function sit(
 }
 
 async function seatsReported(code: string, seatsTaken: number): Promise<void> {
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     const { rows } = await db.query(
       "SELECT seats_taken FROM live_tables WHERE code = $1",
       [code],
@@ -192,7 +193,7 @@ function failSeatCount(): () => Promise<void> {
   const log = vi.spyOn(console, "error").mockReturnValue();
   failNextQuery(SEAT_COUNT_WRITE);
   return async () => {
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(log).toHaveBeenCalledWith(
         expect.stringContaining("seatsUnreported"),
       );
@@ -482,7 +483,7 @@ describe("a seat count Postgres didn't take", () => {
     const code = await newTable();
     hangNextQuery(SEAT_COUNT_WRITE);
     await sit(code);
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(log).toHaveBeenCalledWith(
         expect.stringContaining("seatsUnreported"),
       );
@@ -589,7 +590,7 @@ describe("while a seat count is on its way to Postgres", () => {
     const count = holdSeatCount();
     player.act(3, { type: "leave" });
     await count.held();
-    await vi.waitFor(async () => {
+    await waitFor(async () => {
       const sittings = await runInDurableObject(
         tableNamed(code),
         (_, { storage }) =>
@@ -604,7 +605,7 @@ describe("while a seat count is on its way to Postgres", () => {
     await socketsGone(code);
     vi.advanceTimersByTime(VACANT_MS);
     await runDurableObjectAlarm(tableNamed(code));
-    await vi.waitFor(async () => {
+    await waitFor(async () => {
       expect(await alarmTime(code)).toBeNull();
     });
     const log = vi.spyOn(console, "error").mockReturnValue();

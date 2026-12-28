@@ -41,6 +41,7 @@ import {
 } from "../testing/seats.ts";
 import type { TablePlayer } from "../testing/seats.ts";
 import { requestSocket } from "../testing/socket.ts";
+import { waitFor } from "../testing/waitFor.ts";
 
 const BET_CENTS = 1000;
 /** Longer than any deal takes to land, and shorter than a turn. */
@@ -123,7 +124,7 @@ async function sit(
 }
 
 async function socketsGone(table: string): Promise<void> {
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     const attached = await runInDurableObject(
       tableNamed(table),
       (_, state) => state.getWebSockets().length,
@@ -135,7 +136,7 @@ async function socketsGone(table: string): Promise<void> {
 async function leaveTable(player: TablePlayer, table = code): Promise<void> {
   player.socket.close();
   await socketsGone(table);
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     expect(await vacatedAt(table)).not.toBeNull();
   });
 }
@@ -154,7 +155,7 @@ function vacatedAt(table = code): Promise<number | null> {
 
 /** Waits until Postgres has the table's seat count, which the alarm would send again. */
 async function seatsReported(): Promise<void> {
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     const reported = await runInDurableObject(
       tableNamed(code),
       (_, { storage }) =>
@@ -193,7 +194,7 @@ async function runCleanup(table = code): Promise<void> {
 }
 
 async function removed(table = code): Promise<void> {
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     expect(await storedTables(table)).toEqual([]);
   });
 }
@@ -280,7 +281,7 @@ test("two tables play a round at once and settle to the wallets", async () => {
     seat.act(3, { type: "leave" });
   }
 
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     expect(await openWallet(db, winner.id)).toMatchObject({
       balanceCents: STARTING_GRANT_CENTS + BET_CENTS,
       tableId: null,
@@ -406,7 +407,7 @@ describe("a page open at another table", () => {
     await page.nextWallet();
     await refuseLedger("NEW.kind = 'cashOut'");
     player.act(3, { type: "leave" });
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(log).toHaveBeenCalledWith(
         expect.stringContaining("outboxEntryFailed"),
       );
@@ -497,7 +498,7 @@ describe("a table that's been empty for a day", () => {
     failNextQuery(REMOVAL);
     await runCleanup();
     expect(await alarmTime()).toBe(Date.now() + MAX_RETRY_MS);
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(log).toHaveBeenCalled();
     });
 
@@ -515,7 +516,7 @@ describe("a table that's been empty for a day", () => {
       throw new Error("The answer was lost");
     });
     await runCleanup();
-    await vi.waitFor(async () => {
+    await waitFor(async () => {
       expect(await hasTable(db, code)).toBe(false);
     });
 
@@ -583,7 +584,7 @@ describe("a visit that races the cleanup", () => {
 
     await runDurableObjectAlarm(tableNamed(code));
 
-    await vi.waitFor(async () => {
+    await waitFor(async () => {
       expect(await vacatedAt()).toBeGreaterThan(vacated);
     });
     expect(await hasTable(db, code)).toBe(true);
@@ -629,7 +630,7 @@ async function leftUnpaid() {
   const player = await sit(owner);
   await refuseLedger("NEW.kind = 'cashOut'");
   player.act(3, { type: "leave" });
-  await vi.waitFor(() => {
+  await waitFor(() => {
     expect(log).toHaveBeenCalledWith(
       expect.stringContaining("outboxEntryFailed"),
     );
@@ -698,7 +699,7 @@ describe("a table that was deleted while its object ran", () => {
 
     webSocket?.close();
 
-    await vi.waitFor(async () => {
+    await waitFor(async () => {
       expect(await vacatedAt()).toBe(Date.now());
     });
   });
@@ -708,7 +709,7 @@ describe("a table that was deleted while its object ran", () => {
     const release = holdNextPayout();
     await runAlarmAfter(RETRY_MS);
     await runAlarmAfter(2 * RETRY_MS);
-    await vi.waitFor(async () => {
+    await waitFor(async () => {
       expect(await openSittings(owner)).toEqual([]);
     });
     await runCleanup();
@@ -718,7 +719,7 @@ describe("a table that was deleted while its object ran", () => {
 
     release();
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(log).toHaveBeenCalledWith(
         expect.stringContaining("outboxSendFailed"),
       );

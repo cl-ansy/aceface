@@ -18,6 +18,7 @@ import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
 import { mainTable, stackTable } from "../testing/seats.ts";
 import { acceptSocket, requestSocket } from "../testing/socket.ts";
 import type { TestSocket } from "../testing/socket.ts";
+import { waitFor } from "../testing/waitFor.ts";
 
 const POLICY_VIOLATION = 1008;
 const MESSAGE_TOO_BIG = 1009;
@@ -50,7 +51,7 @@ afterEach(async () => {
     acceptSocket(response).close();
   }
   // The in-process client hears no close event for its own close, so ask the table.
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     expect(await attachments()).toEqual([]);
   });
   // Forgets how much each player has sent.
@@ -276,7 +277,7 @@ describe("a player who never answers a close", () => {
   test("gets back in once one of their sockets is gone", async () => {
     await fillAttached(SOMEONE);
     sockets[0]?.close();
-    await vi.waitFor(async () => {
+    await waitFor(async () => {
       expect(await attachments()).toHaveLength(MAX_ATTACHED_PER_PLAYER - 1);
     });
 
@@ -354,7 +355,7 @@ describe("a table with all its viewers", () => {
 
   test("doesn't count a viewer whose socket is closing", async () => {
     sockets[0]?.close();
-    await vi.waitFor(async () => {
+    await waitFor(async () => {
       expect(await openCount()).toBe(MAX_VIEWERS - 1);
     });
     await leaveClosing(viewerId(0));
@@ -366,7 +367,7 @@ describe("a table with all its viewers", () => {
 
   test("takes one more once a viewer goes", async () => {
     sockets[0]?.close();
-    await vi.waitFor(async () => {
+    await waitFor(async () => {
       expect(await openCount()).toBe(MAX_VIEWERS - 1);
     });
 
@@ -475,7 +476,7 @@ describe("a table's socket", () => {
 
       socket.send(message);
 
-      await vi.waitFor(() => {
+      await waitFor(() => {
         expect(log).toHaveBeenCalledWith(
           JSON.stringify({
             log: "invalidMessage",
@@ -495,7 +496,7 @@ async function fillWindow(socket: TestSocket): Promise<void> {
   for (let sent = 0; sent < MAX_MESSAGES_PER_WINDOW; sent += 1) {
     socket.send("{}");
   }
-  await vi.waitFor(() => {
+  await waitFor(() => {
     expect(log).toHaveBeenCalledTimes(MAX_MESSAGES_PER_WINDOW);
   });
 }
@@ -509,7 +510,7 @@ async function isHeard(socket: TestSocket): Promise<boolean> {
   const other = await connect(OTHER);
   await other.next();
   other.send("not json either");
-  await vi.waitFor(() => {
+  await waitFor(() => {
     expect(log).toHaveBeenCalled();
   });
   return log.mock.calls.some(([line]) => String(line).includes(SOMEONE));

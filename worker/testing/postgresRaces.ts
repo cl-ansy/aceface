@@ -3,6 +3,7 @@ import type { Client } from "pg";
 import { expect, vi } from "vitest";
 
 import { postgresClient } from "../postgres.ts";
+import { waitFor } from "./waitFor.ts";
 
 type Request<Result> = (own: Client) => Promise<Result>;
 
@@ -94,7 +95,7 @@ export async function waitUntilWaiting(
   observer: Client,
   count: number,
 ): Promise<void> {
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     // Or a transaction sees what its first look saw.
     await observer.query("SELECT pg_stat_clear_snapshot()");
     const { rows } = await observer.query<{ waiting: number }>(
@@ -150,7 +151,7 @@ async function waitUntilBlocked(
   observer: Client,
   pid: number | undefined,
 ): Promise<void> {
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     const { rows } = await observer.query(
       "SELECT cardinality(pg_blocking_pids($1)) > 0 AS is_blocked",
       [pid],

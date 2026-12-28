@@ -10,6 +10,7 @@ import {
   withClient,
 } from "./postgres.ts";
 import { hangNextQuery } from "./testing/queries.ts";
+import { waitFor } from "./testing/waitFor.ts";
 
 declare module "pg" {
   interface Connection {
@@ -103,7 +104,7 @@ test("logs a connection that drops while the client is in use", async () => {
 
   await other.query("SELECT pg_terminate_backend($1)", [rows[0]?.pid]);
 
-  await vi.waitFor(() =>
+  await waitFor(() =>
     expect(log).toHaveBeenCalledWith(
       "A Postgres connection dropped",
       expect.any(Error),
@@ -119,7 +120,7 @@ test("doesn't log the error a client emits as it ends", async () => {
 
   await client.end();
 
-  await vi.waitFor(() => expect(emitted).toHaveBeenCalled());
+  await waitFor(() => expect(emitted).toHaveBeenCalled());
   expect(log).not.toHaveBeenCalled();
 });
 
@@ -164,7 +165,7 @@ describe("a request's pool", () => {
 
     await pool.end();
 
-    await vi.waitFor(() => expect(removed).toHaveBeenCalled());
+    await waitFor(() => expect(removed).toHaveBeenCalled());
     expect(log).not.toHaveBeenCalled();
   });
 });
@@ -199,7 +200,7 @@ describe("a client for one piece of work", () => {
     });
 
     await expect(work).rejects.toThrow("division");
-    await vi.waitFor(() => expect(ended).toHaveBeenCalled());
+    await waitFor(() => expect(ended).toHaveBeenCalled());
     await expect(used?.query("SELECT 1")).rejects.toThrow();
   });
 });
@@ -225,11 +226,11 @@ test.each<[string, () => Promise<QueryResult>]>([
     .mockReturnValue(undefined);
   const failed = vi.fn<(error: unknown) => void>();
   void ask().catch(failed);
-  await vi.waitFor(() => expect(startup).toHaveBeenCalled());
+  await waitFor(() => expect(startup).toHaveBeenCalled());
 
   vi.advanceTimersByTime(CONNECT_TIMEOUT_MS);
 
-  await vi.waitFor(() => expect(failed).toHaveBeenCalled());
+  await waitFor(() => expect(failed).toHaveBeenCalled());
 });
 
 test.each<[string, () => Promise<QueryResult>]>([

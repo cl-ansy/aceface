@@ -1,6 +1,7 @@
-import { expect, vi } from "vitest";
+import { expect } from "vitest";
 
 import { interceptQuery } from "./queries.ts";
+import { waitFor } from "./waitFor.ts";
 
 const POLL_MS = 5;
 
@@ -15,7 +16,7 @@ export function holdSeatCount(): {
 } {
   let step: "waiting" | "held" | "released" | "landed" = "waiting";
   const reached = (wanted: typeof step) =>
-    vi.waitFor(() => {
+    waitFor(() => {
       expect(step).toBe(wanted);
     });
   interceptQuery(SEAT_COUNT_WRITE, async (write) => {
