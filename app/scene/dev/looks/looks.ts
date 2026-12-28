@@ -3,6 +3,7 @@ import type { Material, Mesh } from "three";
 import { FLAT_LOOK } from "@/scene/dev/looks/flat";
 import type { Look } from "@/scene/dev/looks/look";
 import { NEON_LOOK } from "@/scene/dev/looks/neon";
+import { PAINTED_LOOK } from "@/scene/dev/looks/painted";
 import { TOON_LOOK } from "@/scene/dev/looks/toon";
 
 /** Every look the dev panel offers, in order. `pack` is the table as the models have it. */
@@ -11,6 +12,7 @@ export const LOOKS = {
   flat: FLAT_LOOK,
   toon: TOON_LOOK,
   neon: NEON_LOOK,
+  painted: PAINTED_LOOK,
 } as const satisfies Readonly<Record<string, Look | null>>;
 
 export type LookName = keyof typeof LOOKS;
