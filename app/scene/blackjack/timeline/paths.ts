@@ -52,7 +52,7 @@ import { CHIP_DIAMETER } from "@/scene/common/meshes/chipModel";
 
 /**
  * How far out of the shoe's mouth a dealt card has lain down: far enough to
- * be clear of the front card as it turns level (shoeFootprint.test.ts).
+ * be clear of the front card as it turns level.
  */
 const DEAL_DRAW = 0.7;
 /**

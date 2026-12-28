@@ -3,7 +3,7 @@
 The roulette table, its wheel and its HUD, at `/t/roulette` and at any table whose code is roulette's. `../AGENTS.md` covers the canvas and the models, and `../common/timeline/AGENTS.md` what the motion runs on. The root `AGENTS.md` has the rules that hold everywhere.
 
 - The latest view has the number as the ball starts, so everything here reads `displayedRouletteViewAtom`. A ball is rolling while that view's `round` isn't null. Its phase is already `waiting` by then.
-- A spin is a function of time (`timeline/spin.ts`), and ends in the drawn pocket because the ball's angle is counted from that pocket once it's on the wheel. The hops and times can be tuned by eye. `spin.test.ts` holds the ball off the deflectors and the dividers.
+- A spin is a function of time (`timeline/spin.ts`), and ends in the drawn pocket because the ball's angle is counted from that pocket once it's on the wheel. The hops and times can be tuned by eye. `spin.test.ts` holds the ball to the drawn pocket. After changing the path, watch some spins in the browser at `/t/roulette` for the ball passing through the deflectors or the dividers.
 - The wheel always stops with the winning pocket at the front (`restAzimuth`), or the turret can hide it. That place comes from the pocket alone, so a reconnect moves nothing.
 - The ball lands at `BALL_LANDS_MS`, and the wheel has to stop inside the engine's `SPIN_MS`.
 - No test catches a wrong starting angle, since the wheel's mesh is its own mirror image. After changing the model, `pocketAngle` or the spin's angles, run `VITE_TABLE_CONNECTION=local pnpm dev`, open `/t/roulette` and spin until four numbers from different quarters of the wheel have landed. Check the print beside the ball against the bar and the newest recent number.
