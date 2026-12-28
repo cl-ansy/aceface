@@ -60,7 +60,7 @@ const nodeProject = defineProject({
   },
 });
 
-// Apart from node's, since CI gives only the job that needs it a Postgres.
+// Apart from node's, since CI gives only the jobs that need it a Postgres.
 const dbProject = defineProject({
   test: {
     name: "db",
