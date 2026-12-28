@@ -11,7 +11,7 @@ export function NoticeRow({
   children,
 }: {
   text: ReactNode;
-  /** On a phone, where they have no room above the bar. */
+  /** What goes beside the main key: on a phone, those with no room above the bar too. */
   sideActions: ReadonlyArray<SideAction>;
   /** The one main key. */
   children: ReactNode;
@@ -27,6 +27,8 @@ export function NoticeRow({
       <div
         className={cn(
           "max-narrow:*:text-side grid gap-2",
+          // Two keys share this half from `bar`, too narrow for words at full size.
+          sideActions.length > 0 && "bar:*:text-action-phone",
           // Three in a row don't fit a phone, so the main one goes under the others.
           sideActions.length > 1
             ? "grid-cols-2 *:last:col-span-2"

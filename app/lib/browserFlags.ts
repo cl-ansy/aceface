@@ -1,21 +1,29 @@
 /*
- * Yes-or-no facts this browser keeps for every tab. Where storage is blocked
- * they read as no and aren't kept.
+ * Yes-or-no facts this browser keeps, for every tab or for one tab's session.
+ * Where storage is blocked they read as no and aren't kept.
  */
+
+type FlagStorage = "localStorage" | "sessionStorage";
 
 const SET = "1";
 
-export function hasFlag(key: string): boolean {
+export function hasFlag(
+  key: string,
+  storage: FlagStorage = "localStorage",
+): boolean {
   try {
-    return localStorage.getItem(key) === SET;
+    return globalThis[storage].getItem(key) === SET;
   } catch {
     return false;
   }
 }
 
-export function setFlag(key: string): void {
+export function setFlag(
+  key: string,
+  storage: FlagStorage = "localStorage",
+): void {
   try {
-    localStorage.setItem(key, SET);
+    globalThis[storage].setItem(key, SET);
   } catch {
     // Blocked, or full.
   }

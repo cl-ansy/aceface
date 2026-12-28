@@ -1,4 +1,4 @@
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 
 import { Button } from "@/components/ui/Button";
 import {
@@ -12,6 +12,7 @@ import {
 import { formatCredits } from "@/lib/currency";
 import { focusBar } from "@/lib/barFocus";
 import { walletOutcomeText } from "@/scene/common/hud/walletText";
+import { accountAtom, accountDialogAtom } from "@/state/accountAtoms";
 import { bankruptcyQuestionAtom, declareBankruptcyAtom } from "@/state/debt";
 import { bankruptcyStatusAtom, canSendAtom } from "@/state/sending";
 
@@ -29,6 +30,9 @@ export function BankruptcyDialog() {
   const status = useAtomValue(bankruptcyStatusAtom);
   const canSend = useAtomValue(canSendAtom);
   const declare = useSetAtom(declareBankruptcyAtom);
+  const isGuest = useAtomValue(accountAtom)?.email === null;
+  const setAccountDialog = useSetAtom(accountDialogAtom);
+  const store = useStore();
   const close = () => setAsked(false);
   const outcome = walletOutcomeText(status, REFUSED_TEXT);
 
@@ -38,11 +42,16 @@ export function BankruptcyDialog() {
         onCloseAutoFocus={(event) => {
           // The button that opened this is gone once you're no longer broke.
           event.preventDefault();
-          focusBar();
+          if (!store.get(accountDialogAtom)) {
+            focusBar();
+          }
         }}
       >
         <DialogTitle>Declare bankruptcy?</DialogTitle>
-        <DialogDescription>{BANKRUPTCY_TEXT}</DialogDescription>
+        <DialogDescription>
+          {BANKRUPTCY_TEXT}
+          {isGuest && " Saving your account does the same."}
+        </DialogDescription>
         {outcome !== null && <DialogError>{outcome}</DialogError>}
         <DialogKeys>
           <Button variant="side" onClick={close}>
@@ -52,6 +61,19 @@ export function BankruptcyDialog() {
             {status === "unanswered" ? "Try again" : "Declare"}
           </Button>
         </DialogKeys>
+        {isGuest && (
+          <Button
+            variant="link"
+            size="link"
+            className="mt-2 self-start"
+            onClick={() => {
+              close();
+              setAccountDialog(true);
+            }}
+          >
+            Save your account instead
+          </Button>
+        )}
       </DialogContent>
     </Dialog>
   );

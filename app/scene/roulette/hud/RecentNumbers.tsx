@@ -2,8 +2,6 @@ import { useAtomValue, useSetAtom } from "jotai";
 
 import { cn } from "@/lib/utils";
 import {
-  BAR_PX,
-  CORNER_PX,
   RECENT_NUMBER_HEIGHT_PX,
   RECENT_NUMBERS_PX,
 } from "@/scene/roulette/camera/views";
@@ -16,8 +14,8 @@ export const MAX_COUNT = 10;
 /** The rest show from `bar`. */
 export const PHONE_COUNT = 8;
 
-/** As many whole numbers as a short screen has room for between the corner and the keys, which have 8px of the bottom inset in them. */
-const FITTED_HEIGHT = `round(down, 100dvh - ${CORNER_PX + BAR_PX}px - env(safe-area-inset-top) - max(0px, env(safe-area-inset-bottom) - 8px), ${RECENT_NUMBER_HEIGHT_PX}px)`;
+/** As many whole numbers as a short screen has room for above the keys, in the row `Roulette` gives the lists. */
+const FITTED_HEIGHT = `round(down, 100cqh, ${RECENT_NUMBER_HEIGHT_PX}px)`;
 
 /** Where the ball has landed, newest at the top. Pressing it opens the rest. A squarish window has no room for it. */
 export function RecentNumbers() {

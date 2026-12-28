@@ -9,6 +9,8 @@ export type AnyGame = BlackjackTypes | RouletteTypes;
 /** What the atoms every game shares read of a view. */
 export type GameView = {
   readonly seq: number;
+  /** Null between rounds. */
+  readonly round: object | null;
   readonly rules: { readonly minBetCents: number };
   readonly seats: Readonly<
     Partial<Record<number, { readonly balanceCents: number }>>

@@ -3,15 +3,19 @@ import { LuX } from "react-icons/lu";
 
 import { Button } from "@/components/ui/Button";
 import { focusBar } from "@/lib/barFocus";
+import { formatCredits } from "@/lib/currency";
 import {
   accountDialogAtom,
   dismissSavePromptAtom,
   savePromptAtom,
 } from "@/state/accountAtoms";
+import { balanceCentsAtom, debtCentsAtom } from "@/state/wallet";
 
 /** Suggests that a guest saves their account, since their credits are lost with this browser's cookie. */
 export function SavePrompt() {
   const isShown = useAtomValue(savePromptAtom);
+  const balanceCents = useAtomValue(balanceCentsAtom) ?? 0;
+  const hasDebt = (useAtomValue(debtCentsAtom) ?? 0) > 0;
   const setDialogOpen = useSetAtom(accountDialogAtom);
   const dismiss = useSetAtom(dismissSavePromptAtom);
   if (!isShown) {
@@ -27,7 +31,8 @@ export function SavePrompt() {
         pl-[max(1rem,env(safe-area-inset-left))]"
     >
       <p className="min-w-0 flex-1 text-pretty">
-        Save your account to keep your credits.
+        You have {formatCredits(balanceCents)}. Save your account to keep them
+        {hasDebt && " and clear your debt"}.
       </p>
       <Button size="side" onClick={() => setDialogOpen(true)}>
         Save

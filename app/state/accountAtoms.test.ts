@@ -3,12 +3,20 @@ import type { Store } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { publicView, viewFor } from "@aceface/engine/blackjack";
-import type { Hand, TableView } from "@aceface/engine/blackjack";
+import type { Hand } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
 import { fakeConnection } from "@/connection/testing/fakeConnection";
-import { blockLocalStorage, stubLocalStorage } from "@/lib/testing/fakeStorage";
+import {
+  blockSessionStorage,
+  stubLocalStorage,
+  stubSessionStorage,
+} from "@/lib/testing/fakeStorage";
+import type { RouletteTypes } from "@/connection/roulette";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
+import { messageTable } from "@/scene/roulette/timeline/testing";
+import { createTimeline as createRouletteTimeline } from "@/scene/roulette/timeline/timeline";
+import { WHEEL_STOPS_MS } from "@/scene/roulette/timeline/timing";
 import { announceAccountChange, hasEmailAccount } from "@/session/account";
 import type { Account } from "@/session/account";
 import { takeAccountLink } from "@/session/accountLink";
@@ -27,20 +35,21 @@ import {
   playAsGuestAtom,
   sentLinkAtom,
   setPasswordAtom,
-  SAVE_PROMPT_ROUNDS,
+  SAVE_PROMPT_CENTS,
   savePromptAtom,
   signInAtom,
   signOutAtom,
 } from "@/state/accountAtoms";
+import { bindRouletteTable } from "@/state/bindRouletteTable";
 import { bindTableConnection } from "@/state/bindTableConnection";
 import {
   connectionStatusAtom,
   displayedViewAtom,
-  seatStatsAtom,
   stoppedStatusAtom,
   tableViewAtom,
 } from "@/state/blackjackAtoms";
 import { sitAtRoulette } from "@/state/testing/rouletteTable";
+import { walletAtom } from "@/state/wallet";
 
 const GUEST: Account = {
   id: "guest-1",
@@ -74,6 +83,7 @@ let store: Store;
 
 beforeEach(() => {
   stubLocalStorage();
+  stubSessionStorage();
   reload.mockReset();
   replaceState.mockReset();
   vi.stubGlobal("location", { reload, pathname: "/", search: "" });
@@ -661,58 +671,88 @@ describe("a link from an email", () => {
   });
 });
 
-/** A guest who has played this many rounds, looking at this view. */
-function played(rounds: number, view: TableView): void {
+/** A guest with this much and no seat, looking at this view. */
+function guestWith(
+  balanceCents: number,
+  { debtCents = 0, view = BETWEEN_ROUNDS } = {},
+): void {
   store.set(accountAtom, GUEST);
   store.set(connectionStatusAtom, "online");
-  store.set(tableViewAtom, view);
+  store.set(tableViewAtom, { ...view, you: null });
   store.set(displayedViewAtom, publicView(view));
-  store.set(seatStatsAtom, (stats) => ({ ...stats, rounds }));
+  store.set(walletAtom, {
+    balanceCents,
+    debtCents,
+    isBankruptToday: false,
+    tableId: null,
+  });
 }
 
 describe("the suggestion to save your account", () => {
-  it("shows between rounds once a guest has played a few", () => {
-    played(SAVE_PROMPT_ROUNDS, BETWEEN_ROUNDS);
+  it("shows once a guest has enough to lose", () => {
+    guestWith(SAVE_PROMPT_CENTS);
 
     expect(store.get(savePromptAtom)).toBe(true);
   });
 
-  it("waits for those rounds", () => {
-    played(SAVE_PROMPT_ROUNDS - 1, BETWEEN_ROUNDS);
+  it("waits while they have less", () => {
+    guestWith(SAVE_PROMPT_CENTS - 1);
 
     expect(store.get(savePromptAtom)).toBe(false);
   });
 
+  it("goes by what's at your seat while you have one", () => {
+    guestWith(0);
+
+    const view = viewFor(
+      seatedTable([SEAT], { balanceCents: SAVE_PROMPT_CENTS }),
+      [SEAT],
+    );
+    store.set(tableViewAtom, view);
+    store.set(displayedViewAtom, publicView(view));
+
+    expect(store.get(savePromptAtom)).toBe(true);
+  });
+
+  it.each([
+    [true, 100_000],
+    [false, 100_001],
+  ])("is %s with a debt of %i cents on 2,500 credits", (isShown, debtCents) => {
+    guestWith(250_000, { debtCents });
+
+    expect(store.get(savePromptAtom)).toBe(isShown);
+  });
+
   it("never shows during a round", () => {
-    played(SAVE_PROMPT_ROUNDS, IN_ROUND);
+    guestWith(SAVE_PROMPT_CENTS, { view: IN_ROUND });
 
     expect(store.get(savePromptAtom)).toBe(false);
   });
 
   it("goes as soon as the table deals, before the cards show", () => {
-    played(SAVE_PROMPT_ROUNDS, BETWEEN_ROUNDS);
+    guestWith(SAVE_PROMPT_CENTS);
 
-    store.set(tableViewAtom, IN_ROUND);
+    store.set(tableViewAtom, { ...IN_ROUND, you: null });
 
     expect(store.get(savePromptAtom)).toBe(false);
   });
 
   it("never shows on an account with an email", () => {
-    played(SAVE_PROMPT_ROUNDS, BETWEEN_ROUNDS);
+    guestWith(SAVE_PROMPT_CENTS);
     store.set(accountAtom, PLAYER);
 
     expect(store.get(savePromptAtom)).toBe(false);
   });
 
   it("never shows at a table with no accounts", () => {
-    played(SAVE_PROMPT_ROUNDS, BETWEEN_ROUNDS);
+    guestWith(SAVE_PROMPT_CENTS);
     store.set(accountAtom, null);
 
     expect(store.get(savePromptAtom)).toBe(false);
   });
 
   it("stays away once a link is on its way", () => {
-    played(SAVE_PROMPT_ROUNDS, BETWEEN_ROUNDS);
+    guestWith(SAVE_PROMPT_CENTS);
 
     store.set(sentLinkAtom, { purpose: "save", email: "ada@example.com" });
 
@@ -720,27 +760,115 @@ describe("the suggestion to save your account", () => {
   });
 
   it("makes way for the dialog", () => {
-    played(SAVE_PROMPT_ROUNDS, BETWEEN_ROUNDS);
+    guestWith(SAVE_PROMPT_CENTS);
     store.set(accountDialogAtom, true);
 
     expect(store.get(savePromptAtom)).toBe(false);
   });
 
-  it("stays away after a no, in a page opened later too", () => {
+  it("stays away after a no, in a page opened later in the same tab too", () => {
     store.set(dismissSavePromptAtom);
     store = createStore();
 
-    played(SAVE_PROMPT_ROUNDS, BETWEEN_ROUNDS);
+    guestWith(SAVE_PROMPT_CENTS);
 
     expect(store.get(savePromptAtom)).toBe(false);
   });
 
+  it("comes back in a new session after a no", () => {
+    store.set(dismissSavePromptAtom);
+    stubSessionStorage();
+    store = createStore();
+
+    guestWith(SAVE_PROMPT_CENTS);
+
+    expect(store.get(savePromptAtom)).toBe(true);
+  });
+
   it("stays away after a no where storage is blocked", () => {
-    blockLocalStorage();
-    played(SAVE_PROMPT_ROUNDS, BETWEEN_ROUNDS);
+    blockSessionStorage();
+    guestWith(SAVE_PROMPT_CENTS);
 
     store.set(dismissSavePromptAtom);
 
     expect(store.get(savePromptAtom)).toBe(false);
+  });
+});
+
+describe("the suggestion at roulette", () => {
+  const BLACK_WIN_CENTS = 10_000;
+
+  /** A guest in the first seat of a server's table. A win on black takes them to enough to lose. */
+  async function guestAtRoulette(
+    balanceCents = SAVE_PROMPT_CENTS - BLACK_WIN_CENTS,
+  ) {
+    const table = messageTable([1], balanceCents);
+    const { connection, broadcast } = fakeConnection<RouletteTypes>();
+    const timeline = createRouletteTimeline({ onWake: () => undefined });
+    const unbind = bindRouletteTable(store, connection, timeline);
+    store.set(accountAtom, GUEST);
+    async function wait(ms: number) {
+      await vi.advanceTimersByTimeAsync(ms);
+      timeline.advance(performance.now());
+    }
+    broadcast(table.snapshot());
+    await wait(0);
+    return {
+      unbind,
+      wait,
+      async spin() {
+        broadcast(
+          table.act(1, { type: "setBets", bets: { black: BLACK_WIN_CENTS } }),
+        );
+        await wait(0);
+        for (const message of table.spin("2")) {
+          broadcast(message);
+        }
+      },
+    };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("shows between spins", async () => {
+    const { unbind } = await guestAtRoulette(SAVE_PROMPT_CENTS);
+
+    expect(store.get(savePromptAtom)).toBe(true);
+    unbind();
+  });
+
+  it("shows once the ball has landed on enough", async () => {
+    const { unbind, spin, wait } = await guestAtRoulette();
+
+    await spin();
+    await wait(WHEEL_STOPS_MS);
+
+    expect(store.get(savePromptAtom)).toBe(true);
+    unbind();
+  });
+
+  it("doesn't give away a win as bets lock, before the scene shows it", async () => {
+    const { unbind, spin } = await guestAtRoulette();
+
+    await spin();
+
+    expect(store.get(savePromptAtom)).toBe(false);
+    unbind();
+  });
+
+  it("goes while the ball rolls", async () => {
+    const { unbind, spin, wait } = await guestAtRoulette(SAVE_PROMPT_CENTS * 2);
+
+    await spin();
+    await wait(0);
+
+    expect(store.get(savePromptAtom)).toBe(false);
+    unbind();
   });
 });
