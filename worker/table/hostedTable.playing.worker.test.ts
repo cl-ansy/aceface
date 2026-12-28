@@ -27,6 +27,9 @@ import { mainTable, stackTable } from "../testing/seats.ts";
 import { waitFor } from "../testing/waitFor.ts";
 
 const HOLE_CARD = "CT";
+const DEALT_FACE_UP = new Set(
+  BOTH_WIN_SHOE.slice(0, 6).filter((card) => card !== HOLE_CARD),
+);
 // Seat 3 has a blackjack against the dealer's ace, with a 7 under it. Seat 5 has 18.
 const EVEN_MONEY_SHOE: ReadonlyArray<CardName> = [
   "HA",
@@ -119,10 +122,24 @@ describe("playing", () => {
         message.includes('"type":"holeCardRevealed"'),
       );
       const beforeReveal = received.slice(0, reveal);
-      expect(cardsIn(beforeReveal)).toEqual(
-        new Set(BOTH_WIN_SHOE.slice(0, 6).filter((card) => card !== HOLE_CARD)),
-      );
+      expect(cardsIn(beforeReveal)).toEqual(DEALT_FACE_UP);
       expect(cardsIn(received)).toEqual(new Set(BOTH_WIN_SHOE));
+    }
+  });
+
+  test("sends whoever connects mid-round only the cards that are face up", async () => {
+    const { three } = await dealtRound();
+
+    const newcomer = await join((await createGuest()).cookie);
+    const playersOwn = await join(three.guest.cookie);
+
+    for (const { received } of [newcomer, playersOwn]) {
+      const [snapshot = ""] = received;
+      expect(JSON.parse(snapshot)).toMatchObject({
+        kind: "snapshot",
+        view: { round: { dealer: ["D6", "hidden"], holeCardRevealed: false } },
+      });
+      expect(cardsIn([snapshot])).toEqual(DEALT_FACE_UP);
     }
   });
 });
