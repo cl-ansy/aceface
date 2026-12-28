@@ -16,7 +16,7 @@ import { seatMarkerEntry } from "../ledgerEntries.ts";
 import { buyIn, openWallet, refundBuyIn } from "../money.ts";
 import type { LedgerSitting } from "../money.ts";
 import { withClient } from "../postgres.ts";
-import { areSeatsReported, nextAlarmAt, VACANT_MS } from "./alarmTime.ts";
+import { nextAlarmAt, VACANT_MS } from "./alarmTime.ts";
 import { sendEntries } from "./outbox.ts";
 import {
   isUnsent,
@@ -28,7 +28,8 @@ import {
 } from "./outboxItems.ts";
 import type { OutboxEntry, OutboxItem } from "./outboxItems.ts";
 import { actionRefusal, sitRefusal } from "./refusals.ts";
-import { MAX_RETRY_MS, RETRY_MS, retryDelay } from "./retries.ts";
+import { MAX_RETRY_MS, RETRY_MS } from "./retries.ts";
+import { createSeatReports } from "./seatReports.ts";
 import {
   findSeated,
   isOwed,
@@ -39,7 +40,9 @@ import {
 } from "./sittings.ts";
 import { createSocketReports } from "./socketReports.ts";
 import type { ReportHost } from "./socketReports.ts";
-import { removeTable, saveSeatsTaken } from "./tableCodes.ts";
+import { removeTable } from "./tableCodes.ts";
+import { createTableLog } from "./tableLog.ts";
+import type { LogDetails } from "./tableLog.ts";
 import { insertRecord, readRecord, updateRecord } from "./tableStorage.ts";
 import type { PendingSit, TableRecord } from "./tableStorage.ts";
 import { tellTables } from "./tellTables.ts";
@@ -127,10 +130,6 @@ type TableConfig<
   readonly isPermanent: boolean;
 };
 
-type LogDetails = Readonly<
-  Record<string, string | number | null | undefined | ReadonlyArray<string>>
->;
-
 const randomInt = createRandomInt((array) => crypto.getRandomValues(array));
 
 /** Opens the table in storage, or starts it from its config the first time. After that only the time limits and any rule the table was stored without come from the config, and the other rules are the stored ones. */
@@ -176,14 +175,19 @@ export function openHostedTable<
   let isRemoving = false;
   /** Set as the storage goes, so nothing that's still waiting for Postgres stores any more. */
   let isRemoved = false;
-  let isReportingSeats = false;
-  /** Tries since Postgres last took the seat count. */
-  let seatReportAttempts = 0;
-  /** When a seat count Postgres hasn't taken is sent again. */
-  let seatReportRetryAt: number | null = null;
+  const { logInfo, logError } = createTableLog(name);
+  const core = {
+    name,
+    currentRecord: () => record,
+    save,
+    isRemoved: () => isRemoved,
+    logInfo,
+    logError,
+  };
+  const seatReports = createSeatReports(core, isPermanent);
   const { reportWallet, reportNames } = createSocketReports(
     host,
-    () => record,
+    core.currentRecord,
     logError,
   );
 
@@ -229,7 +233,12 @@ export function openHostedTable<
     refundAt = record.pendingSit === null ? null : (refundAt ?? now + RETRY_MS);
     const alarmAt = nextAlarmAt(
       record,
-      { refundAt, timerRetryAt, cleanupRetryAt, seatReportRetryAt },
+      {
+        refundAt,
+        timerRetryAt,
+        cleanupRetryAt,
+        seatReportRetryAt: seatReports.retryAt(),
+      },
       isPermanent,
       now,
     );
@@ -280,40 +289,6 @@ export function openHostedTable<
       logError("removalFailed", error);
     } finally {
       isRemoving = false;
-    }
-  }
-
-  /**
-   * Has the lobby hear how many are seated, one write at a time, so counts land
-   * in order. Its count is unknown from before each write until its answer,
-   * since one that fails can have landed. It can also land later, over a newer
-   * count, which then stays until the next sit, leave or cleanup.
-   */
-  async function reportSeats(): Promise<void> {
-    if (isReportingSeats) {
-      return;
-    }
-    isReportingSeats = true;
-    try {
-      while (!areSeatsReported(record, isPermanent)) {
-        const reportedSeats = seatsTaken();
-        seatReportRetryAt = Date.now() + retryDelay(seatReportAttempts);
-        seatReportAttempts += 1;
-        save({ reportedSeats: null });
-        await withClient((client) =>
-          saveSeatsTaken(client, name, reportedSeats),
-        );
-        if (isRemoved) {
-          return;
-        }
-        seatReportAttempts = 0;
-        seatReportRetryAt = null;
-        save({ reportedSeats });
-      }
-    } catch (error) {
-      logError("seatsUnreported", error);
-    } finally {
-      isReportingSeats = false;
     }
   }
 
@@ -371,26 +346,10 @@ export function openHostedTable<
     );
     // Only for a change, or every action would send a count that's waiting to be tried again.
     if (seatsTaken() !== seatsTakenBefore) {
-      void reportSeats();
+      void seatReports.reportSeats();
       void reportNames();
     }
     return null;
-  }
-
-  /** One line of JSON. Never pass it a card or the shoe's order. */
-  function logInfo(log: string, details: LogDetails): void {
-    console.info(JSON.stringify({ log, table: name, ...details }));
-  }
-
-  function logError(
-    log: string,
-    error: unknown,
-    details: LogDetails = {},
-  ): void {
-    const cause = error instanceof Error ? error.stack : String(error);
-    console.error(
-      JSON.stringify({ log, table: name, ...details, error: cause }),
-    );
   }
 
   function hostRefusal(
@@ -735,10 +694,7 @@ export function openHostedTable<
       if (isCleanupDue) {
         cleanupRetryAt = Date.now() + MAX_RETRY_MS;
       }
-      const isSeatReportDue = Date.now() >= (seatReportRetryAt ?? 0);
-      if (isSeatReportDue) {
-        seatReportRetryAt = null;
-      }
+      const isSeatReportDue = seatReports.takeDue();
       // Stored before Postgres is asked, so nothing is lost if the object dies waiting for it.
       setAlarm();
       // Not awaited. The next alarm waits for this one, and a turn can't wait for a slow Postgres.
@@ -752,7 +708,7 @@ export function openHostedTable<
         },
       );
       if (isSeatReportDue) {
-        void reportSeats();
+        void seatReports.reportSeats();
       }
       if (isCleanupDue) {
         void removeIfUnused(vacatedAt);

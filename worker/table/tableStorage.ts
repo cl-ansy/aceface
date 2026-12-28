@@ -5,6 +5,7 @@ import type {
   StoredPendingSit,
   StoredSitting,
 } from "./storedColumns.ts";
+import type { TableLog } from "./tableLog.ts";
 
 /** A sit whose buy-in may or may not have left the wallet. */
 export type PendingSit<Seat extends number> = {
@@ -25,6 +26,23 @@ export type TableRecord<State, Seat extends number> = {
   readonly vacatedAt: number | null;
   /** The seats taken that Postgres is known to have, or null when it isn't known, as while a write is on its way. */
   readonly reportedSeats: number | null;
+};
+
+/** What each part of an open table works with. It says which columns the part may store. */
+export type TableCore<
+  State,
+  Seat extends number,
+  Saved extends keyof TableRecord<State, Seat>,
+> = TableLog & {
+  readonly name: string;
+  /** `save` replaces the record, so ask again after every await, and never keep it. */
+  readonly currentRecord: () => TableRecord<State, Seat>;
+  /** Stores the change with the alarm it needs. Throws once the table is removed. */
+  readonly save: (
+    changes: Partial<Pick<TableRecord<State, Seat>, Saved>>,
+  ) => void;
+  /** Whether the table's storage is gone, or going. */
+  readonly isRemoved: () => boolean;
 };
 
 type TableRow = {
