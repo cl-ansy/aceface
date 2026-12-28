@@ -23,6 +23,18 @@ const TURNSTILE_ALWAYS_PASSES_SECRET_KEY =
 const DB_TESTS_ORDER = 0;
 const OTHER_TESTS_ORDER = 1;
 
+const BUNDLED_DEPENDENCIES = [
+  // Its ES module wraps a CommonJS one in a way the plugin can't load unbundled.
+  "obscenity",
+  // Hundreds of modules, which each test file would load one by one.
+  "better-auth",
+  "better-auth/api",
+  "better-auth/cookies",
+  "better-auth/crypto",
+  "better-auth/plugins",
+  "zod",
+];
+
 const nodeProject = defineProject({
   plugins: [react()],
   resolve: { tsconfigPaths: true },
@@ -81,8 +93,15 @@ const workerProject = defineProject({
     setupFiles: ["worker/testing/loadWorker.ts"],
     include: ["worker/**/*.test.ts"],
     exclude: [...configDefaults.exclude, ...WORKER_TESTS_IN_NODE],
-    // Its ES module wraps a CommonJS one in a way the plugin can't load unbundled.
-    deps: { optimizer: { ssr: { enabled: true, include: ["obscenity"] } } },
+    deps: {
+      optimizer: {
+        ssr: {
+          enabled: true,
+          include: BUNDLED_DEPENDENCIES,
+          rolldownOptions: { external: [/^node:/, /^cloudflare:/] },
+        },
+      },
+    },
   },
 });
 
