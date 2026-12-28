@@ -21,15 +21,15 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       - run: pnpm run build
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-      - run: pnpm run test --project node
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-  postgres-tests:
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
+  unit:
     runs-on: ubuntu-latest
-    services:
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: pnpm run test --project unit
+  db:
+    runs-on: ubuntu-latest
+    services: &postgres
       postgres:
         image: postgres:18
         env:
@@ -42,16 +42,30 @@ jobs:
           --health-interval 2s
           --health-timeout 5s
           --health-retries 30
-    env:
+    env: &postgres-url
       POSTGRES_ADMIN_URL: postgres://postgres:throwaway@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: node db/setUp.ts
-      - run: pnpm run test --project worker --project db --shard=${{ matrix.shard }}/2
+        id: database
+      - run: pnpm run test --project db
       - run: db/tests/run.sh
-        if: matrix.shard == 1
-  simulations:
+        if: ${{ !cancelled() && steps.database.outcome == 'success' }}
+  worker:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    runs-on: ubuntu-latest
+    services: *postgres
+    env: *postgres-url
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: node db/setUp.ts
+      - run: pnpm run test --project worker --shard=${{ matrix.shard }}/2
+  sims:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -61,7 +75,7 @@ jobs:
   # skipped check counts as passed.
   verify:
     if: always()
-    needs: [checks, postgres-tests, simulations]
+    needs: [checks, unit, db, worker, sims]
     runs-on: ubuntu-latest
     steps:
       - run: exit 1

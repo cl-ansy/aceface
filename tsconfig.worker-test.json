@@ -6,5 +6,6 @@
     "paths": { "@/*": ["./app/*"] }
   },
   "files": [".cloudflare/types/index.d.ts"],
-  "include": ["worker/**/*.test.ts", "worker/testing", "cloudflare.config.ts"]
+  "include": ["worker/**/*.test.ts", "worker/testing", "cloudflare.config.ts"],
+  "exclude": ["worker/testing/cloudflareWorkers.ts"]
 }

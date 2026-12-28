@@ -1,25 +1,28 @@
+import path from "node:path";
+
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import react from "@vitejs/plugin-react";
 import { configDefaults, defineConfig, defineProject } from "vitest/config";
 
 import { copyTemplate } from "./db/testDatabases.ts";
 
-const SIMULATION_FILES = "{app,engine}/**/*.sim.test.ts";
+// A test's kind is in its file's name. AGENTS.md says which kind a test is.
+const DB_FILES = "**/*.db.test.ts";
+const WORKER_FILES = "**/*.worker.test.ts";
+const SIMULATION_FILES = "**/*.sim.test.ts";
+const UNIT_FILES = "**/*.test.{ts,tsx}";
+
+// Claude Code keeps worktrees in .claude/, each with every test in it.
+const EXCLUDED = [...configDefaults.exclude, ".claude/**"];
+
 // Simulation tests play a minute's worth of seeded random sessions: only `pnpm test:sim` runs them.
 const runsSimulations = process.env.SIM === "1";
-
-// Tests of pure code. Each file in the worker project starts a workerd and a database, which these do without.
-const WORKER_TESTS_IN_NODE = [
-  "worker/table/alarmTime.test.ts",
-  "worker/table/sittings.test.ts",
-  "worker/table/tableNames.test.ts",
-];
 
 // https://developers.cloudflare.com/turnstile/troubleshooting/testing/
 const TURNSTILE_ALWAYS_PASSES_SECRET_KEY =
   "1x0000000000000000000000000000000AA";
 
-// The db tests go first, on their own. The Worker's files each copy a database as they start, and with those the db tests run past their time limit.
+// The db project goes first, on its own. The Worker's files each start a workerd and copy a database, and beside those the db tests run past their time limit.
 const DB_TESTS_ORDER = 0;
 const OTHER_TESTS_ORDER = 1;
 
@@ -35,37 +38,46 @@ const BUNDLED_DEPENDENCIES = [
   "zod",
 ];
 
-const nodeProject = defineProject({
+const unitProject = defineProject({
   plugins: [react()],
   resolve: { tsconfigPaths: true },
   // Lets tests import the GLB's and a card's bytes.
   assetsInclude: ["**/*.glb", "**/*.ktx2"],
   test: {
-    name: "node",
-    isolate: runsSimulations,
+    name: "unit",
+    isolate: false,
     sequence: { groupOrder: OTHER_TESTS_ORDER },
-    include: runsSimulations
-      ? [SIMULATION_FILES]
-      : [
-          "engine/**/*.test.ts",
-          "app/**/*.test.{ts,tsx}",
-          ...WORKER_TESTS_IN_NODE,
-          "oxlint.config.test.ts",
-        ],
-    exclude: runsSimulations
-      ? configDefaults.exclude
-      : [...configDefaults.exclude, SIMULATION_FILES],
+    include: [UNIT_FILES],
+    exclude: [...EXCLUDED, DB_FILES, WORKER_FILES, SIMULATION_FILES],
     // Vitest stubs CSS imports, ?raw too, and the theme test reads globals.css.
     css: { include: [/globals\.css/] },
   },
 });
 
-// Apart from node's, since CI gives only the jobs that need it a Postgres.
+const simulationProject = defineProject({
+  resolve: { tsconfigPaths: true },
+  test: {
+    name: "sims",
+    include: [SIMULATION_FILES],
+    exclude: EXCLUDED,
+  },
+});
+
 const dbProject = defineProject({
+  resolve: {
+    alias: {
+      "cloudflare:workers": path.join(
+        import.meta.dirname,
+        "worker/testing/cloudflareWorkers.ts",
+      ),
+    },
+  },
   test: {
     name: "db",
-    include: ["db/**/*.test.ts"],
     sequence: { groupOrder: DB_TESTS_ORDER },
+    globalSetup: ["db/testDatabases.ts"],
+    include: [DB_FILES],
+    exclude: EXCLUDED,
   },
 });
 
@@ -92,8 +104,8 @@ const workerProject = defineProject({
     sequence: { groupOrder: OTHER_TESTS_ORDER },
     globalSetup: ["db/testDatabases.ts"],
     setupFiles: ["worker/testing/loadWorker.ts"],
-    include: ["worker/**/*.test.ts"],
-    exclude: [...configDefaults.exclude, ...WORKER_TESTS_IN_NODE],
+    include: [WORKER_FILES],
+    exclude: EXCLUDED,
     deps: {
       optimizer: {
         ssr: {
@@ -112,7 +124,7 @@ export default defineConfig({
   ssr: { resolve: { conditions: ["workerd", "worker", "module", "browser"] } },
   test: {
     projects: runsSimulations
-      ? [nodeProject]
-      : [nodeProject, dbProject, workerProject],
+      ? [simulationProject]
+      : [unitProject, dbProject, workerProject],
   },
 });
