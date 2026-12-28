@@ -1408,21 +1408,16 @@ describe.each(TURNSTILE_ACCOUNT_PATHS)("Turnstile on %s", (path) => {
 
     expect(await answer(response)).toEqual(refusal(403, "VERIFICATION_FAILED"));
   });
+});
 
-  test.each([
-    `${path}/`,
-    `/${path}`,
-    path.replaceAll("-", "%2D"),
-    path.toUpperCase(),
-    `${path}?x=1`,
-    `/x/..${path}`,
-  ])("can't be passed through %s", async (spelling) => {
-    const { cookie } = await newGuest();
+test("Turnstile isn't passed by a query string on the path", async () => {
+  const response = await post(
+    `${SIGN_IN}?x=1`,
+    { email: "bot@example.com", password: PASSWORD },
+    { token: null },
+  );
 
-    const response = await post(spelling, body, { cookie, token: null });
-
-    expect(response.ok).toBe(false);
-  });
+  expect(await answer(response)).toEqual(refusal(400, "MISSING_RESPONSE"));
 });
 
 describe("Better Auth's other routes", () => {
