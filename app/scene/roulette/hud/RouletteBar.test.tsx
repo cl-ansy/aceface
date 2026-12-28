@@ -451,11 +451,18 @@ it("offers a marker once you're broke at your seat", async () => {
   ]).toEqual([null, true]);
 });
 
-it("takes a marker by its letter", async () => {
-  const { report, type, connection } = await watchedBar();
+it.each([
+  [
+    "its button",
+    () =>
+      fireEvent.click(screen.getByRole("button", { name: "Take a marker" })),
+  ],
+  ["its letter", () => fireEvent.keyDown(window, { key: "m" })],
+])("takes a marker by %s", async (_, use) => {
+  const { report, connection } = await watchedBar();
   await act(() => report({ balanceCents: 0 }));
 
-  await type("m");
+  use();
 
   expect(connection.takeMarker).toHaveBeenCalledOnce();
 });

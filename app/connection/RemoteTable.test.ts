@@ -1013,15 +1013,36 @@ describe("the wallet", () => {
     expect(await walletsHeard(connection)).toEqual([EMPTY_WALLET]);
   });
 
-  it("asks the markers route for a marker", async () => {
+  it.each<
+    [string, string, unknown, (table: TableConnection) => Promise<boolean>]
+  >([
+    [
+      "a marker",
+      "/api/wallet/markers",
+      undefined,
+      (table) => table.takeMarker(crypto.randomUUID()),
+    ],
+    [
+      "a repayment",
+      "/api/wallet/repayments",
+      '{"amountCents":40000}',
+      (table) => table.repayDebt(40_000, crypto.randomUUID()),
+    ],
+    [
+      "a bankruptcy",
+      "/api/wallet/bankruptcies",
+      undefined,
+      (table) => table.declareBankruptcy(),
+    ],
+  ])("asks the server for %s", async (_name, path, body, ask) => {
     const { connection } = await online();
     const fetchStub = vi.fn<typeof fetch>(async () => new Response());
     vi.stubGlobal("fetch", fetchStub);
 
-    await connection.takeMarker(crypto.randomUUID());
+    await ask(connection);
 
-    expect(fetchStub.mock.calls.map(([path]) => path)).toEqual([
-      "/api/wallet/markers",
+    expect(fetchStub.mock.calls.map(([to, init]) => [to, init?.body])).toEqual([
+      [path, body],
     ]);
   });
 

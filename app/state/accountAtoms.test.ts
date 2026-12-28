@@ -21,7 +21,11 @@ import {
   WATCH_LANDED_MS,
   WHEEL_STOPS_MS,
 } from "@/scene/roulette/timeline/timing";
-import { announceAccountChange, hasEmailAccount } from "@/session/account";
+import {
+  announceAccountChange,
+  hasEmailAccount,
+  onAccountChange,
+} from "@/session/account";
 import type { Account } from "@/session/account";
 import { takeAccountLink } from "@/session/accountLink";
 import type { AccountLink } from "@/session/accountLink";
@@ -37,6 +41,7 @@ import {
   accountLinkAtom,
   pickNameAtom,
   playAsGuestAtom,
+  restartAsNewAccount,
   sentLinkAtom,
   setPasswordAtom,
   SAVE_PROMPT_CENTS,
@@ -159,6 +164,26 @@ describe("following who you are", () => {
     store.set(followAccountAtom, null);
 
     expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe("restarting as a new account", () => {
+  it("starts this page again", () => {
+    void restartAsNewAccount();
+
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("tells the browser's other tabs", async () => {
+    const heard = vi.fn<() => void>();
+    const stopListening = onAccountChange(heard);
+
+    void restartAsNewAccount();
+
+    await vi.waitFor(() => {
+      expect(heard).toHaveBeenCalledOnce();
+    });
+    stopListening();
   });
 });
 
