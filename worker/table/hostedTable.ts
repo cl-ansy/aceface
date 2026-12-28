@@ -16,7 +16,7 @@ import { seatMarkerEntry } from "../ledgerEntries.ts";
 import { buyIn, openWallet, refundBuyIn } from "../money.ts";
 import type { LedgerSitting } from "../money.ts";
 import { withClient } from "../postgres.ts";
-import { nextAlarmAt, VACANT_MS } from "./alarmTime.ts";
+import { nextAlarmAt } from "./alarmTime.ts";
 import { sendEntries } from "./outbox.ts";
 import {
   isUnsent,
@@ -28,7 +28,7 @@ import {
 } from "./outboxItems.ts";
 import type { OutboxEntry, OutboxItem } from "./outboxItems.ts";
 import { actionRefusal, sitRefusal } from "./refusals.ts";
-import { MAX_RETRY_MS, RETRY_MS } from "./retries.ts";
+import { RETRY_MS } from "./retries.ts";
 import { createSeatReports } from "./seatReports.ts";
 import {
   findSeated,
@@ -40,12 +40,12 @@ import {
 } from "./sittings.ts";
 import { createSocketReports } from "./socketReports.ts";
 import type { ReportHost } from "./socketReports.ts";
-import { removeTable } from "./tableCodes.ts";
 import { createTableLog } from "./tableLog.ts";
 import type { LogDetails } from "./tableLog.ts";
 import { insertRecord, readRecord, updateRecord } from "./tableStorage.ts";
 import type { PendingSit, TableRecord } from "./tableStorage.ts";
 import { tellTables } from "./tellTables.ts";
+import { createVacancy } from "./vacancy.ts";
 
 /** How long a sit waits for Postgres to take the money, and as long again to give it back. */
 export const SIT_ANSWER_MS = 3000;
@@ -170,9 +170,6 @@ export function openHostedTable<
   let refundAt: number | null = null;
   /** When a deadline that failed is tried again. */
   let timerRetryAt: number | null = null;
-  /** When a cleanup that's due is tried again. */
-  let cleanupRetryAt = 0;
-  let isRemoving = false;
   /** Set as the storage goes, so nothing that's still waiting for Postgres stores any more. */
   let isRemoved = false;
   const { logInfo, logError } = createTableLog(name);
@@ -185,6 +182,7 @@ export function openHostedTable<
     logError,
   };
   const seatReports = createSeatReports(core, isPermanent);
+  const vacancy = createVacancy(core, isPermanent, { hasSockets, remove });
   const { reportWallet, reportNames } = createSocketReports(
     host,
     core.currentRecord,
@@ -227,6 +225,11 @@ export function openHostedTable<
     setAlarm();
   }
 
+  async function remove(): Promise<void> {
+    isRemoved = true;
+    await deleteStorage();
+  }
+
   /** One alarm, for the game's deadline, for what Postgres still has to hear about or for the cleanup. */
   function setAlarm(): void {
     const now = Date.now();
@@ -236,60 +239,13 @@ export function openHostedTable<
       {
         refundAt,
         timerRetryAt,
-        cleanupRetryAt,
+        cleanupRetryAt: vacancy.retryAt(),
         seatReportRetryAt: seatReports.retryAt(),
       },
       isPermanent,
       now,
     );
     void (alarmAt === null ? storage.deleteAlarm() : storage.setAlarm(alarmAt));
-  }
-
-  /** Each alarm calls it too, since a socket can go without a close, as in a deploy. */
-  function socketsChanged(): void {
-    if (isPermanent) {
-      return;
-    }
-    const vacatedAt = hasSockets() ? null : (record.vacatedAt ?? Date.now());
-    if (vacatedAt !== record.vacatedAt) {
-      save({ vacatedAt });
-    }
-  }
-
-  function isUnused(): boolean {
-    return (
-      !hasSockets() &&
-      record.sittings.length === 0 &&
-      record.pendingSit === null &&
-      record.outbox.length === 0
-    );
-  }
-
-  /** Deletes a table nobody has come back to, here and in Postgres. A visit is in Postgres before its socket gets here, so Postgres decides. */
-  async function removeIfUnused(vacatedAt: number): Promise<void> {
-    if (isRemoving || !isUnused()) {
-      return;
-    }
-    isRemoving = true;
-    try {
-      const isGone = await withClient((client) =>
-        removeTable(client, name, vacatedAt),
-      );
-      if (!isUnused()) {
-        return;
-      }
-      if (isGone) {
-        isRemoved = true;
-        await deleteStorage();
-        logInfo("removed", {});
-      } else {
-        save({ vacatedAt: Date.now() });
-      }
-    } catch (error) {
-      logError("removalFailed", error);
-    } finally {
-      isRemoving = false;
-    }
   }
 
   /** Runs an intent and tells everyone, or gives the reason it was refused. The user is null for a timer. */
@@ -616,7 +572,7 @@ export function openHostedTable<
     reportWallet,
     reportNames,
     seatsTaken,
-    socketsChanged,
+    socketsChanged: vacancy.socketsChanged,
     isPlaying(userId) {
       return isPlaying(record.sittings, userId);
     },
@@ -687,13 +643,8 @@ export function openHostedTable<
     alarm() {
       expireDeadline();
       refundAt = null;
-      socketsChanged();
-      const { vacatedAt } = record;
-      const isCleanupDue =
-        vacatedAt !== null && Date.now() >= vacatedAt + VACANT_MS;
-      if (isCleanupDue) {
-        cleanupRetryAt = Date.now() + MAX_RETRY_MS;
-      }
+      vacancy.socketsChanged();
+      const vacatedAt = vacancy.takeDue();
       const isSeatReportDue = seatReports.takeDue();
       // Stored before Postgres is asked, so nothing is lost if the object dies waiting for it.
       setAlarm();
@@ -710,8 +661,8 @@ export function openHostedTable<
       if (isSeatReportDue) {
         void seatReports.reportSeats();
       }
-      if (isCleanupDue) {
-        void removeIfUnused(vacatedAt);
+      if (vacatedAt !== null) {
+        void vacancy.removeIfUnused(vacatedAt);
       }
     },
     async restoreAlarm() {
