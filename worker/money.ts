@@ -8,8 +8,6 @@ import { NO_TABLE } from "./ledgerEntries.ts";
 import { hasCode } from "./postgres.ts";
 import type { Queryable } from "./postgres.ts";
 
-export { payoutEntry, seatMarkerEntry } from "./ledgerEntries.ts";
-
 /** What saving an account brings a lower balance up to. */
 export const SAVED_BALANCE_CENTS = STARTING_GRANT_CENTS;
 

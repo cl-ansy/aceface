@@ -8,9 +8,6 @@ import type { Queryable } from "../postgres.ts";
 import { walletOf } from "./outboxItems.ts";
 import type { OutboxEntry, RoundEntry } from "./outboxItems.ts";
 
-export { MAX_UNSENT_ROUNDS, newItem } from "./outboxItems.ts";
-export type { OutboxItem, RoundEntry } from "./outboxItems.ts";
-
 // https://www.postgresql.org/docs/current/errcodes-appendix.html
 const NOT_NULL_VIOLATION = "23502";
 const FOREIGN_KEY_VIOLATION = "23503";

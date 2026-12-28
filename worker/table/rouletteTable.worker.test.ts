@@ -31,7 +31,7 @@ import { ROULETTE_TABLE, STARTING_GRANT_CENTS } from "../../apiContract.ts";
 import { readWallet } from "../money.ts";
 import { requestPool } from "../postgres.ts";
 import { sendEntries } from "./outbox.ts";
-import type { OutboxItem } from "./outbox.ts";
+import type { OutboxItem } from "./outboxItems.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
 import { acceptAll, refuseRounds } from "../testing/ledger.ts";

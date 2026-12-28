@@ -3,8 +3,8 @@ import type { RoundSummary } from "@aceface/engine/roulette";
 import { runInDurableObject } from "cloudflare:test";
 import { expect, test } from "vitest";
 
-import { MAX_UNSENT_ROUNDS, newItem } from "./outbox.ts";
-import type { RoundEntry } from "./outbox.ts";
+import { MAX_UNSENT_ROUNDS, newItem } from "./outboxItems.ts";
+import type { RoundEntry } from "./outboxItems.ts";
 import { tableNamed } from "../testing/seats.ts";
 
 /** https://developers.cloudflare.com/durable-objects/platform/limits/ */

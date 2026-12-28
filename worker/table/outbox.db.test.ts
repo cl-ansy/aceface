@@ -12,8 +12,9 @@ import {
 } from "vitest";
 
 import { sendEntries } from "./outbox.ts";
-import type { RoundEntry } from "./outbox.ts";
-import { buyIn, payoutEntry, readWallet, seatMarkerEntry } from "../money.ts";
+import type { RoundEntry } from "./outboxItems.ts";
+import { payoutEntry, seatMarkerEntry } from "../ledgerEntries.ts";
+import { buyIn, readWallet } from "../money.ts";
 import type { LedgerSitting } from "../money.ts";
 import { requestPool, withClient } from "../postgres.ts";
 import { acceptAll, refuseLedger } from "../testing/ledger.ts";
