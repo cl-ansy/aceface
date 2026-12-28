@@ -6,6 +6,7 @@
   },
   "include": [
     "db",
+    "worker/testing/cloudflareWorkers.ts",
     "vite.config.ts",
     "vitest.config.ts",
     "oxlint.config.ts",

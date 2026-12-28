@@ -39,7 +39,7 @@ export default async function setUpTemplate({
     );
   } catch (error) {
     throw new Error(
-      "The Worker's tests need a Postgres server. Run `pnpm db:up` first.",
+      "The db and worker tests need a Postgres server. Run `pnpm db:up` first.",
       { cause: error },
     );
   }

@@ -1,4 +1,3 @@
-import type { RoundResult } from "@aceface/engine";
 import { DatabaseError } from "pg";
 
 import type { GameName } from "../../apiContract.ts";
@@ -6,7 +5,11 @@ import { isMovementRefused, recordEntries } from "../money.ts";
 import type { LedgerEntry } from "../money.ts";
 import { hasCode, withClient } from "../postgres.ts";
 import type { Queryable } from "../postgres.ts";
-import { RETRY_MS, retryDelay } from "./retries.ts";
+import { nextSend, owedAfterSend, walletOf } from "./outboxItems.ts";
+import type { OutboxEntry, OutboxItem, RoundEntry } from "./outboxItems.ts";
+import type { SocketReports } from "./socketReports.ts";
+import type { LogDetails } from "./tableLog.ts";
+import type { TableCore } from "./tableStorage.ts";
 
 // https://www.postgresql.org/docs/current/errcodes-appendix.html
 const NOT_NULL_VIOLATION = "23502";
@@ -29,71 +32,6 @@ const TIME_LIMITS: ReadonlySet<string> = new Set([
   "turnTimeoutMs",
 ]);
 
-/** A round that's over, for its history. What's optional is missing from one stored before Postgres, which won't take it. */
-export type RoundEntry = {
-  readonly kind: "round";
-  /** The table's `instanceId` and the seq the round ended at, with a colon between. */
-  readonly ref: string;
-  readonly tableId: string;
-  readonly endedAtSeconds: number;
-  readonly summary: unknown;
-  readonly players: ReadonlyArray<{
-    readonly seat: number;
-    readonly userId: string;
-    readonly netCents: number;
-    readonly sittingRef?: string;
-    readonly wageredCents?: number;
-  }>;
-  readonly outcome?: string;
-  readonly hands?: ReadonlyArray<unknown>;
-  readonly shoe?: RoundResult<number>["shoe"];
-};
-
-/** What a table has done and Postgres doesn't have yet. */
-export type OutboxEntry = LedgerEntry | RoundEntry;
-
-export type OutboxItem = {
-  readonly entry: OutboxEntry;
-  /** How often it's been sent. */
-  readonly attempts: number;
-  /** When the alarm sends it again. */
-  readonly dueAt: number;
-};
-
-/** The table's row is capped at 8 MB. A blackjack round is under 6 kB. A roulette one with a bet on every spot at every seat is about 22 kB, and 33 kB with the longest amounts a message has room for. */
-export const MAX_UNSENT_ROUNDS = 200;
-
-export function newItem(entry: OutboxEntry, now: number): OutboxItem {
-  return { entry, attempts: 0, dueAt: now + RETRY_MS };
-}
-
-/** The item as it's sent once more. */
-export function nextAttempt(item: OutboxItem, now: number): OutboxItem {
-  return {
-    ...item,
-    attempts: item.attempts + 1,
-    dueAt: now + retryDelay(item.attempts),
-  };
-}
-
-/** Drops the oldest rounds past the cap, and never money. */
-export function capRounds(items: ReadonlyArray<OutboxItem>): {
-  readonly kept: ReadonlyArray<OutboxItem>;
-  readonly dropped: ReadonlyArray<OutboxItem>;
-} {
-  const rounds = items.filter(({ entry }) => entry.kind === "round");
-  const dropped = rounds.slice(
-    0,
-    Math.max(0, rounds.length - MAX_UNSENT_ROUNDS),
-  );
-  return { kept: items.filter((item) => !dropped.includes(item)), dropped };
-}
-
-/** Whose wallet an entry changes, or null for a round. */
-export function walletOf(entry: OutboxEntry): string | null {
-  return entry.kind === "round" ? null : entry.userId;
-}
-
 type Failure = { readonly entry: OutboxEntry; readonly error: unknown };
 
 export type SendResult = {
@@ -111,6 +49,75 @@ export type RoundTable = {
   readonly game: GameName;
   readonly rules: unknown;
 };
+
+/**
+ * Sends what's wanted. What Postgres doesn't take waits for the alarm, which
+ * is stored first, and what it never will is dropped.
+ */
+export function createOutboxSender<Seat extends number>(
+  {
+    currentRecord,
+    save,
+    logError,
+  }: TableCore<{ readonly rules: unknown }, Seat, "outbox" | "sittings">,
+  game: GameName,
+  {
+    reportWallet,
+    reportElsewhere,
+  }: Pick<SocketReports, "reportWallet" | "reportElsewhere">,
+): (isWanted: (item: OutboxItem) => boolean) => Promise<void> {
+  return async (isWanted) => {
+    const { state, outbox: before } = currentRecord();
+    const { sent, outbox } = nextSend(before, isWanted, Date.now());
+    if (sent.length === 0) {
+      return;
+    }
+    save({ outbox });
+    const { recorded, refused, failures, batchError } = await sendEntries(
+      { game, rules: state.rules },
+      sent.map(({ entry }) => entry),
+    );
+    if (batchError !== null) {
+      logError("outboxBatchFailed", batchError, { entries: sent.length });
+    }
+    for (const { entry, error } of failures) {
+      logError("outboxEntryFailed", error, entryDetails(entry));
+    }
+    for (const { entry, error } of refused) {
+      logError("outboxEntryDropped", error, {
+        ...entryDetails(entry),
+        ...movedCents(entry),
+      });
+    }
+    const done = [...recorded, ...refused.map(({ entry }) => entry)];
+    save(owedAfterSend(currentRecord(), done));
+    for (const userId of new Set(done.map(walletOf))) {
+      if (userId !== null) {
+        void reportWallet(userId);
+      }
+    }
+    for (const entry of recorded) {
+      if (entry.kind === "cashOut") {
+        reportElsewhere(entry.userId);
+      }
+    }
+  };
+}
+
+/** Whose entry it is and which one, for a log line. Never its amounts or a round's cards. */
+function entryDetails(entry: OutboxEntry): LogDetails {
+  return { user: walletOf(entry), ref: entry.ref, kind: entry.kind };
+}
+
+/** What a dropped movement was worth, so it can be put right by hand. */
+function movedCents(entry: OutboxEntry): LogDetails {
+  return entry.kind === "round"
+    ? {}
+    : {
+        balanceChangeCents: entry.balanceChangeCents,
+        debtChangeCents: entry.debtChangeCents,
+      };
+}
 
 /**
  * Writes entries to Postgres, once each however often they're sent. When the

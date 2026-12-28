@@ -1,0 +1,428 @@
+import type { CardName } from "@aceface/engine";
+import { MARKER_CENTS } from "@aceface/engine/blackjack";
+import { evictDurableObject } from "cloudflare:test";
+import { describe, expect, test, vi } from "vitest";
+
+import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
+import { readNames } from "../accounts/playerNames.ts";
+import { createGuest, saveGuest, updateUser } from "../testing/guest.ts";
+import type { Guest } from "../testing/guest.ts";
+import { holdAnswer } from "../testing/holds.ts";
+import { refuseLedger } from "../testing/ledger.ts";
+import { logged } from "../testing/logs.ts";
+import {
+  AT_TABLE_WALLET,
+  BET_CENTS,
+  brokeAtSeat,
+  db,
+  dealtRound,
+  EMPTY_WALLET,
+  FULL_WALLET,
+  idleSeatsReleased,
+  join,
+  leave,
+  leftUnpaid,
+  NAMES_READ,
+  outboxSent,
+  postMarker,
+  runNextAlarm,
+  seated,
+  setUpMainTable,
+  skipRetryWait,
+  stored,
+  wallet,
+  WALLET_READ,
+} from "../testing/mainTable.ts";
+import { failNextQuery, interceptQuery } from "../testing/queries.ts";
+import { mainTable } from "../testing/seats.ts";
+import type { TablePlayer } from "../testing/seats.ts";
+
+// Seats 3 and 5 get 11 and 18, and lose to the dealer's 19.
+const BOTH_LOSE_SHOE: ReadonlyArray<CardName> = [
+  "H5",
+  "S9",
+  "DT",
+  "C6",
+  "D9",
+  "C9",
+];
+
+setUpMainTable();
+
+/** Seat 3, released while seat 5 plays on. */
+async function releasedForMissedBets() {
+  const three = await seated(3);
+  const five = await seated(5);
+  for (let missed = 0; missed < 3; missed += 1) {
+    five.player.act(5, { type: "bet", amountCents: BET_CENTS });
+    await five.player.until("betPlaced");
+    await outboxSent();
+    do {
+      await runNextAlarm();
+    } while ((await stored()).state.round !== null);
+    await five.player.until("roundEnded");
+  }
+  await outboxSent();
+  return { three, five };
+}
+
+/** Seat 3 has left a hand that seat 5's turn keeps in the round. */
+async function leftMidHand(shoeTop?: ReadonlyArray<CardName>) {
+  const { three, five } = await dealtRound(shoeTop);
+  await leave(three.player, 3);
+  await outboxSent();
+  return { three, five };
+}
+
+describe("a player's wallet", () => {
+  test("is reported to a page that connects", async () => {
+    const guest = await createGuest();
+    await wallet(guest);
+
+    const player = await join(guest.cookie);
+
+    expect(await player.nextWallet()).toEqual(FULL_WALLET);
+  });
+
+  test("is reported once it's at the seat", async () => {
+    const { player } = await seated(3);
+
+    expect(await player.nextWallet()).toEqual(AT_TABLE_WALLET);
+  });
+
+  test("is reported to all the player's tabs", async () => {
+    const { guest, player } = await seated(3);
+    const tab = await join(guest.cookie);
+    await tab.nextWallet();
+
+    await leave(player, 3);
+
+    expect(await tab.nextWallet()).toEqual(FULL_WALLET);
+  });
+
+  test("is told to nobody else", async () => {
+    const { player } = await seated(3);
+    const other = await join((await createGuest()).cookie);
+
+    await leave(player, 3);
+    await player.nextWallet();
+    await other.until("seatLeft");
+    await other.nextNames();
+    other.socket.send("ping");
+
+    expect(await other.socket.next()).toBe("pong");
+  });
+
+  test("goes out after the seat is empty, with the money back", async () => {
+    const { player } = await seated(3);
+    await player.nextWallet();
+
+    player.act(3, { type: "leave" });
+    const { view } = await player.until("seatLeft");
+
+    expect(view.you).toBeNull();
+    expect(await player.nextWallet()).toEqual(FULL_WALLET);
+  });
+
+  test("is reported after leaving with nothing", async () => {
+    const { player } = await brokeAtSeat();
+
+    await leave(player, 3);
+
+    expect(await player.nextWallet()).toEqual(EMPTY_WALLET);
+  });
+
+  test("is reported to every player an idle table releases", async () => {
+    const { three, five } = await idleSeatsReleased();
+
+    expect(await three.player.nextWallet()).toEqual(FULL_WALLET);
+    expect(await five.player.nextWallet()).toEqual(FULL_WALLET);
+  });
+
+  describe("of a player who left a hand in the round", () => {
+    test("waits for the hand, then is reported once", async () => {
+      const { three, five } = await leftMidHand();
+
+      await leave(five.player, 5);
+
+      expect(await three.player.nextWallet()).toEqual({
+        ...FULL_WALLET,
+        balanceCents: STARTING_GRANT_CENTS + BET_CENTS,
+      });
+      expect(three.player.wallets).toHaveLength(2);
+    });
+
+    test("is reported when the hand paid nothing", async () => {
+      const { three, five } = await leftMidHand(BOTH_LOSE_SHOE);
+
+      await leave(five.player, 5);
+
+      expect(await three.player.nextWallet()).toEqual({
+        ...FULL_WALLET,
+        balanceCents: STARTING_GRANT_CENTS - BET_CENTS,
+      });
+    });
+
+    test("waits for the hand on a page that connects meanwhile", async () => {
+      const { three, five } = await leftMidHand();
+      three.player.socket.close();
+      const back = await join(three.guest.cookie);
+      await mainTable().reportWallet(three.guest.id);
+      const beforeTheRoundEnds = back.wallets.length;
+
+      await leave(five.player, 5);
+
+      expect(await back.nextWallet()).toMatchObject({
+        balanceCents: STARTING_GRANT_CENTS + BET_CENTS,
+      });
+      expect([beforeTheRoundEnds, back.wallets.length]).toEqual([0, 1]);
+    });
+
+    test("is reported on connecting when the round ended without them", async () => {
+      const { three, five } = await leftMidHand();
+      three.player.socket.close();
+      await leave(five.player, 5);
+      await outboxSent();
+
+      const back = await join(three.guest.cookie);
+
+      expect(await back.nextWallet()).toMatchObject({
+        balanceCents: STARTING_GRANT_CENTS + BET_CENTS,
+      });
+    });
+
+    test("comes after the update that ends the round", async () => {
+      const { three, five } = await leftMidHand();
+
+      five.player.act(5, { type: "leave" });
+      await three.player.nextWallet();
+
+      const [ended, last] = three.player.received
+        .filter((message) => !message.includes('"kind":"names"'))
+        .slice(-2);
+      expect(ended).toContain('"roundEnded"');
+      expect(last).toContain('"kind":"wallet"');
+    });
+  });
+
+  test("is reported after a payout the table died on", async () => {
+    const guest = await leftUnpaid();
+    await evictDurableObject(mainTable());
+    const back = await join(guest.cookie);
+
+    await runNextAlarm();
+
+    expect(await back.nextWallet()).toEqual(FULL_WALLET);
+    expect(back.wallets).toHaveLength(1);
+  });
+
+  test("is reported after three missed bets", async () => {
+    const { three } = await releasedForMissedBets();
+    await three.player.nextWallet();
+
+    expect(await three.player.nextWallet()).toEqual(FULL_WALLET);
+  });
+
+  test("has a marker's debt once Postgres does", async () => {
+    const { guest, player } = await brokeAtSeat();
+
+    await postMarker(guest, crypto.randomUUID());
+
+    expect(await player.nextWallet()).toEqual({
+      ...AT_TABLE_WALLET,
+      debtCents: MARKER_CENTS,
+    });
+  });
+
+  test("isn't reported empty while Postgres won't take the payout", async () => {
+    const guest = await leftUnpaid();
+    const back = await join(guest.cookie);
+    await mainTable().reportWallet(guest.id);
+
+    await runNextAlarm();
+
+    expect(await back.nextWallet()).toEqual(FULL_WALLET);
+    expect(back.wallets).toEqual([FULL_WALLET]);
+  });
+
+  test("isn't reported from a read the leave overtook", async () => {
+    const { guest, player } = await seated(3);
+    await player.nextWallet();
+    const slow = holdAnswer(WALLET_READ);
+    const early = mainTable().reportWallet(guest.id);
+    await slow.held();
+
+    await leave(player, 3);
+    const reported = await player.nextWallet();
+    slow.release();
+    await early;
+    player.socket.send("ping");
+
+    expect(reported).toEqual(FULL_WALLET);
+    expect(await player.socket.next()).toBe("pong");
+  });
+
+  test("isn't reported from a read when Postgres won't take a leave made since", async () => {
+    const { guest, player } = await seated(3);
+    await player.nextWallet();
+    const slow = holdAnswer(WALLET_READ);
+    const early = mainTable().reportWallet(guest.id);
+    await slow.held();
+    vi.spyOn(console, "error").mockReturnValue();
+    await refuseLedger("TRUE");
+
+    await leave(player, 3);
+    slow.release();
+    await early;
+
+    const messages = await unreadMessages(player);
+    expect(
+      messages.filter((message) => message.includes('"kind":"wallet"')),
+    ).toEqual([]);
+  });
+
+  test("is read again after Postgres couldn't answer", async () => {
+    skipRetryWait();
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const { guest, player } = await seated(3);
+    await player.nextWallet();
+    failNextQuery(WALLET_READ);
+
+    await mainTable().reportWallet(guest.id);
+
+    expect(await player.nextWallet()).toEqual(AT_TABLE_WALLET);
+    expect(logged(log)).toMatchObject([
+      { log: "walletUnread", user: guest.id },
+    ]);
+  });
+});
+
+async function nameOf({ id }: Guest): Promise<string | undefined> {
+  return (await readNames(db, [id])).get(id);
+}
+
+/** Every message the test hasn't read that was sent before now. */
+async function unreadMessages({
+  socket,
+}: TablePlayer): Promise<ReadonlyArray<string>> {
+  socket.send("ping");
+  const messages = [];
+  let message = await socket.next();
+  while (message !== "pong") {
+    messages.push(message);
+    message = await socket.next();
+  }
+  return messages;
+}
+
+describe("the names of who's seated", () => {
+  test("are none at an empty table", async () => {
+    const viewer = await join((await createGuest()).cookie);
+
+    expect(await viewer.nextNames()).toEqual([]);
+  });
+
+  test("go to a viewer who connects", async () => {
+    const { guest } = await seated(3);
+
+    const viewer = await join((await createGuest()).cookie);
+
+    expect(await viewer.nextNames()).toEqual([
+      { seat: 3, name: await nameOf(guest) },
+    ]);
+  });
+
+  test("go to a viewer when someone sits", async () => {
+    const viewer = await join((await createGuest()).cookie);
+    await viewer.nextNames();
+
+    const { guest } = await seated(3);
+    await viewer.until("seatJoined");
+
+    expect(await viewer.nextNames()).toEqual([
+      { seat: 3, name: await nameOf(guest) },
+    ]);
+  });
+
+  test("go to a viewer when someone leaves", async () => {
+    const three = await seated(3);
+    const five = await seated(5);
+    const viewer = await join((await createGuest()).cookie);
+
+    await leave(three.player, 3);
+    await viewer.until("seatLeft");
+
+    expect(await viewer.nextNames()).toEqual([
+      { seat: 5, name: await nameOf(five.guest) },
+    ]);
+  });
+
+  test("go to a viewer when someone picks a username", async () => {
+    const { guest } = await seated(3);
+    await saveGuest(guest, "picker@example.com");
+    const viewer = await join((await createGuest()).cookie);
+    await viewer.nextNames();
+
+    await updateUser(guest, { username: "Lucky Ada" });
+
+    expect(await viewer.nextNames()).toEqual([{ seat: 3, name: "lucky ada" }]);
+  });
+
+  test("are still right once the table has slept", async () => {
+    const { guest, player } = await seated(3);
+    await player.nextNames();
+    await evictDurableObject(mainTable());
+
+    await join((await createGuest()).cookie);
+
+    expect(await player.nextNames()).toEqual([
+      { seat: 3, name: await nameOf(guest) },
+    ]);
+  });
+
+  test("come with no email or user id", async () => {
+    const { guest, player } = await seated(3);
+    await saveGuest(guest, "private@example.com");
+    const viewer = await join((await createGuest()).cookie);
+    await viewer.nextNames();
+
+    await leave(player, 3);
+    await viewer.until("seatLeft");
+    await viewer.nextNames();
+
+    const received = viewer.received.join("");
+    expect(received).not.toContain(guest.id);
+    expect(received).not.toContain("@");
+  });
+
+  test("aren't sent from a read a newer one overtook", async () => {
+    const { player } = await seated(3);
+    await player.nextNames();
+    interceptQuery(NAMES_READ, async (read) => {
+      await mainTable().reportNames();
+      return read();
+    });
+
+    await mainTable().reportNames();
+
+    const received = await unreadMessages(player);
+    expect(
+      received.filter((message) => message.includes('"kind":"names"')),
+    ).toHaveLength(1);
+  });
+
+  test("are read again after Postgres couldn't answer", async () => {
+    skipRetryWait();
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    const { guest, player } = await seated(3);
+    await player.nextNames();
+    failNextQuery(NAMES_READ);
+
+    await mainTable().reportNames();
+
+    expect(await player.nextNames()).toEqual([
+      { seat: 3, name: await nameOf(guest) },
+    ]);
+    expect(logged(log)).toMatchObject([{ log: "namesUnread" }]);
+  });
+});

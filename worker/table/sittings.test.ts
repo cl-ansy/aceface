@@ -7,8 +7,10 @@ import {
   isPlaying,
   isSeatTaken,
   isSettling,
+  movedPlayers,
   seatedSittings,
   seatsOf,
+  sittingInRound,
   sittingsAfter,
 } from "./sittings.ts";
 import type { Sitting } from "./sittings.ts";
@@ -55,6 +57,211 @@ describe("a player who leaves with two hands in the round", () => {
       { kind: "earlyCashOut", cents: 500 },
       { kind: "cashOut", cents: 50 },
     ]);
+  });
+});
+
+describe("a player who leaves with no hand in the round", () => {
+  const { sittings, payments } = sittingsAfter(
+    [SEATED, OTHER_PLAYER],
+    [{ kind: "cashOut", seat: 3, cents: 500 }],
+    [],
+  );
+
+  test("gets what's in the seat, as their last payment", () => {
+    expect(payments).toEqual([
+      {
+        sitting: expect.objectContaining({ ref: "a" }),
+        kind: "cashOut",
+        cents: 500,
+      },
+    ]);
+  });
+
+  test("is owed until Postgres has it", () => {
+    expect(sittings).toEqual([OWED, OTHER_PLAYER]);
+  });
+});
+
+describe("a player who leaves a hand in the round", () => {
+  const left = sittingsAfter(
+    [SEATED, OTHER_PLAYER],
+    [{ kind: "cashOut", seat: 3, cents: 500 }],
+    [3],
+  );
+
+  test("gets what's in the seat at once, with more to come", () => {
+    expect(left.payments).toEqual([
+      {
+        sitting: expect.objectContaining({ ref: "a" }),
+        kind: "earlyCashOut",
+        cents: 500,
+      },
+    ]);
+  });
+
+  test("is settling, with nothing owed twice", () => {
+    expect(left.sittings).toEqual([SETTLING, OTHER_PLAYER]);
+  });
+
+  test("gets nothing more while the round goes on", () => {
+    expect(sittingsAfter(left.sittings, [], [3])).toEqual({
+      sittings: left.sittings,
+      payments: [],
+    });
+  });
+
+  test("gets what the hand won once the round ends", () => {
+    const { payments } = sittingsAfter(
+      left.sittings,
+      [{ kind: "settlement", seat: 3, cents: 200 }],
+      [],
+    );
+
+    expect(payments).toEqual([
+      {
+        sitting: expect.objectContaining({ ref: "a" }),
+        kind: "cashOut",
+        cents: 200,
+      },
+    ]);
+  });
+
+  test("gets a last payment of nothing when the hand lost", () => {
+    const { sittings, payments } = sittingsAfter(
+      left.sittings,
+      [{ kind: "settlement", seat: 3, cents: 0 }],
+      [],
+    );
+
+    expect(payments).toMatchObject([{ kind: "cashOut", cents: 0 }]);
+    expect(sittings).toEqual([OWED, OTHER_PLAYER]);
+  });
+
+  test("gets a last payment of nothing when the hand was already paid", () => {
+    const { payments } = sittingsAfter(left.sittings, [], []);
+
+    expect(payments).toMatchObject([
+      { sitting: { ref: "a" }, kind: "cashOut", cents: 0 },
+    ]);
+  });
+});
+
+describe("a player whose leave ends the round", () => {
+  test("gets the seat and the hand in one payment", () => {
+    const { payments } = sittingsAfter(
+      [SEATED],
+      [
+        { kind: "cashOut", seat: 3, cents: 500 },
+        { kind: "settlement", seat: 3, cents: 200 },
+      ],
+      [],
+    );
+
+    expect(payments).toMatchObject([{ kind: "cashOut", cents: 700 }]);
+  });
+});
+
+describe("a second player who takes a seat with a hand left in it", () => {
+  const SECOND: Sitting<number> = { ...SEATED, ref: "c", userId: "cat" };
+  const left = sittingsAfter(
+    [SETTLING, SECOND],
+    [{ kind: "cashOut", seat: 3, cents: 800 }],
+    [3, 3],
+  );
+
+  test("gets one last payment as they leave", () => {
+    expect(left.payments).toMatchObject([
+      { sitting: { userId: "cat" }, kind: "cashOut", cents: 800 },
+    ]);
+  });
+
+  test("leaves the hand to the first", () => {
+    const { payments } = sittingsAfter(
+      left.sittings,
+      [{ kind: "settlement", seat: 3, cents: 200 }],
+      [],
+    );
+
+    expect(payments).toMatchObject([
+      { sitting: { userId: "ann" }, kind: "cashOut", cents: 200 },
+    ]);
+  });
+
+  test("keeps the seat when the first one's hand is paid", () => {
+    const { sittings, payments } = sittingsAfter(
+      [SETTLING, SECOND],
+      [{ kind: "settlement", seat: 3, cents: 200 }],
+      [],
+    );
+
+    expect(payments).toMatchObject([
+      { sitting: { userId: "ann" }, cents: 200 },
+    ]);
+    expect(sittings).toEqual([OWED, SECOND]);
+  });
+});
+
+test("a player who's owed isn't paid again", () => {
+  expect(sittingsAfter([OWED, OTHER_PLAYER], [], [])).toEqual({
+    sittings: [OWED, OTHER_PLAYER],
+    payments: [],
+  });
+});
+
+test("a player who sits isn't paid", () => {
+  const buyIn = { kind: "buyIn", seat: 3, cents: -500 } as const;
+
+  expect(sittingsAfter([SEATED], [buyIn], [])).toEqual({
+    sittings: [SEATED],
+    payments: [],
+  });
+});
+
+test.each(["cashOut", "settlement"] as const)(
+  "a %s at a seat with no player for it throws",
+  (kind) => {
+    expect(() =>
+      sittingsAfter([OTHER_PLAYER], [{ kind, seat: 3, cents: 500 }], []),
+    ).toThrow(`Seat 3 has a ${kind} and no player for it`);
+  },
+);
+
+describe("who has moved", () => {
+  test.each([
+    { move: "sits", before: [OTHER_PLAYER], after: [OTHER_PLAYER, SEATED] },
+    {
+      move: "leaves a hand",
+      before: [SEATED, OTHER_PLAYER],
+      after: [SETTLING, OTHER_PLAYER],
+    },
+    {
+      move: "leaves or is released",
+      before: [SEATED, OTHER_PLAYER],
+      after: [OWED, OTHER_PLAYER],
+    },
+    {
+      move: "has no sitting any more",
+      before: [SEATED, OTHER_PLAYER],
+      after: [OTHER_PLAYER],
+    },
+  ])("is only the player who $move", ({ before, after }) => {
+    expect(movedPlayers(before, after)).toEqual(new Set(["ann"]));
+  });
+
+  test("is nobody as a hand left behind is settled", () => {
+    expect(movedPlayers([SETTLING], [OWED])).toEqual(new Set());
+  });
+});
+
+describe("the sitting that played a seat's hand", () => {
+  test("is the player's who's still there", () => {
+    expect(sittingInRound([OTHER_PLAYER, SEATED], 3)).toBe(SEATED);
+  });
+
+  test("is the first to leave, not whoever sat there since", () => {
+    const later: Sitting<number> = { ...SEATED, ref: "c", userId: "cat" };
+
+    expect(sittingInRound([SETTLING, later], 3)).toBe(SETTLING);
   });
 });
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts the Postgres 18 that pnpm dev and the Worker's tests use, with podman,
+# Starts the Postgres 18 that pnpm dev and the tests use, with podman,
 # and leaves it running. It keeps its data when it stops. This removes both:
 #   podman rm -f -v aceface-postgres
 set -euo pipefail

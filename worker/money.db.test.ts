@@ -9,18 +9,17 @@ import type { Client } from "pg";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { STARTING_GRANT_CENTS } from "../apiContract.ts";
+import { payoutEntry, seatMarkerEntry } from "./ledgerEntries.ts";
 import {
   buyIn,
   declareBankruptcy,
   isMovementRefused,
   openWallet,
-  payoutEntry,
   readWallet,
   recordEntries,
   refundBuyIn,
   repayDebt,
   SAVED_BALANCE_CENTS,
-  seatMarkerEntry,
   takeMarker,
 } from "./money.ts";
 import type {
