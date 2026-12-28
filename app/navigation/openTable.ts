@@ -41,12 +41,17 @@ export function createTableOpener({
   win,
   onAccount,
   starts,
+  isNewVersionOut,
+  reload,
 }: {
   readonly store: Store;
   readonly win: GameWindow;
   readonly onAccount: (account: Account | null) => void;
   /** Loads each game's chunk. */
   readonly starts: Readonly<Record<GameName, () => Promise<GameStart>>>;
+  readonly isNewVersionOut: () => boolean;
+  /** Loads the page again at the address of the table being opened. */
+  readonly reload: () => void;
 }): (table: string) => void {
   let leave: (() => void) | null = null;
   /** Tells an opening from an earlier one of the same table. */
@@ -70,7 +75,12 @@ export function createTableOpener({
   }
 
   return (table) => {
-    if (store.get(openTableAtom)?.table === table) {
+    const opened = store.get(openTableAtom);
+    if (opened?.table === table) {
+      return;
+    }
+    if (opened !== null && isNewVersionOut()) {
+      reload();
       return;
     }
     leave?.();

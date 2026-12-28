@@ -11,6 +11,7 @@ import { orLoadFailed } from "@/components/LoadFailed";
 import { tableAt } from "@/connection/tablePath";
 import { REPLAY_PARAM } from "@/dev/devParams";
 import { GameFailed } from "@/navigation/GameFailed";
+import { watchForNewVersion } from "@/navigation/newVersion";
 import { createTableOpener, openTableAtom } from "@/navigation/openTable";
 import { createTableRouter } from "@/navigation/router";
 import { TablePage } from "@/navigation/TablePage";
@@ -75,8 +76,15 @@ function tablesPage(): ReactNode {
         return { Page, start: startRoulette };
       },
     },
+    isNewVersionOut: watchForNewVersion(atomStore, import.meta.url),
+    reload: () => {
+      // The router writes the address a moment after it opens a table.
+      router.history.flush();
+      location.reload();
+    },
   });
-  return <RouterProvider router={createTableRouter(atomStore, openTable)} />;
+  const router = createTableRouter(atomStore, openTable);
+  return <RouterProvider router={router} />;
 }
 
 const isReplay = new URLSearchParams(window.location.search).has(REPLAY_PARAM);

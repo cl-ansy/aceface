@@ -13,7 +13,13 @@ function Page() {
 }
 
 /** An opener whose chunks load at once unless the test says how, with what each table did, oldest first. */
-function opener({ roulette }: { roulette?: () => Promise<GameStart> } = {}) {
+function opener({
+  roulette,
+  isNewVersionOut = false,
+}: {
+  roulette?: () => Promise<GameStart>;
+  isNewVersionOut?: boolean;
+} = {}) {
   const store = createStore();
   const log: Array<string> = [];
   const loaded: GameStart = {
@@ -31,6 +37,8 @@ function opener({ roulette }: { roulette?: () => Promise<GameStart> } = {}) {
       blackjack: async () => loaded,
       roulette: roulette ?? (async () => loaded),
     },
+    isNewVersionOut: () => isNewVersionOut,
+    reload: () => log.push("reload"),
   });
   return { store, log, loaded, openTable };
 }
@@ -124,6 +132,30 @@ describe("opening a table", () => {
       roulette: () => Promise.reject(new TypeError("Failed to fetch")),
     });
     openTable("roulette");
+    await settle();
+
+    openTable("main");
+    await settle();
+
+    expect(log).toEqual(["open main"]);
+  });
+});
+
+describe("opening a table once a new version is out", () => {
+  it("loads the page again for the next one", async () => {
+    const { log, openTable } = opener({ isNewVersionOut: true });
+    openTable("main");
+    await settle();
+
+    openTable("roulette");
+    await settle();
+
+    expect(log).toEqual(["open main", "reload"]);
+  });
+
+  it("doesn't for the one that's open", async () => {
+    const { log, openTable } = opener({ isNewVersionOut: true });
+    openTable("main");
     await settle();
 
     openTable("main");
