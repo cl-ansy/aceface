@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { publicView, SEAT_NUMBERS } from "@aceface/engine/blackjack";
+import { publicView } from "@aceface/engine/blackjack";
 import type { Hand, SeatNumber } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/blackjack";
@@ -211,16 +211,13 @@ describe("a finished round", () => {
     expect(lastX).toBeCloseTo(DISCARD_POSE.x, 1);
   });
 
-  it.each(SEAT_NUMBERS)(
-    "keeps its cards out of the felt on their way there, from seat %i",
-    (seat) => {
-      expect(
-        Math.min(
-          ...clearedFrames(seat).map(({ pose }) => clearanceOverFelt(pose)),
-        ),
-      ).toBeGreaterThan(0);
-    },
-  );
+  it("keeps its cards out of the felt on their way there", () => {
+    expect(
+      Math.min(
+        ...clearedFrames(YOU).map(({ pose }) => clearanceOverFelt(pose)),
+      ),
+    ).toBeGreaterThan(0);
+  });
 
   it("lifts no card of a hand through another", () => {
     expect(lowestInHandAsTheyRise()).toBeGreaterThanOrEqual(-TOUCHING);

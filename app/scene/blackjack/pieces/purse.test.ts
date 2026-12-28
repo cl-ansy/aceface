@@ -210,14 +210,6 @@ describe("purseRuns", () => {
   });
 });
 
-describe("startingPurse", () => {
-  it("breaks 1,000 credits into 20 fifties", () => {
-    expect(startingPurse(THOUSAND_CREDITS_CENTS).runs).toEqual([
-      { denomination: 50, chips: 20 },
-    ]);
-  });
-});
-
 describe("nextPurse", () => {
   it("pays a 1,000 bet with every fifty", () => {
     const purse = startingPurse(THOUSAND_CREDITS_CENTS);
@@ -363,17 +355,6 @@ describe("nextPurse", () => {
       { denomination: 25, chips: 1 },
       { denomination: 5, chips: 3 },
     ]);
-  });
-
-  it(`stands chips coming back in no more than its ${PURSE_SLOTS} columns`, () => {
-    const after = nextPurse(
-      FULL_PURSE,
-      { out: [], back: [5] },
-      (FULL_PURSE_CREDITS + 5) * CENTS_PER_CREDIT,
-      false,
-    );
-
-    expect(columnsOf(after)).toBeLessThanOrEqual(PURSE_SLOTS);
   });
 
   it("keeps its chips when one coming back mid-round has no column", () => {

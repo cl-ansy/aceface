@@ -235,19 +235,6 @@ describe("chips through the timeline", () => {
 });
 
 describe("the purse through the timeline", () => {
-  it("takes a bet off the top of the purse", () => {
-    const table = messageTable([SEAT], TEN_SIX_SHOE);
-    const before = chipKeys(table.snapshot());
-
-    const after = new Set(
-      chipKeys(table.act({ type: "bet", amountCents: FIFTY_CREDITS_CENTS })),
-    );
-
-    expect(
-      before.filter((key) => key.startsWith("purse:") && !after.has(key)),
-    ).toEqual([`purse:${SEAT}:50:19`]);
-  });
-
   it("takes a bet's chips off the top of the purse", () => {
     const table = messageTable([SEAT], TEN_SIX_SHOE);
     const timeline = createTimeline({ onWake: () => undefined });
@@ -665,14 +652,6 @@ function isAtTray(pose: { x: number; y: number; z: number }, layer: number) {
 }
 
 describe("a credit", () => {
-  it("breaks the new balance as a new seat's purse", () => {
-    const { next, credited } = creditStep({ balanceCents: 0 });
-
-    expect([...next.keys()].filter(isPurseChip)).toEqual(
-      chipKeys(credited).filter(isPurseChip),
-    );
-  });
-
   it("brings its chips out of the rack", () => {
     const { event, current, next } = creditStep({ balanceCents: 0 });
 

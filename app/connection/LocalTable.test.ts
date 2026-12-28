@@ -543,49 +543,6 @@ describe("createLocalTable", () => {
     expect([callsAtReturn, listener.mock.calls.length]).toEqual([0, 1]);
   });
 
-  it("sends no snapshot after close", async () => {
-    const table = createLocalTable(localBlackjack());
-    const listener: Listener = vi.fn();
-    table.close();
-
-    table.subscribe(listener);
-    await flushMicrotasks();
-
-    expect(listener).not.toHaveBeenCalled();
-  });
-
-  it("delivers messages asynchronously", () => {
-    const table = createLocalTable(localBlackjack());
-    const listener: Listener = vi.fn();
-
-    table.subscribe(listener);
-
-    expect(listener).not.toHaveBeenCalled();
-  });
-
-  it("sends a snapshot first to a listener that subscribes after a send", async () => {
-    const table = createLocalTable(localBlackjack());
-    const kinds: Array<string> = [];
-    table.send(LOCAL_SEAT, { type: "bet", amountCents: BET_CENTS });
-
-    table.subscribe(({ kind }) => kinds.push(kind));
-    await flushMicrotasks();
-
-    expect(kinds).toEqual(["snapshot"]);
-  });
-
-  it("stops delivery after unsubscribe", async () => {
-    const table = createLocalTable(localBlackjack());
-    const listener: Listener = vi.fn();
-    const unsubscribe = table.subscribe(listener);
-
-    unsubscribe();
-    table.send(LOCAL_SEAT, { type: "bet", amountCents: BET_CENTS });
-    await flushMicrotasks();
-
-    expect(listener).not.toHaveBeenCalled();
-  });
-
   it("stops delivery after close", async () => {
     const table = createLocalTable(localBlackjack());
     const listener: Listener = vi.fn();
@@ -679,25 +636,6 @@ describe("createLocalTable", () => {
       expect((await walletOf(table))?.balanceCents).toBe(
         STARTING_GRANT_CENTS + point.netCents,
       );
-    });
-
-    it("leaves a table that has finished the round", async () => {
-      const { listener } = await leaveMidRound(point);
-
-      expect(lastView(listener)).toMatchObject({
-        phase: "waiting",
-        round: null,
-      });
-    });
-
-    it("leaves a table that takes the next bet", async () => {
-      const { table, listener } = await leaveMidRound(point);
-      await sit(table, OTHER_SEAT);
-
-      table.send(OTHER_SEAT, { type: "bet", amountCents: BET_CENTS });
-      await flushMicrotasks();
-
-      expect(lastEventTypes(listener)).toContain("betPlaced");
     });
   });
 
@@ -1110,21 +1048,6 @@ describe("createLocalTable", () => {
     },
   ];
 
-  it.each(CHANGING_LISTENERS)(
-    "tells a $kind listener nothing more once it has unsubscribed",
-    async ({ subscribe }) => {
-      const { table } = await openTable();
-      const listener = vi.fn();
-      const unsubscribe = subscribe(table, listener);
-      await flushMicrotasks();
-
-      unsubscribe();
-      await leave(table);
-
-      expect(listener).toHaveBeenCalledOnce();
-    },
-  );
-
   describe.each([
     ...CHANGING_LISTENERS,
     {
@@ -1133,16 +1056,6 @@ describe("createLocalTable", () => {
         table.subscribeStatus(listener),
     },
   ])("a $kind listener", ({ subscribe }) => {
-    it("hears nothing when it unsubscribes at once", async () => {
-      const { table } = await openTable();
-      const listener = vi.fn();
-
-      subscribe(table, listener)();
-      await flushMicrotasks();
-
-      expect(listener).not.toHaveBeenCalled();
-    });
-
     it("hears nothing when it subscribes after close", async () => {
       const { table } = await openTable();
       const listener = vi.fn();

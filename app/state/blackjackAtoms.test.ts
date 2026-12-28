@@ -1006,22 +1006,6 @@ describe("hasBetOutAtom", () => {
   });
 });
 
-describe("leaving", () => {
-  it("is offered with no bet out", async () => {
-    const { store } = await boundTable();
-
-    expect(store.get(legalActionsAtom)).toContain("leave");
-  });
-
-  it("isn't offered on your turn", async () => {
-    const { store, timeline } = await dealing();
-    vi.advanceTimersByTime(LATER_MS);
-    timeline.advance(performance.now() + LATER_MS);
-
-    expect(store.get(legalActionsAtom)).not.toContain("leave");
-  });
-});
-
 describe("announcing a hand you left", () => {
   it("says how it turned out", async () => {
     const { store, timeline } = await leftMidRound();

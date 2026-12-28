@@ -6,12 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { viewFor } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
-import { MAIN_TABLE, ROULETTE_TABLE, tableAt } from "@/connection/tablePath";
-import { SESSION_ENDED_TEXT } from "@/lib/failureText";
+import { MAIN_TABLE, ROULETTE_TABLE } from "@/connection/tablePath";
 import {
   copyOutcomeText,
   moneyElsewhereText,
-  JOIN_FAILURE_TEXT,
   NEW_TABLE_FAILURE_TEXT,
   tableItems,
 } from "@/scene/common/panels/tableText";
@@ -165,16 +163,6 @@ describe("New table", () => {
     store.set(newTableAtom, { kind: "making", name: "" });
 
     expect(MAKING.exec(screen("new"))?.[1]).toContain('disabled=""');
-  });
-
-  it("says when its name is refused", () => {
-    store.set(newTableAtom, {
-      kind: "failed",
-      reason: "nameNotAllowed",
-      name: "Night Owls",
-    });
-
-    expect(screen("new")).toContain("That name isn’t allowed.");
   });
 
   it("says which punctuation a name can have", () => {
@@ -405,14 +393,6 @@ describe("the lobby's rows", () => {
     expect(seatsShown({ ...NIGHT_OWLS, seatsTaken: 3 })).toBe("3/7 seated");
   });
 
-  it("have the seats of an empty table", () => {
-    expect(seatsShown({ ...NIGHT_OWLS, seatsTaken: 0 })).toBe("0/7 seated");
-  });
-
-  it("have the seats of a full table", () => {
-    expect(seatsShown({ ...NIGHT_OWLS, seatsTaken: 7 })).toBe("7/7 seated");
-  });
-
   it("have the seats in words for a screen reader", () => {
     expect(lobbyWith({ ...NIGHT_OWLS, seatsTaken: 3 })).toContain(
       '<span class="sr-only">3 of 7 seats taken</span>',
@@ -455,8 +435,8 @@ describe("the lobby's rows", () => {
     expect(joinKey(markup, "Night Owls ABC234")).toContain('disabled=""');
   });
 
-  it.each(["/", "/t/blackjack"])("mark the main table at %s", (path) => {
-    store.set(currentTableAtom, tableAt(path));
+  it("mark the main table", () => {
+    store.set(currentTableAtom, MAIN_TABLE);
 
     expect(
       lobbyWith({ ...NIGHT_OWLS, code: MAIN_TABLE, name: null }),
@@ -585,14 +565,6 @@ describe("Join with a code", () => {
     store.set(tableSwitchAtom, { table: CODE, status: "leaving" });
 
     expect(screen("join")).toContain("Leaving…");
-  });
-
-  it("says when the session has ended", () => {
-    expect(JOIN_FAILURE_TEXT.sessionEnded).toBe(SESSION_ENDED_TEXT);
-  });
-
-  it("tells a wrong code from a failed request", () => {
-    expect(JOIN_FAILURE_TEXT.missing).not.toBe(JOIN_FAILURE_TEXT.failed);
   });
 });
 

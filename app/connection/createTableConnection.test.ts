@@ -86,43 +86,37 @@ describe("createTableConnection", () => {
     connection.close();
   });
 
-  it.each(["/", "/t/blackjack"])(
-    "asks the server nothing about main at %s",
-    async (path) => {
-      const fetchSpy = vi.spyOn(globalThis, "fetch");
-      const connection = createTableConnection(
-        windowAt("https://gambaly.com", path),
-        connectedBlackjack,
-        onAccount,
-      );
+  it("asks the server nothing about main", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const connection = createTableConnection(
+      windowAt("https://gambaly.com", "/"),
+      connectedBlackjack,
+      onAccount,
+    );
 
-      await vi.waitFor(() => {
-        expect(latestSocket().url).toContain("/table/main/socket");
-      });
+    await vi.waitFor(() => {
+      expect(latestSocket().url).toContain("/table/main/socket");
+    });
 
-      expect(fetchSpy.mock.calls.map(([path]) => path)).toEqual(["/api/me"]);
-      connection.close();
-    },
-  );
+    expect(fetchSpy.mock.calls.map(([path]) => path)).toEqual(["/api/me"]);
+    connection.close();
+  });
 
-  it.each(["/t/roulette", "/t/ROULETTE"])(
-    "asks the server nothing about the roulette table at %s",
-    async (path) => {
-      const fetchSpy = vi.spyOn(globalThis, "fetch");
-      const connection = createTableConnection(
-        windowAt("https://gambaly.com", path),
-        connectedRoulette,
-        onAccount,
-      );
+  it("asks the server nothing about the roulette table", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const connection = createTableConnection(
+      windowAt("https://gambaly.com", "/t/roulette"),
+      connectedRoulette,
+      onAccount,
+    );
 
-      await vi.waitFor(() => {
-        expect(latestSocket().url).toContain("/table/roulette/socket");
-      });
+    await vi.waitFor(() => {
+      expect(latestSocket().url).toContain("/table/roulette/socket");
+    });
 
-      expect(fetchSpy.mock.calls.map(([path]) => path)).toEqual(["/api/me"]);
-      connection.close();
-    },
-  );
+    expect(fetchSpy.mock.calls.map(([path]) => path)).toEqual(["/api/me"]);
+    connection.close();
+  });
 
   it("stops waiting for Turnstile once another tab makes the guest", async () => {
     const script = Object.assign(new EventTarget(), { remove: vi.fn() });

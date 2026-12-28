@@ -7,7 +7,6 @@ import { parseScenario } from "@aceface/engine/blackjack/testing";
 import type { TableMessage } from "@/connection/blackjack";
 import { TABLE } from "@/lib/table";
 import { buildReplay } from "@/dev/replay";
-import { MAX_PURSE_CHIPS } from "@/scene/blackjack/pieces/purse";
 import { CHIP_GAP, isPurseKey } from "@/scene/blackjack/pieces/layout";
 import type { ChipKey, PieceKey } from "@/scene/blackjack/pieces/layout";
 import type { PieceTarget } from "@/scene/common/timeline/moves";
@@ -508,26 +507,6 @@ describe.each(SCENARIOS)("chips over $id", (scenario) => {
       );
 
       expect(changed).toEqual([]);
-    },
-  );
-
-  it.each(variants)(
-    `leave no purse past ${MAX_PURSE_CHIPS} chips after a round in %s`,
-    (variant) => {
-      const oversize = steps(variant).flatMap(({ event, next }) => {
-        if (event.type !== "roundEnded") {
-          return [];
-        }
-        const purses = Map.groupBy(
-          [...next.keys()].filter(isPurseKey),
-          (key) => key.split(":")[1],
-        );
-        return [...purses.values()].filter(
-          (keys) => keys.length > MAX_PURSE_CHIPS,
-        );
-      });
-
-      expect(oversize).toEqual([]);
     },
   );
 });

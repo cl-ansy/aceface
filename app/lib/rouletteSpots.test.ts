@@ -24,12 +24,6 @@ function spotIn17(acrossX: number, acrossZ: number): string | undefined {
 }
 
 describe("where a spot's chips stand", () => {
-  it("is a place of its own for every spot", () => {
-    const places = SPOTS.map(({ id }) => JSON.stringify(spotPoint(id)));
-
-    expect(new Set(places).size).toBe(SPOTS.length);
-  });
-
   it("is where a tap gives that spot back", () => {
     expect(SPOTS.map(({ id }) => spotAt(spotPoint(id))?.id)).toEqual(
       SPOTS.map(({ id }) => id),

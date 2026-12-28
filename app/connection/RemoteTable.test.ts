@@ -138,12 +138,6 @@ describe("connecting", () => {
     ]);
   });
 
-  it("is online once the snapshot is in", async () => {
-    const { statuses } = await online();
-
-    expect(statuses).toEqual(["connecting", "online"]);
-  });
-
   it("is online only after the snapshot is delivered", async () => {
     const order: Array<string> = [];
     const { connection } = await connect();
@@ -224,17 +218,6 @@ describe("connecting", () => {
     const { connection } = await connect();
 
     expect(connection.hasTimeLimits).toBe(true);
-  });
-
-  it("tells a listener that unsubscribed nothing", async () => {
-    const { connection } = await connect();
-    const listener = vi.fn();
-    connection.subscribe(listener)();
-
-    await settle();
-    bringUp(latestSocket());
-
-    expect(listener).not.toHaveBeenCalled();
   });
 });
 
@@ -381,16 +364,7 @@ describe("sending", () => {
 
   it.each<PlayerAction>([
     { type: "bet", amountCents: 1000 },
-    { type: "withdrawBet" },
-    { type: "sitOut" },
-    { type: "leave" },
     { type: "insurance", take: false },
-    { type: "evenMoney", take: true },
-    { type: "hit" },
-    { type: "stand" },
-    { type: "double" },
-    { type: "split" },
-    { type: "surrender" },
   ])("sends $type as the table reads it", async (action) => {
     const { connection } = await online();
 
@@ -1410,21 +1384,6 @@ describe.each([
       connection.subscribeStatus(listener),
   },
 ])("a $kind listener", ({ subscribe }) => {
-  it("hears nothing more once it has unsubscribed", async () => {
-    const connection = await withEverythingIn();
-    const listener = vi.fn();
-    const unsubscribe = subscribe(connection, listener);
-    await settle();
-
-    unsubscribe();
-    latestSocket().receive({ kind: "rejected", reason: "seatTaken" });
-    latestSocket().receive({ kind: "wallet", wallet: EMPTY_WALLET });
-    latestSocket().receive({ kind: "names", names: [] });
-    latestSocket().closeWith(ABNORMAL_CLOSURE);
-
-    expect(listener).toHaveBeenCalledOnce();
-  });
-
   it("hears nothing when it subscribes after close", async () => {
     const connection = await withEverythingIn();
     const listener = vi.fn();

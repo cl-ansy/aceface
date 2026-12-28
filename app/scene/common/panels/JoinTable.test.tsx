@@ -5,7 +5,6 @@ import { createStore, Provider } from "jotai";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { JoinTable } from "@/scene/common/panels/JoinTable";
-import { JOIN_FAILURE_TEXT } from "@/scene/common/panels/tableText";
 
 const fetchStub = vi.fn<typeof fetch>();
 const assign = vi.fn<(url: string) => void>();
@@ -48,7 +47,9 @@ it("says when no table has the code", async () => {
 
   await join("ZZZ999");
 
-  expect(await screen.findByText(JOIN_FAILURE_TEXT.missing)).toBeDefined();
+  expect(
+    await screen.findByText("No table has that code. Check it and try again."),
+  ).toBeDefined();
   expect(assign).not.toHaveBeenCalled();
 });
 

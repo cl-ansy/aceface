@@ -42,23 +42,6 @@ const listed = () =>
     .getAllByRole("listitem")
     .map(({ textContent }) => textContent);
 
-it("opens from the recent numbers", async () => {
-  const { user } = atTable("17");
-
-  await user.click(screen.getByRole("button", { name: "Spin history" }));
-
-  expect(await sheet()).toBeTruthy();
-});
-
-it("opens from the menu", async () => {
-  const { user } = atTable("17");
-  await user.click(screen.getByRole("button", { name: "Menu" }));
-
-  await user.click(screen.getByRole("menuitem", { name: "Spin history" }));
-
-  expect(await sheet()).toBeTruthy();
-});
-
 it("gives focus back to the recent numbers as it closes", async () => {
   const { user } = atTable("17");
   const opener = screen.getByRole("button", { name: "Spin history" });

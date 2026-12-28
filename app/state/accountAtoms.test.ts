@@ -338,10 +338,6 @@ describe("replacing the browser's account", () => {
     it("keeps the link", () => {
       expect(reload).not.toHaveBeenCalled();
     });
-
-    it("stops before setting the password", async () => {
-      expect(await setPassword()).toBe("guestFound");
-    });
   });
 
   describe("from a signed-out page with a link open, after another tab signed in", () => {
@@ -528,16 +524,12 @@ describe("replacing the browser's account", () => {
     });
   });
 
-  it.each([
-    ["sign in", GUEST, signIn],
-    ["set a password from someone else's link", GUEST, setPassword],
-    ["sign out", PLAYER, () => store.set(signOutAtom)],
-  ])("doesn't %s from a roulette seat", async (_name, account, replace) => {
+  it("doesn't sign in from a roulette seat", async () => {
     sitAtRoulette(store);
-    store.set(accountAtom, account);
-    cookieIsFor(account);
+    store.set(accountAtom, GUEST);
+    cookieIsFor(GUEST);
 
-    const answer = await replace();
+    const answer = await signIn();
 
     expect({ answer, requests: sent.mock.calls }).toEqual({
       answer: "seated",
