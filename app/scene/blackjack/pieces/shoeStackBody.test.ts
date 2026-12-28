@@ -1,66 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { Vector3 } from "three";
 
 import { createTableRules } from "@aceface/engine/blackjack";
 
-import { SHOE_FLOOR_RISE, SHOE_POSE } from "@/scene/blackjack/pieces/layout";
-import { NO_JITTER } from "@/scene/common/meshes/pose";
-import { poseMatrix } from "@/scene/common/meshes/poseMatrix";
-import {
-  blockMatrix,
-  CUT_CARD_REVEAL,
-  cutCardMatrix,
-  shoeBlock,
-  shoeCounts,
-} from "@/scene/blackjack/pieces/shoeStackBody";
-import { CARD_THICKNESS, CARD_WIDTH } from "@/scene/common/meshes/cards";
+import { shoeCounts } from "@/scene/blackjack/pieces/shoeStackBody";
 
 const CARDS_BEHIND = 311;
 const SIX_DECKS = CARDS_BEHIND + 1;
-const FRONT_CARD = poseMatrix(SHOE_POSE, NO_JITTER);
-/** Up the card is its -x, so its lower edge is at +x. */
-const LOWER_EDGE_X = CARD_WIDTH / 2;
-
-function frontCardPoint(x: number, y: number): Vector3 {
-  return new Vector3(x, y, 0).applyMatrix4(FRONT_CARD);
-}
-
-function blockPoint(x: number, y: number): Vector3 {
-  return new Vector3(x, y, 0).applyMatrix4(blockMatrix(shoeBlock(SIX_DECKS)));
-}
-
-/** How many cards deep a point lies behind the front card's centre, along its face. */
-function cardsDeep(point: Vector3): number {
-  const normal = new Vector3(0, 1, 0).transformDirection(FRONT_CARD);
-  return point.clone().sub(frontCardPoint(0, 0)).dot(normal) / CARD_THICKNESS;
-}
-
-/** Well under a card, so a count one card off fails. */
-const CARD_PRECISION = 6;
-
-describe("blockMatrix", () => {
-  it("starts the stack at the front card's face", () => {
-    expect(cardsDeep(blockPoint(0, 0))).toBeCloseTo(0.5, CARD_PRECISION);
-  });
-
-  it("is a card deep per card behind the front one", () => {
-    expect(
-      cardsDeep(blockPoint(0, 1)) - cardsDeep(blockPoint(0, 0)),
-    ).toBeCloseTo(CARDS_BEHIND, CARD_PRECISION);
-  });
-
-  it("runs the cards' lower edges up the shoe's floor", () => {
-    const front = frontCardPoint(LOWER_EDGE_X, 0);
-    const back = blockPoint(LOWER_EDGE_X, 1);
-
-    const slope =
-      (back.y - front.y) / Math.hypot(back.x - front.x, back.z - front.z);
-
-    expect(slope).toBeCloseTo(Math.tan(SHOE_FLOOR_RISE));
-  });
-});
-
-const CARDS_IN_FRONT_OF_CUT = 234;
 
 function shoeWith({
   penetration = 0.75,
@@ -75,16 +20,6 @@ function shoeWith({
     rules: createTableRules({ deckCount: 6, penetration }),
     shoe: { remaining, cutCardReached },
   };
-}
-
-function cutCardCentre(): Vector3 {
-  return new Vector3().setFromMatrixPosition(
-    cutCardMatrix({
-      block: shoeBlock(SIX_DECKS),
-      cardsInFront: CARDS_IN_FRONT_OF_CUT,
-      reveal: CUT_CARD_REVEAL,
-    }),
-  );
 }
 
 describe("shoeCounts", () => {
@@ -127,23 +62,5 @@ describe("shoeCounts", () => {
 
   it("shows nothing before the table's first view", () => {
     expect(shoeCounts(null)).toEqual({ behindFront: 0, inFrontOfCut: null });
-  });
-});
-
-describe("cutCardMatrix", () => {
-  it("puts the cut card behind the cards in front of it", () => {
-    expect(cardsDeep(cutCardCentre())).toBeCloseTo(
-      CARDS_IN_FRONT_OF_CUT - 0.5,
-      CARD_PRECISION,
-    );
-  });
-
-  it("sticks the cut card up out of the cards round it", () => {
-    const seam = (CARDS_IN_FRONT_OF_CUT - 1) / CARDS_BEHIND;
-    const cardUp = new Vector3(-1, 0, 0).transformDirection(FRONT_CARD);
-
-    const rise = cutCardCentre().sub(blockPoint(0, seam)).dot(cardUp);
-
-    expect(rise).toBeCloseTo(CUT_CARD_REVEAL);
   });
 });

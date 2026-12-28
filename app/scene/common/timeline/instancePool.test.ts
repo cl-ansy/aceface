@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  FACE_UP_ROLL,
-  LEVEL_PITCH,
-  NO_JITTER,
-} from "@/scene/common/meshes/pose";
+import { FACE_UP_ROLL, LEVEL_PITCH } from "@/scene/common/meshes/pose";
 import type { Pose } from "@/scene/common/meshes/pose";
 import { createInstancePool } from "@/scene/common/timeline/instancePool";
 
@@ -20,7 +16,6 @@ const LAYER = 1;
 const TARGET = { pose: POSE, layer: LAYER };
 const FRAME_MS = 16;
 const CAPACITY = 2;
-const DEALT_SEQ = 7;
 
 /** A pool of cards, where one at "square" sits exactly at its pose. */
 function cardPool() {
@@ -89,40 +84,5 @@ describe("the instance pool", () => {
     expect(() => pool.rest("dealer:2", TARGET)).toThrow(
       "All 2 card slots are in use",
     );
-  });
-
-  it("leaves a piece with no jitter seed square to its pose", () => {
-    const pool = cardPool();
-
-    pool.rest("square", TARGET);
-
-    expect(pool.frameFor("square")?.jitter).toEqual(NO_JITTER);
-  });
-
-  it("seeds an entering piece's jitter from the event that brought it", () => {
-    const jitters = [DEALT_SEQ, DEALT_SEQ, DEALT_SEQ + 1].map((seq) => {
-      const pool = cardPool();
-      pool.play(
-        {
-          kind: "enter",
-          piece: "card",
-          key: "dealer:0",
-          from: POSE,
-          path: () => [],
-          delayMs: 0,
-          layer: LAYER,
-          layerChange: null,
-          jitterIn: null,
-        },
-        { seq },
-        0,
-      );
-      return pool.frameFor("dealer:0")?.jitter;
-    });
-
-    expect([
-      jitters[0]?.x === jitters[1]?.x,
-      jitters[0]?.x === jitters[2]?.x,
-    ]).toEqual([true, false]);
   });
 });

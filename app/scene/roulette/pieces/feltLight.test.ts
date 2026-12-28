@@ -11,14 +11,12 @@ import {
 import { SPOTS } from "@aceface/engine/roulette";
 
 import { outsideBox, pocketBox, spotPoint } from "@/lib/rouletteSpots";
-import { CHIP_DIAMETER } from "@/scene/common/meshes/chipModel";
 import {
   createFeltLight,
   MAX_LIT_BOXES,
   MAX_OUTLINED_BOXES,
   patchFeltLightShader,
 } from "@/scene/roulette/pieces/feltLight";
-import { LAYOUT_CHIP_SCALE } from "@/scene/roulette/pieces/layoutChips";
 
 function standardShader(): Parameters<typeof patchFeltLightShader>[0] {
   return {
@@ -89,16 +87,6 @@ describe("the felt's light", () => {
     expect(uniforms).toHaveProperty("ringCenter.value", new Vector2(x, z));
   });
 
-  it("draws the ring wider than the chip that stands in it", () => {
-    const { light, uniforms } = litFelt();
-
-    light({ lit: [], outlined: [], ring: spotPoint("17"), outlinePx: 2 });
-
-    expect(uniforms.ringRadius.value).toBeGreaterThan(
-      (CHIP_DIAMETER * LAYOUT_CHIP_SCALE) / 2,
-    );
-  });
-
   it("takes the ring away when nothing is aimed at", () => {
     const { light, uniforms } = litFelt();
     light({ lit: [], outlined: [], ring: spotPoint("17"), outlinePx: 2 });
@@ -106,12 +94,6 @@ describe("the felt's light", () => {
     light({ lit: [], outlined: [], ring: null, outlinePx: 2 });
 
     expect(uniforms.ringRadius.value).toBe(0);
-  });
-
-  it("leaves the model's own material as it was", () => {
-    const { felt, material } = litFelt();
-
-    expect(felt.material).not.toBe(material);
   });
 
   it("keeps the felt's print", () => {

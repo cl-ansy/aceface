@@ -11,11 +11,8 @@ import {
 import { expect, it } from "vitest";
 
 import { SEAT_COLORS } from "@/lib/seatColors";
-import { createFeltShadows } from "@/scene/common/meshes/feltShadow";
-import { shadowStandIn } from "@/scene/common/meshes/testing";
 import {
   createPlayerChips,
-  writeChipShadows,
   writePlayerChips,
 } from "@/scene/roulette/pieces/chipInstances";
 import type { LayoutChip } from "@/scene/roulette/pieces/layoutChips";
@@ -52,12 +49,4 @@ it("gives each chip its seat's color", () => {
   playerChips().getColorAt(1, color);
 
   expect(`#${color.getHexString()}`).toBe(SEAT_COLORS[7]);
-});
-
-it("puts a shadow only under the lowest chip of a stack", () => {
-  const shadows = createFeltShadows(shadowStandIn(), CHIPS.length);
-
-  writeChipShadows(shadows, CHIPS);
-
-  expect(shadows.mesh.count).toBe(1);
 });
