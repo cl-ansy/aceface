@@ -16,7 +16,7 @@ export type AccountLink = {
 /** The parts of a window this reads, so tests can pass a stub. */
 export type LinkWindow = {
   readonly location: Pick<Location, "hash" | "pathname" | "search">;
-  readonly history: Pick<History, "replaceState">;
+  readonly history: Pick<History, "replaceState" | "state">;
 };
 
 /** Reads the link the page was opened with, and takes its token out of the address bar. */
@@ -29,7 +29,12 @@ export function takeAccountLink({
   if (purpose === undefined) {
     return null;
   }
-  history.replaceState(null, "", `${location.pathname}${location.search}`);
+  // The router keeps the entry's place in the tab's history in its state.
+  history.replaceState(
+    history.state,
+    "",
+    `${location.pathname}${location.search}`,
+  );
   return {
     purpose,
     token: params.get(purpose) ?? "",
@@ -50,7 +55,7 @@ export function restoreAccountLink(
   });
   // Setting location.hash would fire hashchange, and this page would take the link out again.
   history.replaceState(
-    null,
+    history.state,
     "",
     `${location.pathname}${location.search}#${params}`,
   );

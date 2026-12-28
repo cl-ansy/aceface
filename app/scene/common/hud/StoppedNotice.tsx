@@ -2,12 +2,13 @@ import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
 import type { StoppedStatus } from "@/connection/TableConnection";
-import { MAIN_TABLE, tablePath } from "@/connection/tablePath";
+import { MAIN_TABLE } from "@/connection/tablePath";
 import { focusBar } from "@/lib/barFocus";
 import { NoticeRow } from "@/scene/common/hud/NoticeRow";
 import { TABLE_ITEM_LABELS } from "@/scene/common/panels/tableText";
 import type { SideAction } from "@/scene/common/hud/sideAction";
 import { accountDialogAtom } from "@/state/accountAtoms";
+import { switchTableAtom } from "@/state/switching";
 import { connectionStatusAtom, reconnectAtom } from "@/state/table";
 
 type StoppedText = {
@@ -62,6 +63,7 @@ export function StoppedNotice({
 }) {
   const isTrying = useAtomValue(connectionStatusAtom) !== stopped;
   const reconnect = useSetAtom(reconnectAtom);
+  const switchTable = useSetAtom(switchTableAtom);
   const setAccountDialogOpen = useSetAtom(accountDialogAtom);
   const { reason, button } = STOPPED_TEXT[stopped];
   return (
@@ -77,7 +79,7 @@ export function StoppedNotice({
             return;
           }
           if (stopped === "tableMissing") {
-            location.assign(tablePath(MAIN_TABLE));
+            switchTable(MAIN_TABLE);
             return;
           }
           reconnect();

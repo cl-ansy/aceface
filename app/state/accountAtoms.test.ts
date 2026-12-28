@@ -98,7 +98,7 @@ beforeEach(() => {
   reload.mockReset();
   replaceState.mockReset();
   vi.stubGlobal("location", { reload, pathname: "/", search: "" });
-  vi.stubGlobal("history", { replaceState });
+  vi.stubGlobal("history", { replaceState, state: null });
   store = createStore();
 });
 
@@ -254,7 +254,7 @@ function linkInAddress(): AccountLink | null {
   const address = replaceState.mock.lastCall?.[2] ?? "/";
   return takeAccountLink({
     location: new URL(address, "https://gambaly.com"),
-    history: { replaceState: vi.fn<History["replaceState"]>() },
+    history: { replaceState: vi.fn<History["replaceState"]>(), state: null },
   });
 }
 
@@ -609,7 +609,7 @@ describe("asking for a link", () => {
 function openPage(hash: string) {
   const win = Object.assign(new EventTarget(), {
     location: { hash, pathname: "/", search: "" },
-    history: { replaceState: vi.fn<History["replaceState"]>() },
+    history: { replaceState: vi.fn<History["replaceState"]>(), state: null },
   });
   bindAccountLinks(store, win);
   return win;

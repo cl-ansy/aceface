@@ -9,7 +9,6 @@ import type {
   TableConnection,
   TableMessage,
 } from "@/connection/TableConnection";
-import { tablePath } from "@/connection/tablePath";
 import type {
   DisplayedListener,
   LandedEvent,
@@ -42,6 +41,7 @@ import type { Rejection, SentMessage } from "@/state/sending";
 import {
   isAwaitingMoneyAtom,
   SWITCH_TIMEOUT_MS,
+  switchRefusalAtom,
   tableSwitchAtom,
 } from "@/state/switching";
 import {
@@ -145,8 +145,8 @@ function createOpeningTimer(store: Store): {
 /**
  * Puts back everything that belongs to one connection, whatever the game.
  * `announcementAtom` isn't here, since its ids go on counting, and neither is
- * `currentTableAtom`, which belongs to the page. `walletAttemptAtom` is left
- * out too, since an old symbol can't match a new try.
+ * `currentTableAtom`, which is set as a table is opened. `walletAttemptAtom` is
+ * left out too, since an old symbol can't match a new try.
  */
 function resetSharedState(store: Store): void {
   store.set(connectionAtom, null);
@@ -170,6 +170,7 @@ function resetSharedState(store: Store): void {
   store.set(bankruptcyStatusAtom, null);
   store.set(bankruptcyQuestionAtom, false);
   store.set(tableSwitchAtom, null);
+  store.set(switchRefusalAtom, null);
 }
 
 /** Binds a table's connection and its timeline to the store, for the game played there. */
@@ -219,9 +220,7 @@ export function bindTable(
       store.set(isWalletHeldAtom, false);
       const target = store.get(tableSwitchAtom);
       if (target?.status === "leaving" && store.get(heldSeatAtom) === null) {
-        // Cleared first, since the browser can bring this page back as it was.
-        store.set(tableSwitchAtom, null);
-        location.assign(tablePath(target.table));
+        store.set(tableSwitchAtom, { ...target, status: "going" });
       }
     }
   };
@@ -260,6 +259,14 @@ export function bindTable(
       }
     }, REJECTION_MS);
   };
+  const stopShowingRefusals = store.sub(switchRefusalAtom, () => {
+    const refusal = store.get(switchRefusalAtom);
+    if (refusal !== null) {
+      // Cleared, so the next one shows even when it's for the same reason.
+      store.set(switchRefusalAtom, null);
+      showRejection(refusal, null);
+    }
+  });
   // Whether a seat that's gone after a reconnect could be your own doing: a
   // leave whose answer was lost, however long ago, or another tab.
   let mayHaveLeft = false;
@@ -467,6 +474,7 @@ export function bindTable(
     unsubscribeStatus();
     stopWaiting();
     stopTimingSwitch();
+    stopShowingRefusals();
     session.stop();
     stopCheckingQuestion();
     stopDisplaying();

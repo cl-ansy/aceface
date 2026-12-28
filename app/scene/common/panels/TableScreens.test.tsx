@@ -435,7 +435,11 @@ describe("the lobby's rows", () => {
   });
 
   it("say you're leaving for the one you picked", () => {
-    store.set(tableSwitchAtom, { table: CODE, status: "leaving" });
+    store.set(tableSwitchAtom, {
+      table: CODE,
+      status: "leaving",
+      move: "push",
+    });
     const markup = lobbyWith(NIGHT_OWLS, { ...NIGHT_OWLS, code: "XYZ789" });
 
     expect(markup.match(/Leaving…/g)).toHaveLength(1);
@@ -527,13 +531,17 @@ describe("Join with a code", () => {
   });
 
   it("says when you couldn't switch tables", () => {
-    store.set(tableSwitchAtom, { table: CODE, status: "failed" });
+    store.set(tableSwitchAtom, { table: CODE, status: "failed", move: "push" });
 
     expect(screen("join")).toContain("couldn’t switch tables");
   });
 
   it("says you're leaving while your credits come back", () => {
-    store.set(tableSwitchAtom, { table: CODE, status: "leaving" });
+    store.set(tableSwitchAtom, {
+      table: CODE,
+      status: "leaving",
+      move: "push",
+    });
 
     expect(screen("join")).toContain("Leaving…");
   });

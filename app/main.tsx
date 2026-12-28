@@ -1,5 +1,7 @@
 import { StrictMode } from "react";
+import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { RouterProvider } from "@tanstack/react-router";
 
 import "@fontsource-variable/sofia-sans-extra-condensed";
 import "@fontsource-variable/sofia-sans-semi-condensed";
@@ -10,6 +12,7 @@ import { tableAt } from "@/connection/tablePath";
 import { REPLAY_PARAM } from "@/dev/devParams";
 import { GameFailed } from "@/navigation/GameFailed";
 import { createTableOpener, openTableAtom } from "@/navigation/openTable";
+import { createTableRouter } from "@/navigation/router";
 import { TablePage } from "@/navigation/TablePage";
 import {
   bindAccountChanges,
@@ -41,17 +44,21 @@ async function loadReplay() {
   return { default: Page };
 }
 
-const params = new URLSearchParams(window.location.search);
-const table = tableAt(window.location.pathname);
-
-if (params.has(REPLAY_PARAM)) {
-  // Only blackjack has a replay.
+/** Only blackjack has a replay. */
+function replayPage(): ReactNode {
+  const table = tableAt(window.location.pathname);
   atomStore.set(currentTableAtom, table);
   atomStore.set(openTableAtom, {
     table,
     Page: orLoadFailed(loadReplay, GameFailed),
   });
-} else {
+  return <TablePage />;
+}
+
+function tablesPage(): ReactNode {
+  bindAccountChanges(atomStore);
+  // Before the router, which would keep a link's token with the address.
+  bindAccountLinks(atomStore, window);
   const openTable = createTableOpener({
     store: atomStore,
     win: window,
@@ -69,10 +76,10 @@ if (params.has(REPLAY_PARAM)) {
       },
     },
   });
-  openTable(table);
-  bindAccountChanges(atomStore);
-  bindAccountLinks(atomStore, window);
+  return <RouterProvider router={createTableRouter(atomStore, openTable)} />;
 }
+
+const isReplay = new URLSearchParams(window.location.search).has(REPLAY_PARAM);
 
 void import("@/dev/startDevPanel")
   .then(({ startDevPanel }) => {
@@ -86,9 +93,7 @@ void import("@/dev/startDevPanel")
 createRoot(rootElement).render(
   <StrictMode>
     <AtomStoreProvider>
-      <main className="h-dvh">
-        <TablePage />
-      </main>
+      <main className="h-dvh">{isReplay ? replayPage() : tablesPage()}</main>
     </AtomStoreProvider>
   </StrictMode>,
 );

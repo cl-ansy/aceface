@@ -7,3 +7,5 @@ allowBuilds:
 permissions:
   "@cloudflare/oxlint-config":
     skills: false
+  "@tanstack/react-router":
+    skills: false

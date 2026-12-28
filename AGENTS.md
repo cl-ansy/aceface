@@ -57,7 +57,7 @@ Production serves on `gambaly.com` and `aceface.io` (Workers Custom Domains in `
 The repo is shaped like what `cf init` scaffolds for a Vite + React app, with the `cf` CLI, `@cloudflare/vite-plugin` v2 and a typed `cloudflare.config.ts` instead of Wrangler. The plugin expects the Worker and its config inside the Vite project, so the root stays the app and the Worker, and the one other package is the engine. `pnpm-workspace.yaml` lists the root (`.`) beside `engine`, since `cf build` refuses to run at a workspace root that isn't one of its packages. Don't split the repo further.
 
 - `app/`: the React app, with the path alias `@/*`. `app/main.tsx` is the entry, loaded by the root `index.html`.
-  - `navigation/`: opening and leaving tables, and the page they all share.
+  - `navigation/`: the router, opening and leaving tables, and the page they all share. Only `main.tsx` imports the router.
   - `scene/`: the R3F scene and the HUD. `common/` is game-agnostic, and `blackjack/` is the table, in `bar/`, `badges/`, `panels/`, `pieces/` for the cards and chips, and `timeline/` for its motion, which runs on `common/timeline/`. `roulette/` is the roulette table.
   - `state/`: Jotai atoms on one explicit store. `connection/`: `TableConnection`, `RemoteTable`, `LocalTable` and the factory that picks one.
   - `session/` and `account/`: who the player is to the server, and the account's screens.
@@ -130,6 +130,8 @@ These are the ones that cost the most when broken. Each folder's file has the re
 
 - The UI talks to the table only through a `TableConnection`, and nothing is ever sent again on a new socket.
 - Anything new that sends goes through `canSendAtom`.
+- An atom that shouldn't outlive a table is put back when the table's left, since going to another one no longer loads the page.
+- Go to a table with `switchTableAtom`, never by changing the address, or a seat is left behind with your money in it.
 - Ask the table's view, never the displayed one, whether there was a last round.
 
 ### Scene and UI

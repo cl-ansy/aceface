@@ -2,18 +2,17 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { createStore, Provider } from "jotai";
+import type { Store } from "jotai";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { JoinTable } from "@/scene/common/panels/JoinTable";
+import { tableSwitchAtom } from "@/state/switching";
 
 const fetchStub = vi.fn<typeof fetch>();
-const assign = vi.fn<(url: string) => void>();
 
 beforeEach(() => {
   fetchStub.mockReset();
-  assign.mockReset();
   vi.stubGlobal("fetch", fetchStub);
-  vi.stubGlobal("location", { assign });
 });
 
 afterEach(() => {
@@ -22,35 +21,39 @@ afterEach(() => {
 });
 
 /** Types into the code's field and sends it. */
-async function join(typed: string): Promise<void> {
+async function join(typed: string): Promise<Store> {
+  const store = createStore();
   render(
-    <Provider store={createStore()}>
+    <Provider store={store}>
       <JoinTable />
     </Provider>,
   );
   const user = userEvent.setup();
   await user.type(screen.getByRole("textbox", { name: "Code" }), typed);
   await user.click(screen.getByRole("button", { name: "Join" }));
+  return store;
 }
 
 it("goes to the table of the code you type", async () => {
   fetchStub.mockResolvedValue(Response.json({ code: "ABC234" }));
 
-  await join(" abc234 ");
+  const store = await join(" abc234 ");
 
-  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("/t/ABC234"));
+  await vi.waitFor(() =>
+    expect(store.get(tableSwitchAtom)?.table).toBe("ABC234"),
+  );
   expect(fetchStub.mock.calls[0]?.[0]).toBe("/api/tables?code=abc234");
 });
 
 it("says when no table has the code", async () => {
   fetchStub.mockResolvedValue(new Response(null, { status: 404 }));
 
-  await join("ZZZ999");
+  const store = await join("ZZZ999");
 
   expect(
     await screen.findByText("No table has that code. Check it and try again."),
   ).toBeDefined();
-  expect(assign).not.toHaveBeenCalled();
+  expect(store.get(tableSwitchAtom)).toBeNull();
 });
 
 it("asks for a code when there's none typed", async () => {
