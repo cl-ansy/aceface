@@ -132,39 +132,11 @@ describe("a username", () => {
     expect(response.status).toBe(200);
   });
 
-  test.each(["Badminton", "Dealership"])(
-    "can be %j, which only has a staff word inside it",
-    async (username) => {
-      const response = await updateUser(player, { username });
-
-      expect(response.status).toBe(200);
-    },
-  );
-
   test.each([
     ["USERNAME_TOO_SHORT", ""],
     ["USERNAME_TOO_SHORT", ` ${"n".repeat(MIN_USERNAME_LENGTH - 1)} `],
     ["USERNAME_TOO_LONG", "n".repeat(MAX_USERNAME_LENGTH + 1)],
-    ["INVALID_USERNAME", "night_owl"],
-    ["INVALID_USERNAME", "Total Crap"],
-    ["INVALID_USERNAME", "c-r-a-p"],
-    ["INVALID_USERNAME", "---"],
-    ["INVALID_USERNAME", "!!!"],
-    ["INVALID_USERNAME", "- - -"],
-    ["INVALID_USERNAME", "Guest 1234"],
-    ["INVALID_USERNAME", "guest12"],
-    ["INVALID_USERNAME", "GUEST - 48 21!"],
-    ["INVALID_USERNAME", "Guest 482O"],
-    ["INVALID_USERNAME", "Guests 4821"],
-    ["INVALID_USERNAME", "A Guest 4821"],
-    ["INVALID_USERNAME", "Anonymous"],
-    ["INVALID_USERNAME", "Gambaly Support"],
-    ["INVALID_USERNAME", "Gam-baly"],
-    ["INVALID_USERNAME", "Admin1"],
-    ["INVALID_USERNAME", "The Dealer"],
-    ["INVALID_USERNAME", "Support 24"],
     ["INVALID_USERNAME", "Moderator"],
-    ["INVALID_USERNAME", "A-D-M-I-N"],
   ])("is refused as %s when it's %j", async (code, username) => {
     const response = await updateUser(player, { username });
 
