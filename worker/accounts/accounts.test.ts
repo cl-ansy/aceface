@@ -3,6 +3,7 @@ import { env, exports } from "cloudflare:workers";
 import {
   afterAll,
   afterEach,
+  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -12,6 +13,8 @@ import {
 
 import { durationText, LINK_SECONDS } from "../../apiContract.ts";
 import { ACCOUNT_PATHS, TURNSTILE_ACCOUNT_PATHS } from "./accounts.ts";
+import { finishLink, storeLink } from "./accountWrites.ts";
+import type { AccountLink } from "./accountWrites.ts";
 import { AUTH_ROUTES, createAuth } from "./auth.ts";
 import { MAX_PER_INBOX_HOUR, MAX_PER_IP_DAY } from "./emailLimits.ts";
 import { readWallet, SAVED_BALANCE_CENTS } from "../money.ts";
@@ -69,8 +72,14 @@ const SESSION_READ = /from "session"/i;
 
 const db = requestPool();
 
+let passwordHash: string;
 let emails: Array<Email>;
 let requestCount = 0;
+
+beforeAll(async () => {
+  const { password } = await createAuth(env, ORIGIN, db).$context;
+  passwordHash = await password.hash(PASSWORD);
+});
 
 beforeEach(async () => {
   stubTurnstile(true);
@@ -179,11 +188,39 @@ function setPassword(
   return post(SET_PASSWORD, { token, newPassword }, { token: null });
 }
 
-async function newAccount(email: string, password = PASSWORD): Promise<Player> {
+/** Saves a new guest as a player does, for a test of what that does. */
+async function saveAccount(email: string): Promise<Player> {
   const guest = await newGuest();
-  const response = await setPassword(await saveLink(guest, email), password);
+  const response = await setPassword(await saveLink(guest, email), PASSWORD);
   const cookie = cookiesFrom(response);
   return { ...(await me(cookie)), cookie };
+}
+
+/** The same account with no email sent and nothing hashed, for a test that only needs one. */
+async function newAccount(email: string): Promise<Player> {
+  const guest = await newGuest();
+  const link: AccountLink = { purpose: "save", userId: guest.user.id, email };
+  const token = crypto.randomUUID();
+  await storeLink(db, link, token);
+  await finishLink(db, link, token, passwordHash, await sessionToken(guest));
+
+  // The guest's cached session still says they're one.
+  const sessionCookie = withoutCachedSession(guest.cookie);
+  const cachedSession = cookiesFrom(await getMe(sessionCookie));
+  const cookie = `${sessionCookie}; ${cachedSession}`;
+  return { ...(await me(cookie)), cookie };
+}
+
+async function sessionToken({ user }: Player): Promise<string> {
+  const { rows } = await db.query<{ token: string }>(
+    `SELECT "token" FROM "session" WHERE "userId" = $1`,
+    [user.id],
+  );
+  const [session] = rows;
+  if (session === undefined) {
+    throw new Error("The player has no session");
+  }
+  return session.token;
 }
 
 function signIn(
@@ -233,6 +270,39 @@ async function storedUser(userId: string) {
   return rows[0];
 }
 
+/** Everything stored about a player and what their cookies say, without what differs from one player to the next. */
+async function accountShape({ user, cookie }: Player) {
+  const { rows } = await db.query(
+    `SELECT
+       (SELECT to_jsonb("user")
+          - ARRAY['id', 'name', 'email', 'createdAt', 'updatedAt']
+        FROM "user" WHERE "id" = $1) AS "user",
+       (SELECT jsonb_agg(to_jsonb("account")
+          - ARRAY['id', 'accountId', 'userId', 'password', 'createdAt', 'updatedAt'])
+        FROM "account"
+        WHERE "userId" = $1 AND "accountId" = $1::text) AS accounts,
+       (SELECT jsonb_agg(to_jsonb("session")
+          - ARRAY['id', 'token', 'userId', 'ipAddress', 'createdAt', 'updatedAt', 'expiresAt'])
+        FROM "session" WHERE "userId" = $1) AS sessions,
+       (SELECT jsonb_agg(jsonb_build_array(kind, balance_change_cents, debt_change_cents)
+          ORDER BY id)
+        FROM ledger WHERE user_id = $1) AS ledger,
+       (SELECT count(*) FROM "verification"
+        WHERE "value"::jsonb ->> 'userId' = $1::text) AS links`,
+    [user.id],
+  );
+  const session = await createAuth(env, ORIGIN, db).api.getSession({
+    headers: { cookie },
+  });
+  return {
+    stored: rows[0],
+    cookies: cookie.split("; ").map((pair) => pair.split("=")[0]),
+    isAnonymous: session?.user.isAnonymous,
+    emailVerified: session?.user.emailVerified,
+    hasOwnEmail: session?.user.email === user.email,
+  };
+}
+
 async function answer(response: Response) {
   return { status: response.status, body: await response.json() };
 }
@@ -267,6 +337,13 @@ async function openSocket(cookie: string, table = "main") {
   await socket.next();
   return socket;
 }
+
+test("an account made for a test is like one a player saves", async () => {
+  const saved = await saveAccount("shape-saved@example.com");
+  const made = await newAccount("shape-made@example.com");
+
+  expect(await accountShape(made)).toEqual(await accountShape(saved));
+});
 
 describe("asking for a link to save an account", () => {
   test("changes nothing about the guest", async () => {
@@ -354,7 +431,7 @@ describe("a guest who sets a password from the link", () => {
   });
 
   test("has a confirmed email and a password, and isn't a guest", async () => {
-    const { user } = await newAccount("stops@example.com");
+    const { user } = await saveAccount("stops@example.com");
 
     expect(await storedUser(user.id)).toEqual({
       email: "stops@example.com",
@@ -365,19 +442,19 @@ describe("a guest who sets a password from the link", () => {
   });
 
   test("has a wallet its ledger still sums to", async () => {
-    const { user, wallet } = await newAccount("sums@example.com");
+    const { user, wallet } = await saveAccount("sums@example.com");
 
     expect(await ledgerWallet(user.id)).toEqual(wallet);
   });
 
   test("can type the email with capitals and spaces", async () => {
-    const { user } = await newAccount("  Typed@Example.COM ");
+    const { user } = await saveAccount("  Typed@Example.COM ");
 
     expect(user.email).toBe("typed@example.com");
   });
 
   test("isn't a guest in the cookie that keeps their session", async () => {
-    const { cookie } = await newAccount("cookies@example.com");
+    const { cookie } = await saveAccount("cookies@example.com");
 
     const session = await createAuth(env, ORIGIN, db).api.getSession({
       headers: { cookie },
@@ -579,7 +656,7 @@ describe("a link in an email", () => {
   });
 
   test("isn't in the subject", async () => {
-    await newAccount("subject@example.com");
+    await saveAccount("subject@example.com");
     await resetLink("subject@example.com");
 
     expect(emails.map(({ subject }) => subject)).toEqual([
@@ -898,8 +975,8 @@ describe("resetting a password", () => {
   });
 
   test("doesn't work after an hour", async () => {
-    await newAccount("expired@example.com");
-    const token = await resetLink("expired@example.com");
+    await newAccount("expired-link@example.com");
+    const token = await resetLink("expired-link@example.com");
     vi.useFakeTimers({ now: Date.now() + HOUR_MS + 1000, toFake: ["Date"] });
 
     const response = await setPassword(token);
@@ -1200,7 +1277,7 @@ describe("asking for too many emails", () => {
   });
 
   test("leaves the last reset link working", async () => {
-    await newAccount("last@example.com");
+    await saveAccount("last@example.com");
     for (let count = 1; count < MAX_PER_INBOX_HOUR; count += 1) {
       await post(REQUEST_RESET, { email: "last@example.com" });
     }
@@ -1269,7 +1346,7 @@ test("no token or password is logged", async () => {
   const logs = (["error", "warn", "info", "log", "debug"] as const).map(
     (level) => vi.spyOn(console, level).mockReturnValue(),
   );
-  const { cookie } = await newAccount("logs@example.com");
+  const { cookie } = await saveAccount("logs@example.com");
   const saveToken = lastToken();
   await signIn("logs@example.com", WRONG_PASSWORD);
   const resetToken = await resetLink("logs@example.com");
