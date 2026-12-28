@@ -17,7 +17,10 @@ import type { RouletteTypes } from "@/connection/roulette";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import { messageTable } from "@/scene/roulette/timeline/testing";
 import { createTimeline as createRouletteTimeline } from "@/scene/roulette/timeline/timeline";
-import { WHEEL_STOPS_MS } from "@/scene/roulette/timeline/timing";
+import {
+  WATCH_LANDED_MS,
+  WHEEL_STOPS_MS,
+} from "@/scene/roulette/timeline/timing";
 import { announceAccountChange, hasEmailAccount } from "@/session/account";
 import type { Account } from "@/session/account";
 import { takeAccountLink } from "@/session/accountLink";
@@ -49,6 +52,7 @@ import {
   stoppedStatusAtom,
   tableViewAtom,
 } from "@/state/blackjackAtoms";
+import { isWatchingWheelAtom } from "@/state/rouletteAtoms";
 import { sitAtRoulette } from "@/state/testing/rouletteTable";
 import { balanceCentsAtom, walletAtom } from "@/state/wallet";
 
@@ -857,6 +861,7 @@ describe("the suggestion at roulette", () => {
     broadcast(table.snapshot());
     await wait(0);
     return {
+      timeline,
       unbind,
       wait,
       setBets,
@@ -884,11 +889,39 @@ describe("the suggestion at roulette", () => {
     unbind();
   });
 
-  it("shows once the ball has landed on enough", async () => {
+  it("waits while the camera is on the wheel, with the ball landed", async () => {
     const { unbind, spin, wait } = await guestAtRoulette();
 
     await spin();
+    await wait(0);
     await wait(WHEEL_STOPS_MS);
+
+    expect([
+      store.get(balanceCentsAtom),
+      store.get(isWatchingWheelAtom),
+      store.get(savePromptAtom),
+    ]).toEqual([SAVE_PROMPT_CENTS, true, false]);
+    unbind();
+  });
+
+  it("shows once the camera leaves the wheel", async () => {
+    const { unbind, spin, wait } = await guestAtRoulette();
+
+    await spin();
+    await wait(0);
+    await wait(WHEEL_STOPS_MS);
+    await wait(WATCH_LANDED_MS);
+
+    expect(store.get(savePromptAtom)).toBe(true);
+    unbind();
+  });
+
+  it("shows after a spin with reduced motion", async () => {
+    const { timeline, unbind, spin, wait } = await guestAtRoulette();
+    timeline.setInstant("reducedMotion", true, performance.now());
+
+    await spin();
+    await wait(0);
 
     expect(store.get(savePromptAtom)).toBe(true);
     unbind();

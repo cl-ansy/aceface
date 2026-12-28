@@ -34,7 +34,10 @@ export default function Roulette() {
           <Wordmark />
           <RouletteCorner />
         </div>
-        <SavePrompt />
+        {/* A phone on its side has no room for it over the layout. */}
+        <div className="contents [@media(height<480px)]:hidden">
+          <SavePrompt />
+        </div>
         {/* What's left above the bar's keys. The lists at both sides fit their height to it. */}
         <div className="@container-size flex min-h-0 flex-1 items-start">
           <RecentNumbers />

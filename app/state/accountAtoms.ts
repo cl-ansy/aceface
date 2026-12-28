@@ -275,12 +275,13 @@ const promptDismissedAtom = atom(false);
 
 /** Whether no round is on, at the table or still on screen, and no bet of yours is out, which your balance leaves out. */
 const isBetweenBetsAtom = atom((get) => {
-  const { latestView, displayedView, hasBetOut, isBallRolling } = get(gameAtom);
+  const { latestView, displayedView, hasBetOut, isSpinOnScreen } =
+    get(gameAtom);
   return (
     get(latestView)?.round === null &&
     get(displayedView)?.round === null &&
     !get(hasBetOut) &&
-    !(isBallRolling !== undefined && get(isBallRolling))
+    !(isSpinOnScreen !== undefined && get(isSpinOnScreen))
   );
 });
 

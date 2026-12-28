@@ -117,4 +117,5 @@ export const ROULETTE_GAME_ATOMS: GameAtoms<TableView> = {
   hasBetOut: hasBetOutAtom,
   isSeatBroke: isSeatBrokeAtom,
   isBallRolling: areBetsLockedAtom,
+  isSpinOnScreen: isSpinOnScreenAtom,
 };

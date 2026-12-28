@@ -44,4 +44,6 @@ export type GameAtoms<View = GameView> = {
   readonly isSeatBroke: Atom<boolean>;
   /** Whether a ball keeps everyone in their seat until it lands. Left out by a game without one. */
   readonly isBallRolling?: Atom<boolean>;
+  /** Whether a spin has the screen, until the camera leaves the wheel. Left out by a game without one. */
+  readonly isSpinOnScreen?: Atom<boolean>;
 };
