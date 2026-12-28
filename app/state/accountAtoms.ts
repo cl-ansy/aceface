@@ -21,13 +21,11 @@ import {
 import type { AccountRequestFailure } from "@/session/accountRequests";
 import {
   connectionStatusAtom,
-  displayedViewAtom,
   reconnectAtom,
-  seatStatsAtom,
   stoppedStatusAtom,
-  tableViewAtom,
 } from "@/state/blackjackAtoms";
-import { heldSeatAtom } from "@/state/game";
+import { gameAtom, heldSeatAtom } from "@/state/game";
+import { balanceCentsAtom, debtCentsAtom } from "@/state/wallet";
 
 import type { LinkPurpose } from "../../apiContract.ts";
 
@@ -270,26 +268,39 @@ export function bindAccountLinks(store: Store, win: HashWindow): () => void {
 }
 
 const PROMPT_DISMISSED_FLAG = "gambaly.savePromptDismissed";
-/** How many rounds a guest plays before it's suggested they save their account. */
-export const SAVE_PROMPT_ROUNDS = 3;
+/** What a guest has, less any debt, once it's suggested they save their account. */
+export const SAVE_PROMPT_CENTS = 150_000;
 
 const promptDismissedAtom = atom(false);
 
-/** Whether to suggest that a guest saves their account: between rounds, once they've played a few, until they say no. */
+/** Whether no round is on, at the table or still on screen, and no bet of yours is out, which your balance leaves out. */
+const isBetweenBetsAtom = atom((get) => {
+  const { latestView, displayedView, hasBetOut, isSpinOnScreen } =
+    get(gameAtom);
+  return (
+    get(latestView)?.round === null &&
+    get(displayedView)?.round === null &&
+    !get(hasBetOut) &&
+    !(isSpinOnScreen !== undefined && get(isSpinOnScreen))
+  );
+});
+
+/** Whether to suggest that a guest saves their account: between rounds, while they have enough to lose, until they say no. */
 export const savePromptAtom = atom(
   (get) =>
     get(accountAtom)?.email === null &&
     get(sentLinkAtom) === null &&
-    get(seatStatsAtom).rounds >= SAVE_PROMPT_ROUNDS &&
+    (get(balanceCentsAtom) ?? 0) - (get(debtCentsAtom) ?? 0) >=
+      SAVE_PROMPT_CENTS &&
     get(connectionStatusAtom) === "online" &&
-    get(tableViewAtom)?.round === null &&
-    get(displayedViewAtom)?.round === null &&
+    get(isBetweenBetsAtom) &&
     !get(accountDialogAtom) &&
     !get(promptDismissedAtom) &&
-    !hasFlag(PROMPT_DISMISSED_FLAG),
+    !hasFlag(PROMPT_DISMISSED_FLAG, "sessionStorage"),
 );
 
+/** Kept for the tab's session, since going to another table loads the page again. */
 export const dismissSavePromptAtom = atom(null, (_get, set) => {
-  setFlag(PROMPT_DISMISSED_FLAG);
+  setFlag(PROMPT_DISMISSED_FLAG, "sessionStorage");
   set(promptDismissedAtom, true);
 });

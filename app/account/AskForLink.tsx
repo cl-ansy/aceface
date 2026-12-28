@@ -16,14 +16,15 @@ import { durationText, LINK_SECONDS } from "../../apiContract.ts";
 import type { LinkPurpose } from "../../apiContract.ts";
 
 const CLEARS_DEBT_INTRO =
-  "Saving clears your debt. We’ll email you a link to choose a password.";
+  "You’ll keep your credits and clear your debt. We’ll email you a link to choose a password.";
 
 const ASK_TEXT: Readonly<
   Record<LinkPurpose, { title: string; intro: string }>
 > = {
   save: {
-    title: "Save your account",
-    intro: "We’ll email you a link to choose a password.",
+    title: "Create an account",
+    intro:
+      "You’ll keep your credits. We’ll email you a link to choose a password.",
   },
   reset: {
     title: "Reset your password",

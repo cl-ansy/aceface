@@ -1,4 +1,5 @@
 import { AccountDialog } from "@/account/AccountDialog";
+import { SavePrompt } from "@/account/SavePrompt";
 import Canvas from "@/scene/Canvas";
 import CanvasErrorBoundary from "@/scene/CanvasErrorBoundary";
 import { ConnectingNotice } from "@/scene/common/hud/ConnectingNotice";
@@ -28,28 +29,27 @@ import { ui } from "@/scene/ui";
 export default function Roulette() {
   return (
     <CanvasErrorBoundary>
-      <div
-        className="pointer-events-none fixed inset-0 z-10 flex flex-col
-          justify-between"
-      >
-        <div className="flex shrink-0 flex-col">
-          <div className="flex items-start justify-between">
-            <Wordmark />
-            <RouletteCorner />
-          </div>
-          <div className="flex h-9 items-start">
-            <RecentNumbers />
-            {/* Stops above the bar and, under `wide`, the row with Repeat over it. */}
-            <div
-              className="ml-auto flex max-h-[calc(100dvh-12rem)] shrink-0
-                flex-col items-end"
-            >
-              <div className="flex shrink-0 items-start">
-                <ReconnectingPlate />
-                <PlayersPanel />
-              </div>
-              <YourBetsPanel />
+      <div className="pointer-events-none fixed inset-0 z-10 flex flex-col">
+        <div className="flex shrink-0 items-start justify-between">
+          <Wordmark />
+          <RouletteCorner />
+        </div>
+        {/* A phone on its side has no room for it over the layout. */}
+        <div className="contents [@media(height<480px)]:hidden">
+          <SavePrompt />
+        </div>
+        {/* What's left above the bar's keys. The lists at both sides fit their height to it. */}
+        <div className="@container-size flex min-h-0 flex-1 items-start">
+          <RecentNumbers />
+          <div
+            className="ml-auto flex max-h-[calc(100cqh-1rem)] shrink-0 flex-col
+              items-end"
+          >
+            <div className="flex shrink-0 items-start">
+              <ReconnectingPlate />
+              <PlayersPanel />
             </div>
+            <YourBetsPanel />
           </div>
         </div>
         <YourBetsOverBar />

@@ -112,13 +112,13 @@ function fields(screen: string): ReadonlyArray<string> {
 describe("a guest's account", () => {
   it("opens on saving it, from a seat too", () => {
     expect(opened({ account: GUEST, isSeated: true })).toContain(
-      "Save your account",
+      "Create an account",
     );
   });
 
   it("says that saving it clears a debt", () => {
     expect(opened({ account: GUEST, debtCents: MARKER_CENTS })).toContain(
-      "clears your debt",
+      "clear your debt",
     );
   });
 

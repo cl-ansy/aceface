@@ -382,23 +382,24 @@ Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. 
 
 ### What goes in it
 
-| When                              | Left half                                    | Right half                      |
-| --------------------------------- | -------------------------------------------- | ------------------------------- |
-| Betting                           | The chips                                    | Bet                             |
-| Your bet is placed                | Withdraw, a `key-side`                       | YOUR BET and the amount, flat   |
-| Insurance or even money           | Take, a `key-main`                           | Decline, a `key-side`           |
-| Out of chips                      | "Take a marker for a loan of 1,000 credits." | Take a marker                   |
-| The connection has stopped        | Why, in a sentence                           | One `key-main` that tries again |
-| No table has the link's code      | Why, in a sentence                           | Blackjack table                 |
-| Every seat is taken               | Why, in a sentence                           | Lobby                           |
-| Your credits are at another table | Which one, in a sentence                     | Go there                        |
-| No seat                           | How to take one, across both halves          |                                 |
+| When                              | Left half                                    | Right half                                   |
+| --------------------------------- | -------------------------------------------- | -------------------------------------------- |
+| Betting                           | The chips                                    | Bet                                          |
+| Your bet is placed                | Withdraw, a `key-side`                       | YOUR BET and the amount, flat                |
+| Insurance or even money           | Take, a `key-main`                           | Decline, a `key-side`                        |
+| Out of chips                      | "Take a marker for a loan of 1,000 credits." | Take a marker, or Create account for a guest |
+| The connection has stopped        | Why, in a sentence                           | One `key-main` that tries again              |
+| No table has the link's code      | Why, in a sentence                           | Blackjack table                              |
+| Every seat is taken               | Why, in a sentence                           | Lobby                                        |
+| Your credits are at another table | Which one, in a sentence                     | Go there                                     |
+| No seat                           | How to take one, across both halves          |                                              |
 
 - **Placed bet.** Withdraw is never where Bet was, or a double tap on Bet would take the bet back.
 - **Chips.** Five 60px chips stand between two chevrons, 8px apart. A chevron is drawn 30px wide, and its tap area runs 7px past each side into the gaps, which makes 44px.
 - **Chips under 856px.** Every value is in one row of 50px chips that swipes, with no chevrons and part of the next chip showing. Bet is 116px wide beside it.
 - **Sit out.** It's a 134px side key at the left, right of what the round is waiting for and away from Clear and Leave. Above the bar it's at the right end of the row.
-- **Bankruptcy.** It's offered only without a seat. It's a `key-side` in the first side place, and in the bar's left half under 856px. Play as a guest goes in the same places when you're signed out, with Sign in as the `key-main`.
+- **Bankruptcy.** It's offered only without a seat. It's a `key-side` in the first side place, and in the bar's left half under 856px. Play as a guest goes in the same places when you're signed out, with Sign in as the `key-main`. A guest's sheet also says what saving the account does, with a link to it under the keys.
+- **Create account.** It's a guest's `key-main` while they're out of chips, and Take a marker is then a `key-side` before it, after Bankruptcy under 856px. The sentence says what an account does first, then the marker. From 856px the two share the right half, so their words are `action-phone`.
 - **Other tables.** New table goes there too when every seat is taken, with Lobby as the `key-main`. When the table has all its viewers, New table and Lobby are both side keys and Try again is the `key-main`, under them on a phone.
 - **Offers and notices under 856px.** The bar grows: the state, then the sentence, then the keys under them. A lost seat says why there, with how to take a new one under it in `text-muted`. On a wider window that sentence goes where "how to take one" does.
 
@@ -424,7 +425,7 @@ Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. 
 
 - The wordmark is at the top left. Your credits, any debt and the menu are in the top right corner, 48px high and flush with both edges. The menu and the strategy chart hang from it.
 - The menu has up to three groups with a rule between them and no headings. Basic strategy and Rules and stats come first, or Your bets, Players, Spin history and Rules at roulette, then the tables, then Account and Dev. Your bets isn't there during a spin, which shows the list by itself. Stats and About are tabs behind Rules and stats. The tables are Lobby, New table and Join with a code, and at a table with a code Invite goes after Lobby. Blackjack table and Roulette table go last, each only when you aren't there. With no account the tables and Account are left out. Those two are off while you have a bet out, and at roulette while a ball rolls, and say why under their names.
-- The save prompt hangs from the corner too, 360px wide, or across the full width under 856px. The chart goes below it when both are open.
+- The save prompt hangs from the corner too, 360px wide, or across the full width under 856px. It shows a guest with 1,500 credits or more after any debt, between rounds with no bet of theirs out, and names the balance. What else hangs from the top goes below it and shrinks to stay above the bar: the chart, or roulette's recent numbers and lists. At roulette it waits until the camera leaves the wheel, and on an upright phone it covers the zeros' end of the layout until it's dismissed. A window under 480px high never has it there.
 - Connecting, loading and a table that failed to load are flat bands across the screen.
 - Reconnecting is a 36px plate that hangs from the corner, in `error`. The keys go to their waiting state and stay where they are.
 - An empty box has a 44px Sit key in it, a `key-main`.

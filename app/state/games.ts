@@ -9,6 +9,8 @@ export type AnyGame = BlackjackTypes | RouletteTypes;
 /** What the atoms every game shares read of a view. */
 export type GameView = {
   readonly seq: number;
+  /** Null between rounds. */
+  readonly round: object | null;
   readonly rules: { readonly minBetCents: number };
   readonly seats: Readonly<
     Partial<Record<number, { readonly balanceCents: number }>>
@@ -42,4 +44,6 @@ export type GameAtoms<View = GameView> = {
   readonly isSeatBroke: Atom<boolean>;
   /** Whether a ball keeps everyone in their seat until it lands. Left out by a game without one. */
   readonly isBallRolling?: Atom<boolean>;
+  /** Whether a spin has the screen, until the camera leaves the wheel. Left out by a game without one. */
+  readonly isSpinOnScreen?: Atom<boolean>;
 };

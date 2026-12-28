@@ -198,7 +198,7 @@ async function submitLinkAfterOtherSignIn(): Promise<void> {
   stubMe(() => SAVED);
   const user = await openDialog(null, SAVE_LINK);
   await user.type(screen.getByLabelText("New password"), NEW_PASSWORD);
-  await press(user, "Save account");
+  await press(user, "Create account");
   await screen.findByRole("alert");
 }
 
@@ -260,10 +260,10 @@ describe("the account screens", () => {
     const user = await openDialog(GUEST, SAVE_LINK);
 
     await user.type(screen.getByLabelText("New password"), NEW_PASSWORD);
-    await user.click(screen.getByRole("button", { name: "Save account" }));
+    await user.click(screen.getByRole("button", { name: "Create account" }));
 
     expect(
-      await screen.findByRole("dialog", { name: "Your account is saved" }),
+      await screen.findByRole("dialog", { name: "Your account is created" }),
     ).toBeDefined();
   });
 
@@ -354,7 +354,7 @@ async function saveGuest(): Promise<void> {
   });
   const user = await openDialog(GUEST, SAVE_LINK);
   await user.type(screen.getByLabelText("New password"), NEW_PASSWORD);
-  await press(user, "Save account");
+  await press(user, "Create account");
   await screen.findByRole("alert");
 }
 
@@ -371,7 +371,7 @@ describe("a change the server took before it stopped answering", () => {
 
     const dialog = screen.getByRole("dialog", { name: "Your account" });
     expect(within(dialog).getByRole("alert").textContent).toBe(
-      "Your account is saved, but it didn’t load. Refresh the page to see it.",
+      "Your account is created, but it didn’t load. Refresh the page to see it.",
     );
   });
 
@@ -381,7 +381,7 @@ describe("a change the server took before it stopped answering", () => {
     act(() => store.set(accountAtom, { ...GUEST, email: EMAIL }));
 
     expect(
-      screen.getByRole("dialog", { name: "Your account is saved" }),
+      screen.getByRole("dialog", { name: "Your account is created" }),
     ).toBeDefined();
   });
 
@@ -476,7 +476,7 @@ describe("a link that was sent", () => {
     await act(async () => answer.resolve(Response.json({})));
 
     expect(
-      screen.getByRole("dialog", { name: "Save your account" }),
+      screen.getByRole("dialog", { name: "Create an account" }),
     ).toBeDefined();
   });
 
@@ -520,7 +520,7 @@ describe("a link that was sent", () => {
     await press(user, "Forgot your password?");
 
     await press(user, "Back");
-    await press(user, "Save this guest account instead");
+    await press(user, "Create an account with these credits instead");
 
     expect(
       screen.getByRole("dialog", { name: "Check your email" }),
@@ -543,7 +543,7 @@ describe("a link that was sent", () => {
       other: "save",
       route: "requestReset",
       toSentForm: ["Already have an account? Sign in", "Forgot your password?"],
-      toOtherForm: ["Back", "Save this guest account instead"],
+      toOtherForm: ["Back", "Create an account with these credits instead"],
     },
   ] as const)(
     "keeps what's typed for a $other when a $sent is answered late",
@@ -648,7 +648,7 @@ describe("Turnstile's check", () => {
   it("shows inside the dialog", async () => {
     await askForLink();
 
-    const dialog = screen.getByRole("dialog", { name: "Save your account" });
+    const dialog = screen.getByRole("dialog", { name: "Create an account" });
     expect(within(dialog).getByText("Quick check")).toBeDefined();
   });
 
