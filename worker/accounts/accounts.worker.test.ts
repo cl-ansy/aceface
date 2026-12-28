@@ -23,7 +23,7 @@ import {
   MAX_GUESSES_PER_EMAIL_AND_IP,
   reserveGuess,
 } from "./passwordGuesses.ts";
-import { requestPool } from "../postgres.ts";
+import { requestPool, withClient } from "../postgres.ts";
 import { createTable } from "../table/tableCodes.ts";
 import {
   cookiesFrom,
@@ -211,16 +211,20 @@ async function newAccount(email: string): Promise<Player> {
   return { ...(await me(cookie)), cookie };
 }
 
-async function sessionToken({ user }: Player): Promise<string> {
+async function sessionTokens({ user }: Player): Promise<Array<string>> {
   const { rows } = await db.query<{ token: string }>(
     `SELECT "token" FROM "session" WHERE "userId" = $1`,
     [user.id],
   );
-  const [session] = rows;
-  if (session === undefined) {
+  return rows.map(({ token }) => token);
+}
+
+async function sessionToken(player: Player): Promise<string> {
+  const [token] = await sessionTokens(player);
+  if (token === undefined) {
     throw new Error("The player has no session");
   }
-  return session.token;
+  return token;
 }
 
 function signIn(
@@ -1036,6 +1040,35 @@ describe("when the database fails during a reset", () => {
       (await setPassword(token)).status,
     ];
     expect(statuses).toEqual([500, 200, 200]);
+  });
+});
+
+describe("a password that wasn't set leaves no session behind", () => {
+  test("when the database fails", async () => {
+    const player = await newAccount("no-session-down@example.com");
+    const token = await resetLink("no-session-down@example.com");
+    const before = await sessionTokens(player);
+    vi.spyOn(console, "error").mockReturnValue();
+    failNextQuery(/finish_link/);
+
+    await setPassword(token);
+
+    expect(await sessionTokens(player)).toEqual(before);
+  });
+
+  test("when the link is used up in the meantime", async () => {
+    const player = await newAccount("no-session-used@example.com");
+    const token = await resetLink("no-session-used@example.com");
+    const before = await sessionTokens(player);
+    interceptQuery(/finish_link/, async (send) => {
+      await withClient((client) => client.query("DELETE FROM verification"));
+      return send();
+    });
+
+    const response = await setPassword(token);
+
+    expect(await answer(response)).toEqual(refusal(400, "INVALID_TOKEN"));
+    expect(await sessionTokens(player)).toEqual(before);
   });
 });
 
