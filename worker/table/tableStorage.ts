@@ -1,4 +1,4 @@
-import type { OutboxItem } from "./outbox.ts";
+import type { OutboxItem } from "./outboxItems.ts";
 import type { Sitting } from "./sittings.ts";
 import type {
   StoredOutboxItem,

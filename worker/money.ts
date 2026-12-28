@@ -4,14 +4,15 @@ import { DatabaseError } from "pg";
 import { z } from "zod";
 
 import { STARTING_GRANT_CENTS } from "../apiContract.ts";
+import { NO_TABLE } from "./ledgerEntries.ts";
 import { hasCode } from "./postgres.ts";
 import type { Queryable } from "./postgres.ts";
+
+export { payoutEntry, seatMarkerEntry } from "./ledgerEntries.ts";
 
 /** What saving an account brings a lower balance up to. */
 export const SAVED_BALANCE_CENTS = STARTING_GRANT_CENTS;
 
-/** The ledger's table code for money that moves at no table. */
-const NO_TABLE = "wallet";
 const SIGNUP_REF = "signup";
 
 // https://www.postgresql.org/docs/current/errcodes-appendix.html
@@ -162,31 +163,6 @@ export async function takeMarker(
   return tableId === null || ref === null
     ? refused("notBroke")
     : { ok: false, reason: "atTable", sitting: { userId, tableId, ref } };
-}
-
-/** A marker lent at a seat: the chips are already there, so only the debt moves. */
-export function seatMarkerEntry(
-  sitting: LedgerSitting,
-  key: string,
-): LedgerEntry {
-  return {
-    userId: sitting.userId,
-    tableId: NO_TABLE,
-    ref: key,
-    kind: "marker",
-    balanceChangeCents: 0,
-    debtChangeCents: MARKER_CENTS,
-    sittingRef: sitting.ref,
-  };
-}
-
-/** Money a table pays a player who left it. */
-export function payoutEntry(
-  sitting: LedgerSitting,
-  kind: "earlyCashOut" | "cashOut",
-  cents: number,
-): LedgerEntry {
-  return { ...sitting, kind, balanceChangeCents: cents, debtChangeCents: 0 };
 }
 
 /**

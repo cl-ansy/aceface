@@ -12,38 +12,31 @@ import type {
 } from "@aceface/engine";
 
 import type { GameName } from "../../apiContract.ts";
-import {
-  buyIn,
-  openWallet,
-  payoutEntry,
-  refundBuyIn,
-  seatMarkerEntry,
-} from "../money.ts";
+import { seatMarkerEntry } from "../ledgerEntries.ts";
+import { buyIn, openWallet, refundBuyIn } from "../money.ts";
 import type { LedgerSitting } from "../money.ts";
 import { withClient } from "../postgres.ts";
 import { areSeatsReported, nextAlarmAt, VACANT_MS } from "./alarmTime.ts";
+import { sendEntries } from "./outbox.ts";
 import {
-  capRounds,
+  isUnsent,
   newItem,
-  nextAttempt,
-  sendEntries,
+  nextSend,
+  owedAfterIntent,
+  owedAfterSend,
   walletOf,
-} from "./outbox.ts";
-import type { OutboxEntry, OutboxItem } from "./outbox.ts";
+} from "./outboxItems.ts";
+import type { OutboxEntry, OutboxItem } from "./outboxItems.ts";
+import { actionRefusal, sitRefusal } from "./refusals.ts";
 import { MAX_RETRY_MS, RETRY_MS, retryDelay } from "./retries.ts";
 import {
   findSeated,
   isOwed,
   isPlaying,
-  isSeatTaken,
-  isSettling,
   movedPlayers,
   seatedSittings,
   seatsOf,
-  sittingInRound,
-  sittingsAfter,
 } from "./sittings.ts";
-import type { Sitting } from "./sittings.ts";
 import { createSocketReports } from "./socketReports.ts";
 import type { ReportHost } from "./socketReports.ts";
 import { removeTable, saveSeatsTaken } from "./tableCodes.ts";
@@ -345,22 +338,14 @@ export function openHostedTable<
     }
     const seatedBefore = record.sittings;
     const seatsTakenBefore = seatsTaken();
-    const before = changes.sittings ?? record.sittings;
-    const { sittings, payments } = sittingsAfter(
-      before,
-      events.map(game.walletChange).filter((change) => change !== null),
-      state.round?.departedSeats ?? [],
+    const { sittings, outbox, dropped } = owedAfterIntent(
+      name,
+      { ...record, ...changes },
+      game,
+      result,
+      Date.now(),
     );
-    const { kept, dropped } = capRounds([
-      ...(changes.outbox ?? record.outbox),
-      ...[
-        ...payments.map(({ sitting, kind, cents }) =>
-          payoutEntry(ledgerSitting(sitting), kind, cents),
-        ),
-        ...events.flatMap((event) => roundEntries(event, before)),
-      ].map((entry) => newItem(entry, Date.now())),
-    ]);
-    save({ ...changes, state, sittings, outbox: kept });
+    save({ ...changes, state, sittings, outbox });
     markMoved(movedPlayers(seatedBefore, sittings), state.seq);
     for (const { entry } of dropped) {
       logError("roundDropped", "Too many rounds are unsent", {
@@ -392,32 +377,6 @@ export function openHostedTable<
     return null;
   }
 
-  function roundEntries(
-    event: Event,
-    sittings: ReadonlyArray<Sitting<Seat>>,
-  ): ReadonlyArray<OutboxEntry> {
-    const result = game.roundResult(event);
-    if (result === null) {
-      return [];
-    }
-    return [
-      {
-        kind: "round",
-        ref: `${record.instanceId}:${event.seq}`,
-        tableId: name,
-        endedAtSeconds: Math.floor(Date.now() / 1000),
-        summary: result.summary,
-        players: result.seats.map(({ seat, wageredCents, netCents }) => {
-          const { userId, ref } = sittingInRound(sittings, seat);
-          return { seat, userId, sittingRef: ref, wageredCents, netCents };
-        }),
-        outcome: result.outcome,
-        hands: result.hands,
-        shoe: result.shoe,
-      },
-    ];
-  }
-
   /** One line of JSON. Never pass it a card or the shoe's order. */
   function logInfo(log: string, details: LogDetails): void {
     console.info(JSON.stringify({ log, table: name, ...details }));
@@ -436,20 +395,9 @@ export function openHostedTable<
 
   function hostRefusal(
     { userId, movedSeq }: Sender,
-    { seat, seq }: SitMessage,
+    message: SitMessage,
   ): HostRefusal | null {
-    if (seq < movedSeq()) {
-      return "tooLate";
-    }
-    if (isSettling(record.sittings, userId)) {
-      return "handUnsettled";
-    }
-    if (isSeatTaken(record.sittings, seat)) {
-      return "seatTaken";
-    }
-    return record.pendingSit === null && !isOwed(record.sittings, userId)
-      ? null
-      : "tableBusy";
+    return sitRefusal(record, { userId, movedSeq: movedSeq() }, message);
   }
 
   /** Why the player isn't sitting, or null once they are. */
@@ -586,29 +534,17 @@ export function openHostedTable<
   }
 
   /**
-   * Sends what's wanted with everything else for the same wallets, since a
-   * player's entries land in order. What Postgres doesn't take waits for the
-   * alarm, which is stored first, and what it never will is dropped. A sitting
-   * goes once its `cashOut` is one or the other.
+   * Sends what's wanted. What Postgres doesn't take waits for the alarm, which
+   * is stored first, and what it never will is dropped.
    */
   async function sendOutbox(
     isWanted: (item: OutboxItem) => boolean,
   ): Promise<void> {
-    const wanted = record.outbox.filter(isWanted);
-    if (wanted.length === 0) {
+    const { sent, outbox } = nextSend(record.outbox, isWanted, Date.now());
+    if (sent.length === 0) {
       return;
     }
-    const wallets = new Set(wanted.map(({ entry }) => walletOf(entry)));
-    const sent = record.outbox.filter(
-      (item) =>
-        wanted.includes(item) ||
-        (walletOf(item.entry) !== null && wallets.has(walletOf(item.entry))),
-    );
-    save({
-      outbox: record.outbox.map((item) =>
-        sent.includes(item) ? nextAttempt(item, Date.now()) : item,
-      ),
-    });
+    save({ outbox });
     const { recorded, refused, failures, batchError } = await sendEntries(
       { game: gameName, rules: record.state.rules },
       sent.map(({ entry }) => entry),
@@ -626,13 +562,7 @@ export function openHostedTable<
       });
     }
     const done = [...recorded, ...refused.map(({ entry }) => entry)];
-    const endedRefs = new Set(
-      done.flatMap(({ kind, ref }) => (kind === "cashOut" ? [ref] : [])),
-    );
-    save({
-      outbox: record.outbox.filter(({ entry }) => !done.includes(entry)),
-      sittings: record.sittings.filter(({ ref }) => !endedRefs.has(ref)),
-    });
+    save(owedAfterSend(record, done));
     for (const userId of new Set(done.map(walletOf))) {
       if (userId !== null) {
         void reportWallet(userId);
@@ -668,11 +598,14 @@ export function openHostedTable<
     { userId, movedSeq }: Sender,
     { seat, seq, action }: ActMessage,
   ): Refusal | null {
-    if (!seatsOf(record.sittings, userId).includes(seat)) {
-      return "notSeated";
-    }
-    if (seq < movedSeq() || game.isLate(record.state, action, seq)) {
-      return "tooLate";
+    const refusal = actionRefusal(
+      record,
+      { userId, movedSeq: movedSeq() },
+      { seat, seq },
+      game.isLate(record.state, action, seq),
+    );
+    if (refusal !== null) {
+      return refusal;
     }
     try {
       return run({ ...action, seat }, userId);
@@ -850,10 +783,6 @@ function movedCents(entry: OutboxEntry): LogDetails {
         balanceChangeCents: entry.balanceChangeCents,
         debtChangeCents: entry.debtChangeCents,
       };
-}
-
-function isUnsent({ attempts }: OutboxItem): boolean {
-  return attempts === 0;
 }
 
 /** What Postgres answers, or an error once a sit has waited long enough for it. */
