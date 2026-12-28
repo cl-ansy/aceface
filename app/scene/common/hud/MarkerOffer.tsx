@@ -14,26 +14,30 @@ import { debtCentsAtom } from "@/state/wallet";
 
 import { STARTING_GRANT_CENTS } from "../../../../apiContract.ts";
 
-/** What saving the account does for a broke guest. The credits wait until no table has their money. */
-function saveText(hasDebt: boolean, isSeated: boolean): string {
+const TAKE_MARKER = "Take a marker";
+
+/** What a broke guest can do. The credits for saving wait until no table has their money. */
+function guestText(hasDebt: boolean, isSeated: boolean): string {
   const credits = formatCredits(STARTING_GRANT_CENTS);
+  const marker = `Or take a marker for a loan of ${formatAmount(MARKER_CENTS)}.`;
   if (isSeated) {
     return hasDebt
-      ? `Or save your account to clear your debt, then leave to reach ${formatAmount(STARTING_GRANT_CENTS)}.`
-      : `Or save your account to get back to ${credits} once you leave.`;
+      ? `Save your account to clear your debt, then leave to reach ${credits}. ${marker}`
+      : `Save your account to get back to ${credits} once you leave. ${marker}`;
   }
   return hasDebt
-    ? `Or save your account to clear your debt and get back to ${credits}.`
-    : `Or save your account to get back to ${credits}.`;
+    ? `Save your account to clear your debt and get back to ${credits}. ${marker}`
+    : `Save your account to get back to ${credits}. ${marker}`;
 }
 
-/** In place of the bet while you're broke: a marker to take, an account to save for a guest, and how to get to bankruptcy. */
+/** In place of the bet while you're broke: a marker to take and how to get to bankruptcy, or for a guest an account to save first. */
 export function MarkerOffer({
   disabled,
   bankruptcy,
   sideActions,
   onTake,
 }: {
+  /** Whether the marker's key is off. */
   disabled: boolean;
   bankruptcy: BankruptcyOffer;
   /** Bankruptcy, on a phone while it's offered. */
@@ -44,26 +48,32 @@ export function MarkerOffer({
   const hasDebt = (useAtomValue(debtCentsAtom) ?? 0) > 0;
   const isSeated = useAtomValue(heldSeatAtom) !== null;
   const setAccountDialog = useSetAtom(accountDialogAtom);
-  const saveAction: SideAction = {
-    label: "Save account",
-    disabled: false,
-    onClick: () => setAccountDialog(true),
-  };
+  if (isGuest) {
+    return (
+      <NoticeRow
+        sideActions={[
+          ...sideActions,
+          { label: TAKE_MARKER, letter: MARKER_KEY, disabled, onClick: onTake },
+        ]}
+        text={<p>{guestText(hasDebt, isSeated)}</p>}
+      >
+        <Button onClick={() => setAccountDialog(true)}>Save account</Button>
+      </NoticeRow>
+    );
+  }
   return (
     <NoticeRow
-      sideActions={isGuest ? [...sideActions, saveAction] : sideActions}
+      sideActions={sideActions}
       text={
         <p>
           Take a marker for a loan of {formatCredits(MARKER_CENTS)}.
-          {isGuest && ` ${saveText(hasDebt, isSeated)}`}
-          {!isGuest &&
-            bankruptcy === "afterLeaving" &&
+          {bankruptcy === "afterLeaving" &&
             " To declare bankruptcy, leave your seat."}
         </p>
       }
     >
       <Button shortcut={MARKER_KEY} disabled={disabled} onClick={onTake}>
-        Take a marker
+        {TAKE_MARKER}
       </Button>
     </NoticeRow>
   );

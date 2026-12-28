@@ -117,16 +117,16 @@ describe("MarkerOffer for a guest", () => {
   }
 
   it.each([
-    ["with no debt", {}, "Or save your account to get back to 1,000 credits."],
+    ["with no debt", {}, "Save your account to get back to 1,000 credits."],
     [
       "with a debt",
       { debtCents: DEBT_CENTS },
-      "Or save your account to clear your debt and get back to 1,000 credits.",
+      "Save your account to clear your debt and get back to 1,000 credits.",
     ],
     [
       "in a seat",
       { isSeated: true },
-      "Or save your account to get back to 1,000 credits once you leave.",
+      "Save your account to get back to 1,000 credits once you leave.",
     ],
     [
       "in a seat with a debt",
@@ -134,13 +134,13 @@ describe("MarkerOffer for a guest", () => {
         debtCents: DEBT_CENTS,
         isSeated: true,
       },
-      "Or save your account to clear your debt, then leave to reach 1,000.",
+      "Save your account to clear your debt, then leave to reach 1,000 credits.",
     ],
   ])("says what saving the account does %s", (_name, options, text) => {
     guestOffer(options);
 
-    expect(screen.getByText(/^Take a marker for/).textContent).toBe(
-      `Take a marker for a loan of 1,000 credits. ${text}`,
+    expect(screen.getByText(/^Save your account/).textContent).toBe(
+      `${text} Or take a marker for a loan of 1,000.`,
     );
   });
 
@@ -152,12 +152,30 @@ describe("MarkerOffer for a guest", () => {
     expect(store.get(accountDialogAtom)).toBe(true);
   });
 
-  it("keeps bankruptcy first", () => {
+  it("keeps the marker's M key", () => {
+    guestOffer();
+
+    expect(
+      screen
+        .getByRole("button", { name: "Take a marker" })
+        .getAttribute("aria-keyshortcuts"),
+    ).toBe("M");
+  });
+
+  it("turns the marker off while the table can't hear you", () => {
+    guestOffer({ disabled: true });
+
+    expect(
+      screen.getByRole("button", { name: "Take a marker" }),
+    ).toHaveProperty("disabled", true);
+  });
+
+  it("puts saving last, where the main key is, after bankruptcy and the marker", () => {
     guestOffer({ debtCents: DEBT_CENTS, sideActions: [BANKRUPTCY] });
 
     expect(
       screen.getAllByRole("button").map(({ textContent }) => textContent),
-    ).toEqual(["Bankruptcy", "Save account", "Take a markerM"]);
+    ).toEqual(["Bankruptcy", "Take a markerM", "Save account"]);
   });
 
   it("says nothing of it to a saved player", () => {

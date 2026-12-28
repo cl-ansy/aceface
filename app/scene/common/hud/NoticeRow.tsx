@@ -39,6 +39,7 @@ export function NoticeRow({
           <Button
             key={sideAction.label}
             variant="side"
+            shortcut={sideAction.letter}
             disabled={sideAction.disabled}
             onClick={sideAction.onClick}
           >
