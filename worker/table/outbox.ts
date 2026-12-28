@@ -5,8 +5,11 @@ import { isMovementRefused, recordEntries } from "../money.ts";
 import type { LedgerEntry } from "../money.ts";
 import { hasCode, withClient } from "../postgres.ts";
 import type { Queryable } from "../postgres.ts";
-import { walletOf } from "./outboxItems.ts";
-import type { OutboxEntry, RoundEntry } from "./outboxItems.ts";
+import { nextSend, owedAfterSend, walletOf } from "./outboxItems.ts";
+import type { OutboxEntry, OutboxItem, RoundEntry } from "./outboxItems.ts";
+import type { SocketReports } from "./socketReports.ts";
+import type { LogDetails } from "./tableLog.ts";
+import type { TableCore } from "./tableStorage.ts";
 
 // https://www.postgresql.org/docs/current/errcodes-appendix.html
 const NOT_NULL_VIOLATION = "23502";
@@ -46,6 +49,75 @@ export type RoundTable = {
   readonly game: GameName;
   readonly rules: unknown;
 };
+
+/**
+ * Sends what's wanted. What Postgres doesn't take waits for the alarm, which
+ * is stored first, and what it never will is dropped.
+ */
+export function createOutboxSender<Seat extends number>(
+  {
+    currentRecord,
+    save,
+    logError,
+  }: TableCore<{ readonly rules: unknown }, Seat, "outbox" | "sittings">,
+  game: GameName,
+  {
+    reportWallet,
+    reportElsewhere,
+  }: Pick<SocketReports, "reportWallet" | "reportElsewhere">,
+): (isWanted: (item: OutboxItem) => boolean) => Promise<void> {
+  return async (isWanted) => {
+    const { state, outbox: before } = currentRecord();
+    const { sent, outbox } = nextSend(before, isWanted, Date.now());
+    if (sent.length === 0) {
+      return;
+    }
+    save({ outbox });
+    const { recorded, refused, failures, batchError } = await sendEntries(
+      { game, rules: state.rules },
+      sent.map(({ entry }) => entry),
+    );
+    if (batchError !== null) {
+      logError("outboxBatchFailed", batchError, { entries: sent.length });
+    }
+    for (const { entry, error } of failures) {
+      logError("outboxEntryFailed", error, entryDetails(entry));
+    }
+    for (const { entry, error } of refused) {
+      logError("outboxEntryDropped", error, {
+        ...entryDetails(entry),
+        ...movedCents(entry),
+      });
+    }
+    const done = [...recorded, ...refused.map(({ entry }) => entry)];
+    save(owedAfterSend(currentRecord(), done));
+    for (const userId of new Set(done.map(walletOf))) {
+      if (userId !== null) {
+        void reportWallet(userId);
+      }
+    }
+    for (const entry of recorded) {
+      if (entry.kind === "cashOut") {
+        reportElsewhere(entry.userId);
+      }
+    }
+  };
+}
+
+/** Whose entry it is and which one, for a log line. Never its amounts or a round's cards. */
+function entryDetails(entry: OutboxEntry): LogDetails {
+  return { user: walletOf(entry), ref: entry.ref, kind: entry.kind };
+}
+
+/** What a dropped movement was worth, so it can be put right by hand. */
+function movedCents(entry: OutboxEntry): LogDetails {
+  return entry.kind === "round"
+    ? {}
+    : {
+        balanceChangeCents: entry.balanceChangeCents,
+        debtChangeCents: entry.debtChangeCents,
+      };
+}
 
 /**
  * Writes entries to Postgres, once each however often they're sent. When the

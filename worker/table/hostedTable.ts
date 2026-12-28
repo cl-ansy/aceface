@@ -17,16 +17,8 @@ import { buyIn, openWallet, refundBuyIn } from "../money.ts";
 import type { LedgerSitting } from "../money.ts";
 import { withClient } from "../postgres.ts";
 import { nextAlarmAt } from "./alarmTime.ts";
-import { sendEntries } from "./outbox.ts";
-import {
-  isUnsent,
-  newItem,
-  nextSend,
-  owedAfterIntent,
-  owedAfterSend,
-  walletOf,
-} from "./outboxItems.ts";
-import type { OutboxEntry, OutboxItem } from "./outboxItems.ts";
+import { createOutboxSender } from "./outbox.ts";
+import { isUnsent, newItem, owedAfterIntent, walletOf } from "./outboxItems.ts";
 import { actionRefusal, sitRefusal } from "./refusals.ts";
 import { RETRY_MS } from "./retries.ts";
 import { createSeatReports } from "./seatReports.ts";
@@ -41,10 +33,8 @@ import {
 import { createSocketReports } from "./socketReports.ts";
 import type { ReportHost } from "./socketReports.ts";
 import { createTableLog } from "./tableLog.ts";
-import type { LogDetails } from "./tableLog.ts";
 import { insertRecord, readRecord, updateRecord } from "./tableStorage.ts";
 import type { PendingSit, TableRecord } from "./tableStorage.ts";
-import { tellTables } from "./tellTables.ts";
 import { createVacancy } from "./vacancy.ts";
 
 /** How long a sit waits for Postgres to take the money, and as long again to give it back. */
@@ -94,7 +84,6 @@ export type HostedTable = {
 };
 
 export type TableHost = ReportHost & {
-  readonly name: string;
   readonly storage: DurableObjectStorage;
   readonly hasSockets: () => boolean;
   /** Notes on each of the player's sockets that they've just sat down or left. */
@@ -183,11 +172,9 @@ export function openHostedTable<
   };
   const seatReports = createSeatReports(core, isPermanent);
   const vacancy = createVacancy(core, isPermanent, { hasSockets, remove });
-  const { reportWallet, reportNames } = createSocketReports(
-    host,
-    core.currentRecord,
-    logError,
-  );
+  const reports = createSocketReports(host, core.currentRecord, logError);
+  const { reportWallet, reportElsewhere, reportNames } = reports;
+  const sendOutbox = createOutboxSender(core, gameName, reports);
 
   function storedRecord(): TableRecord<State, Seat> | null {
     const stored = readRecord<Stored, Seat>(storage.sql);
@@ -448,53 +435,6 @@ export function openHostedTable<
     }
   }
 
-  /**
-   * Sends what's wanted. What Postgres doesn't take waits for the alarm, which
-   * is stored first, and what it never will is dropped.
-   */
-  async function sendOutbox(
-    isWanted: (item: OutboxItem) => boolean,
-  ): Promise<void> {
-    const { sent, outbox } = nextSend(record.outbox, isWanted, Date.now());
-    if (sent.length === 0) {
-      return;
-    }
-    save({ outbox });
-    const { recorded, refused, failures, batchError } = await sendEntries(
-      { game: gameName, rules: record.state.rules },
-      sent.map(({ entry }) => entry),
-    );
-    if (batchError !== null) {
-      logError("outboxBatchFailed", batchError, { entries: sent.length });
-    }
-    for (const { entry, error } of failures) {
-      logError("outboxEntryFailed", error, entryDetails(entry));
-    }
-    for (const { entry, error } of refused) {
-      logError("outboxEntryDropped", error, {
-        ...entryDetails(entry),
-        ...movedCents(entry),
-      });
-    }
-    const done = [...recorded, ...refused.map(({ entry }) => entry)];
-    save(owedAfterSend(record, done));
-    for (const userId of new Set(done.map(walletOf))) {
-      if (userId !== null) {
-        void reportWallet(userId);
-      }
-    }
-    for (const entry of recorded) {
-      if (entry.kind === "cashOut") {
-        reportElsewhere(entry.userId);
-      }
-    }
-  }
-
-  /** Has the player's pages at other tables hear what this one did to their wallet. */
-  function reportElsewhere(userId: string): void {
-    tellTables(userId, (table) => table.reportWallet(userId), name);
-  }
-
   /** Null for a seq the table hasn't reached too, which no view of its own has. */
   function parse(message: string | ArrayBuffer): ClientMessage | null {
     if (typeof message !== "string") {
@@ -675,21 +615,6 @@ export function openHostedTable<
       }
     },
   };
-}
-
-/** Whose entry it is and which one, for a log line. Never its amounts or a round's cards. */
-function entryDetails(entry: OutboxEntry): LogDetails {
-  return { user: walletOf(entry), ref: entry.ref, kind: entry.kind };
-}
-
-/** What a dropped movement was worth, so it can be put right by hand. */
-function movedCents(entry: OutboxEntry): LogDetails {
-  return entry.kind === "round"
-    ? {}
-    : {
-        balanceChangeCents: entry.balanceChangeCents,
-        debtChangeCents: entry.debtChangeCents,
-      };
 }
 
 /** What Postgres answers, or an error once a sit has waited long enough for it. */

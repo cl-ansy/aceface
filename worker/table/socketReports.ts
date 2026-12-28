@@ -7,8 +7,10 @@ import { walletOf } from "./outboxItems.ts";
 import { RETRY_MS } from "./retries.ts";
 import { hasLeftUnpaid, seatedSittings } from "./sittings.ts";
 import type { TableRecord } from "./tableStorage.ts";
+import { tellTables } from "./tellTables.ts";
 
 export type ReportHost = {
+  readonly name: string;
   /** Sends every socket the message for its user. */
   readonly broadcast: (messageFor: (userId: string) => string) => void;
   readonly isConnected: (userId: string) => boolean;
@@ -21,19 +23,23 @@ type ReportedRecord = Pick<
   "sittings" | "pendingSit" | "outbox"
 >;
 
+export type SocketReports = {
+  readonly reportWallet: (userId: string) => Promise<void>;
+  /** Has the player's pages at other tables hear what this one did to their wallet. */
+  readonly reportElsewhere: (userId: string) => void;
+  readonly reportNames: () => Promise<void>;
+};
+
 /** Tells sockets what Postgres has. `save` replaces the table's record, so `currentRecord` is called again after every await. */
 export function createSocketReports(
-  { broadcast, isConnected, send }: ReportHost,
+  { name: table, broadcast, isConnected, send }: ReportHost,
   currentRecord: () => ReportedRecord,
   logError: (
     log: string,
     error: unknown,
     details?: { readonly user: string },
   ) => void,
-): {
-  readonly reportWallet: (userId: string) => Promise<void>;
-  readonly reportNames: () => Promise<void>;
-} {
+): SocketReports {
   /** The newest read of each player's wallet, the only one that's reported. */
   const walletReads = new Map<string, symbol>();
   /** The newest read of the seated players' names, the only one that's sent. */
@@ -64,6 +70,10 @@ export function createSocketReports(
         }
       }, RETRY_MS);
     }
+  }
+
+  function reportElsewhere(userId: string): void {
+    tellTables(userId, (other) => other.reportWallet(userId), table);
   }
 
   async function reportNames(): Promise<void> {
@@ -101,7 +111,7 @@ export function createSocketReports(
     }
   }
 
-  return { reportWallet, reportNames };
+  return { reportWallet, reportElsewhere, reportNames };
 }
 
 /** Whether the wallet in Postgres is still to change by something the table has done, or by a hand the player left. */
