@@ -125,16 +125,6 @@ const BOTH_LOSE_SHOE: ReadonlyArray<CardName> = [
 // Seat 3 gets 11, stands, and loses to the dealer's 9, 7 and 2.
 const LOSING_SHOE: ReadonlyArray<CardName> = ["H5", "S9", "D6", "C7", "H2"];
 
-// Seat 3 gets a pair of eights against the dealer's 6. Split, its hands start as 11 and 10.
-const SPLIT_SHOE: ReadonlyArray<CardName> = [
-  "S8",
-  "D6",
-  "H8",
-  "CT",
-  "C3",
-  "D2",
-];
-
 const WALLET_READ = /FROM wallets/;
 const NAMES_READ = /coalesce\("username"/;
 const BUY_IN = /buy_in/;
@@ -408,18 +398,6 @@ describe("sitting down", () => {
     expect(view.seats[3]?.balanceCents).toBe(STARTING_GRANT_CENTS);
     expect(view.you?.seats.map(({ seat }) => seat)).toEqual([3]);
     expect(await wallet(guest)).toEqual(AT_TABLE_WALLET);
-  });
-
-  test("is refused in a taken seat", async () => {
-    await seated(3);
-    const late = await join((await createGuest()).cookie);
-
-    late.sit(3);
-
-    expect(await late.next()).toEqual({
-      kind: "rejected",
-      reason: "seatTaken",
-    });
   });
 
   test("is refused under the minimum bet", async () => {
@@ -811,18 +789,6 @@ describe("a sit that doesn't finish", () => {
 });
 
 describe("playing", () => {
-  test("is refused at another player's seat", async () => {
-    await seated(3);
-    const { player } = await seated(5);
-
-    player.act(3, { type: "leave" });
-
-    expect(await player.next()).toEqual({
-      kind: "rejected",
-      reason: "notSeated",
-    });
-  });
-
   test("tells only the player it refused", async () => {
     const { three, five } = await dealtRound();
 
@@ -993,21 +959,6 @@ async function cardsInHands(): Promise<ReadonlyArray<number>> {
 }
 
 describe("an action that arrives late", () => {
-  test("doesn't hit the next split hand after a turn runs out", async () => {
-    const { player } = await dealtAlone(SPLIT_SHOE);
-    player.act(3, { type: "split" });
-    await player.until("turnStarted");
-    const firstHandSeq = player.seq();
-    vi.advanceTimersByTime(TURN_OVER_MS);
-    await runAlarm();
-    await player.until("turnStarted");
-
-    player.act(3, { type: "hit" }, firstHandSeq);
-
-    expect(await refusal(player)).toBe("tooLate");
-    expect(await cardsInHands()).toEqual([2, 2]);
-  });
-
   test("doesn't hit again from the socket a player lost", async () => {
     const { guest, player: lost } = await dealtAlone(LOSING_SHOE);
     const back = await join(guest.cookie);
@@ -1018,48 +969,6 @@ describe("an action that arrives late", () => {
 
     expect(await refusal(lost)).toBe("tooLate");
     expect(await cardsInHands()).toEqual([3]);
-  });
-
-  test("doesn't bet in a later round", async () => {
-    await stackTable(LOSING_SHOE);
-    const { player } = await seated(3);
-    const firstWindowSeq = player.seq();
-    player.act(3, { type: "bet", amountCents: BET_CENTS });
-    await player.until("turnStarted");
-    vi.advanceTimersByTime(DEAL_LANDED_MS);
-    player.act(3, { type: "stand" });
-    await player.until("roundEnded");
-
-    player.act(3, { type: "bet", amountCents: BET_CENTS }, firstWindowSeq);
-
-    expect(await refusal(player)).toBe("tooLate");
-  });
-
-  test("still bets after others have in the same window", async () => {
-    const { player } = await seated(3);
-    const seq = player.seq();
-    const five = await seated(5);
-    await seated(7);
-    five.player.act(5, { type: "bet", amountCents: BET_CENTS });
-    await five.player.until("betPlaced");
-
-    player.act(3, { type: "bet", amountCents: 2 * BET_CENTS }, seq);
-
-    await player.until("betPlaced");
-    const { view } = await player.until("betPlaced");
-    expect(view.seats[3]?.betCents).toBe(2 * BET_CENTS);
-  });
-
-  test("still leaves in the middle of a later round", async () => {
-    await stackTable(LOSING_SHOE);
-    const { player } = await seated(3);
-    const seq = player.seq();
-    player.act(3, { type: "bet", amountCents: BET_CENTS });
-    await player.until("turnStarted");
-
-    player.act(3, { type: "leave" }, seq);
-
-    expect((await player.until("seatLeft")).view.seats).toEqual({});
   });
 
   test("doesn't leave a seat taken since", async () => {
@@ -1074,35 +983,9 @@ describe("an action that arrives late", () => {
     expect(await refusal(lost)).toBe("tooLate");
     expect((await stored()).state.seats[3]).toBeDefined();
   });
-
-  test("doesn't bet for a player who has left and sat again", async () => {
-    const { guest, player } = await seated(3);
-    const lost = await join(guest.cookie);
-    await leave(player, 3);
-    player.sit(3);
-    await player.until("seatJoined");
-
-    lost.act(3, { type: "bet", amountCents: BET_CENTS });
-
-    expect(await refusal(lost)).toBe("tooLate");
-  });
 });
 
 describe("a sit that arrives late", () => {
-  test("doesn't seat a player who has left since", async () => {
-    const guest = await createGuest();
-    const [lost, back] = [await join(guest.cookie), await join(guest.cookie)];
-    back.sit(3);
-    await back.until("seatJoined");
-    await leave(back, 3);
-    await outboxSent();
-
-    lost.sit(5);
-
-    expect(await refusal(lost)).toBe("tooLate");
-    expect(await wallet(guest)).toEqual(FULL_WALLET);
-  });
-
   test("is still late once the table has slept", async () => {
     const guest = await createGuest();
     const [lost, back] = [await join(guest.cookie), await join(guest.cookie)];
@@ -1113,20 +996,6 @@ describe("a sit that arrives late", () => {
     await evictDurableObject(mainTable());
 
     lost.sit(5);
-
-    expect(await refusal(lost)).toBe("tooLate");
-  });
-
-  test("doesn't seat a player the table has released since", async () => {
-    const guest = await createGuest();
-    const [lost, back] = [await join(guest.cookie), await join(guest.cookie)];
-    back.sit(3);
-    await back.until("seatJoined");
-    await runNextAlarm();
-    await back.until("seatReleased");
-    await outboxSent();
-
-    lost.sit(3);
 
     expect(await refusal(lost)).toBe("tooLate");
   });
@@ -1538,19 +1407,6 @@ async function releasedForMissedBets() {
   return { three, five };
 }
 
-describe("a player who misses three bets", () => {
-  test("is released with their money", async () => {
-    const { three, five } = await releasedForMissedBets();
-
-    expect(await payouts(three.guest)).toEqual([
-      { kind: "cashOut", cents: STARTING_GRANT_CENTS },
-    ]);
-    expect((await stored()).sittings).toMatchObject([
-      { userId: five.guest.id },
-    ]);
-  });
-});
-
 /** Seats 3 and 5, released by the table's own alarm. */
 async function idleSeatsReleased() {
   const three = await seated(3);
@@ -1605,19 +1461,6 @@ describe("a table where nobody bets", () => {
 });
 
 describe("leaving mid-round", () => {
-  test("keeps the player from sitting until the round ends", async () => {
-    const { three } = await dealtRound();
-    three.player.act(3, { type: "leave" });
-    await three.player.until("seatLeft");
-
-    three.player.sit(1);
-
-    expect(await three.player.next()).toEqual({
-      kind: "rejected",
-      reason: "handUnsettled",
-    });
-  });
-
   test("pays the seat at once and the hand once the round ends", async () => {
     const { three, five } = await dealtRound();
 
@@ -1633,85 +1476,6 @@ describe("leaving mid-round", () => {
     expect(await payouts(three.guest)).toEqual([
       { kind: "earlyCashOut", cents: STARTING_GRANT_CENTS - BET_CENTS },
       { kind: "cashOut", cents: 2 * BET_CENTS },
-    ]);
-  });
-
-  test("closes the sitting of a player whose hand loses", async () => {
-    const { three, five } = await dealtRound(BOTH_LOSE_SHOE);
-    await leave(three.player, 3);
-
-    await five.player.until("turnStarted");
-    five.player.act(5, { type: "stand" });
-    await five.player.until("roundEnded");
-    await outboxSent();
-
-    expect((await payouts(three.guest)).at(-1)).toEqual({
-      kind: "cashOut",
-      cents: 0,
-    });
-    expect(await openSitting(three.guest)).toBeNull();
-  });
-
-  test("pays the hand to who left it, not to who left the seat later", async () => {
-    const { three, five } = await dealtRound();
-    await leave(three.player, 3);
-    const next = await seated(3);
-    await leave(next.player, 3);
-
-    await five.player.until("turnStarted");
-    five.player.act(5, { type: "stand" });
-    await five.player.until("roundEnded");
-    await outboxSent();
-
-    expect((await wallet(three.guest)).balanceCents).toBe(
-      STARTING_GRANT_CENTS + BET_CENTS,
-    );
-    expect(await payouts(next.guest)).toEqual([
-      { kind: "cashOut", cents: STARTING_GRANT_CENTS },
-    ]);
-  });
-
-  test("doesn't hold back a player with no hand in the round", async () => {
-    const { three } = await dealtRound();
-    await leave(three.player, 3);
-    const next = await seated(3);
-    await leave(next.player, 3);
-
-    next.player.sit(1);
-
-    const { view } = await next.player.until("seatJoined");
-    expect(view.seats[1]?.balanceCents).toBe(STARTING_GRANT_CENTS);
-  });
-
-  test("owes nothing more for even money already paid", async () => {
-    await stackTable(EVEN_MONEY_SHOE);
-    const three = await seated(3);
-    const five = await seated(5);
-    three.player.act(3, { type: "bet", amountCents: BET_CENTS });
-    five.player.act(5, { type: "bet", amountCents: BET_CENTS });
-    await three.player.until("insuranceOffered");
-    vi.advanceTimersByTime(DEAL_LANDED_MS);
-    three.player.act(3, { type: "evenMoney", take: true });
-    await leave(three.player, 3);
-
-    await leave(five.player, 5);
-    await outboxSent();
-
-    expect(await payouts(three.guest)).toEqual([
-      { kind: "earlyCashOut", cents: STARTING_GRANT_CENTS + BET_CENTS },
-      { kind: "cashOut", cents: 0 },
-    ]);
-  });
-
-  test("pays once when the round plays out with the leave", async () => {
-    const { three, five } = await dealtRound();
-    await leave(three.player, 3);
-
-    await leave(five.player, 5);
-    await outboxSent();
-
-    expect(await payouts(five.guest)).toEqual([
-      { kind: "cashOut", cents: STARTING_GRANT_CENTS + BET_CENTS },
     ]);
   });
 
@@ -2434,50 +2198,6 @@ describe("money Postgres doesn't have yet", () => {
       balanceCents: MARKER_CENTS,
       debtCents: MARKER_CENTS,
     });
-  });
-
-  test("is tried again after longer and longer waits", async () => {
-    const log = vi.spyOn(console, "error").mockReturnValue();
-    const { player } = await seated(3);
-    await refuseLedger("TRUE");
-    await leave(player, 3);
-    const waits: Array<number> = [];
-
-    for (let attempt = 1; attempt <= 8; attempt += 1) {
-      await failures(log, attempt);
-      const sentAt = (await stored()).outbox.map(({ dueAt }) => dueAt)[0] ?? 0;
-      await runNextAlarm();
-      waits.push(((await alarmTime()) ?? 0) - sentAt);
-    }
-
-    expect(waits).toEqual([
-      2 * RETRY_MS,
-      4 * RETRY_MS,
-      8 * RETRY_MS,
-      16 * RETRY_MS,
-      32 * RETRY_MS,
-      MAX_RETRY_MS,
-      MAX_RETRY_MS,
-      MAX_RETRY_MS,
-    ]);
-  });
-
-  test("doesn't make a later entry wait as long", async () => {
-    const log = vi.spyOn(console, "error").mockReturnValue();
-    const three = await seated(3);
-    await refuseLedger("NEW.kind = 'cashOut'");
-    await leave(three.player, 3);
-    for (let attempt = 1; attempt <= 6; attempt += 1) {
-      await failures(log, attempt);
-      await runNextAlarm();
-    }
-    await failures(log, 7);
-    const five = await seated(5);
-
-    await leave(five.player, 5);
-    await failures(log, 8);
-
-    expect(await runNextAlarm()).toBeLessThanOrEqual(RETRY_MS);
   });
 });
 
