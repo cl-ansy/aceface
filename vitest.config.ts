@@ -8,6 +8,12 @@ const SIMULATION_FILES = "{app,engine}/**/*.sim.test.ts";
 // Simulation tests play a minute's worth of seeded random sessions: only `pnpm test:sim` runs them.
 const runsSimulations = process.env.SIM === "1";
 
+// Tests of pure code. Each file in the worker project starts a workerd and a database, which these do without.
+const WORKER_TESTS_IN_NODE = [
+  "worker/table/sittings.test.ts",
+  "worker/table/tableNames.test.ts",
+];
+
 // https://developers.cloudflare.com/turnstile/troubleshooting/testing/
 const TURNSTILE_ALWAYS_PASSES_SECRET_KEY =
   "1x0000000000000000000000000000000AA";
@@ -25,6 +31,7 @@ const nodeProject = defineProject({
           "engine/**/*.test.ts",
           "app/**/*.test.{ts,tsx}",
           "db/**/*.test.ts",
+          ...WORKER_TESTS_IN_NODE,
           "oxlint.config.test.ts",
         ],
     exclude: runsSimulations
@@ -58,6 +65,7 @@ const workerProject = defineProject({
     globalSetup: ["db/testDatabases.ts"],
     setupFiles: ["worker/testing/loadWorker.ts"],
     include: ["worker/**/*.test.ts"],
+    exclude: [...configDefaults.exclude, ...WORKER_TESTS_IN_NODE],
     // Its ES module wraps a CommonJS one in a way the plugin can't load unbundled.
     deps: { optimizer: { ssr: { enabled: true, include: ["obscenity"] } } },
   },
