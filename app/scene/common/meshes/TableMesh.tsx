@@ -2,10 +2,19 @@ import type { Mesh } from "three";
 
 import { useTableModel } from "@/scene/common/meshes/gltf/useTableModel";
 import ModelMesh from "@/scene/common/meshes/ModelMesh";
-import { useLookMaterial } from "@/scene/dev/looks/useLook";
+import OutlineMesh from "@/scene/dev/looks/OutlineMesh";
+import { useLookMaterial, useLookOutline } from "@/scene/dev/looks/useLook";
 
 function TableZone({ mesh }: { readonly mesh: Mesh }) {
-  return <ModelMesh mesh={mesh} material={useLookMaterial(mesh)} />;
+  const material = useLookMaterial(mesh);
+  const outline = useLookOutline(mesh);
+
+  return (
+    <>
+      <ModelMesh mesh={mesh} material={material} />
+      {outline && <OutlineMesh outline={outline} />}
+    </>
+  );
 }
 
 export default function TableMesh() {

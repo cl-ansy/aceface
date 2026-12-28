@@ -12,6 +12,8 @@ export type Look = {
   readonly roomColor: string;
   /** In place of the lamp and the edge lights. The environment stays, for the cards and chips. */
   readonly lights: ReactNode;
+  /** A line round the table's parts and the stools, its width in the scene's units. */
+  readonly outline?: { readonly color: string; readonly width: number };
 };
 
 /** The entry for a mesh in a look's table of colours or tones, by the mesh's name. */
