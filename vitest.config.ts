@@ -98,7 +98,7 @@ const workerProject = defineProject({
         ssr: {
           enabled: true,
           include: BUNDLED_DEPENDENCIES,
-          rolldownOptions: { external: [/^node:/, /^cloudflare:/] },
+          rolldownOptions: { external: [/^node:/] },
         },
       },
     },
