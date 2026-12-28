@@ -2,16 +2,18 @@ import { Instance, Instances } from "@react-three/drei";
 
 import { stoolPlacement, TABLE } from "@/lib/table";
 import { useTableModel } from "@/scene/common/meshes/gltf/useTableModel";
+import { useLookMaterial } from "@/scene/dev/looks/useLook";
 
 // One draw call for all seven. Each Instance takes the stool node's own
 // transform, which holds meshopt's dequantization, inside its seat's placement.
 export default function Stools() {
   const { stool } = useTableModel();
+  const material = useLookMaterial(stool);
 
   return (
     <Instances
       geometry={stool.geometry}
-      material={stool.material}
+      material={material}
       limit={TABLE.cupHolders.length}
       castShadow
       receiveShadow

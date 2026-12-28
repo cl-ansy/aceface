@@ -3,6 +3,7 @@ import { Environment, Lightformer } from "@react-three/drei";
 import { Object3D } from "three";
 
 import { TABLE } from "@/lib/table";
+import { useLook } from "@/scene/dev/looks/useLook";
 
 const LAMP_COLOR = "#fffaf3";
 const EDGE_COLOR = "#3ee8ff";
@@ -39,8 +40,8 @@ const SHOE_LIGHT_POSITION = [-19, 9, 10] as const;
 const SHOE_LIGHT_SIZE = 16;
 const SHOE_LIGHT_INTENSITY = 1.6;
 
-/** A lamp over the table, a little colour from either side, and what shiny things reflect. */
-export default function TableLighting() {
+/** A lamp over the table and a little colour from either side. */
+function LampLight() {
   const [lampTarget] = useState(() => new Object3D());
 
   return (
@@ -71,7 +72,17 @@ export default function TableLighting() {
         color={EDGE_COLOR}
         intensity={RIGHT_EDGE_INTENSITY}
       />
+    </>
+  );
+}
 
+/** The lamp and the edge lights, or a look's own, and what shiny things reflect. */
+export default function TableLighting() {
+  const look = useLook();
+
+  return (
+    <>
+      {look === null ? <LampLight /> : look.lights}
       <Environment resolution={ENVIRONMENT_RESOLUTION}>
         <Lightformer
           position={[0, CEILING_HEIGHT, 0]}
