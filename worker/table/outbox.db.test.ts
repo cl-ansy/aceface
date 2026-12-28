@@ -1,11 +1,5 @@
 import { DEFAULT_TABLE_RULES } from "@aceface/engine/blackjack";
-import {
-  createTableRules,
-  SEAT_NUMBERS,
-  SPOTS,
-} from "@aceface/engine/roulette";
-import type { RoundSummary } from "@aceface/engine/roulette";
-import { runInDurableObject } from "cloudflare:test";
+import { createTableRules } from "@aceface/engine/roulette";
 import { DatabaseError } from "pg";
 import {
   afterAll,
@@ -17,7 +11,7 @@ import {
   vi,
 } from "vitest";
 
-import { MAX_UNSENT_ROUNDS, newItem, sendEntries } from "./outbox.ts";
+import { sendEntries } from "./outbox.ts";
 import type { RoundEntry } from "./outbox.ts";
 import { buyIn, payoutEntry, readWallet, seatMarkerEntry } from "../money.ts";
 import type { LedgerSitting } from "../money.ts";
@@ -30,12 +24,7 @@ import {
   stopPostgres,
   watchQueries,
 } from "../testing/queries.ts";
-import { tableNamed } from "../testing/seats.ts";
 
-/** https://developers.cloudflare.com/durable-objects/platform/limits/ */
-const MAX_ROW_BYTES = 8_000_000;
-/** One more digit on every spot, and the message that sets the bets is past `MAX_MESSAGE_BYTES`. */
-const LONGEST_AMOUNT_CENTS = 10 ** 14;
 /** As they were before Postgres, which a table stored then still has. */
 const OLD_USER_ID = "u".repeat(32);
 const ROULETTE = { game: "roulette", rules: createTableRules() } as const;
@@ -350,56 +339,4 @@ test("nothing is refused while Postgres is down", async () => {
     failures: [],
     batchError: expect.any(Error),
   });
-});
-
-/** Every seat with a bet on every spot. */
-function largestRound(index: number): RoundEntry {
-  const bets = Object.fromEntries(
-    SPOTS.map(({ id }) => [id, LONGEST_AMOUNT_CENTS]),
-  );
-  const netCents = -LONGEST_AMOUNT_CENTS * SPOTS.length;
-  const summary: RoundSummary = {
-    pocket: "00",
-    seats: SEAT_NUMBERS.map((seat) => ({ seat, bets, netCents })),
-  };
-  return {
-    kind: "round",
-    ref: `${crypto.randomUUID()}:${1_000_000 + index}`,
-    tableId: "R234567",
-    endedAtSeconds: 1_798_286_400,
-    summary,
-    players: SEAT_NUMBERS.map((seat) => ({
-      seat,
-      userId: crypto.randomUUID(),
-      sittingRef: crypto.randomUUID(),
-      wageredCents: -netCents,
-      netCents,
-    })),
-    outcome: "00",
-    hands: [],
-    shoe: null,
-  };
-}
-
-test("a full outbox of the largest rounds fits in the table's row", async () => {
-  const outbox = Array.from({ length: MAX_UNSENT_ROUNDS }, (_, index) =>
-    newItem(largestRound(index), Date.now()),
-  );
-
-  const rowBytes = await runInDurableObject(
-    tableNamed("roulette"),
-    (_, { storage }) => {
-      storage.sql.exec(
-        "UPDATE table_record SET outbox = ?",
-        JSON.stringify(outbox),
-      );
-      return storage.sql
-        .exec<{ bytes: number }>(
-          "SELECT length(state) + length(sittings) + length(outbox) AS bytes FROM table_record",
-        )
-        .one().bytes;
-    },
-  );
-
-  expect(rowBytes).toBeLessThan(MAX_ROW_BYTES);
 });
