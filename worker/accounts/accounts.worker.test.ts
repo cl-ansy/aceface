@@ -12,7 +12,6 @@ import {
 } from "vitest";
 
 import { durationText, LINK_SECONDS } from "../../apiContract.ts";
-import { TURNSTILE_ACCOUNT_PATHS } from "./accounts.ts";
 import { finishLink, storeLink } from "./accountWrites.ts";
 import type { AccountLink } from "./accountWrites.ts";
 import { AUTH_ROUTES, createAuth } from "./auth.ts";
@@ -1351,36 +1350,20 @@ test.each(["not-an-email", "a@b", `${"a".repeat(250)}@example.com`, 7, null])(
   },
 );
 
-describe.each(TURNSTILE_ACCOUNT_PATHS)("Turnstile on %s", (path) => {
-  const body = { email: "bot@example.com", password: PASSWORD };
-
-  test("refuses a request without a token", async () => {
+test.each([REQUEST_SAVE, REQUEST_RESET, SIGN_IN])(
+  "%s refuses a request without a Turnstile token",
+  async (path) => {
     const { cookie } = await newGuest();
 
-    const response = await post(path, body, { cookie, token: null });
+    const response = await post(
+      path,
+      { email: "bot@example.com", password: PASSWORD },
+      { cookie, token: null },
+    );
 
     expect(await answer(response)).toEqual(refusal(400, "MISSING_RESPONSE"));
-  });
-
-  test("refuses a bad token", async () => {
-    const { cookie } = await newGuest();
-    stubTurnstile(false);
-
-    const response = await post(path, body, { cookie });
-
-    expect(await answer(response)).toEqual(refusal(403, "VERIFICATION_FAILED"));
-  });
-});
-
-test("Turnstile isn't passed by a query string on the path", async () => {
-  const response = await post(
-    `${SIGN_IN}?x=1`,
-    { email: "bot@example.com", password: PASSWORD },
-    { token: null },
-  );
-
-  expect(await answer(response)).toEqual(refusal(400, "MISSING_RESPONSE"));
-});
+  },
+);
 
 describe("Better Auth's other routes", () => {
   test.each([

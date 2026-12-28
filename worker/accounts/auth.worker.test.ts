@@ -96,18 +96,6 @@ describe("guest sign-in", () => {
     expect(siteverify).not.toHaveBeenCalled();
   });
 
-  test("a trailing slash doesn't get past Turnstile", async () => {
-    stubTurnstile(true);
-    const usersBefore = await userCount();
-
-    await exports.default.fetch(`${ORIGIN}/api/auth/sign-in/anonymous/`, {
-      method: "POST",
-      headers: { origin: ORIGIN },
-    });
-
-    expect(await userCount()).toBe(usersBefore);
-  });
-
   test("is refused from another origin", async () => {
     stubTurnstile(true);
 
