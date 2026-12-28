@@ -551,14 +551,15 @@ describe("a purse making change", () => {
   });
 });
 
-describe("chips coming home from a 4,999 win", () => {
+describe("chips coming home from a win past RACK_PLACES chips", () => {
+  // The last of the payout wait for a place in the rack, and land after the bet.
   it("land from the bottom of each column up", () => {
     const table = messageTable([SEAT], WIN_SHOE, {
-      balanceCents: TEN_THOUSAND_CREDITS_CENTS,
+      balanceCents: SIX_HUNDRED_THOUSAND_CREDITS_CENTS,
     });
     const snapshot = table.snapshot();
     const updates = [
-      table.act({ type: "bet", amountCents: AWKWARD_BET_CENTS }),
+      table.act({ type: "bet", amountCents: QUARTER_MILLION_CREDITS_CENTS }),
       table.act({ type: "stand" }),
     ];
 

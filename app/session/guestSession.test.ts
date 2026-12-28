@@ -244,8 +244,6 @@ describe("a visitor with no session", () => {
 });
 
 describe("the browser's other tabs", () => {
-  /** Lets a message on the channel arrive. */
-  const CHANNEL_WAIT_MS = 50;
   const heard = vi.fn<() => void>();
   let stopListening: () => void;
 
@@ -268,13 +266,11 @@ describe("the browser's other tabs", () => {
 
   it("hear nothing from a tab that finds its session, so none sets off another", async () => {
     isSignedIn = true;
+    const posted = vi.spyOn(BroadcastChannel.prototype, "postMessage");
 
     await createGuestSession(requestToken, onAccount).signIn();
-    await new Promise((resolve) => {
-      setTimeout(resolve, CHANNEL_WAIT_MS);
-    });
 
-    expect(heard).not.toHaveBeenCalled();
+    expect(posted).not.toHaveBeenCalled();
   });
 });
 

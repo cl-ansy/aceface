@@ -445,22 +445,23 @@ describe("nextPurse", () => {
   it(`keeps a colour up within ${MAX_PURSE_CHIPS} chips when the fewest values need more`, () => {
     const purse: Purse = {
       runs: [
-        { denomination: 10_000, chips: 1 },
-        { denomination: 1000, chips: 28 },
-        { denomination: 25, chips: 39 },
-        { denomination: 1, chips: 13 },
+        { denomination: 10_000, chips: 46 },
+        { denomination: 100, chips: 13 },
+        { denomination: 25, chips: 4 },
+        { denomination: 5, chips: 1 },
+        { denomination: 1, chips: 6 },
       ],
       places: new Map(),
     };
 
-    const after = nextPurse(purse, NO_FLOW, 3_898_800, true);
+    const after = nextPurse(purse, NO_FLOW, 46_141_100, true);
 
+    // Eleven 1s stand in a column fewer, but come to 71 chips in all.
     expect(after.runs).toEqual([
-      { denomination: 10_000, chips: 1 },
-      { denomination: 1000, chips: 28 },
-      { denomination: 100, chips: 9 },
-      { denomination: 25, chips: 3 },
-      { denomination: 1, chips: 13 },
+      { denomination: 10_000, chips: 46 },
+      { denomination: 100, chips: 14 },
+      { denomination: 10, chips: 1 },
+      { denomination: 1, chips: 1 },
     ]);
   });
 

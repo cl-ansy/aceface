@@ -98,6 +98,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -598,9 +599,6 @@ function openPage(hash: string) {
 }
 
 describe("a link from an email", () => {
-  /** Lets a message on the channel arrive. */
-  const CHANNEL_WAIT_MS = 50;
-
   it("opens the account's dialog", () => {
     openPage("#save=abc&email=ada%40example.com&player=p1");
 
@@ -656,18 +654,14 @@ describe("a link from an email", () => {
     });
   });
 
-  it("isn't lost to a reload on a page whose session has ended", async () => {
+  // A page whose session has ended would hear it too, and reload over the link.
+  it("announces nothing from a page that shows an account", () => {
     store.set(accountAtom, GUEST);
-    serverSays(null);
-    const unbind = bindAccountChanges(store);
+    const posted = vi.spyOn(BroadcastChannel.prototype, "postMessage");
 
     openPage("#save=abc");
-    await new Promise((resolve) => {
-      setTimeout(resolve, CHANNEL_WAIT_MS);
-    });
 
-    expect(reload).not.toHaveBeenCalled();
-    unbind();
+    expect(posted).not.toHaveBeenCalled();
   });
 
   it("leaves the dialog closed when there's none", () => {

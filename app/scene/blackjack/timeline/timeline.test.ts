@@ -312,11 +312,11 @@ describe("createTimeline", () => {
     // The hole card is the fourth card out.
     const landsAt = DEAL_START_MS + 3 * DEAL_STAGGER_MS + DEAL_MS;
 
-    expect(
-      rollsOf(timeline, "dealer:1", landsAt).every(
-        (roll) => Math.cos(roll) < 0,
-      ),
-    ).toBe(true);
+    const facings = rollsOf(timeline, "dealer:1", landsAt).map((roll) =>
+      Math.cos(roll) < 0 ? "down" : "up",
+    );
+
+    expect(new Set(facings)).toEqual(new Set(["down"]));
   });
 
   it("keeps the shoe's next card at the mouth through a deal", () => {
