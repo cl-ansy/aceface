@@ -29,10 +29,11 @@ import { CHIP_CAPACITY } from "@/scene/blackjack/pieces/chipStack";
 import { MAX_PURSE_CHIPS, PURSE_SLOTS } from "@/scene/blackjack/pieces/purse";
 import {
   chipLayout,
+  chipSeat,
+  isChipKey,
   isPurseKey,
-  pieceOf,
 } from "@/scene/blackjack/pieces/layout";
-import type { PieceKey } from "@/scene/blackjack/pieces/layout";
+import type { ChipKey, PieceKey } from "@/scene/blackjack/pieces/layout";
 import type { PieceTarget } from "@/scene/common/timeline/moves";
 import { choreograph } from "@/scene/blackjack/timeline/choreography";
 import { seededRandom } from "@/scene/common/timeline/random";
@@ -196,7 +197,13 @@ function sessionFor(id: number): Session {
  * still to bet. A seat that can't cover a bet takes a marker, or now and
  * then leaves.
  */
-function play({ id, seats, balanceCents, minBetCents, maxBetCents }: Session) {
+export function play({
+  id,
+  seats,
+  balanceCents,
+  minBetCents,
+  maxBetCents,
+}: Session) {
   const random = seededRandom(id + SESSION_COUNT);
   let state: TableState = seatedTable(seats, {
     balanceCents,
@@ -326,26 +333,58 @@ function timelineErrors(
 
 type Layout = ReadonlyMap<PieceKey, PieceTarget>;
 
-function purseChips(layout: Layout, seat: SeatNumber) {
-  return [...layout].filter(
-    ([key]) => isPurseKey(key) && key.split(":")[1] === String(seat),
-  );
+type Chip = {
+  readonly key: ChipKey;
+  readonly credits: number;
+  readonly target: PieceTarget;
+};
+type SeatChips = {
+  readonly purse: ReadonlyArray<Chip>;
+  readonly boxes: ReadonlyArray<Chip>;
+};
+type ChipsBySeat = ReadonlyMap<SeatNumber, SeatChips>;
+const NO_CHIPS: SeatChips = { purse: [], boxes: [] };
+
+/** Each seat's chips in a layout, read once since every check asks for them. */
+function chipsBySeat(layout: Layout): ChipsBySeat {
+  const seats = new Map<
+    SeatNumber,
+    { readonly purse: Array<Chip>; readonly boxes: Array<Chip> }
+  >();
+  for (const [key, target] of layout) {
+    if (!isChipKey(key)) {
+      continue;
+    }
+    const seat = chipSeat(key);
+    const chips = seats.get(seat) ?? { purse: [], boxes: [] };
+    seats.set(seat, chips);
+    if (isPurseKey(key)) {
+      chips.purse.push({ key, credits: Number(key.split(":")[2]), target });
+    } else {
+      chips.boxes.push({
+        key,
+        credits: chipDenomination(target.layer),
+        target,
+      });
+    }
+  }
+  return seats;
 }
 
-function boxChips(layout: Layout, seat: SeatNumber) {
-  return [...layout].filter(
-    ([key]) =>
-      pieceOf(key) === "chip" &&
-      !isPurseKey(key) &&
-      key.split(":")[1] === String(seat),
-  );
+function purseChips(chips: ChipsBySeat, seat: SeatNumber): ReadonlyArray<Chip> {
+  return (chips.get(seat) ?? NO_CHIPS).purse;
 }
 
-function boxCredits(layout: Layout, seat: SeatNumber): number {
-  return boxChips(layout, seat).reduce(
-    (sum, [, { layer }]) => sum + chipDenomination(layer),
-    0,
-  );
+function boxChips(chips: ChipsBySeat, seat: SeatNumber): ReadonlyArray<Chip> {
+  return (chips.get(seat) ?? NO_CHIPS).boxes;
+}
+
+function creditsOf(chips: ReadonlyArray<Chip>): number {
+  return chips.reduce((sum, { credits }) => sum + credits, 0);
+}
+
+function purseCredits(chips: ChipsBySeat, seat: SeatNumber): number {
+  return creditsOf(purseChips(chips, seat));
 }
 
 /**
@@ -354,54 +393,51 @@ function boxCredits(layout: Layout, seat: SeatNumber): number {
  * into the rack.
  */
 function betsFromThePurse(
-  current: Layout,
-  next: Layout,
+  current: ChipsBySeat,
+  next: ChipsBySeat,
+  nextLayout: Layout,
   seat: SeatNumber,
 ): boolean {
   const givesBack = boxChips(current, seat).some(
-    ([key, { layer }]) => next.get(key)?.layer !== layer,
+    ({ key, target }) => nextLayout.get(key)?.layer !== target.layer,
   );
-  const drawn = boxCredits(next, seat) - boxCredits(current, seat);
+  const drawn =
+    creditsOf(boxChips(next, seat)) - creditsOf(boxChips(current, seat));
   const paid = purseCredits(current, seat) - purseCredits(next, seat);
   return !givesBack && drawn > 0 && paid === drawn;
 }
 
-function purseCredits(layout: Layout, seat: SeatNumber): number {
-  return purseChips(layout, seat).reduce(
-    (sum, [key]) => sum + Number(key.split(":")[2]),
-    0,
-  );
-}
-
 /** The credits in chips of at least `value`. */
-function creditsFrom(layout: Layout, seat: SeatNumber, value: number): number {
-  return purseChips(layout, seat)
-    .map(([key]) => Number(key.split(":")[2]))
-    .filter((denomination) => denomination >= value)
-    .reduce((sum, denomination) => sum + denomination, 0);
-}
-
-function largestValue(layout: Layout, seat: SeatNumber): number {
-  return Math.max(
-    0,
-    ...purseChips(layout, seat).map(([key]) => Number(key.split(":")[2])),
+function creditsFrom(
+  chips: ChipsBySeat,
+  seat: SeatNumber,
+  value: number,
+): number {
+  return creditsOf(
+    purseChips(chips, seat).filter(({ credits }) => credits >= value),
   );
 }
 
-function purseColumns(layout: Layout, seat: SeatNumber): number {
+function largestValue(chips: ChipsBySeat, seat: SeatNumber): number {
+  return Math.max(0, ...purseChips(chips, seat).map(({ credits }) => credits));
+}
+
+function purseColumns(chips: ChipsBySeat, seat: SeatNumber): number {
   return new Set(
-    purseChips(layout, seat).map(
-      ([, { pose }]) => `${pose.x.toFixed(6)},${pose.z.toFixed(6)}`,
+    purseChips(chips, seat).map(
+      ({ target: { pose } }) => `${pose.x.toFixed(6)},${pose.z.toFixed(6)}`,
     ),
   ).size;
 }
 
 /** How many chips of each value a seat's purse holds. */
-function purseCounts(layout: Layout, seat: SeatNumber): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const [key] of purseChips(layout, seat)) {
-    const value = key.split(":")[2] ?? "";
-    counts.set(value, (counts.get(value) ?? 0) + 1);
+function purseCounts(
+  chips: ChipsBySeat,
+  seat: SeatNumber,
+): ReadonlyMap<number, number> {
+  const counts = new Map<number, number>();
+  for (const { credits } of purseChips(chips, seat)) {
+    counts.set(credits, (counts.get(credits) ?? 0) + 1);
   }
   return counts;
 }
@@ -436,16 +472,18 @@ function isTooBigToDraw(credits: number): boolean {
   );
 }
 
-const SESSIONS = Array.from({ length: SESSION_COUNT }, (_, index) =>
-  sessionFor(index + 1),
+/** Every session the simulation plays. */
+export const SESSIONS: ReadonlyArray<Session> = Array.from(
+  { length: SESSION_COUNT },
+  (_, index) => sessionFor(index + 1),
 );
 
 type Analysis = {
   readonly seats: ReadonlyArray<SeatNumber>;
   readonly ends: ReadonlyArray<{
     readonly view: PublicView;
-    readonly current: Layout;
-    readonly next: Layout;
+    readonly current: ChipsBySeat;
+    readonly next: ChipsBySeat;
   }>;
   readonly wide: ReadonlyArray<string>;
   readonly overlapping: ReadonlyArray<string>;
@@ -472,23 +510,28 @@ function analysed(session: Session): Analysis {
   const heldChipsTraded: Array<string> = [];
   const betsIntoTheRack: Array<string> = [];
   const creditsNotFresh: Array<string> = [];
+  let nextChips: ChipsBySeat | undefined;
   for (const { event, view, current, next } of layoutSteps(snapshot, events)) {
+    // A step starts from the layout the last one ended with.
+    const currentChips = nextChips ?? chipsBySeat(current);
+    nextChips = chipsBySeat(next);
     const at = `${event.type} ${event.seq}`;
     if (event.type === "roundEnded") {
-      ends.push({ view, current, next });
+      ends.push({ view, current: currentChips, next: nextChips });
     }
     if (event.type === "seatCredited") {
-      const played = purseChips(next, event.seat).map(([key]) => key);
-      const fresh = purseChips(chipLayout(view), event.seat).map(
-        ([key]) => key,
+      const played = purseChips(nextChips, event.seat).map(({ key }) => key);
+      const fresh = purseChips(chipsBySeat(chipLayout(view)), event.seat).map(
+        ({ key }) => key,
       );
       if (played.join() !== fresh.join()) {
         creditsNotFresh.push(`${at}: seat ${event.seat}`);
       }
     }
     for (const seat of seats) {
-      if (purseColumns(next, seat) > PURSE_SLOTS) {
-        wide.push(`${at}: seat ${seat}, ${purseColumns(next, seat)} columns`);
+      const columns = purseColumns(nextChips, seat);
+      if (columns > PURSE_SLOTS) {
+        wide.push(`${at}: seat ${seat}, ${columns} columns`);
       }
     }
     overlapping.push(...seatOverlaps(next).map((it) => `${at}: ${it}`));
@@ -497,8 +540,8 @@ function analysed(session: Session): Analysis {
         if (back.length === 0 || out.length > 0) {
           continue;
         }
-        const after = purseCounts(next, seat);
-        for (const [value, chips] of purseCounts(current, seat)) {
+        const after = purseCounts(nextChips, seat);
+        for (const [value, chips] of purseCounts(currentChips, seat)) {
           if ((after.get(value) ?? 0) < chips) {
             heldChipsTraded.push(
               `${at}: seat ${seat}, ${value}s ${chips} to ${after.get(value) ?? 0}`,
@@ -510,7 +553,7 @@ function analysed(session: Session): Analysis {
     const { moves } = choreograph(event, current, next);
     if (BETS.has(event.type)) {
       for (const seat of seats) {
-        if (betsFromThePurse(current, next, seat)) {
+        if (betsFromThePurse(currentChips, nextChips, next, seat)) {
           betsIntoTheRack.push(
             ...chipsIntoTheRack(moves, current, seat).map(
               (it) => `${at}: ${it}`,
@@ -548,131 +591,123 @@ function analysed(session: Session): Analysis {
   };
 }
 
-describe.each(SESSIONS)(
-  "a random session $id, seats $seats from $balanceCents cents, table min $minBetCents and max $maxBetCents",
-  (session) => {
-    let run: Analysis | undefined;
-    beforeAll(() => {
-      run = analysed(session);
-    });
-    // Seven seats' layouts for every event add up, so let each session go.
-    afterAll(() => {
-      run = undefined;
-    });
-    const ran = (): Analysis => {
-      if (run === undefined) {
-        throw new Error("The session hasn't been played");
-      }
-      return run;
-    };
-    const seatedAt = (view: PublicView) =>
-      ran().seats.filter((seat) => view.seats[seat] !== undefined);
+/** The files `SESSIONS` are split over, to play on as many cores: `purse.1.sim.test.ts` to `purse.4.sim.test.ts`. */
+const PARTS = 4;
 
-    it("plays at least one round", () => {
-      expect(ran().ends.length).toBeGreaterThan(0);
-    });
+/** Plays one part of the sessions and checks how their chips stand and move. */
+export function describeSessions(part: 1 | 2 | 3 | 4): void {
+  describe.each(SESSIONS.filter(({ id }) => id % PARTS === part - 1))(
+    "a random session $id, seats $seats from $balanceCents cents, table min $minBetCents and max $maxBetCents",
+    (session) => {
+      let run: Analysis | undefined;
+      beforeAll(() => {
+        run = analysed(session);
+      });
+      // Seven seats' layouts for every event add up, so let each session go.
+      afterAll(() => {
+        run = undefined;
+      });
+      const ran = (): Analysis => {
+        if (run === undefined) {
+          throw new Error("The session hasn't been played");
+        }
+        return run;
+      };
+      const seatedAt = (view: PublicView) =>
+        ran().seats.filter((seat) => view.seats[seat] !== undefined);
 
-    it("leaves every purse holding its balance's whole credits", () => {
-      const off = ran().ends.flatMap(({ view, next }) =>
-        seatedAt(view).flatMap((seat) =>
-          isTooBigToDraw(wholeCredits(view, seat)) ||
-          purseCredits(next, seat) === wholeCredits(view, seat)
-            ? []
-            : [
-                `seat ${seat}: ${purseCredits(next, seat)} for ${wholeCredits(view, seat)}`,
-              ],
-        ),
-      );
+      it("plays at least one round", () => {
+        expect(ran().ends.length).toBeGreaterThan(0);
+      });
 
-      expect(off).toEqual([]);
-    });
+      it("leaves every purse holding its balance's whole credits", () => {
+        const off = ran().ends.flatMap(({ view, next }) =>
+          seatedAt(view).flatMap((seat) =>
+            isTooBigToDraw(wholeCredits(view, seat)) ||
+            purseCredits(next, seat) === wholeCredits(view, seat)
+              ? []
+              : [
+                  `seat ${seat}: ${purseCredits(next, seat)} for ${wholeCredits(view, seat)}`,
+                ],
+          ),
+        );
 
-    it("gives up its largest value only for credits it loses", () => {
-      const broken = ran().ends.flatMap(({ view, current, next }) =>
-        seatedAt(view).flatMap((seat) => {
-          const largest = largestValue(current, seat);
-          const lost = Math.max(
-            0,
-            purseCredits(current, seat) - purseCredits(next, seat),
-          );
-          const before = creditsFrom(current, seat, largest);
-          const after = creditsFrom(next, seat, largest);
-          // Paying what it lost can break one more of them for change.
-          const given = largest * Math.ceil(lost / Math.max(largest, 1));
-          return isTooBigToDraw(wholeCredits(view, seat)) ||
-            after >= before - given
-            ? []
-            : [`seat ${seat}: its ${largest}s, ${before} to ${after}`];
-        }),
-      );
+        expect(off).toEqual([]);
+      });
 
-      expect(broken).toEqual([]);
-    });
+      it("gives up its largest value only for credits it loses", () => {
+        const broken = ran().ends.flatMap(({ view, current, next }) =>
+          seatedAt(view).flatMap((seat) => {
+            const largest = largestValue(current, seat);
+            const lost = Math.max(
+              0,
+              purseCredits(current, seat) - purseCredits(next, seat),
+            );
+            const before = creditsFrom(current, seat, largest);
+            const after = creditsFrom(next, seat, largest);
+            // Paying what it lost can break one more of them for change.
+            const given = largest * Math.ceil(lost / Math.max(largest, 1));
+            return isTooBigToDraw(wholeCredits(view, seat)) ||
+              after >= before - given
+              ? []
+              : [`seat ${seat}: its ${largest}s, ${before} to ${after}`];
+          }),
+        );
 
-    it(`ends every round with no purse past ${MAX_PURSE_CHIPS} chips`, () => {
-      const oversize = ran().ends.flatMap(({ view, next }) =>
-        seatedAt(view).flatMap((seat) =>
-          purseChips(next, seat).length > MAX_PURSE_CHIPS
-            ? [`seat ${seat}: ${purseChips(next, seat).length} chips`]
-            : [],
-        ),
-      );
+        expect(broken).toEqual([]);
+      });
 
-      expect(oversize).toEqual([]);
-    });
+      it(`ends every round with no purse past ${MAX_PURSE_CHIPS} chips`, () => {
+        const oversize = ran().ends.flatMap(({ view, next }) =>
+          seatedAt(view).flatMap((seat) =>
+            purseChips(next, seat).length > MAX_PURSE_CHIPS
+              ? [`seat ${seat}: ${purseChips(next, seat).length} chips`]
+              : [],
+          ),
+        );
 
-    it(`never stands a purse in more than ${PURSE_SLOTS} columns`, () => {
-      expect(ran().wide).toEqual([]);
-    });
+        expect(oversize).toEqual([]);
+      });
 
-    it("breaks a credited balance as a new seat's purse", () => {
-      expect(ran().creditsNotFresh).toEqual([]);
-    });
+      it(`never stands a purse in more than ${PURSE_SLOTS} columns`, () => {
+        expect(ran().wide).toEqual([]);
+      });
 
-    it("keeps every chip a purse holds when chips come home mid-round", () => {
-      expect(ran().heldChipsTraded).toEqual([]);
-    });
+      it("breaks a credited balance as a new seat's purse", () => {
+        expect(ran().creditsNotFresh).toEqual([]);
+      });
 
-    it("sends no chip into the rack for a bet its purse pays exactly", () => {
-      expect(ran().betsIntoTheRack).toEqual([]);
-    });
+      it("keeps every chip a purse holds when chips come home mid-round", () => {
+        expect(ran().heldChipsTraded).toEqual([]);
+      });
 
-    it("keeps every seat's purse clear of its neighbours'", () => {
-      expect(ran().overlapping).toEqual([]);
-    });
+      it("sends no chip into the rack for a bet its purse pays exactly", () => {
+        expect(ran().betsIntoTheRack).toEqual([]);
+      });
 
-    it("lands no chip over a gap in its column", () => {
-      expect(ran().outOfOrder).toEqual([]);
-    });
+      it("keeps every seat's purse clear of its neighbours'", () => {
+        expect(ran().overlapping).toEqual([]);
+      });
 
-    it("sends no two chips through one rack place at once", () => {
-      expect(ran().rackCrowded).toEqual([]);
-    });
+      it("lands no chip over a gap in its column", () => {
+        expect(ran().outOfOrder).toEqual([]);
+      });
 
-    it("lands every chip coming home on a purse chip new to the layout", () => {
-      expect(ran().stray).toEqual([]);
-    });
+      it("sends no two chips through one rack place at once", () => {
+        expect(ran().rackCrowded).toEqual([]);
+      });
 
-    it("shows no chip up inside another", () => {
-      expect(ran().crowded).toEqual([]);
-    });
+      it("lands every chip coming home on a purse chip new to the layout", () => {
+        expect(ran().stray).toEqual([]);
+      });
 
-    it("never needs more chips than the meshes hold", () => {
-      expect(ran().overCapacity).toEqual([]);
-    });
-  },
-);
+      it("shows no chip up inside another", () => {
+        expect(ran().crowded).toEqual([]);
+      });
 
-describe("the random sessions", () => {
-  it("credit a seat whose purse still holds chips", () => {
-    const credited = SESSIONS.some((session) =>
-      play(session).events.some(
-        (event) =>
-          event.type === "seatCredited" &&
-          event.balanceCents - event.amountCents >= CENTS_PER_CREDIT,
-      ),
-    );
-
-    expect(credited).toBe(true);
-  });
-});
+      it("never needs more chips than the meshes hold", () => {
+        expect(ran().overCapacity).toEqual([]);
+      });
+    },
+  );
+}

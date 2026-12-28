@@ -5,7 +5,7 @@ import { configDefaults, defineConfig, defineProject } from "vitest/config";
 import { copyTemplate } from "./db/testDatabases.ts";
 
 const SIMULATION_FILES = "{app,engine}/**/*.sim.test.ts";
-// Simulation tests play minutes of seeded random sessions: only `pnpm test:sim` runs them.
+// Simulation tests play a minute's worth of seeded random sessions: only `pnpm test:sim` runs them.
 const runsSimulations = process.env.SIM === "1";
 
 // https://developers.cloudflare.com/turnstile/troubleshooting/testing/
