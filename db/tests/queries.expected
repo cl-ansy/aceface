@@ -398,6 +398,34 @@ made|CD67EF
 == remove_table
 DELETE 0
 
+== place_in_lobby
+lobby_code|has_seat
+K7M2QX|f
+(1 row)
+
+== report_lobby
+UPDATE 1
+
+== visit_lobby_table
+is_there
+t
+(1 row)
+
+== visited_lobbies
+code
+K7M2QX
+(1 row)
+
+== visited_lobby_tables
+name
+K7M2QX-roulette-1
+(1 row)
+
+== close_lobby
+is_closed
+f
+(1 row)
+
 == reserve_guess
 is_counted
 t
