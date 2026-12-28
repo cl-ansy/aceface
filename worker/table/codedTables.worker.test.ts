@@ -27,6 +27,7 @@ import { USER_ID_HEADER } from "./tableObject.ts";
 import { tableName } from "./tables.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
+import { holdAnswer } from "../testing/holds.ts";
 import { acceptAll, refuseLedger } from "../testing/ledger.ts";
 import {
   endClients,
@@ -41,7 +42,7 @@ import {
   tableNamed,
 } from "../testing/seats.ts";
 import type { TablePlayer } from "../testing/seats.ts";
-import { requestSocket } from "../testing/socket.ts";
+import { acceptSocket, requestSocket } from "../testing/socket.ts";
 import { waitFor } from "../testing/waitFor.ts";
 
 const BET_CENTS = 1000;
@@ -151,6 +152,20 @@ function vacatedAt(table = code): Promise<number | null> {
           "SELECT vacated_at FROM table_record",
         )
         .one().vacated_at,
+  );
+}
+
+/** Which start of the table is stored, and how far it's got. */
+function storedGame() {
+  return runInDurableObject(tableNamed(code), (_, { storage }) =>
+    storage.sql
+      .exec<{ instanceId: string; seq: number; seated: number }>(
+        `SELECT instance_id AS instanceId,
+           json_extract(state, '$.seq') AS seq,
+           json_array_length(sittings) AS seated
+         FROM table_record`,
+      )
+      .one(),
   );
 }
 
@@ -615,6 +630,30 @@ describe("a visit that races the cleanup", () => {
 
     await removed();
     expect(visit?.status).toBe(404);
+  });
+
+  test("keeps what's stored when its socket opens before the delete is answered", async () => {
+    await leaveTable(await join(owner));
+    const before = await storedGame();
+    const hold = holdAnswer(REMOVAL);
+    await runCleanup();
+    await hold.held();
+    const socket = acceptSocket(await requestLate());
+
+    try {
+      hold.release();
+      socket.send(JSON.stringify({ type: "sit", seat: 3, seq: before.seq }));
+
+      // The sit asks Postgres twice, so the cleanup has had its answer by the end of it.
+      await waitFor(async () => {
+        expect(await storedGame()).toMatchObject({
+          instanceId: before.instanceId,
+          seated: 1,
+        });
+      });
+    } finally {
+      socket.close();
+    }
   });
 });
 

@@ -1,5 +1,6 @@
 import { blackjack } from "@aceface/engine/blackjack";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { Client } from "pg";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
@@ -285,10 +286,13 @@ describe("a sit that doesn't finish", () => {
     const hold = holdQuery(BUY_IN);
     player.sit(3);
     await hold.held();
+    const connect = vi.spyOn(Client.prototype, "connect");
 
     await runAlarm();
-    hold.release();
 
+    // A refund would be connecting by now, and one that lands first keeps the buy-in out.
+    expect(connect).not.toHaveBeenCalled();
+    hold.release();
     const { view } = await player.until("seatJoined");
     expect(view.seats[3]?.balanceCents).toBe(STARTING_GRANT_CENTS);
     expect(await wallet(guest)).toEqual(AT_TABLE_WALLET);
