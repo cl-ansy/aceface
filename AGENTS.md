@@ -25,14 +25,28 @@ pnpm preview     # cf build, then vite preview
 pnpm typecheck   # cf workers types, then tsc -b over the per-folder tsconfigs
 pnpm lint        # cf workers types, then oxlint with @cloudflare/oxlint-config and type-aware rules (oxlint.config.ts)
 pnpm format      # prettier --write over the repo (tailwind + classnames plugins)
-pnpm test        # vitest run over the three projects in vitest.config.ts, simulation tests left out
+pnpm test        # vitest run over the unit, db and worker projects
 pnpm test:sim    # the simulation tests, *.sim.test.ts: about 20 seconds
-pnpm verify      # format:check, lint, typecheck, test. CI runs all but format:check in parallel jobs, with db/tests/run.sh, test:sim and the build; Workers Builds runs all but the tests
+pnpm verify      # format:check, lint, typecheck, test. CI runs all but format:check, with db/tests/run.sh, test:sim and the build; Workers Builds runs all but the tests
 ```
 
-Tests import from `vitest`, and `vitest.config.ts` splits them into three projects. `node` runs `engine/`, `app/` and `oxlint.config.test.ts` in Node, and `db` runs `db/`, which needs Postgres. The `node` files share one process's modules and globals, so a test undoes whatever it changes in them, and a file with `vi.mock` calls `vi.resetModules()` in a `vi.hoisted` and in an `afterAll`. A test that clicks or types starts with `// @vitest-environment happy-dom` and uses Testing Library. `worker` runs `worker/**/*.test.ts` inside workerd through `@cloudflare/vitest-plugin`, with the bindings `cloudflare.config.ts` declares, and calls the Worker with `exports.default.fetch` from `cloudflare:workers`. It waits with `waitFor` from `worker/testing/`, never `vi.waitFor`, which checks ten times less often. The few that need no workerd run in `node`, listed in `WORKER_TESTS_IN_NODE`. `pnpm exec vitest run --project worker` runs one. Keep the plugin on the miniflare version `@cloudflare/vite-plugin` brings (`pnpm why miniflare`), so tests and `pnpm dev` run the same workerd. `.cloudflare/types/index.d.ts` is generated and gitignored, so run `pnpm typecheck` (not bare `tsc -b`) on a fresh checkout.
+Tests import from `vitest`. A test's kind is in its file's name, and each kind is a project in `vitest.config.ts` and a job in CI. Put a test at the lowest kind that can catch the bug.
 
-Simulation tests, `*.sim.test.ts`, play many seeded random sessions at a table through the real code, which takes about a minute of CPU time. The reducer's simulation checks that the engine agrees with itself (such as cards conserved, money summing and views matching the projection) and keeps the hole card hidden, and the purse's checks how chips stand and move. Payouts and legal play are the unit tests' and the scenarios' job. `vitest.config.ts` leaves them out of every run unless `SIM=1` is set, which `pnpm test:sim` does, so `pnpm test`, `pnpm verify` and a bare `vitest run` never load them, and CI runs them on every PR. Only a test of that kind goes there: any other slow test is made faster. Run `pnpm test:sim` once before committing a change to code a simulation covers (`reducer.sim.test.ts` in each game: `engine/blackjack/` and `engine/roulette/`; `purse.1.sim.test.ts` to `purse.4.sim.test.ts`, a quarter of the sessions of `purseSimulation.ts` each: `purse.ts`, `chipStack.ts`, `layout.ts` and `rack.ts` in `pieces/`, and `timeline/` in both `blackjack/` and `common/`), never to investigate; reproduce a failure in a unit test instead.
+| Kind                                                                            | File name          | Runs in | Project  |
+| ------------------------------------------------------------------------------- | ------------------ | ------- | -------- |
+| Unit: rules and decisions, with no server                                       | `*.test.ts(x)`     | Node    | `unit`   |
+| Database: calls functions or tools and checks a real Postgres                   | `*.db.test.ts`     | Node    | `db`     |
+| Worker: goes through the Worker's requests, sockets, Durable Objects or runtime | `*.worker.test.ts` | workerd | `worker` |
+| Simulation: plays many seeded random sessions through the real code             | `*.sim.test.ts`    | Node    | `sims`   |
+
+`pnpm exec vitest run --project unit` runs one kind. On a fresh checkout run `pnpm typecheck`, not bare `tsc -b`, since `.cloudflare/types/index.d.ts` is generated and gitignored.
+
+- Unit files share one process's modules and globals, so a test undoes whatever it changes in them, and a file with `vi.mock` calls `vi.resetModules()` in a `vi.hoisted` and in an `afterAll`. A test that clicks or types starts with `// @vitest-environment happy-dom` and uses Testing Library.
+- A database test in `worker/` gets a database of its own through the Worker's login. `cloudflare:workers` is a stand-in there (`worker/testing/cloudflareWorkers.ts`), so a test that needs more of it is a Worker test.
+- A Worker test calls the Worker with `exports.default.fetch` from `cloudflare:workers`. Keep `@cloudflare/vitest-plugin` on the miniflare version `@cloudflare/vite-plugin` brings (`pnpm why miniflare`), so tests and `pnpm dev` run the same workerd.
+- Tests in `worker/` wait with `waitFor` from `worker/testing/`, never `vi.waitFor`, which checks ten times less often.
+
+Simulations take about a minute of CPU time, so only `pnpm test:sim` and CI run them. The reducer's checks that the engine agrees with itself (such as cards conserved, money summing and views matching the projection) and keeps the hole card hidden, and the purse's checks how chips stand and move. Payouts and legal play are the unit tests' and the scenarios' job. Any other slow test is made faster, not moved there. Run `pnpm test:sim` once before committing a change to code a simulation covers (`reducer.sim.test.ts` in each game: `engine/blackjack/` and `engine/roulette/`; `purse.1.sim.test.ts` to `purse.4.sim.test.ts`, a quarter of the sessions of `purseSimulation.ts` each: `purse.ts`, `chipStack.ts`, `layout.ts` and `rack.ts` in `pieces/`, and `timeline/` in both `blackjack/` and `common/`), never to investigate; reproduce a failure in a unit test instead.
 
 Check the app in a browser with the chrome-devtools MCP, which runs headless and closes its own Chrome. A script that has to launch Chrome itself passes `--headless=new --enable-gpu` (without the GPU flag there's no WebGL2), closes it in a `finally` and runs under `timeout`, or the Chrome outlives the session.
 
