@@ -26,7 +26,7 @@ import {
 } from "@/state/lobby";
 import { leaveTableAtom } from "@/state/tableAtoms";
 
-import { gameAt, PERMANENT_TABLES } from "../../apiContract.ts";
+import { gameAt } from "../../apiContract.ts";
 import type { GameName } from "../../apiContract.ts";
 
 type GameWindow = PageWindow & MotionWindow;
@@ -159,8 +159,7 @@ export function createPlaceOpener({
     }
     store.set(placeAtom, here);
     store.set(forgetSeatAtom, table);
-    // One that's on its way out opens a lobby for all but those with money there.
-    if (table !== null && !PERMANENT_TABLES.includes(table)) {
+    if (table !== null) {
       store.set(lobbyNoticeAtom, "noTable");
     }
   }

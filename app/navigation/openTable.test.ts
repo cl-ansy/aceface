@@ -397,17 +397,17 @@ describe("opening a lobby's table", () => {
 });
 
 describe("opening a table that was there before lobbies", () => {
-  it.each([
-    ["main", null],
-    [BLACKJACK_CODE, "noTable"],
-  ])("opens the lobby in place of %s without money there", (table, notice) => {
-    const { openTable, send, shown } = openerWithLobby();
-    openTable(table);
+  it.each(["main", "roulette", BLACKJACK_CODE])(
+    "opens the lobby in place of %s without money there, and says so",
+    (table) => {
+      const { openTable, send, shown } = openerWithLobby();
+      openTable(table);
 
-    send(lobbyView(LOBBY));
+      send(lobbyView(LOBBY));
 
-    expect(shown()).toEqual([null, notice]);
-  });
+      expect(shown()).toEqual([null, "noTable"]);
+    },
+  );
 
   it.each(["main", BLACKJACK_CODE])("opens %s with money there", (table) => {
     const { store, openTable, send, shown } = openerWithLobby();
