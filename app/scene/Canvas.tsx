@@ -1,21 +1,18 @@
 import { NeutralToneMapping } from "three";
 import { Canvas as ThreeCanvas } from "@react-three/fiber";
 
-import { ROOM_COLOR } from "@/scene/common/meshes/Floor";
+import { ROOM_COLOR } from "@/lib/room";
 
 export default function Canvas({
-  background = ROOM_COLOR,
   children,
 }: {
-  /** What shows until there's a scene, and past a table's own floor. */
-  readonly background?: string;
   readonly children: React.ReactNode;
 }) {
   return (
     <div
       id="canvas-container"
       className="h-dvh w-full"
-      style={{ backgroundColor: background }}
+      style={{ backgroundColor: ROOM_COLOR }}
     >
       <ThreeCanvas
         frameloop="demand"
@@ -30,7 +27,7 @@ export default function Canvas({
         }}
       >
         {/* Here and not in a scene, since two that overlap would put each other's back. */}
-        <color attach="background" args={[background]} />
+        <color attach="background" args={[ROOM_COLOR]} />
         {children}
       </ThreeCanvas>
     </div>

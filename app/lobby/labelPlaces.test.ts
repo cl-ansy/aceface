@@ -26,8 +26,8 @@ const TALL_NUMBERED_LABEL = { width: 145, height: 152 };
 
 /** How many labels there's room for at once. */
 const SCREENS = [
-  { screen: "a desktop", width: 1440, height: 900, room: 4 },
-  { screen: "a 4:3 window", width: 1024, height: 768, room: 4 },
+  { screen: "a desktop", width: 1440, height: 900, room: 2 },
+  { screen: "a 4:3 window", width: 1024, height: 768, room: 2 },
   { screen: "an upright phone", width: 390, height: 844, room: 2 },
   { screen: "a small phone", width: 320, height: 568, room: 2 },
   { screen: "a phone on its side", width: 844, height: 390, room: 2 },

@@ -14,7 +14,7 @@ import {
   standAt,
 } from "@/scene/lobby/glide";
 import type { Glide } from "@/scene/lobby/glide";
-import { nearness } from "@/scene/lobby/shading";
+import { nearness } from "@/scene/common/lighting/lampLevel";
 import { LOBBY_ORIGIN } from "@/scene/lobby/Placed";
 import { arrivalPose, startPose } from "@/scene/lobby/views";
 import {

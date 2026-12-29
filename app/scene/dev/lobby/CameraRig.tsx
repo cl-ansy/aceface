@@ -14,7 +14,7 @@ import {
 import { placedPose } from "@/scene/dev/lobby/lobbyViews";
 import { GLIDE_MS, moveOnGlide, standAt } from "@/scene/lobby/glide";
 import type { Glide } from "@/scene/lobby/glide";
-import { nearness } from "@/scene/lobby/shading";
+import { nearness } from "@/scene/common/lighting/lampLevel";
 import { arrivalPose } from "@/scene/lobby/views";
 
 type Trip = Glide & {

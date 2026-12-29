@@ -10,12 +10,11 @@ import {
 } from "@/scene/common/lighting/TableLighting";
 import LoadingProgress from "@/scene/common/loaders/LoadingProgress";
 import { pageAssetsAtom } from "@/scene/common/loaders/loadingProgress";
-import type { AssetPath } from "@/scene/common/loaders/loadingProgress";
 import { useModelNodes } from "@/scene/common/meshes/gltf/useModelNodes";
+import { Room } from "@/scene/common/room/Room";
 import { TableLabels } from "@/lobby/TableLabels";
 import { LobbyCamera } from "@/scene/lobby/LobbyCamera";
-import { LobbyHall } from "@/scene/lobby/LobbyHall";
-import { LOW_MODEL_PATHS } from "@/scene/lobby/lobbyModels";
+import { LOBBY_ASSETS, LOW_MODEL_PATHS } from "@/scene/lobby/lobbyModels";
 import { LowTable } from "@/scene/lobby/LowTable";
 import { PickableTable } from "@/scene/lobby/PickableTable";
 import { LOBBY_ORIGIN, Placed, PlacedAtOrigin } from "@/scene/lobby/Placed";
@@ -25,16 +24,12 @@ import {
   isTableShownAtom,
   openPlaceAtom,
   pointedTableAtom,
-  tablePlacesAtom,
 } from "@/state/lobbyScene";
 import { currentTableAtom } from "@/state/table";
 
 import { GAME_NAMES } from "../../../apiContract.ts";
 import type { GameName } from "../../../apiContract.ts";
 
-const LOBBY_ASSETS: ReadonlyArray<AssetPath> = GAME_NAMES.map(
-  (game) => LOW_MODEL_PATHS[game],
-);
 const DARK = 0;
 
 /** A game's low tables, all drawn from its one file. It loads with the lobby whatever the server lists, or the lobby would go again once a table comes. */
@@ -87,7 +82,7 @@ export default function LobbyScene() {
   const isInLobby = useAtomValue(currentTableAtom) === null;
   const openPlace = useAtomValue(openPlaceAtom);
   const isElsewhere = openPlace === null && !isInLobby;
-  const places = useAtomValue(tablePlacesAtom);
+  const tables = useAtomValue(drawnTablesAtom);
   const setPageAssets = useSetAtom(pageAssetsAtom);
   const getThree = useThree((state) => state.get);
   // The same one each time, or the HUD builds the table's bar again and loses its bet.
@@ -108,15 +103,10 @@ export default function LobbyScene() {
           <LiveLamp />
         </>
       )}
-      {/* Outside the Suspense, so there's a lobby to see while its tables load. */}
-      <group visible={!isElsewhere}>
-        <PlacedAtOrigin place={openPlace ?? LOBBY_ORIGIN}>
-          <LobbyHall places={places} />
-        </PlacedAtOrigin>
-      </group>
       <Suspense fallback={isInLobby ? <LoadingProgress what="lobby" /> : null}>
         <group visible={!isElsewhere}>
           <PlacedAtOrigin place={openPlace ?? LOBBY_ORIGIN}>
+            <Room tables={tables} />
             {GAME_NAMES.map((game) => (
               <LowTables key={game} game={game} />
             ))}

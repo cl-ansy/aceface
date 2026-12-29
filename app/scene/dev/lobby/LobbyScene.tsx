@@ -1,4 +1,4 @@
-import { Fragment, Suspense, useEffect, useLayoutEffect, useMemo } from "react";
+import { Fragment, Suspense, useEffect, useLayoutEffect } from "react";
 import type { ReactNode } from "react";
 import type { WebGLRenderer } from "three";
 import { useThree } from "@react-three/fiber";
@@ -13,8 +13,8 @@ import {
   TableLamp,
 } from "@/scene/common/lighting/TableLighting";
 import LoadingProgress from "@/scene/common/loaders/LoadingProgress";
-import { ROOM_COLOR } from "@/scene/common/meshes/Floor";
 import { useModelNodes } from "@/scene/common/meshes/gltf/useModelNodes";
+import { Room } from "@/scene/common/room/Room";
 import AssetErrorBoundary from "@/scene/common/scenes/AssetErrorBoundary";
 import { CameraRig } from "@/scene/dev/lobby/CameraRig";
 import { FullTable } from "@/scene/dev/lobby/FullTable";
@@ -33,7 +33,6 @@ import { SwapTimer } from "@/scene/dev/lobby/SwapTimer";
 import Stats from "@/scene/dev/Stats";
 import { statsAtom } from "@/scene/dev/statsAtom";
 import { gpuDone, nextRender } from "@/scene/lobby/frames";
-import { LobbyHall } from "@/scene/lobby/LobbyHall";
 import { LOW_MODEL_PATHS } from "@/scene/lobby/lobbyModels";
 import { LowTable } from "@/scene/lobby/LowTable";
 import { Placed, PlacedAtOrigin } from "@/scene/lobby/Placed";
@@ -155,7 +154,6 @@ function StageReader() {
 function LobbyAndTable() {
   const at = useAtomValue(atTableAtom);
   const tables = useAtomValue(tablesAtom);
-  const places = useMemo(() => tables.map(({ place }) => place), [tables]);
   return (
     <>
       <EdgeLighting />
@@ -163,8 +161,8 @@ function LobbyAndTable() {
       <PlacedAtOrigin place={at?.place ?? LOBBY_ORIGIN}>
         <TableCamera far={FAR} />
         <CameraRig />
-        <LobbyHall places={places} />
         <Suspense fallback={<LoadingProgress />}>
+          <Room tables={tables} />
           {GAME_NAMES.map((game) => (
             <LowTables key={game} game={game} />
           ))}
@@ -187,7 +185,6 @@ export function LobbyScene() {
   const isStatsOn = useAtomValue(statsAtom);
   return (
     <>
-      <color attach="background" args={[ROOM_COLOR]} />
       <StageReader />
       <AssetErrorBoundary>
         <LobbyAndTable />
