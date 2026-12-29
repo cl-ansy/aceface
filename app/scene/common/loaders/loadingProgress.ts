@@ -8,8 +8,8 @@ export const ASSET_BYTES = {
   "/assets/models/Blackjack.glb": 8_344_056,
   "/assets/models/Chips.glb": 388_612,
   "/assets/models/Roulette.glb": 12_197_204,
-  "/assets/models/low-tables/BlackjackLowBaked1024.glb": 800_732,
-  "/assets/models/low-tables/RouletteLowBaked1024.glb": 888_848,
+  "/assets/models/low-tables/BlackjackLowBaked1024.glb": 766_688,
+  "/assets/models/low-tables/RouletteLowBaked1024.glb": 869_556,
   "/assets/cards/cards.ktx2": 1_355_424,
   "/assets/chips/chips.ktx2": 1_667_978,
 } as const;
