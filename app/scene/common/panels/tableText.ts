@@ -58,6 +58,12 @@ export const JOIN_FAILURE_TEXT: Readonly<Record<JoinFailure, string>> = {
   failed: FAILED_TEXT,
 };
 
+/** Why a row didn't take you to its lobby. Nobody typed a code. */
+export const ROW_FAILURE_TEXT: Readonly<Record<JoinFailure, string>> = {
+  ...JOIN_FAILURE_TEXT,
+  missing: "That lobby isn’t open.",
+};
+
 export const LOBBY_FAILURE_TEXT: Readonly<Record<ReadFailure, string>> = {
   noAnswer: NO_ANSWER_TEXT,
   sessionEnded: SESSION_ENDED_TEXT,

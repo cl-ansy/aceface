@@ -49,6 +49,10 @@ export function rejectionText({
       return SESSION_ENDED_TEXT;
     case "switchFailed":
       return SWITCH_FAILED;
+    case "lobbyFull":
+      return "That lobby is full.";
+    case "lobbyGone":
+      return "That lobby isn’t open.";
     case "handInTheWay":
       return "Finish your round before you leave.";
     case "ballRolling":

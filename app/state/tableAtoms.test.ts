@@ -399,6 +399,20 @@ describe("joining with a code", () => {
     expect([failure, store.get(tableSwitchAtom)]).toEqual(["missing", null]);
   });
 
+  it("goes to the last of two lobbies picked at once", async () => {
+    const first = Promise.withResolvers<Response>();
+    fetchStub.mockReturnValueOnce(first.promise);
+    const joined = store.set(joinLobbyAtom, "XYZ789");
+    await store.set(joinLobbyAtom, CODE);
+
+    first.resolve(Response.json({ lobbies: [] }));
+
+    expect([await joined, store.get(tableSwitchAtom)?.lobby]).toEqual([
+      null,
+      CODE,
+    ]);
+  });
+
   it("goes nowhere when the lobby is full", async () => {
     serverHas({ ...NIGHT_OWLS, isFull: true });
 

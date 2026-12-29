@@ -33,6 +33,8 @@ import {
   YOU,
 } from "@/state/testing/sharedTable";
 
+import type { OpenLobby } from "../../apiContract.ts";
+
 const OTHER_TABLE = "ABC234";
 const OTHER_PATH = "/t/ABC234";
 const MAIN_PATH = "/t/blackjack";
@@ -58,6 +60,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   router?.history.destroy();
   router = null;
 });
@@ -469,9 +472,9 @@ describe("another lobby", () => {
 });
 
 /** You've sat down at a lobby's table, which you came to from the lobby. */
-async function seatedFromLobby() {
+async function seatedFromLobby(from = LOBBY_PATH) {
   const table = sharedTable({ seats: [5], you: null });
-  history.replaceState({ __TSR_index: 0, key: "first" }, "", LOBBY_PATH);
+  history.replaceState({ __TSR_index: 0, key: "first" }, "", from);
   history.pushState({ __TSR_index: 1, key: "second" }, "", LOBBY_TABLE_PATH);
   const tab = await openTab(table);
   table.seatYou(YOU);
@@ -479,6 +482,44 @@ async function seatedFromLobby() {
   table.wait(LANDED_MS);
   return { ...table, ...tab };
 }
+
+/** You've sat down at a lobby's table, with another lobby before it, which the server says this of. */
+async function backTo(lobbies: ReadonlyArray<OpenLobby>) {
+  vi.stubGlobal("fetch", async () => Response.json({ lobbies }));
+  const table = await seatedFromLobby(OTHER_LOBBY_PATH);
+  await table.press("back");
+  return {
+    address: location.pathname,
+    sent: vi.mocked(table.connection.send).mock.calls,
+    reason: table.store.get(rejectionAtom)?.reason,
+  };
+}
+
+describe("Back to another lobby from your seat", () => {
+  const open: OpenLobby = {
+    code: OTHER_LOBBY,
+    name: null,
+    games: ["blackjack", "roulette"],
+    people: 4,
+    freeSeats: 11,
+    isFull: false,
+  };
+
+  it.each([
+    ["full", [{ ...open, isFull: true }], "lobbyFull"],
+    ["gone", [], "lobbyGone"],
+  ])("keeps your seat when it's %s", async (_name, lobbies, reason) => {
+    expect(await backTo(lobbies)).toEqual({
+      address: LOBBY_TABLE_PATH,
+      sent: [],
+      reason,
+    });
+  });
+
+  it("leaves your seat when it has room", async () => {
+    expect((await backTo([open])).sent).toEqual([[YOU, { type: "leave" }]]);
+  });
+});
 
 describe("Back to the lobby", () => {
   it("leaves your seat first", async () => {

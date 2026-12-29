@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
@@ -11,26 +12,36 @@ import {
   lobbyStatusText,
   peopleText,
   REFRESHING,
+  ROW_FAILURE_TEXT,
 } from "@/scene/common/panels/tableText";
 import { useSwitchProblem } from "@/scene/common/panels/useSwitchProblem";
 import { lobbyHereAtom, seatTableAtom } from "@/state/lobby";
 import { canSwitchTableAtom, tableSwitchAtom } from "@/state/switching";
 import {
-  goToLobbyAtom,
   hasRoomFor,
+  joinLobbyAtom,
   lobbiesAtom,
   loadLobbiesAtom,
 } from "@/state/tableAtoms";
+import type { JoinFailure } from "@/state/tableAtoms";
 
 import type { OpenLobby } from "../../../../apiContract.ts";
 
 /** An open lobby, with a key that goes there unless you're in it. */
-function LobbyRow({ lobby }: { lobby: OpenLobby }) {
+function LobbyRow({
+  lobby,
+  onFailure,
+}: {
+  lobby: OpenLobby;
+  /** Hears why the key didn't go there, and null as it's pressed. */
+  onFailure: (failure: JoinFailure | null) => void;
+}) {
   const isHere = useAtomValue(lobbyHereAtom) === lobby.code;
   const seatTable = useAtomValue(seatTableAtom);
   const canSwitch = useAtomValue(canSwitchTableAtom);
   const tableSwitch = useAtomValue(tableSwitchAtom);
-  const goToLobby = useSetAtom(goToLobbyAtom);
+  const joinLobby = useSetAtom(joinLobbyAtom);
+  const [isJoining, setIsJoining] = useState(false);
   const name = lobby.name ?? lobby.code;
   // Shown too, since two lobbies can have one name.
   const code = lobby.name === null ? null : lobby.code;
@@ -38,6 +49,17 @@ function LobbyRow({ lobby }: { lobby: OpenLobby }) {
   const canEnter = isHere || hasRoomFor(lobby, seatTable);
   const isLeaving =
     tableSwitch?.status === "leaving" && tableSwitch.lobby === lobby.code;
+
+  async function join(): Promise<void> {
+    onFailure(null);
+    setIsJoining(true);
+    const failure = await joinLobby(lobby.code);
+    setIsJoining(false);
+    if (failure !== null) {
+      onFailure(failure);
+    }
+  }
+
   return (
     <li
       className="border-line relative flex items-center justify-between gap-4
@@ -78,8 +100,8 @@ function LobbyRow({ lobby }: { lobby: OpenLobby }) {
           size="side"
           className="min-w-side-key-short"
           aria-label={isLeaving ? undefined : `Join ${fullName}`}
-          disabled={!canSwitch || !canEnter}
-          onClick={() => goToLobby(lobby)}
+          disabled={!canSwitch || !canEnter || isJoining}
+          onClick={() => void join()}
         >
           {isLeaving ? "Leaving…" : "Join"}
         </Button>
@@ -93,9 +115,19 @@ export function LobbyList() {
   const list = useAtomValue(lobbiesAtom);
   const loadLobbies = useSetAtom(loadLobbiesAtom);
   const problem = useSwitchProblem();
+  const [rowFailure, setRowFailure] = useState<JoinFailure | null>(null);
   const status = list?.status ?? "loading";
   const lobbies = list?.lobbies ?? null;
   const hasRows = lobbies !== null && lobbies.length > 0;
+
+  function hearRowFailure(failure: JoinFailure | null): void {
+    setRowFailure(failure);
+    if (failure === "full" || failure === "missing") {
+      // The list is out of date.
+      void loadLobbies();
+    }
+  }
+
   return (
     <>
       {/* One element throughout, since a screen reader only reads changes to
@@ -107,12 +139,19 @@ export function LobbyList() {
         // Into the sheet's margin, so the scroll bar isn't drawn over the keys.
         <ul className="-mr-4 min-h-32 overflow-y-auto pr-4">
           {lobbies.map((lobby) => (
-            <LobbyRow key={lobby.code} lobby={lobby} />
+            <LobbyRow
+              key={lobby.code}
+              lobby={lobby}
+              onFailure={hearRowFailure}
+            />
           ))}
         </ul>
       )}
       {status !== "loading" && status !== "loaded" && (
         <DialogError>{LOBBY_FAILURE_TEXT[status]}</DialogError>
+      )}
+      {rowFailure !== null && (
+        <DialogError>{ROW_FAILURE_TEXT[rowFailure]}</DialogError>
       )}
       {problem !== null && <DialogError>{problem}</DialogError>}
       {/* Never off while it loads, which would drop its focus. */}
@@ -120,7 +159,10 @@ export function LobbyList() {
         variant="side"
         size="side"
         className="min-w-side-key mt-5 self-end"
-        onClick={() => void loadLobbies()}
+        onClick={() => {
+          setRowFailure(null);
+          void loadLobbies();
+        }}
       >
         {status === "loading" && lobbies !== null ? REFRESHING : "Refresh"}
       </Button>

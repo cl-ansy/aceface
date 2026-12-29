@@ -13,7 +13,12 @@ import {
   switchTableAtom,
   tableSwitchAtom,
 } from "@/state/blackjackAtoms";
-import { lobbyHereAtom, lobbyPlace, seatTableAtom } from "@/state/lobby";
+import {
+  lobbyCodeAtom,
+  lobbyHereAtom,
+  lobbyPlace,
+  seatTableAtom,
+} from "@/state/lobby";
 import {
   focusedTableAtom,
   hoveredTableAtom,
@@ -170,24 +175,14 @@ export const goToLobbyAtom = atom(
   },
 );
 
-/** Why a code didn't take you to its lobby. */
-export type JoinFailure =
-  "missing" | "alreadyHere" | "full" | "notNow" | ReadFailure;
+/** Why a lobby can't be gone to. */
+export type LobbyFailure = "missing" | "full" | ReadFailure;
 
-/**
- * Goes to the lobby with this code, or says why not, all but what
- * `switchObstacleAtom` already does. It's looked up first, so the dialog can
- * say so and no seat is left for nothing. Closing the dialog while it's looked
- * up calls it off.
- */
-export const joinLobbyAtom = atom(
+/** Asks the server for the lobby with this code, before anything here is left for it. Gives why not when it can't be gone to. */
+export const findLobbyAtom = atom(
   null,
-  async (get, set, code: string): Promise<JoinFailure | null> => {
-    const opening = get(shownDialogAtom);
+  async (get, _set, code: string): Promise<OpenLobby | LobbyFailure> => {
     const answer = await requestLobbies(code);
-    if (get(shownDialogAtom) !== opening) {
-      return null;
-    }
     if (answer.kind === "failed") {
       return answer.reason;
     }
@@ -195,13 +190,43 @@ export const joinLobbyAtom = atom(
     if (lobby === undefined) {
       return "missing";
     }
-    if (lobby.code === get(lobbyHereAtom)) {
+    const canEnter =
+      lobby.code === get(lobbyHereAtom) ||
+      lobby.code === get(lobbyCodeAtom) ||
+      hasRoomFor(lobby, get(seatTableAtom));
+    return canEnter ? lobby : "full";
+  },
+);
+
+/** Why a code or a row didn't take you to its lobby. */
+export type JoinFailure = LobbyFailure | "alreadyHere" | "notNow";
+
+/** A new object for each lobby picked, so only the last one's answer counts. */
+const joiningAtom = atom<{ readonly code: string } | null>(null);
+
+/**
+ * Goes to the lobby with this code, or says why not, all but what
+ * `switchObstacleAtom` already does. It's looked up first, so the dialog can
+ * say so and no seat is left for nothing. Closing the dialog while it's looked
+ * up, or picking another lobby, calls it off.
+ */
+export const joinLobbyAtom = atom(
+  null,
+  async (get, set, code: string): Promise<JoinFailure | null> => {
+    const opening = get(shownDialogAtom);
+    const joining = { code };
+    set(joiningAtom, joining);
+    const found = await set(findLobbyAtom, code);
+    if (get(shownDialogAtom) !== opening || get(joiningAtom) !== joining) {
+      return null;
+    }
+    if (typeof found === "string") {
+      return found;
+    }
+    if (found.code === get(lobbyHereAtom)) {
       return "alreadyHere";
     }
-    if (!hasRoomFor(lobby, get(seatTableAtom))) {
-      return "full";
-    }
-    if (set(goToLobbyAtom, lobby) || get(switchObstacleAtom) !== null) {
+    if (set(goToLobbyAtom, found) || get(switchObstacleAtom) !== null) {
       return null;
     }
     return "notNow";

@@ -1,5 +1,6 @@
 import { atom } from "jotai";
 
+import type { LobbyRefusal } from "@/connection/TableConnection";
 import { caughtUpAtom, gameAtom, heldSeatAtom } from "@/state/game";
 import {
   canSendAtom,
@@ -28,9 +29,9 @@ export const tableSwitchAtom = atom<{
 export type SwitchObstacle = "handInTheWay" | "ballRolling";
 
 /** Why Back or Forward was held, until the bar has it. */
-export const switchRefusalAtom = atom<SwitchObstacle | "switchFailed" | null>(
-  null,
-);
+export const switchRefusalAtom = atom<
+  SwitchObstacle | LobbyRefusal | "switchFailed" | null
+>(null);
 
 /**
  * What keeps you from another table, or null. A page that has stopped can't
