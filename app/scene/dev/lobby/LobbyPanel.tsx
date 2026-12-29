@@ -54,7 +54,7 @@ function Choice({
 }) {
   return (
     <Button
-      className="flex-auto px-1.5"
+      className="flex-auto px-1"
       variant={isOn === true ? "main" : "side"}
       size="side"
       aria-pressed={isOn}
@@ -73,7 +73,7 @@ function Row({
   readonly children: ReactNode;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-1">
+    <div role="group" aria-label={label} className="flex flex-wrap gap-0.5">
       {children}
     </div>
   );
@@ -138,7 +138,7 @@ function Kinds() {
       ))}
       {isAtTable && (
         <Choice isOn={isFull} onClick={() => setIsLowHeld(false)}>
-          {isFullReady ? KIND_LABELS.full : "Loading"}
+          {isFullReady ? KIND_LABELS.full : "Wait"}
         </Choice>
       )}
     </Row>
