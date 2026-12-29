@@ -6,7 +6,7 @@ import { atomStore } from "@/state/store";
 // times, so a total built from them would grow mid-load and pull the bar back.
 export const ASSET_BYTES = {
   "/assets/models/Blackjack.glb": 8_343_660,
-  "/assets/models/Chips.glb": 389_292,
+  "/assets/models/Chips.glb": 493_044,
   "/assets/models/Roulette.glb": 12_197_492,
   "/assets/models/Room.glb": 1_402_360,
   "/assets/models/low-tables/BlackjackLowBaked1024.glb": 597_044,
