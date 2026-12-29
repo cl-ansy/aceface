@@ -628,6 +628,31 @@ describe("a lobby's table", () => {
     ]);
   });
 
+  test("waits once to tell again, however much changes meanwhile", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    vi.spyOn(LobbyObject.prototype, "tableChanged").mockImplementation(() => {
+      throw new Error("The lobby is down");
+    });
+    const waits = vi.spyOn(globalThis, "setTimeout");
+    const ended = vi.spyOn(globalThis, "clearTimeout");
+
+    const player = await sit(guest, table);
+    for (const red of [100, 200, 300]) {
+      const failed = log.mock.calls.length;
+      player.act(1, { type: "setBets", bets: { red } });
+      await waitFor(() => {
+        expect(log.mock.calls.length).toBeGreaterThan(failed);
+      });
+    }
+
+    const stopped = new Set(ended.mock.calls.map(([timer]) => timer));
+    const waiting = waits.mock.results.filter(
+      ({ value }, call) =>
+        waits.mock.calls[call]?.[1] === RETRY_MS && !stopped.has(value),
+    );
+    expect(waiting).toHaveLength(1);
+  });
+
   test("is asked again at the lobby's alarm", async () => {
     await sit(guest, table);
     await watcher.until((view) => seatOne(view) !== undefined);

@@ -25,6 +25,7 @@ export function createLobbyReports(
 ): LobbyReports {
   const lobby = parseLobbyTable(name)?.lobby;
   let isTelling = false;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
   /** What the lobby has, as JSON, or null when it may have something else. */
   let told: string | null = null;
 
@@ -48,6 +49,8 @@ export function createLobbyReports(
       return;
     }
     isTelling = true;
+    // This try takes its place, or each change while the lobby is down would leave one more.
+    clearTimeout(retryTimer);
     try {
       for (;;) {
         const telling = currentTelling();
@@ -62,7 +65,7 @@ export function createLobbyReports(
     } catch (error) {
       logError("lobbyUntold", error);
       // Only in memory. If the object dies, its next socket or the lobby's alarm has it tell.
-      setTimeout(() => {
+      retryTimer = setTimeout(() => {
         void tellLobby();
       }, RETRY_MS);
     } finally {
