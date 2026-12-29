@@ -15,8 +15,11 @@ import type { LobbyView } from "../../apiContract.ts";
 import { deploymentId } from "./deployment.ts";
 import {
   EMPTY_MS,
+  HOSTED_EMPTY_MS,
   LOBBY_CAP,
+  LOBBY_GAMES,
   LOBBY_LIMITS,
+  LOOK_AGAIN_MS,
   LOST_MS,
   SILENT_MS,
 } from "./lobbyConfig.ts";
@@ -28,6 +31,7 @@ import {
 } from "../playerSockets.ts";
 import { requestPool } from "../postgres.ts";
 import { RETRY_MS } from "../table/retries.ts";
+import { TableObject } from "../table/tableObject.ts";
 import {
   createGuest,
   ORIGIN,
@@ -38,10 +42,12 @@ import {
 import type { Guest } from "../testing/guest.ts";
 import { holdAnswer } from "../testing/holds.ts";
 import {
+  hostLobby,
   joinLobby,
   lobbyNamed,
   lobbyRows,
   peopleIn,
+  readLobbies,
   requestAs,
   requestLobby,
   runLobbyAlarm,
@@ -66,6 +72,7 @@ const RUSH = 60;
 /** The databases of every test file share 100 connections. */
 const RUSH_AT_ONCE = 20;
 const RUSH_LOBBIES = 3;
+const ROULETTE_SEATS = 8;
 const REPORT = /UPDATE lobbies SET people/;
 
 const db = requestPool();
@@ -810,6 +817,235 @@ test("a username picked while the lobby reads names is read too", async () => {
     view.people.includes("late owl"),
   );
   expect(people).toHaveLength(3);
+});
+
+describe("a hosted lobby", () => {
+  let host: Guest;
+  let code: string;
+
+  beforeEach(async () => {
+    host = await createGuest();
+    await saveGuest(host, `${host.id}@example.com`);
+    code = await hostLobby(host, ["roulette", "roulette"], "Night Owls");
+  });
+
+  /** The tables the lobby says it has, as someone arrives. */
+  async function tablesOnArrival(): Promise<ReadonlyArray<string>> {
+    const { received } = await newcomer(code);
+    const { tables } = lobbyMessageSchema.parse(JSON.parse(received[0] ?? ""));
+    return tables.map(({ name }) => name);
+  }
+
+  /** Leaves the lobby empty, with Postgres knowing it. */
+  async function comeAndGo(): Promise<void> {
+    await leaveLobbies([await newcomer(code)]);
+    await reported(code, 0);
+  }
+
+  async function listedCodes(): Promise<ReadonlyArray<string>> {
+    return (await readLobbies(host.cookie)).map((lobby) => lobby.code);
+  }
+
+  test("lists the tables it was made with as a player arrives", async () => {
+    expect(await tablesOnArrival()).toEqual([
+      `${code}-roulette-1`,
+      `${code}-roulette-2`,
+    ]);
+  });
+
+  test("still has its tables once its object has been evicted", async () => {
+    await comeAndGo();
+    await evictDurableObject(lobbyNamed(code));
+
+    // Straight to the object, with no word of its tables.
+    const visitor = await visitorOf(await requestAs(strangerId(1), code));
+    visitors.push(visitor);
+
+    expect(JSON.parse(visitor.received[0] ?? "")).toMatchObject({
+      tables: [{ name: `${code}-roulette-1` }, { name: `${code}-roulette-2` }],
+    });
+  });
+
+  test("takes no newcomer who didn't ask for it", async () => {
+    await newcomer(code);
+
+    expect((await newcomer()).code).not.toBe(code);
+  });
+
+  test("takes a guest who asks for it, who can sit there", async () => {
+    const guest = await createGuest();
+    const visitor = await join(guest.cookie, code);
+
+    await sit(guest, `${code}-roulette-2`);
+
+    const { tables } = await visitor.until((view) =>
+      view.tables.some(({ taken }) => taken.length > 0),
+    );
+    expect(tables[1]?.taken).toHaveLength(1);
+  });
+
+  test("has no table it wasn't made with", async () => {
+    const { status } = await requestSocket(
+      { cookie: host.cookie },
+      `${code}-blackjack-1`,
+    );
+
+    expect(status).toBe(404);
+  });
+
+  test("stays while it's been empty for as long as a public one can be", async () => {
+    await comeAndGo();
+    vi.advanceTimersByTime(EMPTY_MS);
+
+    await runLobbyAlarm(code);
+
+    expect(await codes()).toContain(code);
+  });
+
+  test("looks again while it's empty, and says it's still there", async () => {
+    await comeAndGo();
+    const looksAt = await alarmTime(code);
+    vi.advanceTimersByTime(LOOK_AGAIN_MS);
+
+    await runLobbyAlarm(code);
+
+    const { rows } = await db.query(
+      "SELECT reported_at FROM lobbies WHERE code = $1",
+      [code],
+    );
+    expect(looksAt).toBeLessThanOrEqual(Date.now());
+    expect(rows).toEqual([{ reported_at: new Date() }]);
+  });
+
+  test("closes once it's been empty for a day", async () => {
+    await comeAndGo();
+    vi.advanceTimersByTime(HOSTED_EMPTY_MS);
+
+    await runLobbyAlarm(code);
+
+    expect(await codes()).not.toContain(code);
+    expect(await storedTables(code)).toEqual([]);
+  });
+
+  describe("that has only heard from a table", () => {
+    beforeEach(async () => {
+      await sit(await createGuest(), `${code}-roulette-1`);
+      await reported(code, 0);
+    });
+
+    test("has its tables as soon as someone arrives", async () => {
+      expect(await tablesOnArrival()).toEqual([
+        `${code}-roulette-1`,
+        `${code}-roulette-2`,
+      ]);
+    });
+
+    test("stays while it's been empty for as long as a public one can be", async () => {
+      vi.spyOn(TableObject.prototype, "isInUse").mockReturnValue(false);
+      vi.advanceTimersByTime(EMPTY_MS);
+
+      await runLobbyAlarm(code);
+
+      vi.mocked(TableObject.prototype.isInUse).mockRestore();
+      expect(await codes()).toContain(code);
+    });
+  });
+
+  test("is listed while someone is in it", async () => {
+    await newcomer(code);
+    await reported(code, 1);
+
+    expect(await readLobbies(host.cookie)).toContainEqual({
+      code,
+      name: "Night Owls",
+      games: ["roulette", "roulette"],
+      people: 1,
+      freeSeats: 2 * ROULETTE_SEATS,
+      isFull: false,
+    });
+  });
+
+  test("isn't listed once they've left", async () => {
+    await comeAndGo();
+
+    expect(await listedCodes()).not.toContain(code);
+  });
+
+  test("isn't listed for someone who never got there", async () => {
+    vi.spyOn(console, "error").mockReturnValue();
+    vi.spyOn(LobbyObject.prototype, "fetch").mockImplementation(() => {
+      throw new Error("The lobby is down");
+    });
+
+    await requestLobby({ cookie: host.cookie }, code);
+
+    await reported(code, 1);
+    expect(await listedCodes()).not.toContain(code);
+  });
+
+  describe("that Postgres hasn't heard from for a long while", () => {
+    beforeEach(async () => {
+      await newcomer(code);
+      await reported(code, 1);
+      await db.query("UPDATE lobbies SET reported_at = $1 WHERE code = $2", [
+        new Date(Date.now() - LOST_MS - 1),
+        code,
+      ]);
+    });
+
+    test("isn't listed", async () => {
+      expect(await listedCodes()).not.toContain(code);
+    });
+
+    test("is listed once its alarm has reported, with nothing changed", async () => {
+      await runLobbyAlarm(code);
+
+      expect(await listedCodes()).toContain(code);
+    });
+  });
+
+  test("is found by its code in any case while it's empty", async () => {
+    const found = await readLobbies(host.cookie, code.toLowerCase());
+
+    expect(found).toMatchObject([{ code, people: 0 }]);
+  });
+});
+
+describe("the list of lobbies", () => {
+  test("has a public lobby's tables and no name for it", async () => {
+    const { cookie } = await createGuest();
+    const { code } = await join(cookie);
+
+    expect(await readLobbies(cookie)).toMatchObject([
+      { code, name: null, games: LOBBY_GAMES },
+    ]);
+  });
+
+  test.each(["ZZZZZZ", "nonsense", ""])(
+    "has none for the code %j",
+    async (code) => {
+      const { cookie } = await createGuest();
+      await join(cookie);
+
+      expect(await readLobbies(cookie, code)).toEqual([]);
+    },
+  );
+
+  test("holds nobody's name or id", async () => {
+    const host = await createGuest();
+    await saveGuest(host, `${host.id}@example.com`);
+    const code = await hostLobby(host, ["roulette"]);
+    const visitor = await join(host.cookie, code);
+    const { people } = await visitor.until((view) => view.people.length > 0);
+    await sit(host, `${code}-roulette-1`);
+    await reported(code, 1);
+
+    const list = JSON.stringify(await readLobbies(host.cookie));
+
+    expect(list).toContain(code);
+    expect(list).not.toContain(host.id);
+    expect(list).not.toContain(people[0]);
+  });
 });
 
 describe("a rush of players", () => {

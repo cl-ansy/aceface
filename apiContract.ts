@@ -8,6 +8,7 @@ export const API_PATHS = {
   bankruptcies: "/api/wallet/bankruptcies",
   tables: "/api/tables",
   lobby: "/api/lobby",
+  lobbies: "/api/lobbies",
   canvasFailures: "/api/canvas-failures",
 } as const;
 
@@ -158,6 +159,8 @@ export const GUESS_WINDOW_SECONDS = 15 * 60;
 export const MIN_USERNAME_LENGTH = 3;
 export const MAX_USERNAME_LENGTH = 16;
 export const MAX_TABLE_NAME_LENGTH = 24;
+/** How many tables a hosted lobby can have, of every game together. */
+export const MAX_LOBBY_TABLES = 4;
 export const MAX_FAILURE_TEXT_LENGTH = 2000;
 
 /** In words, for a whole number of minutes. */
@@ -200,6 +203,28 @@ export const lobbySchema = z.object({
 });
 export type LobbyTables = z.infer<typeof lobbySchema>;
 
+export const newLobbySchema = z.object({ code: z.string() });
+export type NewLobbyAnswer = z.infer<typeof newLobbySchema>;
+
+/** A lobby in the list of them, which says nothing about who's there or what any one table has. */
+const openLobbySchema = z.object({
+  code: z.string(),
+  /** Null for a public lobby, or when its host gave it none. */
+  name: z.string().nullable(),
+  /** One for each table, so two blackjack tables are two. */
+  games: z.array(z.string()).readonly(),
+  people: z.number(),
+  freeSeats: z.number(),
+  /** Whether it has all the people it takes, whatever its tables have free. */
+  isFull: z.boolean(),
+});
+export type OpenLobby = Readonly<z.infer<typeof openLobbySchema>>;
+
+export const lobbyListSchema = z.object({
+  lobbies: z.array(openLobbySchema).readonly(),
+});
+export type LobbyList = z.infer<typeof lobbyListSchema>;
+
 const lobbyTableViewSchema = z.object({
   /** As its socket and its address have it. */
   name: z.string(),
@@ -239,9 +264,12 @@ export const ROUTE_ERRORS = [
   "bodyTooLarge",
   "invalidAmount",
   "invalidTable",
+  "invalidLobby",
   "invalidFailure",
   "nameNotAllowed",
   "tooManyTables",
+  "notSaved",
+  "tooManyLobbies",
   "tooManyRequests",
   "tableNotFound",
   "notBroke",
@@ -285,6 +313,12 @@ export type NewTableRequest = {
   readonly name: string | null;
   /** Blackjack when it's left out, as by a page from before there was a choice. */
   readonly game?: GameName;
+};
+
+export type NewLobbyRequest = {
+  readonly name: string | null;
+  /** One for each table, 1 to `MAX_LOBBY_TABLES` of them. */
+  readonly games: ReadonlyArray<GameName>;
 };
 
 /** What each account route takes, by its key in `AUTH_PATHS`. */

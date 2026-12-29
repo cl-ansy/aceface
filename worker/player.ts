@@ -5,17 +5,35 @@ import {
   API_PATHS,
   GAME_NAMES,
   IDEMPOTENCY_KEY_HEADER,
+  MAX_LOBBY_TABLES,
 } from "../apiContract.ts";
 import type {
+  LobbyList,
   LobbyTables,
   MeAnswer,
+  NewLobbyAnswer,
+  NewLobbyRequest,
   NewTableRequest,
   RepaymentRequest,
   TableAnswer,
 } from "../apiContract.ts";
+import { isLobbyNameAllowed } from "./accounts/playerNames.ts";
 import { readJson } from "./body.ts";
 import { ipFrom } from "./clientIp.ts";
 import { errorResponse } from "./errorResponse.ts";
+import { deploymentId } from "./lobby/deployment.ts";
+import { createLobby, listLobbies } from "./lobby/lobbies.ts";
+import type { Hosting } from "./lobby/lobbies.ts";
+import { parseLobbyCode, randomCode } from "./lobby/lobbyCodes.ts";
+import {
+  LOBBY_CAP,
+  LOBBY_GAMES,
+  LOST_MS,
+  MAX_LISTED_LOBBIES,
+  MAX_LOBBIES_PER_HOST_DAY,
+  MAX_LOBBIES_PER_IP_DAY,
+} from "./lobby/lobbyConfig.ts";
+import { freeSeatsIn } from "./lobby/lobbyTables.ts";
 import type { Queryable } from "./postgres.ts";
 import type { SeatMarkerResult } from "./table/hostedTable.ts";
 import { readLobby } from "./table/lobby.ts";
@@ -30,6 +48,7 @@ import {
   BAD_REQUEST,
   CONFLICT,
   CREATED,
+  FORBIDDEN,
   NOT_FOUND,
   TOO_MANY_REQUESTS,
 } from "./status.ts";
@@ -65,6 +84,11 @@ const newTableSchema = z.strictObject({
   game: z.enum(GAME_NAMES).optional(),
 }) satisfies z.ZodType<NewTableRequest>;
 
+const newLobbySchema = z.strictObject({
+  name: z.string().nullable(),
+  games: z.array(z.enum(GAME_NAMES)).min(1).max(MAX_LOBBY_TABLES),
+}) satisfies z.ZodType<NewLobbyRequest>;
+
 /** What a signed-in player can ask for, by method and path. */
 export const PLAYER_ROUTES: ReadonlyMap<string, PlayerRoute> = new Map([
   [`GET ${API_PATHS.me}`, getMe],
@@ -74,6 +98,8 @@ export const PLAYER_ROUTES: ReadonlyMap<string, PlayerRoute> = new Map([
   [`GET ${API_PATHS.tables}`, getTable],
   [`POST ${API_PATHS.tables}`, postTable],
   [`GET ${API_PATHS.lobby}`, getLobby],
+  [`GET ${API_PATHS.lobbies}`, getLobbies],
+  [`POST ${API_PATHS.lobbies}`, postLobby],
 ]);
 
 async function getMe(
@@ -197,6 +223,98 @@ async function getLobby(_request: Request, db: Queryable): Promise<Response> {
   return Response.json({
     tables: await readLobby(db),
   } satisfies LobbyTables);
+}
+
+async function getLobbies(request: Request, db: Queryable): Promise<Response> {
+  const text = new URL(request.url).searchParams.get("code");
+  const code = text === null ? null : parseLobbyCode(text);
+  const lobbies =
+    text !== null && code === null
+      ? []
+      : await listLobbies(db, {
+          deployment: deploymentId(),
+          code,
+          cap: LOBBY_CAP,
+          limit: MAX_LISTED_LOBBIES,
+          lostBefore: new Date(Date.now() - LOST_MS),
+        });
+  return Response.json({
+    lobbies: lobbies.map((lobby) => ({
+      ...lobby,
+      games: lobby.games ?? LOBBY_GAMES,
+    })),
+  } satisfies LobbyList);
+}
+
+async function postLobby(
+  request: Request,
+  db: Queryable,
+  player: Player,
+): Promise<Response> {
+  const key = idempotencyKey(request);
+  if (key === null) {
+    return errorResponse("idempotencyKeyRequired", BAD_REQUEST);
+  }
+  const newLobby = await readJson(
+    request,
+    MAX_BODY_BYTES,
+    newLobbySchema,
+    "invalidLobby",
+  );
+  if (!newLobby.ok) {
+    return newLobby.refusal;
+  }
+  const { games } = newLobby.body;
+  const name = tidyTableName(newLobby.body.name ?? "");
+  if (!isLobbyNameAllowed(name)) {
+    return errorResponse("nameNotAllowed", BAD_REQUEST);
+  }
+  return hostLobby(db, {
+    hostId: player.id,
+    hostIp: ipFrom(request.headers),
+    requestKey: key,
+    name: name === "" ? null : name,
+    games,
+  });
+}
+
+async function hostLobby(
+  db: Queryable,
+  asked: Pick<Hosting, "hostId" | "hostIp" | "requestKey" | "name" | "games">,
+): Promise<Response> {
+  const newCode = randomCode();
+  const answer = await createLobby(db, {
+    ...asked,
+    deployment: deploymentId(),
+    newCode,
+    freeSeats: freeSeatsIn(newCode, asked.games, new Map()),
+    now: new Date(),
+    maxPerHostDay: MAX_LOBBIES_PER_HOST_DAY,
+    maxPerIpDay: MAX_LOBBIES_PER_IP_DAY,
+  });
+  switch (answer.outcome) {
+    case "codeTaken":
+      return hostLobby(db, asked);
+    case "notSaved":
+      return errorResponse("notSaved", FORBIDDEN);
+    case "tooManyLobbies":
+      return errorResponse("tooManyLobbies", TOO_MANY_REQUESTS);
+    case "made":
+      console.info(
+        JSON.stringify({
+          log: "lobbyMade",
+          lobby: answer.code,
+          user: asked.hostId,
+        }),
+      );
+      return newLobbyResponse(answer.code);
+    case "repeat":
+      return newLobbyResponse(answer.code);
+  }
+}
+
+function newLobbyResponse(code: string): Response {
+  return Response.json({ code } satisfies NewLobbyAnswer, { status: CREATED });
 }
 
 function idempotencyKey(request: Request): string | null {
