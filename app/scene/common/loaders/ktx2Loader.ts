@@ -11,6 +11,15 @@ export const BASIS_TRANSCODER_PATH = "/decoders/basis/";
 // first frame.
 export class AnisotropicKtx2Loader extends KTX2Loader {
   anisotropy = 1;
+  hasTranscoderFailed = false;
+
+  override init(): Promise<void> {
+    const transcoder = super.init();
+    transcoder.catch(() => {
+      this.hasTranscoderFailed = true;
+    });
+    return transcoder;
+  }
 
   override parse(
     buffer: ArrayBuffer,
@@ -48,8 +57,15 @@ export function getKtx2Loader(renderer: WebGLRenderer): KTX2Loader {
 }
 
 // A KTX2Loader fetches its transcoder once and keeps that result, failed or
-// not, for every later load, so a retry needs a new loader.
-export function resetKtx2Loader(): void {
-  ktx2Loader?.dispose();
+// not, for every later load, so a retry needs a new loader. One that has its
+// transcoder stays, since disposing of it would leave whatever it's still
+// loading, such as the lobby's low tables, waiting for good.
+/** Says whether the transcoder had failed. */
+export function resetKtx2Loader(): boolean {
+  if (ktx2Loader?.hasTranscoderFailed !== true) {
+    return false;
+  }
+  ktx2Loader.dispose();
   ktx2Loader = null;
+  return true;
 }
