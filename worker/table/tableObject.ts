@@ -187,11 +187,6 @@ export class TableObject extends DurableObject<Env> {
     return this.#hosted().takeMarker(sitting, key);
   }
 
-  /** How many are seated, for the lobby. */
-  seatsTaken(): number {
-    return this.#hosted().seatsTaken();
-  }
-
   /** Tells its lobby how it is again, in case the last time went missing. */
   tellLobby(): Promise<void> {
     return this.#hosted().tellLobbyAgain();
