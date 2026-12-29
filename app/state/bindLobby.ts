@@ -2,6 +2,7 @@ import type { Store } from "jotai";
 
 import type { LobbyConnection } from "@/connection/RemoteLobby";
 import { isStopped } from "@/connection/TableConnection";
+import { checkAccountAtom } from "@/state/accountAtoms";
 import { createLinkNotice } from "@/state/linkNotice";
 import {
   lobbyConnectionAtom,
@@ -9,13 +10,45 @@ import {
   lobbyStatusAtom,
   lobbyStoppedAtom,
   lobbyViewAtom,
+  seatTableAtom,
 } from "@/state/lobby";
+import { currentTableAtom } from "@/state/table";
+
+import type { LobbyView } from "../../apiContract.ts";
+
+/** A table tells its lobby that a seat is free just before the seat's credits go back to the wallet, so asking at once would get the old answer. */
+const CASH_OUT_MS = 1000;
+
+function seatsTaken(view: LobbyView, table: string): number {
+  return view.tables.find(({ name }) => name === table)?.taken.length ?? 0;
+}
 
 /** Binds the page's lobby to the store, for as long as the page is open. */
 export function bindLobby(store: Store, connection: LobbyConnection): void {
   const linkNotice = createLinkNotice(store, lobbyLinkNoticeAtom);
   store.set(lobbyConnectionAtom, connection);
-  connection.subscribe((view) => store.set(lobbyViewAtom, view));
+  let recheck: ReturnType<typeof setTimeout> | undefined;
+
+  /** Nothing tells a page that its seat at a table it isn't at was given up. */
+  function checkSeat(before: LobbyView | null, view: LobbyView): void {
+    const table = store.get(seatTableAtom);
+    if (
+      table === null ||
+      table === store.get(currentTableAtom) ||
+      before?.code !== view.code ||
+      seatsTaken(view, table) >= seatsTaken(before, table)
+    ) {
+      return;
+    }
+    clearTimeout(recheck);
+    recheck = setTimeout(() => void store.set(checkAccountAtom), CASH_OUT_MS);
+  }
+
+  connection.subscribe((view) => {
+    const before = store.get(lobbyViewAtom);
+    store.set(lobbyViewAtom, view);
+    checkSeat(before, view);
+  });
   connection.subscribeStatus((status) => {
     store.set(lobbyStatusAtom, status);
     if (status === "online") {
