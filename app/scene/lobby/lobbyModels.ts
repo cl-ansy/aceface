@@ -40,9 +40,25 @@ export const LOW_SHADOW_MESHES: Readonly<Record<GameName, string>> = {
   blackjack: "BlackjackShadow",
   roulette: "RouletteShadow",
 };
+/** A disc on the carpet with the light of the table's lamp, which stays under the full table too. */
+export const LOW_POOL_MESHES: Readonly<Record<GameName, string>> = {
+  blackjack: "BlackjackPool",
+  roulette: "RoulettePool",
+};
+/** A line of light round the table under its rail. */
+export const LOW_EDGE_MESHES: Readonly<Record<GameName, string>> = {
+  blackjack: "BlackjackEdge",
+  roulette: "RouletteEdge",
+};
 
 /** The nodes a low table's file has. */
 export function lowMeshes(game: GameName): ReadonlyArray<string> {
   const stools = game === "blackjack" ? [STOOL_MESH] : [];
-  return [LOW_TABLE_MESHES[game], ...stools, LOW_SHADOW_MESHES[game]];
+  return [
+    LOW_TABLE_MESHES[game],
+    ...stools,
+    LOW_SHADOW_MESHES[game],
+    LOW_POOL_MESHES[game],
+    LOW_EDGE_MESHES[game],
+  ];
 }
