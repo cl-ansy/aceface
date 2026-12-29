@@ -22,6 +22,7 @@ Write no unit tests for how the scene looks or moves, only for what a player is 
 - What draws the lobby reads the open table from `currentTableAtom`, never from a prop. The Canvas is a root of its own, and a prop would arrive in another commit than the atoms, so the lobby would show in the wrong place for a frame.
 - A table with no place in `app/lib/lobby.ts`, one made with a code and local mode get `TableScene`'s own camera and floor, and there's no glide.
 - `WarmedUp` compiles and uploads the full table before it takes the low one's place, and both go in one frame. A new map that three doesn't find on a material by itself, such as an array texture in a shader patch, goes on `material.userData` as `listArrayMap` puts it, or its upload stalls the swap.
+- The page's `Suspense` around `LobbyScene` has the loading bar of a table in the lobby until the chunk is in, and the table's own has it after that.
 - A new plate or badge pinned to a table waits for `isTableShownAtom`, or it hangs in the air during the glide.
 - The background color is in `Canvas.tsx`, since the lobby and the tables share it.
 

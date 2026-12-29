@@ -8,6 +8,7 @@ import { fakeLobby, lobbyView } from "@/connection/testing/fakeLobby";
 import { LobbyPage } from "@/lobby/LobbyPage";
 import { openTableAtom } from "@/navigation/openTable";
 import { TablePage } from "@/navigation/TablePage";
+import { ui } from "@/scene/ui";
 import { bindLobby } from "@/state/bindLobby";
 import { lobbyViewAtom } from "@/state/lobby";
 import { currentTableAtom } from "@/state/table";
@@ -102,6 +103,23 @@ it("lists the lobby's tables when the canvas fails", () => {
     screen.queryByRole("button", { name: "Join Blackjack" }) !== null,
     screen.queryByRole("alert"),
   ]).toEqual([true, null]);
+});
+
+// Before any test that waits for the 3D lobby's file, since the page asks for it once.
+it("says a lobby's table is being set up before the 3D lobby is there", () => {
+  canvas.mockImplementation(({ children }) => children);
+  const store = createStore();
+  bindLobby(store, fakeLobby().connection);
+  store.set(currentTableAtom, "K7M2QX-roulette-1");
+  store.set(openTableAtom, { table: "K7M2QX-roulette-1", Page: ui.Out });
+
+  render(
+    <Provider store={store}>
+      <TablePage />
+    </Provider>,
+  );
+
+  expect(screen.queryByText("Setting up the table")).not.toBeNull();
 });
 
 it("opens the lobby's list when the 3D lobby doesn't load", async () => {

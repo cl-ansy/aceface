@@ -6,15 +6,21 @@ import { openTableAtom } from "@/navigation/openTable";
 import Canvas from "@/scene/Canvas";
 import CanvasErrorBoundary from "@/scene/CanvasErrorBoundary";
 import Reflections from "@/scene/common/lighting/Reflections";
+import LoadingProgress from "@/scene/common/loaders/LoadingProgress";
 import { scene } from "@/scene/ui";
 import { hasLobbyAtom } from "@/state/lobby";
-import { hasLobbySceneFailedAtom } from "@/state/lobbyScene";
+import { hasLobbySceneFailedAtom, openPlaceAtom } from "@/state/lobbyScene";
 
 /** Says that the 3D lobby's chunk didn't load. Its list and its tables work without it. */
 function LobbySceneMissing() {
   const setHasFailed = useSetAtom(hasLobbySceneFailedAtom);
   useEffect(() => setHasFailed(true), [setHasFailed]);
   return null;
+}
+
+/** A table in the lobby draws nothing before the 3D lobby is there to bring the camera. */
+function LobbySceneLoading() {
+  return useAtomValue(openPlaceAtom) !== null && <LoadingProgress />;
 }
 
 const LobbyScene = orLoadFailed(
@@ -55,7 +61,7 @@ export function TablePage() {
               isSilent
               onFailedChange={setHasSceneFailed}
             >
-              <Suspense fallback={null}>
+              <Suspense fallback={<LobbySceneLoading />}>
                 <LobbyScene />
               </Suspense>
             </CanvasErrorBoundary>
