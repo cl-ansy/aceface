@@ -21,6 +21,8 @@ const SCREENS = [
   [1080, 810],
   [600, 600],
   [844, 390],
+  [390, 844],
+  [320, 568],
 ] as const;
 
 /** What the hall has behind a pixel. */

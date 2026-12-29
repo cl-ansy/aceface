@@ -27,7 +27,7 @@ export const ARRIVAL_VIEWS: Readonly<
   },
   upright: {
     position: { x: -98, y: 34, z: -24 },
-    target: { x: -5, y: 20, z: -12 },
+    target: { x: -5, y: 20, z: -12.7 },
   },
 };
 
