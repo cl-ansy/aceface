@@ -7,6 +7,7 @@ import { keyAction, TABLE_KEYS } from "@/scene/blackjack/bar/shortcuts";
 import { isOverlayOpen, isTextEntry } from "@/scene/common/hud/tableKeys";
 import {
   canTakeMarkerAtom,
+  leaveSeatAtom,
   legalActionsAtom,
   sendIntentAtom,
   takeMarkerAtom,
@@ -22,6 +23,7 @@ const NO_ACTIONS: ReadonlyArray<LegalAction> = [];
 export function useTableShortcuts(betCents: number | null) {
   const actions = useAtomValue(legalActionsAtom) ?? NO_ACTIONS;
   const sendIntent = useSetAtom(sendIntentAtom);
+  const leaveSeat = useSetAtom(leaveSeatAtom);
   const canTakeMarker = useAtomValue(canTakeMarkerAtom);
   const takeMarker = useSetAtom(takeMarkerAtom);
   const setRulesTab = useSetAtom(rulesDialogAtom);
@@ -52,11 +54,21 @@ export function useTableShortcuts(betCents: number | null) {
       event.preventDefault();
       if (action.kind === "takeMarker") {
         takeMarker();
+      } else if (action.action.type === "leave") {
+        leaveSeat();
       } else {
         sendIntent(action.action);
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [actions, betCents, canTakeMarker, sendIntent, setRulesTab, takeMarker]);
+  }, [
+    actions,
+    betCents,
+    canTakeMarker,
+    leaveSeat,
+    sendIntent,
+    setRulesTab,
+    takeMarker,
+  ]);
 }
