@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { MathUtils } from "three";
 import type { PerspectiveCamera } from "three";
 import { invalidate, useFrame, useThree } from "@react-three/fiber";
 import { useAtomValue, useSetAtom } from "jotai";
@@ -33,9 +34,21 @@ type Seen = {
 
 type Trip = Glide & {
   readonly table: string | null;
+  /** The camera's zoom as it set off. */
+  readonly zoom: number;
   /** Null until its first frame, since what a table loads can hold that up. */
   startedAt: number | null;
 };
+
+const NO_ZOOM = 1;
+
+/** A table's controls zoom the camera itself on a trackpad's pinch, and the next place has to start with none. */
+function setZoom(camera: PerspectiveCamera, zoom: number): void {
+  if (camera.zoom !== zoom) {
+    camera.zoom = zoom;
+    camera.updateProjectionMatrix();
+  }
+}
 
 /**
  * The one camera the lobby and its tables are seen through. It stands at the
@@ -98,6 +111,7 @@ export function LobbyCamera() {
       trip.current = null;
       camera.position.copy(to.position);
       camera.quaternion.copy(to.turn);
+      setZoom(camera, NO_ZOOM);
       setLanding({ table, hasGlided: false });
     } else {
       trip.current = {
@@ -108,6 +122,7 @@ export function LobbyCamera() {
         },
         to,
         isOut: table === null,
+        zoom: camera.zoom,
         startedAt: null,
       };
       setLanding(null);
@@ -124,6 +139,7 @@ export function LobbyCamera() {
     current.startedAt ??= now;
     const share = Math.min((now - current.startedAt) / GLIDE_MS, 1);
     moveOnGlide(ref.current, current, share);
+    setZoom(ref.current, MathUtils.lerp(current.zoom, NO_ZOOM, share));
     if (share < 1) {
       invalidate();
       return;
