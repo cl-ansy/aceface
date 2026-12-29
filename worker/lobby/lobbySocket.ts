@@ -7,7 +7,7 @@ import { placeInLobby } from "./lobbies.ts";
 import type { Placement } from "./lobbies.ts";
 import { randomCode, parseLobbyCode } from "./lobbyCodes.ts";
 import { LOBBY_LIMITS, LOST_MS } from "./lobbyConfig.ts";
-import { HAS_SEAT_HEADER } from "./lobbyObject.ts";
+import { GAMES_HEADER, HAS_SEAT_HEADER } from "./lobbyObject.ts";
 import { freeSeatsIn } from "./lobbyTables.ts";
 import { USER_ID_HEADER } from "../playerSockets.ts";
 import { openPlayerSocket } from "../socketUpgrade.ts";
@@ -47,7 +47,7 @@ async function openLobby(
 ): Promise<Opened> {
   const refused: Array<string> = [];
   while (refused.length < MAX_OFFERS) {
-    const { code, hasSeat } = await place(pool, userId, wanted, refused);
+    const { code, hasSeat, games } = await place(pool, userId, wanted, refused);
     const lobby = exports.LobbyObject.getByName(code);
     // None of the client's own headers go on, so it can't name a user.
     const response = await lobby.fetch(url, {
@@ -55,6 +55,7 @@ async function openLobby(
         upgrade: "websocket",
         [USER_ID_HEADER]: userId,
         [HAS_SEAT_HEADER]: String(hasSeat),
+        ...(games === null ? null : { [GAMES_HEADER]: games.join(",") }),
       },
     });
     if (response.status !== CONFLICT) {
@@ -84,7 +85,7 @@ async function place(
       wanted,
       refused,
       newCode,
-      newFreeSeats: freeSeatsIn(newCode, new Map()),
+      newFreeSeats: freeSeatsIn(newCode, null, new Map()),
       lostBefore: new Date(now - LOST_MS),
       now: new Date(now),
     });

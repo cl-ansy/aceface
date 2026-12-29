@@ -655,10 +655,13 @@ WITH visited AS (
 SELECT EXISTS (SELECT FROM visited) AS is_there;
 
 -- name: list_lobbies
--- The public lobbies and the hosted ones with someone in them, those with room first. 30 people fill one. Asked for a code, it gives that lobby alone, empty or not.
+-- The public lobbies and the hosted ones with someone in them, those with room first. 30 people fill one. A hosted one that has said nothing for 15 minutes is left out, since its count can be of people who never got there. Asked for a code, it gives that lobby alone, empty or not.
 SELECT code, name, games, people, free_seats, people >= 30 AS is_full
 FROM lobbies
-WHERE deployment = :'deployment' AND (host_id IS NULL OR people > 0)
+WHERE deployment = :'deployment' AND (
+  host_id IS NULL
+  OR (people > 0 AND reported_at >= now() - interval '15 minutes')
+)
 ORDER BY people >= 30, people DESC, opened_at DESC, code
 LIMIT 50;
 
@@ -677,8 +680,11 @@ WHERE deployment = :'deployment' AND user_id = :'new_player_id'
 
 -- name: close_lobby
 -- Closes a lobby that's been empty two minutes, unless someone has been sent there since or the others have too few free seats. A hosted one gets a day, and closes whatever the others have.
-SELECT close_lobby(:'deployment', :'lobby_code', now() - interval '2 minutes',
-  24, 5) AS is_closed;
+SELECT close_lobby(:'deployment', :'lobby_code',
+  now() - CASE WHEN host_id IS NULL THEN interval '2 minutes'
+    ELSE interval '24 hours' END,
+  24, 5) AS is_closed
+FROM lobbies WHERE deployment = :'deployment' AND code = :'lobby_code';
 
 -- name: reserve_guess
 -- Counts a guess at a password before it's checked, after the old ones are cleared out. False when there have been too many.

@@ -61,6 +61,17 @@ export type LobbyListing = {
   /** How many people make a lobby full. */
   readonly cap: number;
   readonly limit: number;
+  /** A hosted lobby whose object hasn't said how it is since then is left out. Its count can be of people who never got there. */
+  readonly lostBefore: Date;
+};
+
+export type Closing = LobbyLimits & {
+  readonly deployment: string;
+  readonly code: string;
+  /** When a public lobby has to have been empty since. */
+  readonly emptySince: Date;
+  /** The same for a hosted one. Postgres knows which it is, and the lobby's object may not yet. */
+  readonly hostedEmptySince: Date;
 };
 
 /** A lobby in the list, as Postgres has it. */
@@ -185,18 +196,19 @@ export async function createLobby(
  */
 export async function listLobbies(
   client: Queryable,
-  { deployment, code, cap, limit }: LobbyListing,
+  { deployment, code, cap, limit, lostBefore }: LobbyListing,
 ): Promise<ReadonlyArray<ListedLobby>> {
   const { rows } = await client.query<ListedLobby>(
     `SELECT code, name, games, people, free_seats AS "freeSeats",
        people >= $3 AS "isFull"
      FROM lobbies
      WHERE deployment = $1
-       AND CASE WHEN $2::text IS NULL THEN host_id IS NULL OR people > 0
+       AND CASE WHEN $2::text IS NULL
+         THEN host_id IS NULL OR (people > 0 AND reported_at >= $5)
          ELSE code = $2 END
      ORDER BY people >= $3, people DESC, opened_at DESC, code
      LIMIT $4`,
-    [deployment, code, cap, limit],
+    [deployment, code, cap, limit, lostBefore],
   );
   return rows;
 }
@@ -209,14 +221,21 @@ export async function listLobbies(
  */
 export async function closeLobby(
   client: Queryable,
-  deployment: string,
-  code: string,
-  emptySince: Date,
-  { fill, lowSeats }: LobbyLimits,
+  closing: Closing,
 ): Promise<boolean> {
   const { rows } = await client.query<{ is_closed: boolean }>(
-    "SELECT close_lobby($1, $2, $3, $4, $5) AS is_closed",
-    [deployment, code, emptySince, fill, lowSeats],
+    `SELECT close_lobby($1, $2,
+       CASE WHEN host_id IS NULL THEN $3::timestamptz ELSE $4 END, $5, $6)
+       AS is_closed
+     FROM lobbies WHERE deployment = $1 AND code = $2`,
+    [
+      closing.deployment,
+      closing.code,
+      closing.emptySince,
+      closing.hostedEmptySince,
+      closing.fill,
+      closing.lowSeats,
+    ],
   );
   return rows[0]?.is_closed === true;
 }

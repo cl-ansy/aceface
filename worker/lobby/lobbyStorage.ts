@@ -1,3 +1,5 @@
+import type { GameName } from "../../apiContract.ts";
+import type { LobbyGames } from "./lobbies.ts";
 import type { TableTelling, Tellings } from "./lobbyView.ts";
 
 export type StoredLobby = {
@@ -5,6 +7,8 @@ export type StoredLobby = {
   readonly code: string;
   /** Since when nobody has been here, or null while someone is. */
   readonly emptySince: number | null;
+  /** Null for a public lobby, and for a hosted one that has only heard from a table so far. */
+  readonly games: LobbyGames;
   readonly tellings: Tellings;
 };
 
@@ -19,6 +23,10 @@ function createIfMissing(sql: SqlStorage): void {
      CREATE TABLE IF NOT EXISTS table_tellings (
        name TEXT PRIMARY KEY,
        telling TEXT NOT NULL
+     ) STRICT;
+     CREATE TABLE IF NOT EXISTS lobby_games (
+       position INTEGER PRIMARY KEY,
+       game TEXT NOT NULL
      ) STRICT`,
   );
 }
@@ -39,9 +47,14 @@ export function readLobby(sql: SqlStorage): StoredLobby | null {
     )
     .toArray()
     .map(({ name, telling }) => [name, parseTelling(telling)] as const);
+  const games = sql
+    .exec<{ game: GameName }>("SELECT game FROM lobby_games ORDER BY position")
+    .toArray()
+    .map(({ game }) => game);
   return {
     code: row.code,
     emptySince: row.empty_since,
+    games: games.length === 0 ? null : games,
     tellings: new Map(tellings),
   };
 }
@@ -58,6 +71,22 @@ export function saveLobby(
     code,
     emptySince,
   );
+}
+
+/** Keeps a hosted lobby's tables, which never change. */
+export function saveGames(
+  sql: SqlStorage,
+  games: ReadonlyArray<GameName>,
+): void {
+  createIfMissing(sql);
+  for (const [position, game] of games.entries()) {
+    sql.exec(
+      `INSERT INTO lobby_games (position, game) VALUES (?, ?)
+       ON CONFLICT DO NOTHING`,
+      position,
+      game,
+    );
+  }
 }
 
 export function saveTelling(

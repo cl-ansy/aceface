@@ -12,6 +12,7 @@ import {
   visitLobbyTable,
 } from "./lobbies.ts";
 import type {
+  Closing,
   Hosting,
   LobbyListing,
   LobbyTableVisit,
@@ -107,7 +108,25 @@ function hostingOf(changes: Partial<Hosting> = {}): Hosting {
 }
 
 function listingOf(changes: Partial<LobbyListing> = {}): LobbyListing {
-  return { deployment: HERE, code: null, cap: 5, limit: 50, ...changes };
+  return {
+    deployment: HERE,
+    code: null,
+    cap: 5,
+    limit: 50,
+    lostBefore: LOST_BEFORE,
+    ...changes,
+  };
+}
+
+function closingOf(changes: Partial<Closing> = {}): Closing {
+  return {
+    ...LIMITS,
+    deployment: HERE,
+    code: "QUIET2",
+    emptySince: OPENED_AT,
+    hostedEmptySince: OPENED_AT,
+    ...changes,
+  };
 }
 
 async function save(id: string): Promise<void> {
@@ -116,21 +135,16 @@ async function save(id: string): Promise<void> {
   ]);
 }
 
+/** A hosted lobby whose object says it has this many people as it's made. */
 async function hostLobby(
   code: string,
   people: number,
   changes: Partial<Hosting> = {},
 ): Promise<void> {
   await save(userId);
-  const answer = await createLobby(
-    db,
-    hostingOf({ newCode: code, ...changes }),
-  );
-  expect(answer).toEqual({ outcome: "made", code });
-  await db.query("UPDATE lobbies SET people = $2 WHERE code = $1", [
-    code,
-    people,
-  ]);
+  const hosting = hostingOf({ newCode: code, ...changes });
+  expect(await createLobby(db, hosting)).toEqual({ outcome: "made", code });
+  await reportLobby(db, HERE, code, people, FREE_SEATS, hosting.now);
 }
 
 async function listedCodes(
@@ -251,7 +265,9 @@ test("another deployment's lobby can't be closed, reported or visited", async ()
   await openLobby("QUIET2", 1, THERE);
   await openLobby("BUSY22", 1);
 
-  expect(await closeLobby(db, HERE, "QUIET2", NOW, LIMITS)).toBe(false);
+  expect(
+    await closeLobby(db, closingOf({ code: "QUIET2", emptySince: NOW })),
+  ).toBe(false);
   expect(await reportLobby(db, HERE, "QUIET2", 3, 3, NOW)).toBe(false);
   expect(await visitLobbyTable(db, visitOf())).toBe(false);
   expect(await lobbyPeople()).toEqual({ QUIET2: 1, BUSY22: 1 });
@@ -261,8 +277,8 @@ test("an empty lobby closes, and the last one doesn't", async () => {
   await openLobby("QUIET2", 0);
   await openLobby("BUSY22", 0);
 
-  expect(await closeLobby(db, HERE, "QUIET2", OPENED_AT, LIMITS)).toBe(true);
-  expect(await closeLobby(db, HERE, "BUSY22", OPENED_AT, LIMITS)).toBe(false);
+  expect(await closeLobby(db, closingOf())).toBe(true);
+  expect(await closeLobby(db, closingOf({ code: "BUSY22" }))).toBe(false);
   expect(await lobbyPeople()).toEqual({ BUSY22: 0 });
 });
 
@@ -271,7 +287,7 @@ test("a lobby someone was sent to after it emptied stays open", async () => {
   await openLobby("BUSY22", 0);
   await placeInLobby(db, placingOf({ wanted: "QUIET2" }));
 
-  expect(await closeLobby(db, HERE, "QUIET2", OPENED_AT, LIMITS)).toBe(false);
+  expect(await closeLobby(db, closingOf())).toBe(false);
 });
 
 test("a report replaces a lobby's counts, and says when the lobby is gone", async () => {
@@ -416,13 +432,25 @@ test("a hosted lobby's free seats don't let the last public one close", async ()
   await hostLobby("HOSTED", 0);
   await openLobby("QUIET2", 0);
 
-  expect(await closeLobby(db, HERE, "QUIET2", OPENED_AT, LIMITS)).toBe(false);
+  expect(await closeLobby(db, closingOf())).toBe(false);
 });
 
 test("an empty hosted lobby closes with no public one open", async () => {
   await hostLobby("HOSTED", 0);
 
-  expect(await closeLobby(db, HERE, "HOSTED", OPENED_AT, LIMITS)).toBe(true);
+  expect(await closeLobby(db, closingOf({ code: "HOSTED" }))).toBe(true);
+});
+
+test("a hosted lobby gets its own time to be empty for, not a public one's", async () => {
+  await hostLobby("HOSTED", 0);
+  const dayAgo = new Date(OPENED_AT.getTime() - 1);
+
+  const isClosed = await closeLobby(
+    db,
+    closingOf({ code: "HOSTED", emptySince: NOW, hostedEmptySince: dayAgo }),
+  );
+
+  expect(isClosed).toBe(false);
 });
 
 test("a hosted lobby quiet for over a day goes, unless someone has money there", async () => {
@@ -516,6 +544,15 @@ test("the list has the fullest with room first, then the newest, and full ones l
 
   expect(await listedCodes()).toEqual(["BUSY22", "NEWER2", "QUIET2", "FULL22"]);
   expect(await listedCodes({ limit: 3 })).not.toContain("FULL22");
+});
+
+test("a hosted lobby is listed only while its object is heard from", async () => {
+  await hostLobby("LOST22", 1, { now: new Date(LOST_BEFORE.getTime() - 1) });
+  await hostLobby("SAID22", 1, { now: LOST_BEFORE });
+  await hostLobby("NEVER2", 1);
+  await db.query("UPDATE lobbies SET reported_at = NULL WHERE code = 'NEVER2'");
+
+  expect(await listedCodes()).toEqual(["SAID22"]);
 });
 
 test("a lobby is found by its code while it's empty, but not another deployment's", async () => {

@@ -71,7 +71,7 @@ async function visit(
     tableName: name,
     game,
     number,
-    isListed: listedTables(lobby).includes(name),
+    isListed: listedTables(lobby, null).includes(name),
     userId,
     now,
   });
