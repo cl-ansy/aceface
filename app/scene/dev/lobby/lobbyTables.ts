@@ -10,10 +10,14 @@ export type LobbyTable = {
   readonly place: Placement;
 };
 
-/** Across the aisle, to see what a fuller lobby costs. */
+/** Down the row and across the aisle, for four tables of each game, the most a lobby can have. */
 const EXTRA_PLACES: Readonly<Record<string, Placement>> = {
   "blackjack-2": { x: -26, z: 21, rotationY: Math.PI },
   "roulette-2": { x: 26, z: 21, rotationY: 0 },
+  "roulette-3": { x: 78, z: -21, rotationY: Math.PI },
+  "blackjack-3": { x: 78, z: 21, rotationY: Math.PI },
+  "blackjack-4": { x: 130, z: -21, rotationY: 0 },
+  "roulette-4": { x: 130, z: 21, rotationY: 0 },
 };
 
 function tablesAt(

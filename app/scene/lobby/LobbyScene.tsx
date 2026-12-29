@@ -13,29 +13,28 @@ import { pageAssetsAtom } from "@/scene/common/loaders/loadingProgress";
 import type { AssetPath } from "@/scene/common/loaders/loadingProgress";
 import { useModelNodes } from "@/scene/common/meshes/gltf/useModelNodes";
 import { TableLabels } from "@/lobby/TableLabels";
-import { Lobby } from "@/scene/lobby/Lobby";
 import { LobbyCamera } from "@/scene/lobby/LobbyCamera";
-import { LOBBY_MODEL_PATH, LOW_MODEL_PATHS } from "@/scene/lobby/lobbyModels";
+import { LobbyHall } from "@/scene/lobby/LobbyHall";
+import { LOW_MODEL_PATHS } from "@/scene/lobby/lobbyModels";
 import { LowTable } from "@/scene/lobby/LowTable";
 import { PickableTable } from "@/scene/lobby/PickableTable";
 import { LOBBY_ORIGIN, Placed, PlacedAtOrigin } from "@/scene/lobby/Placed";
 import { ui } from "@/scene/ui";
 import {
-  isLandedAtom,
   isTableShownAtom,
   openPlaceAtom,
   placedTablesAtom,
   pointedTableAtom,
+  tablePlacesAtom,
 } from "@/state/lobbyScene";
 import { currentTableAtom } from "@/state/table";
 
 import { GAME_NAMES } from "../../../apiContract.ts";
 import type { GameName } from "../../../apiContract.ts";
 
-const LOBBY_ASSETS: ReadonlyArray<AssetPath> = [
-  LOBBY_MODEL_PATH,
-  ...GAME_NAMES.map((game) => LOW_MODEL_PATHS[game]),
-];
+const LOBBY_ASSETS: ReadonlyArray<AssetPath> = GAME_NAMES.map(
+  (game) => LOW_MODEL_PATHS[game],
+);
 const DARK = 0;
 
 /** A game's low tables, all drawn from its one file. It loads with the lobby whatever the server lists, or the lobby would go again once a table comes. */
@@ -80,23 +79,6 @@ function LiveLamp() {
   return <TableLamp intensity={isLit ? LAMP_INTENSITY : DARK} castShadow />;
 }
 
-function LobbyModels() {
-  const tables = useAtomValue(placedTablesAtom);
-  const openPlace = useAtomValue(openPlaceAtom);
-  const isLanded = useAtomValue(isLandedAtom);
-  return (
-    <PlacedAtOrigin place={openPlace ?? LOBBY_ORIGIN}>
-      <Lobby
-        places={tables.map(({ place }) => place)}
-        isAtTable={openPlace !== null && isLanded}
-      />
-      {GAME_NAMES.map((game) => (
-        <LowTables key={game} game={game} />
-      ))}
-    </PlacedAtOrigin>
-  );
-}
-
 /**
  * The 3D lobby, turned round the table that's open so that every table is at
  * the origin, as it's laid out, lit and played. It outlives them. A table with
@@ -104,7 +86,9 @@ function LobbyModels() {
  */
 export default function LobbyScene() {
   const isInLobby = useAtomValue(currentTableAtom) === null;
-  const isElsewhere = useAtomValue(openPlaceAtom) === null && !isInLobby;
+  const openPlace = useAtomValue(openPlaceAtom);
+  const isElsewhere = openPlace === null && !isInLobby;
+  const places = useAtomValue(tablePlacesAtom);
   const setPageAssets = useSetAtom(pageAssetsAtom);
   const getThree = useThree((state) => state.get);
 
@@ -123,9 +107,19 @@ export default function LobbyScene() {
           <LiveLamp />
         </>
       )}
+      {/* Outside the Suspense, so there's a lobby to see while its tables load. */}
+      <group visible={!isElsewhere}>
+        <PlacedAtOrigin place={openPlace ?? LOBBY_ORIGIN}>
+          <LobbyHall places={places} />
+        </PlacedAtOrigin>
+      </group>
       <Suspense fallback={isInLobby ? <LoadingProgress what="lobby" /> : null}>
         <group visible={!isElsewhere}>
-          <LobbyModels />
+          <PlacedAtOrigin place={openPlace ?? LOBBY_ORIGIN}>
+            {GAME_NAMES.map((game) => (
+              <LowTables key={game} game={game} />
+            ))}
+          </PlacedAtOrigin>
         </group>
         <ui.In>
           <TableLabels getThree={getThree} />

@@ -1,4 +1,5 @@
 import { atom } from "jotai";
+import { selectAtom } from "jotai/utils";
 
 import { tablePlace } from "@/lib/lobby";
 import { hasLobbyAtom, lobbyStoppedAtom, lobbyViewAtom } from "@/state/lobby";
@@ -32,6 +33,15 @@ export const placedTablesAtom = atom((get) =>
       ? []
       : [{ table, game, place }];
   }),
+);
+
+/** Where they stand, the same array until one comes or goes. */
+export const tablePlacesAtom = selectAtom(
+  placedTablesAtom,
+  (tables) => tables.map(({ place }) => place),
+  (before, after) =>
+    before.length === after.length &&
+    before.every((place, index) => place === after[index]),
 );
 
 /** Where the open table stands in the lobby that's drawn round it, or null in the lobby and at a table on a floor of its own. */
