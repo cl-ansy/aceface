@@ -465,7 +465,8 @@ describe("POST /api/lobbies", () => {
     test("draws another code when the first is taken", async () => {
       let draws = 0;
       vi.spyOn(crypto, "getRandomValues").mockImplementation((array) => {
-        if (ArrayBuffer.isView(array)) {
+        // A code draws four bytes a character, and nothing else here draws so few.
+        if (ArrayBuffer.isView(array) && array.byteLength === 4) {
           // The same six characters twice, then another six.
           new DataView(array.buffer).setUint32(0, draws < 12 ? 0 : 1, true);
           draws += 1;
