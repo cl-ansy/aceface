@@ -4,7 +4,7 @@ This file provides guidance to coding agents working in this repository.
 
 ## Project
 
-Gambaly is a browser-based multiplayer casino game, currently with 3D blackjack and roulette tables. It was called AceFace, and the repo, the Worker and the packages keep the `aceface` name, so use Gambaly in anything a player sees. A Vite + React SPA served from Cloudflare Workers Static Assets, React Three Fiber for rendering, Jotai for state. A visitor becomes a guest on load, behind Turnstile, and plays at one of the Worker's shared tables, blackjack at `/t/blackjack` and `/` or roulette at `/t/roulette`, with a wallet in Postgres, or at a table a player made, by its code at `/t/<code>`. A guest can save the account with an email and a password, set from a link sent to the email, and sign in with them on another browser. `VITE_TABLE_CONNECTION=local` plays the reducer in the browser instead, with no sign-in.
+Gambaly is a browser-based multiplayer casino game, currently with 3D blackjack and roulette tables. It was called AceFace, and the repo, the Worker and the packages keep the `aceface` name, so use Gambaly in anything a player sees. A Vite + React SPA served from Cloudflare Workers Static Assets, React Three Fiber for rendering, Jotai for state. A visitor becomes a guest on load, behind Turnstile, and lands in a lobby, at `/` and then `/l/<code>`, which lists its own blackjack and roulette tables (`/l/<code>/blackjack`). They play there with a wallet in Postgres, or at a table a player made, by its code at `/t/<code>`. The two tables from before the lobbies, `/t/blackjack` and `/t/roulette`, let in only players who still have money there. A guest can save the account with an email and a password, set from a link sent to the email, and sign in with them on another browser. `VITE_TABLE_CONNECTION=local` plays the reducer in the browser instead, with no sign-in.
 
 Work is tracked in GitHub issues on `cl-ansy/aceface`, and the AceFace project board shows their status. Nothing in the repo records what's done. Work runs in initiatives, and several can be open at once. An initiative is an issue labelled `initiative`, and its numbered phases are its sub-issues, labelled `phase` and titled `<Initiative> <n>: <topic>`. The initiative's body says what order its phases run in. A dependency between issues, across initiatives too, is a GitHub blocked-by link, and which initiative goes first is the board's order. Ideas outside an initiative are issues labelled with their kind, the prefix their branch takes (`feat`, `fix`, `refactor`, `perf`, `chore` or `docs`), plus `stretch` for far-off ones. File issues with the `issue` skill and start an initiative with the `initiative` skill, both in `.claude/skills/`. Rebuild (#10) runs from Next to Vite through the state machine, the models and animation, a new look and the brand, and "phase N" in these docs means a Rebuild phase.
 
@@ -59,6 +59,7 @@ The repo is shaped like what `cf init` scaffolds for a Vite + React app, with th
 - `app/`: the React app, with the path alias `@/*`. `app/main.tsx` is the entry, loaded by the root `index.html`.
   - `navigation/`: the router, opening and leaving tables, and the page they all share. Only `main.tsx` imports the router.
   - `scene/`: the R3F scene and the HUD. `common/` is game-agnostic, and `blackjack/` is the table, in `bar/`, `badges/`, `panels/`, `pieces/` for the cards and chips, and `timeline/` for its motion, which runs on `common/timeline/`. `roulette/` is the roulette table.
+  - `lobby/`: the lobby's screen, a list of its tables that works with no WebGL. `navigation/`: the address, and what it opens.
   - `state/`: Jotai atoms on one explicit store. `connection/`: `TableConnection`, `RemoteTable`, `LocalTable` and the factory that picks one.
   - `session/` and `account/`: who the player is to the server, and the account's screens.
   - `components/ui/`: Radix wrappers. `styles/`: the design's tokens. `dev/`: the Dev panel, the style guide and `/?replay`.
@@ -130,7 +131,7 @@ These are the ones that cost the most when broken. Each folder's file has the re
 
 ### Connection and state
 
-- The UI talks to the table only through a `TableConnection`, and nothing is ever sent again on a new socket.
+- The UI talks to the table only through a `TableConnection`, and to the lobby through a `LobbyConnection`, and nothing is ever sent again on a new socket.
 - Anything new that sends goes through `canSendAtom`.
 - An atom that shouldn't outlive a table is put back when the table's left, since going to another one no longer loads the page.
 - Go to a table with `switchTableAtom`, never by changing the address, or a seat is left behind with your money in it.
