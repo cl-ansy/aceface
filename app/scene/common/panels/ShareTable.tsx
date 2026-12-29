@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/Button";
 import { DialogKeys } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
-import { tablePath } from "@/connection/tablePath";
+import { placePath } from "@/connection/tablePath";
+import type { Place } from "@/connection/tablePath";
 import { copyText } from "@/lib/clipboard";
 import { copyOutcomeText } from "@/scene/common/panels/tableText";
 
@@ -34,25 +35,31 @@ function SharedText({
   );
 }
 
-/** A table's code and link, and a key that copies the link. */
+/** The link to a table or a lobby, with a table's code, and a key that copies the link. */
 export function ShareTable({
-  code,
+  place,
   takesFocus,
   children,
 }: {
-  code: string;
+  place: Place;
   /** Whether it's in place of a form that had the focus. */
   takesFocus?: boolean;
   /** The main key, if there's something to do but copy. */
   children?: ReactNode;
 }) {
   const [isCopied, setCopied] = useState<boolean | null>(null);
-  const link = `${location.origin}${tablePath(code)}`;
+  const link = `${location.origin}${placePath(place)}`;
   return (
     <>
-      <p>Friends can join with the code or the link.</p>
+      <p>
+        {place.table === null
+          ? "Friends can join you in this lobby with the link."
+          : "Friends can join with the code or the link."}
+      </p>
       <div className="bar:grid-cols-2 mt-3 grid gap-x-2 gap-y-4">
-        <SharedText label="Code" text={code} autoFocus={takesFocus} />
+        {place.table !== null && (
+          <SharedText label="Code" text={place.table} autoFocus={takesFocus} />
+        )}
         <SharedText label="Link" text={link} />
       </div>
       <p role="status" className="mt-2 empty:hidden">

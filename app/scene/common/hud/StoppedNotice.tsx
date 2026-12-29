@@ -2,10 +2,9 @@ import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
 import type { StoppedStatus } from "@/connection/TableConnection";
-import { MAIN_TABLE } from "@/connection/tablePath";
 import { focusBar } from "@/lib/barFocus";
 import { NoticeRow } from "@/scene/common/hud/NoticeRow";
-import { TABLE_ITEM_LABELS } from "@/scene/common/panels/tableText";
+import { LOBBY } from "@/scene/common/panels/tableText";
 import type { SideAction } from "@/scene/common/hud/sideAction";
 import { accountDialogAtom } from "@/state/accountAtoms";
 import { switchTableAtom } from "@/state/switching";
@@ -26,7 +25,7 @@ export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
   tableMissing: {
     title: "There’s no table here",
     reason: "The code may be wrong, or the table closed after everyone left.",
-    button: TABLE_ITEM_LABELS[MAIN_TABLE],
+    button: LOBBY,
   },
   openedElsewhere: {
     title: "You’re playing in another tab",
@@ -52,12 +51,15 @@ export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
   },
 };
 
-/** In place of the seat's controls: why you're not at the table, and what to do about it. */
+/** In place of the seat's controls or the lobby's list: why you're not there, and what to do about it. */
 export function StoppedNotice({
   stopped,
+  reason = STOPPED_TEXT[stopped].reason,
   sideActions,
 }: {
   stopped: StoppedStatus;
+  /** In place of what a table says. */
+  reason?: string;
   /** On a phone: playing as a guest while you're signed out, or other tables while this one is full. */
   sideActions: ReadonlyArray<SideAction>;
 }) {
@@ -65,7 +67,7 @@ export function StoppedNotice({
   const reconnect = useSetAtom(reconnectAtom);
   const switchTable = useSetAtom(switchTableAtom);
   const setAccountDialogOpen = useSetAtom(accountDialogAtom);
-  const { reason, button } = STOPPED_TEXT[stopped];
+  const { button } = STOPPED_TEXT[stopped];
   return (
     <NoticeRow
       sideActions={sideActions}
@@ -79,7 +81,7 @@ export function StoppedNotice({
             return;
           }
           if (stopped === "tableMissing") {
-            switchTable(MAIN_TABLE);
+            switchTable(null);
             return;
           }
           reconnect();

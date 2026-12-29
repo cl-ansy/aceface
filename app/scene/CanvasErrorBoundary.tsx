@@ -10,8 +10,10 @@ import {
 import type { FailureKind } from "@/scene/canvasFailure";
 
 type Props = {
-  /** The open table. Another one gets a try of its own after a failure. */
+  /** The open table, or null in the lobby. Another one gets a try of its own after a failure. */
   table: string | null;
+  /** Whether a failure leaves nothing here, on a page that works without what this holds. */
+  isSilent?: boolean;
   children: ReactNode;
 };
 type State = {
@@ -61,6 +63,9 @@ export default class CanvasErrorBoundary extends Component<Props, State> {
   override render() {
     if (!this.state.failure) {
       return this.props.children;
+    }
+    if (this.props.isSilent === true) {
+      return null;
     }
     const { title, advice } = FAILURE_TEXT[this.state.failure];
     return (

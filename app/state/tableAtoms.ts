@@ -24,7 +24,7 @@ import type { SwitchObstacle } from "@/state/switching";
 import { gameAt, MAIN_TABLE } from "../../apiContract.ts";
 import type { GameName } from "../../apiContract.ts";
 
-export type TableDialog = "lobby" | "new" | "join" | "invite";
+export type TableDialog = "playerTables" | "new" | "join" | "invite";
 
 /** A table being made keeps the name it was given, so a form opened again meanwhile still has it. */
 export type NewTable =
@@ -111,7 +111,7 @@ export const loadLobbyAtom = atom(null, async (get, set) => {
 /** A new object each time one opens, so what an opening started can tell it from the next. */
 const shownDialogAtom = atom<{ readonly dialog: TableDialog } | null>(null);
 
-/** The open dialog about tables, or null. Opening one takes down an old failure, and the lobby loads a new list. */
+/** The open dialog about tables, or null. Opening one takes down an old failure, and Player tables loads a new list. */
 export const tableDialogAtom = atom(
   (get) => get(shownDialogAtom)?.dialog ?? null,
   (get, set, dialog: TableDialog | null) => {
@@ -122,7 +122,7 @@ export const tableDialogAtom = atom(
       set(newTableAtom, null);
     }
     set(shownDialogAtom, dialog === null ? null : { dialog });
-    if (dialog === "lobby") {
+    if (dialog === "playerTables") {
       set(lobbyAtom, null);
       void set(loadLobbyAtom);
     }

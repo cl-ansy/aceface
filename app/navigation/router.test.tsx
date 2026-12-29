@@ -1,10 +1,22 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render } from "@testing-library/react";
 import { RouterProvider } from "@tanstack/react-router";
-import { Provider } from "jotai";
-import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createStore, Provider } from "jotai";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
+import { fakeLobby, lobbyView } from "@/connection/testing/fakeLobby";
+import { fakeWindow } from "@/connection/testing/fakeWindow";
+import { createPlaceOpener, openTableAtom } from "@/navigation/openTable";
 import { createTableRouter } from "@/navigation/router";
+import { bindLobby } from "@/state/bindLobby";
 import { rejectionAtom, switchTableAtom } from "@/state/blackjackAtoms";
 import { sharedRoulette } from "@/state/testing/rouletteTable";
 import {
@@ -19,6 +31,11 @@ import {
 
 const OTHER_TABLE = "ABC234";
 const OTHER_PATH = "/t/ABC234";
+const MAIN_PATH = "/t/blackjack";
+const LOBBY = "K7M2QX";
+const LOBBY_PATH = "/l/K7M2QX";
+const LOBBY_TABLE = "K7M2QX-blackjack-1";
+const LOBBY_TABLE_PATH = "/l/K7M2QX/blackjack";
 
 vi.hoisted(() => vi.resetModules());
 vi.mock("@/scene/Canvas", () => ({ default: () => null }));
@@ -30,7 +47,7 @@ fakeClock();
 let router: ReturnType<typeof createTableRouter> | null = null;
 
 beforeEach(() => {
-  history.replaceState(null, "", "/");
+  history.replaceState(null, "", MAIN_PATH);
 });
 
 afterEach(() => {
@@ -48,8 +65,8 @@ async function settle(): Promise<void> {
 async function openTab({
   store,
 }: Pick<ReturnType<typeof sharedTable>, "store">) {
-  const opened: Array<string> = [];
-  const made = createTableRouter(store, (table) => {
+  const opened: Array<string | null> = [];
+  const made = createTableRouter(store, ({ table }) => {
     if (opened.at(-1) !== table) {
       opened.push(table);
     }
@@ -116,7 +133,7 @@ it("opens the last table on Back with no seat to leave", async () => {
 
   await press("back");
 
-  expect([location.pathname, opened.at(-1)]).toEqual(["/", "main"]);
+  expect([location.pathname, opened.at(-1)]).toEqual([MAIN_PATH, "main"]);
 });
 
 it("keeps the address on Back with a bet out", async () => {
@@ -187,7 +204,7 @@ it("goes back once your wallet has the money", async () => {
   wait(LANDED_SOON_MS);
   await settle();
 
-  expect([location.pathname, opened.at(-1)]).toEqual(["/", "main"]);
+  expect([location.pathname, opened.at(-1)]).toEqual([MAIN_PATH, "main"]);
 });
 
 it("leaves once for two Backs", async () => {
@@ -213,5 +230,158 @@ it("goes forward once your wallet has the money", async () => {
   table.wait(LANDED_SOON_MS);
   await settle();
 
-  expect([heldAt, location.pathname]).toEqual(["/", OTHER_PATH]);
+  expect([heldAt, location.pathname]).toEqual([MAIN_PATH, OTHER_PATH]);
+});
+
+async function emptyGame() {
+  return { Page: () => null, start: () => () => undefined };
+}
+
+/** A tab with a lobby, at this address, and tables that do nothing. */
+async function lobbyTab(path: string) {
+  history.replaceState(null, "", path);
+  const store = createStore();
+  const lobby = fakeLobby();
+  bindLobby(store, lobby.connection);
+  const made = createTableRouter(
+    store,
+    createPlaceOpener({
+      store,
+      win: fakeWindow("https://gambaly.com").win,
+      access: { session: { signIn: vi.fn() }, lookUp: vi.fn() },
+      starts: { blackjack: emptyGame, roulette: emptyGame },
+      isNewVersionOut: () => false,
+      reload: vi.fn(),
+    }),
+  );
+  router = made;
+  render(
+    <Provider store={store}>
+      <RouterProvider router={made} />
+    </Provider>,
+  );
+  await settle();
+  return {
+    connection: lobby.connection,
+    async send(code: string) {
+      act(() => lobby.send(lobbyView(code)));
+      await settle();
+    },
+    async go(table: string | null) {
+      store.set(switchTableAtom, table);
+      await settle();
+    },
+    async back() {
+      history.back();
+      await settle();
+    },
+    /** The address, and the table that's open, null for the lobby. */
+    at: () => [location.pathname, store.get(openTableAtom)?.table],
+  };
+}
+
+describe("the lobby's address", () => {
+  it("takes the root's place in the history", async () => {
+    const entries = history.length;
+    const { send, at } = await lobbyTab("/");
+
+    await send(LOBBY);
+
+    expect([at(), history.length]).toEqual([[LOBBY_PATH, null], entries]);
+  });
+
+  it("is the lobby you landed in when the link's was full", async () => {
+    const { send, at } = await lobbyTab("/l/XYZ789/roulette");
+
+    await send(LOBBY);
+
+    expect(at()).toEqual([LOBBY_PATH, null]);
+  });
+
+  it("isn't asked for again once you've landed elsewhere", async () => {
+    const { connection, send } = await lobbyTab("/l/XYZ789");
+
+    await send(LOBBY);
+
+    expect(vi.mocked(connection.enter).mock.calls).toEqual([["XYZ789"]]);
+  });
+
+  it("is a table's when you go to it", async () => {
+    const { send, go, at } = await lobbyTab("/");
+    await send(LOBBY);
+
+    await go(LOBBY_TABLE);
+
+    expect(at()).toEqual([LOBBY_TABLE_PATH, LOBBY_TABLE]);
+  });
+
+  it("is where Back leads from its table", async () => {
+    const { send, go, back, at } = await lobbyTab("/");
+    await send(LOBBY);
+    await go(LOBBY_TABLE);
+
+    await back();
+
+    expect(at()).toEqual([LOBBY_PATH, null]);
+  });
+
+  it("adds no entry as you leave a table you went to from it", async () => {
+    const { send, go, at } = await lobbyTab("/");
+    await send(LOBBY);
+    await go(LOBBY_TABLE);
+    const entries = history.length;
+
+    await go(null);
+
+    expect([at(), history.length]).toEqual([[LOBBY_PATH, null], entries]);
+  });
+
+  it("is where leaving leads from a table you opened by its link", async () => {
+    const { send, go, at } = await lobbyTab(LOBBY_TABLE_PATH);
+    await send(LOBBY);
+
+    await go(null);
+
+    expect(at()).toEqual([LOBBY_PATH, null]);
+  });
+});
+
+/** You've sat down at a lobby's table, which you came to from the lobby. */
+async function seatedFromLobby() {
+  const table = sharedTable({ seats: [5], you: null });
+  history.replaceState({ __TSR_index: 0, key: "first" }, "", LOBBY_PATH);
+  history.pushState({ __TSR_index: 1, key: "second" }, "", LOBBY_TABLE_PATH);
+  const tab = await openTab(table);
+  table.seatYou(YOU);
+  table.report(0);
+  table.wait(LANDED_MS);
+  return { ...table, ...tab };
+}
+
+describe("Back to the lobby", () => {
+  it("leaves your seat first", async () => {
+    const { connection, press, play, report, wait } = await seatedFromLobby();
+    await press("back");
+    const heldAt = location.pathname;
+
+    play({ type: "leave", seat: YOU });
+    report(BALANCE_CENTS);
+    wait(LANDED_SOON_MS);
+    await settle();
+
+    expect(connection.send).toHaveBeenCalledExactlyOnceWith(YOU, {
+      type: "leave",
+    });
+    expect([heldAt, location.pathname]).toEqual([LOBBY_TABLE_PATH, LOBBY_PATH]);
+  });
+
+  it("is held with a bet out", async () => {
+    const { press, play, wait } = await seatedFromLobby();
+    play(bet(YOU));
+    wait(LANDED_MS);
+
+    await press("back");
+
+    expect(location.pathname).toBe(LOBBY_TABLE_PATH);
+  });
 });

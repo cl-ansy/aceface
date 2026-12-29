@@ -6,8 +6,11 @@ import {
 import type { BlockerFn } from "@tanstack/react-router";
 import type { Store } from "jotai";
 
-import { MAIN_TABLE, tableAddress, tableAt } from "@/connection/tablePath";
+import { isSamePlace, placeAt, placePath } from "@/connection/tablePath";
+import type { Place } from "@/connection/tablePath";
+import { placeAtom } from "@/navigation/openTable";
 import { TablePage } from "@/navigation/TablePage";
+import { lobbyCodeAtom } from "@/state/lobby";
 import {
   canGoNowAtom,
   switchObstacleAtom,
@@ -16,6 +19,14 @@ import {
   tableSwitchAtom,
 } from "@/state/switching";
 import type { SwitchMove } from "@/state/switching";
+import { currentTableAtom } from "@/state/table";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** The lobby in the entry just before this one. */
+    readonly fromLobby?: string;
+  }
+}
 
 type HistoryAction = Parameters<BlockerFn>[0]["action"];
 
@@ -34,37 +45,40 @@ function moveOf(action: HistoryAction): SwitchMove {
 }
 
 /**
- * Keeps the address and the open table together. Back and Forward go by the
+ * Keeps the address and what's open together. Back and Forward go by the
  * switch's rules, so one that would leave a seat or money behind is held: the
  * address goes back at once, and the move is made again once you can go.
  */
 export function createTableRouter(
   store: Store,
-  openTable: (table: string) => void,
+  openPlace: (place: Place) => void,
 ) {
   const rootRoute = createRootRoute({
     component: TablePage,
-    // The root hears every address, those no route below matches included.
-    beforeLoad: ({ location }) => openTable(tableAt(location.pathname)),
+    // The root hears every address.
+    beforeLoad: ({ location }) => openPlace(placeAt(location.pathname)),
   });
   const routeTree = rootRoute.addChildren([
-    createRoute({ getParentRoute: () => rootRoute, path: "/t/$table" }),
     createRoute({ getParentRoute: () => rootRoute, path: "$" }),
   ]);
   const router = createRouter({ routeTree });
+  const { history } = router;
 
-  router.history.block({
+  history.block({
     enableBeforeUnload: false,
     blockerFn({ currentLocation, nextLocation, action }) {
-      const table = tableAt(nextLocation.pathname);
+      const next = placeAt(nextLocation.pathname);
       if (
-        table === tableAt(currentLocation.pathname) ||
+        isSamePlace(next, placeAt(currentLocation.pathname)) ||
         store.get(canGoNowAtom)
       ) {
         return false;
       }
       const isLeaving = store.get(tableSwitchAtom)?.status === "leaving";
-      if (!isLeaving && !store.set(switchTableAtom, table, moveOf(action))) {
+      if (
+        !isLeaving &&
+        !store.set(switchTableAtom, next.table, moveOf(action))
+      ) {
         store.set(
           switchRefusalAtom,
           store.get(switchObstacleAtom) ?? "switchFailed",
@@ -74,19 +88,34 @@ export function createTableRouter(
     },
   });
 
-  function go(table: string, move: SwitchMove): void {
+  function push(table: string | null): void {
+    const lobby = store.get(lobbyCodeAtom);
+    if (
+      table === null &&
+      lobby !== null &&
+      history.location.state.fromLobby === lobby
+    ) {
+      // Or each table you go to and leave would add two entries to press Back through.
+      history.back();
+      return;
+    }
+    const isInLobby = store.get(currentTableAtom) === null;
+    history.push(
+      placePath({ lobby, table }),
+      isInLobby && lobby !== null ? { fromLobby: lobby } : {},
+    );
+  }
+
+  function go(table: string | null, move: SwitchMove): void {
     switch (move) {
       case "push":
-        void router.navigate({
-          to: "/t/$table",
-          params: { table: tableAddress(table) },
-        });
+        push(table);
         return;
       case "back":
-        router.history.back();
+        history.back();
         return;
       case "forward":
-        router.history.forward();
+        history.forward();
     }
   }
 
@@ -94,8 +123,21 @@ export function createTableRouter(
     const target = store.get(tableSwitchAtom);
     if (target?.status === "going") {
       // It can be set in a callback of the old table's, and leaving the table in the middle of one would let the rest of it write to atoms already put back.
-      queueMicrotask(() => go(target.table ?? MAIN_TABLE, target.move));
+      queueMicrotask(() => go(target.table, target.move));
     }
+  });
+
+  store.sub(placeAtom, () => {
+    // It can be set while the router is still taking in the address it replaces.
+    queueMicrotask(() => {
+      const place = store.get(placeAtom);
+      if (
+        place !== null &&
+        !isSamePlace(place, placeAt(history.location.pathname))
+      ) {
+        history.replace(placePath(place), {}, { ignoreBlocker: true });
+      }
+    });
   });
   return router;
 }

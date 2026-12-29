@@ -268,15 +268,12 @@ describe("lookUpTable", () => {
     expect(await lookUpTable(CODE)).toEqual({ kind: "missing" });
   });
 
-  it.each(["main", "roulette", "K7M2QX-roulette-1"])(
-    "finds %s without asking",
-    async (table) => {
-      const lookup = await lookUpTable(table);
+  it.each(["main", "roulette"])("finds %s without asking", async (table) => {
+    const lookup = await lookUpTable(table);
 
-      expect([lookup, fetchStub.mock.calls]).toEqual([
-        { kind: "found", code: table },
-        [],
-      ]);
-    },
-  );
+    expect([lookup, fetchStub.mock.calls]).toEqual([
+      { kind: "found", code: table },
+      [],
+    ]);
+  });
 });

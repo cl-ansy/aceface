@@ -4,8 +4,12 @@ import { createStore, Provider } from "jotai";
 import type { ComponentType } from "react";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { lobbyView } from "@/connection/testing/fakeLobby";
+import { LobbyPage } from "@/lobby/LobbyPage";
 import { openTableAtom } from "@/navigation/openTable";
 import { TablePage } from "@/navigation/TablePage";
+import { lobbyViewAtom } from "@/state/lobby";
+import { currentTableAtom } from "@/state/table";
 
 const canvas = vi.hoisted(() => vi.fn<() => null>());
 
@@ -70,4 +74,25 @@ it("takes the crash screen down at another table", () => {
   act(() => store.set(openTableAtom, { table: "roulette", Page: Hud }));
 
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("lists the lobby's tables when the canvas fails", () => {
+  canvas.mockImplementation(() => {
+    throw new Error("Error creating WebGL context.");
+  });
+  const store = createStore();
+  store.set(currentTableAtom, null);
+  store.set(lobbyViewAtom, lobbyView("K7M2QX"));
+  store.set(openTableAtom, { table: null, Page: LobbyPage });
+
+  render(
+    <Provider store={store}>
+      <TablePage />
+    </Provider>,
+  );
+
+  expect([
+    screen.queryByRole("button", { name: "Join Blackjack" }) !== null,
+    screen.queryByRole("alert"),
+  ]).toEqual([true, null]);
 });

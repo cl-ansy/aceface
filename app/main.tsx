@@ -8,23 +8,25 @@ import "@fontsource-variable/sofia-sans-semi-condensed";
 import "@/styles/globals.css";
 
 import { orLoadFailed } from "@/components/LoadFailed";
-import { tableAt } from "@/connection/tablePath";
+import { createLobbyConnection } from "@/connection/createLobbyConnection";
+import { MAIN_TABLE, placeAt } from "@/connection/tablePath";
 import { REPLAY_PARAM } from "@/dev/devParams";
 import { GameFailed } from "@/navigation/GameFailed";
 import { watchForNewVersion } from "@/navigation/newVersion";
-import { createTableOpener, openTableAtom } from "@/navigation/openTable";
+import { createPlaceOpener, openTableAtom } from "@/navigation/openTable";
 import { createTableRouter } from "@/navigation/router";
 import { TablePage } from "@/navigation/TablePage";
+import { createTableLookup } from "@/navigation/tableStanding";
 import {
   bindAccountChanges,
   bindAccountLinks,
   followAccountAtom,
 } from "@/state/accountAtoms";
 import AtomStoreProvider from "@/state/AtomStoreProvider";
+import { bindLobby } from "@/state/bindLobby";
 import { currentTableAtom } from "@/state/blackjackAtoms";
 import { atomStore } from "@/state/store";
 import { createGuestSession } from "@/session/guestSession";
-import { lookUpTable } from "@/session/tableRequests";
 import { requestTurnstileToken, turnstileSiteKey } from "@/session/turnstile";
 
 import type { MeAnswer } from "../apiContract.ts";
@@ -51,7 +53,7 @@ async function loadReplay() {
 
 /** Only blackjack has a replay. */
 function replayPage(): ReactNode {
-  const table = tableAt(window.location.pathname);
+  const table = placeAt(window.location.pathname).table ?? MAIN_TABLE;
   atomStore.set(currentTableAtom, table);
   atomStore.set(openTableAtom, {
     table,
@@ -71,10 +73,14 @@ function tablesPage(): ReactNode {
       }),
     onAccount,
   );
-  const openTable = createTableOpener({
+  const lobby = createLobbyConnection(window, session);
+  if (lobby !== null) {
+    bindLobby(atomStore, lobby);
+  }
+  const openPlace = createPlaceOpener({
     store: atomStore,
     win: window,
-    access: { session, lookUp: lookUpTable },
+    access: { session, lookUp: createTableLookup(atomStore) },
     starts: {
       blackjack: async () => {
         const { default: Page, startBlackjack } =
@@ -94,7 +100,7 @@ function tablesPage(): ReactNode {
       location.reload();
     },
   });
-  const router = createTableRouter(atomStore, openTable);
+  const router = createTableRouter(atomStore, openPlace);
   return <RouterProvider router={router} />;
 }
 

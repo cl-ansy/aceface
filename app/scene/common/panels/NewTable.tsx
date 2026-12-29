@@ -101,8 +101,8 @@ function NewTableForm() {
                 />
               </FormControl>
               <FormDescription id={helpId}>
-                Your table is in the lobby while someone is seated, and anyone
-                can join.
+                Your table is in Player tables while someone is seated, and
+                anyone can join.
               </FormDescription>
               <FormMessage id={failureId} role="alert">
                 {failure !== null && NEW_TABLE_FAILURE_TEXT[failure]}
@@ -138,7 +138,10 @@ function NewTableScreen() {
   const { code } = newTable;
   return (
     <>
-      <ShareTable code={code} takesFocus={startedWithForm}>
+      <ShareTable
+        place={{ lobby: null, table: code }}
+        takesFocus={startedWithForm}
+      >
         <Button disabled={!canSwitch} onClick={() => switchTable(code)}>
           {isLeaving ? "Leaving…" : "Go to table"}
         </Button>
