@@ -1,4 +1,4 @@
-import { Suspense, useLayoutEffect } from "react";
+import { Suspense, useLayoutEffect, useMemo } from "react";
 import type { WebGLRenderer } from "three";
 import { useThree } from "@react-three/fiber";
 import { useAtomValue, useSetAtom } from "jotai";
@@ -93,6 +93,8 @@ export default function LobbyScene() {
   const places = useAtomValue(tablePlacesAtom);
   const setPageAssets = useSetAtom(pageAssetsAtom);
   const getThree = useThree((state) => state.get);
+  // The same one each time, or the HUD builds the table's bar again and loses its bet.
+  const labels = useMemo(() => <TableLabels getThree={getThree} />, [getThree]);
 
   useLayoutEffect(() => {
     if (isInLobby) {
@@ -123,9 +125,7 @@ export default function LobbyScene() {
             ))}
           </PlacedAtOrigin>
         </group>
-        <ui.In>
-          <TableLabels getThree={getThree} />
-        </ui.In>
+        <ui.In>{labels}</ui.In>
       </Suspense>
     </>
   );
