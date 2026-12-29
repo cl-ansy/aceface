@@ -360,7 +360,7 @@ export class LobbyObject extends DurableObject<Env> {
     }
   }
 
-  /** Forgets a lobby that Postgres no longer has. Whoever is still here is placed again as their page connects. */
+  /** Forgets a lobby that Postgres no longer has. Whoever is still here is told it closed, and picks another themselves. */
   async #end(): Promise<void> {
     this.#lobby = null;
     this.#names = new Map();
