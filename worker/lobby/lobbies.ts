@@ -245,9 +245,9 @@ export async function listLobbies(
 
 /**
  * Takes an empty lobby out of Postgres, and says whether it did. It stays when
- * someone has been sent there since it emptied, or when the others have too few
- * free seats, which a hosted lobby doesn't wait for. False too when it's already
- * gone, which `reportLobby` can tell.
+ * someone has been sent there since it emptied, when someone has money at one of
+ * its tables, or when the others have too few free seats, which a hosted lobby
+ * doesn't wait for. False too when it's already gone, which `reportLobby` can tell.
  */
 export async function closeLobby(
   client: Queryable,

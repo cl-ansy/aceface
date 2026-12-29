@@ -1320,14 +1320,39 @@ SELECT test.ok(count(*) = 0, 'and it''s gone') FROM lobbies WHERE code = 'EMPTY2
 SELECT test.ok(NOT pg_temp.close('EMPTY2'), 'closing it again says no');
 
 DELETE FROM lobbies;
-SELECT pg_temp.lobby('EMPTY2', 0, 4), pg_temp.hosted_lobby('HOSTED', :'host', 0, 8)
+SELECT pg_temp.lobby('EMPTY2', 0, 4), pg_temp.hosted_lobby('EMPTY3', :'host', 0, 8)
   \g /dev/null
 SELECT test.ok(NOT pg_temp.close('EMPTY2'),
   'a hosted lobby''s free seats don''t let the last public one close');
-SELECT test.ok(NOT pg_temp.close('HOSTED', '2026-12-28 10:59:59Z'),
+SELECT test.ok(NOT pg_temp.close('EMPTY3', '2026-12-28 10:59:59Z'),
   'a hosted one someone has been sent to since it emptied stays');
-SELECT test.ok(pg_temp.close('HOSTED'),
+SELECT test.ok(pg_temp.close('EMPTY3'),
   'and it closes otherwise, whatever the others have free');
+
+-- With money at a table of its own, whatever its object knows of it. HOSTED has
+-- hosted_player's from before.
+SELECT test.new_player(100000) AS sitter \gset
+DELETE FROM lobbies;
+SELECT pg_temp.lobby('BUSY22', 1, 10), pg_temp.lobby('MONEY2', 0, 10),
+  pg_temp.hosted_lobby('HOSTED', :'host', 0, 8) \g /dev/null
+INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
+  debt_change_cents)
+VALUES (:'sitter', 'MONEY2-roulette-1', 'left', 'buyIn', -100000, 0);
+SELECT test.ok(NOT pg_temp.close('MONEY2'), 'a lobby with money at a table stays');
+SELECT test.ok(NOT pg_temp.close('HOSTED'), 'and so does a hosted one');
+INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
+  debt_change_cents)
+VALUES (:'sitter', 'MONEY2-roulette-1', 'left', 'cashOut', 100000, 0),
+  (:'hosted_player', 'HOSTED-roulette-1', 'sat', 'cashOut', 0, 0);
+SELECT test.ok(pg_temp.close('MONEY2'), 'and it closes once that''s cashed out');
+SELECT test.ok(pg_temp.close('HOSTED'), 'and so does a hosted one, even for nothing');
+
+INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
+  debt_change_cents)
+VALUES (:'sitter', 'MADE22', 'made', 'buyIn', -100000, 0);
+SELECT pg_temp.lobby('MADE22', 0, 10) \g /dev/null
+SELECT test.ok(pg_temp.close('MADE22'),
+  'money at a table a player made doesn''t keep the lobby with the same code');
 
 -- VISITING A LOBBY'S TABLE
 

@@ -514,9 +514,9 @@ ORDER BY played.round_id;
 -- migrations/0002_money_functions.sql. repay_debt, declare_bankruptcy and
 -- saved_grants are there too, and called the same way. The two that count
 -- guesses and emails are in migrations/0003_account_functions.sql, with those that
--- set a password, and their limits are the Worker's. create_lobby and the two that
--- place a player in a lobby and close one are in migrations/0006_hosted_lobbies.sql,
--- and their limits are the Worker's too.
+-- set a password, and their limits are the Worker's. create_lobby and
+-- place_in_lobby are in migrations/0006_hosted_lobbies.sql and close_lobby in
+-- 0007_lobby_closing.sql, and their limits are the Worker's too.
 
 -- name: open_wallet
 -- Gives a new player their wallet and the starting grant, once.
@@ -690,7 +690,7 @@ WHERE deployment = :'deployment' AND user_id = :'new_player_id'
   AND object_name <> lobby_code;
 
 -- name: close_lobby
--- Closes a lobby that's been empty two minutes, unless someone has been sent there since or the others have too few free seats. A hosted one gets a day, and closes whatever the others have.
+-- Closes a lobby that's been empty two minutes, unless someone has been sent there since, someone has money at one of its tables, or the others have too few free seats. A hosted one gets a day, and closes whatever the others have.
 SELECT close_lobby(:'deployment', :'lobby_code',
   now() - CASE WHEN host_id IS NULL THEN interval '2 minutes'
     ELSE interval '24 hours' END,
