@@ -1,12 +1,6 @@
 import { useEffect, useMemo } from "react";
-import type { Material, Mesh, MeshBasicMaterial } from "three";
-import {
-  CustomBlending,
-  DstColorFactor,
-  InstancedMesh,
-  Matrix4,
-  SrcColorFactor,
-} from "three";
+import type { Material, Mesh } from "three";
+import { InstancedMesh, Matrix4, MeshBasicMaterial } from "three";
 import { useFrame } from "@react-three/fiber";
 
 import type { LobbyLook } from "@/lib/lobby";
@@ -17,12 +11,11 @@ import type { ModelNodes } from "@/scene/common/meshes/gltf/useModelNodes";
 import {
   LOW_EDGE_MESHES,
   LOW_MODEL_PATHS,
-  LOW_ROUND_MESHES,
   LOW_SHADOW_MESHES,
   LOW_TABLE_MESHES,
 } from "@/scene/lobby/lobbyModels";
 import { NodeMesh } from "@/scene/lobby/NodeMesh";
-import { nearness, screenColor } from "@/scene/lobby/shading";
+import { nearness } from "@/scene/lobby/shading";
 
 import type { GameName } from "../../../apiContract.ts";
 
@@ -96,80 +89,17 @@ function LowStools({
   return <primitive object={stools} dispose={null} />;
 }
 
-/** The node's disc has 24 sides, so what's drawn on it ends just inside them. */
-const DISC_SHARE = 0.99;
-/** Doubles the floor at 1 and leaves it at a half, so one draw both darkens the round and lights the floor past it. */
-const ROUND_SHADER = {
-  vertexShader: /* glsl */ `
-    uniform float reach;
-    varying vec2 vPlace;
-
-    void main() {
-      vPlace = position.xz * reach;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
-    }
-  `,
-  fragmentShader: /* glsl */ `
-    uniform vec3 color;
-    uniform float radius;
-    uniform float light;
-    uniform float lightRadius;
-    varying vec2 vPlace;
-
-    #include <common>
-    #include <dithering_pars_fragment>
-
-    void main() {
-      float fromMiddle = length( vPlace );
-      float edge = fwidth( fromMiddle );
-      float lit = mix( light, 1.0, smoothstep( radius * 0.5, lightRadius, fromMiddle ) );
-      vec3 shade = mix( color, vec3( 1.0 ), smoothstep( radius - edge, radius, fromMiddle ) );
-      gl_FragColor = vec4( 0.5 * lit * shade, 1.0 );
-      #include <dithering_fragment>
-    }
-  `,
-};
-
-/** The round of darker floor a table stands on and the light on the floor about it. It multiplies what's drawn under it, so the floor's own colours carry across it. */
-function Round({
-  disc,
-  round: { color, radius, light, lightRadius },
+/** The line of light under a table's rail. */
+function Edge({
+  mesh,
+  color,
 }: {
-  readonly disc: Mesh;
-  readonly round: LobbyLook["round"];
+  readonly mesh: Mesh;
+  readonly color: string;
 }) {
-  const reach = lightRadius / DISC_SHARE;
-  const shader = useMemo(
-    () => ({
-      ...ROUND_SHADER,
-      uniforms: {
-        color: { value: screenColor(color) },
-        radius: { value: radius },
-        light: { value: light },
-        lightRadius: { value: lightRadius },
-        reach: { value: reach },
-      },
-    }),
-    [color, radius, light, lightRadius, reach],
-  );
-  return (
-    <mesh
-      geometry={disc.geometry}
-      position={disc.position}
-      quaternion={disc.quaternion}
-      scale={reach}
-    >
-      <shaderMaterial
-        args={[shader]}
-        blending={CustomBlending}
-        blendSrc={DstColorFactor}
-        blendDst={SrcColorFactor}
-        depthWrite={false}
-        dithering
-        transparent
-      />
-    </mesh>
-  );
+  const material = useMemo(() => new MeshBasicMaterial({ color }), [color]);
+  useEffect(() => () => material.dispose(), [material]);
+  return <NodeMesh mesh={mesh} material={material} />;
 }
 
 /** three looks no further into a group that answers false, so the pointer never finds what's in it. */
@@ -177,11 +107,11 @@ function hitsNothing(): boolean {
   return false;
 }
 
-/** A table as the lobby shows it. Its shadow and its round stay on the floor once the full table has taken its place. */
+/** A table as the lobby shows it. Its shadow stays on the floor once the full table has taken its place. */
 export function LowTable({
   game,
   nodes,
-  look: { round, brightness },
+  look: { edge, brightness },
   isEdgeLit = false,
   isReplaced = false,
 }: {
@@ -198,10 +128,9 @@ export function LowTable({
   return (
     <>
       <group raycast={hitsNothing}>
-        <Round disc={mesh(LOW_ROUND_MESHES[game])} round={round} />
         <NodeMesh mesh={mesh(LOW_SHADOW_MESHES[game])} />
         <group visible={isEdgeLit && !isReplaced}>
-          <NodeMesh mesh={mesh(LOW_EDGE_MESHES[game])} />
+          <Edge mesh={mesh(LOW_EDGE_MESHES[game])} color={edge} />
         </group>
       </group>
       <group visible={!isReplaced}>

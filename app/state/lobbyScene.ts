@@ -1,4 +1,5 @@
 import { atom } from "jotai";
+import { selectAtom } from "jotai/utils";
 
 import { LOBBY_LOOKS, tablePlace } from "@/lib/lobby";
 import type { LobbyLook, LobbyLookName } from "@/lib/lobby";
@@ -11,7 +12,7 @@ import { parseLobbyTable } from "../../apiContract.ts";
 export const hasLobbySceneFailedAtom = atom(false);
 
 /** Which of `LOBBY_LOOKS` the lobby has. Only `/?lobby` changes it. */
-export const lobbyLookNameAtom = atom<LobbyLookName>("dusk");
+export const lobbyLookNameAtom = atom<LobbyLookName>("walkway");
 export const lobbyLookAtom = atom<LobbyLook>(
   (get) => LOBBY_LOOKS[get(lobbyLookNameAtom)],
 );
@@ -23,6 +24,9 @@ export type Landing = {
   /** Whether it glided there, so it stands at the table's start view. */
   readonly hasGlided: boolean;
 };
+
+/** Whether the camera is on its way between the lobby and a table. */
+export const isGlidingAtom = atom(false);
 
 /** Null while the camera is on its way. */
 export const landingAtom = atom<Landing | null>(null);
@@ -39,6 +43,15 @@ export const placedTablesAtom = atom((get) =>
       ? []
       : [{ table, game, place }];
   }),
+);
+
+/** Where they stand, the same array until one comes or goes. */
+export const tablePlacesAtom = selectAtom(
+  placedTablesAtom,
+  (tables) => tables.map(({ place }) => place),
+  (before, after) =>
+    before.length === after.length &&
+    before.every((place, index) => place === after[index]),
 );
 
 /** Where the open table stands in the lobby that's drawn round it, or null in the lobby and at a table on a floor of its own. */

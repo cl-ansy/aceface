@@ -82,16 +82,15 @@ const LOOKS: ReadonlyArray<{
   readonly name: LobbyLookName;
   readonly label: string;
 }> = [
-  { name: "dusk", label: "Dusk" },
-  { name: "daylight", label: "Daylight" },
-  { name: "teal", label: "Teal" },
+  { name: "walkway", label: "Walkway" },
+  { name: "rugs", label: "Rugs" },
 ];
 
-/** The lobby's looks, to pick one from. */
+/** The two plans for the lobby's floor, to pick one from. */
 function Looks() {
   const [look, setLook] = useAtom(lobbyLookNameAtom);
   return (
-    <Row label="Look">
+    <Row label="Floor plan">
       {LOOKS.map(({ name, label }) => (
         <Choice key={name} isOn={name === look} onClick={() => setLook(name)}>
           {label}

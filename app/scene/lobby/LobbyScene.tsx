@@ -14,9 +14,9 @@ import type { AssetPath } from "@/scene/common/loaders/loadingProgress";
 import { useModelNodes } from "@/scene/common/meshes/gltf/useModelNodes";
 import { TableLabels } from "@/lobby/TableLabels";
 import { LobbyCamera } from "@/scene/lobby/LobbyCamera";
+import { LobbyHall } from "@/scene/lobby/LobbyHall";
 import { LOW_MODEL_PATHS } from "@/scene/lobby/lobbyModels";
 import { LowTable } from "@/scene/lobby/LowTable";
-import { OpenFloor } from "@/scene/lobby/OpenFloor";
 import { PickableTable } from "@/scene/lobby/PickableTable";
 import { LOBBY_ORIGIN, Placed, PlacedAtOrigin } from "@/scene/lobby/Placed";
 import { ui } from "@/scene/ui";
@@ -26,6 +26,7 @@ import {
   openPlaceAtom,
   placedTablesAtom,
   pointedTableAtom,
+  tablePlacesAtom,
 } from "@/state/lobbyScene";
 import { currentTableAtom } from "@/state/table";
 
@@ -91,6 +92,7 @@ export default function LobbyScene() {
   const openPlace = useAtomValue(openPlaceAtom);
   const isElsewhere = openPlace === null && !isInLobby;
   const look = useAtomValue(lobbyLookAtom);
+  const places = useAtomValue(tablePlacesAtom);
   const setPageAssets = useSetAtom(pageAssetsAtom);
   const getThree = useThree((state) => state.get);
 
@@ -112,7 +114,7 @@ export default function LobbyScene() {
       {/* Outside the Suspense, so there's a lobby to see while its tables load. */}
       <group visible={!isElsewhere}>
         <PlacedAtOrigin place={openPlace ?? LOBBY_ORIGIN}>
-          <OpenFloor look={look} />
+          <LobbyHall look={look} places={places} />
         </PlacedAtOrigin>
       </group>
       <Suspense fallback={isInLobby ? <LoadingProgress what="lobby" /> : null}>

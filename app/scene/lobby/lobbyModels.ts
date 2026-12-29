@@ -19,11 +19,6 @@ export const LOW_SHADOW_MESHES: Readonly<Record<GameName, string>> = {
   blackjack: "BlackjackShadow",
   roulette: "RouletteShadow",
 };
-/** A disc on the floor, drawn as the round the table stands on, which stays under the full table too. Its map, a pool of light, isn't used. */
-export const LOW_ROUND_MESHES: Readonly<Record<GameName, string>> = {
-  blackjack: "BlackjackPool",
-  roulette: "RoulettePool",
-};
 /** A line of light round the table under its rail. */
 export const LOW_EDGE_MESHES: Readonly<Record<GameName, string>> = {
   blackjack: "BlackjackEdge",
@@ -37,7 +32,6 @@ export function lowMeshes(game: GameName): ReadonlyArray<string> {
     LOW_TABLE_MESHES[game],
     ...stools,
     LOW_SHADOW_MESHES[game],
-    LOW_ROUND_MESHES[game],
     LOW_EDGE_MESHES[game],
   ];
 }
