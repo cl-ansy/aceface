@@ -1,10 +1,4 @@
-import {
-  Fragment,
-  Suspense,
-  useDeferredValue,
-  useEffect,
-  useLayoutEffect,
-} from "react";
+import { Fragment, Suspense, useEffect, useLayoutEffect } from "react";
 import type { WebGLRenderer } from "three";
 import { useThree } from "@react-three/fiber";
 import { useAtomValue, useSetAtom } from "jotai";
@@ -24,50 +18,33 @@ import { gpuDone, nextRender } from "@/scene/dev/lobby/frames";
 import { FullTable } from "@/scene/dev/lobby/FullTable";
 import {
   atTableAtom,
-  comparedGameAtom,
   firstFrameAtom,
   hasLandedAtom,
   isFullShownAtom,
-  lowKindAtom,
   stageAtom,
   tablesAtom,
 } from "@/scene/dev/lobby/lobbyAtoms";
 import { networkBytes } from "@/scene/dev/lobby/readings";
 import { SwapTimer } from "@/scene/dev/lobby/SwapTimer";
-import { TableRow } from "@/scene/dev/lobby/TableRow";
 import Stats from "@/scene/dev/Stats";
 import { statsAtom } from "@/scene/dev/statsAtom";
 import { Lobby } from "@/scene/lobby/Lobby";
-import { isLit } from "@/scene/lobby/lobbyModels";
 import { LowTable } from "@/scene/lobby/LowTable";
 import { Placed, PlacedAtOrigin } from "@/scene/lobby/Placed";
 import { atomStore } from "@/state/store";
 
-/** Past the far end of the lobby from full zoom, and of a row of tables. */
+/** Past the far end of the lobby from full zoom. */
 const FAR = 400;
 const DARK = 0;
 const LOBBY_ORIGIN: Placement = { x: 0, z: 0, rotationY: 0 };
 
-/** The low tables, and the lamp each needs when its kind has no light of its own. The one you're at has the live lamp instead. */
 function LowTables() {
   const tables = useAtomValue(tablesAtom);
   const at = useAtomValue(atTableAtom);
   const isFullShown = useAtomValue(isFullShownAtom);
-  // The last kind stays up while the next one loads.
-  const kind = useDeferredValue(useAtomValue(lowKindAtom));
   return tables.map((table) => (
     <Placed key={table.name} place={table.place}>
-      <LowTable
-        game={table.game}
-        kind={kind}
-        isReplaced={table === at && isFullShown}
-      />
-      {isLit(kind) && (
-        <TableLamp
-          intensity={table === at ? DARK : LAMP_INTENSITY}
-          castShadow={false}
-        />
-      )}
+      <LowTable game={table.game} isReplaced={table === at && isFullShown} />
     </Placed>
   ));
 }
@@ -159,23 +136,13 @@ function LobbyAndTable() {
 }
 
 export function LobbyScene() {
-  const comparedGame = useAtomValue(comparedGameAtom);
   const isStatsOn = useAtomValue(statsAtom);
   return (
     <>
       <color attach="background" args={[ROOM_COLOR]} />
       <StageReader />
       <AssetErrorBoundary>
-        {comparedGame === null ? (
-          <LobbyAndTable />
-        ) : (
-          <>
-            <TableCamera far={FAR} />
-            <Suspense key={comparedGame} fallback={null}>
-              <TableRow game={comparedGame} />
-            </Suspense>
-          </>
-        )}
+        <LobbyAndTable />
       </AssetErrorBoundary>
       {isStatsOn && <Stats />}
     </>

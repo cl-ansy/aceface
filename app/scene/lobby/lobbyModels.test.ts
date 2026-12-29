@@ -5,7 +5,6 @@ import { readGlbJson } from "@/scene/common/meshes/gltf/testing";
 import {
   LOBBY_MESHES,
   LOBBY_MODEL_PATH,
-  LOW_KINDS,
   LOW_MODEL_PATHS,
   lowMeshes,
 } from "@/scene/lobby/lobbyModels";
@@ -19,12 +18,10 @@ const FILES = import.meta.glob<string>(
 
 const MODELS = [
   { path: LOBBY_MODEL_PATH, meshes: LOBBY_MESHES },
-  ...GAME_NAMES.flatMap((game) =>
-    LOW_KINDS.map((kind) => ({
-      path: LOW_MODEL_PATHS[game][kind],
-      meshes: lowMeshes(game, kind),
-    })),
-  ),
+  ...GAME_NAMES.map((game) => ({
+    path: LOW_MODEL_PATHS[game],
+    meshes: lowMeshes(game),
+  })),
 ];
 
 const nodesSchema = z.object({

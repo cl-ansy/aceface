@@ -2,11 +2,7 @@ import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useAtomValue, useSetAtom } from "jotai";
 
-import {
-  isFullShownAtom,
-  lowKindAtom,
-  swapsAtom,
-} from "@/scene/dev/lobby/lobbyAtoms";
+import { isFullShownAtom, swapsAtom } from "@/scene/dev/lobby/lobbyAtoms";
 
 /** What a table still uploads once it shows can hold up the frames behind it. */
 const AFTER_SHOWN_MS = 500;
@@ -22,7 +18,6 @@ function longestGap(times: ReadonlyArray<number>): number {
 /** Times one trip to a table. It draws every frame until the swap is over, since a gap between frames nobody asked for isn't a slow one. */
 export function SwapTimer({ table }: { readonly table: string }) {
   const isShown = useAtomValue(isFullShownAtom);
-  const kind = useAtomValue(lowKindAtom);
   const setSwaps = useSetAtom(swapsAtom);
   const times = useRef<Array<number>>([]);
   /** How many frames were drawn before the full table's first. */
@@ -55,7 +50,6 @@ export function SwapTimer({ table }: { readonly table: string }) {
       ...swaps,
       {
         table,
-        kind,
         toShownMs: shownAt - startedAt,
         longestBeforeMs: longestGap(before),
         longestAfterMs: longestGap(after),
