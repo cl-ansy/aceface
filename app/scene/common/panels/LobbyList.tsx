@@ -62,8 +62,8 @@ function LobbyRow({
 
   return (
     <li
-      className="border-line relative flex items-center justify-between gap-4
-        border-b-2 py-3 last:border-b-0"
+      className="border-line relative flex w-[100cqw] items-center
+        justify-between gap-4 border-b-2 py-3 last:border-b-0"
     >
       <div className="min-w-0">
         <div className="text-balance wrap-break-word">
@@ -87,9 +87,9 @@ function LobbyRow({
           )}
         </div>
         <div className="text-text-muted bar:gap-x-6 mt-1 flex flex-wrap gap-x-4">
-          <span>{gamesText(lobby.games)}</span>
-          <span>{peopleText(lobby.people)}</span>
           {canEnter ? <FreeSeats free={lobby.freeSeats} /> : <span>Full</span>}
+          <span>{peopleText(lobby.people)}</span>
+          <span>{gamesText(lobby.games)}</span>
         </div>
       </div>
       {isHere ? (
@@ -136,16 +136,18 @@ export function LobbyList() {
         {lobbyStatusText(status, lobbies)}
       </p>
       {hasRows && (
-        // Into the sheet's margin, so the scroll bar isn't drawn over the keys.
-        <ul className="-mr-4 min-h-32 overflow-y-auto pr-4">
-          {lobbies.map((lobby) => (
-            <LobbyRow
-              key={lobby.code}
-              lobby={lobby}
-              onFailure={hearRowFailure}
-            />
-          ))}
-        </ul>
+        // The rows are as wide as this, and the list is wider by the sheet's margin, which has the scroll bar.
+        <div className="@container flex min-h-20 flex-col">
+          <ul className="bar:-mr-6 -mr-4 min-h-0 overflow-y-auto">
+            {lobbies.map((lobby) => (
+              <LobbyRow
+                key={lobby.code}
+                lobby={lobby}
+                onFailure={hearRowFailure}
+              />
+            ))}
+          </ul>
+        </div>
       )}
       {status !== "loading" && status !== "loaded" && (
         <DialogError>{LOBBY_FAILURE_TEXT[status]}</DialogError>

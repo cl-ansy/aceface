@@ -2,7 +2,6 @@ import type { Phase as BlackjackPhase } from "@aceface/engine/blackjack";
 import type { TableView as RouletteView } from "@aceface/engine/roulette";
 
 import { gameLabel } from "@/scene/common/panels/tableText";
-import type { LobbyNotice } from "@/state/lobby";
 
 import { parseLobbyTable } from "../../apiContract.ts";
 import type { LobbyTableView } from "../../apiContract.ts";
@@ -67,12 +66,10 @@ export const CLOSING = "Closing";
 /** In place of the way back to a table that only opens from its lobby. */
 export const BACK_ONCE_IN_LOBBY = "You can go back once you’re in the lobby.";
 
-export const LOBBY_NOTICE_TEXT: Readonly<Record<LobbyNotice, string>> = {
-  lobbyFull: "That lobby is full. You’re still in this one.",
-  lobbyGone:
-    "There’s no lobby with that code, or it has closed. You’re still in this one.",
-  noTable: "That table isn’t open. Pick another one.",
-};
+/** After why another lobby won't have you. */
+export const STILL_HERE = "You’re still in this one.";
+
+export const NO_TABLE = "That table isn’t open. Pick another one.";
 
 /** In place of what a table says, since the lobby can be open in a few tabs. */
 export const LOBBY_OPENED_ELSEWHERE = {

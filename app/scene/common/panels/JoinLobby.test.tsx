@@ -65,9 +65,12 @@ it("says when no lobby has the code, and keeps you where you are", async () => {
   expect(store.get(tableSwitchAtom)).toBeNull();
 });
 
-it("asks for a code when there's none typed", async () => {
+it("has its key off until there's a code", async () => {
   await join(" ");
 
-  expect(await screen.findByText("Enter a lobby’s code")).toBeDefined();
+  expect(screen.getByRole("button", { name: "Join" })).toHaveProperty(
+    "disabled",
+    true,
+  );
   expect(fetchStub).not.toHaveBeenCalled();
 });

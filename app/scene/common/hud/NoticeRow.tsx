@@ -8,11 +8,14 @@ import type { SideAction } from "@/scene/common/hud/sideAction";
 export function NoticeRow({
   text,
   sideActions,
+  isFlush = false,
   children,
 }: {
   text: ReactNode;
   /** What goes beside the main key: on a phone, those with no room above the bar too. */
   sideActions: ReadonlyArray<SideAction>;
+  /** On a phone, level with a title that has no inset, as the lobby's hasn't. */
+  isFlush?: boolean;
   /** The one main key. */
   children: ReactNode;
 }) {
@@ -20,7 +23,12 @@ export function NoticeRow({
     <div
       className="bar:grid bar:grid-cols-2 bar:items-center flex flex-col gap-2"
     >
-      <div className="max-bar:px-1 max-bar:pb-1 bar:pb-lip text-pretty">
+      <div
+        className={cn(
+          "max-bar:pb-1 bar:pb-lip text-pretty",
+          !isFlush && "max-bar:px-1",
+        )}
+      >
         {text}
       </div>
       {/* Two keys don't fit the narrowest phones at full size. */}

@@ -290,11 +290,11 @@ describe("the rows in Find a lobby", () => {
     expect(markup.match(/>ABC234</g)).toHaveLength(1);
   });
 
-  it("have the games, the people and the free seats", () => {
+  it("have the free seats, the people and the games", () => {
     const text = listWith(NIGHT_OWLS).replaceAll(/<[^>]*>/g, " ");
 
     expect(text.replaceAll(/\s+/g, " ")).toContain(
-      "Blackjack, roulette 4 people 11 seats free",
+      "11 seats free 4 people Blackjack, roulette",
     );
   });
 

@@ -1,7 +1,5 @@
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useAtomValue, useSetAtom } from "jotai";
-import { useForm } from "react-hook-form";
-import { z } from "zod";
+import { useForm, useWatch } from "react-hook-form";
 
 import {
   Form,
@@ -20,10 +18,6 @@ import { joinLobbyAtom } from "@/state/tableAtoms";
 
 import type { OpenLobby } from "../../../../apiContract.ts";
 
-const codeSchema = z.object({
-  code: z.string().trim().min(1, "Enter a lobby’s code"),
-});
-
 /** Goes to a lobby by its code. The field takes no focus as the sheet opens, or a phone's keyboard would cover the list. */
 export function JoinLobby({
   listed,
@@ -37,16 +31,19 @@ export function JoinLobby({
   const isLeaving = tableSwitch?.status === "leaving";
   const isRowLeaving = listed.some(({ code }) => code === tableSwitch?.lobby);
   const form = useForm({
-    resolver: zodResolver(codeSchema),
     defaultValues: { code: "" },
   });
   const { isSubmitting } = form.formState;
+  const isEmpty =
+    useWatch({ control: form.control, name: "code" }).trim() === "";
   return (
     <Form {...form}>
       <OneFieldForm
+        className="max-bar:grid-cols-[minmax(0,1fr)_--spacing(29)] items-center
+          gap-y-1.5"
         onSubmit={(event) =>
           void form.handleSubmit(async ({ code }) => {
-            const failure = await joinLobby(code);
+            const failure = await joinLobby(code.trim());
             if (failure !== null) {
               form.setError(
                 "code",
@@ -61,8 +58,9 @@ export function JoinLobby({
           control={form.control}
           name="code"
           render={({ field }) => (
-            <FormItem>
-              <FormLabel>Code</FormLabel>
+            // On the form's own grid, so an error goes under the key too.
+            <FormItem className="contents">
+              <FormLabel className="col-span-2">Code</FormLabel>
               <FormControl>
                 <Input
                   autoCapitalize="characters"
@@ -74,13 +72,16 @@ export function JoinLobby({
                   {...field}
                 />
               </FormControl>
-              <FormMessage role="alert" />
+              <OneFieldFormKey
+                className="bar:mt-0"
+                disabled={isEmpty || isSubmitting || !canSwitch}
+              >
+                {isLeaving && !isRowLeaving ? "Leaving…" : "Join"}
+              </OneFieldFormKey>
+              <FormMessage role="alert" className="col-span-2" />
             </FormItem>
           )}
         />
-        <OneFieldFormKey disabled={isSubmitting || !canSwitch}>
-          {isLeaving && !isRowLeaving ? "Leaving…" : "Join"}
-        </OneFieldFormKey>
       </OneFieldForm>
     </Form>
   );

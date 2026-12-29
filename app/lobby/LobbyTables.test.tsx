@@ -386,14 +386,24 @@ describe("a lobby that's turned you away", () => {
     expect([screen.getByRole("heading").textContent, says, keys]).toEqual([
       title,
       reason,
-      ["Find a lobby", "Join another"],
+      ["Find a lobby", "Join any lobby"],
     ]);
   });
 
-  it("asks for any lobby on Join another", async () => {
+  it("says why before where your credits are", () => {
+    board({ seatTable: "ABC234", stopped: "lobbyFull" });
+
+    expect(
+      screen.getAllByRole("button").map(({ textContent }) => textContent),
+    ).toEqual(["Find a lobby", "Join any lobby", "Go back"]);
+  });
+
+  it("asks for any lobby on Join any lobby", async () => {
     const { store } = refused("lobbyFull");
 
-    await userEvent.click(screen.getByRole("button", { name: "Join another" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Join any lobby" }),
+    );
 
     expect(store.get(tableSwitchAtom)).toMatchObject({
       lobby: null,

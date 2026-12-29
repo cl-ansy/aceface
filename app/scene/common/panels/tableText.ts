@@ -1,3 +1,4 @@
+import type { LobbyRefusal } from "@/connection/TableConnection";
 import {
   FAILED_TEXT,
   NO_ANSWER_TEXT,
@@ -58,10 +59,16 @@ export const JOIN_FAILURE_TEXT: Readonly<Record<JoinFailure, string>> = {
   failed: FAILED_TEXT,
 };
 
+/** Why another lobby won't have you, true of a row, a link and a code alike. */
+export const LOBBY_REFUSAL_TEXT: Readonly<Record<LobbyRefusal, string>> = {
+  lobbyFull: "That lobby is full.",
+  lobbyGone: "That lobby isn’t open.",
+};
+
 /** Why a row didn't take you to its lobby. Nobody typed a code. */
 export const ROW_FAILURE_TEXT: Readonly<Record<JoinFailure, string>> = {
   ...JOIN_FAILURE_TEXT,
-  missing: "That lobby isn’t open.",
+  missing: LOBBY_REFUSAL_TEXT.lobbyGone,
 };
 
 export const LOBBY_FAILURE_TEXT: Readonly<Record<ReadFailure, string>> = {

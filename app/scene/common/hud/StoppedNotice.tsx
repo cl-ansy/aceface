@@ -17,18 +17,18 @@ type StoppedText = {
   readonly button: string;
 };
 
-const JOIN_ANOTHER = "Join another";
+const JOIN_ANY_LOBBY = "Join any lobby";
 
 export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
   lobbyFull: {
     title: "This lobby is full",
     reason: "Join another one, or come back in a few minutes.",
-    button: JOIN_ANOTHER,
+    button: JOIN_ANY_LOBBY,
   },
   lobbyGone: {
     title: "There’s no lobby here",
     reason: "The code may be wrong, or the lobby closed after everyone left.",
-    button: JOIN_ANOTHER,
+    button: JOIN_ANY_LOBBY,
   },
   tableFull: {
     title: "The table is full",
@@ -69,12 +69,17 @@ export function StoppedNotice({
   stopped,
   reason = STOPPED_TEXT[stopped].reason,
   sideActions,
+  isFlush,
+  variant = "main",
 }: {
   stopped: StoppedStatus;
   /** In place of what a table says. */
   reason?: string;
   /** Playing as a guest while you're signed out, the list of lobbies when one turns you away, or on a phone other tables while this one is full. */
   sideActions: ReadonlyArray<SideAction>;
+  isFlush?: boolean;
+  /** The key's, which is plain when another on the screen is the main one. */
+  variant?: "main" | "side";
 }) {
   const isTrying = useAtomValue(placeStatusAtom) !== stopped;
   const reconnect = useSetAtom(reconnectAtom);
@@ -84,9 +89,11 @@ export function StoppedNotice({
   return (
     <NoticeRow
       sideActions={sideActions}
+      isFlush={isFlush}
       text={<p role="alert">{isTrying ? "Trying again…" : reason}</p>}
     >
       <Button
+        variant={variant}
         disabled={isTrying}
         onClick={() => {
           if (stopped === "signedOut") {
