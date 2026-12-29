@@ -17,5 +17,7 @@ export const LOBBY_LIMITS: LobbyLimits = {
 export const EMPTY_MS = 2 * 60 * 1000;
 /** How often a lobby checks that what it has and what Postgres has are still so. */
 export const LOOK_AGAIN_MS = 5 * 60 * 1000;
+/** How long a page can go without a ping before its socket is taken for dead. Long enough for a hidden tab, whose timers can run as rarely as once a minute. */
+export const SILENT_MS = 2 * 60 * 1000;
 /** How long a lobby can say nothing to Postgres before its object is taken for lost. */
 export const LOST_MS = 3 * LOOK_AGAIN_MS;

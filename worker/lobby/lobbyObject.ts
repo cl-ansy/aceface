@@ -1,5 +1,5 @@
 import { DurableObject, exports } from "cloudflare:workers";
-import type { z } from "zod";
+import { z } from "zod";
 
 import { LOBBY_CLOSE_CODES } from "../../apiContract.ts";
 import type { LobbyView } from "../../apiContract.ts";
@@ -11,6 +11,7 @@ import {
   LOBBY_CAP,
   LOBBY_LIMITS,
   LOOK_AGAIN_MS,
+  SILENT_MS,
 } from "./lobbyConfig.ts";
 import { readLobby, saveLobby, saveTelling } from "./lobbyStorage.ts";
 import type { StoredLobby } from "./lobbyStorage.ts";
@@ -34,7 +35,10 @@ import { RETRY_MS } from "../table/retries.ts";
 /** Set by the Worker alone: whether the player has money at one of the lobby's tables. */
 export const HAS_SEAT_HEADER = "x-has-seat";
 
-type SocketAttachment = Readonly<z.infer<typeof playerSocketSchema>>;
+/** What a socket keeps through hibernation. */
+const attachmentSchema = playerSocketSchema.extend({ openedAt: z.number() });
+
+type SocketAttachment = Readonly<z.infer<typeof attachmentSchema>>;
 type AttachedSocket = SocketAttachment & { readonly socket: WebSocket };
 type Counts = { readonly people: number; readonly freeSeats: number };
 
@@ -101,6 +105,7 @@ export class LobbyObject extends DurableObject<Env> {
       userId,
       order: Math.max(0, ...open.map(({ order }) => order)) + 1,
       isClosed: false,
+      openedAt: Date.now(),
     };
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(attachment);
@@ -164,13 +169,14 @@ export class LobbyObject extends DurableObject<Env> {
     this.#peopleChanged();
   }
 
-  /** Looks again at who's here, since a socket can go without a close, as in a deploy, and closes the lobby once it's been empty for long enough. */
+  /** Looks again at who's here, since a socket can go without a close, as in a deploy, or stay with no page behind it, and closes the lobby once it's been empty for long enough. */
   async alarm(): Promise<void> {
     if (this.#lobby === null) {
       return;
     }
     // Before anything that can fail, since an alarm that fails too often never runs again.
     this.#setAlarm();
+    this.#closeSilent();
     this.#reported = null;
     this.#noteEmptiness();
     await this.#askTables();
@@ -180,6 +186,18 @@ export class LobbyObject extends DurableObject<Env> {
     } catch (error) {
       this.#logError("lobbyNotClosed", error);
       this.#retrySoon();
+    }
+  }
+
+  /** Closes every socket that has stopped pinging. A page that was only asleep connects again. */
+  #closeSilent(): void {
+    const silentBefore = Date.now() - SILENT_MS;
+    for (const { socket, openedAt } of this.#attachedSockets()) {
+      const pingedAt = this.ctx.getWebSocketAutoResponseTimestamp(socket);
+      const heardAt = pingedAt?.getTime() ?? openedAt;
+      if (isOpen(socket) && heardAt < silentBefore) {
+        closeSocket(socket, POLICY_VIOLATION, "No pings");
+      }
     }
   }
 
@@ -438,5 +456,5 @@ export class LobbyObject extends DurableObject<Env> {
 }
 
 function attachmentOf(socket: WebSocket): SocketAttachment {
-  return playerSocketSchema.parse(socket.deserializeAttachment());
+  return attachmentSchema.parse(socket.deserializeAttachment());
 }
