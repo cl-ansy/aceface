@@ -32,7 +32,7 @@ import { sendEmail } from "./email.ts";
 import type { EmailContent } from "./email.ts";
 import { reserveEmail } from "./emailLimits.ts";
 import { forgetGuesses, reserveGuess } from "./passwordGuesses.ts";
-import { tellTables } from "../table/tellTables.ts";
+import { tellLobbies, tellTables } from "../table/tellTables.ts";
 
 /** The paths that send an email, and the one where a stranger can guess at a password. */
 export const TURNSTILE_ACCOUNT_PATHS = [
@@ -246,7 +246,7 @@ export function passwordAccounts(
           if (!isDone) {
             throw invalidToken();
           }
-          tellTables(userId, (table) => table.recheckSessions(userId));
+          recheckSessions(userId);
           const saved = { email, emailVerified: true, isAnonymous: false };
           await setSessionCookie(ctx, { session, user: { ...user, ...saved } });
           return ctx.json({ status: true });
@@ -318,13 +318,19 @@ export function passwordAccounts(
             await internalAdapter.deleteSession(session.token);
             throw wrongPassword();
           }
-          tellTables(user.id, (table) => table.recheckSessions(user.id));
+          recheckSessions(user.id);
           await setSessionCookie(ctx, { session, user });
           return ctx.json({ status: true });
         },
       ),
     },
   } satisfies BetterAuthPlugin;
+}
+
+/** Closes the player's sockets everywhere, for the sessions that have just ended. */
+function recheckSessions(userId: string): void {
+  tellTables(userId, (table) => table.recheckSessions(userId));
+  tellLobbies(userId, (lobby) => lobby.recheckSessions(userId));
 }
 
 /** The player with this email and their password's hash, or null when no account has it. */

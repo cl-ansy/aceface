@@ -64,9 +64,10 @@ The repo is shaped like what `cf init` scaffolds for a Vite + React app, with th
   - `lib/`: what the app shares, such as the table's measures (`table.ts`) and the chip values (`chips.ts`), with no scene imports.
 - `engine/`: the rules engine, the workspace package `@aceface/engine`. Intents go in, state and events come out, and it says what each viewer may see.
 - `apiContract.ts`: the paths, answers, error codes and limits the app and the Worker share. `cloudflare.config.ts` must never import it, or `pnpm dev` won't serve it to the Worker.
-- `worker/`: the Worker. It routes `/api/*` and `/table/*`, and keeps auth and money in Postgres. Every change to a wallet is in `money.ts`.
+- `worker/`: the Worker. It routes `/api/*`, `/lobby/*` and `/table/*`, and keeps auth and money in Postgres. Every change to a wallet is in `money.ts`.
   - `accounts/`: Better Auth, accounts with an email and a password, the emails and players' names.
-  - `table/`: a Durable Object per table and the game it hosts, the tables players make and the lobby.
+  - `table/`: a Durable Object per table and the game it hosts, the tables players make and the list of them.
+  - `lobby/`: a Durable Object per lobby, which holds a socket for everyone in it, and who goes in which.
 - `db/`: Postgres, where the Worker keeps accounts, money, rounds and the tables players make. `migrations/` has the schema, `queries.sql` the queries, and `db/tests/run.sh` tests both, with podman or on the server in `POSTGRES_ADMIN_URL`. The rest is the local server, the tests' databases and the preview's reset. A change to the schema is a new file in `db/migrations/`, and one that's on `main` is never edited. A database applies the files it lacks in any order across branches, so a new one relies only on those on `main`.
 - `docs/rules.md` and `docs/scenarios/` for blackjack's rules, `docs/roulette.md` and `docs/scenarios/roulette/` for roulette's, and `DESIGN.md` for the design.
 - Source art lives in the private repo `~/Code/aceface-assets`. Only its builds under `public/assets/` belong in this repo, never the original files.
@@ -79,7 +80,8 @@ Each folder below has an `AGENTS.md` of its own, with the constraints its code c
 | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
 | `worker/`, `db/migrations/`, `cloudflare.config.ts`, `cloudflare.resources.ts`                                       | `worker/AGENTS.md`                       |
 | `worker/accounts/`, a session, an email, a password or a username                                                    | `worker/accounts/AGENTS.md`              |
-| `worker/table/`, the Durable Object, the lobby, a table's code or name                                               | `worker/table/AGENTS.md`                 |
+| `worker/table/`, the table's Durable Object, `/api/lobby`, a table's code or name                                    | `worker/table/AGENTS.md`                 |
+| `worker/lobby/`, the lobby's Durable Object, who's placed where, which tables a lobby has                            | `worker/lobby/AGENTS.md`                 |
 | `engine/`                                                                                                            | `engine/AGENTS.md`                       |
 | `app/scene/`, `public/assets/`, `app/lib/table.ts`, the models, cards, the shoe                                      | `app/scene/AGENTS.md`                    |
 | `app/scene/blackjack/`: `bar/`, `badges/`, `panels/`, `pieces/`, chips, purses or keys                               | `app/scene/blackjack/AGENTS.md`          |
@@ -147,7 +149,7 @@ These are the ones that cost the most when broken. Each folder's file has the re
 
 - An error a handler catches goes to `console.error`. Anything else worth a line in Workers Logs is one JSON object through `console.info`.
 - The Worker can't import a file `cloudflare.config.ts` imports.
-- Renaming `TableObject` needs a migration in `cloudflare.config.ts`'s `exports`.
+- Renaming `TableObject` or `LobbyObject` needs a migration in `cloudflare.config.ts`'s `exports`.
 
 ## Keeping this file short
 

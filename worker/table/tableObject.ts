@@ -4,16 +4,21 @@ import { z } from "zod";
 
 import type { HostedTable, SeatMarkerResult } from "./hostedTable.ts";
 import type { LedgerSitting } from "../money.ts";
+import {
+  answerClose,
+  closeOldest,
+  closeSocket,
+  INTERNAL_ERROR,
+  isOpen,
+  MAX_ATTACHED_PER_PLAYER,
+  playerSocketSchema,
+  POLICY_VIOLATION,
+  USER_ID_HEADER,
+} from "../playerSockets.ts";
 import { SWITCHING_PROTOCOLS, TOO_MANY_REQUESTS } from "../status.ts";
 import { findTable } from "./tables.ts";
 import { storedName } from "./tableStorage.ts";
 
-/** Set by the Worker alone, from the session. */
-export const USER_ID_HEADER = "x-user-id";
-
-export const MAX_SOCKETS_PER_PLAYER = 3;
-/** Counts a player's closing sockets too, which stay attached until their client answers or its connection is found dead. */
-export const MAX_ATTACHED_PER_PLAYER = 10;
 /** Counts players with no seat, however many sockets each has. */
 export const MAX_VIEWERS = 100;
 
@@ -21,11 +26,7 @@ export const MAX_MESSAGE_BYTES = 4096;
 export const MAX_MESSAGES_PER_WINDOW = 20;
 export const RATE_WINDOW_MS = 10_000;
 
-const POLICY_VIOLATION = 1008;
 const MESSAGE_TOO_BIG = 1009;
-const INTERNAL_ERROR = 1011;
-/** Codes a close can be reported with but never sent with. */
-const REPORTED_CODES: ReadonlySet<number> = new Set([1004, 1005, 1006, 1015]);
 /** The table has all the viewers it takes. */
 export const TABLE_FULL: HostCloseCodes["tableFull"] = 4001;
 /** The player opened another socket, and this was their oldest. A client that reconnects on it closes another of its own. */
@@ -36,12 +37,7 @@ const TABLE_FULL_NOTICE: HostNotice = { kind: "tableFull" };
 type RateWindow = { readonly startedAt: number; readonly messages: number };
 
 /** What a socket keeps through hibernation. */
-const attachmentSchema = z.object({
-  userId: z.string(),
-  /** Goes up with each socket the table opens, so a player's oldest has the lowest. */
-  order: z.number(),
-  /** Set as the table closes it. A client that doesn't answer the close can go on sending. */
-  isClosed: z.boolean(),
+const attachmentSchema = playerSocketSchema.extend({
   /** The table's seq when the player last sat down or left with this socket open. What it sent from an older view is late. */
   movedSeq: z.number(),
 });
@@ -134,10 +130,14 @@ export class TableObject extends DurableObject<Env> {
       server.send(JSON.stringify(TABLE_FULL_NOTICE));
       closeSocket(server, TABLE_FULL, "Table full");
     } else {
-      closeOldest(own.filter(({ socket }) => isOpen(socket)));
+      closeOldest(
+        own.filter(({ socket }) => isOpen(socket)),
+        SOCKET_REPLACED,
+      );
       server.send(this.#hosted().snapshot(userId));
       void this.#hosted().reportWallet(userId);
       void this.#hosted().reportNames();
+      void this.#hosted().tellLobby();
     }
     this.#hosted().socketsChanged();
     return new Response(null, {
@@ -178,13 +178,8 @@ export class TableObject extends DurableObject<Env> {
     );
   }
 
-  /** Answers a client's close. Without it the client waits ten seconds and sees 1006. */
   webSocketClose(socket: WebSocket, code: number, reason: string): void {
-    if (REPORTED_CODES.has(code)) {
-      socket.close();
-    } else {
-      socket.close(code, reason);
-    }
+    answerClose(socket, code, reason);
     this.#hosted().socketsChanged();
   }
 
@@ -196,6 +191,16 @@ export class TableObject extends DurableObject<Env> {
   /** How many are seated, for the lobby. */
   seatsTaken(): number {
     return this.#hosted().seatsTaken();
+  }
+
+  /** Tells its lobby how it is again, in case the last time went missing. */
+  tellLobby(): Promise<void> {
+    return this.#hosted().tellLobbyAgain();
+  }
+
+  /** Whether its lobby has to stay open for it. */
+  isInUse(): boolean {
+    return this.#hosted().isInUse();
   }
 
   /** Tells the player's sockets what's in their wallet, after a wallet route changed it. */
@@ -299,24 +304,6 @@ export class TableObject extends DurableObject<Env> {
 
 function attachmentOf(socket: WebSocket): SocketAttachment {
   return attachmentSchema.parse(socket.deserializeAttachment());
-}
-
-function closeSocket(socket: WebSocket, code: number, reason: string): void {
-  socket.serializeAttachment({ ...attachmentOf(socket), isClosed: true });
-  socket.close(code, reason);
-}
-
-function isOpen(socket: WebSocket): boolean {
-  return socket.readyState === WebSocket.OPEN;
-}
-
-/** Makes room for a player's new socket. The oldest goes, since a dropped phone can leave a dead one behind. */
-function closeOldest(sockets: ReadonlyArray<AttachedSocket>): void {
-  const extra = Math.max(0, sockets.length + 1 - MAX_SOCKETS_PER_PLAYER);
-  const oldestFirst = sockets.toSorted((one, other) => one.order - other.order);
-  for (const { socket } of oldestFirst.slice(0, extra)) {
-    closeSocket(socket, SOCKET_REPLACED, "Replaced by a newer socket");
-  }
 }
 
 function isTooBig(message: string | ArrayBuffer): boolean {

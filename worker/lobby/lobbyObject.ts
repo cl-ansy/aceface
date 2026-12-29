@@ -1,0 +1,442 @@
+import { DurableObject, exports } from "cloudflare:workers";
+import type { z } from "zod";
+
+import { LOBBY_CLOSE_CODES } from "../../apiContract.ts";
+import type { LobbyView } from "../../apiContract.ts";
+import { readNames } from "../accounts/playerNames.ts";
+import { deploymentId } from "./deployment.ts";
+import { closeLobby, reportLobby } from "./lobbies.ts";
+import {
+  EMPTY_MS,
+  LOBBY_CAP,
+  LOBBY_LIMITS,
+  LOOK_AGAIN_MS,
+} from "./lobbyConfig.ts";
+import { readLobby, saveLobby, saveTelling } from "./lobbyStorage.ts";
+import type { StoredLobby } from "./lobbyStorage.ts";
+import { freeSeatsIn, tableViewsIn } from "./lobbyTables.ts";
+import type { TableTelling } from "./lobbyView.ts";
+import {
+  answerClose,
+  closeOldest,
+  closeSocket,
+  INTERNAL_ERROR,
+  isOpen,
+  MAX_ATTACHED_PER_PLAYER,
+  playerSocketSchema,
+  POLICY_VIOLATION,
+  USER_ID_HEADER,
+} from "../playerSockets.ts";
+import { withClient } from "../postgres.ts";
+import { CONFLICT, SWITCHING_PROTOCOLS, TOO_MANY_REQUESTS } from "../status.ts";
+import { RETRY_MS } from "../table/retries.ts";
+
+/** Set by the Worker alone: whether the player has money at one of the lobby's tables. */
+export const HAS_SEAT_HEADER = "x-has-seat";
+
+type SocketAttachment = Readonly<z.infer<typeof playerSocketSchema>>;
+type AttachedSocket = SocketAttachment & { readonly socket: WebSocket };
+type Counts = { readonly people: number; readonly freeSeats: number };
+
+/** One lobby: a socket for each tab in it, and what its tables have told it. */
+export class LobbyObject extends DurableObject<Env> {
+  readonly #code: string;
+  /** Null until someone gets here, and again once the lobby is closed. */
+  #lobby: Omit<StoredLobby, "code"> | null;
+  /** By user id, everyone's as of the last read. */
+  #names: ReadonlyMap<string, string> = new Map();
+  /** What Postgres has, or null when it may have something else. */
+  #reported: Counts | null = null;
+  /** What everyone has been sent, or null when someone may not have it. */
+  #sent: string | null = null;
+  /** Whether someone here may have a new name since the last read began. */
+  #areNamesStale = false;
+  #isStale = false;
+  #isRefreshing = false;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    const stored = readLobby(ctx.storage.sql);
+    const code = stored?.code ?? ctx.id.name;
+    if (code === undefined) {
+      throw new Error("A lobby's object needs a name");
+    }
+    this.#code = code;
+    this.#lobby = stored;
+    if (stored !== null) {
+      void ctx.blockConcurrencyWhile(() => this.#restoreAlarm());
+    }
+    // Answered without waking the object.
+    ctx.setWebSocketAutoResponse(
+      new WebSocketRequestResponsePair("ping", "pong"),
+    );
+  }
+
+  /** Lets a player in, or refuses them when the lobby is full. */
+  fetch(request: Request): Response {
+    const userId = request.headers.get(USER_ID_HEADER);
+    if (userId === null) {
+      throw new Error("A lobby's socket needs a user");
+    }
+    const attached = this.#attachedSockets();
+    const own = attached.filter((socket) => socket.userId === userId);
+    if (own.length >= MAX_ATTACHED_PER_PLAYER) {
+      return this.#refuse(TOO_MANY_REQUESTS);
+    }
+    const people = this.#people();
+    if (
+      people.size >= LOBBY_CAP &&
+      !people.has(userId) &&
+      request.headers.get(HAS_SEAT_HEADER) !== "true"
+    ) {
+      return this.#refuse(CONFLICT);
+    }
+    if (this.#lobby === null) {
+      this.#start();
+      console.info(JSON.stringify({ log: "lobbyOpened", lobby: this.#code }));
+    }
+    const { 0: client, 1: server } = new WebSocketPair();
+    const open = attached.filter(({ socket }) => isOpen(socket));
+    const attachment: SocketAttachment = {
+      userId,
+      order: Math.max(0, ...open.map(({ order }) => order)) + 1,
+      isClosed: false,
+    };
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment(attachment);
+    closeOldest(
+      own.filter(({ socket }) => isOpen(socket)),
+      LOBBY_CLOSE_CODES.replaced,
+    );
+    server.send(this.#message());
+    this.#sent = null;
+    this.#peopleChanged();
+    return new Response(null, {
+      status: SWITCHING_PROTOCOLS,
+      webSocket: client,
+    });
+  }
+
+  /** Turns a player away, and has Postgres count again, since it counted them as it sent them here. */
+  #refuse(status: number): Response {
+    this.#reported = null;
+    void this.#refresh();
+    return new Response(null, { status });
+  }
+
+  /** A page has nothing to say here yet but its pings, which never get this far. */
+  webSocketMessage(socket: WebSocket): void {
+    if (!attachmentOf(socket).isClosed) {
+      closeSocket(socket, POLICY_VIOLATION, "Nothing to say here");
+      this.#peopleChanged();
+    }
+  }
+
+  webSocketClose(socket: WebSocket, code: number, reason: string): void {
+    answerClose(socket, code, reason);
+    this.#peopleChanged();
+  }
+
+  /** Takes what a table says it's like now, in place of what it said before. */
+  tableChanged(table: string, telling: TableTelling): void {
+    const { emptySince, tellings } = this.#lobby ?? this.#start();
+    saveTelling(this.ctx.storage.sql, table, telling);
+    this.#lobby = {
+      emptySince,
+      tellings: new Map([...tellings, [table, telling]]),
+    };
+    void this.#refresh();
+  }
+
+  /** Reads everyone's names again, after one of them may have picked a username. */
+  renamed(): void {
+    this.#areNamesStale = true;
+    void this.#refresh();
+  }
+
+  /** Closes a player's sockets, which were let in on a session that may be gone. A page that still has one connects again. */
+  recheckSessions(userId: string): void {
+    for (const attached of this.#attachedSockets()) {
+      if (attached.userId === userId && isOpen(attached.socket)) {
+        closeSocket(attached.socket, POLICY_VIOLATION, "Session changed");
+      }
+    }
+    this.#peopleChanged();
+  }
+
+  /** Looks again at who's here, since a socket can go without a close, as in a deploy, and closes the lobby once it's been empty for long enough. */
+  async alarm(): Promise<void> {
+    if (this.#lobby === null) {
+      return;
+    }
+    // Before anything that can fail, since an alarm that fails too often never runs again.
+    this.#setAlarm();
+    this.#reported = null;
+    this.#noteEmptiness();
+    await this.#askTables();
+    await this.#refresh();
+    try {
+      await this.#closeIfUnused();
+    } catch (error) {
+      this.#logError("lobbyNotClosed", error);
+      this.#retrySoon();
+    }
+  }
+
+  /** Has each table that last said someone was seated tell it again, since that can have changed unheard. */
+  async #askTables(): Promise<void> {
+    const tellings = [...(this.#lobby?.tellings ?? [])];
+    await Promise.all(
+      tellings.map(async ([table, { taken }]) => {
+        if (taken.length === 0) {
+          return;
+        }
+        try {
+          await exports.TableObject.getByName(table).tellLobby();
+        } catch (error) {
+          this.#logError("tableUnasked", error);
+        }
+      }),
+    );
+  }
+
+  #start(): Omit<StoredLobby, "code"> {
+    const lobby = { emptySince: Date.now(), tellings: new Map() };
+    saveLobby(this.ctx.storage.sql, this.#code, lobby.emptySince);
+    this.#lobby = lobby;
+    this.#setAlarm();
+    return lobby;
+  }
+
+  #peopleChanged(): void {
+    this.#reported = null;
+    this.#noteEmptiness();
+    void this.#refresh();
+  }
+
+  #noteEmptiness(): void {
+    if (this.#lobby === null) {
+      return;
+    }
+    const before = this.#lobby.emptySince;
+    const emptySince = this.#people().size > 0 ? null : (before ?? Date.now());
+    if (emptySince !== before) {
+      saveLobby(this.ctx.storage.sql, this.#code, emptySince);
+      this.#lobby = { ...this.#lobby, emptySince };
+      this.#setAlarm();
+    }
+  }
+
+  /**
+   * Has every page and Postgres hear how the lobby is now. One runs at a time,
+   * and goes round again for what changed meanwhile, so a rush of arrivals
+   * shares its reads.
+   */
+  async #refresh(): Promise<void> {
+    this.#isStale = true;
+    if (this.#isRefreshing) {
+      return;
+    }
+    this.#isRefreshing = true;
+    try {
+      while (this.#isStale && this.#lobby !== null) {
+        this.#isStale = false;
+        const isNameMissing = [...this.#shown()].some(
+          (userId) => !this.#names.has(userId),
+        );
+        if (!isNameMissing) {
+          this.#broadcast();
+        }
+        if (isNameMissing || this.#areNamesStale || !this.#isReported()) {
+          await this.#syncPostgres();
+        }
+      }
+    } catch (error) {
+      this.#logError("lobbyUnreported", error);
+      this.#reported = null;
+      // With the names it has, since a table's change can't wait for Postgres.
+      this.#broadcast();
+      this.#retrySoon();
+    } finally {
+      this.#isRefreshing = false;
+    }
+  }
+
+  async #syncPostgres(): Promise<void> {
+    const isListed = await withClient(async (client) => {
+      this.#areNamesStale = false;
+      this.#names = await readNames(client, [...this.#shown()]);
+      this.#broadcast();
+      const counts = this.#counts();
+      // Before the answer, so whoever arrives meanwhile is reported too.
+      this.#reported = counts;
+      return reportLobby(
+        client,
+        deploymentId(),
+        this.#code,
+        counts.people,
+        counts.freeSeats,
+        new Date(),
+      );
+    });
+    if (!isListed) {
+      await this.#end();
+    }
+  }
+
+  async #closeIfUnused(): Promise<void> {
+    const emptyBefore = Date.now() - EMPTY_MS;
+    if (
+      this.#lobby === null ||
+      this.#lobby.emptySince === null ||
+      this.#lobby.emptySince > emptyBefore
+    ) {
+      return;
+    }
+    const inUse = await Promise.all(
+      [...this.#lobby.tellings.keys()].map((table) =>
+        exports.TableObject.getByName(table).isInUse(),
+      ),
+    );
+    if (inUse.includes(true)) {
+      return;
+    }
+    // Not `emptySince`, which someone who was sent here and never came would be later than for good.
+    const isClosed = await withClient((client) =>
+      closeLobby(
+        client,
+        deploymentId(),
+        this.#code,
+        new Date(emptyBefore),
+        LOBBY_LIMITS,
+      ),
+    );
+    if (isClosed) {
+      console.info(JSON.stringify({ log: "lobbyClosed", lobby: this.#code }));
+      await this.#end();
+    }
+  }
+
+  /** Forgets a lobby that Postgres no longer has. Whoever is still here is placed again as their page connects. */
+  async #end(): Promise<void> {
+    this.#lobby = null;
+    this.#names = new Map();
+    for (const { socket } of this.#attachedSockets()) {
+      if (isOpen(socket)) {
+        closeSocket(socket, LOBBY_CLOSE_CODES.closed, "Lobby closed");
+      }
+    }
+    await this.ctx.storage.deleteAll();
+  }
+
+  /** Closes a socket whose message fails, so the rest still get theirs and its page connects again. */
+  #broadcast(): void {
+    const message = this.#message();
+    if (message === this.#sent) {
+      return;
+    }
+    this.#sent = message;
+    for (const { socket } of this.#attachedSockets()) {
+      if (!isOpen(socket)) {
+        continue;
+      }
+      try {
+        socket.send(message);
+      } catch (error) {
+        this.#logError("lobbyUnsent", error);
+        closeSocket(socket, INTERNAL_ERROR, "Update failed");
+      }
+    }
+  }
+
+  #message(): string {
+    const view: LobbyView = {
+      kind: "lobby",
+      code: this.#code,
+      people: [...this.#people()].flatMap(
+        (userId) => this.#names.get(userId) ?? [],
+      ),
+      tables: tableViewsIn(
+        this.#code,
+        this.#lobby?.tellings ?? new Map(),
+        this.#names,
+      ),
+    };
+    return JSON.stringify(view);
+  }
+
+  #counts(): Counts {
+    return {
+      people: this.#people().size,
+      freeSeats: freeSeatsIn(this.#code, this.#lobby?.tellings ?? new Map()),
+    };
+  }
+
+  #isReported(): boolean {
+    const { people, freeSeats } = this.#counts();
+    return (
+      this.#reported?.people === people &&
+      this.#reported.freeSeats === freeSeats
+    );
+  }
+
+  /** The user ids of everyone here, in the order they arrived. */
+  #people(): ReadonlySet<string> {
+    return new Set(
+      this.#attachedSockets()
+        .filter(({ socket }) => isOpen(socket))
+        .toSorted((one, other) => one.order - other.order)
+        .map(({ userId }) => userId),
+    );
+  }
+
+  /** The user ids of everyone here or seated at a table. */
+  #shown(): ReadonlySet<string> {
+    const tellings = [...(this.#lobby?.tellings.values() ?? [])];
+    return new Set([
+      ...this.#people(),
+      ...tellings.flatMap(({ taken }) => taken.map(({ userId }) => userId)),
+    ]);
+  }
+
+  #attachedSockets(): ReadonlyArray<AttachedSocket> {
+    return this.ctx
+      .getWebSockets()
+      .map((socket) => ({ socket, ...attachmentOf(socket) }));
+  }
+
+  /** For when an empty lobby can close, or for the next look. */
+  #setAlarm(): void {
+    const now = Date.now();
+    const closesAt = (this.#lobby?.emptySince ?? -Infinity) + EMPTY_MS;
+    void this.ctx.storage.setAlarm(
+      closesAt > now ? closesAt : now + LOOK_AGAIN_MS,
+    );
+  }
+
+  #retrySoon(): void {
+    if (this.#lobby !== null) {
+      void this.ctx.storage.setAlarm(Date.now() + RETRY_MS);
+    }
+  }
+
+  /** Sets the alarm when there's none, as when every retry of the last one failed. */
+  async #restoreAlarm(): Promise<void> {
+    try {
+      if ((await this.ctx.storage.getAlarm()) === null) {
+        this.#setAlarm();
+      }
+    } catch (error) {
+      this.#logError("alarmNotRestored", error);
+    }
+  }
+
+  #logError(log: string, error: unknown): void {
+    const cause = error instanceof Error ? error.stack : String(error);
+    console.error(JSON.stringify({ log, lobby: this.#code, error: cause }));
+  }
+}
+
+function attachmentOf(socket: WebSocket): SocketAttachment {
+  return playerSocketSchema.parse(socket.deserializeAttachment());
+}

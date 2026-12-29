@@ -100,7 +100,8 @@ describe("sitting down", () => {
       const sent = queries.sent();
       const afterSit = sent.slice(sent.findIndex((sql) => BUY_IN.test(sql)));
       expect(afterSit.join()).toMatch(NAMES_READ);
-      expect(afterSit.join()).toContain("FROM table_visits");
+      // The last of what telling the player's other tables asks.
+      expect(afterSit.join()).toContain("FROM lobby_visits");
     });
     const before = queries.sent();
 

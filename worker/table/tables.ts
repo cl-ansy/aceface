@@ -9,11 +9,18 @@ import {
   SEAT_COUNT as ROULETTE_SEAT_COUNT,
 } from "@aceface/engine/roulette";
 
-import { gameAt, PERMANENT_TABLES } from "../../apiContract.ts";
+import {
+  gameAt,
+  lobbyTableName,
+  parseLobbyTable,
+  PERMANENT_TABLES,
+} from "../../apiContract.ts";
 import type { GameName } from "../../apiContract.ts";
+import { parseLobbyCode } from "../lobby/lobbyCodes.ts";
 import { openHostedTable } from "./hostedTable.ts";
 import type { HostedTable, TableHost } from "./hostedTable.ts";
 import { parseCode } from "./tableCodes.ts";
+import { blackjackSummary, rouletteSummary } from "./tableSummaries.ts";
 
 /** What a game's new tables are like. `open` keeps the game's own types inside, so the two fit in one record. */
 type GameTables = {
@@ -35,6 +42,7 @@ const TABLES_BY_GAME: Readonly<Record<GameName, GameTables>> = {
         game: blackjack,
         gameName: "blackjack",
         rules: BLACKJACK_RULES,
+        summaryOf: blackjackSummary,
         isPermanent,
       }),
   },
@@ -46,6 +54,7 @@ const TABLES_BY_GAME: Readonly<Record<GameName, GameTables>> = {
         game: roulette,
         gameName: "roulette",
         rules: ROULETTE_RULES,
+        summaryOf: rouletteSummary,
         isPermanent,
       }),
   },
@@ -60,10 +69,16 @@ type TableConfig = {
 
 /** The table's one name, since a code can come in either case, or null for a name no table can have. */
 export function tableName(text: string): string | null {
+  const lobbyTable = parseLobbyTable(text);
+  if (lobbyTable !== null) {
+    return parseLobbyCode(lobbyTable.lobby) === null
+      ? null
+      : lobbyTableName(lobbyTable);
+  }
   return PERMANENT_TABLES.includes(text) ? text : parseCode(text);
 }
 
-/** What the table of this name plays. Whether a code's table exists is for Postgres to say. */
+/** What the table of this name plays. Whether a code's table or lobby exists is for Postgres to say. */
 export function findTable(name: string): TableConfig | null {
   if (tableName(name) !== name) {
     return null;

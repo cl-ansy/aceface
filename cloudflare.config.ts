@@ -27,9 +27,10 @@ export default defineConfig(({ isPreview }) => ({
     domains: ["gambaly.com", "aceface.io"],
     assets: {
       notFoundHandling: "single-page-application",
-      runWorkerFirst: ["/api/*", "/table/*"],
+      runWorkerFirst: ["/api/*", "/lobby/*", "/table/*"],
     },
     exports: {
+      LobbyObject: exports.durableObject({ storage: "sqlite" }),
       TableObject: exports.durableObject({ storage: "sqlite" }),
     },
     env: {

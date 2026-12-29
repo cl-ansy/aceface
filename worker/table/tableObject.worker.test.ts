@@ -5,14 +5,16 @@ import { z } from "zod";
 
 import {
   MAX_ATTACHED_PER_PLAYER,
+  MAX_SOCKETS_PER_PLAYER,
+  USER_ID_HEADER,
+} from "../playerSockets.ts";
+import {
   MAX_MESSAGE_BYTES,
   MAX_MESSAGES_PER_WINDOW,
-  MAX_SOCKETS_PER_PLAYER,
   MAX_VIEWERS,
   RATE_WINDOW_MS,
   SOCKET_REPLACED,
   TABLE_FULL,
-  USER_ID_HEADER,
 } from "./tableObject.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
 import { mainTable, stackTable } from "../testing/seats.ts";

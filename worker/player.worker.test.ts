@@ -268,7 +268,7 @@ describe("a cookie from before the move to Postgres", () => {
 function firstOf({
   sent,
 }: ReturnType<typeof watchQueries>): string | undefined {
-  return sent().find((sql) => !sql.includes("table_visits"));
+  return sent().find((sql) => !/table_visits|lobby_visits/.test(sql));
 }
 
 test("an error answered with a 500 is logged", async () => {

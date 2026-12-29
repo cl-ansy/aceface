@@ -515,7 +515,8 @@ ORDER BY played.round_id;
 -- saved_grants are there too, and called the same way. The two that count
 -- guesses and emails are in migrations/0003_account_functions.sql, with those that
 -- set a password, and their limits are the Worker's. create_table is in
--- migrations/0004_table_functions.sql, and its limits are the Worker's too.
+-- migrations/0004_table_functions.sql, and the two that place a player in a lobby
+-- and close one are in migrations/0005_lobbies.sql. Their limits are the Worker's too.
 
 -- name: open_wallet
 -- Gives a new player their wallet and the starting grant, once.
@@ -614,6 +615,51 @@ SELECT * FROM create_table(:'new_table_code', :'player_id', :'ip', :'request_key
 -- Takes a table out once it's been empty a day, unless someone has visited since it emptied. Its visits go with it.
 DELETE FROM live_tables
 WHERE code = :'table_code' AND last_visit_at <= now() - interval '1 day';
+
+-- name: place_in_lobby
+-- Picks a lobby for a player, or opens one, and opens another when free seats run low. A lobby with 24 people gets only those who ask for it, and under 5 free seats are too few. One that has said nothing and been sent nobody for 15 minutes is taken away.
+SELECT * FROM place_in_lobby(:'deployment', :'new_player_id', NULL, '{}',
+  :'lobby_code', 10, 24, 5, now() - interval '15 minutes', now());
+
+-- name: report_lobby
+-- Has a lobby's own count of its people and free seats replace what's there. No row means the lobby is gone.
+UPDATE lobbies SET people = 1, free_seats = 9, reported_at = now()
+WHERE deployment = :'deployment' AND code = :'lobby_code';
+
+-- name: visit_lobby_table
+-- Notes that a player is on their way to a lobby's table, which keeps the lobby open. A table that's out of the config is only for a player with money at it.
+WITH visited AS (
+  UPDATE lobbies SET last_visit_at = now()
+  WHERE deployment = :'deployment' AND code = :'lobby_code'
+    AND (:'is_listed'::boolean OR EXISTS (
+      SELECT FROM open_sittings
+      WHERE user_id = :'new_player_id' AND table_code = :'lobby_table_name'
+    ))
+  RETURNING code
+), noted AS (
+  INSERT INTO lobby_visits (user_id, object_name, lobby_code)
+  SELECT :'new_player_id', :'lobby_table_name', code FROM visited
+  ON CONFLICT DO NOTHING
+)
+SELECT EXISTS (SELECT FROM visited) AS is_there;
+
+-- name: visited_lobbies
+-- Every lobby a player may be in, or be shown in as seated.
+SELECT DISTINCT code
+FROM lobby_visits JOIN lobbies ON code = lobby_code
+WHERE deployment = :'deployment' AND user_id = :'new_player_id';
+
+-- name: visited_lobby_tables
+-- Every lobby table a player may have a page open at.
+SELECT object_name AS name
+FROM lobby_visits JOIN lobbies ON code = lobby_code
+WHERE deployment = :'deployment' AND user_id = :'new_player_id'
+  AND object_name <> lobby_code;
+
+-- name: close_lobby
+-- Closes a lobby that's been empty two minutes, unless someone has been sent there since or the others have too few free seats.
+SELECT close_lobby(:'deployment', :'lobby_code', now() - interval '2 minutes',
+  24, 5) AS is_closed;
 
 -- name: reserve_guess
 -- Counts a guess at a password before it's checked, after the old ones are cleared out. False when there have been too many.
