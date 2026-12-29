@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isBehindWall } from "@/lib/lobby";
+import { isBehindWall, LOBBY } from "@/lib/lobby";
 
 const TURNS = [
   { turn: "unturned", rotationY: 0, outward: { x: 0, z: -1 } },
@@ -16,11 +16,11 @@ describe.each(TURNS)("the wall of a bay $turn", ({ rotationY, outward }) => {
   });
 
   it("has a point past it behind it", () => {
-    expect(isBehindWall(bay, out(41))).toBe(true);
+    expect(isBehindWall(bay, out(LOBBY.bayDepth + 1))).toBe(true);
   });
 
   it("has a point short of it in front", () => {
-    expect(isBehindWall(bay, out(39))).toBe(false);
+    expect(isBehindWall(bay, out(LOBBY.bayDepth - 1))).toBe(false);
   });
 
   it("has a point far across the aisle in front", () => {
