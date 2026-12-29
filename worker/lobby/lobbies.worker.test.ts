@@ -51,6 +51,11 @@ const POLICY_VIOLATION = 1008;
 const GUEST_NAME = /^Guest \d{4}$/;
 /** A lobby with no object of its own. */
 const OTHER = "OTHER2";
+/** More than two lobbies take before they're left to friends. */
+const RUSH = 60;
+/** The databases of every test file share 100 connections. */
+const RUSH_AT_ONCE = 20;
+const RUSH_LOBBIES = 3;
 const REPORT = /UPDATE lobbies SET people/;
 
 const db = requestPool();
@@ -644,4 +649,37 @@ test("a player who picks a username has it in their lobby at once", async () => 
     view.people.includes("night owl"),
   );
   expect(people).toHaveLength(2);
+});
+
+describe("a rush of players", () => {
+  let codesPlaced: ReadonlySet<string>;
+
+  beforeEach(async () => {
+    for (let arrived = 0; arrived < RUSH; arrived += RUSH_AT_ONCE) {
+      await Promise.all(Array.from({ length: RUSH_AT_ONCE }, () => newcomer()));
+    }
+    codesPlaced = new Set(visitors.map(({ code }) => code));
+  });
+
+  test("each get in to a lobby under its cap", async () => {
+    const counts = await Promise.all(
+      [...codesPlaced].map(async (code) => (await peopleIn(code)).length),
+    );
+
+    expect(counts.reduce((sum, count) => sum + count, 0)).toBe(RUSH);
+    expect(Math.max(...counts)).toBeLessThanOrEqual(LOBBY_CAP);
+    expect(counts.length).toBeGreaterThanOrEqual(RUSH_LOBBIES);
+  });
+
+  test("leave one lobby open behind them, which takes the next player", async () => {
+    await leaveLobbies(visitors);
+    vi.advanceTimersByTime(EMPTY_MS);
+    for (const code of codesPlaced) {
+      await runLobbyAlarm(code);
+    }
+
+    const left = await codes();
+    expect(left).toHaveLength(1);
+    expect(left).toContain((await newcomer()).code);
+  });
 });

@@ -48,6 +48,8 @@ Markers, repayments and new tables also need an `Idempotency-Key` header, a UUID
 
 A table's page is `/t/<name>`, with the main blackjack table at `/t/blackjack`, and at `/` too until that's a page of its own. A table's socket is `/table/<name>/socket`, where the name is `main`, `roulette` or a code in either case. A code of six characters is a blackjack table, and one with an `R` before its six is roulette. A code is a 404 until someone makes it, and again once its table has been empty for a day.
 
+A lobby's socket is `/lobby/socket`, which puts the player in a lobby with room, or `/lobby/<code>/socket`, which asks for one. A lobby that's full or closed puts them in another, and the first message's `code` says where they are. Each message is the whole lobby, as `lobbyMessageSchema` in `apiContract.ts` has it, and the page sends nothing but `ping`. The socket closes with 4002 when the player has opened too many, and with 4003 when the lobby is gone. A 503 is one to try again. A lobby's table has a name such as `K7M2QX-roulette-1`, for the first roulette table in the lobby `K7M2QX`, and its socket is `/table/<name>/socket` like any other's. The addresses are `/l/<code>` for a lobby and `/l/<code>/roulette` or `/l/<code>/roulette-2` for a table in it, and the app has no page there yet.
+
 ### Accounts
 
 A guest saves their account by asking for a link to their email and setting a password from it, and signs in with both on another device. Until then nothing about them changes. Nothing is emailed locally. `pnpm dev` writes each email to a file and prints its path after `Text:`.
@@ -124,6 +126,8 @@ Workers Builds runs them in the deploy and preview commands listed under Deploys
 The app is the `aceface` Worker, served from Workers Static Assets on `gambaly.com` and `aceface.io` (Workers Custom Domains set in `cloudflare.config.ts`) and its `workers.dev` URL. Workers Builds deploys it from GitHub: a merge to `main` deploys production, and every other branch gets a Preview with its own URL, posted on the PR. Nothing deploys from GitHub Actions.
 
 A deploy restarts the table, so every open page reconnects over the next second or so and finds its seat as it was.
+
+A version from before a Durable Object class was added can't be rolled back to, so a bad release after the one that added `LobbyObject` is fixed with a new one.
 
 The build settings live in the Cloudflare dashboard (Workers & Pages, `aceface`, Settings, Build), not in the repo:
 
