@@ -13,7 +13,7 @@ import {
 import { LOBBY_CLOSE_CODES, lobbyMessageSchema } from "../../apiContract.ts";
 import type { LobbyView } from "../../apiContract.ts";
 import { deploymentId } from "./deployment.ts";
-import { EMPTY_MS, LOBBY_CAP, LOBBY_LIMITS } from "./lobbyConfig.ts";
+import { EMPTY_MS, LOBBY_CAP, LOBBY_LIMITS, LOST_MS } from "./lobbyConfig.ts";
 import { LobbyObject } from "./lobbyObject.ts";
 import { MAX_OFFERS } from "./lobbySocket.ts";
 import { MAX_SOCKETS_PER_PLAYER } from "../playerSockets.ts";
@@ -50,7 +50,7 @@ const POLICY_VIOLATION = 1008;
 /** Every guest's name, which ends in their number. */
 const GUEST_NAME = /^Guest \d{4}$/;
 /** A lobby with no object of its own. */
-const OTHER = "OTHER2";
+const OTHER = "SPARE2";
 /** More than two lobbies take before they're left to friends. */
 const RUSH = 60;
 /** The databases of every test file share 100 connections. */
@@ -252,20 +252,61 @@ describe("opening a lobby's socket", () => {
     },
   );
 
-  test("is told to try later when no lobby's object answers", async () => {
-    const log = vi.spyOn(console, "error").mockReturnValue();
+  test("is told to try later once enough lobbies are full", async () => {
     const { cookie } = await createGuest();
-    vi.spyOn(LobbyObject.prototype, "fetch").mockImplementation(() => {
-      throw new Error("The lobby is down");
-    });
+    const offers = vi
+      .spyOn(LobbyObject.prototype, "fetch")
+      .mockImplementation(() => new Response(null, { status: 409 }));
 
     const { status } = await requestLobby({ cookie });
 
-    expect({ status, tries: log.mock.calls.length }).toEqual({
+    expect({ status, offers: offers.mock.calls.length }).toEqual({
       status: 503,
-      tries: MAX_OFFERS,
+      offers: MAX_OFFERS,
     });
   });
+});
+
+describe("a lobby whose object fails", () => {
+  beforeEach(async () => {
+    vi.spyOn(console, "error").mockReturnValue();
+    const failing = vi
+      .spyOn(LobbyObject.prototype, "fetch")
+      .mockImplementation(() => {
+        throw new Error("The lobby is down");
+      });
+    for (let visit = 0; visit < 3; visit += 1) {
+      const { cookie } = await createGuest();
+      expect((await requestLobby({ cookie })).status).toBe(500);
+    }
+    failing.mockRestore();
+  });
+
+  test("has no others opened for it", async () => {
+    expect(await codes()).toHaveLength(1);
+  });
+
+  test("goes once nobody has heard from it for long enough", async () => {
+    const [lost] = await codes();
+    vi.advanceTimersByTime(LOST_MS + 1);
+    await openLobby(OTHER);
+
+    await newcomer(OTHER);
+
+    expect(lost).toBeDefined();
+    expect(await codes()).toEqual([OTHER]);
+  });
+});
+
+test("a quiet lobby isn't lost while its alarm still reports", async () => {
+  const { code } = await newcomer();
+  vi.advanceTimersByTime(LOST_MS + 1);
+  await runLobbyAlarm(code);
+  await openLobby(OTHER);
+
+  await newcomer(OTHER);
+
+  expect(await codes()).toContain(code);
 });
 
 describe("a full lobby", () => {

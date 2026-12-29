@@ -6,9 +6,8 @@ import { deploymentId } from "./deployment.ts";
 import { placeInLobby } from "./lobbies.ts";
 import type { Placement } from "./lobbies.ts";
 import { randomCode, parseLobbyCode } from "./lobbyCodes.ts";
-import { LOBBY_LIMITS } from "./lobbyConfig.ts";
+import { LOBBY_LIMITS, LOST_MS } from "./lobbyConfig.ts";
 import { HAS_SEAT_HEADER } from "./lobbyObject.ts";
-import type { LobbyObject } from "./lobbyObject.ts";
 import { freeSeatsIn } from "./lobbyTables.ts";
 import { USER_ID_HEADER } from "../playerSockets.ts";
 import { openPlayerSocket } from "../socketUpgrade.ts";
@@ -39,7 +38,7 @@ export async function handleLobby(
   );
 }
 
-/** Only a lobby's object knows if it has room, so each that refuses has the player placed again. */
+/** Only a lobby's object knows if it has room, so each that's full has the player placed again. One that fails doesn't, or a bad deploy would have each visitor open more lobbies. */
 async function openLobby(
   url: string,
   wanted: string | null,
@@ -50,8 +49,15 @@ async function openLobby(
   while (refused.length < MAX_OFFERS) {
     const { code, hasSeat } = await place(pool, userId, wanted, refused);
     const lobby = exports.LobbyObject.getByName(code);
-    const response = await offer(lobby, url, userId, hasSeat);
-    if (response !== null) {
+    // None of the client's own headers go on, so it can't name a user.
+    const response = await lobby.fetch(url, {
+      headers: {
+        upgrade: "websocket",
+        [USER_ID_HEADER]: userId,
+        [HAS_SEAT_HEADER]: String(hasSeat),
+      },
+    });
+    if (response.status !== CONFLICT) {
       return { response, host: lobby };
     }
     refused.push(code);
@@ -70,6 +76,7 @@ async function place(
 ): Promise<Placement> {
   for (;;) {
     const newCode = randomCode();
+    const now = Date.now();
     const placement = await placeInLobby(pool, {
       ...LOBBY_LIMITS,
       deployment: deploymentId(),
@@ -78,33 +85,11 @@ async function place(
       refused,
       newCode,
       newFreeSeats: freeSeatsIn(newCode, new Map()),
-      now: new Date(),
+      lostBefore: new Date(now - LOST_MS),
+      now: new Date(now),
     });
     if (placement !== null) {
       return placement;
     }
-  }
-}
-
-/** The lobby's answer, or null when it's full or failed. */
-async function offer(
-  lobby: DurableObjectStub<LobbyObject>,
-  url: string,
-  userId: string,
-  hasSeat: boolean,
-): Promise<Response | null> {
-  try {
-    // None of the client's own headers go on, so it can't name a user.
-    const response = await lobby.fetch(url, {
-      headers: {
-        upgrade: "websocket",
-        [USER_ID_HEADER]: userId,
-        [HAS_SEAT_HEADER]: String(hasSeat),
-      },
-    });
-    return response.status === CONFLICT ? null : response;
-  } catch (error) {
-    console.error(error);
-    return null;
   }
 }

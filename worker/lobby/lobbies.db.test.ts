@@ -21,6 +21,7 @@ const NEW_CODE = "NEW222";
 const FREE_SEATS = 10;
 const LIMITS = { fill: 4, lowSeats: 5 };
 const OPENED_AT = new Date("2026-12-28T11:00:00Z");
+const LOST_BEFORE = new Date("2026-12-28T10:30:00Z");
 const NOW = new Date("2026-12-28T12:00:00Z");
 const RUSH = 12;
 
@@ -59,6 +60,7 @@ function placingOf(changes: Partial<Placing> = {}): Placing {
     refused: [],
     newCode: NEW_CODE,
     newFreeSeats: FREE_SEATS,
+    lostBefore: LOST_BEFORE,
     now: NOW,
     ...changes,
   };
@@ -184,7 +186,7 @@ test("another deployment's lobby can't be closed, reported or visited", async ()
   await openLobby("BUSY22", 1);
 
   expect(await closeLobby(db, HERE, "QUIET2", NOW, LIMITS)).toBe(false);
-  expect(await reportLobby(db, HERE, "QUIET2", 3, 3)).toBe(false);
+  expect(await reportLobby(db, HERE, "QUIET2", 3, 3, NOW)).toBe(false);
   expect(await visitLobbyTable(db, visitOf())).toBe(false);
   expect(await lobbyPeople()).toEqual({ QUIET2: 1, BUSY22: 1 });
 });
@@ -209,10 +211,21 @@ test("a lobby someone was sent to after it emptied stays open", async () => {
 test("a report replaces a lobby's counts, and says when the lobby is gone", async () => {
   await openLobby("QUIET2", 1);
 
-  expect(await reportLobby(db, HERE, "QUIET2", 3, 7)).toBe(true);
-  expect(await reportLobby(db, HERE, "GONE22", 3, 7)).toBe(false);
+  expect(await reportLobby(db, HERE, "QUIET2", 3, 7, NOW)).toBe(true);
+  expect(await reportLobby(db, HERE, "GONE22", 3, 7, NOW)).toBe(false);
   const { rows } = await db.query("SELECT people, free_seats FROM lobbies");
   expect(rows).toEqual([{ people: 3, free_seats: 7 }]);
+});
+
+test("a lobby nobody has heard from goes, and one that reported since stays", async () => {
+  await openLobby("BUSY22", 3);
+  await openLobby("LOST22", 1);
+  await openLobby("QUIET2", 1);
+  await reportLobby(db, HERE, "QUIET2", 1, FREE_SEATS, NOW);
+
+  await placeInLobby(db, placingOf({ lostBefore: NOW }));
+
+  expect(await lobbyPeople()).toEqual({ BUSY22: 4, QUIET2: 1 });
 });
 
 test("a table out of the config opens only for a player with money there", async () => {

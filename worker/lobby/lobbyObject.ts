@@ -269,6 +269,7 @@ export class LobbyObject extends DurableObject<Env> {
         this.#code,
         counts.people,
         counts.freeSeats,
+        new Date(),
       );
     });
     if (!isListed) {

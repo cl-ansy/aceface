@@ -855,7 +855,7 @@ CREATE FUNCTION test.place(new_code text, player uuid, prefix text DEFAULT 'publ
 RETURNS text LANGUAGE sql AS $$
   SELECT format('INSERT INTO test.placements
     SELECT %1$L, lobby_code FROM %3$splace_in_lobby(''here'', %2$L, NULL, ''{}'',
-      %1$L, 10, 3, 5, now()); ', new_code, player, prefix);
+      %1$L, 10, 3, 5, now() - interval ''2 hours'', now()); ', new_code, player, prefix);
 $$;
 
 CREATE FUNCTION test.close_lobby(code text, prefix text DEFAULT 'public.')
@@ -970,3 +970,23 @@ SELECT test.race(test.close_lobby('first'),
 SELECT test.ok(:'outcome' = 'done' AND count(*) = 0,
   '  and one who arrives during the close finds no table')
 FROM test.placements;
+
+-- A PLAYER ON THEIR WAY TO A TABLE AS ITS LOBBY IS TAKEN AWAY AS LOST
+
+SELECT test.open_lobbies('{first,second}', 0) \g /dev/null
+UPDATE lobbies SET last_visit_at = now() - interval '3 hours' WHERE code = 'first';
+UPDATE lobbies SET people = 1 WHERE code = 'second';
+SELECT test.race(test.visit_lobby_table('first', :'player'),
+  test.place('new', :'other')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
+  'a lost lobby whose table someone is on their way to stays')
+FROM lobbies WHERE code = 'first';
+
+SELECT test.open_lobbies('{first,second}', 0) \g /dev/null
+UPDATE lobbies SET last_visit_at = now() - interval '3 hours' WHERE code = 'first';
+UPDATE lobbies SET people = 1 WHERE code = 'second';
+SELECT test.race(test.place('new', :'other'),
+  test.visit_lobby_table('first', :'player')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 0,
+  '  and one who arrives as it goes finds no table')
+FROM test.placements WHERE new_code IS NULL;

@@ -1010,7 +1010,7 @@ CREATE FUNCTION pg_temp.place(
 ) RETURNS text LANGUAGE sql AS $$
   SELECT coalesce(lobby_code, 'none') || CASE WHEN has_seat THEN ' seated' ELSE '' END
   FROM place_in_lobby('here', player, wanted, refused, new_code, 10, 3, 5,
-    '2026-12-28 12:00Z');
+    '2026-12-28 10:30Z', '2026-12-28 12:00Z');
 $$;
 CREATE FUNCTION pg_temp.lobby(
   code text, people integer, free_seats integer, deployment text DEFAULT 'here',
@@ -1116,6 +1116,44 @@ FROM lobbies;
 SELECT pg_temp.lobby('BUSY22', 1, 4) \g /dev/null
 SELECT test.ok(pg_temp.place(:'coded', 'TAKEN2') = 'BUSY22',
   'a player with somewhere to go gets there all the same');
+
+-- TAKING AWAY A LOBBY WHOSE OBJECT IS LOST
+-- It has said nothing and been sent nobody since 10:30.
+
+CREATE FUNCTION pg_temp.old_lobby(
+  code text, people integer DEFAULT 1, deployment text DEFAULT 'here'
+) RETURNS void LANGUAGE sql AS $$
+  SELECT pg_temp.lobby(code, people, 10, deployment, '2026-12-28 10:00Z');
+$$;
+CREATE FUNCTION pg_temp.codes() RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(code, ' ' ORDER BY code) FROM lobbies;
+$$;
+
+DELETE FROM lobbies;
+SELECT pg_temp.lobby('BUSY22', 2, 10), pg_temp.old_lobby('FULL22', 3),
+  pg_temp.old_lobby('LOST22'), pg_temp.old_lobby('SAID22'),
+  pg_temp.old_lobby('SEAT22'), pg_temp.old_lobby('SENT22'),
+  pg_temp.old_lobby('STALE2'), pg_temp.old_lobby('THERE2', deployment => 'there')
+  \g /dev/null
+UPDATE lobbies SET reported_at = '2026-12-28 10:15Z' WHERE code = 'STALE2';
+UPDATE lobbies SET reported_at = '2026-12-28 10:30Z' WHERE code = 'SAID22';
+UPDATE lobbies SET last_visit_at = '2026-12-28 10:30Z' WHERE code = 'SENT22';
+SELECT pg_temp.place(:'coded', 'NEW222') \g /dev/null
+SELECT test.ok(pg_temp.codes() = 'BUSY22 SAID22 SEAT22 SENT22 THERE2',
+  'a placing takes away the lost lobbies, and none that spoke, had a visit or has money at it');
+
+DELETE FROM lobbies;
+SELECT pg_temp.lobby('BUSY22', 1, 4), pg_temp.old_lobby('LOST22', 0),
+  pg_temp.old_lobby('LOST23', 0) \g /dev/null
+SELECT pg_temp.place(:'coded', 'NEW222', 'BUSY22') \g /dev/null
+SELECT test.ok(pg_temp.codes() = 'BUSY22 LOST23',
+  'and leaves one when the others would have too few free seats');
+
+DELETE FROM lobbies;
+SELECT pg_temp.old_lobby('LOST22') \g /dev/null
+SELECT test.ok(pg_temp.place(:'coded', 'NEW222', 'LOST22') = 'LOST22'
+    AND pg_temp.codes() = 'LOST22',
+  'a player can still be sent to one, which isn''t lost then');
 
 -- CLOSING A LOBBY
 

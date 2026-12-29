@@ -18,6 +18,8 @@ export type Placing = LobbyLimits & {
   /** For the lobby this may open. */
   readonly newCode: string;
   readonly newFreeSeats: number;
+  /** A lobby that has said nothing and been sent nobody since then is taken away, since its object is lost. */
+  readonly lostBefore: Date;
   readonly now: Date;
 };
 
@@ -51,7 +53,7 @@ export async function placeInLobby(
 ): Promise<Placement | null> {
   const { rows } = await againOnDeadlock(() =>
     client.query<PlacedRow>(
-      "SELECT * FROM place_in_lobby($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      "SELECT * FROM place_in_lobby($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
       [
         placing.deployment,
         placing.userId,
@@ -61,6 +63,7 @@ export async function placeInLobby(
         placing.newFreeSeats,
         placing.fill,
         placing.lowSeats,
+        placing.lostBefore,
         placing.now,
       ],
     ),
@@ -100,11 +103,12 @@ export async function reportLobby(
   code: string,
   people: number,
   freeSeats: number,
+  now: Date,
 ): Promise<boolean> {
   const { rowCount } = await client.query(
-    `UPDATE lobbies SET people = $3, free_seats = $4
+    `UPDATE lobbies SET people = $3, free_seats = $4, reported_at = $5
      WHERE deployment = $1 AND code = $2`,
-    [deployment, code, people, freeSeats],
+    [deployment, code, people, freeSeats, now],
   );
   return rowCount === 1;
 }

@@ -617,13 +617,13 @@ DELETE FROM live_tables
 WHERE code = :'table_code' AND last_visit_at <= now() - interval '1 day';
 
 -- name: place_in_lobby
--- Picks a lobby for a player, or opens one, and opens another when free seats run low. A lobby with 24 people gets only those who ask for it, and under 5 free seats are too few.
+-- Picks a lobby for a player, or opens one, and opens another when free seats run low. A lobby with 24 people gets only those who ask for it, and under 5 free seats are too few. One that has said nothing and been sent nobody for 15 minutes is taken away.
 SELECT * FROM place_in_lobby(:'deployment', :'new_player_id', NULL, '{}',
-  :'lobby_code', 10, 24, 5, now());
+  :'lobby_code', 10, 24, 5, now() - interval '15 minutes', now());
 
 -- name: report_lobby
 -- Has a lobby's own count of its people and free seats replace what's there. No row means the lobby is gone.
-UPDATE lobbies SET people = 1, free_seats = 9
+UPDATE lobbies SET people = 1, free_seats = 9, reported_at = now()
 WHERE deployment = :'deployment' AND code = :'lobby_code';
 
 -- name: visit_lobby_table

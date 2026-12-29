@@ -21,7 +21,9 @@ CREATE TABLE lobbies (
   people smallint NOT NULL DEFAULT 0,
   free_seats smallint NOT NULL,
   opened_at timestamptz NOT NULL,
-  last_visit_at timestamptz NOT NULL
+  last_visit_at timestamptz NOT NULL,
+  -- When its object last said how it is, or null before it ever has.
+  reported_at timestamptz
 );
 
 -- Who has been to each lobby and its tables, so a change to a player's wallet or
@@ -43,6 +45,11 @@ CREATE INDEX lobby_visits_lobby_code_idx ON lobby_visits (lobby_code);
 -- with room, or a new one. lobby_code is null, with nothing changed, when it had
 -- to open one and p_new_code is taken, so the caller has to draw another.
 --
+-- A lobby closes itself from its object, so one whose object never started or
+-- has stopped would stay for good. Each placing takes away those that have said
+-- nothing and been sent nobody since p_lost_before, on the terms close_lobby has,
+-- and never one where someone has money at a table.
+--
 -- p_refused: the lobbies whose objects have turned this player away
 -- p_fill: how many people stop a lobby getting any who didn't ask for it
 CREATE FUNCTION place_in_lobby(
@@ -54,6 +61,7 @@ CREATE FUNCTION place_in_lobby(
   p_new_free_seats integer,
   p_fill integer,
   p_low_seats integer,
+  p_lost_before timestamptz,
   p_now timestamptz,
   OUT lobby_code text,
   OUT has_seat boolean
@@ -62,6 +70,7 @@ LANGUAGE plpgsql SET search_path = ''
 AS $$
 DECLARE
   is_new boolean;
+  lost_code text;
 BEGIN
   -- 0003 has 1 to 3, and 0004 has 4 and 5.
   PERFORM pg_advisory_xact_lock(6, hashtext(p_deployment));
@@ -118,6 +127,28 @@ BEGIN
     VALUES (p_new_code, p_deployment, p_new_free_seats, p_now, p_now)
     ON CONFLICT DO NOTHING;
   END IF;
+
+  -- One at a time, so each is checked against what the last one left. The delete
+  -- checks the times again, since a visit to a table takes no lock but the row's.
+  FOR lost_code IN
+    SELECT code FROM public.lobbies
+    WHERE deployment = p_deployment AND last_visit_at < p_lost_before
+    ORDER BY last_visit_at, code
+  LOOP
+    DELETE FROM public.lobbies
+    WHERE code = lost_code
+      AND last_visit_at < p_lost_before
+      AND (reported_at IS NULL OR reported_at < p_lost_before)
+      AND NOT EXISTS (
+        SELECT FROM public.open_sittings
+        WHERE starts_with(table_code, lost_code || '-')
+      )
+      AND (
+        SELECT coalesce(sum(others.free_seats), 0) FROM public.lobbies AS others
+        WHERE others.deployment = p_deployment AND others.code <> lost_code
+          AND others.people < p_fill
+      ) >= p_low_seats;
+  END LOOP;
 END;
 $$;
 
@@ -154,10 +185,11 @@ $$;
 
 -- Deleting a lobby takes its visits along without a grant for them.
 GRANT SELECT, INSERT, DELETE ON lobbies TO aceface_worker;
-GRANT UPDATE (people, free_seats, last_visit_at) ON lobbies TO aceface_worker;
+GRANT UPDATE (people, free_seats, last_visit_at, reported_at) ON lobbies
+  TO aceface_worker;
 GRANT SELECT, INSERT ON lobby_visits TO aceface_worker;
 GRANT EXECUTE ON FUNCTION
   place_in_lobby(text, uuid, text, text[], text, integer, integer, integer,
-    timestamptz),
+    timestamptz, timestamptz),
   close_lobby(text, text, timestamptz, integer, integer)
 TO aceface_worker;
