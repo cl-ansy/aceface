@@ -41,8 +41,12 @@ export const hasLandedAtom = atom(false);
 export const isFullReadyAtom = atom(false);
 /** Whether the low table is kept up at a table, to look at it from there. */
 export const isLowHeldAtom = atom(false);
+/** Whether the full table can take the low one's place. */
+export const canShowFullAtom = atom(
+  (get) => get(hasLandedAtom) && get(isFullReadyAtom),
+);
 export const isFullShownAtom = atom(
-  (get) => get(hasLandedAtom) && get(isFullReadyAtom) && !get(isLowHeldAtom),
+  (get) => get(canShowFullAtom) && !get(isLowHeldAtom),
 );
 /** The table under the pointer in the lobby. */
 export const hoveredTableAtom = atom<LobbyTable | null>(null);
@@ -52,7 +56,7 @@ export const edgeLitTableAtom = atom((get) => {
   if (at === null) {
     return get(hoveredTableAtom);
   }
-  return get(hasLandedAtom) && get(isFullReadyAtom) ? null : at;
+  return get(canShowFullAtom) ? null : at;
 });
 
 export const firstFrameAtom = atom<FirstFrame | null>(null);

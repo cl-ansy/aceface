@@ -6,12 +6,11 @@ import { Button } from "@/components/ui/Button";
 import { copyText } from "@/lib/clipboard";
 import {
   atTableAtom,
+  canShowFullAtom,
   firstFrameAtom,
   goToLobbyAtom,
   goToTableAtom,
-  hasLandedAtom,
   hasMoreTablesAtom,
-  isFullReadyAtom,
   isLowHeldAtom,
   showMoreTablesAtom,
   stageAtom,
@@ -99,19 +98,16 @@ function Views() {
   );
 }
 
-/** The low table or the full one, to swap by hand. */
+/** The low table or the full one, to swap by hand once the full one has shown. */
 function Swap() {
-  const hasLanded = useAtomValue(hasLandedAtom);
-  const isFullReady = useAtomValue(isFullReadyAtom);
   const [isLowHeld, setIsLowHeld] = useAtom(isLowHeldAtom);
-  const isFull = hasLanded && isFullReady && !isLowHeld;
   return (
     <Row label="Table shown">
-      <Choice isOn={!isFull} onClick={() => setIsLowHeld(true)}>
+      <Choice isOn={isLowHeld} onClick={() => setIsLowHeld(true)}>
         Low table
       </Choice>
-      <Choice isOn={isFull} onClick={() => setIsLowHeld(false)}>
-        {isFullReady ? "Full table" : "Wait"}
+      <Choice isOn={!isLowHeld} onClick={() => setIsLowHeld(false)}>
+        Full table
       </Choice>
     </Row>
   );
@@ -156,6 +152,7 @@ function Readings() {
 
 function Controls({ onHide }: { readonly onHide: () => void }) {
   const at = useAtomValue(atTableAtom);
+  const canShowFull = useAtomValue(canShowFullAtom);
   const hasMoreTables = useAtomValue(hasMoreTablesAtom);
   const showMoreTables = useSetAtom(showMoreTablesAtom);
   const [isStatsOn, setIsStatsOn] = useAtom(statsAtom);
@@ -167,7 +164,7 @@ function Controls({ onHide }: { readonly onHide: () => void }) {
     >
       {isReading && <Readings />}
       {at === null ? <Tables /> : <Views />}
-      {at !== null && <Swap />}
+      {canShowFull && <Swap />}
       <Row label="Page">
         <Choice
           isOn={!hasMoreTables}
