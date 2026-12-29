@@ -42,6 +42,7 @@ export const TALL_BETS_SCREEN_PX = 640;
 export const BETS_OVER_BAR = { height: 160, gap: 16 };
 export const SHORT_BETS_OVER_BAR = { height: 126, gap: 8 };
 export const MAX_DISTANCE = 40;
+export const MAX_POLAR = MathUtils.degToRad(60);
 /** How far the camera is from the layout when it fills a screen with no HUD. */
 const UPRIGHT_FULL_DISTANCE = 9.46;
 const SHORT_FULL_DISTANCE = 3.6;
