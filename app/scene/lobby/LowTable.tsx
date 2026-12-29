@@ -98,7 +98,7 @@ export function LowTable({
   isReplaced = false,
 }: {
   readonly game: GameName;
-  /** The game's file, loaded once above every table that draws from it, since the first to unmount would free it for all. */
+  /** The game's file, loaded once above every table that draws from it. */
   readonly nodes: ModelNodes;
   /** Whether it's pointed at or picked. */
   readonly isEdgeLit?: boolean;

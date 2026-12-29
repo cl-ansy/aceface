@@ -46,9 +46,19 @@ function disposeMesh({ geometry, material }: Mesh): void {
   }
 }
 
+/** How many are drawing from each model that's loaded. */
+const users = new WeakMap<ModelNodes, number>();
+
+function addUsers(nodes: ModelNodes, change: number): number {
+  const count = (users.get(nodes) ?? 0) + change;
+  users.set(nodes, count);
+  return count;
+}
+
 /**
- * Loads a model and gives its nodes by name. Leaving a table frees the GPU's
- * copy. The download stays, and three uploads it again when it's next drawn.
+ * Loads a model and gives its nodes by name. The last to stop drawing from it
+ * frees the GPU's copy, since the lobby and a table outside it share the room.
+ * The download stays, and three uploads it again when it's next drawn.
  */
 export function useModelNodes(path: AssetPath): ModelNodes {
   const gl = useThree((state) => state.gl);
@@ -63,15 +73,18 @@ export function useModelNodes(path: AssetPath): ModelNodes {
       recordLoadedBytes(path, loaded);
     },
   );
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    addUsers(nodes, 1);
+    return () => {
+      if (addUsers(nodes, -1) > 0) {
+        return;
+      }
       for (const node of Object.values(nodes)) {
         if (isMesh(node)) {
           disposeMesh(node);
         }
       }
-    },
-    [nodes],
-  );
+    };
+  }, [nodes]);
   return nodes;
 }
