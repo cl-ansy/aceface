@@ -61,6 +61,9 @@ async function warmUp(
     gl.initTexture(texture);
     await nextRender();
   }
+  if (hasLeft()) {
+    return;
+  }
   await gl.compileAsync(group, camera, scene);
   await gpuDone(gl);
 }
