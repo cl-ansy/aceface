@@ -7,7 +7,48 @@ import { Label } from "@/components/ui/Label";
 import { Switch } from "@/components/ui/Switch";
 import { devPanelOpenAtom } from "@/dev/devPanelAtom";
 import { REPLAY_PARAM } from "@/dev/devParams";
+import {
+  DEFAULT_LAMP_BRIGHTNESS,
+  lampBrightnessAtom,
+} from "@/scene/common/lighting/lampLevel";
 import { statsAtom } from "@/scene/dev/statsAtom";
+
+const LAMP_BRIGHTNESS_ID = "dev-lamp-brightness";
+const MAX_LAMP_BRIGHTNESS = 3;
+const LAMP_BRIGHTNESS_STEP = 0.05;
+
+/** Turns every lamp in the room up or down, in the lobby and at a table. */
+function LampBrightness() {
+  const [brightness, setBrightness] = useAtom(lampBrightnessAtom);
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between">
+        <Label htmlFor={LAMP_BRIGHTNESS_ID}>Lamp brightness</Label>
+        <output htmlFor={LAMP_BRIGHTNESS_ID} className="tabular-nums">
+          {brightness.toFixed(2)}
+        </output>
+      </div>
+      <input
+        id={LAMP_BRIGHTNESS_ID}
+        type="range"
+        min={0}
+        max={MAX_LAMP_BRIGHTNESS}
+        step={LAMP_BRIGHTNESS_STEP}
+        value={brightness}
+        className="accent-accent focus-visible:focus-ring w-full"
+        onChange={(event) => setBrightness(Number(event.target.value))}
+      />
+      <Button
+        className="self-start"
+        variant="link"
+        size="link"
+        onClick={() => setBrightness(DEFAULT_LAMP_BRIGHTNESS)}
+      >
+        Reset lamps
+      </Button>
+    </div>
+  );
+}
 
 /** On the style guide's side, at the foot, where the panel doesn't cover it on a phone. */
 function StyleGuideFailed() {
@@ -70,6 +111,7 @@ export default function DevPanel() {
               <Label htmlFor="dev-toggle-style-guide">Style guide</Label>
             </div>
           </div>
+          <LampBrightness />
         </div>
       )}
       {styleGuideOn && (
