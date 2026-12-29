@@ -4,6 +4,7 @@ import { useAtomValue } from "jotai";
 import { openTableAtom } from "@/navigation/openTable";
 import Canvas from "@/scene/Canvas";
 import CanvasErrorBoundary from "@/scene/CanvasErrorBoundary";
+import Reflections from "@/scene/common/lighting/Reflections";
 import { scene } from "@/scene/ui";
 
 /**
@@ -24,6 +25,7 @@ export function TablePage() {
       )}
       <CanvasErrorBoundary table={table}>
         <Canvas>
+          <Reflections />
           <scene.Out />
         </Canvas>
       </CanvasErrorBoundary>
