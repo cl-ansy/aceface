@@ -12,7 +12,7 @@ import {
   copyOutcomeText,
   gamesText,
   moneyElsewhereText,
-  NEW_TABLE_FAILURE_TEXT,
+  NEW_LOBBY_FAILURE_TEXT,
 } from "@/scene/common/panels/tableText";
 import TableScreens from "@/scene/common/panels/TableScreens";
 import {
@@ -20,10 +20,12 @@ import {
   tableSwitchAtom,
   tableViewAtom,
 } from "@/state/blackjackAtoms";
-import type { TableRequestFailure } from "@/session/tableRequests";
+import type { Account } from "@/session/account";
+import type { NewLobbyFailure } from "@/session/tableRequests";
+import { accountAtom } from "@/state/accountAtoms";
 import { lobbyViewAtom, seatTableAtom } from "@/state/lobby";
-import { lobbiesAtom, newTableAtom } from "@/state/tableAtoms";
-import type { TableDialog } from "@/state/tableAtoms";
+import { lobbiesAtom, newLobbyAtom } from "@/state/tableAtoms";
+import type { NewLobby, TableDialog } from "@/state/tableAtoms";
 
 import type { OpenLobby } from "../../../../apiContract.ts";
 
@@ -31,7 +33,7 @@ const CODE = "ABC234";
 const SEAT = 3;
 const BET_CENTS = 1000;
 const MAKING = /<button([^>]*)>Making…<\/button>/;
-const GO = /<button([^>]*)>Go to table<\/button>/;
+const GO = /<button([^>]*)>Go to lobby<\/button>/;
 const JOIN = /<button([^>]*)>Join<\/button>/;
 const NIGHT_OWLS: OpenLobby = {
   code: CODE,
@@ -41,6 +43,25 @@ const NIGHT_OWLS: OpenLobby = {
   freeSeats: 11,
   isFull: false,
 };
+
+const SAVED: Account = {
+  id: "player-1",
+  email: "ada@example.com",
+  name: "Ada",
+  canPickName: false,
+};
+const MAKING_LOBBY: NewLobby = {
+  kind: "making",
+  name: "",
+  games: ["blackjack"],
+};
+const MADE_LOBBY: NewLobby = {
+  kind: "made",
+  code: CODE,
+  games: ["blackjack", "roulette"],
+};
+const LISTED =
+  "Your lobby is listed while someone is in it, and anyone can join.";
 
 let store: Store;
 
@@ -79,52 +100,35 @@ function nameDescription(html: string): string {
     .join(" ");
 }
 
-/** The game picked in New table. */
-function pickedGame(html: string): string | undefined {
-  const radios = html.match(/<input[^>]*type="radio"[^>]*>/g) ?? [];
-  const picked = radios.filter((radio) => radio.includes('checked=""'));
-  return picked.map((radio) => /value="([^"]*)"/.exec(radio)?.[1]).join(" ");
+/** The server turned down a new lobby named Night Owls. */
+function refused(reason: NewLobbyFailure): void {
+  store.set(newLobbyAtom, {
+    kind: "failed",
+    reason,
+    name: "Night Owls",
+    games: ["blackjack"],
+  });
 }
 
-describe("New table's games", () => {
-  it.each([
-    [MAIN_TABLE, "blackjack"],
-    [ROULETTE_TABLE, "roulette"],
-  ])("start on this one's at %s", (table, game) => {
-    store.set(currentTableAtom, table);
+describe("New lobby", () => {
+  beforeEach(() => store.set(accountAtom, SAVED));
 
-    expect(pickedGame(screen("new"))).toBe(game);
-  });
-
-  it("can't be changed while the table is being made", () => {
-    store.set(newTableAtom, { kind: "making", name: "" });
-
-    expect(screen("new")).toMatch(/<fieldset[^>]*disabled=""/);
-  });
-});
-
-/** The server turned down a new table named Night Owls. */
-function refused(reason: TableRequestFailure): void {
-  store.set(newTableAtom, { kind: "failed", reason, name: "Night Owls" });
-}
-
-describe("New table", () => {
   it("starts with no name", () => {
     expect(screen("new")).toMatch(/<input(?=[^>]*name="name")[^>]*value=""/);
   });
 
-  it("says who can join", () => {
-    expect(screen("new")).toContain("Anyone with the link can join.");
+  it("says who can find it", () => {
+    expect(screen("new")).toContain(LISTED);
   });
 
   it("can't be sent again while it's being made", () => {
-    store.set(newTableAtom, { kind: "making", name: "" });
+    store.set(newLobbyAtom, MAKING_LOBBY);
 
     expect(MAKING.exec(screen("new"))?.[1]).toContain('disabled=""');
   });
 
   it("says which punctuation a name can have", () => {
-    expect(NEW_TABLE_FAILURE_TEXT.nameNotAllowed).toContain(
+    expect(NEW_LOBBY_FAILURE_TEXT.nameNotAllowed).toContain(
       "'\u00a0&\u00a0!\u00a0?\u00a0-",
     );
   });
@@ -148,9 +152,7 @@ describe("New table", () => {
   it("keeps the help in a refused name's description", () => {
     refused("nameNotAllowed");
 
-    expect(nameDescription(screen("new"))).toContain(
-      "Anyone with the link can join.",
-    );
+    expect(nameDescription(screen("new"))).toContain(LISTED);
   });
 
   it("doesn't mark the field for a failure that isn't the name's", () => {
@@ -162,57 +164,57 @@ describe("New table", () => {
   });
 
   it("tells a screen reader it's being made", () => {
-    store.set(newTableAtom, { kind: "making", name: "" });
+    store.set(newLobbyAtom, MAKING_LOBBY);
 
-    expect(statusText(screen("new"))).toBe("Making your table…");
+    expect(statusText(screen("new"))).toBe("Making your lobby…");
   });
 
   it("tells a screen reader once it's made", () => {
-    store.set(newTableAtom, { kind: "made", code: CODE });
+    store.set(newLobbyAtom, MADE_LOBBY);
 
-    expect(statusText(screen("new"))).toBe("Table made");
+    expect(statusText(screen("new"))).toBe("Lobby made");
   });
 
   it("shows that it's made", () => {
-    store.set(newTableAtom, { kind: "made", code: CODE });
+    store.set(newLobbyAtom, MADE_LOBBY);
 
     expect(screen("new")).not.toContain('<p role="status" class="sr-only"');
   });
 
   it("leaves it to the key to show it's being made", () => {
-    store.set(newTableAtom, { kind: "making", name: "" });
+    store.set(newLobbyAtom, MAKING_LOBBY);
 
     expect(screen("new")).toContain('<p role="status" class="sr-only"');
   });
 
-  it("shows the table's link", () => {
-    store.set(newTableAtom, { kind: "made", code: CODE });
+  it("shows the lobby's code and link", () => {
+    store.set(newLobbyAtom, MADE_LOBBY);
 
-    expect(screen("new")).toContain('value="https://gambaly.com/t/ABC234"');
+    expect(shared("new")).toEqual([CODE, "https://gambaly.com/l/ABC234"]);
   });
 
   it("lets you go there", () => {
-    store.set(newTableAtom, { kind: "made", code: CODE });
+    store.set(newLobbyAtom, MADE_LOBBY);
 
     expect(GO.exec(screen("new"))?.[1]).not.toContain('disabled=""');
   });
 
   it("keeps you here during a hand", () => {
-    store.set(newTableAtom, { kind: "made", code: CODE });
+    store.set(newLobbyAtom, MADE_LOBBY);
     placeBet();
 
     expect(GO.exec(screen("new"))?.[1]).toContain('disabled=""');
   });
 
   it("says to finish your hand first", () => {
-    store.set(newTableAtom, { kind: "made", code: CODE });
+    store.set(newLobbyAtom, MADE_LOBBY);
     placeBet();
 
     expect(screen("new")).toContain("Finish your round first.");
   });
 
-  it("says when you can make more tables", () => {
-    refused("tooManyTables");
+  it("says when you can make more lobbies", () => {
+    refused("tooManyLobbies");
 
     expect(screen("new")).toContain("Try again in 24 hours.");
   });
@@ -224,7 +226,7 @@ describe("New table", () => {
   });
 
   it("offers no other try past the limit", () => {
-    refused("tooManyTables");
+    refused("tooManyLobbies");
 
     expect(screen("new")).not.toContain("<button");
   });
@@ -232,7 +234,7 @@ describe("New table", () => {
   it("offers another try when there was no answer", () => {
     refused("noAnswer");
 
-    expect(screen("new")).toMatch(/No answer\..*Make table<\/button>/s);
+    expect(screen("new")).toMatch(/No answer\..*Make lobby<\/button>/s);
   });
 });
 
@@ -455,9 +457,9 @@ describe("the code's key", () => {
   });
 });
 
-/** What Invite has to copy, top down. */
-function invited(): ReadonlyArray<string | undefined> {
-  return [...screen("invite").matchAll(/value="([^"]*)"/g)].map(
+/** What the dialog has to copy, top down. */
+function shared(dialog: TableDialog): ReadonlyArray<string | undefined> {
+  return [...screen(dialog).matchAll(/value="([^"]*)"/g)].map(
     ([, value]) => value,
   );
 }
@@ -466,14 +468,14 @@ describe("Invite", () => {
   it("shows only the link of a table outside a lobby", () => {
     store.set(currentTableAtom, CODE);
 
-    expect(invited()).toEqual(["https://gambaly.com/t/ABC234"]);
+    expect(shared("invite")).toEqual(["https://gambaly.com/t/ABC234"]);
   });
 
   it("shows the lobby's code and link at one of its tables", () => {
     store.set(lobbyViewAtom, lobbyView(CODE));
     store.set(currentTableAtom, `${CODE}-roulette-1`);
 
-    expect(invited()).toEqual([CODE, "https://gambaly.com/l/ABC234"]);
+    expect(shared("invite")).toEqual([CODE, "https://gambaly.com/l/ABC234"]);
   });
 
   it("shows a one-table lobby's code and its table's link", () => {
@@ -483,7 +485,10 @@ describe("Invite", () => {
       lobbyView(CODE, { tables: [lobbyTable(`${CODE}-roulette-1`)] }),
     );
 
-    expect(invited()).toEqual([CODE, "https://gambaly.com/l/ABC234/roulette"]);
+    expect(shared("invite")).toEqual([
+      CODE,
+      "https://gambaly.com/l/ABC234/roulette",
+    ]);
   });
 });
 

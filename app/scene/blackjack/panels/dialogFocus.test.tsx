@@ -11,6 +11,7 @@ import { seatedTable } from "@aceface/engine/blackjack/testing";
 
 import RulesDialog from "@/scene/blackjack/panels/RulesDialog";
 import { TableDialog } from "@/scene/common/panels/TableDialog";
+import { accountAtom } from "@/state/accountAtoms";
 import { tableViewAtom } from "@/state/blackjackAtoms";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 import { tableDialogAtom } from "@/state/tableAtoms";
@@ -50,13 +51,19 @@ it.each<[string, ReactNode, (store: Store) => void]>([
 it("gives focus back to what opened a dialog last", async () => {
   const store = createStore();
   store.set(tableViewAtom, viewFor(seatedTable([]), []));
-  const openNewTable = () => store.set(tableDialogAtom, "new");
+  store.set(accountAtom, {
+    id: "player-1",
+    email: "ada@example.com",
+    name: "Ada",
+    canPickName: false,
+  });
+  const openNewLobby = () => store.set(tableDialogAtom, "new");
   render(
     <Provider store={store}>
-      <button type="button" onClick={openNewTable}>
+      <button type="button" onClick={openNewLobby}>
         First
       </button>
-      <button type="button" onClick={openNewTable}>
+      <button type="button" onClick={openNewLobby}>
         Second
       </button>
       <TableDialog />

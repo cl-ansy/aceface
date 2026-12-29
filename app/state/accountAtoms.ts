@@ -1,7 +1,7 @@
 import { atom } from "jotai";
 import type { Store } from "jotai";
 
-import { hasFlag, setFlag } from "@/lib/browserFlags";
+import { clearFlag, hasFlag, setFlag } from "@/lib/browserFlags";
 import {
   announceAccountChange,
   forgetEmailAccount,
@@ -50,6 +50,28 @@ export const accountAtom = atom<Account | null>(null);
 
 /** Whether your account's dialog is open. */
 export const accountDialogAtom = atom(false);
+
+/** Whether your account is saved, which hosting a lobby needs. */
+export const isSavedAtom = atom(
+  (get) => (get(accountAtom)?.email ?? null) !== null,
+);
+
+const WANTS_LOBBY_FLAG = "gambaly.wantsLobby";
+
+/** Whether a guest went to save their account so they could host a lobby, and hasn't made one or closed New lobby since. */
+export function wantsLobby(): boolean {
+  return hasFlag(WANTS_LOBBY_FLAG);
+}
+
+export function forgetWantedLobby(): void {
+  clearFlag(WANTS_LOBBY_FLAG);
+}
+
+/** Opens the account's dialog for a guest who wants to host a lobby. The browser keeps that, since the email's link opens in another tab and signing in loads the page again. */
+export const saveForLobbyAtom = atom(null, (_get, set) => {
+  setFlag(WANTS_LOBBY_FLAG);
+  set(accountDialogAtom, true);
+});
 
 /** The link from an email this page was opened with, until it's used or left. */
 export const accountLinkAtom = atom<AccountLink | null>(null);

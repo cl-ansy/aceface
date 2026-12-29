@@ -135,7 +135,7 @@ export function BottomBar() {
         focusBar();
       },
       openLobby: () => switchTable(null),
-      openNewTable: () => setTableDialog("new"),
+      openLobbies: () => setTableDialog("lobbies"),
     },
   });
   const isSideInBar = isPhone && isNotice;

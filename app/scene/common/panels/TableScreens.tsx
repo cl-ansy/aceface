@@ -1,7 +1,7 @@
 import { useAtomValue } from "jotai";
 
 import { LobbyList } from "@/scene/common/panels/LobbyList";
-import { NewTable } from "@/scene/common/panels/NewTable";
+import { NewLobby } from "@/scene/common/panels/NewLobby";
 import { ShareTable } from "@/scene/common/panels/ShareTable";
 import { inviteAtom } from "@/state/lobby";
 import type { TableDialog } from "@/state/tableAtoms";
@@ -14,6 +14,6 @@ export default function TableScreens({ dialog }: { dialog: TableDialog }) {
     case "lobbies":
       return <LobbyList />;
     case "new":
-      return <NewTable />;
+      return <NewLobby />;
   }
 }

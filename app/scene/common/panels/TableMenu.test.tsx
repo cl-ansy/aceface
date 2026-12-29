@@ -80,7 +80,7 @@ it("has the lobby, its link and other lobbies at a lobby's table", () => {
     "Lobby",
     "Invite",
     "Find a lobby",
-    "New table",
+    "New lobby",
   ]);
 });
 
@@ -88,7 +88,7 @@ it("has no rules in the lobby, nor a way to where you are", () => {
   expect(rowsAt(null).slice(0, 3)).toEqual([
     "Invite",
     "Find a lobby",
-    "New table",
+    "New lobby",
   ]);
 });
 

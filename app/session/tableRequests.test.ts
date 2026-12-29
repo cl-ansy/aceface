@@ -4,7 +4,7 @@ import {
   findTable,
   lookUpTable,
   requestLobbies,
-  requestNewTable,
+  requestNewLobby,
 } from "@/session/tableRequests";
 
 const CODE = "ABC234";
@@ -29,67 +29,63 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** The body sent for a table made with this name. */
+/** The body sent for a lobby made with this name. */
 async function bodyFor(name: string): Promise<string> {
   fetchStub.mockResolvedValue(Response.json({ code: CODE }, { status: 201 }));
-  await requestNewTable(name, "blackjack", KEY);
+  await requestNewLobby(name, ["blackjack"], KEY);
   return String(fetchStub.mock.calls[0]?.[1]?.body);
 }
 
-describe("requestNewTable's body", () => {
-  it("has only the name, since the server refuses anything else", async () => {
-    expect(await bodyFor("Night Owls")).toBe('{"name":"Night Owls"}');
+describe("requestNewLobby's body", () => {
+  it("has the name and a game for each table", async () => {
+    expect(await bodyFor("Night Owls")).toBe(
+      '{"name":"Night Owls","games":["blackjack"]}',
+    );
   });
 
   it.each(["Ada’s table", "Ada‘s table"])(
     "straightens the apostrophe in %s",
     async (name) => {
-      expect(await bodyFor(name)).toBe(`{"name":"Ada's table"}`);
+      expect(await bodyFor(name)).toBe(
+        `{"name":"Ada's table","games":["blackjack"]}`,
+      );
     },
   );
 
   it.each(["", "  "])("has no name for '%s'", async (name) => {
-    expect(await bodyFor(name)).toBe('{"name":null}');
+    expect(await bodyFor(name)).toBe('{"name":null,"games":["blackjack"]}');
   });
 });
 
-describe("requestNewTable", () => {
-  it("names the game of a roulette table", async () => {
-    fetchStub.mockResolvedValue(Response.json({ code: CODE }, { status: 201 }));
-
-    await requestNewTable("", "roulette", KEY);
-
-    expect(fetchStub.mock.calls[0]?.[1]?.body).toBe(
-      '{"name":null,"game":"roulette"}',
-    );
-  });
-
+describe("requestNewLobby", () => {
   it("sends the key it's given", async () => {
     fetchStub.mockResolvedValue(Response.json({ code: CODE }, { status: 201 }));
 
-    await requestNewTable("", "blackjack", KEY);
+    await requestNewLobby("", ["blackjack"], KEY);
 
     const headers = new Headers(fetchStub.mock.calls[0]?.[1]?.headers);
     expect(headers.get("idempotency-key")).toBe(KEY);
   });
 
-  it("gives the new table's code", async () => {
+  it("gives the new lobby's code", async () => {
     fetchStub.mockResolvedValue(Response.json({ code: CODE }, { status: 201 }));
 
-    expect(await requestNewTable("", "blackjack", KEY)).toEqual({
+    expect(await requestNewLobby("", ["blackjack"], KEY)).toEqual({
       kind: "made",
       code: CODE,
     });
   });
 
-  it("says when the player has made too many", async () => {
-    fetchStub.mockResolvedValue(
-      Response.json({ error: "tooManyTables" }, { status: 429 }),
-    );
+  it.each([
+    ["nameNotAllowed", 400],
+    ["notSaved", 403],
+    ["tooManyLobbies", 429],
+  ])("says when it's refused as %s", async (reason, status) => {
+    fetchStub.mockResolvedValue(Response.json({ error: reason }, { status }));
 
-    expect(await requestNewTable("", "blackjack", KEY)).toEqual({
+    expect(await requestNewLobby("", ["blackjack"], KEY)).toEqual({
       kind: "failed",
-      reason: "tooManyTables",
+      reason,
     });
   });
 
@@ -98,29 +94,18 @@ describe("requestNewTable", () => {
       Response.json({ error: "tooManyRequests" }, { status: 429 }),
     );
 
-    expect(await requestNewTable("", "blackjack", KEY)).toEqual({
+    expect(await requestNewLobby("", ["blackjack"], KEY)).toEqual({
       kind: "failed",
       reason: "failed",
     });
   });
 
-  it("says when the name is refused", async () => {
-    fetchStub.mockResolvedValue(
-      Response.json({ error: "nameNotAllowed" }, { status: 400 }),
-    );
-
-    expect(await requestNewTable("é", "blackjack", KEY)).toEqual({
-      kind: "failed",
-      reason: "nameNotAllowed",
-    });
-  });
-
   it("doesn't blame the name for another bad body", async () => {
     fetchStub.mockResolvedValue(
-      Response.json({ error: "invalidTable" }, { status: 400 }),
+      Response.json({ error: "invalidLobby" }, { status: 400 }),
     );
 
-    expect(await requestNewTable("", "blackjack", KEY)).toEqual({
+    expect(await requestNewLobby("", ["blackjack"], KEY)).toEqual({
       kind: "failed",
       reason: "failed",
     });
@@ -129,7 +114,7 @@ describe("requestNewTable", () => {
   it("isn't sent again when there's no answer", async () => {
     fetchStub.mockRejectedValue(new TypeError("Failed to fetch"));
 
-    await requestNewTable("", "blackjack", KEY);
+    await requestNewLobby("", ["blackjack"], KEY);
 
     expect(fetchStub).toHaveBeenCalledOnce();
   });
@@ -137,7 +122,7 @@ describe("requestNewTable", () => {
   it("says when there's no answer", async () => {
     fetchStub.mockRejectedValue(new TypeError("Failed to fetch"));
 
-    expect(await requestNewTable("", "blackjack", KEY)).toEqual({
+    expect(await requestNewLobby("", ["blackjack"], KEY)).toEqual({
       kind: "failed",
       reason: "noAnswer",
     });
@@ -146,7 +131,7 @@ describe("requestNewTable", () => {
   it("says when the session has ended", async () => {
     fetchStub.mockResolvedValue(new Response(null, { status: 401 }));
 
-    expect(await requestNewTable("", "blackjack", KEY)).toEqual({
+    expect(await requestNewLobby("", ["blackjack"], KEY)).toEqual({
       kind: "failed",
       reason: "sessionEnded",
     });
@@ -155,7 +140,7 @@ describe("requestNewTable", () => {
   it.each([400, 500])("fails on a %i", async (status) => {
     fetchStub.mockResolvedValue(new Response(null, { status }));
 
-    expect(await requestNewTable("", "blackjack", KEY)).toEqual({
+    expect(await requestNewLobby("", ["blackjack"], KEY)).toEqual({
       kind: "failed",
       reason: "failed",
     });

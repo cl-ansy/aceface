@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { createStore, Provider } from "jotai";
 import type { Store } from "jotai";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { publicView, viewFor } from "@aceface/engine/blackjack";
 import type { Hand, TableState } from "@aceface/engine/blackjack";
@@ -32,6 +32,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 function sitAt(state: TableState): void {
@@ -73,12 +74,13 @@ it("goes to the lobby from a full table", async () => {
   expect(store.get(tableSwitchAtom)?.table).toBeNull();
 });
 
-it("opens New table from a full table", async () => {
+it("opens Find a lobby from a full table", async () => {
+  vi.stubGlobal("fetch", async () => Response.json({ lobbies: [] }));
   turnedAwayFromFullTable();
 
-  await press("New table");
+  await press("Find a lobby");
 
-  expect(store.get(tableDialogAtom)).toBe("new");
+  expect(store.get(tableDialogAtom)).toBe("lobbies");
 });
 
 it("sends a surrender", async () => {

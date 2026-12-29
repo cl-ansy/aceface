@@ -2,13 +2,13 @@ import { atom } from "jotai";
 
 import {
   requestLobbies,
-  requestNewTable,
+  requestNewLobby,
   sentName,
 } from "@/session/tableRequests";
-import type { ReadFailure, TableRequestFailure } from "@/session/tableRequests";
+import type { NewLobbyFailure, ReadFailure } from "@/session/tableRequests";
+import { forgetWantedLobby } from "@/state/accountAtoms";
 import {
   announcementAtom,
-  currentTableAtom,
   switchObstacleAtom,
   switchTableAtom,
   tableSwitchAtom,
@@ -26,63 +26,66 @@ import {
 } from "@/state/lobbyScene";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 
-import { gameAt, MAIN_TABLE, parseLobbyTable } from "../../apiContract.ts";
+import { parseLobbyTable } from "../../apiContract.ts";
 import type { GameName, OpenLobby } from "../../apiContract.ts";
 
 export type TableDialog = "invite" | "lobbies" | "new";
 
-/** A table being made keeps the name it was given, so a form opened again meanwhile still has it. */
-export type NewTable =
-  | { readonly kind: "making"; readonly name: string }
-  | { readonly kind: "made"; readonly code: string }
-  | {
-      readonly kind: "failed";
-      readonly reason: TableRequestFailure;
-      readonly name: string;
-    };
-
-/** The table you've made from this page. It stays, so opening the dialog again shows its code and makes no other. */
-export const newTableAtom = atom<NewTable | null>(null);
-
-type TableRequest = {
-  readonly name: string | null;
-  readonly game: GameName;
-  readonly key: string;
+/** What a new lobby was asked for with. It stays while the lobby is being made, so a form opened again meanwhile still has it. */
+type LobbyChoices = {
+  readonly name: string;
+  readonly games: ReadonlyArray<GameName>;
 };
 
-/** The last request for a table, with the name as it was sent. It outlives the failure `newTableAtom` drops as the dialog opens, since the server may have made the table. */
-const tableRequestAtom = atom<TableRequest | null>(null);
+export type NewLobby =
+  | (LobbyChoices & { readonly kind: "making" })
+  | (LobbyChoices & {
+      readonly kind: "failed";
+      readonly reason: NewLobbyFailure;
+    })
+  | {
+      readonly kind: "made";
+      readonly code: string;
+      readonly games: ReadonlyArray<GameName>;
+    };
 
-/** The game New table starts on: the one being made, or else this table's, or blackjack in the lobby. */
-export const newTableGameAtom = atom((get) => {
-  const request = get(tableRequestAtom);
-  return get(newTableAtom)?.kind === "making" && request !== null
-    ? request.game
-    : gameAt(get(currentTableAtom) ?? MAIN_TABLE);
-});
+/** The lobby you've made from this page. It stays, so opening the dialog again shows its code and makes no other. */
+export const newLobbyAtom = atom<NewLobby | null>(null);
+
+/** The last request for a lobby, with the name as it was sent. It outlives the failure `newLobbyAtom` drops as the dialog opens, since the server may have made the lobby. */
+const lobbyRequestAtom = atom<{
+  readonly name: string | null;
+  readonly games: ReadonlyArray<GameName>;
+  readonly key: string;
+} | null>(null);
 
 /**
- * Makes a table, unless this page has one or is waiting for one. The same name
- * and game again ask with the same key, so they never make two. Another game
- * needs another key, or the server would answer with the first one's table.
+ * Makes a lobby, unless this page has one or is waiting for one. The same name
+ * and tables again ask with the same key, so they never make two. Other tables
+ * need another key, or the server would answer with the first one's lobby.
  */
-export const makeTableAtom = atom(
+export const makeLobbyAtom = atom(
   null,
-  async (get, set, name: string, game: GameName) => {
-    const kind = get(newTableAtom)?.kind;
+  async (get, set, name: string, games: ReadonlyArray<GameName>) => {
+    const kind = get(newLobbyAtom)?.kind;
     if (kind === "making" || kind === "made") {
       return;
     }
-    const last = get(tableRequestAtom);
+    const last = get(lobbyRequestAtom);
     const sent = sentName(name);
     const key =
-      last !== null && last.name === sent && last.game === game
+      last !== null && last.name === sent && last.games.join() === games.join()
         ? last.key
         : crypto.randomUUID();
-    set(tableRequestAtom, { name: sent, game, key });
-    set(newTableAtom, { kind: "making", name });
-    const answer = await requestNewTable(name, game, key);
-    set(newTableAtom, answer.kind === "failed" ? { ...answer, name } : answer);
+    set(lobbyRequestAtom, { name: sent, games, key });
+    set(newLobbyAtom, { kind: "making", name, games });
+    const answer = await requestNewLobby(name, games, key);
+    if (answer.kind === "failed") {
+      set(newLobbyAtom, { ...answer, name, games });
+      return;
+    }
+    forgetWantedLobby();
+    set(newLobbyAtom, { ...answer, games });
   },
 );
 
@@ -123,8 +126,8 @@ export const tableDialogAtom = atom(
     if (get(tableSwitchAtom)?.status === "failed") {
       set(tableSwitchAtom, null);
     }
-    if (get(newTableAtom)?.kind === "failed") {
-      set(newTableAtom, null);
+    if (get(newLobbyAtom)?.kind === "failed") {
+      set(newLobbyAtom, null);
     }
     set(shownDialogAtom, dialog === null ? null : { dialog });
     if (dialog === "lobbies") {
@@ -136,9 +139,9 @@ export const tableDialogAtom = atom(
 
 /**
  * Puts back what belongs to the table you're leaving and not to its
- * connection. A table still being made is kept, so its code has somewhere to
- * go, but the last request isn't, or the same name and game would ask for the
- * first table again.
+ * connection. A lobby still being made is kept, so its code has somewhere to
+ * go, but the last request isn't, or the same name and tables would ask for the
+ * first lobby again.
  */
 export const leaveTableAtom = atom(null, (get, set) => {
   set(tableDialogAtom, null);
@@ -149,9 +152,9 @@ export const leaveTableAtom = atom(null, (get, set) => {
   // Neither is told that what it was over has gone.
   set(hoveredTableAtom, null);
   set(focusedTableAtom, null);
-  if (get(newTableAtom)?.kind !== "making") {
-    set(newTableAtom, null);
-    set(tableRequestAtom, null);
+  if (get(newLobbyAtom)?.kind !== "making") {
+    set(newLobbyAtom, null);
+    set(lobbyRequestAtom, null);
   }
 });
 

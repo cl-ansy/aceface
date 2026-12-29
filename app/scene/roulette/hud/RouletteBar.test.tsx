@@ -496,8 +496,8 @@ it("offers other tables when this one has all its viewers", async () => {
   act(() => status("tableFull"));
 
   expect(
-    ["New table", "Lobby"].filter((name) =>
+    ["Find a lobby", "Lobby"].filter((name) =>
       screen.queryByRole("button", { name }),
     ),
-  ).toEqual(["New table", "Lobby"]);
+  ).toEqual(["Find a lobby", "Lobby"]);
 });

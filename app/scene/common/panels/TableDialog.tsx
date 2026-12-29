@@ -1,22 +1,46 @@
-import { Suspense } from "react";
-import { useAtom } from "jotai";
+import { Suspense, useEffect } from "react";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 
 import { orLoadFailed } from "@/components/LoadFailed";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/Dialog";
 import { TABLE_DIALOG_LABELS } from "@/scene/common/panels/tableText";
 import { useOpenerFocus } from "@/components/ui/useOpenerFocus";
+import {
+  accountDialogAtom,
+  accountLinkAtom,
+  forgetWantedLobby,
+  isSavedAtom,
+  wantsLobby,
+} from "@/state/accountAtoms";
 import { tableDialogAtom } from "@/state/tableAtoms";
 
 const TableScreens = orLoadFailed(
   () => import("@/scene/common/panels/TableScreens"),
 );
 
-/** Where you find a lobby, make a table or invite others to where you are. */
+/** Where you find a lobby, host one or invite others to where you are. It opens New lobby by itself for a guest who went to save their account for it, once they have. */
 export function TableDialog() {
   const [dialog, setDialog] = useAtom(tableDialogAtom);
   const openerFocus = useOpenerFocus(dialog !== null);
+  const setAccountDialogOpen = useSetAtom(accountDialogAtom);
+  const isSaved = useAtomValue(isSavedAtom);
+  const hasLink = useAtomValue(accountLinkAtom) !== null;
+  useEffect(() => {
+    if (isSaved && !hasLink && wantsLobby()) {
+      setAccountDialogOpen(false);
+      setDialog("new");
+    }
+  }, [isSaved, hasLink, setAccountDialogOpen, setDialog]);
+
+  function close() {
+    if (dialog === "new") {
+      forgetWantedLobby();
+    }
+    setDialog(null);
+  }
+
   return (
-    <Dialog open={dialog !== null} onOpenChange={() => setDialog(null)}>
+    <Dialog open={dialog !== null} onOpenChange={close}>
       <DialogContent aria-describedby={undefined} {...openerFocus}>
         <DialogTitle>
           {dialog !== null && TABLE_DIALOG_LABELS[dialog]}

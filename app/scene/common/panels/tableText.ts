@@ -4,7 +4,7 @@ import {
   NO_ANSWER_TEXT,
   SESSION_ENDED_TEXT,
 } from "@/lib/failureText";
-import type { ReadFailure, TableRequestFailure } from "@/session/tableRequests";
+import type { NewLobbyFailure, ReadFailure } from "@/session/tableRequests";
 import type { SwitchObstacle } from "@/state/switching";
 import type { JoinFailure, Lobbies, TableDialog } from "@/state/tableAtoms";
 
@@ -17,14 +17,13 @@ import {
 import type { GameName } from "../../../../apiContract.ts";
 
 export const LOBBY = "Lobby";
-export const NEW_TABLE = "New table";
 export const REFRESHING = "Refreshing…";
 export const SWITCH_FAILED = "You couldn’t switch tables. Try again.";
 
 export const TABLE_DIALOG_LABELS: Readonly<Record<TableDialog, string>> = {
   invite: "Invite",
   lobbies: "Find a lobby",
-  new: NEW_TABLE,
+  new: "New lobby",
 };
 
 export const GAME_LABELS: Readonly<Record<GameName, string>> = {
@@ -32,16 +31,17 @@ export const GAME_LABELS: Readonly<Record<GameName, string>> = {
   roulette: "Roulette",
 };
 
-export const NEW_TABLE_FAILURE_TEXT: Readonly<
-  Record<TableRequestFailure, string>
-> = {
-  nameNotAllowed:
-    "That name isn’t allowed. Use plain letters, numbers and spaces, with only '\u00a0&\u00a0!\u00a0?\u00a0- as punctuation, and no swearing.",
-  tooManyTables: "That’s all the new tables for now. Try again in 24 hours.",
-  noAnswer: NO_ANSWER_TEXT,
-  sessionEnded: SESSION_ENDED_TEXT,
-  failed: FAILED_TEXT,
-};
+export const NEW_LOBBY_FAILURE_TEXT: Readonly<Record<NewLobbyFailure, string>> =
+  {
+    nameNotAllowed:
+      "That name isn’t allowed. Use plain letters, numbers and spaces, with only '\u00a0&\u00a0!\u00a0?\u00a0- as punctuation, and no swearing or the word Gambaly.",
+    notSaved: "Create an account to host a lobby. You’ll keep your credits.",
+    tooManyLobbies:
+      "That’s all the new lobbies for now. Try again in 24 hours.",
+    noAnswer: NO_ANSWER_TEXT,
+    sessionEnded: SESSION_ENDED_TEXT,
+    failed: FAILED_TEXT,
+  };
 
 /** Why you can't go to another table. */
 export const SWITCH_OBSTACLE_TEXT: Readonly<Record<SwitchObstacle, string>> = {
