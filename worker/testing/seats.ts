@@ -22,13 +22,11 @@ import type {
 } from "@aceface/engine/roulette";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
-import { expect } from "vitest";
 
 import { RETRY_MS } from "../table/retries.ts";
 import { acceptSocket, requestSocket } from "./socket.ts";
 import type { TestSocket } from "./socket.ts";
 import { LOBBY_BLACKJACK, LOBBY_ROULETTE } from "./testLobby.ts";
-import { waitFor } from "./waitFor.ts";
 
 export function tableNamed(name: string) {
   return exports.TableObject.getByName(name);
@@ -62,25 +60,6 @@ export async function stackTable(
     await storage.deleteAlarm();
   });
   await evictDurableObject(table);
-}
-
-/** Waits until Postgres has the table's seat count. Until then the table's next alarm is to send it again. */
-export async function seatsReported(table: DurableObjectStub): Promise<void> {
-  await waitFor(async () => {
-    const isReported = await runInDurableObject(
-      table,
-      (_, { storage }) =>
-        storage.sql
-          .exec<{ is_reported: number | null }>(
-            `SELECT reported_seats = (
-               SELECT count(*) FROM json_each(sittings)
-               WHERE value ->> 'status' = 'seated'
-             ) AS is_reported FROM table_record`,
-          )
-          .one().is_reported,
-    );
-    expect(isReported).toBe(1);
-  });
 }
 
 /** Deals `shoeTop` next at the blackjack table, with its players still seated. */

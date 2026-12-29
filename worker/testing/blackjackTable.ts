@@ -10,12 +10,7 @@ import type { Guest } from "./guest.ts";
 import { setRealTimeout } from "./holds.ts";
 import { acceptAll, changeBalance, refuseLedger } from "./ledger.ts";
 import { failures } from "./logs.ts";
-import {
-  blackjackTable,
-  joinTable,
-  seatsReported,
-  stackTable,
-} from "./seats.ts";
+import { blackjackTable, joinTable, stackTable } from "./seats.ts";
 import type { TablePlayer } from "./seats.ts";
 import { LOBBY_BLACKJACK, openTestLobby } from "./testLobby.ts";
 import { waitFor } from "./waitFor.ts";
@@ -123,7 +118,6 @@ export async function seated(
   const player = await join(guest.cookie);
   player.sit(seat);
   await player.until("seatJoined");
-  await seatsReported(blackjackTable());
   return { guest, player };
 }
 

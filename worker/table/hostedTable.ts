@@ -11,6 +11,7 @@ import type {
   TableGame,
 } from "@aceface/engine";
 
+import { parseLobbyTable } from "../../apiContract.ts";
 import type { GameName } from "../../apiContract.ts";
 import { seatMarkerEntry } from "../ledgerEntries.ts";
 import type { LedgerSitting } from "../money.ts";
@@ -171,7 +172,9 @@ export function openHostedTable<
     logInfo,
     logError,
   };
-  const seatReports = createSeatReports(core, isPermanent);
+  // A lobby hears of its tables' seats through `tellLobby`.
+  const hasSeatCount = !isPermanent && parseLobbyTable(name) === null;
+  const seatReports = createSeatReports(core, hasSeatCount);
   const { tellLobby, tellLobbyAgain } = createLobbyReports(core, () =>
     summaryOf(game.viewFor(record.state, [])),
   );
@@ -239,7 +242,7 @@ export function openHostedTable<
         cleanupRetryAt: vacancy.retryAt(),
         seatReportRetryAt: seatReports.retryAt(),
       },
-      isPermanent,
+      { isPermanent, hasSeatCount },
       now,
     );
     void (alarmAt === null ? storage.deleteAlarm() : storage.setAlarm(alarmAt));

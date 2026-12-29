@@ -42,7 +42,7 @@ import {
   wallet,
 } from "../testing/blackjackTable.ts";
 import { interceptQuery, stopPostgres } from "../testing/queries.ts";
-import { blackjackTable, seatsReported } from "../testing/seats.ts";
+import { blackjackTable } from "../testing/seats.ts";
 import { LOBBY_BLACKJACK } from "../testing/testLobby.ts";
 import { waitFor } from "../testing/waitFor.ts";
 
@@ -246,7 +246,6 @@ describe("a Postgres that doesn't answer", () => {
   test("leaves the retry stored while the table waits", async () => {
     const { player } = await seated(3);
     await leave(player, 3);
-    await seatsReported(blackjackTable());
 
     await runNextAlarm();
 
