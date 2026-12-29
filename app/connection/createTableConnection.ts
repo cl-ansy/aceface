@@ -1,4 +1,6 @@
 import { createRemoteTable } from "@/connection/RemoteTable";
+import { connectionKind } from "@/connection/connectionKind";
+import { serverSocketUrl } from "@/connection/serverSocket";
 import type { ConnectionWindow } from "@/connection/serverSocket";
 import type {
   ConnectedGame,
@@ -11,9 +13,6 @@ import { findTable } from "@/session/tableRequests";
 import { requestTurnstileToken, turnstileSiteKey } from "@/session/turnstile";
 
 import { PERMANENT_TABLES, tableSocketPath } from "../../apiContract.ts";
-
-const REMOTE_CONNECTION = "remote";
-const LOCAL_CONNECTION = "local";
 
 /** The parts of a window this reads, so tests can pass a stub. */
 export type PageWindow = ConnectionWindow & {
@@ -28,16 +27,11 @@ export function createTableConnection<Game extends GameTypes>(
   onAccount: (account: Account | null) => void,
 ): TableConnection<Game> {
   const { hostname, origin } = win.location;
-  const kind = import.meta.env.VITE_TABLE_CONNECTION ?? REMOTE_CONNECTION;
-  if (kind === LOCAL_CONNECTION) {
+  if (connectionKind() === "local") {
     return openLocal(table);
   }
-  if (kind !== REMOTE_CONNECTION) {
-    throw new Error(`Unknown VITE_TABLE_CONNECTION: ${kind}`);
-  }
   return createRemoteTable<Game>({
-    // http becomes ws, and https wss.
-    socketUrl: `${origin.replace(/^http/, "ws")}${tableSocketPath(table)}`,
+    socketUrl: serverSocketUrl(origin, tableSocketPath(table)),
     lookUp: PERMANENT_TABLES.includes(table) ? null : () => findTable(table),
     session: createGuestSession(
       (signal) => requestTurnstileToken(turnstileSiteKey(hostname), { signal }),

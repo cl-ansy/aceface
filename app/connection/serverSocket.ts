@@ -38,7 +38,8 @@ export type ConnectionWindow = Listenable & {
 };
 
 export type ServerSocketOptions = {
-  readonly socketUrl: string;
+  /** Asked as each socket opens. */
+  readonly socketUrl: () => string;
   /** Asks whether there's anything at the other end, or null for what always is. */
   readonly lookUp: (() => Promise<TableLookup>) | null;
   readonly session: GuestSession;
@@ -55,9 +56,15 @@ export type ServerSocketOptions = {
 export type ServerSocket = {
   readonly status: () => ConnectionStatus;
   readonly subscribeStatus: (listener: StatusListener) => () => void;
+  /**
+   * Starts the first attempt, or drops the socket for a new one without a wait.
+   * An attempt that has no socket yet carries on, and one that has stopped
+   * waits for `reconnect`.
+   */
+  readonly open: () => void;
   /** Dropped while there's no socket. */
   readonly send: (message: string) => void;
-  /** Says that what the page shows is now the server's. */
+  /** Says that what the page shows is now the server's, unless what heard it has dropped the socket. */
   readonly setOnline: () => void;
   /** Gives up on a socket whose message couldn't be used, and tries again. */
   readonly fail: (error: unknown) => void;
@@ -67,6 +74,11 @@ export type ServerSocket = {
   readonly reconnect: () => void;
   readonly close: () => void;
 };
+
+export function serverSocketUrl(origin: string, path: string): string {
+  // http becomes ws, and https wss.
+  return `${origin.replace(/^http/, "ws")}${path}`;
+}
 
 /**
  * Keeps a socket to the server. Every attempt asks for the session first, and
@@ -92,6 +104,8 @@ export function createServerSocket({
   let pongTimer: ReturnType<typeof setTimeout> | undefined;
   /** Set only while waiting to try again, so there's never more than one attempt. */
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Whether there has been an attempt. */
+  let isStarted = false;
   let failures = 0;
   /** Set when the browser came back during an attempt, so if it fails the next one doesn't wait. */
   let isRetryDue = false;
@@ -180,7 +194,7 @@ export function createServerSocket({
   }
 
   function openSocket(): void {
-    const opened = new WebSocket(socketUrl);
+    const opened = new WebSocket(socketUrl());
     socket = opened;
     onSocket?.();
     hearing = new AbortController();
@@ -269,15 +283,28 @@ export function createServerSocket({
 
   win.addEventListener("online", checkNow);
   win.document.addEventListener("visibilitychange", checkWhenVisible);
-  void connect();
 
   return {
     status: () => status,
     subscribeStatus: statuses.subscribe,
+    open() {
+      const isAttempting =
+        isStarted && socket === null && retryTimer === undefined;
+      if (isClosed || isAttempting || isStopped(status)) {
+        return;
+      }
+      isStarted = true;
+      dropSocket();
+      setStatus("connecting");
+      void connect();
+    },
     send(message) {
       socket?.send(message);
     },
     setOnline() {
+      if (socket === null) {
+        return;
+      }
       isRetryDue = false;
       setStatus("online");
     },

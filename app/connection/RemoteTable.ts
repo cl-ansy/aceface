@@ -24,14 +24,6 @@ import {
   requestRepayment,
 } from "@/session/walletRequests";
 
-export {
-  FIRST_RETRY_MS,
-  HEARTBEAT_MS,
-  HEARTBEAT_TIMEOUT_MS,
-  MAX_RETRY_MS,
-  MAX_SIGN_IN_REFUSALS,
-} from "@/connection/serverSocket";
-
 const TABLE_FULL: HostCloseCodes["tableFull"] = 4001;
 const SOCKET_REPLACED: HostCloseCodes["socketReplaced"] = 4002;
 
@@ -57,8 +49,9 @@ const MESSAGE_KINDS = {
 
 export type RemoteTableOptions<Game extends GameTypes> = Pick<
   ServerSocketOptions,
-  "socketUrl" | "lookUp" | "session" | "win" | "random"
+  "lookUp" | "session" | "win" | "random"
 > & {
+  readonly socketUrl: string;
   readonly onOwnClock: ConnectedGame<Game>["onOwnClock"];
 };
 
@@ -85,7 +78,7 @@ export function createRemoteTable<Game extends GameTypes>({
   /** How far this page's clock is ahead of the table's. */
   let aheadMs = 0;
   const socket = createServerSocket({
-    socketUrl,
+    socketUrl: () => socketUrl,
     lookUp,
     session,
     win,
@@ -196,6 +189,7 @@ export function createRemoteTable<Game extends GameTypes>({
 
   // Its timer can have stood still while the device slept.
   win.document.addEventListener("visibilitychange", checkBankruptDay);
+  socket.open();
 
   return {
     hasTimeLimits: true,
