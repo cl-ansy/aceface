@@ -346,15 +346,26 @@ describe("a lobby whose object fails", () => {
       .mockImplementation(() => {
         throw new Error("The lobby is down");
       });
-    for (let visit = 0; visit < 3; visit += 1) {
-      const { cookie } = await createGuest();
+    const { cookie } = await createGuest();
+    for (let visit = 0; visit < LOBBY_LIMITS.fill; visit += 1) {
       expect((await requestLobby({ cookie })).status).toBe(500);
+      // Or two lobbies opened at once would be in no order.
+      vi.advanceTimersByTime(1);
     }
     failing.mockRestore();
   });
 
-  test("has no others opened for it", async () => {
-    expect(await codes()).toHaveLength(1);
+  test("has one other opened once it counts as full, and none for each visit", async () => {
+    expect(await lobbyRows()).toMatchObject([
+      { people: LOBBY_LIMITS.fill },
+      { people: 0 },
+    ]);
+  });
+
+  test("gets no more players once it counts as full", async () => {
+    const [failed] = await codes();
+
+    expect((await newcomer()).code).not.toBe(failed);
   });
 
   test("goes once nobody has heard from it for long enough", async () => {

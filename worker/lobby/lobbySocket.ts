@@ -64,7 +64,7 @@ async function openLobby(
   );
 }
 
-/** Only a lobby's object knows if it has room, so each that's full has the player placed again. One that fails doesn't, or a bad deploy would have each visitor open more lobbies. */
+/** Only a lobby's object knows if it has room, so each that's full has the player placed again. One that fails is an error for the page to try again, or a bad deploy would have each visitor open more lobbies. Whoever was sent there stays counted, so it fills up and the next players go to another. */
 async function openAnyLobby(
   url: string,
   pool: Pool,
