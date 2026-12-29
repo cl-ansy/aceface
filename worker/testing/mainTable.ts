@@ -314,6 +314,11 @@ export async function leftUnpaid(): Promise<Guest> {
  */
 export function skipRetryWait(waitMs = 0): void {
   vi.spyOn(globalThis, "setTimeout").mockImplementation((run, ms) =>
-    setRealTimeout(run, ms === RETRY_MS ? waitMs : ms),
+    setRealTimeout(run, isRetryWait(ms) ? waitMs : ms),
   );
+}
+
+/** Whether it's a report's wait to try again, which a wallet's makes up to twice as long. */
+export function isRetryWait(ms: number | undefined): boolean {
+  return ms !== undefined && ms >= RETRY_MS && ms < 2 * RETRY_MS;
 }

@@ -7,9 +7,9 @@ import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
 import { readNames } from "../accounts/playerNames.ts";
 import { createGuest, saveGuest, updateUser } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
-import { holdAnswer } from "../testing/holds.ts";
+import { holdAnswer, newHold } from "../testing/holds.ts";
 import { changeBalance, refuseLedger } from "../testing/ledger.ts";
-import { logged } from "../testing/logs.ts";
+import { failures, logged } from "../testing/logs.ts";
 import {
   AT_TABLE_WALLET,
   BET_CENTS,
@@ -19,6 +19,7 @@ import {
   EMPTY_WALLET,
   FULL_WALLET,
   idleSeatsReleased,
+  isRetryWait,
   join,
   leave,
   leftUnpaid,
@@ -459,6 +460,25 @@ async function crowdArrived() {
   return { seatedGuest, viewers, queries };
 }
 
+const FAILED_CROWD_SIZE = 5;
+
+/** A crowd queued behind a wallet read that fails. */
+async function crowdFailed() {
+  const log = vi.spyOn(console, "error").mockReturnValue();
+  const crowd = await newCrowd(FAILED_CROWD_SIZE);
+  const slow = newHold();
+  interceptQuery(WALLET_READ, async () => {
+    await slow.wait();
+    throw new Error("Postgres is down");
+  });
+  const viewers = await Promise.all(crowd.map(({ cookie }) => join(cookie)));
+  await slow.held();
+  skipRetryWait();
+  slow.release();
+  await failures(log, crowd.length);
+  return { viewers };
+}
+
 describe("a crowd that connects at once", () => {
   test("has its wallets read on one client", async () => {
     const { viewers, queries } = await crowdArrived();
@@ -527,5 +547,30 @@ describe("a crowd that connects at once", () => {
     slow.release();
 
     expect(reported).toEqual(FULL_WALLET);
+  });
+
+  describe("whose first wallet read fails", () => {
+    test("tries each player again after a wait of their own", async () => {
+      await crowdFailed();
+
+      const waits = vi
+        .mocked(globalThis.setTimeout)
+        .mock.calls.map(([, ms]) => ms)
+        .filter(isRetryWait);
+      expect(waits).toHaveLength(FAILED_CROWD_SIZE);
+      expect(new Set(waits).size).toBe(FAILED_CROWD_SIZE);
+    });
+
+    test("still hears every wallet", async () => {
+      const { viewers } = await crowdFailed();
+
+      const heard = await Promise.all(
+        viewers.map((viewer) => viewer.nextWallet()),
+      );
+
+      expect(heard.map(({ balanceCents }) => balanceCents)).toEqual(
+        viewers.map((_, index) => STARTING_GRANT_CENTS + (index + 1) * 100),
+      );
+    });
   });
 });

@@ -5,7 +5,7 @@ import { readWallet } from "../money.ts";
 import { withClient } from "../postgres.ts";
 import type { Queryable } from "../postgres.ts";
 import { walletOf } from "./outboxItems.ts";
-import { RETRY_MS } from "./retries.ts";
+import { RETRY_MS, spreadRetryDelay } from "./retries.ts";
 import { hasLeftUnpaid, seatedSittings } from "./sittings.ts";
 import type { TableRecord } from "./tableStorage.ts";
 import { tellTables } from "./tellTables.ts";
@@ -155,7 +155,7 @@ export function createSocketReports(
       if (isNewest(walletRead)) {
         queueWallet(userId);
       }
-    }, RETRY_MS);
+    }, spreadRetryDelay());
   }
 
   function reportElsewhere(userId: string): void {
