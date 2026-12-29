@@ -103,7 +103,7 @@ export function createSocketReports(
     } catch (error) {
       // Nobody else is read on this client. After a timeout pg still waits for that answer, and the next query would time out behind it.
       isReadingQueue = false;
-      for (const unread of walletQueue.splice(0)) {
+      for (const unread of walletQueue.splice(0).filter(isNewest)) {
         retryWallet(unread, error);
       }
     }

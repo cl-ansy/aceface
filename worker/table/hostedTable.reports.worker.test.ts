@@ -9,6 +9,7 @@ import { INTERNAL_ERROR } from "../playerSockets.ts";
 import { createGuest, saveGuest, updateUser } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
 import { holdAnswer, newHold } from "../testing/holds.ts";
+import type { Hold } from "../testing/holds.ts";
 import { changeBalance, refuseLedger } from "../testing/ledger.ts";
 import { failures, logged } from "../testing/logs.ts";
 import {
@@ -463,15 +464,21 @@ async function crowdArrived() {
 
 const FAILED_CROWD_SIZE = 5;
 
+/** Holds the next wallet read, which fails at the release. */
+function holdFailingWalletRead(): Hold {
+  const hold = newHold();
+  interceptQuery(WALLET_READ, async () => {
+    await hold.wait();
+    throw new Error("Postgres is down");
+  });
+  return hold;
+}
+
 /** A crowd queued behind a wallet read that fails. */
 async function crowdFailed() {
   const log = vi.spyOn(console, "error").mockReturnValue();
   const crowd = await newCrowd(FAILED_CROWD_SIZE);
-  const slow = newHold();
-  interceptQuery(WALLET_READ, async () => {
-    await slow.wait();
-    throw new Error("Postgres is down");
-  });
+  const slow = holdFailingWalletRead();
   const viewers = await Promise.all(crowd.map(({ cookie }) => join(cookie)));
   await slow.held();
   skipRetryWait();
@@ -605,6 +612,27 @@ describe("a crowd that connects at once", () => {
         .filter(isRetryWait);
       expect(waits).toHaveLength(FAILED_CROWD_SIZE);
       expect(new Set(waits).size).toBe(FAILED_CROWD_SIZE);
+    });
+
+    test("isn't logged for a player who has heard their wallet since", async () => {
+      const log = vi.spyOn(console, "error").mockReturnValue();
+      const [first, second] = [await createGuest(), await createGuest()];
+      await wallet(first);
+      await wallet(second);
+      const slow = holdFailingWalletRead();
+      await join(first.cookie);
+      const queued = await join(second.cookie);
+      await slow.held();
+      await mainTable().reportWallet(second.id);
+      await queued.nextWallet();
+      skipRetryWait();
+
+      slow.release();
+      await failures(log, 1);
+
+      expect(logged(log)).toEqual([
+        expect.objectContaining({ log: "walletUnread", user: first.id }),
+      ]);
     });
 
     test("still hears every wallet", async () => {
