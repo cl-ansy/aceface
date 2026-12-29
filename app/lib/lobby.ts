@@ -85,5 +85,5 @@ export function tablePlace(name: string): Placement | undefined {
     : TABLE_PLACES[`${table.game}-${table.number}`];
 }
 
-/** The line of light under the rail of the table you point at, and how many times as tall as it's modelled. */
-export const EDGE_LOOK = { color: "#fff3da", stretch: 3 } as const;
+/** The line under the rail of the table you point at, in the accent, and how many times as tall as it's modelled. */
+export const EDGE_LOOK = { color: "#dcb35c", stretch: 3 } as const;

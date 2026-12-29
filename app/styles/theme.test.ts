@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { EDGE_LOOK } from "@/lib/lobby";
 import { ROOM_COLOR } from "@/lib/room";
 import {
   contrastRatio,
@@ -41,6 +42,10 @@ it.each(["text", "accent"])(
     );
   },
 );
+
+it("draws the line under a pointed-at table in the accent", () => {
+  expect(EDGE_LOOK.color).toBe(color("accent"));
+});
 
 /** What `pattern` captures, or an error, so a check never passes on nothing. */
 function captured(
