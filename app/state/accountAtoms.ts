@@ -21,6 +21,7 @@ import {
 import type { AccountRequestFailure } from "@/session/accountRequests";
 import {
   connectionStatusAtom,
+  currentTableAtom,
   stoppedStatusAtom,
 } from "@/state/blackjackAtoms";
 import { gameAtom, heldSeatAtom } from "@/state/game";
@@ -94,6 +95,18 @@ export const sentLinkAtom = atom(
     set(lastSentLinkAtom, link);
   },
 );
+
+/** Closes the account's dialog. A guest who asked for no link isn't about to be saved, so New lobby won't open once they are. */
+export const closeAccountDialogAtom = atom(null, (get, set) => {
+  if (
+    !get(isSavedAtom) &&
+    get(sentLinkAtom) === null &&
+    get(accountLinkAtom) === null
+  ) {
+    forgetWantedLobby();
+  }
+  set(accountDialogAtom, false);
+});
 
 /** Starts the page again, with a link that's open and not used yet. */
 const reloadWithLinkAtom = atom(null, (get) => {
@@ -308,6 +321,15 @@ const isBetweenBetsAtom = atom((get) => {
     !get(hasBetOut) &&
     !(isSpinOnScreen !== undefined && get(isSpinOnScreen))
   );
+});
+
+/** Whether a dialog that opens by itself would cover no hand of yours: in the lobby, at a table you've been turned away from, or at one that says you have no bet out. */
+export const isHandFreeAtom = atom((get) => {
+  if (get(currentTableAtom) === null || get(stoppedStatusAtom) !== null) {
+    return true;
+  }
+  const { latestView, hasBetOut } = get(gameAtom);
+  return get(latestView) !== null && !get(hasBetOut);
 });
 
 /** Whether to suggest that a guest saves their account: between rounds, while they have enough to lose, until they say no. */

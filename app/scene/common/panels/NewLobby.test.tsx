@@ -13,7 +13,8 @@ import type { Store } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { viewFor } from "@aceface/engine/blackjack";
-import { seatedTable } from "@aceface/engine/blackjack/testing";
+import type { TableState } from "@aceface/engine/blackjack";
+import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
 import { TableDialog } from "@/scene/common/panels/TableDialog";
 import type { Account } from "@/session/account";
@@ -32,11 +33,13 @@ import {
 } from "@/state/blackjackAtoms";
 import { leaveTableAtom, tableDialogAtom } from "@/state/tableAtoms";
 
+import { MAIN_TABLE } from "../../../../apiContract.ts";
 import type { OpenLobby } from "../../../../apiContract.ts";
 
 const FIRST_LOAD_TIMEOUT_MS = 4000;
 const CODE = "ABC234";
 const SEAT = 3;
+const BET_CENTS = 1000;
 const GUEST: Account = {
   id: "player-1",
   email: null,
@@ -62,6 +65,13 @@ const LOBBY: OpenLobby = {
 const fetchStub = vi.fn<typeof fetch>();
 let store: Store;
 
+function savedPlayerInLobby(): Store {
+  const inLobby = createStore();
+  inLobby.set(accountAtom, SAVED);
+  inLobby.set(currentTableAtom, null);
+  return inLobby;
+}
+
 beforeEach(() => {
   localStorage.clear();
   fetchStub
@@ -70,8 +80,7 @@ beforeEach(() => {
       Response.json({ code: CODE }, { status: 201 }),
     );
   vi.stubGlobal("fetch", fetchStub);
-  store = createStore();
-  store.set(accountAtom, SAVED);
+  store = savedPlayerInLobby();
 });
 
 afterEach(() => {
@@ -86,6 +95,21 @@ function openPage() {
       <TableDialog />
     </Provider>,
   );
+}
+
+function tableWithBet(): TableState {
+  return applied(seatedTable([SEAT, 5]), {
+    type: "bet",
+    seat: SEAT,
+    amountCents: BET_CENTS,
+  }).state;
+}
+
+/** Shows a table as you see it from your seat. */
+function showTable(table: TableState): void {
+  const view = viewFor(table, [SEAT]);
+  store.set(tableViewAtom, view);
+  store.set(displayedViewAtom, view);
 }
 
 async function openNewLobby(): Promise<void> {
@@ -220,8 +244,7 @@ function dialogsOpen() {
 /** The page after a link in another tab, a sign-in or a move to a table. */
 function nextPage(): void {
   cleanup();
-  store = createStore();
-  store.set(accountAtom, SAVED);
+  store = savedPlayerInLobby();
   openPage();
 }
 
@@ -250,6 +273,29 @@ describe("a guest who went to save their account", () => {
     nextPage();
 
     expect(dialogsOpen().table).toBe("new");
+  });
+
+  it("gets it once their hand is over", async () => {
+    await wentToSave();
+    act(() => {
+      store.set(currentTableAtom, MAIN_TABLE);
+      showTable(tableWithBet());
+    });
+    act(() => store.set(accountAtom, SAVED));
+    const during = dialogsOpen().table;
+
+    act(() => showTable(seatedTable([SEAT])));
+
+    expect([during, dialogsOpen().table]).toEqual([null, "new"]);
+  });
+
+  it("gets it at no table that hasn't said if they have a bet out", async () => {
+    await wentToSave();
+    act(() => store.set(currentTableAtom, MAIN_TABLE));
+
+    act(() => store.set(accountAtom, SAVED));
+
+    expect(dialogsOpen().table).toBeNull();
   });
 
   it("isn't taken off a link that's still open", async () => {
@@ -315,6 +361,32 @@ describe("the key once it's made", () => {
     );
   });
 
+  it("goes there once when it's pressed again during the lookup", async () => {
+    await makeLobby(LOBBY);
+    const lookup = Promise.withResolvers<Response>();
+    fetchStub.mockImplementation(async () => (await lookup.promise).clone());
+    const switches = vi.fn();
+    store.sub(tableSwitchAtom, switches);
+
+    await click("Go to table");
+    await click("Go to table");
+    await act(async () => lookup.resolve(Response.json({ lobbies: [LOBBY] })));
+
+    await waitFor(() => expect(switches).toHaveBeenCalledOnce());
+  });
+
+  it("stays on while the lobby is looked up", async () => {
+    await makeLobby();
+    fetchStub.mockReturnValue(new Promise(() => {}));
+
+    await click("Go to table");
+
+    expect(screen.getByRole("button", { name: "Go to table" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+  });
+
   it("says why it can't, and goes nowhere", async () => {
     await makeLobby();
 
@@ -326,9 +398,7 @@ describe("the key once it's made", () => {
 });
 
 it("leaves you in your seat when the lobby isn't made", async () => {
-  const view = viewFor(seatedTable([SEAT]), [SEAT]);
-  store.set(tableViewAtom, view);
-  store.set(displayedViewAtom, view);
+  showTable(seatedTable([SEAT]));
   fetchStub.mockRejectedValue(new TypeError("Failed to fetch"));
   await openNewLobby();
 

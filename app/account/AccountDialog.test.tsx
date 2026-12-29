@@ -25,7 +25,9 @@ import {
   accountAtom,
   accountDialogAtom,
   accountLinkAtom,
+  saveForLobbyAtom,
   sentLinkAtom,
+  wantsLobby,
 } from "@/state/accountAtoms";
 import { tableViewAtom } from "@/state/blackjackAtoms";
 
@@ -202,6 +204,49 @@ async function submitLinkAfterOtherSignIn(): Promise<void> {
   await press(user, "Create account");
   await screen.findByRole("alert");
 }
+
+describe("closing it on the way to hosting a lobby", () => {
+  it("forgets the lobby when no link was sent", async () => {
+    store.set(saveForLobbyAtom);
+    const user = await openDialog(GUEST);
+
+    await user.keyboard("{Escape}");
+
+    expect([store.get(accountDialogAtom), wantsLobby()]).toEqual([
+      false,
+      false,
+    ]);
+  });
+
+  it("remembers it once a link was sent", async () => {
+    store.set(saveForLobbyAtom);
+    store.set(sentLinkAtom, { purpose: "save", email: EMAIL });
+    const user = await openDialog(GUEST);
+
+    await user.keyboard("{Escape}");
+
+    expect(wantsLobby()).toBe(true);
+  });
+
+  it("remembers it with the link still open", async () => {
+    store.set(saveForLobbyAtom);
+    const user = await openDialog(GUEST, SAVE_LINK);
+
+    await user.keyboard("{Escape}");
+
+    expect(wantsLobby()).toBe(true);
+  });
+
+  it("remembers it for a saved player whose hand it waits for", async () => {
+    store.set(saveForLobbyAtom);
+    stubMe(() => SAVED);
+    const user = await openDialog(SAVED);
+
+    await user.keyboard("{Escape}");
+
+    expect(wantsLobby()).toBe(true);
+  });
+});
 
 describe("the account screens", () => {
   it("tells a guest which inbox to check once the link is sent", async () => {

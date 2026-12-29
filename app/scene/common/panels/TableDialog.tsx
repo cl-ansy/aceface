@@ -9,6 +9,7 @@ import {
   accountDialogAtom,
   accountLinkAtom,
   forgetWantedLobby,
+  isHandFreeAtom,
   isSavedAtom,
   wantsLobby,
 } from "@/state/accountAtoms";
@@ -18,19 +19,20 @@ const TableScreens = orLoadFailed(
   () => import("@/scene/common/panels/TableScreens"),
 );
 
-/** Where you find a lobby, host one or invite others to where you are. It opens New lobby by itself for a guest who went to save their account for it, once they have. */
+/** Where you find a lobby, host one or invite others to where you are. It opens New lobby by itself for a guest who went to save their account for it, once they have and no hand of theirs is in the way. */
 export function TableDialog() {
   const [dialog, setDialog] = useAtom(tableDialogAtom);
   const openerFocus = useOpenerFocus(dialog !== null);
   const setAccountDialogOpen = useSetAtom(accountDialogAtom);
   const isSaved = useAtomValue(isSavedAtom);
   const hasLink = useAtomValue(accountLinkAtom) !== null;
+  const isHandFree = useAtomValue(isHandFreeAtom);
   useEffect(() => {
-    if (isSaved && !hasLink && wantsLobby()) {
+    if (isSaved && !hasLink && isHandFree && wantsLobby()) {
       setAccountDialogOpen(false);
       setDialog("new");
     }
-  }, [isSaved, hasLink, setAccountDialogOpen, setDialog]);
+  }, [isSaved, hasLink, isHandFree, setAccountDialogOpen, setDialog]);
 
   function close() {
     if (dialog === "new") {
