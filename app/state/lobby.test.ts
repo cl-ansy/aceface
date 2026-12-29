@@ -57,13 +57,21 @@ describe("the lobby you're in", () => {
     expect(store.get(lobbyViewAtom)?.code).toBe(LOBBY);
   });
 
-  it("goes once you ask for another", () => {
+  it("stays on show while you ask for another", () => {
     const { store, connection } = inLobby();
 
     store.set(enterLobbyAtom, OTHER_LOBBY);
 
-    expect(store.get(lobbyViewAtom)).toBeNull();
+    expect(store.get(lobbyViewAtom)?.code).toBe(LOBBY);
     expect(connection.enter).toHaveBeenLastCalledWith(OTHER_LOBBY);
+  });
+
+  it("goes once it won't have you back", () => {
+    const { store, status } = inLobby();
+
+    status("lobbyFull");
+
+    expect(store.get(lobbyViewAtom)).toBeNull();
   });
 
   it("stays when any will do", () => {
@@ -96,6 +104,15 @@ describe("the lobby's link", () => {
     status("connecting");
 
     expect(store.get(lobbyStoppedAtom)).toBe("openedElsewhere");
+  });
+
+  it("drops why a lobby turned you away once you ask for one", () => {
+    const { store, status } = inLobby();
+    status("lobbyGone");
+
+    store.set(enterLobbyAtom, null);
+
+    expect(store.get(lobbyStoppedAtom)).toBeNull();
   });
 
   it("isn't what a table's screen goes by", () => {

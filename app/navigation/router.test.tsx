@@ -12,6 +12,10 @@ import {
   vi,
 } from "vitest";
 
+import type {
+  ConnectionStatus,
+  LobbyRefusal,
+} from "@/connection/TableConnection";
 import { fakeLobby, lobbyView } from "@/connection/testing/fakeLobby";
 import { fakeWindow } from "@/connection/testing/fakeWindow";
 import { createPlaceOpener, openTableAtom } from "@/navigation/openTable";
@@ -269,6 +273,14 @@ async function lobbyTab(path: string) {
       act(() => lobby.send(lobbyView(code)));
       await settle();
     },
+    async status(status: ConnectionStatus) {
+      act(() => lobby.status(status));
+      await settle();
+    },
+    async refuse(refusal: LobbyRefusal) {
+      act(() => lobby.refuse(refusal));
+      await settle();
+    },
     async go(table: string | null, lobby: string | null = null) {
       store.set(switchTableAtom, table, { lobby });
       await settle();
@@ -300,20 +312,34 @@ describe("the lobby's address", () => {
     expect([at(), history.length]).toEqual([[LOBBY_PATH, null], entries]);
   });
 
-  it("is the lobby you landed in when the link's was full", async () => {
-    const { send, at } = await lobbyTab("/l/XYZ789/roulette");
+  it("stays the link's when its lobby turns you away", async () => {
+    const { status, at } = await lobbyTab("/l/XYZ789/roulette");
 
-    await send(LOBBY);
+    await status("lobbyFull");
 
-    expect(at()).toEqual([LOBBY_PATH, null]);
+    expect(at()).toEqual(["/l/XYZ789/roulette", null]);
   });
 
-  it("isn't asked for again once you've landed elsewhere", async () => {
-    const { connection, send } = await lobbyTab("/l/XYZ789");
+  it("is the root's when you ask for any lobby after that", async () => {
+    const { connection, status, go, at } = await lobbyTab(OTHER_LOBBY_PATH);
+    await status("lobbyGone");
 
+    await go(null);
+
+    expect(at()).toEqual(["/", null]);
+    expect(connection.enter).toHaveBeenLastCalledWith(null);
+  });
+
+  it("is where leaving a table leads when the lobby won't have you back", async () => {
+    const { connection, send, status, go, at } =
+      await lobbyTab(LOBBY_TABLE_PATH);
     await send(LOBBY);
+    await status("lobbyFull");
 
-    expect(vi.mocked(connection.enter).mock.calls).toEqual([["XYZ789"]]);
+    await go(null);
+
+    expect(at()).toEqual([LOBBY_PATH, null]);
+    expect(connection.enter).toHaveBeenLastCalledWith(LOBBY);
   });
 
   it("is a table's when you go to it", async () => {
@@ -408,14 +434,20 @@ describe("another lobby", () => {
     expect(at()).toEqual([OTHER_LOBBY_PATH, null]);
   });
 
-  it("takes the address of the one you land in", async () => {
-    const { send, go, at } = await lobbyTab("/");
+  it("gives its address back when it turns you away, and Back leads out of the lobby you're in", async () => {
+    const { send, go, refuse, back, at } = await lobbyTab(OTHER_PATH);
     await send(LOBBY);
+    await go(null);
     await go(null, OTHER_LOBBY);
 
-    await send("ABC234");
+    await refuse("lobbyFull");
+    const stayedAt = at();
+    await back();
 
-    expect(at()).toEqual(["/l/ABC234", null]);
+    expect([stayedAt, location.pathname]).toEqual([
+      [LOBBY_PATH, null],
+      OTHER_PATH,
+    ]);
   });
 
   it("waits for you to leave your seat", async () => {

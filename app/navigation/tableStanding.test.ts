@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { lobbyTable, lobbyView } from "@/connection/testing/fakeLobby";
 import { createTableLookup } from "@/navigation/tableStanding";
-import { lobbyViewAtom, seatTableAtom } from "@/state/lobby";
+import { lobbyStoppedAtom, lobbyViewAtom, seatTableAtom } from "@/state/lobby";
 
 const LOBBY = "K7M2QX";
 const TABLE = "K7M2QX-blackjack-1";
@@ -45,6 +45,16 @@ describe("looking up a lobby's table", () => {
       "missing",
       "found",
     ]);
+  });
+
+  it.each([
+    ["finds one in a lobby that's full to you now", "lobbyFull", "found"],
+    ["misses one in a lobby that's gone", "lobbyGone", "missing"],
+  ] as const)("%s", async (_name, stopped, kind) => {
+    const store = createStore();
+    store.set(lobbyStoppedAtom, stopped);
+
+    expect((await createTableLookup(store)(TABLE)).kind).toBe(kind);
   });
 
   it("can't tell before the lobby has said", async () => {

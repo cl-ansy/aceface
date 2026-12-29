@@ -1,6 +1,7 @@
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
+import { isLobbyRefusal } from "@/connection/TableConnection";
 import type { StoppedStatus } from "@/connection/TableConnection";
 import { focusBar } from "@/lib/barFocus";
 import { NoticeRow } from "@/scene/common/hud/NoticeRow";
@@ -16,7 +17,19 @@ type StoppedText = {
   readonly button: string;
 };
 
+const JOIN_ANOTHER = "Join another";
+
 export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
+  lobbyFull: {
+    title: "This lobby is full",
+    reason: "Join another one, or come back in a few minutes.",
+    button: JOIN_ANOTHER,
+  },
+  lobbyGone: {
+    title: "There’s no lobby here",
+    reason: "The code may be wrong, or the lobby closed after everyone left.",
+    button: JOIN_ANOTHER,
+  },
   tableFull: {
     title: "The table is full",
     reason: "Try again in a few minutes.",
@@ -60,7 +73,7 @@ export function StoppedNotice({
   stopped: StoppedStatus;
   /** In place of what a table says. */
   reason?: string;
-  /** On a phone: playing as a guest while you're signed out, or other tables while this one is full. */
+  /** Playing as a guest while you're signed out, the list of lobbies when one turns you away, or on a phone other tables while this one is full. */
   sideActions: ReadonlyArray<SideAction>;
 }) {
   const isTrying = useAtomValue(placeStatusAtom) !== stopped;
@@ -80,7 +93,8 @@ export function StoppedNotice({
             setAccountDialogOpen(true);
             return;
           }
-          if (stopped === "tableMissing") {
+          // In no lobby, that's any with room.
+          if (stopped === "tableMissing" || isLobbyRefusal(stopped)) {
             switchTable(null);
             return;
           }

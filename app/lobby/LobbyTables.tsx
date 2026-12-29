@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
+import { isLobbyRefusal } from "@/connection/TableConnection";
 import type { StoppedStatus } from "@/connection/TableConnection";
 import { BAR_ID, focusBar } from "@/lib/barFocus";
 import { formatAmount } from "@/lib/currency";
@@ -26,6 +27,7 @@ import { STOPPED_TEXT, StoppedNotice } from "@/scene/common/hud/StoppedNotice";
 import {
   moneyElsewhereText,
   peopleText,
+  TABLE_DIALOG_LABELS,
 } from "@/scene/common/panels/tableText";
 import { playAsGuestAtom } from "@/state/accountAtoms";
 import {
@@ -37,6 +39,7 @@ import {
 } from "@/state/lobby";
 import { isListOpenAtom, toggleListAtom } from "@/state/lobbyScene";
 import { switchTableAtom } from "@/state/switching";
+import { tableDialogAtom } from "@/state/tableAtoms";
 
 import { parseLobbyTable } from "../../apiContract.ts";
 import type { LobbyTableView, LobbyView } from "../../apiContract.ts";
@@ -128,11 +131,15 @@ function People({
 /** Where your money is, and the way back there. A lobby's table opens only from its lobby, so until you're in one there's no key. */
 function WayBack({ table }: { table: string }) {
   const lobby = useAtomValue(lobbyViewAtom);
-  const isStopped = useAtomValue(lobbyStoppedAtom) !== null;
+  const stopped = useAtomValue(lobbyStoppedAtom);
+  const isStopped = stopped !== null;
   const switchTable = useSetAtom(switchTableAtom);
   const standing = tableStanding(table, lobby, table);
-  // One in another lobby has to be let into that one first.
-  if (standing === "waiting" || (standing === "missing" && isStopped)) {
+  // One in another lobby has to be let into that one first, which a lobby that's turned you away doesn't hold up.
+  if (
+    !isLobbyRefusal(stopped) &&
+    (standing === "waiting" || (standing === "missing" && isStopped))
+  ) {
     return (
       <p className="shrink-0 pb-3">
         {moneyElsewhereText(table, parseLobbyTable(table)?.lobby ?? null)}{" "}
@@ -161,6 +168,7 @@ function WayBack({ table }: { table: string }) {
 function LobbyStopped({ stopped }: { stopped: StoppedStatus }) {
   const isTrying = useAtomValue(lobbyStatusAtom) !== stopped;
   const playAsGuest = useSetAtom(playAsGuestAtom);
+  const setTableDialog = useSetAtom(tableDialogAtom);
   const { title, reason } =
     stopped === "openedElsewhere"
       ? LOBBY_OPENED_ELSEWHERE
@@ -173,13 +181,22 @@ function LobbyStopped({ stopped }: { stopped: StoppedStatus }) {
       focusBar();
     },
   };
+  const findAction = {
+    label: TABLE_DIALOG_LABELS.lobbies,
+    disabled: false,
+    onClick: () => setTableDialog("lobbies"),
+  };
+  const sideActions = [
+    ...(stopped === "signedOut" ? [guestAction] : []),
+    ...(isLobbyRefusal(stopped) ? [findAction] : []),
+  ];
   return (
     <>
       <h2 className="caps text-state pb-1.5">{title}</h2>
       <StoppedNotice
         stopped={stopped}
         reason={reason}
-        sideActions={stopped === "signedOut" ? [guestAction] : []}
+        sideActions={sideActions}
       />
     </>
   );
@@ -228,9 +245,12 @@ function Tables({ lobby }: { lobby: LobbyView }) {
 export function LobbyTables() {
   const lobby = useAtomValue(lobbyViewAtom);
   const stopped = useAtomValue(lobbyStoppedAtom);
-  // One lobby's board stays for the next one, whose view comes after a wait.
-  useArrivalFocus(lobby !== null || stopped !== null);
   const notice = useAtomValue(lobbyNoticeAtom);
+  // One lobby's board stays for the next one, and for when that turns you away.
+  useArrivalFocus(
+    lobby !== null || stopped !== null,
+    `${lobby?.code} ${notice}`,
+  );
   const seatTable = useAtomValue(seatTableAtom);
   const wayBackTable = stopped === "signedOut" ? null : seatTable;
   return (

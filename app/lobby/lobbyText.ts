@@ -68,7 +68,9 @@ export const CLOSING = "Closing";
 export const BACK_ONCE_IN_LOBBY = "You can go back once you’re in the lobby.";
 
 export const LOBBY_NOTICE_TEXT: Readonly<Record<LobbyNotice, string>> = {
-  otherLobby: "That lobby was full or has closed, so this is another one.",
+  lobbyFull: "That lobby is full. You’re still in this one.",
+  lobbyGone:
+    "There’s no lobby with that code, or it has closed. You’re still in this one.",
   noTable: "That table isn’t open. Pick another one.",
 };
 

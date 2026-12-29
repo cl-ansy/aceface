@@ -246,14 +246,14 @@ describe("opening the lobby", () => {
     expect(shown()).toEqual([null, null]);
   });
 
-  it("says so when it's not the one you asked for", () => {
-    const { store, open, send, shown } = openerWithLobby();
-    open({ lobby: LOBBY, table: null });
+  it("stays at the address of one that turns you away", () => {
+    const { store, open, status, shown } = openerWithLobby();
+    open({ lobby: LOBBY, table: TABLE });
 
-    send(lobbyView(OTHER_LOBBY));
+    status("lobbyFull");
 
-    expect(store.get(placeAtom)).toEqual({ lobby: OTHER_LOBBY, table: null });
-    expect(shown()).toEqual([null, "otherLobby"]);
+    expect(store.get(placeAtom)).toEqual({ lobby: LOBBY, table: TABLE });
+    expect(shown()).toEqual([null, null]);
   });
 
   it("leaves the table that was open", async () => {
@@ -266,14 +266,14 @@ describe("opening the lobby", () => {
     expect(log).toEqual(["open ABC234", "leave ABC234"]);
   });
 
-  it("stops saying why you were moved once you go somewhere", () => {
-    const { open, send, shown } = openerWithLobby();
-    open({ lobby: LOBBY, table: null });
-    send(lobbyView(OTHER_LOBBY));
+  it("stops saying why you're still here once you go somewhere", () => {
+    const { open, refuse, shown } = inLobbyWithSheet();
+    open({ lobby: OTHER_LOBBY, table: null });
+    refuse("lobbyFull");
 
-    open({ lobby: OTHER_LOBBY, table: `${OTHER_LOBBY}-blackjack-1` });
+    open({ lobby: LOBBY, table: TABLE });
 
-    expect(shown()).toEqual([`${OTHER_LOBBY}-blackjack-1`, null]);
+    expect(shown()).toEqual([TABLE, null]);
   });
 });
 
@@ -295,24 +295,37 @@ describe("going from one lobby to another", () => {
     expect(store.get(tableDialogAtom)).toBeNull();
   });
 
-  it("closes the sheet when a table you picked there turns out to be gone", () => {
+  it("waits for the other one while the one you're in still speaks", () => {
     const { store, open, send, shown } = inLobbyWithSheet();
-    open({ lobby: OTHER_LOBBY, table: `${OTHER_LOBBY}-blackjack-1` });
+    const place = { lobby: OTHER_LOBBY, table: `${OTHER_LOBBY}-blackjack-1` };
+    open(place);
 
-    send(lobbyView("ABC234"));
+    send(lobbyView(LOBBY, { people: ["Night Owl"] }));
 
-    expect([store.get(tableDialogAtom), shown()]).toEqual([
-      null,
-      [null, "otherLobby"],
-    ]);
+    expect([store.get(placeAtom), shown()]).toEqual([place, [null, null]]);
   });
 
-  it("keeps the way back to your seat, wherever you land", () => {
-    const { store, open, send } = inLobbyWithSheet();
+  it.each(["lobbyFull", "lobbyGone"] as const)(
+    "stays where you are when the other one is %s",
+    (refusal) => {
+      const { store, open, refuse, shown } = inLobbyWithSheet();
+      open({ lobby: OTHER_LOBBY, table: `${OTHER_LOBBY}-blackjack-1` });
+
+      refuse(refusal);
+
+      expect([store.get(placeAtom), shown()]).toEqual([
+        { lobby: LOBBY, table: null },
+        [null, refusal],
+      ]);
+    },
+  );
+
+  it("keeps the way back to your seat when the other one turns you away", () => {
+    const { store, open, refuse } = inLobbyWithSheet();
     store.set(seatTableAtom, TABLE);
     open({ lobby: OTHER_LOBBY, table: `${OTHER_LOBBY}-blackjack-1` });
 
-    send(lobbyView("ABC234"));
+    refuse("lobbyFull");
 
     expect(store.get(seatTableAtom)).toBe(TABLE);
   });
@@ -331,25 +344,16 @@ describe("opening a lobby's table", () => {
     expect([before, log]).toEqual([[], [`open ${TABLE}`]]);
   });
 
-  it("stays open when the lobby moves you", async () => {
-    const { log, open, send } = openerWithLobby();
+  it("stays open when the lobby won't have you back", async () => {
+    const { log, open, send, status } = openerWithLobby();
     open({ lobby: LOBBY, table: TABLE });
     send(lobbyView(LOBBY));
     await settle();
 
-    send(lobbyView(OTHER_LOBBY));
+    status("lobbyFull");
     await settle();
 
     expect(log).toEqual([`open ${TABLE}`]);
-  });
-
-  it("lands in the other lobby when its own is full", () => {
-    const { open, send, shown } = openerWithLobby();
-    open({ lobby: LOBBY, table: TABLE });
-
-    send(lobbyView(OTHER_LOBBY));
-
-    expect(shown()).toEqual([null, "otherLobby"]);
   });
 
   it("lands in the lobby when it has no such table", () => {

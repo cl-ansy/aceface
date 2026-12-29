@@ -2,26 +2,27 @@
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { createStore, Provider } from "jotai";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   fakeLobby,
   lobbyTable,
   lobbyView,
 } from "@/connection/testing/fakeLobby";
-import type { StoppedStatus } from "@/connection/TableConnection";
+import type { LobbyRefusal, StoppedStatus } from "@/connection/TableConnection";
 import { LobbyTables } from "@/lobby/LobbyTables";
 import { BAR_ID } from "@/lib/barFocus";
 import { isFocusOwedAtom } from "@/lib/useArrivalFocus";
 import { bindLobby } from "@/state/bindLobby";
 import { currentTableAtom } from "@/state/blackjackAtoms";
-import { enterLobbyAtom, lobbyNoticeAtom, seatTableAtom } from "@/state/lobby";
+import { enterLobbyAtom, seatTableAtom } from "@/state/lobby";
 import {
   hasLobbySceneFailedAtom,
   listChoiceAtom,
   pointedTableAtom,
 } from "@/state/lobbyScene";
 import { tableSwitchAtom } from "@/state/switching";
+import { tableDialogAtom } from "@/state/tableAtoms";
 
 import type { LobbyTableView, LobbyView } from "../../apiContract.ts";
 
@@ -31,6 +32,7 @@ const ROULETTE = "K7M2QX-roulette-1";
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 /** The lobby's screen, its list open unless the test leaves that as it starts. */
@@ -317,6 +319,15 @@ describe("the way back to your seat, out of the lobby", () => {
     ).toBe(false);
   });
 
+  it("has a key for another lobby's table when a lobby turns you away", () => {
+    expect(
+      board({ seatTable: "XYZ789-blackjack-1", stopped: "lobbyFull" }),
+    ).toEqual({
+      says: "Your credits are at the blackjack table in another lobby.",
+      hasKey: true,
+    });
+  });
+
   it("isn't there once you're signed out", () => {
     expect(
       board({ seatTable: "ABC234", stopped: "signedOut" }).says,
@@ -336,23 +347,70 @@ it("has the focus once you're in the next lobby", () => {
   expect(document.activeElement?.id).toBe(BAR_ID);
 });
 
-it("says why you landed in this lobby", () => {
-  const { store } = openLobby();
+it("says why you're still in this lobby", () => {
+  const { refuse } = openLobby();
 
-  store.set(lobbyNoticeAtom, "otherLobby");
-  cleanup();
-  render(
-    <Provider store={store}>
-      <LobbyTables />
-    </Provider>,
-  );
+  act(() => refuse("lobbyFull"));
 
-  expect(screen.getByRole("status").textContent).toContain(
-    "That lobby was full or has closed",
+  expect(screen.getByRole("status").textContent).toBe(
+    "That lobby is full. You’re still in this one.",
   );
 });
 
+/** The board of a player who's in no lobby, with its text and keys. */
+function refused(refusal: LobbyRefusal) {
+  const lobby = openLobby();
+  act(() => lobby.status(refusal));
+  return {
+    ...lobby,
+    says: screen.getByRole("alert").textContent,
+    keys: screen.getAllByRole("button").map(({ textContent }) => textContent),
+  };
+}
+
 describe("a lobby that's turned you away", () => {
+  it.each([
+    [
+      "lobbyFull",
+      "This lobby is full",
+      "Join another one, or come back in a few minutes.",
+    ],
+    [
+      "lobbyGone",
+      "There’s no lobby here",
+      "The code may be wrong, or the lobby closed after everyone left.",
+    ],
+  ] as const)("says why, when it's %s", (refusal, title, reason) => {
+    const { says, keys } = refused(refusal);
+
+    expect([screen.getByRole("heading").textContent, says, keys]).toEqual([
+      title,
+      reason,
+      ["Find a lobby", "Join another"],
+    ]);
+  });
+
+  it("asks for any lobby on Join another", async () => {
+    const { store } = refused("lobbyFull");
+
+    await userEvent.click(screen.getByRole("button", { name: "Join another" }));
+
+    expect(store.get(tableSwitchAtom)).toMatchObject({
+      lobby: null,
+      table: null,
+      status: "going",
+    });
+  });
+
+  it("opens the list on Find a lobby", async () => {
+    vi.stubGlobal("fetch", async () => new Response());
+    const { store } = refused("lobbyFull");
+
+    await userEvent.click(screen.getByRole("button", { name: "Find a lobby" }));
+
+    expect(store.get(tableDialogAtom)).toBe("lobbies");
+  });
+
   it("offers to play as a guest once your session has ended", () => {
     const { store, status } = openLobby();
     status("signedOut");

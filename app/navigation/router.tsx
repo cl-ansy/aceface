@@ -10,7 +10,7 @@ import { isSamePlace, placeAt, placePath } from "@/connection/tablePath";
 import type { Place } from "@/connection/tablePath";
 import { placeAtom } from "@/navigation/openTable";
 import { TablePage } from "@/navigation/TablePage";
-import { lobbyCodeAtom } from "@/state/lobby";
+import { lobbyCodeAtom, lobbyHereAtom } from "@/state/lobby";
 import {
   canGoNowAtom,
   switchObstacleAtom,
@@ -19,7 +19,6 @@ import {
   tableSwitchAtom,
 } from "@/state/switching";
 import type { SwitchMove } from "@/state/switching";
-import { currentTableAtom } from "@/state/table";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -92,7 +91,7 @@ export function createTableRouter(
   });
 
   function push({ lobby: otherLobby, table }: Place): void {
-    const lobbyHere = store.get(lobbyCodeAtom);
+    const lobbyHere = store.get(lobbyHereAtom) ?? store.get(lobbyCodeAtom);
     const lobby = otherLobby ?? lobbyHere;
     if (
       table === null &&
@@ -110,7 +109,8 @@ export function createTableRouter(
       // A second tap, before the first one's table is open.
       return;
     }
-    const isInLobby = store.get(currentTableAtom) === null;
+    // The address can be of a lobby you're still on your way to.
+    const isInLobby = here.table === null && here.lobby === lobbyHere;
     history.push(
       placePath(place),
       isInLobby && lobbyHere !== null ? { fromLobby: lobbyHere } : {},
@@ -146,6 +146,15 @@ export function createTableRouter(
         place !== null &&
         !isSamePlace(place, placeAt(history.location.pathname))
       ) {
+        if (
+          place.table === null &&
+          place.lobby !== null &&
+          history.location.state.fromLobby === place.lobby
+        ) {
+          // Or Back would lead from the lobby to itself.
+          history.back({ ignoreBlocker: true });
+          return;
+        }
         history.replace(placePath(place), {}, { ignoreBlocker: true });
       }
     });

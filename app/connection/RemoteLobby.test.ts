@@ -6,7 +6,10 @@ import {
   HEARTBEAT_MS,
   MAX_RETRY_MS,
 } from "@/connection/serverSocket";
-import type { ConnectionStatus } from "@/connection/TableConnection";
+import type {
+  ConnectionStatus,
+  LobbyRefusal,
+} from "@/connection/TableConnection";
 import { FakeDocument } from "@/connection/testing/fakeDocument";
 import {
   FakeSocket,
@@ -71,10 +74,12 @@ async function connect(random = () => LONGEST_WAIT) {
   });
   const views: Array<LobbyView> = [];
   const statuses: Array<ConnectionStatus> = [];
+  const refusals: Array<LobbyRefusal> = [];
   connection.subscribe((view) => views.push(view));
   connection.subscribeStatus((status) => statuses.push(status));
+  connection.subscribeRefusals((refusal) => refusals.push(refusal));
   await settle();
-  return { connection, views, statuses };
+  return { connection, views, statuses, refusals };
 }
 
 async function enter(code: string | null, random?: () => number) {
@@ -90,9 +95,9 @@ function bringUp(view: LobbyView): void {
   latestSocket().receive(view);
 }
 
-/** Asked for one lobby, and in the one the server picked. */
+/** Asked for any lobby, and in the one the server picked. */
 async function placed(random?: () => number) {
-  const lobbyConnection = await enter(ASKED, random);
+  const lobbyConnection = await enter(null, random);
   bringUp(lobby(PLACED));
   return lobbyConnection;
 }
@@ -149,17 +154,50 @@ describe("entering a lobby", () => {
     expect(FakeSocket.opened).toHaveLength(1);
   });
 
-  it("leaves its lobby for another", async () => {
+  it("leaves its lobby once another lets it in", async () => {
     const { connection } = await placed();
     const left = latestSocket();
+    connection.enter(ASKED);
+    await settle();
+    const before = left.readyState;
 
+    bringUp(lobby(ASKED));
+
+    expect([pathsAsked().at(-1), before, left.readyState]).toEqual([
+      `/lobby/${ASKED}/socket`,
+      FakeSocket.OPEN,
+      FakeSocket.CLOSING,
+    ]);
+  });
+
+  it("goes on hearing from its lobby until then", async () => {
+    const { connection, views } = await placed();
+    const here = latestSocket();
     connection.enter(ASKED);
     await settle();
 
-    expect([left.readyState, pathsAsked().at(-1)]).toEqual([
+    here.receive(lobby(PLACED, ["ada lovelace"]));
+
+    expect(views.at(-1)).toEqual(lobby(PLACED, ["ada lovelace"]));
+  });
+
+  it.each([
+    ["the one it's still in", PLACED],
+    ["any", null],
+  ])("calls off another lobby for %s", async (_name, code) => {
+    const { connection, statuses } = await placed();
+    connection.enter(ASKED);
+    await settle();
+    const calledOff = latestSocket();
+
+    connection.enter(code);
+    await settle();
+
+    expect([calledOff.readyState, statuses.at(-1)]).toEqual([
       FakeSocket.CLOSING,
-      `/lobby/${ASKED}/socket`,
+      "online",
     ]);
+    expect(FakeSocket.opened).toHaveLength(2);
   });
 
   it("goes to the last one asked for when that comes during a sign-in", async () => {
@@ -180,9 +218,8 @@ describe("entering a lobby", () => {
 
     connection.enter(ASKED);
     await settle();
-    await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
 
-    expect(FakeSocket.opened).toHaveLength(2);
+    expect(pathsAsked().at(-1)).toBe(`/lobby/${ASKED}/socket`);
   });
 
   it("isn't online when what hears of the lobby goes to another", async () => {
@@ -289,8 +326,103 @@ describe("a lobby opened in too many tabs", () => {
   });
 });
 
+/** Lets the time any retry would take go by. */
+async function waitLong(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(10 * MAX_RETRY_MS);
+}
+
 describe.each([
-  ["a lobby that's gone", LOBBY_CLOSE_CODES.closed],
+  ["full", LOBBY_CLOSE_CODES.full, "lobbyFull"],
+  ["gone", LOBBY_CLOSE_CODES.closed, "lobbyGone"],
+] as const)("a lobby that's %s", (_name, closeCode, refusal) => {
+  it("is where it stops when it's in no other", async () => {
+    const { statuses } = await enter(ASKED);
+
+    latestSocket().closeWith(closeCode);
+    await waitLong();
+
+    expect(statuses).toEqual(["connecting", refusal]);
+    expect(FakeSocket.opened).toHaveLength(1);
+  });
+
+  it("is where it stops when that's the one it was in", async () => {
+    const { statuses, refusals } = await placed();
+    latestSocket().closeWith(ABNORMAL_CLOSURE);
+    await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
+
+    latestSocket().closeWith(closeCode);
+    await waitLong();
+
+    expect([statuses.at(-1), refusals]).toEqual([refusal, []]);
+    expect(FakeSocket.opened).toHaveLength(2);
+  });
+
+  it("leaves it in the lobby it asked from", async () => {
+    const { connection, statuses, refusals } = await placed();
+    const here = latestSocket();
+    connection.enter(ASKED);
+    await settle();
+
+    latestSocket().closeWith(closeCode);
+    await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
+
+    expect([here.readyState, statuses, refusals]).toEqual([
+      FakeSocket.OPEN,
+      ["connecting", "online", "connecting", "online"],
+      [refusal],
+    ]);
+    expect(FakeSocket.opened).toHaveLength(2);
+  });
+
+  it("is where it stops when the one it asked from has turned it away too", async () => {
+    const { connection, statuses, refusals } = await placed();
+    const here = latestSocket();
+    connection.enter(ASKED);
+    await settle();
+    here.closeWith(LOBBY_CLOSE_CODES.closed);
+
+    latestSocket().closeWith(closeCode);
+    await waitLong();
+
+    expect([statuses.at(-1), refusals]).toEqual([refusal, []]);
+  });
+
+  it.each([
+    ["it", ASKED, `/lobby/${ASKED}/socket`],
+    ["another", PLACED, `/lobby/${PLACED}/socket`],
+    ["any", null, "/lobby/socket"],
+  ])("doesn't keep it from asking for %s", async (_which, code, path) => {
+    const { connection } = await enter(ASKED);
+    latestSocket().closeWith(closeCode);
+
+    connection.enter(code);
+    await settle();
+
+    expect(pathsAsked()).toEqual([`/lobby/${ASKED}/socket`, path]);
+  });
+});
+
+it("keeps trying for a lobby it can't reach, in the one it asked from", async () => {
+  const { connection, statuses, refusals } = await placed();
+  const here = latestSocket();
+  connection.enter(ASKED);
+  await settle();
+
+  latestSocket().closeWith(ABNORMAL_CLOSURE);
+  await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
+
+  expect([here.readyState, statuses.at(-1), refusals]).toEqual([
+    FakeSocket.OPEN,
+    "reconnecting",
+    [],
+  ]);
+  expect(pathsAsked().slice(1)).toEqual([
+    `/lobby/${ASKED}/socket`,
+    `/lobby/${ASKED}/socket`,
+  ]);
+});
+
+describe.each([
   ["a session that ended", POLICY_VIOLATION],
   ["a refused or lost connection", ABNORMAL_CLOSURE],
 ])("%s", (_name, code) => {
@@ -322,16 +454,13 @@ describe.each([
     ]);
   });
 
-  it("asks for the lobby the player was placed in, not the one first asked for", async () => {
+  it("asks for the lobby the player was placed in, not any", async () => {
     await placed();
 
     latestSocket().closeWith(code);
     await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
 
-    expect(pathsAsked()).toEqual([
-      `/lobby/${ASKED}/socket`,
-      `/lobby/${PLACED}/socket`,
-    ]);
+    expect(pathsAsked()).toEqual(["/lobby/socket", `/lobby/${PLACED}/socket`]);
   });
 });
 

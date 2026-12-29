@@ -176,9 +176,9 @@ export type JoinFailure =
 
 /**
  * Goes to the lobby with this code, or says why not, all but what
- * `switchObstacleAtom` already does. It's looked up first, since the server
- * puts a player who asks for one that isn't there in another. Closing the
- * dialog while it's looked up calls it off.
+ * `switchObstacleAtom` already does. It's looked up first, so the dialog can
+ * say so and no seat is left for nothing. Closing the dialog while it's looked
+ * up calls it off.
  */
 export const joinLobbyAtom = atom(
   null,

@@ -17,12 +17,12 @@ const takeFocusAtom = atom(null, (get, set) => {
   }
 });
 
-/** Hands the bar the focus once it's there, or Tab would start from the top of the page. A table's bar comes well after its page. */
-export function useArrivalFocus(hasBar = true): void {
+/** Hands the bar the focus once it's there, or Tab would start from the top of the page. A table's bar comes well after its page. `place` tells one arrival from the next at a bar that stays. */
+export function useArrivalFocus(hasBar = true, place = ""): void {
   const takeFocus = useSetAtom(takeFocusAtom);
   useEffect(() => {
     if (hasBar) {
       takeFocus();
     }
-  }, [hasBar, takeFocus]);
+  }, [hasBar, place, takeFocus]);
 }

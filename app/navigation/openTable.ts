@@ -7,6 +7,7 @@ import type {
   PageWindow,
   ServerAccess,
 } from "@/connection/createTableConnection";
+import { isLobbyRefusal } from "@/connection/TableConnection";
 import { isSamePlace, MAIN_TABLE } from "@/connection/tablePath";
 import type { Place } from "@/connection/tablePath";
 import { isFocusOwedAtom } from "@/lib/useArrivalFocus";
@@ -23,11 +24,10 @@ import {
   lobbyViewAtom,
   seatTableAtom,
 } from "@/state/lobby";
-import type { LobbyNotice } from "@/state/lobby";
 import { leaveTableAtom } from "@/state/tableAtoms";
 
 import { gameAt, PERMANENT_TABLES } from "../../apiContract.ts";
-import type { GameName, LobbyView } from "../../apiContract.ts";
+import type { GameName } from "../../apiContract.ts";
 
 type GameWindow = PageWindow & MotionWindow;
 
@@ -54,18 +54,6 @@ export const openTableAtom = atom<OpenTable | null>(null);
 
 /** Where the page was asked to be, or where it turned out to be, which the address follows. */
 export const placeAtom = atom<Place | null>(null);
-
-/** Why you're in this lobby and not where the address leads, or null when that needs no saying. */
-function noticeFor(
-  { lobby, table }: Place,
-  view: LobbyView,
-): LobbyNotice | null {
-  if (lobby !== null && lobby !== view.code) {
-    return "otherLobby";
-  }
-  // One that's on its way out opens a lobby for all but those with money there.
-  return table === null || PERMANENT_TABLES.includes(table) ? null : "noTable";
-}
 
 /**
  * Opens the lobby and tables, one at a time, outside React, so Strict Mode
@@ -155,18 +143,31 @@ export function createPlaceOpener({
       }
     }
     show(null);
-    if (
-      view !== null &&
-      !isSamePlace(place, { lobby: view.code, table: null })
-    ) {
-      store.set(forgetSeatAtom, table);
-      store.set(lobbyNoticeAtom, noticeFor(place, view));
-      store.set(placeAtom, { lobby: view.code, table: null });
+    if (view === null) {
+      return;
+    }
+    const here = { lobby: view.code, table: null };
+    if (isSamePlace(place, here)) {
+      return;
+    }
+    if (place.lobby !== null && place.lobby !== view.code) {
+      // You're here until that one lets you in, and stay when it won't.
+      if (isLobbyRefusal(store.get(lobbyNoticeAtom))) {
+        store.set(placeAtom, here);
+      }
+      return;
+    }
+    store.set(placeAtom, here);
+    store.set(forgetSeatAtom, table);
+    // One that's on its way out opens a lobby for all but those with money there.
+    if (table !== null && !PERMANENT_TABLES.includes(table)) {
+      store.set(lobbyNoticeAtom, "noTable");
     }
   }
 
   store.sub(lobbyViewAtom, settle);
   store.sub(seatTableAtom, settle);
+  store.sub(lobbyNoticeAtom, settle);
 
   return (place) => {
     const before = store.get(placeAtom);

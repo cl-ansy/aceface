@@ -1,8 +1,10 @@
 import { atom } from "jotai";
 
 import type { LobbyConnection } from "@/connection/RemoteLobby";
+import { isLobbyRefusal } from "@/connection/TableConnection";
 import type {
   ConnectionStatus,
+  LobbyRefusal,
   StoppedStatus,
 } from "@/connection/TableConnection";
 import type { Place } from "@/connection/tablePath";
@@ -31,7 +33,7 @@ export const lobbyConnectionAtom = atom<LobbyConnection | null>(null);
 /** Whether there's a lobby to go to. */
 export const hasLobbyAtom = atom((get) => get(lobbyConnectionAtom) !== null);
 
-/** The lobby you're in as it last was, or null until you're in the one you asked for. */
+/** The lobby you're in as it last was, or null while you're in none. It's the last one's until the next lets you in. */
 export const lobbyViewAtom = atom<LobbyView | null>(null);
 
 export const lobbyCodeAtom = atom((get) => get(lobbyViewAtom)?.code ?? null);
@@ -44,7 +46,7 @@ export const lobbyStoppedAtom = atom<StoppedStatus | null>(null);
 export const lobbyLinkNoticeAtom = atom<LinkNotice | null>(null);
 
 /** Why you're in this lobby and not where you asked to go. */
-export type LobbyNotice = "otherLobby" | "noTable";
+export type LobbyNotice = LobbyRefusal | "noTable";
 
 export const lobbyNoticeAtom = atom<LobbyNotice | null>(null);
 
@@ -60,8 +62,8 @@ export const forgetSeatAtom = atom(null, (get, set, table: string | null) => {
 
 /** Goes to a lobby by its code, or to any for null, unless you're in one. */
 export const enterLobbyAtom = atom(null, (get, set, code: string | null) => {
-  if (code !== null && get(lobbyViewAtom)?.code !== code) {
-    set(lobbyViewAtom, null);
+  if (isLobbyRefusal(get(lobbyStoppedAtom))) {
+    set(lobbyStoppedAtom, null);
   }
   get(lobbyConnectionAtom)?.enter(code);
 });
