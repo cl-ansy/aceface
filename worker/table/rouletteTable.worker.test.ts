@@ -36,12 +36,7 @@ import type { OutboxItem } from "./outboxItems.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
 import { acceptAll, refuseRounds } from "../testing/ledger.ts";
-import {
-  dropInstance,
-  joinRoulette,
-  seatsReported,
-  tableNamed,
-} from "../testing/seats.ts";
+import { dropInstance, joinRoulette, tableNamed } from "../testing/seats.ts";
 import type { RoulettePlayer } from "../testing/seats.ts";
 import { LOBBY_ROULETTE, openTestLobby } from "../testing/testLobby.ts";
 import { waitFor } from "../testing/waitFor.ts";
@@ -114,7 +109,6 @@ async function seated(seat: SeatNumber): Promise<Seated> {
   players.push(player);
   player.sit(seat);
   await player.until("seatJoined");
-  await seatsReported(table());
   return { guest, player, seat };
 }
 

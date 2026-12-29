@@ -32,6 +32,7 @@ import {
   WALLET_READ,
 } from "../testing/blackjackTable.ts";
 import { failNextQuery, watchQueries } from "../testing/queries.ts";
+import { SEAT_COUNT_WRITE } from "../testing/seatCounts.ts";
 import { crashWithPendingSit, blackjackTable } from "../testing/seats.ts";
 import { LOBBY_BLACKJACK } from "../testing/testLobby.ts";
 import { waitFor } from "../testing/waitFor.ts";
@@ -115,6 +116,16 @@ describe("sitting down", () => {
       reason: "seatLimit",
     });
     expect(queries.sent()).toEqual(before);
+  });
+
+  test("sends Postgres no seat count from a lobby's table, which has no row for it", async () => {
+    const { sent } = watchQueries();
+
+    const { player } = await seated(3);
+    await leave(player, 3);
+    await outboxSent();
+
+    expect(sent().filter((sql) => SEAT_COUNT_WRITE.test(sql))).toEqual([]);
   });
 
   test("seats one of two players racing for a seat", async () => {

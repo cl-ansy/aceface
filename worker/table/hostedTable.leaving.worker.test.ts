@@ -32,7 +32,7 @@ import {
   wallet,
 } from "../testing/blackjackTable.ts";
 import { watchQueries } from "../testing/queries.ts";
-import { blackjackTable, restack, seatsReported } from "../testing/seats.ts";
+import { blackjackTable, restack } from "../testing/seats.ts";
 import type { TablePlayer } from "../testing/seats.ts";
 import { LOBBY_BLACKJACK } from "../testing/testLobby.ts";
 import { waitFor } from "../testing/waitFor.ts";
@@ -70,7 +70,6 @@ describe("a table where nobody bets", () => {
     for (const { guest } of [three, five]) {
       expect(await openSitting(guest)).toBeNull();
     }
-    await seatsReported(blackjackTable());
     // Only the cleanup is left, a day away.
     expect(await alarmTime()).toBeGreaterThan(Date.now() + MAX_RETRY_MS);
   });

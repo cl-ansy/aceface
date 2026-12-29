@@ -23,7 +23,7 @@ export function createSeatReports(
     isRemoved,
     logError,
   }: TableCore<GameState<number>, number, "reportedSeats">,
-  isPermanent: boolean,
+  hasSeatCount: boolean,
 ): SeatReports {
   let isReporting = false;
   /** Tries since Postgres last took the seat count. */
@@ -42,7 +42,7 @@ export function createSeatReports(
     }
     isReporting = true;
     try {
-      while (!areSeatsReported(currentRecord(), isPermanent)) {
+      while (!areSeatsReported(currentRecord(), hasSeatCount)) {
         const reportedSeats = seatedSittings(currentRecord().sittings).length;
         retryAt = Date.now() + retryDelay(attempts);
         attempts += 1;

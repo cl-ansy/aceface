@@ -1,4 +1,8 @@
-import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 import {
   afterAll,
@@ -40,7 +44,7 @@ import {
   updateUser,
 } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
-import { holdAnswer } from "../testing/holds.ts";
+import { holdAnswer, setRealTimeout } from "../testing/holds.ts";
 import {
   hostLobby,
   joinLobby,
@@ -55,7 +59,11 @@ import {
 } from "../testing/lobbies.ts";
 import type { LobbyVisitor } from "../testing/lobbies.ts";
 import { logged } from "../testing/logs.ts";
-import { NAMES_READ, skipRetryWait } from "../testing/blackjackTable.ts";
+import {
+  isRetryWait,
+  NAMES_READ,
+  skipRetryWait,
+} from "../testing/blackjackTable.ts";
 import { failNextQuery } from "../testing/queries.ts";
 import { joinRoulette, tableNamed } from "../testing/seats.ts";
 import type { RoulettePlayer } from "../testing/seats.ts";
@@ -338,15 +346,26 @@ describe("a lobby whose object fails", () => {
       .mockImplementation(() => {
         throw new Error("The lobby is down");
       });
-    for (let visit = 0; visit < 3; visit += 1) {
-      const { cookie } = await createGuest();
+    const { cookie } = await createGuest();
+    for (let visit = 0; visit < LOBBY_LIMITS.fill; visit += 1) {
       expect((await requestLobby({ cookie })).status).toBe(500);
+      // Or two lobbies opened at once would be in no order.
+      vi.advanceTimersByTime(1);
     }
     failing.mockRestore();
   });
 
-  test("has no others opened for it", async () => {
-    expect(await codes()).toHaveLength(1);
+  test("has one other opened once it counts as full, and none for each visit", async () => {
+    expect(await lobbyRows()).toMatchObject([
+      { people: LOBBY_LIMITS.fill },
+      { people: 0 },
+    ]);
+  });
+
+  test("gets no more players once it counts as full", async () => {
+    const [failed] = await codes();
+
+    expect((await newcomer()).code).not.toBe(failed);
   });
 
   test("goes once nobody has heard from it for long enough", async () => {
@@ -809,6 +828,55 @@ describe("a lobby's table", () => {
     await runLobbyAlarm(watcher.code);
 
     expect(await codes()).toContain(watcher.code);
+  });
+
+  describe("whose lobby never heard that someone sat down", () => {
+    beforeEach(async () => {
+      await openLobby(OTHER);
+      vi.spyOn(console, "error").mockReturnValue();
+      const deaf = vi
+        .spyOn(LobbyObject.prototype, "tableChanged")
+        .mockImplementation(() => {
+          throw new Error("The lobby is down");
+        });
+      // The table's next try dies with its object, and would keep it from evicting.
+      vi.spyOn(globalThis, "setTimeout").mockImplementation((run, ms) =>
+        isRetryWait(ms) ? setRealTimeout(() => {}, 0) : setRealTimeout(run, ms),
+      );
+      const player = await joinRoulette(guest.cookie, table);
+      player.sit(1);
+      await player.until("seatJoined");
+      player.socket.close();
+      await player.socket.closed;
+      await evictDurableObject(tableNamed(table));
+      deaf.mockRestore();
+      await leaveLobbies([watcher]);
+      vi.advanceTimersByTime(EMPTY_MS);
+      await runLobbyAlarm(watcher.code);
+    });
+
+    test("is still there for them to come back to", async () => {
+      const back = await joinRoulette(guest.cookie, table);
+      players.push({ player: back, table });
+
+      expect(await codes()).toContain(watcher.code);
+    });
+
+    test("lets the lobby close once it has given up the seat they never came back to", async () => {
+      const idle = await runInDurableObject(
+        tableNamed(table),
+        (_, { storage }) => storage.getAlarm(),
+      );
+      vi.setSystemTime(idle ?? 0);
+      await runDurableObjectAlarm(tableNamed(table));
+      await waitFor(async () => {
+        expect(await tableNamed(table).isInUse()).toBe(false);
+      });
+
+      await runLobbyAlarm(watcher.code);
+
+      expect(await codes()).toEqual([OTHER]);
+    });
   });
 
   test("brings its player back to the lobby", async () => {
