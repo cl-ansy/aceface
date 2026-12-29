@@ -23,7 +23,6 @@ import {
   atTableAtom,
   edgeLitTableAtom,
   firstFrameAtom,
-  hasLandedAtom,
   hoveredTableAtom,
   isFullShownAtom,
   stageAtom,
@@ -34,16 +33,17 @@ import { networkBytes } from "@/scene/dev/lobby/readings";
 import { SwapTimer } from "@/scene/dev/lobby/SwapTimer";
 import Stats from "@/scene/dev/Stats";
 import { statsAtom } from "@/scene/dev/statsAtom";
-import { Lobby } from "@/scene/lobby/Lobby";
 import { LOW_MODEL_PATHS } from "@/scene/lobby/lobbyModels";
 import { LowTable } from "@/scene/lobby/LowTable";
+import { OpenFloor } from "@/scene/lobby/OpenFloor";
 import { Placed, PlacedAtOrigin } from "@/scene/lobby/Placed";
+import { lobbyLookAtom } from "@/state/lobbyScene";
 import { atomStore } from "@/state/store";
 
 import { GAME_NAMES } from "../../../../apiContract.ts";
 import type { GameName } from "../../../../apiContract.ts";
 
-/** Past the far end of the lobby from full zoom. */
+/** Past the farthest table from full zoom. */
 const FAR = 400;
 const DARK = 0;
 const LOBBY_ORIGIN: Placement = { x: 0, z: 0, rotationY: 0 };
@@ -84,6 +84,7 @@ function LowTables({ game }: { readonly game: GameName }) {
   const at = useAtomValue(atTableAtom);
   const edgeLitTable = useAtomValue(edgeLitTableAtom);
   const isFullShown = useAtomValue(isFullShownAtom);
+  const look = useAtomValue(lobbyLookAtom);
   const ofGame = tables.filter((table) => table.game === game);
   return ofGame.map((table) => (
     <Placed key={table.name} place={table.place}>
@@ -91,6 +92,7 @@ function LowTables({ game }: { readonly game: GameName }) {
         <LowTable
           game={game}
           nodes={nodes}
+          look={look}
           isEdgeLit={table === edgeLitTable}
           isReplaced={table === at && isFullShown}
         />
@@ -154,9 +156,8 @@ function StageReader() {
 
 /** The lobby turned round the table you're at, so every table is lit and seen as it is in its game. */
 function LobbyAndTable() {
-  const tables = useAtomValue(tablesAtom);
   const at = useAtomValue(atTableAtom);
-  const isAtTable = useAtomValue(hasLandedAtom);
+  const look = useAtomValue(lobbyLookAtom);
   return (
     <>
       <EdgeLighting />
@@ -164,11 +165,8 @@ function LobbyAndTable() {
       <PlacedAtOrigin place={at?.place ?? LOBBY_ORIGIN}>
         <TableCamera far={FAR} />
         <CameraRig />
+        <OpenFloor look={look} />
         <Suspense fallback={<LoadingProgress />}>
-          <Lobby
-            places={tables.map(({ place }) => place)}
-            isAtTable={isAtTable}
-          />
           {GAME_NAMES.map((game) => (
             <LowTables key={game} game={game} />
           ))}

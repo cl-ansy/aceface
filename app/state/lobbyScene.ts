@@ -1,6 +1,7 @@
 import { atom } from "jotai";
 
-import { tablePlace } from "@/lib/lobby";
+import { LOBBY_LOOKS, tablePlace } from "@/lib/lobby";
+import type { LobbyLook, LobbyLookName } from "@/lib/lobby";
 import { hasLobbyAtom, lobbyStoppedAtom, lobbyViewAtom } from "@/state/lobby";
 import { currentTableAtom } from "@/state/table";
 
@@ -8,6 +9,12 @@ import { parseLobbyTable } from "../../apiContract.ts";
 
 /** Whether the lobby can't be drawn, for want of WebGL or of its files. */
 export const hasLobbySceneFailedAtom = atom(false);
+
+/** Which of `LOBBY_LOOKS` the lobby has. Only `/?lobby` changes it. */
+export const lobbyLookNameAtom = atom<LobbyLookName>("dusk");
+export const lobbyLookAtom = atom<LobbyLook>(
+  (get) => LOBBY_LOOKS[get(lobbyLookNameAtom)],
+);
 
 /** Where the camera has come to rest. */
 export type Landing = {

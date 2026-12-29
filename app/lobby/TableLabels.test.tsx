@@ -10,7 +10,7 @@ import {
   lobbyTable,
   lobbyView,
 } from "@/connection/testing/fakeLobby";
-import { LOBBY } from "@/lib/lobby";
+import { ARRIVAL_VIEWS } from "@/lib/lobby";
 import { TableLabels } from "@/lobby/TableLabels";
 import { bindLobby } from "@/state/bindLobby";
 import { seatTableAtom } from "@/state/lobby";
@@ -32,7 +32,7 @@ afterEach(cleanup);
 
 /** The camera where you arrive. */
 function arrivedCamera(): PerspectiveCamera {
-  const { position, target } = LOBBY.arrival.desktop;
+  const { position, target } = ARRIVAL_VIEWS.wide;
   const camera = new PerspectiveCamera(50, SIZE.width / SIZE.height);
   camera.position.set(position.x, position.y, position.z);
   camera.lookAt(target.x, target.y, target.z);

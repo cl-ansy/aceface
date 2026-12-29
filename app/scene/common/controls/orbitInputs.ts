@@ -16,5 +16,5 @@ export const ORBIT_TOUCHES = {
   three: ACTION.NONE,
 };
 
-/** camera-controls zooms on a trackpad's pinch, whatever the wheel does, and any further out shows past the lobby's walls. */
+/** camera-controls zooms on a trackpad's pinch, whatever the wheel does, with almost no limit further out. */
 export const MIN_ZOOM = 1;

@@ -31,7 +31,7 @@ import type { LobbyTableView } from "../../apiContract.ts";
 
 type Seen = Pick<RootState, "camera" | "size">;
 
-/** Over the felt and under the lamp. */
+/** Clear of the felt, the wheel and the stools. */
 const OVER_TABLE_Y = 14;
 /** Just over the felt. */
 const BESIDE_TABLE_Y = 10;

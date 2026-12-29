@@ -1,7 +1,7 @@
 import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 
-import { LOBBY, TABLE_PLACES } from "@/lib/lobby";
+import { ARRIVAL_VIEWS, TABLE_PLACES } from "@/lib/lobby";
 import type { Placement } from "@/lib/table";
 import { labelPlaces } from "@/lobby/labelPlaces";
 import type { Box, LabelledTable } from "@/lobby/labelPlaces";
@@ -12,6 +12,9 @@ const BOARD_PX = 72;
 const EDGE_PX = 8;
 const WIDE_LABEL = { width: 263, height: 78 };
 const TALL_LABEL = { width: 130, height: 150 };
+
+/** Roulette's, the larger of the two. */
+const TABLE_TOP = { halfWidth: 12.2, halfDepth: 6.3, y: 9 };
 
 const FOUR_TABLES: Readonly<Record<string, Placement>> = {
   ...TABLE_PLACES,
@@ -26,6 +29,12 @@ const SCREENS = [
   { screen: "a phone on its side", width: 844, height: 390 },
 ];
 
+function isOverlapping(a: Box, b: Box): boolean {
+  return (
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+  );
+}
+
 /** The labels of a lobby with these tables, from the view you arrive to. */
 function labelsOn(
   { width, height }: { width: number; height: number },
@@ -33,7 +42,7 @@ function labelsOn(
 ) {
   const isUpright = width < height;
   const size = isUpright ? TALL_LABEL : WIDE_LABEL;
-  const { position, target } = LOBBY.arrival[isUpright ? "phone" : "desktop"];
+  const { position, target } = ARRIVAL_VIEWS[isUpright ? "upright" : "wide"];
   const camera = new PerspectiveCamera(CAMERA_FOV, width / height);
   camera.position.set(position.x, position.y, position.z);
   camera.lookAt(target.x, target.y, target.z);
@@ -67,7 +76,35 @@ function labelsOn(
       bottom: top + size.height,
     }),
   );
-  return { free, boxes };
+  const tops = Object.values(places).map((place) => tableTop(place, seen));
+  return { free, boxes, tops };
+}
+
+/** What a table's top covers of the screen, rail included. */
+function tableTop(
+  { x, z }: Placement,
+  seen: (place: Placement, y: number) => { x: number; y: number },
+): Box {
+  const corners = [-1, 1].flatMap((right) =>
+    [-1, 1].map((back) =>
+      seen(
+        {
+          x: x + right * TABLE_TOP.halfWidth,
+          z: z + back * TABLE_TOP.halfDepth,
+          rotationY: 0,
+        },
+        TABLE_TOP.y,
+      ),
+    ),
+  );
+  const xs = corners.map((corner) => corner.x);
+  const ys = corners.map((corner) => corner.y);
+  return {
+    left: Math.min(...xs),
+    top: Math.min(...ys),
+    right: Math.max(...xs),
+    bottom: Math.max(...ys),
+  };
 }
 
 describe.each(SCREENS)("on $screen", (screen) => {
@@ -81,13 +118,7 @@ describe.each(SCREENS)("on $screen", (screen) => {
       const touching = boxes.flatMap((a, index) =>
         boxes
           .slice(index + 1)
-          .filter(
-            (b) =>
-              a.left < b.right &&
-              b.left < a.right &&
-              a.top < b.bottom &&
-              b.top < a.bottom,
-          )
+          .filter((b) => isOverlapping(a, b))
           .map((b) => [a.name, b.name]),
       );
 
@@ -117,6 +148,14 @@ describe.each(SCREENS)("on $screen", (screen) => {
       "roulette-1",
     ]);
   });
+});
+
+it.each(SCREENS.slice(0, 2))("no label covers a table on $screen", (screen) => {
+  const { boxes, tops } = labelsOn(screen, TABLE_PLACES);
+
+  expect(
+    boxes.filter((box) => tops.some((top) => isOverlapping(box, top))),
+  ).toEqual([]);
 });
 
 const FREE: Box = { left: 0, top: 0, right: 1000, bottom: 600 };

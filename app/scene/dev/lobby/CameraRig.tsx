@@ -11,7 +11,9 @@ import {
   hasLandedAtom,
   tableViewAtom,
 } from "@/scene/dev/lobby/lobbyAtoms";
-import { arrivalPose, placedPose } from "@/scene/dev/lobby/lobbyViews";
+import { placedPose } from "@/scene/dev/lobby/lobbyViews";
+import { nearness } from "@/scene/lobby/shading";
+import { arrivalPose } from "@/scene/lobby/views";
 
 const GLIDE_MS = 1200;
 const WORLD_UP = new Vector3(0, 1, 0);
@@ -22,6 +24,7 @@ type Glide = {
   readonly from: Stand;
   readonly to: Stand;
   readonly startedAt: number;
+  readonly nearness: number;
 };
 
 type Placed = { readonly camera: Camera; readonly view: unknown };
@@ -69,6 +72,7 @@ export function CameraRig() {
       },
       to: stand,
       startedAt: isGliding ? performance.now() : -GLIDE_MS,
+      nearness: nearness.value,
     };
     invalidate();
   }, [camera, stand, view]);
@@ -77,7 +81,7 @@ export function CameraRig() {
     if (glide.current === null) {
       return;
     }
-    const { from, to, startedAt } = glide.current;
+    const { from, to, startedAt, nearness: before } = glide.current;
     const share = MathUtils.smoothstep(
       (performance.now() - startedAt) / GLIDE_MS,
       0,
@@ -85,6 +89,7 @@ export function CameraRig() {
     );
     camera.position.lerpVectors(from.position, to.position, share);
     camera.quaternion.slerpQuaternions(from.turn, to.turn, share);
+    nearness.value = MathUtils.lerp(before, place === undefined ? 0 : 1, share);
     if (share < 1) {
       invalidate();
       return;
@@ -93,7 +98,8 @@ export function CameraRig() {
     if (place !== undefined) {
       setHasLanded(true);
     }
-  });
+    // Before the tables, which are drawn at the light it sets.
+  }, -1);
 
   return null;
 }

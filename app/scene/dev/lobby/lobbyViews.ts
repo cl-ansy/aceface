@@ -1,6 +1,5 @@
 import { Spherical, Vector3 } from "three";
 
-import { LOBBY } from "@/lib/lobby";
 import type { Placement } from "@/lib/table";
 import { LARGE_VIEWPORT_QUERY } from "@/lib/viewport";
 import { seatHomeAzimuth } from "@/scene/blackjack/badges/anchors";
@@ -15,7 +14,6 @@ import {
 } from "@/scene/common/cameras/orbit";
 import type { OrbitPose } from "@/scene/common/cameras/orbit";
 import {
-  isUpright,
   MAX_DISTANCE as ROULETTE_MAX_DISTANCE,
   MAX_POLAR as ROULETTE_MAX_POLAR,
   viewOf,
@@ -129,13 +127,4 @@ export function placedPose(
       .applyAxisAngle(new Vector3(0, 1, 0), rotationY)
       .add(new Vector3(x, 0, z));
   return { position: place(position), target: place(target) };
-}
-
-export function arrivalPose(screen: ScreenSize): OrbitPose {
-  const { position, target } =
-    LOBBY.arrival[isUpright(screen) ? "phone" : "desktop"];
-  return {
-    position: new Vector3(position.x, position.y, position.z),
-    target: new Vector3(target.x, target.y, target.z),
-  };
 }

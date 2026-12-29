@@ -1,6 +1,6 @@
 import { Vector3 } from "three";
 
-import { LOBBY } from "@/lib/lobby";
+import { ARRIVAL_VIEWS } from "@/lib/lobby";
 import { LARGE_VIEWPORT_QUERY } from "@/lib/viewport";
 import {
   cameraPosition,
@@ -42,7 +42,7 @@ export function startPose(game: GameName, screen: ScreenSize): OrbitPose {
 
 export function arrivalPose(screen: ScreenSize): OrbitPose {
   const { position, target } =
-    LOBBY.arrival[isUpright(screen) ? "phone" : "desktop"];
+    ARRIVAL_VIEWS[isUpright(screen) ? "upright" : "wide"];
   return {
     position: new Vector3(position.x, position.y, position.z),
     target: new Vector3(target.x, target.y, target.z),
