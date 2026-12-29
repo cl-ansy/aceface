@@ -10,7 +10,7 @@ import {
 import type { FailureKind } from "@/scene/canvasFailure";
 
 type Props = {
-  /** The open table, or null in the lobby. Another one gets a try of its own after a failure. */
+  /** The open table, or null in the lobby. Another one gets a try of its own after a crash. */
   table: string | null;
   /** Whether a failure leaves nothing here, on a page that works without what this holds. */
   isSilent?: boolean;
@@ -55,7 +55,8 @@ export default class CanvasErrorBoundary extends Component<Props, State> {
   }
 
   override componentDidUpdate({ table }: Props) {
-    if (table !== this.props.table && this.state.failure !== null) {
+    // Another canvas would fail for want of WebGL too, and R3F keeps a failed one's root for half a second, where `invalidate` throws on it and the table doesn't start.
+    if (table !== this.props.table && this.state.failure === "crashed") {
       this.setState({ failure: null, reason: null });
     }
   }

@@ -47,12 +47,14 @@ function rowAction(table: LobbyTableView, isYours: boolean): string | null {
 /** Everyone at a table, with what they've bet on this round. */
 function SeatedPlayers({ taken }: Pick<LobbyTableView, "taken">) {
   return (
-    <p className="wrap-break-word">
+    <p className="text-text-muted wrap-break-word">
       {taken.map(({ seat, name, betCents }, index) => (
         <span key={seat}>
           {index > 0 && ", "}
-          <span className="text-text-muted">{name}</span>
-          {betCents > 0 && ` bets ${formatAmount(betCents)}`}
+          {name}
+          {betCents > 0 && (
+            <span className="text-text"> bets {formatAmount(betCents)}</span>
+          )}
         </span>
       ))}
     </p>

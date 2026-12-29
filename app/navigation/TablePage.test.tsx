@@ -96,3 +96,25 @@ it("lists the lobby's tables when the canvas fails", () => {
     screen.queryByRole("alert"),
   ]).toEqual([true, null]);
 });
+
+it("says a table can't be drawn, without another try, once the lobby had no WebGL", () => {
+  canvas.mockImplementation(() => {
+    throw new Error("Error creating WebGL context.");
+  });
+  const store = createStore();
+  store.set(openTableAtom, { table: null, Page: () => null });
+  render(
+    <Provider store={store}>
+      <TablePage />
+    </Provider>,
+  );
+  const triesInLobby = canvas.mock.calls.length;
+
+  act(() => store.set(openTableAtom, { table: "main", Page: Hud }));
+
+  expect([
+    screen.getByRole("alert").textContent?.includes("WebGL"),
+    screen.queryByText("The HUD") !== null,
+    canvas.mock.calls.length,
+  ]).toEqual([true, true, triesInLobby]);
+});
