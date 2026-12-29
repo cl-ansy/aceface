@@ -1,72 +1,16 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
-import type {
-  Camera,
-  Group,
-  Object3D,
-  Scene,
-  Texture,
-  WebGLRenderer,
-} from "three";
+import type { Group } from "three";
 import { useThree } from "@react-three/fiber";
 import { useAtomValue, useSetAtom } from "jotai";
 
 import LoadingProgress from "@/scene/common/loaders/LoadingProgress";
-import { isMesh } from "@/scene/common/meshes/gltf/useModelNodes";
-import { gpuDone, nextRender } from "@/scene/lobby/frames";
+import { warmUp } from "@/scene/lobby/warmUp";
 import {
   isLandedAtom,
   isTableShownAtom,
   warmTableAtom,
 } from "@/state/lobbyScene";
-
-function isCompressedTexture(value: unknown): value is Texture {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "isCompressedTexture" in value &&
-    value.isCompressedTexture === true
-  );
-}
-
-/** The maps its meshes draw, with those only a patched shader samples. */
-function objectTextures(root: Object3D): ReadonlySet<Texture> {
-  const textures = new Set<Texture>();
-  root.traverse((object) => {
-    if (!isMesh(object)) {
-      return;
-    }
-    for (const material of [object.material].flat()) {
-      const drawn: ReadonlyArray<unknown> = Object.values(material);
-      const listed: ReadonlyArray<unknown> = Object.values(material.userData);
-      for (const texture of [...drawn, ...listed].filter(isCompressedTexture)) {
-        textures.add(texture);
-      }
-    }
-  });
-  return textures;
-}
-
-/** Uploads its maps a frame apart and compiles its shaders, all before it's drawn. */
-async function warmUp(
-  { gl, scene }: { readonly gl: WebGLRenderer; readonly scene: Scene },
-  camera: Camera,
-  group: Group,
-  hasLeft: () => boolean,
-): Promise<void> {
-  for (const texture of objectTextures(group)) {
-    if (hasLeft()) {
-      return;
-    }
-    gl.initTexture(texture);
-    await nextRender();
-  }
-  if (hasLeft()) {
-    return;
-  }
-  await gl.compileAsync(group, camera, scene);
-  await gpuDone(gl);
-}
 
 /**
  * Hides a table until the camera has landed and it can be drawn without a

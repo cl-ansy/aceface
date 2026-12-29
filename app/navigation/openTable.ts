@@ -173,11 +173,9 @@ export function createPlaceOpener({
     if (before !== null && isSamePlace(before, place)) {
       return;
     }
-    if (
-      before !== null &&
-      store.get(openTableAtom)?.table !== place.table &&
-      isNewVersionOut()
-    ) {
+    const isOpen =
+      place.table !== null && store.get(openTableAtom)?.table === place.table;
+    if (before !== null && !isOpen && isNewVersionOut()) {
       reload();
       return;
     }

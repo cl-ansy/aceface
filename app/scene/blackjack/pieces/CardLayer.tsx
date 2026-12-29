@@ -4,7 +4,6 @@ import { useThree } from "@react-three/fiber";
 import { suspend } from "suspend-react";
 
 import { loadArrayTexture } from "@/scene/common/loaders/arrayTexture";
-import { CARD_TEXTURE_KEY } from "@/scene/common/loaders/assetCaches";
 import { getKtx2Loader } from "@/scene/common/loaders/ktx2Loader";
 import { cardGeometry } from "@/scene/common/meshes/cardGeometry";
 import type { CardInstances } from "@/scene/common/meshes/cardLayer";
@@ -20,7 +19,7 @@ export default function CardLayer({ ref }: { ref: Ref<CardInstances> }) {
   const gl = useThree((state) => state.gl);
   const texture = suspend(
     () => loadArrayTexture(getKtx2Loader(gl), CARD_TEXTURE_PATH),
-    [CARD_TEXTURE_KEY],
+    [CARD_TEXTURE_PATH],
   );
   const { card, cardShadow } = useTableModel();
   const instances = useMemo(

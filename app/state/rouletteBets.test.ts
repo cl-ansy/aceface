@@ -35,6 +35,7 @@ import {
 import { announcementAtom } from "@/state/table";
 import { rouletteTable, sharedRoulette } from "@/state/testing/rouletteTable";
 import { fakeClock } from "@/state/testing/sharedTable";
+import { undrawnTable } from "@/state/testing/undrawnTable";
 import { balanceCentsAtom } from "@/state/wallet";
 
 type Table = Pick<ReturnType<typeof sharedRoulette>, "store">;
@@ -590,6 +591,27 @@ describe("a lock", () => {
     await table.wait(BALL_LANDS_MS);
 
     expect(table.store.get(canUndoAtom)).toBe(false);
+  });
+});
+
+describe("a table that isn't drawn in full yet", () => {
+  it("takes no chip", () => {
+    const table = sharedRoulette();
+    undrawnTable(table.store, "K7M2QX-roulette-1");
+
+    tap(table, "17");
+
+    expect(layout(table)).toEqual({});
+  });
+
+  it("takes one once it is", () => {
+    const table = sharedRoulette();
+    const draw = undrawnTable(table.store, "K7M2QX-roulette-1");
+
+    draw();
+    tap(table, "17");
+
+    expect(layout(table)).toEqual({ "17": CHIP_CENTS });
   });
 });
 
