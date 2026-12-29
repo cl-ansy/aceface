@@ -8,6 +8,7 @@ import { useAtomValue, useStore } from "jotai";
 
 import { REDUCED_MOTION_QUERY } from "@/lib/motion";
 import {
+  MIN_ZOOM,
   ORBIT_MOUSE_BUTTONS,
   ORBIT_TOUCHES,
 } from "@/scene/common/controls/orbitInputs";
@@ -146,6 +147,7 @@ export default function RouletteControls() {
       ref={ref}
       minDistance={MIN_DISTANCE}
       maxDistance={MAX_DISTANCE}
+      minZoom={MIN_ZOOM}
       minPolarAngle={MIN_POLAR}
       maxPolarAngle={MAX_POLAR}
       minAzimuthAngle={view.azimuth - SWING}

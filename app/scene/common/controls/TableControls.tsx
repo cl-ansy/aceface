@@ -21,6 +21,7 @@ import {
   START_DISTANCE,
 } from "@/scene/common/cameras/orbit";
 import {
+  MIN_ZOOM,
   ORBIT_MOUSE_BUTTONS,
   ORBIT_TOUCHES,
 } from "@/scene/common/controls/orbitInputs";
@@ -93,6 +94,7 @@ export default function TableControls({
       ref={ref}
       minDistance={MIN_DISTANCE}
       maxDistance={MAX_DISTANCE}
+      minZoom={MIN_ZOOM}
       minPolarAngle={MIN_POLAR}
       maxPolarAngle={MAX_POLAR}
       minAzimuthAngle={-AZIMUTH_LIMIT}
