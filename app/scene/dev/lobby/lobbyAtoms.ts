@@ -44,6 +44,16 @@ export const isLowHeldAtom = atom(false);
 export const isFullShownAtom = atom(
   (get) => get(hasLandedAtom) && get(isFullReadyAtom) && !get(isLowHeldAtom),
 );
+/** The table under the pointer in the lobby. */
+export const hoveredTableAtom = atom<LobbyTable | null>(null);
+/** The table whose edge is lit, which is the one under the pointer, or the one you've picked until its full table can show. */
+export const edgeLitTableAtom = atom((get) => {
+  const at = get(atTableAtom);
+  if (at === null) {
+    return get(hoveredTableAtom);
+  }
+  return get(hasLandedAtom) && get(isFullReadyAtom) ? null : at;
+});
 
 export const firstFrameAtom = atom<FirstFrame | null>(null);
 export const swapsAtom = atom<ReadonlyArray<SwapReading>>([]);
@@ -52,6 +62,7 @@ export const goToTableAtom = atom(null, (_get, set, table: LobbyTable) => {
   set(hasLandedAtom, false);
   set(isFullReadyAtom, false);
   set(isLowHeldAtom, false);
+  set(hoveredTableAtom, null);
   set(tableViewAtom, TABLE_VIEWS[table.game][0]);
   set(atTableAtom, table);
 });

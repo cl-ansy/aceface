@@ -1,6 +1,8 @@
 import { Fragment, Suspense, useEffect, useLayoutEffect } from "react";
+import type { ReactNode } from "react";
 import type { WebGLRenderer } from "three";
 import { useThree } from "@react-three/fiber";
+import type { ThreeEvent } from "@react-three/fiber";
 import { useAtomValue, useSetAtom } from "jotai";
 
 import type { Placement } from "@/lib/table";
@@ -18,12 +20,15 @@ import { gpuDone, nextRender } from "@/scene/dev/lobby/frames";
 import { FullTable } from "@/scene/dev/lobby/FullTable";
 import {
   atTableAtom,
+  edgeLitTableAtom,
   firstFrameAtom,
   hasLandedAtom,
+  hoveredTableAtom,
   isFullShownAtom,
   stageAtom,
   tablesAtom,
 } from "@/scene/dev/lobby/lobbyAtoms";
+import type { LobbyTable } from "@/scene/dev/lobby/lobbyTables";
 import { networkBytes } from "@/scene/dev/lobby/readings";
 import { SwapTimer } from "@/scene/dev/lobby/SwapTimer";
 import Stats from "@/scene/dev/Stats";
@@ -38,13 +43,49 @@ const FAR = 400;
 const DARK = 0;
 const LOBBY_ORIGIN: Placement = { x: 0, z: 0, rotationY: 0 };
 
+/** A table the pointer lights in the lobby. A finger has no pointing, only picking. */
+function PointedAt({
+  table,
+  children,
+}: {
+  readonly table: LobbyTable;
+  readonly children: ReactNode;
+}) {
+  const isInLobby = useAtomValue(atTableAtom) === null;
+  const setHovered = useSetAtom(hoveredTableAtom);
+  if (!isInLobby) {
+    return <group>{children}</group>;
+  }
+  return (
+    <group
+      onPointerOver={(event: ThreeEvent<PointerEvent>) => {
+        // Not the ones behind it too.
+        event.stopPropagation();
+        if (event.pointerType !== "touch") {
+          setHovered(table);
+        }
+      }}
+      onPointerOut={() => setHovered(null)}
+    >
+      {children}
+    </group>
+  );
+}
+
 function LowTables() {
   const tables = useAtomValue(tablesAtom);
   const at = useAtomValue(atTableAtom);
+  const edgeLitTable = useAtomValue(edgeLitTableAtom);
   const isFullShown = useAtomValue(isFullShownAtom);
   return tables.map((table) => (
     <Placed key={table.name} place={table.place}>
-      <LowTable game={table.game} isReplaced={table === at && isFullShown} />
+      <PointedAt table={table}>
+        <LowTable
+          game={table.game}
+          isEdgeLit={table === edgeLitTable}
+          isReplaced={table === at && isFullShown}
+        />
+      </PointedAt>
     </Placed>
   ));
 }
