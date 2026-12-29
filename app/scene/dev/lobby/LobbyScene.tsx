@@ -14,6 +14,7 @@ import {
 } from "@/scene/common/lighting/TableLighting";
 import LoadingProgress from "@/scene/common/loaders/LoadingProgress";
 import { ROOM_COLOR } from "@/scene/common/meshes/Floor";
+import { useModelNodes } from "@/scene/common/meshes/gltf/useModelNodes";
 import AssetErrorBoundary from "@/scene/common/scenes/AssetErrorBoundary";
 import { CameraRig } from "@/scene/dev/lobby/CameraRig";
 import { gpuDone, nextRender } from "@/scene/dev/lobby/frames";
@@ -34,9 +35,13 @@ import { SwapTimer } from "@/scene/dev/lobby/SwapTimer";
 import Stats from "@/scene/dev/Stats";
 import { statsAtom } from "@/scene/dev/statsAtom";
 import { Lobby } from "@/scene/lobby/Lobby";
+import { LOW_MODEL_PATHS } from "@/scene/lobby/lobbyModels";
 import { LowTable } from "@/scene/lobby/LowTable";
 import { Placed, PlacedAtOrigin } from "@/scene/lobby/Placed";
 import { atomStore } from "@/state/store";
+
+import { GAME_NAMES } from "../../../../apiContract.ts";
+import type { GameName } from "../../../../apiContract.ts";
 
 /** Past the far end of the lobby from full zoom. */
 const FAR = 400;
@@ -72,16 +77,20 @@ function PointedAt({
   );
 }
 
-function LowTables() {
+/** A game's low tables, all drawn from its one file. */
+function LowTables({ game }: { readonly game: GameName }) {
+  const nodes = useModelNodes(LOW_MODEL_PATHS[game]);
   const tables = useAtomValue(tablesAtom);
   const at = useAtomValue(atTableAtom);
   const edgeLitTable = useAtomValue(edgeLitTableAtom);
   const isFullShown = useAtomValue(isFullShownAtom);
-  return tables.map((table) => (
+  const ofGame = tables.filter((table) => table.game === game);
+  return ofGame.map((table) => (
     <Placed key={table.name} place={table.place}>
       <PointedAt table={table}>
         <LowTable
-          game={table.game}
+          game={game}
+          nodes={nodes}
           isEdgeLit={table === edgeLitTable}
           isReplaced={table === at && isFullShown}
         />
@@ -160,7 +169,9 @@ function LobbyAndTable() {
             places={tables.map(({ place }) => place)}
             isAtTable={isAtTable}
           />
-          <LowTables />
+          {GAME_NAMES.map((game) => (
+            <LowTables key={game} game={game} />
+          ))}
           <FirstFrameReader />
         </Suspense>
       </PlacedAtOrigin>

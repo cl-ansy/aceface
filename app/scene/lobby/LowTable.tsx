@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import type { Material, Mesh, MeshBasicMaterial, Object3D } from "three";
+import type { Material, Mesh, MeshBasicMaterial } from "three";
 import {
   CustomBlending,
   DstColorFactor,
@@ -9,12 +9,9 @@ import {
 } from "three";
 
 import { stoolPlacement, TABLE } from "@/lib/table";
-import type { AssetPath } from "@/scene/common/loaders/loadingProgress";
 import { STOOL_MESH } from "@/scene/common/meshes/gltf/tableModel";
-import {
-  meshNode,
-  useModelNodes,
-} from "@/scene/common/meshes/gltf/useModelNodes";
+import { meshNode } from "@/scene/common/meshes/gltf/useModelNodes";
+import type { ModelNodes } from "@/scene/common/meshes/gltf/useModelNodes";
 import {
   LOW_EDGE_MESHES,
   LOW_MODEL_PATHS,
@@ -22,25 +19,12 @@ import {
   LOW_SHADOW_MESHES,
   LOW_TABLE_MESHES,
 } from "@/scene/lobby/lobbyModels";
-import { NodeMeshes } from "@/scene/lobby/NodeMeshes";
+import { NodeMesh } from "@/scene/lobby/NodeMesh";
 
 import type { GameName } from "../../../apiContract.ts";
 
-function namedNode(
-  path: AssetPath,
-  nodes: Readonly<Record<string, Object3D>>,
-  name: string,
-): Object3D {
-  const node = nodes[name];
-  if (node === undefined) {
-    throw new Error(`${path} has no node named ${name}`);
-  }
-  return node;
-}
-
 /** One draw for all seven, set once. drei's Instances writes every matrix again each frame. */
-function LowStools({ path }: { readonly path: AssetPath }) {
-  const stool = meshNode(path, useModelNodes(path), STOOL_MESH);
+function LowStools({ stool }: { readonly stool: Mesh }) {
   const stools = useMemo(() => {
     const mesh = new InstancedMesh(
       stool.geometry,
@@ -111,29 +95,31 @@ function hitsNothing(): boolean {
 /** A table as the lobby shows it. Its shadow and its pool of light stay on the carpet once the full table has taken its place. */
 export function LowTable({
   game,
+  nodes,
   isEdgeLit = false,
   isReplaced = false,
 }: {
   readonly game: GameName;
+  /** The game's file, loaded once above every table that draws from it, since the first to unmount would free it for all. */
+  readonly nodes: ModelNodes;
   /** Whether it's pointed at or picked. */
   readonly isEdgeLit?: boolean;
   /** Whether the full table is drawn in its place. */
   readonly isReplaced?: boolean;
 }) {
-  const path = LOW_MODEL_PATHS[game];
-  const nodes = useModelNodes(path);
+  const mesh = (name: string) => meshNode(LOW_MODEL_PATHS[game], nodes, name);
   return (
     <>
       <group raycast={hitsNothing}>
-        <NodeMeshes node={namedNode(path, nodes, LOW_SHADOW_MESHES[game])} />
-        <Pool pool={meshNode(path, nodes, LOW_POOL_MESHES[game])} />
+        <NodeMesh mesh={mesh(LOW_SHADOW_MESHES[game])} />
+        <Pool pool={mesh(LOW_POOL_MESHES[game])} />
         <group visible={isEdgeLit && !isReplaced}>
-          <NodeMeshes node={namedNode(path, nodes, LOW_EDGE_MESHES[game])} />
+          <NodeMesh mesh={mesh(LOW_EDGE_MESHES[game])} />
         </group>
       </group>
       <group visible={!isReplaced}>
-        <NodeMeshes node={namedNode(path, nodes, LOW_TABLE_MESHES[game])} />
-        {game === "blackjack" && <LowStools path={path} />}
+        <NodeMesh mesh={mesh(LOW_TABLE_MESHES[game])} />
+        {game === "blackjack" && <LowStools stool={mesh(STOOL_MESH)} />}
       </group>
     </>
   );

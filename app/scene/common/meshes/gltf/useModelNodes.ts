@@ -8,7 +8,7 @@ import { getKtx2Loader } from "@/scene/common/loaders/ktx2Loader";
 import type { AssetPath } from "@/scene/common/loaders/loadingProgress";
 import { recordLoadedBytes } from "@/scene/common/loaders/loadingProgress";
 
-type ModelNodes = Readonly<Record<string, Object3D>>;
+export type ModelNodes = Readonly<Record<string, Object3D>>;
 
 export function isMesh(node: Object3D | undefined): node is Mesh {
   return node !== undefined && "isMesh" in node && node.isMesh === true;
