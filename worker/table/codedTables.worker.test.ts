@@ -728,11 +728,13 @@ describe("a table that was deleted while its object ran", () => {
     await cleanedUp();
     const { webSocket } = await requestLate();
     webSocket?.accept();
+    const closedAt = Date.now();
 
     webSocket?.close();
 
+    // Not the time it is now, which each check moves on.
     await waitFor(async () => {
-      expect(await vacatedAt()).toBe(Date.now());
+      expect(await vacatedAt()).toBeGreaterThanOrEqual(closedAt);
     });
   });
 
