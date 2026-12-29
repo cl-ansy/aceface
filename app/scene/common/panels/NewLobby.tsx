@@ -225,15 +225,12 @@ function MadeLobby({
   const isLeaving = useAtomValue(tableSwitchAtom)?.status === "leaving";
   const joinLobby = useSetAtom(joinLobbyAtom);
   const problem = useSwitchProblem();
-  const [isJoining, setIsJoining] = useState(false);
   const [failure, setFailure] = useState<JoinFailure | null>(null);
   const place = lobbyPlace(code, games);
 
   async function join(): Promise<void> {
     setFailure(null);
-    setIsJoining(true);
     setFailure(await joinLobby(code));
-    setIsJoining(false);
   }
 
   function label(): string {
@@ -246,7 +243,8 @@ function MadeLobby({
   return (
     <>
       <ShareTable place={place} takesFocus={takesFocus}>
-        <Button disabled={!canSwitch || isJoining} onClick={() => void join()}>
+        {/* Never off while the lobby's looked up, which would drop its focus. Only the last press counts. */}
+        <Button disabled={!canSwitch} onClick={() => void join()}>
           {label()}
         </Button>
       </ShareTable>

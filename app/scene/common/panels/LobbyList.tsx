@@ -41,7 +41,6 @@ function LobbyRow({
   const canSwitch = useAtomValue(canSwitchTableAtom);
   const tableSwitch = useAtomValue(tableSwitchAtom);
   const joinLobby = useSetAtom(joinLobbyAtom);
-  const [isJoining, setIsJoining] = useState(false);
   const name = lobby.name ?? lobby.code;
   // Shown too, since two lobbies can have one name.
   const code = lobby.name === null ? null : lobby.code;
@@ -52,9 +51,7 @@ function LobbyRow({
 
   async function join(): Promise<void> {
     onFailure(null);
-    setIsJoining(true);
     const failure = await joinLobby(lobby.code);
-    setIsJoining(false);
     if (failure !== null) {
       onFailure(failure);
     }
@@ -95,12 +92,13 @@ function LobbyRow({
       {isHere ? (
         <span className="shrink-0">You’re here</span>
       ) : (
+        // Never off while the lobby's looked up, which would drop its focus. Only the last press counts.
         <Button
           variant="side"
           size="side"
           className="min-w-side-key-short"
           aria-label={isLeaving ? undefined : `Join ${fullName}`}
-          disabled={!canSwitch || !canEnter || isJoining}
+          disabled={!canSwitch || !canEnter}
           onClick={() => void join()}
         >
           {isLeaving ? "Leaving…" : "Join"}

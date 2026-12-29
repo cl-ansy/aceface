@@ -47,8 +47,14 @@ async function settle(): Promise<void> {
   await act(() => vi.advanceTimersByTimeAsync(0));
 }
 
-/** You're seated, and pick Night Owls from a list where it was open. The server says this of it by now. */
-async function pickFromSeat(now: ReadonlyArray<OpenLobby>) {
+async function lobbiesAnswer(
+  lobbies: ReadonlyArray<OpenLobby>,
+): Promise<Response> {
+  return Response.json({ lobbies });
+}
+
+/** You're seated, and pick Night Owls from a list where it was open. The server answers this about it by now. */
+async function pickFromSeat(answer: Promise<Response>) {
   const table = sharedTable({ seats: [YOU, 5] });
   table.wait(LANDED_MS);
   fetchStub.mockImplementation(async () =>
@@ -61,7 +67,7 @@ async function pickFromSeat(now: ReadonlyArray<OpenLobby>) {
     </Provider>,
   );
   await settle();
-  fetchStub.mockImplementation(async () => Response.json({ lobbies: now }));
+  fetchStub.mockImplementation(async () => (await answer).clone());
   fireEvent.click(screen.getByRole("button", { name: /^Join Night Owls/ }));
   await settle();
   return table;
@@ -73,7 +79,7 @@ it.each([
 ])(
   "keeps your seat and says why when the lobby you pick is %s",
   async (_name, now, text) => {
-    const { connection, store } = await pickFromSeat(now);
+    const { connection, store } = await pickFromSeat(lobbiesAnswer(now));
 
     expect(screen.getByRole("alert").textContent).toContain(text);
     expect(connection.send).not.toHaveBeenCalled();
@@ -81,8 +87,17 @@ it.each([
   },
 );
 
+it("keeps a row's key on while its lobby is looked up", async () => {
+  const lookup = Promise.withResolvers<Response>();
+  await pickFromSeat(lookup.promise);
+
+  expect(
+    screen.getByRole("button", { name: /^Join Night Owls/ }),
+  ).toHaveProperty("disabled", false);
+});
+
 it("leaves your seat for a lobby with room", async () => {
-  const { connection } = await pickFromSeat([NIGHT_OWLS]);
+  const { connection } = await pickFromSeat(lobbiesAnswer([NIGHT_OWLS]));
 
   expect(connection.send).toHaveBeenCalledExactlyOnceWith(YOU, {
     type: "leave",
