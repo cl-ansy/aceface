@@ -17,7 +17,6 @@ import { ROOM_COLOR } from "@/scene/common/meshes/Floor";
 import { useModelNodes } from "@/scene/common/meshes/gltf/useModelNodes";
 import AssetErrorBoundary from "@/scene/common/scenes/AssetErrorBoundary";
 import { CameraRig } from "@/scene/dev/lobby/CameraRig";
-import { gpuDone, nextRender } from "@/scene/dev/lobby/frames";
 import { FullTable } from "@/scene/dev/lobby/FullTable";
 import {
   atTableAtom,
@@ -33,6 +32,7 @@ import { networkBytes } from "@/scene/dev/lobby/readings";
 import { SwapTimer } from "@/scene/dev/lobby/SwapTimer";
 import Stats from "@/scene/dev/Stats";
 import { statsAtom } from "@/scene/dev/statsAtom";
+import { gpuDone, nextRender } from "@/scene/lobby/frames";
 import { LobbyHall } from "@/scene/lobby/LobbyHall";
 import { LOW_MODEL_PATHS } from "@/scene/lobby/lobbyModels";
 import { LowTable } from "@/scene/lobby/LowTable";

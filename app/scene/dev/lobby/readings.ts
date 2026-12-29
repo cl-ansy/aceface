@@ -11,23 +11,14 @@ import {
   RGBA_S3TC_DXT5_Format,
   RGBAFormat,
 } from "three";
-import type { CompressedTexture, Object3D } from "three";
+import type { CompressedTexture } from "three";
 
 import type {
   FirstFrame,
   Stage,
   SwapReading,
 } from "@/scene/dev/lobby/lobbyAtoms";
-import { isMesh } from "@/scene/common/meshes/gltf/useModelNodes";
-
-function isCompressedTexture(value: unknown): value is CompressedTexture {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "isCompressedTexture" in value &&
-    value.isCompressedTexture === true
-  );
-}
+import { objectTextures } from "@/scene/lobby/warmUp";
 
 const MODEL_URL = "/assets/models/";
 const BYTES_PER_MB = 1_000_000;
@@ -77,30 +68,6 @@ export function networkBytes(until: number): {
       loads.filter(({ name }) => !name.includes(MODEL_URL)),
     ),
   };
-}
-
-/** The compressed textures an object's meshes draw, with those listed for shaders that take one of their own. */
-export function objectTextures(root: Object3D): ReadonlySet<CompressedTexture> {
-  const textures = new Set<CompressedTexture>();
-  const add = (values: ReadonlyArray<unknown>) => {
-    for (const value of values) {
-      if (isCompressedTexture(value)) {
-        textures.add(value);
-      }
-    }
-  };
-  root.traverse((object) => {
-    if (isMesh(object)) {
-      for (const material of [object.material].flat()) {
-        add(Object.values(material));
-      }
-    }
-    const { shaderTextures }: { shaderTextures?: unknown } = object.userData;
-    if (Array.isArray(shaderTextures)) {
-      add(shaderTextures);
-    }
-  });
-  return textures;
 }
 
 function textureBytes(texture: CompressedTexture): number {
