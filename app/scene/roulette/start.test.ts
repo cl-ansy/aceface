@@ -17,7 +17,9 @@ const GUEST: Account = {
 beforeEach(() => {
   vi.useFakeTimers();
   stubWebSocket();
-  vi.stubGlobal("fetch", async () => Response.json({ user: GUEST }));
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ user: GUEST, tableId: null }),
+  );
 });
 
 afterEach(() => {

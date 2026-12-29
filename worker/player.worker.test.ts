@@ -143,7 +143,34 @@ describe("GET /api/me", () => {
         name: expect.stringMatching(/^Guest \d{4}$/),
         canPickName: false,
       },
+      tableId: null,
     });
+  });
+
+  test("says which table has the player's money", async () => {
+    const page = await joinTable(cookie);
+    page.sit(3);
+    await page.until("seatJoined");
+
+    const response = await getMe();
+
+    expect(await response.json()).toMatchObject({ tableId: LOBBY_BLACKJACK });
+    page.act(3, { type: "leave" });
+    await page.until("seatLeft");
+    page.socket.close();
+  });
+
+  test("names no table once the player has left it", async () => {
+    const page = await joinTable(cookie);
+    page.sit(3);
+    await page.until("seatJoined");
+    page.act(3, { type: "leave" });
+    await page.until("seatLeft");
+
+    await waitFor(async () => {
+      expect(await (await getMe()).json()).toMatchObject({ tableId: null });
+    });
+    page.socket.close();
   });
 
   test("opens a new guest's wallet with the starting grant", async () => {

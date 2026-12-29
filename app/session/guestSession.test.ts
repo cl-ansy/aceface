@@ -34,7 +34,7 @@ function answer(path: string): Response {
     return new Response();
   }
   return isSignedIn
-    ? Response.json({ user: GUEST })
+    ? Response.json({ user: GUEST, tableId: null })
     : new Response(null, { status: 401 });
 }
 

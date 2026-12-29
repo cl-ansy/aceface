@@ -37,7 +37,9 @@ describe("createTableConnection", () => {
     vi.stubGlobal("fetch", (path: string) =>
       Promise.resolve(
         Response.json(
-          path.startsWith("/api/tables") ? { code: "ABC234" } : { user: GUEST },
+          path.startsWith("/api/tables")
+            ? { code: "ABC234" }
+            : { user: GUEST, tableId: null },
         ),
       ),
     );
@@ -135,7 +137,9 @@ describe("createTableConnection", () => {
       expect(addScript).toHaveBeenCalledOnce();
     });
 
-    vi.stubGlobal("fetch", async () => Response.json({ user: GUEST }));
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ user: GUEST, tableId: null }),
+    );
     announceAccountChange();
 
     await vi.waitFor(() => {

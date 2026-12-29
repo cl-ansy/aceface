@@ -176,6 +176,8 @@ export const meSchema = z.object({
     /** Whether you can pick a username, which is once and never as a guest. */
     canPickName: z.boolean(),
   }),
+  /** The table that has your money, by its name, or null. Its socket can still turn you away, since previews share wallets and not tables. */
+  tableId: z.string().nullable(),
 });
 export type MeAnswer = z.infer<typeof meSchema>;
 

@@ -112,7 +112,7 @@ function serverSays(account: Account | null): void {
     Promise.resolve(
       account === null
         ? new Response(null, { status: 401 })
-        : Response.json({ user: account }),
+        : Response.json({ user: account, tableId: null }),
     ),
   );
 }
@@ -275,7 +275,7 @@ describe("replacing the browser's account", () => {
       }
       return account === null
         ? new Response(null, { status: 401 })
-        : Response.json({ user: account });
+        : Response.json({ user: account, tableId: null });
     });
   }
   const setPassword = () =>
@@ -471,7 +471,7 @@ describe("replacing the browser's account", () => {
   ] as const)("says a used %s link is a %s", async (purpose, failure) => {
     vi.stubGlobal("fetch", async (path: string) =>
       path === "/api/me"
-        ? Response.json({ user: GUEST })
+        ? Response.json({ user: GUEST, tableId: null })
         : Response.json({ code: "INVALID_TOKEN" }, { status: 400 }),
     );
 
