@@ -17,6 +17,8 @@ const STOPPED_BY_CLOSE: ReadonlyMap<number, StoppedStatus> = new Map([
   [LOBBY_CLOSE_CODES.replaced, "openedElsewhere"],
 ]);
 
+const LOBBY_KIND: LobbyView["kind"] = "lobby";
+
 export type LobbyListener = (view: LobbyView) => void;
 
 export type LobbyConnection = {
@@ -67,7 +69,11 @@ export function createRemoteLobby({
 
   function receive(data: unknown): void {
     try {
-      latestView = lobbyMessageSchema.parse(JSON.parse(String(data)));
+      const message: unknown = JSON.parse(String(data));
+      if (!isLobbyMessage(message)) {
+        return;
+      }
+      latestView = lobbyMessageSchema.parse(message);
       code = latestView.code;
       views.tell(latestView);
     } catch (error) {
@@ -93,4 +99,14 @@ export function createRemoteLobby({
       views.close();
     },
   };
+}
+
+/** False for a kind this page is too old to know. */
+function isLobbyMessage(message: unknown): boolean {
+  return (
+    typeof message === "object" &&
+    message !== null &&
+    "kind" in message &&
+    message.kind === LOBBY_KIND
+  );
 }

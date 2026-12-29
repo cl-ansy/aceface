@@ -248,6 +248,16 @@ describe("what the lobby sends", () => {
   });
 });
 
+it("ignores a kind it doesn't know", async () => {
+  const { views, statuses } = await placed();
+
+  latestSocket().receive({ kind: "chat", text: "Hello" });
+  await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
+
+  expect([views.length, statuses.at(-1)]).toEqual([1, "online"]);
+  expect(FakeSocket.opened).toHaveLength(1);
+});
+
 describe("a lobby opened in too many tabs", () => {
   it("stops, and nothing tries again", async () => {
     const { statuses } = await placed();
