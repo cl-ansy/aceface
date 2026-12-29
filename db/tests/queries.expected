@@ -398,9 +398,14 @@ made|CD67EF
 == remove_table
 DELETE 0
 
+== create_lobby
+outcome|lobby_code
+made|HK45MN
+(1 row)
+
 == place_in_lobby
-lobby_code|has_seat
-K7M2QX|f
+lobby_code|has_seat|games
+K7M2QX|f|
 (1 row)
 
 == report_lobby
@@ -409,6 +414,11 @@ UPDATE 1
 == visit_lobby_table
 is_there
 t
+(1 row)
+
+== list_lobbies
+code|name|games|people|free_seats|is_full
+K7M2QX|||1|9|f
 (1 row)
 
 == visited_lobbies

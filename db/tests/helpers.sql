@@ -69,6 +69,17 @@ BEGIN
 END;
 $$;
 
+-- A player who has saved their account, so they can host a lobby.
+CREATE FUNCTION test.new_host() RETURNS uuid
+LANGUAGE plpgsql AS $$
+DECLARE
+  player uuid := test.new_player(0);
+BEGIN
+  UPDATE "user" SET "isAnonymous" = false WHERE "id" = player;
+  RETURN player;
+END;
+$$;
+
 -- A blackjack round where one player won 10 credits.
 CREATE FUNCTION test.save_round(
   instance uuid, seq bigint, player uuid,
