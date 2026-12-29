@@ -87,7 +87,7 @@ export class TableObject extends DurableObject<Env> {
       hasSockets: () => this.ctx.getWebSockets().some(isOpen),
       send: (userId, message) => {
         for (const socket of this.#openSocketsOf(userId)) {
-          socket.send(message);
+          this.#sendTo(socket, userId, () => message);
         }
       },
       markMoved: (userIds, seq) => {
@@ -223,25 +223,32 @@ export class TableObject extends DurableObject<Env> {
     this.#hosted().alarm();
   }
 
-  /** Closes a socket whose message fails, so the rest still get theirs and its page connects again for a snapshot. */
   #broadcast(messageFor: (userId: string) => string): void {
     for (const { socket, userId } of this.#attachedSockets()) {
-      if (!isOpen(socket)) {
-        continue;
+      if (isOpen(socket)) {
+        this.#sendTo(socket, userId, messageFor);
       }
-      try {
-        socket.send(messageFor(userId));
-      } catch (error) {
-        console.error(
-          JSON.stringify({
-            log: "updateUnsent",
-            table: this.#name,
-            user: userId,
-            error: error instanceof Error ? error.stack : String(error),
-          }),
-        );
-        closeSocket(socket, INTERNAL_ERROR, "Update failed");
-      }
+    }
+  }
+
+  /** Closes a socket whose message fails, so the rest still get theirs and its page connects again for a snapshot. */
+  #sendTo(
+    socket: WebSocket,
+    userId: string,
+    messageFor: (userId: string) => string,
+  ): void {
+    try {
+      socket.send(messageFor(userId));
+    } catch (error) {
+      console.error(
+        JSON.stringify({
+          log: "updateUnsent",
+          table: this.#name,
+          user: userId,
+          error: error instanceof Error ? error.stack : String(error),
+        }),
+      );
+      closeSocket(socket, INTERNAL_ERROR, "Update failed");
     }
   }
 

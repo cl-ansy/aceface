@@ -5,6 +5,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
 import { readNames } from "../accounts/playerNames.ts";
+import { INTERNAL_ERROR } from "../playerSockets.ts";
 import { createGuest, saveGuest, updateUser } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
 import { holdAnswer, newHold } from "../testing/holds.ts";
@@ -479,6 +480,39 @@ async function crowdFailed() {
   return { viewers };
 }
 
+/** Has the next wallet the table sends fail to go out. */
+function failNextWalletSend(): void {
+  const send: (this: WebSocket, message: string) => void =
+    WebSocket.prototype.send;
+  let hasFailed = false;
+  vi.spyOn(WebSocket.prototype, "send").mockImplementation(function (
+    this: WebSocket,
+    message,
+  ) {
+    const text = String(message);
+    if (!hasFailed && text.includes('"kind":"wallet"')) {
+      hasFailed = true;
+      throw new Error("The socket broke");
+    }
+    send.call(this, text);
+  });
+}
+
+/** Two viewers whose wallets are read in turn, the first of which can't be sent. */
+async function firstWalletUnsent() {
+  vi.spyOn(console, "error").mockReturnValue();
+  const [first, second] = [await createGuest(), await createGuest()];
+  await wallet(first);
+  await wallet(second);
+  const slow = holdAnswer(WALLET_READ);
+  const broken = await join(first.cookie);
+  const next = await join(second.cookie);
+  await slow.held();
+  failNextWalletSend();
+  slow.release();
+  return { broken, next };
+}
+
 describe("a crowd that connects at once", () => {
   test("has its wallets read on one client", async () => {
     const { viewers, queries } = await crowdArrived();
@@ -547,6 +581,18 @@ describe("a crowd that connects at once", () => {
     slow.release();
 
     expect(reported).toEqual(FULL_WALLET);
+  });
+
+  test("hears its wallets when one before them can't be sent", async () => {
+    const { next } = await firstWalletUnsent();
+
+    expect(await next.nextWallet()).toEqual(FULL_WALLET);
+  });
+
+  test("has the socket closed that a wallet can't be sent to", async () => {
+    const { broken } = await firstWalletUnsent();
+
+    expect(await broken.socket.closed).toEqual({ code: INTERNAL_ERROR });
   });
 
   describe("whose first wallet read fails", () => {
