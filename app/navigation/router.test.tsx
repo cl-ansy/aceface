@@ -250,9 +250,11 @@ async function emptyGame() {
   return { Page: () => null, start: () => () => undefined };
 }
 
-/** A tab with a lobby, at this address, and tables that do nothing. A table outside the lobby opens only when it's the one with your credits. */
-async function lobbyTab(path: string, seatTable: string | null = null) {
-  history.replaceState(null, "", path);
+/** A tab with a lobby, at this address or the one it's at, and tables that do nothing. A table outside the lobby opens only when it's the one with your credits. */
+async function lobbyTab(path?: string, seatTable: string | null = null) {
+  if (path !== undefined) {
+    history.replaceState(null, "", path);
+  }
   const store = createStore();
   store.set(seatTableAtom, seatTable);
   const lobby = fakeLobby();
@@ -413,17 +415,36 @@ describe("the lobby's address", () => {
     expect(at()).toEqual([LOBBY_PATH, null]);
   });
 
-  it("can be asked for again when going back led nowhere", async () => {
+  it("is where leaving a table leads when going back led nowhere", async () => {
     const { send, go, at } = await lobbyTab("/");
     await send(LOBBY);
     await go(LOBBY_TABLE);
     vi.spyOn(history, "back").mockImplementationOnce(() => undefined);
+
     await go(null);
     await act(() => vi.advanceTimersByTimeAsync(TRAVERSAL_TIMEOUT_MS));
+
+    expect(at()).toEqual([LOBBY_PATH, null]);
+  });
+
+  it("is where leaving its table leads when the entry before has become another lobby's", async () => {
+    history.replaceState(
+      { __TSR_index: 0, key: "first" },
+      "",
+      OTHER_LOBBY_PATH,
+    );
+    history.pushState(
+      { __TSR_index: 1, key: "second", fromLobby: LOBBY },
+      "",
+      LOBBY_TABLE_PATH,
+    );
+    const { connection, send, go, at } = await lobbyTab();
+    await send(LOBBY);
 
     await go(null);
 
     expect(at()).toEqual([LOBBY_PATH, null]);
+    expect(connection.enter).toHaveBeenLastCalledWith(LOBBY);
   });
 
   it("is where leaving leads from a table you opened by its link", async () => {

@@ -76,27 +76,50 @@ export function createTableRouter(
   const { history } = router;
   /** The last held move to another lobby, so an earlier one's answer doesn't count. */
   let latestMove: symbol | null = null;
-  /** Ends the wait for a Back or Forward of the page's own, or null with none on its way. */
-  let traversal: ReturnType<typeof setTimeout> | null = null;
+  /** A Back or Forward of the page's own that hasn't landed, or null. */
+  let traversal: {
+    readonly timeout: ReturnType<typeof setTimeout>;
+    readonly from: string;
+    /** Where it's meant to lead, or null for wherever it does. */
+    readonly place: Place | null;
+  } | null = null;
 
-  function endTraversal(): void {
-    if (traversal !== null) {
-      clearTimeout(traversal);
-      traversal = null;
+  history.subscribe(() => {
+    if (traversal === null) {
+      return;
     }
-  }
-
-  history.subscribe(endTraversal);
+    const { timeout, from, place } = traversal;
+    clearTimeout(timeout);
+    traversal = null;
+    const { pathname } = history.location;
+    // One that was held is still where it was.
+    if (
+      place !== null &&
+      pathname !== from &&
+      !isSamePlace(place, placeAt(pathname))
+    ) {
+      // A lobby that turned you away gave its entry to the one you stayed in. The blocker would answer only once that one's opening.
+      history.push(placePath(place), {}, { ignoreBlocker: true });
+    }
+  });
 
   /** One at a time, since the address stays the old one until it lands, and a second would go an entry too far. */
   function traverse(
     move: "back" | "forward",
+    place: Place | null = null,
     options?: Parameters<typeof history.back>[0],
   ): void {
-    if (traversal === null) {
-      traversal = setTimeout(endTraversal, TRAVERSAL_TIMEOUT_MS);
-      history[move](options);
+    if (traversal !== null) {
+      return;
     }
+    const timeout = setTimeout(() => {
+      traversal = null;
+      if (place !== null) {
+        history.push(placePath(place));
+      }
+    }, TRAVERSAL_TIMEOUT_MS);
+    traversal = { timeout, from: history.location.pathname, place };
+    history[move](options);
   }
 
   /** Leaves for the place Back or Forward led to, or says why not. */
@@ -167,7 +190,7 @@ export function createTableRouter(
       history.location.state.fromLobby === lobby
     ) {
       // Or each table you go to and leave would add two entries to press Back through.
-      traverse("back");
+      traverse("back", { lobby, table });
       return;
     }
     const place = { lobby, table };
@@ -218,7 +241,7 @@ export function createTableRouter(
           history.location.state.fromLobby === place.lobby
         ) {
           // Or Back would lead from the lobby to itself.
-          traverse("back", { ignoreBlocker: true });
+          traverse("back", place, { ignoreBlocker: true });
           return;
         }
         history.replace(placePath(place), {}, { ignoreBlocker: true });
