@@ -3,53 +3,52 @@ import { refusalIn, request, withPlainApostrophes } from "@/session/request";
 import {
   API_PATHS,
   IDEMPOTENCY_KEY_HEADER,
-  lobbySchema,
+  lobbyListSchema,
+  PERMANENT_TABLES,
   tableSchema,
 } from "../../apiContract.ts";
 import type {
   GameName,
-  LobbyTable,
-  NewTableRequest,
+  NewLobbyRequest,
+  OpenLobby,
 } from "../../apiContract.ts";
 
-export type { LobbyTable };
-
-const BAD_REQUEST = 400;
 const UNAUTHORIZED = 401;
 const NOT_FOUND = 404;
-const TOO_MANY_REQUESTS = 429;
 
 /** Why a request that changes nothing got no answer it could use. */
 export type ReadFailure = "noAnswer" | "sessionEnded" | "failed";
 
-export type TableRequestFailure =
-  "nameNotAllowed" | "tooManyTables" | ReadFailure;
+/** Why the server won't make a lobby, in its own words. */
+const NEW_LOBBY_REFUSALS = [
+  "nameNotAllowed",
+  "notSaved",
+  "tooManyLobbies",
+] as const;
 
-export type NewTableAnswer =
+export type NewLobbyFailure = (typeof NEW_LOBBY_REFUSALS)[number] | ReadFailure;
+
+export type NewLobbyAnswer =
   | { readonly kind: "made"; readonly code: string }
-  | { readonly kind: "failed"; readonly reason: TableRequestFailure };
+  | { readonly kind: "failed"; readonly reason: NewLobbyFailure };
 
 export type TableLookup =
   | { readonly kind: "found"; readonly code: string }
   | { readonly kind: "missing" }
   | { readonly kind: "failed"; readonly reason: ReadFailure };
 
-export type LobbyAnswer =
-  | { readonly kind: "listed"; readonly tables: ReadonlyArray<LobbyTable> }
+export type LobbiesAnswer =
+  | { readonly kind: "listed"; readonly lobbies: ReadonlyArray<OpenLobby> }
   | { readonly kind: "failed"; readonly reason: ReadFailure };
 
-/** Makes a table, which strangers find in the lobby. `key` is a UUID, and asking again with the same one gives the same table. */
-export async function requestNewTable(
+/** Makes a lobby with a table for each of `games`. `key` is a UUID, and asking again with the same one gives the same lobby. */
+export async function requestNewLobby(
   name: string,
-  game: GameName,
+  games: ReadonlyArray<GameName>,
   key: string,
-): Promise<NewTableAnswer> {
-  const body: NewTableRequest = {
-    name: sentName(name),
-    // Left out for blackjack, or a server from before the choice would refuse it.
-    ...(game !== "blackjack" && { game }),
-  };
-  const response = await request(API_PATHS.tables, {
+): Promise<NewLobbyAnswer> {
+  const body: NewLobbyRequest = { name: sentName(name), games };
+  const response = await request(API_PATHS.lobbies, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -60,21 +59,18 @@ export async function requestNewTable(
   if (response === null) {
     return { kind: "failed", reason: "noAnswer" };
   }
-  if (
-    response.status === TOO_MANY_REQUESTS &&
-    (await refusalIn(response)) === "tooManyTables"
-  ) {
-    return { kind: "failed", reason: "tooManyTables" };
-  }
-  if (
-    response.status === BAD_REQUEST &&
-    (await refusalIn(response)) === "nameNotAllowed"
-  ) {
-    return { kind: "failed", reason: "nameNotAllowed" };
+  if (!response.ok) {
+    const refusal = await refusalIn(response);
+    return {
+      kind: "failed",
+      reason:
+        NEW_LOBBY_REFUSALS.find((known) => known === refusal) ??
+        failureFor(response.status),
+    };
   }
   const code = await codeIn(response);
   return code === null
-    ? { kind: "failed", reason: failureFor(response.status) }
+    ? { kind: "failed", reason: "failed" }
     : { kind: "made", code };
 }
 
@@ -96,9 +92,21 @@ export async function findTable(code: string): Promise<TableLookup> {
     : { kind: "found", code: found };
 }
 
-/** The tables a player can join, in the order to show them. */
-export async function requestLobby(): Promise<LobbyAnswer> {
-  const response = await request(API_PATHS.lobby, { cache: "no-store" });
+/** Whether a table outside a lobby exists, by its name. The permanent ones always do, so only one a player made is asked about. */
+export async function lookUpTable(table: string): Promise<TableLookup> {
+  return PERMANENT_TABLES.includes(table)
+    ? { kind: "found", code: table }
+    : findTable(table);
+}
+
+/** The open lobbies, in the order to show them. With a code, only the one that has it, or none. */
+export async function requestLobbies(
+  code: string | null,
+): Promise<LobbiesAnswer> {
+  const query = code === null ? "" : `?code=${encodeURIComponent(code)}`;
+  const response = await request(`${API_PATHS.lobbies}${query}`, {
+    cache: "no-store",
+  });
   if (response === null) {
     return { kind: "failed", reason: "noAnswer" };
   }
@@ -106,8 +114,8 @@ export async function requestLobby(): Promise<LobbyAnswer> {
     return { kind: "failed", reason: failureFor(response.status) };
   }
   try {
-    const { tables } = lobbySchema.parse(await response.json());
-    return { kind: "listed", tables };
+    const { lobbies } = lobbyListSchema.parse(await response.json());
+    return { kind: "listed", lobbies };
   } catch {
     return { kind: "failed", reason: "failed" };
   }

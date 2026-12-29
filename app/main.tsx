@@ -1,31 +1,35 @@
-import { StrictMode, Suspense } from "react";
+import { StrictMode } from "react";
+import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { invalidate } from "@react-three/fiber";
+import { RouterProvider } from "@tanstack/react-router";
 
 import "@fontsource-variable/sofia-sans-extra-condensed";
 import "@fontsource-variable/sofia-sans-semi-condensed";
 import "@/styles/globals.css";
 
-import { LoadFailed, orLoadFailed } from "@/components/LoadFailed";
-import { connectedBlackjack } from "@/connection/blackjack";
-import { createTableConnection } from "@/connection/createTableConnection";
-import { tableAt } from "@/connection/tablePath";
+import { orLoadFailed } from "@/components/LoadFailed";
+import { createLobbyConnection } from "@/connection/createLobbyConnection";
+import { MAIN_TABLE, placeAt } from "@/connection/tablePath";
+import { LOBBY_PARAM, REPLAY_PARAM } from "@/dev/devParams";
+import { GameFailed } from "@/navigation/GameFailed";
+import { watchForNewVersion } from "@/navigation/newVersion";
+import { createPlaceOpener, openTableAtom } from "@/navigation/openTable";
+import { createTableRouter } from "@/navigation/router";
+import { TablePage } from "@/navigation/TablePage";
+import { createTableLookup } from "@/navigation/tableStanding";
 import {
   bindAccountChanges,
   bindAccountLinks,
   followAccountAtom,
 } from "@/state/accountAtoms";
 import AtomStoreProvider from "@/state/AtomStoreProvider";
-import { bindTableConnection } from "@/state/bindTableConnection";
+import { bindLobby } from "@/state/bindLobby";
 import { currentTableAtom } from "@/state/blackjackAtoms";
 import { atomStore } from "@/state/store";
-import Blackjack from "@/scene/blackjack/Blackjack";
-import { bindMotionPreferences } from "@/scene/common/timeline/motionPreferences";
-import { createTimeline } from "@/scene/blackjack/timeline/timeline";
-import { REPLAY_PARAM } from "@/dev/devParams";
-import type { Account } from "@/session/account";
+import { createGuestSession } from "@/session/guestSession";
+import { requestTurnstileToken, turnstileSiteKey } from "@/session/turnstile";
 
-import { gameAt } from "../apiContract.ts";
+import type { MeAnswer } from "../apiContract.ts";
 
 const ROOT_ELEMENT_ID = "root";
 
@@ -34,73 +38,87 @@ if (!rootElement) {
   throw new Error(`Missing #${ROOT_ELEMENT_ID} element`);
 }
 
-/** A roulette page whose chunk didn't load. There's nothing else on it. */
-function RouletteFailed() {
-  return (
-    <div className="flex h-full items-center">
-      <div className="bg-surface flex w-full justify-center px-4 py-6">
-        <LoadFailed />
-      </div>
-    </div>
-  );
+function onAccount(me: MeAnswer | null): void {
+  atomStore.set(followAccountAtom, me);
 }
 
-function onAccount(account: Account | null): void {
-  atomStore.set(followAccountAtom, account);
-}
-
-/** Binds the table as its chunk loads, outside React, so Strict Mode can't bind it twice. */
-async function loadRoulette() {
-  const { default: Page, startRoulette } =
-    await import("@/scene/roulette/start");
-  try {
-    startRoulette(atomStore, window, onAccount);
-  } catch (error) {
-    // oxlint-disable-next-line no-console -- the page only says that something didn't load
-    console.error("The roulette table didn't start", error);
-    throw error;
-  }
+async function loadReplay() {
+  const [{ default: Page }, { startReplay }] = await Promise.all([
+    import("@/scene/blackjack/start"),
+    import("@/dev/startReplay"),
+  ]);
+  startReplay(atomStore);
   return { default: Page };
 }
 
-const Roulette = orLoadFailed(loadRoulette, RouletteFailed);
-
-const params = new URLSearchParams(window.location.search);
-const isReplay = params.has(REPLAY_PARAM);
-const table = tableAt(window.location.pathname);
-// Only blackjack has a replay.
-const isRoulette = !isReplay && gameAt(table) === "roulette";
-
-atomStore.set(currentTableAtom, table);
-
-function startBlackjack(): void {
-  const timeline = createTimeline({ onWake: () => invalidate() });
-  if (isReplay) {
-    void import("@/dev/startReplay")
-      .then(({ startReplay }) => {
-        startReplay(atomStore, timeline);
-      })
-      .catch((error: unknown) => {
-        // oxlint-disable-next-line no-console -- nothing on the page says the replay is missing
-        console.error("The replay didn't load", error);
-      });
-  } else {
-    const connection = createTableConnection(
-      window,
-      connectedBlackjack,
-      onAccount,
-    );
-    bindTableConnection(atomStore, connection, timeline);
-  }
-  bindMotionPreferences(timeline, window);
+/** Only blackjack has a replay. */
+function replayPage(): ReactNode {
+  const table = placeAt(window.location.pathname).table ?? MAIN_TABLE;
+  atomStore.set(currentTableAtom, table);
+  atomStore.set(openTableAtom, {
+    table,
+    Page: orLoadFailed(loadReplay, GameFailed),
+  });
+  return <TablePage />;
 }
 
-if (!isRoulette) {
-  startBlackjack();
+/** The lobby on its own, with no table to connect to. */
+function lobbyPage(): ReactNode {
+  atomStore.set(openTableAtom, {
+    table: LOBBY_PARAM,
+    Page: orLoadFailed(() => import("@/scene/dev/lobby/LobbyPage"), GameFailed),
+  });
+  return <TablePage />;
 }
-if (!isReplay) {
+
+function tablesPage(): ReactNode {
   bindAccountChanges(atomStore);
+  // Before the router, which would keep a link's token with the address.
   bindAccountLinks(atomStore, window);
+  const session = createGuestSession(
+    (signal) =>
+      requestTurnstileToken(turnstileSiteKey(window.location.hostname), {
+        signal,
+      }),
+    onAccount,
+  );
+  const lobby = createLobbyConnection(window, session);
+  if (lobby !== null) {
+    bindLobby(atomStore, lobby);
+  }
+  const openPlace = createPlaceOpener({
+    store: atomStore,
+    win: window,
+    access: { session, lookUp: createTableLookup(atomStore) },
+    starts: {
+      blackjack: async () => {
+        const { default: Page, startBlackjack } =
+          await import("@/scene/blackjack/start");
+        return { Page, start: startBlackjack };
+      },
+      roulette: async () => {
+        const { default: Page, startRoulette } =
+          await import("@/scene/roulette/start");
+        return { Page, start: startRoulette };
+      },
+    },
+    isNewVersionOut: watchForNewVersion(atomStore, import.meta.url),
+    reload: () => {
+      // The router writes the address a moment after it opens a table.
+      router.history.flush();
+      location.reload();
+    },
+  });
+  const router = createTableRouter(atomStore, openPlace);
+  return <RouterProvider router={router} />;
+}
+
+function page(): ReactNode {
+  const params = new URLSearchParams(window.location.search);
+  if (params.has(REPLAY_PARAM)) {
+    return replayPage();
+  }
+  return params.has(LOBBY_PARAM) ? lobbyPage() : tablesPage();
 }
 
 void import("@/dev/startDevPanel")
@@ -115,15 +133,7 @@ void import("@/dev/startDevPanel")
 createRoot(rootElement).render(
   <StrictMode>
     <AtomStoreProvider>
-      <main className="h-dvh">
-        {isRoulette ? (
-          <Suspense fallback={null}>
-            <Roulette />
-          </Suspense>
-        ) : (
-          <Blackjack />
-        )}
-      </main>
+      <main className="h-dvh">{page()}</main>
     </AtomStoreProvider>
   </StrictMode>,
 );

@@ -23,14 +23,15 @@ import {
   reserveGuess,
 } from "./passwordGuesses.ts";
 import { requestPool, withClient } from "../postgres.ts";
-import { createTable } from "../table/tableCodes.ts";
 import {
   cookiesFrom,
   ORIGIN,
   signInAsGuest,
   stubTurnstile,
 } from "../testing/guest.ts";
+import { addCodedTable } from "../testing/codedTables.ts";
 import { asOwner, changeBalance } from "../testing/ledger.ts";
+import { joinLobby } from "../testing/lobbies.ts";
 import {
   endClients,
   holdUser,
@@ -43,6 +44,7 @@ import {
   watchQueries,
 } from "../testing/queries.ts";
 import { acceptSocket, requestSocket } from "../testing/socket.ts";
+import { LOBBY_BLACKJACK, openTestLobby } from "../testing/testLobby.ts";
 
 type Me = {
   user: {
@@ -76,6 +78,7 @@ let emails: Array<Email>;
 let requestCount = 0;
 
 beforeAll(async () => {
+  await openTestLobby();
   const { password } = await createAuth(env, ORIGIN, db).$context;
   passwordHash = await password.hash(PASSWORD);
 });
@@ -335,7 +338,7 @@ function refuseNextEmail() {
   return vi.spyOn(console, "error").mockReturnValue();
 }
 
-async function openSocket(cookie: string, table = "main") {
+async function openSocket(cookie: string, table = LOBBY_BLACKJACK) {
   const socket = acceptSocket(await requestSocket({ cookie }, table));
   await socket.next();
   return socket;
@@ -1074,24 +1077,28 @@ describe("changing a password", () => {
 
 test("a new password closes the player's sockets at every table they've been to", async () => {
   const { user, cookie } = await newAccount("tables@example.com");
-  const newTable = () =>
-    createTable(
-      db,
-      user.id,
-      crypto.randomUUID(),
-      "192.0.2.1",
-      null,
-      "blackjack",
-      new Date(),
-    );
-  const codes = [await newTable(), await newTable()];
+  const codes = [await addCodedTable(user.id), await addCodedTable(user.id)];
   const sockets = await Promise.all(
-    codes.map((code) => openSocket(cookie, code ?? "")),
+    codes.map((code) => openSocket(cookie, code)),
   );
 
   await changePassword(cookie);
 
   const closed = await Promise.all(sockets.map((socket) => socket.closed));
+  expect(closed).toEqual([
+    { code: POLICY_VIOLATION },
+    { code: POLICY_VIOLATION },
+  ]);
+});
+
+test("a new password closes the player's sockets in a lobby and at its tables", async () => {
+  const { cookie } = await newAccount("lobby@example.com");
+  const lobby = await joinLobby(cookie);
+  const table = await openSocket(cookie, `${lobby.code}-roulette-1`);
+
+  await changePassword(cookie);
+
+  const closed = await Promise.all([lobby.socket.closed, table.closed]);
   expect(closed).toEqual([
     { code: POLICY_VIOLATION },
     { code: POLICY_VIOLATION },

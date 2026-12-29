@@ -18,6 +18,8 @@ export type Vacancy = {
   /** Since when nobody has been here, once that's long enough for a cleanup, or null. It's tried again later if it fails. */
   readonly takeDue: () => number | null;
   readonly removeIfUnused: (vacatedAt: number) => Promise<void>;
+  /** Whether nobody's here and no money is owed to or by anyone. */
+  readonly isUnused: () => boolean;
 };
 
 /** How long nobody has been at the table, and its end once that's long enough. */
@@ -95,5 +97,6 @@ export function createVacancy(
       return vacatedAt;
     },
     removeIfUnused,
+    isUnused,
   };
 }

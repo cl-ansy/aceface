@@ -9,6 +9,7 @@ import { exports } from "cloudflare:workers";
 import {
   afterAll,
   afterEach,
+  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -20,11 +21,12 @@ import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
 import { VACANT_MS } from "./alarmTime.ts";
 import { payoutEntry } from "../ledgerEntries.ts";
 import { buyIn, openWallet, recordEntries } from "../money.ts";
+import { USER_ID_HEADER } from "../playerSockets.ts";
 import { requestPool } from "../postgres.ts";
 import { MAX_RETRY_MS, RETRY_MS } from "./retries.ts";
-import { createTable, hasTable, visitTable } from "./tableCodes.ts";
-import { USER_ID_HEADER } from "./tableObject.ts";
+import { hasTable, visitTable } from "./tableCodes.ts";
 import { tableName } from "./tables.ts";
+import { addCodedTable } from "../testing/codedTables.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
 import { holdAnswer } from "../testing/holds.ts";
@@ -43,6 +45,7 @@ import {
 } from "../testing/seats.ts";
 import type { TablePlayer } from "../testing/seats.ts";
 import { acceptSocket, requestSocket } from "../testing/socket.ts";
+import { LOBBY_BLACKJACK, openTestLobby } from "../testing/testLobby.ts";
 import { waitFor } from "../testing/waitFor.ts";
 
 const BET_CENTS = 1000;
@@ -59,6 +62,8 @@ const UNKNOWN_CODE = "ZZZZZZ";
 const REMOVAL = /DELETE FROM live_tables/;
 
 const db = requestPool();
+
+beforeAll(openTestLobby);
 
 afterAll(() => db.end());
 
@@ -92,20 +97,8 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function newTable(): Promise<string> {
-  const made = await createTable(
-    db,
-    owner.id,
-    crypto.randomUUID(),
-    crypto.randomUUID(),
-    null,
-    "blackjack",
-    new Date(),
-  );
-  if (made === null) {
-    throw new Error("The owner is past a limit");
-  }
-  return made;
+function newTable(): Promise<string> {
+  return addCodedTable(owner.id);
 }
 
 async function join(guest: Guest, table = code): Promise<TablePlayer> {
@@ -311,7 +304,7 @@ test("two tables play a round at once and settle to the wallets", async () => {
 
 describe("a sit while the player's money is at another table", () => {
   test("is refused as an unsettled hand", async () => {
-    await sit(owner, "main");
+    await sit(owner, LOBBY_BLACKJACK);
     const player = await join(owner);
 
     player.sit(3);
@@ -327,7 +320,7 @@ describe("a sit while the player's money is at another table", () => {
     await player.nextWallet();
     const first = {
       userId: owner.id,
-      tableId: "main",
+      tableId: LOBBY_BLACKJACK,
       ref: crypto.randomUUID(),
     };
 
@@ -351,7 +344,7 @@ describe("a sit while the player's money is at another table", () => {
     await player.nextWallet();
     const first = {
       userId: owner.id,
-      tableId: "main",
+      tableId: LOBBY_BLACKJACK,
       ref: crypto.randomUUID(),
     };
 
@@ -370,7 +363,7 @@ describe("a sit while the player's money is at another table", () => {
     );
 
     expect(await openWallet(db, owner.id)).toMatchObject({ balanceCents: 600 });
-    expect(await openSittings(owner)).toEqual(["main"]);
+    expect(await openSittings(owner)).toEqual([LOBBY_BLACKJACK]);
   });
 });
 
@@ -379,16 +372,16 @@ describe("a page open at another table", () => {
     const page = await join(owner);
     await page.nextWallet();
 
-    await sit(owner, "main");
+    await sit(owner, LOBBY_BLACKJACK);
 
     expect(await page.nextWallet()).toMatchObject({
       balanceCents: 0,
-      tableId: "main",
+      tableId: LOBBY_BLACKJACK,
     });
   });
 
   test("hears of a cash-out", async () => {
-    const page = await join(owner, "main");
+    const page = await join(owner, LOBBY_BLACKJACK);
     await page.nextWallet();
     const player = await sit(owner);
     await page.nextWallet();
@@ -404,7 +397,7 @@ describe("a page open at another table", () => {
   test("hears of a sit the alarm refunds", async () => {
     const ref = await crashWithPendingSit(owner.id, tableNamed(code));
     await buyIn(db, { userId: owner.id, tableId: code, ref });
-    const page = await join(owner, "main");
+    const page = await join(owner, LOBBY_BLACKJACK);
     expect(await page.nextWallet()).toMatchObject({ tableId: code });
 
     await runDurableObjectAlarm(tableNamed(code));
@@ -417,7 +410,7 @@ describe("a page open at another table", () => {
 
   test("hears of a cash-out the alarm sends after Postgres refused it", async () => {
     const log = vi.spyOn(console, "error").mockReturnValue();
-    const page = await join(owner, "main");
+    const page = await join(owner, LOBBY_BLACKJACK);
     await page.nextWallet();
     const player = await sit(owner);
     await page.nextWallet();
@@ -580,8 +573,7 @@ describe("a table is kept", () => {
   });
 
   test("when it's main, however long nobody comes", async () => {
-    await join(owner, "main");
-    players[0]?.player.socket.close();
+    acceptSocket(await requestSocket({ cookie: owner.cookie }, "main"));
     await socketsGone("main");
 
     await runCleanup("main");
@@ -736,11 +728,13 @@ describe("a table that was deleted while its object ran", () => {
     await cleanedUp();
     const { webSocket } = await requestLate();
     webSocket?.accept();
+    const closedAt = Date.now();
 
     webSocket?.close();
 
+    // Not the time it is now, which each check moves on.
     await waitFor(async () => {
-      expect(await vacatedAt()).toBe(Date.now());
+      expect(await vacatedAt()).toBeGreaterThanOrEqual(closedAt);
     });
   });
 
@@ -782,12 +776,12 @@ test("an object a late call wakes after its table is gone cleans itself up", asy
 test.each(["vacated_at", "reported_seats"])(
   "a table stored before it had %s still loads",
   async (column) => {
-    await runInDurableObject(tableNamed("main"), (_, { storage }) => {
+    await runInDurableObject(tableNamed(LOBBY_BLACKJACK), (_, { storage }) => {
       storage.sql.exec(`ALTER TABLE table_record DROP COLUMN ${column}`);
     });
-    await evictDurableObject(tableNamed("main"));
+    await evictDurableObject(tableNamed(LOBBY_BLACKJACK));
 
-    const player = await sit(owner, "main");
+    const player = await sit(owner, LOBBY_BLACKJACK);
 
     expect(player.seq()).toBeGreaterThan(0);
   },

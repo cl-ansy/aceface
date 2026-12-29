@@ -11,6 +11,7 @@ import { seatedTable } from "@aceface/engine/blackjack/testing";
 
 import RulesDialog from "@/scene/blackjack/panels/RulesDialog";
 import { TableDialog } from "@/scene/common/panels/TableDialog";
+import { accountAtom } from "@/state/accountAtoms";
 import { tableViewAtom } from "@/state/blackjackAtoms";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 import { tableDialogAtom } from "@/state/tableAtoms";
@@ -26,7 +27,7 @@ it.each<[string, ReactNode, (store: Store) => void]>([
   [
     "a table dialog",
     <TableDialog key="table" />,
-    (store) => store.set(tableDialogAtom, "join"),
+    (store) => store.set(tableDialogAtom, "new"),
   ],
 ])("gives focus back to what opened %s", async (_, dialog, open) => {
   const store = createStore();
@@ -50,24 +51,30 @@ it.each<[string, ReactNode, (store: Store) => void]>([
 it("gives focus back to what opened a dialog last", async () => {
   const store = createStore();
   store.set(tableViewAtom, viewFor(seatedTable([]), []));
-  const openJoin = () => store.set(tableDialogAtom, "join");
+  store.set(accountAtom, {
+    id: "player-1",
+    email: "ada@example.com",
+    name: "Ada",
+    canPickName: false,
+  });
+  const openNewLobby = () => store.set(tableDialogAtom, "new");
   render(
     <Provider store={store}>
-      <button type="button" onClick={openJoin}>
+      <button type="button" onClick={openNewLobby}>
         First
       </button>
-      <button type="button" onClick={openJoin}>
+      <button type="button" onClick={openNewLobby}>
         Second
       </button>
       <TableDialog />
     </Provider>,
   );
   await userEvent.click(screen.getByRole("button", { name: "First" }));
-  await screen.findByLabelText("Code");
+  await screen.findByLabelText("Name (optional)");
   await userEvent.keyboard("{Escape}");
   const second = screen.getByRole("button", { name: "Second" });
   await userEvent.click(second);
-  await screen.findByLabelText("Code");
+  await screen.findByLabelText("Name (optional)");
 
   await userEvent.keyboard("{Escape}");
 

@@ -3,15 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerMessage } from "@aceface/engine/blackjack";
 
 import { createTableConnection } from "@/connection/createTableConnection";
+import type { ServerAccess } from "@/connection/createTableConnection";
 import { connectedBlackjack, localBlackjack } from "@/connection/blackjack";
 import type { TableConnection } from "@/connection/blackjack";
 import { createLocalTable } from "@/connection/LocalTable";
 import { connectedRoulette, localRoulette } from "@/connection/roulette";
-import { FakeDocument } from "@/connection/testing/fakeDocument";
 import { latestSocket, stubWebSocket } from "@/connection/testing/fakeSocket";
+import { fakeWindow } from "@/connection/testing/fakeWindow";
+import { MAIN_TABLE, ROULETTE_TABLE } from "@/connection/tablePath";
 import { stubLocalStorage } from "@/lib/testing/fakeStorage";
-import { announceAccountChange } from "@/session/account";
-import type { Account } from "@/session/account";
+import { createGuestSession } from "@/session/guestSession";
 
 async function firstMessage(
   connection: TableConnection,
@@ -22,32 +23,20 @@ async function firstMessage(
   return listener.mock.calls[0]?.[0];
 }
 
-const onAccount = vi.fn<(account: Account | null) => void>();
-const GUEST: Account = {
+const GUEST = {
   id: "ada",
   email: null,
   name: "Guest 4821",
   canPickName: false,
 };
-
-function windowAt(origin: string, pathname = "/") {
-  const { hostname } = new URL(origin);
-  return Object.assign(new EventTarget(), {
-    document: new FakeDocument(),
-    location: { hostname, origin, pathname },
-  });
-}
+const ACCESS: ServerAccess = {
+  session: { signIn: () => Promise.resolve("signedIn") },
+  lookUp: (table) => Promise.resolve({ kind: "found", code: table }),
+};
 
 describe("createTableConnection", () => {
   beforeEach(() => {
     stubWebSocket();
-    vi.stubGlobal("fetch", (path: string) =>
-      Promise.resolve(
-        Response.json(
-          path.startsWith("/api/tables") ? { code: "ABC234" } : { user: GUEST },
-        ),
-      ),
-    );
   });
 
   afterEach(() => {
@@ -58,13 +47,14 @@ describe("createTableConnection", () => {
   it.each([
     ["https://gambaly.com", "wss://gambaly.com/table/main/socket"],
     ["http://localhost:5173", "ws://localhost:5173/table/main/socket"],
-  ])("plays at %s's table by default", async (origin, socketUrl) => {
+  ])("plays at %s by default", async (origin, socketUrl) => {
     vi.stubEnv("VITE_TABLE_CONNECTION", undefined);
 
     const connection = createTableConnection(
-      windowAt(origin),
+      fakeWindow(origin).win,
+      MAIN_TABLE,
       connectedBlackjack,
-      onAccount,
+      ACCESS,
     );
 
     await vi.waitFor(() => {
@@ -73,11 +63,12 @@ describe("createTableConnection", () => {
     connection.close();
   });
 
-  it("plays at the table whose code is in the path", async () => {
+  it("plays at a table with a code", async () => {
     const connection = createTableConnection(
-      windowAt("https://gambaly.com", "/t/abc234"),
+      fakeWindow("https://gambaly.com").win,
+      "ABC234",
       connectedBlackjack,
-      onAccount,
+      ACCESS,
     );
 
     await vi.waitFor(() => {
@@ -86,65 +77,61 @@ describe("createTableConnection", () => {
     connection.close();
   });
 
-  it("asks the server nothing about main", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
+  it("stops at a table that's missing", async () => {
     const connection = createTableConnection(
-      windowAt("https://gambaly.com", "/"),
+      fakeWindow("https://gambaly.com").win,
+      "ABC234",
       connectedBlackjack,
-      onAccount,
+      { ...ACCESS, lookUp: () => Promise.resolve({ kind: "missing" }) },
     );
+    const onStatus = vi.fn();
+
+    connection.subscribeStatus(onStatus);
 
     await vi.waitFor(() => {
-      expect(latestSocket().url).toContain("/table/main/socket");
+      expect(onStatus).toHaveBeenLastCalledWith("tableMissing");
     });
-
-    expect(fetchSpy.mock.calls.map(([path]) => path)).toEqual(["/api/me"]);
     connection.close();
   });
 
-  it("asks the server nothing about the roulette table", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const connection = createTableConnection(
-      windowAt("https://gambaly.com", "/t/roulette"),
-      connectedRoulette,
-      onAccount,
-    );
-
-    await vi.waitFor(() => {
-      expect(latestSocket().url).toContain("/table/roulette/socket");
-    });
-
-    expect(fetchSpy.mock.calls.map(([path]) => path)).toEqual(["/api/me"]);
-    connection.close();
-  });
-
-  it("stops waiting for Turnstile once another tab makes the guest", async () => {
-    const script = Object.assign(new EventTarget(), { remove: vi.fn() });
-    const addScript = vi.fn<(element: unknown) => void>();
+  it("leaves a sign-in under way for the next table when it closes", async () => {
+    let guestCount = 0;
     stubLocalStorage();
-    vi.stubGlobal("window", {});
-    vi.stubGlobal("document", {
-      head: { append: addScript },
-      createElement: () => script,
+    vi.stubGlobal("fetch", async (path: string) => {
+      if (path !== "/api/me") {
+        guestCount += 1;
+        return new Response();
+      }
+      return guestCount === 0
+        ? new Response(null, { status: 401 })
+        : Response.json({ user: GUEST, tableId: null });
     });
-    vi.stubGlobal("fetch", async () => new Response(null, { status: 401 }));
-    const connection = createTableConnection(
-      windowAt("https://gambaly.com"),
-      connectedBlackjack,
-      onAccount,
-    );
+    const { promise: token, resolve } = Promise.withResolvers<string>();
+    const requestToken = vi.fn(() => token);
+    const access = {
+      ...ACCESS,
+      session: createGuestSession(requestToken, vi.fn()),
+    };
+    const { win } = fakeWindow("https://gambaly.com");
+    const open = (table: string) =>
+      createTableConnection(win, table, connectedBlackjack, access);
+    const left = open(MAIN_TABLE);
     await vi.waitFor(() => {
-      expect(addScript).toHaveBeenCalledOnce();
+      expect(requestToken).toHaveBeenCalledOnce();
     });
 
-    vi.stubGlobal("fetch", async () => Response.json({ user: GUEST }));
-    announceAccountChange();
+    left.close();
+    const next = open("ABC234");
+    resolve("the-token");
 
     await vi.waitFor(() => {
-      expect(latestSocket().url).toContain("/table/main/socket");
+      expect(latestSocket().url).toContain("/table/ABC234/socket");
     });
-    connection.close();
-    script.dispatchEvent(new Event("error"));
+    expect({ guestCount, asked: requestToken.mock.calls.length }).toEqual({
+      guestCount: 1,
+      asked: 1,
+    });
+    next.close();
   });
 
   it("creates a local table when VITE_TABLE_CONNECTION is local", async () => {
@@ -152,9 +139,10 @@ describe("createTableConnection", () => {
 
     const message = await firstMessage(
       createTableConnection(
-        windowAt("https://gambaly.com"),
+        fakeWindow("https://gambaly.com").win,
+        MAIN_TABLE,
         connectedBlackjack,
-        onAccount,
+        ACCESS,
       ),
     );
 
@@ -163,12 +151,13 @@ describe("createTableConnection", () => {
     );
   });
 
-  it("creates a local roulette table at the page's address", async () => {
+  it("creates a local roulette table", async () => {
     vi.stubEnv("VITE_TABLE_CONNECTION", "local");
     const connection = createTableConnection(
-      windowAt("https://gambaly.com", "/t/roulette"),
+      fakeWindow("https://gambaly.com").win,
+      ROULETTE_TABLE,
       connectedRoulette,
-      onAccount,
+      ACCESS,
     );
     const onMessage = vi.fn();
     const onWallet = vi.fn();
@@ -191,9 +180,10 @@ describe("createTableConnection", () => {
 
     expect(() =>
       createTableConnection(
-        windowAt("https://gambaly.com"),
+        fakeWindow("https://gambaly.com").win,
+        MAIN_TABLE,
         connectedBlackjack,
-        onAccount,
+        ACCESS,
       ),
     ).toThrow("Unknown VITE_TABLE_CONNECTION: carrierPigeon");
   });

@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Store } from "jotai";
+import { describe, expect, it } from "vitest";
 
 import type { Hand } from "@aceface/engine/blackjack";
 
-import { tableAt } from "@/connection/tablePath";
 import { BALL_LANDS_MS } from "@/scene/roulette/timeline/timing";
 import {
   ANSWER_TIMEOUT_MS,
@@ -79,32 +79,19 @@ function leftHandBehind() {
   return table;
 }
 
+/** The table the router has been told to go to, or null. */
+function goingTo({ store }: { store: Store }): string | null {
+  const target = store.get(tableSwitchAtom);
+  return target?.status === "going" ? target.table : null;
+}
+
 describe("going to another table", () => {
-  const assign = vi.fn<(url: string) => void>();
-
-  beforeEach(() => {
-    assign.mockReset();
-    vi.stubGlobal("location", { assign });
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
   it("goes at once with no seat to leave", () => {
-    const { store } = sharedTable({ seats: [1], you: null });
+    const table = sharedTable({ seats: [1], you: null });
 
-    store.set(switchTableAtom, OTHER_TABLE);
+    table.store.set(switchTableAtom, OTHER_TABLE);
 
-    expect(assign).toHaveBeenCalledWith("/t/ABC234");
-  });
-
-  it("goes to main at its own address", () => {
-    const { store } = sharedTable({ seats: [1], you: null });
-
-    store.set(switchTableAtom, "main");
-
-    expect(assign).toHaveBeenCalledWith("/t/blackjack");
+    expect(goingTo(table)).toBe(OTHER_TABLE);
   });
 
   it("leaves your seat first", () => {
@@ -114,42 +101,42 @@ describe("going to another table", () => {
   });
 
   it("waits for your wallet once your seat is left", () => {
-    const { play, wait } = leaving();
+    const table = leaving();
 
-    play({ type: "leave", seat: YOU });
-    wait(LANDED_MS);
+    table.play({ type: "leave", seat: YOU });
+    table.wait(LANDED_MS);
 
-    expect(assign).not.toHaveBeenCalled();
+    expect(goingTo(table)).toBeNull();
   });
 
   it("goes once your wallet has your credits back", () => {
-    const { play, wait, report } = leaving();
-    play({ type: "leave", seat: YOU });
+    const table = leaving();
+    table.play({ type: "leave", seat: YOU });
 
-    report(BALANCE_CENTS);
-    wait(LANDED_SOON_MS);
+    table.report(BALANCE_CENTS);
+    table.wait(LANDED_SOON_MS);
 
-    expect(assign.mock.calls).toEqual([["/t/ABC234"]]);
+    expect(goingTo(table)).toBe(OTHER_TABLE);
   });
 
   it("doesn't go for a wallet that comes while you're still seated", () => {
-    const { report } = leaving();
+    const table = leaving();
 
-    report(0);
+    table.report(0);
 
-    expect(assign).not.toHaveBeenCalled();
+    expect(goingTo(table)).toBeNull();
   });
 
   it("waits for a seat you had already left", () => {
-    const { store, play, wait, report } = sharedTable({ seats: [YOU, 5] });
-    play({ type: "leave", seat: YOU });
-    wait(LANDED_MS);
-    store.set(switchTableAtom, OTHER_TABLE);
-    const goneBefore = assign.mock.calls.length;
+    const table = sharedTable({ seats: [YOU, 5] });
+    table.play({ type: "leave", seat: YOU });
+    table.wait(LANDED_MS);
+    table.store.set(switchTableAtom, OTHER_TABLE);
+    const before = goingTo(table);
 
-    report(BALANCE_CENTS);
+    table.report(BALANCE_CENTS);
 
-    expect([goneBefore, assign.mock.calls.length]).toEqual([0, 1]);
+    expect([before, goingTo(table)]).toEqual([null, OTHER_TABLE]);
   });
 
   it("asks to leave only once", () => {
@@ -248,16 +235,16 @@ describe("going to another table", () => {
   });
 
   it("doesn't go by itself after a drop", () => {
-    const { status, playUnheard, snapshot, report, wait } = leaving();
-    status("reconnecting");
-    playUnheard({ type: "leave", seat: YOU });
-    snapshot();
-    status("online");
+    const table = leaving();
+    table.status("reconnecting");
+    table.playUnheard({ type: "leave", seat: YOU });
+    table.snapshot();
+    table.status("online");
 
-    report(BALANCE_CENTS);
-    wait(LANDED_MS);
+    table.report(BALANCE_CENTS);
+    table.wait(LANDED_MS);
 
-    expect(assign).not.toHaveBeenCalled();
+    expect(goingTo(table)).toBeNull();
   });
 
   it("fails when your money doesn't come", () => {
@@ -281,20 +268,20 @@ describe("going to another table", () => {
   });
 
   it("doesn't go by itself when your money comes too late", () => {
-    const { report } = timedOut();
+    const table = timedOut();
 
-    report(BALANCE_CENTS);
+    table.report(BALANCE_CENTS);
 
-    expect(assign).not.toHaveBeenCalled();
+    expect(goingTo(table)).toBeNull();
   });
 
   it("goes when you ask again after your money came late", () => {
-    const { store, report } = timedOut();
-    report(BALANCE_CENTS);
+    const table = timedOut();
+    table.report(BALANCE_CENTS);
 
-    store.set(switchTableAtom, OTHER_TABLE);
+    table.store.set(switchTableAtom, OTHER_TABLE);
 
-    expect(assign).toHaveBeenCalledOnce();
+    expect(goingTo(table)).toBe(OTHER_TABLE);
   });
 
   it("fails when a seat you had already left never pays", () => {
@@ -328,21 +315,21 @@ describe("going to another table", () => {
 
   it("outlasts a full table's round that your leave starts", () => {
     const others = [1, 2, 4, 5, 6, 7] as const;
-    const { store, play, wait, report } = sharedTable({
+    const table = sharedTable({
       seats: [YOU, ...others],
       shoeTop: DEALER_BLACKJACK,
     });
-    play(...others.map(bet));
-    store.set(switchTableAtom, OTHER_TABLE);
-    play({ type: "leave", seat: YOU });
-    report(BALANCE_CENTS);
+    table.play(...others.map(bet));
+    table.store.set(switchTableAtom, OTHER_TABLE);
+    table.play({ type: "leave", seat: YOU });
+    table.report(BALANCE_CENTS);
     const leftAt = Date.now();
 
-    while (assign.mock.calls.length === 0 && Date.now() - leftAt < LANDED_MS) {
-      wait(STEP_MS);
+    while (goingTo(table) === null && Date.now() - leftAt < LANDED_MS) {
+      table.wait(STEP_MS);
     }
 
-    expect(assign).toHaveBeenCalledOnce();
+    expect(goingTo(table)).toBe(OTHER_TABLE);
   });
 
   it("can't start while the link is down and you're seated", () => {
@@ -354,12 +341,12 @@ describe("going to another table", () => {
   });
 
   it("goes at once from a page that has stopped", () => {
-    const { store, status } = sharedTable({ seats: [YOU, 5] });
-    status("openedElsewhere");
+    const table = sharedTable({ seats: [YOU, 5] });
+    table.status("openedElsewhere");
 
-    store.set(switchTableAtom, OTHER_TABLE);
+    table.store.set(switchTableAtom, OTHER_TABLE);
 
-    expect(assign).toHaveBeenCalledWith("/t/ABC234");
+    expect(goingTo(table)).toBe(OTHER_TABLE);
   });
 });
 
@@ -386,17 +373,14 @@ describe("money at another table", () => {
     expect(store.get(moneyElsewhereAtom)).toBeNull();
   });
 
-  it.each(["/", "/t/blackjack"])(
-    "isn't elsewhere at %s when main has it",
-    (path) => {
-      const { store, report } = sharedTable({ seats: [1], you: null });
-      store.set(currentTableAtom, tableAt(path));
+  it("isn't elsewhere at main when main has it", () => {
+    const { store, report } = sharedTable({ seats: [1], you: null });
+    store.set(currentTableAtom, "main");
 
-      report(0, { tableId: "main" });
+    report(0, { tableId: "main" });
 
-      expect(store.get(moneyElsewhereAtom)).toBeNull();
-    },
-  );
+    expect(store.get(moneyElsewhereAtom)).toBeNull();
+  });
 
   it("doesn't leave you broke", () => {
     expect(playingElsewhere().store.get(isBrokeAtom)).toBe(false);

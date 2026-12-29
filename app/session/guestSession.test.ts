@@ -7,24 +7,28 @@ import {
   onAccountChange,
   rememberEmailAccount,
 } from "@/session/account";
-import type { Account } from "@/session/account";
 import { createGuestSession, LOCK_TIMEOUT_MS } from "@/session/guestSession";
 import type { SignInResult } from "@/session/guestSession";
 
+import type { MeAnswer } from "../../apiContract.ts";
+
 const ME = "/api/me";
 const SIGN_IN = "/api/auth/sign-in/anonymous";
-const GUEST: Account = {
-  id: "guest-1",
-  email: null,
-  name: "Guest 4821",
-  canPickName: false,
+const GUEST: MeAnswer = {
+  user: {
+    id: "guest-1",
+    email: null,
+    name: "Guest 4821",
+    canPickName: false,
+  },
+  tableId: null,
 };
 
 /** The server and the cookie every tab of the browser shares. */
 let isSignedIn: boolean;
 let guestCount: number;
 let fetchStub: ReturnType<typeof vi.fn<typeof fetch>>;
-const onAccount = vi.fn<(account: Account | null) => void>();
+const onAccount = vi.fn<(me: MeAnswer | null) => void>();
 const requestToken = vi.fn<(signal: AbortSignal) => Promise<string>>();
 
 function answer(path: string): Response {
@@ -34,7 +38,7 @@ function answer(path: string): Response {
     return new Response();
   }
   return isSignedIn
-    ? Response.json({ user: GUEST })
+    ? Response.json(GUEST)
     : new Response(null, { status: 401 });
 }
 
@@ -317,6 +321,36 @@ describe("a tab waiting for a click when another tab changes the account", () =>
       result: "unreachable",
       guestCount: 0,
     });
+  });
+});
+
+describe("a page that signs in for its lobby and its table at once", () => {
+  it("makes one guest", async () => {
+    const session = createGuestSession(requestToken, onAccount);
+
+    const results = await Promise.all([session.signIn(), session.signIn()]);
+
+    expect({ results, guestCount }).toEqual({
+      results: ["signedIn", "signedIn"],
+      guestCount: 1,
+    });
+  });
+
+  it("asks Turnstile once", async () => {
+    const session = createGuestSession(requestToken, onAccount);
+
+    await Promise.all([session.signIn(), session.signIn()]);
+
+    expect(requestToken).toHaveBeenCalledOnce();
+  });
+
+  it("asks again on the next try", async () => {
+    const session = createGuestSession(requestToken, onAccount);
+    answerWith(ME, 500);
+    await session.signIn();
+    fetchStub.mockImplementation(async (input) => answer(String(input)));
+
+    expect(await session.signIn()).toBe("signedIn");
   });
 });
 

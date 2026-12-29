@@ -5,6 +5,7 @@ import { env, exports } from "cloudflare:workers";
 import {
   afterAll,
   afterEach,
+  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -26,6 +27,7 @@ import type { Guest } from "./testing/guest.ts";
 import { changeBalance } from "./testing/ledger.ts";
 import { joinTable, stackTable } from "./testing/seats.ts";
 import type { TablePlayer } from "./testing/seats.ts";
+import { LOBBY_BLACKJACK, openTestLobby } from "./testing/testLobby.ts";
 import {
   endClients,
   holdWallet,
@@ -51,6 +53,8 @@ const db = requestPool();
 let lastEmail = "";
 let requestCount = 0;
 let players: Array<TablePlayer> = [];
+
+beforeAll(openTestLobby);
 
 afterAll(() => db.end());
 
@@ -179,8 +183,18 @@ async function sit(guest: Guest, seat: SeatNumber): Promise<TablePlayer> {
   return player;
 }
 
+/** Saves a guest with a socket open, and connects again once it has closed. The save closes the player's sockets after it has answered, a new one too if it's open by then. */
+async function saveFrom(
+  guest: Guest,
+  before: TablePlayer,
+): Promise<TablePlayer> {
+  const cookie = await save(guest);
+  await before.socket.closed;
+  return join(cookie);
+}
+
 function sittingOf(userId: string): LedgerSitting {
-  return { userId, tableId: "main", ref: crypto.randomUUID() };
+  return { userId, tableId: LOBBY_BLACKJACK, ref: crypto.randomUUID() };
 }
 
 describe("saving an account with no seat", () => {
@@ -225,10 +239,8 @@ describe("saving an account with no seat", () => {
     const guest = await guestWith({ balanceCents: LOW_CENTS, isInDebt: true });
     const before = await join(guest.cookie);
 
-    const cookie = await save(guest);
+    const after = await saveFrom(guest, before);
 
-    await before.socket.closed;
-    const after = await join(cookie);
     expect(await after.nextWallet()).toEqual(wallet(SAVED_BALANCE_CENTS));
   });
 });
@@ -248,11 +260,11 @@ test("a reset pays nothing", async () => {
 describe("saving an account from a seat", () => {
   test("clears the debt and leaves the top-up for later", async () => {
     const guest = await guestWith({ balanceCents: LOW_CENTS, isInDebt: true });
-    await sit(guest, 3);
+    const before = await sit(guest, 3);
 
-    const player = await join(await save(guest));
+    const player = await saveFrom(guest, before);
 
-    expect(await player.nextWallet()).toEqual(wallet(0, 0, "main"));
+    expect(await player.nextWallet()).toEqual(wallet(0, 0, LOBBY_BLACKJACK));
   });
 
   test.each([
@@ -262,8 +274,8 @@ describe("saving an account from a seat", () => {
     "brings a player who leaves with %s up to enough",
     async (_name, balanceCents, expectedCents) => {
       const guest = await guestWith({ balanceCents, isInDebt: true });
-      await sit(guest, 3);
-      const player = await join(await save(guest));
+      const before = await sit(guest, 3);
+      const player = await saveFrom(guest, before);
       await player.nextWallet();
 
       player.act(3, { type: "leave" });
@@ -280,7 +292,7 @@ describe("saving an account from a seat", () => {
     five.act(5, { type: "bet", amountCents: LOW_CENTS });
     await five.until("turnStarted");
     vi.advanceTimersByTime(DEAL_LANDED_MS);
-    const player = await join(await save(guest));
+    const player = await saveFrom(guest, three);
     await player.nextWallet();
 
     player.act(3, { type: "leave" });
@@ -289,7 +301,7 @@ describe("saving an account from a seat", () => {
     const midRound = await walletOf(guest.id);
     five.act(5, { type: "stand" });
     const settled = await player.nextWallet();
-    expect(midRound).toEqual(wallet(0, 0, "main"));
+    expect(midRound).toEqual(wallet(0, 0, LOBBY_BLACKJACK));
     expect(settled).toEqual(wallet(SAVED_BALANCE_CENTS));
   });
 });

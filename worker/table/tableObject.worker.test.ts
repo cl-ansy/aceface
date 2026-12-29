@@ -1,23 +1,35 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 import { z } from "zod";
 
+import { tableSocketPath } from "../../apiContract.ts";
 import {
   MAX_ATTACHED_PER_PLAYER,
+  MAX_SOCKETS_PER_PLAYER,
+  USER_ID_HEADER,
+} from "../playerSockets.ts";
+import {
   MAX_MESSAGE_BYTES,
   MAX_MESSAGES_PER_WINDOW,
-  MAX_SOCKETS_PER_PLAYER,
   MAX_VIEWERS,
   RATE_WINDOW_MS,
   SOCKET_REPLACED,
   TABLE_FULL,
-  USER_ID_HEADER,
 } from "./tableObject.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
-import { mainTable, stackTable } from "../testing/seats.ts";
+import { blackjackTable, stackTable } from "../testing/seats.ts";
 import { acceptSocket, requestSocket } from "../testing/socket.ts";
 import type { TestSocket } from "../testing/socket.ts";
+import { LOBBY_BLACKJACK, openTestLobby } from "../testing/testLobby.ts";
 import { waitFor } from "../testing/waitFor.ts";
 
 const POLICY_VIOLATION = 1008;
@@ -39,6 +51,8 @@ function viewerId(index: number): string {
   return `00000000-0000-4000-9000-${String(index).padStart(12, "0")}`;
 }
 
+beforeAll(openTestLobby);
+
 beforeEach(() => {
   stubTurnstile(true);
 });
@@ -55,16 +69,19 @@ afterEach(async () => {
     expect(await attachments()).toEqual([]);
   });
   // Forgets how much each player has sent.
-  await evictDurableObject(mainTable());
+  await evictDurableObject(blackjackTable());
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
 /** Goes straight to the table, past the session check, as whoever the Worker says. */
 function requestAs(userId: string): Promise<Response> {
-  return mainTable().fetch(`${ORIGIN}/table/main/socket`, {
-    headers: { upgrade: "websocket", [USER_ID_HEADER]: userId },
-  });
+  return blackjackTable().fetch(
+    `${ORIGIN}${tableSocketPath(LOBBY_BLACKJACK)}`,
+    {
+      headers: { upgrade: "websocket", [USER_ID_HEADER]: userId },
+    },
+  );
 }
 
 async function connect(
@@ -86,7 +103,7 @@ async function readGreeting(socket: TestSocket): Promise<void> {
 async function leaveClosing(userId: string): Promise<void> {
   const response = await requestAs(userId);
   unanswered.push(response);
-  await runInDurableObject(mainTable(), (_, state) => {
+  await runInDurableObject(blackjackTable(), (_, state) => {
     const newest = state
       .getWebSockets()
       .toSorted((one, other) => orderOf(other) - orderOf(one))[0];
@@ -110,18 +127,18 @@ async function openTabs(count: number): Promise<Array<TestSocket>> {
 
 /** Puts a player in the stored table and wakes it, with their sockets gone. */
 async function storeSitting(userId: string, status: string): Promise<void> {
-  await runInDurableObject(mainTable(), (_, state) => {
+  await runInDurableObject(blackjackTable(), (_, state) => {
     state.storage.sql.exec(
       "UPDATE table_record SET sittings = ?",
       JSON.stringify([{ ref: "a", seat: 3, userId, status, owedCents: 0 }]),
     );
   });
-  await evictDurableObject(mainTable());
+  await evictDurableObject(blackjackTable());
 }
 
 /** What the table keeps with each socket it lists, as JSON. */
 function attachments(): Promise<Array<string>> {
-  return runInDurableObject(mainTable(), (_, state) =>
+  return runInDurableObject(blackjackTable(), (_, state) =>
     state
       .getWebSockets()
       .map((socket) => JSON.stringify(socket.deserializeAttachment())),
@@ -130,7 +147,7 @@ function attachments(): Promise<Array<string>> {
 
 function openCount(): Promise<number> {
   return runInDurableObject(
-    mainTable(),
+    blackjackTable(),
     (_, state) =>
       state
         .getWebSockets()
@@ -139,7 +156,7 @@ function openCount(): Promise<number> {
 }
 
 function storedTable(): Promise<Array<Record<string, SqlStorageValue>>> {
-  return runInDurableObject(mainTable(), (_, state) =>
+  return runInDurableObject(blackjackTable(), (_, state) =>
     state.storage.sql.exec("SELECT * FROM table_record").toArray(),
   );
 }
@@ -159,7 +176,7 @@ describe("opening a table's socket", () => {
 
   test("no origin is refused", async () => {
     const response = await exports.default.fetch(
-      "https://gambaly.com/table/main/socket",
+      `${ORIGIN}${tableSocketPath(LOBBY_BLACKJACK)}`,
       { headers: { upgrade: "websocket" } },
     );
 
@@ -223,7 +240,7 @@ describe("a player's sockets", () => {
 
   test("still close oldest first after the table wakes", async () => {
     const [first, second] = await openTabs(MAX_SOCKETS_PER_PLAYER);
-    await evictDurableObject(mainTable());
+    await evictDurableObject(blackjackTable());
 
     await connect();
     await connect();
@@ -261,7 +278,7 @@ describe("a player who never answers a close", () => {
 
   test("is still refused after the table wakes", async () => {
     await fillAttached(SOMEONE);
-    await evictDurableObject(mainTable());
+    await evictDurableObject(blackjackTable());
 
     expect((await requestAs(SOMEONE)).status).toBe(429);
   });
@@ -319,7 +336,7 @@ describe("a table with all its viewers", () => {
   });
 
   test("is still full after it wakes", async () => {
-    await evictDurableObject(mainTable());
+    await evictDurableObject(blackjackTable());
 
     const late = await connect(LATE);
 
@@ -480,7 +497,7 @@ describe("a table's socket", () => {
         expect(log).toHaveBeenCalledWith(
           JSON.stringify({
             log: "invalidMessage",
-            table: "main",
+            table: LOBBY_BLACKJACK,
             user: SOMEONE,
           }),
         );
@@ -549,10 +566,10 @@ describe("a socket the table has closed", () => {
 
 test("a table reached by its id, as Data Studio can, still opens", async () => {
   await connect();
-  await evictDurableObject(mainTable());
+  await evictDurableObject(blackjackTable());
 
   const byId = exports.TableObject.get(
-    exports.TableObject.idFromString(mainTable().id.toString()),
+    exports.TableObject.idFromString(blackjackTable().id.toString()),
   );
   const names = await runInDurableObject(byId, (_, state) =>
     state.storage.sql
@@ -560,7 +577,7 @@ test("a table reached by its id, as Data Studio can, still opens", async () => {
       .toArray(),
   );
 
-  expect(names).toEqual([{ name: "main" }]);
+  expect(names).toEqual([{ name: LOBBY_BLACKJACK }]);
 });
 
 describe("a table that wakes from hibernation", () => {
@@ -568,14 +585,14 @@ describe("a table that wakes from hibernation", () => {
     await connect();
     const before = await storedTable();
 
-    await evictDurableObject(mainTable());
+    await evictDurableObject(blackjackTable());
 
     expect(await storedTable()).toEqual(before);
   });
 
   test("still hears a socket that was open", async () => {
     const socket = await connect();
-    await evictDurableObject(mainTable());
+    await evictDurableObject(blackjackTable());
 
     socket.send("x".repeat(MAX_MESSAGE_BYTES + 1));
 

@@ -837,3 +837,347 @@ SELECT test.race(test.remove_table('old'), test.visit('old', :'other'))
 SELECT test.ok(:'outcome' = 'done' AND outcome = 'false',
   '  and one that arrives during the removal finds no table')
 FROM test.answers WHERE code = 'old';
+
+-- LOBBIES
+-- Three people fill one, new ones have ten free seats, and under five is low.
+
+-- Each function without its lock, made from its own source. If the lock's line
+-- ever changes, it stays in and the races without it fail.
+SELECT replace(replace(pg_get_functiondef(oid),
+    'FUNCTION public.', 'FUNCTION test.unlocked_'),
+    'PERFORM pg_advisory_xact_lock(6, hashtext(p_deployment));', '')
+FROM pg_proc WHERE proname IN ('place_in_lobby', 'close_lobby') \gexec
+
+CREATE TABLE test.placements (new_code text, lobby_code text);
+GRANT INSERT ON test.placements TO aceface_worker;
+
+CREATE FUNCTION test.place(new_code text, player uuid, prefix text DEFAULT 'public.')
+RETURNS text LANGUAGE sql AS $$
+  SELECT format('INSERT INTO test.placements
+    SELECT %1$L, lobby_code FROM %3$splace_in_lobby(''here'', %2$L, NULL, ''{}'',
+      %1$L, 10, 3, 5, now() - interval ''2 hours'', now()); ', new_code, player, prefix);
+$$;
+
+CREATE FUNCTION test.close_lobby(code text, prefix text DEFAULT 'public.')
+RETURNS text LANGUAGE sql AS $$
+  SELECT format('SELECT %2$sclose_lobby(''here'', %1$L,
+    now() - interval ''2 minutes'', 3, 5); ', code, prefix);
+$$;
+
+-- Only these lobbies, each opened an hour ago with ten free seats.
+CREATE FUNCTION test.open_lobbies(codes text[], people integer) RETURNS void
+LANGUAGE sql AS $$
+  DELETE FROM lobbies;
+  TRUNCATE test.placements;
+  INSERT INTO lobbies (code, deployment, people, free_seats, opened_at, last_visit_at)
+  SELECT code, 'here', people, 10, now() - interval '1 hour', now() - interval '1 hour'
+  FROM unnest(codes) AS code;
+$$;
+
+-- TWO PLAYERS WITH NO LOBBY OPEN
+
+SELECT test.open_lobbies('{}', 0) \g /dev/null
+SELECT test.race(test.place('one', :'player'), test.place('two', :'other'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND min(code) = 'one'
+    AND min(people) = 2,
+  'of two players with no lobby open, one opens it and both go there')
+FROM lobbies;
+
+SELECT test.open_lobbies('{}', 0) \g /dev/null
+SELECT test.overlap(test.place('one', :'player', 'test.unlocked_'),
+  test.place('two', :'other', 'test.unlocked_')) \g /dev/null
+SELECT test.ok(count(*) = 2, '  without the lock, each opens one') FROM lobbies;
+
+-- THE LAST PLACE IN A LOBBY
+
+SELECT test.open_lobbies('{old}', 2) \g /dev/null
+SELECT test.race(test.place('one', :'player'), test.place('two', :'other'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done'
+    AND array_agg(code || ' ' || people ORDER BY code DESC) = ARRAY['one 1', 'old 3'],
+  'of two players at a lobby''s last place, the second goes to the next')
+FROM lobbies;
+
+SELECT test.open_lobbies('{old}', 2) \g /dev/null
+SELECT test.race(test.place('one', :'player', 'test.unlocked_'),
+  test.place('two', :'other', 'test.unlocked_')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND people = 4, '  without the lock, both get it')
+FROM lobbies WHERE code = 'old';
+
+-- THE LAST TWO LOBBIES CLOSING
+
+SELECT test.open_lobbies('{one,two}', 0) \g /dev/null
+SELECT test.race(test.close_lobby('one'), test.close_lobby('two')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND min(code) = 'two',
+  'of the last two lobbies closing at once, one stays')
+FROM lobbies;
+
+SELECT test.open_lobbies('{one,two}', 0) \g /dev/null
+SELECT test.overlap(test.close_lobby('one', 'test.unlocked_'),
+  test.close_lobby('two', 'test.unlocked_')) \g /dev/null
+SELECT test.ok(count(*) = 0, '  without the lock, neither does') FROM lobbies;
+
+-- A PLAYER SENT TO A LOBBY AS IT CLOSES
+-- With all else equal it's the first by its code.
+
+SELECT test.open_lobbies('{first,second}', 0) \g /dev/null
+SELECT test.race(test.place('new', :'player'), test.close_lobby('first'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND min(people) = 1,
+  'a lobby someone is on their way to doesn''t close')
+FROM lobbies JOIN lobby_visits ON lobby_code = code AND object_name = code
+WHERE code = 'first';
+
+SELECT test.open_lobbies('{first,second}', 0) \g /dev/null
+SELECT test.race(test.close_lobby('first'), test.place('new', :'player'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND lobby_code = 'second',
+  '  and one who arrives during the close goes to another')
+FROM test.placements;
+
+SELECT test.open_lobbies('{first,second}', 0) \g /dev/null
+SELECT test.race(test.close_lobby('first', 'test.unlocked_'),
+  test.place('new', :'player', 'test.unlocked_')) AS outcome \gset
+SELECT test.ok(:'outcome' = '23503',
+  '  without the lock, they''re sent to the one that closed, and it fails');
+
+-- A PLAYER ON THEIR WAY TO A TABLE AS ITS LOBBY CLOSES
+-- A visit takes no lock but the row's, as at a table a player made.
+
+CREATE FUNCTION test.visit_lobby_table(lobby text, player uuid) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('WITH visited AS (
+      UPDATE lobbies SET last_visit_at = now() WHERE code = %1$L RETURNING code
+    ), noted AS (
+      INSERT INTO lobby_visits (user_id, object_name, lobby_code)
+      SELECT %2$L, %1$L || ''-roulette-1'', code FROM visited
+      ON CONFLICT DO NOTHING
+    )
+    INSERT INTO test.placements SELECT NULL, code FROM visited; ', lobby, player);
+$$;
+
+SELECT test.open_lobbies('{first,second}', 0) \g /dev/null
+SELECT test.race(test.visit_lobby_table('first', :'player'),
+  test.close_lobby('first')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
+  'a lobby whose table someone is on their way to doesn''t close')
+FROM lobbies WHERE code = 'first';
+
+SELECT test.open_lobbies('{first,second}', 0) \g /dev/null
+SELECT test.race(test.close_lobby('first'),
+  test.visit_lobby_table('first', :'player')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 0,
+  '  and one who arrives during the close finds no table')
+FROM test.placements;
+
+-- A PLAYER ON THEIR WAY TO THE LOBBY THEY ASKED FOR AS IT CLOSES
+-- They take no lock but the row's either.
+
+CREATE FUNCTION test.visit_lobby(lobby text, player uuid) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('WITH visited AS (
+      UPDATE lobbies SET last_visit_at = now() WHERE code = %1$L RETURNING code
+    ), noted AS (
+      INSERT INTO lobby_visits (user_id, object_name, lobby_code)
+      SELECT %2$L, code, code FROM visited
+      ON CONFLICT DO NOTHING
+    )
+    INSERT INTO test.placements SELECT NULL, code FROM visited; ', lobby, player);
+$$;
+
+SELECT test.open_lobbies('{first,second}', 0) \g /dev/null
+SELECT test.race(test.visit_lobby('first', :'player'),
+  test.close_lobby('first')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
+  'a lobby someone who asked for it is on their way to doesn''t close')
+FROM lobbies WHERE code = 'first';
+
+SELECT test.open_lobbies('{first,second}', 0) \g /dev/null
+SELECT test.race(test.close_lobby('first'),
+  test.visit_lobby('first', :'player')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 0,
+  '  and one who arrives during the close finds no lobby')
+FROM test.placements;
+
+-- A PLAYER ON THEIR WAY TO A TABLE AS ITS LOBBY IS TAKEN AWAY AS LOST
+
+SELECT test.open_lobbies('{first,second}', 0) \g /dev/null
+UPDATE lobbies SET last_visit_at = now() - interval '3 hours' WHERE code = 'first';
+UPDATE lobbies SET people = 1 WHERE code = 'second';
+SELECT test.race(test.visit_lobby_table('first', :'player'),
+  test.place('new', :'other')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
+  'a lost lobby whose table someone is on their way to stays')
+FROM lobbies WHERE code = 'first';
+
+SELECT test.open_lobbies('{first,second}', 0) \g /dev/null
+UPDATE lobbies SET last_visit_at = now() - interval '3 hours' WHERE code = 'first';
+UPDATE lobbies SET people = 1 WHERE code = 'second';
+SELECT test.race(test.place('new', :'other'),
+  test.visit_lobby_table('first', :'player')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 0,
+  '  and one who arrives as it goes finds no table')
+FROM test.placements WHERE new_code IS NULL;
+
+-- A PLAYER ON THEIR WAY TO THE LOBBY THEY ASKED FOR AS IT IS TAKEN AWAY AS LOST
+
+SELECT test.open_lobbies('{first,second}', 0) \g /dev/null
+UPDATE lobbies SET last_visit_at = now() - interval '3 hours' WHERE code = 'first';
+UPDATE lobbies SET people = 1 WHERE code = 'second';
+SELECT test.race(test.visit_lobby('first', :'player'),
+  test.place('new', :'other')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
+  'a lost lobby someone who asked for it is on their way to stays')
+FROM lobbies WHERE code = 'first';
+
+SELECT test.open_lobbies('{first,second}', 0) \g /dev/null
+UPDATE lobbies SET last_visit_at = now() - interval '3 hours' WHERE code = 'first';
+UPDATE lobbies SET people = 1 WHERE code = 'second';
+SELECT test.race(test.place('new', :'other'),
+  test.visit_lobby('first', :'player')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 0,
+  '  and one who arrives as it goes finds no lobby')
+FROM test.placements WHERE new_code IS NULL;
+
+-- THE LAST LOBBY UNDER EACH OF A HOST'S LIMITS
+
+SELECT replace(replace(replace(pg_get_functiondef(oid),
+    'FUNCTION public.', 'FUNCTION test.unlocked_'),
+    'PERFORM pg_advisory_xact_lock(7, hashtext(p_host_id::text));', ''),
+    'PERFORM pg_advisory_xact_lock(8, hashtext(p_host_ip));', '')
+FROM pg_proc WHERE proname = 'create_lobby' \gexec
+
+CREATE FUNCTION test.host(
+  code text, host uuid, ip text, limits text, key uuid DEFAULT gen_random_uuid(),
+  prefix text DEFAULT 'public.'
+) RETURNS text LANGUAGE sql AS $$
+  SELECT format('INSERT INTO test.answers
+    SELECT %1$L, * FROM %6$screate_lobby(''here'', %1$L, %2$L, %3$L, %4$L, NULL,
+      ''{blackjack}'', 8, now(), %5$s); ', code, host, ip, key, limits, prefix);
+$$;
+
+CREATE FUNCTION test.unlocked_host(
+  code text, host uuid, ip text, limits text, key uuid DEFAULT gen_random_uuid()
+) RETURNS text LANGUAGE sql AS $$
+  SELECT test.host(code, host, ip, limits, key, 'test.unlocked_');
+$$;
+
+CREATE FUNCTION test.no_lobbies() RETURNS void LANGUAGE sql AS $$
+  DELETE FROM lobbies;
+  TRUNCATE test.answers, test.placements;
+$$;
+
+SELECT test.new_host() AS host, test.new_host() AS other_host \gset
+
+SELECT test.no_lobbies() \g /dev/null
+SELECT test.race(test.host('one', :'host', '1', '1, 9'),
+  test.host('two', :'host', '2', '1, 9')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND min(code) = 'one',
+  'of two lobbies at a host''s last place, from two IPs, one is made')
+FROM lobbies;
+SELECT test.ok(outcome = 'tooManyLobbies', '  and the second hears of the limit')
+FROM test.answers WHERE code = 'two';
+
+SELECT test.no_lobbies() \g /dev/null
+SELECT test.overlap(test.unlocked_host('one', :'host', '1', '1, 9'),
+  test.unlocked_host('two', :'host', '2', '1, 9')) \g /dev/null
+SELECT test.ok(count(*) = 2, '  without the lock, both are') FROM lobbies;
+
+SELECT test.no_lobbies() \g /dev/null
+SELECT test.race(test.host('one', :'host', '1', '9, 1'),
+  test.host('two', :'other_host', '1', '9, 1')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND min(code) = 'one',
+  'of two at an IP''s last place, from two hosts, one is made')
+FROM lobbies;
+
+SELECT test.no_lobbies() \g /dev/null
+SELECT test.overlap(test.unlocked_host('one', :'host', '1', '9, 1'),
+  test.unlocked_host('two', :'other_host', '1', '9, 1')) \g /dev/null
+SELECT test.ok(count(*) = 2, '  without the lock, both are') FROM lobbies;
+
+-- ONE REQUEST FOR A LOBBY SENT TWICE
+-- From two IPs, so only the host's lock can hold the second.
+
+SELECT gen_random_uuid() AS key \gset
+SELECT test.no_lobbies() \g /dev/null
+SELECT test.race(test.host('one', :'host', '1', '9, 9', :'key'),
+  test.host('two', :'host', '2', '9, 9', :'key')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
+  'one request sent twice at once makes one lobby')
+FROM lobbies;
+SELECT test.ok(outcome = 'repeat' AND table_code = 'one', '  and both get its code')
+FROM test.answers WHERE code = 'two';
+
+SELECT test.no_lobbies() \g /dev/null
+SELECT test.race(test.unlocked_host('one', :'host', '1', '9, 9', :'key'),
+  test.unlocked_host('two', :'host', '2', '9, 9', :'key')) AS outcome \gset
+SELECT test.ok(:'outcome' = '23505', '  without the lock, the second fails');
+
+-- A GUEST WHOSE SAVE LANDS WHILE THEIR REQUEST WAITS
+
+SELECT test.no_lobbies(), test.new_player(0) AS guest \gset
+SELECT test.race(format('SELECT pg_advisory_xact_lock(7, hashtext(%1$L));
+    UPDATE "user" SET "isAnonymous" = false WHERE "id" = %1$L; ', :'guest'),
+  test.host('one', :'guest', '1', '9, 9')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND outcome = 'made',
+  'whether a host is saved is read after the locks')
+FROM test.answers;
+
+-- A HOST AND A PLACING THAT DRAW ONE CODE
+-- They share no lock, and the primary key holds whichever is second.
+
+SELECT test.no_lobbies() \g /dev/null
+SELECT test.race(test.place('one', :'player'), test.host('one', :'host', '1', '9, 9'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND outcome = 'codeTaken',
+  'a host who draws the code a placing just did has to draw again')
+FROM test.answers;
+
+SELECT test.no_lobbies() \g /dev/null
+SELECT test.race(test.host('one', :'host', '1', '9, 9'), test.place('one', :'player'))
+  AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND lobby_code IS NULL,
+  '  and so does a placing that draws a host''s')
+FROM test.placements;
+
+-- A PLAYER ON THEIR WAY TO A TABLE AS ITS HOSTED LOBBY IS TAKEN AWAY AS LOST
+
+CREATE FUNCTION test.lost_hosted_lobby(host uuid) RETURNS void
+LANGUAGE sql AS $$
+  SELECT test.open_lobbies('{second}', 1);
+  INSERT INTO lobbies (code, deployment, free_seats, opened_at, last_visit_at,
+    host_id, host_ip, request_key, games)
+  VALUES ('first', 'here', 8, now() - interval '2 days', now() - interval '2 days',
+    host, '1', gen_random_uuid(), '{roulette}');
+$$;
+
+SELECT test.lost_hosted_lobby(:'host') \g /dev/null
+SELECT test.race(test.visit_lobby_table('first', :'player'),
+  test.place('new', :'other')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
+  'a lost hosted lobby whose table someone is on their way to stays')
+FROM lobbies WHERE code = 'first';
+
+SELECT test.lost_hosted_lobby(:'host') \g /dev/null
+SELECT test.race(test.place('new', :'other'),
+  test.visit_lobby_table('first', :'player')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 0,
+  '  and one who arrives as it goes finds no table')
+FROM test.placements WHERE new_code IS NULL;
+
+-- A PLAYER ON THEIR WAY TO THE HOSTED LOBBY THEY ASKED FOR AS IT IS TAKEN AWAY AS LOST
+
+SELECT test.lost_hosted_lobby(:'host') \g /dev/null
+SELECT test.race(test.visit_lobby('first', :'player'),
+  test.place('new', :'other')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1,
+  'a lost hosted lobby someone who asked for it is on their way to stays')
+FROM lobbies WHERE code = 'first';
+
+SELECT test.lost_hosted_lobby(:'host') \g /dev/null
+SELECT test.race(test.place('new', :'other'),
+  test.visit_lobby('first', :'player')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 0,
+  '  and one who arrives as it goes finds no lobby')
+FROM test.placements WHERE new_code IS NULL;

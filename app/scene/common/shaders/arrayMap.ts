@@ -1,4 +1,4 @@
-import type { CompressedArrayTexture } from "three";
+import type { CompressedArrayTexture, Material } from "three";
 
 import type { ShaderSource } from "@/scene/common/shaders/shaderSource";
 import { replaceChunk } from "@/scene/common/shaders/shaderSource";
@@ -8,6 +8,14 @@ export const ARRAY_MAP_UNIFORM = "arrayMap";
 /** Which layer a material samples: a per-instance attribute's, or one for every instance. */
 export type ArrayMapLayer =
   { readonly attribute: string } | { readonly fixed: number };
+
+/** Lists on a material the array its patched shader samples, which nothing else could find to upload before the first draw. */
+export function listArrayMap(
+  material: Material,
+  texture: CompressedArrayTexture,
+): void {
+  material.userData[ARRAY_MAP_UNIFORM] = texture;
+}
 
 /** Takes a material's base colour from a layer of a texture array. */
 export function patchArrayMapShader(

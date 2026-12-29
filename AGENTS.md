@@ -4,7 +4,7 @@ This file provides guidance to coding agents working in this repository.
 
 ## Project
 
-Gambaly is a browser-based multiplayer casino game, currently with 3D blackjack and roulette tables. It was called AceFace, and the repo, the Worker and the packages keep the `aceface` name, so use Gambaly in anything a player sees. A Vite + React SPA served from Cloudflare Workers Static Assets, React Three Fiber for rendering, Jotai for state. A visitor becomes a guest on load, behind Turnstile, and plays at one of the Worker's shared tables, blackjack at `/t/blackjack` and `/` or roulette at `/t/roulette`, with a wallet in Postgres, or at a table a player made, by its code at `/t/<code>`. A guest can save the account with an email and a password, set from a link sent to the email, and sign in with them on another browser. `VITE_TABLE_CONNECTION=local` plays the reducer in the browser instead, with no sign-in.
+Gambaly is a browser-based multiplayer casino game, currently with 3D blackjack and roulette tables. It was called AceFace, and the repo, the Worker and the packages keep the `aceface` name, so use Gambaly in anything a player sees. A Vite + React SPA served from Cloudflare Workers Static Assets, React Three Fiber for rendering, Jotai for state. A visitor becomes a guest on load, behind Turnstile, and lands in a lobby, at `/` and then `/l/<code>`, which lists its own blackjack and roulette tables (`/l/<code>/blackjack`). They play there with a wallet in Postgres. A saved player can host a lobby of their own, with one to four tables. The tables from before the lobbies, `/t/blackjack`, `/t/roulette` and those players made at `/t/<code>`, open only for players who still have money there. A guest can save the account with an email and a password, set from a link sent to the email, and sign in with them on another browser. `VITE_TABLE_CONNECTION=local` plays the reducer in the browser instead, with no sign-in.
 
 Work is tracked in GitHub issues on `cl-ansy/aceface`, and the AceFace project board shows their status. Nothing in the repo records what's done. Work runs in initiatives, and several can be open at once. An initiative is an issue labelled `initiative`, and its numbered phases are its sub-issues, labelled `phase` and titled `<Initiative> <n>: <topic>`. The initiative's body says what order its phases run in. A dependency between issues, across initiatives too, is a GitHub blocked-by link, and which initiative goes first is the board's order. Ideas outside an initiative are issues labelled with their kind, the prefix their branch takes (`feat`, `fix`, `refactor`, `perf`, `chore` or `docs`), plus `stretch` for far-off ones. File issues with the `issue` skill and start an initiative with the `initiative` skill, both in `.claude/skills/`. Rebuild (#10) runs from Next to Vite through the state machine, the models and animation, a new look and the brand, and "phase N" in these docs means a Rebuild phase.
 
@@ -48,7 +48,7 @@ Tests import from `vitest`. A test's kind is in its file's name, and each kind i
 
 Simulations take about a minute of CPU time, so only `pnpm test:sim` and CI run them. The reducer's checks that the engine agrees with itself (such as cards conserved, money summing and views matching the projection) and keeps the hole card hidden, and the purse's checks that its chips add up to the money and nothing breaks over a session. Payouts and legal play are the unit tests' and the scenarios' job. Any other slow test is made faster, not moved there. Run `pnpm test:sim` once before committing a change to code a simulation covers (`reducer.sim.test.ts` in each game: `engine/blackjack/` and `engine/roulette/`; `purse.1.sim.test.ts` to `purse.4.sim.test.ts`, a quarter of the sessions of `purseSimulation.ts` each: `purse.ts`, `chipStack.ts`, `layout.ts` and `rack.ts` in `pieces/`, and `timeline/` in both `blackjack/` and `common/`), never to investigate; reproduce a failure in a unit test instead.
 
-Check the app in a browser with the chrome-devtools MCP, which runs headless and closes its own Chrome. A script that has to launch Chrome itself passes `--headless=new --enable-gpu` (without the GPU flag there's no WebGL2), closes it in a `finally` and runs under `timeout`, or the Chrome outlives the session.
+Check the app in a browser with the chrome-devtools MCP, which runs headless and closes its own Chrome. A script that has to launch Chrome itself passes `--headless=new --enable-gpu --use-angle=vulkan` (without the GPU flag there's no WebGL2, and without Vulkan, headless Chrome on an NVIDIA OpenGL driver drops parts of a table, #279), closes it in a `finally` and runs under `timeout`, or the Chrome outlives the session.
 
 Production serves on `gambaly.com` and `aceface.io` (Workers Custom Domains in `cloudflare.config.ts`) and the Worker's `workers.dev` URL. Deploys come from Workers Builds: a merge to `main` deploys production, and every PR branch gets a Preview URL. Its settings (the build, deploy and preview commands) live in the Cloudflare dashboard and are copied in the README's Deploys section, so change both together. Agents never deploy or touch a cloud account: anything on Cloudflare outside a merge is a **You:** step. A global hook asks the owner before `cf` deploys, logins and remote commands, the `deploy` script, and any `firebase`, `gcloud` or `wrangler` command.
 
@@ -57,17 +57,20 @@ Production serves on `gambaly.com` and `aceface.io` (Workers Custom Domains in `
 The repo is shaped like what `cf init` scaffolds for a Vite + React app, with the `cf` CLI, `@cloudflare/vite-plugin` v2 and a typed `cloudflare.config.ts` instead of Wrangler. The plugin expects the Worker and its config inside the Vite project, so the root stays the app and the Worker, and the one other package is the engine. `pnpm-workspace.yaml` lists the root (`.`) beside `engine`, since `cf build` refuses to run at a workspace root that isn't one of its packages. Don't split the repo further.
 
 - `app/`: the React app, with the path alias `@/*`. `app/main.tsx` is the entry, loaded by the root `index.html`.
+  - `navigation/`: the router, opening and leaving tables, and the page they all share. Only `main.tsx` imports the router.
   - `scene/`: the R3F scene and the HUD. `common/` is game-agnostic, and `blackjack/` is the table, in `bar/`, `badges/`, `panels/`, `pieces/` for the cards and chips, and `timeline/` for its motion, which runs on `common/timeline/`. `roulette/` is the roulette table.
+  - `lobby/`: the lobby's screen, a list of its tables that works with no WebGL. `navigation/`: the address, and what it opens.
   - `state/`: Jotai atoms on one explicit store. `connection/`: `TableConnection`, `RemoteTable`, `LocalTable` and the factory that picks one.
   - `session/` and `account/`: who the player is to the server, and the account's screens.
   - `components/ui/`: Radix wrappers. `styles/`: the design's tokens. `dev/`: the Dev panel, the style guide and `/?replay`.
   - `lib/`: what the app shares, such as the table's measures (`table.ts`) and the chip values (`chips.ts`), with no scene imports.
 - `engine/`: the rules engine, the workspace package `@aceface/engine`. Intents go in, state and events come out, and it says what each viewer may see.
 - `apiContract.ts`: the paths, answers, error codes and limits the app and the Worker share. `cloudflare.config.ts` must never import it, or `pnpm dev` won't serve it to the Worker.
-- `worker/`: the Worker. It routes `/api/*` and `/table/*`, and keeps auth and money in Postgres. Every change to a wallet is in `money.ts`.
+- `worker/`: the Worker. It routes `/api/*`, `/lobby/*` and `/table/*`, and keeps auth and money in Postgres. Every change to a wallet is in `money.ts`.
   - `accounts/`: Better Auth, accounts with an email and a password, the emails and players' names.
-  - `table/`: a Durable Object per table and the game it hosts, the tables players make and the lobby.
-- `db/`: Postgres, where the Worker keeps accounts, money, rounds and the tables players make. `migrations/` has the schema, `queries.sql` the queries, and `db/tests/run.sh` tests both, with podman or on the server in `POSTGRES_ADMIN_URL`. The rest is the local server, the tests' databases and the preview's reset. A change to the schema is a new file in `db/migrations/`, and one that's on `main` is never edited. A database applies the files it lacks in any order across branches, so a new one relies only on those on `main`.
+  - `table/`: a Durable Object per table and the game it hosts, the tables players made and the list of them.
+  - `lobby/`: a Durable Object per lobby, which holds a socket for everyone in it, and who goes in which.
+- `db/`: Postgres, where the Worker keeps accounts, money, rounds, the lobbies and the tables players made. `migrations/` has the schema, `queries.sql` the queries, and `db/tests/run.sh` tests both, with podman or on the server in `POSTGRES_ADMIN_URL`. The rest is the local server, the tests' databases and the preview's reset. A change to the schema is a new file in `db/migrations/`, and one that's on `main` is never edited. A database applies the files it lacks in any order across branches, so a new one relies only on those on `main`.
 - `docs/rules.md` and `docs/scenarios/` for blackjack's rules, `docs/roulette.md` and `docs/scenarios/roulette/` for roulette's, and `DESIGN.md` for the design.
 - Source art lives in the private repo `~/Code/aceface-assets`. Only its builds under `public/assets/` belong in this repo, never the original files.
 
@@ -79,7 +82,8 @@ Each folder below has an `AGENTS.md` of its own, with the constraints its code c
 | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
 | `worker/`, `db/migrations/`, `cloudflare.config.ts`, `cloudflare.resources.ts`                                       | `worker/AGENTS.md`                       |
 | `worker/accounts/`, a session, an email, a password or a username                                                    | `worker/accounts/AGENTS.md`              |
-| `worker/table/`, the Durable Object, the lobby, a table's code or name                                               | `worker/table/AGENTS.md`                 |
+| `worker/table/`, the table's Durable Object, `/api/lobby`, a table's code or name                                    | `worker/table/AGENTS.md`                 |
+| `worker/lobby/`, the lobby's Durable Object, who's placed where, which tables a lobby has                            | `worker/lobby/AGENTS.md`                 |
 | `engine/`                                                                                                            | `engine/AGENTS.md`                       |
 | `app/scene/`, `public/assets/`, `app/lib/table.ts`, the models, cards, the shoe                                      | `app/scene/AGENTS.md`                    |
 | `app/scene/blackjack/`: `bar/`, `badges/`, `panels/`, `pieces/`, chips, purses or keys                               | `app/scene/blackjack/AGENTS.md`          |
@@ -127,8 +131,10 @@ These are the ones that cost the most when broken. Each folder's file has the re
 
 ### Connection and state
 
-- The UI talks to the table only through a `TableConnection`, and nothing is ever sent again on a new socket.
+- The UI talks to the table only through a `TableConnection`, and to the lobby through a `LobbyConnection`, and nothing is ever sent again on a new socket.
 - Anything new that sends goes through `canSendAtom`.
+- An atom that shouldn't outlive a table is put back when the table's left, since going to another one no longer loads the page.
+- Go to a table with `switchTableAtom`, never by changing the address, or a seat is left behind with your money in it.
 - Ask the table's view, never the displayed one, whether there was a last round.
 
 ### Scene and UI
@@ -138,7 +144,7 @@ These are the ones that cost the most when broken. Each folder's file has the re
 - HTML inside the 3D tree goes through `<ui.In>`, never drei's `Html`.
 - The GLB loads with three's `GLTFLoader` through `useLoader`, not drei's `useGLTF`.
 - Sizes and places come from `TABLE`, `cards.ts` and `chipModel.ts`, never a copied number.
-- A chunk loaded for part of the table goes through `orLoadFailed` (`app/components/LoadFailed.tsx`). A deploy replaces the files under an open page, and a `lazy` that rejects takes the table down. The account screens, the table dialogs and the repayment form load this way, which keeps the form library out of the main chunk.
+- A chunk loaded for part of the table goes through `orLoadFailed` (`app/components/LoadFailed.tsx`). A deploy replaces the files under an open page, and a `lazy` that rejects takes the table down. Each game, the account screens, the table dialogs and the repayment form load this way, and the last three keep the form library out of the main chunk.
 - `DESIGN.md` is the design. Read it before changing how anything in the HUD looks, and use the Tailwind tokens in `app/styles/globals.css`, which has its values.
 - Amounts go through `formatAmount`, and the currency is credits.
 - Every table action has one key in `SHORTCUTS`, with a hint on its button.
@@ -147,7 +153,7 @@ These are the ones that cost the most when broken. Each folder's file has the re
 
 - An error a handler catches goes to `console.error`. Anything else worth a line in Workers Logs is one JSON object through `console.info`.
 - The Worker can't import a file `cloudflare.config.ts` imports.
-- Renaming `TableObject` needs a migration in `cloudflare.config.ts`'s `exports`.
+- Renaming `TableObject` or `LobbyObject` needs a migration in `cloudflare.config.ts`'s `exports`.
 
 ## Keeping this file short
 

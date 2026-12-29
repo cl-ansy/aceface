@@ -2,7 +2,7 @@ import type { CardName, PlayerWallet } from "@aceface/engine";
 import type { SeatNumber, TableState } from "@aceface/engine/blackjack";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
-import { afterAll, afterEach, beforeEach, expect, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from "vitest";
 
 import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "./guest.ts";
@@ -10,8 +10,9 @@ import type { Guest } from "./guest.ts";
 import { setRealTimeout } from "./holds.ts";
 import { acceptAll, changeBalance, refuseLedger } from "./ledger.ts";
 import { failures } from "./logs.ts";
-import { joinTable, mainTable, stackTable } from "./seats.ts";
+import { blackjackTable, joinTable, stackTable } from "./seats.ts";
 import type { TablePlayer } from "./seats.ts";
+import { LOBBY_BLACKJACK, openTestLobby } from "./testLobby.ts";
 import { waitFor } from "./waitFor.ts";
 import { openWallet } from "../money.ts";
 import type { LedgerSitting } from "../money.ts";
@@ -33,10 +34,10 @@ export const EMPTY_WALLET: PlayerWallet = {
   isBankruptToday: false,
   tableId: null,
 };
-/** All of the player's money is at the main table. */
+/** All of the player's money is at the blackjack table. */
 export const AT_TABLE_WALLET: PlayerWallet = {
   ...EMPTY_WALLET,
-  tableId: "main",
+  tableId: LOBBY_BLACKJACK,
 };
 /** Longer than any deal takes to land, and shorter than a turn. */
 export const DEAL_LANDED_MS = 10_000;
@@ -72,8 +73,10 @@ export const db = requestPool();
 
 let players: Array<TablePlayer> = [];
 
-/** Has each of the file's tests start at an empty main table and close its sockets. */
-export function setUpMainTable(): void {
+/** Has each of the file's tests start at an empty blackjack table and close its sockets. */
+export function setUpBlackjackTable(): void {
+  beforeAll(openTestLobby);
+
   afterAll(() => db.end());
 
   beforeEach(async () => {
@@ -89,7 +92,7 @@ export function setUpMainTable(): void {
     players = [];
     await waitFor(async () => {
       const open = await runInDurableObject(
-        mainTable(),
+        blackjackTable(),
         (_, state) => state.getWebSockets().length,
       );
       expect(open).toBe(0);
@@ -148,7 +151,7 @@ type Stored = {
 };
 
 export function stored(): Promise<Stored> {
-  return runInDurableObject(mainTable(), (_, state) => {
+  return runInDurableObject(blackjackTable(), (_, state) => {
     const row = state.storage.sql
       .exec<{ record: string }>(
         `SELECT json_object('state', json(state), 'sittings', json(sittings),
@@ -162,13 +165,13 @@ export function stored(): Promise<Stored> {
 }
 
 export function alarmTime(): Promise<number | null> {
-  return runInDurableObject(mainTable(), (_, state) =>
+  return runInDurableObject(blackjackTable(), (_, state) =>
     state.storage.getAlarm(),
   );
 }
 
 export function runAlarm(): Promise<boolean> {
-  return runDurableObjectAlarm(mainTable());
+  return runDurableObjectAlarm(blackjackTable());
 }
 
 /** Moves the clock to the table's next alarm, runs it, and says how long that was. */
@@ -183,16 +186,16 @@ export function wallet(guest: Guest): Promise<PlayerWallet> {
   return openWallet(db, guest.id);
 }
 
-/** What the main table has paid the player, oldest first. */
+/** What the blackjack table has paid the player, oldest first. */
 export async function payouts(
   guest: Guest,
 ): Promise<ReadonlyArray<{ kind: string; cents: number }>> {
   const { rows } = await db.query<{ kind: string; cents: number }>(
     `SELECT kind, balance_change_cents AS cents FROM ledger
-     WHERE user_id = $1 AND table_code = 'main'
+     WHERE user_id = $1 AND table_code = $2
        AND kind IN ('earlyCashOut', 'cashOut')
      ORDER BY id`,
-    [guest.id],
+    [guest.id, LOBBY_BLACKJACK],
   );
   return rows;
 }
@@ -269,7 +272,7 @@ export async function refusal(player: TablePlayer): Promise<string> {
 
 /** Has the table's storage refuse every change, until `acceptStorage`. */
 export async function refuseStorage(): Promise<void> {
-  await runInDurableObject(mainTable(), (_, { storage }) => {
+  await runInDurableObject(blackjackTable(), (_, { storage }) => {
     storage.sql.exec(
       "CREATE TRIGGER full BEFORE UPDATE ON table_record BEGIN SELECT RAISE(ABORT, 'No room'); END",
     );
@@ -277,7 +280,7 @@ export async function refuseStorage(): Promise<void> {
 }
 
 export async function acceptStorage(): Promise<void> {
-  await runInDurableObject(mainTable(), (_, { storage }) => {
+  await runInDurableObject(blackjackTable(), (_, { storage }) => {
     storage.sql.exec("DROP TRIGGER IF EXISTS full");
   });
 }
@@ -314,6 +317,11 @@ export async function leftUnpaid(): Promise<Guest> {
  */
 export function skipRetryWait(waitMs = 0): void {
   vi.spyOn(globalThis, "setTimeout").mockImplementation((run, ms) =>
-    setRealTimeout(run, ms === RETRY_MS ? waitMs : ms),
+    setRealTimeout(run, isRetryWait(ms) ? waitMs : ms),
   );
+}
+
+/** Whether it's a report's wait to try again, which a wallet's makes up to twice as long. */
+export function isRetryWait(ms: number | undefined): boolean {
+  return ms !== undefined && ms >= RETRY_MS && ms < 2 * RETRY_MS;
 }

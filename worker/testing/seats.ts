@@ -26,13 +26,14 @@ import { exports } from "cloudflare:workers";
 import { RETRY_MS } from "../table/retries.ts";
 import { acceptSocket, requestSocket } from "./socket.ts";
 import type { TestSocket } from "./socket.ts";
+import { LOBBY_BLACKJACK, LOBBY_ROULETTE } from "./testLobby.ts";
 
 export function tableNamed(name: string) {
   return exports.TableObject.getByName(name);
 }
 
-export function mainTable() {
-  return tableNamed("main");
+export function blackjackTable() {
+  return tableNamed(LOBBY_BLACKJACK);
 }
 
 /** Ends the running table, so an answer from Postgres it still waits for can't store over what comes next. */
@@ -44,14 +45,15 @@ export async function dropInstance(table: DurableObjectStub): Promise<void> {
 /** Clears the table, with a one-deck shoe that deals `shoeTop` first. */
 export async function stackTable(
   shoeTop: ReadonlyArray<CardName>,
-  table = mainTable(),
+  table = blackjackTable(),
 ): Promise<void> {
   const state = seatedTable([], { rules: { deckCount: 1 }, shoeTop });
   await dropInstance(table);
   await runInDurableObject(table, async (_, { storage }) => {
     storage.sql.exec(
       `UPDATE table_record
-       SET instance_id = ?, state = ?, sittings = '[]', pending_sit = 'null', outbox = '[]'`,
+       SET instance_id = ?, state = ?, sittings = '[]', pending_sit = 'null', outbox = '[]',
+         reported_seats = 0`,
       crypto.randomUUID(),
       JSON.stringify(state),
     );
@@ -60,22 +62,22 @@ export async function stackTable(
   await evictDurableObject(table);
 }
 
-/** Deals `shoeTop` next at the main table, with its players still seated. */
+/** Deals `shoeTop` next at the blackjack table, with its players still seated. */
 export async function restack(shoeTop: ReadonlyArray<CardName>): Promise<void> {
   const { shoe } = seatedTable([], { rules: { deckCount: 1 }, shoeTop });
-  await runInDurableObject(mainTable(), (_, { storage }) => {
+  await runInDurableObject(blackjackTable(), (_, { storage }) => {
     storage.sql.exec(
       "UPDATE table_record SET state = json_set(state, '$.shoe', json(?))",
       JSON.stringify(shoe),
     );
   });
-  await evictDurableObject(mainTable());
+  await evictDurableObject(blackjackTable());
 }
 
 /** Leaves the table as a crash would, with a sit begun and its alarm set. */
 export async function crashWithPendingSit(
   userId: string,
-  table = mainTable(),
+  table = blackjackTable(),
 ): Promise<string> {
   const ref = crypto.randomUUID();
   await runInDurableObject(table, async (_, { storage }) => {
@@ -141,7 +143,7 @@ export type RoulettePlayer = PlayerOf<
 /** A signed-in player's socket at a blackjack table, its snapshot already read. */
 export function joinTable(
   cookie: string,
-  table = "main",
+  table = LOBBY_BLACKJACK,
 ): Promise<TablePlayer> {
   return joinGame(cookie, table);
 }
@@ -149,7 +151,7 @@ export function joinTable(
 /** The same at a roulette table. */
 export function joinRoulette(
   cookie: string,
-  table = "roulette",
+  table = LOBBY_ROULETTE,
 ): Promise<RoulettePlayer> {
   return joinGame(cookie, table);
 }

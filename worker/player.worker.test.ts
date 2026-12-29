@@ -3,6 +3,7 @@ import { env, exports } from "cloudflare:workers";
 import {
   afterAll,
   afterEach,
+  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -11,8 +12,18 @@ import {
 } from "vitest";
 import { z } from "zod";
 
-import { PERMANENT_TABLES, STARTING_GRANT_CENTS } from "../apiContract.ts";
+import {
+  IDEMPOTENCY_KEY_HEADER,
+  MAX_LOBBY_TABLES,
+  PERMANENT_TABLES,
+  STARTING_GRANT_CENTS,
+} from "../apiContract.ts";
 import { createAuth } from "./accounts/auth.ts";
+import { ipFrom } from "./clientIp.ts";
+import {
+  MAX_LOBBIES_PER_HOST_DAY,
+  MAX_LOBBIES_PER_IP_DAY,
+} from "./lobby/lobbyConfig.ts";
 import { openWallet, readWallet } from "./money.ts";
 import {
   CONNECT_TIMEOUT_MS,
@@ -23,14 +34,18 @@ import {
   cookiesFrom,
   createGuest,
   ORIGIN,
+  saveGuest,
   signInAsGuest,
   stubTurnstile,
 } from "./testing/guest.ts";
 import { TableObject } from "./table/tableObject.ts";
 import { changeBalance } from "./testing/ledger.ts";
+import { postLobby } from "./testing/lobbies.ts";
+import { logged } from "./testing/logs.ts";
 import { failNextQuery, watchQueries } from "./testing/queries.ts";
 import { joinTable } from "./testing/seats.ts";
 import { requestSocket } from "./testing/socket.ts";
+import { LOBBY_BLACKJACK, openTestLobby } from "./testing/testLobby.ts";
 import { waitFor } from "./testing/waitFor.ts";
 
 type Me = {
@@ -48,8 +63,9 @@ const ROUTES = [
   ["POST", "/api/wallet/repayments"],
   ["POST", "/api/wallet/bankruptcies"],
   ["GET", "/api/tables"],
-  ["POST", "/api/tables"],
   ["GET", "/api/lobby"],
+  ["GET", "/api/lobbies"],
+  ["POST", "/api/lobbies"],
 ] as const;
 // Twice the limit and one more, since the minute it counts can turn partway through.
 const LOOP_REQUESTS = 201;
@@ -57,6 +73,8 @@ const LOOP_REQUESTS = 201;
 const OLD_USER_ID = "5LekVNnl7AHtJHycS4bm9ARRi9DsuRo7";
 
 const db = requestPool();
+
+beforeAll(openTestLobby);
 
 afterAll(() => db.end());
 
@@ -139,7 +157,34 @@ describe("GET /api/me", () => {
         name: expect.stringMatching(/^Guest \d{4}$/),
         canPickName: false,
       },
+      tableId: null,
     });
+  });
+
+  test("says which table has the player's money", async () => {
+    const page = await joinTable(cookie);
+    page.sit(3);
+    await page.until("seatJoined");
+
+    const response = await getMe();
+
+    expect(await response.json()).toMatchObject({ tableId: LOBBY_BLACKJACK });
+    page.act(3, { type: "leave" });
+    await page.until("seatLeft");
+    page.socket.close();
+  });
+
+  test("names no table once the player has left it", async () => {
+    const page = await joinTable(cookie);
+    page.sit(3);
+    await page.until("seatJoined");
+    page.act(3, { type: "leave" });
+    await page.until("seatLeft");
+
+    await waitFor(async () => {
+      expect(await (await getMe()).json()).toMatchObject({ tableId: null });
+    });
+    page.socket.close();
   });
 
   test("opens a new guest's wallet with the starting grant", async () => {
@@ -268,7 +313,7 @@ describe("a cookie from before the move to Postgres", () => {
 function firstOf({
   sent,
 }: ReturnType<typeof watchQueries>): string | undefined {
-  return sent().find((sql) => !sql.includes("table_visits"));
+  return sent().find((sql) => !/table_visits|lobby_visits/.test(sql));
 }
 
 test("an error answered with a 500 is logged", async () => {
@@ -363,6 +408,184 @@ test.each([
     });
   },
 );
+
+/** Makes the player a saved one. */
+async function save(): Promise<void> {
+  await saveGuest(
+    { id: playerId, cookie },
+    `${playerId.toLowerCase()}@example.com`,
+  );
+}
+
+async function storedLobbies(): Promise<ReadonlyArray<unknown>> {
+  const { rows } = await db.query<{ name: string | null; games: unknown }>(
+    "SELECT name, games FROM lobbies WHERE host_id = $1",
+    [playerId],
+  );
+  return rows;
+}
+
+describe("POST /api/lobbies", () => {
+  const ONE_TABLE = { name: null, games: ["blackjack"] };
+
+  test("refuses a guest, and makes nothing", async () => {
+    const response = await postLobby(cookie, ONE_TABLE);
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "notSaved" });
+    expect(await storedLobbies()).toEqual([]);
+  });
+
+  describe("by a saved player", () => {
+    beforeEach(save);
+
+    test("makes a lobby with its tidied name and its tables", async () => {
+      const games = ["roulette", "blackjack", "roulette"];
+
+      const response = await postLobby(cookie, {
+        name: "  Night   Owls ",
+        games,
+      });
+
+      expect(response.status).toBe(201);
+      expect(await response.json()).toEqual({
+        code: expect.stringMatching(/^[2-9A-HJKMNP-Z]{6}$/),
+      });
+      expect(await storedLobbies()).toEqual([{ name: "Night Owls", games }]);
+    });
+
+    test("takes only spaces as no name", async () => {
+      await postLobby(cookie, { name: "   ", games: ["blackjack"] });
+
+      expect(await storedLobbies()).toEqual([
+        { name: null, games: ["blackjack"] },
+      ]);
+    });
+
+    test("draws another code when the first is taken", async () => {
+      let draws = 0;
+      vi.spyOn(crypto, "getRandomValues").mockImplementation((array) => {
+        // A code draws four bytes a character, and nothing else here draws so few.
+        if (ArrayBuffer.isView(array) && array.byteLength === 4) {
+          // The same six characters twice, then another six.
+          new DataView(array.buffer).setUint32(0, draws < 12 ? 0 : 1, true);
+          draws += 1;
+        }
+        return array;
+      });
+
+      const first = await postLobby(cookie, ONE_TABLE);
+      const second = await postLobby(cookie, ONE_TABLE);
+
+      expect([await first.json(), await second.json()]).toEqual([
+        { code: "222222" },
+        { code: "333333" },
+      ]);
+    });
+
+    test("gives a request that's sent again the first lobby", async () => {
+      const key = { [IDEMPOTENCY_KEY_HEADER]: crypto.randomUUID() };
+
+      const first = await postLobby(cookie, ONE_TABLE, key);
+      const again = await postLobby(cookie, ONE_TABLE, key);
+
+      expect(again.status).toBe(201);
+      expect(await again.json()).toEqual(await first.json());
+      expect(await storedLobbies()).toHaveLength(1);
+    });
+
+    test("logs it once, by its code and its host", async () => {
+      const log = vi.spyOn(console, "info").mockReturnValue();
+      const key = { [IDEMPOTENCY_KEY_HEADER]: crypto.randomUUID() };
+      const body = { name: "Night Owls", games: ["blackjack"] };
+
+      const response = await postLobby(cookie, body, key);
+      await postLobby(cookie, body, key);
+
+      const { code } = await response.json<{ code: string }>();
+      expect(logged(log)).toEqual([
+        { log: "lobbyMade", lobby: code, user: playerId },
+      ]);
+    });
+
+    test.each(["fuck", "Gambaly Official", "a".repeat(25)])(
+      "refuses the name %s",
+      async (name) => {
+        const response = await postLobby(cookie, { ...ONE_TABLE, name });
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toEqual({ error: "nameNotAllowed" });
+      },
+    );
+
+    test.each([
+      ["no tables", { name: null, games: [] }],
+      [
+        "too many tables",
+        {
+          name: null,
+          games: Array.from(
+            { length: MAX_LOBBY_TABLES + 1 },
+            () => "blackjack",
+          ),
+        },
+      ],
+      ["a game there isn't", { name: null, games: ["poker"] }],
+      ["no word on its name", { games: ["blackjack"] }],
+      ["anything else asked for", { ...ONE_TABLE, isPrivate: true }],
+    ])("refuses a lobby with %s", async (_, body) => {
+      const response = await postLobby(cookie, body);
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "invalidLobby" });
+    });
+
+    test("needs an idempotency key", async () => {
+      const response = await postLobby(cookie, ONE_TABLE, {
+        [IDEMPOTENCY_KEY_HEADER]: "",
+      });
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        error: "idempotencyKeyRequired",
+      });
+    });
+
+    test("is refused once the player has made too many", async () => {
+      for (let made = 0; made < MAX_LOBBIES_PER_HOST_DAY; made += 1) {
+        await postLobby(cookie, ONE_TABLE);
+      }
+
+      const response = await postLobby(cookie, ONE_TABLE);
+
+      expect(response.status).toBe(429);
+      expect(await response.json()).toEqual({ error: "tooManyLobbies" });
+      expect(await storedLobbies()).toHaveLength(MAX_LOBBIES_PER_HOST_DAY);
+    });
+
+    test("is refused once an IPv6 customer has made too many", async () => {
+      await db.query(
+        `INSERT INTO lobbies
+           (code, deployment, free_seats, opened_at, last_visit_at, host_id,
+             host_ip, request_key, games)
+         SELECT 'V6' || made, 'elsewhere', 7, now(), now(), $1, $3,
+           gen_random_uuid(), '{blackjack}'
+         FROM generate_series(1, $2) AS made`,
+        [
+          (await createGuest()).id,
+          MAX_LOBBIES_PER_IP_DAY,
+          ipFrom(new Headers({ "cf-connecting-ip": "2001:db8:1:2::3" })),
+        ],
+      );
+
+      const { status } = await postLobby(cookie, ONE_TABLE, {
+        "cf-connecting-ip": "2001:db8:1:9::4",
+      });
+
+      expect(status).toBe(429);
+    });
+  });
+});
 
 describe("POST /api/wallet/markers", () => {
   test("lends once for a request and its retry", async () => {
@@ -555,6 +778,22 @@ function linesOf(log: {
   );
 }
 
+/** Has the table fail the next time it's asked to report a wallet. */
+function failNextReport(name: string): void {
+  const getByName = exports.TableObject.getByName.bind(exports.TableObject);
+  let hasFailed = false;
+  vi.spyOn(exports.TableObject, "getByName").mockImplementation((asked) => {
+    const table = getByName(asked);
+    if (asked === name && !hasFailed) {
+      hasFailed = true;
+      vi.spyOn(table, "reportWallet").mockRejectedValue(
+        new Error("The table restarted"),
+      );
+    }
+    return table;
+  });
+}
+
 describe("the player's open pages", () => {
   test("hear about a wallet a route changed", async () => {
     await goBroke();
@@ -590,9 +829,7 @@ describe("the player's open pages", () => {
     await goBroke();
     const page = await joinTable(cookie);
     await page.nextWallet();
-    vi.spyOn(TableObject.prototype, "reportWallet").mockRejectedValueOnce(
-      new Error("The table restarted"),
-    );
+    failNextReport(LOBBY_BLACKJACK);
 
     await post("/api/wallet/markers", { key: crypto.randomUUID() });
 

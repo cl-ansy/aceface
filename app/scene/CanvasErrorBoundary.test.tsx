@@ -11,7 +11,7 @@ afterEach(() => {
 
 // Error boundaries don't catch on the server, so this hands over the error.
 function markupAfter(draw: () => void): string {
-  const boundary = new CanvasErrorBoundary({ children: null });
+  const boundary = new CanvasErrorBoundary({ table: null, children: null });
   try {
     draw();
   } catch (error) {
@@ -40,7 +40,7 @@ it("says how to get WebGL when three can't start it", () => {
 });
 
 it("shows what the browser said", () => {
-  const boundary = new CanvasErrorBoundary({ children: null });
+  const boundary = new CanvasErrorBoundary({ table: null, children: null });
   boundary.state = { failure: "noWebGL", reason: "FEATURE_FAILURE" };
 
   const markup = renderToStaticMarkup(boundary.render());
@@ -49,7 +49,7 @@ it("shows what the browser said", () => {
 });
 
 it("links to a test of the WebGL version three needs", () => {
-  const boundary = new CanvasErrorBoundary({ children: null });
+  const boundary = new CanvasErrorBoundary({ table: null, children: null });
   boundary.state = { failure: "noWebGL", reason: null };
 
   const markup = renderToStaticMarkup(boundary.render());
@@ -68,7 +68,7 @@ it("doesn't blame WebGL for any other error", () => {
 it("reports a crash to the server", () => {
   const fetchStub = vi.fn<typeof fetch>(async () => new Response());
   vi.stubGlobal("fetch", fetchStub);
-  const boundary = new CanvasErrorBoundary({ children: null });
+  const boundary = new CanvasErrorBoundary({ table: null, children: null });
   // It's never mounted, so React would warn about setting its state.
   vi.spyOn(boundary, "setState").mockImplementation(() => {});
 

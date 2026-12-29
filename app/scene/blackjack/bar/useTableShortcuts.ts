@@ -7,23 +7,28 @@ import { keyAction, TABLE_KEYS } from "@/scene/blackjack/bar/shortcuts";
 import { isOverlayOpen, isTextEntry } from "@/scene/common/hud/tableKeys";
 import {
   canTakeMarkerAtom,
+  leaveSeatAtom,
   legalActionsAtom,
   sendIntentAtom,
   takeMarkerAtom,
 } from "@/state/blackjackAtoms";
+import { isTableShownAtom } from "@/state/lobbyScene";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 
 const NO_ACTIONS: ReadonlyArray<LegalAction> = [];
 
 /**
  * A key for each of your seat's actions, sent as its button would send it.
- * `betCents` is what B places, null while there's no bet to place.
+ * `betCents` is what B places, null while there's no bet to place. Nothing is
+ * played on a table that isn't drawn yet.
  */
 export function useTableShortcuts(betCents: number | null) {
   const actions = useAtomValue(legalActionsAtom) ?? NO_ACTIONS;
   const sendIntent = useSetAtom(sendIntentAtom);
+  const leaveSeat = useSetAtom(leaveSeatAtom);
   const canTakeMarker = useAtomValue(canTakeMarkerAtom);
   const takeMarker = useSetAtom(takeMarkerAtom);
+  const isTableShown = useAtomValue(isTableShownAtom);
   const setRulesTab = useSetAtom(rulesDialogAtom);
 
   useEffect(() => {
@@ -52,11 +57,22 @@ export function useTableShortcuts(betCents: number | null) {
       event.preventDefault();
       if (action.kind === "takeMarker") {
         takeMarker();
-      } else {
+      } else if (action.action.type === "leave") {
+        leaveSeat();
+      } else if (isTableShown) {
         sendIntent(action.action);
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [actions, betCents, canTakeMarker, sendIntent, setRulesTab, takeMarker]);
+  }, [
+    actions,
+    betCents,
+    canTakeMarker,
+    isTableShown,
+    leaveSeat,
+    sendIntent,
+    setRulesTab,
+    takeMarker,
+  ]);
 }

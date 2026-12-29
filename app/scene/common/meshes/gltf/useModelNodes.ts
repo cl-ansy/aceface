@@ -1,4 +1,5 @@
-import type { Mesh, Object3D } from "three";
+import { useEffect } from "react";
+import type { Material, Mesh, Object3D, Texture } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { useLoader, useThree } from "@react-three/fiber";
@@ -7,7 +8,7 @@ import { getKtx2Loader } from "@/scene/common/loaders/ktx2Loader";
 import type { AssetPath } from "@/scene/common/loaders/loadingProgress";
 import { recordLoadedBytes } from "@/scene/common/loaders/loadingProgress";
 
-type ModelNodes = Readonly<Record<string, Object3D>>;
+export type ModelNodes = Readonly<Record<string, Object3D>>;
 
 export function isMesh(node: Object3D | undefined): node is Mesh {
   return node !== undefined && "isMesh" in node && node.isMesh === true;
@@ -25,7 +26,30 @@ export function meshNode(
   return node;
 }
 
-/** Loads a model and gives its nodes by name. */
+function isTexture(value: unknown): value is Texture {
+  return typeof value === "object" && value !== null && "isTexture" in value;
+}
+
+function disposeMaterial(material: Material): void {
+  for (const value of Object.values(material)) {
+    if (isTexture(value)) {
+      value.dispose();
+    }
+  }
+  material.dispose();
+}
+
+function disposeMesh({ geometry, material }: Mesh): void {
+  geometry.dispose();
+  for (const each of Array.isArray(material) ? material : [material]) {
+    disposeMaterial(each);
+  }
+}
+
+/**
+ * Loads a model and gives its nodes by name. Leaving a table frees the GPU's
+ * copy. The download stays, and three uploads it again when it's next drawn.
+ */
 export function useModelNodes(path: AssetPath): ModelNodes {
   const gl = useThree((state) => state.gl);
   const { nodes } = useLoader(
@@ -38,6 +62,16 @@ export function useModelNodes(path: AssetPath): ModelNodes {
     ({ loaded }) => {
       recordLoadedBytes(path, loaded);
     },
+  );
+  useEffect(
+    () => () => {
+      for (const node of Object.values(nodes)) {
+        if (isMesh(node)) {
+          disposeMesh(node);
+        }
+      }
+    },
+    [nodes],
   );
   return nodes;
 }

@@ -8,19 +8,23 @@ export const ASSET_BYTES = {
   "/assets/models/Blackjack.glb": 8_344_056,
   "/assets/models/Chips.glb": 388_612,
   "/assets/models/Roulette.glb": 12_197_204,
+  "/assets/models/low-tables/BlackjackLowBaked1024.glb": 729_592,
+  "/assets/models/low-tables/RouletteLowBaked1024.glb": 825_796,
   "/assets/cards/cards.ktx2": 1_355_424,
   "/assets/chips/chips.ktx2": 1_667_978,
 } as const;
 
 export type AssetPath = keyof typeof ASSET_BYTES;
 
-/** The files this page loads, which the loading bar counts. */
-export const pageAssetsAtom = atom<ReadonlyArray<AssetPath>>([
+export const BLACKJACK_ASSETS: ReadonlyArray<AssetPath> = [
   "/assets/models/Blackjack.glb",
   "/assets/models/Chips.glb",
   "/assets/cards/cards.ktx2",
   "/assets/chips/chips.ktx2",
-]);
+];
+
+/** The files the open table loads, which the loading bar counts. */
+export const pageAssetsAtom = atom(BLACKJACK_ASSETS);
 
 const loadedBytesAtom = atom<Readonly<Partial<Record<AssetPath, number>>>>({});
 

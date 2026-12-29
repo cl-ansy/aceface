@@ -17,13 +17,19 @@ export type RetryTimes = {
 
 type AlarmRecord = TableRecord<GameState<number>, number>;
 
-/** The permanent table has no row to report to. */
+export type TableKind = {
+  /** Whether it's kept however long nobody comes. */
+  readonly isPermanent: boolean;
+  /** Whether Postgres has a row with how many are seated, which is only for a table a player made. */
+  readonly hasSeatCount: boolean;
+};
+
 export function areSeatsReported(
   record: AlarmRecord,
-  isPermanent: boolean,
+  hasSeatCount: boolean,
 ): boolean {
   return (
-    isPermanent ||
+    !hasSeatCount ||
     record.reportedSeats === seatedSittings(record.sittings).length
   );
 }
@@ -32,7 +38,7 @@ export function areSeatsReported(
 export function nextAlarmAt(
   record: AlarmRecord,
   { refundAt, timerRetryAt, cleanupRetryAt, seatReportRetryAt }: RetryTimes,
-  isPermanent: boolean,
+  { isPermanent, hasSeatCount }: TableKind,
   now: number,
 ): number | null {
   const deadline = record.state.nextDeadline;
@@ -44,7 +50,7 @@ export function nextAlarmAt(
     deadline === null ? null : Math.max(deadline.at, timerRetryAt ?? 0),
     refundAt,
     cleanupAt,
-    areSeatsReported(record, isPermanent)
+    areSeatsReported(record, hasSeatCount)
       ? null
       : (seatReportRetryAt ?? now + RETRY_MS),
     ...record.outbox.map(({ dueAt }) => dueAt),

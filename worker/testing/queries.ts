@@ -112,6 +112,8 @@ export function hangNextQuery(sql: RegExp): void {
 export function watchQueries(): {
   /** The SQL so far, in order. */
   readonly sent: () => ReadonlyArray<string>;
+  /** How many different clients sent a query whose SQL matches. */
+  readonly clientsOf: (sql: RegExp) => number;
   /** How many were sent before another spy's first call. */
   readonly countBefore: (spy: {
     readonly mock: { readonly invocationCallOrder: ReadonlyArray<number> };
@@ -120,6 +122,12 @@ export function watchQueries(): {
   const { mock: queries } = vi.spyOn(Client.prototype, "query");
   return {
     sent: () => queries.calls.map(([text]) => String(text)),
+    clientsOf: (sql) =>
+      new Set(
+        queries.contexts.filter((_, call) =>
+          sql.test(String(queries.calls[call]?.[0])),
+        ),
+      ).size,
     countBefore({ mock }) {
       const [first] = mock.invocationCallOrder;
       if (first === undefined) {

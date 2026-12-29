@@ -20,6 +20,7 @@ import { exports } from "cloudflare:workers";
 import {
   afterAll,
   afterEach,
+  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -27,7 +28,7 @@ import {
   vi,
 } from "vitest";
 
-import { ROULETTE_TABLE, STARTING_GRANT_CENTS } from "../../apiContract.ts";
+import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
 import { readWallet } from "../money.ts";
 import { requestPool } from "../postgres.ts";
 import { sendEntries } from "./outbox.ts";
@@ -37,12 +38,15 @@ import type { Guest } from "../testing/guest.ts";
 import { acceptAll, refuseRounds } from "../testing/ledger.ts";
 import { dropInstance, joinRoulette, tableNamed } from "../testing/seats.ts";
 import type { RoulettePlayer } from "../testing/seats.ts";
+import { LOBBY_ROULETTE, openTestLobby } from "../testing/testLobby.ts";
 import { waitFor } from "../testing/waitFor.ts";
 
 const RED: Bets = { red: 1000 };
 const BLACK_AND_ZEROS: Bets = { black: 2000, "0-00": 500 };
 
 const db = requestPool();
+
+beforeAll(openTestLobby);
 
 afterAll(() => db.end());
 
@@ -74,7 +78,7 @@ afterEach(async () => {
 });
 
 function table() {
-  return tableNamed(ROULETTE_TABLE);
+  return tableNamed(LOBBY_ROULETTE);
 }
 
 async function clearTable(): Promise<void> {
@@ -83,7 +87,8 @@ async function clearTable(): Promise<void> {
   await runInDurableObject(table(), async (_, { storage }) => {
     storage.sql.exec(
       `UPDATE table_record
-       SET instance_id = ?, state = ?, sittings = '[]', pending_sit = 'null', outbox = '[]'`,
+       SET instance_id = ?, state = ?, sittings = '[]', pending_sit = 'null', outbox = '[]',
+         reported_seats = 0`,
       crypto.randomUUID(),
       JSON.stringify(state),
     );
@@ -264,7 +269,7 @@ describe("two players on one spin", () => {
     expect(await rounds(one)).toEqual([
       {
         game: "roulette",
-        tableId: ROULETTE_TABLE,
+        tableId: LOBBY_ROULETTE,
         outcome: pockets[0],
         pocket: pockets[0],
         players: [

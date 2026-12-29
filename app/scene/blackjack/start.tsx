@@ -1,0 +1,44 @@
+import { invalidate } from "@react-three/fiber";
+import type { Store } from "jotai";
+
+import { connectedBlackjack } from "@/connection/blackjack";
+import { createTableConnection } from "@/connection/createTableConnection";
+import type {
+  PageWindow,
+  ServerAccess,
+} from "@/connection/createTableConnection";
+import { createTimeline } from "@/scene/blackjack/timeline/timeline";
+import {
+  BLACKJACK_ASSETS,
+  pageAssetsAtom,
+} from "@/scene/common/loaders/loadingProgress";
+import { bindMotionPreferences } from "@/scene/common/timeline/motionPreferences";
+import type { MotionWindow } from "@/scene/common/timeline/motionPreferences";
+import { bindTableConnection } from "@/state/bindTableConnection";
+
+export { default } from "@/scene/blackjack/Blackjack";
+
+/** Opens a blackjack table, and returns what leaves it. */
+export function startBlackjack(
+  store: Store,
+  win: PageWindow & MotionWindow,
+  table: string,
+  access: ServerAccess,
+): () => void {
+  store.set(pageAssetsAtom, BLACKJACK_ASSETS);
+  const timeline = createTimeline({ onWake: () => invalidate() });
+  const connection = createTableConnection(
+    win,
+    table,
+    connectedBlackjack,
+    access,
+  );
+  const unbind = bindTableConnection(store, connection, timeline);
+  const stopFollowingMotion = bindMotionPreferences(timeline, win);
+  return () => {
+    unbind();
+    connection.close();
+    stopFollowingMotion();
+    timeline.close();
+  };
+}

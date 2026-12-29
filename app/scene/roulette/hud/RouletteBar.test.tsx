@@ -27,7 +27,7 @@ import {
   watchedRoulette,
 } from "@/state/testing/rouletteTable";
 import { lostSeatAtom } from "@/state/table";
-import { tableDialogAtom } from "@/state/tableAtoms";
+import { tableSwitchAtom } from "@/state/switching";
 import { fakeClock } from "@/state/testing/sharedTable";
 
 const KEYS = ["Undo", "Clear", "Repeat", "Spin"] as const;
@@ -373,18 +373,17 @@ it("says every seat is taken, with Join off without an account", async () => {
   ]);
 });
 
-it("has Lobby in place of Join at a full table", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({})));
+it("has Back to lobby in place of Join at a full table", async () => {
   const { store } = await watchedBar(EIGHT_SEATS);
   act(() => store.set(accountAtom, ACCOUNT));
 
-  fireEvent.click(screen.getByRole("button", { name: "Lobby" }));
+  fireEvent.click(screen.getByRole("button", { name: "Back to lobby" }));
 
   expect([
     says("Every seat is taken"),
     screen.queryByRole("button", { name: "Join" }),
-    store.get(tableDialogAtom),
-  ]).toEqual([true, null, "lobby"]);
+    store.get(tableSwitchAtom)?.table,
+  ]).toEqual([true, null, null]);
 });
 
 it("says a spin that nets nothing did", async () => {
@@ -468,7 +467,7 @@ it("says which table has your credits", async () => {
 
   await act(() => report({ balanceCents: 0, tableId: "main" }));
 
-  expect(says("Your credits are at the blackjack table.")).toBe(true);
+  expect(says("Your credits are at the old blackjack table.")).toBe(true);
 });
 
 it("says why you lost your seat", async () => {
@@ -497,8 +496,8 @@ it("offers other tables when this one has all its viewers", async () => {
   act(() => status("tableFull"));
 
   expect(
-    ["New table", "Lobby"].filter((name) =>
+    ["Find a lobby", "Lobby"].filter((name) =>
       screen.queryByRole("button", { name }),
     ),
-  ).toEqual(["New table", "Lobby"]);
+  ).toEqual(["Find a lobby", "Lobby"]);
 });

@@ -2,7 +2,7 @@ import { PLAY_ACTION_LABELS } from "@/scene/blackjack/bar/actionSlots";
 import type { BarState } from "@/scene/blackjack/bar/barState";
 import { TABLE_KEYS } from "@/scene/blackjack/bar/shortcuts";
 import type { SideAction } from "@/scene/common/hud/sideAction";
-import { LOBBY, NEW_TABLE } from "@/scene/common/panels/tableText";
+import { LOBBY, TABLE_DIALOG_LABELS } from "@/scene/common/panels/tableText";
 
 export type SideHandlers = {
   readonly playAsGuest: () => void;
@@ -10,7 +10,7 @@ export type SideHandlers = {
   readonly surrender: () => void;
   readonly clearBet: () => void;
   readonly openLobby: () => void;
-  readonly openNewTable: () => void;
+  readonly openLobbies: () => void;
 };
 
 /** What's beside Leave, which has the second place to itself while it's there. */
@@ -31,16 +31,16 @@ export function sideActions(
     readonly handlers: SideHandlers;
   },
 ): ReadonlyArray<SideAction> {
-  const newTable: SideAction = {
-    label: NEW_TABLE,
+  const findLobby: SideAction = {
+    label: TABLE_DIALOG_LABELS.lobbies,
     disabled: false,
-    onClick: handlers.openNewTable,
+    onClick: handlers.openLobbies,
   };
   switch (state.kind) {
     case "stopped":
       if (state.offersTables) {
         return [
-          newTable,
+          findLobby,
           { label: LOBBY, disabled: false, onClick: handlers.openLobby },
         ];
       }
@@ -65,7 +65,7 @@ export function sideActions(
         : [];
     case "seatsTaken":
       // Lobby is the main key.
-      return [newTable];
+      return [findLobby];
     case "buildingBet":
       return hasChips
         ? [{ label: "Clear", disabled: false, onClick: handlers.clearBet }]

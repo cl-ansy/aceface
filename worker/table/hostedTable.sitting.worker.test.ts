@@ -11,6 +11,7 @@ import { createGuest } from "../testing/guest.ts";
 import { holdAnswer, holdQuery, newHold } from "../testing/holds.ts";
 import type { Hold } from "../testing/holds.ts";
 import { acceptAll, changeBalance, refuseLedger } from "../testing/ledger.ts";
+import { muteTables } from "../testing/lobbies.ts";
 import { failures, logged } from "../testing/logs.ts";
 import {
   alarmTime,
@@ -25,19 +26,21 @@ import {
   refusal,
   runAlarm,
   seated,
-  setUpMainTable,
+  setUpBlackjackTable,
   stored,
   wallet,
   WALLET_READ,
-} from "../testing/mainTable.ts";
+} from "../testing/blackjackTable.ts";
 import { failNextQuery, watchQueries } from "../testing/queries.ts";
-import { crashWithPendingSit, mainTable } from "../testing/seats.ts";
+import { SEAT_COUNT_WRITE } from "../testing/seatCounts.ts";
+import { crashWithPendingSit, blackjackTable } from "../testing/seats.ts";
+import { LOBBY_BLACKJACK } from "../testing/testLobby.ts";
 import { waitFor } from "../testing/waitFor.ts";
 
 const BUY_IN = /buy_in/;
 const REFUND = /refund\(/;
 
-setUpMainTable();
+setUpBlackjackTable();
 
 /** Waits until a sit that didn't finish is settled. */
 async function sitSettled(): Promise<void> {
@@ -92,6 +95,7 @@ describe("sitting down", () => {
 
   test("asks Postgres for nothing once the player has their seat", async () => {
     vi.spyOn(console, "info").mockReturnValue();
+    muteTables();
     const queries = watchQueries();
     const { player } = await seated(3);
     // What the table tells pages about the sit, some of it after the player has their seat.
@@ -100,7 +104,8 @@ describe("sitting down", () => {
       const sent = queries.sent();
       const afterSit = sent.slice(sent.findIndex((sql) => BUY_IN.test(sql)));
       expect(afterSit.join()).toMatch(NAMES_READ);
-      expect(afterSit.join()).toContain("FROM table_visits");
+      // The last of what telling the player's other tables asks.
+      expect(afterSit.join()).toContain("FROM lobby_visits");
     });
     const before = queries.sent();
 
@@ -111,6 +116,16 @@ describe("sitting down", () => {
       reason: "seatLimit",
     });
     expect(queries.sent()).toEqual(before);
+  });
+
+  test("sends Postgres no seat count from a lobby's table, which has no row for it", async () => {
+    const { sent } = watchQueries();
+
+    const { player } = await seated(3);
+    await leave(player, 3);
+    await outboxSent();
+
+    expect(sent().filter((sql) => SEAT_COUNT_WRITE.test(sql))).toEqual([]);
   });
 
   test("seats one of two players racing for a seat", async () => {
@@ -191,7 +206,7 @@ describe("a sit that doesn't finish", () => {
     await runAlarm();
     await sitSettled();
 
-    await buyIn(db, { userId: guest.id, tableId: "main", ref });
+    await buyIn(db, { userId: guest.id, tableId: LOBBY_BLACKJACK, ref });
 
     expect(await wallet(guest)).toEqual(FULL_WALLET);
   });
@@ -200,7 +215,7 @@ describe("a sit that doesn't finish", () => {
     const guest = await createGuest();
     await wallet(guest);
     const ref = await crashWithPendingSit(guest.id);
-    await buyIn(db, { userId: guest.id, tableId: "main", ref });
+    await buyIn(db, { userId: guest.id, tableId: LOBBY_BLACKJACK, ref });
 
     await runAlarm();
     await sitSettled();
@@ -332,7 +347,7 @@ describe("a sit that doesn't finish", () => {
     /** Runs out the table's wait for the answer that's held. */
     async function runOutAnswerLimit(): Promise<void> {
       await hold.held();
-      await runInDurableObject(mainTable(), () => {
+      await runInDurableObject(blackjackTable(), () => {
         vi.advanceTimersByTime(SIT_ANSWER_MS);
       });
     }
@@ -458,7 +473,7 @@ describe("a sit that arrives late", () => {
     await back.until("seatJoined");
     await leave(back, 3);
     await outboxSent();
-    await evictDurableObject(mainTable());
+    await evictDurableObject(blackjackTable());
 
     lost.sit(5);
 

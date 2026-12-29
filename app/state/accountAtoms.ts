@@ -1,7 +1,7 @@
 import { atom } from "jotai";
 import type { Store } from "jotai";
 
-import { hasFlag, setFlag } from "@/lib/browserFlags";
+import { clearFlag, hasFlag, setFlag } from "@/lib/browserFlags";
 import {
   announceAccountChange,
   forgetEmailAccount,
@@ -21,13 +21,14 @@ import {
 import type { AccountRequestFailure } from "@/session/accountRequests";
 import {
   connectionStatusAtom,
-  reconnectAtom,
+  currentTableAtom,
   stoppedStatusAtom,
 } from "@/state/blackjackAtoms";
 import { gameAtom, heldSeatAtom } from "@/state/game";
+import { lobbyStoppedAtom, reconnectAtom, seatTableAtom } from "@/state/lobby";
 import { balanceCentsAtom, debtCentsAtom } from "@/state/wallet";
 
-import type { LinkPurpose } from "../../apiContract.ts";
+import type { LinkPurpose, MeAnswer } from "../../apiContract.ts";
 
 /**
  * Why something you asked of your account didn't happen. `guestFound` is a
@@ -51,6 +52,28 @@ export const accountAtom = atom<Account | null>(null);
 /** Whether your account's dialog is open. */
 export const accountDialogAtom = atom(false);
 
+/** Whether your account is saved, which hosting a lobby needs. */
+export const isSavedAtom = atom(
+  (get) => (get(accountAtom)?.email ?? null) !== null,
+);
+
+const WANTS_LOBBY_FLAG = "gambaly.wantsLobby";
+
+/** Whether a guest went to save their account so they could host a lobby, and hasn't made one or closed New lobby since. */
+export function wantsLobby(): boolean {
+  return hasFlag(WANTS_LOBBY_FLAG);
+}
+
+export function forgetWantedLobby(): void {
+  clearFlag(WANTS_LOBBY_FLAG);
+}
+
+/** Opens the account's dialog for a guest who wants to host a lobby. The browser keeps that, since the email's link opens in another tab and signing in loads the page again. */
+export const saveForLobbyAtom = atom(null, (_get, set) => {
+  setFlag(WANTS_LOBBY_FLAG);
+  set(accountDialogAtom, true);
+});
+
 /** The link from an email this page was opened with, until it's used or left. */
 export const accountLinkAtom = atom<AccountLink | null>(null);
 
@@ -73,6 +96,18 @@ export const sentLinkAtom = atom(
   },
 );
 
+/** Closes the account's dialog. A guest who asked for no link isn't about to be saved, so New lobby won't open once they are. */
+export const closeAccountDialogAtom = atom(null, (get, set) => {
+  if (
+    !get(isSavedAtom) &&
+    get(sentLinkAtom) === null &&
+    get(accountLinkAtom) === null
+  ) {
+    forgetWantedLobby();
+  }
+  set(accountDialogAtom, false);
+});
+
 /** Starts the page again, with a link that's open and not used yet. */
 const reloadWithLinkAtom = atom(null, (get) => {
   const link = get(accountLinkAtom);
@@ -86,17 +121,16 @@ const reloadWithLinkAtom = atom(null, (get) => {
  * Takes who the server says you are. A page belongs to one player, down to
  * its socket, so it starts again when that's no longer you.
  */
-export const followAccountAtom = atom(
-  null,
-  (get, set, account: Account | null) => {
-    const before = get(accountAtom);
-    if (before !== null && before.id !== account?.id) {
-      set(reloadWithLinkAtom);
-      return;
-    }
-    set(accountAtom, account);
-  },
-);
+export const followAccountAtom = atom(null, (get, set, me: MeAnswer | null) => {
+  const account = me?.user ?? null;
+  set(seatTableAtom, me?.tableId ?? null);
+  const before = get(accountAtom);
+  if (before !== null && before.id !== account?.id) {
+    set(reloadWithLinkAtom);
+    return;
+  }
+  set(accountAtom, account);
+});
 
 /** Starts every tab again as whoever the cookie now says. It never settles, since the page is on its way out. */
 export function restartAsNewAccount(): Promise<never> {
@@ -119,11 +153,11 @@ export const checkAccountAtom = atom(null, async (get, set) => {
     // The next connection asks again.
     return;
   }
-  const account = found === "signedOut" ? null : found;
+  const me = found === "signedOut" ? null : found;
   if (
     get(accountAtom) === null &&
-    account !== null &&
-    get(stoppedStatusAtom) !== null
+    me !== null &&
+    (get(stoppedStatusAtom) ?? get(lobbyStoppedAtom)) !== null
   ) {
     // A tab that's still connecting needs none: its sign-in hears the same change and asks again.
     // A reload would lose a password typed for an open link, and using the link asks who you are first.
@@ -132,7 +166,7 @@ export const checkAccountAtom = atom(null, async (get, set) => {
     }
     return;
   }
-  set(followAccountAtom, account);
+  set(followAccountAtom, me);
 });
 
 /**
@@ -155,7 +189,11 @@ const confirmAccountAtom = atom(
     if (found === "unreachable") {
       return "noAnswer";
     }
-    const account = found === "signedOut" ? null : found;
+    const account = found === "signedOut" ? null : found.user;
+    // The open page only knows of a seat at its own table.
+    const hasSeat =
+      get(heldSeatAtom) !== null ||
+      (found !== "signedOut" && found.tableId !== null);
     const before = get(accountAtom);
     if (
       before?.id === account?.id ||
@@ -164,7 +202,7 @@ const confirmAccountAtom = atom(
       const isOtherGuest =
         account?.email === null && account.id !== linkPlayerId;
       const isSeatInTheWay = linkPlayerId === undefined || isOtherGuest;
-      return isSeatInTheWay && get(heldSeatAtom) !== null ? "seated" : "same";
+      return isSeatInTheWay && hasSeat ? "seated" : "same";
     }
     if (
       before === null &&
@@ -285,6 +323,15 @@ const isBetweenBetsAtom = atom((get) => {
   );
 });
 
+/** Whether a dialog that opens by itself would cover no hand of yours: in the lobby, at a table you've been turned away from, or at one that says you have no bet out. */
+export const isHandFreeAtom = atom((get) => {
+  if (get(currentTableAtom) === null || get(stoppedStatusAtom) !== null) {
+    return true;
+  }
+  const { latestView, hasBetOut } = get(gameAtom);
+  return get(latestView) !== null && !get(hasBetOut);
+});
+
 /** Whether to suggest that a guest saves their account: between rounds, while they have enough to lose, until they say no. */
 export const savePromptAtom = atom(
   (get) =>
@@ -299,7 +346,7 @@ export const savePromptAtom = atom(
     !hasFlag(PROMPT_DISMISSED_FLAG, "sessionStorage"),
 );
 
-/** Kept for the tab's session, since going to another table loads the page again. */
+/** Kept for the tab's session, since a new version loads the page again. */
 export const dismissSavePromptAtom = atom(null, (_get, set) => {
   setFlag(PROMPT_DISMISSED_FLAG, "sessionStorage");
   set(promptDismissedAtom, true);

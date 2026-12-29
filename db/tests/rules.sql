@@ -1,6 +1,6 @@
--- Run as aceface_worker. :player_rounds, :refund, :cash_out, :visit_table and
--- :remove_table are the queries of those names in queries.sql, which run.sh passes
--- in.
+-- Run as aceface_worker. :player_rounds, :refund, :cash_out, :visit_table,
+-- :remove_table and :visit_lobby_table are the queries of those names in
+-- queries.sql, which run.sh passes in.
 
 SELECT test.ok(current_user = 'aceface_worker', 'these run as the Worker');
 
@@ -989,3 +989,420 @@ UPDATE live_tables SET last_visit_at = now() - interval '1 day' WHERE code = 'AA
 :remove_table
 SELECT test.ok(count(*) = 0, 'one that wasn''t is')
 FROM live_tables WHERE code = 'AAAAAA';
+
+-- LOBBIES
+
+SELECT test.fails(statement, '42501', what)
+FROM (VALUES
+  ('UPDATE lobbies SET code = ''x''', 'a lobby''s code can''t be changed'),
+  ('UPDATE lobbies SET deployment = ''x''', 'or its deployment'),
+  ('UPDATE lobbies SET opened_at = now()', 'or when it opened'),
+  ('UPDATE lobbies SET host_id = NULL', 'or its host'),
+  ('UPDATE lobbies SET host_ip = ''x''', 'or the host''s IP'),
+  ('UPDATE lobbies SET request_key = NULL', 'or the request that made it'),
+  ('UPDATE lobbies SET name = ''x''', 'or its name'),
+  ('UPDATE lobbies SET games = ''{roulette}''', 'or its games'),
+  ('UPDATE lobby_visits SET object_name = ''x''', 'a visit to a lobby can''t be changed'),
+  ('DELETE FROM lobby_visits', 'or deleted by itself')
+) AS forbidden (statement, what);
+
+SELECT test.new_host() AS host \gset
+SELECT test.fails(format('INSERT INTO lobbies (code, deployment, free_seats,
+      opened_at, last_visit_at, host_id, host_ip, request_key, name, games)
+    VALUES (''AAAAAA'', ''here'', 10, now(), now(), %s)', hosting),
+  '23514', what, 'lobbies_host_check')
+FROM (VALUES
+  (format('%L, ''1'', NULL, NULL, ''{roulette}''', :'host'),
+    'a hosted lobby has the request that made it'),
+  (format('%L, ''1'', uuidv7(), NULL, NULL', :'host'), 'and its games'),
+  ('NULL, NULL, NULL, NULL, ''{roulette}''', 'a public lobby has no games of its own'),
+  ('NULL, NULL, NULL, ''Night owls'', NULL', 'or a name')
+) AS broken (hosting, what);
+
+-- HOSTING A LOBBY
+-- Two a day for a host and three for an IP. The key is the request's.
+
+CREATE FUNCTION pg_temp.host(
+  code text, host uuid, ip text, key integer, seconds_later integer DEFAULT 0
+) RETURNS text LANGUAGE sql AS $$
+  SELECT concat_ws(' ', outcome, lobby_code)
+  FROM create_lobby('here', code, host, ip, lpad(key::text, 32, '0')::uuid,
+    'Night owls', '{blackjack,blackjack}', 16,
+    '2026-12-26 12:00+00'::timestamptz + make_interval(secs => seconds_later), 2, 3);
+$$;
+
+SELECT test.new_player(0) AS guest, test.new_host() AS other \gset
+UPDATE "user" SET "isAnonymous" = true WHERE "id" = :'guest';
+SELECT test.ok(pg_temp.host('AAAAAA', :'guest', '1', 1) = 'notSaved',
+  'create_lobby refuses a guest');
+SELECT test.ok(pg_temp.host('AAAAAA', test.new_player(0), '1', 1) = 'notSaved',
+  'and a player it can''t tell is saved');
+SELECT test.ok(count(*) = 0, 'and makes neither a lobby') FROM lobbies;
+UPDATE "user" SET "isAnonymous" = false WHERE "id" = :'guest';
+SELECT test.ok(pg_temp.host('AAAAAA', :'guest', '1', 1) = 'made AAAAAA',
+  'the same request makes one once the guest is saved');
+DELETE FROM lobbies;
+
+SELECT test.ok(pg_temp.host('AAAAAA', :'host', '1', 1) = 'made AAAAAA',
+  'create_lobby makes a lobby for a saved player');
+SELECT test.ok(
+  deployment = 'here' AND host_id = :'host' AND host_ip = '1'
+    AND request_key = lpad('1', 32, '0')::uuid AND name = 'Night owls'
+    AND games = '{blackjack,blackjack}' AND people = 0 AND free_seats = 16
+    AND opened_at = '2026-12-26 12:00+00' AND last_visit_at = opened_at
+    AND reported_at IS NULL,
+  'with what it was given, and nobody there yet')
+FROM lobbies WHERE code = 'AAAAAA';
+SELECT test.ok(pg_temp.host('BBBBBB', :'host', '1', 1) = 'repeat AAAAAA',
+  'a repeat gets the lobby it made before');
+SELECT test.ok(pg_temp.host('AAAAAA', :'host', '1', 1) = 'repeat AAAAAA',
+  'even when it draws a taken code');
+SELECT test.ok(pg_temp.host('AAAAAA', :'other', '1', 1) = 'codeTaken',
+  'another host''s request with the same key is no repeat, and a taken code is refused');
+SELECT test.ok(count(*) = 1 AND min(host_id::text) = :'host',
+  'none of those added a lobby or changed the first')
+FROM lobbies;
+
+SELECT test.ok(pg_temp.host('BBBBBB', :'host', '2', 2) = 'made BBBBBB'
+    AND pg_temp.host('CCCCCC', :'host', '3', 3) = 'tooManyLobbies',
+  'one past the host''s limit is refused, from any IP');
+SELECT test.ok(pg_temp.host('AAAAAA', :'host', '3', 3) = 'tooManyLobbies',
+  'and says so when its code is taken too');
+SELECT test.ok(pg_temp.host('CCCCCC', :'host', '3', 2) = 'repeat BBBBBB',
+  'a repeat past the limit still gets its lobby');
+SELECT test.ok(pg_temp.host('CCCCCC', :'other', '1', 1) = 'made CCCCCC'
+    AND pg_temp.host('DDDDDD', test.new_host(), '1', 1) = 'made DDDDDD'
+    AND pg_temp.host('EEEEEE', test.new_host(), '1', 1) = 'tooManyLobbies',
+  'one past the IP''s limit is refused, for any host');
+SELECT test.ok(pg_temp.host('FFFFFF', :'host', '3', 3, 86399) = 'tooManyLobbies',
+  'lobbies count until they''re a day old');
+SELECT test.ok(pg_temp.host('FFFFFF', :'host', '3', 3, 86400) = 'made FFFFFF',
+  'and then they don''t');
+DELETE FROM lobbies;
+
+-- PLACING A PLAYER IN A LOBBY
+-- Three people fill one, new ones have ten free seats, and under five is low.
+
+CREATE FUNCTION pg_temp.place(
+  player uuid, new_code text, wanted text DEFAULT NULL,
+  refused text[] DEFAULT '{}'
+) RETURNS text LANGUAGE sql AS $$
+  SELECT coalesce(lobby_code, 'none') || CASE WHEN has_seat THEN ' seated' ELSE '' END
+  FROM place_in_lobby('here', player, wanted, refused, new_code, 10, 3, 5,
+    '2026-12-28 10:30Z', '2026-12-28 12:00Z');
+$$;
+CREATE FUNCTION pg_temp.lobby(
+  code text, people integer, free_seats integer, deployment text DEFAULT 'here',
+  opened_at timestamptz DEFAULT '2026-12-28 11:00Z'
+) RETURNS void LANGUAGE sql AS $$
+  INSERT INTO lobbies (code, deployment, people, free_seats, opened_at, last_visit_at)
+  VALUES (code, deployment, people, free_seats, opened_at, opened_at);
+$$;
+SELECT test.new_player(100000) AS player \gset
+
+SELECT test.ok(pg_temp.place(:'player', 'AAAAAA') = 'AAAAAA',
+  'place_in_lobby opens a lobby when there''s none');
+SELECT test.ok(count(*) = 1 AND min(code || ' ' || people || ' ' || free_seats) = 'AAAAAA 1 10'
+    AND min(deployment) = 'here' AND min(opened_at) = '2026-12-28 12:00Z'
+    AND min(last_visit_at) = '2026-12-28 12:00Z',
+  'with one person, and the seats and the time it was given')
+FROM lobbies;
+SELECT test.ok(count(*) = 1 AND min(object_name) = 'AAAAAA' AND min(lobby_code) = 'AAAAAA',
+  'and the visit is noted')
+FROM lobby_visits WHERE user_id = :'player';
+SELECT test.ok(pg_temp.place(:'player', 'BBBBBB') = 'AAAAAA', 'the next one goes there too');
+SELECT test.ok(count(*) = 1 AND min(people) = 2, 'which adds to its people and opens none')
+FROM lobbies;
+DELETE FROM lobbies WHERE code = 'AAAAAA';
+SELECT test.ok(count(*) = 0, 'deleting a lobby takes its visits with it')
+FROM lobby_visits;
+
+SELECT pg_temp.lobby('QUIET2', 1, 10), pg_temp.lobby('BUSY22', 2, 10),
+  pg_temp.lobby('FULL22', 3, 10), pg_temp.lobby('SEATED', 2, 0,
+    opened_at => '2026-12-28 10:00Z') \g /dev/null
+SELECT test.ok(pg_temp.place(:'player', 'NEW222') = 'BUSY22',
+  'the fullest with a free seat and too few people to be full comes first');
+DELETE FROM lobbies;
+SELECT pg_temp.lobby('NEWER2', 1, 10, opened_at => '2026-12-28 11:30Z'),
+  pg_temp.lobby('OLDER2', 1, 10) \g /dev/null
+SELECT test.ok(pg_temp.place(:'player', 'NEW222') = 'OLDER2', 'and the oldest on a tie');
+
+DELETE FROM lobbies;
+SELECT pg_temp.lobby('BUSY22', 2, 10), pg_temp.lobby('SEAT22', 3, 0) \g /dev/null
+INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
+  debt_change_cents)
+VALUES (:'player', 'SEAT22-roulette-1', 'sat', 'buyIn', -100000, 0);
+SELECT test.ok(pg_temp.place(:'player', 'NEW222') = 'SEAT22 seated',
+  'the lobby where the player has money comes before it, however full');
+SELECT test.ok(pg_temp.place(:'player', 'NEW222', 'SEAT22') = 'SEAT22 seated',
+  'which it says when they asked for that one too');
+SELECT test.ok(pg_temp.place(:'player', 'NEW222', NULL, '{SEAT22}') = 'BUSY22',
+  'but not once it has turned them away');
+
+DELETE FROM lobbies;
+SELECT pg_temp.lobby('BUSY22', 2, 10), pg_temp.lobby('SEAT22', 1, 9),
+  pg_temp.lobby('WANTED', 30, 0) \g /dev/null
+SELECT test.ok(pg_temp.place(:'player', 'NEW222', 'WANTED') = 'WANTED',
+  'the one they asked for comes before both, however full');
+SELECT test.ok(pg_temp.place(:'player', 'NEW222', 'WANTED', '{WANTED}') = 'SEAT22 seated',
+  'but not once it has turned them away');
+SELECT test.ok(pg_temp.place(:'player', 'NEW222', 'GONE22') = 'SEAT22 seated',
+  'and one that''s closed is passed over');
+
+SELECT test.new_player(100000) AS coded \gset
+INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
+  debt_change_cents)
+VALUES (:'coded', 'QUIET2', 'sat', 'buyIn', -100000, 0);
+DELETE FROM lobbies;
+SELECT pg_temp.lobby('BUSY22', 1, 10), pg_temp.lobby('QUIET2', 0, 10) \g /dev/null
+SELECT test.ok(pg_temp.place(:'coded', 'NEW222') = 'BUSY22',
+  'a table a player made isn''t in the lobby with the same code');
+
+DELETE FROM lobbies;
+SELECT pg_temp.lobby('THERE2', 1, 10, 'there') \g /dev/null
+SELECT test.ok(pg_temp.place(:'coded', 'HERE22', 'THERE2') = 'HERE22',
+  'another deployment''s lobby is never picked, even when it''s asked for');
+SELECT test.ok(people = 1, 'or changed') FROM lobbies WHERE code = 'THERE2';
+
+-- A lobby with one roulette table.
+CREATE FUNCTION pg_temp.hosted_lobby(
+  code text, host uuid, people integer, free_seats integer,
+  opened_at timestamptz DEFAULT '2026-12-28 11:00Z'
+) RETURNS void LANGUAGE sql AS $$
+  INSERT INTO lobbies (code, deployment, people, free_seats, opened_at,
+    last_visit_at, host_id, host_ip, request_key, games)
+  VALUES (code, 'here', people, free_seats, opened_at, opened_at, host, '1',
+    gen_random_uuid(), '{roulette}');
+$$;
+
+DELETE FROM lobbies;
+SELECT pg_temp.hosted_lobby('HOSTED', :'host', 2, 8), pg_temp.lobby('FULL22', 3, 10)
+  \g /dev/null
+SELECT test.ok(pg_temp.place(:'coded', 'NEW222') = 'NEW222',
+  'nobody is placed in a hosted lobby, and a new one opens instead');
+SELECT test.ok(lobby_code = 'HOSTED' AND games = '{roulette}',
+  'one who asks for it goes there, and hears which tables it has')
+FROM place_in_lobby('here', :'coded', 'HOSTED', '{}', 'NEW333', 10, 3, 5,
+  '2026-12-28 10:30Z', '2026-12-28 12:00Z');
+SELECT test.ok(lobby_code = 'NEW222' AND games IS NULL, 'which a public one doesn''t say')
+FROM place_in_lobby('here', :'coded', NULL, '{}', 'NEW333', 10, 3, 5,
+  '2026-12-28 10:30Z', '2026-12-28 12:00Z');
+SELECT test.new_player(100000) AS hosted_player \gset
+INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
+  debt_change_cents)
+VALUES (:'hosted_player', 'HOSTED-roulette-1', 'sat', 'buyIn', -100000, 0);
+SELECT test.ok(pg_temp.place(:'hosted_player', 'NEW333') = 'HOSTED seated',
+  'one with money there goes there without asking');
+
+-- OPENING ONE AHEAD OF NEED
+
+DELETE FROM lobbies;
+SELECT pg_temp.hosted_lobby('HOSTED', :'host', 1, 8), pg_temp.lobby('BUSY22', 1, 4)
+  \g /dev/null
+SELECT pg_temp.place(:'coded', 'NEW222') \g /dev/null
+SELECT test.ok(count(*) = 1, 'a hosted lobby''s free seats don''t stop one opening')
+FROM lobbies WHERE code = 'NEW222';
+
+DELETE FROM lobbies;
+SELECT pg_temp.lobby('FULL22', 3, 10), pg_temp.lobby('BUSY22', 1, 5) \g /dev/null
+SELECT test.ok(pg_temp.place(:'coded', 'NEW222') = 'BUSY22',
+  'a player goes to the lobby with the last free seats');
+SELECT test.ok(count(*) = 2, 'and with just enough of them none is opened') FROM lobbies;
+
+DELETE FROM lobbies;
+SELECT pg_temp.lobby('THERE2', 0, 10, 'there'), pg_temp.lobby('FULL22', 3, 10),
+  pg_temp.lobby('BUSY22', 1, 4) \g /dev/null
+SELECT test.ok(pg_temp.place(:'coded', 'NEW222') = 'BUSY22',
+  'with one fewer they still go there');
+SELECT test.ok(people = 0 AND free_seats = 10, 'and one is opened, with nobody in it')
+FROM lobbies WHERE code = 'NEW222';
+
+DELETE FROM lobbies;
+SELECT pg_temp.lobby('BUSY22', 2, 10) \g /dev/null
+SELECT test.ok(pg_temp.place(:'coded', 'NEW222') = 'BUSY22',
+  'a player can have the last place in the last lobby');
+SELECT test.ok(count(*) = 2, 'which opens the next') FROM lobbies;
+
+DELETE FROM lobbies;
+SELECT pg_temp.lobby('TAKEN2', 0, 10, 'there') \g /dev/null
+SELECT test.ok(pg_temp.place(:'coded', 'TAKEN2') = 'none', 'a taken code opens no lobby');
+SELECT test.ok(count(*) = 1 AND min(people) = 0 AND min(deployment) = 'there',
+  'and changes nothing')
+FROM lobbies;
+SELECT pg_temp.lobby('BUSY22', 1, 4) \g /dev/null
+SELECT test.ok(pg_temp.place(:'coded', 'TAKEN2') = 'BUSY22',
+  'a player with somewhere to go gets there all the same');
+
+-- TAKING AWAY A LOBBY WHOSE OBJECT IS LOST
+-- It has said nothing and been sent nobody since 10:30.
+
+CREATE FUNCTION pg_temp.old_lobby(
+  code text, people integer DEFAULT 1, deployment text DEFAULT 'here'
+) RETURNS void LANGUAGE sql AS $$
+  SELECT pg_temp.lobby(code, people, 10, deployment, '2026-12-28 10:00Z');
+$$;
+CREATE FUNCTION pg_temp.codes() RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(code, ' ' ORDER BY code) FROM lobbies;
+$$;
+
+DELETE FROM lobbies;
+SELECT pg_temp.lobby('BUSY22', 2, 10), pg_temp.old_lobby('FULL22', 3),
+  pg_temp.old_lobby('LOST22'), pg_temp.old_lobby('SAID22'),
+  pg_temp.old_lobby('SEAT22'), pg_temp.old_lobby('SENT22'),
+  pg_temp.old_lobby('STALE2'), pg_temp.old_lobby('THERE2', deployment => 'there')
+  \g /dev/null
+UPDATE lobbies SET reported_at = '2026-12-28 10:15Z' WHERE code = 'STALE2';
+UPDATE lobbies SET reported_at = '2026-12-28 10:30Z' WHERE code = 'SAID22';
+UPDATE lobbies SET last_visit_at = '2026-12-28 10:30Z' WHERE code = 'SENT22';
+SELECT pg_temp.place(:'coded', 'NEW222') \g /dev/null
+SELECT test.ok(pg_temp.codes() = 'BUSY22 SAID22 SEAT22 SENT22 THERE2',
+  'a placing takes away the lost lobbies, and none that spoke, had a visit or has money at it');
+
+DELETE FROM lobbies;
+SELECT pg_temp.lobby('BUSY22', 1, 4), pg_temp.old_lobby('LOST22', 0),
+  pg_temp.old_lobby('LOST23', 0) \g /dev/null
+SELECT pg_temp.place(:'coded', 'NEW222', 'BUSY22') \g /dev/null
+SELECT test.ok(pg_temp.codes() = 'BUSY22 LOST23',
+  'and leaves one when the others would have too few free seats');
+
+DELETE FROM lobbies;
+SELECT pg_temp.old_lobby('LOST22') \g /dev/null
+SELECT test.ok(pg_temp.place(:'coded', 'NEW222', 'LOST22') = 'LOST22'
+    AND pg_temp.codes() = 'LOST22',
+  'a player can still be sent to one, which isn''t lost then');
+
+-- A hosted one gets a day more, so until 10:30 the day before. The public one has
+-- too few free seats for any of its own to go, and its code can't open another.
+DELETE FROM lobbies;
+SELECT pg_temp.lobby('BUSY22', 1, 4),
+  pg_temp.hosted_lobby('HOSTED', :'host', 0, 8, '2026-12-27 10:00Z'),
+  pg_temp.hosted_lobby('LOST22', :'host', 0, 8, '2026-12-27 10:00Z'),
+  pg_temp.hosted_lobby('SAID22', :'host', 0, 8, '2026-12-27 10:00Z'),
+  pg_temp.hosted_lobby('SENT22', :'host', 0, 8, '2026-12-27 10:30Z'),
+  pg_temp.hosted_lobby('STALE2', :'host', 1, 8, '2026-12-27 10:00Z') \g /dev/null
+UPDATE lobbies SET reported_at = '2026-12-27 10:15Z' WHERE code = 'STALE2';
+UPDATE lobbies SET reported_at = '2026-12-27 10:30Z' WHERE code = 'SAID22';
+SELECT pg_temp.place(:'coded', 'BUSY22') \g /dev/null
+SELECT test.ok(pg_temp.codes() = 'BUSY22 HOSTED SAID22 SENT22',
+  'a hosted lobby goes a day later on the same terms, whatever the others have free');
+
+DELETE FROM lobbies;
+SELECT pg_temp.lobby('BUSY22', 1, 4), pg_temp.old_lobby('LOST22', 0),
+  pg_temp.hosted_lobby('HOSTED', :'host', 0, 8) \g /dev/null
+SELECT pg_temp.place(:'coded', 'NEW222', 'BUSY22') \g /dev/null
+SELECT test.ok(pg_temp.codes() = 'BUSY22 HOSTED LOST22',
+  'and its free seats don''t let a lost public one go');
+
+-- CLOSING A LOBBY
+
+CREATE FUNCTION pg_temp.close(
+  code text, empty_since timestamptz DEFAULT '2026-12-28 11:00Z',
+  deployment text DEFAULT 'here'
+) RETURNS boolean LANGUAGE sql AS $$
+  SELECT close_lobby(deployment, code, empty_since, 3, 5);
+$$;
+
+DELETE FROM lobbies;
+SELECT pg_temp.lobby('EMPTY2', 0, 10) \g /dev/null
+SELECT test.ok(NOT pg_temp.close('EMPTY2'), 'the last lobby doesn''t close');
+SELECT pg_temp.lobby('THERE2', 0, 10, 'there'), pg_temp.lobby('FULL22', 3, 10),
+  pg_temp.lobby('BUSY22', 1, 4) \g /dev/null
+SELECT test.ok(NOT pg_temp.close('EMPTY2'),
+  'or one the others would have too few free seats without');
+UPDATE lobbies SET free_seats = 5 WHERE code = 'BUSY22';
+SELECT test.ok(NOT pg_temp.close('EMPTY2', '2026-12-28 10:59:59Z'),
+  'or one someone has been sent to since it emptied');
+SELECT test.ok(NOT pg_temp.close('EMPTY2', deployment => 'there'),
+  'or one of another deployment''s');
+SELECT test.ok(count(*) = 4, 'none of those closed one') FROM lobbies;
+SELECT test.ok(pg_temp.close('EMPTY2'), 'one with none of those does');
+SELECT test.ok(count(*) = 0, 'and it''s gone') FROM lobbies WHERE code = 'EMPTY2';
+SELECT test.ok(NOT pg_temp.close('EMPTY2'), 'closing it again says no');
+
+DELETE FROM lobbies;
+SELECT pg_temp.lobby('EMPTY2', 0, 4), pg_temp.hosted_lobby('EMPTY3', :'host', 0, 8)
+  \g /dev/null
+SELECT test.ok(NOT pg_temp.close('EMPTY2'),
+  'a hosted lobby''s free seats don''t let the last public one close');
+SELECT test.ok(NOT pg_temp.close('EMPTY3', '2026-12-28 10:59:59Z'),
+  'a hosted one someone has been sent to since it emptied stays');
+SELECT test.ok(pg_temp.close('EMPTY3'),
+  'and it closes otherwise, whatever the others have free');
+
+-- With money at a table of its own, whatever its object knows of it. HOSTED has
+-- hosted_player's from before.
+SELECT test.new_player(100000) AS sitter \gset
+DELETE FROM lobbies;
+SELECT pg_temp.lobby('BUSY22', 1, 10), pg_temp.lobby('MONEY2', 0, 10),
+  pg_temp.hosted_lobby('HOSTED', :'host', 0, 8) \g /dev/null
+INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
+  debt_change_cents)
+VALUES (:'sitter', 'MONEY2-roulette-1', 'left', 'buyIn', -100000, 0);
+SELECT test.ok(NOT pg_temp.close('MONEY2'), 'a lobby with money at a table stays');
+SELECT test.ok(NOT pg_temp.close('HOSTED'), 'and so does a hosted one');
+INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
+  debt_change_cents)
+VALUES (:'sitter', 'MONEY2-roulette-1', 'left', 'cashOut', 100000, 0),
+  (:'hosted_player', 'HOSTED-roulette-1', 'sat', 'cashOut', 0, 0);
+SELECT test.ok(pg_temp.close('MONEY2'), 'and it closes once that''s cashed out');
+SELECT test.ok(pg_temp.close('HOSTED'), 'and so does a hosted one, even for nothing');
+
+INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
+  debt_change_cents)
+VALUES (:'sitter', 'MADE22', 'made', 'buyIn', -100000, 0);
+SELECT pg_temp.lobby('MADE22', 0, 10) \g /dev/null
+SELECT test.ok(pg_temp.close('MADE22'),
+  'money at a table a player made doesn''t keep the lobby with the same code');
+
+-- VISITING A LOBBY'S TABLE
+
+\set deployment here
+\set lobby_code SEAT22
+\set lobby_table_name SEAT22-roulette-1
+\set lobby_table_game roulette
+\set lobby_table_number 1
+\set is_listed false
+DELETE FROM lobbies;
+SELECT pg_temp.lobby('SEAT22', 0, 10) \g /dev/null
+\set new_player_id :player
+:visit_lobby_table \gset
+SELECT test.ok(:'is_there' AND last_visit_at > opened_at AND count(object_name) = 1
+    AND min(object_name) = 'SEAT22-roulette-1',
+  'a player with money at a table that''s out of the config can go there')
+FROM lobbies LEFT JOIN lobby_visits ON lobby_code = code GROUP BY code;
+\set new_player_id :coded
+:visit_lobby_table \gset
+SELECT test.ok(NOT :'is_there', 'anyone else can''t');
+\set is_listed true
+\set deployment there
+:visit_lobby_table \gset
+SELECT test.ok(NOT :'is_there', 'and nobody can from another deployment');
+SELECT test.ok(count(*) = 0, 'neither of which is noted')
+FROM lobby_visits WHERE user_id = :'coded';
+\set deployment here
+:visit_lobby_table \gset
+SELECT test.ok(:'is_there' AND count(*) = 1, 'anyone can go to one in the config')
+FROM lobby_visits WHERE user_id = :'coded';
+
+DELETE FROM lobbies;
+SELECT pg_temp.hosted_lobby('SEAT22', :'host', 0, 8) \g /dev/null
+\set is_listed false
+:visit_lobby_table \gset
+SELECT test.ok(:'is_there',
+  'anyone can go to a table a hosted lobby has, whether or not it''s in the config');
+\set is_listed true
+\set lobby_table_name SEAT22-roulette-2
+\set lobby_table_number 2
+:visit_lobby_table \gset
+SELECT test.ok(NOT :'is_there', 'but not to one past how many it has of the game');
+\set lobby_table_name SEAT22-blackjack-1
+\set lobby_table_game blackjack
+\set lobby_table_number 1
+:visit_lobby_table \gset
+SELECT test.ok(NOT :'is_there', 'or of a game it doesn''t have, though the config does');
+SELECT test.new_player(100000) AS new_player_id \gset
+INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
+  debt_change_cents)
+VALUES (:'new_player_id', 'SEAT22-blackjack-1', 'sat', 'buyIn', -100000, 0);
+:visit_lobby_table \gset
+SELECT test.ok(:'is_there', 'unless they have money there');

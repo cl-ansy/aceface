@@ -9,6 +9,7 @@ import {
 import { OFFER_QUESTIONS } from "@/scene/blackjack/bar/actionSlots";
 import { BankruptcyDialog } from "@/scene/common/hud/BankruptcyDialog";
 import { BAR_ID, focusBar } from "@/lib/barFocus";
+import { useArrivalFocus } from "@/lib/useArrivalFocus";
 import {
   barState,
   isYourMove,
@@ -24,7 +25,10 @@ import { roundTitle } from "@/scene/blackjack/bar/roundTitle";
 import { SeatStrip } from "@/scene/blackjack/bar/SeatStrip";
 import { sideActions } from "@/scene/blackjack/bar/sideActions";
 import { STOPPED_TEXT, StoppedNotice } from "@/scene/common/hud/StoppedNotice";
-import { LOBBY, moneyElsewhereText } from "@/scene/common/panels/tableText";
+import {
+  BACK_TO_LOBBY,
+  moneyElsewhereText,
+} from "@/scene/common/panels/tableText";
 import { SEATS_TAKEN, UnseatedText } from "@/scene/blackjack/bar/UnseatedText";
 import { useBetBuilder } from "@/scene/blackjack/bar/useBetBuilder";
 import { useTableShortcuts } from "@/scene/blackjack/bar/useTableShortcuts";
@@ -51,6 +55,8 @@ import {
   youAtom,
 } from "@/state/blackjackAtoms";
 import { accountAtom, playAsGuestAtom } from "@/state/accountAtoms";
+import { lobbyCodeAtom } from "@/state/lobby";
+import { isTableShownAtom } from "@/state/lobbyScene";
 import { phoneViewportAtom } from "@/state/phoneViewport";
 import { hintAtom } from "@/state/strategyAtoms";
 import { tableDialogAtom } from "@/state/tableAtoms";
@@ -68,7 +74,8 @@ export function BottomBar() {
   const isOnline = connectionStatus === "online";
   const stopped = useAtomValue(stoppedStatusAtom);
   const offered = useAtomValue(offeredActionsAtom) ?? [];
-  const canSend = useAtomValue(canSendAtom);
+  const isTableShown = useAtomValue(isTableShownAtom);
+  const canSend = useAtomValue(canSendAtom) && isTableShown;
   const isRoundOpen = useAtomValue(roundOpenAtom);
   const isBroke = useAtomValue(isBrokeAtom);
   const takeMarker = useSetAtom(takeMarkerAtom);
@@ -78,6 +85,7 @@ export function BottomBar() {
   const hasAccount = useAtomValue(accountAtom) !== null;
   const setTableDialog = useSetAtom(tableDialogAtom);
   const moneyElsewhere = useAtomValue(moneyElsewhereAtom);
+  const lobby = useAtomValue(lobbyCodeAtom);
   const canSwitchTable = useAtomValue(canSwitchTableAtom);
   const switchTable = useSetAtom(switchTableAtom);
   const sendIntent = useSetAtom(sendIntentAtom);
@@ -103,6 +111,7 @@ export function BottomBar() {
     hasWallet,
     hasLeftHand,
   });
+  useArrivalFocus(state !== null);
   if (state === null) {
     return null;
   }
@@ -130,8 +139,8 @@ export function BottomBar() {
         setChips([]);
         focusBar();
       },
-      openLobby: () => setTableDialog("lobby"),
-      openNewTable: () => setTableDialog("new"),
+      openLobby: () => switchTable(null),
+      openLobbies: () => setTableDialog("lobbies"),
     },
   });
   const isSideInBar = isPhone && isNotice;
@@ -156,7 +165,7 @@ export function BottomBar() {
         return (
           <NoticeRow
             sideActions={barSideActions}
-            text={<p>{moneyElsewhereText(state.tableId)}</p>}
+            text={<p>{moneyElsewhereText(state.tableId, lobby)}</p>}
           >
             <Button
               disabled={!canSwitchTable}
@@ -169,7 +178,12 @@ export function BottomBar() {
       case "seatsTaken":
         return (
           <NoticeRow sideActions={barSideActions} text={<p>{SEATS_TAKEN}</p>}>
-            <Button onClick={() => setTableDialog("lobby")}>{LOBBY}</Button>
+            <Button
+              disabled={!canSwitchTable}
+              onClick={() => switchTable(null)}
+            >
+              {BACK_TO_LOBBY}
+            </Button>
           </NoticeRow>
         );
       case "noSeat":
@@ -186,7 +200,7 @@ export function BottomBar() {
           <BetControls
             rules={state.view.rules}
             chips={chips}
-            bet={bet}
+            bet={isTableShown ? bet : null}
             balanceCents={balanceCents}
             chipRow={state.chipRow}
             onChips={setChips}

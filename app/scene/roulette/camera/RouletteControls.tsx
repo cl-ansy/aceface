@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MathUtils, Matrix4 } from "three";
 import type { Camera } from "three";
 import { invalidate, useFrame, useThree } from "@react-three/fiber";
@@ -8,6 +8,7 @@ import { useAtomValue, useStore } from "jotai";
 
 import { REDUCED_MOTION_QUERY } from "@/lib/motion";
 import {
+  MIN_ZOOM,
   ORBIT_MOUSE_BUTTONS,
   ORBIT_TOUCHES,
 } from "@/scene/common/controls/orbitInputs";
@@ -20,7 +21,13 @@ import {
 } from "@/scene/roulette/camera/layoutPointer";
 import type { LayoutPointer } from "@/scene/roulette/camera/layoutPointer";
 import { resumeAfterClick } from "@/scene/roulette/camera/resumeAfterClick";
-import { MAX_DISTANCE, viewOf, viewPose } from "@/scene/roulette/camera/views";
+import {
+  MAX_DISTANCE,
+  MAX_POLAR,
+  viewOf,
+  viewPose,
+} from "@/scene/roulette/camera/views";
+import { landingAtom } from "@/state/lobbyScene";
 import { isWatchingWheelAtom } from "@/state/rouletteAtoms";
 import {
   isBettingOpenAtom,
@@ -31,7 +38,6 @@ import {
 } from "@/state/rouletteBets";
 
 const MIN_POLAR = MathUtils.degToRad(5);
-const MAX_POLAR = MathUtils.degToRad(60);
 /** How far either way a drag swings from a view. */
 const SWING = MathUtils.degToRad(70);
 const MIN_DISTANCE = 6;
@@ -56,6 +62,7 @@ export default function RouletteControls() {
   const canvas = useThree((state) => state.gl.domElement);
   const store = useStore();
   const isWatchingWheel = useAtomValue(isWatchingWheelAtom);
+  const hasGlided = useAtomValue(landingAtom)?.hasGlided === true;
   const view = useMemo(
     () => viewOf(isWatchingWheel, { width, height }),
     [isWatchingWheel, width, height],
@@ -63,23 +70,29 @@ export default function RouletteControls() {
 
   // drei builds new controls when TableCamera becomes the default camera,
   // after this component's first effects have run, so a new camera lands on
-  // its view at once.
-  useEffect(() => {
+  // its view at once, before the next frame. One that glided here is at the
+  // layout's view, and eases from there if a ball is rolling.
+  useLayoutEffect(() => {
     const controls = ref.current;
     if (controls === null) {
       return;
     }
+    const isNewCamera = placedCamera.current !== camera;
     const isEasing =
-      placedCamera.current === camera &&
+      (!isNewCamera || hasGlided) &&
       !window.matchMedia(REDUCED_MOTION_QUERY).matches;
     placedCamera.current = camera;
+    if (isNewCamera && isEasing) {
+      const start = viewPose(viewOf(false, { width, height }));
+      sendHome(controls, clock, start, false);
+    }
     // Where a press stopped it going is out of date.
     sendOn.current = null;
     callOffResume.current?.();
     sendHome(controls, clock, viewPose(view), isEasing);
     // setLookAt fires no event, so nothing else asks for a frame.
     invalidate();
-  }, [camera, clock, view]);
+  }, [camera, clock, hasGlided, height, view, width]);
 
   useEffect(() => {
     const layout = listenToLayout(canvas, {
@@ -134,6 +147,7 @@ export default function RouletteControls() {
       ref={ref}
       minDistance={MIN_DISTANCE}
       maxDistance={MAX_DISTANCE}
+      minZoom={MIN_ZOOM}
       minPolarAngle={MIN_POLAR}
       maxPolarAngle={MAX_POLAR}
       minAzimuthAngle={view.azimuth - SWING}

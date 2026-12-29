@@ -20,6 +20,7 @@ import {
   sharedTable,
   YOU,
 } from "@/state/testing/sharedTable";
+import { undrawnTable } from "@/state/testing/undrawnTable";
 
 // Every action is legal on a first pair of eights against a 7.
 const EIGHTS_V_SEVEN: Hand = ["S8", "D7", "H8", "CT"];
@@ -224,5 +225,45 @@ describe("the table's keys", () => {
     press("h");
 
     expect(sent(table)).toEqual([]);
+  });
+});
+
+describe("a table that isn't drawn in full yet", () => {
+  const TABLE = "K7M2QX-blackjack-1";
+
+  it("gets no bet from the bar or its key", () => {
+    const table = sharedTable({ seats: [YOU] });
+    undrawnTable(table.store, TABLE);
+    shown(table);
+
+    click("Add 25");
+    click("Bet 25");
+    press("b");
+
+    expect(sent(table)).toEqual([]);
+  });
+
+  it("gets no action from the bar or its key", () => {
+    const table = dealt(EIGHTS_V_SEVEN);
+    act(() => {
+      undrawnTable(table.store, TABLE);
+    });
+
+    click("Hit");
+    press("h");
+
+    expect(sent(table)).toEqual([]);
+  });
+
+  it("gets the bet you built once it is", () => {
+    const table = sharedTable({ seats: [YOU] });
+    const draw = undrawnTable(table.store, TABLE);
+    shown(table);
+    click("Add 25");
+
+    act(draw);
+    click("Bet 25");
+
+    expect(sent(table)).toEqual([[YOU, { type: "bet", amountCents: 2500 }]]);
   });
 });

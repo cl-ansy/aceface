@@ -33,6 +33,7 @@ import { Plate } from "@/scene/blackjack/badges/Plate";
 import { usePinned, usePinRef } from "@/scene/blackjack/badges/usePinned";
 import type { Pins } from "@/scene/blackjack/badges/usePinned";
 import { ui } from "@/scene/ui";
+import { isTableShownAtom } from "@/state/lobbyScene";
 import {
   canSendAtom,
   dealerCardsAtom,
@@ -240,6 +241,7 @@ export function HandBadges() {
   const seatNames = useAtomValue(seatNamesAtom);
   const yourSeats = useAtomValue(yourSeatsAtom);
   const dealerCards = useAtomValue(dealerCardsAtom);
+  const isTableShown = useAtomValue(isTableShownAtom);
   const pins = usePinned();
 
   if (view === null) {
@@ -259,7 +261,12 @@ export function HandBadges() {
       {/* Behind the bars, which share the HUD layer, and over the canvas.
           Clipped, not hidden, which would scroll to a Sit button that takes
           focus off the screen and shift every badge. */}
-      <div className="pointer-events-none fixed inset-0 -z-10 overflow-clip">
+      <div
+        className={cn(
+          "pointer-events-none fixed inset-0 -z-10 overflow-clip",
+          !isTableShown && "invisible",
+        )}
+      >
         {/* First, so they never cover a total, an amount or a Sit button. */}
         {SEAT_NUMBERS.map((seat) => {
           const name = seatNames.get(seat);

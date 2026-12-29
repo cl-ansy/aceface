@@ -9,7 +9,6 @@ import type {
   TableConnection,
   TableMessage,
 } from "@/connection/TableConnection";
-import { tablePath } from "@/connection/tablePath";
 import type {
   DisplayedListener,
   LandedEvent,
@@ -24,6 +23,8 @@ import {
 } from "@/state/debt";
 import { caughtUpAtom, gameAtom, heldSeatAtom } from "@/state/game";
 import type { AnyGame, GameAtoms, GameView, PublicViewOf } from "@/state/games";
+import { createLinkNotice } from "@/state/linkNotice";
+import { forgetSeatAtom, seatTableAtom } from "@/state/lobby";
 import { createRepeatTracker } from "@/state/repeats";
 import { createSeatHistory, heldSeat } from "@/state/seatHistory";
 import type { HandsLeft, SeatHistory } from "@/state/seatHistory";
@@ -42,14 +43,15 @@ import type { Rejection, SentMessage } from "@/state/sending";
 import {
   isAwaitingMoneyAtom,
   SWITCH_TIMEOUT_MS,
+  switchRefusalAtom,
   tableSwitchAtom,
 } from "@/state/switching";
 import {
   awaitedSeqAtom,
   connectionAtom,
   connectionStatusAtom,
+  currentTableAtom,
   leftSeatAtom,
-  LINK_NOTICE_DELAY_MS,
   linkNoticeAtom,
   lostSeatAtom,
   NO_SEAT_NAMES,
@@ -145,8 +147,8 @@ function createOpeningTimer(store: Store): {
 /**
  * Puts back everything that belongs to one connection, whatever the game.
  * `announcementAtom` isn't here, since its ids go on counting, and neither is
- * `currentTableAtom`, which belongs to the page. `walletAttemptAtom` is left
- * out too, since an old symbol can't match a new try.
+ * `currentTableAtom`, which is set as a table is opened. `walletAttemptAtom` is
+ * left out too, since an old symbol can't match a new try.
  */
 function resetSharedState(store: Store): void {
   store.set(connectionAtom, null);
@@ -170,6 +172,7 @@ function resetSharedState(store: Store): void {
   store.set(bankruptcyStatusAtom, null);
   store.set(bankruptcyQuestionAtom, false);
   store.set(tableSwitchAtom, null);
+  store.set(switchRefusalAtom, null);
 }
 
 /** Binds a table's connection and its timeline to the store, for the game played there. */
@@ -219,9 +222,7 @@ export function bindTable(
       store.set(isWalletHeldAtom, false);
       const target = store.get(tableSwitchAtom);
       if (target?.status === "leaving" && store.get(heldSeatAtom) === null) {
-        // Cleared first, since the browser can bring this page back as it was.
-        store.set(tableSwitchAtom, null);
-        location.assign(tablePath(target.table));
+        store.set(tableSwitchAtom, { ...target, status: "going" });
       }
     }
   };
@@ -260,6 +261,14 @@ export function bindTable(
       }
     }, REJECTION_MS);
   };
+  const stopShowingRefusals = store.sub(switchRefusalAtom, () => {
+    const refusal = store.get(switchRefusalAtom);
+    if (refusal !== null) {
+      // Cleared, so the next one shows even when it's for the same reason.
+      store.set(switchRefusalAtom, null);
+      showRejection(refusal, null);
+    }
+  });
   // Whether a seat that's gone after a reconnect could be your own doing: a
   // leave whose answer was lost, however long ago, or another tab.
   let mayHaveLeft = false;
@@ -406,6 +415,7 @@ export function bindTable(
     timeline.receive(message, performance.now());
   });
   const unsubscribeWallet = connection.subscribeWallet((wallet) => {
+    store.set(seatTableAtom, wallet.tableId);
     store.set(latestWalletAtom, wallet);
     // The answer to your own request doesn't wait for other seats' chips, or
     // you could pay the debt it still shows a second time.
@@ -428,35 +438,27 @@ export function bindTable(
   const unsubscribeNames = connection.subscribeNames((names) =>
     store.set(seatNamesAtom, names),
   );
-  let linkNoticeTimer: ReturnType<typeof setTimeout> | null = null;
-  const hideLinkNotice = () => {
-    if (linkNoticeTimer !== null) {
-      clearTimeout(linkNoticeTimer);
-      linkNoticeTimer = null;
-    }
-    store.set(linkNoticeAtom, null);
-  };
+  const linkNotice = createLinkNotice(store, linkNoticeAtom);
   const unsubscribeStatus = connection.subscribeStatus((status) => {
     store.set(connectionStatusAtom, status);
     if (status !== "online") {
       failSwitch();
     }
     if (status === "online") {
-      hideLinkNotice();
+      linkNotice.hide();
       store.set(stoppedStatusAtom, null);
     } else if (isStopped(status)) {
-      hideLinkNotice();
+      linkNotice.hide();
       clearRejection();
       mayHaveLeft ||= status === "openedElsewhere";
       store.set(stoppedStatusAtom, status);
       store.set(bankruptcyQuestionAtom, false);
+      if (status === "tableFull" || status === "tableMissing") {
+        store.set(forgetSeatAtom, store.get(currentTableAtom));
+      }
     } else if (store.get(stoppedStatusAtom) === null) {
-      // Counted from the first moment without a link, however many tries it
-      // takes. The bar says it's trying again after a stop.
-      linkNoticeTimer ??= setTimeout(
-        () => store.set(linkNoticeAtom, status),
-        LINK_NOTICE_DELAY_MS,
-      );
+      // The bar says it's trying again after a stop.
+      linkNotice.show(status);
     }
   });
 
@@ -467,6 +469,7 @@ export function bindTable(
     unsubscribeStatus();
     stopWaiting();
     stopTimingSwitch();
+    stopShowingRefusals();
     session.stop();
     stopCheckingQuestion();
     stopDisplaying();
@@ -474,7 +477,7 @@ export function bindTable(
     clearTimeout(answerTimer);
     opening.stop();
     clearRejection();
-    hideLinkNotice();
+    linkNotice.hide();
     reset();
   };
 }

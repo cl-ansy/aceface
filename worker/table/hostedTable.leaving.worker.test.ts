@@ -3,6 +3,7 @@ import { evictDurableObject } from "cloudflare:test";
 import { describe, expect, test, vi } from "vitest";
 
 import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
+import { MAX_RETRY_MS } from "./retries.ts";
 import { TableObject } from "./tableObject.ts";
 import { holdQuery } from "../testing/holds.ts";
 import { acceptAll, refuseLedger } from "../testing/ledger.ts";
@@ -26,16 +27,17 @@ import {
   postMarker,
   runNextAlarm,
   seated,
-  setUpMainTable,
+  setUpBlackjackTable,
   stored,
   wallet,
-} from "../testing/mainTable.ts";
+} from "../testing/blackjackTable.ts";
 import { watchQueries } from "../testing/queries.ts";
-import { mainTable, restack } from "../testing/seats.ts";
+import { blackjackTable, restack } from "../testing/seats.ts";
 import type { TablePlayer } from "../testing/seats.ts";
+import { LOBBY_BLACKJACK } from "../testing/testLobby.ts";
 import { waitFor } from "../testing/waitFor.ts";
 
-setUpMainTable();
+setUpBlackjackTable();
 
 /** Bets all of a marker in seat 3 and loses it. */
 async function loseMarker(player: TablePlayer): Promise<void> {
@@ -68,7 +70,8 @@ describe("a table where nobody bets", () => {
     for (const { guest } of [three, five]) {
       expect(await openSitting(guest)).toBeNull();
     }
-    expect(await alarmTime()).toBeNull();
+    // Only the cleanup is left, a day away.
+    expect(await alarmTime()).toBeGreaterThan(Date.now() + MAX_RETRY_MS);
   });
 
   test("lets them all sit again", async () => {
@@ -169,7 +172,7 @@ describe("a marker at a seat", () => {
     const { guest } = await brokeAtSeat();
     const table = vi.spyOn(TableObject.prototype, "takeMarker");
     // Ends what the table still tells pages about the round.
-    await evictDurableObject(mainTable());
+    await evictDurableObject(blackjackTable());
     const queries = watchQueries();
 
     await postMarker(guest, crypto.randomUUID());
@@ -196,7 +199,7 @@ describe("a marker at a seat", () => {
     await postMarker(guest, key);
     await loseMarker(player);
 
-    const late = await mainTable().takeMarker(sitting, key);
+    const late = await blackjackTable().takeMarker(sitting, key);
 
     expect(late).toEqual({ ok: true, applied: false });
     expect((await stored()).state.seats[3]?.balanceCents).toBe(0);
@@ -215,7 +218,7 @@ describe("a marker at a seat", () => {
     await player.until("seatJoined");
     await loseMarker(player);
 
-    const late = await mainTable().takeMarker(sitting, key);
+    const late = await blackjackTable().takeMarker(sitting, key);
 
     expect(late).toEqual({ ok: false, reason: "notBroke" });
     expect((await stored()).state.seats[3]?.balanceCents).toBe(0);
@@ -233,7 +236,7 @@ describe("a marker at a seat", () => {
     vi.spyOn(console, "error").mockReturnValue();
     const { guest } = await brokeAtSeat();
     await refuseLedger("TRUE");
-    await mainTable().takeMarker(
+    await blackjackTable().takeMarker(
       await openSittingOf(guest),
       crypto.randomUUID(),
     );
@@ -327,7 +330,7 @@ describe("a round that's over", () => {
     );
     expect(rows).toEqual([
       {
-        tableId: "main",
+        tableId: LOBBY_BLACKJACK,
         game: "blackjack",
         summary,
         endedAt: new Date(endedAt * 1000),

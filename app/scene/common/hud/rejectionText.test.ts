@@ -9,6 +9,15 @@ describe("rejectionText", () => {
     );
   });
 
+  it.each([
+    ["handInTheWay", "Finish your round before you leave."],
+    ["ballRolling", "Wait for the ball to land."],
+    ["lobbyFull", "That lobby is full."],
+    ["lobbyGone", "That lobby isn’t open."],
+  ] as const)("says what held Back for %s", (reason, text) => {
+    expect(rejectionText({ reason, sent: null })).toBe(text);
+  });
+
   it("says bets are locked for a bet that came too late", () => {
     const sent = {
       kind: "act",

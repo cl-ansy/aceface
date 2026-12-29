@@ -1,5 +1,9 @@
 import { SESSION_ENDED_TEXT } from "@/lib/failureText";
-import { SWITCH_FAILED } from "@/scene/common/panels/tableText";
+import {
+  LOBBY_REFUSAL_TEXT,
+  SWITCH_FAILED,
+  SWITCH_OBSTACLE_TEXT,
+} from "@/scene/common/panels/tableText";
 import type { Rejection, SentMessage } from "@/state/sending";
 
 function isForBetting(sent: SentMessage | null): boolean {
@@ -46,6 +50,13 @@ export function rejectionText({
       return SESSION_ENDED_TEXT;
     case "switchFailed":
       return SWITCH_FAILED;
+    case "lobbyFull":
+    case "lobbyGone":
+      return LOBBY_REFUSAL_TEXT[reason];
+    case "handInTheWay":
+      return "Finish your round before you leave.";
+    case "ballRolling":
+      return SWITCH_OBSTACLE_TEXT[reason];
     case "tooLate":
       return "Too late for that.";
   }

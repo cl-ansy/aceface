@@ -1,14 +1,15 @@
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
+import { isLobbyRefusal } from "@/connection/TableConnection";
 import type { StoppedStatus } from "@/connection/TableConnection";
-import { MAIN_TABLE, tablePath } from "@/connection/tablePath";
 import { focusBar } from "@/lib/barFocus";
 import { NoticeRow } from "@/scene/common/hud/NoticeRow";
-import { TABLE_ITEM_LABELS } from "@/scene/common/panels/tableText";
+import { LOBBY } from "@/scene/common/panels/tableText";
 import type { SideAction } from "@/scene/common/hud/sideAction";
 import { accountDialogAtom } from "@/state/accountAtoms";
-import { connectionStatusAtom, reconnectAtom } from "@/state/table";
+import { switchTableAtom } from "@/state/switching";
+import { placeStatusAtom, reconnectAtom } from "@/state/lobby";
 
 type StoppedText = {
   readonly title: string;
@@ -16,7 +17,19 @@ type StoppedText = {
   readonly button: string;
 };
 
+const JOIN_ANY_LOBBY = "Join any lobby";
+
 export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
+  lobbyFull: {
+    title: "This lobby is full",
+    reason: "Join another one, or come back in a few minutes.",
+    button: JOIN_ANY_LOBBY,
+  },
+  lobbyGone: {
+    title: "There’s no lobby here",
+    reason: "The code may be wrong, or the lobby closed after everyone left.",
+    button: JOIN_ANY_LOBBY,
+  },
   tableFull: {
     title: "The table is full",
     reason: "Try again in a few minutes.",
@@ -25,7 +38,7 @@ export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
   tableMissing: {
     title: "There’s no table here",
     reason: "The code may be wrong, or the table closed after everyone left.",
-    button: TABLE_ITEM_LABELS[MAIN_TABLE],
+    button: LOBBY,
   },
   openedElsewhere: {
     title: "You’re playing in another tab",
@@ -51,33 +64,45 @@ export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
   },
 };
 
-/** In place of the seat's controls: why you're not at the table, and what to do about it. */
+/** In place of the seat's controls or the lobby's list: why you're not there, and what to do about it. */
 export function StoppedNotice({
   stopped,
+  reason = STOPPED_TEXT[stopped].reason,
   sideActions,
+  isFlush,
+  variant = "main",
 }: {
   stopped: StoppedStatus;
-  /** On a phone: playing as a guest while you're signed out, or other tables while this one is full. */
+  /** In place of what a table says. */
+  reason?: string;
+  /** Playing as a guest while you're signed out, the list of lobbies when one turns you away, or on a phone other tables while this one is full. */
   sideActions: ReadonlyArray<SideAction>;
+  isFlush?: boolean;
+  /** The key's, which is plain when another on the screen is the main one. */
+  variant?: "main" | "side";
 }) {
-  const isTrying = useAtomValue(connectionStatusAtom) !== stopped;
+  const isTrying = useAtomValue(placeStatusAtom) !== stopped;
   const reconnect = useSetAtom(reconnectAtom);
+  const switchTable = useSetAtom(switchTableAtom);
   const setAccountDialogOpen = useSetAtom(accountDialogAtom);
-  const { reason, button } = STOPPED_TEXT[stopped];
+  const { button } = STOPPED_TEXT[stopped];
   return (
     <NoticeRow
       sideActions={sideActions}
+      isFlush={isFlush}
       text={<p role="alert">{isTrying ? "Trying again…" : reason}</p>}
     >
       <Button
+        variant={variant}
         disabled={isTrying}
         onClick={() => {
           if (stopped === "signedOut") {
             setAccountDialogOpen(true);
             return;
           }
-          if (stopped === "tableMissing") {
-            location.assign(tablePath(MAIN_TABLE));
+          // In no lobby, that's any with room.
+          if (stopped === "tableMissing" || isLobbyRefusal(stopped)) {
+            switchTable(null);
             return;
           }
           reconnect();

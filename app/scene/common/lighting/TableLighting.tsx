@@ -1,17 +1,14 @@
 import { useState } from "react";
-import { Environment, Lightformer } from "@react-three/drei";
 import { Object3D } from "three";
 
 import { TABLE } from "@/lib/table";
 
 const LAMP_COLOR = "#fffaf3";
-const EDGE_COLOR = "#3ee8ff";
-const CEILING_COLOR = "#eef6ff";
-const SHOE_LIGHT_COLOR = "#fff4e8";
+export const EDGE_COLOR = "#c9d0d4";
 
 const LAMP_POSITION = [-4, 38, 10] as const;
 const LAMP_TARGET = [0, TABLE.feltY, 0] as const;
-const LAMP_INTENSITY = 2.6;
+export const LAMP_INTENSITY = 2.6;
 // Wide enough to light the stools, whose shadows it casts too.
 const LAMP_ANGLE = 0.55;
 const LAMP_PENUMBRA = 0.7;
@@ -25,22 +22,14 @@ const LEFT_EDGE_INTENSITY = 0.4;
 const RIGHT_EDGE_POSITION = [30, 8, 10] as const;
 const RIGHT_EDGE_INTENSITY = 0.5;
 
-const ENVIRONMENT_RESOLUTION = 256;
-const CEILING_HEIGHT = 15;
-const CEILING_SIZE = 30;
-const CEILING_INTENSITY = 0.3;
-const WALL_DISTANCE = 20;
-const WALL_SIZE = 20;
-const WALL_INTENSITY = 0.25;
-// The shoe's mouth leans up toward the players' left, and the black card back
-// at it shows mostly what it reflects, which from most seats is the gap
-// between the ceiling and the left wall. This fills it.
-const SHOE_LIGHT_POSITION = [-19, 9, 10] as const;
-const SHOE_LIGHT_SIZE = 16;
-const SHOE_LIGHT_INTENSITY = 1.6;
-
-/** A lamp over the table, a little colour from either side, and what shiny things reflect. */
-export default function TableLighting() {
+/** The lamp over a table, in the frame of the table it's placed with. */
+export function TableLamp({
+  intensity,
+  castShadow,
+}: {
+  readonly intensity: number;
+  readonly castShadow: boolean;
+}) {
   const [lampTarget] = useState(() => new Object3D());
 
   return (
@@ -51,16 +40,24 @@ export default function TableLighting() {
         target={lampTarget}
         position={LAMP_POSITION}
         color={LAMP_COLOR}
-        intensity={LAMP_INTENSITY}
+        intensity={intensity}
         angle={LAMP_ANGLE}
         penumbra={LAMP_PENUMBRA}
         decay={0}
-        castShadow
+        castShadow={castShadow}
         shadow-mapSize={[SHADOW_MAP_SIZE, SHADOW_MAP_SIZE]}
         shadow-normalBias={SHADOW_NORMAL_BIAS}
         shadow-camera-near={SHADOW_NEAR}
         shadow-camera-far={SHADOW_FAR}
       />
+    </>
+  );
+}
+
+/** A little light from either side of the table at the origin. */
+export function EdgeLighting() {
+  return (
+    <>
       <directionalLight
         position={LEFT_EDGE_POSITION}
         color={EDGE_COLOR}
@@ -71,37 +68,16 @@ export default function TableLighting() {
         color={EDGE_COLOR}
         intensity={RIGHT_EDGE_INTENSITY}
       />
+    </>
+  );
+}
 
-      <Environment resolution={ENVIRONMENT_RESOLUTION}>
-        <Lightformer
-          position={[0, CEILING_HEIGHT, 0]}
-          rotation-x={Math.PI / 2}
-          scale={CEILING_SIZE}
-          color={CEILING_COLOR}
-          intensity={CEILING_INTENSITY}
-        />
-        <Lightformer
-          position={[WALL_DISTANCE, 0, 0]}
-          rotation-y={-Math.PI / 2}
-          scale={WALL_SIZE}
-          color={EDGE_COLOR}
-          intensity={WALL_INTENSITY}
-        />
-        <Lightformer
-          position={[-WALL_DISTANCE, 0, 0]}
-          rotation-y={Math.PI / 2}
-          scale={WALL_SIZE}
-          color={EDGE_COLOR}
-          intensity={WALL_INTENSITY}
-        />
-        <Lightformer
-          position={SHOE_LIGHT_POSITION}
-          target={[0, 0, 0]}
-          scale={SHOE_LIGHT_SIZE}
-          color={SHOE_LIGHT_COLOR}
-          intensity={SHOE_LIGHT_INTENSITY}
-        />
-      </Environment>
+/** A lamp over the table, and a little light from either side. */
+export default function TableLighting() {
+  return (
+    <>
+      <TableLamp intensity={LAMP_INTENSITY} castShadow />
+      <EdgeLighting />
     </>
   );
 }

@@ -16,6 +16,7 @@ import {
   displayedViewAtom,
   sentMessageAtom,
   stoppedStatusAtom,
+  tableSwitchAtom,
   tableViewAtom,
 } from "@/state/blackjackAtoms";
 import { tableDialogAtom } from "@/state/tableAtoms";
@@ -26,8 +27,6 @@ const SIXTEEN_V_SEVEN: Hand = ["ST", "D7", "H6", "C8"];
 let store: Store;
 
 beforeEach(() => {
-  // Opening the lobby asks for its tables, which never come here.
-  vi.stubGlobal("fetch", () => new Promise(() => {}));
   store = createStore();
 });
 
@@ -56,10 +55,7 @@ async function press(...names: ReadonlyArray<string>): Promise<void> {
   }
 }
 
-it.each([
-  ["Lobby", "lobby"],
-  ["New table", "new"],
-])("opens %s from a full table", async (name, dialog) => {
+function turnedAwayFromFullTable(): void {
   store.set(accountAtom, {
     id: "guest-1",
     email: null,
@@ -68,10 +64,23 @@ it.each([
   });
   store.set(stoppedStatusAtom, "tableFull");
   store.set(connectionStatusAtom, "tableFull");
+}
 
-  await press(name);
+it("goes to the lobby from a full table", async () => {
+  turnedAwayFromFullTable();
 
-  expect(store.get(tableDialogAtom)).toBe(dialog);
+  await press("Lobby");
+
+  expect(store.get(tableSwitchAtom)?.table).toBeNull();
+});
+
+it("opens Find a lobby from a full table", async () => {
+  vi.stubGlobal("fetch", async () => Response.json({ lobbies: [] }));
+  turnedAwayFromFullTable();
+
+  await press("Find a lobby");
+
+  expect(store.get(tableDialogAtom)).toBe("lobbies");
 });
 
 it("sends a surrender", async () => {

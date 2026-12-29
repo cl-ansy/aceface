@@ -11,10 +11,11 @@ export {
   linkNoticeAtom,
   announcementAtom,
   lostSeatAtom,
-  reconnectAtom,
   leftSeatAtom,
 } from "@/state/table";
 export type { LinkNotice, Announcement } from "@/state/table";
+
+export { reconnectAtom } from "@/state/lobby";
 
 export {
   tableViewAtom,
@@ -59,6 +60,7 @@ export type {
 
 export {
   sendIntentAtom,
+  leaveSeatAtom,
   sitAtom,
   secondsLeftAtom,
   timeWarningAtom,

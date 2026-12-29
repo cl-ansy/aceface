@@ -57,6 +57,7 @@ import {
   stoppedStatusAtom,
   tableViewAtom,
 } from "@/state/blackjackAtoms";
+import { lobbyStoppedAtom, seatTableAtom } from "@/state/lobby";
 import { isWatchingWheelAtom } from "@/state/rouletteAtoms";
 import { sitAtRoulette } from "@/state/testing/rouletteTable";
 import { balanceCentsAtom, walletAtom } from "@/state/wallet";
@@ -98,7 +99,7 @@ beforeEach(() => {
   reload.mockReset();
   replaceState.mockReset();
   vi.stubGlobal("location", { reload, pathname: "/", search: "" });
-  vi.stubGlobal("history", { replaceState });
+  vi.stubGlobal("history", { replaceState, state: null });
   store = createStore();
 });
 
@@ -112,38 +113,49 @@ function serverSays(account: Account | null): void {
     Promise.resolve(
       account === null
         ? new Response(null, { status: 401 })
-        : Response.json({ user: account }),
+        : Response.json({ user: account, tableId: null }),
     ),
   );
 }
 
+/** Hears from the server who you are. */
+function follow(account: Account | null): void {
+  store.set(followAccountAtom, account && { user: account, tableId: null });
+}
+
 describe("following who you are", () => {
   it("takes the first account the server says", () => {
-    store.set(followAccountAtom, GUEST);
+    follow(GUEST);
 
     expect(store.get(accountAtom)).toEqual(GUEST);
   });
 
   it("takes an email saved to the same account", () => {
-    store.set(followAccountAtom, GUEST);
+    follow(GUEST);
 
-    store.set(followAccountAtom, { ...GUEST, email: "ada@example.com" });
+    follow({ ...GUEST, email: "ada@example.com" });
 
     expect(store.get(accountAtom)?.email).toBe("ada@example.com");
   });
 
-  it("takes a new name for the same account", () => {
-    store.set(followAccountAtom, PLAYER);
+  it("takes the table with your money", () => {
+    store.set(followAccountAtom, { user: GUEST, tableId: "roulette" });
 
-    store.set(followAccountAtom, { ...PLAYER, name: "countess" });
+    expect(store.get(seatTableAtom)).toBe("roulette");
+  });
+
+  it("takes a new name for the same account", () => {
+    follow(PLAYER);
+
+    follow({ ...PLAYER, name: "countess" });
 
     expect(store.get(accountAtom)?.name).toBe("countess");
   });
 
   it("doesn't start again for the same account", () => {
-    store.set(followAccountAtom, GUEST);
+    follow(GUEST);
 
-    store.set(followAccountAtom, { ...GUEST, email: "ada@example.com" });
+    follow({ ...GUEST, email: "ada@example.com" });
 
     expect(reload).not.toHaveBeenCalled();
   });
@@ -152,16 +164,16 @@ describe("following who you are", () => {
     ["another account", PLAYER],
     ["nobody", null],
   ])("starts the page again for %s", (_name, next) => {
-    store.set(followAccountAtom, GUEST);
+    follow(GUEST);
 
-    store.set(followAccountAtom, next);
+    follow(next);
 
     expect(reload).toHaveBeenCalledOnce();
   });
 
   it("doesn't start a signed-out page again and again", () => {
-    store.set(followAccountAtom, null);
-    store.set(followAccountAtom, null);
+    follow(null);
+    follow(null);
 
     expect(reload).not.toHaveBeenCalled();
   });
@@ -203,6 +215,15 @@ describe("a change in another tab", () => {
   ])("starts a signed-out tab again when it %s", async (_name, account) => {
     store.set(stoppedStatusAtom, "signedOut");
     serverSays(account);
+
+    await store.set(checkAccountAtom);
+
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("starts a signed-out lobby again", async () => {
+    store.set(lobbyStoppedAtom, "signedOut");
+    serverSays(PLAYER);
 
     await store.set(checkAccountAtom);
 
@@ -254,7 +275,7 @@ function linkInAddress(): AccountLink | null {
   const address = replaceState.mock.lastCall?.[2] ?? "/";
   return takeAccountLink({
     location: new URL(address, "https://gambaly.com"),
-    history: { replaceState: vi.fn<History["replaceState"]>() },
+    history: { replaceState: vi.fn<History["replaceState"]>(), state: null },
   });
 }
 
@@ -264,7 +285,10 @@ describe("replacing the browser's account", () => {
   const sent = vi.fn<(path: string) => void>();
 
   /** The server's answer to who the player is, with every other request heard and done. */
-  function cookieIsFor(account: Account | null | "unreachable"): void {
+  function cookieIsFor(
+    account: Account | null | "unreachable",
+    tableId: string | null = null,
+  ): void {
     vi.stubGlobal("fetch", async (path: string) => {
       if (path !== "/api/me") {
         sent(path);
@@ -275,7 +299,7 @@ describe("replacing the browser's account", () => {
       }
       return account === null
         ? new Response(null, { status: 401 })
-        : Response.json({ user: account });
+        : Response.json({ user: account, tableId });
     });
   }
   const setPassword = () =>
@@ -405,7 +429,7 @@ describe("replacing the browser's account", () => {
     });
 
     it("keeps the link when it hears of the change", () => {
-      store.set(followAccountAtom, next);
+      follow(next);
 
       expect(linkInAddress()).toEqual(link);
     });
@@ -426,7 +450,7 @@ describe("replacing the browser's account", () => {
     cookieIsFor(GUEST);
     await setPassword();
 
-    store.set(followAccountAtom, PLAYER);
+    follow(PLAYER);
 
     expect({
       reloads: reload.mock.calls.length,
@@ -437,7 +461,7 @@ describe("replacing the browser's account", () => {
   it("leaves the address alone when it starts again with no link open", () => {
     store.set(accountAtom, GUEST);
 
-    store.set(followAccountAtom, PLAYER);
+    follow(PLAYER);
 
     expect(replaceState).not.toHaveBeenCalled();
   });
@@ -471,7 +495,7 @@ describe("replacing the browser's account", () => {
   ] as const)("says a used %s link is a %s", async (purpose, failure) => {
     vi.stubGlobal("fetch", async (path: string) =>
       path === "/api/me"
-        ? Response.json({ user: GUEST })
+        ? Response.json({ user: GUEST, tableId: null })
         : Response.json({ code: "INVALID_TOKEN" }, { status: 400 }),
     );
 
@@ -523,6 +547,44 @@ describe("replacing the browser's account", () => {
       requests: [],
     });
   });
+
+  it.each([
+    ["sign in", GUEST, signIn],
+    ["set a password from someone else's link", GUEST, setPassword],
+    ["sign out", PLAYER, () => store.set(signOutAtom)],
+  ])(
+    "doesn't %s from the lobby with credits at a table",
+    async (_name, account, replace) => {
+      store.set(accountAtom, account);
+      cookieIsFor(account, "K7M2QX-blackjack-1");
+
+      const answer = await replace();
+
+      expect({ answer, requests: sent.mock.calls }).toEqual({
+        answer: "seated",
+        requests: [],
+      });
+    },
+  );
+
+  it.each([
+    ["save", GUEST],
+    ["reset", PLAYER],
+  ] as const)(
+    "uses your own %s link from the lobby with credits at a table",
+    async (purpose, account) => {
+      store.set(accountAtom, account);
+      cookieIsFor(account, "K7M2QX-blackjack-1");
+
+      const answer = await store.set(
+        setPasswordAtom,
+        { ...linkFor(account.id), purpose },
+        PASSWORD,
+      );
+
+      expect(answer).toBe("done");
+    },
+  );
 
   it("doesn't sign in from a roulette seat", async () => {
     sitAtRoulette(store);
@@ -609,7 +671,7 @@ describe("asking for a link", () => {
 function openPage(hash: string) {
   const win = Object.assign(new EventTarget(), {
     location: { hash, pathname: "/", search: "" },
-    history: { replaceState: vi.fn<History["replaceState"]>() },
+    history: { replaceState: vi.fn<History["replaceState"]>(), state: null },
   });
   bindAccountLinks(store, win);
   return win;

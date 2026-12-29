@@ -9,7 +9,7 @@ const GUEST_NUMBER_DIGITS = 4;
 const NOT_LETTER_OR_DIGIT = /[^a-z0-9]/g;
 /** What a guest is called now, or was before guests had numbers, wherever it is in a name. */
 const GUEST_WORD = /guest|anonymous/;
-/** The game's own name, wherever it is in a player's. */
+/** The game's own name, wherever it is in a player's or a lobby's. */
 const GAME_NAME = /gambaly/;
 /** Words that pass for staff, but not inside another word, such as "badminton". */
 const STAFF_WORD = /\b(?:admin|dealer|support|moderator)\d*\b/;
@@ -37,6 +37,12 @@ export function isUsernameAllowed(username: string): boolean {
     // Stripped too, for "a-d-m-i-n".
     ![username, stripped].some((name) => STAFF_WORD.test(name))
   );
+}
+
+/** Whether strangers can be shown a lobby's tidied name, and it can't pass for one of ours. */
+export function isLobbyNameAllowed(name: string): boolean {
+  const stripped = name.toLowerCase().replaceAll(NOT_LETTER_OR_DIGIT, "");
+  return isTableNameAllowed(name) && !GAME_NAME.test(stripped);
 }
 
 /** What others see each player as, by user id. */

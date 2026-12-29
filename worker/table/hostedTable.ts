@@ -11,11 +11,14 @@ import type {
   TableGame,
 } from "@aceface/engine";
 
+import { parseLobbyTable } from "../../apiContract.ts";
 import type { GameName } from "../../apiContract.ts";
 import { seatMarkerEntry } from "../ledgerEntries.ts";
 import type { LedgerSitting } from "../money.ts";
 import { nextAlarmAt } from "./alarmTime.ts";
 import { createOutboxSender } from "./outbox.ts";
+import { createLobbyReports } from "./lobbyReports.ts";
+import type { LobbyReports } from "./lobbyReports.ts";
 import { isUnsent, newItem, owedAfterIntent } from "./outboxItems.ts";
 import { actionRefusal } from "./refusals.ts";
 import { RETRY_MS } from "./retries.ts";
@@ -33,6 +36,7 @@ import type { ReportHost } from "./socketReports.ts";
 import { createTableLog } from "./tableLog.ts";
 import { insertRecord, readRecord, updateRecord } from "./tableStorage.ts";
 import type { TableRecord } from "./tableStorage.ts";
+import type { TableSummary } from "./tableSummaries.ts";
 import { createVacancy } from "./vacancy.ts";
 
 export type SeatMarkerResult =
@@ -48,9 +52,11 @@ export type Sender = {
 };
 
 /** A table at play, with its game's own types kept inside. */
-export type HostedTable = {
+export type HostedTable = LobbyReports & {
   /** Whether the player holds a seat or has a hand still in the round. Everyone else is a viewer. */
   readonly isPlaying: (userId: string) => boolean;
+  /** Whether it's a permanent table and the player has no money there. Those take nobody new, so they can empty. */
+  readonly isClosedTo: (userId: string) => boolean;
   /** The first message a new socket gets. */
   readonly snapshot: (userId: string) => string;
   /** Acts on a socket's message, and replies to that socket alone when it's refused. */
@@ -63,6 +69,8 @@ export type HostedTable = {
     sitting: LedgerSitting,
     key: string,
   ) => Promise<SeatMarkerResult>;
+  /** Tells a new socket what Postgres has for it, on clients it shares with the others that arrive. */
+  readonly greet: (userId: string) => void;
   /**
    * Tells the player what's in their wallet, unless money of theirs is on its
    * way to or from it, or in a hand they left. They hear once that has landed.
@@ -70,7 +78,8 @@ export type HostedTable = {
   readonly reportWallet: (userId: string) => Promise<void>;
   /** Tells every socket the name of whoever is in each seat. */
   readonly reportNames: () => Promise<void>;
-  readonly seatsTaken: () => number;
+  /** Whether anyone has it open, or has money in it or on its way. */
+  readonly isInUse: () => boolean;
   /** Notes whether anyone's left, as a socket opens or closes. */
   readonly socketsChanged: () => void;
   readonly alarm: () => void;
@@ -110,6 +119,8 @@ type TableConfig<
   /** As its rounds are recorded. */
   readonly gameName: GameName;
   readonly rules: State["rules"];
+  /** What its lobby shows of it, from the view of someone with no seat. */
+  readonly summaryOf: (view: View) => TableSummary;
   /** Whether it's kept however long nobody comes. */
   readonly isPermanent: boolean;
 };
@@ -132,6 +143,7 @@ export function openHostedTable<
     game,
     gameName,
     rules,
+    summaryOf,
     isPermanent,
   }: TableConfig<State, Seat, Action, Event, View, ClientEvent, Reason, Stored>,
 ): HostedTable {
@@ -160,12 +172,17 @@ export function openHostedTable<
     logInfo,
     logError,
   };
-  const seatReports = createSeatReports(core, isPermanent);
+  // A lobby hears of its tables' seats through `tellLobby`.
+  const hasSeatCount = !isPermanent && parseLobbyTable(name) === null;
+  const seatReports = createSeatReports(core, hasSeatCount);
+  const { tellLobby, tellLobbyAgain } = createLobbyReports(core, () =>
+    summaryOf(game.viewFor(record.state, [])),
+  );
   const vacancy = createVacancy(core, isPermanent, { hasSockets, remove });
   const reports = createSocketReports(host, core.currentRecord, logError);
-  const { reportWallet, reportElsewhere, reportNames } = reports;
+  const { greet, reportWallet, reportElsewhere, reportNames } = reports;
   const sendOutbox = createOutboxSender(core, gameName, reports);
-  const seating = createSeating<Seat, Reason>(core, {
+  const seating = createSeating<Seat, Reason>(core, isPermanent, {
     sitRejection,
     run,
     sendOutbox,
@@ -225,7 +242,7 @@ export function openHostedTable<
         cleanupRetryAt: vacancy.retryAt(),
         seatReportRetryAt: seatReports.retryAt(),
       },
-      isPermanent,
+      { isPermanent, hasSeatCount },
       now,
     );
     void (alarmAt === null ? storage.deleteAlarm() : storage.setAlarm(alarmAt));
@@ -283,6 +300,7 @@ export function openHostedTable<
         sentAt: Date.now(),
       }),
     );
+    void tellLobby();
     // Only for a change, or every action would send a count that's waiting to be tried again.
     if (seatsTaken() !== seatsTakenBefore) {
       void seatReports.reportSeats();
@@ -375,12 +393,22 @@ export function openHostedTable<
   }
 
   return {
+    greet,
     reportWallet,
     reportNames,
-    seatsTaken,
+    tellLobby,
+    tellLobbyAgain,
+    isInUse: () => !vacancy.isUnused(),
     socketsChanged: vacancy.socketsChanged,
     isPlaying(userId) {
       return isPlaying(record.sittings, userId);
+    },
+    isClosedTo(userId) {
+      return (
+        isPermanent &&
+        record.pendingSit?.userId !== userId &&
+        !record.sittings.some((sitting) => sitting.userId === userId)
+      );
     },
     snapshot(userId) {
       return encode({

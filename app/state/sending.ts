@@ -2,7 +2,7 @@ import { atom } from "jotai";
 
 import type { HostRefusal } from "@aceface/engine";
 
-import type { GameTypes } from "@/connection/TableConnection";
+import type { GameTypes, LobbyRefusal } from "@/connection/TableConnection";
 import { heldSeatAtom } from "@/state/game";
 import type { AnyGame } from "@/state/games";
 import { connectionAtom, connectionStatusAtom } from "@/state/table";
@@ -81,13 +81,16 @@ export const REJECTION_MS = 4000;
  */
 export type Rejection = {
   readonly id: number;
-  /** `noAnswer` when the table never said, so what you sent may have gone through. `sessionEnded` when the server didn't know who asked for a marker. `switchFailed` when your money didn't come back in time to go to another table. */
+  /** `noAnswer` when the table never said, so what you sent may have gone through. `sessionEnded` when the server didn't know who asked for a marker. `switchFailed` when your money didn't come back in time to go to another table, or Back was held for no better reason. `handInTheWay` and `ballRolling` when it was held for your round, and a lobby's refusal when it led to one that won't have you. */
   readonly reason:
     | AnyGame["reason"]
     | HostRefusal
+    | LobbyRefusal
     | "noAnswer"
     | "sessionEnded"
-    | "switchFailed";
+    | "switchFailed"
+    | "handInTheWay"
+    | "ballRolling";
   /** What you'd sent, or null when nothing was waiting on an answer. */
   readonly sent: SentMessage | null;
 };

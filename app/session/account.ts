@@ -10,9 +10,9 @@ const ACCOUNT_CHANNEL = "gambaly.account";
 
 export type Account = Readonly<MeAnswer["user"]>;
 
-/** Who the browser's cookie says the player is. Only a 401 means signed out. */
+/** Who the browser's cookie says the player is, and which table has their money. Only a 401 means signed out. */
 export async function readAccount(): Promise<
-  Account | "signedOut" | "unreachable"
+  MeAnswer | "signedOut" | "unreachable"
 > {
   const response = await request(API_PATHS.me, { cache: "no-store" });
   if (response?.status === UNAUTHORIZED) {
@@ -21,16 +21,16 @@ export async function readAccount(): Promise<
   if (response?.ok !== true) {
     return "unreachable";
   }
-  let account: Account;
+  let me: MeAnswer;
   try {
-    account = meSchema.parse(await response.json()).user;
+    me = meSchema.parse(await response.json());
   } catch {
     return "unreachable";
   }
-  if (account.email !== null) {
+  if (me.user.email !== null) {
     rememberEmailAccount();
   }
-  return account;
+  return me;
 }
 
 /**

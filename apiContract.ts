@@ -8,6 +8,7 @@ export const API_PATHS = {
   bankruptcies: "/api/wallet/bankruptcies",
   tables: "/api/tables",
   lobby: "/api/lobby",
+  lobbies: "/api/lobbies",
   canvasFailures: "/api/canvas-failures",
 } as const;
 
@@ -45,8 +46,81 @@ export const CODE_PREFIXES: Readonly<Record<GameName, string>> = {
   roulette: "R",
 };
 
+/** What a lobby table's name says. */
+export type LobbyTableName = {
+  /** The lobby's code. */
+  readonly lobby: string;
+  readonly game: GameName;
+  /** 1 to 9, counting the lobby's tables of this game. */
+  readonly number: number;
+};
+
+const GAME_PATTERN = GAME_NAMES.join("|");
+const LOBBY_TABLE_NAME = new RegExp(`^(.+)-(${GAME_PATTERN})-([1-9])$`, "i");
+// Any text in the code's place, since only the server knows which codes have a
+// lobby. It's left as the URL has it: decoding a bad escape throws.
+const LOBBY_PATH = new RegExp(
+  `^/l/([^/]+)(?:/(${GAME_PATTERN})(?:-([1-9]))?)?/?$`,
+  "i",
+);
+
+/** Such as `K7M2QX-roulette-1`. */
+export function lobbyTableName({
+  lobby,
+  game,
+  number,
+}: LobbyTableName): string {
+  return `${lobby}-${game}-${number}`;
+}
+
+/** Reads a lobby table's name in any case, and gives null for any other name. */
+export function parseLobbyTable(name: string): LobbyTableName | null {
+  const [, lobby, gameText, number] = LOBBY_TABLE_NAME.exec(name) ?? [];
+  const game = gameNamed(gameText);
+  return lobby === undefined || game === null
+    ? null
+    : { lobby: lobby.toUpperCase(), game, number: Number(number) };
+}
+
+/** The page of a lobby, by its code, or of a table in it, by the table's name. */
+export function lobbyPath(name: string): string {
+  const table = parseLobbyTable(name);
+  if (table === null) {
+    return `/l/${name}`;
+  }
+  const { lobby, game, number } = table;
+  return `/l/${lobby}/${number === 1 ? game : `${game}-${number}`}`;
+}
+
+/** The lobby a page's path is for, with the table's name when it's a table's page. Null for a page of anything else. */
+export function lobbyPlaceAt(
+  pathname: string,
+): { readonly lobby: string; readonly table: string | null } | null {
+  const [, code, gameText, number = "1"] = LOBBY_PATH.exec(pathname) ?? [];
+  if (code === undefined) {
+    return null;
+  }
+  const lobby = code.toUpperCase();
+  const game = gameNamed(gameText);
+  return {
+    lobby,
+    table:
+      game === null
+        ? null
+        : lobbyTableName({ lobby, game, number: Number(number) }),
+  };
+}
+
+function gameNamed(text: string | undefined): GameName | null {
+  return GAME_NAMES.find((game) => game === text?.toLowerCase()) ?? null;
+}
+
 /** The game a table plays, by its name with a code in upper case. A name no table can have gives blackjack. */
 export function gameAt(table: string): GameName {
+  const lobbyTable = parseLobbyTable(table);
+  if (lobbyTable !== null) {
+    return lobbyTable.game;
+  }
   const { roulette } = CODE_PREFIXES;
   const isRouletteCode =
     table.startsWith(roulette) &&
@@ -57,6 +131,21 @@ export function gameAt(table: string): GameName {
 export function tableSocketPath(name: string): string {
   return `/table/${name}/socket`;
 }
+
+/** A lobby's socket. With no code the server picks the lobby, and its first message says which. */
+export function lobbySocketPath(code: string | null): string {
+  return code === null ? "/lobby/socket" : `/lobby/${code}/socket`;
+}
+
+/** How a lobby closes a socket. A page can't read why one was refused, so a lobby that won't have the player opens theirs and closes it at once. */
+export const LOBBY_CLOSE_CODES = {
+  /** The player opened another socket, and this was their oldest. A client that reconnects on it closes another of its own. */
+  replaced: 4002,
+  /** No lobby has the code, or none has it any more. */
+  closed: 4003,
+  /** The lobby has all the people it takes. */
+  full: 4004,
+} as const;
 
 export const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
 
@@ -72,6 +161,8 @@ export const GUESS_WINDOW_SECONDS = 15 * 60;
 export const MIN_USERNAME_LENGTH = 3;
 export const MAX_USERNAME_LENGTH = 16;
 export const MAX_TABLE_NAME_LENGTH = 24;
+/** How many tables a hosted lobby can have, of every game together. */
+export const MAX_LOBBY_TABLES = 4;
 export const MAX_FAILURE_TEXT_LENGTH = 2000;
 
 /** In words, for a whole number of minutes. */
@@ -90,6 +181,8 @@ export const meSchema = z.object({
     /** Whether you can pick a username, which is once and never as a guest. */
     canPickName: z.boolean(),
   }),
+  /** The table that has your money, by its name, or null. Its socket can still turn you away, since previews share wallets and not tables. */
+  tableId: z.string().nullable(),
 });
 export type MeAnswer = z.infer<typeof meSchema>;
 
@@ -104,7 +197,7 @@ const lobbyTableSchema = z.object({
   seats: z.number(),
   seatsTaken: z.number(),
 });
-/** A table a player can join from the lobby. Its name is null when its creator gave it none, and for the main table. */
+/** A table a player can join from the lobby. Its name is null when its creator gave it none. */
 export type LobbyTable = Readonly<z.infer<typeof lobbyTableSchema>>;
 
 export const lobbySchema = z.object({
@@ -112,15 +205,71 @@ export const lobbySchema = z.object({
 });
 export type LobbyTables = z.infer<typeof lobbySchema>;
 
+export const newLobbySchema = z.object({ code: z.string() });
+export type NewLobbyAnswer = z.infer<typeof newLobbySchema>;
+
+/** A lobby in the list of them, which says nothing about who's there or what any one table has. */
+const openLobbySchema = z.object({
+  code: z.string(),
+  /** Null for a public lobby, or when its host gave it none. */
+  name: z.string().nullable(),
+  /** One for each table, so two blackjack tables are two. */
+  games: z.array(z.string()).readonly(),
+  people: z.number(),
+  freeSeats: z.number(),
+  /** Whether it has all the people it takes, whatever its tables have free. */
+  isFull: z.boolean(),
+});
+export type OpenLobby = Readonly<z.infer<typeof openLobbySchema>>;
+
+export const lobbyListSchema = z.object({
+  lobbies: z.array(openLobbySchema).readonly(),
+});
+export type LobbyList = z.infer<typeof lobbyListSchema>;
+
+const lobbyTableViewSchema = z.object({
+  /** As its socket and its address have it. */
+  name: z.string(),
+  game: z.string(),
+  minBetCents: z.number(),
+  seats: z.number(),
+  /** The game's own word, or null before anyone has been to the table. */
+  phase: z.string().nullable(),
+  /** Whether it's on its way out, so nobody new can open it. */
+  isClosing: z.boolean(),
+  taken: z
+    .array(
+      z.object({
+        seat: z.number(),
+        name: z.string(),
+        /** What the seat has bet on this round, or 0. */
+        betCents: z.number(),
+      }),
+    )
+    .readonly(),
+});
+export type LobbyTableView = Readonly<z.infer<typeof lobbyTableViewSchema>>;
+
+/** All a lobby's socket ever sends: the whole lobby, first as it opens and again after each change. */
+export const lobbyMessageSchema = z.object({
+  kind: z.literal("lobby"),
+  code: z.string(),
+  /** Everyone with the lobby open, once each, in the order they arrived. Two guests can have one name. */
+  people: z.array(z.string()).readonly(),
+  tables: z.array(lobbyTableViewSchema).readonly(),
+});
+export type LobbyView = Readonly<z.infer<typeof lobbyMessageSchema>>;
+
 /** Why one of our own routes refused. The account routes have codes instead. */
 export const ROUTE_ERRORS = [
   "idempotencyKeyRequired",
   "bodyTooLarge",
   "invalidAmount",
-  "invalidTable",
+  "invalidLobby",
   "invalidFailure",
   "nameNotAllowed",
-  "tooManyTables",
+  "notSaved",
+  "tooManyLobbies",
   "tooManyRequests",
   "tableNotFound",
   "notBroke",
@@ -160,10 +309,10 @@ export type AccountErrorCode =
 
 export type RepaymentRequest = { readonly amountCents: number };
 
-export type NewTableRequest = {
+export type NewLobbyRequest = {
   readonly name: string | null;
-  /** Blackjack when it's left out, as by a page from before there was a choice. */
-  readonly game?: GameName;
+  /** One for each table, 1 to `MAX_LOBBY_TABLES` of them. */
+  readonly games: ReadonlyArray<GameName>;
 };
 
 /** What each account route takes, by its key in `AUTH_PATHS`. */

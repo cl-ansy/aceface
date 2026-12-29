@@ -15,3 +15,6 @@ export const ORBIT_TOUCHES = {
   two: ACTION.TOUCH_DOLLY,
   three: ACTION.NONE,
 };
+
+/** camera-controls zooms on a trackpad's pinch, whatever the wheel does, with almost no limit further out. */
+export const MIN_ZOOM = 1;

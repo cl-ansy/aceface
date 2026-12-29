@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { layoutChipsAtom } from "@/scene/roulette/pieces/layoutChips";
 import type { SpotAmount } from "@/scene/roulette/pieces/layoutChips";
 import { ui } from "@/scene/ui";
+import { isTableShownAtom } from "@/state/lobbyScene";
 
 const point = new Vector3();
 
@@ -35,10 +36,14 @@ function AmountLabels({
   getThree: () => RootState;
 }) {
   const { amounts } = useAtomValue(layoutChipsAtom);
+  const isTableShown = useAtomValue(isTableShownAtom);
   return (
     <div
       aria-hidden
-      className="pointer-events-none fixed inset-0 -z-10 overflow-clip"
+      className={cn(
+        "pointer-events-none fixed inset-0 -z-10 overflow-clip",
+        !isTableShown && "invisible",
+      )}
     >
       {amounts.map((amount) => (
         <span

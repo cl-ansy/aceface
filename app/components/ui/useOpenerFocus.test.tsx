@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
+import { createStore, Provider } from "jotai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BAR_ID } from "@/lib/barFocus";
 import { useOpenerFocus } from "@/components/ui/useOpenerFocus";
+import { isFocusOwedAtom } from "@/lib/useArrivalFocus";
 
 type OpenerFocus = ReturnType<typeof useOpenerFocus>;
 
@@ -22,6 +24,7 @@ function button(name: string): HTMLElement {
 function openAndClose({
   hasFocusedOpener = true,
   isOpenerGone = false,
+  hasGoneElsewhere = false,
 } = {}): Event {
   const closing = new Event("close", { cancelable: true });
   let openerFocus: OpenerFocus | undefined;
@@ -37,12 +40,16 @@ function openAndClose({
       </>
     );
   }
-  const { rerender } = render(<Page isOpen={false} hasOpener />);
+  const store = createStore();
+  const { rerender } = render(<Page isOpen={false} hasOpener />, {
+    wrapper: ({ children }) => <Provider store={store}>{children}</Provider>,
+  });
   if (hasFocusedOpener) {
     button("Opener").focus();
   }
   rerender(<Page isOpen hasOpener />);
   button("In the dialog").focus();
+  store.set(isFocusOwedAtom, hasGoneElsewhere);
   rerender(<Page isOpen={false} hasOpener={!isOpenerGone} />);
   openerFocus?.onCloseAutoFocus(closing);
   return closing;
@@ -66,6 +73,12 @@ describe("useOpenerFocus", () => {
     vi.spyOn(document, "querySelector").mockReturnValue(null);
 
     openAndClose({ hasFocusedOpener: false });
+
+    expect(document.activeElement).toBe(button("Bar"));
+  });
+
+  it("gives it to the bar of where the dialog took you", () => {
+    openAndClose({ hasGoneElsewhere: true });
 
     expect(document.activeElement).toBe(button("Bar"));
   });
