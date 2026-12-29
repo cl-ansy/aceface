@@ -15,7 +15,9 @@ import { CAMERA_FOV } from "@/scene/common/cameras/TableCamera";
 import { arrivalPose } from "@/scene/lobby/views";
 
 const HEADER_PX = 56;
-const BOARD_PX = 72;
+const BOARD_PX = 64;
+/** While your credits are at a table. */
+const TALL_BOARD_PX = 166;
 const EDGE_PX = 8;
 const WIDE_LABEL = { width: 265, height: 80 };
 const TALL_LABEL = { width: 130, height: 152 };
@@ -45,6 +47,7 @@ function isOverlapping(a: Box, b: Box): boolean {
 function labelsOn(
   { width, height }: { readonly width: number; readonly height: number },
   tables: ReadonlyArray<MixTable>,
+  boardPx = BOARD_PX,
 ) {
   const sizeOf = (name: string) => {
     if (width >= height) {
@@ -70,7 +73,7 @@ function labelsOn(
     left: EDGE_PX,
     top: HEADER_PX,
     right: width - EDGE_PX,
-    bottom: height - BOARD_PX,
+    bottom: height - boardPx - EDGE_PX,
   };
   const labels = labelPlaces(labelled, free).map((place) => ({
     ...place,
@@ -156,21 +159,31 @@ describe.each(ARRIVALS)("on $screen with $mix", (arrival) => {
   });
 });
 
-it.each(SCREENS)(
-  "both tables of a public lobby have one on $screen",
-  (screen) => {
-    const { labels } = labelsOn(screen, [
-      {
-        name: "blackjack-1",
-        game: "blackjack",
-        place: { x: 26, z: -21, rotationY: 0 },
-      },
-      {
-        name: "roulette-1",
-        game: "roulette",
-        place: { x: -26, z: -21, rotationY: Math.PI },
-      },
-    ]);
+const PUBLIC_TABLES: ReadonlyArray<MixTable> = [
+  {
+    name: "blackjack-1",
+    game: "blackjack",
+    place: { x: 26, z: -21, rotationY: 0 },
+  },
+  {
+    name: "roulette-1",
+    game: "roulette",
+    place: { x: -26, z: -21, rotationY: Math.PI },
+  },
+];
+
+const PUBLIC_SCREENS = [
+  ...SCREENS.map(({ width, height }) => ({ width, height, board: BOARD_PX })),
+  { width: 320, height: 568, board: TALL_BOARD_PX },
+  { width: 360, height: 640, board: TALL_BOARD_PX },
+  { width: 375, height: 667, board: TALL_BOARD_PX },
+  { width: 390, height: 844, board: TALL_BOARD_PX },
+];
+
+it.each(PUBLIC_SCREENS)(
+  "both tables of a public lobby have one at $width by $height over a $board pixel board",
+  ({ width, height, board }) => {
+    const { labels } = labelsOn({ width, height }, PUBLIC_TABLES, board);
 
     expect(labels.map(({ name }) => name).toSorted()).toEqual([
       "blackjack-1",

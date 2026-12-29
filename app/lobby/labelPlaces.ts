@@ -127,12 +127,21 @@ function isInside(box: Box, free: Box): boolean {
   );
 }
 
-/** Whether a label at a table's right is too far up or down to look level with it. */
-function isOffLevel({ table, place }: Label): boolean {
+function offLevel({ feltY, middleY }: LabelledTable, y: number): number {
+  return Math.min(Math.abs(feltY - y), Math.abs(middleY - y));
+}
+
+/** Whether a label at a table's right is so far up or down that it looks level with another one. */
+function isOffLevel(
+  { table, place }: Label,
+  tables: ReadonlyArray<LabelledTable>,
+): boolean {
   const y = place.top + place.notch;
+  const off = offLevel(table, y);
   return (
     place.notchSide === "left" &&
-    Math.min(Math.abs(table.feltY - y), Math.abs(table.middleY - y)) > LEVEL_PX
+    off > LEVEL_PX &&
+    tables.some((other) => other !== table && offLevel(other, y) < off)
   );
 }
 
@@ -162,7 +171,7 @@ function isAllowed(
   const box = boxOf(label);
   return (
     isInside(box, free) &&
-    !isOffLevel(label) &&
+    !isOffLevel(label, tables) &&
     !others.some((other) => isTouching(box, other)) &&
     !tables.some(
       (table) =>
