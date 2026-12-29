@@ -53,8 +53,6 @@ export const LAMP_COLOR = new Color(ROOM.lamp.color);
 
 /** Blender's area light sends out this much straight ahead for each watt. */
 const CANDELA_PER_WATT = 1 / Math.PI;
-/** How much brighter the renders are than the sides' watts alone come to. Matched to the felt's colour in them. */
-const RENDER_STRENGTH = 1.36;
 /**
  * The share of the lamp's light that comes from the environment map, which has
  * its shape. The rest comes from the spotlights, which have its shadows.
@@ -67,8 +65,7 @@ export const REFLECTED_WIDTH = 1.55;
 /** How bright a side is in the environment map, in the renderer's own units. */
 export function reflectedBrightness({ watts, length }: LampSide): number {
   return (
-    (REFLECTED_SHARE * RENDER_STRENGTH * watts * CANDELA_PER_WATT) /
-    (length * REFLECTED_WIDTH)
+    (REFLECTED_SHARE * watts * CANDELA_PER_WATT) / (length * REFLECTED_WIDTH)
   );
 }
 
@@ -98,7 +95,7 @@ export function sideFeltLight({
   watts,
 }: LampSide): number {
   const [x, y, z] = centre;
-  const candela = (watts * CANDELA_PER_WATT * RENDER_STRENGTH) / TUBE_STEPS;
+  const candela = (watts * CANDELA_PER_WATT) / TUBE_STEPS;
   return Array.from({ length: TUBE_STEPS }, (_, step) => {
     const offset = ((step + 0.5) / TUBE_STEPS - 0.5) * length;
     const from: Point = along === "x" ? [x + offset, y, z] : [x, y, z + offset];
