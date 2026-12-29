@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
 
-import { isUsernameAllowed, normalizeUsername } from "./playerNames.ts";
+import {
+  isLobbyNameAllowed,
+  isUsernameAllowed,
+  normalizeUsername,
+} from "./playerNames.ts";
 
 function isAllowed(typed: string): boolean {
   return isUsernameAllowed(normalizeUsername(typed));
@@ -49,5 +53,27 @@ describe("a username is refused", () => {
     "A-D-M-I-N",
   ])("for passing for staff with %j", (typed) => {
     expect(isAllowed(typed)).toBe(false);
+  });
+});
+
+describe("a lobby's name", () => {
+  test.each(["Night Owls", "Dealer's Choice", "Guest House"])(
+    "can be %j",
+    (name) => {
+      expect(isLobbyNameAllowed(name)).toBe(true);
+    },
+  );
+
+  test.each([
+    "Gambaly Official",
+    "The GAMBALY Room",
+    "Gam-baly",
+    "g a m b a l y",
+  ])("can't pass for one of ours with %j", (name) => {
+    expect(isLobbyNameAllowed(name)).toBe(false);
+  });
+
+  test("can't be one a table's name can't", () => {
+    expect(isLobbyNameAllowed("Total Crap")).toBe(false);
   });
 });
