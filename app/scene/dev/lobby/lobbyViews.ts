@@ -1,4 +1,4 @@
-import { MathUtils, Spherical, Vector3 } from "three";
+import { Spherical, Vector3 } from "three";
 
 import { LOBBY } from "@/lib/lobby";
 import type { Placement } from "@/lib/table";
@@ -14,7 +14,6 @@ import {
   START_POLAR,
 } from "@/scene/common/cameras/orbit";
 import type { OrbitPose } from "@/scene/common/cameras/orbit";
-import { CAMERA_FOV } from "@/scene/common/cameras/TableCamera";
 import {
   isUpright,
   MAX_DISTANCE as ROULETTE_MAX_DISTANCE,
@@ -138,22 +137,5 @@ export function arrivalPose(screen: ScreenSize): OrbitPose {
   return {
     position: new Vector3(position.x, position.y, position.z),
     target: new Vector3(target.x, target.y, target.z),
-  };
-}
-
-const ROW_POLAR = MathUtils.degToRad(62);
-const ROW_TARGET_Y = 6;
-
-/** Stands back until a row of tables this wide fits across the screen. */
-export function rowPose(rowWidth: number, screen: ScreenSize): OrbitPose {
-  const tanAcross =
-    Math.tan(MathUtils.degToRad(CAMERA_FOV / 2)) *
-    (screen.width / screen.height);
-  const target = new Vector3(0, ROW_TARGET_Y, 0);
-  return {
-    position: new Vector3()
-      .setFromSpherical(new Spherical(rowWidth / 2 / tanAcross, ROW_POLAR, 0))
-      .add(target),
-    target,
   };
 }

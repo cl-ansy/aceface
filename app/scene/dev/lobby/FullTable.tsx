@@ -6,7 +6,6 @@ import { useAtomValue, useSetAtom } from "jotai";
 
 import Peeker from "@/scene/blackjack/pieces/Peeker";
 import RackFloat from "@/scene/blackjack/pieces/RackFloat";
-import { ROULETTE_MODEL_PATH } from "@/scene/common/meshes/gltf/rouletteModel";
 import Stools from "@/scene/common/meshes/Stools";
 import TableMesh from "@/scene/common/meshes/TableMesh";
 import { useChipTexture } from "@/scene/common/meshes/useChipTexture";
@@ -14,7 +13,7 @@ import { gpuDone, nextRender } from "@/scene/dev/lobby/frames";
 import { isFullReadyAtom, isFullShownAtom } from "@/scene/dev/lobby/lobbyAtoms";
 import type { Stage } from "@/scene/dev/lobby/lobbyAtoms";
 import { objectTextures } from "@/scene/dev/lobby/readings";
-import { RouletteModel } from "@/scene/lobby/RouletteModel";
+import { RouletteModel } from "@/scene/dev/lobby/RouletteModel";
 
 import type { GameName } from "../../../../apiContract.ts";
 
@@ -31,6 +30,9 @@ async function warmUp(
     }
     gl.initTexture(texture);
     await nextRender();
+  }
+  if (hasLeft()) {
+    return;
   }
   await gl.compileAsync(group, camera, scene);
   await gpuDone(gl);
@@ -92,12 +94,8 @@ function FullBlackjack() {
 }
 
 /** The game's own table, with nobody at it. */
-export function FullModel({ game }: { readonly game: GameName }) {
-  return game === "blackjack" ? (
-    <FullBlackjack />
-  ) : (
-    <RouletteModel path={ROULETTE_MODEL_PATH} />
-  );
+function FullModel({ game }: { readonly game: GameName }) {
+  return game === "blackjack" ? <FullBlackjack /> : <RouletteModel />;
 }
 
 /** The full table, which stays hidden until the camera is there. */

@@ -17,8 +17,6 @@ export type LobbyMeasures = {
   readonly entryEnd: Placement;
   /** The plane of the sign, which faces -x. */
   readonly signX: number;
-  /** The lowest point of a table's lamp. */
-  readonly lampFootY: number;
   readonly arrival: {
     readonly desktop: ArrivalView;
     readonly phone: ArrivalView;
@@ -38,7 +36,6 @@ export const LOBBY: LobbyMeasures = {
   barEnd: { x: 52, z: 0, rotationY: 0 },
   entryEnd: { x: -52, z: 0, rotationY: 0 },
   signX: 58,
-  lampFootY: 22.8,
   arrival: {
     desktop: {
       position: { x: -66, y: 22, z: 2 },

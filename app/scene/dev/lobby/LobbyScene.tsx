@@ -1,12 +1,8 @@
-import {
-  Fragment,
-  Suspense,
-  useDeferredValue,
-  useEffect,
-  useLayoutEffect,
-} from "react";
+import { Fragment, Suspense, useEffect, useLayoutEffect } from "react";
+import type { ReactNode } from "react";
 import type { WebGLRenderer } from "three";
 import { useThree } from "@react-three/fiber";
+import type { ThreeEvent } from "@react-three/fiber";
 import { useAtomValue, useSetAtom } from "jotai";
 
 import type { Placement } from "@/lib/table";
@@ -18,56 +14,87 @@ import {
 } from "@/scene/common/lighting/TableLighting";
 import LoadingProgress from "@/scene/common/loaders/LoadingProgress";
 import { ROOM_COLOR } from "@/scene/common/meshes/Floor";
+import { useModelNodes } from "@/scene/common/meshes/gltf/useModelNodes";
 import AssetErrorBoundary from "@/scene/common/scenes/AssetErrorBoundary";
 import { CameraRig } from "@/scene/dev/lobby/CameraRig";
 import { gpuDone, nextRender } from "@/scene/dev/lobby/frames";
 import { FullTable } from "@/scene/dev/lobby/FullTable";
 import {
   atTableAtom,
-  comparedGameAtom,
+  edgeLitTableAtom,
   firstFrameAtom,
   hasLandedAtom,
+  hoveredTableAtom,
   isFullShownAtom,
-  lowKindAtom,
   stageAtom,
   tablesAtom,
 } from "@/scene/dev/lobby/lobbyAtoms";
+import type { LobbyTable } from "@/scene/dev/lobby/lobbyTables";
 import { networkBytes } from "@/scene/dev/lobby/readings";
 import { SwapTimer } from "@/scene/dev/lobby/SwapTimer";
-import { TableRow } from "@/scene/dev/lobby/TableRow";
 import Stats from "@/scene/dev/Stats";
 import { statsAtom } from "@/scene/dev/statsAtom";
 import { Lobby } from "@/scene/lobby/Lobby";
-import { isLit } from "@/scene/lobby/lobbyModels";
+import { LOW_MODEL_PATHS } from "@/scene/lobby/lobbyModels";
 import { LowTable } from "@/scene/lobby/LowTable";
 import { Placed, PlacedAtOrigin } from "@/scene/lobby/Placed";
 import { atomStore } from "@/state/store";
 
-/** Past the far end of the lobby from full zoom, and of a row of tables. */
+import { GAME_NAMES } from "../../../../apiContract.ts";
+import type { GameName } from "../../../../apiContract.ts";
+
+/** Past the far end of the lobby from full zoom. */
 const FAR = 400;
 const DARK = 0;
 const LOBBY_ORIGIN: Placement = { x: 0, z: 0, rotationY: 0 };
 
-/** The low tables, and the lamp each needs when its kind has no light of its own. The one you're at has the live lamp instead. */
-function LowTables() {
+/** A table the pointer lights in the lobby. A finger has no pointing, only picking. */
+function PointedAt({
+  table,
+  children,
+}: {
+  readonly table: LobbyTable;
+  readonly children: ReactNode;
+}) {
+  const isInLobby = useAtomValue(atTableAtom) === null;
+  const setHovered = useSetAtom(hoveredTableAtom);
+  if (!isInLobby) {
+    return <group>{children}</group>;
+  }
+  return (
+    <group
+      onPointerOver={(event: ThreeEvent<PointerEvent>) => {
+        // Not the ones behind it too.
+        event.stopPropagation();
+        if (event.pointerType !== "touch") {
+          setHovered(table);
+        }
+      }}
+      onPointerOut={() => setHovered(null)}
+    >
+      {children}
+    </group>
+  );
+}
+
+/** A game's low tables, all drawn from its one file. */
+function LowTables({ game }: { readonly game: GameName }) {
+  const nodes = useModelNodes(LOW_MODEL_PATHS[game]);
   const tables = useAtomValue(tablesAtom);
   const at = useAtomValue(atTableAtom);
+  const edgeLitTable = useAtomValue(edgeLitTableAtom);
   const isFullShown = useAtomValue(isFullShownAtom);
-  // The last kind stays up while the next one loads.
-  const kind = useDeferredValue(useAtomValue(lowKindAtom));
-  return tables.map((table) => (
+  const ofGame = tables.filter((table) => table.game === game);
+  return ofGame.map((table) => (
     <Placed key={table.name} place={table.place}>
-      <LowTable
-        game={table.game}
-        kind={kind}
-        isReplaced={table === at && isFullShown}
-      />
-      {isLit(kind) && (
-        <TableLamp
-          intensity={table === at ? DARK : LAMP_INTENSITY}
-          castShadow={false}
+      <PointedAt table={table}>
+        <LowTable
+          game={game}
+          nodes={nodes}
+          isEdgeLit={table === edgeLitTable}
+          isReplaced={table === at && isFullShown}
         />
-      )}
+      </PointedAt>
     </Placed>
   ));
 }
@@ -142,7 +169,9 @@ function LobbyAndTable() {
             places={tables.map(({ place }) => place)}
             isAtTable={isAtTable}
           />
-          <LowTables />
+          {GAME_NAMES.map((game) => (
+            <LowTables key={game} game={game} />
+          ))}
           <FirstFrameReader />
         </Suspense>
       </PlacedAtOrigin>
@@ -159,23 +188,13 @@ function LobbyAndTable() {
 }
 
 export function LobbyScene() {
-  const comparedGame = useAtomValue(comparedGameAtom);
   const isStatsOn = useAtomValue(statsAtom);
   return (
     <>
       <color attach="background" args={[ROOM_COLOR]} />
       <StageReader />
       <AssetErrorBoundary>
-        {comparedGame === null ? (
-          <LobbyAndTable />
-        ) : (
-          <>
-            <TableCamera far={FAR} />
-            <Suspense key={comparedGame} fallback={null}>
-              <TableRow game={comparedGame} />
-            </Suspense>
-          </>
-        )}
+        <LobbyAndTable />
       </AssetErrorBoundary>
       {isStatsOn && <Stats />}
     </>

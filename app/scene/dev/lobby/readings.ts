@@ -124,7 +124,7 @@ function firstFrameText({ ms, modelBytes, otherBytes }: FirstFrame): string {
 }
 
 function swapText(reading: SwapReading): string {
-  return `${reading.table} from ${reading.kind}: ${Math.round(reading.toShownMs)} ms from the tap to the full table, longest frame ${Math.round(reading.longestBeforeMs)} ms before the swap and ${Math.round(reading.longestAfterMs)} ms from it on`;
+  return `${reading.table}: ${Math.round(reading.toShownMs)} ms from the tap to the full table, longest frame ${Math.round(reading.longestBeforeMs)} ms before the swap and ${Math.round(reading.longestAfterMs)} ms from it on`;
 }
 
 /** What the page can tell of its cost, to read here or paste elsewhere. */

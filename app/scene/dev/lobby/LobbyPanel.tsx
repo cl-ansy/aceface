@@ -6,17 +6,12 @@ import { Button } from "@/components/ui/Button";
 import { copyText } from "@/lib/clipboard";
 import {
   atTableAtom,
-  compareAtom,
-  comparedGameAtom,
+  canShowFullAtom,
   firstFrameAtom,
   goToLobbyAtom,
   goToTableAtom,
-  hasLandedAtom,
   hasMoreTablesAtom,
-  isFullReadyAtom,
   isLowHeldAtom,
-  lowKindAtom,
-  showLowKindAtom,
   showMoreTablesAtom,
   stageAtom,
   swapsAtom,
@@ -26,22 +21,9 @@ import {
 import { LOBBY_TABLES, MORE_LOBBY_TABLES } from "@/scene/dev/lobby/lobbyTables";
 import { TABLE_VIEWS } from "@/scene/dev/lobby/lobbyViews";
 import { readingsText } from "@/scene/dev/lobby/readings";
-import { ROW } from "@/scene/dev/lobby/TableRow";
 import { statsAtom } from "@/scene/dev/statsAtom";
-import { LOW_KINDS } from "@/scene/lobby/lobbyModels";
-import type { LowKind } from "@/scene/lobby/lobbyModels";
-
-import { GAME_NAMES } from "../../../../apiContract.ts";
 
 const READ_EVERY_MS = 1000;
-
-const KIND_LABELS: Readonly<Record<LowKind | "full", string>> = {
-  "512": "512",
-  flat: "Flat",
-  baked512: "Baked 512",
-  baked1024: "Baked 1024",
-  full: "Full",
-};
 
 function Choice({
   isOn,
@@ -116,45 +98,18 @@ function Views() {
   );
 }
 
-/** The kind of low table, and at a table the full one too, to swap by hand. */
-function Kinds() {
-  const isAtTable = useAtomValue(atTableAtom) !== null;
-  const hasLanded = useAtomValue(hasLandedAtom);
-  const isFullReady = useAtomValue(isFullReadyAtom);
+/** The low table or the full one, to swap by hand once the full one has shown. */
+function Swap() {
   const [isLowHeld, setIsLowHeld] = useAtom(isLowHeldAtom);
-  const kind = useAtomValue(lowKindAtom);
-  const showLowKind = useSetAtom(showLowKindAtom);
-  const isFull = isAtTable && hasLanded && isFullReady && !isLowHeld;
   return (
     <Row label="Table shown">
-      {LOW_KINDS.map((each) => (
-        <Choice
-          key={each}
-          isOn={!isFull && each === kind}
-          onClick={() => showLowKind(each)}
-        >
-          {KIND_LABELS[each]}
-        </Choice>
-      ))}
-      {isAtTable && (
-        <Choice isOn={isFull} onClick={() => setIsLowHeld(false)}>
-          {isFullReady ? KIND_LABELS.full : "Wait"}
-        </Choice>
-      )}
+      <Choice isOn={isLowHeld} onClick={() => setIsLowHeld(true)}>
+        Low table
+      </Choice>
+      <Choice isOn={!isLowHeld} onClick={() => setIsLowHeld(false)}>
+        Full table
+      </Choice>
     </Row>
-  );
-}
-
-/** Each table's kind over it, as they stand in the row. */
-function RowLabels() {
-  return (
-    <div className="caps text-side-phone fixed inset-x-0 top-1/4 flex">
-      {ROW.map((kind) => (
-        <span key={kind} className="flex-1 text-center">
-          {KIND_LABELS[kind]}
-        </span>
-      ))}
-    </div>
   );
 }
 
@@ -197,21 +152,19 @@ function Readings() {
 
 function Controls({ onHide }: { readonly onHide: () => void }) {
   const at = useAtomValue(atTableAtom);
-  const comparedGame = useAtomValue(comparedGameAtom);
+  const canShowFull = useAtomValue(canShowFullAtom);
   const hasMoreTables = useAtomValue(hasMoreTablesAtom);
   const showMoreTables = useSetAtom(showMoreTablesAtom);
-  const compare = useSetAtom(compareAtom);
   const [isStatsOn, setIsStatsOn] = useAtom(statsAtom);
   const [isReading, setIsReading] = useState(false);
-  const isInLobby = at === null && comparedGame === null;
   return (
     <div
       className="bg-surface bar:w-lg pointer-events-auto flex w-full flex-col
         gap-1 px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)]"
     >
       {isReading && <Readings />}
-      {isInLobby ? <Tables /> : <Views />}
-      {comparedGame === null && <Kinds />}
+      {at === null ? <Tables /> : <Views />}
+      {canShowFull && <Swap />}
       <Row label="Page">
         <Choice
           isOn={!hasMoreTables}
@@ -229,19 +182,6 @@ function Controls({ onHide }: { readonly onHide: () => void }) {
         </Choice>
         <Choice onClick={onHide}>Hide</Choice>
       </Row>
-      <div className="bar:block hidden">
-        <Row label="Side by side">
-          {GAME_NAMES.map((game) => (
-            <Choice
-              key={game}
-              isOn={game === comparedGame}
-              onClick={() => compare(game)}
-            >
-              Compare {game}
-            </Choice>
-          ))}
-        </Row>
-      </div>
     </div>
   );
 }
@@ -249,24 +189,18 @@ function Controls({ onHide }: { readonly onHide: () => void }) {
 /** Along the foot of the screen, every choice one tap away. */
 export function LobbyPanel() {
   const [isHidden, setIsHidden] = useState(false);
-  const isComparing = useAtomValue(comparedGameAtom) !== null;
-  return (
-    <>
-      {isComparing && <RowLabels />}
-      {isHidden ? (
-        <div className="p-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)]">
-          <Button
-            className="pointer-events-auto"
-            variant="side"
-            size="side"
-            onClick={() => setIsHidden(false)}
-          >
-            Controls
-          </Button>
-        </div>
-      ) : (
-        <Controls onHide={() => setIsHidden(true)} />
-      )}
-    </>
+  return isHidden ? (
+    <div className="p-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)]">
+      <Button
+        className="pointer-events-auto"
+        variant="side"
+        size="side"
+        onClick={() => setIsHidden(false)}
+      >
+        Controls
+      </Button>
+    </div>
+  ) : (
+    <Controls onHide={() => setIsHidden(true)} />
   );
 }
