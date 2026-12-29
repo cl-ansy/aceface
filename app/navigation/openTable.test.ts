@@ -17,6 +17,7 @@ import type { GameStart } from "@/navigation/openTable";
 import { bindLobby } from "@/state/bindLobby";
 import { currentTableAtom } from "@/state/blackjackAtoms";
 import { lobbyNoticeAtom, seatTableAtom } from "@/state/lobby";
+import { tableDialogAtom } from "@/state/tableAtoms";
 
 const BLACKJACK_CODE = "ABC234";
 const LOBBY = "K7M2QX";
@@ -273,6 +274,47 @@ describe("opening the lobby", () => {
     open({ lobby: OTHER_LOBBY, table: `${OTHER_LOBBY}-blackjack-1` });
 
     expect(shown()).toEqual([`${OTHER_LOBBY}-blackjack-1`, null]);
+  });
+});
+
+/** You're in a lobby with Invite open, since Find a lobby would ask the server for its list. */
+function inLobbyWithSheet() {
+  const page = openerWithLobby();
+  page.open({ lobby: LOBBY, table: null });
+  page.send(lobbyView(LOBBY));
+  page.store.set(tableDialogAtom, "invite");
+  return page;
+}
+
+describe("going from one lobby to another", () => {
+  it("closes the sheet", () => {
+    const { store, open } = inLobbyWithSheet();
+
+    open({ lobby: OTHER_LOBBY, table: null });
+
+    expect(store.get(tableDialogAtom)).toBeNull();
+  });
+
+  it("closes the sheet when a table you picked there turns out to be gone", () => {
+    const { store, open, send, shown } = inLobbyWithSheet();
+    open({ lobby: OTHER_LOBBY, table: `${OTHER_LOBBY}-blackjack-1` });
+
+    send(lobbyView("ABC234"));
+
+    expect([store.get(tableDialogAtom), shown()]).toEqual([
+      null,
+      [null, "otherLobby"],
+    ]);
+  });
+
+  it("keeps the way back to your seat, wherever you land", () => {
+    const { store, open, send } = inLobbyWithSheet();
+    store.set(seatTableAtom, TABLE);
+    open({ lobby: OTHER_LOBBY, table: `${OTHER_LOBBY}-blackjack-1` });
+
+    send(lobbyView("ABC234"));
+
+    expect(store.get(seatTableAtom)).toBe(TABLE);
   });
 });
 

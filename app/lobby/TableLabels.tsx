@@ -143,7 +143,7 @@ function TableLabel({
           )}
         >
           <span>Min {formatAmount(table.minBetCents)}</span>
-          <FreeSeats seats={table.seats} taken={table.taken} />
+          <FreeSeats free={table.seats - table.taken.length} />
         </p>
       </div>
       {action === null ? (

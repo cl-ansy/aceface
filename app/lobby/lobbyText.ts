@@ -1,10 +1,10 @@
 import type { Phase as BlackjackPhase } from "@aceface/engine/blackjack";
 import type { TableView as RouletteView } from "@aceface/engine/roulette";
 
-import { GAME_LABELS } from "@/scene/common/panels/tableText";
+import { gameLabel } from "@/scene/common/panels/tableText";
 import type { LobbyNotice } from "@/state/lobby";
 
-import { GAME_NAMES, parseLobbyTable } from "../../apiContract.ts";
+import { parseLobbyTable } from "../../apiContract.ts";
 import type { LobbyTableView } from "../../apiContract.ts";
 
 const PHASE_TEXT: Readonly<
@@ -29,8 +29,7 @@ export function tableTitle({
   name,
   game,
 }: Pick<LobbyTableView, "name" | "game">): string {
-  const known = GAME_NAMES.find((each) => each === game);
-  const label = known === undefined ? game : GAME_LABELS[known];
+  const label = gameLabel(game);
   const number = parseLobbyTable(name)?.number ?? 1;
   return number === 1 ? label : `${label} ${number}`;
 }
@@ -64,10 +63,6 @@ export function tableActionLabel(action: TableAction, title: string): string {
 }
 
 export const CLOSING = "Closing";
-
-export function peopleText(count: number): string {
-  return count === 1 ? "1 person here" : `${count} people here`;
-}
 
 /** In place of the way back to a table that only opens from its lobby. */
 export const BACK_ONCE_IN_LOBBY = "You can go back once you’re in the lobby.";

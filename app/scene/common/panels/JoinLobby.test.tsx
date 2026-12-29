@@ -5,8 +5,17 @@ import { createStore, Provider } from "jotai";
 import type { Store } from "jotai";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { JoinTable } from "@/scene/common/panels/JoinTable";
+import { JoinLobby } from "@/scene/common/panels/JoinLobby";
 import { tableSwitchAtom } from "@/state/switching";
+
+const NIGHT_OWLS = {
+  code: "ABC234",
+  name: "Night Owls",
+  games: ["blackjack", "roulette"],
+  people: 0,
+  freeSeats: 15,
+  isFull: false,
+};
 
 const fetchStub = vi.fn<typeof fetch>();
 
@@ -25,7 +34,7 @@ async function join(typed: string): Promise<Store> {
   const store = createStore();
   render(
     <Provider store={store}>
-      <JoinTable />
+      <JoinLobby listed={[]} />
     </Provider>,
   );
   const user = userEvent.setup();
@@ -34,24 +43,24 @@ async function join(typed: string): Promise<Store> {
   return store;
 }
 
-it("goes to the table of the code you type", async () => {
-  fetchStub.mockResolvedValue(Response.json({ code: "ABC234" }));
+it("goes to the lobby of the code you type", async () => {
+  fetchStub.mockResolvedValue(Response.json({ lobbies: [NIGHT_OWLS] }));
 
   const store = await join(" abc234 ");
 
   await vi.waitFor(() =>
-    expect(store.get(tableSwitchAtom)?.table).toBe("ABC234"),
+    expect(store.get(tableSwitchAtom)?.lobby).toBe("ABC234"),
   );
-  expect(fetchStub.mock.calls[0]?.[0]).toBe("/api/tables?code=abc234");
+  expect(fetchStub.mock.calls[0]?.[0]).toBe("/api/lobbies?code=abc234");
 });
 
-it("says when no table has the code", async () => {
-  fetchStub.mockResolvedValue(new Response(null, { status: 404 }));
+it("says when no lobby has the code, and keeps you where you are", async () => {
+  fetchStub.mockResolvedValue(Response.json({ lobbies: [] }));
 
   const store = await join("ZZZ999");
 
   expect(
-    await screen.findByText("No table has that code. Check it and try again."),
+    await screen.findByText("No lobby has that code. Check it and try again."),
   ).toBeDefined();
   expect(store.get(tableSwitchAtom)).toBeNull();
 });
@@ -59,6 +68,6 @@ it("says when no table has the code", async () => {
 it("asks for a code when there's none typed", async () => {
   await join(" ");
 
-  expect(await screen.findByText("Enter a table’s code")).toBeDefined();
+  expect(await screen.findByText("Enter a lobby’s code")).toBeDefined();
   expect(fetchStub).not.toHaveBeenCalled();
 });

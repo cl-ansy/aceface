@@ -11,9 +11,11 @@ import {
 } from "@/connection/testing/fakeLobby";
 import type { StoppedStatus } from "@/connection/TableConnection";
 import { LobbyTables } from "@/lobby/LobbyTables";
+import { BAR_ID } from "@/lib/barFocus";
+import { isFocusOwedAtom } from "@/lib/useArrivalFocus";
 import { bindLobby } from "@/state/bindLobby";
 import { currentTableAtom } from "@/state/blackjackAtoms";
-import { lobbyNoticeAtom, seatTableAtom } from "@/state/lobby";
+import { enterLobbyAtom, lobbyNoticeAtom, seatTableAtom } from "@/state/lobby";
 import {
   hasLobbySceneFailedAtom,
   listChoiceAtom,
@@ -320,6 +322,18 @@ describe("the way back to your seat, out of the lobby", () => {
       board({ seatTable: "ABC234", stopped: "signedOut" }).says,
     ).toBeUndefined();
   });
+});
+
+it("has the focus once you're in the next lobby", () => {
+  const { store, send } = openLobby();
+  act(() => {
+    store.set(isFocusOwedAtom, true);
+    store.set(enterLobbyAtom, "ABC234");
+  });
+
+  act(() => send(lobbyView("ABC234")));
+
+  expect(document.activeElement?.id).toBe(BAR_ID);
 });
 
 it("says why you landed in this lobby", () => {

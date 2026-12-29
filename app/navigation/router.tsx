@@ -77,7 +77,10 @@ export function createTableRouter(
       const isLeaving = store.get(tableSwitchAtom)?.status === "leaving";
       if (
         !isLeaving &&
-        !store.set(switchTableAtom, next.table, moveOf(action))
+        !store.set(switchTableAtom, next.table, {
+          lobby: next.lobby,
+          move: moveOf(action),
+        })
       ) {
         store.set(
           switchRefusalAtom,
@@ -88,8 +91,9 @@ export function createTableRouter(
     },
   });
 
-  function push(table: string | null): void {
-    const lobby = store.get(lobbyCodeAtom);
+  function push({ lobby: otherLobby, table }: Place): void {
+    const lobbyHere = store.get(lobbyCodeAtom);
+    const lobby = otherLobby ?? lobbyHere;
     if (
       table === null &&
       lobby !== null &&
@@ -109,14 +113,14 @@ export function createTableRouter(
     const isInLobby = store.get(currentTableAtom) === null;
     history.push(
       placePath(place),
-      isInLobby && lobby !== null ? { fromLobby: lobby } : {},
+      isInLobby && lobbyHere !== null ? { fromLobby: lobbyHere } : {},
     );
   }
 
-  function go(table: string | null, move: SwitchMove): void {
+  function go(place: Place, move: SwitchMove): void {
     switch (move) {
       case "push":
-        push(table);
+        push(place);
         return;
       case "back":
         history.back();
@@ -130,7 +134,7 @@ export function createTableRouter(
     const target = store.get(tableSwitchAtom);
     if (target?.status === "going") {
       // It can be set in a callback of the old table's, and leaving the table in the middle of one would let the rest of it write to atoms already put back.
-      queueMicrotask(() => go(target.table, target.move));
+      queueMicrotask(() => go(target, target.move));
     }
   });
 

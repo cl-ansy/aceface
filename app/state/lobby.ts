@@ -15,7 +15,12 @@ import {
 } from "@/state/table";
 import type { LinkNotice } from "@/state/table";
 
-import { parseLobbyTable, PERMANENT_TABLES } from "../../apiContract.ts";
+import {
+  GAME_NAMES,
+  lobbyTableName,
+  parseLobbyTable,
+  PERMANENT_TABLES,
+} from "../../apiContract.ts";
 import type { LobbyView } from "../../apiContract.ts";
 
 // These belong to the page and outlive every table, so none of them is in `resetSharedState`.
@@ -61,24 +66,49 @@ export const enterLobbyAtom = atom(null, (get, set, code: string | null) => {
   get(lobbyConnectionAtom)?.enter(code);
 });
 
+/** The code of the lobby you're in or whose table you're at, or null at a table outside one. */
+export const lobbyHereAtom = atom((get) => {
+  const table = get(currentTableAtom);
+  return table === null
+    ? get(lobbyCodeAtom)
+    : (parseLobbyTable(table)?.lobby ?? null);
+});
+
+/** Where a lobby's link, its code and its row lead, by the games of its tables: to its table when it has one, or else to the lobby. */
+export function lobbyPlace(lobby: string, games: ReadonlyArray<string>): Place {
+  const game = GAME_NAMES.find((name) => name === games[0]);
+  return {
+    lobby,
+    table:
+      games.length === 1 && game !== undefined
+        ? lobbyTableName({ lobby, game, number: 1 })
+        : null,
+  };
+}
+
 /**
  * What Invite shares: the lobby you're in or whose table you're at, or else a
  * table with a code. Null when no link would bring anyone here.
  */
 export const inviteAtom = atom((get): Place | null => {
   const table = get(currentTableAtom);
-  if (table === null) {
-    const lobby = get(lobbyCodeAtom);
-    return lobby === null ? null : { lobby, table: null };
-  }
   if (
-    PERMANENT_TABLES.includes(table) ||
-    get(stoppedStatusAtom) === "tableMissing"
+    table !== null &&
+    (PERMANENT_TABLES.includes(table) ||
+      get(stoppedStatusAtom) === "tableMissing")
   ) {
     return null;
   }
-  const lobby = parseLobbyTable(table)?.lobby;
-  return lobby === undefined ? { lobby: null, table } : { lobby, table: null };
+  const lobby = get(lobbyHereAtom);
+  if (lobby === null) {
+    return table === null ? null : { lobby: null, table };
+  }
+  const view = get(lobbyViewAtom);
+  const tables = view?.code === lobby ? view.tables : [];
+  return lobbyPlace(
+    lobby,
+    tables.map(({ game }) => game),
+  );
 });
 
 /** How the link to what the page shows stands: the table's, or the lobby's with no table open. */

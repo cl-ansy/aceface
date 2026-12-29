@@ -35,7 +35,7 @@ function SharedText({
   );
 }
 
-/** The link to a table or a lobby, with a table's code, and a key that copies the link. */
+/** The link to a lobby, with its code, or to a table outside one, and a key that copies the link. */
 export function ShareTable({
   place,
   takesFocus,
@@ -52,15 +52,13 @@ export function ShareTable({
   return (
     <>
       <p>
-        {place.table === null
-          ? "Friends can join you in this lobby with the link."
+        {place.lobby === null
+          ? "Friends can join with the link."
           : "Friends can join with the code or the link."}
       </p>
       <div className="bar:grid-cols-2 mt-3 grid gap-x-2 gap-y-4">
-        {place.table !== null && (
-          <SharedText label="Code" text={place.table} autoFocus={takesFocus} />
-        )}
-        <SharedText label="Link" text={link} />
+        {place.lobby !== null && <SharedText label="Code" text={place.lobby} />}
+        <SharedText label="Link" text={link} autoFocus={takesFocus} />
       </div>
       <p role="status" className="mt-2 empty:hidden">
         {isCopied !== null && copyOutcomeText(isCopied)}

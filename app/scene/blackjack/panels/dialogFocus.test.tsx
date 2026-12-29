@@ -26,7 +26,7 @@ it.each<[string, ReactNode, (store: Store) => void]>([
   [
     "a table dialog",
     <TableDialog key="table" />,
-    (store) => store.set(tableDialogAtom, "join"),
+    (store) => store.set(tableDialogAtom, "new"),
   ],
 ])("gives focus back to what opened %s", async (_, dialog, open) => {
   const store = createStore();
@@ -50,24 +50,24 @@ it.each<[string, ReactNode, (store: Store) => void]>([
 it("gives focus back to what opened a dialog last", async () => {
   const store = createStore();
   store.set(tableViewAtom, viewFor(seatedTable([]), []));
-  const openJoin = () => store.set(tableDialogAtom, "join");
+  const openNewTable = () => store.set(tableDialogAtom, "new");
   render(
     <Provider store={store}>
-      <button type="button" onClick={openJoin}>
+      <button type="button" onClick={openNewTable}>
         First
       </button>
-      <button type="button" onClick={openJoin}>
+      <button type="button" onClick={openNewTable}>
         Second
       </button>
       <TableDialog />
     </Provider>,
   );
   await userEvent.click(screen.getByRole("button", { name: "First" }));
-  await screen.findByLabelText("Code");
+  await screen.findByLabelText("Name (optional)");
   await userEvent.keyboard("{Escape}");
   const second = screen.getByRole("button", { name: "Second" });
   await userEvent.click(second);
-  await screen.findByLabelText("Code");
+  await screen.findByLabelText("Name (optional)");
 
   await userEvent.keyboard("{Escape}");
 

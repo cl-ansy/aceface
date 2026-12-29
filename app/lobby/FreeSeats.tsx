@@ -1,12 +1,6 @@
-import type { LobbyTableView } from "../../apiContract.ts";
-
-/** How many seats a table has left, as its label and its row say it. */
-export function FreeSeats({
-  seats,
-  taken,
-}: Pick<LobbyTableView, "seats" | "taken">) {
-  const free = Math.max(seats - taken.length, 0);
-  return free === 0 ? (
+/** How many seats a table or a lobby has left, as every row and label says it. */
+export function FreeSeats({ free }: { free: number }) {
+  return free <= 0 ? (
     <span>No seats free</span>
   ) : (
     <span>

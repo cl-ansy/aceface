@@ -14,7 +14,6 @@ import {
   isFull,
   LOBBY_NOTICE_TEXT,
   LOBBY_OPENED_ELSEWHERE,
-  peopleText,
   phaseText,
   tableAction,
   tableActionLabel,
@@ -24,7 +23,10 @@ import { usePointing } from "@/lobby/usePointing";
 import { tableStanding } from "@/navigation/tableStanding";
 import { NoticeRow } from "@/scene/common/hud/NoticeRow";
 import { STOPPED_TEXT, StoppedNotice } from "@/scene/common/hud/StoppedNotice";
-import { moneyElsewhereText } from "@/scene/common/panels/tableText";
+import {
+  moneyElsewhereText,
+  peopleText,
+} from "@/scene/common/panels/tableText";
 import { playAsGuestAtom } from "@/state/accountAtoms";
 import {
   lobbyNoticeAtom,
@@ -86,7 +88,7 @@ function TableRow({ table }: { table: LobbyTableView }) {
         </h2>
         <p className="text-text-muted mt-1 flex flex-wrap gap-x-4">
           <span>Min {formatAmount(minBetCents)}</span>
-          <FreeSeats seats={seats} taken={taken} />
+          <FreeSeats free={seats - taken.length} />
           {phase !== null && <span>{phase}</span>}
         </p>
         {taken.length > 0 && <SeatedPlayers taken={taken} />}
@@ -115,7 +117,9 @@ function People({
 }: Pick<LobbyView, "people"> & { hasNames: boolean }) {
   return people.length === 0 ? null : (
     <p className="text-text-muted line-clamp-2 min-w-0">
-      <span className="text-text font-bold">{peopleText(people.length)}</span>
+      <span className="text-text font-bold">
+        {peopleText(people.length)} here
+      </span>
       {hasNames && ` ${people.join(", ")}`}
     </p>
   );
@@ -222,9 +226,10 @@ function Tables({ lobby }: { lobby: LobbyView }) {
 
 /** The lobby's people and tables at the foot of the screen, or why you're not in it. */
 export function LobbyTables() {
-  useArrivalFocus();
   const lobby = useAtomValue(lobbyViewAtom);
   const stopped = useAtomValue(lobbyStoppedAtom);
+  // One lobby's board stays for the next one, whose view comes after a wait.
+  useArrivalFocus(lobby !== null || stopped !== null);
   const notice = useAtomValue(lobbyNoticeAtom);
   const seatTable = useAtomValue(seatTableAtom);
   const wayBackTable = stopped === "signedOut" ? null : seatTable;

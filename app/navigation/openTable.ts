@@ -184,6 +184,8 @@ export function createPlaceOpener({
     if (before !== null) {
       // What had it goes with the page. The first page leaves it where a page starts.
       store.set(isFocusOwedAtom, true);
+      // From one lobby to another no table opens or closes, so `show` doesn't do it.
+      store.set(leaveTableAtom);
     }
     store.set(lobbyNoticeAtom, null);
     store.set(placeAtom, place);

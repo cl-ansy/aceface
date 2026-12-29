@@ -1,16 +1,11 @@
 import { atom } from "jotai";
 
 import {
-  findTable,
-  requestLobby,
+  requestLobbies,
   requestNewTable,
   sentName,
 } from "@/session/tableRequests";
-import type {
-  LobbyTable,
-  ReadFailure,
-  TableRequestFailure,
-} from "@/session/tableRequests";
+import type { ReadFailure, TableRequestFailure } from "@/session/tableRequests";
 import {
   announcementAtom,
   currentTableAtom,
@@ -18,18 +13,18 @@ import {
   switchTableAtom,
   tableSwitchAtom,
 } from "@/state/blackjackAtoms";
+import { lobbyHereAtom, lobbyPlace, seatTableAtom } from "@/state/lobby";
 import {
   focusedTableAtom,
   hoveredTableAtom,
   listChoiceAtom,
 } from "@/state/lobbyScene";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
-import type { SwitchObstacle } from "@/state/switching";
 
-import { gameAt, MAIN_TABLE } from "../../apiContract.ts";
-import type { GameName } from "../../apiContract.ts";
+import { gameAt, MAIN_TABLE, parseLobbyTable } from "../../apiContract.ts";
+import type { GameName, OpenLobby } from "../../apiContract.ts";
 
-export type TableDialog = "playerTables" | "new" | "join" | "invite";
+export type TableDialog = "invite" | "lobbies" | "new";
 
 /** A table being made keeps the name it was given, so a form opened again meanwhile still has it. */
 export type NewTable =
@@ -86,37 +81,37 @@ export const makeTableAtom = atom(
   },
 );
 
-export type Lobby = {
+export type Lobbies = {
   /** The last list that came, or null before the first. */
-  readonly tables: ReadonlyArray<LobbyTable> | null;
+  readonly lobbies: ReadonlyArray<OpenLobby> | null;
   readonly status: "loading" | "loaded" | ReadFailure;
 };
 
-export const lobbyAtom = atom<Lobby | null>(null);
+export const lobbiesAtom = atom<Lobbies | null>(null);
 
-/** Loads the lobby, with the rows it has left on show. Only the newest load's answer counts. */
-export const loadLobbyAtom = atom(null, async (get, set) => {
-  const loading: Lobby = {
-    tables: get(lobbyAtom)?.tables ?? null,
+/** Loads the open lobbies, with the rows there are left on show. Only the newest load's answer counts. */
+export const loadLobbiesAtom = atom(null, async (get, set) => {
+  const loading: Lobbies = {
+    lobbies: get(lobbiesAtom)?.lobbies ?? null,
     status: "loading",
   };
-  set(lobbyAtom, loading);
-  const answer = await requestLobby();
-  if (get(lobbyAtom) !== loading) {
+  set(lobbiesAtom, loading);
+  const answer = await requestLobbies(null);
+  if (get(lobbiesAtom) !== loading) {
     return;
   }
   set(
-    lobbyAtom,
+    lobbiesAtom,
     answer.kind === "failed"
       ? { ...loading, status: answer.reason }
-      : { tables: answer.tables, status: "loaded" },
+      : { lobbies: answer.lobbies, status: "loaded" },
   );
 });
 
 /** A new object each time one opens, so what an opening started can tell it from the next. */
 const shownDialogAtom = atom<{ readonly dialog: TableDialog } | null>(null);
 
-/** The open dialog about tables, or null. Opening one takes down an old failure, and Player tables loads a new list. */
+/** The open dialog about tables, or null. Opening one takes down an old failure, and Find a lobby loads a new list. */
 export const tableDialogAtom = atom(
   (get) => get(shownDialogAtom)?.dialog ?? null,
   (get, set, dialog: TableDialog | null) => {
@@ -127,9 +122,9 @@ export const tableDialogAtom = atom(
       set(newTableAtom, null);
     }
     set(shownDialogAtom, dialog === null ? null : { dialog });
-    if (dialog === "playerTables") {
-      set(lobbyAtom, null);
-      void set(loadLobbyAtom);
+    if (dialog === "lobbies") {
+      set(lobbiesAtom, null);
+      void set(loadLobbiesAtom);
     }
   },
 );
@@ -155,31 +150,60 @@ export const leaveTableAtom = atom(null, (get, set) => {
   }
 });
 
-/** Why a code didn't take you to its table. */
-export type JoinFailure =
-  "missing" | "alreadyHere" | "notNow" | SwitchObstacle | ReadFailure;
+/** Whether a lobby lets you in. A full one still does when it has your money. */
+export function hasRoomFor(
+  { code, isFull }: Pick<OpenLobby, "code" | "isFull">,
+  seatTable: string | null,
+): boolean {
+  return (
+    !isFull ||
+    (seatTable !== null && parseLobbyTable(seatTable)?.lobby === code)
+  );
+}
 
-/** Goes to the table with this code, or says why not. Closing the dialog while the server looks for it calls it off. */
-export const joinTableAtom = atom(
+/** Goes to a lobby, or to its table when it has only one. False when you can't go now. */
+export const goToLobbyAtom = atom(
+  null,
+  (_get, set, { code, games }: Pick<OpenLobby, "code" | "games">): boolean => {
+    const { lobby, table } = lobbyPlace(code, games);
+    return set(switchTableAtom, table, { lobby });
+  },
+);
+
+/** Why a code didn't take you to its lobby. */
+export type JoinFailure =
+  "missing" | "alreadyHere" | "full" | "notNow" | ReadFailure;
+
+/**
+ * Goes to the lobby with this code, or says why not, all but what
+ * `switchObstacleAtom` already does. It's looked up first, since the server
+ * puts a player who asks for one that isn't there in another. Closing the
+ * dialog while it's looked up calls it off.
+ */
+export const joinLobbyAtom = atom(
   null,
   async (get, set, code: string): Promise<JoinFailure | null> => {
     const opening = get(shownDialogAtom);
-    const lookup = await findTable(code);
+    const answer = await requestLobbies(code);
     if (get(shownDialogAtom) !== opening) {
       return null;
     }
-    if (lookup.kind === "missing") {
+    if (answer.kind === "failed") {
+      return answer.reason;
+    }
+    const [lobby] = answer.lobbies;
+    if (lobby === undefined) {
       return "missing";
     }
-    if (lookup.kind === "failed") {
-      return lookup.reason;
-    }
-    if (lookup.code === get(currentTableAtom)) {
+    if (lobby.code === get(lobbyHereAtom)) {
       return "alreadyHere";
     }
-    if (set(switchTableAtom, lookup.code)) {
+    if (!hasRoomFor(lobby, get(seatTableAtom))) {
+      return "full";
+    }
+    if (set(goToLobbyAtom, lobby) || get(switchObstacleAtom) !== null) {
       return null;
     }
-    return get(switchObstacleAtom) ?? "notNow";
+    return "notNow";
   },
 );

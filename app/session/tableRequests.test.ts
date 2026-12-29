@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   findTable,
   lookUpTable,
-  requestLobby,
+  requestLobbies,
   requestNewTable,
 } from "@/session/tableRequests";
 
@@ -12,10 +12,10 @@ const KEY = "0b0d2ab5-6f4f-4c77-9f39-1c1c2a6a3d1e";
 const NIGHT_OWLS = {
   code: CODE,
   name: "Night Owls",
-  game: "blackjack",
-  minBetCents: 100,
-  seats: 7,
-  seatsTaken: 1,
+  games: ["blackjack", "roulette"],
+  people: 4,
+  freeSeats: 11,
+  isFull: false,
 };
 
 const fetchStub = vi.fn<typeof fetch>();
@@ -162,32 +162,42 @@ describe("requestNewTable", () => {
   });
 });
 
-describe("requestLobby", () => {
-  it("gives the tables in the order they came", async () => {
-    const main = { ...NIGHT_OWLS, code: "main", name: null };
-    fetchStub.mockResolvedValue(Response.json({ tables: [NIGHT_OWLS, main] }));
+describe("requestLobbies", () => {
+  it("gives the lobbies in the order they came", async () => {
+    const unnamed = { ...NIGHT_OWLS, code: "XYZ789", name: null };
+    fetchStub.mockResolvedValue(
+      Response.json({ lobbies: [NIGHT_OWLS, unnamed] }),
+    );
 
-    expect(await requestLobby()).toEqual({
+    expect(await requestLobbies(null)).toEqual({
       kind: "listed",
-      tables: [NIGHT_OWLS, main],
+      lobbies: [NIGHT_OWLS, unnamed],
     });
   });
 
   it("isn't answered from the browser's cache", async () => {
-    fetchStub.mockResolvedValue(Response.json({ tables: [] }));
+    fetchStub.mockResolvedValue(Response.json({ lobbies: [] }));
 
-    await requestLobby();
+    await requestLobbies(null);
 
     expect(fetchStub).toHaveBeenCalledWith(
-      "/api/lobby",
+      "/api/lobbies",
       expect.objectContaining({ cache: "no-store" }),
     );
+  });
+
+  it("asks for the one with a code, whatever is typed", async () => {
+    fetchStub.mockResolvedValue(Response.json({ lobbies: [] }));
+
+    await requestLobbies("a&b c");
+
+    expect(fetchStub.mock.calls[0]?.[0]).toBe("/api/lobbies?code=a%26b%20c");
   });
 
   it("says when there's no answer", async () => {
     fetchStub.mockRejectedValue(new TypeError("Failed to fetch"));
 
-    expect(await requestLobby()).toEqual({
+    expect(await requestLobbies(null)).toEqual({
       kind: "failed",
       reason: "noAnswer",
     });
@@ -196,22 +206,28 @@ describe("requestLobby", () => {
   it("says when the session has ended", async () => {
     fetchStub.mockResolvedValue(new Response(null, { status: 401 }));
 
-    expect(await requestLobby()).toEqual({
+    expect(await requestLobbies(null)).toEqual({
       kind: "failed",
       reason: "sessionEnded",
     });
   });
 
-  it.each([500])("fails on a %i", async (status) => {
-    fetchStub.mockResolvedValue(new Response(null, { status }));
+  it("fails on a 500", async () => {
+    fetchStub.mockResolvedValue(new Response(null, { status: 500 }));
 
-    expect(await requestLobby()).toEqual({ kind: "failed", reason: "failed" });
+    expect(await requestLobbies(null)).toEqual({
+      kind: "failed",
+      reason: "failed",
+    });
   });
 
   it("fails on a list it can't read", async () => {
-    fetchStub.mockResolvedValue(Response.json({ tables: [{ code: CODE }] }));
+    fetchStub.mockResolvedValue(Response.json({ lobbies: [{ code: CODE }] }));
 
-    expect(await requestLobby()).toEqual({ kind: "failed", reason: "failed" });
+    expect(await requestLobbies(null)).toEqual({
+      kind: "failed",
+      reason: "failed",
+    });
   });
 });
 

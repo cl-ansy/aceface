@@ -5,9 +5,10 @@ import {
 } from "@/lib/failureText";
 import type { ReadFailure, TableRequestFailure } from "@/session/tableRequests";
 import type { SwitchObstacle } from "@/state/switching";
-import type { JoinFailure, Lobby, TableDialog } from "@/state/tableAtoms";
+import type { JoinFailure, Lobbies, TableDialog } from "@/state/tableAtoms";
 
 import {
+  GAME_NAMES,
   gameAt,
   parseLobbyTable,
   PERMANENT_TABLES,
@@ -21,9 +22,8 @@ export const SWITCH_FAILED = "You couldn’t switch tables. Try again.";
 
 export const TABLE_DIALOG_LABELS: Readonly<Record<TableDialog, string>> = {
   invite: "Invite",
-  playerTables: "Player tables",
+  lobbies: "Find a lobby",
   new: NEW_TABLE,
-  join: "Join with a code",
 };
 
 export const GAME_LABELS: Readonly<Record<GameName, string>> = {
@@ -49,9 +49,9 @@ export const SWITCH_OBSTACLE_TEXT: Readonly<Record<SwitchObstacle, string>> = {
 };
 
 export const JOIN_FAILURE_TEXT: Readonly<Record<JoinFailure, string>> = {
-  missing: "No table has that code. Check it and try again.",
-  alreadyHere: "You’re already at this table.",
-  ...SWITCH_OBSTACLE_TEXT,
+  missing: "No lobby has that code. Check it and try again.",
+  alreadyHere: "You’re already in this lobby.",
+  full: "That lobby is full. Try again in a few minutes.",
   notNow: SWITCH_FAILED,
   noAnswer: NO_ANSWER_TEXT,
   sessionEnded: SESSION_ENDED_TEXT,
@@ -66,19 +66,41 @@ export const LOBBY_FAILURE_TEXT: Readonly<Record<ReadFailure, string>> = {
 
 /** How the list is coming along. A failure is an alert of its own. */
 export function lobbyStatusText(
-  status: Lobby["status"],
-  tables: Lobby["tables"],
+  status: Lobbies["status"],
+  lobbies: Lobbies["lobbies"],
 ): string | null {
   if (status === "loading") {
-    return tables === null ? "Loading…" : REFRESHING;
+    return lobbies === null ? "Loading…" : REFRESHING;
   }
-  if (status !== "loaded" || tables === null) {
+  if (status !== "loaded" || lobbies === null) {
     return null;
   }
-  if (tables.length === 0) {
-    return "No tables are open.";
+  if (lobbies.length === 0) {
+    return "No lobbies are open.";
   }
-  return tables.length === 1 ? "1 table" : `${tables.length} tables`;
+  return lobbies.length === 1 ? "1 lobby" : `${lobbies.length} lobbies`;
+}
+
+/** A game's name, or the server's own for one this page is too old to know. */
+export function gameLabel(game: string): string {
+  const known = GAME_NAMES.find((name) => name === game);
+  return known === undefined ? game : GAME_LABELS[known];
+}
+
+/** A lobby's tables by game, such as `Blackjack, 2 roulette`. */
+export function gamesText(games: ReadonlyArray<string>): string {
+  const text = [...new Set(games)]
+    .map((game) => {
+      const count = games.filter((each) => each === game).length;
+      const label = gameLabel(game).toLowerCase();
+      return count === 1 ? label : `${count} ${label}`;
+    })
+    .join(", ");
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+}
+
+export function peopleText(count: number): string {
+  return count === 1 ? "1 person" : `${count} people`;
 }
 
 /** What a table goes by in a sentence, to someone in this lobby. */

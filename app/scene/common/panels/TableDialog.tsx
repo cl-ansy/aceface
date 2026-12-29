@@ -11,7 +11,7 @@ const TableScreens = orLoadFailed(
   () => import("@/scene/common/panels/TableScreens"),
 );
 
-/** Where you find a table, make one, join one by its code or invite others to yours. */
+/** Where you find a lobby, make a table or invite others to where you are. */
 export function TableDialog() {
   const [dialog, setDialog] = useAtom(tableDialogAtom);
   const openerFocus = useOpenerFocus(dialog !== null);

@@ -74,23 +74,21 @@ it("says why the lobby is off while a ball rolls", async () => {
   );
 });
 
-it("has the lobby, its link and other tables at a lobby's table", () => {
-  expect(rowsAt("K7M2QX-blackjack-1").slice(0, 6)).toEqual([
+it("has the lobby, its link and other lobbies at a lobby's table", () => {
+  expect(rowsAt("K7M2QX-blackjack-1").slice(0, 5)).toEqual([
     "Rules",
     "Lobby",
     "Invite",
-    "Player tables",
+    "Find a lobby",
     "New table",
-    "Join with a code",
   ]);
 });
 
 it("has no rules in the lobby, nor a way to where you are", () => {
-  expect(rowsAt(null).slice(0, 4)).toEqual([
+  expect(rowsAt(null).slice(0, 3)).toEqual([
     "Invite",
-    "Player tables",
+    "Find a lobby",
     "New table",
-    "Join with a code",
   ]);
 });
 

@@ -2,36 +2,42 @@ import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
 import { DialogError } from "@/components/ui/Dialog";
-import { formatAmount } from "@/lib/currency";
 import { cn } from "@/lib/utils";
+import { FreeSeats } from "@/lobby/FreeSeats";
+import { JoinLobby } from "@/scene/common/panels/JoinLobby";
 import {
+  gamesText,
   LOBBY_FAILURE_TEXT,
   lobbyStatusText,
+  peopleText,
   REFRESHING,
 } from "@/scene/common/panels/tableText";
 import { useSwitchProblem } from "@/scene/common/panels/useSwitchProblem";
-import type { LobbyTable } from "@/session/tableRequests";
+import { lobbyHereAtom, seatTableAtom } from "@/state/lobby";
+import { canSwitchTableAtom, tableSwitchAtom } from "@/state/switching";
 import {
-  canSwitchTableAtom,
-  switchTableAtom,
-  tableSwitchAtom,
-} from "@/state/switching";
-import { currentTableAtom } from "@/state/table";
-import { loadLobbyAtom, lobbyAtom } from "@/state/tableAtoms";
+  goToLobbyAtom,
+  hasRoomFor,
+  lobbiesAtom,
+  loadLobbiesAtom,
+} from "@/state/tableAtoms";
 
-/** A table in the lobby, with a key that goes there unless you're at it. */
-function LobbyRow({ table }: { table: LobbyTable }) {
-  const isHere = useAtomValue(currentTableAtom) === table.code;
+import type { OpenLobby } from "../../../../apiContract.ts";
+
+/** An open lobby, with a key that goes there unless you're in it. */
+function LobbyRow({ lobby }: { lobby: OpenLobby }) {
+  const isHere = useAtomValue(lobbyHereAtom) === lobby.code;
+  const seatTable = useAtomValue(seatTableAtom);
   const canSwitch = useAtomValue(canSwitchTableAtom);
   const tableSwitch = useAtomValue(tableSwitchAtom);
-  const switchTable = useSetAtom(switchTableAtom);
-  const name = table.name ?? table.code;
-  // Shown too, since two tables can have one name.
-  const code = table.name === null ? null : table.code;
+  const goToLobby = useSetAtom(goToLobbyAtom);
+  const name = lobby.name ?? lobby.code;
+  // Shown too, since two lobbies can have one name.
+  const code = lobby.name === null ? null : lobby.code;
   const fullName = code === null ? name : `${name} ${code}`;
-  const isFull = table.seatsTaken >= table.seats;
+  const canEnter = isHere || hasRoomFor(lobby, seatTable);
   const isLeaving =
-    tableSwitch?.status === "leaving" && tableSwitch.table === table.code;
+    tableSwitch?.status === "leaving" && tableSwitch.lobby === lobby.code;
   return (
     <li
       className="border-line relative flex items-center justify-between gap-4
@@ -40,7 +46,10 @@ function LobbyRow({ table }: { table: LobbyTable }) {
       <div className="min-w-0">
         <div className="text-balance wrap-break-word">
           <span
-            className={cn("caps text-state mr-2", isFull && "text-text-muted")}
+            className={cn(
+              "caps text-state mr-2",
+              !canEnter && "text-text-muted",
+            )}
           >
             {name}
           </span>{" "}
@@ -56,23 +65,9 @@ function LobbyRow({ table }: { table: LobbyTable }) {
           )}
         </div>
         <div className="text-text-muted bar:gap-x-6 mt-1 flex flex-wrap gap-x-4">
-          <span className="capitalize">{table.game}</span>
-          <span>Min {formatAmount(table.minBetCents)}</span>
-          <span>
-            <span aria-hidden>
-              <span
-                className={cn(
-                  table.seatsTaken > 0 && !isFull && "text-text font-bold",
-                )}
-              >
-                {table.seatsTaken}
-              </span>
-              /{table.seats} seated
-            </span>
-            <span className="sr-only">
-              {table.seatsTaken} of {table.seats} seats taken
-            </span>
-          </span>
+          <span>{gamesText(lobby.games)}</span>
+          <span>{peopleText(lobby.people)}</span>
+          {canEnter ? <FreeSeats free={lobby.freeSeats} /> : <span>Full</span>}
         </div>
       </div>
       {isHere ? (
@@ -83,8 +78,8 @@ function LobbyRow({ table }: { table: LobbyTable }) {
           size="side"
           className="min-w-side-key-short"
           aria-label={isLeaving ? undefined : `Join ${fullName}`}
-          disabled={!canSwitch || isFull}
-          onClick={() => switchTable(table.code)}
+          disabled={!canSwitch || !canEnter}
+          onClick={() => goToLobby(lobby)}
         >
           {isLeaving ? "Leaving…" : "Join"}
         </Button>
@@ -93,25 +88,26 @@ function LobbyRow({ table }: { table: LobbyTable }) {
   );
 }
 
+/** The open lobbies, and a field for the code of any other. */
 export function LobbyList() {
-  const lobby = useAtomValue(lobbyAtom);
-  const loadLobby = useSetAtom(loadLobbyAtom);
+  const list = useAtomValue(lobbiesAtom);
+  const loadLobbies = useSetAtom(loadLobbiesAtom);
   const problem = useSwitchProblem();
-  const status = lobby?.status ?? "loading";
-  const tables = lobby?.tables ?? null;
-  const hasRows = tables !== null && tables.length > 0;
+  const status = list?.status ?? "loading";
+  const lobbies = list?.lobbies ?? null;
+  const hasRows = lobbies !== null && lobbies.length > 0;
   return (
     <>
       {/* One element throughout, since a screen reader only reads changes to
           a live region it already knows. */}
       <p role="status" className={hasRows ? "sr-only" : "text-text-muted"}>
-        {lobbyStatusText(status, tables)}
+        {lobbyStatusText(status, lobbies)}
       </p>
       {hasRows && (
         // Into the sheet's margin, so the scroll bar isn't drawn over the keys.
-        <ul className="-mr-4 overflow-y-auto pr-4">
-          {tables.map((table) => (
-            <LobbyRow key={table.code} table={table} />
+        <ul className="-mr-4 min-h-32 overflow-y-auto pr-4">
+          {lobbies.map((lobby) => (
+            <LobbyRow key={lobby.code} lobby={lobby} />
           ))}
         </ul>
       )}
@@ -124,10 +120,11 @@ export function LobbyList() {
         variant="side"
         size="side"
         className="min-w-side-key mt-5 self-end"
-        onClick={() => void loadLobby()}
+        onClick={() => void loadLobbies()}
       >
-        {status === "loading" && tables !== null ? REFRESHING : "Refresh"}
+        {status === "loading" && lobbies !== null ? REFRESHING : "Refresh"}
       </Button>
+      <JoinLobby listed={lobbies ?? []} />
     </>
   );
 }

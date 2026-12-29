@@ -34,6 +34,8 @@ const OTHER_PATH = "/t/ABC234";
 const MAIN_PATH = "/t/blackjack";
 const LOBBY = "K7M2QX";
 const LOBBY_PATH = "/l/K7M2QX";
+const OTHER_LOBBY = "XYZ789";
+const OTHER_LOBBY_PATH = "/l/XYZ789";
 const LOBBY_TABLE = "K7M2QX-blackjack-1";
 const LOBBY_TABLE_PATH = "/l/K7M2QX/blackjack";
 
@@ -267,8 +269,8 @@ async function lobbyTab(path: string) {
       act(() => lobby.send(lobbyView(code)));
       await settle();
     },
-    async go(table: string | null) {
-      store.set(switchTableAtom, table);
+    async go(table: string | null, lobby: string | null = null) {
+      store.set(switchTableAtom, table, { lobby });
       await settle();
     },
     /** Picks a table as fast as taps come, which is a task apart. */
@@ -368,6 +370,69 @@ describe("the lobby's address", () => {
     await go(null);
 
     expect(at()).toEqual([LOBBY_PATH, null]);
+  });
+});
+
+describe("another lobby", () => {
+  it("changes the address, and Back returns to the one you came from", async () => {
+    const { connection, send, go, back } = await lobbyTab("/");
+    await send(LOBBY);
+    await go(null, OTHER_LOBBY);
+    await send(OTHER_LOBBY);
+    const wentTo = location.pathname;
+
+    await back();
+
+    expect([wentTo, location.pathname]).toEqual([OTHER_LOBBY_PATH, LOBBY_PATH]);
+    expect(connection.enter).toHaveBeenLastCalledWith(LOBBY);
+  });
+
+  it("opens its table when that's all it has", async () => {
+    const { send, go, at } = await lobbyTab("/");
+    await send(LOBBY);
+    await go("XYZ789-blackjack-1", OTHER_LOBBY);
+
+    await send(OTHER_LOBBY);
+
+    expect(at()).toEqual(["/l/XYZ789/blackjack", "XYZ789-blackjack-1"]);
+  });
+
+  it("is where leaving its table leads, whichever lobby you came from", async () => {
+    const { send, go, at } = await lobbyTab("/");
+    await send(LOBBY);
+    await go("XYZ789-blackjack-1", OTHER_LOBBY);
+    await send(OTHER_LOBBY);
+
+    await go(null);
+
+    expect(at()).toEqual([OTHER_LOBBY_PATH, null]);
+  });
+
+  it("takes the address of the one you land in", async () => {
+    const { send, go, at } = await lobbyTab("/");
+    await send(LOBBY);
+    await go(null, OTHER_LOBBY);
+
+    await send("ABC234");
+
+    expect(at()).toEqual(["/l/ABC234", null]);
+  });
+
+  it("waits for you to leave your seat", async () => {
+    const { store, play, report, wait } = await seatedFromLobby();
+    store.set(switchTableAtom, null, { lobby: OTHER_LOBBY });
+    await settle();
+    const heldAt = location.pathname;
+
+    play({ type: "leave", seat: YOU });
+    report(BALANCE_CENTS);
+    wait(LANDED_SOON_MS);
+    await settle();
+
+    expect([heldAt, location.pathname]).toEqual([
+      LOBBY_TABLE_PATH,
+      OTHER_LOBBY_PATH,
+    ]);
   });
 });
 

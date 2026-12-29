@@ -101,8 +101,7 @@ function NewTableForm() {
                 />
               </FormControl>
               <FormDescription id={helpId}>
-                Your table is in Player tables while someone is seated, and
-                anyone can join.
+                Anyone with the link can join.
               </FormDescription>
               <FormMessage id={failureId} role="alert">
                 {failure !== null && NEW_TABLE_FAILURE_TEXT[failure]}
