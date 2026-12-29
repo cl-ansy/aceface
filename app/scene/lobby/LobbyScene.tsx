@@ -16,7 +16,6 @@ import { TableLabels } from "@/lobby/TableLabels";
 import { Lobby } from "@/scene/lobby/Lobby";
 import { LobbyCamera } from "@/scene/lobby/LobbyCamera";
 import { LOBBY_MODEL_PATH, LOW_MODEL_PATHS } from "@/scene/lobby/lobbyModels";
-import type { LowKind } from "@/scene/lobby/lobbyModels";
 import { LowTable } from "@/scene/lobby/LowTable";
 import { PickableTable } from "@/scene/lobby/PickableTable";
 import { LOBBY_ORIGIN, Placed, PlacedAtOrigin } from "@/scene/lobby/Placed";
@@ -32,30 +31,25 @@ import { currentTableAtom } from "@/state/table";
 import { GAME_NAMES } from "../../../apiContract.ts";
 import type { GameName } from "../../../apiContract.ts";
 
-const LOW_KIND: LowKind = "baked1024";
 const LOBBY_ASSETS: ReadonlyArray<AssetPath> = [
   LOBBY_MODEL_PATH,
-  ...GAME_NAMES.map((game) => LOW_MODEL_PATHS[game][LOW_KIND]),
+  ...GAME_NAMES.map((game) => LOW_MODEL_PATHS[game]),
 ];
 const DARK = 0;
 
-/** Loads a game's low table with the lobby, or the lobby would go again once the server lists one. */
-function LowModel({ game }: { readonly game: GameName }) {
-  useModelNodes(LOW_MODEL_PATHS[game][LOW_KIND]);
-  return null;
-}
-
-/** Every table that has a place, all but the one that's drawn in full. */
-function LowTables() {
+/** A game's low tables, all drawn from its one file. It loads with the lobby whatever the server lists, or the lobby would go again once a table comes. */
+function LowTables({ game }: { readonly game: GameName }) {
+  const nodes = useModelNodes(LOW_MODEL_PATHS[game]);
   const tables = useAtomValue(placedTablesAtom);
   const openPlace = useAtomValue(openPlaceAtom);
   const isTableShown = useAtomValue(isTableShownAtom);
-  return tables.map(({ table, game, place }) => (
+  const ofGame = tables.filter((placed) => placed.game === game);
+  return ofGame.map(({ table, place }) => (
     <Placed key={table.name} place={place}>
       <PickableTable table={table}>
         <LowTable
           game={game}
-          kind={LOW_KIND}
+          nodes={nodes}
           // By its place, since the lobby can change under a table that's open.
           isReplaced={place === openPlace && isTableShown}
         />
@@ -94,9 +88,8 @@ function LobbyModels() {
         isAtTable={openPlace !== null && isLanded}
       />
       {GAME_NAMES.map((game) => (
-        <LowModel key={game} game={game} />
+        <LowTables key={game} game={game} />
       ))}
-      <LowTables />
     </PlacedAtOrigin>
   );
 }
