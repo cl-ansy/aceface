@@ -12,7 +12,11 @@ export default function Canvas({
   readonly children: React.ReactNode;
 }) {
   return (
-    <div id="canvas-container" className="h-dvh w-full">
+    <div
+      id="canvas-container"
+      className="h-dvh w-full"
+      style={{ backgroundColor: background }}
+    >
       <ThreeCanvas
         frameloop="demand"
         // R3F's default, PCFSoftShadowMap, is gone from three r187, which
