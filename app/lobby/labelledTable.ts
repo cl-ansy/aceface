@@ -1,8 +1,16 @@
 import { Vector3 } from "three";
 import type { Camera } from "three";
 
+import { stoolPlacement, TABLE } from "@/lib/table";
 import type { Placement } from "@/lib/table";
-import type { Box, LabelledTable } from "@/lobby/labelPlaces";
+import type {
+  Box,
+  LabelledTable,
+  Outline,
+  ScreenPoint,
+} from "@/lobby/labelPlaces";
+
+import type { GameName } from "../../apiContract.ts";
 
 /** The camera, and the size of the screen it fills. */
 export type Seen = {
@@ -10,34 +18,67 @@ export type Seen = {
   readonly size: { readonly width: number; readonly height: number };
 };
 
+/** A block standing on the floor, in its table's axes. */
+type Solid = {
+  readonly x: number;
+  readonly z: number;
+  readonly halfWidth: number;
+  readonly halfDepth: number;
+  readonly height: number;
+};
+
 /** Clear of the felt, the wheel and the stools. */
 const OVER_TABLE_Y = 14;
 /** Just over the felt. */
 const BESIDE_TABLE_Y = 10;
-/** Roulette's, rail included, the larger of the two. */
-const TABLE_TOP = { halfWidth: 12.2, halfDepth: 6.3, y: 9 };
+/** Measured off the low tables' models, rail included. */
+const TABLE_SOLIDS: Readonly<Record<GameName, Solid>> = {
+  blackjack: { x: 0, z: 0, halfWidth: 10.9, halfDepth: 6.9, height: 9.6 },
+  roulette: { x: 0, z: 0, halfWidth: 12.2, halfDepth: 6.4, height: 9.6 },
+};
+const STOOL = { halfWidth: 2.5, halfDepth: 2.1, height: 9 };
+const STOOL_SOLIDS: ReadonlyArray<Solid> = TABLE.cupHolders.map((cupHolder) => {
+  const { x, z } = stoolPlacement(cupHolder);
+  return { x, z, ...STOOL };
+});
+const SOLIDS: Readonly<Record<GameName, ReadonlyArray<Solid>>> = {
+  blackjack: [TABLE_SOLIDS.blackjack, ...STOOL_SOLIDS],
+  roulette: [TABLE_SOLIDS.roulette],
+};
+const UP = new Vector3(0, 1, 0);
 
+/** Where a point in a table's axes is on the screen. */
 function onScreen(
-  { x, z }: Pick<Placement, "x" | "z">,
-  y: number,
+  point: Vector3,
+  { x, z, rotationY }: Placement,
   { camera, size }: Seen,
-): { readonly x: number; readonly y: number } {
-  const point = new Vector3(x, y, z).project(camera);
+): ScreenPoint {
+  const at = point
+    .applyAxisAngle(UP, rotationY)
+    .add(new Vector3(x, 0, z))
+    .project(camera);
   return {
-    x: ((point.x + 1) / 2) * size.width,
-    y: ((1 - point.y) / 2) * size.height,
+    x: ((at.x + 1) / 2) * size.width,
+    y: ((1 - at.y) / 2) * size.height,
   };
 }
 
-function topOnScreen({ x, z }: Placement, seen: Seen): Box {
-  const { halfWidth, halfDepth, y } = TABLE_TOP;
-  const corners = [-halfWidth, halfWidth].flatMap((right) =>
+function cornersAt(
+  { x, z, halfWidth, halfDepth }: Solid,
+  y: number,
+  place: Placement,
+  seen: Seen,
+): Outline {
+  return [-halfWidth, halfWidth].flatMap((right) =>
     [-halfDepth, halfDepth].map((front) =>
-      onScreen({ x: x + right, z: z + front }, y, seen),
+      onScreen(new Vector3(x + right, y, z + front), place, seen),
     ),
   );
-  const xs = corners.map((corner) => corner.x);
-  const ys = corners.map((corner) => corner.y);
+}
+
+function boxRound(outline: Outline): Box {
+  const xs = outline.map(({ x }) => x);
+  const ys = outline.map(({ y }) => y);
   return {
     left: Math.min(...xs),
     top: Math.min(...ys),
@@ -48,19 +89,31 @@ function topOnScreen({ x, z }: Placement, seen: Seen): Box {
 
 /** A table as the camera sees it, with the size of its label. */
 export function labelledTable(
-  name: string,
-  place: Placement,
+  {
+    name,
+    game,
+    place,
+  }: {
+    readonly name: string;
+    readonly game: GameName;
+    readonly place: Placement;
+  },
   label: Pick<LabelledTable, "width" | "height">,
   seen: Seen,
 ): LabelledTable {
+  const solid = TABLE_SOLIDS[game];
   return {
     name,
     distance: seen.camera.position.distanceTo(
       new Vector3(place.x, BESIDE_TABLE_Y, place.z),
     ),
-    over: onScreen(place, OVER_TABLE_Y, seen),
-    besideY: onScreen(place, BESIDE_TABLE_Y, seen).y,
-    top: topOnScreen(place, seen),
+    over: onScreen(new Vector3(0, OVER_TABLE_Y, 0), place, seen),
+    besideY: onScreen(new Vector3(0, BESIDE_TABLE_Y, 0), place, seen).y,
+    top: boxRound(cornersAt(solid, solid.height, place, seen)),
+    outlines: SOLIDS[game].map((each) => [
+      ...cornersAt(each, 0, place, seen),
+      ...cornersAt(each, each.height, place, seen),
+    ]),
     width: label.width,
     height: label.height,
   };

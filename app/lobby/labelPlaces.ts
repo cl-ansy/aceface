@@ -6,16 +6,23 @@ export type Box = {
   readonly bottom: number;
 };
 
+export type ScreenPoint = { readonly x: number; readonly y: number };
+
+/** The corners of something solid on the screen, which covers all that's between them. */
+export type Outline = ReadonlyArray<ScreenPoint>;
+
 export type LabelledTable = {
   readonly name: string;
   /** How far it is from the camera. */
   readonly distance: number;
   /** The middle of the foot of a label over it. */
-  readonly over: { readonly x: number; readonly y: number };
+  readonly over: ScreenPoint;
   /** The height of a label beside it. */
   readonly besideY: number;
-  /** What its top covers of the screen. */
+  /** The box round its top. */
   readonly top: Box;
+  /** The table down to the floor, and each of its stools. */
+  readonly outlines: ReadonlyArray<Outline>;
   readonly width: number;
   readonly height: number;
 };
@@ -31,6 +38,8 @@ export type LabelPlace = {
 };
 
 const GAP = 8;
+/** Room for the notch between a table and a label beside it. */
+const BESIDE_GAP = 16;
 /** Half the notch and a little more, which keeps it off a corner. */
 const NOTCH_INSET = 12;
 /** How far off its table's height the notch of a label beside it still looks level. */
@@ -74,9 +83,36 @@ function boxOf({ table, place: { left, top } }: Label): Box {
   return { left, top, right: left + table.width, bottom: top + table.height };
 }
 
-function isCovering(a: Box, b: Box): boolean {
+function isApart(
+  a: Outline,
+  b: Outline,
+  alongX: number,
+  alongY: number,
+): boolean {
+  const along = ({ x, y }: ScreenPoint) => x * alongX + y * alongY;
+  const ofA = a.map(along);
+  const ofB = b.map(along);
   return (
-    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+    Math.max(...ofA) <= Math.min(...ofB) || Math.max(...ofB) <= Math.min(...ofA)
+  );
+}
+
+/** Two outlines are clear of each other when a line fits between them, and one along an edge of either is enough to try. */
+export function isCovering(box: Box, outline: Outline): boolean {
+  const corners = [
+    { x: box.left, y: box.top },
+    { x: box.right, y: box.top },
+    { x: box.right, y: box.bottom },
+    { x: box.left, y: box.bottom },
+  ];
+  return !(
+    isApart(corners, outline, 1, 0) ||
+    isApart(corners, outline, 0, 1) ||
+    outline.some((from, index) =>
+      outline
+        .slice(index + 1)
+        .some((to) => isApart(corners, outline, to.y - from.y, from.x - to.x)),
+    )
   );
 }
 
@@ -114,90 +150,141 @@ function isPointingAt(label: Label, { top: other }: LabelledTable): boolean {
   return other.top < y && y < other.bottom && other.right > table.top.right;
 }
 
+function isAllowed(
+  label: Label,
+  tables: ReadonlyArray<LabelledTable>,
+  others: ReadonlyArray<Box>,
+  free: Box,
+): boolean {
+  const box = boxOf(label);
+  return (
+    isInside(box, free) &&
+    !isOffLevel(label) &&
+    !others.some((other) => isTouching(box, other)) &&
+    !tables.some(
+      (table) =>
+        table.outlines.some((outline) => isCovering(box, outline)) ||
+        (table !== label.table && isPointingAt(label, table)),
+    )
+  );
+}
+
 /**
- * Places the nearer tables' labels first, so they keep their places. One that
- * would leave the free part of the screen, cover a table or point at another
- * is left out.
+ * Places the nearer tables' labels first, so they keep their places. Each gets
+ * the first of its places that's in the free part of the screen, covers no
+ * table and points at no other, or none.
  */
 function placed(
   tables: ReadonlyArray<LabelledTable>,
   free: Box,
-  labelOf: (table: LabelledTable, others: ReadonlyArray<Box>) => LabelPlace,
+  placesOf: (
+    table: LabelledTable,
+    others: ReadonlyArray<Box>,
+  ) => ReadonlyArray<LabelPlace>,
 ): ReadonlyArray<LabelPlace> {
   const done: Array<Label> = [];
   for (const table of tables.toSorted((a, b) => a.distance - b.distance)) {
-    const label = { table, place: labelOf(table, done.map(boxOf)) };
-    const box = boxOf(label);
-    if (
-      isInside(box, free) &&
-      !isOffLevel(label) &&
-      !tables.some(
-        (other) =>
-          isCovering(box, other.top) ||
-          (other !== table && isPointingAt(label, other)),
-      )
-    ) {
+    const others = done.map(boxOf);
+    const label = placesOf(table, others)
+      .map((place) => ({ table, place }))
+      .find((it) => isAllowed(it, tables, others, free));
+    if (label !== undefined) {
       done.push(label);
     }
   }
   return done.map(({ place }) => place);
 }
 
-function overTables(
-  tables: ReadonlyArray<LabelledTable>,
-  free: Box,
-): ReadonlyArray<LabelPlace> {
-  return placed(tables, free, (table, others) => {
-    const { name, over, width } = table;
-    const { left, top } = raised(
-      table,
-      clamp(over.x - width / 2, free.left, free.right - width),
-      Math.min(over.y, free.bottom),
-      others,
-    );
-    return {
-      name,
-      left,
-      top,
-      notchSide: "bottom",
-      notch: clamp(over.x - left, NOTCH_INSET, width - NOTCH_INSET),
-    };
-  });
+/** How low a label can be over its table without covering its own stools behind it. */
+function footOver(table: LabelledTable, left: number, free: Box): number {
+  const bottom = Math.min(table.over.y, free.bottom);
+  const box = {
+    left,
+    top: bottom - table.height,
+    right: left + table.width,
+    bottom,
+  };
+  return Math.min(
+    bottom,
+    ...table.outlines
+      .filter((outline) => isCovering(box, outline))
+      .flatMap((outline) => outline.map(({ y }) => y)),
+  );
 }
 
-function besideTables(
-  tables: ReadonlyArray<LabelledTable>,
+function placeOver(
+  table: LabelledTable,
+  others: ReadonlyArray<Box>,
   free: Box,
-): ReadonlyArray<LabelPlace> {
-  return placed(tables, free, (table, others) => {
-    const { name, besideY, width, height } = table;
-    const { left, top } = raised(
-      table,
-      free.right - width,
-      clamp(besideY + height / 2, free.top + height, free.bottom),
-      others,
-    );
-    return {
-      name,
-      left,
-      top,
-      notchSide: "left",
-      notch: clamp(besideY - top, NOTCH_INSET, height - NOTCH_INSET),
-    };
-  });
+): LabelPlace {
+  const { name, over, width } = table;
+  const left = clamp(over.x - width / 2, free.left, free.right - width);
+  const { top } = raised(table, left, footOver(table, left, free), others);
+  return {
+    name,
+    left,
+    top,
+    notchSide: "bottom",
+    notch: clamp(over.x - left, NOTCH_INSET, width - NOTCH_INSET),
+  };
+}
+
+/** Just off the right end of its table, level with it or hanging from there. */
+function placesBeside({
+  name,
+  besideY,
+  top: { right },
+  height,
+}: LabelledTable): ReadonlyArray<LabelPlace> {
+  return [height / 2, NOTCH_INSET].map((notch) => ({
+    name,
+    left: right + BESIDE_GAP,
+    top: besideY - notch,
+    notchSide: "left",
+    notch,
+  }));
+}
+
+function placeInColumn(
+  { name, besideY, width, height }: LabelledTable,
+  others: ReadonlyArray<Box>,
+  free: Box,
+): LabelPlace {
+  const { left, top } = raised(
+    { width, height },
+    free.right - width,
+    clamp(besideY + height / 2, free.top + height, free.bottom),
+    others,
+  );
+  return {
+    name,
+    left,
+    top,
+    notchSide: "left",
+    notch: clamp(besideY - top, NOTCH_INSET, height - NOTCH_INSET),
+  };
 }
 
 /**
  * Where each table's label goes in the free part of the screen: over its table,
- * or in a column at the right edge when that has room for more of them, as on
- * an upright screen, where a label over one table covers the one behind it.
- * Labels that would touch go up, the nearer table's last.
+ * or just beside it when there it would cover another. On an upright screen,
+ * with no room beside a table, they go in a column at the right edge when that
+ * holds more of them. Labels that would touch go up, the nearer table's last.
  */
 export function labelPlaces(
   tables: ReadonlyArray<LabelledTable>,
   free: Box,
 ): ReadonlyArray<LabelPlace> {
-  const over = overTables(tables, free);
-  const beside = besideTables(tables, free);
-  return beside.length > over.length ? beside : over;
+  const isUpright = free.bottom - free.top > free.right - free.left;
+  const atTables = placed(tables, free, (table, others) => [
+    placeOver(table, others, free),
+    ...(isUpright ? [] : placesBeside(table)),
+  ]);
+  if (!isUpright) {
+    return atTables;
+  }
+  const inColumn = placed(tables, free, (table, others) => [
+    placeInColumn(table, others, free),
+  ]);
+  return inColumn.length > atTables.length ? inColumn : atTables;
 }

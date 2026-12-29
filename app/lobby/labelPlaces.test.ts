@@ -2,10 +2,15 @@ import { PerspectiveCamera } from "three";
 import { describe, expect, it } from "vitest";
 
 import { LOBBY_MIXES } from "@/lib/testing/lobbyMixes";
-import type { PlacedName } from "@/lib/testing/lobbyMixes";
+import type { MixTable } from "@/lib/testing/lobbyMixes";
 import { labelledTable } from "@/lobby/labelledTable";
-import { labelPlaces } from "@/lobby/labelPlaces";
-import type { Box, LabelledTable, LabelPlace } from "@/lobby/labelPlaces";
+import { isCovering, labelPlaces } from "@/lobby/labelPlaces";
+import type {
+  Box,
+  LabelledTable,
+  LabelPlace,
+  Outline,
+} from "@/lobby/labelPlaces";
 import { CAMERA_FOV } from "@/scene/common/cameras/TableCamera";
 import { arrivalPose } from "@/scene/lobby/views";
 
@@ -13,14 +18,16 @@ const HEADER_PX = 56;
 const BOARD_PX = 72;
 const EDGE_PX = 8;
 const WIDE_LABEL = { width: 265, height: 80 };
-const TALL_LABEL = { width: 132, height: 152 };
+const TALL_LABEL = { width: 130, height: 152 };
+/** With a number after the game. */
+const TALL_NUMBERED_LABEL = { width: 145, height: 152 };
 
 /** How many labels there's room for at once. */
 const SCREENS = [
   { screen: "a desktop", width: 1440, height: 900, room: 4 },
   { screen: "a 4:3 window", width: 1024, height: 768, room: 4 },
   { screen: "an upright phone", width: 390, height: 844, room: 2 },
-  { screen: "a small phone", width: 320, height: 568, room: 1 },
+  { screen: "a small phone", width: 320, height: 568, room: 2 },
   { screen: "a phone on its side", width: 844, height: 390, room: 2 },
 ];
 
@@ -37,9 +44,14 @@ function isOverlapping(a: Box, b: Box): boolean {
 /** The labels of a lobby with these tables, from the view you arrive to. */
 function labelsOn(
   { width, height }: { readonly width: number; readonly height: number },
-  tables: ReadonlyArray<PlacedName>,
+  tables: ReadonlyArray<MixTable>,
 ) {
-  const size = width < height ? TALL_LABEL : WIDE_LABEL;
+  const sizeOf = (name: string) => {
+    if (width >= height) {
+      return WIDE_LABEL;
+    }
+    return name.endsWith("-1") ? TALL_LABEL : TALL_NUMBERED_LABEL;
+  };
   const { position, target } = arrivalPose(
     { width, height },
     tables.map(({ place }) => place),
@@ -48,8 +60,11 @@ function labelsOn(
   camera.position.copy(position);
   camera.lookAt(target);
   camera.updateMatrixWorld();
-  const labelled = tables.map(({ name, place }) =>
-    labelledTable(name, place, size, { camera, size: { width, height } }),
+  const labelled = tables.map((table) =>
+    labelledTable(table, sizeOf(table.name), {
+      camera,
+      size: { width, height },
+    }),
   );
   const free: Box = {
     left: EDGE_PX,
@@ -59,8 +74,8 @@ function labelsOn(
   };
   const labels = labelPlaces(labelled, free).map((place) => ({
     ...place,
-    right: place.left + size.width,
-    bottom: place.top + size.height,
+    right: place.left + sizeOf(place.name).width,
+    bottom: place.top + sizeOf(place.name).height,
   }));
   return { free, labels, labelled };
 }
@@ -114,12 +129,14 @@ describe.each(ARRIVALS)("on $screen with $mix", (arrival) => {
     ).toEqual([]);
   });
 
-  it("no label covers a table", () => {
+  it("no label covers a table or its stools", () => {
     const { labels, labelled } = labelsOn(arrival, tables);
 
     expect(
       labels.filter((label) =>
-        labelled.some(({ top }) => isOverlapping(label, top)),
+        labelled.some(({ outlines }) =>
+          outlines.some((outline) => isCovering(label, outline)),
+        ),
       ),
     ).toEqual([]);
   });
@@ -143,8 +160,16 @@ it.each(SCREENS)(
   "both tables of a public lobby have one on $screen",
   (screen) => {
     const { labels } = labelsOn(screen, [
-      { name: "blackjack-1", place: { x: 26, z: -21, rotationY: 0 } },
-      { name: "roulette-1", place: { x: -26, z: -21, rotationY: Math.PI } },
+      {
+        name: "blackjack-1",
+        game: "blackjack",
+        place: { x: 26, z: -21, rotationY: 0 },
+      },
+      {
+        name: "roulette-1",
+        game: "roulette",
+        place: { x: -26, z: -21, rotationY: Math.PI },
+      },
     ]);
 
     expect(labels.map(({ name }) => name).toSorted()).toEqual([
@@ -156,13 +181,26 @@ it.each(SCREENS)(
 
 const FREE: Box = { left: 0, top: 0, right: 1000, bottom: 600 };
 
+const UPRIGHT: Box = { left: 0, top: 0, right: 640, bottom: 800 };
+
+function cornersOf({ left, top, right, bottom }: Box): Outline {
+  return [
+    { x: left, y: top },
+    { x: right, y: top },
+    { x: right, y: bottom },
+    { x: left, y: bottom },
+  ];
+}
+
 function table(over: Partial<LabelledTable>): LabelledTable {
+  const top = over.top ?? { left: 450, top: 320, right: 550, bottom: 350 };
   return {
     name: "near",
     distance: 1,
     over: { x: 500, y: 300 },
-    besideY: 300,
-    top: { left: 450, top: 320, right: 550, bottom: 350 },
+    besideY: 335,
+    top,
+    outlines: [cornersOf(top)],
     width: 200,
     height: 80,
     ...over,
@@ -193,41 +231,76 @@ it("leaves out a label with no room", () => {
   expect(places.map(({ name }) => name)).toEqual(["near"]);
 });
 
-it("leaves out a label that would cover another table", () => {
-  const places = labelPlaces(
-    [
-      table({ name: "near" }),
-      table({
-        name: "far",
-        distance: 9,
-        over: { x: 500, y: 200 },
-        besideY: 230,
-        top: { left: 460, top: 230, right: 540, bottom: 250 },
-      }),
-    ],
-    { ...FREE, right: 640 },
-  );
+const BEHIND = {
+  name: "far",
+  distance: 9,
+  over: { x: 500, y: 200 },
+  besideY: 240,
+  top: { left: 460, top: 230, right: 540, bottom: 250 },
+};
 
-  expect(places.map(({ name }) => name)).toEqual(["far"]);
+it("puts a label beside its table when it would cover the one behind", () => {
+  const places = labelPlaces([table({}), table(BEHIND)], FREE);
+
+  expect(places.map(({ name, notchSide }) => [name, notchSide])).toEqual([
+    ["near", "left"],
+    ["far", "bottom"],
+  ]);
 });
 
-it("puts labels beside the tables when more fit there", () => {
+it("puts a label beside its table when it would cover a stool", () => {
+  const stool = { left: 420, top: 230, right: 440, bottom: 290 };
+
   const places = labelPlaces(
     [
-      table({ name: "near", over: { x: 300, y: 300 }, besideY: 320 }),
+      table({}),
       table({
         name: "far",
         distance: 9,
-        over: { x: 500, y: 150 },
-        besideY: 180,
-        top: { left: 450, top: 170, right: 550, bottom: 190 },
+        over: { x: 300, y: 100 },
+        top: { left: 250, top: 120, right: 350, bottom: 140 },
+        outlines: [cornersOf(stool)],
       }),
     ],
-    { ...FREE, top: 100 },
+    FREE,
   );
 
   expect(places.map(({ name, notchSide }) => [name, notchSide])).toEqual([
     ["near", "left"],
-    ["far", "left"],
+    ["far", "bottom"],
+  ]);
+});
+
+it("leaves out a label that would cover a table wherever it went", () => {
+  const places = labelPlaces([table({}), table(BEHIND)], {
+    ...FREE,
+    right: 740,
+  });
+
+  expect(places.map(({ name }) => name)).toEqual(["far"]);
+});
+
+it("puts labels in a column on an upright screen when more fit there", () => {
+  const places = labelPlaces(
+    [
+      table({
+        over: { x: 200, y: 400 },
+        besideY: 440,
+        top: { left: 100, top: 420, right: 300, bottom: 460 },
+      }),
+      table({
+        name: "far",
+        distance: 9,
+        over: { x: 200, y: 310 },
+        besideY: 340,
+        top: { left: 130, top: 330, right: 270, bottom: 350 },
+      }),
+    ],
+    UPRIGHT,
+  );
+
+  expect(places.map(({ name, left }) => [name, left])).toEqual([
+    ["near", 440],
+    ["far", 440],
   ]);
 });

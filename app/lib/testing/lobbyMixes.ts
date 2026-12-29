@@ -4,23 +4,27 @@ import type { Placement } from "@/lib/table";
 import { MAX_LOBBY_TABLES } from "../../../apiContract.ts";
 import type { GameName } from "../../../apiContract.ts";
 
-export type PlacedName = { readonly name: string; readonly place: Placement };
+export type MixTable = {
+  readonly name: string;
+  readonly game: GameName;
+  readonly place: Placement;
+};
 
 export type LobbyMix = {
   /** Such as "2 blackjack and 1 roulette". */
   readonly mix: string;
-  readonly tables: ReadonlyArray<PlacedName>;
+  readonly tables: ReadonlyArray<MixTable>;
   readonly places: ReadonlyArray<Placement>;
 };
 
-function tablesOf(game: GameName, count: number): ReadonlyArray<PlacedName> {
+function tablesOf(game: GameName, count: number): ReadonlyArray<MixTable> {
   return Array.from({ length: count }, (_, index) => {
     const name = `${game}-${index + 1}`;
     const place = TABLE_PLACES[name];
     if (place === undefined) {
       throw new Error(`${name} has no place`);
     }
-    return { name, place };
+    return { name, game, place };
   });
 }
 

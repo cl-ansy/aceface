@@ -143,14 +143,13 @@ function Labels({ getThree }: { readonly getThree: () => Seen }) {
       }
       const seen = getThree();
       seen.camera.updateMatrixWorld();
-      const labelled = tables.flatMap(({ table: { name }, place }) => {
+      const labelled = tables.flatMap(({ table: { name }, game, place }) => {
         const label = shown.get(name);
         return label === undefined
           ? []
           : [
               labelledTable(
-                name,
-                place,
+                { name, game, place },
                 { width: label.offsetWidth, height: label.offsetHeight },
                 seen,
               ),
