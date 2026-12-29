@@ -2,6 +2,7 @@ import { Suspense, useEffect } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { orLoadFailed } from "@/components/LoadFailed";
+import { LOBBY_LOOK } from "@/lib/lobby";
 import { openTableAtom } from "@/navigation/openTable";
 import Canvas from "@/scene/Canvas";
 import CanvasErrorBoundary from "@/scene/CanvasErrorBoundary";
@@ -39,6 +40,8 @@ export function TablePage() {
   const opened = useAtomValue(openTableAtom);
   const table = opened?.table ?? null;
   const hasLobby = useAtomValue(hasLobbyAtom);
+  const hasSceneFailed = useAtomValue(hasLobbySceneFailedAtom);
+  const isInLobby = opened !== null && table === null;
   const setHasSceneFailed = useSetAtom(hasLobbySceneFailedAtom);
   return (
     <CanvasErrorBoundary table={table}>
@@ -53,7 +56,11 @@ export function TablePage() {
         isSilent={table === null}
         onFailedChange={setHasSceneFailed}
       >
-        <Canvas>
+        <Canvas
+          background={
+            isInLobby && !hasSceneFailed ? LOBBY_LOOK.background : undefined
+          }
+        >
           <Reflections />
           {hasLobby && (
             <CanvasErrorBoundary

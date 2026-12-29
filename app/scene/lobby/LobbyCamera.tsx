@@ -14,6 +14,7 @@ import {
   standAt,
 } from "@/scene/lobby/glide";
 import type { Glide } from "@/scene/lobby/glide";
+import { nearness } from "@/scene/lobby/shading";
 import { LOBBY_ORIGIN } from "@/scene/lobby/Placed";
 import { arrivalPose, startPose } from "@/scene/lobby/views";
 import { landingAtom, openPlaceAtom } from "@/state/lobbyScene";
@@ -21,7 +22,7 @@ import { currentTableAtom } from "@/state/table";
 
 import { gameAt } from "../../../apiContract.ts";
 
-/** Past the far end of the lobby from full zoom. */
+/** Past the farthest table from full zoom. The hall is drawn at the far plane, whatever its size. */
 const FAR = 400;
 
 /** What the camera was last placed for. */
@@ -36,11 +37,20 @@ type Trip = Glide & {
   readonly table: string | null;
   /** The camera's zoom as it set off. */
   readonly zoom: number;
+  readonly nearness: number;
   /** Null until its first frame, since what a table loads can hold that up. */
   startedAt: number | null;
 };
 
 const NO_ZOOM = 1;
+/** A useFrame priority. Under 0 it goes first, and R3F still renders. */
+const BEFORE_THE_REST = -1;
+const IN_LOBBY = 0;
+const AT_TABLE = 1;
+
+function nearnessAt(table: string | null): number {
+  return table === null ? IN_LOBBY : AT_TABLE;
+}
 
 /** A table's controls zoom the camera itself on a trackpad's pinch, and the next place has to start with none. */
 function setZoom(camera: PerspectiveCamera, zoom: number): void {
@@ -112,6 +122,7 @@ export function LobbyCamera() {
       camera.position.copy(to.position);
       camera.quaternion.copy(to.turn);
       setZoom(camera, NO_ZOOM);
+      nearness.value = nearnessAt(table);
       setLanding({ table, hasGlided: false });
     } else {
       trip.current = {
@@ -123,6 +134,7 @@ export function LobbyCamera() {
         to,
         isOut: table === null,
         zoom: camera.zoom,
+        nearness: nearness.value,
         startedAt: null,
       };
       setLanding(null);
@@ -140,13 +152,19 @@ export function LobbyCamera() {
     const share = Math.min((now - current.startedAt) / GLIDE_MS, 1);
     moveOnGlide(ref.current, current, share);
     setZoom(ref.current, MathUtils.lerp(current.zoom, NO_ZOOM, share));
+    nearness.value = MathUtils.lerp(
+      current.nearness,
+      nearnessAt(current.table),
+      MathUtils.smoothstep(share, 0, 1),
+    );
     if (share < 1) {
       invalidate();
       return;
     }
     trip.current = null;
     setLanding({ table: current.table, hasGlided: true });
-  });
+    // Before the tables, which are drawn at the light it sets.
+  }, BEFORE_THE_REST);
 
   return <TableCamera ref={ref} far={FAR} makeDefault={!isElsewhere} />;
 }

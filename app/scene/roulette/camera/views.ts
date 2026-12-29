@@ -25,7 +25,7 @@ const LAYOUTS_END_POLAR = MathUtils.degToRad(10);
 const SHORT_SCREEN_POLAR = MathUtils.degToRad(20);
 
 /** Under this height a screen is a phone's on its side. */
-const SHORT_SCREEN_PX = 480;
+export const SHORT_SCREEN_PX = 480;
 /** The header and the keys, with the plate above them, which the layout has to clear. */
 export const HEADER_PX = 84;
 export const BAR_PX = 128;

@@ -1,6 +1,7 @@
 import { Vector3 } from "three";
 
-import { LOBBY } from "@/lib/lobby";
+import { ARRIVAL_VIEWS } from "@/lib/lobby";
+import type { ArrivalView } from "@/lib/lobby";
 import { LARGE_VIEWPORT_QUERY } from "@/lib/viewport";
 import {
   cameraPosition,
@@ -10,7 +11,12 @@ import {
   START_POLAR,
 } from "@/scene/common/cameras/orbit";
 import type { OrbitPose } from "@/scene/common/cameras/orbit";
-import { isUpright, viewOf, viewPose } from "@/scene/roulette/camera/views";
+import {
+  isUpright,
+  SHORT_SCREEN_PX,
+  viewOf,
+  viewPose,
+} from "@/scene/roulette/camera/views";
 import type { ScreenSize } from "@/scene/roulette/camera/views";
 
 import type { GameName } from "../../../apiContract.ts";
@@ -40,9 +46,23 @@ export function startPose(game: GameName, screen: ScreenSize): OrbitPose {
   return START_POSES[game](screen);
 }
 
+/** From here up a screen gets the wide view. */
+const WIDE_ASPECT = 1.4;
+
+function arrivalView(screen: ScreenSize): ArrivalView {
+  if (isUpright(screen)) {
+    return ARRIVAL_VIEWS.upright;
+  }
+  if (screen.height < SHORT_SCREEN_PX) {
+    return ARRIVAL_VIEWS.short;
+  }
+  return screen.width / screen.height < WIDE_ASPECT
+    ? ARRIVAL_VIEWS.narrow
+    : ARRIVAL_VIEWS.wide;
+}
+
 export function arrivalPose(screen: ScreenSize): OrbitPose {
-  const { position, target } =
-    LOBBY.arrival[isUpright(screen) ? "phone" : "desktop"];
+  const { position, target } = arrivalView(screen);
   return {
     position: new Vector3(position.x, position.y, position.z),
     target: new Vector3(target.x, target.y, target.z),

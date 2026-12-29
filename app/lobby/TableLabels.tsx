@@ -31,7 +31,7 @@ import type { LobbyTableView } from "../../apiContract.ts";
 
 type Seen = Pick<RootState, "camera" | "size">;
 
-/** Over the felt and under the lamp. */
+/** Clear of the felt, the wheel and the stools. */
 const OVER_TABLE_Y = 14;
 /** Just over the felt. */
 const BESIDE_TABLE_Y = 10;
@@ -119,20 +119,22 @@ function TableLabel({
       }}
       {...pointing}
       className={cn(
-        `bg-surface group pointer-events-auto absolute top-0 left-0 flex
-        whitespace-nowrap`,
+        `bg-surface border-edge group pointer-events-auto absolute top-0 left-0
+        flex border whitespace-nowrap`,
         isTall ? "min-w-32.5 flex-col gap-2.5 p-2.5" : "items-center gap-4 p-3",
       )}
     >
       <span
         aria-hidden
-        className="bg-surface absolute size-3 rotate-45
+        className="bg-surface border-edge absolute size-3 rotate-45 border-b
           group-data-[notch=bottom]:bottom-0
           group-data-[notch=bottom]:left-(--notch)
           group-data-[notch=bottom]:-translate-x-1/2
           group-data-[notch=bottom]:translate-y-1/2
+          group-data-[notch=bottom]:border-r
           group-data-[notch=left]:top-(--notch) group-data-[notch=left]:left-0
-          group-data-[notch=left]:-translate-1/2"
+          group-data-[notch=left]:-translate-1/2
+          group-data-[notch=left]:border-l"
       />
       <div className="relative">
         <h2 className="caps text-state">{title}</h2>
