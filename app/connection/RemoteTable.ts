@@ -432,6 +432,7 @@ export function createRemoteTable<Game extends GameTypes>({
     },
     close() {
       isClosed = true;
+      session.close();
       dropSocket();
       clearTimeout(retryTimer);
       clearTimeout(bankruptDayTimer);

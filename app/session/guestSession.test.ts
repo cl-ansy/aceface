@@ -320,6 +320,57 @@ describe("a tab waiting for a click when another tab changes the account", () =>
   });
 });
 
+describe("a session closed while Turnstile waits for a click", () => {
+  async function closeWhileWaiting(): Promise<SignInResult> {
+    requestToken.mockImplementationOnce(waitForClick);
+    const session = createGuestSession(requestToken, onAccount);
+    const result = session.signIn();
+    await vi.waitFor(() => {
+      expect(requestToken).toHaveBeenCalledOnce();
+    });
+    session.close();
+    return result;
+  }
+
+  it("makes no guest", async () => {
+    await closeWhileWaiting();
+
+    expect(guestCount).toBe(0);
+  });
+
+  it("doesn't start again", async () => {
+    await closeWhileWaiting();
+
+    expect(requestToken).toHaveBeenCalledOnce();
+  });
+
+  it("stops listening for another tab's change", async () => {
+    const open = stubChannels();
+
+    await closeWhileWaiting();
+
+    expect(open.size).toBe(0);
+  });
+
+  it("doesn't start again for a change that came just before", async () => {
+    requestToken.mockImplementationOnce(async (signal) => {
+      const stopped = waitForClick(signal);
+      signal.addEventListener("abort", () => session.close());
+      return stopped;
+    });
+    const session = createGuestSession(requestToken, onAccount);
+    const result = session.signIn();
+    await vi.waitFor(() => {
+      expect(requestToken).toHaveBeenCalledOnce();
+    });
+
+    announceAccountChange();
+    await result;
+
+    expect(requestToken).toHaveBeenCalledOnce();
+  });
+});
+
 describe("listening for another tab's change", () => {
   it("starts before the first look at the account", async () => {
     const firstLook = Promise.withResolvers<Response>();
