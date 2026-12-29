@@ -58,6 +58,17 @@ function waitForClick(signal: AbortSignal): Promise<string> {
   return promise;
 }
 
+async function closeWhileWaiting(): Promise<SignInResult> {
+  requestToken.mockImplementationOnce(waitForClick);
+  const session = createGuestSession(requestToken, onAccount);
+  const result = session.signIn();
+  await vi.waitFor(() => {
+    expect(requestToken).toHaveBeenCalledOnce();
+  });
+  session.close();
+  return result;
+}
+
 /** The browser's channels that are open, from here on. */
 function stubChannels(): ReadonlySet<BroadcastChannel> {
   const open = new Set<BroadcastChannel>();
@@ -321,17 +332,6 @@ describe("a tab waiting for a click when another tab changes the account", () =>
 });
 
 describe("a session closed while Turnstile waits for a click", () => {
-  async function closeWhileWaiting(): Promise<SignInResult> {
-    requestToken.mockImplementationOnce(waitForClick);
-    const session = createGuestSession(requestToken, onAccount);
-    const result = session.signIn();
-    await vi.waitFor(() => {
-      expect(requestToken).toHaveBeenCalledOnce();
-    });
-    session.close();
-    return result;
-  }
-
   it("makes no guest", async () => {
     await closeWhileWaiting();
 
