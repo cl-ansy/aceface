@@ -6,7 +6,6 @@ import { formatAmount } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import {
   LOBBY_FAILURE_TEXT,
-  lobbyName,
   lobbyStatusText,
   REFRESHING,
 } from "@/scene/common/panels/tableText";
@@ -26,8 +25,8 @@ function LobbyRow({ table }: { table: LobbyTable }) {
   const canSwitch = useAtomValue(canSwitchTableAtom);
   const tableSwitch = useAtomValue(tableSwitchAtom);
   const switchTable = useSetAtom(switchTableAtom);
-  const name = lobbyName(table);
-  // Shown too, since two tables can have one name, "Blackjack table" included.
+  const name = table.name ?? table.code;
+  // Shown too, since two tables can have one name.
   const code = table.name === null ? null : table.code;
   const fullName = code === null ? name : `${name} ${code}`;
   const isFull = table.seatsTaken >= table.seats;

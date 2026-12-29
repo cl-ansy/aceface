@@ -13,7 +13,13 @@ import {
 import { LOBBY_CLOSE_CODES, lobbyMessageSchema } from "../../apiContract.ts";
 import type { LobbyView } from "../../apiContract.ts";
 import { deploymentId } from "./deployment.ts";
-import { EMPTY_MS, LOBBY_CAP, LOBBY_LIMITS, LOST_MS } from "./lobbyConfig.ts";
+import {
+  EMPTY_MS,
+  LOBBY_CAP,
+  LOBBY_LIMITS,
+  LOST_MS,
+  SILENT_MS,
+} from "./lobbyConfig.ts";
 import { LobbyObject } from "./lobbyObject.ts";
 import { MAX_OFFERS } from "./lobbySocket.ts";
 import {
@@ -43,7 +49,7 @@ import {
 } from "../testing/lobbies.ts";
 import type { LobbyVisitor } from "../testing/lobbies.ts";
 import { logged } from "../testing/logs.ts";
-import { NAMES_READ, skipRetryWait } from "../testing/mainTable.ts";
+import { NAMES_READ, skipRetryWait } from "../testing/blackjackTable.ts";
 import { failNextQuery } from "../testing/queries.ts";
 import { joinRoulette, tableNamed } from "../testing/seats.ts";
 import type { RoulettePlayer } from "../testing/seats.ts";
@@ -117,6 +123,14 @@ async function leaveLobbies(
     await waitFor(async () => {
       expect(await peopleIn(code)).toEqual([]);
     });
+  }
+}
+
+/** Pings as a page does, and waits for the answer. */
+async function ping({ socket }: LobbyVisitor): Promise<void> {
+  socket.send("ping");
+  while ((await socket.next()) !== "pong") {
+    // What the lobby sent before it.
   }
 }
 
@@ -440,6 +454,41 @@ test("a lobby whose sockets died reports nobody at its alarm", async () => {
   await runLobbyAlarm(code);
 
   await reported(code, 0);
+});
+
+describe("at the alarm, a page", () => {
+  test("that never pinged has its socket closed", async () => {
+    const { code, socket } = await newcomer();
+    vi.advanceTimersByTime(SILENT_MS + 1);
+
+    await runLobbyAlarm(code);
+
+    expect(await socket.closed).toEqual({ code: POLICY_VIOLATION });
+  });
+
+  test("that stopped pinging is taken off the list", async () => {
+    const visitor = await newcomer();
+    await reported(visitor.code, 1);
+    await ping(visitor);
+    vi.advanceTimersByTime(2 * SILENT_MS);
+
+    await runLobbyAlarm(visitor.code);
+
+    await reported(visitor.code, 0);
+  });
+
+  test("that still pings stays, however long it's been there", async () => {
+    // A ping's time is the real one, so it's the arrival that's moved.
+    vi.setSystemTime(Date.now() - SILENT_MS - 1);
+    const guest = await createGuest();
+    const visitor = await join(guest.cookie);
+    vi.advanceTimersByTime(SILENT_MS + 1);
+    await ping(visitor);
+
+    await runLobbyAlarm(visitor.code);
+
+    expect(await peopleIn(visitor.code)).toEqual([guest.id]);
+  });
 });
 
 test("a lobby sets its alarm again as it wakes with none", async () => {

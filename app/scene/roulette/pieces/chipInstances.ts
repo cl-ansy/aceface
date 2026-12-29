@@ -8,7 +8,10 @@ import { SEAT_COLORS } from "@/lib/seatColors";
 import { chipLayerIndex } from "@/scene/common/meshes/chipModel";
 import type { FeltShadows } from "@/scene/common/meshes/feltShadow";
 import { FELT_SHADOW_LIFT } from "@/scene/common/meshes/feltShadow";
-import { patchArrayMapShader } from "@/scene/common/shaders/arrayMap";
+import {
+  listArrayMap,
+  patchArrayMapShader,
+} from "@/scene/common/shaders/arrayMap";
 import { LAYOUT_CHIP_SCALE } from "@/scene/roulette/pieces/layoutChips";
 import type { LayoutChip } from "@/scene/roulette/pieces/layoutChips";
 
@@ -30,6 +33,7 @@ function createPlayerChipMaterial(
     throw new TypeError("The chip model has more than one material");
   }
   const material = chip.material.clone();
+  listArrayMap(material, texture);
   material.onBeforeCompile = (shader) => {
     patchArrayMapShader(shader, texture, { fixed: WHITE_LAYER });
   };

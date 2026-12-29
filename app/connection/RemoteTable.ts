@@ -6,10 +6,10 @@ import type {
 } from "@aceface/engine";
 
 import { createFeed } from "@/connection/feed";
-import { isStopped } from "@/connection/TableConnection";
+import { createServerSocket } from "@/connection/serverSocket";
+import type { ServerSocketOptions } from "@/connection/serverSocket";
 import type {
   ConnectedGame,
-  ConnectionStatus,
   GameTypes,
   SeatNames,
   ServerMessage,
@@ -18,30 +18,11 @@ import type {
   TableMessage,
   Wallet,
 } from "@/connection/TableConnection";
-import type { GuestSession, SignInResult } from "@/session/guestSession";
-import type { TableLookup } from "@/session/tableRequests";
 import {
   requestBankruptcy,
   requestMarker,
   requestRepayment,
 } from "@/session/walletRequests";
-
-export const HEARTBEAT_MS = 20_000;
-/** How long a pong can take. A new socket has as long to open and answer its first. */
-export const HEARTBEAT_TIMEOUT_MS = 10_000;
-export const FIRST_RETRY_MS = 1000;
-export const MAX_RETRY_MS = 30_000;
-/**
- * How many tries can end `refused`, with no sign-in in between, before the
- * visitor is asked to try again themselves. Turnstile not loading or not
- * answering counts. An `unreachable` try neither counts nor starts the count
- * over.
- */
-export const MAX_SIGN_IN_REFUSALS = 3;
-
-/** The table answers this pair without waking up. */
-const PING = "ping";
-const PONG = "pong";
 
 const TABLE_FULL: HostCloseCodes["tableFull"] = 4001;
 const SOCKET_REPLACED: HostCloseCodes["socketReplaced"] = 4002;
@@ -66,58 +47,26 @@ const MESSAGE_KINDS = {
   names: true,
 } satisfies Record<WireMessage<GameTypes>["kind"], true>;
 
-type Listenable = {
-  addEventListener(type: string, listener: () => void): void;
-  removeEventListener(type: string, listener: () => void): void;
-};
-
-/** The parts of a window this reads, so tests can pass a stub. */
-export type ConnectionWindow = Listenable & {
-  readonly document: Listenable & {
-    readonly visibilityState: DocumentVisibilityState;
-  };
-};
-
-export type RemoteTableOptions<Game extends GameTypes> = {
+export type RemoteTableOptions<Game extends GameTypes> = Pick<
+  ServerSocketOptions,
+  "lookUp" | "session" | "win" | "random"
+> & {
   readonly socketUrl: string;
-  /** Asks whether the table exists, or null for one that always does. */
-  readonly lookUp: (() => Promise<TableLookup>) | null;
-  readonly session: GuestSession;
-  readonly win: ConnectionWindow;
   readonly onOwnClock: ConnectedGame<Game>["onOwnClock"];
-  readonly random?: () => number;
 };
 
-/**
- * Plays at a table on the server. Every attempt asks for the session first,
- * and then whether a table with a code still exists, since a page can't read why
- * a socket was refused. Only then does it open one, so a socket's player never
- * changes.
- */
+/** Plays at a table on the server. */
 export function createRemoteTable<Game extends GameTypes>({
   socketUrl,
   lookUp,
   session,
   win,
   onOwnClock,
-  random = Math.random,
+  random,
 }: RemoteTableOptions<Game>): TableConnection<Game> {
-  let status: ConnectionStatus = "connecting";
   let latestView: Game["view"] | null = null;
   let latestWallet: Wallet | null = null;
   let latestNames: SeatNames | null = null;
-  let isClosed = false;
-  let socket: WebSocket | null = null;
-  /** Stops hearing the current socket. */
-  let hearing = new AbortController();
-  let heartbeat: ReturnType<typeof setInterval> | undefined;
-  let pongTimer: ReturnType<typeof setTimeout> | undefined;
-  /** Set only while waiting to try again, so there's never more than one attempt. */
-  let retryTimer: ReturnType<typeof setTimeout> | undefined;
-  let failures = 0;
-  /** Set when the browser came back during an attempt, so if it fails the next one doesn't wait. */
-  let isRetryDue = false;
-  let refusals = 0;
   /** Set while the wallet says the player went bankrupt today. */
   let bankruptDayTimer: ReturnType<typeof setTimeout> | undefined;
   let bankruptDayEndsAt: number | null = null;
@@ -128,177 +77,39 @@ export function createRemoteTable<Game extends GameTypes>({
   let leastDelayMs = Infinity;
   /** How far this page's clock is ahead of the table's. */
   let aheadMs = 0;
+  const socket = createServerSocket({
+    socketUrl: () => socketUrl,
+    lookUp,
+    session,
+    win,
+    stoppedByClose: STOPPED_BY_CLOSE,
+    onSocket: () => {
+      leastDelayMs = Infinity;
+    },
+    onMessage: receive,
+    random,
+  });
   const messages = createFeed<ServerMessage<Game>>(() =>
-    status === "online" && latestView !== null
+    socket.status() === "online" && latestView !== null
       ? { kind: "snapshot", view: latestView }
       : null,
   );
   const wallets = createFeed(() => latestWallet);
   const names = createFeed(() => latestNames);
-  const statuses = createFeed(() => status);
-
-  function setStatus(next: ConnectionStatus): void {
-    if (next === status) {
-      return;
-    }
-    status = next;
-    statuses.tell(status);
-  }
-
-  async function connect(): Promise<void> {
-    clearTimeout(retryTimer);
-    retryTimer = undefined;
-    isRetryDue = false;
-    let result: SignInResult;
-    try {
-      result = await session.signIn();
-    } catch (error) {
-      // oxlint-disable-next-line no-console -- a bug in signing in, which nothing else would report
-      console.error(error);
-      result = "unreachable";
-    }
-    if (isClosed) {
-      return;
-    }
-    if (result === "signedIn") {
-      refusals = 0;
-      await enterTable();
-      return;
-    }
-    if (result === "signedOut") {
-      setStatus("signedOut");
-      return;
-    }
-    if (result === "unsupported") {
-      setStatus("unsupportedBrowser");
-      return;
-    }
-    if (result === "refused") {
-      refusals += 1;
-    }
-    if (refusals >= MAX_SIGN_IN_REFUSALS) {
-      setStatus("checkFailed");
-    } else {
-      retryLater();
-    }
-  }
-
-  async function enterTable(): Promise<void> {
-    let lookup: TableLookup | undefined;
-    try {
-      lookup = await lookUp?.();
-    } catch (error) {
-      // oxlint-disable-next-line no-console -- a bug in the lookup, which nothing else would report
-      console.error(error);
-      lookup = { kind: "failed", reason: "failed" };
-    }
-    if (isClosed) {
-      return;
-    }
-    if (lookup?.kind === "missing") {
-      setStatus("tableMissing");
-    } else if (lookup?.kind === "failed") {
-      retryLater();
-    } else {
-      openSocket();
-    }
-  }
-
-  function retryLater(): void {
-    const waitMs = isRetryDue
-      ? 0
-      : Math.min(FIRST_RETRY_MS * 2 ** failures, MAX_RETRY_MS);
-    failures += 1;
-    // A deploy drops everyone at once, so they don't all come back at once.
-    retryTimer = setTimeout(
-      () => void connect(),
-      waitMs * (0.5 + random() / 2),
-    );
-    // Last, since a listener can throw, or close the connection and its timer.
-    setStatus("reconnecting");
-  }
-
-  function openSocket(): void {
-    const opened = new WebSocket(socketUrl);
-    socket = opened;
-    leastDelayMs = Infinity;
-    hearing = new AbortController();
-    const { signal } = hearing;
-    opened.addEventListener(
-      "open",
-      () => {
-        // At once, not only for the heartbeat: a close event comes late to a client
-        // that hadn't sent anything. https://github.com/cloudflare/workerd/issues/7566
-        ping();
-        heartbeat = setInterval(() => {
-          // Not on the snapshot, or a socket that keeps dropping right after it would be tried every second.
-          failures = 0;
-          ping();
-        }, HEARTBEAT_MS);
-      },
-      { signal },
-    );
-    opened.addEventListener("message", ({ data }) => receive(data), { signal });
-    opened.addEventListener(
-      "close",
-      ({ code }) => {
-        dropSocket();
-        const stopped = STOPPED_BY_CLOSE.get(code);
-        if (stopped === undefined) {
-          retryLater();
-        } else {
-          setStatus(stopped);
-        }
-      },
-      { signal },
-    );
-    expectPong();
-  }
-
-  function dropSocket(): void {
-    hearing.abort();
-    clearInterval(heartbeat);
-    clearTimeout(pongTimer);
-    pongTimer = undefined;
-    socket?.close();
-    socket = null;
-  }
-
-  function ping(): void {
-    socket?.send(PING);
-    expectPong();
-  }
-
-  function expectPong(): void {
-    pongTimer ??= setTimeout(() => {
-      // Its close event can take as long again on a dead network.
-      dropSocket();
-      retryLater();
-    }, HEARTBEAT_TIMEOUT_MS);
-  }
 
   function receive(data: unknown): void {
-    if (data === PONG) {
-      clearTimeout(pongTimer);
-      pongTimer = undefined;
-      return;
-    }
     let message: WireMessage<Game> | null;
     try {
       message = parseMessage(data);
     } catch (error) {
-      // oxlint-disable-next-line no-console -- a bug in what the table sent, which nothing else would report
-      console.error(error);
-      dropSocket();
-      retryLater();
+      socket.fail(error);
       return;
     }
     switch (message?.kind) {
       case undefined:
         return;
       case "tableFull":
-        dropSocket();
-        setStatus("tableFull");
+        socket.stop("tableFull");
         return;
       case "wallet":
         setWallet(message.wallet);
@@ -327,15 +138,11 @@ export function createRemoteTable<Game extends GameTypes>({
           messages.tell(received);
         } catch (error) {
           // The app no longer shows the table as it is, so it starts again from a snapshot.
-          // oxlint-disable-next-line no-console -- a bug in a listener or the message, which nothing else would report
-          console.error(error);
-          dropSocket();
-          retryLater();
+          socket.fail(error);
           return;
         }
         if (message.kind === "snapshot") {
-          isRetryDue = false;
-          setStatus("online");
+          socket.setOnline();
         }
       }
     }
@@ -375,36 +182,14 @@ export function createRemoteTable<Game extends GameTypes>({
   function sendMessage(
     messageAt: (seq: number) => GameClientMessage<Game["seat"], Game["action"]>,
   ): void {
-    if (status === "online" && latestView !== null) {
-      socket?.send(JSON.stringify(messageAt(latestView.seq)));
+    if (socket.status() === "online" && latestView !== null) {
+      socket.send(JSON.stringify(messageAt(latestView.seq)));
     }
   }
 
-  /** Tries now instead of waiting, or once the attempt under way fails, or finds out whether the socket outlived a sleep. */
-  function checkNow(): void {
-    if (retryTimer !== undefined) {
-      void connect();
-      return;
-    }
-    if (status !== "online") {
-      isRetryDue = true;
-    }
-    if (socket?.readyState === WebSocket.OPEN) {
-      ping();
-    }
-  }
-
-  function checkWhenVisible(): void {
-    if (win.document.visibilityState === "visible") {
-      // Its timer can have stood still while the device slept.
-      checkBankruptDay();
-      checkNow();
-    }
-  }
-
-  win.addEventListener("online", checkNow);
-  win.document.addEventListener("visibilitychange", checkWhenVisible);
-  void connect();
+  // Its timer can have stood still while the device slept.
+  win.document.addEventListener("visibilitychange", checkBankruptDay);
+  socket.open();
 
   return {
     hasTimeLimits: true,
@@ -420,28 +205,15 @@ export function createRemoteTable<Game extends GameTypes>({
     subscribeNames: names.subscribe,
     repayDebt: requestRepayment,
     declareBankruptcy: requestBankruptcy,
-    subscribeStatus: statuses.subscribe,
-    reconnect() {
-      if (isClosed || !isStopped(status)) {
-        return;
-      }
-      failures = 0;
-      refusals = 0;
-      setStatus("connecting");
-      void connect();
-    },
+    subscribeStatus: socket.subscribeStatus,
+    reconnect: socket.reconnect,
     close() {
-      isClosed = true;
-      session.close();
-      dropSocket();
-      clearTimeout(retryTimer);
+      socket.close();
       clearTimeout(bankruptDayTimer);
-      win.removeEventListener("online", checkNow);
-      win.document.removeEventListener("visibilitychange", checkWhenVisible);
+      win.document.removeEventListener("visibilitychange", checkBankruptDay);
       messages.close();
       wallets.close();
       names.close();
-      statuses.close();
     },
   };
 }

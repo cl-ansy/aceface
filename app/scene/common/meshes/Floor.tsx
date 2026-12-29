@@ -13,7 +13,6 @@ const FOG_FAR = 100;
 export default function Floor() {
   return (
     <>
-      <color attach="background" args={[ROOM_COLOR]} />
       <fog attach="fog" args={[ROOM_COLOR, FOG_NEAR, FOG_FAR]} />
       <mesh rotation-x={-Math.PI / 2} receiveShadow>
         <planeGeometry args={[FLOOR_SIZE, FLOOR_SIZE]} />

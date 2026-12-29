@@ -16,9 +16,10 @@ import {
 } from "vitest";
 import { z } from "zod";
 
+import { MAIN_TABLE } from "../../apiContract.ts";
 import { buyIn, openWallet } from "../money.ts";
 import { requestPool } from "../postgres.ts";
-import { mainTable } from "../testing/seats.ts";
+import { tableNamed } from "../testing/seats.ts";
 import storedRow from "../testing/storedRow.json";
 import { waitFor } from "../testing/waitFor.ts";
 
@@ -72,7 +73,7 @@ async function openPlayer({ id, ref }: typeof OWED): Promise<void> {
     [id, `${id}@example.com`],
   );
   await openWallet(db, id);
-  await buyIn(db, { userId: id, tableId: "main", ref });
+  await buyIn(db, { userId: id, tableId: MAIN_TABLE, ref });
 }
 
 /** Loads the row as it was stored, or with a uuid for each player in place of their old id. */
@@ -87,7 +88,7 @@ async function loadStoredRow(
         JSON.stringify(column),
       ),
   );
-  await runInDurableObject(mainTable(), async (_, { storage }) => {
+  await runInDurableObject(tableNamed(MAIN_TABLE), async (_, { storage }) => {
     storage.sql.exec(
       `UPDATE table_record
        SET instance_id = ?, state = ?, sittings = ?, pending_sit = ?, outbox = ?`,
@@ -97,7 +98,7 @@ async function loadStoredRow(
     );
     await storage.deleteAlarm();
   });
-  await evictDurableObject(mainTable());
+  await evictDurableObject(tableNamed(MAIN_TABLE));
 }
 
 type Unsettled = {
@@ -107,7 +108,7 @@ type Unsettled = {
 };
 
 function unsettled(): Promise<Unsettled> {
-  return runInDurableObject(mainTable(), (_, { storage }) =>
+  return runInDurableObject(tableNamed(MAIN_TABLE), (_, { storage }) =>
     storage.sql
       .exec<Unsettled>(
         `SELECT pending_sit AS pendingSit, outbox,
@@ -120,7 +121,7 @@ function unsettled(): Promise<Unsettled> {
 
 /** Runs the loaded table's alarm, and waits until only the borrower is left of who it had. */
 async function settle(borrowerId: string): Promise<void> {
-  await runDurableObjectAlarm(mainTable());
+  await runDurableObjectAlarm(tableNamed(MAIN_TABLE));
   await waitFor(async () => {
     expect(await unsettled()).toEqual({
       pendingSit: "null",
@@ -236,8 +237,8 @@ describe("a table stored with players from before Postgres", () => {
   });
 
   test("doesn't lend again for a marker its row has", async () => {
-    const result = await mainTable().takeMarker(
-      { userId: BORROWER.id, tableId: "main", ref: BORROWER.ref },
+    const result = await tableNamed(MAIN_TABLE).takeMarker(
+      { userId: BORROWER.id, tableId: MAIN_TABLE, ref: BORROWER.ref },
       MARKER_KEY,
     );
 

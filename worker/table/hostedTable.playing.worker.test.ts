@@ -19,11 +19,12 @@ import {
   refusal,
   runAlarm,
   seated,
-  setUpMainTable,
+  setUpBlackjackTable,
   stored,
   TURN_OVER_MS,
-} from "../testing/mainTable.ts";
-import { mainTable, stackTable } from "../testing/seats.ts";
+} from "../testing/blackjackTable.ts";
+import { blackjackTable, stackTable } from "../testing/seats.ts";
+import { LOBBY_BLACKJACK } from "../testing/testLobby.ts";
 import { waitFor } from "../testing/waitFor.ts";
 
 const HOLE_CARD = "CT";
@@ -40,7 +41,7 @@ const EVEN_MONEY_SHOE: ReadonlyArray<CardName> = [
   "C7",
 ];
 
-setUpMainTable();
+setUpBlackjackTable();
 
 describe("playing", () => {
   test("tells only the player it refused", async () => {
@@ -86,7 +87,7 @@ describe("playing", () => {
 
   test("goes on after the table wakes", async () => {
     const { three } = await dealtRound();
-    await evictDurableObject(mainTable());
+    await evictDurableObject(blackjackTable());
 
     three.player.act(3, { type: "stand" });
 
@@ -194,10 +195,12 @@ describe("an update one socket can't be sent", () => {
 
     await player.until("seatJoined");
 
-    expect(logged(log)).toEqual([
+    // The lobby is told from the same view, and has a line of its own.
+    const unsent = logged(log).filter((line) => line.log !== "lobbyUntold");
+    expect(unsent).toEqual([
       {
         log: "updateUnsent",
-        table: "main",
+        table: LOBBY_BLACKJACK,
         user: guest.id,
         error: expect.stringContaining("The view broke"),
       },
@@ -258,7 +261,7 @@ describe("a message from a view the table hasn't reached", () => {
     await waitFor(() => {
       expect(logged(log)).toContainEqual({
         log: "invalidMessage",
-        table: "main",
+        table: LOBBY_BLACKJACK,
         user: guest.id,
       });
     });
@@ -282,14 +285,14 @@ describe("a table stored with other time limits", () => {
   };
 
   async function restartWithOldLimits(): Promise<void> {
-    await runInDurableObject(mainTable(), (_, { storage }) => {
+    await runInDurableObject(blackjackTable(), (_, { storage }) => {
       storage.sql.exec(
         `UPDATE table_record
          SET state = json_patch(state, json_object('rules', json(?)))`,
         JSON.stringify(OLD_LIMITS),
       );
     });
-    await evictDurableObject(mainTable());
+    await evictDurableObject(blackjackTable());
   }
 
   test("plays by its config's limits and its own other rules", async () => {
@@ -388,7 +391,7 @@ describe("the table's logs", () => {
     const { events } = await player.until("betPlaced");
     expect(logged(log)).toContainEqual({
       log: "applied",
-      table: "main",
+      table: LOBBY_BLACKJACK,
       user: guest.id,
       seat: 3,
       action: "bet",
@@ -407,7 +410,7 @@ describe("the table's logs", () => {
     expect(await player.next()).toMatchObject({ kind: "rejected" });
     expect(logged(log)).toContainEqual({
       log: "rejected",
-      table: "main",
+      table: LOBBY_BLACKJACK,
       user: guest.id,
       seat: 3,
       action: "hit",

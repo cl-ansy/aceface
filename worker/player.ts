@@ -81,8 +81,8 @@ async function getMe(
   db: Queryable,
   player: Player,
 ): Promise<Response> {
-  await openWallet(db, player.id);
-  return Response.json({ user: player } satisfies MeAnswer);
+  const { tableId } = await openWallet(db, player.id);
+  return Response.json({ user: player, tableId } satisfies MeAnswer);
 }
 
 async function postMarker(

@@ -13,7 +13,10 @@ import {
   createFeltShadows,
   disposeFeltShadows,
 } from "@/scene/common/meshes/feltShadow";
-import { patchArrayMapShader } from "@/scene/common/shaders/arrayMap";
+import {
+  listArrayMap,
+  patchArrayMapShader,
+} from "@/scene/common/shaders/arrayMap";
 import type { Foil } from "@/scene/common/shaders/foil";
 import { patchFoilShader } from "@/scene/common/shaders/foil";
 import type { ShaderSource } from "@/scene/common/shaders/shaderSource";
@@ -97,6 +100,7 @@ export function createCardSideMaterial(
   side: CardSide,
 ): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ roughness: CARD_ROUGHNESS });
+  listArrayMap(material, texture);
   material.onBeforeCompile = (shader) => {
     patchCardShader(shader, texture, side);
   };

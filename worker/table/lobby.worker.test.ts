@@ -18,13 +18,11 @@ import {
   vi,
 } from "vitest";
 
-import { PERMANENT_TABLES } from "../../apiContract.ts";
 import type { GameName, LobbyTable } from "../../apiContract.ts";
 import { VACANT_MS } from "./alarmTime.ts";
-import { MAX_LISTED_TABLES, PERMANENT_TIMEOUT_MS } from "./lobby.ts";
+import { MAX_LISTED_TABLES } from "./lobby.ts";
 import { RETRY_MS } from "./retries.ts";
 import { createTable, saveSeatsTaken } from "./tableCodes.ts";
-import { TableObject } from "./tableObject.ts";
 import { requestPool } from "../postgres.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
@@ -57,21 +55,6 @@ const TWO_PLAYER_SHOE: ReadonlyArray<CardName> = [
   "C9",
   "D5",
 ];
-const EMPTY_MAIN: LobbyTable = {
-  code: "main",
-  name: null,
-  game: "blackjack",
-  minBetCents: 100,
-  seats: SEAT_COUNT,
-  seatsTaken: 0,
-};
-const EMPTY_ROULETTE: LobbyTable = {
-  ...EMPTY_MAIN,
-  code: "roulette",
-  game: "roulette",
-  seats: ROULETTE_SEAT_COUNT,
-};
-
 /** Two characters a code can have, for as many codes as the lobby lists. */
 const CODE_ENDS = "23456789"
   .split("")
@@ -89,7 +72,6 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
   vi.spyOn(console, "info").mockReturnValue();
   stubTurnstile(true);
-  await stackTable([]);
   await db.query("DELETE FROM live_tables");
   owner = await createGuest();
 });
@@ -208,114 +190,18 @@ function alarmTime(table: string): Promise<number | null> {
   );
 }
 
-describe("the permanent tables", () => {
-  test("show when they're empty", async () => {
-    const response = await getLobby();
+test("the permanent tables aren't listed", async () => {
+  const response = await getLobby();
 
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
-      tables: [EMPTY_MAIN, EMPTY_ROULETTE],
-    });
-  });
-
-  test("show how many are seated", async () => {
-    await sit("main");
-
-    expect(await lobby()).toEqual([
-      { ...EMPTY_MAIN, seatsTaken: 1 },
-      EMPTY_ROULETTE,
-    ]);
-  });
-});
-
-/** Has every ask how many are seated at this table answered with `answer`. */
-function answerSeatsTaken(name: string, answer: () => Promise<number>): void {
-  const getByName = exports.TableObject.getByName.bind(exports.TableObject);
-  vi.spyOn(exports.TableObject, "getByName").mockImplementation((asked) => {
-    const table = getByName(asked);
-    if (asked === name) {
-      vi.spyOn(table, "seatsTaken").mockImplementation(answer);
-    }
-    return table;
-  });
-}
-
-describe.each([
-  ["main", "roulette"],
-  ["roulette", "main"],
-])("when the permanent table %s fails", (failing, other) => {
-  beforeEach(() => {
-    answerSeatsTaken(failing, () =>
-      Promise.reject(new Error("The table restarted")),
-    );
-  });
-
-  test("the lobby still has the others", async () => {
-    vi.spyOn(console, "error").mockReturnValue();
-    const code = await tableWith(1);
-
-    expect(await lobbyCodes()).toEqual([other, code]);
-  });
-
-  test("the error is logged", async () => {
-    const log = vi.spyOn(console, "error").mockReturnValue();
-
-    await getLobby();
-
-    expect(log).toHaveBeenCalledWith(expect.any(Error));
-  });
-});
-
-describe("when the main table never answers", () => {
-  beforeEach(() => {
-    answerSeatsTaken("main", () => Promise.withResolvers<never>().promise);
-    // The lobby's own wait for it, which is its first, is over at once.
-    const setTimer = globalThis.setTimeout;
-    let isFirst = true;
-    vi.spyOn(globalThis, "setTimeout").mockImplementation((run, ms) => {
-      const isOver = isFirst && ms === PERMANENT_TIMEOUT_MS;
-      isFirst &&= !isOver;
-      return setTimer(run, isOver ? 0 : ms);
-    });
-  });
-
-  test("the lobby still has the others", async () => {
-    vi.spyOn(console, "error").mockReturnValue();
-    const code = await tableWith(1);
-
-    expect(await lobbyCodes()).toEqual(["roulette", code]);
-  });
-
-  test("the timeout is logged", async () => {
-    const log = vi.spyOn(console, "error").mockReturnValue();
-
-    await getLobby();
-
-    expect(log).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: "The main table took too long to answer",
-      }),
-    );
-  });
-});
-
-test("no timer is left once a permanent table has answered", async () => {
-  const set = vi.spyOn(globalThis, "setTimeout");
-  const clear = vi.spyOn(globalThis, "clearTimeout");
-
-  await getLobby();
-
-  const index = set.mock.calls.findIndex(
-    ([, ms]) => ms === PERMANENT_TIMEOUT_MS,
-  );
-  expect(clear).toHaveBeenCalledWith(set.mock.results[index]?.value);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ tables: [] });
 });
 
 describe("a new table", () => {
   test("doesn't show while people only watch", async () => {
     await join(await newTable());
 
-    expect(await lobbyCodes()).toEqual(["main", "roulette"]);
+    expect(await lobbyCodes()).toEqual([]);
   });
 
   test("shows once someone sits", async () => {
@@ -324,9 +210,14 @@ describe("a new table", () => {
     await seatsReported(code, 1);
 
     expect(await lobby()).toEqual([
-      EMPTY_MAIN,
-      EMPTY_ROULETTE,
-      { ...EMPTY_MAIN, code, name: NAME, seatsTaken: 1 },
+      {
+        code,
+        name: NAME,
+        game: "blackjack",
+        minBetCents: 100,
+        seats: SEAT_COUNT,
+        seatsTaken: 1,
+      },
     ]);
   });
 
@@ -338,7 +229,7 @@ describe("a new table", () => {
     player.act(3, { type: "leave" });
     await seatsReported(code, 0);
 
-    expect(await lobbyCodes()).toEqual(["main", "roulette"]);
+    expect(await lobbyCodes()).toEqual([]);
   });
 
   test("has a seat open at once when a player leaves a hand in the round", async () => {
@@ -364,12 +255,16 @@ describe("a new table", () => {
     await player.until("seatJoined");
     await seatsReported(code, 1);
 
-    expect((await lobby())[2]).toEqual({
-      ...EMPTY_ROULETTE,
-      code,
-      name: NAME,
-      seatsTaken: 1,
-    });
+    expect(await lobby()).toEqual([
+      {
+        code,
+        name: NAME,
+        game: "roulette",
+        minBetCents: 100,
+        seats: ROULETTE_SEAT_COUNT,
+        seatsTaken: 1,
+      },
+    ]);
     player.socket.close();
     await socketsGone(code);
   });
@@ -379,32 +274,25 @@ describe("a new table", () => {
     await sit(code);
     await seatsReported(code, 1);
 
-    expect((await lobby())[2]).toMatchObject({ code, name: null });
+    expect(await lobby()).toMatchObject([{ code, name: null }]);
   });
 });
 
-test("opening the lobby wakes only the permanent tables", async () => {
+test("opening the lobby wakes no table", async () => {
   await tableWith(1);
   const getByName = vi.spyOn(exports.TableObject, "getByName");
 
   await getLobby();
 
-  expect(getByName.mock.calls).toEqual([["main"], ["roulette"]]);
+  expect(getByName).not.toHaveBeenCalled();
 });
 
 describe("the order", () => {
-  test("is the empty permanent tables, then tables to join, then full ones", async () => {
+  test("is tables to join, then full ones", async () => {
     const full = await tableWith(SEAT_COUNT);
     const open = await tableWith(SEAT_COUNT - 1, 1000);
 
-    expect(await lobbyCodes()).toEqual(["main", "roulette", open, full]);
-  });
-
-  test("has the permanent tables first when they're full too", async () => {
-    const open = await tableWith(1);
-    vi.spyOn(TableObject.prototype, "seatsTaken").mockReturnValue(SEAT_COUNT);
-
-    expect(await lobbyCodes()).toEqual(["main", "roulette", open]);
+    expect(await lobbyCodes()).toEqual([open, full]);
   });
 
   test("has the most seated first of the tables to join", async () => {
@@ -412,7 +300,7 @@ describe("the order", () => {
     const one = await tableWith(1);
     const three = await tableWith(3, 6000);
 
-    expect(await lobbyCodes()).toEqual(["main", "roulette", three, two, one]);
+    expect(await lobbyCodes()).toEqual([three, two, one]);
   });
 
   test("has the newest first of the tables with as many seated", async () => {
@@ -420,13 +308,7 @@ describe("the order", () => {
     const older = await tableWith(2, 6000);
     const newest = await tableWith(2);
 
-    expect(await lobbyCodes()).toEqual([
-      "main",
-      "roulette",
-      newest,
-      old,
-      older,
-    ]);
+    expect(await lobbyCodes()).toEqual([newest, old, older]);
   });
 });
 
@@ -443,11 +325,7 @@ test("past the most it lists, the lobby leaves full tables out first", async () 
     ],
   );
 
-  const coded = (await lobby()).filter(
-    ({ code }) => !PERMANENT_TABLES.includes(code),
-  );
-
-  expect(coded.map(({ seatsTaken }) => seatsTaken)).toEqual(
+  expect((await lobby()).map(({ seatsTaken }) => seatsTaken)).toEqual(
     Array.from({ length: MAX_LISTED_TABLES }, () => 1),
   );
 });

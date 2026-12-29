@@ -7,24 +7,28 @@ import {
   onAccountChange,
   rememberEmailAccount,
 } from "@/session/account";
-import type { Account } from "@/session/account";
 import { createGuestSession, LOCK_TIMEOUT_MS } from "@/session/guestSession";
 import type { SignInResult } from "@/session/guestSession";
 
+import type { MeAnswer } from "../../apiContract.ts";
+
 const ME = "/api/me";
 const SIGN_IN = "/api/auth/sign-in/anonymous";
-const GUEST: Account = {
-  id: "guest-1",
-  email: null,
-  name: "Guest 4821",
-  canPickName: false,
+const GUEST: MeAnswer = {
+  user: {
+    id: "guest-1",
+    email: null,
+    name: "Guest 4821",
+    canPickName: false,
+  },
+  tableId: null,
 };
 
 /** The server and the cookie every tab of the browser shares. */
 let isSignedIn: boolean;
 let guestCount: number;
 let fetchStub: ReturnType<typeof vi.fn<typeof fetch>>;
-const onAccount = vi.fn<(account: Account | null) => void>();
+const onAccount = vi.fn<(me: MeAnswer | null) => void>();
 const requestToken = vi.fn<(signal: AbortSignal) => Promise<string>>();
 
 function answer(path: string): Response {
@@ -34,7 +38,7 @@ function answer(path: string): Response {
     return new Response();
   }
   return isSignedIn
-    ? Response.json({ user: GUEST })
+    ? Response.json(GUEST)
     : new Response(null, { status: 401 });
 }
 
@@ -56,17 +60,6 @@ function waitForClick(signal: AbortSignal): Promise<string> {
     stop();
   }
   return promise;
-}
-
-async function closeWhileWaiting(): Promise<SignInResult> {
-  requestToken.mockImplementationOnce(waitForClick);
-  const session = createGuestSession(requestToken, onAccount);
-  const result = session.signIn();
-  await vi.waitFor(() => {
-    expect(requestToken).toHaveBeenCalledOnce();
-  });
-  session.close();
-  return result;
 }
 
 /** The browser's channels that are open, from here on. */
@@ -331,43 +324,33 @@ describe("a tab waiting for a click when another tab changes the account", () =>
   });
 });
 
-describe("a session closed while Turnstile waits for a click", () => {
-  it("makes no guest", async () => {
-    await closeWhileWaiting();
-
-    expect(guestCount).toBe(0);
-  });
-
-  it("doesn't start again", async () => {
-    await closeWhileWaiting();
-
-    expect(requestToken).toHaveBeenCalledOnce();
-  });
-
-  it("stops listening for another tab's change", async () => {
-    const open = stubChannels();
-
-    await closeWhileWaiting();
-
-    expect(open.size).toBe(0);
-  });
-
-  it("doesn't start again for a change that came just before", async () => {
-    requestToken.mockImplementationOnce(async (signal) => {
-      const stopped = waitForClick(signal);
-      signal.addEventListener("abort", () => session.close());
-      return stopped;
-    });
+describe("a page that signs in for its lobby and its table at once", () => {
+  it("makes one guest", async () => {
     const session = createGuestSession(requestToken, onAccount);
-    const result = session.signIn();
-    await vi.waitFor(() => {
-      expect(requestToken).toHaveBeenCalledOnce();
-    });
 
-    announceAccountChange();
-    await result;
+    const results = await Promise.all([session.signIn(), session.signIn()]);
+
+    expect({ results, guestCount }).toEqual({
+      results: ["signedIn", "signedIn"],
+      guestCount: 1,
+    });
+  });
+
+  it("asks Turnstile once", async () => {
+    const session = createGuestSession(requestToken, onAccount);
+
+    await Promise.all([session.signIn(), session.signIn()]);
 
     expect(requestToken).toHaveBeenCalledOnce();
+  });
+
+  it("asks again on the next try", async () => {
+    const session = createGuestSession(requestToken, onAccount);
+    answerWith(ME, 500);
+    await session.signIn();
+    fetchStub.mockImplementation(async (input) => answer(String(input)));
+
+    expect(await session.signIn()).toBe("signedIn");
   });
 });
 

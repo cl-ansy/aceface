@@ -65,6 +65,7 @@ export function createSeating<Seat extends number, Reason extends string>(
     save,
     logError,
   }: TableCore<unknown, Seat, "pendingSit">,
+  isPermanent: boolean,
   {
     sitRejection,
     run,
@@ -157,10 +158,10 @@ export function createSeating<Seat extends number, Reason extends string>(
     { userId, movedSeq }: Sender,
     message: SitMessage<Seat>,
   ): HostRefusal | null {
-    return sitRefusal(
-      currentRecord(),
-      { userId, movedSeq: movedSeq() },
-      message,
+    // A permanent table seats nobody new, not even a player who has just left it.
+    return (
+      sitRefusal(currentRecord(), { userId, movedSeq: movedSeq() }, message) ??
+      (isPermanent ? "tableBusy" : null)
     );
   }
 

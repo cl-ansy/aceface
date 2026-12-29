@@ -176,6 +176,8 @@ export const meSchema = z.object({
     /** Whether you can pick a username, which is once and never as a guest. */
     canPickName: z.boolean(),
   }),
+  /** The table that has your money, by its name, or null. Its socket can still turn you away, since previews share wallets and not tables. */
+  tableId: z.string().nullable(),
 });
 export type MeAnswer = z.infer<typeof meSchema>;
 
@@ -190,7 +192,7 @@ const lobbyTableSchema = z.object({
   seats: z.number(),
   seatsTaken: z.number(),
 });
-/** A table a player can join from the lobby. Its name is null when its creator gave it none, and for the main table. */
+/** A table a player can join from the lobby. Its name is null when its creator gave it none. */
 export type LobbyTable = Readonly<z.infer<typeof lobbyTableSchema>>;
 
 export const lobbySchema = z.object({

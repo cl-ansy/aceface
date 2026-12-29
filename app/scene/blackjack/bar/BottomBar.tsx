@@ -9,6 +9,7 @@ import {
 import { OFFER_QUESTIONS } from "@/scene/blackjack/bar/actionSlots";
 import { BankruptcyDialog } from "@/scene/common/hud/BankruptcyDialog";
 import { BAR_ID, focusBar } from "@/lib/barFocus";
+import { useArrivalFocus } from "@/lib/useArrivalFocus";
 import {
   barState,
   isYourMove,
@@ -51,6 +52,7 @@ import {
   youAtom,
 } from "@/state/blackjackAtoms";
 import { accountAtom, playAsGuestAtom } from "@/state/accountAtoms";
+import { lobbyCodeAtom } from "@/state/lobby";
 import { phoneViewportAtom } from "@/state/phoneViewport";
 import { hintAtom } from "@/state/strategyAtoms";
 import { tableDialogAtom } from "@/state/tableAtoms";
@@ -78,6 +80,7 @@ export function BottomBar() {
   const hasAccount = useAtomValue(accountAtom) !== null;
   const setTableDialog = useSetAtom(tableDialogAtom);
   const moneyElsewhere = useAtomValue(moneyElsewhereAtom);
+  const lobby = useAtomValue(lobbyCodeAtom);
   const canSwitchTable = useAtomValue(canSwitchTableAtom);
   const switchTable = useSetAtom(switchTableAtom);
   const sendIntent = useSetAtom(sendIntentAtom);
@@ -103,6 +106,7 @@ export function BottomBar() {
     hasWallet,
     hasLeftHand,
   });
+  useArrivalFocus(state !== null);
   if (state === null) {
     return null;
   }
@@ -130,7 +134,7 @@ export function BottomBar() {
         setChips([]);
         focusBar();
       },
-      openLobby: () => setTableDialog("lobby"),
+      openLobby: () => switchTable(null),
       openNewTable: () => setTableDialog("new"),
     },
   });
@@ -156,7 +160,7 @@ export function BottomBar() {
         return (
           <NoticeRow
             sideActions={barSideActions}
-            text={<p>{moneyElsewhereText(state.tableId)}</p>}
+            text={<p>{moneyElsewhereText(state.tableId, lobby)}</p>}
           >
             <Button
               disabled={!canSwitchTable}
@@ -169,7 +173,12 @@ export function BottomBar() {
       case "seatsTaken":
         return (
           <NoticeRow sideActions={barSideActions} text={<p>{SEATS_TAKEN}</p>}>
-            <Button onClick={() => setTableDialog("lobby")}>{LOBBY}</Button>
+            <Button
+              disabled={!canSwitchTable}
+              onClick={() => switchTable(null)}
+            >
+              {LOBBY}
+            </Button>
           </NoticeRow>
         );
       case "noSeat":

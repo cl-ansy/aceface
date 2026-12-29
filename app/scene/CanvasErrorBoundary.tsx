@@ -10,8 +10,12 @@ import {
 import type { FailureKind } from "@/scene/canvasFailure";
 
 type Props = {
-  /** The open table. Another one gets a try of its own after a failure. */
+  /** The open table, or null in the lobby. Another one gets a try of its own after a crash. */
   table: string | null;
+  /** Whether a failure leaves nothing here, on a page that works without what this holds. */
+  isSilent?: boolean;
+  /** Hears of a failure, and of another try. */
+  onFailedChange?: (hasFailed: boolean) => void;
   children: ReactNode;
 };
 type State = {
@@ -46,6 +50,7 @@ export default class CanvasErrorBoundary extends Component<Props, State> {
   }
 
   override componentDidCatch(error: unknown) {
+    this.props.onFailedChange?.(true);
     const kind = failureKind(error);
     const reason = kind === "noWebGL" ? webGLFailureReason() : null;
     this.setState({ reason });
@@ -53,7 +58,9 @@ export default class CanvasErrorBoundary extends Component<Props, State> {
   }
 
   override componentDidUpdate({ table }: Props) {
-    if (table !== this.props.table && this.state.failure !== null) {
+    // Another canvas would fail for want of WebGL too, and R3F keeps a failed one's root for half a second, where `invalidate` throws on it and the table doesn't start.
+    if (table !== this.props.table && this.state.failure === "crashed") {
+      this.props.onFailedChange?.(false);
       this.setState({ failure: null, reason: null });
     }
   }
@@ -61,6 +68,9 @@ export default class CanvasErrorBoundary extends Component<Props, State> {
   override render() {
     if (!this.state.failure) {
       return this.props.children;
+    }
+    if (this.props.isSilent === true) {
+      return null;
     }
     const { title, advice } = FAILURE_TEXT[this.state.failure];
     return (

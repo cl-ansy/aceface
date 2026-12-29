@@ -12,7 +12,7 @@ afterEach(() => {
   cleanup();
 });
 
-it("leads from a missing table to the main table", async () => {
+it("leads from a missing table to the lobby", async () => {
   const store = createStore();
   store.set(connectionStatusAtom, "tableMissing");
   store.set(stoppedStatusAtom, "tableMissing");
@@ -22,9 +22,7 @@ it("leads from a missing table to the main table", async () => {
     </Provider>,
   );
 
-  await userEvent.click(
-    screen.getByRole("button", { name: "Blackjack table" }),
-  );
+  await userEvent.click(screen.getByRole("button", { name: "Lobby" }));
 
-  expect(store.get(tableSwitchAtom)?.table).toBe("main");
+  expect(store.get(tableSwitchAtom)?.table).toBeNull();
 });

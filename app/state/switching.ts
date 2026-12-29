@@ -8,15 +8,16 @@ import {
   sendActionAtom,
   sentMessageAtom,
 } from "@/state/sending";
+import { hasLobbyAtom } from "@/state/lobby";
 import { leftSeatAtom, roundOpenAtom, stoppedStatusAtom } from "@/state/table";
 import { isWalletHeldAtom } from "@/state/wallet";
 
 /** How to get to a table: by a new entry in the tab's history, or by the one Back or Forward was going to. */
 export type SwitchMove = "push" | "back" | "forward";
 
-/** The table you're on your way to. You're `leaving` while this one gives your money back, `going` once the router can take you there, and it's `failed` when you couldn't leave. */
+/** The table you're on your way to, or null for the lobby. You're `leaving` while this one gives your money back, `going` once the router can take you there, and it's `failed` when you couldn't leave. */
 export const tableSwitchAtom = atom<{
-  readonly table: string;
+  readonly table: string | null;
   readonly status: "leaving" | "going" | "failed";
   readonly move: SwitchMove;
 } | null>(null);
@@ -97,12 +98,12 @@ export const canGoNowAtom = atom(
 );
 
 /**
- * Goes to another table, once your seat here is left and your money is back in
+ * Goes to another table, or to the lobby for null, once your seat here is left and your money is back in
  * your wallet, since no table seats you before then. False when you can't.
  */
 export const switchTableAtom = atom(
   null,
-  (get, set, table: string, move: SwitchMove = "push"): boolean => {
+  (get, set, table: string | null, move: SwitchMove = "push"): boolean => {
     if (!get(canSwitchTableAtom)) {
       return false;
     }
@@ -117,4 +118,10 @@ export const switchTableAtom = atom(
     }
     return true;
   },
+);
+
+/** Leaves your seat and goes to the lobby. False when there's no lobby or you can't go yet, which leaves you in your seat. */
+export const leaveForLobbyAtom = atom(
+  null,
+  (get, set): boolean => get(hasLobbyAtom) && set(switchTableAtom, null),
 );

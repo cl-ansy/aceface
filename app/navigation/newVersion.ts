@@ -1,13 +1,14 @@
 import type { Store } from "jotai";
 
 import { request } from "@/session/request";
+import { lobbyStatusAtom } from "@/state/lobby";
 import { connectionStatusAtom } from "@/state/table";
 
 const PAGE_PATH = "/";
 
 /**
  * Says whether a deploy has replaced this page's files. A deploy restarts
- * every table, so an open page comes online again after one, and looks for its
+ * every table and lobby, so an open page comes online again after one, and looks for its
  * own script in the page a new visitor gets. No answer changes nothing.
  */
 export function watchForNewVersion(
@@ -28,10 +29,12 @@ export function watchForNewVersion(
     }
   }
 
-  store.sub(connectionStatusAtom, () => {
-    if (!isOut && store.get(connectionStatusAtom) === "online") {
-      void check();
-    }
-  });
+  for (const statusAtom of [connectionStatusAtom, lobbyStatusAtom]) {
+    store.sub(statusAtom, () => {
+      if (!isOut && store.get(statusAtom) === "online") {
+        void check();
+      }
+    });
+  }
   return () => isOut;
 }

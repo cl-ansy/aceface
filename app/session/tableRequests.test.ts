@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   findTable,
+  lookUpTable,
   requestLobby,
   requestNewTable,
 } from "@/session/tableRequests";
@@ -257,5 +258,22 @@ describe("findTable", () => {
       kind: "failed",
       reason: "noAnswer",
     });
+  });
+});
+
+describe("lookUpTable", () => {
+  it("asks the server about a table a player made", async () => {
+    fetchStub.mockResolvedValue(new Response(null, { status: 404 }));
+
+    expect(await lookUpTable(CODE)).toEqual({ kind: "missing" });
+  });
+
+  it.each(["main", "roulette"])("finds %s without asking", async (table) => {
+    const lookup = await lookUpTable(table);
+
+    expect([lookup, fetchStub.mock.calls]).toEqual([
+      { kind: "found", code: table },
+      [],
+    ]);
   });
 });

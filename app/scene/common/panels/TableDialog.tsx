@@ -3,7 +3,7 @@ import { useAtom } from "jotai";
 
 import { orLoadFailed } from "@/components/LoadFailed";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/Dialog";
-import { TABLE_ITEM_LABELS } from "@/scene/common/panels/tableText";
+import { TABLE_DIALOG_LABELS } from "@/scene/common/panels/tableText";
 import { useOpenerFocus } from "@/components/ui/useOpenerFocus";
 import { tableDialogAtom } from "@/state/tableAtoms";
 
@@ -19,7 +19,7 @@ export function TableDialog() {
     <Dialog open={dialog !== null} onOpenChange={() => setDialog(null)}>
       <DialogContent aria-describedby={undefined} {...openerFocus}>
         <DialogTitle>
-          {dialog !== null && TABLE_ITEM_LABELS[dialog]}
+          {dialog !== null && TABLE_DIALOG_LABELS[dialog]}
         </DialogTitle>
         <Suspense
           fallback={

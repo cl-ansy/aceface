@@ -187,11 +187,6 @@ export class TableObject extends DurableObject<Env> {
     return this.#hosted().takeMarker(sitting, key);
   }
 
-  /** How many are seated, for the lobby. */
-  seatsTaken(): number {
-    return this.#hosted().seatsTaken();
-  }
-
   /** Tells its lobby how it is again, in case the last time went missing. */
   tellLobby(): Promise<void> {
     return this.#hosted().tellLobbyAgain();
@@ -275,8 +270,11 @@ export class TableObject extends DurableObject<Env> {
       .map((socket) => ({ socket, ...attachmentOf(socket) }));
   }
 
-  /** Whether there's no room for this viewer. A player, or a viewer who's here already, always gets in. */
+  /** Whether there's no room for this player. One who's playing always gets in, and so does a viewer who's here already, but for a permanent table's. */
   #isFullFor(userId: string, open: ReadonlyArray<AttachedSocket>): boolean {
+    if (this.#hosted().isClosedTo(userId)) {
+      return true;
+    }
     const viewers = new Set<string>();
     for (const socket of open) {
       if (!this.#hosted().isPlaying(socket.userId)) {

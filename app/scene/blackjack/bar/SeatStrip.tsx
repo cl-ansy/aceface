@@ -8,6 +8,7 @@ import { TABLE_KEYS } from "@/scene/blackjack/bar/shortcuts";
 import type { SideAction } from "@/scene/common/hud/sideAction";
 import {
   canSendAtom,
+  leaveSeatAtom,
   rejectionAtom,
   sendIntentAtom,
 } from "@/state/blackjackAtoms";
@@ -43,6 +44,7 @@ export function SeatStrip({
   const canSend = useAtomValue(canSendAtom);
   const rejection = useAtomValue(rejectionAtom);
   const sendIntent = useSetAtom(sendIntentAtom);
+  const leaveSeat = useSetAtom(leaveSeatAtom);
   // Leave never moves into the first place, where a double tap on what was
   // there would land on it. Under `wide` the title's plate can hold it.
   const holdsFirstPlace = canLeave && sideActions.length === 0;
@@ -141,7 +143,7 @@ export function SeatStrip({
             shortcut={TABLE_KEYS.leave}
             disabled={!canSend}
             onClick={() => {
-              sendIntent({ type: "leave" });
+              leaveSeat();
               focusBar();
             }}
           >

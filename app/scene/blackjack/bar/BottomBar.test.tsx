@@ -682,7 +682,7 @@ describe("BottomBar once the connection has stopped", () => {
 
   it.each<[StoppedStatus, string]>([
     ["tableFull", "Try again"],
-    ["tableMissing", "Blackjack table"],
+    ["tableMissing", "Lobby"],
     ["openedElsewhere", "Play here"],
     ["checkFailed", "Try again"],
     ["unsupportedBrowser", "Try again"],

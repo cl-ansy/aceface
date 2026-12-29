@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
+import type { Store } from "jotai";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 
 import TableMenu from "@/scene/common/panels/TableMenu";
 import { accountAtom } from "@/state/accountAtoms";
-import { currentTableAtom } from "@/state/table";
+import { lobbyView } from "@/connection/testing/fakeLobby";
+import { lobbyViewAtom } from "@/state/lobby";
+import { currentTableAtom, stoppedStatusAtom } from "@/state/table";
 import { sharedRoulette } from "@/state/testing/rouletteTable";
 
 afterEach(() => {
@@ -21,6 +24,31 @@ const ACCOUNT = {
   canPickName: false,
 };
 
+function openMenu(store: Store, rulesLabel?: string): void {
+  render(
+    <Provider store={store}>
+      <TableMenu rulesLabel={rulesLabel} />
+    </Provider>,
+  );
+  fireEvent.keyDown(screen.getByRole("button", { name: "Menu" }), {
+    key: "Enter",
+  });
+}
+
+/** What the menu has, in order, on the page of a table or of the lobby. */
+function rowsAt(
+  table: string | null,
+  { hasAccount = true, isMissing = false } = {},
+): ReadonlyArray<string | null> {
+  const store = createStore();
+  store.set(currentTableAtom, table);
+  store.set(lobbyViewAtom, lobbyView("K7M2QX"));
+  store.set(accountAtom, hasAccount ? ACCOUNT : null);
+  store.set(stoppedStatusAtom, isMissing ? "tableMissing" : null);
+  openMenu(store, table === null ? undefined : "Rules");
+  return screen.getAllByRole("menuitem").map((row) => row.textContent);
+}
+
 it("names its button Menu before the table's first view", () => {
   const markup = renderToStaticMarkup(
     <Provider store={createStore()}>
@@ -31,24 +59,48 @@ it("names its button Menu before the table's first view", () => {
   expect(markup).toMatch(/<button[^>]*aria-label="Menu"/);
 });
 
-it("says why the other tables are off while a ball rolls", async () => {
+it("says why the lobby is off while a ball rolls", async () => {
   vi.useFakeTimers();
   const { store, otherBets, lock } = sharedRoulette();
   store.set(currentTableAtom, "roulette");
   store.set(accountAtom, ACCOUNT);
   await otherBets();
   await lock();
-  render(
-    <Provider store={store}>
-      <TableMenu rulesLabel="Rules" />
-    </Provider>,
+
+  openMenu(store, "Rules");
+
+  expect(screen.getByRole("menuitem", { name: /^Lobby/ }).textContent).toBe(
+    "LobbyWait for the ball to land.",
   );
+});
 
-  fireEvent.keyDown(screen.getByRole("button", { name: "Menu" }), {
-    key: "Enter",
-  });
+it("has the lobby, its link and other tables at a lobby's table", () => {
+  expect(rowsAt("K7M2QX-blackjack-1").slice(0, 6)).toEqual([
+    "Rules",
+    "Lobby",
+    "Invite",
+    "Player tables",
+    "New table",
+    "Join with a code",
+  ]);
+});
 
-  expect(
-    screen.getByRole("menuitem", { name: /^Blackjack table/ }).textContent,
-  ).toBe("Blackjack tableWait for the ball to land.");
+it("has no rules in the lobby, nor a way to where you are", () => {
+  expect(rowsAt(null).slice(0, 4)).toEqual([
+    "Invite",
+    "Player tables",
+    "New table",
+    "Join with a code",
+  ]);
+});
+
+it.each([
+  ["a table on its way out", "main", false],
+  ["a missing table, whose link would be dead", "ABC234", true],
+])("leaves out Invite at %s", (_, table, isMissing) => {
+  expect(rowsAt(table, { isMissing })).not.toContain("Invite");
+});
+
+it("has no other tables without an account", () => {
+  expect(rowsAt("main", { hasAccount: false })).not.toContain("Lobby");
 });

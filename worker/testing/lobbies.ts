@@ -1,12 +1,13 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
+import { vi } from "vitest";
 import { z } from "zod";
 
 import { lobbyMessageSchema, lobbySocketPath } from "../../apiContract.ts";
 import type { LobbyView } from "../../apiContract.ts";
 import { ORIGIN } from "./guest.ts";
 import { deploymentId } from "../lobby/deployment.ts";
-import { HAS_SEAT_HEADER } from "../lobby/lobbyObject.ts";
+import { HAS_SEAT_HEADER, LobbyObject } from "../lobby/lobbyObject.ts";
 import { playerSocketSchema, USER_ID_HEADER } from "../playerSockets.ts";
 import { withClient } from "../postgres.ts";
 import { acceptSocket } from "./socket.ts";
@@ -97,6 +98,11 @@ export function peopleIn(code: string): Promise<ReadonlyArray<string>> {
         ),
     ),
   ]);
+}
+
+/** Keeps lobbies from hearing about their tables. They'd read names from Postgres with the query a table has for them, which a test can be watching or holding. `vi.restoreAllMocks` ends it. */
+export function muteTables(): void {
+  vi.spyOn(LobbyObject.prototype, "tableChanged").mockReturnValue();
 }
 
 export function runLobbyAlarm(code: string): Promise<boolean> {

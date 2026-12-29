@@ -113,7 +113,7 @@ function stubMe(me: () => Account | null): void {
     const user = me();
     return user === null
       ? new Response(null, { status: 401 })
-      : Response.json({ user });
+      : Response.json({ user, tableId: null });
   });
 }
 

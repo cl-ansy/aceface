@@ -18,14 +18,14 @@ import type {
 } from "@aceface/engine/blackjack";
 import { seatedTable } from "@aceface/engine/blackjack/testing";
 
+import { createRemoteTable } from "@/connection/RemoteTable";
 import {
-  createRemoteTable,
   FIRST_RETRY_MS,
   HEARTBEAT_MS,
   HEARTBEAT_TIMEOUT_MS,
   MAX_RETRY_MS,
   MAX_SIGN_IN_REFUSALS,
-} from "@/connection/RemoteTable";
+} from "@/connection/serverSocket";
 import { onOwnClock } from "@/connection/blackjack";
 import type { BlackjackTypes, TableConnection } from "@/connection/blackjack";
 import type {
@@ -95,7 +95,7 @@ async function connect(
   const connection = createRemoteTable<BlackjackTypes>({
     socketUrl: SOCKET_URL,
     lookUp,
-    session: { signIn, close: vi.fn() },
+    session: { signIn },
     win,
     onOwnClock,
     random,

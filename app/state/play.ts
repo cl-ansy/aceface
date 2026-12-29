@@ -38,6 +38,7 @@ import {
   youAtom,
   yourSeatsAtom,
 } from "@/state/tableViews";
+import { leaveForLobbyAtom } from "@/state/switching";
 import { usableWalletAtom } from "@/state/wallet";
 
 /**
@@ -66,6 +67,13 @@ export const sendIntentAtom = atom(null, (get, set, action: PlayerAction) => {
     }
   }
   set(sendActionAtom, action);
+});
+
+/** Leaves your seat for the lobby, or only leaves it where there's none to go to. */
+export const leaveSeatAtom = atom(null, (_get, set) => {
+  if (!set(leaveForLobbyAtom)) {
+    set(sendIntentAtom, { type: "leave" });
+  }
 });
 
 /** Sits you down with your whole balance. */

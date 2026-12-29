@@ -11,7 +11,6 @@ import {
   copyOutcomeText,
   moneyElsewhereText,
   NEW_TABLE_FAILURE_TEXT,
-  tableItems,
 } from "@/scene/common/panels/tableText";
 import TableScreens from "@/scene/common/panels/TableScreens";
 import {
@@ -75,53 +74,6 @@ function nameDescription(html: string): string {
     .join(" ");
 }
 
-describe("the menu's items for tables", () => {
-  it("are left out with no account", () => {
-    expect(tableItems(false, CODE, false)).toEqual([]);
-  });
-
-  it("find, make and join tables at main", () => {
-    expect(tableItems(true, MAIN_TABLE, false)).toEqual([
-      "lobby",
-      "new",
-      "join",
-      "roulette",
-    ]);
-  });
-
-  it("lead to main from the roulette table, which has no code to invite with", () => {
-    expect(tableItems(true, ROULETTE_TABLE, false)).toEqual([
-      "lobby",
-      "new",
-      "join",
-      "main",
-    ]);
-  });
-
-  it("invite and lead back to both at a table with a code", () => {
-    expect(tableItems(true, CODE, false)).toEqual([
-      "lobby",
-      "invite",
-      "new",
-      "join",
-      "main",
-      "roulette",
-    ]);
-  });
-});
-
-describe("the menu's items at a missing table", () => {
-  it("leave out Invite, whose link would be dead", () => {
-    expect(tableItems(true, CODE, true)).toEqual([
-      "lobby",
-      "new",
-      "join",
-      "main",
-      "roulette",
-    ]);
-  });
-});
-
 /** The game picked in New table. */
 function pickedGame(html: string): string | undefined {
   const radios = html.match(/<input[^>]*type="radio"[^>]*>/g) ?? [];
@@ -158,7 +110,7 @@ describe("New table", () => {
 
   it("says anyone can join, and when", () => {
     expect(screen("new")).toMatch(
-      /in the lobby while someone is seated, and anyone\s+can join\./,
+      /in Player tables while someone is seated, and\s+anyone can join\./,
     );
   });
 
@@ -194,7 +146,7 @@ describe("New table", () => {
     refused("nameNotAllowed");
 
     expect(nameDescription(screen("new"))).toContain(
-      "Your table is in the lobby",
+      "Your table is in Player tables",
     );
   });
 
@@ -286,10 +238,10 @@ function statusText(markup: string): string | undefined {
   return /<p role="status"[^>]*>(.*?)<\/p>/.exec(markup)?.[1];
 }
 
-/** The lobby with these tables in it. */
+/** Player tables with these in it. */
 function lobbyWith(...tables: ReadonlyArray<LobbyTable>): string {
   store.set(lobbyAtom, { tables, status: "loaded" });
-  return screen("lobby");
+  return screen("playerTables");
 }
 
 /** The seats in this table's row, as they're drawn. */
@@ -306,7 +258,7 @@ function joinKey(markup: string, name: string): string | undefined {
   )?.[1];
 }
 
-describe("the lobby's rows", () => {
+describe("the rows in Player tables", () => {
   it("have the table's name", () => {
     expect(lobbyWith(NIGHT_OWLS)).toContain(">Night Owls<");
   });
@@ -319,31 +271,6 @@ describe("the lobby's rows", () => {
     const markup = lobbyWith({ ...NIGHT_OWLS, name: null });
 
     expect(markup.match(/>ABC234</g)).toHaveLength(1);
-  });
-
-  it("have no code for the main table", () => {
-    expect(
-      lobbyWith({ ...NIGHT_OWLS, code: MAIN_TABLE, name: null }),
-    ).not.toContain(">main<");
-  });
-
-  it("call the main table by its name", () => {
-    store.set(currentTableAtom, CODE);
-
-    expect(
-      lobbyWith({ ...NIGHT_OWLS, code: MAIN_TABLE, name: null }),
-    ).toContain(">Blackjack table<");
-  });
-
-  it("call the roulette table by its name", () => {
-    expect(
-      lobbyWith({
-        ...NIGHT_OWLS,
-        code: ROULETTE_TABLE,
-        name: null,
-        game: "roulette",
-      }),
-    ).toContain(">Roulette table<");
   });
 
   it("have a roulette table's game", () => {
@@ -446,11 +373,11 @@ describe("the lobby's rows", () => {
   });
 });
 
-describe("the lobby", () => {
+describe("the players' tables", () => {
   it("says it's loading before the first list", () => {
     store.set(lobbyAtom, { tables: null, status: "loading" });
 
-    expect(screen("lobby")).toContain("Loading…");
+    expect(screen("playerTables")).toContain("Loading…");
   });
 
   it("tells a screen reader how many tables came", () => {
@@ -466,7 +393,7 @@ describe("the lobby", () => {
   it("tells a screen reader it's being refreshed", () => {
     store.set(lobbyAtom, { tables: [NIGHT_OWLS], status: "loading" });
 
-    expect(statusText(screen("lobby"))).toBe("Refreshing…");
+    expect(statusText(screen("playerTables"))).toBe("Refreshing…");
   });
 
   it("keeps the count out of sight beside its rows", () => {
@@ -486,19 +413,21 @@ describe("the lobby", () => {
   it("says when the list didn't come", () => {
     store.set(lobbyAtom, { tables: null, status: "noAnswer" });
 
-    expect(screen("lobby")).toContain("No answer.");
+    expect(screen("playerTables")).toContain("No answer.");
   });
 
   it("says when the session has ended", () => {
     store.set(lobbyAtom, { tables: null, status: "sessionEnded" });
 
-    expect(screen("lobby")).toContain("Your session has ended.");
+    expect(screen("playerTables")).toContain("Your session has ended.");
   });
 
   it("keeps its rows beside a failed refresh", () => {
     store.set(lobbyAtom, { tables: [NIGHT_OWLS], status: "failed" });
 
-    expect(screen("lobby")).toMatch(/Night Owls.*Something went wrong\./s);
+    expect(screen("playerTables")).toMatch(
+      /Night Owls.*Something went wrong\./s,
+    );
   });
 
   it("says why you can't switch once, whatever it lists", () => {
@@ -553,15 +482,27 @@ describe("Invite", () => {
 
     expect(screen("invite")).toContain('value="ABC234"');
   });
+
+  it("shows the link to the lobby at one of its tables", () => {
+    store.set(currentTableAtom, "K7M2QX-roulette-1");
+
+    expect(screen("invite")).toContain('value="https://gambaly.com/l/K7M2QX"');
+  });
 });
 
 describe("moneyElsewhereText", () => {
   it.each([
-    [MAIN_TABLE, "Your credits are at the blackjack table."],
-    [ROULETTE_TABLE, "Your credits are at the roulette table."],
+    [MAIN_TABLE, "Your credits are at the old blackjack table."],
+    [ROULETTE_TABLE, "Your credits are at the old roulette table."],
     [CODE, "Your credits are at table ABC234."],
+    ["K7M2QX-blackjack-1", "Your credits are at the blackjack table."],
+    ["K7M2QX-roulette-2", "Your credits are at roulette table 2."],
+    [
+      "ABC234-blackjack-1",
+      "Your credits are at the blackjack table in another lobby.",
+    ],
   ])("says where %s is", (table, text) => {
-    expect(moneyElsewhereText(table)).toBe(text);
+    expect(moneyElsewhereText(table, "K7M2QX")).toBe(text);
   });
 });
 

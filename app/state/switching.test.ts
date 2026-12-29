@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import type { Hand } from "@aceface/engine/blackjack";
 
-import { tableAt } from "@/connection/tablePath";
 import { BALL_LANDS_MS } from "@/scene/roulette/timeline/timing";
 import {
   ANSWER_TIMEOUT_MS,
@@ -374,17 +373,14 @@ describe("money at another table", () => {
     expect(store.get(moneyElsewhereAtom)).toBeNull();
   });
 
-  it.each(["/", "/t/blackjack"])(
-    "isn't elsewhere at %s when main has it",
-    (path) => {
-      const { store, report } = sharedTable({ seats: [1], you: null });
-      store.set(currentTableAtom, tableAt(path));
+  it("isn't elsewhere at main when main has it", () => {
+    const { store, report } = sharedTable({ seats: [1], you: null });
+    store.set(currentTableAtom, "main");
 
-      report(0, { tableId: "main" });
+    report(0, { tableId: "main" });
 
-      expect(store.get(moneyElsewhereAtom)).toBeNull();
-    },
-  );
+    expect(store.get(moneyElsewhereAtom)).toBeNull();
+  });
 
   it("doesn't leave you broke", () => {
     expect(playingElsewhere().store.get(isBrokeAtom)).toBe(false);

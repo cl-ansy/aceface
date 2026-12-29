@@ -2,6 +2,7 @@ import { createStore } from "jotai";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { watchForNewVersion } from "@/navigation/newVersion";
+import { lobbyStatusAtom } from "@/state/lobby";
 import { connectionStatusAtom } from "@/state/table";
 
 const SCRIPT_URL = "https://gambaly.com/assets/index-R0Cq1kkQ.js";
@@ -36,6 +37,19 @@ async function pageAfter(...answers: ReadonlyArray<() => Promise<Response>>) {
 
 it("is out once the page no longer has this script", async () => {
   expect(await pageAfter(async () => new Response(NEW_PAGE))).toBe(true);
+});
+
+it("is looked for once the lobby is back too", async () => {
+  const store = createStore();
+  const isNewVersionOut = watchForNewVersion(store, SCRIPT_URL);
+  fetchStub.mockImplementation(async () => new Response(NEW_PAGE));
+
+  store.set(lobbyStatusAtom, "online");
+  await new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+
+  expect(isNewVersionOut()).toBe(true);
 });
 
 it("isn't out while the page still has it", async () => {

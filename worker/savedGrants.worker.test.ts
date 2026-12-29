@@ -5,6 +5,7 @@ import { env, exports } from "cloudflare:workers";
 import {
   afterAll,
   afterEach,
+  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -26,6 +27,7 @@ import type { Guest } from "./testing/guest.ts";
 import { changeBalance } from "./testing/ledger.ts";
 import { joinTable, stackTable } from "./testing/seats.ts";
 import type { TablePlayer } from "./testing/seats.ts";
+import { LOBBY_BLACKJACK, openTestLobby } from "./testing/testLobby.ts";
 import {
   endClients,
   holdWallet,
@@ -51,6 +53,8 @@ const db = requestPool();
 let lastEmail = "";
 let requestCount = 0;
 let players: Array<TablePlayer> = [];
+
+beforeAll(openTestLobby);
 
 afterAll(() => db.end());
 
@@ -180,7 +184,7 @@ async function sit(guest: Guest, seat: SeatNumber): Promise<TablePlayer> {
 }
 
 function sittingOf(userId: string): LedgerSitting {
-  return { userId, tableId: "main", ref: crypto.randomUUID() };
+  return { userId, tableId: LOBBY_BLACKJACK, ref: crypto.randomUUID() };
 }
 
 describe("saving an account with no seat", () => {
@@ -252,7 +256,7 @@ describe("saving an account from a seat", () => {
 
     const player = await join(await save(guest));
 
-    expect(await player.nextWallet()).toEqual(wallet(0, 0, "main"));
+    expect(await player.nextWallet()).toEqual(wallet(0, 0, LOBBY_BLACKJACK));
   });
 
   test.each([
@@ -289,7 +293,7 @@ describe("saving an account from a seat", () => {
     const midRound = await walletOf(guest.id);
     five.act(5, { type: "stand" });
     const settled = await player.nextWallet();
-    expect(midRound).toEqual(wallet(0, 0, "main"));
+    expect(midRound).toEqual(wallet(0, 0, LOBBY_BLACKJACK));
     expect(settled).toEqual(wallet(SAVED_BALANCE_CENTS));
   });
 });

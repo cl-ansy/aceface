@@ -1,7 +1,7 @@
 import type { CardName } from "@aceface/engine";
 import { MARKER_CENTS } from "@aceface/engine/blackjack";
 import { evictDurableObject } from "cloudflare:test";
-import { describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
 import { readNames } from "../accounts/playerNames.ts";
@@ -11,6 +11,7 @@ import type { Guest } from "../testing/guest.ts";
 import { holdAnswer, newHold } from "../testing/holds.ts";
 import type { Hold } from "../testing/holds.ts";
 import { changeBalance, refuseLedger } from "../testing/ledger.ts";
+import { muteTables } from "../testing/lobbies.ts";
 import { failures, logged } from "../testing/logs.ts";
 import {
   AT_TABLE_WALLET,
@@ -30,18 +31,18 @@ import {
   postMarker,
   runNextAlarm,
   seated,
-  setUpMainTable,
+  setUpBlackjackTable,
   skipRetryWait,
   stored,
   wallet,
   WALLET_READ,
-} from "../testing/mainTable.ts";
+} from "../testing/blackjackTable.ts";
 import {
   failNextQuery,
   interceptQuery,
   watchQueries,
 } from "../testing/queries.ts";
-import { mainTable } from "../testing/seats.ts";
+import { blackjackTable } from "../testing/seats.ts";
 import type { TablePlayer } from "../testing/seats.ts";
 
 // Seats 3 and 5 get 11 and 18, and lose to the dealer's 19.
@@ -54,7 +55,9 @@ const BOTH_LOSE_SHOE: ReadonlyArray<CardName> = [
   "C9",
 ];
 
-setUpMainTable();
+setUpBlackjackTable();
+
+beforeEach(muteTables);
 
 /** Seat 3, released while seat 5 plays on. */
 async function releasedForMissedBets() {
@@ -174,7 +177,7 @@ describe("a player's wallet", () => {
       const { three, five } = await leftMidHand();
       three.player.socket.close();
       const back = await join(three.guest.cookie);
-      await mainTable().reportWallet(three.guest.id);
+      await blackjackTable().reportWallet(three.guest.id);
       const beforeTheRoundEnds = back.wallets.length;
 
       await leave(five.player, 5);
@@ -214,7 +217,7 @@ describe("a player's wallet", () => {
 
   test("is reported after a payout the table died on", async () => {
     const guest = await leftUnpaid();
-    await evictDurableObject(mainTable());
+    await evictDurableObject(blackjackTable());
     const back = await join(guest.cookie);
 
     await runNextAlarm();
@@ -244,7 +247,7 @@ describe("a player's wallet", () => {
   test("isn't reported empty while Postgres won't take the payout", async () => {
     const guest = await leftUnpaid();
     const back = await join(guest.cookie);
-    await mainTable().reportWallet(guest.id);
+    await blackjackTable().reportWallet(guest.id);
 
     await runNextAlarm();
 
@@ -256,7 +259,7 @@ describe("a player's wallet", () => {
     const { guest, player } = await seated(3);
     await player.nextWallet();
     const slow = holdAnswer(WALLET_READ);
-    const early = mainTable().reportWallet(guest.id);
+    const early = blackjackTable().reportWallet(guest.id);
     await slow.held();
 
     await leave(player, 3);
@@ -273,7 +276,7 @@ describe("a player's wallet", () => {
     const { guest, player } = await seated(3);
     await player.nextWallet();
     const slow = holdAnswer(WALLET_READ);
-    const early = mainTable().reportWallet(guest.id);
+    const early = blackjackTable().reportWallet(guest.id);
     await slow.held();
     vi.spyOn(console, "error").mockReturnValue();
     await refuseLedger("TRUE");
@@ -295,7 +298,7 @@ describe("a player's wallet", () => {
     await player.nextWallet();
     failNextQuery(WALLET_READ);
 
-    await mainTable().reportWallet(guest.id);
+    await blackjackTable().reportWallet(guest.id);
 
     expect(await player.nextWallet()).toEqual(AT_TABLE_WALLET);
     expect(logged(log)).toMatchObject([
@@ -378,7 +381,7 @@ describe("the names of who's seated", () => {
   test("are still right once the table has slept", async () => {
     const { guest, player } = await seated(3);
     await player.nextNames();
-    await evictDurableObject(mainTable());
+    await evictDurableObject(blackjackTable());
 
     await join((await createGuest()).cookie);
 
@@ -406,11 +409,11 @@ describe("the names of who's seated", () => {
     const { player } = await seated(3);
     await player.nextNames();
     interceptQuery(NAMES_READ, async (read) => {
-      await mainTable().reportNames();
+      await blackjackTable().reportNames();
       return read();
     });
 
-    await mainTable().reportNames();
+    await blackjackTable().reportNames();
 
     const received = await unreadMessages(player);
     expect(
@@ -425,7 +428,7 @@ describe("the names of who's seated", () => {
     await player.nextNames();
     failNextQuery(NAMES_READ);
 
-    await mainTable().reportNames();
+    await blackjackTable().reportNames();
 
     expect(await player.nextNames()).toEqual([
       { seat: 3, name: await nameOf(guest) },
@@ -451,7 +454,7 @@ async function newCrowd(size: number): Promise<ReadonlyArray<Guest>> {
 /** A crowd that connects while the first of its reads waits for Postgres. */
 async function crowdArrived() {
   const { guest: seatedGuest } = await seated(3);
-  await evictDurableObject(mainTable());
+  await evictDurableObject(blackjackTable());
   const crowd = await newCrowd(CROWD_SIZE);
   const walletRead = holdAnswer(WALLET_READ);
   const namesRead = holdAnswer(NAMES_READ);
@@ -623,7 +626,7 @@ describe("a crowd that connects at once", () => {
       await join(first.cookie);
       const queued = await join(second.cookie);
       await slow.held();
-      await mainTable().reportWallet(second.id);
+      await blackjackTable().reportWallet(second.id);
       await queued.nextWallet();
       skipRetryWait();
 

@@ -29,14 +29,22 @@ afterEach(() => {
 });
 
 function answerWith(user: unknown): void {
-  fetchStub.mockResolvedValue(Response.json({ user }));
+  fetchStub.mockResolvedValue(Response.json({ user, tableId: null }));
 }
 
 describe("readAccount", () => {
   it.each([GUEST, PLAYER])("finds $id", async (user) => {
     answerWith({ ...user, isAnonymous: user.email === null });
 
-    expect(await readAccount()).toEqual(user);
+    expect(await readAccount()).toEqual({ user, tableId: null });
+  });
+
+  it("says which table has the player's money", async () => {
+    fetchStub.mockResolvedValue(
+      Response.json({ user: GUEST, tableId: "K7M2QX-roulette-1" }),
+    );
+
+    expect(await readAccount()).toMatchObject({ tableId: "K7M2QX-roulette-1" });
   });
 
   it("is signed out on a 401", async () => {

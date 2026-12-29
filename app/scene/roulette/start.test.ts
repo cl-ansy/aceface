@@ -1,23 +1,20 @@
 import { createStore } from "jotai";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import type { ServerAccess } from "@/connection/createTableConnection";
 import { latestSocket, stubWebSocket } from "@/connection/testing/fakeSocket";
 import { fakeWindow } from "@/connection/testing/fakeWindow";
 import { ROULETTE_TABLE } from "@/connection/tablePath";
 import { startRoulette } from "@/scene/roulette/start";
-import type { Account } from "@/session/account";
 
-const GUEST: Account = {
-  id: "ada",
-  email: null,
-  name: "Guest 4821",
-  canPickName: false,
+const ACCESS: ServerAccess = {
+  session: { signIn: () => Promise.resolve("signedIn") },
+  lookUp: (table) => Promise.resolve({ kind: "found", code: table }),
 };
 
 beforeEach(() => {
   vi.useFakeTimers();
   stubWebSocket();
-  vi.stubGlobal("fetch", async () => Response.json({ user: GUEST }));
 });
 
 afterEach(() => {
@@ -28,7 +25,7 @@ afterEach(() => {
 /** A table whose socket has just opened. */
 async function openTable() {
   const { win, listenerCount } = fakeWindow("https://gambaly.com");
-  const leave = startRoulette(createStore(), win, ROULETTE_TABLE, vi.fn());
+  const leave = startRoulette(createStore(), win, ROULETTE_TABLE, ACCESS);
   await vi.waitFor(() => latestSocket());
   const socket = latestSocket();
   socket.open();
@@ -57,5 +54,5 @@ it("stops listening to the page", async () => {
 
   leave();
 
-  expect([before, listenerCount()]).toEqual([4, 0]);
+  expect([before, listenerCount()]).toEqual([5, 0]);
 });

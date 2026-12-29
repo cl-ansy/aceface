@@ -1,6 +1,7 @@
 import { exports } from "cloudflare:workers";
 
 import { ORIGIN } from "./guest.ts";
+import { LOBBY_BLACKJACK } from "./testLobby.ts";
 
 type Closed = { readonly code: number };
 
@@ -14,7 +15,7 @@ export type TestSocket = {
 
 export function requestSocket(
   headers: Record<string, string> = {},
-  table = "main",
+  table = LOBBY_BLACKJACK,
 ): Promise<Response> {
   return exports.default.fetch(`${ORIGIN}/table/${table}/socket`, {
     headers: { upgrade: "websocket", origin: ORIGIN, ...headers },

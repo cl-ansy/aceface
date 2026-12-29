@@ -253,7 +253,7 @@ describe("opening a dialog about tables", () => {
   });
 });
 
-describe("the lobby", () => {
+describe("the players' tables", () => {
   beforeEach(() => {
     fetchStub.mockImplementation(async () =>
       Response.json({ tables: [NIGHT_OWLS] }),
@@ -261,7 +261,7 @@ describe("the lobby", () => {
   });
 
   it("loads as it's opened", async () => {
-    store.set(tableDialogAtom, "lobby");
+    store.set(tableDialogAtom, "playerTables");
 
     await vi.waitFor(() => {
       expect(store.get(lobbyAtom)).toEqual({
@@ -274,7 +274,7 @@ describe("the lobby", () => {
   it("shows no rows from the last time it was open", async () => {
     await store.set(loadLobbyAtom);
 
-    store.set(tableDialogAtom, "lobby");
+    store.set(tableDialogAtom, "playerTables");
 
     expect(store.get(lobbyAtom)).toEqual({ tables: null, status: "loading" });
   });

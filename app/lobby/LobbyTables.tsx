@@ -1,0 +1,256 @@
+import { Fragment } from "react";
+import { useAtomValue, useSetAtom } from "jotai";
+
+import { Button } from "@/components/ui/Button";
+import type { StoppedStatus } from "@/connection/TableConnection";
+import { BAR_ID, focusBar } from "@/lib/barFocus";
+import { formatAmount } from "@/lib/currency";
+import { useArrivalFocus } from "@/lib/useArrivalFocus";
+import { cn } from "@/lib/utils";
+import { FreeSeats } from "@/lobby/FreeSeats";
+import {
+  BACK_ONCE_IN_LOBBY,
+  CLOSING,
+  isFull,
+  LOBBY_NOTICE_TEXT,
+  LOBBY_OPENED_ELSEWHERE,
+  peopleText,
+  phaseText,
+  tableAction,
+  tableActionLabel,
+  tableTitle,
+} from "@/lobby/lobbyText";
+import { usePointing } from "@/lobby/usePointing";
+import { tableStanding } from "@/navigation/tableStanding";
+import { NoticeRow } from "@/scene/common/hud/NoticeRow";
+import { STOPPED_TEXT, StoppedNotice } from "@/scene/common/hud/StoppedNotice";
+import { moneyElsewhereText } from "@/scene/common/panels/tableText";
+import { playAsGuestAtom } from "@/state/accountAtoms";
+import {
+  lobbyNoticeAtom,
+  lobbyStatusAtom,
+  lobbyStoppedAtom,
+  lobbyViewAtom,
+  seatTableAtom,
+} from "@/state/lobby";
+import { isListOpenAtom, toggleListAtom } from "@/state/lobbyScene";
+import { switchTableAtom } from "@/state/switching";
+
+import { parseLobbyTable } from "../../apiContract.ts";
+import type { LobbyTableView, LobbyView } from "../../apiContract.ts";
+
+const GO_BACK = "Go back";
+const LIST_ID = "lobby-tables";
+
+/** Everyone at a table, with what they've bet on this round. */
+function SeatedPlayers({ taken }: Pick<LobbyTableView, "taken">) {
+  return (
+    <p className="text-text-muted wrap-break-word">
+      {taken.map(({ seat, name, betCents }, index) => (
+        <Fragment key={seat}>
+          {index > 0 && " "}
+          {/* Goes to the next line whole, and breaks only when it's longer than one. */}
+          <span className="inline-block max-w-full">
+            {name}
+            {betCents > 0 && (
+              <span className="text-text"> bets {formatAmount(betCents)}</span>
+            )}
+            {index < taken.length - 1 && ","}
+          </span>
+        </Fragment>
+      ))}
+    </p>
+  );
+}
+
+function TableRow({ table }: { table: LobbyTableView }) {
+  const isYours = useAtomValue(seatTableAtom) === table.name;
+  const switchTable = useSetAtom(switchTableAtom);
+  const { name, minBetCents, seats, taken } = table;
+  const title = tableTitle(table);
+  const phase = phaseText(table.phase);
+  const action = tableAction(table, isYours);
+  const pointing = usePointing(name);
+  return (
+    <li
+      {...pointing}
+      className="border-line flex items-center justify-between gap-4 border-t-2
+        py-3"
+    >
+      {/* At the top, so the names of tables side by side line up. */}
+      <div className="min-w-0 self-start">
+        <h2
+          className={cn("caps text-state", isFull(table) && "text-text-muted")}
+        >
+          {title}
+        </h2>
+        <p className="text-text-muted mt-1 flex flex-wrap gap-x-4">
+          <span>Min {formatAmount(minBetCents)}</span>
+          <FreeSeats seats={seats} taken={taken} />
+          {phase !== null && <span>{phase}</span>}
+        </p>
+        {taken.length > 0 && <SeatedPlayers taken={taken} />}
+      </div>
+      {action === null ? (
+        <span className="shrink-0">{CLOSING}</span>
+      ) : (
+        <Button
+          variant="side"
+          size="side"
+          className="min-w-side-key-short"
+          aria-label={tableActionLabel(action, title)}
+          onClick={() => switchTable(name)}
+        >
+          {action}
+        </Button>
+      )}
+    </li>
+  );
+}
+
+/** How many are in the lobby, and who. One that's waking up can name nobody for a moment, so none says nothing. */
+function People({
+  people,
+  hasNames,
+}: Pick<LobbyView, "people"> & { hasNames: boolean }) {
+  return people.length === 0 ? null : (
+    <p className="text-text-muted line-clamp-2 min-w-0">
+      <span className="text-text font-bold">{peopleText(people.length)}</span>
+      {hasNames && ` ${people.join(", ")}`}
+    </p>
+  );
+}
+
+/** Where your money is, and the way back there. A lobby's table opens only from its lobby, so until you're in one there's no key. */
+function WayBack({ table }: { table: string }) {
+  const lobby = useAtomValue(lobbyViewAtom);
+  const isStopped = useAtomValue(lobbyStoppedAtom) !== null;
+  const switchTable = useSetAtom(switchTableAtom);
+  const standing = tableStanding(table, lobby, table);
+  // One in another lobby has to be let into that one first.
+  if (standing === "waiting" || (standing === "missing" && isStopped)) {
+    return (
+      <p className="shrink-0 pb-3">
+        {moneyElsewhereText(table, parseLobbyTable(table)?.lobby ?? null)}{" "}
+        {BACK_ONCE_IN_LOBBY}
+      </p>
+    );
+  }
+  return (
+    <div className="shrink-0 pb-3">
+      <NoticeRow
+        sideActions={[]}
+        text={<p>{moneyElsewhereText(table, lobby?.code ?? null)}</p>}
+      >
+        <Button
+          // The way into the lobby is the main key while it's stopped.
+          variant={isStopped ? "side" : "main"}
+          onClick={() => switchTable(table)}
+        >
+          {GO_BACK}
+        </Button>
+      </NoticeRow>
+    </div>
+  );
+}
+
+function LobbyStopped({ stopped }: { stopped: StoppedStatus }) {
+  const isTrying = useAtomValue(lobbyStatusAtom) !== stopped;
+  const playAsGuest = useSetAtom(playAsGuestAtom);
+  const { title, reason } =
+    stopped === "openedElsewhere"
+      ? LOBBY_OPENED_ELSEWHERE
+      : STOPPED_TEXT[stopped];
+  const guestAction = {
+    label: "Play as a guest",
+    disabled: isTrying,
+    onClick: () => {
+      playAsGuest();
+      focusBar();
+    },
+  };
+  return (
+    <>
+      <h2 className="caps text-state pb-1.5">{title}</h2>
+      <StoppedNotice
+        stopped={stopped}
+        reason={reason}
+        sideActions={stopped === "signedOut" ? [guestAction] : []}
+      />
+    </>
+  );
+}
+
+/** One line that opens into the list of tables above it, so its key stays put. */
+function Tables({ lobby }: { lobby: LobbyView }) {
+  const isOpen = useAtomValue(isListOpenAtom);
+  const toggleList = useSetAtom(toggleListAtom);
+  return (
+    <>
+      {isOpen && (
+        <ul
+          id={LIST_ID}
+          className="bar:grid-cols-2 bar:gap-x-6 grid min-h-0 overflow-y-auto"
+        >
+          {lobby.tables.map((table) => (
+            <TableRow key={table.name} table={table} />
+          ))}
+        </ul>
+      )}
+      <div
+        className={cn(
+          "flex shrink-0 items-center gap-4",
+          isOpen && "border-line border-t-2 pt-2",
+        )}
+      >
+        <People people={lobby.people} hasNames={isOpen} />
+        <Button
+          variant="side"
+          size="side"
+          className="min-w-side-key-short ml-auto"
+          aria-label={isOpen ? "Close the tables" : undefined}
+          aria-expanded={isOpen}
+          aria-controls={LIST_ID}
+          onClick={toggleList}
+        >
+          {isOpen ? "Close" : "Tables"}
+        </Button>
+      </div>
+    </>
+  );
+}
+
+/** The lobby's people and tables at the foot of the screen, or why you're not in it. */
+export function LobbyTables() {
+  useArrivalFocus();
+  const lobby = useAtomValue(lobbyViewAtom);
+  const stopped = useAtomValue(lobbyStoppedAtom);
+  const notice = useAtomValue(lobbyNoticeAtom);
+  const seatTable = useAtomValue(seatTableAtom);
+  const wayBackTable = stopped === "signedOut" ? null : seatTable;
+  return (
+    <section
+      id={BAR_ID}
+      tabIndex={-1}
+      aria-label="Lobby"
+      className={cn(
+        `focus-visible:focus-ring pointer-events-auto mt-auto flex min-h-0
+        flex-col -outline-offset-3! outline-none`,
+        (stopped !== null || lobby !== null || wayBackTable !== null) &&
+          `bg-surface px-safe-2 pt-3
+          pb-[max(0.5rem,env(safe-area-inset-bottom))]`,
+      )}
+    >
+      <div className="bar:mx-auto bar:max-w-keys flex min-h-0 w-full flex-col">
+        {/* Always here, since a screen reader only reads changes to a live
+            region it already knows. */}
+        <p role="status" className="shrink-0 pb-3 empty:sr-only">
+          {lobby !== null && notice !== null && LOBBY_NOTICE_TEXT[notice]}
+        </p>
+        {wayBackTable !== null && <WayBack table={wayBackTable} />}
+        {stopped !== null && <LobbyStopped stopped={stopped} />}
+        {stopped === null && lobby !== null && <Tables lobby={lobby} />}
+      </div>
+    </section>
+  );
+}

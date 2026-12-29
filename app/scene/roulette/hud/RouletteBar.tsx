@@ -4,6 +4,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { Button } from "@/components/ui/Button";
 import { accountAtom, playAsGuestAtom } from "@/state/accountAtoms";
 import { BAR_ID, focusBar } from "@/lib/barFocus";
+import { useArrivalFocus } from "@/lib/useArrivalFocus";
 import { cn } from "@/lib/utils";
 import { BankruptcyDialog } from "@/scene/common/hud/BankruptcyDialog";
 import { LostSeatNotice } from "@/scene/common/hud/LostSeatNotice";
@@ -25,6 +26,7 @@ import { RouletteCountdown } from "@/scene/roulette/hud/RouletteCountdown";
 import { ROULETTE_KEYS } from "@/scene/roulette/hud/shortcuts";
 import { useRouletteShortcuts } from "@/scene/roulette/hud/useRouletteShortcuts";
 import { bankruptcyQuestionAtom, takeMarkerAtom } from "@/state/debt";
+import { lobbyCodeAtom } from "@/state/lobby";
 import { phoneViewportAtom } from "@/state/phoneViewport";
 import {
   areBetsLockedAtom,
@@ -243,6 +245,7 @@ function useSideActions(state: BarState): ReadonlyArray<SideAction> {
   const playAsGuest = useSetAtom(playAsGuestAtom);
   const setBankruptcyQuestion = useSetAtom(bankruptcyQuestionAtom);
   const setTableDialog = useSetAtom(tableDialogAtom);
+  const switchTable = useSetAtom(switchTableAtom);
   if (state.kind === "broke" && state.bankruptcy === "open") {
     return [
       {
@@ -277,7 +280,7 @@ function useSideActions(state: BarState): ReadonlyArray<SideAction> {
         {
           label: LOBBY,
           disabled: false,
-          onClick: () => setTableDialog("lobby"),
+          onClick: () => switchTable(null),
         },
       ]
     : [];
@@ -317,7 +320,7 @@ function MainKeys({
   const takeMarker = useSetAtom(takeMarkerAtom);
   const canSwitchTable = useAtomValue(canSwitchTableAtom);
   const switchTable = useSetAtom(switchTableAtom);
-  const setTableDialog = useSetAtom(tableDialogAtom);
+  const lobby = useAtomValue(lobbyCodeAtom);
   switch (state.kind) {
     case "stopped":
       return (
@@ -339,7 +342,7 @@ function MainKeys({
       return (
         <NoticeRow
           sideActions={sideActions}
-          text={<p>{moneyElsewhereText(state.table)}</p>}
+          text={<p>{moneyElsewhereText(state.table, lobby)}</p>}
         >
           <Button
             disabled={!canSwitchTable}
@@ -353,7 +356,11 @@ function MainKeys({
       return <JoinKey />;
     case "seatsTaken":
       return (
-        <Button className="w-full" onClick={() => setTableDialog("lobby")}>
+        <Button
+          className="w-full"
+          disabled={!canSwitchTable}
+          onClick={() => switchTable(null)}
+        >
           {LOBBY}
         </Button>
       );
@@ -375,6 +382,7 @@ export function RouletteBar() {
 }
 
 function Bar({ state }: { state: BarState }) {
+  useArrivalFocus();
   const isPhone = useAtomValue(phoneViewportAtom);
   const sideActions = useSideActions(state);
   const isSeated =

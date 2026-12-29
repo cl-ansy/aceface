@@ -3,6 +3,7 @@ import { env, exports } from "cloudflare:workers";
 import {
   afterAll,
   afterEach,
+  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -31,6 +32,7 @@ import { changeBalance } from "./testing/ledger.ts";
 import { failNextQuery, watchQueries } from "./testing/queries.ts";
 import { joinTable } from "./testing/seats.ts";
 import { requestSocket } from "./testing/socket.ts";
+import { LOBBY_BLACKJACK, openTestLobby } from "./testing/testLobby.ts";
 import { waitFor } from "./testing/waitFor.ts";
 
 type Me = {
@@ -57,6 +59,8 @@ const LOOP_REQUESTS = 201;
 const OLD_USER_ID = "5LekVNnl7AHtJHycS4bm9ARRi9DsuRo7";
 
 const db = requestPool();
+
+beforeAll(openTestLobby);
 
 afterAll(() => db.end());
 
@@ -139,7 +143,34 @@ describe("GET /api/me", () => {
         name: expect.stringMatching(/^Guest \d{4}$/),
         canPickName: false,
       },
+      tableId: null,
     });
+  });
+
+  test("says which table has the player's money", async () => {
+    const page = await joinTable(cookie);
+    page.sit(3);
+    await page.until("seatJoined");
+
+    const response = await getMe();
+
+    expect(await response.json()).toMatchObject({ tableId: LOBBY_BLACKJACK });
+    page.act(3, { type: "leave" });
+    await page.until("seatLeft");
+    page.socket.close();
+  });
+
+  test("names no table once the player has left it", async () => {
+    const page = await joinTable(cookie);
+    page.sit(3);
+    await page.until("seatJoined");
+    page.act(3, { type: "leave" });
+    await page.until("seatLeft");
+
+    await waitFor(async () => {
+      expect(await (await getMe()).json()).toMatchObject({ tableId: null });
+    });
+    page.socket.close();
   });
 
   test("opens a new guest's wallet with the starting grant", async () => {
@@ -555,6 +586,22 @@ function linesOf(log: {
   );
 }
 
+/** Has the table fail the next time it's asked to report a wallet. */
+function failNextReport(name: string): void {
+  const getByName = exports.TableObject.getByName.bind(exports.TableObject);
+  let hasFailed = false;
+  vi.spyOn(exports.TableObject, "getByName").mockImplementation((asked) => {
+    const table = getByName(asked);
+    if (asked === name && !hasFailed) {
+      hasFailed = true;
+      vi.spyOn(table, "reportWallet").mockRejectedValue(
+        new Error("The table restarted"),
+      );
+    }
+    return table;
+  });
+}
+
 describe("the player's open pages", () => {
   test("hear about a wallet a route changed", async () => {
     await goBroke();
@@ -590,9 +637,7 @@ describe("the player's open pages", () => {
     await goBroke();
     const page = await joinTable(cookie);
     await page.nextWallet();
-    vi.spyOn(TableObject.prototype, "reportWallet").mockRejectedValueOnce(
-      new Error("The table restarted"),
-    );
+    failNextReport(LOBBY_BLACKJACK);
 
     await post("/api/wallet/markers", { key: crypto.randomUUID() });
 

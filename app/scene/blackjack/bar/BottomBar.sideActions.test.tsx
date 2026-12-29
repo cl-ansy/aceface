@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { createStore, Provider } from "jotai";
 import type { Store } from "jotai";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { publicView, viewFor } from "@aceface/engine/blackjack";
 import type { Hand, TableState } from "@aceface/engine/blackjack";
@@ -16,6 +16,7 @@ import {
   displayedViewAtom,
   sentMessageAtom,
   stoppedStatusAtom,
+  tableSwitchAtom,
   tableViewAtom,
 } from "@/state/blackjackAtoms";
 import { tableDialogAtom } from "@/state/tableAtoms";
@@ -26,14 +27,11 @@ const SIXTEEN_V_SEVEN: Hand = ["ST", "D7", "H6", "C8"];
 let store: Store;
 
 beforeEach(() => {
-  // Opening the lobby asks for its tables, which never come here.
-  vi.stubGlobal("fetch", () => new Promise(() => {}));
   store = createStore();
 });
 
 afterEach(() => {
   cleanup();
-  vi.unstubAllGlobals();
 });
 
 function sitAt(state: TableState): void {
@@ -56,10 +54,7 @@ async function press(...names: ReadonlyArray<string>): Promise<void> {
   }
 }
 
-it.each([
-  ["Lobby", "lobby"],
-  ["New table", "new"],
-])("opens %s from a full table", async (name, dialog) => {
+function turnedAwayFromFullTable(): void {
   store.set(accountAtom, {
     id: "guest-1",
     email: null,
@@ -68,10 +63,22 @@ it.each([
   });
   store.set(stoppedStatusAtom, "tableFull");
   store.set(connectionStatusAtom, "tableFull");
+}
 
-  await press(name);
+it("goes to the lobby from a full table", async () => {
+  turnedAwayFromFullTable();
 
-  expect(store.get(tableDialogAtom)).toBe(dialog);
+  await press("Lobby");
+
+  expect(store.get(tableSwitchAtom)?.table).toBeNull();
+});
+
+it("opens New table from a full table", async () => {
+  turnedAwayFromFullTable();
+
+  await press("New table");
+
+  expect(store.get(tableDialogAtom)).toBe("new");
 });
 
 it("sends a surrender", async () => {

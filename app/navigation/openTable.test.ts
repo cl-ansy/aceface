@@ -1,18 +1,33 @@
 import { createStore } from "jotai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+  fakeLobby,
+  lobbyTable,
+  lobbyView,
+} from "@/connection/testing/fakeLobby";
 import { fakeWindow } from "@/connection/testing/fakeWindow";
-import { createTableOpener, openTableAtom } from "@/navigation/openTable";
+import { isFocusOwedAtom } from "@/lib/useArrivalFocus";
+import {
+  createPlaceOpener,
+  openTableAtom,
+  placeAtom,
+} from "@/navigation/openTable";
 import type { GameStart } from "@/navigation/openTable";
+import { bindLobby } from "@/state/bindLobby";
 import { currentTableAtom } from "@/state/blackjackAtoms";
+import { lobbyNoticeAtom, seatTableAtom } from "@/state/lobby";
 
 const BLACKJACK_CODE = "ABC234";
+const LOBBY = "K7M2QX";
+const OTHER_LOBBY = "XYZ789";
+const TABLE = "K7M2QX-blackjack-1";
 
 function Page() {
   return null;
 }
 
-/** An opener whose chunks load at once unless the test says how, with what each table did, oldest first. */
+/** A page with no lobby, whose chunks load at once unless the test says how, with what each table did, oldest first. */
 function opener({
   roulette,
   isNewVersionOut = false,
@@ -29,10 +44,10 @@ function opener({
       return () => log.push(`leave ${table}`);
     },
   };
-  const openTable = createTableOpener({
+  const open = createPlaceOpener({
     store,
     win: fakeWindow("https://gambaly.com").win,
-    onAccount: vi.fn(),
+    access: { session: { signIn: vi.fn() }, lookUp: vi.fn() },
     starts: {
       blackjack: async () => loaded,
       roulette: roulette ?? (async () => loaded),
@@ -40,7 +55,29 @@ function opener({
     isNewVersionOut: () => isNewVersionOut,
     reload: () => log.push("reload"),
   });
-  return { store, log, loaded, openTable };
+  return {
+    store,
+    log,
+    loaded,
+    open,
+    openTable: (table: string) => open({ lobby: null, table }),
+  };
+}
+
+/** The same with a lobby, which has said nothing yet. */
+function openerWithLobby() {
+  const page = opener();
+  const lobby = fakeLobby();
+  bindLobby(page.store, lobby.connection);
+  return {
+    ...page,
+    ...lobby,
+    /** The table that's open, null for the lobby, and why you're there. */
+    shown: () => [
+      page.store.get(openTableAtom)?.table,
+      page.store.get(lobbyNoticeAtom),
+    ],
+  };
 }
 
 function settle(): Promise<void> {
@@ -51,6 +88,27 @@ function settle(): Promise<void> {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("the keyboard's focus", () => {
+  it("stays put on the page's first table, though the lobby came before it", () => {
+    const { store, open, send } = openerWithLobby();
+
+    open({ lobby: LOBBY, table: TABLE });
+    send(lobbyView(LOBBY));
+
+    expect(store.get(isFocusOwedAtom)).toBe(false);
+  });
+
+  it("is for the bar of a table you go to", () => {
+    const { store, open, send } = openerWithLobby();
+    open({ lobby: null, table: null });
+    send(lobbyView(LOBBY));
+
+    open({ lobby: LOBBY, table: TABLE });
+
+    expect(store.get(isFocusOwedAtom)).toBe(true);
+  });
 });
 
 describe("opening a table", () => {
@@ -163,4 +221,171 @@ describe("opening a table once a new version is out", () => {
 
     expect(log).toEqual(["open main"]);
   });
+});
+
+describe("a page with no lobby", () => {
+  it("opens main at the root", async () => {
+    const { log, open } = opener();
+
+    open({ lobby: null, table: null });
+    await settle();
+
+    expect(log).toEqual(["open main"]);
+  });
+});
+
+describe("opening the lobby", () => {
+  it("takes the address of the one you're put in", () => {
+    const { store, open, send, shown } = openerWithLobby();
+    open({ lobby: null, table: null });
+
+    send(lobbyView(LOBBY));
+
+    expect(store.get(placeAtom)).toEqual({ lobby: LOBBY, table: null });
+    expect(shown()).toEqual([null, null]);
+  });
+
+  it("says so when it's not the one you asked for", () => {
+    const { store, open, send, shown } = openerWithLobby();
+    open({ lobby: LOBBY, table: null });
+
+    send(lobbyView(OTHER_LOBBY));
+
+    expect(store.get(placeAtom)).toEqual({ lobby: OTHER_LOBBY, table: null });
+    expect(shown()).toEqual([null, "otherLobby"]);
+  });
+
+  it("leaves the table that was open", async () => {
+    const { log, open, openTable } = openerWithLobby();
+    openTable(BLACKJACK_CODE);
+    await settle();
+
+    open({ lobby: LOBBY, table: null });
+
+    expect(log).toEqual(["open ABC234", "leave ABC234"]);
+  });
+
+  it("stops saying why you were moved once you go somewhere", () => {
+    const { open, send, shown } = openerWithLobby();
+    open({ lobby: LOBBY, table: null });
+    send(lobbyView(OTHER_LOBBY));
+
+    open({ lobby: OTHER_LOBBY, table: `${OTHER_LOBBY}-blackjack-1` });
+
+    expect(shown()).toEqual([`${OTHER_LOBBY}-blackjack-1`, null]);
+  });
+});
+
+describe("opening a lobby's table", () => {
+  it("waits for the lobby to list it", async () => {
+    const { log, open, send } = openerWithLobby();
+    open({ lobby: LOBBY, table: TABLE });
+    await settle();
+    const before = [...log];
+
+    send(lobbyView(LOBBY));
+    await settle();
+
+    expect([before, log]).toEqual([[], [`open ${TABLE}`]]);
+  });
+
+  it("stays open when the lobby moves you", async () => {
+    const { log, open, send } = openerWithLobby();
+    open({ lobby: LOBBY, table: TABLE });
+    send(lobbyView(LOBBY));
+    await settle();
+
+    send(lobbyView(OTHER_LOBBY));
+    await settle();
+
+    expect(log).toEqual([`open ${TABLE}`]);
+  });
+
+  it("lands in the other lobby when its own is full", () => {
+    const { open, send, shown } = openerWithLobby();
+    open({ lobby: LOBBY, table: TABLE });
+
+    send(lobbyView(OTHER_LOBBY));
+
+    expect(shown()).toEqual([null, "otherLobby"]);
+  });
+
+  it("lands in the lobby when it has no such table", () => {
+    const { open, send, shown } = openerWithLobby();
+    open({ lobby: LOBBY, table: `${LOBBY}-roulette-9` });
+
+    send(lobbyView(LOBBY));
+
+    expect(shown()).toEqual([null, "noTable"]);
+  });
+
+  it("opens a closing one only with money there", () => {
+    const closing = lobbyView(LOBBY, {
+      tables: [lobbyTable(TABLE, { isClosing: true })],
+    });
+    const stranger = openerWithLobby();
+    stranger.open({ lobby: LOBBY, table: TABLE });
+    const player = openerWithLobby();
+    player.store.set(seatTableAtom, TABLE);
+    player.open({ lobby: LOBBY, table: TABLE });
+
+    stranger.send(closing);
+    player.send(closing);
+
+    expect([stranger.shown(), player.shown()]).toEqual([
+      [null, "noTable"],
+      [TABLE, null],
+    ]);
+  });
+
+  it("doesn't lead back to a seat at a table that's gone", () => {
+    const { store, open, send } = openerWithLobby();
+    store.set(seatTableAtom, TABLE);
+    open({ lobby: LOBBY, table: TABLE });
+
+    send(lobbyView(LOBBY, { tables: [] }));
+
+    expect(store.get(seatTableAtom)).toBeNull();
+  });
+});
+
+describe("opening a table that was there before lobbies", () => {
+  it("opens the lobby without money there", () => {
+    const { openTable, send, shown } = openerWithLobby();
+    openTable("main");
+
+    send(lobbyView(LOBBY));
+
+    expect(shown()).toEqual([null, null]);
+  });
+
+  it("opens it with money there", () => {
+    const { store, openTable, send, shown } = openerWithLobby();
+    openTable("main");
+
+    store.set(seatTableAtom, "main");
+    send(lobbyView(LOBBY));
+
+    expect(shown()).toEqual(["main", null]);
+  });
+
+  it("stays once you've left your seat", () => {
+    const { store, openTable, send, shown } = openerWithLobby();
+    store.set(seatTableAtom, "main");
+    openTable("main");
+    send(lobbyView(LOBBY));
+
+    store.set(seatTableAtom, null);
+
+    expect(shown()).toEqual(["main", null]);
+  });
+});
+
+it("opens a table with a code before the lobby has said anything", async () => {
+  const { log, openTable } = openerWithLobby();
+
+  openTable(BLACKJACK_CODE);
+  await settle();
+
+  expect(log).toEqual(["open ABC234"]);
 });
