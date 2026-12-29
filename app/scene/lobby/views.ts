@@ -46,12 +46,18 @@ export function startPose(game: GameName, screen: ScreenSize): OrbitPose {
   return START_POSES[game](screen);
 }
 
+/** From here up a screen gets the wide view. */
+const WIDE_ASPECT = 1.4;
+
 function arrivalView(screen: ScreenSize): ArrivalView {
   if (isUpright(screen)) {
     return ARRIVAL_VIEWS.upright;
   }
-  return screen.height < SHORT_SCREEN_PX
-    ? ARRIVAL_VIEWS.short
+  if (screen.height < SHORT_SCREEN_PX) {
+    return ARRIVAL_VIEWS.short;
+  }
+  return screen.width / screen.height < WIDE_ASPECT
+    ? ARRIVAL_VIEWS.narrow
     : ARRIVAL_VIEWS.wide;
 }
 

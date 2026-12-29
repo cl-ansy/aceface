@@ -9,11 +9,16 @@ type Point = { readonly x: number; readonly y: number; readonly z: number };
 export type ArrivalView = { readonly position: Point; readonly target: Point };
 
 export const ARRIVAL_VIEWS: Readonly<
-  Record<"wide" | "short" | "upright", ArrivalView>
+  Record<"wide" | "narrow" | "short" | "upright", ArrivalView>
 > = {
   wide: {
     position: { x: -62, y: 28, z: 36 },
     target: { x: -4, y: 17, z: -23 },
+  },
+  /** As `wide`, but tipped down, or a line of light in the ceiling is behind the wordmark. */
+  narrow: {
+    position: { x: -62, y: 28, z: 36 },
+    target: { x: -4, y: 13.5, z: -23 },
   },
   /** A phone on its side, where a label only fits over a table seen from in front. */
   short: {
@@ -145,11 +150,16 @@ export type LobbyLook = {
     };
     /** What comes off the lit bays onto the hall, and how far from one there's half of it left. */
     readonly bounce: { readonly level: Level; readonly reach: number };
-    /** From along the trim over the walkway, how far there's a third of it left, and the same outside, on the floor and on the bays. */
+    /**
+     * From along the trim over the walkway, how far there's a third of it left,
+     * and the share of it the crossed lines take, which would be too bright in
+     * all of it. Then the same outside, on the floor and on the bays.
+     */
     readonly strip: {
       readonly color: string;
       readonly level: Level;
       readonly reach: number;
+      readonly onLattice: number;
       readonly outside: Level;
       readonly outsideReach: number;
     };
@@ -170,7 +180,7 @@ export const LOBBY_LOOK: LobbyLook = {
     ceiling: "#e9e7e3",
     floor: "#d9d5cd",
     bay: "#e9e5dd",
-    walkway: "#121215",
+    walkway: "#131313",
   },
   skirting: 2,
   bay: { width: 42, depth: 32 },
@@ -183,8 +193,8 @@ export const LOBBY_LOOK: LobbyLook = {
     tint: "#fff0c6",
     spread: 55,
     dull: 0.16,
-    light: { lobby: 0.55, seat: 0.22 },
-    glint: { lobby: 0.45, seat: 0.1 },
+    light: { lobby: 0.55, seat: 0.18 },
+    glint: { lobby: 0.45, seat: 0.07 },
     rainbow: 0.15,
   },
   lines: { count: 3, width: 9 },
@@ -198,21 +208,22 @@ export const LOBBY_LOOK: LobbyLook = {
       floor: 0.7,
       ceiling: 0.45,
     },
-    wash: { color: "#ffe6c8", level: { lobby: 0.68, seat: 0.008 }, reach: 36 },
+    wash: { color: "#fff0dc", level: { lobby: 0.42, seat: 0.008 }, reach: 36 },
     lines: { color: "#ffd6a6", level: { lobby: 1.1, seat: 0.1 }, glow: 0.1 },
     pool: {
       color: "#ffebd3",
-      level: { lobby: 1.9, seat: 0.012 },
+      level: { lobby: 1.5, seat: 0.012 },
       whole: 0.3,
       gone: 1.5,
     },
     bounce: { level: { lobby: 0.018, seat: 0.001 }, reach: 50 },
     strip: {
-      color: "#fff0da",
-      level: { lobby: 2.6, seat: 0.6 },
-      reach: 1.5,
-      outside: { lobby: 0.25, seat: 0.015 },
-      outsideReach: 1.2,
+      color: "#ffeccf",
+      level: { lobby: 26, seat: 4.5 },
+      reach: 1.3,
+      onLattice: 0.1,
+      outside: { lobby: 0.12, seat: 0.012 },
+      outsideReach: 0.6,
     },
   },
   brightness: { blackjack: 8, stools: 4.2, roulette: 5.6 },

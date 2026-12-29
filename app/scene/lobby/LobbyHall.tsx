@@ -88,6 +88,7 @@ const fragmentShader = /* glsl */ `
   uniform vec3 stripColor;
   uniform vec2 stripLevel;
   uniform float stripReach;
+  uniform float stripOnLattice;
   uniform vec2 stripOutside;
   uniform float stripOutsideReach;
   uniform float nearness;
@@ -100,6 +101,9 @@ const fragmentShader = /* glsl */ `
 
   const float NEVER = 1e-5;
   const float CORNER_REACH = 120.0;
+  const float DULL_SWING = 0.15;
+  /** How far before a corner the light outside the trim starts to go. */
+  const float GLOW_END = 5.0;
 
   /** How much of a pixel is on the side where this is over 0. */
   float over( float amount ) {
@@ -124,9 +128,10 @@ const fragmentShader = /* glsl */ `
     return ( barsBefore( from + wide / every, share ) - barsBefore( from, share ) ) * every / wide;
   }
 
-  /** A light in between the lobby and a seat. It goes by powers, so each step of the way looks as big as the last. */
+  /** A light in between the lobby and a seat. It goes by powers, so each step of the way looks as big as the last, and none is a little, since there are no powers of 0. */
   float between( vec2 level ) {
-    return level.x * pow( level.y / level.x, nearness );
+    vec2 some = max( level, 1e-6 );
+    return some.x * pow( some.y / some.x, nearness );
   }
 
   /** Light as it falls on something. The less there is, the whiter. */
@@ -180,8 +185,9 @@ const fragmentShader = /* glsl */ `
     vec3 view = normalize( vEye - vec3( point.x, 0.0, point.y ) );
     vec2 art = point / trimSpread;
     float phase = dot( art, vec2( 0.45, 0.7 ) ) + dot( view.xz, vec2( 1.6, 2.2 ) );
-    vec3 gold = trimTint * ( goldBase + goldSwing * cos( PI2 * ( phase + goldShift ) ) );
-    float shine = 0.5 + 0.5 * cos( PI2 * ( dot( art, vec2( 0.5, 0.35 ) ) - dot( view.xz, vec2( 1.8, 1.1 ) ) ) );
+    float shine = max( 0.0, 0.5 + 0.5 * cos( PI2 * ( dot( art, vec2( 0.5, 0.35 ) ) - dot( view.xz, vec2( 1.8, 1.1 ) ) ) ) );
+    // The orange end of the turn is brown where it's dull, so it turns less there.
+    vec3 gold = trimTint * ( goldBase + mix( DULL_SWING, 1.0, shine ) * goldSwing * cos( PI2 * ( phase + goldShift ) ) );
     vec3 rainbow = cos( PI2 * ( 1.7 * phase + vec3( 0.0, 0.33, 0.67 ) ) );
     gold += 0.5 * trimRainbow * pow( shine, 3.0 ) * rainbow;
     return gold * between( trimLight ) * mix( trimDull, 1.0, shine )
@@ -197,11 +203,17 @@ const fragmentShader = /* glsl */ `
     return length( max( past, 0.0 ) );
   }
 
+  /** The light just outside a rectangle's sides, straight out from each and gone by its corners. */
+  float glowBy( vec2 past ) {
+    return exp( - max( edgeOf( past ), 0.0 ) / stripOutsideReach )
+      * smoothstep( 0.0, GLOW_END, - min( past.x, past.y ) );
+  }
+
   vec3 floorAt( vec2 point ) {
     vec2 pastStrip = abs( point - vec2( 0.5 * ( walkwayEnds.x + walkwayEnds.y ), 0.0 ) )
       - vec2( 0.5 * ( walkwayEnds.y - walkwayEnds.x ), walkwayHalf );
     float toWalkway = edgeOf( pastStrip );
-    float beyondWalkway = outsideOf( pastStrip );
+    float glow = glowBy( pastStrip );
     float toBay = 1e5;
     float beyondBay = 1e5;
     float pools = 0.0;
@@ -215,7 +227,7 @@ const fragmentShader = /* glsl */ `
       toBay = min( toBay, edgeOf( past ) );
       beyondBay = min( beyondBay, outsideOf( past ) );
       toWalkway = min( toWalkway, min( edgeOf( pastMargin ), edgeOf( pastLink ) ) );
-      beyondWalkway = min( beyondWalkway, min( outsideOf( pastMargin ), outsideOf( pastLink ) ) );
+      glow = max( glow, max( glowBy( pastMargin ), glowBy( pastLink ) ) );
       // Rounder than the bay, as light from over it is.
       vec2 share = turned / bayHalf;
       float left = 1.0 - smoothstep( poolWhole, poolGone, pow( pow( share.x, 3.0 ) + pow( share.y, 3.0 ), 1.0 / 3.0 ) );
@@ -230,17 +242,19 @@ const fragmentShader = /* glsl */ `
       bars( slanted.x, latticeWidth, latticePitch, slantedPixel.x ),
       bars( slanted.y, latticeWidth, latticePitch, slantedPixel.y )
     );
-    vec3 paint = mix( floorPaint, mix( walkwayPaint, latticeColor, latticeShare * lattice ), onWalkway );
-    paint = mix( paint, bayPaint, inBay );
+    lattice *= latticeShare;
 
-    float inward = between( stripLevel ) * ( exp( min( toWalkway, 0.0 ) / stripReach ) + exp( - beyondBay / stripReach ) );
-    float outside = between( stripOutside ) * exp( - max( beyondWalkway, - toBay ) / stripOutsideReach );
     vec2 toWalls = hallHalf - abs( point - hallMiddle );
     vec3 light = roomColor * roomAt( min( toWalls.x, toWalls.y ) ) * roomFloor;
     light += bounceAt( vec3( point.x, 0.0, point.y ) );
     light += poolColor * between( poolLevel ) * pools;
-    light += stripColor * mix( outside, inward, onWalkway * ( 1.0 - inBay ) );
-    vec3 color = settled( light ) * paint;
+    vec3 inward = stripColor * between( stripLevel ) * ( exp( min( toWalkway, 0.0 ) / stripReach ) + exp( - beyondBay / stripReach ) );
+    vec3 outward = stripColor * between( stripOutside );
+
+    vec3 walkway = settled( light + inward ) * walkwayPaint * ( 1.0 - lattice )
+      + settled( light + stripOnLattice * inward ) * latticeColor * lattice;
+    vec3 color = mix( settled( light + outward * glow ) * floorPaint, walkway, onWalkway );
+    color = mix( color, settled( light + outward * exp( min( toBay, 0.0 ) / stripOutsideReach ) ) * bayPaint, inBay );
 
     float bayPixel = max( fwidth( toBay ), 1e-6 );
     float walkwayPixel = max( fwidth( toWalkway ), 1e-6 );
@@ -335,6 +349,7 @@ function lookUniforms(): Record<string, IUniform> {
     stripColor: { value: new Color(strip.color) },
     stripLevel: { value: levels(strip.level) },
     stripReach: { value: strip.reach },
+    stripOnLattice: { value: strip.onLattice },
     stripOutside: { value: levels(strip.outside) },
     stripOutsideReach: { value: strip.outsideReach },
   };
