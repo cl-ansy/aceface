@@ -109,10 +109,10 @@ function NewLobbyForm() {
   const form = useForm({ defaultValues: { name: asked.name } });
   const { setFocus } = form;
   useEffect(() => {
-    if (failure !== null) {
+    if (isRefused) {
       setFocus("name");
     }
-  }, [failure, setFocus]);
+  }, [isRefused, setFocus]);
 
   function countOf(game: GameName): number {
     return games.filter((each) => each === game).length;
@@ -186,10 +186,11 @@ function NewLobbyForm() {
             Up to {MAX_LOBBY_TABLES} tables in all.
           </p>
         </fieldset>
+        {/* Never off while it's sent, which would drop its focus. A second press does nothing. */}
         <Button
           type="submit"
           className="bar:col-start-2"
-          disabled={isMaking || games.length === 0}
+          disabled={games.length === 0}
         >
           {isMaking ? "Making…" : "Make lobby"}
         </Button>

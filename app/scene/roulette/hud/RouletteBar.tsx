@@ -13,6 +13,7 @@ import { NoticeRow } from "@/scene/common/hud/NoticeRow";
 import type { SideAction } from "@/scene/common/hud/sideAction";
 import { StoppedNotice } from "@/scene/common/hud/StoppedNotice";
 import {
+  BACK_TO_LOBBY,
   LOBBY,
   moneyElsewhereText,
   TABLE_DIALOG_LABELS,
@@ -361,7 +362,7 @@ function MainKeys({
           disabled={!canSwitchTable}
           onClick={() => switchTable(null)}
         >
-          {LOBBY}
+          {BACK_TO_LOBBY}
         </Button>
       );
     case "seated":

@@ -373,11 +373,11 @@ it("says every seat is taken, with Join off without an account", async () => {
   ]);
 });
 
-it("has Lobby in place of Join at a full table", async () => {
+it("has Back to lobby in place of Join at a full table", async () => {
   const { store } = await watchedBar(EIGHT_SEATS);
   act(() => store.set(accountAtom, ACCOUNT));
 
-  fireEvent.click(screen.getByRole("button", { name: "Lobby" }));
+  fireEvent.click(screen.getByRole("button", { name: "Back to lobby" }));
 
   expect([
     says("Every seat is taken"),

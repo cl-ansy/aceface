@@ -431,6 +431,42 @@ describe("the key once it's made", () => {
   });
 });
 
+describe("Make lobby", () => {
+  it("sends once when it's pressed again before the answer", async () => {
+    fetchStub.mockReturnValue(new Promise(() => {}));
+    await openNewLobby();
+
+    await click("Make lobby");
+    await click("Making…");
+
+    expect(fetchStub).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the focus when the request fails", async () => {
+    fetchStub.mockRejectedValue(new TypeError("Failed to fetch"));
+    await openNewLobby();
+
+    await click("Make lobby");
+
+    await screen.findByText(/^No answer\./);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Make lobby" }),
+    );
+  });
+
+  it("puts the focus on a name that's refused", async () => {
+    fetchStub.mockImplementation(async () =>
+      Response.json({ error: "nameNotAllowed" }, { status: 422 }),
+    );
+    await openNewLobby();
+
+    await click("Make lobby");
+
+    await screen.findByText(/^That name isn’t allowed\./);
+    expect(document.activeElement).toBe(screen.getByRole("textbox"));
+  });
+});
+
 it("leaves you in your seat when the lobby isn't made", async () => {
   showTable(seatedTable([SEAT]));
   fetchStub.mockRejectedValue(new TypeError("Failed to fetch"));

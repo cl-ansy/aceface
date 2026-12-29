@@ -32,7 +32,6 @@ import type { OpenLobby } from "../../../../apiContract.ts";
 const CODE = "ABC234";
 const SEAT = 3;
 const BET_CENTS = 1000;
-const MAKING = /<button([^>]*)>Making…<\/button>/;
 const GO = /<button([^>]*)>Go to lobby<\/button>/;
 const JOIN = /<button([^>]*)>Join<\/button>/;
 const NIGHT_OWLS: OpenLobby = {
@@ -119,12 +118,6 @@ describe("New lobby", () => {
 
   it("says who can find it", () => {
     expect(screen("new")).toContain(LISTED);
-  });
-
-  it("can't be sent again while it's being made", () => {
-    store.set(newLobbyAtom, MAKING_LOBBY);
-
-    expect(MAKING.exec(screen("new"))?.[1]).toContain('disabled=""');
   });
 
   it("says which punctuation a name can have", () => {
