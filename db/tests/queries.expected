@@ -408,6 +408,11 @@ lobby_code|has_seat|games
 K7M2QX|f|
 (1 row)
 
+== visit_lobby
+code|games|has_seat
+K7M2QX||f
+(1 row)
+
 == report_lobby
 UPDATE 1
 

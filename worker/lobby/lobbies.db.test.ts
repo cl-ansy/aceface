@@ -9,6 +9,7 @@ import {
   reportLobby,
   visitedLobbies,
   visitedLobbyTables,
+  visitLobby,
   visitLobbyTable,
 } from "./lobbies.ts";
 import type {
@@ -66,7 +67,6 @@ function placingOf(changes: Partial<Placing> = {}): Placing {
     ...LIMITS,
     deployment: HERE,
     userId,
-    wanted: null,
     refused: [],
     newCode: NEW_CODE,
     newFreeSeats: FREE_SEATS,
@@ -220,28 +220,11 @@ test("a player goes back to the lobby with their money before a fuller one", asy
   expect(placed).toEqual({ code: "QUIET2", hasSeat: true, games: null });
 });
 
-test("a player gets the full lobby they asked for before the one with their money", async () => {
-  await openLobby("QUIET2", 1);
-  await openLobby("FULL22", 30);
-  const seated = await playerAt("QUIET2-roulette-1");
-
-  const placed = await placeInLobby(
-    db,
-    placingOf({ userId: seated, wanted: "FULL22" }),
-  );
-
-  expect(placed).toEqual({ code: "FULL22", hasSeat: false, games: null });
-});
-
-test("a lobby that turned a player away is skipped, even the one they asked for", async () => {
+test("a lobby that turned a player away is skipped", async () => {
   await openLobby("QUIET2", 1);
   await openLobby("BUSY22", 2);
-  await openLobby("FULL22", 4);
 
-  const placed = await placeInLobby(
-    db,
-    placingOf({ wanted: "FULL22", refused: ["FULL22", "BUSY22"] }),
-  );
+  const placed = await placeInLobby(db, placingOf({ refused: ["BUSY22"] }));
 
   expect(placed?.code).toBe("QUIET2");
 });
@@ -252,10 +235,10 @@ test("a player who needs a new lobby gets none when its code is taken", async ()
   expect(await placeInLobby(db, placingOf())).toBeNull();
 });
 
-test("another deployment's lobby is never picked, even when it's asked for", async () => {
+test("another deployment's lobby is never picked", async () => {
   await openLobby("THERE2", 1, THERE);
 
-  const placed = await placeInLobby(db, placingOf({ wanted: "THERE2" }));
+  const placed = await placeInLobby(db, placingOf());
 
   expect(placed?.code).toBe(NEW_CODE);
   expect(await lobbyPeople()).toEqual({ THERE2: 1, [NEW_CODE]: 1 });
@@ -270,6 +253,7 @@ test("another deployment's lobby can't be closed, reported or visited", async ()
   ).toBe(false);
   expect(await reportLobby(db, HERE, "QUIET2", 3, 3, NOW)).toBe(false);
   expect(await visitLobbyTable(db, visitOf())).toBe(false);
+  expect(await visitLobby(db, HERE, "QUIET2", userId, NOW)).toBeNull();
   expect(await lobbyPeople()).toEqual({ QUIET2: 1, BUSY22: 1 });
 });
 
@@ -285,9 +269,37 @@ test("an empty lobby closes, and the last one doesn't", async () => {
 test("a lobby someone was sent to after it emptied stays open", async () => {
   await openLobby("QUIET2", 0);
   await openLobby("BUSY22", 0);
-  await placeInLobby(db, placingOf({ wanted: "QUIET2" }));
+  await placeInLobby(db, placingOf({ refused: ["BUSY22"] }));
 
   expect(await closeLobby(db, closingOf())).toBe(false);
+});
+
+test("a lobby someone asked for after it emptied stays open", async () => {
+  await openLobby("QUIET2", 0);
+  await openLobby("BUSY22", 0);
+  await visitLobby(db, HERE, "QUIET2", userId, NOW);
+
+  expect(await closeLobby(db, closingOf())).toBe(false);
+});
+
+test("a player who asks for a full lobby hears it's there and isn't counted", async () => {
+  await openLobby("FULL22", 30);
+
+  const visit = await visitLobby(db, HERE, "FULL22", userId, NOW);
+
+  expect(visit).toEqual({ code: "FULL22", hasSeat: false, games: null });
+  expect(await lobbyPeople()).toEqual({ FULL22: 30 });
+});
+
+test("a player who asks for a lobby has a seat there only by its own tables", async () => {
+  await openLobby("QUIET2", 1);
+  await openLobby("BUSY22", 1);
+  const seated = await playerAt("QUIET2-roulette-1");
+
+  const there = await visitLobby(db, HERE, "QUIET2", seated, NOW);
+  const elsewhere = await visitLobby(db, HERE, "BUSY22", seated, NOW);
+
+  expect([there?.hasSeat, elsewhere?.hasSeat]).toEqual([true, false]);
 });
 
 test("a report replaces a lobby's counts, and says when the lobby is gone", async () => {
@@ -331,11 +343,12 @@ test("a player's lobbies are those they were sent to and those whose tables they
     visitOf({ lobbyCode: "BUSY22", tableName: "BUSY22-blackjack-1" }),
   );
   await visitLobbyTable(db, visitOf());
+  await visitLobby(db, HERE, "OTHER2", userId, NOW);
 
   const lobbies = await visitedLobbies(db, HERE, userId);
   const tables = await visitedLobbyTables(db, HERE, userId);
 
-  expect(lobbies.toSorted()).toEqual(["BUSY22", "QUIET2"]);
+  expect(lobbies.toSorted()).toEqual(["BUSY22", "OTHER2", "QUIET2"]);
   expect(tables.toSorted()).toEqual([
     "BUSY22-blackjack-1",
     "QUIET2-roulette-1",
@@ -392,13 +405,12 @@ test("nobody is placed in a hosted lobby, even with every public one full", asyn
   expect((await placeInLobby(db, placingOf()))?.code).toBe(NEW_CODE);
 });
 
-test("a player who asks for a hosted lobby goes there and hears its games", async () => {
+test("a player who asks for a hosted lobby hears its games", async () => {
   await hostLobby("HOSTED", 1);
-  await openLobby("BUSY22", 2);
 
-  const placed = await placeInLobby(db, placingOf({ wanted: "HOSTED" }));
+  const visit = await visitLobby(db, HERE, "HOSTED", userId, NOW);
 
-  expect(placed).toEqual({
+  expect(visit).toEqual({
     code: "HOSTED",
     hasSeat: false,
     games: ["blackjack", "blackjack"],

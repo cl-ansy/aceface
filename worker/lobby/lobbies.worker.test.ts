@@ -59,7 +59,7 @@ import { NAMES_READ, skipRetryWait } from "../testing/blackjackTable.ts";
 import { failNextQuery } from "../testing/queries.ts";
 import { joinRoulette, tableNamed } from "../testing/seats.ts";
 import type { RoulettePlayer } from "../testing/seats.ts";
-import { requestSocket } from "../testing/socket.ts";
+import { acceptSocket, requestSocket } from "../testing/socket.ts";
 import { waitFor } from "../testing/waitFor.ts";
 
 const POLICY_VIOLATION = 1008;
@@ -67,6 +67,8 @@ const POLICY_VIOLATION = 1008;
 const GUEST_NAME = /^Guest \d{4}$/;
 /** A lobby with no object of its own. */
 const OTHER = "SPARE2";
+/** More people than another lobby in the test has, so the next player is sent there. */
+const MOST_PEOPLE = 10;
 /** More than two lobbies take before they're left to friends. */
 const RUSH = 60;
 /** The databases of every test file share 100 connections. */
@@ -117,6 +119,13 @@ async function join(
 
 async function newcomer(code: string | null = null): Promise<LobbyVisitor> {
   return join((await createGuest()).cookie, code);
+}
+
+/** The code the socket of a player who asks for this lobby is closed with. */
+async function refusedFrom(code: string): Promise<number> {
+  const { cookie } = await createGuest();
+  const { closed } = acceptSocket(await requestLobby({ cookie }, code));
+  return (await closed).code;
 }
 
 /** Closes everyone's sockets, and waits until their lobbies know. */
@@ -189,13 +198,13 @@ function alarmTime(code: string): Promise<number | null> {
   );
 }
 
-/** Has Postgres list a lobby that nobody has been to. */
-async function openLobby(code: string): Promise<void> {
+/** Has Postgres list a lobby whose object has never started. */
+async function openLobby(code: string, people = 0): Promise<void> {
   await db.query(
     `INSERT INTO lobbies
        (code, deployment, people, free_seats, opened_at, last_visit_at)
-     VALUES ($1, $2, 0, $3, $4, $4)`,
-    [code, deploymentId(), LOBBY_LIMITS.lowSeats, new Date()],
+     VALUES ($1, $2, $3, $4, $5, $5)`,
+    [code, deploymentId(), people, LOBBY_LIMITS.lowSeats, new Date()],
   );
 }
 
@@ -269,13 +278,31 @@ describe("opening a lobby's socket", () => {
   });
 
   test.each(["ZZZZZZ", "nonsense"])(
-    "brings a player who asks for %s to another",
+    "tells a player who asks for %s that it's not there",
     async (wanted) => {
       const { code } = await newcomer();
+      await reported(code, 1);
+      const before = await lobbyRows();
 
-      expect((await newcomer(wanted)).code).toBe(code);
+      expect(await refusedFrom(wanted)).toBe(LOBBY_CLOSE_CODES.closed);
+      expect(await lobbyRows()).toEqual(before);
     },
   );
+
+  test("opens no lobby for a player who asks for one that isn't there", async () => {
+    await refusedFrom("ZZZZZZ");
+
+    expect(await codes()).toEqual([]);
+  });
+
+  test("tells a player who asks for a lobby that has closed", async () => {
+    const closed = await emptied();
+    vi.advanceTimersByTime(EMPTY_MS);
+    await runLobbyAlarm(closed);
+
+    expect(await refusedFrom(closed)).toBe(LOBBY_CLOSE_CODES.closed);
+    expect(await lobbyRows()).toMatchObject([{ code: OTHER, people: 0 }]);
+  });
 
   test("is told to try later once enough lobbies are full", async () => {
     const { cookie } = await createGuest();
@@ -290,6 +317,17 @@ describe("opening a lobby's socket", () => {
       offers: MAX_OFFERS,
     });
   });
+});
+
+test("a lobby that fails is an error to a player who asks for it, and never a refusal", async () => {
+  vi.spyOn(console, "error").mockReturnValue();
+  await openLobby(OTHER);
+  const { cookie } = await createGuest();
+  vi.spyOn(LobbyObject.prototype, "fetch").mockImplementation(() => {
+    throw new Error("The lobby is down");
+  });
+
+  expect((await requestLobby({ cookie }, OTHER)).status).toBe(500);
 });
 
 describe("a lobby whose object fails", () => {
@@ -314,9 +352,9 @@ describe("a lobby whose object fails", () => {
   test("goes once nobody has heard from it for long enough", async () => {
     const [lost] = await codes();
     vi.advanceTimersByTime(LOST_MS + 1);
-    await openLobby(OTHER);
+    await openLobby(OTHER, MOST_PEOPLE);
 
-    await newcomer(OTHER);
+    await newcomer();
 
     expect(lost).toBeDefined();
     expect(await codes()).toEqual([OTHER]);
@@ -327,20 +365,31 @@ test("a quiet lobby isn't lost while its alarm still reports", async () => {
   const { code } = await newcomer();
   vi.advanceTimersByTime(LOST_MS + 1);
   await runLobbyAlarm(code);
-  await openLobby(OTHER);
+  await openLobby(OTHER, MOST_PEOPLE);
 
-  await newcomer(OTHER);
+  await newcomer();
 
   expect(await codes()).toContain(code);
 });
 
 describe("a full lobby", () => {
-  test("sends the next player to another", async () => {
+  test("sends the next player who asked for none to another", async () => {
     const { code } = await fullLobby();
 
-    const late = await newcomer(code);
+    const late = await newcomer();
 
     expect(late.code).not.toBe(code);
+    expect(await peopleIn(code)).toHaveLength(LOBBY_CAP);
+  });
+
+  test("turns away a player who asks for it, who's counted nowhere", async () => {
+    const { code } = await fullLobby();
+    await reported(code, LOBBY_CAP);
+    await openLobby(OTHER);
+    const before = await lobbyRows();
+
+    expect(await refusedFrom(code)).toBe(LOBBY_CLOSE_CODES.full);
+    expect(await lobbyRows()).toEqual(before);
     expect(await peopleIn(code)).toHaveLength(LOBBY_CAP);
   });
 
@@ -356,6 +405,14 @@ describe("a full lobby", () => {
     expect(await peopleIn(code)).toHaveLength(LOBBY_CAP + 1);
   });
 
+  test("lets in a player with a seat there who asks for it", async () => {
+    const seated = await createGuest();
+    const { code } = await fullLobby();
+    await sit(seated, `${code}-roulette-1`);
+
+    expect((await join(seated.cookie, code)).code).toBe(code);
+  });
+
   test("lets a player open another tab", async () => {
     const { code } = await fullLobby();
 
@@ -368,9 +425,10 @@ describe("a full lobby", () => {
 
   test("has Postgres forget a player it turned away", async () => {
     const { code } = await fullLobby();
-    await reported(code, LOBBY_CAP);
+    // Under what fills one, so Postgres picks it and only its object knows better.
+    await db.query("UPDATE lobbies SET people = 1 WHERE code = $1", [code]);
 
-    await newcomer(code);
+    await newcomer();
 
     await reported(code, LOBBY_CAP);
   });
@@ -838,7 +896,9 @@ describe("a hosted lobby", () => {
 
   /** Leaves the lobby empty, with Postgres knowing it. */
   async function comeAndGo(): Promise<void> {
-    await leaveLobbies([await newcomer(code)]);
+    const visitor = await newcomer(code);
+    await reported(code, 1);
+    await leaveLobbies([visitor]);
     await reported(code, 0);
   }
 
@@ -979,7 +1039,6 @@ describe("a hosted lobby", () => {
 
     await requestLobby({ cookie: host.cookie }, code);
 
-    await reported(code, 1);
     expect(await listedCodes()).not.toContain(code);
   });
 

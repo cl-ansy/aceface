@@ -623,9 +623,26 @@ SELECT * FROM create_lobby(:'deployment', :'new_lobby_code', :'player_id', :'ip'
   :'request_key', 'Night owls', '{blackjack,blackjack,roulette}', 24, now(), 10, 20);
 
 -- name: place_in_lobby
--- Picks a lobby for a player, or opens one, and opens another when free seats run low. A lobby with 24 people gets only those who ask for it, as a hosted one always does, and under 5 free seats are too few. One that has said nothing and been sent nobody for 15 minutes is taken away, or a day after that when it's hosted. It says which tables a hosted one has.
+-- Picks a lobby for a player, or opens one, and opens another when free seats run low. A lobby with 24 people gets only those with money there, as a hosted one always does, and under 5 free seats are too few. One that has said nothing and been sent nobody for 15 minutes is taken away, or a day after that when it's hosted. It says which tables a hosted one has.
 SELECT * FROM place_in_lobby(:'deployment', :'new_player_id', NULL, '{}',
   :'lobby_code', 10, 24, 5, now() - interval '15 minutes', now());
+
+-- name: visit_lobby
+-- Notes that a player is on their way to the lobby they asked for, which keeps it open, and says whether they have money at one of its tables. No row means there's no such lobby.
+WITH visited AS (
+  UPDATE lobbies SET last_visit_at = now()
+  WHERE deployment = :'deployment' AND code = :'lobby_code'
+  RETURNING code, games
+), noted AS (
+  INSERT INTO lobby_visits (user_id, object_name, lobby_code)
+  SELECT :'new_player_id', code, code FROM visited
+  ON CONFLICT DO NOTHING
+)
+SELECT code, games, EXISTS (
+  SELECT FROM open_sittings
+  WHERE user_id = :'new_player_id' AND starts_with(table_code, visited.code || '-')
+) AS has_seat
+FROM visited;
 
 -- name: report_lobby
 -- Has a lobby's own count of its people and free seats replace what's there. No row means the lobby is gone.

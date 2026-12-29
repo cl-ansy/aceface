@@ -4,7 +4,7 @@ import type { Queryable } from "../postgres.ts";
 
 /** When a lobby has enough people, and when there are too few free seats. */
 export type LobbyLimits = {
-  /** With this many people, a lobby gets only those who ask for it or have a seat there. */
+  /** With this many people, a lobby is picked only for those with a seat there. */
   readonly fill: number;
   /** Under this many free seats, over every lobby below `fill`, another opens. */
   readonly lowSeats: number;
@@ -16,7 +16,6 @@ export type LobbyGames = ReadonlyArray<GameName> | null;
 export type Placing = LobbyLimits & {
   readonly deployment: string;
   readonly userId: string;
-  readonly wanted: string | null;
   /** The lobbies whose objects have turned this player away. */
   readonly refused: ReadonlyArray<string>;
   /** For the lobby this may open. */
@@ -126,11 +125,10 @@ export async function placeInLobby(
 ): Promise<Placement | null> {
   const { rows } = await againOnDeadlock(() =>
     client.query<PlacedRow>(
-      "SELECT * FROM place_in_lobby($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+      "SELECT * FROM place_in_lobby($1, $2, NULL, $3, $4, $5, $6, $7, $8, $9)",
       [
         placing.deployment,
         placing.userId,
-        placing.wanted,
         placing.refused,
         placing.newCode,
         placing.newFreeSeats,
@@ -152,6 +150,38 @@ export async function placeInLobby(
         hasSeat: placed.has_seat,
         games: placed.games,
       };
+}
+
+/**
+ * Records that a player is on their way to the lobby they asked for, which keeps
+ * it from closing before they get there. Null when there's none with that code.
+ * It isn't `placeInLobby`, which can count them into another lobby or open one.
+ */
+export async function visitLobby(
+  client: Queryable,
+  deployment: string,
+  code: string,
+  userId: string,
+  now: Date,
+): Promise<Placement | null> {
+  const { rows } = await client.query<Placement>(
+    `WITH visited AS (
+       UPDATE lobbies SET last_visit_at = $4
+       WHERE deployment = $1 AND code = $2
+       RETURNING code, games
+     ), noted AS (
+       INSERT INTO lobby_visits (user_id, object_name, lobby_code)
+       SELECT $3, code, code FROM visited
+       ON CONFLICT DO NOTHING
+     )
+     SELECT code, games, EXISTS (
+       SELECT FROM open_sittings
+       WHERE user_id = $3 AND starts_with(table_code, visited.code || '-')
+     ) AS "hasSeat"
+     FROM visited`,
+    [deployment, code, userId, now],
+  );
+  return rows[0] ?? null;
 }
 
 /**

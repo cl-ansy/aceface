@@ -132,17 +132,19 @@ export function tableSocketPath(name: string): string {
   return `/table/${name}/socket`;
 }
 
-/** A lobby's socket. With no code, or one whose lobby is full or closed, the server picks the lobby, and its first message says which. */
+/** A lobby's socket. With no code the server picks the lobby, and its first message says which. */
 export function lobbySocketPath(code: string | null): string {
   return code === null ? "/lobby/socket" : `/lobby/${code}/socket`;
 }
 
-/** How a lobby closes a socket. */
+/** How a lobby closes a socket. A page can't read why one was refused, so a lobby that won't have the player opens theirs and closes it at once. */
 export const LOBBY_CLOSE_CODES = {
   /** The player opened another socket, and this was their oldest. A client that reconnects on it closes another of its own. */
   replaced: 4002,
-  /** The lobby is gone, so a client that connects again is placed in another. */
+  /** No lobby has the code, or none has it any more. */
   closed: 4003,
+  /** The lobby has all the people it takes. */
+  full: 4004,
 } as const;
 
 export const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
