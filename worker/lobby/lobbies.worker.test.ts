@@ -30,6 +30,7 @@ import {
   updateUser,
 } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
+import { holdAnswer } from "../testing/holds.ts";
 import {
   joinLobby,
   lobbyNamed,
@@ -42,7 +43,7 @@ import {
 } from "../testing/lobbies.ts";
 import type { LobbyVisitor } from "../testing/lobbies.ts";
 import { logged } from "../testing/logs.ts";
-import { skipRetryWait } from "../testing/mainTable.ts";
+import { NAMES_READ, skipRetryWait } from "../testing/mainTable.ts";
 import { failNextQuery } from "../testing/queries.ts";
 import { joinRoulette, tableNamed } from "../testing/seats.ts";
 import type { RoulettePlayer } from "../testing/seats.ts";
@@ -712,6 +713,29 @@ test("a player who picks a username has it in their lobby at once", async () => 
     view.people.includes("night owl"),
   );
   expect(people).toHaveLength(2);
+});
+
+test("a username picked while the lobby reads names is read too", async () => {
+  const guest = await createGuest();
+  await saveGuest(guest, `${guest.id}@example.com`);
+  const watcher = await newcomer();
+  await join(guest.cookie, watcher.code);
+  await watcher.until((view) => view.people.length === 2);
+  const oldNames = holdAnswer(NAMES_READ);
+  await newcomer(watcher.code);
+  await oldNames.held();
+  const renamed = vi.spyOn(LobbyObject.prototype, "renamed");
+  await updateUser(guest, { username: "late owl" });
+  await waitFor(() => {
+    expect(renamed).toHaveBeenCalled();
+  });
+
+  oldNames.release();
+
+  const { people } = await watcher.until((view) =>
+    view.people.includes("late owl"),
+  );
+  expect(people).toHaveLength(3);
 });
 
 describe("a rush of players", () => {

@@ -49,6 +49,8 @@ export class LobbyObject extends DurableObject<Env> {
   #reported: Counts | null = null;
   /** What everyone has been sent, or null when someone may not have it. */
   #sent: string | null = null;
+  /** Whether someone here may have a new name since the last read began. */
+  #areNamesStale = false;
   #isStale = false;
   #isRefreshing = false;
 
@@ -148,7 +150,7 @@ export class LobbyObject extends DurableObject<Env> {
 
   /** Reads everyone's names again, after one of them may have picked a username. */
   renamed(): void {
-    this.#reported = null;
+    this.#areNamesStale = true;
     void this.#refresh();
   }
 
@@ -245,7 +247,7 @@ export class LobbyObject extends DurableObject<Env> {
         if (!isNameMissing) {
           this.#broadcast();
         }
-        if (isNameMissing || !this.#isReported()) {
+        if (isNameMissing || this.#areNamesStale || !this.#isReported()) {
           await this.#syncPostgres();
         }
       }
@@ -262,6 +264,7 @@ export class LobbyObject extends DurableObject<Env> {
 
   async #syncPostgres(): Promise<void> {
     const isListed = await withClient(async (client) => {
+      this.#areNamesStale = false;
       this.#names = await readNames(client, [...this.#shown()]);
       this.#broadcast();
       const counts = this.#counts();
