@@ -1,13 +1,15 @@
 import { useEffect, useMemo } from "react";
 import type { Material, Mesh } from "three";
-import { InstancedMesh, Matrix4, MeshBasicMaterial } from "three";
+import { Color, InstancedMesh, Matrix4, MeshBasicMaterial } from "three";
 import { useFrame } from "@react-three/fiber";
 
 import type { LobbyLook } from "@/lib/lobby";
 import { stoolPlacement, TABLE } from "@/lib/table";
+import { EDGE_COLOR } from "@/scene/common/lighting/TableLighting";
 import { STOOL_MESH } from "@/scene/common/meshes/gltf/tableModel";
 import { meshNode } from "@/scene/common/meshes/gltf/useModelNodes";
 import type { ModelNodes } from "@/scene/common/meshes/gltf/useModelNodes";
+import { replaceChunk } from "@/scene/common/shaders/shaderSource";
 import {
   LOW_EDGE_MESHES,
   LOW_MODEL_PATHS,
@@ -23,6 +25,38 @@ function isBasicMaterial(material: Material): material is MeshBasicMaterial {
   return "isMeshBasicMaterial" in material;
 }
 
+/** What the low tables' light was baked with at their edges, before `EDGE_COLOR` was a grey. */
+const BAKED_EDGE_COLOR = "#3ee8ff";
+
+/**
+ * Puts the game's edge light in the baked light in place of the one it was
+ * baked with, which it tells by it being bluer than felt, wood or leather gets.
+ * It goes once the tables are baked with `EDGE_COLOR`.
+ */
+function patchEdgeLight(material: MeshBasicMaterial): void {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.bakedEdge = { value: new Color(BAKED_EDGE_COLOR) };
+    shader.uniforms.edge = { value: new Color(EDGE_COLOR) };
+    shader.fragmentShader = replaceChunk(
+      shader.fragmentShader,
+      "common",
+      "#include <common>\nuniform vec3 bakedEdge;\nuniform vec3 edge;",
+    );
+    shader.fragmentShader = replaceChunk(
+      shader.fragmentShader,
+      "map_fragment",
+      `#include <map_fragment>
+{
+  const vec3 BLUER = vec3( - 0.45, - 0.55, 1.0 );
+  vec3 baked = diffuseColor.rgb / diffuse;
+  float share = max( dot( baked, BLUER ), 0.0 ) / dot( bakedEdge, BLUER );
+  diffuseColor.rgb = diffuse * ( max( baked - share * bakedEdge, 0.0 ) + share * edge );
+}`,
+    );
+  };
+  material.customProgramCacheKey = () => "low-table-edge-light";
+}
+
 /** A copy of a mesh's material that eases from this many times the game's own light in the lobby to that light at a seat. */
 function useBrightened(mesh: Mesh, brightness: number): MeshBasicMaterial {
   const { material, color } = useMemo(() => {
@@ -30,7 +64,9 @@ function useBrightened(mesh: Mesh, brightness: number): MeshBasicMaterial {
     if (baked === undefined) {
       throw new Error(`${mesh.name} has no unlit material`);
     }
-    return { material: baked.clone(), color: baked.color };
+    const copy = baked.clone();
+    patchEdgeLight(copy);
+    return { material: copy, color: baked.color };
   }, [mesh]);
   useEffect(() => () => material.dispose(), [material]);
   useFrame(() => {

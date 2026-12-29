@@ -4,7 +4,7 @@ import { Object3D } from "three";
 import { TABLE } from "@/lib/table";
 
 const LAMP_COLOR = "#fffaf3";
-export const EDGE_COLOR = "#3ee8ff";
+export const EDGE_COLOR = "#c9d0d4";
 
 const LAMP_POSITION = [-4, 38, 10] as const;
 const LAMP_TARGET = [0, TABLE.feltY, 0] as const;
@@ -54,7 +54,7 @@ export function TableLamp({
   );
 }
 
-/** A little colour from either side of the table at the origin. */
+/** A little light from either side of the table at the origin. */
 export function EdgeLighting() {
   return (
     <>
@@ -72,7 +72,7 @@ export function EdgeLighting() {
   );
 }
 
-/** A lamp over the table, and a little colour from either side. */
+/** A lamp over the table, and a little light from either side. */
 export default function TableLighting() {
   return (
     <>
