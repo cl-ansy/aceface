@@ -11,9 +11,6 @@ const FILES = import.meta.glob<string>(
   { query: "?inline", import: "default", eager: true },
 );
 
-/** Discs of light the lobby no longer draws, in the files until they're next built. */
-const UNUSED = new Set(["BlackjackPool", "RoulettePool"]);
-
 const MODELS = GAME_NAMES.map((game) => ({
   path: LOW_MODEL_PATHS[game],
   meshes: lowMeshes(game),
@@ -28,8 +25,7 @@ it.each(MODELS)(
   ({ path, meshes }) => {
     const meshNodes = readGlbJson(FILES[`/public${path}`] ?? "", nodesSchema)
       .nodes.filter((node) => node.mesh !== undefined)
-      .map((node) => node.name)
-      .filter((name) => !UNUSED.has(name));
+      .map((node) => node.name);
 
     expect(meshNodes.toSorted()).toEqual([...meshes].toSorted());
   },
