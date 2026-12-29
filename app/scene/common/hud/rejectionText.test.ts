@@ -10,7 +10,7 @@ describe("rejectionText", () => {
   });
 
   it.each([
-    ["handInTheWay", "Finish your round first."],
+    ["handInTheWay", "Finish your round before you leave."],
     ["ballRolling", "Wait for the ball to land."],
   ] as const)("says what held Back for %s", (reason, text) => {
     expect(rejectionText({ reason, sent: null })).toBe(text);

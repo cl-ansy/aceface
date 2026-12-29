@@ -50,6 +50,7 @@ export function rejectionText({
     case "switchFailed":
       return SWITCH_FAILED;
     case "handInTheWay":
+      return "Finish your round before you leave.";
     case "ballRolling":
       return SWITCH_OBSTACLE_TEXT[reason];
     case "tooLate":
