@@ -1,9 +1,10 @@
-import { Suspense, useState } from "react";
+import { Suspense, useLayoutEffect, useState } from "react";
 import { useAtomValue } from "jotai";
 
 import LoadingProgress from "@/scene/common/loaders/LoadingProgress";
 import TableCamera from "@/scene/common/cameras/TableCamera";
 import { LampLighting } from "@/scene/common/lighting/LampLighting";
+import { nearness } from "@/scene/common/lighting/lampLevel";
 import { RoomAlone } from "@/scene/common/room/RoomAlone";
 import AssetErrorBoundary from "@/scene/common/scenes/AssetErrorBoundary";
 import { WarmedUp } from "@/scene/lobby/WarmedUp";
@@ -17,23 +18,26 @@ type Props = {
   readonly children: React.ReactNode;
 };
 
+const AT_A_SEAT = 1;
+
 /** A table in a room of its own. */
 function TableAlone({
   table,
   controls,
   children,
 }: Props & { readonly table: string | null }) {
+  useLayoutEffect(() => {
+    nearness.value = AT_A_SEAT;
+  }, []);
   return (
     <>
       <TableCamera />
       {controls}
       <LampLighting isLit />
+      {table !== null && <RoomAlone game={gameAt(table)} />}
 
       <AssetErrorBoundary>
-        <Suspense fallback={<LoadingProgress />}>
-          {table !== null && <RoomAlone game={gameAt(table)} />}
-          {children}
-        </Suspense>
+        <Suspense fallback={<LoadingProgress />}>{children}</Suspense>
       </AssetErrorBoundary>
     </>
   );
