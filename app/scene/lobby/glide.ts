@@ -1,5 +1,5 @@
 import type { Object3D } from "three";
-import { MathUtils, Matrix4, Quaternion, Vector3 } from "three";
+import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from "three";
 
 import type { Placement } from "@/lib/table";
 import type { OrbitPose } from "@/scene/common/cameras/orbit";
@@ -30,11 +30,29 @@ export function standAt({ position, target }: OrbitPose): Stand {
 
 export const GLIDE_MS = 1200;
 /**
- * On the way in the camera comes down first and turns last, so it passes under
- * no lamp and keeps the table in view.
+ * On the way in the camera comes down first and turns last, so it keeps the
+ * table in view.
  */
 const HEIGHT_DONE_AT = 0.6;
 const TURN_STARTS_AT = 0.4;
+
+const FULL_TURN = 2 * Math.PI;
+
+/** A share of the way from one turn to another, by heading and pitch, since the shortest way between them would tip the horizon. */
+function levelTurn(from: Quaternion, to: Quaternion, share: number) {
+  const start = new Euler().setFromQuaternion(from, "YXZ");
+  const end = new Euler().setFromQuaternion(to, "YXZ");
+  const heading =
+    MathUtils.euclideanModulo(end.y - start.y + Math.PI, FULL_TURN) - Math.PI;
+  return new Quaternion().setFromEuler(
+    new Euler(
+      MathUtils.lerp(start.x, end.x, share),
+      start.y + heading * share,
+      0,
+      "YXZ",
+    ),
+  );
+}
 
 /** Moves the camera to a share of the way, from 0 to 1. */
 export function moveOnGlide(
@@ -54,10 +72,12 @@ export function moveOnGlide(
     near.position.y,
     MathUtils.smoothstep(inward, 0, HEIGHT_DONE_AT),
   );
-  camera.quaternion.slerpQuaternions(
-    far.turn,
-    near.turn,
-    MathUtils.smoothstep(inward, TURN_STARTS_AT, 1),
+  camera.quaternion.copy(
+    levelTurn(
+      far.turn,
+      near.turn,
+      MathUtils.smoothstep(inward, TURN_STARTS_AT, 1),
+    ),
   );
 }
 
