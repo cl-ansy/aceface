@@ -1,42 +1,27 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { MathUtils, Matrix4, Quaternion, Vector3 } from "three";
+import { MathUtils } from "three";
 import type { Camera } from "three";
 import { invalidate, useFrame, useThree } from "@react-three/fiber";
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { REDUCED_MOTION_QUERY } from "@/lib/motion";
-import type { OrbitPose } from "@/scene/common/cameras/orbit";
 import {
   atTableAtom,
   hasLandedAtom,
   tableViewAtom,
 } from "@/scene/dev/lobby/lobbyAtoms";
 import { placedPose } from "@/scene/dev/lobby/lobbyViews";
+import { GLIDE_MS, moveOnGlide, standAt } from "@/scene/lobby/glide";
+import type { Glide } from "@/scene/lobby/glide";
 import { nearness } from "@/scene/lobby/shading";
 import { arrivalPose } from "@/scene/lobby/views";
 
-const GLIDE_MS = 1200;
-const WORLD_UP = new Vector3(0, 1, 0);
-
-type Stand = { readonly position: Vector3; readonly turn: Quaternion };
-
-type Glide = {
-  readonly from: Stand;
-  readonly to: Stand;
+type Trip = Glide & {
   readonly startedAt: number;
   readonly nearness: number;
 };
 
 type Placed = { readonly camera: Camera; readonly view: unknown };
-
-function standAt({ position, target }: OrbitPose): Stand {
-  return {
-    position,
-    turn: new Quaternion().setFromRotationMatrix(
-      new Matrix4().lookAt(position, target, WORLD_UP),
-    ),
-  };
-}
 
 /** Stands the camera in the lobby or at a table, and glides between them. The camera is in the lobby's axes, so it stays put as the lobby moves. */
 export function CameraRig() {
@@ -46,7 +31,7 @@ export function CameraRig() {
   const at = useAtomValue(atTableAtom);
   const view = useAtomValue(tableViewAtom);
   const setHasLanded = useSetAtom(hasLandedAtom);
-  const glide = useRef<Glide | null>(null);
+  const trip = useRef<Trip | null>(null);
   const placed = useRef<Placed | null>(null);
   const place = at?.place;
   const stand = useMemo(() => {
@@ -65,12 +50,13 @@ export function CameraRig() {
       placed.current.view !== view &&
       !window.matchMedia(REDUCED_MOTION_QUERY).matches;
     placed.current = { camera, view };
-    glide.current = {
+    trip.current = {
       from: {
         position: camera.position.clone(),
         turn: camera.quaternion.clone(),
       },
       to: stand,
+      isOut: view === null,
       startedAt: isGliding ? performance.now() : -GLIDE_MS,
       nearness: nearness.value,
     };
@@ -78,23 +64,24 @@ export function CameraRig() {
   }, [camera, stand, view]);
 
   useFrame(() => {
-    if (glide.current === null) {
+    if (trip.current === null) {
       return;
     }
-    const { from, to, startedAt, nearness: before } = glide.current;
-    const share = MathUtils.smoothstep(
-      (performance.now() - startedAt) / GLIDE_MS,
-      0,
+    const share = Math.min(
+      (performance.now() - trip.current.startedAt) / GLIDE_MS,
       1,
     );
-    camera.position.lerpVectors(from.position, to.position, share);
-    camera.quaternion.slerpQuaternions(from.turn, to.turn, share);
-    nearness.value = MathUtils.lerp(before, place === undefined ? 0 : 1, share);
+    moveOnGlide(camera, trip.current, share);
+    nearness.value = MathUtils.lerp(
+      trip.current.nearness,
+      place === undefined ? 0 : 1,
+      MathUtils.smoothstep(share, 0, 1),
+    );
     if (share < 1) {
       invalidate();
       return;
     }
-    glide.current = null;
+    trip.current = null;
     if (place !== undefined) {
       setHasLanded(true);
     }
