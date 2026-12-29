@@ -71,6 +71,8 @@ export type HostedTable = {
   /** Tells every socket the name of whoever is in each seat. */
   readonly reportNames: () => Promise<void>;
   readonly seatsTaken: () => number;
+  /** Whether anyone has it open, or has money in it or on its way. */
+  readonly isInUse: () => boolean;
   /** Notes whether anyone's left, as a socket opens or closes. */
   readonly socketsChanged: () => void;
   readonly alarm: () => void;
@@ -378,6 +380,7 @@ export function openHostedTable<
     reportWallet,
     reportNames,
     seatsTaken,
+    isInUse: () => !vacancy.isUnused(),
     socketsChanged: vacancy.socketsChanged,
     isPlaying(userId) {
       return isPlaying(record.sittings, userId);

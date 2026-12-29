@@ -192,6 +192,11 @@ export class TableObject extends DurableObject<Env> {
     return this.#hosted().seatsTaken();
   }
 
+  /** Whether its lobby has to stay open for it. */
+  isInUse(): boolean {
+    return this.#hosted().isInUse();
+  }
+
   /** Tells the player's sockets what's in their wallet, after a wallet route changed it. */
   reportWallet(userId: string): Promise<void> {
     return this.#hosted().reportWallet(userId);

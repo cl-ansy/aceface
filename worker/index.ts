@@ -1,7 +1,9 @@
 import { handleApi } from "./api.ts";
+import { handleLobby } from "./lobby/lobbySocket.ts";
 import { NOT_FOUND } from "./status.ts";
 import { handleTable } from "./tableSocket.ts";
 
+export { LobbyObject } from "./lobby/lobbyObject.ts";
 export { TableObject } from "./table/tableObject.ts";
 
 export default {
@@ -12,6 +14,9 @@ export default {
     }
     if (pathname.startsWith("/table/")) {
       return handleTable(request, env, ctx);
+    }
+    if (pathname.startsWith("/lobby/")) {
+      return handleLobby(request, env, ctx);
     }
     return new Response(null, { status: NOT_FOUND });
   },

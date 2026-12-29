@@ -1,7 +1,14 @@
 import { exports } from "cloudflare:workers";
 import type { Pool } from "pg";
 
-import { PERMANENT_TABLES, tableSocketPath } from "../apiContract.ts";
+import {
+  parseLobbyTable,
+  PERMANENT_TABLES,
+  tableSocketPath,
+} from "../apiContract.ts";
+import { deploymentId } from "./lobby/deployment.ts";
+import { visitLobbyTable } from "./lobby/lobbies.ts";
+import { listedTables } from "./lobby/lobbyTables.ts";
 import { USER_ID_HEADER } from "./playerSockets.ts";
 import { openPlayerSocket } from "./socketUpgrade.ts";
 import type { Opened } from "./socketUpgrade.ts";
@@ -32,10 +39,7 @@ async function openTable(
   pool: Pool,
   userId: string,
 ): Promise<Opened> {
-  if (
-    !PERMANENT_TABLES.includes(name) &&
-    !(await visitTable(pool, name, userId, new Date()))
-  ) {
+  if (!(await visit(pool, name, userId))) {
     return { response: new Response(null, { status: NOT_FOUND }), host: null };
   }
   // None of the client's own headers go on, so it can't name a user.
@@ -44,4 +48,29 @@ async function openTable(
     headers: { upgrade: "websocket", [USER_ID_HEADER]: userId },
   });
   return { response, host: table };
+}
+
+/** Whether the table is there to open. Postgres has the visit from then on. */
+async function visit(
+  pool: Pool,
+  name: string,
+  userId: string,
+): Promise<boolean> {
+  if (PERMANENT_TABLES.includes(name)) {
+    return true;
+  }
+  const now = new Date();
+  const lobbyTable = parseLobbyTable(name);
+  if (lobbyTable === null) {
+    return visitTable(pool, name, userId, now);
+  }
+  const { lobby } = lobbyTable;
+  return visitLobbyTable(pool, {
+    deployment: deploymentId(),
+    lobbyCode: lobby,
+    tableName: name,
+    isListed: listedTables(lobby).includes(name),
+    userId,
+    now,
+  });
 }
