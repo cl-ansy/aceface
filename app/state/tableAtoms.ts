@@ -18,6 +18,11 @@ import {
   switchTableAtom,
   tableSwitchAtom,
 } from "@/state/blackjackAtoms";
+import {
+  focusedTableAtom,
+  hoveredTableAtom,
+  listChoiceAtom,
+} from "@/state/lobbyScene";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 import type { SwitchObstacle } from "@/state/switching";
 
@@ -140,6 +145,10 @@ export const leaveTableAtom = atom(null, (get, set) => {
   set(rulesDialogAtom, null);
   set(announcementAtom, null);
   set(tableSwitchAtom, null);
+  set(listChoiceAtom, null);
+  // Neither is told that what it was over has gone.
+  set(hoveredTableAtom, null);
+  set(focusedTableAtom, null);
   if (get(newTableAtom)?.kind !== "making") {
     set(newTableAtom, null);
     set(tableRequestAtom, null);

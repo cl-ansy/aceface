@@ -1,7 +1,7 @@
 import { atom } from "jotai";
 
 import { tablePlace } from "@/lib/lobby";
-import { hasLobbyAtom, lobbyViewAtom } from "@/state/lobby";
+import { hasLobbyAtom, lobbyStoppedAtom, lobbyViewAtom } from "@/state/lobby";
 import { currentTableAtom } from "@/state/table";
 
 import { parseLobbyTable } from "../../apiContract.ts";
@@ -54,3 +54,32 @@ export const isTableShownAtom = atom(
     get(openPlaceAtom) === null ||
     (get(isLandedAtom) && get(warmTableAtom) === get(currentTableAtom)),
 );
+
+/** Whether you've opened or closed the list of tables since you came to the lobby, or null to leave it as it starts. */
+export const listChoiceAtom = atom<boolean | null>(null);
+
+/** Folded while there's a lobby to look at, the time it takes to load included, so it never closes under a thumb. */
+export const isListOpenAtom = atom(
+  (get) => get(listChoiceAtom) ?? get(hasLobbySceneFailedAtom),
+);
+
+/** Whether the tables have labels over them. The open list has the same keys. */
+export const hasLabelsAtom = atom(
+  (get) =>
+    get(currentTableAtom) === null &&
+    get(isLandedAtom) &&
+    !get(isListOpenAtom) &&
+    get(lobbyStoppedAtom) === null,
+);
+
+export const hoveredTableAtom = atom<string | null>(null);
+export const focusedTableAtom = atom<string | null>(null);
+
+/** The table that's pointed at or has the focus, or the one you've picked until it's drawn in full. */
+export const pointedTableAtom = atom((get) => {
+  const picked = get(currentTableAtom);
+  if (picked !== null) {
+    return get(isTableShownAtom) ? null : picked;
+  }
+  return get(hoveredTableAtom) ?? get(focusedTableAtom);
+});

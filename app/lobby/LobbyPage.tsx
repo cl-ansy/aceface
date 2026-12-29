@@ -1,5 +1,6 @@
 import { AccountDialog } from "@/account/AccountDialog";
 import { LobbyTables } from "@/lobby/LobbyTables";
+import { LOBBY_HEADER_ID } from "@/lib/barFocus";
 import { ConnectingNotice } from "@/scene/common/hud/ConnectingNotice";
 import { ReconnectingPlate } from "@/scene/common/hud/ReconnectingPlate";
 import Wordmark from "@/scene/common/hud/Wordmark";
@@ -11,7 +12,10 @@ import { ui } from "@/scene/ui";
 export function LobbyPage() {
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col">
-      <div className="flex shrink-0 items-start justify-between">
+      <div
+        id={LOBBY_HEADER_ID}
+        className="flex shrink-0 items-start justify-between"
+      >
         <Wordmark />
         <div className="flex shrink-0 flex-col items-end">
           <div
@@ -23,8 +27,9 @@ export function LobbyPage() {
           <ReconnectingPlate />
         </div>
       </div>
-      <LobbyTables />
+      {/* Before the board, so Tab goes down the screen. */}
       <ui.Out />
+      <LobbyTables />
       <ConnectingNotice />
       <AccountDialog />
       <TableDialog />

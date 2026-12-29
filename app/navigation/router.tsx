@@ -99,9 +99,14 @@ export function createTableRouter(
       history.back();
       return;
     }
+    const place = { lobby, table };
+    if (isSamePlace(place, placeAt(history.location.pathname))) {
+      // A second tap, before the first one's table is open.
+      return;
+    }
     const isInLobby = store.get(currentTableAtom) === null;
     history.push(
-      placePath({ lobby, table }),
+      placePath(place),
       isInLobby && lobby !== null ? { fromLobby: lobby } : {},
     );
   }

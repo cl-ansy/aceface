@@ -6,12 +6,17 @@ import { BAR_ID, focusBar } from "@/lib/barFocus";
 import { formatAmount } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import {
+  CLOSING,
+  isFull,
   LOBBY_NOTICE_TEXT,
   LOBBY_OPENED_ELSEWHERE,
   peopleText,
   phaseText,
+  tableAction,
+  tableActionLabel,
   tableTitle,
 } from "@/lobby/lobbyText";
+import { usePointing } from "@/lobby/usePointing";
 import { NoticeRow } from "@/scene/common/hud/NoticeRow";
 import { STOPPED_TEXT, StoppedNotice } from "@/scene/common/hud/StoppedNotice";
 import { moneyElsewhereText } from "@/scene/common/panels/tableText";
@@ -23,26 +28,13 @@ import {
   lobbyViewAtom,
   seatTableAtom,
 } from "@/state/lobby";
+import { isListOpenAtom, listChoiceAtom } from "@/state/lobbyScene";
 import { switchTableAtom } from "@/state/switching";
 
 import type { LobbyTableView, LobbyView } from "../../apiContract.ts";
 
 const GO_BACK = "Go back";
-
-function isFull({ seats, taken }: LobbyTableView): boolean {
-  return taken.length >= seats;
-}
-
-/** What a row's key does, or null when the table takes nobody new. */
-function rowAction(table: LobbyTableView, isYours: boolean): string | null {
-  if (isYours) {
-    return GO_BACK;
-  }
-  if (table.isClosing) {
-    return null;
-  }
-  return isFull(table) ? "Watch" : "Join";
-}
+const LIST_ID = "lobby-tables";
 
 /** Everyone at a table, with what they've bet on this round. */
 function SeatedPlayers({ taken }: Pick<LobbyTableView, "taken">) {
@@ -67,9 +59,11 @@ function TableRow({ table }: { table: LobbyTableView }) {
   const { name, minBetCents, seats, taken } = table;
   const title = tableTitle(table);
   const phase = phaseText(table.phase);
-  const action = rowAction(table, isYours);
+  const action = tableAction(table, isYours);
+  const pointing = usePointing(name);
   return (
     <li
+      {...pointing}
       className="border-line flex items-center justify-between gap-4 border-t-2
         py-3"
     >
@@ -94,15 +88,13 @@ function TableRow({ table }: { table: LobbyTableView }) {
         {taken.length > 0 && <SeatedPlayers taken={taken} />}
       </div>
       {action === null ? (
-        <span className="shrink-0">Closing</span>
+        <span className="shrink-0">{CLOSING}</span>
       ) : (
         <Button
           variant="side"
           size="side"
           className="min-w-side-key-short"
-          aria-label={
-            action === GO_BACK ? `${action} to ${title}` : `${action} ${title}`
-          }
+          aria-label={tableActionLabel(action, title)}
           onClick={() => switchTable(name)}
         >
           {action}
@@ -112,12 +104,15 @@ function TableRow({ table }: { table: LobbyTableView }) {
   );
 }
 
-/** Everyone in the lobby. One that's waking up can name nobody for a moment, so none says nothing. */
-function People({ people }: Pick<LobbyView, "people">) {
+/** How many are in the lobby, and who. One that's waking up can name nobody for a moment, so none says nothing. */
+function People({
+  people,
+  hasNames,
+}: Pick<LobbyView, "people"> & { hasNames: boolean }) {
   return people.length === 0 ? null : (
-    <p className="text-text-muted mb-3 line-clamp-2 shrink-0">
-      <span className="text-text font-bold">{peopleText(people.length)}</span>{" "}
-      {people.join(", ")}
+    <p className="text-text-muted line-clamp-2 min-w-0">
+      <span className="text-text font-bold">{peopleText(people.length)}</span>
+      {hasNames && ` ${people.join(", ")}`}
     </p>
   );
 }
@@ -164,17 +159,42 @@ function LobbyStopped({ stopped }: { stopped: StoppedStatus }) {
   );
 }
 
+/** One line that opens into the list of tables above it, so its key stays put. */
 function Tables({ lobby }: { lobby: LobbyView }) {
   const seatTable = useAtomValue(seatTableAtom);
+  const isOpen = useAtomValue(isListOpenAtom);
+  const chooseList = useSetAtom(listChoiceAtom);
   return (
     <>
       {seatTable !== null && <WayBack table={seatTable} lobby={lobby.code} />}
-      <People people={lobby.people} />
-      <ul className="bar:grid-cols-2 bar:gap-x-6 grid min-h-0 overflow-y-auto">
-        {lobby.tables.map((table) => (
-          <TableRow key={table.name} table={table} />
-        ))}
-      </ul>
+      {isOpen && (
+        <ul
+          id={LIST_ID}
+          className="bar:grid-cols-2 bar:gap-x-6 grid min-h-0 overflow-y-auto"
+        >
+          {lobby.tables.map((table) => (
+            <TableRow key={table.name} table={table} />
+          ))}
+        </ul>
+      )}
+      <div
+        className={cn(
+          "flex shrink-0 items-center gap-4",
+          isOpen && "border-line border-t-2 pt-2",
+        )}
+      >
+        <People people={lobby.people} hasNames={isOpen} />
+        <Button
+          variant="side"
+          size="side"
+          className="min-w-side-key-short ml-auto"
+          aria-expanded={isOpen}
+          aria-controls={LIST_ID}
+          onClick={() => chooseList(!isOpen)}
+        >
+          Tables
+        </Button>
+      </div>
     </>
   );
 }

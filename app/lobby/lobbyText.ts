@@ -35,6 +35,36 @@ export function tableTitle({
   return number === 1 ? label : `${label} ${number}`;
 }
 
+export function isFull({
+  seats,
+  taken,
+}: Pick<LobbyTableView, "seats" | "taken">): boolean {
+  return taken.length >= seats;
+}
+
+type TableAction = "Join" | "Watch" | "Go back";
+
+/** What a table's key does, or null when it takes nobody new. */
+export function tableAction(
+  table: LobbyTableView,
+  isYours: boolean,
+): TableAction | null {
+  if (isYours) {
+    return "Go back";
+  }
+  if (table.isClosing) {
+    return null;
+  }
+  return isFull(table) ? "Watch" : "Join";
+}
+
+/** A table's key to a screen reader, which hears it without the table's name beside it. */
+export function tableActionLabel(action: TableAction, title: string): string {
+  return action === "Go back" ? `${action} to ${title}` : `${action} ${title}`;
+}
+
+export const CLOSING = "Closing";
+
 export function peopleText(count: number): string {
   return count === 1 ? "1 person here" : `${count} people here`;
 }

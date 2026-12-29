@@ -12,12 +12,15 @@ import LoadingProgress from "@/scene/common/loaders/LoadingProgress";
 import { pageAssetsAtom } from "@/scene/common/loaders/loadingProgress";
 import type { AssetPath } from "@/scene/common/loaders/loadingProgress";
 import { useModelNodes } from "@/scene/common/meshes/gltf/useModelNodes";
+import { TableLabels } from "@/lobby/TableLabels";
 import { Lobby } from "@/scene/lobby/Lobby";
 import { LobbyCamera } from "@/scene/lobby/LobbyCamera";
 import { LOBBY_MODEL_PATH, LOW_MODEL_PATHS } from "@/scene/lobby/lobbyModels";
 import type { LowKind } from "@/scene/lobby/lobbyModels";
 import { LowTable } from "@/scene/lobby/LowTable";
+import { PickableTable } from "@/scene/lobby/PickableTable";
 import { LOBBY_ORIGIN, Placed, PlacedAtOrigin } from "@/scene/lobby/Placed";
+import { ui } from "@/scene/ui";
 import {
   isLandedAtom,
   isTableShownAtom,
@@ -49,12 +52,14 @@ function LowTables() {
   const isTableShown = useAtomValue(isTableShownAtom);
   return tables.map(({ table, game, place }) => (
     <Placed key={table.name} place={place}>
-      <LowTable
-        game={game}
-        kind={LOW_KIND}
-        // By its place, since the lobby can change under a table that's open.
-        isReplaced={place === openPlace && isTableShown}
-      />
+      <PickableTable table={table}>
+        <LowTable
+          game={game}
+          kind={LOW_KIND}
+          // By its place, since the lobby can change under a table that's open.
+          isReplaced={place === openPlace && isTableShown}
+        />
+      </PickableTable>
     </Placed>
   ));
 }
@@ -105,6 +110,7 @@ export default function LobbyScene() {
   const isInLobby = useAtomValue(currentTableAtom) === null;
   const isElsewhere = useAtomValue(openPlaceAtom) === null && !isInLobby;
   const setPageAssets = useSetAtom(pageAssetsAtom);
+  const getThree = useThree((state) => state.get);
 
   useLayoutEffect(() => {
     if (isInLobby) {
@@ -125,6 +131,9 @@ export default function LobbyScene() {
         <group visible={!isElsewhere}>
           <LobbyModels />
         </group>
+        <ui.In>
+          <TableLabels getThree={getThree} />
+        </ui.In>
       </Suspense>
     </>
   );

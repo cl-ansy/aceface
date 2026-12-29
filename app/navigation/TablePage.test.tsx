@@ -1,20 +1,27 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { lobbyView } from "@/connection/testing/fakeLobby";
+import { fakeLobby, lobbyView } from "@/connection/testing/fakeLobby";
 import { LobbyPage } from "@/lobby/LobbyPage";
 import { openTableAtom } from "@/navigation/openTable";
 import { TablePage } from "@/navigation/TablePage";
+import { bindLobby } from "@/state/bindLobby";
 import { lobbyViewAtom } from "@/state/lobby";
 import { currentTableAtom } from "@/state/table";
 
-const canvas = vi.hoisted(() => vi.fn<() => null>());
+const canvas = vi.hoisted(() =>
+  vi.fn<(props: { children: ReactNode }) => ReactNode>(),
+);
 
 vi.hoisted(() => vi.resetModules());
 vi.mock("@/scene/Canvas", () => ({ default: canvas }));
+vi.mock("@/scene/common/lighting/Reflections", () => ({ default: () => null }));
+vi.mock("@/scene/lobby/LobbyScene", () => {
+  throw new Error("A deploy replaced the file");
+});
 
 afterAll(() => vi.resetModules());
 
@@ -95,6 +102,26 @@ it("lists the lobby's tables when the canvas fails", () => {
     screen.queryByRole("button", { name: "Join Blackjack" }) !== null,
     screen.queryByRole("alert"),
   ]).toEqual([true, null]);
+});
+
+it("opens the lobby's list when the 3D lobby doesn't load", async () => {
+  canvas.mockImplementation(({ children }) => children);
+  const store = createStore();
+  const lobby = fakeLobby();
+  bindLobby(store, lobby.connection);
+  store.set(currentTableAtom, null);
+  store.set(openTableAtom, { table: null, Page: LobbyPage });
+  lobby.send(lobbyView("K7M2QX"));
+
+  render(
+    <Provider store={store}>
+      <TablePage />
+    </Provider>,
+  );
+
+  expect(
+    await screen.findByRole("button", { name: "Join Blackjack" }),
+  ).toBeDefined();
 });
 
 it("says a table can't be drawn, without another try, once the lobby had no WebGL", () => {

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { createStore, Provider } from "jotai";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,6 +13,11 @@ import { LobbyTables } from "@/lobby/LobbyTables";
 import { bindLobby } from "@/state/bindLobby";
 import { currentTableAtom } from "@/state/blackjackAtoms";
 import { lobbyNoticeAtom, seatTableAtom } from "@/state/lobby";
+import {
+  hasLobbySceneFailedAtom,
+  listChoiceAtom,
+  pointedTableAtom,
+} from "@/state/lobbyScene";
 import { tableSwitchAtom } from "@/state/switching";
 
 import type { LobbyTableView, LobbyView } from "../../apiContract.ts";
@@ -25,18 +30,21 @@ afterEach(() => {
   cleanup();
 });
 
-/** The lobby's screen. */
+/** The lobby's screen, its list open unless the test leaves that as it starts. */
 function openLobby({
   seatTable = null,
+  listChoice = true,
   ...view
 }: Partial<Pick<LobbyView, "people" | "tables">> & {
   seatTable?: string | null;
+  listChoice?: boolean | null;
 } = {}) {
   const store = createStore();
   const lobby = fakeLobby();
   bindLobby(store, lobby.connection);
   store.set(currentTableAtom, null);
   store.set(seatTableAtom, seatTable);
+  store.set(listChoiceAtom, listChoice);
   lobby.send(lobbyView(LOBBY, view));
   render(
     <Provider store={store}>
@@ -138,6 +146,53 @@ describe("the list", () => {
 
     expect(screen.getByRole("listitem").textContent).not.toContain("sideBets");
   });
+});
+
+describe("the folded list", () => {
+  it("has only how many are here", () => {
+    openLobby({ people: ["Night Owl", "Guest 4821"], listChoice: null });
+
+    expect([
+      screen.queryByText("2 people here") !== null,
+      screen.queryByText(/Night Owl/),
+      screen.queryByRole("list"),
+    ]).toEqual([true, null, null]);
+  });
+
+  it("opens and folds on its key", async () => {
+    openLobby({ listChoice: null });
+    const key = screen.getByRole("button", { name: "Tables" });
+    const states = [key.getAttribute("aria-expanded")];
+
+    await userEvent.click(key);
+    states.push(key.getAttribute("aria-expanded"));
+    await userEvent.click(key);
+    states.push(key.getAttribute("aria-expanded"));
+
+    expect(states).toEqual(["false", "true", "false"]);
+  });
+
+  it("starts open when the lobby can't be drawn", () => {
+    const { store } = openLobby({ listChoice: null });
+
+    act(() => store.set(hasLobbySceneFailedAtom, true));
+
+    expect(screen.queryByRole("list")).not.toBeNull();
+  });
+
+  it("keeps the way back to your seat", () => {
+    openLobby({ seatTable: BLACKJACK, listChoice: null });
+
+    expect(screen.queryByRole("button", { name: "Go back" })).not.toBeNull();
+  });
+});
+
+it("points at a table while its row's key has the focus", () => {
+  const { store } = openLobby();
+
+  act(() => screen.getByRole("button", { name: "Join Roulette" }).focus());
+
+  expect(store.get(pointedTableAtom)).toBe(ROULETTE);
 });
 
 describe("the people here", () => {

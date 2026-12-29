@@ -271,6 +271,14 @@ async function lobbyTab(path: string) {
       store.set(switchTableAtom, table);
       await settle();
     },
+    /** Picks a table as fast as taps come, which is a task apart. */
+    async tap(table: string, taps: number) {
+      for (let tap = 0; tap < taps; tap += 1) {
+        store.set(switchTableAtom, table);
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      await settle();
+    },
     async back() {
       history.back();
       await settle();
@@ -313,6 +321,19 @@ describe("the lobby's address", () => {
     await go(LOBBY_TABLE);
 
     expect(at()).toEqual([LOBBY_TABLE_PATH, LOBBY_TABLE]);
+  });
+
+  it("gets one entry for its table, however often it's tapped", async () => {
+    const { send, tap, at } = await lobbyTab("/");
+    await send(LOBBY);
+    const entries = history.length;
+
+    await tap(LOBBY_TABLE, 3);
+
+    expect([at(), history.length]).toEqual([
+      [LOBBY_TABLE_PATH, LOBBY_TABLE],
+      entries + 1,
+    ]);
   });
 
   it("is where Back leads from its table", async () => {
