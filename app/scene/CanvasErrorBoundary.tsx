@@ -14,6 +14,8 @@ type Props = {
   table: string | null;
   /** Whether a failure leaves nothing here, on a page that works without what this holds. */
   isSilent?: boolean;
+  /** Hears of a failure, and of another try. */
+  onFailedChange?: (hasFailed: boolean) => void;
   children: ReactNode;
 };
 type State = {
@@ -48,6 +50,7 @@ export default class CanvasErrorBoundary extends Component<Props, State> {
   }
 
   override componentDidCatch(error: unknown) {
+    this.props.onFailedChange?.(true);
     const kind = failureKind(error);
     const reason = kind === "noWebGL" ? webGLFailureReason() : null;
     this.setState({ reason });
@@ -57,6 +60,7 @@ export default class CanvasErrorBoundary extends Component<Props, State> {
   override componentDidUpdate({ table }: Props) {
     // Another canvas would fail for want of WebGL too, and R3F keeps a failed one's root for half a second, where `invalidate` throws on it and the table doesn't start.
     if (table !== this.props.table && this.state.failure === "crashed") {
+      this.props.onFailedChange?.(false);
       this.setState({ failure: null, reason: null });
     }
   }

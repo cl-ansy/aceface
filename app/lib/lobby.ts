@@ -1,5 +1,7 @@
 import type { Placement, TablePoint } from "@/lib/table";
 
+import { parseLobbyTable } from "../../apiContract.ts";
+
 type Point = { readonly x: number; readonly y: number; readonly z: number };
 
 /** Where the camera stands to see the lobby, and what it looks at. */
@@ -58,6 +60,14 @@ export const TABLE_PLACES: Readonly<Record<string, Placement>> = {
   "roulette-1": { x: -26, z: -21, rotationY: Math.PI },
   "blackjack-1": { x: 26, z: -21, rotationY: 0 },
 };
+
+/** Where a lobby's table stands, by its whole name, or undefined for one the lobby has no place for. */
+export function tablePlace(name: string): Placement | undefined {
+  const table = parseLobbyTable(name);
+  return table === null
+    ? undefined
+    : TABLE_PLACES[`${table.game}-${table.number}`];
+}
 
 /** Whether a point is on the far side of a bay's outer wall. */
 export function isBehindWall(

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MathUtils, Matrix4 } from "three";
 import type { Camera } from "three";
 import { invalidate, useFrame, useThree } from "@react-three/fiber";
@@ -26,6 +26,7 @@ import {
   viewOf,
   viewPose,
 } from "@/scene/roulette/camera/views";
+import { landingAtom } from "@/state/lobbyScene";
 import { isWatchingWheelAtom } from "@/state/rouletteAtoms";
 import {
   isBettingOpenAtom,
@@ -60,6 +61,7 @@ export default function RouletteControls() {
   const canvas = useThree((state) => state.gl.domElement);
   const store = useStore();
   const isWatchingWheel = useAtomValue(isWatchingWheelAtom);
+  const hasGlided = useAtomValue(landingAtom)?.hasGlided === true;
   const view = useMemo(
     () => viewOf(isWatchingWheel, { width, height }),
     [isWatchingWheel, width, height],
@@ -67,23 +69,29 @@ export default function RouletteControls() {
 
   // drei builds new controls when TableCamera becomes the default camera,
   // after this component's first effects have run, so a new camera lands on
-  // its view at once.
-  useEffect(() => {
+  // its view at once, before the next frame. One that glided here is at the
+  // layout's view, and eases from there if a ball is rolling.
+  useLayoutEffect(() => {
     const controls = ref.current;
     if (controls === null) {
       return;
     }
+    const isNewCamera = placedCamera.current !== camera;
     const isEasing =
-      placedCamera.current === camera &&
+      (!isNewCamera || hasGlided) &&
       !window.matchMedia(REDUCED_MOTION_QUERY).matches;
     placedCamera.current = camera;
+    if (isNewCamera && isEasing) {
+      const start = viewPose(viewOf(false, { width, height }));
+      sendHome(controls, clock, start, false);
+    }
     // Where a press stopped it going is out of date.
     sendOn.current = null;
     callOffResume.current?.();
     sendHome(controls, clock, viewPose(view), isEasing);
     // setLookAt fires no event, so nothing else asks for a frame.
     invalidate();
-  }, [camera, clock, view]);
+  }, [camera, clock, hasGlided, height, view, width]);
 
   useEffect(() => {
     const layout = listenToLayout(canvas, {

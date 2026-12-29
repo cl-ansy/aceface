@@ -2,6 +2,9 @@ import type { ReactNode } from "react";
 
 import type { Placement } from "@/lib/table";
 
+/** The lobby's own axes, for when no table is at the origin. */
+export const LOBBY_ORIGIN: Placement = { x: 0, z: 0, rotationY: 0 };
+
 /** Stands what's in it at a place on the lobby's floor. */
 export function Placed({
   place: { x, z, rotationY },

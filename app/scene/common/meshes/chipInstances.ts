@@ -1,7 +1,10 @@
 import type { CompressedArrayTexture, Material, Mesh } from "three";
 import { InstancedBufferAttribute, InstancedMesh, Matrix4 } from "three";
 
-import { patchArrayMapShader } from "@/scene/common/shaders/arrayMap";
+import {
+  listArrayMap,
+  patchArrayMapShader,
+} from "@/scene/common/shaders/arrayMap";
 import type { Foil } from "@/scene/common/shaders/foil";
 import { patchFoilShader } from "@/scene/common/shaders/foil";
 import type { ShaderSource } from "@/scene/common/shaders/shaderSource";
@@ -62,6 +65,7 @@ export function createChipMaterial(
     throw new TypeError("The table model's chip has no standard material");
   }
   const material = model.clone();
+  listArrayMap(material, texture);
   material.onBeforeCompile = (shader) => {
     patchChipShader(shader, texture);
   };
