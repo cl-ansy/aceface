@@ -84,6 +84,18 @@ export const tablePlacesAtom = selectAtom(
     before.every((place, index) => place === after[index]),
 );
 
+/** What the lamps hang over, the same array until a table comes or goes, since a new one draws the scene again. */
+export const litTablesAtom = selectAtom(
+  drawnTablesAtom,
+  (tables) => tables.map(({ game, place }) => ({ game, place })),
+  (before, after) =>
+    before.length === after.length &&
+    before.every(
+      ({ game, place }, index) =>
+        game === after[index]?.game && place === after[index].place,
+    ),
+);
+
 /** Whether the camera is where the page is, in the lobby or at the open table. */
 export const isLandedAtom = atom((get) => {
   const landing = get(landingAtom);

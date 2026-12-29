@@ -1,12 +1,17 @@
 import { createStore } from "jotai";
 import { describe, expect, it } from "vitest";
 
-import { fakeLobby } from "@/connection/testing/fakeLobby";
+import {
+  fakeLobby,
+  lobbyTable,
+  lobbyView,
+} from "@/connection/testing/fakeLobby";
 import { bindLobby } from "@/state/bindLobby";
 import {
   hoveredTableAtom,
   landingAtom,
   listChoiceAtom,
+  litTablesAtom,
   pointedTableAtom,
   toggleListAtom,
   warmTableAtom,
@@ -66,4 +71,40 @@ it("puts the list back as it starts once you go to a table", () => {
   store.set(leaveTableAtom);
 
   expect(store.get(listChoiceAtom)).toBeNull();
+});
+
+describe("the tables the lamps hang over", () => {
+  const LOBBY = "K7M2QX";
+
+  function openLobby() {
+    const store = createStore();
+    const lobby = fakeLobby();
+    bindLobby(store, lobby.connection);
+    lobby.send(lobbyView(LOBBY));
+    return { store, lobby, before: store.get(litTablesAtom) };
+  }
+
+  it("are the same array when the lobby sends the same tables again", () => {
+    const { store, lobby, before } = openLobby();
+
+    lobby.send(lobbyView(LOBBY));
+
+    expect(store.get(litTablesAtom)).toBe(before);
+  });
+
+  it("have one more once a table is added", () => {
+    const { store, lobby } = openLobby();
+
+    lobby.send(
+      lobbyView(LOBBY, {
+        tables: [
+          lobbyTable(`${LOBBY}-blackjack-1`),
+          lobbyTable(`${LOBBY}-roulette-1`),
+          lobbyTable(`${LOBBY}-roulette-2`),
+        ],
+      }),
+    );
+
+    expect(store.get(litTablesAtom)).toHaveLength(3);
+  });
 });

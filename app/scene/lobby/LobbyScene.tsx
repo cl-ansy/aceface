@@ -17,6 +17,7 @@ import { ui } from "@/scene/ui";
 import {
   drawnTablesAtom,
   isTableShownAtom,
+  litTablesAtom,
   openPlaceAtom,
   pointedTableAtom,
 } from "@/state/lobbyScene";
@@ -56,7 +57,7 @@ export default function LobbyScene() {
   const isInLobby = useAtomValue(currentTableAtom) === null;
   const openPlace = useAtomValue(openPlaceAtom);
   const isElsewhere = openPlace === null && !isInLobby;
-  const tables = useAtomValue(drawnTablesAtom);
+  const tables = useAtomValue(litTablesAtom);
   const setPageAssets = useSetAtom(pageAssetsAtom);
   const getThree = useThree((state) => state.get);
   // The same one each time, or the HUD builds the table's bar again and loses its bet.
