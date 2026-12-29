@@ -35,6 +35,12 @@ describe("patchFoilShader", () => {
     },
   );
 
+  it("gives the gold no light of its own", () => {
+    expect(patchedStandardShader().fragmentShader).not.toContain(
+      "totalEmissiveRadiance +=",
+    );
+  });
+
   it("throws when a chunk it replaces is missing", () => {
     const shader = {
       ...standardShader(),

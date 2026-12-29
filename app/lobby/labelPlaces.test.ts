@@ -14,6 +14,8 @@ import type {
 import { CAMERA_FOV } from "@/scene/common/cameras/TableCamera";
 import { arrivalPose } from "@/scene/lobby/views";
 
+import { MAX_LOBBY_TABLES } from "../../apiContract.ts";
+
 const HEADER_PX = 56;
 const BOARD_PX = 64;
 /** While your credits are at a table. */
@@ -24,17 +26,22 @@ const TALL_LABEL = { width: 130, height: 152 };
 /** With a number after the game. */
 const TALL_NUMBERED_LABEL = { width: 145, height: 152 };
 
-/** How many labels there's room for at once. */
+/** How many labels there's room for at once with three tables and with four. Fewer all have one. */
 const SCREENS = [
-  { screen: "a desktop", width: 1440, height: 900, room: 4 },
-  { screen: "a 4:3 window", width: 1024, height: 768, room: 4 },
-  { screen: "an upright phone", width: 390, height: 844, room: 2 },
-  { screen: "a small phone", width: 320, height: 568, room: 2 },
-  { screen: "a phone on its side", width: 844, height: 390, room: 2 },
+  { screen: "a desktop", width: 1440, height: 900, three: 2, four: 3 },
+  { screen: "a 4:3 window", width: 1024, height: 768, three: 2, four: 3 },
+  { screen: "an upright phone", width: 390, height: 844, three: 2, four: 2 },
+  { screen: "a small phone", width: 320, height: 568, three: 2, four: 2 },
+  { screen: "a phone on its side", width: 844, height: 390, three: 2, four: 2 },
 ];
 
 const ARRIVALS = LOBBY_MIXES.flatMap(({ mix, tables }) =>
-  SCREENS.map((screen) => ({ ...screen, mix, tables })),
+  SCREENS.map(({ three, four, ...screen }) => ({
+    ...screen,
+    mix,
+    tables,
+    room: tables.length === MAX_LOBBY_TABLES ? four : three,
+  })),
 );
 
 function isOverlapping(a: Box, b: Box): boolean {

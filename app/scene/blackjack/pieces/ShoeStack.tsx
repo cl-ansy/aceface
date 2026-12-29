@@ -11,7 +11,11 @@ import {
 } from "@/scene/common/meshes/shoeStack";
 
 /** The cards behind the shoe's front one, and a shuffle's piles. It renders once; TablePlayer sizes it. */
-export default function ShoeStack({ ref }: { ref: Ref<ShoeStackParts> }) {
+export default function ShoeStack({
+  ref,
+}: {
+  readonly ref: Ref<ShoeStackParts>;
+}) {
   const anisotropy = useThree((state) =>
     state.gl.capabilities.getMaxAnisotropy(),
   );

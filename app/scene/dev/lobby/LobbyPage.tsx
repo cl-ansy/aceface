@@ -1,16 +1,11 @@
 import { pageAssetsAtom } from "@/scene/common/loaders/loadingProgress";
 import { LobbyPanel } from "@/scene/dev/lobby/LobbyPanel";
 import { LobbyScene } from "@/scene/dev/lobby/LobbyScene";
-import { LOW_MODEL_PATHS } from "@/scene/lobby/lobbyModels";
+import { LOBBY_ASSETS } from "@/scene/lobby/lobbyModels";
 import { scene, ui } from "@/scene/ui";
 import { atomStore } from "@/state/store";
 
-import { GAME_NAMES } from "../../../../apiContract.ts";
-
-atomStore.set(
-  pageAssetsAtom,
-  GAME_NAMES.map((game) => LOW_MODEL_PATHS[game]),
-);
+atomStore.set(pageAssetsAtom, LOBBY_ASSETS);
 
 /** The lobby with its low-detail tables, to look at and to measure. It has no table to connect to. */
 export default function LobbyPage() {

@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
+import { use } from "react";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
 
 import { fakeLobby } from "@/connection/testing/fakeLobby";
+import { nearness } from "@/scene/common/lighting/lampLevel";
 import TableScene from "@/scene/common/scenes/TableScene";
 import { lobbyConnectionAtom } from "@/state/lobby";
 import { hasLobbySceneFailedAtom, landingAtom } from "@/state/lobbyScene";
@@ -14,14 +16,21 @@ vi.hoisted(() => vi.resetModules());
 vi.mock("@/scene/common/cameras/TableCamera", () => ({
   default: () => <p>Its own camera</p>,
 }));
-vi.mock("@/scene/common/lighting/TableLighting", () => ({
-  default: () => null,
+vi.mock("@/scene/common/lighting/LampLighting", () => ({
+  LampLighting: () => null,
 }));
-vi.mock("@/scene/common/meshes/Floor", () => ({ default: () => null }));
+const room = vi.hoisted(() => ({ Room: (): null => null }));
+vi.mock("@/scene/common/room/Room", () => ({ Room: () => <room.Room /> }));
+vi.mock("@/scene/canvasFailure", () => ({ reportFailure: vi.fn() }));
 vi.mock("@/scene/lobby/WarmedUp", () => ({ WarmedUp: () => <p>The table</p> }));
 
 afterAll(() => vi.resetModules());
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  room.Room = () => null;
+  nearness.value = 0;
+  vi.restoreAllMocks();
+});
 
 const IN_LOBBY = "K7M2QX-blackjack-1";
 const WITH_NO_PLACE = "K7M2QX-roulette-7";
@@ -32,7 +41,9 @@ function openScene(table: string) {
   store.set(currentTableAtom, table);
   render(
     <Provider store={store}>
-      <TableScene controls={<p>Controls</p>}>{null}</TableScene>
+      <TableScene controls={<p>Controls</p>}>
+        <p>Its own model</p>
+      </TableScene>
     </Provider>,
   );
   return store;
@@ -68,4 +79,39 @@ it("holds the controls until the camera has landed", () => {
     null,
     true,
   ]);
+});
+
+function FailedRoom(): never {
+  throw new Error("Room.glb: 503");
+}
+
+const { promise: UNFINISHED_LOAD } = Promise.withResolvers<null>();
+
+function LoadingRoom(): null {
+  return use(UNFINISHED_LOAD);
+}
+
+it("shows a table whose room failed to load", () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  room.Room = FailedRoom;
+
+  openScene(WITH_NO_PLACE);
+
+  expect(screen.queryByText("Its own model")).not.toBeNull();
+});
+
+it("shows a table while its room loads", () => {
+  room.Room = LoadingRoom;
+
+  openScene(WITH_NO_PLACE);
+
+  expect(screen.queryByText("Its own model")).not.toBeNull();
+});
+
+it("lights a table as at a seat before its room is in", () => {
+  room.Room = LoadingRoom;
+
+  openScene(WITH_NO_PLACE);
+
+  expect(nearness.value).toBe(1);
 });

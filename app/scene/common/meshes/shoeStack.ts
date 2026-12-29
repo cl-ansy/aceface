@@ -10,7 +10,10 @@ import {
 } from "three";
 
 import { cardGeometryAt } from "@/scene/common/meshes/cardGeometry";
-import { CARD_ROUGHNESS } from "@/scene/common/meshes/cardLayer";
+import {
+  CARD_ROUGHNESS,
+  createPaperMaterial,
+} from "@/scene/common/meshes/cardLayer";
 import { CARD_LENGTH } from "@/scene/common/meshes/cards";
 
 /** What the frame writes of a block: its matrix and a line per card on its sides. */
@@ -93,11 +96,11 @@ function createCardBlock(
     0,
   );
   const edges = createEdgeTexture(anisotropy);
-  const paper = new MeshStandardMaterial({
+  const paper = createPaperMaterial({
     color: PAPER_COLOR,
     roughness: CARD_ROUGHNESS,
   });
-  const edgeMaterial = new MeshStandardMaterial({
+  const edgeMaterial = createPaperMaterial({
     color: PAPER_COLOR,
     map: edges,
     roughness: CARD_ROUGHNESS,

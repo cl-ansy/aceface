@@ -11,7 +11,11 @@ import { useChipsModel } from "@/scene/common/meshes/gltf/useChipsModel";
 import { useChipTexture } from "@/scene/common/meshes/useChipTexture";
 
 /** Every wagered chip and its shadow, drawn as two instanced meshes. It renders once; TablePlayer moves the chips. */
-export default function ChipLayer({ ref }: { ref: Ref<ChipLayerInstances> }) {
+export default function ChipLayer({
+  ref,
+}: {
+  readonly ref: Ref<ChipLayerInstances>;
+}) {
   // Each of these suspends until its file is in. RackFloat asks for them the
   // other way round, so neither file waits for the other.
   const texture = useChipTexture();

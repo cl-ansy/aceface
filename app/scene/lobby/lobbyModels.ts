@@ -1,5 +1,6 @@
 import type { AssetPath } from "@/scene/common/loaders/loadingProgress";
 import { STOOL_MESH } from "@/scene/common/meshes/gltf/tableModel";
+import { ROOM_MODEL_PATH } from "@/scene/common/room/roomModel";
 
 import type { GameName } from "../../../apiContract.ts";
 
@@ -8,6 +9,12 @@ export const LOW_MODEL_PATHS: Readonly<Record<GameName, AssetPath>> = {
   blackjack: "/assets/models/low-tables/BlackjackLowBaked1024.glb",
   roulette: "/assets/models/low-tables/RouletteLowBaked1024.glb",
 };
+
+/** What the lobby loads, whatever tables it has. */
+export const LOBBY_ASSETS: ReadonlyArray<AssetPath> = [
+  ROOM_MODEL_PATH,
+  ...Object.values(LOW_MODEL_PATHS),
+];
 
 /** The whole table as one mesh. */
 export const LOW_TABLE_MESHES: Readonly<Record<GameName, string>> = {

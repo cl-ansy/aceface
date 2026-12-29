@@ -1,56 +1,100 @@
-import { Environment, Lightformer } from "@react-three/drei";
+import { useLayoutEffect } from "react";
+import {
+  BoxGeometry,
+  Color,
+  Mesh,
+  MeshBasicMaterial,
+  Object3D,
+  PMREMGenerator,
+  Scene,
+} from "three";
+import type { Texture, WebGLRenderer, WebGLRenderTarget } from "three";
+import { useFrame, useThree } from "@react-three/fiber";
 
-import { EDGE_COLOR } from "@/scene/common/lighting/TableLighting";
+import {
+  LAMP_COLOR,
+  LAMP_SIDES,
+  LAMP_TARGET,
+  reflectedBrightness,
+  REFLECTED_WIDTH,
+} from "@/scene/common/lighting/lamp";
+import { lampLevel } from "@/scene/common/lighting/lampLevel";
 
-const CEILING_COLOR = "#eef6ff";
-const SHOE_LIGHT_COLOR = "#fff4e8";
+const REFLECTED_THICKNESS = 0.1;
 
-const ENVIRONMENT_RESOLUTION = 256;
-const CEILING_HEIGHT = 15;
-const CEILING_SIZE = 30;
-const CEILING_INTENSITY = 0.3;
-const WALL_DISTANCE = 20;
-const WALL_SIZE = 20;
-const WALL_INTENSITY = 0.25;
-// The shoe's mouth leans up toward the players' left, and the black card back
-// at it shows mostly what it reflects, which from most seats is the gap
-// between the ceiling and the left wall. This fills it.
-const SHOE_LIGHT_POSITION = [-19, 9, 10] as const;
-const SHOE_LIGHT_SIZE = 16;
-const SHOE_LIGHT_INTENSITY = 1.6;
+/** The pale bay under a table, whose wool throws the lamp's light back up at the legs, the stools and the steel. */
+const CARPET = {
+  width: 42,
+  depth: 32,
+  /** The wool's average. */
+  color: "#6f685e",
+  /** How much of the lamp's colour falls on it at a seat. */
+  light: 0.8,
+} as const;
 
-/** What shiny things reflect, at every table. */
-export default function Reflections() {
-  return (
-    <Environment resolution={ENVIRONMENT_RESOLUTION}>
-      <Lightformer
-        position={[0, CEILING_HEIGHT, 0]}
-        rotation-x={Math.PI / 2}
-        scale={CEILING_SIZE}
-        color={CEILING_COLOR}
-        intensity={CEILING_INTENSITY}
-      />
-      <Lightformer
-        position={[WALL_DISTANCE, 0, 0]}
-        rotation-y={-Math.PI / 2}
-        scale={WALL_SIZE}
-        color={EDGE_COLOR}
-        intensity={WALL_INTENSITY}
-      />
-      <Lightformer
-        position={[-WALL_DISTANCE, 0, 0]}
-        rotation-y={Math.PI / 2}
-        scale={WALL_SIZE}
-        color={EDGE_COLOR}
-        intensity={WALL_INTENSITY}
-      />
-      <Lightformer
-        position={SHOE_LIGHT_POSITION}
-        target={[0, 0, 0]}
-        scale={SHOE_LIGHT_SIZE}
-        color={SHOE_LIGHT_COLOR}
-        intensity={SHOE_LIGHT_INTENSITY}
-      />
-    </Environment>
+function createCarpet(): Mesh<BoxGeometry, MeshBasicMaterial> {
+  return new Mesh(
+    new BoxGeometry(CARPET.width, REFLECTED_THICKNESS, CARPET.depth),
+    new MeshBasicMaterial({
+      color: new Color(CARPET.color)
+        .multiply(LAMP_COLOR)
+        .multiplyScalar(CARPET.light),
+    }),
   );
+}
+
+/** What there is to see from the middle of the felt: the lamp, and the carpet it lights. */
+function lampEnvironment(gl: WebGLRenderer): WebGLRenderTarget {
+  const room = new Scene();
+  room.background = new Color(0, 0, 0);
+  const sides = LAMP_SIDES.map((side) => {
+    const mesh = new Mesh(
+      side.along === "x"
+        ? new BoxGeometry(side.length, REFLECTED_THICKNESS, REFLECTED_WIDTH)
+        : new BoxGeometry(REFLECTED_WIDTH, REFLECTED_THICKNESS, side.length),
+      new MeshBasicMaterial({
+        color: LAMP_COLOR.clone().multiplyScalar(reflectedBrightness(side)),
+      }),
+    );
+    mesh.position.set(...side.centre);
+    room.add(mesh);
+    return mesh;
+  });
+  const carpet = createCarpet();
+  room.add(carpet);
+  const generator = new PMREMGenerator(gl);
+  const [x, y, z] = LAMP_TARGET;
+  const target = generator.fromScene(room, 0, 1, 100, {
+    position: new Object3D().position.set(x, y, z),
+  });
+  generator.dispose();
+  for (const { geometry, material } of [...sides, carpet]) {
+    geometry.dispose();
+    material.dispose();
+  }
+  return target;
+}
+
+function setEnvironment(scene: Scene, environment: Texture | null): void {
+  scene.environment = environment;
+}
+
+/** What shiny things reflect at every table: the lamp over it and the carpet under it. */
+export default function Reflections() {
+  const gl = useThree((state) => state.gl);
+  const scene = useThree((state) => state.scene);
+  const invalidate = useThree((state) => state.invalidate);
+  useLayoutEffect(() => {
+    const target = lampEnvironment(gl);
+    setEnvironment(scene, target.texture);
+    invalidate();
+    return () => {
+      setEnvironment(scene, null);
+      target.dispose();
+    };
+  }, [gl, scene, invalidate]);
+  useFrame((state) => {
+    state.scene.environmentIntensity = lampLevel.value;
+  });
+  return null;
 }

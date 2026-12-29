@@ -27,16 +27,14 @@ vi.mock("@react-three/fiber", () => {
     invalidate: () => undefined,
   };
 });
-vi.mock("@/scene/common/lighting/TableLighting", () => ({
-  EdgeLighting: () => null,
-  TableLamp: () => null,
-  LAMP_INTENSITY: 1,
+vi.mock("@/scene/common/lighting/LampLighting", () => ({
+  LampLighting: () => null,
 }));
 vi.mock("@/scene/common/meshes/gltf/useModelNodes", () => ({
   useModelNodes: () => ({}),
 }));
 vi.mock("@/scene/lobby/LobbyCamera", () => ({ LobbyCamera: () => null }));
-vi.mock("@/scene/lobby/LobbyHall", () => ({ LobbyHall: () => null }));
+vi.mock("@/scene/common/room/Room", () => ({ Room: () => null }));
 vi.mock("@/scene/lobby/PickableTable", () => ({ PickableTable: () => null }));
 vi.mock("@/scene/lobby/LowTable", () => ({ LowTable: () => null }));
 

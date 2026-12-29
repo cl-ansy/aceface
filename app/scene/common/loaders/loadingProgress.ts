@@ -5,11 +5,12 @@ import { atomStore } from "@/state/store";
 // Fixed sizes, not each response's Content-Length: headers arrive at different
 // times, so a total built from them would grow mid-load and pull the bar back.
 export const ASSET_BYTES = {
-  "/assets/models/Blackjack.glb": 8_344_056,
-  "/assets/models/Chips.glb": 388_612,
-  "/assets/models/Roulette.glb": 12_197_204,
-  "/assets/models/low-tables/BlackjackLowBaked1024.glb": 729_592,
-  "/assets/models/low-tables/RouletteLowBaked1024.glb": 825_796,
+  "/assets/models/Blackjack.glb": 8_343_660,
+  "/assets/models/Chips.glb": 493_044,
+  "/assets/models/Roulette.glb": 12_197_492,
+  "/assets/models/Room.glb": 1_402_360,
+  "/assets/models/low-tables/BlackjackLowBaked1024.glb": 597_044,
+  "/assets/models/low-tables/RouletteLowBaked1024.glb": 726_116,
   "/assets/cards/cards.ktx2": 1_355_424,
   "/assets/chips/chips.ktx2": 1_667_978,
 } as const;

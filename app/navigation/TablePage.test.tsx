@@ -20,6 +20,7 @@ const canvas = vi.hoisted(() =>
 vi.hoisted(() => vi.resetModules());
 vi.mock("@/scene/Canvas", () => ({ default: canvas }));
 vi.mock("@/scene/common/lighting/Reflections", () => ({ default: () => null }));
+vi.mock("@/scene/common/lighting/LampLevel", () => ({ LampLevel: () => null }));
 vi.mock("@/scene/lobby/LobbyScene", () => {
   throw new Error("A deploy replaced the file");
 });

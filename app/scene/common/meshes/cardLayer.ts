@@ -1,10 +1,16 @@
-import type { BufferGeometry, CompressedArrayTexture, Material } from "three";
+import type {
+  BufferGeometry,
+  CompressedArrayTexture,
+  Material,
+  MeshStandardMaterial,
+  MeshStandardMaterialParameters,
+} from "three";
 import {
   DynamicDrawUsage,
   InstancedBufferAttribute,
   InstancedMesh,
   Mesh,
-  MeshStandardMaterial,
+  MeshPhysicalMaterial,
 } from "three";
 
 import { BACK_LAYER, CARD_CAPACITY } from "@/scene/common/meshes/cards";
@@ -20,13 +26,12 @@ import {
 import type { Foil } from "@/scene/common/shaders/foil";
 import { CARD_BACK_GOLD, patchFoilShader } from "@/scene/common/shaders/foil";
 import type { ShaderSource } from "@/scene/common/shaders/shaderSource";
-import { replaceChunk } from "@/scene/common/shaders/shaderSource";
 
 export const CARD_LAYER_ATTRIBUTE = "cardLayer";
 
 export const CARD_ROUGHNESS = 0.55;
-/** The share of its own art a face shows with no light on it, which keeps it white under the coloured lights. */
-const CARD_FACE_GLOW = 0.2;
+/** The share of a plain surface's reflection a card keeps, so the lamp over the table doesn't wash its print out. */
+export const CARD_SPECULAR = 0.3;
 const CARD_EDGE_COLOR = "#dcdad4";
 const CARD_EDGE_ROUGHNESS = 0.45;
 
@@ -43,9 +48,6 @@ export const CARD_BACK_FOIL: Foil = {
   float foil = step( WHITE_MARGIN, min( inset.x, inset.y ) )
     * smoothstep( FOIL_FROM, FOIL_FULL, dot( diffuseColor.rgb, LUMINANCE ) );`,
   ...CARD_BACK_GOLD,
-  glow: 0.14,
-  glintWhiteness: 0.5,
-  glintSharpness: 24,
 };
 
 export type CardSide = "face" | "back";
@@ -67,8 +69,8 @@ export type CardInstances = {
 
 /**
  * Samples the card from the texture array: the instance's layer on the
- * face, which glows a little, and the back's layer on the back, its mark in
- * foil.
+ * face, and the back's layer on the back, its mark in foil. Both show only
+ * what light falls on them.
  */
 export function patchCardShader(
   shader: ShaderSource,
@@ -84,21 +86,24 @@ export function patchCardShader(
   );
   if (side === "back") {
     patchFoilShader(shader, CARD_BACK_FOIL);
-  } else {
-    shader.fragmentShader = replaceChunk(
-      shader.fragmentShader,
-      "emissivemap_fragment",
-      `#include <emissivemap_fragment>
-totalEmissiveRadiance += diffuseColor.rgb * ${CARD_FACE_GLOW.toFixed(3)};`,
-    );
   }
+}
+
+/** Three's standard material has no say in how much it reflects, so a card's is physical. */
+export function createPaperMaterial(
+  parameters: MeshStandardMaterialParameters,
+): MeshStandardMaterial {
+  return new MeshPhysicalMaterial({
+    ...parameters,
+    specularIntensity: CARD_SPECULAR,
+  });
 }
 
 export function createCardSideMaterial(
   texture: CompressedArrayTexture,
   side: CardSide,
 ): MeshStandardMaterial {
-  const material = new MeshStandardMaterial({ roughness: CARD_ROUGHNESS });
+  const material = createPaperMaterial({ roughness: CARD_ROUGHNESS });
   listArrayMap(material, texture);
   material.onBeforeCompile = (shader) => {
     patchCardShader(shader, texture, side);
@@ -139,7 +144,7 @@ export function createCardInstances(
   const materials: Array<Material> = [
     createCardSideMaterial(texture, "face"),
     createCardSideMaterial(texture, "back"),
-    new MeshStandardMaterial({
+    createPaperMaterial({
       color: CARD_EDGE_COLOR,
       roughness: CARD_EDGE_ROUGHNESS,
     }),

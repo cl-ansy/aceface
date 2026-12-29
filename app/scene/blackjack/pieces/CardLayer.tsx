@@ -15,7 +15,11 @@ import { CARD_TEXTURE_PATH } from "@/scene/common/meshes/cards";
 import { useTableModel } from "@/scene/common/meshes/gltf/useTableModel";
 
 /** Every card on the table and its shadow, drawn as two instanced meshes. It renders once; TablePlayer moves the cards. */
-export default function CardLayer({ ref }: { ref: Ref<CardInstances> }) {
+export default function CardLayer({
+  ref,
+}: {
+  readonly ref: Ref<CardInstances>;
+}) {
   const gl = useThree((state) => state.gl);
   const texture = suspend(
     () => loadArrayTexture(getKtx2Loader(gl), CARD_TEXTURE_PATH),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { FLOOR_COLOR, ROOM_COLOR } from "@/scene/common/meshes/Floor";
+import { EDGE_LOOK } from "@/lib/lobby";
+import { ROOM_COLOR } from "@/lib/room";
 import {
   contrastRatio,
   CONTRAST_PAIRS,
@@ -33,15 +34,17 @@ it.each(CONTRAST_PAIRS)(
   },
 );
 
-describe.each([
-  { surface: "floor", background: FLOOR_COLOR },
-  { surface: "room", background: ROOM_COLOR },
-])("over the $surface", ({ background }) => {
-  it.each(["text", "accent"])("draws the wordmark's %s clear of it", (name) => {
-    expect(contrastRatio(color(name), background)).toBeGreaterThanOrEqual(
+it.each(["text", "accent"])(
+  "draws the wordmark's %s clear of the dark room",
+  (name) => {
+    expect(contrastRatio(color(name), ROOM_COLOR)).toBeGreaterThanOrEqual(
       NON_TEXT_RATIO,
     );
-  });
+  },
+);
+
+it("draws the line under a pointed-at table in the accent", () => {
+  expect(EDGE_LOOK.color).toBe(color("accent"));
 });
 
 /** What `pattern` captures, or an error, so a check never passes on nothing. */

@@ -13,6 +13,7 @@ import {
   CARD_LAYER_ATTRIBUTE,
   createCardInstances,
   createCardSideMaterial,
+  CARD_SPECULAR,
   patchCardShader,
 } from "@/scene/common/meshes/cardLayer";
 import { BACK_LAYER, CARD_CAPACITY } from "@/scene/common/meshes/cards";
@@ -61,6 +62,27 @@ describe("patchCardShader", () => {
       `vec3( vArrayMapUv, ${BACK_LAYER}.0 )`,
     );
   });
+});
+
+it.each(["face", "back"] as const)(
+  "a card's %s has no light of its own",
+  (side) => {
+    expect(patchedStandardShader(side).fragmentShader).not.toContain(
+      "totalEmissiveRadiance +=",
+    );
+  },
+);
+
+it("a card reflects less than plain paper on its face, back and edge", () => {
+  const { mesh } = cardInstances();
+
+  expect(
+    [mesh.material]
+      .flat()
+      .map((material) =>
+        "specularIntensity" in material ? material.specularIntensity : null,
+      ),
+  ).toEqual([CARD_SPECULAR, CARD_SPECULAR, CARD_SPECULAR]);
 });
 
 describe("createCardSideMaterial", () => {

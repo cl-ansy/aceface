@@ -24,7 +24,7 @@ const WHITE_LAYER = chipLayerIndex(1);
 const matrix = new Matrix4();
 const color = new Color();
 
-/** The model's chip in one flat layer of the art, for each instance's color to tint. It has no foil, whose mask would take a yellow chip for gold. */
+/** The model's chip in one flat layer of the art, for each instance's color to tint. */
 function createPlayerChipMaterial(
   chip: Mesh,
   texture: CompressedArrayTexture,
