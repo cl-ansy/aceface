@@ -22,8 +22,9 @@ import type { GameName, LobbyTable } from "../../apiContract.ts";
 import { VACANT_MS } from "./alarmTime.ts";
 import { MAX_LISTED_TABLES } from "./lobby.ts";
 import { RETRY_MS } from "./retries.ts";
-import { createTable, saveSeatsTaken } from "./tableCodes.ts";
+import { saveSeatsTaken } from "./tableCodes.ts";
 import { requestPool } from "../postgres.ts";
+import { addCodedTable } from "../testing/codedTables.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
 import { asOwner } from "../testing/ledger.ts";
@@ -99,24 +100,16 @@ async function socketsGone(table: string): Promise<void> {
   });
 }
 
-async function newTable(
+function newTable(
   name: string | null = NAME,
   ageMs = 0,
   game: GameName = "blackjack",
 ): Promise<string> {
-  const code = await createTable(
-    db,
-    owner.id,
-    crypto.randomUUID(),
-    crypto.randomUUID(),
+  return addCodedTable(owner.id, {
     name,
     game,
-    new Date(Date.now() - ageMs),
-  );
-  if (code === null) {
-    throw new Error("The owner is past a limit");
-  }
-  return code;
+    createdAt: new Date(Date.now() - ageMs),
+  });
 }
 
 /** A table Postgres has this many seated at, with no object behind it. */

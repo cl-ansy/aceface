@@ -37,12 +37,7 @@ export type DialogRow = {
 };
 
 const NO_ROWS: ReadonlyArray<DialogRow> = [];
-const TABLE_DIALOGS: ReadonlyArray<TableDialog> = [
-  "invite",
-  "playerTables",
-  "new",
-  "join",
-];
+const TABLE_DIALOGS: ReadonlyArray<TableDialog> = ["invite", "lobbies", "new"];
 
 /** The game's own rows, the rules dialog, the lobby and other tables, your account and the dev panel, behind one button in the corner. */
 export default function TableMenu({

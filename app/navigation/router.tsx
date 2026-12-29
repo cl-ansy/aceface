@@ -8,9 +8,10 @@ import type { Store } from "jotai";
 
 import { isSamePlace, placeAt, placePath } from "@/connection/tablePath";
 import type { Place } from "@/connection/tablePath";
+import type { LobbyRefusal } from "@/connection/TableConnection";
 import { placeAtom } from "@/navigation/openTable";
 import { TablePage } from "@/navigation/TablePage";
-import { lobbyCodeAtom } from "@/state/lobby";
+import { lobbyCodeAtom, lobbyHereAtom } from "@/state/lobby";
 import {
   canGoNowAtom,
   switchObstacleAtom,
@@ -19,7 +20,8 @@ import {
   tableSwitchAtom,
 } from "@/state/switching";
 import type { SwitchMove } from "@/state/switching";
-import { currentTableAtom } from "@/state/table";
+import { findLobbyAtom } from "@/state/tableAtoms";
+import type { LobbyFailure } from "@/state/tableAtoms";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -27,6 +29,12 @@ declare module "@tanstack/react-router" {
     readonly fromLobby?: string;
   }
 }
+
+/** What the bar says of a lobby that can't be gone to. */
+const LOBBY_REFUSALS: ReadonlyMap<LobbyFailure, LobbyRefusal> = new Map([
+  ["full", "lobbyFull"],
+  ["missing", "lobbyGone"],
+]);
 
 type HistoryAction = Parameters<BlockerFn>[0]["action"];
 
@@ -63,33 +71,71 @@ export function createTableRouter(
   ]);
   const router = createRouter({ routeTree });
   const { history } = router;
+  /** The last held move to another lobby, so an earlier one's answer doesn't count. */
+  let latestMove: symbol | null = null;
+
+  /** Leaves for the place Back or Forward led to, or says why not. */
+  function leaveFor({ lobby, table }: Place, action: HistoryAction): void {
+    if (!store.set(switchTableAtom, table, { lobby, move: moveOf(action) })) {
+      store.set(
+        switchRefusalAtom,
+        store.get(switchObstacleAtom) ?? "switchFailed",
+      );
+    }
+  }
+
+  /** The same for a place in another lobby, which is looked up before your seat is left for it. */
+  async function leaveForLobby(
+    lobby: string,
+    place: Place,
+    action: HistoryAction,
+  ): Promise<void> {
+    const move = Symbol(lobby);
+    latestMove = move;
+    const { pathname } = history.location;
+    const found = await store.set(findLobbyAtom, lobby);
+    if (
+      latestMove !== move ||
+      history.location.pathname !== pathname ||
+      store.get(tableSwitchAtom)?.status === "leaving"
+    ) {
+      return;
+    }
+    if (typeof found === "string") {
+      store.set(switchRefusalAtom, LOBBY_REFUSALS.get(found) ?? "switchFailed");
+      return;
+    }
+    leaveFor(place, action);
+  }
 
   history.block({
     enableBeforeUnload: false,
     blockerFn({ currentLocation, nextLocation, action }) {
       const next = placeAt(nextLocation.pathname);
-      if (
-        isSamePlace(next, placeAt(currentLocation.pathname)) ||
-        store.get(canGoNowAtom)
-      ) {
+      const here = placeAt(currentLocation.pathname);
+      if (isSamePlace(next, here) || store.get(canGoNowAtom)) {
         return false;
       }
-      const isLeaving = store.get(tableSwitchAtom)?.status === "leaving";
+      if (store.get(tableSwitchAtom)?.status === "leaving") {
+        return true;
+      }
       if (
-        !isLeaving &&
-        !store.set(switchTableAtom, next.table, moveOf(action))
+        next.lobby === null ||
+        next.lobby === here.lobby ||
+        next.lobby === store.get(lobbyCodeAtom) ||
+        store.get(switchObstacleAtom) !== null
       ) {
-        store.set(
-          switchRefusalAtom,
-          store.get(switchObstacleAtom) ?? "switchFailed",
-        );
+        leaveFor(next, action);
+      } else {
+        void leaveForLobby(next.lobby, next, action);
       }
       return true;
     },
   });
 
-  function push(table: string | null): void {
-    const lobby = store.get(lobbyCodeAtom);
+  function push({ lobby: otherLobby, table }: Place): void {
+    const lobbyHere = store.get(lobbyHereAtom) ?? store.get(lobbyCodeAtom);
+    const lobby = otherLobby ?? lobbyHere;
     if (
       table === null &&
       lobby !== null &&
@@ -106,17 +152,18 @@ export function createTableRouter(
       // A second tap, before the first one's table is open.
       return;
     }
-    const isInLobby = store.get(currentTableAtom) === null;
+    // The address can be of a lobby you're still on your way to.
+    const isInLobby = here.table === null && here.lobby === lobbyHere;
     history.push(
       placePath(place),
-      isInLobby && lobby !== null ? { fromLobby: lobby } : {},
+      isInLobby && lobbyHere !== null ? { fromLobby: lobbyHere } : {},
     );
   }
 
-  function go(table: string | null, move: SwitchMove): void {
+  function go(place: Place, move: SwitchMove): void {
     switch (move) {
       case "push":
-        push(table);
+        push(place);
         return;
       case "back":
         history.back();
@@ -130,7 +177,7 @@ export function createTableRouter(
     const target = store.get(tableSwitchAtom);
     if (target?.status === "going") {
       // It can be set in a callback of the old table's, and leaving the table in the middle of one would let the rest of it write to atoms already put back.
-      queueMicrotask(() => go(target.table, target.move));
+      queueMicrotask(() => go(target, target.move));
     }
   });
 
@@ -142,6 +189,15 @@ export function createTableRouter(
         place !== null &&
         !isSamePlace(place, placeAt(history.location.pathname))
       ) {
+        if (
+          place.table === null &&
+          place.lobby !== null &&
+          history.location.state.fromLobby === place.lobby
+        ) {
+          // Or Back would lead from the lobby to itself.
+          history.back({ ignoreBlocker: true });
+          return;
+        }
         history.replace(placePath(place), {}, { ignoreBlocker: true });
       }
     });

@@ -13,9 +13,10 @@ import { NoticeRow } from "@/scene/common/hud/NoticeRow";
 import type { SideAction } from "@/scene/common/hud/sideAction";
 import { StoppedNotice } from "@/scene/common/hud/StoppedNotice";
 import {
+  BACK_TO_LOBBY,
   LOBBY,
   moneyElsewhereText,
-  NEW_TABLE,
+  TABLE_DIALOG_LABELS,
 } from "@/scene/common/panels/tableText";
 import { BarKey } from "@/scene/roulette/hud/BarKey";
 import { barStateAtom, noticeTitle } from "@/scene/roulette/hud/barState";
@@ -273,9 +274,9 @@ function useSideActions(state: BarState): ReadonlyArray<SideAction> {
   return state.stopped === "tableFull" && hasAccount
     ? [
         {
-          label: NEW_TABLE,
+          label: TABLE_DIALOG_LABELS.lobbies,
           disabled: false,
-          onClick: () => setTableDialog("new"),
+          onClick: () => setTableDialog("lobbies"),
         },
         {
           label: LOBBY,
@@ -361,7 +362,7 @@ function MainKeys({
           disabled={!canSwitchTable}
           onClick={() => switchTable(null)}
         >
-          {LOBBY}
+          {BACK_TO_LOBBY}
         </Button>
       );
     case "seated":

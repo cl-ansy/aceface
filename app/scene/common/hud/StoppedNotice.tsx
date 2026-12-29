@@ -1,6 +1,7 @@
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
+import { isLobbyRefusal } from "@/connection/TableConnection";
 import type { StoppedStatus } from "@/connection/TableConnection";
 import { focusBar } from "@/lib/barFocus";
 import { NoticeRow } from "@/scene/common/hud/NoticeRow";
@@ -16,7 +17,19 @@ type StoppedText = {
   readonly button: string;
 };
 
+const JOIN_ANY_LOBBY = "Join any lobby";
+
 export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
+  lobbyFull: {
+    title: "This lobby is full",
+    reason: "Join another one, or come back in a few minutes.",
+    button: JOIN_ANY_LOBBY,
+  },
+  lobbyGone: {
+    title: "There’s no lobby here",
+    reason: "The code may be wrong, or the lobby closed after everyone left.",
+    button: JOIN_ANY_LOBBY,
+  },
   tableFull: {
     title: "The table is full",
     reason: "Try again in a few minutes.",
@@ -56,12 +69,17 @@ export function StoppedNotice({
   stopped,
   reason = STOPPED_TEXT[stopped].reason,
   sideActions,
+  isFlush,
+  variant = "main",
 }: {
   stopped: StoppedStatus;
   /** In place of what a table says. */
   reason?: string;
-  /** On a phone: playing as a guest while you're signed out, or other tables while this one is full. */
+  /** Playing as a guest while you're signed out, the list of lobbies when one turns you away, or on a phone other tables while this one is full. */
   sideActions: ReadonlyArray<SideAction>;
+  isFlush?: boolean;
+  /** The key's, which is plain when another on the screen is the main one. */
+  variant?: "main" | "side";
 }) {
   const isTrying = useAtomValue(placeStatusAtom) !== stopped;
   const reconnect = useSetAtom(reconnectAtom);
@@ -71,16 +89,19 @@ export function StoppedNotice({
   return (
     <NoticeRow
       sideActions={sideActions}
+      isFlush={isFlush}
       text={<p role="alert">{isTrying ? "Trying again…" : reason}</p>}
     >
       <Button
+        variant={variant}
         disabled={isTrying}
         onClick={() => {
           if (stopped === "signedOut") {
             setAccountDialogOpen(true);
             return;
           }
-          if (stopped === "tableMissing") {
+          // In no lobby, that's any with room.
+          if (stopped === "tableMissing" || isLobbyRefusal(stopped)) {
             switchTable(null);
             return;
           }

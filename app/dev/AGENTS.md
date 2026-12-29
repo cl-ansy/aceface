@@ -8,7 +8,7 @@ The replay page and the Dev panel. The root `AGENTS.md` has the rules that hold 
 
 ## Lobby page
 
-`?lobby` mounts `app/scene/dev/lobby/LobbyPage.tsx`, the 3D lobby with no table to connect to and no guest, to glide to its tables, swap a low one for the full one and read what each costs. It can show four tables of each game.
+`?lobby` mounts `app/scene/dev/lobby/LobbyPage.tsx`, the 3D lobby with no table to connect to and no guest, to glide to its tables, swap a low one for the full one and read what each costs. It can show two tables of each game, as many as a lobby can have.
 
 ## Dev panel
 

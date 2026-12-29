@@ -1,46 +1,74 @@
+import { useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
 import { DialogError } from "@/components/ui/Dialog";
-import { formatAmount } from "@/lib/currency";
 import { cn } from "@/lib/utils";
+import { FreeSeats } from "@/lobby/FreeSeats";
+import { JoinLobby } from "@/scene/common/panels/JoinLobby";
 import {
+  gamesText,
   LOBBY_FAILURE_TEXT,
   lobbyStatusText,
+  peopleText,
   REFRESHING,
+  ROW_FAILURE_TEXT,
 } from "@/scene/common/panels/tableText";
 import { useSwitchProblem } from "@/scene/common/panels/useSwitchProblem";
-import type { LobbyTable } from "@/session/tableRequests";
+import { lobbyHereAtom, seatTableAtom } from "@/state/lobby";
+import { canSwitchTableAtom, tableSwitchAtom } from "@/state/switching";
 import {
-  canSwitchTableAtom,
-  switchTableAtom,
-  tableSwitchAtom,
-} from "@/state/switching";
-import { currentTableAtom } from "@/state/table";
-import { loadLobbyAtom, lobbyAtom } from "@/state/tableAtoms";
+  hasRoomFor,
+  joinLobbyAtom,
+  lobbiesAtom,
+  loadLobbiesAtom,
+} from "@/state/tableAtoms";
+import type { JoinFailure } from "@/state/tableAtoms";
 
-/** A table in the lobby, with a key that goes there unless you're at it. */
-function LobbyRow({ table }: { table: LobbyTable }) {
-  const isHere = useAtomValue(currentTableAtom) === table.code;
+import type { OpenLobby } from "../../../../apiContract.ts";
+
+/** An open lobby, with a key that goes there unless you're in it. */
+function LobbyRow({
+  lobby,
+  onFailure,
+}: {
+  lobby: OpenLobby;
+  /** Hears why the key didn't go there, and null as it's pressed. */
+  onFailure: (failure: JoinFailure | null) => void;
+}) {
+  const isHere = useAtomValue(lobbyHereAtom) === lobby.code;
+  const seatTable = useAtomValue(seatTableAtom);
   const canSwitch = useAtomValue(canSwitchTableAtom);
   const tableSwitch = useAtomValue(tableSwitchAtom);
-  const switchTable = useSetAtom(switchTableAtom);
-  const name = table.name ?? table.code;
-  // Shown too, since two tables can have one name.
-  const code = table.name === null ? null : table.code;
+  const joinLobby = useSetAtom(joinLobbyAtom);
+  const name = lobby.name ?? lobby.code;
+  // Shown too, since two lobbies can have one name.
+  const code = lobby.name === null ? null : lobby.code;
   const fullName = code === null ? name : `${name} ${code}`;
-  const isFull = table.seatsTaken >= table.seats;
+  const canEnter = isHere || hasRoomFor(lobby, seatTable);
   const isLeaving =
-    tableSwitch?.status === "leaving" && tableSwitch.table === table.code;
+    tableSwitch?.status === "leaving" && tableSwitch.lobby === lobby.code;
+
+  async function join(): Promise<void> {
+    onFailure(null);
+    const failure = await joinLobby(lobby.code);
+    if (failure !== null) {
+      onFailure(failure);
+    }
+  }
+
   return (
     <li
-      className="border-line relative flex items-center justify-between gap-4
-        border-b-2 py-3 last:border-b-0"
+      className="border-line relative flex w-[100cqw] items-center
+        justify-between gap-4 border-b-2 py-3 last:border-b-0"
     >
       <div className="min-w-0">
         <div className="text-balance wrap-break-word">
           <span
-            className={cn("caps text-state mr-2", isFull && "text-text-muted")}
+            className={cn(
+              "caps text-state mr-2",
+              !canEnter && "text-text-muted",
+            )}
           >
             {name}
           </span>{" "}
@@ -56,35 +84,22 @@ function LobbyRow({ table }: { table: LobbyTable }) {
           )}
         </div>
         <div className="text-text-muted bar:gap-x-6 mt-1 flex flex-wrap gap-x-4">
-          <span className="capitalize">{table.game}</span>
-          <span>Min {formatAmount(table.minBetCents)}</span>
-          <span>
-            <span aria-hidden>
-              <span
-                className={cn(
-                  table.seatsTaken > 0 && !isFull && "text-text font-bold",
-                )}
-              >
-                {table.seatsTaken}
-              </span>
-              /{table.seats} seated
-            </span>
-            <span className="sr-only">
-              {table.seatsTaken} of {table.seats} seats taken
-            </span>
-          </span>
+          {canEnter ? <FreeSeats free={lobby.freeSeats} /> : <span>Full</span>}
+          <span>{peopleText(lobby.people)}</span>
+          <span>{gamesText(lobby.games)}</span>
         </div>
       </div>
       {isHere ? (
         <span className="shrink-0">You’re here</span>
       ) : (
+        // Never off while the lobby's looked up, which would drop its focus. Only the last press counts.
         <Button
           variant="side"
           size="side"
           className="min-w-side-key-short"
           aria-label={isLeaving ? undefined : `Join ${fullName}`}
-          disabled={!canSwitch || isFull}
-          onClick={() => switchTable(table.code)}
+          disabled={!canSwitch || !canEnter}
+          onClick={() => void join()}
         >
           {isLeaving ? "Leaving…" : "Join"}
         </Button>
@@ -93,41 +108,68 @@ function LobbyRow({ table }: { table: LobbyTable }) {
   );
 }
 
+/** The open lobbies, and a field for the code of any other. */
 export function LobbyList() {
-  const lobby = useAtomValue(lobbyAtom);
-  const loadLobby = useSetAtom(loadLobbyAtom);
+  const list = useAtomValue(lobbiesAtom);
+  const loadLobbies = useSetAtom(loadLobbiesAtom);
   const problem = useSwitchProblem();
-  const status = lobby?.status ?? "loading";
-  const tables = lobby?.tables ?? null;
-  const hasRows = tables !== null && tables.length > 0;
+  const [rowFailure, setRowFailure] = useState<JoinFailure | null>(null);
+  const refreshRef = useRef<HTMLButtonElement>(null);
+  const status = list?.status ?? "loading";
+  const lobbies = list?.lobbies ?? null;
+  const hasRows = lobbies !== null && lobbies.length > 0;
+
+  function hearRowFailure(failure: JoinFailure | null): void {
+    setRowFailure(failure);
+    if (failure === "full" || failure === "missing") {
+      // The list is out of date, and the new one turns off the row's key or takes it away with its focus.
+      refreshRef.current?.focus();
+      void loadLobbies();
+    }
+  }
+
   return (
     <>
       {/* One element throughout, since a screen reader only reads changes to
           a live region it already knows. */}
       <p role="status" className={hasRows ? "sr-only" : "text-text-muted"}>
-        {lobbyStatusText(status, tables)}
+        {lobbyStatusText(status, lobbies)}
       </p>
       {hasRows && (
-        // Into the sheet's margin, so the scroll bar isn't drawn over the keys.
-        <ul className="-mr-4 overflow-y-auto pr-4">
-          {tables.map((table) => (
-            <LobbyRow key={table.code} table={table} />
-          ))}
-        </ul>
+        // The rows are as wide as this, and the list is wider by the sheet's margin, which has the scroll bar.
+        <div className="@container flex min-h-20 flex-col">
+          <ul className="bar:-mr-6 -mr-4 min-h-0 overflow-y-auto">
+            {lobbies.map((lobby) => (
+              <LobbyRow
+                key={lobby.code}
+                lobby={lobby}
+                onFailure={hearRowFailure}
+              />
+            ))}
+          </ul>
+        </div>
       )}
       {status !== "loading" && status !== "loaded" && (
         <DialogError>{LOBBY_FAILURE_TEXT[status]}</DialogError>
       )}
+      {rowFailure !== null && (
+        <DialogError>{ROW_FAILURE_TEXT[rowFailure]}</DialogError>
+      )}
       {problem !== null && <DialogError>{problem}</DialogError>}
       {/* Never off while it loads, which would drop its focus. */}
       <Button
+        ref={refreshRef}
         variant="side"
         size="side"
         className="min-w-side-key mt-5 self-end"
-        onClick={() => void loadLobby()}
+        onClick={() => {
+          setRowFailure(null);
+          void loadLobbies();
+        }}
       >
-        {status === "loading" && tables !== null ? REFRESHING : "Refresh"}
+        {status === "loading" && lobbies !== null ? REFRESHING : "Refresh"}
       </Button>
+      <JoinLobby listed={lobbies ?? []} />
     </>
   );
 }

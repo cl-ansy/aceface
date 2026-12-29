@@ -1,24 +1,27 @@
+import type { GameName } from "../../apiContract.ts";
 import { againOnDeadlock } from "../postgres.ts";
 import type { Queryable } from "../postgres.ts";
 
 /** When a lobby has enough people, and when there are too few free seats. */
 export type LobbyLimits = {
-  /** With this many people, a lobby gets only those who ask for it or have a seat there. */
+  /** With this many people, a lobby is picked only for those with a seat there. */
   readonly fill: number;
   /** Under this many free seats, over every lobby below `fill`, another opens. */
   readonly lowSeats: number;
 };
 
+/** A hosted lobby's tables, one entry for each. Null for a public one, which has the config's. */
+export type LobbyGames = ReadonlyArray<GameName> | null;
+
 export type Placing = LobbyLimits & {
   readonly deployment: string;
   readonly userId: string;
-  readonly wanted: string | null;
   /** The lobbies whose objects have turned this player away. */
   readonly refused: ReadonlyArray<string>;
   /** For the lobby this may open. */
   readonly newCode: string;
   readonly newFreeSeats: number;
-  /** A lobby that has said nothing and been sent nobody since then is taken away, since its object is lost. */
+  /** A lobby that has said nothing and been sent nobody since then is taken away, since its object is lost. A hosted one gets a day more. */
   readonly lostBefore: Date;
   readonly now: Date;
 };
@@ -27,21 +30,90 @@ export type Placement = {
   readonly code: string;
   /** Whether the player has money at one of its tables. */
   readonly hasSeat: boolean;
+  readonly games: LobbyGames;
+};
+
+export type Hosting = {
+  readonly deployment: string;
+  readonly newCode: string;
+  readonly hostId: string;
+  readonly hostIp: string;
+  /** The same for a request that's sent again. */
+  readonly requestKey: string;
+  readonly name: string | null;
+  readonly games: ReadonlyArray<GameName>;
+  readonly freeSeats: number;
+  readonly now: Date;
+  readonly maxPerHostDay: number;
+  readonly maxPerIpDay: number;
+};
+
+/** `codeTaken` is for the caller to draw another code and ask again. */
+export type HostingAnswer =
+  | { readonly outcome: "made" | "repeat"; readonly code: string }
+  | { readonly outcome: "notSaved" | "tooManyLobbies" | "codeTaken" };
+
+export type LobbyListing = {
+  readonly deployment: string;
+  /** Lists the one lobby with this code, empty or not, or every open one when it's null. */
+  readonly code: string | null;
+  /** How many people make a lobby full. */
+  readonly cap: number;
+  readonly limit: number;
+  /** A hosted lobby whose object hasn't said how it is since then is left out. Its count can be of people who never got there. */
+  readonly lostBefore: Date;
+};
+
+export type Closing = LobbyLimits & {
+  readonly deployment: string;
+  readonly code: string;
+  /** When a public lobby has to have been empty since. */
+  readonly emptySince: Date;
+  /** The same for a hosted one. Postgres knows which it is, and the lobby's object may not yet. */
+  readonly hostedEmptySince: Date;
+};
+
+/** A lobby in the list, as Postgres has it. */
+export type ListedLobby = {
+  readonly code: string;
+  readonly name: string | null;
+  readonly games: LobbyGames;
+  readonly people: number;
+  readonly freeSeats: number;
+  readonly isFull: boolean;
 };
 
 export type LobbyTableVisit = {
   readonly deployment: string;
   readonly lobbyCode: string;
   readonly tableName: string;
-  /** Whether the config still has this table. */
+  /** The table's game and its number in it, as `tableName` has them. */
+  readonly game: GameName;
+  readonly number: number;
+  /** Whether the config still has this table, for a public lobby. */
   readonly isListed: boolean;
   readonly userId: string;
   readonly now: Date;
 };
 
 type PlacedRow =
-  | { readonly lobby_code: string; readonly has_seat: boolean }
-  | { readonly lobby_code: null; readonly has_seat: null };
+  | {
+      readonly lobby_code: string;
+      readonly has_seat: boolean;
+      readonly games: LobbyGames;
+    }
+  | {
+      readonly lobby_code: null;
+      readonly has_seat: null;
+      readonly games: null;
+    };
+
+type HostedRow =
+  | { readonly outcome: "made" | "repeat"; readonly lobby_code: string }
+  | {
+      readonly outcome: "notSaved" | "tooManyLobbies" | "codeTaken";
+      readonly lobby_code: null;
+    };
 
 /**
  * Picks a lobby for a player, or opens one, and keeps it from closing before
@@ -53,11 +125,10 @@ export async function placeInLobby(
 ): Promise<Placement | null> {
   const { rows } = await againOnDeadlock(() =>
     client.query<PlacedRow>(
-      "SELECT * FROM place_in_lobby($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+      "SELECT * FROM place_in_lobby($1, $2, NULL, $3, $4, $5, $6, $7, $8, $9)",
       [
         placing.deployment,
         placing.userId,
-        placing.wanted,
         placing.refused,
         placing.newCode,
         placing.newFreeSeats,
@@ -74,24 +145,127 @@ export async function placeInLobby(
   }
   return placed.lobby_code === null
     ? null
-    : { code: placed.lobby_code, hasSeat: placed.has_seat };
+    : {
+        code: placed.lobby_code,
+        hasSeat: placed.has_seat,
+        games: placed.games,
+      };
+}
+
+/**
+ * Records that a player is on their way to the lobby they asked for, which keeps
+ * it from closing before they get there. Null when there's none with that code.
+ * It isn't `placeInLobby`, which can count them into another lobby or open one.
+ */
+export async function visitLobby(
+  client: Queryable,
+  deployment: string,
+  code: string,
+  userId: string,
+  now: Date,
+): Promise<Placement | null> {
+  const { rows } = await client.query<Placement>(
+    `WITH visited AS (
+       UPDATE lobbies SET last_visit_at = $4
+       WHERE deployment = $1 AND code = $2
+       RETURNING code, games
+     ), noted AS (
+       INSERT INTO lobby_visits (user_id, object_name, lobby_code)
+       SELECT $3, code, code FROM visited
+       ON CONFLICT DO NOTHING
+     )
+     SELECT code, games, EXISTS (
+       SELECT FROM open_sittings
+       WHERE user_id = $3 AND starts_with(table_code, visited.code || '-')
+     ) AS "hasSeat"
+     FROM visited`,
+    [deployment, code, userId, now],
+  );
+  return rows[0] ?? null;
+}
+
+/**
+ * Makes a lobby for its host, who has to have saved their account. A repeat, with
+ * the same key, gets the first lobby as it was, whatever it asks for.
+ */
+export async function createLobby(
+  client: Queryable,
+  hosting: Hosting,
+): Promise<HostingAnswer> {
+  const { rows } = await againOnDeadlock(() =>
+    client.query<HostedRow>(
+      "SELECT * FROM create_lobby($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+      [
+        hosting.deployment,
+        hosting.newCode,
+        hosting.hostId,
+        hosting.hostIp,
+        hosting.requestKey,
+        hosting.name,
+        hosting.games,
+        hosting.freeSeats,
+        hosting.now,
+        hosting.maxPerHostDay,
+        hosting.maxPerIpDay,
+      ],
+    ),
+  );
+  const [hosted] = rows;
+  if (hosted === undefined) {
+    throw new Error("create_lobby gave no answer");
+  }
+  return hosted.lobby_code === null
+    ? { outcome: hosted.outcome }
+    : { outcome: hosted.outcome, code: hosted.lobby_code };
+}
+
+/**
+ * The public lobbies and the hosted ones with someone in them. Those with room
+ * come first, then the most people, then the newest, so past the limit it's the
+ * full ones that are left out.
+ */
+export async function listLobbies(
+  client: Queryable,
+  { deployment, code, cap, limit, lostBefore }: LobbyListing,
+): Promise<ReadonlyArray<ListedLobby>> {
+  const { rows } = await client.query<ListedLobby>(
+    `SELECT code, name, games, people, free_seats AS "freeSeats",
+       people >= $3 AS "isFull"
+     FROM lobbies
+     WHERE deployment = $1
+       AND CASE WHEN $2::text IS NULL
+         THEN host_id IS NULL OR (people > 0 AND reported_at >= $5)
+         ELSE code = $2 END
+     ORDER BY people >= $3, people DESC, opened_at DESC, code
+     LIMIT $4`,
+    [deployment, code, cap, limit, lostBefore],
+  );
+  return rows;
 }
 
 /**
  * Takes an empty lobby out of Postgres, and says whether it did. It stays when
  * someone has been sent there since it emptied, or when the others have too few
- * free seats. False too when it's already gone, which `reportLobby` can tell.
+ * free seats, which a hosted lobby doesn't wait for. False too when it's already
+ * gone, which `reportLobby` can tell.
  */
 export async function closeLobby(
   client: Queryable,
-  deployment: string,
-  code: string,
-  emptySince: Date,
-  { fill, lowSeats }: LobbyLimits,
+  closing: Closing,
 ): Promise<boolean> {
   const { rows } = await client.query<{ is_closed: boolean }>(
-    "SELECT close_lobby($1, $2, $3, $4, $5) AS is_closed",
-    [deployment, code, emptySince, fill, lowSeats],
+    `SELECT close_lobby($1, $2,
+       CASE WHEN host_id IS NULL THEN $3::timestamptz ELSE $4 END, $5, $6)
+       AS is_closed
+     FROM lobbies WHERE deployment = $1 AND code = $2`,
+    [
+      closing.deployment,
+      closing.code,
+      closing.emptySince,
+      closing.hostedEmptySince,
+      closing.fill,
+      closing.lowSeats,
+    ],
   );
   return rows[0]?.is_closed === true;
 }
@@ -115,8 +289,8 @@ export async function reportLobby(
 
 /**
  * Records that a player is about to open a lobby's table, or says they can't. A
- * table the config no longer has opens only for a player with money there. It has
- * to come before their socket, since it keeps the lobby from closing.
+ * table that isn't one of the lobby's opens only for a player with money there. It
+ * has to come before their socket, since it keeps the lobby from closing.
  */
 export async function visitLobbyTable(
   client: Queryable,
@@ -125,9 +299,13 @@ export async function visitLobbyTable(
   const { rows } = await client.query<{ is_there: boolean }>(
     `WITH visited AS (
        UPDATE lobbies SET last_visit_at = $6
-       WHERE deployment = $1 AND code = $2 AND ($4::boolean OR EXISTS (
-         SELECT FROM open_sittings WHERE user_id = $5 AND table_code = $3
-       ))
+       WHERE deployment = $1 AND code = $2 AND (
+         CASE WHEN games IS NULL THEN $4::boolean
+           ELSE cardinality(array_positions(games, $7::text)) >= $8 END
+         OR EXISTS (
+           SELECT FROM open_sittings WHERE user_id = $5 AND table_code = $3
+         )
+       )
        RETURNING code
      ), noted AS (
        INSERT INTO lobby_visits (user_id, object_name, lobby_code)
@@ -142,6 +320,8 @@ export async function visitLobbyTable(
       visit.isListed,
       visit.userId,
       visit.now,
+      visit.game,
+      visit.number,
     ],
   );
   return rows[0]?.is_there === true;

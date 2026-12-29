@@ -1,8 +1,13 @@
 import { vi } from "vitest";
 
-import type { LobbyConnection, LobbyListener } from "@/connection/RemoteLobby";
+import type {
+  LobbyConnection,
+  LobbyListener,
+  RefusalListener,
+} from "@/connection/RemoteLobby";
 import type {
   ConnectionStatus,
+  LobbyRefusal,
   StatusListener,
 } from "@/connection/TableConnection";
 
@@ -44,6 +49,7 @@ export function lobbyView(
 export function fakeLobby() {
   const listeners = new Set<LobbyListener>();
   const statusListeners = new Set<StatusListener>();
+  const refusalListeners = new Set<RefusalListener>();
   const connection: LobbyConnection = {
     enter: vi.fn(),
     subscribe(listener) {
@@ -54,6 +60,10 @@ export function fakeLobby() {
       statusListeners.add(listener);
       listener("connecting");
       return () => statusListeners.delete(listener);
+    },
+    subscribeRefusals(listener) {
+      refusalListeners.add(listener);
+      return () => refusalListeners.delete(listener);
     },
     reconnect: vi.fn(),
   };
@@ -67,6 +77,12 @@ export function fakeLobby() {
     status: (status: ConnectionStatus) => {
       for (const listener of statusListeners) {
         listener(status);
+      }
+    },
+    /** Another lobby won't have you, and you're still in yours. */
+    refuse: (refusal: LobbyRefusal) => {
+      for (const listener of refusalListeners) {
+        listener(refusal);
       }
     },
   };

@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { useAtom } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 
 import { LoadFailed, orLoadFailed } from "@/components/LoadFailed";
 import {
@@ -9,7 +9,10 @@ import {
   DialogTitle,
 } from "@/components/ui/Dialog";
 import { useOpenerFocus } from "@/components/ui/useOpenerFocus";
-import { accountDialogAtom } from "@/state/accountAtoms";
+import {
+  accountDialogAtom,
+  closeAccountDialogAtom,
+} from "@/state/accountAtoms";
 
 const TITLE = "Your account";
 
@@ -29,10 +32,11 @@ const AccountScreens = orLoadFailed(
 
 /** Where a guest saves their account, and anyone signs in or out. */
 export function AccountDialog() {
-  const [isOpen, setOpen] = useAtom(accountDialogAtom);
+  const isOpen = useAtomValue(accountDialogAtom);
+  const close = useSetAtom(closeAccountDialogAtom);
   const openerFocus = useOpenerFocus(isOpen);
   return (
-    <Dialog open={isOpen} onOpenChange={setOpen}>
+    <Dialog open={isOpen} onOpenChange={() => close()}>
       <DialogContent
         // A stray tap would lose what's typed.
         onInteractOutside={(event) => event.preventDefault()}

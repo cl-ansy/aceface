@@ -5,40 +5,77 @@ import type { GameName } from "../../apiContract.ts";
 
 type Point = { readonly x: number; readonly y: number; readonly z: number };
 
-/** Where the camera stands to see the lobby, and what it looks at. */
+/** Where the camera stands to see the lobby, and what it looks at, with x from the first of its tables along the row. */
 export type ArrivalView = { readonly position: Point; readonly target: Point };
 
-export const ARRIVAL_VIEWS: Readonly<
+export type ArrivalViews = Readonly<
   Record<"wide" | "narrow" | "short" | "upright", ArrivalView>
+>;
+
+export const ARRIVAL_VIEWS: Readonly<
+  Record<"oneRow" | "twoRows", ArrivalViews>
 > = {
-  wide: {
-    position: { x: -62, y: 28, z: 36 },
-    target: { x: -4, y: 17, z: -23 },
+  oneRow: {
+    wide: {
+      position: { x: -36, y: 28, z: 36 },
+      target: { x: 22, y: 17, z: -23 },
+    },
+    /** As `wide`, but tipped down, or a line of light in the ceiling is behind the wordmark. */
+    narrow: {
+      position: { x: -36, y: 28, z: 36 },
+      target: { x: 22, y: 13.5, z: -23 },
+    },
+    /** A phone on its side, where a label only fits over a table seen from in front. */
+    short: {
+      position: { x: 16, y: 24, z: 40 },
+      target: { x: 22, y: 15, z: -23 },
+    },
+    upright: {
+      position: { x: -72, y: 34, z: -24 },
+      target: { x: 21, y: 20, z: -12.7 },
+    },
   },
-  /** As `wide`, but tipped down, or a line of light in the ceiling is behind the wordmark. */
-  narrow: {
-    position: { x: -62, y: 28, z: 36 },
-    target: { x: -4, y: 13.5, z: -23 },
-  },
-  /** A phone on its side, where a label only fits over a table seen from in front. */
-  short: {
-    position: { x: -10, y: 24, z: 40 },
-    target: { x: -4, y: 15, z: -23 },
-  },
-  upright: {
-    position: { x: -98, y: 34, z: -24 },
-    target: { x: -5, y: 20, z: -12.7 },
+  twoRows: {
+    wide: {
+      position: { x: -77, y: 45.4, z: 70.5 },
+      target: { x: 4.8, y: 23.1, z: 13.2 },
+    },
+    narrow: {
+      position: { x: -77, y: 45.4, z: 70.5 },
+      target: { x: 2.7, y: 27.5, z: 12.9 },
+    },
+    /** Down the walkway, or a label over one row covers the other. */
+    short: {
+      position: { x: -45, y: 14, z: 0 },
+      target: { x: 25, y: 12.8, z: 0 },
+    },
+    upright: {
+      position: { x: -145, y: 56, z: 0 },
+      target: { x: -45, y: 49.5, z: 0 },
+    },
   },
 };
+
+/** The first of a public lobby's tables along the row. */
+export const FIRST_PLACE: Placement = { x: -26, z: -21, rotationY: Math.PI };
 
 /**
  * Where each of a lobby's tables stands, by the end of its name. Everything
  * that belongs to a table reads its place from here, so a table moves or is
- * added by changing this alone.
+ * added by changing this alone. The two games go round one square from opposite
+ * ends, so four tables of any kind fill it and three leave out a corner. Two
+ * names share each corner, and they're never in one lobby while it has four
+ * tables at most.
  */
 export const TABLE_PLACES: Readonly<Record<string, Placement>> = {
-  "roulette-1": { x: -26, z: -21, rotationY: Math.PI },
+  "roulette-1": FIRST_PLACE,
+  "roulette-2": { x: -26, z: 21, rotationY: 0 },
+  "roulette-3": { x: 26, z: 21, rotationY: 0 },
+  "roulette-4": { x: 26, z: -21, rotationY: Math.PI },
   "blackjack-1": { x: 26, z: -21, rotationY: 0 },
+  "blackjack-2": { x: 26, z: 21, rotationY: Math.PI },
+  "blackjack-3": { x: -26, z: 21, rotationY: Math.PI },
+  "blackjack-4": { x: -26, z: -21, rotationY: 0 },
 };
 
 /** Where a lobby's table stands, by its whole name, or undefined for one the lobby has no place for. */

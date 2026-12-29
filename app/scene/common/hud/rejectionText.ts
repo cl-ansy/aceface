@@ -1,5 +1,6 @@
 import { SESSION_ENDED_TEXT } from "@/lib/failureText";
 import {
+  LOBBY_REFUSAL_TEXT,
   SWITCH_FAILED,
   SWITCH_OBSTACLE_TEXT,
 } from "@/scene/common/panels/tableText";
@@ -49,6 +50,9 @@ export function rejectionText({
       return SESSION_ENDED_TEXT;
     case "switchFailed":
       return SWITCH_FAILED;
+    case "lobbyFull":
+    case "lobbyGone":
+      return LOBBY_REFUSAL_TEXT[reason];
     case "handInTheWay":
       return "Finish your round before you leave.";
     case "ballRolling":

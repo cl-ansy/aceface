@@ -48,6 +48,9 @@ export type SeatNames = ReadonlyMap<number, string>;
 
 export type NamesListener = (names: SeatNames) => void;
 
+/** Why a lobby won't have you: it has all the people it takes, or there's none with its code, any more or ever. Asking again can change either. */
+export type LobbyRefusal = "lobbyFull" | "lobbyGone";
+
 /**
  * The statuses that stay as they are until `reconnect`: the table has all the
  * viewers it takes, no table has the page's code, the player opened it in
@@ -56,6 +59,7 @@ export type NamesListener = (names: SeatNames) => void;
  * again.
  */
 export type StoppedStatus =
+  | LobbyRefusal
   | "tableFull"
   | "tableMissing"
   | "openedElsewhere"
@@ -64,6 +68,8 @@ export type StoppedStatus =
   | "signedOut";
 
 const STOPPED_STATUSES = {
+  lobbyFull: true,
+  lobbyGone: true,
   tableFull: true,
   tableMissing: true,
   openedElsewhere: true,
@@ -78,6 +84,10 @@ export type ConnectionStatus =
 
 export function isStopped(status: ConnectionStatus): status is StoppedStatus {
   return Object.hasOwn(STOPPED_STATUSES, status);
+}
+
+export function isLobbyRefusal(status: string | null): status is LobbyRefusal {
+  return status === "lobbyFull" || status === "lobbyGone";
 }
 
 export type StatusListener = (status: ConnectionStatus) => void;

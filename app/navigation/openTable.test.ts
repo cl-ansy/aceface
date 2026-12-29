@@ -17,6 +17,7 @@ import type { GameStart } from "@/navigation/openTable";
 import { bindLobby } from "@/state/bindLobby";
 import { currentTableAtom } from "@/state/blackjackAtoms";
 import { lobbyNoticeAtom, seatTableAtom } from "@/state/lobby";
+import { tableDialogAtom } from "@/state/tableAtoms";
 
 const BLACKJACK_CODE = "ABC234";
 const LOBBY = "K7M2QX";
@@ -245,18 +246,19 @@ describe("opening the lobby", () => {
     expect(shown()).toEqual([null, null]);
   });
 
-  it("says so when it's not the one you asked for", () => {
-    const { store, open, send, shown } = openerWithLobby();
-    open({ lobby: LOBBY, table: null });
+  it("stays at the address of one that turns you away", () => {
+    const { store, open, status, shown } = openerWithLobby();
+    open({ lobby: LOBBY, table: TABLE });
 
-    send(lobbyView(OTHER_LOBBY));
+    status("lobbyFull");
 
-    expect(store.get(placeAtom)).toEqual({ lobby: OTHER_LOBBY, table: null });
-    expect(shown()).toEqual([null, "otherLobby"]);
+    expect(store.get(placeAtom)).toEqual({ lobby: LOBBY, table: TABLE });
+    expect(shown()).toEqual([null, null]);
   });
 
   it("leaves the table that was open", async () => {
-    const { log, open, openTable } = openerWithLobby();
+    const { store, log, open, openTable } = openerWithLobby();
+    store.set(seatTableAtom, BLACKJACK_CODE);
     openTable(BLACKJACK_CODE);
     await settle();
 
@@ -265,14 +267,68 @@ describe("opening the lobby", () => {
     expect(log).toEqual(["open ABC234", "leave ABC234"]);
   });
 
-  it("stops saying why you were moved once you go somewhere", () => {
-    const { open, send, shown } = openerWithLobby();
-    open({ lobby: LOBBY, table: null });
-    send(lobbyView(OTHER_LOBBY));
+  it("stops saying why you're still here once you go somewhere", () => {
+    const { open, refuse, shown } = inLobbyWithSheet();
+    open({ lobby: OTHER_LOBBY, table: null });
+    refuse("lobbyFull");
 
+    open({ lobby: LOBBY, table: TABLE });
+
+    expect(shown()).toEqual([TABLE, null]);
+  });
+});
+
+/** You're in a lobby with Invite open, since Find a lobby would ask the server for its list. */
+function inLobbyWithSheet() {
+  const page = openerWithLobby();
+  page.open({ lobby: LOBBY, table: null });
+  page.send(lobbyView(LOBBY));
+  page.store.set(tableDialogAtom, "invite");
+  return page;
+}
+
+describe("going from one lobby to another", () => {
+  it("closes the sheet", () => {
+    const { store, open } = inLobbyWithSheet();
+
+    open({ lobby: OTHER_LOBBY, table: null });
+
+    expect(store.get(tableDialogAtom)).toBeNull();
+  });
+
+  it("waits for the other one while the one you're in still speaks", () => {
+    const { store, open, send, shown } = inLobbyWithSheet();
+    const place = { lobby: OTHER_LOBBY, table: `${OTHER_LOBBY}-blackjack-1` };
+    open(place);
+
+    send(lobbyView(LOBBY, { people: ["Night Owl"] }));
+
+    expect([store.get(placeAtom), shown()]).toEqual([place, [null, null]]);
+  });
+
+  it.each(["lobbyFull", "lobbyGone"] as const)(
+    "stays where you are when the other one is %s",
+    (refusal) => {
+      const { store, open, refuse, shown } = inLobbyWithSheet();
+      open({ lobby: OTHER_LOBBY, table: `${OTHER_LOBBY}-blackjack-1` });
+
+      refuse(refusal);
+
+      expect([store.get(placeAtom), shown()]).toEqual([
+        { lobby: LOBBY, table: null },
+        [null, refusal],
+      ]);
+    },
+  );
+
+  it("keeps the way back to your seat when the other one turns you away", () => {
+    const { store, open, refuse } = inLobbyWithSheet();
+    store.set(seatTableAtom, TABLE);
     open({ lobby: OTHER_LOBBY, table: `${OTHER_LOBBY}-blackjack-1` });
 
-    expect(shown()).toEqual([`${OTHER_LOBBY}-blackjack-1`, null]);
+    refuse("lobbyFull");
+
+    expect(store.get(seatTableAtom)).toBe(TABLE);
   });
 });
 
@@ -289,25 +345,16 @@ describe("opening a lobby's table", () => {
     expect([before, log]).toEqual([[], [`open ${TABLE}`]]);
   });
 
-  it("stays open when the lobby moves you", async () => {
-    const { log, open, send } = openerWithLobby();
+  it("stays open when the lobby won't have you back", async () => {
+    const { log, open, send, status } = openerWithLobby();
     open({ lobby: LOBBY, table: TABLE });
     send(lobbyView(LOBBY));
     await settle();
 
-    send(lobbyView(OTHER_LOBBY));
+    status("lobbyFull");
     await settle();
 
     expect(log).toEqual([`open ${TABLE}`]);
-  });
-
-  it("lands in the other lobby when its own is full", () => {
-    const { open, send, shown } = openerWithLobby();
-    open({ lobby: LOBBY, table: TABLE });
-
-    send(lobbyView(OTHER_LOBBY));
-
-    expect(shown()).toEqual([null, "otherLobby"]);
   });
 
   it("lands in the lobby when it has no such table", () => {
@@ -350,23 +397,26 @@ describe("opening a lobby's table", () => {
 });
 
 describe("opening a table that was there before lobbies", () => {
-  it("opens the lobby without money there", () => {
-    const { openTable, send, shown } = openerWithLobby();
-    openTable("main");
+  it.each(["main", "roulette", BLACKJACK_CODE])(
+    "opens the lobby in place of %s without money there, and says so",
+    (table) => {
+      const { openTable, send, shown } = openerWithLobby();
+      openTable(table);
 
-    send(lobbyView(LOBBY));
+      send(lobbyView(LOBBY));
 
-    expect(shown()).toEqual([null, null]);
-  });
+      expect(shown()).toEqual([null, "noTable"]);
+    },
+  );
 
-  it("opens it with money there", () => {
+  it.each(["main", BLACKJACK_CODE])("opens %s with money there", (table) => {
     const { store, openTable, send, shown } = openerWithLobby();
-    openTable("main");
+    openTable(table);
 
-    store.set(seatTableAtom, "main");
+    store.set(seatTableAtom, table);
     send(lobbyView(LOBBY));
 
-    expect(shown()).toEqual(["main", null]);
+    expect(shown()).toEqual([table, null]);
   });
 
   it("stays once you've left your seat", () => {
@@ -379,13 +429,4 @@ describe("opening a table that was there before lobbies", () => {
 
     expect(shown()).toEqual(["main", null]);
   });
-});
-
-it("opens a table with a code before the lobby has said anything", async () => {
-  const { log, openTable } = openerWithLobby();
-
-  openTable(BLACKJACK_CODE);
-  await settle();
-
-  expect(log).toEqual(["open ABC234"]);
 });

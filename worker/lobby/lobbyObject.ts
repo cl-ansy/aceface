@@ -1,19 +1,26 @@
 import { DurableObject, exports } from "cloudflare:workers";
 import { z } from "zod";
 
-import { LOBBY_CLOSE_CODES } from "../../apiContract.ts";
+import { GAME_NAMES, LOBBY_CLOSE_CODES } from "../../apiContract.ts";
 import type { LobbyView } from "../../apiContract.ts";
 import { readNames } from "../accounts/playerNames.ts";
 import { deploymentId } from "./deployment.ts";
 import { closeLobby, reportLobby } from "./lobbies.ts";
+import type { LobbyGames } from "./lobbies.ts";
 import {
   EMPTY_MS,
+  HOSTED_EMPTY_MS,
   LOBBY_CAP,
   LOBBY_LIMITS,
   LOOK_AGAIN_MS,
   SILENT_MS,
 } from "./lobbyConfig.ts";
-import { readLobby, saveLobby, saveTelling } from "./lobbyStorage.ts";
+import {
+  readLobby,
+  saveGames,
+  saveLobby,
+  saveTelling,
+} from "./lobbyStorage.ts";
 import type { StoredLobby } from "./lobbyStorage.ts";
 import { freeSeatsIn, tableViewsIn } from "./lobbyTables.ts";
 import type { TableTelling } from "./lobbyView.ts";
@@ -34,6 +41,10 @@ import { RETRY_MS } from "../table/retries.ts";
 
 /** Set by the Worker alone: whether the player has money at one of the lobby's tables. */
 export const HAS_SEAT_HEADER = "x-has-seat";
+/** Set by the Worker alone: a hosted lobby's games as Postgres has them, with commas between. A public one's request has none. */
+export const GAMES_HEADER = "x-lobby-games";
+
+const gamesSchema = z.array(z.enum(GAME_NAMES));
 
 /** What a socket keeps through hibernation. */
 const attachmentSchema = playerSocketSchema.extend({ openedAt: z.number() });
@@ -99,6 +110,7 @@ export class LobbyObject extends DurableObject<Env> {
       this.#start();
       console.info(JSON.stringify({ log: "lobbyOpened", lobby: this.#code }));
     }
+    this.#learnGames(gamesIn(request.headers));
     const { 0: client, 1: server } = new WebSocketPair();
     const open = attached.filter(({ socket }) => isOpen(socket));
     const attachment: SocketAttachment = {
@@ -144,11 +156,11 @@ export class LobbyObject extends DurableObject<Env> {
 
   /** Takes what a table says it's like now, in place of what it said before. */
   tableChanged(table: string, telling: TableTelling): void {
-    const { emptySince, tellings } = this.#lobby ?? this.#start();
+    const lobby = this.#lobby ?? this.#start();
     saveTelling(this.ctx.storage.sql, table, telling);
     this.#lobby = {
-      emptySince,
-      tellings: new Map([...tellings, [table, telling]]),
+      ...lobby,
+      tellings: new Map([...lobby.tellings, [table, telling]]),
     };
     void this.#refresh();
   }
@@ -219,11 +231,24 @@ export class LobbyObject extends DurableObject<Env> {
   }
 
   #start(): Omit<StoredLobby, "code"> {
-    const lobby = { emptySince: Date.now(), tellings: new Map() };
+    const lobby = {
+      emptySince: Date.now(),
+      games: null,
+      tellings: new Map(),
+    };
     saveLobby(this.ctx.storage.sql, this.#code, lobby.emptySince);
     this.#lobby = lobby;
     this.#setAlarm();
     return lobby;
+  }
+
+  /** Keeps the tables a hosted lobby was made with. A table can tell it something before anyone comes who brings them. */
+  #learnGames(games: LobbyGames): void {
+    if (games === null || this.#lobby === null || this.#lobby.games !== null) {
+      return;
+    }
+    saveGames(this.ctx.storage.sql, games);
+    this.#lobby = { ...this.#lobby, games };
   }
 
   #peopleChanged(): void {
@@ -303,11 +328,11 @@ export class LobbyObject extends DurableObject<Env> {
   }
 
   async #closeIfUnused(): Promise<void> {
-    const emptyBefore = Date.now() - EMPTY_MS;
+    const now = Date.now();
     if (
       this.#lobby === null ||
       this.#lobby.emptySince === null ||
-      this.#lobby.emptySince > emptyBefore
+      this.#lobby.emptySince > now - this.#emptyMs()
     ) {
       return;
     }
@@ -321,13 +346,13 @@ export class LobbyObject extends DurableObject<Env> {
     }
     // Not `emptySince`, which someone who was sent here and never came would be later than for good.
     const isClosed = await withClient((client) =>
-      closeLobby(
-        client,
-        deploymentId(),
-        this.#code,
-        new Date(emptyBefore),
-        LOBBY_LIMITS,
-      ),
+      closeLobby(client, {
+        ...LOBBY_LIMITS,
+        deployment: deploymentId(),
+        code: this.#code,
+        emptySince: new Date(now - EMPTY_MS),
+        hostedEmptySince: new Date(now - HOSTED_EMPTY_MS),
+      }),
     );
     if (isClosed) {
       console.info(JSON.stringify({ log: "lobbyClosed", lobby: this.#code }));
@@ -335,7 +360,7 @@ export class LobbyObject extends DurableObject<Env> {
     }
   }
 
-  /** Forgets a lobby that Postgres no longer has. Whoever is still here is placed again as their page connects. */
+  /** Forgets a lobby that Postgres no longer has. Whoever is still here is told it closed, and picks another themselves. */
   async #end(): Promise<void> {
     this.#lobby = null;
     this.#names = new Map();
@@ -376,6 +401,7 @@ export class LobbyObject extends DurableObject<Env> {
       ),
       tables: tableViewsIn(
         this.#code,
+        this.#lobby?.games ?? null,
         this.#lobby?.tellings ?? new Map(),
         this.#names,
       ),
@@ -386,7 +412,11 @@ export class LobbyObject extends DurableObject<Env> {
   #counts(): Counts {
     return {
       people: this.#people().size,
-      freeSeats: freeSeatsIn(this.#code, this.#lobby?.tellings ?? new Map()),
+      freeSeats: freeSeatsIn(
+        this.#code,
+        this.#lobby?.games ?? null,
+        this.#lobby?.tellings ?? new Map(),
+      ),
     };
   }
 
@@ -423,12 +453,19 @@ export class LobbyObject extends DurableObject<Env> {
       .map((socket) => ({ socket, ...attachmentOf(socket) }));
   }
 
-  /** For when an empty lobby can close, or for the next look. */
+  /** How long this lobby has to be empty before it closes. */
+  #emptyMs(): number {
+    const games = this.#lobby?.games ?? null;
+    return games === null ? EMPTY_MS : HOSTED_EMPTY_MS;
+  }
+
+  /** For when an empty lobby can close, or for the next look if that's sooner. */
   #setAlarm(): void {
     const now = Date.now();
-    const closesAt = (this.#lobby?.emptySince ?? -Infinity) + EMPTY_MS;
+    const closesAt = (this.#lobby?.emptySince ?? -Infinity) + this.#emptyMs();
+    const looksAt = now + LOOK_AGAIN_MS;
     void this.ctx.storage.setAlarm(
-      closesAt > now ? closesAt : now + LOOK_AGAIN_MS,
+      closesAt > now ? Math.min(closesAt, looksAt) : looksAt,
     );
   }
 
@@ -453,6 +490,11 @@ export class LobbyObject extends DurableObject<Env> {
     const cause = error instanceof Error ? error.stack : String(error);
     console.error(JSON.stringify({ log, lobby: this.#code, error: cause }));
   }
+}
+
+function gamesIn(headers: Headers): LobbyGames {
+  const games = headers.get(GAMES_HEADER);
+  return games === null ? null : gamesSchema.parse(games.split(","));
 }
 
 function attachmentOf(socket: WebSocket): SocketAttachment {

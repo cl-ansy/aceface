@@ -12,12 +12,17 @@ import {
   vi,
 } from "vitest";
 
+import type {
+  ConnectionStatus,
+  LobbyRefusal,
+} from "@/connection/TableConnection";
 import { fakeLobby, lobbyView } from "@/connection/testing/fakeLobby";
 import { fakeWindow } from "@/connection/testing/fakeWindow";
 import { createPlaceOpener, openTableAtom } from "@/navigation/openTable";
 import { createTableRouter } from "@/navigation/router";
 import { bindLobby } from "@/state/bindLobby";
 import { rejectionAtom, switchTableAtom } from "@/state/blackjackAtoms";
+import { seatTableAtom } from "@/state/lobby";
 import { sharedRoulette } from "@/state/testing/rouletteTable";
 import {
   BALANCE_CENTS,
@@ -29,11 +34,15 @@ import {
   YOU,
 } from "@/state/testing/sharedTable";
 
+import type { OpenLobby } from "../../apiContract.ts";
+
 const OTHER_TABLE = "ABC234";
 const OTHER_PATH = "/t/ABC234";
 const MAIN_PATH = "/t/blackjack";
 const LOBBY = "K7M2QX";
 const LOBBY_PATH = "/l/K7M2QX";
+const OTHER_LOBBY = "XYZ789";
+const OTHER_LOBBY_PATH = "/l/XYZ789";
 const LOBBY_TABLE = "K7M2QX-blackjack-1";
 const LOBBY_TABLE_PATH = "/l/K7M2QX/blackjack";
 
@@ -52,6 +61,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   router?.history.destroy();
   router = null;
 });
@@ -237,10 +247,11 @@ async function emptyGame() {
   return { Page: () => null, start: () => () => undefined };
 }
 
-/** A tab with a lobby, at this address, and tables that do nothing. */
-async function lobbyTab(path: string) {
+/** A tab with a lobby, at this address, and tables that do nothing. A table outside the lobby opens only when it's the one with your credits. */
+async function lobbyTab(path: string, seatTable: string | null = null) {
   history.replaceState(null, "", path);
   const store = createStore();
+  store.set(seatTableAtom, seatTable);
   const lobby = fakeLobby();
   bindLobby(store, lobby.connection);
   const made = createTableRouter(
@@ -267,8 +278,16 @@ async function lobbyTab(path: string) {
       act(() => lobby.send(lobbyView(code)));
       await settle();
     },
-    async go(table: string | null) {
-      store.set(switchTableAtom, table);
+    async status(status: ConnectionStatus) {
+      act(() => lobby.status(status));
+      await settle();
+    },
+    async refuse(refusal: LobbyRefusal) {
+      act(() => lobby.refuse(refusal));
+      await settle();
+    },
+    async go(table: string | null, lobby: string | null = null) {
+      store.set(switchTableAtom, table, { lobby });
       await settle();
     },
     /** Picks a table as fast as taps come, which is a task apart. */
@@ -298,20 +317,34 @@ describe("the lobby's address", () => {
     expect([at(), history.length]).toEqual([[LOBBY_PATH, null], entries]);
   });
 
-  it("is the lobby you landed in when the link's was full", async () => {
-    const { send, at } = await lobbyTab("/l/XYZ789/roulette");
+  it("stays the link's when its lobby turns you away", async () => {
+    const { status, at } = await lobbyTab("/l/XYZ789/roulette");
 
-    await send(LOBBY);
+    await status("lobbyFull");
 
-    expect(at()).toEqual([LOBBY_PATH, null]);
+    expect(at()).toEqual(["/l/XYZ789/roulette", null]);
   });
 
-  it("isn't asked for again once you've landed elsewhere", async () => {
-    const { connection, send } = await lobbyTab("/l/XYZ789");
+  it("is the root's when you ask for any lobby after that", async () => {
+    const { connection, status, go, at } = await lobbyTab(OTHER_LOBBY_PATH);
+    await status("lobbyGone");
 
+    await go(null);
+
+    expect(at()).toEqual(["/", null]);
+    expect(connection.enter).toHaveBeenLastCalledWith(null);
+  });
+
+  it("is where leaving a table leads when the lobby won't have you back", async () => {
+    const { connection, send, status, go, at } =
+      await lobbyTab(LOBBY_TABLE_PATH);
     await send(LOBBY);
+    await status("lobbyFull");
 
-    expect(vi.mocked(connection.enter).mock.calls).toEqual([["XYZ789"]]);
+    await go(null);
+
+    expect(at()).toEqual([LOBBY_PATH, null]);
+    expect(connection.enter).toHaveBeenLastCalledWith(LOBBY);
   });
 
   it("is a table's when you go to it", async () => {
@@ -330,7 +363,7 @@ describe("the lobby's address", () => {
   ])(
     "gets one entry for %s, however often it's tapped",
     async (_name, table, path) => {
-      const { send, tap } = await lobbyTab("/");
+      const { send, tap } = await lobbyTab("/", table);
       await send(LOBBY);
       const entries = history.length;
 
@@ -371,10 +404,82 @@ describe("the lobby's address", () => {
   });
 });
 
+describe("another lobby", () => {
+  it("changes the address, and Back returns to the one you came from", async () => {
+    const { connection, send, go, back } = await lobbyTab("/");
+    await send(LOBBY);
+    await go(null, OTHER_LOBBY);
+    await send(OTHER_LOBBY);
+    const wentTo = location.pathname;
+
+    await back();
+
+    expect([wentTo, location.pathname]).toEqual([OTHER_LOBBY_PATH, LOBBY_PATH]);
+    expect(connection.enter).toHaveBeenLastCalledWith(LOBBY);
+  });
+
+  it("opens its table when that's all it has", async () => {
+    const { send, go, at } = await lobbyTab("/");
+    await send(LOBBY);
+    await go("XYZ789-blackjack-1", OTHER_LOBBY);
+
+    await send(OTHER_LOBBY);
+
+    expect(at()).toEqual(["/l/XYZ789/blackjack", "XYZ789-blackjack-1"]);
+  });
+
+  it("is where leaving its table leads, whichever lobby you came from", async () => {
+    const { send, go, at } = await lobbyTab("/");
+    await send(LOBBY);
+    await go("XYZ789-blackjack-1", OTHER_LOBBY);
+    await send(OTHER_LOBBY);
+
+    await go(null);
+
+    expect(at()).toEqual([OTHER_LOBBY_PATH, null]);
+  });
+
+  it("gives its address back when it turns you away, and Back leads out of the lobby you're in", async () => {
+    const { send, go, refuse, back, at } = await lobbyTab(
+      OTHER_PATH,
+      OTHER_TABLE,
+    );
+    await send(LOBBY);
+    await go(null);
+    await go(null, OTHER_LOBBY);
+
+    await refuse("lobbyFull");
+    const stayedAt = at();
+    await back();
+
+    expect([stayedAt, location.pathname]).toEqual([
+      [LOBBY_PATH, null],
+      OTHER_PATH,
+    ]);
+  });
+
+  it("waits for you to leave your seat", async () => {
+    const { store, play, report, wait } = await seatedFromLobby();
+    store.set(switchTableAtom, null, { lobby: OTHER_LOBBY });
+    await settle();
+    const heldAt = location.pathname;
+
+    play({ type: "leave", seat: YOU });
+    report(BALANCE_CENTS);
+    wait(LANDED_SOON_MS);
+    await settle();
+
+    expect([heldAt, location.pathname]).toEqual([
+      LOBBY_TABLE_PATH,
+      OTHER_LOBBY_PATH,
+    ]);
+  });
+});
+
 /** You've sat down at a lobby's table, which you came to from the lobby. */
-async function seatedFromLobby() {
+async function seatedFromLobby(from = LOBBY_PATH) {
   const table = sharedTable({ seats: [5], you: null });
-  history.replaceState({ __TSR_index: 0, key: "first" }, "", LOBBY_PATH);
+  history.replaceState({ __TSR_index: 0, key: "first" }, "", from);
   history.pushState({ __TSR_index: 1, key: "second" }, "", LOBBY_TABLE_PATH);
   const tab = await openTab(table);
   table.seatYou(YOU);
@@ -382,6 +487,44 @@ async function seatedFromLobby() {
   table.wait(LANDED_MS);
   return { ...table, ...tab };
 }
+
+/** You've sat down at a lobby's table, with another lobby before it, which the server says this of. */
+async function backTo(lobbies: ReadonlyArray<OpenLobby>) {
+  vi.stubGlobal("fetch", async () => Response.json({ lobbies }));
+  const table = await seatedFromLobby(OTHER_LOBBY_PATH);
+  await table.press("back");
+  return {
+    address: location.pathname,
+    sent: vi.mocked(table.connection.send).mock.calls,
+    reason: table.store.get(rejectionAtom)?.reason,
+  };
+}
+
+describe("Back to another lobby from your seat", () => {
+  const open: OpenLobby = {
+    code: OTHER_LOBBY,
+    name: null,
+    games: ["blackjack", "roulette"],
+    people: 4,
+    freeSeats: 11,
+    isFull: false,
+  };
+
+  it.each([
+    ["full", [{ ...open, isFull: true }], "lobbyFull"],
+    ["gone", [], "lobbyGone"],
+  ])("keeps your seat when it's %s", async (_name, lobbies, reason) => {
+    expect(await backTo(lobbies)).toEqual({
+      address: LOBBY_TABLE_PATH,
+      sent: [],
+      reason,
+    });
+  });
+
+  it("leaves your seat when it has room", async () => {
+    expect((await backTo([open])).sent).toEqual([[YOU, { type: "leave" }]]);
+  });
+});
 
 describe("Back to the lobby", () => {
   it("leaves your seat first", async () => {

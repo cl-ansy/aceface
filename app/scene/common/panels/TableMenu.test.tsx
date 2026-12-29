@@ -74,29 +74,28 @@ it("says why the lobby is off while a ball rolls", async () => {
   );
 });
 
-it("has the lobby, its link and other tables at a lobby's table", () => {
-  expect(rowsAt("K7M2QX-blackjack-1").slice(0, 6)).toEqual([
+it("has the lobby, its link and other lobbies at a lobby's table", () => {
+  expect(rowsAt("K7M2QX-blackjack-1").slice(0, 5)).toEqual([
     "Rules",
     "Lobby",
     "Invite",
-    "Player tables",
-    "New table",
-    "Join with a code",
+    "Find a lobby",
+    "New lobby",
   ]);
 });
 
 it("has no rules in the lobby, nor a way to where you are", () => {
-  expect(rowsAt(null).slice(0, 4)).toEqual([
+  expect(rowsAt(null).slice(0, 3)).toEqual([
     "Invite",
-    "Player tables",
-    "New table",
-    "Join with a code",
+    "Find a lobby",
+    "New lobby",
   ]);
 });
 
 it.each([
   ["a table on its way out", "main", false],
-  ["a missing table, whose link would be dead", "ABC234", true],
+  ["a table with a code, whose link lets nobody new in", "ABC234", false],
+  ["a missing table, whose link would be dead", "K7M2QX-roulette-9", true],
 ])("leaves out Invite at %s", (_, table, isMissing) => {
   expect(rowsAt(table, { isMissing })).not.toContain("Invite");
 });

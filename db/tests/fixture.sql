@@ -186,9 +186,11 @@ SELECT pg_temp.move(:'eve', 'wallet', 'save-top-up', 'grant', 50000, 0);
 \set marker_key dddddddd-0000-4000-8000-000000000004
 \set utc_day 2026-12-26
 \set ip 192.0.2.1
-\set new_table_code CD67EF
 \set request_key dddddddd-0000-4000-8000-000000000005
 \set deployment here
 \set lobby_code K7M2QX
+\set new_lobby_code HK45MN
 \set lobby_table_name K7M2QX-roulette-1
+\set lobby_table_game roulette
+\set lobby_table_number 1
 \set is_listed true

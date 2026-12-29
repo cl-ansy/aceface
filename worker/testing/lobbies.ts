@@ -3,9 +3,22 @@ import { exports } from "cloudflare:workers";
 import { vi } from "vitest";
 import { z } from "zod";
 
-import { lobbyMessageSchema, lobbySocketPath } from "../../apiContract.ts";
-import type { LobbyView } from "../../apiContract.ts";
+import {
+  API_PATHS,
+  IDEMPOTENCY_KEY_HEADER,
+  lobbyListSchema,
+  lobbyMessageSchema,
+  lobbySocketPath,
+  newLobbySchema,
+} from "../../apiContract.ts";
+import type {
+  GameName,
+  LobbyList,
+  LobbyView,
+  NewLobbyRequest,
+} from "../../apiContract.ts";
 import { ORIGIN } from "./guest.ts";
+import type { Guest } from "./guest.ts";
 import { deploymentId } from "../lobby/deployment.ts";
 import { HAS_SEAT_HEADER, LobbyObject } from "../lobby/lobbyObject.ts";
 import { playerSocketSchema, USER_ID_HEADER } from "../playerSockets.ts";
@@ -44,6 +57,52 @@ export async function joinLobby(
   code: string | null = null,
 ): Promise<LobbyVisitor> {
   return visitorOf(await requestLobby({ cookie }, code));
+}
+
+let hostCount = 0;
+
+/** Asks for a hosted lobby, from an address of its own unless it's given one, since the limits count those too. */
+export function postLobby(
+  cookie: string,
+  body: unknown,
+  headers: Record<string, string> = {},
+): Promise<Response> {
+  hostCount += 1;
+  return exports.default.fetch(`${ORIGIN}${API_PATHS.lobbies}`, {
+    method: "POST",
+    headers: {
+      cookie,
+      origin: ORIGIN,
+      "cf-connecting-ip": `198.51.100.${hostCount}`,
+      [IDEMPOTENCY_KEY_HEADER]: crypto.randomUUID(),
+      ...headers,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+/** Has a saved player make a lobby, and gives its code. */
+export async function hostLobby(
+  { cookie }: Guest,
+  games: ReadonlyArray<GameName>,
+  name: string | null = null,
+): Promise<string> {
+  const request: NewLobbyRequest = { name, games };
+  const response = await postLobby(cookie, request);
+  return newLobbySchema.parse(await response.json()).code;
+}
+
+/** The list as a page gets it, or the one lobby with this code. */
+export async function readLobbies(
+  cookie: string,
+  code: string | null = null,
+): Promise<LobbyList["lobbies"]> {
+  const query = code === null ? "" : `?code=${code}`;
+  const response = await exports.default.fetch(
+    `${ORIGIN}${API_PATHS.lobbies}${query}`,
+    { headers: { cookie } },
+  );
+  return lobbyListSchema.parse(await response.json()).lobbies;
 }
 
 /** Goes straight to the lobby, past the session check and the placing, as whoever the Worker says. */

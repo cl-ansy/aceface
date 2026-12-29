@@ -17,7 +17,7 @@ const HANDLERS: SideHandlers = {
   surrender: () => {},
   clearBet: () => {},
   openLobby: () => {},
-  openNewTable: () => {},
+  openLobbies: () => {},
 };
 const CONTEXT = {
   canSend: true,
@@ -53,16 +53,16 @@ const PLAYING: BarState = {
   canSurrender: true,
 };
 
-const NEW_TABLE_ACTION = {
-  label: "New table",
+const FIND_LOBBY_ACTION = {
+  label: "Find a lobby",
   disabled: false,
-  onClick: HANDLERS.openNewTable,
+  onClick: HANDLERS.openLobbies,
 };
 
 describe("sideActions", () => {
   it("are the other tables when this one is full", () => {
     expect(sideActions(FULL, CONTEXT)).toEqual([
-      NEW_TABLE_ACTION,
+      FIND_LOBBY_ACTION,
       { label: "Lobby", disabled: false, onClick: HANDLERS.openLobby },
     ]);
   });
@@ -101,7 +101,7 @@ describe("sideActions", () => {
 
   it("start a table when every seat is taken", () => {
     expect(sideActions({ kind: "seatsTaken" }, CONTEXT)).toEqual([
-      NEW_TABLE_ACTION,
+      FIND_LOBBY_ACTION,
     ]);
   });
 

@@ -52,8 +52,10 @@ function LowTables({ game }: { readonly game: GameName }) {
           game={game}
           nodes={nodes}
           isEdgeLit={table.name === pointedTable}
-          // By its place, since the lobby can change under a table that's open.
-          isReplaced={place === openPlace && isTableShown}
+          // By its corner, since the lobby can change under a table that's open.
+          isReplaced={
+            place.x === openPlace?.x && place.z === openPlace.z && isTableShown
+          }
         />
       </PickableTable>
     </Placed>

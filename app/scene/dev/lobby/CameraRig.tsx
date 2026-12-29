@@ -8,6 +8,7 @@ import { REDUCED_MOTION_QUERY } from "@/lib/motion";
 import {
   atTableAtom,
   hasLandedAtom,
+  tablesAtom,
   tableViewAtom,
 } from "@/scene/dev/lobby/lobbyAtoms";
 import { placedPose } from "@/scene/dev/lobby/lobbyViews";
@@ -30,6 +31,7 @@ export function CameraRig() {
   const height = useThree(({ size }) => size.height);
   const at = useAtomValue(atTableAtom);
   const view = useAtomValue(tableViewAtom);
+  const tables = useAtomValue(tablesAtom);
   const setHasLanded = useSetAtom(hasLandedAtom);
   const trip = useRef<Trip | null>(null);
   const placed = useRef<Placed | null>(null);
@@ -38,10 +40,13 @@ export function CameraRig() {
     const screen = { width, height };
     return standAt(
       place === undefined || view === null
-        ? arrivalPose(screen)
+        ? arrivalPose(
+            screen,
+            tables.map((table) => table.place),
+          )
         : placedPose(view.pose(screen), place),
     );
-  }, [place, view, width, height]);
+  }, [place, view, tables, width, height]);
 
   // Only a new view glides: a new camera or size lands at once.
   useLayoutEffect(() => {

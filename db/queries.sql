@@ -514,9 +514,9 @@ ORDER BY played.round_id;
 -- migrations/0002_money_functions.sql. repay_debt, declare_bankruptcy and
 -- saved_grants are there too, and called the same way. The two that count
 -- guesses and emails are in migrations/0003_account_functions.sql, with those that
--- set a password, and their limits are the Worker's. create_table is in
--- migrations/0004_table_functions.sql, and the two that place a player in a lobby
--- and close one are in migrations/0005_lobbies.sql. Their limits are the Worker's too.
+-- set a password, and their limits are the Worker's. create_lobby and the two that
+-- place a player in a lobby and close one are in migrations/0006_hosted_lobbies.sql,
+-- and their limits are the Worker's too.
 
 -- name: open_wallet
 -- Gives a new player their wallet and the starting grant, once.
@@ -606,20 +606,37 @@ SELECT code, name, seats_taken FROM (
 ) AS emptiest
 ORDER BY seats_taken DESC, created_at DESC, code;
 
--- name: create_table
--- Makes a table, or says it's a repeat, past a limit, or that its code is taken. Tables made over a day ago that nobody opened are cleared out first, since they have no object to do it.
-SELECT * FROM create_table(:'new_table_code', :'player_id', :'ip', :'request_key',
-  'Night owls', now(), 10, 20);
-
 -- name: remove_table
 -- Takes a table out once it's been empty a day, unless someone has visited since it emptied. Its visits go with it.
 DELETE FROM live_tables
 WHERE code = :'table_code' AND last_visit_at <= now() - interval '1 day';
 
+-- name: create_lobby
+-- Makes a hosted lobby, or says its host is a guest, it's a repeat, past a limit, or that its code is taken.
+SELECT * FROM create_lobby(:'deployment', :'new_lobby_code', :'player_id', :'ip',
+  :'request_key', 'Night owls', '{blackjack,blackjack,roulette}', 24, now(), 10, 20);
+
 -- name: place_in_lobby
--- Picks a lobby for a player, or opens one, and opens another when free seats run low. A lobby with 24 people gets only those who ask for it, and under 5 free seats are too few. One that has said nothing and been sent nobody for 15 minutes is taken away.
+-- Picks a lobby for a player, or opens one, and opens another when free seats run low. A lobby with 24 people gets only those with money there, as a hosted one always does, and under 5 free seats are too few. One that has said nothing and been sent nobody for 15 minutes is taken away, or a day after that when it's hosted. It says which tables a hosted one has.
 SELECT * FROM place_in_lobby(:'deployment', :'new_player_id', NULL, '{}',
   :'lobby_code', 10, 24, 5, now() - interval '15 minutes', now());
+
+-- name: visit_lobby
+-- Notes that a player is on their way to the lobby they asked for, which keeps it open, and says whether they have money at one of its tables. No row means there's no such lobby.
+WITH visited AS (
+  UPDATE lobbies SET last_visit_at = now()
+  WHERE deployment = :'deployment' AND code = :'lobby_code'
+  RETURNING code, games
+), noted AS (
+  INSERT INTO lobby_visits (user_id, object_name, lobby_code)
+  SELECT :'new_player_id', code, code FROM visited
+  ON CONFLICT DO NOTHING
+)
+SELECT code, games, EXISTS (
+  SELECT FROM open_sittings
+  WHERE user_id = :'new_player_id' AND starts_with(table_code, visited.code || '-')
+) AS has_seat
+FROM visited;
 
 -- name: report_lobby
 -- Has a lobby's own count of its people and free seats replace what's there. No row means the lobby is gone.
@@ -627,14 +644,19 @@ UPDATE lobbies SET people = 1, free_seats = 9, reported_at = now()
 WHERE deployment = :'deployment' AND code = :'lobby_code';
 
 -- name: visit_lobby_table
--- Notes that a player is on their way to a lobby's table, which keeps the lobby open. A table that's out of the config is only for a player with money at it.
+-- Notes that a player is on their way to a lobby's table, which keeps the lobby open. A table that's out of the config, or that a hosted lobby doesn't have, is only for a player with money at it.
 WITH visited AS (
   UPDATE lobbies SET last_visit_at = now()
   WHERE deployment = :'deployment' AND code = :'lobby_code'
-    AND (:'is_listed'::boolean OR EXISTS (
-      SELECT FROM open_sittings
-      WHERE user_id = :'new_player_id' AND table_code = :'lobby_table_name'
-    ))
+    AND (
+      CASE WHEN games IS NULL THEN :'is_listed'::boolean
+        ELSE cardinality(array_positions(games, :'lobby_table_game'::text))
+          >= :lobby_table_number END
+      OR EXISTS (
+        SELECT FROM open_sittings
+        WHERE user_id = :'new_player_id' AND table_code = :'lobby_table_name'
+      )
+    )
   RETURNING code
 ), noted AS (
   INSERT INTO lobby_visits (user_id, object_name, lobby_code)
@@ -642,6 +664,17 @@ WITH visited AS (
   ON CONFLICT DO NOTHING
 )
 SELECT EXISTS (SELECT FROM visited) AS is_there;
+
+-- name: list_lobbies
+-- The public lobbies and the hosted ones with someone in them, those with room first. 30 people fill one. A hosted one that has said nothing for 15 minutes is left out, since its count can be of people who never got there. Asked for a code, it gives that lobby alone, empty or not.
+SELECT code, name, games, people, free_seats, people >= 30 AS is_full
+FROM lobbies
+WHERE deployment = :'deployment' AND (
+  host_id IS NULL
+  OR (people > 0 AND reported_at >= now() - interval '15 minutes')
+)
+ORDER BY people >= 30, people DESC, opened_at DESC, code
+LIMIT 50;
 
 -- name: visited_lobbies
 -- Every lobby a player may be in, or be shown in as seated.
@@ -657,9 +690,12 @@ WHERE deployment = :'deployment' AND user_id = :'new_player_id'
   AND object_name <> lobby_code;
 
 -- name: close_lobby
--- Closes a lobby that's been empty two minutes, unless someone has been sent there since or the others have too few free seats.
-SELECT close_lobby(:'deployment', :'lobby_code', now() - interval '2 minutes',
-  24, 5) AS is_closed;
+-- Closes a lobby that's been empty two minutes, unless someone has been sent there since or the others have too few free seats. A hosted one gets a day, and closes whatever the others have.
+SELECT close_lobby(:'deployment', :'lobby_code',
+  now() - CASE WHEN host_id IS NULL THEN interval '2 minutes'
+    ELSE interval '24 hours' END,
+  24, 5) AS is_closed
+FROM lobbies WHERE deployment = :'deployment' AND code = :'lobby_code';
 
 -- name: reserve_guess
 -- Counts a guess at a password before it's checked, after the old ones are cleared out. False when there have been too many.

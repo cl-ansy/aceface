@@ -17,7 +17,11 @@ import type { Glide } from "@/scene/lobby/glide";
 import { nearness } from "@/scene/lobby/shading";
 import { LOBBY_ORIGIN } from "@/scene/lobby/Placed";
 import { arrivalPose, startPose } from "@/scene/lobby/views";
-import { landingAtom, openPlaceAtom } from "@/state/lobbyScene";
+import {
+  landingAtom,
+  openPlaceAtom,
+  tablePlacesAtom,
+} from "@/state/lobbyScene";
 import { currentTableAtom } from "@/state/table";
 
 import { gameAt } from "../../../apiContract.ts";
@@ -75,6 +79,7 @@ export function LobbyCamera() {
   const height = useThree(({ size }) => size.height);
   const table = useAtomValue(currentTableAtom);
   const place = useAtomValue(openPlaceAtom);
+  const places = useAtomValue(tablePlacesAtom);
   const setLanding = useSetAtom(landingAtom);
   const isElsewhere = table !== null && place === null;
 
@@ -111,7 +116,9 @@ export function LobbyCamera() {
     }
     const screen = { width, height };
     const to = standAt(
-      table === null ? arrivalPose(screen) : startPose(gameAt(table), screen),
+      table === null
+        ? arrivalPose(screen, places)
+        : startPose(gameAt(table), screen),
     );
     if (
       before === null ||
@@ -140,7 +147,7 @@ export function LobbyCamera() {
       setLanding(null);
     }
     invalidate();
-  }, [isElsewhere, table, place, width, height, setLanding]);
+  }, [isElsewhere, table, place, places, width, height, setLanding]);
 
   useFrame(() => {
     const current = trip.current;
