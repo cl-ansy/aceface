@@ -1,5 +1,3 @@
-import { useAtomValue } from "jotai";
-
 import { AccountDialog } from "@/account/AccountDialog";
 import { LobbyTables } from "@/lobby/LobbyTables";
 import { LOBBY_HEADER_ID } from "@/lib/barFocus";
@@ -9,18 +7,16 @@ import Wordmark from "@/scene/common/hud/Wordmark";
 import { TableDialog } from "@/scene/common/panels/TableDialog";
 import TableMenu from "@/scene/common/panels/TableMenu";
 import { ui } from "@/scene/ui";
-import { hasLobbySceneFailedAtom } from "@/state/lobbyScene";
 
 /** The lobby's HUD, over the canvas as a table's is. It has no wallet, since only a table tells a page its wallet. */
 export function LobbyPage() {
-  const hasSceneFailed = useAtomValue(hasLobbySceneFailedAtom);
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col">
       <div
         id={LOBBY_HEADER_ID}
         className="flex shrink-0 items-start justify-between"
       >
-        <Wordmark isDark={!hasSceneFailed} />
+        <Wordmark />
         <div className="flex shrink-0 flex-col items-end">
           <div
             className="bg-surface pointer-events-auto

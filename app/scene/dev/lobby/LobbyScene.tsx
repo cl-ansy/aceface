@@ -37,7 +37,6 @@ import { LobbyHall } from "@/scene/lobby/LobbyHall";
 import { LOW_MODEL_PATHS } from "@/scene/lobby/lobbyModels";
 import { LowTable } from "@/scene/lobby/LowTable";
 import { Placed, PlacedAtOrigin } from "@/scene/lobby/Placed";
-import { lobbyLookAtom } from "@/state/lobbyScene";
 import { atomStore } from "@/state/store";
 
 import { GAME_NAMES } from "../../../../apiContract.ts";
@@ -84,7 +83,6 @@ function LowTables({ game }: { readonly game: GameName }) {
   const at = useAtomValue(atTableAtom);
   const edgeLitTable = useAtomValue(edgeLitTableAtom);
   const isFullShown = useAtomValue(isFullShownAtom);
-  const look = useAtomValue(lobbyLookAtom);
   const ofGame = tables.filter((table) => table.game === game);
   return ofGame.map((table) => (
     <Placed key={table.name} place={table.place}>
@@ -92,7 +90,6 @@ function LowTables({ game }: { readonly game: GameName }) {
         <LowTable
           game={game}
           nodes={nodes}
-          look={look}
           isEdgeLit={table === edgeLitTable}
           isReplaced={table === at && isFullShown}
         />
@@ -159,7 +156,6 @@ function LobbyAndTable() {
   const at = useAtomValue(atTableAtom);
   const tables = useAtomValue(tablesAtom);
   const places = useMemo(() => tables.map(({ place }) => place), [tables]);
-  const look = useAtomValue(lobbyLookAtom);
   return (
     <>
       <EdgeLighting />
@@ -167,7 +163,7 @@ function LobbyAndTable() {
       <PlacedAtOrigin place={at?.place ?? LOBBY_ORIGIN}>
         <TableCamera far={FAR} />
         <CameraRig />
-        <LobbyHall look={look} places={places} />
+        <LobbyHall places={places} />
         <Suspense fallback={<LoadingProgress />}>
           {GAME_NAMES.map((game) => (
             <LowTables key={game} game={game} />

@@ -18,7 +18,7 @@ import {
   patchArrayMapShader,
 } from "@/scene/common/shaders/arrayMap";
 import type { Foil } from "@/scene/common/shaders/foil";
-import { patchFoilShader } from "@/scene/common/shaders/foil";
+import { CARD_BACK_GOLD, patchFoilShader } from "@/scene/common/shaders/foil";
 import type { ShaderSource } from "@/scene/common/shaders/shaderSource";
 import { replaceChunk } from "@/scene/common/shaders/shaderSource";
 
@@ -42,8 +42,7 @@ export const CARD_BACK_FOIL: Foil = {
   vec2 inset = min( art, 1.0 - art );
   float foil = step( WHITE_MARGIN, min( inset.x, inset.y ) )
     * smoothstep( FOIL_FROM, FOIL_FULL, dot( diffuseColor.rgb, LUMINANCE ) );`,
-  base: [0.92, 0.64, 0.2],
-  swing: [0.08, 0.2, 0.13],
+  ...CARD_BACK_GOLD,
   glow: 0.14,
   glintWhiteness: 0.5,
   glintSharpness: 24,

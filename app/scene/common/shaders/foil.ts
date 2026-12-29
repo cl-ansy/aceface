@@ -7,7 +7,17 @@ type Rgb = readonly [number, number, number];
  * How far apart the channels turn, which keeps every foil gold rather than
  * red, since a red diamond on a card reads as the suit.
  */
-const FOIL_SHIFT: Rgb = [0, 0.08, 0.14];
+export const FOIL_SHIFT: Rgb = [0, 0.08, 0.14];
+
+/**
+ * The card backs' gold as it turns, base + swing * cos(2π(phase + shift)), in
+ * linear light: https://iquilezles.org/articles/palettes/. The lobby's floor
+ * has it too.
+ */
+export const CARD_BACK_GOLD: { readonly base: Rgb; readonly swing: Rgb } = {
+  base: [0.92, 0.64, 0.2],
+  swing: [0.08, 0.2, 0.13],
+};
 
 /** A foil print: where it lies on its art, and its gold. */
 export type Foil = {
@@ -16,10 +26,7 @@ export type Foil = {
    * how much of it is foil, from `vArrayMapUv` and `diffuseColor`.
    */
   readonly mask: string;
-  /**
-   * The gold as it turns, base + swing * cos(2π(phase + shift)), in linear
-   * light: https://iquilezles.org/articles/palettes/.
-   */
+  /** The gold as it turns, as `CARD_BACK_GOLD` has it. */
   readonly base: Rgb;
   readonly swing: Rgb;
   /** The share of the gold that shows with no light on it. */

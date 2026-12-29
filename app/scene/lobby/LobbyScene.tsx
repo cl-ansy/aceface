@@ -22,7 +22,6 @@ import { LOBBY_ORIGIN, Placed, PlacedAtOrigin } from "@/scene/lobby/Placed";
 import { ui } from "@/scene/ui";
 import {
   isTableShownAtom,
-  lobbyLookAtom,
   openPlaceAtom,
   placedTablesAtom,
   pointedTableAtom,
@@ -45,7 +44,6 @@ function LowTables({ game }: { readonly game: GameName }) {
   const openPlace = useAtomValue(openPlaceAtom);
   const isTableShown = useAtomValue(isTableShownAtom);
   const pointedTable = useAtomValue(pointedTableAtom);
-  const look = useAtomValue(lobbyLookAtom);
   const ofGame = tables.filter((placed) => placed.game === game);
   return ofGame.map(({ table, place }) => (
     <Placed key={table.name} place={place}>
@@ -53,7 +51,6 @@ function LowTables({ game }: { readonly game: GameName }) {
         <LowTable
           game={game}
           nodes={nodes}
-          look={look}
           isEdgeLit={table.name === pointedTable}
           // By its place, since the lobby can change under a table that's open.
           isReplaced={place === openPlace && isTableShown}
@@ -91,7 +88,6 @@ export default function LobbyScene() {
   const isInLobby = useAtomValue(currentTableAtom) === null;
   const openPlace = useAtomValue(openPlaceAtom);
   const isElsewhere = openPlace === null && !isInLobby;
-  const look = useAtomValue(lobbyLookAtom);
   const places = useAtomValue(tablePlacesAtom);
   const setPageAssets = useSetAtom(pageAssetsAtom);
   const getThree = useThree((state) => state.get);
@@ -114,7 +110,7 @@ export default function LobbyScene() {
       {/* Outside the Suspense, so there's a lobby to see while its tables load. */}
       <group visible={!isElsewhere}>
         <PlacedAtOrigin place={openPlace ?? LOBBY_ORIGIN}>
-          <LobbyHall look={look} places={places} />
+          <LobbyHall places={places} />
         </PlacedAtOrigin>
       </group>
       <Suspense fallback={isInLobby ? <LoadingProgress what="lobby" /> : null}>

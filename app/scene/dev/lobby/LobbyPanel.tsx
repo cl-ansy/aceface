@@ -4,7 +4,6 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
 import { copyText } from "@/lib/clipboard";
-import type { LobbyLookName } from "@/lib/lobby";
 import {
   atTableAtom,
   canShowFullAtom,
@@ -23,7 +22,6 @@ import { LOBBY_TABLES, MORE_LOBBY_TABLES } from "@/scene/dev/lobby/lobbyTables";
 import { TABLE_VIEWS } from "@/scene/dev/lobby/lobbyViews";
 import { readingsText } from "@/scene/dev/lobby/readings";
 import { statsAtom } from "@/scene/dev/statsAtom";
-import { lobbyLookNameAtom } from "@/state/lobbyScene";
 
 const READ_EVERY_MS = 1000;
 
@@ -72,28 +70,6 @@ function Tables() {
       {tables.map((table) => (
         <Choice key={table.name} onClick={() => goToTable(table)}>
           {table.name.replace("-", " ")}
-        </Choice>
-      ))}
-    </Row>
-  );
-}
-
-const LOOKS: ReadonlyArray<{
-  readonly name: LobbyLookName;
-  readonly label: string;
-}> = [
-  { name: "walkway", label: "Walkway" },
-  { name: "rugs", label: "Rugs" },
-];
-
-/** The two plans for the lobby's floor, to pick one from. */
-function Looks() {
-  const [look, setLook] = useAtom(lobbyLookNameAtom);
-  return (
-    <Row label="Floor plan">
-      {LOOKS.map(({ name, label }) => (
-        <Choice key={name} isOn={name === look} onClick={() => setLook(name)}>
-          {label}
         </Choice>
       ))}
     </Row>
@@ -189,7 +165,6 @@ function Controls({ onHide }: { readonly onHide: () => void }) {
       {isReading && <Readings />}
       {at === null ? <Tables /> : <Views />}
       {canShowFull && <Swap />}
-      <Looks />
       <Row label="Page">
         <Choice
           isOn={!hasMoreTables}

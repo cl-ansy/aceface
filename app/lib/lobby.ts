@@ -12,17 +12,17 @@ export const ARRIVAL_VIEWS: Readonly<
   Record<"wide" | "short" | "upright", ArrivalView>
 > = {
   wide: {
-    position: { x: -52, y: 30, z: 26 },
-    target: { x: -4, y: 12, z: -23 },
+    position: { x: -62, y: 28, z: 36 },
+    target: { x: -4, y: 17, z: -23 },
   },
   /** A phone on its side, where a label only fits over a table seen from in front. */
   short: {
-    position: { x: -10, y: 24, z: 32 },
-    target: { x: -4, y: 11, z: -23 },
+    position: { x: -10, y: 24, z: 40 },
+    target: { x: -4, y: 15, z: -23 },
   },
   upright: {
-    position: { x: -88, y: 34, z: -23 },
-    target: { x: -5, y: 13, z: -12 },
+    position: { x: -98, y: 34, z: -24 },
+    target: { x: -5, y: 20, z: -12 },
   },
 };
 
@@ -44,13 +44,17 @@ export function tablePlace(name: string): Placement | undefined {
     : TABLE_PLACES[`${table.game}-${table.number}`];
 }
 
+/** How much of a light there is in the lobby and at a seat. It goes from one to the other as the camera does. */
+export type Level = { readonly lobby: number; readonly seat: number };
+
 /**
- * The hall round the tables, the plan on its floor, and how brightly the
- * tables are drawn in it. Colours are as they are on screen, before a seat dims
- * them, and lengths are the scene's, ten to a metre.
+ * The hall round the tables, the plan on its floor, its light, and how brightly
+ * the tables are drawn in it. Lengths are the scene's, ten to a metre. Colours
+ * are what things are painted, or a light's own, and what's on screen is worked
+ * out from the two.
  */
 export type LobbyLook = {
-  /** Four walls with no ceiling, which every camera has to stay inside. */
+  /** Four walls and a ceiling, which every camera has to stay inside. */
   readonly hall: {
     /** Its middle, in the lobby's axes. */
     readonly x: number;
@@ -60,90 +64,157 @@ export type LobbyLook = {
     readonly width: number;
     readonly height: number;
   };
-  readonly wall: {
+  /** What shows until the hall is drawn. */
+  readonly background: string;
+  readonly paint: {
     /** The two ends, across x, and the two sides, which differ so the corners show. */
-    readonly end: string;
-    readonly side: string;
-    /** The upright seams between panels, and how far apart they are. */
-    readonly seam: string;
-    readonly seamWidth: number;
-    readonly panel: number;
+    readonly wallEnd: string;
+    readonly wallSide: string;
+    readonly skirting: string;
+    readonly ceiling: string;
+    readonly floor: string;
+    readonly bay: string;
+    readonly walkway: string;
   };
-  /** Over the walls: at the horizon, and from so many degrees up. */
-  readonly sky: {
-    readonly low: string;
-    readonly high: string;
-    readonly highAt: number;
-  };
-  readonly floor: string;
-  /** The share of its light that's left where the floor and the walls meet, and how far from there it's back. */
-  readonly corner: { readonly light: number; readonly reach: number };
-  /** The rectangle each table stands in, turned with it, and the line round it. */
-  readonly bay: {
-    readonly width: number;
-    readonly depth: number;
+  /** How high the line at the foot of the walls is. */
+  readonly skirting: number;
+  /** The rectangle each table stands in, turned with it. */
+  readonly bay: { readonly width: number; readonly depth: number };
+  /**
+   * What joins the bays: a strip along the lobby's centre line, one from it to
+   * each bay, and as much round each bay as the margin. With a margin of 10 its
+   * gold is behind the wordmark where blackjack opens.
+   */
+  readonly walkway: { readonly width: number; readonly margin: number };
+  /** The card back's crossed lines, on the walkway, and how much they show. */
+  readonly lattice: {
     readonly color: string;
-    readonly line: string;
-    readonly lineWidth: number;
-    /** From the bay's edge in to the line's middle. */
-    readonly lineInset: number;
-  };
-  /** What joins the bays: a strip along the lobby's centre line, one from it to each bay, and as much round each bay as the margin. */
-  readonly walkway: {
-    readonly color: string;
+    readonly share: number;
+    readonly pitch: number;
     readonly width: number;
-    readonly margin: number;
+  };
+  /** Gold set into the floor along both edges of the walkway. Its gold, and how it turns with the view, are the card back's foil. */
+  readonly trim: {
+    readonly width: number;
+    /** The dark joint either side of it. */
+    readonly joint: number;
+    readonly jointColor: string;
+    /** What the gold is multiplied by. In a dim light it goes olive or brown without it. */
+    readonly tint: string;
+    /** How far along the floor the gold turns once. */
+    readonly spread: number;
+    /** How much of the gold's light is left between where it shines. */
+    readonly dull: number;
+    readonly light: Level;
+    /** The brightest of it, and how much of a rainbow there is around that. */
+    readonly glint: Level;
+    readonly rainbow: number;
+  };
+  /** Lines of light in the ceiling, along x and evenly spaced. */
+  readonly lines: { readonly count: number; readonly width: number };
+  readonly light: {
+    /** Under this much light every colour of light is white, so that shade stays black and only what's lit is warm. */
+    readonly warmFrom: number;
+    /** What reaches everything, and the shares of it that are left at the foot of a wall, in the corners, on the floor and on the ceiling. */
+    readonly room: {
+      readonly color: string;
+      readonly level: Level;
+      readonly foot: number;
+      readonly corner: number;
+      readonly floor: number;
+      readonly ceiling: number;
+    };
+    /** Down the walls from the ceiling, and how far down there's a third of it left. */
+    readonly wash: {
+      readonly color: string;
+      readonly level: Level;
+      readonly reach: number;
+    };
+    /** The ceiling's lines themselves, and the share of it that lights the ceiling by them. */
+    readonly lines: {
+      readonly color: string;
+      readonly level: Level;
+      readonly glow: number;
+    };
+    /** From over each table onto its bay: whole within the one share of the bay's size, and gone at the other. */
+    readonly pool: {
+      readonly color: string;
+      readonly level: Level;
+      readonly whole: number;
+      readonly gone: number;
+    };
+    /** What comes off the lit bays onto the hall, and how far from one there's half of it left. */
+    readonly bounce: { readonly level: Level; readonly reach: number };
+    /** From along the trim over the walkway, how far there's a third of it left, and the same outside, on the floor and on the bays. */
+    readonly strip: {
+      readonly color: string;
+      readonly level: Level;
+      readonly reach: number;
+      readonly outside: Level;
+      readonly outsideReach: number;
+    };
   };
   /** How many times the game's own light each table is drawn at in the lobby. */
   readonly brightness: Readonly<Record<GameName | "stools", number>>;
-  /** The line of light under the rail of the table you point at. */
-  readonly edge: string;
-  /** At a seat the hall is multiplied by the light, after its colours are deepened by the saturation, so the dark doesn't turn them grey. */
-  readonly seat: { readonly light: string; readonly saturation: number };
+  /** The line of light under the rail of the table you point at, and how many times as tall as it's modelled. */
+  readonly edge: { readonly color: string; readonly stretch: number };
 };
 
-const DAYLIGHT = {
-  hall: { x: 160, z: 0, length: 900, width: 760, height: 95 },
-  wall: {
-    end: "#f5f2ea",
-    side: "#e9e4d9",
-    seam: "#d3ccbe",
-    seamWidth: 1,
-    panel: 60,
+export const LOBBY_LOOK: LobbyLook = {
+  hall: { x: 110, z: 0, length: 1420, width: 980, height: 130 },
+  background: "#141312",
+  paint: {
+    wallEnd: "#f4f2ee",
+    wallSide: "#ebe9e5",
+    skirting: "#26262a",
+    ceiling: "#e9e7e3",
+    floor: "#d9d5cd",
+    bay: "#e9e5dd",
+    walkway: "#121215",
   },
-  sky: { low: "#e9f1f4", high: "#b9d6e8", highAt: 14 },
-  floor: "#dcd7cc",
-  corner: { light: 0.9, reach: 50 },
-  brightness: { blackjack: 8, stools: 3.5, roulette: 5 },
-  edge: "#dcb35c",
-  seat: { light: "#545250", saturation: 2.2 },
-} as const;
-
-export const LOBBY_LOOKS = {
-  walkway: {
-    ...DAYLIGHT,
-    bay: {
-      width: 42,
-      depth: 32,
-      color: "#ebe6dc",
-      line: "#f6f2ea",
-      lineWidth: 0.6,
-      lineInset: 0.3,
+  skirting: 2,
+  bay: { width: 42, depth: 32 },
+  walkway: { width: 10, margin: 12 },
+  lattice: { color: "#e0b850", share: 0.34, pitch: 2.5, width: 0.18 },
+  trim: {
+    width: 1,
+    joint: 0.22,
+    jointColor: "#0c0b0c",
+    tint: "#fff0c6",
+    spread: 55,
+    dull: 0.16,
+    light: { lobby: 0.55, seat: 0.22 },
+    glint: { lobby: 0.45, seat: 0.1 },
+    rainbow: 0.15,
+  },
+  lines: { count: 3, width: 9 },
+  light: {
+    warmFrom: 0.5,
+    room: {
+      color: "#fff6ee",
+      level: { lobby: 0.013, seat: 0.0018 },
+      foot: 0.7,
+      corner: 0.75,
+      floor: 0.7,
+      ceiling: 0.45,
     },
-    walkway: { color: "#8fb1c6", width: 10, margin: 10 },
-  },
-  rugs: {
-    ...DAYLIGHT,
-    bay: {
-      width: 42,
-      depth: 32,
-      color: "#a3c2d4",
-      line: "#eef4f6",
-      lineWidth: 0.6,
-      lineInset: 2,
+    wash: { color: "#ffe6c8", level: { lobby: 0.68, seat: 0.008 }, reach: 36 },
+    lines: { color: "#ffd6a6", level: { lobby: 1.1, seat: 0.1 }, glow: 0.1 },
+    pool: {
+      color: "#ffebd3",
+      level: { lobby: 1.9, seat: 0.012 },
+      whole: 0.3,
+      gone: 1.5,
     },
-    walkway: { color: "#c3d6df", width: 5, margin: 0 },
+    bounce: { level: { lobby: 0.018, seat: 0.001 }, reach: 50 },
+    strip: {
+      color: "#fff0da",
+      level: { lobby: 2.6, seat: 0.6 },
+      reach: 1.5,
+      outside: { lobby: 0.25, seat: 0.015 },
+      outsideReach: 1.2,
+    },
   },
-} satisfies Record<string, LobbyLook>;
-
-export type LobbyLookName = keyof typeof LOBBY_LOOKS;
+  brightness: { blackjack: 8, stools: 4.2, roulette: 5.6 },
+  edge: { color: "#fff3da", stretch: 3 },
+};

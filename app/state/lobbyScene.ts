@@ -1,8 +1,7 @@
 import { atom } from "jotai";
 import { selectAtom } from "jotai/utils";
 
-import { LOBBY_LOOKS, tablePlace } from "@/lib/lobby";
-import type { LobbyLook, LobbyLookName } from "@/lib/lobby";
+import { tablePlace } from "@/lib/lobby";
 import { hasLobbyAtom, lobbyStoppedAtom, lobbyViewAtom } from "@/state/lobby";
 import { currentTableAtom } from "@/state/table";
 
@@ -11,12 +10,6 @@ import { parseLobbyTable } from "../../apiContract.ts";
 /** Whether the lobby can't be drawn, for want of WebGL or of its files. */
 export const hasLobbySceneFailedAtom = atom(false);
 
-/** Which of `LOBBY_LOOKS` the lobby has. Only `/?lobby` changes it. */
-export const lobbyLookNameAtom = atom<LobbyLookName>("walkway");
-export const lobbyLookAtom = atom<LobbyLook>(
-  (get) => LOBBY_LOOKS[get(lobbyLookNameAtom)],
-);
-
 /** Where the camera has come to rest. */
 export type Landing = {
   /** Null for the lobby. */
@@ -24,9 +17,6 @@ export type Landing = {
   /** Whether it glided there, so it stands at the table's start view. */
   readonly hasGlided: boolean;
 };
-
-/** Whether the camera is on its way between the lobby and a table. */
-export const isGlidingAtom = atom(false);
 
 /** Null while the camera is on its way. */
 export const landingAtom = atom<Landing | null>(null);

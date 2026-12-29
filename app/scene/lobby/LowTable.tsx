@@ -1,9 +1,9 @@
 import { useEffect, useMemo } from "react";
 import type { Material, Mesh } from "three";
-import { Color, InstancedMesh, Matrix4, MeshBasicMaterial } from "three";
+import { Box3, Color, InstancedMesh, Matrix4, MeshBasicMaterial } from "three";
 import { useFrame } from "@react-three/fiber";
 
-import type { LobbyLook } from "@/lib/lobby";
+import { LOBBY_LOOK } from "@/lib/lobby";
 import { stoolPlacement, TABLE } from "@/lib/table";
 import { EDGE_COLOR } from "@/scene/common/lighting/TableLighting";
 import { STOOL_MESH } from "@/scene/common/meshes/gltf/tableModel";
@@ -126,16 +126,20 @@ function LowStools({
 }
 
 /** The line of light under a table's rail. */
-function Edge({
-  mesh,
-  color,
-}: {
-  readonly mesh: Mesh;
-  readonly color: string;
-}) {
-  const material = useMemo(() => new MeshBasicMaterial({ color }), [color]);
+function Edge({ mesh }: { readonly mesh: Mesh }) {
+  const { color, stretch } = LOBBY_LOOK.edge;
+  const material = useMemo(
+    () => new MeshBasicMaterial({ color, toneMapped: false }),
+    [color],
+  );
   useEffect(() => () => material.dispose(), [material]);
-  return <NodeMesh mesh={mesh} material={material} />;
+  // Down from its top, which is against the rail.
+  const top = useMemo(() => new Box3().setFromObject(mesh).max.y, [mesh]);
+  return (
+    <group position-y={top * (1 - stretch)} scale-y={stretch}>
+      <NodeMesh mesh={mesh} material={material} />
+    </group>
+  );
 }
 
 /** three looks no further into a group that answers false, so the pointer never finds what's in it. */
@@ -147,26 +151,25 @@ function hitsNothing(): boolean {
 export function LowTable({
   game,
   nodes,
-  look: { edge, brightness },
   isEdgeLit = false,
   isReplaced = false,
 }: {
   readonly game: GameName;
   /** The game's file, loaded once above every table that draws from it, since the first to unmount would free it for all. */
   readonly nodes: ModelNodes;
-  readonly look: LobbyLook;
   /** Whether it's pointed at or picked. */
   readonly isEdgeLit?: boolean;
   /** Whether the full table is drawn in its place. */
   readonly isReplaced?: boolean;
 }) {
+  const { brightness } = LOBBY_LOOK;
   const mesh = (name: string) => meshNode(LOW_MODEL_PATHS[game], nodes, name);
   return (
     <>
       <group raycast={hitsNothing}>
         <NodeMesh mesh={mesh(LOW_SHADOW_MESHES[game])} />
         <group visible={isEdgeLit && !isReplaced}>
-          <Edge mesh={mesh(LOW_EDGE_MESHES[game])} color={edge} />
+          <Edge mesh={mesh(LOW_EDGE_MESHES[game])} />
         </group>
       </group>
       <group visible={!isReplaced}>
