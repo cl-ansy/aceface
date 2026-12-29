@@ -21,7 +21,7 @@ import {
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 import type { SwitchObstacle } from "@/state/switching";
 
-import { gameAt } from "../../apiContract.ts";
+import { gameAt, MAIN_TABLE } from "../../apiContract.ts";
 import type { GameName } from "../../apiContract.ts";
 
 export type TableDialog = "lobby" | "new" | "join" | "invite";
@@ -48,12 +48,12 @@ type TableRequest = {
 /** The last request for a table, with the name as it was sent. It outlives the failure `newTableAtom` drops as the dialog opens, since the server may have made the table. */
 const tableRequestAtom = atom<TableRequest | null>(null);
 
-/** The game New table starts on: the one being made, or else this table's. */
+/** The game New table starts on: the one being made, or else this table's, or blackjack in the lobby. */
 export const newTableGameAtom = atom((get) => {
   const request = get(tableRequestAtom);
   return get(newTableAtom)?.kind === "making" && request !== null
     ? request.game
-    : gameAt(get(currentTableAtom));
+    : gameAt(get(currentTableAtom) ?? MAIN_TABLE);
 });
 
 /**
@@ -139,6 +139,7 @@ export const leaveTableAtom = atom(null, (get, set) => {
   set(tableDialogAtom, null);
   set(rulesDialogAtom, null);
   set(announcementAtom, null);
+  set(tableSwitchAtom, null);
   if (get(newTableAtom)?.kind !== "making") {
     set(newTableAtom, null);
     set(tableRequestAtom, null);

@@ -23,6 +23,8 @@ import {
 } from "@/state/debt";
 import { caughtUpAtom, gameAtom, heldSeatAtom } from "@/state/game";
 import type { AnyGame, GameAtoms, GameView, PublicViewOf } from "@/state/games";
+import { createLinkNotice } from "@/state/linkNotice";
+import { forgetSeatAtom, seatTableAtom } from "@/state/lobby";
 import { createRepeatTracker } from "@/state/repeats";
 import { createSeatHistory, heldSeat } from "@/state/seatHistory";
 import type { HandsLeft, SeatHistory } from "@/state/seatHistory";
@@ -48,8 +50,8 @@ import {
   awaitedSeqAtom,
   connectionAtom,
   connectionStatusAtom,
+  currentTableAtom,
   leftSeatAtom,
-  LINK_NOTICE_DELAY_MS,
   linkNoticeAtom,
   lostSeatAtom,
   NO_SEAT_NAMES,
@@ -413,6 +415,7 @@ export function bindTable(
     timeline.receive(message, performance.now());
   });
   const unsubscribeWallet = connection.subscribeWallet((wallet) => {
+    store.set(seatTableAtom, wallet.tableId);
     store.set(latestWalletAtom, wallet);
     // The answer to your own request doesn't wait for other seats' chips, or
     // you could pay the debt it still shows a second time.
@@ -435,35 +438,27 @@ export function bindTable(
   const unsubscribeNames = connection.subscribeNames((names) =>
     store.set(seatNamesAtom, names),
   );
-  let linkNoticeTimer: ReturnType<typeof setTimeout> | null = null;
-  const hideLinkNotice = () => {
-    if (linkNoticeTimer !== null) {
-      clearTimeout(linkNoticeTimer);
-      linkNoticeTimer = null;
-    }
-    store.set(linkNoticeAtom, null);
-  };
+  const linkNotice = createLinkNotice(store, linkNoticeAtom);
   const unsubscribeStatus = connection.subscribeStatus((status) => {
     store.set(connectionStatusAtom, status);
     if (status !== "online") {
       failSwitch();
     }
     if (status === "online") {
-      hideLinkNotice();
+      linkNotice.hide();
       store.set(stoppedStatusAtom, null);
     } else if (isStopped(status)) {
-      hideLinkNotice();
+      linkNotice.hide();
       clearRejection();
       mayHaveLeft ||= status === "openedElsewhere";
       store.set(stoppedStatusAtom, status);
       store.set(bankruptcyQuestionAtom, false);
+      if (status === "tableFull" || status === "tableMissing") {
+        store.set(forgetSeatAtom, store.get(currentTableAtom));
+      }
     } else if (store.get(stoppedStatusAtom) === null) {
-      // Counted from the first moment without a link, however many tries it
-      // takes. The bar says it's trying again after a stop.
-      linkNoticeTimer ??= setTimeout(
-        () => store.set(linkNoticeAtom, status),
-        LINK_NOTICE_DELAY_MS,
-      );
+      // The bar says it's trying again after a stop.
+      linkNotice.show(status);
     }
   });
 
@@ -482,7 +477,7 @@ export function bindTable(
     clearTimeout(answerTimer);
     opening.stop();
     clearRejection();
-    hideLinkNotice();
+    linkNotice.hide();
     reset();
   };
 }

@@ -1,6 +1,6 @@
 import { useAtomValue } from "jotai";
 
-import { linkNoticeAtom } from "@/state/table";
+import { placeLinkNoticeAtom } from "@/state/lobby";
 
 /**
  * Says the first connection is taking a while, over the empty table. It
@@ -8,7 +8,7 @@ import { linkNoticeAtom } from "@/state/table";
  * the offset is half of Turnstile's box, the taller one, and a gap.
  */
 export function ConnectingNotice() {
-  const isConnecting = useAtomValue(linkNoticeAtom) === "connecting";
+  const isConnecting = useAtomValue(placeLinkNoticeAtom) === "connecting";
   return (
     // Always here, since a screen reader only reads changes to a live region
     // it already knows.

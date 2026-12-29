@@ -1,0 +1,76 @@
+import { atom } from "jotai";
+
+import type { LobbyConnection } from "@/connection/RemoteLobby";
+import type {
+  ConnectionStatus,
+  StoppedStatus,
+} from "@/connection/TableConnection";
+import {
+  connectionAtom,
+  connectionStatusAtom,
+  currentTableAtom,
+  linkNoticeAtom,
+} from "@/state/table";
+import type { LinkNotice } from "@/state/table";
+
+import type { LobbyView } from "../../apiContract.ts";
+
+// These belong to the page and outlive every table, so none of them is in `resetSharedState`.
+
+/** The page's connection to its lobby, or null when it plays in the browser. */
+export const lobbyConnectionAtom = atom<LobbyConnection | null>(null);
+
+/** Whether there's a lobby to go to. */
+export const hasLobbyAtom = atom((get) => get(lobbyConnectionAtom) !== null);
+
+/** The lobby you're in as it last was, or null until you're in the one you asked for. */
+export const lobbyViewAtom = atom<LobbyView | null>(null);
+
+export const lobbyStatusAtom = atom<ConnectionStatus>("connecting");
+
+/** Why you're not in the lobby, held while you try again, or null. */
+export const lobbyStoppedAtom = atom<StoppedStatus | null>(null);
+
+export const lobbyLinkNoticeAtom = atom<LinkNotice | null>(null);
+
+/** Why you're in this lobby and not where you asked to go. */
+export type LobbyNotice = "otherLobby" | "noTable";
+
+export const lobbyNoticeAtom = atom<LobbyNotice | null>(null);
+
+/** The table that has your money, as the server last said, or null. */
+export const seatTableAtom = atom<string | null>(null);
+
+/** Forgets that a table has your money once it has turned you away, so nothing leads you back there. */
+export const forgetSeatAtom = atom(null, (get, set, table: string | null) => {
+  if (get(seatTableAtom) === table) {
+    set(seatTableAtom, null);
+  }
+});
+
+/** Goes to a lobby by its code, or to any for null, unless you're in one. */
+export const enterLobbyAtom = atom(null, (get, set, code: string | null) => {
+  if (code !== null && get(lobbyViewAtom)?.code !== code) {
+    set(lobbyViewAtom, null);
+  }
+  get(lobbyConnectionAtom)?.enter(code);
+});
+
+/** How the link to what the page shows stands: the table's, or the lobby's with no table open. */
+export const placeStatusAtom = atom((get) =>
+  get(currentTableAtom) === null
+    ? get(lobbyStatusAtom)
+    : get(connectionStatusAtom),
+);
+
+export const placeLinkNoticeAtom = atom((get) =>
+  get(currentTableAtom) === null
+    ? get(lobbyLinkNoticeAtom)
+    : get(linkNoticeAtom),
+);
+
+/** Tries again after a status that waits for you to. */
+export const reconnectAtom = atom(null, (get) => {
+  get(connectionAtom)?.reconnect();
+  get(lobbyConnectionAtom)?.reconnect();
+});

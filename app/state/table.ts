@@ -9,8 +9,8 @@ import type {
 import { MAIN_TABLE } from "@/connection/tablePath";
 import type { AnyGame } from "@/state/games";
 
-/** The table the page is at: `main`, `roulette` or a code. */
-export const currentTableAtom = atom(MAIN_TABLE);
+/** The table the page is at, by its name, or null in the lobby. */
+export const currentTableAtom = atom<string | null>(MAIN_TABLE);
 
 export const NO_SEAT_NAMES: SeatNames = new Map();
 
@@ -57,11 +57,6 @@ export const lostSeatAtom = atom<{ readonly balanceCents: number } | null>(
 );
 
 export const connectionAtom = atom<TableConnection<AnyGame> | null>(null);
-
-/** Tries again after a status that waits for you to. */
-export const reconnectAtom = atom(null, (get) => {
-  get(connectionAtom)?.reconnect();
-});
 
 /**
  * The seat you left mid-round, until that round is over on screen. A screen

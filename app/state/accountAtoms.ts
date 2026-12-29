@@ -21,10 +21,10 @@ import {
 import type { AccountRequestFailure } from "@/session/accountRequests";
 import {
   connectionStatusAtom,
-  reconnectAtom,
   stoppedStatusAtom,
 } from "@/state/blackjackAtoms";
 import { gameAtom, heldSeatAtom } from "@/state/game";
+import { lobbyStoppedAtom, reconnectAtom, seatTableAtom } from "@/state/lobby";
 import { balanceCentsAtom, debtCentsAtom } from "@/state/wallet";
 
 import type { LinkPurpose, MeAnswer } from "../../apiContract.ts";
@@ -88,6 +88,7 @@ const reloadWithLinkAtom = atom(null, (get) => {
  */
 export const followAccountAtom = atom(null, (get, set, me: MeAnswer | null) => {
   const account = me?.user ?? null;
+  set(seatTableAtom, me?.tableId ?? null);
   const before = get(accountAtom);
   if (before !== null && before.id !== account?.id) {
     set(reloadWithLinkAtom);
@@ -121,7 +122,7 @@ export const checkAccountAtom = atom(null, async (get, set) => {
   if (
     get(accountAtom) === null &&
     me !== null &&
-    get(stoppedStatusAtom) !== null
+    (get(stoppedStatusAtom) ?? get(lobbyStoppedAtom)) !== null
   ) {
     // A tab that's still connecting needs none: its sign-in hears the same change and asks again.
     // A reload would lose a password typed for an open link, and using the link asks who you are first.

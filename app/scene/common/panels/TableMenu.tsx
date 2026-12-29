@@ -11,6 +11,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@/components/ui/Menu";
+import { MAIN_TABLE } from "@/connection/tablePath";
 import { devPanelOpenAtom } from "@/dev/devPanelAtom";
 import {
   SWITCH_OBSTACLE_TEXT,
@@ -53,7 +54,7 @@ export default function TableMenu({
   const setDevPanelOpen = useSetAtom(devPanelOpenAtom);
   const setAccountDialogOpen = useSetAtom(accountDialogAtom);
   const hasAccount = useAtomValue(accountAtom) !== null;
-  const table = useAtomValue(currentTableAtom);
+  const table = useAtomValue(currentTableAtom) ?? MAIN_TABLE;
   const isMissing = useAtomValue(stoppedStatusAtom) === "tableMissing";
   const setTableDialog = useSetAtom(tableDialogAtom);
   const canSwitchTable = useAtomValue(canSwitchTableAtom);

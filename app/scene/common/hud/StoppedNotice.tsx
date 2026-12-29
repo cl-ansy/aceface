@@ -9,7 +9,7 @@ import { TABLE_ITEM_LABELS } from "@/scene/common/panels/tableText";
 import type { SideAction } from "@/scene/common/hud/sideAction";
 import { accountDialogAtom } from "@/state/accountAtoms";
 import { switchTableAtom } from "@/state/switching";
-import { connectionStatusAtom, reconnectAtom } from "@/state/table";
+import { placeStatusAtom, reconnectAtom } from "@/state/lobby";
 
 type StoppedText = {
   readonly title: string;
@@ -61,7 +61,7 @@ export function StoppedNotice({
   /** On a phone: playing as a guest while you're signed out, or other tables while this one is full. */
   sideActions: ReadonlyArray<SideAction>;
 }) {
-  const isTrying = useAtomValue(connectionStatusAtom) !== stopped;
+  const isTrying = useAtomValue(placeStatusAtom) !== stopped;
   const reconnect = useSetAtom(reconnectAtom);
   const switchTable = useSetAtom(switchTableAtom);
   const setAccountDialogOpen = useSetAtom(accountDialogAtom);

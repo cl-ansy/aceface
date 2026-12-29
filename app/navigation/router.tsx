@@ -6,7 +6,7 @@ import {
 import type { BlockerFn } from "@tanstack/react-router";
 import type { Store } from "jotai";
 
-import { tableAddress, tableAt } from "@/connection/tablePath";
+import { MAIN_TABLE, tableAddress, tableAt } from "@/connection/tablePath";
 import { TablePage } from "@/navigation/TablePage";
 import {
   canGoNowAtom,
@@ -94,7 +94,7 @@ export function createTableRouter(
     const target = store.get(tableSwitchAtom);
     if (target?.status === "going") {
       // It can be set in a callback of the old table's, and leaving the table in the middle of one would let the rest of it write to atoms already put back.
-      queueMicrotask(() => go(target.table, target.move));
+      queueMicrotask(() => go(target.table ?? MAIN_TABLE, target.move));
     }
   });
   return router;

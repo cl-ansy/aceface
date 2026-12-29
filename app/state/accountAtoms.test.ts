@@ -57,6 +57,7 @@ import {
   stoppedStatusAtom,
   tableViewAtom,
 } from "@/state/blackjackAtoms";
+import { lobbyStoppedAtom, seatTableAtom } from "@/state/lobby";
 import { isWatchingWheelAtom } from "@/state/rouletteAtoms";
 import { sitAtRoulette } from "@/state/testing/rouletteTable";
 import { balanceCentsAtom, walletAtom } from "@/state/wallet";
@@ -137,6 +138,12 @@ describe("following who you are", () => {
     expect(store.get(accountAtom)?.email).toBe("ada@example.com");
   });
 
+  it("takes the table with your money", () => {
+    store.set(followAccountAtom, { user: GUEST, tableId: "roulette" });
+
+    expect(store.get(seatTableAtom)).toBe("roulette");
+  });
+
   it("takes a new name for the same account", () => {
     follow(PLAYER);
 
@@ -208,6 +215,15 @@ describe("a change in another tab", () => {
   ])("starts a signed-out tab again when it %s", async (_name, account) => {
     store.set(stoppedStatusAtom, "signedOut");
     serverSays(account);
+
+    await store.set(checkAccountAtom);
+
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("starts a signed-out lobby again", async () => {
+    store.set(lobbyStoppedAtom, "signedOut");
+    serverSays(PLAYER);
 
     await store.set(checkAccountAtom);
 

@@ -1,11 +1,11 @@
 import { useAtomValue } from "jotai";
 
 import { cn } from "@/lib/utils";
-import { linkNoticeAtom } from "@/state/table";
+import { placeLinkNoticeAtom } from "@/state/lobby";
 
 /** Says the link to the table is down, on a plate that hangs from the corner. */
 export function ReconnectingPlate() {
-  const isReconnecting = useAtomValue(linkNoticeAtom) === "reconnecting";
+  const isReconnecting = useAtomValue(placeLinkNoticeAtom) === "reconnecting";
   return (
     // Always here, since a screen reader only reads changes to a live region
     // it already knows.
