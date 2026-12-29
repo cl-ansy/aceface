@@ -4,10 +4,10 @@ import {
   onAccountChange,
   readAccount,
 } from "@/session/account";
-import type { Account } from "@/session/account";
 import { CAPTCHA_HEADER, request } from "@/session/request";
 
 import { AUTH_BASE_PATH, AUTH_PATHS } from "../../apiContract.ts";
+import type { MeAnswer } from "../../apiContract.ts";
 
 const GUEST_SIGN_IN_PATH = `${AUTH_BASE_PATH}${AUTH_PATHS.guestSignIn}`;
 const SIGN_IN_LOCK = "gambaly.guestSignIn";
@@ -43,12 +43,12 @@ type TryResult = SignInResult | "accountChanged";
  * One for the page, or its lobby and its table could each show a Turnstile box.
  * `requestToken` rejects once its signal aborts, which a change of account
  * does, in another tab or by a link opened in this one.
- * `onAccount` hears who the player is each time that's asked, null once they're
- * signed out.
+ * `onAccount` hears what `/api/me` says of the player each time it's asked,
+ * null once they're signed out.
  */
 export function createGuestSession(
   requestToken: (signal: AbortSignal) => Promise<string>,
-  onAccount: (account: Account | null) => void,
+  onAccount: (me: MeAnswer | null) => void,
 ): GuestSession {
   let underWay: Promise<SignInResult> | null = null;
 
@@ -57,11 +57,11 @@ export function createGuestSession(
    * is a guest's only key to their wallet.
    */
   async function findAccount(): Promise<Found> {
-    const account = await readAccount();
-    if (typeof account === "string") {
-      return account;
+    const me = await readAccount();
+    if (typeof me === "string") {
+      return me;
     }
-    onAccount(account);
+    onAccount(me);
     return "signedIn";
   }
 

@@ -27,7 +27,7 @@ import {
 import { gameAtom, heldSeatAtom } from "@/state/game";
 import { balanceCentsAtom, debtCentsAtom } from "@/state/wallet";
 
-import type { LinkPurpose } from "../../apiContract.ts";
+import type { LinkPurpose, MeAnswer } from "../../apiContract.ts";
 
 /**
  * Why something you asked of your account didn't happen. `guestFound` is a
@@ -86,17 +86,15 @@ const reloadWithLinkAtom = atom(null, (get) => {
  * Takes who the server says you are. A page belongs to one player, down to
  * its socket, so it starts again when that's no longer you.
  */
-export const followAccountAtom = atom(
-  null,
-  (get, set, account: Account | null) => {
-    const before = get(accountAtom);
-    if (before !== null && before.id !== account?.id) {
-      set(reloadWithLinkAtom);
-      return;
-    }
-    set(accountAtom, account);
-  },
-);
+export const followAccountAtom = atom(null, (get, set, me: MeAnswer | null) => {
+  const account = me?.user ?? null;
+  const before = get(accountAtom);
+  if (before !== null && before.id !== account?.id) {
+    set(reloadWithLinkAtom);
+    return;
+  }
+  set(accountAtom, account);
+});
 
 /** Starts every tab again as whoever the cookie now says. It never settles, since the page is on its way out. */
 export function restartAsNewAccount(): Promise<never> {
@@ -119,10 +117,10 @@ export const checkAccountAtom = atom(null, async (get, set) => {
     // The next connection asks again.
     return;
   }
-  const account = found === "signedOut" ? null : found;
+  const me = found === "signedOut" ? null : found;
   if (
     get(accountAtom) === null &&
-    account !== null &&
+    me !== null &&
     get(stoppedStatusAtom) !== null
   ) {
     // A tab that's still connecting needs none: its sign-in hears the same change and asks again.
@@ -132,7 +130,7 @@ export const checkAccountAtom = atom(null, async (get, set) => {
     }
     return;
   }
-  set(followAccountAtom, account);
+  set(followAccountAtom, me);
 });
 
 /**
@@ -155,7 +153,7 @@ const confirmAccountAtom = atom(
     if (found === "unreachable") {
       return "noAnswer";
     }
-    const account = found === "signedOut" ? null : found;
+    const account = found === "signedOut" ? null : found.user;
     const before = get(accountAtom);
     if (
       before?.id === account?.id ||

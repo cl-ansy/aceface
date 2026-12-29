@@ -117,33 +117,38 @@ function serverSays(account: Account | null): void {
   );
 }
 
+/** Hears from the server who you are. */
+function follow(account: Account | null): void {
+  store.set(followAccountAtom, account && { user: account, tableId: null });
+}
+
 describe("following who you are", () => {
   it("takes the first account the server says", () => {
-    store.set(followAccountAtom, GUEST);
+    follow(GUEST);
 
     expect(store.get(accountAtom)).toEqual(GUEST);
   });
 
   it("takes an email saved to the same account", () => {
-    store.set(followAccountAtom, GUEST);
+    follow(GUEST);
 
-    store.set(followAccountAtom, { ...GUEST, email: "ada@example.com" });
+    follow({ ...GUEST, email: "ada@example.com" });
 
     expect(store.get(accountAtom)?.email).toBe("ada@example.com");
   });
 
   it("takes a new name for the same account", () => {
-    store.set(followAccountAtom, PLAYER);
+    follow(PLAYER);
 
-    store.set(followAccountAtom, { ...PLAYER, name: "countess" });
+    follow({ ...PLAYER, name: "countess" });
 
     expect(store.get(accountAtom)?.name).toBe("countess");
   });
 
   it("doesn't start again for the same account", () => {
-    store.set(followAccountAtom, GUEST);
+    follow(GUEST);
 
-    store.set(followAccountAtom, { ...GUEST, email: "ada@example.com" });
+    follow({ ...GUEST, email: "ada@example.com" });
 
     expect(reload).not.toHaveBeenCalled();
   });
@@ -152,16 +157,16 @@ describe("following who you are", () => {
     ["another account", PLAYER],
     ["nobody", null],
   ])("starts the page again for %s", (_name, next) => {
-    store.set(followAccountAtom, GUEST);
+    follow(GUEST);
 
-    store.set(followAccountAtom, next);
+    follow(next);
 
     expect(reload).toHaveBeenCalledOnce();
   });
 
   it("doesn't start a signed-out page again and again", () => {
-    store.set(followAccountAtom, null);
-    store.set(followAccountAtom, null);
+    follow(null);
+    follow(null);
 
     expect(reload).not.toHaveBeenCalled();
   });
@@ -405,7 +410,7 @@ describe("replacing the browser's account", () => {
     });
 
     it("keeps the link when it hears of the change", () => {
-      store.set(followAccountAtom, next);
+      follow(next);
 
       expect(linkInAddress()).toEqual(link);
     });
@@ -426,7 +431,7 @@ describe("replacing the browser's account", () => {
     cookieIsFor(GUEST);
     await setPassword();
 
-    store.set(followAccountAtom, PLAYER);
+    follow(PLAYER);
 
     expect({
       reloads: reload.mock.calls.length,
@@ -437,7 +442,7 @@ describe("replacing the browser's account", () => {
   it("leaves the address alone when it starts again with no link open", () => {
     store.set(accountAtom, GUEST);
 
-    store.set(followAccountAtom, PLAYER);
+    follow(PLAYER);
 
     expect(replaceState).not.toHaveBeenCalled();
   });

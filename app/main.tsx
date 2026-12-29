@@ -23,10 +23,11 @@ import {
 import AtomStoreProvider from "@/state/AtomStoreProvider";
 import { currentTableAtom } from "@/state/blackjackAtoms";
 import { atomStore } from "@/state/store";
-import type { Account } from "@/session/account";
 import { createGuestSession } from "@/session/guestSession";
 import { lookUpTable } from "@/session/tableRequests";
 import { requestTurnstileToken, turnstileSiteKey } from "@/session/turnstile";
+
+import type { MeAnswer } from "../apiContract.ts";
 
 const ROOT_ELEMENT_ID = "root";
 
@@ -35,8 +36,8 @@ if (!rootElement) {
   throw new Error(`Missing #${ROOT_ELEMENT_ID} element`);
 }
 
-function onAccount(account: Account | null): void {
-  atomStore.set(followAccountAtom, account);
+function onAccount(me: MeAnswer | null): void {
+  atomStore.set(followAccountAtom, me);
 }
 
 async function loadReplay() {

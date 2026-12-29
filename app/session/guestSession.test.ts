@@ -7,24 +7,28 @@ import {
   onAccountChange,
   rememberEmailAccount,
 } from "@/session/account";
-import type { Account } from "@/session/account";
 import { createGuestSession, LOCK_TIMEOUT_MS } from "@/session/guestSession";
 import type { SignInResult } from "@/session/guestSession";
 
+import type { MeAnswer } from "../../apiContract.ts";
+
 const ME = "/api/me";
 const SIGN_IN = "/api/auth/sign-in/anonymous";
-const GUEST: Account = {
-  id: "guest-1",
-  email: null,
-  name: "Guest 4821",
-  canPickName: false,
+const GUEST: MeAnswer = {
+  user: {
+    id: "guest-1",
+    email: null,
+    name: "Guest 4821",
+    canPickName: false,
+  },
+  tableId: null,
 };
 
 /** The server and the cookie every tab of the browser shares. */
 let isSignedIn: boolean;
 let guestCount: number;
 let fetchStub: ReturnType<typeof vi.fn<typeof fetch>>;
-const onAccount = vi.fn<(account: Account | null) => void>();
+const onAccount = vi.fn<(me: MeAnswer | null) => void>();
 const requestToken = vi.fn<(signal: AbortSignal) => Promise<string>>();
 
 function answer(path: string): Response {
@@ -34,7 +38,7 @@ function answer(path: string): Response {
     return new Response();
   }
   return isSignedIn
-    ? Response.json({ user: GUEST, tableId: null })
+    ? Response.json(GUEST)
     : new Response(null, { status: 401 });
 }
 
