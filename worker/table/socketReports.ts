@@ -3,8 +3,9 @@ import type { HostNotice } from "@aceface/engine";
 import { readNames } from "../accounts/playerNames.ts";
 import { readWallet } from "../money.ts";
 import { withClient } from "../postgres.ts";
+import type { Queryable } from "../postgres.ts";
 import { walletOf } from "./outboxItems.ts";
-import { RETRY_MS } from "./retries.ts";
+import { RETRY_MS, spreadRetryDelay } from "./retries.ts";
 import { hasLeftUnpaid, seatedSittings } from "./sittings.ts";
 import type { TableRecord } from "./tableStorage.ts";
 import { tellTables } from "./tellTables.ts";
@@ -23,7 +24,11 @@ type ReportedRecord = Pick<
   "sittings" | "pendingSit" | "outbox"
 >;
 
+type WalletRead = { readonly userId: string; readonly read: symbol };
+
 export type SocketReports = {
+  /** Tells a new socket its player's wallet and who's seated, from reads it shares with the others that arrive. */
+  readonly greet: (userId: string) => void;
   readonly reportWallet: (userId: string) => Promise<void>;
   /** Has the player's pages at other tables hear what this one did to their wallet. */
   readonly reportElsewhere: (userId: string) => void;
@@ -42,34 +47,115 @@ export function createSocketReports(
 ): SocketReports {
   /** The newest read of each player's wallet, the only one that's reported. */
   const walletReads = new Map<string, symbol>();
-  /** The newest read of the seated players' names, the only one that's sent. */
+  /** The players one client reads the wallets of in turn, with the one it's reading first. */
+  const walletQueue: Array<WalletRead> = [];
+  let isReadingQueue = false;
+  /** The newest read of the seated players' names, the only one that's sent, or null once it has been. */
   let namesRead: symbol | null = null;
 
+  function greet(userId: string): void {
+    queueWallet(userId);
+    if (namesRead === null) {
+      void reportNames();
+    }
+  }
+
   async function reportWallet(userId: string): Promise<void> {
-    const read = Symbol(userId);
-    walletReads.set(userId, read);
-    if (isMoneyMoving(currentRecord(), userId) || !isConnected(userId)) {
-      walletReads.delete(userId);
+    const newest = newWalletRead(userId);
+    if (!isWanted(newest)) {
       return;
     }
     try {
-      const wallet = await withClient((client) => readWallet(client, userId));
-      if (walletReads.get(userId) !== read) {
-        return;
-      }
-      walletReads.delete(userId);
-      if (wallet !== null && !isMoneyMoving(currentRecord(), userId)) {
-        send(userId, encode({ kind: "wallet", wallet }));
-      }
+      await withClient((client) => sendWallet(client, newest));
     } catch (error) {
-      logError("walletUnread", error, { user: userId });
-      // Only in memory. If the object dies its sockets go too, and a new one gets a report.
-      setTimeout(() => {
-        if (walletReads.get(userId) === read) {
-          void reportWallet(userId);
-        }
-      }, RETRY_MS);
+      retryWallet(newest, error);
     }
+  }
+
+  function queueWallet(userId: string): void {
+    const newest = newWalletRead(userId);
+    if (!isWanted(newest)) {
+      return;
+    }
+    walletQueue.push(newest);
+    if (!isReadingQueue) {
+      void readQueue();
+    }
+  }
+
+  async function readQueue(): Promise<void> {
+    isReadingQueue = true;
+    try {
+      await withClient(async (client) => {
+        for (;;) {
+          const [next] = walletQueue;
+          if (next === undefined) {
+            // Here and not once the client has ended, or a player queued in between would have no reader.
+            isReadingQueue = false;
+            return;
+          }
+          if (isWanted(next)) {
+            await sendWallet(client, next);
+          }
+          walletQueue.shift();
+        }
+      });
+    } catch (error) {
+      // Nobody else is read on this client. After a timeout pg still waits for that answer, and the next query would time out behind it.
+      isReadingQueue = false;
+      for (const unread of walletQueue.splice(0).filter(isNewest)) {
+        retryWallet(unread, error);
+      }
+    }
+  }
+
+  function newWalletRead(userId: string): WalletRead {
+    const read = Symbol(userId);
+    walletReads.set(userId, read);
+    return { userId, read };
+  }
+
+  function isNewest({ userId, read }: WalletRead): boolean {
+    return walletReads.get(userId) === read;
+  }
+
+  /** Forgets a read that has nothing to tell the player yet, or nobody to tell. */
+  function isWanted(walletRead: WalletRead): boolean {
+    const { userId } = walletRead;
+    if (!isNewest(walletRead)) {
+      return false;
+    }
+    if (isMoneyMoving(currentRecord(), userId) || !isConnected(userId)) {
+      walletReads.delete(userId);
+      return false;
+    }
+    return true;
+  }
+
+  async function sendWallet(
+    client: Queryable,
+    walletRead: WalletRead,
+  ): Promise<void> {
+    const { userId } = walletRead;
+    const wallet = await readWallet(client, userId);
+    if (!isNewest(walletRead)) {
+      return;
+    }
+    walletReads.delete(userId);
+    if (wallet !== null && !isMoneyMoving(currentRecord(), userId)) {
+      send(userId, encode({ kind: "wallet", wallet }));
+    }
+  }
+
+  function retryWallet(walletRead: WalletRead, error: unknown): void {
+    const { userId } = walletRead;
+    logError("walletUnread", error, { user: userId });
+    // Only in memory. If the object dies its sockets go too, and a new one gets a report.
+    setTimeout(() => {
+      if (isNewest(walletRead)) {
+        queueWallet(userId);
+      }
+    }, spreadRetryDelay());
   }
 
   function reportElsewhere(userId: string): void {
@@ -99,6 +185,7 @@ export function createSocketReports(
           },
         ),
       });
+      namesRead = null;
       broadcast(() => message);
     } catch (error) {
       logError("namesUnread", error);
@@ -111,7 +198,7 @@ export function createSocketReports(
     }
   }
 
-  return { reportWallet, reportElsewhere, reportNames };
+  return { greet, reportWallet, reportElsewhere, reportNames };
 }
 
 /** Whether the wallet in Postgres is still to change by something the table has done, or by a hand the player left. */

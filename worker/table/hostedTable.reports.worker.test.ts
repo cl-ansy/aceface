@@ -5,11 +5,13 @@ import { describe, expect, test, vi } from "vitest";
 
 import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
 import { readNames } from "../accounts/playerNames.ts";
+import { INTERNAL_ERROR } from "../playerSockets.ts";
 import { createGuest, saveGuest, updateUser } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
-import { holdAnswer } from "../testing/holds.ts";
-import { refuseLedger } from "../testing/ledger.ts";
-import { logged } from "../testing/logs.ts";
+import { holdAnswer, newHold } from "../testing/holds.ts";
+import type { Hold } from "../testing/holds.ts";
+import { changeBalance, refuseLedger } from "../testing/ledger.ts";
+import { failures, logged } from "../testing/logs.ts";
 import {
   AT_TABLE_WALLET,
   BET_CENTS,
@@ -19,6 +21,7 @@ import {
   EMPTY_WALLET,
   FULL_WALLET,
   idleSeatsReleased,
+  isRetryWait,
   join,
   leave,
   leftUnpaid,
@@ -33,7 +36,11 @@ import {
   wallet,
   WALLET_READ,
 } from "../testing/mainTable.ts";
-import { failNextQuery, interceptQuery } from "../testing/queries.ts";
+import {
+  failNextQuery,
+  interceptQuery,
+  watchQueries,
+} from "../testing/queries.ts";
 import { mainTable } from "../testing/seats.ts";
 import type { TablePlayer } from "../testing/seats.ts";
 
@@ -424,5 +431,220 @@ describe("the names of who's seated", () => {
       { seat: 3, name: await nameOf(guest) },
     ]);
     expect(logged(log)).toMatchObject([{ log: "namesUnread" }]);
+  });
+});
+
+const CROWD_SIZE = 20;
+
+/** Viewers with a wallet each, no two alike. */
+async function newCrowd(size: number): Promise<ReadonlyArray<Guest>> {
+  const guests = await Promise.all(Array.from({ length: size }, createGuest));
+  await Promise.all(
+    guests.map(async (guest, index) => {
+      await wallet(guest);
+      await changeBalance(guest.id, (index + 1) * 100);
+    }),
+  );
+  return guests;
+}
+
+/** A crowd that connects while the first of its reads waits for Postgres. */
+async function crowdArrived() {
+  const { guest: seatedGuest } = await seated(3);
+  await evictDurableObject(mainTable());
+  const crowd = await newCrowd(CROWD_SIZE);
+  const walletRead = holdAnswer(WALLET_READ);
+  const namesRead = holdAnswer(NAMES_READ);
+  const queries = watchQueries();
+  const viewers = await Promise.all(crowd.map(({ cookie }) => join(cookie)));
+  walletRead.release();
+  namesRead.release();
+  return { seatedGuest, viewers, queries };
+}
+
+const FAILED_CROWD_SIZE = 5;
+
+/** Holds the next wallet read, which fails at the release. */
+function holdFailingWalletRead(): Hold {
+  const hold = newHold();
+  interceptQuery(WALLET_READ, async () => {
+    await hold.wait();
+    throw new Error("Postgres is down");
+  });
+  return hold;
+}
+
+/** A crowd queued behind a wallet read that fails. */
+async function crowdFailed() {
+  const log = vi.spyOn(console, "error").mockReturnValue();
+  const crowd = await newCrowd(FAILED_CROWD_SIZE);
+  const slow = holdFailingWalletRead();
+  const viewers = await Promise.all(crowd.map(({ cookie }) => join(cookie)));
+  await slow.held();
+  skipRetryWait();
+  slow.release();
+  await failures(log, crowd.length);
+  return { viewers };
+}
+
+/** Has the next wallet the table sends fail to go out. */
+function failNextWalletSend(): void {
+  const send: (this: WebSocket, message: string) => void =
+    WebSocket.prototype.send;
+  let hasFailed = false;
+  vi.spyOn(WebSocket.prototype, "send").mockImplementation(function (
+    this: WebSocket,
+    message,
+  ) {
+    const text = String(message);
+    if (!hasFailed && text.includes('"kind":"wallet"')) {
+      hasFailed = true;
+      throw new Error("The socket broke");
+    }
+    send.call(this, text);
+  });
+}
+
+/** Two viewers whose wallets are read in turn, the first of which can't be sent. */
+async function firstWalletUnsent() {
+  vi.spyOn(console, "error").mockReturnValue();
+  const [first, second] = [await createGuest(), await createGuest()];
+  await wallet(first);
+  await wallet(second);
+  const slow = holdAnswer(WALLET_READ);
+  const broken = await join(first.cookie);
+  const next = await join(second.cookie);
+  await slow.held();
+  failNextWalletSend();
+  slow.release();
+  return { broken, next };
+}
+
+describe("a crowd that connects at once", () => {
+  test("has its wallets read on one client", async () => {
+    const { viewers, queries } = await crowdArrived();
+
+    await Promise.all(viewers.map((viewer) => viewer.nextWallet()));
+
+    expect(queries.clientsOf(WALLET_READ)).toBe(1);
+  });
+
+  test("has the names read on one client", async () => {
+    const { viewers, queries } = await crowdArrived();
+
+    await Promise.all(viewers.map((viewer) => viewer.nextNames()));
+
+    expect(queries.clientsOf(NAMES_READ)).toBe(1);
+  });
+
+  test("hears each player's own wallet", async () => {
+    const { viewers } = await crowdArrived();
+
+    const heard = await Promise.all(
+      viewers.map((viewer) => viewer.nextWallet()),
+    );
+
+    expect(heard).toEqual(
+      viewers.map((_, index) => ({
+        ...FULL_WALLET,
+        balanceCents: STARTING_GRANT_CENTS + (index + 1) * 100,
+      })),
+    );
+  });
+
+  test("hears no other player's wallet", async () => {
+    const { viewers } = await crowdArrived();
+    await Promise.all(viewers.map((viewer) => viewer.nextWallet()));
+
+    const unread = await Promise.all(viewers.map(unreadMessages));
+
+    expect(
+      unread.flat().filter((message) => message.includes('"kind":"wallet"')),
+    ).toEqual([]);
+    expect(viewers.every(({ wallets }) => wallets.length === 1)).toBe(true);
+  });
+
+  test("hears who's seated", async () => {
+    const { seatedGuest, viewers } = await crowdArrived();
+
+    const heard = await Promise.all(
+      viewers.map((viewer) => viewer.nextNames()),
+    );
+
+    const names = [{ seat: 3, name: await nameOf(seatedGuest) }];
+    expect(heard).toEqual(viewers.map(() => names));
+  });
+
+  test("doesn't hold up the wallet of a player who leaves", async () => {
+    const { player } = await seated(3);
+    await player.nextWallet();
+    const [arriving] = await newCrowd(1);
+    const slow = holdAnswer(WALLET_READ);
+    await join(arriving?.cookie ?? "");
+    await slow.held();
+
+    await leave(player, 3);
+    const reported = await player.nextWallet();
+    slow.release();
+
+    expect(reported).toEqual(FULL_WALLET);
+  });
+
+  test("hears its wallets when one before them can't be sent", async () => {
+    const { next } = await firstWalletUnsent();
+
+    expect(await next.nextWallet()).toEqual(FULL_WALLET);
+  });
+
+  test("has the socket closed that a wallet can't be sent to", async () => {
+    const { broken } = await firstWalletUnsent();
+
+    expect(await broken.socket.closed).toEqual({ code: INTERNAL_ERROR });
+  });
+
+  describe("whose first wallet read fails", () => {
+    test("tries each player again after a wait of their own", async () => {
+      await crowdFailed();
+
+      const waits = vi
+        .mocked(globalThis.setTimeout)
+        .mock.calls.map(([, ms]) => ms)
+        .filter(isRetryWait);
+      expect(waits).toHaveLength(FAILED_CROWD_SIZE);
+      expect(new Set(waits).size).toBe(FAILED_CROWD_SIZE);
+    });
+
+    test("isn't logged for a player who has heard their wallet since", async () => {
+      const log = vi.spyOn(console, "error").mockReturnValue();
+      const [first, second] = [await createGuest(), await createGuest()];
+      await wallet(first);
+      await wallet(second);
+      const slow = holdFailingWalletRead();
+      await join(first.cookie);
+      const queued = await join(second.cookie);
+      await slow.held();
+      await mainTable().reportWallet(second.id);
+      await queued.nextWallet();
+      skipRetryWait();
+
+      slow.release();
+      await failures(log, 1);
+
+      expect(logged(log)).toEqual([
+        expect.objectContaining({ log: "walletUnread", user: first.id }),
+      ]);
+    });
+
+    test("still hears every wallet", async () => {
+      const { viewers } = await crowdFailed();
+
+      const heard = await Promise.all(
+        viewers.map((viewer) => viewer.nextWallet()),
+      );
+
+      expect(heard.map(({ balanceCents }) => balanceCents)).toEqual(
+        viewers.map((_, index) => STARTING_GRANT_CENTS + (index + 1) * 100),
+      );
+    });
   });
 });

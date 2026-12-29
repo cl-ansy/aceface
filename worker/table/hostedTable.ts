@@ -66,6 +66,8 @@ export type HostedTable = LobbyReports & {
     sitting: LedgerSitting,
     key: string,
   ) => Promise<SeatMarkerResult>;
+  /** Tells a new socket what Postgres has for it, on clients it shares with the others that arrive. */
+  readonly greet: (userId: string) => void;
   /**
    * Tells the player what's in their wallet, unless money of theirs is on its
    * way to or from it, or in a hand they left. They hear once that has landed.
@@ -174,7 +176,7 @@ export function openHostedTable<
   );
   const vacancy = createVacancy(core, isPermanent, { hasSockets, remove });
   const reports = createSocketReports(host, core.currentRecord, logError);
-  const { reportWallet, reportElsewhere, reportNames } = reports;
+  const { greet, reportWallet, reportElsewhere, reportNames } = reports;
   const sendOutbox = createOutboxSender(core, gameName, reports);
   const seating = createSeating<Seat, Reason>(core, {
     sitRejection,
@@ -387,6 +389,7 @@ export function openHostedTable<
   }
 
   return {
+    greet,
     reportWallet,
     reportNames,
     tellLobby,
