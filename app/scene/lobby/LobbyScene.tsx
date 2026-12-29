@@ -25,6 +25,7 @@ import {
   isTableShownAtom,
   openPlaceAtom,
   placedTablesAtom,
+  pointedTableAtom,
 } from "@/state/lobbyScene";
 import { currentTableAtom } from "@/state/table";
 
@@ -43,6 +44,7 @@ function LowTables({ game }: { readonly game: GameName }) {
   const tables = useAtomValue(placedTablesAtom);
   const openPlace = useAtomValue(openPlaceAtom);
   const isTableShown = useAtomValue(isTableShownAtom);
+  const pointedTable = useAtomValue(pointedTableAtom);
   const ofGame = tables.filter((placed) => placed.game === game);
   return ofGame.map(({ table, place }) => (
     <Placed key={table.name} place={place}>
@@ -50,6 +52,7 @@ function LowTables({ game }: { readonly game: GameName }) {
         <LowTable
           game={game}
           nodes={nodes}
+          isEdgeLit={table.name === pointedTable}
           // By its place, since the lobby can change under a table that's open.
           isReplaced={place === openPlace && isTableShown}
         />
