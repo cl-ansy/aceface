@@ -155,6 +155,10 @@ const confirmAccountAtom = atom(
       return "noAnswer";
     }
     const account = found === "signedOut" ? null : found.user;
+    // The open page only knows of a seat at its own table.
+    const hasSeat =
+      get(heldSeatAtom) !== null ||
+      (found !== "signedOut" && found.tableId !== null);
     const before = get(accountAtom);
     if (
       before?.id === account?.id ||
@@ -163,7 +167,7 @@ const confirmAccountAtom = atom(
       const isOtherGuest =
         account?.email === null && account.id !== linkPlayerId;
       const isSeatInTheWay = linkPlayerId === undefined || isOtherGuest;
-      return isSeatInTheWay && get(heldSeatAtom) !== null ? "seated" : "same";
+      return isSeatInTheWay && hasSeat ? "seated" : "same";
     }
     if (
       before === null &&

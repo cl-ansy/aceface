@@ -285,7 +285,10 @@ describe("replacing the browser's account", () => {
   const sent = vi.fn<(path: string) => void>();
 
   /** The server's answer to who the player is, with every other request heard and done. */
-  function cookieIsFor(account: Account | null | "unreachable"): void {
+  function cookieIsFor(
+    account: Account | null | "unreachable",
+    tableId: string | null = null,
+  ): void {
     vi.stubGlobal("fetch", async (path: string) => {
       if (path !== "/api/me") {
         sent(path);
@@ -296,7 +299,7 @@ describe("replacing the browser's account", () => {
       }
       return account === null
         ? new Response(null, { status: 401 })
-        : Response.json({ user: account, tableId: null });
+        : Response.json({ user: account, tableId });
     });
   }
   const setPassword = () =>
@@ -544,6 +547,44 @@ describe("replacing the browser's account", () => {
       requests: [],
     });
   });
+
+  it.each([
+    ["sign in", GUEST, signIn],
+    ["set a password from someone else's link", GUEST, setPassword],
+    ["sign out", PLAYER, () => store.set(signOutAtom)],
+  ])(
+    "doesn't %s from the lobby with credits at a table",
+    async (_name, account, replace) => {
+      store.set(accountAtom, account);
+      cookieIsFor(account, "K7M2QX-blackjack-1");
+
+      const answer = await replace();
+
+      expect({ answer, requests: sent.mock.calls }).toEqual({
+        answer: "seated",
+        requests: [],
+      });
+    },
+  );
+
+  it.each([
+    ["save", GUEST],
+    ["reset", PLAYER],
+  ] as const)(
+    "uses your own %s link from the lobby with credits at a table",
+    async (purpose, account) => {
+      store.set(accountAtom, account);
+      cookieIsFor(account, "K7M2QX-blackjack-1");
+
+      const answer = await store.set(
+        setPasswordAtom,
+        { ...linkFor(account.id), purpose },
+        PASSWORD,
+      );
+
+      expect(answer).toBe("done");
+    },
+  );
 
   it("doesn't sign in from a roulette seat", async () => {
     sitAtRoulette(store);
