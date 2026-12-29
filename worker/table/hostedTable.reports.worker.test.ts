@@ -8,7 +8,7 @@ import { readNames } from "../accounts/playerNames.ts";
 import { createGuest, saveGuest, updateUser } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
 import { holdAnswer } from "../testing/holds.ts";
-import { refuseLedger } from "../testing/ledger.ts";
+import { changeBalance, refuseLedger } from "../testing/ledger.ts";
 import { logged } from "../testing/logs.ts";
 import {
   AT_TABLE_WALLET,
@@ -33,7 +33,11 @@ import {
   wallet,
   WALLET_READ,
 } from "../testing/mainTable.ts";
-import { failNextQuery, interceptQuery } from "../testing/queries.ts";
+import {
+  failNextQuery,
+  interceptQuery,
+  watchQueries,
+} from "../testing/queries.ts";
 import { mainTable } from "../testing/seats.ts";
 import type { TablePlayer } from "../testing/seats.ts";
 
@@ -424,5 +428,104 @@ describe("the names of who's seated", () => {
       { seat: 3, name: await nameOf(guest) },
     ]);
     expect(logged(log)).toMatchObject([{ log: "namesUnread" }]);
+  });
+});
+
+const CROWD_SIZE = 20;
+
+/** Viewers with a wallet each, no two alike. */
+async function newCrowd(size: number): Promise<ReadonlyArray<Guest>> {
+  const guests = await Promise.all(Array.from({ length: size }, createGuest));
+  await Promise.all(
+    guests.map(async (guest, index) => {
+      await wallet(guest);
+      await changeBalance(guest.id, (index + 1) * 100);
+    }),
+  );
+  return guests;
+}
+
+/** A crowd that connects while the first of its reads waits for Postgres. */
+async function crowdArrived() {
+  const { guest: seatedGuest } = await seated(3);
+  await evictDurableObject(mainTable());
+  const crowd = await newCrowd(CROWD_SIZE);
+  const walletRead = holdAnswer(WALLET_READ);
+  const namesRead = holdAnswer(NAMES_READ);
+  const queries = watchQueries();
+  const viewers = await Promise.all(crowd.map(({ cookie }) => join(cookie)));
+  walletRead.release();
+  namesRead.release();
+  return { seatedGuest, viewers, queries };
+}
+
+describe("a crowd that connects at once", () => {
+  test("has its wallets read on one client", async () => {
+    const { viewers, queries } = await crowdArrived();
+
+    await Promise.all(viewers.map((viewer) => viewer.nextWallet()));
+
+    expect(queries.clientsOf(WALLET_READ)).toBe(1);
+  });
+
+  test("has the names read on one client", async () => {
+    const { viewers, queries } = await crowdArrived();
+
+    await Promise.all(viewers.map((viewer) => viewer.nextNames()));
+
+    expect(queries.clientsOf(NAMES_READ)).toBe(1);
+  });
+
+  test("hears each player's own wallet", async () => {
+    const { viewers } = await crowdArrived();
+
+    const heard = await Promise.all(
+      viewers.map((viewer) => viewer.nextWallet()),
+    );
+
+    expect(heard).toEqual(
+      viewers.map((_, index) => ({
+        ...FULL_WALLET,
+        balanceCents: STARTING_GRANT_CENTS + (index + 1) * 100,
+      })),
+    );
+  });
+
+  test("hears no other player's wallet", async () => {
+    const { viewers } = await crowdArrived();
+    await Promise.all(viewers.map((viewer) => viewer.nextWallet()));
+
+    const unread = await Promise.all(viewers.map(unreadMessages));
+
+    expect(
+      unread.flat().filter((message) => message.includes('"kind":"wallet"')),
+    ).toEqual([]);
+    expect(viewers.every(({ wallets }) => wallets.length === 1)).toBe(true);
+  });
+
+  test("hears who's seated", async () => {
+    const { seatedGuest, viewers } = await crowdArrived();
+
+    const heard = await Promise.all(
+      viewers.map((viewer) => viewer.nextNames()),
+    );
+
+    const names = [{ seat: 3, name: await nameOf(seatedGuest) }];
+    expect(heard).toEqual(viewers.map(() => names));
+  });
+
+  test("doesn't hold up the wallet of a player who leaves", async () => {
+    const { player } = await seated(3);
+    await player.nextWallet();
+    const [arriving] = await newCrowd(1);
+    const slow = holdAnswer(WALLET_READ);
+    await join(arriving?.cookie ?? "");
+    await slow.held();
+
+    await leave(player, 3);
+    const reported = await player.nextWallet();
+    slow.release();
+
+    expect(reported).toEqual(FULL_WALLET);
   });
 });

@@ -135,8 +135,7 @@ export class TableObject extends DurableObject<Env> {
         SOCKET_REPLACED,
       );
       server.send(this.#hosted().snapshot(userId));
-      void this.#hosted().reportWallet(userId);
-      void this.#hosted().reportNames();
+      this.#hosted().greet(userId);
       void this.#hosted().tellLobby();
     }
     this.#hosted().socketsChanged();
