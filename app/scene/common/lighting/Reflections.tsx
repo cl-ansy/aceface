@@ -22,7 +22,28 @@ import { lampLevel } from "@/scene/common/lighting/lampLevel";
 
 const REFLECTED_THICKNESS = 0.1;
 
-/** What the lamp looks like from the middle of the felt, with nothing else in the room. */
+/** The pale bay under a table, whose wool throws the lamp's light back up at the legs, the stools and the steel. */
+const CARPET = {
+  width: 42,
+  depth: 32,
+  /** The wool's average. */
+  color: "#6f685e",
+  /** How much of the lamp's colour falls on it at a seat. */
+  light: 0.8,
+} as const;
+
+function createCarpet(): Mesh<BoxGeometry, MeshBasicMaterial> {
+  return new Mesh(
+    new BoxGeometry(CARPET.width, REFLECTED_THICKNESS, CARPET.depth),
+    new MeshBasicMaterial({
+      color: new Color(CARPET.color)
+        .multiply(LAMP_COLOR)
+        .multiplyScalar(CARPET.light),
+    }),
+  );
+}
+
+/** What there is to see from the middle of the felt: the lamp, and the carpet it lights. */
 function lampEnvironment(gl: WebGLRenderer): WebGLRenderTarget {
   const room = new Scene();
   room.background = new Color(0, 0, 0);
@@ -39,13 +60,15 @@ function lampEnvironment(gl: WebGLRenderer): WebGLRenderTarget {
     room.add(mesh);
     return mesh;
   });
+  const carpet = createCarpet();
+  room.add(carpet);
   const generator = new PMREMGenerator(gl);
   const [x, y, z] = LAMP_TARGET;
   const target = generator.fromScene(room, 0, 1, 100, {
     position: new Object3D().position.set(x, y, z),
   });
   generator.dispose();
-  for (const { geometry, material } of sides) {
+  for (const { geometry, material } of [...sides, carpet]) {
     geometry.dispose();
     material.dispose();
   }
@@ -56,7 +79,7 @@ function setEnvironment(scene: Scene, environment: Texture | null): void {
   scene.environment = environment;
 }
 
-/** What shiny things reflect at every table: the lamp over it, and nothing else. */
+/** What shiny things reflect at every table: the lamp over it and the carpet under it. */
 export default function Reflections() {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
