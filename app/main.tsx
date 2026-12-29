@@ -9,7 +9,7 @@ import "@/styles/globals.css";
 
 import { orLoadFailed } from "@/components/LoadFailed";
 import { tableAt } from "@/connection/tablePath";
-import { REPLAY_PARAM } from "@/dev/devParams";
+import { LOBBY_PARAM, REPLAY_PARAM } from "@/dev/devParams";
 import { GameFailed } from "@/navigation/GameFailed";
 import { watchForNewVersion } from "@/navigation/newVersion";
 import { createTableOpener, openTableAtom } from "@/navigation/openTable";
@@ -56,6 +56,15 @@ function replayPage(): ReactNode {
   return <TablePage />;
 }
 
+/** The lobby on its own, with no table to connect to. */
+function lobbyPage(): ReactNode {
+  atomStore.set(openTableAtom, {
+    table: LOBBY_PARAM,
+    Page: orLoadFailed(() => import("@/scene/dev/lobby/LobbyPage"), GameFailed),
+  });
+  return <TablePage />;
+}
+
 function tablesPage(): ReactNode {
   bindAccountChanges(atomStore);
   // Before the router, which would keep a link's token with the address.
@@ -87,7 +96,13 @@ function tablesPage(): ReactNode {
   return <RouterProvider router={router} />;
 }
 
-const isReplay = new URLSearchParams(window.location.search).has(REPLAY_PARAM);
+function page(): ReactNode {
+  const params = new URLSearchParams(window.location.search);
+  if (params.has(REPLAY_PARAM)) {
+    return replayPage();
+  }
+  return params.has(LOBBY_PARAM) ? lobbyPage() : tablesPage();
+}
 
 void import("@/dev/startDevPanel")
   .then(({ startDevPanel }) => {
@@ -101,7 +116,7 @@ void import("@/dev/startDevPanel")
 createRoot(rootElement).render(
   <StrictMode>
     <AtomStoreProvider>
-      <main className="h-dvh">{isReplay ? replayPage() : tablesPage()}</main>
+      <main className="h-dvh">{page()}</main>
     </AtomStoreProvider>
   </StrictMode>,
 );
