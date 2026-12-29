@@ -20,7 +20,12 @@ import {
 } from "@/scene/roulette/camera/layoutPointer";
 import type { LayoutPointer } from "@/scene/roulette/camera/layoutPointer";
 import { resumeAfterClick } from "@/scene/roulette/camera/resumeAfterClick";
-import { MAX_DISTANCE, viewOf, viewPose } from "@/scene/roulette/camera/views";
+import {
+  MAX_DISTANCE,
+  MAX_POLAR,
+  viewOf,
+  viewPose,
+} from "@/scene/roulette/camera/views";
 import { isWatchingWheelAtom } from "@/state/rouletteAtoms";
 import {
   isBettingOpenAtom,
@@ -31,7 +36,6 @@ import {
 } from "@/state/rouletteBets";
 
 const MIN_POLAR = MathUtils.degToRad(5);
-const MAX_POLAR = MathUtils.degToRad(60);
 /** How far either way a drag swings from a view. */
 const SWING = MathUtils.degToRad(70);
 const MIN_DISTANCE = 6;
