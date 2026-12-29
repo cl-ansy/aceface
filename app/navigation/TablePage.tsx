@@ -9,7 +9,11 @@ import Reflections from "@/scene/common/lighting/Reflections";
 import LoadingProgress from "@/scene/common/loaders/LoadingProgress";
 import { scene } from "@/scene/ui";
 import { hasLobbyAtom } from "@/state/lobby";
-import { hasLobbySceneFailedAtom, openPlaceAtom } from "@/state/lobbyScene";
+import {
+  hasLobbySceneFailedAtom,
+  lobbyLookAtom,
+  openPlaceAtom,
+} from "@/state/lobbyScene";
 
 /** Says that the 3D lobby's chunk didn't load. Its list and its tables work without it. */
 function LobbySceneMissing() {
@@ -39,6 +43,9 @@ export function TablePage() {
   const opened = useAtomValue(openTableAtom);
   const table = opened?.table ?? null;
   const hasLobby = useAtomValue(hasLobbyAtom);
+  const hasSceneFailed = useAtomValue(hasLobbySceneFailedAtom);
+  const { wall } = useAtomValue(lobbyLookAtom);
+  const isInLobby = opened !== null && table === null;
   const setHasSceneFailed = useSetAtom(hasLobbySceneFailedAtom);
   return (
     <CanvasErrorBoundary table={table}>
@@ -53,7 +60,9 @@ export function TablePage() {
         isSilent={table === null}
         onFailedChange={setHasSceneFailed}
       >
-        <Canvas>
+        <Canvas
+          background={isInLobby && !hasSceneFailed ? wall.end : undefined}
+        >
           <Reflections />
           {hasLobby && (
             <CanvasErrorBoundary
