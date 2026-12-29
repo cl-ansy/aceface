@@ -432,6 +432,18 @@ describe("the key once it's made", () => {
 });
 
 describe("Make lobby", () => {
+  it("stays on while the lobby is made", async () => {
+    fetchStub.mockReturnValue(new Promise(() => {}));
+    await openNewLobby();
+
+    await click("Make lobby");
+
+    expect(screen.getByRole("button", { name: "Making…" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+  });
+
   it("sends once when it's pressed again before the answer", async () => {
     fetchStub.mockReturnValue(new Promise(() => {}));
     await openNewLobby();
