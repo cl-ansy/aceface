@@ -8,6 +8,7 @@ import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import type { ChipDenomination } from "@/lib/chips";
 import { rejectionText } from "@/scene/common/hud/rejectionText";
 import { spokenChip, spokenStake } from "@/scene/roulette/announce";
+import { isTableShownAtom } from "@/state/lobbyScene";
 import {
   areBetsLockedAtom,
   displayedRouletteViewAtom,
@@ -118,12 +119,13 @@ export const isLayoutUnsentAtom = atom((get) => {
   return draft !== null && !isSameBets(draft, get(tableBetsAtom));
 });
 
-/** Whether a chip can go down: you have a seat, the link is up and no spin is on its way or on screen. */
+/** Whether a chip can go down: you have a seat, the link is up, the table is drawn and no spin is on its way or on screen. */
 export const isBettingOpenAtom = atom(
   (get) =>
     get(connectionStatusAtom) === "online" &&
     get(yourSeatAtom) !== null &&
     get(displayedRouletteViewAtom) !== null &&
+    get(isTableShownAtom) &&
     !get(areBetsLockedAtom),
 );
 

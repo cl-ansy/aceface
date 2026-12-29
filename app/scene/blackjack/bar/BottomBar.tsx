@@ -56,6 +56,7 @@ import {
 } from "@/state/blackjackAtoms";
 import { accountAtom, playAsGuestAtom } from "@/state/accountAtoms";
 import { lobbyCodeAtom } from "@/state/lobby";
+import { isTableShownAtom } from "@/state/lobbyScene";
 import { phoneViewportAtom } from "@/state/phoneViewport";
 import { hintAtom } from "@/state/strategyAtoms";
 import { tableDialogAtom } from "@/state/tableAtoms";
@@ -73,7 +74,8 @@ export function BottomBar() {
   const isOnline = connectionStatus === "online";
   const stopped = useAtomValue(stoppedStatusAtom);
   const offered = useAtomValue(offeredActionsAtom) ?? [];
-  const canSend = useAtomValue(canSendAtom);
+  const isTableShown = useAtomValue(isTableShownAtom);
+  const canSend = useAtomValue(canSendAtom) && isTableShown;
   const isRoundOpen = useAtomValue(roundOpenAtom);
   const isBroke = useAtomValue(isBrokeAtom);
   const takeMarker = useSetAtom(takeMarkerAtom);
@@ -198,7 +200,7 @@ export function BottomBar() {
           <BetControls
             rules={state.view.rules}
             chips={chips}
-            bet={bet}
+            bet={isTableShown ? bet : null}
             balanceCents={balanceCents}
             chipRow={state.chipRow}
             onChips={setChips}

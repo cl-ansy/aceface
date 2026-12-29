@@ -12,13 +12,15 @@ import {
   sendIntentAtom,
   takeMarkerAtom,
 } from "@/state/blackjackAtoms";
+import { isTableShownAtom } from "@/state/lobbyScene";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 
 const NO_ACTIONS: ReadonlyArray<LegalAction> = [];
 
 /**
  * A key for each of your seat's actions, sent as its button would send it.
- * `betCents` is what B places, null while there's no bet to place.
+ * `betCents` is what B places, null while there's no bet to place. Nothing is
+ * played on a table that isn't drawn yet.
  */
 export function useTableShortcuts(betCents: number | null) {
   const actions = useAtomValue(legalActionsAtom) ?? NO_ACTIONS;
@@ -26,6 +28,7 @@ export function useTableShortcuts(betCents: number | null) {
   const leaveSeat = useSetAtom(leaveSeatAtom);
   const canTakeMarker = useAtomValue(canTakeMarkerAtom);
   const takeMarker = useSetAtom(takeMarkerAtom);
+  const isTableShown = useAtomValue(isTableShownAtom);
   const setRulesTab = useSetAtom(rulesDialogAtom);
 
   useEffect(() => {
@@ -56,7 +59,7 @@ export function useTableShortcuts(betCents: number | null) {
         takeMarker();
       } else if (action.action.type === "leave") {
         leaveSeat();
-      } else {
+      } else if (isTableShown) {
         sendIntent(action.action);
       }
     }
@@ -66,6 +69,7 @@ export function useTableShortcuts(betCents: number | null) {
     actions,
     betCents,
     canTakeMarker,
+    isTableShown,
     leaveSeat,
     sendIntent,
     setRulesTab,
