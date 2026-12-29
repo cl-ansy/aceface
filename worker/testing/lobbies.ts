@@ -60,8 +60,11 @@ export function requestAs(
   });
 }
 
-export async function visitorOf(response: Response): Promise<LobbyVisitor> {
-  const socket = acceptSocket(response);
+export async function visitorOf(
+  response: Response,
+  options?: { readonly allowHalfOpen: boolean },
+): Promise<LobbyVisitor> {
+  const socket = acceptSocket(response, options);
   const received: Array<string> = [];
 
   async function next(): Promise<LobbyView> {

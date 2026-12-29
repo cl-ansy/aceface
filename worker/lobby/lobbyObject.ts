@@ -79,7 +79,7 @@ export class LobbyObject extends DurableObject<Env> {
     const attached = this.#attachedSockets();
     const own = attached.filter((socket) => socket.userId === userId);
     if (own.length >= MAX_ATTACHED_PER_PLAYER) {
-      return new Response(null, { status: TOO_MANY_REQUESTS });
+      return this.#refuse(TOO_MANY_REQUESTS);
     }
     const people = this.#people();
     if (
@@ -87,10 +87,7 @@ export class LobbyObject extends DurableObject<Env> {
       !people.has(userId) &&
       request.headers.get(HAS_SEAT_HEADER) !== "true"
     ) {
-      // Postgres counted them as it sent them here.
-      this.#reported = null;
-      void this.#refresh();
-      return new Response(null, { status: CONFLICT });
+      return this.#refuse(CONFLICT);
     }
     if (this.#lobby === null) {
       this.#start();
@@ -116,6 +113,13 @@ export class LobbyObject extends DurableObject<Env> {
       status: SWITCHING_PROTOCOLS,
       webSocket: client,
     });
+  }
+
+  /** Turns a player away, and has Postgres count again, since it counted them as it sent them here. */
+  #refuse(status: number): Response {
+    this.#reported = null;
+    void this.#refresh();
+    return new Response(null, { status });
   }
 
   /** A page has nothing to say here yet but its pings, which never get this far. */

@@ -16,7 +16,10 @@ import { deploymentId } from "./deployment.ts";
 import { EMPTY_MS, LOBBY_CAP, LOBBY_LIMITS, LOST_MS } from "./lobbyConfig.ts";
 import { LobbyObject } from "./lobbyObject.ts";
 import { MAX_OFFERS } from "./lobbySocket.ts";
-import { MAX_SOCKETS_PER_PLAYER } from "../playerSockets.ts";
+import {
+  MAX_ATTACHED_PER_PLAYER,
+  MAX_SOCKETS_PER_PLAYER,
+} from "../playerSockets.ts";
 import { requestPool } from "../postgres.ts";
 import { RETRY_MS } from "../table/retries.ts";
 import {
@@ -376,6 +379,25 @@ describe("a player's tabs", () => {
       code: LOBBY_CLOSE_CODES.replaced,
     });
   });
+});
+
+test("Postgres doesn't count a player again when they're refused another socket", async () => {
+  const { cookie } = await createGuest();
+  let code: string | null = null;
+  for (let opened = 0; opened < MAX_ATTACHED_PER_PLAYER; opened += 1) {
+    // A client that never answers a close, which leaves its socket attached.
+    const visitor: LobbyVisitor = await visitorOf(
+      await requestLobby({ cookie }, code),
+      { allowHalfOpen: true },
+    );
+    visitors.push(visitor);
+    code = visitor.code;
+  }
+
+  const { status } = await requestLobby({ cookie }, code);
+
+  expect(status).toBe(429);
+  await reported(code ?? "", 1);
 });
 
 test("a message from a page closes its socket", async () => {
