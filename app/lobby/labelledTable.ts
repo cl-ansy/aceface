@@ -30,7 +30,7 @@ type Solid = {
 /** Clear of the felt, the wheel and the stools. */
 const OVER_TABLE_Y = 14;
 /** Just over the felt. */
-const BESIDE_TABLE_Y = 10;
+const FELT_Y = 10;
 /** Measured off the low tables' models, rail included. */
 const TABLE_SOLIDS: Readonly<Record<GameName, Solid>> = {
   blackjack: { x: 0, z: 0, halfWidth: 10.9, halfDepth: 6.9, height: 9.6 },
@@ -105,10 +105,11 @@ export function labelledTable(
   return {
     name,
     distance: seen.camera.position.distanceTo(
-      new Vector3(place.x, BESIDE_TABLE_Y, place.z),
+      new Vector3(place.x, FELT_Y, place.z),
     ),
     over: onScreen(new Vector3(0, OVER_TABLE_Y, 0), place, seen),
-    besideY: onScreen(new Vector3(0, BESIDE_TABLE_Y, 0), place, seen).y,
+    feltY: onScreen(new Vector3(0, FELT_Y, 0), place, seen).y,
+    middleY: onScreen(new Vector3(0, FELT_Y / 2, 0), place, seen).y,
     top: boxRound(cornersAt(solid, solid.height, place, seen)),
     outlines: SOLIDS[game].map((each) => [
       ...cornersAt(each, 0, place, seen),

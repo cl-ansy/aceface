@@ -95,7 +95,7 @@ function pointedAt(
   // It can be a little over or under its own table's top.
   const y = top + notch;
   return tables.toSorted(
-    (a, b) => Math.abs(a.besideY - y) - Math.abs(b.besideY - y),
+    (a, b) => Math.abs(a.feltY - y) - Math.abs(b.feltY - y),
   )[0]?.name;
 }
 
@@ -198,7 +198,8 @@ function table(over: Partial<LabelledTable>): LabelledTable {
     name: "near",
     distance: 1,
     over: { x: 500, y: 300 },
-    besideY: 335,
+    feltY: 335,
+    middleY: 350,
     top,
     outlines: [cornersOf(top)],
     width: 200,
@@ -235,7 +236,7 @@ const BEHIND = {
   name: "far",
   distance: 9,
   over: { x: 500, y: 200 },
-  besideY: 240,
+  feltY: 240,
   top: { left: 460, top: 230, right: 540, bottom: 250 },
 };
 
@@ -246,6 +247,12 @@ it("puts a label beside its table when it would cover the one behind", () => {
     ["near", "left"],
     ["far", "bottom"],
   ]);
+});
+
+it("puts a label beside its table level with the middle of it", () => {
+  const [near] = labelPlaces([table({}), table(BEHIND)], FREE);
+
+  expect((near?.top ?? 0) + (near?.notch ?? 0)).toBe(350);
 });
 
 it("puts a label beside its table when it would cover a stool", () => {
@@ -285,14 +292,14 @@ it("puts labels in a column on an upright screen when more fit there", () => {
     [
       table({
         over: { x: 200, y: 400 },
-        besideY: 440,
+        feltY: 440,
         top: { left: 100, top: 420, right: 300, bottom: 460 },
       }),
       table({
         name: "far",
         distance: 9,
         over: { x: 200, y: 310 },
-        besideY: 340,
+        feltY: 340,
         top: { left: 130, top: 330, right: 270, bottom: 350 },
       }),
     ],

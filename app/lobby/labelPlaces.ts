@@ -17,8 +17,10 @@ export type LabelledTable = {
   readonly distance: number;
   /** The middle of the foot of a label over it. */
   readonly over: ScreenPoint;
-  /** The height of a label beside it. */
-  readonly besideY: number;
+  /** The height of its felt, which a label in the column is level with. */
+  readonly feltY: number;
+  /** Halfway from its top to the floor, which a label just beside it is level with. */
+  readonly middleY: number;
   /** The box round its top. */
   readonly top: Box;
   /** The table down to the floor, and each of its stools. */
@@ -125,11 +127,12 @@ function isInside(box: Box, free: Box): boolean {
   );
 }
 
-/** Whether a label beside its table has gone too far up to be level with it. */
+/** Whether a label at a table's right is too far up or down to look level with it. */
 function isOffLevel({ table, place }: Label): boolean {
+  const y = place.top + place.notch;
   return (
     place.notchSide === "left" &&
-    Math.abs(table.besideY - (place.top + place.notch)) > LEVEL_PX
+    Math.min(Math.abs(table.feltY - y), Math.abs(table.middleY - y)) > LEVEL_PX
   );
 }
 
@@ -229,31 +232,31 @@ function placeOver(
   };
 }
 
-/** Just off the right end of its table, level with it or hanging from there. */
-function placesBeside({
+/** Just off the right end of its table, clear of the one behind it. */
+function placeBeside({
   name,
-  besideY,
+  middleY,
   top: { right },
   height,
-}: LabelledTable): ReadonlyArray<LabelPlace> {
-  return [height / 2, NOTCH_INSET].map((notch) => ({
+}: LabelledTable): LabelPlace {
+  return {
     name,
     left: right + BESIDE_GAP,
-    top: besideY - notch,
+    top: middleY - height / 2,
     notchSide: "left",
-    notch,
-  }));
+    notch: height / 2,
+  };
 }
 
 function placeInColumn(
-  { name, besideY, width, height }: LabelledTable,
+  { name, feltY, width, height }: LabelledTable,
   others: ReadonlyArray<Box>,
   free: Box,
 ): LabelPlace {
   const { left, top } = raised(
     { width, height },
     free.right - width,
-    clamp(besideY + height / 2, free.top + height, free.bottom),
+    clamp(feltY + height / 2, free.top + height, free.bottom),
     others,
   );
   return {
@@ -261,7 +264,7 @@ function placeInColumn(
     left,
     top,
     notchSide: "left",
-    notch: clamp(besideY - top, NOTCH_INSET, height - NOTCH_INSET),
+    notch: clamp(feltY - top, NOTCH_INSET, height - NOTCH_INSET),
   };
 }
 
@@ -278,7 +281,7 @@ export function labelPlaces(
   const isUpright = free.bottom - free.top > free.right - free.left;
   const atTables = placed(tables, free, (table, others) => [
     placeOver(table, others, free),
-    ...(isUpright ? [] : placesBeside(table)),
+    ...(isUpright ? [] : [placeBeside(table)]),
   ]);
   if (!isUpright) {
     return atTables;

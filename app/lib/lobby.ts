@@ -37,12 +37,12 @@ export const ARRIVAL_VIEWS: Readonly<
   },
   twoRows: {
     wide: {
-      position: { x: -75.2, y: 52.3, z: 69.9 },
-      target: { x: 2, y: 29.5, z: 13.9 },
+      position: { x: -77, y: 45.4, z: 70.5 },
+      target: { x: 4.8, y: 23.1, z: 13.2 },
     },
     narrow: {
-      position: { x: -75.2, y: 52.3, z: 69.9 },
-      target: { x: 7.5, y: 31.9, z: 7.9 },
+      position: { x: -77, y: 45.4, z: 70.5 },
+      target: { x: 2.7, y: 27.5, z: 12.9 },
     },
     /** Down the walkway, or a label over one row covers the other. */
     short: {
