@@ -44,6 +44,7 @@ import {
   watchQueries,
 } from "../testing/queries.ts";
 import { acceptSocket, requestSocket } from "../testing/socket.ts";
+import { LOBBY_BLACKJACK, openTestLobby } from "../testing/testLobby.ts";
 
 type Me = {
   user: {
@@ -77,6 +78,7 @@ let emails: Array<Email>;
 let requestCount = 0;
 
 beforeAll(async () => {
+  await openTestLobby();
   const { password } = await createAuth(env, ORIGIN, db).$context;
   passwordHash = await password.hash(PASSWORD);
 });
@@ -336,7 +338,7 @@ function refuseNextEmail() {
   return vi.spyOn(console, "error").mockReturnValue();
 }
 
-async function openSocket(cookie: string, table = "main") {
+async function openSocket(cookie: string, table = LOBBY_BLACKJACK) {
   const socket = acceptSocket(await requestSocket({ cookie }, table));
   await socket.next();
   return socket;

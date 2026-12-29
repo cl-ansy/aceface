@@ -4,6 +4,7 @@ import { DatabaseError } from "pg";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
+import { VACANT_MS } from "./alarmTime.ts";
 import { sendEntries } from "./outbox.ts";
 import { MAX_UNSENT_ROUNDS } from "./outboxItems.ts";
 import type { OutboxItem } from "./outboxItems.ts";
@@ -34,17 +35,18 @@ import {
   runAlarm,
   runNextAlarm,
   seated,
-  setUpMainTable,
+  setUpBlackjackTable,
   skipRetryWait,
   stored,
   TURN_OVER_MS,
   wallet,
-} from "../testing/mainTable.ts";
+} from "../testing/blackjackTable.ts";
 import { interceptQuery, stopPostgres } from "../testing/queries.ts";
-import { mainTable } from "../testing/seats.ts";
+import { blackjackTable, seatsReported } from "../testing/seats.ts";
+import { LOBBY_BLACKJACK } from "../testing/testLobby.ts";
 import { waitFor } from "../testing/waitFor.ts";
 
-setUpMainTable();
+setUpBlackjackTable();
 
 /** Seat 3's bet at a table whose storage refuses it. */
 async function failedBet() {
@@ -90,10 +92,10 @@ describe("an action that can't be stored", () => {
 
 /** Starts the table again as it is once an alarm's retries have run out. */
 async function restartWithoutAlarm(): Promise<void> {
-  await runInDurableObject(mainTable(), (_, { storage }) =>
+  await runInDurableObject(blackjackTable(), (_, { storage }) =>
     storage.deleteAlarm(),
   );
-  await evictDurableObject(mainTable());
+  await evictDurableObject(blackjackTable());
   await join((await createGuest()).cookie);
 }
 
@@ -120,10 +122,10 @@ describe("a table that starts with no alarm", () => {
     expect(await wallet(guest)).toEqual(FULL_WALLET);
   });
 
-  test("sets none when nothing is due", async () => {
+  test("sets one for the cleanup alone when nothing is due", async () => {
     await restartWithoutAlarm();
 
-    expect(await alarmTime()).toBeNull();
+    expect(await alarmTime()).toBe(Date.now() + VACANT_MS);
   });
 
   test("changes nothing when an extra alarm runs", async () => {
@@ -142,10 +144,12 @@ describe("a table that starts with no alarm", () => {
 
   test("still opens when its alarm can't be read", async () => {
     const log = vi.spyOn(console, "error").mockReturnValue();
-    const getAlarm = await runInDurableObject(mainTable(), (_, { storage }) =>
-      vi
-        .spyOn(Object.getPrototypeOf(storage), "getAlarm")
-        .mockRejectedValueOnce(new Error("No alarm to read")),
+    const getAlarm = await runInDurableObject(
+      blackjackTable(),
+      (_, { storage }) =>
+        vi
+          .spyOn(Object.getPrototypeOf(storage), "getAlarm")
+          .mockRejectedValueOnce(new Error("No alarm to read")),
     );
 
     await restartWithoutAlarm();
@@ -159,10 +163,10 @@ describe("a table that starts with its alarm set", () => {
   test("leaves it alone", async () => {
     await dealtRound();
     const dueAt = Date.now() + 1;
-    await runInDurableObject(mainTable(), (_, { storage }) =>
+    await runInDurableObject(blackjackTable(), (_, { storage }) =>
       storage.setAlarm(dueAt),
     );
-    await evictDurableObject(mainTable());
+    await evictDurableObject(blackjackTable());
 
     await join((await createGuest()).cookie);
 
@@ -172,7 +176,7 @@ describe("a table that starts with its alarm set", () => {
   test("runs it once when it's what woke the table", async () => {
     const { three } = await dealtRound();
     vi.advanceTimersByTime(TURN_OVER_MS);
-    await evictDurableObject(mainTable());
+    await evictDurableObject(blackjackTable());
 
     await runAlarm();
 
@@ -242,6 +246,7 @@ describe("a Postgres that doesn't answer", () => {
   test("leaves the retry stored while the table waits", async () => {
     const { player } = await seated(3);
     await leave(player, 3);
+    await seatsReported(blackjackTable());
 
     await runNextAlarm();
 
@@ -291,7 +296,7 @@ describe("money Postgres doesn't have yet", () => {
     );
     expect(await wallet(guest)).toEqual(FULL_WALLET);
     expect((await stored()).sittings).toHaveLength(1);
-    await evictDurableObject(mainTable());
+    await evictDurableObject(blackjackTable());
 
     await runNextAlarm();
     await outboxSent();
@@ -331,7 +336,7 @@ describe("money Postgres doesn't have yet", () => {
       expect(logged(log)).toContainEqual(
         expect.objectContaining({
           log: "outboxEntryFailed",
-          table: "main",
+          table: LOBBY_BLACKJACK,
           user: guest.id,
           ref: sitting?.ref,
           kind: "cashOut",
@@ -350,7 +355,7 @@ describe("money Postgres doesn't have yet", () => {
     await waitFor(() => {
       expect(logged(log)).toContainEqual({
         log: "outboxSendFailed",
-        table: "main",
+        table: LOBBY_BLACKJACK,
         error: expect.stringContaining("No room"),
       });
     });
@@ -381,7 +386,7 @@ describe("money Postgres doesn't have yet", () => {
     const log = vi.spyOn(console, "error").mockReturnValue();
     const { guest, player } = await brokeAtSeat();
     await refuseLedger("NEW.kind = 'marker'");
-    await mainTable().takeMarker(
+    await blackjackTable().takeMarker(
       await openSittingOf(guest),
       crypto.randomUUID(),
     );
@@ -421,14 +426,14 @@ async function finishRound({
 async function fillOutbox(guest: Guest, dueAt: number): Promise<void> {
   const { ref: sittingRef } = await openSittingOf(guest);
   const payout = payoutEntry(
-    { userId: guest.id, tableId: "main", ref: OWED_REF },
+    { userId: guest.id, tableId: LOBBY_BLACKJACK, ref: OWED_REF },
     "cashOut",
     1,
   );
   const rounds = Array.from({ length: MAX_UNSENT_ROUNDS }, (_, index) => ({
     kind: "round" as const,
     ref: roundRef(guest, index),
-    tableId: "main",
+    tableId: LOBBY_BLACKJACK,
     endedAtSeconds: 1,
     summary: {},
     players: [
@@ -459,13 +464,13 @@ async function fillOutbox(guest: Guest, dueAt: number): Promise<void> {
   const outbox: ReadonlyArray<OutboxItem> = [payout, ...rounds].map(
     (entry) => ({ entry, attempts: 1, dueAt }),
   );
-  await runInDurableObject(mainTable(), (_, { storage }) => {
+  await runInDurableObject(blackjackTable(), (_, { storage }) => {
     storage.sql.exec(
       "UPDATE table_record SET outbox = ?",
       JSON.stringify(outbox),
     );
   });
-  await evictDurableObject(mainTable());
+  await evictDurableObject(blackjackTable());
 }
 
 describe("rounds Postgres doesn't have yet", () => {

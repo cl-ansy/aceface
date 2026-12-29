@@ -89,7 +89,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
   vi.spyOn(console, "info").mockReturnValue();
   stubTurnstile(true);
-  await stackTable([]);
+  await stackTable([], tableNamed("main"));
   await db.query("DELETE FROM live_tables");
   owner = await createGuest();
 });

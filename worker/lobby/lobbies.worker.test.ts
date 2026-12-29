@@ -43,7 +43,7 @@ import {
 } from "../testing/lobbies.ts";
 import type { LobbyVisitor } from "../testing/lobbies.ts";
 import { logged } from "../testing/logs.ts";
-import { NAMES_READ, skipRetryWait } from "../testing/mainTable.ts";
+import { NAMES_READ, skipRetryWait } from "../testing/blackjackTable.ts";
 import { failNextQuery } from "../testing/queries.ts";
 import { joinRoulette, tableNamed } from "../testing/seats.ts";
 import type { RoulettePlayer } from "../testing/seats.ts";
