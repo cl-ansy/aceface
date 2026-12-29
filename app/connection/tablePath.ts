@@ -23,6 +23,11 @@ export function tableAt(pathname: string): string {
   }
 }
 
+/** The part of an address that names a table. */
+export function tableAddress(table: string): string {
+  return table === MAIN_TABLE ? MAIN_TABLE_ADDRESS : table;
+}
+
 export function tablePath(table: string): string {
-  return `/t/${table === MAIN_TABLE ? MAIN_TABLE_ADDRESS : table}`;
+  return `/t/${tableAddress(table)}`;
 }

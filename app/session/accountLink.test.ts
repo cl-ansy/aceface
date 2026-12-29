@@ -3,11 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 import { restoreAccountLink, takeAccountLink } from "@/session/accountLink";
 import type { AccountLink } from "@/session/accountLink";
 
+/** What the router keeps with the address. */
+const ENTRY_STATE = { __TSR_index: 2 };
+
 function open(hash: string) {
   const replaceState = vi.fn<History["replaceState"]>();
   const link = takeAccountLink({
     location: { hash, pathname: "/", search: "?x=1" },
-    history: { replaceState },
+    history: { replaceState, state: ENTRY_STATE },
   });
   return { link, replaceState };
 }
@@ -28,7 +31,7 @@ describe("a link from an email", () => {
 
   it("leaves the address bar without its token", () => {
     expect(open("#reset=abc").replaceState).toHaveBeenCalledWith(
-      null,
+      ENTRY_STATE,
       "",
       "/?x=1",
     );
@@ -43,26 +46,28 @@ describe("a link put back in the address", () => {
     playerId: "p1",
   };
 
-  function restoredAddress(): URL {
+  function restored() {
     const replaceState = vi.fn<History["replaceState"]>();
     restoreAccountLink(LINK, {
       location: { hash: "", pathname: "/t/abc", search: "?x=1" },
-      history: { replaceState },
+      history: { replaceState, state: ENTRY_STATE },
     });
-    return new URL(
-      String(replaceState.mock.lastCall?.[2]),
-      "https://gambaly.com",
-    );
+    const [state, , address] = replaceState.mock.lastCall ?? [];
+    return { state, address: new URL(String(address), "https://gambaly.com") };
   }
 
   it("reads back the same", () => {
-    expect(open(restoredAddress().hash).link).toEqual(LINK);
+    expect(open(restored().address.hash).link).toEqual(LINK);
   });
 
   it("keeps the page's own address", () => {
-    const { pathname, search } = restoredAddress();
+    const { pathname, search } = restored().address;
 
     expect(`${pathname}${search}`).toBe("/t/abc?x=1");
+  });
+
+  it("keeps the entry's place in the tab's history", () => {
+    expect(restored().state).toBe(ENTRY_STATE);
   });
 });
 

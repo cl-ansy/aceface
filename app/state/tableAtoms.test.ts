@@ -12,6 +12,7 @@ import {
 } from "@/state/blackjackAtoms";
 import {
   joinTableAtom,
+  leaveTableAtom,
   loadLobbyAtom,
   lobbyAtom,
   makeTableAtom,
@@ -36,16 +37,13 @@ const SEAT = 3;
 const BET_CENTS = 1000;
 
 const fetchStub = vi.fn<typeof fetch>();
-const assign = vi.fn<(url: string) => void>();
 let store: Store;
 
 beforeEach(() => {
   fetchStub
     .mockReset()
     .mockImplementation(async () => Response.json({ code: CODE }));
-  assign.mockReset();
   vi.stubGlobal("fetch", fetchStub);
-  vi.stubGlobal("location", { assign });
   store = createStore();
 });
 
@@ -194,6 +192,38 @@ describe("making a table", () => {
   });
 });
 
+describe("leaving a table", () => {
+  it("asks for another table with the same name and game", async () => {
+    await store.set(makeTableAtom, NAME, "blackjack");
+    store.set(leaveTableAtom);
+
+    await store.set(makeTableAtom, NAME, "blackjack");
+
+    const [first, second] = sentKeys();
+    expect(second).not.toBe(first);
+  });
+
+  it("keeps a table that's still being made", async () => {
+    const answer = Promise.withResolvers<Response>();
+    fetchStub.mockReturnValue(answer.promise);
+    const made = store.set(makeTableAtom, NAME, "blackjack");
+    store.set(leaveTableAtom);
+
+    answer.resolve(Response.json({ code: CODE }));
+    await made;
+
+    expect(store.get(newTableAtom)).toEqual({ kind: "made", code: CODE });
+  });
+
+  it("closes its dialog", () => {
+    store.set(tableDialogAtom, "join");
+
+    store.set(leaveTableAtom);
+
+    expect(store.get(tableDialogAtom)).toBeNull();
+  });
+});
+
 describe("opening a dialog about tables", () => {
   it("makes no table to join one", () => {
     store.set(tableDialogAtom, "join");
@@ -211,7 +241,11 @@ describe("opening a dialog about tables", () => {
   });
 
   it("takes down an old failure to leave", () => {
-    store.set(tableSwitchAtom, { table: CODE, status: "failed" });
+    store.set(tableSwitchAtom, {
+      table: CODE,
+      status: "failed",
+      move: "push",
+    });
 
     store.set(tableDialogAtom, "join");
 
@@ -305,7 +339,7 @@ describe("joining with a code", () => {
   it("goes to the table by the code the server gives", async () => {
     await store.set(joinTableAtom, "abc234");
 
-    expect(assign).toHaveBeenCalledWith("/t/ABC234");
+    expect(store.get(tableSwitchAtom)?.table).toBe(CODE);
   });
 
   it("goes to a roulette table by its longer code", async () => {
@@ -313,7 +347,7 @@ describe("joining with a code", () => {
 
     await store.set(joinTableAtom, "rabc234");
 
-    expect(assign).toHaveBeenCalledWith("/t/RABC234");
+    expect(store.get(tableSwitchAtom)?.table).toBe("RABC234");
   });
 
   it.each([null, "join"] as const)(
@@ -324,7 +358,7 @@ describe("joining with a code", () => {
       answer.resolve(Response.json({ code: CODE }));
       await joined;
 
-      expect(assign).not.toHaveBeenCalled();
+      expect(store.get(tableSwitchAtom)).toBeNull();
     },
   );
 

@@ -14,13 +14,15 @@ export const ASSET_BYTES = {
 
 export type AssetPath = keyof typeof ASSET_BYTES;
 
-/** The files this page loads, which the loading bar counts. */
-export const pageAssetsAtom = atom<ReadonlyArray<AssetPath>>([
+export const BLACKJACK_ASSETS: ReadonlyArray<AssetPath> = [
   "/assets/models/Blackjack.glb",
   "/assets/models/Chips.glb",
   "/assets/cards/cards.ktx2",
   "/assets/chips/chips.ktx2",
-]);
+];
+
+/** The files the open table loads, which the loading bar counts. */
+export const pageAssetsAtom = atom(BLACKJACK_ASSETS);
 
 const loadedBytesAtom = atom<Readonly<Partial<Record<AssetPath, number>>>>({});
 

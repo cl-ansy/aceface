@@ -299,7 +299,7 @@ export const savePromptAtom = atom(
     !hasFlag(PROMPT_DISMISSED_FLAG, "sessionStorage"),
 );
 
-/** Kept for the tab's session, since going to another table loads the page again. */
+/** Kept for the tab's session, since a new version loads the page again. */
 export const dismissSavePromptAtom = atom(null, (_get, set) => {
   setFlag(PROMPT_DISMISSED_FLAG, "sessionStorage");
   set(promptDismissedAtom, true);

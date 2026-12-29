@@ -20,6 +20,7 @@ import { betsDialogAtom } from "@/state/betsDialogAtom";
 import { bindTable } from "@/state/bindTable";
 import type { GameBinding, GameSession } from "@/state/bindTable";
 import { countSecondsLeft } from "@/state/countSecondsLeft";
+import { playersDialogAtom } from "@/state/playersDialogAtom";
 import {
   displayedRouletteViewAtom,
   isWatchingWheelAtom,
@@ -49,6 +50,7 @@ import {
 import { askedSeatsAtom, askForSeatAtom } from "@/state/rouletteSeats";
 import type { SeatHistory } from "@/state/seatHistory";
 import type { SentMessage } from "@/state/sending";
+import { spinHistoryDialogAtom } from "@/state/spinHistoryDialogAtom";
 import { announcementAtom } from "@/state/table";
 
 /** What each action does first, by the event that shows the table took it. */
@@ -110,6 +112,9 @@ function reset(store: Store): void {
   store.set(rouletteSecondsLeftAtom, null);
   store.set(rouletteTimeWarningAtom, null);
   store.set(askedSeatsAtom, []);
+  store.set(betsDialogAtom, false);
+  store.set(playersDialogAtom, false);
+  store.set(spinHistoryDialogAtom, false);
 }
 
 function isSameRound(a: RoundSummary | null, b: RoundSummary | null): boolean {

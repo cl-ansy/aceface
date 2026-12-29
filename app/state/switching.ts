@@ -1,6 +1,5 @@
 import { atom } from "jotai";
 
-import { tablePath } from "@/connection/tablePath";
 import { caughtUpAtom, gameAtom, heldSeatAtom } from "@/state/game";
 import {
   canSendAtom,
@@ -12,14 +11,23 @@ import {
 import { leftSeatAtom, roundOpenAtom, stoppedStatusAtom } from "@/state/table";
 import { isWalletHeldAtom } from "@/state/wallet";
 
-/** The table you're on your way to while this one gives your money back, or that you couldn't leave for. */
+/** How to get to a table: by a new entry in the tab's history, or by the one Back or Forward was going to. */
+export type SwitchMove = "push" | "back" | "forward";
+
+/** The table you're on your way to. You're `leaving` while this one gives your money back, `going` once the router can take you there, and it's `failed` when you couldn't leave. */
 export const tableSwitchAtom = atom<{
   readonly table: string;
-  readonly status: "leaving" | "failed";
+  readonly status: "leaving" | "going" | "failed";
+  readonly move: SwitchMove;
 } | null>(null);
 
 /** What at this table keeps you from another. */
 export type SwitchObstacle = "handInTheWay" | "ballRolling";
+
+/** Why Back or Forward was held, until the bar has it. */
+export const switchRefusalAtom = atom<SwitchObstacle | "switchFailed" | null>(
+  null,
+);
 
 /**
  * What keeps you from another table, or null. A page that has stopped can't
@@ -79,25 +87,32 @@ export const canSwitchTableAtom = atom((get) => {
   return get(isWalletHeldAtom) ? get(canSendAtom) : get(isAnsweredAtom);
 });
 
+/** Whether nothing here has to end before you go: no seat to leave and no money to wait for. */
+export const canGoNowAtom = atom(
+  (get) =>
+    get(stoppedStatusAtom) !== null ||
+    (get(canSwitchTableAtom) &&
+      get(heldSeatAtom) === null &&
+      !get(isWalletHeldAtom)),
+);
+
 /**
  * Goes to another table, once your seat here is left and your money is back in
  * your wallet, since no table seats you before then. False when you can't.
  */
 export const switchTableAtom = atom(
   null,
-  (get, set, table: string): boolean => {
+  (get, set, table: string, move: SwitchMove = "push"): boolean => {
     if (!get(canSwitchTableAtom)) {
       return false;
     }
-    const isStopped = get(stoppedStatusAtom) !== null;
-    const isSeated = get(heldSeatAtom) !== null;
-    if (isStopped || (!isSeated && !get(isWalletHeldAtom))) {
-      location.assign(tablePath(table));
+    if (get(canGoNowAtom)) {
+      set(tableSwitchAtom, { table, status: "going", move });
       return true;
     }
     set(rejectionAtom, null);
-    set(tableSwitchAtom, { table, status: "leaving" });
-    if (isSeated) {
+    set(tableSwitchAtom, { table, status: "leaving", move });
+    if (get(heldSeatAtom) !== null) {
       set(sendActionAtom, { type: "leave" });
     }
     return true;

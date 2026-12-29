@@ -12,11 +12,13 @@ import type {
   TableRequestFailure,
 } from "@/session/tableRequests";
 import {
+  announcementAtom,
   currentTableAtom,
   switchObstacleAtom,
   switchTableAtom,
   tableSwitchAtom,
 } from "@/state/blackjackAtoms";
+import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 import type { SwitchObstacle } from "@/state/switching";
 
 import { gameAt } from "../../apiContract.ts";
@@ -126,6 +128,22 @@ export const tableDialogAtom = atom(
     }
   },
 );
+
+/**
+ * Puts back what belongs to the table you're leaving and not to its
+ * connection. A table still being made is kept, so its code has somewhere to
+ * go, but the last request isn't, or the same name and game would ask for the
+ * first table again.
+ */
+export const leaveTableAtom = atom(null, (get, set) => {
+  set(tableDialogAtom, null);
+  set(rulesDialogAtom, null);
+  set(announcementAtom, null);
+  if (get(newTableAtom)?.kind !== "making") {
+    set(newTableAtom, null);
+    set(tableRequestAtom, null);
+  }
+});
 
 /** Why a code didn't take you to its table. */
 export type JoinFailure =

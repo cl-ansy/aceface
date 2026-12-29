@@ -9,7 +9,7 @@ import type {
 import { MAIN_TABLE } from "@/connection/tablePath";
 import type { AnyGame } from "@/state/games";
 
-/** The table this page is for: `main` or a code. */
+/** The table the page is at: `main`, `roulette` or a code. */
 export const currentTableAtom = atom(MAIN_TABLE);
 
 export const NO_SEAT_NAMES: SeatNames = new Map();

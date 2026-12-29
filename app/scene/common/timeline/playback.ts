@@ -48,6 +48,8 @@ export type Playback<Key, Piece, View, PublicView, Event> = {
   isInstant(): boolean;
   /** The next advance reports every slot, empty ones included, for a fresh mesh. */
   redrawAll(): void;
+  /** Ends what would still run once the table is left. */
+  close(): void;
 };
 
 /** An event waiting to land, and when it will have. */
@@ -93,6 +95,8 @@ export type GameMotion<View, PublicView, Event> = {
   shown?(view: PublicView): PublicView;
   /** After an advance has landed its events. */
   landed?(now: number): void;
+  /** Ends the motion's own timers. `stop` can't, since a landing or a resync keeps them. */
+  close?(): void;
 };
 
 /** What a game's motion can ask of the playback it's part of. */
@@ -340,6 +344,8 @@ export function createPlayback<
       pool.redrawAll();
       onWake();
     },
+
+    close: () => motion.close?.(),
 
     subscribe(listener) {
       listeners.add(listener);

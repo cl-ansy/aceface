@@ -81,13 +81,15 @@ export const REJECTION_MS = 4000;
  */
 export type Rejection = {
   readonly id: number;
-  /** `noAnswer` when the table never said, so what you sent may have gone through. `sessionEnded` when the server didn't know who asked for a marker. `switchFailed` when your money didn't come back in time to go to another table. */
+  /** `noAnswer` when the table never said, so what you sent may have gone through. `sessionEnded` when the server didn't know who asked for a marker. `switchFailed` when your money didn't come back in time to go to another table, or Back was held for no better reason. `handInTheWay` and `ballRolling` when it was held for your round. */
   readonly reason:
     | AnyGame["reason"]
     | HostRefusal
     | "noAnswer"
     | "sessionEnded"
-    | "switchFailed";
+    | "switchFailed"
+    | "handInTheWay"
+    | "ballRolling";
   /** What you'd sent, or null when nothing was waiting on an answer. */
   readonly sent: SentMessage | null;
 };

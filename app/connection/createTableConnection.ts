@@ -5,7 +5,6 @@ import type {
   GameTypes,
   TableConnection,
 } from "@/connection/TableConnection";
-import { tableAt } from "@/connection/tablePath";
 import type { Account } from "@/session/account";
 import { createGuestSession } from "@/session/guestSession";
 import { findTable } from "@/session/tableRequests";
@@ -17,18 +16,18 @@ const REMOTE_CONNECTION = "remote";
 const LOCAL_CONNECTION = "local";
 
 /** The parts of a window this reads, so tests can pass a stub. */
-type PageWindow = ConnectionWindow & {
-  readonly location: Pick<Location, "hostname" | "origin" | "pathname">;
+export type PageWindow = ConnectionWindow & {
+  readonly location: Pick<Location, "hostname" | "origin">;
 };
 
-/** `onAccount` hears who the player is. A local table has no accounts, so it never does. */
+/** The address can already be another table's, so it takes the one to connect to. `onAccount` hears who the player is. A local table has no accounts, so it never does. */
 export function createTableConnection<Game extends GameTypes>(
   win: PageWindow,
+  table: string,
   { onOwnClock, openLocal }: ConnectedGame<Game>,
   onAccount: (account: Account | null) => void,
 ): TableConnection<Game> {
-  const { hostname, origin, pathname } = win.location;
-  const table = tableAt(pathname);
+  const { hostname, origin } = win.location;
   const kind = import.meta.env.VITE_TABLE_CONNECTION ?? REMOTE_CONNECTION;
   if (kind === LOCAL_CONNECTION) {
     return openLocal(table);

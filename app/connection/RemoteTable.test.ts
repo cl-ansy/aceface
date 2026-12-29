@@ -95,7 +95,7 @@ async function connect(
   const connection = createRemoteTable<BlackjackTypes>({
     socketUrl: SOCKET_URL,
     lookUp,
-    session: { signIn },
+    session: { signIn, close: vi.fn() },
     win,
     onOwnClock,
     random,

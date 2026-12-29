@@ -36,6 +36,7 @@
     "@radix-ui/react-tabs": "^1.2.6",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
+    "@tanstack/react-router": "^1.172.1",
     "better-auth": "1.7.31",
     "camera-controls": "^3.1.2",
     "class-variance-authority": "^0.7.1",

@@ -28,6 +28,8 @@ export type SignInResult =
 export type GuestSession = {
   /** Finds the player's session, or makes them a guest when they have none and this browser had no account with an email. */
   signIn(): Promise<SignInResult>;
+  /** Ends a sign-in's wait for Turnstile, or keeps it from starting one. */
+  close(): void;
 };
 
 type Found = "signedIn" | "signedOut" | "unreachable";
@@ -37,13 +39,16 @@ type TryResult = SignInResult | "accountChanged";
 
 /**
  * `requestToken` rejects once its signal aborts, which a change of account
- * does, in another tab or by a link opened in this one. `onAccount` hears who
- * the player is each time that's asked, null once they're signed out.
+ * does, in another tab or by a link opened in this one, and so does `close`.
+ * `onAccount` hears who the player is each time that's asked, null once they're
+ * signed out.
  */
 export function createGuestSession(
   requestToken: (signal: AbortSignal) => Promise<string>,
   onAccount: (account: Account | null) => void,
 ): GuestSession {
+  const closing = new AbortController();
+
   /**
    * Only `signedOut` makes a new guest. Its cookie replaces the old one, which
    * is a guest's only key to their wallet.
@@ -84,8 +89,13 @@ export function createGuestSession(
   ): Promise<TryResult> {
     let token: string;
     try {
-      token = await requestToken(accountChanged);
+      token = await requestToken(
+        AbortSignal.any([accountChanged, closing.signal]),
+      );
     } catch (error) {
+      if (closing.signal.aborted) {
+        return "unreachable";
+      }
       if (accountChanged.aborted) {
         return "accountChanged";
       }
@@ -152,6 +162,9 @@ export function createGuestSession(
         result = await trySignIn();
       }
       return result;
+    },
+    close() {
+      closing.abort();
     },
   };
 }

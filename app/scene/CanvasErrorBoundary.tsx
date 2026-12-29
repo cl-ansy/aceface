@@ -9,7 +9,11 @@ import {
 } from "@/scene/canvasFailure";
 import type { FailureKind } from "@/scene/canvasFailure";
 
-type Props = { children: ReactNode };
+type Props = {
+  /** The open table. Another one gets a try of its own after a failure. */
+  table: string | null;
+  children: ReactNode;
+};
 type State = {
   failure: FailureKind | null;
   /** What the browser said of it. */
@@ -46,6 +50,12 @@ export default class CanvasErrorBoundary extends Component<Props, State> {
     const reason = kind === "noWebGL" ? webGLFailureReason() : null;
     this.setState({ reason });
     void reportFailure(kind, error, reason);
+  }
+
+  override componentDidUpdate({ table }: Props) {
+    if (table !== this.props.table && this.state.failure !== null) {
+      this.setState({ failure: null, reason: null });
+    }
   }
 
   override render() {

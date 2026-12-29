@@ -3,8 +3,10 @@ import { useAtomValue } from "jotai";
 
 import { orLoadFailed } from "@/components/LoadFailed";
 import { Announcement } from "@/scene/common/hud/Announcement";
+import TableScene from "@/scene/common/scenes/TableScene";
 import { statsAtom } from "@/scene/dev/statsAtom";
 import StatsFailed from "@/scene/dev/StatsFailed";
+import RouletteControls from "@/scene/roulette/camera/RouletteControls";
 import { LayoutButtons } from "@/scene/roulette/hud/LayoutButtons";
 import { RouletteBar } from "@/scene/roulette/hud/RouletteBar";
 import Chips from "@/scene/roulette/pieces/Chips";
@@ -19,7 +21,7 @@ const Stats = orLoadFailed(() => import("@/scene/dev/Stats"), StatsFailed);
 export default function RouletteScene() {
   const statsOn = useAtomValue(statsAtom);
   return (
-    <>
+    <TableScene controls={<RouletteControls />}>
       <RouletteMesh />
       <ChipShadows />
       <Chips />
@@ -36,6 +38,6 @@ export default function RouletteScene() {
           <Stats />
         </Suspense>
       ) : null}
-    </>
+    </TableScene>
   );
 }
