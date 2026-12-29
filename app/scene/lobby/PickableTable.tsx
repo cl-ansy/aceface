@@ -18,15 +18,20 @@ export function PickableTable({
   table,
   children,
 }: {
-  readonly table: LobbyTableView;
+  readonly table: LobbyTableView | null;
   readonly children: ReactNode;
 }) {
-  const isYours = useAtomValue(seatTableAtom) === table.name;
+  const isYours = useAtomValue(seatTableAtom) === table?.name;
   const isInLobby = useAtomValue(currentTableAtom) === null;
   const isStopped = useAtomValue(lobbyStoppedAtom) !== null;
   const setHovered = useSetAtom(hoveredTableAtom);
   const switchTable = useSetAtom(switchTableAtom);
-  if (!isInLobby || isStopped || tableAction(table, isYours) === null) {
+  if (
+    table === null ||
+    !isInLobby ||
+    isStopped ||
+    tableAction(table, isYours) === null
+  ) {
     return <group>{children}</group>;
   }
   return (

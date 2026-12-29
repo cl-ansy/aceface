@@ -2,10 +2,12 @@ import { atom } from "jotai";
 import { selectAtom } from "jotai/utils";
 
 import { tablePlace } from "@/lib/lobby";
+import type { Placement } from "@/lib/table";
 import { hasLobbyAtom, lobbyStoppedAtom, lobbyViewAtom } from "@/state/lobby";
 import { currentTableAtom } from "@/state/table";
 
-import { parseLobbyTable } from "../../apiContract.ts";
+import { gameAt, parseLobbyTable } from "../../apiContract.ts";
+import type { GameName, LobbyTableView } from "../../apiContract.ts";
 
 /** Whether the lobby can't be drawn, for want of WebGL or of its files. */
 export const hasLobbySceneFailedAtom = atom(false);
@@ -24,7 +26,7 @@ export const landingAtom = atom<Landing | null>(null);
 /** The table whose full model is on the GPU, or null. */
 export const warmTableAtom = atom<string | null>(null);
 
-/** The lobby's tables that are drawn in it. One with no place is only in the list. */
+/** The tables the lobby lists that have a place in it. One with none is only in the list. */
 export const placedTablesAtom = atom((get) =>
   (get(lobbyViewAtom)?.tables ?? []).flatMap((table) => {
     const game = parseLobbyTable(table.name)?.game;
@@ -35,15 +37,6 @@ export const placedTablesAtom = atom((get) =>
   }),
 );
 
-/** Where they stand, the same array until one comes or goes. */
-export const tablePlacesAtom = selectAtom(
-  placedTablesAtom,
-  (tables) => tables.map(({ place }) => place),
-  (before, after) =>
-    before.length === after.length &&
-    before.every((place, index) => place === after[index]),
-);
-
 /** Where the open table stands in the lobby that's drawn round it, or null in the lobby and at a table on a floor of its own. */
 export const openPlaceAtom = atom((get) => {
   const table = get(currentTableAtom);
@@ -51,6 +44,45 @@ export const openPlaceAtom = atom((get) => {
     ? null
     : (tablePlace(table) ?? null);
 });
+
+type DrawnTable = {
+  readonly name: string;
+  readonly game: GameName;
+  readonly place: Placement;
+  /** Null for the open one, which isn't for picking. */
+  readonly table: LobbyTableView | null;
+};
+
+/** What the lobby has standing in it. The open table keeps its place once the lobby doesn't list it, as when it has turned you away, and has it to itself, since another lobby's table can stand in the same corner. */
+export const drawnTablesAtom = atom((get): ReadonlyArray<DrawnTable> => {
+  const listed = get(placedTablesAtom).map(
+    ({ table, game, place }): DrawnTable => ({
+      name: table.name,
+      game,
+      place,
+      table,
+    }),
+  );
+  const name = get(currentTableAtom);
+  const place = get(openPlaceAtom);
+  if (name === null || place === null) {
+    return listed;
+  }
+  const open = { name, game: gameAt(name), place, table: null };
+  const corner = listed.findIndex(
+    ({ place: { x, z } }) => x === place.x && z === place.z,
+  );
+  return corner === -1 ? [...listed, open] : listed.with(corner, open);
+});
+
+/** Where those stand, the same array until one comes or goes. */
+export const tablePlacesAtom = selectAtom(
+  drawnTablesAtom,
+  (tables) => tables.map(({ place }) => place),
+  (before, after) =>
+    before.length === after.length &&
+    before.every((place, index) => place === after[index]),
+);
 
 /** Whether the camera is where the page is, in the lobby or at the open table. */
 export const isLandedAtom = atom((get) => {

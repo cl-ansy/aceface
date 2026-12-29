@@ -21,9 +21,9 @@ import { PickableTable } from "@/scene/lobby/PickableTable";
 import { LOBBY_ORIGIN, Placed, PlacedAtOrigin } from "@/scene/lobby/Placed";
 import { ui } from "@/scene/ui";
 import {
+  drawnTablesAtom,
   isTableShownAtom,
   openPlaceAtom,
-  placedTablesAtom,
   pointedTableAtom,
   tablePlacesAtom,
 } from "@/state/lobbyScene";
@@ -40,22 +40,19 @@ const DARK = 0;
 /** A game's low tables, all drawn from its one file. It loads with the lobby whatever the server lists, or the lobby would go again once a table comes. */
 function LowTables({ game }: { readonly game: GameName }) {
   const nodes = useModelNodes(LOW_MODEL_PATHS[game]);
-  const tables = useAtomValue(placedTablesAtom);
-  const openPlace = useAtomValue(openPlaceAtom);
+  const tables = useAtomValue(drawnTablesAtom);
+  const openTable = useAtomValue(currentTableAtom);
   const isTableShown = useAtomValue(isTableShownAtom);
   const pointedTable = useAtomValue(pointedTableAtom);
-  const ofGame = tables.filter((placed) => placed.game === game);
-  return ofGame.map(({ table, place }) => (
-    <Placed key={table.name} place={place}>
+  const ofGame = tables.filter((drawn) => drawn.game === game);
+  return ofGame.map(({ name, table, place }) => (
+    <Placed key={name} place={place}>
       <PickableTable table={table}>
         <LowTable
           game={game}
           nodes={nodes}
-          isEdgeLit={table.name === pointedTable}
-          // By its corner, since the lobby can change under a table that's open.
-          isReplaced={
-            place.x === openPlace?.x && place.z === openPlace.z && isTableShown
-          }
+          isEdgeLit={name === pointedTable}
+          isReplaced={name === openTable && isTableShown}
         />
       </PickableTable>
     </Placed>
