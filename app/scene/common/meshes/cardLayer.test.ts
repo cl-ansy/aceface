@@ -39,13 +39,13 @@ function cardInstances() {
   );
 }
 
-function patchedStandardShader(side: CardSide) {
+function patchedStandardShader(side: CardSide, isGlowing?: boolean) {
   const shader = {
     vertexShader: ShaderLib.standard.vertexShader,
     fragmentShader: ShaderLib.standard.fragmentShader,
     uniforms: {},
   };
-  patchCardShader(shader, cardTexture(), side);
+  patchCardShader(shader, cardTexture(), side, isGlowing);
   return shader;
 }
 
@@ -61,6 +61,31 @@ describe("patchCardShader", () => {
       `vec3( vArrayMapUv, ${BACK_LAYER}.0 )`,
     );
   });
+});
+
+describe("a card's glow", () => {
+  const GLOW = "totalEmissiveRadiance +=";
+
+  it.each(["face", "back"] as const)("is on the %s by default", (side) => {
+    expect(patchedStandardShader(side).fragmentShader).toContain(GLOW);
+  });
+
+  it.each(["face", "back"] as const)("can be left off the %s", (side) => {
+    expect(patchedStandardShader(side, false).fragmentShader).not.toContain(
+      GLOW,
+    );
+  });
+
+  it.each(["face", "back"] as const)(
+    "compiles the %s without it as a program of its own",
+    (side) => {
+      const texture = cardTexture();
+
+      expect(
+        createCardSideMaterial(texture, side, false).customProgramCacheKey(),
+      ).not.toBe(createCardSideMaterial(texture, side).customProgramCacheKey());
+    },
+  );
 });
 
 describe("createCardSideMaterial", () => {

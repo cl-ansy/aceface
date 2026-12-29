@@ -20,8 +20,14 @@ function fill(
   model: Mesh,
   texture: CompressedArrayTexture,
   float: ReadonlyArray<FloatChip>,
+  isGlowing: boolean,
 ): ChipInstances {
-  const instances = createChipInstances(model, texture, float.length);
+  const instances = createChipInstances(
+    model,
+    texture,
+    float.length,
+    isGlowing,
+  );
   float.forEach(({ denomination, pose }, index) => {
     instances.mesh.setMatrixAt(
       index,
@@ -41,17 +47,20 @@ export function createFloatInstances(
   float: ReadonlyArray<FloatChip>,
   models: { readonly chip: Mesh; readonly floatChip: Mesh },
   texture: CompressedArrayTexture,
+  isGlowing = true,
 ): FloatInstances {
   return {
     ends: fill(
       models.chip,
       texture,
       float.filter(({ runEnd }) => runEnd),
+      isGlowing,
     ),
     inner: fill(
       models.floatChip,
       texture,
       float.filter(({ runEnd }) => !runEnd),
+      isGlowing,
     ),
   };
 }

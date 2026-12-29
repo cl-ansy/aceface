@@ -54,6 +54,7 @@ const PROGRAM_KEYS: Readonly<Record<CardSide, string>> = {
   face: "card-face",
   back: "card-back",
 };
+const NO_GLOW_SUFFIX = "-no-glow";
 
 /**
  * What the card layer's frame writes: a matrix and a texture layer per slot,
@@ -68,12 +69,13 @@ export type CardInstances = {
 /**
  * Samples the card from the texture array: the instance's layer on the
  * face, which glows a little, and the back's layer on the back, its mark in
- * foil.
+ * foil. Without `isGlowing` both show only what light falls on them.
  */
 export function patchCardShader(
   shader: ShaderSource,
   texture: CompressedArrayTexture,
   side: CardSide,
+  isGlowing = true,
 ): void {
   patchArrayMapShader(
     shader,
@@ -83,8 +85,8 @@ export function patchCardShader(
       : { attribute: CARD_LAYER_ATTRIBUTE },
   );
   if (side === "back") {
-    patchFoilShader(shader, CARD_BACK_FOIL);
-  } else {
+    patchFoilShader(shader, CARD_BACK_FOIL, isGlowing);
+  } else if (isGlowing) {
     shader.fragmentShader = replaceChunk(
       shader.fragmentShader,
       "emissivemap_fragment",
@@ -97,13 +99,17 @@ totalEmissiveRadiance += diffuseColor.rgb * ${CARD_FACE_GLOW.toFixed(3)};`,
 export function createCardSideMaterial(
   texture: CompressedArrayTexture,
   side: CardSide,
+  isGlowing = true,
 ): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ roughness: CARD_ROUGHNESS });
   listArrayMap(material, texture);
   material.onBeforeCompile = (shader) => {
-    patchCardShader(shader, texture, side);
+    patchCardShader(shader, texture, side, isGlowing);
   };
-  material.customProgramCacheKey = () => PROGRAM_KEYS[side];
+  const key = isGlowing
+    ? PROGRAM_KEYS[side]
+    : `${PROGRAM_KEYS[side]}${NO_GLOW_SUFFIX}`;
+  material.customProgramCacheKey = () => key;
   return material;
 }
 
@@ -127,6 +133,7 @@ export function createCardInstances(
   texture: CompressedArrayTexture,
   card: BufferGeometry,
   shadow: Mesh,
+  isGlowing = true,
 ): CardInstances {
   // A copy, since it takes the layer attribute and goes with the mesh, and
   // the card's geometry is shared.
@@ -137,8 +144,8 @@ export function createCardInstances(
   ).setUsage(DynamicDrawUsage);
   geometry.setAttribute(CARD_LAYER_ATTRIBUTE, layers);
   const materials: Array<Material> = [
-    createCardSideMaterial(texture, "face"),
-    createCardSideMaterial(texture, "back"),
+    createCardSideMaterial(texture, "face", isGlowing),
+    createCardSideMaterial(texture, "back", isGlowing),
     new MeshStandardMaterial({
       color: CARD_EDGE_COLOR,
       roughness: CARD_EDGE_ROUGHNESS,

@@ -59,6 +59,18 @@ describe("createChipMaterial", () => {
   });
 });
 
+describe("a chip without its glow", () => {
+  it("compiles as a program of its own", () => {
+    const texture = chipTexture();
+
+    expect(
+      createChipMaterial(modelChip(), texture, false).customProgramCacheKey(),
+    ).not.toBe(
+      createChipMaterial(modelChip(), texture).customProgramCacheKey(),
+    );
+  });
+});
+
 describe("createChipInstances", () => {
   it("gives every instance a layer", () => {
     const { layers } = createChipInstances(

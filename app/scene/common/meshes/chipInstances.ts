@@ -11,6 +11,7 @@ import type { ShaderSource } from "@/scene/common/shaders/shaderSource";
 
 export const CHIP_LAYER_ATTRIBUTE = "chipLayer";
 const CHIP_PROGRAM_KEY = "chip";
+const NO_GLOW_PROGRAM_KEY = "chip-no-glow";
 
 /**
  * The mark is the only gold on a chip's white badge, so within the badge how
@@ -46,19 +47,21 @@ export type ChipInstances = {
   readonly nodeMatrix: Matrix4;
 };
 
-/** Samples the chip's base colour from the instance's layer of the texture array, its mark in foil. */
+/** Samples the chip's base colour from the instance's layer of the texture array, its mark in foil, which glows a little unless told not to. */
 export function patchChipShader(
   shader: ShaderSource,
   texture: CompressedArrayTexture,
+  isGlowing = true,
 ): void {
   patchArrayMapShader(shader, texture, { attribute: CHIP_LAYER_ATTRIBUTE });
-  patchFoilShader(shader, CHIP_FOIL);
+  patchFoilShader(shader, CHIP_FOIL, isGlowing);
 }
 
 /** A copy of the model's chip material that takes its base colour from `texture`. */
 export function createChipMaterial(
   chip: Mesh,
   texture: CompressedArrayTexture,
+  isGlowing = true,
 ): Material {
   const model = chip.material;
   if (Array.isArray(model) || !("isMeshStandardMaterial" in model)) {
@@ -67,9 +70,10 @@ export function createChipMaterial(
   const material = model.clone();
   listArrayMap(material, texture);
   material.onBeforeCompile = (shader) => {
-    patchChipShader(shader, texture);
+    patchChipShader(shader, texture, isGlowing);
   };
-  material.customProgramCacheKey = () => CHIP_PROGRAM_KEY;
+  const key = isGlowing ? CHIP_PROGRAM_KEY : NO_GLOW_PROGRAM_KEY;
+  material.customProgramCacheKey = () => key;
   return material;
 }
 
@@ -81,13 +85,14 @@ export function createChipInstances(
   chip: Mesh,
   texture: CompressedArrayTexture,
   capacity: number,
+  isGlowing = true,
 ): ChipInstances {
   const geometry = chip.geometry.clone();
   const layers = new InstancedBufferAttribute(new Float32Array(capacity), 1);
   geometry.setAttribute(CHIP_LAYER_ATTRIBUTE, layers);
   const mesh = new InstancedMesh(
     geometry,
-    createChipMaterial(chip, texture),
+    createChipMaterial(chip, texture, isGlowing),
     capacity,
   );
   const nodeMatrix = new Matrix4().compose(

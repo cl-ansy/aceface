@@ -1,100 +1,21 @@
 import { useCallback, useRef } from "react";
-import { Matrix4 } from "three";
 import { useFrame } from "@react-three/fiber";
 import { useAtomValue } from "jotai";
 
-import { TABLE } from "@/lib/table";
-import { cardBow } from "@/scene/blackjack/pieces/cardBow";
 import CardLayer from "@/scene/blackjack/pieces/CardLayer";
-import {
-  cardShadowMatrix,
-  cardShadowStrength,
-} from "@/scene/blackjack/pieces/cardShadow";
 import ChipLayer from "@/scene/blackjack/pieces/ChipLayer";
-import {
-  chipShadowMatrix,
-  chipShadowStrength,
-} from "@/scene/common/meshes/chipShadow";
-import { HIDDEN_MATRIX, poseMatrix } from "@/scene/common/meshes/poseMatrix";
-import { CHIP_REST_Y } from "@/scene/blackjack/pieces/layout";
+import { drawCard, drawChip } from "@/scene/blackjack/pieces/drawPieces";
 import ShoeStack from "@/scene/blackjack/pieces/ShoeStack";
 import {
   blockMatrix,
   cutCardMatrix,
   standingShoe,
 } from "@/scene/blackjack/pieces/shoeStackBody";
-import type { InstanceFrame } from "@/scene/common/timeline/instancePool";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 import type { CardInstances } from "@/scene/common/meshes/cardLayer";
-import { setCardBow } from "@/scene/common/meshes/cardLayer";
 import type { ChipLayerInstances } from "@/scene/common/meshes/chipLayer";
-import type { FeltShadows } from "@/scene/common/meshes/feltShadow";
 import type { ShoeStackParts } from "@/scene/common/meshes/shoeStack";
 import { timelineAtom } from "@/state/blackjackAtoms";
-
-const matrix = new Matrix4();
-
-function drawShadow(
-  { mesh, strengths, nodeMatrix }: FeltShadows,
-  frame: InstanceFrame,
-  strengthOf: typeof cardShadowStrength,
-  matrixOf: typeof cardShadowMatrix,
-) {
-  const strength = frame.visible ? strengthOf(frame.pose) : 0;
-  mesh.setMatrixAt(
-    frame.slot,
-    strength > 0
-      ? matrixOf(frame.pose, frame.jitter, nodeMatrix, matrix)
-      : HIDDEN_MATRIX,
-  );
-  strengths.setX(frame.slot, strength);
-  mesh.instanceMatrix.needsUpdate = true;
-  strengths.needsUpdate = true;
-}
-
-function drawCard(
-  { mesh, layers, shadows }: CardInstances,
-  frame: InstanceFrame,
-) {
-  mesh.setMatrixAt(
-    frame.slot,
-    frame.visible
-      ? poseMatrix(frame.pose, frame.jitter, matrix)
-      : HIDDEN_MATRIX,
-  );
-  layers.setX(frame.slot, frame.layer);
-  setCardBow(mesh, frame.slot, cardBow(frame.pose));
-  mesh.instanceMatrix.needsUpdate = true;
-  layers.needsUpdate = true;
-
-  drawShadow(shadows, frame, cardShadowStrength, cardShadowMatrix);
-}
-
-const feltChipShadowStrength: typeof cardShadowStrength = (pose) =>
-  chipShadowStrength(pose, TABLE.feltY, CHIP_REST_Y);
-
-const feltChipShadowMatrix: typeof cardShadowMatrix = (
-  pose,
-  jitter,
-  nodeMatrix,
-  target,
-) => chipShadowMatrix(pose, jitter, TABLE.feltY, nodeMatrix, target);
-
-function drawChip(
-  { chips: { mesh, layers, nodeMatrix }, shadows }: ChipLayerInstances,
-  frame: InstanceFrame,
-) {
-  mesh.setMatrixAt(
-    frame.slot,
-    frame.visible
-      ? poseMatrix(frame.pose, frame.jitter, matrix).multiply(nodeMatrix)
-      : HIDDEN_MATRIX,
-  );
-  layers.setX(frame.slot, frame.layer);
-  mesh.instanceMatrix.needsUpdate = true;
-  layers.needsUpdate = true;
-  drawShadow(shadows, frame, feltChipShadowStrength, feltChipShadowMatrix);
-}
 
 /**
  * Fills the shoe behind its front card with the cards the display shows, so

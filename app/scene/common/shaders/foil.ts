@@ -40,13 +40,25 @@ function vec3(values: Rgb): string {
   return `vec3( ${values.map((value) => value.toFixed(3)).join(", ")} )`;
 }
 
+/** The gold's own light, and a glint that sweeps across it. */
+function foilGlow(foil: Foil): string {
+  return `  float band = dot( art, vec2( 0.5, 0.35 ) ) - dot( view.xz, vec2( 1.8, 1.1 ) );
+  float glint = pow( max( 0.0, 0.5 + 0.5 * cos( PI2 * band ) ), ${foil.glintSharpness.toFixed(1)} );
+  totalEmissiveRadiance += foil * ( gold * ${foil.glow.toFixed(3)} + mix( gold, vec3( 1.0 ), ${foil.glintWhiteness.toFixed(3)} ) * glint * 0.6 );`;
+}
+
 /**
  * Prints part of an instance's art in gold foil. The colour and glint follow
  * the camera's direction in the piece's own frame, so they shift as it
  * slides, turns or is orbited, and hold still when nothing moves. Goes on
- * after patchArrayMapShader, whose vArrayMapUv the mask reads.
+ * after patchArrayMapShader, whose vArrayMapUv the mask reads. Without
+ * `isGlowing` the gold shows only what light falls on it.
  */
-export function patchFoilShader(shader: ShaderSource, foil: Foil): void {
+export function patchFoilShader(
+  shader: ShaderSource,
+  foil: Foil,
+  isGlowing = true,
+): void {
   shader.vertexShader = replaceChunk(
     shader.vertexShader,
     "common",
@@ -80,12 +92,10 @@ ${foil.mask}
   vec3 view = normalize( vFoilView );
   float phase = dot( art, vec2( 0.45, 0.7 ) ) + dot( view.xz, vec2( 1.6, 2.2 ) );
   vec3 gold = ${vec3(foil.base)} + ${vec3(foil.swing)} * cos( PI2 * ( phase + ${vec3(FOIL_SHIFT)} ) );
-  float band = dot( art, vec2( 0.5, 0.35 ) ) - dot( view.xz, vec2( 1.8, 1.1 ) );
-  float glint = pow( max( 0.0, 0.5 + 0.5 * cos( PI2 * band ) ), ${foil.glintSharpness.toFixed(1)} );
   diffuseColor.rgb = mix( diffuseColor.rgb, gold * 0.6, foil );
   metalnessFactor = mix( metalnessFactor, FOIL_METALNESS, foil );
   roughnessFactor = mix( roughnessFactor, FOIL_ROUGHNESS, foil );
-  totalEmissiveRadiance += foil * ( gold * ${foil.glow.toFixed(3)} + mix( gold, vec3( 1.0 ), ${foil.glintWhiteness.toFixed(3)} ) * glint * 0.6 );
+${isGlowing ? foilGlow(foil) : ""}
 }`,
   );
 }
