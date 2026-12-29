@@ -19,7 +19,7 @@ import type {
 import { fakeLobby, lobbyView } from "@/connection/testing/fakeLobby";
 import { fakeWindow } from "@/connection/testing/fakeWindow";
 import { createPlaceOpener, openTableAtom } from "@/navigation/openTable";
-import { createTableRouter } from "@/navigation/router";
+import { createTableRouter, TRAVERSAL_TIMEOUT_MS } from "@/navigation/router";
 import { bindLobby } from "@/state/bindLobby";
 import { rejectionAtom, switchTableAtom } from "@/state/blackjackAtoms";
 import { seatTableAtom } from "@/state/lobby";
@@ -45,6 +45,8 @@ const OTHER_LOBBY = "XYZ789";
 const OTHER_LOBBY_PATH = "/l/XYZ789";
 const LOBBY_TABLE = "K7M2QX-blackjack-1";
 const LOBBY_TABLE_PATH = "/l/K7M2QX/blackjack";
+/** Longer than two taps are apart. */
+const BACK_MS = 5;
 
 vi.hoisted(() => vi.resetModules());
 vi.mock("@/scene/Canvas", () => ({ default: () => null }));
@@ -62,6 +64,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   router?.history.destroy();
   router = null;
 });
@@ -291,7 +294,7 @@ async function lobbyTab(path: string, seatTable: string | null = null) {
       await settle();
     },
     /** Picks a table as fast as taps come, which is a task apart. */
-    async tap(table: string, taps: number) {
+    async tap(table: string | null, taps: number) {
       for (let tap = 0; tap < taps; tap += 1) {
         store.set(switchTableAtom, table);
         await vi.advanceTimersByTimeAsync(0);
@@ -392,6 +395,35 @@ describe("the lobby's address", () => {
     await go(null);
 
     expect([at(), history.length]).toEqual([[LOBBY_PATH, null], entries]);
+  });
+
+  it("is where two presses to leave a table lead, though going back takes a while", async () => {
+    const { send, go, tap, at } = await lobbyTab("/");
+    await send(OTHER_LOBBY);
+    await go(null, LOBBY);
+    await send(LOBBY);
+    await go(LOBBY_TABLE);
+    const back = history.back.bind(history);
+    vi.spyOn(history, "back").mockImplementation(() => {
+      setTimeout(back, BACK_MS);
+    });
+
+    await tap(null, 2);
+
+    expect(at()).toEqual([LOBBY_PATH, null]);
+  });
+
+  it("can be asked for again when going back led nowhere", async () => {
+    const { send, go, at } = await lobbyTab("/");
+    await send(LOBBY);
+    await go(LOBBY_TABLE);
+    vi.spyOn(history, "back").mockImplementationOnce(() => undefined);
+    await go(null);
+    await act(() => vi.advanceTimersByTimeAsync(TRAVERSAL_TIMEOUT_MS));
+
+    await go(null);
+
+    expect(at()).toEqual([LOBBY_PATH, null]);
   });
 
   it("is where leaving leads from a table you opened by its link", async () => {

@@ -36,6 +36,9 @@ const LOBBY_REFUSALS: ReadonlyMap<LobbyFailure, LobbyRefusal> = new Map([
   ["missing", "lobbyGone"],
 ]);
 
+/** How long a Back or Forward of the page's own has to land. One that leads nowhere never says so. */
+export const TRAVERSAL_TIMEOUT_MS = 1000;
+
 type HistoryAction = Parameters<BlockerFn>[0]["action"];
 
 /** How to make a move again that was held. A jump over several entries becomes a new one. */
@@ -73,6 +76,28 @@ export function createTableRouter(
   const { history } = router;
   /** The last held move to another lobby, so an earlier one's answer doesn't count. */
   let latestMove: symbol | null = null;
+  /** Ends the wait for a Back or Forward of the page's own, or null with none on its way. */
+  let traversal: ReturnType<typeof setTimeout> | null = null;
+
+  function endTraversal(): void {
+    if (traversal !== null) {
+      clearTimeout(traversal);
+      traversal = null;
+    }
+  }
+
+  history.subscribe(endTraversal);
+
+  /** One at a time, since the address stays the old one until it lands, and a second would go an entry too far. */
+  function traverse(
+    move: "back" | "forward",
+    options?: Parameters<typeof history.back>[0],
+  ): void {
+    if (traversal === null) {
+      traversal = setTimeout(endTraversal, TRAVERSAL_TIMEOUT_MS);
+      history[move](options);
+    }
+  }
 
   /** Leaves for the place Back or Forward led to, or says why not. */
   function leaveFor({ lobby, table }: Place, action: HistoryAction): void {
@@ -142,7 +167,7 @@ export function createTableRouter(
       history.location.state.fromLobby === lobby
     ) {
       // Or each table you go to and leave would add two entries to press Back through.
-      history.back();
+      traverse("back");
       return;
     }
     const place = { lobby, table };
@@ -161,15 +186,13 @@ export function createTableRouter(
   }
 
   function go(place: Place, move: SwitchMove): void {
-    switch (move) {
-      case "push":
-        push(place);
-        return;
-      case "back":
-        history.back();
-        return;
-      case "forward":
-        history.forward();
+    if (traversal !== null) {
+      return;
+    }
+    if (move === "push") {
+      push(place);
+    } else {
+      traverse(move);
     }
   }
 
@@ -195,7 +218,7 @@ export function createTableRouter(
           history.location.state.fromLobby === place.lobby
         ) {
           // Or Back would lead from the lobby to itself.
-          history.back({ ignoreBlocker: true });
+          traverse("back", { ignoreBlocker: true });
           return;
         }
         history.replace(placePath(place), {}, { ignoreBlocker: true });
