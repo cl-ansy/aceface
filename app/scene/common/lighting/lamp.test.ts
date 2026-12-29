@@ -7,8 +7,8 @@ import {
   reflectedBrightness,
   REFLECTED_WIDTH,
   sideFeltLight,
-} from "@/scene/dev/lamp/lamp";
-import type { LampSpot } from "@/scene/dev/lamp/lamp";
+} from "@/scene/common/lighting/lamp";
+import type { LampSpot } from "@/scene/common/lighting/lamp";
 
 const STEPS = 200;
 

@@ -19,8 +19,12 @@ import {
   LAMP_TARGET,
   reflectedBrightness,
   REFLECTED_WIDTH,
-} from "@/scene/dev/lamp/lamp";
-import type { LampLight, LampRig, LampSpot } from "@/scene/dev/lamp/lamp";
+} from "@/scene/common/lighting/lamp";
+import type {
+  LampLight,
+  LampRig,
+  LampSpot,
+} from "@/scene/common/lighting/lamp";
 
 const REFLECTED_THICKNESS = 0.1;
 const SHADOW_NEAR = 20;

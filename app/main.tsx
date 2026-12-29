@@ -10,7 +10,7 @@ import "@/styles/globals.css";
 import { orLoadFailed } from "@/components/LoadFailed";
 import { createLobbyConnection } from "@/connection/createLobbyConnection";
 import { MAIN_TABLE, placeAt } from "@/connection/tablePath";
-import { LAMP_PARAM, LOBBY_PARAM, REPLAY_PARAM } from "@/dev/devParams";
+import { LOBBY_PARAM, REPLAY_PARAM } from "@/dev/devParams";
 import { GameFailed } from "@/navigation/GameFailed";
 import { watchForNewVersion } from "@/navigation/newVersion";
 import { createPlaceOpener, openTableAtom } from "@/navigation/openTable";
@@ -71,15 +71,6 @@ function lobbyPage(): ReactNode {
   return <TablePage />;
 }
 
-/** The blackjack table under the lamp from the Blender renders, with no table to connect to. */
-function lampPage(): ReactNode {
-  atomStore.set(openTableAtom, {
-    table: LAMP_PARAM,
-    Page: orLoadFailed(() => import("@/scene/dev/lamp/LampPage"), GameFailed),
-  });
-  return <TablePage />;
-}
-
 function tablesPage(): ReactNode {
   bindAccountChanges(atomStore);
   // Before the router, which would keep a link's token with the address.
@@ -126,9 +117,6 @@ function page(): ReactNode {
   const params = new URLSearchParams(window.location.search);
   if (params.has(REPLAY_PARAM)) {
     return replayPage();
-  }
-  if (params.has(LAMP_PARAM)) {
-    return lampPage();
   }
   return params.has(LOBBY_PARAM) ? lobbyPage() : tablesPage();
 }

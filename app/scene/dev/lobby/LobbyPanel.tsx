@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useState } from "react";
+import type { ReactNode } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
@@ -20,10 +21,45 @@ import {
 import { LOBBY_TABLES, MORE_LOBBY_TABLES } from "@/scene/dev/lobby/lobbyTables";
 import { TABLE_VIEWS } from "@/scene/dev/lobby/lobbyViews";
 import { readingsText } from "@/scene/dev/lobby/readings";
-import { Choice, Row } from "@/scene/dev/PanelRow";
 import { statsAtom } from "@/scene/dev/statsAtom";
 
 const READ_EVERY_MS = 1000;
+
+function Choice({
+  isOn,
+  onClick,
+  children,
+}: {
+  readonly isOn?: boolean;
+  readonly onClick: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Button
+      className="flex-auto px-1"
+      variant={isOn === true ? "main" : "side"}
+      size="side"
+      aria-pressed={isOn}
+      onClick={onClick}
+    >
+      {children}
+    </Button>
+  );
+}
+
+function Row({
+  label,
+  children,
+}: {
+  readonly label: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-0.5">
+      {children}
+    </div>
+  );
+}
 
 /** Where you can go from the lobby. */
 function Tables() {
