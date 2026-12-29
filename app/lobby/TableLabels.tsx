@@ -8,6 +8,7 @@ import { BAR_ID, LOBBY_HEADER_ID } from "@/lib/barFocus";
 import { formatAmount } from "@/lib/currency";
 import type { Placement } from "@/lib/table";
 import { cn } from "@/lib/utils";
+import { FreeSeats } from "@/lobby/FreeSeats";
 import { labelPlaces } from "@/lobby/labelPlaces";
 import type { Box, LabelledTable, LabelPlace } from "@/lobby/labelPlaces";
 import {
@@ -89,18 +90,6 @@ function placeLabel(label: HTMLElement, place: LabelPlace | undefined): void {
     label.dataset.notch = place.notchSide;
     label.style.setProperty("--notch", `${place.notch}px`);
   }
-}
-
-function FreeSeats({ seats, taken }: Pick<LobbyTableView, "seats" | "taken">) {
-  const free = Math.max(seats - taken.length, 0);
-  return free === 0 ? (
-    <span>No seats free</span>
-  ) : (
-    <span>
-      <span className="text-text font-bold">{free}</span>{" "}
-      {free === 1 ? "seat free" : "seats free"}
-    </span>
-  );
 }
 
 function TableLabel({

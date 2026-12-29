@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
@@ -5,6 +6,7 @@ import type { StoppedStatus } from "@/connection/TableConnection";
 import { BAR_ID, focusBar } from "@/lib/barFocus";
 import { formatAmount } from "@/lib/currency";
 import { cn } from "@/lib/utils";
+import { FreeSeats } from "@/lobby/FreeSeats";
 import {
   CLOSING,
   isFull,
@@ -41,13 +43,17 @@ function SeatedPlayers({ taken }: Pick<LobbyTableView, "taken">) {
   return (
     <p className="text-text-muted wrap-break-word">
       {taken.map(({ seat, name, betCents }, index) => (
-        <span key={seat}>
-          {index > 0 && ", "}
-          {name}
-          {betCents > 0 && (
-            <span className="text-text"> bets {formatAmount(betCents)}</span>
-          )}
-        </span>
+        <Fragment key={seat}>
+          {index > 0 && " "}
+          {/* Goes to the next line whole, and breaks only when it's longer than one. */}
+          <span className="inline-block max-w-full">
+            {name}
+            {betCents > 0 && (
+              <span className="text-text"> bets {formatAmount(betCents)}</span>
+            )}
+            {index < taken.length - 1 && ","}
+          </span>
+        </Fragment>
       ))}
     </p>
   );
@@ -67,23 +73,17 @@ function TableRow({ table }: { table: LobbyTableView }) {
       className="border-line flex items-center justify-between gap-4 border-t-2
         py-3"
     >
-      <div className="min-w-0">
+      {/* At the top, so the names of tables side by side line up. */}
+      <div className="min-w-0 self-start">
         <h2
           className={cn("caps text-state", isFull(table) && "text-text-muted")}
         >
           {title}
         </h2>
         <p className="text-text-muted mt-1 flex flex-wrap gap-x-4">
-          {phase !== null && <span>{phase}</span>}
-          <span>
-            <span aria-hidden>
-              {taken.length}/{seats} seated
-            </span>
-            <span className="sr-only">
-              {taken.length} of {seats} seats taken
-            </span>
-          </span>
           <span>Min {formatAmount(minBetCents)}</span>
+          <FreeSeats seats={seats} taken={taken} />
+          {phase !== null && <span>{phase}</span>}
         </p>
         {taken.length > 0 && <SeatedPlayers taken={taken} />}
       </div>
@@ -188,11 +188,12 @@ function Tables({ lobby }: { lobby: LobbyView }) {
           variant="side"
           size="side"
           className="min-w-side-key-short ml-auto"
+          aria-label={isOpen ? "Close the tables" : undefined}
           aria-expanded={isOpen}
           aria-controls={LIST_ID}
           onClick={toggleList}
         >
-          Tables
+          {isOpen ? "Close" : "Tables"}
         </Button>
       </div>
     </>

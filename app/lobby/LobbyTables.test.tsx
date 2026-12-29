@@ -139,6 +139,24 @@ describe("the list", () => {
     );
   });
 
+  it("says how many seats a table has free, as its label does", () => {
+    openLobby({
+      tables: [
+        lobbyTable(BLACKJACK, { phase: "betting", taken: seated(2) }),
+        lobbyTable(ROULETTE, { phase: "betting", seats: 8, taken: seated(8) }),
+      ],
+    });
+
+    expect(
+      screen
+        .getAllByText(/^Min /)
+        .map((minimum) => minimum.parentElement?.textContent),
+    ).toEqual([
+      "Min 55 seats freeTaking bets",
+      "Min 5No seats freeTaking bets",
+    ]);
+  });
+
   it("leaves out what a table's doing when it's too old to know", () => {
     openLobby({
       tables: [lobbyTable(BLACKJACK, { phase: "sideBets" })],
@@ -162,14 +180,19 @@ describe("the folded list", () => {
   it("opens and folds on its key", async () => {
     openLobby({ listChoice: null });
     const key = screen.getByRole("button", { name: "Tables" });
-    const states = [key.getAttribute("aria-expanded")];
+    const state = () => [key.textContent, key.getAttribute("aria-expanded")];
+    const states = [state()];
 
     await userEvent.click(key);
-    states.push(key.getAttribute("aria-expanded"));
+    states.push(state());
     await userEvent.click(key);
-    states.push(key.getAttribute("aria-expanded"));
+    states.push(state());
 
-    expect(states).toEqual(["false", "true", "false"]);
+    expect(states).toEqual([
+      ["Tables", "false"],
+      ["Close", "true"],
+      ["Tables", "false"],
+    ]);
   });
 
   it("starts open when the lobby can't be drawn", () => {
