@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import type { StoppedStatus } from "@/connection/TableConnection";
 import { BAR_ID, focusBar } from "@/lib/barFocus";
 import { formatAmount } from "@/lib/currency";
+import { useArrivalFocus } from "@/lib/useArrivalFocus";
 import { cn } from "@/lib/utils";
 import { FreeSeats } from "@/lobby/FreeSeats";
 import {
@@ -221,6 +222,7 @@ function Tables({ lobby }: { lobby: LobbyView }) {
 
 /** The lobby's people and tables at the foot of the screen, or why you're not in it. */
 export function LobbyTables() {
+  useArrivalFocus();
   const lobby = useAtomValue(lobbyViewAtom);
   const stopped = useAtomValue(lobbyStoppedAtom);
   const notice = useAtomValue(lobbyNoticeAtom);

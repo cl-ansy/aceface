@@ -9,6 +9,7 @@ import type {
 } from "@/connection/createTableConnection";
 import { isSamePlace, MAIN_TABLE } from "@/connection/tablePath";
 import type { Place } from "@/connection/tablePath";
+import { isFocusOwedAtom } from "@/lib/useArrivalFocus";
 import { LobbyPage } from "@/lobby/LobbyPage";
 import { GameFailed } from "@/navigation/GameFailed";
 import { tableStanding } from "@/navigation/tableStanding";
@@ -179,6 +180,10 @@ export function createPlaceOpener({
     ) {
       reload();
       return;
+    }
+    if (before !== null) {
+      // What had it goes with the page. The first page leaves it where a page starts.
+      store.set(isFocusOwedAtom, true);
     }
     store.set(lobbyNoticeAtom, null);
     store.set(placeAtom, place);

@@ -7,6 +7,7 @@ import {
   lobbyView,
 } from "@/connection/testing/fakeLobby";
 import { fakeWindow } from "@/connection/testing/fakeWindow";
+import { isFocusOwedAtom } from "@/lib/useArrivalFocus";
 import {
   createPlaceOpener,
   openTableAtom,
@@ -87,6 +88,27 @@ function settle(): Promise<void> {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("the keyboard's focus", () => {
+  it("stays put on the page's first table, though the lobby came before it", () => {
+    const { store, open, send } = openerWithLobby();
+
+    open({ lobby: LOBBY, table: TABLE });
+    send(lobbyView(LOBBY));
+
+    expect(store.get(isFocusOwedAtom)).toBe(false);
+  });
+
+  it("is for the bar of a table you go to", () => {
+    const { store, open, send } = openerWithLobby();
+    open({ lobby: null, table: null });
+    send(lobbyView(LOBBY));
+
+    open({ lobby: LOBBY, table: TABLE });
+
+    expect(store.get(isFocusOwedAtom)).toBe(true);
+  });
 });
 
 describe("opening a table", () => {

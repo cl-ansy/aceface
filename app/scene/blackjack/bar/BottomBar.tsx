@@ -9,6 +9,7 @@ import {
 import { OFFER_QUESTIONS } from "@/scene/blackjack/bar/actionSlots";
 import { BankruptcyDialog } from "@/scene/common/hud/BankruptcyDialog";
 import { BAR_ID, focusBar } from "@/lib/barFocus";
+import { useArrivalFocus } from "@/lib/useArrivalFocus";
 import {
   barState,
   isYourMove,
@@ -105,6 +106,7 @@ export function BottomBar() {
     hasWallet,
     hasLeftHand,
   });
+  useArrivalFocus(state !== null);
   if (state === null) {
     return null;
   }

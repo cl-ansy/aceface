@@ -4,6 +4,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { Button } from "@/components/ui/Button";
 import { accountAtom, playAsGuestAtom } from "@/state/accountAtoms";
 import { BAR_ID, focusBar } from "@/lib/barFocus";
+import { useArrivalFocus } from "@/lib/useArrivalFocus";
 import { cn } from "@/lib/utils";
 import { BankruptcyDialog } from "@/scene/common/hud/BankruptcyDialog";
 import { LostSeatNotice } from "@/scene/common/hud/LostSeatNotice";
@@ -381,6 +382,7 @@ export function RouletteBar() {
 }
 
 function Bar({ state }: { state: BarState }) {
+  useArrivalFocus();
   const isPhone = useAtomValue(phoneViewportAtom);
   const sideActions = useSideActions(state);
   const isSeated =
