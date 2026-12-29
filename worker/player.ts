@@ -13,7 +13,6 @@ import type {
   MeAnswer,
   NewLobbyAnswer,
   NewLobbyRequest,
-  NewTableRequest,
   RepaymentRequest,
   TableAnswer,
 } from "../apiContract.ts";
@@ -52,8 +51,8 @@ import {
   NOT_FOUND,
   TOO_MANY_REQUESTS,
 } from "./status.ts";
-import { createTable, hasTable, parseCode } from "./table/tableCodes.ts";
-import { isTableNameAllowed, tidyTableName } from "./table/tableNames.ts";
+import { hasTable, parseCode } from "./table/tableCodes.ts";
+import { tidyTableName } from "./table/tableNames.ts";
 import { tellTables } from "./table/tellTables.ts";
 
 export type Player = {
@@ -78,12 +77,7 @@ const idempotencyKeySchema = z.uuid();
 const repaymentSchema = z.object({
   amountCents: z.int().positive(),
 }) satisfies z.ZodType<RepaymentRequest>;
-// Strict, so a page that asks for anything else, such as a private table, isn't given a public one.
-const newTableSchema = z.strictObject({
-  name: z.string().nullable(),
-  game: z.enum(GAME_NAMES).optional(),
-}) satisfies z.ZodType<NewTableRequest>;
-
+// Strict, so a page that asks for anything else, such as a private lobby, isn't given a listed one.
 const newLobbySchema = z.strictObject({
   name: z.string().nullable(),
   games: z.array(z.enum(GAME_NAMES)).min(1).max(MAX_LOBBY_TABLES),
@@ -96,7 +90,6 @@ export const PLAYER_ROUTES: ReadonlyMap<string, PlayerRoute> = new Map([
   [`POST ${API_PATHS.repayments}`, postRepayment],
   [`POST ${API_PATHS.bankruptcies}`, postBankruptcy],
   [`GET ${API_PATHS.tables}`, getTable],
-  [`POST ${API_PATHS.tables}`, postTable],
   [`GET ${API_PATHS.lobby}`, getLobby],
   [`GET ${API_PATHS.lobbies}`, getLobbies],
   [`POST ${API_PATHS.lobbies}`, postLobby],
@@ -180,43 +173,6 @@ async function getTable(request: Request, db: Queryable): Promise<Response> {
   return code !== null && (await hasTable(db, code))
     ? Response.json({ code } satisfies TableAnswer)
     : errorResponse("tableNotFound", NOT_FOUND);
-}
-
-async function postTable(
-  request: Request,
-  db: Queryable,
-  player: Player,
-): Promise<Response> {
-  const key = idempotencyKey(request);
-  if (key === null) {
-    return errorResponse("idempotencyKeyRequired", BAD_REQUEST);
-  }
-  const newTable = await readJson(
-    request,
-    MAX_BODY_BYTES,
-    newTableSchema,
-    "invalidTable",
-  );
-  if (!newTable.ok) {
-    return newTable.refusal;
-  }
-  const { game = "blackjack" } = newTable.body;
-  const name = tidyTableName(newTable.body.name ?? "");
-  if (!isTableNameAllowed(name)) {
-    return errorResponse("nameNotAllowed", BAD_REQUEST);
-  }
-  const code = await createTable(
-    db,
-    player.id,
-    key,
-    ipFrom(request.headers),
-    name === "" ? null : name,
-    game,
-    new Date(),
-  );
-  return code === null
-    ? errorResponse("tooManyTables", TOO_MANY_REQUESTS)
-    : Response.json({ code } satisfies TableAnswer, { status: CREATED });
 }
 
 async function getLobby(_request: Request, db: Queryable): Promise<Response> {

@@ -514,10 +514,9 @@ ORDER BY played.round_id;
 -- migrations/0002_money_functions.sql. repay_debt, declare_bankruptcy and
 -- saved_grants are there too, and called the same way. The two that count
 -- guesses and emails are in migrations/0003_account_functions.sql, with those that
--- set a password, and their limits are the Worker's. create_table is in
--- migrations/0004_table_functions.sql, and create_lobby and the two that place a
--- player in a lobby and close one are in migrations/0006_hosted_lobbies.sql. Their
--- limits are the Worker's too.
+-- set a password, and their limits are the Worker's. create_lobby and the two that
+-- place a player in a lobby and close one are in migrations/0006_hosted_lobbies.sql,
+-- and their limits are the Worker's too.
 
 -- name: open_wallet
 -- Gives a new player their wallet and the starting grant, once.
@@ -606,11 +605,6 @@ SELECT code, name, seats_taken FROM (
   LIMIT 50
 ) AS emptiest
 ORDER BY seats_taken DESC, created_at DESC, code;
-
--- name: create_table
--- Makes a table, or says it's a repeat, past a limit, or that its code is taken. Tables made over a day ago that nobody opened are cleared out first, since they have no object to do it.
-SELECT * FROM create_table(:'new_table_code', :'player_id', :'ip', :'request_key',
-  'Night owls', now(), 10, 20);
 
 -- name: remove_table
 -- Takes a table out once it's been empty a day, unless someone has visited since it emptied. Its visits go with it.

@@ -465,12 +465,6 @@ function shared(dialog: TableDialog): ReadonlyArray<string | undefined> {
 }
 
 describe("Invite", () => {
-  it("shows only the link of a table outside a lobby", () => {
-    store.set(currentTableAtom, CODE);
-
-    expect(shared("invite")).toEqual(["https://gambaly.com/t/ABC234"]);
-  });
-
   it("shows the lobby's code and link at one of its tables", () => {
     store.set(lobbyViewAtom, lobbyView(CODE));
     store.set(currentTableAtom, `${CODE}-roulette-1`);

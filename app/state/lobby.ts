@@ -21,7 +21,6 @@ import {
   GAME_NAMES,
   lobbyTableName,
   parseLobbyTable,
-  PERMANENT_TABLES,
 } from "../../apiContract.ts";
 import type { LobbyView } from "../../apiContract.ts";
 
@@ -76,8 +75,14 @@ export const lobbyHereAtom = atom((get) => {
     : (parseLobbyTable(table)?.lobby ?? null);
 });
 
+/** A place in a lobby whose code is known. */
+export type LobbyPlace = Place & { readonly lobby: string };
+
 /** Where a lobby's link, its code and its row lead, by the games of its tables: to its table when it has one, or else to the lobby. */
-export function lobbyPlace(lobby: string, games: ReadonlyArray<string>): Place {
+export function lobbyPlace(
+  lobby: string,
+  games: ReadonlyArray<string>,
+): LobbyPlace {
   const game = GAME_NAMES.find((name) => name === games[0]);
   return {
     lobby,
@@ -89,21 +94,15 @@ export function lobbyPlace(lobby: string, games: ReadonlyArray<string>): Place {
 }
 
 /**
- * What Invite shares: the lobby you're in or whose table you're at, or else a
- * table with a code. Null when no link would bring anyone here.
+ * What Invite shares, the lobby you're in or whose table you're at. Null when no
+ * link would bring anyone here, as at a table outside a lobby.
  */
-export const inviteAtom = atom((get): Place | null => {
-  const table = get(currentTableAtom);
-  if (
-    table !== null &&
-    (PERMANENT_TABLES.includes(table) ||
-      get(stoppedStatusAtom) === "tableMissing")
-  ) {
-    return null;
-  }
+export const inviteAtom = atom((get): LobbyPlace | null => {
   const lobby = get(lobbyHereAtom);
-  if (lobby === null) {
-    return table === null ? null : { lobby: null, table };
+  const isMissing =
+    get(currentTableAtom) !== null && get(stoppedStatusAtom) === "tableMissing";
+  if (lobby === null || isMissing) {
+    return null;
   }
   const view = get(lobbyViewAtom);
   const tables = view?.code === lobby ? view.tables : [];

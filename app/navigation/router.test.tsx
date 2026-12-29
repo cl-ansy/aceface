@@ -22,6 +22,7 @@ import { createPlaceOpener, openTableAtom } from "@/navigation/openTable";
 import { createTableRouter } from "@/navigation/router";
 import { bindLobby } from "@/state/bindLobby";
 import { rejectionAtom, switchTableAtom } from "@/state/blackjackAtoms";
+import { seatTableAtom } from "@/state/lobby";
 import { sharedRoulette } from "@/state/testing/rouletteTable";
 import {
   BALANCE_CENTS,
@@ -246,10 +247,11 @@ async function emptyGame() {
   return { Page: () => null, start: () => () => undefined };
 }
 
-/** A tab with a lobby, at this address, and tables that do nothing. */
-async function lobbyTab(path: string) {
+/** A tab with a lobby, at this address, and tables that do nothing. A table outside the lobby opens only when it's the one with your credits. */
+async function lobbyTab(path: string, seatTable: string | null = null) {
   history.replaceState(null, "", path);
   const store = createStore();
+  store.set(seatTableAtom, seatTable);
   const lobby = fakeLobby();
   bindLobby(store, lobby.connection);
   const made = createTableRouter(
@@ -361,7 +363,7 @@ describe("the lobby's address", () => {
   ])(
     "gets one entry for %s, however often it's tapped",
     async (_name, table, path) => {
-      const { send, tap } = await lobbyTab("/");
+      const { send, tap } = await lobbyTab("/", table);
       await send(LOBBY);
       const entries = history.length;
 
@@ -438,7 +440,10 @@ describe("another lobby", () => {
   });
 
   it("gives its address back when it turns you away, and Back leads out of the lobby you're in", async () => {
-    const { send, go, refuse, back, at } = await lobbyTab(OTHER_PATH);
+    const { send, go, refuse, back, at } = await lobbyTab(
+      OTHER_PATH,
+      OTHER_TABLE,
+    );
     await send(LOBBY);
     await go(null);
     await go(null, OTHER_LOBBY);

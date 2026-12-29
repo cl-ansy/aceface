@@ -257,7 +257,8 @@ describe("opening the lobby", () => {
   });
 
   it("leaves the table that was open", async () => {
-    const { log, open, openTable } = openerWithLobby();
+    const { store, log, open, openTable } = openerWithLobby();
+    store.set(seatTableAtom, BLACKJACK_CODE);
     openTable(BLACKJACK_CODE);
     await settle();
 
@@ -396,23 +397,26 @@ describe("opening a lobby's table", () => {
 });
 
 describe("opening a table that was there before lobbies", () => {
-  it("opens the lobby without money there", () => {
+  it.each([
+    ["main", null],
+    [BLACKJACK_CODE, "noTable"],
+  ])("opens the lobby in place of %s without money there", (table, notice) => {
     const { openTable, send, shown } = openerWithLobby();
-    openTable("main");
+    openTable(table);
 
     send(lobbyView(LOBBY));
 
-    expect(shown()).toEqual([null, null]);
+    expect(shown()).toEqual([null, notice]);
   });
 
-  it("opens it with money there", () => {
+  it.each(["main", BLACKJACK_CODE])("opens %s with money there", (table) => {
     const { store, openTable, send, shown } = openerWithLobby();
-    openTable("main");
+    openTable(table);
 
-    store.set(seatTableAtom, "main");
+    store.set(seatTableAtom, table);
     send(lobbyView(LOBBY));
 
-    expect(shown()).toEqual(["main", null]);
+    expect(shown()).toEqual([table, null]);
   });
 
   it("stays once you've left your seat", () => {
@@ -425,13 +429,4 @@ describe("opening a table that was there before lobbies", () => {
 
     expect(shown()).toEqual(["main", null]);
   });
-});
-
-it("opens a table with a code before the lobby has said anything", async () => {
-  const { log, openTable } = openerWithLobby();
-
-  openTable(BLACKJACK_CODE);
-  await settle();
-
-  expect(log).toEqual(["open ABC234"]);
 });

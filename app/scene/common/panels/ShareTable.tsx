@@ -6,9 +6,9 @@ import { DialogKeys } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { placePath } from "@/connection/tablePath";
-import type { Place } from "@/connection/tablePath";
 import { copyText } from "@/lib/clipboard";
 import { copyOutcomeText } from "@/scene/common/panels/tableText";
+import type { LobbyPlace } from "@/state/lobby";
 
 /** Text to share, in a field so that it can be selected. */
 function SharedText({
@@ -35,13 +35,13 @@ function SharedText({
   );
 }
 
-/** The link to a lobby, with its code, or to a table outside one, and a key that copies the link. */
+/** A lobby's code and its link, and a key that copies the link. */
 export function ShareTable({
   place,
   takesFocus,
   children,
 }: {
-  place: Place;
+  place: LobbyPlace;
   /** Whether it's in place of a form that had the focus. */
   takesFocus?: boolean;
   /** The main key, if there's something to do but copy. */
@@ -51,13 +51,9 @@ export function ShareTable({
   const link = `${location.origin}${placePath(place)}`;
   return (
     <>
-      <p>
-        {place.lobby === null
-          ? "Friends can join with the link."
-          : "Friends can join with the code or the link."}
-      </p>
+      <p>Friends can join with the code or the link.</p>
       <div className="bar:grid-cols-2 mt-3 grid gap-x-2 gap-y-4">
-        {place.lobby !== null && <SharedText label="Code" text={place.lobby} />}
+        <SharedText label="Code" text={place.lobby} />
         <SharedText label="Link" text={link} autoFocus={takesFocus} />
       </div>
       <p role="status" className="mt-2 empty:hidden">

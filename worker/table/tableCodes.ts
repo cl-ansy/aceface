@@ -1,15 +1,10 @@
 import { CODE_LENGTH, CODE_PREFIXES } from "../../apiContract.ts";
-import type { GameName } from "../../apiContract.ts";
-import { CODE_CHARACTERS, randomCode } from "../lobby/lobbyCodes.ts";
-import { againOnDeadlock } from "../postgres.ts";
+import { CODE_CHARACTERS } from "../lobby/lobbyCodes.ts";
 import type { Queryable } from "../postgres.ts";
 
 const CODE_PATTERN = new RegExp(
   `^(${Object.values(CODE_PREFIXES).join("|")})[${CODE_CHARACTERS}]{${CODE_LENGTH}}$`,
 );
-
-export const MAX_TABLES_PER_PLAYER_DAY = 10;
-export const MAX_TABLES_PER_IP_DAY = 20;
 
 /** A table in the lobby, as Postgres has it. */
 export type ListedTable = {
@@ -18,58 +13,10 @@ export type ListedTable = {
   readonly seatsTaken: number;
 };
 
-type CreatedRow =
-  | { readonly outcome: "made" | "repeat"; readonly table_code: string }
-  | {
-      readonly outcome: "tooManyTables" | "codeTaken";
-      readonly table_code: null;
-    };
-
 /** The code as it's stored, whatever case it was typed in, or null when it can't be one. */
 export function parseCode(text: string): string | null {
   const code = text.toUpperCase();
   return CODE_PATTERN.test(code) ? code : null;
-}
-
-/**
- * Makes a table and gives its code, or null past a limit. A repeat, with the
- * same key, gets the first table as it was, whatever game it asks for. It also
- * clears out old tables nobody has opened, which have no object to do it.
- */
-export async function createTable(
-  client: Queryable,
-  creatorId: string,
-  key: string,
-  ip: string,
-  name: string | null,
-  game: GameName,
-  now: Date,
-): Promise<string | null> {
-  for (;;) {
-    const code = CODE_PREFIXES[game] + randomCode();
-    const { rows } = await againOnDeadlock(() =>
-      client.query<CreatedRow>(
-        "SELECT * FROM create_table($1, $2, $3, $4, $5, $6, $7, $8)",
-        [
-          code,
-          creatorId,
-          ip,
-          key,
-          name,
-          now,
-          MAX_TABLES_PER_PLAYER_DAY,
-          MAX_TABLES_PER_IP_DAY,
-        ],
-      ),
-    );
-    const [created] = rows;
-    if (created === undefined) {
-      throw new Error("create_table gave no answer");
-    }
-    if (created.outcome !== "codeTaken") {
-      return created.table_code;
-    }
-  }
 }
 
 export async function hasTable(

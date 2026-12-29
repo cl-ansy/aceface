@@ -94,7 +94,8 @@ it("has no rules in the lobby, nor a way to where you are", () => {
 
 it.each([
   ["a table on its way out", "main", false],
-  ["a missing table, whose link would be dead", "ABC234", true],
+  ["a table with a code, whose link lets nobody new in", "ABC234", false],
+  ["a missing table, whose link would be dead", "K7M2QX-roulette-9", true],
 ])("leaves out Invite at %s", (_, table, isMissing) => {
   expect(rowsAt(table, { isMissing })).not.toContain("Invite");
 });

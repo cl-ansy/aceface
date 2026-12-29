@@ -4,27 +4,21 @@ import { lookUpTable } from "@/session/tableRequests";
 import type { TableLookup } from "@/session/tableRequests";
 import { lobbyStoppedAtom, lobbyViewAtom, seatTableAtom } from "@/state/lobby";
 
-import { parseLobbyTable, PERMANENT_TABLES } from "../../apiContract.ts";
+import { parseLobbyTable } from "../../apiContract.ts";
 import type { LobbyView } from "../../apiContract.ts";
 
 /**
  * Whether you can open a table, or `waiting` until the lobby says. A lobby's
  * table has to be in the lobby you're in, and a closing one takes only those
- * with money there, as the permanent ones do. A page can't read why a table's
- * socket was refused, so one that isn't there would be tried for ever.
+ * with money there, as every table outside a lobby does. A page can't read why
+ * a table's socket was refused, so one that isn't there would be tried for ever.
  */
 export function tableStanding(
   table: string,
   lobby: LobbyView | null,
   seatTable: string | null,
 ): "open" | "waiting" | "missing" {
-  if (PERMANENT_TABLES.includes(table)) {
-    if (table === seatTable) {
-      return "open";
-    }
-    return lobby === null ? "waiting" : "missing";
-  }
-  if (parseLobbyTable(table) === null) {
+  if (parseLobbyTable(table) === null && table === seatTable) {
     return "open";
   }
   if (lobby === null) {

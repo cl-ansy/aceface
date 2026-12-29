@@ -265,11 +265,9 @@ export const ROUTE_ERRORS = [
   "idempotencyKeyRequired",
   "bodyTooLarge",
   "invalidAmount",
-  "invalidTable",
   "invalidLobby",
   "invalidFailure",
   "nameNotAllowed",
-  "tooManyTables",
   "notSaved",
   "tooManyLobbies",
   "tooManyRequests",
@@ -310,12 +308,6 @@ export type AccountErrorCode =
   | keyof ReturnType<typeof captcha>["$ERROR_CODES"];
 
 export type RepaymentRequest = { readonly amountCents: number };
-
-export type NewTableRequest = {
-  readonly name: string | null;
-  /** Blackjack when it's left out, as by a page from before there was a choice. */
-  readonly game?: GameName;
-};
 
 export type NewLobbyRequest = {
   readonly name: string | null;

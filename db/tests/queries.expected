@@ -390,11 +390,6 @@ AB23CD||5
 R7K2PQM|Lucky wheel|1
 (2 rows)
 
-== create_table
-outcome|table_code
-made|CD67EF
-(1 row)
-
 == remove_table
 DELETE 0
 

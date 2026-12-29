@@ -24,8 +24,9 @@ import { buyIn, openWallet, recordEntries } from "../money.ts";
 import { USER_ID_HEADER } from "../playerSockets.ts";
 import { requestPool } from "../postgres.ts";
 import { MAX_RETRY_MS, RETRY_MS } from "./retries.ts";
-import { createTable, hasTable, visitTable } from "./tableCodes.ts";
+import { hasTable, visitTable } from "./tableCodes.ts";
 import { tableName } from "./tables.ts";
+import { addCodedTable } from "../testing/codedTables.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
 import { holdAnswer } from "../testing/holds.ts";
@@ -96,20 +97,8 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function newTable(): Promise<string> {
-  const made = await createTable(
-    db,
-    owner.id,
-    crypto.randomUUID(),
-    crypto.randomUUID(),
-    null,
-    "blackjack",
-    new Date(),
-  );
-  if (made === null) {
-    throw new Error("The owner is past a limit");
-  }
-  return made;
+function newTable(): Promise<string> {
+  return addCodedTable(owner.id);
 }
 
 async function join(guest: Guest, table = code): Promise<TablePlayer> {

@@ -23,13 +23,13 @@ import {
   reserveGuess,
 } from "./passwordGuesses.ts";
 import { requestPool, withClient } from "../postgres.ts";
-import { createTable } from "../table/tableCodes.ts";
 import {
   cookiesFrom,
   ORIGIN,
   signInAsGuest,
   stubTurnstile,
 } from "../testing/guest.ts";
+import { addCodedTable } from "../testing/codedTables.ts";
 import { asOwner, changeBalance } from "../testing/ledger.ts";
 import { joinLobby } from "../testing/lobbies.ts";
 import {
@@ -1077,19 +1077,9 @@ describe("changing a password", () => {
 
 test("a new password closes the player's sockets at every table they've been to", async () => {
   const { user, cookie } = await newAccount("tables@example.com");
-  const newTable = () =>
-    createTable(
-      db,
-      user.id,
-      crypto.randomUUID(),
-      "192.0.2.1",
-      null,
-      "blackjack",
-      new Date(),
-    );
-  const codes = [await newTable(), await newTable()];
+  const codes = [await addCodedTable(user.id), await addCodedTable(user.id)];
   const sockets = await Promise.all(
-    codes.map((code) => openSocket(cookie, code ?? "")),
+    codes.map((code) => openSocket(cookie, code)),
   );
 
   await changePassword(cookie);

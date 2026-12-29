@@ -63,7 +63,6 @@ const ROUTES = [
   ["POST", "/api/wallet/repayments"],
   ["POST", "/api/wallet/bankruptcies"],
   ["GET", "/api/tables"],
-  ["POST", "/api/tables"],
   ["GET", "/api/lobby"],
   ["GET", "/api/lobbies"],
   ["POST", "/api/lobbies"],
@@ -460,6 +459,26 @@ describe("POST /api/lobbies", () => {
 
       expect(await storedLobbies()).toEqual([
         { name: null, games: ["blackjack"] },
+      ]);
+    });
+
+    test("draws another code when the first is taken", async () => {
+      let draws = 0;
+      vi.spyOn(crypto, "getRandomValues").mockImplementation((array) => {
+        if (ArrayBuffer.isView(array)) {
+          // The same six characters twice, then another six.
+          new DataView(array.buffer).setUint32(0, draws < 12 ? 0 : 1, true);
+          draws += 1;
+        }
+        return array;
+      });
+
+      const first = await postLobby(cookie, ONE_TABLE);
+      const second = await postLobby(cookie, ONE_TABLE);
+
+      expect([await first.json(), await second.json()]).toEqual([
+        { code: "222222" },
+        { code: "333333" },
       ]);
     });
 
