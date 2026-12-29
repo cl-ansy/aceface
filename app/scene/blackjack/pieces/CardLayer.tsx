@@ -18,9 +18,11 @@ import { useTableModel } from "@/scene/common/meshes/gltf/useTableModel";
 export default function CardLayer({
   ref,
   isGlowing = true,
+  isMatte = false,
 }: {
   readonly ref: Ref<CardInstances>;
   readonly isGlowing?: boolean;
+  readonly isMatte?: boolean;
 }) {
   const gl = useThree((state) => state.gl);
   const texture = suspend(
@@ -30,8 +32,14 @@ export default function CardLayer({
   const { card, cardShadow } = useTableModel();
   const instances = useMemo(
     () =>
-      createCardInstances(texture, cardGeometry(card), cardShadow, isGlowing),
-    [texture, card, cardShadow, isGlowing],
+      createCardInstances(
+        texture,
+        cardGeometry(card),
+        cardShadow,
+        isGlowing,
+        isMatte,
+      ),
+    [texture, card, cardShadow, isGlowing, isMatte],
   );
   useImperativeHandle(ref, () => instances, [instances]);
   useEffect(

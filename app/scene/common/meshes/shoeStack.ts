@@ -10,7 +10,10 @@ import {
 } from "three";
 
 import { cardGeometryAt } from "@/scene/common/meshes/cardGeometry";
-import { CARD_ROUGHNESS } from "@/scene/common/meshes/cardLayer";
+import {
+  CARD_ROUGHNESS,
+  createPaperMaterial,
+} from "@/scene/common/meshes/cardLayer";
 import { CARD_LENGTH } from "@/scene/common/meshes/cards";
 
 /** What the frame writes of a block: its matrix and a line per card on its sides. */
@@ -69,10 +72,11 @@ function createEdgeTexture(anisotropy: number): DataTexture {
 export function createShoeStack(
   anisotropy: number,
   card: BufferGeometry,
+  isMatte = false,
 ): ShoeStackParts {
   return {
     blocks: Array.from({ length: BLOCK_COUNT }, () =>
-      createCardBlock(anisotropy, card),
+      createCardBlock(anisotropy, card, isMatte),
     ),
     cutCard: createCutCard(card),
   };
@@ -86,6 +90,7 @@ export function createShoeStack(
 function createCardBlock(
   anisotropy: number,
   card: BufferGeometry,
+  isMatte: boolean,
 ): CardBlockParts {
   const geometry = cardGeometryAt(card, UNIT_DEPTH).translate(
     0,
@@ -93,15 +98,14 @@ function createCardBlock(
     0,
   );
   const edges = createEdgeTexture(anisotropy);
-  const paper = new MeshStandardMaterial({
-    color: PAPER_COLOR,
-    roughness: CARD_ROUGHNESS,
-  });
-  const edgeMaterial = new MeshStandardMaterial({
-    color: PAPER_COLOR,
-    map: edges,
-    roughness: CARD_ROUGHNESS,
-  });
+  const paper = createPaperMaterial(
+    { color: PAPER_COLOR, roughness: CARD_ROUGHNESS },
+    isMatte,
+  );
+  const edgeMaterial = createPaperMaterial(
+    { color: PAPER_COLOR, map: edges, roughness: CARD_ROUGHNESS },
+    isMatte,
+  );
   const mesh = new Mesh(geometry, [paper, paper, edgeMaterial]);
   mesh.castShadow = true;
   mesh.matrixAutoUpdate = false;

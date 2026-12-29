@@ -12,7 +12,7 @@ The replay page and the Dev panel. The root `AGENTS.md` has the rules that hold 
 
 ## Lamp page
 
-`?lamp` mounts `app/scene/dev/lamp/LampPage.tsx`, the blackjack table under the lamp designed in Blender for #285, to compare live light with the renders of it. It switches between today's light, one spotlight and four, has the renders' two cameras, slides a card and three chips over the felt, and times a light's frames, waiting for the GPU after each. Only today's light has the cards' and the foil's glow. The lamp's numbers in `lamp.ts` are copied from the renders' `lamp.json`, and `REFLECTED_SHARE` splits its light between the spotlights and the environment map, so raising one lowers the other.
+`?lamp` mounts `app/scene/dev/lamp/LampPage.tsx`, the blackjack table under the lamp designed in Blender for #285, to compare live light with the renders of it. It switches between today's light, one spotlight and four, has the renders' two cameras, slides a card and three chips over the felt, and times a light's frames, waiting for the GPU after each. Only today's light has the cards' and the foil's glow, and only the lamp's have matte cards. The lamp's numbers in `lamp.ts` are copied from the renders' `lamp.json`, and `REFLECTED_SHARE` splits its light between the spotlights and the environment map, so raising one lowers the other.
 
 ## Dev panel
 

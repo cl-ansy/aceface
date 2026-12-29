@@ -35,7 +35,7 @@ function Bay() {
 export function LampScene() {
   const light = useAtomValue(lampLightAtom);
   const isStatsOn = useAtomValue(statsAtom);
-  const isGlowing = light === "today";
+  const isToday = light === "today";
   return (
     <>
       <color attach="background" args={[DARK]} />
@@ -46,8 +46,8 @@ export function LampScene() {
         <Suspense fallback={<LoadingProgress />}>
           <TableMesh />
           <Stools />
-          <RackFloat isGlowing={isGlowing} />
-          <LampPlayer isGlowing={isGlowing} />
+          <RackFloat isGlowing={isToday} />
+          <LampPlayer isGlowing={isToday} isMatte={!isToday} />
           <LightTimer light={light} />
         </Suspense>
       </AssetErrorBoundary>

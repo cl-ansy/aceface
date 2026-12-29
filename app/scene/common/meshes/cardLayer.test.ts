@@ -13,6 +13,7 @@ import {
   CARD_LAYER_ATTRIBUTE,
   createCardInstances,
   createCardSideMaterial,
+  MATTE_CARD_SPECULAR,
   patchCardShader,
 } from "@/scene/common/meshes/cardLayer";
 import { BACK_LAYER, CARD_CAPACITY } from "@/scene/common/meshes/cards";
@@ -86,6 +87,35 @@ describe("a card's glow", () => {
       ).not.toBe(createCardSideMaterial(texture, side).customProgramCacheKey());
     },
   );
+});
+
+function reflections(isMatte?: boolean) {
+  const { mesh } = createCardInstances(
+    cardTexture(),
+    cardGeometry(cardModelStandIn()),
+    shadowStandIn(),
+    true,
+    isMatte,
+  );
+  return [mesh.material]
+    .flat()
+    .map((material) =>
+      "specularIntensity" in material ? material.specularIntensity : null,
+    );
+}
+
+describe("a matte card", () => {
+  it("reflects less on its face, back and edge", () => {
+    expect(reflections(true)).toEqual([
+      MATTE_CARD_SPECULAR,
+      MATTE_CARD_SPECULAR,
+      MATTE_CARD_SPECULAR,
+    ]);
+  });
+
+  it("is off by default", () => {
+    expect(reflections()).toEqual([null, null, null]);
+  });
 });
 
 describe("createCardSideMaterial", () => {

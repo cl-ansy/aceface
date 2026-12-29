@@ -1,9 +1,15 @@
-import type { BufferGeometry, CompressedArrayTexture, Material } from "three";
+import type {
+  BufferGeometry,
+  CompressedArrayTexture,
+  Material,
+  MeshStandardMaterialParameters,
+} from "three";
 import {
   DynamicDrawUsage,
   InstancedBufferAttribute,
   InstancedMesh,
   Mesh,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
 } from "three";
 
@@ -27,6 +33,8 @@ export const CARD_LAYER_ATTRIBUTE = "cardLayer";
 export const CARD_ROUGHNESS = 0.55;
 /** The share of its own art a face shows with no light on it, which keeps it white under the coloured lights. */
 const CARD_FACE_GLOW = 0.2;
+/** The share of a plain surface's reflection a matte card keeps, so a lamp over the table doesn't wash its print out. */
+export const MATTE_CARD_SPECULAR = 0.3;
 const CARD_EDGE_COLOR = "#dcdad4";
 const CARD_EDGE_ROUGHNESS = 0.45;
 
@@ -96,12 +104,26 @@ totalEmissiveRadiance += diffuseColor.rgb * ${CARD_FACE_GLOW.toFixed(3)};`,
   }
 }
 
+/** Three's standard material has no say in how much it reflects, so a matte card's is physical. */
+export function createPaperMaterial(
+  parameters: MeshStandardMaterialParameters,
+  isMatte: boolean,
+): MeshStandardMaterial {
+  return isMatte
+    ? new MeshPhysicalMaterial({
+        ...parameters,
+        specularIntensity: MATTE_CARD_SPECULAR,
+      })
+    : new MeshStandardMaterial(parameters);
+}
+
 export function createCardSideMaterial(
   texture: CompressedArrayTexture,
   side: CardSide,
   isGlowing = true,
+  isMatte = false,
 ): MeshStandardMaterial {
-  const material = new MeshStandardMaterial({ roughness: CARD_ROUGHNESS });
+  const material = createPaperMaterial({ roughness: CARD_ROUGHNESS }, isMatte);
   listArrayMap(material, texture);
   material.onBeforeCompile = (shader) => {
     patchCardShader(shader, texture, side, isGlowing);
@@ -134,6 +156,7 @@ export function createCardInstances(
   card: BufferGeometry,
   shadow: Mesh,
   isGlowing = true,
+  isMatte = false,
 ): CardInstances {
   // A copy, since it takes the layer attribute and goes with the mesh, and
   // the card's geometry is shared.
@@ -144,12 +167,12 @@ export function createCardInstances(
   ).setUsage(DynamicDrawUsage);
   geometry.setAttribute(CARD_LAYER_ATTRIBUTE, layers);
   const materials: Array<Material> = [
-    createCardSideMaterial(texture, "face", isGlowing),
-    createCardSideMaterial(texture, "back", isGlowing),
-    new MeshStandardMaterial({
-      color: CARD_EDGE_COLOR,
-      roughness: CARD_EDGE_ROUGHNESS,
-    }),
+    createCardSideMaterial(texture, "face", isGlowing, isMatte),
+    createCardSideMaterial(texture, "back", isGlowing, isMatte),
+    createPaperMaterial(
+      { color: CARD_EDGE_COLOR, roughness: CARD_EDGE_ROUGHNESS },
+      isMatte,
+    ),
   ];
   const mesh = new InstancedMesh(geometry, materials, CARD_CAPACITY);
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);

@@ -14,7 +14,13 @@ import { DEALT, slidingPieces, withSliding } from "@/scene/dev/lamp/lampPieces";
 const LONGEST_STEP_S = 0.1;
 
 /** The cards and chips on the felt, and the few that slide over it. */
-export function LampPlayer({ isGlowing }: { readonly isGlowing: boolean }) {
+export function LampPlayer({
+  isGlowing,
+  isMatte,
+}: {
+  readonly isGlowing: boolean;
+  readonly isMatte: boolean;
+}) {
   const motion = useAtomValue(motionAtom);
   const requestFrame = useThree((state) => state.invalidate);
   const cards = useRef<CardInstances | null>(null);
@@ -59,7 +65,7 @@ export function LampPlayer({ isGlowing }: { readonly isGlowing: boolean }) {
 
   return (
     <>
-      <CardLayer ref={cardsRef} isGlowing={isGlowing} />
+      <CardLayer ref={cardsRef} isGlowing={isGlowing} isMatte={isMatte} />
       <ChipLayer ref={chipsRef} isGlowing={isGlowing} />
     </>
   );
