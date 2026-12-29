@@ -199,6 +199,18 @@ describe("leaving a table", () => {
     expect(second).not.toBe(first);
   });
 
+  it("keeps the key of a request that got no answer", async () => {
+    fetchStub.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await store.set(makeLobbyAtom, NAME, ["blackjack"]);
+    store.set(leaveTableAtom);
+
+    await store.set(makeLobbyAtom, NAME, ["blackjack"]);
+
+    const [first, second] = sentKeys();
+    expect(first).toEqual(expect.any(String));
+    expect(second).toBe(first);
+  });
+
   it("keeps a lobby that's still being made", async () => {
     const answer = Promise.withResolvers<Response>();
     fetchStub.mockReturnValue(answer.promise);

@@ -52,7 +52,7 @@ export type NewLobby =
 /** The lobby you've made from this page. It stays, so opening the dialog again shows its code and makes no other. */
 export const newLobbyAtom = atom<NewLobby | null>(null);
 
-/** The last request for a lobby, with the name as it was sent. It outlives the failure `newLobbyAtom` drops as the dialog opens, since the server may have made the lobby. */
+/** The last request for a lobby that hasn't given one, with the name as it was sent. It outlives the failure `newLobbyAtom` drops as the dialog opens, and the table you were at, since the server may have made the lobby. */
 const lobbyRequestAtom = atom<{
   readonly name: string | null;
   readonly games: ReadonlyArray<GameName>;
@@ -85,6 +85,7 @@ export const makeLobbyAtom = atom(
       return;
     }
     forgetWantedLobby();
+    set(lobbyRequestAtom, null);
     set(newLobbyAtom, { ...answer, games });
   },
 );
@@ -140,8 +141,7 @@ export const tableDialogAtom = atom(
 /**
  * Puts back what belongs to the table you're leaving and not to its
  * connection. A lobby still being made is kept, so its code has somewhere to
- * go, but the last request isn't, or the same name and tables would ask for the
- * first lobby again.
+ * go.
  */
 export const leaveTableAtom = atom(null, (get, set) => {
   set(tableDialogAtom, null);
@@ -154,7 +154,6 @@ export const leaveTableAtom = atom(null, (get, set) => {
   set(focusedTableAtom, null);
   if (get(newLobbyAtom)?.kind !== "making") {
     set(newLobbyAtom, null);
-    set(lobbyRequestAtom, null);
   }
 });
 
