@@ -323,18 +323,22 @@ describe("the lobby's address", () => {
     expect(at()).toEqual([LOBBY_TABLE_PATH, LOBBY_TABLE]);
   });
 
-  it("gets one entry for its table, however often it's tapped", async () => {
-    const { send, tap, at } = await lobbyTab("/");
-    await send(LOBBY);
-    const entries = history.length;
+  it.each([
+    ["its table", LOBBY_TABLE, LOBBY_TABLE_PATH],
+    ["a table with a code", OTHER_TABLE, OTHER_PATH],
+    ["another lobby's table", "XYZ789-blackjack-1", "/l/XYZ789/blackjack"],
+  ])(
+    "gets one entry for %s, however often it's tapped",
+    async (_name, table, path) => {
+      const { send, tap } = await lobbyTab("/");
+      await send(LOBBY);
+      const entries = history.length;
 
-    await tap(LOBBY_TABLE, 3);
+      await tap(table, 3);
 
-    expect([at(), history.length]).toEqual([
-      [LOBBY_TABLE_PATH, LOBBY_TABLE],
-      entries + 1,
-    ]);
-  });
+      expect([location.pathname, history.length]).toEqual([path, entries + 1]);
+    },
+  );
 
   it("is where Back leads from its table", async () => {
     const { send, go, back, at } = await lobbyTab("/");

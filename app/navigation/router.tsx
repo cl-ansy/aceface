@@ -100,7 +100,9 @@ export function createTableRouter(
       return;
     }
     const place = { lobby, table };
-    if (isSamePlace(place, placeAt(history.location.pathname))) {
+    const here = placeAt(history.location.pathname);
+    // A table's name is enough. One outside this lobby has another in its address, or none.
+    if (table === null ? isSamePlace(place, here) : table === here.table) {
       // A second tap, before the first one's table is open.
       return;
     }
