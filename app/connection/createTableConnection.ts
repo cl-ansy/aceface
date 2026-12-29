@@ -1,5 +1,5 @@
 import { createRemoteTable } from "@/connection/RemoteTable";
-import type { ConnectionWindow } from "@/connection/RemoteTable";
+import type { ConnectionWindow } from "@/connection/serverSocket";
 import type {
   ConnectedGame,
   GameTypes,

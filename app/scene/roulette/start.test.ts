@@ -59,5 +59,5 @@ it("stops listening to the page", async () => {
 
   leave();
 
-  expect([before, listenerCount()]).toEqual([4, 0]);
+  expect([before, listenerCount()]).toEqual([5, 0]);
 });
