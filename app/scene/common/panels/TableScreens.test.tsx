@@ -149,10 +149,20 @@ describe("New lobby", () => {
     );
   });
 
-  it("keeps the help in a refused name's description", () => {
+  it("puts it in place of the help", () => {
     refused("nameNotAllowed");
 
+    expect(screen("new")).not.toContain(LISTED);
+  });
+
+  it("keeps the help in the field's description for any other failure", () => {
+    refused("noAnswer");
+
     expect(nameDescription(screen("new"))).toContain(LISTED);
+  });
+
+  it("says how many tables fit", () => {
+    expect(screen("new")).toContain("Up to 4 tables in all.");
   });
 
   it("doesn't mark the field for a failure that isn't the name's", () => {
@@ -173,18 +183,6 @@ describe("New lobby", () => {
     store.set(newLobbyAtom, MADE_LOBBY);
 
     expect(statusText(screen("new"))).toBe("Lobby made");
-  });
-
-  it("shows that it's made", () => {
-    store.set(newLobbyAtom, MADE_LOBBY);
-
-    expect(screen("new")).not.toContain('<p role="status" class="sr-only"');
-  });
-
-  it("leaves it to the key to show it's being made", () => {
-    store.set(newLobbyAtom, MAKING_LOBBY);
-
-    expect(screen("new")).toContain('<p role="status" class="sr-only"');
   });
 
   it("shows the lobby's code and link", () => {

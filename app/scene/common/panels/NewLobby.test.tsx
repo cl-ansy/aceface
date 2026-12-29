@@ -85,6 +85,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -321,7 +322,7 @@ describe("a guest who went to save their account", () => {
     await wentToSave();
     act(() => store.set(accountAtom, SAVED));
     await click("Make lobby");
-    await screen.findByText("Lobby made");
+    await screen.findByRole("dialog", { name: "Lobby made" });
 
     nextPage();
 
@@ -344,8 +345,41 @@ async function makeLobby(...lobbies: ReadonlyArray<OpenLobby>): Promise<void> {
   );
   await openNewLobby();
   await click("Make lobby");
-  await screen.findByText("Lobby made");
+  await screen.findByRole("dialog", { name: "Lobby made" });
 }
+
+it("has the focus on the sheet once it's made", async () => {
+  await makeLobby(LOBBY);
+
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByRole("dialog")),
+  );
+});
+
+describe("Copy link", () => {
+  it("says it has copied", async () => {
+    await makeLobby(LOBBY);
+    vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+
+    await click("Copy link");
+
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeDefined();
+  });
+
+  it("says what to do when the browser refuses", async () => {
+    await makeLobby(LOBBY);
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(
+      new DOMException("Refused"),
+    );
+
+    await click("Copy link");
+
+    expect(
+      await screen.findByText(/^Your browser didn’t copy it/),
+    ).toBeDefined();
+    expect(screen.getByRole("button", { name: "Copy link" })).toBeDefined();
+  });
+});
 
 describe("the key once it's made", () => {
   it("goes to a one-table lobby's table", async () => {

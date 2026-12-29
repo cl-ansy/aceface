@@ -393,7 +393,7 @@ describe("BottomBar when the table has no room", () => {
   it("offers other tables when every seat is taken", () => {
     expect(buttonNames(bar(fullSeatsStore()))).toEqual([
       "Find a lobby",
-      "Lobby",
+      "Back to lobby",
     ]);
   });
 
@@ -401,12 +401,12 @@ describe("BottomBar when the table has no room", () => {
     const store = fullSeatsStore();
     store.set(phoneViewportAtom, true);
 
-    expect(buttonNames(bar(store))).toEqual(["Find a lobby", "Lobby"]);
+    expect(buttonNames(bar(store))).toEqual(["Find a lobby", "Back to lobby"]);
   });
 
   it("makes the lobby the main key when every seat is taken", () => {
     expect(bar(fullSeatsStore())).toMatch(
-      /<button[^>]*class="[^"]*bg-key-main [^"]*"[^>]*>Lobby</,
+      /<button[^>]*class="[^"]*bg-key-main [^"]*"[^>]*>Back to lobby</,
     );
   });
 

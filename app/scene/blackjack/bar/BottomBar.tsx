@@ -25,7 +25,10 @@ import { roundTitle } from "@/scene/blackjack/bar/roundTitle";
 import { SeatStrip } from "@/scene/blackjack/bar/SeatStrip";
 import { sideActions } from "@/scene/blackjack/bar/sideActions";
 import { STOPPED_TEXT, StoppedNotice } from "@/scene/common/hud/StoppedNotice";
-import { LOBBY, moneyElsewhereText } from "@/scene/common/panels/tableText";
+import {
+  BACK_TO_LOBBY,
+  moneyElsewhereText,
+} from "@/scene/common/panels/tableText";
 import { SEATS_TAKEN, UnseatedText } from "@/scene/blackjack/bar/UnseatedText";
 import { useBetBuilder } from "@/scene/blackjack/bar/useBetBuilder";
 import { useTableShortcuts } from "@/scene/blackjack/bar/useTableShortcuts";
@@ -177,7 +180,7 @@ export function BottomBar() {
               disabled={!canSwitchTable}
               onClick={() => switchTable(null)}
             >
-              {LOBBY}
+              {BACK_TO_LOBBY}
             </Button>
           </NoticeRow>
         );

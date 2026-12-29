@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { ShareTable } from "@/scene/common/panels/ShareTable";
 import {
   GAME_LABELS,
+  LOBBY_MADE,
   NEW_LOBBY_FAILURE_TEXT,
   ROW_FAILURE_TEXT,
 } from "@/scene/common/panels/tableText";
@@ -101,8 +102,10 @@ function NewLobbyForm() {
   const [games, setGames] = useState(asked.games);
   const isMaking = newLobby?.kind === "making";
   const failure = newLobby?.kind === "failed" ? newLobby.reason : null;
+  const isRefused = failure === "nameNotAllowed";
   const helpId = useId();
   const failureId = useId();
+  const limitId = useId();
   const form = useForm({ defaultValues: { name: asked.name } });
   const { setFocus } = form;
   useEffect(() => {
@@ -138,35 +141,38 @@ function NewLobbyForm() {
           control={form.control}
           name="name"
           render={({ field }) => (
-            <FormItem>
+            <FormItem className="bar:pr-4">
               <FormLabel>Name (optional)</FormLabel>
               <FormControl>
                 <Input
-                  aria-describedby={
-                    failure === null ? helpId : `${helpId} ${failureId}`
-                  }
-                  aria-invalid={failure === "nameNotAllowed"}
+                  aria-describedby={cn(
+                    !isRefused && helpId,
+                    failure !== null && failureId,
+                  )}
+                  aria-invalid={isRefused}
                   autoComplete="off"
-                  autoFocus
                   maxLength={MAX_TABLE_NAME_LENGTH}
                   readOnly={isMaking}
                   {...field}
                 />
               </FormControl>
-              <FormDescription id={helpId}>
-                Your lobby is listed while someone is in it, and anyone can
-                join.
-              </FormDescription>
+              {!isRefused && (
+                <FormDescription id={helpId} className="text-pretty">
+                  Your lobby is listed while someone is in it, and anyone can
+                  join.
+                </FormDescription>
+              )}
               <FormMessage id={failureId} role="alert">
                 {failure !== null && NEW_LOBBY_FAILURE_TEXT[failure]}
               </FormMessage>
             </FormItem>
           )}
         />
-        <fieldset className="flex flex-col gap-4" disabled={isMaking}>
-          <legend className="sr-only">
-            Up to {MAX_LOBBY_TABLES} tables in all
-          </legend>
+        <fieldset
+          aria-labelledby={limitId}
+          className="flex flex-col gap-4"
+          disabled={isMaking}
+        >
           {GAME_NAMES.map((game) => (
             <TableCount
               key={game}
@@ -176,6 +182,9 @@ function NewLobbyForm() {
               onPick={(count) => pickCount(game, count)}
             />
           ))}
+          <p id={limitId} className="text-text-muted text-help -mt-2.5">
+            Up to {MAX_LOBBY_TABLES} tables in all.
+          </p>
         </fieldset>
         <Button
           type="submit"
@@ -214,12 +223,9 @@ function SaveFirst() {
 function MadeLobby({
   code,
   games,
-  takesFocus,
 }: {
   code: string;
   games: ReadonlyArray<GameName>;
-  /** Whether it's in place of the form, which had the focus. */
-  takesFocus: boolean;
 }) {
   const canSwitch = useAtomValue(canSwitchTableAtom);
   const isLeaving = useAtomValue(tableSwitchAtom)?.status === "leaving";
@@ -242,7 +248,7 @@ function MadeLobby({
 
   return (
     <>
-      <ShareTable place={place} takesFocus={takesFocus}>
+      <ShareTable place={place}>
         {/* Never off while the lobby's looked up, which would drop its focus. Only the last press counts. */}
         <Button disabled={!canSwitch} onClick={() => void join()}>
           {label()}
@@ -259,15 +265,8 @@ function MadeLobby({
 function NewLobbyScreen() {
   const newLobby = useAtomValue(newLobbyAtom);
   const isSaved = useAtomValue(isSavedAtom);
-  const [startedWithForm] = useState(newLobby?.kind !== "made");
   if (newLobby?.kind === "made") {
-    return (
-      <MadeLobby
-        code={newLobby.code}
-        games={newLobby.games}
-        takesFocus={startedWithForm}
-      />
-    );
+    return <MadeLobby code={newLobby.code} games={newLobby.games} />;
   }
   const failure = newLobby?.kind === "failed" ? newLobby.reason : null;
   if (!isSaved || failure === "notSaved") {
@@ -288,12 +287,9 @@ export function NewLobby() {
   const kind = useAtomValue(newLobbyAtom)?.kind;
   return (
     <>
-      <p
-        role="status"
-        className={kind === "made" ? "caps text-heading" : "sr-only"}
-      >
+      <p role="status" className="sr-only">
         {kind === "making" && "Making your lobby…"}
-        {kind === "made" && "Lobby made"}
+        {kind === "made" && LOBBY_MADE}
       </p>
       <NewLobbyScreen />
     </>
