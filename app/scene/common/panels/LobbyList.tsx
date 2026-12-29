@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
@@ -114,6 +114,7 @@ export function LobbyList() {
   const loadLobbies = useSetAtom(loadLobbiesAtom);
   const problem = useSwitchProblem();
   const [rowFailure, setRowFailure] = useState<JoinFailure | null>(null);
+  const refreshRef = useRef<HTMLButtonElement>(null);
   const status = list?.status ?? "loading";
   const lobbies = list?.lobbies ?? null;
   const hasRows = lobbies !== null && lobbies.length > 0;
@@ -121,7 +122,8 @@ export function LobbyList() {
   function hearRowFailure(failure: JoinFailure | null): void {
     setRowFailure(failure);
     if (failure === "full" || failure === "missing") {
-      // The list is out of date.
+      // The list is out of date, and the new one turns off the row's key or takes it away with its focus.
+      refreshRef.current?.focus();
       void loadLobbies();
     }
   }
@@ -156,6 +158,7 @@ export function LobbyList() {
       {problem !== null && <DialogError>{problem}</DialogError>}
       {/* Never off while it loads, which would drop its focus. */}
       <Button
+        ref={refreshRef}
         variant="side"
         size="side"
         className="min-w-side-key mt-5 self-end"

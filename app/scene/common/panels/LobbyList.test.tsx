@@ -87,6 +87,20 @@ it.each([
   },
 );
 
+it.each([
+  ["full", [{ ...NIGHT_OWLS, isFull: true }]],
+  ["closed", []],
+])(
+  "gives the focus to Refresh when the lobby you pick is %s",
+  async (_name, now) => {
+    await pickFromSeat(lobbiesAnswer(now));
+
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Refresh" }),
+    );
+  },
+);
+
 it("keeps a row's key on while its lobby is looked up", async () => {
   const lookup = Promise.withResolvers<Response>();
   await pickFromSeat(lookup.promise);
