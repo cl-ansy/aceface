@@ -54,6 +54,8 @@ export type Sender = {
 export type HostedTable = LobbyReports & {
   /** Whether the player holds a seat or has a hand still in the round. Everyone else is a viewer. */
   readonly isPlaying: (userId: string) => boolean;
+  /** Whether it's a permanent table and the player has no money there. Those take nobody new, so they can empty. */
+  readonly isClosedTo: (userId: string) => boolean;
   /** The first message a new socket gets. */
   readonly snapshot: (userId: string) => string;
   /** Acts on a socket's message, and replies to that socket alone when it's refused. */
@@ -177,7 +179,7 @@ export function openHostedTable<
   const reports = createSocketReports(host, core.currentRecord, logError);
   const { greet, reportWallet, reportElsewhere, reportNames } = reports;
   const sendOutbox = createOutboxSender(core, gameName, reports);
-  const seating = createSeating<Seat, Reason>(core, {
+  const seating = createSeating<Seat, Reason>(core, isPermanent, {
     sitRejection,
     run,
     sendOutbox,
@@ -397,6 +399,13 @@ export function openHostedTable<
     socketsChanged: vacancy.socketsChanged,
     isPlaying(userId) {
       return isPlaying(record.sittings, userId);
+    },
+    isClosedTo(userId) {
+      return (
+        isPermanent &&
+        record.pendingSit?.userId !== userId &&
+        !record.sittings.some((sitting) => sitting.userId === userId)
+      );
     },
     snapshot(userId) {
       return encode({

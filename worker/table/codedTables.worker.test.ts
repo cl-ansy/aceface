@@ -584,8 +584,7 @@ describe("a table is kept", () => {
   });
 
   test("when it's main, however long nobody comes", async () => {
-    await join(owner, "main");
-    players[0]?.player.socket.close();
+    acceptSocket(await requestSocket({ cookie: owner.cookie }, "main"));
     await socketsGone("main");
 
     await runCleanup("main");
