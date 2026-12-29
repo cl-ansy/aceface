@@ -26,10 +26,12 @@ export type SignInResult =
   "signedIn" | "refused" | "unsupported" | "unreachable" | "signedOut";
 
 export type GuestSession = {
-  /** Finds the player's session, or makes them a guest when they have none and this browser had no account with an email. */
+  /**
+   * Finds the player's session, or makes them a guest when they have none and
+   * this browser had no account with an email. Calls made while one is under
+   * way share its answer, and its Turnstile box.
+   */
   signIn(): Promise<SignInResult>;
-  /** Ends a sign-in's wait for Turnstile, or keeps it from starting one. */
-  close(): void;
 };
 
 type Found = "signedIn" | "signedOut" | "unreachable";
@@ -38,8 +40,9 @@ type Found = "signedIn" | "signedOut" | "unreachable";
 type TryResult = SignInResult | "accountChanged";
 
 /**
+ * One for the page, or its lobby and its table could each show a Turnstile box.
  * `requestToken` rejects once its signal aborts, which a change of account
- * does, in another tab or by a link opened in this one, and so does `close`.
+ * does, in another tab or by a link opened in this one.
  * `onAccount` hears who the player is each time that's asked, null once they're
  * signed out.
  */
@@ -47,7 +50,7 @@ export function createGuestSession(
   requestToken: (signal: AbortSignal) => Promise<string>,
   onAccount: (account: Account | null) => void,
 ): GuestSession {
-  const closing = new AbortController();
+  let underWay: Promise<SignInResult> | null = null;
 
   /**
    * Only `signedOut` makes a new guest. Its cookie replaces the old one, which
@@ -89,13 +92,8 @@ export function createGuestSession(
   ): Promise<TryResult> {
     let token: string;
     try {
-      token = await requestToken(
-        AbortSignal.any([accountChanged, closing.signal]),
-      );
+      token = await requestToken(accountChanged);
     } catch (error) {
-      if (closing.signal.aborted) {
-        return "unreachable";
-      }
       if (accountChanged.aborted) {
         return "accountChanged";
       }
@@ -155,16 +153,20 @@ export function createGuestSession(
     }
   }
 
+  async function signIn(): Promise<SignInResult> {
+    let result = await trySignIn();
+    while (result === "accountChanged") {
+      result = await trySignIn();
+    }
+    return result;
+  }
+
   return {
-    async signIn() {
-      let result = await trySignIn();
-      while (result === "accountChanged") {
-        result = await trySignIn();
-      }
-      return result;
-    },
-    close() {
-      closing.abort();
+    signIn() {
+      underWay ??= signIn().finally(() => {
+        underWay = null;
+      });
+      return underWay;
     },
   };
 }

@@ -208,7 +208,6 @@ export function createRemoteTable<Game extends GameTypes>({
     subscribeStatus: socket.subscribeStatus,
     reconnect: socket.reconnect,
     close() {
-      session.close();
       socket.close();
       clearTimeout(bankruptDayTimer);
       win.document.removeEventListener("visibilitychange", checkBankruptDay);

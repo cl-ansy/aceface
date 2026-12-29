@@ -71,7 +71,7 @@ function lobby(code: string, people: ReadonlyArray<string> = []): LobbyView {
 async function connect(random = () => LONGEST_WAIT) {
   const connection = createRemoteLobby({
     origin: "https://gambaly.com",
-    session: { signIn, close: vi.fn() },
+    session: { signIn },
     win: Object.assign(new EventTarget(), { document: new FakeDocument() }),
     random,
   });

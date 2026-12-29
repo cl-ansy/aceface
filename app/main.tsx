@@ -24,6 +24,9 @@ import AtomStoreProvider from "@/state/AtomStoreProvider";
 import { currentTableAtom } from "@/state/blackjackAtoms";
 import { atomStore } from "@/state/store";
 import type { Account } from "@/session/account";
+import { createGuestSession } from "@/session/guestSession";
+import { lookUpTable } from "@/session/tableRequests";
+import { requestTurnstileToken, turnstileSiteKey } from "@/session/turnstile";
 
 const ROOT_ELEMENT_ID = "root";
 
@@ -60,10 +63,17 @@ function tablesPage(): ReactNode {
   bindAccountChanges(atomStore);
   // Before the router, which would keep a link's token with the address.
   bindAccountLinks(atomStore, window);
+  const session = createGuestSession(
+    (signal) =>
+      requestTurnstileToken(turnstileSiteKey(window.location.hostname), {
+        signal,
+      }),
+    onAccount,
+  );
   const openTable = createTableOpener({
     store: atomStore,
     win: window,
-    onAccount,
+    access: { session, lookUp: lookUpTable },
     starts: {
       blackjack: async () => {
         const { default: Page, startBlackjack } =

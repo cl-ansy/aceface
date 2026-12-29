@@ -3,10 +3,12 @@ import { atom } from "jotai";
 import type { Store } from "jotai";
 
 import { orLoadFailed } from "@/components/LoadFailed";
-import type { PageWindow } from "@/connection/createTableConnection";
+import type {
+  PageWindow,
+  ServerAccess,
+} from "@/connection/createTableConnection";
 import { GameFailed } from "@/navigation/GameFailed";
 import type { MotionWindow } from "@/scene/common/timeline/motionPreferences";
-import type { Account } from "@/session/account";
 import { currentTableAtom } from "@/state/blackjackAtoms";
 import { leaveTableAtom } from "@/state/tableAtoms";
 
@@ -23,7 +25,7 @@ export type GameStart = {
     store: Store,
     win: GameWindow,
     table: string,
-    onAccount: (account: Account | null) => void,
+    access: ServerAccess,
   ) => () => void;
 };
 
@@ -39,14 +41,14 @@ export const openTableAtom = atom<OpenTable | null>(null);
 export function createTableOpener({
   store,
   win,
-  onAccount,
+  access,
   starts,
   isNewVersionOut,
   reload,
 }: {
   readonly store: Store;
   readonly win: GameWindow;
-  readonly onAccount: (account: Account | null) => void;
+  readonly access: ServerAccess;
   /** Loads each game's chunk. */
   readonly starts: Readonly<Record<GameName, () => Promise<GameStart>>>;
   readonly isNewVersionOut: () => boolean;
@@ -64,7 +66,7 @@ export function createTableOpener({
     const { Page, start } = await starts[gameAt(table)]();
     if (latestOpening === opening) {
       try {
-        leave = start(store, win, table, onAccount);
+        leave = start(store, win, table, access);
       } catch (error) {
         // oxlint-disable-next-line no-console -- the page only says that something didn't load
         console.error("The table didn't start", error);

@@ -3,7 +3,10 @@ import type { Store } from "jotai";
 
 import { connectedBlackjack } from "@/connection/blackjack";
 import { createTableConnection } from "@/connection/createTableConnection";
-import type { PageWindow } from "@/connection/createTableConnection";
+import type {
+  PageWindow,
+  ServerAccess,
+} from "@/connection/createTableConnection";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import {
   BLACKJACK_ASSETS,
@@ -11,7 +14,6 @@ import {
 } from "@/scene/common/loaders/loadingProgress";
 import { bindMotionPreferences } from "@/scene/common/timeline/motionPreferences";
 import type { MotionWindow } from "@/scene/common/timeline/motionPreferences";
-import type { Account } from "@/session/account";
 import { bindTableConnection } from "@/state/bindTableConnection";
 
 export { default } from "@/scene/blackjack/Blackjack";
@@ -21,7 +23,7 @@ export function startBlackjack(
   store: Store,
   win: PageWindow & MotionWindow,
   table: string,
-  onAccount: (account: Account | null) => void,
+  access: ServerAccess,
 ): () => void {
   store.set(pageAssetsAtom, BLACKJACK_ASSETS);
   const timeline = createTimeline({ onWake: () => invalidate() });
@@ -29,7 +31,7 @@ export function startBlackjack(
     win,
     table,
     connectedBlackjack,
-    onAccount,
+    access,
   );
   const unbind = bindTableConnection(store, connection, timeline);
   const stopFollowingMotion = bindMotionPreferences(timeline, win);

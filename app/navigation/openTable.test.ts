@@ -32,7 +32,7 @@ function opener({
   const openTable = createTableOpener({
     store,
     win: fakeWindow("https://gambaly.com").win,
-    onAccount: vi.fn(),
+    access: { session: { signIn: vi.fn() }, lookUp: vi.fn() },
     starts: {
       blackjack: async () => loaded,
       roulette: roulette ?? (async () => loaded),

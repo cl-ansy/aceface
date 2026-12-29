@@ -7,7 +7,6 @@ import type { GuestSession } from "@/session/guestSession";
 
 const SIGNED_IN: GuestSession = {
   signIn: () => Promise.resolve("signedIn"),
-  close: vi.fn(),
 };
 
 beforeEach(() => {

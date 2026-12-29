@@ -4,6 +4,8 @@ import {
   API_PATHS,
   IDEMPOTENCY_KEY_HEADER,
   lobbySchema,
+  parseLobbyTable,
+  PERMANENT_TABLES,
   tableSchema,
 } from "../../apiContract.ts";
 import type {
@@ -94,6 +96,13 @@ export async function findTable(code: string): Promise<TableLookup> {
   return found === null
     ? { kind: "failed", reason: failureFor(response.status) }
     : { kind: "found", code: found };
+}
+
+/** Whether a table exists, by its name. Only one a player made is asked about, since the permanent ones always do and a lobby's go with their lobby. */
+export async function lookUpTable(table: string): Promise<TableLookup> {
+  return PERMANENT_TABLES.includes(table) || parseLobbyTable(table) !== null
+    ? { kind: "found", code: table }
+    : findTable(table);
 }
 
 /** The tables a player can join, in the order to show them. */
