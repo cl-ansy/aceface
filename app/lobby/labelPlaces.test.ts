@@ -11,8 +11,8 @@ import { arrivalPose } from "@/scene/lobby/views";
 const HEADER_PX = 56;
 const BOARD_PX = 72;
 const EDGE_PX = 8;
-const WIDE_LABEL = { width: 263, height: 78 };
-const TALL_LABEL = { width: 130, height: 150 };
+const WIDE_LABEL = { width: 265, height: 80 };
+const TALL_LABEL = { width: 132, height: 152 };
 
 /** Roulette's, the larger of the two. */
 const TABLE_TOP = { halfWidth: 12.2, halfDepth: 6.3, y: 9 };
@@ -25,6 +25,7 @@ const FOUR_TABLES: Readonly<Record<string, Placement>> = {
 
 const SCREENS = [
   { screen: "a desktop", width: 1440, height: 900 },
+  { screen: "a 4:3 window", width: 1024, height: 768 },
   { screen: "an upright phone", width: 390, height: 844 },
   { screen: "a small phone", width: 320, height: 568 },
   { screen: "a phone on its side", width: 844, height: 390 },
