@@ -9,8 +9,8 @@ export const ASSET_BYTES = {
   "/assets/models/Chips.glb": 388_612,
   "/assets/models/Roulette.glb": 12_197_204,
   "/assets/models/Lobby.glb": 578_796,
-  "/assets/models/low-tables/BlackjackLowBaked1024.glb": 802_824,
-  "/assets/models/low-tables/RouletteLowBaked1024.glb": 890_340,
+  "/assets/models/low-tables/BlackjackLowBaked1024.glb": 800_732,
+  "/assets/models/low-tables/RouletteLowBaked1024.glb": 888_848,
   "/assets/cards/cards.ktx2": 1_355_424,
   "/assets/chips/chips.ktx2": 1_667_978,
 } as const;
