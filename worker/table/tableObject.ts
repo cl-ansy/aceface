@@ -137,6 +137,7 @@ export class TableObject extends DurableObject<Env> {
       server.send(this.#hosted().snapshot(userId));
       void this.#hosted().reportWallet(userId);
       void this.#hosted().reportNames();
+      void this.#hosted().tellLobby();
     }
     this.#hosted().socketsChanged();
     return new Response(null, {
@@ -190,6 +191,11 @@ export class TableObject extends DurableObject<Env> {
   /** How many are seated, for the lobby. */
   seatsTaken(): number {
     return this.#hosted().seatsTaken();
+  }
+
+  /** Tells its lobby how it is again, in case the last time went missing. */
+  tellLobby(): Promise<void> {
+    return this.#hosted().tellLobbyAgain();
   }
 
   /** Whether its lobby has to stay open for it. */

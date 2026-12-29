@@ -31,6 +31,7 @@ import {
   stubTurnstile,
 } from "../testing/guest.ts";
 import { asOwner, changeBalance } from "../testing/ledger.ts";
+import { joinLobby } from "../testing/lobbies.ts";
 import {
   endClients,
   holdUser,
@@ -1092,6 +1093,20 @@ test("a new password closes the player's sockets at every table they've been to"
   await changePassword(cookie);
 
   const closed = await Promise.all(sockets.map((socket) => socket.closed));
+  expect(closed).toEqual([
+    { code: POLICY_VIOLATION },
+    { code: POLICY_VIOLATION },
+  ]);
+});
+
+test("a new password closes the player's sockets in a lobby and at its tables", async () => {
+  const { cookie } = await newAccount("lobby@example.com");
+  const lobby = await joinLobby(cookie);
+  const table = await openSocket(cookie, `${lobby.code}-roulette-1`);
+
+  await changePassword(cookie);
+
+  const closed = await Promise.all([lobby.socket.closed, table.closed]);
   expect(closed).toEqual([
     { code: POLICY_VIOLATION },
     { code: POLICY_VIOLATION },

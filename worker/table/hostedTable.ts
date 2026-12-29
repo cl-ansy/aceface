@@ -16,6 +16,8 @@ import { seatMarkerEntry } from "../ledgerEntries.ts";
 import type { LedgerSitting } from "../money.ts";
 import { nextAlarmAt } from "./alarmTime.ts";
 import { createOutboxSender } from "./outbox.ts";
+import { createLobbyReports } from "./lobbyReports.ts";
+import type { LobbyReports } from "./lobbyReports.ts";
 import { isUnsent, newItem, owedAfterIntent } from "./outboxItems.ts";
 import { actionRefusal } from "./refusals.ts";
 import { RETRY_MS } from "./retries.ts";
@@ -33,6 +35,7 @@ import type { ReportHost } from "./socketReports.ts";
 import { createTableLog } from "./tableLog.ts";
 import { insertRecord, readRecord, updateRecord } from "./tableStorage.ts";
 import type { TableRecord } from "./tableStorage.ts";
+import type { TableSummary } from "./tableSummaries.ts";
 import { createVacancy } from "./vacancy.ts";
 
 export type SeatMarkerResult =
@@ -48,7 +51,7 @@ export type Sender = {
 };
 
 /** A table at play, with its game's own types kept inside. */
-export type HostedTable = {
+export type HostedTable = LobbyReports & {
   /** Whether the player holds a seat or has a hand still in the round. Everyone else is a viewer. */
   readonly isPlaying: (userId: string) => boolean;
   /** The first message a new socket gets. */
@@ -112,6 +115,8 @@ type TableConfig<
   /** As its rounds are recorded. */
   readonly gameName: GameName;
   readonly rules: State["rules"];
+  /** What its lobby shows of it, from the view of someone with no seat. */
+  readonly summaryOf: (view: View) => TableSummary;
   /** Whether it's kept however long nobody comes. */
   readonly isPermanent: boolean;
 };
@@ -134,6 +139,7 @@ export function openHostedTable<
     game,
     gameName,
     rules,
+    summaryOf,
     isPermanent,
   }: TableConfig<State, Seat, Action, Event, View, ClientEvent, Reason, Stored>,
 ): HostedTable {
@@ -163,6 +169,9 @@ export function openHostedTable<
     logError,
   };
   const seatReports = createSeatReports(core, isPermanent);
+  const { tellLobby, tellLobbyAgain } = createLobbyReports(core, () =>
+    summaryOf(game.viewFor(record.state, [])),
+  );
   const vacancy = createVacancy(core, isPermanent, { hasSockets, remove });
   const reports = createSocketReports(host, core.currentRecord, logError);
   const { reportWallet, reportElsewhere, reportNames } = reports;
@@ -285,6 +294,7 @@ export function openHostedTable<
         sentAt: Date.now(),
       }),
     );
+    void tellLobby();
     // Only for a change, or every action would send a count that's waiting to be tried again.
     if (seatsTaken() !== seatsTakenBefore) {
       void seatReports.reportSeats();
@@ -379,6 +389,8 @@ export function openHostedTable<
   return {
     reportWallet,
     reportNames,
+    tellLobby,
+    tellLobbyAgain,
     seatsTaken,
     isInUse: () => !vacancy.isUnused(),
     socketsChanged: vacancy.socketsChanged,

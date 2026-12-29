@@ -20,6 +20,7 @@ import { parseLobbyCode } from "../lobby/lobbyCodes.ts";
 import { openHostedTable } from "./hostedTable.ts";
 import type { HostedTable, TableHost } from "./hostedTable.ts";
 import { parseCode } from "./tableCodes.ts";
+import { blackjackSummary, rouletteSummary } from "./tableSummaries.ts";
 
 /** What a game's new tables are like. `open` keeps the game's own types inside, so the two fit in one record. */
 type GameTables = {
@@ -41,6 +42,7 @@ const TABLES_BY_GAME: Readonly<Record<GameName, GameTables>> = {
         game: blackjack,
         gameName: "blackjack",
         rules: BLACKJACK_RULES,
+        summaryOf: blackjackSummary,
         isPermanent,
       }),
   },
@@ -52,6 +54,7 @@ const TABLES_BY_GAME: Readonly<Record<GameName, GameTables>> = {
         game: roulette,
         gameName: "roulette",
         rules: ROULETTE_RULES,
+        summaryOf: rouletteSummary,
         isPermanent,
       }),
   },

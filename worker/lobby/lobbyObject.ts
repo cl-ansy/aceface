@@ -167,6 +167,7 @@ export class LobbyObject extends DurableObject<Env> {
     this.#setAlarm();
     this.#reported = null;
     this.#noteEmptiness();
+    await this.#askTables();
     await this.#refresh();
     try {
       await this.#closeIfUnused();
@@ -174,6 +175,23 @@ export class LobbyObject extends DurableObject<Env> {
       this.#logError("lobbyNotClosed", error);
       this.#retrySoon();
     }
+  }
+
+  /** Has each table that last said someone was seated tell it again, since that can have changed unheard. */
+  async #askTables(): Promise<void> {
+    const tellings = [...(this.#lobby?.tellings ?? [])];
+    await Promise.all(
+      tellings.map(async ([table, { taken }]) => {
+        if (taken.length === 0) {
+          return;
+        }
+        try {
+          await exports.TableObject.getByName(table).tellLobby();
+        } catch (error) {
+          this.#logError("tableUnasked", error);
+        }
+      }),
+    );
   }
 
   #start(): Omit<StoredLobby, "code"> {

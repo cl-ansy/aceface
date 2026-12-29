@@ -10,7 +10,8 @@ import {
   vi,
 } from "vitest";
 
-import { LOBBY_CLOSE_CODES } from "../../apiContract.ts";
+import { LOBBY_CLOSE_CODES, lobbyMessageSchema } from "../../apiContract.ts";
+import type { LobbyView } from "../../apiContract.ts";
 import { deploymentId } from "./deployment.ts";
 import { EMPTY_MS, LOBBY_CAP, LOBBY_LIMITS } from "./lobbyConfig.ts";
 import { LobbyObject } from "./lobbyObject.ts";
@@ -18,7 +19,13 @@ import { MAX_OFFERS } from "./lobbySocket.ts";
 import { MAX_SOCKETS_PER_PLAYER } from "../playerSockets.ts";
 import { requestPool } from "../postgres.ts";
 import { RETRY_MS } from "../table/retries.ts";
-import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
+import {
+  createGuest,
+  ORIGIN,
+  saveGuest,
+  stubTurnstile,
+  updateUser,
+} from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
 import {
   joinLobby,
@@ -32,9 +39,11 @@ import {
 } from "../testing/lobbies.ts";
 import type { LobbyVisitor } from "../testing/lobbies.ts";
 import { logged } from "../testing/logs.ts";
+import { skipRetryWait } from "../testing/mainTable.ts";
 import { failNextQuery } from "../testing/queries.ts";
 import { joinRoulette, tableNamed } from "../testing/seats.ts";
 import type { RoulettePlayer } from "../testing/seats.ts";
+import { requestSocket } from "../testing/socket.ts";
 import { waitFor } from "../testing/waitFor.ts";
 
 const POLICY_VIOLATION = 1008;
@@ -118,11 +127,19 @@ async function fullLobby(): Promise<LobbyVisitor> {
   return first;
 }
 
-async function sit(guest: Guest, table: string): Promise<void> {
+async function sit(guest: Guest, table: string): Promise<RoulettePlayer> {
   const player = await joinRoulette(guest.cookie, table);
   players.push({ player, table });
   player.sit(1);
   await player.until("seatJoined");
+  return player;
+}
+
+/** Who's in seat 1 at the lobby's roulette table, as a page is shown it. */
+function seatOne({ tables }: LobbyView) {
+  return tables
+    .find(({ game }) => game === "roulette")
+    ?.taken.find(({ seat }) => seat === 1);
 }
 
 function storedTables(code: string): Promise<ReadonlyArray<string>> {
@@ -457,4 +474,174 @@ test("a lobby Postgres no longer has closes its sockets", async () => {
 
   expect(await socket.closed).toEqual({ code: LOBBY_CLOSE_CODES.closed });
   expect(await storedTables(code)).toEqual([]);
+});
+
+describe("a lobby's table", () => {
+  let guest: Guest;
+  let watcher: LobbyVisitor;
+  let table: string;
+
+  beforeEach(async () => {
+    guest = await createGuest();
+    watcher = await newcomer();
+    table = `${watcher.code}-roulette-1`;
+  });
+
+  test("shows who sits down, by name", async () => {
+    await sit(guest, table);
+
+    const view = await watcher.until((next) => seatOne(next) !== undefined);
+
+    expect(seatOne(view)).toEqual({
+      seat: 1,
+      name: expect.stringMatching(GUEST_NAME),
+      betCents: 0,
+    });
+  });
+
+  test("shows a player who isn't in the lobby only in their seat", async () => {
+    await sit(guest, table);
+
+    const { people } = await watcher.until(
+      (view) => seatOne(view) !== undefined,
+    );
+
+    expect(people).toHaveLength(1);
+  });
+
+  test("shows what they bet", async () => {
+    const player = await sit(guest, table);
+
+    player.act(1, { type: "setBets", bets: { red: 1000, black: 500 } });
+
+    const view = await watcher.until(
+      (next) => (seatOne(next)?.betCents ?? 0) > 0,
+    );
+    expect(seatOne(view)?.betCents).toBe(1500);
+  });
+
+  test("has a seat fewer for Postgres to send players to", async () => {
+    const [before] = await lobbyRows();
+
+    await sit(guest, table);
+
+    await waitFor(async () => {
+      const [after] = await lobbyRows();
+      expect(after?.freeSeats).toBe((before?.freeSeats ?? 0) - 1);
+    });
+  });
+
+  test("is shown to a player who arrives later", async () => {
+    await sit(guest, table);
+    await watcher.until((view) => seatOne(view) !== undefined);
+
+    const late = await newcomer(watcher.code);
+
+    expect(
+      seatOne(lobbyMessageSchema.parse(JSON.parse(late.received[0] ?? ""))),
+    ).toBeDefined();
+  });
+
+  test("tells again when the lobby missed it", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue();
+    vi.spyOn(LobbyObject.prototype, "tableChanged").mockImplementationOnce(
+      () => {
+        throw new Error("The lobby is down");
+      },
+    );
+    skipRetryWait();
+
+    await sit(guest, table);
+
+    await watcher.until((view) => seatOne(view) !== undefined);
+    expect(logged(log)).toEqual([
+      expect.objectContaining({ log: "lobbyUntold", table }),
+    ]);
+  });
+
+  test("is asked again at the lobby's alarm", async () => {
+    await sit(guest, table);
+    await watcher.until((view) => seatOne(view) !== undefined);
+    await lobbyNamed(watcher.code).tableChanged(table, {
+      phase: "stale",
+      taken: [{ seat: 1, userId: guest.id, betCents: 999 }],
+    });
+    await watcher.until((view) => seatOne(view)?.betCents === 999);
+
+    await runLobbyAlarm(watcher.code);
+
+    const view = await watcher.until((next) => seatOne(next)?.betCents === 0);
+    expect(seatOne(view)).toBeDefined();
+  });
+
+  test("isn't there for a game or a number the lobby doesn't have", async () => {
+    const { status } = await requestSocket(
+      { cookie: guest.cookie },
+      `${watcher.code}-roulette-2`,
+    );
+
+    expect(status).toBe(404);
+  });
+
+  test("isn't there once the lobby is gone", async () => {
+    await db.query("DELETE FROM lobbies");
+
+    const { status } = await requestSocket({ cookie: guest.cookie }, table);
+
+    expect(status).toBe(404);
+  });
+
+  test("keeps the lobby open while someone is seated", async () => {
+    await openLobby(OTHER);
+    await sit(guest, table);
+    await watcher.until((view) => seatOne(view) !== undefined);
+    await leaveLobbies([watcher]);
+    vi.advanceTimersByTime(EMPTY_MS);
+
+    await runLobbyAlarm(watcher.code);
+
+    expect(await codes()).toContain(watcher.code);
+  });
+
+  test("brings its player back to the lobby", async () => {
+    await openLobby(OTHER);
+    await db.query("UPDATE lobbies SET people = $1 WHERE code = $2", [
+      LOBBY_LIMITS.fill - 1,
+      OTHER,
+    ]);
+    await sit(guest, table);
+
+    expect((await join(guest.cookie)).code).toBe(watcher.code);
+  });
+});
+
+test("no message a page gets holds a player's id", async () => {
+  const guests = [await createGuest(), await createGuest()] as const;
+  const watcher = await join(guests[0].cookie);
+  await sit(guests[1], `${watcher.code}-roulette-1`);
+  await join(guests[1].cookie, watcher.code);
+
+  await watcher.until(
+    (view) => seatOne(view) !== undefined && view.people.length === 2,
+  );
+
+  const received = watcher.received.join();
+  for (const { id } of guests) {
+    expect(received).not.toContain(id);
+  }
+});
+
+test("a player who picks a username has it in their lobby at once", async () => {
+  const guest = await createGuest();
+  await saveGuest(guest, `${guest.id}@example.com`);
+  const watcher = await newcomer();
+  await join(guest.cookie, watcher.code);
+  await watcher.until((view) => view.people.length === 2);
+
+  await updateUser(guest, { username: "night owl" });
+
+  const { people } = await watcher.until((view) =>
+    view.people.includes("night owl"),
+  );
+  expect(people).toHaveLength(2);
 });

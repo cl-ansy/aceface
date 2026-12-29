@@ -19,7 +19,7 @@ import {
   normalizeUsername,
   randomGuestName,
 } from "./playerNames.ts";
-import { tellTables } from "../table/tellTables.ts";
+import { tellLobbies, tellTables } from "../table/tellTables.ts";
 
 const SESSION_CACHE_SECONDS = 5 * 60;
 // A guest's cookie is the only key to their wallet. Browsers stop at 400 days.
@@ -66,6 +66,7 @@ export function createAuth(env: Env, origin: string, database: Pool) {
         update: {
           after: async ({ id }) => {
             tellTables(id, (table) => table.reportNames());
+            tellLobbies(id, (lobby) => lobby.renamed());
           },
         },
       },
