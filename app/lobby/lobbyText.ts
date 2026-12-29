@@ -69,6 +69,9 @@ export function peopleText(count: number): string {
   return count === 1 ? "1 person here" : `${count} people here`;
 }
 
+/** In place of the way back to a table that only opens from its lobby. */
+export const BACK_ONCE_IN_LOBBY = "You can go back once you’re in the lobby.";
+
 export const LOBBY_NOTICE_TEXT: Readonly<Record<LobbyNotice, string>> = {
   otherLobby: "That lobby was full or has closed, so this is another one.",
   noTable: "That table isn’t open. Pick another one.",

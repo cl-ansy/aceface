@@ -8,6 +8,7 @@ import { formatAmount } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { FreeSeats } from "@/lobby/FreeSeats";
 import {
+  BACK_ONCE_IN_LOBBY,
   CLOSING,
   isFull,
   LOBBY_NOTICE_TEXT,
@@ -19,6 +20,7 @@ import {
   tableTitle,
 } from "@/lobby/lobbyText";
 import { usePointing } from "@/lobby/usePointing";
+import { tableStanding } from "@/navigation/tableStanding";
 import { NoticeRow } from "@/scene/common/hud/NoticeRow";
 import { STOPPED_TEXT, StoppedNotice } from "@/scene/common/hud/StoppedNotice";
 import { moneyElsewhereText } from "@/scene/common/panels/tableText";
@@ -33,6 +35,7 @@ import {
 import { isListOpenAtom, toggleListAtom } from "@/state/lobbyScene";
 import { switchTableAtom } from "@/state/switching";
 
+import { parseLobbyTable } from "../../apiContract.ts";
 import type { LobbyTableView, LobbyView } from "../../apiContract.ts";
 
 const GO_BACK = "Go back";
@@ -117,16 +120,34 @@ function People({
   );
 }
 
-/** Where your money is, and the way back there. */
-function WayBack({ table, lobby }: { table: string; lobby: string }) {
+/** Where your money is, and the way back there. A lobby's table opens only from its lobby, so until you're in one there's no key. */
+function WayBack({ table }: { table: string }) {
+  const lobby = useAtomValue(lobbyViewAtom);
+  const isStopped = useAtomValue(lobbyStoppedAtom) !== null;
   const switchTable = useSetAtom(switchTableAtom);
+  const standing = tableStanding(table, lobby, table);
+  // One in another lobby has to be let into that one first.
+  if (standing === "waiting" || (standing === "missing" && isStopped)) {
+    return (
+      <p className="shrink-0 pb-3">
+        {moneyElsewhereText(table, parseLobbyTable(table)?.lobby ?? null)}{" "}
+        {BACK_ONCE_IN_LOBBY}
+      </p>
+    );
+  }
   return (
     <div className="shrink-0 pb-3">
       <NoticeRow
         sideActions={[]}
-        text={<p>{moneyElsewhereText(table, lobby)}</p>}
+        text={<p>{moneyElsewhereText(table, lobby?.code ?? null)}</p>}
       >
-        <Button onClick={() => switchTable(table)}>{GO_BACK}</Button>
+        <Button
+          // The way into the lobby is the main key while it's stopped.
+          variant={isStopped ? "side" : "main"}
+          onClick={() => switchTable(table)}
+        >
+          {GO_BACK}
+        </Button>
       </NoticeRow>
     </div>
   );
@@ -161,12 +182,10 @@ function LobbyStopped({ stopped }: { stopped: StoppedStatus }) {
 
 /** One line that opens into the list of tables above it, so its key stays put. */
 function Tables({ lobby }: { lobby: LobbyView }) {
-  const seatTable = useAtomValue(seatTableAtom);
   const isOpen = useAtomValue(isListOpenAtom);
   const toggleList = useSetAtom(toggleListAtom);
   return (
     <>
-      {seatTable !== null && <WayBack table={seatTable} lobby={lobby.code} />}
       {isOpen && (
         <ul
           id={LIST_ID}
@@ -205,6 +224,8 @@ export function LobbyTables() {
   const lobby = useAtomValue(lobbyViewAtom);
   const stopped = useAtomValue(lobbyStoppedAtom);
   const notice = useAtomValue(lobbyNoticeAtom);
+  const seatTable = useAtomValue(seatTableAtom);
+  const wayBackTable = stopped === "signedOut" ? null : seatTable;
   return (
     <section
       id={BAR_ID}
@@ -213,7 +234,7 @@ export function LobbyTables() {
       className={cn(
         `focus-visible:focus-ring pointer-events-auto mt-auto flex min-h-0
         flex-col -outline-offset-3! outline-none`,
-        (stopped !== null || lobby !== null) &&
+        (stopped !== null || lobby !== null || wayBackTable !== null) &&
           `bg-surface px-safe-2 pt-3
           pb-[max(0.5rem,env(safe-area-inset-bottom))]`,
       )}
@@ -224,6 +245,7 @@ export function LobbyTables() {
         <p role="status" className="shrink-0 pb-3 empty:sr-only">
           {lobby !== null && notice !== null && LOBBY_NOTICE_TEXT[notice]}
         </p>
+        {wayBackTable !== null && <WayBack table={wayBackTable} />}
         {stopped !== null && <LobbyStopped stopped={stopped} />}
         {stopped === null && lobby !== null && <Tables lobby={lobby} />}
       </div>

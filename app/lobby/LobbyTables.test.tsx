@@ -9,6 +9,7 @@ import {
   lobbyTable,
   lobbyView,
 } from "@/connection/testing/fakeLobby";
+import type { StoppedStatus } from "@/connection/TableConnection";
 import { LobbyTables } from "@/lobby/LobbyTables";
 import { bindLobby } from "@/state/bindLobby";
 import { currentTableAtom } from "@/state/blackjackAtoms";
@@ -241,6 +242,83 @@ describe("the way back to your seat", () => {
     openLobby();
 
     expect(screen.queryByRole("button", { name: /^Go back/ })).toBeNull();
+  });
+});
+
+/** What the board has with the lobby like this, and the keys on it. */
+function board({
+  seatTable,
+  view,
+  stopped = null,
+}: {
+  seatTable: string;
+  view?: LobbyView;
+  stopped?: StoppedStatus | null;
+}) {
+  const store = createStore();
+  const lobby = fakeLobby();
+  bindLobby(store, lobby.connection);
+  store.set(currentTableAtom, null);
+  store.set(seatTableAtom, seatTable);
+  if (view !== undefined) {
+    lobby.send(view);
+  }
+  if (stopped !== null) {
+    lobby.status(stopped);
+  }
+  render(
+    <Provider store={store}>
+      <LobbyTables />
+    </Provider>,
+  );
+  return {
+    says: screen.queryByText(/Your credits are/)?.textContent,
+    hasKey: screen.queryByRole("button", { name: "Go back" }) !== null,
+  };
+}
+
+describe("the way back to your seat, out of the lobby", () => {
+  it("has no key for a lobby's table before you're in the lobby", () => {
+    expect(board({ seatTable: BLACKJACK })).toEqual({
+      says: "Your credits are at the blackjack table. You can go back once you’re in the lobby.",
+      hasKey: false,
+    });
+  });
+
+  it("has a key for a table with a code", () => {
+    expect(board({ seatTable: "ABC234" })).toEqual({
+      says: "Your credits are at table ABC234.",
+      hasKey: true,
+    });
+  });
+
+  it("has a key while the lobby is stopped and has the table", () => {
+    expect(
+      board({
+        seatTable: BLACKJACK,
+        view: lobbyView(LOBBY),
+        stopped: "openedElsewhere",
+      }),
+    ).toEqual({
+      says: "Your credits are at the blackjack table.",
+      hasKey: true,
+    });
+  });
+
+  it("has no key for another lobby's table while the lobby is stopped", () => {
+    expect(
+      board({
+        seatTable: "XYZ789-blackjack-1",
+        view: lobbyView(LOBBY),
+        stopped: "openedElsewhere",
+      }).hasKey,
+    ).toBe(false);
+  });
+
+  it("isn't there once you're signed out", () => {
+    expect(
+      board({ seatTable: "ABC234", stopped: "signedOut" }).says,
+    ).toBeUndefined();
   });
 });
 
