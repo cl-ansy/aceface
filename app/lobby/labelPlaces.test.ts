@@ -1,11 +1,12 @@
 import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 
-import { ARRIVAL_VIEWS, TABLE_PLACES } from "@/lib/lobby";
+import { TABLE_PLACES } from "@/lib/lobby";
 import type { Placement } from "@/lib/table";
 import { labelPlaces } from "@/lobby/labelPlaces";
 import type { Box, LabelledTable } from "@/lobby/labelPlaces";
 import { CAMERA_FOV } from "@/scene/common/cameras/TableCamera";
+import { arrivalPose } from "@/scene/lobby/views";
 
 const HEADER_PX = 56;
 const BOARD_PX = 72;
@@ -42,10 +43,10 @@ function labelsOn(
 ) {
   const isUpright = width < height;
   const size = isUpright ? TALL_LABEL : WIDE_LABEL;
-  const { position, target } = ARRIVAL_VIEWS[isUpright ? "upright" : "wide"];
+  const { position, target } = arrivalPose({ width, height });
   const camera = new PerspectiveCamera(CAMERA_FOV, width / height);
-  camera.position.set(position.x, position.y, position.z);
-  camera.lookAt(target.x, target.y, target.z);
+  camera.position.copy(position);
+  camera.lookAt(target);
   camera.updateMatrixWorld();
   const seen = ({ x, z }: Placement, y: number) => {
     const point = new Vector3(x, y, z).project(camera);
@@ -150,7 +151,7 @@ describe.each(SCREENS)("on $screen", (screen) => {
   });
 });
 
-it.each(SCREENS.slice(0, 2))("no label covers a table on $screen", (screen) => {
+it.each(SCREENS)("no label covers a table on $screen", (screen) => {
   const { boxes, tops } = labelsOn(screen, TABLE_PLACES);
 
   expect(
