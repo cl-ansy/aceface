@@ -13,8 +13,10 @@ import { CHIP_TEXTURE_PATH } from "@/scene/common/meshes/chipModel";
 import { CHIPS_MODEL_PATH } from "@/scene/common/meshes/gltf/chipsModel";
 import { ROULETTE_MODEL_PATH } from "@/scene/common/meshes/gltf/rouletteModel";
 import { TABLE_MODEL_PATH } from "@/scene/common/meshes/gltf/tableModel";
-import { LOW_MODEL_PATHS } from "@/scene/lobby/lobbyModels";
+import { ROOM_MODEL_PATH } from "@/scene/common/room/roomModel";
+import { LOBBY_ASSETS } from "@/scene/lobby/lobbyModels";
 import { lobbyConnectionAtom } from "@/state/lobby";
+import { hasLobbySceneFailedAtom } from "@/state/lobbyScene";
 import { atomStore } from "@/state/store";
 
 function settle(): Promise<void> {
@@ -37,6 +39,7 @@ function startsNewLoad(render: () => void): boolean {
 afterEach(() => {
   clear();
   atomStore.set(lobbyConnectionAtom, null);
+  atomStore.set(hasLobbySceneFailedAtom, false);
 });
 
 describe("clearAssetCaches", () => {
@@ -73,23 +76,35 @@ describe("clearAssetCaches", () => {
     expect(atomStore.get(loadingPercentageAtom)).toBe(0);
   });
 
-  it("keeps the low tables of the lobby behind the one that failed", async () => {
+  it("keeps the room and the low tables of the lobby behind the one that failed", async () => {
     atomStore.set(lobbyConnectionAtom, fakeLobby().connection);
-    const keys = Object.values(LOW_MODEL_PATHS).map((path) => [
-      GLTFLoader,
-      path,
-    ]);
-    for (const lowTable of keys) {
-      preload(() => Promise.resolve("a low table"), lowTable);
+    const keys = LOBBY_ASSETS.map((path) => [GLTFLoader, path]);
+    for (const lobbyFile of keys) {
+      preload(() => Promise.resolve("a lobby file"), lobbyFile);
     }
     await settle();
 
     clearAssetCaches();
 
-    expect(keys.map((lowTable) => peek(lowTable))).toEqual([
-      "a low table",
-      "a low table",
+    expect(keys.map((lobbyFile) => peek(lobbyFile))).toEqual([
+      "a lobby file",
+      "a lobby file",
+      "a lobby file",
     ]);
+  });
+
+  it("lets the room load again round a table once the 3D lobby has failed", async () => {
+    atomStore.set(lobbyConnectionAtom, fakeLobby().connection);
+    atomStore.set(hasLobbySceneFailedAtom, true);
+    const keys = [GLTFLoader, ROOM_MODEL_PATH];
+    preload(() => Promise.reject(new Error("503")), keys);
+    await settle();
+
+    clearAssetCaches();
+
+    expect(startsNewLoad(() => suspend(() => Promise.resolve(), keys))).toBe(
+      true,
+    );
   });
 
   it.each([

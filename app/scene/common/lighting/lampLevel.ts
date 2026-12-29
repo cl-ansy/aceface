@@ -1,4 +1,3 @@
-import { MathUtils } from "three";
 import { atom } from "jotai";
 
 import { ROOM } from "@/lib/room";
@@ -15,7 +14,7 @@ export const lampBrightnessAtom = atom(DEFAULT_LAMP_BRIGHTNESS);
 
 export function levelAt(brightness: number, near: number): number {
   const { lobby, seat } = ROOM.lamp.level;
-  return brightness * MathUtils.lerp(lobby, seat, near);
+  return brightness * (lobby + (seat - lobby) * near);
 }
 
 /**

@@ -1,13 +1,8 @@
 import { Suspense, useLayoutEffect, useMemo } from "react";
-import type { WebGLRenderer } from "three";
 import { useThree } from "@react-three/fiber";
 import { useAtomValue, useSetAtom } from "jotai";
 
-import {
-  EdgeLighting,
-  LAMP_INTENSITY,
-  TableLamp,
-} from "@/scene/common/lighting/TableLighting";
+import { LampLighting } from "@/scene/common/lighting/LampLighting";
 import LoadingProgress from "@/scene/common/loaders/LoadingProgress";
 import { pageAssetsAtom } from "@/scene/common/loaders/loadingProgress";
 import { useModelNodes } from "@/scene/common/meshes/gltf/useModelNodes";
@@ -30,8 +25,6 @@ import { currentTableAtom } from "@/state/table";
 import { GAME_NAMES } from "../../../apiContract.ts";
 import type { GameName } from "../../../apiContract.ts";
 
-const DARK = 0;
-
 /** A game's low tables, all drawn from its one file. It loads with the lobby whatever the server lists, or the lobby would go again once a table comes. */
 function LowTables({ game }: { readonly game: GameName }) {
   const nodes = useModelNodes(LOW_MODEL_PATHS[game]);
@@ -52,25 +45,6 @@ function LowTables({ game }: { readonly game: GameName }) {
       </PickableTable>
     </Placed>
   ));
-}
-
-function drawShadows(gl: WebGLRenderer, isOn: boolean): void {
-  gl.shadowMap.autoUpdate = isOn;
-}
-
-/**
- * The lamp at the table you're at, which is at the origin. In the lobby it's
- * dark, not gone, since a light more or less recompiles every lit shader, and
- * its shadow map is left as it was.
- */
-function LiveLamp() {
-  const gl = useThree((state) => state.gl);
-  const isLit = useAtomValue(openPlaceAtom) !== null;
-  useLayoutEffect(() => {
-    drawShadows(gl, isLit);
-    return () => drawShadows(gl, true);
-  }, [gl, isLit]);
-  return <TableLamp intensity={isLit ? LAMP_INTENSITY : DARK} castShadow />;
 }
 
 /**
@@ -97,12 +71,7 @@ export default function LobbyScene() {
   return (
     <>
       <LobbyCamera />
-      {!isElsewhere && (
-        <>
-          <EdgeLighting />
-          <LiveLamp />
-        </>
-      )}
+      {!isElsewhere && <LampLighting isLit={openPlace !== null} />}
       <Suspense fallback={isInLobby ? <LoadingProgress what="lobby" /> : null}>
         <group visible={!isElsewhere}>
           <PlacedAtOrigin place={openPlace ?? LOBBY_ORIGIN}>

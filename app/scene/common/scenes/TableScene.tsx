@@ -3,29 +3,37 @@ import { useAtomValue } from "jotai";
 
 import LoadingProgress from "@/scene/common/loaders/LoadingProgress";
 import TableCamera from "@/scene/common/cameras/TableCamera";
-import TableLighting from "@/scene/common/lighting/TableLighting";
-import Floor from "@/scene/common/meshes/Floor";
+import { LampLighting } from "@/scene/common/lighting/LampLighting";
+import { RoomAlone } from "@/scene/common/room/RoomAlone";
 import AssetErrorBoundary from "@/scene/common/scenes/AssetErrorBoundary";
 import { WarmedUp } from "@/scene/lobby/WarmedUp";
 import { isLandedAtom, openPlaceAtom } from "@/state/lobbyScene";
 import { currentTableAtom } from "@/state/table";
+
+import { gameAt } from "../../../../apiContract.ts";
 
 type Props = {
   readonly controls: React.ReactNode;
   readonly children: React.ReactNode;
 };
 
-/** A table on a floor of its own. */
-function TableAlone({ controls, children }: Props) {
+/** A table in a room of its own. */
+function TableAlone({
+  table,
+  controls,
+  children,
+}: Props & { readonly table: string | null }) {
   return (
     <>
       <TableCamera />
       {controls}
-      <TableLighting />
-      <Floor />
+      <LampLighting isLit />
 
       <AssetErrorBoundary>
-        <Suspense fallback={<LoadingProgress />}>{children}</Suspense>
+        <Suspense fallback={<LoadingProgress />}>
+          {table !== null && <RoomAlone game={gameAt(table)} />}
+          {children}
+        </Suspense>
       </AssetErrorBoundary>
     </>
   );
@@ -63,6 +71,8 @@ export default function TableScene({ controls, children }: Props) {
       {children}
     </TableInLobby>
   ) : (
-    <TableAlone controls={controls}>{children}</TableAlone>
+    <TableAlone table={table} controls={controls}>
+      {children}
+    </TableAlone>
   );
 }

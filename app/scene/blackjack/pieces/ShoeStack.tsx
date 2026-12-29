@@ -13,18 +13,16 @@ import {
 /** The cards behind the shoe's front one, and a shuffle's piles. It renders once; TablePlayer sizes it. */
 export default function ShoeStack({
   ref,
-  isMatte = false,
 }: {
   readonly ref: Ref<ShoeStackParts>;
-  readonly isMatte?: boolean;
 }) {
   const anisotropy = useThree((state) =>
     state.gl.capabilities.getMaxAnisotropy(),
   );
   const { card } = useTableModel();
   const stack = useMemo(
-    () => createShoeStack(anisotropy, cardGeometry(card), isMatte),
-    [anisotropy, card, isMatte],
+    () => createShoeStack(anisotropy, cardGeometry(card)),
+    [anisotropy, card],
   );
   useImperativeHandle(ref, () => stack, [stack]);
   useEffect(

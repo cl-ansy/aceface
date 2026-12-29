@@ -14,10 +14,10 @@ vi.hoisted(() => vi.resetModules());
 vi.mock("@/scene/common/cameras/TableCamera", () => ({
   default: () => <p>Its own camera</p>,
 }));
-vi.mock("@/scene/common/lighting/TableLighting", () => ({
-  default: () => null,
+vi.mock("@/scene/common/lighting/LampLighting", () => ({
+  LampLighting: () => null,
 }));
-vi.mock("@/scene/common/meshes/Floor", () => ({ default: () => null }));
+vi.mock("@/scene/common/room/RoomAlone", () => ({ RoomAlone: () => null }));
 vi.mock("@/scene/lobby/WarmedUp", () => ({ WarmedUp: () => <p>The table</p> }));
 
 afterAll(() => vi.resetModules());

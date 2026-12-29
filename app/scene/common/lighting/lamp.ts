@@ -1,5 +1,6 @@
 import { Color, MathUtils } from "three";
 
+import { ROOM } from "@/lib/room";
 import { TABLE } from "@/lib/table";
 
 type Point = readonly [number, number, number];
@@ -14,42 +15,41 @@ export type LampSide = {
   readonly watts: number;
 };
 
-const LAMP_HEIGHT = 48.985;
+const { halfWidth, halfDepth, height } = ROOM.lamp;
 
-/** The lamp designed in aceface-assets' `experiments/lobby.py`, at a seat's brightness, in the table's axes. */
+/** The lamp over a table, at a seat's brightness, in the table's axes. */
 export const LAMP_SIDES: ReadonlyArray<LampSide> = [
   {
     name: "far",
-    centre: [0, LAMP_HEIGHT, -15.8],
+    centre: [0, height, -halfDepth],
     along: "x",
-    length: 41.6,
+    length: 2 * halfWidth,
     watts: 9556.8,
   },
   {
     name: "left",
-    centre: [-20.8, LAMP_HEIGHT, 0],
+    centre: [-halfWidth, height, 0],
     along: "z",
-    length: 31.6,
+    length: 2 * halfDepth,
     watts: 7259.5,
   },
   {
     name: "near",
-    centre: [0, LAMP_HEIGHT, 15.8],
+    centre: [0, height, halfDepth],
     along: "x",
-    length: 41.6,
+    length: 2 * halfWidth,
     watts: 9556.8,
   },
   {
     name: "right",
-    centre: [20.8, LAMP_HEIGHT, 0],
+    centre: [halfWidth, height, 0],
     along: "z",
-    length: 31.6,
+    length: 2 * halfDepth,
     watts: 7259.5,
   },
 ];
 
-/** In linear light, as three keeps a colour. */
-export const LAMP_COLOR = new Color(1, 0.8714, 0.7305);
+export const LAMP_COLOR = new Color(ROOM.lamp.color);
 
 /** Blender's area light sends out this much straight ahead for each watt. */
 const CANDELA_PER_WATT = 1 / Math.PI;
@@ -76,18 +76,6 @@ export type LampSpot = {
   readonly name: string;
   readonly position: Point;
   readonly candela: number;
-};
-
-export type LampRig = {
-  readonly spots: ReadonlyArray<LampSpot>;
-  /** Half the cone's width, in radians, and the share of it that fades. */
-  readonly angle: number;
-  readonly penumbra: number;
-  /** The share of the cone the shadow map covers: the table and its stools. */
-  readonly shadowFocus: number;
-  readonly shadowMapSize: number;
-  /** In the shadow map's pixels. */
-  readonly shadowRadius: number;
 };
 
 /** The middle of the felt, which every spotlight points at. */
@@ -129,34 +117,19 @@ function spotAt(name: string, position: Point, light: number): LampSpot {
   };
 }
 
-const MIDDLE: Point = [0, LAMP_HEIGHT, 0];
-const MIDDLE_SPOT = spotAt(
-  "middle",
-  MIDDLE,
-  LAMP_SIDES.reduce((total, side) => total + sideFeltLight(side), 0),
-);
-const SIDE_SPOTS = LAMP_SIDES.map((side) =>
+/** One for each side, which between them cast the lamp's soft shadows. */
+export const LAMP_SPOTS: ReadonlyArray<LampSpot> = LAMP_SIDES.map((side) =>
   spotAt(side.name, side.centre, sideFeltLight(side)),
 );
 
-export type LampLight = "today" | "one" | "four";
-
-export const LAMP_RIGS: Readonly<Record<Exclude<LampLight, "today">, LampRig>> =
-  {
-    one: {
-      spots: [MIDDLE_SPOT],
-      angle: MathUtils.degToRad(48),
-      penumbra: 0.3,
-      shadowFocus: 0.58,
-      shadowMapSize: 2048,
-      shadowRadius: 2,
-    },
-    four: {
-      spots: SIDE_SPOTS,
-      angle: MathUtils.degToRad(54),
-      penumbra: 0.3,
-      shadowFocus: 0.48,
-      shadowMapSize: 2048,
-      shadowRadius: 2,
-    },
-  };
+/** How every spotlight is set. */
+export const SPOT_SETTINGS = {
+  /** Half the cone's width, in radians, and the share of it that fades. */
+  angle: MathUtils.degToRad(54),
+  penumbra: 0.3,
+  /** The share of the cone the shadow map covers: the table and its stools. */
+  shadowFocus: 0.48,
+  shadowMapSize: 2048,
+  /** In the shadow map's pixels. */
+  shadowRadius: 2,
+} as const;

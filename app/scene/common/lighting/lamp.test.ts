@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { TABLE } from "@/lib/table";
 import {
-  LAMP_RIGS,
   LAMP_SIDES,
+  LAMP_SPOTS,
   reflectedBrightness,
   REFLECTED_WIDTH,
   sideFeltLight,
@@ -52,14 +52,6 @@ const lampLight = LAMP_SIDES.reduce(
   0,
 );
 
-describe("LAMP_RIGS", () => {
-  it.each(["one", "four"] as const)(
-    "lights the middle of the felt with %s as the whole lamp does, reflections included",
-    (rig) => {
-      expect(spotsLight(LAMP_RIGS[rig].spots) + reflectedLight()).toBeCloseTo(
-        lampLight,
-        2,
-      );
-    },
-  );
+it("the spotlights and the reflections light the middle of the felt as the whole lamp does", () => {
+  expect(spotsLight(LAMP_SPOTS) + reflectedLight()).toBeCloseTo(lampLight, 2);
 });

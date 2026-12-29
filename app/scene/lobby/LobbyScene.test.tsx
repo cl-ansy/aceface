@@ -27,10 +27,8 @@ vi.mock("@react-three/fiber", () => {
     invalidate: () => undefined,
   };
 });
-vi.mock("@/scene/common/lighting/TableLighting", () => ({
-  EdgeLighting: () => null,
-  TableLamp: () => null,
-  LAMP_INTENSITY: 1,
+vi.mock("@/scene/common/lighting/LampLighting", () => ({
+  LampLighting: () => null,
 }));
 vi.mock("@/scene/common/meshes/gltf/useModelNodes", () => ({
   useModelNodes: () => ({}),

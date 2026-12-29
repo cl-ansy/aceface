@@ -2,6 +2,7 @@ import type {
   BufferGeometry,
   CompressedArrayTexture,
   Material,
+  MeshStandardMaterial,
   MeshStandardMaterialParameters,
 } from "three";
 import {
@@ -10,7 +11,6 @@ import {
   InstancedMesh,
   Mesh,
   MeshPhysicalMaterial,
-  MeshStandardMaterial,
 } from "three";
 
 import { BACK_LAYER, CARD_CAPACITY } from "@/scene/common/meshes/cards";
@@ -26,15 +26,12 @@ import {
 import type { Foil } from "@/scene/common/shaders/foil";
 import { CARD_BACK_GOLD, patchFoilShader } from "@/scene/common/shaders/foil";
 import type { ShaderSource } from "@/scene/common/shaders/shaderSource";
-import { replaceChunk } from "@/scene/common/shaders/shaderSource";
 
 export const CARD_LAYER_ATTRIBUTE = "cardLayer";
 
 export const CARD_ROUGHNESS = 0.55;
-/** The share of its own art a face shows with no light on it, which keeps it white under the coloured lights. */
-const CARD_FACE_GLOW = 0.2;
-/** The share of a plain surface's reflection a matte card keeps, so a lamp over the table doesn't wash its print out. */
-export const MATTE_CARD_SPECULAR = 0.3;
+/** The share of a plain surface's reflection a card keeps, so the lamp over the table doesn't wash its print out. */
+export const CARD_SPECULAR = 0.3;
 const CARD_EDGE_COLOR = "#dcdad4";
 const CARD_EDGE_ROUGHNESS = 0.45;
 
@@ -51,9 +48,6 @@ export const CARD_BACK_FOIL: Foil = {
   float foil = step( WHITE_MARGIN, min( inset.x, inset.y ) )
     * smoothstep( FOIL_FROM, FOIL_FULL, dot( diffuseColor.rgb, LUMINANCE ) );`,
   ...CARD_BACK_GOLD,
-  glow: 0.14,
-  glintWhiteness: 0.5,
-  glintSharpness: 24,
 };
 
 export type CardSide = "face" | "back";
@@ -62,7 +56,6 @@ const PROGRAM_KEYS: Readonly<Record<CardSide, string>> = {
   face: "card-face",
   back: "card-back",
 };
-const NO_GLOW_SUFFIX = "-no-glow";
 
 /**
  * What the card layer's frame writes: a matrix and a texture layer per slot,
@@ -76,14 +69,13 @@ export type CardInstances = {
 
 /**
  * Samples the card from the texture array: the instance's layer on the
- * face, which glows a little, and the back's layer on the back, its mark in
- * foil. Without `isGlowing` both show only what light falls on them.
+ * face, and the back's layer on the back, its mark in foil. Both show only
+ * what light falls on them.
  */
 export function patchCardShader(
   shader: ShaderSource,
   texture: CompressedArrayTexture,
   side: CardSide,
-  isGlowing = true,
 ): void {
   patchArrayMapShader(
     shader,
@@ -93,45 +85,30 @@ export function patchCardShader(
       : { attribute: CARD_LAYER_ATTRIBUTE },
   );
   if (side === "back") {
-    patchFoilShader(shader, CARD_BACK_FOIL, isGlowing);
-  } else if (isGlowing) {
-    shader.fragmentShader = replaceChunk(
-      shader.fragmentShader,
-      "emissivemap_fragment",
-      `#include <emissivemap_fragment>
-totalEmissiveRadiance += diffuseColor.rgb * ${CARD_FACE_GLOW.toFixed(3)};`,
-    );
+    patchFoilShader(shader, CARD_BACK_FOIL);
   }
 }
 
-/** Three's standard material has no say in how much it reflects, so a matte card's is physical. */
+/** Three's standard material has no say in how much it reflects, so a card's is physical. */
 export function createPaperMaterial(
   parameters: MeshStandardMaterialParameters,
-  isMatte: boolean,
 ): MeshStandardMaterial {
-  return isMatte
-    ? new MeshPhysicalMaterial({
-        ...parameters,
-        specularIntensity: MATTE_CARD_SPECULAR,
-      })
-    : new MeshStandardMaterial(parameters);
+  return new MeshPhysicalMaterial({
+    ...parameters,
+    specularIntensity: CARD_SPECULAR,
+  });
 }
 
 export function createCardSideMaterial(
   texture: CompressedArrayTexture,
   side: CardSide,
-  isGlowing = true,
-  isMatte = false,
 ): MeshStandardMaterial {
-  const material = createPaperMaterial({ roughness: CARD_ROUGHNESS }, isMatte);
+  const material = createPaperMaterial({ roughness: CARD_ROUGHNESS });
   listArrayMap(material, texture);
   material.onBeforeCompile = (shader) => {
-    patchCardShader(shader, texture, side, isGlowing);
+    patchCardShader(shader, texture, side);
   };
-  const key = isGlowing
-    ? PROGRAM_KEYS[side]
-    : `${PROGRAM_KEYS[side]}${NO_GLOW_SUFFIX}`;
-  material.customProgramCacheKey = () => key;
+  material.customProgramCacheKey = () => PROGRAM_KEYS[side];
   return material;
 }
 
@@ -155,8 +132,6 @@ export function createCardInstances(
   texture: CompressedArrayTexture,
   card: BufferGeometry,
   shadow: Mesh,
-  isGlowing = true,
-  isMatte = false,
 ): CardInstances {
   // A copy, since it takes the layer attribute and goes with the mesh, and
   // the card's geometry is shared.
@@ -167,12 +142,12 @@ export function createCardInstances(
   ).setUsage(DynamicDrawUsage);
   geometry.setAttribute(CARD_LAYER_ATTRIBUTE, layers);
   const materials: Array<Material> = [
-    createCardSideMaterial(texture, "face", isGlowing, isMatte),
-    createCardSideMaterial(texture, "back", isGlowing, isMatte),
-    createPaperMaterial(
-      { color: CARD_EDGE_COLOR, roughness: CARD_EDGE_ROUGHNESS },
-      isMatte,
-    ),
+    createCardSideMaterial(texture, "face"),
+    createCardSideMaterial(texture, "back"),
+    createPaperMaterial({
+      color: CARD_EDGE_COLOR,
+      roughness: CARD_EDGE_ROUGHNESS,
+    }),
   ];
   const mesh = new InstancedMesh(geometry, materials, CARD_CAPACITY);
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);

@@ -35,18 +35,10 @@ describe("patchFoilShader", () => {
     },
   );
 
-  it("adds the gold's own light", () => {
-    expect(patchedStandardShader().fragmentShader).toContain(
-      "totalEmissiveRadiance += foil",
+  it("gives the gold no light of its own", () => {
+    expect(patchedStandardShader().fragmentShader).not.toContain(
+      "totalEmissiveRadiance +=",
     );
-  });
-
-  it("leaves that light out when it doesn't glow", () => {
-    const shader = standardShader();
-
-    patchFoilShader(shader, CARD_BACK_FOIL, false);
-
-    expect(shader.fragmentShader).not.toContain("totalEmissiveRadiance +=");
   });
 
   it("throws when a chunk it replaces is missing", () => {

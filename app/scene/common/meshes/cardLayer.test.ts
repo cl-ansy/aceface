@@ -13,7 +13,7 @@ import {
   CARD_LAYER_ATTRIBUTE,
   createCardInstances,
   createCardSideMaterial,
-  MATTE_CARD_SPECULAR,
+  CARD_SPECULAR,
   patchCardShader,
 } from "@/scene/common/meshes/cardLayer";
 import { BACK_LAYER, CARD_CAPACITY } from "@/scene/common/meshes/cards";
@@ -40,13 +40,13 @@ function cardInstances() {
   );
 }
 
-function patchedStandardShader(side: CardSide, isGlowing?: boolean) {
+function patchedStandardShader(side: CardSide) {
   const shader = {
     vertexShader: ShaderLib.standard.vertexShader,
     fragmentShader: ShaderLib.standard.fragmentShader,
     uniforms: {},
   };
-  patchCardShader(shader, cardTexture(), side, isGlowing);
+  patchCardShader(shader, cardTexture(), side);
   return shader;
 }
 
@@ -64,58 +64,25 @@ describe("patchCardShader", () => {
   });
 });
 
-describe("a card's glow", () => {
-  const GLOW = "totalEmissiveRadiance +=";
-
-  it.each(["face", "back"] as const)("is on the %s by default", (side) => {
-    expect(patchedStandardShader(side).fragmentShader).toContain(GLOW);
-  });
-
-  it.each(["face", "back"] as const)("can be left off the %s", (side) => {
-    expect(patchedStandardShader(side, false).fragmentShader).not.toContain(
-      GLOW,
+it.each(["face", "back"] as const)(
+  "a card's %s has no light of its own",
+  (side) => {
+    expect(patchedStandardShader(side).fragmentShader).not.toContain(
+      "totalEmissiveRadiance +=",
     );
-  });
+  },
+);
 
-  it.each(["face", "back"] as const)(
-    "compiles the %s without it as a program of its own",
-    (side) => {
-      const texture = cardTexture();
+it("a card reflects less than plain paper on its face, back and edge", () => {
+  const { mesh } = cardInstances();
 
-      expect(
-        createCardSideMaterial(texture, side, false).customProgramCacheKey(),
-      ).not.toBe(createCardSideMaterial(texture, side).customProgramCacheKey());
-    },
-  );
-});
-
-function reflections(isMatte?: boolean) {
-  const { mesh } = createCardInstances(
-    cardTexture(),
-    cardGeometry(cardModelStandIn()),
-    shadowStandIn(),
-    true,
-    isMatte,
-  );
-  return [mesh.material]
-    .flat()
-    .map((material) =>
-      "specularIntensity" in material ? material.specularIntensity : null,
-    );
-}
-
-describe("a matte card", () => {
-  it("reflects less on its face, back and edge", () => {
-    expect(reflections(true)).toEqual([
-      MATTE_CARD_SPECULAR,
-      MATTE_CARD_SPECULAR,
-      MATTE_CARD_SPECULAR,
-    ]);
-  });
-
-  it("is off by default", () => {
-    expect(reflections()).toEqual([null, null, null]);
-  });
+  expect(
+    [mesh.material]
+      .flat()
+      .map((material) =>
+        "specularIntensity" in material ? material.specularIntensity : null,
+      ),
+  ).toEqual([CARD_SPECULAR, CARD_SPECULAR, CARD_SPECULAR]);
 });
 
 describe("createCardSideMaterial", () => {

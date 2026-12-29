@@ -7,15 +7,16 @@ import {
   ASSET_BYTES,
   resetLoadedBytes,
 } from "@/scene/common/loaders/loadingProgress";
-import { LOW_MODEL_PATHS } from "@/scene/lobby/lobbyModels";
+import { LOBBY_ASSETS } from "@/scene/lobby/lobbyModels";
 import { hasLobbyAtom } from "@/state/lobby";
+import { hasLobbySceneFailedAtom } from "@/state/lobbyScene";
 import { atomStore } from "@/state/store";
 
-/** Clears every table's files, but not the low tables, which the lobby behind the table still draws. */
+/** Clears every table's files, but not the lobby's, which it still draws behind the table. */
 function clearTables(): void {
-  const lowTables: ReadonlyArray<string> = Object.values(LOW_MODEL_PATHS);
+  const lobbyFiles: ReadonlyArray<string> = LOBBY_ASSETS;
   for (const path of Object.keys(ASSET_BYTES)) {
-    if (!lowTables.includes(path)) {
+    if (!lobbyFiles.includes(path)) {
       useLoader.clear(GLTFLoader, path);
       clear([path]);
     }
@@ -29,7 +30,9 @@ function clearTables(): void {
 // didn't, so then the low tables need loading again as well.
 export function clearAssetCaches(): void {
   const hadNoTranscoder = resetKtx2Loader();
-  if (atomStore.get(hasLobbyAtom) && !hadNoTranscoder) {
+  const isLobbyDrawn =
+    atomStore.get(hasLobbyAtom) && !atomStore.get(hasLobbySceneFailedAtom);
+  if (isLobbyDrawn && !hadNoTranscoder) {
     clearTables();
   } else {
     clear();

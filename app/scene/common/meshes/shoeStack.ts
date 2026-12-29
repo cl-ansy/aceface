@@ -72,11 +72,10 @@ function createEdgeTexture(anisotropy: number): DataTexture {
 export function createShoeStack(
   anisotropy: number,
   card: BufferGeometry,
-  isMatte = false,
 ): ShoeStackParts {
   return {
     blocks: Array.from({ length: BLOCK_COUNT }, () =>
-      createCardBlock(anisotropy, card, isMatte),
+      createCardBlock(anisotropy, card),
     ),
     cutCard: createCutCard(card),
   };
@@ -90,7 +89,6 @@ export function createShoeStack(
 function createCardBlock(
   anisotropy: number,
   card: BufferGeometry,
-  isMatte: boolean,
 ): CardBlockParts {
   const geometry = cardGeometryAt(card, UNIT_DEPTH).translate(
     0,
@@ -98,14 +96,15 @@ function createCardBlock(
     0,
   );
   const edges = createEdgeTexture(anisotropy);
-  const paper = createPaperMaterial(
-    { color: PAPER_COLOR, roughness: CARD_ROUGHNESS },
-    isMatte,
-  );
-  const edgeMaterial = createPaperMaterial(
-    { color: PAPER_COLOR, map: edges, roughness: CARD_ROUGHNESS },
-    isMatte,
-  );
+  const paper = createPaperMaterial({
+    color: PAPER_COLOR,
+    roughness: CARD_ROUGHNESS,
+  });
+  const edgeMaterial = createPaperMaterial({
+    color: PAPER_COLOR,
+    map: edges,
+    roughness: CARD_ROUGHNESS,
+  });
   const mesh = new Mesh(geometry, [paper, paper, edgeMaterial]);
   mesh.castShadow = true;
   mesh.matrixAutoUpdate = false;

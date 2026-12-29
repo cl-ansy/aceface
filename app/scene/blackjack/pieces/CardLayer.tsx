@@ -17,12 +17,8 @@ import { useTableModel } from "@/scene/common/meshes/gltf/useTableModel";
 /** Every card on the table and its shadow, drawn as two instanced meshes. It renders once; TablePlayer moves the cards. */
 export default function CardLayer({
   ref,
-  isGlowing = true,
-  isMatte = false,
 }: {
   readonly ref: Ref<CardInstances>;
-  readonly isGlowing?: boolean;
-  readonly isMatte?: boolean;
 }) {
   const gl = useThree((state) => state.gl);
   const texture = suspend(
@@ -31,15 +27,8 @@ export default function CardLayer({
   );
   const { card, cardShadow } = useTableModel();
   const instances = useMemo(
-    () =>
-      createCardInstances(
-        texture,
-        cardGeometry(card),
-        cardShadow,
-        isGlowing,
-        isMatte,
-      ),
-    [texture, card, cardShadow, isGlowing, isMatte],
+    () => createCardInstances(texture, cardGeometry(card), cardShadow),
+    [texture, card, cardShadow],
   );
   useImperativeHandle(ref, () => instances, [instances]);
   useEffect(

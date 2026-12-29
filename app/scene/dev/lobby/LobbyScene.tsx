@@ -1,17 +1,12 @@
-import { Fragment, Suspense, useEffect, useLayoutEffect } from "react";
+import { Fragment, Suspense, useEffect } from "react";
 import type { ReactNode } from "react";
-import type { WebGLRenderer } from "three";
 import { useThree } from "@react-three/fiber";
 import type { ThreeEvent } from "@react-three/fiber";
 import { useAtomValue, useSetAtom } from "jotai";
 
 import type { Placement } from "@/lib/table";
 import TableCamera from "@/scene/common/cameras/TableCamera";
-import {
-  EdgeLighting,
-  LAMP_INTENSITY,
-  TableLamp,
-} from "@/scene/common/lighting/TableLighting";
+import { LampLighting } from "@/scene/common/lighting/LampLighting";
 import LoadingProgress from "@/scene/common/loaders/LoadingProgress";
 import { useModelNodes } from "@/scene/common/meshes/gltf/useModelNodes";
 import { Room } from "@/scene/common/room/Room";
@@ -41,9 +36,6 @@ import { atomStore } from "@/state/store";
 import { GAME_NAMES } from "../../../../apiContract.ts";
 import type { GameName } from "../../../../apiContract.ts";
 
-/** Past the farthest table from full zoom. */
-const FAR = 400;
-const DARK = 0;
 const LOBBY_ORIGIN: Placement = { x: 0, z: 0, rotationY: 0 };
 
 /** A table the pointer lights in the lobby. A finger has no pointing, only picking. */
@@ -97,25 +89,6 @@ function LowTables({ game }: { readonly game: GameName }) {
   ));
 }
 
-function drawShadows(gl: WebGLRenderer, isOn: boolean): void {
-  gl.shadowMap.autoUpdate = isOn;
-}
-
-/**
- * The lamp at the table you're at, which is at the origin. In the lobby it's
- * dark, not gone, since a light more or less recompiles every lit shader, and
- * its shadow map is left as it was.
- */
-function LiveLamp() {
-  const gl = useThree((state) => state.gl);
-  const isLitUp = useAtomValue(atTableAtom) !== null;
-  useLayoutEffect(() => {
-    drawShadows(gl, isLitUp);
-    return () => drawShadows(gl, true);
-  }, [gl, isLitUp]);
-  return <TableLamp intensity={isLitUp ? LAMP_INTENSITY : DARK} castShadow />;
-}
-
 /** Reads the time once the lobby and its low tables are drawn. It mounts with them. */
 function FirstFrameReader() {
   const gl = useThree((state) => state.gl);
@@ -156,10 +129,9 @@ function LobbyAndTable() {
   const tables = useAtomValue(tablesAtom);
   return (
     <>
-      <EdgeLighting />
-      <LiveLamp />
+      <LampLighting isLit={at !== null} />
       <PlacedAtOrigin place={at?.place ?? LOBBY_ORIGIN}>
-        <TableCamera far={FAR} />
+        <TableCamera />
         <CameraRig />
         <Suspense fallback={<LoadingProgress />}>
           <Room tables={tables} />

@@ -24,9 +24,8 @@ export function createChipLayer(
   chipShadow: Mesh,
   texture: CompressedArrayTexture,
   capacity: number,
-  isGlowing = true,
 ): ChipLayerInstances {
-  const chips = createChipInstances(chip, texture, capacity, isGlowing);
+  const chips = createChipInstances(chip, texture, capacity);
   chips.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
   chips.layers.setUsage(DynamicDrawUsage);
   chips.mesh.count = 0;

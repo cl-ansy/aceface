@@ -26,9 +26,6 @@ import { currentTableAtom } from "@/state/table";
 
 import { gameAt } from "../../../apiContract.ts";
 
-/** Past the farthest table from full zoom. The hall is drawn at the far plane, whatever its size. */
-const FAR = 400;
-
 /** What the camera was last placed for. */
 type Seen = {
   readonly table: string | null;
@@ -173,5 +170,5 @@ export function LobbyCamera() {
     // Before the tables, which are drawn at the light it sets.
   }, BEFORE_THE_REST);
 
-  return <TableCamera ref={ref} far={FAR} makeDefault={!isElsewhere} />;
+  return <TableCamera ref={ref} makeDefault={!isElsewhere} />;
 }
