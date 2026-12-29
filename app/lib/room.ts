@@ -6,6 +6,8 @@ export const ROOM = {
     halfWidth: 20.8,
     halfDepth: 15.8,
     height: 49,
+    /** What all four sides give at a seat, by Blender's measure. */
+    watts: 34_000,
     /** How many times as bright as at a seat, where everything is baked. */
     level: { lobby: 2.1, seat: 1 },
   },

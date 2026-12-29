@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import { ROOM } from "@/lib/room";
 import { TABLE } from "@/lib/table";
 import {
   LAMP_SIDES,
@@ -54,4 +55,10 @@ const lampLight = LAMP_SIDES.reduce(
 
 it("the spotlights and the reflections light the middle of the felt as the whole lamp does", () => {
   expect(spotsLight(LAMP_SPOTS) + reflectedLight()).toBeCloseTo(lampLight, 2);
+});
+
+it("the lamp's sides add up to what it's baked with", () => {
+  expect(LAMP_SIDES.reduce((total, { watts }) => total + watts, 0)).toBeCloseTo(
+    ROOM.lamp.watts,
+  );
 });

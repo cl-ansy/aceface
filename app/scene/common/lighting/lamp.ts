@@ -15,7 +15,14 @@ export type LampSide = {
   readonly watts: number;
 };
 
-const { halfWidth, halfDepth, height } = ROOM.lamp;
+const { halfWidth, halfDepth, height, watts: LAMP_WATTS } = ROOM.lamp;
+const WIDTH = 2 * halfWidth;
+const DEPTH = 2 * halfDepth;
+
+/** A side's share, since the tubes are as bright all the way round. */
+function wattsOf(length: number): number {
+  return (LAMP_WATTS * length) / (2 * (WIDTH + DEPTH));
+}
 
 /** The lamp over a table, at a seat's brightness, in the table's axes. */
 export const LAMP_SIDES: ReadonlyArray<LampSide> = [
@@ -23,29 +30,29 @@ export const LAMP_SIDES: ReadonlyArray<LampSide> = [
     name: "far",
     centre: [0, height, -halfDepth],
     along: "x",
-    length: 2 * halfWidth,
-    watts: 9556.8,
+    length: WIDTH,
+    watts: wattsOf(WIDTH),
   },
   {
     name: "left",
     centre: [-halfWidth, height, 0],
     along: "z",
-    length: 2 * halfDepth,
-    watts: 7259.5,
+    length: DEPTH,
+    watts: wattsOf(DEPTH),
   },
   {
     name: "near",
     centre: [0, height, halfDepth],
     along: "x",
-    length: 2 * halfWidth,
-    watts: 9556.8,
+    length: WIDTH,
+    watts: wattsOf(WIDTH),
   },
   {
     name: "right",
     centre: [halfWidth, height, 0],
     along: "z",
-    length: 2 * halfDepth,
-    watts: 7259.5,
+    length: DEPTH,
+    watts: wattsOf(DEPTH),
   },
 ];
 
