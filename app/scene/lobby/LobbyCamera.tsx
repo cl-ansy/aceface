@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { MathUtils } from "three";
 import type { PerspectiveCamera } from "three";
 import { invalidate, useFrame, useThree } from "@react-three/fiber";
@@ -17,7 +17,8 @@ import type { Glide } from "@/scene/lobby/glide";
 import { nearness } from "@/scene/lobby/shading";
 import { LOBBY_ORIGIN } from "@/scene/lobby/Placed";
 import { arrivalPose, startPose } from "@/scene/lobby/views";
-import { landingAtom, openPlaceAtom } from "@/state/lobbyScene";
+import { isGlidingAtom, landingAtom, openPlaceAtom } from "@/state/lobbyScene";
+import type { Landing } from "@/state/lobbyScene";
 import { currentTableAtom } from "@/state/table";
 
 import { gameAt } from "../../../apiContract.ts";
@@ -76,15 +77,24 @@ export function LobbyCamera() {
   const table = useAtomValue(currentTableAtom);
   const place = useAtomValue(openPlaceAtom);
   const setLanding = useSetAtom(landingAtom);
+  const setIsGliding = useSetAtom(isGlidingAtom);
   const isElsewhere = table !== null && place === null;
+
+  const land = useCallback(
+    (landing: Landing | null) => {
+      setIsGliding(false);
+      setLanding(landing);
+    },
+    [setIsGliding, setLanding],
+  );
 
   // Before the one below, which places the camera anew when this is mounted again.
   useLayoutEffect(
     () => () => {
       seen.current = null;
-      setLanding(null);
+      land(null);
     },
-    [setLanding],
+    [land],
   );
 
   useLayoutEffect(() => {
@@ -96,7 +106,7 @@ export function LobbyCamera() {
     if (isElsewhere) {
       seen.current = null;
       trip.current = null;
-      setLanding(null);
+      land(null);
       return;
     }
     const origin = place ?? LOBBY_ORIGIN;
@@ -123,7 +133,7 @@ export function LobbyCamera() {
       camera.quaternion.copy(to.turn);
       setZoom(camera, NO_ZOOM);
       nearness.value = nearnessAt(table);
-      setLanding({ table, hasGlided: false });
+      land({ table, hasGlided: false });
     } else {
       trip.current = {
         table,
@@ -137,10 +147,20 @@ export function LobbyCamera() {
         nearness: nearness.value,
         startedAt: null,
       };
+      setIsGliding(true);
       setLanding(null);
     }
     invalidate();
-  }, [isElsewhere, table, place, width, height, setLanding]);
+  }, [
+    isElsewhere,
+    table,
+    place,
+    width,
+    height,
+    land,
+    setIsGliding,
+    setLanding,
+  ]);
 
   useFrame(() => {
     const current = trip.current;
@@ -162,7 +182,7 @@ export function LobbyCamera() {
       return;
     }
     trip.current = null;
-    setLanding({ table: current.table, hasGlided: true });
+    land({ table: current.table, hasGlided: true });
     // Before the tables, which are drawn at the light it sets.
   }, BEFORE_THE_REST);
 
