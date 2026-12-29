@@ -66,8 +66,8 @@ function opener({
 }
 
 /** The same with a lobby, which has said nothing yet. */
-function openerWithLobby() {
-  const page = opener();
+function openerWithLobby(options?: Parameters<typeof opener>[0]) {
+  const page = opener(options);
   const lobby = fakeLobby();
   bindLobby(page.store, lobby.connection);
   return {
@@ -221,6 +221,28 @@ describe("opening a table once a new version is out", () => {
     await settle();
 
     expect(log).toEqual(["open main"]);
+  });
+
+  it("loads the page again for another lobby", () => {
+    const { log, open, send } = openerWithLobby({ isNewVersionOut: true });
+    open({ lobby: LOBBY, table: null });
+    send(lobbyView(LOBBY));
+
+    open({ lobby: OTHER_LOBBY, table: null });
+
+    expect(log).toEqual(["reload"]);
+  });
+
+  it("doesn't as the address takes the lobby you're put in", () => {
+    const { store, log, open, send } = openerWithLobby({
+      isNewVersionOut: true,
+    });
+    open({ lobby: null, table: null });
+    send(lobbyView(LOBBY));
+
+    open(store.get(placeAtom) ?? { lobby: null, table: null });
+
+    expect(log).toEqual([]);
   });
 });
 
