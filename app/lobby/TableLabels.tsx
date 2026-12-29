@@ -1,16 +1,15 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Vector3 } from "three";
-import type { RootState } from "@react-three/fiber";
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
 import { BAR_ID, LOBBY_HEADER_ID } from "@/lib/barFocus";
 import { formatAmount } from "@/lib/currency";
-import type { Placement } from "@/lib/table";
 import { cn } from "@/lib/utils";
 import { FreeSeats } from "@/lobby/FreeSeats";
+import { labelledTable } from "@/lobby/labelledTable";
+import type { Seen } from "@/lobby/labelledTable";
 import { labelPlaces } from "@/lobby/labelPlaces";
-import type { Box, LabelledTable, LabelPlace } from "@/lobby/labelPlaces";
+import type { Box, LabelPlace } from "@/lobby/labelPlaces";
 import {
   CLOSING,
   tableAction,
@@ -29,45 +28,8 @@ import { switchTableAtom } from "@/state/switching";
 
 import type { LobbyTableView } from "../../apiContract.ts";
 
-type Seen = Pick<RootState, "camera" | "size">;
-
-/** Clear of the felt, the wheel and the stools. */
-const OVER_TABLE_Y = 14;
-/** Just over the felt. */
-const BESIDE_TABLE_Y = 10;
 /** Between a label and what's along the top and the foot of the screen. */
 const MARGIN_PX = 8;
-
-function onScreen(
-  { x, z }: Placement,
-  y: number,
-  { camera, size }: Seen,
-): { readonly x: number; readonly y: number } {
-  const point = new Vector3(x, y, z).project(camera);
-  return {
-    x: ((point.x + 1) / 2) * size.width,
-    y: ((1 - point.y) / 2) * size.height,
-  };
-}
-
-function labelledTable(
-  name: string,
-  place: Placement,
-  label: HTMLElement,
-  seen: Seen,
-): LabelledTable {
-  const { position } = seen.camera;
-  return {
-    name,
-    distance: position.distanceTo(
-      new Vector3(place.x, BESIDE_TABLE_Y, place.z),
-    ),
-    over: onScreen(place, OVER_TABLE_Y, seen),
-    besideY: onScreen(place, BESIDE_TABLE_Y, seen).y,
-    width: label.offsetWidth,
-    height: label.offsetHeight,
-  };
-}
 
 /** What's between the lobby's header and its board, clear of a phone's notch, which the layer's padding is as wide as. */
 function freeBox(layer: HTMLElement, { size }: Seen): Box {
@@ -185,12 +147,20 @@ function Labels({ getThree }: { readonly getThree: () => Seen }) {
         const label = shown.get(name);
         return label === undefined
           ? []
-          : [labelledTable(name, place, label, seen)];
+          : [
+              labelledTable(
+                name,
+                place,
+                { width: label.offsetWidth, height: label.offsetHeight },
+                seen,
+              ),
+            ];
       });
       const places = new Map(
-        labelPlaces(labelled, freeBox(layer.current, seen), isTall).map(
-          (place) => [place.name, place],
-        ),
+        labelPlaces(labelled, freeBox(layer.current, seen)).map((place) => [
+          place.name,
+          place,
+        ]),
       );
       for (const [name, label] of shown) {
         placeLabel(label, places.get(name));

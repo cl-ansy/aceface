@@ -1,7 +1,8 @@
 import { Vector3 } from "three";
 
-import { ARRIVAL_VIEWS } from "@/lib/lobby";
-import type { ArrivalView } from "@/lib/lobby";
+import { ARRIVAL_VIEWS, FIRST_PLACE } from "@/lib/lobby";
+import type { ArrivalView, ArrivalViews } from "@/lib/lobby";
+import type { Placement } from "@/lib/table";
 import { LARGE_VIEWPORT_QUERY } from "@/lib/viewport";
 import {
   cameraPosition,
@@ -49,22 +50,30 @@ export function startPose(game: GameName, screen: ScreenSize): OrbitPose {
 /** From here up a screen gets the wide view. */
 const WIDE_ASPECT = 1.4;
 
-function arrivalView(screen: ScreenSize): ArrivalView {
+function viewOn(screen: ScreenSize, views: ArrivalViews): ArrivalView {
   if (isUpright(screen)) {
-    return ARRIVAL_VIEWS.upright;
+    return views.upright;
   }
   if (screen.height < SHORT_SCREEN_PX) {
-    return ARRIVAL_VIEWS.short;
+    return views.short;
   }
-  return screen.width / screen.height < WIDE_ASPECT
-    ? ARRIVAL_VIEWS.narrow
-    : ARRIVAL_VIEWS.wide;
+  return screen.width / screen.height < WIDE_ASPECT ? views.narrow : views.wide;
 }
 
-export function arrivalPose(screen: ScreenSize): OrbitPose {
-  const { position, target } = arrivalView(screen);
+/** Where you see a lobby with these tables from, or a public one until it says which it has. */
+export function arrivalPose(
+  screen: ScreenSize,
+  places: ReadonlyArray<Placement>,
+): OrbitPose {
+  const hasTwoRows = places.some(({ z }) => z > 0);
+  const { position, target } = viewOn(
+    screen,
+    hasTwoRows ? ARRIVAL_VIEWS.twoRows : ARRIVAL_VIEWS.oneRow,
+  );
+  const firstX =
+    places.length === 0 ? FIRST_PLACE.x : Math.min(...places.map(({ x }) => x));
   return {
-    position: new Vector3(position.x, position.y, position.z),
-    target: new Vector3(target.x, target.y, target.z),
+    position: new Vector3(firstX + position.x, position.y, position.z),
+    target: new Vector3(firstX + target.x, target.y, target.z),
   };
 }

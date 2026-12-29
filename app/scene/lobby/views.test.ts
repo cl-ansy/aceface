@@ -2,6 +2,7 @@ import { PerspectiveCamera, Vector3 } from "three";
 import { expect, it } from "vitest";
 
 import { LOBBY_LOOK } from "@/lib/lobby";
+import { LOBBY_MIXES } from "@/lib/testing/lobbyMixes";
 import { CAMERA_FOV } from "@/scene/common/cameras/TableCamera";
 import { arrivalPose } from "@/scene/lobby/views";
 
@@ -46,10 +47,14 @@ function behind(camera: PerspectiveCamera, x: number, y: number): string {
   return fromLine <= lines.width / 2 ? "line of light" : "ceiling";
 }
 
-it.each(SCREENS)(
-  "only dark ceiling is behind the wordmark at %ix%i",
-  (width, height) => {
-    const { position, target } = arrivalPose({ width, height });
+const ARRIVALS = LOBBY_MIXES.flatMap(({ mix, places }) =>
+  SCREENS.map(([width, height]) => ({ mix, places, width, height })),
+);
+
+it.each(ARRIVALS)(
+  "only dark ceiling is behind the wordmark at $width by $height with $mix",
+  ({ places, width, height }) => {
+    const { position, target } = arrivalPose({ width, height }, places);
     const camera = new PerspectiveCamera(CAMERA_FOV, width / height);
     camera.position.copy(position);
     camera.lookAt(target);
