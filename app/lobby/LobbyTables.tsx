@@ -28,7 +28,7 @@ import {
   lobbyViewAtom,
   seatTableAtom,
 } from "@/state/lobby";
-import { isListOpenAtom, listChoiceAtom } from "@/state/lobbyScene";
+import { isListOpenAtom, toggleListAtom } from "@/state/lobbyScene";
 import { switchTableAtom } from "@/state/switching";
 
 import type { LobbyTableView, LobbyView } from "../../apiContract.ts";
@@ -163,7 +163,7 @@ function LobbyStopped({ stopped }: { stopped: StoppedStatus }) {
 function Tables({ lobby }: { lobby: LobbyView }) {
   const seatTable = useAtomValue(seatTableAtom);
   const isOpen = useAtomValue(isListOpenAtom);
-  const chooseList = useSetAtom(listChoiceAtom);
+  const toggleList = useSetAtom(toggleListAtom);
   return (
     <>
       {seatTable !== null && <WayBack table={seatTable} lobby={lobby.code} />}
@@ -190,7 +190,7 @@ function Tables({ lobby }: { lobby: LobbyView }) {
           className="min-w-side-key-short ml-auto"
           aria-expanded={isOpen}
           aria-controls={LIST_ID}
-          onClick={() => chooseList(!isOpen)}
+          onClick={toggleList}
         >
           Tables
         </Button>

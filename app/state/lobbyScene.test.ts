@@ -8,6 +8,7 @@ import {
   landingAtom,
   listChoiceAtom,
   pointedTableAtom,
+  toggleListAtom,
   warmTableAtom,
 } from "@/state/lobbyScene";
 import { currentTableAtom } from "@/state/table";
@@ -33,6 +34,16 @@ describe("the table that's pointed at", () => {
 
     store.set(landingAtom, { table: ROULETTE, hasGlided: true });
     store.set(warmTableAtom, ROULETTE);
+
+    expect(store.get(pointedTableAtom)).toBeNull();
+  });
+
+  it("is forgotten as the list opens over its label", () => {
+    const store = createStore();
+    store.set(currentTableAtom, null);
+    store.set(hoveredTableAtom, ROULETTE);
+
+    store.set(toggleListAtom);
 
     expect(store.get(pointedTableAtom)).toBeNull();
   });

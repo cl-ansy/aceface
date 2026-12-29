@@ -75,6 +75,13 @@ export const hasLabelsAtom = atom(
 export const hoveredTableAtom = atom<string | null>(null);
 export const focusedTableAtom = atom<string | null>(null);
 
+/** The labels and the rows take each other's place, and neither is told that the pointer has left it. */
+export const toggleListAtom = atom(null, (get, set) => {
+  set(listChoiceAtom, !get(isListOpenAtom));
+  set(hoveredTableAtom, null);
+  set(focusedTableAtom, null);
+});
+
 /** The table that's pointed at or has the focus, or the one you've picked until it's drawn in full. */
 export const pointedTableAtom = atom((get) => {
   const picked = get(currentTableAtom);
