@@ -30,7 +30,6 @@ it.each([
   await vi.waitFor(() => {
     expect(latestSocket().url).toBe(socketUrl);
   });
-  lobby?.close();
 });
 
 it("makes none for a page that plays in the browser", () => {

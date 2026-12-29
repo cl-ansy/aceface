@@ -56,7 +56,6 @@ export function fakeLobby() {
       return () => statusListeners.delete(listener);
     },
     reconnect: vi.fn(),
-    close: vi.fn(),
   };
   return {
     connection,

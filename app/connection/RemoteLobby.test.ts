@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createRemoteLobby } from "@/connection/RemoteLobby";
-import type { LobbyConnection } from "@/connection/RemoteLobby";
 import {
   FIRST_RETRY_MS,
   HEARTBEAT_MS,
@@ -27,19 +26,14 @@ const ABNORMAL_CLOSURE = 1006;
 const LONGEST_WAIT = 1;
 
 let signIn: ReturnType<typeof vi.fn<() => Promise<SignInResult>>>;
-let connections: Array<LobbyConnection>;
 
 beforeEach(() => {
   vi.useFakeTimers();
   stubWebSocket();
   signIn = vi.fn(() => Promise.resolve<SignInResult>("signedIn"));
-  connections = [];
 });
 
 afterEach(() => {
-  for (const connection of connections) {
-    connection.close();
-  }
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -75,7 +69,6 @@ async function connect(random = () => LONGEST_WAIT) {
     win: Object.assign(new EventTarget(), { document: new FakeDocument() }),
     random,
   });
-  connections.push(connection);
   const views: Array<LobbyView> = [];
   const statuses: Array<ConnectionStatus> = [];
   connection.subscribe((view) => views.push(view));
@@ -360,22 +353,4 @@ it("sends nothing but pings", async () => {
   await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
 
   expect(new Set(latestSocket().sent)).toEqual(new Set(["ping"]));
-});
-
-describe("close", () => {
-  it("closes the socket", async () => {
-    const { connection } = await placed();
-
-    connection.close();
-
-    expect(latestSocket().readyState).toBe(FakeSocket.CLOSING);
-  });
-
-  it("leaves no timer behind", async () => {
-    const { connection } = await placed();
-
-    connection.close();
-
-    expect(vi.getTimerCount()).toBe(0);
-  });
 });

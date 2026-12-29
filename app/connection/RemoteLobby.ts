@@ -35,7 +35,6 @@ export type LobbyConnection = {
   subscribeStatus(listener: StatusListener): () => void;
   /** Tries again after a status that waits for it. Does nothing otherwise. */
   reconnect(): void;
-  close(): void;
 };
 
 export type RemoteLobbyOptions = Pick<
@@ -94,10 +93,6 @@ export function createRemoteLobby({
     subscribe: views.subscribe,
     subscribeStatus: socket.subscribeStatus,
     reconnect: socket.reconnect,
-    close() {
-      socket.close();
-      views.close();
-    },
   };
 }
 
