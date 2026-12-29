@@ -64,11 +64,13 @@ async function visit(
   if (lobbyTable === null) {
     return visitTable(pool, name, userId, now);
   }
-  const { lobby } = lobbyTable;
+  const { lobby, game, number } = lobbyTable;
   return visitLobbyTable(pool, {
     deployment: deploymentId(),
     lobbyCode: lobby,
     tableName: name,
+    game,
+    number,
     isListed: listedTables(lobby).includes(name),
     userId,
     now,
