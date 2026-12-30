@@ -22,7 +22,7 @@ import { lampLevel } from "@/scene/common/lighting/lampLevel";
 
 const REFLECTED_THICKNESS = 0.1;
 
-/** The pale bay under a table, whose wool throws the lamp's light back up at the legs, the stools and the steel. */
+/** The pale bay under a table, whose wool throws the lamp's light back up at the legs, the stools and the metal. */
 const CARPET = {
   width: 42,
   depth: 32,

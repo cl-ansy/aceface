@@ -10,7 +10,7 @@ const JSON_CHUNK_DATA_OFFSET = 20;
 
 function glbBytes(dataUrl: string): Uint8Array {
   const binary = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));
-  // A loop, since Uint8Array.from takes most of a second over a model's 12 MB.
+  // A loop, since Uint8Array.from takes most of a second over a model's 13 MB.
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index++) {
     bytes[index] = binary.charCodeAt(index);

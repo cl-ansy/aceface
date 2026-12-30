@@ -41,7 +41,7 @@ export type RouletteWheel = TablePoint & {
   readonly firstPocketAngle: number;
 };
 
-/** The bowl's steel deflectors, the first at angle 0. */
+/** The bowl's chrome deflectors, the first at angle 0. */
 export type Deflectors = {
   /** The angle from one to the next. */
   readonly spacing: number;
