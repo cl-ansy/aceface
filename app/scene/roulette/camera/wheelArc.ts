@@ -10,6 +10,9 @@ const ROTATING = ACTION.ROTATE | ACTION.TOUCH_ROTATE;
 /** As good as straight down. At 0 the camera's position no longer says which way it's turned. */
 export const MIN_WHEEL_POLAR = 0.001;
 
+/** Tilts nearer than this are the same one. Sending it again would only slow a drag down. */
+const SAME_POLAR = 1e-5;
+
 /** How far out the camera is, from 0 at the closest to 1 at the start and past it. */
 function shareOut(
   distance: number,
@@ -31,20 +34,38 @@ export function followWheelArc(
   let playerTilt = 0;
   /** Where the controls' tilt was going when it was last read or sent. */
   let sentPolar = view.polar;
+  /** How far out they were going then. */
+  let readDistance = view.distance;
+
+  function read(): void {
+    controls.getSpherical(end, true);
+    sentPolar = end.phi;
+    readDistance = end.radius;
+  }
 
   function send(): void {
     const share = shareOut(controls.getSpherical(end, true).radius, view);
     const polar =
       MathUtils.lerp(MIN_WHEEL_POLAR, view.polar, share) + playerTilt * share;
-    if (polar !== end.phi) {
+    if (Math.abs(polar - end.phi) > SAME_POLAR) {
       void controls.rotatePolarTo(polar, true);
     }
-    sentPolar = controls.getSpherical(end, true).phi;
+    read();
+  }
+
+  // A press stops the turn where it is, off the arc if the camera was moving.
+  // One that aims has no action, and holds the camera still.
+  function onPress(): void {
+    if (controls.currentAction === ACTION.NONE) {
+      read();
+    } else {
+      send();
+    }
   }
 
   function onControl(): void {
+    const { phi, radius } = controls.getSpherical(end, true);
     if ((controls.currentAction & ROTATING) !== 0) {
-      const { phi, radius } = controls.getSpherical(end, true);
       // By its share, or drags at the closest, which show nothing, would add up
       // to a tilt on the way out.
       playerTilt = MathUtils.clamp(
@@ -52,15 +73,17 @@ export function followWheelArc(
         MIN_WHEEL_POLAR - view.polar,
         MAX_POLAR - view.polar,
       );
+    } else if (radius === readDistance) {
+      // A press that aims slid, and changed nothing.
+      return;
     }
     send();
   }
 
-  // A press stops the turn where it is, off the arc if the camera was moving.
-  controls.addEventListener("controlstart", send);
+  controls.addEventListener("controlstart", onPress);
   controls.addEventListener("control", onControl);
   return () => {
-    controls.removeEventListener("controlstart", send);
+    controls.removeEventListener("controlstart", onPress);
     controls.removeEventListener("control", onControl);
   };
 }

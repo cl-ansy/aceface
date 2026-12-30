@@ -8,6 +8,7 @@ import {
   ORBIT_TOUCHES,
 } from "@/scene/common/controls/orbitInputs";
 import { sendHome } from "@/scene/common/controls/sendHome";
+import { holdInputs } from "@/scene/roulette/camera/holdInputs";
 import { holdStill } from "@/scene/roulette/camera/holdStill";
 import {
   clock,
@@ -37,6 +38,9 @@ const NOTCH_PX = 100;
 const PRESS_PX = 400;
 const DRAG_PX = 40;
 const LEFT_BUTTON = 1;
+const PINCH_PX = 100;
+const SPREAD_PX = 300;
+const PINCH_STEPS = 10;
 
 installCameraControls();
 
@@ -88,6 +92,18 @@ function watching(frames = LANDED_FRAMES) {
         cancelable: true,
       }),
     );
+  const touch = (type: string, pointerId: number, x: number) =>
+    canvas.dispatchEvent(
+      new PointerEvent(type, {
+        pointerType: "touch",
+        pointerId,
+        clientX: x,
+        clientY: PRESS_PX,
+        buttons: type === "pointerup" ? 0 : LEFT_BUTTON,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
   const press = () => fire("pointerdown", PRESS_PX, PRESS_PX, LEFT_BUTTON);
   const release = () => fire("pointerup", PRESS_PX, PRESS_PX, 0);
   return {
@@ -96,8 +112,26 @@ function watching(frames = LANDED_FRAMES) {
     play,
     press,
     release,
+    slide: (px: number) =>
+      fire("pointermove", PRESS_PX + px, PRESS_PX + px, LEFT_BUTTON),
+    /** Two fingers that start this far apart and end that far. */
+    pinch(fromPx: number, toPx: number) {
+      touch("pointerdown", 1, 0);
+      touch("pointerdown", 2, fromPx);
+      for (let step = 1; step <= PINCH_STEPS; step += 1) {
+        play(1);
+        touch(
+          "pointermove",
+          2,
+          MathUtils.lerp(fromPx, toPx, step / PINCH_STEPS),
+        );
+      }
+      touch("pointerup", 2, toPx);
+      touch("pointerup", 1, 0);
+      play();
+    },
     /** Scrolls, or pinches a trackpad: in with a negative delta. */
-    wheel(deltaY: number, ctrlKey = false) {
+    wheel(deltaY: number, ctrlKey = false, forFrames = LANDED_FRAMES) {
       const event = new WheelEvent("wheel", {
         deltaY,
         bubbles: true,
@@ -105,7 +139,7 @@ function watching(frames = LANDED_FRAMES) {
       });
       Object.defineProperty(event, "ctrlKey", { value: ctrlKey });
       canvas.dispatchEvent(event);
-      play();
+      play(forFrames);
     },
     drag(x: number, y: number) {
       press();
@@ -130,6 +164,44 @@ it.each([
     expect.closeTo(VIEW.closest),
     expect.closeTo(MIN_WHEEL_POLAR),
   ]);
+});
+
+it("ends straight above the wheel, spreading two fingers", () => {
+  const { controls, pinch } = watching();
+
+  pinch(PINCH_PX, SPREAD_PX);
+
+  expect([controls.distance, controls.polarAngle]).toEqual([
+    expect.closeTo(VIEW.closest),
+    expect.closeTo(MIN_WHEEL_POLAR),
+  ]);
+});
+
+it("comes back to the start's tilt, pinching two fingers", () => {
+  const { controls, pinch } = watching();
+  pinch(PINCH_PX, SPREAD_PX);
+
+  pinch(SPREAD_PX, PINCH_PX);
+
+  expect(controls.polarAngle).toBeCloseTo(VIEW.polar);
+});
+
+it.each([
+  { what: "is held", slidePx: 0 },
+  { what: "slides", slidePx: DRAG_PX },
+])("stays still while a press that aims $what during a zoom", ({ slidePx }) => {
+  const { controls, play, press, slide, wheel } = watching();
+  wheel(-NOTCH_PX, false, PARTWAY_FRAMES);
+  holdInputs(controls, true);
+  holdStill(controls, clock);
+  const stopped = controls.polarAngle;
+
+  press();
+  play(1);
+  slide(slidePx);
+  play();
+
+  expect(controls.polarAngle).toBeCloseTo(stopped);
 });
 
 it("doesn't zoom the lens on a trackpad's pinch", () => {
