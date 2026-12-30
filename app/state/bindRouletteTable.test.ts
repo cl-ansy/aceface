@@ -286,6 +286,24 @@ describe("your stats", () => {
     });
   });
 
+  it("have a spin once when you change seats while its ball rolls", async () => {
+    const { store, table, hear, wait } = watchedRoulette([]);
+    await hear(table.seatYou(YOU));
+    await hear(table.act(YOU, RED));
+    await hear(table.act(YOU, { type: "ready" }));
+    await hear(table.act(YOU, { type: "leave" }));
+    await hear(table.seatYou(OTHER));
+
+    await wait(BALL_LANDS_MS);
+
+    expect(store.get(rouletteStatsAtom)).toEqual({
+      spins: 1,
+      wageredCents: BET_CENTS,
+      netCents: -BET_CENTS,
+      biggestWinCents: 0,
+    });
+  });
+
   it("clear when the table is unbound", async () => {
     const { store, playRound, unbind } = await rouletteTable();
     await playRound("32");

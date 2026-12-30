@@ -26,6 +26,8 @@ export function StatsDialog({ children }: { children: ReactNode }) {
         <div
           // A Tab stop, so the arrows can scroll it.
           tabIndex={0}
+          role="group"
+          aria-label="Stats"
           className="focus-visible:focus-ring -mr-3 min-h-0 overflow-y-auto
             pr-3"
         >
