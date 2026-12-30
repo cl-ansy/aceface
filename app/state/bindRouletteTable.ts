@@ -203,7 +203,13 @@ function startSession(
       betSender.landed(landed.map(({ event }) => event));
       const { round, lastRound, ballLandsAt } = view;
       followBall(round !== null);
-      if (landed.some(({ event }) => event.type === "betsLocked")) {
+      const hasLanded = (type: ClientEvent["type"]) =>
+        landed.some(({ event }) => event.type === type);
+      // A window that closes with no bets locks them too, and nothing spins.
+      if (
+        hasLanded("betsLocked") &&
+        (round !== null || hasLanded("roundEnded"))
+      ) {
         store.set(viewChoiceAtom, null);
       }
       for (const { event } of landed) {

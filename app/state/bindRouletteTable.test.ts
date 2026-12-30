@@ -420,6 +420,17 @@ describe("switching between the wheel and the layout", () => {
     expect(store.get(isWheelInViewAtom)).toBe(false);
   });
 
+  it("holds the wheel when a window closes with no bets", async () => {
+    const { store, table, hear } = watchedRoulette([YOU]);
+    store.set(switchViewAtom);
+    await hear(table.act(YOU, RED));
+    await hear(table.act(YOU, { type: "setBets", bets: {} }));
+
+    await hear(table.expire());
+
+    expect(store.get(isWheelInViewAtom)).toBe(true);
+  });
+
   it("changes nothing you have down", async () => {
     const { store } = await rouletteTable();
     store.set(placeChipAtom, "17");
