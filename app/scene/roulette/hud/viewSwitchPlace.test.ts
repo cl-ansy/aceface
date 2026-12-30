@@ -155,6 +155,30 @@ describe.each(VIEWS)(
   },
 );
 
+/** Where the print comes near the left edge, from squarish to where there's room beside it, and a phone with a notch. */
+it.each([
+  { width: 960, height: 900 },
+  { width: 960, height: 940 },
+  { width: 960, height: 960 },
+  { width: 900, height: 900 },
+  { width: 1000, height: 900 },
+  { width: 800, height: 700 },
+  { width: 480, height: 480 },
+  { width: 576, height: 480 },
+  { width: 577, height: 480 },
+  { width: 719, height: 480 },
+  { width: 720, height: 480 },
+  { width: 479, height: 479 },
+  { width: 620, height: 460 },
+  { width: 838, height: 479 },
+  { width: 839, height: 479 },
+  { width: 905, height: 479 },
+  { width: 640, height: 360 },
+  { width: 740, height: 360 },
+])("covers no bet on the layout at $width by $height", (screen) => {
+  expect(spotsUnder(placed(screen, false), screen)).toEqual([]);
+});
+
 it("leaves the ball in sight on an upright phone", () => {
   const screen = { width: 390, height: 844 };
 
