@@ -49,10 +49,10 @@ ORDER BY round_players.ended_at DESC, round_players.round_id DESC,
 LIMIT 50;
 
 -- name: full_round
--- One whole round: its table, its rules, and every card or chip.
+-- One whole round: its table, its rules, and every card or chip, unless has_details is false.
 SELECT rounds.id, rounds.ended_at, tables.code, tables.instance_id, rounds.seq,
   tables.game, tables.rules, rounds.outcome, rounds.shoe_cards_left,
-  rounds.hi_lo_count, round_details.summary
+  rounds.hi_lo_count, rounds.has_details, round_details.summary
 FROM rounds
 JOIN tables ON tables.id = rounds.table_id
 LEFT JOIN round_details ON round_details.round_id = rounds.id
@@ -777,7 +777,9 @@ SELECT reserve_email(:'email', :'ip', now(), 5, 10, 20, 500) AS reservation;
 --   details have moved to R2. They'd have to be counted first.
 -- What was bet at roulette, by number or kind of bet: only in round_details,
 --   since there's no row for each chip. The number that came up is in rounds.
--- Rounds a table dropped after failing to save 200 of them. table_session_audit
+-- The cards and hands, or the chips, of a round whose has_details is false. Past 200
+--   unsaved rounds a table keeps only what each seat bet and came away with.
+-- Rounds a table dropped after failing to save 750 of them. table_session_audit
 --   shows the gap as unexplained credits.
 -- Tables where no round finished, and who made a table or what it was called
 --   once it's gone, since only live_tables has those.

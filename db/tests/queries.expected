@@ -31,8 +31,8 @@ round_id|ended_at|game|code|outcome|seat|wagered_cents|net_cents
 (4 rows)
 
 == full_round
-id|ended_at|code|instance_id|seq|game|rules|outcome|shoe_cards_left|hi_lo_count|summary
-6|<time>|roulette|11111111-0000-4000-8000-000000000002|9|roulette|{"maxBetCents": null, "minBetCents": 100}|17|||{"seats": [{"bets": {"red": 140000}, "seat": 4, "netCents": -140000}], "pocket": "17"}
+id|ended_at|code|instance_id|seq|game|rules|outcome|shoe_cards_left|hi_lo_count|has_details|summary
+6|<time>|roulette|11111111-0000-4000-8000-000000000002|9|roulette|{"maxBetCents": null, "minBetCents": 100}|17|||t|{"seats": [{"bets": {"red": 140000}, "seat": 4, "netCents": -140000}], "pocket": "17"}
 (1 row)
 
 == full_round_players
@@ -186,8 +186,8 @@ round_id|ended_at|game|code|outcome|seat|wagered_cents|net_cents
 (3 rows)
 
 == full_round
-id|ended_at|code|instance_id|seq|game|rules|outcome|shoe_cards_left|hi_lo_count|summary
-3|<time>|main|11111111-0000-4000-8000-000000000001|120|blackjack|{"deckCount": 6, "surrender": "late", "minBetCents": 100}|17|208|8|{"hands": [{"hand": 0, "seat": 1, "cards": ["H8", "S3", "HT"], "result": "win", "doubled": true, "natural": false, "betCents": 8000, "netCents": 8000}, {"hand": 1, "seat": 1, "cards": ["C8", "DT"], "result": "win", "doubled": false, "natural": false, "betCents": 4000, "netCents": 4000}], "dealer": ["CA", "D6"], "insurance": [{"seat": 1, "netCents": -2000}], "departedSeats": []}
+id|ended_at|code|instance_id|seq|game|rules|outcome|shoe_cards_left|hi_lo_count|has_details|summary
+3|<time>|main|11111111-0000-4000-8000-000000000001|120|blackjack|{"deckCount": 6, "surrender": "late", "minBetCents": 100}|17|208|8|t|{"hands": [{"hand": 0, "seat": 1, "cards": ["H8", "S3", "HT"], "result": "win", "doubled": true, "natural": false, "betCents": 8000, "netCents": 8000}, {"hand": 1, "seat": 1, "cards": ["C8", "DT"], "result": "win", "doubled": false, "natural": false, "betCents": 4000, "netCents": 4000}], "dealer": ["CA", "D6"], "insurance": [{"seat": 1, "netCents": -2000}], "departedSeats": []}
 (1 row)
 
 == full_round_players
