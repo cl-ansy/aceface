@@ -15,7 +15,7 @@ export function statsSummary(stats: RouletteStats): FactGroup {
         value: `${formatNet(stats.netCents)} ${CURRENCY_NAME}`,
       },
       {
-        label: "Biggest win in a spin",
+        label: "Biggest net win",
         value: formatCredits(stats.biggestWinCents),
       },
     ],

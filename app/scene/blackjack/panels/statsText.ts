@@ -49,7 +49,7 @@ function seatGroups(
           value: `${formatNet(stats.netCents)} ${CURRENCY_NAME}`,
         },
         {
-          label: "Biggest win in a round",
+          label: "Biggest net win",
           value: formatCredits(stats.biggestWinCents),
         },
       ],

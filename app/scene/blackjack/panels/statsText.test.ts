@@ -52,7 +52,7 @@ describe("statsSummary", () => {
       ["Splits", "100"],
       ["Total wagered", "2,500.50 credits"],
       ["Net", "+15 credits"],
-      ["Biggest win in a round", "300 credits"],
+      ["Biggest net win", "300 credits"],
       ["Decisions", "1,400"],
       ["Best plays", "1,399 (99%)"],
       ["Rounds dealt", "1,250"],

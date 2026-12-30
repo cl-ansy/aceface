@@ -14,6 +14,6 @@ it("has your spins, with a sign on the net", () => {
     ["Spins played", "1,200"],
     ["Total wagered", "12,345 credits"],
     ["Net", "+75.50 credits"],
-    ["Biggest win in a spin", "3,500 credits"],
+    ["Biggest net win", "3,500 credits"],
   ]);
 });
