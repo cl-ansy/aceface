@@ -391,15 +391,17 @@ Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. 
 | The connection has stopped        | Why, in a sentence                           | One `key-main` that tries again              |
 | No table has the link's code      | Why, in a sentence                           | Lobby                                        |
 | Your credits are at another table | Which one, in a sentence                     | Go there                                     |
-| No seat                           | How to take one, across both halves          |                                              |
+| No seat                           | Nothing, or why you can't sit, across both   |                                              |
 
+- **Lobby.** The way back to the lobby is at the bar's left end, a chevron and LOBBY in `state` with no key face, as tall as the keys. It's there while you have an account and no seat, or once the connection has stopped. In a seat it's gone, since you leave the seat first, and Leave keeps you at the table. It dims while you can't go. From 1440px what the bar says comes after it. Under that the keys give it room, and under 856px a notice's title is beside it, over the sentence and the keys. With no title the sentence and the keys are beside it.
+- **No seat.** The bar is as high as while you bet, so nothing moves as you sit or leave. Nothing in it says how to sit, since the boxes have their Sit keys. It says only why you can't: every seat is taken, your last hand isn't over or your credits are on their way.
 - **Placed bet.** Withdraw is never where Bet was, or a double tap on Bet would take the bet back.
 - **Chips.** Five 60px chips stand between two chevrons, 8px apart. A chevron is drawn 30px wide, and its tap area runs 7px past each side into the gaps, which makes 44px.
 - **Chips under 856px.** Every value is in one row of 50px chips that swipes, with no chevrons and part of the next chip showing. Bet is 116px wide beside it.
 - **Sit out.** It's a 134px side key at the left, right of what the round is waiting for and away from Clear and Leave. Above the bar it's at the right end of the row.
 - **Bankruptcy.** It's offered only without a seat. It's a `key-side` in the first side place, and in the bar's left half under 856px. Play as a guest goes in the same places when you're signed out, with Sign in as the `key-main`. A guest's sheet also says what saving the account does, with a link to it under the keys.
 - **Create account.** It's a guest's `key-main` while they're out of chips, and Take a marker is then a `key-side` before it, after Bankruptcy under 856px. The sentence says what an account does first, then the marker. From 856px the two share the right half, so their words are `action-phone`.
-- **Offers and notices under 856px.** The bar grows: the state, then the sentence, then the keys under them. A lost seat says why there, with how to take a new one under it in `text-muted`. On a wider window that sentence goes where "how to take one" does.
+- **Offers and notices under 856px.** The bar grows: the state, then the sentence, then the keys under them. A lost seat says why there. That and roulette's Join under it are the one time the bar grows with no seat.
 
 ### Roulette's bar
 
@@ -407,22 +409,21 @@ Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. 
 | ------------------ | ----------------------------------------- | ------------------------------------------------------------------ |
 | Chips, Spin        | The 824px of keys                         | In the bar. Under 856px the chips swipe beside a 116px Spin        |
 | Undo, Clear, Leave | At the far right, Leave 104px             | On the table above the bar, at the left                            |
-| Join               | The 824px of keys, while you have no seat | Across the bar                                                     |
+| Join               | The 824px of keys, while you have no seat | The bar, right of Lobby                                            |
 | Repeat             | Left of the keys, 104px                   | At the right end of that row                                       |
 | What it says       | At the far left                           | After Leave, or on a line of its own over Undo on an upright phone |
 
 - Undo and Clear are icons. Every one of these keeps its place and dims while it's off. The words change as you aim, so nothing else is placed by how long they are, and the bar keeps its height.
 - Every chip the table takes is in one row, 54px or 50px under 856px, in your seat's color with the value on the badge. The color is mixed 75% over `surface`, which quiets it for the bar and stays well clear of one you can't afford. The picked one has a 4px `accent` line under it. One you can't afford is at 40%, and it's never swapped for a smaller one.
-- It says the first of these that holds: why your chips weren't taken, that there are no more bets, how the spin ended while the camera is still on the wheel, that you've no seat or no credits to bet, what the spot you're aiming at pays, that others are still betting, your bet in all, how the last spin ended, or where to bet. A spin that nets nothing says NET 0 after the number, since a bare 0 there reads as part of it. A reason a chip can't go down or wasn't taken is in `error`. Under 856px it's a sentence in `help`, not caps. On an upright phone at least 700px high it breaks into two lines, which stops it short of the first 2:1. A shorter phone keeps it in one line, over the 2:1 boxes, so that it's clear of 19 to 36.
-- Join takes the first empty seat, since a seat is only a color here. With no seat, Undo, Clear, Leave and Repeat aren't shown. With every seat taken the bar says so, and Join stays there, off.
+- It says the first of these that holds: why your chips weren't taken, that there are no more bets, how the spin ended while the camera is still on the wheel, that you're out of chips or the connection has stopped, what the spot you're aiming at pays, that others are still betting, your bet in all, how the last spin ended, or where to bet. A spin that nets nothing says NET 0 after the number, since a bare 0 there reads as part of it. A reason a chip can't go down or wasn't taken is in `error`. Under 856px it's a sentence in `help`, not caps. On an upright phone at least 700px high it breaks into two lines, which stops it short of the first 2:1. A shorter phone keeps it in one line, over the 2:1 boxes, so that it's clear of 19 to 36.
+- Join takes the first empty seat, since a seat is only a color here. With no seat, Undo, Clear, Leave and Repeat aren't shown, and it says only that there are no more bets and how the spin ended. While you can't sit, why is in the left half of Join's place, and Join is in the right half, off.
 - Leave gives back the chips on the layout, and is off from no more bets until the ball lands.
 - The line on the bar's top edge counts down the betting time as blackjack's does. It's `accent` until you press Spin and `edge` after that or while you've no seat. A window someone opens while the wheel still turns starts to drain once it stops. From 1440px the last seconds are at `state`'s size and stand over the line, on the table.
-- A marker, bankruptcy, a lost seat and credits at another table look as they do in blackjack's bar.
+- Lobby, a marker, bankruptcy, a lost seat and credits at another table look as they do in blackjack's bar.
 
 ### The rest of the screen
 
 - The wordmark is at the top left. Your credits, any debt and the menu are in the top right corner, 48px high and flush with both edges. The menu and the strategy chart hang from it.
-- **Lobby.** At a table, the way back to the lobby is right after the wordmark, a chevron and LOBBY in `side` on `surface`, 48px high and flush with the top. Under 856px it takes the wordmark's place, in `side-phone`. It's there while you have an account and no seat, or once the connection has stopped. In a seat it's gone, since you leave the seat first, and Leave keeps you at the table. It dims while you can't go. A debt can leave a narrow phone room for only the chevron.
 - The menu is one short list, with no headings and no lines between its rows. At blackjack it's Basic strategy, Rules and stats, Invite and Account, and at roulette Rules, Invite and Account, with Players and Spin history first on a window that doesn't show them itself. Stats and About are tabs behind Rules and stats. Invite is there only at a lobby's tables, and the lobby's menu has only Account. With no account Invite and Account are left out, so the lobby has no menu.
 - A menu row is for something you rarely need and that isn't about what's on screen. Anything else goes where you'd use it.
 - The save prompt hangs from the corner too, 360px wide, or across the full width under 856px. It shows a guest with 1,500 credits or more after any debt, between rounds with no bet of theirs out, and names the balance. What else hangs from the top goes below it and shrinks to stay above the bar: the chart, or roulette's recent numbers and lists. At roulette it waits until the camera leaves the wheel, and on an upright phone it covers the zeros' end of the layout until it's dismissed. A window under 480px high never has it there.

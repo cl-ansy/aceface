@@ -12,7 +12,8 @@ import type { Rejection } from "@/state/sending";
 const LATE_TEXT = "Too late for your last chips";
 
 export type BarText = {
-  readonly title: string;
+  /** Null when there's nothing to say. */
+  readonly title: string | null;
   /** What the last spin came to for you, or null when there's nothing to say. */
   readonly netCents: number | null;
   /** Whether the title is why your chip can't go where you're aiming. */
@@ -25,8 +26,10 @@ export type BarState = {
   readonly areBetsLocked: boolean;
   /** Whether the camera is on the wheel, as it is for a moment after a ball lands. */
   readonly isWatchingWheel: boolean;
-  /** What the bar says in place of your bets, or null while you can make them. */
+  /** What the bar says in place of your bets, or null. */
   readonly notice: string | null;
+  /** Whether you're in a seat with chips to bet. */
+  readonly canBet: boolean;
   readonly aimedSpot: Spot | null;
   readonly aimRefusal: PlacementRefusal | null;
   /** Your chips as they stand on the felt. */
@@ -51,7 +54,7 @@ export function problemText(
   return areChipsLate ? LATE_TEXT : null;
 }
 
-function said(title: string, netCents: number | null = null): BarText {
+function said(title: string | null, netCents: number | null = null): BarText {
   return { title, netCents, isRefusal: false, isYourBet: false };
 }
 
@@ -68,6 +71,7 @@ export function barText({
   areBetsLocked,
   isWatchingWheel,
   notice,
+  canBet,
   aimedSpot,
   aimRefusal,
   bets,
@@ -85,7 +89,7 @@ export function barText({
   if (result !== null && isWatchingWheel) {
     return result;
   }
-  if (notice !== null) {
+  if (notice !== null || !canBet) {
     return said(notice);
   }
   if (aimedSpot !== null) {

@@ -3,6 +3,7 @@ import { atom } from "jotai";
 import type { SeatNumber, TableRules } from "@aceface/engine/roulette";
 
 import type { StoppedStatus } from "@/connection/TableConnection";
+import { GETTING_CREDITS, SEATS_TAKEN } from "@/scene/common/hud/noSeatText";
 import { STOPPED_TEXT } from "@/scene/common/hud/StoppedNotice";
 import { bankruptcyOfferAtom, isBrokeAtom } from "@/state/debt";
 import type { BankruptcyOffer } from "@/state/debt";
@@ -21,7 +22,7 @@ export type BarState =
       readonly isSeated: boolean;
     }
   | { readonly kind: "moneyElsewhere"; readonly table: string }
-  | { readonly kind: "noSeat"; readonly title: string }
+  | { readonly kind: "noSeat"; readonly reason: string | null }
   | {
       readonly kind: "seated";
       readonly rules: TableRules;
@@ -30,14 +31,14 @@ export type BarState =
 
 const noSeatStateAtom = atom((get): BarState => {
   if (get(sentMessageAtom)?.kind === "sit") {
-    return { kind: "noSeat", title: "Taking your seat" };
+    return { kind: "noSeat", reason: null };
   }
   if (get(emptySeatsAtom).length === 0) {
-    return { kind: "noSeat", title: "Every seat is taken" };
+    return { kind: "noSeat", reason: SEATS_TAKEN };
   }
   return {
     kind: "noSeat",
-    title: get(isWalletKnownAtom) ? "Take a seat" : "Getting your credits",
+    reason: get(isWalletKnownAtom) ? null : GETTING_CREDITS,
   };
 });
 
@@ -68,7 +69,7 @@ export const barStateAtom = atom((get): BarState | null => {
     : { kind: "seated", rules: view.rules, seat };
 });
 
-/** What the bar says in place of the bets, or null while you can make them. */
+/** What a notice is about, where its sentence doesn't say. */
 export function noticeTitle(state: BarState): string | null {
   switch (state.kind) {
     case "stopped":
@@ -76,9 +77,7 @@ export function noticeTitle(state: BarState): string | null {
     case "broke":
       return "Out of chips";
     case "moneyElsewhere":
-      return "Watching";
     case "noSeat":
-      return state.title;
     case "seated":
       return null;
   }

@@ -1,10 +1,16 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import type { Store } from "jotai";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { TableTitle } from "@/scene/common/hud/TableTitle";
+import { BarBody } from "@/scene/common/hud/BarBody";
 import { accountAtom } from "@/state/accountAtoms";
 import { tableSwitchAtom } from "@/state/switching";
 import { sharedRoulette, watchedRoulette } from "@/state/testing/rouletteTable";
@@ -31,7 +37,7 @@ function lobbyButton(store: Store, hasAccount = true) {
   store.set(accountAtom, hasAccount ? ACCOUNT : null);
   render(
     <Provider store={store}>
-      <TableTitle />
+      <BarBody title={null}>{null}</BarBody>
     </Provider>,
   );
   return screen.queryByRole<HTMLButtonElement>("button", { name: "Lobby" });
@@ -101,4 +107,24 @@ describe("Lobby", () => {
       "going",
     ]);
   });
+});
+
+it("keeps what it holds as Lobby comes, or its live regions would start over", () => {
+  const { store, play } = sharedTable({ seats: [YOU, 5] });
+  store.set(accountAtom, ACCOUNT);
+  render(
+    <Provider store={store}>
+      <BarBody title={null}>
+        <div role="status" />
+      </BarBody>
+    </Provider>,
+  );
+  const before = screen.getByRole("status");
+
+  act(() => play({ type: "leave", seat: YOU }));
+
+  expect([
+    screen.queryByRole("button", { name: "Lobby" }) !== null,
+    screen.getByRole("status") === before,
+  ]).toEqual([true, true]);
 });

@@ -381,10 +381,18 @@ it("has the chips and Spin once you have a seat", async () => {
   ]).toEqual([null, true]);
 });
 
+it("doesn't say how to sit while a seat's open", async () => {
+  await watchedBar();
+
+  expect(screen.getByRole("region", { name: "Your seat" }).textContent).toBe(
+    "JoinJ",
+  );
+});
+
 it("says every seat is taken, with Join off", async () => {
   await watchedBar(EIGHT_SEATS);
 
-  expect([says("Every seat is taken"), canPress("Join")]).toEqual([
+  expect([says("Every seat is taken."), canPress("Join")]).toEqual([
     true,
     false,
   ]);
@@ -393,15 +401,23 @@ it("says every seat is taken, with Join off", async () => {
 const buttonLabels = () =>
   screen
     .getAllByRole("button")
-    .map((button) => button.firstChild?.textContent ?? null);
+    .map(
+      ({ childNodes }) =>
+        [...childNodes].find(({ nodeType }) => nodeType === Node.TEXT_NODE)
+          ?.textContent,
+    );
 
 it.each([
-  ["with a seat open", {}, ["Join"]],
-  ["with your credits at another table", { tableId: "main" }, ["Go there"]],
+  ["with a seat open", {}, ["Lobby", "Join"]],
+  [
+    "with your credits at another table",
+    { tableId: "main" },
+    ["Lobby", "Go there"],
+  ],
   [
     "while a guest is broke",
     { balanceCents: 0, debtCents: 100_000 },
-    ["Bankruptcy", "Take a marker", "Create account"],
+    ["Lobby", "Bankruptcy", "Take a marker", "Create account"],
   ],
 ])("has only these keys on a phone %s", async (_, wallet, labels) => {
   const { store, report } = await watchedBar();
@@ -524,5 +540,5 @@ it("offers only another try when the table has all its viewers", async () => {
 
   act(() => status("tableFull"));
 
-  expect(buttonLabels()).toEqual(["Try again"]);
+  expect(buttonLabels()).toEqual(["Lobby", "Try again"]);
 });

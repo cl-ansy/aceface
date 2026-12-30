@@ -2,7 +2,7 @@ import { AccountDialog } from "@/account/AccountDialog";
 import { SavePrompt } from "@/account/SavePrompt";
 import { ConnectingNotice } from "@/scene/common/hud/ConnectingNotice";
 import { ReconnectingPlate } from "@/scene/common/hud/ReconnectingPlate";
-import { TableTitle } from "@/scene/common/hud/TableTitle";
+import Wordmark from "@/scene/common/hud/Wordmark";
 import { TableDialog } from "@/scene/common/panels/TableDialog";
 import { RecentNumbers } from "@/scene/roulette/hud/RecentNumbers";
 import { RouletteCorner } from "@/scene/roulette/hud/RouletteCorner";
@@ -23,7 +23,7 @@ export default function Roulette() {
     <>
       <div className="pointer-events-none fixed inset-0 z-10 flex flex-col">
         <div className="flex shrink-0 items-start justify-between">
-          <TableTitle />
+          <Wordmark />
           <RouletteCorner />
         </div>
         {/* A phone on its side has no room for it over the layout. */}

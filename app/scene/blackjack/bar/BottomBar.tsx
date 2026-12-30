@@ -7,6 +7,7 @@ import {
   OfferButtons,
 } from "@/scene/blackjack/bar/ActionButtons";
 import { OFFER_QUESTIONS } from "@/scene/blackjack/bar/actionSlots";
+import { BarBody } from "@/scene/common/hud/BarBody";
 import { BankruptcyDialog } from "@/scene/common/hud/BankruptcyDialog";
 import { BAR_ID, focusBar } from "@/lib/barFocus";
 import { useArrivalFocus } from "@/lib/useArrivalFocus";
@@ -58,10 +59,8 @@ import { phoneViewportAtom } from "@/state/phoneViewport";
 import { hintAtom } from "@/state/strategyAtoms";
 
 const BROKE_TITLE = "Out of chips";
-const UNSEATED_TITLE = "Take a seat";
-const WATCHING_TITLE = "Watching";
 
-/** Your seat's controls, at the foot of the screen, or how to get a seat. */
+/** Your seat's controls, at the foot of the screen, or the way out while you have none. */
 export function BottomBar() {
   const view = useAtomValue(displayedViewAtom);
   const seat = useAtomValue(youAtom)?.seat ?? null;
@@ -111,6 +110,7 @@ export function BottomBar() {
   const place = titlePlace(state);
   // On a phone the bar grows for these, with the title and every key inside.
   const isNotice = place === "notice";
+  const isTitleInBar = isPhone && isNotice;
   const isTitleOnTable = place === "plate" || (isNotice && !isPhone);
 
   const besideLeave = sideActions(state, {
@@ -207,18 +207,15 @@ export function BottomBar() {
     }
   };
 
-  const title = (): string => {
+  const titleText = (): string | null => {
     switch (state.kind) {
       case "stopped":
         return STOPPED_TEXT[state.stopped].title;
       case "broke":
         return BROKE_TITLE;
       case "moneyElsewhere":
-        return WATCHING_TITLE;
       case "noSeat":
-        return state.hasEmptySeat && !state.isLastHandOut
-          ? UNSEATED_TITLE
-          : WATCHING_TITLE;
+        return null;
       case "buildingBet":
       case "betPlaced":
       case "playing":
@@ -227,6 +224,7 @@ export function BottomBar() {
         return OFFER_QUESTIONS[state.offer];
     }
   };
+  const title = titleText();
 
   return (
     <section
@@ -243,7 +241,7 @@ export function BottomBar() {
         outline-none"
     >
       <SeatStrip
-        title={title()}
+        title={isTitleInBar ? null : title}
         isTitleOnTable={isTitleOnTable}
         isBuildingBet={state.kind === "buildingBet"}
         canSitOut={state.kind !== "stopped" && offered.includes("sitOut")}
@@ -259,18 +257,10 @@ export function BottomBar() {
         <RoundCountdown
           isYourMove={isOnline && isYourMove(state, placingBet)}
         />
-        <div
-          className="bar:mx-auto bar:flex bar:min-h-15 bar:max-w-keys
-            bar:flex-col bar:justify-center"
-        >
-          {isPhone && isNotice && (
-            <div aria-hidden className="caps text-state px-1 pb-1.5">
-              {title()}
-            </div>
-          )}
+        <BarBody title={isTitleInBar ? title : null}>
           <LostSeatNotice />
           {controls()}
-        </div>
+        </BarBody>
       </div>
       <BankruptcyDialog />
     </section>

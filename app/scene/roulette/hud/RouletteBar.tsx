@@ -8,6 +8,7 @@ import { playAsGuestAtom } from "@/state/accountAtoms";
 import { BAR_ID, focusBar } from "@/lib/barFocus";
 import { useArrivalFocus } from "@/lib/useArrivalFocus";
 import { cn } from "@/lib/utils";
+import { BarBody, hasLobbyKeyAtom } from "@/scene/common/hud/BarBody";
 import { BarIcon } from "@/scene/common/hud/BarIcon";
 import { BankruptcyDialog } from "@/scene/common/hud/BankruptcyDialog";
 import { LostSeatNotice } from "@/scene/common/hud/LostSeatNotice";
@@ -78,7 +79,15 @@ function netTone(netCents: number): string {
 }
 
 /** What the bar says: why the table refused you, or else what the round is waiting for or came to. */
-function StatePlate({ state }: { state: BarState }) {
+function StatePlate({
+  state,
+  notice,
+}: {
+  state: BarState;
+  /** What it says in place of your bets, unless a phone's bar does. */
+  notice: string | null;
+}) {
+  const hasLobbyKey = useAtomValue(hasLobbyKeyAtom);
   const isStopped = state.kind === "stopped";
   const seat = useAtomValue(yourSeatAtom);
   const view = useAtomValue(displayedRouletteViewAtom);
@@ -88,7 +97,8 @@ function StatePlate({ state }: { state: BarState }) {
   const { title, netCents, isRefusal, isYourBet } = barText({
     areBetsLocked: areBetsLocked && !isStopped,
     isWatchingWheel: useAtomValue(isWatchingWheelAtom) && !isStopped,
-    notice: noticeTitle(state),
+    notice,
+    canBet: state.kind === "seated",
     aimedSpot: useAtomValue(aimedSpotAtom),
     aimRefusal: useAtomValue(aimRefusalAtom),
     bets: useAtomValue(layoutBetsAtom),
@@ -96,23 +106,30 @@ function StatePlate({ state }: { state: BarState }) {
     lastSpin: useAtomValue(lastSpinAtom),
   });
   const problem = problemText(rejection, isDraftLate);
+  const isBlank = title === null && problem === null;
   const titleId = useId();
   const opensBets = isYourBet && problem === null;
   return (
     // The text changes as you aim, so under `wide` it goes after Undo and
     // Clear, which would move with it, and over them on an upright phone.
     <div
-      className="max-wide:order-2 max-bar:portrait:order-first
-        max-bar:portrait:w-full wide:col-start-1 wide:row-start-1 wide:mr-28
-        wide:h-15 flex min-w-0"
+      className={cn(
+        `max-wide:order-2 max-bar:portrait:order-first max-bar:portrait:w-full
+        wide:col-start-1 wide:row-start-1 wide:h-15 flex min-w-0`,
+        // Clear of Lobby, or of Repeat.
+        hasLobbyKey ? "wide:ml-26" : "wide:mr-28",
+      )}
     >
       <div className="relative flex min-w-0">
         {opensBets && <YourBetsButton labelId={titleId} />}
         <div
           className={cn(
-            `peer-focus-visible:focus-ring caps text-side-phone wide:text-state
-            bg-surface max-wide:h-9 max-bar:portrait:h-7 max-wide:px-3
-            max-wide:whitespace-nowrap wide:pb-lip flex min-w-0 items-center`,
+            isBlank && "sr-only",
+            !isBlank &&
+              `peer-focus-visible:focus-ring caps text-side-phone
+              wide:text-state bg-surface max-wide:h-9 max-bar:portrait:h-7
+              max-wide:px-3 max-wide:whitespace-nowrap wide:pb-lip flex min-w-0
+              items-center`,
             (isRefusal || problem !== null) && REFUSAL_PLATE,
           )}
         >
@@ -233,7 +250,7 @@ function JoinKey() {
     <BarKey
       variant="main"
       label="Join"
-      className="w-full"
+      className="flex-1"
       shortcut={ROULETTE_KEYS.join}
       isOn={canJoin}
       onPress={() => {
@@ -343,7 +360,16 @@ function MainKeys({
         </NoticeRow>
       );
     case "noSeat":
-      return <JoinKey />;
+      return (
+        <div className="flex items-center gap-2">
+          {state.reason !== null && (
+            <p className="bar:pb-lip bar:text-center bar:text-body-large max-bar:text-text-muted flex-1 px-1">
+              {state.reason}
+            </p>
+          )}
+          <JoinKey />
+        </div>
+      );
     case "seated":
       return (
         <div className="flex gap-2">
@@ -365,6 +391,10 @@ function Bar({ state }: { state: BarState }) {
   useArrivalFocus();
   const isPhone = useAtomValue(phoneViewportAtom);
   const sideActions = useSideActions(state);
+  const title = noticeTitle(state);
+  const hasLobbyKey = useAtomValue(hasLobbyKeyAtom);
+  // Beside Lobby, as at blackjack.
+  const isTitleInBar = isPhone && hasLobbyKey;
   const isSeated =
     state.kind === "seated" || (state.kind === "broke" && state.isSeated);
   return (
@@ -385,7 +415,7 @@ function Bar({ state }: { state: BarState }) {
         className="bar:max-wide:px-safe-4 max-wide:px-safe-2 wide:contents flex
           flex-wrap items-center gap-x-2 gap-y-1 pb-2"
       >
-        <StatePlate state={state} />
+        <StatePlate state={state} notice={isTitleInBar ? null : title} />
         {isSeated && <LayoutKeys />}
         {!isPhone && sideActions.length > 0 && (
           <SideActionKeys actions={sideActions} />
@@ -399,10 +429,10 @@ function Bar({ state }: { state: BarState }) {
           wide:row-start-1"
       >
         <RouletteCountdown />
-        <div className="bar:mx-auto bar:max-w-keys">
+        <BarBody title={isTitleInBar ? title : null}>
           <LostSeatNotice />
           <MainKeys state={state} sideActions={isPhone ? sideActions : []} />
-        </div>
+        </BarBody>
       </div>
       <BankruptcyDialog />
     </section>
