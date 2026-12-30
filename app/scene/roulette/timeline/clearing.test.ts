@@ -17,6 +17,8 @@ const RED_BET = { type: "setBets", bets: { red: 1000 } } as const;
 const NO_BETS = { type: "setBets", bets: {} } as const;
 const LONG_AGO_MS = 60_000;
 const MID_SPIN_MS = 4000;
+/** How far one socket's clock can be from the last one's. */
+const OFFSET_MS = 500;
 
 type Table = ReturnType<typeof messageTable>;
 
@@ -46,6 +48,7 @@ function page(open: (table: Table) => TableMessage) {
 function landed() {
   const played = page((table) => table.snapshot());
   played.receive(played.table.act(YOU, RED_BET), ...played.table.spin("17"));
+  played.wait(0);
   played.wait(BALL_LANDS_MS);
   return played;
 }
@@ -67,6 +70,13 @@ function landedAgo(ageMs: number) {
       view: { ...view, ballLandsAt: performance.now() - ageMs },
     };
   });
+}
+
+/** A snapshot whose last ball landed this much later than the table says. */
+function landingLater(table: Table, byMs: number): TableMessage {
+  const { view } = table.snapshot();
+  const ballLandsAt = (view.ballLandsAt ?? 0) + byMs;
+  return { kind: "snapshot", view: { ...view, ballLandsAt } };
 }
 
 beforeEach(() => {
@@ -134,6 +144,7 @@ describe("a finished spin", () => {
   it("leaves the next one its own hold", () => {
     const { table, receive, wait, shownPocket } = cleared();
     receive(table.act(YOU, RED_BET), ...table.spin("8"));
+    wait(0);
     wait(BALL_LANDS_MS);
 
     wait(WATCH_LANDED_MS + RESULTS_HOLD_MS - 1);
@@ -191,11 +202,59 @@ describe("a reconnect", () => {
     expect(shownPocket()).toBe("8");
   });
 
-  it("doesn't bring back a spin that's been cleared", () => {
+  it("doesn't bring back a spin that's been cleared, though its clock is a little off the last one's", () => {
     const { table, receive, shownPocket } = cleared();
 
-    receive(table.snapshot());
+    receive(landingLater(table, OFFSET_MS));
 
     expect(shownPocket()).toBeNull();
+  });
+
+  it("doesn't start a spin's wait again, though its clock is a little off the last one's", () => {
+    const { table, receive, wait, shownPocket } = landed();
+    wait(WATCH_LANDED_MS);
+    receive(landingLater(table, OFFSET_MS));
+
+    wait(RESULTS_HOLD_MS);
+
+    expect(shownPocket()).toBeNull();
+  });
+
+  it("shows a spin with the same bets and number as the one cleared", () => {
+    const { table, receive, shownPocket } = cleared();
+    table.act(YOU, RED_BET);
+    table.spin("17");
+
+    receive(landingLater(table, LONG_AGO_MS));
+
+    expect(shownPocket()).toBe("17");
+  });
+});
+
+describe("a spin cut short while the camera is on the wheel", () => {
+  it.each<[string, (played: ReturnType<typeof page>) => void]>([
+    ["a reconnect", ({ table, receive }) => receive(table.snapshot())],
+    [
+      "a tab hidden for a moment",
+      ({ timeline }) => {
+        timeline.setInstant("hidden", true, performance.now());
+        timeline.setInstant("hidden", false, performance.now());
+      },
+    ],
+  ])("holds from when the camera leaves after %s", (_what, interrupt) => {
+    const played = page((table) => table.snapshot());
+    const { table, receive, wait, shownPocket } = played;
+    receive(table.act(YOU, RED_BET), ...table.spin("17"));
+    wait(0);
+    wait(MID_SPIN_MS);
+    interrupt(played);
+    wait(0);
+
+    const shown = [WATCH_LANDED_MS + RESULTS_HOLD_MS - 1, 1].map((ms) => {
+      wait(ms);
+      return shownPocket();
+    });
+
+    expect(shown).toEqual(["17", null]);
   });
 });

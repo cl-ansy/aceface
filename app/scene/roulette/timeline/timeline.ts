@@ -41,11 +41,11 @@ function createRouletteMotion(
   wheel: WheelPlayer,
   playback: PlaybackControls<PublicView, ClientEvent>,
 ): GameMotion<TableView, PublicView, ClientEvent> {
+  let wasRolling = false;
   const hold = createResultsHold(playback, {
     endedAt: ({ ballLandsAt }) => ballLandsAt,
-    // The camera leaves the wheel only then, and never went there without a spin.
-    holdsFrom: (now) =>
-      wheel.stopsAt() === null ? now : now + WATCH_LANDED_MS,
+    // The camera follows a ball it has seen roll, and leaves the wheel this long after, even when the roll is cut short.
+    holdsFrom: (now) => (wasRolling ? now + WATCH_LANDED_MS : now),
     clear: () => undefined,
   });
   return {
@@ -73,7 +73,10 @@ function createRouletteMotion(
     },
     advance: hold.clearIfDue,
     stop: () => wheel.finish(),
-    landed: (now) => hold.landed(now),
+    landed(now) {
+      hold.landed(now);
+      wasRolling = (playback.displayed()?.round ?? null) !== null;
+    },
     close: hold.close,
   };
 }
