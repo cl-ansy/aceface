@@ -271,7 +271,11 @@ function LobbyRows() {
   const invite = useAtomValue(inviteAtom);
   const setTableDialog = useSetAtom(tableDialogAtom);
   return hasAccount ? (
-    <div className="bar:grid-cols-2 bar:gap-x-6 grid shrink-0">
+    <div
+      // A low window has no height to stack them.
+      className="bar:grid-cols-2 bar:gap-x-6 grid shrink-0
+        [@media(height<480px)]:grid-cols-2 [@media(height<480px)]:gap-x-6"
+    >
       {invite !== null && <InviteFriends place={invite} />}
       <div className="border-line border-t-2">
         <RowButton
@@ -314,13 +318,16 @@ function LobbyPanel({ lobby: { people, tables } }: { lobby: LobbyView }) {
       </button>
       {isOpen && (
         <div id={PANEL_ID} className="flex min-h-0 flex-col">
-          <ul
-            className="bar:grid-cols-2 bar:gap-x-6 grid min-h-0 overflow-y-auto"
-          >
-            {tables.map((table) => (
-              <TableRow key={table.name} table={table} />
-            ))}
-          </ul>
+          {/* The rows are as wide as this, and what scrolls is wider by the panel's margin, which has the scroll bar. */}
+          <div className="@container flex min-h-0 flex-col">
+            <div className="-mr-4 min-h-0 overflow-y-auto">
+              <ul className="bar:grid-cols-2 bar:gap-x-6 grid w-[100cqw]">
+                {tables.map((table) => (
+                  <TableRow key={table.name} table={table} />
+                ))}
+              </ul>
+            </div>
+          </div>
           <LobbyRows />
         </div>
       )}
