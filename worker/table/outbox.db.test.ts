@@ -80,6 +80,13 @@ function roundOf(changes: Partial<RoundEntry> = {}): RoundEntry {
   };
 }
 
+function playersWithNoTableSession(): RoundEntry["players"] {
+  return roundOf().players.map((player) => ({
+    ...player,
+    tableSessionId: undefined,
+  }));
+}
+
 async function roundsAt({ ref }: RoundEntry): Promise<ReadonlyArray<unknown>> {
   const { rows } = await db.query<{
     code: string;
@@ -160,7 +167,10 @@ describe("a round", () => {
         })),
       }),
     ],
-    ["stored before it had an outcome", () => ({ outcome: undefined })],
+    [
+      "stored before it had an outcome or a table session",
+      () => ({ outcome: undefined, players: playersWithNoTableSession() }),
+    ],
     ["that breaks a table's own CHECK", () => ({ outcome: "" })],
   ])("%s is refused for good", async (_name, changes) => {
     const round = roundOf(changes());
@@ -171,6 +181,19 @@ describe("a round", () => {
       recorded: [],
       refused: [{ entry: round }],
       failures: [],
+    });
+    expect(await roundsAt(round)).toEqual([]);
+  });
+
+  test("with no table session, as the Worker before them sends it, is one to send again", async () => {
+    const round = roundOf({ players: playersWithNoTableSession() });
+
+    const result = await sendEntries(ROULETTE, [round]);
+
+    expect(result).toMatchObject({
+      recorded: [],
+      refused: [],
+      failures: [{ entry: round }],
     });
     expect(await roundsAt(round)).toEqual([]);
   });

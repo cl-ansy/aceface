@@ -913,7 +913,7 @@ SELECT test.fails(format('SELECT pg_temp.save(%L, 1, ''blackjack'', 312, 0, %L, 
 FROM (VALUES
   (to_jsonb(uuidv7()), '23503', 'in a table session that never was',
     'round_players_table_session_id_fkey'),
-  ('null', '23502', 'with no table session', NULL)
+  ('null', '55000', 'with no table session', NULL)
 ) AS wrong (session_id, code, what, broken);
 SELECT test.ok(count(*) = 0, 'none of those left a table or a round')
 FROM tables WHERE instance_id = :'instance';

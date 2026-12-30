@@ -465,6 +465,16 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
 
+  -- The Worker from before this sends another key. It drops a round that breaks a
+  -- constraint, and keeps one that fails like this for the new Worker to send.
+  IF EXISTS (
+    SELECT FROM jsonb_to_recordset(p_players) AS player ("tableSessionId" uuid)
+    WHERE "tableSessionId" IS NULL
+  ) THEN
+    RAISE EXCEPTION 'round % has a player with no table session', p_seq
+      USING ERRCODE = 'object_not_in_prerequisite_state';
+  END IF;
+
   INSERT INTO public.round_players
     (round_id, seat, user_id, table_session_id, wagered_cents, net_cents,
      ended_at)
