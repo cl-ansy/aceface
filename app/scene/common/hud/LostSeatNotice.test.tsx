@@ -16,6 +16,7 @@ import {
 } from "@/state/blackjackAtoms";
 import { pageVisibleAtom } from "@/state/pageVisibility";
 import { sitAtRoulette } from "@/state/testing/rouletteTable";
+import { EMPTY_WALLET } from "@/state/testing/wallet";
 
 const SEAT = 3;
 const BALANCE_CENTS = 100_000;
@@ -74,9 +75,8 @@ function lostWithWallet(balanceCents: number, tableId: string | null): Store {
   store.set(tableViewAtom, view);
   store.set(displayedViewAtom, publicView(view));
   store.set(walletAtom, {
+    ...EMPTY_WALLET,
     balanceCents,
-    debtCents: 0,
-    isBankruptToday: false,
     tableId,
   });
   return store;

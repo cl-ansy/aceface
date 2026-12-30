@@ -18,6 +18,7 @@ import {
 } from "@/state/accountAtoms";
 import { tableViewAtom, walletAtom } from "@/state/blackjackAtoms";
 import { sitAtRoulette } from "@/state/testing/rouletteTable";
+import { EMPTY_WALLET } from "@/state/testing/wallet";
 
 import { durationText, LINK_SECONDS } from "../../apiContract.ts";
 import type { LinkPurpose } from "../../apiContract.ts";
@@ -79,10 +80,9 @@ function opened({
   store.set(accountAtom, account);
   store.set(accountLinkAtom, link);
   store.set(walletAtom, {
+    ...EMPTY_WALLET,
     balanceCents: 0,
     debtCents,
-    isBankruptToday: false,
-    tableId: null,
   });
   if (sentPurpose !== null) {
     store.set(sentLinkAtom, { purpose: sentPurpose, email: EMAIL });

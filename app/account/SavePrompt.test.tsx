@@ -14,6 +14,7 @@ import {
   tableViewAtom,
   walletAtom,
 } from "@/state/blackjackAtoms";
+import { EMPTY_WALLET } from "@/state/testing/wallet";
 
 afterEach(cleanup);
 
@@ -30,10 +31,9 @@ function promptText(balanceCents: number, debtCents: number): string {
   store.set(tableViewAtom, view);
   store.set(displayedViewAtom, publicView(view));
   store.set(walletAtom, {
+    ...EMPTY_WALLET,
     balanceCents,
     debtCents,
-    isBankruptToday: false,
-    tableId: null,
   });
   render(
     <Provider store={store}>

@@ -1,6 +1,7 @@
 import type { Mock } from "vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { GameStats } from "@aceface/engine";
 import type {
   PlayerAction,
   Hand,
@@ -12,7 +13,7 @@ import { HIDDEN_CARD, MARKER_CENTS } from "@aceface/engine/blackjack";
 
 import { LOCAL_SEAT, localBlackjack } from "@/connection/blackjack";
 import type { TableConnection } from "@/connection/blackjack";
-import { createLocalTable } from "@/connection/LocalTable";
+import { createLocalTable, NO_GAME_STATS } from "@/connection/LocalTable";
 import type { Wallet } from "@/connection/TableConnection";
 import { MAIN_TABLE } from "@/connection/tablePath";
 import { stackedBlackjack } from "@/connection/testing/stackedBlackjack";
@@ -672,7 +673,7 @@ describe("createLocalTable", () => {
 
       await table.takeMarker(crypto.randomUUID());
 
-      expect(await walletOf(table)).toEqual({
+      expect(await walletOf(table)).toMatchObject({
         balanceCents: MARKER_CENTS,
         debtCents: MARKER_CENTS,
         isBankruptToday: false,
@@ -686,7 +687,7 @@ describe("createLocalTable", () => {
 
       await table.takeMarker(crypto.randomUUID());
 
-      expect(await walletOf(table)).toEqual({
+      expect(await walletOf(table)).toMatchObject({
         balanceCents: STARTING_GRANT_CENTS,
         debtCents: 0,
         isBankruptToday: false,
@@ -768,7 +769,7 @@ describe("createLocalTable", () => {
 
       await table.declareBankruptcy();
 
-      expect(await walletOf(table)).toEqual({
+      expect(await walletOf(table)).toMatchObject({
         balanceCents: STARTING_GRANT_CENTS,
         debtCents: 0,
         isBankruptToday: true,
@@ -808,6 +809,162 @@ describe("createLocalTable", () => {
       const { table } = await inDebt();
 
       expect(await table.declareBankruptcy()).toBe(false);
+    });
+  });
+
+  describe("net worth and stats", () => {
+    // 10 and 10 stand against a dealer 6 with 10 in the hole, who draws 9 and busts.
+    const WIN: Hand = ["ST", "D6", "HT", "CT", "C9"];
+
+    const STANDING_ROUNDS: ReadonlyArray<{
+      result: string;
+      shoeTop: Hand;
+      netCents: number;
+      peakCents: number;
+      counts: Partial<GameStats>;
+    }> = [
+      {
+        result: "win",
+        shoeTop: WIN,
+        netCents: BET_CENTS,
+        peakCents: STARTING_GRANT_CENTS + BET_CENTS,
+        counts: { wins: 1, biggestWinCents: BET_CENTS },
+      },
+      {
+        result: "loss",
+        shoeTop: SHOE_TOP,
+        netCents: -BET_CENTS,
+        peakCents: STARTING_GRANT_CENTS,
+        counts: { losses: 1 },
+      },
+      {
+        result: "push",
+        shoeTop: ["ST", "DT", "HT", "CT"],
+        netCents: 0,
+        peakCents: STARTING_GRANT_CENTS,
+        counts: { pushes: 1 },
+      },
+    ];
+
+    it("start at the starting credits with no rounds", async () => {
+      const { table } = await openTable();
+
+      expect(await walletOf(table)).toMatchObject({
+        netWorthCents: STARTING_GRANT_CENTS,
+        peakNetWorthCents: STARTING_GRANT_CENTS,
+        gameStats: NO_GAME_STATS,
+      });
+    });
+
+    it.each(STANDING_ROUNDS)(
+      "count a $result",
+      async ({ shoeTop, netCents, peakCents, counts }) => {
+        const table = createLocalTable(stackedBlackjack(shoeTop));
+
+        await playRound(table, [{ type: "stand" }]);
+
+        expect(await walletOf(table)).toMatchObject({
+          netWorthCents: STARTING_GRANT_CENTS + netCents,
+          peakNetWorthCents: peakCents,
+          gameStats: {
+            ...NO_GAME_STATS,
+            rounds: 1,
+            wageredCents: BET_CENTS,
+            netCents,
+            ...counts,
+          },
+        });
+      },
+    );
+
+    it("keep the peak through a loss after a win", async () => {
+      const table = createLocalTable(
+        stackedBlackjack([...WIN, ...SECOND_LOSS]),
+      );
+
+      await playRound(table, [{ type: "stand" }]);
+      await playRound(table, [{ type: "stand" }]);
+
+      expect(await walletOf(table)).toMatchObject({
+        netWorthCents: STARTING_GRANT_CENTS,
+        peakNetWorthCents: STARTING_GRANT_CENTS + BET_CENTS,
+      });
+    });
+
+    it("don't change with a bet", async () => {
+      const { table } = await openTable();
+
+      await betAndDeal(table);
+
+      expect((await walletOf(table))?.netWorthCents).toBe(STARTING_GRANT_CENTS);
+    });
+
+    it.each(MID_ROUND_LEAVES)("count a round left at $at", async (point) => {
+      const { table } = await leaveMidRound(point);
+
+      expect(await walletOf(table)).toMatchObject({
+        netWorthCents: STARTING_GRANT_CENTS + point.netCents,
+        gameStats: { rounds: 1, netCents: point.netCents },
+      });
+    });
+
+    it("don't change with a marker", async () => {
+      const { table } = await goBroke();
+
+      await table.takeMarker(MARKER_KEY);
+
+      expect((await walletOf(table))?.netWorthCents).toBe(0);
+    });
+
+    it("don't change with a marker taken with no seat", async () => {
+      const { table } = await inDebt();
+
+      expect((await walletOf(table))?.netWorthCents).toBe(0);
+    });
+
+    it("don't change with a repayment", async () => {
+      const { table } = await inDebt();
+
+      await table.repayDebt(MARKER_CENTS / 2, REPAYMENT_KEY);
+
+      expect((await walletOf(table))?.netWorthCents).toBe(0);
+    });
+
+    it("go below zero once a marker's credits are lost", async () => {
+      const { table } = await goBrokeInDebt();
+
+      expect((await walletOf(table))?.netWorthCents).toBe(-MARKER_CENTS);
+    });
+
+    it("start over from the new credits at a bankruptcy, with the peak and the counts kept", async () => {
+      const { table } = await goBrokeInDebt();
+      await leave(table);
+      const before = await walletOf(table);
+
+      await table.declareBankruptcy();
+
+      expect(await walletOf(table)).toMatchObject({
+        netWorthCents: STARTING_GRANT_CENTS,
+        peakNetWorthCents: STARTING_GRANT_CENTS,
+        gameStats: before?.gameStats,
+      });
+    });
+
+    it("are reported after the message that ends the round", async () => {
+      const { table } = await openTable();
+      await playRound(table, []);
+      const heard: Array<string> = [];
+      table.subscribe(() => heard.push("message"));
+      table.subscribeWallet(({ gameStats }) =>
+        heard.push(`wallet after ${gameStats.rounds}`),
+      );
+      await flushMicrotasks();
+      heard.length = 0;
+
+      table.send(LOCAL_SEAT, { type: "stand" });
+      await flushDeal();
+
+      expect(heard).toEqual(["message", "wallet after 1"]);
     });
   });
 

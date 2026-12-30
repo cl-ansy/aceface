@@ -46,6 +46,7 @@ import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import { RESULTS_HOLD_MS } from "@/scene/common/timeline/resultsHold";
 import { bindTableConnection } from "@/state/bindTableConnection";
+import { EMPTY_WALLET } from "@/state/testing/wallet";
 
 const SOCKET_URL = "wss://gambaly.com/table/main/socket";
 const TABLE_FULL = 4001;
@@ -59,12 +60,6 @@ const VIEW = viewFor(
   [],
 );
 const SNAPSHOT: ServerMessage = { kind: "snapshot", view: VIEW };
-const EMPTY_WALLET: Wallet = {
-  balanceCents: 0,
-  debtCents: 0,
-  isBankruptToday: false,
-  tableId: null,
-};
 
 let document: FakeDocument;
 let win: EventTarget & { readonly document: FakeDocument };

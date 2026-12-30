@@ -34,6 +34,7 @@ import {
 } from "@/state/rouletteAtoms";
 import { sendActionAtom } from "@/state/sending";
 import { currentTableAtom } from "@/state/table";
+import { EMPTY_WALLET } from "@/state/testing/wallet";
 
 export const BET_CENTS = 1000;
 
@@ -111,10 +112,8 @@ export function showPastPockets(
 
 /** Your wallet with no seat anywhere. */
 const WALLET: Wallet = {
+  ...EMPTY_WALLET,
   balanceCents: 100_000,
-  debtCents: 0,
-  isBankruptToday: false,
-  tableId: null,
 };
 
 /** You with no seat at a server's table, where others have these. */

@@ -3,6 +3,7 @@ import type {
   GameEvent,
   GameServerMessage,
   HostRefusal,
+  ReportedWallet,
   Stamped,
 } from "@aceface/engine";
 
@@ -37,15 +38,8 @@ export type TableListener<Game extends GameTypes> = (
   message: ServerMessage<Game>,
 ) => void;
 
-/** What the player has away from the table, which sitting moves to the seat, and what they owe in markers. */
-export type Wallet = {
-  readonly balanceCents: number;
-  readonly debtCents: number;
-  /** Bankruptcy works once per UTC day. */
-  readonly isBankruptToday: boolean;
-  /** The table that has the player's money, or null when none does. */
-  readonly tableId: string | null;
-};
+/** What the player has away from the table, which sitting moves to the seat, what they owe in markers, what they're worth and how they've done at the table's game. */
+export type Wallet = ReportedWallet;
 
 export type WalletListener = (wallet: Wallet) => void;
 
@@ -115,8 +109,9 @@ export interface TableConnection<Game extends GameTypes> {
   takeMarker(key: string): Promise<boolean>;
   /**
    * The player's wallet: once on subscribing, if it's known, then whenever the
-   * balance or the debt changes. It can also come unchanged, or with only
-   * `isBankruptToday` turned false.
+   * balance or the debt changes and after each round they had a bet in, which
+   * can be before the scene has shown how it went. It can also come unchanged,
+   * or with only `isBankruptToday` turned false.
    */
   subscribeWallet(listener: WalletListener): () => void;
   /** The names of everyone seated: once on subscribing, if the table has said, then each time it does. */
