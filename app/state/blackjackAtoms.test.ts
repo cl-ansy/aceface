@@ -213,7 +213,7 @@ describe("bindTableConnection", () => {
       view: viewFor(seatedTable([OTHER_SEAT]), []),
     });
 
-    expect(store.get(lostSeatAtom)).toBeNull();
+    expect(store.get(lostSeatAtom)).toBe(false);
   });
 
   it("offers no seat until the new connection reports your wallet", () => {

@@ -32,6 +32,7 @@ import { isWheelInViewAtom } from "@/state/rouletteAtoms";
 import { phoneViewportAtom } from "@/state/phoneViewport";
 import { lostSeatAtom } from "@/state/table";
 import { fakeClock } from "@/state/testing/sharedTable";
+import { isWalletHeldAtom } from "@/state/wallet";
 
 const KEYS = ["Undo", "Clear", "Repeat", "Spin"] as const;
 const SEAT_KEYS = ["Leave", "Join"] as const;
@@ -419,13 +420,13 @@ it("doesn't say how to sit while a seat's open", async () => {
   );
 });
 
-it("says every seat is taken, with Join off", async () => {
+it("has only Join, off, with every seat taken", async () => {
   await watchedBar(EIGHT_SEATS);
 
-  expect([says("Every seat is taken."), canPress("Join")]).toEqual([
-    true,
-    false,
-  ]);
+  expect([
+    screen.getByRole("region", { name: "Your seat" }).textContent,
+    canPress("Join"),
+  ]).toEqual(["JoinJ", false]);
 });
 
 const buttonLabels = () =>
@@ -447,7 +448,7 @@ it.each([
   [
     "while a guest is broke",
     { balanceCents: 0, debtCents: 100_000 },
-    ["Lobby", "Bankruptcy", "Take a marker", "Create account"],
+    ["Lobby", "Bankruptcy", "Take marker", "Create account"],
   ],
 ])("has only these keys on a phone %s", async (_, wallet, labels) => {
   const { store, report } = await watchedBar();
@@ -500,21 +501,20 @@ it("offers a marker once you're broke at your seat", async () => {
   await place("red");
   await press("Spin");
   await wait(BALL_LANDS_MS - 1);
-  const rolling = screen.queryByRole("button", { name: "Take a marker" });
+  const rolling = screen.queryByRole("button", { name: "Take marker" });
 
   await wait(1);
 
   expect([
     rolling,
-    screen.queryByRole("button", { name: "Take a marker" }) !== null,
+    screen.queryByRole("button", { name: "Take marker" }) !== null,
   ]).toEqual([null, true]);
 });
 
 it.each([
   [
     "its button",
-    () =>
-      fireEvent.click(screen.getByRole("button", { name: "Take a marker" })),
+    () => fireEvent.click(screen.getByRole("button", { name: "Take marker" })),
   ],
   ["its letter", () => fireEvent.keyDown(window, { key: "m" })],
 ])("takes a marker by %s", async (_, use) => {
@@ -548,9 +548,47 @@ it("says which table has your credits", async () => {
 it("says why you lost your seat", async () => {
   const { store } = await watchedBar();
 
-  act(() => store.set(lostSeatAtom, { balanceCents: 0 }));
+  act(() => store.set(lostSeatAtom, true));
 
   expect(statuses()).toContain("You lost your seat for not betting.");
+});
+
+it.each([
+  ["in place of why you can't sit from bar up", false],
+  ["with why you can't sit on a phone", true],
+])("says why you lost your seat %s", async (_, isPhone) => {
+  const { store } = await watchedBar();
+
+  act(() => {
+    store.set(isWalletHeldAtom, true);
+    store.set(phoneViewportAtom, isPhone);
+    store.set(lostSeatAtom, true);
+  });
+
+  expect([
+    statuses().includes("You lost your seat for not betting."),
+    says("Getting your credits…"),
+  ]).toEqual([true, isPhone]);
+});
+
+it("keeps the lost seat's live region as your credits run out", async () => {
+  const { store, report } = await watchedBar();
+  act(() => store.set(lostSeatAtom, true));
+  const region = screen.getByText("You lost your seat for not betting.");
+
+  await act(() => report({ balanceCents: 0 }));
+
+  expect([region.isConnected, region.textContent]).toEqual([true, ""]);
+});
+
+it("has only the marker's key to say you're out of chips", async () => {
+  const { report } = await watchedBar();
+
+  await act(() => report({ balanceCents: 0 }));
+
+  expect(screen.getByRole("region", { name: "Your seat" }).textContent).toBe(
+    "Take markerM",
+  );
 });
 
 it("says why the connection stopped in place of the keys", async () => {

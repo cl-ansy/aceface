@@ -41,7 +41,6 @@ import {
   isBrokeAtom,
   isWalletKnownAtom,
   leftSeatAtom,
-  lostSeatAtom,
   moneyElsewhereAtom,
   offeredActionsAtom,
   placingBetAtom,
@@ -56,10 +55,9 @@ import {
 import { playAsGuestAtom } from "@/state/accountAtoms";
 import { lobbyCodeAtom } from "@/state/lobby";
 import { isTableShownAtom } from "@/state/lobbyScene";
+import { isLostSeatShownAtom } from "@/state/lostSeat";
 import { phoneViewportAtom } from "@/state/phoneViewport";
 import { hintAtom } from "@/state/strategyAtoms";
-
-const BROKE_TITLE = "Out of chips";
 
 /** Your seat's controls, at the foot of the screen, or the way out while you have none. */
 export function BottomBar() {
@@ -84,7 +82,7 @@ export function BottomBar() {
   const switchTable = useSetAtom(switchTableAtom);
   const sendIntent = useSetAtom(sendIntentAtom);
   const hint = useAtomValue(hintAtom);
-  const hasLostSeat = useAtomValue(lostSeatAtom) !== null;
+  const isLostSeatShown = useAtomValue(isLostSeatShownAtom);
   const hasWallet = useAtomValue(walletAtom) !== null;
   const isWalletKnown = useAtomValue(isWalletKnownAtom);
   const hasLeftHand = useAtomValue(leftSeatAtom) !== null;
@@ -149,7 +147,6 @@ export function BottomBar() {
         return (
           <MarkerOffer
             disabled={!canSend}
-            bankruptcy={state.bankruptcy}
             sideActions={barSideActions}
             onTake={takeMarker}
           />
@@ -170,9 +167,8 @@ export function BottomBar() {
         );
       case "noSeat":
         // Wider than a phone, why you lost your seat takes this line.
-        return isPhone || !hasLostSeat ? (
+        return isPhone || !isLostSeatShown ? (
           <UnseatedText
-            hasEmptySeat={state.hasEmptySeat}
             isLastHandOut={state.isLastHandOut}
             isWalletKnown={isWalletKnown}
           />
@@ -214,7 +210,6 @@ export function BottomBar() {
       case "stopped":
         return STOPPED_TEXT[state.stopped].title;
       case "broke":
-        return BROKE_TITLE;
       case "moneyElsewhere":
       case "noSeat":
         return null;

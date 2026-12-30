@@ -25,7 +25,7 @@ export const SHORTCUTS: ReadonlyArray<Shortcut> = [
   { key: "Backspace", label: "Take a chip back" },
   { key: ROULETTE_KEYS.switchView, label: "Look at the wheel or the table" },
   { key: ROULETTE_KEYS.join, label: "Join the table" },
-  { key: ROULETTE_KEYS.takeMarker, label: "Take a marker" },
+  { key: ROULETTE_KEYS.takeMarker, label: "Take marker" },
   { key: ROULETTE_KEYS.leave, label: "Leave your seat" },
   { key: ROULETTE_KEYS.showShortcuts, label: "Show these shortcuts" },
 ];

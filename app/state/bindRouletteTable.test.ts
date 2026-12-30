@@ -757,7 +757,7 @@ describe("the binding's answers", () => {
         balanceCents: BET_CENTS,
         seq: 1,
       }),
-    ).toMatchObject({ seat: OTHER, balanceCents: BET_CENTS });
+    ).toBe(OTHER);
   });
 
   it("releases nobody in any other event", () => {

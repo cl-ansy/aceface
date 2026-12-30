@@ -116,17 +116,14 @@ describe("sideActions", () => {
       "when the table has all its viewers",
       { kind: "stopped", stopped: "tableFull" },
     ],
-    [
-      "with no seat",
-      { kind: "noSeat", hasEmptySeat: true, isLastHandOut: false },
-    ],
+    ["with no seat", { kind: "noSeat", isLastHandOut: false }],
     [
       "with your money elsewhere",
       { kind: "moneyElsewhere", tableId: "ABC234" },
     ],
     [
-      "while bankruptcy waits for your seat",
-      { kind: "broke", bankruptcy: "afterLeaving" },
+      "when you're broke with no bankruptcy to declare",
+      { kind: "broke", bankruptcy: "none" },
     ],
     ["with no chips in the bet", BUILDING_BET],
     [

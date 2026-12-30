@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { publicView, SEAT_NUMBERS, viewFor } from "@aceface/engine/blackjack";
+import { publicView, viewFor } from "@aceface/engine/blackjack";
 import type {
   Hand,
   PublicView,
@@ -43,7 +43,6 @@ function bet(seat: SeatNumber): TableIntent {
 }
 
 const OPEN_TABLE = viewAfter([]);
-const FULL_TABLE = viewAfter(SEAT_NUMBERS);
 const YOU_SEATED = viewAfter([SEAT]);
 const YOUR_BET_IN = viewAfter([SEAT, OTHER_SEAT], [bet(SEAT)]);
 const YOUR_TURN = viewAfter([SEAT], [bet(SEAT)], SIXTEEN_V_SEVEN);
@@ -92,18 +91,9 @@ describe("barState", () => {
     });
   });
 
-  it("has no seat to take when every one is taken", () => {
-    expect(barState({ ...UNSEATED, view: FULL_TABLE })).toEqual({
-      kind: "noSeat",
-      hasEmptySeat: false,
-      isLastHandOut: false,
-    });
-  });
-
-  it("has no seat while there's one to take", () => {
+  it("has no seat", () => {
     expect(barState(UNSEATED)).toEqual({
       kind: "noSeat",
-      hasEmptySeat: true,
       isLastHandOut: false,
     });
   });
@@ -117,7 +107,6 @@ describe("barState", () => {
 
     expect(barState({ ...UNSEATED, view, hasWallet: false })).toEqual({
       kind: "noSeat",
-      hasEmptySeat: true,
       isLastHandOut: true,
     });
   });
@@ -242,7 +231,7 @@ const NOTICES: ReadonlyArray<BarState> = [
   { kind: "stopped", stopped: "openedElsewhere" },
   { kind: "broke", bankruptcy: "none" },
   { kind: "moneyElsewhere", tableId: "ABC234" },
-  { kind: "noSeat", hasEmptySeat: true, isLastHandOut: false },
+  { kind: "noSeat", isLastHandOut: false },
 ];
 
 describe("titlePlace", () => {

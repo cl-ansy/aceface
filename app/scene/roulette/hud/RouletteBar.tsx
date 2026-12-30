@@ -29,6 +29,7 @@ import { useRouletteShortcuts } from "@/scene/roulette/hud/useRouletteShortcuts"
 import { YourBetsButton } from "@/scene/roulette/panels/YourBets";
 import { bankruptcyQuestionAtom, takeMarkerAtom } from "@/state/debt";
 import { lobbyCodeAtom } from "@/state/lobby";
+import { isLostSeatShownAtom } from "@/state/lostSeat";
 import { phoneViewportAtom } from "@/state/phoneViewport";
 import {
   areBetsLockedAtom,
@@ -329,6 +330,8 @@ function MainKeys({
   const canSwitchTable = useAtomValue(canSwitchTableAtom);
   const switchTable = useSetAtom(switchTableAtom);
   const lobby = useAtomValue(lobbyCodeAtom);
+  const isPhone = useAtomValue(phoneViewportAtom);
+  const isLostSeatShown = useAtomValue(isLostSeatShownAtom);
   switch (state.kind) {
     case "stopped":
       return (
@@ -338,7 +341,6 @@ function MainKeys({
       return (
         <MarkerOffer
           disabled={!canSend}
-          bankruptcy={state.bankruptcy}
           sideActions={sideActions}
           onTake={() => {
             takeMarker();
@@ -363,7 +365,8 @@ function MainKeys({
     case "noSeat":
       return (
         <div className="flex items-center gap-2">
-          {state.reason !== null && (
+          {/* Wider than a phone, why you lost your seat takes this half. */}
+          {state.reason !== null && (isPhone || !isLostSeatShown) && (
             <p className="bar:pb-lip bar:text-center bar:text-body-large max-bar:text-text-muted flex-1 px-1">
               {state.reason}
             </p>
@@ -432,8 +435,13 @@ function Bar({ state }: { state: BarState }) {
       >
         <RouletteCountdown />
         <BarBody title={isTitleInBar ? title : null}>
-          <LostSeatNotice />
-          <MainKeys state={state} sideActions={isPhone ? sideActions : []} />
+          <div
+            className="bar:grid bar:grid-flow-col bar:auto-cols-fr
+              bar:items-center bar:gap-2"
+          >
+            <LostSeatNotice />
+            <MainKeys state={state} sideActions={isPhone ? sideActions : []} />
+          </div>
         </BarBody>
       </div>
       <BankruptcyDialog />
