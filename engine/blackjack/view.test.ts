@@ -366,6 +366,7 @@ describe("a round's record", () => {
       type: "roundEnded",
       seq: ended.seq,
       summary: ended.summary,
+      endedAt: ended.endedAt,
     });
   });
 

@@ -105,6 +105,7 @@ export function viewWith(round: Partial<RoundView>): PublicView {
       ...round,
     },
     lastRound: null,
+    lastRoundEndedAt: null,
     shoe: { remaining: 300, cutCardReached: false },
     deadline: null,
   };

@@ -78,6 +78,8 @@ export type TableView = {
   readonly round: RoundView | null;
   /** The last settled round, until the next bets lock. Its hole card is revealed. */
   readonly lastRound: RoundSummary | null;
+  /** By the host's clock. Null when there's no last round, or its time isn't known. */
+  readonly lastRoundEndedAt: number | null;
   readonly shoe: {
     readonly remaining: number;
     readonly cutCardReached: boolean;
@@ -90,7 +92,7 @@ export type TableView = {
 
 type ClientEventBody =
   | Exclude<TableEventBody, { type: "cardDealt" | "roundEnded" }>
-  | { type: "roundEnded"; summary: RoundSummary }
+  | { type: "roundEnded"; summary: RoundSummary; endedAt: number }
   | {
       type: "cardDealt";
       to: CardTarget;
@@ -169,6 +171,7 @@ export function viewFor(state: TableState, viewer: Viewer): TableView {
     seats: seatsView(state),
     round: state.round && roundView(state.round),
     lastRound: state.lastRound,
+    lastRoundEndedAt: state.lastRoundEndedAt ?? null,
     shoe: {
       remaining: state.shoe.cards.length - state.shoe.dealt,
       cutCardReached: state.shoe.cutCardReached,
@@ -181,7 +184,8 @@ export function viewFor(state: TableState, viewer: Viewer): TableView {
 /** Hides a face-down card and leaves out a round's record. Every other event is public as it is. */
 export function redactEvent(event: TableEvent): ClientEvent {
   if (event.type === "roundEnded") {
-    return { type: event.type, seq: event.seq, summary: event.summary };
+    const { type, seq, summary, endedAt } = event;
+    return { type, seq, summary, endedAt };
   }
   return event.type === "cardDealt" && event.faceDown
     ? { ...event, card: HIDDEN_CARD }

@@ -113,6 +113,7 @@ function apply(view: PublicView, event: ClientEvent): PublicView {
         ...view,
         round: null,
         lastRound: event.summary,
+        ballLandsAt: event.ballLandsAt,
         pastPockets: withPastPocket(view.pastPockets, event.summary.pocket),
       };
   }

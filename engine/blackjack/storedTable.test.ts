@@ -165,6 +165,15 @@ describe("a table stored between rounds", () => {
     });
   });
 
+  it("shows its last round with no time, since it ended before that was kept", () => {
+    const view = blackjack.viewFor(loadStoredTable(BETWEEN_ROUNDS), []);
+
+    expect(view).toMatchObject({
+      lastRound: expect.anything(),
+      lastRoundEndedAt: null,
+    });
+  });
+
   it("plays the next two rounds", () => {
     const { first, second } = nextTwoRounds();
 

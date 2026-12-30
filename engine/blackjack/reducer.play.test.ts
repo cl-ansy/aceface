@@ -319,6 +319,22 @@ describe("the last round", () => {
     expect(state.lastRound).toBeNull();
   });
 
+  it("keeps when it ended", () => {
+    const { state } = applied(dealt, { type: "stand", seat: 1 }, HIT_TIME);
+
+    expect(state.lastRoundEndedAt).toBe(HIT_TIME);
+  });
+
+  it("drops when it ended as the next round's bets lock", () => {
+    const { state } = applied(settled.state, {
+      type: "bet",
+      seat: 1,
+      amountCents: BET_CENTS,
+    });
+
+    expect(state).not.toHaveProperty("lastRoundEndedAt");
+  });
+
   it("records a seat whose player left mid-round", () => {
     const { state } = applied(dealt, { type: "leave", seat: 1 });
 

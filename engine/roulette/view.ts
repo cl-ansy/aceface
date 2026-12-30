@@ -53,6 +53,8 @@ export type TableView = {
   readonly round: RoundView | null;
   /** The last spin, until bets lock for the next. */
   readonly lastRound: RoundSummary | null;
+  /** When the last spin's ball lands on screen, by the host's clock. Null before any spin. */
+  readonly ballLandsAt: number | null;
   /** Where the ball landed in the last spins, newest first. */
   readonly pastPockets: ReadonlyArray<Pocket>;
   /** Null when no window is open. The wait for a first bet has a timer too, which no client is told of. */
@@ -113,6 +115,7 @@ export function viewFor(
     seats: seatsView(state),
     round: state.round,
     lastRound: state.lastRound,
+    ballLandsAt: state.ballLandsAt,
     pastPockets: state.pastPockets,
     deadline: deadlineView(state),
     you: youView(state, heldSeats),

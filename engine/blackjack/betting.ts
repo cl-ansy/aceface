@@ -231,6 +231,7 @@ export function closeBetting(context: Context): void {
   const clearedCards = state.lastRound ? cardCount(state.lastRound) : 0;
   state.nextDeadline = null;
   state.lastRound = null;
+  delete state.lastRoundEndedAt;
   emit(context, { type: "betsLocked" });
 
   const bets: Array<{ seat: SeatNumber; betCents: number }> = [];

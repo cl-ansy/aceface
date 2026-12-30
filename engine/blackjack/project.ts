@@ -116,6 +116,7 @@ function finishDeal(view: DraftView): void {
 function lockBets(view: DraftView): void {
   view.deadline = null;
   view.lastRound = null;
+  view.lastRoundEndedAt = null;
   const hands: Array<DraftHandView> = [];
   for (const seat of SEAT_NUMBERS) {
     const seatView = view.seats[seat];
@@ -394,6 +395,7 @@ function apply(view: DraftView, event: ClientEvent): void {
       return;
     case "roundEnded":
       view.lastRound = event.summary;
+      view.lastRoundEndedAt = event.endedAt;
       view.round = null;
       view.phase = "waiting";
       return;
