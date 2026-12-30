@@ -118,7 +118,7 @@ These are the ones that cost the most when broken. Each folder's file has the re
 - Every change to a wallet is one insert into `ledger`. Never update `wallets` directly.
 - Every movement has a `ref` that a retry sends again, so a repeat does nothing.
 - A write that depends on something locks first and checks it in a later statement, never in the same one, which can read what was there before the wait. Account writes follow the same rule.
-- Every sitting gets a `cashOut`, even of nothing, as the last row a table writes for it.
+- Every table session, a player's stay at a table, gets a `cashOut`, even of nothing, as the last row a table writes for it.
 - The table is the only thing that tells a page its wallet.
 
 ### Accounts and sessions
