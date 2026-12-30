@@ -30,8 +30,8 @@ function LobbyCorner() {
       )}
       <div
         className={cn(
-          balanceCents === null &&
-            "pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)]",
+          "pr-[env(safe-area-inset-right)]",
+          balanceCents === null && "pt-[env(safe-area-inset-top)]",
         )}
       >
         <ReconnectingPlate />

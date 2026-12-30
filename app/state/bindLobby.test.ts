@@ -7,7 +7,7 @@ import {
   lobbyView,
 } from "@/connection/testing/fakeLobby";
 import { bindLobby } from "@/state/bindLobby";
-import { seatTableAtom } from "@/state/lobby";
+import { lobbyBalanceCentsAtom, seatTableAtom } from "@/state/lobby";
 import { currentTableAtom } from "@/state/table";
 
 const LOBBY = "K7M2QX";
@@ -15,6 +15,7 @@ const TABLE = "K7M2QX-blackjack-1";
 const OTHER_TABLE = "K7M2QX-roulette-1";
 /** Longer than the page waits before it asks. */
 const ASKED_BY_MS = 5000;
+const BALANCE_CENTS = 123_400;
 
 const askedServer = vi.fn<(path: string) => void>();
 
@@ -26,7 +27,7 @@ beforeEach(() => {
     return Response.json({
       user: { id: "a", email: null, name: "Guest 4821", canPickName: false },
       tableId: null,
-      balanceCents: 0,
+      balanceCents: BALANCE_CENTS,
     });
   });
 });
@@ -71,6 +72,20 @@ describe("a seat freed at the table with your credits", () => {
     await vi.advanceTimersByTimeAsync(ASKED_BY_MS);
 
     expect(store.get(seatTableAtom)).toBeNull();
+  });
+
+  it("brings the lobby's balance back", async () => {
+    const { store, send } = withCreditsAtTable();
+    send(withSeats(TABLE, 2));
+    const before = store.get(lobbyBalanceCentsAtom);
+
+    send(withSeats(TABLE, 1));
+    await vi.advanceTimersByTimeAsync(ASKED_BY_MS);
+
+    expect([before, store.get(lobbyBalanceCentsAtom)]).toEqual([
+      null,
+      BALANCE_CENTS,
+    ]);
   });
 
   it("is asked about once", async () => {
