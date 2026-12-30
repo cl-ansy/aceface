@@ -605,11 +605,11 @@ describe("bankruptcyOfferAtom", () => {
     expect(inDebt().store.get(bankruptcyOfferAtom)).toBe("open");
   });
 
-  it("waits for you to leave your seat", () => {
+  it("isn't there while you're in a seat", () => {
     const { store, report } = sharedTable({ seats: [YOU] });
     report(0, { debtCents: DEBT_CENTS });
 
-    expect(store.get(bankruptcyOfferAtom)).toBe("afterLeaving");
+    expect(store.get(bankruptcyOfferAtom)).toBe("none");
   });
 
   it("isn't there once you've declared it today", () => {

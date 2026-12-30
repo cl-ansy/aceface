@@ -74,7 +74,7 @@ export const sitAtom = atom(null, (get, set, seat: SeatNumber) => {
     return;
   }
   set(rejectionAtom, null);
-  set(lostSeatAtom, null);
+  set(lostSeatAtom, false);
   set(sentMessageAtom, { kind: "sit" });
   get(connectionAtom)?.sit(seat);
 });

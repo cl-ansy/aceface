@@ -1,3 +1,2 @@
-/** Why you can't sit yet. With a seat to take nothing says so, since Sit or Join is there. */
-export const SEATS_TAKEN = "Every seat is taken.";
+/** Why you can't sit yet. With every seat taken nothing says so, since the seats show it. */
 export const GETTING_CREDITS = "Getting your credits…";

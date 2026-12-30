@@ -259,7 +259,8 @@ export function rouletteBinding(
     opensAt: () => null,
     isAnswered,
     lastAwaitedSeq,
-    releasedSeat: (event) => (event.type === "seatReleased" ? event : null),
+    releasedSeat: (event) =>
+      event.type === "seatReleased" ? event.seat : null,
     // Once the latest view has no bets, a spin has paid them.
     unlockedBetCents: (latest, displayed, seat) =>
       seatStakeCents(latest, seat) > 0 ? seatStakeCents(displayed, seat) : 0,

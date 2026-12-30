@@ -51,10 +51,8 @@ export type Announcement = { readonly id: number; readonly text: string };
 
 export const announcementAtom = atom<Announcement | null>(null);
 
-/** The seat the table took from you for not betting, with what you had there. It's up until you act or sit again. */
-export const lostSeatAtom = atom<{ readonly balanceCents: number } | null>(
-  null,
-);
+/** Whether the table took your seat for not betting. It holds until you act or sit again. */
+export const lostSeatAtom = atom(false);
 
 export const connectionAtom = atom<TableConnection<AnyGame> | null>(null);
 

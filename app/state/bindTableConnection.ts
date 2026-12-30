@@ -187,7 +187,8 @@ function blackjackBinding(timeline: Timeline): GameBinding<BlackjackTypes> {
     opensAt: (view) => view.round?.opensAt ?? null,
     isAnswered,
     lastAwaitedSeq,
-    releasedSeat: (event) => (event.type === "seatReleased" ? event : null),
+    releasedSeat: (event) =>
+      event.type === "seatReleased" ? event.seat : null,
     unlockedBetCents: (latest, displayed, seat) =>
       latest.round === null ? (displayed?.seats[seat]?.betCents ?? 0) : 0,
     handsLeft: HANDS_LEFT,

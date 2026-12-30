@@ -22,7 +22,7 @@ import {
   isLatestBrokeAtom,
 } from "@/state/debt";
 import { caughtUpAtom, gameAtom, heldSeatAtom } from "@/state/game";
-import type { AnyGame, GameAtoms, GameView, PublicViewOf } from "@/state/games";
+import type { AnyGame, GameAtoms, PublicViewOf } from "@/state/games";
 import { createLinkNotice } from "@/state/linkNotice";
 import { forgetSeatAtom, seatTableAtom } from "@/state/lobby";
 import { createRepeatTracker } from "@/state/repeats";
@@ -112,11 +112,8 @@ export type GameBinding<Game extends GameTypes> = {
     events: ReadonlyArray<Game["event"]>,
     yourSeats: ReadonlyArray<Game["seat"]>,
   ): number | null;
-  /** The seat an event took from its player for not betting, with what they had there, or null. */
-  releasedSeat(event: Game["event"]): {
-    readonly seat: Game["seat"];
-    readonly balanceCents: number;
-  } | null;
+  /** The seat an event took from its player for not betting, or null. */
+  releasedSeat(event: Game["event"]): Game["seat"] | null;
   /** What comes back to a player who leaves this seat with a bet that hasn't locked, as far as the scene has shown it. */
   unlockedBetCents(
     latest: Game["view"],
@@ -158,7 +155,7 @@ function resetSharedState(store: Store): void {
   store.set(seatNamesAtom, NO_SEAT_NAMES);
   store.set(roundOpenAtom, true);
   store.set(awaitedSeqAtom, null);
-  store.set(lostSeatAtom, null);
+  store.set(lostSeatAtom, false);
   store.set(leftSeatAtom, null);
   store.set(latestWalletAtom, null);
   store.set(walletAtom, null);
@@ -231,11 +228,8 @@ export function bindTable(
     showWalletOnceCaughtUp();
     for (const { event } of landed) {
       const released = game.releasedSeat(event);
-      if (
-        released !== null &&
-        released.seat === seatHistory.seatAt(event.seq)
-      ) {
-        store.set(lostSeatAtom, { balanceCents: released.balanceCents });
+      if (released !== null && released === seatHistory.seatAt(event.seq)) {
+        store.set(lostSeatAtom, true);
       }
     }
     store.set(leftSeatAtom, seatHistory.leftSeatAt(view.seq));
@@ -359,14 +353,15 @@ export function bindTable(
         : new Map([...names].filter(([seat]) => seat in message.view.seats)),
     );
     if (seatAfter !== null) {
-      store.set(lostSeatAtom, null);
+      store.set(lostSeatAtom, false);
     }
-    if (message.kind === "snapshot") {
-      const seatsBefore: GameView["seats"] = viewBefore?.seats ?? {};
-      const lost = seatBefore === null ? null : seatsBefore[seatBefore];
-      if (lost && seatAfter === null && !mayHaveLeft) {
-        store.set(lostSeatAtom, { balanceCents: lost.balanceCents });
-      }
+    if (
+      message.kind === "snapshot" &&
+      seatBefore !== null &&
+      seatAfter === null &&
+      !mayHaveLeft
+    ) {
+      store.set(lostSeatAtom, true);
     }
     if (message.kind === "snapshot" || seatAfter === null) {
       mayHaveLeft = false;
