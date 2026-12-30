@@ -65,7 +65,7 @@ const SMALL_PHONE_PX = 600;
 const SMALL_PHONE_SHARE = 1.03;
 
 /** Where the wheel meets the bowl, just outside the numbers. */
-export const NUMBER_RING = ball.path[1] ?? { radius: 0, y: 0 };
+const NUMBER_RING = ball.path[1] ?? { radius: 0, y: 0 };
 const WHEEL_TARGET = { x: wheel.x, y: NUMBER_RING.y, z: wheel.z };
 const LAYOUT_MIDDLE = {
   x: (layout.zeros.minX + layout.columnBetsMaxX) / 2,

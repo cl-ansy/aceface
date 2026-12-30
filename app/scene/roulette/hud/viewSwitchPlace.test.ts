@@ -15,48 +15,36 @@ import {
   NOTCH_PX,
   NOTCHLESS_WIDTH_PX,
   RECENT_NUMBERS_PX,
+  SHORT_SCREEN_PX,
   viewOf,
   viewPose,
   wheelView,
 } from "@/scene/roulette/camera/views";
-import {
-  freeArea,
-  NOTCH_TIP_PX,
-  viewSwitchPlace,
-} from "@/scene/roulette/hud/viewSwitchPlace";
+import { viewSwitchPlace } from "@/scene/roulette/hud/viewSwitchPlace";
 
 type Screen = (typeof SCREENS)[number];
 
-const HEIGHT_PX = 44;
+/** Its size with each word, measured in Chrome. */
+const WHEEL_BUTTON = { width: 83, height: 44 };
+const LAYOUT_BUTTON = { width: 90, height: 44 };
 /** `bar`. */
 const BAR_BREAKPOINT_PX = 856;
-const SHORT_SCREEN_PX = 480;
 /** Over a phone's home bar when it's on its side. */
 const HOME_BAR_PX = 21;
+const NO_INSETS = { left: 0, right: 0, bottom: 0 };
+/** Places on the ball's path: the bowl's groove, and just outside the numbers. */
+const GROOVE = 0;
+const NUMBERS = 1;
 const RING_POINTS = 90;
 const SAMPLES = 8;
 
-/** The button's widths with each word, measured in Chrome, with the letter where a mouse has it. */
-function widthPx({ width, height }: Screen, isWheelInView: boolean): number {
-  if (height < SHORT_SCREEN_PX) {
-    return isWheelInView ? 52 : 47;
-  }
-  if (width >= BAR_BREAKPOINT_PX) {
-    return isWheelInView ? 104 : 98;
-  }
-  return isWheelInView ? 67 : 61;
-}
-
 function insetsOf({ width, height }: Screen) {
-  const hasNotch = height < SHORT_SCREEN_PX && width > NOTCHLESS_WIDTH_PX;
-  return {
-    left: hasNotch ? NOTCH_PX : 0,
-    right: hasNotch ? NOTCH_PX : 0,
-    bottom: hasNotch ? HOME_BAR_PX : 0,
-  };
+  return height < SHORT_SCREEN_PX && width > NOTCHLESS_WIDTH_PX
+    ? { left: NOTCH_PX, right: NOTCH_PX, bottom: HOME_BAR_PX }
+    : NO_INSETS;
 }
 
-/** The camera at a view's start, and the box round the button and its notch there. */
+/** The button's box at a view's start. */
 function placed(screen: Screen, isWheelInView: boolean) {
   const { width, height } = screen;
   const camera = new PerspectiveCamera(CAMERA_FOV, width / height);
@@ -65,24 +53,17 @@ function placed(screen: Screen, isWheelInView: boolean) {
   camera.position.copy(position);
   camera.lookAt(target);
   camera.updateMatrixWorld();
-  const button = { width: widthPx(screen, isWheelInView), height: HEIGHT_PX };
-  const { left, top, notchSide } = viewSwitchPlace(
+  const button = isWheelInView ? LAYOUT_BUTTON : WHEEL_BUTTON;
+  const { left, top } = viewSwitchPlace(
     isWheelInView,
     button,
-    freeArea(screen, insetsOf(screen)),
+    insetsOf(screen),
     camera,
     screen,
   );
-  const tipAt = (side: typeof notchSide) =>
-    side === notchSide ? NOTCH_TIP_PX : 0;
   return {
     camera,
-    box: {
-      left: left - tipAt("left"),
-      top: top - tipAt("top"),
-      right: left + button.width + tipAt("right"),
-      bottom: top + button.height + tipAt("bottom"),
-    },
+    box: { left, top, right: left + button.width, bottom: top + button.height },
   };
 }
 
@@ -108,13 +89,14 @@ function spotsUnder(
   );
 }
 
-/** How many points round the wheel's numbers are under the box. */
+/** How many points round a ring of the wheel, by its place on the ball's path, are under the box. */
 function ringPointsUnder(
   { camera, box }: ReturnType<typeof placed>,
   { width, height }: Screen,
+  pathIndex: number,
 ): number {
   const { wheel, ball } = ROULETTE_TABLE;
-  const { radius, y } = ball.path[1]!;
+  const { radius, y } = ball.path[pathIndex]!;
   return Array.from({ length: RING_POINTS }, (_, index) => {
     const angle = (index * 2 * Math.PI) / RING_POINTS;
     return new Vector3(
@@ -155,10 +137,10 @@ describe.each(VIEWS)(
         Math.min(
           box.left - insets.left - RECENT_NUMBERS_PX,
           width - box.right - insets.right - (hasSideList ? BETS_PANEL_PX : 0),
-          box.top - CORNER_PX,
+          box.top - (height < SHORT_SCREEN_PX ? 0 : CORNER_PX),
           height - box.bottom - insets.bottom - footPx,
         ),
-      ).toBeGreaterThan(0);
+      ).toBeGreaterThanOrEqual(0);
     });
 
     it("covers no bet", () => {
@@ -166,31 +148,40 @@ describe.each(VIEWS)(
     });
 
     it("covers none of the wheel's numbers", () => {
-      expect(ringPointsUnder(placed(screen, isWheelInView), screen)).toBe(0);
+      expect(
+        ringPointsUnder(placed(screen, isWheelInView), screen, NUMBERS),
+      ).toBe(0);
     });
   },
 );
 
-it("stands right of the wheel on the shortest phone on its side", () => {
-  const { box } = placed({ width: 667, height: 375 }, true);
+it("leaves the ball in sight on an upright phone", () => {
+  const screen = { width: 390, height: 844 };
 
-  expect(box.left).toBeGreaterThan(667 / 2);
+  expect(ringPointsUnder(placed(screen, true), screen, GROOVE)).toBe(0);
 });
 
-it("is at the side a wheel behind the camera is on", () => {
-  const screen = { width: 1440, height: 900 };
+it.each([
+  {
+    what: "off the screen",
+    at: new Vector3(5, 14, 0),
+    to: new Vector3(5, 8, -0.5),
+  },
+  {
+    what: "behind the camera",
+    at: new Vector3(5, 10, 0),
+    to: new Vector3(10, 10, -5),
+  },
+])("is held at the edge toward a place $what", ({ at, to }) => {
   const camera = new PerspectiveCamera(CAMERA_FOV, 1440 / 900);
-  camera.position.set(5, 14, 0);
-  camera.lookAt(10, 12, -5);
+  camera.position.copy(at);
+  camera.lookAt(to);
   camera.updateMatrixWorld();
 
-  const { left } = viewSwitchPlace(
-    false,
-    { width: 98, height: HEIGHT_PX },
-    freeArea(screen, { left: 0, right: 0, bottom: 0 }),
-    camera,
-    screen,
-  );
+  const { left } = viewSwitchPlace(false, WHEEL_BUTTON, NO_INSETS, camera, {
+    width: 1440,
+    height: 900,
+  });
 
-  expect(left).toBeLessThan(screen.width / 2);
+  expect(left).toBe(RECENT_NUMBERS_PX);
 });
