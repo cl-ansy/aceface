@@ -575,7 +575,8 @@ LIMIT 1;
 
 -- name: read_reported_wallet
 -- The same wallet as a table reports it, with the player's net worth, its peak and their counts at the game played there. The counts are 0 before their first round of it.
-SELECT wallet.*, player_stats.net_worth_cents, player_stats.peak_net_worth_cents,
+SELECT wallet.*,
+  player_stats.net_worth_cents, player_stats.peak_net_worth_cents,
   coalesce(game_stats.rounds, 0) AS rounds,
   coalesce(game_stats.wagered_cents, 0) AS wagered_cents,
   coalesce(game_stats.net_cents, 0) AS net_cents,
@@ -584,7 +585,7 @@ SELECT wallet.*, player_stats.net_worth_cents, player_stats.peak_net_worth_cents
   coalesce(game_stats.pushes, 0) AS pushes,
   coalesce(game_stats.biggest_win_cents, 0) AS biggest_win_cents
 FROM (
-  SELECT wallets.user_id, wallets.balance_cents, wallets.debt_cents,
+  SELECT wallets.balance_cents, wallets.debt_cents,
     EXISTS (
       SELECT FROM ledger
       WHERE ledger.user_id = wallets.user_id AND ledger.table_code = 'wallet'
@@ -605,9 +606,9 @@ FROM (
     table_sessions.opened_at
   LIMIT 1
 ) AS wallet
-JOIN player_stats ON player_stats.user_id = wallet.user_id
+JOIN player_stats ON player_stats.user_id = :'seated_player_id'
 LEFT JOIN game_stats
-  ON game_stats.user_id = wallet.user_id AND game_stats.game = :'game';
+  ON game_stats.user_id = :'seated_player_id' AND game_stats.game = :'game';
 
 -- name: refund
 -- Gives a buy-in back. With none to give back it still leaves a row, which keeps out one that arrives late. A player who saved their account is then topped up, once, if no table has money of theirs.

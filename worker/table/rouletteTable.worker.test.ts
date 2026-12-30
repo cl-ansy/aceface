@@ -399,6 +399,22 @@ describe("a table that dies once a spin is stored", () => {
   });
 });
 
+test("a round an earlier try saved is still reported, in roulette's counts", async () => {
+  const { one, pocket } = await unrecordedSpin();
+  const { outbox } = await stored();
+  await sendEntries(
+    { game: "roulette", rules: createTableRules() },
+    outbox.map(({ entry }) => entry),
+  );
+
+  await runNextAlarm();
+
+  expect(await one.player.walletAfterRound()).toMatchObject({
+    netWorthCents: STARTING_GRANT_CENTS + net(RED, pocket),
+    gameStats: { rounds: 1, wageredCents: 1000, netCents: net(RED, pocket) },
+  });
+});
+
 describe("every table session ends in one cashOut", () => {
   const ENDED = ["grant", "buyIn", "cashOut"];
 

@@ -802,7 +802,7 @@ describe("the player's open pages", () => {
 
     await post("/api/wallet/markers", { key: crypto.randomUUID() });
 
-    expect(await page.nextWallet()).toEqual({
+    expect(await page.nextWallet()).toMatchObject({
       balanceCents: MARKER_CENTS,
       debtCents: MARKER_CENTS,
       isBankruptToday: false,

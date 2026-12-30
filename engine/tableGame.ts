@@ -121,6 +121,28 @@ export type PlayerWallet = {
   readonly tableId: string | null;
 };
 
+/** What a player's rounds of one game have come to, all 0 before their first. It counts rounds and not hands, which not every game has. */
+export type GameStats = {
+  /** Once for a round, however many seats the player had in it. */
+  readonly rounds: number;
+  readonly wageredCents: number;
+  readonly netCents: number;
+  /** Seats that came out of a round ahead, behind and even. */
+  readonly wins: number;
+  readonly losses: number;
+  readonly pushes: number;
+  /** The most a seat has won in one round, or 0. */
+  readonly biggestWinCents: number;
+};
+
+/** The wallet as a table reports it, with what the player is worth and how they've done at the table's game. */
+export type ReportedWallet = PlayerWallet & {
+  /** The balance minus the debt, with the chips at a table counted in, as of the last round the host has recorded. */
+  readonly netWorthCents: number;
+  readonly peakNetWorthCents: number;
+  readonly gameStats: GameStats;
+};
+
 /**
  * What a host tells a client beside the game itself. `tableFull` comes before
  * the close with that code, since a close event can take ten seconds to arrive
@@ -131,7 +153,7 @@ export type PlayerWallet = {
  */
 export type HostNotice =
   | { readonly kind: "tableFull" }
-  | { readonly kind: "wallet"; readonly wallet: PlayerWallet }
+  | { readonly kind: "wallet"; readonly wallet: ReportedWallet }
   | {
       readonly kind: "names";
       readonly names: ReadonlyArray<{

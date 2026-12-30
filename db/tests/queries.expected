@@ -331,8 +331,8 @@ balance_cents|debt_cents|is_bankrupt_today|table_code
 (1 row)
 
 == read_reported_wallet
-user_id|balance_cents|debt_cents|is_bankrupt_today|table_code|net_worth_cents|peak_net_worth_cents|rounds|wagered_cents|net_cents|wins|losses|pushes|biggest_win_cents
-00000000-0000-7000-8000-00000000000c|0|0|f|R7K2PQM|103500|103500|1|100|3500|1|0|0|3500
+balance_cents|debt_cents|is_bankrupt_today|table_code|net_worth_cents|peak_net_worth_cents|rounds|wagered_cents|net_cents|wins|losses|pushes|biggest_win_cents
+0|0|f|R7K2PQM|103500|103500|1|100|3500|1|0|0|3500
 (1 row)
 
 == refund

@@ -63,8 +63,9 @@ export function createOutboxSender<Seat extends number>(
   game: GameName,
   {
     reportWallet,
+    reportWallets,
     reportElsewhere,
-  }: Pick<SocketReports, "reportWallet" | "reportElsewhere">,
+  }: Pick<SocketReports, "reportWallet" | "reportWallets" | "reportElsewhere">,
 ): (isWanted: (item: OutboxItem) => boolean) => Promise<void> {
   return async (isWanted) => {
     const { state, outbox: before } = currentRecord();
@@ -91,11 +92,19 @@ export function createOutboxSender<Seat extends number>(
     }
     const done = [...recorded, ...refused.map(({ entry }) => entry)];
     save(owedAfterSend(currentRecord(), done));
-    for (const userId of new Set(done.map(walletOf))) {
+    const paid = new Set(done.map(walletOf));
+    for (const userId of paid) {
       if (userId !== null) {
         void reportWallet(userId);
       }
     }
+    const played = new Set(
+      recorded
+        .filter(isRound)
+        .flatMap(({ players }) => players.map(({ userId }) => userId)),
+    );
+    // Whoever was paid too hears of both from the one read.
+    reportWallets([...played].filter((userId) => !paid.has(userId)));
     for (const entry of recorded) {
       if (entry.kind === "cashOut") {
         reportElsewhere(entry.userId);

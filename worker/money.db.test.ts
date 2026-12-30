@@ -15,6 +15,7 @@ import {
   declareBankruptcy,
   isMovementRefused,
   openWallet,
+  readReportedWallet,
   readWallet,
   recordEntries,
   refundBuyIn,
@@ -291,6 +292,72 @@ test("readWallet gives null before the wallet is opened", async () => {
   const userId = await insertUser(client);
 
   expect(await readWallet(client, userId)).toBeNull();
+});
+
+/** A round of roulette at main that the seated player bet 100 cents on. */
+async function playRoulette(
+  { userId, ref }: LedgerTableSession,
+  netCents: number,
+): Promise<void> {
+  await client.query(
+    `SELECT save_round(uuidv7(), 'main', 'roulette', '{}', 1, now(), '17', NULL,
+       NULL, $1, '[]', '{}')`,
+    [
+      JSON.stringify([
+        { seat: 1, userId, tableSessionId: ref, wageredCents: 100, netCents },
+      ]),
+    ],
+  );
+}
+
+describe("readReportedWallet", () => {
+  test("gives null before the wallet is opened", async () => {
+    const userId = await insertUser(client);
+
+    expect(await readReportedWallet(client, userId, "roulette")).toBeNull();
+  });
+
+  test("has net worth with the chips at a table, and the game's counts", async () => {
+    const { userId, tableSession } = await seatedWith(700);
+    await playRoulette(tableSession, 300);
+    await playRoulette(tableSession, -100);
+    await playRoulette(tableSession, 0);
+
+    expect(await readReportedWallet(client, userId, "roulette")).toEqual({
+      ...wallet(0, 0, "main"),
+      netWorthCents: 900,
+      peakNetWorthCents: 1000,
+      gameStats: {
+        rounds: 3,
+        wageredCents: 300,
+        netCents: 200,
+        wins: 1,
+        losses: 1,
+        pushes: 1,
+        biggestWinCents: 300,
+      },
+    });
+  });
+
+  test("has 0 for every count at a game the player hasn't played", async () => {
+    const { userId, tableSession } = await seatedWith(700);
+    await playRoulette(tableSession, 300);
+
+    expect(await readReportedWallet(client, userId, "blackjack")).toMatchObject(
+      {
+        netWorthCents: 1000,
+        gameStats: {
+          rounds: 0,
+          wageredCents: 0,
+          netCents: 0,
+          wins: 0,
+          losses: 0,
+          pushes: 0,
+          biggestWinCents: 0,
+        },
+      },
+    );
+  });
 });
 
 describe("takeMarker", () => {
