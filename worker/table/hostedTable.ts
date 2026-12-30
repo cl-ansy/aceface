@@ -179,7 +179,12 @@ export function openHostedTable<
     summaryOf(game.viewFor(record.state, [])),
   );
   const vacancy = createVacancy(core, isPermanent, { hasSockets, remove });
-  const reports = createSocketReports(host, core.currentRecord, logError);
+  const reports = createSocketReports(
+    host,
+    gameName,
+    core.currentRecord,
+    logError,
+  );
   const { greet, reportWallet, reportElsewhere, reportNames } = reports;
   const sendOutbox = createOutboxSender(core, gameName, reports);
   const seating = createSeating<Seat, Reason>(core, isPermanent, {

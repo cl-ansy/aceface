@@ -230,7 +230,7 @@ describe("saving an account with no seat", () => {
 
     const after = await saveFrom(guest, before);
 
-    expect(await after.nextWallet()).toEqual(wallet(SAVED_BALANCE_CENTS));
+    expect(await after.nextWallet()).toMatchObject(wallet(SAVED_BALANCE_CENTS));
   });
 });
 
@@ -253,7 +253,9 @@ describe("saving an account from a seat", () => {
 
     const player = await saveFrom(guest, before);
 
-    expect(await player.nextWallet()).toEqual(wallet(0, 0, LOBBY_BLACKJACK));
+    expect(await player.nextWallet()).toMatchObject(
+      wallet(0, 0, LOBBY_BLACKJACK),
+    );
   });
 
   test.each([
@@ -269,7 +271,7 @@ describe("saving an account from a seat", () => {
 
       player.act(3, { type: "leave" });
 
-      expect(await player.nextWallet()).toEqual(wallet(expectedCents));
+      expect(await player.nextWallet()).toMatchObject(wallet(expectedCents));
     },
   );
 
@@ -291,6 +293,6 @@ describe("saving an account from a seat", () => {
     five.act(5, { type: "stand" });
     const settled = await player.nextWallet();
     expect(midRound).toEqual(wallet(0, 0, LOBBY_BLACKJACK));
-    expect(settled).toEqual(wallet(SAVED_BALANCE_CENTS));
+    expect(settled).toMatchObject(wallet(SAVED_BALANCE_CENTS));
   });
 });

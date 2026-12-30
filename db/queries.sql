@@ -153,55 +153,100 @@ JOIN table_sessions ON table_sessions.id = moved.table_session_id
 LEFT JOIN nets ON nets.table_session_id = moved.table_session_id
 ORDER BY table_sessions.opened_at;
 
+-- name: stats_from_history
+-- A player's row in player_stats, worked out from the ledger and their rounds alone. It should be the same as the row, but the peak can differ in three cases that aren't a trigger's bug. A player who leaves a hand and then saves their account in debt has a higher one here until the cash-out, when the row catches up. Rounds of one table session saved out of order were added to the row as they arrived, and are sorted by ended_at here. A grant in the same second as a round's end can come after the round here, since the Worker rounds ended_at down to the second. Without the last line it's everyone's, as the fill in 0010_player_stats.sql has it.
+SELECT wallets.user_id,
+  -- With no table session open the wallet is all of it.
+  coalesce(played.seated_worth_cents,
+    wallets.balance_cents - wallets.debt_cents) AS net_worth_cents,
+  greatest(played.peak_cents, settled.peak_cents) AS peak_net_worth_cents,
+  (
+    SELECT max(ended_at) FROM round_players
+    WHERE round_players.user_id = wallets.user_id
+  ) AS last_round_at
+FROM wallets
+LEFT JOIN (
+  SELECT worths.user_id,
+    max(worths.net_worth_cents) FILTER (WHERE table_sessions.closed_at IS NULL)
+      AS seated_worth_cents,
+    max(worths.peak_cents) AS peak_cents
+  FROM (
+    SELECT user_id, table_session_id,
+      sum(worth_cents)::bigint AS net_worth_cents,
+      max(running_cents) FILTER (WHERE round_id IS NOT NULL) AS peak_cents
+    FROM (
+      SELECT user_id, table_session_id, round_id, worth_cents,
+        sum(worth_cents) OVER (
+          PARTITION BY user_id, table_session_id
+          ORDER BY moved_at, round_id, seat
+        )::bigint AS running_cents
+      FROM (
+        -- What they sat down with.
+        SELECT user_id, table_session_id, '-infinity'::timestamptz AS moved_at,
+          NULL::bigint AS round_id, NULL::smallint AS seat,
+          balance_after_cents - balance_change_cents - debt_after_cents
+            AS worth_cents
+        FROM ledger
+        WHERE kind = 'buyIn'
+        UNION ALL
+        SELECT user_id, table_session_id, ended_at, round_id, seat, net_cents
+        FROM round_players
+        UNION ALL
+        -- A grant that landed between a buy-in and the end of its session.
+        SELECT grants.user_id, table_sessions.id, grants.created_at, NULL, NULL,
+          grants.balance_change_cents - grants.debt_change_cents
+        FROM ledger AS grants
+        JOIN ledger AS buy_ins
+          ON buy_ins.user_id = grants.user_id AND buy_ins.kind = 'buyIn'
+          AND buy_ins.id < grants.id
+        JOIN table_sessions
+          ON table_sessions.id = buy_ins.table_session_id
+          AND (table_sessions.closed_at IS NULL
+            OR grants.created_at < table_sessions.closed_at)
+        WHERE grants.kind = 'grant'
+      ) AS moves
+    ) AS running
+    GROUP BY user_id, table_session_id
+  ) AS worths
+  JOIN table_sessions ON table_sessions.id = worths.table_session_id
+  GROUP BY worths.user_id
+) AS played ON played.user_id = wallets.user_id
+LEFT JOIN LATERAL (
+  SELECT max(balance_after_cents - debt_after_cents) AS peak_cents
+  FROM ledger
+  WHERE ledger.user_id = wallets.user_id
+    AND (kind IN ('cashOut', 'refund') OR table_code = 'wallet')
+) AS settled ON true
+WHERE wallets.user_id = :'player_id';
+
+-- name: game_stats_from_history
+-- The same for their rows in game_stats, without the WHERE for everyone's.
+SELECT round_players.user_id, tables.game,
+  count(DISTINCT round_players.round_id)::integer AS rounds,
+  sum(round_players.wagered_cents)::bigint AS wagered_cents,
+  sum(round_players.net_cents)::bigint AS net_cents,
+  count(*) FILTER (WHERE round_players.net_cents > 0)::integer AS wins,
+  count(*) FILTER (WHERE round_players.net_cents < 0)::integer AS losses,
+  count(*) FILTER (WHERE round_players.net_cents = 0)::integer AS pushes,
+  greatest(max(round_players.net_cents), 0) AS biggest_win_cents
+FROM round_players
+JOIN rounds ON rounds.id = round_players.round_id
+JOIN tables ON tables.id = rounds.table_id
+WHERE round_players.user_id = :'player_id'
+GROUP BY round_players.user_id, tables.game;
+
 
 -- LEADERBOARDS (#21) -------------------------------------------------------------
 
--- name: best_worth_board
--- Players by the most they've ever had in their wallet after debt, which is also the best peak of any of their runs.
-SELECT user_id, max(balance_after_cents - debt_after_cents) AS best_worth_cents
-FROM ledger
-GROUP BY user_id
-ORDER BY best_worth_cents DESC, user_id
+-- name: net_worth_board
+-- Saved players who have played in the last week, by their net worth now.
+SELECT player_stats.user_id, player_stats.net_worth_cents
+FROM player_stats
+JOIN "user" ON "user"."id" = player_stats.user_id
+WHERE "user"."isAnonymous" IS NOT TRUE
+  AND player_stats.last_round_at >= now() - interval '7 days'
+ORDER BY player_stats.net_worth_cents DESC, player_stats.user_id
 LIMIT 50;
-
--- name: player_runs
--- One player's runs, each from fresh credits to the next bankruptcy, with the best balance after debt in each.
-WITH numbered AS (
-  SELECT id, created_at, balance_after_cents - debt_after_cents AS worth_cents,
-    count(*) FILTER (WHERE kind = 'bankruptcy') OVER (ORDER BY id) AS run
-  FROM ledger
-  WHERE user_id = :'player_id'
-)
-SELECT run, min(created_at) AS started_at, max(worth_cents) AS best_worth_cents
-FROM numbered
-GROUP BY run
-ORDER BY best_worth_cents DESC, run;
-
--- name: peak_worth_at_a_table
--- The same peak counted after every round, so it finds one the player lost again before they left. Of what else can move mid-session, only a grant changes it, such as the one that clears the debt when an account is saved. A marker adds chips and debt alike.
-WITH grants AS MATERIALIZED (
-  SELECT id, created_at, balance_change_cents - debt_change_cents AS worth_cents
-  FROM ledger
-  WHERE user_id = :'player_id' AND kind = 'grant'
-)
-SELECT max(peak_cents) AS peak_worth_cents
-FROM (
-  SELECT -buy_ins.balance_change_cents - buy_ins.debt_after_cents
-    + sum(round_players.net_cents) OVER (
-        PARTITION BY round_players.table_session_id
-        ORDER BY round_players.ended_at, round_players.round_id
-      )::bigint
-    + coalesce((
-        SELECT sum(worth_cents)::bigint FROM grants
-        WHERE grants.id > buy_ins.id
-          AND grants.created_at < round_players.ended_at
-      ), 0) AS peak_cents
-  FROM ledger AS buy_ins
-  JOIN round_players
-    ON round_players.user_id = buy_ins.user_id
-    AND round_players.table_session_id = buy_ins.table_session_id
-  WHERE buy_ins.user_id = :'player_id' AND buy_ins.kind = 'buyIn'
-) AS after_each_round;
 
 -- name: strategy_accuracy_board
 -- How often each player picked basic strategy's move, for those with enough hands.
@@ -284,15 +329,6 @@ SELECT floor(true_count)::bigint AS true_count,
 FROM counted
 GROUP BY floor(true_count)
 ORDER BY floor(true_count);
-
--- name: net_in_period_board
--- What each player won or lost in a week or a month. The nearest to seasons there is, since it counts all play and not a stake of its own.
-SELECT user_id, count(*) AS rounds, sum(net_cents)::bigint AS net_cents
-FROM round_players
-WHERE ended_at >= :'period_start' AND ended_at < :'period_end'
-GROUP BY user_id
-ORDER BY net_cents DESC, user_id
-LIMIT 50;
 
 -- name: hands_before_refill
 -- The most hands a player has made one lot of credits last, before a marker or a bankruptcy.
@@ -537,6 +573,43 @@ ORDER BY
   table_sessions.opened_at
 LIMIT 1;
 
+-- name: read_reported_wallet
+-- The same wallet as a table reports it, with the player's net worth, its peak and their counts at the game played there. The counts are 0 before their first round of it.
+SELECT wallet.*,
+  player_stats.net_worth_cents, player_stats.peak_net_worth_cents,
+  coalesce(game_stats.rounds, 0) AS rounds,
+  coalesce(game_stats.wagered_cents, 0) AS wagered_cents,
+  coalesce(game_stats.net_cents, 0) AS net_cents,
+  coalesce(game_stats.wins, 0) AS wins,
+  coalesce(game_stats.losses, 0) AS losses,
+  coalesce(game_stats.pushes, 0) AS pushes,
+  coalesce(game_stats.biggest_win_cents, 0) AS biggest_win_cents
+FROM (
+  SELECT wallets.balance_cents, wallets.debt_cents,
+    EXISTS (
+      SELECT FROM ledger
+      WHERE ledger.user_id = wallets.user_id AND ledger.table_code = 'wallet'
+        AND ledger.ref = :'utc_day' AND ledger.kind = 'bankruptcy'
+    ) AS is_bankrupt_today,
+    table_sessions.table_code
+  FROM wallets
+  LEFT JOIN table_sessions
+    ON table_sessions.user_id = wallets.user_id
+    AND table_sessions.closed_at IS NULL
+  WHERE wallets.user_id = :'seated_player_id'
+  ORDER BY
+    EXISTS (
+      SELECT FROM ledger
+      WHERE ledger.table_session_id = table_sessions.id
+        AND ledger.kind = 'earlyCashOut'
+    ),
+    table_sessions.opened_at
+  LIMIT 1
+) AS wallet
+JOIN player_stats ON player_stats.user_id = :'seated_player_id'
+LEFT JOIN game_stats
+  ON game_stats.user_id = :'seated_player_id' AND game_stats.game = :'game';
+
 -- name: refund
 -- Gives a buy-in back. With none to give back it still leaves a row, which keeps out one that arrives late. A player who saved their account is then topped up, once, if no table has money of theirs.
 SELECT refund(:'new_player_id', :'table_code', :'new_table_session_id', 100000);
@@ -694,8 +767,6 @@ SELECT reserve_email(:'email', :'ip', now(), 5, 10, 20, 500) AS reservation;
 --
 -- Daily seeded shoe (#21): played alone at a table in the browser, which sends
 --   nothing to the server. It needs a table for each day's seed and results.
--- Seasons with a stake of their own (#21): the wallet and ledger hold one
---   balance per player. It needs a season's own wallet, or a season on both.
 -- Strategy accuracy without the hands played with the strategy panel open (#21):
 --   whether it was open isn't recorded, by decision.
 -- What else a player could have done: basic_moves has basic strategy's

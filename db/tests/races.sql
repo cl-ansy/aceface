@@ -370,23 +370,87 @@ SELECT test.ok(
 SELECT test.new_player(0) AS player \gset
 SELECT test.move(:'player', 'round', 'buyIn', 0, 0) \g /dev/null
 SELECT uuidv7() AS instance \gset
-SELECT test.run('a', 'BEGIN; ' || test.lock(:'player')) \g /dev/null
-SELECT test.start('b', 'SET lock_timeout = ''1s''; ' || format(
-  'SELECT test.save_round(%L, 10, %L); RESET lock_timeout;',
-  :'instance', :'player')) \g /dev/null
-SELECT test.finish('b') AS outcome \gset
-SELECT test.run('a', 'COMMIT;') \g /dev/null
-SELECT test.ok(:'outcome' = 'done', 'a round is saved while its player''s wallet is locked');
+SELECT test.race(test.lock(:'player'), format(
+  'SELECT test.save_round(%L, 10, %L); ', :'instance', :'player')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done', 'a round waits while its player''s wallet is locked');
 
-SELECT test.run('admin', format(
-  'BEGIN; SELECT user_id FROM wallets WHERE user_id = %L FOR UPDATE;',
-  :'player')) \g /dev/null
-SELECT test.start('b', format('SELECT test.save_round(%L, 11, %L);',
-  :'instance', :'player')) \g /dev/null
-SELECT test.wait_until_blocked('b', 'admin') \g /dev/null
-SELECT test.run('admin', 'COMMIT;') \g /dev/null
-SELECT test.finish('b') AS outcome \gset
-SELECT test.ok(:'outcome' = 'done', '  with FOR UPDATE and not NO KEY, it has to wait');
+-- A ROUND AND A CASH-OUT
+
+-- save_round without its lock, as it was in 0009.
+SELECT replace(replace(pg_get_functiondef(oid),
+    'FUNCTION public.', 'FUNCTION test.unlocked_'),
+    'PERFORM public.lock_wallets(', 'PERFORM cardinality(')
+FROM pg_proc
+WHERE proname = 'save_round' AND pronamespace = 'public'::regnamespace \gexec
+
+-- Each of these players wins 1000 in the table session 'one', in seats 1 and up.
+CREATE FUNCTION test.winning_round(prefix text, VARIADIC players uuid[])
+RETURNS text LANGUAGE sql AS $$
+  SELECT format('SELECT %ssave_round(uuidv7(), ''main'', ''roulette'', ''{}'', 1,
+      now(), ''17'', NULL, NULL, %L, ''[]'', ''{}''); ', prefix,
+    jsonb_agg(jsonb_build_object('seat', seat, 'userId', player,
+      'tableSessionId', test.session(player, 'one'), 'wageredCents', 1000,
+      'netCents', 1000)))
+  FROM unnest(players) WITH ORDINALITY AS seats (player, seat);
+$$;
+
+-- And leaves with 2000.
+CREATE FUNCTION test.cash_outs(VARIADIC players uuid[]) RETURNS text
+LANGUAGE sql AS $$
+  SELECT format('SELECT record_entries(%L, 100000); ',
+    jsonb_agg(jsonb_build_object('kind', 'cashOut', 'userId', player,
+      'tableCode', 'main', 'ref', test.session(player, 'one'),
+      'balanceChangeCents', 2000, 'debtChangeCents', 0)))
+  FROM unnest(players) AS player;
+$$;
+
+SELECT test.new_player(1000) AS winner \gset
+SELECT test.move(:'winner', 'one', 'buyIn', -1000, 0) \g /dev/null
+SELECT test.race(test.cash_outs(:'winner'),
+  test.winning_round('test.unlocked_', :'winner')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done' AND net_worth_cents = 2000
+    AND peak_net_worth_cents = 2000,
+  'a round that arrives during a cash-out counts once, with only the trigger''s lock')
+FROM player_stats WHERE user_id = :'winner';
+
+-- c holds the first wallet while a waits for it to pay both players out. b's round
+-- has them in the other order. Then c lets go.
+CREATE FUNCTION test.round_into_cash_out(prefix text, low uuid, high uuid)
+RETURNS text[] LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM test.run('c', 'BEGIN; ' || test.lock(low));
+  PERFORM test.start('a', test.cash_outs(low, high));
+  PERFORM test.wait_until_blocked('a', 'c');
+  PERFORM test.start('b', test.winning_round(prefix, high, low));
+  PERFORM test.wait_until_blocked('b', 'a');
+  PERFORM test.run('c', 'COMMIT;');
+  RETURN ARRAY[test.finish('a'), test.finish('b')];
+END;
+$$;
+
+SELECT test.new_player(1000) AS low \gset
+SELECT test.new_player(1000) AS high \gset
+SELECT test.move(:'low', 'one', 'buyIn', -1000, 0),
+  test.move(:'high', 'one', 'buyIn', -1000, 0) \g /dev/null
+SELECT test.ok(
+  test.round_into_cash_out('public.', :'low', :'high') = ARRAY['done', 'done'],
+  'a round that arrives during its players'' cash-outs doesn''t deadlock');
+SELECT test.ok(count(*) = 2 AND bool_and(net_worth_cents = 2000
+    AND peak_net_worth_cents = 2000 AND rounds = 1),
+  '  and counts once for each')
+FROM player_stats JOIN game_stats USING (user_id)
+WHERE user_id IN (:'low', :'high');
+
+SELECT test.new_player(1000) AS low \gset
+SELECT test.new_player(1000) AS high \gset
+SELECT test.move(:'low', 'one', 'buyIn', -1000, 0),
+  test.move(:'high', 'one', 'buyIn', -1000, 0) \g /dev/null
+SELECT test.ok(
+  '40P01' = ANY (
+    test.round_into_cash_out('test.unlocked_', :'low', :'high')),
+  '  without locking all their wallets first, it does');
+
+-- ROUNDS SENT AT ONCE
 
 SELECT uuidv7() AS instance \gset
 SELECT format('SELECT test.save_round(%L, 10, %L, ''{"deckCount": 2}''); ',

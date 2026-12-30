@@ -1,9 +1,10 @@
 import { BROKE_BELOW_CENTS, MARKER_CENTS } from "@aceface/engine";
-import type { PlayerWallet } from "@aceface/engine";
+import type { PlayerWallet, ReportedWallet } from "@aceface/engine";
 import { DatabaseError } from "pg";
 import { z } from "zod";
 
 import { STARTING_GRANT_CENTS } from "../apiContract.ts";
+import type { GameName } from "../apiContract.ts";
 import { NO_TABLE } from "./ledgerEntries.ts";
 import { hasCode } from "./postgres.ts";
 import type { Queryable } from "./postgres.ts";
@@ -70,6 +71,18 @@ type WalletRow = {
   readonly open_table_code: string | null;
 };
 
+type ReportedWalletRow = WalletRow & {
+  readonly net_worth_cents: number;
+  readonly peak_net_worth_cents: number;
+  readonly rounds: number;
+  readonly wagered_cents: number;
+  readonly net_cents: number;
+  readonly wins: number;
+  readonly losses: number;
+  readonly pushes: number;
+  readonly biggest_win_cents: number;
+};
+
 type MovementRow = WalletRow & {
   readonly applied: boolean;
   /** Null when no ledger entry has the movement's key. */
@@ -77,38 +90,83 @@ type MovementRow = WalletRow & {
   readonly table_session_id: string | null;
 };
 
+const WALLET_SQL = `
+  SELECT wallets.balance_cents, wallets.debt_cents,
+    EXISTS (
+      SELECT FROM ledger
+      WHERE ledger.user_id = wallets.user_id AND ledger.table_code = $2
+        AND ledger.ref = $3 AND ledger.kind = 'bankruptcy'
+    ) AS is_bankrupt_today,
+    table_sessions.table_code AS open_table_code
+  FROM wallets
+  LEFT JOIN table_sessions
+    ON table_sessions.user_id = wallets.user_id
+    AND table_sessions.closed_at IS NULL
+  WHERE wallets.user_id = $1
+  -- A session with an early cash-out has only a hand left in it. Of the
+  -- others, the earliest took the whole wallet.
+  ORDER BY
+    EXISTS (
+      SELECT FROM ledger
+      WHERE ledger.table_session_id = table_sessions.id
+        AND ledger.kind = 'earlyCashOut'
+    ),
+    table_sessions.opened_at
+  LIMIT 1`;
+
 /** The player's wallet, or null before it's opened. */
 export async function readWallet(
   client: Queryable,
   userId: string,
 ): Promise<PlayerWallet | null> {
-  const { rows } = await client.query<WalletRow>(
-    `SELECT wallets.balance_cents, wallets.debt_cents,
-       EXISTS (
-         SELECT FROM ledger
-         WHERE ledger.user_id = wallets.user_id AND ledger.table_code = $2
-           AND ledger.ref = $3 AND ledger.kind = 'bankruptcy'
-       ) AS is_bankrupt_today,
-       table_sessions.table_code AS open_table_code
-     FROM wallets
-     LEFT JOIN table_sessions
-       ON table_sessions.user_id = wallets.user_id
-       AND table_sessions.closed_at IS NULL
-     WHERE wallets.user_id = $1
-     -- A session with an early cash-out has only a hand left in it. Of the
-     -- others, the earliest took the whole wallet.
-     ORDER BY
-       EXISTS (
-         SELECT FROM ledger
-         WHERE ledger.table_session_id = table_sessions.id
-           AND ledger.kind = 'earlyCashOut'
-       ),
-       table_sessions.opened_at
-     LIMIT 1`,
-    [userId, NO_TABLE, utcDay(new Date())],
-  );
+  const { rows } = await client.query<WalletRow>(WALLET_SQL, [
+    userId,
+    NO_TABLE,
+    utcDay(new Date()),
+  ]);
   const [wallet] = rows;
   return wallet === undefined ? null : walletFrom(wallet);
+}
+
+/** The same as a table of this game reports it. */
+export async function readReportedWallet(
+  client: Queryable,
+  userId: string,
+  game: GameName,
+): Promise<ReportedWallet | null> {
+  const { rows } = await client.query<ReportedWalletRow>(
+    `SELECT wallet.*,
+       player_stats.net_worth_cents, player_stats.peak_net_worth_cents,
+       coalesce(game_stats.rounds, 0) AS rounds,
+       coalesce(game_stats.wagered_cents, 0) AS wagered_cents,
+       coalesce(game_stats.net_cents, 0) AS net_cents,
+       coalesce(game_stats.wins, 0) AS wins,
+       coalesce(game_stats.losses, 0) AS losses,
+       coalesce(game_stats.pushes, 0) AS pushes,
+       coalesce(game_stats.biggest_win_cents, 0) AS biggest_win_cents
+     FROM (${WALLET_SQL}) AS wallet
+     JOIN player_stats ON player_stats.user_id = $1
+     LEFT JOIN game_stats
+       ON game_stats.user_id = $1 AND game_stats.game = $4`,
+    [userId, NO_TABLE, utcDay(new Date()), game],
+  );
+  const [wallet] = rows;
+  return wallet === undefined
+    ? null
+    : {
+        ...walletFrom(wallet),
+        netWorthCents: wallet.net_worth_cents,
+        peakNetWorthCents: wallet.peak_net_worth_cents,
+        gameStats: {
+          rounds: wallet.rounds,
+          wageredCents: wallet.wagered_cents,
+          netCents: wallet.net_cents,
+          wins: wallet.wins,
+          losses: wallet.losses,
+          pushes: wallet.pushes,
+          biggestWinCents: wallet.biggest_win_cents,
+        },
+      };
 }
 
 /** The player's wallet, opened with the starting grant the first time. */

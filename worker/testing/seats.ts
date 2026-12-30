@@ -3,7 +3,7 @@ import type {
   GameAction,
   GameServerMessage,
   HostNotice,
-  PlayerWallet,
+  ReportedWallet,
 } from "@aceface/engine";
 import type {
   ClientEvent,
@@ -110,9 +110,11 @@ type PlayerOf<
   /** Everything the socket has received so far, as sent. */
   readonly received: ReadonlyArray<string>;
   /** Each wallet the table has reported among what's been read. */
-  readonly wallets: ReadonlyArray<PlayerWallet>;
+  readonly wallets: ReadonlyArray<ReportedWallet>;
   /** Reads on to the next report of the player's wallet. */
-  readonly nextWallet: () => Promise<PlayerWallet>;
+  readonly nextWallet: () => Promise<ReportedWallet>;
+  /** Reads on to a report of the wallet that counts a round. */
+  readonly walletAfterRound: () => Promise<ReportedWallet>;
   /** Reads on to the next list of who's seated. */
   readonly nextNames: () => Promise<Names>;
   /** The next message about the game. Wallets and names come whenever Postgres has answered. */
@@ -169,7 +171,7 @@ async function joinGame<
   type Message = GameServerMessage<View, Event, Reason>;
   const socket = acceptSocket(await requestSocket({ cookie }, table));
   const received: Array<string> = [];
-  const wallets: Array<PlayerWallet> = [];
+  const wallets: Array<ReportedWallet> = [];
   let latestSeq = 0;
 
   async function read(): Promise<Message | HostNotice> {
@@ -196,9 +198,14 @@ async function joinGame<
       : message;
   }
 
-  async function nextWallet(): Promise<PlayerWallet> {
+  async function nextWallet(): Promise<ReportedWallet> {
     const message = await read();
     return message.kind === "wallet" ? message.wallet : nextWallet();
+  }
+
+  async function walletAfterRound(): Promise<ReportedWallet> {
+    const wallet = await nextWallet();
+    return wallet.gameStats.rounds > 0 ? wallet : walletAfterRound();
   }
 
   async function nextNames(): Promise<Names> {
@@ -223,6 +230,7 @@ async function joinGame<
     received,
     wallets,
     nextWallet,
+    walletAfterRound,
     nextNames,
     next,
     until,

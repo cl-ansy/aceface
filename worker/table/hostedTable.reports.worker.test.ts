@@ -91,13 +91,13 @@ describe("a player's wallet", () => {
 
     const player = await join(guest.cookie);
 
-    expect(await player.nextWallet()).toEqual(FULL_WALLET);
+    expect(await player.nextWallet()).toMatchObject(FULL_WALLET);
   });
 
   test("is reported once it's at the seat", async () => {
     const { player } = await seated(3);
 
-    expect(await player.nextWallet()).toEqual(AT_TABLE_WALLET);
+    expect(await player.nextWallet()).toMatchObject(AT_TABLE_WALLET);
   });
 
   test("is reported to all the player's tabs", async () => {
@@ -107,7 +107,7 @@ describe("a player's wallet", () => {
 
     await leave(player, 3);
 
-    expect(await tab.nextWallet()).toEqual(FULL_WALLET);
+    expect(await tab.nextWallet()).toMatchObject(FULL_WALLET);
   });
 
   test("is told to nobody else", async () => {
@@ -131,7 +131,7 @@ describe("a player's wallet", () => {
     const { view } = await player.until("seatLeft");
 
     expect(view.you).toBeNull();
-    expect(await player.nextWallet()).toEqual(FULL_WALLET);
+    expect(await player.nextWallet()).toMatchObject(FULL_WALLET);
   });
 
   test("is reported after leaving with nothing", async () => {
@@ -139,14 +139,14 @@ describe("a player's wallet", () => {
 
     await leave(player, 3);
 
-    expect(await player.nextWallet()).toEqual(EMPTY_WALLET);
+    expect(await player.nextWallet()).toMatchObject(EMPTY_WALLET);
   });
 
   test("is reported to every player an idle table releases", async () => {
     const { three, five } = await idleSeatsReleased();
 
-    expect(await three.player.nextWallet()).toEqual(FULL_WALLET);
-    expect(await five.player.nextWallet()).toEqual(FULL_WALLET);
+    expect(await three.player.nextWallet()).toMatchObject(FULL_WALLET);
+    expect(await five.player.nextWallet()).toMatchObject(FULL_WALLET);
   });
 
   describe("of a player who left a hand in the round", () => {
@@ -155,7 +155,7 @@ describe("a player's wallet", () => {
 
       await leave(five.player, 5);
 
-      expect(await three.player.nextWallet()).toEqual({
+      expect(await three.player.nextWallet()).toMatchObject({
         ...FULL_WALLET,
         balanceCents: STARTING_GRANT_CENTS + BET_CENTS,
       });
@@ -167,7 +167,7 @@ describe("a player's wallet", () => {
 
       await leave(five.player, 5);
 
-      expect(await three.player.nextWallet()).toEqual({
+      expect(await three.player.nextWallet()).toMatchObject({
         ...FULL_WALLET,
         balanceCents: STARTING_GRANT_CENTS - BET_CENTS,
       });
@@ -222,7 +222,7 @@ describe("a player's wallet", () => {
 
     await runNextAlarm();
 
-    expect(await back.nextWallet()).toEqual(FULL_WALLET);
+    expect(await back.nextWallet()).toMatchObject(FULL_WALLET);
     expect(back.wallets).toHaveLength(1);
   });
 
@@ -230,7 +230,7 @@ describe("a player's wallet", () => {
     const { three } = await releasedForMissedBets();
     await three.player.nextWallet();
 
-    expect(await three.player.nextWallet()).toEqual(FULL_WALLET);
+    expect(await three.player.nextWallet()).toMatchObject(FULL_WALLET);
   });
 
   test("has a marker's debt once Postgres does", async () => {
@@ -238,7 +238,7 @@ describe("a player's wallet", () => {
 
     await postMarker(guest, crypto.randomUUID());
 
-    expect(await player.nextWallet()).toEqual({
+    expect(await player.nextWallet()).toMatchObject({
       ...AT_TABLE_WALLET,
       debtCents: MARKER_CENTS,
     });
@@ -251,8 +251,8 @@ describe("a player's wallet", () => {
 
     await runNextAlarm();
 
-    expect(await back.nextWallet()).toEqual(FULL_WALLET);
-    expect(back.wallets).toEqual([FULL_WALLET]);
+    expect(await back.nextWallet()).toMatchObject(FULL_WALLET);
+    expect(back.wallets).toMatchObject([FULL_WALLET]);
   });
 
   test("isn't reported from a read the leave overtook", async () => {
@@ -268,7 +268,7 @@ describe("a player's wallet", () => {
     await early;
     player.socket.send("ping");
 
-    expect(reported).toEqual(FULL_WALLET);
+    expect(reported).toMatchObject(FULL_WALLET);
     expect(await player.socket.next()).toBe("pong");
   });
 
@@ -300,10 +300,69 @@ describe("a player's wallet", () => {
 
     await blackjackTable().reportWallet(guest.id);
 
-    expect(await player.nextWallet()).toEqual(AT_TABLE_WALLET);
+    expect(await player.nextWallet()).toMatchObject(AT_TABLE_WALLET);
     expect(logged(log)).toMatchObject([
       { log: "walletUnread", user: guest.id },
     ]);
+  });
+});
+
+/** Seats 3 and 5 in a round they both win once seat 5 stands. */
+async function lastTurn() {
+  const { three, five } = await dealtRound();
+  three.player.act(3, { type: "stand" });
+  await five.player.until("turnStarted");
+  return { three, five };
+}
+
+describe("a round Postgres has", () => {
+  test("is in the wallet its players hear next, with the chips at the table", async () => {
+    const { three, five } = await lastTurn();
+
+    five.player.act(5, { type: "stand" });
+
+    expect(await three.player.walletAfterRound()).toEqual({
+      ...AT_TABLE_WALLET,
+      netWorthCents: STARTING_GRANT_CENTS + BET_CENTS,
+      peakNetWorthCents: STARTING_GRANT_CENTS + BET_CENTS,
+      gameStats: {
+        rounds: 1,
+        wageredCents: BET_CENTS,
+        netCents: BET_CENTS,
+        wins: 1,
+        losses: 0,
+        pushes: 0,
+        biggestWinCents: BET_CENTS,
+      },
+    });
+  });
+
+  test("has its players' wallets read on one client", async () => {
+    const { three, five } = await lastTurn();
+    // Ends any read their buy-ins still had on its way.
+    await evictDurableObject(blackjackTable());
+    const queries = watchQueries();
+
+    five.player.act(5, { type: "stand" });
+    await three.player.walletAfterRound();
+    await five.player.walletAfterRound();
+
+    expect(queries.clientsOf(WALLET_READ)).toBe(1);
+  });
+
+  test("isn't told to a player whose payout Postgres refused", async () => {
+    const { three, five } = await leftMidHand();
+    await five.player.until("turnStarted");
+    vi.spyOn(console, "error").mockReturnValue();
+    await refuseLedger("TRUE");
+
+    five.player.act(5, { type: "stand" });
+    await five.player.walletAfterRound();
+
+    const messages = await unreadMessages(three.player);
+    expect(
+      messages.filter((message) => message.includes('"rounds":1')),
+    ).toEqual([]);
   });
 });
 
@@ -547,7 +606,7 @@ describe("a crowd that connects at once", () => {
       viewers.map((viewer) => viewer.nextWallet()),
     );
 
-    expect(heard).toEqual(
+    expect(heard).toMatchObject(
       viewers.map((_, index) => ({
         ...FULL_WALLET,
         balanceCents: STARTING_GRANT_CENTS + (index + 1) * 100,
@@ -590,13 +649,13 @@ describe("a crowd that connects at once", () => {
     const reported = await player.nextWallet();
     slow.release();
 
-    expect(reported).toEqual(FULL_WALLET);
+    expect(reported).toMatchObject(FULL_WALLET);
   });
 
   test("hears its wallets when one before them can't be sent", async () => {
     const { next } = await firstWalletUnsent();
 
-    expect(await next.nextWallet()).toEqual(FULL_WALLET);
+    expect(await next.nextWallet()).toMatchObject(FULL_WALLET);
   });
 
   test("has the socket closed that a wallet can't be sent to", async () => {

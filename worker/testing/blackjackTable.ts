@@ -248,7 +248,7 @@ export async function brokeAtSeat(): Promise<{
   vi.advanceTimersByTime(DEAL_LANDED_MS);
   player.act(3, { type: "stand" });
   await player.until("roundEnded");
-  await outboxSent();
+  await player.nextWallet();
   return { guest, player };
 }
 

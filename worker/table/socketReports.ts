@@ -1,7 +1,8 @@
 import type { HostNotice } from "@aceface/engine";
 
+import type { GameName } from "../../apiContract.ts";
 import { readNames } from "../accounts/playerNames.ts";
-import { readWallet } from "../money.ts";
+import { readReportedWallet } from "../money.ts";
 import { withClient } from "../postgres.ts";
 import type { Queryable } from "../postgres.ts";
 import { walletOf } from "./outboxItems.ts";
@@ -30,6 +31,8 @@ export type SocketReports = {
   /** Tells a new socket its player's wallet and who's seated, from reads it shares with the others that arrive. */
   readonly greet: (userId: string) => void;
   readonly reportWallet: (userId: string) => Promise<void>;
+  /** The same for several players, whose wallets one client reads in turn. */
+  readonly reportWallets: (userIds: ReadonlyArray<string>) => void;
   /** Has the player's pages at other tables hear what this one did to their wallet. */
   readonly reportElsewhere: (userId: string) => void;
   readonly reportNames: () => Promise<void>;
@@ -38,6 +41,7 @@ export type SocketReports = {
 /** Tells sockets what Postgres has. `save` replaces the table's record, so `currentRecord` is called again after every await. */
 export function createSocketReports(
   { name: table, broadcast, isConnected, send }: ReportHost,
+  game: GameName,
   currentRecord: () => ReportedRecord,
   logError: (
     log: string,
@@ -70,6 +74,10 @@ export function createSocketReports(
     } catch (error) {
       retryWallet(newest, error);
     }
+  }
+
+  function reportWallets(userIds: ReadonlyArray<string>): void {
+    userIds.forEach(queueWallet);
   }
 
   function queueWallet(userId: string): void {
@@ -137,7 +145,7 @@ export function createSocketReports(
     walletRead: WalletRead,
   ): Promise<void> {
     const { userId } = walletRead;
-    const wallet = await readWallet(client, userId);
+    const wallet = await readReportedWallet(client, userId, game);
     if (!isNewest(walletRead)) {
       return;
     }
@@ -198,7 +206,13 @@ export function createSocketReports(
     }
   }
 
-  return { greet, reportWallet, reportElsewhere, reportNames };
+  return {
+    greet,
+    reportWallet,
+    reportWallets,
+    reportElsewhere,
+    reportNames,
+  };
 }
 
 /** Whether the wallet in Postgres is still to change by something the table has done, or by a hand the player left. */
