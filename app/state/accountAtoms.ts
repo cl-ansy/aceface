@@ -34,7 +34,7 @@ import type { LinkPurpose, MeAnswer } from "../../apiContract.ts";
  * Why something you asked of your account didn't happen. `guestFound` is a
  * guest made in another tab, whose credits signing in would lose.
  * `accountFound` is a saved account another tab signed in to, which using a
- * link would sign out. `seated` is a seat that has to be left first.
+ * link would sign out. `seated` is a table that still has your credits.
  * `badSaveLink` is a `badLink` that was to save a guest.
  */
 export type AccountFailure =
@@ -190,9 +190,9 @@ const confirmAccountAtom = atom(
       return "noAnswer";
     }
     const account = found === "signedOut" ? null : found.user;
-    // The open page only knows of a seat at its own table.
+    // The open page only knows of a seat at its own table, and not once it has stopped.
     const hasSeat =
-      get(heldSeatAtom) !== null ||
+      (get(stoppedStatusAtom) === null && get(heldSeatAtom) !== null) ||
       (found !== "signedOut" && found.tableId !== null);
     const before = get(accountAtom);
     if (
