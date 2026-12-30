@@ -8,13 +8,10 @@ import { handAnchors, sitAnchorKey } from "@/scene/blackjack/badges/anchors";
 import { cardLayout } from "@/scene/blackjack/pieces/layout";
 import type { CardKey } from "@/scene/blackjack/pieces/layout";
 import type { InstanceFrame } from "@/scene/common/timeline/instancePool";
+import { RESULTS_HOLD_MS } from "@/scene/common/timeline/resultsHold";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
-import {
-  CHIP_MS,
-  COLLECT_MS,
-  RESULTS_HOLD_MS,
-} from "@/scene/blackjack/timeline/timing";
+import { CHIP_MS, COLLECT_MS } from "@/scene/blackjack/timeline/timing";
 
 const YOU = 3;
 const OTHER = 5;
@@ -41,7 +38,10 @@ const TWO_SEAT_SHOE: Hand = [
 type Table = ReturnType<typeof messageTable>;
 
 /** The scene as the demand frameloop runs it: a frame only once something asks for one, and none in a hidden tab. */
-function scene(seats: ReadonlyArray<SeatNumber>) {
+function scene(
+  seats: ReadonlyArray<SeatNumber>,
+  joinedAt?: (table: Table) => TableMessage,
+) {
   const table = messageTable(
     seats,
     seats.length === 1 ? ONE_SEAT_SHOE : TWO_SEAT_SHOE,
@@ -67,7 +67,7 @@ function scene(seats: ReadonlyArray<SeatNumber>) {
     timeline.receive(message, performance.now());
   const cards = () =>
     ALL_CARDS.filter((key) => timeline.frameFor(key) !== undefined);
-  receive(table.snapshot());
+  receive(joinedAt?.(table) ?? table.snapshot());
   return {
     table,
     timeline,
@@ -124,7 +124,9 @@ function cleared(seats?: ReadonlyArray<SeatNumber>) {
 }
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  vi.useFakeTimers({
+    toFake: ["setTimeout", "clearTimeout", "performance"],
+  });
 });
 
 afterEach(() => {
@@ -342,43 +344,94 @@ describe("the next round", () => {
   });
 });
 
-/** A page loaded on the table as it is after this round. */
-function loaded() {
-  const { table } = cleared();
-  const page = scene([YOU]);
-  page.receive(table.snapshot());
-  page.run(FRAME_MS);
-  return page;
+/** A snapshot of a table whose last round ended this long ago, or it doesn't know when. */
+function endedAgo(ageMs: number | null) {
+  return (table: Table): TableMessage => {
+    table.bet();
+    const { view } = table.act({ type: "stand" });
+    const lastRoundEndedAt = ageMs === null ? null : performance.now() - ageMs;
+    return { kind: "snapshot", view: { ...view, lastRoundEndedAt } };
+  };
 }
 
-describe("a snapshot with a finished round", () => {
-  it("shows the round for as long as one just over", () => {
-    const { run, cards } = loaded();
+const PAST_HOLD_MS = 1000;
+const LEFT_MS = 2000;
 
-    run(RESULTS_HOLD_MS - FRAME_MS);
+describe("joining a table", () => {
+  it.each([
+    ["ended longer ago than the hold", RESULTS_HOLD_MS + PAST_HOLD_MS],
+    ["ended at a time the table doesn't know", null],
+  ])("has no round that %s", (_when, ageMs) => {
+    const { timeline, cards } = scene([YOU], endedAgo(ageMs));
+
+    expect([cards(), timeline.displayed()?.lastRound]).toEqual([[], null]);
+  });
+
+  it("moves nothing off the table for an old round", () => {
+    const { timeline } = scene([YOU], endedAgo(LANDED_MS));
+
+    expect(timeline.advance(performance.now())).toBe(false);
+  });
+
+  it("shows a round for what's left of its hold", () => {
+    const { run, cards } = scene([YOU], endedAgo(RESULTS_HOLD_MS - LEFT_MS));
+
+    run(LEFT_MS - FRAME_MS);
 
     expect(cards()).toEqual(ALL_CARDS);
   });
 
   it("clears it after that", () => {
-    const { run, cards } = loaded();
+    const { run, cards } = scene([YOU], endedAgo(RESULTS_HOLD_MS - LEFT_MS));
 
-    run(RESULTS_HOLD_MS + CLEARED_MS);
+    run(LEFT_MS + CLEARED_MS);
 
     expect(cards()).toEqual([]);
   });
 
-  it("counts from the first frame, not while the table's models load", () => {
-    const { table } = cleared();
-    const timeline = createTimeline({ onWake: () => undefined });
-    timeline.receive(table.snapshot(), performance.now());
-    vi.advanceTimersByTime(RESULTS_HOLD_MS);
+  it("has no round that came due while the table's models loaded", () => {
+    const joined = endedAgo(RESULTS_HOLD_MS - LEFT_MS);
+    const { timeline } = scene([YOU], joined);
+    vi.advanceTimersByTime(LEFT_MS);
 
-    timeline.advance(performance.now());
+    const isMoving = timeline.advance(performance.now());
 
-    expect(timeline.displayed()?.lastRound).not.toBeNull();
+    expect([
+      isMoving,
+      ALL_CARDS.filter((key) => timeline.frameFor(key)),
+    ]).toEqual([false, []]);
   });
 
+  it("has no round that came due in a hidden tab", () => {
+    const joined = endedAgo(RESULTS_HOLD_MS - LEFT_MS);
+    const { hide, run, timeline } = scene([YOU], joined);
+    hide(true);
+    run(LEFT_MS);
+    hide(false);
+
+    const isMoving = timeline.advance(performance.now());
+
+    expect([isMoving, timeline.displayed()?.lastRound]).toEqual([false, null]);
+  });
+
+  it("holds the next round in full", () => {
+    const { table, receive, run, runUntilLanded, cards } = scene(
+      [YOU],
+      endedAgo(LANDED_MS),
+    );
+    receive(table.bet());
+    run(LANDED_MS);
+    const stand = table.act({ type: "stand" });
+    receive(stand);
+    runUntilLanded(stand.view.seq);
+
+    run(RESULTS_HOLD_MS - FRAME_MS);
+
+    expect(cards()).toEqual(ALL_CARDS);
+  });
+});
+
+describe("a reconnect to a finished round", () => {
   it("keeps a round that's been cleared off the table", () => {
     const { table, receive, cards } = cleared();
 
@@ -473,22 +526,9 @@ function endedWhileHidden() {
   return played;
 }
 
-function loadedWhileHidden() {
-  const { table } = roundOver();
-  const played = scene([YOU]);
-  played.hide(true);
-  played.receive(table.snapshot());
-  return played;
-}
-
-describe("a round that finishes unseen", () => {
-  const UNSEEN = [
-    ["ends in a hidden tab", endedWhileHidden],
-    ["was over before a hidden tab loaded", loadedWhileHidden],
-  ] as const;
-
-  it.each(UNSEEN)("is still there on return when it %s", (_, unseen) => {
-    const { hide, run, cards } = unseen();
+describe("a round that ends in a hidden tab", () => {
+  it("is still there on return", () => {
+    const { hide, run, cards } = endedWhileHidden();
     run(RESULTS_HOLD_MS + CLEARED_MS);
 
     hide(false);
@@ -497,8 +537,8 @@ describe("a round that finishes unseen", () => {
     expect(cards()).toEqual(ALL_CARDS);
   });
 
-  it.each(UNSEEN)("is cleared after that when it %s", (_, unseen) => {
-    const { hide, run, cards } = unseen();
+  it("is cleared after that", () => {
+    const { hide, run, cards } = endedWhileHidden();
     run(RESULTS_HOLD_MS + CLEARED_MS);
 
     hide(false);
@@ -506,6 +546,16 @@ describe("a round that finishes unseen", () => {
 
     expect(cards()).toEqual([]);
   });
+});
+
+it("waits again when the timer wakes the scene early", () => {
+  const { timeline, run } = roundOver();
+  run(FRAME_MS);
+  vi.advanceTimersToNextTimer();
+
+  timeline.advance(performance.now() - FRAME_MS);
+
+  expect(vi.getTimerCount()).toBe(1);
 });
 
 it("asks for a frame when a tab comes back to a round that's due to go", () => {

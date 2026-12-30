@@ -28,8 +28,15 @@ export type DisplayedListener<PublicView, Event> = (
 export type InstantReason = "hidden" | "reducedMotion";
 
 export type Playback<Key, Piece, View, PublicView, Event> = {
-  /** Takes every snapshot and update the table connection sends, in order. */
-  receive(message: PlaybackMessage<View, Event>, now: number): void;
+  /**
+   * Takes every snapshot and update the table connection sends, in order.
+   * `clockNow` is `now` by the clock the view's times go by, when that's another one.
+   */
+  receive(
+    message: PlaybackMessage<View, Event>,
+    now: number,
+    clockNow?: number,
+  ): void;
   /** Moves everything to `now`. True while anything is still moving or queued. */
   advance(now: number): boolean;
   /** The slots, every piece's, whose frame changed in the last advance. */
@@ -77,7 +84,7 @@ export type GameMotion<View, PublicView, Event> = {
   publicView(view: View): PublicView;
   applyClientEvent(view: PublicView, event: Event): PublicView;
   /** Lays every piece at rest for a view. The pool is empty. */
-  rest(view: PublicView): void;
+  rest(view: PublicView, now: number): void;
   startOf(event: Event, scheduled: ScheduledEvents<Event>, now: number): number;
   /** Starts the event's moves and says when it has landed. */
   play(
@@ -105,7 +112,10 @@ export type PlaybackControls<PublicView, Event> = {
   latest(): PublicView | null;
   displayed(): PublicView | null;
   queued(): ReadonlyArray<QueuedEvent<Event>>;
-  isInstant(): boolean;
+  /** Whether a change shows at once: in instant mode, and until a frame has shown the table. */
+  skipsMotion(): boolean;
+  /** One of the view's times by the timeline's own clock, which `now` is on. */
+  timelineTime(at: number): number;
   /** Asks for a frame. */
   wake(): void;
   /** Puts the queued and displayed views through `shown` again, once what it answers has changed. */
@@ -148,15 +158,22 @@ export function createPlayback<
   let latest: PublicView | null = null;
   let displayedView: PublicView | null = null;
   const instantReasons = new Set<InstantReason>();
+  let hasShownTable = false;
+  let clockAheadMs = 0;
 
   const motion = createMotion({
     latest: () => latest,
     displayed: () => displayedView,
     queued: () => queue,
-    isInstant: () => instantReasons.size > 0,
+    skipsMotion,
+    timelineTime: (at) => at - clockAheadMs,
     wake: onWake,
     reshow,
   });
+
+  function skipsMotion(): boolean {
+    return instantReasons.size > 0 || !hasShownTable;
+  }
 
   function shown(view: PublicView): PublicView {
     return motion.shown?.(view) ?? view;
@@ -179,17 +196,17 @@ export function createPlayback<
       displayedView = shown(displayedView);
     }
     notify();
-    if (instantReasons.size > 0) {
+    if (skipsMotion()) {
       landAll();
     }
   }
 
-  function resync(view: PublicView): void {
+  function resync(view: PublicView, now: number): void {
     motion.stop();
     pool.clear();
     queue.length = 0;
     lastScheduled = null;
-    motion.rest(view);
+    motion.rest(view, now);
     latest = view;
     displayedView = shown(view);
     notify();
@@ -234,14 +251,14 @@ export function createPlayback<
     now: number,
   ): void {
     if (latest === null) {
-      resync(view);
+      resync(view, now);
       return;
     }
     const first = events[0];
     if (first === undefined) {
       // An action that emits nothing, such as an insurance answer.
       if (view.seq !== latest.seq) {
-        resync(view);
+        resync(view, now);
         return;
       }
       latest = view;
@@ -255,7 +272,7 @@ export function createPlayback<
       return;
     }
     if (first.seq !== latest.seq + 1) {
-      resync(view);
+      resync(view, now);
       return;
     }
     // A backlog this long means the player has been away or the table is
@@ -278,17 +295,18 @@ export function createPlayback<
   }
 
   return {
-    receive(message, now) {
+    receive(message, now, clockNow = now) {
+      clockAheadMs = clockNow - now;
       const view = motion.publicView(message.view);
       if (message.kind === "snapshot") {
-        resync(view);
+        resync(view, now);
       } else {
         try {
           receiveUpdate(view, message.events, now);
         } catch (error) {
           // Half-played, the update would leave the display behind the
           // table for good, and nothing would be offered to act on.
-          resync(view);
+          resync(view, now);
           onError(error);
         }
       }
@@ -300,6 +318,7 @@ export function createPlayback<
 
     advance(now) {
       motion.advance(now);
+      hasShownTable ||= latest !== null;
       pool.advance(now);
 
       const landed: Array<Queued> = [];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { RESULTS_HOLD_MS } from "@/scene/blackjack/timeline/timing";
+import { RESULTS_HOLD_MS } from "@/scene/common/timeline/resultsHold";
 import {
   ANSWER_TIMEOUT_MS,
   announcementAtom,

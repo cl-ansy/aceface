@@ -68,7 +68,7 @@ import {
 
 /** What the binding uses of a game's timeline. */
 export type TableTimeline<Game extends GameTypes> = {
-  receive(message: TableMessage<Game>, now: number): void;
+  receive(message: TableMessage<Game>, now: number, clockNow: number): void;
   subscribe(
     listener: DisplayedListener<PublicViewOf<Game["view"]>, Game["event"]>,
   ): () => void;
@@ -412,7 +412,7 @@ export function bindTable(
       }
     }
     endMarkerOnceHere();
-    timeline.receive(message, performance.now());
+    timeline.receive(message, performance.now(), Date.now());
   });
   const unsubscribeWallet = connection.subscribeWallet((wallet) => {
     store.set(seatTableAtom, wallet.tableId);
