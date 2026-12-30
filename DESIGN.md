@@ -337,7 +337,7 @@ This is the UI's look. `app/styles/globals.css` has its values as tokens, and `a
 The table is the show: real felt, chips and cards, lit from above. The interface is a tote board under it, near-black and flat, with huge condensed capitals and a few deep colors. It has to be quiet enough to look at for an hour.
 
 - **Quiet.** Big areas are dark and words are bone, never white. Nothing in the interface is as bright as a card.
-- **Pressable.** What you do at the table is a key with a solid lip. Anything that only tells you something is flat. The few controls that aren't keys are listed under Components.
+- **Pressable.** Playing is done on keys with a solid lip. Anything that only tells you something is flat. Components says which controls are icons or text instead.
 - **Full.** Text is as large as its space allows, and the bar runs edge to edge.
 - **Still.** Things keep their places as the round moves on. A key you can't use dims where it stands.
 
@@ -393,8 +393,8 @@ Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. 
 | Your credits are at another table | Which one, in a sentence                     | Go there                                     |
 | No seat                           | Nothing, or why you can't sit, across both   |                                              |
 
-- **Lobby.** The way back to the lobby is at the bar's left end, a chevron and LOBBY in `state` with no key face, as tall as the keys. It's there while you have an account and no seat, or once the connection has stopped. In a seat it's gone, since you leave the seat first, and Leave keeps you at the table. It dims while you can't go. From 1440px what the bar says comes after it. Under that the keys give it room, and under 856px a notice's title is beside it, over the sentence and the keys. With no title the sentence and the keys are beside it.
-- **No seat.** The bar is as high as while you bet, so nothing moves as you sit or leave. Nothing in it says how to sit, since the boxes have their Sit keys. It says only why you can't: every seat is taken, your last hand isn't over or your credits are on their way.
+- **Lobby.** The way back to the lobby is at the bar's left end, a chevron and LOBBY in `state` with no key face, as tall as the keys. It's there while you have an account and no seat, or once the connection has stopped. Leave keeps you at the table. It dims while you can't go. From 1440px what the bar says comes after it. Under that the keys give it room, and under 856px a notice's title is beside it, over the sentence and the keys. With no title the sentence and the keys are beside it.
+- **No seat.** The bar is as high as while you bet, so nothing moves as you sit or leave. It says only why you can't sit: every seat is taken, your last hand isn't over or your credits are on their way.
 - **Placed bet.** Withdraw is never where Bet was, or a double tap on Bet would take the bet back.
 - **Chips.** Five 60px chips stand between two chevrons, 8px apart. A chevron is drawn 30px wide, and its tap area runs 7px past each side into the gaps, which makes 44px.
 - **Chips under 856px.** Every value is in one row of 50px chips that swipes, with no chevrons and part of the next chip showing. Bet is 116px wide beside it.
@@ -452,13 +452,24 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
 ## Voice & Content Strategy
 
 - Say Gambaly. The currency is credits: the coin beside a balance, and the word in a sentence.
-- Leave out text the screen already makes clear. A title, a field and a key need no paragraph.
 - Add a sentence only for what the player can't see or would regret missing, such as why a key is off or what they'd lose. Keep it to one short sentence, two at most.
 - Speak to the player as you, and say what to do next.
 - A key says what it does, such as BET 150, TAKE 75 or PAY BACK. Never OK or Submit.
 - No exclamation marks, no emoji, and no cheering at a win or a loss.
 
 ## Components
+
+### Key, icon or text
+
+- A key is for playing: betting, acting on a hand, sitting down, joining. A screen has as few as it can.
+- Taking something back or tidying up, such as Undo, Clear, Refresh or Copy, is a bare icon with a name for screen readers. Use one only where its shape is well known.
+- Going somewhere, such as Lobby or Other lobbies, is plain text with a chevron.
+- Controls with one purpose go in one place. Before adding a button, look for the one that already does its job, or a panel it belongs in.
+- Never show two ways out at once. Lobby is there only once you've left your seat.
+- A label is the fewest words that work: Lobby, not Back to lobby.
+- Don't explain the screen with text. If how to do something isn't clear from the controls, fix the controls.
+
+### Each part
 
 - **Key.** A flat face, a lip, a label, and the keyboard letter at the right edge on a wide screen with a mouse. Hover is 14% brighter. The best play is a 3px `hint` ring 2px outside the key. Focus on a key is a 3px `text` ring just inside its face, so both show at once. A key the rules don't allow is dimmed and struck through. One you're only waiting for, or with nothing to act on, is dimmed and not struck through.
 - **Controls that aren't keys.** All of them have at least a 44px tap area, and their focus is a 3px `text` ring 2px outside, or just inside for the ones flush with the screen's edge.
@@ -506,7 +517,7 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
 
 - Do keep a disabled key's shape and place.
 - Do put every control on the same center line, measured on the keys' faces and not their lips.
-- Don't give the menu, the chevrons, a tab or a close button a key's face.
+- Don't give an icon, a way to somewhere else, the menu or a tab a key's face.
 - Don't put chip values in square buttons.
 - Don't use `accent` for decoration, or any green but `hint` outside a chip and roulette's recent numbers and spin history.
 - Don't round a panel, or float a small card in empty space. A table's label in the lobby is the one exception.
