@@ -1,3 +1,5 @@
+import { LuX } from "react-icons/lu";
+
 import { PLAY_ACTION_LABELS } from "@/scene/blackjack/bar/actionSlots";
 import type { BarState } from "@/scene/blackjack/bar/barState";
 import { TABLE_KEYS } from "@/scene/blackjack/bar/shortcuts";
@@ -51,7 +53,14 @@ export function sideActions(
         : [];
     case "buildingBet":
       return hasChips
-        ? [{ label: "Clear", disabled: false, onClick: handlers.clearBet }]
+        ? [
+            {
+              label: "Clear",
+              Icon: LuX,
+              disabled: false,
+              onClick: handlers.clearBet,
+            },
+          ]
         : [];
     case "playing":
       return state.canSurrender

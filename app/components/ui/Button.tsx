@@ -49,7 +49,7 @@ const buttonVariants = cva("shrink-0", {
 
 export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> &
   VariantProps<typeof buttonVariants> & {
-    /** The key that does the same, shown at the button's right edge. */
+    /** The key that does the same, shown at the button's right edge. An icon has no room for it. */
     shortcut?: string;
     /** Basic strategy's pick, while hints are on. */
     isBest?: boolean;
@@ -80,7 +80,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     >
       {children}
       {isBest && <span className="sr-only">(best play)</span>}
-      {shortcut && <KeyHint letter={shortcut} />}
+      {shortcut && variant !== "icon" && <KeyHint letter={shortcut} />}
     </button>
   ),
 );

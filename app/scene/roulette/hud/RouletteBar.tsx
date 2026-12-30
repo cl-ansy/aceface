@@ -1,11 +1,13 @@
 import type { ReactElement } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
+import { LuUndo2, LuX } from "react-icons/lu";
 
 import { Button } from "@/components/ui/Button";
 import { playAsGuestAtom } from "@/state/accountAtoms";
 import { BAR_ID, focusBar } from "@/lib/barFocus";
 import { useArrivalFocus } from "@/lib/useArrivalFocus";
 import { cn } from "@/lib/utils";
+import { BarIcon } from "@/scene/common/hud/BarIcon";
 import { BankruptcyDialog } from "@/scene/common/hud/BankruptcyDialog";
 import { LostSeatNotice } from "@/scene/common/hud/LostSeatNotice";
 import { MarkerOffer } from "@/scene/common/hud/MarkerOffer";
@@ -55,8 +57,6 @@ import { connectionStatusAtom } from "@/state/table";
 /** Four fit in a row down to 320px. */
 const SIDE_KEY = `max-narrow:px-2 max-wide:pointer-events-auto wide:h-15
   pointer-fine:bar:pr-7 pointer-fine:bar:pl-2`;
-/** Three of these and their gaps fill the bar's side from `wide`. */
-const LAYOUT_KEY = "bar:min-w-side-key-short wide:min-w-0 wide:flex-1";
 
 /** Why a chip isn't down. In two lines from `wide`, so the bar keeps its height as you aim. */
 const REFUSAL = "text-error wide:text-side-phone";
@@ -147,29 +147,29 @@ function LayoutKeys() {
   return (
     <>
       <div
-        className="max-wide:order-1 wide:col-start-3 wide:row-start-1 flex
-          gap-2"
+        className="max-wide:order-1 wide:col-start-3 wide:row-start-1
+          wide:items-center wide:justify-end flex gap-2"
       >
-        <BarKey
-          variant="side"
-          label="Undo"
-          className={cn(SIDE_KEY, LAYOUT_KEY)}
-          shortcut={ROULETTE_KEYS.undo}
-          isOn={canUndo}
-          onPress={undo}
-        />
-        <BarKey
-          variant="side"
-          label="Clear"
-          className={cn(SIDE_KEY, LAYOUT_KEY)}
-          shortcut={ROULETTE_KEYS.clear}
-          isOn={canClear}
-          onPress={clear}
-        />
+        <div className="bg-surface flex gap-2">
+          <BarIcon
+            label="Undo"
+            Icon={LuUndo2}
+            shortcut={ROULETTE_KEYS.undo}
+            aria-disabled={!canUndo}
+            onClick={undo}
+          />
+          <BarIcon
+            label="Clear"
+            Icon={LuX}
+            shortcut={ROULETTE_KEYS.clear}
+            aria-disabled={!canClear}
+            onClick={clear}
+          />
+        </div>
         <BarKey
           variant="side"
           label="Leave"
-          className={cn(SIDE_KEY, LAYOUT_KEY)}
+          className={cn(SIDE_KEY, "bar:min-w-side-key-short")}
           shortcut={ROULETTE_KEYS.leave}
           isOn={canLeave}
           onPress={() => {

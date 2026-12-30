@@ -2,6 +2,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
+import { BarIcon } from "@/scene/common/hud/BarIcon";
 import { focusBar } from "@/lib/barFocus";
 import { rejectionText } from "@/scene/common/hud/rejectionText";
 import { TABLE_KEYS } from "@/scene/blackjack/bar/shortcuts";
@@ -105,24 +106,42 @@ export function SeatStrip({
         className="max-wide:pointer-events-auto max-wide:order-2 wide:order-3
           flex gap-2"
       >
-        {sideActions.map((action) => (
-          <Button
-            key={action.label}
-            variant="side"
-            size="side"
-            className={cn(
-              SIDE_KEY,
-              "min-w-side-key-short",
-              action.letter && LETTERED,
-            )}
-            shortcut={action.letter}
-            isBest={action.isBest}
-            disabled={action.disabled}
-            onClick={action.onClick}
-          >
-            {action.label}
-          </Button>
-        ))}
+        {sideActions.map((action) =>
+          action.Icon !== undefined ? (
+            // As wide as a key, so Leave stays where it is.
+            <div
+              key={action.label}
+              className={cn(
+                SIDE_KEY,
+                "min-w-side-key-short wide:items-center wide:justify-end flex",
+              )}
+            >
+              <BarIcon
+                label={action.label}
+                Icon={action.Icon}
+                disabled={action.disabled}
+                onClick={action.onClick}
+              />
+            </div>
+          ) : (
+            <Button
+              key={action.label}
+              variant="side"
+              size="side"
+              className={cn(
+                SIDE_KEY,
+                "min-w-side-key-short",
+                action.letter && LETTERED,
+              )}
+              shortcut={action.letter}
+              isBest={action.isBest}
+              disabled={action.disabled}
+              onClick={action.onClick}
+            >
+              {action.label}
+            </Button>
+          ),
+        )}
         {holdsFirstPlace && (
           <div
             aria-hidden

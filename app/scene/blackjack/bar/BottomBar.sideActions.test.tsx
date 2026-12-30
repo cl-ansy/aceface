@@ -61,6 +61,14 @@ it("sends a surrender", async () => {
   });
 });
 
+it("has Clear as an icon that names itself", async () => {
+  sitAt(seatedTable([SEAT]));
+
+  await press("Add 25");
+
+  expect(screen.getByRole("button", { name: "Clear" }).textContent).toBe("");
+});
+
 it("empties the bet on Clear", async () => {
   sitAt(seatedTable([SEAT]));
 

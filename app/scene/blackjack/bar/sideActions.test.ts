@@ -79,7 +79,9 @@ describe("sideActions", () => {
   });
 
   it("clear the bet's chips", () => {
-    expect(sideActions(BUILDING_BET, { ...CONTEXT, hasChips: true })).toEqual([
+    expect(
+      sideActions(BUILDING_BET, { ...CONTEXT, hasChips: true }),
+    ).toMatchObject([
       { label: "Clear", disabled: false, onClick: HANDLERS.clearBet },
     ]);
   });

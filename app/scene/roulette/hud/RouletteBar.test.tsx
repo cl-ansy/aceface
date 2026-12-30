@@ -233,6 +233,23 @@ it.each(["Undo", "Clear", "Repeat", "Spin"] as const)(
   },
 );
 
+it.each([
+  ["Undo", "U"],
+  ["Clear", "C"],
+] as const)(
+  "has %s as an icon that names itself and its letter",
+  async (name, letter) => {
+    await localBar();
+
+    const icon = key(name);
+
+    expect([icon.textContent, icon.getAttribute("aria-keyshortcuts")]).toEqual([
+      "",
+      letter,
+    ]);
+  },
+);
+
 it("leaves a letter with Ctrl to the browser", async () => {
   const { place, type } = await localBar();
   await place("red");

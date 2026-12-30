@@ -376,7 +376,7 @@ Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. 
 - Everything at a side of the screen clears a phone's notch and rounded corners. On its side, a phone can be wide enough for this layout with less than 824px between them, so the keys and chips narrow to fit.
 - The keys are centered under your cards: four equal ones on your turn, and two halves otherwise. Each half is as wide as two keys, so nothing moves as the round goes on. Betting under 856px is the exception, where the chips need more than half.
 - What the round is waiting for is at the left. It wraps to a second line beside Sit out.
-- Side actions are at the right. The first place is Surrender or Clear and the second is always Leave, since Leave comes up as a surrendered hand settles and a double tap would land on it. Leave shows only when you can use it.
+- Side actions are at the right. The first place is Surrender or Clear, an icon that keeps the place a key's width, and the second is always Leave, since Leave comes up as a surrendered hand settles and a double tap would land on it. Leave shows only when you can use it.
 - Above the bar, side actions are 44px high and start at the left. When it isn't your move, a plain 36px plate there says what the round is waiting for, or asks insurance's question. On your turn and while you build a bet there's no plate, since the keys say it. The one exception is sitting out: that plate goes at the right end, where Sit out was, so nothing else moves. Roulette keeps its plate while you bet, since its keys don't say where a bet goes, what it pays or what you have down in all.
 - A refused action's reason, such as "Not enough credits for that.", shows in `error`: in place of what the round is waiting for from 1440px, and under that on a plate just above the side actions.
 
@@ -403,15 +403,15 @@ Use `sm` inside a group and `md` between groups. Nothing you tap is under 44px. 
 
 ### Roulette's bar
 
-| Part               | 1440px and up                               | Under 1440px                                                       |
-| ------------------ | ------------------------------------------- | ------------------------------------------------------------------ |
-| Chips, Spin        | The 824px of keys                           | In the bar. Under 856px the chips swipe beside a 116px Spin        |
-| Undo, Clear, Leave | Right of the keys, a third of the side each | On the table above the bar, at the left                            |
-| Join               | The 824px of keys, while you have no seat   | Across the bar                                                     |
-| Repeat             | Left of the keys, 104px                     | At the right end of that row                                       |
-| What it says       | At the far left                             | After Leave, or on a line of its own over Undo on an upright phone |
+| Part               | 1440px and up                             | Under 1440px                                                       |
+| ------------------ | ----------------------------------------- | ------------------------------------------------------------------ |
+| Chips, Spin        | The 824px of keys                         | In the bar. Under 856px the chips swipe beside a 116px Spin        |
+| Undo, Clear, Leave | At the far right, Leave 104px             | On the table above the bar, at the left                            |
+| Join               | The 824px of keys, while you have no seat | Across the bar                                                     |
+| Repeat             | Left of the keys, 104px                   | At the right end of that row                                       |
+| What it says       | At the far left                           | After Leave, or on a line of its own over Undo on an upright phone |
 
-- Every key keeps its place and dims while it's off. The words change as you aim, so nothing else is placed by how long they are, and the bar keeps its height.
+- Undo and Clear are icons. Every one of these keeps its place and dims while it's off. The words change as you aim, so nothing else is placed by how long they are, and the bar keeps its height.
 - Every chip the table takes is in one row, 54px or 50px under 856px, in your seat's color with the value on the badge. The color is mixed 75% over `surface`, which quiets it for the bar and stays well clear of one you can't afford. The picked one has a 4px `accent` line under it. One you can't afford is at 40%, and it's never swapped for a smaller one.
 - It says the first of these that holds: why your chips weren't taken, that there are no more bets, how the spin ended while the camera is still on the wheel, that you've no seat or no credits to bet, what the spot you're aiming at pays, that others are still betting, your bet in all, how the last spin ended, or where to bet. A spin that nets nothing says NET 0 after the number, since a bare 0 there reads as part of it. A reason a chip can't go down or wasn't taken is in `error`. Under 856px it's a sentence in `help`, not caps. On an upright phone at least 700px high it breaks into two lines, which stops it short of the first 2:1. A shorter phone keeps it in one line, over the 2:1 boxes, so that it's clear of 19 to 36.
 - Join takes the first empty seat, since a seat is only a color here. With no seat, Undo, Clear, Leave and Repeat aren't shown. With every seat taken the bar says so, and Join stays there, off.
@@ -461,6 +461,7 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
 - **Key.** A flat face, a lip, a label, and the keyboard letter at the right edge on a wide screen with a mouse. Hover is 14% brighter. The best play is a 3px `hint` ring 2px outside the key. Focus on a key is a 3px `text` ring just inside its face, so both show at once. A key the rules don't allow is dimmed and struck through. One you're only waiting for, or with nothing to act on, is dimmed and not struck through.
 - **Controls that aren't keys.** All of them have at least a 44px tap area, and their focus is a 3px `text` ring 2px outside, or just inside for the ones flush with the screen's edge.
   - The menu, the chevrons and close are plain strokes in `text`.
+  - Undo, an arrow turning back, and Clear, an X, are the same strokes in the bar, at 40% while they're off. Above the bar they're on `surface`, 44px square. There's no room on them for a letter, so only the Shortcuts list has it.
   - Lobby is a chevron and a word in `text`, on `surface`.
   - A chip in the bar is the chip itself.
   - A tab is a word in `text-muted`. The selected one is `text` with a 4px `accent` line under it.
