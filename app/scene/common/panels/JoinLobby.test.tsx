@@ -34,7 +34,7 @@ async function join(typed: string): Promise<Store> {
   const store = createStore();
   render(
     <Provider store={store}>
-      <JoinLobby listed={[]} />
+      <JoinLobby />
     </Provider>,
   );
   const user = userEvent.setup();

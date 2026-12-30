@@ -15,9 +15,7 @@ import {
   ROW_FAILURE_TEXT,
 } from "@/scene/common/panels/tableText";
 import { focusRefresh } from "@/scene/common/panels/RefreshLobbies";
-import { useSwitchProblem } from "@/scene/common/panels/useSwitchProblem";
 import { lobbyHereAtom, seatTableAtom } from "@/state/lobby";
-import { canSwitchTableAtom, tableSwitchAtom } from "@/state/switching";
 import {
   hasRoomFor,
   joinLobbyAtom,
@@ -40,16 +38,12 @@ function LobbyRow({
   onFailure: (failure: JoinFailure | null) => void;
 }) {
   const seatTable = useAtomValue(seatTableAtom);
-  const canSwitch = useAtomValue(canSwitchTableAtom);
-  const tableSwitch = useAtomValue(tableSwitchAtom);
   const joinLobby = useSetAtom(joinLobbyAtom);
   const name = lobby.name ?? lobby.code;
   // Shown too, since two lobbies can have one name.
   const code = lobby.name === null ? null : lobby.code;
   const fullName = code === null ? name : `${name} ${code}`;
   const canEnter = hasRoomFor(lobby, seatTable);
-  const isLeaving =
-    tableSwitch?.status === "leaving" && tableSwitch.lobby === lobby.code;
 
   async function join(): Promise<void> {
     onFailure(null);
@@ -96,11 +90,11 @@ function LobbyRow({
         variant="side"
         size="side"
         className="min-w-side-key-short"
-        aria-label={isLeaving ? undefined : `Join ${fullName}`}
-        disabled={!canSwitch || !canEnter}
+        aria-label={`Join ${fullName}`}
+        disabled={!canEnter}
         onClick={() => void join()}
       >
-        {isLeaving ? "Leaving…" : "Join"}
+        Join
       </Button>
     </li>
   );
@@ -111,7 +105,6 @@ export function LobbyList() {
   const list = useAtomValue(lobbiesAtom);
   const loadLobbies = useSetAtom(loadLobbiesAtom);
   const setTableDialog = useSetAtom(tableDialogAtom);
-  const problem = useSwitchProblem();
   const [rowFailure, setRowFailure] = useAtom(lobbyRowFailureAtom);
   const status = list?.status ?? "loading";
   const here = useAtomValue(lobbyHereAtom);
@@ -154,8 +147,7 @@ export function LobbyList() {
       {rowFailure !== null && (
         <DialogError>{ROW_FAILURE_TEXT[rowFailure]}</DialogError>
       )}
-      {problem !== null && <DialogError>{problem}</DialogError>}
-      <JoinLobby listed={lobbies ?? []} />
+      <JoinLobby />
       <div className="border-line mt-4 border-t-2">
         <RowButton label="Host your own" onClick={() => setTableDialog("new")}>
           <LuChevronRight aria-hidden className="size-6" />

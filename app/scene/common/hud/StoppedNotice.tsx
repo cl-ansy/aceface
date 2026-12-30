@@ -75,7 +75,7 @@ export function StoppedNotice({
   stopped: StoppedStatus;
   /** In place of what a table says. */
   reason?: string;
-  /** Playing as a guest while you're signed out, the list of lobbies when one turns you away, or on a phone other tables while this one is full. */
+  /** Playing as a guest while you're signed out, or the list of lobbies when one turns you away. */
   sideActions: ReadonlyArray<SideAction>;
   isFlush?: boolean;
   /** The key's, which is plain when another on the screen is the main one. */
