@@ -31,6 +31,8 @@ export function startRoulette(
     CHIP_TEXTURE_PATH,
   ]);
   const timeline = createTimeline({ onWake: () => invalidate() });
+  // Until its scene mounts, which it may never do.
+  timeline.setInstant("noScene", true, performance.now());
   const connection = createTableConnection(
     win,
     table,

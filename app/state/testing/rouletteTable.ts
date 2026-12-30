@@ -175,12 +175,18 @@ const OTHER: SeatNumber = 2;
  * The table answers what you send only when the test says, or at once from
  * `answerAtOnce` on.
  */
-export function sharedRoulette() {
+export function sharedRoulette({
+  hasScene = true,
+}: {
+  /** Whether a scene is there to advance the timeline. */
+  hasScene?: boolean;
+} = {}) {
   const table = messageTable([YOU, OTHER]);
   const { connection, broadcast, report, sendNames, status } =
     fakeConnection<RouletteTypes>();
   const store = createStore();
   const timeline = createTimeline({ onWake: () => undefined });
+  timeline.setInstant("noScene", !hasScene, performance.now());
   const unbind = bindRouletteTable(store, connection, timeline);
   const sent: Array<{ at: number; action: PlayerAction }> = [];
   const unanswered: Array<PlayerAction> = [];
@@ -189,7 +195,9 @@ export function sharedRoulette() {
   /** Everything you've done is in, and what's landed shows. */
   async function shown() {
     await vi.advanceTimersByTimeAsync(0);
-    timeline.advance(performance.now());
+    if (hasScene) {
+      timeline.advance(performance.now());
+    }
     await vi.advanceTimersByTimeAsync(0);
   }
   async function hear(...messages: ReadonlyArray<ServerMessage>) {

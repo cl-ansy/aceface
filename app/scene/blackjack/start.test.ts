@@ -6,6 +6,7 @@ import { latestSocket, stubWebSocket } from "@/connection/testing/fakeSocket";
 import { fakeWindow } from "@/connection/testing/fakeWindow";
 import { MAIN_TABLE } from "@/connection/tablePath";
 import { startBlackjack } from "@/scene/blackjack/start";
+import { timelineAtom } from "@/state/blackjackAtoms";
 
 const ACCESS: ServerAccess = {
   session: { signIn: () => Promise.resolve("signedIn") },
@@ -25,11 +26,12 @@ afterEach(() => {
 /** A table whose socket has just opened. */
 async function openTable() {
   const { win, listenerCount } = fakeWindow("https://gambaly.com");
-  const leave = startBlackjack(createStore(), win, MAIN_TABLE, ACCESS);
+  const store = createStore();
+  const leave = startBlackjack(store, win, MAIN_TABLE, ACCESS);
   await vi.waitFor(() => latestSocket());
   const socket = latestSocket();
   socket.open();
-  return { leave, listenerCount, socket };
+  return { store, leave, listenerCount, socket };
 }
 
 it("closes its socket when it's left", async () => {
@@ -55,4 +57,10 @@ it("stops listening to the page", async () => {
   leave();
 
   expect([before, listenerCount()]).toEqual([5, 0]);
+});
+
+it("lands everything at once until its scene is there", async () => {
+  const { store } = await openTable();
+
+  expect(store.get(timelineAtom)?.isInstant()).toBe(true);
 });

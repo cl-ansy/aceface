@@ -4,6 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { useAtomValue } from "jotai";
 
 import { ROULETTE_TABLE } from "@/lib/rouletteTable";
+import { useSceneMounted } from "@/scene/common/timeline/useSceneMounted";
 import ModelMesh from "@/scene/common/meshes/ModelMesh";
 import { useRouletteModel } from "@/scene/roulette/pieces/useRouletteModel";
 import type { SpinFrame } from "@/scene/roulette/timeline/spin";
@@ -35,6 +36,7 @@ function placeWheel(
 export default function RoulettePlayer() {
   const { wheel, ball } = useRouletteModel();
   const timeline = useAtomValue(rouletteTimelineAtom);
+  useSceneMounted(timeline);
   const wheelGroup = useRef<Group>(null);
   const ballGroup = useRef<Group>(null);
 

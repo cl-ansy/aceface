@@ -1,12 +1,17 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { atom, useAtomValue, useSetAtom } from "jotai";
 
 import { BAR_ID, focusBar } from "@/lib/barFocus";
 import { useArrivalFocus } from "@/lib/useArrivalFocus";
 import { cn } from "@/lib/utils";
 import { LobbyKey } from "@/scene/common/hud/BarBody";
+import { hasSceneFailedAtom } from "@/scene/common/scenes/SceneFailed";
 import { accountAtom } from "@/state/accountAtoms";
+import { heldSeatAtom } from "@/state/game";
 import { isLobbyOfferedAtom } from "@/state/switching";
+
+/** How long a table can take to load before you can leave your seat without it. A model's request can hang and never fail. */
+export const SCENE_LATE_MS = 20_000;
 
 /** Whether the game's own bar is on screen. */
 const isBarShownAtom = atom(false);
@@ -20,9 +25,22 @@ export function useBarShown(isShown: boolean): void {
   }, [isShown, setIsShown]);
 }
 
+/** Whether you can leave your seat from here, since Leave may never come: the scene has failed, or is so late that it may have hung. */
+function useSeatNeedsLobby(): boolean {
+  const isSeated = useAtomValue(heldSeatAtom) !== null;
+  const hasFailed = useAtomValue(hasSceneFailedAtom);
+  const [isLate, setIsLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsLate(true), SCENE_LATE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return isSeated && (hasFailed || isLate);
+}
+
 function StandIn({ className }: { className: string }) {
   const hasAccount = useAtomValue(accountAtom) !== null;
   const isLobbyOffered = useAtomValue(isLobbyOfferedAtom);
+  const seatNeedsLobby = useSeatNeedsLobby();
   const ref = useRef<HTMLElement>(null);
   useArrivalFocus();
   useLayoutEffect(() => {
@@ -50,7 +68,7 @@ function StandIn({ className }: { className: string }) {
       >
         <div aria-hidden className="bg-line absolute inset-x-0 top-0 h-1" />
         <div className="bar:min-h-15 flex min-h-14">
-          {hasAccount && isLobbyOffered && <LobbyKey />}
+          {hasAccount && (isLobbyOffered || seatNeedsLobby) && <LobbyKey />}
         </div>
       </div>
     </section>

@@ -7,6 +7,7 @@ import {
   reportFailure,
   webGLFailureReason,
 } from "@/scene/canvasFailure";
+import { SceneFailed } from "@/scene/common/scenes/SceneFailed";
 import type { FailureKind } from "@/scene/canvasFailure";
 
 type Props = {
@@ -80,6 +81,7 @@ export default class CanvasErrorBoundary extends Component<Props, State> {
           role="alert"
           className="bg-surface flex w-full flex-col items-center gap-3 px-4 py-6 text-center *:max-w-120"
         >
+          <SceneFailed />
           <h1 className="caps text-title-phone bar:text-title">{title}</h1>
           <p>{advice}</p>
           {this.state.failure === "noWebGL" && (
