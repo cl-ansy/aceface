@@ -116,7 +116,7 @@ export function createRemoteTable<Game extends GameTypes>({
         return;
       case "names":
         latestNames = new Map(
-          message.names.map(({ seat, name }) => [seat, name]),
+          message.names.map(({ seat, ...player }) => [seat, player]),
         );
         names.tell(latestNames);
         return;

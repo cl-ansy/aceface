@@ -222,6 +222,13 @@ describe("namePlacement", () => {
     );
   });
 
+  it("slides a name off a bet tag it only clips", () => {
+    const placed = heldAt({ tags: [at(90, 230)] });
+
+    expect(placed?.x).toBeCloseTo(LEFTMOST);
+    expect(placed?.y).toBeGreaterThan(250);
+  });
+
   it("passes over a tag that's off the canvas", () => {
     expect(heldAt({ tags: [at(-40, 250)] })?.x).toBeCloseTo(LEFTMOST);
   });

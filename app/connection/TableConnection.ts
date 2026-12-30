@@ -44,7 +44,14 @@ export type Wallet = ReportedWallet;
 export type WalletListener = (wallet: Wallet) => void;
 
 /** Who's in each taken seat, by seat number. */
-export type SeatNames = ReadonlyMap<number, string>;
+export type SeatNames = ReadonlyMap<
+  number,
+  {
+    readonly name: string;
+    /** How many rounds of the table's game they've played. Left out for a guest and for a player with none. */
+    readonly rounds?: number;
+  }
+>;
 
 export type NamesListener = (names: SeatNames) => void;
 

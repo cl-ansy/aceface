@@ -103,6 +103,10 @@ export function badgePlacement(
 
 /** The closest a held name comes to the canvas's edge: `sm`, in CSS pixels. */
 const NAME_EDGE_GAP = 8;
+/** The farthest a held name goes up or down to clear what it only clips, in CSS pixels. */
+const NAME_SLIDE = 8;
+/** What a name that slid leaves between it and what it cleared, in CSS pixels. */
+const SLIDE_GAP = 1;
 /** Room for the amount in most bet tags, in CSS pixels. A longer one draws over the name. */
 const TAG_SIZE = { width: 60, height: 26 };
 
@@ -179,7 +183,8 @@ function heldCentre(
 /**
  * The placement for a name `plate` in size. While the middle of the seat's
  * box is on the canvas, so is its name, unless cards or a bet tag are in the
- * way, which leave it cut off. Yours is always held at the sides.
+ * way, which leave it cut off unless a short slide up or down clears them.
+ * Yours is always held at the sides.
  */
 export function namePlacement(
   anchor: Anchor,
@@ -208,16 +213,27 @@ export function namePlacement(
     return spot;
   }
   const blocks = view.blocksOf(obstacles);
-  const x = heldCentre(
-    spot.x,
-    width,
-    canvas.width,
-    blocks.flatMap(({ across, down }) =>
-      overlaps(down, spanAround(spot.y, height)) ? [across] : [],
-    ),
-  );
-  const y = heldCentre(
+  const heldX = (y: number) =>
+    heldCentre(
+      spot.x,
+      width,
+      canvas.width,
+      blocks.flatMap(({ across, down }) =>
+        overlaps(down, spanAround(y, height)) ? [across] : [],
+      ),
+    );
+  const unblockedX = heldCentre(spot.x, width, canvas.width, []);
+  const reach = height / 2 + SLIDE_GAP;
+  const clearY = [
     spot.y,
+    ...blocks.flatMap(({ down }) => [down.start - reach, down.end + reach]),
+  ]
+    .filter((y) => Math.abs(y - spot.y) <= NAME_SLIDE)
+    .toSorted((a, b) => Math.abs(a - spot.y) - Math.abs(b - spot.y))
+    .find((y) => heldX(y) === unblockedX);
+  const x = heldX(clearY ?? spot.y);
+  const y = heldCentre(
+    clearY ?? spot.y,
     height,
     canvas.height,
     blocks.flatMap(({ across, down }) =>

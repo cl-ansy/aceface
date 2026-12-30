@@ -1,8 +1,7 @@
 import type { Wallet } from "@/connection/TableConnection";
+import { formatCount } from "@/lib/count";
 import { CURRENCY_NAME, formatCredits, formatNet } from "@/lib/currency";
 import type { FactGroup } from "@/scene/common/panels/FactList";
-
-const countFormat = new Intl.NumberFormat("en-US");
 
 const GUEST_NOTE =
   "Your all-time stats are only in this browser. Create an account to keep them.";
@@ -27,7 +26,7 @@ export function allTimeGroups(
       rows: [
         { label: "Net worth", value: formatCredits(netWorthCents) },
         { label: "Peak", value: formatCredits(peakNetWorthCents) },
-        { label: labels.rounds, value: countFormat.format(gameStats.rounds) },
+        { label: labels.rounds, value: formatCount(gameStats.rounds) },
         {
           label: labels.net,
           value: `${formatNet(gameStats.netCents)} ${CURRENCY_NAME}`,

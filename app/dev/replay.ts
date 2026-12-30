@@ -68,10 +68,25 @@ export function buildReplay(scenario: Scenario, variant: string): Replay {
   return { snapshot: viewFor(startTable(scenarioCase), viewer), steps };
 }
 
-/** Made-up names, since a scenario has none. */
+/** Made-up counts by seat. The seats left out have none, as a guest's does. */
+const SEAT_ROUNDS: ReadonlyMap<string, number> = new Map([
+  ["1", 312],
+  ["2", 2140],
+  ["4", 1],
+  ["5", 1006],
+  ["7", 87],
+]);
+
+/** Made-up names and counts, since a scenario has none. */
 function seatNames(view: TableView): SeatNames {
   return new Map(
-    Object.keys(view.seats).map((seat) => [Number(seat), `Player ${seat}`]),
+    Object.keys(view.seats).map((seat) => {
+      const rounds = SEAT_ROUNDS.get(seat);
+      return [
+        Number(seat),
+        { name: `Player ${seat}`, ...(rounds !== undefined && { rounds }) },
+      ];
+    }),
   );
 }
 

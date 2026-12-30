@@ -15,6 +15,7 @@ import type {
 } from "@aceface/engine/blackjack";
 import { seatedTable } from "@aceface/engine/blackjack/testing";
 
+import type { SeatNames } from "@/connection/TableConnection";
 import { HandBadges } from "@/scene/blackjack/badges/HandBadges";
 import {
   displayedViewAtom,
@@ -126,19 +127,23 @@ describe("HandBadges once a hand settles", () => {
   });
 });
 
+const played = (rounds: number): SeatNames =>
+  new Map([[SEAT, { name: "ada lovelace", rounds }]]);
+
 describe("HandBadges' name plates", () => {
-  const NAMES = new Map([[SEAT, "ada lovelace"]]);
+  const NAMES: SeatNames = new Map([[SEAT, { name: "ada lovelace" }]]);
 
   /** The words on the table with these seats taken and no round. */
   function wordsWith(
     taken: ReadonlyArray<SeatNumber>,
     yours: ReadonlyArray<SeatNumber> = [],
+    names = NAMES,
   ): string {
     const store = createStore();
     const view = viewFor(seatedTable(taken), yours);
     store.set(tableViewAtom, view);
     store.set(displayedViewAtom, view);
-    store.set(seatNamesAtom, NAMES);
+    store.set(seatNamesAtom, names);
     return renderToStaticMarkup(
       <Provider store={store}>
         <HandBadges />
@@ -152,6 +157,21 @@ describe("HandBadges' name plates", () => {
 
   it("say which one is yours", () => {
     expect(wordsWith([SEAT], [SEAT])).toBe("Your seat ada lovelace");
+  });
+
+  it.each([
+    [1, "1 round"],
+    [2140, "2,140 rounds"],
+  ])("say how many rounds a player with %i has played", (rounds, text) => {
+    expect(wordsWith([SEAT], [], played(rounds))).toBe(
+      `Seat 3 ada lovelace ${text}`,
+    );
+  });
+
+  it("say how many rounds you've played", () => {
+    expect(wordsWith([SEAT], [SEAT], played(312))).toBe(
+      "Your seat ada lovelace 312 rounds",
+    );
   });
 
   it("wait for a seat to be taken on screen", () => {
