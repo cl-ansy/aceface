@@ -17,6 +17,7 @@ import {
   titlePlace,
 } from "@/scene/blackjack/bar/barState";
 import { BetControls } from "@/scene/blackjack/bar/BetControls";
+import { useBarShown } from "@/scene/common/hud/BarStandIn";
 import { LostSeatNotice } from "@/scene/common/hud/LostSeatNotice";
 import { MarkerOffer } from "@/scene/common/hud/MarkerOffer";
 import { NoticeRow } from "@/scene/common/hud/NoticeRow";
@@ -103,6 +104,7 @@ export function BottomBar() {
     hasWallet,
     hasLeftHand,
   });
+  useBarShown(state !== null);
   useArrivalFocus(state !== null);
   if (state === null) {
     return null;

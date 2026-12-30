@@ -74,7 +74,8 @@ export default class CanvasErrorBoundary extends Component<Props, State> {
     }
     const { title, advice } = FAILURE_TEXT[this.state.failure];
     return (
-      <div className="flex h-dvh items-center">
+      // Clear of the bar, which stays up when only the canvas fails.
+      <div className="flex h-dvh items-center pb-20">
         <div
           role="alert"
           className="bg-surface flex w-full flex-col items-center gap-3 px-4 py-6 text-center *:max-w-120"

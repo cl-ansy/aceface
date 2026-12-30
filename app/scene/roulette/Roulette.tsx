@@ -1,5 +1,6 @@
 import { AccountDialog } from "@/account/AccountDialog";
 import { SavePrompt } from "@/account/SavePrompt";
+import { BarStandIn } from "@/scene/common/hud/BarStandIn";
 import { ConnectingNotice } from "@/scene/common/hud/ConnectingNotice";
 import { ReconnectingPlate } from "@/scene/common/hud/ReconnectingPlate";
 import Wordmark from "@/scene/common/hud/Wordmark";
@@ -46,6 +47,7 @@ export default function Roulette() {
         </div>
         <YourBetsOverBar />
         <ui.Out />
+        <BarStandIn className="max-wide:pt-2" />
         <ConnectingNotice />
         <RouletteRules />
         <YourBetsDialog />

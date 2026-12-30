@@ -9,6 +9,7 @@ import { BAR_ID, focusBar } from "@/lib/barFocus";
 import { useArrivalFocus } from "@/lib/useArrivalFocus";
 import { cn } from "@/lib/utils";
 import { BarBody, hasLobbyKeyAtom } from "@/scene/common/hud/BarBody";
+import { useBarShown } from "@/scene/common/hud/BarStandIn";
 import { BarIcon } from "@/scene/common/hud/BarIcon";
 import { BankruptcyDialog } from "@/scene/common/hud/BankruptcyDialog";
 import { LostSeatNotice } from "@/scene/common/hud/LostSeatNotice";
@@ -388,6 +389,7 @@ export function RouletteBar() {
 }
 
 function Bar({ state }: { state: BarState }) {
+  useBarShown(true);
   useArrivalFocus();
   const isPhone = useAtomValue(phoneViewportAtom);
   const sideActions = useSideActions(state);
