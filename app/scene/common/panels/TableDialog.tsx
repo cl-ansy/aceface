@@ -3,6 +3,7 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai";
 
 import { orLoadFailed } from "@/components/LoadFailed";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/Dialog";
+import { RefreshLobbies } from "@/scene/common/panels/RefreshLobbies";
 import {
   LOBBY_MADE,
   TABLE_DIALOG_LABELS,
@@ -62,11 +63,14 @@ export function TableDialog() {
         }}
         {...openerFocus}
       >
-        <DialogTitle>
-          {dialog === "new" && isMade
-            ? LOBBY_MADE
-            : dialog !== null && TABLE_DIALOG_LABELS[dialog]}
-        </DialogTitle>
+        <div className="flex shrink-0 items-center pr-12">
+          <DialogTitle className="pr-0">
+            {dialog === "new" && isMade
+              ? LOBBY_MADE
+              : dialog !== null && TABLE_DIALOG_LABELS[dialog]}
+          </DialogTitle>
+          {dialog === "lobbies" && <RefreshLobbies />}
+        </div>
         <Suspense
           fallback={
             <p role="status" className="text-text-muted">

@@ -98,6 +98,9 @@ export type Lobbies = {
 
 export const lobbiesAtom = atom<Lobbies | null>(null);
 
+/** Why a row of the list didn't take you to its lobby, until the next try. */
+export const lobbyRowFailureAtom = atom<JoinFailure | null>(null);
+
 /** Loads the open lobbies, with the rows there are left on show. Only the newest load's answer counts. */
 export const loadLobbiesAtom = atom(null, async (get, set) => {
   const loading: Lobbies = {
@@ -133,6 +136,7 @@ export const tableDialogAtom = atom(
     set(shownDialogAtom, dialog === null ? null : { dialog });
     if (dialog === "lobbies") {
       set(lobbiesAtom, null);
+      set(lobbyRowFailureAtom, null);
       void set(loadLobbiesAtom);
     }
   },

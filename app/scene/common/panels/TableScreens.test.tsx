@@ -396,10 +396,6 @@ describe("the open lobbies", () => {
     );
   });
 
-  it("can be refreshed when there are none", () => {
-    expect(listWith()).toContain("Refresh</button>");
-  });
-
   it.each([
     ["noAnswer", "No answer."],
     ["sessionEnded", "Your session has ended."],

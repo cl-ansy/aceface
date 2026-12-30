@@ -1,5 +1,4 @@
-import { useRef, useState } from "react";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { LuChevronRight } from "react-icons/lu";
 
 import { Button } from "@/components/ui/Button";
@@ -13,9 +12,9 @@ import {
   LOBBY_FAILURE_TEXT,
   lobbyStatusText,
   peopleText,
-  REFRESHING,
   ROW_FAILURE_TEXT,
 } from "@/scene/common/panels/tableText";
+import { focusRefresh } from "@/scene/common/panels/RefreshLobbies";
 import { useSwitchProblem } from "@/scene/common/panels/useSwitchProblem";
 import { lobbyHereAtom, seatTableAtom } from "@/state/lobby";
 import { canSwitchTableAtom, tableSwitchAtom } from "@/state/switching";
@@ -24,6 +23,7 @@ import {
   joinLobbyAtom,
   lobbiesAtom,
   loadLobbiesAtom,
+  lobbyRowFailureAtom,
   tableDialogAtom,
 } from "@/state/tableAtoms";
 import type { JoinFailure } from "@/state/tableAtoms";
@@ -112,8 +112,7 @@ export function LobbyList() {
   const loadLobbies = useSetAtom(loadLobbiesAtom);
   const setTableDialog = useSetAtom(tableDialogAtom);
   const problem = useSwitchProblem();
-  const [rowFailure, setRowFailure] = useState<JoinFailure | null>(null);
-  const refreshRef = useRef<HTMLButtonElement>(null);
+  const [rowFailure, setRowFailure] = useAtom(lobbyRowFailureAtom);
   const status = list?.status ?? "loading";
   const here = useAtomValue(lobbyHereAtom);
   const lobbies = list?.lobbies?.filter(({ code }) => code !== here) ?? null;
@@ -123,7 +122,7 @@ export function LobbyList() {
     setRowFailure(failure);
     if (failure === "full" || failure === "missing") {
       // The list is out of date, and the new one turns off the row's key or takes it away with its focus.
-      refreshRef.current?.focus();
+      focusRefresh();
       void loadLobbies();
     }
   }
@@ -156,19 +155,6 @@ export function LobbyList() {
         <DialogError>{ROW_FAILURE_TEXT[rowFailure]}</DialogError>
       )}
       {problem !== null && <DialogError>{problem}</DialogError>}
-      {/* Never off while it loads, which would drop its focus. */}
-      <Button
-        ref={refreshRef}
-        variant="side"
-        size="side"
-        className="min-w-side-key mt-5 self-end"
-        onClick={() => {
-          setRowFailure(null);
-          void loadLobbies();
-        }}
-      >
-        {status === "loading" && lobbies !== null ? REFRESHING : "Refresh"}
-      </Button>
       <JoinLobby listed={lobbies ?? []} />
       <div className="border-line mt-4 border-t-2">
         <RowButton label="Host your own" onClick={() => setTableDialog("new")}>

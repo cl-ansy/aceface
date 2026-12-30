@@ -18,7 +18,7 @@ import type { GameName } from "../../../../apiContract.ts";
 
 export const LOBBY = "Lobby";
 export const LOBBY_MADE = "Lobby made";
-export const REFRESHING = "Refreshing…";
+const REFRESHING = "Refreshing…";
 export const SWITCH_FAILED = "You couldn’t switch tables. Try again.";
 
 export const TABLE_DIALOG_LABELS: Readonly<Record<TableDialog, string>> = {

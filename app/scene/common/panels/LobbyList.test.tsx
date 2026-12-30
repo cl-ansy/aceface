@@ -10,6 +10,7 @@ import { createStore, Provider } from "jotai";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { LobbyList } from "@/scene/common/panels/LobbyList";
+import { RefreshLobbies } from "@/scene/common/panels/RefreshLobbies";
 import { TableDialog } from "@/scene/common/panels/TableDialog";
 import { tableDialogAtom } from "@/state/tableAtoms";
 import {
@@ -65,6 +66,7 @@ async function pickFromSeat(answer: Promise<Response>) {
   table.store.set(tableDialogAtom, "lobbies");
   render(
     <Provider store={table.store}>
+      <RefreshLobbies />
       <LobbyList />
     </Provider>,
   );
@@ -102,6 +104,31 @@ it.each([
     );
   },
 );
+
+it("takes down a row's failure on Refresh", async () => {
+  await pickFromSeat(lobbiesAnswer([{ ...NIGHT_OWLS, isFull: true }]));
+
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("keeps the focus on Refresh, off, while the list loads", async () => {
+  await pickFromSeat(lobbiesAnswer([NIGHT_OWLS]));
+  fetchStub.mockClear();
+  fetchStub.mockReturnValue(Promise.withResolvers<Response>().promise);
+  const refresh = screen.getByRole("button", { name: "Refresh" });
+  refresh.focus();
+
+  fireEvent.click(refresh);
+  fireEvent.click(refresh);
+
+  expect([
+    document.activeElement,
+    refresh.getAttribute("aria-disabled"),
+    fetchStub.mock.calls.length,
+  ]).toEqual([refresh, "true", 1]);
+});
 
 it("keeps a row's key on while its lobby is looked up", async () => {
   const lookup = Promise.withResolvers<Response>();
