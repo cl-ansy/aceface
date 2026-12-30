@@ -137,7 +137,7 @@ describe("sitting down", () => {
     }
 
     await waitFor(async () => {
-      expect((await stored()).sittings).toHaveLength(1);
+      expect((await stored()).tableSessions).toHaveLength(1);
     });
     const wallets = await Promise.all(guests.map(wallet));
     expect(wallets).toContainEqual(FULL_WALLET);
@@ -196,7 +196,10 @@ describe("a sit that doesn't finish", () => {
     await sitSettled();
 
     expect(await wallet(guest)).toEqual(FULL_WALLET);
-    expect(await stored()).toMatchObject({ pendingSit: null, sittings: [] });
+    expect(await stored()).toMatchObject({
+      pendingSit: null,
+      tableSessions: [],
+    });
   });
 
   test("keeps out a buy-in that arrives after the refund", async () => {
@@ -221,7 +224,10 @@ describe("a sit that doesn't finish", () => {
     await sitSettled();
 
     expect(await wallet(guest)).toEqual(FULL_WALLET);
-    expect(await stored()).toMatchObject({ pendingSit: null, sittings: [] });
+    expect(await stored()).toMatchObject({
+      pendingSit: null,
+      tableSessions: [],
+    });
   });
 
   test("gives the wallet back when the game refuses the join", async () => {
@@ -239,7 +245,10 @@ describe("a sit that doesn't finish", () => {
       reason: "seatTaken",
     });
     expect(await wallet(guest)).toEqual(FULL_WALLET);
-    expect(await stored()).toMatchObject({ pendingSit: null, sittings: [] });
+    expect(await stored()).toMatchObject({
+      pendingSit: null,
+      tableSessions: [],
+    });
   });
 
   test("gives the wallet back when the join throws", async () => {
@@ -275,7 +284,10 @@ describe("a sit that doesn't finish", () => {
     await sitSettled();
 
     expect(await wallet(guest)).toEqual(FULL_WALLET);
-    expect(await stored()).toMatchObject({ pendingSit: null, sittings: [] });
+    expect(await stored()).toMatchObject({
+      pendingSit: null,
+      tableSessions: [],
+    });
   });
 
   test("is refunded after the same wait however often that fails", async () => {
@@ -367,7 +379,10 @@ describe("a sit that doesn't finish", () => {
         reason: "tableBusy",
       });
       expect(await wallet(guest)).toEqual(FULL_WALLET);
-      expect(await stored()).toMatchObject({ pendingSit: null, sittings: [] });
+      expect(await stored()).toMatchObject({
+        pendingSit: null,
+        tableSessions: [],
+      });
     });
 
     test("lets someone else sit once a buy-in has hung", async () => {

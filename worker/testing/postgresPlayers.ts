@@ -1,6 +1,8 @@
+import { MARKER_CENTS } from "@aceface/engine";
 import type { Client } from "pg";
 
 import { readWallet, SAVED_BALANCE_CENTS } from "../money.ts";
+import type { Queryable } from "../postgres.ts";
 
 /** A guest with no wallet yet. */
 export async function insertUser(client: Client): Promise<string> {
@@ -85,6 +87,19 @@ export async function playerWith(
     [userId, balanceCents],
   );
   return userId;
+}
+
+/** Adds a marker's debt, and none of its credits, at a table the player leaves with nothing. */
+export async function owe(client: Queryable, userId: string): Promise<void> {
+  await client.query(
+    `INSERT INTO ledger
+       (user_id, table_code, ref, kind, balance_change_cents, debt_change_cents,
+        table_session_id)
+     VALUES ($1, 'test', $2, 'buyIn', 0, 0, NULL),
+       ($1, 'wallet', $3, 'marker', 0, $4, $2::uuid),
+       ($1, 'test', $2, 'cashOut', 0, 0, NULL)`,
+    [userId, crypto.randomUUID(), crypto.randomUUID(), MARKER_CENTS],
+  );
 }
 
 /** Grants what a wallet is short of these cents, or loses what it has over them at a table of its own. */

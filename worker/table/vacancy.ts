@@ -50,10 +50,10 @@ export function createVacancy(
   }
 
   function isUnused(): boolean {
-    const { sittings, pendingSit, outbox } = currentRecord();
+    const { tableSessions, pendingSit, outbox } = currentRecord();
     return (
       !hasSockets() &&
-      sittings.length === 0 &&
+      tableSessions.length === 0 &&
       pendingSit === null &&
       outbox.length === 0
     );

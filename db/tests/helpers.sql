@@ -41,18 +41,27 @@ BEGIN
 END;
 $$;
 
--- One ledger row, at the table 'main' for the kinds that need a table.
+-- The id of the table session a test calls by this name, a different one for each
+-- player. It's text, as the ledger's ref is.
+CREATE FUNCTION test.session(player uuid, name text) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT md5(player || name)::uuid::text;
+$$;
+
+-- One ledger row. The kinds that need a table are at 'main', and their ref is the
+-- name of a table session.
 CREATE FUNCTION test.move(
   player uuid, ref text, kind text, balance_change bigint, debt_change bigint,
-  sitting uuid DEFAULT NULL
+  table_session text DEFAULT NULL
 ) RETURNS void
 LANGUAGE sql AS $$
   INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
-    debt_change_cents, sitting_ref)
-  VALUES (player,
-    CASE WHEN kind IN ('buyIn', 'refund', 'earlyCashOut', 'cashOut')
-      THEN 'main' ELSE 'wallet' END,
-    ref, kind, balance_change, debt_change, sitting);
+    debt_change_cents, table_session_id)
+  SELECT player, CASE WHEN has_table THEN 'main' ELSE 'wallet' END,
+    CASE WHEN has_table THEN test.session(player, ref) ELSE ref END,
+    kind, balance_change, debt_change, table_session::uuid
+  FROM (VALUES (kind IN ('buyIn', 'refund', 'earlyCashOut', 'cashOut')))
+    AS moved (has_table);
 $$;
 
 -- A player with this much in their wallet.
@@ -80,7 +89,8 @@ BEGIN
 END;
 $$;
 
--- A blackjack round where one player won 10 credits.
+-- A blackjack round where one player won 10 credits in the table session 'round',
+-- which has to be open already.
 CREATE FUNCTION test.save_round(
   instance uuid, seq bigint, player uuid,
   rules jsonb DEFAULT '{"deckCount": 6, "surrender": "late"}',
@@ -90,7 +100,7 @@ LANGUAGE sql AS $$
   SELECT save_round(instance, 'main', 'blackjack', rules, seq, now(),
     '17', 312::smallint, 0::smallint,
     jsonb_build_array(jsonb_build_object('seat', 1, 'userId', player,
-      'sittingRef', gen_random_uuid(), 'wageredCents', 1000, 'netCents', 1000)),
+      'tableSessionId', test.session(player, 'round'), 'wageredCents', 1000, 'netCents', 1000)),
     jsonb_build_array(jsonb_build_object('seat', 1, 'hand', 0, 'betCents', 1000,
       'netCents', 1000, 'result', result, 'isDoubled', false,
       'isNatural', false, 'moves', 'HS', 'basicMoves', 'HS')),

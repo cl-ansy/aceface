@@ -14,7 +14,7 @@ import type {
 import { parseLobbyTable } from "../../apiContract.ts";
 import type { GameName } from "../../apiContract.ts";
 import { seatMarkerEntry } from "../ledgerEntries.ts";
-import type { LedgerSitting } from "../money.ts";
+import type { LedgerTableSession } from "../money.ts";
 import { nextAlarmAt } from "./alarmTime.ts";
 import { createOutboxSender } from "./outbox.ts";
 import { createLobbyReports } from "./lobbyReports.ts";
@@ -28,9 +28,9 @@ import {
   findSeated,
   isPlaying,
   movedPlayers,
-  seatedSittings,
+  seatedTableSessions,
   seatsOf,
-} from "./sittings.ts";
+} from "./tableSessions.ts";
 import { createSocketReports } from "./socketReports.ts";
 import type { ReportHost } from "./socketReports.ts";
 import { createTableLog } from "./tableLog.ts";
@@ -64,9 +64,9 @@ export type HostedTable = LobbyReports & {
     sender: Sender,
     message: string | ArrayBuffer,
   ) => Promise<void>;
-  /** Lends to the player in this sitting. A request for one that's over is too late. */
+  /** Lends to the player in this table session. A request for one that's over is too late. */
   readonly takeMarker: (
-    sitting: LedgerSitting,
+    tableSession: LedgerTableSession,
     key: string,
   ) => Promise<SeatMarkerResult>;
   /** Tells a new socket what Postgres has for it, on clients it shares with the others that arrive. */
@@ -201,7 +201,7 @@ export function openHostedTable<
     const started: TableRecord<State, Seat> = {
       instanceId: crypto.randomUUID(),
       state: game.openTable(rules, Date.now(), randomInt),
-      sittings: [],
+      tableSessions: [],
       pendingSit: null,
       outbox: [],
       vacatedAt: isPermanent ? null : Date.now(),
@@ -212,7 +212,7 @@ export function openHostedTable<
   }
 
   function seatsTaken(): number {
-    return seatedSittings(record.sittings).length;
+    return seatedTableSessions(record.tableSessions).length;
   }
 
   /** Stores the change with the alarm it needs. Nothing leaves the object until both are on disk. Throws once the table is removed, or it would write over the one opened since. */
@@ -267,17 +267,17 @@ export function openHostedTable<
     if (state === record.state) {
       return null;
     }
-    const seatedBefore = record.sittings;
+    const seatedBefore = record.tableSessions;
     const seatsTakenBefore = seatsTaken();
-    const { sittings, outbox, dropped } = owedAfterIntent(
+    const { tableSessions, outbox, dropped } = owedAfterIntent(
       name,
       { ...record, ...changes },
       game,
       result,
       Date.now(),
     );
-    save({ ...changes, state, sittings, outbox });
-    markMoved(movedPlayers(seatedBefore, sittings), state.seq);
+    save({ ...changes, state, tableSessions, outbox });
+    markMoved(movedPlayers(seatedBefore, tableSessions), state.seq);
     for (const { entry } of dropped) {
       logError("roundDropped", "Too many rounds are unsent", {
         ref: entry.ref,
@@ -295,7 +295,7 @@ export function openHostedTable<
     broadcast((viewerId) =>
       encode({
         kind: "update",
-        view: game.viewFor(state, seatsOf(record.sittings, viewerId)),
+        view: game.viewFor(state, seatsOf(record.tableSessions, viewerId)),
         events: clientEvents,
         sentAt: Date.now(),
       }),
@@ -312,7 +312,7 @@ export function openHostedTable<
   function sitRejection(userId: string, walletCents: number): Reason | null {
     return game.sitRejection(
       record.state.rules,
-      seatsOf(record.sittings, userId),
+      seatsOf(record.tableSessions, userId),
       walletCents,
     );
   }
@@ -401,19 +401,21 @@ export function openHostedTable<
     isInUse: () => !vacancy.isUnused(),
     socketsChanged: vacancy.socketsChanged,
     isPlaying(userId) {
-      return isPlaying(record.sittings, userId);
+      return isPlaying(record.tableSessions, userId);
     },
     isClosedTo(userId) {
       return (
         isPermanent &&
         record.pendingSit?.userId !== userId &&
-        !record.sittings.some((sitting) => sitting.userId === userId)
+        !record.tableSessions.some(
+          (tableSession) => tableSession.userId === userId,
+        )
       );
     },
     snapshot(userId) {
       return encode({
         kind: "snapshot",
-        view: game.viewFor(record.state, seatsOf(record.sittings, userId)),
+        view: game.viewFor(record.state, seatsOf(record.tableSessions, userId)),
         sentAt: Date.now(),
       });
     },
@@ -437,31 +439,31 @@ export function openHostedTable<
       await sendOutbox(isUnsent);
     },
     async takeMarker({ userId, ref }, key) {
-      const sitting = findSeated(record.sittings, { ref, userId });
-      if (sitting?.markerKeys.includes(key) === true) {
+      const tableSession = findSeated(record.tableSessions, { ref, userId });
+      if (tableSession?.markerKeys.includes(key) === true) {
         return { ok: true, applied: false };
       }
       if (
-        sitting === undefined ||
-        !game.canTakeMarker(record.state, sitting.seat)
+        tableSession === undefined ||
+        !game.canTakeMarker(record.state, tableSession.seat)
       ) {
         logInfo("rejected", {
           user: userId,
-          seat: sitting?.seat ?? null,
+          seat: tableSession?.seat ?? null,
           action: "credit",
           reason: "notBroke",
         });
         return { ok: false, reason: "notBroke" };
       }
-      const { seat } = sitting;
+      const { seat } = tableSession;
       const debt = seatMarkerEntry({ userId, tableId: name, ref }, key);
       const reason = run(
         { type: "credit", seat, amountCents: debt.debtChangeCents },
         userId,
         {
           outbox: [...record.outbox, newItem(debt, Date.now())],
-          sittings: record.sittings.map((held) =>
-            held === sitting
+          tableSessions: record.tableSessions.map((held) =>
+            held === tableSession
               ? { ...held, markerKeys: [...held.markerKeys, key] }
               : held,
           ),

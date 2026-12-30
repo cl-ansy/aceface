@@ -18,7 +18,7 @@ import {
 } from "../../apiContract.ts";
 import { buyIn, openWallet } from "../money.ts";
 import { requestPool } from "../postgres.ts";
-import type { Sitting } from "./sittings.ts";
+import type { TableSession } from "./tableSessions.ts";
 import { TABLE_FULL } from "./tableObject.ts";
 import type { PendingSit } from "./tableStorage.ts";
 import {
@@ -65,7 +65,10 @@ afterEach(async () => {
       );
       expect(attached).toBe(0);
     });
-    await store(name, "sittings = '[]', pending_sit = 'null', outbox = '[]'");
+    await store(
+      name,
+      "table_sessions = '[]', pending_sit = 'null', outbox = '[]'",
+    );
   }
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -84,10 +87,10 @@ async function store(
   await evictDurableObject(tableNamed(name));
 }
 
-function sittingOf(
+function tableSessionOf(
   { id }: Guest,
-  status: Sitting<number>["status"],
-): Sitting<number> {
+  status: TableSession<number>["status"],
+): TableSession<number> {
   return {
     ref: crypto.randomUUID(),
     seat: SEAT,
@@ -108,12 +111,12 @@ async function open(name: string): Promise<TestSocket> {
 
 /** The guest back at the main table, in the seat they had before it took nobody new. */
 async function backInSeat(): Promise<TablePlayer> {
-  const sitting = sittingOf(guest, "seated");
+  const tableSession = tableSessionOf(guest, "seated");
   await openWallet(db, guest.id);
   await buyIn(db, {
     userId: guest.id,
     tableId: MAIN_TABLE,
-    ref: sitting.ref,
+    ref: tableSession.ref,
   });
   const state = seatedTable([SEAT], {
     rules: { deckCount: 1 },
@@ -122,11 +125,11 @@ async function backInSeat(): Promise<TablePlayer> {
   });
   await store(
     MAIN_TABLE,
-    "instance_id = ?, state = ?, sittings = ?",
+    "instance_id = ?, state = ?, table_sessions = ?",
     crypto.randomUUID(),
     // Its deadline is long past, and would release the seat.
     JSON.stringify({ ...state, nextDeadline: null }),
-    JSON.stringify([sitting]),
+    JSON.stringify([tableSession]),
   );
   const player = await joinTable(guest.cookie, MAIN_TABLE);
   sockets.push(player.socket);
@@ -147,12 +150,12 @@ describe.each(PERMANENT_TABLES)("the permanent table %s", (name) => {
   });
 
   test.each(["seated", "settling", "owed"] as const)(
-    "lets a player back in whose sitting is %s",
+    "lets a player back in whose table session is %s",
     async (status) => {
       await store(
         name,
-        "sittings = ?",
-        JSON.stringify([sittingOf(guest, status)]),
+        "table_sessions = ?",
+        JSON.stringify([tableSessionOf(guest, status)]),
       );
 
       const socket = await open(name);

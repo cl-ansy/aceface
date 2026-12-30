@@ -22,6 +22,7 @@ import { requestPool } from "../postgres.ts";
 import { tableNamed } from "../testing/seats.ts";
 import storedRow from "../testing/storedRow.json";
 import { waitFor } from "../testing/waitFor.ts";
+import type { StoredOutboxItem } from "./storedColumns.ts";
 
 // A row as a table stored it while the database refused its money. It stands
 // for the tables already out there, so a change to a column never regenerates it.
@@ -76,19 +77,45 @@ async function openPlayer({ id, ref }: typeof OWED): Promise<void> {
   await buyIn(db, { userId: id, tableId: MAIN_TABLE, ref });
 }
 
-/** Loads the row as it was stored, or with a uuid for each player in place of their old id. */
+/** The row's players as ones Postgres knows, who have bought in, and the ids that take the place of the row's. */
+async function knownPlayers() {
+  const replaced = new Map<string, string>();
+  const known = async ({ id, ref }: typeof OWED) => {
+    const player = { id: crypto.randomUUID(), ref: crypto.randomUUID() };
+    replaced.set(id, player.id).set(ref, player.ref);
+    await openPlayer(player);
+    return player;
+  };
+  return {
+    borrower: await known(BORROWER),
+    owed: await known(OWED),
+    settling: await known(SETTLING),
+    sittingDown: await known(SITTING_DOWN),
+    replaced,
+  };
+}
+
+/** Loads the row as it was stored, with `table_sessions` still called `sittings`. It can have some of its ids replaced, and more in its outbox. */
 async function loadStoredRow(
   uuids: ReadonlyMap<string, string> = new Map(),
+  added: ReadonlyArray<StoredOutboxItem> = [],
 ): Promise<void> {
   const { instance_id, state, sittings, pending_sit, outbox } = storedRow;
-  const [stateJson, ...columns] = [state, sittings, pending_sit, outbox].map(
-    (column) =>
-      [...uuids].reduce(
-        (json, [id, uuid]) => json.replaceAll(id, uuid),
-        JSON.stringify(column),
-      ),
+  const [stateJson, ...columns] = [
+    state,
+    sittings,
+    pending_sit,
+    [...outbox, ...added],
+  ].map((column) =>
+    [...uuids].reduce(
+      (json, [id, uuid]) => json.replaceAll(id, uuid),
+      JSON.stringify(column),
+    ),
   );
   await runInDurableObject(tableNamed(MAIN_TABLE), async (_, { storage }) => {
+    storage.sql.exec(
+      "ALTER TABLE table_record RENAME COLUMN table_sessions TO sittings",
+    );
     storage.sql.exec(
       `UPDATE table_record
        SET instance_id = ?, state = ?, sittings = ?, pending_sit = ?, outbox = ?`,
@@ -112,7 +139,7 @@ function unsettled(): Promise<Unsettled> {
     storage.sql
       .exec<Unsettled>(
         `SELECT pending_sit AS pendingSit, outbox,
-           (SELECT json_group_array(value ->> 'userId') FROM json_each(sittings)) AS players
+           (SELECT json_group_array(value ->> 'userId') FROM json_each(table_sessions)) AS players
          FROM table_record`,
       )
       .one(),
@@ -152,18 +179,11 @@ afterAll(() => db.end());
 
 test("a table with the same row pays players Postgres knows", async () => {
   vi.spyOn(console, "error").mockReturnValue();
-  const known = [BORROWER, OWED, SETTLING, SITTING_DOWN].map((player) => ({
-    oldId: player.id,
-    id: crypto.randomUUID(),
-    ref: player.ref,
-  }));
-  const [borrower, owed, settling, sittingDown] = known;
-  for (const player of known) {
-    await openPlayer(player);
-  }
+  const { borrower, owed, settling, sittingDown, replaced } =
+    await knownPlayers();
 
-  await loadStoredRow(new Map(known.map(({ oldId, id }) => [oldId, id])));
-  await settle(borrower?.id ?? "");
+  await loadStoredRow(replaced);
+  await settle(borrower.id);
 
   const { rows } = await db.query(
     `SELECT user_id AS id, ref, kind, balance_change_cents AS cents
@@ -171,22 +191,91 @@ test("a table with the same row pays players Postgres knows", async () => {
      ORDER BY kind, cents DESC`,
   );
   expect(rows).toEqual([
-    { id: owed?.id, ref: OWED.ref, kind: "cashOut", cents: 100_000 },
+    { id: owed.id, ref: owed.ref, kind: "cashOut", cents: 100_000 },
     // Their 1000 bet and as much again, since their 20 stands and the dealer's 14 draws a 9.
-    { id: settling?.id, ref: SETTLING.ref, kind: "cashOut", cents: 2000 },
+    { id: settling.id, ref: settling.ref, kind: "cashOut", cents: 2000 },
     {
-      id: settling?.id,
-      ref: SETTLING.ref,
+      id: settling.id,
+      ref: settling.ref,
       kind: "earlyCashOut",
       cents: 99_000,
     },
     {
-      id: sittingDown?.id,
-      ref: SITTING_DOWN.ref,
+      id: sittingDown.id,
+      ref: sittingDown.ref,
       kind: "refund",
       cents: 100_000,
     },
   ]);
+});
+
+test("a marker and a round stored with a sittingRef keep their table session", async () => {
+  vi.spyOn(console, "error").mockReturnValue();
+  const { borrower, replaced } = await knownPlayers();
+  const markerKey = crypto.randomUUID();
+  const instanceId = crypto.randomUUID();
+  const sending = { attempts: 1, dueAt: 1_798_212_905_415 };
+
+  await loadStoredRow(replaced, [
+    {
+      ...sending,
+      entry: {
+        kind: "marker",
+        userId: borrower.id,
+        tableId: "wallet",
+        ref: markerKey,
+        balanceChangeCents: 0,
+        debtChangeCents: MARKER_CENTS,
+        sittingRef: borrower.ref,
+      },
+    },
+    {
+      ...sending,
+      entry: {
+        kind: "round",
+        ref: `${instanceId}:15`,
+        tableId: MAIN_TABLE,
+        endedAtSeconds: 1_798_212_900,
+        summary: {},
+        players: [
+          {
+            seat: 5,
+            userId: borrower.id,
+            sittingRef: borrower.ref,
+            wageredCents: 1000,
+            netCents: -1000,
+          },
+        ],
+        outcome: "18",
+        hands: [
+          {
+            seat: 5,
+            hand: 0,
+            betCents: 1000,
+            netCents: -1000,
+            result: "lose",
+            isDoubled: false,
+            isNatural: false,
+            moves: "S",
+            basicMoves: "S",
+          },
+        ],
+        shoe: { cardsLeft: 52, hiLoCount: 0 },
+      },
+    },
+  ]);
+  await settle(borrower.id);
+
+  const { rows } = await db.query(
+    `SELECT
+       (SELECT table_session_id FROM ledger WHERE user_id = $1 AND ref = $2) AS marker,
+       (SELECT table_session_id FROM round_players
+        JOIN rounds ON rounds.id = round_id
+        JOIN tables ON tables.id = table_id
+        WHERE instance_id = $3) AS round`,
+    [borrower.id, markerKey, instanceId],
+  );
+  expect(rows).toEqual([{ marker: borrower.ref, round: borrower.ref }]);
 });
 
 describe("a table stored with players from before Postgres", () => {

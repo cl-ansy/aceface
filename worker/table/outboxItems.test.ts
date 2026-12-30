@@ -18,7 +18,7 @@ import {
 } from "./outboxItems.ts";
 import type { OutboxEntry, OutboxItem, RoundEntry } from "./outboxItems.ts";
 import { RETRY_MS } from "./retries.ts";
-import type { Sitting } from "./sittings.ts";
+import type { TableSession } from "./tableSessions.ts";
 import type { TableRecord } from "./tableStorage.ts";
 
 const NOW = 1_800_000_000_700;
@@ -27,24 +27,24 @@ const TABLE_ID = "ABC234";
 const SEAT_CENTS = 10_000;
 const BET_CENTS = 1000;
 
-const ANN: Sitting<SeatNumber> = {
-  ref: "ann-sitting",
+const ANN: TableSession<SeatNumber> = {
+  ref: "ann-session",
   seat: 3,
   userId: "ann",
   status: "seated",
   owedCents: 0,
   markerKeys: [],
 };
-const BOB: Sitting<SeatNumber> = {
+const BOB: TableSession<SeatNumber> = {
   ...ANN,
-  ref: "bob-sitting",
+  ref: "bob-session",
   seat: 5,
   userId: "bob",
 };
 /** Takes Ann's seat once she's left it. */
-const CAT: Sitting<SeatNumber> = {
+const CAT: TableSession<SeatNumber> = {
   ...ANN,
-  ref: "cat-sitting",
+  ref: "cat-session",
   userId: "cat",
 };
 
@@ -57,19 +57,19 @@ const EVEN_MONEY_SHOE: Hand = ["HA", "S9", "DA", "HK", "D9", "C7"];
 
 type Table = Pick<
   TableRecord<TableState, SeatNumber>,
-  "instanceId" | "state" | "sittings" | "outbox"
+  "instanceId" | "state" | "tableSessions" | "outbox"
 >;
 
 function afterIntent(table: Table, intent: TableIntent): Table {
   const step = applied(table.state, intent);
-  const { sittings, outbox } = owedAfterIntent(
+  const { tableSessions, outbox } = owedAfterIntent(
     TABLE_ID,
     table,
     blackjack,
     step,
     NOW,
   );
-  return { ...table, state: step.state, sittings, outbox };
+  return { ...table, state: step.state, tableSessions, outbox };
 }
 
 function after(table: Table, ...intents: ReadonlyArray<TableIntent>): Table {
@@ -81,7 +81,7 @@ function seated(shoeTop: Hand = []): Table {
   return {
     instanceId: "instance",
     state: seatedTable([3, 5], { shoeTop, balanceCents: SEAT_CENTS }),
-    sittings: [ANN, BOB],
+    tableSessions: [ANN, BOB],
     outbox: [],
   };
 }
@@ -97,7 +97,7 @@ function dealt(shoeTop: Hand): Table {
 
 function catSits(table: Table): Table {
   return after(
-    { ...table, sittings: [...table.sittings, CAT] },
+    { ...table, tableSessions: [...table.tableSessions, CAT] },
     { type: "join", seat: 3, balanceCents: SEAT_CENTS },
   );
 }
@@ -115,7 +115,7 @@ function roundTimedOut(table: Table): Table {
   return next.state.round === null ? next : roundTimedOut(next);
 }
 
-/** Each payment in the outbox, as whose it is, for which sitting, its kind and its cents. */
+/** Each payment in the outbox, as whose it is, for which table session, its kind and its cents. */
 function payouts({ outbox }: Pick<Table, "outbox">) {
   return outbox.flatMap(({ entry }) =>
     entry.kind === "round"
@@ -135,7 +135,7 @@ const STAND_5 = { type: "stand", seat: 5 } as const;
 describe("what a table pays", () => {
   test("is the seat's money, for a leave between rounds", () => {
     expect(payouts(after(seated(), LEAVE_3))).toEqual([
-      ["ann", "ann-sitting", "cashOut", 10_000],
+      ["ann", "ann-session", "cashOut", 10_000],
     ]);
   });
 
@@ -154,10 +154,10 @@ describe("what a table pays", () => {
     const over = after(left, STAND_5);
 
     expect([payouts(left), payouts(over)]).toEqual([
-      [["ann", "ann-sitting", "earlyCashOut", 9000]],
+      [["ann", "ann-session", "earlyCashOut", 9000]],
       [
-        ["ann", "ann-sitting", "earlyCashOut", 9000],
-        ["ann", "ann-sitting", "cashOut", 2000],
+        ["ann", "ann-session", "earlyCashOut", 9000],
+        ["ann", "ann-session", "cashOut", 2000],
       ],
     ]);
   });
@@ -166,8 +166,8 @@ describe("what a table pays", () => {
     const over = after(dealt(BOTH_LOSE_SHOE), LEAVE_3, STAND_5);
 
     expect(payouts(over)).toEqual([
-      ["ann", "ann-sitting", "earlyCashOut", 9000],
-      ["ann", "ann-sitting", "cashOut", 0],
+      ["ann", "ann-session", "earlyCashOut", 9000],
+      ["ann", "ann-session", "cashOut", 0],
     ]);
   });
 
@@ -177,9 +177,9 @@ describe("what a table pays", () => {
     const over = after(catSits(annLeft), LEAVE_3, STAND_5);
 
     expect(payouts(over)).toEqual([
-      ["ann", "ann-sitting", "earlyCashOut", 9000],
-      ["cat", "cat-sitting", "cashOut", 10_000],
-      ["ann", "ann-sitting", "cashOut", 2000],
+      ["ann", "ann-session", "earlyCashOut", 9000],
+      ["cat", "cat-session", "cashOut", 10_000],
+      ["ann", "ann-session", "cashOut", 2000],
     ]);
   });
 
@@ -193,9 +193,9 @@ describe("what a table pays", () => {
 
     // Bob's 18 pushes.
     expect(payouts(over)).toEqual([
-      ["ann", "ann-sitting", "earlyCashOut", 11_000],
-      ["ann", "ann-sitting", "cashOut", 0],
-      ["bob", "bob-sitting", "cashOut", 10_000],
+      ["ann", "ann-session", "earlyCashOut", 11_000],
+      ["ann", "ann-session", "cashOut", 0],
+      ["bob", "bob-session", "cashOut", 10_000],
     ]);
   });
 
@@ -203,9 +203,9 @@ describe("what a table pays", () => {
     const over = after(dealt(BOTH_WIN_SHOE), LEAVE_3, LEAVE_5);
 
     expect(payouts(over)).toEqual([
-      ["ann", "ann-sitting", "earlyCashOut", 9000],
-      ["ann", "ann-sitting", "cashOut", 2000],
-      ["bob", "bob-sitting", "cashOut", 11_000],
+      ["ann", "ann-session", "earlyCashOut", 9000],
+      ["ann", "ann-session", "cashOut", 2000],
+      ["bob", "bob-session", "cashOut", 11_000],
     ]);
   });
 });
@@ -223,12 +223,15 @@ function threeMissed(): Table {
 describe("a player who misses three bets", () => {
   test("is paid all of their money", () => {
     expect(payouts(threeMissed())).toEqual([
-      ["ann", "ann-sitting", "cashOut", 10_000],
+      ["ann", "ann-session", "cashOut", 10_000],
     ]);
   });
 
   test("leaves the other in their seat", () => {
-    expect(threeMissed().sittings).toEqual([{ ...ANN, status: "owed" }, BOB]);
+    expect(threeMissed().tableSessions).toEqual([
+      { ...ANN, status: "owed" },
+      BOB,
+    ]);
   });
 });
 
@@ -260,14 +263,14 @@ describe("a round that's over", () => {
         {
           seat: 3,
           userId: "ann",
-          sittingRef: "ann-sitting",
+          tableSessionId: "ann-session",
           wageredCents: 1000,
           netCents: 1000,
         },
         {
           seat: 5,
           userId: "bob",
-          sittingRef: "bob-sitting",
+          tableSessionId: "bob-session",
           wageredCents: 1000,
           netCents: 1000,
         },
@@ -285,7 +288,7 @@ function paid(
   kind: "earlyCashOut" | "cashOut" = "cashOut",
 ): OutboxEntry {
   return payoutEntry(
-    { userId, tableId: TABLE_ID, ref: `${userId}-sitting` },
+    { userId, tableId: TABLE_ID, ref: `${userId}-session` },
     kind,
     1,
   );
@@ -353,9 +356,9 @@ describe("what an intent adds to the outbox", () => {
 
   test("never drops a payout for the cap, however old", () => {
     expect(payouts(overWithUnsent(MAX_UNSENT_ROUNDS))).toEqual([
-      ["cat", "cat-sitting", "cashOut", 1],
-      ["ann", "ann-sitting", "cashOut", 2000],
-      ["bob", "bob-sitting", "cashOut", 11_000],
+      ["cat", "cat-session", "cashOut", 1],
+      ["ann", "ann-session", "cashOut", 2000],
+      ["bob", "bob-session", "cashOut", 11_000],
     ]);
   });
 });
@@ -411,33 +414,33 @@ describe("what's sent", () => {
 });
 
 describe("what's left after a send", () => {
-  const LEFT: Sitting<SeatNumber> = { ...ANN, status: "owed" };
+  const LEFT: TableSession<SeatNumber> = { ...ANN, status: "owed" };
 
-  test("is no sitting once Postgres has its cashOut", () => {
+  test("is no table session once Postgres has its cashOut", () => {
     const cashOut = paid("ann");
 
     const left = owedAfterSend(
-      { sittings: [LEFT, BOB], outbox: [item(cashOut)] },
+      { tableSessions: [LEFT, BOB], outbox: [item(cashOut)] },
       [cashOut],
     );
 
-    expect(left).toEqual({ sittings: [BOB], outbox: [] });
+    expect(left).toEqual({ tableSessions: [BOB], outbox: [] });
   });
 
-  test("is the sitting while its cashOut is still to come", () => {
+  test("is the table session while its cashOut is still to come", () => {
     const early = paid("ann", "earlyCashOut");
-    const settling: Sitting<SeatNumber> = { ...ANN, status: "settling" };
+    const settling: TableSession<SeatNumber> = { ...ANN, status: "settling" };
 
     const left = owedAfterSend(
-      { sittings: [settling], outbox: [item(early)] },
+      { tableSessions: [settling], outbox: [item(early)] },
       [early],
     );
 
-    expect(left).toEqual({ sittings: [settling], outbox: [] });
+    expect(left).toEqual({ tableSessions: [settling], outbox: [] });
   });
 
   test("is everything Postgres didn't take", () => {
-    const record = { sittings: [LEFT], outbox: [item(paid("ann"))] };
+    const record = { tableSessions: [LEFT], outbox: [item(paid("ann"))] };
 
     expect(owedAfterSend(record, [])).toEqual(record);
   });
@@ -447,7 +450,7 @@ describe("what's left after a send", () => {
     const added = item(paid("ann"));
 
     const { outbox } = owedAfterSend(
-      { sittings: [LEFT], outbox: [item(sent), added] },
+      { tableSessions: [LEFT], outbox: [item(sent), added] },
       [sent],
     );
 

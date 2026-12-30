@@ -3,7 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 
 import type { HostedTable, SeatMarkerResult } from "./hostedTable.ts";
-import type { LedgerSitting } from "../money.ts";
+import type { LedgerTableSession } from "../money.ts";
 import {
   answerClose,
   closeOldest,
@@ -188,8 +188,11 @@ export class TableObject extends DurableObject<Env> {
   }
 
   /** Lends to a player at their seat, for the wallet's marker route. */
-  takeMarker(sitting: LedgerSitting, key: string): Promise<SeatMarkerResult> {
-    return this.#hosted().takeMarker(sitting, key);
+  takeMarker(
+    tableSession: LedgerTableSession,
+    key: string,
+  ): Promise<SeatMarkerResult> {
+    return this.#hosted().takeMarker(tableSession, key);
   }
 
   /** Tells its lobby how it is again, in case the last time went missing. */

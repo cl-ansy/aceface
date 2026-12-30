@@ -16,7 +16,7 @@ import type { TablePlayer } from "./seats.ts";
 import { LOBBY_BLACKJACK, openTestLobby } from "./testLobby.ts";
 import { waitFor } from "./waitFor.ts";
 import { openWallet } from "../money.ts";
-import type { LedgerSitting } from "../money.ts";
+import type { LedgerTableSession } from "../money.ts";
 import { requestPool } from "../postgres.ts";
 import type { OutboxItem } from "../table/outboxItems.ts";
 import { RETRY_MS } from "../table/retries.ts";
@@ -137,7 +137,7 @@ export async function dealtRound(shoeTop = BOTH_WIN_SHOE) {
   return { three, five };
 }
 
-type StoredSitting = {
+type StoredTableSession = {
   readonly ref: string;
   readonly userId: string;
   readonly status: string;
@@ -146,7 +146,7 @@ type StoredSitting = {
 
 type Stored = {
   readonly state: TableState;
-  readonly sittings: ReadonlyArray<StoredSitting>;
+  readonly tableSessions: ReadonlyArray<StoredTableSession>;
   readonly pendingSit: PendingSit<SeatNumber> | null;
   readonly outbox: ReadonlyArray<OutboxItem>;
 };
@@ -155,7 +155,7 @@ export function stored(): Promise<Stored> {
   return runInDurableObject(blackjackTable(), (_, state) => {
     const row = state.storage.sql
       .exec<{ record: string }>(
-        `SELECT json_object('state', json(state), 'sittings', json(sittings),
+        `SELECT json_object('state', json(state), 'tableSessions', json(table_sessions),
            'pendingSit', json(pending_sit), 'outbox', json(outbox)) AS record
          FROM table_record`,
       )
@@ -252,21 +252,25 @@ export async function brokeAtSeat(): Promise<{
   return { guest, player };
 }
 
-export async function openSitting(guest: Guest): Promise<LedgerSitting | null> {
-  const { rows } = await db.query<LedgerSitting>(
-    `SELECT user_id AS "userId", table_code AS "tableId", ref
-     FROM open_sittings WHERE user_id = $1`,
+export async function openTableSession(
+  guest: Guest,
+): Promise<LedgerTableSession | null> {
+  const { rows } = await db.query<LedgerTableSession>(
+    `SELECT user_id AS "userId", table_code AS "tableId", id AS ref
+     FROM table_sessions WHERE user_id = $1 AND closed_at IS NULL`,
     [guest.id],
   );
   return rows[0] ?? null;
 }
 
-export async function openSittingOf(guest: Guest): Promise<LedgerSitting> {
-  const sitting = await openSitting(guest);
-  if (sitting === null) {
+export async function openTableSessionOf(
+  guest: Guest,
+): Promise<LedgerTableSession> {
+  const tableSession = await openTableSession(guest);
+  if (tableSession === null) {
     throw new Error("The player has no money at a table");
   }
-  return sitting;
+  return tableSession;
 }
 
 export function postMarker(guest: Guest, key: string): Promise<Response> {

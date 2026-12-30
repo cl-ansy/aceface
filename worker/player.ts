@@ -42,7 +42,7 @@ import {
   repayDebt,
   takeMarker,
 } from "./money.ts";
-import type { LedgerSitting, MoneyResult } from "./money.ts";
+import type { LedgerTableSession, MoneyResult } from "./money.ts";
 import {
   BAD_REQUEST,
   CONFLICT,
@@ -117,18 +117,18 @@ async function postMarker(
   return moneyResponse(
     player,
     !lent.ok && lent.reason === "atTable"
-      ? await takeMarkerAtTable(lent.sitting, key)
+      ? await takeMarkerAtTable(lent.tableSession, key)
       : lent,
   );
 }
 
 /** A seated player's money is at their table, so it's the table that knows if they're broke. */
 async function takeMarkerAtTable(
-  sitting: LedgerSitting,
+  tableSession: LedgerTableSession,
   key: string,
 ): Promise<SeatMarkerResult> {
-  return exports.TableObject.getByName(sitting.tableId).takeMarker(
-    sitting,
+  return exports.TableObject.getByName(tableSession.tableId).takeMarker(
+    tableSession,
     key,
   );
 }

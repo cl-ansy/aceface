@@ -27,10 +27,10 @@ FROM (VALUES
   ('DELETE FROM wallets', 'a wallet can''t be deleted'),
   ('INSERT INTO wallets (user_id) VALUES (uuidv7())', 'a wallet can''t be inserted'),
   ('SELECT FROM wallets FOR UPDATE', 'a wallet can''t be locked but by lock_wallets'),
-  ('INSERT INTO open_sittings VALUES (uuidv7(), ''main'', ''x'')',
-    'an open sitting can''t be inserted'),
-  ('UPDATE open_sittings SET ref = ''x''', 'an open sitting can''t be updated'),
-  ('DELETE FROM open_sittings', 'an open sitting can''t be deleted')
+  ('INSERT INTO table_sessions VALUES (uuidv7(), uuidv7(), ''main'', now())',
+    'a table session can''t be inserted'),
+  ('UPDATE table_sessions SET closed_at = now()', 'a table session can''t be updated'),
+  ('DELETE FROM table_sessions', 'a table session can''t be deleted')
 ) AS forbidden (statement, what);
 
 SELECT test.fails(
@@ -54,16 +54,36 @@ FROM wallets WHERE user_id = :'player';
 SELECT test.ok(count(*) = 1, 'a repeated ref adds no row')
 FROM ledger WHERE user_id = :'player' AND ref = 'key';
 
-SELECT uuidv7() AS sitting \gset
-SELECT test.move(:'player', :'sitting', 'buyIn', -100500, 0) \g /dev/null
-SELECT test.ok(count(*) = 1, 'a buy-in opens a sitting')
-FROM open_sittings WHERE user_id = :'player' AND ref = :'sitting';
-SELECT test.move(:'player', :'sitting', 'earlyCashOut', 100, 0) \g /dev/null
-SELECT test.ok(count(*) = 1, 'an early cash-out leaves it open')
-FROM open_sittings WHERE user_id = :'player';
-SELECT test.move(:'player', :'sitting', 'cashOut', 0, 0) \g /dev/null
-SELECT test.ok(count(*) = 0, 'a cash-out ends it, even one of nothing')
-FROM open_sittings WHERE user_id = :'player';
+-- A player's table sessions, each with the kinds of its rows in the ledger, and the
+-- kind it closed with.
+CREATE FUNCTION pg_temp.sessions(player uuid) RETURNS text
+LANGUAGE sql AS $$
+  SELECT string_agg(concat_ws(' ', table_code, kinds, 'closed by ' || closing),
+    ', ' ORDER BY opened_at)
+  FROM table_sessions
+  CROSS JOIN LATERAL (
+    SELECT string_agg(kind, ' ' ORDER BY ledger.id) AS kinds,
+      min(kind) FILTER (WHERE created_at = closed_at) AS closing
+    FROM ledger WHERE table_session_id = table_sessions.id
+  ) AS moved
+  WHERE table_sessions.user_id = player;
+$$;
+
+SELECT test.move(:'player', 'one', 'buyIn', -100500, 0) \g /dev/null
+SELECT test.ok(
+  table_session_id::text = test.session(:'player', 'one')
+    AND table_sessions.table_code = 'main' AND opened_at = created_at
+    AND closed_at IS NULL,
+  'a buy-in opens a table session, with its ref for an id')
+FROM table_sessions JOIN ledger ON table_session_id = table_sessions.id
+WHERE table_sessions.user_id = :'player';
+SELECT test.move(:'player', 'one', 'earlyCashOut', 100, 0) \g /dev/null
+SELECT test.ok(pg_temp.sessions(:'player') = 'main buyIn earlyCashOut',
+  'an early cash-out leaves it open');
+SELECT test.move(:'player', 'one', 'cashOut', 0, 0) \g /dev/null
+SELECT test.ok(
+  pg_temp.sessions(:'player') = 'main buyIn earlyCashOut cashOut closed by cashOut',
+  'a cash-out closes it, even one of nothing');
 
 -- A REFUND IS WHAT ITS BUY-IN TOOK
 
@@ -71,8 +91,11 @@ SELECT test.new_player(100000) AS player \gset
 SELECT test.fails(format('SELECT test.move(%L, ''none'', ''refund'', 1, 0)', :'player'),
   '23514', 'a refund with no buy-in can''t give anything');
 SELECT test.move(:'player', 'none', 'refund', 0, 0) \g /dev/null
-SELECT test.ok(count(*) = 1, 'a refund of nothing is kept')
-FROM ledger WHERE user_id = :'player' AND ref = 'none';
+SELECT test.ok(count(*) = 1 AND count(table_session_id) = 0,
+  'a refund of nothing is kept, with no table session')
+FROM ledger WHERE user_id = :'player' AND kind = 'refund';
+SELECT test.ok(count(*) = 0, 'and makes none')
+FROM table_sessions WHERE user_id = :'player';
 SELECT test.fails(format('SELECT test.move(%L, ''none'', ''buyIn'', -100000, 0)', :'player'),
   '23514', 'a buy-in that comes after its refund fails');
 SELECT test.move(:'player', 'one', 'buyIn', -100000, 0) \g /dev/null
@@ -85,8 +108,10 @@ SELECT test.move(:'player', 'one', 'buyIn', -100000, 0) \g /dev/null
 SELECT test.ok(balance_cents = 100000,
   'the right amount goes back once, and sending either again changes nothing')
 FROM wallets WHERE user_id = :'player';
+SELECT test.ok(pg_temp.sessions(:'player') = 'main buyIn refund closed by refund',
+  'a refund closes its table session');
 
--- MONEY COMES BACK ONLY FROM AN OPEN SITTING
+-- MONEY COMES BACK ONLY FROM AN OPEN TABLE SESSION
 
 SELECT test.new_player(100000) AS player \gset
 SELECT test.fails(format('SELECT test.move(%L, ''none'', %L, 0, 0)', :'player', kind),
@@ -94,6 +119,15 @@ SELECT test.fails(format('SELECT test.move(%L, ''none'', %L, 0, 0)', :'player', 
 FROM (VALUES ('earlyCashOut'), ('cashOut')) AS payouts (kind);
 
 SELECT test.move(:'player', 'one', 'buyIn', -100000, 0) \g /dev/null
+SELECT test.new_player(0) AS stranger \gset
+SELECT test.fails(
+  format('INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
+    debt_change_cents) VALUES (%L, %L, %L, ''cashOut'', 1, 0)', player, table_code,
+    test.session(:'player', 'one')),
+  '23514', format('a cash-out %s fails', what))
+FROM (VALUES (:'stranger', 'main', 'from another player''s table session'),
+  (:'player', 'roulette', 'from a table session at another table')
+) AS wrong (player, table_code, what);
 SELECT test.move(:'player', 'one', 'earlyCashOut', 60000, 0) \g /dev/null
 SELECT test.move(:'player', 'one', 'cashOut', 50000, 0) \g /dev/null
 SELECT test.ok(balance_cents = 110000, 'an early cash-out and then a cash-out both pay')
@@ -127,10 +161,10 @@ SELECT test.fails(format('SELECT test.move(%L, ''three'', ''earlyCashOut'', 1, 0
 SELECT test.ok(balance_cents = 110000, 'none of those paid anything')
 FROM wallets WHERE user_id = :'player';
 
--- EVERY ORDER OF THE FOUR KINDS ON ONE SITTING
+-- EVERY ORDER OF THE FOUR KINDS IN ONE TABLE SESSION
 -- Five in a row, so each also comes twice, and after ones that failed.
 
-CREATE FUNCTION pg_temp.sitting(kinds text[]) RETURNS text
+CREATE FUNCTION pg_temp.ending(kinds text[]) RETURNS text
 LANGUAGE plpgsql AS $$
 DECLARE
   player uuid := test.new_player(100000);
@@ -144,7 +178,7 @@ BEGIN
         WHEN 'cashOut' THEN 50000
         ELSE coalesce((
           SELECT -balance_change_cents FROM ledger
-          WHERE user_id = player AND ref = 'one' AND ledger.kind = 'buyIn'), 0)
+          WHERE user_id = player AND ledger.kind = 'buyIn'), 0)
       END, 0);
     EXCEPTION WHEN check_violation THEN
       NULL;
@@ -153,7 +187,7 @@ BEGIN
   RETURN (
     SELECT concat_ws(', ', string_agg(ledger.kind, ', ' ORDER BY id), balance_cents)
     FROM wallets
-    LEFT JOIN ledger ON ledger.user_id = wallets.user_id AND ref = 'one'
+    LEFT JOIN ledger ON ledger.user_id = wallets.user_id AND table_code = 'main'
     WHERE wallets.user_id = player GROUP BY balance_cents
   );
 END;
@@ -161,7 +195,7 @@ $$;
 WITH kinds (kind) AS (
   VALUES ('buyIn'), ('earlyCashOut'), ('cashOut'), ('refund')
 ), endings AS MATERIALIZED (
-  SELECT pg_temp.sitting(ARRAY[a.kind, b.kind, c.kind, d.kind, e.kind]) AS ending
+  SELECT pg_temp.ending(ARRAY[a.kind, b.kind, c.kind, d.kind, e.kind]) AS ending
   FROM kinds AS a, kinds AS b, kinds AS c, kinds AS d, kinds AS e
 )
 SELECT test.ok(count(*) = 1024 AND count(DISTINCT ending) = 7
@@ -180,10 +214,9 @@ FROM endings;
 
 \set table_code main
 \set seated_table_code main
-\set new_sitting_ref one
-\set seated_sitting_ref one
 
 SELECT test.new_player(40000) AS new_player_id \gset
+SELECT test.session(:'new_player_id', 'one') AS new_table_session_id \gset
 SELECT test.move(:'new_player_id', 'one', 'buyIn', -40000, 0) \g /dev/null
 SELECT test.move(:'new_player_id', 'save-debt', 'grant', 0, 0) \g /dev/null
 \o /dev/null
@@ -195,6 +228,7 @@ SELECT test.ok(balance_cents = 100000,
 FROM wallets WHERE user_id = :'new_player_id';
 
 SELECT test.new_player(40000) AS new_player_id \gset
+SELECT test.session(:'new_player_id', 'one') AS new_table_session_id \gset
 SELECT test.move(:'new_player_id', 'one', 'buyIn', -40000, 0) \g /dev/null
 \o /dev/null
 :refund
@@ -204,6 +238,7 @@ FROM wallets WHERE user_id = :'new_player_id';
 
 \set cash_out_cents 30000
 SELECT test.new_player(100000) AS seated_player_id \gset
+SELECT test.session(:'seated_player_id', 'one') AS seated_table_session_id \gset
 SELECT test.move(:'seated_player_id', 'one', 'buyIn', -100000, 0) \g /dev/null
 SELECT test.move(:'seated_player_id', 'save-debt', 'grant', 0, 0) \g /dev/null
 \o /dev/null
@@ -215,6 +250,7 @@ SELECT test.ok(balance_cents = 100000,
 FROM wallets WHERE user_id = :'seated_player_id';
 
 SELECT test.new_player(100000) AS seated_player_id \gset
+SELECT test.session(:'seated_player_id', 'one') AS seated_table_session_id \gset
 SELECT test.move(:'seated_player_id', 'one', 'buyIn', -100000, 0) \g /dev/null
 \o /dev/null
 :cash_out
@@ -223,6 +259,7 @@ SELECT test.ok(balance_cents = 30000, 'one who didn''t save gets the cash-out al
 FROM wallets WHERE user_id = :'seated_player_id';
 
 SELECT test.new_player(100000) AS seated_player_id \gset
+SELECT test.session(:'seated_player_id', 'one') AS seated_table_session_id \gset
 SELECT test.move(:'seated_player_id', 'two', 'buyIn', 0, 0) \g /dev/null
 SELECT test.move(:'seated_player_id', 'one', 'buyIn', -100000, 0) \g /dev/null
 SELECT test.move(:'seated_player_id', 'save-debt', 'grant', 0, 0) \g /dev/null
@@ -231,7 +268,7 @@ SELECT test.move(:'seated_player_id', 'save-debt', 'grant', 0, 0) \g /dev/null
 \o
 SELECT test.ok(balance_cents = 30000, 'with money at another table, the top-up waits')
 FROM wallets WHERE user_id = :'seated_player_id';
-\set seated_sitting_ref two
+SELECT test.session(:'seated_player_id', 'two') AS seated_table_session_id \gset
 \set cash_out_cents 170000
 \o /dev/null
 :cash_out
@@ -246,42 +283,46 @@ WHERE wallets.user_id = :'seated_player_id' GROUP BY balance_cents;
 -- BUYING IN, AS A FUNCTION
 
 SELECT test.new_player(100000) AS player \gset
-SELECT test.ok(buy_in(:'player', 'main', 'one') = 100000,
+SELECT test.ok(buy_in(:'player', 'main', test.session(:'player', 'one')) = 100000,
   'buy_in takes the whole wallet and says how much');
-SELECT test.ok(buy_in(:'player', 'main', 'one') = 100000, 'it says so on a repeat too');
-SELECT test.ok(buy_in(:'player', 'roulette', 'two') IS NULL,
-  'it says null with a sitting open at another table');
+SELECT test.ok(buy_in(:'player', 'main', test.session(:'player', 'one')) = 100000,
+  'it says so on a repeat too');
+SELECT test.ok(buy_in(:'player', 'roulette', test.session(:'player', 'two')) IS NULL,
+  'it says null with a table session open at another table');
 SELECT test.ok(balance_cents = 0 AND count(ref) = 1, 'and only the first took anything')
 FROM wallets LEFT JOIN ledger ON ledger.user_id = wallets.user_id AND kind = 'buyIn'
 WHERE wallets.user_id = :'player' GROUP BY balance_cents;
 
-SELECT refund(:'player', 'main', 'one', 100000) \g /dev/null
-SELECT refund(:'player', 'main', 'one', 100000) \g /dev/null
+SELECT refund(:'player', 'main', test.session(:'player', 'one'), 100000) \g /dev/null
+SELECT refund(:'player', 'main', test.session(:'player', 'one'), 100000) \g /dev/null
 SELECT test.ok(balance_cents = 100000, 'refund gives it back, once')
 FROM wallets WHERE user_id = :'player';
-SELECT test.ok(buy_in(:'player', 'main', 'one') = 100000,
+SELECT test.ok(buy_in(:'player', 'main', test.session(:'player', 'one')) = 100000,
   'a buy-in sent again after its refund says what it took then');
 SELECT test.ok(balance_cents = 100000, 'and takes nothing now')
 FROM wallets WHERE user_id = :'player';
 
-SELECT refund(:'player', 'main', 'late', 100000) \g /dev/null
+SELECT refund(:'player', 'main', test.session(:'player', 'late'), 100000) \g /dev/null
 SELECT test.ok(count(*) = 1, 'refund leaves a row with no buy-in to give back')
-FROM ledger WHERE user_id = :'player' AND ref = 'late' AND balance_change_cents = 0;
-SELECT test.ok(buy_in(:'player', 'main', 'late') IS NULL,
+FROM ledger
+WHERE user_id = :'player' AND ref = test.session(:'player', 'late')
+  AND balance_change_cents = 0;
+SELECT test.ok(buy_in(:'player', 'main', test.session(:'player', 'late')) IS NULL,
   'a buy-in that comes after its refund says null');
 
 SELECT test.new_player(0) AS player \gset
-SELECT test.ok(buy_in(:'player', 'main', 'one') = 0,
+SELECT test.ok(buy_in(:'player', 'main', test.session(:'player', 'one')) = 0,
   'an empty wallet buys in with 0, which isn''t null');
 SELECT record_entries(jsonb_build_array(jsonb_build_object('kind', 'earlyCashOut',
-  'userId', :'player', 'tableCode', 'main', 'ref', 'one',
+  'userId', :'player', 'tableCode', 'main', 'ref', test.session(:'player', 'one'),
   'balanceChangeCents', 500, 'debtChangeCents', 0)), 100000) \g /dev/null
-SELECT test.fails(format('SELECT refund(%L, ''main'', ''one'', 100000)', :'player'),
+SELECT test.fails(format('SELECT refund(%L, ''main'', %L, 100000)', :'player',
+    test.session(:'player', 'one')),
   '23514', 'refund lets the trigger''s error through');
 
-SELECT test.ok(buy_in(uuidv7(), 'main', 'one') IS NULL,
+SELECT test.ok(buy_in(uuidv7(), 'main', uuidv7()::text) IS NULL,
   'buy_in says null for a player with no wallet');
-SELECT test.fails('SELECT refund(uuidv7(), ''main'', ''one'', 100000)', '23503',
+SELECT test.fails('SELECT refund(uuidv7(), ''main'', uuidv7()::text, 100000)', '23503',
   'refund fails for one');
 
 -- MARKERS
@@ -296,7 +337,7 @@ SELECT test.ok(moved = ROW(false, 100099, 100000, false, 100000, NULL, NULL)::wa
   'a repeat has the entry and says it wasn''t applied')
 FROM take_marker(:'player', 'one', :'day', 100, 100000) AS moved;
 SELECT test.ok(moved = ROW(false, 100099, 100000, false, NULL, NULL, NULL)::wallet_movement,
-  'a player who isn''t broke gets no entry and no sitting')
+  'a player who isn''t broke gets no entry and no table session')
 FROM take_marker(:'player', 'two', :'day', 100, 100000) AS moved;
 
 SELECT test.new_player(100) AS player \gset
@@ -304,17 +345,20 @@ SELECT test.ok(NOT applied AND entry_balance_change_cents IS NULL,
   'a player right at the threshold isn''t broke')
 FROM take_marker(:'player', 'one', :'day', 100, 100000);
 
-SELECT buy_in(:'player', 'main', 'one') \g /dev/null
-SELECT test.ok(moved = ROW(false, 0, 0, false, NULL, 'main', 'one')::wallet_movement,
-  'one with money at a table gets no entry, and the sitting')
+SELECT buy_in(:'player', 'main', test.session(:'player', 'one')) \g /dev/null
+SELECT test.ok(moved = ROW(false, 0, 0, false, NULL, 'main',
+    test.session(:'player', 'one')::uuid)::wallet_movement,
+  'one with money at a table gets no entry, and the table session')
 FROM take_marker(:'player', 'one', :'day', 100, 100000) AS moved;
 
--- The first sitting took the wallet. The second opened with nothing.
+-- The first table session took the wallet. The second opened with nothing.
 SELECT test.move(:'player', 'two', 'buyIn', 0, 0) \g /dev/null
-SELECT test.ok(sitting_ref = 'one', 'of two sittings it''s the earlier')
+SELECT test.ok(table_session_id::text = test.session(:'player', 'one'),
+  'of two table sessions it''s the earlier')
 FROM take_marker(:'player', 'one', :'day', 100, 100000);
 SELECT test.move(:'player', 'one', 'earlyCashOut', 0, 0) \g /dev/null
-SELECT test.ok(sitting_ref = 'two', 'unless that one has only a hand left in it')
+SELECT test.ok(table_session_id::text = test.session(:'player', 'two'),
+  'unless that one has only a hand left in it')
 FROM take_marker(:'player', 'one', :'day', 100, 100000);
 
 -- REPAYMENTS
@@ -333,8 +377,9 @@ FROM repay_debt(:'player', 'one', 30000, :'day');
 SELECT test.ok(moved = ROW(false, 40000, 40000, false, NULL, NULL, NULL)::wallet_movement,
   'more than the debt gets no entry, and the debt to tell by')
 FROM repay_debt(:'player', 'two', 40001, :'day') AS moved;
-SELECT buy_in(:'player', 'main', 'one') \g /dev/null
-SELECT test.ok(moved = ROW(false, 0, 40000, false, NULL, 'main', 'one')::wallet_movement,
+SELECT buy_in(:'player', 'main', test.session(:'player', 'one')) \g /dev/null
+SELECT test.ok(moved = ROW(false, 0, 40000, false, NULL, 'main',
+    test.session(:'player', 'one')::uuid)::wallet_movement,
   'more than the balance gets no entry, and a debt that covers it')
 FROM repay_debt(:'player', 'two', 40000, :'day') AS moved;
 SELECT test.fails(format('SELECT repay_debt(%L, ''zero'', 0, %L)', :'player', :'day'),
@@ -350,8 +395,9 @@ SELECT take_marker(:'player', 'debt', :'day', 100, 100000) \g /dev/null
 SELECT test.ok(moved = ROW(false, 100000, 100000, false, NULL, NULL, NULL)::wallet_movement,
   'one who isn''t broke can''t either')
 FROM declare_bankruptcy(:'player', :'day', 100, 100000) AS moved;
-SELECT buy_in(:'player', 'main', 'one') \g /dev/null
-SELECT test.ok(moved = ROW(false, 0, 100000, false, NULL, 'main', 'one')::wallet_movement,
+SELECT buy_in(:'player', 'main', test.session(:'player', 'one')) \g /dev/null
+SELECT test.ok(moved = ROW(false, 0, 100000, false, NULL, 'main',
+    test.session(:'player', 'one')::uuid)::wallet_movement,
   'nor one with money at a table')
 FROM declare_bankruptcy(:'player', :'day', 100, 100000) AS moved;
 SELECT test.move(:'player', 'one', 'cashOut', 0, 0) \g /dev/null
@@ -362,10 +408,10 @@ SELECT test.ok(moved = ROW(false, 100000, 0, true, 100000, NULL, NULL)::wallet_m
   'a repeat has the entry and no debt')
 FROM declare_bankruptcy(:'player', :'day', 100, 100000) AS moved;
 
-SELECT buy_in(:'player', 'main', 'two') \g /dev/null
+SELECT buy_in(:'player', 'main', test.session(:'player', 'two')) \g /dev/null
 SELECT test.move(:'player', 'two', 'cashOut', 0, 0) \g /dev/null
 SELECT take_marker(:'player', 'again', :'day', 100, 100000) \g /dev/null
-SELECT buy_in(:'player', 'main', 'three') \g /dev/null
+SELECT buy_in(:'player', 'main', test.session(:'player', 'three')) \g /dev/null
 SELECT test.move(:'player', 'three', 'cashOut', 0, 0) \g /dev/null
 SELECT test.ok(moved = ROW(false, 0, 100000, true, 100000, NULL, NULL)::wallet_movement,
   'a second one that day has the first one''s entry, and a debt')
@@ -386,23 +432,25 @@ SELECT test.ok(
 
 CREATE FUNCTION pg_temp.entry(
   kind text, player uuid, table_code text, ref text, balance_change bigint,
-  debt_change bigint DEFAULT 0, sitting uuid DEFAULT NULL
+  debt_change bigint DEFAULT 0, table_session text DEFAULT NULL
 ) RETURNS jsonb LANGUAGE sql AS $$
   SELECT jsonb_strip_nulls(jsonb_build_object('kind', kind, 'userId', player,
     'tableCode', table_code, 'ref', ref, 'balanceChangeCents', balance_change,
-    'debtChangeCents', debt_change, 'sittingRef', sitting));
+    'debtChangeCents', debt_change, 'tableSessionId', table_session));
 $$;
 
-SELECT uuidv7() AS sitting \gset
 SELECT test.new_player(100000) AS first \gset
 SELECT test.new_player(40000) AS second \gset
-SELECT buy_in(:'first', 'main', :'sitting'), buy_in(:'second', 'main', 'one') \g /dev/null
+SELECT test.session(:'first', 'one') AS first_session,
+  test.session(:'second', 'one') AS second_session \gset
+SELECT buy_in(:'first', 'main', :'first_session'),
+  buy_in(:'second', 'main', :'second_session') \g /dev/null
 SELECT test.move(:'second', 'save-debt', 'grant', 0, 0) \g /dev/null
 SELECT jsonb_build_array(
-  pg_temp.entry('marker', :'first', 'wallet', 'lent', 0, 100000, :'sitting'),
-  pg_temp.entry('cashOut', :'second', 'main', 'one', 30000),
-  pg_temp.entry('earlyCashOut', :'first', 'main', :'sitting', 70000),
-  pg_temp.entry('cashOut', :'first', 'main', :'sitting', 50000)
+  pg_temp.entry('marker', :'first', 'wallet', 'lent', 0, 100000, :'first_session'),
+  pg_temp.entry('cashOut', :'second', 'main', :'second_session', 30000),
+  pg_temp.entry('earlyCashOut', :'first', 'main', :'first_session', 70000),
+  pg_temp.entry('cashOut', :'first', 'main', :'first_session', 50000)
 ) AS entries \gset
 SELECT record_entries(:'entries', 100000) \g /dev/null
 SELECT record_entries(:'entries', 100000) \g /dev/null
@@ -415,24 +463,28 @@ WHERE user_id IN (:'first', :'second') AND kind <> 'buyIn'
 SELECT test.ok(balance_cents = 120000 AND debt_cents = 100000,
   'a marker lent at a seat adds only debt, and both payouts pay')
 FROM wallets WHERE user_id = :'first';
-SELECT test.ok(sitting_ref = :'sitting', 'the marker keeps the sitting it was lent in')
-FROM ledger WHERE user_id = :'first' AND kind = 'marker';
+SELECT test.ok(
+  pg_temp.sessions(:'first') = 'main buyIn marker earlyCashOut cashOut closed by cashOut',
+  'the marker is in the table session it was lent in, with both payouts');
 SELECT test.ok(balance_cents = 100000, 'a player who saved at a table is topped up')
 FROM wallets WHERE user_id = :'second';
 
-SELECT buy_in(:'first', 'main', 'two') \g /dev/null
+SELECT buy_in(:'first', 'main', test.session(:'first', 'two')) \g /dev/null
 SELECT test.fails(format('SELECT record_entries(%L, 100000)', jsonb_build_array(
-    pg_temp.entry('cashOut', :'first', 'main', 'two', 120000),
-    pg_temp.entry('cashOut', :'second', 'main', 'never', 1))),
+    pg_temp.entry('cashOut', :'first', 'main', test.session(:'first', 'two'), 120000),
+    pg_temp.entry('cashOut', :'second', 'main', test.session(:'second', 'never'), 1))),
   '23514', 'one bad entry fails them all');
 SELECT test.ok(count(*) = 1, 'and the good one isn''t written')
-FROM open_sittings WHERE user_id = :'first';
+FROM table_sessions WHERE user_id = :'first' AND closed_at IS NULL;
 SELECT test.fails(format('SELECT record_entries(%L, 100000)', jsonb_build_array(
-    pg_temp.entry('cashOut', uuidv7(), 'main', 'one', 1))),
+    pg_temp.entry('cashOut', uuidv7(), 'main', uuidv7()::text, 1))),
   '23503', 'an entry for a player with no wallet fails');
 SELECT test.fails(format('SELECT record_entries(%L, 100000)', jsonb_build_array(
     pg_temp.entry('marker', :'first', 'wallet', 'unseated', 0, 100000))),
-  '23514', 'a marker of only debt fails without its sitting', 'ledger_signs_check');
+  '23514', 'a marker of only debt fails without its table session', 'ledger_signs_check');
+SELECT test.fails(format('SELECT record_entries(%L, 100000)', jsonb_build_array(
+    pg_temp.entry('marker', :'first', 'wallet', 'nowhere', 0, 100000, uuidv7()::text))),
+  '23503', 'and with one that never was', 'ledger_table_session_id_fkey');
 
 -- SAVING AN ACCOUNT
 
@@ -454,7 +506,7 @@ FROM wallets LEFT JOIN ledger ON ledger.user_id = wallets.user_id
 WHERE wallets.user_id = :'player' GROUP BY balance_cents, debt_cents;
 
 SELECT test.new_player(40000) AS player \gset
-SELECT buy_in(:'player', 'main', 'one') \g /dev/null
+SELECT buy_in(:'player', 'main', test.session(:'player', 'one')) \g /dev/null
 INSERT INTO "account" ("accountId", "providerId", "userId", "updatedAt")
 VALUES (:'player', 'credential', :'player', now())
 RETURNING "id" AS account \gset
@@ -679,9 +731,9 @@ SELECT test.new_player(100) AS seated \gset
 SELECT test.move(:'seated', 'x', 'buyIn', -100, 0) \g /dev/null
 SELECT test.fails(
   format('SELECT test.move(%L, ''x'', %L, %s, %s, %L)', player, kind,
-    balance_change, debt_change, sitting),
+    balance_change, debt_change, table_session),
   '23514', format('a %s of %s, with %s of debt%s, fails', kind, balance_change,
-    debt_change, CASE WHEN sitting IS NULL THEN '' ELSE ' and a sitting' END),
+    debt_change, CASE WHEN table_session IS NULL THEN '' ELSE ' and a table session' END),
   broken)
 FROM (VALUES
   (:'player', 'grant', -1, 0, NULL, 'ledger_signs_check'),
@@ -701,8 +753,10 @@ FROM (VALUES
   (:'seated', 'refund', 100, 100, NULL, 'ledger_signs_check'),
   (:'seated', 'earlyCashOut', 100, 100, NULL, 'ledger_signs_check'),
   (:'seated', 'cashOut', 100, 100, NULL, 'ledger_signs_check'),
-  (:'seated', 'cashOut', 100, 0, uuidv7(), 'ledger_sitting_ref_check')
-) AS wrong (player, kind, balance_change, debt_change, sitting, broken);
+  (:'player', 'grant', 100, 0, uuidv7(), 'ledger_table_session_id_check'),
+  (:'player', 'repayment', -100, -100, uuidv7(), 'ledger_table_session_id_check'),
+  (:'player', 'bankruptcy', 100, -100, uuidv7(), 'ledger_table_session_id_check')
+) AS wrong (player, kind, balance_change, debt_change, table_session, broken);
 
 INSERT INTO "user" ("name", "email", "emailVerified")
 VALUES ('Guest 0001', gen_random_uuid() || '@example.com', false)
@@ -713,31 +767,33 @@ FROM (VALUES ('cashOut'), ('refund')) AS payouts (kind);
 
 SELECT test.fails(
   format('INSERT INTO ledger (user_id, table_code, ref, kind,
-    balance_change_cents, debt_change_cents) VALUES (%L, %L, ''x'', %L, 0, 0)',
+    balance_change_cents, debt_change_cents) VALUES (%L, %L, uuidv7(), %L, 0, 0)',
     :'player', table_code, kind),
   '23514', format('a %s with the table code %s fails', kind, table_code),
   'ledger_table_code_check')
 FROM (VALUES ('wallet', 'buyIn'), ('main', 'grant')) AS wrong (table_code, kind);
 
-SELECT test.ok(balance_cents = 0 AND debt_cents = 0 AND count(ref) = 1,
-  'none of those paid the seated player or ended their sitting')
-FROM wallets LEFT JOIN open_sittings USING (user_id)
-WHERE user_id = :'seated' GROUP BY balance_cents, debt_cents;
+SELECT test.ok(balance_cents = 0 AND debt_cents = 0 AND count(id) = 1,
+  'none of those paid the seated player or closed their table session')
+FROM wallets
+LEFT JOIN table_sessions
+  ON table_sessions.user_id = wallets.user_id AND closed_at IS NULL
+WHERE wallets.user_id = :'seated' GROUP BY balance_cents, debt_cents;
 SELECT test.ok(balance_cents = 6000 AND debt_cents = 5000,
   'none of those changed the wallet')
 FROM wallets WHERE user_id = :'player';
 SELECT test.ok(count(*) = 2, 'none of those left a row')
 FROM ledger WHERE user_id = :'player';
-SELECT test.ok(count(*) = 0, 'none of those opened a sitting')
-FROM open_sittings WHERE user_id = :'player';
+SELECT test.ok(count(*) = 0, 'none of those opened a table session')
+FROM table_sessions WHERE user_id = :'player';
 
 -- THE STORED TOTALS
 
 SELECT test.new_player(100000) AS player \gset
-SELECT uuidv7() AS sitting \gset
-SELECT test.move(:'player', :'sitting', 'buyIn', -100000, 0) \g /dev/null
-SELECT test.move(:'player', 'seat', 'marker', 0, 100000, :'sitting') \g /dev/null
-SELECT test.move(:'player', :'sitting', 'cashOut', 130000, 0) \g /dev/null
+SELECT test.move(:'player', 'one', 'buyIn', -100000, 0) \g /dev/null
+SELECT test.move(:'player', 'seat', 'marker', 0, 100000,
+  test.session(:'player', 'one')) \g /dev/null
+SELECT test.move(:'player', 'one', 'cashOut', 130000, 0) \g /dev/null
 SELECT test.move(:'player', 'pay', 'repayment', -40000, -40000) \g /dev/null
 INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
   debt_change_cents)
@@ -767,6 +823,7 @@ FROM wallets WHERE user_id = :'player';
 -- ROUNDS
 
 SELECT test.new_player(100000) AS player \gset
+SELECT test.move(:'player', 'round', 'buyIn', -100000, 0) \g /dev/null
 SELECT uuidv7() AS instance \gset
 
 SELECT test.ok(test.save_round(:'instance', 10, :'player'), 'a round is saved');
@@ -800,12 +857,15 @@ FROM tables WHERE instance_id = :'instance';
 SELECT save_round(:'instance', 'roulette', 'roulette', '{"minBetCents": 100}',
   5, now(), '17', NULL, NULL,
   jsonb_build_array(
-    jsonb_build_object('seat', 1, 'userId', :'player', 'sittingRef', uuidv7(),
+    jsonb_build_object('seat', 1, 'userId', :'player',
+      'tableSessionId', test.session(:'player', 'round'),
       'wageredCents', 100, 'netCents', 3500),
-    jsonb_build_object('seat', 2, 'userId', :'player', 'sittingRef', uuidv7(),
+    jsonb_build_object('seat', 2, 'userId', :'player',
+      'tableSessionId', test.session(:'player', 'round'),
       'wageredCents', 100, 'netCents', -100)),
   '[]', '{"pocket": "17"}') AS saved \gset
-SELECT test.ok(:'saved' AND count(*) = 2,
+SELECT test.ok(:'saved' AND count(*) = 2
+    AND bool_and(table_session_id::text = test.session(:'player', 'round')),
   'a roulette round is saved with no hands, and one player can have two seats')
 FROM round_players
 JOIN rounds ON rounds.id = round_id
@@ -814,7 +874,8 @@ WHERE instance_id = :'instance';
 
 SELECT uuidv7() AS instance \gset
 SELECT jsonb_build_array(jsonb_build_object('seat', 1, 'userId', :'player',
-  'sittingRef', uuidv7(), 'wageredCents', 100, 'netCents', 100)) AS players \gset
+  'tableSessionId', test.session(:'player', 'round'), 'wageredCents', 100,
+  'netCents', 100)) AS players \gset
 SELECT '[{"seat": 1, "hand": 0, "betCents": 100, "netCents": 100, "result": "win", "isDoubled": false, "isNatural": false, "moves": "S", "basicMoves": "S"}]' AS hands \gset
 CREATE FUNCTION pg_temp.save(
   instance uuid, seq bigint, game text, cards_left integer, hi_lo integer,
@@ -846,6 +907,14 @@ SELECT test.fails(
   code, format('an outcome of %s is refused', what))
 FROM (VALUES (NULL, '23502', 'nothing'), ('', '23514', 'no letters'),
   (repeat('9', 21), '23514', '21 letters')) AS wrong (outcome, code, what);
+SELECT test.fails(format('SELECT pg_temp.save(%L, 1, ''blackjack'', 312, 0, %L, %L)',
+    :'instance', jsonb_set(:'players', '{0,tableSessionId}', session_id), :'hands'),
+  code, format('a round %s is refused', what), broken)
+FROM (VALUES
+  (to_jsonb(uuidv7()), '23503', 'in a table session that never was',
+    'round_players_table_session_id_fkey'),
+  ('null', '55000', 'with no table session', NULL)
+) AS wrong (session_id, code, what, broken);
 SELECT test.ok(count(*) = 0, 'none of those left a table or a round')
 FROM tables WHERE instance_id = :'instance';
 SELECT test.ok(pg_temp.save(:'instance', 1, 'blackjack', 312, 0, :'players', :'hands')
@@ -867,8 +936,8 @@ SELECT test.fails(format('SELECT pg_temp.save(%L, 2, %L, NULL, NULL, %L, ''[]'')
 FROM (VALUES ('roulette'), (NULL)) AS wrong (game);
 
 SELECT :'players'::jsonb || jsonb_build_array(jsonb_build_object('seat', 2,
-  'userId', :'player', 'sittingRef', uuidv7(), 'wageredCents', 100,
-  'netCents', 100)) AS two_players \gset
+  'userId', :'player', 'tableSessionId', test.session(:'player', 'round'),
+  'wageredCents', 100, 'netCents', 100)) AS two_players \gset
 SELECT test.fails(format('SELECT pg_temp.save(%L, 2, ''blackjack'', 312, 0, %L, %L)',
     :'instance', :'two_players', :'hands'), '23514',
   'a blackjack round with a seat that has no hand is refused');
@@ -877,9 +946,13 @@ SELECT test.fails(format('SELECT pg_temp.save(%L, 2, ''blackjack'', 312, 0, %L, 
 -- The oldest round has two seats of one player's, and 49 newer ones have one.
 
 SELECT test.new_player(0) AS player_id \gset
+SELECT test.move(:'player_id', 'round', 'buyIn', 0, 0) \g /dev/null
 SELECT uuidv7() AS instance \gset
 SELECT pg_temp.save(:'instance', seq, 'roulette', NULL, NULL,
-  jsonb_path_query_array(replace(:'two_players', :'player', :'player_id')::jsonb,
+  jsonb_path_query_array(
+    replace(replace(:'two_players', :'player', :'player_id'),
+      test.session(:'player', 'round'),
+      test.session(:'player_id', 'round'))::jsonb,
     CASE WHEN seq = 0 THEN '$[*]' ELSE '$[0]' END::jsonpath), '[]')
 FROM generate_series(0, 49) AS seq \g /dev/null
 \set before_ended_at infinity
@@ -1139,7 +1212,7 @@ DELETE FROM lobbies;
 SELECT pg_temp.lobby('BUSY22', 2, 10), pg_temp.lobby('SEAT22', 3, 0) \g /dev/null
 INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
   debt_change_cents)
-VALUES (:'player', 'SEAT22-roulette-1', 'sat', 'buyIn', -100000, 0);
+VALUES (:'player', 'SEAT22-roulette-1', test.session(:'player', 'sat'), 'buyIn', -100000, 0);
 SELECT test.ok(pg_temp.place(:'player', 'NEW222') = 'SEAT22 seated',
   'the lobby where the player has money comes before it, however full');
 SELECT test.ok(pg_temp.place(:'player', 'NEW222', 'SEAT22') = 'SEAT22 seated',
@@ -1160,7 +1233,7 @@ SELECT test.ok(pg_temp.place(:'player', 'NEW222', 'GONE22') = 'SEAT22 seated',
 SELECT test.new_player(100000) AS coded \gset
 INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
   debt_change_cents)
-VALUES (:'coded', 'QUIET2', 'sat', 'buyIn', -100000, 0);
+VALUES (:'coded', 'QUIET2', test.session(:'coded', 'sat'), 'buyIn', -100000, 0);
 DELETE FROM lobbies;
 SELECT pg_temp.lobby('BUSY22', 1, 10), pg_temp.lobby('QUIET2', 0, 10) \g /dev/null
 SELECT test.ok(pg_temp.place(:'coded', 'NEW222') = 'BUSY22',
@@ -1198,7 +1271,8 @@ FROM place_in_lobby('here', :'coded', NULL, '{}', 'NEW333', 10, 3, 5,
 SELECT test.new_player(100000) AS hosted_player \gset
 INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
   debt_change_cents)
-VALUES (:'hosted_player', 'HOSTED-roulette-1', 'sat', 'buyIn', -100000, 0);
+VALUES (:'hosted_player', 'HOSTED-roulette-1',
+  test.session(:'hosted_player', 'sat'), 'buyIn', -100000, 0);
 SELECT test.ok(pg_temp.place(:'hosted_player', 'NEW333') = 'HOSTED seated',
   'one with money there goes there without asking');
 
@@ -1345,19 +1419,21 @@ SELECT pg_temp.lobby('BUSY22', 1, 10), pg_temp.lobby('MONEY2', 0, 10),
   pg_temp.hosted_lobby('HOSTED', :'host', 0, 8) \g /dev/null
 INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
   debt_change_cents)
-VALUES (:'sitter', 'MONEY2-roulette-1', 'left', 'buyIn', -100000, 0);
+VALUES (:'sitter', 'MONEY2-roulette-1', test.session(:'sitter', 'left'), 'buyIn', -100000, 0);
 SELECT test.ok(NOT pg_temp.close('MONEY2'), 'a lobby with money at a table stays');
 SELECT test.ok(NOT pg_temp.close('HOSTED'), 'and so does a hosted one');
 INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
   debt_change_cents)
-VALUES (:'sitter', 'MONEY2-roulette-1', 'left', 'cashOut', 100000, 0),
-  (:'hosted_player', 'HOSTED-roulette-1', 'sat', 'cashOut', 0, 0);
+VALUES (:'sitter', 'MONEY2-roulette-1', test.session(:'sitter', 'left'), 'cashOut',
+    100000, 0),
+  (:'hosted_player', 'HOSTED-roulette-1', test.session(:'hosted_player', 'sat'),
+    'cashOut', 0, 0);
 SELECT test.ok(pg_temp.close('MONEY2'), 'and it closes once that''s cashed out');
 SELECT test.ok(pg_temp.close('HOSTED'), 'and so does a hosted one, even for nothing');
 
 INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
   debt_change_cents)
-VALUES (:'sitter', 'MADE22', 'made', 'buyIn', -100000, 0);
+VALUES (:'sitter', 'MADE22', test.session(:'sitter', 'made'), 'buyIn', -100000, 0);
 SELECT pg_temp.lobby('MADE22', 0, 10) \g /dev/null
 SELECT test.ok(pg_temp.close('MADE22'),
   'money at a table a player made doesn''t keep the lobby with the same code');
@@ -1411,6 +1487,7 @@ SELECT test.ok(NOT :'is_there', 'or of a game it doesn''t have, though the confi
 SELECT test.new_player(100000) AS new_player_id \gset
 INSERT INTO ledger (user_id, table_code, ref, kind, balance_change_cents,
   debt_change_cents)
-VALUES (:'new_player_id', 'SEAT22-blackjack-1', 'sat', 'buyIn', -100000, 0);
+VALUES (:'new_player_id', 'SEAT22-blackjack-1',
+  test.session(:'new_player_id', 'sat'), 'buyIn', -100000, 0);
 :visit_lobby_table \gset
 SELECT test.ok(:'is_there', 'unless they have money there');

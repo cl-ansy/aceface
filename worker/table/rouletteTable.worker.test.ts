@@ -87,7 +87,7 @@ async function clearTable(): Promise<void> {
   await runInDurableObject(table(), async (_, { storage }) => {
     storage.sql.exec(
       `UPDATE table_record
-       SET instance_id = ?, state = ?, sittings = '[]', pending_sit = 'null', outbox = '[]',
+       SET instance_id = ?, state = ?, table_sessions = '[]', pending_sit = 'null', outbox = '[]',
          reported_seats = 0`,
       crypto.randomUUID(),
       JSON.stringify(state),
@@ -122,7 +122,7 @@ type Stored = {
     readonly lastRound: RoundSummary | null;
     readonly nextDeadline: { readonly at: number } | null;
   };
-  readonly sittings: ReadonlyArray<unknown>;
+  readonly tableSessions: ReadonlyArray<unknown>;
   readonly outbox: ReadonlyArray<OutboxItem>;
 };
 
@@ -130,7 +130,7 @@ function stored(): Promise<Stored> {
   return runInDurableObject(table(), (_, { storage }) => {
     const { record } = storage.sql
       .exec<{ record: string }>(
-        `SELECT json_object('state', json(state), 'sittings', json(sittings),
+        `SELECT json_object('state', json(state), 'tableSessions', json(table_sessions),
            'outbox', json(outbox)) AS record FROM table_record`,
       )
       .one();
@@ -399,7 +399,7 @@ describe("a table that dies once a spin is stored", () => {
   });
 });
 
-describe("every sitting ends in one cashOut", () => {
+describe("every table session ends in one cashOut", () => {
   const ENDED = ["grant", "buyIn", "cashOut"];
 
   test("when a player leaves with chips down", async () => {

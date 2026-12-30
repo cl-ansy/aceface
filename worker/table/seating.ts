@@ -1,14 +1,14 @@
 import type { GameClientMessage, HostRefusal } from "@aceface/engine";
 
 import { buyIn, openWallet, refundBuyIn } from "../money.ts";
-import type { LedgerSitting } from "../money.ts";
+import type { LedgerTableSession } from "../money.ts";
 import { withClient } from "../postgres.ts";
 import type { Sender } from "./hostedTable.ts";
 import { walletOf } from "./outboxItems.ts";
 import type { OutboxItem } from "./outboxItems.ts";
 import { sitRefusal } from "./refusals.ts";
 import { RETRY_MS } from "./retries.ts";
-import { isOwed } from "./sittings.ts";
+import { isOwed } from "./tableSessions.ts";
 import type { SocketReports } from "./socketReports.ts";
 import type { PendingSit, TableCore, TableRecord } from "./tableStorage.ts";
 
@@ -37,7 +37,7 @@ type SeatingTable<Seat extends number, Reason extends string> = Pick<
   readonly run: (
     intent: JoinIntent<Seat>,
     userId: string,
-    changes: Pick<TableRecord<unknown, Seat>, "pendingSit" | "sittings">,
+    changes: Pick<TableRecord<unknown, Seat>, "pendingSit" | "tableSessions">,
   ) => Reason | null;
   readonly sendOutbox: (
     isWanted: (item: OutboxItem) => boolean,
@@ -107,7 +107,7 @@ export function createSeating<Seat extends number, Reason extends string>(
     if (limit !== null) {
       return limit;
     }
-    if (isOwed(currentRecord().sittings, userId)) {
+    if (isOwed(currentRecord().tableSessions, userId)) {
       await sendOutbox(({ entry }) => walletOf(entry) === userId);
     }
     const refusal = hostRefusal(sender, message);
@@ -133,7 +133,7 @@ export function createSeating<Seat extends number, Reason extends string>(
       return join(
         pendingSit,
         await answerInTime(
-          withClient((client) => buyIn(client, ledgerSitting(pendingSit))),
+          withClient((client) => buyIn(client, ledgerTableSession(pendingSit))),
           "Postgres took too long to answer a buy-in",
         ),
       );
@@ -177,8 +177,8 @@ export function createSeating<Seat extends number, Reason extends string>(
       sitRejection(userId, balanceCents) ??
       run({ type: "join", seat, balanceCents }, userId, {
         pendingSit: null,
-        sittings: [
-          ...currentRecord().sittings,
+        tableSessions: [
+          ...currentRecord().tableSessions,
           { ref, seat, userId, status: "seated", owedCents: 0, markerKeys: [] },
         ],
       })
@@ -189,7 +189,7 @@ export function createSeating<Seat extends number, Reason extends string>(
   async function refund(pendingSit: PendingSit<Seat>): Promise<void> {
     try {
       await withClient((client) =>
-        refundBuyIn(client, ledgerSitting(pendingSit)),
+        refundBuyIn(client, ledgerTableSession(pendingSit)),
       );
       // Another try can have finished first, and someone else be sitting down.
       if (currentRecord().pendingSit === pendingSit) {
@@ -205,7 +205,10 @@ export function createSeating<Seat extends number, Reason extends string>(
     }
   }
 
-  function ledgerSitting({ ref, userId }: PendingSit<Seat>): LedgerSitting {
+  function ledgerTableSession({
+    ref,
+    userId,
+  }: PendingSit<Seat>): LedgerTableSession {
     return { userId, tableId: name, ref };
   }
 

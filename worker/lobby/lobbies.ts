@@ -175,8 +175,9 @@ export async function visitLobby(
        ON CONFLICT DO NOTHING
      )
      SELECT code, games, EXISTS (
-       SELECT FROM open_sittings
-       WHERE user_id = $3 AND starts_with(table_code, visited.code || '-')
+       SELECT FROM table_sessions
+       WHERE user_id = $3 AND closed_at IS NULL
+         AND starts_with(table_code, visited.code || '-')
      ) AS "hasSeat"
      FROM visited`,
     [deployment, code, userId, now],
@@ -303,7 +304,8 @@ export async function visitLobbyTable(
          CASE WHEN games IS NULL THEN $4::boolean
            ELSE cardinality(array_positions(games, $7::text)) >= $8 END
          OR EXISTS (
-           SELECT FROM open_sittings WHERE user_id = $5 AND table_code = $3
+           SELECT FROM table_sessions
+           WHERE user_id = $5 AND table_code = $3 AND closed_at IS NULL
          )
        )
        RETURNING code

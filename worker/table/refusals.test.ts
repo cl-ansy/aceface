@@ -1,12 +1,12 @@
 import { describe, expect, test } from "vitest";
 
 import { actionRefusal, sitRefusal } from "./refusals.ts";
-import type { Sitting } from "./sittings.ts";
+import type { TableSession } from "./tableSessions.ts";
 
 const SEQ = 40;
 const ANN = { userId: "ann", movedSeq: 0 };
 
-const ANN_SEATED: Sitting<number> = {
+const ANN_SEATED: TableSession<number> = {
   ref: "a",
   seat: 3,
   userId: "ann",
@@ -14,9 +14,12 @@ const ANN_SEATED: Sitting<number> = {
   owedCents: 0,
   markerKeys: [],
 };
-const ANN_SETTLING: Sitting<number> = { ...ANN_SEATED, status: "settling" };
-const ANN_OWED: Sitting<number> = { ...ANN_SEATED, status: "owed" };
-const BOB_SEATED: Sitting<number> = {
+const ANN_SETTLING: TableSession<number> = {
+  ...ANN_SEATED,
+  status: "settling",
+};
+const ANN_OWED: TableSession<number> = { ...ANN_SEATED, status: "owed" };
+const BOB_SEATED: TableSession<number> = {
   ...ANN_SEATED,
   ref: "b",
   seat: 5,
@@ -25,16 +28,16 @@ const BOB_SEATED: Sitting<number> = {
 const BOB_SITTING_DOWN = { ref: "c", seat: 7, userId: "bob" };
 
 describe("a sit", () => {
-  const EMPTY = { sittings: [], pendingSit: null };
+  const EMPTY = { tableSessions: [], pendingSit: null };
 
   test("is let through at a free seat", () => {
-    const record = { ...EMPTY, sittings: [BOB_SEATED] };
+    const record = { ...EMPTY, tableSessions: [BOB_SEATED] };
 
     expect(sitRefusal(record, ANN, { seat: 3, seq: SEQ })).toBeNull();
   });
 
   test("is refused in a taken seat", () => {
-    const record = { ...EMPTY, sittings: [BOB_SEATED] };
+    const record = { ...EMPTY, tableSessions: [BOB_SEATED] };
 
     expect(sitRefusal(record, ANN, { seat: 5, seq: SEQ })).toBe("seatTaken");
   });
@@ -42,14 +45,14 @@ describe("a sit", () => {
   test("is let through where a player has left a hand in the round", () => {
     const record = {
       ...EMPTY,
-      sittings: [{ ...BOB_SEATED, status: "settling" as const }],
+      tableSessions: [{ ...BOB_SEATED, status: "settling" as const }],
     };
 
     expect(sitRefusal(record, ANN, { seat: 5, seq: SEQ })).toBeNull();
   });
 
   test("is refused while the player's last hand is in the round", () => {
-    const record = { ...EMPTY, sittings: [ANN_SETTLING] };
+    const record = { ...EMPTY, tableSessions: [ANN_SETTLING] };
 
     expect(sitRefusal(record, ANN, { seat: 1, seq: SEQ })).toBe(
       "handUnsettled",
@@ -57,7 +60,7 @@ describe("a sit", () => {
   });
 
   test("is refused while the player's payout is on its way", () => {
-    const record = { ...EMPTY, sittings: [ANN_OWED] };
+    const record = { ...EMPTY, tableSessions: [ANN_OWED] };
 
     expect(sitRefusal(record, ANN, { seat: 1, seq: SEQ })).toBe("tableBusy");
   });
@@ -65,7 +68,7 @@ describe("a sit", () => {
   test("isn't held up by another player's payout", () => {
     const record = {
       ...EMPTY,
-      sittings: [{ ...BOB_SEATED, status: "owed" as const }],
+      tableSessions: [{ ...BOB_SEATED, status: "owed" as const }],
     };
 
     expect(sitRefusal(record, ANN, { seat: 5, seq: SEQ })).toBeNull();
@@ -91,7 +94,7 @@ describe("a sit", () => {
 
   describe("with more than one thing wrong", () => {
     const record = {
-      sittings: [ANN_SETTLING, BOB_SEATED],
+      tableSessions: [ANN_SETTLING, BOB_SEATED],
       pendingSit: BOB_SITTING_DOWN,
     };
 
@@ -116,7 +119,7 @@ describe("a sit", () => {
 });
 
 describe("an action", () => {
-  const RECORD = { sittings: [ANN_SEATED, BOB_SEATED] };
+  const RECORD = { tableSessions: [ANN_SEATED, BOB_SEATED] };
 
   test("is let through at the player's own seat", () => {
     const refusal = actionRefusal(RECORD, ANN, { seat: 3, seq: SEQ }, false);
@@ -132,9 +135,9 @@ describe("an action", () => {
 
   test.each([ANN_SETTLING, ANN_OWED])(
     "is refused at a seat the player has left, while they're $status",
-    (sitting) => {
+    (tableSession) => {
       const refusal = actionRefusal(
-        { sittings: [sitting] },
+        { tableSessions: [tableSession] },
         ANN,
         { seat: 3, seq: SEQ },
         false,

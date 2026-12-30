@@ -8,8 +8,8 @@ import type {
 import { payoutEntry } from "../ledgerEntries.ts";
 import type { LedgerEntry } from "../money.ts";
 import { RETRY_MS, retryDelay } from "./retries.ts";
-import { sittingInRound, sittingsAfter } from "./sittings.ts";
-import type { Sitting } from "./sittings.ts";
+import { tableSessionInRound, tableSessionsAfter } from "./tableSessions.ts";
+import type { TableSession } from "./tableSessions.ts";
 import type { TableRecord } from "./tableStorage.ts";
 
 /** A round that's over, for its history. What's optional is missing from one stored before Postgres, which won't take it. */
@@ -24,7 +24,7 @@ export type RoundEntry = {
     readonly seat: number;
     readonly userId: string;
     readonly netCents: number;
-    readonly sittingRef?: string;
+    readonly tableSessionId?: string;
     readonly wageredCents?: number;
   }>;
   readonly outcome?: string;
@@ -96,9 +96,12 @@ export function owedAfterIntent<Seat extends number, Event extends GameEvent>(
   tableId: string,
   {
     instanceId,
-    sittings: before,
+    tableSessions: before,
     outbox,
-  }: Pick<TableRecord<unknown, Seat>, "instanceId" | "sittings" | "outbox">,
+  }: Pick<
+    TableRecord<unknown, Seat>,
+    "instanceId" | "tableSessions" | "outbox"
+  >,
   game: EventReader<Seat, Event>,
   {
     state,
@@ -109,17 +112,18 @@ export function owedAfterIntent<Seat extends number, Event extends GameEvent>(
   },
   now: number,
 ): {
-  readonly sittings: ReadonlyArray<Sitting<Seat>>;
+  readonly tableSessions: ReadonlyArray<TableSession<Seat>>;
   readonly outbox: ReadonlyArray<OutboxItem>;
   readonly dropped: ReadonlyArray<OutboxItem>;
 } {
-  const { sittings, payments } = sittingsAfter(
+  const { tableSessions, payments } = tableSessionsAfter(
     before,
     events.map(game.walletChange).filter((change) => change !== null),
     state.round?.departedSeats ?? [],
   );
-  const payouts = payments.map(({ sitting: { userId, ref }, kind, cents }) =>
-    payoutEntry({ userId, tableId, ref }, kind, cents),
+  const payouts = payments.map(
+    ({ tableSession: { userId, ref }, kind, cents }) =>
+      payoutEntry({ userId, tableId, ref }, kind, cents),
   );
   const rounds = events.flatMap((event): ReadonlyArray<RoundEntry> => {
     const result = game.roundResult(event);
@@ -134,8 +138,8 @@ export function owedAfterIntent<Seat extends number, Event extends GameEvent>(
         endedAtSeconds: Math.floor(now / 1000),
         summary: result.summary,
         players: result.seats.map(({ seat, wageredCents, netCents }) => {
-          const { userId, ref } = sittingInRound(before, seat);
-          return { seat, userId, sittingRef: ref, wageredCents, netCents };
+          const { userId, ref } = tableSessionInRound(before, seat);
+          return { seat, userId, tableSessionId: ref, wageredCents, netCents };
         }),
         outcome: result.outcome,
         hands: result.hands,
@@ -147,7 +151,7 @@ export function owedAfterIntent<Seat extends number, Event extends GameEvent>(
     ...outbox,
     ...[...payouts, ...rounds].map((entry) => newItem(entry, now)),
   ]);
-  return { sittings, outbox: kept, dropped };
+  return { tableSessions, outbox: kept, dropped };
 }
 
 /**
@@ -178,19 +182,22 @@ export function nextSend(
   };
 }
 
-/** What's left once Postgres has these entries or never will. A sitting goes with its `cashOut`. */
+/** What's left once Postgres has these entries or never will. A table session goes with its `cashOut`. */
 export function owedAfterSend<Seat extends number>(
-  { sittings, outbox }: Pick<TableRecord<unknown, Seat>, "sittings" | "outbox">,
+  {
+    tableSessions,
+    outbox,
+  }: Pick<TableRecord<unknown, Seat>, "tableSessions" | "outbox">,
   done: ReadonlyArray<OutboxEntry>,
 ): {
-  readonly sittings: ReadonlyArray<Sitting<Seat>>;
+  readonly tableSessions: ReadonlyArray<TableSession<Seat>>;
   readonly outbox: ReadonlyArray<OutboxItem>;
 } {
   const endedRefs = new Set(
     done.flatMap(({ kind, ref }) => (kind === "cashOut" ? [ref] : [])),
   );
   return {
-    sittings: sittings.filter(({ ref }) => !endedRefs.has(ref)),
+    tableSessions: tableSessions.filter(({ ref }) => !endedRefs.has(ref)),
     outbox: outbox.filter(({ entry }) => !done.includes(entry)),
   };
 }

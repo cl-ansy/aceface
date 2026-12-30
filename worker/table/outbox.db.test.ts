@@ -15,7 +15,7 @@ import { sendEntries } from "./outbox.ts";
 import type { RoundEntry } from "./outboxItems.ts";
 import { payoutEntry, seatMarkerEntry } from "../ledgerEntries.ts";
 import { buyIn, readWallet } from "../money.ts";
-import type { LedgerSitting } from "../money.ts";
+import type { LedgerTableSession } from "../money.ts";
 import { requestPool, withClient } from "../postgres.ts";
 import { acceptAll, refuseLedger } from "../testing/ledger.ts";
 import { insertUser, playerWith } from "../testing/postgresPlayers.ts";
@@ -35,11 +35,11 @@ const WALLET_CENTS = 700;
 const db = requestPool();
 
 let userId: string;
-let sitting: LedgerSitting;
+let tableSession: LedgerTableSession;
 
 beforeEach(async () => {
   userId = await withClient((client) => playerWith(client, WALLET_CENTS));
-  sitting = await sittingOf(userId);
+  tableSession = await tableSessionOf(userId);
 });
 
 afterEach(async () => {
@@ -50,7 +50,7 @@ afterEach(async () => {
 afterAll(() => db.end());
 
 /** The player's whole wallet at a table. */
-async function sittingOf(id: string): Promise<LedgerSitting> {
+async function tableSessionOf(id: string): Promise<LedgerTableSession> {
   const opened = { userId: id, tableId: "roulette", ref: crypto.randomUUID() };
   await buyIn(db, opened);
   return opened;
@@ -68,7 +68,7 @@ function roundOf(changes: Partial<RoundEntry> = {}): RoundEntry {
       {
         seat: 1,
         userId,
-        sittingRef: sitting.ref,
+        tableSessionId: tableSession.ref,
         wageredCents: 100,
         netCents: 100,
       },
@@ -78,6 +78,13 @@ function roundOf(changes: Partial<RoundEntry> = {}): RoundEntry {
     shoe: null,
     ...changes,
   };
+}
+
+function playersWithNoTableSession(): RoundEntry["players"] {
+  return roundOf().players.map((player) => ({
+    ...player,
+    tableSessionId: undefined,
+  }));
 }
 
 async function roundsAt({ ref }: RoundEntry): Promise<ReadonlyArray<unknown>> {
@@ -151,7 +158,19 @@ describe("a round", () => {
         })),
       }),
     ],
-    ["stored before it had an outcome", () => ({ outcome: undefined })],
+    [
+      "in a table session that never was",
+      () => ({
+        players: roundOf().players.map((player) => ({
+          ...player,
+          tableSessionId: crypto.randomUUID(),
+        })),
+      }),
+    ],
+    [
+      "stored before it had an outcome or a table session",
+      () => ({ outcome: undefined, players: playersWithNoTableSession() }),
+    ],
     ["that breaks a table's own CHECK", () => ({ outcome: "" })],
   ])("%s is refused for good", async (_name, changes) => {
     const round = roundOf(changes());
@@ -162,6 +181,19 @@ describe("a round", () => {
       recorded: [],
       refused: [{ entry: round }],
       failures: [],
+    });
+    expect(await roundsAt(round)).toEqual([]);
+  });
+
+  test("with no table session, as the Worker before them sends it, is one to send again", async () => {
+    const round = roundOf({ players: playersWithNoTableSession() });
+
+    const result = await sendEntries(ROULETTE, [round]);
+
+    expect(result).toMatchObject({
+      recorded: [],
+      refused: [],
+      failures: [{ entry: round }],
     });
     expect(await roundsAt(round)).toEqual([]);
   });
@@ -186,11 +218,11 @@ describe("a round", () => {
 describe("money", () => {
   test("of a player from before Postgres is refused for good, and the rest is paid", async () => {
     const theirs = payoutEntry(
-      { ...sitting, userId: OLD_USER_ID },
+      { ...tableSession, userId: OLD_USER_ID },
       "cashOut",
       WALLET_CENTS,
     );
-    const ours = payoutEntry(sitting, "cashOut", WALLET_CENTS);
+    const ours = payoutEntry(tableSession, "cashOut", WALLET_CENTS);
 
     const result = await sendEntries(ROULETTE, [theirs, ours]);
 
@@ -204,18 +236,29 @@ describe("money", () => {
 
   test("of a player with no wallet is refused for good", async () => {
     const id = await withClient(insertUser);
-    const cashOut = payoutEntry({ ...sitting, userId: id }, "cashOut", 1);
+    const cashOut = payoutEntry({ ...tableSession, userId: id }, "cashOut", 1);
 
     const { refused } = await sendEntries(ROULETTE, [cashOut]);
 
     expect(refused).toMatchObject([{ entry: cashOut }]);
   });
 
-  test("of a marker from before Postgres, with no sitting, is refused for good", async () => {
+  test("of a marker from before Postgres, with no table session, is refused for good", async () => {
     const marker = {
-      ...seatMarkerEntry(sitting, crypto.randomUUID()),
-      sittingRef: undefined,
+      ...seatMarkerEntry(tableSession, crypto.randomUUID()),
+      tableSessionId: undefined,
     };
+
+    const { refused } = await sendEntries(ROULETTE, [marker]);
+
+    expect(refused).toMatchObject([{ entry: marker }]);
+  });
+
+  test("of a marker in a table session that never was is refused for good", async () => {
+    const marker = seatMarkerEntry(
+      { ...tableSession, ref: crypto.randomUUID() },
+      crypto.randomUUID(),
+    );
 
     const { refused } = await sendEntries(ROULETTE, [marker]);
 
@@ -224,11 +267,11 @@ describe("money", () => {
 
   test("that's refused doesn't hold back the player's own", async () => {
     const wrong = payoutEntry(
-      { ...sitting, ref: crypto.randomUUID() },
+      { ...tableSession, ref: crypto.randomUUID() },
       "earlyCashOut",
       1,
     );
-    const right = payoutEntry(sitting, "cashOut", WALLET_CENTS);
+    const right = payoutEntry(tableSession, "cashOut", WALLET_CENTS);
 
     await sendEntries(ROULETTE, [wrong, right]);
 
@@ -236,7 +279,7 @@ describe("money", () => {
   });
 
   test("that fails for now is one to send again", async () => {
-    const cashOut = payoutEntry(sitting, "cashOut", WALLET_CENTS);
+    const cashOut = payoutEntry(tableSession, "cashOut", WALLET_CENTS);
     await refuseLedger("TRUE");
 
     const result = await sendEntries(ROULETTE, [cashOut]);
@@ -249,11 +292,11 @@ describe("money", () => {
   });
 
   test("that breaks a table's own CHECK is one to send again, and goes in once it's right", async () => {
-    const wrong = payoutEntry(sitting, "cashOut", -1);
+    const wrong = payoutEntry(tableSession, "cashOut", -1);
 
     const { refused, failures } = await sendEntries(ROULETTE, [wrong]);
     await sendEntries(ROULETTE, [
-      payoutEntry(sitting, "cashOut", WALLET_CENTS),
+      payoutEntry(tableSession, "cashOut", WALLET_CENTS),
     ]);
 
     expect(refused).toEqual([]);
@@ -262,7 +305,7 @@ describe("money", () => {
   });
 
   test("goes in when a round with it is refused", async () => {
-    const cashOut = payoutEntry(sitting, "cashOut", WALLET_CENTS);
+    const cashOut = payoutEntry(tableSession, "cashOut", WALLET_CENTS);
 
     const { recorded } = await sendEntries(ROULETTE, [
       roundOf({ players: [] }),
@@ -290,8 +333,8 @@ test("nothing more is sent once an entry is never answered", async () => {
 test("nothing more is sent once the money is never answered", async () => {
   const other = await withClient((client) => playerWith(client, WALLET_CENTS));
   const entries = [
-    payoutEntry(sitting, "cashOut", WALLET_CENTS),
-    payoutEntry(await sittingOf(other), "cashOut", WALLET_CENTS),
+    payoutEntry(tableSession, "cashOut", WALLET_CENTS),
+    payoutEntry(await tableSessionOf(other), "cashOut", WALLET_CENTS),
     roundOf(),
   ];
   hangNextQuery(/record_entries/);
@@ -309,7 +352,7 @@ test("nothing more is sent once the money is never answered", async () => {
 });
 
 test("no round is sent once money sent alone is never answered", async () => {
-  const cashOut = payoutEntry(sitting, "cashOut", WALLET_CENTS);
+  const cashOut = payoutEntry(tableSession, "cashOut", WALLET_CENTS);
   const round = roundOf();
   interceptQuery(/record_entries/, () =>
     Promise.reject(new DatabaseError("Postgres is busy", 0, "error")),
@@ -331,7 +374,7 @@ test("nothing is refused while Postgres is down", async () => {
 
   const result = await sendEntries(ROULETTE, [
     roundOf(),
-    payoutEntry(sitting, "cashOut", WALLET_CENTS),
+    payoutEntry(tableSession, "cashOut", WALLET_CENTS),
   ]);
 
   expect(result).toEqual({

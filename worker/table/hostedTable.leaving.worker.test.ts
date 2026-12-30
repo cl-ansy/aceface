@@ -19,8 +19,8 @@ import {
   idleSeatsReleased,
   leave,
   LOSING_SHOE,
-  openSitting,
-  openSittingOf,
+  openTableSession,
+  openTableSessionOf,
   outboxSent,
   PAYOUT,
   payouts,
@@ -61,14 +61,14 @@ describe("a table where nobody bets", () => {
   test("keeps nothing of theirs", async () => {
     const { three, five } = await idleSeatsReleased();
 
-    const { state, sittings, outbox } = await stored();
-    expect({ seats: state.seats, sittings, outbox }).toEqual({
+    const { state, tableSessions, outbox } = await stored();
+    expect({ seats: state.seats, tableSessions, outbox }).toEqual({
       seats: {},
-      sittings: [],
+      tableSessions: [],
       outbox: [],
     });
     for (const { guest } of [three, five]) {
-      expect(await openSitting(guest)).toBeNull();
+      expect(await openTableSession(guest)).toBeNull();
     }
     // Only the cleanup is left, a day away.
     expect(await alarmTime()).toBeGreaterThan(Date.now() + MAX_RETRY_MS);
@@ -81,7 +81,7 @@ describe("a table where nobody bets", () => {
     await three.player.until("seatJoined");
     five.player.sit(5);
     await waitFor(async () => {
-      expect((await stored()).sittings).toHaveLength(2);
+      expect((await stored()).tableSessions).toHaveLength(2);
     });
 
     expect((await stored()).state.seats).toMatchObject({
@@ -195,11 +195,11 @@ describe("a marker at a seat", () => {
   test("isn't lent again by a request the table hears late", async () => {
     const { guest, player } = await brokeAtSeat();
     const key = crypto.randomUUID();
-    const sitting = await openSittingOf(guest);
+    const tableSession = await openTableSessionOf(guest);
     await postMarker(guest, key);
     await loseMarker(player);
 
-    const late = await blackjackTable().takeMarker(sitting, key);
+    const late = await blackjackTable().takeMarker(tableSession, key);
 
     expect(late).toEqual({ ok: true, applied: false });
     expect((await stored()).state.seats[3]?.balanceCents).toBe(0);
@@ -208,7 +208,7 @@ describe("a marker at a seat", () => {
   test("isn't lent again once the player has left and sat again", async () => {
     const { guest, player } = await brokeAtSeat();
     const key = crypto.randomUUID();
-    const sitting = await openSittingOf(guest);
+    const tableSession = await openTableSessionOf(guest);
     await postMarker(guest, key);
     await loseMarker(player);
     await leave(player, 3);
@@ -218,7 +218,7 @@ describe("a marker at a seat", () => {
     await player.until("seatJoined");
     await loseMarker(player);
 
-    const late = await blackjackTable().takeMarker(sitting, key);
+    const late = await blackjackTable().takeMarker(tableSession, key);
 
     expect(late).toEqual({ ok: false, reason: "notBroke" });
     expect((await stored()).state.seats[3]?.balanceCents).toBe(0);
@@ -237,7 +237,7 @@ describe("a marker at a seat", () => {
     const { guest } = await brokeAtSeat();
     await refuseLedger("TRUE");
     await blackjackTable().takeMarker(
-      await openSittingOf(guest),
+      await openTableSessionOf(guest),
       crypto.randomUUID(),
     );
     await acceptAll();
@@ -259,7 +259,7 @@ describe("leaving between rounds", () => {
     await outboxSent();
 
     expect(await wallet(guest)).toEqual(FULL_WALLET);
-    expect((await stored()).sittings).toEqual([]);
+    expect((await stored()).tableSessions).toEqual([]);
   });
 
   test("works for a player who closes the tab right after", async () => {
@@ -301,7 +301,9 @@ describe("leaving between rounds", () => {
 describe("a round that's over", () => {
   test("is in the history with who played it", async () => {
     const { three, five } = await dealtRound();
-    const [threeRef, fiveRef] = (await stored()).sittings.map(({ ref }) => ref);
+    const [threeRef, fiveRef] = (await stored()).tableSessions.map(
+      ({ ref }) => ref,
+    );
     await leave(three.player, 3);
     await seated(3);
 
@@ -317,7 +319,7 @@ describe("a round that's over", () => {
     );
     const { rows } = await db.query(
       `SELECT code AS "tableId", game, summary, ended_at AS "endedAt",
-         (SELECT json_agg(json_build_array(seat, user_id, sitting_ref,
+         (SELECT json_agg(json_build_array(seat, user_id, table_session_id,
             wagered_cents, net_cents) ORDER BY seat)
           FROM round_players WHERE round_id = rounds.id) AS players,
          (SELECT json_agg(json_build_array(seat, moves) ORDER BY seat)

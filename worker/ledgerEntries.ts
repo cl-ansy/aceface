@@ -1,31 +1,36 @@
 import { MARKER_CENTS } from "@aceface/engine";
 
-import type { LedgerEntry, LedgerSitting } from "./money.ts";
+import type { LedgerEntry, LedgerTableSession } from "./money.ts";
 
 /** The ledger's table code for money that moves at no table. */
 export const NO_TABLE = "wallet";
 
 /** A marker lent at a seat: the chips are already there, so only the debt moves. */
 export function seatMarkerEntry(
-  sitting: LedgerSitting,
+  tableSession: LedgerTableSession,
   key: string,
 ): LedgerEntry {
   return {
-    userId: sitting.userId,
+    userId: tableSession.userId,
     tableId: NO_TABLE,
     ref: key,
     kind: "marker",
     balanceChangeCents: 0,
     debtChangeCents: MARKER_CENTS,
-    sittingRef: sitting.ref,
+    tableSessionId: tableSession.ref,
   };
 }
 
 /** Money a table pays a player who left it. */
 export function payoutEntry(
-  sitting: LedgerSitting,
+  tableSession: LedgerTableSession,
   kind: "earlyCashOut" | "cashOut",
   cents: number,
 ): LedgerEntry {
-  return { ...sitting, kind, balanceChangeCents: cents, debtChangeCents: 0 };
+  return {
+    ...tableSession,
+    kind,
+    balanceChangeCents: cents,
+    debtChangeCents: 0,
+  };
 }

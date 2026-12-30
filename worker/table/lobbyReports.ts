@@ -4,7 +4,7 @@ import { exports } from "cloudflare:workers";
 import { parseLobbyTable } from "../../apiContract.ts";
 import type { TableTelling } from "../lobby/lobbyView.ts";
 import { RETRY_MS } from "./retries.ts";
-import { seatedSittings } from "./sittings.ts";
+import { seatedTableSessions } from "./tableSessions.ts";
 import type { TableCore } from "./tableStorage.ts";
 import type { TableSummary } from "./tableSummaries.ts";
 
@@ -31,14 +31,14 @@ export function createLobbyReports(
 
   function currentTelling(): TableTelling {
     const { phase, taken } = currentSummary();
-    const sittings = seatedSittings(currentRecord().sittings);
+    const tableSessions = seatedTableSessions(currentRecord().tableSessions);
     return {
       phase,
       taken: taken.flatMap(({ seat, betCents }) => {
-        const sitting = sittings.find((held) => held.seat === seat);
-        return sitting === undefined
+        const tableSession = tableSessions.find((held) => held.seat === seat);
+        return tableSession === undefined
           ? []
-          : [{ seat, userId: sitting.userId, betCents }];
+          : [{ seat, userId: tableSession.userId, betCents }];
       }),
     };
   }

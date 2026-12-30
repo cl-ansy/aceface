@@ -14,11 +14,11 @@ import {
 } from "./accountWrites.ts";
 import type { AccountLink } from "./accountWrites.ts";
 import { reserveGuess } from "./passwordGuesses.ts";
-import { seatMarkerEntry } from "../ledgerEntries.ts";
-import { readWallet, recordEntries, SAVED_BALANCE_CENTS } from "../money.ts";
+import { readWallet, SAVED_BALANCE_CENTS } from "../money.ts";
 import {
   insertSession,
   insertUser,
+  owe,
   playerWith,
   savedPlayer,
 } from "../testing/postgresPlayers.ts";
@@ -183,10 +183,7 @@ describe("a guest who uses a link to save", () => {
 
   test("has no debt, and a low balance topped up", async () => {
     const userId = await playerWith(client, LOW_CENTS);
-    const sitting = { userId, tableId: "main", ref: crypto.randomUUID() };
-    await recordEntries(client, [
-      seatMarkerEntry(sitting, crypto.randomUUID()),
-    ]);
+    await owe(client, userId);
 
     await use(await sendSaveLink(userId));
 
