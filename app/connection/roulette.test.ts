@@ -39,3 +39,29 @@ it("leaves bets that opened no window without a time", () => {
 
   expect(moved).toMatchObject({ events: [{ deadlineAt: null }] });
 });
+
+it("moves when the ball lands, in the view and its event alike", () => {
+  const { table } = windowOpened();
+  const spun = table.expire();
+  const landsAt = spun.view.ballLandsAt ?? 0;
+
+  const moved = onOwnClock({ ...spun, sentAt: 0 }, AHEAD_MS);
+
+  expect(moved).toMatchObject({
+    view: { ballLandsAt: landsAt + AHEAD_MS },
+    events: expect.arrayContaining([
+      expect.objectContaining({
+        type: "roundEnded",
+        ballLandsAt: landsAt + AHEAD_MS,
+      }),
+    ]),
+  });
+});
+
+it("leaves a table with no spin yet without a landing", () => {
+  const { table } = windowOpened();
+
+  const moved = onOwnClock({ ...table.snapshot(), sentAt: 0 }, AHEAD_MS);
+
+  expect(moved.view.ballLandsAt).toBeNull();
+});

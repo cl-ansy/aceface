@@ -55,7 +55,7 @@ export function onOwnClock(
   { sentAt: _sentAt, ...message }: Stamped<TableMessage>,
   aheadMs: number,
 ): TableMessage {
-  const { round, deadline } = message.view;
+  const { round, deadline, lastRoundEndedAt } = message.view;
   const view: TableView = {
     ...message.view,
     round: round && {
@@ -63,6 +63,8 @@ export function onOwnClock(
       opensAt: round.opensAt === null ? null : round.opensAt + aheadMs,
     },
     deadline: deadline && { ...deadline, at: deadline.at + aheadMs },
+    lastRoundEndedAt:
+      lastRoundEndedAt === null ? null : lastRoundEndedAt + aheadMs,
   };
   return message.kind === "snapshot"
     ? { ...message, view }
@@ -87,6 +89,8 @@ function shiftTimes(event: ClientEvent, byMs: number): ClientEvent {
         opensAt: event.opensAt + byMs,
         deadlineAt: event.deadlineAt + byMs,
       };
+    case "roundEnded":
+      return { ...event, endedAt: event.endedAt + byMs };
     default:
       return "deadlineAt" in event && event.deadlineAt !== null
         ? { ...event, deadlineAt: event.deadlineAt + byMs }

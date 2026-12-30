@@ -44,7 +44,10 @@ export function localRoulette() {
   };
 }
 
-function shiftDeadline(event: ClientEvent, byMs: number): ClientEvent {
+function shiftTimes(event: ClientEvent, byMs: number): ClientEvent {
+  if (event.type === "roundEnded") {
+    return { ...event, ballLandsAt: event.ballLandsAt + byMs };
+  }
   return event.type === "betsSet" && event.deadlineAt !== null
     ? { ...event, deadlineAt: event.deadlineAt + byMs }
     : event;
@@ -55,17 +58,18 @@ export function onOwnClock(
   { sentAt: _sentAt, ...message }: Stamped<TableMessage>,
   aheadMs: number,
 ): TableMessage {
-  const { deadline } = message.view;
+  const { deadline, ballLandsAt } = message.view;
   const view: TableView = {
     ...message.view,
     deadline: deadline && { ...deadline, at: deadline.at + aheadMs },
+    ballLandsAt: ballLandsAt === null ? null : ballLandsAt + aheadMs,
   };
   return message.kind === "snapshot"
     ? { ...message, view }
     : {
         ...message,
         view,
-        events: message.events.map((event) => shiftDeadline(event, aheadMs)),
+        events: message.events.map((event) => shiftTimes(event, aheadMs)),
       };
 }
 
