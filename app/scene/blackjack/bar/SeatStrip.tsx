@@ -142,7 +142,7 @@ export function SeatStrip({
                 action.letter && LETTERED,
               )}
               shortcut={action.letter}
-              isBest={action.isBest}
+              isHinted={action.isHinted}
               disabled={action.disabled}
               onClick={action.onClick}
             >

@@ -23,15 +23,15 @@ it("tells only assistive tech an icon's key", () => {
   expect(markup).toMatch(/^<button[^>]*aria-keyshortcuts="U"[^>]*><\/button>$/);
 });
 
-describe("Button for the best play", () => {
-  const markup = renderToStaticMarkup(<Button isBest>Hit</Button>);
+describe("Button for a hinted play", () => {
+  const markup = renderToStaticMarkup(<Button isHinted>Hit</Button>);
 
   it("has the mark its ring is drawn on", () => {
-    expect(markup).toMatch(/<button[^>]*data-best="true"/);
+    expect(markup).toMatch(/<button[^>]*data-hinted="true"/);
   });
 
   it("says so to a screen reader", () => {
-    expect(markup).toContain('<span class="sr-only">(best play)</span>');
+    expect(markup).toContain('<span class="sr-only">(hint)</span>');
   });
 });
 

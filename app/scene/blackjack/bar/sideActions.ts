@@ -19,14 +19,14 @@ export function sideActions(
     canSend,
     isTrying,
     hasChips,
-    isSurrenderBest,
+    isSurrenderHinted,
     handlers,
   }: {
     readonly canSend: boolean;
     /** Whether a stopped connection is trying again. */
     readonly isTrying: boolean;
     readonly hasChips: boolean;
-    readonly isSurrenderBest: boolean;
+    readonly isSurrenderHinted: boolean;
     readonly handlers: SideHandlers;
   },
 ): ReadonlyArray<SideAction> {
@@ -69,7 +69,7 @@ export function sideActions(
               label: PLAY_ACTION_LABELS.surrender,
               letter: TABLE_KEYS.surrender,
               disabled: !canSend,
-              isBest: isSurrenderBest,
+              isHinted: isSurrenderHinted,
               onClick: handlers.surrender,
             },
           ]

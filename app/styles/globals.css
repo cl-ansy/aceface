@@ -190,7 +190,7 @@
 
 /*
   A key's lip and what pressing and focusing it do. Its colors are the
-  Button's. The best play's ring is outside the key and focus is inside its
+  Button's. A hint's ring is outside the key and focus is inside its
   face, so both show at once.
 */
 @utility key {
@@ -199,7 +199,7 @@
   border-radius: var(--radius-control);
   outline: none;
 
-  &[data-best] {
+  &[data-hinted] {
     outline: 3px solid var(--color-hint);
     outline-offset: 2px;
   }

@@ -7,7 +7,7 @@ export type SideAction = {
   readonly Icon?: IconType;
   readonly letter?: string;
   readonly disabled: boolean;
-  /** Basic strategy's pick, while hints are on. */
-  readonly isBest?: boolean;
+  /** Whether a hint picks this key. */
+  readonly isHinted?: boolean;
   readonly onClick: () => void;
 };

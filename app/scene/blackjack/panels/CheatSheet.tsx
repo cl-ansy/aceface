@@ -79,7 +79,7 @@ function Chart({ rules, spot }: { rules: TableRules; spot: ChartSpot | null }) {
         border-spacing-0.5"
     >
       <caption className="sr-only">
-        The best play for each hand, by the dealer&apos;s up card
+        Basic strategy&apos;s play for each hand, by the dealer&apos;s up card
       </caption>
       <thead className="bg-surface sticky top-0 z-20">
         <tr>

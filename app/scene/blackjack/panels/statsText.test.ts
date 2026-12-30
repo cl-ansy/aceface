@@ -54,7 +54,7 @@ describe("statsSummary", () => {
       ["Net", "+15 credits"],
       ["Biggest net win", "300 credits"],
       ["Decisions", "1,400"],
-      ["Best plays", "1,399 (99%)"],
+      ["Matched", "1,399 (99%)"],
       ["Rounds dealt", "1,250"],
       ["Dealer blackjacks", "60"],
       ["Dealer busts", "350"],
@@ -69,7 +69,7 @@ describe("statsSummary", () => {
       TABLE_STATS,
     ).flatMap((group) => group.rows);
 
-    expect(rows.find(({ label }) => label === "Best plays")?.value).toBe("0");
+    expect(rows.find(({ label }) => label === "Matched")?.value).toBe("0");
   });
 
   const YOUR_TITLES = ["Your hands", "Your bets", "Basic strategy"];

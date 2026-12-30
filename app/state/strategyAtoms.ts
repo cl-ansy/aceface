@@ -10,7 +10,7 @@ import {
 
 export type StrategyPanel = "closed" | "collapsed" | "open";
 
-/** The basic strategy panel. The best action's button is marked until it's closed. */
+/** The basic strategy panel. The hint shows until it's closed. */
 export const strategyPanelAtom = atom<StrategyPanel>("closed");
 
 /** Basic strategy's pick once it's yours to make, or null while its panel is closed. */

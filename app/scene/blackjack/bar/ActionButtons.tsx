@@ -27,14 +27,14 @@ function PlayButton({
   isStruck: boolean;
 }) {
   const sendIntent = useSetAtom(sendIntentAtom);
-  const isBest = useAtomValue(hintAtom)?.type === action;
+  const isHinted = useAtomValue(hintAtom)?.type === action;
   return (
     <Button
       variant={action}
       // Four across don't fit the narrowest phones at full size.
       className="max-narrow:text-side"
       shortcut={TABLE_KEYS[action]}
-      isBest={isBest}
+      isHinted={isHinted}
       disabled={disabled}
       onClick={() => sendIntent({ type: action })}
     >
@@ -91,7 +91,7 @@ export function OfferButtons({
     <div className={HALVES}>
       <Button
         shortcut={TABLE_KEYS[offer].take}
-        isBest={hintsTake === true}
+        isHinted={hintsTake === true}
         disabled={disabled}
         onClick={() => sendIntent({ type: offer, take: true })}
       >
@@ -102,7 +102,7 @@ export function OfferButtons({
       <Button
         variant="side"
         shortcut={TABLE_KEYS[offer].decline}
-        isBest={hintsTake === false}
+        isHinted={hintsTake === false}
         disabled={disabled}
         onClick={() => sendIntent({ type: offer, take: false })}
       >
