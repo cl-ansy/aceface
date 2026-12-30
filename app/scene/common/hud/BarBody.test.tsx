@@ -80,17 +80,23 @@ describe("Lobby", () => {
 
     status("openedElsewhere");
 
-    expect(lobbyButton(store)?.disabled).toBe(false);
+    expect(lobbyButton(store)?.getAttribute("aria-disabled")).toBe("false");
   });
 
-  it("is off while you're on your way", () => {
+  it("is off while you're on your way, and keeps the focus", () => {
     const { store, play } = sharedTable({ seats: [YOU, 5] });
     play({ type: "leave", seat: YOU });
     const button = lobbyButton(store)!;
+    button.focus();
 
     fireEvent.click(button);
 
-    expect(button.disabled).toBe(true);
+    expect([
+      store.get(tableSwitchAtom)?.status,
+      button.getAttribute("aria-disabled"),
+      button.disabled,
+      document.activeElement,
+    ]).toEqual(["leaving", "true", false, button]);
   });
 
   it("goes once the money from the seat you left is back", () => {

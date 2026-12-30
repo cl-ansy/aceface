@@ -20,7 +20,7 @@ export const hasLobbyKeyAtom = atom(
     get(stoppedStatusAtom) !== "tableMissing",
 );
 
-function LobbyKey({ isOverKeys }: { isOverKeys: boolean }) {
+export function LobbyKey({ isOverKeys = false }: { isOverKeys?: boolean }) {
   const canSwitchTable = useAtomValue(canSwitchTableAtom);
   const switchTable = useSetAtom(switchTableAtom);
   return (
@@ -30,10 +30,11 @@ function LobbyKey({ isOverKeys }: { isOverKeys: boolean }) {
         `caps text-state focus-visible:focus-ring pb-lip bar:h-15 wide:absolute
         wide:bottom-[max(0.5rem,env(safe-area-inset-bottom))] wide:left-2 flex
         h-14 shrink-0 items-center justify-self-start px-2 -outline-offset-3!
-        disabled:opacity-50`,
+        aria-disabled:cursor-default aria-disabled:opacity-50`,
         isOverKeys && "max-bar:h-11 max-bar:self-center",
       )}
-      disabled={!canSwitchTable}
+      // Not disabled, which would drop its focus as your money comes back.
+      aria-disabled={!canSwitchTable}
       onClick={() => switchTable(null)}
     >
       <LuChevronLeft aria-hidden className="-ml-1 size-6" />
