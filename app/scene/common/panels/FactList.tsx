@@ -32,7 +32,7 @@ export function FactList({
           <h3 className={FACT_HEADING}>{group.title}</h3>
           <dl
             className="bar:grid-cols-[10.5rem_minmax(0,1fr)] grid
-              grid-cols-[9rem_minmax(0,1fr)] gap-x-4 gap-y-1"
+              grid-cols-[10rem_minmax(0,1fr)] gap-x-4 gap-y-1"
           >
             {group.rows.map((row) => (
               <div key={row.label} className="contents">

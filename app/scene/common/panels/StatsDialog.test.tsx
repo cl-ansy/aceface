@@ -68,7 +68,8 @@ const WALLET: Wallet = {
   },
 };
 
-const GUEST_LINE = "These end with this browser unless you create an account.";
+const GUEST_LINE =
+  "Your all-time stats are only in this browser. Create an account to keep them.";
 
 /** The open sheet of a player with this wallet and email. No email is a guest's, and undefined is a table with no accounts. */
 function openSheet(
@@ -101,14 +102,16 @@ describe.each([
     Corner: TableCorner,
     rounds: "Blackjack rounds",
     net: "Blackjack net",
+    biggestWin: "Biggest blackjack win",
   },
   {
     game: "roulette",
     Corner: RouletteCorner,
     rounds: "Roulette spins",
     net: "Roulette net",
+    biggestWin: "Biggest roulette win",
   },
-])("the All time stats at $game", ({ Corner, rounds, net }) => {
+])("the All time stats at $game", ({ Corner, rounds, net, biggestWin }) => {
   it("have your net worth and all your rounds of the game", () => {
     const sheet = openSheet(Corner, WALLET);
 
@@ -126,7 +129,7 @@ describe.each([
       "1,234",
       net,
       "+7,125.50 credits",
-      "Biggest win",
+      biggestWin,
       "3,000 credits",
     ]);
   });
@@ -137,7 +140,7 @@ describe.each([
     expect(within(sheet).queryByText("All time")).toBeNull();
   });
 
-  it("tell a guest they end with the browser", () => {
+  it("tell a guest how to keep them", () => {
     const sheet = openSheet(Corner, WALLET, null);
 
     expect(within(sheet).getByText(GUEST_LINE)).toBeDefined();

@@ -27,7 +27,7 @@ function seatGroups(
 ): ReadonlyArray<FactGroup> {
   return [
     {
-      title: "Your hands",
+      title: "Your hands this visit",
       rows: [
         countRow("Rounds played", stats.rounds),
         countRow("Hands played", stats.hands),
@@ -41,7 +41,7 @@ function seatGroups(
       ],
     },
     {
-      title: "Your bets",
+      title: "Your bets this visit",
       rows: [
         { label: "Total wagered", value: formatCredits(stats.wageredCents) },
         {

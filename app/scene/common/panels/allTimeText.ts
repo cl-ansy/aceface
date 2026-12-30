@@ -4,11 +4,16 @@ import type { FactGroup } from "@/scene/common/panels/FactList";
 
 const countFormat = new Intl.NumberFormat("en-US");
 
-const GUEST_NOTE = "These end with this browser unless you create an account.";
+const GUEST_NOTE =
+  "Your all-time stats are only in this browser. Create an account to keep them.";
 
 /** Your net worth and all your rounds of the game, or nothing until the wallet is known. */
 export function allTimeGroups(
-  labels: { readonly rounds: string; readonly net: string },
+  labels: {
+    readonly rounds: string;
+    readonly net: string;
+    readonly biggestWin: string;
+  },
   wallet: Wallet | null,
   isGuest: boolean,
 ): ReadonlyArray<FactGroup> {
@@ -28,7 +33,7 @@ export function allTimeGroups(
           value: `${formatNet(gameStats.netCents)} ${CURRENCY_NAME}`,
         },
         {
-          label: "Biggest win",
+          label: labels.biggestWin,
           value: formatCredits(gameStats.biggestWinCents),
         },
       ],

@@ -16,7 +16,11 @@ import {
   yourSeatAtom,
 } from "@/state/blackjackAtoms";
 
-const ALL_TIME_LABELS = { rounds: "Blackjack rounds", net: "Blackjack net" };
+const ALL_TIME_LABELS = {
+  rounds: "Blackjack rounds",
+  net: "Blackjack net",
+  biggestWin: "Biggest blackjack win",
+};
 
 function StatsList() {
   const wallet = useAtomValue(walletAtom);

@@ -72,7 +72,11 @@ describe("statsSummary", () => {
     expect(rows.find(({ label }) => label === "Matched")?.value).toBe("0");
   });
 
-  const YOUR_TITLES = ["Your hands", "Your bets", "Basic strategy"];
+  const YOUR_TITLES = [
+    "Your hands this visit",
+    "Your bets this visit",
+    "Basic strategy",
+  ];
 
   it("shows only the table's stats to a spectator with none", () => {
     const groups = statsSummary(

@@ -10,7 +10,11 @@ import { accountAtom } from "@/state/accountAtoms";
 import { rouletteStatsAtom } from "@/state/rouletteStats";
 import { walletAtom } from "@/state/wallet";
 
-const ALL_TIME_LABELS = { rounds: "Roulette spins", net: "Roulette net" };
+const ALL_TIME_LABELS = {
+  rounds: "Roulette spins",
+  net: "Roulette net",
+  biggestWin: "Biggest roulette win",
+};
 
 function SpinStats() {
   const wallet = useAtomValue(walletAtom);

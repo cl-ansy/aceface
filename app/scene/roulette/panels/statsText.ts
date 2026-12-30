@@ -6,7 +6,7 @@ const countFormat = new Intl.NumberFormat("en-US");
 
 export function statsSummary(stats: RouletteStats): FactGroup {
   return {
-    title: "Your spins",
+    title: "Your spins this visit",
     rows: [
       { label: "Spins played", value: countFormat.format(stats.spins) },
       { label: "Total wagered", value: formatCredits(stats.wageredCents) },
