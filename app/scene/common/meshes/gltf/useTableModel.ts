@@ -36,7 +36,7 @@ export function useTableModel(): {
   card: Object3D;
   /** The plane a resting card's shadow is drawn on. */
   cardShadow: Mesh;
-  /** The peeker's node, and its housing and window under it. */
+  /** The peeker's node, and its housing, window and slot floor under it. */
   peeker: { readonly node: Object3D; readonly meshes: ReadonlyArray<Mesh> };
   /** The plane the peeker's shadow is drawn on. */
   peekerShadow: Mesh;

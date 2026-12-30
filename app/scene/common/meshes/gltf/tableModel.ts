@@ -17,7 +17,7 @@ export const STOOL_MESH = "BarStool";
 export const CARD_MESH = "Card";
 /** A plane under a resting card with its contact shadow, baked from the bowed card. */
 export const CARD_SHADOW_MESH = "CardShadow";
-/** The dealer's peeker: its housing and its window, two primitives of one mesh. */
+/** The dealer's peeker: its housing, its window and its slot's floor, three primitives of one mesh. */
 export const PEEKER_MESH = "Peeker";
 /** A plane under the peeker with its contact shadow. */
 export const PEEKER_SHADOW_MESH = "PeekerShadow";
