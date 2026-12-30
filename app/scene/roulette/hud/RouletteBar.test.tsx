@@ -20,6 +20,7 @@ import {
 } from "@/scene/roulette/timeline/timing";
 import { placeChipAtom, pointerSpotAtom } from "@/state/rouletteBets";
 import { accountAtom } from "@/state/accountAtoms";
+import { betsDialogAtom } from "@/state/betsDialogAtom";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 import {
   rouletteTable,
@@ -345,6 +346,19 @@ it("says others are betting once you're ready", async () => {
   await act(answer);
 
   expect(says("Others betting")).toBe(true);
+});
+
+it("opens your bets from the plate while others are betting", async () => {
+  const { store, place, press, answer, otherBets } = shownBar(sharedRoulette());
+  await act(otherBets);
+  await place("red");
+  await act(answer);
+  await press("Spin");
+  await act(answer);
+
+  fireEvent.click(screen.getByRole("button", { name: "Others betting" }));
+
+  expect(store.get(betsDialogAtom)).toBe(true);
 });
 
 const EIGHT_SEATS = [1, 2, 3, 4, 5, 6, 7, 8] as const;

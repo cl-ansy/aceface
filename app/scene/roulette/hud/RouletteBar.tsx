@@ -94,7 +94,7 @@ function StatePlate({
   const areBetsLocked = useAtomValue(areBetsLockedAtom);
   const isDraftLate = useAtomValue(isDraftLateAtom);
   const rejection = useAtomValue(rejectionAtom);
-  const { title, netCents, isRefusal, isYourBet } = barText({
+  const { title, netCents, isRefusal, isAboutBets } = barText({
     areBetsLocked: areBetsLocked && !isStopped,
     isWatchingWheel: useAtomValue(isWatchingWheelAtom) && !isStopped,
     notice,
@@ -108,7 +108,7 @@ function StatePlate({
   const problem = problemText(rejection, isDraftLate);
   const isBlank = title === null && problem === null;
   const titleId = useId();
-  const opensBets = isYourBet && problem === null;
+  const opensBets = isAboutBets && problem === null;
   return (
     // The text changes as you aim, so under `wide` it goes after Undo and
     // Clear, which would move with it, and over them on an upright phone.

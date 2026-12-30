@@ -216,7 +216,7 @@ export function YourBetsOverBar() {
   );
 }
 
-/** Over the bar's plate while it says what you have down, and larger than it. It opens the list on a window with no room for it beside the layout. */
+/** Over the bar's plate while it says how your bets stand, and larger than it. It opens the list on a window with no room for it beside the layout. */
 export function YourBetsButton({
   labelId,
 }: {
