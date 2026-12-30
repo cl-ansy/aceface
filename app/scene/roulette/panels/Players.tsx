@@ -16,11 +16,20 @@ import { seatNamesAtom } from "@/state/table";
 
 const PLAYERS = "Players";
 
+/** Any shorter, and the heading over eight players would take the room of your second bet. */
+export const HEADING_HIDDEN = "[@media(height<621px)]:hidden";
+
 /** Its dot is as dark as the list. */
 const DARK_SEAT: SeatNumber = 8;
 
 /** Who's in each seat, by the color of their chips, and how many spins they've played. */
-function PlayerList({ className }: { className: string }) {
+function PlayerList({
+  className,
+  headingClassName,
+}: {
+  className: string;
+  headingClassName?: string;
+}) {
   const names = useAtomValue(seatNamesAtom);
   const yourSeat = useAtomValue(yourSeatAtom);
   const players = SEAT_NUMBERS.flatMap((seat) => {
@@ -31,7 +40,13 @@ function PlayerList({ className }: { className: string }) {
     <ul aria-label={PLAYERS} className={className}>
       {players.some(({ rounds }) => rounds !== undefined) && (
         // Each count says its unit to a screen reader.
-        <li aria-hidden className="text-spot text-text-muted text-right">
+        <li
+          aria-hidden
+          className={cn(
+            "text-spot text-text-muted text-right",
+            headingClassName,
+          )}
+        >
           Spins
         </li>
       )}
@@ -73,6 +88,7 @@ export function PlayersPanel() {
           flex-col gap-1.5 border-t-2 px-4 py-2`,
         areBetsShown && "beside-wheel:[@media(height<600px)]:hidden!",
       )}
+      headingClassName={HEADING_HIDDEN}
     />
   );
 }
