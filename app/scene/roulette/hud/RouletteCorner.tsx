@@ -3,15 +3,10 @@ import Wallet from "@/scene/common/hud/Wallet";
 import TableMenu from "@/scene/common/panels/TableMenu";
 import { usePlayersRow } from "@/scene/roulette/panels/Players";
 import { useSpinHistoryRow } from "@/scene/roulette/panels/SpinHistory";
-import { useYourBetsRow } from "@/scene/roulette/panels/YourBets";
 
 /** Your debt, your credits and the menu, flush in the corner across from the wordmark. */
 export function RouletteCorner() {
-  const dialogRows = [
-    ...useYourBetsRow(),
-    ...usePlayersRow(),
-    ...useSpinHistoryRow(),
-  ];
+  const dialogRows = [...usePlayersRow(), ...useSpinHistoryRow()];
   return (
     <div
       className="caps text-state bg-surface pointer-events-auto flex shrink-0

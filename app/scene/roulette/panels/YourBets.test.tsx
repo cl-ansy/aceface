@@ -5,8 +5,10 @@ import { Provider } from "jotai";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { SPOTS } from "@aceface/engine/roulette";
+
 import { BAR_ID } from "@/lib/barFocus";
-import { RouletteCorner } from "@/scene/roulette/hud/RouletteCorner";
+import { RouletteBar } from "@/scene/roulette/hud/RouletteBar";
 import {
   YourBetsDialog,
   YourBetsOverBar,
@@ -17,9 +19,13 @@ import {
   WATCH_LANDED_MS,
 } from "@/scene/roulette/timeline/timing";
 import { betsDialogAtom } from "@/state/betsDialogAtom";
-import { clearBetsAtom, placeChipAtom, spinAtom } from "@/state/rouletteBets";
+import {
+  clearBetsAtom,
+  placeChipAtom,
+  pointerSpotAtom,
+  spinAtom,
+} from "@/state/rouletteBets";
 import { isWatchingWheelAtom } from "@/state/rouletteAtoms";
-import { seatNamesAtom } from "@/state/table";
 import { rouletteTable } from "@/state/testing/rouletteTable";
 import { fakeClock } from "@/state/testing/sharedTable";
 
@@ -41,21 +47,20 @@ async function shown(children: ReactNode, ...spotIds: ReadonlyArray<string>) {
   return table;
 }
 
-/** The corner's menu, open. A real mouse can't run on the fake clock. */
-async function openMenu(...spotIds: ReadonlyArray<string>) {
+/** The bar and the sheet its plate opens. A real mouse can't run on the fake clock. */
+async function besideSheet(...spotIds: ReadonlyArray<string>) {
   const { store } = await shown(
     <>
-      <RouletteCorner />
+      <RouletteBar />
       <YourBetsDialog />
     </>,
     ...spotIds,
   );
-  act(() => store.set(seatNamesAtom, new Map([[1, "ada"]])));
   vi.useRealTimers();
-  const user = userEvent.setup();
-  await user.click(screen.getByRole("button", { name: "Menu" }));
-  return { store, user };
+  return { store, user: userEvent.setup() };
 }
+
+const plateButton = (name: string) => screen.queryByRole("button", { name });
 
 type Table = Awaited<ReturnType<typeof shown>>;
 
@@ -137,36 +142,43 @@ it("is a Tab stop, so the keyboard can scroll it", async () => {
   expect(screen.getByRole("list").tabIndex).toBe(0);
 });
 
-it("opens from the menu", async () => {
-  const { user } = await openMenu("17");
+it("opens from the bar's plate", async () => {
+  const { user } = await besideSheet("17");
 
-  await user.click(screen.getByRole("menuitem", { name: "Your bets" }));
+  await user.click(plateButton("Your bet 10")!);
 
   const dialog = await screen.findByRole("dialog", { name: "Your bets" });
   expect(within(dialog).queryByText("35 to 1")).not.toBeNull();
 });
 
-it("comes before Players and Rules in the menu", async () => {
-  await openMenu("17");
+it("gives focus back to the plate as it closes", async () => {
+  const { user } = await besideSheet("17");
+  await user.click(plateButton("Your bet 10")!);
+  await screen.findByRole("dialog");
 
-  const rows = screen.getAllByRole("menuitem");
+  await user.keyboard("{Escape}");
 
-  expect(rows.slice(0, 3).map(({ textContent }) => textContent)).toEqual([
-    "Your bets",
-    "Players",
-    "Rules",
+  expect(document.activeElement).toBe(plateButton("Your bet 10"));
+});
+
+it.each([
+  ["nothing is down", [], null, "Bet on the layout"],
+  ["it says what a spot pays", ["17"], "red", "Pays 1 to 1"],
+])("has no button on the plate while %s", async (_, down, aimedId, says) => {
+  const { store } = await besideSheet(...down);
+  const aimed = SPOTS.find(({ id }) => id === aimedId) ?? null;
+
+  act(() => store.set(pointerSpotAtom, aimed));
+
+  expect([screen.queryByText(says) !== null, plateButton(says)]).toEqual([
+    true,
+    null,
   ]);
 });
 
-it("has no row in the menu with nothing down", async () => {
-  await openMenu();
-
-  expect(screen.queryByRole("menuitem", { name: "Your bets" })).toBeNull();
-});
-
 it("says so when the list empties while it's open", async () => {
-  const { store, user } = await openMenu("17");
-  await user.click(screen.getByRole("menuitem", { name: "Your bets" }));
+  const { store, user } = await besideSheet("17");
+  await user.click(plateButton("Your bet 10")!);
   await screen.findByRole("dialog");
 
   act(() => store.set(clearBetsAtom));
@@ -278,6 +290,15 @@ describe("the keyboard's focus", () => {
   });
 });
 
+it("goes from the plate to the bar once it no longer says your bet", async () => {
+  const table = await shown(<RouletteBar />, "17");
+  act(() => plateButton("Your bet 10")!.focus());
+
+  await spin(table);
+
+  expect(document.activeElement?.id).toBe(BAR_ID);
+});
+
 describe("the sheet", () => {
   it("closes as bets lock", async () => {
     const table = await shown(<YourBetsDialog />, "17");
@@ -308,12 +329,4 @@ describe("the sheet", () => {
 
     expect(listed()).toEqual([["Number 17", "35 to 1", "10", "+350"]]);
   });
-});
-
-it("has no row in the menu during a spin", async () => {
-  const { store } = await openMenu("17");
-
-  act(() => store.set(isWatchingWheelAtom, true));
-
-  expect(screen.queryByRole("menuitem", { name: "Your bets" })).toBeNull();
 });

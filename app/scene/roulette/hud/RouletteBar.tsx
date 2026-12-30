@@ -1,6 +1,7 @@
+import { useId } from "react";
 import type { ReactElement } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { LuUndo2, LuX } from "react-icons/lu";
+import { LuChevronRight, LuUndo2, LuX } from "react-icons/lu";
 
 import { Button } from "@/components/ui/Button";
 import { playAsGuestAtom } from "@/state/accountAtoms";
@@ -23,6 +24,7 @@ import { ChipPicker } from "@/scene/roulette/hud/ChipPicker";
 import { RouletteCountdown } from "@/scene/roulette/hud/RouletteCountdown";
 import { ROULETTE_KEYS } from "@/scene/roulette/hud/shortcuts";
 import { useRouletteShortcuts } from "@/scene/roulette/hud/useRouletteShortcuts";
+import { YourBetsButton } from "@/scene/roulette/panels/YourBets";
 import { bankruptcyQuestionAtom, takeMarkerAtom } from "@/state/debt";
 import { lobbyCodeAtom } from "@/state/lobby";
 import { phoneViewportAtom } from "@/state/phoneViewport";
@@ -83,7 +85,7 @@ function StatePlate({ state }: { state: BarState }) {
   const areBetsLocked = useAtomValue(areBetsLockedAtom);
   const isDraftLate = useAtomValue(isDraftLateAtom);
   const rejection = useAtomValue(rejectionAtom);
-  const { title, netCents, isRefusal } = barText({
+  const { title, netCents, isRefusal, isYourBet } = barText({
     areBetsLocked: areBetsLocked && !isStopped,
     isWatchingWheel: useAtomValue(isWatchingWheelAtom) && !isStopped,
     notice: noticeTitle(state),
@@ -94,6 +96,8 @@ function StatePlate({ state }: { state: BarState }) {
     lastSpin: useAtomValue(lastSpinAtom),
   });
   const problem = problemText(rejection, isDraftLate);
+  const titleId = useId();
+  const opensBets = isYourBet && problem === null;
   return (
     // The text changes as you aim, so under `wide` it goes after Undo and
     // Clear, which would move with it, and over them on an upright phone.
@@ -102,33 +106,43 @@ function StatePlate({ state }: { state: BarState }) {
         max-bar:portrait:w-full wide:col-start-1 wide:row-start-1 wide:mr-28
         wide:h-15 flex min-w-0"
     >
-      <div
-        className={cn(
-          `caps text-side-phone wide:text-state bg-surface max-wide:h-9
-          max-bar:portrait:h-7 max-wide:px-3 max-wide:whitespace-nowrap
-          wide:pb-lip flex min-w-0 items-center`,
-          (isRefusal || problem !== null) && REFUSAL_PLATE,
-        )}
-      >
-        <span
+      <div className="relative flex min-w-0">
+        {opensBets && <YourBetsButton labelId={titleId} />}
+        <div
           className={cn(
-            "wide:flex-wrap flex items-center gap-x-2",
-            isRefusal && REFUSAL,
-            problem !== null && "sr-only",
+            `peer-focus-visible:focus-ring caps text-side-phone wide:text-state
+            bg-surface max-wide:h-9 max-bar:portrait:h-7 max-wide:px-3
+            max-wide:whitespace-nowrap wide:pb-lip flex min-w-0 items-center`,
+            (isRefusal || problem !== null) && REFUSAL_PLATE,
           )}
         >
-          {title}
-          {netCents !== null && (
-            <span className={cn("max-wide:py-0.5", netTone(netCents))}>
-              {netText(netCents)}
-            </span>
-          )}
-        </span>
-        {/* Always here, since a screen reader only reads changes to a live
+          <span
+            id={titleId}
+            className={cn(
+              "wide:flex-wrap flex items-center gap-x-2",
+              isRefusal && REFUSAL,
+              problem !== null && "sr-only",
+            )}
+          >
+            {title}
+            {netCents !== null && (
+              <span className={cn("max-wide:py-0.5", netTone(netCents))}>
+                {netText(netCents)}
+              </span>
+            )}
+          </span>
+          {/* Always here, since a screen reader only reads changes to a live
             region it already knows. */}
-        <span role="status" className={cn(REFUSAL, "empty:sr-only")}>
-          {problem !== null && <span key={rejection?.id}>{problem}</span>}
-        </span>
+          <span role="status" className={cn(REFUSAL, "empty:sr-only")}>
+            {problem !== null && <span key={rejection?.id}>{problem}</span>}
+          </span>
+          {opensBets && (
+            <LuChevronRight
+              aria-hidden
+              className="beside-layout:hidden -mr-1 ml-1 size-5 shrink-0"
+            />
+          )}
+        </div>
       </div>
     </div>
   );

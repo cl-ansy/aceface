@@ -78,6 +78,18 @@ it("comes between Players and Rules in the menu", async () => {
   ).toEqual(["Players", "Spin history", "Rules"]);
 });
 
+it("has its row only on a squarish window, with no recent numbers to open it", async () => {
+  const { user } = atTable("17");
+
+  await user.click(screen.getByRole("button", { name: "Menu" }));
+
+  const row = screen.getByRole("menuitem", { name: "Spin history" });
+  expect([...row.classList]).toEqual(
+    expect.arrayContaining(["hidden", "squarish:flex"]),
+  );
+  expect(row.classList).not.toContain("flex");
+});
+
 it("has no row in the menu before a spin", async () => {
   const { user } = atTable();
 

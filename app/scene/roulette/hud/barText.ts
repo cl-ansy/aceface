@@ -17,6 +17,8 @@ export type BarText = {
   readonly netCents: number | null;
   /** Whether the title is why your chip can't go where you're aiming. */
   readonly isRefusal: boolean;
+  /** Whether the title is what you have down in all. */
+  readonly isYourBet: boolean;
 };
 
 export type BarState = {
@@ -50,7 +52,7 @@ export function problemText(
 }
 
 function said(title: string, netCents: number | null = null): BarText {
-  return { title, netCents, isRefusal: false };
+  return { title, netCents, isRefusal: false, isYourBet: false };
 }
 
 function aimText(spot: Spot, bets: Bets): string {
@@ -93,6 +95,7 @@ export function barText({
           title: rejectionText({ reason: aimRefusal, sent: null }),
           netCents: null,
           isRefusal: true,
+          isYourBet: false,
         };
   }
   if (isReady) {
@@ -100,7 +103,10 @@ export function barText({
   }
   const downCents = stakeCents(bets);
   if (downCents > 0) {
-    return said(`Your bet ${formatAmount(downCents)}`);
+    return {
+      ...said(`Your bet ${formatAmount(downCents)}`),
+      isYourBet: true,
+    };
   }
   return result ?? said("Bet on the layout");
 }
