@@ -97,20 +97,26 @@ export function cameraPosition(
   return position.addScaledVector(up, -FOCAL_OFFSET_Y);
 }
 
+/** A view the camera goes to when it's given one it hasn't had, the same azimuth or not. */
+export type CameraHome = { readonly azimuth: number };
+
+/** Where a camera that glided from the lobby stands. */
+export const DEFAULT_HOME: CameraHome = { azimuth: DEFAULT_AZIMUTH };
+
 export type HomeMove = { readonly transition: boolean };
 
 /**
- * How the camera gets to a new home azimuth, or null to leave it where the
- * player dragged it. An undefined azimuth isn't known yet, so the first one
- * that is lands at once rather than swinging in from the default view.
+ * How the camera gets to a new home, or null to leave it where the player
+ * dragged it. An undefined home isn't known yet, so the first one that is
+ * lands at once rather than swinging in from the default view.
  */
 export function homeMove(
-  previousAzimuth: number | undefined,
-  nextAzimuth: number | undefined,
+  previous: CameraHome | undefined,
+  next: CameraHome | undefined,
   reducedMotion: boolean,
 ): HomeMove | null {
-  if (nextAzimuth === undefined || nextAzimuth === previousAzimuth) {
+  if (next === undefined || next === previous) {
     return null;
   }
-  return { transition: previousAzimuth !== undefined && !reducedMotion };
+  return { transition: previous !== undefined && !reducedMotion };
 }

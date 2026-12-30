@@ -31,6 +31,7 @@ export {
   yourHandSeatsAtom,
   youAtom,
   yourSeatAtom,
+  nearestEmptySeatAtom,
 } from "@/state/tableViews";
 
 export { latestBalanceCentsAtom } from "@/state/game";
