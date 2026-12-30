@@ -69,7 +69,13 @@ export function BarBody({
     >
       {hasLobbyKey && <LobbyKey isOverKeys={title !== null} />}
       {title !== null && (
-        <div className="caps text-state pb-lip min-w-0 flex-1 self-center px-1">
+        <div
+          className={cn(
+            "caps text-state pb-lip min-w-0 flex-1 self-center pl-1",
+            // Apart from Lobby, or the two read as one phrase.
+            hasLobbyKey && "text-right",
+          )}
+        >
           {title}
         </div>
       )}
