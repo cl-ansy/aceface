@@ -13,7 +13,6 @@ import {
   LOBBY_CAP,
   LOBBY_LIMITS,
   LOOK_AGAIN_MS,
-  SILENT_MS,
 } from "./lobbyConfig.ts";
 import {
   readLobby,
@@ -27,6 +26,7 @@ import type { TableTelling } from "./lobbyView.ts";
 import {
   answerClose,
   closeOldest,
+  closeSilent,
   closeSocket,
   INTERNAL_ERROR,
   isOpen,
@@ -188,7 +188,7 @@ export class LobbyObject extends DurableObject<Env> {
     }
     // Before anything that can fail, since an alarm that fails too often never runs again.
     this.#setAlarm();
-    this.#closeSilent();
+    closeSilent(this.ctx, this.#attachedSockets());
     this.#reported = null;
     this.#noteEmptiness();
     await this.#askTables();
@@ -198,18 +198,6 @@ export class LobbyObject extends DurableObject<Env> {
     } catch (error) {
       this.#logError("lobbyNotClosed", error);
       this.#retrySoon();
-    }
-  }
-
-  /** Closes every socket that has stopped pinging. A page that was only asleep connects again. */
-  #closeSilent(): void {
-    const silentBefore = Date.now() - SILENT_MS;
-    for (const { socket, openedAt } of this.#attachedSockets()) {
-      const pingedAt = this.ctx.getWebSocketAutoResponseTimestamp(socket);
-      const heardAt = pingedAt?.getTime() ?? openedAt;
-      if (isOpen(socket) && heardAt < silentBefore) {
-        closeSocket(socket, POLICY_VIOLATION, "No pings");
-      }
     }
   }
 

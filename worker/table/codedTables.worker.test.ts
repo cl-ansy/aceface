@@ -44,7 +44,7 @@ import {
   tableNamed,
 } from "../testing/seats.ts";
 import type { TablePlayer } from "../testing/seats.ts";
-import { acceptSocket, requestSocket } from "../testing/socket.ts";
+import { acceptSocket, ping, requestSocket } from "../testing/socket.ts";
 import { LOBBY_BLACKJACK, openTestLobby } from "../testing/testLobby.ts";
 import { waitFor } from "../testing/waitFor.ts";
 
@@ -501,6 +501,17 @@ describe("a table that's been empty for a day", () => {
     await removed();
   });
 
+  test("goes when its only viewer went quiet", async () => {
+    await join(owner);
+    // The first look closes their socket, and the day starts.
+    await runCleanup();
+    expect(await hasTable(db, code)).toBe(true);
+
+    await runCleanup();
+
+    await removed();
+  });
+
   test("is tried again when Postgres doesn't answer", async () => {
     const log = vi.spyOn(console, "error").mockReturnValue();
     await leaveTable(await join(owner));
@@ -548,7 +559,10 @@ describe("a table is kept", () => {
   });
 
   test("while someone is watching", async () => {
-    await join(owner);
+    // A ping's time is the real one, so it's the arrival that's moved.
+    vi.setSystemTime(Date.now() - VACANT_MS);
+    const { socket } = await join(owner);
+    await ping(socket);
 
     await runCleanup();
 

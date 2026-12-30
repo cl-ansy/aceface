@@ -6,6 +6,8 @@ export const USER_ID_HEADER = "x-user-id";
 export const MAX_SOCKETS_PER_PLAYER = 3;
 /** Counts a player's closing sockets too, which stay attached until their client answers or its connection is found dead. */
 export const MAX_ATTACHED_PER_PLAYER = 10;
+/** How long a page can go without a ping before its socket is taken for dead. Long enough for a hidden tab, whose timers can run as rarely as once a minute. */
+export const SILENT_MS = 2 * 60 * 1000;
 
 export const POLICY_VIOLATION = 1008;
 export const INTERNAL_ERROR = 1011;
@@ -49,6 +51,24 @@ export function answerClose(
 
 export function isOpen(socket: WebSocket): boolean {
   return socket.readyState === WebSocket.OPEN;
+}
+
+/** Closes every socket that has stopped pinging. A page that was only asleep connects again. */
+export function closeSilent(
+  ctx: DurableObjectState,
+  sockets: ReadonlyArray<{
+    readonly socket: WebSocket;
+    readonly openedAt: number;
+  }>,
+): void {
+  const silentBefore = Date.now() - SILENT_MS;
+  for (const { socket, openedAt } of sockets) {
+    const pingedAt = ctx.getWebSocketAutoResponseTimestamp(socket);
+    const heardAt = pingedAt?.getTime() ?? openedAt;
+    if (isOpen(socket) && heardAt < silentBefore) {
+      closeSocket(socket, POLICY_VIOLATION, "No pings");
+    }
+  }
 }
 
 /** Makes room for a player's new socket. The oldest goes, since a dropped phone can leave a dead one behind. */

@@ -7,6 +7,7 @@ import type { LedgerSitting } from "../money.ts";
 import {
   answerClose,
   closeOldest,
+  closeSilent,
   closeSocket,
   INTERNAL_ERROR,
   isOpen,
@@ -40,6 +41,8 @@ type RateWindow = { readonly startedAt: number; readonly messages: number };
 const attachmentSchema = playerSocketSchema.extend({
   /** The table's seq when the player last sat down or left with this socket open. What it sent from an older view is late. */
   movedSeq: z.number(),
+  /** 0 for a socket from before this was kept. */
+  openedAt: z.number().default(0),
 });
 
 type SocketAttachment = Readonly<z.infer<typeof attachmentSchema>>;
@@ -113,6 +116,7 @@ export class TableObject extends DurableObject<Env> {
     if (own.length >= MAX_ATTACHED_PER_PLAYER) {
       return new Response(null, { status: TOO_MANY_REQUESTS });
     }
+    closeSilent(this.ctx, attached);
     const { 0: client, 1: server } = new WebSocketPair();
     const open = attached.filter(({ socket }) => isOpen(socket));
     const attachment: SocketAttachment = {
@@ -120,6 +124,7 @@ export class TableObject extends DurableObject<Env> {
       order: Math.max(0, ...open.map(({ order }) => order)) + 1,
       isClosed: false,
       movedSeq: 0,
+      openedAt: Date.now(),
     };
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(attachment);
@@ -194,6 +199,8 @@ export class TableObject extends DurableObject<Env> {
 
   /** Whether its lobby has to stay open for it. */
   isInUse(): boolean {
+    closeSilent(this.ctx, this.#attachedSockets());
+    this.#hosted().socketsChanged();
     return this.#hosted().isInUse();
   }
 
@@ -215,6 +222,7 @@ export class TableObject extends DurableObject<Env> {
   }
 
   alarm(): void {
+    closeSilent(this.ctx, this.#attachedSockets());
     this.#hosted().alarm();
   }
 

@@ -22,6 +22,14 @@ export function requestSocket(
   });
 }
 
+/** Pings as a page does, and waits for the answer. */
+export async function ping(socket: TestSocket): Promise<void> {
+  socket.send("ping");
+  while ((await socket.next()) !== "pong") {
+    // What was sent before it.
+  }
+}
+
 /** With `allowHalfOpen` the client doesn't answer a close, and can still send after one. */
 export function acceptSocket(
   { status, webSocket }: Response,

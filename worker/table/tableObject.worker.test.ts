@@ -15,6 +15,7 @@ import { tableSocketPath } from "../../apiContract.ts";
 import {
   MAX_ATTACHED_PER_PLAYER,
   MAX_SOCKETS_PER_PLAYER,
+  SILENT_MS,
   USER_ID_HEADER,
 } from "../playerSockets.ts";
 import {
@@ -27,7 +28,7 @@ import {
 } from "./tableObject.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
 import { blackjackTable, stackTable } from "../testing/seats.ts";
-import { acceptSocket, requestSocket } from "../testing/socket.ts";
+import { acceptSocket, ping, requestSocket } from "../testing/socket.ts";
 import type { TestSocket } from "../testing/socket.ts";
 import { LOBBY_BLACKJACK, openTestLobby } from "../testing/testLobby.ts";
 import { waitFor } from "../testing/waitFor.ts";
@@ -91,6 +92,18 @@ async function connect(
   const socket = acceptSocket(await requestAs(userId), options);
   sockets.push(socket);
   return socket;
+}
+
+/** Has the table keep another time as when the player's socket opened, or none. A ping's time is the real one, so it's the arrival that's moved. */
+async function moveArrival(userId: string, openedAt?: number): Promise<void> {
+  await runInDurableObject(blackjackTable(), (_, state) => {
+    for (const socket of state.getWebSockets()) {
+      const kept = z.looseObject({}).parse(socket.deserializeAttachment());
+      if (kept["userId"] === userId) {
+        socket.serializeAttachment({ ...kept, openedAt });
+      }
+    }
+  });
 }
 
 /** The snapshot and the names, which come at once while nobody's seated. */
@@ -223,7 +236,7 @@ describe("opening a table's socket", () => {
     sockets.push(socket);
 
     expect(await attachments()).toEqual([
-      JSON.stringify({ userId: id, order: 1, isClosed: false, movedSeq: 0 }),
+      expect.stringContaining(JSON.stringify({ userId: id }).slice(1, -1)),
     ]);
   });
 });
@@ -382,6 +395,14 @@ describe("a table with all its viewers", () => {
     expect(JSON.parse(await late.next())).toMatchObject({ kind: "snapshot" });
   });
 
+  test("takes one more once a viewer has gone quiet", async () => {
+    await moveArrival(viewerId(0), Date.now() - SILENT_MS - 1);
+
+    const late = await connect(LATE);
+
+    expect(JSON.parse(await late.next())).toMatchObject({ kind: "snapshot" });
+  });
+
   test("takes one more once a viewer goes", async () => {
     sockets[0]?.close();
     await waitFor(async () => {
@@ -391,6 +412,27 @@ describe("a table with all its viewers", () => {
     const late = await connect(LATE);
 
     expect(JSON.parse(await late.next())).toMatchObject({ kind: "snapshot" });
+  });
+});
+
+describe("as someone else arrives, a viewer", () => {
+  test("who still pings stays, however long they've been there", async () => {
+    const viewer = await connect(SOMEONE);
+    await moveArrival(SOMEONE, Date.now() - SILENT_MS - 1);
+    await ping(viewer);
+
+    await connect(OTHER);
+
+    expect(await openCount()).toBe(2);
+  });
+
+  test("who never pinged and has no arrival kept is closed", async () => {
+    const viewer = await connect(SOMEONE);
+    await moveArrival(SOMEONE);
+
+    await connect(OTHER);
+
+    expect(await viewer.closed).toEqual({ code: POLICY_VIOLATION });
   });
 });
 
