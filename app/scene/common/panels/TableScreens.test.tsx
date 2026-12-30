@@ -15,11 +15,7 @@ import {
   NEW_LOBBY_FAILURE_TEXT,
 } from "@/scene/common/panels/tableText";
 import TableScreens from "@/scene/common/panels/TableScreens";
-import {
-  currentTableAtom,
-  tableSwitchAtom,
-  tableViewAtom,
-} from "@/state/blackjackAtoms";
+import { currentTableAtom, tableViewAtom } from "@/state/blackjackAtoms";
 import type { Account } from "@/session/account";
 import type { NewLobbyFailure } from "@/session/tableRequests";
 import { accountAtom } from "@/state/accountAtoms";
@@ -33,7 +29,6 @@ const CODE = "ABC234";
 const SEAT = 3;
 const BET_CENTS = 1000;
 const GO = /<button([^>]*)>Go to lobby<\/button>/;
-const JOIN = /<button([^>]*)>Join<\/button>/;
 const NIGHT_OWLS: OpenLobby = {
   code: CODE,
   name: "Night Owls",
@@ -109,7 +104,7 @@ function refused(reason: NewLobbyFailure): void {
   });
 }
 
-describe("New lobby", () => {
+describe("Host a lobby", () => {
   beforeEach(() => store.set(accountAtom, SAVED));
 
   it("starts with no name", () => {
@@ -234,7 +229,7 @@ function statusText(markup: string): string | undefined {
   return /<p role="status"[^>]*>(.*?)<\/p>/.exec(markup)?.[1];
 }
 
-/** Find a lobby with these in it. */
+/** Other lobbies with these in it. */
 function listWith(...lobbies: ReadonlyArray<OpenLobby>): string {
   store.set(lobbiesAtom, { lobbies, status: "loaded" });
   return screen("lobbies");
@@ -267,7 +262,7 @@ describe("gamesText", () => {
   });
 });
 
-describe("the rows in Find a lobby", () => {
+describe("the rows in Other lobbies", () => {
   it("have the lobby's name and its code once", () => {
     const markup = listWith(NIGHT_OWLS);
 
@@ -323,45 +318,20 @@ describe("the rows in Find a lobby", () => {
     expect(joinKey(markup, "Night Owls ABC234")).not.toContain('disabled=""');
   });
 
-  it.each([
-    ["in it", null],
-    ["at one of its tables", `${CODE}-blackjack-1`],
-  ])("say you're here in place of a key when you're %s", (_, table) => {
+  it("leave out the lobby you're in", () => {
     store.set(lobbyViewAtom, lobbyView(CODE));
-    store.set(currentTableAtom, table);
-    const markup = listWith(NIGHT_OWLS);
+    store.set(currentTableAtom, null);
 
-    expect([
-      markup.includes("You’re here"),
-      joinKey(markup, "Night Owls ABC234"),
-    ]).toEqual([true, undefined]);
+    expect(
+      statusText(listWith(NIGHT_OWLS, { ...NIGHT_OWLS, code: "XYZ789" })),
+    ).toBe("1 other lobby");
   });
 
-  it("have a key back to your lobby from a table outside it", () => {
+  it("say there are none when yours is the only one", () => {
     store.set(lobbyViewAtom, lobbyView(CODE));
-    store.set(currentTableAtom, "XYZ789");
+    store.set(currentTableAtom, null);
 
-    expect(joinKey(listWith(NIGHT_OWLS), "Night Owls ABC234")).toBeDefined();
-  });
-
-  it("keep you here during a hand", () => {
-    placeBet();
-
-    expect(joinKey(listWith(NIGHT_OWLS), "Night Owls ABC234")).toContain(
-      'disabled=""',
-    );
-  });
-
-  it("say you're leaving only for the one you picked", () => {
-    store.set(tableSwitchAtom, {
-      lobby: CODE,
-      table: null,
-      status: "leaving",
-      move: "push",
-    });
-    const markup = listWith(NIGHT_OWLS, { ...NIGHT_OWLS, code: "XYZ789" });
-
-    expect(markup.match(/Leaving…/g)).toHaveLength(1);
+    expect(statusText(listWith(NIGHT_OWLS))).toBe("No other lobbies are open.");
   });
 });
 
@@ -373,8 +343,8 @@ describe("the open lobbies", () => {
   });
 
   it.each([
-    ["1 lobby", [NIGHT_OWLS]],
-    ["2 lobbies", [NIGHT_OWLS, { ...NIGHT_OWLS, code: "XYZ789" }]],
+    ["1 other lobby", [NIGHT_OWLS]],
+    ["2 other lobbies", [NIGHT_OWLS, { ...NIGHT_OWLS, code: "XYZ789" }]],
   ])("tell a screen reader that %s came", (text, lobbies) => {
     expect(statusText(listWith(...lobbies))).toBe(text);
   });
@@ -387,12 +357,8 @@ describe("the open lobbies", () => {
 
   it("say when there are none", () => {
     expect(listWith()).toMatch(
-      /<p role="status" class="text-text-muted">No lobbies are open\./,
+      /<p role="status" class="text-text-muted">No other lobbies are open\./,
     );
-  });
-
-  it("can be refreshed when there are none", () => {
-    expect(listWith()).toContain("Refresh</button>");
   });
 
   it.each([
@@ -408,43 +374,6 @@ describe("the open lobbies", () => {
     store.set(lobbiesAtom, { lobbies: [NIGHT_OWLS], status: "failed" });
 
     expect(screen("lobbies")).toMatch(/Night Owls.*Something went wrong\./s);
-  });
-
-  it("say why you can't go once, whatever is listed", () => {
-    placeBet();
-    const markup = listWith(NIGHT_OWLS, { ...NIGHT_OWLS, code: "XYZ789" });
-
-    expect(markup.match(/Finish your round first\./g)).toHaveLength(1);
-  });
-
-  it("say when you couldn't leave", () => {
-    store.set(tableSwitchAtom, {
-      lobby: CODE,
-      table: null,
-      status: "failed",
-      move: "push",
-    });
-
-    expect(listWith(NIGHT_OWLS)).toContain("couldn’t switch tables");
-  });
-});
-
-describe("the code's key", () => {
-  it("is off during a hand", () => {
-    placeBet();
-
-    expect(JOIN.exec(listWith())?.[1]).toContain('disabled=""');
-  });
-
-  it("says you're leaving for a lobby that has no row", () => {
-    store.set(tableSwitchAtom, {
-      lobby: "XYZ789",
-      table: null,
-      status: "leaving",
-      move: "push",
-    });
-
-    expect(listWith(NIGHT_OWLS).match(/Leaving…/g)).toHaveLength(1);
   });
 });
 

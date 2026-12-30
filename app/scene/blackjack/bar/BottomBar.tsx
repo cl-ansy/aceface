@@ -7,6 +7,7 @@ import {
   OfferButtons,
 } from "@/scene/blackjack/bar/ActionButtons";
 import { OFFER_QUESTIONS } from "@/scene/blackjack/bar/actionSlots";
+import { BarBody } from "@/scene/common/hud/BarBody";
 import { BankruptcyDialog } from "@/scene/common/hud/BankruptcyDialog";
 import { BAR_ID, focusBar } from "@/lib/barFocus";
 import { useArrivalFocus } from "@/lib/useArrivalFocus";
@@ -16,6 +17,7 @@ import {
   titlePlace,
 } from "@/scene/blackjack/bar/barState";
 import { BetControls } from "@/scene/blackjack/bar/BetControls";
+import { useBarShown } from "@/scene/common/hud/BarStandIn";
 import { LostSeatNotice } from "@/scene/common/hud/LostSeatNotice";
 import { MarkerOffer } from "@/scene/common/hud/MarkerOffer";
 import { NoticeRow } from "@/scene/common/hud/NoticeRow";
@@ -25,11 +27,8 @@ import { roundTitle } from "@/scene/blackjack/bar/roundTitle";
 import { SeatStrip } from "@/scene/blackjack/bar/SeatStrip";
 import { sideActions } from "@/scene/blackjack/bar/sideActions";
 import { STOPPED_TEXT, StoppedNotice } from "@/scene/common/hud/StoppedNotice";
-import {
-  BACK_TO_LOBBY,
-  moneyElsewhereText,
-} from "@/scene/common/panels/tableText";
-import { SEATS_TAKEN, UnseatedText } from "@/scene/blackjack/bar/UnseatedText";
+import { moneyElsewhereText } from "@/scene/common/panels/tableText";
+import { UnseatedText } from "@/scene/blackjack/bar/UnseatedText";
 import { useBetBuilder } from "@/scene/blackjack/bar/useBetBuilder";
 import { useTableShortcuts } from "@/scene/blackjack/bar/useTableShortcuts";
 import {
@@ -54,18 +53,15 @@ import {
   walletAtom,
   youAtom,
 } from "@/state/blackjackAtoms";
-import { accountAtom, playAsGuestAtom } from "@/state/accountAtoms";
+import { playAsGuestAtom } from "@/state/accountAtoms";
 import { lobbyCodeAtom } from "@/state/lobby";
 import { isTableShownAtom } from "@/state/lobbyScene";
 import { phoneViewportAtom } from "@/state/phoneViewport";
 import { hintAtom } from "@/state/strategyAtoms";
-import { tableDialogAtom } from "@/state/tableAtoms";
 
 const BROKE_TITLE = "Out of chips";
-const UNSEATED_TITLE = "Take a seat";
-const WATCHING_TITLE = "Watching";
 
-/** Your seat's controls, at the foot of the screen, or how to get a seat. */
+/** Your seat's controls, at the foot of the screen, or the way out while you have none. */
 export function BottomBar() {
   const view = useAtomValue(displayedViewAtom);
   const seat = useAtomValue(youAtom)?.seat ?? null;
@@ -82,8 +78,6 @@ export function BottomBar() {
   const bankruptcy = useAtomValue(bankruptcyOfferAtom);
   const setBankruptcyQuestion = useSetAtom(bankruptcyQuestionAtom);
   const playAsGuest = useSetAtom(playAsGuestAtom);
-  const hasAccount = useAtomValue(accountAtom) !== null;
-  const setTableDialog = useSetAtom(tableDialogAtom);
   const moneyElsewhere = useAtomValue(moneyElsewhereAtom);
   const lobby = useAtomValue(lobbyCodeAtom);
   const canSwitchTable = useAtomValue(canSwitchTableAtom);
@@ -107,10 +101,10 @@ export function BottomBar() {
     isBroke,
     bankruptcy,
     moneyElsewhere,
-    hasAccount,
     hasWallet,
     hasLeftHand,
   });
+  useBarShown(state !== null);
   useArrivalFocus(state !== null);
   if (state === null) {
     return null;
@@ -118,6 +112,7 @@ export function BottomBar() {
   const place = titlePlace(state);
   // On a phone the bar grows for these, with the title and every key inside.
   const isNotice = place === "notice";
+  const isTitleInBar = isPhone && isNotice;
   const isTitleOnTable = place === "plate" || (isNotice && !isPhone);
 
   const besideLeave = sideActions(state, {
@@ -139,8 +134,6 @@ export function BottomBar() {
         setChips([]);
         focusBar();
       },
-      openLobby: () => switchTable(null),
-      openLobbies: () => setTableDialog("lobbies"),
     },
   });
   const isSideInBar = isPhone && isNotice;
@@ -172,17 +165,6 @@ export function BottomBar() {
               onClick={() => switchTable(state.tableId)}
             >
               Go there
-            </Button>
-          </NoticeRow>
-        );
-      case "seatsTaken":
-        return (
-          <NoticeRow sideActions={barSideActions} text={<p>{SEATS_TAKEN}</p>}>
-            <Button
-              disabled={!canSwitchTable}
-              onClick={() => switchTable(null)}
-            >
-              {BACK_TO_LOBBY}
             </Button>
           </NoticeRow>
         );
@@ -227,19 +209,15 @@ export function BottomBar() {
     }
   };
 
-  const title = (): string => {
+  const titleText = (): string | null => {
     switch (state.kind) {
       case "stopped":
         return STOPPED_TEXT[state.stopped].title;
       case "broke":
         return BROKE_TITLE;
       case "moneyElsewhere":
-      case "seatsTaken":
-        return WATCHING_TITLE;
       case "noSeat":
-        return state.hasEmptySeat && !state.isLastHandOut
-          ? UNSEATED_TITLE
-          : WATCHING_TITLE;
+        return null;
       case "buildingBet":
       case "betPlaced":
       case "playing":
@@ -248,6 +226,7 @@ export function BottomBar() {
         return OFFER_QUESTIONS[state.offer];
     }
   };
+  const title = titleText();
 
   return (
     <section
@@ -264,7 +243,7 @@ export function BottomBar() {
         outline-none"
     >
       <SeatStrip
-        title={title()}
+        title={isTitleInBar ? null : title}
         isTitleOnTable={isTitleOnTable}
         isBuildingBet={state.kind === "buildingBet"}
         canSitOut={state.kind !== "stopped" && offered.includes("sitOut")}
@@ -280,18 +259,10 @@ export function BottomBar() {
         <RoundCountdown
           isYourMove={isOnline && isYourMove(state, placingBet)}
         />
-        <div
-          className="bar:mx-auto bar:flex bar:min-h-15 bar:max-w-keys
-            bar:flex-col bar:justify-center"
-        >
-          {isPhone && isNotice && (
-            <div aria-hidden className="caps text-state px-1 pb-1.5">
-              {title()}
-            </div>
-          )}
+        <BarBody title={isTitleInBar ? title : null}>
           <LostSeatNotice />
           {controls()}
-        </div>
+        </BarBody>
       </div>
       <BankruptcyDialog />
     </section>

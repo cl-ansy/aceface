@@ -300,7 +300,7 @@ describe("opening the lobby", () => {
   });
 });
 
-/** You're in a lobby with Invite open, since Find a lobby would ask the server for its list. */
+/** You're in a lobby with Invite open, since Other lobbies would ask the server for its list. */
 function inLobbyWithSheet() {
   const page = openerWithLobby();
   page.open({ lobby: LOBBY, table: null });

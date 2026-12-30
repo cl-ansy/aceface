@@ -17,16 +17,14 @@ import {
 import type { GameName } from "../../../../apiContract.ts";
 
 export const LOBBY = "Lobby";
-/** On the main key at a full table, since Lobby could be taken for Find a lobby. */
-export const BACK_TO_LOBBY = "Back to lobby";
 export const LOBBY_MADE = "Lobby made";
-export const REFRESHING = "Refreshing…";
+const REFRESHING = "Refreshing…";
 export const SWITCH_FAILED = "You couldn’t switch tables. Try again.";
 
 export const TABLE_DIALOG_LABELS: Readonly<Record<TableDialog, string>> = {
   invite: "Invite",
-  lobbies: "Find a lobby",
-  new: "New lobby",
+  lobbies: "Other lobbies",
+  new: "Host a lobby",
 };
 
 export const GAME_LABELS: Readonly<Record<GameName, string>> = {
@@ -80,7 +78,7 @@ export const LOBBY_FAILURE_TEXT: Readonly<Record<ReadFailure, string>> = {
   failed: FAILED_TEXT,
 };
 
-/** How the list is coming along. A failure is an alert of its own. */
+/** How the list of other lobbies is coming along. A failure is an alert of its own. */
 export function lobbyStatusText(
   status: Lobbies["status"],
   lobbies: Lobbies["lobbies"],
@@ -92,9 +90,11 @@ export function lobbyStatusText(
     return null;
   }
   if (lobbies.length === 0) {
-    return "No lobbies are open.";
+    return "No other lobbies are open.";
   }
-  return lobbies.length === 1 ? "1 lobby" : `${lobbies.length} lobbies`;
+  return lobbies.length === 1
+    ? "1 other lobby"
+    : `${lobbies.length} other lobbies`;
 }
 
 /** A game's name, or the server's own for one this page is too old to know. */

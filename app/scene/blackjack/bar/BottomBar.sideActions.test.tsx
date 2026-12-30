@@ -3,23 +3,19 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { createStore, Provider } from "jotai";
 import type { Store } from "jotai";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { publicView, viewFor } from "@aceface/engine/blackjack";
 import type { Hand, TableState } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
 import { BottomBar } from "@/scene/blackjack/bar/BottomBar";
-import { accountAtom } from "@/state/accountAtoms";
 import {
   connectionStatusAtom,
   displayedViewAtom,
   sentMessageAtom,
-  stoppedStatusAtom,
-  tableSwitchAtom,
   tableViewAtom,
 } from "@/state/blackjackAtoms";
-import { tableDialogAtom } from "@/state/tableAtoms";
 
 const SEAT = 3;
 const SIXTEEN_V_SEVEN: Hand = ["ST", "D7", "H6", "C8"];
@@ -30,10 +26,7 @@ beforeEach(() => {
   store = createStore();
 });
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+afterEach(cleanup);
 
 function sitAt(state: TableState): void {
   const view = viewFor(state, [SEAT]);
@@ -55,34 +48,6 @@ async function press(...names: ReadonlyArray<string>): Promise<void> {
   }
 }
 
-function turnedAwayFromFullTable(): void {
-  store.set(accountAtom, {
-    id: "guest-1",
-    email: null,
-    name: "Guest 4821",
-    canPickName: false,
-  });
-  store.set(stoppedStatusAtom, "tableFull");
-  store.set(connectionStatusAtom, "tableFull");
-}
-
-it("goes to the lobby from a full table", async () => {
-  turnedAwayFromFullTable();
-
-  await press("Lobby");
-
-  expect(store.get(tableSwitchAtom)?.table).toBeNull();
-});
-
-it("opens Find a lobby from a full table", async () => {
-  vi.stubGlobal("fetch", async () => Response.json({ lobbies: [] }));
-  turnedAwayFromFullTable();
-
-  await press("Find a lobby");
-
-  expect(store.get(tableDialogAtom)).toBe("lobbies");
-});
-
 it("sends a surrender", async () => {
   const table = seatedTable([SEAT], { shoeTop: SIXTEEN_V_SEVEN });
   sitAt(applied(table, { type: "bet", seat: SEAT, amountCents: 1000 }).state);
@@ -94,6 +59,14 @@ it("sends a surrender", async () => {
     seat: SEAT,
     action: { type: "surrender" },
   });
+});
+
+it("has Clear as an icon that names itself", async () => {
+  sitAt(seatedTable([SEAT]));
+
+  await press("Add 25");
+
+  expect(screen.getByRole("button", { name: "Clear" }).textContent).toBe("");
 });
 
 it("empties the bet on Clear", async () => {

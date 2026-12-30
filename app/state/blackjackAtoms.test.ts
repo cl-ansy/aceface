@@ -10,6 +10,7 @@ import {
   MARKER_CENTS,
   NO_SEAT_STATS,
   NO_TABLE_STATS,
+  SEAT_NUMBERS,
   publicView,
   viewFor,
 } from "@aceface/engine/blackjack";
@@ -65,6 +66,7 @@ import {
   timelineAtom,
   youAtom,
   yourSeatAtom,
+  nearestEmptySeatAtom,
 } from "@/state/blackjackAtoms";
 import {
   BET_CENTS,
@@ -430,6 +432,21 @@ describe("tableRulesAtom", () => {
     });
 
     expect(store.get(tableRulesAtom)?.dealerHitsSoft17).toBe(true);
+  });
+});
+
+describe("nearestEmptySeatAtom", () => {
+  it.each<[string, ReadonlyArray<SeatNumber>, SeatNumber]>([
+    ["the middle one while it's free", [3, 5], 4],
+    ["the only one beside the middle", [3, 4], 5],
+    ["the lower of two as near", [4], 3],
+    ["one past those a phone shows", [2, 3, 4, 5], 6],
+    ["the middle one when every seat is taken", SEAT_NUMBERS, 4],
+  ])("is %s", (_, taken, seat) => {
+    const store = createStore();
+    store.set(tableViewAtom, viewFor(seatedTable(taken), []));
+
+    expect(store.get(nearestEmptySeatAtom)).toBe(seat);
   });
 });
 

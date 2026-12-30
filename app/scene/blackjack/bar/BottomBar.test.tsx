@@ -21,7 +21,6 @@ import {
   lostSeatAtom,
   rejectionAtom,
   roundOpenAtom,
-  sentMessageAtom,
   stoppedStatusAtom,
   tableViewAtom,
   walletAtom,
@@ -105,14 +104,10 @@ function barWithNoSeat(
 }
 
 describe("BottomBar while you hold no seat", () => {
-  it("is titled Take a seat", () => {
-    expect(barWithNoSeat(THOUSAND_CREDITS_CENTS)).toContain("Take a seat");
-  });
-
-  it("says to pick a box while there's one to take", () => {
-    expect(barWithNoSeat(THOUSAND_CREDITS_CENTS)).toContain(
-      "Sit in any empty box",
-    );
+  it("says nothing while there's a box to take", () => {
+    expect(
+      barWithNoSeat(THOUSAND_CREDITS_CENTS).replaceAll(/<[^>]*>/g, ""),
+    ).toBe("");
   });
 
   it("says when every seat is taken", () => {
@@ -121,14 +116,15 @@ describe("BottomBar while you hold no seat", () => {
     expect(bar(store)).toContain("Every seat is taken");
   });
 
-  it("is titled Watching when every seat is taken", () => {
-    const { store } = unseatedStore(THOUSAND_CREDITS_CENTS, SEAT_NUMBERS);
-
-    expect(bar(store)).toContain("Watching");
-  });
-
   it("says to wait while the hand you left plays on", () => {
     const { store } = unseatedStore(THOUSAND_CREDITS_CENTS);
+    store.set(leftSeatAtom, SEAT);
+
+    expect(bar(store)).toContain("once your last hand is over");
+  });
+
+  it("says to wait for your last hand before that every seat is taken", () => {
+    const { store } = unseatedStore(THOUSAND_CREDITS_CENTS, SEAT_NUMBERS);
     store.set(leftSeatAtom, SEAT);
 
     expect(bar(store)).toContain("once your last hand is over");
@@ -154,13 +150,6 @@ describe("BottomBar while you hold no seat", () => {
     expect(bar(storeAt(viewFor(seatedTable([]), [])))).toContain(
       "Getting your credits",
     );
-  });
-
-  it("says you're sitting down until the table answers", () => {
-    const { store } = unseatedStore(THOUSAND_CREDITS_CENTS);
-    store.set(sentMessageAtom, { kind: "sit" });
-
-    expect(bar(store)).toContain("Taking your seat");
   });
 
   it("offers no bet or play", () => {
@@ -201,21 +190,12 @@ function lostSeatBar(isPhone: boolean): string {
 
 describe("BottomBar once you've lost your seat", () => {
   const LOST = "You lost your seat for not betting.";
-  const HOW_TO_SIT = "Sit in any empty box";
 
-  it("says why in place of how to sit from bar up", () => {
-    const markup = lostSeatBar(false);
-
-    expect([markup.includes(LOST), markup.includes(HOW_TO_SIT)]).toEqual([
-      true,
-      false,
-    ]);
-  });
-
-  it("says why over how to sit on a phone", () => {
-    expect(lostSeatBar(true)).toMatch(
-      new RegExp(`${LOST}.*${HOW_TO_SIT}`, "s"),
-    );
+  it.each([
+    ["from bar up", false],
+    ["on a phone", true],
+  ])("says why %s", (_, isPhone) => {
+    expect(lostSeatBar(isPhone)).toContain(LOST);
   });
 });
 
@@ -333,7 +313,7 @@ describe("BottomBar's title on the table", () => {
     );
   });
 
-  it("leaves it to a phone's bar when the connection stops", () => {
+  it("is said once, in a phone's bar, when the connection stops", () => {
     const store = yourTurnStore({
       isRoundOpen: true,
       status: "openedElsewhere",
@@ -341,9 +321,7 @@ describe("BottomBar's title on the table", () => {
     store.set(stoppedStatusAtom, "openedElsewhere");
     store.set(phoneViewportAtom, true);
 
-    expect(isTitleOnTable(bar(store), "You’re playing in another tab")).toBe(
-      false,
-    );
+    expect(bar(store).match(/You’re playing in another tab/g)).toHaveLength(1);
   });
 });
 
@@ -383,57 +361,33 @@ const GUEST = {
   canPickName: false,
 };
 
-function fullSeatsStore(): Store {
-  const { store } = unseatedStore(THOUSAND_CREDITS_CENTS, SEAT_NUMBERS);
-  store.set(accountAtom, GUEST);
-  return store;
-}
-
 describe("BottomBar when the table has no room", () => {
-  it("offers other tables when every seat is taken", () => {
-    expect(buttonNames(bar(fullSeatsStore()))).toEqual([
-      "Find a lobby",
-      "Back to lobby",
-    ]);
-  });
-
-  it("offers them in a phone's bar, once", () => {
-    const store = fullSeatsStore();
-    store.set(phoneViewportAtom, true);
-
-    expect(buttonNames(bar(store))).toEqual(["Find a lobby", "Back to lobby"]);
-  });
-
-  it("makes the lobby the main key when every seat is taken", () => {
-    expect(bar(fullSeatsStore())).toMatch(
-      /<button[^>]*class="[^"]*bg-key-main [^"]*"[^>]*>Back to lobby</,
-    );
-  });
-
-  it("offers none with no account", () => {
-    const { store } = unseatedStore(THOUSAND_CREDITS_CENTS, SEAT_NUMBERS);
-
-    expect(buttonNames(bar(store))).toEqual([]);
-  });
-
-  it("offers none while a seat is open", () => {
-    const { store } = unseatedStore(THOUSAND_CREDITS_CENTS);
+  it.each([
+    ["every seat is taken", SEAT_NUMBERS],
+    ["a seat is open", []],
+  ])("has only the way to the lobby while %s", (_, taken) => {
+    const { store } = unseatedStore(THOUSAND_CREDITS_CENTS, taken);
     store.set(accountAtom, GUEST);
 
-    expect(buttonNames(bar(store))).toEqual([]);
+    expect(buttonNames(bar(store))).toEqual(["Lobby"]);
   });
 
-  it("offers them beside another try when it has all its viewers", () => {
+  it("offers only another try when it has all its viewers", () => {
     const store = createStore();
     store.set(accountAtom, GUEST);
     store.set(stoppedStatusAtom, "tableFull");
     store.set(connectionStatusAtom, "tableFull");
 
-    expect(buttonNames(bar(store))).toEqual([
-      "Find a lobby",
-      "Lobby",
-      "Try again",
-    ]);
+    expect(buttonNames(bar(store))).toEqual(["Lobby", "Try again"]);
+  });
+
+  it("offers the lobby once when there's no such table", () => {
+    const store = createStore();
+    store.set(accountAtom, GUEST);
+    store.set(stoppedStatusAtom, "tableMissing");
+    store.set(connectionStatusAtom, "tableMissing");
+
+    expect(buttonNames(bar(store))).toEqual(["Lobby"]);
   });
 });
 
@@ -451,12 +405,8 @@ describe("BottomBar while another table has your credits", () => {
     );
   });
 
-  it("offers only the way there", () => {
-    expect(buttonNames(barElsewhere("ABC234"))).toEqual(["Go there"]);
-  });
-
-  it("is titled Watching", () => {
-    expect(barElsewhere("ABC234")).toContain("Watching");
+  it("offers the way there and the lobby", () => {
+    expect(buttonNames(barElsewhere("ABC234"))).toEqual(["Lobby", "Go there"]);
   });
 });
 

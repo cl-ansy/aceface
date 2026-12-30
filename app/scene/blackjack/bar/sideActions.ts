@@ -1,16 +1,15 @@
+import { LuX } from "react-icons/lu";
+
 import { PLAY_ACTION_LABELS } from "@/scene/blackjack/bar/actionSlots";
 import type { BarState } from "@/scene/blackjack/bar/barState";
 import { TABLE_KEYS } from "@/scene/blackjack/bar/shortcuts";
 import type { SideAction } from "@/scene/common/hud/sideAction";
-import { LOBBY, TABLE_DIALOG_LABELS } from "@/scene/common/panels/tableText";
 
 export type SideHandlers = {
   readonly playAsGuest: () => void;
   readonly declareBankruptcy: () => void;
   readonly surrender: () => void;
   readonly clearBet: () => void;
-  readonly openLobby: () => void;
-  readonly openLobbies: () => void;
 };
 
 /** What's beside Leave, which has the second place to itself while it's there. */
@@ -31,19 +30,8 @@ export function sideActions(
     readonly handlers: SideHandlers;
   },
 ): ReadonlyArray<SideAction> {
-  const findLobby: SideAction = {
-    label: TABLE_DIALOG_LABELS.lobbies,
-    disabled: false,
-    onClick: handlers.openLobbies,
-  };
   switch (state.kind) {
     case "stopped":
-      if (state.offersTables) {
-        return [
-          findLobby,
-          { label: LOBBY, disabled: false, onClick: handlers.openLobby },
-        ];
-      }
       return state.stopped === "signedOut"
         ? [
             {
@@ -63,12 +51,16 @@ export function sideActions(
             },
           ]
         : [];
-    case "seatsTaken":
-      // Lobby is the main key.
-      return [findLobby];
     case "buildingBet":
       return hasChips
-        ? [{ label: "Clear", disabled: false, onClick: handlers.clearBet }]
+        ? [
+            {
+              label: "Clear",
+              Icon: LuX,
+              disabled: false,
+              onClick: handlers.clearBet,
+            },
+          ]
         : [];
     case "playing":
       return state.canSurrender

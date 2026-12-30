@@ -1,4 +1,4 @@
-import { useAtomValue, useSetAtom } from "jotai";
+import { useSetAtom } from "jotai";
 import { useForm, useWatch } from "react-hook-form";
 
 import {
@@ -13,23 +13,11 @@ import {
 } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
 import { JOIN_FAILURE_TEXT } from "@/scene/common/panels/tableText";
-import { canSwitchTableAtom, tableSwitchAtom } from "@/state/switching";
 import { joinLobbyAtom } from "@/state/tableAtoms";
 
-import type { OpenLobby } from "../../../../apiContract.ts";
-
 /** Goes to a lobby by its code. The field takes no focus as the sheet opens, or a phone's keyboard would cover the list. */
-export function JoinLobby({
-  listed,
-}: {
-  /** The lobbies with a row, which says itself when you're leaving for it. */
-  listed: ReadonlyArray<OpenLobby>;
-}) {
+export function JoinLobby() {
   const joinLobby = useSetAtom(joinLobbyAtom);
-  const canSwitch = useAtomValue(canSwitchTableAtom);
-  const tableSwitch = useAtomValue(tableSwitchAtom);
-  const isLeaving = tableSwitch?.status === "leaving";
-  const isRowLeaving = listed.some(({ code }) => code === tableSwitch?.lobby);
   const form = useForm({
     defaultValues: { code: "" },
   });
@@ -67,16 +55,16 @@ export function JoinLobby({
                   autoComplete="off"
                   autoCorrect="off"
                   className="uppercase"
-                  readOnly={isSubmitting || isLeaving}
+                  readOnly={isSubmitting}
                   spellCheck={false}
                   {...field}
                 />
               </FormControl>
               <OneFieldFormKey
                 className="bar:mt-0"
-                disabled={isEmpty || isSubmitting || !canSwitch}
+                disabled={isEmpty || isSubmitting}
               >
-                {isLeaving && !isRowLeaving ? "Leaving…" : "Join"}
+                Join
               </OneFieldFormKey>
               <FormMessage role="alert" className="col-span-2" />
             </FormItem>

@@ -15,6 +15,14 @@ describe("Button with a shortcut", () => {
   });
 });
 
+it("tells only assistive tech an icon's key", () => {
+  const markup = renderToStaticMarkup(
+    <Button variant="icon" shortcut="U" aria-label="Undo" />,
+  );
+
+  expect(markup).toMatch(/^<button[^>]*aria-keyshortcuts="U"[^>]*><\/button>$/);
+});
+
 describe("Button for the best play", () => {
   const markup = renderToStaticMarkup(<Button isBest>Hit</Button>);
 

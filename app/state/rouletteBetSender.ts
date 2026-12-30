@@ -23,7 +23,6 @@ import {
   sendActionAtom,
   sentMessageAtom,
 } from "@/state/sending";
-import { leaveForLobbyAtom } from "@/state/switching";
 
 /** The least time between two layouts, so quick taps go together. */
 export const LAYOUT_INTERVAL_MS = 700;
@@ -132,9 +131,7 @@ export function createBetSender(store: Store): BetSender {
     }
     if (store.get(wantsLeaveAtom)) {
       drop();
-      if (!store.set(leaveForLobbyAtom)) {
-        store.set(sendActionAtom, { type: "leave" });
-      }
+      store.set(sendActionAtom, { type: "leave" });
     } else if (store.get(isLayoutUnsentAtom)) {
       sendLayout();
     } else if (store.get(wantsSpinAtom)) {

@@ -3,6 +3,7 @@ import { SavePrompt } from "@/account/SavePrompt";
 import Wordmark from "@/scene/common/hud/Wordmark";
 import BlackjackScene from "@/scene/blackjack/BlackjackScene";
 import CheatSheet from "@/scene/blackjack/panels/CheatSheet";
+import { BarStandIn } from "@/scene/common/hud/BarStandIn";
 import { ConnectingNotice } from "@/scene/common/hud/ConnectingNotice";
 import RulesDialog from "@/scene/blackjack/panels/RulesDialog";
 import TableCorner from "@/scene/blackjack/panels/TableCorner";
@@ -30,6 +31,7 @@ export default function Blackjack() {
           <CheatSheet />
         </div>
         <ui.Out />
+        <BarStandIn className="max-wide:pt-13" />
         <ConnectingNotice />
         <RulesDialog />
         <AccountDialog />

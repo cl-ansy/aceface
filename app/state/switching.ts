@@ -9,8 +9,12 @@ import {
   sendActionAtom,
   sentMessageAtom,
 } from "@/state/sending";
-import { hasLobbyAtom } from "@/state/lobby";
-import { leftSeatAtom, roundOpenAtom, stoppedStatusAtom } from "@/state/table";
+import {
+  leftSeatAtom,
+  linkNoticeAtom,
+  roundOpenAtom,
+  stoppedStatusAtom,
+} from "@/state/table";
 import { isWalletHeldAtom } from "@/state/wallet";
 
 /** How to get to a table: by a new entry in the tab's history, or by the one Back or Forward was going to. */
@@ -91,6 +95,16 @@ export const canSwitchTableAtom = atom((get) => {
   return get(isWalletHeldAtom) ? get(canSendAtom) : get(isAnsweredAtom);
 });
 
+/** Whether the way to the lobby shows: once the table says you have no seat, has stopped, or takes so long to say that the page shows it's connecting. */
+export const isLobbyOfferedAtom = atom((get) => {
+  if (get(stoppedStatusAtom) !== null) {
+    return true;
+  }
+  return get(get(gameAtom).latestView) === null
+    ? get(linkNoticeAtom) === "connecting"
+    : get(heldSeatAtom) === null;
+});
+
 /** Whether nothing here has to end before you go: no seat to leave and no money to wait for. */
 export const canGoNowAtom = atom(
   (get) =>
@@ -130,10 +144,4 @@ export const switchTableAtom = atom(
     }
     return true;
   },
-);
-
-/** Leaves your seat and goes to the lobby. False when there's no lobby or you can't go yet, which leaves you in your seat. */
-export const leaveForLobbyAtom = atom(
-  null,
-  (get, set): boolean => get(hasLobbyAtom) && set(switchTableAtom, null),
 );

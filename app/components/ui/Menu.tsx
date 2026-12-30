@@ -43,16 +43,4 @@ const MenuItem = forwardRef<
 ));
 MenuItem.displayName = MenuPrimitive.Item.displayName;
 
-const MenuSeparator = forwardRef<
-  React.ElementRef<typeof MenuPrimitive.Separator>,
-  React.ComponentPropsWithoutRef<typeof MenuPrimitive.Separator>
->(({ className, ...props }, ref) => (
-  <MenuPrimitive.Separator
-    ref={ref}
-    className={cn("bg-line h-0.5 shrink-0", className)}
-    {...props}
-  />
-));
-MenuSeparator.displayName = MenuPrimitive.Separator.displayName;
-
-export { Menu, MenuTrigger, MenuContent, MenuItem, MenuSeparator };
+export { Menu, MenuTrigger, MenuContent, MenuItem };

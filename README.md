@@ -169,4 +169,4 @@ Work is tracked in [GitHub issues](https://github.com/cl-ansy/aceface/issues), w
 
 ## Design
 
-[DESIGN.md](DESIGN.md) is the UI's design. The Dev panel, opened from the menu in the top-right corner, has a Style guide switch that shows every token and component. `app/styles/AGENTS.md` describes the tokens and the contrast test.
+[DESIGN.md](DESIGN.md) is the UI's design. The Dev panel, opened by `?dev` in the address, has a Style guide switch that shows every token and component. `app/styles/AGENTS.md` describes the tokens and the contrast test.

@@ -23,6 +23,7 @@ import {
   cutCardMatrix,
   standingShoe,
 } from "@/scene/blackjack/pieces/shoeStackBody";
+import { useSceneMounted } from "@/scene/common/timeline/useSceneMounted";
 import type { InstanceFrame } from "@/scene/common/timeline/instancePool";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 import type { CardInstances } from "@/scene/common/meshes/cardLayer";
@@ -144,6 +145,7 @@ function drawFrame(
 
 /** Plays the timeline: the one frame callback that moves everything on the table. */
 function PlayTimeline({ timeline }: { timeline: Timeline }) {
+  useSceneMounted(timeline);
   const cards = useRef<CardInstances | null>(null);
   const chips = useRef<ChipLayerInstances | null>(null);
   const stack = useRef<ShoeStackParts>(null);

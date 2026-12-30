@@ -59,7 +59,7 @@ export const isSavedAtom = atom(
 
 const WANTS_LOBBY_FLAG = "gambaly.wantsLobby";
 
-/** Whether a guest went to save their account so they could host a lobby, and hasn't made one or closed New lobby since. */
+/** Whether a guest went to save their account so they could host a lobby, and hasn't made one or closed Host a lobby since. */
 export function wantsLobby(): boolean {
   return hasFlag(WANTS_LOBBY_FLAG);
 }
@@ -96,7 +96,7 @@ export const sentLinkAtom = atom(
   },
 );
 
-/** Closes the account's dialog. A guest who asked for no link isn't about to be saved, so New lobby won't open once they are. */
+/** Closes the account's dialog. A guest who asked for no link isn't about to be saved, so Host a lobby won't open once they are. */
 export const closeAccountDialogAtom = atom(null, (get, set) => {
   if (
     !get(isSavedAtom) &&

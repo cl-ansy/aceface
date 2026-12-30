@@ -70,11 +70,19 @@ function PastSpins() {
   );
 }
 
-/** The history's row in the table's menu, once there's been a spin. */
+/** The history's row in the table's menu, once there's been a spin, on a squarish window. The rest have the recent numbers to open it. */
 export function useSpinHistoryRow(): ReadonlyArray<DialogRow> {
   const isEmpty = useAtomValue(pastPocketsAtom).length === 0;
   const setOpen = useSetAtom(spinHistoryDialogAtom);
-  return isEmpty ? [] : [{ label: SPIN_HISTORY, open: () => setOpen(true) }];
+  return isEmpty
+    ? []
+    : [
+        {
+          label: SPIN_HISTORY,
+          className: "hidden squarish:flex",
+          open: () => setOpen(true),
+        },
+      ];
 }
 
 /** The table's past numbers, opened from its menu or the recent ones. */

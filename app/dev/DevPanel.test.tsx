@@ -19,16 +19,22 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => {
-  cleanup();
-  window.sessionStorage.clear();
-});
+afterEach(cleanup);
 
 function turnLampsTo(value: string): void {
   fireEvent.change(screen.getByRole("slider", { name: "Lamp brightness" }), {
     target: { value },
   });
 }
+
+it("stays open on the replay page", () => {
+  const link = screen.getByRole<HTMLAnchorElement>("link", { name: "Replay" });
+
+  expect([...new URL(link.href).searchParams.keys()]).toEqual([
+    "replay",
+    "dev",
+  ]);
+});
 
 it("turns the lamps up and down", () => {
   turnLampsTo("2");

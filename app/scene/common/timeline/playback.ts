@@ -24,8 +24,8 @@ export type DisplayedListener<PublicView, Event> = (
   landed: ReadonlyArray<LandedEvent<PublicView, Event>>,
 ) => void;
 
-/** Why the table skips its motion: a hidden tab, or a player who prefers less motion. */
-export type InstantReason = "hidden" | "reducedMotion";
+/** Why the table skips its motion: a hidden tab, a player who prefers less motion, or a scene that isn't there to advance it. */
+export type InstantReason = "hidden" | "reducedMotion" | "noScene";
 
 export type Playback<Key, Piece, View, PublicView, Event> = {
   /**

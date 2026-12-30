@@ -22,7 +22,7 @@ import type { ScreenSize } from "@/scene/roulette/camera/views";
 
 import type { GameName } from "../../../apiContract.ts";
 
-/** Where TableControls starts a spectator. Its focal offset moves the camera without turning it. */
+/** Where TableControls takes over from the glide. Its focal offset moves the camera without turning it. */
 function blackjackStart(): OrbitPose {
   const distance = window.matchMedia(LARGE_VIEWPORT_QUERY).matches
     ? START_DISTANCE.large

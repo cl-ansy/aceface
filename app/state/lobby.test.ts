@@ -18,14 +18,13 @@ import {
   reconnectAtom,
   seatTableAtom,
 } from "@/state/lobby";
-import { leaveSeatAtom } from "@/state/play";
+import { heldSeatAtom } from "@/state/game";
+import { sendIntentAtom } from "@/state/play";
 import { leaveAtom } from "@/state/rouletteBets";
 import { sharedRoulette } from "@/state/testing/rouletteTable";
 import {
   BALANCE_CENTS,
-  bet,
   fakeClock,
-  LANDED_MS,
   LANDED_SOON_MS,
   sharedTable,
   YOU,
@@ -182,43 +181,22 @@ describe("the table with your money", () => {
 });
 
 describe("Leave", () => {
-  it("goes to the lobby once your money is back", () => {
+  it("stays at the table once your money is back", () => {
     const table = sharedTable({ seats: [YOU, 5] });
     bindLobby(table.store, fakeLobby().connection);
 
-    table.store.set(leaveSeatAtom);
+    table.store.set(sendIntentAtom, { type: "leave" });
     table.play({ type: "leave", seat: YOU });
     table.report(BALANCE_CENTS);
     table.wait(LANDED_SOON_MS);
 
-    expect(table.store.get(tableSwitchAtom)).toMatchObject({
-      table: null,
-      status: "going",
-    });
+    expect([
+      table.store.get(heldSeatAtom),
+      table.store.get(tableSwitchAtom),
+    ]).toEqual([null, null]);
   });
 
-  it("only leaves your seat where there's no lobby", () => {
-    const table = sharedTable({ seats: [YOU, 5] });
-
-    table.store.set(leaveSeatAtom);
-
-    expect(table.connection.send).toHaveBeenCalledWith(YOU, { type: "leave" });
-    expect(table.store.get(tableSwitchAtom)).toBeNull();
-  });
-
-  it("only leaves your seat with a bet out", () => {
-    const table = sharedTable({ seats: [YOU, 5] });
-    bindLobby(table.store, fakeLobby().connection);
-    table.play(bet(YOU));
-    table.wait(LANDED_MS);
-
-    table.store.set(leaveSeatAtom);
-
-    expect(table.connection.send).toHaveBeenCalledWith(YOU, { type: "leave" });
-    expect(table.store.get(tableSwitchAtom)).toBeNull();
-  });
-
-  it("goes to the lobby from roulette", async () => {
+  it("stays at the table from roulette", async () => {
     const table = sharedRoulette();
     table.answerAtOnce();
     bindLobby(table.store, fakeLobby().connection);
@@ -228,9 +206,9 @@ describe("Leave", () => {
     table.report({ tableId: null });
     await table.shown();
 
-    expect(table.store.get(tableSwitchAtom)).toMatchObject({
-      table: null,
-      status: "going",
-    });
+    expect([
+      table.store.get(heldSeatAtom),
+      table.store.get(tableSwitchAtom),
+    ]).toEqual([null, null]);
   });
 });

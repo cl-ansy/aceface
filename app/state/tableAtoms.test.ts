@@ -65,7 +65,7 @@ function sentKeys(): ReadonlyArray<string | null> {
 }
 
 describe("making a lobby", () => {
-  it("doesn't start as New lobby is opened", () => {
+  it("doesn't start as Host a lobby is opened", () => {
     store.set(tableDialogAtom, "new");
 
     expect(fetchStub).not.toHaveBeenCalled();
@@ -263,7 +263,7 @@ describe("the open lobbies", () => {
     );
   });
 
-  it("load as Find a lobby opens", async () => {
+  it("load as Other lobbies opens", async () => {
     store.set(tableDialogAtom, "lobbies");
 
     await vi.waitFor(() => {

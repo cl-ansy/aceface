@@ -13,7 +13,7 @@ import {
   seatFrame,
   handSpotX,
 } from "@/scene/blackjack/pieces/layout";
-import { DEFAULT_AZIMUTH, railAzimuth } from "@/scene/common/cameras/orbit";
+import { railAzimuth } from "@/scene/common/cameras/orbit";
 import { CARD_LENGTH, CARD_WIDTH } from "@/scene/common/meshes/cards";
 import { CHIP_DIAMETER } from "@/scene/common/meshes/chipModel";
 
@@ -53,13 +53,12 @@ const AMOUNT_LOCAL_Z = BET_LOCAL_Z + CHIP_DIAMETER / 2 + AMOUNT_CLEARANCE;
 const NAME_LOCAL_Z = CHIP_DIAMETER / 2;
 
 /**
- * The azimuth the camera opens on for `seat`: facing its box, or the centre
- * seat's view for a spectator. The box, not the cup holder, since the boxes
- * fan out less than the seats and an outer seat's hand would sit off to the
- * side.
+ * The azimuth the camera opens on for `seat`, facing its box. The box, not
+ * the cup holder, since the boxes fan out less than the seats and an outer
+ * seat's hand would sit off to the side.
  */
-export function seatHomeAzimuth(seat: SeatNumber | null): number {
-  return seat === null ? DEFAULT_AZIMUTH : railAzimuth(seatFrame(seat));
+export function seatHomeAzimuth(seat: SeatNumber): number {
+  return railAzimuth(seatFrame(seat));
 }
 
 export function handAnchorKey(hand: number): AnchorKey {

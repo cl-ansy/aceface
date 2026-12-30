@@ -20,14 +20,15 @@ import {
 } from "@/scene/roulette/timeline/timing";
 import { placeChipAtom, pointerSpotAtom } from "@/state/rouletteBets";
 import { accountAtom } from "@/state/accountAtoms";
+import { betsDialogAtom } from "@/state/betsDialogAtom";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 import {
   rouletteTable,
   sharedRoulette,
   watchedRoulette,
 } from "@/state/testing/rouletteTable";
+import { phoneViewportAtom } from "@/state/phoneViewport";
 import { lostSeatAtom } from "@/state/table";
-import { tableSwitchAtom } from "@/state/switching";
 import { fakeClock } from "@/state/testing/sharedTable";
 
 const KEYS = ["Undo", "Clear", "Repeat", "Spin"] as const;
@@ -101,10 +102,10 @@ async function localBar(pocket: Pocket = "17") {
   return { ...shownBar(table), send: vi.spyOn(table.connection, "send") };
 }
 
-it("says where to bet before anything is down", async () => {
+it("says nothing before anything is down, with its live regions there", async () => {
   await localBar();
 
-  expect(says("Bet on the layout")).toBe(true);
+  expect(new Set(statuses())).toEqual(new Set([""]));
 });
 
 it("has every key off before anything is down", async () => {
@@ -188,7 +189,7 @@ it.each(WAYS)("takes every chip back by %s", async (_, use) => {
 
   await use(bar, "Clear");
 
-  expect(says("Bet on the layout")).toBe(true);
+  expect([says("Your bet 20"), canPress("Clear")]).toEqual([false, false]);
 });
 
 it.each(WAYS)("says you're done betting by %s", async (_, use) => {
@@ -229,6 +230,23 @@ it.each(["Undo", "Clear", "Repeat", "Spin"] as const)(
     expect([document.activeElement, canPress(name)]).toEqual([
       key(name),
       false,
+    ]);
+  },
+);
+
+it.each([
+  ["Undo", "U"],
+  ["Clear", "C"],
+] as const)(
+  "has %s as an icon that names itself and its letter",
+  async (name, letter) => {
+    await localBar();
+
+    const icon = key(name);
+
+    expect([icon.textContent, icon.getAttribute("aria-keyshortcuts")]).toEqual([
+      "",
+      letter,
     ]);
   },
 );
@@ -330,6 +348,19 @@ it("says others are betting once you're ready", async () => {
   expect(says("Others betting")).toBe(true);
 });
 
+it("opens your bets from the plate while others are betting", async () => {
+  const { store, place, press, answer, otherBets } = shownBar(sharedRoulette());
+  await act(otherBets);
+  await place("red");
+  await act(answer);
+  await press("Spin");
+  await act(answer);
+
+  fireEvent.click(screen.getByRole("button", { name: "Others betting" }));
+
+  expect(store.get(betsDialogAtom)).toBe(true);
+});
+
 const EIGHT_SEATS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 const ACCOUNT = {
   id: "guest-1",
@@ -364,26 +395,54 @@ it("has the chips and Spin once you have a seat", async () => {
   ]).toEqual([null, true]);
 });
 
-it("says every seat is taken, with Join off without an account", async () => {
+it("doesn't say how to sit while a seat's open", async () => {
+  await watchedBar();
+
+  expect(screen.getByRole("region", { name: "Your seat" }).textContent).toBe(
+    "JoinJ",
+  );
+});
+
+it("says every seat is taken, with Join off", async () => {
   await watchedBar(EIGHT_SEATS);
 
-  expect([says("Every seat is taken"), canPress("Join")]).toEqual([
+  expect([says("Every seat is taken."), canPress("Join")]).toEqual([
     true,
     false,
   ]);
 });
 
-it("has Back to lobby in place of Join at a full table", async () => {
-  const { store } = await watchedBar(EIGHT_SEATS);
-  act(() => store.set(accountAtom, ACCOUNT));
+const buttonLabels = () =>
+  screen
+    .getAllByRole("button")
+    .map(
+      ({ childNodes }) =>
+        [...childNodes].find(({ nodeType }) => nodeType === Node.TEXT_NODE)
+          ?.textContent,
+    );
 
-  fireEvent.click(screen.getByRole("button", { name: "Back to lobby" }));
+it.each([
+  ["with a seat open", {}, ["Lobby", "Join"]],
+  [
+    "with your credits at another table",
+    { tableId: "main" },
+    ["Lobby", "Go there"],
+  ],
+  [
+    "while a guest is broke",
+    { balanceCents: 0, debtCents: 100_000 },
+    ["Lobby", "Bankruptcy", "Take a marker", "Create account"],
+  ],
+])("has only these keys on a phone %s", async (_, wallet, labels) => {
+  const { store, report } = await watchedBar();
+  await act(() => report(wallet));
 
-  expect([
-    says("Every seat is taken"),
-    screen.queryByRole("button", { name: "Join" }),
-    store.get(tableSwitchAtom)?.table,
-  ]).toEqual([true, null, null]);
+  act(() => {
+    store.set(accountAtom, ACCOUNT);
+    store.set(phoneViewportAtom, true);
+  });
+
+  expect(buttonLabels()).toEqual(labels);
 });
 
 it("says a spin that nets nothing did", async () => {
@@ -489,15 +548,20 @@ it("says why the connection stopped in place of the keys", async () => {
   ]).toEqual([true, null]);
 });
 
-it("offers other tables when this one has all its viewers", async () => {
+it("offers only another try when the table has all its viewers", async () => {
   const { status, store } = await watchedBar();
   store.set(accountAtom, ACCOUNT);
 
   act(() => status("tableFull"));
 
-  expect(
-    ["Find a lobby", "Lobby"].filter((name) =>
-      screen.queryByRole("button", { name }),
-    ),
-  ).toEqual(["Find a lobby", "Lobby"]);
+  expect(buttonLabels()).toEqual(["Lobby", "Try again"]);
+});
+
+it("offers the lobby once when there's no such table", async () => {
+  const { status, store } = await watchedBar();
+  store.set(accountAtom, ACCOUNT);
+
+  act(() => status("tableMissing"));
+
+  expect(buttonLabels()).toEqual(["Lobby"]);
 });

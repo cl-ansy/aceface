@@ -7,7 +7,6 @@ import { useOpenerFocus } from "@/components/ui/useOpenerFocus";
 import { focusBar } from "@/lib/barFocus";
 import { formatAmount, formatNet } from "@/lib/currency";
 import { cn } from "@/lib/utils";
-import type { DialogRow } from "@/scene/common/panels/TableMenu";
 import {
   BETS_OVER_BAR,
   BETS_PANEL_PX,
@@ -217,23 +216,40 @@ export function YourBetsOverBar() {
   );
 }
 
-/** The list's row in the table's menu, on a window with no room for it beside the layout. A spin shows the list by itself. */
-export function useYourBetsRow(): ReadonlyArray<DialogRow> {
-  const isEmpty = useAtomValue(betListAtom).rows.length === 0;
-  const isSpinOnScreen = useAtomValue(isSpinOnScreenAtom);
+/** Over the bar's plate while it says how your bets stand, and larger than it. It opens the list on a window with no room for it beside the layout. */
+export function YourBetsButton({
+  labelId,
+}: {
+  /** What the plate says, which names it. */
+  labelId: string;
+}) {
   const setOpen = useSetAtom(betsDialogAtom);
-  return isEmpty || isSpinOnScreen
-    ? []
-    : [
-        {
-          label: YOUR_BETS,
-          className: "beside-layout:hidden",
-          open: () => setOpen(true),
-        },
-      ];
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  // It goes when the plate says something else, such as that bets are locked.
+  useLayoutEffect(() => {
+    const button = buttonRef.current;
+    return () => {
+      if (document.activeElement === button) {
+        focusBar();
+      }
+    };
+  }, []);
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      aria-haspopup="dialog"
+      aria-labelledby={labelId}
+      onClick={() => setOpen(true)}
+      // On an upright phone it grows away from Undo, which is right under it.
+      className="peer beside-layout:hidden max-bar:portrait:-top-3
+        max-bar:portrait:-bottom-1 wide:inset-y-0 pointer-events-auto absolute
+        inset-x-0 -inset-y-1 outline-none"
+    />
+  );
 }
 
-/** The same list, opened from the table's menu. */
+/** The same list, opened from the bar's plate. */
 export function YourBetsDialog() {
   const [isOpen, setOpen] = useAtom(betsDialogAtom);
   const { rows, totalCents } = useAtomValue(betListAtom);

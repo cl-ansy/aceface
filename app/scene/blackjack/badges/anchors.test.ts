@@ -251,8 +251,8 @@ describe("seatHomeAzimuth", () => {
     expect(toBox.x * toCamera.x + toBox.z * toCamera.z).toBeGreaterThan(0);
   });
 
-  it("opens a spectator on the centre seat's view", () => {
-    expect(seatHomeAzimuth(null)).toBe(DEFAULT_AZIMUTH);
+  it("opens the middle seat where the lobby's camera comes to", () => {
+    expect(seatHomeAzimuth(4)).toBeCloseTo(DEFAULT_AZIMUTH);
   });
 
   it.each(SEAT_NUMBERS)("opens seat %i inside the azimuth limits", (seat) => {

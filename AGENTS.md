@@ -147,7 +147,7 @@ These are the ones that cost the most when broken. Each folder's file has the re
 - A chunk loaded for part of the table goes through `orLoadFailed` (`app/components/LoadFailed.tsx`). A deploy replaces the files under an open page, and a `lazy` that rejects takes the table down. Each game, the account screens, the table dialogs and the repayment form load this way, and the last three keep the form library out of the main chunk.
 - `DESIGN.md` is the design. Read it before changing how anything in the HUD looks, and use the Tailwind tokens in `app/styles/globals.css`, which has its values.
 - Amounts go through `formatAmount`, and the currency is credits.
-- Every table action has one key in `SHORTCUTS`, with a hint on its button.
+- Every table action has one key in `SHORTCUTS`, with a hint on its button unless that's an icon.
 
 ### Worker
 

@@ -31,6 +31,7 @@ export {
   yourHandSeatsAtom,
   youAtom,
   yourSeatAtom,
+  nearestEmptySeatAtom,
 } from "@/state/tableViews";
 
 export { latestBalanceCentsAtom } from "@/state/game";
@@ -60,7 +61,6 @@ export type {
 
 export {
   sendIntentAtom,
-  leaveSeatAtom,
   sitAtom,
   secondsLeftAtom,
   timeWarningAtom,

@@ -1,23 +1,23 @@
+import { useId } from "react";
 import type { ReactElement } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
+import { LuChevronRight, LuUndo2, LuX } from "react-icons/lu";
 
 import { Button } from "@/components/ui/Button";
-import { accountAtom, playAsGuestAtom } from "@/state/accountAtoms";
+import { playAsGuestAtom } from "@/state/accountAtoms";
 import { BAR_ID, focusBar } from "@/lib/barFocus";
 import { useArrivalFocus } from "@/lib/useArrivalFocus";
 import { cn } from "@/lib/utils";
+import { BarBody, hasLobbyKeyAtom } from "@/scene/common/hud/BarBody";
+import { useBarShown } from "@/scene/common/hud/BarStandIn";
+import { BarIcon } from "@/scene/common/hud/BarIcon";
 import { BankruptcyDialog } from "@/scene/common/hud/BankruptcyDialog";
 import { LostSeatNotice } from "@/scene/common/hud/LostSeatNotice";
 import { MarkerOffer } from "@/scene/common/hud/MarkerOffer";
 import { NoticeRow } from "@/scene/common/hud/NoticeRow";
 import type { SideAction } from "@/scene/common/hud/sideAction";
 import { StoppedNotice } from "@/scene/common/hud/StoppedNotice";
-import {
-  BACK_TO_LOBBY,
-  LOBBY,
-  moneyElsewhereText,
-  TABLE_DIALOG_LABELS,
-} from "@/scene/common/panels/tableText";
+import { moneyElsewhereText } from "@/scene/common/panels/tableText";
 import { BarKey } from "@/scene/roulette/hud/BarKey";
 import { barStateAtom, noticeTitle } from "@/scene/roulette/hud/barState";
 import type { BarState } from "@/scene/roulette/hud/barState";
@@ -26,6 +26,7 @@ import { ChipPicker } from "@/scene/roulette/hud/ChipPicker";
 import { RouletteCountdown } from "@/scene/roulette/hud/RouletteCountdown";
 import { ROULETTE_KEYS } from "@/scene/roulette/hud/shortcuts";
 import { useRouletteShortcuts } from "@/scene/roulette/hud/useRouletteShortcuts";
+import { YourBetsButton } from "@/scene/roulette/panels/YourBets";
 import { bankruptcyQuestionAtom, takeMarkerAtom } from "@/state/debt";
 import { lobbyCodeAtom } from "@/state/lobby";
 import { phoneViewportAtom } from "@/state/phoneViewport";
@@ -56,13 +57,10 @@ import { canJoinAtom, joinAtom } from "@/state/rouletteSeats";
 import { canSendAtom, rejectionAtom } from "@/state/sending";
 import { canSwitchTableAtom, switchTableAtom } from "@/state/switching";
 import { connectionStatusAtom } from "@/state/table";
-import { tableDialogAtom } from "@/state/tableAtoms";
 
 /** Four fit in a row down to 320px. */
 const SIDE_KEY = `max-narrow:px-2 max-wide:pointer-events-auto wide:h-15
   pointer-fine:bar:pr-7 pointer-fine:bar:pl-2`;
-/** Three of these and their gaps fill the bar's side from `wide`. */
-const LAYOUT_KEY = "bar:min-w-side-key-short wide:min-w-0 wide:flex-1";
 
 /** Why a chip isn't down. In two lines from `wide`, so the bar keeps its height as you aim. */
 const REFUSAL = "text-error wide:text-side-phone";
@@ -82,17 +80,26 @@ function netTone(netCents: number): string {
 }
 
 /** What the bar says: why the table refused you, or else what the round is waiting for or came to. */
-function StatePlate({ state }: { state: BarState }) {
+function StatePlate({
+  state,
+  notice,
+}: {
+  state: BarState;
+  /** What it says in place of your bets, unless a phone's bar does. */
+  notice: string | null;
+}) {
+  const hasLobbyKey = useAtomValue(hasLobbyKeyAtom);
   const isStopped = state.kind === "stopped";
   const seat = useAtomValue(yourSeatAtom);
   const view = useAtomValue(displayedRouletteViewAtom);
   const areBetsLocked = useAtomValue(areBetsLockedAtom);
   const isDraftLate = useAtomValue(isDraftLateAtom);
   const rejection = useAtomValue(rejectionAtom);
-  const { title, netCents, isRefusal } = barText({
+  const { title, netCents, isRefusal, isAboutBets } = barText({
     areBetsLocked: areBetsLocked && !isStopped,
     isWatchingWheel: useAtomValue(isWatchingWheelAtom) && !isStopped,
-    notice: noticeTitle(state),
+    notice,
+    canBet: state.kind === "seated",
     aimedSpot: useAtomValue(aimedSpotAtom),
     aimRefusal: useAtomValue(aimRefusalAtom),
     bets: useAtomValue(layoutBetsAtom),
@@ -100,41 +107,60 @@ function StatePlate({ state }: { state: BarState }) {
     lastSpin: useAtomValue(lastSpinAtom),
   });
   const problem = problemText(rejection, isDraftLate);
+  const isBlank = title === null && problem === null;
+  const titleId = useId();
+  const opensBets = isAboutBets && problem === null;
   return (
     // The text changes as you aim, so under `wide` it goes after Undo and
     // Clear, which would move with it, and over them on an upright phone.
     <div
-      className="max-wide:order-2 max-bar:portrait:order-first
-        max-bar:portrait:w-full wide:col-start-1 wide:row-start-1 wide:mr-28
-        wide:h-15 flex min-w-0"
+      className={cn(
+        `max-wide:order-2 max-bar:portrait:order-first max-bar:portrait:w-full
+        wide:col-start-1 wide:row-start-1 wide:h-15 flex min-w-0`,
+        // Clear of Lobby, or of Repeat.
+        hasLobbyKey ? "wide:ml-26" : "wide:mr-28",
+      )}
     >
-      <div
-        className={cn(
-          `caps text-side-phone wide:text-state bg-surface max-wide:h-9
-          max-bar:portrait:h-7 max-wide:px-3 max-wide:whitespace-nowrap
-          wide:pb-lip flex min-w-0 items-center`,
-          (isRefusal || problem !== null) && REFUSAL_PLATE,
-        )}
-      >
-        <span
+      <div className="relative flex min-w-0">
+        {opensBets && <YourBetsButton labelId={titleId} />}
+        <div
           className={cn(
-            "wide:flex-wrap flex items-center gap-x-2",
-            isRefusal && REFUSAL,
-            problem !== null && "sr-only",
+            isBlank && "sr-only",
+            !isBlank &&
+              `peer-focus-visible:focus-ring caps text-side-phone
+              wide:text-state bg-surface max-wide:h-9 max-bar:portrait:h-7
+              max-wide:px-3 max-wide:whitespace-nowrap wide:pb-lip flex min-w-0
+              items-center`,
+            (isRefusal || problem !== null) && REFUSAL_PLATE,
           )}
         >
-          {title}
-          {netCents !== null && (
-            <span className={cn("max-wide:py-0.5", netTone(netCents))}>
-              {netText(netCents)}
-            </span>
-          )}
-        </span>
-        {/* Always here, since a screen reader only reads changes to a live
+          <span
+            id={titleId}
+            className={cn(
+              "wide:flex-wrap flex items-center gap-x-2",
+              isRefusal && REFUSAL,
+              problem !== null && "sr-only",
+            )}
+          >
+            {title}
+            {netCents !== null && (
+              <span className={cn("max-wide:py-0.5", netTone(netCents))}>
+                {netText(netCents)}
+              </span>
+            )}
+          </span>
+          {/* Always here, since a screen reader only reads changes to a live
             region it already knows. */}
-        <span role="status" className={cn(REFUSAL, "empty:sr-only")}>
-          {problem !== null && <span key={rejection?.id}>{problem}</span>}
-        </span>
+          <span role="status" className={cn(REFUSAL, "empty:sr-only")}>
+            {problem !== null && <span key={rejection?.id}>{problem}</span>}
+          </span>
+          {opensBets && (
+            <LuChevronRight
+              aria-hidden
+              className="beside-layout:hidden -mr-1 ml-1 size-5 shrink-0"
+            />
+          )}
+        </div>
       </div>
     </div>
   );
@@ -153,29 +179,29 @@ function LayoutKeys() {
   return (
     <>
       <div
-        className="max-wide:order-1 wide:col-start-3 wide:row-start-1 flex
-          gap-2"
+        className="max-wide:order-1 wide:col-start-3 wide:row-start-1
+          wide:items-center wide:justify-end flex gap-2"
       >
-        <BarKey
-          variant="side"
-          label="Undo"
-          className={cn(SIDE_KEY, LAYOUT_KEY)}
-          shortcut={ROULETTE_KEYS.undo}
-          isOn={canUndo}
-          onPress={undo}
-        />
-        <BarKey
-          variant="side"
-          label="Clear"
-          className={cn(SIDE_KEY, LAYOUT_KEY)}
-          shortcut={ROULETTE_KEYS.clear}
-          isOn={canClear}
-          onPress={clear}
-        />
+        <div className="bg-surface flex gap-2">
+          <BarIcon
+            label="Undo"
+            Icon={LuUndo2}
+            shortcut={ROULETTE_KEYS.undo}
+            aria-disabled={!canUndo}
+            onClick={undo}
+          />
+          <BarIcon
+            label="Clear"
+            Icon={LuX}
+            shortcut={ROULETTE_KEYS.clear}
+            aria-disabled={!canClear}
+            onClick={clear}
+          />
+        </div>
         <BarKey
           variant="side"
           label="Leave"
-          className={cn(SIDE_KEY, LAYOUT_KEY)}
+          className={cn(SIDE_KEY, "bar:min-w-side-key-short")}
           shortcut={ROULETTE_KEYS.leave}
           isOn={canLeave}
           onPress={() => {
@@ -225,7 +251,7 @@ function JoinKey() {
     <BarKey
       variant="main"
       label="Join"
-      className="w-full"
+      className="flex-1"
       shortcut={ROULETTE_KEYS.join}
       isOn={canJoin}
       onPress={() => {
@@ -242,11 +268,8 @@ function JoinKey() {
 function useSideActions(state: BarState): ReadonlyArray<SideAction> {
   const canSend = useAtomValue(canSendAtom);
   const status = useAtomValue(connectionStatusAtom);
-  const hasAccount = useAtomValue(accountAtom) !== null;
   const playAsGuest = useSetAtom(playAsGuestAtom);
   const setBankruptcyQuestion = useSetAtom(bankruptcyQuestionAtom);
-  const setTableDialog = useSetAtom(tableDialogAtom);
-  const switchTable = useSetAtom(switchTableAtom);
   if (state.kind === "broke" && state.bankruptcy === "open") {
     return [
       {
@@ -256,10 +279,7 @@ function useSideActions(state: BarState): ReadonlyArray<SideAction> {
       },
     ];
   }
-  if (state.kind !== "stopped") {
-    return [];
-  }
-  if (state.stopped === "signedOut") {
+  if (state.kind === "stopped" && state.stopped === "signedOut") {
     return [
       {
         label: "Play as a guest",
@@ -271,20 +291,7 @@ function useSideActions(state: BarState): ReadonlyArray<SideAction> {
       },
     ];
   }
-  return state.stopped === "tableFull" && hasAccount
-    ? [
-        {
-          label: TABLE_DIALOG_LABELS.lobbies,
-          disabled: false,
-          onClick: () => setTableDialog("lobbies"),
-        },
-        {
-          label: LOBBY,
-          disabled: false,
-          onClick: () => switchTable(null),
-        },
-      ]
-    : [];
+  return [];
 }
 
 /** Where Undo and Clear are while you bet. A phone has these in the bar. */
@@ -309,7 +316,7 @@ function SideActionKeys({ actions }: { actions: ReadonlyArray<SideAction> }) {
   );
 }
 
-/** The bar's own keys: the chips and Spin, Join, Lobby at a full table, or what to do about a notice. */
+/** The bar's own keys: the chips and Spin, Join, or what to do about a notice. */
 function MainKeys({
   state,
   sideActions,
@@ -354,16 +361,15 @@ function MainKeys({
         </NoticeRow>
       );
     case "noSeat":
-      return <JoinKey />;
-    case "seatsTaken":
       return (
-        <Button
-          className="w-full"
-          disabled={!canSwitchTable}
-          onClick={() => switchTable(null)}
-        >
-          {BACK_TO_LOBBY}
-        </Button>
+        <div className="flex items-center gap-2">
+          {state.reason !== null && (
+            <p className="bar:pb-lip bar:text-center bar:text-body-large max-bar:text-text-muted flex-1 px-1">
+              {state.reason}
+            </p>
+          )}
+          <JoinKey />
+        </div>
       );
     case "seated":
       return (
@@ -383,9 +389,14 @@ export function RouletteBar() {
 }
 
 function Bar({ state }: { state: BarState }) {
+  useBarShown(true);
   useArrivalFocus();
   const isPhone = useAtomValue(phoneViewportAtom);
   const sideActions = useSideActions(state);
+  const title = noticeTitle(state);
+  const hasLobbyKey = useAtomValue(hasLobbyKeyAtom);
+  // Beside Lobby, as at blackjack.
+  const isTitleInBar = isPhone && hasLobbyKey;
   const isSeated =
     state.kind === "seated" || (state.kind === "broke" && state.isSeated);
   return (
@@ -406,7 +417,7 @@ function Bar({ state }: { state: BarState }) {
         className="bar:max-wide:px-safe-4 max-wide:px-safe-2 wide:contents flex
           flex-wrap items-center gap-x-2 gap-y-1 pb-2"
       >
-        <StatePlate state={state} />
+        <StatePlate state={state} notice={isTitleInBar ? null : title} />
         {isSeated && <LayoutKeys />}
         {!isPhone && sideActions.length > 0 && (
           <SideActionKeys actions={sideActions} />
@@ -420,10 +431,10 @@ function Bar({ state }: { state: BarState }) {
           wide:row-start-1"
       >
         <RouletteCountdown />
-        <div className="bar:mx-auto bar:max-w-keys">
+        <BarBody title={isTitleInBar ? title : null}>
           <LostSeatNotice />
           <MainKeys state={state} sideActions={isPhone ? sideActions : []} />
-        </div>
+        </BarBody>
       </div>
       <BankruptcyDialog />
     </section>

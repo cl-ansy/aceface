@@ -34,32 +34,38 @@ describe("orbitPose", () => {
 });
 
 describe("homeMove", () => {
-  const SEAT_AZIMUTH = 0.5;
-  const OTHER_SEAT_AZIMUTH = -0.5;
+  const SEAT_HOME = { azimuth: 0.5 };
+  const OTHER_SEAT_HOME = { azimuth: -0.5 };
 
-  it("lands the first known azimuth at once", () => {
-    expect(homeMove(undefined, SEAT_AZIMUTH, false)).toEqual({
+  it("lands the first known home at once", () => {
+    expect(homeMove(undefined, SEAT_HOME, false)).toEqual({
       transition: false,
     });
   });
 
-  it("swings to a changed azimuth", () => {
-    expect(homeMove(SEAT_AZIMUTH, OTHER_SEAT_AZIMUTH, false)).toEqual({
+  it("swings to a changed home", () => {
+    expect(homeMove(SEAT_HOME, OTHER_SEAT_HOME, false)).toEqual({
       transition: true,
     });
   });
 
-  it("lands a changed azimuth at once under reduced motion", () => {
-    expect(homeMove(SEAT_AZIMUTH, OTHER_SEAT_AZIMUTH, true)).toEqual({
+  it("lands a changed home at once under reduced motion", () => {
+    expect(homeMove(SEAT_HOME, OTHER_SEAT_HOME, true)).toEqual({
       transition: false,
     });
   });
 
-  it("leaves the camera for an unchanged azimuth", () => {
-    expect(homeMove(SEAT_AZIMUTH, SEAT_AZIMUTH, false)).toBeNull();
+  it("goes back to the same azimuth for a new home", () => {
+    expect(homeMove(SEAT_HOME, { ...SEAT_HOME }, false)).toEqual({
+      transition: true,
+    });
   });
 
-  it("leaves the camera while the azimuth isn't known", () => {
-    expect(homeMove(SEAT_AZIMUTH, undefined, false)).toBeNull();
+  it("leaves the camera for an unchanged home", () => {
+    expect(homeMove(SEAT_HOME, SEAT_HOME, false)).toBeNull();
+  });
+
+  it("leaves the camera while the home isn't known", () => {
+    expect(homeMove(SEAT_HOME, undefined, false)).toBeNull();
   });
 });

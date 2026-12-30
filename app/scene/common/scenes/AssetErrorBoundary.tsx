@@ -4,6 +4,7 @@ import { Component } from "react";
 import { Button } from "@/components/ui/Button";
 import { reportFailure } from "@/scene/canvasFailure";
 import { clearAssetCaches } from "@/scene/common/loaders/assetCaches";
+import { SceneFailed } from "@/scene/common/scenes/SceneFailed";
 import { ui } from "@/scene/ui";
 
 type Props = { children: ReactNode };
@@ -34,6 +35,7 @@ export default class AssetErrorBoundary extends Component<Props, State> {
     return (
       <ui.In>
         <div className="bg-surface pointer-events-auto absolute inset-x-0 top-1/2 flex -translate-y-1/2 flex-col items-center gap-3 p-4">
+          <SceneFailed />
           <p className="text-body-large">The table failed to load.</p>
           <Button className="w-56" onClick={this.retry}>
             Try again

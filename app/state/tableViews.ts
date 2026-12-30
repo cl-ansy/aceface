@@ -17,6 +17,7 @@ import {
   NO_SEAT_STATS,
   NO_STRATEGY_STATS,
   NO_TABLE_STATS,
+  SEAT_NUMBERS,
   tableRulesSchema,
 } from "@aceface/engine/blackjack";
 
@@ -132,6 +133,20 @@ export const youAtom = atom((get) => get(yourSeatsAtom)[0] ?? null);
  */
 export const yourSeatAtom = atom((get) => {
   return get(tableViewAtom) === null ? undefined : (get(youAtom)?.seat ?? null);
+});
+
+const MIDDLE_SEAT = 4;
+const MIDDLE_FIRST = SEAT_NUMBERS.toSorted(
+  (a, b) => Math.abs(a - MIDDLE_SEAT) - Math.abs(b - MIDDLE_SEAT),
+);
+
+/** The empty seat nearest the middle, the lower of two as near, or the middle one when every seat is taken. By the latest view, since the scene still shows you in a seat you've only now left. Null before there's one. */
+export const nearestEmptySeatAtom = atom((get): SeatNumber | null => {
+  const view = get(tableViewAtom);
+  return view === null
+    ? null
+    : (MIDDLE_FIRST.find((seat) => view.seats[seat] === undefined) ??
+        MIDDLE_SEAT);
 });
 
 /** Whether the table would lend you a marker at your seat. */
