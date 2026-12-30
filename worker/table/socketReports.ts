@@ -6,7 +6,7 @@ import { withClient } from "../postgres.ts";
 import type { Queryable } from "../postgres.ts";
 import { walletOf } from "./outboxItems.ts";
 import { RETRY_MS, spreadRetryDelay } from "./retries.ts";
-import { hasLeftUnpaid, seatedSittings } from "./sittings.ts";
+import { hasLeftUnpaid, seatedTableSessions } from "./tableSessions.ts";
 import type { TableRecord } from "./tableStorage.ts";
 import { tellTables } from "./tellTables.ts";
 
@@ -21,7 +21,7 @@ export type ReportHost = {
 
 type ReportedRecord = Pick<
   TableRecord<unknown, number>,
-  "sittings" | "pendingSit" | "outbox"
+  "tableSessions" | "pendingSit" | "outbox"
 >;
 
 type WalletRead = { readonly userId: string; readonly read: symbol };
@@ -166,7 +166,7 @@ export function createSocketReports(
     const read = Symbol("names");
     namesRead = read;
     try {
-      const userIds = seatedSittings(currentRecord().sittings).map(
+      const userIds = seatedTableSessions(currentRecord().tableSessions).map(
         ({ userId }) => userId,
       );
       const names =
@@ -178,7 +178,7 @@ export function createSocketReports(
       }
       const message = encode({
         kind: "names",
-        names: seatedSittings(currentRecord().sittings).flatMap(
+        names: seatedTableSessions(currentRecord().tableSessions).flatMap(
           ({ seat, userId }) => {
             const name = names.get(userId);
             return name === undefined ? [] : [{ seat, name }];
@@ -205,7 +205,7 @@ export function createSocketReports(
 function isMoneyMoving(record: ReportedRecord, userId: string): boolean {
   return (
     record.pendingSit?.userId === userId ||
-    hasLeftUnpaid(record.sittings, userId) ||
+    hasLeftUnpaid(record.tableSessions, userId) ||
     record.outbox.some(({ entry }) => walletOf(entry) === userId)
   );
 }

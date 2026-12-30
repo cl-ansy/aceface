@@ -155,7 +155,7 @@ function storedGame() {
       .exec<{ instanceId: string; seq: number; seated: number }>(
         `SELECT instance_id AS instanceId,
            json_extract(state, '$.seq') AS seq,
-           json_array_length(sittings) AS seated
+           json_array_length(table_sessions) AS seated
          FROM table_record`,
       )
       .one(),

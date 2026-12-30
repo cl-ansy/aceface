@@ -139,10 +139,13 @@ async function openTabs(count: number): Promise<Array<TestSocket>> {
 }
 
 /** Puts a player in the stored table and wakes it, with their sockets gone. */
-async function storeSitting(userId: string, status: string): Promise<void> {
+async function storeTableSession(
+  userId: string,
+  status: string,
+): Promise<void> {
   await runInDurableObject(blackjackTable(), (_, state) => {
     state.storage.sql.exec(
-      "UPDATE table_record SET sittings = ?",
+      "UPDATE table_record SET table_sessions = ?",
       JSON.stringify([{ ref: "a", seat: 3, userId, status, owedCents: 0 }]),
     );
   });
@@ -359,7 +362,7 @@ describe("a table with all its viewers", () => {
   test.each(["seated", "settling"])(
     "lets a %s player back in",
     async (status) => {
-      await storeSitting(PLAYER, status);
+      await storeTableSession(PLAYER, status);
 
       const player = await connect(PLAYER);
 
@@ -370,7 +373,7 @@ describe("a table with all its viewers", () => {
   );
 
   test("turns away a player whose hand is over", async () => {
-    await storeSitting(PLAYER, "owed");
+    await storeTableSession(PLAYER, "owed");
 
     const player = await connect(PLAYER);
 

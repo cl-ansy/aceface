@@ -8,7 +8,7 @@ import { walletOf } from "./outboxItems.ts";
 import type { OutboxItem } from "./outboxItems.ts";
 import { sitRefusal } from "./refusals.ts";
 import { RETRY_MS } from "./retries.ts";
-import { isOwed } from "./sittings.ts";
+import { isOwed } from "./tableSessions.ts";
 import type { SocketReports } from "./socketReports.ts";
 import type { PendingSit, TableCore, TableRecord } from "./tableStorage.ts";
 
@@ -37,7 +37,7 @@ type SeatingTable<Seat extends number, Reason extends string> = Pick<
   readonly run: (
     intent: JoinIntent<Seat>,
     userId: string,
-    changes: Pick<TableRecord<unknown, Seat>, "pendingSit" | "sittings">,
+    changes: Pick<TableRecord<unknown, Seat>, "pendingSit" | "tableSessions">,
   ) => Reason | null;
   readonly sendOutbox: (
     isWanted: (item: OutboxItem) => boolean,
@@ -107,7 +107,7 @@ export function createSeating<Seat extends number, Reason extends string>(
     if (limit !== null) {
       return limit;
     }
-    if (isOwed(currentRecord().sittings, userId)) {
+    if (isOwed(currentRecord().tableSessions, userId)) {
       await sendOutbox(({ entry }) => walletOf(entry) === userId);
     }
     const refusal = hostRefusal(sender, message);
@@ -177,8 +177,8 @@ export function createSeating<Seat extends number, Reason extends string>(
       sitRejection(userId, balanceCents) ??
       run({ type: "join", seat, balanceCents }, userId, {
         pendingSit: null,
-        sittings: [
-          ...currentRecord().sittings,
+        tableSessions: [
+          ...currentRecord().tableSessions,
           { ref, seat, userId, status: "seated", owedCents: 0, markerKeys: [] },
         ],
       })

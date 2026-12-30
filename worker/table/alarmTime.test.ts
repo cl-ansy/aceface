@@ -5,7 +5,7 @@ import { nextAlarmAt, VACANT_MS } from "./alarmTime.ts";
 import type { RetryTimes, TableKind } from "./alarmTime.ts";
 import type { OutboxItem } from "./outboxItems.ts";
 import { RETRY_MS } from "./retries.ts";
-import type { Sitting } from "./sittings.ts";
+import type { TableSession } from "./tableSessions.ts";
 import type { TableRecord } from "./tableStorage.ts";
 
 const NOW = 1_800_000_000_000;
@@ -35,14 +35,14 @@ const STATE: GameState<number> = {
 const RECORD: TableRecord<GameState<number>, number> = {
   instanceId: "table",
   state: STATE,
-  sittings: [],
+  tableSessions: [],
   pendingSit: null,
   outbox: [],
   vacatedAt: NOW,
   reportedSeats: 0,
 };
 
-const SITTING: Sitting<number> = {
+const TABLE_SESSION: TableSession<number> = {
   ref: "a",
   seat: 3,
   userId: "ann",
@@ -130,7 +130,7 @@ describe("the cleanup", () => {
 });
 
 describe("a seat count Postgres doesn't have", () => {
-  const record = { ...RECORD, sittings: [SITTING] };
+  const record = { ...RECORD, tableSessions: [TABLE_SESSION] };
 
   test("is sent again at its retry", () => {
     const retryTimes = { ...NO_RETRIES, seatReportRetryAt: SOON };
@@ -171,7 +171,7 @@ test("the earliest of several reasons wins", () => {
   const record = {
     ...withDeadline(NOW + 5000),
     pendingSit: { ref: "a", seat: 3, userId: "ann" },
-    sittings: [SITTING],
+    tableSessions: [TABLE_SESSION],
     outbox: [unsentItem(SOON)],
   };
   const retryTimes = {

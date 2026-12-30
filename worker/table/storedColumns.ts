@@ -2,7 +2,7 @@
 // change to `TableRecord` that wouldn't load it fails the typecheck. These
 // types only grow, and are never edited to fit a rename.
 
-export type StoredSitting<Seat extends number> = {
+export type StoredTableSession<Seat extends number> = {
   readonly ref: string;
   readonly seat: Seat;
   readonly userId: string;

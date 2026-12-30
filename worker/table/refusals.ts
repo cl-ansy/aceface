@@ -1,6 +1,6 @@
 import type { HostRefusal } from "@aceface/engine";
 
-import { isOwed, isSeatTaken, isSettling, seatsOf } from "./sittings.ts";
+import { isOwed, isSeatTaken, isSettling, seatsOf } from "./tableSessions.ts";
 import type { TableRecord } from "./tableStorage.ts";
 
 type Sender = {
@@ -18,32 +18,34 @@ type SeatMessage = {
 /** Why the table itself won't let the player sit, whatever the game and their wallet say. */
 export function sitRefusal(
   {
-    sittings,
+    tableSessions,
     pendingSit,
-  }: Pick<TableRecord<unknown, number>, "sittings" | "pendingSit">,
+  }: Pick<TableRecord<unknown, number>, "tableSessions" | "pendingSit">,
   { userId, movedSeq }: Sender,
   { seat, seq }: SeatMessage,
 ): HostRefusal | null {
   if (seq < movedSeq) {
     return "tooLate";
   }
-  if (isSettling(sittings, userId)) {
+  if (isSettling(tableSessions, userId)) {
     return "handUnsettled";
   }
-  if (isSeatTaken(sittings, seat)) {
+  if (isSeatTaken(tableSessions, seat)) {
     return "seatTaken";
   }
-  return pendingSit === null && !isOwed(sittings, userId) ? null : "tableBusy";
+  return pendingSit === null && !isOwed(tableSessions, userId)
+    ? null
+    : "tableBusy";
 }
 
 /** Why the table itself won't pass the player's action on to the game. */
 export function actionRefusal(
-  { sittings }: Pick<TableRecord<unknown, number>, "sittings">,
+  { tableSessions }: Pick<TableRecord<unknown, number>, "tableSessions">,
   { userId, movedSeq }: Sender,
   { seat, seq }: SeatMessage,
   isLateInGame: boolean,
 ): HostRefusal | null {
-  if (!seatsOf(sittings, userId).includes(seat)) {
+  if (!seatsOf(tableSessions, userId).includes(seat)) {
     return "notSeated";
   }
   return seq < movedSeq || isLateInGame ? "tooLate" : null;

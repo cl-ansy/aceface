@@ -52,7 +52,7 @@ export async function stackTable(
   await runInDurableObject(table, async (_, { storage }) => {
     storage.sql.exec(
       `UPDATE table_record
-       SET instance_id = ?, state = ?, sittings = '[]', pending_sit = 'null', outbox = '[]',
+       SET instance_id = ?, state = ?, table_sessions = '[]', pending_sit = 'null', outbox = '[]',
          reported_seats = 0`,
       crypto.randomUUID(),
       JSON.stringify(state),

@@ -1,7 +1,7 @@
 import type { GameState } from "@aceface/engine";
 
 import { RETRY_MS } from "./retries.ts";
-import { seatedSittings } from "./sittings.ts";
+import { seatedTableSessions } from "./tableSessions.ts";
 import type { TableRecord } from "./tableStorage.ts";
 
 /** How long a table is kept after its last socket closes. */
@@ -30,7 +30,7 @@ export function areSeatsReported(
 ): boolean {
   return (
     !hasSeatCount ||
-    record.reportedSeats === seatedSittings(record.sittings).length
+    record.reportedSeats === seatedTableSessions(record.tableSessions).length
   );
 }
 

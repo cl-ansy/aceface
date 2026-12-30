@@ -462,14 +462,16 @@ describe("while a seat count is on its way to Postgres", () => {
     player.act(3, { type: "leave" });
     await count.held();
     await waitFor(async () => {
-      const sittings = await runInDurableObject(
+      const tableSessions = await runInDurableObject(
         tableNamed(code),
         (_, { storage }) =>
           storage.sql
-            .exec<{ sittings: string }>("SELECT sittings FROM table_record")
-            .one().sittings,
+            .exec<{ table_sessions: string }>(
+              "SELECT table_sessions FROM table_record",
+            )
+            .one().table_sessions,
       );
-      expect(sittings).toBe("[]");
+      expect(tableSessions).toBe("[]");
     });
     player.socket.close();
     players = [];

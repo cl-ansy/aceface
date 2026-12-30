@@ -95,7 +95,7 @@ async function knownPlayers() {
   };
 }
 
-/** Loads the row as it was stored, or with some of its ids replaced and more in its outbox. */
+/** Loads the row as it was stored, with `table_sessions` still called `sittings`. It can have some of its ids replaced, and more in its outbox. */
 async function loadStoredRow(
   uuids: ReadonlyMap<string, string> = new Map(),
   added: ReadonlyArray<StoredOutboxItem> = [],
@@ -113,6 +113,9 @@ async function loadStoredRow(
     ),
   );
   await runInDurableObject(tableNamed(MAIN_TABLE), async (_, { storage }) => {
+    storage.sql.exec(
+      "ALTER TABLE table_record RENAME COLUMN table_sessions TO sittings",
+    );
     storage.sql.exec(
       `UPDATE table_record
        SET instance_id = ?, state = ?, sittings = ?, pending_sit = ?, outbox = ?`,
@@ -136,7 +139,7 @@ function unsettled(): Promise<Unsettled> {
     storage.sql
       .exec<Unsettled>(
         `SELECT pending_sit AS pendingSit, outbox,
-           (SELECT json_group_array(value ->> 'userId') FROM json_each(sittings)) AS players
+           (SELECT json_group_array(value ->> 'userId') FROM json_each(table_sessions)) AS players
          FROM table_record`,
       )
       .one(),

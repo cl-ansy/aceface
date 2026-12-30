@@ -59,7 +59,7 @@ export function createOutboxSender<Seat extends number>(
     currentRecord,
     save,
     logError,
-  }: TableCore<{ readonly rules: unknown }, Seat, "outbox" | "sittings">,
+  }: TableCore<{ readonly rules: unknown }, Seat, "outbox" | "tableSessions">,
   game: GameName,
   {
     reportWallet,

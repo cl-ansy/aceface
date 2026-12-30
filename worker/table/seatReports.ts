@@ -3,7 +3,7 @@ import type { GameState } from "@aceface/engine";
 import { withClient } from "../postgres.ts";
 import { areSeatsReported } from "./alarmTime.ts";
 import { retryDelay } from "./retries.ts";
-import { seatedSittings } from "./sittings.ts";
+import { seatedTableSessions } from "./tableSessions.ts";
 import { saveSeatsTaken } from "./tableCodes.ts";
 import type { TableCore } from "./tableStorage.ts";
 
@@ -43,7 +43,9 @@ export function createSeatReports(
     isReporting = true;
     try {
       while (!areSeatsReported(currentRecord(), hasSeatCount)) {
-        const reportedSeats = seatedSittings(currentRecord().sittings).length;
+        const reportedSeats = seatedTableSessions(
+          currentRecord().tableSessions,
+        ).length;
         retryAt = Date.now() + retryDelay(attempts);
         attempts += 1;
         save({ reportedSeats: null });

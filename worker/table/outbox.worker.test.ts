@@ -55,7 +55,7 @@ test("a full outbox of the largest rounds fits in the table's row", async () => 
       );
       return storage.sql
         .exec<{ bytes: number }>(
-          "SELECT length(state) + length(sittings) + length(outbox) AS bytes FROM table_record",
+          "SELECT length(state) + length(table_sessions) + length(outbox) AS bytes FROM table_record",
         )
         .one().bytes;
     },

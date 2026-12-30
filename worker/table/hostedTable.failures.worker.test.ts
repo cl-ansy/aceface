@@ -262,7 +262,7 @@ describe("money Postgres doesn't have yet", () => {
     await outboxSent();
 
     expect(await wallet(guest)).toEqual(FULL_WALLET);
-    expect(await stored()).toMatchObject({ sittings: [], outbox: [] });
+    expect(await stored()).toMatchObject({ tableSessions: [], outbox: [] });
   });
 
   test("is kept when it breaks a CHECK, and paid once a deploy fixes that", async () => {
@@ -294,14 +294,14 @@ describe("money Postgres doesn't have yet", () => {
       (await stored()).outbox.map(({ entry }) => entry),
     );
     expect(await wallet(guest)).toEqual(FULL_WALLET);
-    expect((await stored()).sittings).toHaveLength(1);
+    expect((await stored()).tableSessions).toHaveLength(1);
     await evictDurableObject(blackjackTable());
 
     await runNextAlarm();
     await outboxSent();
 
     expect(await wallet(guest)).toEqual(FULL_WALLET);
-    expect(await stored()).toMatchObject({ sittings: [], outbox: [] });
+    expect(await stored()).toMatchObject({ tableSessions: [], outbox: [] });
   });
 
   test("doesn't hold back another player's", async () => {
@@ -330,14 +330,14 @@ describe("money Postgres doesn't have yet", () => {
 
     await leave(player, 3);
 
-    const [sitting] = (await stored()).sittings;
+    const [tableSession] = (await stored()).tableSessions;
     await waitFor(() => {
       expect(logged(log)).toContainEqual(
         expect.objectContaining({
           log: "outboxEntryFailed",
           table: LOBBY_BLACKJACK,
           user: guest.id,
-          ref: sitting?.ref,
+          ref: tableSession?.ref,
           kind: "cashOut",
         }),
       );
@@ -360,7 +360,7 @@ describe("money Postgres doesn't have yet", () => {
     });
   });
 
-  test("never closes a sitting before its earlier payment", async () => {
+  test("never closes a table session before its earlier payment", async () => {
     const log = vi.spyOn(console, "error").mockReturnValue();
     const { three, five } = await dealtRound();
     await refuseLedger("NEW.kind = 'earlyCashOut'");
@@ -381,7 +381,7 @@ describe("money Postgres doesn't have yet", () => {
     ]);
   });
 
-  test("never closes a sitting before its marker's debt", async () => {
+  test("never closes a table session before its marker's debt", async () => {
     const log = vi.spyOn(console, "error").mockReturnValue();
     const { guest, player } = await brokeAtSeat();
     await refuseLedger("NEW.kind = 'marker'");

@@ -137,7 +137,7 @@ export async function dealtRound(shoeTop = BOTH_WIN_SHOE) {
   return { three, five };
 }
 
-type StoredSitting = {
+type StoredTableSession = {
   readonly ref: string;
   readonly userId: string;
   readonly status: string;
@@ -146,7 +146,7 @@ type StoredSitting = {
 
 type Stored = {
   readonly state: TableState;
-  readonly sittings: ReadonlyArray<StoredSitting>;
+  readonly tableSessions: ReadonlyArray<StoredTableSession>;
   readonly pendingSit: PendingSit<SeatNumber> | null;
   readonly outbox: ReadonlyArray<OutboxItem>;
 };
@@ -155,7 +155,7 @@ export function stored(): Promise<Stored> {
   return runInDurableObject(blackjackTable(), (_, state) => {
     const row = state.storage.sql
       .exec<{ record: string }>(
-        `SELECT json_object('state', json(state), 'sittings', json(sittings),
+        `SELECT json_object('state', json(state), 'tableSessions', json(table_sessions),
            'pendingSit', json(pending_sit), 'outbox', json(outbox)) AS record
          FROM table_record`,
       )

@@ -61,10 +61,10 @@ describe("a table where nobody bets", () => {
   test("keeps nothing of theirs", async () => {
     const { three, five } = await idleSeatsReleased();
 
-    const { state, sittings, outbox } = await stored();
-    expect({ seats: state.seats, sittings, outbox }).toEqual({
+    const { state, tableSessions, outbox } = await stored();
+    expect({ seats: state.seats, tableSessions, outbox }).toEqual({
       seats: {},
-      sittings: [],
+      tableSessions: [],
       outbox: [],
     });
     for (const { guest } of [three, five]) {
@@ -81,7 +81,7 @@ describe("a table where nobody bets", () => {
     await three.player.until("seatJoined");
     five.player.sit(5);
     await waitFor(async () => {
-      expect((await stored()).sittings).toHaveLength(2);
+      expect((await stored()).tableSessions).toHaveLength(2);
     });
 
     expect((await stored()).state.seats).toMatchObject({
@@ -259,7 +259,7 @@ describe("leaving between rounds", () => {
     await outboxSent();
 
     expect(await wallet(guest)).toEqual(FULL_WALLET);
-    expect((await stored()).sittings).toEqual([]);
+    expect((await stored()).tableSessions).toEqual([]);
   });
 
   test("works for a player who closes the tab right after", async () => {
@@ -301,7 +301,9 @@ describe("leaving between rounds", () => {
 describe("a round that's over", () => {
   test("is in the history with who played it", async () => {
     const { three, five } = await dealtRound();
-    const [threeRef, fiveRef] = (await stored()).sittings.map(({ ref }) => ref);
+    const [threeRef, fiveRef] = (await stored()).tableSessions.map(
+      ({ ref }) => ref,
+    );
     await leave(three.player, 3);
     await seated(3);
 
