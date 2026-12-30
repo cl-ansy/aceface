@@ -11,6 +11,8 @@ export type FactRow = {
 export type FactGroup = {
   readonly title: string;
   readonly rows: ReadonlyArray<FactRow>;
+  /** Goes under the rows. */
+  readonly note?: string;
 };
 
 /** A heading in the rules dialog. */
@@ -44,6 +46,9 @@ export function FactList({
               </div>
             ))}
           </dl>
+          {group.note !== undefined && (
+            <p className="text-text-muted mt-1.5">{group.note}</p>
+          )}
         </section>
       ))}
     </div>
