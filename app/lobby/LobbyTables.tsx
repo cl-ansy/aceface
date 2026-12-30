@@ -307,11 +307,22 @@ function LobbyPanel({ lobby: { people, tables } }: { lobby: LobbyView }) {
         <span className="caps text-state">{LOBBY}</span>{" "}
         {/* A lobby that's waking up can name nobody for a moment. */}
         {people.length > 0 && (
-          <span className="text-text-muted line-clamp-2 min-w-0">
-            <span className={cn(isOpen && "mr-4")}>
+          // Under `bar`, names that don't fit beside the count wrap whole to a line of their own.
+          <span
+            className="text-text-muted bar:line-clamp-2 flex min-w-0 flex-wrap
+              gap-x-4"
+          >
+            <span className={cn(isOpen && "bar:mr-4")}>
               {peopleText(people.length)} here
             </span>
-            {isOpen && ` ${people.join(", ")}`}
+            {isOpen && (
+              <>
+                {" "}
+                <span className="bar:inline line-clamp-2 min-w-0">
+                  {people.join(", ")}
+                </span>
+              </>
+            )}
           </span>
         )}
         <Chevron aria-hidden className="ml-auto size-7 shrink-0" />
