@@ -1,13 +1,13 @@
 import CameraControls from "camera-controls";
 import { MathUtils, Spherical, Vector3 } from "three";
 
-import { MAX_POLAR } from "@/scene/roulette/camera/views";
+import { CLOSEST_POLAR, MAX_POLAR } from "@/scene/roulette/camera/views";
 import type { View, WheelView } from "@/scene/roulette/camera/views";
 
 const { ACTION } = CameraControls;
 const ROTATING = ACTION.ROTATE | ACTION.TOUCH_ROTATE;
 
-/** As good as straight down. At 0 the camera's position no longer says which way it's turned. */
+/** As steep as a drag goes, as good as straight down. At 0 the camera's position no longer says which way it's turned. */
 export const MIN_WHEEL_POLAR = 0.001;
 
 /** Tilts nearer than this are the same one. Sending it again would only slow a drag down. */
@@ -22,8 +22,8 @@ function shareOut(
 }
 
 /**
- * Tips the camera up as it nears the wheel, until it looks straight down at the
- * closest, and back as it leaves. The tilt a drag adds fades out on the way in.
+ * Tips the camera up as it nears the wheel, to `CLOSEST_POLAR` at the closest,
+ * and back as it leaves. The tilt a drag adds fades out on the way in.
  * Call it once the camera is sent to the view. Gives back what stops it.
  */
 export function followWheelArc(
@@ -46,7 +46,7 @@ export function followWheelArc(
   function send(): void {
     const share = shareOut(controls.getSpherical(end, true).radius, view);
     const polar =
-      MathUtils.lerp(MIN_WHEEL_POLAR, view.polar, share) + playerTilt * share;
+      MathUtils.lerp(CLOSEST_POLAR, view.polar, share) + playerTilt * share;
     if (Math.abs(polar - end.phi) > SAME_POLAR) {
       void controls.rotatePolarTo(polar, true);
     }

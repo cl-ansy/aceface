@@ -17,7 +17,7 @@ export type View = {
 };
 
 export type WheelView = View & {
-  /** Where the camera looks straight down, as near as it goes. */
+  /** As near as the camera goes. */
   readonly closest: number;
   /** How far up the screen the wheel is moved, to the middle of what the HUD leaves. */
   readonly liftPx: number;
@@ -75,6 +75,8 @@ const LAYOUT_MIDDLE = {
 /** From this shape on, `beside-wheel`, your bets are at the wheel's right. The rest have them above the bar. */
 const BESIDE_WHEEL_RATIO = 3 / 2;
 const BESIDE_WHEEL_DISTANCE = 13;
+/** Short of straight down, where the lamp's reflection washes out some of the numbers. */
+export const CLOSEST_POLAR = MathUtils.degToRad(20);
 /** How much of the room the numbers fill at the closest. */
 const CLOSEST_SHARE = 0.92;
 /** How many times the closest distance the camera starts from, at the least. */
@@ -137,11 +139,23 @@ export function betsTopPx(screen: ScreenSize): number {
   return BAR_PX + plateRowPx + bets.gap + bets.height;
 }
 
-/** From how near, straight above, the numbers fit in a circle of this radius. */
+/** How many pixels a unit across is at a distance of one. */
+function focalPx(height: number): number {
+  return height / 2 / Math.tan(MathUtils.degToRad(CAMERA_FOV / 2));
+}
+
+/** From how near the numbers fit in a circle of this radius. Tilted, they're less tall. */
 function distanceToFit(radiusPx: number, height: number): number {
-  const pxPerUnitAtOne =
-    height / 2 / Math.tan(MathUtils.degToRad(CAMERA_FOV / 2));
-  return (NUMBER_RING.radius * pxPerUnitAtOne) / radiusPx;
+  return (NUMBER_RING.radius * focalPx(height)) / radiusPx;
+}
+
+/** How far under the wheel's axis the middle of the numbers is at the closest, since their near side looks larger. */
+function closestSagPx(closest: number, height: number): number {
+  const nearerBy = NUMBER_RING.radius * Math.sin(CLOSEST_POLAR);
+  const halfDepth = NUMBER_RING.radius * Math.cos(CLOSEST_POLAR);
+  return (
+    (focalPx(height) * halfDepth * nearerBy) / (closest ** 2 - nearerBy ** 2)
+  );
 }
 
 /** The wheel, with room for a full list of your bets, down or not. */
@@ -173,7 +187,7 @@ export function wheelView(screen: ScreenSize): WheelView {
     polar: POLAR,
     distance: isBeside ? Math.max(start, BESIDE_WHEEL_DISTANCE) : start,
     closest,
-    liftPx: (footPx - topPx) / 2,
+    liftPx: (footPx - topPx) / 2 + closestSagPx(closest, height),
   };
 }
 

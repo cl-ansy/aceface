@@ -19,6 +19,7 @@ import {
   SCREEN,
 } from "@/scene/roulette/camera/testing";
 import {
+  CLOSEST_POLAR,
   layoutView,
   MAX_DISTANCE,
   MAX_POLAR,
@@ -37,6 +38,8 @@ const FAR_PX = 3000;
 const NOTCH_PX = 100;
 const PRESS_PX = 400;
 const DRAG_PX = 40;
+/** Past straight down from the start. */
+const STEEP_DRAG_PX = 200;
 const LEFT_BUTTON = 1;
 const PINCH_PX = 100;
 const SPREAD_PX = 300;
@@ -155,25 +158,25 @@ function watching(frames = LANDED_FRAMES) {
 it.each([
   { how: "a scroll", isPinch: false },
   { how: "a trackpad's pinch", isPinch: true },
-])("ends straight above the wheel, zooming in by $how", ({ isPinch }) => {
+])("ends at the closest and its tilt, zooming in by $how", ({ isPinch }) => {
   const { controls, wheel } = watching();
 
   wheel(-FAR_PX, isPinch);
 
   expect([controls.distance, controls.polarAngle]).toEqual([
     expect.closeTo(VIEW.closest),
-    expect.closeTo(MIN_WHEEL_POLAR),
+    expect.closeTo(CLOSEST_POLAR),
   ]);
 });
 
-it("ends straight above the wheel, spreading two fingers", () => {
+it("ends at the closest and its tilt, spreading two fingers", () => {
   const { controls, pinch } = watching();
 
   pinch(PINCH_PX, SPREAD_PX);
 
   expect([controls.distance, controls.polarAngle]).toEqual([
     expect.closeTo(VIEW.closest),
-    expect.closeTo(MIN_WHEEL_POLAR),
+    expect.closeTo(CLOSEST_POLAR),
   ]);
 });
 
@@ -217,7 +220,7 @@ it("tips up partway on the way in", () => {
 
   wheel(-NOTCH_PX / 2);
 
-  expect(controls.polarAngle).toBeGreaterThan(MIN_WHEEL_POLAR);
+  expect(controls.polarAngle).toBeGreaterThan(CLOSEST_POLAR);
   expect(controls.polarAngle).toBeLessThan(VIEW.polar);
 });
 
@@ -236,7 +239,7 @@ it("loses a drag's tilt on the way in", () => {
 
   wheel(-FAR_PX);
 
-  expect(controls.polarAngle).toBeCloseTo(MIN_WHEEL_POLAR);
+  expect(controls.polarAngle).toBeCloseTo(CLOSEST_POLAR);
 });
 
 it("has a drag's tilt again on the way out", () => {
@@ -260,6 +263,23 @@ it("keeps no tilt from drags at the closest", () => {
   wheel(FAR_PX);
 
   expect(controls.polarAngle).toBeCloseTo(VIEW.polar);
+});
+
+it("keeps the closest's tilt after a drag there", () => {
+  const { controls, wheel, drag } = watching();
+  wheel(-FAR_PX);
+
+  drag(0, -DRAG_PX);
+
+  expect(controls.polarAngle).toBeCloseTo(CLOSEST_POLAR);
+});
+
+it("lets a drag at the start go to straight down", () => {
+  const { controls, drag } = watching();
+
+  drag(0, STEEP_DRAG_PX);
+
+  expect(controls.polarAngle).toBeCloseTo(MIN_WHEEL_POLAR);
 });
 
 it("turns round the wheel at the closest", () => {

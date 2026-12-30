@@ -57,7 +57,7 @@ const AFTER_CONTROLS = -0.5;
  * Looks at the layout for betting and at the wheel for a spin. A drag from off
  * the layout orbits what's in view, and the camera goes to its place again when
  * the view changes, as it does when the screen is turned. Zooming in on the
- * wheel ends straight above it. A press on the layout bets.
+ * wheel tips the camera up. A press on the layout bets.
  */
 export default function RouletteControls() {
   const ref = useRef<CameraControlsPrimitive>(null);

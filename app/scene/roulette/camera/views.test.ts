@@ -9,6 +9,7 @@ import {
   BAR_PX,
   BETS_PANEL_PX,
   betsTopPx,
+  CLOSEST_POLAR,
   CORNER_PX,
   HEADER_PX,
   MAX_DISTANCE,
@@ -22,12 +23,11 @@ import {
   wheelView,
 } from "@/scene/roulette/camera/views";
 import type { View } from "@/scene/roulette/camera/views";
-import { MIN_WHEEL_POLAR } from "@/scene/roulette/camera/wheelArc";
 import { MAX_COUNT, PHONE_COUNT } from "@/scene/roulette/hud/RecentNumbers";
 import globalsCss from "@/styles/globals.css?raw";
 
 const RING_POINTS = 24;
-/** The near side of a tilted wheel looks larger, which puts its middle a little low. */
+/** The lift is worked out for the closest, so the start is a little off. */
 const OFF_CENTRE_SHARE = 0.05;
 const REM_PX = 16;
 /** The corner over the player list and your bets, and what they stop above. */
@@ -119,11 +119,11 @@ function screenBox(
   return boxFrom(viewOf(isWatchingWheel, screen), liftPx, points, screen);
 }
 
-/** The numbers from straight above, where zooming in ends. */
+/** The numbers where zooming in ends. */
 function closestBox(screen: Screen) {
   const view = wheelView(screen);
   return boxFrom(
-    { ...view, distance: view.closest, polar: MIN_WHEEL_POLAR },
+    { ...view, distance: view.closest, polar: CLOSEST_POLAR },
     view.liftPx,
     NUMBER_RING,
     screen,
