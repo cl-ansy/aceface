@@ -4,7 +4,7 @@ import { userEvent } from "@testing-library/user-event";
 import { createStore, Provider } from "jotai";
 import { afterEach, expect, it } from "vitest";
 
-import { RouletteCorner } from "@/scene/roulette/hud/RouletteCorner";
+import { RouletteMenu } from "@/scene/roulette/hud/RouletteMenu";
 import { PlayersDialog, PlayersPanel } from "@/scene/roulette/panels/Players";
 import { seatNamesAtom } from "@/state/table";
 import { sitAtRoulette } from "@/state/testing/rouletteTable";
@@ -51,7 +51,7 @@ it("opens the list from the menu", async () => {
   const user = userEvent.setup();
   render(
     <Provider store={atTable()}>
-      <RouletteCorner />
+      <RouletteMenu />
       <PlayersDialog />
     </Provider>,
   );

@@ -20,7 +20,7 @@ export type DialogRow = {
 
 const NO_ROWS: ReadonlyArray<DialogRow> = [];
 
-/** The game's own rows, the rules dialog, the lobby's link and your account, behind one button in the corner. */
+/** The game's own rows, the rules dialog, the lobby's link and your account, behind one button at the top left, straight on the scene. */
 export default function TableMenu({
   hasRules = false,
   dialogRows = NO_ROWS,
@@ -65,13 +65,15 @@ export default function TableMenu({
           ref={buttonRef}
           variant="icon"
           size="flushIcon"
+          className="pointer-events-auto mt-[env(safe-area-inset-top)]
+            ml-[env(safe-area-inset-left)] w-11"
           aria-label="Menu"
         >
           <LuMenu aria-hidden className="size-7" />
         </Button>
       </MenuTrigger>
       <MenuContent
-        align="end"
+        align="start"
         onCloseAutoFocus={(event) => {
           const openPicked = openPickedRef.current;
           if (openPicked === null) {

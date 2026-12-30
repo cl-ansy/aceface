@@ -17,7 +17,12 @@ export function StatsDialog({ children }: { children: ReactNode }) {
   return (
     <Dialog open={isOpen} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="icon" size="flushIcon" aria-label="Stats">
+        <Button
+          variant="icon"
+          size="flushIcon"
+          className="w-11"
+          aria-label="Stats"
+        >
           <LuChartColumn aria-hidden className="size-7" />
         </Button>
       </DialogTrigger>

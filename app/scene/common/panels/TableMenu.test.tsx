@@ -5,7 +5,7 @@ import type { Store } from "jotai";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it } from "vitest";
 
-import TableCorner from "@/scene/blackjack/panels/TableCorner";
+import { BlackjackMenu } from "@/scene/blackjack/panels/BlackjackMenu";
 import TableMenu from "@/scene/common/panels/TableMenu";
 import { accountAtom } from "@/state/accountAtoms";
 import { lobbyView } from "@/connection/testing/fakeLobby";
@@ -67,7 +67,7 @@ it("has basic strategy first at blackjack", () => {
   store.set(accountAtom, ACCOUNT);
   render(
     <Provider store={store}>
-      <TableCorner />
+      <BlackjackMenu />
     </Provider>,
   );
 

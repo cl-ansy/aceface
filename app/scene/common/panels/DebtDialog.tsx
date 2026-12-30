@@ -69,14 +69,13 @@ export function DebtDialog() {
         <button
           ref={debtRef}
           type="button"
-          data-debt
-          className="caps focus-visible:focus-ring border-line
-            tight-corner:mr-1.5 tight-corner:px-1.5 mr-3 -ml-3 flex h-12
-            items-center gap-1.5 border-r-2 px-3 -outline-offset-3!"
+          className="caps text-side-phone text-error focus-visible:focus-ring
+            border-line mr-3 -ml-3 flex h-12 min-w-11 items-center
+            justify-center border-r-2 px-3 -outline-offset-3!"
           aria-haspopup="dialog"
           onClick={() => setOpen(true)}
         >
-          <span className="text-text-muted text-heading">Debt</span>
+          <span className="sr-only">Debt </span>
           {formatAmount(debtCents)}
         </button>
       )}

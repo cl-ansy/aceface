@@ -164,12 +164,6 @@
 */
 @custom-variant squarish (@media (aspect-ratio >= 1/1) and ((aspect-ratio <= 6/5) or ((height < 480px) and (aspect-ratio <= 7/4))));
 
-/*
-  A phone too narrow for a debt in the top right corner at its usual size.
-  A debt of 12,000 beside 123,456.50 makes the corner 401.5px wide.
-*/
-@custom-variant tight-corner (@media (width < 25.5rem));
-
 /* Everything short: keys, totals, amounts, titles and tabs. Never a sentence. */
 @utility caps {
   font-family: var(--font-condensed);
