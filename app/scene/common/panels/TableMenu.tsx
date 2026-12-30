@@ -11,7 +11,6 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@/components/ui/Menu";
-import { devPanelOpenAtom } from "@/dev/devPanelAtom";
 import {
   LOBBY,
   SWITCH_OBSTACLE_TEXT,
@@ -40,7 +39,7 @@ export type DialogRow = {
 const NO_ROWS: ReadonlyArray<DialogRow> = [];
 const TABLE_DIALOGS: ReadonlyArray<TableDialog> = ["invite", "lobbies", "new"];
 
-/** The game's own rows, the rules dialog, the lobby and other tables, your account and the dev panel, behind one button in the corner. */
+/** The game's own rows, the rules dialog, the lobby and other tables and your account, behind one button in the corner. */
 export default function TableMenu({
   rulesLabel,
   dialogRows = NO_ROWS,
@@ -53,7 +52,6 @@ export default function TableMenu({
   children?: ReactNode;
 }) {
   const setRulesTab = useSetAtom(rulesDialogAtom);
-  const setDevPanelOpen = useSetAtom(devPanelOpenAtom);
   const setAccountDialogOpen = useSetAtom(accountDialogAtom);
   const hasAccount = useAtomValue(accountAtom) !== null;
   const isAtTable = useAtomValue(currentTableAtom) !== null;
@@ -79,6 +77,11 @@ export default function TableMenu({
 
   function pickAccount() {
     openPickedRef.current = () => setAccountDialogOpen(true);
+  }
+
+  // With no account the lobby has no rows.
+  if (rulesLabel === undefined && !hasAccount) {
+    return null;
   }
 
   return (
@@ -123,7 +126,7 @@ export default function TableMenu({
         {rulesLabel !== undefined && (
           <>
             <MenuItem onSelect={pickRules}>{rulesLabel}</MenuItem>
-            <MenuSeparator />
+            {hasAccount && <MenuSeparator />}
           </>
         )}
         {hasLobbyRow && (
@@ -152,7 +155,6 @@ export default function TableMenu({
         ))}
         {hasAccount && <MenuSeparator />}
         {hasAccount && <MenuItem onSelect={pickAccount}>Account</MenuItem>}
-        <MenuItem onSelect={() => setDevPanelOpen(true)}>Dev</MenuItem>
       </MenuContent>
     </Menu>
   );

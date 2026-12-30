@@ -116,6 +116,16 @@ it.each([
   expect(rowsAt(table, { isMissing })).not.toContain("Invite");
 });
 
+it("isn't there in the lobby without an account, with no rows to show", () => {
+  render(
+    <Provider store={createStore()}>
+      <TableMenu />
+    </Provider>,
+  );
+
+  expect(screen.queryByRole("button", { name: "Menu" })).toBeNull();
+});
+
 it("has no other tables without an account", () => {
   const rows = rowsAt("main", { hasAccount: false, isSeated: true });
 

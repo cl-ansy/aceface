@@ -10,7 +10,7 @@ import "@/styles/globals.css";
 import { orLoadFailed } from "@/components/LoadFailed";
 import { createLobbyConnection } from "@/connection/createLobbyConnection";
 import { MAIN_TABLE, placeAt } from "@/connection/tablePath";
-import { LOBBY_PARAM, REPLAY_PARAM } from "@/dev/devParams";
+import { DEV_PARAM, LOBBY_PARAM, REPLAY_PARAM } from "@/dev/devParams";
 import { GameFailed } from "@/navigation/GameFailed";
 import { watchForNewVersion } from "@/navigation/newVersion";
 import { createPlaceOpener, openTableAtom } from "@/navigation/openTable";
@@ -37,6 +37,9 @@ const rootElement = document.getElementById(ROOT_ELEMENT_ID);
 if (!rootElement) {
   throw new Error(`Missing #${ROOT_ELEMENT_ID} element`);
 }
+
+// Before the router, which can rewrite the address.
+const params = new URLSearchParams(window.location.search);
 
 function onAccount(me: MeAnswer | null): void {
   atomStore.set(followAccountAtom, me);
@@ -114,21 +117,22 @@ function tablesPage(): ReactNode {
 }
 
 function page(): ReactNode {
-  const params = new URLSearchParams(window.location.search);
   if (params.has(REPLAY_PARAM)) {
     return replayPage();
   }
   return params.has(LOBBY_PARAM) ? lobbyPage() : tablesPage();
 }
 
-void import("@/dev/startDevPanel")
-  .then(({ startDevPanel }) => {
-    startDevPanel();
-  })
-  .catch((error: unknown) => {
-    // oxlint-disable-next-line no-console -- nothing on the page says the Dev panel is missing
-    console.error("The Dev panel didn't load", error);
-  });
+if (params.has(DEV_PARAM)) {
+  void import("@/dev/startDevPanel")
+    .then(({ startDevPanel }) => {
+      startDevPanel();
+    })
+    .catch((error: unknown) => {
+      // oxlint-disable-next-line no-console -- nothing on the page says the Dev panel is missing
+      console.error("The Dev panel didn't load", error);
+    });
+}
 
 createRoot(rootElement).render(
   <StrictMode>

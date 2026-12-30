@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Label } from "@/components/ui/Label";
 import { Switch } from "@/components/ui/Switch";
 import { devPanelOpenAtom } from "@/dev/devPanelAtom";
-import { REPLAY_PARAM } from "@/dev/devParams";
+import { DEV_PARAM, REPLAY_PARAM } from "@/dev/devParams";
 import {
   DEFAULT_LAMP_BRIGHTNESS,
   lampBrightnessAtom,
@@ -64,7 +64,7 @@ const StyleGuide = orLoadFailed(
   StyleGuideFailed,
 );
 
-/** Switches for the dev flags and a link to the replay page, opened from the table's menu. */
+/** Switches for the dev flags and a link to the replay page, opened by `?dev`. */
 export default function DevPanel() {
   const [open, setOpen] = useAtom(devPanelOpenAtom);
   const [statsOn, setStatsOn] = useAtom(statsAtom);
@@ -86,7 +86,7 @@ export default function DevPanel() {
           </div>
           {!params.has(REPLAY_PARAM) && (
             <a
-              href={`${window.location.pathname}?${REPLAY_PARAM}`}
+              href={`${window.location.pathname}?${REPLAY_PARAM}&${DEV_PARAM}`}
               className="focus-visible:focus-ring self-start underline
                 underline-offset-4"
             >
