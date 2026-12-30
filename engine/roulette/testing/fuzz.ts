@@ -173,15 +173,27 @@ function record(ledger: Ledger, event: TableEvent): void {
   }
 }
 
+/** Every balance has one seat pointing at it, and every seat a balance. */
+function balanceIdViolation({ seats, balances }: TableState): string | null {
+  const held = Object.values(seats).map(({ balanceId }) => balanceId);
+  const kept = Object.keys(balances).map(Number);
+  return firstDifference(
+    held.toSorted((a, b) => a - b),
+    kept.toSorted((a, b) => a - b),
+    "balances",
+  );
+}
+
 function moneyViolation(state: TableState, ledger: Ledger): string | null {
-  const seats = Object.values(state.seats);
-  const overdrawn = seats.some(({ balanceCents }) => balanceCents < 0);
+  const balances = Object.values(state.balances);
+  const overdrawn = balances.some((balanceCents) => balanceCents < 0);
   if (overdrawn) {
     return "a balance is below zero";
   }
-  const held = seats.reduce(
-    (sum, { balanceCents, bets }) => sum + balanceCents + stakeCents(bets),
-    ledger.departedCents,
+  const balanceCents = balances.reduce((sum, cents) => sum + cents, 0);
+  const held = Object.values(state.seats).reduce(
+    (sum, { bets }) => sum + stakeCents(bets),
+    balanceCents + ledger.departedCents,
   );
   const owed = ledger.depositedCents + ledger.settledNetCents;
   return held === owed ? null : `table and wallets hold ${held}, owed ${owed}`;
@@ -337,7 +349,10 @@ function playTable(
 
     flag("draw", step, [drawViolation(events, bounds)]);
     flag("legalActions", step, legalActionViolations(state, now));
-    flag("money", step, [moneyViolation(state, ledger)]);
+    flag("money", step, [
+      moneyViolation(state, ledger),
+      balanceIdViolation(state),
+    ]);
     flag("deadline", step, [deadlineViolation(state)]);
     flag("late", step, lateViolations(before, state, events));
     const expected = spectatorView(state);

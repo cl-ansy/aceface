@@ -13,8 +13,9 @@ type Deadline = {
   readonly at: number;
 };
 
-type Seat = {
-  readonly balanceCents: number;
+export type Seat = {
+  /** The player's balance in `balances`. */
+  readonly balanceId: number;
   /** The bet placed in the open betting window, already out of the balance. */
   readonly betCents: number | null;
   readonly satOut: boolean;
@@ -169,6 +170,12 @@ export type TableState = {
   readonly seq: number;
   readonly phase: Phase;
   readonly seats: Readonly<Partial<Record<SeatNumber, Seat>>>;
+  /**
+   * What each table session has beside its bets, in cents by balance id: the
+   * seq of its `seatJoined`, or its seat number negated on a table stored
+   * before balances left the seats. Ids stay inside the engine.
+   */
+  readonly balances: Readonly<Record<number, number>>;
   readonly shoe: Shoe;
   /** Cards the host must shuffle and send back as a `shuffle` intent. */
   readonly pendingShuffle: Hand | null;
@@ -189,6 +196,17 @@ export type TableState = {
   readonly bettingSeq?: number;
 };
 
+export function balanceOf(
+  { balances }: Pick<TableState, "balances">,
+  { balanceId }: Pick<Seat, "balanceId">,
+): number {
+  const balanceCents = balances[balanceId];
+  if (balanceCents === undefined) {
+    throw new Error(`There's no balance ${balanceId}`);
+  }
+  return balanceCents;
+}
+
 export function fullShoe(deckCount: number): Array<CardName> {
   return Array.from({ length: deckCount }, () => DECK).flat();
 }
@@ -203,6 +221,7 @@ export function createTable(rules: TableRules): TableState {
     seq: 0,
     phase: "waiting",
     seats: {},
+    balances: {},
     shoe: {
       cards: [],
       dealt: 0,

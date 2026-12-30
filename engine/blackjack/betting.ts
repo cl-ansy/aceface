@@ -1,4 +1,4 @@
-import { emit } from "./draft.ts";
+import { addToBalance, emit, vacateSeat } from "./draft.ts";
 import type { Context } from "./draft.ts";
 import type { RejectReason } from "./intents.ts";
 import { startRound } from "./round.ts";
@@ -9,6 +9,7 @@ import {
   isSeatNumber,
 } from "./rules.ts";
 import type { SeatNumber } from "./rules.ts";
+import { balanceOf } from "./state.ts";
 import type { RoundSummary, TableState } from "./state.ts";
 import { reopenBetting, waitForFirstBet } from "./waiting.ts";
 
@@ -42,13 +43,14 @@ export function applyJoin(
       `A join needs a whole, non-negative balance: ${balanceCents}`,
     );
   }
+  const balanceId = emit(context, { type: "seatJoined", seat, balanceCents });
+  context.state.balances[balanceId] = balanceCents;
   context.state.seats[seat] = {
-    balanceCents,
+    balanceId,
     betCents: null,
     satOut: false,
     missedWindows: 0,
   };
-  emit(context, { type: "seatJoined", seat, balanceCents });
   if (context.state.phase === "waiting") {
     waitForFirstBet(context);
   }
@@ -77,12 +79,11 @@ export function applyCredit(
   if (!seatState) {
     throw new Error(`Seat ${seat} is empty`);
   }
-  seatState.balanceCents += amountCents;
   emit(context, {
     type: "seatCredited",
     seat,
     amountCents,
-    balanceCents: seatState.balanceCents,
+    balanceCents: addToBalance(context.state, seatState, amountCents),
   });
 }
 
@@ -106,7 +107,7 @@ export function betRejection(
   ) {
     return "betOutOfRange";
   }
-  const available = seatState.balanceCents + (seatState.betCents ?? 0);
+  const available = balanceOf(state, seatState) + (seatState.betCents ?? 0);
   return amountCents > available ? "insufficientBalance" : null;
 }
 
@@ -120,7 +121,11 @@ export function applyBet(
   if (!seatState) {
     throw new Error(`Seat ${seat} is empty`);
   }
-  seatState.balanceCents += (seatState.betCents ?? 0) - amountCents;
+  const balanceCents = addToBalance(
+    state,
+    seatState,
+    (seatState.betCents ?? 0) - amountCents,
+  );
   seatState.betCents = amountCents;
   seatState.satOut = false;
 
@@ -130,7 +135,7 @@ export function applyBet(
     type: "betPlaced",
     seat,
     amountCents,
-    balanceCents: seatState.balanceCents,
+    balanceCents,
     deadlineAt,
   });
   if (deadlineAt !== null) {
@@ -159,13 +164,13 @@ export function applyWithdrawBet(context: Context, seat: SeatNumber): void {
   if (!seatState) {
     throw new Error(`Seat ${seat} is empty`);
   }
-  seatState.balanceCents += seatState.betCents ?? 0;
+  const balanceCents = addToBalance(
+    context.state,
+    seatState,
+    seatState.betCents ?? 0,
+  );
   seatState.betCents = null;
-  emit(context, {
-    type: "betWithdrawn",
-    seat,
-    balanceCents: seatState.balanceCents,
-  });
+  emit(context, { type: "betWithdrawn", seat, balanceCents });
 }
 
 export function sitOutRejection(
@@ -187,21 +192,21 @@ export function applySitOut(context: Context, seat: SeatNumber): void {
   if (!seatState) {
     throw new Error(`Seat ${seat} is empty`);
   }
-  seatState.balanceCents += seatState.betCents ?? 0;
+  const balanceCents = addToBalance(
+    context.state,
+    seatState,
+    seatState.betCents ?? 0,
+  );
   seatState.betCents = null;
   seatState.satOut = true;
-  emit(context, { type: "satOut", seat, balanceCents: seatState.balanceCents });
+  emit(context, { type: "satOut", seat, balanceCents });
   closeBettingIfEveryoneActed(context);
 }
 
 export function applyLeaveBeforeLock(context: Context, seat: SeatNumber): void {
   const { state } = context;
-  const seatState = state.seats[seat];
-  if (!seatState) {
-    throw new Error(`Seat ${seat} is empty`);
-  }
-  const balanceCents = seatState.balanceCents + (seatState.betCents ?? 0);
-  delete state.seats[seat];
+  const betCents = state.seats[seat]?.betCents ?? 0;
+  const balanceCents = vacateSeat(state, seat) + betCents;
   emit(context, { type: "seatLeft", seat, balanceCents });
   if (Object.keys(state.seats).length === 0) {
     waitForFirstBet(context);
@@ -249,12 +254,8 @@ export function closeBetting(context: Context): void {
     seatState.betCents = null;
     seatState.satOut = false;
     if (seatState.missedWindows >= MISSED_WINDOWS_BEFORE_RELEASE) {
-      delete state.seats[seat];
-      emit(context, {
-        type: "seatReleased",
-        seat,
-        balanceCents: seatState.balanceCents,
-      });
+      const balanceCents = vacateSeat(state, seat);
+      emit(context, { type: "seatReleased", seat, balanceCents });
     }
   }
 

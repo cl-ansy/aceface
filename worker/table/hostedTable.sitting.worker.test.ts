@@ -1,4 +1,4 @@
-import { blackjack } from "@aceface/engine/blackjack";
+import { blackjack, viewFor } from "@aceface/engine/blackjack";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { Client } from "pg";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -153,7 +153,7 @@ describe("sitting down", () => {
 
     await Promise.all(tabs.map((tab) => tab.next()));
     const { state, pendingSit } = await stored();
-    expect(Object.values(state.seats)).toMatchObject([
+    expect(Object.values(viewFor(state, []).seats)).toMatchObject([
       { balanceCents: STARTING_GRANT_CENTS },
     ]);
     expect(pendingSit).toBeNull();

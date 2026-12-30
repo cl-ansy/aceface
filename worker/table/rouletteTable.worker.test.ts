@@ -458,7 +458,7 @@ test("a marker goes to a broke player's seat, with its debt in the wallet", asyn
   const one = await seated(1);
   await runInDurableObject(table(), (_, { storage }) => {
     storage.sql.exec(
-      "UPDATE table_record SET state = json_set(state, '$.seats.1.balanceCents', 0)",
+      "UPDATE table_record SET state = json_set(state, '$.balances.' || json_extract(state, '$.seats.1.balanceId'), 0)",
     );
   });
   await evictDurableObject(table());

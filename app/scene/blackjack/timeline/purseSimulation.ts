@@ -214,7 +214,7 @@ export function play({
     }
   };
   const mostBetCents = (seat: SeatNumber) => {
-    const available = state.seats[seat]?.balanceCents ?? 0;
+    const available = viewFor(state, []).seats[seat]?.balanceCents ?? 0;
     return maxBetCents === null ? available : Math.min(available, maxBetCents);
   };
   const bet = (seat: SeatNumber) =>
@@ -227,7 +227,7 @@ export function play({
   for (let round = 0; round < ROUNDS; round++) {
     shuffleIfAsked();
     for (const seat of SEAT_NUMBERS) {
-      if (!canTakeMarker(state, seat)) {
+      if (!canTakeMarker(viewFor(state, []), seat)) {
         continue;
       }
       apply(

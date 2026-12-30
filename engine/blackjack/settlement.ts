@@ -1,4 +1,4 @@
-import { emit } from "./draft.ts";
+import { addToBalance, emit } from "./draft.ts";
 import type { Context, DraftHand, DraftRound } from "./draft.ts";
 import { BLACKJACK_TOTAL, handValue, isTwoCardTwentyOne } from "./hand.ts";
 import {
@@ -70,8 +70,7 @@ function credit(
   if (!seatState) {
     throw new Error(`Seat ${seat} has hands but no player`);
   }
-  seatState.balanceCents += creditCents;
-  return seatState.balanceCents;
+  return addToBalance(context.state, seatState, creditCents);
 }
 
 export function settleHand(

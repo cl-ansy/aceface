@@ -1,5 +1,5 @@
 import { recordMove, withPlayerBack } from "./decisions.ts";
-import { emit } from "./draft.ts";
+import { addToBalance, emit, vacateSeat } from "./draft.ts";
 import type { Context, DraftHand, DraftRound } from "./draft.ts";
 import {
   BLACKJACK_TOTAL,
@@ -14,6 +14,7 @@ import { windowStart } from "./opening.ts";
 import { roundSeatRejection } from "./rejections.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
 import { drawCard } from "./shoe.ts";
+import { balanceOf } from "./state.ts";
 import type { PlayerHand, Round, TableState } from "./state.ts";
 import type { PlayMove } from "./strategy.ts";
 
@@ -96,7 +97,10 @@ function splitAllowed(
 }
 
 function coversBet(state: TableState, hand: PlayerHand): boolean {
-  return (state.seats[hand.seat]?.balanceCents ?? 0) >= hand.betCents;
+  const seatState = state.seats[hand.seat];
+  return (
+    seatState !== undefined && balanceOf(state, seatState) >= hand.betCents
+  );
 }
 
 /** A hand that stands with nothing for its player to decide. */
@@ -262,7 +266,7 @@ export function applyDouble(context: Context): void {
   if (!seatState) {
     throw new Error(`Seat ${hand.seat} has no player`);
   }
-  seatState.balanceCents -= hand.betCents;
+  const balanceCents = addToBalance(context.state, seatState, -hand.betCents);
   hand.betCents *= 2;
   hand.doubled = true;
   hand.drawPending = true;
@@ -271,7 +275,7 @@ export function applyDouble(context: Context): void {
     seat: hand.seat,
     hand: hand.id,
     betCents: hand.betCents,
-    balanceCents: seatState.balanceCents,
+    balanceCents,
   });
 }
 
@@ -303,7 +307,7 @@ export function applySplit(context: Context): void {
   if (!round || !seatState || secondCard === undefined) {
     throw new Error(`Hand ${hand.id} can't split`);
   }
-  seatState.balanceCents -= hand.betCents;
+  const balanceCents = addToBalance(context.state, seatState, -hand.betCents);
   const newHand: DraftHand = {
     id: round.hands.length,
     seat: hand.seat,
@@ -324,7 +328,7 @@ export function applySplit(context: Context): void {
     hand: hand.id,
     newHand: newHand.id,
     betCents: newHand.betCents,
-    balanceCents: seatState.balanceCents,
+    balanceCents,
   });
 }
 
@@ -365,21 +369,16 @@ export function applyLeaveDuringRound(
 ): void {
   const { state } = context;
   const { round } = state;
-  const seatState = state.seats[seat];
-  if (!seatState || round === null) {
+  if (!state.seats[seat] || round === null) {
     throw new Error(`Seat ${seat} can't leave a round it isn't in`);
   }
-  delete state.seats[seat];
-  emit(context, {
-    type: "seatLeft",
-    seat,
-    balanceCents: seatState.balanceCents,
-  });
+  const balanceCents = vacateSeat(state, seat);
+  emit(context, { type: "seatLeft", seat, balanceCents });
   if (round.hands.some((hand) => hand.seat === seat)) {
     round.departedSeats.push(seat);
     if (round.record) {
       // A later player leaving the seat has no hand in the round.
-      round.record.departedBalances[seat] ??= seatState.balanceCents;
+      round.record.departedBalances[seat] ??= balanceCents;
     }
   }
   declineOnLeave(context, seat);

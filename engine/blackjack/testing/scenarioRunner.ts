@@ -10,7 +10,7 @@ import type { RejectReason, TableIntent } from "../intents.ts";
 import { reduce } from "../reducer.ts";
 import { createTableRules, isSeatNumber, tableRulesSchema } from "../rules.ts";
 import type { SeatNumber } from "../rules.ts";
-import { createTable, fullShoe, HAND_RESULTS } from "../state.ts";
+import { balanceOf, createTable, fullShoe, HAND_RESULTS } from "../state.ts";
 import type { Hand, HandResult, TableState } from "../state.ts";
 
 const SCENARIO_START = 0;
@@ -391,7 +391,7 @@ export function runScenario(
     }
   }
   for (const [seat, seatState] of Object.entries(state.seats)) {
-    wallets[seat] = seatState.balanceCents;
+    wallets[seat] = balanceOf(state, seatState);
   }
 
   return {

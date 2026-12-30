@@ -4,7 +4,7 @@ import { legalActions } from "./reducer.ts";
 import type { LegalAction } from "./reducer.ts";
 import { SEAT_NUMBERS } from "./rules.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
-import { HOLE_CARD_INDEX } from "./state.ts";
+import { balanceOf, HOLE_CARD_INDEX } from "./state.ts";
 import type {
   Hand,
   HandStatus,
@@ -134,7 +134,7 @@ function seatsView(state: TableState): TableView["seats"] {
     const seatState = state.seats[seat];
     if (seatState) {
       seats[seat] = {
-        balanceCents: seatState.balanceCents,
+        balanceCents: balanceOf(state, seatState),
         betCents: seatState.betCents,
         satOut: seatState.satOut,
       };

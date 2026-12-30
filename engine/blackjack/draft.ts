@@ -1,6 +1,7 @@
 import type { TableEvent, TableEventBody } from "./events.ts";
-import type { TableRules } from "./rules.ts";
-import type { TableState } from "./state.ts";
+import type { SeatNumber, TableRules } from "./rules.ts";
+import { balanceOf } from "./state.ts";
+import type { Seat, TableState } from "./state.ts";
 
 export type Draft<T> =
   T extends ReadonlyArray<infer Item>
@@ -37,6 +38,7 @@ function draftOf(state: TableState): DraftState {
         { ...seatState },
       ]),
     ),
+    balances: { ...state.balances },
     shoe: { ...shoe, cards: [...shoe.cards], discards: [...shoe.discards] },
     pendingShuffle: pendingShuffle && [...pendingShuffle],
     round: round && {
@@ -70,6 +72,29 @@ function draftOf(state: TableState): DraftState {
 
 export function createContext(state: TableState, now: number): Context {
   return { state: draftOf(state), events: [], now };
+}
+
+/** Adds to a seated player's balance, or takes from it, and returns the new one. */
+export function addToBalance(
+  state: DraftState,
+  seatState: Seat,
+  cents: number,
+): number {
+  const balanceCents = balanceOf(state, seatState) + cents;
+  state.balances[seatState.balanceId] = balanceCents;
+  return balanceCents;
+}
+
+/** Removes a player from their seat, and returns the balance they go with. */
+export function vacateSeat(state: DraftState, seat: SeatNumber): number {
+  const seatState = state.seats[seat];
+  if (!seatState) {
+    throw new Error(`Seat ${seat} is empty`);
+  }
+  const balanceCents = balanceOf(state, seatState);
+  delete state.seats[seat];
+  delete state.balances[seatState.balanceId];
+  return balanceCents;
 }
 
 export function emit(context: Context, body: TableEventBody): number {

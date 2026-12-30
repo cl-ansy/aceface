@@ -1,8 +1,8 @@
 import { isBroke } from "../markers.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
 
-/** What a marker needs to know of a table: the host's state and a client's view both fit. */
-type MarkerTable = {
+/** What a marker needs to know of a table's view, whoever it's for. */
+type MarkerView = {
   readonly rules: Pick<TableRules, "minBetCents">;
   readonly round: unknown;
   readonly seats: Readonly<
@@ -20,12 +20,12 @@ type MarkerTable = {
  * and less than the table's minimum bet. Lending to a player with money left
  * would let them bet bigger on credit.
  */
-export function canTakeMarker(table: MarkerTable, seat: SeatNumber): boolean {
-  const seatState = table.seats[seat];
+export function canTakeMarker(view: MarkerView, seat: SeatNumber): boolean {
+  const seatState = view.seats[seat];
   return (
-    table.round === null &&
+    view.round === null &&
     seatState !== undefined &&
     seatState.betCents === null &&
-    isBroke(seatState.balanceCents, table.rules)
+    isBroke(seatState.balanceCents, view.rules)
   );
 }

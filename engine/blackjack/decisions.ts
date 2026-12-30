@@ -7,6 +7,9 @@ import type { InsuranceOffer, MoveLetter, TableState } from "./state.ts";
 import { basicAction } from "./strategy.ts";
 import type { PlayMove } from "./strategy.ts";
 
+/** For the player `withPlayerBack` puts back. No seat at a table has this id. */
+const RETURNED_BALANCE_ID = 0;
+
 function moveLetter(action: PlayerAction): MoveLetter {
   switch (action.type) {
     case "hit":
@@ -95,8 +98,14 @@ export function withPlayerBack(
     ...state,
     seats: {
       ...state.seats,
-      [seat]: { balanceCents, betCents: null, satOut: false, missedWindows: 0 },
+      [seat]: {
+        balanceId: RETURNED_BALANCE_ID,
+        betCents: null,
+        satOut: false,
+        missedWindows: 0,
+      },
     },
+    balances: { ...state.balances, [RETURNED_BALANCE_ID]: balanceCents },
     round: {
       ...state.round,
       departedSeats: state.round.departedSeats.filter(

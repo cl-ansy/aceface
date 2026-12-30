@@ -7,6 +7,7 @@ import type { PlayerAction, TableIntent } from "./intents.ts";
 import { BLACKJACK_TOTAL, handValue, isTwoCardTwentyOne } from "./hand.ts";
 import { reduce } from "./reducer.ts";
 import type { ReduceResult } from "./reducer.ts";
+import { SEAT_NUMBERS } from "./rules.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
 import { createTable } from "./state.ts";
 import type {
@@ -15,6 +16,7 @@ import type {
   Round,
   RoundRecord,
   RoundSummary,
+  Seat,
   TableState,
 } from "./state.ts";
 import { insuranceStakeCents } from "./stats.ts";
@@ -73,7 +75,10 @@ export function openTable(
  * The paths left out are the ones it converts.
  */
 export type StaleStoredField = None<
-  Exclude<StaleField<StoredTable, TableState>, "round.record.decisions.best">
+  Exclude<
+    StaleField<StoredTable, TableState>,
+    "round.record.decisions.best" | `seats.${SeatNumber}.balanceCents`
+  >
 >;
 
 /** Decisions were stored with basic strategy's pick as `best` before it was `basic`. */
@@ -94,11 +99,31 @@ function withBasicPicks({ record, ...round }: StoredRound): Round {
   };
 }
 
+/** Each seat held its own balance before `balances`. A join's seq is never negative, so these ids stay theirs. */
+function withBalances(
+  stored: StoredTable,
+): Pick<TableState, "seats" | "balances"> {
+  if ("balances" in stored) {
+    return { seats: stored.seats, balances: stored.balances };
+  }
+  const seats: Partial<Record<SeatNumber, Seat>> = {};
+  const balances: Record<number, number> = {};
+  for (const seat of SEAT_NUMBERS) {
+    const seatState = stored.seats[seat];
+    if (seatState) {
+      const { balanceCents, ...rest } = seatState;
+      seats[seat] = { ...rest, balanceId: -seat };
+      balances[-seat] = balanceCents;
+    }
+  }
+  return { seats, balances };
+}
+
 /**
  * A stored table with its config's time limits, and the config's value for any
  * rule it was stored without. The other rules stay as they are, since a round
  * and a shoe can be in play under them, and so does a deadline already set.
- * Fields stored under an old name get their new one.
+ * Fields stored under an old name or in an old place get their new one.
  */
 export function withTimeLimits(
   stored: StoredTable,
@@ -106,6 +131,7 @@ export function withTimeLimits(
 ): TableState {
   return {
     ...stored,
+    ...withBalances(stored),
     round: stored.round && withBasicPicks(stored.round),
     rules: {
       ...rules,

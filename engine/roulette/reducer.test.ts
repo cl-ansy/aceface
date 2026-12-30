@@ -14,6 +14,7 @@ import {
   START_BALANCE_CENTS,
   timedOut,
 } from "./testing/tables.ts";
+import { viewFor } from "./view.ts";
 import { POCKETS } from "./wheel.ts";
 import type { Pocket } from "./wheel.ts";
 
@@ -92,7 +93,9 @@ describe("setting bets", () => {
       setBets(1, { "17": 1000, "17-18": 500 }),
     );
 
-    expect(state.seats[1]?.balanceCents).toBe(START_BALANCE_CENTS - 1500);
+    expect(viewFor(state, []).seats[1]?.balanceCents).toBe(
+      START_BALANCE_CENTS - 1500,
+    );
   });
 
   it("gives back what a changed layout drops", () => {
@@ -101,7 +104,7 @@ describe("setting bets", () => {
       setBets(1, { "17": 2000 }),
     ]);
 
-    expect(state.seats[1]).toMatchObject({
+    expect(viewFor(state, []).seats[1]).toMatchObject({
       balanceCents: START_BALANCE_CENTS - 2000,
       bets: { "17": 2000 },
     });
@@ -110,7 +113,7 @@ describe("setting bets", () => {
   it("clears the seat with an empty layout", () => {
     const { state } = applied(betting(), setBets(1, {}));
 
-    expect(state.seats[1]).toMatchObject({
+    expect(viewFor(state, []).seats[1]).toMatchObject({
       balanceCents: START_BALANCE_CENTS,
       bets: {},
     });
@@ -408,6 +411,8 @@ describe("a credit", () => {
       amountCents: 500,
     });
 
-    expect(state.seats[1]?.balanceCents).toBe(START_BALANCE_CENTS + 500);
+    expect(viewFor(state, []).seats[1]?.balanceCents).toBe(
+      START_BALANCE_CENTS + 500,
+    );
   });
 });

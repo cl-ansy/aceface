@@ -11,6 +11,7 @@ import {
 } from "./stats.ts";
 import type { SeatStats } from "./stats.ts";
 import { applied, seatedTable, START_BALANCE_CENTS } from "./testing/tables.ts";
+import { viewFor } from "./view.ts";
 
 type SummaryHand = RoundSummary["hands"][number];
 
@@ -177,10 +178,11 @@ function insuredRound(holeCard: CardName) {
   if (closed === undefined || ended === undefined) {
     throw new Error("The insured round didn't play out");
   }
+  const { state } = steps.at(-1) ?? insured;
   return {
     stats: seatStats(ended.summary),
     stakeCents: closed.taken[0]?.amountCents ?? 0,
-    balanceCents: steps.at(-1)?.state.seats[SEAT]?.balanceCents ?? 0,
+    balanceCents: viewFor(state, []).seats[SEAT]?.balanceCents ?? 0,
   };
 }
 
