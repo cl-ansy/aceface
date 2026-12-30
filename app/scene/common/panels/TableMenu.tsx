@@ -4,19 +4,12 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { LuMenu } from "react-icons/lu";
 
 import { Button } from "@/components/ui/Button";
-import {
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuSeparator,
-  MenuTrigger,
-} from "@/components/ui/Menu";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/Menu";
 import { TABLE_DIALOG_LABELS } from "@/scene/common/panels/tableText";
 import { accountAtom, accountDialogAtom } from "@/state/accountAtoms";
 import { inviteAtom } from "@/state/lobby";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 import { tableDialogAtom } from "@/state/tableAtoms";
-import type { TableDialog } from "@/state/tableAtoms";
 
 /** A row that opens a dialog of the game's own. */
 export type DialogRow = {
@@ -26,9 +19,8 @@ export type DialogRow = {
 };
 
 const NO_ROWS: ReadonlyArray<DialogRow> = [];
-const TABLE_DIALOGS: ReadonlyArray<TableDialog> = ["invite", "lobbies", "new"];
 
-/** The game's own rows, the rules dialog, other tables and your account, behind one button in the corner. */
+/** The game's own rows, the rules dialog, the lobby's link and your account, behind one button in the corner. */
 export default function TableMenu({
   rulesLabel,
   dialogRows = NO_ROWS,
@@ -43,17 +35,19 @@ export default function TableMenu({
   const setRulesTab = useSetAtom(rulesDialogAtom);
   const setAccountDialogOpen = useSetAtom(accountDialogAtom);
   const hasAccount = useAtomValue(accountAtom) !== null;
-  const canInvite = useAtomValue(inviteAtom) !== null;
+  // The lobby has its link on its own panel.
+  const canInvite =
+    useAtomValue(inviteAtom) !== null && rulesLabel !== undefined && hasAccount;
   const setTableDialog = useSetAtom(tableDialogAtom);
-  // Only a player with an account can use other tables, which nobody has at a local one.
-  const tableDialogs = hasAccount
-    ? TABLE_DIALOGS.filter((dialog) => dialog !== "invite" || canInvite)
-    : [];
   const buttonRef = useRef<HTMLButtonElement>(null);
   const openPickedRef = useRef<(() => void) | null>(null);
 
   function pickRules() {
     openPickedRef.current = () => setRulesTab("rules");
+  }
+
+  function pickInvite() {
+    openPickedRef.current = () => setTableDialog("invite");
   }
 
   function pickAccount() {
@@ -105,22 +99,13 @@ export default function TableMenu({
           </MenuItem>
         ))}
         {rulesLabel !== undefined && (
-          <>
-            <MenuItem onSelect={pickRules}>{rulesLabel}</MenuItem>
-            {hasAccount && <MenuSeparator />}
-          </>
+          <MenuItem onSelect={pickRules}>{rulesLabel}</MenuItem>
         )}
-        {tableDialogs.map((dialog) => (
-          <MenuItem
-            key={dialog}
-            onSelect={() => {
-              openPickedRef.current = () => setTableDialog(dialog);
-            }}
-          >
-            {TABLE_DIALOG_LABELS[dialog]}
+        {canInvite && (
+          <MenuItem onSelect={pickInvite}>
+            {TABLE_DIALOG_LABELS.invite}
           </MenuItem>
-        ))}
-        {hasAccount && <MenuSeparator />}
+        )}
         {hasAccount && <MenuItem onSelect={pickAccount}>Account</MenuItem>}
       </MenuContent>
     </Menu>

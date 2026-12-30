@@ -5,6 +5,7 @@ import type { Store } from "jotai";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it } from "vitest";
 
+import TableCorner from "@/scene/blackjack/panels/TableCorner";
 import TableMenu from "@/scene/common/panels/TableMenu";
 import { accountAtom } from "@/state/accountAtoms";
 import { lobbyView } from "@/connection/testing/fakeLobby";
@@ -55,22 +56,32 @@ it("names its button Menu before the table's first view", () => {
   expect(markup).toMatch(/<button[^>]*aria-label="Menu"/);
 });
 
-it("has the lobby's link and other lobbies at its tables", () => {
-  expect(rowsAt("K7M2QX-blackjack-1")).toEqual([
-    "Rules",
-    "Invite",
-    "Other lobbies",
-    "Host a lobby",
-    "Account",
-  ]);
+it("has the lobby's link at its tables", () => {
+  expect(rowsAt("K7M2QX-blackjack-1")).toEqual(["Rules", "Invite", "Account"]);
 });
 
-it("has no rules in the lobby", () => {
-  expect(rowsAt(null).slice(0, 3)).toEqual([
-    "Invite",
-    "Other lobbies",
-    "Host a lobby",
-  ]);
+it("has basic strategy first at blackjack", () => {
+  const store = createStore();
+  store.set(currentTableAtom, "K7M2QX-blackjack-1");
+  store.set(lobbyViewAtom, lobbyView("K7M2QX"));
+  store.set(accountAtom, ACCOUNT);
+  render(
+    <Provider store={store}>
+      <TableCorner />
+    </Provider>,
+  );
+
+  fireEvent.keyDown(screen.getByRole("button", { name: "Menu" }), {
+    key: "Enter",
+  });
+
+  expect(screen.getAllByRole("menuitem").map((row) => row.textContent)).toEqual(
+    ["Basic strategy", "Rules and stats", "Invite", "Account"],
+  );
+});
+
+it("has only your account in the lobby", () => {
+  expect(rowsAt(null)).toEqual(["Account"]);
 });
 
 it.each([
@@ -91,6 +102,8 @@ it("isn't there in the lobby without an account, with no rows to show", () => {
   expect(screen.queryByRole("button", { name: "Menu" })).toBeNull();
 });
 
-it("has no other tables without an account", () => {
-  expect(rowsAt("main", { hasAccount: false })).toEqual(["Rules"]);
+it("has only the game's own rows without an account", () => {
+  expect(rowsAt("K7M2QX-blackjack-1", { hasAccount: false })).toEqual([
+    "Rules",
+  ]);
 });
