@@ -12,10 +12,13 @@ import {
   isSeatInTheWayAtom,
   SWITCH_TIMEOUT_MS,
   switchObstacleAtom,
+  tableSwitchAtom,
 } from "@/state/switching";
 import { connectionStatusAtom, leftSeatAtom } from "@/state/table";
 
 const LEAVING = "Leaving…";
+const WAITING = "Waiting…";
+const AWAITING_CREDITS = "You’ve left your seat. Waiting for your credits.";
 const LEAVE_FAILED = "You couldn’t leave your seat. Try again.";
 const NOT_PAID_BACK =
   "You’ve left your seat, but your credits aren’t back yet. Try again in a moment.";
@@ -39,12 +42,16 @@ export function LeaveSeat({
   const obstacle = useAtomValue(switchObstacleAtom);
   const isOnline = useAtomValue(connectionStatusAtom) === "online";
   const isAnswered = useAtomValue(sentMessageAtom) === null;
+  const isSwitching = useAtomValue(tableSwitchAtom)?.status === "leaving";
   const isHandLeft = useAtomValue(leftSeatAtom) !== null;
   const sendAction = useSetAtom(sendActionAtom);
   const [status, setStatus] = useState<"asking" | "leaving" | "failed">(
     isSeated ? "asking" : "leaving",
   );
-  if (status === "leaving" && (!isOnline || (isSeated && isAnswered))) {
+  if (
+    status === "leaving" &&
+    (!isOnline || isSwitching || (isSeated && isAnswered))
+  ) {
     setStatus("failed");
   }
   const isWaiting =
@@ -71,7 +78,7 @@ export function LeaveSeat({
 
   function label(): string {
     if (isWaiting) {
-      return LEAVING;
+      return isSeated ? LEAVING : WAITING;
     }
     return isUnpaid ? "Try again" : button;
   }
@@ -95,7 +102,9 @@ export function LeaveSeat({
             {NOT_PAID_BACK}
           </DialogDescription>
         ) : (
-          <DialogDescription key="asking">{text}</DialogDescription>
+          <DialogDescription key="asking">
+            {isWaiting && !isSeated ? AWAITING_CREDITS : text}
+          </DialogDescription>
         )}
         {obstacle !== null && (
           <DialogError>{SWITCH_OBSTACLE_TEXT[obstacle]}</DialogError>
@@ -104,7 +113,7 @@ export function LeaveSeat({
           <DialogError>{LEAVE_FAILED}</DialogError>
         )}
         <p role="status" className="sr-only">
-          {isWaiting && LEAVING}
+          {isWaiting && label()}
         </p>
       </div>
       {/* Not disabled, which would drop its focus. */}

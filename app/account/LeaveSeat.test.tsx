@@ -56,6 +56,7 @@ const SIGN_OUT_PATH = `${AUTH_BASE_PATH}${AUTH_PATHS.signOut}`;
 const LEAVE_TO_GO_ON = "Leave seat";
 const LEAVE_AND_SIGN_OUT = "Leave seat and sign out";
 const LEAVING = "Leaving…";
+const WAITING = "Waiting…";
 const LEAVE_FAILED = "You couldn’t leave your seat. Try again.";
 const NOT_PAID_BACK =
   "You’ve left your seat, but your credits aren’t back yet. Try again in a moment.";
@@ -202,7 +203,7 @@ describe("signing in from a seat", () => {
 
     await takeLeave(table);
 
-    expect(key(LEAVING).getAttribute("aria-disabled")).toBe("true");
+    expect(key(WAITING).getAttribute("aria-disabled")).toBe("true");
     expect(screen.queryByLabelText("Email")).toBeNull();
   });
 
@@ -223,7 +224,19 @@ describe("signing in from a seat", () => {
     await openDialog(table.store, GUEST);
     await press("Already have an account? Sign in");
 
-    expect(key(LEAVING).getAttribute("aria-disabled")).toBe("true");
+    expect(key(WAITING).getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("says so of a seat you had already left", async () => {
+    const table = sharedTable({ seats: [YOU, 5] });
+    await takeLeave(table);
+
+    await openDialog(table.store, GUEST);
+    await press("Already have an account? Sign in");
+
+    expect(
+      screen.getByText("You’ve left your seat. Waiting for your credits."),
+    ).toBeDefined();
   });
 
   it("can't leave with a bet out", async () => {
@@ -342,7 +355,7 @@ describe("credits that don't come back", () => {
 
     await press("Try again");
 
-    expect(key(LEAVING)).toBeDefined();
+    expect(key(WAITING)).toBeDefined();
     expect(table.connection.send).toHaveBeenCalledOnce();
   });
 
@@ -376,7 +389,7 @@ describe("credits that don't come back", () => {
 
     await happens(() => table.wait(2 * SWITCH_TIMEOUT_MS));
 
-    expect(key(LEAVING)).toBeDefined();
+    expect(key(WAITING)).toBeDefined();
   });
 });
 
