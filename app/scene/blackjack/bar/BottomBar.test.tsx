@@ -123,6 +123,13 @@ describe("BottomBar while you hold no seat", () => {
     expect(bar(store)).toContain("once your last hand is over");
   });
 
+  it("says to wait for your last hand before that every seat is taken", () => {
+    const { store } = unseatedStore(THOUSAND_CREDITS_CENTS, SEAT_NUMBERS);
+    store.set(leftSeatAtom, SEAT);
+
+    expect(bar(store)).toContain("once your last hand is over");
+  });
+
   it("says to wait for a hand that may be yours after a reload", () => {
     const dealt = [
       { type: "bet", seat: 1, amountCents: BET_CENTS },
