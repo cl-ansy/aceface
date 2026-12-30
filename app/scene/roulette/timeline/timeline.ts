@@ -44,7 +44,7 @@ function createRouletteMotion(
   let wasRolling = false;
   const hold = createResultsHold(playback, {
     endedAt: ({ ballLandsAt }) => ballLandsAt,
-    // The camera follows a ball it has seen roll, and leaves the wheel this long after, even when the roll is cut short.
+    // The camera follows a ball it has seen roll, and leaves the wheel this long after unless you leave it first, even when the roll is cut short.
     holdsFrom: (now) => (wasRolling ? now + WATCH_LANDED_MS : now),
     clear: () => undefined,
   });

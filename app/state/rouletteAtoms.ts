@@ -11,6 +11,7 @@ import type {
 
 import type { Timeline } from "@/scene/roulette/timeline/timeline";
 import type { GameAtoms } from "@/state/games";
+import { isTableShownAtom } from "@/state/lobbyScene";
 
 /** The latest view the table sent. It has the number while the ball still rolls. */
 export const latestRouletteViewAtom = atom<TableView | null>(null);
@@ -31,8 +32,33 @@ export const pastPocketsAtom = atom(
 /** Your seat in the last round the scene has shown, or null if you had none. Whoever has that seat now can be someone else. */
 export const lastRoundSeatAtom = atom<SeatNumber | null>(null);
 
-/** Whether the camera looks at the wheel, and not at the layout. */
+/** Whether a spin has you at the wheel, from the roll until a moment after the ball lands. Where the camera is can be your own choice, `isWheelInViewAtom`. */
 export const isWatchingWheelAtom = atom(false);
+
+/** What you've chosen to look at, or null to follow the spin. */
+export const viewChoiceAtom = atom<"wheel" | "layout" | null>(null);
+
+/** Whether the camera looks at the wheel, and not at the layout. */
+export const isWheelInViewAtom = atom((get) => {
+  const choice = get(viewChoiceAtom);
+  return choice === null ? get(isWatchingWheelAtom) : choice === "wheel";
+});
+
+/** Looks at the layout from the wheel, or at the wheel from the layout. */
+export const switchViewAtom = atom(null, (get, set) => {
+  if (!get(isTableShownAtom)) {
+    return;
+  }
+  const isRolling = (get(displayedRouletteViewAtom)?.round ?? null) !== null;
+  if (!get(isWheelInViewAtom)) {
+    set(viewChoiceAtom, isRolling ? null : "wheel");
+  } else if (isRolling) {
+    set(viewChoiceAtom, "layout");
+  } else {
+    set(viewChoiceAtom, null);
+    set(isWatchingWheelAtom, false);
+  }
+});
 
 /** The seq the last update that locked bets ended at. Betting opens again once the scene has shown it. */
 export const spinSeqAtom = atom(0);
@@ -43,7 +69,7 @@ export const areBetsLockedAtom = atom((get) => {
   return view !== null && (view.round !== null || view.seq < get(spinSeqAtom));
 });
 
-/** Whether a spin has the screen, from the lock until the camera leaves the wheel. Betting opens again a little before it does. */
+/** Whether a spin has the screen, from the lock until a moment after the ball lands, wherever the camera is. Betting opens again as it lands. */
 export const isSpinOnScreenAtom = atom(
   (get) => get(areBetsLockedAtom) || get(isWatchingWheelAtom),
 );

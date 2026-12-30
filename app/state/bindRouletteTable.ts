@@ -34,6 +34,7 @@ import {
   rouletteTimelineAtom,
   seatStakeCents,
   spinSeqAtom,
+  viewChoiceAtom,
 } from "@/state/rouletteAtoms";
 import {
   betHistoryAtom,
@@ -105,6 +106,7 @@ function reset(store: Store): void {
   store.set(displayedRouletteViewAtom, null);
   store.set(lastRoundSeatAtom, null);
   store.set(isWatchingWheelAtom, false);
+  store.set(viewChoiceAtom, null);
   store.set(draftBetsAtom, null);
   store.set(betHistoryAtom, []);
   store.set(wantsSpinAtom, false);
@@ -150,11 +152,20 @@ function startSession(
     }
   }
 
-  /** The camera follows a rolling ball, and goes back a moment after it lands. */
+  // Choosing the layout ends the watch.
+  const stopFollowingWatch = store.sub(isWatchingWheelAtom, () => {
+    if (!store.get(isWatchingWheelAtom)) {
+      stopWatchTimer();
+    }
+  });
+
+  /** You watch a rolling ball until a moment after it lands, or until it lands if you've chosen the layout. */
   function followBall(isRolling: boolean): void {
     if (isRolling) {
       stopWatchTimer();
       store.set(isWatchingWheelAtom, true);
+    } else if (store.get(viewChoiceAtom) === "layout") {
+      store.set(isWatchingWheelAtom, false);
     } else if (store.get(isWatchingWheelAtom)) {
       watchTimer ??= setTimeout(() => {
         watchTimer = null;
@@ -192,6 +203,9 @@ function startSession(
       betSender.landed(landed.map(({ event }) => event));
       const { round, lastRound, ballLandsAt } = view;
       followBall(round !== null);
+      if (landed.some(({ event }) => event.type === "betsLocked")) {
+        store.set(viewChoiceAtom, null);
+      }
       for (const { event } of landed) {
         if (event.type === "roundEnded") {
           lastRoundShown = {
@@ -207,6 +221,7 @@ function startSession(
         !isSameSummary(lastRound, lastRoundShown?.summary ?? null)
       ) {
         lastRoundShown = { summary: lastRound, endedAt: ballLandsAt };
+        store.set(viewChoiceAtom, null);
         const seat = seatHistory.seatAt(view.seq);
         const bets = lastRound.seats.find((each) => each.seat === seat)?.bets;
         // A view doesn't say who sat there, so it's yours only with your bets.
@@ -231,6 +246,7 @@ function startSession(
     gaveUp: () => betSender.gaveUp(),
     stop() {
       stopCounting();
+      stopFollowingWatch();
       stopWatchTimer();
       betSender.stop();
     },

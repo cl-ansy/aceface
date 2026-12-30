@@ -36,7 +36,7 @@ import {
   pinchAsScroll,
 } from "@/scene/roulette/camera/wheelArc";
 import { landingAtom } from "@/state/lobbyScene";
-import { isWatchingWheelAtom } from "@/state/rouletteAtoms";
+import { isWheelInViewAtom } from "@/state/rouletteAtoms";
 import {
   isBettingOpenAtom,
   isKeyboardAimingAtom,
@@ -54,10 +54,11 @@ const NO_ZOOM = 1;
 const AFTER_CONTROLS = -0.5;
 
 /**
- * Looks at the layout for betting and at the wheel for a spin. A drag from off
- * the layout orbits what's in view, and the camera goes to its place again when
- * the view changes, as it does when the screen is turned. Zooming in on the
- * wheel tips the camera up. A press on the layout bets.
+ * Looks at the layout for betting and at the wheel for a spin, or at the one
+ * you've switched to. A drag from off the layout orbits what's in view, and the
+ * camera goes to its place again when the view changes, as it does when the
+ * screen is turned. Zooming in on the wheel tips the camera up. A press on the
+ * layout bets.
  */
 export default function RouletteControls() {
   const ref = useRef<CameraControlsPrimitive>(null);
@@ -73,11 +74,11 @@ export default function RouletteControls() {
   const height = useThree(({ size }) => size.height);
   const canvas = useThree((state) => state.gl.domElement);
   const store = useStore();
-  const isWatchingWheel = useAtomValue(isWatchingWheelAtom);
+  const isWheelInView = useAtomValue(isWheelInViewAtom);
   const hasGlided = useAtomValue(landingAtom)?.hasGlided === true;
   const wheel = useMemo(() => wheelView({ width, height }), [width, height]);
   const layout = useMemo(() => layoutView({ width, height }), [width, height]);
-  const view = isWatchingWheel ? wheel : layout;
+  const view = isWheelInView ? wheel : layout;
 
   // drei builds new controls when TableCamera becomes the default camera,
   // after this component's first effects have run, so a new camera lands on
@@ -100,17 +101,17 @@ export default function RouletteControls() {
     sendOn.current = null;
     callOffResume.current?.();
     sendHome(controls, clock, viewPose(view), isEasing);
-    if (isWatchingWheel) {
+    if (isWheelInView) {
       void controls.zoomTo(NO_ZOOM, isEasing);
     }
     // setLookAt fires no event, so nothing else asks for a frame.
     invalidate();
-    return isWatchingWheel ? followWheelArc(controls, wheel) : undefined;
-  }, [camera, clock, hasGlided, isWatchingWheel, layout, view, wheel]);
+    return isWheelInView ? followWheelArc(controls, wheel) : undefined;
+  }, [camera, clock, hasGlided, isWheelInView, layout, view, wheel]);
 
   useEffect(
-    () => (isWatchingWheel ? pinchAsScroll(canvas) : undefined),
-    [canvas, isWatchingWheel],
+    () => (isWheelInView ? pinchAsScroll(canvas) : undefined),
+    [canvas, isWheelInView],
   );
 
   useEffect(() => {
@@ -167,10 +168,10 @@ export default function RouletteControls() {
   return (
     <CameraControls
       ref={ref}
-      minDistance={isWatchingWheel ? wheel.closest : MIN_DISTANCE}
+      minDistance={isWheelInView ? wheel.closest : MIN_DISTANCE}
       maxDistance={MAX_DISTANCE}
       minZoom={MIN_ZOOM}
-      minPolarAngle={isWatchingWheel ? MIN_WHEEL_POLAR : MIN_POLAR}
+      minPolarAngle={isWheelInView ? MIN_WHEEL_POLAR : MIN_POLAR}
       maxPolarAngle={MAX_POLAR}
       minAzimuthAngle={view.azimuth - SWING}
       maxAzimuthAngle={view.azimuth + SWING}
