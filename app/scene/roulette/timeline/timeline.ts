@@ -11,18 +11,21 @@ import type {
   GameMotion,
   LandedEvent as GameLandedEvent,
   Playback,
+  PlaybackControls,
 } from "@/scene/common/timeline/playback";
+import { createResultsHold } from "@/scene/common/timeline/resultsHold";
 import type { SpinFrame } from "@/scene/roulette/timeline/spin";
 import {
   BALL_LANDS_MS,
   MAX_BACKLOG_MS,
+  WATCH_LANDED_MS,
 } from "@/scene/roulette/timeline/timing";
 import { createWheelPlayer } from "@/scene/roulette/timeline/wheelPlayer";
 import type { WheelPlayer } from "@/scene/roulette/timeline/wheelPlayer";
 
 export type LandedEvent = GameLandedEvent<PublicView, ClientEvent>;
 
-/** Roulette's playback. It has no pieces in a pool, only the wheel and its ball. */
+/** Roulette's playback. It has no pieces in a pool, only the wheel and its ball. The view it displays loses its last round once that's cleared. */
 export type Timeline = Playback<
   never,
   never,
@@ -36,26 +39,42 @@ export type Timeline = Playback<
 
 function createRouletteMotion(
   wheel: WheelPlayer,
+  playback: PlaybackControls<PublicView, ClientEvent>,
 ): GameMotion<TableView, PublicView, ClientEvent> {
+  const hold = createResultsHold(playback, {
+    endedAt: ({ ballLandsAt }) => ballLandsAt,
+    // The camera leaves the wheel only then, and never went there without a spin.
+    holdsFrom: (now) =>
+      wheel.stopsAt() === null ? now : now + WATCH_LANDED_MS,
+    clear: () => undefined,
+  });
   return {
     publicView,
     applyClientEvent,
-    rest: ({ lastRound }) => wheel.rest(lastRound?.pocket ?? null),
+    shown: hold.shown,
+    rest(view, now) {
+      hold.rest(view, now);
+      // The ball stays in its pocket once the round is cleared.
+      wheel.rest(view.lastRound?.pocket ?? null);
+    },
     startOf(event, { last }, now) {
       const afterOthers = Math.max(now, last?.end ?? now);
       return event.type === "betsLocked"
         ? Math.max(afterOthers, wheel.stopsAt() ?? now)
         : afterOthers;
     },
-    play(event, _before, _after, start) {
+    play(event, _before, after, start) {
+      hold.follow(after);
       if (event.type !== "numberDrawn") {
         return start;
       }
       wheel.start(event.pocket, start);
       return start + BALL_LANDS_MS;
     },
-    advance: () => undefined,
+    advance: hold.clearIfDue,
     stop: () => wheel.finish(),
+    landed: (now) => hold.landed(now),
+    close: hold.close,
   };
 }
 
@@ -74,7 +93,8 @@ export function createTimeline({
       pieceOf: (key) => key,
       jitterSeed: () => null,
     }),
-    motion: () => createRouletteMotion(wheel),
+    motion: (controls: PlaybackControls<PublicView, ClientEvent>) =>
+      createRouletteMotion(wheel, controls),
     maxBacklogMs: MAX_BACKLOG_MS,
     onWake,
     onError,

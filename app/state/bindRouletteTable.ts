@@ -14,6 +14,7 @@ import type {
   TableConnection,
 } from "@/connection/roulette";
 import { announcement } from "@/scene/roulette/announce";
+import { isSameSummary } from "@/scene/common/timeline/resultsHold";
 import type { Timeline } from "@/scene/roulette/timeline/timeline";
 import { WATCH_LANDED_MS } from "@/scene/roulette/timeline/timing";
 import { betsDialogAtom } from "@/state/betsDialogAtom";
@@ -117,10 +118,6 @@ function reset(store: Store): void {
   store.set(spinHistoryDialogAtom, false);
 }
 
-function isSameRound(a: RoundSummary | null, b: RoundSummary | null): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
 /** Sends your bets, finds you a seat, and keeps the countdown, what's announced and where the camera looks for one connection. */
 function startSession(
   store: Store,
@@ -134,7 +131,7 @@ function startSession(
     secondsLeft: rouletteSecondsLeftAtom,
     timeWarning: rouletteTimeWarningAtom,
   });
-  // The last round the scene has shown. The view loses it as bets lock.
+  // The last round the scene has shown. The view loses it once it's cleared, or as bets lock.
   let lastRoundShown: RoundSummary | null = null;
   // What you had down as bets last locked, as of the last snapshot.
   let snapshotBets: Bets | null = null;
@@ -185,7 +182,7 @@ function startSession(
         }
       }
       // Only a snapshot brings a round no event did.
-      if (lastRound !== null && !isSameRound(lastRound, lastRoundShown)) {
+      if (lastRound !== null && !isSameSummary(lastRound, lastRoundShown)) {
         lastRoundShown = lastRound;
         const seat = seatHistory.seatAt(view.seq);
         const bets = lastRound.seats.find((each) => each.seat === seat)?.bets;

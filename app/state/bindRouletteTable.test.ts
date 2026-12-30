@@ -1,10 +1,13 @@
 import { createStore } from "jotai";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { PlayerAction, TableView } from "@aceface/engine/roulette";
 
 import type { RouletteTypes } from "@/connection/roulette";
 import { fakeConnection } from "@/connection/testing/fakeConnection";
+import { RESULTS_HOLD_MS } from "@/scene/common/timeline/resultsHold";
+import { betListAtom } from "@/scene/roulette/hud/betList";
+import { layoutChipsAtom } from "@/scene/roulette/pieces/layoutChips";
 import { messageTable } from "@/scene/roulette/timeline/testing";
 import { createTimeline } from "@/scene/roulette/timeline/timeline";
 import {
@@ -17,6 +20,7 @@ import { caughtUpAtom } from "@/state/game";
 import {
   displayedRouletteViewAtom,
   isWatchingWheelAtom,
+  lastSpinAtom,
   pastPocketsAtom,
   ROULETTE_GAME_ATOMS,
 } from "@/state/rouletteAtoms";
@@ -118,6 +122,37 @@ describe("a spin on a local table", () => {
       announced: "32 red. You won 10 credits.",
       isCaughtUp: true,
     });
+  });
+});
+
+describe("a spin whose results have been held", () => {
+  it("takes the chips, how your bets came out and the bar's line with it", async () => {
+    const { store, playRound, wait } = await rouletteTable();
+    await playRound("32");
+    const read = () => [
+      store.get(layoutChipsAtom).chips.length,
+      store.get(betListAtom).rows.length,
+      store.get(lastSpinAtom)?.pocket ?? null,
+    ];
+    await wait(WATCH_LANDED_MS);
+    const held = read();
+
+    await wait(RESULTS_HOLD_MS);
+
+    expect([held, read()]).toEqual([
+      [1, 1, "32"],
+      [0, 0, null],
+    ]);
+  });
+
+  it("changes neither your balance, the past numbers nor what's announced", async () => {
+    const table = await rouletteTable();
+    await table.playRound("32");
+    const before = shown(table);
+
+    await table.wait(WATCH_LANDED_MS + RESULTS_HOLD_MS);
+
+    expect(shown(table)).toEqual({ ...before, pocket: null });
   });
 });
 
@@ -223,12 +258,15 @@ describe("the bound atoms", () => {
 });
 
 /** A page that opens at a server's table. */
-function openPage(table: ReturnType<typeof messageTable>) {
+function openPage(
+  table: ReturnType<typeof messageTable>,
+  snapshot = table.snapshot(),
+) {
   const { connection, broadcast } = fakeConnection<RouletteTypes>();
   const store = createStore();
   const timeline = createTimeline({ onWake: () => undefined });
   bindRouletteTable(store, connection, timeline);
-  broadcast(table.snapshot());
+  broadcast(snapshot);
   return { store, timeline, broadcast };
 }
 
@@ -269,6 +307,25 @@ describe("a table with someone else at it", () => {
     const { store } = openPage(table);
 
     expect(store.get(pastPocketsAtom)).toEqual(["00", "8", "17"]);
+  });
+
+  it("shows a page that opens late the last spin until its hold is over by the page's clock", () => {
+    const table = messageTable([YOU, OTHER]);
+    table.act(YOU, RED);
+    table.spin("17");
+    const { view } = table.snapshot();
+    const { store, timeline } = openPage(table, {
+      kind: "snapshot",
+      view: { ...view, ballLandsAt: Date.now() - RESULTS_HOLD_MS / 2 },
+    });
+
+    const shownPockets = [0, RESULTS_HOLD_MS / 2].map((ms) => {
+      vi.advanceTimersByTime(ms);
+      timeline.advance(performance.now());
+      return store.get(lastSpinAtom)?.pocket ?? null;
+    });
+
+    expect(shownPockets).toEqual(["17", null]);
   });
 
   it("keeps the numbers at a snapshot with the ones it shows", () => {
