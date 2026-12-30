@@ -5,6 +5,7 @@ import type { Store } from "jotai";
 import { isOverlayOpen, isTextEntry } from "@/scene/common/hud/tableKeys";
 import { ROULETTE_KEYS } from "@/scene/roulette/hud/shortcuts";
 import { takeMarkerAtom } from "@/state/debt";
+import { switchViewAtom } from "@/state/rouletteAtoms";
 import {
   clearBetsAtom,
   leaveAtom,
@@ -23,6 +24,7 @@ const KEY_ACTIONS: ReadonlyMap<string, (store: Store) => void> = new Map([
   [ROULETTE_KEYS.spin, (store) => store.set(spinAtom)],
   [ROULETTE_KEYS.join, (store) => store.set(joinAtom)],
   [ROULETTE_KEYS.leave, (store) => store.set(leaveAtom)],
+  [ROULETTE_KEYS.switchView, (store) => store.set(switchViewAtom)],
   [ROULETTE_KEYS.takeMarker, (store) => store.set(takeMarkerAtom)],
   [
     ROULETTE_KEYS.showShortcuts,

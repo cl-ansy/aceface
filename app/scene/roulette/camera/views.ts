@@ -127,7 +127,7 @@ function uprightLayoutView(height: number): View {
   };
 }
 
-function isBesideWheel({ width, height }: ScreenSize): boolean {
+export function isBesideWheel({ width, height }: ScreenSize): boolean {
   return width / height >= BESIDE_WHEEL_RATIO;
 }
 

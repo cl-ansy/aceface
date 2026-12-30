@@ -13,6 +13,7 @@ import { createTimeline } from "@/scene/roulette/timeline/timeline";
 import {
   BALL_LANDS_MS,
   WATCH_LANDED_MS,
+  WHEEL_STOPS_MS,
 } from "@/scene/roulette/timeline/timing";
 import { bindRouletteTable, rouletteBinding } from "@/state/bindRouletteTable";
 import { isBrokeAtom } from "@/state/debt";
@@ -20,9 +21,11 @@ import { caughtUpAtom } from "@/state/game";
 import {
   displayedRouletteViewAtom,
   isWatchingWheelAtom,
+  isWheelInViewAtom,
   lastSpinAtom,
   pastPocketsAtom,
   ROULETTE_GAME_ATOMS,
+  switchViewAtom,
 } from "@/state/rouletteAtoms";
 import { layoutBetsAtom, placeChipAtom, spinAtom } from "@/state/rouletteBets";
 import { NO_ROULETTE_STATS, rouletteStatsAtom } from "@/state/rouletteStats";
@@ -225,6 +228,235 @@ describe("where the camera looks", () => {
     await startSpin();
 
     expect(looks).toEqual([]);
+  });
+});
+
+/** A table with a ball rolling. */
+async function rolling() {
+  const table = await rouletteTable();
+  await table.betOnRed();
+  await table.startSpin();
+  const { store } = table;
+  return {
+    ...table,
+    switchView: () => store.set(switchViewAtom),
+    isWheelInView: () => store.get(isWheelInViewAtom),
+    isWatching: () => store.get(isWatchingWheelAtom),
+    async spinAgain() {
+      await table.betOnRed();
+      await table.startSpin();
+    },
+  };
+}
+
+/** The same with the ball just landed. */
+async function landed() {
+  const table = await rolling();
+  await table.wait(BALL_LANDS_MS);
+  return table;
+}
+
+/** The same once the camera has gone back to the layout. */
+async function betting() {
+  const table = await landed();
+  await table.wait(WATCH_LANDED_MS);
+  return table;
+}
+
+describe("switching between the wheel and the layout", () => {
+  it("holds the layout for the rest of the roll", async () => {
+    const { switchView, isWheelInView, wait } = await rolling();
+
+    switchView();
+    await wait(BALL_LANDS_MS - 1);
+
+    expect(isWheelInView()).toBe(false);
+  });
+
+  it("leaves the spin on screen while the ball rolls", async () => {
+    const { switchView, isWatching } = await rolling();
+
+    switchView();
+
+    expect(isWatching()).toBe(true);
+  });
+
+  it("holds the layout as someone else sits down mid-roll", async () => {
+    const { store, table, hear } = watchedRoulette([YOU]);
+    await hear(table.act(YOU, RED));
+    const [lock] = table.spin("17");
+    await hear(lock!);
+    store.set(switchViewAtom);
+
+    await hear(table.seatOther(OTHER));
+
+    expect(store.get(isWheelInViewAtom)).toBe(false);
+  });
+
+  it("ends the spin as the ball lands when you're at the layout", async () => {
+    const { switchView, isWatching, wait } = await rolling();
+    switchView();
+
+    await wait(BALL_LANDS_MS);
+
+    expect(isWatching()).toBe(false);
+  });
+
+  it("follows the spin again once you're back at the wheel mid-roll", async () => {
+    const { switchView, isWheelInView, wait } = await rolling();
+    switchView();
+    switchView();
+    await wait(BALL_LANDS_MS);
+    const atLanding = isWheelInView();
+
+    await wait(WATCH_LANDED_MS);
+
+    expect([atLanding, isWheelInView()]).toEqual([true, false]);
+  });
+
+  it("ends the spin at once for the layout after the ball has landed", async () => {
+    const { switchView, isWatching } = await landed();
+
+    switchView();
+
+    expect(isWatching()).toBe(false);
+  });
+
+  it("stops the watch's timer with it", async () => {
+    const { switchView } = await landed();
+    const before = vi.getTimerCount();
+
+    switchView();
+
+    expect(vi.getTimerCount()).toBe(before - 1);
+  });
+
+  it("holds the wheel past the time the watch would have ended", async () => {
+    const { switchView, isWheelInView, wait } = await landed();
+    switchView();
+    switchView();
+
+    await wait(2 * WATCH_LANDED_MS);
+
+    expect(isWheelInView()).toBe(true);
+  });
+
+  it("holds the wheel while you bet", async () => {
+    const { switchView, isWheelInView, betOnRed, wait } = await betting();
+    switchView();
+
+    await betOnRed();
+    await wait(2 * WATCH_LANDED_MS);
+
+    expect(isWheelInView()).toBe(true);
+  });
+
+  it("has no spin on screen for a wheel you've chosen", async () => {
+    const { switchView, isWatching } = await betting();
+
+    switchView();
+
+    expect(isWatching()).toBe(false);
+  });
+
+  it("goes back to the layout from a wheel you've chosen", async () => {
+    const { switchView, isWheelInView } = await betting();
+    switchView();
+
+    switchView();
+
+    expect(isWheelInView()).toBe(false);
+  });
+
+  it("goes back to the layout after the next spin from a wheel you've chosen", async () => {
+    const { switchView, isWheelInView, spinAgain, wait } = await betting();
+    switchView();
+    await spinAgain();
+    await wait(BALL_LANDS_MS);
+
+    await wait(WATCH_LANDED_MS);
+
+    expect(isWheelInView()).toBe(false);
+  });
+
+  it("goes to the wheel for the next spin after a layout chosen mid-roll", async () => {
+    const { switchView, isWheelInView, spinAgain, wait } = await rolling();
+    switchView();
+    await wait(WHEEL_STOPS_MS);
+
+    await spinAgain();
+
+    expect(isWheelInView()).toBe(true);
+  });
+
+  it("goes to the wheel for a spin that locks before you choose the layout", async () => {
+    const { switchView, isWheelInView, spinAgain, wait } = await landed();
+    await spinAgain();
+    switchView();
+
+    await wait(WHEEL_STOPS_MS - BALL_LANDS_MS);
+
+    expect(isWheelInView()).toBe(true);
+  });
+
+  it("goes back to the layout as the next spin lands with reduced motion", async () => {
+    const { switchView, isWheelInView, spinAgain, timeline } = await betting();
+    timeline.setInstant("reducedMotion", true, performance.now());
+    switchView();
+    const chosen = isWheelInView();
+
+    await spinAgain();
+
+    expect([chosen, isWheelInView()]).toEqual([true, false]);
+  });
+
+  it("goes back to the layout when a reconnect brings a spin you missed", () => {
+    const { table, store, broadcast } = sharedRoulette();
+    store.set(switchViewAtom);
+    table.act(YOU, RED);
+    table.spin("17");
+
+    broadcast(table.snapshot());
+
+    expect(store.get(isWheelInViewAtom)).toBe(false);
+  });
+
+  it("holds the wheel when a window closes with no bets", async () => {
+    const { store, table, hear } = watchedRoulette([YOU]);
+    store.set(switchViewAtom);
+    await hear(table.act(YOU, RED));
+    await hear(table.act(YOU, { type: "setBets", bets: {} }));
+
+    await hear(table.expire());
+
+    expect(store.get(isWheelInViewAtom)).toBe(true);
+  });
+
+  it("changes nothing you have down", async () => {
+    const { store } = await rouletteTable();
+    store.set(placeChipAtom, "17");
+    const before = store.get(layoutBetsAtom);
+
+    store.set(switchViewAtom);
+
+    expect(store.get(layoutBetsAtom)).toEqual(before);
+  });
+
+  it("works with no seat", () => {
+    const { store } = watchedRoulette([OTHER]);
+
+    store.set(switchViewAtom);
+
+    expect(store.get(isWheelInViewAtom)).toBe(true);
+  });
+
+  it("starts at the layout again once the table's left", async () => {
+    const { switchView, isWheelInView, unbind } = await betting();
+    switchView();
+
+    unbind();
+
+    expect(isWheelInView()).toBe(false);
   });
 });
 

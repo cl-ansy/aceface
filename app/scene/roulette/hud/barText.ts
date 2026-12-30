@@ -24,7 +24,7 @@ export type BarText = {
 
 export type BarState = {
   readonly areBetsLocked: boolean;
-  /** Whether the camera is on the wheel, as it is for a moment after a ball lands. */
+  /** Whether a spin has you at the wheel, as it does for a moment after a ball lands. */
   readonly isWatchingWheel: boolean;
   /** What the bar says in place of your bets, or null. */
   readonly notice: string | null;

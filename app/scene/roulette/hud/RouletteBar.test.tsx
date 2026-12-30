@@ -14,6 +14,7 @@ import { SPOTS } from "@aceface/engine/roulette";
 import type { Pocket } from "@aceface/engine/roulette";
 
 import { RouletteBar } from "@/scene/roulette/hud/RouletteBar";
+import { SHORTCUTS } from "@/scene/roulette/hud/shortcuts";
 import {
   BALL_LANDS_MS,
   WATCH_LANDED_MS,
@@ -27,6 +28,7 @@ import {
   sharedRoulette,
   watchedRoulette,
 } from "@/state/testing/rouletteTable";
+import { isWheelInViewAtom } from "@/state/rouletteAtoms";
 import { phoneViewportAtom } from "@/state/phoneViewport";
 import { lostSeatAtom } from "@/state/table";
 import { fakeClock } from "@/state/testing/sharedTable";
@@ -251,6 +253,20 @@ it.each([
     ]);
   },
 );
+
+it("switches to the wheel by its letter", async () => {
+  const { type, store } = await localBar();
+
+  await type("v");
+
+  expect(store.get(isWheelInViewAtom)).toBe(true);
+});
+
+it("gives each key one action", () => {
+  const keys = SHORTCUTS.map(({ key: name }) => name);
+
+  expect(new Set(keys).size).toBe(keys.length);
+});
 
 it("leaves a letter with Ctrl to the browser", async () => {
   const { place, type } = await localBar();
