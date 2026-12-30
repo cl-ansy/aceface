@@ -24,7 +24,7 @@ import {
 import { caughtUpAtom, gameAtom, heldSeatAtom } from "@/state/game";
 import type { AnyGame, GameAtoms, PublicViewOf } from "@/state/games";
 import { createLinkNotice } from "@/state/linkNotice";
-import { forgetSeatAtom, seatTableAtom } from "@/state/lobby";
+import { followWalletAtom, forgetSeatAtom } from "@/state/lobby";
 import { createRepeatTracker } from "@/state/repeats";
 import { createSeatHistory, heldSeat } from "@/state/seatHistory";
 import type { HandsLeft, SeatHistory } from "@/state/seatHistory";
@@ -414,7 +414,7 @@ export function bindTable(
     );
   });
   const unsubscribeWallet = connection.subscribeWallet((wallet) => {
-    store.set(seatTableAtom, wallet.tableId);
+    store.set(followWalletAtom, wallet);
     store.set(latestWalletAtom, wallet);
     // The answer to your own request doesn't wait for other seats' chips, or
     // you could pay the debt it still shows a second time.

@@ -22,6 +22,7 @@ const GUEST: MeAnswer = {
     canPickName: false,
   },
   tableId: null,
+  balanceCents: 0,
 };
 
 /** The server and the cookie every tab of the browser shares. */

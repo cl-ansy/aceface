@@ -26,6 +26,7 @@ beforeEach(() => {
     return Response.json({
       user: { id: "a", email: null, name: "Guest 4821", canPickName: false },
       tableId: null,
+      balanceCents: 0,
     });
   });
 });

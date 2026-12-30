@@ -57,7 +57,11 @@ import {
   stoppedStatusAtom,
   tableViewAtom,
 } from "@/state/blackjackAtoms";
-import { lobbyStoppedAtom, seatTableAtom } from "@/state/lobby";
+import {
+  lobbyBalanceCentsAtom,
+  lobbyStoppedAtom,
+  seatTableAtom,
+} from "@/state/lobby";
 import { isWatchingWheelAtom } from "@/state/rouletteAtoms";
 import { sitAtRoulette } from "@/state/testing/rouletteTable";
 import { EMPTY_WALLET } from "@/state/testing/wallet";
@@ -114,14 +118,17 @@ function serverSays(account: Account | null): void {
     Promise.resolve(
       account === null
         ? new Response(null, { status: 401 })
-        : Response.json({ user: account, tableId: null }),
+        : Response.json({ user: account, tableId: null, balanceCents: 0 }),
     ),
   );
 }
 
 /** Hears from the server who you are. */
 function follow(account: Account | null): void {
-  store.set(followAccountAtom, account && { user: account, tableId: null });
+  store.set(
+    followAccountAtom,
+    account && { user: account, tableId: null, balanceCents: 0 },
+  );
 }
 
 describe("following who you are", () => {
@@ -140,9 +147,31 @@ describe("following who you are", () => {
   });
 
   it("takes the table with your money", () => {
-    store.set(followAccountAtom, { user: GUEST, tableId: "roulette" });
+    store.set(followAccountAtom, {
+      user: GUEST,
+      tableId: "roulette",
+      balanceCents: 0,
+    });
 
     expect(store.get(seatTableAtom)).toBe("roulette");
+  });
+
+  it("takes the balance for the lobby", () => {
+    store.set(followAccountAtom, {
+      user: GUEST,
+      tableId: null,
+      balanceCents: 5000,
+    });
+
+    expect(store.get(lobbyBalanceCentsAtom)).toBe(5000);
+  });
+
+  it("drops the balance once you're signed out", () => {
+    follow(GUEST);
+
+    follow(null);
+
+    expect(store.get(lobbyBalanceCentsAtom)).toBeNull();
   });
 
   it("takes a new name for the same account", () => {
@@ -300,7 +329,7 @@ describe("replacing the browser's account", () => {
       }
       return account === null
         ? new Response(null, { status: 401 })
-        : Response.json({ user: account, tableId });
+        : Response.json({ user: account, tableId, balanceCents: 0 });
     });
   }
   const setPassword = () =>
@@ -496,7 +525,7 @@ describe("replacing the browser's account", () => {
   ] as const)("says a used %s link is a %s", async (purpose, failure) => {
     vi.stubGlobal("fetch", async (path: string) =>
       path === "/api/me"
-        ? Response.json({ user: GUEST, tableId: null })
+        ? Response.json({ user: GUEST, tableId: null, balanceCents: 0 })
         : Response.json({ code: "INVALID_TOKEN" }, { status: 400 }),
     );
 

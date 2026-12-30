@@ -25,7 +25,11 @@ import {
   stoppedStatusAtom,
 } from "@/state/blackjackAtoms";
 import { gameAtom, heldSeatAtom } from "@/state/game";
-import { lobbyStoppedAtom, reconnectAtom, seatTableAtom } from "@/state/lobby";
+import {
+  followWalletAtom,
+  lobbyStoppedAtom,
+  reconnectAtom,
+} from "@/state/lobby";
 import { balanceCentsAtom, debtCentsAtom } from "@/state/wallet";
 
 import type { LinkPurpose, MeAnswer } from "../../apiContract.ts";
@@ -123,7 +127,7 @@ const reloadWithLinkAtom = atom(null, (get) => {
  */
 export const followAccountAtom = atom(null, (get, set, me: MeAnswer | null) => {
   const account = me?.user ?? null;
-  set(seatTableAtom, me?.tableId ?? null);
+  set(followWalletAtom, me);
   const before = get(accountAtom);
   if (before !== null && before.id !== account?.id) {
     set(reloadWithLinkAtom);

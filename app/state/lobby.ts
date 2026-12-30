@@ -22,7 +22,7 @@ import {
   lobbyTableName,
   parseLobbyTable,
 } from "../../apiContract.ts";
-import type { LobbyView } from "../../apiContract.ts";
+import type { LobbyView, MeAnswer } from "../../apiContract.ts";
 
 // These belong to the page and outlive every table, so none of them is in `resetSharedState`.
 
@@ -51,6 +51,21 @@ export const lobbyNoticeAtom = atom<LobbyNotice | null>(null);
 
 /** The table that has your money, as the server last said, or null. */
 export const seatTableAtom = atom<string | null>(null);
+
+/** Your wallet's balance for the lobby to show, as the server last said, or null while a table has your money, since the balance leaves that out. */
+export const lobbyBalanceCentsAtom = atom<number | null>(null);
+
+/** Takes what the server says of your wallet, or null while you're signed out. */
+export const followWalletAtom = atom(
+  null,
+  (_get, set, wallet: Pick<MeAnswer, "tableId" | "balanceCents"> | null) => {
+    set(seatTableAtom, wallet?.tableId ?? null);
+    set(
+      lobbyBalanceCentsAtom,
+      wallet?.tableId === null ? wallet.balanceCents : null,
+    );
+  },
+);
 
 /** Forgets that a table has your money once it has turned you away, so nothing leads you back there. */
 export const forgetSeatAtom = atom(null, (get, set, table: string | null) => {

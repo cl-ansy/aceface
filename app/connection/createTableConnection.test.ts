@@ -104,7 +104,7 @@ describe("createTableConnection", () => {
       }
       return guestCount === 0
         ? new Response(null, { status: 401 })
-        : Response.json({ user: GUEST, tableId: null });
+        : Response.json({ user: GUEST, tableId: null, balanceCents: 0 });
     });
     const { promise: token, resolve } = Promise.withResolvers<string>();
     const requestToken = vi.fn(() => token);
