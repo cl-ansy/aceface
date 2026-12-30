@@ -9,11 +9,13 @@ import type { TableState } from "./state.ts";
 import type { StoredTable } from "./storedTable.ts";
 
 // Tables as a Durable Object stored them: mid-round on a split, between
-// rounds, and on a round's last turn. They stand for the tables already out
-// there, so a change to TableState never regenerates them.
+// rounds, on a round's last turn, and mid-round with its decisions recorded.
+// They stand for the tables already out there, so a change to TableState never
+// regenerates them.
 const MID_ROUND = "storedTable.json";
 const BETWEEN_ROUNDS = "storedBetweenRounds.json";
 const LAST_TURN = "storedLastTurn.json";
+const WITH_DECISIONS = "storedWithDecisions.json";
 
 const BET_CENTS = 1000;
 
@@ -242,6 +244,31 @@ describe("a table stored on a round's last turn", () => {
       { seat: 3, netCents: 1500 },
       { seat: 5, netCents: -1000 },
       { seat: 7, netCents: -1000 },
+    ]);
+  });
+});
+
+describe("a table stored with its round's decisions", () => {
+  it("settles its round", () => {
+    const { round } = playedOut(loadStoredTable(WITH_DECISIONS));
+
+    // Seat 1 beats the dealer's 18 with 19 and loses its insurance, seat 3
+    // wins with 19, and seat 5 runs out of time on 14.
+    expect(round?.seats).toMatchObject([
+      { seat: 1, netCents: 500 },
+      { seat: 3, netCents: 1000 },
+      { seat: 5, netCents: -1000 },
+    ]);
+  });
+
+  it("records basic strategy's pick for the moves made before and after", () => {
+    const { round } = playedOut(loadStoredTable(WITH_DECISIONS));
+
+    // Seat 3 hit a 17, and seat 5's turn is the only one played here.
+    expect(round?.hands).toMatchObject([
+      { seat: 1, moves: "IS", basicMoves: "NS" },
+      { seat: 3, moves: "NHHS", basicMoves: "NHSS" },
+      { seat: 5, moves: "NS", basicMoves: "NH" },
     ]);
   });
 });

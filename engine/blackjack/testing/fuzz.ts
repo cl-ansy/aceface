@@ -13,7 +13,7 @@ import { CENTS_PER_CREDIT, createTableRules, SEAT_NUMBERS } from "../rules.ts";
 import type { SeatNumber, TableRules } from "../rules.ts";
 import { createTable, HOLE_CARD_INDEX } from "../state.ts";
 import type { RoundSummary, TableState } from "../state.ts";
-import { bestAction } from "../strategy.ts";
+import { basicAction } from "../strategy.ts";
 import { applyClientEvent, publicView } from "../project.ts";
 import type { PublicView } from "../project.ts";
 import { HIDDEN_CARD, redactEvent, viewFor } from "../view.ts";
@@ -472,7 +472,7 @@ function countCards(shoe: ShoeCount, event: TableEvent): void {
 type ExpectedMove = {
   readonly hand: number;
   readonly move: string;
-  readonly best: string;
+  readonly basic: string;
 };
 
 /** What a round's rows should say, worked out from the intents and events alone. */
@@ -482,8 +482,8 @@ type ExpectedRound = {
   readonly departed: Map<SeatNumber, number>;
 };
 
-/** A best move the fuzzer can't work out without the engine's own code for it. */
-const ANY_BEST = "?";
+/** A basic strategy move the fuzzer can't work out without the engine's own code for it. */
+const ANY_BASIC = "?";
 
 function letterOf(action: PlayerAction): string {
   switch (action.type) {
@@ -508,12 +508,12 @@ function letterOf(action: PlayerAction): string {
 
 function turnMove(before: TableState, move: string): ExpectedMove {
   const hand = before.round?.hands.find(({ status }) => status === "acting");
-  const best =
-    hand && bestAction(before, hand.seat, legalActions(before, hand.seat));
-  if (!hand || !best) {
+  const basic =
+    hand && basicAction(before, hand.seat, legalActions(before, hand.seat));
+  if (!hand || !basic) {
     throw new Error("A move was applied with nothing to decide");
   }
-  return { hand: hand.id, move, best: letterOf(best) };
+  return { hand: hand.id, move, basic: letterOf(basic) };
 }
 
 function answers(
@@ -530,7 +530,7 @@ function answers(
     .flatMap((offer) =>
       (round?.hands ?? [])
         .filter((hand) => hand.seat === offer.seat)
-        .map(({ id }) => ({ hand: id, move, best: "N" })),
+        .map(({ id }) => ({ hand: id, move, basic: "N" })),
     );
 }
 
@@ -618,19 +618,19 @@ function departedStand(
     throw new Error(`Hand ${event.hand} stood and isn't at the table`);
   }
   return hadDecision(stood, hands.length, leftWithCents, state.rules)
-    ? [{ hand: event.hand, move: "S", best: ANY_BEST }]
+    ? [{ hand: event.hand, move: "S", basic: ANY_BASIC }]
     : [];
 }
 
-// What db/migrations/0001_schema.sql takes.
+// What blackjack_hands_moves_check in db/migrations/0001_schema.sql takes.
 const MOVES = /^[IEN]?[HSDPR]*$/;
-const BEST_MOVES = /^N?[HSDPR]*$/;
+const BASIC_MOVES = /^N?[HSDPR]*$/;
 
-function matchesBest(actual: string, expected: string): boolean {
+function matchesBasic(actual: string, expected: string): boolean {
   return (
     actual.length === expected.length &&
     Array.from(expected).every(
-      (letter, index) => letter === ANY_BEST || letter === actual[index],
+      (letter, index) => letter === ANY_BASIC || letter === actual[index],
     )
   );
 }
@@ -649,17 +649,17 @@ function roundResultViolations(
   return [
     ...(shoeDifference === null ? [] : [shoeDifference]),
     ...(hands.length === 0 ? ["no hands"] : []),
-    ...hands.flatMap(({ hand, moves, bestMoves }) => {
+    ...hands.flatMap(({ hand, moves, basicMoves }) => {
       const made = expected.moves.filter((each) => each.hand === hand);
       const expectedMoves = made.map(({ move }) => move).join("");
-      const expectedBest = made.map(({ best }) => best).join("");
+      const expectedBasic = made.map(({ basic }) => basic).join("");
       return moves === expectedMoves &&
-        matchesBest(bestMoves, expectedBest) &&
+        matchesBasic(basicMoves, expectedBasic) &&
         MOVES.test(moves) &&
-        BEST_MOVES.test(bestMoves)
+        BASIC_MOVES.test(basicMoves)
         ? []
         : [
-            `hand ${hand} has moves "${moves}" and best moves "${bestMoves}", expected "${expectedMoves}" and "${expectedBest}"`,
+            `hand ${hand} has moves "${moves}" and basic moves "${basicMoves}", expected "${expectedMoves}" and "${expectedBasic}"`,
           ];
     }),
     ...seats.flatMap(({ seat, wageredCents, netCents }) =>

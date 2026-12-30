@@ -24,7 +24,7 @@ const SEAT_STATS: SeatStats = {
   netCents: 1500,
   biggestWinCents: 30_000,
 };
-const STRATEGY_STATS: StrategyStats = { decisions: 1400, best: 1399 };
+const STRATEGY_STATS: StrategyStats = { decisions: 1400, basic: 1399 };
 const TABLE_STATS: TableStats = {
   rounds: 1250,
   dealerBlackjacks: 60,
@@ -65,7 +65,7 @@ describe("statsSummary", () => {
     const rows = statsSummary(
       true,
       SEAT_STATS,
-      { decisions: 0, best: 0 },
+      { decisions: 0, basic: 0 },
       TABLE_STATS,
     ).flatMap((group) => group.rows);
 

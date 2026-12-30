@@ -4,7 +4,7 @@ import { legalActions } from "./reducer.ts";
 import type { LegalAction } from "./reducer.ts";
 import type { SeatNumber } from "./rules.ts";
 import type { InsuranceOffer, MoveLetter, TableState } from "./state.ts";
-import { bestAction } from "./strategy.ts";
+import { basicAction } from "./strategy.ts";
 import type { PlayMove } from "./strategy.ts";
 
 function moveLetter(action: PlayerAction): MoveLetter {
@@ -31,19 +31,19 @@ function moveLetter(action: PlayerAction): MoveLetter {
   }
 }
 
-function bestLetter(
+function basicLetter(
   table: TableState,
   seat: SeatNumber,
   actions: ReadonlyArray<LegalAction>,
 ): MoveLetter {
-  const best = bestAction(table, seat, actions);
-  if (best === null) {
-    throw new Error(`Seat ${seat} has a decision with no best move`);
+  const basic = basicAction(table, seat, actions);
+  if (basic === null) {
+    throw new Error(`Seat ${seat} has a decision with no basic strategy move`);
   }
-  return moveLetter(best);
+  return moveLetter(basic);
 }
 
-/** Call it before the move changes `table`, or the best move is for what came after. */
+/** Call it before the move changes `table`, or basic strategy's pick is for what came after. */
 export function recordMove(
   record: DraftRecord,
   table: TableState,
@@ -53,7 +53,7 @@ export function recordMove(
   record.decisions.push({
     hand: hand.id,
     move: moveLetter({ type: move }),
-    best: bestLetter(table, hand.seat, legalActions(table, hand.seat)),
+    basic: basicLetter(table, hand.seat, legalActions(table, hand.seat)),
   });
 }
 
@@ -74,7 +74,7 @@ export function recordAnswer(
   round.record.decisions.push({
     hand: hand.id,
     move: moveLetter({ type: kind, take }),
-    best: bestLetter(state, seat, [kind]),
+    basic: basicLetter(state, seat, [kind]),
   });
 }
 

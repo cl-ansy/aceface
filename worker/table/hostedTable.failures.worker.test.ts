@@ -455,7 +455,7 @@ async function fillOutbox(guest: Guest, dueAt: number): Promise<void> {
         isDoubled: false,
         isNatural: false,
         moves: "S",
-        bestMoves: "S",
+        basicMoves: "S",
       },
     ],
     shoe: { cardsLeft: 40, hiLoCount: 0 },

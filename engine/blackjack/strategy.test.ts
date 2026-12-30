@@ -7,7 +7,7 @@ import type { TableRules } from "./rules.ts";
 import type { Hand, TableState } from "./state.ts";
 import {
   addDecision,
-  bestAction,
+  basicAction,
   chartSpot,
   strategyChart,
 } from "./strategy.ts";
@@ -126,35 +126,35 @@ function after(
   );
 }
 
-function best(state: TableState): PlayerAction | null {
-  return bestAction(state, SEAT, legalActions(state, SEAT));
+function basic(state: TableState): PlayerAction | null {
+  return basicAction(state, SEAT, legalActions(state, SEAT));
 }
 
-describe("bestAction", () => {
+describe("basicAction", () => {
   it("doubles 11 against a 6", () => {
-    expect(best(dealt(["H5", "D6", "S6", "CT"]))).toEqual({ type: "double" });
+    expect(basic(dealt(["H5", "D6", "S6", "CT"]))).toEqual({ type: "double" });
   });
 
   it("hits a three-card 11 it would double on two", () => {
     const state = after(dealt(["H2", "D6", "S3", "CT", "D6"]), "hit");
 
-    expect(best(state)).toEqual({ type: "hit" });
+    expect(basic(state)).toEqual({ type: "hit" });
   });
 
   it("stands on a three-card soft 18 it would double on two", () => {
     const state = after(dealt(["HA", "D6", "S3", "CT", "D4"]), "hit");
 
-    expect(best(state)).toEqual({ type: "stand" });
+    expect(basic(state)).toEqual({ type: "stand" });
   });
 
   it("hits 11 when the balance can't cover a double", () => {
     const state = dealt(["H5", "D6", "S6", "CT"], { balanceCents: BET_CENTS });
 
-    expect(best(state)).toEqual({ type: "hit" });
+    expect(basic(state)).toEqual({ type: "hit" });
   });
 
   it("surrenders 16 against a ten", () => {
-    expect(best(dealt(["HT", "DT", "S6", "C8"]))).toEqual({
+    expect(basic(dealt(["HT", "DT", "S6", "C8"]))).toEqual({
       type: "surrender",
     });
   });
@@ -162,7 +162,7 @@ describe("bestAction", () => {
   it("splits a pair again under the split limit", () => {
     const state = after(dealt(["H8", "D6", "S8", "CT", "D8"]), "split");
 
-    expect(best(state)).toEqual({ type: "split" });
+    expect(basic(state)).toEqual({ type: "split" });
   });
 
   it("plays a pair as its total at the split limit", () => {
@@ -171,7 +171,7 @@ describe("bestAction", () => {
       "split",
     );
 
-    expect(best(state)).toEqual({ type: "stand" });
+    expect(basic(state)).toEqual({ type: "stand" });
   });
 
   it("hits a split ace where the table lets it", () => {
@@ -180,7 +180,7 @@ describe("bestAction", () => {
       "split",
     );
 
-    expect(best(state)).toEqual({ type: "hit" });
+    expect(basic(state)).toEqual({ type: "hit" });
   });
 
   it("splits aces again where the table lets it", () => {
@@ -189,41 +189,41 @@ describe("bestAction", () => {
       "split",
     );
 
-    expect(best(state)).toEqual({ type: "split" });
+    expect(basic(state)).toEqual({ type: "split" });
   });
 
   it("doubles fives rather than splitting them", () => {
-    expect(best(dealt(["H5", "D6", "S5", "CT"]))).toEqual({ type: "double" });
+    expect(basic(dealt(["H5", "D6", "S5", "CT"]))).toEqual({ type: "double" });
   });
 
   it("hits aces that can't split", () => {
     const state = dealt(["HA", "D6", "SA", "CT"], { balanceCents: BET_CENTS });
 
-    expect(best(state)).toEqual({ type: "hit" });
+    expect(basic(state)).toEqual({ type: "hit" });
   });
 
   it("declines insurance", () => {
-    expect(best(dealt(["HT", "DA", "S9", "C8"]))).toEqual({
+    expect(basic(dealt(["HT", "DA", "S9", "C8"]))).toEqual({
       type: "insurance",
       take: false,
     });
   });
 
   it("declines even money", () => {
-    expect(best(dealt(["HT", "DA", "SA", "C8"]))).toEqual({
+    expect(basic(dealt(["HT", "DA", "SA", "C8"]))).toEqual({
       type: "evenMoney",
       take: false,
     });
   });
 
   it("has nothing to say between rounds", () => {
-    expect(best(seatedTable([SEAT]))).toBeNull();
+    expect(basic(seatedTable([SEAT]))).toBeNull();
   });
 
   it("picks the same from a player's view, which hides the hole card", () => {
     const view = viewFor(dealt(["H5", "D6", "S6", "CT"]), [SEAT]);
 
-    expect(bestAction(view, SEAT, view.you?.seats[0]?.actions ?? [])).toEqual({
+    expect(basicAction(view, SEAT, view.you?.seats[0]?.actions ?? [])).toEqual({
       type: "double",
     });
   });
@@ -267,25 +267,25 @@ describe("chartSpot", () => {
 });
 
 describe("addDecision", () => {
-  const BEFORE: StrategyStats = { decisions: 4, best: 3 };
+  const BEFORE: StrategyStats = { decisions: 4, basic: 3 };
 
   function decided(state: TableState, action: PlayerAction): StrategyStats {
     return addDecision(BEFORE, state, SEAT, legalActions(state, SEAT), action);
   }
 
-  it("counts basic strategy's pick as best", () => {
+  it("counts basic strategy's pick", () => {
     const state = dealt(["H5", "D6", "S6", "CT"]);
 
     expect(decided(state, { type: "double" })).toEqual({
       decisions: 5,
-      best: 4,
+      basic: 4,
     });
   });
 
   it("counts any other play as a decision only", () => {
     const state = dealt(["H5", "D6", "S6", "CT"]);
 
-    expect(decided(state, { type: "hit" })).toEqual({ decisions: 5, best: 3 });
+    expect(decided(state, { type: "hit" })).toEqual({ decisions: 5, basic: 3 });
   });
 
   it("counts taking insurance as a decision only", () => {
@@ -293,7 +293,7 @@ describe("addDecision", () => {
 
     expect(decided(state, { type: "insurance", take: true })).toEqual({
       decisions: 5,
-      best: 3,
+      basic: 3,
     });
   });
 
