@@ -102,10 +102,10 @@ async function localBar(pocket: Pocket = "17") {
   return { ...shownBar(table), send: vi.spyOn(table.connection, "send") };
 }
 
-it("says where to bet before anything is down", async () => {
+it("says nothing before anything is down, with its live regions there", async () => {
   await localBar();
 
-  expect(says("Bet on the layout")).toBe(true);
+  expect(new Set(statuses())).toEqual(new Set([""]));
 });
 
 it("has every key off before anything is down", async () => {
@@ -189,7 +189,7 @@ it.each(WAYS)("takes every chip back by %s", async (_, use) => {
 
   await use(bar, "Clear");
 
-  expect(says("Bet on the layout")).toBe(true);
+  expect([says("Your bet 20"), canPress("Clear")]).toEqual([false, false]);
 });
 
 it.each(WAYS)("says you're done betting by %s", async (_, use) => {

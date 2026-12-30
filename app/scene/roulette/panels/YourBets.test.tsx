@@ -161,19 +161,22 @@ it("gives focus back to the plate as it closes", async () => {
   expect(document.activeElement).toBe(plateButton("Your bet 10"));
 });
 
-it.each([
-  ["nothing is down", [], null, "Bet on the layout"],
-  ["it says what a spot pays", ["17"], "red", "Pays 1 to 1"],
-])("has no button on the plate while %s", async (_, down, aimedId, says) => {
-  const { store } = await besideSheet(...down);
-  const aimed = SPOTS.find(({ id }) => id === aimedId) ?? null;
+it("has no button on the plate while nothing is down", async () => {
+  await besideSheet();
 
-  act(() => store.set(pointerSpotAtom, aimed));
+  expect(document.querySelector("[aria-haspopup=dialog]")).toBeNull();
+});
 
-  expect([screen.queryByText(says) !== null, plateButton(says)]).toEqual([
-    true,
-    null,
-  ]);
+it("has no button on the plate while it says what a spot pays", async () => {
+  const { store } = await besideSheet("17");
+  const red = SPOTS.find(({ id }) => id === "red") ?? null;
+
+  act(() => store.set(pointerSpotAtom, red));
+
+  expect([
+    screen.queryByText("Pays 1 to 1") !== null,
+    plateButton("Pays 1 to 1"),
+  ]).toEqual([true, null]);
 });
 
 it("says so when the list empties while it's open", async () => {

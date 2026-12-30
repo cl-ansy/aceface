@@ -110,5 +110,5 @@ export function barText({
   if (isAboutBets) {
     return { ...said(`Your bet ${formatAmount(downCents)}`), isAboutBets };
   }
-  return result ?? said("Bet on the layout");
+  return result ?? said(null);
 }
