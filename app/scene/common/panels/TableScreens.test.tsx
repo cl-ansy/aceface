@@ -326,15 +326,20 @@ describe("the rows in Other lobbies", () => {
   it.each([
     ["in it", null],
     ["at one of its tables", `${CODE}-blackjack-1`],
-  ])("say you're here in place of a key when you're %s", (_, table) => {
+  ])("leave out the lobby you're in when you're %s", (_, table) => {
     store.set(lobbyViewAtom, lobbyView(CODE));
     store.set(currentTableAtom, table);
-    const markup = listWith(NIGHT_OWLS);
 
-    expect([
-      markup.includes("You’re here"),
-      joinKey(markup, "Night Owls ABC234"),
-    ]).toEqual([true, undefined]);
+    expect(
+      statusText(listWith(NIGHT_OWLS, { ...NIGHT_OWLS, code: "XYZ789" })),
+    ).toBe("1 other lobby");
+  });
+
+  it("say there are none when yours is the only one", () => {
+    store.set(lobbyViewAtom, lobbyView(CODE));
+    store.set(currentTableAtom, null);
+
+    expect(statusText(listWith(NIGHT_OWLS))).toBe("No other lobbies are open.");
   });
 
   it("have a key back to your lobby from a table outside it", () => {
@@ -373,8 +378,8 @@ describe("the open lobbies", () => {
   });
 
   it.each([
-    ["1 lobby", [NIGHT_OWLS]],
-    ["2 lobbies", [NIGHT_OWLS, { ...NIGHT_OWLS, code: "XYZ789" }]],
+    ["1 other lobby", [NIGHT_OWLS]],
+    ["2 other lobbies", [NIGHT_OWLS, { ...NIGHT_OWLS, code: "XYZ789" }]],
   ])("tell a screen reader that %s came", (text, lobbies) => {
     expect(statusText(listWith(...lobbies))).toBe(text);
   });
@@ -387,7 +392,7 @@ describe("the open lobbies", () => {
 
   it("say when there are none", () => {
     expect(listWith()).toMatch(
-      /<p role="status" class="text-text-muted">No lobbies are open\./,
+      /<p role="status" class="text-text-muted">No other lobbies are open\./,
     );
   });
 

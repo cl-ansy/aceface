@@ -30,7 +30,7 @@ import type { JoinFailure } from "@/state/tableAtoms";
 
 import type { OpenLobby } from "../../../../apiContract.ts";
 
-/** An open lobby, with a key that goes there unless you're in it. */
+/** An open lobby, with a key that goes there. */
 function LobbyRow({
   lobby,
   onFailure,
@@ -39,7 +39,6 @@ function LobbyRow({
   /** Hears why the key didn't go there, and null as it's pressed. */
   onFailure: (failure: JoinFailure | null) => void;
 }) {
-  const isHere = useAtomValue(lobbyHereAtom) === lobby.code;
   const seatTable = useAtomValue(seatTableAtom);
   const canSwitch = useAtomValue(canSwitchTableAtom);
   const tableSwitch = useAtomValue(tableSwitchAtom);
@@ -48,7 +47,7 @@ function LobbyRow({
   // Shown too, since two lobbies can have one name.
   const code = lobby.name === null ? null : lobby.code;
   const fullName = code === null ? name : `${name} ${code}`;
-  const canEnter = isHere || hasRoomFor(lobby, seatTable);
+  const canEnter = hasRoomFor(lobby, seatTable);
   const isLeaving =
     tableSwitch?.status === "leaving" && tableSwitch.lobby === lobby.code;
 
@@ -92,26 +91,22 @@ function LobbyRow({
           <span>{gamesText(lobby.games)}</span>
         </div>
       </div>
-      {isHere ? (
-        <span className="shrink-0">You’re here</span>
-      ) : (
-        // Never off while the lobby's looked up, which would drop its focus. Only the last press counts.
-        <Button
-          variant="side"
-          size="side"
-          className="min-w-side-key-short"
-          aria-label={isLeaving ? undefined : `Join ${fullName}`}
-          disabled={!canSwitch || !canEnter}
-          onClick={() => void join()}
-        >
-          {isLeaving ? "Leaving…" : "Join"}
-        </Button>
-      )}
+      {/* Never off while the lobby's looked up, which would drop its focus. Only the last press counts. */}
+      <Button
+        variant="side"
+        size="side"
+        className="min-w-side-key-short"
+        aria-label={isLeaving ? undefined : `Join ${fullName}`}
+        disabled={!canSwitch || !canEnter}
+        onClick={() => void join()}
+      >
+        {isLeaving ? "Leaving…" : "Join"}
+      </Button>
     </li>
   );
 }
 
-/** The open lobbies, a field for the code of any other, and the way to host one. */
+/** The open lobbies but the one you're in, a field for the code of any other, and the way to host one. */
 export function LobbyList() {
   const list = useAtomValue(lobbiesAtom);
   const loadLobbies = useSetAtom(loadLobbiesAtom);
@@ -120,7 +115,8 @@ export function LobbyList() {
   const [rowFailure, setRowFailure] = useState<JoinFailure | null>(null);
   const refreshRef = useRef<HTMLButtonElement>(null);
   const status = list?.status ?? "loading";
-  const lobbies = list?.lobbies ?? null;
+  const here = useAtomValue(lobbyHereAtom);
+  const lobbies = list?.lobbies?.filter(({ code }) => code !== here) ?? null;
   const hasRows = lobbies !== null && lobbies.length > 0;
 
   function hearRowFailure(failure: JoinFailure | null): void {
