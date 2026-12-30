@@ -32,6 +32,9 @@ export function LobbyKey({ isOverKeys = false }: { isOverKeys?: boolean }) {
         h-14 shrink-0 items-center justify-self-start px-2 -outline-offset-3!
         aria-disabled:cursor-default aria-disabled:opacity-50`,
         isOverKeys && "max-bar:h-11 max-bar:self-center",
+        // Over the keys too where they go under it with no title.
+        `max-narrow:group-has-[button+button]/body:h-11
+        max-bar:group-has-[p]/body:group-has-[button+button]/body:h-11`,
       )}
       // Not disabled, which would drop its focus as your money comes back.
       aria-disabled={!canSwitchTable}
@@ -61,7 +64,7 @@ export function BarBody({
   return (
     <div
       className={cn(
-        "max-bar:flex max-bar:flex-wrap items-end gap-x-2",
+        "group/body max-bar:flex max-bar:flex-wrap items-end gap-x-2",
         hasLobbyKey &&
           `bar:max-wide:grid
           bar:max-wide:grid-cols-[minmax(max-content,1fr)_minmax(0,var(--spacing-keys))_minmax(0,1fr)]`,
