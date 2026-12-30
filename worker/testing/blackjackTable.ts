@@ -3,6 +3,7 @@ import type { SeatNumber, TableState } from "@aceface/engine/blackjack";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from "vitest";
+import { z } from "zod";
 
 import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "./guest.ts";
@@ -174,10 +175,21 @@ export function runAlarm(): Promise<boolean> {
   return runDurableObjectAlarm(blackjackTable());
 }
 
-/** Moves the clock to the table's next alarm, runs it, and says how long that was. */
+/** Has every page at the table count as heard from now. A ping's time is the real one, so it's the arrival that's moved. */
+async function hearFromPages(): Promise<void> {
+  await runInDurableObject(blackjackTable(), (_, state) => {
+    for (const socket of state.getWebSockets()) {
+      const kept = z.looseObject({}).parse(socket.deserializeAttachment());
+      socket.serializeAttachment({ ...kept, openedAt: Date.now() });
+    }
+  });
+}
+
+/** Moves the clock to the table's next alarm, runs it with every page still pinging, and says how long that was. */
 export async function runNextAlarm(): Promise<number> {
   const waitMs = Math.max(0, ((await alarmTime()) ?? 0) - Date.now());
   vi.advanceTimersByTime(waitMs);
+  await hearFromPages();
   await runAlarm();
   return waitMs;
 }

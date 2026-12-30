@@ -25,13 +25,13 @@ import {
   LOBBY_LIMITS,
   LOOK_AGAIN_MS,
   LOST_MS,
-  SILENT_MS,
 } from "./lobbyConfig.ts";
 import { LobbyObject } from "./lobbyObject.ts";
 import { MAX_OFFERS } from "./lobbySocket.ts";
 import {
   MAX_ATTACHED_PER_PLAYER,
   MAX_SOCKETS_PER_PLAYER,
+  SILENT_MS,
 } from "../playerSockets.ts";
 import { requestPool } from "../postgres.ts";
 import { RETRY_MS } from "../table/retries.ts";
@@ -67,7 +67,7 @@ import {
 import { failNextQuery } from "../testing/queries.ts";
 import { joinRoulette, tableNamed } from "../testing/seats.ts";
 import type { RoulettePlayer } from "../testing/seats.ts";
-import { acceptSocket, requestSocket } from "../testing/socket.ts";
+import { acceptSocket, ping, requestSocket } from "../testing/socket.ts";
 import { waitFor } from "../testing/waitFor.ts";
 
 const POLICY_VIOLATION = 1008;
@@ -147,14 +147,6 @@ async function leaveLobbies(
     await waitFor(async () => {
       expect(await peopleIn(code)).toEqual([]);
     });
-  }
-}
-
-/** Pings as a page does, and waits for the answer. */
-async function ping({ socket }: LobbyVisitor): Promise<void> {
-  socket.send("ping");
-  while ((await socket.next()) !== "pong") {
-    // What the lobby sent before it.
   }
 }
 
@@ -553,7 +545,7 @@ describe("at the alarm, a page", () => {
   test("that stopped pinging is taken off the list", async () => {
     const visitor = await newcomer();
     await reported(visitor.code, 1);
-    await ping(visitor);
+    await ping(visitor.socket);
     vi.advanceTimersByTime(2 * SILENT_MS);
 
     await runLobbyAlarm(visitor.code);
@@ -567,7 +559,7 @@ describe("at the alarm, a page", () => {
     const guest = await createGuest();
     const visitor = await join(guest.cookie);
     vi.advanceTimersByTime(SILENT_MS + 1);
-    await ping(visitor);
+    await ping(visitor.socket);
 
     await runLobbyAlarm(visitor.code);
 
@@ -820,14 +812,30 @@ describe("a lobby's table", () => {
 
   test("keeps the lobby open while someone is seated", async () => {
     await openLobby(OTHER);
-    await sit(guest, table);
+    const { socket } = await sit(guest, table);
     await watcher.until((view) => seatOne(view) !== undefined);
     await leaveLobbies([watcher]);
     vi.advanceTimersByTime(EMPTY_MS);
+    await ping(socket);
 
     await runLobbyAlarm(watcher.code);
 
     expect(await codes()).toContain(watcher.code);
+  });
+
+  test("lets the lobby close though a viewer there went quiet", async () => {
+    await openLobby(OTHER);
+    await joinRoulette(guest.cookie, table);
+    // The lobby asks only the tables it has heard from.
+    await watcher.until(({ tables }) =>
+      tables.some(({ name, phase }) => name === table && phase !== null),
+    );
+    await leaveLobbies([watcher]);
+    vi.advanceTimersByTime(Math.max(EMPTY_MS, SILENT_MS) + 1);
+
+    await runLobbyAlarm(watcher.code);
+
+    expect(await codes()).toEqual([OTHER]);
   });
 
   describe("whose lobby never heard that someone sat down", () => {
