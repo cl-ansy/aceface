@@ -154,7 +154,7 @@ LEFT JOIN nets ON nets.table_session_id = moved.table_session_id
 ORDER BY table_sessions.opened_at;
 
 -- name: stats_from_history
--- A player's row in player_stats, worked out from the ledger and their rounds alone. It should be the same as the row, except that a player who leaves a hand and then saves their account in debt has a higher peak here until the cash-out, when the row catches up. Without the last line it's everyone's, as the fill in 0010_player_stats.sql has it.
+-- A player's row in player_stats, worked out from the ledger and their rounds alone. It should be the same as the row, but the peak can differ in three cases that aren't a trigger's bug. A player who leaves a hand and then saves their account in debt has a higher one here until the cash-out, when the row catches up. Rounds of one table session saved out of order were added to the row as they arrived, and are sorted by ended_at here. A grant in the same second as a round's end can come after the round here, since the Worker rounds ended_at down to the second. Without the last line it's everyone's, as the fill in 0010_player_stats.sql has it.
 SELECT wallets.user_id,
   -- With no table session open the wallet is all of it.
   coalesce(played.seated_worth_cents,
