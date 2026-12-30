@@ -130,6 +130,10 @@ function overlaps(a: Span, b: Span): boolean {
   return a.start < b.end && b.start < a.end;
 }
 
+function isWithin({ start, end }: Span, canvasLength: number): boolean {
+  return start >= 0 && end <= canvasLength;
+}
+
 /** Where the cards and bet tags land, without what's off the canvas, which a held name passes over unseen. */
 function blocksOnCanvas(
   { cardAreas, tags }: NameObstacles,
@@ -183,7 +187,8 @@ function heldCentre(
 /**
  * The placement for a name `plate` in size. While the middle of the seat's
  * box is on the canvas, so is its name, unless cards or a bet tag are in the
- * way, which leave it cut off unless a short slide up or down clears them.
+ * way, which leave it cut off unless a short slide up or down
+ * keeps all of it on the canvas.
  * Yours is always held at the sides.
  */
 export function namePlacement(
@@ -213,32 +218,39 @@ export function namePlacement(
     return spot;
   }
   const blocks = view.blocksOf(obstacles);
-  const heldX = (y: number) =>
-    heldCentre(
+  const placedFrom = (fromY: number): BadgePlacement => {
+    const x = heldCentre(
       spot.x,
       width,
       canvas.width,
       blocks.flatMap(({ across, down }) =>
-        overlaps(down, spanAround(y, height)) ? [across] : [],
+        overlaps(down, spanAround(fromY, height)) ? [across] : [],
       ),
     );
-  const unblockedX = heldCentre(spot.x, width, canvas.width, []);
+    const y = heldCentre(
+      fromY,
+      height,
+      canvas.height,
+      blocks.flatMap(({ across, down }) =>
+        overlaps(across, spanAround(x, width)) ? [down] : [],
+      ),
+    );
+    return { ...spot, x, y };
+  };
+  const isWhole = ({ x, y }: BadgePlacement) =>
+    isWithin(spanAround(x, width), canvas.width) &&
+    isWithin(spanAround(y, height), canvas.height);
+
+  const unslid = placedFrom(spot.y);
+  if (isWhole(unslid)) {
+    return unslid;
+  }
   const reach = height / 2 + SLIDE_GAP;
-  const clearY = [
-    spot.y,
-    ...blocks.flatMap(({ down }) => [down.start - reach, down.end + reach]),
-  ]
+  const slid = blocks
+    .flatMap(({ down }) => [down.start - reach, down.end + reach])
     .filter((y) => Math.abs(y - spot.y) <= NAME_SLIDE)
     .toSorted((a, b) => Math.abs(a - spot.y) - Math.abs(b - spot.y))
-    .find((y) => heldX(y) === unblockedX);
-  const x = heldX(clearY ?? spot.y);
-  const y = heldCentre(
-    clearY ?? spot.y,
-    height,
-    canvas.height,
-    blocks.flatMap(({ across, down }) =>
-      overlaps(across, spanAround(x, width)) ? [down] : [],
-    ),
-  );
-  return { ...spot, x, y };
+    .map(placedFrom)
+    .find(isWhole);
+  return slid ?? unslid;
 }
