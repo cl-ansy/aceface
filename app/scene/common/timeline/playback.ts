@@ -112,7 +112,7 @@ export type PlaybackControls<PublicView, Event> = {
   latest(): PublicView | null;
   displayed(): PublicView | null;
   queued(): ReadonlyArray<QueuedEvent<Event>>;
-  /** Whether a change shows at once: in instant mode, and until a frame has shown the table. */
+  /** Whether `reshow` lands everything at once: in instant mode, and until a frame has shown the table. An update that comes before that frame is still queued. */
   skipsMotion(): boolean;
   /** One of the view's times by the timeline's own clock, which `now` is on. */
   timelineTime(at: number): number;
