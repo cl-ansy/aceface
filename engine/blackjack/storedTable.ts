@@ -144,4 +144,5 @@ export type StoredTable = {
     readonly at: number;
   } | null;
   readonly bettingSeq?: number;
+  readonly lastRoundEndedAt?: number;
 };

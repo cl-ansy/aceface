@@ -460,6 +460,7 @@ describe("roundResult", () => {
       type: "roundEnded",
       seq: 1,
       summary: { ...summary, ...changes },
+      endedAt: 0,
       record: null,
     });
   }
@@ -534,6 +535,7 @@ describe("roundResult", () => {
         ],
         insurance: [],
       },
+      endedAt: 0,
       record: {
         cardsLeft: 200,
         hiLoCount: -3,

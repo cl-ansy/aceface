@@ -175,6 +175,11 @@ export type TableState = {
   readonly round: Round | null;
   /** The last settled round, kept so a view can show it until the next bets lock. */
   readonly lastRound: RoundSummary | null;
+  /**
+   * When `lastRound` ended. Missing while there's no last round, and on a
+   * table stored before this was kept.
+   */
+  readonly lastRoundEndedAt?: number;
   readonly nextDeadline: Deadline | null;
   /**
    * The table's seq when betting last opened, by a round ending or a window

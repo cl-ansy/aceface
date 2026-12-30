@@ -157,7 +157,13 @@ export function settleRound(context: Context, round: DraftRound): void {
     insurance,
     departedSeats: [...round.departedSeats],
   };
-  emit(context, { type: "roundEnded", summary, record: round.record ?? null });
+  emit(context, {
+    type: "roundEnded",
+    summary,
+    endedAt: context.now,
+    record: round.record ?? null,
+  });
   context.state.lastRound = summary;
+  context.state.lastRoundEndedAt = context.now;
   endRound(context, round);
 }

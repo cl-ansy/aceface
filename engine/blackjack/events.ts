@@ -101,6 +101,8 @@ export type TableEventBody =
   | {
       type: "roundEnded";
       summary: RoundSummary;
+      /** By the host's clock. */
+      endedAt: number;
       /** For the host only. Null for a round stored before this was kept. */
       record: RoundRecord | null;
     }
