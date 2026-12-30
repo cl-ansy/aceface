@@ -34,8 +34,9 @@ export default function TableCorner() {
   return (
     <div className="flex shrink-0 flex-col items-end">
       <div
-        className="caps text-state bg-surface pointer-events-auto flex
-          items-center pt-[env(safe-area-inset-top)]
+        className="group caps text-state
+          tight-corner:has-data-debt:text-side-phone bg-surface
+          pointer-events-auto flex items-center pt-[env(safe-area-inset-top)]
           pr-[env(safe-area-inset-right)] pl-3"
       >
         {/* Ahead of the wallet, so the first marker leaves the wallet where it was. */}

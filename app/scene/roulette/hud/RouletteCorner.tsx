@@ -19,9 +19,10 @@ export function RouletteCorner() {
   const dialogRows = [...usePlayersRow(), ...useSpinHistoryRow()];
   return (
     <div
-      className="caps text-state bg-surface pointer-events-auto flex shrink-0
-        items-center pt-[env(safe-area-inset-top)]
-        pr-[env(safe-area-inset-right)] pl-3"
+      className="group caps text-state
+        tight-corner:has-data-debt:text-side-phone bg-surface
+        pointer-events-auto flex shrink-0 items-center
+        pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-3"
     >
       <DebtDialog />
       <Wallet />
