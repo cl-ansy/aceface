@@ -2,7 +2,7 @@ import { useAtomValue } from "jotai";
 
 import { sentMessageAtom } from "@/state/blackjackAtoms";
 
-export const SEATS_TAKEN = "Every seat is taken. Watch until one opens.";
+const SEATS_TAKEN = "Every seat is taken. Watch until one opens.";
 
 /** How to get a seat, or why you can't have one yet. */
 export function UnseatedText({
@@ -31,8 +31,8 @@ export function UnseatedText({
   }
   return (
     <p
-      className="bar:pb-lip bar:text-center bar:text-body-large
-        max-bar:text-text-muted"
+      className="max-bar:px-1 max-bar:pb-1 bar:pb-lip bar:text-center
+        bar:text-body-large max-bar:text-text-muted"
     >
       {text()}
     </p>

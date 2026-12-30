@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 
 import { Button } from "@/components/ui/Button";
-import { accountAtom, playAsGuestAtom } from "@/state/accountAtoms";
+import { playAsGuestAtom } from "@/state/accountAtoms";
 import { BAR_ID, focusBar } from "@/lib/barFocus";
 import { useArrivalFocus } from "@/lib/useArrivalFocus";
 import { cn } from "@/lib/utils";
@@ -12,12 +12,7 @@ import { MarkerOffer } from "@/scene/common/hud/MarkerOffer";
 import { NoticeRow } from "@/scene/common/hud/NoticeRow";
 import type { SideAction } from "@/scene/common/hud/sideAction";
 import { StoppedNotice } from "@/scene/common/hud/StoppedNotice";
-import {
-  BACK_TO_LOBBY,
-  LOBBY,
-  moneyElsewhereText,
-  TABLE_DIALOG_LABELS,
-} from "@/scene/common/panels/tableText";
+import { moneyElsewhereText } from "@/scene/common/panels/tableText";
 import { BarKey } from "@/scene/roulette/hud/BarKey";
 import { barStateAtom, noticeTitle } from "@/scene/roulette/hud/barState";
 import type { BarState } from "@/scene/roulette/hud/barState";
@@ -56,7 +51,6 @@ import { canJoinAtom, joinAtom } from "@/state/rouletteSeats";
 import { canSendAtom, rejectionAtom } from "@/state/sending";
 import { canSwitchTableAtom, switchTableAtom } from "@/state/switching";
 import { connectionStatusAtom } from "@/state/table";
-import { tableDialogAtom } from "@/state/tableAtoms";
 
 /** Four fit in a row down to 320px. */
 const SIDE_KEY = `max-narrow:px-2 max-wide:pointer-events-auto wide:h-15
@@ -238,47 +232,22 @@ function JoinKey() {
   );
 }
 
-/** What else you can do without a seat or about a notice, if anything. */
+/** What else you can do about a notice, if anything. */
 function useSideActions(state: BarState): ReadonlyArray<SideAction> {
   const canSend = useAtomValue(canSendAtom);
   const status = useAtomValue(connectionStatusAtom);
-  const hasAccount = useAtomValue(accountAtom) !== null;
-  const canSwitchTable = useAtomValue(canSwitchTableAtom);
   const playAsGuest = useSetAtom(playAsGuestAtom);
   const setBankruptcyQuestion = useSetAtom(bankruptcyQuestionAtom);
-  const setTableDialog = useSetAtom(tableDialogAtom);
-  const switchTable = useSetAtom(switchTableAtom);
-  // First wherever it is, so it doesn't move from one state to the next.
-  const backToLobby: ReadonlyArray<SideAction> = hasAccount
-    ? [
-        {
-          label: BACK_TO_LOBBY,
-          disabled: !canSwitchTable,
-          onClick: () => switchTable(null),
-        },
-      ]
-    : [];
-  if (state.kind === "noSeat" || state.kind === "moneyElsewhere") {
-    return backToLobby;
-  }
-  if (state.kind === "broke") {
+  if (state.kind === "broke" && state.bankruptcy === "open") {
     return [
-      ...(state.isSeated ? [] : backToLobby),
-      ...(state.bankruptcy === "open"
-        ? [
-            {
-              label: "Bankruptcy",
-              disabled: !canSend,
-              onClick: () => setBankruptcyQuestion(true),
-            },
-          ]
-        : []),
+      {
+        label: "Bankruptcy",
+        disabled: !canSend,
+        onClick: () => setBankruptcyQuestion(true),
+      },
     ];
   }
-  if (state.kind !== "stopped") {
-    return [];
-  }
-  if (state.stopped === "signedOut") {
+  if (state.kind === "stopped" && state.stopped === "signedOut") {
     return [
       {
         label: "Play as a guest",
@@ -290,20 +259,7 @@ function useSideActions(state: BarState): ReadonlyArray<SideAction> {
       },
     ];
   }
-  return state.stopped === "tableFull" && hasAccount
-    ? [
-        {
-          label: TABLE_DIALOG_LABELS.lobbies,
-          disabled: false,
-          onClick: () => setTableDialog("lobbies"),
-        },
-        {
-          label: LOBBY,
-          disabled: false,
-          onClick: () => switchTable(null),
-        },
-      ]
-    : [];
+  return [];
 }
 
 /** Where Undo and Clear are while you bet. A phone has these in the bar. */
@@ -317,8 +273,7 @@ function SideActionKeys({ actions }: { actions: ReadonlyArray<SideAction> }) {
           key={label}
           variant="side"
           size="side"
-          className="max-wide:pointer-events-auto min-w-side-key wide:h-15
-            wide:shrink"
+          className="max-wide:pointer-events-auto min-w-side-key wide:h-15"
           disabled={disabled}
           onClick={onClick}
         >
@@ -329,7 +284,7 @@ function SideActionKeys({ actions }: { actions: ReadonlyArray<SideAction> }) {
   );
 }
 
-/** The bar's own keys: the chips and Spin, Join, Lobby at a full table, or what to do about a notice. */
+/** The bar's own keys: the chips and Spin, Join, or what to do about a notice. */
 function MainKeys({
   state,
   sideActions,
@@ -374,31 +329,7 @@ function MainKeys({
         </NoticeRow>
       );
     case "noSeat":
-      return (
-        <div className="max-narrow:*:text-side grid auto-cols-fr grid-flow-col gap-2">
-          {sideActions.map(({ label, disabled, onClick }) => (
-            <Button
-              key={label}
-              variant="side"
-              disabled={disabled}
-              onClick={onClick}
-            >
-              {label}
-            </Button>
-          ))}
-          <JoinKey />
-        </div>
-      );
-    case "seatsTaken":
-      return (
-        <Button
-          className="w-full"
-          disabled={!canSwitchTable}
-          onClick={() => switchTable(null)}
-        >
-          {BACK_TO_LOBBY}
-        </Button>
-      );
+      return <JoinKey />;
     case "seated":
       return (
         <div className="flex gap-2">

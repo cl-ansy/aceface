@@ -17,8 +17,6 @@ import {
 import type { GameName } from "../../../../apiContract.ts";
 
 export const LOBBY = "Lobby";
-/** On the main key at a full table, since Lobby could be taken for Find a lobby. */
-export const BACK_TO_LOBBY = "Back to lobby";
 export const LOBBY_MADE = "Lobby made";
 export const REFRESHING = "Refreshing…";
 export const SWITCH_FAILED = "You couldn’t switch tables. Try again.";

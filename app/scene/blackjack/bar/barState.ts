@@ -14,19 +14,9 @@ import type { BankruptcyOffer } from "@/state/blackjackAtoms";
 
 /** What the bar is for now. When more than one holds, the first here wins. */
 export type BarState =
-  | {
-      readonly kind: "stopped";
-      readonly stopped: StoppedStatus;
-      readonly offersTables: boolean;
-    }
-  | {
-      readonly kind: "broke";
-      readonly bankruptcy: BankruptcyOffer;
-      readonly isSeated: boolean;
-    }
+  | { readonly kind: "stopped"; readonly stopped: StoppedStatus }
+  | { readonly kind: "broke"; readonly bankruptcy: BankruptcyOffer }
   | { readonly kind: "moneyElsewhere"; readonly tableId: string }
-  /** Every seat is taken, and you have an account to go to another table with. */
-  | { readonly kind: "seatsTaken" }
   | {
       readonly kind: "noSeat";
       readonly hasEmptySeat: boolean;
@@ -70,14 +60,13 @@ export type BarInput = {
   readonly isBroke: boolean;
   readonly bankruptcy: BankruptcyOffer;
   readonly moneyElsewhere: string | null;
-  readonly hasAccount: boolean;
   readonly hasWallet: boolean;
   readonly hasLeftHand: boolean;
 };
 
 function unseatedState(
   view: PublicView,
-  { hasAccount, hasWallet, hasLeftHand }: BarInput,
+  { hasWallet, hasLeftHand }: BarInput,
 ): BarState {
   const hasEmptySeat = SEAT_NUMBERS.some(
     (seat) => view.seats[seat] === undefined,
@@ -86,9 +75,7 @@ function unseatedState(
   // reports no wallet until it has paid you for one.
   const isLastHandOut =
     hasLeftHand || (!hasWallet && (view.round?.departedSeats.length ?? 0) > 0);
-  return hasAccount && !hasEmptySeat && !isLastHandOut
-    ? { kind: "seatsTaken" }
-    : { kind: "noSeat", hasEmptySeat, isLastHandOut };
+  return { kind: "noSeat", hasEmptySeat, isLastHandOut };
 }
 
 function seatedState(
@@ -128,14 +115,13 @@ function seatedState(
 export function barState(input: BarInput): BarState | null {
   const { view, seat, stopped, isBroke, bankruptcy, moneyElsewhere } = input;
   if (stopped !== null) {
-    const offersTables = stopped === "tableFull" && input.hasAccount;
-    return { kind: "stopped", stopped, offersTables };
+    return { kind: "stopped", stopped };
   }
   if (view === null) {
     return null;
   }
   if (isBroke) {
-    return { kind: "broke", bankruptcy, isSeated: seat !== null };
+    return { kind: "broke", bankruptcy };
   }
   if (moneyElsewhere !== null) {
     return { kind: "moneyElsewhere", tableId: moneyElsewhere };
@@ -155,7 +141,6 @@ export function titlePlace(state: BarState): "notice" | "plate" | "keys" {
     case "stopped":
     case "broke":
     case "moneyElsewhere":
-    case "seatsTaken":
     case "noSeat":
       return "notice";
     case "buildingBet":
@@ -180,7 +165,6 @@ export function isYourMove(state: BarState, placingBet: boolean): boolean {
     case "stopped":
     case "broke":
     case "moneyElsewhere":
-    case "seatsTaken":
     case "noSeat":
     case "betPlaced":
       return false;

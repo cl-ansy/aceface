@@ -16,8 +16,8 @@ export function NoticeRow({
   sideActions: ReadonlyArray<SideAction>;
   /** On a phone, level with a title that has no inset, as the lobby's hasn't. */
   isFlush?: boolean;
-  /** The one main key, if there is one. */
-  children?: ReactNode;
+  /** The one main key. */
+  children: ReactNode;
 }) {
   return (
     <div
@@ -34,13 +34,13 @@ export function NoticeRow({
       {/* Two keys don't fit the narrowest phones at full size. */}
       <div
         className={cn(
-          "max-narrow:*:text-side grid gap-2 empty:hidden",
+          "max-narrow:*:text-side grid gap-2",
           // Two keys share this half from `bar`, too narrow for words at full size.
           sideActions.length > 0 && "bar:*:text-action-phone",
-          // More than two in a row don't fit a phone, so they go two by two.
-          sideActions.length > 1 ? "grid-cols-2" : "auto-cols-fr grid-flow-col",
-          // Of three, the main one has a row of its own.
-          sideActions.length === 2 && "*:last:col-span-2",
+          // Three in a row don't fit a phone, so the main one goes under the others.
+          sideActions.length > 1
+            ? "grid-cols-2 *:last:col-span-2"
+            : "auto-cols-fr grid-flow-col",
         )}
       >
         {sideActions.map((sideAction) => (

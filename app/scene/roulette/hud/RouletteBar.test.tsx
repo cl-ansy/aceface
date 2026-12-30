@@ -28,7 +28,6 @@ import {
 } from "@/state/testing/rouletteTable";
 import { phoneViewportAtom } from "@/state/phoneViewport";
 import { lostSeatAtom } from "@/state/table";
-import { tableSwitchAtom } from "@/state/switching";
 import { fakeClock } from "@/state/testing/sharedTable";
 
 const KEYS = ["Undo", "Clear", "Repeat", "Spin"] as const;
@@ -365,7 +364,7 @@ it("has the chips and Spin once you have a seat", async () => {
   ]).toEqual([null, true]);
 });
 
-it("says every seat is taken, with Join off without an account", async () => {
+it("says every seat is taken, with Join off", async () => {
   await watchedBar(EIGHT_SEATS);
 
   expect([says("Every seat is taken"), canPress("Join")]).toEqual([
@@ -374,53 +373,20 @@ it("says every seat is taken, with Join off without an account", async () => {
   ]);
 });
 
-it("has Back to lobby in place of Join at a full table", async () => {
-  const { store } = await watchedBar(EIGHT_SEATS);
-  act(() => store.set(accountAtom, ACCOUNT));
-
-  fireEvent.click(screen.getByRole("button", { name: "Back to lobby" }));
-
-  expect([
-    says("Every seat is taken"),
-    screen.queryByRole("button", { name: "Join" }),
-    store.get(tableSwitchAtom)?.table,
-  ]).toEqual([true, null, null]);
-});
-
 const buttonLabels = () =>
   screen
     .getAllByRole("button")
     .map((button) => button.firstChild?.textContent ?? null);
 
-it("goes back to the lobby while a seat is open", async () => {
-  const { store } = await watchedBar();
-  act(() => store.set(accountAtom, ACCOUNT));
-
-  fireEvent.click(screen.getByRole("button", { name: "Back to lobby" }));
-
-  expect(store.get(tableSwitchAtom)?.table).toBeNull();
-});
-
-it("has no Back to lobby in a seat", async () => {
-  const { store } = await localBar();
-  act(() => store.set(accountAtom, ACCOUNT));
-
-  expect(buttonLabels()).not.toContain("Back to lobby");
-});
-
 it.each([
-  ["with a seat open", {}, ["Back to lobby", "Join"]],
-  [
-    "with your credits at another table",
-    { tableId: "main" },
-    ["Back to lobby", "Go there"],
-  ],
+  ["with a seat open", {}, ["Join"]],
+  ["with your credits at another table", { tableId: "main" }, ["Go there"]],
   [
     "while a guest is broke",
     { balanceCents: 0, debtCents: 100_000 },
-    ["Back to lobby", "Bankruptcy", "Take a marker", "Create account"],
+    ["Bankruptcy", "Take a marker", "Create account"],
   ],
-])("puts Back to lobby first on a phone %s", async (_, wallet, labels) => {
+])("has only these keys on a phone %s", async (_, wallet, labels) => {
   const { store, report } = await watchedBar();
   await act(() => report(wallet));
 
@@ -535,15 +501,11 @@ it("says why the connection stopped in place of the keys", async () => {
   ]).toEqual([true, null]);
 });
 
-it("offers other tables when this one has all its viewers", async () => {
+it("offers only another try when the table has all its viewers", async () => {
   const { status, store } = await watchedBar();
   store.set(accountAtom, ACCOUNT);
 
   act(() => status("tableFull"));
 
-  expect(
-    ["Find a lobby", "Lobby"].filter((name) =>
-      screen.queryByRole("button", { name }),
-    ),
-  ).toEqual(["Find a lobby", "Lobby"]);
+  expect(buttonLabels()).toEqual(["Try again"]);
 });

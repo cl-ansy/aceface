@@ -1,6 +1,6 @@
 import { AccountDialog } from "@/account/AccountDialog";
 import { SavePrompt } from "@/account/SavePrompt";
-import Wordmark from "@/scene/common/hud/Wordmark";
+import { TableTitle } from "@/scene/common/hud/TableTitle";
 import BlackjackScene from "@/scene/blackjack/BlackjackScene";
 import CheatSheet from "@/scene/blackjack/panels/CheatSheet";
 import { ConnectingNotice } from "@/scene/common/hud/ConnectingNotice";
@@ -22,7 +22,7 @@ export default function Blackjack() {
           justify-end"
       >
         <div className="flex shrink-0 items-start justify-between">
-          <Wordmark />
+          <TableTitle />
           <TableCorner />
         </div>
         <SavePrompt />

@@ -25,11 +25,8 @@ import { roundTitle } from "@/scene/blackjack/bar/roundTitle";
 import { SeatStrip } from "@/scene/blackjack/bar/SeatStrip";
 import { sideActions } from "@/scene/blackjack/bar/sideActions";
 import { STOPPED_TEXT, StoppedNotice } from "@/scene/common/hud/StoppedNotice";
-import {
-  BACK_TO_LOBBY,
-  moneyElsewhereText,
-} from "@/scene/common/panels/tableText";
-import { SEATS_TAKEN, UnseatedText } from "@/scene/blackjack/bar/UnseatedText";
+import { moneyElsewhereText } from "@/scene/common/panels/tableText";
+import { UnseatedText } from "@/scene/blackjack/bar/UnseatedText";
 import { useBetBuilder } from "@/scene/blackjack/bar/useBetBuilder";
 import { useTableShortcuts } from "@/scene/blackjack/bar/useTableShortcuts";
 import {
@@ -54,12 +51,11 @@ import {
   walletAtom,
   youAtom,
 } from "@/state/blackjackAtoms";
-import { accountAtom, playAsGuestAtom } from "@/state/accountAtoms";
+import { playAsGuestAtom } from "@/state/accountAtoms";
 import { lobbyCodeAtom } from "@/state/lobby";
 import { isTableShownAtom } from "@/state/lobbyScene";
 import { phoneViewportAtom } from "@/state/phoneViewport";
 import { hintAtom } from "@/state/strategyAtoms";
-import { tableDialogAtom } from "@/state/tableAtoms";
 
 const BROKE_TITLE = "Out of chips";
 const UNSEATED_TITLE = "Take a seat";
@@ -82,8 +78,6 @@ export function BottomBar() {
   const bankruptcy = useAtomValue(bankruptcyOfferAtom);
   const setBankruptcyQuestion = useSetAtom(bankruptcyQuestionAtom);
   const playAsGuest = useSetAtom(playAsGuestAtom);
-  const hasAccount = useAtomValue(accountAtom) !== null;
-  const setTableDialog = useSetAtom(tableDialogAtom);
   const moneyElsewhere = useAtomValue(moneyElsewhereAtom);
   const lobby = useAtomValue(lobbyCodeAtom);
   const canSwitchTable = useAtomValue(canSwitchTableAtom);
@@ -107,7 +101,6 @@ export function BottomBar() {
     isBroke,
     bankruptcy,
     moneyElsewhere,
-    hasAccount,
     hasWallet,
     hasLeftHand,
   });
@@ -122,8 +115,6 @@ export function BottomBar() {
 
   const besideLeave = sideActions(state, {
     canSend,
-    canSwitchTable,
-    hasAccount,
     isTrying: connectionStatus !== stopped,
     hasChips: chips.length > 0,
     isSurrenderBest: hint?.type === "surrender",
@@ -141,8 +132,6 @@ export function BottomBar() {
         setChips([]);
         focusBar();
       },
-      openLobby: () => switchTable(null),
-      openLobbies: () => setTableDialog("lobbies"),
     },
   });
   const isSideInBar = isPhone && isNotice;
@@ -177,31 +166,15 @@ export function BottomBar() {
             </Button>
           </NoticeRow>
         );
-      case "seatsTaken":
-        return (
-          <NoticeRow sideActions={barSideActions} text={<p>{SEATS_TAKEN}</p>}>
-            <Button
-              disabled={!canSwitchTable}
-              onClick={() => switchTable(null)}
-            >
-              {BACK_TO_LOBBY}
-            </Button>
-          </NoticeRow>
-        );
-      case "noSeat": {
-        const howToSit = (
+      case "noSeat":
+        // Wider than a phone, why you lost your seat takes this line.
+        return isPhone || !hasLostSeat ? (
           <UnseatedText
             hasEmptySeat={state.hasEmptySeat}
             isLastHandOut={state.isLastHandOut}
             isWalletKnown={isWalletKnown}
           />
-        );
-        if (isPhone) {
-          return <NoticeRow sideActions={barSideActions} text={howToSit} />;
-        }
-        // Wider than a phone, why you lost your seat takes this line.
-        return hasLostSeat ? null : howToSit;
-      }
+        ) : null;
       case "buildingBet":
         return (
           <BetControls
@@ -241,7 +214,6 @@ export function BottomBar() {
       case "broke":
         return BROKE_TITLE;
       case "moneyElsewhere":
-      case "seatsTaken":
         return WATCHING_TITLE;
       case "noSeat":
         return state.hasEmptySeat && !state.isLastHandOut

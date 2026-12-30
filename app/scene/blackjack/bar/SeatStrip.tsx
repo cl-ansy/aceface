@@ -8,13 +8,12 @@ import { TABLE_KEYS } from "@/scene/blackjack/bar/shortcuts";
 import type { SideAction } from "@/scene/common/hud/sideAction";
 import {
   canSendAtom,
-  leaveSeatAtom,
   rejectionAtom,
   sendIntentAtom,
 } from "@/state/blackjackAtoms";
 
-/** Two of these and their gap fill the bar's side from `wide`, where a longer label gives up some of its padding. */
-const SIDE_KEY = "bar:min-w-side-key wide:h-15 wide:shrink";
+/** Two of these and their gap fill the bar's side from `wide`. */
+const SIDE_KEY = "bar:min-w-side-key wide:h-15";
 
 /** Keeps a long label clear of the key's letter. */
 const LETTERED = "pointer-fine:bar:pr-7 pointer-fine:bar:pl-2";
@@ -38,13 +37,12 @@ export function SeatStrip({
   isBuildingBet: boolean;
   canSitOut: boolean;
   canLeave: boolean;
-  /** Surrender, Clear, Bankruptcy, a new guest, the lobby or another one, whichever there are now. There are two only without a seat, when there's no Leave. */
+  /** Surrender, Clear, Bankruptcy or a new guest, whichever there is now. */
   sideActions: ReadonlyArray<SideAction>;
 }) {
   const canSend = useAtomValue(canSendAtom);
   const rejection = useAtomValue(rejectionAtom);
   const sendIntent = useSetAtom(sendIntentAtom);
-  const leaveSeat = useSetAtom(leaveSeatAtom);
   // Leave never moves into the first place, where a double tap on what was
   // there would land on it. Under `wide` the title's plate can hold it.
   const holdsFirstPlace = canLeave && sideActions.length === 0;
@@ -143,7 +141,7 @@ export function SeatStrip({
             shortcut={TABLE_KEYS.leave}
             disabled={!canSend}
             onClick={() => {
-              leaveSeat();
+              sendIntent({ type: "leave" });
               focusBar();
             }}
           >

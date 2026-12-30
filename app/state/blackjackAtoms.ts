@@ -60,7 +60,6 @@ export type {
 
 export {
   sendIntentAtom,
-  leaveSeatAtom,
   sitAtom,
   secondsLeftAtom,
   timeWarningAtom,

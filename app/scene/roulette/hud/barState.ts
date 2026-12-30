@@ -4,7 +4,6 @@ import type { SeatNumber, TableRules } from "@aceface/engine/roulette";
 
 import type { StoppedStatus } from "@/connection/TableConnection";
 import { STOPPED_TEXT } from "@/scene/common/hud/StoppedNotice";
-import { accountAtom } from "@/state/accountAtoms";
 import { bankruptcyOfferAtom, isBrokeAtom } from "@/state/debt";
 import type { BankruptcyOffer } from "@/state/debt";
 import { displayedRouletteViewAtom, yourSeatAtom } from "@/state/rouletteAtoms";
@@ -12,8 +11,6 @@ import { emptySeatsAtom } from "@/state/rouletteSeats";
 import { sentMessageAtom } from "@/state/sending";
 import { stoppedStatusAtom } from "@/state/table";
 import { isWalletKnownAtom, moneyElsewhereAtom } from "@/state/wallet";
-
-const NO_SEATS_LEFT = "Every seat is taken";
 
 /** What the bar is for now. When more than one holds, the first here wins. */
 export type BarState =
@@ -25,8 +22,6 @@ export type BarState =
     }
   | { readonly kind: "moneyElsewhere"; readonly table: string }
   | { readonly kind: "noSeat"; readonly title: string }
-  /** Every seat is taken, and you have an account to go to another table with. */
-  | { readonly kind: "seatsTaken" }
   | {
       readonly kind: "seated";
       readonly rules: TableRules;
@@ -38,9 +33,7 @@ const noSeatStateAtom = atom((get): BarState => {
     return { kind: "noSeat", title: "Taking your seat" };
   }
   if (get(emptySeatsAtom).length === 0) {
-    return get(accountAtom) === null
-      ? { kind: "noSeat", title: NO_SEATS_LEFT }
-      : { kind: "seatsTaken" };
+    return { kind: "noSeat", title: "Every seat is taken" };
   }
   return {
     kind: "noSeat",
@@ -86,8 +79,6 @@ export function noticeTitle(state: BarState): string | null {
       return "Watching";
     case "noSeat":
       return state.title;
-    case "seatsTaken":
-      return NO_SEATS_LEFT;
     case "seated":
       return null;
   }

@@ -11,21 +11,10 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@/components/ui/Menu";
-import {
-  LOBBY,
-  SWITCH_OBSTACLE_TEXT,
-  TABLE_DIALOG_LABELS,
-} from "@/scene/common/panels/tableText";
+import { TABLE_DIALOG_LABELS } from "@/scene/common/panels/tableText";
 import { accountAtom, accountDialogAtom } from "@/state/accountAtoms";
-import { heldSeatAtom } from "@/state/game";
 import { inviteAtom } from "@/state/lobby";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
-import {
-  canSwitchTableAtom,
-  switchObstacleAtom,
-  switchTableAtom,
-} from "@/state/switching";
-import { currentTableAtom, stoppedStatusAtom } from "@/state/table";
 import { tableDialogAtom } from "@/state/tableAtoms";
 import type { TableDialog } from "@/state/tableAtoms";
 
@@ -39,7 +28,7 @@ export type DialogRow = {
 const NO_ROWS: ReadonlyArray<DialogRow> = [];
 const TABLE_DIALOGS: ReadonlyArray<TableDialog> = ["invite", "lobbies", "new"];
 
-/** The game's own rows, the rules dialog, the lobby and other tables and your account, behind one button in the corner. */
+/** The game's own rows, the rules dialog, other tables and your account, behind one button in the corner. */
 export default function TableMenu({
   rulesLabel,
   dialogRows = NO_ROWS,
@@ -54,16 +43,8 @@ export default function TableMenu({
   const setRulesTab = useSetAtom(rulesDialogAtom);
   const setAccountDialogOpen = useSetAtom(accountDialogAtom);
   const hasAccount = useAtomValue(accountAtom) !== null;
-  const isAtTable = useAtomValue(currentTableAtom) !== null;
-  const isSeated = useAtomValue(heldSeatAtom) !== null;
-  const isStopped = useAtomValue(stoppedStatusAtom) !== null;
-  // The bar has the way back without a seat, but not at every stop.
-  const hasLobbyRow = hasAccount && isAtTable && (isSeated || isStopped);
   const canInvite = useAtomValue(inviteAtom) !== null;
   const setTableDialog = useSetAtom(tableDialogAtom);
-  const canSwitchTable = useAtomValue(canSwitchTableAtom);
-  const obstacle = useAtomValue(switchObstacleAtom);
-  const switchTable = useSetAtom(switchTableAtom);
   // Only a player with an account can use other tables, which nobody has at a local one.
   const tableDialogs = hasAccount
     ? TABLE_DIALOGS.filter((dialog) => dialog !== "invite" || canInvite)
@@ -128,20 +109,6 @@ export default function TableMenu({
             <MenuItem onSelect={pickRules}>{rulesLabel}</MenuItem>
             {hasAccount && <MenuSeparator />}
           </>
-        )}
-        {hasLobbyRow && (
-          <MenuItem
-            className="h-auto min-h-12 flex-col items-start justify-center"
-            disabled={!canSwitchTable}
-            onSelect={() => switchTable(null)}
-          >
-            {LOBBY}
-            {obstacle !== null && (
-              <span className="text-help pb-1 font-sans font-medium normal-case">
-                {SWITCH_OBSTACLE_TEXT[obstacle]}
-              </span>
-            )}
-          </MenuItem>
         )}
         {tableDialogs.map((dialog) => (
           <MenuItem

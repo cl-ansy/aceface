@@ -383,65 +383,24 @@ const GUEST = {
   canPickName: false,
 };
 
-function fullSeatsStore(): Store {
-  const { store } = unseatedStore(THOUSAND_CREDITS_CENTS, SEAT_NUMBERS);
-  store.set(accountAtom, GUEST);
-  return store;
-}
-
 describe("BottomBar when the table has no room", () => {
-  it("offers other tables when every seat is taken", () => {
-    expect(buttonNames(bar(fullSeatsStore()))).toEqual([
-      "Find a lobby",
-      "Back to lobby",
-    ]);
-  });
-
-  it("offers them in a phone's bar, once", () => {
-    const store = fullSeatsStore();
-    store.set(phoneViewportAtom, true);
-
-    expect(buttonNames(bar(store))).toEqual(["Find a lobby", "Back to lobby"]);
-  });
-
-  it("makes the lobby the main key when every seat is taken", () => {
-    expect(bar(fullSeatsStore())).toMatch(
-      /<button[^>]*class="[^"]*bg-key-main [^"]*"[^>]*>Back to lobby</,
-    );
-  });
-
-  it("offers none with no account", () => {
-    const { store } = unseatedStore(THOUSAND_CREDITS_CENTS, SEAT_NUMBERS);
+  it.each([
+    ["every seat is taken", SEAT_NUMBERS],
+    ["a seat is open", []],
+  ])("has only a sentence while %s", (_, taken) => {
+    const { store } = unseatedStore(THOUSAND_CREDITS_CENTS, taken);
+    store.set(accountAtom, GUEST);
 
     expect(buttonNames(bar(store))).toEqual([]);
   });
 
-  it("offers only the way back while a seat is open", () => {
-    const { store } = unseatedStore(THOUSAND_CREDITS_CENTS);
-    store.set(accountAtom, GUEST);
-
-    expect(buttonNames(bar(store))).toEqual(["Back to lobby"]);
-  });
-
-  it("offers the way back in a phone's bar while a seat is open, once", () => {
-    const { store } = unseatedStore(THOUSAND_CREDITS_CENTS);
-    store.set(accountAtom, GUEST);
-    store.set(phoneViewportAtom, true);
-
-    expect(buttonNames(bar(store))).toEqual(["Back to lobby"]);
-  });
-
-  it("offers them beside another try when it has all its viewers", () => {
+  it("offers only another try when it has all its viewers", () => {
     const store = createStore();
     store.set(accountAtom, GUEST);
     store.set(stoppedStatusAtom, "tableFull");
     store.set(connectionStatusAtom, "tableFull");
 
-    expect(buttonNames(bar(store))).toEqual([
-      "Find a lobby",
-      "Lobby",
-      "Try again",
-    ]);
+    expect(buttonNames(bar(store))).toEqual(["Try again"]);
   });
 });
 
@@ -459,11 +418,8 @@ describe("BottomBar while another table has your credits", () => {
     );
   });
 
-  it("offers the way there and the way back", () => {
-    expect(buttonNames(barElsewhere("ABC234"))).toEqual([
-      "Back to lobby",
-      "Go there",
-    ]);
+  it("offers only the way there", () => {
+    expect(buttonNames(barElsewhere("ABC234"))).toEqual(["Go there"]);
   });
 
   it("is titled Watching", () => {

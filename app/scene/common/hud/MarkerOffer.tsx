@@ -40,7 +40,7 @@ export function MarkerOffer({
   /** Whether the marker's key is off. */
   disabled: boolean;
   bankruptcy: BankruptcyOffer;
-  /** On a phone, the lobby while you have no seat and Bankruptcy while it's offered. */
+  /** Bankruptcy, on a phone while it's offered. */
   sideActions: ReadonlyArray<SideAction>;
   onTake: () => void;
 }) {

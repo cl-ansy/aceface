@@ -58,7 +58,6 @@ const UNSEATED: BarInput = {
   isBroke: false,
   bankruptcy: "none",
   moneyElsewhere: null,
-  hasAccount: true,
   hasWallet: true,
   hasLeftHand: false,
 };
@@ -77,31 +76,13 @@ describe("barState", () => {
   it("is stopped before the first view too", () => {
     expect(
       barState({ ...UNSEATED, view: null, stopped: "tableMissing" }),
-    ).toEqual({
-      kind: "stopped",
-      stopped: "tableMissing",
-      offersTables: false,
-    });
-  });
-
-  it("offers other tables when this one has all its viewers", () => {
-    expect(barState({ ...UNSEATED, stopped: "tableFull" })).toEqual({
-      kind: "stopped",
-      stopped: "tableFull",
-      offersTables: true,
-    });
-  });
-
-  it("offers no other tables without an account", () => {
-    expect(
-      barState({ ...UNSEATED, stopped: "tableFull", hasAccount: false }),
-    ).toEqual({ kind: "stopped", stopped: "tableFull", offersTables: false });
+    ).toEqual({ kind: "stopped", stopped: "tableMissing" });
   });
 
   it("is broke, with what bankruptcy is to you", () => {
     expect(
       barState({ ...UNSEATED, isBroke: true, bankruptcy: "open" }),
-    ).toEqual({ kind: "broke", bankruptcy: "open", isSeated: false });
+    ).toEqual({ kind: "broke", bankruptcy: "open" });
   });
 
   it("says which table has your money", () => {
@@ -111,16 +92,12 @@ describe("barState", () => {
     });
   });
 
-  it("is out of seats when every one is taken", () => {
+  it("has no seat to take when every one is taken", () => {
     expect(barState({ ...UNSEATED, view: FULL_TABLE })).toEqual({
-      kind: "seatsTaken",
+      kind: "noSeat",
+      hasEmptySeat: false,
+      isLastHandOut: false,
     });
-  });
-
-  it("only has no seat for you at a full table without an account", () => {
-    expect(
-      barState({ ...UNSEATED, view: FULL_TABLE, hasAccount: false }),
-    ).toEqual({ kind: "noSeat", hasEmptySeat: false, isLastHandOut: false });
   });
 
   it("has no seat while there's one to take", () => {
@@ -234,12 +211,6 @@ describe("barState when two hold", () => {
       barState({ ...UNSEATED, isBroke: true, moneyElsewhere: "ABC234" })?.kind,
     ).toBe("broke");
   });
-
-  it("puts a last hand out over every seat being taken", () => {
-    expect(
-      barState({ ...UNSEATED, view: FULL_TABLE, hasLeftHand: true }),
-    ).toEqual({ kind: "noSeat", hasEmptySeat: false, isLastHandOut: true });
-  });
 });
 
 const BUILDING_BET: BarState = {
@@ -268,10 +239,9 @@ const PLAYING: BarState = {
   canSurrender: false,
 };
 const NOTICES: ReadonlyArray<BarState> = [
-  { kind: "stopped", stopped: "openedElsewhere", offersTables: false },
-  { kind: "broke", bankruptcy: "none", isSeated: false },
+  { kind: "stopped", stopped: "openedElsewhere" },
+  { kind: "broke", bankruptcy: "none" },
   { kind: "moneyElsewhere", tableId: "ABC234" },
-  { kind: "seatsTaken" },
   { kind: "noSeat", hasEmptySeat: true, isLastHandOut: false },
 ];
 
