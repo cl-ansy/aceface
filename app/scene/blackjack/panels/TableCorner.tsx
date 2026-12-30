@@ -2,25 +2,39 @@ import { useAtomValue } from "jotai";
 
 import { statsSummary } from "@/scene/blackjack/panels/statsText";
 import { ReconnectingPlate } from "@/scene/common/hud/ReconnectingPlate";
+import { allTimeGroups } from "@/scene/common/panels/allTimeText";
 import { DebtDialog } from "@/scene/common/panels/DebtDialog";
 import { FactList } from "@/scene/common/panels/FactList";
 import { StatsDialog } from "@/scene/common/panels/StatsDialog";
 import Wallet from "@/scene/common/hud/Wallet";
+import { accountAtom } from "@/state/accountAtoms";
 import {
   seatStatsAtom,
   strategyStatsAtom,
   tableStatsAtom,
+  walletAtom,
   yourSeatAtom,
 } from "@/state/blackjackAtoms";
 
+const ALL_TIME_LABELS = {
+  rounds: "Blackjack rounds",
+  net: "Blackjack net",
+  biggestWin: "Biggest blackjack win",
+};
+
 function StatsList() {
+  const wallet = useAtomValue(walletAtom);
+  const isGuest = useAtomValue(accountAtom)?.email === null;
   const isSeated = typeof useAtomValue(yourSeatAtom) === "number";
   const seatStats = useAtomValue(seatStatsAtom);
   const strategyStats = useAtomValue(strategyStatsAtom);
   const tableStats = useAtomValue(tableStatsAtom);
   return (
     <FactList
-      groups={statsSummary(isSeated, seatStats, strategyStats, tableStats)}
+      groups={[
+        ...allTimeGroups(ALL_TIME_LABELS, wallet, isGuest),
+        ...statsSummary(isSeated, seatStats, strategyStats, tableStats),
+      ]}
     />
   );
 }

@@ -22,6 +22,9 @@ const RepaymentForm = orLoadFailed(
   () => import("@/scene/common/panels/RepaymentForm"),
 );
 
+const MARKER_TEXT =
+  "A marker adds the same to your credits and your debt, so your net worth doesn’t change.";
+
 /** Why you can't pay any of it back now, or null when you can. */
 export function debtText({
   repayableCents,
@@ -81,7 +84,6 @@ export function DebtDialog() {
       )}
       <Dialog open={isOpen} onOpenChange={setOpen}>
         <DialogContent
-          {...(text === null && { "aria-describedby": undefined })}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             // Gone once you've paid it all back.
@@ -93,7 +95,10 @@ export function DebtDialog() {
           }}
         >
           <DialogTitle>Your debt: {formatAmount(debtCents)}</DialogTitle>
-          {text !== null && <DialogDescription>{text}</DialogDescription>}
+          <DialogDescription>
+            {text !== null && `${text} `}
+            {MARKER_TEXT}
+          </DialogDescription>
           {repayableCents > 0 && (
             <Suspense
               fallback={

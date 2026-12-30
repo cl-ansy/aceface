@@ -60,6 +60,7 @@ import {
 import { lobbyStoppedAtom, seatTableAtom } from "@/state/lobby";
 import { isWatchingWheelAtom } from "@/state/rouletteAtoms";
 import { sitAtRoulette } from "@/state/testing/rouletteTable";
+import { EMPTY_WALLET } from "@/state/testing/wallet";
 import { balanceCentsAtom, walletAtom } from "@/state/wallet";
 
 const GUEST: Account = {
@@ -775,10 +776,9 @@ function guestWith(
   store.set(tableViewAtom, { ...view, you: null });
   store.set(displayedViewAtom, publicView(view));
   store.set(walletAtom, {
+    ...EMPTY_WALLET,
     balanceCents,
     debtCents,
-    isBankruptToday: false,
-    tableId: null,
   });
 }
 

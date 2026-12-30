@@ -73,6 +73,7 @@ import {
   fakeClock,
   flushMicrotasks,
 } from "@/state/testing/sharedTable";
+import { EMPTY_WALLET } from "@/state/testing/wallet";
 
 import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
 
@@ -223,10 +224,8 @@ describe("bindTableConnection", () => {
     const unbind = bindTableConnection(store, last.connection, quietTimeline());
     last.broadcast({ kind: "snapshot", view });
     last.report({
+      ...EMPTY_WALLET,
       balanceCents: STARTING_GRANT_CENTS,
-      debtCents: 0,
-      isBankruptToday: false,
-      tableId: null,
     });
     unbind();
 

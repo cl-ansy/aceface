@@ -15,6 +15,7 @@ import { fakeConnection } from "@/connection/testing/fakeConnection";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import { bindTableConnection } from "@/state/bindTableConnection";
 import { countdownAtom } from "@/state/blackjackAtoms";
+import { EMPTY_WALLET } from "@/state/testing/wallet";
 
 export const YOU = 3;
 export const BALANCE_CENTS = 100_000;
@@ -129,20 +130,8 @@ export function sharedTable({
     refuse: (reason: ServerRejectReason = "wrongPhase") =>
       broadcast({ kind: "rejected", reason }),
     snapshot: () => broadcast({ kind: "snapshot", view: view() }),
-    report(
-      balance: number,
-      {
-        debtCents = 0,
-        isBankruptToday = false,
-        tableId = null,
-      }: Partial<Wallet> = {},
-    ) {
-      link.report({
-        balanceCents: balance,
-        debtCents,
-        isBankruptToday,
-        tableId,
-      });
+    report(balanceCents: number, wallet: Partial<Wallet> = {}) {
+      link.report({ ...EMPTY_WALLET, balanceCents, ...wallet });
     },
     status: link.status,
     /** Shows everything without motion from here on. */

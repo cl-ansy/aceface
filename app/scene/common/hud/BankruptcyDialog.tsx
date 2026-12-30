@@ -19,9 +19,9 @@ import { bankruptcyStatusAtom, canSendAtom } from "@/state/sending";
 import { STARTING_GRANT_CENTS } from "../../../../apiContract.ts";
 
 /** What bankruptcy does, before it's done. */
-export const BANKRUPTCY_TEXT = `Clears your debt and starts you again with ${formatCredits(STARTING_GRANT_CENTS)}. Once a day.`;
+export const BANKRUPTCY_TEXT = `Clears your debt and starts you again with ${formatCredits(STARTING_GRANT_CENTS)}, which becomes your net worth. Your peak and your stats stay. Once a day.`;
 
-const GUEST_TEXT = `Clears your debt and starts you again with ${formatCredits(STARTING_GRANT_CENTS)}, once a day. Creating an account also clears it and gets you back to ${formatAmount(STARTING_GRANT_CENTS)}.`;
+const GUEST_TEXT = `${BANKRUPTCY_TEXT} Creating an account also clears the debt and gets you back to ${formatAmount(STARTING_GRANT_CENTS)}.`;
 
 const REFUSED_TEXT =
   "That didn’t go through. Check your balance and try again.";

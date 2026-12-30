@@ -4,7 +4,9 @@ import type {
   GameEvent,
   GameIntent,
   GameState,
+  GameStats,
   RandomInt,
+  RoundResult,
   TableGame,
 } from "@aceface/engine";
 
@@ -67,12 +69,53 @@ const cryptoRandomInt = createRandomInt((array) =>
   crypto.getRandomValues(array),
 );
 
+export const NO_GAME_STATS: GameStats = {
+  rounds: 0,
+  wageredCents: 0,
+  netCents: 0,
+  wins: 0,
+  losses: 0,
+  pushes: 0,
+  biggestWinCents: 0,
+};
+
+type KeptWallet = Omit<Wallet, "isBankruptToday" | "tableId">;
+
+/** The wallet once a round counts. Every seat in it was the player's, since nobody else plays here. */
+function withRound(
+  wallet: KeptWallet,
+  { seats }: RoundResult<number>,
+): KeptWallet {
+  const nets = seats.map(({ netCents }) => netCents);
+  const netCents = nets.reduce((total, net) => total + net, 0);
+  const netWorthCents = wallet.netWorthCents + netCents;
+  const { gameStats } = wallet;
+  return {
+    ...wallet,
+    netWorthCents,
+    peakNetWorthCents: Math.max(wallet.peakNetWorthCents, netWorthCents),
+    gameStats: {
+      rounds: gameStats.rounds + 1,
+      wageredCents: seats.reduce(
+        (total, { wageredCents }) => total + wageredCents,
+        gameStats.wageredCents,
+      ),
+      netCents: gameStats.netCents + netCents,
+      wins: gameStats.wins + nets.filter((net) => net > 0).length,
+      losses: gameStats.losses + nets.filter((net) => net < 0).length,
+      pushes: gameStats.pushes + nets.filter((net) => net === 0).length,
+      biggestWinCents: Math.max(gameStats.biggestWinCents, ...nets),
+    },
+  };
+}
+
 /**
  * Runs the reducer in the browser, as the table's Durable Object does on the
  * server. It sets no timers: they keep a slow player from holding up the
  * others, and this table only ever has the local player, so the reducer's
  * deadlines go unused here. The wallet, which holds the player's balance while
- * they're not seated and their debt, lives in memory until a refresh.
+ * they're not seated, their debt, their net worth and their stats, lives in
+ * memory until a refresh.
  */
 export function createLocalTable<
   State extends GameState<Seat>,
@@ -97,9 +140,12 @@ export function createLocalTable<
 > {
   let state = game.openTable(rules, now(), randomInt);
   const held = new Set<Seat>();
-  let wallet: Omit<Wallet, "isBankruptToday" | "tableId"> = {
+  let wallet: KeptWallet = {
     balanceCents: STARTING_GRANT_CENTS,
     debtCents: 0,
+    netWorthCents: STARTING_GRANT_CENTS,
+    peakNetWorthCents: STARTING_GRANT_CENTS,
+    gameStats: NO_GAME_STATS,
   };
   let bankruptOn: string | null = null;
   const paidKeys = new Set<string>();
@@ -135,7 +181,7 @@ export function createLocalTable<
     };
   }
 
-  function setWallet(next: typeof wallet): void {
+  function setWallet(next: KeptWallet): void {
     wallet = next;
     wallets.tell(reportedWallet());
   }
@@ -164,8 +210,12 @@ export function createLocalTable<
         held.delete(seat);
       }
     }
+    const rounds = result.events.flatMap(
+      (event) => game.roundResult(event) ?? [],
+    );
     // Before any listener hears of it, since one that throws ends the run.
     wallet = {
+      ...rounds.reduce(withRound, wallet),
       balanceCents: changes.reduce(
         (balance, { cents }) => balance + cents,
         wallet.balanceCents,
@@ -178,7 +228,7 @@ export function createLocalTable<
       events: result.events.map(game.redactEvent),
     });
     // A seat left with nothing in it is reported too.
-    if (changes.length > 0 || lentCents > 0) {
+    if (changes.length > 0 || rounds.length > 0 || lentCents > 0) {
       wallets.tell(reportedWallet());
     }
     return true;
@@ -212,6 +262,7 @@ export function createLocalTable<
       );
     }
     setWallet({
+      ...wallet,
       balanceCents: wallet.balanceCents + markerCents,
       debtCents: wallet.debtCents + markerCents,
     });
@@ -233,6 +284,7 @@ export function createLocalTable<
     }
     paidKeys.add(key);
     setWallet({
+      ...wallet,
       balanceCents: balanceCents - amountCents,
       debtCents: debtCents - amountCents,
     });
@@ -250,9 +302,13 @@ export function createLocalTable<
       return false;
     }
     bankruptOn = today();
+    const balanceCents = wallet.balanceCents + STARTING_GRANT_CENTS;
     setWallet({
-      balanceCents: wallet.balanceCents + STARTING_GRANT_CENTS,
+      ...wallet,
+      balanceCents,
       debtCents: 0,
+      netWorthCents: balanceCents,
+      peakNetWorthCents: Math.max(wallet.peakNetWorthCents, balanceCents),
     });
     return true;
   }

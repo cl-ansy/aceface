@@ -15,16 +15,11 @@ import {
   walletAtom,
 } from "@/state/blackjackAtoms";
 import type { LinkNotice } from "@/state/blackjackAtoms";
+import { EMPTY_WALLET } from "@/state/testing/wallet";
 
 const SEAT = 3;
 const SEATED_VIEW = viewFor(seatedTable([SEAT]), [SEAT]);
 const UNSEATED_VIEW = viewFor(seatedTable([]), []);
-const EMPTY_WALLET: Wallet = {
-  balanceCents: 0,
-  debtCents: 0,
-  isBankruptToday: false,
-  tableId: null,
-};
 
 /** The corner for this view and wallet, the scene caught up with the table. */
 function corner(

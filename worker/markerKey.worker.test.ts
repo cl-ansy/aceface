@@ -14,6 +14,7 @@ import { takeMarkerAtom } from "@/state/debt";
 import { ANSWER_TIMEOUT_MS } from "@/state/sending";
 import { connectionAtom, connectionStatusAtom } from "@/state/table";
 import { displayedViewAtom, tableViewAtom } from "@/state/tableViews";
+import { EMPTY_WALLET } from "@/state/testing/wallet";
 import { walletAtom } from "@/state/wallet";
 
 import { IDEMPOTENCY_KEY_HEADER } from "../apiContract.ts";
@@ -82,10 +83,8 @@ function brokePage() {
   store.set(tableViewAtom, view);
   store.set(displayedViewAtom, view);
   store.set(walletAtom, {
+    ...EMPTY_WALLET,
     balanceCents: 0,
-    debtCents: 0,
-    isBankruptToday: false,
-    tableId: null,
   });
   return { press: () => store.set(takeMarkerAtom), requests };
 }

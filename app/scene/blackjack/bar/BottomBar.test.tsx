@@ -34,6 +34,7 @@ import {
   sharedTable,
   YOU,
 } from "@/state/testing/sharedTable";
+import { EMPTY_WALLET } from "@/state/testing/wallet";
 
 fakeClock();
 
@@ -44,10 +45,9 @@ const STATUS_LINES = /<div role="status"[^>]*>(.*?)<\/div>/g;
 const BROKE_CENTS = 50;
 const THOUSAND_CREDITS_CENTS = 100_000;
 const BROKE_WALLET = {
+  ...EMPTY_WALLET,
   balanceCents: BROKE_CENTS,
   debtCents: THOUSAND_CREDITS_CENTS,
-  isBankruptToday: false,
-  tableId: null,
 };
 const BET_CENTS = 1000;
 const SIXTEEN_V_SEVEN: Hand = ["ST", "D7", "H6", "C8"];
@@ -96,10 +96,8 @@ function unseatedStore(
 ) {
   const store = storeAt(viewFor(seatedTable(taken), []));
   store.set(walletAtom, {
+    ...EMPTY_WALLET,
     balanceCents,
-    debtCents: 0,
-    isBankruptToday: false,
-    tableId: null,
   });
   return { store };
 }

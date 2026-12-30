@@ -12,6 +12,7 @@ import { MarkerOffer } from "@/scene/common/hud/MarkerOffer";
 import type { SideAction } from "@/scene/common/hud/sideAction";
 import { accountAtom, accountDialogAtom } from "@/state/accountAtoms";
 import { tableViewAtom, walletAtom } from "@/state/blackjackAtoms";
+import { EMPTY_WALLET } from "@/state/testing/wallet";
 
 const BANKRUPTCY: SideAction = {
   label: "Bankruptcy",
@@ -78,10 +79,9 @@ describe("MarkerOffer for a guest", () => {
       canPickName: false,
     });
     store.set(walletAtom, {
+      ...EMPTY_WALLET,
       balanceCents: 0,
       debtCents,
-      isBankruptToday: false,
-      tableId: null,
     });
     if (isSeated) {
       store.set(tableViewAtom, viewFor(seatedTable([SEAT]), [SEAT]));

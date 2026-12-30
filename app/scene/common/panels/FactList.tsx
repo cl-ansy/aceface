@@ -11,6 +11,8 @@ export type FactRow = {
 export type FactGroup = {
   readonly title: string;
   readonly rows: ReadonlyArray<FactRow>;
+  /** Goes under the rows. */
+  readonly note?: string;
 };
 
 /** A heading in the rules dialog. */
@@ -30,7 +32,7 @@ export function FactList({
           <h3 className={FACT_HEADING}>{group.title}</h3>
           <dl
             className="bar:grid-cols-[10.5rem_minmax(0,1fr)] grid
-              grid-cols-[9rem_minmax(0,1fr)] gap-x-4 gap-y-1"
+              grid-cols-[10rem_minmax(0,1fr)] gap-x-4 gap-y-1"
           >
             {group.rows.map((row) => (
               <div key={row.label} className="contents">
@@ -44,6 +46,9 @@ export function FactList({
               </div>
             ))}
           </dl>
+          {group.note !== undefined && (
+            <p className="text-text-muted mt-1.5">{group.note}</p>
+          )}
         </section>
       ))}
     </div>
