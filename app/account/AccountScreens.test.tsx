@@ -218,21 +218,15 @@ describe("a saved account", () => {
     );
   });
 
-  it("can't sign out from a seat", () => {
+  it("can sign out from a seat too", () => {
     const screen = opened({ account: SAVED, isSeated: true });
 
-    expect(SIGN_OUT_BUTTON.exec(screen)?.[0]).toContain('disabled=""');
-  });
-
-  it("says to leave the seat first", () => {
-    expect(opened({ account: SAVED, isSeated: true })).toContain(
-      "Leave your seat",
-    );
+    expect(SIGN_OUT_BUTTON.exec(screen)?.[0]).not.toContain('disabled=""');
   });
 });
 
 describe("a seat at a roulette table", () => {
-  it("keeps a guest from signing in", () => {
+  it("is left before a guest signs in", () => {
     const store = createStore();
     store.set(accountAtom, GUEST);
     sitAtRoulette(store);
@@ -245,7 +239,7 @@ describe("a seat at a roulette table", () => {
       store,
     );
 
-    expect(textOf(screen)).toContain("Leave your seat to sign in.");
+    expect(textOf(screen)).toContain("Signing in will leave your seat.");
   });
 });
 

@@ -463,6 +463,19 @@ describe("a change the server took before it stopped answering", () => {
 });
 
 describe("a sign-out that failed", () => {
+  it("says a table still has your credits", async () => {
+    answers.set(API_PATHS.me, () =>
+      Response.json({ user: SAVED, tableId: "blackjack" }),
+    );
+    const user = await openDialog(SAVED);
+
+    await press(user, "Sign out");
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "A table still has your credits. Leave your seat there, or wait for your round to end, then try again.",
+    );
+  });
+
   it("isn't blamed on the name picked next", async () => {
     stubMe(() => ({ ...SAVED, name: "countess", canPickName: false }));
     stubPost("signOut", SIGN_OUT_BODY, () => Response.error());

@@ -2,6 +2,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 
 import { AccountForm } from "@/account/AccountForm";
 import { failureOf, GuestWarning, LinkButton } from "@/account/AccountParts";
+import { LeaveSeat } from "@/account/LeaveSeat";
 import type { WithToken } from "@/account/useTurnstile";
 import { DialogDescription, DialogTitle } from "@/components/ui/Dialog";
 import {
@@ -10,7 +11,7 @@ import {
   signInAtom,
 } from "@/state/accountAtoms";
 import type { AccountFailure } from "@/state/accountAtoms";
-import { heldSeatAtom } from "@/state/game";
+import { isSeatInTheWayAtom } from "@/state/switching";
 
 export function SignIn({
   withToken,
@@ -20,7 +21,7 @@ export function SignIn({
   onForgot: () => void;
 }) {
   const isGuest = useAtomValue(accountAtom) !== null;
-  const isSeated = useAtomValue(heldSeatAtom) !== null;
+  const isSeatInTheWay = useAtomValue(isSeatInTheWayAtom);
   const signIn = useSetAtom(signInAtom);
 
   async function submit(
@@ -31,11 +32,13 @@ export function SignIn({
     return failureOf(answer === "done" ? await restartAsNewAccount() : answer);
   }
 
-  if (isSeated) {
+  if (isSeatInTheWay) {
     return (
       <>
         <DialogTitle>Sign in</DialogTitle>
-        <DialogDescription>Leave your seat to sign in.</DialogDescription>
+        <LeaveSeat text="Signing in will leave your seat." button="Leave seat">
+          {isGuest && <GuestWarning />}
+        </LeaveSeat>
       </>
     );
   }
