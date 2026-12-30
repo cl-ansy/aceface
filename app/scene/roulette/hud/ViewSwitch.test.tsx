@@ -48,8 +48,8 @@ it("offers the layout once it has gone to the wheel", async () => {
   await user.click(screen.getByRole("button"));
 
   expect(
-    screen.getByRole("button", { name: "Look at the layout" }).textContent,
-  ).toContain("Layout");
+    screen.getByRole("button", { name: "Look at the table" }).textContent,
+  ).toContain("Table");
 });
 
 it("goes to the wheel", async () => {
@@ -67,6 +67,6 @@ it("keeps the keyboard's focus as it switches", async () => {
   await user.keyboard("{Enter}");
 
   expect(document.activeElement).toBe(
-    screen.getByRole("button", { name: "Look at the layout" }),
+    screen.getByRole("button", { name: "Look at the table" }),
   );
 });

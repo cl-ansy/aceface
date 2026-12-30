@@ -49,7 +49,7 @@ function SwitchButton({
   const isWheelInView = useAtomValue(isWheelInViewAtom);
   const isTableShown = useAtomValue(isTableShownAtom);
   const switchView = useSetAtom(switchViewAtom);
-  const word = isWheelInView ? "Layout" : "Wheel";
+  const word = isWheelInView ? "Table" : "Wheel";
 
   // The word changes its width.
   useLayoutEffect(() => {
