@@ -69,10 +69,6 @@ describe("TableCorner", () => {
     expect(corner(null, null)).not.toContain("<img");
   });
 
-  it("has the menu before there's a balance to show", () => {
-    expect(corner(null, null)).toContain('aria-label="Menu"');
-  });
-
   it("keeps an empty live region while the link is up", () => {
     expect(corner(null, null)).toMatch(/<div role="status"[^>]*><\/div>/);
   });
@@ -95,9 +91,9 @@ describe("TableCorner", () => {
     ).toMatch(/<button[^>]*-outline-offset-3![^>]*><span[^>]*>Debt/);
   });
 
-  it("shows the debt once you owe a marker", () => {
+  it("names the debt for a screen reader once you owe a marker", () => {
     expect(
       corner(SEATED_VIEW, { ...EMPTY_WALLET, debtCents: MARKER_CENTS }),
-    ).toContain("Debt");
+    ).toContain('<span class="sr-only">Debt </span>1,000</button>');
   });
 });

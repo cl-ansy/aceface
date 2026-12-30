@@ -11,6 +11,7 @@ import {
   tableViewAtom,
 } from "@/state/blackjackAtoms";
 import { seatTableAtom } from "@/state/lobby";
+import { statsDialogAtom } from "@/state/statsDialogAtom";
 import {
   goToLobbyAtom,
   joinLobbyAtom,
@@ -229,6 +230,14 @@ describe("leaving a table", () => {
     store.set(leaveTableAtom);
 
     expect(store.get(tableDialogAtom)).toBeNull();
+  });
+
+  it("closes your stats", () => {
+    store.set(statsDialogAtom, true);
+
+    store.set(leaveTableAtom);
+
+    expect(store.get(statsDialogAtom)).toBe(false);
   });
 });
 
