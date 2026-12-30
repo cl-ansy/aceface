@@ -67,7 +67,18 @@ it("tells a guest what saving the account does", () => {
   ask(null);
 
   expect(screen.getByRole("dialog").textContent).toContain(
-    "once a day. Creating an account also clears it and gets you back to 1,000.",
+    "Creating an account also clears the debt and gets you back to 1,000.",
+  );
+});
+
+it.each([
+  ["a guest", null],
+  ["a saved player", "ada@example.com"],
+])("tells %s what happens to their net worth, peak and stats", (_, email) => {
+  ask(email);
+
+  expect(screen.getByRole("dialog").textContent).toContain(
+    "Clears your debt and starts you again with 1,000 credits, which becomes your net worth. Your peak and your stats stay. Once a day.",
   );
 });
 
