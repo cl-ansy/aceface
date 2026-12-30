@@ -117,7 +117,7 @@ export function BottomBar() {
     canSend,
     isTrying: connectionStatus !== stopped,
     hasChips: chips.length > 0,
-    isSurrenderBest: hint?.type === "surrender",
+    isSurrenderHinted: hint?.type === "surrender",
     handlers: {
       playAsGuest: () => {
         playAsGuest();

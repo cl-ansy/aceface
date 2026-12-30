@@ -349,7 +349,7 @@ The table is the show: real felt, chips and cards, lit from above. The interface
 - `key-main` is for the one key that commits you, such as Bet, Take, Sit or Pay back. `key-side` is for every other key. A screen has one `key-main`, except for the labels in the lobby, whose keys each belong to a table of their own.
 - `loss` is Stand's brick. It's for a bust and a lost amount, never for a warning.
 - `error` is a lighter brick, for text on `surface` and `surface-raised` when something is wrong: a form's error and Reconnecting. It's for what you owe in the corner too. It's never a fill.
-- `hint` is the only green outside the chips and roulette's recent numbers and spin history. It rings basic strategy's best play, on its key and on its chart cell.
+- `hint` is the only green outside the chips and roulette's recent numbers and spin history. It rings basic strategy's play, on its key and on its chart cell.
 - An `-off` color is its key's color mixed at 42% over `surface`, the lip too, and the text at 50%. Its text is under 4.5:1 on purpose, since the key is disabled.
 - `edge` is a field's border, and the countdown while the table waits for someone else, which drains over `surface`, since `line` is too close to it. `line` only decorates.
 - The `chip-*` bodies are a shade quieter than the chips on the table, and are for chips drawn in the bar. The one exception is roulette's recent numbers and spin history, which use `chip-5`, `chip-100` and `chip-25` as the wheel's red, black and green, since players read them by their colors.
@@ -472,7 +472,7 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
 
 ### Each part
 
-- **Key.** A flat face, a lip, a label, and the keyboard letter at the right edge on a wide screen with a mouse. Hover is 14% brighter. The best play is a 3px `hint` ring 2px outside the key. Focus on a key is a 3px `text` ring just inside its face, so both show at once. A key the rules don't allow is dimmed and struck through. One you're only waiting for, or with nothing to act on, is dimmed and not struck through.
+- **Key.** A flat face, a lip, a label, and the keyboard letter at the right edge on a wide screen with a mouse. Hover is 14% brighter. A hint is a 3px `hint` ring 2px outside the key. Focus on a key is a 3px `text` ring just inside its face, so both show at once. A key the rules don't allow is dimmed and struck through. One you're only waiting for, or with nothing to act on, is dimmed and not struck through.
 - **Controls that aren't keys.** All of them have at least a 44px tap area, and their focus is a 3px `text` ring 2px outside, or just inside for the ones flush with the screen's edge.
   - The menu, Stats, the chevrons and close are plain strokes in `text`. Stats is a bar chart after your credits.
   - Undo, an arrow turning back, and Clear, an X, are the same strokes in the bar, at 40% while they're off. Above the bar they're on `surface`, 44px square. There's no room on them for a letter, so only the Shortcuts list has roulette's. Blackjack's Clear has no key.

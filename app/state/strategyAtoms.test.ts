@@ -58,7 +58,7 @@ describe("hintAtom", () => {
     expect(storeOnYourTurn().get(hintAtom)).toBeNull();
   });
 
-  it("gives the best action while the panel is open", () => {
+  it("gives basic strategy's play while the panel is open", () => {
     const store = storeOnYourTurn();
 
     store.set(strategyPanelAtom, "open");

@@ -51,10 +51,10 @@ export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> &
   VariantProps<typeof buttonVariants> & {
     /** The key that does the same, shown at the button's right edge. An icon has no room for it. */
     shortcut?: string;
-    /** Basic strategy's pick, while hints are on. */
-    isBest?: boolean;
+    /** Whether a hint picks this key. */
+    isHinted?: boolean;
     "aria-keyshortcuts"?: never;
-    "data-best"?: never;
+    "data-hinted"?: never;
   };
 
 function KeyHint({ letter }: { letter: string }) {
@@ -69,17 +69,20 @@ function KeyHint({ letter }: { letter: string }) {
 }
 
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, shortcut, isBest, children, ...props }, ref) => (
+  (
+    { className, variant, size, shortcut, isHinted, children, ...props },
+    ref,
+  ) => (
     <button
       ref={ref}
       type="button"
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
       aria-keyshortcuts={shortcut}
-      data-best={isBest || undefined}
+      data-hinted={isHinted || undefined}
     >
       {children}
-      {isBest && <span className="sr-only">(best play)</span>}
+      {isHinted && <span className="sr-only">(hint)</span>}
       {shortcut && variant !== "icon" && <KeyHint letter={shortcut} />}
     </button>
   ),

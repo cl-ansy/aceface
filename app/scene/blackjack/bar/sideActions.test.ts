@@ -21,7 +21,7 @@ const CONTEXT = {
   canSend: true,
   isTrying: false,
   hasChips: false,
-  isSurrenderBest: false,
+  isSurrenderHinted: false,
   handlers: HANDLERS,
 };
 
@@ -92,16 +92,16 @@ describe("sideActions", () => {
         label: "Surrender",
         letter: "R",
         disabled: false,
-        isBest: false,
+        isHinted: false,
         onClick: HANDLERS.surrender,
       },
     ]);
   });
 
-  it("mark surrender when it's the best play", () => {
+  it("mark surrender when it's hinted", () => {
     expect(
-      sideActions(PLAYING, { ...CONTEXT, isSurrenderBest: true }),
-    ).toMatchObject([{ label: "Surrender", isBest: true }]);
+      sideActions(PLAYING, { ...CONTEXT, isSurrenderHinted: true }),
+    ).toMatchObject([{ label: "Surrender", isHinted: true }]);
   });
 
   it("turn surrender off while the table can't hear you", () => {

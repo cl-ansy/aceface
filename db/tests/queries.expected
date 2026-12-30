@@ -41,7 +41,7 @@ seat|user_id|name|wagered_cents|net_cents
 (1 row)
 
 == full_round_hands
-seat|hand|bet_cents|net_cents|result|is_doubled|is_natural|moves|best_moves
+seat|hand|bet_cents|net_cents|result|is_doubled|is_natural|moves|basic_moves
 (0 rows)
 
 == numbers_at_a_table
@@ -206,7 +206,7 @@ seat|user_id|name|wagered_cents|net_cents
 (1 row)
 
 == full_round_hands
-seat|hand|bet_cents|net_cents|result|is_doubled|is_natural|moves|best_moves
+seat|hand|bet_cents|net_cents|result|is_doubled|is_natural|moves|basic_moves
 1|0|8000|8000|win|t|f|IPD|NPD
 1|1|4000|4000|win|f|f|S|S
 (2 rows)

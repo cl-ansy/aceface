@@ -39,16 +39,16 @@ function markup(
   return renderToStaticMarkup(<Provider store={store}>{element}</Provider>);
 }
 
-/** The text of each button marked as the best play. */
+/** The text of each button marked with a hint. */
 function markedButtons(html: string): Array<string> {
   return html
     .split("<button")
-    .filter((button) => button.includes("(best play)"))
+    .filter((button) => button.includes("(hint)"))
     .map((button) => />([^<]+)</.exec(button)?.[1] ?? "");
 }
 
 describe("hints", () => {
-  it("mark the best action's button", () => {
+  it("mark the button of basic strategy's play", () => {
     const html = markup(<BottomBar />, { panel: "open" });
 
     expect(markedButtons(html)).toEqual(["Double"]);
@@ -63,7 +63,7 @@ describe("hints", () => {
     expect(markedButtons(html)).toEqual(["Decline"]);
   });
 
-  it("mark Surrender when it's the best play", () => {
+  it("mark Surrender when it's basic strategy's play", () => {
     const html = markup(<BottomBar />, {
       shoeTop: SIXTEEN_V_TEN,
       panel: "open",

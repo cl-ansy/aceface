@@ -93,7 +93,7 @@ LANGUAGE sql AS $$
       'sittingRef', gen_random_uuid(), 'wageredCents', 1000, 'netCents', 1000)),
     jsonb_build_array(jsonb_build_object('seat', 1, 'hand', 0, 'betCents', 1000,
       'netCents', 1000, 'result', result, 'isDoubled', false,
-      'isNatural', false, 'moves', 'HS', 'bestMoves', 'HS')),
+      'isNatural', false, 'moves', 'HS', 'basicMoves', 'HS')),
     '{"dealer": ["HT", "S7"]}');
 $$;
 

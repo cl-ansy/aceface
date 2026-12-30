@@ -14,7 +14,7 @@ function countRow(label: string, count: number): FactRow {
 }
 
 /** "42 (84%)", rounded down so only a perfect record reads 100%. */
-function bestPlays({ decisions, best }: StrategyStats): string {
+function matchedDecisions({ decisions, best }: StrategyStats): string {
   const count = countFormat.format(best);
   return decisions === 0
     ? count
@@ -58,7 +58,7 @@ function seatGroups(
       title: "Basic strategy",
       rows: [
         countRow("Decisions", strategyStats.decisions),
-        { label: "Best plays", value: bestPlays(strategyStats) },
+        { label: "Matched", value: matchedDecisions(strategyStats) },
       ],
     },
   ];
