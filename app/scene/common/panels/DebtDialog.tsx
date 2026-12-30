@@ -69,8 +69,11 @@ export function DebtDialog() {
         <button
           ref={debtRef}
           type="button"
-          className="caps focus-visible:focus-ring border-line mr-3 -ml-3 flex
-            h-12 items-center gap-1.5 border-r-2 px-3 -outline-offset-3!"
+          // With a debt a narrow phone has no room for the coin of the wallet, which comes next.
+          className="caps focus-visible:focus-ring border-line
+            tight-corner:mr-1.5 tight-corner:px-1.5
+            tight-corner:[&+*>img]:hidden mr-3 -ml-3 flex h-12 items-center
+            gap-1.5 border-r-2 px-3 -outline-offset-3!"
           aria-haspopup="dialog"
           onClick={() => setOpen(true)}
         >

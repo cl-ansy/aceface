@@ -481,7 +481,7 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
   - A tab is a word in `text-muted`. The selected one is `text` with a 4px `accent` line under it.
   - A row that's one button, such as Invite friends, is 56px high, with its words in `body` at the left and what it has at the right.
   - A menu item is a full-width 48px row with a 24px word in `text`.
-  - Your debt is DEBT in `text-muted` and the amount in `text`, inside the corner. It opens the sheet that pays it back.
+  - Your debt is DEBT in `text-muted` and the amount in `text`, inside the corner. It opens the sheet that pays it back. Under 408px the coin beside your credits goes while a debt shows, and the space around the debt is less, or the menu would be cut off.
 - **Chip.** A value you pick from is always a chip, never a tile. The value is in `chip-ink` on a `chip-badge` disc at the chip's center, and the body color is the ring around it. How many are in the bet shows in an `accent` square at its top right.
 - **Badge.** A hand's total, over its cards. Its size says whose it is and never changes: yours is 48px and the dealer's 38px, both with a 2px `text` outline, and everyone else's is 26px with none. Only its color changes. The hand being played is `accent`, outline included. When the dealer busts, their badge says BUST, dark with its usual outline.
 - **Amount.** A plate beside each hand's chips with its bet, 21px for yours and 18px for everyone else's, with no outline. Once the hand settles it shows what the hand came to, with a plus or minus.
