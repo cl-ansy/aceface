@@ -366,6 +366,12 @@ describe("leaving", () => {
 
     expect(state).toMatchObject({ phase: "waiting", nextDeadline: null });
   });
+
+  it("keeps no balance for a player who left", () => {
+    const { state } = applied(seatedTable([1]), leave(1));
+
+    expect(state.balances).toEqual({});
+  });
 });
 
 describe("missed windows", () => {

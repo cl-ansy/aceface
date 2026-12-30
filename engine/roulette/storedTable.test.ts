@@ -13,8 +13,8 @@ import type { Pocket } from "./wheel.ts";
 // Tables as a Durable Object stores them: one nobody has sat at, one with a
 // bet on every spot, one between rounds, all three from before past numbers
 // were kept, one with some, all four with a balance on each seat, and one with
-// bets down and balances apart from the seats. They stand for the tables already out there, so
-// a change to TableState never regenerates them.
+// bets down and balances apart from the seats. They stand for the tables
+// already out there, so a change to TableState never regenerates them.
 const FRESH = "storedFresh.json";
 const MID_WINDOW = "storedMidWindow.json";
 const BETWEEN_ROUNDS = "storedBetweenRounds.json";

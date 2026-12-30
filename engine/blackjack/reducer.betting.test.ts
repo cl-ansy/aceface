@@ -448,6 +448,14 @@ describe("closing the betting window", () => {
   });
 });
 
+describe("leave", () => {
+  it("keeps no balance for a player who left", () => {
+    const { state } = applied(seatedTable([1]), { type: "leave", seat: 1 });
+
+    expect(state.balances).toEqual({});
+  });
+});
+
 describe("shuffle", () => {
   it("refuses a shuffle nobody asked for", () => {
     const result = reduce(seatedTable([]), { type: "shuffle", order: [] }, 0);
