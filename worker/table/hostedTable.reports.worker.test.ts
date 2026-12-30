@@ -4,13 +4,14 @@ import { evictDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
+import type { GameName } from "../../apiContract.ts";
 import { readNames } from "../accounts/playerNames.ts";
 import { INTERNAL_ERROR } from "../playerSockets.ts";
 import { createGuest, saveGuest, updateUser } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
 import { holdAnswer, newHold } from "../testing/holds.ts";
 import type { Hold } from "../testing/holds.ts";
-import { changeBalance, refuseLedger } from "../testing/ledger.ts";
+import { asOwner, changeBalance, refuseLedger } from "../testing/ledger.ts";
 import { muteTables } from "../testing/lobbies.ts";
 import { failures, logged } from "../testing/logs.ts";
 import {
@@ -370,6 +371,30 @@ async function nameOf({ id }: Guest): Promise<string | undefined> {
   return (await readNames(db, [id])).get(id);
 }
 
+/** Gives a player rounds of a game, as if the triggers had counted them. */
+async function countRounds(
+  guest: Guest,
+  game: GameName,
+  rounds: number,
+): Promise<void> {
+  await wallet(guest);
+  await asOwner(
+    `INSERT INTO game_stats
+       (user_id, game, rounds, wagered_cents, net_cents, wins, losses, pushes,
+        biggest_win_cents)
+     VALUES ('${guest.id}', '${game}', ${rounds}, 0, 0, 0, 0, 0, 0)`,
+  );
+}
+
+/** The names the player's own page hears once they're in seat 3. */
+async function namesOnceSeated({ cookie }: Guest) {
+  const player = await join(cookie);
+  await player.nextNames();
+  player.sit(3);
+  await player.until("seatJoined");
+  return player.nextNames();
+}
+
 /** Every message the test hasn't read that was sent before now. */
 async function unreadMessages({
   socket,
@@ -435,6 +460,35 @@ describe("the names of who's seated", () => {
     await updateUser(guest, { username: "Lucky Ada" });
 
     expect(await viewer.nextNames()).toEqual([{ seat: 3, name: "lucky ada" }]);
+  });
+
+  test("come with a saved player's rounds of the table's game", async () => {
+    const guest = await createGuest();
+    await saveGuest(guest, "regular@example.com");
+    await countRounds(guest, "blackjack", 12);
+
+    expect(await namesOnceSeated(guest)).toEqual([
+      { seat: 3, name: await nameOf(guest), rounds: 12 },
+    ]);
+  });
+
+  test("come without a guest's rounds", async () => {
+    const guest = await createGuest();
+    await countRounds(guest, "blackjack", 12);
+
+    expect(await namesOnceSeated(guest)).toEqual([
+      { seat: 3, name: await nameOf(guest) },
+    ]);
+  });
+
+  test("come without a saved player's rounds of another game", async () => {
+    const guest = await createGuest();
+    await saveGuest(guest, "roulette@example.com");
+    await countRounds(guest, "roulette", 12);
+
+    expect(await namesOnceSeated(guest)).toEqual([
+      { seat: 3, name: await nameOf(guest) },
+    ]);
   });
 
   test("are still right once the table has slept", async () => {

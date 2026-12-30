@@ -1,5 +1,6 @@
 import { createRandomInt } from "@aceface/engine";
 
+import type { GameName } from "../../apiContract.ts";
 import type { Queryable } from "../postgres.ts";
 import { isTableNameAllowed, tidyTableName } from "../table/tableNames.ts";
 
@@ -13,6 +14,9 @@ const GUEST_WORD = /guest|anonymous/;
 const GAME_NAME = /gambaly/;
 /** Words that pass for staff, but not inside another word, such as "badminton". */
 const STAFF_WORD = /\b(?:admin|dealer|support|moderator)\d*\b/;
+
+/** In SQL, what others see a row of "user" as. */
+const SHOWN_NAME = `coalesce("username", "name")`;
 
 const randomInt = createRandomInt((array) => crypto.getRandomValues(array));
 
@@ -51,9 +55,42 @@ export async function readNames(
   userIds: ReadonlyArray<string>,
 ): Promise<ReadonlyMap<string, string>> {
   const { rows } = await client.query<{ id: string; name: string }>(
-    `SELECT "id", coalesce("username", "name") AS name FROM "user"
+    `SELECT "id", ${SHOWN_NAME} AS name FROM "user"
      WHERE "id" = ANY ($1::uuid[])`,
     [userIds],
   );
   return new Map(rows.map(({ id, name }) => [id, name]));
+}
+
+export type SeatedPlayer = {
+  readonly name: string;
+  /** Absent for a guest, and before a player's first round of the game. */
+  readonly rounds?: number;
+};
+
+/** The same names, with how many rounds of a game each player with a saved account has played. */
+export async function readSeatedPlayers(
+  client: Queryable,
+  userIds: ReadonlyArray<string>,
+  game: GameName,
+): Promise<ReadonlyMap<string, SeatedPlayer>> {
+  const { rows } = await client.query<{
+    id: string;
+    name: string;
+    rounds: number | null;
+  }>(
+    `SELECT "id", ${SHOWN_NAME} AS name, game_stats.rounds
+     FROM "user"
+     LEFT JOIN game_stats
+       ON game_stats.user_id = "id" AND game_stats.game = $2
+       AND "isAnonymous" IS NOT TRUE
+     WHERE "id" = ANY ($1::uuid[])`,
+    [userIds, game],
+  );
+  return new Map(
+    rows.map(({ id, name, rounds }) => [
+      id,
+      rounds === null ? { name } : { name, rounds },
+    ]),
+  );
 }
