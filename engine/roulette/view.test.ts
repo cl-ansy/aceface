@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { SPIN_MS } from "./rules.ts";
 import {
   after,
   landingOn,
@@ -42,6 +43,13 @@ describe("viewFor", () => {
     const { state } = timedOut(betting, { randomInt: landingOn("0") });
 
     expect(viewFor(state, []).pastPockets).toEqual(["0"]);
+  });
+
+  it("shows when the last spin's ball lands", () => {
+    const now = 1_000_000;
+    const { state } = timedOut(betting, { now, randomInt: landingOn("0") });
+
+    expect(viewFor(state, []).ballLandsAt).toBe(now + SPIN_MS);
   });
 
   it("lists a seat's legal actions", () => {

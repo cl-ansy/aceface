@@ -65,7 +65,7 @@ export function betList(bets: Bets, pocket: Pocket | null): BetList {
   };
 }
 
-/** Your bets on the layout, or how they came out from the landing until the next ones. */
+/** Your bets on the layout, or how they came out from the landing until they're cleared or you make the next ones. */
 export const betListAtom = atom((get): BetList => {
   const view = get(displayedRouletteViewAtom);
   const yourBets = get(layoutBetsAtom);

@@ -33,7 +33,12 @@ export type TableEventBody =
       creditCents: number;
       balanceCents: number;
     }
-  | { type: "roundEnded"; summary: RoundSummary };
+  | {
+      type: "roundEnded";
+      summary: RoundSummary;
+      /** By the host's clock. */
+      ballLandsAt: number;
+    };
 
 export type TableEvent = Readonly<TableEventBody & { seq: number }>;
 

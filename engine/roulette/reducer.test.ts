@@ -334,6 +334,13 @@ describe("a window that ends with no bets", () => {
     expect(timedOut(empty).state.lastRound).toEqual(state.lastRound);
   });
 
+  it("keeps when the last ball landed", () => {
+    const { state } = timedOut(betting(), ON_BLACK);
+    const empty = after(state, [setBets(1, RED), setBets(1, {})]);
+
+    expect(timedOut(empty).state.ballLandsAt).toBe(state.ballLandsAt);
+  });
+
   it("adds no past number", () => {
     const { state } = timedOut(betting(), ON_BLACK);
     const empty = after(state, [setBets(1, RED), setBets(1, {})]);

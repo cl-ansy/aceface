@@ -39,3 +39,18 @@ it("leaves bets that opened no window without a time", () => {
 
   expect(moved).toMatchObject({ events: [{ deadlineAt: null }] });
 });
+
+it("leaves when the ball lands on the table's clock, in the view and its event alike", () => {
+  const { table } = windowOpened();
+  const spun = table.expire();
+  const { ballLandsAt } = spun.view;
+
+  const moved = onOwnClock({ ...spun, sentAt: 0 }, AHEAD_MS);
+
+  expect(moved).toMatchObject({
+    view: { ballLandsAt },
+    events: expect.arrayContaining([
+      expect.objectContaining({ type: "roundEnded", ballLandsAt }),
+    ]),
+  });
+});

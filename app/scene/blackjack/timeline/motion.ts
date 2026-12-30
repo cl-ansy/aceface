@@ -2,7 +2,6 @@ import { applyClientEvent, publicView } from "@aceface/engine/blackjack";
 import type {
   ClientEvent,
   PublicView,
-  RoundSummary,
   SeatNumber,
   TableView,
 } from "@aceface/engine/blackjack";
@@ -16,12 +15,10 @@ import {
   renamedKeys,
 } from "@/scene/blackjack/timeline/choreography";
 import { layoutAfter } from "@/scene/blackjack/timeline/purseSteps";
-import { isSameSummary } from "@/scene/blackjack/timeline/roundSummary";
 import type { ShufflePlayer } from "@/scene/blackjack/timeline/shufflePlayer";
 import type { TablePool } from "@/scene/blackjack/timeline/tablePool";
 import {
   DEAL_STAGGER_MS,
-  RESULTS_HOLD_MS,
   SETTLE_STAGGER_MS,
 } from "@/scene/blackjack/timeline/timing";
 import type {
@@ -29,13 +26,7 @@ import type {
   PlaybackControls,
   QueuedEvent,
 } from "@/scene/common/timeline/playback";
-
-/** The round that has ended and lies on the table, or lay there until it was cleared. */
-type FinishedRound = {
-  readonly summary: RoundSummary;
-  /** When its cards leave, null once they have. */
-  readonly clearAt: number | null;
-};
+import { createResultsHold } from "@/scene/common/timeline/resultsHold";
 
 /** Event types that follow one another a stagger apart instead of waiting for the one before to end. */
 const STAGGERS: Partial<Record<ClientEvent["type"], number>> = {
@@ -72,10 +63,6 @@ function bettingStart(
   return Math.max(now, ...ends);
 }
 
-function withoutLastRound(view: PublicView): PublicView {
-  return view.lastRound === null ? view : { ...view, lastRound: null };
-}
-
 /** Blackjack's part of the timeline: when each event starts, what it moves, and when a finished round is cleared. */
 export function createBlackjackMotion(
   pool: TablePool,
@@ -84,98 +71,31 @@ export function createBlackjackMotion(
 ): GameMotion<TableView, PublicView, ClientEvent> {
   // Each seat's chips, as of the last event scheduled.
   let purses: ReadonlyMap<SeatNumber, Purse> = new Map();
-  let finishedRound: FinishedRound | null = null;
-  let clearTimer: ReturnType<typeof setTimeout> | null = null;
   /** When the last card cleared is off the table. */
   let clearedBy = Number.NEGATIVE_INFINITY;
 
-  /** The view to show: the table's keeps its last round until the next bets lock, cleared or not. */
-  function shown(view: PublicView): PublicView {
-    return finishedRound?.clearAt === null ? withoutLastRound(view) : view;
-  }
-
-  function stopClearTimer(): void {
-    if (clearTimer !== null) {
-      clearTimeout(clearTimer);
-      clearTimer = null;
-    }
-  }
-
-  function forgetFinishedRound(): void {
-    stopClearTimer();
-    finishedRound = null;
-  }
-
-  /**
-   * Counts down to clearing a finished round, from the first frame that shows
-   * its results, so a hidden tab doesn't use the time up. A timer wakes the
-   * scene then, so nothing renders in between.
-   */
-  function awaitClearing(now: number): void {
-    const displayed = playback.displayed();
-    if (
-      displayed === null ||
-      displayed.round !== null ||
-      displayed.lastRound === null ||
-      // The next round takes the cards itself.
-      playback.queued().some(({ event }) => event.type === "betsLocked")
-    ) {
-      return;
-    }
-    finishedRound ??= {
-      summary: displayed.lastRound,
-      clearAt: now + RESULTS_HOLD_MS,
-    };
-    const { clearAt } = finishedRound;
-    if (clearAt === null || clearTimer !== null) {
-      return;
-    }
-    clearTimer = setTimeout(() => {
-      clearTimer = null;
-      // A hidden tab renders no frames.
-      if (playback.isInstant()) {
-        clearIfDue(clearAt);
+  const hold = createResultsHold(playback, {
+    endedAt: ({ lastRoundEndedAt }) => lastRoundEndedAt,
+    holdsFrom: (now) => now,
+    clear(view, now) {
+      const next = cardLayout(view);
+      for (const move of cardLeaveMoves(pool.restingTargets(), next)) {
+        clearedBy = Math.max(clearedBy, pool.play(move, null, now));
       }
-      playback.wake();
-    }, clearAt - now);
-  }
-
-  /** Takes a finished round off the table: its cards go to the discard, and the view shown has it no more. */
-  function clearIfDue(now: number): void {
-    const latest = playback.latest();
-    if (
-      latest === null ||
-      finishedRound === null ||
-      finishedRound.clearAt === null ||
-      now < finishedRound.clearAt
-    ) {
-      return;
-    }
-    stopClearTimer();
-    finishedRound = { ...finishedRound, clearAt: null };
-    const next = cardLayout(shown(latest));
-    for (const move of cardLeaveMoves(pool.restingTargets(), next)) {
-      clearedBy = Math.max(clearedBy, pool.play(move, null, now));
-    }
-    playback.reshow();
-  }
+    },
+  });
 
   return {
     publicView,
 
     applyClientEvent,
 
-    shown,
+    shown: hold.shown,
 
-    rest(view) {
-      if (
-        finishedRound !== null &&
-        !isSameSummary(finishedRound.summary, view.lastRound)
-      ) {
-        forgetFinishedRound();
-      }
+    rest(view, now) {
+      hold.rest(view, now);
       purses = startingPurses(view);
-      for (const [key, target] of tableLayout(shown(view), purses)) {
+      for (const [key, target] of tableLayout(hold.shown(view), purses)) {
         pool.rest(key, target);
       }
     },
@@ -200,15 +120,13 @@ export function createBlackjackMotion(
     },
 
     play(event, before, after, start, now) {
-      if (event.type === "betsLocked") {
-        forgetFinishedRound();
-      }
+      hold.follow(after);
       if (event.type === "cardDealt") {
         shuffles.finishBy(start, now);
       }
       pool.rename(renamedKeys(event));
       const current = pool.restingTargets();
-      const next = layoutAfter(event, current, shown(after), purses);
+      const next = layoutAfter(event, current, hold.shown(after), purses);
       purses = next.purses;
       const { moves } = choreograph(event, current, next.layout, next.boxChips);
       let end = start;
@@ -221,7 +139,7 @@ export function createBlackjackMotion(
     },
 
     advance(now) {
-      clearIfDue(now);
+      hold.clearIfDue(now);
       shuffles.advance(now);
     },
 
@@ -230,8 +148,8 @@ export function createBlackjackMotion(
       clearedBy = Number.NEGATIVE_INFINITY;
     },
 
-    landed: awaitClearing,
+    landed: (now) => hold.landed(now),
 
-    close: stopClearTimer,
+    close: hold.close,
   };
 }
