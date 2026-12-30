@@ -290,6 +290,13 @@ DECLARE
   new_rounds integer;
   worth_after_cents bigint;
 BEGIN
+  -- save_round has this lock already, but not a call of 0009's that was running
+  -- as this migration began. Without it, the check for an open table session can
+  -- miss a cash-out that's landing, and count the round twice.
+  PERFORM FROM public.wallets
+  WHERE user_id = NEW.user_id
+  FOR NO KEY UPDATE;
+
   new_rounds := CASE WHEN EXISTS (
     SELECT FROM public.round_players
     WHERE round_id = NEW.round_id AND user_id = NEW.user_id
@@ -369,9 +376,8 @@ CREATE TRIGGER round_players_count_round
 BEFORE INSERT ON round_players
 FOR EACH ROW EXECUTE FUNCTION count_round();
 
--- 0009's, but it locks its players' wallets, so a round and a cash-out never
--- change one player's stats at once, and adds the seats in order. A round does
--- wait for a locked wallet now, whatever lock_wallets' comment in 0001 says.
+-- 0009's, but it locks its players' wallets and adds the seats in order. A round
+-- does wait for a locked wallet now, whatever lock_wallets' comment in 0001 says.
 --
 -- p_players: [{ seat, userId, tableSessionId, wageredCents, netCents }]
 -- p_hands: [{ seat, hand, betCents, netCents, result, isDoubled, isNatural,
@@ -460,7 +466,8 @@ BEGIN
       USING ERRCODE = 'object_not_in_prerequisite_state';
   END IF;
 
-  -- On its own, before the trigger reads whether a table session is open.
+  -- All at once, or the trigger would lock them in the order of their seats, and
+  -- a round and a cash-out could each wait for the other.
   PERFORM public.lock_wallets(ARRAY(
     SELECT "userId" FROM jsonb_to_recordset(p_players) AS player ("userId" uuid)
   ));

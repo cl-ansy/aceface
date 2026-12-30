@@ -154,7 +154,7 @@ LEFT JOIN nets ON nets.table_session_id = moved.table_session_id
 ORDER BY table_sessions.opened_at;
 
 -- name: stats_from_history
--- A player's row in player_stats, worked out from the ledger and their rounds alone. It should be the same as the row. Without the last line it's everyone's, as the fill in 0010_player_stats.sql has it.
+-- A player's row in player_stats, worked out from the ledger and their rounds alone. It should be the same as the row, except that a player who leaves a hand and then saves their account in debt has a higher peak here until the cash-out, when the row catches up. Without the last line it's everyone's, as the fill in 0010_player_stats.sql has it.
 SELECT wallets.user_id,
   -- With no table session open the wallet is all of it.
   coalesce(played.seated_worth_cents,
