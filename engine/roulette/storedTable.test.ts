@@ -12,19 +12,24 @@ import type { Pocket } from "./wheel.ts";
 
 // Tables as a Durable Object stores them: one nobody has sat at, one with a
 // bet on every spot, one between rounds, all three from before past numbers
-// were kept, and one with some. They stand for the tables already out there, so
-// a change to TableState never regenerates them.
+// were kept, one with some, all four with a balance on each seat, and one with
+// bets down and balances apart from the seats. They stand for the tables
+// already out there, so a change to TableState never regenerates them.
 const FRESH = "storedFresh.json";
 const MID_WINDOW = "storedMidWindow.json";
 const BETWEEN_ROUNDS = "storedBetweenRounds.json";
 const WITH_PAST_POCKETS = "storedWithPastPockets.json";
+const WITH_BALANCES = "storedWithBalances.json";
+
+function readStoredTable(fileName: string): StoredTable {
+  const file = new URL(`testing/${fileName}`, import.meta.url);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the claim under test
+  return JSON.parse(readFileSync(file, "utf8")) as StoredTable;
+}
 
 /** The table as the Worker loads it. */
 function loadStoredTable(fileName: string): TableState {
-  const file = new URL(`testing/${fileName}`, import.meta.url);
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the claim under test
-  const stored = JSON.parse(readFileSync(file, "utf8")) as StoredTable;
-  return roulette.withTimeLimits(stored, createTableRules());
+  return roulette.withTimeLimits(readStoredTable(fileName), createTableRules());
 }
 
 function endedRound({ events }: Step) {
@@ -159,6 +164,54 @@ describe("a table stored with past numbers", () => {
   });
 });
 
+describe("a table stored with a balance on each seat", () => {
+  it("takes a new player with a balance of their own", () => {
+    const stored = loadStoredTable(BETWEEN_ROUNDS);
+
+    const { state } = applied(stored, {
+      type: "join",
+      seat: 2,
+      balanceCents: 5000,
+    });
+
+    const { 2: joined, ...others } = roulette.viewFor(state, []).seats;
+    expect(joined?.balanceCents).toBe(5000);
+    expect(others).toEqual(roulette.viewFor(stored, []).seats);
+  });
+
+  it("pays a player's winnings into what they had", () => {
+    const { state } = timedOut(loadStoredTable(WITH_PAST_POCKETS), {
+      randomInt: landingOn("2"),
+    });
+
+    // Seat 3's 20 on black pays even money.
+    expect(roulette.viewFor(state, []).seats).toMatchObject({
+      3: { balanceCents: 100_000 },
+      6: { balanceCents: 57_000 },
+    });
+  });
+});
+
+describe("a table stored with balances apart from its seats", () => {
+  it("loads as it was stored", () => {
+    expect(loadStoredTable(WITH_BALANCES)).toEqual(
+      readStoredTable(WITH_BALANCES),
+    );
+  });
+
+  it("pays each player for their own bets", () => {
+    const { state } = timedOut(loadStoredTable(WITH_BALANCES), {
+      randomInt: landingOn("17"),
+    });
+
+    // Seat 2 wins 175 on 17 and loses 10 on red. Seat 5 wins 20 on black.
+    expect(roulette.viewFor(state, []).seats).toMatchObject({
+      2: { balanceCents: 115_500 },
+      5: { balanceCents: 62_000 },
+    });
+  });
+});
+
 describe("a table stored before anyone sat", () => {
   it("takes a first player", () => {
     const { state } = applied(loadStoredTable(FRESH), {
@@ -167,7 +220,7 @@ describe("a table stored before anyone sat", () => {
       balanceCents: 1000,
     });
 
-    expect(state.seats[1]?.balanceCents).toBe(1000);
+    expect(roulette.viewFor(state, []).seats[1]?.balanceCents).toBe(1000);
   });
 
   it("has no past numbers", () => {

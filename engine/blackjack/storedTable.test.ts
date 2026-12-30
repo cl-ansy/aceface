@@ -9,25 +9,34 @@ import type { TableState } from "./state.ts";
 import type { StoredTable } from "./storedTable.ts";
 
 // Tables as a Durable Object stored them: mid-round on a split, between
-// rounds, on a round's last turn, and mid-round with its decisions recorded.
+// rounds, on a round's last turn, and mid-round with its decisions recorded,
+// all four with a balance on each seat, and mid-round with balances apart from
+// the seats and a new player in a seat whose last player's hand is still in.
 // They stand for the tables already out there, so a change to TableState never
 // regenerates them.
 const MID_ROUND = "storedTable.json";
 const BETWEEN_ROUNDS = "storedBetweenRounds.json";
 const LAST_TURN = "storedLastTurn.json";
 const WITH_DECISIONS = "storedWithDecisions.json";
+const WITH_BALANCES = "storedWithBalances.json";
 
 const BET_CENTS = 1000;
 
 /** Swaps each card with itself, so a shuffle leaves them in order. */
 const keepOrder = (bound: number) => bound - 1;
 
-/** The table as the Worker loads it. */
-function loadStoredTable(fileName: string): TableState {
+function readStoredTable(fileName: string): StoredTable {
   const file = new URL(`testing/${fileName}`, import.meta.url);
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the claim under test
-  const stored = JSON.parse(readFileSync(file, "utf8")) as StoredTable;
-  return blackjack.withTimeLimits(stored, createTableRules());
+  return JSON.parse(readFileSync(file, "utf8")) as StoredTable;
+}
+
+/** The table as the Worker loads it. */
+function loadStoredTable(fileName: string): TableState {
+  return blackjack.withTimeLimits(
+    readStoredTable(fileName),
+    createTableRules(),
+  );
 }
 
 function applied(
@@ -141,6 +150,32 @@ describe("a table stored mid-round", () => {
       3: { balanceCents: 98_000 },
       7: { balanceCents: 100_000 },
     });
+  });
+});
+
+describe("a table stored with a balance on each seat", () => {
+  it("keeps what each player has", () => {
+    const { seats } = blackjack.viewFor(loadStoredTable(MID_ROUND), []);
+
+    expect(seats).toMatchObject({
+      1: { balanceCents: 98_500 },
+      3: { balanceCents: 98_000 },
+      7: { balanceCents: 100_000 },
+    });
+  });
+
+  it("takes a new player with a balance of their own", () => {
+    const stored = loadStoredTable(BETWEEN_ROUNDS);
+
+    const { state } = applied(
+      stored,
+      { type: "join", seat: 2, balanceCents: 5000 },
+      runningTimer(stored).at,
+    );
+
+    const { 2: joined, ...others } = blackjack.viewFor(state, []).seats;
+    expect(joined?.balanceCents).toBe(5000);
+    expect(others).toEqual(blackjack.viewFor(stored, []).seats);
   });
 });
 
@@ -269,6 +304,34 @@ describe("a table stored with its round's decisions", () => {
       { seat: 1, moves: "IS", basicMoves: "NS" },
       { seat: 3, moves: "NHHS", basicMoves: "NHSS" },
       { seat: 5, moves: "NS", basicMoves: "NH" },
+    ]);
+  });
+});
+
+describe("a table stored with balances apart from its seats", () => {
+  it("loads as it was stored", () => {
+    expect(loadStoredTable(WITH_BALANCES)).toEqual(
+      readStoredTable(WITH_BALANCES),
+    );
+  });
+
+  // The dealer draws to 19. Seat 1 has a doubled 20 and seat 5 runs out of
+  // time on 16. Seat 3's 20 is its last player's.
+  it("pays the players still seated for their own hands", () => {
+    const { state } = playedOut(loadStoredTable(WITH_BALANCES));
+
+    expect(blackjack.viewFor(state, []).seats).toMatchObject({
+      1: { balanceCents: 102_000 },
+      3: { balanceCents: 50_000 },
+      5: { balanceCents: 99_000 },
+    });
+  });
+
+  it("pays the player who left for theirs", () => {
+    const { events } = timedOut(loadStoredTable(WITH_BALANCES));
+
+    expect(events.map(blackjack.walletChange).filter(Boolean)).toEqual([
+      { kind: "settlement", seat: 3, cents: 2000 },
     ]);
   });
 });

@@ -3,6 +3,7 @@ import { legalActions } from "./reducer.ts";
 import type { LegalAction } from "./reducer.ts";
 import { SEAT_NUMBERS } from "./rules.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
+import { balanceOf } from "./state.ts";
 import type {
   Bets,
   Phase,
@@ -71,7 +72,8 @@ function seatsView(state: TableState): TableView["seats"] {
   for (const seat of SEAT_NUMBERS) {
     const seatState = state.seats[seat];
     if (seatState) {
-      const { balanceCents, bets, isReady } = seatState;
+      const { bets, isReady } = seatState;
+      const balanceCents = balanceOf(state, seatState);
       seats[seat] = { balanceCents, bets, isReady };
     }
   }

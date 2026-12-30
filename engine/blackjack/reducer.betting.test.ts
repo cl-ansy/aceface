@@ -11,6 +11,7 @@ import {
   seatedTable,
   START_BALANCE_CENTS,
 } from "./testing/tables.ts";
+import { viewFor } from "./view.ts";
 
 const NOW = 1_000_000;
 const BET_CENTS = 1000;
@@ -23,7 +24,7 @@ describe("join", () => {
       balanceCents: 5000,
     });
 
-    expect(state.seats[2]?.balanceCents).toBe(5000);
+    expect(viewFor(state, []).seats[2]?.balanceCents).toBe(5000);
   });
 
   it("emits seatJoined with the balance", () => {
@@ -141,7 +142,9 @@ describe("bet", () => {
       amountCents: BET_CENTS,
     });
 
-    expect(next.seats[1]?.balanceCents).toBe(START_BALANCE_CENTS - BET_CENTS);
+    expect(viewFor(next, []).seats[1]?.balanceCents).toBe(
+      START_BALANCE_CENTS - BET_CENTS,
+    );
   });
 
   it("emits betPlaced with the window's deadline on the first bet", () => {
@@ -223,7 +226,7 @@ describe("bet", () => {
       amountCents: BET_CENTS,
     });
 
-    expect(next.seats[2]).toMatchObject({
+    expect(viewFor(next, []).seats[2]).toMatchObject({
       balanceCents: 0,
       betCents: BET_CENTS,
     });
@@ -324,7 +327,7 @@ describe("sitOut", () => {
 
     const { state: next } = applied(state, { type: "sitOut", seat: 2 });
 
-    expect(next.seats[2]).toMatchObject({
+    expect(viewFor(next, []).seats[2]).toMatchObject({
       balanceCents: START_BALANCE_CENTS,
       betCents: null,
     });
@@ -442,6 +445,14 @@ describe("closing the betting window", () => {
     it("clears the betting deadline", () => {
       expect(last.state.nextDeadline).toBeNull();
     });
+  });
+});
+
+describe("leave", () => {
+  it("keeps no balance for a player who left", () => {
+    const { state } = applied(seatedTable([1]), { type: "leave", seat: 1 });
+
+    expect(state.balances).toEqual({});
   });
 });
 

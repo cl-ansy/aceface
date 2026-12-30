@@ -11,7 +11,7 @@ import {
 } from "./rules.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
 import { spotCreditCents } from "./spots.ts";
-import { hasBets, stakeCents, withPastPocket } from "./state.ts";
+import { balanceOf, hasBets, stakeCents, withPastPocket } from "./state.ts";
 import type { Bets, RoundSummary, Seat, TableState } from "./state.ts";
 import { POCKETS } from "./wheel.ts";
 import type { Pocket } from "./wheel.ts";
@@ -29,8 +29,9 @@ type Mutable<T> = { -readonly [Key in keyof T]: T[Key] };
 type DraftSeat = Mutable<Seat>;
 
 /** A copy the reducer may write to. What's inside a seat's fields is only ever replaced. */
-type Draft = Omit<Mutable<TableState>, "seats"> & {
+type Draft = Omit<Mutable<TableState>, "seats" | "balances"> & {
   readonly seats: Partial<Record<SeatNumber, DraftSeat>>;
+  readonly balances: Record<number, number>;
 };
 
 type Context = {
@@ -49,6 +50,7 @@ function draftOf(state: TableState): Draft {
         { ...seatState },
       ]),
     ),
+    balances: { ...state.balances },
   };
 }
 
@@ -63,6 +65,27 @@ function seatOf({ state }: Context, seat: SeatNumber): DraftSeat {
     throw new Error(`Seat ${seat} is empty`);
   }
   return seatState;
+}
+
+/** Adds to a seated player's balance, or takes from it, and returns the new one. */
+function addToBalance(
+  { state }: Context,
+  seatState: Seat,
+  cents: number,
+): number {
+  const balanceCents = balanceOf(state, seatState) + cents;
+  state.balances[seatState.balanceId] = balanceCents;
+  return balanceCents;
+}
+
+/** Removes a player from their seat, and returns the balance they go with. */
+function vacateSeat(context: Context, seat: SeatNumber): number {
+  const { state } = context;
+  const seatState = seatOf(context, seat);
+  const balanceCents = balanceOf(state, seatState);
+  delete state.seats[seat];
+  delete state.balances[seatState.balanceId];
+  return balanceCents;
 }
 
 function hasAnyBets({ seats }: Pick<TableState, "seats">): boolean {
@@ -88,17 +111,17 @@ function isInRange(
 }
 
 function betsRejection(
-  { rules }: TableState,
+  state: TableState,
   seatState: Seat,
   bets: Bets,
 ): RejectReason | null {
   if (!hasBets(bets) && !hasBets(seatState.bets)) {
     return "notAllowed";
   }
-  if (!Object.values(bets).every((amount) => isInRange(amount, rules))) {
+  if (!Object.values(bets).every((amount) => isInRange(amount, state.rules))) {
     return "betOutOfRange";
   }
-  const available = seatState.balanceCents + stakeCents(seatState.bets);
+  const available = balanceOf(state, seatState) + stakeCents(seatState.bets);
   return stakeCents(bets) > available ? "insufficientBalance" : null;
 }
 
@@ -179,14 +202,16 @@ function applyJoin(
       `A join needs a whole, non-negative balance: ${balanceCents}`,
     );
   }
+  emit(context, { type: "seatJoined", seat, balanceCents });
+  const balanceId = context.state.seq;
+  context.state.balances[balanceId] = balanceCents;
   context.state.seats[seat] = {
-    balanceCents,
+    balanceId,
     bets: {},
     isReady: false,
     missedWindows: 0,
     lastBets: {},
   };
-  emit(context, { type: "seatJoined", seat, balanceCents });
   if (context.state.phase === "waiting") {
     waitForFirstBet(context);
   }
@@ -200,20 +225,22 @@ function applyCredit(
   if (!Number.isInteger(amountCents) || amountCents <= 0) {
     throw new Error(`A credit needs a whole, positive amount: ${amountCents}`);
   }
-  const seatState = seatOf(context, seat);
-  seatState.balanceCents += amountCents;
   emit(context, {
     type: "seatCredited",
     seat,
     amountCents,
-    balanceCents: seatState.balanceCents,
+    balanceCents: addToBalance(context, seatOf(context, seat), amountCents),
   });
 }
 
 function applyBets(context: Context, seat: SeatNumber, bets: Bets): void {
   const { state, now } = context;
   const seatState = seatOf(context, seat);
-  seatState.balanceCents += stakeCents(seatState.bets) - stakeCents(bets);
+  const balanceCents = addToBalance(
+    context,
+    seatState,
+    stakeCents(seatState.bets) - stakeCents(bets),
+  );
   seatState.bets = bets;
   seatState.isReady = false;
 
@@ -226,7 +253,7 @@ function applyBets(context: Context, seat: SeatNumber, bets: Bets): void {
     type: "betsSet",
     seat,
     bets,
-    balanceCents: seatState.balanceCents,
+    balanceCents,
     deadlineAt,
   });
   if (deadlineAt !== null) {
@@ -243,13 +270,9 @@ function applyReady(context: Context, seat: SeatNumber): void {
 
 function applyLeave(context: Context, seat: SeatNumber): void {
   const { state } = context;
-  const { balanceCents, bets } = seatOf(context, seat);
-  delete state.seats[seat];
-  emit(context, {
-    type: "seatLeft",
-    seat,
-    balanceCents: balanceCents + stakeCents(bets),
-  });
+  const { bets } = seatOf(context, seat);
+  const balanceCents = vacateSeat(context, seat) + stakeCents(bets);
+  emit(context, { type: "seatLeft", seat, balanceCents });
   if (Object.keys(state.seats).length === 0) {
     waitForFirstBet(context);
   } else {
@@ -268,8 +291,7 @@ function closeBettingIfEveryoneReady(context: Context): void {
 }
 
 function releaseSeat(context: Context, seat: SeatNumber): void {
-  const { balanceCents } = seatOf(context, seat);
-  delete context.state.seats[seat];
+  const balanceCents = vacateSeat(context, seat);
   emit(context, { type: "seatReleased", seat, balanceCents });
 }
 
@@ -323,7 +345,6 @@ function spin(context: Context): void {
       0,
     );
     const netCents = creditCents - stakeCents(bets);
-    seatState.balanceCents += creditCents;
     seatState.bets = {};
     seatState.lastBets = bets;
     settled.push({ seat, bets, netCents });
@@ -332,7 +353,7 @@ function spin(context: Context): void {
       seat,
       netCents,
       creditCents,
-      balanceCents: seatState.balanceCents,
+      balanceCents: addToBalance(context, seatState, creditCents),
     });
   }
 

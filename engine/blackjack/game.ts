@@ -37,7 +37,7 @@ export const blackjack: TableGame<
     applyIntent(state, intent, now, (cards) => shuffleCards(cards, randomInt)),
   isLate,
   sitRejection,
-  canTakeMarker,
+  canTakeMarker: (state, seat) => canTakeMarker(viewFor(state, []), seat),
   viewFor,
   redactEvent,
   walletChange,

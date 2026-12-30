@@ -24,6 +24,7 @@ import { createTable } from "./state.ts";
 import type { Hand, RoundSummary, TableState } from "./state.ts";
 import { openTime } from "./testing/scenarioRunner.ts";
 import { applied, eventTypes, seatedTable } from "./testing/tables.ts";
+import { viewFor } from "./view.ts";
 
 const NOW = 0;
 const BET_CENTS = 1000;
@@ -378,7 +379,7 @@ describe("walletChange", () => {
 
     expect({
       changes: settledRound.events.map(walletChange).filter(Boolean),
-      newPlayerCents: settledRound.state.seats[3]?.balanceCents,
+      newPlayerCents: viewFor(settledRound.state, []).seats[3]?.balanceCents,
     }).toEqual({
       changes: [{ kind: "settlement", seat: 3, cents: 2 * BET_CENTS }],
       newPlayerCents: BALANCE_CENTS,
@@ -409,7 +410,7 @@ describe("walletChange", () => {
 
     expect({
       changes: settledRound.events.map(walletChange).filter(Boolean),
-      newPlayerCents: settledRound.state.seats[3]?.balanceCents,
+      newPlayerCents: viewFor(settledRound.state, []).seats[3]?.balanceCents,
     }).toEqual({
       changes: [
         { kind: "settlement", seat: 3, cents: 0 },

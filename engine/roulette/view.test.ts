@@ -16,6 +16,12 @@ const betting = after(seatedTable([1, 2]), [
 ]);
 
 describe("viewFor", () => {
+  it("keeps balance ids inside the engine", () => {
+    const sent = JSON.stringify(viewFor(betting, [1]));
+
+    expect(sent).not.toMatch(/"balance(Id|s)"/);
+  });
+
   it("gives a spectator no part of their own", () => {
     expect(viewFor(betting, []).you).toBeNull();
   });

@@ -135,6 +135,12 @@ function onInsuranceWindow(): TableState {
 }
 
 describe("viewFor", () => {
+  it("keeps balance ids inside the engine", () => {
+    const sent = JSON.stringify(viewFor(seatedTable([1]), [1]));
+
+    expect(sent).not.toMatch(/"balance(Id|s)"/);
+  });
+
   it("carries the state's seq", () => {
     const state = onPairTurn();
 

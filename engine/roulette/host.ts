@@ -3,9 +3,10 @@ import type { None, StaleField } from "../storedField.ts";
 import type { RoundResult, WalletChange } from "../tableGame.ts";
 import type { TableEvent } from "./events.ts";
 import type { PlayerAction } from "./intents.ts";
+import { SEAT_NUMBERS } from "./rules.ts";
 import type { SeatNumber, TableRules } from "./rules.ts";
-import { hasBets, stakeCents } from "./state.ts";
-import type { TableState } from "./state.ts";
+import { balanceOf, hasBets, stakeCents } from "./state.ts";
+import type { Seat, TableState } from "./state.ts";
 import type { StoredTable } from "./storedTable.ts";
 
 const MAX_SEATS_PER_PLAYER = 1;
@@ -16,13 +17,40 @@ export type HostRejectReason = "seatLimit" | "balanceTooLow";
 /**
  * Fails the typecheck with the path of any stored field the engine no longer
  * has. `withTimeLimits` can't: a spread carries an old name along unnoticed.
+ * The path left out is the one it converts.
  */
-export type StaleStoredField = None<StaleField<StoredTable, TableState>>;
+export type StaleStoredField = None<
+  Exclude<
+    StaleField<StoredTable, TableState>,
+    `seats.${SeatNumber}.balanceCents`
+  >
+>;
+
+/** Each seat held its own balance before `balances`. A join's seq is never negative, so these ids stay theirs. */
+function withBalances(
+  stored: StoredTable,
+): Pick<TableState, "seats" | "balances"> {
+  if ("balances" in stored) {
+    return { seats: stored.seats, balances: stored.balances };
+  }
+  const seats: Partial<Record<SeatNumber, Seat>> = {};
+  const balances: Record<number, number> = {};
+  for (const seat of SEAT_NUMBERS) {
+    const seatState = stored.seats[seat];
+    if (seatState) {
+      const { balanceCents, ...rest } = seatState;
+      seats[seat] = { ...rest, balanceId: -seat };
+      balances[-seat] = balanceCents;
+    }
+  }
+  return { seats, balances };
+}
 
 /**
  * A stored table with its config's betting window, and the config's value for
  * any rule it was stored without. A deadline already set stays as it is. A
- * table stored before `pastPockets` starts from its last round's.
+ * table stored before `pastPockets` starts from its last round's, and balances
+ * stored on the seats move to `balances`.
  */
 export function withTimeLimits(
   stored: StoredTable,
@@ -30,6 +58,7 @@ export function withTimeLimits(
 ): TableState {
   return {
     ...stored,
+    ...withBalances(stored),
     rules: {
       ...rules,
       ...stored.rules,
@@ -69,15 +98,12 @@ export function sitRejection(
 }
 
 /** A seat can take a marker only with nothing down and too little to bet. */
-export function canTakeMarker(
-  { rules, seats }: TableState,
-  seat: SeatNumber,
-): boolean {
-  const seatState = seats[seat];
+export function canTakeMarker(state: TableState, seat: SeatNumber): boolean {
+  const seatState = state.seats[seat];
   return (
     seatState !== undefined &&
     !hasBets(seatState.bets) &&
-    isBroke(seatState.balanceCents, rules)
+    isBroke(balanceOf(state, seatState), state.rules)
   );
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { blackjack } from "./game.ts";
 import { canTakeMarker } from "./markers.ts";
 import { applied, seatedTable } from "./testing/tables.ts";
 import { viewFor } from "./view.ts";
@@ -11,7 +12,7 @@ describe("canTakeMarker", () => {
   it("lets a seat under the minimum bet take one", () => {
     const state = seatedTable([1], { rules, balanceCents: MIN_BET_CENTS - 1 });
 
-    expect(canTakeMarker(state, 1)).toBe(true);
+    expect(blackjack.canTakeMarker(state, 1)).toBe(true);
   });
 
   it("lets a broke seat take one while another seat's bet holds the window open", () => {
@@ -26,13 +27,13 @@ describe("canTakeMarker", () => {
       amountCents: MIN_BET_CENTS,
     }).state;
 
-    expect(canTakeMarker(betting, 2)).toBe(true);
+    expect(blackjack.canTakeMarker(betting, 2)).toBe(true);
   });
 
   it("refuses a seat that can still make the minimum bet", () => {
     const state = seatedTable([1], { rules, balanceCents: MIN_BET_CENTS });
 
-    expect(canTakeMarker(state, 1)).toBe(false);
+    expect(blackjack.canTakeMarker(state, 1)).toBe(false);
   });
 
   it("refuses a seat with a bet in", () => {
@@ -41,7 +42,7 @@ describe("canTakeMarker", () => {
       { type: "bet", seat: 1, amountCents: MIN_BET_CENTS },
     ).state;
 
-    expect(canTakeMarker(state, 1)).toBe(false);
+    expect(blackjack.canTakeMarker(state, 1)).toBe(false);
   });
 
   it("refuses a broke seat while a round is in play", () => {
@@ -57,11 +58,11 @@ describe("canTakeMarker", () => {
     }).state;
     const inRound = applied(betting, { type: "sitOut", seat: 2 }).state;
 
-    expect(canTakeMarker(inRound, 2)).toBe(false);
+    expect(blackjack.canTakeMarker(inRound, 2)).toBe(false);
   });
 
   it("refuses an empty seat", () => {
-    expect(canTakeMarker(seatedTable([1], { rules }), 2)).toBe(false);
+    expect(blackjack.canTakeMarker(seatedTable([1], { rules }), 2)).toBe(false);
   });
 
   it("lets a broke seat take one from its client's view", () => {

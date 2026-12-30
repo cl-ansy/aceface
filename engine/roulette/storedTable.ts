@@ -66,12 +66,8 @@ type StoredRoundSummary = {
   }>;
 };
 
-/**
- * The tables already in storage, written out by hand so a change to
- * `TableState` that wouldn't load them fails the typecheck. It only grows, and
- * is never edited to fit a rename, which `StaleStoredField` in `host.ts` catches.
- */
-export type StoredTable = {
+/** Stored while each seat held its own balance. */
+type StoredTableWithSeatBalances = {
   readonly rules: StoredRules;
   readonly seq: number;
   readonly phase: "waiting" | "betting";
@@ -87,3 +83,25 @@ export type StoredTable = {
   readonly bettingSeq: number;
   readonly ballLandsAt: number | null;
 };
+
+type StoredSeatWithBalanceId = {
+  readonly balanceId: number;
+  readonly bets: StoredBets;
+  readonly isReady: boolean;
+  readonly missedWindows: number;
+  readonly lastBets: StoredBets;
+};
+
+type StoredTableWithBalances = Omit<StoredTableWithSeatBalances, "seats"> & {
+  readonly seats: Readonly<
+    Partial<Record<StoredSeatNumber, StoredSeatWithBalanceId>>
+  >;
+  readonly balances: Readonly<Record<number, number>>;
+};
+
+/**
+ * The tables already in storage, written out by hand so a change to
+ * `TableState` that wouldn't load them fails the typecheck. It only grows, and
+ * is never edited to fit a rename, which `StaleStoredField` in `host.ts` catches.
+ */
+export type StoredTable = StoredTableWithSeatBalances | StoredTableWithBalances;

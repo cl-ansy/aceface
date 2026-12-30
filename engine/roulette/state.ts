@@ -17,7 +17,8 @@ export type RoundSummary = {
 };
 
 export type Seat = {
-  readonly balanceCents: number;
+  /** The player's balance in `balances`. */
+  readonly balanceId: number;
   /** The bets down in the open window, already out of the balance. */
   readonly bets: Bets;
   /** Whether the player is done betting for this spin. */
@@ -37,6 +38,12 @@ export type TableState = {
   readonly seq: number;
   readonly phase: Phase;
   readonly seats: Readonly<Partial<Record<SeatNumber, Seat>>>;
+  /**
+   * What each table session has beside its bets, in cents by balance id: the
+   * seq of its `seatJoined`, or its seat number negated on a table stored
+   * before balances left the seats. Ids stay inside the engine.
+   */
+  readonly balances: Readonly<Record<number, number>>;
   /** Always null: a round is over in the update that locks its bets. */
   readonly round: null;
   readonly lastRound: RoundSummary | null;
@@ -60,6 +67,7 @@ export function createTable(rules: TableRules): TableState {
     seq: 0,
     phase: "waiting",
     seats: {},
+    balances: {},
     round: null,
     lastRound: null,
     pastPockets: [],
@@ -67,6 +75,17 @@ export function createTable(rules: TableRules): TableState {
     bettingSeq: 0,
     ballLandsAt: null,
   };
+}
+
+export function balanceOf(
+  { balances }: Pick<TableState, "balances">,
+  { balanceId }: Pick<Seat, "balanceId">,
+): number {
+  const balanceCents = balances[balanceId];
+  if (balanceCents === undefined) {
+    throw new Error(`There's no balance ${balanceId}`);
+  }
+  return balanceCents;
 }
 
 export function withPastPocket(

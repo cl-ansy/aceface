@@ -11,7 +11,7 @@ import type { LegalAction } from "../reducer.ts";
 import { canTakeMarker } from "../markers.ts";
 import { CENTS_PER_CREDIT, createTableRules, SEAT_NUMBERS } from "../rules.ts";
 import type { SeatNumber, TableRules } from "../rules.ts";
-import { createTable, HOLE_CARD_INDEX } from "../state.ts";
+import { balanceOf, createTable, HOLE_CARD_INDEX } from "../state.ts";
 import type { RoundSummary, TableState } from "../state.ts";
 import { basicAction } from "../strategy.ts";
 import { applyClientEvent, publicView } from "../project.ts";
@@ -147,7 +147,7 @@ function seatedSeats(state: TableState): Array<SeatNumber> {
 function wholeAvailableCents(state: TableState, seat: SeatNumber): number {
   const seatState = state.seats[seat];
   const available = seatState
-    ? seatState.balanceCents + (seatState.betCents ?? 0)
+    ? balanceOf(state, seatState) + (seatState.betCents ?? 0)
     : 0;
   return Math.floor(available / CENTS_PER_CREDIT) * CENTS_PER_CREDIT;
 }
@@ -207,7 +207,8 @@ function randomIntent(
     return { type: "leave", seat: random.pick(SEAT_NUMBERS) };
   }
   if (random.chance(ODDS.credit)) {
-    const broke = seated.filter((seat) => canTakeMarker(state, seat));
+    const view = viewFor(state, []);
+    const broke = seated.filter((seat) => canTakeMarker(view, seat));
     return {
       type: "credit",
       seat: random.pick(broke.length > 0 ? broke : SEAT_NUMBERS),
@@ -277,9 +278,13 @@ function record(ledger: Ledger, event: TableEvent): void {
 
 /** Every cent at the table: balances, open bets, unsettled stakes and insurance. */
 function tableCents(state: TableState): number {
-  const seats = Object.values(state.seats).reduce(
-    (sum, seat) => sum + seat.balanceCents + (seat.betCents ?? 0),
+  const balances = Object.values(state.balances).reduce(
+    (sum, balanceCents) => sum + balanceCents,
     0,
+  );
+  const seats = Object.values(state.seats).reduce(
+    (sum, seat) => sum + (seat.betCents ?? 0),
+    balances,
   );
   const round = state.round;
   if (round === null) {
@@ -300,9 +305,20 @@ function tableCents(state: TableState): number {
   return seats + stakes + insurance;
 }
 
+/** Every balance has one seat pointing at it, and every seat a balance. */
+function balanceIdViolation({ seats, balances }: TableState): string | null {
+  const held = Object.values(seats).map(({ balanceId }) => balanceId);
+  const kept = Object.keys(balances).map(Number);
+  return firstDifference(
+    held.toSorted((a, b) => a - b),
+    kept.toSorted((a, b) => a - b),
+    "balances",
+  );
+}
+
 function moneyViolation(state: TableState, ledger: Ledger): string | null {
-  const overdrawn = Object.values(state.seats).some(
-    ({ balanceCents }) => balanceCents < 0,
+  const overdrawn = Object.values(state.balances).some(
+    (balanceCents) => balanceCents < 0,
   );
   if (overdrawn) {
     return "a balance is below zero";
@@ -828,6 +844,10 @@ function playTable(
     const money = moneyViolation(state, ledger);
     if (money !== null) {
       flag("money", step, money);
+    }
+    const balanceIds = balanceIdViolation(state);
+    if (balanceIds !== null) {
+      flag("money", step, balanceIds);
     }
     const cards = cardsViolation(state, extraDecks);
     if (cards !== null) {

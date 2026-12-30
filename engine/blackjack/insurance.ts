@@ -1,6 +1,6 @@
 import { recordAnswer } from "./decisions.ts";
 import { peek } from "./peek.ts";
-import { emit } from "./draft.ts";
+import { addToBalance, emit } from "./draft.ts";
 import type { Context, DraftRound } from "./draft.ts";
 import type { RejectReason } from "./intents.ts";
 import { windowStart } from "./opening.ts";
@@ -8,6 +8,7 @@ import { roundSeatRejection } from "./rejections.ts";
 import { INSURANCE_SHARE_OF_BET } from "./rules.ts";
 import type { SeatNumber } from "./rules.ts";
 import { settleHand } from "./settlement.ts";
+import { balanceOf } from "./state.ts";
 import type { InsuranceOffer, TableState } from "./state.ts";
 
 /**
@@ -26,8 +27,8 @@ export function openInsurance(context: Context, round: DraftRound): void {
       continue;
     }
     const amountCents = hand.betCents * INSURANCE_SHARE_OF_BET;
-    const balanceCents = state.seats[hand.seat]?.balanceCents ?? 0;
-    if (balanceCents >= amountCents) {
+    const seatState = state.seats[hand.seat];
+    if (seatState && balanceOf(state, seatState) >= amountCents) {
       offers.push({
         seat: hand.seat,
         kind: "insurance",
@@ -69,19 +70,17 @@ export function insuranceStep(context: Context): boolean {
   state.nextDeadline = null;
   emit(context, {
     type: "insuranceClosed",
-    taken: round.insurance.flatMap((offer) =>
-      offer.kind === "insurance" && offer.answer === "taken"
-        ? [
-            {
-              seat: offer.seat,
-              amountCents: offer.amountCents,
-              balanceCents: round.departedSeats.includes(offer.seat)
-                ? null
-                : (state.seats[offer.seat]?.balanceCents ?? null),
-            },
-          ]
-        : [],
-    ),
+    taken: round.insurance.flatMap((offer) => {
+      if (offer.kind !== "insurance" || offer.answer !== "taken") {
+        return [];
+      }
+      const { seat, amountCents } = offer;
+      const seatState = round.departedSeats.includes(seat)
+        ? undefined
+        : state.seats[seat];
+      const balanceCents = seatState ? balanceOf(state, seatState) : null;
+      return [{ seat, amountCents, balanceCents }];
+    }),
   });
   peek(context, round);
   return true;
@@ -129,7 +128,7 @@ export function applyInsurance(
   recordAnswer(context.state, offer, take);
   offer.answer = take ? "taken" : "declined";
   if (take) {
-    seatState.balanceCents -= offer.amountCents;
+    addToBalance(context.state, seatState, -offer.amountCents);
   }
 }
 

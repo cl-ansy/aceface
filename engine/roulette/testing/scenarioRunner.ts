@@ -9,7 +9,7 @@ import type { RejectReason, TableIntent } from "../intents.ts";
 import { reduce } from "../reducer.ts";
 import { createTableRules, isSeatNumber, tableRulesSchema } from "../rules.ts";
 import type { SeatNumber } from "../rules.ts";
-import { createTable } from "../state.ts";
+import { balanceOf, createTable } from "../state.ts";
 import type { TableState } from "../state.ts";
 import { viewFor } from "../view.ts";
 import { POCKETS } from "../wheel.ts";
@@ -228,8 +228,8 @@ export function runScenario(
       balances[event.seat] = event.balanceCents;
     }
   }
-  for (const [seat, { balanceCents }] of Object.entries(state.seats)) {
-    balances[seat] = balanceCents;
+  for (const [seat, seatState] of Object.entries(state.seats)) {
+    balances[seat] = balanceOf(state, seatState);
   }
 
   return {

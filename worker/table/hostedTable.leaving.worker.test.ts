@@ -1,4 +1,4 @@
-import { MARKER_CENTS } from "@aceface/engine/blackjack";
+import { MARKER_CENTS, viewFor } from "@aceface/engine/blackjack";
 import { evictDurableObject } from "cloudflare:test";
 import { describe, expect, test, vi } from "vitest";
 
@@ -38,6 +38,11 @@ import { LOBBY_BLACKJACK } from "../testing/testLobby.ts";
 import { waitFor } from "../testing/waitFor.ts";
 
 setUpBlackjackTable();
+
+async function storedBalanceCents(): Promise<number | undefined> {
+  const { state } = await stored();
+  return viewFor(state, []).seats[3]?.balanceCents;
+}
 
 /** Bets all of a marker in seat 3 and loses it. */
 async function loseMarker(player: TablePlayer): Promise<void> {
@@ -84,7 +89,7 @@ describe("a table where nobody bets", () => {
       expect((await stored()).tableSessions).toHaveLength(2);
     });
 
-    expect((await stored()).state.seats).toMatchObject({
+    expect(viewFor((await stored()).state, []).seats).toMatchObject({
       3: { balanceCents: STARTING_GRANT_CENTS },
       5: { balanceCents: STARTING_GRANT_CENTS },
     });
@@ -148,7 +153,7 @@ describe("a marker at a seat", () => {
       ...AT_TABLE_WALLET,
       debtCents: MARKER_CENTS,
     });
-    expect((await stored()).state.seats[3]?.balanceCents).toBe(MARKER_CENTS);
+    expect(await storedBalanceCents()).toBe(MARKER_CENTS);
   });
 
   test("is lent once for a request and a retry that overtakes it", async () => {
@@ -165,7 +170,7 @@ describe("a marker at a seat", () => {
         expect.objectContaining({ applied: false }),
       ]),
     );
-    expect((await stored()).state.seats[3]?.balanceCents).toBe(MARKER_CENTS);
+    expect(await storedBalanceCents()).toBe(MARKER_CENTS);
   });
 
   test("asks Postgres once before it asks the table", async () => {
@@ -202,7 +207,7 @@ describe("a marker at a seat", () => {
     const late = await blackjackTable().takeMarker(tableSession, key);
 
     expect(late).toEqual({ ok: true, applied: false });
-    expect((await stored()).state.seats[3]?.balanceCents).toBe(0);
+    expect(await storedBalanceCents()).toBe(0);
   });
 
   test("isn't lent again once the player has left and sat again", async () => {
@@ -221,7 +226,7 @@ describe("a marker at a seat", () => {
     const late = await blackjackTable().takeMarker(tableSession, key);
 
     expect(late).toEqual({ ok: false, reason: "notBroke" });
-    expect((await stored()).state.seats[3]?.balanceCents).toBe(0);
+    expect(await storedBalanceCents()).toBe(0);
   });
 
   test("is refused while the seat has chips", async () => {

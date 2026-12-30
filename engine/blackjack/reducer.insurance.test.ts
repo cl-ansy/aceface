@@ -9,6 +9,7 @@ import {
   seatedTable,
   START_BALANCE_CENTS,
 } from "./testing/tables.ts";
+import { viewFor } from "./view.ts";
 
 const BET_START = 1_000_000;
 const BET_CENTS = 1000;
@@ -58,7 +59,7 @@ describe("the insurance window", () => {
       take: true,
     });
 
-    expect(state.seats[1]?.balanceCents).toBe(
+    expect(viewFor(state, []).seats[1]?.balanceCents).toBe(
       START_BALANCE_CENTS - BET_CENTS - BET_CENTS / 2,
     );
   });

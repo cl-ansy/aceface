@@ -1,4 +1,4 @@
-import { emit } from "./draft.ts";
+import { emit, vacateSeat } from "./draft.ts";
 import type { Context } from "./draft.ts";
 import { IDLE_TABLE_MS, SEAT_NUMBERS } from "./rules.ts";
 
@@ -20,16 +20,11 @@ export function waitForFirstBet({ state, now }: Context): void {
 export function releaseIdleSeats(context: Context): void {
   const { state } = context;
   for (const seat of SEAT_NUMBERS) {
-    const seatState = state.seats[seat];
-    if (!seatState) {
+    if (!state.seats[seat]) {
       continue;
     }
-    delete state.seats[seat];
-    emit(context, {
-      type: "seatReleased",
-      seat,
-      balanceCents: seatState.balanceCents,
-    });
+    const balanceCents = vacateSeat(state, seat);
+    emit(context, { type: "seatReleased", seat, balanceCents });
   }
   state.nextDeadline = null;
 }
