@@ -21,6 +21,7 @@ import {
 } from "@/scene/roulette/camera/views";
 import {
   freeArea,
+  NOTCH_TIP_PX,
   viewSwitchPlace,
 } from "@/scene/roulette/hud/viewSwitchPlace";
 
@@ -38,7 +39,7 @@ const SAMPLES = 8;
 /** The button's widths with each word, measured in Chrome, with the letter where a mouse has it. */
 function widthPx({ width, height }: Screen, isWheelInView: boolean): number {
   if (height < SHORT_SCREEN_PX) {
-    return isWheelInView ? 56 : 51;
+    return isWheelInView ? 52 : 47;
   }
   if (width >= BAR_BREAKPOINT_PX) {
     return isWheelInView ? 104 : 98;
@@ -55,7 +56,7 @@ function insetsOf({ width, height }: Screen) {
   };
 }
 
-/** The camera at a view's start, and the button's box there. */
+/** The camera at a view's start, and the box round the button and its notch there. */
 function placed(screen: Screen, isWheelInView: boolean) {
   const { width, height } = screen;
   const camera = new PerspectiveCamera(CAMERA_FOV, width / height);
@@ -65,20 +66,22 @@ function placed(screen: Screen, isWheelInView: boolean) {
   camera.lookAt(target);
   camera.updateMatrixWorld();
   const button = { width: widthPx(screen, isWheelInView), height: HEIGHT_PX };
-  const { left, top } = viewSwitchPlace(
+  const { left, top, notchSide } = viewSwitchPlace(
     isWheelInView,
     button,
     freeArea(screen, insetsOf(screen)),
     camera,
     screen,
   );
+  const tipAt = (side: typeof notchSide) =>
+    side === notchSide ? NOTCH_TIP_PX : 0;
   return {
     camera,
     box: {
-      left,
-      top,
-      right: left + button.width,
-      bottom: top + button.height,
+      left: left - tipAt("left"),
+      top: top - tipAt("top"),
+      right: left + button.width + tipAt("right"),
+      bottom: top + button.height + tipAt("bottom"),
     },
   };
 }

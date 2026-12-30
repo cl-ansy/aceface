@@ -37,13 +37,15 @@ type Edge = readonly [ScreenPoint, ScreenPoint];
 
 const { felt, layout, wheel, ball } = ROULETTE_TABLE;
 
-/** Between the button and the print, the numbers or the rest of the HUD, with room for the notch. */
+/** Between the button, its notch included, and the print, the numbers or the rest of the HUD. */
 const GAP_PX = 8;
 /** The same where that would send it further than `ROOMY_REACH_PX` away, as beside the wheel on a short phone. */
-const TIGHT_GAP_PX = 1.5;
+const TIGHT_GAP_PX = 1;
 const ROOMY_REACH_PX = 40;
 /** `bar`, from which the players are listed under the corner. */
 const PLAYERS_WIDTH_PX = BAR_BREAKPOINT_REM * 16;
+/** How far the notch sticks out. */
+export const NOTCH_TIP_PX = 7.5;
 /** Half the notch and a little more, which keeps it off a corner. */
 const NOTCH_INSET_PX = 12;
 /** From the bowl's rim, or from the zeros, to the middle of the button. */
@@ -264,59 +266,72 @@ function nearestClear(
     );
 }
 
-function notchToward(
+type Side = SwitchPlace["notchSide"];
+
+function sideToward(
   target: ScreenPoint,
-  middle: ScreenPoint,
+  from: ScreenPoint,
   { width, height }: ScreenSize,
-): Pick<SwitchPlace, "notchSide" | "notch"> {
-  const x = target.x - middle.x;
-  const y = target.y - middle.y;
-  return Math.abs(x) * height > Math.abs(y) * width
-    ? {
-        notchSide: x < 0 ? "left" : "right",
-        notch: clamp(y + height / 2, NOTCH_INSET_PX, height - NOTCH_INSET_PX),
-      }
-    : {
-        notchSide: y < 0 ? "top" : "bottom",
-        notch: clamp(x + width / 2, NOTCH_INSET_PX, width - NOTCH_INSET_PX),
-      };
+): Side {
+  const x = target.x - from.x;
+  const y = target.y - from.y;
+  if (Math.abs(x) * height > Math.abs(y) * width) {
+    return x < 0 ? "left" : "right";
+  }
+  return y < 0 ? "top" : "bottom";
 }
 
-/** Where the middle of the button goes with this much round it, or null when it's in the way everywhere. */
+/** How far along its edge the notch is, for a target this far from the button's middle. */
+function notchAlong(toTarget: number, edge: number): number {
+  return clamp(toTarget + edge / 2, NOTCH_INSET_PX, edge - NOTCH_INSET_PX);
+}
+
+/** What the button takes up each way from its middle, with its notch and this much round both. */
+function reachOf(button: ScreenSize, notchSide: Side, gap: number): Box {
+  const reach = (side: Side, half: number) =>
+    half + gap + (side === notchSide ? NOTCH_TIP_PX : 0);
+  return {
+    left: reach("left", button.width / 2),
+    top: reach("top", button.height / 2),
+    right: reach("right", button.width / 2),
+    bottom: reach("bottom", button.height / 2),
+  };
+}
+
+/** Where the button's middle can be with all of it in the free area. */
+function areaFor(free: Box, reach: Box): Box {
+  return {
+    left: free.left + reach.left,
+    top: free.top + reach.top,
+    right: free.right - reach.right,
+    bottom: free.bottom - reach.bottom,
+  };
+}
+
+function heldIn({ left, top, right, bottom }: Box, { x, y }: ScreenPoint) {
+  return { x: clamp(x, left, right), y: clamp(y, top, bottom) };
+}
+
+/** Where the middle of the button goes to be clear of these outlines, or null when it's in the way everywhere. */
 function clearMiddle(
   anchor: ScreenPoint,
   outlines: ReadonlyArray<Shape>,
   free: Box,
-  button: ScreenSize,
-  gap: number,
+  reach: Box,
 ): ScreenPoint | null {
-  const outX = button.width / 2 + gap;
-  const outY = button.height / 2 + gap;
-  // The area shrinks and the outlines grow by half the button, so only its middle has to be clear.
-  const area = {
-    left: free.left + outX,
-    top: free.top + outY,
-    right: free.right - outX,
-    bottom: free.bottom - outY,
-  };
+  const area = areaFor(free, reach);
+  // Grown by what the button takes up, so only its middle has to be clear.
   const grown = outlines.map((outline) =>
     hullOf(
       outline.flatMap(({ x, y }) => [
-        { x: x - outX, y: y - outY },
-        { x: x + outX, y: y - outY },
-        { x: x + outX, y: y + outY },
-        { x: x - outX, y: y + outY },
+        { x: x - reach.right, y: y - reach.bottom },
+        { x: x + reach.left, y: y - reach.bottom },
+        { x: x + reach.left, y: y + reach.top },
+        { x: x - reach.right, y: y + reach.top },
       ]),
     ),
   );
-  return nearestClear(
-    {
-      x: clamp(anchor.x, area.left, area.right),
-      y: clamp(anchor.y, area.top, area.bottom),
-    },
-    area,
-    grown,
-  );
+  return nearestClear(heldIn(area, anchor), area, grown);
 }
 
 /**
@@ -337,36 +352,37 @@ export function viewSwitchPlace(
     camera,
     screen,
   );
-  const outlines = KEPT_CLEAR.flatMap((points) => {
-    const outline = outlineOf(points, camera, screen);
-    return outline.length === 0 ? [] : [outline];
-  });
-  const tight = clearMiddle(anchor, outlines, free, button, TIGHT_GAP_PX);
-  const roomy = clearMiddle(anchor, outlines, free, button, GAP_PX);
-  const isRoomyNear =
-    roomy !== null &&
-    tight !== null &&
-    Math.hypot(roomy.x - tight.x, roomy.y - tight.y) <= ROOMY_REACH_PX;
-  const middle = (isRoomyNear ? roomy : tight) ?? {
-    x: clamp(
-      anchor.x,
-      free.left + button.width / 2,
-      free.right - button.width / 2,
-    ),
-    y: clamp(
-      anchor.y,
-      free.top + button.height / 2,
-      free.bottom - button.height / 2,
-    ),
-  };
   const target = farPoint(
     isWheelInView ? LAYOUT_MIDDLE : WHEEL_MIDDLE,
     camera,
     screen,
   );
+  const outlines = KEPT_CLEAR.flatMap((points) => {
+    const outline = outlineOf(points, camera, screen);
+    return outline.length === 0 ? [] : [outline];
+  });
+  const notchSide = sideToward(target, heldIn(free, anchor), button);
+  const tightReach = reachOf(button, notchSide, TIGHT_GAP_PX);
+  const tight = clearMiddle(anchor, outlines, free, tightReach);
+  const roomy = clearMiddle(
+    anchor,
+    outlines,
+    free,
+    reachOf(button, notchSide, GAP_PX),
+  );
+  const isRoomyNear =
+    roomy !== null &&
+    tight !== null &&
+    Math.hypot(roomy.x - tight.x, roomy.y - tight.y) <= ROOMY_REACH_PX;
+  const middle =
+    (isRoomyNear ? roomy : tight) ?? heldIn(areaFor(free, tightReach), anchor);
   return {
     left: middle.x - button.width / 2,
     top: middle.y - button.height / 2,
-    ...notchToward(target, middle, button),
+    notchSide,
+    notch:
+      notchSide === "left" || notchSide === "right"
+        ? notchAlong(target.y - middle.y, button.height)
+        : notchAlong(target.x - middle.x, button.width),
   };
 }

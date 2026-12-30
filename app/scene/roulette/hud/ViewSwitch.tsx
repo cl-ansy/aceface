@@ -82,13 +82,14 @@ function SwitchButton({
           bar:[@media(height>=480px)]:text-side bg-surface border-edge text-text
           focus-visible:focus-ring bar:[@media(height>=480px)]:px-3
           pointer-events-auto absolute top-0 left-0 flex h-11 min-w-11
-          touch-none items-center justify-center gap-2 border px-1
-          -outline-offset-3!"
+          touch-none items-center justify-center gap-2 border px-0.5
+          -outline-offset-3! [@media(height>=480px)]:px-1"
       >
         <span
           aria-hidden
-          className="bg-surface border-edge pointer-events-none absolute size-3
-            rotate-45 group-data-[notch=bottom]:bottom-0
+          // Behind, or it would cut the focus ring.
+          className="bg-surface border-edge pointer-events-none absolute -z-10
+            size-3 rotate-45 group-data-[notch=bottom]:bottom-0
             group-data-[notch=bottom]:left-(--notch)
             group-data-[notch=bottom]:-translate-x-1/2
             group-data-[notch=bottom]:translate-y-1/2
