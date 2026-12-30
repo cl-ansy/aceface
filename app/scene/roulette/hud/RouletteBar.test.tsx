@@ -556,3 +556,12 @@ it("offers only another try when the table has all its viewers", async () => {
 
   expect(buttonLabels()).toEqual(["Lobby", "Try again"]);
 });
+
+it("offers the lobby once when there's no such table", async () => {
+  const { status, store } = await watchedBar();
+  store.set(accountAtom, ACCOUNT);
+
+  act(() => status("tableMissing"));
+
+  expect(buttonLabels()).toEqual(["Lobby"]);
+});

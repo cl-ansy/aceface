@@ -373,6 +373,15 @@ describe("BottomBar when the table has no room", () => {
 
     expect(buttonNames(bar(store))).toEqual(["Lobby", "Try again"]);
   });
+
+  it("offers the lobby once when there's no such table", () => {
+    const store = createStore();
+    store.set(accountAtom, GUEST);
+    store.set(stoppedStatusAtom, "tableMissing");
+    store.set(connectionStatusAtom, "tableMissing");
+
+    expect(buttonNames(bar(store))).toEqual(["Lobby"]);
+  });
 });
 
 function barElsewhere(tableId: string): string {

@@ -10,10 +10,14 @@ import {
   isLobbyOfferedAtom,
   switchTableAtom,
 } from "@/state/switching";
+import { stoppedStatusAtom } from "@/state/table";
 
-/** Whether the bar starts with the way back to the lobby. Without an account there's no lobby. */
+/** Whether the bar starts with the way back to the lobby. Without an account there's no lobby, and at a missing table the bar's main key goes there. */
 export const hasLobbyKeyAtom = atom(
-  (get) => get(accountAtom) !== null && get(isLobbyOfferedAtom),
+  (get) =>
+    get(accountAtom) !== null &&
+    get(isLobbyOfferedAtom) &&
+    get(stoppedStatusAtom) !== "tableMissing",
 );
 
 function LobbyKey({ isOverKeys }: { isOverKeys: boolean }) {
