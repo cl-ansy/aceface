@@ -461,11 +461,11 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
 
 ### Key, icon or text
 
-- A key is for playing: betting, acting on a hand, sitting down, joining. A screen has as few as it can.
+- A key is for playing, such as betting, acting on a hand, sitting down or joining, and for the one main thing to do in a sheet or a notice, such as Create account, Copy link or Go there. A screen has as few as it can.
 - Taking something back or tidying up, such as Undo, Clear, Refresh or Copy, is a bare icon with a name for screen readers. Use one only where its shape is well known.
 - Going somewhere, such as Lobby or Other lobbies, is plain text with a chevron.
 - Controls with one purpose go in one place. Before adding a button, look for the one that already does its job, or a panel it belongs in.
-- Never show two ways out at once. Lobby is there only once you've left your seat.
+- Never show two ways out at once. Lobby is there only once you've left your seat, or when the connection has stopped.
 - A label is the fewest words that work: Lobby, not Back to lobby.
 - Don't explain the screen with text. If how to do something isn't clear from the controls, fix the controls.
 
@@ -517,7 +517,7 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
 
 - Do keep a disabled key's shape and place.
 - Do put every control on the same center line, measured on the keys' faces and not their lips.
-- Don't give an icon, a way to somewhere else, the menu or a tab a key's face.
+- Don't give an icon, the menu or a tab a key's face, or a way to somewhere else unless it's the main thing to do in a sheet or a notice.
 - Don't put chip values in square buttons.
 - Don't use `accent` for decoration, or any green but `hint` outside a chip and roulette's recent numbers and spin history.
 - Don't round a panel, or float a small card in empty space. A table's label in the lobby is the one exception.
