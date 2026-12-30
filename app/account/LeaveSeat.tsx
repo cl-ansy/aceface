@@ -10,12 +10,15 @@ import { sendActionAtom, sentMessageAtom } from "@/state/sending";
 import {
   canSwitchTableAtom,
   isSeatInTheWayAtom,
+  SWITCH_TIMEOUT_MS,
   switchObstacleAtom,
 } from "@/state/switching";
-import { connectionStatusAtom } from "@/state/table";
+import { connectionStatusAtom, leftSeatAtom } from "@/state/table";
 
 const LEAVING = "Leaving…";
 const LEAVE_FAILED = "You couldn’t leave your seat. Try again.";
+const NOT_PAID_BACK =
+  "You’ve left your seat, but your credits aren’t back yet. Try again in a moment.";
 
 /** Asks before it leaves your seat for something that can't be done from one. */
 export function LeaveSeat({
@@ -36,6 +39,7 @@ export function LeaveSeat({
   const obstacle = useAtomValue(switchObstacleAtom);
   const isOnline = useAtomValue(connectionStatusAtom) === "online";
   const isAnswered = useAtomValue(sentMessageAtom) === null;
+  const isHandLeft = useAtomValue(leftSeatAtom) !== null;
   const sendAction = useSetAtom(sendActionAtom);
   const [status, setStatus] = useState<"asking" | "leaving" | "failed">(
     isSeated ? "asking" : "leaving",
@@ -43,7 +47,11 @@ export function LeaveSeat({
   if (status === "leaving" && (!isOnline || (isSeated && isAnswered))) {
     setStatus("failed");
   }
-  const isWaiting = status === "leaving" || (!isSeated && isInTheWay);
+  const isWaiting =
+    status === "leaving" || (status === "asking" && !isSeated && isInTheWay);
+  const isUnpaid = status === "failed" && !isSeated;
+  // A hand you left takes as long as its round.
+  const isAwaitingCredits = isWaiting && !isSeated && !isHandLeft;
   const isOff = isWaiting || !canLeave;
 
   const reportFree = useEffectEvent(() => onFree?.(status === "leaving"));
@@ -53,39 +61,62 @@ export function LeaveSeat({
     }
   }, [isInTheWay]);
 
+  useEffect(() => {
+    if (!isAwaitingCredits) {
+      return undefined;
+    }
+    const timer = setTimeout(() => setStatus("failed"), SWITCH_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [isAwaitingCredits]);
+
+  function label(): string {
+    if (isWaiting) {
+      return LEAVING;
+    }
+    return isUnpaid ? "Try again" : button;
+  }
+
   function leave() {
     if (isOff) {
       return;
     }
     setStatus("leaving");
-    sendAction({ type: "leave" });
+    if (isSeated) {
+      sendAction({ type: "leave" });
+    }
   }
 
   return (
-    <>
-      <DialogDescription>{text}</DialogDescription>
-      {obstacle !== null && (
-        <DialogError>{SWITCH_OBSTACLE_TEXT[obstacle]}</DialogError>
-      )}
-      {obstacle === null && status === "failed" && isSeated && (
-        <DialogError>{LEAVE_FAILED}</DialogError>
-      )}
-      <p role="status" className="sr-only">
-        {isWaiting && LEAVING}
-      </p>
-      <div className="bar:grid-cols-2 mt-5 grid gap-x-2 gap-y-4">
-        {children}
-        {/* Not disabled, which would drop its focus. */}
-        <Button
-          aria-disabled={isOff}
-          className="bar:col-start-2 aria-disabled:border-key-main-off-lip
-            aria-disabled:bg-key-main-off aria-disabled:text-key-main-off-text
-            aria-disabled:pointer-events-none"
-          onClick={leave}
-        >
-          {isWaiting ? LEAVING : button}
-        </Button>
+    <div className="bar:grid-cols-2 bar:items-center mt-2 grid gap-x-2 gap-y-4">
+      <div>
+        <div className="text-body-large">{children}</div>
+        {isUnpaid ? (
+          <DialogDescription key="unpaid" role="alert" className="text-error">
+            {NOT_PAID_BACK}
+          </DialogDescription>
+        ) : (
+          <DialogDescription key="asking">{text}</DialogDescription>
+        )}
+        {obstacle !== null && (
+          <DialogError>{SWITCH_OBSTACLE_TEXT[obstacle]}</DialogError>
+        )}
+        {obstacle === null && status === "failed" && isSeated && (
+          <DialogError>{LEAVE_FAILED}</DialogError>
+        )}
+        <p role="status" className="sr-only">
+          {isWaiting && LEAVING}
+        </p>
       </div>
-    </>
+      {/* Not disabled, which would drop its focus. */}
+      <Button
+        aria-disabled={isOff}
+        className="aria-disabled:border-key-main-off-lip
+          aria-disabled:bg-key-main-off aria-disabled:text-key-main-off-text
+          aria-disabled:pointer-events-none"
+        onClick={leave}
+      >
+        {label()}
+      </Button>
+    </div>
   );
 }

@@ -36,10 +36,7 @@ export function SignIn({
     return (
       <>
         <DialogTitle>Sign in</DialogTitle>
-        <LeaveSeat
-          text="Signing in will leave your seat."
-          button="Leave seat and continue"
-        >
+        <LeaveSeat text="Signing in will leave your seat." button="Leave seat">
           {isGuest && <GuestWarning />}
         </LeaveSeat>
       </>

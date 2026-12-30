@@ -69,7 +69,7 @@ export function SetPassword({
       {mustLeaveSeat ? (
         <LeaveSeat
           text="Using this link will leave your seat."
-          button="Leave seat and continue"
+          button="Leave seat"
         >
           <GuestWarning />
         </LeaveSeat>
