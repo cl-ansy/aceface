@@ -50,7 +50,7 @@ function shiftDeadline(event: ClientEvent, byMs: number): ClientEvent {
     : event;
 }
 
-/** The message with its times moved from the table's clock onto this page's. The events' go with the view's, since the scene rebuilds the view from them. */
+/** The message with its times moved from the table's clock onto this page's. The events' go with the view's, since the scene rebuilds the view from them. When the ball lands isn't moved. */
 export function onOwnClock(
   { sentAt: _sentAt, ...message }: Stamped<TableMessage>,
   aheadMs: number,

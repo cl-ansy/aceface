@@ -91,7 +91,7 @@ export function createRemoteTable<Game extends GameTypes>({
   });
   const messages = createFeed<ServerMessage<Game>>(() =>
     socket.status() === "online" && latestView !== null
-      ? { kind: "snapshot", view: latestView }
+      ? { kind: "snapshot", view: latestView, aheadMs }
       : null,
   );
   const wallets = createFeed(() => latestWallet);
@@ -135,7 +135,7 @@ export function createRemoteTable<Game extends GameTypes>({
         try {
           const received = onOwnClock(message, aheadMs);
           latestView = received.view;
-          messages.tell(received);
+          messages.tell({ ...received, aheadMs });
         } catch (error) {
           // The app no longer shows the table as it is, so it starts again from a snapshot.
           socket.fail(error);

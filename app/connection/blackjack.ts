@@ -49,7 +49,7 @@ export function localBlackjack(rules: Partial<TableRules> = {}) {
  * The message with its times moved from the table's clock onto this page's.
  * They count from when it arrived, so one that took a while opens the round a
  * little late and never early. The events' times go with the view's, since the
- * scene rebuilds the view from them.
+ * scene rebuilds the view from them. When a round ended isn't moved.
  */
 export function onOwnClock(
   { sentAt: _sentAt, ...message }: Stamped<TableMessage>,

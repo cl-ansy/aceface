@@ -15,8 +15,8 @@ import {
 
 import type { BlackjackTypes, TableConnection } from "@/connection/blackjack";
 import { announcement } from "@/scene/blackjack/announce";
-import { isSameSummary } from "@/scene/blackjack/timeline/roundSummary";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
+import { isSameSummary } from "@/scene/common/timeline/resultsHold";
 import { bindTable } from "@/state/bindTable";
 import type { GameBinding, GameSession } from "@/state/bindTable";
 import { countSecondsLeft } from "@/state/countSecondsLeft";

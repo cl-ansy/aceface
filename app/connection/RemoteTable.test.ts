@@ -1,3 +1,4 @@
+import { createStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CardName } from "@aceface/engine";
@@ -41,6 +42,10 @@ import {
 } from "@/connection/testing/fakeSocket";
 import type { SignInResult } from "@/session/guestSession";
 import type { TableLookup } from "@/session/tableRequests";
+import { messageTable } from "@/scene/blackjack/timeline/testing";
+import { createTimeline } from "@/scene/blackjack/timeline/timeline";
+import { RESULTS_HOLD_MS } from "@/scene/common/timeline/resultsHold";
+import { bindTableConnection } from "@/state/bindTableConnection";
 
 const SOCKET_URL = "wss://gambaly.com/table/main/socket";
 const TABLE_FULL = 4001;
@@ -166,7 +171,7 @@ describe("connecting", () => {
     latestSocket().receive(rejected);
     latestSocket().receive(rejected);
 
-    expect(messages).toEqual([SNAPSHOT, rejected, rejected]);
+    expect(messages).toMatchObject([SNAPSHOT, rejected, rejected]);
   });
 
   it("passes on the table's messages in order", async () => {
@@ -177,7 +182,7 @@ describe("connecting", () => {
     latestSocket().receive({ ...update, sentAt: Date.now() });
     latestSocket().receive(rejected);
 
-    expect(messages).toEqual([SNAPSHOT, update, rejected]);
+    expect(messages).toMatchObject([SNAPSHOT, update, rejected]);
   });
 
   it("drops a message of a kind it doesn't know", async () => {
@@ -185,7 +190,7 @@ describe("connecting", () => {
 
     latestSocket().receive({ kind: "confetti" });
 
-    expect(messages).toEqual([SNAPSHOT]);
+    expect(messages).toMatchObject([SNAPSHOT]);
   });
 
   it("gives a late listener the latest view as a snapshot", async () => {
@@ -197,7 +202,7 @@ describe("connecting", () => {
     connection.subscribe((message) => late.push(message));
     await settle();
 
-    expect(late).toEqual([{ kind: "snapshot", view }]);
+    expect(late).toMatchObject([{ kind: "snapshot", view }]);
   });
 
   it("gives a listener that subscribes while disconnected only the next snapshot", async () => {
@@ -211,7 +216,7 @@ describe("connecting", () => {
     await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
     bringUp(latestSocket());
 
-    expect([heardWhileDisconnected, late]).toEqual([[], [SNAPSHOT]]);
+    expect([heardWhileDisconnected, late]).toMatchObject([[], [SNAPSHOT]]);
   });
 
   it("acts on a deadline that runs out", async () => {
@@ -471,7 +476,7 @@ describe("the heartbeat", () => {
 
     dead.receive(SNAPSHOT);
 
-    expect(messages).toEqual([SNAPSHOT]);
+    expect(messages).toMatchObject([SNAPSHOT]);
   });
 
   it("keeps the new socket when a dead one closes late", async () => {
@@ -664,7 +669,7 @@ describe("reconnecting", () => {
     await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
     bringUp(latestSocket());
 
-    expect(messages).toEqual([SNAPSHOT]);
+    expect(messages).toMatchObject([SNAPSHOT]);
     expect(statuses).toEqual(["connecting", "reconnecting", "online"]);
     log.mockRestore();
   });
@@ -805,7 +810,7 @@ describe("the table's clock", () => {
       async (aheadMs) => {
         const { heard, onTime } = await hear(window, aheadMs);
 
-        expect(heard.slice(1)).toEqual(onTime.steps);
+        expect(heard.slice(1)).toMatchObject(onTime.steps);
         expect(onTime.steps.at(-1)?.view).toMatchObject({
           round: { opensAt: expect.any(Number) },
           deadline: { timer: window, at: expect.any(Number) },
@@ -895,6 +900,80 @@ describe("the table's clock", () => {
     expect(messages.at(-1)).toMatchObject({
       view: { deadline: { at: Date.now() + (view?.deadline?.at ?? 0) } },
     });
+  });
+});
+
+describe("a round that was over as the page joined", () => {
+  const SEAT = 3;
+  const SLOW_MS = 3000;
+  const CLOCK_OFF_MS = 1_800_000;
+
+  /** The page's timeline, at a table whose last round ended this long before it sends its snapshot. */
+  async function joined(endedAgoMs: number, clockOffMs = 0) {
+    const { connection } = await connect();
+    const timeline = createTimeline({ onWake: () => undefined });
+    bindTableConnection(createStore(), connection, timeline);
+    await settle();
+    // 18 against the dealer's 17.
+    const table = messageTable([SEAT], ["ST", "D7", "S8", "CT"]);
+    table.bet();
+    const { view } = table.act({ type: "stand" });
+    const lastRoundEndedAt = Date.now() + clockOffMs - endedAgoMs;
+    const sendSnapshot = (delayMs = 0) => {
+      latestSocket().open();
+      latestSocket().receive({
+        kind: "snapshot",
+        view: { ...view, lastRoundEndedAt },
+        sentAt: Date.now() + clockOffMs - delayMs,
+      });
+    };
+    sendSnapshot();
+    return { timeline, sendSnapshot };
+  }
+
+  it("stays cleared when the next socket's first message is slow", async () => {
+    const { timeline, sendSnapshot } = await joined(2 * RESULTS_HOLD_MS);
+    await waitsUntilAttempts(1);
+
+    sendSnapshot(SLOW_MS);
+
+    expect(timeline.displayed()?.lastRound).toBeNull();
+  });
+
+  it.each([-CLOCK_OFF_MS, CLOCK_OFF_MS])(
+    "is cleared on time by a table whose clock is %i ms off",
+    async (clockOffMs) => {
+      const leftMs = RESULTS_HOLD_MS / 2;
+      const { timeline } = await joined(RESULTS_HOLD_MS - leftMs, clockOffMs);
+
+      const isShown = [leftMs - 1, 1].map((ms) => {
+        vi.advanceTimersByTime(ms);
+        timeline.advance(performance.now());
+        return timeline.displayed()?.lastRound !== null;
+      });
+
+      expect(isShown).toEqual([true, false]);
+    },
+  );
+
+  it("is cleared on time for a page that listens only after the snapshot", async () => {
+    const { connection } = await connect();
+    latestSocket().open();
+    const table = messageTable([SEAT], ["ST", "D7", "S8", "CT"]);
+    table.bet();
+    const { view } = table.act({ type: "stand" });
+    const sentAt = Date.now() + CLOCK_OFF_MS;
+    latestSocket().receive({
+      kind: "snapshot",
+      view: { ...view, lastRoundEndedAt: sentAt - 2 * RESULTS_HOLD_MS },
+      sentAt,
+    });
+    const timeline = createTimeline({ onWake: () => undefined });
+
+    bindTableConnection(createStore(), connection, timeline);
+    await settle();
+
+    expect(timeline.displayed()?.lastRound).toBeNull();
   });
 });
 
@@ -1112,7 +1191,7 @@ describe("the wallet", () => {
 
     latestSocket().receive({ kind: "wallet", wallet: EMPTY_WALLET });
 
-    expect(messages).toEqual([SNAPSHOT]);
+    expect(messages).toMatchObject([SNAPSHOT]);
   });
 });
 

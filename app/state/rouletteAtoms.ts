@@ -72,7 +72,7 @@ export type LastSpin = {
   readonly netCents: number | null;
 };
 
-/** The last spin the scene has shown, until bets lock again. */
+/** The last spin the scene has shown, until it's cleared or bets lock again. */
 export const lastSpinAtom = atom((get): LastSpin | null => {
   const lastRound = get(displayedRouletteViewAtom)?.lastRound ?? null;
   if (lastRound === null) {

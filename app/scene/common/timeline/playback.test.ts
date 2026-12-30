@@ -237,6 +237,7 @@ describe("the playback", () => {
     const { playback, roll, reshow } = startTrack({
       shown: (view) => ({ ...view, ...labels }),
     });
+    playback.advance(0);
     roll([1]);
     labels.note = "after";
 

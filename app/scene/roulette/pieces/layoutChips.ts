@@ -73,7 +73,7 @@ export function shortAmount(cents: number): string {
     : `${Math.floor((credits * TENTHS) / THOUSAND) / TENTHS}K`;
 }
 
-/** The last round while its bets are still what shows: until the next window opens or you place a chip. */
+/** The last round while its bets are still what shows: until it's cleared, the next window opens or you place a chip. */
 export function roundOnFelt(
   { round, phase, lastRound }: PublicView,
   yourBets: Bets,

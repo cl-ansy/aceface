@@ -12,6 +12,7 @@ import {
   YourBetsOverBar,
   YourBetsPanel,
 } from "@/scene/roulette/panels/YourBets";
+import { RESULTS_HOLD_MS } from "@/scene/common/timeline/resultsHold";
 import {
   BALL_LANDS_MS,
   WATCH_LANDED_MS,
@@ -307,6 +308,20 @@ describe("the sheet", () => {
     await spin(table);
 
     expect(listed()).toEqual([["Number 17", "35 to 1", "10", "+350"]]);
+  });
+
+  it("stays open with no bets once the results are cleared", async () => {
+    const table = await shown(<YourBetsDialog />, "17");
+    table.timeline.setInstant("reducedMotion", true, performance.now());
+    act(() => table.store.set(betsDialogAtom, true));
+    await spin(table);
+    act(() => screen.getByRole("list").focus());
+
+    await act(() => table.wait(RESULTS_HOLD_MS));
+
+    expect(screen.getByRole("dialog").textContent).toContain(
+      "You have no bets down.",
+    );
   });
 });
 
