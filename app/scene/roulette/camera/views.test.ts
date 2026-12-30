@@ -5,6 +5,7 @@ import { spotPoint, ZEROS_TIP_X } from "@/lib/rouletteSpots";
 import { ROULETTE_TABLE } from "@/lib/rouletteTable";
 import { CAMERA_FOV } from "@/scene/common/cameras/TableCamera";
 import { setViewLift } from "@/scene/common/cameras/viewLift";
+import { SCREENS } from "@/scene/roulette/camera/testing";
 import {
   BAR_PX,
   BETS_PANEL_PX,
@@ -42,23 +43,6 @@ const SHORT_SCREEN_PX = 480;
 const BAR_BREAKPOINT_PX = 856;
 
 const { felt, layout, wheel, ball } = ROULETTE_TABLE;
-
-const SCREENS = [
-  { width: 1720, height: 1281 },
-  { width: 1440, height: 900 },
-  { width: 1024, height: 768 },
-  { width: 844, height: 390 },
-  { width: 667, height: 375 },
-  { width: 932, height: 430 },
-  { width: 430, height: 932 },
-  { width: 390, height: 844 },
-  { width: 390, height: 640 },
-  { width: 390, height: 639 },
-  { width: 390, height: 600 },
-  { width: 375, height: 667 },
-  { width: 360, height: 640 },
-  { width: 320, height: 568 },
-];
 
 const LAYOUT_CORNERS = [
   ...[layout.zeros.minX, layout.columnBetsMaxX].flatMap((x) =>

@@ -19,6 +19,23 @@ import { viewOf, viewPose } from "@/scene/roulette/camera/views";
 const FRAME_SECONDS = 1 / 60;
 export const PARTWAY_FRAMES = 6;
 export const LANDED_FRAMES = 600;
+/** Desktop windows, then phones on their side and upright. */
+export const SCREENS = [
+  { width: 1720, height: 1281 },
+  { width: 1440, height: 900 },
+  { width: 1024, height: 768 },
+  { width: 844, height: 390 },
+  { width: 667, height: 375 },
+  { width: 932, height: 430 },
+  { width: 430, height: 932 },
+  { width: 390, height: 844 },
+  { width: 390, height: 640 },
+  { width: 390, height: 639 },
+  { width: 390, height: 600 },
+  { width: 375, height: 667 },
+  { width: 360, height: 640 },
+  { width: 320, height: 568 },
+];
 export const SCREEN = { width: 390, height: 844 };
 export const LAYOUT = viewPose(viewOf(false, SCREEN));
 const WHEEL = viewPose(viewOf(true, SCREEN));

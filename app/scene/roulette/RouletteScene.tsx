@@ -9,6 +9,7 @@ import StatsFailed from "@/scene/dev/StatsFailed";
 import RouletteControls from "@/scene/roulette/camera/RouletteControls";
 import { LayoutButtons } from "@/scene/roulette/hud/LayoutButtons";
 import { RouletteBar } from "@/scene/roulette/hud/RouletteBar";
+import ViewSwitch from "@/scene/roulette/hud/ViewSwitch";
 import Chips from "@/scene/roulette/pieces/Chips";
 import ChipShadows from "@/scene/roulette/pieces/ChipShadows";
 import RouletteMesh from "@/scene/roulette/pieces/RouletteMesh";
@@ -26,6 +27,7 @@ export default function RouletteScene() {
       <ChipShadows />
       <Chips />
       <SpotAmounts />
+      <ViewSwitch />
       <RoulettePlayer />
       <ui.In>
         <Announcement />

@@ -65,7 +65,7 @@ const SMALL_PHONE_PX = 600;
 const SMALL_PHONE_SHARE = 1.03;
 
 /** Where the wheel meets the bowl, just outside the numbers. */
-const NUMBER_RING = ball.path[1] ?? { radius: 0, y: 0 };
+export const NUMBER_RING = ball.path[1] ?? { radius: 0, y: 0 };
 const WHEEL_TARGET = { x: wheel.x, y: NUMBER_RING.y, z: wheel.z };
 const LAYOUT_MIDDLE = {
   x: (layout.zeros.minX + layout.columnBetsMaxX) / 2,
@@ -127,7 +127,7 @@ function uprightLayoutView(height: number): View {
   };
 }
 
-function isBesideWheel({ width, height }: ScreenSize): boolean {
+export function isBesideWheel({ width, height }: ScreenSize): boolean {
   return width / height >= BESIDE_WHEEL_RATIO;
 }
 
