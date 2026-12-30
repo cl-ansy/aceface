@@ -337,10 +337,11 @@ function spin(context: Context): void {
   }
 
   const summary = { pocket, seats: settled };
-  emit(context, { type: "roundEnded", summary });
+  const ballLandsAt = now + SPIN_MS;
+  emit(context, { type: "roundEnded", summary, ballLandsAt });
   state.lastRound = summary;
   state.pastPockets = withPastPocket(state.pastPockets, pocket);
-  state.ballLandsAt = now + SPIN_MS;
+  state.ballLandsAt = ballLandsAt;
 }
 
 function releaseIdleSeats(context: Context): void {
