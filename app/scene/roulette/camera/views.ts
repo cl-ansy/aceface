@@ -148,12 +148,14 @@ function distanceToFit(radiusPx: number, height: number): number {
 export function wheelView(screen: ScreenSize): WheelView {
   const { width, height } = screen;
   const isBeside = isBesideWheel(screen);
+  // A short screen has no room to spare, and only its corners are taken.
+  const topPx = height < SHORT_SCREEN_PX ? CORNER_PX : HEADER_PX;
   const footPx = isBeside ? BAR_PX : betsTopPx(screen);
   const hasNotch = height < SHORT_SCREEN_PX && width > NOTCHLESS_WIDTH_PX;
   const sidePx =
     (isBeside ? BETS_PANEL_PX : RECENT_NUMBERS_PX) + (hasNotch ? NOTCH_PX : 0);
   const freeRadiusPx = Math.min(
-    (height - HEADER_PX - footPx) / 2,
+    (height - topPx - footPx) / 2,
     width / 2 - sidePx,
   );
   const furthestClosest = MAX_DISTANCE / START_RATIO;
@@ -171,7 +173,7 @@ export function wheelView(screen: ScreenSize): WheelView {
     polar: POLAR,
     distance: isBeside ? Math.max(start, BESIDE_WHEEL_DISTANCE) : start,
     closest,
-    liftPx: (footPx - HEADER_PX) / 2,
+    liftPx: (footPx - topPx) / 2,
   };
 }
 

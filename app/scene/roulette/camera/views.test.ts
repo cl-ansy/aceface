@@ -81,6 +81,11 @@ const NUMBER_RING = Array.from({ length: RING_POINTS }, (_, index) => {
 
 type Screen = (typeof SCREENS)[number];
 
+/** What the wheel stays under. A short screen has only its corners taken. */
+function wheelTopPx({ height }: Screen): number {
+  return height < SHORT_SCREEN_PX ? CORNER_PX : HEADER_PX;
+}
+
 /** The box these points fill on a screen, in its pixels. */
 function boxFrom(
   view: View,
@@ -135,10 +140,11 @@ describe.each(SCREENS)("on a $width by $height screen", (screen) => {
       isWatchingWheel,
       screen,
     );
+    const topPx = isWatchingWheel ? wheelTopPx(screen) : HEADER_PX;
 
-    expect(
-      Math.min(left, right, top - HEADER_PX, bottom - BAR_PX),
-    ).toBeGreaterThan(0);
+    expect(Math.min(left, right, top - topPx, bottom - BAR_PX)).toBeGreaterThan(
+      0,
+    );
   });
 
   it.each([
@@ -297,6 +303,7 @@ describe("your bets during a spin", () => {
 
   describe.each(SCREENS)("with the wheel at $width by $height", (screen) => {
     const { width, height } = screen;
+    const topPx = wheelTopPx(screen);
     const footPx = isBesideWheel(screen) ? BAR_PX : betsTopPx(screen);
     const notchPx =
       height < SHORT_SCREEN_PX && width > NOTCHLESS_WIDTH_PX ? NOTCH_PX : 0;
@@ -304,7 +311,7 @@ describe("your bets during a spin", () => {
     it("leave the closest numbers in the middle of the room over them", () => {
       const { top, bottom } = closestBox(screen);
 
-      expect(top - HEADER_PX).toBeCloseTo(bottom - footPx, 0);
+      expect(top - topPx).toBeCloseTo(bottom - footPx, 0);
     });
 
     it("are clear of the closest numbers, as the rest of the HUD is", () => {
@@ -315,7 +322,7 @@ describe("your bets during a spin", () => {
         Math.min(
           left - RECENT_NUMBERS_PX - notchPx,
           right - rightPx,
-          top - HEADER_PX,
+          top - topPx,
           bottom - footPx,
         ),
       ).toBeGreaterThan(0);
@@ -323,9 +330,9 @@ describe("your bets during a spin", () => {
 
     it("leave the numbers about in the middle at the start", () => {
       const { top, bottom } = screenBox(NUMBER_RING, true, screen);
-      const offCentrePx = Math.abs(top - HEADER_PX - (bottom - footPx)) / 2;
+      const offCentrePx = Math.abs(top - topPx - (bottom - footPx)) / 2;
 
-      expect(offCentrePx / (height - HEADER_PX - footPx)).toBeLessThan(
+      expect(offCentrePx / (height - topPx - footPx)).toBeLessThan(
         OFF_CENTRE_SHARE,
       );
     });
