@@ -108,7 +108,9 @@ export function readRecord<State, Seat extends number>(
     state: parseStored(row.state),
     sittings: parseStored<ReadonlyArray<StoredSitting<Seat>>>(row.sittings),
     pendingSit: parseStored<StoredPendingSit<Seat> | null>(row.pending_sit),
-    outbox: parseStored<ReadonlyArray<StoredOutboxItem>>(row.outbox),
+    outbox: parseStored<ReadonlyArray<StoredOutboxItem>>(row.outbox).map(
+      outboxItemFrom,
+    ),
     vacatedAt: row.vacated_at,
     reportedSeats: row.reported_seats,
   };
@@ -150,6 +152,28 @@ function columns<State, Seat extends number>(
     record.vacatedAt,
     record.reportedSeats,
   ];
+}
+
+function outboxItemFrom({ entry, ...sending }: StoredOutboxItem): OutboxItem {
+  return {
+    ...sending,
+    entry:
+      entry.kind === "round"
+        ? { ...entry, players: entry.players.map(withTableSessionId) }
+        : withTableSessionId(entry),
+  };
+}
+
+/** Until table sessions had a table of their own, an entry had its session's id as `sittingRef`. */
+function withTableSessionId<
+  Stored extends {
+    readonly sittingRef?: string;
+    readonly tableSessionId?: string;
+  },
+>({ sittingRef, ...stored }: Stored) {
+  return sittingRef === undefined
+    ? stored
+    : { ...stored, tableSessionId: sittingRef };
 }
 
 function parseStored<Value>(json: string): Value {

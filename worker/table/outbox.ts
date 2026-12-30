@@ -218,9 +218,9 @@ function isEntryRefused(entry: OutboxEntry, error: unknown): boolean {
   }
   return (
     isMovementRefused(error, entry.userId) ||
-    // Only one stored before Postgres has no sitting, and no deploy can add it.
+    // Only one stored before Postgres has no table session, and no deploy can add it.
     (entry.kind === "marker" &&
-      entry.sittingRef === undefined &&
+      entry.tableSessionId === undefined &&
       hasCode(error, CHECK_VIOLATION))
   );
 }

@@ -24,7 +24,7 @@ export type RoundEntry = {
     readonly seat: number;
     readonly userId: string;
     readonly netCents: number;
-    readonly sittingRef?: string;
+    readonly tableSessionId?: string;
     readonly wageredCents?: number;
   }>;
   readonly outcome?: string;
@@ -135,7 +135,7 @@ export function owedAfterIntent<Seat extends number, Event extends GameEvent>(
         summary: result.summary,
         players: result.seats.map(({ seat, wageredCents, netCents }) => {
           const { userId, ref } = sittingInRound(before, seat);
-          return { seat, userId, sittingRef: ref, wageredCents, netCents };
+          return { seat, userId, tableSessionId: ref, wageredCents, netCents };
         }),
         outcome: result.outcome,
         hands: result.hands,

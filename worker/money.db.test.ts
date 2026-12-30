@@ -24,13 +24,14 @@ import {
 } from "./money.ts";
 import type {
   LedgerEntry,
-  LedgerSitting,
+  LedgerTableSession,
   MarkerResult,
   MoneyResult,
 } from "./money.ts";
 import {
   insertAccount,
   insertUser,
+  owe,
   playerWith,
   savedGrants,
   setBalance,
@@ -107,33 +108,41 @@ async function brokeInDebt(balanceCents = 0): Promise<string> {
   return userId;
 }
 
-function sittingOf(userId: string, tableId = "main"): LedgerSitting {
+function tableSessionOf(userId: string, tableId = "main"): LedgerTableSession {
   return { userId, tableId, ref: crypto.randomUUID() };
 }
 
 /** A player whose whole wallet is at main. */
 async function seatedWith(
   balanceCents: number,
-): Promise<{ userId: string; sitting: LedgerSitting }> {
+): Promise<{ userId: string; tableSession: LedgerTableSession }> {
   const userId = await playerWith(client, balanceCents);
-  const sitting = sittingOf(userId);
-  await buyIn(client, sitting);
-  return { userId, sitting };
+  const tableSession = tableSessionOf(userId);
+  await buyIn(client, tableSession);
+  return { userId, tableSession };
 }
 
-/** Ends the sitting, as a table does once it has paid everything it owes. */
-function cashOut(sitting: LedgerSitting, cents: number): Promise<void> {
-  return recordEntries(client, [payoutEntry(sitting, "cashOut", cents)]);
+/** Ends the table session, as a table does once it has paid everything it owes. */
+function cashOut(
+  tableSession: LedgerTableSession,
+  cents: number,
+): Promise<void> {
+  return recordEntries(client, [payoutEntry(tableSession, "cashOut", cents)]);
 }
 
 /** Leaves a hand at the table, and takes the rest of the money. */
-function leaveHand(sitting: LedgerSitting, cents: number): Promise<void> {
-  return recordEntries(client, [payoutEntry(sitting, "earlyCashOut", cents)]);
+function leaveHand(
+  tableSession: LedgerTableSession,
+  cents: number,
+): Promise<void> {
+  return recordEntries(client, [
+    payoutEntry(tableSession, "earlyCashOut", cents),
+  ]);
 }
 
-/** Opens a sitting beside another one, which `buyIn` refuses to. */
+/** Opens a table session beside another one, which `buyIn` refuses to. */
 async function openSecond(
-  { userId, tableId, ref }: LedgerSitting,
+  { userId, tableId, ref }: LedgerTableSession,
   cents: number,
 ): Promise<void> {
   await client.query(
@@ -147,19 +156,12 @@ async function openSecond(
 /** Left a hand at main, and took the rest of their money to a second table. */
 async function playerWhoMovedTo(
   tableId: string,
-): Promise<{ userId: string; second: LedgerSitting }> {
-  const { userId, sitting } = await seatedWith(700);
-  const second = sittingOf(userId, tableId);
-  await leaveHand(sitting, 600);
+): Promise<{ userId: string; second: LedgerTableSession }> {
+  const { userId, tableSession } = await seatedWith(700);
+  const second = tableSessionOf(userId, tableId);
+  await leaveHand(tableSession, 600);
   await openSecond(second, 600);
   return { userId, second };
-}
-
-/** Adds a marker's debt, and none of its credits. */
-function owe(userId: string): Promise<void> {
-  return recordEntries(client, [
-    seatMarkerEntry(sittingOf(userId), crypto.randomUUID()),
-  ]);
 }
 
 /** Saves a player's account and gives its id. */
@@ -174,7 +176,7 @@ async function save(userId: string): Promise<string> {
 /** A saved player whose money is all at a table. */
 async function savedAtTable(
   balanceCents: number,
-): Promise<{ userId: string; sitting: LedgerSitting }> {
+): Promise<{ userId: string; tableSession: LedgerTableSession }> {
   const seated = await seatedWith(balanceCents);
   await save(seated.userId);
   return seated;
@@ -188,12 +190,12 @@ async function entryCount(userId: string): Promise<number> {
   return rows[0]?.n ?? 0;
 }
 
-async function openSittings(
+async function openTableSessions(
   userId: string,
-): Promise<ReadonlyArray<LedgerSitting>> {
-  const { rows } = await client.query<LedgerSitting>(
-    `SELECT user_id AS "userId", table_code AS "tableId", ref
-     FROM open_sittings WHERE user_id = $1`,
+): Promise<ReadonlyArray<LedgerTableSession>> {
+  const { rows } = await client.query<LedgerTableSession>(
+    `SELECT user_id AS "userId", table_code AS "tableId", id AS ref
+     FROM table_sessions WHERE user_id = $1 AND closed_at IS NULL`,
     [userId],
   );
   return rows;
@@ -425,7 +427,7 @@ describe("repayDebt", () => {
   test("pays only the first of two that don't both fit", async () => {
     const userId = await playerInDebt();
     await setBalance(client, userId, 2 * MARKER_CENTS);
-    await owe(userId);
+    await owe(client, userId);
     await setBalance(client, userId, MARKER_CENTS);
 
     const results = await race(holdWallet(userId), [
@@ -543,50 +545,50 @@ describe("money at a table", () => {
   test("a buy-in takes what the wallet holds", async () => {
     const userId = await playerWith(client, 700);
 
-    expect(await buyIn(client, sittingOf(userId))).toBe(700);
+    expect(await buyIn(client, tableSessionOf(userId))).toBe(700);
     expect(await readWallet(client, userId)).toEqual(wallet(0, 0, "main"));
   });
 
   test("a buy-in from an empty wallet takes 0", async () => {
     const userId = await playerWith(client, 0);
 
-    expect(await buyIn(client, sittingOf(userId))).toBe(0);
+    expect(await buyIn(client, tableSessionOf(userId))).toBe(0);
   });
 
   test("a retried buy-in takes nothing more", async () => {
-    const { userId, sitting } = await seatedWith(700);
+    const { userId, tableSession } = await seatedWith(700);
     await setBalance(client, userId, 50);
 
-    expect(await buyIn(client, sitting)).toBe(700);
+    expect(await buyIn(client, tableSession)).toBe(700);
     expect(await readWallet(client, userId)).toEqual(wallet(50, 0, "main"));
   });
 
   test("a buy-in is refused while a hand is left at another table", async () => {
-    const { userId, sitting } = await seatedWith(700);
-    await leaveHand(sitting, 600);
+    const { userId, tableSession } = await seatedWith(700);
+    await leaveHand(tableSession, 600);
 
-    expect(await buyIn(client, sittingOf(userId, "other"))).toBeNull();
+    expect(await buyIn(client, tableSessionOf(userId, "other"))).toBeNull();
     expect(await readWallet(client, userId)).toEqual(wallet(600, 0, "main"));
   });
 
   test("a refused buy-in's refund moves nothing", async () => {
-    const { userId, sitting } = await seatedWith(700);
-    const second = sittingOf(userId, "other");
-    await leaveHand(sitting, 600);
+    const { userId, tableSession } = await seatedWith(700);
+    const second = tableSessionOf(userId, "other");
+    await leaveHand(tableSession, 600);
     await buyIn(client, second);
 
     await refundBuyIn(client, second);
 
     expect(await readWallet(client, userId)).toEqual(wallet(600, 0, "main"));
-    expect(await openSittings(userId)).toEqual([sitting]);
+    expect(await openTableSessions(userId)).toEqual([tableSession]);
   });
 
   test("only the first of two buy-ins gets the player's money", async () => {
     const userId = await playerWith(client, 700);
 
     const taken = await race(holdWallet(userId), [
-      (own) => buyIn(own, sittingOf(userId, "main")),
-      (own) => buyIn(own, sittingOf(userId, "other")),
+      (own) => buyIn(own, tableSessionOf(userId, "main")),
+      (own) => buyIn(own, tableSessionOf(userId, "other")),
     ]);
 
     expect(taken).toEqual([700, null]);
@@ -594,11 +596,11 @@ describe("money at a table", () => {
 
   test("a refund right behind its buy-in gives the money back", async () => {
     const userId = await playerWith(client, 700);
-    const sitting = sittingOf(userId);
+    const tableSession = tableSessionOf(userId);
 
     await race<number | null | void>(holdWallet(userId), [
-      (own) => buyIn(own, sitting),
-      (own) => refundBuyIn(own, sitting),
+      (own) => buyIn(own, tableSession),
+      (own) => refundBuyIn(own, tableSession),
     ]);
 
     expect(await readWallet(client, userId)).toEqual(wallet(700));
@@ -606,11 +608,11 @@ describe("money at a table", () => {
 
   test("a buy-in right behind its refund takes nothing", async () => {
     const userId = await playerWith(client, 700);
-    const sitting = sittingOf(userId);
+    const tableSession = tableSessionOf(userId);
 
     const [, taken] = await race<number | null | void>(holdWallet(userId), [
-      (own) => refundBuyIn(own, sitting),
-      (own) => buyIn(own, sitting),
+      (own) => refundBuyIn(own, tableSession),
+      (own) => buyIn(own, tableSession),
     ]);
 
     expect(taken).toBeNull();
@@ -618,19 +620,19 @@ describe("money at a table", () => {
   });
 
   test("a refund sent twice gives the buy-in back once", async () => {
-    const { userId, sitting } = await seatedWith(700);
+    const { userId, tableSession } = await seatedWith(700);
 
-    await refundBuyIn(client, sitting);
-    await refundBuyIn(client, sitting);
+    await refundBuyIn(client, tableSession);
+    await refundBuyIn(client, tableSession);
 
     expect(await readWallet(client, userId)).toEqual(wallet(700));
   });
 
-  test("a refund of a sitting that has paid out moves nothing", async () => {
-    const { userId, sitting } = await seatedWith(700);
-    await cashOut(sitting, 600);
+  test("a refund of a table session that has paid out moves nothing", async () => {
+    const { userId, tableSession } = await seatedWith(700);
+    await cashOut(tableSession, 600);
 
-    await refundBuyIn(client, sitting);
+    await refundBuyIn(client, tableSession);
 
     expect(await readWallet(client, userId)).toEqual(wallet(600));
   });
@@ -638,32 +640,32 @@ describe("money at a table", () => {
   test("a refund for a player with no wallet leaves them without one", async () => {
     const userId = await insertUser(client);
 
-    await refundBuyIn(client, sittingOf(userId));
+    await refundBuyIn(client, tableSessionOf(userId));
 
     expect(await readWallet(client, userId)).toBeNull();
   });
 
   test("a refund for a player from before Postgres, whose id isn't a uuid, does nothing", async () => {
-    const refund = refundBuyIn(client, sittingOf("u".repeat(32)));
+    const refund = refundBuyIn(client, tableSessionOf("u".repeat(32)));
 
     await expect(refund).resolves.toBeUndefined();
   });
 
   test("a refund the database couldn't be asked for fails", async () => {
-    const { sitting } = await seatedWith(700);
+    const { tableSession } = await seatedWith(700);
     const dropped = new Error("Connection terminated unexpectedly");
     vi.spyOn(client, "query").mockRejectedValueOnce(dropped);
 
-    await expect(refundBuyIn(client, sitting)).rejects.toBe(dropped);
+    await expect(refundBuyIn(client, tableSession)).rejects.toBe(dropped);
   });
 
   test("a refund that breaks a table's own CHECK fails", async () => {
-    const { sitting } = await seatedWith(700);
+    const { tableSession } = await seatedWith(700);
     const broken = checkViolation();
     broken.constraint = "ledger_signs_check";
     vi.spyOn(client, "query").mockRejectedValue(broken);
 
-    await expect(refundBuyIn(client, sitting)).rejects.toBe(broken);
+    await expect(refundBuyIn(client, tableSession)).rejects.toBe(broken);
     vi.restoreAllMocks();
   });
 
@@ -671,21 +673,21 @@ describe("money at a table", () => {
     const userId = await playerWith(client, 700);
     vi.spyOn(client, "query").mockRejectedValueOnce(checkViolation());
 
-    expect(await buyIn(client, sittingOf(userId))).toBe(700);
+    expect(await buyIn(client, tableSessionOf(userId))).toBe(700);
   });
 
   test("a refund that read the ledger too early is sent again", async () => {
-    const { userId, sitting } = await seatedWith(700);
+    const { userId, tableSession } = await seatedWith(700);
     vi.spyOn(client, "query").mockRejectedValueOnce(checkViolation());
 
-    await refundBuyIn(client, sitting);
+    await refundBuyIn(client, tableSession);
 
     expect(await readWallet(client, userId)).toEqual(wallet(700));
   });
 
   test("keeps a player from bankruptcy", async () => {
     const userId = await playerInDebt();
-    await buyIn(client, sittingOf(userId));
+    await buyIn(client, tableSessionOf(userId));
 
     expect(await declareBankruptcy(client, userId, TODAY)).toEqual({
       ok: false,
@@ -694,24 +696,24 @@ describe("money at a table", () => {
   });
 
   test("leaves a player who cashed out nothing broke", async () => {
-    const { userId, sitting } = await seatedWith(700);
-    await cashOut(sitting, 0);
+    const { userId, tableSession } = await seatedWith(700);
+    await cashOut(tableSession, 0);
 
     expect(await takeMarker(client, userId, "a")).toEqual(
       applied(MARKER_CENTS, MARKER_CENTS),
     );
   });
 
-  test("counts a second sitting after the first is over", async () => {
-    const { userId, sitting } = await seatedWith(700);
-    await cashOut(sitting, 700);
-    const second = sittingOf(userId);
+  test("counts a second table session after the first is over", async () => {
+    const { userId, tableSession } = await seatedWith(700);
+    await cashOut(tableSession, 700);
+    const second = tableSessionOf(userId);
     await buyIn(client, second);
 
     expect(await takeMarker(client, userId, "a")).toEqual({
       ok: false,
       reason: "atTable",
-      sitting: second,
+      tableSession: second,
     });
   });
 });
@@ -750,28 +752,28 @@ describe("a player with no wallet yet", () => {
   test("has nothing to take to a table", async () => {
     const userId = await insertUser(client);
 
-    expect(await buyIn(client, sittingOf(userId))).toBeNull();
+    expect(await buyIn(client, tableSessionOf(userId))).toBeNull();
   });
 });
 
 describe("a marker at a table", () => {
-  test("goes to the sitting that has the player's money", async () => {
-    const { userId, sitting } = await seatedWith(700);
+  test("goes to the table session that has the player's money", async () => {
+    const { userId, tableSession } = await seatedWith(700);
 
     expect(await takeMarker(client, userId, "a")).toEqual({
       ok: false,
       reason: "atTable",
-      sitting,
+      tableSession,
     });
   });
 
-  test("is known in the next sitting once it's lent", async () => {
-    const { userId, sitting } = await seatedWith(700);
+  test("is known in the next table session once it's lent", async () => {
+    const { userId, tableSession } = await seatedWith(700);
     await recordEntries(client, [
-      seatMarkerEntry(sitting, "a"),
-      payoutEntry(sitting, "cashOut", 0),
+      seatMarkerEntry(tableSession, "a"),
+      payoutEntry(tableSession, "cashOut", 0),
     ]);
-    await buyIn(client, sittingOf(userId));
+    await buyIn(client, tableSessionOf(userId));
 
     expect(await takeMarker(client, userId, "a")).toEqual({
       ok: true,
@@ -788,14 +790,14 @@ describe("a marker at a table", () => {
       expect(await takeMarker(client, userId, "a")).toEqual({
         ok: false,
         reason: "atTable",
-        sitting: second,
+        tableSession: second,
       });
     },
   );
 
-  test("has no sitting to go to after a refund", async () => {
-    const { userId, sitting } = await seatedWith(700);
-    await refundBuyIn(client, sitting);
+  test("has no table session to go to after a refund", async () => {
+    const { userId, tableSession } = await seatedWith(700);
+    await refundBuyIn(client, tableSession);
 
     expect(await takeMarker(client, userId, "a")).toEqual({
       ok: false,
@@ -818,24 +820,24 @@ describe("a wallet's table", () => {
   });
 
   test("is null again after the cash-out", async () => {
-    const { userId, sitting } = await seatedWith(700);
+    const { userId, tableSession } = await seatedWith(700);
 
-    await cashOut(sitting, 700);
+    await cashOut(tableSession, 700);
 
     expect(await readWallet(client, userId)).toEqual(wallet(700));
   });
 
-  test("is the other one once the first of two sittings ends", async () => {
-    const { userId, sitting } = await seatedWith(700);
-    await openSecond(sittingOf(userId, "other"), 0);
+  test("is the other one once the first of two table sessions ends", async () => {
+    const { userId, tableSession } = await seatedWith(700);
+    await openSecond(tableSessionOf(userId, "other"), 0);
 
-    await cashOut(sitting, 700);
+    await cashOut(tableSession, 700);
 
     expect(await readWallet(client, userId)).toEqual(wallet(700, 0, "other"));
   });
 });
 
-describe("a wallet's table with two sittings open", () => {
+describe("a wallet's table with two table sessions open", () => {
   test.each(SECOND_TABLES)(
     "is a seat at %s before a hand left at main",
     async (tableId) => {
@@ -849,7 +851,7 @@ describe("a wallet's table with two sittings open", () => {
     "is main when a later buy-in at %s took nothing",
     async (tableId) => {
       const { userId } = await seatedWith(700);
-      await openSecond(sittingOf(userId, tableId), 0);
+      await openSecond(tableSessionOf(userId, tableId), 0);
 
       expect(await readWallet(client, userId)).toEqual(wallet(0, 0, "main"));
     },
@@ -861,8 +863,8 @@ describe("recordEntries", () => {
     const seated = [await seatedWith(700), await seatedWith(700)].toSorted(
       (one, two) => (one.userId < two.userId ? -1 : 1),
     );
-    const payouts = seated.map(({ sitting }) =>
-      payoutEntry(sitting, "cashOut", 500),
+    const payouts = seated.map(({ tableSession }) =>
+      payoutEntry(tableSession, "cashOut", 500),
     );
     const [low] = seated;
 
@@ -878,11 +880,11 @@ describe("recordEntries", () => {
   });
 
   test("writes none of its entries when one fails", async () => {
-    const { userId, sitting } = await seatedWith(700);
+    const { userId, tableSession } = await seatedWith(700);
 
     const recording = recordEntries(client, [
-      payoutEntry(sitting, "cashOut", 700),
-      payoutEntry(sittingOf(userId), "cashOut", 1),
+      payoutEntry(tableSession, "cashOut", 700),
+      payoutEntry(tableSessionOf(userId), "cashOut", 1),
     ]);
 
     await expect(recording).rejects.toMatchObject({ code: "23514" });
@@ -895,18 +897,18 @@ function refusedFor(userId: string) {
 }
 
 /** As a table stored one before Postgres. */
-function markerWithNoSitting(userId: string): LedgerEntry {
+function markerWithNoTableSession(userId: string): LedgerEntry {
   return {
-    ...seatMarkerEntry(sittingOf(userId), crypto.randomUUID()),
-    sittingRef: undefined,
+    ...seatMarkerEntry(tableSessionOf(userId), crypto.randomUUID()),
+    tableSessionId: undefined,
   };
 }
 
 describe("isMovementRefused", () => {
-  test("is true for a cash-out whose sitting isn't open", async () => {
+  test("is true for a cash-out whose table session isn't open", async () => {
     const userId = await playerWith(client, 700);
 
-    const recording = cashOut(sittingOf(userId), 1);
+    const recording = cashOut(tableSessionOf(userId), 1);
 
     await expect(recording).rejects.toSatisfy(refusedFor(userId));
   });
@@ -914,7 +916,7 @@ describe("isMovementRefused", () => {
   test("is true for a cash-out of a player with no wallet", async () => {
     const userId = await insertUser(client);
 
-    const recording = cashOut(sittingOf(userId), 1);
+    const recording = cashOut(tableSessionOf(userId), 1);
 
     await expect(recording).rejects.toSatisfy(refusedFor(userId));
   });
@@ -922,33 +924,39 @@ describe("isMovementRefused", () => {
   test("is true for a marker from before Postgres, whose player's id isn't a uuid", async () => {
     const userId = "u".repeat(32);
 
-    const recording = recordEntries(client, [markerWithNoSitting(userId)]);
+    const recording = recordEntries(client, [markerWithNoTableSession(userId)]);
 
     await expect(recording).rejects.toSatisfy(refusedFor(userId));
   });
 
   test("is false for a value that isn't a uuid when the player's id is one", async () => {
-    const { userId, sitting } = await seatedWith(700);
+    const { userId, tableSession } = await seatedWith(700);
 
     const recording = recordEntries(client, [
-      { ...seatMarkerEntry(sitting, "a"), sittingRef: "not a uuid" },
+      { ...seatMarkerEntry(tableSession, "a"), tableSessionId: "not a uuid" },
     ]);
 
     await expect(recording).rejects.toMatchObject({ code: "22P02" });
     await expect(recording).rejects.not.toSatisfy(refusedFor(userId));
   });
 
-  test.each<[string, (sitting: LedgerSitting) => LedgerEntry]>([
-    ["wallets_balance_check", (sitting) => payoutEntry(sitting, "cashOut", -1)],
-    ["ledger_signs_check", ({ userId }) => markerWithNoSitting(userId)],
+  test.each<[string, (tableSession: LedgerTableSession) => LedgerEntry]>([
+    [
+      "wallets_balance_check",
+      (tableSession) => payoutEntry(tableSession, "cashOut", -1),
+    ],
+    ["ledger_signs_check", ({ userId }) => markerWithNoTableSession(userId)],
     [
       "ledger_table_code_check",
-      (sitting) => ({ ...seatMarkerEntry(sitting, "a"), tableId: "main" }),
+      (tableSession) => ({
+        ...seatMarkerEntry(tableSession, "a"),
+        tableId: "main",
+      }),
     ],
   ])("is false for one that breaks %s", async (constraint, entryFor) => {
-    const { userId, sitting } = await seatedWith(700);
+    const { userId, tableSession } = await seatedWith(700);
 
-    const recording = recordEntries(client, [entryFor(sitting)]);
+    const recording = recordEntries(client, [entryFor(tableSession)]);
 
     await expect(recording).rejects.toMatchObject({
       code: "23514",
@@ -958,14 +966,14 @@ describe("isMovementRefused", () => {
   });
 
   test("is false when the wallet was locked for too long", async () => {
-    const { userId, sitting } = await seatedWith(700);
+    const { userId, tableSession } = await seatedWith(700);
     const holder = await connect();
     await holder.query("BEGIN");
     await holdWallet(userId)(holder);
     await client.query("BEGIN");
     await client.query("SET LOCAL lock_timeout = '50ms'");
 
-    const recording = cashOut(sitting, 700);
+    const recording = cashOut(tableSession, 700);
 
     await expect(recording).rejects.toMatchObject({ code: "55P03" });
     await expect(recording).rejects.not.toSatisfy(refusedFor(userId));
@@ -984,7 +992,7 @@ describe("saving an account", () => {
     async (_name, balanceCents, isInDebt, expectedCents) => {
       const userId = await playerWith(client, balanceCents);
       if (isInDebt) {
-        await owe(userId);
+        await owe(client, userId);
       }
 
       await save(userId);
@@ -997,7 +1005,7 @@ describe("saving an account", () => {
     const userId = await brokeInDebt();
     await declareBankruptcy(client, userId, new Date());
     await setBalance(client, userId, LOW_CENTS);
-    await owe(userId);
+    await owe(client, userId);
 
     await save(userId);
 
@@ -1011,7 +1019,7 @@ describe("saving an account", () => {
     const userId = await playerWith(client, LOW_CENTS);
     const accountId = await save(userId);
     await setBalance(client, userId, 0);
-    await owe(userId);
+    await owe(client, userId);
 
     await savedGrants(client, userId, accountId);
 
@@ -1020,7 +1028,7 @@ describe("saving an account", () => {
 
   test("pays nothing without the account's row", async () => {
     const userId = await playerWith(client, LOW_CENTS);
-    await owe(userId);
+    await owe(client, userId);
 
     await savedGrants(client, userId, crypto.randomUUID());
 
@@ -1031,7 +1039,7 @@ describe("saving an account", () => {
 
   test("from a seat clears the debt and leaves the top-up for later", async () => {
     const { userId } = await seatedWith(LOW_CENTS);
-    await owe(userId);
+    await owe(client, userId);
 
     await save(userId);
 
@@ -1039,11 +1047,11 @@ describe("saving an account", () => {
   });
 });
 
-describe("a saved player's sitting that ends", () => {
+describe("a saved player's table session that ends", () => {
   test("isn't topped up by an earlier payment", async () => {
-    const { userId, sitting } = await savedAtTable(LOW_CENTS);
+    const { userId, tableSession } = await savedAtTable(LOW_CENTS);
 
-    await leaveHand(sitting, LOW_CENTS);
+    await leaveHand(tableSession, LOW_CENTS);
 
     expect(await readWallet(client, userId)).toEqual(
       wallet(LOW_CENTS, 0, "main"),
@@ -1051,18 +1059,18 @@ describe("a saved player's sitting that ends", () => {
   });
 
   test("is topped up once for a cash-out that lands twice", async () => {
-    const { userId, sitting } = await savedAtTable(LOW_CENTS);
-    await cashOut(sitting, LOW_CENTS);
+    const { userId, tableSession } = await savedAtTable(LOW_CENTS);
+    await cashOut(tableSession, LOW_CENTS);
     await setBalance(client, userId, 0);
 
-    await cashOut(sitting, LOW_CENTS);
+    await cashOut(tableSession, LOW_CENTS);
 
     expect(await readWallet(client, userId)).toEqual(wallet(0));
   });
 
   test("is topped up once for a cash-out sent twice at the same time", async () => {
-    const { userId, sitting } = await savedAtTable(LOW_CENTS);
-    const payouts = [payoutEntry(sitting, "cashOut", LOW_CENTS)];
+    const { userId, tableSession } = await savedAtTable(LOW_CENTS);
+    const payouts = [payoutEntry(tableSession, "cashOut", LOW_CENTS)];
 
     await race(holdWallet(userId), [
       (own) => recordEntries(own, payouts),
@@ -1075,10 +1083,10 @@ describe("a saved player's sitting that ends", () => {
   });
 
   test("isn't topped up again after a rich one", async () => {
-    const { userId, sitting } = await savedAtTable(RICH_CENTS);
-    await cashOut(sitting, RICH_CENTS);
+    const { userId, tableSession } = await savedAtTable(RICH_CENTS);
+    await cashOut(tableSession, RICH_CENTS);
     await setBalance(client, userId, LOW_CENTS);
-    const next = sittingOf(userId);
+    const next = tableSessionOf(userId);
     await buyIn(client, next);
 
     await cashOut(next, LOW_CENTS);
@@ -1087,9 +1095,9 @@ describe("a saved player's sitting that ends", () => {
   });
 
   test("is topped up after a refund too", async () => {
-    const { userId, sitting } = await savedAtTable(LOW_CENTS);
+    const { userId, tableSession } = await savedAtTable(LOW_CENTS);
 
-    await refundBuyIn(client, sitting);
+    await refundBuyIn(client, tableSession);
 
     expect(await readWallet(client, userId)).toEqual(
       wallet(SAVED_BALANCE_CENTS),
@@ -1097,9 +1105,9 @@ describe("a saved player's sitting that ends", () => {
   });
 
   test("isn't topped up while they're still a guest", async () => {
-    const { userId, sitting } = await seatedWith(LOW_CENTS);
+    const { userId, tableSession } = await seatedWith(LOW_CENTS);
 
-    await cashOut(sitting, LOW_CENTS);
+    await cashOut(tableSession, LOW_CENTS);
 
     expect(await readWallet(client, userId)).toEqual(wallet(LOW_CENTS));
   });
@@ -1108,7 +1116,9 @@ describe("a saved player's sitting that ends", () => {
 test.each<
   [
     string,
-    (sitting: LedgerSitting) => Promise<MarkerResult | number | null | void>,
+    (
+      tableSession: LedgerTableSession,
+    ) => Promise<MarkerResult | number | null | void>,
   ]
 >([
   ["takeMarker", ({ userId }) => takeMarker(client, userId, "a")],
@@ -1117,37 +1127,43 @@ test.each<
     "declareBankruptcy",
     ({ userId }) => declareBankruptcy(client, userId, TODAY),
   ],
-  ["buyIn", (sitting) => buyIn(client, sitting)],
-  ["refundBuyIn", (sitting) => refundBuyIn(client, sitting)],
+  ["buyIn", (tableSession) => buyIn(client, tableSession)],
+  ["refundBuyIn", (tableSession) => refundBuyIn(client, tableSession)],
   [
     "recordEntries",
-    (sitting) => recordEntries(client, [seatMarkerEntry(sitting, "a")]),
+    ({ userId }) =>
+      recordEntries(client, [
+        {
+          ...markerWithNoTableSession(userId),
+          balanceChangeCents: MARKER_CENTS,
+        },
+      ]),
   ],
   [
     "savedGrants",
     ({ userId }) => savedGrants(client, userId, crypto.randomUUID()),
   ],
 ])("%s takes one statement", async (_name, run) => {
-  const sitting = sittingOf(await brokeInDebt(minBetCents - 1));
+  const tableSession = tableSessionOf(await brokeInDebt(minBetCents - 1));
   const query = vi.spyOn(client, "query");
 
-  await run(sitting);
+  await run(tableSession);
 
   expect(query).toHaveBeenCalledOnce();
 });
 
 test("the ledger adds up to the wallet after movements of every kind at once", async () => {
-  const { userId, sitting } = await seatedWith(LOW_CENTS);
+  const { userId, tableSession } = await seatedWith(LOW_CENTS);
 
   await atOnce<unknown>([
-    (own) => recordEntries(own, [payoutEntry(sitting, "cashOut", 0)]),
+    (own) => recordEntries(own, [payoutEntry(tableSession, "cashOut", 0)]),
     (own) => takeMarker(own, userId, "a"),
     (own) => takeMarker(own, userId, "b"),
     (own) => repayDebt(own, userId, "a", 25_000),
     (own) => repayDebt(own, userId, "a", 25_000),
     (own) => declareBankruptcy(own, userId, TODAY),
-    (own) => buyIn(own, sittingOf(userId)),
-    (own) => refundBuyIn(own, sittingOf(userId)),
+    (own) => buyIn(own, tableSessionOf(userId)),
+    (own) => refundBuyIn(own, tableSessionOf(userId)),
   ]);
 
   expect(await walletsOffTheirLedger()).toEqual([]);

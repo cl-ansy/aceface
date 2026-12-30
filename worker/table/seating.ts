@@ -1,7 +1,7 @@
 import type { GameClientMessage, HostRefusal } from "@aceface/engine";
 
 import { buyIn, openWallet, refundBuyIn } from "../money.ts";
-import type { LedgerSitting } from "../money.ts";
+import type { LedgerTableSession } from "../money.ts";
 import { withClient } from "../postgres.ts";
 import type { Sender } from "./hostedTable.ts";
 import { walletOf } from "./outboxItems.ts";
@@ -133,7 +133,7 @@ export function createSeating<Seat extends number, Reason extends string>(
       return join(
         pendingSit,
         await answerInTime(
-          withClient((client) => buyIn(client, ledgerSitting(pendingSit))),
+          withClient((client) => buyIn(client, ledgerTableSession(pendingSit))),
           "Postgres took too long to answer a buy-in",
         ),
       );
@@ -189,7 +189,7 @@ export function createSeating<Seat extends number, Reason extends string>(
   async function refund(pendingSit: PendingSit<Seat>): Promise<void> {
     try {
       await withClient((client) =>
-        refundBuyIn(client, ledgerSitting(pendingSit)),
+        refundBuyIn(client, ledgerTableSession(pendingSit)),
       );
       // Another try can have finished first, and someone else be sitting down.
       if (currentRecord().pendingSit === pendingSit) {
@@ -205,7 +205,10 @@ export function createSeating<Seat extends number, Reason extends string>(
     }
   }
 
-  function ledgerSitting({ ref, userId }: PendingSit<Seat>): LedgerSitting {
+  function ledgerTableSession({
+    ref,
+    userId,
+  }: PendingSit<Seat>): LedgerTableSession {
     return { userId, tableId: name, ref };
   }
 

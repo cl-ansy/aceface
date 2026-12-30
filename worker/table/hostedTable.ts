@@ -14,7 +14,7 @@ import type {
 import { parseLobbyTable } from "../../apiContract.ts";
 import type { GameName } from "../../apiContract.ts";
 import { seatMarkerEntry } from "../ledgerEntries.ts";
-import type { LedgerSitting } from "../money.ts";
+import type { LedgerTableSession } from "../money.ts";
 import { nextAlarmAt } from "./alarmTime.ts";
 import { createOutboxSender } from "./outbox.ts";
 import { createLobbyReports } from "./lobbyReports.ts";
@@ -64,9 +64,9 @@ export type HostedTable = LobbyReports & {
     sender: Sender,
     message: string | ArrayBuffer,
   ) => Promise<void>;
-  /** Lends to the player in this sitting. A request for one that's over is too late. */
+  /** Lends to the player in this table session. A request for one that's over is too late. */
   readonly takeMarker: (
-    sitting: LedgerSitting,
+    tableSession: LedgerTableSession,
     key: string,
   ) => Promise<SeatMarkerResult>;
   /** Tells a new socket what Postgres has for it, on clients it shares with the others that arrive. */

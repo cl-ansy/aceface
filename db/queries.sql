@@ -13,8 +13,8 @@ SELECT "user"."id", "user"."createdAt" AS joined_at,
   coalesce("user"."username", "user"."name") AS name,
   wallets.balance_cents, wallets.debt_cents,
   ARRAY(
-    SELECT table_code FROM open_sittings
-    WHERE open_sittings.user_id = "user"."id"
+    SELECT table_code FROM table_sessions
+    WHERE table_sessions.user_id = "user"."id" AND closed_at IS NULL
   ) AS seated_at
 FROM "user"
 LEFT JOIN wallets ON wallets.user_id = "user"."id"
@@ -121,42 +121,37 @@ SELECT wallets.balance_cents = sums.balance_cents
 FROM wallets, totals, sums
 WHERE wallets.user_id = :'player_id';
 
--- name: sitting_audit
--- Buy-in + markers at the seat + round nets = what was paid out, for each sitting. A sitting that's over should leave 0 unexplained. One still open shows what's at the seat.
-WITH sittings AS (
-  SELECT table_code, ref, min(id) AS first_id,
-    min(created_at) AS started_at,
+-- name: table_session_audit
+-- Buy-in + markers at the seat + round nets = what was paid out, for each table session. One that's over should leave 0 unexplained. One still open shows what's at the seat.
+WITH moved AS (
+  SELECT table_session_id,
     coalesce(-sum(balance_change_cents) FILTER (WHERE kind = 'buyIn')::bigint, 0)
       AS buy_in_cents,
+    coalesce(sum(debt_change_cents) FILTER (WHERE kind = 'marker')::bigint, 0)
+      AS marker_cents,
     coalesce(sum(balance_change_cents) FILTER (WHERE kind <> 'buyIn')::bigint, 0)
-      AS paid_out_cents,
-    bool_or(kind IN ('refund', 'cashOut')) AS is_over
+      AS paid_out_cents
   FROM ledger
-  WHERE user_id = :'player_id' AND table_code <> 'wallet'
-  GROUP BY table_code, ref
-), markers AS (
-  SELECT sitting_ref::text AS ref, sum(debt_change_cents)::bigint AS cents
-  FROM ledger
-  WHERE user_id = :'player_id' AND sitting_ref IS NOT NULL
-  GROUP BY sitting_ref
+  WHERE user_id = :'player_id' AND table_session_id IS NOT NULL
+  GROUP BY table_session_id
 ), nets AS (
-  SELECT sitting_ref::text AS ref, count(*) AS rounds, sum(net_cents)::bigint AS cents
+  SELECT table_session_id, count(*) AS rounds, sum(net_cents)::bigint AS cents
   FROM round_players
   WHERE user_id = :'player_id'
-  GROUP BY sitting_ref
+  GROUP BY table_session_id
 )
-SELECT sittings.table_code, sittings.ref, sittings.started_at,
-  sittings.is_over, coalesce(nets.rounds, 0) AS rounds,
-  sittings.buy_in_cents,
-  coalesce(markers.cents, 0) AS marker_cents,
+SELECT table_sessions.table_code, table_sessions.id, table_sessions.opened_at,
+  table_sessions.closed_at IS NOT NULL AS is_over,
+  coalesce(nets.rounds, 0) AS rounds,
+  moved.buy_in_cents, moved.marker_cents,
   coalesce(nets.cents, 0) AS net_cents,
-  sittings.paid_out_cents,
-  sittings.buy_in_cents + coalesce(markers.cents, 0) + coalesce(nets.cents, 0)
-    - sittings.paid_out_cents AS unexplained_cents
-FROM sittings
-LEFT JOIN markers ON markers.ref = sittings.ref
-LEFT JOIN nets ON nets.ref = sittings.ref
-ORDER BY sittings.first_id;
+  moved.paid_out_cents,
+  moved.buy_in_cents + moved.marker_cents + coalesce(nets.cents, 0)
+    - moved.paid_out_cents AS unexplained_cents
+FROM moved
+JOIN table_sessions ON table_sessions.id = moved.table_session_id
+LEFT JOIN nets ON nets.table_session_id = moved.table_session_id
+ORDER BY table_sessions.opened_at;
 
 
 -- LEADERBOARDS (#21) -------------------------------------------------------------
@@ -183,7 +178,7 @@ GROUP BY run
 ORDER BY best_worth_cents DESC, run;
 
 -- name: peak_worth_at_a_table
--- The same peak counted after every round, so it finds one the player lost again before they left. Of what else can move mid-sitting, only a grant changes it, such as the one that clears the debt when an account is saved. A marker adds chips and debt alike.
+-- The same peak counted after every round, so it finds one the player lost again before they left. Of what else can move mid-session, only a grant changes it, such as the one that clears the debt when an account is saved. A marker adds chips and debt alike.
 WITH grants AS MATERIALIZED (
   SELECT id, created_at, balance_change_cents - debt_change_cents AS worth_cents
   FROM ledger
@@ -193,7 +188,7 @@ SELECT max(peak_cents) AS peak_worth_cents
 FROM (
   SELECT -buy_ins.balance_change_cents - buy_ins.debt_after_cents
     + sum(round_players.net_cents) OVER (
-        PARTITION BY round_players.sitting_ref
+        PARTITION BY round_players.table_session_id
         ORDER BY round_players.ended_at, round_players.round_id
       )::bigint
     + coalesce((
@@ -204,7 +199,7 @@ FROM (
   FROM ledger AS buy_ins
   JOIN round_players
     ON round_players.user_id = buy_ins.user_id
-    AND round_players.sitting_ref::text = buy_ins.ref
+    AND round_players.table_session_id = buy_ins.table_session_id
   WHERE buy_ins.user_id = :'player_id' AND buy_ins.kind = 'buyIn'
 ) AS after_each_round;
 
@@ -322,33 +317,28 @@ FROM (
   GROUP BY refills.from_time
 ) AS lots;
 
--- name: sitting_net
--- What a player has won or lost in one sitting. The time only narrows what's read, with an hour to spare since the table and the database have a clock each.
+-- name: table_session_net
+-- What a player has won or lost in one table session. The time only narrows what's read, with an hour to spare since the table and the database have a clock each.
 SELECT count(*) AS rounds, coalesce(sum(round_players.net_cents)::bigint, 0) AS net_cents
-FROM ledger AS buy_ins
+FROM table_sessions
 JOIN round_players
-  ON round_players.user_id = buy_ins.user_id
-  AND round_players.sitting_ref::text = buy_ins.ref
-  AND round_players.ended_at >= buy_ins.created_at - interval '1 hour'
-WHERE buy_ins.user_id = :'player_id' AND buy_ins.table_code = :'sitting_table_code'
-  AND buy_ins.ref = :'sitting_ref' AND buy_ins.kind = 'buyIn';
+  ON round_players.user_id = table_sessions.user_id
+  AND round_players.table_session_id = table_sessions.id
+  AND round_players.ended_at >= table_sessions.opened_at - interval '1 hour'
+WHERE table_sessions.id = :'table_session_id';
 
 -- name: table_session_board
 -- The same for everyone sitting at a table now.
-SELECT open_sittings.user_id, count(round_players.round_id) AS rounds,
+SELECT table_sessions.user_id, count(round_players.round_id) AS rounds,
   coalesce(sum(round_players.net_cents)::bigint, 0) AS net_cents
-FROM open_sittings
-JOIN ledger AS buy_ins
-  ON buy_ins.user_id = open_sittings.user_id
-  AND buy_ins.table_code = open_sittings.table_code
-  AND buy_ins.ref = open_sittings.ref AND buy_ins.kind = 'buyIn'
+FROM table_sessions
 LEFT JOIN round_players
-  ON round_players.user_id = open_sittings.user_id
-  AND round_players.sitting_ref::text = open_sittings.ref
-  AND round_players.ended_at >= buy_ins.created_at - interval '1 hour'
-WHERE open_sittings.table_code = :'table_code'
-GROUP BY open_sittings.user_id
-ORDER BY net_cents DESC, open_sittings.user_id;
+  ON round_players.user_id = table_sessions.user_id
+  AND round_players.table_session_id = table_sessions.id
+  AND round_players.ended_at >= table_sessions.opened_at - interval '1 hour'
+WHERE table_sessions.table_code = :'table_code' AND closed_at IS NULL
+GROUP BY table_sessions.user_id
+ORDER BY net_cents DESC, table_sessions.user_id;
 
 
 -- TROPHY SHELF (#128) ------------------------------------------------------------
@@ -402,7 +392,7 @@ WITH worths AS (
   SELECT id,
     -- A marker lent at a seat puts its chips there, and not in the wallet.
     balance_after_cents - debt_after_cents
-      + CASE WHEN sitting_ref IS NULL THEN 0 ELSE debt_change_cents END
+      + CASE WHEN table_session_id IS NULL THEN 0 ELSE debt_change_cents END
       AS worth_cents,
     count(*) FILTER (WHERE kind IN ('marker', 'bankruptcy'))
       OVER (ORDER BY id) AS refill
@@ -475,23 +465,23 @@ ORDER BY tables.game;
 -- name: last_credits_doubled
 -- Rounds where a won double took the last of what the player had at the table.
 WITH chips AS (
-  SELECT ref AS sitting, '-infinity'::timestamptz AS at,
+  SELECT table_session_id, '-infinity'::timestamptz AS at,
     NULL::bigint AS round_id, NULL::smallint AS seat,
     NULL::bigint AS wagered_cents, -balance_change_cents AS change_cents
   FROM ledger
   WHERE user_id = :'player_id' AND kind = 'buyIn'
   UNION ALL
-  SELECT sitting_ref::text, created_at, NULL, NULL, NULL, debt_change_cents
+  SELECT table_session_id, created_at, NULL, NULL, NULL, debt_change_cents
   FROM ledger
-  WHERE user_id = :'player_id' AND sitting_ref IS NOT NULL
+  WHERE user_id = :'player_id' AND kind = 'marker' AND table_session_id IS NOT NULL
   UNION ALL
-  SELECT sitting_ref::text, ended_at, round_id, seat, wagered_cents, net_cents
+  SELECT table_session_id, ended_at, round_id, seat, wagered_cents, net_cents
   FROM round_players
   WHERE user_id = :'player_id'
 ), played AS (
   SELECT round_id, seat, wagered_cents,
     sum(change_cents) OVER (
-      PARTITION BY sitting ORDER BY at, round_id
+      PARTITION BY table_session_id ORDER BY at, round_id
       ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
     )::bigint AS had_cents
   FROM chips
@@ -511,12 +501,9 @@ ORDER BY played.round_id;
 -- WHAT THE WORKER RUNS TODAY -----------------------------------------------------
 -- 100 is the engine's BROKE_BELOW_CENTS, and 100000 MARKER_CENTS,
 -- STARTING_GRANT_CENTS and the Worker's SAVED_BALANCE_CENTS. The functions are in
--- migrations/0002_money_functions.sql. repay_debt, declare_bankruptcy and
--- saved_grants are there too, and called the same way. The two that count
--- guesses and emails are in migrations/0003_account_functions.sql, with those that
--- set a password, and their limits are the Worker's. create_lobby and
--- place_in_lobby are in migrations/0006_hosted_lobbies.sql and close_lobby in
--- 0007_lobby_closing.sql, and their limits are the Worker's too.
+-- migrations/, most of them in 0002_money_functions.sql, and the last file with one
+-- has it as it is now. repay_debt, declare_bankruptcy and saved_grants are called
+-- the same way as those here. The limits are arguments, and the Worker has them.
 
 -- name: open_wallet
 -- Gives a new player their wallet and the starting grant, once.
@@ -525,8 +512,8 @@ INSERT INTO ledger
 VALUES (:'new_player_id', 'wallet', 'signup', 'grant', 100000, 0);
 
 -- name: buy_in
--- Takes the whole wallet to a table, unless the player has a sitting open or this one was refunded. It says how much it was, on a repeat too, or null.
-SELECT buy_in(:'new_player_id', :'table_code', :'new_sitting_ref') AS taken_cents;
+-- Takes the whole wallet to a table, unless the player has a table session open or this one was refunded. It says how much it was, on a repeat too, or null.
+SELECT buy_in(:'new_player_id', :'table_code', :'new_table_session_id') AS taken_cents;
 
 -- name: read_wallet
 -- A player's wallet, whether they went bankrupt today, and the table with their money. A seat they're in comes before a hand they left.
@@ -536,38 +523,33 @@ SELECT wallets.balance_cents, wallets.debt_cents,
     WHERE ledger.user_id = wallets.user_id AND ledger.table_code = 'wallet'
       AND ledger.ref = :'utc_day' AND ledger.kind = 'bankruptcy'
   ) AS is_bankrupt_today,
-  open_sittings.table_code
+  table_sessions.table_code
 FROM wallets
-LEFT JOIN open_sittings ON open_sittings.user_id = wallets.user_id
+LEFT JOIN table_sessions
+  ON table_sessions.user_id = wallets.user_id AND table_sessions.closed_at IS NULL
 WHERE wallets.user_id = :'new_player_id'
 ORDER BY
   EXISTS (
     SELECT FROM ledger
-    WHERE ledger.user_id = open_sittings.user_id
-      AND ledger.table_code = open_sittings.table_code
-      AND ledger.ref = open_sittings.ref AND ledger.kind = 'earlyCashOut'
+    WHERE ledger.table_session_id = table_sessions.id
+      AND ledger.kind = 'earlyCashOut'
   ),
-  (
-    SELECT id FROM ledger
-    WHERE ledger.user_id = open_sittings.user_id
-      AND ledger.table_code = open_sittings.table_code
-      AND ledger.ref = open_sittings.ref AND ledger.kind = 'buyIn'
-  )
+  table_sessions.opened_at
 LIMIT 1;
 
 -- name: refund
 -- Gives a buy-in back. With none to give back it still leaves a row, which keeps out one that arrives late. A player who saved their account is then topped up, once, if no table has money of theirs.
-SELECT refund(:'new_player_id', :'table_code', :'new_sitting_ref', 100000);
+SELECT refund(:'new_player_id', :'table_code', :'new_table_session_id', 100000);
 
 -- name: cash_out
--- Pays a player what they leave a table with, and ends the sitting, with the same top-up after it. Early cash-outs and markers lent at a seat go in the same way, and one call takes many players' entries.
+-- Pays a player what they leave a table with, and ends the table session, with the same top-up after it. Early cash-outs and markers lent at a seat go in the same way, and one call takes many players' entries.
 SELECT record_entries(jsonb_build_array(jsonb_build_object(
   'kind', 'cashOut', 'userId', :'seated_player_id',
-  'tableCode', :'seated_table_code', 'ref', :'seated_sitting_ref',
+  'tableCode', :'seated_table_code', 'ref', :'seated_table_session_id',
   'balanceChangeCents', :cash_out_cents, 'debtChangeCents', 0)), 100000);
 
 -- name: take_marker
--- Lends a marker, only to a player who is broke with no money at a table. Either way it says what the wallet has, and which sitting has their money.
+-- Lends a marker, only to a player who is broke with no money at a table. Either way it says what the wallet has, and which table session has their money.
 SELECT * FROM take_marker(:'new_player_id', :'marker_key', :'utc_day', 100, 100000);
 
 -- name: player_names
@@ -633,8 +615,9 @@ WITH visited AS (
   ON CONFLICT DO NOTHING
 )
 SELECT code, games, EXISTS (
-  SELECT FROM open_sittings
-  WHERE user_id = :'new_player_id' AND starts_with(table_code, visited.code || '-')
+  SELECT FROM table_sessions
+  WHERE user_id = :'new_player_id' AND closed_at IS NULL
+    AND starts_with(table_code, visited.code || '-')
 ) AS has_seat
 FROM visited;
 
@@ -653,8 +636,9 @@ WITH visited AS (
         ELSE cardinality(array_positions(games, :'lobby_table_game'::text))
           >= :lobby_table_number END
       OR EXISTS (
-        SELECT FROM open_sittings
+        SELECT FROM table_sessions
         WHERE user_id = :'new_player_id' AND table_code = :'lobby_table_name'
+          AND closed_at IS NULL
       )
     )
   RETURNING code
@@ -722,8 +706,8 @@ SELECT reserve_email(:'email', :'ip', now(), 5, 10, 20, 500) AS reservation;
 --   details have moved to R2. They'd have to be counted first.
 -- What was bet at roulette, by number or kind of bet: only in round_details,
 --   since there's no row for each chip. The number that came up is in rounds.
--- Rounds a table dropped after failing to save 200 of them. sitting_audit shows
---   the gap as unexplained credits.
+-- Rounds a table dropped after failing to save 200 of them. table_session_audit
+--   shows the gap as unexplained credits.
 -- Tables where no round finished, and who made a table or what it was called
 --   once it's gone, since only live_tables has those.
 -- Rounds played before this ships: the move to Postgres starts empty.

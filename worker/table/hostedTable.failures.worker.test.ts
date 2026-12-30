@@ -27,7 +27,7 @@ import {
   join,
   leave,
   leftUnpaid,
-  openSittingOf,
+  openTableSessionOf,
   outboxSent,
   PAYOUT,
   payouts,
@@ -386,7 +386,7 @@ describe("money Postgres doesn't have yet", () => {
     const { guest, player } = await brokeAtSeat();
     await refuseLedger("NEW.kind = 'marker'");
     await blackjackTable().takeMarker(
-      await openSittingOf(guest),
+      await openTableSessionOf(guest),
       crypto.randomUUID(),
     );
     await leave(player, 3);
@@ -423,7 +423,7 @@ async function finishRound({
 
 /** As many unsent rounds as the table keeps, after a payout that's older than all of them. */
 async function fillOutbox(guest: Guest, dueAt: number): Promise<void> {
-  const { ref: sittingRef } = await openSittingOf(guest);
+  const { ref: tableSessionId } = await openTableSessionOf(guest);
   const payout = payoutEntry(
     { userId: guest.id, tableId: LOBBY_BLACKJACK, ref: OWED_REF },
     "cashOut",
@@ -439,7 +439,7 @@ async function fillOutbox(guest: Guest, dueAt: number): Promise<void> {
       {
         seat: 3,
         userId: guest.id,
-        sittingRef,
+        tableSessionId,
         wageredCents: BET_CENTS,
         netCents: BET_CENTS,
       },

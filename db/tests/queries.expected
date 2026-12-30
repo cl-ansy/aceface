@@ -59,8 +59,8 @@ wallet_is_the_sum|wrong_rows
 t|0
 (1 row)
 
-== sitting_audit
-table_code|ref|started_at|is_over|rounds|buy_in_cents|marker_cents|net_cents|paid_out_cents|unexplained_cents
+== table_session_audit
+table_code|id|opened_at|is_over|rounds|buy_in_cents|marker_cents|net_cents|paid_out_cents|unexplained_cents
 main|bbbbbbbb-0000-4000-8000-000000000001|<time>|t|3|100000|100000|0|200000|0
 roulette|bbbbbbbb-0000-4000-8000-000000000002|<time>|t|1|140000|0|-140000|0|0
 (2 rows)
@@ -113,7 +113,7 @@ most_hands
 2
 (1 row)
 
-== sitting_net
+== table_session_net
 rounds|net_cents
 3|0
 (1 row)
@@ -230,8 +230,8 @@ wallet_is_the_sum|wrong_rows
 t|0
 (1 row)
 
-== sitting_audit
-table_code|ref|started_at|is_over|rounds|buy_in_cents|marker_cents|net_cents|paid_out_cents|unexplained_cents
+== table_session_audit
+table_code|id|opened_at|is_over|rounds|buy_in_cents|marker_cents|net_cents|paid_out_cents|unexplained_cents
 main|aaaaaaaa-0000-4000-8000-000000000001|<time>|t|3|100000|0|14000|114000|0
 (1 row)
 
@@ -283,7 +283,7 @@ most_hands
 4
 (1 row)
 
-== sitting_net
+== table_session_net
 rounds|net_cents
 3|14000
 (1 row)
@@ -361,7 +361,7 @@ record_entries
 (1 row)
 
 == take_marker
-applied|balance_cents|debt_cents|is_bankrupt_today|entry_balance_change_cents|sitting_table_code|sitting_ref
+applied|balance_cents|debt_cents|is_bankrupt_today|entry_balance_change_cents|open_table_code|table_session_id
 f|100000|0|f|||
 (1 row)
 

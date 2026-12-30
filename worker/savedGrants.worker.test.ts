@@ -13,9 +13,7 @@ import {
   vi,
 } from "vitest";
 
-import { seatMarkerEntry } from "./ledgerEntries.ts";
-import { openWallet, recordEntries, SAVED_BALANCE_CENTS } from "./money.ts";
-import type { LedgerSitting } from "./money.ts";
+import { openWallet, SAVED_BALANCE_CENTS } from "./money.ts";
 import { requestPool } from "./postgres.ts";
 import {
   cookiesFrom,
@@ -25,6 +23,7 @@ import {
 } from "./testing/guest.ts";
 import type { Guest } from "./testing/guest.ts";
 import { changeBalance } from "./testing/ledger.ts";
+import { owe } from "./testing/postgresPlayers.ts";
 import { joinTable, stackTable } from "./testing/seats.ts";
 import type { TablePlayer } from "./testing/seats.ts";
 import { LOBBY_BLACKJACK, openTestLobby } from "./testing/testLobby.ts";
@@ -121,12 +120,6 @@ async function save(guest: Guest, email = newEmail()): Promise<string> {
   return cookiesFrom(response);
 }
 
-async function owe(userId: string): Promise<void> {
-  await recordEntries(db, [
-    seatMarkerEntry(sittingOf(userId), crypto.randomUUID()),
-  ]);
-}
-
 async function setBalance(userId: string, cents: number): Promise<void> {
   const { balanceCents } = await openWallet(db, userId);
   await changeBalance(userId, cents - balanceCents);
@@ -142,7 +135,7 @@ async function guestWith({
   const guest = await createGuest();
   await setBalance(guest.id, balanceCents);
   if (isInDebt) {
-    await owe(guest.id);
+    await owe(db, guest.id);
   }
   return guest;
 }
@@ -191,10 +184,6 @@ async function saveFrom(
   const cookie = await save(guest);
   await before.socket.closed;
   return join(cookie);
-}
-
-function sittingOf(userId: string): LedgerSitting {
-  return { userId, tableId: LOBBY_BLACKJACK, ref: crypto.randomUUID() };
 }
 
 describe("saving an account with no seat", () => {
@@ -250,7 +239,7 @@ test("a reset pays nothing", async () => {
   const email = newEmail();
   await save(guest, email);
   await setBalance(guest.id, LOW_CENTS);
-  await owe(guest.id);
+  await owe(db, guest.id);
 
   await setPassword(await link("/request-password-reset", email));
 

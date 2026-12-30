@@ -31,7 +31,7 @@ function largestRound(index: number): RoundEntry {
     players: SEAT_NUMBERS.map((seat) => ({
       seat,
       userId: crypto.randomUUID(),
-      sittingRef: crypto.randomUUID(),
+      tableSessionId: crypto.randomUUID(),
       wageredCents: -netCents,
       netCents,
     })),

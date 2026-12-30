@@ -25,6 +25,7 @@ type StoredMoneyEntry = {
   readonly balanceChangeCents: number;
   readonly debtChangeCents: number;
   readonly sittingRef?: string;
+  readonly tableSessionId?: string;
 };
 
 type StoredRoundEntry = {
@@ -38,6 +39,7 @@ type StoredRoundEntry = {
     readonly userId: string;
     readonly netCents: number;
     readonly sittingRef?: string;
+    readonly tableSessionId?: string;
     readonly wageredCents?: number;
   }>;
   readonly outcome?: string;

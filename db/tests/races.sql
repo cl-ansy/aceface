@@ -13,14 +13,16 @@ CREATE FUNCTION test.lock(player uuid) RETURNS text LANGUAGE sql AS $$
 $$;
 
 -- The movements, as the Worker calls them. dblink reads one column.
-CREATE FUNCTION test.buy_in(player uuid, sitting text) RETURNS text
+CREATE FUNCTION test.buy_in(player uuid, table_session text) RETURNS text
 LANGUAGE sql AS $$
-  SELECT format('SELECT buy_in(%L, ''main'', %L); ', player, sitting);
+  SELECT format('SELECT buy_in(%L, ''main'', %L); ', player,
+    test.session(player, table_session));
 $$;
 
-CREATE FUNCTION test.refund(player uuid, sitting text) RETURNS text
+CREATE FUNCTION test.refund(player uuid, table_session text) RETURNS text
 LANGUAGE sql AS $$
-  SELECT format('SELECT refund(%L, ''main'', %L, 100000); ', player, sitting);
+  SELECT format('SELECT refund(%L, ''main'', %L, 100000); ', player,
+    test.session(player, table_session));
 $$;
 
 CREATE FUNCTION test.marker(player uuid, key text) RETURNS text
@@ -41,36 +43,37 @@ LANGUAGE sql AS $$
     player, utc_day);
 $$;
 
-CREATE FUNCTION test.early_cash_out(player uuid, sitting text) RETURNS text
+CREATE FUNCTION test.early_cash_out(player uuid, table_session text) RETURNS text
 LANGUAGE sql AS $$
   SELECT format('SELECT record_entries(%L, 100000); ',
     jsonb_build_array(jsonb_build_object('kind', 'earlyCashOut', 'userId', player,
-      'tableCode', 'main', 'ref', sitting, 'balanceChangeCents', 60000,
+      'tableCode', 'main', 'ref', test.session(player, table_session),
+      'balanceChangeCents', 60000,
       'debtChangeCents', 0)));
 $$;
 
 -- The same checks and inserts without the lock, which the functions always take.
-CREATE FUNCTION test.unlocked_buy_in(player uuid, sitting text) RETURNS text
+CREATE FUNCTION test.unlocked_buy_in(player uuid, table_session text) RETURNS text
 LANGUAGE sql AS $$
   SELECT format('INSERT INTO ledger (user_id, table_code, ref, kind,
       balance_change_cents, debt_change_cents)
     SELECT user_id, ''main'', %2$L, ''buyIn'', -balance_cents, 0 FROM wallets
     WHERE user_id = %1$L
-      AND NOT EXISTS (SELECT FROM open_sittings
-        WHERE open_sittings.user_id = wallets.user_id)
+      AND NOT EXISTS (SELECT FROM table_sessions
+        WHERE table_sessions.user_id = wallets.user_id AND closed_at IS NULL)
       AND NOT EXISTS (SELECT FROM ledger WHERE ledger.user_id = wallets.user_id
         AND table_code = ''main'' AND ref = %2$L AND kind = ''refund''); ',
-    player, sitting);
+    player, test.session(player, table_session));
 $$;
 
-CREATE FUNCTION test.unlocked_refund(player uuid, sitting text) RETURNS text
+CREATE FUNCTION test.unlocked_refund(player uuid, table_session text) RETURNS text
 LANGUAGE sql AS $$
   SELECT format('INSERT INTO ledger (user_id, table_code, ref, kind,
       balance_change_cents, debt_change_cents)
     SELECT %1$L, ''main'', %2$L, ''refund'', coalesce((
       SELECT -balance_change_cents FROM ledger WHERE user_id = %1$L
         AND table_code = ''main'' AND ref = %2$L AND kind = ''buyIn''), 0), 0; ',
-    player, sitting);
+    player, test.session(player, table_session));
 $$;
 
 CREATE FUNCTION test.unlocked_marker(player uuid, key text) RETURNS text
@@ -79,8 +82,8 @@ LANGUAGE sql AS $$
       balance_change_cents, debt_change_cents)
     SELECT user_id, ''wallet'', %2$L, ''marker'', 100000, 100000 FROM wallets
     WHERE user_id = %1$L AND balance_cents < 100
-      AND NOT EXISTS (SELECT FROM open_sittings
-        WHERE open_sittings.user_id = wallets.user_id); ',
+      AND NOT EXISTS (SELECT FROM table_sessions
+        WHERE table_sessions.user_id = wallets.user_id AND closed_at IS NULL); ',
     player, key);
 $$;
 
@@ -100,15 +103,15 @@ LANGUAGE sql AS $$
     SELECT user_id, ''wallet'', %2$L, ''bankruptcy'', 100000, -debt_cents
     FROM wallets
     WHERE user_id = %1$L AND debt_cents > 0 AND balance_cents < 100
-      AND NOT EXISTS (SELECT FROM open_sittings
-        WHERE open_sittings.user_id = wallets.user_id); ',
+      AND NOT EXISTS (SELECT FROM table_sessions
+        WHERE table_sessions.user_id = wallets.user_id AND closed_at IS NULL); ',
     player, utc_day);
 $$;
 
-CREATE FUNCTION test.unlocked_early_cash_out(player uuid, sitting text)
+CREATE FUNCTION test.unlocked_early_cash_out(player uuid, table_session text)
 RETURNS text LANGUAGE sql AS $$
   SELECT format('SELECT test.move(%L, %L, ''earlyCashOut'', 60000, 0); ',
-    player, sitting);
+    player, table_session);
 $$;
 
 -- TWO BUY-INS
@@ -116,7 +119,7 @@ $$;
 SELECT test.new_player(100000) AS player \gset
 SELECT test.race(test.buy_in(:'player', 'one'),
   test.buy_in(:'player', 'two')) AS outcome \gset
-SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND min(ref) = 'one'
+SELECT test.ok(:'outcome' = 'done' AND count(*) = 1 AND min(ref) = test.session(:'player', 'one')
     AND min(balance_change_cents) = -100000,
   'of two buy-ins the first takes the money, and the second takes nothing')
 FROM ledger WHERE user_id = :'player' AND kind = 'buyIn';
@@ -251,8 +254,8 @@ SELECT test.race(test.unlocked_buy_in(:'player', 'one'),
 SELECT test.ok(:'outcome' = '23514' AND balance_cents = 0,
   '  without the lock, it finds no buy-in, and fails')
 FROM wallets WHERE user_id = :'player';
-SELECT test.ok(count(*) = 1, '  which leaves the sitting open')
-FROM open_sittings WHERE user_id = :'player';
+SELECT test.ok(count(*) = 1, '  which leaves the table session open')
+FROM table_sessions WHERE user_id = :'player' AND closed_at IS NULL;
 SELECT test.run('b', test.unlocked_refund(:'player', 'one')) \g /dev/null
 SELECT test.ok(balance_cents = 100000, '  and trying again gives the money back')
 FROM wallets WHERE user_id = :'player';
@@ -346,11 +349,13 @@ SELECT test.ok(
 SELECT test.move(:'low', 'one', 'buyIn', 0, 0),
   test.move(:'high', 'one', 'buyIn', 0, 0) \g /dev/null
 SELECT test.ok(
-  test.both_ways($$SELECT record_entries(jsonb_build_array(
-      jsonb_build_object('kind', 'cashOut', 'userId', %L, 'tableCode', 'main',
-        'ref', 'one', 'balanceChangeCents', 500, 'debtChangeCents', 0),
-      jsonb_build_object('kind', 'cashOut', 'userId', %L, 'tableCode', 'main',
-        'ref', 'one', 'balanceChangeCents', 500, 'debtChangeCents', 0)), 100000);$$,
+  test.both_ways($entries$SELECT record_entries(jsonb_build_array(
+      jsonb_build_object('kind', 'cashOut', 'userId', %1$L, 'tableCode', 'main',
+        'ref', test.session(%1$L, 'one'), 'balanceChangeCents', 500,
+        'debtChangeCents', 0),
+      jsonb_build_object('kind', 'cashOut', 'userId', %2$L, 'tableCode', 'main',
+        'ref', test.session(%2$L, 'one'), 'balanceChangeCents', 500,
+        'debtChangeCents', 0)), 100000);$entries$,
     :'low', :'high') = ARRAY['done', 'done'],
   'two tables'' entries for the same players in opposite orders don''t deadlock');
 SELECT test.ok(sum(balance_cents) = 1000, '  and each is paid once')
@@ -363,6 +368,7 @@ SELECT test.ok(
 -- SAVING ROUNDS
 
 SELECT test.new_player(0) AS player \gset
+SELECT test.move(:'player', 'round', 'buyIn', 0, 0) \g /dev/null
 SELECT uuidv7() AS instance \gset
 SELECT test.run('a', 'BEGIN; ' || test.lock(:'player')) \g /dev/null
 SELECT test.start('b', 'SET lock_timeout = ''1s''; ' || format(

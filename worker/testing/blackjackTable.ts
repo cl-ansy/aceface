@@ -16,7 +16,7 @@ import type { TablePlayer } from "./seats.ts";
 import { LOBBY_BLACKJACK, openTestLobby } from "./testLobby.ts";
 import { waitFor } from "./waitFor.ts";
 import { openWallet } from "../money.ts";
-import type { LedgerSitting } from "../money.ts";
+import type { LedgerTableSession } from "../money.ts";
 import { requestPool } from "../postgres.ts";
 import type { OutboxItem } from "../table/outboxItems.ts";
 import { RETRY_MS } from "../table/retries.ts";
@@ -252,21 +252,25 @@ export async function brokeAtSeat(): Promise<{
   return { guest, player };
 }
 
-export async function openSitting(guest: Guest): Promise<LedgerSitting | null> {
-  const { rows } = await db.query<LedgerSitting>(
-    `SELECT user_id AS "userId", table_code AS "tableId", ref
-     FROM open_sittings WHERE user_id = $1`,
+export async function openTableSession(
+  guest: Guest,
+): Promise<LedgerTableSession | null> {
+  const { rows } = await db.query<LedgerTableSession>(
+    `SELECT user_id AS "userId", table_code AS "tableId", id AS ref
+     FROM table_sessions WHERE user_id = $1 AND closed_at IS NULL`,
     [guest.id],
   );
   return rows[0] ?? null;
 }
 
-export async function openSittingOf(guest: Guest): Promise<LedgerSitting> {
-  const sitting = await openSitting(guest);
-  if (sitting === null) {
+export async function openTableSessionOf(
+  guest: Guest,
+): Promise<LedgerTableSession> {
+  const tableSession = await openTableSession(guest);
+  if (tableSession === null) {
     throw new Error("The player has no money at a table");
   }
-  return sitting;
+  return tableSession;
 }
 
 export function postMarker(guest: Guest, key: string): Promise<Response> {

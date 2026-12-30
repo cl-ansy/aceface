@@ -42,24 +42,24 @@ export type MarkerResult =
   | {
       readonly ok: false;
       readonly reason: "atTable";
-      /** The sitting that has the player's money, so its table says if they're broke. */
-      readonly sitting: LedgerSitting;
+      /** The table session that has the player's money, so its table says if they're broke. */
+      readonly tableSession: LedgerTableSession;
     };
 
-/** One player's time in a seat, as the ledger knows it. */
-export type LedgerSitting = {
+/** One player's stay at a table, as the ledger knows it. Its `ref` is the id of its row in `table_sessions`. */
+export type LedgerTableSession = {
   readonly userId: string;
   readonly tableId: string;
   readonly ref: string;
 };
 
 /** A movement a table has already made and Postgres doesn't have yet. */
-export type LedgerEntry = LedgerSitting & {
+export type LedgerEntry = LedgerTableSession & {
   readonly kind: "marker" | "earlyCashOut" | "cashOut";
   readonly balanceChangeCents: number;
   readonly debtChangeCents: number;
-  /** The sitting a marker was lent in, which the schema requires on one lent at a seat. */
-  readonly sittingRef?: string;
+  /** The table session a marker was lent in, which the schema requires on one lent at a seat. */
+  readonly tableSessionId?: string;
 };
 
 type WalletRow = {
@@ -67,14 +67,14 @@ type WalletRow = {
   readonly debt_cents: number;
   readonly is_bankrupt_today: boolean;
   /** Null when the player has no money at a table. */
-  readonly sitting_table_code: string | null;
+  readonly open_table_code: string | null;
 };
 
 type MovementRow = WalletRow & {
   readonly applied: boolean;
   /** Null when no ledger entry has the movement's key. */
   readonly entry_balance_change_cents: number | null;
-  readonly sitting_ref: string | null;
+  readonly table_session_id: string | null;
 };
 
 /** The player's wallet, or null before it's opened. */
@@ -89,25 +89,21 @@ export async function readWallet(
          WHERE ledger.user_id = wallets.user_id AND ledger.table_code = $2
            AND ledger.ref = $3 AND ledger.kind = 'bankruptcy'
        ) AS is_bankrupt_today,
-       open_sittings.table_code AS sitting_table_code
+       table_sessions.table_code AS open_table_code
      FROM wallets
-     LEFT JOIN open_sittings ON open_sittings.user_id = wallets.user_id
+     LEFT JOIN table_sessions
+       ON table_sessions.user_id = wallets.user_id
+       AND table_sessions.closed_at IS NULL
      WHERE wallets.user_id = $1
-     -- A sitting with an early cash-out has only a hand left in it. Of the
-     -- others, the earliest buy-in took the whole wallet.
+     -- A session with an early cash-out has only a hand left in it. Of the
+     -- others, the earliest took the whole wallet.
      ORDER BY
        EXISTS (
          SELECT FROM ledger
-         WHERE ledger.user_id = open_sittings.user_id
-           AND ledger.table_code = open_sittings.table_code
-           AND ledger.ref = open_sittings.ref AND ledger.kind = 'earlyCashOut'
+         WHERE ledger.table_session_id = table_sessions.id
+           AND ledger.kind = 'earlyCashOut'
        ),
-       (
-         SELECT id FROM ledger
-         WHERE ledger.user_id = open_sittings.user_id
-           AND ledger.table_code = open_sittings.table_code
-           AND ledger.ref = open_sittings.ref AND ledger.kind = 'buyIn'
-       )
+       table_sessions.opened_at
      LIMIT 1`,
     [userId, NO_TABLE, utcDay(new Date())],
   );
@@ -138,10 +134,10 @@ export async function openWallet(
 }
 
 /**
- * Lends one marker, only while the player is broke, or says which sitting has
- * their money. The sitting comes from the same read as whether the key was
+ * Lends one marker, only while the player is broke, or says which table session
+ * has their money. The session comes from the same read as whether the key was
  * ever lent, so a marker that isn't lent yet can't have been lent in an
- * earlier sitting: its debt is in the ledger before that ends.
+ * earlier one: its debt is in the ledger before that ends.
  */
 export async function takeMarker(
   client: Queryable,
@@ -157,10 +153,10 @@ export async function takeMarker(
   if (moved.entry_balance_change_cents !== null) {
     return accepted(moved);
   }
-  const { sitting_table_code: tableId, sitting_ref: ref } = moved;
+  const { open_table_code: tableId, table_session_id: ref } = moved;
   return tableId === null || ref === null
     ? refused("notBroke")
-    : { ok: false, reason: "atTable", sitting: { userId, tableId, ref } };
+    : { ok: false, reason: "atTable", tableSession: { userId, tableId, ref } };
 }
 
 /**
@@ -184,7 +180,7 @@ export async function recordEntries(
 
 /**
  * Whether a movement of this player's, sent alone, failed in a way that sending
- * it again can't fix: they have no wallet, the sitting isn't open, or their id is
+ * it again can't fix: they have no wallet, the table session isn't open or never was, or their id is
  * from before Postgres, which isn't a uuid. A table's own CHECK is never one,
  * since only a bug breaks it and a deploy can fix that.
  */
@@ -208,11 +204,11 @@ function isRaisedByLedger(error: unknown): boolean {
 /**
  * Takes the whole wallet to a table and says how much that was, on a repeat too,
  * even after a refund. Null, with nothing taken, while the player has another
- * sitting open or when this one's refund came before its buy-in ever landed.
+ * table session open or when this one's refund came before its buy-in ever landed.
  */
 export async function buyIn(
   client: Queryable,
-  { userId, tableId, ref }: LedgerSitting,
+  { userId, tableId, ref }: LedgerTableSession,
 ): Promise<number | null> {
   const { rows } = await againOnCheckViolation(() =>
     client.query<{ cents: number | null }>(
@@ -229,7 +225,7 @@ export async function buyIn(
  */
 export async function refundBuyIn(
   client: Queryable,
-  { userId, tableId, ref }: LedgerSitting,
+  { userId, tableId, ref }: LedgerTableSession,
 ): Promise<void> {
   try {
     await againOnCheckViolation(() =>
@@ -241,7 +237,7 @@ export async function refundBuyIn(
       ]),
     );
   } catch (error) {
-    // The sitting has paid out already, or the player has no wallet to give it back to.
+    // The table session has paid out already, or the player has no wallet to give it back to.
     if (!isMovementRefused(error, userId)) {
       throw error;
     }
@@ -335,7 +331,7 @@ function walletFrom(row: WalletRow): PlayerWallet {
     balanceCents: row.balance_cents,
     debtCents: row.debt_cents,
     isBankruptToday: row.is_bankrupt_today,
-    tableId: row.sitting_table_code,
+    tableId: row.open_table_code,
   };
 }
 

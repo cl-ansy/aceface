@@ -215,9 +215,9 @@ async function cleanedUp(): Promise<void> {
   await removed();
 }
 
-async function openSittings(guest: Guest): Promise<ReadonlyArray<string>> {
+async function openTableSessions(guest: Guest): Promise<ReadonlyArray<string>> {
   const { rows } = await db.query<{ table_code: string }>(
-    "SELECT table_code FROM open_sittings WHERE user_id = $1",
+    "SELECT table_code FROM table_sessions WHERE user_id = $1 AND closed_at IS NULL",
     [guest.id],
   );
   return rows.map(({ table_code }) => table_code);
@@ -339,7 +339,7 @@ describe("a sit while the player's money is at another table", () => {
     expect(refused).toEqual({ kind: "rejected", reason: "tableBusy" });
   });
 
-  test("moves no money and leaves no sitting when the other buy-in comes first", async () => {
+  test("moves no money and leaves no table session when the other buy-in comes first", async () => {
     const player = await join(owner);
     await player.nextWallet();
     const first = {
@@ -363,7 +363,7 @@ describe("a sit while the player's money is at another table", () => {
     );
 
     expect(await openWallet(db, owner.id)).toMatchObject({ balanceCents: 600 });
-    expect(await openSittings(owner)).toEqual([LOBBY_BLACKJACK]);
+    expect(await openTableSessions(owner)).toEqual([LOBBY_BLACKJACK]);
   });
 });
 
@@ -758,7 +758,7 @@ describe("a table that was deleted while its object ran", () => {
     await runAlarmAfter(RETRY_MS);
     await runAlarmAfter(2 * RETRY_MS);
     await waitFor(async () => {
-      expect(await openSittings(owner)).toEqual([]);
+      expect(await openTableSessions(owner)).toEqual([]);
     });
     await runCleanup();
     await removed();

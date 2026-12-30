@@ -260,14 +260,14 @@ describe("a round that's over", () => {
         {
           seat: 3,
           userId: "ann",
-          sittingRef: "ann-sitting",
+          tableSessionId: "ann-sitting",
           wageredCents: 1000,
           netCents: 1000,
         },
         {
           seat: 5,
           userId: "bob",
-          sittingRef: "bob-sitting",
+          tableSessionId: "bob-sitting",
           wageredCents: 1000,
           netCents: 1000,
         },

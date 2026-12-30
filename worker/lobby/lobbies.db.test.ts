@@ -20,7 +20,7 @@ import type {
   Placing,
 } from "./lobbies.ts";
 import { buyIn, refundBuyIn } from "../money.ts";
-import type { LedgerSitting } from "../money.ts";
+import type { LedgerTableSession } from "../money.ts";
 import { requestPool, withClient } from "../postgres.ts";
 import { insertUser, playerWith } from "../testing/postgresPlayers.ts";
 import { endClients, race } from "../testing/postgresRaces.ts";
@@ -40,7 +40,7 @@ const RUSH = 12;
 const db = requestPool();
 
 let userId: string;
-let sittings: Array<LedgerSitting> = [];
+let tableSessions: Array<LedgerTableSession> = [];
 
 beforeEach(async () => {
   await db.query("DELETE FROM lobbies");
@@ -50,10 +50,10 @@ beforeEach(async () => {
 afterEach(async () => {
   await endClients();
   // Or a later test's lobby with the same code would have their money in it.
-  for (const sitting of sittings) {
-    await refundBuyIn(db, sitting);
+  for (const tableSession of tableSessions) {
+    await refundBuyIn(db, tableSession);
   }
-  sittings = [];
+  tableSessions = [];
 });
 
 afterAll(() => db.end());
@@ -166,9 +166,9 @@ async function listedCodes(
 /** A player with their money at a table. */
 async function playerAt(tableId: string): Promise<string> {
   const id = await withClient((client) => playerWith(client, 100));
-  const sitting = { userId: id, tableId, ref: crypto.randomUUID() };
-  await buyIn(db, sitting);
-  sittings.push(sitting);
+  const tableSession = { userId: id, tableId, ref: crypto.randomUUID() };
+  await buyIn(db, tableSession);
+  tableSessions.push(tableSession);
   return id;
 }
 
