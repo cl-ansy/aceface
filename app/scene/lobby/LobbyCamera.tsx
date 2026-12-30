@@ -7,6 +7,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { REDUCED_MOTION_QUERY } from "@/lib/motion";
 import type { Placement } from "@/lib/table";
 import TableCamera from "@/scene/common/cameras/TableCamera";
+import { setViewLift, viewLift } from "@/scene/common/cameras/viewLift";
 import {
   changeAxes,
   GLIDE_MS,
@@ -38,12 +39,15 @@ type Trip = Glide & {
   readonly table: string | null;
   /** The camera's zoom as it set off. */
   readonly zoom: number;
+  /** How far the last table had lifted what it shows. */
+  readonly liftPx: number;
   readonly nearness: number;
   /** Null until its first frame, since what a table loads can hold that up. */
   startedAt: number | null;
 };
 
 const NO_ZOOM = 1;
+const NO_LIFT = 0;
 /** A useFrame priority. Under 0 it goes first, and R3F still renders. */
 const BEFORE_THE_REST = -1;
 const IN_LOBBY = 0;
@@ -126,6 +130,7 @@ export function LobbyCamera() {
       camera.position.copy(to.position);
       camera.quaternion.copy(to.turn);
       setZoom(camera, NO_ZOOM);
+      setViewLift(camera, NO_LIFT, screen);
       nearness.value = nearnessAt(table);
       setLanding({ table, hasGlided: false });
     } else {
@@ -138,6 +143,7 @@ export function LobbyCamera() {
         to,
         isOut: table === null,
         zoom: camera.zoom,
+        liftPx: viewLift(camera),
         nearness: nearness.value,
         startedAt: null,
       };
@@ -146,7 +152,7 @@ export function LobbyCamera() {
     invalidate();
   }, [isElsewhere, table, place, places, width, height, setLanding]);
 
-  useFrame(() => {
+  useFrame(({ size }) => {
     const current = trip.current;
     if (current === null || ref.current === null) {
       return;
@@ -156,6 +162,11 @@ export function LobbyCamera() {
     const share = Math.min((now - current.startedAt) / GLIDE_MS, 1);
     moveOnGlide(ref.current, current, share);
     setZoom(ref.current, MathUtils.lerp(current.zoom, NO_ZOOM, share));
+    setViewLift(
+      ref.current,
+      MathUtils.lerp(current.liftPx, NO_LIFT, share),
+      size,
+    );
     nearness.value = MathUtils.lerp(
       current.nearness,
       nearnessAt(current.table),

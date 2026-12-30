@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { MathUtils, Matrix4 } from "three";
+import { MathUtils, Matrix4, Vector3 } from "three";
 import type { Camera } from "three";
 import { invalidate, useFrame, useThree } from "@react-three/fiber";
 import { CameraControls } from "@react-three/drei";
@@ -7,6 +7,7 @@ import type CameraControlsPrimitive from "camera-controls";
 import { useAtomValue, useStore } from "jotai";
 
 import { REDUCED_MOTION_QUERY } from "@/lib/motion";
+import { setViewLift } from "@/scene/common/cameras/viewLift";
 import {
   MIN_ZOOM,
   ORBIT_MOUSE_BUTTONS,
@@ -22,11 +23,18 @@ import {
 import type { LayoutPointer } from "@/scene/roulette/camera/layoutPointer";
 import { resumeAfterClick } from "@/scene/roulette/camera/resumeAfterClick";
 import {
+  layoutView,
   MAX_DISTANCE,
   MAX_POLAR,
-  viewOf,
   viewPose,
+  wheelView,
 } from "@/scene/roulette/camera/views";
+import {
+  followWheelArc,
+  liftAt,
+  MIN_WHEEL_POLAR,
+  pinchAsScroll,
+} from "@/scene/roulette/camera/wheelArc";
 import { landingAtom } from "@/state/lobbyScene";
 import { isWatchingWheelAtom } from "@/state/rouletteAtoms";
 import {
@@ -41,12 +49,15 @@ const MIN_POLAR = MathUtils.degToRad(5);
 /** How far either way a drag swings from a view. */
 const SWING = MathUtils.degToRad(70);
 const MIN_DISTANCE = 6;
+const NO_ZOOM = 1;
+/** A useFrame priority. drei moves the camera at -1, and what's placed over the scene reads it at 0. */
+const AFTER_CONTROLS = -0.5;
 
 /**
  * Looks at the layout for betting and at the wheel for a spin. A drag from off
  * the layout orbits what's in view, and the camera goes to its place again when
- * the view changes, as it does when the screen is turned. A press on the layout
- * bets.
+ * the view changes, as it does when the screen is turned. Zooming in on the
+ * wheel ends straight above it. A press on the layout bets.
  */
 export default function RouletteControls() {
   const ref = useRef<CameraControlsPrimitive>(null);
@@ -55,6 +66,7 @@ export default function RouletteControls() {
   const sendOn = useRef<(() => void) | null>(null);
   const callOffResume = useRef<(() => void) | null>(null);
   const [seenFrom] = useState(() => new Matrix4());
+  const [target] = useState(() => new Vector3());
   const camera = useThree((state) => state.camera);
   const clock = useThree((state) => state.clock);
   const width = useThree(({ size }) => size.width);
@@ -63,10 +75,9 @@ export default function RouletteControls() {
   const store = useStore();
   const isWatchingWheel = useAtomValue(isWatchingWheelAtom);
   const hasGlided = useAtomValue(landingAtom)?.hasGlided === true;
-  const view = useMemo(
-    () => viewOf(isWatchingWheel, { width, height }),
-    [isWatchingWheel, width, height],
-  );
+  const wheel = useMemo(() => wheelView({ width, height }), [width, height]);
+  const layout = useMemo(() => layoutView({ width, height }), [width, height]);
+  const view = isWatchingWheel ? wheel : layout;
 
   // drei builds new controls when TableCamera becomes the default camera,
   // after this component's first effects have run, so a new camera lands on
@@ -83,19 +94,27 @@ export default function RouletteControls() {
       !window.matchMedia(REDUCED_MOTION_QUERY).matches;
     placedCamera.current = camera;
     if (isNewCamera && isEasing) {
-      const start = viewPose(viewOf(false, { width, height }));
-      sendHome(controls, clock, start, false);
+      sendHome(controls, clock, viewPose(layout), false);
     }
     // Where a press stopped it going is out of date.
     sendOn.current = null;
     callOffResume.current?.();
     sendHome(controls, clock, viewPose(view), isEasing);
+    if (isWatchingWheel) {
+      void controls.zoomTo(NO_ZOOM, isEasing);
+    }
     // setLookAt fires no event, so nothing else asks for a frame.
     invalidate();
-  }, [camera, clock, hasGlided, height, view, width]);
+    return isWatchingWheel ? followWheelArc(controls, wheel) : undefined;
+  }, [camera, clock, hasGlided, isWatchingWheel, layout, view, wheel]);
+
+  useEffect(
+    () => (isWatchingWheel ? pinchAsScroll(canvas) : undefined),
+    [canvas, isWatchingWheel],
+  );
 
   useEffect(() => {
-    const layout = listenToLayout(canvas, {
+    const listener = listenToLayout(canvas, {
       spotUnder: createSpotFinder(camera, canvas),
       isBettingOpen: () => store.get(isBettingOpenAtom),
       aim: (spot) => store.set(pointerSpotAtom, spot),
@@ -122,16 +141,19 @@ export default function RouletteControls() {
         }
       },
     });
-    pointer.current = layout;
+    pointer.current = listener;
     return () => {
       pointer.current = null;
       callOffResume.current?.();
-      layout.stop();
+      listener.stop();
     };
   }, [camera, canvas, clock, store]);
 
-  // drei moves the camera before this, in the same frame.
-  useFrame(() => {
+  useFrame(({ size }) => {
+    if (ref.current !== null) {
+      ref.current.getTarget(target, false);
+      setViewLift(camera, liftAt(target, wheel, layout), size);
+    }
     camera.updateMatrixWorld();
     if (!seenFrom.equals(camera.matrixWorld)) {
       seenFrom.copy(camera.matrixWorld);
@@ -140,15 +162,15 @@ export default function RouletteControls() {
         pointer.current?.cameraMoved();
       }
     }
-  });
+  }, AFTER_CONTROLS);
 
   return (
     <CameraControls
       ref={ref}
-      minDistance={MIN_DISTANCE}
+      minDistance={isWatchingWheel ? wheel.closest : MIN_DISTANCE}
       maxDistance={MAX_DISTANCE}
       minZoom={MIN_ZOOM}
-      minPolarAngle={MIN_POLAR}
+      minPolarAngle={isWatchingWheel ? MIN_WHEEL_POLAR : MIN_POLAR}
       maxPolarAngle={MAX_POLAR}
       minAzimuthAngle={view.azimuth - SWING}
       maxAzimuthAngle={view.azimuth + SWING}

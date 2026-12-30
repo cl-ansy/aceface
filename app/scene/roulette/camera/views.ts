@@ -2,6 +2,7 @@ import { MathUtils, Spherical, Vector3 } from "three";
 
 import { ROULETTE_TABLE } from "@/lib/rouletteTable";
 import type { OrbitPose } from "@/scene/common/cameras/orbit";
+import { CAMERA_FOV } from "@/scene/common/cameras/TableCamera";
 
 /** Where the camera looks, and from where. Angles are camera-controls': azimuth 0 is the players' side. */
 export type View = {
@@ -15,7 +16,14 @@ export type View = {
   readonly distance: number;
 };
 
-const { felt, layout, wheel } = ROULETTE_TABLE;
+export type WheelView = View & {
+  /** Where the camera looks straight down, as near as it goes. */
+  readonly closest: number;
+  /** How far up the screen the wheel is moved, to the middle of what the HUD leaves. */
+  readonly liftPx: number;
+};
+
+const { felt, layout, wheel, ball } = ROULETTE_TABLE;
 
 const PLAYERS_SIDE = 0;
 /** From the 2:1 boxes, so an upright phone has the zeros at the top. */
@@ -29,6 +37,8 @@ export const SHORT_SCREEN_PX = 480;
 /** The header and the keys, with the plate above them, which the layout has to clear. */
 export const HEADER_PX = 84;
 export const BAR_PX = 128;
+/** The plate over the bar's keys, which is in a row of its own on an upright screen. */
+export const PLATE_PX = 32;
 /** The wordmark and the corner, which the recent numbers are under. */
 export const CORNER_PX = 48;
 /** The recent numbers' tap area, at the left of the layout and the wheel. */
@@ -36,6 +46,10 @@ export const RECENT_NUMBERS_PX = 44;
 export const RECENT_NUMBER_HEIGHT_PX = 28;
 /** The list of your bets, at the right of the layout on a window that shows it there. */
 export const BETS_PANEL_PX = 232;
+/** What a phone on its side keeps clear at its left and right, at most. */
+export const NOTCH_PX = 59;
+/** The widest phone on its side with no notch. */
+export const NOTCHLESS_WIDTH_PX = 667;
 /** From this height up, the list above the bar during a spin has room for three and a half bets, and under it for two and a half. */
 export const TALL_BETS_SCREEN_PX = 640;
 /** The most of that list, and the table left between it and the bar. */
@@ -50,26 +64,23 @@ const SHORT_FULL_DISTANCE = 3.6;
 const SMALL_PHONE_PX = 600;
 const SMALL_PHONE_SHARE = 1.03;
 
-/** About where the numbers are on the turning wheel. */
-const WHEEL_TARGET = { x: wheel.x, y: 9.6, z: wheel.z + 1 };
+/** Where the wheel meets the bowl, just outside the numbers. */
+const NUMBER_RING = ball.path[1] ?? { radius: 0, y: 0 };
+const WHEEL_TARGET = { x: wheel.x, y: NUMBER_RING.y, z: wheel.z };
 const LAYOUT_MIDDLE = {
   x: (layout.zeros.minX + layout.columnBetsMaxX) / 2,
   z: ((layout.columnZs[0] ?? 0) + layout.evenMoney.maxZ) / 2,
 };
 
-// Each aims a little nearer the bar than the middle of what it shows, which
-// lifts that clear of the bar.
-const WHEEL_VIEW: View = {
-  target: WHEEL_TARGET,
-  azimuth: PLAYERS_SIDE,
-  polar: POLAR,
-  distance: 13,
-};
 /** From this shape on, `beside-wheel`, your bets are at the wheel's right. The rest have them above the bar. */
 const BESIDE_WHEEL_RATIO = 3 / 2;
-const OVER_BAR_WHEEL_DISTANCE = 20;
-/** Toward the players, for 90px of lift clear of your bets. */
-const OVER_BAR_WHEEL_Z = 96.92;
+const BESIDE_WHEEL_DISTANCE = 13;
+/** How much of the room the numbers fill at the closest. */
+const CLOSEST_SHARE = 0.92;
+/** How many times the closest distance the camera starts from, at the least. */
+const START_RATIO = 1.25;
+// Aims a little nearer the bar than the middle of the layout, which lifts it
+// clear of the bar.
 const LAYOUT_VIEW: View = {
   target: { x: LAYOUT_MIDDLE.x, y: felt.y, z: LAYOUT_MIDDLE.z + 0.3 },
   azimuth: PLAYERS_SIDE,
@@ -114,27 +125,59 @@ function uprightLayoutView(height: number): View {
   };
 }
 
-/** The wheel, lifted by the same pixels on every screen. */
-function overBarWheelView(height: number): View {
-  const distance = OVER_BAR_WHEEL_DISTANCE;
+function isBesideWheel({ width, height }: ScreenSize): boolean {
+  return width / height >= BESIDE_WHEEL_RATIO;
+}
+
+/** How far up a full list of your bets above the bar reaches. */
+export function betsTopPx(screen: ScreenSize): number {
+  const plateRowPx = isUpright(screen) ? PLATE_PX : 0;
+  const bets =
+    screen.height < TALL_BETS_SCREEN_PX ? SHORT_BETS_OVER_BAR : BETS_OVER_BAR;
+  return BAR_PX + plateRowPx + bets.gap + bets.height;
+}
+
+/** From how near, straight above, the numbers fit in a circle of this radius. */
+function distanceToFit(radiusPx: number, height: number): number {
+  const pxPerUnitAtOne =
+    height / 2 / Math.tan(MathUtils.degToRad(CAMERA_FOV / 2));
+  return (NUMBER_RING.radius * pxPerUnitAtOne) / radiusPx;
+}
+
+/** The wheel, with room for a full list of your bets, down or not. */
+export function wheelView(screen: ScreenSize): WheelView {
+  const { width, height } = screen;
+  const isBeside = isBesideWheel(screen);
+  const footPx = isBeside ? BAR_PX : betsTopPx(screen);
+  const hasNotch = height < SHORT_SCREEN_PX && width > NOTCHLESS_WIDTH_PX;
+  const sidePx =
+    (isBeside ? BETS_PANEL_PX : RECENT_NUMBERS_PX) + (hasNotch ? NOTCH_PX : 0);
+  const freeRadiusPx = Math.min(
+    (height - HEADER_PX - footPx) / 2,
+    width / 2 - sidePx,
+  );
+  const furthestClosest = MAX_DISTANCE / START_RATIO;
+  const closest =
+    freeRadiusPx > 0
+      ? Math.min(
+          distanceToFit(freeRadiusPx * CLOSEST_SHARE, height),
+          furthestClosest,
+        )
+      : furthestClosest;
+  const start = closest * START_RATIO;
   return {
-    ...WHEEL_VIEW,
-    target: {
-      ...WHEEL_TARGET,
-      z: WHEEL_TARGET.z + (OVER_BAR_WHEEL_Z * distance) / height,
-    },
-    distance,
+    target: WHEEL_TARGET,
+    azimuth: PLAYERS_SIDE,
+    polar: POLAR,
+    distance: isBeside ? Math.max(start, BESIDE_WHEEL_DISTANCE) : start,
+    closest,
+    liftPx: (footPx - HEADER_PX) / 2,
   };
 }
 
-/** The view of the wheel or the layout on a screen. The wheel's leaves room for your bets, down or not. On a phone the layout's follows the screen's height. */
-export function viewOf(isWatchingWheel: boolean, screen: ScreenSize): View {
-  const { width, height } = screen;
-  if (isWatchingWheel) {
-    return width / height >= BESIDE_WHEEL_RATIO
-      ? WHEEL_VIEW
-      : overBarWheelView(height);
-  }
+/** The layout between the header and the keys. On a phone it follows the screen's height. */
+export function layoutView(screen: ScreenSize): View {
+  const { height } = screen;
   if (isUpright(screen)) {
     return uprightLayoutView(height);
   }
@@ -146,6 +189,10 @@ export function viewOf(isWatchingWheel: boolean, screen: ScreenSize): View {
         distance: fittedDistance(SHORT_FULL_DISTANCE, height),
       }
     : LAYOUT_VIEW;
+}
+
+export function viewOf(isWatchingWheel: boolean, screen: ScreenSize): View {
+  return isWatchingWheel ? wheelView(screen) : layoutView(screen);
 }
 
 export function viewPose({

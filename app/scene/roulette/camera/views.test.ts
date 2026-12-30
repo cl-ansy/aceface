@@ -4,26 +4,31 @@ import { describe, expect, it } from "vitest";
 import { spotPoint, ZEROS_TIP_X } from "@/lib/rouletteSpots";
 import { ROULETTE_TABLE } from "@/lib/rouletteTable";
 import { CAMERA_FOV } from "@/scene/common/cameras/TableCamera";
+import { setViewLift } from "@/scene/common/cameras/viewLift";
 import {
   BAR_PX,
-  BETS_OVER_BAR,
   BETS_PANEL_PX,
+  betsTopPx,
   CORNER_PX,
   HEADER_PX,
   MAX_DISTANCE,
+  NOTCH_PX,
+  NOTCHLESS_WIDTH_PX,
+  PLATE_PX,
   RECENT_NUMBER_HEIGHT_PX,
   RECENT_NUMBERS_PX,
-  SHORT_BETS_OVER_BAR,
-  TALL_BETS_SCREEN_PX,
   viewOf,
   viewPose,
+  wheelView,
 } from "@/scene/roulette/camera/views";
+import type { View } from "@/scene/roulette/camera/views";
+import { MIN_WHEEL_POLAR } from "@/scene/roulette/camera/wheelArc";
 import { MAX_COUNT, PHONE_COUNT } from "@/scene/roulette/hud/RecentNumbers";
 import globalsCss from "@/styles/globals.css?raw";
 
 const RING_POINTS = 24;
-/** The plate over the bar's keys, and the gap under it. */
-const PLATE_PX = 32;
+/** The near side of a tilted wheel looks larger, which puts its middle a little low. */
+const OFF_CENTRE_SHARE = 0.05;
 const REM_PX = 16;
 /** The corner over the player list and your bets, and what they stop above. */
 const AROUND_LIST_PX = 192;
@@ -31,10 +36,6 @@ const EIGHT_PLAYERS_PX = 236;
 /** Your bets' title and total, and a bet, as large as a spin has them. */
 const LIST_HEAD_PX = 48;
 const BET_ROW_PX = 62;
-/** What a phone on its side keeps clear at its left, at most. */
-const NOTCH_PX = 59;
-/** The widest phone on its side with no notch. */
-const NOTCHLESS_WIDTH_PX = 667;
 /** Under this a screen shows the recent numbers it has room for. */
 const SHORT_SCREEN_PX = 480;
 /** `bar`. */
@@ -43,6 +44,7 @@ const BAR_BREAKPOINT_PX = 856;
 const { felt, layout, wheel, ball } = ROULETTE_TABLE;
 
 const SCREENS = [
+  { width: 1720, height: 1281 },
   { width: 1440, height: 900 },
   { width: 1024, height: 768 },
   { width: 844, height: 390 },
@@ -77,16 +79,18 @@ const NUMBER_RING = Array.from({ length: RING_POINTS }, (_, index) => {
   );
 });
 
+type Screen = (typeof SCREENS)[number];
+
 /** The box these points fill on a screen, in its pixels. */
-function screenBox(
+function boxFrom(
+  view: View,
+  liftPx: number,
   points: ReadonlyArray<Vector3>,
-  isWatchingWheel: boolean,
-  { width, height }: (typeof SCREENS)[number],
+  { width, height }: Screen,
 ) {
   const camera = new PerspectiveCamera(CAMERA_FOV, width / height);
-  const { position, target } = viewPose(
-    viewOf(isWatchingWheel, { width, height }),
-  );
+  setViewLift(camera, liftPx, { width, height });
+  const { position, target } = viewPose(view);
   camera.position.copy(position);
   camera.lookAt(target);
   camera.updateMatrixWorld();
@@ -99,6 +103,26 @@ function screenBox(
     top: Math.min(...ys),
     bottom: height - Math.max(...ys),
   };
+}
+
+function screenBox(
+  points: ReadonlyArray<Vector3>,
+  isWatchingWheel: boolean,
+  screen: Screen,
+) {
+  const liftPx = isWatchingWheel ? wheelView(screen).liftPx : 0;
+  return boxFrom(viewOf(isWatchingWheel, screen), liftPx, points, screen);
+}
+
+/** The numbers from straight above, where zooming in ends. */
+function closestBox(screen: Screen) {
+  const view = wheelView(screen);
+  return boxFrom(
+    { ...view, distance: view.closest, polar: MIN_WHEEL_POLAR },
+    view.liftPx,
+    NUMBER_RING,
+    screen,
+  );
 }
 
 describe.each(SCREENS)("on a $width by $height screen", (screen) => {
@@ -239,20 +263,12 @@ describe("your bets during a spin", () => {
   const isBesideWheel = ({ width, height }: (typeof SCREENS)[number]) =>
     width / height >= minRatio;
 
-  /** How far up a full list above the bar reaches. */
-  function listTopPx({ width, height }: (typeof SCREENS)[number]): number {
-    const plateRowPx = width < height ? PLATE_PX : 0;
-    const bets =
-      height < TALL_BETS_SCREEN_PX ? SHORT_BETS_OVER_BAR : BETS_OVER_BAR;
-    return BAR_PX + plateRowPx + bets.gap + bets.height;
-  }
-
   it.each(SCREENS.filter((screen) => !isBesideWheel(screen)))(
     "stay under the wheel's numbers at $width by $height",
     (screen) => {
       const { bottom } = screenBox(NUMBER_RING, true, screen);
 
-      expect(bottom).toBeGreaterThan(listTopPx(screen));
+      expect(bottom).toBeGreaterThan(betsTopPx(screen));
     },
   );
 
@@ -261,7 +277,7 @@ describe("your bets during a spin", () => {
     (screen) => {
       const numbersFootPx = CORNER_PX + PHONE_COUNT * RECENT_NUMBER_HEIGHT_PX;
 
-      expect(screen.height - listTopPx(screen)).toBeGreaterThanOrEqual(
+      expect(screen.height - betsTopPx(screen)).toBeGreaterThanOrEqual(
         numbersFootPx,
       );
     },
@@ -279,19 +295,51 @@ describe("your bets during a spin", () => {
     },
   );
 
-  it("have the wheel lifted only where they're above the bar", () => {
-    const height = ratioHeight! * 300;
-    const width = ratioWidth! * 300;
+  describe.each(SCREENS)("with the wheel at $width by $height", (screen) => {
+    const { width, height } = screen;
+    const footPx = isBesideWheel(screen) ? BAR_PX : betsTopPx(screen);
+    const notchPx =
+      height < SHORT_SCREEN_PX && width > NOTCHLESS_WIDTH_PX ? NOTCH_PX : 0;
 
-    const lifts = [width - 1, width].map(
-      (each) =>
-        viewOf(true, { width: each, height }).target.z -
-        viewOf(true, { width: 2 * width, height }).target.z,
-    );
+    it("leave the closest numbers in the middle of the room over them", () => {
+      const { top, bottom } = closestBox(screen);
 
-    expect(lifts).toEqual([expect.closeTo(3.23, 2), 0]);
+      expect(top - HEADER_PX).toBeCloseTo(bottom - footPx, 0);
+    });
+
+    it("are clear of the closest numbers, as the rest of the HUD is", () => {
+      const { left, right, top, bottom } = closestBox(screen);
+      const rightPx = isBesideWheel(screen) ? BETS_PANEL_PX + notchPx : 0;
+
+      expect(
+        Math.min(
+          left - RECENT_NUMBERS_PX - notchPx,
+          right - rightPx,
+          top - HEADER_PX,
+          bottom - footPx,
+        ),
+      ).toBeGreaterThan(0);
+    });
+
+    it("leave the numbers about in the middle at the start", () => {
+      const { top, bottom } = screenBox(NUMBER_RING, true, screen);
+      const offCentrePx = Math.abs(top - HEADER_PX - (bottom - footPx)) / 2;
+
+      expect(offCentrePx / (height - HEADER_PX - footPx)).toBeLessThan(
+        OFF_CENTRE_SHARE,
+      );
+    });
   });
 });
+
+it.each([...SCREENS, { width: 400, height: 200 }])(
+  "leaves room to zoom in on the wheel at $width by $height",
+  (screen) => {
+    const { closest, distance } = wheelView(screen);
+
+    expect(distance).toBeGreaterThan(closest);
+  },
+);
 
 it("has the zeros at the top of an upright screen", () => {
   const { position, target } = viewPose(
