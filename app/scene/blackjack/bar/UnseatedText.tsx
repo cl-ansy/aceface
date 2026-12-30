@@ -31,8 +31,8 @@ export function UnseatedText({
   }
   return (
     <p
-      className="max-bar:px-1 max-bar:pb-1 bar:pb-lip bar:text-center
-        bar:text-body-large max-bar:text-text-muted"
+      className="bar:pb-lip bar:text-center bar:text-body-large
+        max-bar:text-text-muted"
     >
       {text()}
     </p>

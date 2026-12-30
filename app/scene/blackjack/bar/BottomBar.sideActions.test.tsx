@@ -6,7 +6,7 @@ import type { Store } from "jotai";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { publicView, viewFor } from "@aceface/engine/blackjack";
-import type { Hand, TableState } from "@aceface/engine/blackjack";
+import type { Hand, SeatNumber, TableState } from "@aceface/engine/blackjack";
 import { applied, seatedTable } from "@aceface/engine/blackjack/testing";
 
 import { BottomBar } from "@/scene/blackjack/bar/BottomBar";
@@ -35,11 +35,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function sitAt(state: TableState): void {
-  const view = viewFor(state, [SEAT]);
+const GUEST = {
+  id: "guest-1",
+  email: null,
+  name: "Guest 4821",
+  canPickName: false,
+};
+
+function showTable(
+  state: TableState,
+  yourSeats: ReadonlyArray<SeatNumber>,
+): void {
+  const view = viewFor(state, yourSeats);
   store.set(connectionStatusAtom, "online");
   store.set(tableViewAtom, view);
   store.set(displayedViewAtom, publicView(view));
+}
+
+function sitAt(state: TableState): void {
+  showTable(state, [SEAT]);
 }
 
 /** Presses these in the bar, one after the other. */
@@ -56,12 +70,7 @@ async function press(...names: ReadonlyArray<string>): Promise<void> {
 }
 
 function turnedAwayFromFullTable(): void {
-  store.set(accountAtom, {
-    id: "guest-1",
-    email: null,
-    name: "Guest 4821",
-    canPickName: false,
-  });
+  store.set(accountAtom, GUEST);
   store.set(stoppedStatusAtom, "tableFull");
   store.set(connectionStatusAtom, "tableFull");
 }
@@ -70,6 +79,15 @@ it("goes to the lobby from a full table", async () => {
   turnedAwayFromFullTable();
 
   await press("Lobby");
+
+  expect(store.get(tableSwitchAtom)?.table).toBeNull();
+});
+
+it("goes back to the lobby while a seat is open", async () => {
+  store.set(accountAtom, GUEST);
+  showTable(seatedTable([]), []);
+
+  await press("Back to lobby");
 
   expect(store.get(tableSwitchAtom)?.table).toBeNull();
 });

@@ -26,6 +26,7 @@ import {
   sharedRoulette,
   watchedRoulette,
 } from "@/state/testing/rouletteTable";
+import { phoneViewportAtom } from "@/state/phoneViewport";
 import { lostSeatAtom } from "@/state/table";
 import { tableSwitchAtom } from "@/state/switching";
 import { fakeClock } from "@/state/testing/sharedTable";
@@ -384,6 +385,51 @@ it("has Back to lobby in place of Join at a full table", async () => {
     screen.queryByRole("button", { name: "Join" }),
     store.get(tableSwitchAtom)?.table,
   ]).toEqual([true, null, null]);
+});
+
+const buttonLabels = () =>
+  screen
+    .getAllByRole("button")
+    .map((button) => button.firstChild?.textContent ?? null);
+
+it("goes back to the lobby while a seat is open", async () => {
+  const { store } = await watchedBar();
+  act(() => store.set(accountAtom, ACCOUNT));
+
+  fireEvent.click(screen.getByRole("button", { name: "Back to lobby" }));
+
+  expect(store.get(tableSwitchAtom)?.table).toBeNull();
+});
+
+it("has no Back to lobby in a seat", async () => {
+  const { store } = await localBar();
+  act(() => store.set(accountAtom, ACCOUNT));
+
+  expect(buttonLabels()).not.toContain("Back to lobby");
+});
+
+it.each([
+  ["with a seat open", {}, ["Back to lobby", "Join"]],
+  [
+    "with your credits at another table",
+    { tableId: "main" },
+    ["Back to lobby", "Go there"],
+  ],
+  [
+    "while a guest is broke",
+    { balanceCents: 0, debtCents: 100_000 },
+    ["Back to lobby", "Bankruptcy", "Take a marker", "Create account"],
+  ],
+])("puts Back to lobby first on a phone %s", async (_, wallet, labels) => {
+  const { store, report } = await watchedBar();
+  await act(() => report(wallet));
+
+  act(() => {
+    store.set(accountAtom, ACCOUNT);
+    store.set(phoneViewportAtom, true);
+  });
+
+  expect(buttonLabels()).toEqual(labels);
 });
 
 it("says a spin that nets nothing did", async () => {

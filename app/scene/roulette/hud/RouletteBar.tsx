@@ -238,22 +238,41 @@ function JoinKey() {
   );
 }
 
-/** What else you can do about a notice, if anything. */
+/** What else you can do without a seat or about a notice, if anything. */
 function useSideActions(state: BarState): ReadonlyArray<SideAction> {
   const canSend = useAtomValue(canSendAtom);
   const status = useAtomValue(connectionStatusAtom);
   const hasAccount = useAtomValue(accountAtom) !== null;
+  const canSwitchTable = useAtomValue(canSwitchTableAtom);
   const playAsGuest = useSetAtom(playAsGuestAtom);
   const setBankruptcyQuestion = useSetAtom(bankruptcyQuestionAtom);
   const setTableDialog = useSetAtom(tableDialogAtom);
   const switchTable = useSetAtom(switchTableAtom);
-  if (state.kind === "broke" && state.bankruptcy === "open") {
+  // First wherever it is, so it doesn't move from one state to the next.
+  const backToLobby: ReadonlyArray<SideAction> = hasAccount
+    ? [
+        {
+          label: BACK_TO_LOBBY,
+          disabled: !canSwitchTable,
+          onClick: () => switchTable(null),
+        },
+      ]
+    : [];
+  if (state.kind === "noSeat" || state.kind === "moneyElsewhere") {
+    return backToLobby;
+  }
+  if (state.kind === "broke") {
     return [
-      {
-        label: "Bankruptcy",
-        disabled: !canSend,
-        onClick: () => setBankruptcyQuestion(true),
-      },
+      ...(state.isSeated ? [] : backToLobby),
+      ...(state.bankruptcy === "open"
+        ? [
+            {
+              label: "Bankruptcy",
+              disabled: !canSend,
+              onClick: () => setBankruptcyQuestion(true),
+            },
+          ]
+        : []),
     ];
   }
   if (state.kind !== "stopped") {
@@ -298,7 +317,8 @@ function SideActionKeys({ actions }: { actions: ReadonlyArray<SideAction> }) {
           key={label}
           variant="side"
           size="side"
-          className="max-wide:pointer-events-auto min-w-side-key wide:h-15"
+          className="max-wide:pointer-events-auto min-w-side-key wide:h-15
+            wide:shrink"
           disabled={disabled}
           onClick={onClick}
         >
@@ -354,7 +374,21 @@ function MainKeys({
         </NoticeRow>
       );
     case "noSeat":
-      return <JoinKey />;
+      return (
+        <div className="max-narrow:*:text-side grid auto-cols-fr grid-flow-col gap-2">
+          {sideActions.map(({ label, disabled, onClick }) => (
+            <Button
+              key={label}
+              variant="side"
+              disabled={disabled}
+              onClick={onClick}
+            >
+              {label}
+            </Button>
+          ))}
+          <JoinKey />
+        </div>
+      );
     case "seatsTaken":
       return (
         <Button

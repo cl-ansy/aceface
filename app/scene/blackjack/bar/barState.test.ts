@@ -101,7 +101,7 @@ describe("barState", () => {
   it("is broke, with what bankruptcy is to you", () => {
     expect(
       barState({ ...UNSEATED, isBroke: true, bankruptcy: "open" }),
-    ).toEqual({ kind: "broke", bankruptcy: "open" });
+    ).toEqual({ kind: "broke", bankruptcy: "open", isSeated: false });
   });
 
   it("says which table has your money", () => {
@@ -269,7 +269,7 @@ const PLAYING: BarState = {
 };
 const NOTICES: ReadonlyArray<BarState> = [
   { kind: "stopped", stopped: "openedElsewhere", offersTables: false },
-  { kind: "broke", bankruptcy: "none" },
+  { kind: "broke", bankruptcy: "none", isSeated: false },
   { kind: "moneyElsewhere", tableId: "ABC234" },
   { kind: "seatsTaken" },
   { kind: "noSeat", hasEmptySeat: true, isLastHandOut: false },

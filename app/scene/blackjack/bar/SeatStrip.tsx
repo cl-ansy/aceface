@@ -13,8 +13,8 @@ import {
   sendIntentAtom,
 } from "@/state/blackjackAtoms";
 
-/** Two of these and their gap fill the bar's side from `wide`. */
-const SIDE_KEY = "bar:min-w-side-key wide:h-15";
+/** Two of these and their gap fill the bar's side from `wide`, where a longer label gives up some of its padding. */
+const SIDE_KEY = "bar:min-w-side-key wide:h-15 wide:shrink";
 
 /** Keeps a long label clear of the key's letter. */
 const LETTERED = "pointer-fine:bar:pr-7 pointer-fine:bar:pl-2";
@@ -38,7 +38,7 @@ export function SeatStrip({
   isBuildingBet: boolean;
   canSitOut: boolean;
   canLeave: boolean;
-  /** Surrender, Clear, Bankruptcy, a new guest or another table, whichever there is now. Only a full table has two, which never has Leave. */
+  /** Surrender, Clear, Bankruptcy, a new guest, the lobby or another one, whichever there are now. There are two only without a seat, when there's no Leave. */
   sideActions: ReadonlyArray<SideAction>;
 }) {
   const canSend = useAtomValue(canSendAtom);

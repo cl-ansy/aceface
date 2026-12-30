@@ -416,11 +416,19 @@ describe("BottomBar when the table has no room", () => {
     expect(buttonNames(bar(store))).toEqual([]);
   });
 
-  it("offers none while a seat is open", () => {
+  it("offers only the way back while a seat is open", () => {
     const { store } = unseatedStore(THOUSAND_CREDITS_CENTS);
     store.set(accountAtom, GUEST);
 
-    expect(buttonNames(bar(store))).toEqual([]);
+    expect(buttonNames(bar(store))).toEqual(["Back to lobby"]);
+  });
+
+  it("offers the way back in a phone's bar while a seat is open, once", () => {
+    const { store } = unseatedStore(THOUSAND_CREDITS_CENTS);
+    store.set(accountAtom, GUEST);
+    store.set(phoneViewportAtom, true);
+
+    expect(buttonNames(bar(store))).toEqual(["Back to lobby"]);
   });
 
   it("offers them beside another try when it has all its viewers", () => {
@@ -451,8 +459,11 @@ describe("BottomBar while another table has your credits", () => {
     );
   });
 
-  it("offers only the way there", () => {
-    expect(buttonNames(barElsewhere("ABC234"))).toEqual(["Go there"]);
+  it("offers the way there and the way back", () => {
+    expect(buttonNames(barElsewhere("ABC234"))).toEqual([
+      "Back to lobby",
+      "Go there",
+    ]);
   });
 
   it("is titled Watching", () => {

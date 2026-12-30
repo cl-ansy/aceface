@@ -19,7 +19,11 @@ export type BarState =
       readonly stopped: StoppedStatus;
       readonly offersTables: boolean;
     }
-  | { readonly kind: "broke"; readonly bankruptcy: BankruptcyOffer }
+  | {
+      readonly kind: "broke";
+      readonly bankruptcy: BankruptcyOffer;
+      readonly isSeated: boolean;
+    }
   | { readonly kind: "moneyElsewhere"; readonly tableId: string }
   /** Every seat is taken, and you have an account to go to another table with. */
   | { readonly kind: "seatsTaken" }
@@ -131,7 +135,7 @@ export function barState(input: BarInput): BarState | null {
     return null;
   }
   if (isBroke) {
-    return { kind: "broke", bankruptcy };
+    return { kind: "broke", bankruptcy, isSeated: seat !== null };
   }
   if (moneyElsewhere !== null) {
     return { kind: "moneyElsewhere", tableId: moneyElsewhere };

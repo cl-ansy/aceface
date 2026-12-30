@@ -21,6 +21,8 @@ const HANDLERS: SideHandlers = {
 };
 const CONTEXT = {
   canSend: true,
+  canSwitchTable: true,
+  hasAccount: true,
   isTrying: false,
   hasChips: false,
   isSurrenderBest: false,
@@ -37,7 +39,16 @@ const SIGNED_OUT: BarState = {
   stopped: "signedOut",
   offersTables: false,
 };
-const BROKE: BarState = { kind: "broke", bankruptcy: "open" };
+const BROKE: BarState = { kind: "broke", bankruptcy: "open", isSeated: false };
+const NO_SEAT: BarState = {
+  kind: "noSeat",
+  hasEmptySeat: true,
+  isLastHandOut: false,
+};
+const MONEY_ELSEWHERE: BarState = {
+  kind: "moneyElsewhere",
+  tableId: "ABC234",
+};
 const BUILDING_BET: BarState = {
   kind: "buildingBet",
   view: VIEW,
@@ -59,7 +70,37 @@ const FIND_LOBBY_ACTION = {
   onClick: HANDLERS.openLobbies,
 };
 
+const BACK_TO_LOBBY_ACTION = {
+  label: "Back to lobby",
+  disabled: false,
+  onClick: HANDLERS.openLobby,
+};
+
 describe("sideActions", () => {
+  it.each([
+    ["with no seat", NO_SEAT],
+    ["with your money elsewhere", MONEY_ELSEWHERE],
+    ["while you're broke with no seat", { ...BROKE, bankruptcy: "none" }],
+  ] satisfies ReadonlyArray<[string, BarState]>)(
+    "go back to the lobby %s",
+    (_, state) => {
+      expect(sideActions(state, CONTEXT)).toEqual([BACK_TO_LOBBY_ACTION]);
+    },
+  );
+
+  it("turn the lobby off while you can't switch tables", () => {
+    expect(
+      sideActions(NO_SEAT, { ...CONTEXT, canSwitchTable: false }),
+    ).toMatchObject([{ label: "Back to lobby", disabled: true }]);
+  });
+
+  it.each([
+    ["with no seat", NO_SEAT],
+    ["with your money elsewhere", MONEY_ELSEWHERE],
+  ])("are none without an account %s", (_, state) => {
+    expect(sideActions(state, { ...CONTEXT, hasAccount: false })).toEqual([]);
+  });
+
   it("are the other tables when this one is full", () => {
     expect(sideActions(FULL, CONTEXT)).toEqual([
       FIND_LOBBY_ACTION,
@@ -83,8 +124,9 @@ describe("sideActions", () => {
     ).toMatchObject([{ label: "Play as a guest", disabled: true }]);
   });
 
-  it("are bankruptcy while it's yours to declare", () => {
+  it("put bankruptcy after the lobby while it's yours to declare", () => {
     expect(sideActions(BROKE, CONTEXT)).toEqual([
+      BACK_TO_LOBBY_ACTION,
       {
         label: "Bankruptcy",
         disabled: false,
@@ -95,6 +137,7 @@ describe("sideActions", () => {
 
   it("turn bankruptcy off while the table can't hear you", () => {
     expect(sideActions(BROKE, { ...CONTEXT, canSend: false })).toMatchObject([
+      { label: "Back to lobby", disabled: false },
       { label: "Bankruptcy", disabled: true },
     ]);
   });
@@ -142,15 +185,7 @@ describe("sideActions", () => {
     ],
     [
       "while bankruptcy waits for your seat",
-      { kind: "broke", bankruptcy: "afterLeaving" },
-    ],
-    [
-      "with your money elsewhere",
-      { kind: "moneyElsewhere", tableId: "ABC234" },
-    ],
-    [
-      "with no seat",
-      { kind: "noSeat", hasEmptySeat: true, isLastHandOut: false },
+      { kind: "broke", bankruptcy: "afterLeaving", isSeated: true },
     ],
     ["with no chips in the bet", BUILDING_BET],
     [

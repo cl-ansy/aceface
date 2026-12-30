@@ -122,6 +122,8 @@ export function BottomBar() {
 
   const besideLeave = sideActions(state, {
     canSend,
+    canSwitchTable,
+    hasAccount,
     isTrying: connectionStatus !== stopped,
     hasChips: chips.length > 0,
     isSurrenderBest: hint?.type === "surrender",
@@ -186,15 +188,20 @@ export function BottomBar() {
             </Button>
           </NoticeRow>
         );
-      case "noSeat":
-        // Wider than a phone, why you lost your seat takes this line.
-        return isPhone || !hasLostSeat ? (
+      case "noSeat": {
+        const howToSit = (
           <UnseatedText
             hasEmptySeat={state.hasEmptySeat}
             isLastHandOut={state.isLastHandOut}
             isWalletKnown={isWalletKnown}
           />
-        ) : null;
+        );
+        if (isPhone) {
+          return <NoticeRow sideActions={barSideActions} text={howToSit} />;
+        }
+        // Wider than a phone, why you lost your seat takes this line.
+        return hasLostSeat ? null : howToSit;
+      }
       case "buildingBet":
         return (
           <BetControls

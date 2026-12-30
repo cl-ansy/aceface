@@ -18,6 +18,7 @@ import {
   TABLE_DIALOG_LABELS,
 } from "@/scene/common/panels/tableText";
 import { accountAtom, accountDialogAtom } from "@/state/accountAtoms";
+import { heldSeatAtom } from "@/state/game";
 import { inviteAtom } from "@/state/lobby";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
 import {
@@ -25,7 +26,7 @@ import {
   switchObstacleAtom,
   switchTableAtom,
 } from "@/state/switching";
-import { currentTableAtom } from "@/state/table";
+import { currentTableAtom, stoppedStatusAtom } from "@/state/table";
 import { tableDialogAtom } from "@/state/tableAtoms";
 import type { TableDialog } from "@/state/tableAtoms";
 
@@ -56,6 +57,10 @@ export default function TableMenu({
   const setAccountDialogOpen = useSetAtom(accountDialogAtom);
   const hasAccount = useAtomValue(accountAtom) !== null;
   const isAtTable = useAtomValue(currentTableAtom) !== null;
+  const isSeated = useAtomValue(heldSeatAtom) !== null;
+  const isStopped = useAtomValue(stoppedStatusAtom) !== null;
+  // The bar has the way back without a seat, but not at every stop.
+  const hasLobbyRow = hasAccount && isAtTable && (isSeated || isStopped);
   const canInvite = useAtomValue(inviteAtom) !== null;
   const setTableDialog = useSetAtom(tableDialogAtom);
   const canSwitchTable = useAtomValue(canSwitchTableAtom);
@@ -121,7 +126,7 @@ export default function TableMenu({
             <MenuSeparator />
           </>
         )}
-        {hasAccount && isAtTable && (
+        {hasLobbyRow && (
           <MenuItem
             className="h-auto min-h-12 flex-col items-start justify-center"
             disabled={!canSwitchTable}

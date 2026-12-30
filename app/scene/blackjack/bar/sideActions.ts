@@ -2,7 +2,11 @@ import { PLAY_ACTION_LABELS } from "@/scene/blackjack/bar/actionSlots";
 import type { BarState } from "@/scene/blackjack/bar/barState";
 import { TABLE_KEYS } from "@/scene/blackjack/bar/shortcuts";
 import type { SideAction } from "@/scene/common/hud/sideAction";
-import { LOBBY, TABLE_DIALOG_LABELS } from "@/scene/common/panels/tableText";
+import {
+  BACK_TO_LOBBY,
+  LOBBY,
+  TABLE_DIALOG_LABELS,
+} from "@/scene/common/panels/tableText";
 
 export type SideHandlers = {
   readonly playAsGuest: () => void;
@@ -18,12 +22,16 @@ export function sideActions(
   state: BarState,
   {
     canSend,
+    canSwitchTable,
+    hasAccount,
     isTrying,
     hasChips,
     isSurrenderBest,
     handlers,
   }: {
     readonly canSend: boolean;
+    readonly canSwitchTable: boolean;
+    readonly hasAccount: boolean;
     /** Whether a stopped connection is trying again. */
     readonly isTrying: boolean;
     readonly hasChips: boolean;
@@ -36,6 +44,16 @@ export function sideActions(
     disabled: false,
     onClick: handlers.openLobbies,
   };
+  // First wherever it is, so it doesn't move from one state to the next.
+  const backToLobby: ReadonlyArray<SideAction> = hasAccount
+    ? [
+        {
+          label: BACK_TO_LOBBY,
+          disabled: !canSwitchTable,
+          onClick: handlers.openLobby,
+        },
+      ]
+    : [];
   switch (state.kind) {
     case "stopped":
       if (state.offersTables) {
@@ -54,15 +72,18 @@ export function sideActions(
           ]
         : [];
     case "broke":
-      return state.bankruptcy === "open"
-        ? [
-            {
-              label: "Bankruptcy",
-              disabled: !canSend,
-              onClick: handlers.declareBankruptcy,
-            },
-          ]
-        : [];
+      return [
+        ...(state.isSeated ? [] : backToLobby),
+        ...(state.bankruptcy === "open"
+          ? [
+              {
+                label: "Bankruptcy",
+                disabled: !canSend,
+                onClick: handlers.declareBankruptcy,
+              },
+            ]
+          : []),
+      ];
     case "seatsTaken":
       // Lobby is the main key.
       return [findLobby];
@@ -84,6 +105,7 @@ export function sideActions(
         : [];
     case "moneyElsewhere":
     case "noSeat":
+      return backToLobby;
     case "betPlaced":
     case "offer":
       return [];
