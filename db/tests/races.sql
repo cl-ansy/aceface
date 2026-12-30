@@ -370,23 +370,66 @@ SELECT test.ok(
 SELECT test.new_player(0) AS player \gset
 SELECT test.move(:'player', 'round', 'buyIn', 0, 0) \g /dev/null
 SELECT uuidv7() AS instance \gset
-SELECT test.run('a', 'BEGIN; ' || test.lock(:'player')) \g /dev/null
-SELECT test.start('b', 'SET lock_timeout = ''1s''; ' || format(
-  'SELECT test.save_round(%L, 10, %L); RESET lock_timeout;',
-  :'instance', :'player')) \g /dev/null
-SELECT test.finish('b') AS outcome \gset
-SELECT test.run('a', 'COMMIT;') \g /dev/null
-SELECT test.ok(:'outcome' = 'done', 'a round is saved while its player''s wallet is locked');
+SELECT test.race(test.lock(:'player'), format(
+  'SELECT test.save_round(%L, 10, %L); ', :'instance', :'player')) AS outcome \gset
+SELECT test.ok(:'outcome' = 'done', 'a round waits while its player''s wallet is locked');
 
-SELECT test.run('admin', format(
-  'BEGIN; SELECT user_id FROM wallets WHERE user_id = %L FOR UPDATE;',
-  :'player')) \g /dev/null
-SELECT test.start('b', format('SELECT test.save_round(%L, 11, %L);',
-  :'instance', :'player')) \g /dev/null
-SELECT test.wait_until_blocked('b', 'admin') \g /dev/null
-SELECT test.run('admin', 'COMMIT;') \g /dev/null
-SELECT test.finish('b') AS outcome \gset
-SELECT test.ok(:'outcome' = 'done', '  with FOR UPDATE and not NO KEY, it has to wait');
+-- A ROUND AND A CASH-OUT
+-- b pays out both of the round's players, in the other order from their seats.
+-- admin has the second one's table session, which holds b between the two.
+
+SELECT replace(replace(pg_get_functiondef(oid),
+    'FUNCTION public.', 'FUNCTION test.unlocked_'),
+    'PERFORM public.lock_wallets(', 'PERFORM cardinality(')
+FROM pg_proc
+WHERE proname = 'save_round' AND pronamespace = 'public'::regnamespace \gexec
+
+CREATE FUNCTION test.round_into_cash_out(prefix text, first uuid, second uuid)
+RETURNS text[] LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM test.run('admin', format(
+    'BEGIN; SELECT id::text FROM table_sessions WHERE id = %L FOR UPDATE;',
+    test.session(first, 'one')));
+  PERFORM test.start('b', format('SELECT record_entries(%L, 100000);', (
+    SELECT jsonb_agg(jsonb_build_object('kind', 'cashOut', 'userId', player,
+      'tableCode', 'main', 'ref', test.session(player, 'one'),
+      'balanceChangeCents', 1500, 'debtChangeCents', 0))
+    FROM unnest(ARRAY[second, first]) AS player)));
+  PERFORM test.wait_until_blocked('b', 'admin');
+  PERFORM test.start('a', format('SELECT %ssave_round(uuidv7(), ''main'',
+      ''roulette'', ''{}'', 1, now(), ''17'', NULL, NULL, %L, ''[]'', ''{}'');',
+    prefix, (
+      SELECT jsonb_agg(jsonb_build_object('seat', seat, 'userId', player,
+        'tableSessionId', test.session(player, 'one'), 'wageredCents', 500,
+        'netCents', 500))
+      FROM unnest(ARRAY[first, second]) WITH ORDINALITY AS seats (player, seat))));
+  PERFORM test.wait_until_blocked('a', 'b');
+  PERFORM test.run('admin', 'COMMIT;');
+  RETURN ARRAY[test.finish('a'), test.finish('b')];
+END;
+$$;
+
+SELECT test.new_player(1000) AS first, test.new_player(1000) AS second \gset
+SELECT test.move(:'first', 'one', 'buyIn', -1000, 0),
+  test.move(:'second', 'one', 'buyIn', -1000, 0) \g /dev/null
+SELECT test.ok(
+  test.round_into_cash_out('public.', :'first', :'second') = ARRAY['done', 'done'],
+  'a round that arrives during its players'' cash-outs doesn''t deadlock');
+SELECT test.ok(count(*) = 2 AND bool_and(net_worth_cents = 1500
+    AND peak_net_worth_cents = 1500 AND rounds = 1),
+  '  and counts once for each')
+FROM player_stats JOIN game_stats USING (user_id)
+WHERE user_id IN (:'first', :'second');
+
+SELECT test.new_player(1000) AS first, test.new_player(1000) AS second \gset
+SELECT test.move(:'first', 'one', 'buyIn', -1000, 0),
+  test.move(:'second', 'one', 'buyIn', -1000, 0) \g /dev/null
+SELECT test.ok(
+  '40P01' = ANY (
+    test.round_into_cash_out('test.unlocked_', :'first', :'second')),
+  '  without locking their wallets first, it does');
+
+-- ROUNDS SENT AT ONCE
 
 SELECT uuidv7() AS instance \gset
 SELECT format('SELECT test.save_round(%L, 10, %L, ''{"deckCount": 2}''); ',

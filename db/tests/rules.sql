@@ -1,6 +1,7 @@
 -- Run as aceface_worker. :player_rounds, :refund, :cash_out, :visit_table,
--- :remove_table and :visit_lobby_table are the queries of those names in
--- queries.sql, which run.sh passes in.
+-- :remove_table, :visit_lobby_table, :stats_from_history and
+-- :game_stats_from_history are the queries of those names in queries.sql, which
+-- run.sh passes in.
 
 SELECT test.ok(current_user = 'aceface_worker', 'these run as the Worker');
 
@@ -30,7 +31,15 @@ FROM (VALUES
   ('INSERT INTO table_sessions VALUES (uuidv7(), uuidv7(), ''main'', now())',
     'a table session can''t be inserted'),
   ('UPDATE table_sessions SET closed_at = now()', 'a table session can''t be updated'),
-  ('DELETE FROM table_sessions', 'a table session can''t be deleted')
+  ('DELETE FROM table_sessions', 'a table session can''t be deleted'),
+  ('INSERT INTO player_stats VALUES (uuidv7(), 0, 0)',
+    'player_stats can''t be inserted into'),
+  ('UPDATE player_stats SET net_worth_cents = 1', 'player_stats can''t be updated'),
+  ('DELETE FROM player_stats', 'player_stats can''t be deleted from'),
+  ('INSERT INTO game_stats VALUES (uuidv7(), ''roulette'', 0, 0, 0, 0, 0, 0, 0)',
+    'game_stats can''t be inserted into'),
+  ('UPDATE game_stats SET rounds = 1', 'game_stats can''t be updated'),
+  ('DELETE FROM game_stats', 'game_stats can''t be deleted from')
 ) AS forbidden (statement, what);
 
 SELECT test.fails(
@@ -979,6 +988,219 @@ SELECT test.fails(format('DELETE FROM %I', name), '42501',
   format('%s can''t be deleted from', name))
 FROM (VALUES ('tables'), ('rounds'), ('round_players'),
   ('blackjack_hands'), ('round_details')) AS history (name);
+
+-- NET WORTH AND STATS
+-- Every check of a player's rows also checks them against the same rows worked
+-- out from the ledger and round_players alone.
+
+SELECT format('CREATE FUNCTION pg_temp.%I(player uuid) RETURNS SETOF %I
+    LANGUAGE sql AS %L', name || '_from_history', name,
+  replace(query, ':''player_id''', 'player'))
+FROM (VALUES ('player_stats', :'stats_from_history'),
+  ('game_stats', :'game_stats_from_history')) AS checks (name, query) \gexec
+
+-- games is such as 'roulette 2 rounds, 300 bet, 100 net, 1-1-0, best 200', with
+-- wins, losses and pushes.
+CREATE FUNCTION pg_temp.has_stats(
+  player uuid, worth bigint, peak bigint, games text, what text
+) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE
+  got player_stats := (
+    SELECT player_stats FROM player_stats WHERE user_id = player);
+  got_games text := (
+    SELECT string_agg(format('%s %s rounds, %s bet, %s net, %s-%s-%s, best %s',
+      game, rounds, wagered_cents, net_cents, wins, losses, pushes,
+      biggest_win_cents), '; ' ORDER BY game)
+    FROM game_stats WHERE user_id = player);
+  history player_stats := pg_temp.player_stats_from_history(player);
+BEGIN
+  IF (got.net_worth_cents, got.peak_net_worth_cents, got_games)
+    IS DISTINCT FROM (worth, peak, games)
+  THEN
+    RAISE EXCEPTION 'FAILED - % (got %, %)', what, got, got_games;
+  END IF;
+  IF got IS DISTINCT FROM history THEN
+    RAISE EXCEPTION 'FAILED - % (got %, and % from history)', what, got, history;
+  END IF;
+  IF EXISTS (
+    (SELECT * FROM game_stats WHERE user_id = player
+      EXCEPT SELECT * FROM pg_temp.game_stats_from_history(player))
+    UNION ALL
+    (SELECT * FROM pg_temp.game_stats_from_history(player)
+      EXCEPT SELECT * FROM game_stats WHERE user_id = player)
+  ) THEN
+    RAISE EXCEPTION 'FAILED - % (game_stats isn''t what history has)', what;
+  END IF;
+  RETURN 'ok - ' || what;
+END;
+$$;
+
+-- A round at a table of its own, with a seat for each net.
+CREATE FUNCTION pg_temp.play(
+  player uuid, table_session text, nets bigint[],
+  ended_at timestamptz DEFAULT clock_timestamp(), instance uuid DEFAULT uuidv7()
+) RETURNS boolean LANGUAGE sql AS $$
+  SELECT save_round(instance, 'main', 'roulette', '{}', 1, ended_at, '17', NULL,
+    NULL, (
+      SELECT jsonb_agg(jsonb_build_object('seat', seat, 'userId', player,
+        'tableSessionId', test.session(player, table_session),
+        'wageredCents', greatest(100, -net), 'netCents', net))
+      FROM unnest(nets) WITH ORDINALITY AS seats (net, seat)
+    ), '[]', '{}');
+$$;
+
+SELECT test.new_player(1000) AS player \gset
+SELECT pg_temp.has_stats(:'player', 1000, 1000, NULL,
+  'a new player is worth their first grant, with no games');
+SELECT test.move(:'player', 'one', 'buyIn', -1000, 0) \g /dev/null
+SELECT pg_temp.has_stats(:'player', 1000, 1000, NULL, 'a buy-in changes nothing');
+SELECT pg_temp.play(:'player', 'one', '{500}') \g /dev/null
+SELECT pg_temp.has_stats(:'player', 1500, 1500,
+  'roulette 1 rounds, 100 bet, 500 net, 1-0-0, best 500',
+  'a win at a seat raises net worth and the peak');
+SELECT pg_temp.play(:'player', 'one', '{-700}') \g /dev/null
+SELECT pg_temp.play(:'player', 'one', '{0}') \g /dev/null
+SELECT pg_temp.has_stats(:'player', 800, 1500,
+  'roulette 3 rounds, 900 bet, -200 net, 1-1-1, best 500',
+  'a loss lowers net worth alone, and a push changes neither');
+SELECT test.move(:'player', 'one', 'cashOut', 800, 0) \g /dev/null
+SELECT pg_temp.has_stats(:'player', 800, 1500,
+  'roulette 3 rounds, 900 bet, -200 net, 1-1-1, best 500',
+  'a cash-out leaves it where the rounds had it');
+
+SELECT test.new_player(1000) AS player \gset
+SELECT test.move(:'player', 'round', 'buyIn', -1000, 0) \g /dev/null
+SELECT pg_temp.play(:'player', 'round', '{300,-100}') \g /dev/null
+SELECT test.save_round(uuidv7(), 1, :'player') \g /dev/null
+SELECT pg_temp.has_stats(:'player', 2200, 2200,
+  'blackjack 1 rounds, 1000 bet, 1000 net, 1-0-0, best 1000; '
+    'roulette 1 rounds, 200 bet, 200 net, 1-1-0, best 300',
+  'two seats in a round are one round, and each game has its own row');
+SELECT uuidv7() AS instance \gset
+SELECT pg_temp.play(:'player', 'round', '{50}', now(), :'instance') \g /dev/null
+SELECT pg_temp.play(:'player', 'round', '{50}', now(), :'instance') \g /dev/null
+SELECT pg_temp.has_stats(:'player', 2250, 2250,
+  'blackjack 1 rounds, 1000 bet, 1000 net, 1-0-0, best 1000; '
+    'roulette 2 rounds, 300 bet, 250 net, 2-1-0, best 300',
+  'a round sent twice counts once');
+
+-- Markers, a repayment and a bankruptcy.
+SELECT test.new_player(1000) AS player \gset
+SELECT test.move(:'player', 'one', 'buyIn', -1000, 0) \g /dev/null
+SELECT pg_temp.play(:'player', 'one', '{-1000}') \g /dev/null
+SELECT test.move(:'player', 'seat', 'marker', 0, 5000,
+  test.session(:'player', 'one')) \g /dev/null
+SELECT pg_temp.has_stats(:'player', 0, 1000,
+  'roulette 1 rounds, 1000 bet, -1000 net, 0-1-0, best 0',
+  'a marker at a seat leaves net worth where it was');
+SELECT pg_temp.play(:'player', 'one', '{-4950}') \g /dev/null
+SELECT pg_temp.has_stats(:'player', -4950, 1000,
+  'roulette 2 rounds, 5950 bet, -5950 net, 0-2-0, best 0',
+  '  and losing it takes net worth under 0');
+SELECT test.move(:'player', 'one', 'cashOut', 50, 0) \g /dev/null
+SELECT take_marker(:'player', 'wallet', :'day', 100, 100000) \g /dev/null
+SELECT pg_temp.has_stats(:'player', -4950, 1000,
+  'roulette 2 rounds, 5950 bet, -5950 net, 0-2-0, best 0',
+  'a marker to the wallet leaves it too');
+SELECT repay_debt(:'player', 'pay', 100000, :'day') \g /dev/null
+SELECT pg_temp.has_stats(:'player', -4950, 1000,
+  'roulette 2 rounds, 5950 bet, -5950 net, 0-2-0, best 0',
+  'and so does a repayment');
+SELECT declare_bankruptcy(:'player', :'day', 100, 700) \g /dev/null
+SELECT pg_temp.has_stats(:'player', 750, 1000,
+  'roulette 2 rounds, 5950 bet, -5950 net, 0-2-0, best 0',
+  'a bankruptcy makes it the fresh credits and what was left, and the rest stays');
+
+-- An account saved at a table, which clears a debt of 1000.
+CREATE FUNCTION pg_temp.seated_in_debt() RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE
+  player uuid := test.new_player(0);
+BEGIN
+  PERFORM test.move(player, 'debt', 'marker', 1000, 1000);
+  PERFORM test.move(player, 'one', 'buyIn', -1000, 0);
+  RETURN player;
+END;
+$$;
+CREATE FUNCTION pg_temp.cash_out(player uuid, cents bigint, saved_cents bigint)
+RETURNS void LANGUAGE sql AS $$
+  SELECT record_entries(jsonb_build_array(pg_temp.entry('cashOut', player,
+    'main', test.session(player, 'one'), cents)), saved_cents);
+$$;
+
+SELECT pg_temp.seated_in_debt() AS player \gset
+SELECT pg_temp.play(:'player', 'one', '{200}') \g /dev/null
+SELECT test.move(:'player', 'save-debt', 'grant', 0, -1000) \g /dev/null
+SELECT pg_temp.has_stats(:'player', 1200, 200,
+  'roulette 1 rounds, 100 bet, 200 net, 1-0-0, best 200',
+  'a debt cleared at a table raises net worth at once');
+SELECT pg_temp.play(:'player', 'one', '{-100}') \g /dev/null
+SELECT pg_temp.has_stats(:'player', 1100, 1100,
+  'roulette 2 rounds, 200 bet, 100 net, 1-1-0, best 200',
+  '  and the peak with the next round');
+SELECT pg_temp.cash_out(:'player', 1100, 5000) \g /dev/null
+SELECT pg_temp.has_stats(:'player', 5000, 5000,
+  'roulette 2 rounds, 200 bet, 100 net, 1-1-0, best 200',
+  '  and the top-up after the cash-out raises both');
+
+-- Hands left in the round. The first is lost, and saved after its cash-out. The
+-- second wins, and is saved before.
+SELECT test.new_player(1000) AS player \gset
+SELECT test.move(:'player', 'one', 'buyIn', -1000, 0) \g /dev/null
+SELECT test.move(:'player', 'one', 'earlyCashOut', 900, 0) \g /dev/null
+SELECT pg_temp.has_stats(:'player', 1000, 1000, NULL,
+  'a bet left in the round still counts');
+SELECT test.move(:'player', 'one', 'cashOut', 0, 0) \g /dev/null
+SELECT pg_temp.play(:'player', 'one', '{-100}') \g /dev/null
+SELECT pg_temp.has_stats(:'player', 900, 1000,
+  'roulette 1 rounds, 100 bet, -100 net, 0-1-0, best 0',
+  '  until it''s lost, once');
+SELECT test.move(:'player', 'two', 'buyIn', -900, 0) \g /dev/null
+SELECT test.move(:'player', 'two', 'earlyCashOut', 800, 0) \g /dev/null
+SELECT pg_temp.play(:'player', 'two', '{400}') \g /dev/null
+SELECT test.move(:'player', 'two', 'cashOut', 500, 0) \g /dev/null
+SELECT pg_temp.has_stats(:'player', 1300, 1300,
+  'roulette 2 rounds, 200 bet, 300 net, 1-1-0, best 400',
+  '  and one that wins adds its net, once');
+
+SELECT test.new_player(1000) AS player \gset
+SELECT test.move(:'player', 'one', 'buyIn', -1000, 0) \g /dev/null
+SELECT test.move(:'player', 'one', 'refund', 1000, 0) \g /dev/null
+SELECT pg_temp.has_stats(:'player', 1000, 1000, NULL, 'a refund changes nothing');
+
+-- Rounds saved after their cash-out, with the times they ended at.
+SELECT test.new_player(1000) AS player \gset
+SELECT test.move(:'player', 'one', 'buyIn', -1000, 0) \g /dev/null
+SELECT clock_timestamp() AS won_at \gset
+SELECT clock_timestamp() AS lost_at \gset
+SELECT test.move(:'player', 'one', 'cashOut', 700, 0) \g /dev/null
+SELECT test.move(:'player', 'two', 'buyIn', -700, 0) \g /dev/null
+SELECT pg_temp.play(:'player', 'one', '{600}', :'won_at') \g /dev/null
+SELECT pg_temp.has_stats(:'player', 700, 1600,
+  'roulette 1 rounds, 100 bet, 600 net, 1-0-0, best 600',
+  'a round saved after its cash-out raises the peak alone, at another table too');
+SELECT pg_temp.play(:'player', 'one', '{-900}', :'lost_at') \g /dev/null
+SELECT pg_temp.has_stats(:'player', 700, 1600,
+  'roulette 2 rounds, 1000 bet, -300 net, 1-1-0, best 600',
+  '  and the next one counts from there');
+
+SELECT pg_temp.seated_in_debt() AS player \gset
+SELECT clock_timestamp() AS early_at \gset
+SELECT test.move(:'player', 'save-debt', 'grant', 0, -1000) \g /dev/null
+SELECT clock_timestamp() AS late_at \gset
+SELECT pg_temp.cash_out(:'player', 100, 300) \g /dev/null
+SELECT pg_temp.play(:'player', 'one', '{400}', :'early_at') \g /dev/null
+SELECT pg_temp.has_stats(:'player', 300, 400,
+  'roulette 1 rounds, 100 bet, 400 net, 1-0-0, best 400',
+  'one that ended before a grant in its table session leaves the grant out');
+SELECT pg_temp.play(:'player', 'one', '{200}', :'late_at') \g /dev/null
+SELECT pg_temp.has_stats(:'player', 300, 1600,
+  'roulette 2 rounds, 200 bet, 600 net, 2-0-0, best 400',
+  '  and one that ended after it adds it');
+-- As if the table's clock were ahead, so it seems to end after the top-up of 200.
+SELECT pg_temp.play(:'player', 'one', '{50}') \g /dev/null
+SELECT pg_temp.has_stats(:'player', 300, 1650,
+  'roulette 3 rounds, 300 bet, 650 net, 3-0-0, best 400',
+  '  but never the top-up that came with the cash-out');
 
 -- LIVE TABLES
 

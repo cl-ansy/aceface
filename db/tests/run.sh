@@ -74,10 +74,33 @@ sql aceface_worker $DATABASE -qtA -v player_rounds="$(query player_rounds)" \
   -v refund="$(query refund)" -v cash_out="$(query cash_out)" \
   -v visit_table="$(query visit_table | tr -d ';')" -v remove_table="$(query remove_table)" \
   -v visit_lobby_table="$(query visit_lobby_table | tr -d ';')" \
+  -v stats_from_history="$(query stats_from_history)" \
+  -v game_stats_from_history="$(query game_stats_from_history)" \
   < rules.sql
 
 echo "== Races, over connections of aceface_worker's"
 sql postgres $DATABASE -qtA < races.sql
+
+echo "== The fills in 0010_player_stats.sql, on all that history"
+fills=$(awk -v RS= -v ORS='\n\n' '/INSERT INTO (player|game)_stats\n/' \
+  ../migrations/0010_player_stats.sql)
+sql postgres $DATABASE -qtA <<SQL
+CREATE TEMP TABLE triggers_player_stats AS TABLE player_stats;
+CREATE TEMP TABLE triggers_game_stats AS TABLE game_stats;
+DELETE FROM player_stats;
+DELETE FROM game_stats;
+$fills
+SELECT test.ok(count(*) > 0 AND NOT EXISTS (
+    (TABLE triggers_player_stats EXCEPT TABLE player_stats)
+    UNION ALL (TABLE player_stats EXCEPT TABLE triggers_player_stats)),
+  'player_stats is filled with the rows its triggers gave, for ' || count(*) || ' players')
+FROM player_stats;
+SELECT test.ok(count(*) > 0 AND NOT EXISTS (
+    (TABLE triggers_game_stats EXCEPT TABLE game_stats)
+    UNION ALL (TABLE game_stats EXCEPT TABLE triggers_game_stats)),
+  'and so is game_stats, all ' || count(*) || ' rows')
+FROM game_stats;
+SQL
 
 echo "== Every query in queries.sql, as aceface_worker"
 # Each "-- name:" line prints itself, so one answer can be told from the next.
@@ -95,7 +118,7 @@ actual=$(
     sed '/^-- WHAT THE WORKER RUNS TODAY/,$d' <<< "$named"
     echo '\echo ======== EVE'
     cat eve.sql
-    sed -n '/== peak_worth_at_a_table$/,/;$/p' <<< "$named"
+    sed -n '/== stats_from_history$/,/;$/p' <<< "$named"
     echo '\echo ======== ANN'
     cat ann.sql
     echo "$named"

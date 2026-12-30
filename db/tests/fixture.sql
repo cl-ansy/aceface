@@ -173,8 +173,7 @@ SELECT pg_temp.move(:'eve', 'wallet', 'save-top-up', 'grant', 50000, 0);
 \set before_seat 0
 \set min_hands 1
 \set min_rounds 2
-\set period_start yesterday
-\set period_end tomorrow
+\set game roulette
 \set table_code R7K2PQM
 \set new_player_id :dan
 \set new_table_session_id dddddddd-0000-4000-8000-000000000003

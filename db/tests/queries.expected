@@ -65,24 +65,22 @@ main|bbbbbbbb-0000-4000-8000-000000000001|<time>|t|3|100000|100000|0|200000|0
 roulette|bbbbbbbb-0000-4000-8000-000000000002|<time>|t|1|140000|0|-140000|0|0
 (2 rows)
 
-== best_worth_board
-user_id|best_worth_cents
-00000000-0000-7000-8000-00000000000a|114000
-00000000-0000-7000-8000-00000000000b|100000
-00000000-0000-7000-8000-00000000000c|100000
-00000000-0000-7000-8000-00000000000e|100000
-(4 rows)
+== stats_from_history
+user_id|net_worth_cents|peak_net_worth_cents|last_round_at
+00000000-0000-7000-8000-00000000000b|100000|100000|<time>
+(1 row)
 
-== player_runs
-run|started_at|best_worth_cents
-0|<time>|100000
-1|<time>|100000
+== game_stats_from_history
+user_id|game|rounds|wagered_cents|net_cents|wins|losses|pushes|biggest_win_cents
+00000000-0000-7000-8000-00000000000b|blackjack|3|200000|0|1|2|0|100000
+00000000-0000-7000-8000-00000000000b|roulette|1|140000|-140000|0|1|0|0
 (2 rows)
 
-== peak_worth_at_a_table
-peak_worth_cents
-100000
-(1 row)
+== net_worth_board
+user_id|net_worth_cents
+00000000-0000-7000-8000-00000000000a|114000
+00000000-0000-7000-8000-00000000000e|100000
+(2 rows)
 
 == strategy_accuracy_board
 user_id|hands|decisions|accuracy
@@ -99,14 +97,6 @@ user_id|rounds|match
 == insurance_by_count
 true_count|taken|declined
 (0 rows)
-
-== net_in_period_board
-user_id|rounds|net_cents
-00000000-0000-7000-8000-00000000000a|3|14000
-00000000-0000-7000-8000-00000000000c|1|3500
-00000000-0000-7000-8000-00000000000b|4|-140000
-00000000-0000-7000-8000-00000000000e|4|-150000
-(4 rows)
 
 == hands_before_refill
 most_hands
@@ -165,9 +155,9 @@ round_id|wagered_cents
 5|100000
 (1 row)
 ======== EVE
-== peak_worth_at_a_table
-peak_worth_cents
-250000
+== stats_from_history
+user_id|net_worth_cents|peak_net_worth_cents|last_round_at
+00000000-0000-7000-8000-00000000000e|100000|250000|<time>
 (1 row)
 ======== ANN
 
@@ -235,23 +225,21 @@ table_code|id|opened_at|is_over|rounds|buy_in_cents|marker_cents|net_cents|paid_
 main|aaaaaaaa-0000-4000-8000-000000000001|<time>|t|3|100000|0|14000|114000|0
 (1 row)
 
-== best_worth_board
-user_id|best_worth_cents
+== stats_from_history
+user_id|net_worth_cents|peak_net_worth_cents|last_round_at
+00000000-0000-7000-8000-00000000000a|114000|114000|<time>
+(1 row)
+
+== game_stats_from_history
+user_id|game|rounds|wagered_cents|net_cents|wins|losses|pushes|biggest_win_cents
+00000000-0000-7000-8000-00000000000a|blackjack|3|17000|14000|3|0|0|10000
+(1 row)
+
+== net_worth_board
+user_id|net_worth_cents
 00000000-0000-7000-8000-00000000000a|114000
-00000000-0000-7000-8000-00000000000b|100000
-00000000-0000-7000-8000-00000000000c|100000
 00000000-0000-7000-8000-00000000000e|100000
-(4 rows)
-
-== player_runs
-run|started_at|best_worth_cents
-0|<time>|114000
-(1 row)
-
-== peak_worth_at_a_table
-peak_worth_cents
-114000
-(1 row)
+(2 rows)
 
 == strategy_accuracy_board
 user_id|hands|decisions|accuracy
@@ -269,14 +257,6 @@ user_id|rounds|match
 true_count|taken|declined
 1|1|0
 (1 row)
-
-== net_in_period_board
-user_id|rounds|net_cents
-00000000-0000-7000-8000-00000000000a|3|14000
-00000000-0000-7000-8000-00000000000c|1|3500
-00000000-0000-7000-8000-00000000000b|4|-140000
-00000000-0000-7000-8000-00000000000e|4|-150000
-(4 rows)
 
 == hands_before_refill
 most_hands
@@ -348,6 +328,11 @@ taken_cents
 == read_wallet
 balance_cents|debt_cents|is_bankrupt_today|table_code
 0|0|f|R7K2PQM
+(1 row)
+
+== read_reported_wallet
+user_id|balance_cents|debt_cents|is_bankrupt_today|table_code|net_worth_cents|peak_net_worth_cents|rounds|wagered_cents|net_cents|wins|losses|pushes|biggest_win_cents
+00000000-0000-7000-8000-00000000000c|0|0|f|R7K2PQM|103500|103500|1|100|3500|1|0|0|3500
 (1 row)
 
 == refund
