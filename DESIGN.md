@@ -474,7 +474,7 @@ Keys and fields have 4px corners. Everything else is square, and chips are round
 - **Key.** A flat face, a lip, a label, and the keyboard letter at the right edge on a wide screen with a mouse. Hover is 14% brighter. The best play is a 3px `hint` ring 2px outside the key. Focus on a key is a 3px `text` ring just inside its face, so both show at once. A key the rules don't allow is dimmed and struck through. One you're only waiting for, or with nothing to act on, is dimmed and not struck through.
 - **Controls that aren't keys.** All of them have at least a 44px tap area, and their focus is a 3px `text` ring 2px outside, or just inside for the ones flush with the screen's edge.
   - The menu, the chevrons and close are plain strokes in `text`.
-  - Undo, an arrow turning back, and Clear, an X, are the same strokes in the bar, at 40% while they're off. Above the bar they're on `surface`, 44px square. There's no room on them for a letter, so only the Shortcuts list has it.
+  - Undo, an arrow turning back, and Clear, an X, are the same strokes in the bar, at 40% while they're off. Above the bar they're on `surface`, 44px square. There's no room on them for a letter, so only the Shortcuts list has roulette's. Blackjack's Clear has no key.
   - Lobby is a chevron and a word in `text`, on `surface`.
   - Roulette's plate is a button while it opens your bets. Its tap area is taller than it is, and on an upright phone under about 700px high it takes the foot of 19 to 36, never of Undo.
   - A chip in the bar is the chip itself.
