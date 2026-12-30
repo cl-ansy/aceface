@@ -6,32 +6,13 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/Dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { rulesSummary } from "@/scene/blackjack/panels/rulesText";
 import { SHORTCUTS } from "@/scene/blackjack/bar/shortcuts";
-import { statsSummary } from "@/scene/blackjack/panels/statsText";
 import { FACT_HEADING, FactList } from "@/scene/common/panels/FactList";
 import { ShortcutList } from "@/scene/common/panels/ShortcutList";
 import { useOpenerFocus } from "@/components/ui/useOpenerFocus";
-import {
-  seatStatsAtom,
-  strategyStatsAtom,
-  tableRulesAtom,
-  tableStatsAtom,
-  yourSeatAtom,
-} from "@/state/blackjackAtoms";
+import { tableRulesAtom } from "@/state/blackjackAtoms";
 import { RULES_TABS, rulesDialogAtom } from "@/state/rulesDialogAtom";
 
 const TAB_PANEL = "-mr-3 min-h-0 overflow-y-auto pr-3";
-
-function StatsList() {
-  const isSeated = typeof useAtomValue(yourSeatAtom) === "number";
-  const seatStats = useAtomValue(seatStatsAtom);
-  const strategyStats = useAtomValue(strategyStatsAtom);
-  const tableStats = useAtomValue(tableStatsAtom);
-  return (
-    <FactList
-      groups={statsSummary(isSeated, seatStats, strategyStats, tableStats)}
-    />
-  );
-}
 
 function AboutText() {
   return (
@@ -69,7 +50,6 @@ export function RulesTabs({ rules }: { rules: TableRules }) {
       <TabsList className="mr-12 shrink-0">
         <TabsTrigger value="rules">Rules</TabsTrigger>
         <TabsTrigger value="shortcuts">Shortcuts</TabsTrigger>
-        <TabsTrigger value="stats">Stats</TabsTrigger>
         <TabsTrigger value="about">About</TabsTrigger>
       </TabsList>
       <TabsContent value="rules" className={TAB_PANEL}>
@@ -78,9 +58,6 @@ export function RulesTabs({ rules }: { rules: TableRules }) {
       <TabsContent value="shortcuts" className={TAB_PANEL}>
         <ShortcutList shortcuts={SHORTCUTS} />
       </TabsContent>
-      <TabsContent value="stats" className={TAB_PANEL}>
-        <StatsList />
-      </TabsContent>
       <TabsContent value="about" className={TAB_PANEL}>
         <AboutText />
       </TabsContent>
@@ -88,7 +65,7 @@ export function RulesTabs({ rules }: { rules: TableRules }) {
   );
 }
 
-/** The table's rules, keys, stats and an about text, opened from the table's menu or by a key. */
+/** The table's rules, keys and an about text, opened from the table's menu or by a key. */
 export default function RulesDialog() {
   const rules = useAtomValue(tableRulesAtom);
   const [tab, setTab] = useAtom(rulesDialogAtom);
@@ -103,7 +80,7 @@ export default function RulesDialog() {
     >
       <DialogContent aria-describedby={undefined} {...openerFocus}>
         <DialogTitle className="sr-only">
-          Table rules, shortcuts, stats and about
+          Table rules, shortcuts and about
         </DialogTitle>
         <RulesTabs rules={rules} />
       </DialogContent>

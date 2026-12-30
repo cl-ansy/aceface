@@ -16,14 +16,12 @@ export function LobbyPage() {
         id={LOBBY_HEADER_ID}
         className="flex shrink-0 items-start justify-between"
       >
+        <TableMenu />
         <Wordmark />
-        <div className="flex shrink-0 flex-col items-end">
-          <div
-            className="bg-surface pointer-events-auto
-              pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)]"
-          >
-            <TableMenu />
-          </div>
+        <div
+          className="shrink-0 pt-[env(safe-area-inset-top)]
+            pr-[env(safe-area-inset-right)]"
+        >
           <ReconnectingPlate />
         </div>
       </div>

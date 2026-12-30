@@ -8,7 +8,7 @@ import { POCKETS } from "@aceface/engine/roulette";
 import type { Pocket } from "@aceface/engine/roulette";
 
 import { RecentNumbers } from "@/scene/roulette/hud/RecentNumbers";
-import { RouletteCorner } from "@/scene/roulette/hud/RouletteCorner";
+import { RouletteMenu } from "@/scene/roulette/hud/RouletteMenu";
 import { SpinHistoryDialog } from "@/scene/roulette/panels/SpinHistory";
 import { BALL_LANDS_MS } from "@/scene/roulette/timeline/timing";
 import { spinHistoryDialogAtom } from "@/state/spinHistoryDialogAtom";
@@ -27,7 +27,7 @@ function atTable(...pastPockets: ReadonlyArray<Pocket>) {
   store.set(seatNamesAtom, new Map([[1, "ada"]]));
   render(
     <Provider store={store}>
-      <RouletteCorner />
+      <RouletteMenu />
       <RecentNumbers />
       <SpinHistoryDialog />
     </Provider>,

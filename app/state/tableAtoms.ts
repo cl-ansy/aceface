@@ -25,6 +25,7 @@ import {
   listChoiceAtom,
 } from "@/state/lobbyScene";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
+import { statsDialogAtom } from "@/state/statsDialogAtom";
 
 import { parseLobbyTable } from "../../apiContract.ts";
 import type { GameName, OpenLobby } from "../../apiContract.ts";
@@ -150,6 +151,7 @@ export const tableDialogAtom = atom(
 export const leaveTableAtom = atom(null, (get, set) => {
   set(tableDialogAtom, null);
   set(rulesDialogAtom, null);
+  set(statsDialogAtom, false);
   set(announcementAtom, null);
   set(tableSwitchAtom, null);
   set(listChoiceAtom, null);

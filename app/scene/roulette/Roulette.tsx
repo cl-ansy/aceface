@@ -7,6 +7,7 @@ import Wordmark from "@/scene/common/hud/Wordmark";
 import { TableDialog } from "@/scene/common/panels/TableDialog";
 import { RecentNumbers } from "@/scene/roulette/hud/RecentNumbers";
 import { RouletteCorner } from "@/scene/roulette/hud/RouletteCorner";
+import { RouletteMenu } from "@/scene/roulette/hud/RouletteMenu";
 import { PlayersDialog, PlayersPanel } from "@/scene/roulette/panels/Players";
 import { RouletteRules } from "@/scene/roulette/panels/RouletteRules";
 import { SpinHistoryDialog } from "@/scene/roulette/panels/SpinHistory";
@@ -24,6 +25,7 @@ export default function Roulette() {
     <>
       <div className="pointer-events-none fixed inset-0 z-10 flex flex-col">
         <div className="flex shrink-0 items-start justify-between">
+          <RouletteMenu />
           <Wordmark />
           <RouletteCorner />
         </div>

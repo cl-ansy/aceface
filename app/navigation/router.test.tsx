@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { RouterProvider } from "@tanstack/react-router";
 import { createStore, Provider } from "jotai";
 import {
@@ -12,6 +18,7 @@ import {
   vi,
 } from "vitest";
 
+import { AccountDialog } from "@/account/AccountDialog";
 import type {
   ConnectionStatus,
   LobbyRefusal,
@@ -20,6 +27,7 @@ import { fakeLobby, lobbyView } from "@/connection/testing/fakeLobby";
 import { fakeWindow } from "@/connection/testing/fakeWindow";
 import { createPlaceOpener, openTableAtom } from "@/navigation/openTable";
 import { createTableRouter, TRAVERSAL_TIMEOUT_MS } from "@/navigation/router";
+import { accountAtom, accountDialogAtom } from "@/state/accountAtoms";
 import { bindLobby } from "@/state/bindLobby";
 import { rejectionAtom, switchTableAtom } from "@/state/blackjackAtoms";
 import { seatTableAtom } from "@/state/lobby";
@@ -34,6 +42,7 @@ import {
   YOU,
 } from "@/state/testing/sharedTable";
 
+import { API_PATHS, AUTH_BASE_PATH, AUTH_PATHS } from "../../apiContract.ts";
 import type { OpenLobby } from "../../apiContract.ts";
 
 const OTHER_TABLE = "ABC234";
@@ -206,6 +215,49 @@ it("leaves your seat on Back, with the address where it was", async () => {
     OTHER_PATH,
     [[YOU, { type: "leave" }]],
   ]);
+});
+
+it("calls off a sign-out that waits for your money", async () => {
+  const user = {
+    id: "player-1",
+    email: "ada@example.com",
+    name: "ada",
+    canPickName: false,
+  };
+  const request = vi.fn<typeof fetch>((path) =>
+    Promise.resolve(
+      Response.json(path === API_PATHS.me ? { user, tableId: null } : {}),
+    ),
+  );
+  vi.stubGlobal("fetch", request);
+  vi.spyOn(location, "reload").mockReturnValue();
+  const { store, press, play, report, wait } = await seatedAtSecondTable();
+  store.set(accountAtom, user);
+  store.set(accountDialogAtom, true);
+  render(
+    <Provider store={store}>
+      <AccountDialog />
+    </Provider>,
+  );
+  await act(() => vi.dynamicImportSettled());
+  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Leave seat and sign out" }),
+  );
+  play({ type: "leave", seat: YOU });
+  wait(LANDED_SOON_MS);
+  await settle();
+
+  await press("back");
+  report(BALANCE_CENTS);
+  wait(LANDED_SOON_MS);
+  await settle();
+
+  expect(location.pathname).toBe(MAIN_PATH);
+  expect(request).not.toHaveBeenCalledWith(
+    `${AUTH_BASE_PATH}${AUTH_PATHS.signOut}`,
+    expect.anything(),
+  );
 });
 
 it("goes back once your wallet has the money", async () => {

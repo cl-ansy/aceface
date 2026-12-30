@@ -53,6 +53,11 @@ import {
   rouletteTimeWarningAtom,
 } from "@/state/rouletteCountdown";
 import { askedSeatsAtom, askForSeatAtom } from "@/state/rouletteSeats";
+import {
+  addSpin,
+  NO_ROULETTE_STATS,
+  rouletteStatsAtom,
+} from "@/state/rouletteStats";
 import type { SeatHistory } from "@/state/seatHistory";
 import type { SentMessage } from "@/state/sending";
 import { spinHistoryDialogAtom } from "@/state/spinHistoryDialogAtom";
@@ -105,6 +110,7 @@ function reset(store: Store): void {
   store.set(latestRouletteViewAtom, null);
   store.set(displayedRouletteViewAtom, null);
   store.set(lastRoundSeatAtom, null);
+  store.set(rouletteStatsAtom, NO_ROULETTE_STATS);
   store.set(isWatchingWheelAtom, false);
   store.set(viewChoiceAtom, null);
   store.set(draftBetsAtom, null);
@@ -218,7 +224,11 @@ function startSession(
             summary: event.summary,
             endedAt: event.ballLandsAt,
           };
-          store.set(lastRoundSeatAtom, seatHistory.seatAt(event.seq));
+          const seat = seatHistory.seatAt(event.seq);
+          store.set(lastRoundSeatAtom, seat);
+          store.set(rouletteStatsAtom, (stats) =>
+            addSpin(stats, event.summary, seat),
+          );
         }
       }
       // Only a snapshot brings a round no event did.

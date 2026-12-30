@@ -4,7 +4,7 @@ import { userEvent } from "@testing-library/user-event";
 import { Provider } from "jotai";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { RouletteCorner } from "@/scene/roulette/hud/RouletteCorner";
+import { RouletteMenu } from "@/scene/roulette/hud/RouletteMenu";
 import { RouletteRules } from "@/scene/roulette/panels/RouletteRules";
 import { RULES_TABS, rulesDialogAtom } from "@/state/rulesDialogAtom";
 import type { RulesTab } from "@/state/rulesDialogAtom";
@@ -14,11 +14,11 @@ import { fakeClock } from "@/state/testing/sharedTable";
 fakeClock();
 afterEach(cleanup);
 
-async function shownCorner() {
+async function shownMenu() {
   const table = await rouletteTable();
   render(
     <Provider store={table.store}>
-      <RouletteCorner />
+      <RouletteMenu />
       <RouletteRules />
     </Provider>,
   );
@@ -28,7 +28,7 @@ async function shownCorner() {
 }
 
 it("has only Rules in a local table's menu", async () => {
-  const { user } = await shownCorner();
+  const { user } = await shownMenu();
 
   await user.click(screen.getByRole("button", { name: "Menu" }));
 
@@ -38,7 +38,7 @@ it("has only Rules in a local table's menu", async () => {
 });
 
 it("opens the rules from the menu", async () => {
-  const { user } = await shownCorner();
+  const { user } = await shownMenu();
   await user.click(screen.getByRole("button", { name: "Menu" }));
 
   await user.click(screen.getByRole("menuitem", { name: "Rules" }));
@@ -51,12 +51,11 @@ it("opens the rules from the menu", async () => {
 const OPEN_TABS: Readonly<Record<RulesTab, string>> = {
   rules: "Rules",
   shortcuts: "Shortcuts",
-  stats: "Rules",
   about: "About",
 };
 
 it.each(RULES_TABS)("opens on a tab it has for %s", async (tab) => {
-  const { store } = await shownCorner();
+  const { store } = await shownMenu();
 
   act(() => store.set(rulesDialogAtom, tab));
 

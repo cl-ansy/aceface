@@ -5,7 +5,7 @@ import type { Store } from "jotai";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it } from "vitest";
 
-import TableCorner from "@/scene/blackjack/panels/TableCorner";
+import { BlackjackMenu } from "@/scene/blackjack/panels/BlackjackMenu";
 import TableMenu from "@/scene/common/panels/TableMenu";
 import { accountAtom } from "@/state/accountAtoms";
 import { lobbyView } from "@/connection/testing/fakeLobby";
@@ -21,10 +21,10 @@ const ACCOUNT = {
   canPickName: false,
 };
 
-function openMenu(store: Store, rulesLabel?: string): void {
+function openMenu(store: Store, hasRules?: boolean): void {
   render(
     <Provider store={store}>
-      <TableMenu rulesLabel={rulesLabel} />
+      <TableMenu hasRules={hasRules} />
     </Provider>,
   );
   fireEvent.keyDown(screen.getByRole("button", { name: "Menu" }), {
@@ -42,14 +42,14 @@ function rowsAt(
   store.set(lobbyViewAtom, lobbyView("K7M2QX"));
   store.set(accountAtom, hasAccount ? ACCOUNT : null);
   store.set(stoppedStatusAtom, isMissing ? "tableMissing" : null);
-  openMenu(store, table === null ? undefined : "Rules");
+  openMenu(store, table !== null);
   return screen.getAllByRole("menuitem").map((row) => row.textContent);
 }
 
 it("names its button Menu before the table's first view", () => {
   const markup = renderToStaticMarkup(
     <Provider store={createStore()}>
-      <TableMenu rulesLabel="Rules and stats" />
+      <TableMenu hasRules />
     </Provider>,
   );
 
@@ -67,7 +67,7 @@ it("has basic strategy first at blackjack", () => {
   store.set(accountAtom, ACCOUNT);
   render(
     <Provider store={store}>
-      <TableCorner />
+      <BlackjackMenu />
     </Provider>,
   );
 
@@ -76,7 +76,7 @@ it("has basic strategy first at blackjack", () => {
   });
 
   expect(screen.getAllByRole("menuitem").map((row) => row.textContent)).toEqual(
-    ["Basic strategy", "Rules and stats", "Invite", "Account"],
+    ["Basic strategy", "Rules", "Invite", "Account"],
   );
 });
 

@@ -586,6 +586,21 @@ describe("replacing the browser's account", () => {
     },
   );
 
+  it.each([
+    ["signs out", "with no seat left", null, "done"],
+    ["doesn't sign out", "with credits at a table", "blackjack", "seated"],
+  ])(
+    "%s from a page that has stopped, %s",
+    async (_what, _where, tableId, expected) => {
+      store.set(accountAtom, PLAYER);
+      store.set(tableViewAtom, BETWEEN_ROUNDS);
+      store.set(stoppedStatusAtom, "openedElsewhere");
+      cookieIsFor(PLAYER, tableId);
+
+      expect(await store.set(signOutAtom)).toBe(expected);
+    },
+  );
+
   it("doesn't sign in from a roulette seat", async () => {
     sitAtRoulette(store);
     store.set(accountAtom, GUEST);
