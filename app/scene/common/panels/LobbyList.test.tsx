@@ -6,10 +6,11 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { Provider } from "jotai";
+import { createStore, Provider } from "jotai";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { LobbyList } from "@/scene/common/panels/LobbyList";
+import { TableDialog } from "@/scene/common/panels/TableDialog";
 import { tableDialogAtom } from "@/state/tableAtoms";
 import {
   fakeClock,
@@ -20,6 +21,7 @@ import {
 
 import type { OpenLobby } from "../../../../apiContract.ts";
 
+const FIRST_LOAD_TIMEOUT_MS = 4000;
 const NIGHT_OWLS: OpenLobby = {
   code: "ABC234",
   name: "Night Owls",
@@ -116,4 +118,28 @@ it("leaves your seat for a lobby with room", async () => {
   expect(connection.send).toHaveBeenCalledExactlyOnceWith(YOU, {
     type: "leave",
   });
+});
+
+it("opens the sheet that hosts a lobby on Host your own", async () => {
+  vi.useRealTimers();
+  fetchStub.mockImplementation(() => lobbiesAnswer([NIGHT_OWLS]));
+  const store = createStore();
+  store.set(tableDialogAtom, "lobbies");
+  render(
+    <Provider store={store}>
+      <TableDialog />
+    </Provider>,
+  );
+
+  fireEvent.click(
+    await screen.findByRole(
+      "button",
+      { name: "Host your own" },
+      { timeout: FIRST_LOAD_TIMEOUT_MS },
+    ),
+  );
+
+  expect(
+    screen.getByRole("dialog", { name: "Host a lobby" }).textContent,
+  ).toContain("Create an account to host a lobby.");
 });

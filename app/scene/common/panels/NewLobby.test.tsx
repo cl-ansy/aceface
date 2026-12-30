@@ -228,7 +228,7 @@ describe("a guest", () => {
   });
 });
 
-/** A guest who went from New lobby to save their account. */
+/** A guest who went from Host a lobby to save their account. */
 async function wentToSave(): Promise<void> {
   store.set(accountAtom, GUEST);
   await openNewLobby();
@@ -250,7 +250,7 @@ function nextPage(): void {
 }
 
 describe("a guest who went to save their account", () => {
-  it("gets New lobby in place of the account's dialog once it's saved", async () => {
+  it("gets Host a lobby in place of the account's dialog once it's saved", async () => {
     await wentToSave();
 
     act(() => store.set(accountAtom, SAVED));

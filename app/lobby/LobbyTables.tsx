@@ -1,10 +1,18 @@
-import { Fragment } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
+import {
+  LuChevronDown,
+  LuChevronRight,
+  LuChevronUp,
+  LuCopy,
+} from "react-icons/lu";
 
 import { Button } from "@/components/ui/Button";
 import { isLobbyRefusal } from "@/connection/TableConnection";
 import type { StoppedStatus } from "@/connection/TableConnection";
+import { placePath } from "@/connection/tablePath";
 import { BAR_ID, focusBar } from "@/lib/barFocus";
+import { copyText } from "@/lib/clipboard";
 import { formatAmount } from "@/lib/currency";
 import { useArrivalFocus } from "@/lib/useArrivalFocus";
 import { cn } from "@/lib/utils";
@@ -21,19 +29,22 @@ import {
   tableActionLabel,
   tableTitle,
 } from "@/lobby/lobbyText";
+import { RowButton } from "@/lobby/RowButton";
 import { usePointing } from "@/lobby/usePointing";
 import { tableStanding } from "@/navigation/tableStanding";
 import { NoticeRow } from "@/scene/common/hud/NoticeRow";
 import { STOPPED_TEXT, StoppedNotice } from "@/scene/common/hud/StoppedNotice";
 import {
+  LOBBY,
   LOBBY_REFUSAL_TEXT,
   moneyElsewhereText,
   peopleText,
   TABLE_DIALOG_LABELS,
 } from "@/scene/common/panels/tableText";
-import { playAsGuestAtom } from "@/state/accountAtoms";
-import type { LobbyNotice } from "@/state/lobby";
+import { accountAtom, playAsGuestAtom } from "@/state/accountAtoms";
+import type { LobbyNotice, LobbyPlace } from "@/state/lobby";
 import {
+  inviteAtom,
   lobbyNoticeAtom,
   lobbyStatusAtom,
   lobbyStoppedAtom,
@@ -48,7 +59,9 @@ import { parseLobbyTable } from "../../apiContract.ts";
 import type { LobbyTableView, LobbyView } from "../../apiContract.ts";
 
 const GO_BACK = "Go back";
-const LIST_ID = "lobby-tables";
+const PANEL_ID = "lobby-panel";
+const LINK_COPIED = "Link copied";
+const LINK_COPIED_MS = 2000;
 
 /** Everyone at a table, with what they've bet on this round. */
 function SeatedPlayers({ taken }: Pick<LobbyTableView, "taken">) {
@@ -113,21 +126,6 @@ function TableRow({ table }: { table: LobbyTableView }) {
         </Button>
       )}
     </li>
-  );
-}
-
-/** How many are in the lobby, and who. One that's waking up can name nobody for a moment, so none says nothing. */
-function People({
-  people,
-  hasNames,
-}: Pick<LobbyView, "people"> & { hasNames: boolean }) {
-  return people.length === 0 ? null : (
-    <p className="text-text-muted line-clamp-2 min-w-0">
-      <span className="text-text font-bold">
-        {peopleText(people.length)} here
-      </span>
-      {hasNames && ` ${people.join(", ")}`}
-    </p>
   );
 }
 
@@ -205,14 +203,14 @@ function LobbyStopped({
       focusBar();
     },
   };
-  const findAction = {
+  const othersAction = {
     label: TABLE_DIALOG_LABELS.lobbies,
     disabled: false,
     onClick: () => setTableDialog("lobbies"),
   };
   const sideActions = [
     ...(stopped === "signedOut" ? [guestAction] : []),
-    ...(isLobbyRefusal(stopped) ? [findAction] : []),
+    ...(isLobbyRefusal(stopped) ? [othersAction] : []),
   ];
   return (
     <>
@@ -228,46 +226,109 @@ function LobbyStopped({
   );
 }
 
-/** One line that opens into the list of tables above it, so its key stays put. */
-function Tables({ lobby }: { lobby: LobbyView }) {
+/** Copies the lobby's link, or opens the sheet it can be selected in when the browser won't. */
+function InviteFriends({ place }: { place: LobbyPlace }) {
+  const setTableDialog = useSetAtom(tableDialogAtom);
+  // A new object for each copy, so another press starts the wait again.
+  const [copied, setCopied] = useState<object | null>(null);
+  useEffect(() => {
+    if (copied === null) {
+      return;
+    }
+    const timer = setTimeout(() => setCopied(null), LINK_COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  async function copyLink(): Promise<void> {
+    if (await copyText(`${location.origin}${placePath(place)}`)) {
+      setCopied({});
+      return;
+    }
+    setTableDialog("invite");
+  }
+
+  return (
+    <div className="border-line border-t-2">
+      <RowButton label="Invite friends" onClick={() => void copyLink()}>
+        {copied === null ? (
+          <span className="caps text-side">{place.lobby}</span>
+        ) : (
+          <span>{LINK_COPIED}</span>
+        )}
+        <LuCopy aria-hidden className="size-6" />
+      </RowButton>
+      {/* Beside the button, since a screen reader doesn't hear a live region inside one. */}
+      <p role="status" className="sr-only">
+        {copied !== null && LINK_COPIED}
+      </p>
+    </div>
+  );
+}
+
+/** The way in for friends and the way to other lobbies, which only a player with an account can use. */
+function LobbyRows() {
+  const hasAccount = useAtomValue(accountAtom) !== null;
+  const invite = useAtomValue(inviteAtom);
+  const setTableDialog = useSetAtom(tableDialogAtom);
+  return hasAccount ? (
+    <div className="bar:grid-cols-2 bar:gap-x-6 grid shrink-0">
+      {invite !== null && <InviteFriends place={invite} />}
+      <div className="border-line border-t-2">
+        <RowButton
+          label={TABLE_DIALOG_LABELS.lobbies}
+          onClick={() => setTableDialog("lobbies")}
+        >
+          <LuChevronRight aria-hidden className="size-6" />
+        </RowButton>
+      </div>
+    </div>
+  ) : null;
+}
+
+/** One line that opens into everything about the lobby. */
+function LobbyPanel({ lobby: { people, tables } }: { lobby: LobbyView }) {
   const isOpen = useAtomValue(isListOpenAtom);
   const toggleList = useSetAtom(toggleListAtom);
+  const Chevron = isOpen ? LuChevronDown : LuChevronUp;
   return (
     <>
-      {isOpen && (
-        <ul
-          id={LIST_ID}
-          className="bar:grid-cols-2 bar:gap-x-6 grid min-h-0 overflow-y-auto"
-        >
-          {lobby.tables.map((table) => (
-            <TableRow key={table.name} table={table} />
-          ))}
-        </ul>
-      )}
-      <div
-        className={cn(
-          "flex shrink-0 items-center gap-4",
-          isOpen && "border-line border-t-2 pt-2",
-        )}
+      <button
+        type="button"
+        className="focus-visible:focus-ring flex min-h-12 shrink-0 items-center
+          gap-4 text-left"
+        aria-expanded={isOpen}
+        aria-controls={PANEL_ID}
+        onClick={toggleList}
       >
-        <People people={lobby.people} hasNames={isOpen} />
-        <Button
-          variant="side"
-          size="side"
-          className="min-w-side-key-short ml-auto"
-          aria-label={isOpen ? "Close the tables" : undefined}
-          aria-expanded={isOpen}
-          aria-controls={LIST_ID}
-          onClick={toggleList}
-        >
-          {isOpen ? "Close" : "Tables"}
-        </Button>
-      </div>
+        <span className="caps text-state">{LOBBY}</span>{" "}
+        {/* A lobby that's waking up can name nobody for a moment. */}
+        {people.length > 0 && (
+          <span className="text-text-muted line-clamp-2 min-w-0">
+            <span className={cn(isOpen && "mr-4")}>
+              {peopleText(people.length)} here
+            </span>
+            {isOpen && ` ${people.join(", ")}`}
+          </span>
+        )}
+        <Chevron aria-hidden className="ml-auto size-7 shrink-0" />
+      </button>
+      {isOpen && (
+        <div id={PANEL_ID} className="flex min-h-0 flex-col">
+          <ul
+            className="bar:grid-cols-2 bar:gap-x-6 grid min-h-0 overflow-y-auto"
+          >
+            {tables.map((table) => (
+              <TableRow key={table.name} table={table} />
+            ))}
+          </ul>
+          <LobbyRows />
+        </div>
+      )}
     </>
   );
 }
 
-/** The lobby's people and tables at the foot of the screen, or why you're not in it. */
+/** Everything about the lobby, in a panel at the foot of the screen, or why you're not in it. */
 export function LobbyTables() {
   const lobby = useAtomValue(lobbyViewAtom);
   const stopped = useAtomValue(lobbyStoppedAtom);
@@ -288,7 +349,7 @@ export function LobbyTables() {
         `focus-visible:focus-ring pointer-events-auto mt-auto flex min-h-0
         flex-col -outline-offset-3! outline-none`,
         (stopped !== null || lobby !== null || wayBackTable !== null) &&
-          `bg-surface px-safe-2 pt-3
+          `bg-surface px-safe-4 pt-2
           pb-[max(0.5rem,env(safe-area-inset-bottom))]`,
       )}
     >
@@ -302,7 +363,7 @@ export function LobbyTables() {
           <LobbyStopped stopped={stopped} hasWayBack={wayBackTable !== null} />
         )}
         {wayBackTable !== null && <WayBack table={wayBackTable} />}
-        {stopped === null && lobby !== null && <Tables lobby={lobby} />}
+        {stopped === null && lobby !== null && <LobbyPanel lobby={lobby} />}
       </div>
     </section>
   );

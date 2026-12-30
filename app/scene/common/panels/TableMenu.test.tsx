@@ -59,8 +59,8 @@ it("has the lobby's link and other lobbies at its tables", () => {
   expect(rowsAt("K7M2QX-blackjack-1")).toEqual([
     "Rules",
     "Invite",
-    "Find a lobby",
-    "New lobby",
+    "Other lobbies",
+    "Host a lobby",
     "Account",
   ]);
 });
@@ -68,8 +68,8 @@ it("has the lobby's link and other lobbies at its tables", () => {
 it("has no rules in the lobby", () => {
   expect(rowsAt(null).slice(0, 3)).toEqual([
     "Invite",
-    "Find a lobby",
-    "New lobby",
+    "Other lobbies",
+    "Host a lobby",
   ]);
 });
 

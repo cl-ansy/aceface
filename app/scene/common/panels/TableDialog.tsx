@@ -22,7 +22,7 @@ const TableScreens = orLoadFailed(
   () => import("@/scene/common/panels/TableScreens"),
 );
 
-/** Where you find a lobby, host one or invite others to where you are. It opens New lobby by itself for a guest who went to save their account for it, once they have and no hand of theirs is in the way. */
+/** Where you find other lobbies, host one or invite others to where you are. It opens Host a lobby by itself for a guest who went to save their account for it, once they have and no hand of theirs is in the way. */
 export function TableDialog() {
   const [dialog, setDialog] = useAtom(tableDialogAtom);
   const isMade = useAtomValue(newLobbyAtom)?.kind === "made";
@@ -39,11 +39,9 @@ export function TableDialog() {
     }
   }, [isSaved, hasLink, isHandFree, setAccountDialogOpen, setDialog]);
   useEffect(() => {
-    if (isMade) {
-      // On a low window the form can be scrolled down, and the title is what says it's made.
-      sheetRef.current?.scrollTo({ top: 0 });
-    }
-  }, [isMade]);
+    // On a low window the last screen can be scrolled down, and the title is what says that it's another one.
+    sheetRef.current?.scrollTo({ top: 0 });
+  }, [dialog, isMade]);
 
   function close() {
     if (dialog === "new") {

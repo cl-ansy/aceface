@@ -109,7 +109,7 @@ function refused(reason: NewLobbyFailure): void {
   });
 }
 
-describe("New lobby", () => {
+describe("Host a lobby", () => {
   beforeEach(() => store.set(accountAtom, SAVED));
 
   it("starts with no name", () => {
@@ -234,7 +234,7 @@ function statusText(markup: string): string | undefined {
   return /<p role="status"[^>]*>(.*?)<\/p>/.exec(markup)?.[1];
 }
 
-/** Find a lobby with these in it. */
+/** Other lobbies with these in it. */
 function listWith(...lobbies: ReadonlyArray<OpenLobby>): string {
   store.set(lobbiesAtom, { lobbies, status: "loaded" });
   return screen("lobbies");
@@ -267,7 +267,7 @@ describe("gamesText", () => {
   });
 });
 
-describe("the rows in Find a lobby", () => {
+describe("the rows in Other lobbies", () => {
   it("have the lobby's name and its code once", () => {
     const markup = listWith(NIGHT_OWLS);
 

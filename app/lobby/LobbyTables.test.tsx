@@ -15,6 +15,7 @@ import { BAR_ID } from "@/lib/barFocus";
 import { isFocusOwedAtom } from "@/lib/useArrivalFocus";
 import { bindLobby } from "@/state/bindLobby";
 import { currentTableAtom } from "@/state/blackjackAtoms";
+import { accountAtom } from "@/state/accountAtoms";
 import { enterLobbyAtom, seatTableAtom } from "@/state/lobby";
 import {
   hasLobbySceneFailedAtom,
@@ -30,24 +31,35 @@ const LOBBY = "K7M2QX";
 const BLACKJACK = "K7M2QX-blackjack-1";
 const ROULETTE = "K7M2QX-roulette-1";
 
+const ACCOUNT = {
+  id: "player-1",
+  email: null,
+  name: "Guest 4821",
+  canPickName: false,
+};
+
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
-/** The lobby's screen, its list open unless the test leaves that as it starts. */
+/** The lobby's screen, its panel open unless the test leaves that as it starts. */
 function openLobby({
   seatTable = null,
   listChoice = true,
+  hasAccount = true,
   ...view
 }: Partial<Pick<LobbyView, "people" | "tables">> & {
   seatTable?: string | null;
   listChoice?: boolean | null;
+  hasAccount?: boolean;
 } = {}) {
   const store = createStore();
   const lobby = fakeLobby();
   bindLobby(store, lobby.connection);
   store.set(currentTableAtom, null);
+  store.set(accountAtom, hasAccount ? ACCOUNT : null);
   store.set(seatTableAtom, seatTable);
   store.set(listChoiceAtom, listChoice);
   lobby.send(lobbyView(LOBBY, view));
@@ -171,33 +183,58 @@ describe("the list", () => {
   });
 });
 
-describe("the folded list", () => {
-  it("has only how many are here", () => {
+function lobbyLine(): HTMLElement {
+  return screen.getByRole("button", { name: /^Lobby/ });
+}
+
+describe("the lobby's line", () => {
+  it("has only how many are here while it's folded", () => {
     openLobby({ people: ["Night Owl", "Guest 4821"], listChoice: null });
 
-    expect([
-      screen.queryByText("2 people here") !== null,
-      screen.queryByText(/Night Owl/),
-      screen.queryByRole("list"),
-    ]).toEqual([true, null, null]);
+    expect(
+      screen.getAllByRole("button").map(({ textContent }) => textContent),
+    ).toEqual(["Lobby 2 people here"]);
   });
 
-  it("opens and folds on its key", async () => {
+  it("names who's here once it's open", () => {
+    openLobby({ people: ["Night Owl", "Guest 4821"] });
+
+    expect(lobbyLine().textContent).toBe(
+      "Lobby 2 people here Night Owl, Guest 4821",
+    );
+  });
+
+  it("opens and folds the panel", async () => {
     openLobby({ listChoice: null });
-    const key = screen.getByRole("button", { name: "Tables" });
-    const state = () => [key.textContent, key.getAttribute("aria-expanded")];
+    const state = () => [
+      lobbyLine().getAttribute("aria-expanded"),
+      screen.queryByRole("list") !== null,
+    ];
     const states = [state()];
 
-    await userEvent.click(key);
+    await userEvent.click(lobbyLine());
     states.push(state());
-    await userEvent.click(key);
+    await userEvent.click(lobbyLine());
     states.push(state());
 
     expect(states).toEqual([
-      ["Tables", "false"],
-      ["Close", "true"],
-      ["Tables", "false"],
+      ["false", false],
+      ["true", true],
+      ["false", false],
     ]);
+  });
+
+  it("keeps the focus as the panel opens and folds", async () => {
+    openLobby({ listChoice: null });
+    lobbyLine().focus();
+    const hasFocus = [];
+
+    await userEvent.keyboard("{Enter}");
+    hasFocus.push(document.activeElement === lobbyLine());
+    await userEvent.keyboard("{Enter}");
+    hasFocus.push(document.activeElement === lobbyLine());
+
+    expect(hasFocus).toEqual([true, true]);
   });
 
   it("starts open when the lobby can't be drawn", () => {
@@ -223,14 +260,82 @@ it("points at a table while its row's key has the focus", () => {
   expect(store.get(pointedTableAtom)).toBe(ROULETTE);
 });
 
-describe("the people here", () => {
-  it("are counted and named", () => {
-    openLobby({ people: ["Night Owl", "Guest 4821"] });
+function inviteRow(): HTMLElement {
+  return screen.getByRole("button", { name: /^Invite friends/ });
+}
 
-    expect(screen.getByText("2 people here").parentElement?.textContent).toBe(
-      "2 people here Night Owl, Guest 4821",
+/** The row's text, then that of the board's live regions. */
+function inviteSays() {
+  return [
+    inviteRow().textContent,
+    screen.getAllByRole("status").map(({ textContent }) => textContent),
+  ];
+}
+
+/** Presses Invite friends in a browser that copies or doesn't. */
+async function invite(writeText: (text: string) => Promise<void>) {
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const lobby = openLobby();
+  await act(async () => inviteRow().click());
+  return lobby;
+}
+
+describe("Invite friends", () => {
+  it("has the lobby's code", () => {
+    openLobby();
+
+    expect(inviteRow().textContent).toBe(`Invite friends${LOBBY}`);
+  });
+
+  it("copies the lobby's link", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+
+    await invite(writeText);
+
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(
+      `${location.origin}/l/${LOBBY}`,
     );
   });
+
+  it("says it copied, for a moment", async () => {
+    vi.useFakeTimers();
+    await invite(() => Promise.resolve());
+    const before = inviteSays();
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+
+    expect([before, inviteSays()]).toEqual([
+      ["Invite friendsLink copied", ["", "Link copied"]],
+      [`Invite friends${LOBBY}`, ["", ""]],
+    ]);
+  });
+
+  it("opens the sheet with the link when the browser doesn't copy it", async () => {
+    const { store } = await invite(() =>
+      Promise.reject(new DOMException("NotAllowed")),
+    );
+
+    expect(store.get(tableDialogAtom)).toBe("invite");
+  });
+});
+
+it("opens the other lobbies on their row", async () => {
+  vi.stubGlobal("fetch", async () => new Response());
+  const { store } = openLobby();
+
+  await userEvent.click(screen.getByRole("button", { name: "Other lobbies" }));
+
+  expect(store.get(tableDialogAtom)).toBe("lobbies");
+});
+
+it("has only its tables without an account", () => {
+  openLobby({ hasAccount: false });
+
+  expect(
+    screen.getAllByRole("button").map(({ textContent }) => textContent),
+  ).toEqual(["Lobby ", "Join", "Join"]);
 });
 
 describe("the way back to your seat", () => {
@@ -352,9 +457,9 @@ it("says why you're still in this lobby", () => {
 
   act(() => refuse("lobbyFull"));
 
-  expect(screen.getByRole("status").textContent).toBe(
-    "That lobby is full. You’re still in this one.",
-  );
+  expect(
+    screen.getAllByRole("status").map(({ textContent }) => textContent),
+  ).toContain("That lobby is full. You’re still in this one.");
 });
 
 /** The board of a player who's in no lobby, with its text and keys. */
@@ -386,7 +491,7 @@ describe("a lobby that's turned you away", () => {
     expect([screen.getByRole("heading").textContent, says, keys]).toEqual([
       title,
       reason,
-      ["Find a lobby", "Join any lobby"],
+      ["Other lobbies", "Join any lobby"],
     ]);
   });
 
@@ -395,7 +500,7 @@ describe("a lobby that's turned you away", () => {
 
     expect(
       screen.getAllByRole("button").map(({ textContent }) => textContent),
-    ).toEqual(["Find a lobby", "Join any lobby", "Go back"]);
+    ).toEqual(["Other lobbies", "Join any lobby", "Go back"]);
   });
 
   it("asks for any lobby on Join any lobby", async () => {
@@ -412,11 +517,13 @@ describe("a lobby that's turned you away", () => {
     });
   });
 
-  it("opens the list on Find a lobby", async () => {
+  it("opens the other lobbies on its key", async () => {
     vi.stubGlobal("fetch", async () => new Response());
     const { store } = refused("lobbyFull");
 
-    await userEvent.click(screen.getByRole("button", { name: "Find a lobby" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Other lobbies" }),
+    );
 
     expect(store.get(tableDialogAtom)).toBe("lobbies");
   });

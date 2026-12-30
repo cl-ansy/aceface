@@ -120,7 +120,7 @@ export const loadLobbiesAtom = atom(null, async (get, set) => {
 /** A new object each time one opens, so what an opening started can tell it from the next. */
 const shownDialogAtom = atom<{ readonly dialog: TableDialog } | null>(null);
 
-/** The open dialog about tables, or null. Opening one takes down an old failure, and Find a lobby loads a new list. */
+/** The open dialog about tables, or null. Opening one takes down an old failure, and Other lobbies loads a new list. */
 export const tableDialogAtom = atom(
   (get) => get(shownDialogAtom)?.dialog ?? null,
   (get, set, dialog: TableDialog | null) => {

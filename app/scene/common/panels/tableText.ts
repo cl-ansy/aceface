@@ -23,8 +23,8 @@ export const SWITCH_FAILED = "You couldn’t switch tables. Try again.";
 
 export const TABLE_DIALOG_LABELS: Readonly<Record<TableDialog, string>> = {
   invite: "Invite",
-  lobbies: "Find a lobby",
-  new: "New lobby",
+  lobbies: "Other lobbies",
+  new: "Host a lobby",
 };
 
 export const GAME_LABELS: Readonly<Record<GameName, string>> = {

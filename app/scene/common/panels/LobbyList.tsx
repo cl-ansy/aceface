@@ -1,10 +1,12 @@
 import { useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
+import { LuChevronRight } from "react-icons/lu";
 
 import { Button } from "@/components/ui/Button";
 import { DialogError } from "@/components/ui/Dialog";
 import { cn } from "@/lib/utils";
 import { FreeSeats } from "@/lobby/FreeSeats";
+import { RowButton } from "@/lobby/RowButton";
 import { JoinLobby } from "@/scene/common/panels/JoinLobby";
 import {
   gamesText,
@@ -22,6 +24,7 @@ import {
   joinLobbyAtom,
   lobbiesAtom,
   loadLobbiesAtom,
+  tableDialogAtom,
 } from "@/state/tableAtoms";
 import type { JoinFailure } from "@/state/tableAtoms";
 
@@ -108,10 +111,11 @@ function LobbyRow({
   );
 }
 
-/** The open lobbies, and a field for the code of any other. */
+/** The open lobbies, a field for the code of any other, and the way to host one. */
 export function LobbyList() {
   const list = useAtomValue(lobbiesAtom);
   const loadLobbies = useSetAtom(loadLobbiesAtom);
+  const setTableDialog = useSetAtom(tableDialogAtom);
   const problem = useSwitchProblem();
   const [rowFailure, setRowFailure] = useState<JoinFailure | null>(null);
   const refreshRef = useRef<HTMLButtonElement>(null);
@@ -170,6 +174,11 @@ export function LobbyList() {
         {status === "loading" && lobbies !== null ? REFRESHING : "Refresh"}
       </Button>
       <JoinLobby listed={lobbies ?? []} />
+      <div className="border-line mt-4 border-t-2">
+        <RowButton label="Host your own" onClick={() => setTableDialog("new")}>
+          <LuChevronRight aria-hidden className="size-6" />
+        </RowButton>
+      </div>
     </>
   );
 }
