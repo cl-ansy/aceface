@@ -44,32 +44,28 @@ export function localRoulette() {
   };
 }
 
-function shiftTimes(event: ClientEvent, byMs: number): ClientEvent {
-  if (event.type === "roundEnded") {
-    return { ...event, ballLandsAt: event.ballLandsAt + byMs };
-  }
+function shiftDeadline(event: ClientEvent, byMs: number): ClientEvent {
   return event.type === "betsSet" && event.deadlineAt !== null
     ? { ...event, deadlineAt: event.deadlineAt + byMs }
     : event;
 }
 
-/** The message with its times moved from the table's clock onto this page's. The events' go with the view's, since the scene rebuilds the view from them. */
+/** The message with its times moved from the table's clock onto this page's. The events' go with the view's, since the scene rebuilds the view from them. When the ball lands isn't moved. */
 export function onOwnClock(
   { sentAt: _sentAt, ...message }: Stamped<TableMessage>,
   aheadMs: number,
 ): TableMessage {
-  const { deadline, ballLandsAt } = message.view;
+  const { deadline } = message.view;
   const view: TableView = {
     ...message.view,
     deadline: deadline && { ...deadline, at: deadline.at + aheadMs },
-    ballLandsAt: ballLandsAt === null ? null : ballLandsAt + aheadMs,
   };
   return message.kind === "snapshot"
     ? { ...message, view }
     : {
         ...message,
         view,
-        events: message.events.map((event) => shiftTimes(event, aheadMs)),
+        events: message.events.map((event) => shiftDeadline(event, aheadMs)),
       };
 }
 

@@ -412,7 +412,11 @@ export function bindTable(
       }
     }
     endMarkerOnceHere();
-    timeline.receive(message, performance.now(), Date.now());
+    timeline.receive(
+      message,
+      performance.now(),
+      Date.now() - (message.aheadMs ?? 0),
+    );
   });
   const unsubscribeWallet = connection.subscribeWallet((wallet) => {
     store.set(seatTableAtom, wallet.tableId);

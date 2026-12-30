@@ -17,8 +17,9 @@ const RED_BET = { type: "setBets", bets: { red: 1000 } } as const;
 const NO_BETS = { type: "setBets", bets: {} } as const;
 const LONG_AGO_MS = 60_000;
 const MID_SPIN_MS = 4000;
-/** How far one socket's clock can be from the last one's. */
-const OFFSET_MS = 500;
+const SLEPT_MS = 3_600_000;
+/** Between two spins that nobody watches. */
+const QUICK_SPIN_MS = 1000;
 
 type Table = ReturnType<typeof messageTable>;
 
@@ -202,18 +203,20 @@ describe("a reconnect", () => {
     expect(shownPocket()).toBe("8");
   });
 
-  it("doesn't bring back a spin that's been cleared, though its clock is a little off the last one's", () => {
-    const { table, receive, shownPocket } = cleared();
+  it("doesn't bring back a spin that's been cleared, after a sleep that stopped performance.now()", () => {
+    const { table, timeline, shownPocket } = cleared();
+    const now = performance.now();
 
-    receive(landingLater(table, OFFSET_MS));
+    timeline.receive(table.snapshot(), now, now + SLEPT_MS);
 
     expect(shownPocket()).toBeNull();
   });
 
-  it("doesn't start a spin's wait again, though its clock is a little off the last one's", () => {
-    const { table, receive, wait, shownPocket } = landed();
+  it("doesn't start a spin's wait again after one", () => {
+    const { table, timeline, wait, shownPocket } = landed();
     wait(WATCH_LANDED_MS);
-    receive(landingLater(table, OFFSET_MS));
+    const now = performance.now();
+    timeline.receive(table.snapshot(), now, now + SLEPT_MS);
 
     wait(RESULTS_HOLD_MS);
 
@@ -225,7 +228,7 @@ describe("a reconnect", () => {
     table.act(YOU, RED_BET);
     table.spin("17");
 
-    receive(landingLater(table, LONG_AGO_MS));
+    receive(landingLater(table, QUICK_SPIN_MS));
 
     expect(shownPocket()).toBe("17");
   });

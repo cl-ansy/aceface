@@ -30,7 +30,7 @@ export type InstantReason = "hidden" | "reducedMotion";
 export type Playback<Key, Piece, View, PublicView, Event> = {
   /**
    * Takes every snapshot and update the table connection sends, in order.
-   * `clockNow` is `now` by the clock the view's times go by, when that's another one.
+   * `clockNow` is `now` by the table's clock, when that's another one.
    */
   receive(
     message: PlaybackMessage<View, Event>,
@@ -114,7 +114,7 @@ export type PlaybackControls<PublicView, Event> = {
   queued(): ReadonlyArray<QueuedEvent<Event>>;
   /** Whether `reshow` lands everything at once: in instant mode, and until a frame has shown the table. An update that comes before that frame is still queued. */
   skipsMotion(): boolean;
-  /** One of the view's times by the timeline's own clock, which `now` is on. */
+  /** A time on the table's clock, such as when a round ended, by the timeline's own, which `now` is on. */
   timelineTime(at: number): number;
   /** Asks for a frame. */
   wake(): void;

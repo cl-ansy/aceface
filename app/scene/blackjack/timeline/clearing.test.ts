@@ -356,6 +356,7 @@ function endedAgo(ageMs: number | null) {
 
 const PAST_HOLD_MS = 1000;
 const LEFT_MS = 2000;
+const SLEPT_MS = 3_600_000;
 
 describe("joining a table", () => {
   it.each([
@@ -452,6 +453,26 @@ describe("a reconnect to a finished round", () => {
     const { table, receive, run, cards } = roundOver();
     run(RESULTS_HOLD_MS / 2);
     receive(table.snapshot());
+
+    run(RESULTS_HOLD_MS / 2 + CLEARED_MS);
+
+    expect(cards()).toEqual([]);
+  });
+
+  it("keeps a cleared round off the table after a sleep that stopped performance.now()", () => {
+    const { table, timeline, cards } = cleared();
+    const now = performance.now();
+
+    timeline.receive(table.snapshot(), now, now + SLEPT_MS);
+
+    expect(cards()).toEqual([]);
+  });
+
+  it("doesn't start the wait again after one", () => {
+    const { table, timeline, run, cards } = roundOver();
+    run(RESULTS_HOLD_MS / 2);
+    const now = performance.now();
+    timeline.receive(table.snapshot(), now, now + SLEPT_MS);
 
     run(RESULTS_HOLD_MS / 2 + CLEARED_MS);
 

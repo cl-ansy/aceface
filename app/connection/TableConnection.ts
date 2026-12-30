@@ -15,7 +15,7 @@ export type GameTypes = {
   readonly reason: string;
 };
 
-export type ServerMessage<Game extends GameTypes> = GameServerMessage<
+type HostMessage<Game extends GameTypes> = GameServerMessage<
   Game["view"],
   Game["event"],
   Game["reason"] | HostRefusal
@@ -23,9 +23,15 @@ export type ServerMessage<Game extends GameTypes> = GameServerMessage<
 
 /** The messages that carry the table's view, which are the ones the timeline plays. */
 export type TableMessage<Game extends GameTypes> = Extract<
-  ServerMessage<Game>,
+  HostMessage<Game>,
   { view: Game["view"] }
->;
+> & {
+  /** How far this page's clock is ahead of the table's. Left out where they're one clock. */
+  readonly aheadMs?: number;
+};
+
+export type ServerMessage<Game extends GameTypes> =
+  Exclude<HostMessage<Game>, { view: Game["view"] }> | TableMessage<Game>;
 
 export type TableListener<Game extends GameTypes> = (
   message: ServerMessage<Game>,
@@ -137,8 +143,9 @@ export interface TableConnection<Game extends GameTypes> {
 /** What a game gives the connection that plays it. */
 export type ConnectedGame<Game extends GameTypes> = {
   /**
-   * The message with every time in its view and its events moved from the
-   * table's clock onto this page's, which is `aheadMs` ahead of it.
+   * The message with the times in its view and its events moved from the
+   * table's clock onto this page's, which is `aheadMs` ahead of it. When a
+   * round ended stays on the table's, since that's what tells it from another.
    */
   readonly onOwnClock: (
     message: Stamped<TableMessage<Game>>,

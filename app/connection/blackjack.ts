@@ -49,13 +49,13 @@ export function localBlackjack(rules: Partial<TableRules> = {}) {
  * The message with its times moved from the table's clock onto this page's.
  * They count from when it arrived, so one that took a while opens the round a
  * little late and never early. The events' times go with the view's, since the
- * scene rebuilds the view from them.
+ * scene rebuilds the view from them. When a round ended isn't moved.
  */
 export function onOwnClock(
   { sentAt: _sentAt, ...message }: Stamped<TableMessage>,
   aheadMs: number,
 ): TableMessage {
-  const { round, deadline, lastRoundEndedAt } = message.view;
+  const { round, deadline } = message.view;
   const view: TableView = {
     ...message.view,
     round: round && {
@@ -63,8 +63,6 @@ export function onOwnClock(
       opensAt: round.opensAt === null ? null : round.opensAt + aheadMs,
     },
     deadline: deadline && { ...deadline, at: deadline.at + aheadMs },
-    lastRoundEndedAt:
-      lastRoundEndedAt === null ? null : lastRoundEndedAt + aheadMs,
   };
   return message.kind === "snapshot"
     ? { ...message, view }
@@ -89,8 +87,6 @@ function shiftTimes(event: ClientEvent, byMs: number): ClientEvent {
         opensAt: event.opensAt + byMs,
         deadlineAt: event.deadlineAt + byMs,
       };
-    case "roundEnded":
-      return { ...event, endedAt: event.endedAt + byMs };
     default:
       return "deadlineAt" in event && event.deadlineAt !== null
         ? { ...event, deadlineAt: event.deadlineAt + byMs }

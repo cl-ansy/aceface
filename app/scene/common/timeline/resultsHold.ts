@@ -3,18 +3,11 @@ import type { PlaybackControls } from "@/scene/common/timeline/playback";
 /** How long a finished round stays on the table once its results are shown. */
 export const RESULTS_HOLD_MS = 6000;
 
-/**
- * How far apart two times for one round's end can be. Each socket moves them
- * onto the page's clock by its own quickest message, so they differ by what the
- * network does. A spin a player watches takes several times as long.
- */
-const SAME_END_MS = 2000;
-
 type RoundsView = { readonly round: unknown; readonly lastRound: unknown };
 
 /** What differs between two games' finished rounds. */
 type HeldGame<View> = {
-  /** When the view's last round ended, or null when the table doesn't know. */
+  /** When the view's last round ended, by the table's clock, or null when the table doesn't know. */
   endedAt(view: View): number | null;
   /** When the hold starts for results first shown at `now`. */
   holdsFrom(now: number): number;
@@ -24,7 +17,7 @@ type HeldGame<View> = {
 
 type EndedRound = {
   readonly summary: unknown;
-  /** Null when the table doesn't know. */
+  /** By the table's clock, which is the same on every socket. Null when the table doesn't know. */
   readonly endedAt: number | null;
 };
 
@@ -46,9 +39,7 @@ export function isSameSummary<Summary>(
 export function isSameRound(before: EndedRound, after: EndedRound): boolean {
   return (
     isSameSummary(before.summary, after.summary) &&
-    (before.endedAt === null ||
-      after.endedAt === null ||
-      Math.abs(after.endedAt - before.endedAt) <= SAME_END_MS)
+    before.endedAt === after.endedAt
   );
 }
 
@@ -116,19 +107,16 @@ export function createResultsHold<
     }, clearAt - now);
   }
 
-  /** By the timeline's clock, which setting the device's doesn't move. */
   function endedRound(view: View): EndedRound {
-    const endedAt = game.endedAt(view);
-    return {
-      summary: view.lastRound,
-      endedAt: endedAt === null ? null : playback.timelineTime(endedAt),
-    };
+    return { summary: view.lastRound, endedAt: game.endedAt(view) };
   }
 
   function join(view: View, now: number): void {
     const round = endedRound(view);
     const clearAt =
-      round.endedAt === null ? now : round.endedAt + RESULTS_HOLD_MS;
+      round.endedAt === null
+        ? now
+        : playback.timelineTime(round.endedAt) + RESULTS_HOLD_MS;
     finishedRound = {
       ...round,
       clearAt: clearAt > now ? clearAt : null,

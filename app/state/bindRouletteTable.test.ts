@@ -42,7 +42,7 @@ const YOU = 1;
 const OTHER = 2;
 const RED = { type: "setBets", bets: { red: BET_CENTS } } as const;
 const STEP_MS = 100;
-const LATER_MS = 60_000;
+const LATER_MS = 1000;
 
 fakeClock();
 
