@@ -29,6 +29,13 @@ export const tableSwitchAtom = atom<{
   readonly move: SwitchMove;
 } | null>(null);
 
+/** Whether your seat, or money it hasn't given back yet, keeps you from changing accounts. */
+export const isSeatInTheWayAtom = atom(
+  (get) =>
+    get(stoppedStatusAtom) === null &&
+    (get(heldSeatAtom) !== null || get(isWalletHeldAtom)),
+);
+
 /** What at this table keeps you from another. */
 export type SwitchObstacle = "handInTheWay" | "ballRolling";
 

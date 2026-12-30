@@ -1,0 +1,91 @@
+import { useEffect, useEffectEvent, useState } from "react";
+import type { ReactNode } from "react";
+import { useAtomValue, useSetAtom } from "jotai";
+
+import { Button } from "@/components/ui/Button";
+import { DialogDescription, DialogError } from "@/components/ui/Dialog";
+import { SWITCH_OBSTACLE_TEXT } from "@/scene/common/panels/tableText";
+import { heldSeatAtom } from "@/state/game";
+import { sendActionAtom, sentMessageAtom } from "@/state/sending";
+import {
+  canSwitchTableAtom,
+  isSeatInTheWayAtom,
+  switchObstacleAtom,
+} from "@/state/switching";
+import { connectionStatusAtom } from "@/state/table";
+
+const LEAVING = "Leaving…";
+const LEAVE_FAILED = "You couldn’t leave your seat. Try again.";
+
+/** Asks before it leaves your seat for something that can't be done from one. */
+export function LeaveSeat({
+  text,
+  button,
+  children,
+  onFree,
+}: {
+  text: string;
+  button: string;
+  children?: ReactNode;
+  /** Called once no seat is in the way, with whether the player is still waiting to go on. */
+  onFree?: (isWanted: boolean) => void;
+}) {
+  const isSeated = useAtomValue(heldSeatAtom) !== null;
+  const isInTheWay = useAtomValue(isSeatInTheWayAtom);
+  const canLeave = useAtomValue(canSwitchTableAtom);
+  const obstacle = useAtomValue(switchObstacleAtom);
+  const isOnline = useAtomValue(connectionStatusAtom) === "online";
+  const isAnswered = useAtomValue(sentMessageAtom) === null;
+  const sendAction = useSetAtom(sendActionAtom);
+  const [status, setStatus] = useState<"asking" | "leaving" | "failed">(
+    isSeated ? "asking" : "leaving",
+  );
+  if (status === "leaving" && (!isOnline || (isSeated && isAnswered))) {
+    setStatus("failed");
+  }
+  const isWaiting = status === "leaving" || (!isSeated && isInTheWay);
+  const isOff = isWaiting || !canLeave;
+
+  const reportFree = useEffectEvent(() => onFree?.(status === "leaving"));
+  useEffect(() => {
+    if (!isInTheWay) {
+      reportFree();
+    }
+  }, [isInTheWay]);
+
+  function leave() {
+    if (isOff) {
+      return;
+    }
+    setStatus("leaving");
+    sendAction({ type: "leave" });
+  }
+
+  return (
+    <>
+      <DialogDescription>{text}</DialogDescription>
+      {obstacle !== null && (
+        <DialogError>{SWITCH_OBSTACLE_TEXT[obstacle]}</DialogError>
+      )}
+      {obstacle === null && status === "failed" && isSeated && (
+        <DialogError>{LEAVE_FAILED}</DialogError>
+      )}
+      <p role="status" className="sr-only">
+        {isWaiting && LEAVING}
+      </p>
+      <div className="bar:grid-cols-2 mt-5 grid gap-x-2 gap-y-4">
+        {children}
+        {/* Not disabled, which would drop its focus. */}
+        <Button
+          aria-disabled={isOff}
+          className="bar:col-start-2 aria-disabled:border-key-main-off-lip
+            aria-disabled:bg-key-main-off aria-disabled:text-key-main-off-text
+            aria-disabled:pointer-events-none"
+          onClick={leave}
+        >
+          {isWaiting ? LEAVING : button}
+        </Button>
+      </div>
+    </>
+  );
+}

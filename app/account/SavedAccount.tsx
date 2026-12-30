@@ -8,6 +8,7 @@ import {
   failureOf,
   LinkButton,
 } from "@/account/AccountParts";
+import { LeaveSeat } from "@/account/LeaveSeat";
 import { Button } from "@/components/ui/Button";
 import {
   DialogDescription,
@@ -24,7 +25,7 @@ import {
   signOutAtom,
 } from "@/state/accountAtoms";
 import type { AccountAnswer, AccountFailure } from "@/state/accountAtoms";
-import { heldSeatAtom } from "@/state/game";
+import { isSeatInTheWayAtom } from "@/state/switching";
 
 const NAME_SAVED_TITLE = "Your name is saved";
 
@@ -40,17 +41,19 @@ export function SavedAccount({
   onForgot: () => void;
 }) {
   const account = useAtomValue(accountAtom);
-  const isSeated = useAtomValue(heldSeatAtom) !== null;
+  const isSeatInTheWay = useAtomValue(isSeatInTheWayAtom);
   const signOut = useSetAtom(signOutAtom);
   const pickName = useSetAtom(pickNameAtom);
   const checkAccount = useSetAtom(checkAccountAtom);
-  const [openForm, setOpenForm] = useState<"name" | "password" | null>(null);
+  const [openForm, setOpenForm] = useState<
+    "name" | "password" | "signOut" | null
+  >(null);
   const [title, setTitle] = useState(firstTitle);
   const [leaving, setLeaving] = useState<AccountAnswer | "sent" | null>(null);
   const isNameUnread =
     title === NAME_SAVED_TITLE && account?.canPickName === true;
 
-  function open(form: "name" | "password") {
+  function open(form: "name" | "password" | "signOut") {
     if (leaving !== "sent") {
       setLeaving(null);
     }
@@ -135,6 +138,24 @@ export function SavedAccount({
       </>
     );
   }
+  if (openForm === "signOut") {
+    return (
+      <>
+        <DialogTitle>Sign out</DialogTitle>
+        <LeaveSeat
+          text="Signing out will leave your seat."
+          button="Leave seat and sign out"
+          onFree={(isWanted) => {
+            setOpenForm(null);
+            if (isWanted) {
+              void leaveAccount();
+            }
+          }}
+        />
+        <LinkButton onClick={() => setOpenForm(null)}>Back</LinkButton>
+      </>
+    );
+  }
   return (
     <>
       <DialogTitle>{isNameUnread ? ACCOUNT_TITLE : title}</DialogTitle>
@@ -160,9 +181,6 @@ export function SavedAccount({
           )}
         </div>
       )}
-      {isSeated && (
-        <p className="text-text-muted">Leave your seat before you sign out.</p>
-      )}
       <Failure
         reason={
           leaving === null || leaving === "sent" ? null : failureOf(leaving)
@@ -174,8 +192,9 @@ export function SavedAccount({
         </Button>
         <Button
           variant="side"
-          disabled={isSeated}
-          onClick={() => void leaveAccount()}
+          onClick={() =>
+            isSeatInTheWay ? open("signOut") : void leaveAccount()
+          }
         >
           {leaving === "sent" ? "Signing out…" : "Sign out"}
         </Button>
