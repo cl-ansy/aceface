@@ -140,11 +140,11 @@ it("is off while the link is down", async () => {
 
 it("takes down why you lost your last seat", async () => {
   const { store } = await watching([]);
-  store.set(lostSeatAtom, { balanceCents: 0 });
+  store.set(lostSeatAtom, true);
 
   store.set(joinAtom);
 
-  expect(store.get(lostSeatAtom)).toBeNull();
+  expect(store.get(lostSeatAtom)).toBe(false);
 });
 
 /** Someone in seat 2 loses a bet on red and leaves, and you take their seat. */

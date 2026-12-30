@@ -42,7 +42,7 @@ describe("lostSeatAtom", () => {
   it("is set when the table has been idle too long", () => {
     const { store } = releasedForIdling();
 
-    expect(store.get(lostSeatAtom)).toEqual({ balanceCents: BALANCE_CENTS });
+    expect(store.get(lostSeatAtom)).toBe(true);
   });
 
   it("is set when you've missed too many bets", () => {
@@ -63,7 +63,7 @@ describe("lostSeatAtom", () => {
     expire();
     wait(LANDED_MS);
 
-    expect(store.get(lostSeatAtom)).toEqual({ balanceCents: BALANCE_CENTS });
+    expect(store.get(lostSeatAtom)).toBe(true);
   });
 
   it("is set when you come back to find your seat gone", () => {
@@ -75,10 +75,10 @@ describe("lostSeatAtom", () => {
 
     snapshot();
 
-    expect(store.get(lostSeatAtom)).toEqual({ balanceCents: BALANCE_CENTS });
+    expect(store.get(lostSeatAtom)).toBe(true);
   });
 
-  it("stays null when you come back from leaving", () => {
+  it("stays false when you come back from leaving", () => {
     const { store, status, playUnheard, snapshot } = sharedTable({
       seats: [1, YOU],
     });
@@ -88,10 +88,10 @@ describe("lostSeatAtom", () => {
 
     snapshot();
 
-    expect(store.get(lostSeatAtom)).toBeNull();
+    expect(store.get(lostSeatAtom)).toBe(false);
   });
 
-  it("stays null when you were away longer than an answer takes", () => {
+  it("stays false when you were away longer than an answer takes", () => {
     const { store, status, playUnheard, snapshot, wait } = sharedTable({
       seats: [1, YOU],
     });
@@ -102,7 +102,7 @@ describe("lostSeatAtom", () => {
 
     snapshot();
 
-    expect(store.get(lostSeatAtom)).toBeNull();
+    expect(store.get(lostSeatAtom)).toBe(false);
   });
 
   it("is set later on when an earlier leave never arrived", () => {
@@ -116,7 +116,7 @@ describe("lostSeatAtom", () => {
 
     snapshot();
 
-    expect(store.get(lostSeatAtom)).not.toBeNull();
+    expect(store.get(lostSeatAtom)).toBe(true);
   });
 
   it("is set for a seat you took after leaving another", () => {
@@ -130,10 +130,10 @@ describe("lostSeatAtom", () => {
 
     snapshot();
 
-    expect(store.get(lostSeatAtom)).not.toBeNull();
+    expect(store.get(lostSeatAtom)).toBe(true);
   });
 
-  it("stays null when you may have left in another tab", () => {
+  it("stays false when you may have left in another tab", () => {
     const { store, status, playUnheard, snapshot } = sharedTable({
       seats: [1, YOU],
     });
@@ -142,25 +142,25 @@ describe("lostSeatAtom", () => {
 
     snapshot();
 
-    expect(store.get(lostSeatAtom)).toBeNull();
+    expect(store.get(lostSeatAtom)).toBe(false);
   });
 
-  it("stays null when someone else loses theirs", () => {
+  it("stays false when someone else loses theirs", () => {
     const { store, expire, wait } = sharedTable({ seats: [1], you: null });
 
     expire();
     wait(LANDED_MS);
 
-    expect(store.get(lostSeatAtom)).toBeNull();
+    expect(store.get(lostSeatAtom)).toBe(false);
   });
 
-  it("stays null when you leave", () => {
+  it("stays false when you leave", () => {
     const { store, play, wait } = sharedTable({ seats: [YOU, 5] });
 
     play({ type: "leave", seat: YOU });
     wait(LANDED_MS);
 
-    expect(store.get(lostSeatAtom)).toBeNull();
+    expect(store.get(lostSeatAtom)).toBe(false);
   });
 
   it("waits out a quiet tab", () => {
@@ -168,7 +168,7 @@ describe("lostSeatAtom", () => {
 
     wait(HOUR_MS);
 
-    expect(store.get(lostSeatAtom)).not.toBeNull();
+    expect(store.get(lostSeatAtom)).toBe(true);
   });
 
   it("stays through a reconnect", () => {
@@ -176,7 +176,7 @@ describe("lostSeatAtom", () => {
 
     snapshot();
 
-    expect(store.get(lostSeatAtom)).not.toBeNull();
+    expect(store.get(lostSeatAtom)).toBe(true);
   });
 
   it.each([
@@ -201,6 +201,6 @@ describe("lostSeatAtom", () => {
 
     run(store);
 
-    expect(store.get(lostSeatAtom)).toBeNull();
+    expect(store.get(lostSeatAtom)).toBe(false);
   });
 });

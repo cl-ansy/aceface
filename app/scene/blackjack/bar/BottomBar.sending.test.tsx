@@ -138,7 +138,7 @@ describe("the bar's buttons", () => {
   it("ask for a marker while you're broke", () => {
     const { connection } = broke();
 
-    click("Take a marker");
+    click("Take marker");
 
     expect(connection.takeMarker).toHaveBeenCalledOnce();
   });
@@ -147,7 +147,7 @@ describe("the bar's buttons", () => {
     const { connection, status } = broke();
     act(() => status("reconnecting"));
 
-    click("Take a marker");
+    click("Take marker");
 
     expect(connection.takeMarker).not.toHaveBeenCalled();
   });

@@ -75,7 +75,6 @@ export function noticeTitle(state: BarState): string | null {
     case "stopped":
       return STOPPED_TEXT[state.stopped].title;
     case "broke":
-      return "Out of chips";
     case "moneyElsewhere":
     case "noSeat":
     case "seated":

@@ -46,7 +46,7 @@ export const SHORTCUTS: ReadonlyArray<Shortcut> = [
   { key: TABLE_KEYS.bet, label: "Place the bet" },
   { key: TABLE_KEYS.withdrawBet, label: "Withdraw the bet" },
   { key: TABLE_KEYS.sitOut, label: "Sit out the round" },
-  { key: TABLE_KEYS.takeMarker, label: "Take a marker" },
+  { key: TABLE_KEYS.takeMarker, label: "Take marker" },
   { key: TABLE_KEYS.leave, label: "Leave your seat" },
   { key: TABLE_KEYS.showShortcuts, label: "Show these shortcuts" },
 ];

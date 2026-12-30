@@ -56,7 +56,7 @@ import {
 import { canJoinAtom, joinAtom } from "@/state/rouletteSeats";
 import { canSendAtom, rejectionAtom } from "@/state/sending";
 import { canSwitchTableAtom, switchTableAtom } from "@/state/switching";
-import { connectionStatusAtom } from "@/state/table";
+import { connectionStatusAtom, lostSeatAtom } from "@/state/table";
 
 /** Four fit in a row down to 320px. */
 const SIDE_KEY = `max-narrow:px-2 max-wide:pointer-events-auto wide:h-15
@@ -329,6 +329,8 @@ function MainKeys({
   const canSwitchTable = useAtomValue(canSwitchTableAtom);
   const switchTable = useSetAtom(switchTableAtom);
   const lobby = useAtomValue(lobbyCodeAtom);
+  const isPhone = useAtomValue(phoneViewportAtom);
+  const hasLostSeat = useAtomValue(lostSeatAtom);
   switch (state.kind) {
     case "stopped":
       return (
@@ -338,7 +340,6 @@ function MainKeys({
       return (
         <MarkerOffer
           disabled={!canSend}
-          bankruptcy={state.bankruptcy}
           sideActions={sideActions}
           onTake={() => {
             takeMarker();
@@ -363,7 +364,8 @@ function MainKeys({
     case "noSeat":
       return (
         <div className="flex items-center gap-2">
-          {state.reason !== null && (
+          {/* Wider than a phone, why you lost your seat takes this half. */}
+          {state.reason !== null && (isPhone || !hasLostSeat) && (
             <p className="bar:pb-lip bar:text-center bar:text-body-large max-bar:text-text-muted flex-1 px-1">
               {state.reason}
             </p>
@@ -432,8 +434,13 @@ function Bar({ state }: { state: BarState }) {
       >
         <RouletteCountdown />
         <BarBody title={isTitleInBar ? title : null}>
-          <LostSeatNotice />
-          <MainKeys state={state} sideActions={isPhone ? sideActions : []} />
+          <div
+            className="bar:grid bar:grid-flow-col bar:auto-cols-fr
+              bar:items-center bar:gap-2"
+          >
+            <LostSeatNotice />
+            <MainKeys state={state} sideActions={isPhone ? sideActions : []} />
+          </div>
         </BarBody>
       </div>
       <BankruptcyDialog />

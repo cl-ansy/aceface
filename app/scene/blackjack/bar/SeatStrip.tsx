@@ -156,7 +156,10 @@ export function SeatStrip({
             className={cn(
               SIDE_KEY,
               "min-w-side-key-short",
-              isTitleOnTable && !isBuildingBet && "max-wide:hidden",
+              title !== null &&
+                isTitleOnTable &&
+                !isBuildingBet &&
+                "max-wide:hidden",
             )}
           />
         )}

@@ -84,6 +84,12 @@ export function BarBody({
           `bar:mx-auto bar:min-h-15 bar:max-w-keys flex min-h-14 w-full min-w-0
           flex-col justify-center`,
           title === null && "max-bar:flex-1",
+          // Two keys don't fit beside Lobby on the narrowest phones, nor a
+          // guest's on any, so they go under it.
+          title === null &&
+            hasLobbyKey &&
+            `max-narrow:has-[button+button]:basis-full
+            max-bar:has-[p]:has-[button+button]:basis-full`,
         )}
       >
         {children}

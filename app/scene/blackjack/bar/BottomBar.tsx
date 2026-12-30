@@ -59,8 +59,6 @@ import { isTableShownAtom } from "@/state/lobbyScene";
 import { phoneViewportAtom } from "@/state/phoneViewport";
 import { hintAtom } from "@/state/strategyAtoms";
 
-const BROKE_TITLE = "Out of chips";
-
 /** Your seat's controls, at the foot of the screen, or the way out while you have none. */
 export function BottomBar() {
   const view = useAtomValue(displayedViewAtom);
@@ -84,7 +82,7 @@ export function BottomBar() {
   const switchTable = useSetAtom(switchTableAtom);
   const sendIntent = useSetAtom(sendIntentAtom);
   const hint = useAtomValue(hintAtom);
-  const hasLostSeat = useAtomValue(lostSeatAtom) !== null;
+  const hasLostSeat = useAtomValue(lostSeatAtom);
   const hasWallet = useAtomValue(walletAtom) !== null;
   const isWalletKnown = useAtomValue(isWalletKnownAtom);
   const hasLeftHand = useAtomValue(leftSeatAtom) !== null;
@@ -149,7 +147,6 @@ export function BottomBar() {
         return (
           <MarkerOffer
             disabled={!canSend}
-            bankruptcy={state.bankruptcy}
             sideActions={barSideActions}
             onTake={takeMarker}
           />
@@ -214,7 +211,6 @@ export function BottomBar() {
       case "stopped":
         return STOPPED_TEXT[state.stopped].title;
       case "broke":
-        return BROKE_TITLE;
       case "moneyElsewhere":
       case "noSeat":
         return null;

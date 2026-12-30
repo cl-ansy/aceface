@@ -38,7 +38,7 @@ export const takeMarkerAtom = atom(null, (get, set) => {
     }
   };
   set(rejectionAtom, null);
-  set(lostSeatAtom, null);
+  set(lostSeatAtom, false);
   set(askedMarkerAtom, asked);
   set(markerKeyAtom, key);
   // A yes can come before the credits it's about, so it ends nothing. The
@@ -152,7 +152,7 @@ export const payDebtAtom = atom(null, (get, set, amountCents: number) => {
         debtCents: wallet.debtCents,
       };
   const { key } = repayment;
-  set(lostSeatAtom, null);
+  set(lostSeatAtom, false);
   const attempt = Symbol("repayment");
   set(walletAttemptAtom, attempt);
   set(repaymentAtom, { ...repayment, status: "sent" });
@@ -207,7 +207,7 @@ export const declareBankruptcyAtom = atom(null, (get, set) => {
   ) {
     return;
   }
-  set(lostSeatAtom, null);
+  set(lostSeatAtom, false);
   const attempt = Symbol("bankruptcy");
   set(walletAttemptAtom, attempt);
   set(bankruptcyStatusAtom, "sent");
@@ -252,15 +252,15 @@ export const canTakeMarkerAtom = atom(
   (get) => get(isBrokeAtom) && get(canSendAtom),
 );
 
-/** What bankruptcy is to you while you're broke: yours to declare, yours once you leave your seat, or none, with no debt to clear or today's used. */
-export type BankruptcyOffer = "open" | "afterLeaving" | "none";
+/** What bankruptcy is to you while you're broke: yours to declare, or none, in a seat, with no debt to clear or with today's used. */
+export type BankruptcyOffer = "open" | "none";
 
 export const bankruptcyOfferAtom = atom((get): BankruptcyOffer => {
   const wallet = get(walletAtom);
   if (wallet === null || wallet.isBankruptToday || wallet.debtCents === 0) {
     return "none";
   }
-  return get(heldSeatAtom) === null ? "open" : "afterLeaving";
+  return get(heldSeatAtom) === null ? "open" : "none";
 });
 
 /** Whether you can declare bankruptcy, which is all that keeps its question open. */

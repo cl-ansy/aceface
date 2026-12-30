@@ -157,7 +157,7 @@ describe("BottomBar while you hold no seat", () => {
   });
 
   it("offers a marker once you're too broke to sit", () => {
-    expect(barWithNoSeat(BROKE_CENTS)).toContain("Take a marker");
+    expect(barWithNoSeat(BROKE_CENTS)).toContain("Take marker");
   });
 
   it("says why the table refused you a seat", () => {
@@ -183,7 +183,7 @@ describe("BottomBar while you hold no seat", () => {
 
 function lostSeatBar(isPhone: boolean): string {
   const { store } = unseatedStore(THOUSAND_CREDITS_CENTS);
-  store.set(lostSeatAtom, { balanceCents: THOUSAND_CREDITS_CENTS });
+  store.set(lostSeatAtom, true);
   store.set(phoneViewportAtom, isPhone);
   return bar(store);
 }
@@ -330,7 +330,7 @@ describe("BottomBar's side actions", () => {
     const { store } = unseatedStore(BROKE_CENTS);
     store.set(walletAtom, BROKE_WALLET);
 
-    expect(buttonNames(bar(store))).toEqual(["Bankruptcy", "Take a marker"]);
+    expect(buttonNames(bar(store))).toEqual(["Bankruptcy", "Take marker"]);
   });
 
   it("put bankruptcy in the bar on a phone, once", () => {
@@ -338,7 +338,7 @@ describe("BottomBar's side actions", () => {
     store.set(walletAtom, BROKE_WALLET);
     store.set(phoneViewportAtom, true);
 
-    expect(buttonNames(bar(store))).toEqual(["Bankruptcy", "Take a marker"]);
+    expect(buttonNames(bar(store))).toEqual(["Bankruptcy", "Take marker"]);
   });
 
   it("hold the first place empty for Leave", () => {
@@ -502,12 +502,18 @@ describe("BottomBar on a phone", () => {
 });
 
 describe("BottomBar while you're broke", () => {
-  it("is titled Out of chips", () => {
-    expect(barWith(BROKE_CENTS)).toContain("Out of chips");
+  it.each([
+    ["from bar up", false],
+    ["on a phone", true],
+  ])("has only the keys to say so %s", (_, isPhone) => {
+    const { store } = unseatedStore(BROKE_CENTS);
+    store.set(phoneViewportAtom, isPhone);
+
+    expect(bar(store).replaceAll(/<[^>]*>/g, "")).toBe("Take markerM");
   });
 
   it("offers a marker", () => {
-    expect(barWith(BROKE_CENTS)).toContain("Take a marker");
+    expect(barWith(BROKE_CENTS)).toContain("Take marker");
   });
 
   it("leaves the bet's chips out", () => {
@@ -679,7 +685,7 @@ describe("BottomBar once the connection has stopped", () => {
 
 describe("BottomBar while you can bet", () => {
   it("offers no marker", () => {
-    expect(barWith(THOUSAND_CREDITS_CENTS)).not.toContain("Take a marker");
+    expect(barWith(THOUSAND_CREDITS_CENTS)).not.toContain("Take marker");
   });
 
   it("shows the bet's chips", () => {

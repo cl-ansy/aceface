@@ -125,8 +125,8 @@ describe("sideActions", () => {
       { kind: "moneyElsewhere", tableId: "ABC234" },
     ],
     [
-      "while bankruptcy waits for your seat",
-      { kind: "broke", bankruptcy: "afterLeaving" },
+      "when you're broke with no bankruptcy to declare",
+      { kind: "broke", bankruptcy: "none" },
     ],
     ["with no chips in the bet", BUILDING_BET],
     [
