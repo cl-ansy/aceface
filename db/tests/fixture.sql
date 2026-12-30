@@ -64,8 +64,8 @@ SELECT save_round(:'main_instance', 'main', 'blackjack', :'rules', 50,
   jsonb_build_array(
     jsonb_build_object('seat', 1, 'userId', :'ann', 'sittingRef', :'ann_sitting', 'wageredCents', 1000, 'netCents', 1000),
     jsonb_build_object('seat', 2, 'userId', :'bob', 'sittingRef', :'bob_sitting', 'wageredCents', 2000, 'netCents', -2000)),
-  '[{"seat": 1, "hand": 0, "betCents": 1000, "netCents": 1000, "result": "win", "isDoubled": false, "isNatural": false, "moves": "HHH", "bestMoves": "HHH"},
-    {"seat": 2, "hand": 1, "betCents": 2000, "netCents": -2000, "result": "bust", "isDoubled": false, "isNatural": false, "moves": "H", "bestMoves": "S"}]',
+  '[{"seat": 1, "hand": 0, "betCents": 1000, "netCents": 1000, "result": "win", "isDoubled": false, "isNatural": false, "moves": "HHH", "basicMoves": "HHH"},
+    {"seat": 2, "hand": 1, "betCents": 2000, "netCents": -2000, "result": "bust", "isDoubled": false, "isNatural": false, "moves": "H", "basicMoves": "S"}]',
   '{"dealer": ["S6", "HT", "D4"], "departedSeats": [], "insurance": [], "hands": [
     {"seat": 1, "hand": 0, "cards": ["H2", "S3", "D4", "C5", "H7"], "betCents": 1000, "doubled": false, "natural": false, "result": "win", "netCents": 1000},
     {"seat": 2, "hand": 1, "cards": ["HT", "S6", "DK"], "betCents": 2000, "doubled": false, "natural": false, "result": "bust", "netCents": -2000}]}');
@@ -75,7 +75,7 @@ SELECT save_round(:'main_instance', 'main', 'blackjack', :'rules', 80,
   clock_timestamp(), '16', 260::smallint, 10::smallint,
   jsonb_build_array(
     jsonb_build_object('seat', 1, 'userId', :'ann', 'sittingRef', :'ann_sitting', 'wageredCents', 2000, 'netCents', 3000)),
-  '[{"seat": 1, "hand": 0, "betCents": 2000, "netCents": 3000, "result": "blackjack", "isDoubled": false, "isNatural": true, "moves": "", "bestMoves": ""}]',
+  '[{"seat": 1, "hand": 0, "betCents": 2000, "netCents": 3000, "result": "blackjack", "isDoubled": false, "isNatural": true, "moves": "", "basicMoves": ""}]',
   '{"dealer": ["S6", "HT"], "departedSeats": [], "insurance": [], "hands": [
     {"seat": 1, "hand": 0, "cards": ["HA", "HK"], "betCents": 2000, "doubled": false, "natural": true, "result": "blackjack", "netCents": 3000}]}');
 
@@ -85,8 +85,8 @@ SELECT save_round(:'main_instance', 'main', 'blackjack', :'rules', 120,
   clock_timestamp(), '17', 208::smallint, 8::smallint,
   jsonb_build_array(
     jsonb_build_object('seat', 1, 'userId', :'ann', 'sittingRef', :'ann_sitting', 'wageredCents', 14000, 'netCents', 10000)),
-  '[{"seat": 1, "hand": 0, "betCents": 8000, "netCents": 8000, "result": "win", "isDoubled": true, "isNatural": false, "moves": "IPD", "bestMoves": "NPD"},
-    {"seat": 1, "hand": 1, "betCents": 4000, "netCents": 4000, "result": "win", "isDoubled": false, "isNatural": false, "moves": "S", "bestMoves": "S"}]',
+  '[{"seat": 1, "hand": 0, "betCents": 8000, "netCents": 8000, "result": "win", "isDoubled": true, "isNatural": false, "moves": "IPD", "basicMoves": "NPD"},
+    {"seat": 1, "hand": 1, "betCents": 4000, "netCents": 4000, "result": "win", "isDoubled": false, "isNatural": false, "moves": "S", "basicMoves": "S"}]',
   '{"dealer": ["CA", "D6"], "departedSeats": [], "insurance": [{"seat": 1, "netCents": -2000}], "hands": [
     {"seat": 1, "hand": 0, "cards": ["H8", "S3", "HT"], "betCents": 8000, "doubled": true, "natural": false, "result": "win", "netCents": 8000},
     {"seat": 1, "hand": 1, "cards": ["C8", "DT"], "betCents": 4000, "doubled": false, "natural": false, "result": "win", "netCents": 4000}]}');
@@ -98,7 +98,7 @@ SELECT save_round(:'main_instance', 'main', 'blackjack', :'rules', 140,
   clock_timestamp(), '19', 156::smallint, -3::smallint,
   jsonb_build_array(
     jsonb_build_object('seat', 2, 'userId', :'bob', 'sittingRef', :'bob_sitting', 'wageredCents', 98000, 'netCents', -98000)),
-  '[{"seat": 2, "hand": 0, "betCents": 98000, "netCents": -98000, "result": "lose", "isDoubled": false, "isNatural": false, "moves": "S", "bestMoves": "H"}]',
+  '[{"seat": 2, "hand": 0, "betCents": 98000, "netCents": -98000, "result": "lose", "isDoubled": false, "isNatural": false, "moves": "S", "basicMoves": "H"}]',
   '{"dealer": ["ST", "H9"], "departedSeats": [], "insurance": [], "hands": [
     {"seat": 2, "hand": 0, "cards": ["HT", "S4"], "betCents": 98000, "doubled": false, "natural": false, "result": "lose", "netCents": -98000}]}');
 
@@ -109,7 +109,7 @@ SELECT save_round(:'main_instance', 'main', 'blackjack', :'rules', 160,
   clock_timestamp(), 'bust', 150::smallint, -3::smallint,
   jsonb_build_array(
     jsonb_build_object('seat', 2, 'userId', :'bob', 'sittingRef', :'bob_sitting', 'wageredCents', 100000, 'netCents', 100000)),
-  '[{"seat": 2, "hand": 0, "betCents": 100000, "netCents": 100000, "result": "win", "isDoubled": true, "isNatural": false, "moves": "D", "bestMoves": "D"}]',
+  '[{"seat": 2, "hand": 0, "betCents": 100000, "netCents": 100000, "result": "win", "isDoubled": true, "isNatural": false, "moves": "D", "basicMoves": "D"}]',
   '{"dealer": ["S6", "HT", "DT"], "departedSeats": [], "insurance": [], "hands": [
     {"seat": 2, "hand": 0, "cards": ["C5", "D6", "HT"], "betCents": 100000, "doubled": true, "natural": false, "result": "win", "netCents": 100000}]}');
 

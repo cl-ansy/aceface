@@ -69,9 +69,9 @@ WHERE round_players.round_id = :round_id
 ORDER BY round_players.seat;
 
 -- name: full_round_hands
--- Each blackjack hand of that round, with the player's moves beside the best ones.
+-- Each blackjack hand of that round, with the player's moves beside basic strategy's.
 SELECT seat, hand, bet_cents, net_cents, result, is_doubled, is_natural,
-  moves, best_moves
+  moves, basic_moves
 FROM blackjack_hands
 WHERE round_id = :round_id
 ORDER BY seat, hand;
@@ -216,7 +216,7 @@ FROM blackjack_hands
 JOIN round_players USING (round_id, seat)
 CROSS JOIN LATERAL (
   SELECT count(*) AS matches FROM generate_series(1, length(moves)) AS place
-  WHERE substr(moves, place, 1) = substr(best_moves, place, 1)
+  WHERE substr(moves, place, 1) = substr(basic_moves, place, 1)
 ) AS same
 WHERE moves <> ''
 GROUP BY user_id
@@ -382,10 +382,10 @@ FROM (
 -- name: best_run_of_perfect_hands
 -- The most hands in a row where every decision was basic strategy's. A hand with nothing to decide neither adds nor ends it.
 WITH played AS (
-  SELECT moves = best_moves AS is_perfect,
+  SELECT moves = basic_moves AS is_perfect,
     row_number() OVER (ORDER BY ended_at, round_id, hand)
       - row_number() OVER (
-          PARTITION BY moves = best_moves ORDER BY ended_at, round_id, hand
+          PARTITION BY moves = basic_moves ORDER BY ended_at, round_id, hand
         ) AS run
   FROM round_players
   JOIN blackjack_hands USING (round_id, seat)
@@ -714,8 +714,8 @@ SELECT reserve_email(:'email', :'ip', now(), 5, 10, 20, 500) AS reservation;
 --   balance per player. It needs a season's own wallet, or a season on both.
 -- Strategy accuracy without the hands played with the strategy panel open (#21):
 --   whether it was open isn't recorded, by decision.
--- What else a player could have done: best_moves has the best move allowed, and
---   not the others.
+-- What else a player could have done: basic_moves has basic strategy's
+--   pick, and not the other moves allowed.
 -- Which hands the timer stood: they have an S for it, the same as a hand the
 --   player stood.
 -- Insurance by count, five-card 21s and suited blackjacks for a round whose

@@ -815,7 +815,7 @@ WHERE instance_id = :'instance';
 SELECT uuidv7() AS instance \gset
 SELECT jsonb_build_array(jsonb_build_object('seat', 1, 'userId', :'player',
   'sittingRef', uuidv7(), 'wageredCents', 100, 'netCents', 100)) AS players \gset
-SELECT '[{"seat": 1, "hand": 0, "betCents": 100, "netCents": 100, "result": "win", "isDoubled": false, "isNatural": false, "moves": "S", "bestMoves": "S"}]' AS hands \gset
+SELECT '[{"seat": 1, "hand": 0, "betCents": 100, "netCents": 100, "result": "win", "isDoubled": false, "isNatural": false, "moves": "S", "basicMoves": "S"}]' AS hands \gset
 CREATE FUNCTION pg_temp.save(
   instance uuid, seq bigint, game text, cards_left integer, hi_lo integer,
   players jsonb, hands jsonb
@@ -851,6 +851,14 @@ FROM tables WHERE instance_id = :'instance';
 SELECT test.ok(pg_temp.save(:'instance', 1, 'blackjack', 312, 0, :'players', :'hands')
     AND NOT pg_temp.save(:'instance', 1, 'blackjack', 312, 0, '[]', '[]'),
   'a round that''s saved still says so, whatever comes with it again');
+SELECT pg_temp.save(:'instance', 3, 'blackjack', 312, 0, :'players',
+  '[{"seat": 1, "hand": 0, "betCents": 100, "netCents": 100, "result": "win", "isDoubled": false, "isNatural": false, "moves": "S", "bestMoves": "H"}]') \g /dev/null
+SELECT test.ok(count(*) = 1 AND bool_and(basic_moves = 'H'),
+  'a round sent with the old key bestMoves saves it in basic_moves')
+FROM blackjack_hands
+JOIN rounds ON rounds.id = round_id
+JOIN tables ON tables.id = table_id
+WHERE instance_id = :'instance' AND seq = 3;
 
 SELECT test.fails(format('SELECT pg_temp.save(%L, 2, %L, NULL, NULL, %L, ''[]'')',
     :'instance', game, :'players'), '23514',
