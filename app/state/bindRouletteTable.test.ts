@@ -31,6 +31,7 @@ import {
   BET_CENTS,
   rouletteTable,
   sharedRoulette as serverRoulette,
+  watchedRoulette,
 } from "@/state/testing/rouletteTable";
 import { fakeClock } from "@/state/testing/sharedTable";
 import { balanceCentsAtom } from "@/state/wallet";
@@ -41,6 +42,7 @@ const YOU = 1;
 const OTHER = 2;
 const RED = { type: "setBets", bets: { red: BET_CENTS } } as const;
 const STEP_MS = 100;
+const LATER_MS = 60_000;
 
 fakeClock();
 
@@ -361,6 +363,30 @@ it("shows a round once when a reload or a dropped link comes back to it mid-roll
   await table.wait(BALL_LANDS_MS);
 
   expect([rolling, table.store.get(pastPocketsAtom)]).toEqual([[], ["0"]]);
+});
+
+it("has a repeat of the last spin as yours when you've taken the seat it was from", async () => {
+  const { store, table, hear, wait } = watchedRoulette([YOU]);
+  await hear(table.act(YOU, RED));
+  for (const message of table.spin("17")) {
+    await hear(message);
+  }
+  await wait(BALL_LANDS_MS);
+  await hear(table.act(YOU, { type: "leave" }));
+  await hear(table.seatYou(YOU));
+  await hear(table.act(YOU, RED));
+  table.spin("17");
+  const { view } = table.snapshot();
+
+  await hear({
+    kind: "snapshot",
+    view: { ...view, ballLandsAt: (view.ballLandsAt ?? 0) + LATER_MS },
+  });
+
+  expect(store.get(lastSpinAtom)).toEqual({
+    pocket: "17",
+    netCents: -BET_CENTS,
+  });
 });
 
 describe("the binding's answers", () => {

@@ -3,6 +3,13 @@ import type { PlaybackControls } from "@/scene/common/timeline/playback";
 /** How long a finished round stays on the table once its results are shown. */
 export const RESULTS_HOLD_MS = 6000;
 
+/**
+ * How far apart two times for one round's end can be. Each socket moves them
+ * onto the page's clock by its own quickest message, so they differ by what the
+ * network does. A spin a player watches takes several times as long.
+ */
+const SAME_END_MS = 2000;
+
 type RoundsView = { readonly round: unknown; readonly lastRound: unknown };
 
 /** What differs between two games' finished rounds. */
@@ -15,19 +22,34 @@ type HeldGame<View> = {
   clear(view: View, now: number): void;
 };
 
-/** The round that has ended and lies on the table, or lay there until it was cleared. */
-type FinishedRound = {
+type EndedRound = {
   readonly summary: unknown;
+  /** Null when the table doesn't know. */
+  readonly endedAt: number | null;
+};
+
+/** The round that has ended and lies on the table, or lay there until it was cleared. */
+type FinishedRound = EndedRound & {
   /** When it's cleared, null once it has been. */
   readonly clearAt: number | null;
 };
 
-/** Whether two views' last rounds are the same one. A view carries no round id, so what's in them tells. */
+/** Whether two last rounds went the same. */
 export function isSameSummary<Summary>(
   before: Summary | null,
   after: Summary | null,
 ): boolean {
   return JSON.stringify(before) === JSON.stringify(after);
+}
+
+/** Whether two views' last rounds are the same one. A view carries no round id, and a spin can repeat the one before, so when they ended tells too. */
+export function isSameRound(before: EndedRound, after: EndedRound): boolean {
+  return (
+    isSameSummary(before.summary, after.summary) &&
+    (before.endedAt === null ||
+      after.endedAt === null ||
+      Math.abs(after.endedAt - before.endedAt) <= SAME_END_MS)
+  );
 }
 
 /**
@@ -94,12 +116,21 @@ export function createResultsHold<
     }, clearAt - now);
   }
 
-  function join(view: View, now: number): void {
+  /** By the timeline's clock, which setting the device's doesn't move. */
+  function endedRound(view: View): EndedRound {
     const endedAt = game.endedAt(view);
-    const clearAt =
-      endedAt === null ? now : playback.timelineTime(endedAt) + RESULTS_HOLD_MS;
-    finishedRound = {
+    return {
       summary: view.lastRound,
+      endedAt: endedAt === null ? null : playback.timelineTime(endedAt),
+    };
+  }
+
+  function join(view: View, now: number): void {
+    const round = endedRound(view);
+    const clearAt =
+      round.endedAt === null ? now : round.endedAt + RESULTS_HOLD_MS;
+    finishedRound = {
+      ...round,
       clearAt: clearAt > now ? clearAt : null,
     };
     startTimer(now);
@@ -114,7 +145,7 @@ export function createResultsHold<
     rest(view: View, now: number): void {
       if (
         finishedRound !== null &&
-        !isSameSummary(finishedRound.summary, view.lastRound)
+        !isSameRound(finishedRound, endedRound(view))
       ) {
         forget();
       }
@@ -144,7 +175,7 @@ export function createResultsHold<
         return;
       }
       finishedRound ??= {
-        summary: displayed.lastRound,
+        ...endedRound(displayed),
         clearAt: game.holdsFrom(now) + RESULTS_HOLD_MS,
       };
       startTimer(now);

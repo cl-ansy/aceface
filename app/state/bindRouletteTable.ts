@@ -14,7 +14,10 @@ import type {
   TableConnection,
 } from "@/connection/roulette";
 import { announcement } from "@/scene/roulette/announce";
-import { isSameSummary } from "@/scene/common/timeline/resultsHold";
+import {
+  isSameRound,
+  isSameSummary,
+} from "@/scene/common/timeline/resultsHold";
 import type { Timeline } from "@/scene/roulette/timeline/timeline";
 import { WATCH_LANDED_MS } from "@/scene/roulette/timeline/timing";
 import { betsDialogAtom } from "@/state/betsDialogAtom";
@@ -132,7 +135,10 @@ function startSession(
     timeWarning: rouletteTimeWarningAtom,
   });
   // The last round the scene has shown. The view loses it once it's cleared, or as bets lock.
-  let lastRoundShown: RoundSummary | null = null;
+  let lastRoundShown: {
+    readonly summary: RoundSummary;
+    readonly endedAt: number | null;
+  } | null = null;
   // What you had down as bets last locked, as of the last snapshot.
   let snapshotBets: Bets | null = null;
   let watchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -160,7 +166,18 @@ function startSession(
   return {
     received(message) {
       if (message.kind === "snapshot") {
-        snapshotBets = message.view.you?.seats[0]?.lastBets ?? null;
+        const { lastRound, ballLandsAt, you } = message.view;
+        snapshotBets = you?.seats[0]?.lastBets ?? null;
+        // A spin can go just as the one before did, and be from someone else in the seat.
+        if (
+          lastRoundShown !== null &&
+          !isSameRound(lastRoundShown, {
+            summary: lastRound,
+            endedAt: ballLandsAt,
+          })
+        ) {
+          lastRoundShown = null;
+        }
       } else if (
         message.kind === "update" &&
         !timeline.isInstant() &&
@@ -173,17 +190,23 @@ function startSession(
     },
     landed(view, landed) {
       betSender.landed(landed.map(({ event }) => event));
-      const { round, lastRound } = view;
+      const { round, lastRound, ballLandsAt } = view;
       followBall(round !== null);
       for (const { event } of landed) {
         if (event.type === "roundEnded") {
-          lastRoundShown = event.summary;
+          lastRoundShown = {
+            summary: event.summary,
+            endedAt: event.ballLandsAt,
+          };
           store.set(lastRoundSeatAtom, seatHistory.seatAt(event.seq));
         }
       }
       // Only a snapshot brings a round no event did.
-      if (lastRound !== null && !isSameSummary(lastRound, lastRoundShown)) {
-        lastRoundShown = lastRound;
+      if (
+        lastRound !== null &&
+        !isSameSummary(lastRound, lastRoundShown?.summary ?? null)
+      ) {
+        lastRoundShown = { summary: lastRound, endedAt: ballLandsAt };
         const seat = seatHistory.seatAt(view.seq);
         const bets = lastRound.seats.find((each) => each.seat === seat)?.bets;
         // A view doesn't say who sat there, so it's yours only with your bets.
