@@ -28,7 +28,6 @@ import {
   leave,
   leftUnpaid,
   openTableSessionOf,
-  OUTBOX_SENT_MS,
   outboxSent,
   PAYOUT,
   payouts,
@@ -407,6 +406,10 @@ describe("money Postgres doesn't have yet", () => {
 
 const OWED_REF = "5b0c3f0e-3f0d-4c55-9a43-0d3f8f1f5c0a";
 
+/** For a slow machine, and no longer than the wait before a round stripped while it's being sent goes again. */
+const FULL_OUTBOX_SENT_MS = 10_000;
+const FULL_OUTBOX_TEST_MS = 20_000;
+
 const HAND = {
   seat: 3,
   hand: 0,
@@ -498,36 +501,49 @@ describe("rounds Postgres doesn't have yet", () => {
     ]);
   });
 
-  test("stay dropped when Postgres answers for them late", async () => {
-    vi.spyOn(console, "error").mockReturnValue();
-    const round = await dealtRound();
-    const { guest } = round.three;
-    await fillOutbox(guest, Date.now());
-    const send = holdQuery(PAYOUT);
-    await runAlarm();
-    await send.held();
-    await finishRound(round);
+  test(
+    "are all saved, one dropped on its way included",
+    async () => {
+      vi.spyOn(console, "error").mockReturnValue();
+      const round = await dealtRound();
+      const { guest } = round.three;
+      await fillOutbox(guest, Date.now());
+      const send = holdQuery(PAYOUT);
+      await runAlarm();
+      await send.held();
+      await finishRound(round);
 
-    send.release();
+      send.release();
 
-    // It lost its details while they were being sent, so it's sent again.
-    const stripped = roundRef(guest, MAX_UNSENT_ROUNDS - MAX_WHOLE_ROUNDS);
-    await waitFor(
-      async () => {
-        const refs = (await stored()).outbox.map(({ entry }) => entry.ref);
-        expect(refs).toEqual([stripped]);
-      },
-      { timeout: OUTBOX_SENT_MS },
-    );
-    await runNextAlarm();
-    await outboxSent();
-    const { rows } = await db.query(
-      `SELECT seq FROM rounds JOIN tables ON tables.id = table_id
-       WHERE instance_id = $1 AND seq = 0`,
-      [guest.id],
-    );
-    expect(rows).toEqual([{ seq: 0 }]);
-  });
+      // It lost its details while they were being sent, so it's sent again.
+      const stripped = roundRef(guest, MAX_UNSENT_ROUNDS - MAX_WHOLE_ROUNDS);
+      await waitFor(
+        async () => {
+          const refs = (await stored()).outbox.map(({ entry }) => entry.ref);
+          expect(refs).toEqual([stripped]);
+        },
+        { timeout: FULL_OUTBOX_SENT_MS },
+      );
+      await runNextAlarm();
+      await outboxSent();
+      const { rows } = await db.query(
+        `SELECT seq, has_details, wagered_cents, net_cents
+         FROM rounds JOIN tables ON tables.id = table_id
+         JOIN round_players ON round_id = rounds.id
+         WHERE instance_id = $1 ORDER BY seq`,
+        [guest.id],
+      );
+      expect(rows).toEqual(
+        Array.from({ length: MAX_UNSENT_ROUNDS }, (_, seq) => ({
+          seq,
+          has_details: seq >= MAX_UNSENT_ROUNDS - MAX_WHOLE_ROUNDS,
+          wagered_cents: BET_CENTS,
+          net_cents: BET_CENTS,
+        })),
+      );
+    },
+    FULL_OUTBOX_TEST_MS,
+  );
 });
 
 describe("while Postgres is down", () => {
