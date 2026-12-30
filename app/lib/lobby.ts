@@ -22,12 +22,12 @@ export const ARRIVAL_VIEWS: Readonly<
     },
     narrow: {
       position: { x: -36, y: 28, z: 36 },
-      target: { x: 22, y: 12, z: -23 },
+      target: { x: 22, y: 11.5, z: -23 },
     },
     /** A phone on its side, where a label only fits over a table seen from in front. */
     short: {
       position: { x: 16, y: 24, z: 44 },
-      target: { x: 24, y: 18, z: -23 },
+      target: { x: 24, y: 17.5, z: -23 },
     },
     upright: {
       position: { x: -72, y: 30, z: -24 },
@@ -45,8 +45,8 @@ export const ARRIVAL_VIEWS: Readonly<
     },
     /** Down the walkway, or a label over one row covers the other. */
     short: {
-      position: { x: -64, y: 26, z: 0 },
-      target: { x: 25, y: 23, z: 0 },
+      position: { x: -64, y: 26, z: -2 },
+      target: { x: 25, y: 23, z: -2 },
     },
     upright: {
       position: { x: -145, y: 34, z: 0 },

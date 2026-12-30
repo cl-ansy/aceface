@@ -49,8 +49,8 @@ it.each(LOBBY_MIXES)("every bay is beside another with $mix", ({ places }) => {
 
 const PUBLIC_VIEWS = [
   { width: 1440, height: 900, at: [-62, 28, 36], to: [-4, 12, -23] },
-  { width: 1024, height: 768, at: [-62, 28, 36], to: [-4, 12, -23] },
-  { width: 844, height: 390, at: [-10, 24, 44], to: [-2, 18, -23] },
+  { width: 1024, height: 768, at: [-62, 28, 36], to: [-4, 11.5, -23] },
+  { width: 844, height: 390, at: [-10, 24, 44], to: [-2, 17.5, -23] },
   { width: 390, height: 844, at: [-98, 30, -24], to: [-5, 20, -12.7] },
 ];
 

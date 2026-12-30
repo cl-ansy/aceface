@@ -7,9 +7,9 @@ import { LOBBY_MIXES } from "@/lib/testing/lobbyMixes";
 import { CAMERA_FOV } from "@/scene/common/cameras/TableCamera";
 import { arrivalPose } from "@/scene/lobby/views";
 
-/** Where the wordmark is, from the top left corner. It's narrower without the wide bar. */
-const WORDMARK = { left: 16, top: 16, bottom: 32 };
-const WORDMARK_RIGHT = { wide: 126, narrow: 112 };
+/** Where the menu's strokes and the wordmark are, from the top left corner. The wordmark is narrower without the wide bar. */
+const WORDMARK = { left: 11, top: 16, bottom: 32 };
+const WORDMARK_RIGHT = { wide: 154, narrow: 140 };
 const WIDE_BAR_PX = 856;
 const STEP_PX = 2;
 
