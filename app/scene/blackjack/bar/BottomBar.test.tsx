@@ -28,6 +28,14 @@ import {
 import type { Rejection } from "@/state/blackjackAtoms";
 import { accountAtom } from "@/state/accountAtoms";
 import { phoneViewportAtom } from "@/state/phoneViewport";
+import {
+  fakeClock,
+  LANDED_MS,
+  sharedTable,
+  YOU,
+} from "@/state/testing/sharedTable";
+
+fakeClock();
 
 const SEAT = 3;
 const OTHER_SEAT = 5;
@@ -58,6 +66,9 @@ function bar(store: Store): string {
     </Provider>,
   );
 }
+
+/** What the bar says, its keys included. */
+const barText = (store: Store) => bar(store).replaceAll(/<[^>]*>/g, "");
 
 /** A store online at this view, the scene caught up with the table. */
 function storeAt(view: TableView): Store {
@@ -110,21 +121,14 @@ describe("BottomBar while you hold no seat", () => {
     ).toBe("");
   });
 
-  it("says when every seat is taken", () => {
+  it("says nothing when every seat is taken", () => {
     const { store } = unseatedStore(THOUSAND_CREDITS_CENTS, SEAT_NUMBERS);
 
-    expect(bar(store)).toContain("Every seat is taken");
+    expect(barText(store)).toBe("");
   });
 
   it("says to wait while the hand you left plays on", () => {
     const { store } = unseatedStore(THOUSAND_CREDITS_CENTS);
-    store.set(leftSeatAtom, SEAT);
-
-    expect(bar(store)).toContain("once your last hand is over");
-  });
-
-  it("says to wait for your last hand before that every seat is taken", () => {
-    const { store } = unseatedStore(THOUSAND_CREDITS_CENTS, SEAT_NUMBERS);
     store.set(leftSeatAtom, SEAT);
 
     expect(bar(store)).toContain("once your last hand is over");
@@ -188,6 +192,20 @@ function lostSeatBar(isPhone: boolean): string {
   return bar(store);
 }
 
+/** What the bar says once an idle table lets your seat go, before and after your wallet is reported. */
+function releasedBar(balanceCents: number): ReadonlyArray<string> {
+  const { store, expire, wait, report } = sharedTable({
+    seats: [YOU],
+    balanceCents,
+  });
+  expire();
+  wait(LANDED_MS);
+  const before = barText(store);
+  report(balanceCents);
+  wait(LANDED_MS);
+  return [before, barText(store)];
+}
+
 describe("BottomBar once you've lost your seat", () => {
   const LOST = "You lost your seat for not betting.";
 
@@ -196,6 +214,14 @@ describe("BottomBar once you've lost your seat", () => {
     ["on a phone", true],
   ])("says why %s", (_, isPhone) => {
     expect(lostSeatBar(isPhone)).toContain(LOST);
+  });
+
+  it("says why from the start with credits left", () => {
+    expect(releasedBar(THOUSAND_CREDITS_CENTS)).toEqual([LOST, LOST]);
+  });
+
+  it("never says why when you had no chips", () => {
+    expect(releasedBar(0)).toEqual(["Getting your credits…", "Take markerM"]);
   });
 });
 
@@ -509,7 +535,7 @@ describe("BottomBar while you're broke", () => {
     const { store } = unseatedStore(BROKE_CENTS);
     store.set(phoneViewportAtom, isPhone);
 
-    expect(bar(store).replaceAll(/<[^>]*>/g, "")).toBe("Take markerM");
+    expect(barText(store)).toBe("Take markerM");
   });
 
   it("offers a marker", () => {

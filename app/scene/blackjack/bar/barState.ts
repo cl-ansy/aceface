@@ -3,7 +3,6 @@ import type {
   PublicView,
   SeatNumber,
 } from "@aceface/engine/blackjack";
-import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 
 import type { StoppedStatus } from "@/connection/TableConnection";
 import { offerFor } from "@/scene/blackjack/bar/actionSlots";
@@ -19,7 +18,6 @@ export type BarState =
   | { readonly kind: "moneyElsewhere"; readonly tableId: string }
   | {
       readonly kind: "noSeat";
-      readonly hasEmptySeat: boolean;
       readonly isLastHandOut: boolean;
     }
   | {
@@ -68,14 +66,11 @@ function unseatedState(
   view: PublicView,
   { hasWallet, hasLeftHand }: BarInput,
 ): BarState {
-  const hasEmptySeat = SEAT_NUMBERS.some(
-    (seat) => view.seats[seat] === undefined,
-  );
   // After a reload nothing says a hand someone left is yours, but the table
   // reports no wallet until it has paid you for one.
   const isLastHandOut =
     hasLeftHand || (!hasWallet && (view.round?.departedSeats.length ?? 0) > 0);
-  return { kind: "noSeat", hasEmptySeat, isLastHandOut };
+  return { kind: "noSeat", isLastHandOut };
 }
 
 function seatedState(

@@ -3,12 +3,11 @@ import { atom } from "jotai";
 import type { SeatNumber, TableRules } from "@aceface/engine/roulette";
 
 import type { StoppedStatus } from "@/connection/TableConnection";
-import { GETTING_CREDITS, SEATS_TAKEN } from "@/scene/common/hud/noSeatText";
+import { GETTING_CREDITS } from "@/scene/common/hud/noSeatText";
 import { STOPPED_TEXT } from "@/scene/common/hud/StoppedNotice";
 import { bankruptcyOfferAtom, isBrokeAtom } from "@/state/debt";
 import type { BankruptcyOffer } from "@/state/debt";
 import { displayedRouletteViewAtom, yourSeatAtom } from "@/state/rouletteAtoms";
-import { emptySeatsAtom } from "@/state/rouletteSeats";
 import { sentMessageAtom } from "@/state/sending";
 import { stoppedStatusAtom } from "@/state/table";
 import { isWalletKnownAtom, moneyElsewhereAtom } from "@/state/wallet";
@@ -32,9 +31,6 @@ export type BarState =
 const noSeatStateAtom = atom((get): BarState => {
   if (get(sentMessageAtom)?.kind === "sit") {
     return { kind: "noSeat", reason: null };
-  }
-  if (get(emptySeatsAtom).length === 0) {
-    return { kind: "noSeat", reason: SEATS_TAKEN };
   }
   return {
     kind: "noSeat",

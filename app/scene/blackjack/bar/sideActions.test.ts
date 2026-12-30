@@ -116,10 +116,7 @@ describe("sideActions", () => {
       "when the table has all its viewers",
       { kind: "stopped", stopped: "tableFull" },
     ],
-    [
-      "with no seat",
-      { kind: "noSeat", hasEmptySeat: true, isLastHandOut: false },
-    ],
+    ["with no seat", { kind: "noSeat", isLastHandOut: false }],
     [
       "with your money elsewhere",
       { kind: "moneyElsewhere", tableId: "ABC234" },

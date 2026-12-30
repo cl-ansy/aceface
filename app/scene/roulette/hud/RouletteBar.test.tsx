@@ -30,6 +30,7 @@ import {
 import { phoneViewportAtom } from "@/state/phoneViewport";
 import { lostSeatAtom } from "@/state/table";
 import { fakeClock } from "@/state/testing/sharedTable";
+import { isWalletHeldAtom } from "@/state/wallet";
 
 const KEYS = ["Undo", "Clear", "Repeat", "Spin"] as const;
 const SEAT_KEYS = ["Leave", "Join"] as const;
@@ -403,13 +404,13 @@ it("doesn't say how to sit while a seat's open", async () => {
   );
 });
 
-it("says every seat is taken, with Join off", async () => {
+it("has only Join, off, with every seat taken", async () => {
   await watchedBar(EIGHT_SEATS);
 
-  expect([says("Every seat is taken."), canPress("Join")]).toEqual([
-    true,
-    false,
-  ]);
+  expect([
+    screen.getByRole("region", { name: "Your seat" }).textContent,
+    canPress("Join"),
+  ]).toEqual(["JoinJ", false]);
 });
 
 const buttonLabels = () =>
@@ -540,16 +541,17 @@ it.each([
   ["in place of why you can't sit from bar up", false],
   ["with why you can't sit on a phone", true],
 ])("says why you lost your seat %s", async (_, isPhone) => {
-  const { store } = await watchedBar(EIGHT_SEATS);
+  const { store } = await watchedBar();
 
   act(() => {
+    store.set(isWalletHeldAtom, true);
     store.set(phoneViewportAtom, isPhone);
     store.set(lostSeatAtom, true);
   });
 
   expect([
     statuses().includes("You lost your seat for not betting."),
-    says("Every seat is taken."),
+    says("Getting your credits…"),
   ]).toEqual([true, isPhone]);
 });
 

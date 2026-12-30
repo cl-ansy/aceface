@@ -41,7 +41,6 @@ import {
   isBrokeAtom,
   isWalletKnownAtom,
   leftSeatAtom,
-  lostSeatAtom,
   moneyElsewhereAtom,
   offeredActionsAtom,
   placingBetAtom,
@@ -56,6 +55,7 @@ import {
 import { playAsGuestAtom } from "@/state/accountAtoms";
 import { lobbyCodeAtom } from "@/state/lobby";
 import { isTableShownAtom } from "@/state/lobbyScene";
+import { isLostSeatShownAtom } from "@/state/lostSeat";
 import { phoneViewportAtom } from "@/state/phoneViewport";
 import { hintAtom } from "@/state/strategyAtoms";
 
@@ -82,7 +82,7 @@ export function BottomBar() {
   const switchTable = useSetAtom(switchTableAtom);
   const sendIntent = useSetAtom(sendIntentAtom);
   const hint = useAtomValue(hintAtom);
-  const hasLostSeat = useAtomValue(lostSeatAtom);
+  const isLostSeatShown = useAtomValue(isLostSeatShownAtom);
   const hasWallet = useAtomValue(walletAtom) !== null;
   const isWalletKnown = useAtomValue(isWalletKnownAtom);
   const hasLeftHand = useAtomValue(leftSeatAtom) !== null;
@@ -167,9 +167,8 @@ export function BottomBar() {
         );
       case "noSeat":
         // Wider than a phone, why you lost your seat takes this line.
-        return isPhone || !hasLostSeat ? (
+        return isPhone || !isLostSeatShown ? (
           <UnseatedText
-            hasEmptySeat={state.hasEmptySeat}
             isLastHandOut={state.isLastHandOut}
             isWalletKnown={isWalletKnown}
           />

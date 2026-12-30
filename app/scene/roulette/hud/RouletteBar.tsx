@@ -29,6 +29,7 @@ import { useRouletteShortcuts } from "@/scene/roulette/hud/useRouletteShortcuts"
 import { YourBetsButton } from "@/scene/roulette/panels/YourBets";
 import { bankruptcyQuestionAtom, takeMarkerAtom } from "@/state/debt";
 import { lobbyCodeAtom } from "@/state/lobby";
+import { isLostSeatShownAtom } from "@/state/lostSeat";
 import { phoneViewportAtom } from "@/state/phoneViewport";
 import {
   areBetsLockedAtom,
@@ -56,7 +57,7 @@ import {
 import { canJoinAtom, joinAtom } from "@/state/rouletteSeats";
 import { canSendAtom, rejectionAtom } from "@/state/sending";
 import { canSwitchTableAtom, switchTableAtom } from "@/state/switching";
-import { connectionStatusAtom, lostSeatAtom } from "@/state/table";
+import { connectionStatusAtom } from "@/state/table";
 
 /** Four fit in a row down to 320px. */
 const SIDE_KEY = `max-narrow:px-2 max-wide:pointer-events-auto wide:h-15
@@ -330,7 +331,7 @@ function MainKeys({
   const switchTable = useSetAtom(switchTableAtom);
   const lobby = useAtomValue(lobbyCodeAtom);
   const isPhone = useAtomValue(phoneViewportAtom);
-  const hasLostSeat = useAtomValue(lostSeatAtom);
+  const isLostSeatShown = useAtomValue(isLostSeatShownAtom);
   switch (state.kind) {
     case "stopped":
       return (
@@ -365,7 +366,7 @@ function MainKeys({
       return (
         <div className="flex items-center gap-2">
           {/* Wider than a phone, why you lost your seat takes this half. */}
-          {state.reason !== null && (isPhone || !hasLostSeat) && (
+          {state.reason !== null && (isPhone || !isLostSeatShown) && (
             <p className="bar:pb-lip bar:text-center bar:text-body-large max-bar:text-text-muted flex-1 px-1">
               {state.reason}
             </p>
