@@ -129,7 +129,7 @@ describe("strategyStatsAtom", () => {
 
     table.send({ type: "double" });
 
-    expect(table.stats()).toEqual({ decisions: 0, best: 0 });
+    expect(table.stats()).toEqual({ decisions: 0, basic: 0 });
   });
 
   const PLAYS: ReadonlyArray<[PlayMove, Hand, number]> = [
@@ -140,13 +140,13 @@ describe("strategyStatsAtom", () => {
     ["surrender", SIXTEEN_V_TEN, 1],
   ];
 
-  it.each(PLAYS)("counts a %s the table took", (type, shoeTop, best) => {
+  it.each(PLAYS)("counts a %s the table took", (type, shoeTop, basic) => {
     const table = hostedTable(shoeTop);
 
     table.send({ type });
     table.answer({ type, seat: SEAT });
 
-    expect(table.stats()).toEqual({ decisions: 1, best });
+    expect(table.stats()).toEqual({ decisions: 1, basic });
   });
 
   it("counts repeated sends on one view once", () => {
@@ -157,7 +157,7 @@ describe("strategyStatsAtom", () => {
     table.send({ type: "hit" });
     table.answer({ type: "double", seat: SEAT });
 
-    expect(table.stats()).toEqual({ decisions: 1, best: 1 });
+    expect(table.stats()).toEqual({ decisions: 1, basic: 1 });
   });
 
   it("counts the next decision too", () => {
@@ -168,7 +168,7 @@ describe("strategyStatsAtom", () => {
     table.send({ type: "stand" });
     table.answer({ type: "stand", seat: SEAT });
 
-    expect(table.stats()).toEqual({ decisions: 2, best: 1 });
+    expect(table.stats()).toEqual({ decisions: 2, basic: 1 });
   });
 
   it("leaves out an action the table refused", () => {
@@ -177,7 +177,7 @@ describe("strategyStatsAtom", () => {
     table.send({ type: "double" });
     table.answer({ type: "stand", seat: SEAT });
 
-    expect(table.stats()).toEqual({ decisions: 0, best: 0 });
+    expect(table.stats()).toEqual({ decisions: 0, basic: 0 });
   });
 
   it("leaves out an action the table rejected", () => {
@@ -186,7 +186,7 @@ describe("strategyStatsAtom", () => {
     table.send({ type: "double" });
     table.refuse();
 
-    expect(table.stats()).toEqual({ decisions: 0, best: 0 });
+    expect(table.stats()).toEqual({ decisions: 0, basic: 0 });
   });
 
   it("counts the play you make after a rejected one", () => {
@@ -197,7 +197,7 @@ describe("strategyStatsAtom", () => {
     table.send({ type: "double" });
     table.answer({ type: "double", seat: SEAT });
 
-    expect(table.stats()).toEqual({ decisions: 1, best: 1 });
+    expect(table.stats()).toEqual({ decisions: 1, basic: 1 });
   });
 
   it("leaves out a play you didn't send", () => {
@@ -205,7 +205,7 @@ describe("strategyStatsAtom", () => {
 
     table.answer({ type: "double", seat: SEAT });
 
-    expect(table.stats()).toEqual({ decisions: 0, best: 0 });
+    expect(table.stats()).toEqual({ decisions: 0, basic: 0 });
   });
 
   it("keeps waiting through another player's update", () => {
@@ -215,7 +215,7 @@ describe("strategyStatsAtom", () => {
     table.answer({ type: "join", seat: 5, balanceCents: BET_CENTS });
     table.answer({ type: "double", seat: SEAT });
 
-    expect(table.stats()).toEqual({ decisions: 1, best: 1 });
+    expect(table.stats()).toEqual({ decisions: 1, basic: 1 });
   });
 
   it("forgets an unanswered action on a reconnect", () => {
@@ -225,7 +225,7 @@ describe("strategyStatsAtom", () => {
     table.reconnect();
     table.answer({ type: "double", seat: SEAT });
 
-    expect(table.stats()).toEqual({ decisions: 0, best: 0 });
+    expect(table.stats()).toEqual({ decisions: 0, basic: 0 });
   });
 
   const OFFERS: ReadonlyArray<
@@ -252,13 +252,13 @@ describe("strategyStatsAtom", () => {
     ],
   ];
 
-  it.each(OFFERS)("counts %s", (_, action, shoeTop, best) => {
+  it.each(OFFERS)("counts %s", (_, action, shoeTop, basic) => {
     const table = hostedTable(shoeTop);
 
     table.send(action);
     table.answer({ ...action, seat: SEAT });
 
-    expect(table.stats()).toEqual({ decisions: 1, best });
+    expect(table.stats()).toEqual({ decisions: 1, basic });
   });
 
   it("counts an insurance answer while another seat is still deciding", () => {
@@ -267,7 +267,7 @@ describe("strategyStatsAtom", () => {
     table.send({ type: "insurance", take: false });
     table.answer({ type: "insurance", take: false, seat: SEAT });
 
-    expect(table.stats()).toEqual({ decisions: 1, best: 1 });
+    expect(table.stats()).toEqual({ decisions: 1, basic: 1 });
   });
 
   it("starts again with a new connection", () => {
@@ -277,6 +277,6 @@ describe("strategyStatsAtom", () => {
 
     table.bindAgain();
 
-    expect(table.stats()).toEqual({ decisions: 0, best: 0 });
+    expect(table.stats()).toEqual({ decisions: 0, basic: 0 });
   });
 });

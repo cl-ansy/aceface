@@ -86,13 +86,13 @@ function endOf({ events }: Played) {
   return result;
 }
 
-/** Each hand's moves and best moves, once these steps end the round. */
+/** Each hand's moves and basic strategy's, once these steps end the round. */
 function movesAfter(
   start: TableState,
   steps: ReadonlyArray<Step>,
-): ReadonlyArray<readonly [moves: string, bestMoves: string]> {
+): ReadonlyArray<readonly [moves: string, basicMoves: string]> {
   return endOf(played(start, steps)).hands.map(
-    ({ moves, bestMoves }) => [moves, bestMoves] as const,
+    ({ moves, basicMoves }) => [moves, basicMoves] as const,
   );
 }
 
@@ -182,7 +182,7 @@ describe("a hand's moves", () => {
   });
 });
 
-describe("a best move", () => {
+describe("basic strategy's move", () => {
   it("is for the balance before the move took its bet", () => {
     const table = dealt([...ELEVEN, "C9"], { balanceCents: 2 * BET_CENTS });
 

@@ -99,6 +99,17 @@ describe("withTimeLimits", () => {
     });
   });
 
+  it("keeps decisions already stored with basic strategy's pick as basic", () => {
+    const start = lastRoundOfShoe(["S5", "H7", "S6", "D9", "C2"]);
+    const { state } = applied(start, { type: "hit", seat: 1 });
+
+    const loaded = withTimeLimits(state, state.rules);
+
+    expect(loaded.round?.record?.decisions).toEqual([
+      { hand: 0, move: "H", basic: "D" },
+    ]);
+  });
+
   it("plays with the config's value for a rule it was stored without", () => {
     const table = seatedTable([1]);
     const storedJson = JSON.stringify({
@@ -540,9 +551,9 @@ describe("roundResult", () => {
         cardsLeft: 200,
         hiLoCount: -3,
         decisions: [
-          { hand: 0, move: "N", best: "N" },
-          { hand: 1, move: "H", best: "S" },
-          { hand: 1, move: "D", best: "H" },
+          { hand: 0, move: "N", basic: "N" },
+          { hand: 1, move: "H", basic: "S" },
+          { hand: 1, move: "D", basic: "H" },
         ],
         departedBalances: {},
       },
@@ -558,7 +569,7 @@ describe("roundResult", () => {
         isDoubled: false,
         isNatural: true,
         moves: "N",
-        bestMoves: "N",
+        basicMoves: "N",
       },
       {
         seat: 5,
@@ -569,7 +580,7 @@ describe("roundResult", () => {
         isDoubled: true,
         isNatural: false,
         moves: "HD",
-        bestMoves: "SH",
+        basicMoves: "SH",
       },
     ]);
   });

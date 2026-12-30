@@ -39,7 +39,7 @@ export type {
 } from "./state.ts";
 export {
   addDecision,
-  bestAction,
+  basicAction,
   chartSpot,
   NO_STRATEGY_STATS,
   strategyChart,

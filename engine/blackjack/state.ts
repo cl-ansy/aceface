@@ -119,7 +119,7 @@ export type RoundRecord = {
     readonly hand: number;
     readonly move: MoveLetter;
     /** Basic strategy's pick of what the player could do. */
-    readonly best: MoveLetter;
+    readonly basic: MoveLetter;
   }>;
   /** What the player a seat's hands belong to had when they left it. */
   readonly departedBalances: Readonly<Partial<Record<SeatNumber, number>>>;

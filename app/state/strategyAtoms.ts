@@ -1,6 +1,6 @@
 import { atom } from "jotai";
 
-import { bestAction, chartSpot } from "@aceface/engine/blackjack";
+import { basicAction, chartSpot } from "@aceface/engine/blackjack";
 
 import {
   offeredActionsAtom,
@@ -26,7 +26,7 @@ export const hintAtom = atom((get) => {
   ) {
     return null;
   }
-  return bestAction(view, you.seat, actions);
+  return basicAction(view, you.seat, actions);
 });
 
 /** Where the hand you're deciding on stands on the chart. */

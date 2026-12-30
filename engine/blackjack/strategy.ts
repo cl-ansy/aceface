@@ -130,7 +130,7 @@ export function chartSpot(
  * it has nothing to decide. It never takes insurance or even money, which
  * lose more than they win unless you count cards.
  */
-export function bestAction(
+export function basicAction(
   table: StrategyTable,
   seat: SeatNumber,
   actions: ReadonlyArray<LegalAction>,
@@ -159,10 +159,10 @@ export function bestAction(
 export type StrategyStats = {
   readonly decisions: number;
   /** The decisions that were basic strategy's pick. */
-  readonly best: number;
+  readonly basic: number;
 };
 
-export const NO_STRATEGY_STATS: StrategyStats = { decisions: 0, best: 0 };
+export const NO_STRATEGY_STATS: StrategyStats = { decisions: 0, basic: 0 };
 
 function isSameAction(first: PlayerAction, second: PlayerAction): boolean {
   const firstTake = "take" in first ? first.take : null;
@@ -188,12 +188,12 @@ export function addDecision(
   if (!isPlay || !actions.some((legal) => legal === action.type)) {
     return stats;
   }
-  const best = bestAction(table, seat, actions);
-  if (best === null) {
+  const basic = basicAction(table, seat, actions);
+  if (basic === null) {
     return stats;
   }
   return {
     decisions: stats.decisions + 1,
-    best: stats.best + (isSameAction(action, best) ? 1 : 0),
+    basic: stats.basic + (isSameAction(action, basic) ? 1 : 0),
   };
 }

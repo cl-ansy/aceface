@@ -12,12 +12,13 @@ import { createTable } from "./state.ts";
 import type {
   Hand,
   HandResult,
+  Round,
   RoundRecord,
   RoundSummary,
   TableState,
 } from "./state.ts";
 import { insuranceStakeCents } from "./stats.ts";
-import type { StoredTable } from "./storedTable.ts";
+import type { StoredRound, StoredTable } from "./storedTable.ts";
 
 /**
  * The seats one player can hold at a table. The view and the messages take any
@@ -69,13 +70,35 @@ export function openTable(
 /**
  * Fails the typecheck with the path of any stored field the engine no longer
  * has. `withTimeLimits` can't: a spread carries an old name along unnoticed.
+ * The paths left out are the ones it converts.
  */
-export type StaleStoredField = None<StaleField<StoredTable, TableState>>;
+export type StaleStoredField = None<
+  Exclude<StaleField<StoredTable, TableState>, "round.record.decisions.best">
+>;
+
+/** Decisions were stored with basic strategy's pick as `best` before it was `basic`. */
+function withBasicPicks({ record, ...round }: StoredRound): Round {
+  if (!record) {
+    return round;
+  }
+  return {
+    ...round,
+    record: {
+      ...record,
+      decisions: record.decisions.map((decision) =>
+        "basic" in decision
+          ? decision
+          : { hand: decision.hand, move: decision.move, basic: decision.best },
+      ),
+    },
+  };
+}
 
 /**
  * A stored table with its config's time limits, and the config's value for any
  * rule it was stored without. The other rules stay as they are, since a round
  * and a shoe can be in play under them, and so does a deadline already set.
+ * Fields stored under an old name get their new one.
  */
 export function withTimeLimits(
   stored: StoredTable,
@@ -83,6 +106,7 @@ export function withTimeLimits(
 ): TableState {
   return {
     ...stored,
+    round: stored.round && withBasicPicks(stored.round),
     rules: {
       ...rules,
       ...stored.rules,
@@ -204,7 +228,7 @@ function dealerOutcome(dealer: Hand): string {
   return total > BLACKJACK_TOTAL ? "bust" : String(total);
 }
 
-/** What `save_round` in `db/migrations/0001_schema.sql` reads of a hand. */
+/** What `save_round` in `db/migrations/0008_basic_moves.sql` reads of a hand. */
 type HandRow = {
   readonly seat: SeatNumber;
   readonly hand: number;
@@ -215,7 +239,7 @@ type HandRow = {
   readonly isNatural: boolean;
   /** A letter for each decision, and basic strategy's pick for each. */
   readonly moves: string;
-  readonly bestMoves: string;
+  readonly basicMoves: string;
 };
 
 function handRows(
@@ -234,7 +258,7 @@ function handRows(
         isDoubled: doubled,
         isNatural: natural,
         moves: made.map(({ move }) => move).join(""),
-        bestMoves: made.map(({ best }) => best).join(""),
+        basicMoves: made.map(({ basic }) => basic).join(""),
       };
     },
   );
