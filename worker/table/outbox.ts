@@ -274,7 +274,7 @@ async function saveRound(
       shoe?.hiLoCount,
       JSON.stringify(players),
       JSON.stringify(hands ?? []),
-      JSON.stringify(summary),
+      summary === undefined ? null : JSON.stringify(summary),
     ],
   );
 }

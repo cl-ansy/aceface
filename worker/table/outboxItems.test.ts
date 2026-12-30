@@ -12,6 +12,7 @@ import { payoutEntry } from "../ledgerEntries.ts";
 import {
   isUnsent,
   MAX_UNSENT_ROUNDS,
+  MAX_WHOLE_ROUNDS,
   nextSend,
   owedAfterIntent,
   owedAfterSend,
@@ -294,19 +295,32 @@ function paid(
   );
 }
 
-function round(index: number): RoundEntry {
+function strippedRound(index: number): RoundEntry {
   return {
     kind: "round",
     ref: `instance:${index}`,
     tableId: TABLE_ID,
     endedAtSeconds: 0,
-    summary: null,
-    players: [],
+    players: [
+      {
+        seat: 3,
+        userId: "ann",
+        tableSessionId: "ann-session",
+        wageredCents: 1000,
+        netCents: -1000,
+      },
+    ],
+    outcome: "17",
+    shoe: { cardsLeft: 40, hiLoCount: 0 },
   };
 }
 
+function round(index: number): RoundEntry {
+  return { ...strippedRound(index), summary: {}, hands: [{ hand: 0 }] };
+}
+
 /** The last leave of a round, with this many older rounds unsent and a payout that's older still. */
-function overWithUnsent(roundCount: number) {
+function overWithUnsent(roundCount: number, sending: Partial<OutboxItem> = {}) {
   const table = after(dealt(BOTH_WIN_SHOE), LEAVE_3);
   return owedAfterIntent(
     TABLE_ID,
@@ -314,7 +328,9 @@ function overWithUnsent(roundCount: number) {
       ...table,
       outbox: [
         item(paid("cat")),
-        ...Array.from({ length: roundCount }, (_, index) => item(round(index))),
+        ...Array.from({ length: roundCount }, (_, index) =>
+          item(round(index), sending),
+        ),
       ],
     },
     blackjack,
@@ -337,6 +353,47 @@ describe("what an intent adds to the outbox", () => {
         dueAt: NOW + RETRY_MS,
       },
     ]);
+  });
+
+  test("leaves every round whole up to the cap on those", () => {
+    const { outbox } = overWithUnsent(MAX_WHOLE_ROUNDS - 1);
+
+    expect(roundsOf({ outbox })).toHaveLength(MAX_WHOLE_ROUNDS);
+    expect(roundsOf({ outbox }).every((entry) => "summary" in entry)).toBe(
+      true,
+    );
+  });
+
+  test("takes only its details off the oldest round past that", () => {
+    const [oldest, next] = roundsOf(overWithUnsent(MAX_WHOLE_ROUNDS));
+
+    expect(oldest).toStrictEqual(strippedRound(0));
+    expect(next).toStrictEqual(round(1));
+  });
+
+  test("leaves a round's next try as it was when its details go", () => {
+    const waiting = { attempts: 4, dueAt: NOW + 7 };
+
+    const { outbox } = overWithUnsent(MAX_WHOLE_ROUNDS, waiting);
+
+    expect(
+      outbox.find(({ entry }) => entry.ref === "instance:0"),
+    ).toMatchObject(waiting);
+  });
+
+  test("leaves a round with no details as the same entry, so a send on its way still counts", () => {
+    const stripped = item(strippedRound(0));
+    const table = after(dealt(BOTH_WIN_SHOE), LEAVE_3);
+    const whole = Array.from({ length: MAX_WHOLE_ROUNDS }, (_, index) =>
+      item(round(index + 1)),
+    );
+
+    const { outbox } = after(
+      { ...table, outbox: [stripped, ...whole] },
+      LEAVE_5,
+    );
+
+    expect(outbox[0]?.entry).toBe(stripped.entry);
   });
 
   test("drops nothing up to the cap", () => {

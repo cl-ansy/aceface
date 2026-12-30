@@ -45,7 +45,7 @@ export const DEAL_LANDED_MS = 10_000;
 /** Longer than any deal and the turn after it. */
 export const TURN_OVER_MS = 60_000;
 /** Long enough for a full outbox, whose rounds go one by one, and shorter than Vitest's limit for a test. */
-const OUTBOX_SENT_MS = 4000;
+export const OUTBOX_SENT_MS = 4000;
 
 // Seats 3 and 5 get 20 and 18. The dealer shows 6 with a 10 under it and busts on the 9.
 export const BOTH_WIN_SHOE: ReadonlyArray<CardName> = [

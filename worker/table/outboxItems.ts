@@ -12,14 +12,14 @@ import { tableSessionInRound, tableSessionsAfter } from "./tableSessions.ts";
 import type { TableSession } from "./tableSessions.ts";
 import type { TableRecord } from "./tableStorage.ts";
 
-/** A round that's over, for its history. What's optional is missing from one stored before Postgres, which won't take it. */
+/** A round that's over, for its history. One without its details has no `summary` or `hands`. Anything else optional is missing only from one stored before Postgres, which won't take it. */
 export type RoundEntry = {
   readonly kind: "round";
   /** The table's `instanceId` and the seq the round ended at, with a colon between. */
   readonly ref: string;
   readonly tableId: string;
   readonly endedAtSeconds: number;
-  readonly summary: unknown;
+  readonly summary?: unknown;
   readonly players: ReadonlyArray<{
     readonly seat: number;
     readonly userId: string;
@@ -43,8 +43,11 @@ export type OutboxItem = {
   readonly dueAt: number;
 };
 
-/** The table's row is capped at 8 MB. A blackjack round is under 6 kB. A roulette one with a bet on every spot at every seat is about 22 kB, and 33 kB with the longest amounts a message has room for. */
-export const MAX_UNSENT_ROUNDS = 200;
+/** The rounds that keep their details. The table's row is capped at 8 MB. A blackjack round is under 6 kB. A roulette one with a bet on every spot at every seat is about 22 kB, and 34 kB with the longest amounts a message has room for. */
+export const MAX_WHOLE_ROUNDS = 200;
+
+/** Every round, with its details or without. One without is at most 1.6 kB, so a full outbox of the largest is 7.6 MB. */
+export const MAX_UNSENT_ROUNDS = 750;
 
 export function newItem(entry: OutboxEntry, now: number): OutboxItem {
   return { entry, attempts: 0, dueAt: now + RETRY_MS };
@@ -59,17 +62,32 @@ function nextAttempt(item: OutboxItem, now: number): OutboxItem {
   };
 }
 
-/** Drops the oldest rounds past the cap, and never money. */
+/** A round with only what it came to for each player. One that's like that already is the same entry, so a send on its way still counts. */
+export function withoutDetails(round: RoundEntry): RoundEntry {
+  if (!("summary" in round)) {
+    return round;
+  }
+  const { summary: _summary, hands: _hands, ...rest } = round;
+  return rest;
+}
+
+/** Takes the details off the oldest rounds past `MAX_WHOLE_ROUNDS`, and drops the oldest past `MAX_UNSENT_ROUNDS`. Never touches money. */
 function capRounds(items: ReadonlyArray<OutboxItem>): {
   readonly kept: ReadonlyArray<OutboxItem>;
   readonly dropped: ReadonlyArray<OutboxItem>;
 } {
   const rounds = items.filter(({ entry }) => entry.kind === "round");
-  const dropped = rounds.slice(
-    0,
-    Math.max(0, rounds.length - MAX_UNSENT_ROUNDS),
-  );
-  return { kept: items.filter((item) => !dropped.includes(item)), dropped };
+  const dropped = rounds.slice(0, -MAX_UNSENT_ROUNDS);
+  const old = new Set(rounds.slice(0, -MAX_WHOLE_ROUNDS));
+  const kept = items.flatMap((item) => {
+    if (dropped.includes(item)) {
+      return [];
+    }
+    return item.entry.kind === "round" && old.has(item)
+      ? [{ ...item, entry: withoutDetails(item.entry) }]
+      : [item];
+  });
+  return { kept, dropped };
 }
 
 /** Whose wallet an entry changes, or null for a round. */
