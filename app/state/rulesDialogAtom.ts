@@ -1,6 +1,6 @@
 import { atom } from "jotai";
 
-export const RULES_TABS = ["rules", "shortcuts", "stats", "about"] as const;
+export const RULES_TABS = ["rules", "shortcuts", "about"] as const;
 
 export type RulesTab = (typeof RULES_TABS)[number];
 

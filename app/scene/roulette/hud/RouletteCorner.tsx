@@ -1,10 +1,20 @@
+import { useAtomValue } from "jotai";
+
 import { DebtDialog } from "@/scene/common/panels/DebtDialog";
+import { FactList } from "@/scene/common/panels/FactList";
+import { StatsDialog } from "@/scene/common/panels/StatsDialog";
 import Wallet from "@/scene/common/hud/Wallet";
 import TableMenu from "@/scene/common/panels/TableMenu";
 import { usePlayersRow } from "@/scene/roulette/panels/Players";
 import { useSpinHistoryRow } from "@/scene/roulette/panels/SpinHistory";
+import { statsSummary } from "@/scene/roulette/panels/statsText";
+import { rouletteStatsAtom } from "@/state/rouletteStats";
 
-/** Your debt, your credits and the menu, flush in the corner across from the wordmark. */
+function SpinStats() {
+  return <FactList groups={[statsSummary(useAtomValue(rouletteStatsAtom))]} />;
+}
+
+/** Your debt, your credits, your stats and the menu, flush in the corner across from the wordmark. */
 export function RouletteCorner() {
   const dialogRows = [...usePlayersRow(), ...useSpinHistoryRow()];
   return (
@@ -15,7 +25,10 @@ export function RouletteCorner() {
     >
       <DebtDialog />
       <Wallet />
-      <TableMenu rulesLabel="Rules" dialogRows={dialogRows} />
+      <StatsDialog>
+        <SpinStats />
+      </StatsDialog>
+      <TableMenu hasRules dialogRows={dialogRows} />
     </div>
   );
 }

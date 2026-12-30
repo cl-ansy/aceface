@@ -1,13 +1,34 @@
-import { useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 
 import { MenuItem } from "@/components/ui/Menu";
+import { statsSummary } from "@/scene/blackjack/panels/statsText";
 import { ReconnectingPlate } from "@/scene/common/hud/ReconnectingPlate";
 import { DebtDialog } from "@/scene/common/panels/DebtDialog";
+import { FactList } from "@/scene/common/panels/FactList";
+import { StatsDialog } from "@/scene/common/panels/StatsDialog";
 import TableMenu from "@/scene/common/panels/TableMenu";
 import Wallet from "@/scene/common/hud/Wallet";
+import {
+  seatStatsAtom,
+  strategyStatsAtom,
+  tableStatsAtom,
+  yourSeatAtom,
+} from "@/state/blackjackAtoms";
 import { strategyPanelAtom } from "@/state/strategyAtoms";
 
-/** Your debt, your wallet and the menu, flush in the corner across from the wordmark, and whether the link to the table is down. */
+function StatsList() {
+  const isSeated = typeof useAtomValue(yourSeatAtom) === "number";
+  const seatStats = useAtomValue(seatStatsAtom);
+  const strategyStats = useAtomValue(strategyStatsAtom);
+  const tableStats = useAtomValue(tableStatsAtom);
+  return (
+    <FactList
+      groups={statsSummary(isSeated, seatStats, strategyStats, tableStats)}
+    />
+  );
+}
+
+/** Your debt, your wallet, your stats and the menu, flush in the corner across from the wordmark, and whether the link to the table is down. */
 export default function TableCorner() {
   const setStrategyPanel = useSetAtom(strategyPanelAtom);
   return (
@@ -20,7 +41,10 @@ export default function TableCorner() {
         {/* Ahead of the wallet, so the first marker leaves the wallet where it was. */}
         <DebtDialog />
         <Wallet />
-        <TableMenu rulesLabel="Rules and stats">
+        <StatsDialog>
+          <StatsList />
+        </StatsDialog>
+        <TableMenu hasRules>
           <MenuItem onSelect={() => setStrategyPanel("open")}>
             Basic strategy
           </MenuItem>

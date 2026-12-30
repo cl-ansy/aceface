@@ -10,16 +10,13 @@ import { ShortcutList } from "@/scene/common/panels/ShortcutList";
 import { SHORTCUTS } from "@/scene/roulette/hud/shortcuts";
 import { rulesSummary } from "@/scene/roulette/panels/rulesText";
 import { displayedRouletteViewAtom } from "@/state/rouletteAtoms";
-import { rulesDialogAtom } from "@/state/rulesDialogAtom";
+import { RULES_TABS, rulesDialogAtom } from "@/state/rulesDialogAtom";
 import type { RulesTab } from "@/state/rulesDialogAtom";
 
 const TAB_PANEL = "-mr-3 min-h-0 overflow-y-auto pr-3";
 
-/** Blackjack's Stats tab isn't one of them. */
-const TABS = ["rules", "shortcuts", "about"] as const;
-
 function tabFor(value: string | null): RulesTab {
-  return TABS.find((each) => each === value) ?? "rules";
+  return RULES_TABS.find((each) => each === value) ?? "rules";
 }
 
 function AboutText() {

@@ -22,12 +22,12 @@ const NO_ROWS: ReadonlyArray<DialogRow> = [];
 
 /** The game's own rows, the rules dialog, the lobby's link and your account, behind one button in the corner. */
 export default function TableMenu({
-  rulesLabel,
+  hasRules = false,
   dialogRows = NO_ROWS,
   children,
 }: {
-  /** What the row that opens the rules dialog says. Left out by the lobby, which has none. */
-  rulesLabel?: string;
+  /** Left out by the lobby, which has no rules dialog. */
+  hasRules?: boolean;
   dialogRows?: ReadonlyArray<DialogRow>;
   /** The game's own rows, which come first. */
   children?: ReactNode;
@@ -36,8 +36,7 @@ export default function TableMenu({
   const setAccountDialogOpen = useSetAtom(accountDialogAtom);
   const hasAccount = useAtomValue(accountAtom) !== null;
   // The lobby has its link on its own panel.
-  const canInvite =
-    useAtomValue(inviteAtom) !== null && rulesLabel !== undefined && hasAccount;
+  const canInvite = useAtomValue(inviteAtom) !== null && hasRules && hasAccount;
   const setTableDialog = useSetAtom(tableDialogAtom);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const openPickedRef = useRef<(() => void) | null>(null);
@@ -55,7 +54,7 @@ export default function TableMenu({
   }
 
   // With no account the lobby has no rows.
-  if (rulesLabel === undefined && !hasAccount) {
+  if (!hasRules && !hasAccount) {
     return null;
   }
 
@@ -98,9 +97,7 @@ export default function TableMenu({
             {label}
           </MenuItem>
         ))}
-        {rulesLabel !== undefined && (
-          <MenuItem onSelect={pickRules}>{rulesLabel}</MenuItem>
-        )}
+        {hasRules && <MenuItem onSelect={pickRules}>Rules</MenuItem>}
         {canInvite && (
           <MenuItem onSelect={pickInvite}>
             {TABLE_DIALOG_LABELS.invite}

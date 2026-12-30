@@ -25,6 +25,7 @@ import {
   ROULETTE_GAME_ATOMS,
 } from "@/state/rouletteAtoms";
 import { layoutBetsAtom, placeChipAtom, spinAtom } from "@/state/rouletteBets";
+import { NO_ROULETTE_STATS, rouletteStatsAtom } from "@/state/rouletteStats";
 import { canSendAtom, sentMessageAtom } from "@/state/sending";
 import { announcementAtom } from "@/state/table";
 import {
@@ -256,6 +257,42 @@ describe("the bound atoms", () => {
     table.unbind();
 
     expect(table.store.get(pastPocketsAtom)).toEqual([]);
+  });
+});
+
+describe("your stats", () => {
+  it("don't change while the ball rolls", async () => {
+    const { store, betOnRed, startSpin, wait } = await rouletteTable();
+    await betOnRed();
+    await startSpin("32");
+
+    await wait(BALL_LANDS_MS - STEP_MS);
+
+    expect(store.get(rouletteStatsAtom)).toEqual(NO_ROULETTE_STATS);
+  });
+
+  it("have the spin once the ball lands", async () => {
+    const { store, betOnRed, startSpin, wait } = await rouletteTable();
+    await betOnRed();
+    await startSpin("32");
+
+    await wait(BALL_LANDS_MS);
+
+    expect(store.get(rouletteStatsAtom)).toEqual({
+      spins: 1,
+      wageredCents: BET_CENTS,
+      netCents: BET_CENTS,
+      biggestWinCents: BET_CENTS,
+    });
+  });
+
+  it("clear when the table is unbound", async () => {
+    const { store, playRound, unbind } = await rouletteTable();
+    await playRound("32");
+
+    unbind();
+
+    expect(store.get(rouletteStatsAtom)).toEqual(NO_ROULETTE_STATS);
   });
 });
 

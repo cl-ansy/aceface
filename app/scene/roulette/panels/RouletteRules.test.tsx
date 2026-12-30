@@ -51,7 +51,6 @@ it("opens the rules from the menu", async () => {
 const OPEN_TABS: Readonly<Record<RulesTab, string>> = {
   rules: "Rules",
   shortcuts: "Shortcuts",
-  stats: "Rules",
   about: "About",
 };
 
