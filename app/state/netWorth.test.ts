@@ -1,7 +1,7 @@
 import type { Store } from "jotai";
 import { describe, expect, it } from "vitest";
 
-import { seatStatsAtom } from "@/state/blackjackAtoms";
+import { tableStatsAtom } from "@/state/blackjackAtoms";
 import {
   BALL_LANDS_MS,
   WHEEL_STOPS_MS,
@@ -55,7 +55,7 @@ describe("your net worth at blackjack", () => {
     const seen = [];
     for (
       let ms = 0;
-      store.get(seatStatsAtom).rounds === 0 && ms < LANDED_MS;
+      store.get(tableStatsAtom).rounds === 0 && ms < LANDED_MS;
       ms += STEP_MS
     ) {
       seen.push(shownWorth(store));
@@ -71,6 +71,28 @@ describe("your net worth at blackjack", () => {
 
       expect(seen.length).toBeGreaterThan(1);
       expect(new Set(seen)).toEqual(new Set([BALANCE_CENTS]));
+    },
+  );
+
+  it.each([false, true])(
+    "stays as it was until a hand you left lands, with a reconnect before that: %s",
+    (hasReconnected) => {
+      const table = sharedTable({ seats: [YOU, 5] });
+      table.report(0, { netWorthCents: BALANCE_CENTS });
+      table.play(bet(YOU), bet(5));
+      table.wait(LANDED_MS);
+      table.play({ type: "leave", seat: YOU });
+      if (hasReconnected) {
+        table.snapshot();
+      }
+      table.play({ type: "stand", seat: 5 });
+      table.report(AFTER_CENTS, { netWorthCents: AFTER_CENTS });
+
+      const seen = worthsUntilLanded(table);
+
+      expect(seen.length).toBeGreaterThan(1);
+      expect(new Set(seen)).toEqual(new Set([BALANCE_CENTS]));
+      expect(shownWorth(table.store)).toBe(AFTER_CENTS);
     },
   );
 

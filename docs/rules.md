@@ -215,7 +215,7 @@ A marker is the house's loan to a player who's run out, so going broke never end
 
 ### Net worth
 
-- A player's net worth is their balance minus their debt, with the chips at a table counted in. A round's net, a grant or a bankruptcy moves it. A bet, a marker and a repayment don't **(house decision)**.
+- A player's net worth is their balance minus their debt, with the chips at a table counted in. A round's net, the starting credits, saving an account or a bankruptcy moves it. A bet, a marker and a repayment don't **(house decision)**.
 - Their peak is the highest their net worth has been after a round or with nothing at a table. A bankruptcy never lowers it **(house decision)**.
 
 ### Chips

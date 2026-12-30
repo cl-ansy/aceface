@@ -25,6 +25,7 @@ const SECOND_LOSS: Hand = ["C5", "D9", "S6", "H7", "C2"];
 // Seat 3 gets 5 and 6 against a dealer 9 with 7 in the hole. A hit draws 2.
 const SHOE_TOP: Hand = ["H5", "S9", "D6", "C7", "H2"];
 const BET_CENTS = 1000;
+const ONE_CREDIT_CENTS = 100;
 const OTHER_SEAT = 5;
 const DAY_MS = 86_400_000;
 const NOON = Date.UTC(2026, 11, 22, 12);
@@ -948,6 +949,30 @@ describe("createLocalTable", () => {
         peakNetWorthCents: STARTING_GRANT_CENTS,
         gameStats: before?.gameStats,
       });
+    });
+
+    it("count what was left in the wallet at a bankruptcy", async () => {
+      const table = createLocalTable(
+        stackedBlackjack([
+          ...SHOE_TOP.slice(0, 4),
+          ...SECOND_LOSS,
+          ...SECOND_LOSS,
+        ]),
+      );
+      table.send(LOCAL_SEAT, { type: "bet", amountCents: ONE_CREDIT_CENTS });
+      await flushDeal();
+      table.send(LOCAL_SEAT, { type: "surrender" });
+      await flushDeal();
+      await loseAll(table, STARTING_GRANT_CENTS - ONE_CREDIT_CENTS);
+      await table.takeMarker(MARKER_KEY);
+      await loseAll(table, MARKER_CENTS);
+      await leave(table);
+      const before = await walletOf(table);
+
+      await table.declareBankruptcy();
+
+      expect(before?.balanceCents).toBe(50);
+      expect((await walletOf(table))?.netWorthCents).toBe(100_050);
     });
 
     it("are reported after the message that ends the round", async () => {
