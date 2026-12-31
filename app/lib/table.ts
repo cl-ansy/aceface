@@ -31,6 +31,14 @@ export type PeekerMeasures = TablePoint & {
   readonly slot: TablePoint;
 };
 
+/** The dealer's discard holder, by heights over the felt. Two walls meet in its back left corner, with a lid over it, and it's open to the right and to the players. */
+export type DiscardHolderMeasures = {
+  /** Where its lowest card lies. */
+  readonly floor: number;
+  readonly lidUnderside: number;
+  readonly lidTop: number;
+};
+
 /** Everything the scene lays out by that's measured off a table model. */
 export type TableMeasures = {
   readonly feltY: number;
@@ -67,8 +75,11 @@ export type TableMeasures = {
    * and casino photos put it.
    */
   readonly shoeMouth: TablePoint;
-  /** The discard holder, at the dealer's right. */
-  readonly discardSpot: TablePoint;
+  /** The middle of the pile in the discard holder, at the dealer's right, and its turn. */
+  readonly discardSpot: Placement;
+  readonly discardHolder: DiscardHolderMeasures;
+  /** The dealer's shoulder, which a card swept to the discard holder circles. */
+  readonly sweepCentre: TablePoint;
   /** Where a shuffle's piles stand: the open felt in front of the shoe's mouth, between the dealer's hand and first base's. */
   readonly shuffleSpot: TablePoint;
   /** On the insurance line, between a box and the dealer, in the box's frame. */
@@ -89,8 +100,8 @@ export type TableMeasures = {
  * pack's print in a top-down render through the felt's UVs, and the felt's
  * edge off its outline in Blender. The stool stands 3.86 out from the rail's
  * outer edge. The dealer's row and the peeker sit in front of the tray,
- * the shoe's mouth out past the tray's front corner, the discard on the felt
- * beside the dealer's notch, and each purse on the felt.
+ * the shoe's mouth out past the tray's front corner, the discard holder on the
+ * felt past its other end, and each purse on the felt.
  */
 export const TABLE: TableMeasures = {
   feltY: 9.403,
@@ -138,7 +149,9 @@ export const TABLE: TableMeasures = {
     slot: { x: 0.01, z: -0.0645 },
   },
   shoeMouth: { x: 4.6, z: -2.3 },
-  discardSpot: { x: -6.2, z: -5 },
+  discardSpot: { x: -5.15, z: -3, rotationY: (17.7 * Math.PI) / 180 },
+  discardHolder: { floor: 0.06, lidUnderside: 1.345, lidTop: 1.38 },
+  sweepCentre: { x: 0, z: -7.5 },
   shuffleSpot: { x: 2.85, z: -0.95 },
   insuranceLocalZ: -1.25,
   purseShare: 0.55,

@@ -3,6 +3,10 @@ import type { Mesh, Object3D } from "three";
 import {
   CARD_MESH,
   CARD_SHADOW_MESH,
+  DISCARD_HOLDER_INNER_MESH,
+  DISCARD_HOLDER_MESH,
+  DISCARD_HOLDER_OUTER_MESH,
+  DISCARD_HOLDER_SHADOW_MESH,
   PEEKER_MESH,
   PEEKER_SHADOW_MESH,
   STOOL_MESH,
@@ -40,6 +44,18 @@ export function useTableModel(): {
   peeker: { readonly node: Object3D; readonly meshes: ReadonlyArray<Mesh> };
   /** The plane the peeker's shadow is drawn on. */
   peekerShadow: Mesh;
+  discardHolder: {
+    readonly base: Mesh;
+    /** Its see-through plastic from the inside. */
+    readonly inner: Mesh;
+    /** The same from the outside: a node, and its walls, lid and edges under it. */
+    readonly outer: {
+      readonly node: Object3D;
+      readonly meshes: ReadonlyArray<Mesh>;
+    };
+    /** The plane its shadow is drawn on. */
+    readonly shadow: Mesh;
+  };
 } {
   const nodes = useModelNodes(TABLE_MODEL_PATH);
   const table = TABLE_MESHES.map((name) =>
@@ -54,6 +70,16 @@ export function useTableModel(): {
     meshes: peekerNode.children.filter(isMesh),
   };
   const peekerShadow = meshNode(TABLE_MODEL_PATH, nodes, PEEKER_SHADOW_MESH);
+  const holderOuterNode = groupNode(nodes, DISCARD_HOLDER_OUTER_MESH);
+  const discardHolder = {
+    base: meshNode(TABLE_MODEL_PATH, nodes, DISCARD_HOLDER_MESH),
+    inner: meshNode(TABLE_MODEL_PATH, nodes, DISCARD_HOLDER_INNER_MESH),
+    outer: {
+      node: holderOuterNode,
+      meshes: holderOuterNode.children.filter(isMesh),
+    },
+    shadow: meshNode(TABLE_MODEL_PATH, nodes, DISCARD_HOLDER_SHADOW_MESH),
+  };
   return {
     table,
     stool,
@@ -61,5 +87,6 @@ export function useTableModel(): {
     cardShadow,
     peeker,
     peekerShadow,
+    discardHolder,
   };
 }
