@@ -60,7 +60,6 @@ export const SHUFFLE_RETURN_MS = 500;
 export const MID_ROUND_SHUFFLE_MS = 1200;
 /**
  * Queued time from earlier updates before a flush: room for a four-seat deal
- * with an action on its heels, as the replay page's default step sends one,
- * and the shuffle that deal can wait for.
+ * with an action on its heels, as the replay page's default step sends one.
  */
-export const MAX_BACKLOG_MS = 3500 + MID_ROUND_SHUFFLE_MS;
+export const MAX_BACKLOG_MS = 3500;
