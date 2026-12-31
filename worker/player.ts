@@ -100,8 +100,12 @@ async function getMe(
   db: Queryable,
   player: Player,
 ): Promise<Response> {
-  const { tableId } = await openWallet(db, player.id);
-  return Response.json({ user: player, tableId } satisfies MeAnswer);
+  const { tableId, balanceCents } = await openWallet(db, player.id);
+  return Response.json({
+    user: player,
+    tableId,
+    balanceCents,
+  } satisfies MeAnswer);
 }
 
 async function postMarker(
@@ -285,8 +289,8 @@ function moneyResponse(
   player: Player,
   result: MoneyResult | SeatMarkerResult,
 ): Response {
-  // A player's pages, other tabs included, hear about their wallet only from a
-  // table. After a refusal too, since the page asked because it had it wrong.
+  // A player's pages at a table, other tabs included, hear about their wallet
+  // only from it. After a refusal too, since the page asked because it had it wrong.
   tellTables(player.id, (table) => table.reportWallet(player.id));
   return result.ok
     ? Response.json({ applied: result.applied })

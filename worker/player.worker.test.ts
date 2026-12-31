@@ -158,6 +158,7 @@ describe("GET /api/me", () => {
         canPickName: false,
       },
       tableId: null,
+      balanceCents: STARTING_GRANT_CENTS,
     });
   });
 

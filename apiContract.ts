@@ -183,6 +183,8 @@ export const meSchema = z.object({
   }),
   /** The table that has your money, by its name, or null. Its socket can still turn you away, since previews share wallets and not tables. */
   tableId: z.string().nullable(),
+  /** What your wallet holds, which leaves out what's at a table. */
+  balanceCents: z.number(),
 });
 export type MeAnswer = z.infer<typeof meSchema>;
 

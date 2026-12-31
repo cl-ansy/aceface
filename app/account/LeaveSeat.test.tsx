@@ -73,7 +73,9 @@ beforeEach(() => {
     .mockImplementation((path) =>
       Promise.resolve(
         Response.json(
-          path === API_PATHS.me ? { user: SAVED, tableId: null } : {},
+          path === API_PATHS.me
+            ? { user: SAVED, tableId: null, balanceCents: 0 }
+            : {},
         ),
       ),
     );

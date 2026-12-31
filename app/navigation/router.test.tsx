@@ -226,7 +226,9 @@ it("calls off a sign-out that waits for your money", async () => {
   };
   const request = vi.fn<typeof fetch>((path) =>
     Promise.resolve(
-      Response.json(path === API_PATHS.me ? { user, tableId: null } : {}),
+      Response.json(
+        path === API_PATHS.me ? { user, tableId: null, balanceCents: 0 } : {},
+      ),
     ),
   );
   vi.stubGlobal("fetch", request);

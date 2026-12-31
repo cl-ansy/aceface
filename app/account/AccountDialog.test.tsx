@@ -115,7 +115,7 @@ function stubMe(me: () => Account | null): void {
     const user = me();
     return user === null
       ? new Response(null, { status: 401 })
-      : Response.json({ user, tableId: null });
+      : Response.json({ user, tableId: null, balanceCents: 0 });
   });
 }
 
@@ -465,7 +465,7 @@ describe("a change the server took before it stopped answering", () => {
 describe("a sign-out that failed", () => {
   it("says a table still has your credits", async () => {
     answers.set(API_PATHS.me, () =>
-      Response.json({ user: SAVED, tableId: "blackjack" }),
+      Response.json({ user: SAVED, tableId: "blackjack", balanceCents: 0 }),
     );
     const user = await openDialog(SAVED);
 

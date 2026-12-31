@@ -11,6 +11,7 @@ import {
 } from "@/state/blackjackAtoms";
 import {
   enterLobbyAtom,
+  lobbyBalanceCentsAtom,
   lobbyStoppedAtom,
   lobbyViewAtom,
   placeLinkNoticeAtom,
@@ -177,6 +178,45 @@ describe("the table with your money", () => {
     table.unbind();
 
     expect(table.store.get(seatTableAtom)).toBe(TABLE);
+  });
+});
+
+describe("the lobby's balance", () => {
+  it("follows what a table reports", () => {
+    const table = sharedTable({ seats: [5], you: null });
+
+    table.report(BALANCE_CENTS);
+
+    expect(table.store.get(lobbyBalanceCentsAtom)).toBe(BALANCE_CENTS);
+  });
+
+  it("is gone while a table has your money", () => {
+    const table = sharedTable({ seats: [5], you: null });
+    table.report(BALANCE_CENTS);
+
+    table.report(500, { tableId: TABLE });
+
+    expect(table.store.get(lobbyBalanceCentsAtom)).toBeNull();
+  });
+
+  it("stays gone once the table with your money turns you away", () => {
+    const table = sharedTable({ seats: [5], you: null });
+    table.store.set(currentTableAtom, TABLE);
+    table.report(500, { tableId: TABLE });
+
+    table.status("tableFull");
+
+    expect(table.store.get(seatTableAtom)).toBeNull();
+    expect(table.store.get(lobbyBalanceCentsAtom)).toBeNull();
+  });
+
+  it("outlives the table that reported it", () => {
+    const table = sharedTable({ seats: [5], you: null });
+    table.report(BALANCE_CENTS);
+
+    table.unbind();
+
+    expect(table.store.get(lobbyBalanceCentsAtom)).toBe(BALANCE_CENTS);
   });
 });
 
