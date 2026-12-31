@@ -20,7 +20,9 @@ export function createDiscardPile(pool: TablePool) {
   let shown = 0;
 
   function countAt(view: PublicView, now: number): number {
-    if (landings.length === 0) {
+    // A round on the table when the next bets lock has its cards' landings
+    // here before it ends.
+    if (landings.length === 0 || view.round !== null) {
       return discardCount(view);
     }
     // The cards are out of the view at once when the hold clears them, and
