@@ -107,7 +107,7 @@ const DISCARD_SLIDE = 1.42;
 /** Which way it slides, as `Math.atan2(x, z)`: along its own diagonal, so it meets both of the holder's walls at once. */
 const DISCARD_SLIDE_BEARING =
   TABLE.discardSpot.rotationY + Math.atan2(-CARD_WIDTH, -CARD_LENGTH);
-/** Where the slide starts, clear of the holder and its lid. */
+/** Where the slide starts, clear of the holder. */
 const DISCARD_ENTRY: TablePoint = {
   x: TABLE.discardSpot.x - DISCARD_SLIDE * Math.sin(DISCARD_SLIDE_BEARING),
   z: TABLE.discardSpot.z - DISCARD_SLIDE * Math.cos(DISCARD_SLIDE_BEARING),
@@ -131,7 +131,7 @@ const SWEEP_ACCELERATION = 1.5;
 const COLLECT_RISEN = 0.25;
 const COLLECT_TURN = { from: 0.03, to: 0.38 } as const;
 const COLLECT_DESCENT = 0.55;
-/** How far over the pile a card slides in, and the pile slides out: less than the lid leaves over a full shoe. */
+/** How far over the pile a card slides in, and the pile slides out, so it doesn't rub on the top card or the floor. */
 const DISCARD_SLIDE_LIFT = 0.01;
 /** The lowest a card's centre comes before it's past the peeker. */
 const COLLECT_FLOOR_Y = TABLE.feltY + TABLE.peeker.height + 0.045;
@@ -289,7 +289,7 @@ function aroundShoulder({ x, z }: TablePoint): ShoulderPoint {
   };
 }
 
-/** The top card of a pile of discards at `pile`, slid out of the holder to where it's clear of the lid. */
+/** The top card of a pile of discards at `pile`, slid out of the holder to where it's clear of the walls. */
 export function discardEntryPose(pile: Pose): Pose {
   return { ...pile, ...DISCARD_ENTRY, y: pile.y + DISCARD_SLIDE_LIFT };
 }
@@ -297,7 +297,7 @@ export function discardEntryPose(pile: Pose): Pose {
 /**
  * Rises and turns face down as it comes in to the arc round the dealer's
  * shoulder, is swept round it to the height of the discards' top, then slides
- * under the holder's lid onto them. A card from beyond the arc's end goes
+ * in onto them against both walls. A card from beyond the arc's end goes
  * round before it comes in, so it passes in front of the holder.
  */
 export function collectPath(target: Pose): Path {

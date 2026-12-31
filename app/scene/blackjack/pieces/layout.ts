@@ -133,10 +133,7 @@ export function discardPose(cards: number): Pose {
   const { x, z, rotationY } = TABLE.discardSpot;
   return {
     x,
-    y:
-      FACE_DOWN_REST_Y +
-      TABLE.discardHolder.floor +
-      (cards - 1) * CARD_THICKNESS,
+    y: FACE_DOWN_REST_Y + TABLE.discardFloor + (cards - 1) * CARD_THICKNESS,
     z,
     yaw: rotationY,
     roll: FACE_DOWN_ROLL,

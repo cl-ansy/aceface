@@ -31,14 +31,6 @@ export type PeekerMeasures = TablePoint & {
   readonly slot: TablePoint;
 };
 
-/** The dealer's discard holder, by heights over the felt. Two walls meet in its back left corner, with a lid over it, and it's open to the right and to the players. */
-export type DiscardHolderMeasures = {
-  /** Where its lowest card lies. */
-  readonly floor: number;
-  readonly lidUnderside: number;
-  readonly lidTop: number;
-};
-
 /** Everything the scene lays out by that's measured off a table model. */
 export type TableMeasures = {
   readonly feltY: number;
@@ -77,7 +69,8 @@ export type TableMeasures = {
   readonly shoeMouth: TablePoint;
   /** The middle of the pile in the discard holder, at the dealer's right, and its turn. */
   readonly discardSpot: Placement;
-  readonly discardHolder: DiscardHolderMeasures;
+  /** Where the lowest card in the holder lies, over the felt. The holder has two walls, at its back and its left, and is open to the right and to the players. */
+  readonly discardFloor: number;
   /** The dealer's shoulder, which a card swept to the discard holder circles. */
   readonly sweepCentre: TablePoint;
   /** Where a shuffle's piles stand: the open felt in front of the shoe's mouth, between the dealer's hand and first base's. */
@@ -150,7 +143,7 @@ export const TABLE: TableMeasures = {
   },
   shoeMouth: { x: 4.6, z: -2.3 },
   discardSpot: { x: -5.15, z: -3, rotationY: (17.7 * Math.PI) / 180 },
-  discardHolder: { floor: 0.06, lidUnderside: 1.345, lidTop: 1.38 },
+  discardFloor: 0.06,
   sweepCentre: { x: 0, z: -7.5 },
   shuffleSpot: { x: 2.85, z: -0.95 },
   insuranceLocalZ: -1.25,

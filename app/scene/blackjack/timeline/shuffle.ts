@@ -40,7 +40,7 @@ const PILE_X = CARD_WIDTH + 0.05;
 const GATHER_LIFT = 0.6;
 /** The shoe's cards rise this much on their way out and back, so the block's corners clear the felt as it turns. */
 const SHOE_LIFT = 0.35;
-/** The share of the discards' trip they slide straight out of the holder for, until they're clear of its lid. */
+/** The share of the discards' trip they slide straight out of the holder for, until they're clear of its walls. */
 const SLIDE_OUT_SHARE = 0.3;
 /** A fresh deck comes up from behind the dealer's edge of the table, this far past it and from this far under the felt. */
 const FRESH_DECK_Z = TABLE.dealerEdgeZ - 1.5;

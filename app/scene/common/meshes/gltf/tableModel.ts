@@ -21,12 +21,8 @@ export const CARD_SHADOW_MESH = "CardShadow";
 export const PEEKER_MESH = "Peeker";
 /** A plane under the peeker with its contact shadow. */
 export const PEEKER_SHADOW_MESH = "PeekerShadow";
-/** The discard holder's opaque base. */
+/** The discard holder: its base, its clear walls and their edges, three primitives of one mesh. */
 export const DISCARD_HOLDER_MESH = "DiscardHolder";
-/** Its see-through walls and lid from the inside, drawn before the outside. */
-export const DISCARD_HOLDER_INNER_MESH = "DiscardHolderInner";
-/** The same from the outside: its walls, its lid and their edges, three primitives of one mesh. */
-export const DISCARD_HOLDER_OUTER_MESH = "DiscardHolderOuter";
 /** A plane under the discard holder with its contact shadow. */
 export const DISCARD_HOLDER_SHADOW_MESH = "DiscardHolderShadow";
 export const TABLE_MODEL_MESHES: ReadonlyArray<string> = [
@@ -37,7 +33,5 @@ export const TABLE_MODEL_MESHES: ReadonlyArray<string> = [
   PEEKER_MESH,
   PEEKER_SHADOW_MESH,
   DISCARD_HOLDER_MESH,
-  DISCARD_HOLDER_INNER_MESH,
-  DISCARD_HOLDER_OUTER_MESH,
   DISCARD_HOLDER_SHADOW_MESH,
 ];
