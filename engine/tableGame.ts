@@ -149,6 +149,9 @@ export type ReportedWallet = PlayerWallet & {
  * at a client that hasn't sent anything. `wallet` is the player's own, and never
  * comes while money of theirs is on its way to or from it. `names` lists the
  * taken seats and who's in each, and goes to every viewer, spectators included.
+ * `rounds` is how many of this table's game the player has played, as of when
+ * the list was sent. A guest has none in it, and nor does a player before their
+ * first.
  * It comes from the host because the game knows seats and not people.
  */
 export type HostNotice =
@@ -159,6 +162,7 @@ export type HostNotice =
       readonly names: ReadonlyArray<{
         readonly seat: number;
         readonly name: string;
+        readonly rounds?: number;
       }>;
     };
 

@@ -1,7 +1,8 @@
 import type { HostNotice } from "@aceface/engine";
 
 import type { GameName } from "../../apiContract.ts";
-import { readNames } from "../accounts/playerNames.ts";
+import { readSeatedPlayers } from "../accounts/playerNames.ts";
+import type { SeatedPlayer } from "../accounts/playerNames.ts";
 import { readReportedWallet } from "../money.ts";
 import { withClient } from "../postgres.ts";
 import type { Queryable } from "../postgres.ts";
@@ -177,10 +178,12 @@ export function createSocketReports(
       const userIds = seatedTableSessions(currentRecord().tableSessions).map(
         ({ userId }) => userId,
       );
-      const names =
+      const players =
         userIds.length === 0
-          ? new Map<string, string>()
-          : await withClient((client) => readNames(client, userIds));
+          ? new Map<string, SeatedPlayer>()
+          : await withClient((client) =>
+              readSeatedPlayers(client, userIds, game),
+            );
       if (namesRead !== read) {
         return;
       }
@@ -188,8 +191,8 @@ export function createSocketReports(
         kind: "names",
         names: seatedTableSessions(currentRecord().tableSessions).flatMap(
           ({ seat, userId }) => {
-            const name = names.get(userId);
-            return name === undefined ? [] : [{ seat, name }];
+            const player = players.get(userId);
+            return player === undefined ? [] : [{ seat, ...player }];
           },
         ),
       });

@@ -178,6 +178,7 @@ SELECT pg_temp.move(:'eve', 'wallet', 'save-top-up', 'grant', 50000, 0);
 \set new_player_id :dan
 \set new_table_session_id dddddddd-0000-4000-8000-000000000003
 \set seated_player_id :cat
+\set regular_player_id :eve
 \set seated_table_code R7K2PQM
 \set seated_table_session_id :cat_session
 \set cash_out_cents 100000

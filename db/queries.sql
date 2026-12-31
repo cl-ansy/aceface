@@ -631,6 +631,16 @@ SELECT "id", coalesce("username", "name") AS name FROM "user"
 WHERE "id" = ANY (ARRAY[:'player_id', :'new_player_id']::uuid[])
 ORDER BY name;
 
+-- name: seated_players
+-- What a table calls its players, with how many rounds of its game each has played. A guest's rounds are left out.
+SELECT "id", coalesce("username", "name") AS name, game_stats.rounds
+FROM "user"
+LEFT JOIN game_stats
+  ON game_stats.user_id = "id" AND game_stats.game = :'game'
+  AND "isAnonymous" IS NOT TRUE
+WHERE "id" = ANY (ARRAY[:'player_id', :'seated_player_id', :'regular_player_id']::uuid[])
+ORDER BY name;
+
 -- name: visit_table
 -- Notes that a player is on their way to a live table, which keeps the cleanup off it. False when there's no such table.
 WITH visited AS (
