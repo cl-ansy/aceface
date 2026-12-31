@@ -5,7 +5,7 @@ The bar, the badges, the panels, chips and purses, and the keys. `../AGENTS.md` 
 - `bar/`: `BottomBar`, what's only blackjack's in it and the keys. The offers, notices and countdown any game's bar has are in `../common/hud/`.
 - `badges/`: the hands' badges, tags and names, the Sit buttons, and where they stand.
 - `panels/`: the menu, the corner, the rules dialog and the strategy chart. The debt and the dialogs about tables are in `../common/panels/`.
-- `pieces/`: the cards, the chips, the shoe and the peeker, where they rest, and the meshes that draw them.
+- `pieces/`: the cards, the chips, the shoe, the peeker and the discard holder, where they rest, and the meshes that draw them.
 - `timeline/`: blackjack's motion, with an `AGENTS.md` of its own. It runs on `../common/timeline/`.
 
 A file goes with the group that mounts it or that it's about, and its test goes with it. One that two groups use equally stays in this folder, so the bar never imports another group.
