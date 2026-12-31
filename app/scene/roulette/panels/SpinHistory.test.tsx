@@ -24,7 +24,7 @@ afterEach(cleanup);
 function atTable(...pastPockets: ReadonlyArray<Pocket>) {
   const store = createStore();
   showPastPockets(store, pastPockets);
-  store.set(seatNamesAtom, new Map([[1, "ada"]]));
+  store.set(seatNamesAtom, new Map([[1, { name: "ada" }]]));
   render(
     <Provider store={store}>
       <RouletteMenu />

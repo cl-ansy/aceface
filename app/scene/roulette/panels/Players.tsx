@@ -5,6 +5,7 @@ import type { SeatNumber } from "@aceface/engine/roulette";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/Dialog";
 import { useOpenerFocus } from "@/components/ui/useOpenerFocus";
+import { formatCount } from "@/lib/count";
 import { SEAT_COLORS } from "@/lib/seatColors";
 import { cn } from "@/lib/utils";
 import type { DialogRow } from "@/scene/common/panels/TableMenu";
@@ -15,16 +16,41 @@ import { seatNamesAtom } from "@/state/table";
 
 const PLAYERS = "Players";
 
+/** Any shorter, and the heading over eight players would take the room of your second bet. */
+export const HEADING_HIDDEN = "[@media(height<621px)]:hidden";
+
 /** Its dot is as dark as the list. */
 const DARK_SEAT: SeatNumber = 8;
 
-/** Who's in each seat, by the color of their chips. */
-function PlayerList({ className }: { className: string }) {
+/** Who's in each seat, by the color of their chips, and how many spins they've played. */
+function PlayerList({
+  className,
+  headingClassName,
+}: {
+  className: string;
+  headingClassName?: string;
+}) {
   const names = useAtomValue(seatNamesAtom);
   const yourSeat = useAtomValue(yourSeatAtom);
+  const players = SEAT_NUMBERS.flatMap((seat) => {
+    const player = names.get(seat);
+    return player === undefined ? [] : [{ seat, ...player }];
+  });
   return (
     <ul aria-label={PLAYERS} className={className}>
-      {SEAT_NUMBERS.filter((seat) => names.has(seat)).map((seat) => (
+      {players.some(({ rounds }) => rounds !== undefined) && (
+        // Each count says its unit to a screen reader.
+        <li
+          aria-hidden
+          className={cn(
+            "text-spot text-text-muted text-right",
+            headingClassName,
+          )}
+        >
+          Spins
+        </li>
+      )}
+      {players.map(({ seat, name, rounds }) => (
         <li key={seat} className="flex items-center gap-2">
           <span
             aria-hidden
@@ -34,9 +60,15 @@ function PlayerList({ className }: { className: string }) {
             )}
             style={{ backgroundColor: SEAT_COLORS[seat] }}
           />
-          <span className="truncate">
-            {seat === yourSeat ? "You" : names.get(seat)}
-          </span>
+          <span className="truncate">{seat === yourSeat ? "You" : name}</span>
+          {rounds !== undefined && (
+            <span className="text-text-muted ml-auto shrink-0">
+              {formatCount(rounds)}
+              <span className="sr-only">
+                {rounds === 1 ? " spin" : " spins"}
+              </span>
+            </span>
+          )}
         </li>
       ))}
     </ul>
@@ -56,6 +88,7 @@ export function PlayersPanel() {
           flex-col gap-1.5 border-t-2 px-4 py-2`,
         areBetsShown && "beside-wheel:[@media(height<600px)]:hidden!",
       )}
+      headingClassName={HEADING_HIDDEN}
     />
   );
 }

@@ -103,6 +103,10 @@ export function badgePlacement(
 
 /** The closest a held name comes to the canvas's edge: `sm`, in CSS pixels. */
 const NAME_EDGE_GAP = 8;
+/** The farthest a held name goes up or down to clear what it only clips, in CSS pixels. */
+const NAME_SLIDE = 8;
+/** What a name that slid leaves between it and what it cleared, in CSS pixels. */
+const SLIDE_GAP = 1;
 /** Room for the amount in most bet tags, in CSS pixels. A longer one draws over the name. */
 const TAG_SIZE = { width: 60, height: 26 };
 
@@ -124,6 +128,10 @@ function spanAround(centre: number, length: number): Span {
 
 function overlaps(a: Span, b: Span): boolean {
   return a.start < b.end && b.start < a.end;
+}
+
+function isWithin({ start, end }: Span, canvasLength: number): boolean {
+  return start >= 0 && end <= canvasLength;
 }
 
 /** Where the cards and bet tags land, without what's off the canvas, which a held name passes over unseen. */
@@ -179,7 +187,9 @@ function heldCentre(
 /**
  * The placement for a name `plate` in size. While the middle of the seat's
  * box is on the canvas, so is its name, unless cards or a bet tag are in the
- * way, which leave it cut off. Yours is always held at the sides.
+ * way, which leave it cut off unless a short slide up or down
+ * keeps all of it on the canvas.
+ * Yours is always held at the sides.
  */
 export function namePlacement(
   anchor: Anchor,
@@ -208,21 +218,39 @@ export function namePlacement(
     return spot;
   }
   const blocks = view.blocksOf(obstacles);
-  const x = heldCentre(
-    spot.x,
-    width,
-    canvas.width,
-    blocks.flatMap(({ across, down }) =>
-      overlaps(down, spanAround(spot.y, height)) ? [across] : [],
-    ),
-  );
-  const y = heldCentre(
-    spot.y,
-    height,
-    canvas.height,
-    blocks.flatMap(({ across, down }) =>
-      overlaps(across, spanAround(x, width)) ? [down] : [],
-    ),
-  );
-  return { ...spot, x, y };
+  const placedFrom = (fromY: number): BadgePlacement => {
+    const x = heldCentre(
+      spot.x,
+      width,
+      canvas.width,
+      blocks.flatMap(({ across, down }) =>
+        overlaps(down, spanAround(fromY, height)) ? [across] : [],
+      ),
+    );
+    const y = heldCentre(
+      fromY,
+      height,
+      canvas.height,
+      blocks.flatMap(({ across, down }) =>
+        overlaps(across, spanAround(x, width)) ? [down] : [],
+      ),
+    );
+    return { ...spot, x, y };
+  };
+  const isWhole = ({ x, y }: BadgePlacement) =>
+    isWithin(spanAround(x, width), canvas.width) &&
+    isWithin(spanAround(y, height), canvas.height);
+
+  const unslid = placedFrom(spot.y);
+  if (isWhole(unslid)) {
+    return unslid;
+  }
+  const reach = height / 2 + SLIDE_GAP;
+  const slid = blocks
+    .flatMap(({ down }) => [down.start - reach, down.end + reach])
+    .filter((y) => Math.abs(y - spot.y) <= NAME_SLIDE)
+    .toSorted((a, b) => Math.abs(a - spot.y) - Math.abs(b - spot.y))
+    .map(placedFrom)
+    .find(isWhole);
+  return slid ?? unslid;
 }

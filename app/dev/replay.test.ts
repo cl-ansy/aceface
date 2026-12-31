@@ -150,8 +150,9 @@ describe("createReplayTable", () => {
     createReplayTable(replay).subscribeNames(listener);
     await Promise.resolve();
 
-    expect(listener.mock.lastCall?.[0]).toEqual(
-      new Map([1, 3, 5].map((seat) => [seat, `Player ${seat}`])),
+    const names = [...(listener.mock.lastCall?.[0] ?? [])];
+    expect(names.map(([seat, { name }]) => [seat, name])).toEqual(
+      [1, 3, 5].map((seat) => [seat, `Player ${seat}`]),
     );
   });
 

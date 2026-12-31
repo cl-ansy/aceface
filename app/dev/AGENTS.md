@@ -4,7 +4,7 @@ The replay page and the Dev panel. The root `AGENTS.md` has the rules that hold 
 
 ## Replay page
 
-`?replay`, in any build and at any table's address, mounts `app/dev/ReplayPanel.tsx` over the table. It plays any scenario variant from `docs/scenarios/` through the same connection binding and timeline, viewed from its lowest seat, with play, step, a step interval, reconnect, restart and a reduced-motion switch. The names on it are made up, since a scenario has none. `main.tsx` loads it as a chunk of its own, only on `?replay`, where it never makes a table opener. `startReplay` makes the timeline that every scenario is bound to. While the Dev panel is open, the Replay panel moves clear of it.
+`?replay`, in any build and at any table's address, mounts `app/dev/ReplayPanel.tsx` over the table. It plays any scenario variant from `docs/scenarios/` through the same connection binding and timeline, viewed from its lowest seat, with play, step, a step interval, reconnect, restart and a reduced-motion switch. The names and round counts on it are made up, since a scenario has none. `main.tsx` loads it as a chunk of its own, only on `?replay`, where it never makes a table opener. `startReplay` makes the timeline that every scenario is bound to. While the Dev panel is open, the Replay panel moves clear of it.
 
 ## Lobby page
 

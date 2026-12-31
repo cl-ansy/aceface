@@ -25,6 +25,7 @@ import {
 } from "@/scene/roulette/camera/views";
 import type { View } from "@/scene/roulette/camera/views";
 import { MAX_COUNT, PHONE_COUNT } from "@/scene/roulette/hud/RecentNumbers";
+import { HEADING_HIDDEN } from "@/scene/roulette/panels/Players";
 import globalsCss from "@/styles/globals.css?raw";
 
 const RING_POINTS = 24;
@@ -34,6 +35,8 @@ const REM_PX = 16;
 /** The corner over the player list and your bets, and what they stop above. */
 const AROUND_LIST_PX = 192;
 const EIGHT_PLAYERS_PX = 236;
+/** SPINS over the players' counts, with the gap under it. */
+const SPINS_HEADING_PX = 21;
 /** Your bets' title and total, and a bet, as large as a spin has them. */
 const LIST_HEAD_PX = 48;
 const BET_ROW_PX = 62;
@@ -235,12 +238,26 @@ describe("the smallest windows that list your bets beside the layout", () => {
     expect(right).toBeGreaterThan(BETS_PANEL_PX);
   });
 
-  it("have room for two bets under eight players", () => {
-    const rowsPx =
-      minHeight! - AROUND_LIST_PX - EIGHT_PLAYERS_PX - LIST_HEAD_PX;
+  const [, headingMinHeight] = (
+    /\[@media\(height<(\d+)px\)\]:hidden/.exec(HEADING_HIDDEN) ?? []
+  ).map(Number);
 
-    expect(rowsPx).toBeGreaterThanOrEqual(2 * BET_ROW_PX);
-  });
+  it.each([
+    { heading: "no heading", height: minHeight!, headingPx: 0 },
+    {
+      heading: "the SPINS heading",
+      height: headingMinHeight!,
+      headingPx: SPINS_HEADING_PX,
+    },
+  ])(
+    "have room for two bets under eight players with $heading",
+    ({ height, headingPx }) => {
+      const listPx = EIGHT_PLAYERS_PX + headingPx;
+      const rowsPx = height - AROUND_LIST_PX - listPx - LIST_HEAD_PX;
+
+      expect(rowsPx).toBeGreaterThanOrEqual(2 * BET_ROW_PX);
+    },
+  );
 });
 
 describe("your bets during a spin", () => {

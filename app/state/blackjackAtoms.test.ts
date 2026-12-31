@@ -255,8 +255,8 @@ describe("bindTableConnection", () => {
 
 describe("seatNamesAtom", () => {
   const NAMES: SeatNames = new Map([
-    [LOCAL_SEAT, "ada lovelace"],
-    [OTHER_SEAT, "Guest 4821"],
+    [LOCAL_SEAT, { name: "ada lovelace", rounds: 312 }],
+    [OTHER_SEAT, { name: "Guest 4821" }],
   ]);
 
   /** A bound store whose table has sent both names, and the table's own say. */

@@ -993,9 +993,15 @@ async function namesHeard(
 describe("the names at the table", () => {
   const NAMES_MESSAGE = {
     kind: "names",
-    names: [{ seat: 3, name: "ada lovelace" }],
+    names: [
+      { seat: 3, name: "ada lovelace", rounds: 312 },
+      { seat: 5, name: "Guest 4821" },
+    ],
   };
-  const NAMES: SeatNames = new Map([[3, "ada lovelace"]]);
+  const NAMES: SeatNames = new Map([
+    [3, { name: "ada lovelace", rounds: 312 }],
+    [5, { name: "Guest 4821" }],
+  ]);
 
   it("are reported when the table sends them", async () => {
     const { connection } = await online();

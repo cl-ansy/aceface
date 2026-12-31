@@ -222,6 +222,29 @@ describe("namePlacement", () => {
     );
   });
 
+  it("slides a name off a bet tag it only clips", () => {
+    const placed = heldAt({ tags: [at(90, 230)] });
+
+    expect(placed?.x).toBeCloseTo(LEFTMOST);
+    expect(placed?.y).toBeGreaterThan(250);
+  });
+
+  it("doesn't slide a name off the top to clear cards", () => {
+    const cards = [at(71, 19), at(171, 19), at(71, 300), at(171, 300)];
+    const placed = heldAt({ cardAreas: [cards] }, at(-60, 12));
+
+    expect(placed?.x).toBeCloseTo(71 - PLATE.width / 2);
+    expect(placed?.y).toBeCloseTo(EDGE_GAP + PLATE.height / 2);
+  });
+
+  it("doesn't slide a name that a tag leaves whole", () => {
+    // Its left edge is 4px inside the canvas, so only the edge's gap is lost.
+    const placed = heldAt({ tags: [at(134, 232)] }, at(40, 250));
+
+    expect(placed?.x).toBeCloseTo(54);
+    expect(placed?.y).toBeCloseTo(250);
+  });
+
   it("passes over a tag that's off the canvas", () => {
     expect(heldAt({ tags: [at(-40, 250)] })?.x).toBeCloseTo(LEFTMOST);
   });

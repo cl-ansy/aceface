@@ -6,6 +6,7 @@ import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import type { SeatNumber } from "@aceface/engine/blackjack";
 
 import { Button } from "@/components/ui/Button";
+import { formatCount } from "@/lib/count";
 import { formatAmount, formatNet } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import {
@@ -159,10 +160,11 @@ function AmountTag({
   );
 }
 
-/** Who's in a taken seat, on the near edge of their purse, or held on screen when the purse isn't. */
+/** Who's in a taken seat and how many rounds they've played, on the near edge of their purse, or held on screen when the purse isn't. */
 function NamePlate({
   seat,
   name,
+  rounds,
   anchor,
   pins,
   isYours,
@@ -170,6 +172,7 @@ function NamePlate({
 }: {
   seat: SeatNumber;
   name: string;
+  rounds: number | undefined;
   anchor: Anchor;
   pins: Pins;
   isYours: boolean;
@@ -184,6 +187,11 @@ function NamePlate({
     >
       <span className="sr-only">{isYours ? "Your seat" : `Seat ${seat}`} </span>
       {name}
+      {rounds !== undefined && (
+        <span className="text-spot text-text-muted block">
+          {` ${formatCount(rounds)} ${rounds === 1 ? "round" : "rounds"}`}
+        </span>
+      )}
     </Plate>
   );
 }
@@ -269,15 +277,16 @@ export function HandBadges() {
       >
         {/* First, so they never cover a total, an amount or a Sit button. */}
         {SEAT_NUMBERS.map((seat) => {
-          const name = seatNames.get(seat);
+          const player = seatNames.get(seat);
           const anchor = anchors.get(nameAnchorKey(seat));
           return (
-            name !== undefined &&
+            player !== undefined &&
             anchor && (
               <NamePlate
                 key={seat}
                 seat={seat}
-                name={name}
+                name={player.name}
+                rounds={player.rounds}
                 anchor={anchor}
                 pins={pins}
                 isYours={yourSeats.some((yours) => yours.seat === seat)}

@@ -4,6 +4,7 @@ import { userEvent } from "@testing-library/user-event";
 import { createStore, Provider } from "jotai";
 import { afterEach, expect, it } from "vitest";
 
+import type { SeatNames } from "@/connection/TableConnection";
 import { RouletteMenu } from "@/scene/roulette/hud/RouletteMenu";
 import { PlayersDialog, PlayersPanel } from "@/scene/roulette/panels/Players";
 import { seatNamesAtom } from "@/state/table";
@@ -11,16 +12,15 @@ import { sitAtRoulette } from "@/state/testing/rouletteTable";
 
 afterEach(cleanup);
 
-function atTable() {
+const NAMES: SeatNames = new Map([
+  [4, { name: "grace" }],
+  [1, { name: "ada" }],
+]);
+
+function atTable(names = NAMES) {
   const store = createStore();
   sitAtRoulette(store);
-  store.set(
-    seatNamesAtom,
-    new Map([
-      [4, "grace"],
-      [1, "ada"],
-    ]),
-  );
+  store.set(seatNamesAtom, names);
   return store;
 }
 
@@ -35,6 +35,42 @@ it("lists who's seated in seat order, with you as You", () => {
   );
 
   expect(listed()).toEqual(["You", "grace"]);
+});
+
+it("says how many spins each player with a count has played", () => {
+  const names: SeatNames = new Map([
+    [1, { name: "ada", rounds: 2140 }],
+    [2, { name: "grace", rounds: 1 }],
+    [4, { name: "Guest 4821" }],
+  ]);
+  render(
+    <Provider store={atTable(names)}>
+      <PlayersPanel />
+    </Provider>,
+  );
+
+  expect(listed()).toEqual(["You2,140 spins", "grace1 spin", "Guest 4821"]);
+});
+
+it("heads the counts once someone has one", () => {
+  const names: SeatNames = new Map([[4, { name: "grace", rounds: 48 }]]);
+  render(
+    <Provider store={atTable(names)}>
+      <PlayersPanel />
+    </Provider>,
+  );
+
+  expect(screen.queryByText("Spins")).not.toBeNull();
+});
+
+it("has no heading while nobody has a count", () => {
+  render(
+    <Provider store={atTable()}>
+      <PlayersPanel />
+    </Provider>,
+  );
+
+  expect(screen.queryByText("Spins")).toBeNull();
 });
 
 it("shows nothing at a table that names nobody", () => {
