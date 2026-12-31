@@ -3,7 +3,12 @@ import type { RoundSummary } from "@aceface/engine/roulette";
 import { runInDurableObject } from "cloudflare:test";
 import { expect, test } from "vitest";
 
-import { MAX_UNSENT_ROUNDS, newItem } from "./outboxItems.ts";
+import {
+  MAX_UNSENT_ROUNDS,
+  MAX_WHOLE_ROUNDS,
+  newItem,
+  withoutDetails,
+} from "./outboxItems.ts";
 import type { RoundEntry } from "./outboxItems.ts";
 import { tableNamed } from "../testing/seats.ts";
 
@@ -43,7 +48,12 @@ function largestRound(index: number): RoundEntry {
 
 test("a full outbox of the largest rounds fits in the table's row", async () => {
   const outbox = Array.from({ length: MAX_UNSENT_ROUNDS }, (_, index) =>
-    newItem(largestRound(index), Date.now()),
+    newItem(
+      index < MAX_UNSENT_ROUNDS - MAX_WHOLE_ROUNDS
+        ? withoutDetails(largestRound(index))
+        : largestRound(index),
+      Date.now(),
+    ),
   );
 
   const rowBytes = await runInDurableObject(

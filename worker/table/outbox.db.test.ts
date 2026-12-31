@@ -12,6 +12,7 @@ import {
 } from "vitest";
 
 import { sendEntries } from "./outbox.ts";
+import { withoutDetails } from "./outboxItems.ts";
 import type { RoundEntry } from "./outboxItems.ts";
 import { payoutEntry, seatMarkerEntry } from "../ledgerEntries.ts";
 import { buyIn, readWallet } from "../money.ts";
@@ -127,6 +128,29 @@ describe("a round", () => {
       },
     ]);
   });
+
+  test.each([
+    { table: ROULETTE, shoe: null },
+    { table: BLACKJACK, shoe: { cardsLeft: 40, hiLoCount: 0 } },
+  ])(
+    "of $table.game without its details is recorded with its players' money",
+    async ({ table, shoe }) => {
+      const round = withoutDetails(roundOf({ shoe }));
+
+      const { recorded } = await sendEntries(table, [round]);
+
+      expect(recorded).toEqual([round]);
+      const { rows } = await db.query(
+        `SELECT has_details, wagered_cents, net_cents
+         FROM round_players JOIN rounds ON rounds.id = round_id
+         WHERE user_id = $1`,
+        [userId],
+      );
+      expect(rows).toEqual([
+        { has_details: false, wagered_cents: 100, net_cents: 100 },
+      ]);
+    },
+  );
 
   test("that's already in is recorded, once", async () => {
     const round = roundOf();

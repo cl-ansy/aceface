@@ -50,8 +50,30 @@ type StoredRoundEntry = {
   } | null;
 };
 
+/** A round without its details. */
+type StoredStrippedRoundEntry = {
+  readonly kind: "round";
+  readonly ref: string;
+  readonly tableId: string;
+  readonly endedAtSeconds: number;
+  readonly players: ReadonlyArray<{
+    readonly seat: number;
+    readonly userId: string;
+    readonly netCents: number;
+    readonly sittingRef?: string;
+    readonly tableSessionId?: string;
+    readonly wageredCents?: number;
+  }>;
+  readonly outcome?: string;
+  readonly shoe?: {
+    readonly cardsLeft: number;
+    readonly hiLoCount: number;
+  } | null;
+};
+
 export type StoredOutboxItem = {
-  readonly entry: StoredMoneyEntry | StoredRoundEntry;
+  readonly entry:
+    StoredMoneyEntry | StoredRoundEntry | StoredStrippedRoundEntry;
   readonly attempts: number;
   readonly dueAt: number;
 };

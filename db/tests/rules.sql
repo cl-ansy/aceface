@@ -951,6 +951,48 @@ SELECT test.fails(format('SELECT pg_temp.save(%L, 2, ''blackjack'', 312, 0, %L, 
     :'instance', :'two_players', :'hands'), '23514',
   'a blackjack round with a seat that has no hand is refused');
 
+-- ROUNDS WITHOUT THEIR DETAILS
+
+SELECT test.new_player(1000) AS stripped_player \gset
+SELECT test.move(:'stripped_player', 'round', 'buyIn', -1000, 0) \g /dev/null
+SELECT jsonb_build_array(jsonb_build_object('seat', 1, 'userId', :'stripped_player',
+  'tableSessionId', test.session(:'stripped_player', 'round'), 'wageredCents', 300,
+  'netCents', -200)) AS stripped_players \gset
+CREATE FUNCTION pg_temp.save_stripped(
+  instance uuid, game text, cards_left integer, hi_lo integer, players jsonb,
+  hands jsonb DEFAULT '[]'
+) RETURNS boolean LANGUAGE sql AS $$
+  SELECT save_round(instance, 'main', game, '{}', 1, now(), '17',
+    cards_left::smallint, hi_lo::smallint, players, hands, NULL);
+$$;
+SELECT uuidv7() AS blackjack, uuidv7() AS roulette, uuidv7() AS refused \gset
+SELECT test.ok(
+  pg_temp.save_stripped(:'blackjack', 'blackjack', 312, 0, :'stripped_players')
+    AND pg_temp.save_stripped(:'roulette', 'roulette', NULL, NULL, :'stripped_players'),
+  'a round with no summary is saved in either game');
+SELECT test.ok(count(*) = 2 AND NOT bool_or(has_details)
+    AND bool_and(wagered_cents = 300 AND round_players.net_cents = -200)
+    AND count(blackjack_hands.*) = 0 AND count(round_details.*) = 0,
+  'it keeps what its player bet and lost, with no hands or details')
+FROM rounds
+JOIN tables ON tables.id = table_id
+JOIN round_players ON round_players.round_id = rounds.id
+LEFT JOIN blackjack_hands ON blackjack_hands.round_id = rounds.id
+LEFT JOIN round_details ON round_details.round_id = rounds.id
+WHERE instance_id IN (:'blackjack', :'roulette');
+SELECT test.ok(
+  NOT pg_temp.save_stripped(:'blackjack', 'blackjack', 312, 0, :'stripped_players'),
+  'sent again, it says it was already there');
+SELECT test.fails(format('SELECT pg_temp.save_stripped(%L, %L, %L, %L, %L, %L)',
+    :'refused', game, cards_left, hi_lo, players, hands), '23514',
+  what || ' is refused')
+FROM (VALUES
+  ('a blackjack round with hands and no summary', 'blackjack', 312, 0, :'stripped_players', :'hands'),
+  ('a blackjack round with no summary and no count', 'blackjack', 312, NULL, :'stripped_players', '[]'),
+  ('a roulette round with no summary and a shoe', 'roulette', 312, 0, :'stripped_players', '[]'),
+  ('a round with no summary and no players', 'roulette', NULL, NULL, '[]', '[]')
+) AS wrong (what, game, cards_left, hi_lo, players, hands);
+
 -- A PAGE OF ROUNDS
 -- The oldest round has two seats of one player's, and 49 newer ones have one.
 
@@ -1048,6 +1090,11 @@ CREATE FUNCTION pg_temp.play(
       FROM unnest(nets) WITH ORDINALITY AS seats (net, seat)
     ), '[]', '{}');
 $$;
+
+SELECT pg_temp.has_stats(:'stripped_player', 600, 1000,
+  'blackjack 1 rounds, 300 bet, -200 net, 0-1-0, best 0; '
+    'roulette 1 rounds, 300 bet, -200 net, 0-1-0, best 0',
+  'rounds saved without their details count all the same');
 
 SELECT test.new_player(1000) AS player \gset
 SELECT pg_temp.has_stats(:'player', 1000, 1000, NULL,

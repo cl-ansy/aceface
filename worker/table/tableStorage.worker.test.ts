@@ -278,6 +278,47 @@ test("a marker and a round stored with a sittingRef keep their table session", a
   expect(rows).toEqual([{ marker: borrower.ref, round: borrower.ref }]);
 });
 
+test("a round stored without its details keeps its player's money", async () => {
+  vi.spyOn(console, "error").mockReturnValue();
+  const { borrower, replaced } = await knownPlayers();
+  const instanceId = crypto.randomUUID();
+
+  await loadStoredRow(replaced, [
+    {
+      attempts: 1,
+      dueAt: 1_798_212_905_415,
+      entry: {
+        kind: "round",
+        ref: `${instanceId}:15`,
+        tableId: MAIN_TABLE,
+        endedAtSeconds: 1_798_212_900,
+        players: [
+          {
+            seat: 5,
+            userId: borrower.id,
+            tableSessionId: borrower.ref,
+            wageredCents: 1000,
+            netCents: -1000,
+          },
+        ],
+        outcome: "18",
+        shoe: { cardsLeft: 52, hiLoCount: 0 },
+      },
+    },
+  ]);
+  await settle(borrower.id);
+
+  const { rows } = await db.query(
+    `SELECT user_id AS id, wagered_cents AS wagered, net_cents AS net
+     FROM round_players
+     JOIN rounds ON rounds.id = round_id
+     JOIN tables ON tables.id = table_id
+     WHERE instance_id = $1`,
+    [instanceId],
+  );
+  expect(rows).toEqual([{ id: borrower.id, wagered: 1000, net: -1000 }]);
+});
+
 describe("a table stored with players from before Postgres", () => {
   let dropped: ReadonlyArray<LogLine>;
 
