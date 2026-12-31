@@ -6,15 +6,30 @@ import type {
   TableView,
 } from "@aceface/engine/blackjack";
 
-import { cardLayout, tableLayout } from "@/scene/blackjack/pieces/layout";
+import {
+  cardLayout,
+  pieceOf,
+  tableLayout,
+} from "@/scene/blackjack/pieces/layout";
+import type { PieceKey } from "@/scene/blackjack/pieces/layout";
 import { startingPurses } from "@/scene/blackjack/pieces/purse";
 import type { Purse } from "@/scene/blackjack/pieces/purse";
+import {
+  shoeCounts,
+  standingShoe,
+} from "@/scene/blackjack/pieces/shoeStackBody";
+import type { ShoeBody } from "@/scene/blackjack/pieces/shoeStackBody";
 import { cardLeaveMoves } from "@/scene/blackjack/timeline/cardMoves";
 import {
   choreograph,
   renamedKeys,
 } from "@/scene/blackjack/timeline/choreography";
+import {
+  createDiscardPile,
+  discardsAfterRound,
+} from "@/scene/blackjack/timeline/discardPile";
 import { layoutAfter } from "@/scene/blackjack/timeline/purseSteps";
+import type { ShufflePlan } from "@/scene/blackjack/timeline/shuffle";
 import type { ShufflePlayer } from "@/scene/blackjack/timeline/shufflePlayer";
 import type { TablePool } from "@/scene/blackjack/timeline/tablePool";
 import {
@@ -26,6 +41,7 @@ import type {
   PlaybackControls,
   QueuedEvent,
 } from "@/scene/common/timeline/playback";
+import type { PieceTarget } from "@/scene/common/timeline/moves";
 import { createResultsHold } from "@/scene/common/timeline/resultsHold";
 
 /** Event types that follow one another a stagger apart instead of waiting for the one before to end. */
@@ -63,25 +79,132 @@ function bettingStart(
   return Math.max(now, ...ends);
 }
 
+type ShoeShuffled = Extract<ClientEvent, { type: "shoeShuffled" }>;
+
+/** A shuffle between rounds. It waits for the last round's cards to be in the discard holder, since it takes them too. */
+type NextShuffle = {
+  readonly plan: ShufflePlan;
+  /** The seq of its shoeShuffled. */
+  readonly seq: number;
+  /** The shoe as it stands until the shuffle starts. */
+  readonly shoe: PublicView["shoe"];
+  /** Null until the cards set off. */
+  startsAt: number | null;
+};
+
+function planOf(
+  { cardCount }: ShoeShuffled,
+  before: PublicView,
+  after: PublicView,
+): ShufflePlan {
+  const leftInShoe = before.shoe.remaining;
+  return {
+    leftInShoe,
+    cardCount,
+    inFrontOfCut: shoeCounts(after).inFrontOfCut,
+    isFreshDeck: discardsAfterRound(before) === 0,
+  };
+}
+
+/** The shuffle an ended round brings, or null for the table's first shoe, which goes in before any round with nothing to show. */
+function shuffleAfterRound(
+  event: ShoeShuffled,
+  before: PublicView,
+  after: PublicView,
+): NextShuffle | null {
+  return after.lastRound === null
+    ? null
+    : {
+        plan: planOf(event, before, after),
+        seq: event.seq,
+        shoe: before.shoe,
+        startsAt: null,
+      };
+}
+
+/** How many cards `next` no longer has. */
+function cardsLeaving(
+  current: ReadonlyMap<PieceKey, PieceTarget>,
+  next: ReadonlyMap<PieceKey, PieceTarget>,
+): number {
+  return [...current.keys()].filter(
+    (key) => key !== "shoe" && pieceOf(key) === "card" && !next.has(key),
+  ).length;
+}
+
+export type BlackjackMotion = GameMotion<TableView, PublicView, ClientEvent> & {
+  /** Every block of cards on the table: the shoe or a shuffle's piles, then the discards. */
+  readonly blocks: () => ShoeBody;
+};
+
 /** Blackjack's part of the timeline: when each event starts, what it moves, and when a finished round is cleared. */
 export function createBlackjackMotion(
   pool: TablePool,
   shuffles: ShufflePlayer,
   playback: PlaybackControls<PublicView, ClientEvent>,
-): GameMotion<TableView, PublicView, ClientEvent> {
+): BlackjackMotion {
   // Each seat's chips, as of the last event scheduled.
   let purses: ReadonlyMap<SeatNumber, Purse> = new Map();
   /** When the last card cleared is off the table. */
   let clearedBy = Number.NEGATIVE_INFINITY;
+  let nextShuffle: NextShuffle | null = null;
+  const discards = createDiscardPile(pool);
+
+  /** The view with the shoe as the table shows it: the old one, until a shuffle that's waiting starts. */
+  function withShownShoe(view: PublicView): PublicView {
+    return nextShuffle !== null && view.seq >= nextShuffle.seq
+      ? { ...view, shoe: nextShuffle.shoe }
+      : view;
+  }
+
+  /** Where the round's pieces and the shoe's front card rest. The discards' top card is no layout's. */
+  function restingPieces(): ReadonlyMap<PieceKey, PieceTarget> {
+    const targets = pool.restingTargets();
+    targets.delete("discard");
+    return targets;
+  }
+
+  /** The discards under a round's cards about to join them. */
+  function discardsUnder(view: PublicView, joining: number): number {
+    return discardsAfterRound(withShownShoe(view)) - joining;
+  }
+
+  function startNextShuffle(start: number): void {
+    if (nextShuffle !== null && nextShuffle.startsAt === null) {
+      nextShuffle.startsAt = start;
+      shuffles.start(nextShuffle.plan, nextShuffle.seq, start);
+    }
+  }
+
+  /** Takes a round's cards on their way to the discard holder, and starts any shuffle waiting for them once they're in. */
+  function collect(ends: ReadonlyArray<number>, now: number): void {
+    discards.collect(ends);
+    clearedBy = Math.max(now, ...ends);
+    startNextShuffle(clearedBy);
+  }
+
+  /** The view the discards are counted from, or null while a shuffle has them. */
+  function discardsView(): PublicView | null {
+    const displayed = playback.displayed();
+    return displayed === null ||
+      shuffles.frame() !== null ||
+      shuffles.startedSeq() > displayed.seq
+      ? null
+      : withShownShoe(displayed);
+  }
 
   const hold = createResultsHold(playback, {
     endedAt: ({ lastRoundEndedAt }) => lastRoundEndedAt,
     holdsFrom: (now) => now,
     clear(view, now) {
-      const next = cardLayout(view);
-      for (const move of cardLeaveMoves(pool.restingTargets(), next)) {
-        clearedBy = Math.max(clearedBy, pool.play(move, null, now));
-      }
+      const current = restingPieces();
+      const next = cardLayout(withShownShoe(view));
+      const leaving = cardsLeaving(current, next);
+      const moves = cardLeaveMoves(current, next, discardsUnder(view, leaving));
+      collect(
+        moves.map((move) => pool.play(move, null, now)),
+        now,
+      );
     },
   });
 
@@ -121,34 +244,84 @@ export function createBlackjackMotion(
 
     play(event, before, after, start, now) {
       hold.follow(after);
-      if (event.type === "cardDealt") {
-        shuffles.finishBy(start, now);
+      if (event.type === "shoeShuffled" && after.round === null) {
+        nextShuffle = shuffleAfterRound(event, before, after);
       }
       pool.rename(renamedKeys(event));
-      const current = pool.restingTargets();
-      const next = layoutAfter(event, current, hold.shown(after), purses);
+      const current = restingPieces();
+      // The shoe's next card is dealt from the new shoe.
+      const shown = hold.shown(
+        event.type === "cardDealt" ? after : withShownShoe(after),
+      );
+      const next = layoutAfter(event, current, shown, purses);
       purses = next.purses;
-      const { moves } = choreograph(event, current, next.layout, next.boxChips);
+      const leaving = cardsLeaving(current, next.layout);
+      const { moves } = choreograph(
+        event,
+        current,
+        next.layout,
+        next.boxChips,
+        discardsUnder(after, leaving),
+      );
       let end = start;
+      const ends: Array<number> = [];
       for (const move of moves) {
-        end = Math.max(end, pool.play(move, event, start));
+        const moveEnd = pool.play(move, event, start);
+        end = Math.max(end, moveEnd);
+        if (move.kind === "leave" && move.piece === "card") {
+          ends.push(moveEnd);
+        }
       }
-      return event.type === "shoeShuffled"
-        ? Math.max(end, shuffles.start(event.cardCount, before, after, start))
-        : end;
+      if (event.type === "betsLocked") {
+        if (ends.length > 0) {
+          collect(ends, start);
+        }
+        return Math.max(end, shuffles.hurry(now));
+      }
+      if (event.type === "shoeShuffled") {
+        if (after.round !== null) {
+          shuffles.start(planOf(event, before, after), event.seq, start);
+          return Math.max(end, shuffles.hurry(now));
+        }
+        if (shown.lastRound === null) {
+          startNextShuffle(Math.max(start, clearedBy));
+        }
+      }
+      return end;
     },
 
     advance(now) {
       hold.clearIfDue(now);
       shuffles.advance(now);
+      if (
+        nextShuffle !== null &&
+        nextShuffle.startsAt !== null &&
+        now >= nextShuffle.startsAt
+      ) {
+        nextShuffle = null;
+      }
+      discards.show(discardsView(), now);
     },
 
     stop() {
       shuffles.end();
+      nextShuffle = null;
+      discards.stop();
       clearedBy = Number.NEGATIVE_INFINITY;
     },
 
-    landed: (now) => hold.landed(now),
+    landed(now) {
+      discards.landed(now);
+      hold.landed(now);
+    },
+
+    blocks() {
+      const displayed = playback.displayed();
+      const { blocks, cutCard } =
+        shuffles.frame() ?? standingShoe(displayed && withShownShoe(displayed));
+      const [shoe = null, second = null, third = null] = blocks;
+      return { blocks: [shoe, second, third, discards.block()], cutCard };
+    },
 
     close: hold.close,
   };

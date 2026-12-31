@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { createTableRules } from "@aceface/engine/blackjack";
+import { createTableRules, publicView } from "@aceface/engine/blackjack";
+import type { PublicView } from "@aceface/engine/blackjack";
 
-import { shoeCounts } from "@/scene/blackjack/pieces/shoeStackBody";
+import {
+  discardCount,
+  shoeCounts,
+} from "@/scene/blackjack/pieces/shoeStackBody";
+import { messageTable } from "@/scene/blackjack/timeline/testing";
 
 const CARDS_BEHIND = 311;
 const SIX_DECKS = CARDS_BEHIND + 1;
@@ -62,5 +67,42 @@ describe("shoeCounts", () => {
 
   it("shows nothing before the table's first view", () => {
     expect(shoeCounts(null)).toEqual({ behindFront: 0, inFrontOfCut: null });
+  });
+});
+
+/** Two cards for a seat and two for the dealer. */
+const DEALT = 4;
+
+/** A round on the table, or over, with this many cards left in its six-deck shoe. */
+function roundWith(remaining: number, isOver = false): PublicView {
+  const table = messageTable([3], ["ST", "D7", "S8", "CT"], {
+    rules: { deckCount: 6 },
+  });
+  const dealt = table.bet();
+  const { view } = isOver ? table.act({ type: "stand" }) : dealt;
+  return publicView({ ...view, shoe: { ...view.shoe, remaining } });
+}
+
+describe("discardCount", () => {
+  it("is none for a shoe's first round", () => {
+    expect(discardCount(roundWith(SIX_DECKS - DEALT))).toBe(0);
+  });
+
+  it("is what's in neither the shoe nor the round", () => {
+    expect(discardCount(roundWith(200))).toBe(SIX_DECKS - 200 - DEALT);
+  });
+
+  it("leaves out a finished round's cards while they lie on the table", () => {
+    expect(discardCount(roundWith(200, true))).toBe(SIX_DECKS - 200 - DEALT);
+  });
+
+  it("has a finished round's cards once it's cleared", () => {
+    const cleared = { ...roundWith(200, true), lastRound: null };
+
+    expect(discardCount(cleared)).toBe(SIX_DECKS - 200);
+  });
+
+  it("stops at none after a fresh deck, which makes more cards than a full shoe", () => {
+    expect(discardCount(roundWith(SIX_DECKS))).toBe(0);
   });
 });

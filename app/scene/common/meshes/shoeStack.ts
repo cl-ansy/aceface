@@ -24,14 +24,14 @@ export type CardBlockParts = {
 };
 
 export type ShoeStackParts = {
-  /** The shoe's own, then two more for a shuffle. */
+  /** The shoe's own, then two more for a shuffle, then the discards. */
   readonly blocks: ReadonlyArray<CardBlockParts>;
   /** A card's size, a hair longer, centred on its origin, so half of it sits in the cards on each side. */
   readonly cutCard: Mesh<BufferGeometry, MeshStandardMaterial>;
 };
 
-/** The two piles of a riffle and the one they fall into. */
-const BLOCK_COUNT = 3;
+/** The two piles of a riffle and the one they fall into, and the discards. */
+const BLOCK_COUNT = 4;
 
 const UNIT_DEPTH = 1;
 /** Paper, a little warmer than a lone card's white edge, so the block reads as paper. */

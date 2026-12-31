@@ -4,6 +4,7 @@ import type { Group } from "three";
 import { useThree } from "@react-three/fiber";
 import { useAtomValue, useSetAtom } from "jotai";
 
+import DiscardHolder from "@/scene/blackjack/pieces/DiscardHolder";
 import Peeker from "@/scene/blackjack/pieces/Peeker";
 import RackFloat from "@/scene/blackjack/pieces/RackFloat";
 import Stools from "@/scene/common/meshes/Stools";
@@ -52,6 +53,7 @@ function FullBlackjack() {
       <TableMesh />
       <Stools />
       <Peeker />
+      <DiscardHolder />
       <RackFloat />
     </>
   );

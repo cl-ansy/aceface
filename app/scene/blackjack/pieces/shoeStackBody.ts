@@ -5,6 +5,9 @@ import { cutCardPosition } from "@aceface/engine/blackjack";
 import { DECK } from "@aceface/engine";
 
 import {
+  dealerCards,
+  discardPose,
+  seatHands,
   SHOE_FLOOR_RISE,
   SHOE_LEAN,
   SHOE_POSE,
@@ -110,6 +113,25 @@ export function shoeCounts(view: ShoeView | null): ShoeCounts {
     inFrontOfCut:
       under === null || remaining < under ? null : remaining - under,
   };
+}
+
+/**
+ * How many cards are in the discard holder: what's in neither the shoe nor
+ * the round on the table. A shoe that runs out with none there gets a fresh
+ * deck, which makes more cards than a full shoe, so it stops at none.
+ */
+export function discardCount(view: PublicView): number {
+  const onTable = seatHands(view).reduce(
+    (count, { cards }) => count + cards.length,
+    dealerCards(view).length,
+  );
+  const fullShoe = view.rules.deckCount * DECK.length;
+  return Math.max(fullShoe - view.shoe.remaining - onTable, 0);
+}
+
+/** The cards in the discard holder. */
+export function discardBlock(cards: number): CardBlock | null {
+  return cards > 0 ? { front: discardPose(cards), cards, floorShift: 0 } : null;
 }
 
 /** Every block of cards on the table and the cut card, for the stack's meshes. */

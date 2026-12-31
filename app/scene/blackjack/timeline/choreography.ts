@@ -793,7 +793,7 @@ function pieceMoves(
  * come from the shoe, and new chips in a box slide from their seat's purse,
  * off a chip of their value where it holds one, while the purse's chips
  * change in place. A colour up trades its chips at the rack. Cards that
- * leave go to the discard and chips back to the purse or into the rack, the
+ * leave go onto the `discards` in the holder and chips back to the purse or into the rack, the
  * hole card flips when it's revealed, a won hand is paid before its chips go
  * back, and the rest slide. A chip coming home lands on a chip new to the
  * purse; one the purse pays straight back out stays in the box as the new
@@ -806,6 +806,7 @@ export function choreograph(
   current: ReadonlyMap<PieceKey, PieceTarget>,
   next: ReadonlyMap<PieceKey, PieceTarget>,
   changes: BoxChipChanges | null = boxChipChanges(event, current, next),
+  discards = 0,
 ): Choreography {
   const chips =
     changes === null ? NO_CHIP_MOVES : chipMoves(event, current, next, changes);
@@ -814,7 +815,7 @@ export function choreograph(
       // A chip goes before one of another value takes its key.
       ...chips.leaving,
       ...pieceMoves(event, current, next, chips.from),
-      ...cardLeaveMoves(current, next),
+      ...cardLeaveMoves(current, next, discards),
       ...chips.purse,
     ],
   };

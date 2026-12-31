@@ -9,6 +9,7 @@ import StatsFailed from "@/scene/dev/StatsFailed";
 import Stools from "@/scene/common/meshes/Stools";
 import TableMesh from "@/scene/common/meshes/TableMesh";
 import BlackjackParts from "@/scene/blackjack/BlackjackParts";
+import DiscardHolder from "@/scene/blackjack/pieces/DiscardHolder";
 import Peeker from "@/scene/blackjack/pieces/Peeker";
 import RackFloat from "@/scene/blackjack/pieces/RackFloat";
 import { useSeatHome } from "@/scene/blackjack/useSeatHome";
@@ -28,6 +29,7 @@ export default function BlackjackScene() {
       <Stools />
       <RackFloat />
       <Peeker />
+      <DiscardHolder />
       <BlackjackParts />
       {/* Its own boundary, so loading the chunk mid-round doesn't put the table's loading bar back. */}
       {statsOn ? (

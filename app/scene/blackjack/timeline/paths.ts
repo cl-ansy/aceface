@@ -1,13 +1,10 @@
 import { TABLE } from "@/lib/table";
+import type { TablePoint } from "@/lib/table";
 import {
   CARD_REST_Y,
   FACE_DOWN_REST_Y,
 } from "@/scene/blackjack/pieces/cardRests";
-import {
-  DEALER_FAN_X,
-  DISCARD_POSE,
-  SHOE_POSE,
-} from "@/scene/blackjack/pieces/layout";
+import { DEALER_FAN_X, SHOE_POSE } from "@/scene/blackjack/pieces/layout";
 import {
   FACE_DOWN_ROLL,
   FACE_UP_ROLL,
@@ -17,9 +14,8 @@ import {
 import type { Pose } from "@/scene/common/meshes/pose";
 import {
   CHIP_MS,
-  COLLECT_LIFT_MS,
-  COLLECT_SETTLE_MS,
-  COLLECT_TURN_MS,
+  COLLECT_SLIDE_MS,
+  COLLECT_SWEEP_MS,
   DEAL_DRAW_MS,
   DEAL_PULL_MS,
   DEAL_RISE_MS,
@@ -37,6 +33,7 @@ import {
   easeOutQuad,
   easeOutQuadStart,
   easeOutQuadTime,
+  lerp,
   lerpPose,
   sampledSegments,
   smoothstep,
@@ -105,6 +102,39 @@ const DEAL_PULL_LEVEL_MS =
 const FLIP_LIFT = CARD_WIDTH / 2 + 0.05;
 /** A collected card rises enough to turn over the peeker too, which many of them pass. */
 const COLLECT_LIFT = FLIP_LIFT + TABLE.peeker.height;
+/** How far a collected card slides straight into the discard holder. */
+const DISCARD_SLIDE = 1.42;
+/** Which way it slides, as `Math.atan2(x, z)`: along its own diagonal, so it meets both of the holder's walls at once. */
+const DISCARD_SLIDE_BEARING =
+  TABLE.discardSpot.rotationY + Math.atan2(-CARD_WIDTH, -CARD_LENGTH);
+/** Where the slide starts, clear of the holder. */
+const DISCARD_ENTRY: TablePoint = {
+  x: TABLE.discardSpot.x - DISCARD_SLIDE * Math.sin(DISCARD_SLIDE_BEARING),
+  z: TABLE.discardSpot.z - DISCARD_SLIDE * Math.cos(DISCARD_SLIDE_BEARING),
+};
+/** The sweep's arc round the dealer's shoulder, up to where the slide starts. */
+const SWEEP_END = aroundShoulder(DISCARD_ENTRY);
+/** Swept round the arc, a card keeps its corner forward, as it slides in. */
+const SWEEP_YAW = TABLE.discardSpot.rotationY - SWEEP_END.bearing;
+/**
+ * The shares of the sweep over which a card comes in to the arc, and goes
+ * round it. It's on its way round first, so seat 1's cards pass in front of
+ * the shoe.
+ */
+const SWEEP_IN = { from: 0.25, to: 0.9 } as const;
+const SWEEP_ROUND = { from: 0.1, to: 1 } as const;
+/** The share of the sweep by which a card from beyond the arc's end has gone round in front of the holder. */
+const SWEEP_BACK = 0.6;
+/** How a card picks up speed round the arc: its share of the way is its share of the time to this power. */
+const SWEEP_ACCELERATION = 1.5;
+/** The shares of the sweep by which a card is up and is face down, and from which it comes down to the pile's height. */
+const COLLECT_RISEN = 0.25;
+const COLLECT_TURN = { from: 0.03, to: 0.38 } as const;
+const COLLECT_DESCENT = 0.55;
+/** How far over the pile a card slides in, and the pile slides out, so it doesn't rub on the top card or the floor. */
+const DISCARD_SLIDE_LIFT = 0.01;
+/** The lowest a card's centre comes before it's past the peeker. */
+const COLLECT_FLOOR_Y = TABLE.feltY + TABLE.peeker.height + 0.045;
 /** The hole card rises further, since it turns over as it comes back over the upcard. */
 const REVEAL_LIFT = CARD_WIDTH / 2 + 0.12;
 /** The share of its turn over which the hole card comes back over its slot, before it's down on the upcard. */
@@ -248,22 +278,75 @@ export function peekPath(from: Pose): ReadonlyArray<Segment> {
   ];
 }
 
-/** Rises, turns face down as it travels to over the discard, then drops onto it. */
-export function collectPath(from: Pose): ReadonlyArray<Segment> {
-  const lifted = { ...from, y: from.y + COLLECT_LIFT };
-  return [
-    { to: lifted, durationMs: COLLECT_LIFT_MS, easing: easeOutCubic },
-    {
-      to: { ...DISCARD_POSE, y: lifted.y },
-      durationMs: COLLECT_TURN_MS,
-      easing: easeInOutCubic,
-    },
-    {
-      to: DISCARD_POSE,
-      durationMs: COLLECT_SETTLE_MS,
-      easing: easeInOutCubic,
-    },
-  ];
+type ShoulderPoint = { readonly radius: number; readonly bearing: number };
+
+/** A point's place round the dealer's shoulder. The bearing is `Math.atan2(x, z)`, so a yaw adds to it. */
+function aroundShoulder({ x, z }: TablePoint): ShoulderPoint {
+  const { sweepCentre } = TABLE;
+  return {
+    radius: Math.hypot(x - sweepCentre.x, z - sweepCentre.z),
+    bearing: Math.atan2(x - sweepCentre.x, z - sweepCentre.z),
+  };
+}
+
+/** The top card of a pile of discards at `pile`, slid out of the holder to where it's clear of the walls. */
+export function discardEntryPose(pile: Pose): Pose {
+  return { ...pile, ...DISCARD_ENTRY, y: pile.y + DISCARD_SLIDE_LIFT };
+}
+
+/**
+ * Rises and turns face down as it comes in to the arc round the dealer's
+ * shoulder, is swept round it to the height of the discards' top, then slides
+ * in onto them against both walls. A card from beyond the arc's end goes
+ * round before it comes in, so it passes in front of the holder.
+ */
+export function collectPath(target: Pose): Path {
+  const entry = discardEntryPose(target);
+  const entryY = Math.max(entry.y, COLLECT_FLOOR_Y);
+  return (from) => {
+    const start = aroundShoulder(from);
+    const isBeyondEnd = start.bearing < SWEEP_END.bearing;
+    const sweep = (progress: number) => {
+      const first = isBeyondEnd
+        ? partProgress(progress, 0, SWEEP_BACK)
+        : partProgress(progress, SWEEP_IN.from, SWEEP_IN.to);
+      const second =
+        Math.max(
+          (progress - SWEEP_ROUND.from) / (SWEEP_ROUND.to - SWEEP_ROUND.from),
+          0,
+        ) ** SWEEP_ACCELERATION;
+      const [inward, round] = isBeyondEnd ? [second, first] : [first, second];
+      const radius = lerp(start.radius, SWEEP_END.radius, inward);
+      const bearing = lerp(start.bearing, SWEEP_END.bearing, round);
+      const lift =
+        partProgress(progress, 0, COLLECT_RISEN) *
+        (1 - partProgress(progress, COLLECT_DESCENT, 1));
+      return {
+        to: {
+          x: TABLE.sweepCentre.x + radius * Math.sin(bearing),
+          y: lerp(from.y, entryY, smoothstep(progress)) + COLLECT_LIFT * lift,
+          z: TABLE.sweepCentre.z + radius * Math.cos(bearing),
+          yaw: lerp(from.yaw, bearing + SWEEP_YAW, first),
+          roll: lerp(
+            from.roll,
+            FACE_DOWN_ROLL,
+            partProgress(progress, COLLECT_TURN.from, COLLECT_TURN.to),
+          ),
+          pitch: LEVEL_PITCH,
+        },
+        jitterShare: 1 - first,
+      };
+    };
+    return [
+      ...sampledSegments(COLLECT_SWEEP_MS, sweep),
+      {
+        to: target,
+        durationMs: COLLECT_SLIDE_MS,
+        easing: easeOutQuad,
+        jitterShare: 0,
+      },
+    ];
+  };
 }
 
 export function slidePath(target: Pose, durationMs: number): Path {

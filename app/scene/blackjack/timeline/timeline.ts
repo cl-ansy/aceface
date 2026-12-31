@@ -5,6 +5,8 @@ import type {
 } from "@aceface/engine/blackjack";
 
 import type { Piece, PieceKey } from "@/scene/blackjack/pieces/layout";
+import { standingShoe } from "@/scene/blackjack/pieces/shoeStackBody";
+import type { ShoeBody } from "@/scene/blackjack/pieces/shoeStackBody";
 import { createBlackjackMotion } from "@/scene/blackjack/timeline/motion";
 import type { ShuffleFrame } from "@/scene/blackjack/timeline/shuffle";
 import { createShufflePlayer } from "@/scene/blackjack/timeline/shufflePlayer";
@@ -31,7 +33,13 @@ export type Timeline = Playback<
 > & {
   /** The shoe's cards as a shuffle has them now, or null while they stand in the shoe. */
   shuffle(): ShuffleFrame | null;
+  /** Every block of cards on the table: the shoe or a shuffle's piles, then the discards. */
+  cardBlocks(): ShoeBody;
 };
+
+function emptyShoe(): ShoeBody {
+  return standingShoe(null);
+}
 
 export function createTimeline({
   onWake,
@@ -43,13 +51,21 @@ export function createTimeline({
 }): Timeline {
   const pool = createTablePool();
   const shuffles = createShufflePlayer(pool);
+  let cardBlocks = emptyShoe;
   const playback = createPlayback({
     pool,
-    motion: (controls: PlaybackControls<PublicView, ClientEvent>) =>
-      createBlackjackMotion(pool, shuffles, controls),
+    motion(controls: PlaybackControls<PublicView, ClientEvent>) {
+      const motion = createBlackjackMotion(pool, shuffles, controls);
+      cardBlocks = motion.blocks;
+      return motion;
+    },
     maxBacklogMs: MAX_BACKLOG_MS,
     onWake,
     onError,
   });
-  return { ...playback, shuffle: () => shuffles.frame() };
+  return {
+    ...playback,
+    shuffle: () => shuffles.frame(),
+    cardBlocks: () => cardBlocks(),
+  };
 }

@@ -15,6 +15,7 @@ import { boxPlacement, TABLE } from "@/lib/table";
 import type { Placement } from "@/lib/table";
 import {
   CARD_REST_Y,
+  FACE_DOWN_REST_Y,
   FLAT_REST,
   cardRests,
   tuckedRests,
@@ -51,7 +52,9 @@ import {
   chipLayerIndex,
 } from "@/scene/common/meshes/chipModel";
 
-export type CardKey = `dealer:${number}` | `hand:${number}:${number}` | "shoe";
+/** "shoe" is the shoe's front card, and "discard" the discards' top one, which no layout has: the pile grows as cards land on it. */
+export type CardKey =
+  `dealer:${number}` | `hand:${number}:${number}` | "shoe" | "discard";
 /**
  * A chip in a seat's stack for its nth hand (the bet while betting is n = 0,
  * the same as its first hand's after bets lock), or in its insurance stack.
@@ -99,7 +102,6 @@ const SHOE_YAW = Math.atan2(
   SHOE_AIM.z - SHOE_MOUTH.z,
   SHOE_MOUTH.x - SHOE_AIM.x,
 );
-const DISCARD_YAW = (-10 * Math.PI) / 180;
 /**
  * How far the shoe's cards lean back from upright, away from its mouth, so
  * the front card shows its back to the room. Nothing holds them up.
@@ -126,15 +128,18 @@ export const SHOE_POSE: Pose = {
   roll: SHOE_ROLL,
   pitch: LEVEL_PITCH,
 };
-/** The discard holder, at the dealer's right. */
-export const DISCARD_POSE: Pose = {
-  x: TABLE.discardSpot.x,
-  y: CARD_REST_Y,
-  z: TABLE.discardSpot.z,
-  yaw: DISCARD_YAW,
-  roll: FACE_DOWN_ROLL,
-  pitch: LEVEL_PITCH,
-};
+/** The top card of a pile of `cards` in the discard holder. */
+export function discardPose(cards: number): Pose {
+  const { x, z, rotationY } = TABLE.discardSpot;
+  return {
+    x,
+    y: FACE_DOWN_REST_Y + TABLE.discardFloor + (cards - 1) * CARD_THICKNESS,
+    z,
+    yaw: rotationY,
+    roll: FACE_DOWN_ROLL,
+    pitch: LEVEL_PITCH,
+  };
+}
 
 export function dealerCardKey(index: number): CardKey {
   return `dealer:${index}`;

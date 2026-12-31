@@ -17,15 +17,13 @@ export const DEAL_MS =
 export const DEAL_STAGGER_MS = DEAL_DRAW_MS + DEAL_PULL_MS + DEAL_RISE_MS;
 /** Any card moving between slots. */
 export const SLIDE_MS = 300;
-/** A card rising to turn over on its way to the discard. */
-export const COLLECT_LIFT_MS = 120;
-/** A collected card turning face down as it travels, until it's over the discard. */
-export const COLLECT_TURN_MS = 280;
-/** A collected card dropping onto the discard. */
-export const COLLECT_SETTLE_MS = 100;
-/** A card's trip to the discard. */
-export const COLLECT_MS = COLLECT_LIFT_MS + COLLECT_TURN_MS + COLLECT_SETTLE_MS;
-/** Between two cards leaving for the discard. */
+/** A collected card rising, turning face down and swept round to the discard holder. */
+export const COLLECT_SWEEP_MS = 380;
+/** A collected card sliding into the holder, onto the pile. */
+export const COLLECT_SLIDE_MS = 120;
+/** A card's trip to the discard holder. The engine's CLEAR_MS allows for it. */
+export const COLLECT_MS = COLLECT_SWEEP_MS + COLLECT_SLIDE_MS;
+/** Between two cards leaving for the discard holder. */
 export const COLLECT_STAGGER_MS = 40;
 /** The hole card sliding out from under the upcard before it turns over. */
 export const REVEAL_PULL_MS = 140;
@@ -41,16 +39,11 @@ export const CHIP_MS = 350;
 export const PAYOUT_HOLD_MS = 400;
 /** Between two hands' settlements, in play order. */
 export const SETTLE_STAGGER_MS = 300;
-/**
- * Queued time from earlier updates before a flush: room for a four-seat deal
- * with an action on its heels, as the replay page's default step sends one.
- */
-export const MAX_BACKLOG_MS = 3500;
 /** A shuffle: the shoe's last cards sliding out onto the felt. */
 export const SHUFFLE_EMPTY_MS = 450;
-/** The discards setting off to join them, and their trip across the table. */
+/** The discards setting off to join them, and their trip out of the holder and across the table. */
 export const SHUFFLE_GATHER_DELAY_MS = 100;
-export const SHUFFLE_GATHER_MS = 600;
+export const SHUFFLE_GATHER_MS = 750;
 /** The pile splitting in two. */
 export const SHUFFLE_SPLIT_MS = 350;
 /** The two piles' cards falling together into one. */
@@ -63,5 +56,10 @@ export const SHUFFLE_SQUARE_MS = 200;
 export const SHUFFLE_CUT_MS = 250;
 /** The new shoe going back to where it stands. */
 export const SHUFFLE_RETURN_MS = 500;
-/** A shuffle in the middle of a round, which the round waits for. */
+/** A shuffle a round waits for: one in the middle of it, or one its deal catches up with. */
 export const MID_ROUND_SHUFFLE_MS = 1200;
+/**
+ * Queued time from earlier updates before a flush: room for a four-seat deal
+ * with an action on its heels, as the replay page's default step sends one.
+ */
+export const MAX_BACKLOG_MS = 3500;

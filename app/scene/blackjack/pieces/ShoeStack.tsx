@@ -10,7 +10,7 @@ import {
   disposeShoeStack,
 } from "@/scene/common/meshes/shoeStack";
 
-/** The cards behind the shoe's front one, and a shuffle's piles. It renders once; TablePlayer sizes it. */
+/** The cards behind the shoe's front one, a shuffle's piles and the discards. It renders once; TablePlayer sizes it. */
 export default function ShoeStack({
   ref,
 }: {
