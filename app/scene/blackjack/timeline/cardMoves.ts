@@ -2,6 +2,7 @@ import { HOLE_CARD_INDEX } from "@aceface/engine/blackjack";
 
 import {
   dealerCardKey,
+  discardPose,
   isChipKey,
   pieceOf,
   SHOE_POSE,
@@ -122,6 +123,7 @@ function cardLeaveMove(
   key: PieceKey,
   target: PieceTarget,
   order: number,
+  discards: number,
 ): Move {
   const isShoe = key === "shoe";
   return {
@@ -129,24 +131,28 @@ function cardLeaveMove(
     kind: "leave",
     piece: "card",
     delayMs: isShoe ? 0 : order * COLLECT_STAGGER_MS,
-    path: isShoe ? stayPut : collectPath,
+    path: isShoe
+      ? stayPut
+      : collectPath(discardPose(Math.max(discards + order, 0) + 1)),
     layer: target.layer,
     layerChange: null,
   };
 }
 
 /**
- * The cards `next` no longer has, going to the discard one after another, the
- * last dealt first, so none rises through a card lying on it.
+ * The cards `next` no longer has, going to the discard holder one after another,
+ * the last dealt first, so none rises through a card lying on it. Each lands
+ * on the `discards` there and the cards before it.
  */
 export function cardLeaveMoves(
   current: ReadonlyMap<PieceKey, PieceTarget>,
   next: ReadonlyMap<PieceKey, PieceTarget>,
+  discards: number,
 ): ReadonlyArray<Move> {
   const moves: Array<Move> = [];
   for (const [key, target] of [...current].toReversed()) {
     if (!next.has(key) && !isChipKey(key)) {
-      moves.push(cardLeaveMove(key, target, moves.length));
+      moves.push(cardLeaveMove(key, target, moves.length, discards));
     }
   }
   return moves;

@@ -1,6 +1,6 @@
 import { TABLE } from "@/lib/table";
 import { FACE_DOWN_REST_Y } from "@/scene/blackjack/pieces/cardRests";
-import { DISCARD_POSE, SHOE_POSE } from "@/scene/blackjack/pieces/layout";
+import { discardPose, SHOE_POSE } from "@/scene/blackjack/pieces/layout";
 import { FACE_DOWN_ROLL, LEVEL_PITCH } from "@/scene/common/meshes/pose";
 import type { Pose } from "@/scene/common/meshes/pose";
 import {
@@ -11,6 +11,7 @@ import type {
   CardBlock,
   ShoeBody,
 } from "@/scene/blackjack/pieces/shoeStackBody";
+import { discardEntryPose } from "@/scene/blackjack/timeline/paths";
 import { hashSeed, seededRandom } from "@/scene/common/timeline/random";
 import {
   SHUFFLE_CUT_MS,
@@ -27,6 +28,7 @@ import {
   easeInOutCubic,
   easeInQuad,
   easeOutCubic,
+  easeOutQuad,
   lerpPose,
 } from "@/scene/common/timeline/tracks";
 import type { Easing } from "@/scene/common/timeline/tracks";
@@ -38,8 +40,11 @@ const PILE_X = CARD_WIDTH + 0.05;
 const GATHER_LIFT = 0.6;
 /** The shoe's cards rise this much on their way out and back, so the block's corners clear the felt as it turns. */
 const SHOE_LIFT = 0.35;
-/** The share of the discards' trip over which the pile rises out of the discard. */
-const DISCARD_RISE_SHARE = 0.25;
+/** The share of the discards' trip they slide straight out of the holder for, until they're clear of its lid. */
+const SLIDE_OUT_SHARE = 0.3;
+/** A fresh deck comes up from behind the dealer's edge of the table, this far past it and from this far under the felt. */
+const FRESH_DECK_Z = TABLE.dealerEdgeZ - 1.5;
+const FRESH_DECK_DEPTH = 1;
 /** The cards seen falling: enough to read as a riffle, each standing for a packet. */
 const FALLING_CARDS = 24;
 const FALL_LIFT = 0.12;
@@ -63,6 +68,8 @@ export type ShufflePlan = {
   readonly cardCount: number;
   /** The cards in front of the cut card in the new shoe, or null when none goes in. */
   readonly inFrontOfCut: number | null;
+  /** The shoe ran out with nothing in the discard holder, so the cards come from off the table. */
+  readonly isFreshDeck: boolean;
 };
 
 /** The shoe's block, then the two others a riffle needs, each null while it has no cards. */
@@ -119,9 +126,19 @@ function block(front: Pose, cards: number, floorShift = 0): CardBlock | null {
   return cards > 0 ? { front, cards, floorShift } : null;
 }
 
+/** Where the cards joining the shoe's last ones set off from, and where they turn to go across the table. */
+function joiningPoses(cards: number, isFreshDeck: boolean): [Pose, Pose] {
+  if (!isFreshDeck) {
+    const pile = discardPose(Math.max(cards, 1));
+    return [pile, discardEntryPose(pile)];
+  }
+  const over = { ...raised(pileTop(cards), GATHER_LIFT), z: FRESH_DECK_Z };
+  return [{ ...over, y: TABLE.feltY - FRESH_DECK_DEPTH }, over];
+}
+
 /** The shoe's last cards laid on the felt, and the discards coming down on them. */
 function gatherFrame(
-  { leftInShoe, cardCount }: ShufflePlan,
+  { leftInShoe, cardCount, isFreshDeck }: ShufflePlan,
   ms: number,
 ): ShuffleFrame {
   const emptied = progressOf(ms, 0, SHUFFLE_EMPTY_MS, easeInOutCubic);
@@ -140,18 +157,21 @@ function gatherFrame(
     SHUFFLE_GATHER_MS,
     linear,
   );
-  const risen = Math.round(discards * Math.min(since / DISCARD_RISE_SHARE, 1));
-  const gathered = easeInOutCubic(since);
-  const from: Pose = {
-    ...DISCARD_POSE,
-    y: FACE_DOWN_REST_Y + Math.max(risen - 1, 0) * CARD_THICKNESS,
-  };
+  const [from, clear] = joiningPoses(discards, isFreshDeck);
+  const out = easeInQuad(Math.min(since / SLIDE_OUT_SHARE, 1));
+  const across = easeOutQuad(
+    Math.max((since - SLIDE_OUT_SHARE) / (1 - SLIDE_OUT_SHARE), 0),
+  );
   const joining = block(
     raised(
-      lerpPose(from, pileTop(discards, 0, leftInShoe), gathered),
-      arc(gathered, GATHER_LIFT),
+      lerpPose(
+        lerpPose(from, clear, out),
+        pileTop(discards, 0, leftInShoe),
+        across,
+      ),
+      arc(across, GATHER_LIFT),
     ),
-    risen,
+    discards,
   );
   return { blocks: [left, joining, null], loose: [], cutCard: null };
 }

@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { DECK } from "@aceface/engine";
 import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import type { Hand, SeatNumber } from "@aceface/engine/blackjack";
 
 import type { TableMessage } from "@/connection/blackjack";
-import { SHOE_POSE } from "@/scene/blackjack/pieces/layout";
 import { isFaceDown } from "@/scene/common/meshes/pose";
 import type { CardBlock } from "@/scene/blackjack/pieces/shoeStackBody";
 import {
@@ -15,7 +15,11 @@ import type { ShufflePlan } from "@/scene/blackjack/timeline/shuffle";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
-import { MID_ROUND_SHUFFLE_MS } from "@/scene/blackjack/timeline/timing";
+import {
+  COLLECT_MS,
+  MID_ROUND_SHUFFLE_MS,
+} from "@/scene/blackjack/timeline/timing";
+import { RESULTS_HOLD_MS } from "@/scene/common/timeline/resultsHold";
 
 const FRAME_MS = 10;
 const SETTLED_MS = 60_000;
@@ -27,16 +31,19 @@ const ONE_DECK: ShufflePlan = {
   leftInShoe: 20,
   cardCount: 52,
   inFrontOfCut: 26,
+  isFreshDeck: false,
 };
 const SIX_DECKS: ShufflePlan = {
   leftInShoe: 70,
   cardCount: 312,
   inFrontOfCut: 234,
+  isFreshDeck: false,
 };
 const EMPTY_SHOE: ShufflePlan = {
   leftInShoe: 0,
   cardCount: 32,
   inFrontOfCut: null,
+  isFreshDeck: false,
 };
 const PLANS = [
   ["one deck", ONE_DECK],
@@ -163,68 +170,156 @@ function shufflesShown(
   return shown;
 }
 
-describe("the shuffle between rounds", () => {
-  it("plays once the round's results have landed, with nothing waiting for it", () => {
-    const { timeline, last } = cutCardRound();
+/** The cards each pile shows: the shoe's and the discards'. */
+function piles(timeline: Timeline): { shoe: number; discards: number } {
+  const [shoe, , , discards] = timeline.cardBlocks().blocks;
+  return { shoe: shoe?.cards ?? 0, discards: discards?.cards ?? 0 };
+}
 
-    expect([timeline.displayedSeq(), timeline.shuffle() !== null]).toEqual([
-      last.view.seq,
-      true,
-    ]);
+/** The cards a shuffle that's starting has: the shoe's last ones, and those from the discard holder. */
+function gathered(timeline: Timeline): number {
+  const [left, discards] = timeline.shuffle()?.blocks ?? [];
+  return (left?.cards ?? 0) + (discards?.cards ?? 0);
+}
+
+/** A round that brought the cut card out, as its shuffle starts, and what the piles showed on the way. */
+function cutCardRoundCollected() {
+  const played = cutCardRound();
+  const { timeline, now } = played;
+  const shown: Array<ReturnType<typeof piles>> = [];
+  const ms = msUntil(timeline, now, () => {
+    if (timeline.shuffle() !== null) {
+      return true;
+    }
+    shown.push(piles(timeline));
+    return false;
+  });
+  return { ...played, now: now + ms, ms, shown };
+}
+
+describe("the shuffle between rounds", () => {
+  it("waits for the results to be held and the round's cards to be in the discard holder", () => {
+    const { ms } = cutCardRoundCollected();
+
+    expect(ms).toBeGreaterThanOrEqual(RESULTS_HOLD_MS + COLLECT_MS);
+  });
+
+  it("takes the shoe's last cards and all the discards, the round's included", () => {
+    const { timeline, last } = cutCardRoundCollected();
+
+    expect(gathered(timeline)).toBe(last.view.shoe.remaining);
+  });
+
+  it("leaves the shoe as it was until it starts", () => {
+    const { shown } = cutCardRoundCollected();
+
+    expect(new Set(shown.map(({ shoe }) => shoe)).size).toBe(1);
+  });
+
+  it("keeps the cut card out until it starts", () => {
+    const { timeline } = cutCardRound();
+
+    expect(timeline.cardBlocks().cutCard).toBeNull();
+  });
+
+  it("piles the round's cards up one at a time", () => {
+    const { shown } = cutCardRoundCollected();
+    const counts = [...new Set(shown.map(({ discards }) => discards))];
+
+    expect(counts).toEqual(counts.map((_, index) => (counts[0] ?? 0) + index));
+  });
+
+  it("leaves the discard holder empty", () => {
+    const { timeline, now } = cutCardRoundCollected();
+    const during = piles(timeline).discards;
+
+    timeline.advance(now + SETTLED_MS);
+
+    expect([during, piles(timeline).discards]).toEqual([0, 0]);
   });
 
   it("stops asking for frames once it's over", () => {
-    const { timeline, now } = cutCardRound();
+    const { timeline, now } = cutCardRoundCollected();
 
     expect(timeline.advance(now + shuffleLength(ONE_DECK))).toBe(false);
   });
 
   it("frees every card it drew", () => {
-    const { timeline, now } = cutCardRound();
-    // The shoe's front card is all that's left once the round is cleared.
+    const { timeline, now } = cutCardRoundCollected();
     timeline.advance(now + SETTLED_MS);
     timeline.advance(now + 2 * SETTLED_MS);
 
+    // The shoe's front card is all that's left once the round is cleared.
     expect(timeline.slotCount("card")).toBe(1);
   });
 
-  it("stands the full shoe at once in instant mode", () => {
+  it("is dropped in instant mode, with the full shoe standing at once", () => {
     const { timeline, now, last } = cutCardRound();
 
     timeline.setInstant("hidden", true, now);
+    timeline.setInstant("hidden", false, now);
     timeline.advance(now);
 
-    expect([
-      timeline.shuffle(),
-      timeline.frameFor("shoe")?.pose,
-      timeline.displayed()?.shoe.remaining,
-    ]).toEqual([null, SHOE_POSE, last.view.shoe.remaining]);
+    expect([piles(timeline), shufflesShown(timeline, now)]).toEqual([
+      { shoe: last.view.shoe.remaining, discards: 0 },
+      [],
+    ]);
   });
 
-  it("stands the full shoe at once after a reconnect", () => {
-    const { timeline, table, now } = cutCardRound();
+  it("is dropped by a reconnect, with the full shoe standing at once", () => {
+    const { timeline, table, now, last } = cutCardRound();
 
     timeline.receive(table.snapshot(), now);
     timeline.advance(now);
 
-    expect([timeline.shuffle(), timeline.frameFor("shoe")?.pose]).toEqual([
-      null,
-      SHOE_POSE,
+    expect([piles(timeline), shufflesShown(timeline, now)]).toEqual([
+      { shoe: last.view.shoe.remaining, discards: 0 },
+      [],
     ]);
   });
 });
 
-describe("a bet placed as the round ends", () => {
-  it.each<[string, ReadonlyArray<SeatNumber>]>([
-    ["one seat", [YOU]],
-    ["seven seats", SEAT_NUMBERS],
-  ])("is dealt on time at a table of %s", (_, seats) => {
-    const { table, timeline, now } = cutCardRound(seats);
-    let deal = table.snapshot();
-    for (const seat of seats) {
-      deal = table.bet(seat);
-      timeline.receive(deal, now);
-    }
+describe("leaving the table while a shuffle waits", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("leaves no timer", () => {
+    const { timeline } = cutCardRound();
+    const before = vi.getTimerCount();
+
+    timeline.close();
+
+    expect([before, vi.getTimerCount()]).toEqual([1, 0]);
+  });
+});
+
+/** Bets at every seat `waitMs` after the results landed, so the bets lock. */
+function nextDeal(seats: ReadonlyArray<SeatNumber>, waitMs: number) {
+  const { table, timeline, now: landedAt } = cutCardRound(seats);
+  let now = landedAt;
+  for (const end = now + waitMs; now < end; now += FRAME_MS) {
+    timeline.advance(now);
+  }
+  let deal = table.snapshot();
+  for (const seat of seats) {
+    deal = table.bet(seat);
+    timeline.receive(deal, now);
+  }
+  return { timeline, now, deal };
+}
+
+describe("bets that lock before the shuffle is over", () => {
+  it.each([
+    ["while the results are read", 0],
+    ["while the cards leave", RESULTS_HOLD_MS + COLLECT_MS / 2],
+    ["as the shuffle plays", RESULTS_HOLD_MS + 2 * COLLECT_MS],
+  ])("are dealt no more than a shuffle late %s", (_when, waitMs) => {
+    const { timeline, now, deal } = nextDeal(SEAT_NUMBERS, waitMs);
 
     const ms = msUntil(
       timeline,
@@ -232,7 +327,29 @@ describe("a bet placed as the round ends", () => {
       () => timeline.displayedSeq() >= deal.view.seq,
     );
 
-    expect(ms).toBeLessThanOrEqual(deal.view.round?.opensAt ?? 0);
+    expect(ms).toBeLessThanOrEqual(
+      (deal.view.round?.opensAt ?? 0) + MID_ROUND_SHUFFLE_MS,
+    );
+  });
+
+  it("put the last round's cards in the discard holder before the shuffle takes them", () => {
+    const { timeline, now, deal } = nextDeal([YOU], 0);
+
+    msUntil(timeline, now, () => timeline.shuffle() !== null);
+
+    expect(gathered(timeline)).toBe(deal.view.rules.deckCount * DECK.length);
+  });
+
+  it("deal nothing until the cards are in and shuffled", () => {
+    const { timeline, now } = nextDeal([YOU], 0);
+
+    const ms = msUntil(
+      timeline,
+      now,
+      () => timeline.frameFor("hand:0:0")?.visible === true,
+    );
+
+    expect(ms).toBeGreaterThanOrEqual(COLLECT_MS + MID_ROUND_SHUFFLE_MS);
   });
 });
 

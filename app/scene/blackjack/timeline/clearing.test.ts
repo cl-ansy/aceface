@@ -307,8 +307,8 @@ describe("the next round", () => {
       }
       return shown.size;
     });
-    // Two hands of two cards, and the shoe's.
-    expect(Math.max(...crowds)).toBe(5);
+    // Two hands of two cards, the shoe's and the discards' top one.
+    expect(Math.max(...crowds)).toBe(6);
   });
 
   it.each([

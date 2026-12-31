@@ -21,7 +21,6 @@ import ShoeStack from "@/scene/blackjack/pieces/ShoeStack";
 import {
   blockMatrix,
   cutCardMatrix,
-  standingShoe,
 } from "@/scene/blackjack/pieces/shoeStackBody";
 import { useSceneMounted } from "@/scene/common/timeline/useSceneMounted";
 import type { InstanceFrame } from "@/scene/common/timeline/instancePool";
@@ -100,13 +99,14 @@ function drawChip(
 /**
  * Fills the shoe behind its front card with the cards the display shows, so
  * it shortens from the back as each deal lands, with the cut card in it
- * until the display says it's out. A shuffle draws its piles instead.
+ * until the display says it's out, and stacks the discards. A shuffle draws
+ * its piles instead.
  */
 function drawShoeStack(
   timeline: Timeline,
   { blocks, cutCard }: ShoeStackParts,
 ) {
-  const body = timeline.shuffle() ?? standingShoe(timeline.displayed());
+  const body = timeline.cardBlocks();
   for (const [index, { mesh, edges }] of blocks.entries()) {
     const block = body.blocks[index] ?? null;
     // The front card is one of the card layer's.

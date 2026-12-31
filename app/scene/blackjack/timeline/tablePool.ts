@@ -14,9 +14,9 @@ import { hashSeed } from "@/scene/common/timeline/random";
 export type TablePool = InstancePool<PieceKey, Piece, ClientEvent>;
 export type TableInstance = PooledInstance<PieceKey, Piece>;
 
-/** The shoe's front card sits square to the cards behind it, and a dealt card's jitter comes from its deal. */
+/** The shoe's front card and the discards' top one sit square to the cards behind them, and a dealt card's jitter comes from its deal. */
 function jitterSeed(key: PieceKey, event: ClientEvent | null): number | null {
-  if (key === "shoe") {
+  if (key === "shoe" || key === "discard") {
     return null;
   }
   return event?.type === "cardDealt" ? event.seq : hashSeed(key);
