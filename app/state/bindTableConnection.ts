@@ -1,4 +1,4 @@
-import type { Store } from "jotai";
+import type { Atom, Store } from "jotai";
 
 import type {
   RoundSummary,
@@ -31,6 +31,7 @@ import {
 } from "@/state/play";
 import { heldSeat } from "@/state/seatHistory";
 import type { HandsLeft, SeatHistory } from "@/state/seatHistory";
+import { askedMarkerAtom, sentMessageAtom } from "@/state/sending";
 import { announcementAtom, roundOpenAtom } from "@/state/table";
 import {
   BLACKJACK_GAME_ATOMS,
@@ -147,6 +148,15 @@ function startSession(
     turnHand = null;
   };
   const stopHearingOpen = store.sub(roundOpenAtom, soundTurnOnceOpen);
+  // Both are set only once you've sent something, by a button or a key.
+  const clickOnceSet = (asked: Atom<unknown>) =>
+    store.sub(asked, () => {
+      if (store.get(asked) !== null) {
+        soundPlayer.play("ui-click");
+      }
+    });
+  const stopHearingSent = clickOnceSet(sentMessageAtom);
+  const stopHearingMarker = clickOnceSet(askedMarkerAtom);
   return {
     received(message) {
       // Here, since the round opens before the store has the message's view.
@@ -216,6 +226,8 @@ function startSession(
     stop() {
       stopCounting();
       stopHearingOpen();
+      stopHearingSent();
+      stopHearingMarker();
     },
   };
 }
