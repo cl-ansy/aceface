@@ -27,14 +27,14 @@ async function shownMenu() {
   return { ...table, user: userEvent.setup() };
 }
 
-it("has only Rules in a local table's menu", async () => {
+it("has only Rules and Settings in a local table's menu", async () => {
   const { user } = await shownMenu();
 
   await user.click(screen.getByRole("button", { name: "Menu" }));
 
   expect(
     screen.getAllByRole("menuitem").map(({ textContent }) => textContent),
-  ).toEqual(["Rules"]);
+  ).toEqual(["Rules", "Settings"]);
 });
 
 it("opens the rules from the menu", async () => {

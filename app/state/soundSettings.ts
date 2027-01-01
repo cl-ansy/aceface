@@ -5,7 +5,7 @@ import {
   unstable_withStorageValidator as withStorageValidator,
 } from "jotai/utils";
 
-const MAX_VOLUME = 100;
+export const MAX_VOLUME = 100;
 const DEFAULT_EFFECTS_VOLUME = 80;
 
 function isBoolean(value: unknown): value is boolean {
