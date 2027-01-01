@@ -294,7 +294,7 @@ Every table starts from these. "Per table" rules can be overridden when the tabl
 
 ### Seat count
 
-The felt is the Casino Collection table's own print, in the table's base color texture (`Table_BaseColor` in `public/assets/models/Blackjack.glb`, shown on `TableFelt`). It prints 7 betting boxes on an arc, "Blackjack pays 3 to 2", an insurance line that pays 2 to 1, and "Dealer must stand on 17 and draw to 16". The owner kept that last line as the pack prints it, though the soft-17 rule is set per table. It matches the default table, and the Rules dialog says which rule a table plays. The reducer seats 7 (`SEAT_COUNT` in `engine/blackjack/rules.ts`), and the scene draws a seat at each box (`TABLE.bettingBoxes` in `app/lib/table.ts`).
+The felt is the Casino Collection table's own print, in the table's base color texture (`Table_BaseColor` in `models/Blackjack.glb`, listed in `assets.json`, shown on `TableFelt`). It prints 7 betting boxes on an arc, "Blackjack pays 3 to 2", an insurance line that pays 2 to 1, and "Dealer must stand on 17 and draw to 16". The owner kept that last line as the pack prints it, though the soft-17 rule is set per table. It matches the default table, and the Rules dialog says which rule a table plays. The reducer seats 7 (`SEAT_COUNT` in `engine/blackjack/rules.ts`), and the scene draws a seat at each box (`TABLE.bettingBoxes` in `app/lib/table.ts`).
 
 ### House edge
 

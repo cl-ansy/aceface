@@ -8,22 +8,11 @@ const JSON_CHUNK_LENGTH_OFFSET = 12;
 const JSON_CHUNK_TYPE_OFFSET = 16;
 const JSON_CHUNK_DATA_OFFSET = 20;
 
-function glbBytes(dataUrl: string): Uint8Array {
-  const binary = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));
-  // A loop, since Uint8Array.from takes most of a second over a model's 13 MB.
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index++) {
-    bytes[index] = binary.charCodeAt(index);
-  }
-  return bytes;
-}
-
-/** What `schema` reads of a GLB's JSON chunk, from its data URL. For tests. */
+/** What `schema` reads of a GLB's JSON chunk, from its bytes. For tests. */
 export function readGlbJson<Schema extends z.ZodType>(
-  dataUrl: string,
+  bytes: Uint8Array<ArrayBuffer>,
   schema: Schema,
 ): z.infer<Schema> {
-  const bytes = glbBytes(dataUrl);
   const view = new DataView(bytes.buffer);
   if (view.getUint32(0, true) !== GLB_MAGIC) {
     throw new Error("The model doesn't start with the GLB magic");
@@ -66,6 +55,6 @@ const gltfJsonSchema = z.object({
 type GltfJson = z.infer<typeof gltfJsonSchema>;
 
 /** The parts of a GLB's JSON chunk its nodes and materials are read from. For tests. */
-export function readGltfJson(dataUrl: string): GltfJson {
-  return readGlbJson(dataUrl, gltfJsonSchema);
+export function readGltfJson(bytes: Uint8Array<ArrayBuffer>): GltfJson {
+  return readGlbJson(bytes, gltfJsonSchema);
 }

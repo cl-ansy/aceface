@@ -1,0 +1,57 @@
+{
+  "cards/cards.json": {
+    "file": "cards/cards.d506c792b593.json",
+    "bytes": 269,
+    "sha256": "d506c792b593c38a7532f99a1eff666d4f9bd1bb8784689c8ee7aa0d7fae6fd9"
+  },
+  "cards/cards.ktx2": {
+    "file": "cards/cards.82bfb19a251a.ktx2",
+    "bytes": 1355424,
+    "sha256": "82bfb19a251aa3ecaf62a3f6495f5887ee8c153ad81cf6b1c7506b7d5b8765a8"
+  },
+  "chips/chips.json": {
+    "file": "chips/chips.73f56146b5f5.json",
+    "bytes": 39,
+    "sha256": "73f56146b5f5f31a083cd3b069c469a6cb0e2f1c0f33170fedf33680cbc080ee"
+  },
+  "chips/chips.ktx2": {
+    "file": "chips/chips.42c6fa071160.ktx2",
+    "bytes": 1667978,
+    "sha256": "42c6fa071160c2b9aba4c60511f7553cbf812cfda326c0db231683e4b13f16cc"
+  },
+  "credits/coin.webp": {
+    "file": "credits/coin.6a0a295ad84d.webp",
+    "bytes": 9318,
+    "sha256": "6a0a295ad84db702476a25d2ed141e2759e523717dcad74fcf6f4f3a0b946e3f"
+  },
+  "models/Blackjack.glb": {
+    "file": "models/Blackjack.d608d3315744.glb",
+    "bytes": 8519020,
+    "sha256": "d608d331574406d73986d308a21e2cc2352be19deccca6cc4f4ad1f27f115d09"
+  },
+  "models/Chips.glb": {
+    "file": "models/Chips.40682f22f00d.glb",
+    "bytes": 493044,
+    "sha256": "40682f22f00d3997d9eb950816f02038310e4007d112d0f6b0c1924c53f2fe5a"
+  },
+  "models/Room.glb": {
+    "file": "models/Room.a13a49126eeb.glb",
+    "bytes": 1401536,
+    "sha256": "a13a49126eeb8985d7a13abe6478383dab459276ec2b7b1b66d1caee4ff187f1"
+  },
+  "models/Roulette.glb": {
+    "file": "models/Roulette.b91bf40b00cf.glb",
+    "bytes": 13173044,
+    "sha256": "b91bf40b00cf82c2a751539e02446c084bb1974e294f58803426d65bf1431108"
+  },
+  "models/low-tables/BlackjackLowBaked1024.glb": {
+    "file": "models/low-tables/BlackjackLowBaked1024.2662a91eff27.glb",
+    "bytes": 564436,
+    "sha256": "2662a91eff27a330438e7db0db2fc2655b334e339f278ada9d6aaeefbf86787d"
+  },
+  "models/low-tables/RouletteLowBaked1024.glb": {
+    "file": "models/low-tables/RouletteLowBaked1024.792b209957e7.glb",
+    "bytes": 693748,
+    "sha256": "792b209957e7b88c81a45be39c000acdfe1e0b2c1a7d23df9df5122f3db95254"
+  }
+}

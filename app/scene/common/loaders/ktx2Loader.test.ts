@@ -5,8 +5,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { peek, preload } from "suspend-react";
 
-import cardDataUrl from "/public/assets/cards/cards.ktx2?inline";
 import { fakeLobby } from "@/connection/testing/fakeLobby";
+import { readAsset } from "@/lib/testing/readAsset";
 import { clearAssetCaches } from "@/scene/common/loaders/assetCaches";
 import {
   AnisotropicKtx2Loader,
@@ -42,10 +42,7 @@ function rendererFake(): WebGLRenderer {
   return fake;
 }
 
-function cardBytes(): ArrayBuffer {
-  const base64 = cardDataUrl.slice(cardDataUrl.indexOf(",") + 1);
-  return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)).buffer;
-}
+const cardBytes = await readAsset(CARD_TEXTURE_PATH);
 
 // Serves the card file and fails every transcoder fetch, returning the
 // transcoder files requested.
@@ -54,7 +51,7 @@ function failTranscoderFetches(): Array<string> {
   vi.spyOn(FileLoader.prototype, "load").mockImplementation(
     (url, onLoad, _onProgress, onError) => {
       if (url === CARD_TEXTURE_PATH) {
-        onLoad?.(cardBytes());
+        onLoad?.(cardBytes.slice().buffer);
         return;
       }
       requested.push(url);

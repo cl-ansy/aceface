@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import glbDataUrl from "/public/assets/models/Chips.glb?inline";
-import { CHIPS_MODEL_MESHES } from "@/scene/common/meshes/gltf/chipsModel";
+import { readAsset } from "@/lib/testing/readAsset";
+import {
+  CHIPS_MODEL_MESHES,
+  CHIPS_MODEL_PATH,
+} from "@/scene/common/meshes/gltf/chipsModel";
 import { readGltfJson } from "@/scene/common/meshes/gltf/testing";
 
 describe("Chips.glb", () => {
-  it("has a mesh node for exactly the meshes the scene uses", () => {
-    const meshNodes = readGltfJson(glbDataUrl)
+  it("has a mesh node for exactly the meshes the scene uses", async () => {
+    const meshNodes = readGltfJson(await readAsset(CHIPS_MODEL_PATH))
       .nodes.filter((node) => node.mesh !== undefined)
       .map((node) => node.name);
 

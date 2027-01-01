@@ -13,6 +13,7 @@ import {
 } from "three";
 import type { CompressedTexture } from "three";
 
+import { ASSETS_URL } from "@/lib/assets";
 import type {
   FirstFrame,
   Stage,
@@ -20,7 +21,7 @@ import type {
 } from "@/scene/dev/lobby/lobbyAtoms";
 import { objectTextures } from "@/scene/lobby/warmUp";
 
-const MODEL_URL = "/assets/models/";
+const MODEL_URL = `${ASSETS_URL}models/`;
 const BYTES_PER_MB = 1_000_000;
 
 /** What KTX2Loader can transcode to. */

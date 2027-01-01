@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import glbDataUrl from "/public/assets/models/Roulette.glb?inline";
-import { ROULETTE_MESHES } from "@/scene/common/meshes/gltf/rouletteModel";
+import { readAsset } from "@/lib/testing/readAsset";
+import {
+  ROULETTE_MESHES,
+  ROULETTE_MODEL_PATH,
+} from "@/scene/common/meshes/gltf/rouletteModel";
 import { readGlbJson } from "@/scene/common/meshes/gltf/testing";
 
 const nodesSchema = z.object({
@@ -10,8 +13,11 @@ const nodesSchema = z.object({
 });
 
 describe("Roulette.glb", () => {
-  it("has a mesh node for exactly the meshes the scene uses", () => {
-    const meshNodes = readGlbJson(glbDataUrl, nodesSchema)
+  it("has a mesh node for exactly the meshes the scene uses", async () => {
+    const meshNodes = readGlbJson(
+      await readAsset(ROULETTE_MODEL_PATH),
+      nodesSchema,
+    )
       .nodes.filter((node) => node.mesh !== undefined)
       .map((node) => node.name);
 

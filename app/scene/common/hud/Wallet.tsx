@@ -1,9 +1,10 @@
 import { useAtomValue } from "jotai";
 
+import { assetPath } from "@/lib/assets";
 import { CURRENCY_NAME, formatAmount } from "@/lib/currency";
 import { balanceCentsAtom } from "@/state/wallet";
 
-const COIN_URL = "/assets/credits/coin.webp";
+const COIN_URL = assetPath("credits/coin.webp");
 const COIN_PX = 30;
 
 export function Balance({ cents }: { cents: number }) {

@@ -2,11 +2,9 @@ import { useLoader } from "@react-three/fiber";
 import { clear } from "suspend-react";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
+import { ASSET_PATHS } from "@/lib/assets";
 import { resetKtx2Loader } from "@/scene/common/loaders/ktx2Loader";
-import {
-  ASSET_BYTES,
-  resetLoadedBytes,
-} from "@/scene/common/loaders/loadingProgress";
+import { resetLoadedBytes } from "@/scene/common/loaders/loadingProgress";
 import { LOBBY_ASSETS } from "@/scene/lobby/lobbyModels";
 import { hasLobbyAtom } from "@/state/lobby";
 import { hasLobbySceneFailedAtom } from "@/state/lobbyScene";
@@ -15,7 +13,7 @@ import { atomStore } from "@/state/store";
 /** Clears every table's files, but not the lobby's, which it still draws behind the table. */
 function clearTables(): void {
   const lobbyFiles: ReadonlyArray<string> = LOBBY_ASSETS;
-  for (const path of Object.keys(ASSET_BYTES)) {
+  for (const path of ASSET_PATHS) {
     if (!lobbyFiles.includes(path)) {
       useLoader.clear(GLTFLoader, path);
       clear([path]);

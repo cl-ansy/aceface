@@ -1,7 +1,7 @@
 import type { CompressedArrayTexture, CompressedTexture } from "three";
 import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 
-import type { AssetPath } from "@/scene/common/loaders/loadingProgress";
+import type { AssetPath } from "@/lib/assets";
 import { recordLoadedBytes } from "@/scene/common/loaders/loadingProgress";
 
 function isArrayTexture(

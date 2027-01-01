@@ -1,4 +1,6 @@
-export const CHIPS_MODEL_PATH = "/assets/models/Chips.glb";
+import { assetPath } from "@/lib/assets";
+
+export const CHIPS_MODEL_PATH = assetPath("models/Chips.glb");
 
 export const CHIP_MESH = "Chip";
 /** The chip's rim alone, for the rack's chips that stand face to face. */

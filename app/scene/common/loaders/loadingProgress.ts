@@ -1,27 +1,14 @@
 import { atom } from "jotai";
 
+import type { AssetPath } from "@/lib/assets";
+import { assetBytes, assetPath } from "@/lib/assets";
 import { atomStore } from "@/state/store";
 
-// Fixed sizes, not each response's Content-Length: headers arrive at different
-// times, so a total built from them would grow mid-load and pull the bar back.
-export const ASSET_BYTES = {
-  "/assets/models/Blackjack.glb": 8_519_020,
-  "/assets/models/Chips.glb": 493_044,
-  "/assets/models/Roulette.glb": 13_173_044,
-  "/assets/models/Room.glb": 1_401_536,
-  "/assets/models/low-tables/BlackjackLowBaked1024.glb": 564_436,
-  "/assets/models/low-tables/RouletteLowBaked1024.glb": 693_748,
-  "/assets/cards/cards.ktx2": 1_355_424,
-  "/assets/chips/chips.ktx2": 1_667_978,
-} as const;
-
-export type AssetPath = keyof typeof ASSET_BYTES;
-
 export const BLACKJACK_ASSETS: ReadonlyArray<AssetPath> = [
-  "/assets/models/Blackjack.glb",
-  "/assets/models/Chips.glb",
-  "/assets/cards/cards.ktx2",
-  "/assets/chips/chips.ktx2",
+  assetPath("models/Blackjack.glb"),
+  assetPath("models/Chips.glb"),
+  assetPath("cards/cards.ktx2"),
+  assetPath("chips/chips.ktx2"),
 ];
 
 /** The files the open table loads, which the loading bar counts. */
@@ -37,7 +24,10 @@ export const loadingPercentageAtom = atom((get) => {
     (total, path) => total + (loadedBytes[path] ?? 0),
     0,
   );
-  const size = paths.reduce((total, path) => total + ASSET_BYTES[path], 0);
+  // Sizes from assets.json, not each response's Content-Length: headers arrive
+  // at different times, so a total built from them would grow mid-load and pull
+  // the bar back.
+  const size = paths.reduce((total, path) => total + assetBytes(path), 0);
   return (loaded / size) * 100;
 });
 
