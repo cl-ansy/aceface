@@ -288,6 +288,23 @@ it("says what to set when .env.local can't be read", async () => {
   await chmod(envFile, 0o000);
 
   await expect(pullAssets([ASSET], dir, envFile)).rejects.toThrow(
-    `missing or the wrong size for assets.json: ${ASSET.file}. To download them, set ASSETS_READ_TOKEN and CLOUDFLARE_ACCOUNT_ID, or put both in .env.local`,
+    "To download them, set ASSETS_READ_TOKEN and CLOUDFLARE_ACCOUNT_ID",
+  );
+});
+
+it("says why it couldn't read an .env.local that's there", async () => {
+  unsetVariables();
+  await mkdir(envFile);
+
+  await expect(pullAssets([ASSET], dir, envFile)).rejects.toThrow(
+    ".env.local is there but couldn't be read (EISDIR).",
+  );
+});
+
+it("doesn't say a missing .env.local is there", async () => {
+  unsetVariables();
+
+  await expect(pullAssets([ASSET], dir, envFile)).rejects.toThrow(
+    /section says\.$/,
   );
 });

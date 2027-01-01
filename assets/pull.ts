@@ -27,10 +27,24 @@ interface BucketAccess {
   readonly token: string;
 }
 
-/** The values in the file, or none when it's missing or can't be read, as in an agent's sandbox. */
-async function readEnvFile(file: string): Promise<NodeJS.Dict<string>> {
-  const content = await readFile(file, "utf8").catch(() => "");
-  return parseEnv(content);
+interface EnvFile {
+  readonly values: NodeJS.Dict<string>;
+  /** Why a file that's there couldn't be read, as in an agent's sandbox. */
+  readonly failureCode?: string;
+}
+
+async function readEnvFile(file: string): Promise<EnvFile> {
+  try {
+    return { values: parseEnv(await readFile(file, "utf8")) };
+  } catch (error) {
+    const code =
+      error instanceof Error && "code" in error
+        ? String(error.code)
+        : "UNKNOWN";
+    return code === "ENOENT"
+      ? { values: {} }
+      : { values: {}, failureCode: code };
+  }
 }
 
 async function bucketAccess(
@@ -39,14 +53,18 @@ async function bucketAccess(
 ): Promise<BucketAccess> {
   let accountId = process.env[ACCOUNT_VARIABLE]?.trim();
   let token = process.env[TOKEN_VARIABLE]?.trim();
+  let unreadable = "";
   if (!accountId || !token) {
-    const values = await readEnvFile(envFile);
+    const { values, failureCode } = await readEnvFile(envFile);
+    if (failureCode !== undefined) {
+      unreadable = ` .env.local is there but couldn't be read (${failureCode}).`;
+    }
     accountId ||= values[ACCOUNT_VARIABLE]?.trim();
     token ||= values[TOKEN_VARIABLE]?.trim();
   }
   if (!accountId || !token) {
     throw new Error(
-      `These files in public/assets/game/ are missing or the wrong size for assets.json: ${missing.map(({ file }) => file).join(", ")}. To download them, set ${TOKEN_VARIABLE} and ${ACCOUNT_VARIABLE}, or put both in .env.local at the repo root, as the README's Game assets section says.`,
+      `These files in public/assets/game/ are missing or the wrong size for assets.json: ${missing.map(({ file }) => file).join(", ")}. To download them, set ${TOKEN_VARIABLE} and ${ACCOUNT_VARIABLE}, or put both in .env.local at the repo root, as the README's Game assets section says.${unreadable}`,
     );
   }
   // fetch's error for a header it can't send has the whole header in it.
