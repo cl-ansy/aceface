@@ -8,18 +8,14 @@ function served(file: string): string {
   return `/served/${file}`;
 }
 
-it("lists a sound's variations in number order", () => {
+it("lists a sound's variations under its name", () => {
   const sounds = groupSounds(
-    ["sounds/knock-1.mp3", "sounds/knock-10.mp3", "sounds/knock-2.mp3"],
+    ["sounds/knock-1.mp3", "sounds/knock-2.mp3"],
     served,
   );
 
   expect(sounds).toEqual({
-    knock: [
-      "/served/sounds/knock-1.mp3",
-      "/served/sounds/knock-2.mp3",
-      "/served/sounds/knock-10.mp3",
-    ],
+    knock: ["/served/sounds/knock-1.mp3", "/served/sounds/knock-2.mp3"],
   });
 });
 

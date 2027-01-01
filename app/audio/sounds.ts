@@ -18,24 +18,19 @@ type SoundFiles<File extends string> = Readonly<
   Record<SoundOf<File>, ReadonlyArray<string>>
 >;
 
-const SOUND_FILE = /^sounds\/(?<sound>.+)-(?<number>\d+)\.mp3$/;
+const SOUND_FILE = /^sounds\/(?<sound>.+)-\d+\.mp3$/;
 
-/** Each sound's variations in number order, as the paths `pathOf` gives. */
+/** Each sound's variations, as the paths `pathOf` gives. */
 export function groupSounds<File extends string>(
   files: ReadonlyArray<File>,
   pathOf: (file: File) => string,
 ): SoundFiles<File> {
-  const variations = files
-    .flatMap((file) => {
-      const { sound, number } = SOUND_FILE.exec(file)?.groups ?? {};
-      return sound === undefined
-        ? []
-        : [{ sound, number: Number(number), path: pathOf(file) }];
-    })
-    .toSorted((a, b) => a.number - b.number);
   const sounds: Record<string, Array<string>> = {};
-  for (const { sound, path } of variations) {
-    (sounds[sound] ??= []).push(path);
+  for (const file of files) {
+    const sound = SOUND_FILE.exec(file)?.groups?.sound;
+    if (sound !== undefined) {
+      (sounds[sound] ??= []).push(pathOf(file));
+    }
   }
   return sounds;
 }
