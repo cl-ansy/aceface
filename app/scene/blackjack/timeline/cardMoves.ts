@@ -69,6 +69,17 @@ function dealCues(target: PieceTarget): ReadonlyArray<SoundCue> {
   ];
 }
 
+/**
+ * A card's turn sounds just as the next card leaves the shoe, so before one
+ * dealt face down it would sound like that card flipping.
+ */
+export function withoutTurnSound(move: Move): Move {
+  return {
+    ...move,
+    cues: move.cues?.filter(({ sound }) => sound !== "card-turn"),
+  };
+}
+
 export function enterMove(key: PieceKey, target: PieceTarget): Move {
   const base = {
     key,

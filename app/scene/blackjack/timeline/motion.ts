@@ -19,7 +19,10 @@ import {
   standingShoe,
 } from "@/scene/blackjack/pieces/shoeStackBody";
 import type { ShoeBody } from "@/scene/blackjack/pieces/shoeStackBody";
-import { cardLeaveMoves } from "@/scene/blackjack/timeline/cardMoves";
+import {
+  cardLeaveMoves,
+  withoutTurnSound,
+} from "@/scene/blackjack/timeline/cardMoves";
 import {
   choreograph,
   renamedKeys,
@@ -242,7 +245,7 @@ export function createBlackjackMotion(
       return Math.max(earliest, after);
     },
 
-    play(event, before, after, start, now) {
+    play(event, before, after, start, now, following) {
       hold.follow(after);
       if (event.type === "shoeShuffled" && after.round === null) {
         nextShuffle = shuffleAfterRound(event, before, after);
@@ -263,10 +266,16 @@ export function createBlackjackMotion(
         next.boxChips,
         discardsUnder(after, leaving),
       );
+      const isFaceDownNext =
+        following?.type === "cardDealt" && following.faceDown;
       let end = start;
       const ends: Array<number> = [];
       for (const move of moves) {
-        const moveEnd = pool.play(move, event, start);
+        const moveEnd = pool.play(
+          isFaceDownNext ? withoutTurnSound(move) : move,
+          event,
+          start,
+        );
         end = Math.max(end, moveEnd);
         if (move.kind === "leave" && move.piece === "card") {
           ends.push(moveEnd);
