@@ -46,8 +46,7 @@ const DEALER_BLACKJACK_SHOE: Hand = ["ST", "HK", "D9", "SA"];
 const SEVEN_SEAT_SHOE: Hand = ["H2", "H3", "H4", "H5", "H6", "S2", "S3", "D7"];
 
 const DEALT = ["hand:0:0", "dealer:0", "hand:0:1", "dealer:1"] as const;
-/** The face-up cards but the last, whose turn would sound like the hole card's. */
-const HEARD_TURNING = ["hand:0:0", "dealer:0"] as const;
+const DEALT_FACE_UP = ["hand:0:0", "dealer:0", "hand:0:1"] as const;
 const HOLE_CARD = "dealer:1";
 const BET_CHIP = "stack:3:0:0";
 const WATCHED: ReadonlyArray<PieceKey> = [...DEALT, BET_CHIP];
@@ -302,11 +301,11 @@ describe("a dealt card's sounds", () => {
     );
   });
 
-  it("turn it as it starts to turn over, up to the card before the hole card", () => {
+  it("turn it as it starts to turn over, and never the hole card", () => {
     const heard = dealt();
 
     expect(timesOf(heard.cues, "card-turn")).toEqual(
-      HEARD_TURNING.map((key) => turnsFrom(motionOf(heard, key))),
+      DEALT_FACE_UP.map((key) => turnsFrom(motionOf(heard, key))),
     );
   });
 
@@ -321,45 +320,6 @@ describe("a dealt card's sounds", () => {
           stops.some((stop) => Math.abs(at - stop) <= NEAR_STOP_MS),
       ),
     ).toEqual([]);
-  });
-});
-
-describe.each<{
-  table: string;
-  seats: ReadonlyArray<SeatNumber>;
-  shoe: Hand;
-}>([
-  { table: "one seat", seats: [SEAT], shoe: WIN_SHOE },
-  { table: "every seat", seats: SEAT_NUMBERS, shoe: SEVEN_SEAT_SHOE },
-])("the hole card's deal with $table", ({ seats, shoe }) => {
-  function fullDeal() {
-    const heard = heardTable(seats, shoe);
-    for (const seat of seats) {
-      heard.receive(heard.table.bet(seat));
-    }
-    heard.run(LANDED_MS);
-    return heard;
-  }
-
-  it("has no card turning from the shoe to its slot", () => {
-    const heard = fullDeal();
-    const motion = motionOf(heard, HOLE_CARD);
-    const leavesAt = appearsAt(motion) ?? Number.NaN;
-    const landsAt = stopsAt(motion) ?? Number.NaN;
-
-    expect([
-      landsAt > leavesAt,
-      timesOf(heard.cues, "card-turn").filter(
-        (at) => at >= leavesAt && at <= landsAt,
-      ),
-    ]).toEqual([true, []]);
-  });
-
-  it("leaves every other face-up card's turn but the last", () => {
-    const { cues } = fullDeal();
-    const faceUpCards = 2 * seats.length + 1;
-
-    expect(timesOf(cues, "card-turn")).toHaveLength(faceUpCards - 1);
   });
 });
 
@@ -633,9 +593,9 @@ function replaySounds(id: string, yourSeat: SeatNumber) {
 describe("a whole round", () => {
   it("makes each move's sound", () => {
     expect(replaySounds("blackjack-against-ten-peek-clears", 1)).toEqual({
-      // Two hands and the dealer's three cards, all but the hole card and the one dealt before it heard turning.
+      // Two hands and the dealer's three cards, all but the hole card turning as they're dealt.
       "card-draw": 7,
-      "card-turn": 5,
+      "card-turn": 6,
       "hole-card-flip": 1,
       "card-discard": 1,
       // Two bets, then seat 1's blackjack paid beside its bet and both home together.

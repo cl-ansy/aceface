@@ -93,8 +93,6 @@ export type GameMotion<View, PublicView, Event> = {
     after: PublicView,
     start: number,
     now: number,
-    /** The event after it in the same update, or null for the last. */
-    following: Event | null,
   ): number;
   /** Moves what the pool doesn't, before events land. */
   advance(now: number): void;
@@ -236,14 +234,13 @@ export function createPlayback<
     before: PublicView,
     after: PublicView,
     now: number,
-    following: Event | null,
   ): void {
     const start = motion.startOf(
       event,
       { last: lastScheduled, queued: queue },
       now,
     );
-    const end = motion.play(event, before, after, start, now, following);
+    const end = motion.play(event, before, after, start, now);
     lastScheduled = {
       event,
       start,
@@ -295,7 +292,7 @@ export function createPlayback<
         index === events.length - 1
           ? view
           : motion.applyClientEvent(before, event);
-      schedule(event, before, after, now, events[index + 1] ?? null);
+      schedule(event, before, after, now);
       before = after;
     });
     latest = view;
