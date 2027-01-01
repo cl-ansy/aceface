@@ -15,6 +15,7 @@ import {
 } from "@/state/rouletteBets";
 import { joinAtom } from "@/state/rouletteSeats";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
+import { isSoundMutedAtom } from "@/state/soundSettings";
 
 /** What each key does. Like its button, it does nothing while it can't. */
 const KEY_ACTIONS: ReadonlyMap<string, (store: Store) => void> = new Map([
@@ -27,12 +28,16 @@ const KEY_ACTIONS: ReadonlyMap<string, (store: Store) => void> = new Map([
   [ROULETTE_KEYS.switchView, (store) => store.set(switchViewAtom)],
   [ROULETTE_KEYS.takeMarker, (store) => store.set(takeMarkerAtom)],
   [
+    ROULETTE_KEYS.mute,
+    (store) => store.set(isSoundMutedAtom, (wasMuted) => !wasMuted),
+  ],
+  [
     ROULETTE_KEYS.showShortcuts,
     (store) => store.set(rulesDialogAtom, "shortcuts"),
   ],
 ]);
 
-/** A letter for each of the bar's keys. */
+/** A letter for each of the bar's keys, and for the sound. */
 export function useRouletteShortcuts(): void {
   const store = useStore();
 

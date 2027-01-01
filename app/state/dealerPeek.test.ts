@@ -1,7 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Hand, SeatNumber, TableIntent } from "@aceface/engine/blackjack";
 
+import { soundPlayer } from "@/audio/soundPlayer";
+import type { SoundName } from "@/audio/sounds";
 import { roundTitle } from "@/scene/blackjack/bar/roundTitle";
 import {
   announcementAtom,
@@ -37,6 +39,17 @@ import {
 } from "@/state/testing/sharedTable";
 
 fakeClock();
+
+let sounds: ReadonlyArray<SoundName> = [];
+beforeEach(() => {
+  sounds = [];
+  vi.spyOn(soundPlayer, "play").mockImplementation((name) => {
+    sounds = [...sounds, name];
+  });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 // Seat 3 gets 10-9 and seat 5 gets 10-8, against an ace with a 7 or a king
 // under it.
@@ -77,7 +90,7 @@ function asTheyPeek(shoeTop: Hand): SharedTable {
   return table;
 }
 
-/** Everything about your seat that the screen shows outside the canvas. */
+/** Everything about your seat that the screen shows outside the canvas, and every sound so far. */
 function hud({ store }: SharedTable) {
   const view = store.get(displayedViewAtom);
   const you = store.get(youAtom);
@@ -99,6 +112,7 @@ function hud({ store }: SharedTable) {
     canSend: store.get(canSendAtom),
     stats: store.get(seatStatsAtom),
     said: store.get(announcementAtom)?.text,
+    sounds,
   };
 }
 
@@ -108,6 +122,7 @@ function hudThroughPeek(
   play: (table: SharedTable) => void,
 ): ReadonlyArray<ReturnType<typeof hud>> {
   vi.setSystemTime(0);
+  sounds = [];
   const table = insuranceOpen(shoeTop);
   table.store.set(strategyPanelAtom, "open");
   play(table);
@@ -168,6 +183,15 @@ describe("the dealer's peek", () => {
     const blackjack = hudThroughPeek(ACE_BLACKJACK, play);
 
     expect(blackjack.slice(0, without.length)).toEqual(without);
+  });
+
+  it("sounds your loss to a blackjack only once it has settled on screen", () => {
+    const { wait } = asTheyPeek(ACE_BLACKJACK);
+    const before = sounds;
+
+    wait(LANDED_MS);
+
+    expect([before, sounds]).toEqual([[], ["result-lose"]]);
   });
 
   it("gives you what your seat held when you leave during a blackjack's", () => {

@@ -8,6 +8,8 @@ import {
 import type { Jitter, Pose } from "@/scene/common/meshes/pose";
 import type { Move, PieceTarget } from "@/scene/common/timeline/moves";
 import { hashSeed, seededRandom } from "@/scene/common/timeline/random";
+import { createSoundCues } from "@/scene/common/timeline/soundCues";
+import type { CueListener } from "@/scene/common/timeline/soundCues";
 import type { Easing, Track } from "@/scene/common/timeline/tracks";
 import {
   finalPose,
@@ -64,10 +66,12 @@ export type InstancePool<Key, Piece, Event> = {
   /** Where every piece with a key ends up once its moves have played. */
   restingTargets(): Map<Key, PieceTarget>;
   rename(pairs: ReadonlyArray<readonly [Key, Key]>): void;
-  /** Takes every piece off the table. */
+  /** Takes every piece off the table, and drops the sounds waiting. */
   clear(): void;
-  /** Every track jumps to its end. */
+  /** Every track jumps to its end, and the sounds waiting are dropped. */
   landAll(): void;
+  /** Plays the landings waiting at once, and drops the other sounds. */
+  playLandings(now: number): void;
   /** Moves everything to `now`. */
   advance(now: number): void;
   isMoving(): boolean;
@@ -98,6 +102,8 @@ type PoolConfig<Key, Piece extends string, Event> = {
    * that sits exactly at its pose. `event` is null when none brought it.
    */
   readonly jitterSeed: (key: Key, event: Event | null) => number | null;
+  /** Hears the sounds of the moves as they get to them. */
+  readonly onCues?: CueListener;
 };
 
 type Slots<Key, Piece> = {
@@ -175,11 +181,13 @@ export function createInstancePool<
   capacity,
   pieceOf,
   jitterSeed,
+  onCues = () => undefined,
 }: PoolConfig<Key, Piece, Event>): InstancePool<Key, Piece, Event> {
   const pools = new Map<Piece, Slots<Key, Piece>>(
     keysOf(capacity).map((piece) => [piece, { slots: [], freed: new Set() }]),
   );
   const byKey = new Map<Key, Instance<Key, Piece>>();
+  const sounds = createSoundCues(onCues);
   let changed: Array<InstanceFrame<Piece>> = [];
 
   function slotsOf(piece: Piece): Slots<Key, Piece> {
@@ -270,6 +278,9 @@ export function createInstancePool<
     instance.tracks.push({ ...track, end });
     instance.restPose = finalPose(track);
     instance.restLayer = move.layer;
+    for (const cue of move.cues ?? []) {
+      sounds.add(cue, track.start);
+    }
     return end;
   }
 
@@ -404,6 +415,7 @@ export function createInstancePool<
         free(instance);
       }
       byKey.clear();
+      sounds.clear();
     },
 
     landAll() {
@@ -419,7 +431,10 @@ export function createInstancePool<
         instance.shownJitter = instance.jitter;
         instance.visibleFrom = Number.NEGATIVE_INFINITY;
       }
+      sounds.clear();
     },
+
+    playLandings: (now) => sounds.playLandings(now),
 
     advance(now) {
       changed = [];
@@ -439,6 +454,7 @@ export function createInstancePool<
         }
         freed.clear();
       }
+      sounds.advance(now);
     },
 
     isMoving: () =>

@@ -13,6 +13,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { SPOTS } from "@aceface/engine/roulette";
 import type { Pocket } from "@aceface/engine/roulette";
 
+import { stubLocalStorage } from "@/lib/testing/fakeStorage";
 import { RouletteBar } from "@/scene/roulette/hud/RouletteBar";
 import { SHORTCUTS } from "@/scene/roulette/hud/shortcuts";
 import {
@@ -30,6 +31,7 @@ import {
 } from "@/state/testing/rouletteTable";
 import { isWheelInViewAtom } from "@/state/rouletteAtoms";
 import { phoneViewportAtom } from "@/state/phoneViewport";
+import { isSoundMutedAtom } from "@/state/soundSettings";
 import { lostSeatAtom } from "@/state/table";
 import { fakeClock } from "@/state/testing/sharedTable";
 import { isWalletHeldAtom } from "@/state/wallet";
@@ -260,6 +262,15 @@ it("switches to the wheel by its letter", async () => {
   await type("v");
 
   expect(store.get(isWheelInViewAtom)).toBe(true);
+});
+
+it("mutes the sound on Q", async () => {
+  stubLocalStorage();
+  const { type, store } = await localBar();
+
+  await type("q");
+
+  expect(store.get(isSoundMutedAtom)).toBe(true);
 });
 
 it("gives each key one action", () => {

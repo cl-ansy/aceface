@@ -10,6 +10,7 @@ import type {
   PooledInstance,
 } from "@/scene/common/timeline/instancePool";
 import { hashSeed } from "@/scene/common/timeline/random";
+import type { CueListener } from "@/scene/common/timeline/soundCues";
 
 export type TablePool = InstancePool<PieceKey, Piece, ClientEvent>;
 export type TableInstance = PooledInstance<PieceKey, Piece>;
@@ -22,10 +23,11 @@ function jitterSeed(key: PieceKey, event: ClientEvent | null): number | null {
   return event?.type === "cardDealt" ? event.seq : hashSeed(key);
 }
 
-export function createTablePool(): TablePool {
+export function createTablePool(onCues?: CueListener): TablePool {
   return createInstancePool({
     capacity: { card: CARD_CAPACITY, chip: CHIP_CAPACITY },
     pieceOf,
     jitterSeed,
+    onCues,
   });
 }

@@ -57,7 +57,12 @@ it("names its button Menu before the table's first view", () => {
 });
 
 it("has the lobby's link at its tables", () => {
-  expect(rowsAt("K7M2QX-blackjack-1")).toEqual(["Rules", "Invite", "Account"]);
+  expect(rowsAt("K7M2QX-blackjack-1")).toEqual([
+    "Rules",
+    "Invite",
+    "Account",
+    "Settings",
+  ]);
 });
 
 it("has basic strategy first at blackjack", () => {
@@ -76,7 +81,7 @@ it("has basic strategy first at blackjack", () => {
   });
 
   expect(screen.getAllByRole("menuitem").map((row) => row.textContent)).toEqual(
-    ["Basic strategy", "Rules", "Invite", "Account"],
+    ["Basic strategy", "Rules", "Invite", "Account", "Settings"],
   );
 });
 
@@ -105,5 +110,14 @@ it("isn't there in the lobby without an account, with no rows to show", () => {
 it("has only the game's own rows without an account", () => {
   expect(rowsAt("K7M2QX-blackjack-1", { hasAccount: false })).toEqual([
     "Rules",
+    "Settings",
   ]);
+});
+
+it("opens the settings from its row", async () => {
+  openMenu(createStore(), true);
+
+  fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+
+  expect(await screen.findByRole("dialog", { name: "Settings" })).toBeDefined();
 });

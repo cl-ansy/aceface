@@ -20,7 +20,7 @@ pnpm db:migrate:local  # db/migrations/ onto pnpm dev's Postgres database; the R
 pnpm db:migrate:preview     # the preview database: Workers Builds and the owner run it, never an agent
 pnpm db:migrate:production  # production's, the same
 pnpm db:reset:preview       # empties the preview database and migrates it again: the owner runs it, never an agent
-pnpm assets:pull  # the models and textures the checkout lacks: run it before pnpm test in a fresh checkout, or after assets.json changes
+pnpm assets:pull  # the models, textures and sounds the checkout lacks: run it before pnpm test in a fresh checkout, or after assets.json changes
 pnpm build       # assets:pull, then cf build, output in .cloudflare/output/
 pnpm preview     # pnpm build, then vite preview
 pnpm cf:deploy   # Workers Builds' deploy command: assets:pull, check, the migration, the deploy. Never an agent's to run
@@ -52,7 +52,7 @@ Tests import from `vitest`. A test's kind is in its file's name, and each kind i
 
 Simulations take about a minute of CPU time, so only `pnpm test:sim` and CI run them. The reducer's checks that the engine agrees with itself (such as cards conserved, money summing and views matching the projection) and keeps the hole card hidden, and the purse's checks that its chips add up to the money and nothing breaks over a session. Payouts and legal play are the unit tests' and the scenarios' job. Any other slow test is made faster, not moved there. Run `pnpm test:sim` once before committing a change to code a simulation covers (`reducer.sim.test.ts` in each game: `engine/blackjack/` and `engine/roulette/`; `purse.1.sim.test.ts` to `purse.4.sim.test.ts`, a quarter of the sessions of `purseSimulation.ts` each: `purse.ts`, `chipStack.ts`, `layout.ts` and `rack.ts` in `pieces/`, and `timeline/` in both `blackjack/` and `common/`), never to investigate; reproduce a failure in a unit test instead.
 
-Check the app in a browser with the chrome-devtools MCP, which runs headless and closes its own Chrome. A script that has to launch Chrome itself passes `--headless=new --enable-gpu --use-angle=vulkan` (without the GPU flag there's no WebGL2, and without Vulkan, headless Chrome on an NVIDIA OpenGL driver drops parts of a table, #279), closes it in a `finally` and runs under `timeout`, or the Chrome outlives the session.
+Check the app in a browser with the chrome-devtools MCP, which runs headless and closes its own Chrome. A script that has to launch Chrome itself passes `--headless=new --enable-gpu --use-angle=vulkan --mute-audio` (without the GPU flag there's no WebGL2, without Vulkan, headless Chrome on an NVIDIA OpenGL driver drops parts of a table, #279, and without the mute the table's sounds play on the owner's speakers), closes it in a `finally` and runs under `timeout`, or the Chrome outlives the session.
 
 Production serves on `gambaly.com` and `aceface.io` (Workers Custom Domains in `cloudflare.config.ts`) and the Worker's `workers.dev` URL. Deploys come from Workers Builds: a merge to `main` deploys production, and every PR branch gets a Preview URL. Its settings (which run `cf:deploy` and `cf:preview`) live in the Cloudflare dashboard and are copied in the README's Deploys section, so change both together. Agents never deploy or touch a cloud account: anything on Cloudflare outside a merge is a **You:** step. A global hook asks the owner before `cf` deploys, logins and remote commands, the `deploy` script, and any `firebase`, `gcloud` or `wrangler` command.
 
@@ -66,6 +66,7 @@ The repo is shaped like what `cf init` scaffolds for a Vite + React app, with th
   - `lobby/`: the lobby's screen, a list of its tables that works with no WebGL. `navigation/`: the address, and what it opens.
   - `state/`: Jotai atoms on one explicit store. `connection/`: `TableConnection`, `RemoteTable`, `LocalTable` and the factory that picks one.
   - `session/` and `account/`: who the player is to the server, and the account's screens.
+  - `audio/`: the page's sounds. `soundPlayer.ts` is the only code that touches Web Audio.
   - `components/ui/`: Radix wrappers. `styles/`: the design's tokens. `dev/`: the Dev panel, the style guide and `/?replay`.
   - `lib/`: what the app shares, such as the table's measures (`table.ts`) and the chip values (`chips.ts`), with no scene imports.
 - `engine/`: the rules engine, the workspace package `@aceface/engine`. Intents go in, state and events come out, and it says what each viewer may see.
@@ -150,6 +151,7 @@ These are the ones that cost the most when broken. Each folder's file has the re
 - The GLB loads with three's `GLTFLoader` through `useLoader`, not drei's `useGLTF`.
 - Sizes and places come from `TABLE`, `cards.ts` and `chipModel.ts`, never a copied number.
 - A chunk loaded for part of the table goes through `orLoadFailed` (`app/components/LoadFailed.tsx`). A deploy replaces the files under an open page, and a `lazy` that rejects takes the table down. Each game, the account screens, the table dialogs and the repayment form load this way, and the last three keep the form library out of the main chunk.
+- Every sound goes through `soundPlayer.play` (`app/audio/`), and nothing waits on it: one that can't play yet is dropped.
 - `DESIGN.md` is the design. Read it before changing how anything in the HUD looks, and use the Tailwind tokens in `app/styles/globals.css`, which has its values.
 - Amounts go through `formatAmount`, and the currency is credits.
 - Every table action has one key in `SHORTCUTS`, with a hint on its button unless that's an icon.

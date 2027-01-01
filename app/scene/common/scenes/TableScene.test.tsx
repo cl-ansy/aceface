@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { use } from "react";
+import type { ReactNode } from "react";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
 
+import { soundPlayer } from "@/audio/soundPlayer";
 import { fakeLobby } from "@/connection/testing/fakeLobby";
 import { nearness } from "@/scene/common/lighting/lampLevel";
 import TableScene from "@/scene/common/scenes/TableScene";
@@ -22,7 +24,9 @@ vi.mock("@/scene/common/lighting/LampLighting", () => ({
 const room = vi.hoisted(() => ({ Room: (): null => null }));
 vi.mock("@/scene/common/room/Room", () => ({ Room: () => <room.Room /> }));
 vi.mock("@/scene/canvasFailure", () => ({ reportFailure: vi.fn() }));
-vi.mock("@/scene/lobby/WarmedUp", () => ({ WarmedUp: () => <p>The table</p> }));
+vi.mock("@/scene/lobby/WarmedUp", () => ({
+  WarmedUp: ({ children }: { children: ReactNode }) => children,
+}));
 
 afterAll(() => vi.resetModules());
 afterEach(() => {
@@ -35,15 +39,13 @@ afterEach(() => {
 const IN_LOBBY = "K7M2QX-blackjack-1";
 const WITH_NO_PLACE = "K7M2QX-roulette-7";
 
-function openScene(table: string) {
+function openScene(table: string, model: ReactNode = <p>Its own model</p>) {
   const store = createStore();
   store.set(lobbyConnectionAtom, fakeLobby().connection);
   store.set(currentTableAtom, table);
   render(
     <Provider store={store}>
-      <TableScene controls={<p>Controls</p>}>
-        <p>Its own model</p>
-      </TableScene>
+      <TableScene controls={<p>Controls</p>}>{model}</TableScene>
     </Provider>,
   );
   return store;
@@ -115,3 +117,25 @@ it("lights a table as at a seat before its room is in", () => {
 
   expect(nearness.value).toBe(1);
 });
+
+it.each([WITH_NO_PLACE, IN_LOBBY])(
+  "loads no sounds while the models of %s load",
+  (table) => {
+    const load = vi.spyOn(soundPlayer, "load");
+
+    openScene(table, <LoadingRoom />);
+
+    expect(load).not.toHaveBeenCalled();
+  },
+);
+
+it.each([WITH_NO_PLACE, IN_LOBBY])(
+  "loads the sounds once the models of %s are in",
+  (table) => {
+    const load = vi.spyOn(soundPlayer, "load");
+
+    openScene(table);
+
+    expect(load).toHaveBeenCalled();
+  },
+);
