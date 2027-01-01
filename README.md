@@ -2,12 +2,13 @@
 
 ```sh
 pnpm install
-export CLOUDFLARE_ACCOUNT_ID=... ASSETS_READ_TOKEN=...   # Game assets, below
 cp .dev.vars.example .dev.vars
 pnpm db:up
 pnpm db:migrate:local
 pnpm dev
 ```
+
+The first `pnpm dev` downloads the game's models, which needs the file Game assets describes below.
 
 `.dev.vars` holds the Worker's secrets for `pnpm dev` and is gitignored. The example's values work as they are: `TURNSTILE_SECRET_KEY` is Turnstile's published test key, which passes any token.
 
@@ -123,7 +124,12 @@ A pull needs two variables, `CLOUDFLARE_ACCOUNT_ID` and `ASSETS_READ_TOKEN`. To 
 4. **You:** set both variables in three places:
    - GitHub Actions secrets, in the repo's Settings, Secrets and variables, Actions. Add them under Dependabot there too, since its PRs can't read the Actions ones.
    - Workers Builds' build variables, type Secret, in the production settings and under Previews Base, as listed under Deploys. A preview that already exists needs them in its own settings.
-   - Your own shell, such as in `~/.zshrc`.
+   - On your machine, `~/.config/aceface/assets.env`, which every checkout reads. A variable in the environment wins over it. Run `chmod 600 ~/.config/aceface/assets.env` once it's there, since the pull refuses a file other users can read. It has two lines:
+
+     ```sh
+     CLOUDFLARE_ACCOUNT_ID=<account id>
+     ASSETS_READ_TOKEN=<token>
+     ```
 
 ## Accounts and databases
 

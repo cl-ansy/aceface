@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  chmod,
   mkdir,
   mkdtemp,
   open,
@@ -25,9 +26,13 @@ const ASSET: Asset = {
 };
 
 let dir: string;
+let home: string;
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "assets-pull-"));
+  home = await mkdtemp(path.join(tmpdir(), "assets-home-"));
+  vi.stubEnv("HOME", home);
+  vi.stubEnv("XDG_CONFIG_HOME", undefined);
   vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "an-account");
   vi.stubEnv("ASSETS_READ_TOKEN", "a-token");
 });
@@ -36,6 +41,7 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   await rm(dir, { recursive: true });
+  await rm(home, { recursive: true });
 });
 
 function serve(body: string, status = 200) {
@@ -52,6 +58,25 @@ async function writeAsset(content: string): Promise<void> {
   await writeFile(target, content);
 }
 
+function unsetVariables(): void {
+  vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", undefined);
+  vi.stubEnv("ASSETS_READ_TOKEN", undefined);
+}
+
+async function writeCredentials(
+  token: string,
+  configDir = path.join(home, ".config"),
+): Promise<string> {
+  const file = path.join(configDir, "aceface", "assets.env");
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(
+    file,
+    `CLOUDFLARE_ACCOUNT_ID=a-file-account\nASSETS_READ_TOKEN=${token}\n`,
+    { mode: 0o600 },
+  );
+  return file;
+}
+
 function readAsset(): Promise<string> {
   return readFile(path.join(dir, ASSET.file), "utf8");
 }
@@ -66,8 +91,7 @@ it("makes no request for a file that's there", async () => {
 });
 
 it("needs no variables when every file is there", async () => {
-  vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", undefined);
-  vi.stubEnv("ASSETS_READ_TOKEN", undefined);
+  unsetVariables();
   await writeAsset(CONTENT);
 
   await expect(pullAssets([ASSET], dir)).resolves.toBe(0);
@@ -219,7 +243,69 @@ it.each(["CLOUDFLARE_ACCOUNT_ID", "ASSETS_READ_TOKEN"])(
     vi.stubEnv(variable, undefined);
 
     await expect(pullAssets([ASSET], dir)).rejects.toThrow(
-      "Set ASSETS_READ_TOKEN and CLOUDFLARE_ACCOUNT_ID to download them, as the README's Game assets section says.",
+      `To download them, set ASSETS_READ_TOKEN and CLOUDFLARE_ACCOUNT_ID, or put both in ${home}/.config/aceface/assets.env, as the README's Game assets section says.`,
+    );
+  },
+);
+
+it("takes both values from the credentials file", async () => {
+  unsetVariables();
+  await writeCredentials("a-file-token");
+  const fetched = serve(CONTENT);
+
+  await pullAssets([ASSET], dir);
+
+  expect(fetched).toHaveBeenCalledExactlyOnceWith(
+    expect.stringContaining("/accounts/a-file-account/r2/"),
+    { headers: { Authorization: "Bearer a-file-token" } },
+  );
+});
+
+it("looks for the credentials file in XDG_CONFIG_HOME", async () => {
+  unsetVariables();
+  const configDir = path.join(home, "elsewhere");
+  vi.stubEnv("XDG_CONFIG_HOME", configDir);
+  await writeCredentials("a-file-token", configDir);
+  serve(CONTENT);
+
+  await expect(pullAssets([ASSET], dir)).resolves.toBe(1);
+});
+
+it("takes the environment's value over the file's", async () => {
+  vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", undefined);
+  await writeCredentials("a-file-token");
+  const fetched = serve(CONTENT);
+
+  await pullAssets([ASSET], dir);
+
+  expect(fetched).toHaveBeenCalledExactlyOnceWith(
+    expect.stringContaining("/accounts/a-file-account/r2/"),
+    { headers: { Authorization: "Bearer a-token" } },
+  );
+});
+
+it("refuses the file's malformed token without printing it", async () => {
+  unsetVariables();
+  await writeCredentials("SEKRET TAIL");
+
+  const error = await pullAssets([ASSET], dir).catch(
+    (error_: unknown) => error_,
+  );
+
+  expect(inspect(error)).toMatch(
+    /^(?!.*SEKRET)Error: ASSETS_READ_TOKEN has a space/s,
+  );
+});
+
+it.each([0o640, 0o604])(
+  "refuses a credentials file with mode %o",
+  async (mode) => {
+    unsetVariables();
+    const file = await writeCredentials("a-file-token");
+    await chmod(file, mode);
+
+    await expect(pullAssets([ASSET], dir)).rejects.toThrow(
+      `Run chmod 600 ${file}`,
     );
   },
 );
