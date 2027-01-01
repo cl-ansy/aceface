@@ -23,14 +23,15 @@ pnpm db:reset:preview       # empties the preview database and migrates it again
 pnpm assets:pull  # the models and textures the checkout lacks: run it before pnpm test in a fresh checkout, or after assets.json changes
 pnpm build       # assets:pull, then cf build, output in .cloudflare/output/
 pnpm preview     # pnpm build, then vite preview
-pnpm cf:deploy   # Workers Builds' deploy command: assets:pull, the checks, the migration, the deploy. Never an agent's to run
+pnpm cf:deploy   # Workers Builds' deploy command: assets:pull, check, the migration, the deploy. Never an agent's to run
 pnpm cf:preview  # its preview command, the same
 pnpm typecheck   # cf workers types, then tsc -b over the per-folder tsconfigs
 pnpm lint        # cf workers types, then oxlint with @cloudflare/oxlint-config and type-aware rules (oxlint.config.ts)
 pnpm format      # prettier --write over the repo (tailwind + classnames plugins)
 pnpm test        # vitest run over the unit, db and worker projects
 pnpm test:sim    # the simulation tests, *.sim.test.ts: about 20 seconds
-pnpm verify      # assets:pull, format:check, lint, typecheck, test. CI runs all but format:check, with db/tests/run.sh, test:sim and the build; Workers Builds runs all but the tests, in cf:deploy and cf:preview
+pnpm check       # format:check, lint, typecheck
+pnpm verify      # assets:pull, check, test. CI runs all but format:check, with db/tests/run.sh, test:sim and the build; Workers Builds runs all but the tests, in cf:deploy and cf:preview
 ```
 
 Tests import from `vitest`. A test's kind is in its file's name, and each kind is a project in `vitest.config.ts` and a job in CI. Put a test at the lowest kind that can catch the bug.
