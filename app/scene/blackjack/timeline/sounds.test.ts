@@ -5,7 +5,10 @@ import type { Hand, SeatNumber } from "@aceface/engine/blackjack";
 
 import type { SoundName } from "@/audio/sounds";
 import type { TableMessage } from "@/connection/blackjack";
+import { buildReplay } from "@/dev/replay";
 import type { PieceKey } from "@/scene/blackjack/pieces/layout";
+import { SCENARIOS } from "@/scene/blackjack/testing/scenarios";
+import { createTableSounds } from "@/scene/blackjack/tableSounds";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import {
@@ -21,6 +24,8 @@ const SEAT = 3;
 const FRAME_MS = 5;
 /** Longer than any one message takes to play. */
 const LANDED_MS = 10_000;
+/** The replay page's default step. */
+const REPLAY_STEP_MS = 1500;
 const MID_DEAL_MS = 1000;
 const CREDIT_CENTS = 100_000;
 // Seat 3 is dealt 10-6 against the dealer's 7 up. It stands, and the dealer breaks or has 17.
@@ -478,5 +483,58 @@ describe("skipped motion", () => {
     expect(heard.calls.map((sounds) => new Set(sounds))).toEqual([
       new Set(["chip-land", "card-land"]),
     ]);
+  });
+});
+
+/** Plays a scenario as the replay page does, from its first seat, and counts what's heard. */
+function replaySounds(id: string, yourSeat: SeatNumber) {
+  const scenario = SCENARIOS.find((each) => each.id === id);
+  if (scenario === undefined) {
+    throw new Error(`No scenario ${id}`);
+  }
+  const { snapshot, steps } = buildReplay(scenario, "default");
+  const counts: Partial<Record<SoundName, number>> = {};
+  const timeline = createTimeline({
+    onWake: () => undefined,
+    onCues: createTableSounds(
+      {
+        play: (sound) => {
+          counts[sound] = (counts[sound] ?? 0) + 1;
+        },
+      },
+      (seat) => seat === yourSeat,
+    ),
+  });
+  let now = 0;
+  const run = (ms: number) => {
+    for (const end = now + ms; now < end;) {
+      now += FRAME_MS;
+      timeline.advance(now);
+    }
+  };
+  timeline.receive({ kind: "snapshot", view: snapshot }, now);
+  for (const { view, events } of steps) {
+    run(REPLAY_STEP_MS);
+    timeline.receive({ kind: "update", view, events }, now);
+  }
+  run(RESULTS_HOLD_MS + LANDED_MS);
+  return counts;
+}
+
+describe("a whole round", () => {
+  it("makes each move's sound", () => {
+    expect(replaySounds("blackjack-against-ten-peek-clears", 1)).toEqual({
+      // Two hands and the dealer's three cards, all but the hole card turning as they're dealt.
+      "card-draw": 7,
+      "card-land": 7,
+      "card-turn": 6,
+      "hole-card-flip": 1,
+      "card-discard": 1,
+      // Two bets, then seat 1's blackjack paid beside its bet and both home together.
+      "chip-land": 4,
+      "chips-from-rack": 1,
+      // Seat 2's lost bet.
+      "chips-to-rack": 1,
+    });
   });
 });
