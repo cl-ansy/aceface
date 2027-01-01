@@ -3,6 +3,8 @@
  * throws, and nothing waits on a sound.
  */
 
+import { SOUND_FILES } from "@/audio/sounds";
+
 export type SoundOptions = {
   readonly gain?: number;
   /** The playback rate, so 2 is an octave up and takes half as long. */
@@ -155,4 +157,4 @@ export function createSoundPlayer<Name extends string>(
 }
 
 /** The page's one player. */
-export const soundPlayer = createSoundPlayer({});
+export const soundPlayer = createSoundPlayer(SOUND_FILES);

@@ -53,5 +53,195 @@
     "file": "models/low-tables/RouletteLowBaked1024.792b209957e7.glb",
     "bytes": 693748,
     "sha256": "792b209957e7b88c81a45be39c000acdfe1e0b2c1a7d23df9df5122f3db95254"
+  },
+  "sounds/card-discard-1.mp3": {
+    "file": "sounds/card-discard-1.eecb029d2301.mp3",
+    "bytes": 5780,
+    "sha256": "eecb029d2301c22350a8bf3a313f1e996c7196d13f21aabeaf3dd93e5cfc4cda"
+  },
+  "sounds/card-discard-2.mp3": {
+    "file": "sounds/card-discard-2.9f6aa31faf5a.mp3",
+    "bytes": 5780,
+    "sha256": "9f6aa31faf5a468918b7cdfb558214ccdc1d297e8e264bec0eb6e5b5ca6afa42"
+  },
+  "sounds/card-discard-3.mp3": {
+    "file": "sounds/card-discard-3.aabc6d1a2043.mp3",
+    "bytes": 3476,
+    "sha256": "aabc6d1a204331fbb2c9a0bcbafe8d92f61c8e80343560374e37035909373646"
+  },
+  "sounds/card-discard-4.mp3": {
+    "file": "sounds/card-discard-4.45db213fc1da.mp3",
+    "bytes": 5780,
+    "sha256": "45db213fc1da005f55abd9b1fb58601ec54b141e93d9d6830495473a01590be6"
+  },
+  "sounds/card-draw-1.mp3": {
+    "file": "sounds/card-draw-1.5388d146a6ae.mp3",
+    "bytes": 4340,
+    "sha256": "5388d146a6aecd86480dbb700417d00b5d3d0292d1ee5e737cb4ebbc65ef3bac"
+  },
+  "sounds/card-draw-2.mp3": {
+    "file": "sounds/card-draw-2.dbdcdf6d4dc4.mp3",
+    "bytes": 4340,
+    "sha256": "dbdcdf6d4dc4acde2938b109d7b1adb835ac4f78b15a48dc5bd1b7df9104c10b"
+  },
+  "sounds/card-draw-3.mp3": {
+    "file": "sounds/card-draw-3.333d731c3401.mp3",
+    "bytes": 4340,
+    "sha256": "333d731c34016ff29b98206a0fdf2cf0e2e82a6e577a8a627f5f8a72153b8fe9"
+  },
+  "sounds/card-draw-4.mp3": {
+    "file": "sounds/card-draw-4.ac5091739dc2.mp3",
+    "bytes": 4340,
+    "sha256": "ac5091739dc213e694d432dd65bc1037ad5c2728893d3c68821bf8abd8c8182d"
+  },
+  "sounds/card-land-1.mp3": {
+    "file": "sounds/card-land-1.a6a098c6c284.mp3",
+    "bytes": 1748,
+    "sha256": "a6a098c6c28475e233bd6c7895bfcd17e6ed7f8066899241b3ea624e2480ca0b"
+  },
+  "sounds/card-land-2.mp3": {
+    "file": "sounds/card-land-2.5df1d7c99cbe.mp3",
+    "bytes": 1748,
+    "sha256": "5df1d7c99cbed620d15709c8efd15963f2be3e3552f116c99fcfc89cd8021d64"
+  },
+  "sounds/card-land-3.mp3": {
+    "file": "sounds/card-land-3.8735aaab5e87.mp3",
+    "bytes": 1748,
+    "sha256": "8735aaab5e87121ffb509310ea11209dc81bc6de5bbaf64320063cb6ce2a92c2"
+  },
+  "sounds/card-land-4.mp3": {
+    "file": "sounds/card-land-4.ad4fdbea1f48.mp3",
+    "bytes": 1748,
+    "sha256": "ad4fdbea1f48735313bb9992d35a9df0c388e5c46fbf04c541bea2b76fc98bc7"
+  },
+  "sounds/card-turn-1.mp3": {
+    "file": "sounds/card-turn-1.e9a8fb229141.mp3",
+    "bytes": 2612,
+    "sha256": "e9a8fb2291411ad5ba727c125c68dca069011456f29f937b8b66d119893c8ba6"
+  },
+  "sounds/card-turn-2.mp3": {
+    "file": "sounds/card-turn-2.5fc9e311dcea.mp3",
+    "bytes": 2036,
+    "sha256": "5fc9e311dcea13335a4829b744e3b403fba8eb137e68d687e5bbfca9a03e9c55"
+  },
+  "sounds/card-turn-3.mp3": {
+    "file": "sounds/card-turn-3.0175afac45ee.mp3",
+    "bytes": 2036,
+    "sha256": "0175afac45eed05f50398c2b4bc7ce69e6c082566dffea5790e2111c5c5562c6"
+  },
+  "sounds/card-turn-4.mp3": {
+    "file": "sounds/card-turn-4.943f6a1590a0.mp3",
+    "bytes": 1748,
+    "sha256": "943f6a1590a0c6634ba0b9b1aff53c226b5a193687e5fdc5e9f3c4c44c88fc21"
+  },
+  "sounds/chip-land-1.mp3": {
+    "file": "sounds/chip-land-1.7dbe354a0bd5.mp3",
+    "bytes": 2036,
+    "sha256": "7dbe354a0bd53dbacf421a9043ce4ebd8235d297f215fb5629af78aaa463c5dd"
+  },
+  "sounds/chip-land-2.mp3": {
+    "file": "sounds/chip-land-2.b523d893d380.mp3",
+    "bytes": 2324,
+    "sha256": "b523d893d38042a10197cc5396636fb5b3854dfa9835ea6beee20ba626d044d4"
+  },
+  "sounds/chip-land-3.mp3": {
+    "file": "sounds/chip-land-3.3c1d4db052a5.mp3",
+    "bytes": 1748,
+    "sha256": "3c1d4db052a5719e3ede66afa527c65a979beccf563cc5c49374a9cb493223a4"
+  },
+  "sounds/chip-land-4.mp3": {
+    "file": "sounds/chip-land-4.bcfc636fea50.mp3",
+    "bytes": 1460,
+    "sha256": "bcfc636fea50b4f6ca86c8bbb9c3982ad43c7dddfdd64413ab7a968508719ac5"
+  },
+  "sounds/chip-land-5.mp3": {
+    "file": "sounds/chip-land-5.ea631116cbb6.mp3",
+    "bytes": 1748,
+    "sha256": "ea631116cbb6ddb6c7ae4d839cbbba119e717b15bd15ff7c82a454722e2d226c"
+  },
+  "sounds/chips-from-rack-1.mp3": {
+    "file": "sounds/chips-from-rack-1.56bb46e45814.mp3",
+    "bytes": 4628,
+    "sha256": "56bb46e45814a3aa6283949a22ca90ff78bf7e8ff196d1d7661671dc5408d6a8"
+  },
+  "sounds/chips-from-rack-2.mp3": {
+    "file": "sounds/chips-from-rack-2.509da08afa66.mp3",
+    "bytes": 2612,
+    "sha256": "509da08afa665be799f711ec7d3ffcbc8cb7016f0dc55799af2912220f39afd9"
+  },
+  "sounds/chips-from-rack-3.mp3": {
+    "file": "sounds/chips-from-rack-3.1307a03b2827.mp3",
+    "bytes": 7796,
+    "sha256": "1307a03b28271d0c95b69e4836fb6e3e07122925cb1f9b5041d2490f23ab84e5"
+  },
+  "sounds/chips-to-rack-1.mp3": {
+    "file": "sounds/chips-to-rack-1.dd2af9a2e737.mp3",
+    "bytes": 11252,
+    "sha256": "dd2af9a2e737872682ea20097e326e629105a0a55203eab6c56afe6e4810b93b"
+  },
+  "sounds/chips-to-rack-2.mp3": {
+    "file": "sounds/chips-to-rack-2.3c3430aece6f.mp3",
+    "bytes": 10388,
+    "sha256": "3c3430aece6f67c45806f3fe6064ca804661b89163f2330da01c1c23008ba362"
+  },
+  "sounds/chips-to-rack-3.mp3": {
+    "file": "sounds/chips-to-rack-3.bd9b4670da0c.mp3",
+    "bytes": 8948,
+    "sha256": "bd9b4670da0cd0cd45924bc7734017a6c9d1d26852210dc3556bc95f035a4d26"
+  },
+  "sounds/hole-card-flip-1.mp3": {
+    "file": "sounds/hole-card-flip-1.d9f0529f31eb.mp3",
+    "bytes": 6068,
+    "sha256": "d9f0529f31eb7442e8b389ca5dd630a964186e99d25237385df80d60735962fc"
+  },
+  "sounds/hole-card-flip-2.mp3": {
+    "file": "sounds/hole-card-flip-2.b961e1a8fa9d.mp3",
+    "bytes": 5780,
+    "sha256": "b961e1a8fa9d37dc9d56c9af29e24c5c163c55ca7ed129060e4f7cad6be2693e"
+  },
+  "sounds/hole-card-flip-3.mp3": {
+    "file": "sounds/hole-card-flip-3.82b9b3a328c3.mp3",
+    "bytes": 5780,
+    "sha256": "82b9b3a328c3ae9a000a3beb5e410eabf62b4675f7f31ff5c45fdc4be90d647b"
+  },
+  "sounds/result-blackjack-1.mp3": {
+    "file": "sounds/result-blackjack-1.4f84d3cf2f82.mp3",
+    "bytes": 7508,
+    "sha256": "4f84d3cf2f8250d33787af73e6f440424a821395bf88a8696d3a7123b45e29b2"
+  },
+  "sounds/result-lose-1.mp3": {
+    "file": "sounds/result-lose-1.a7cbf4834bac.mp3",
+    "bytes": 4916,
+    "sha256": "a7cbf4834bacaaa630a28b1d3b26e2b5d5a0637dec8c8cd472765bf3d0e9e11d"
+  },
+  "sounds/result-push-1.mp3": {
+    "file": "sounds/result-push-1.682af2f7f9c1.mp3",
+    "bytes": 2324,
+    "sha256": "682af2f7f9c1fa262b65f080616c7946da2453041ff4f22af02fc14fc709c441"
+  },
+  "sounds/result-win-1.mp3": {
+    "file": "sounds/result-win-1.9c48005babc1.mp3",
+    "bytes": 4340,
+    "sha256": "9c48005babc1329172123bb222be7ebdea069aa7857b272c2bff9c23b02098a2"
+  },
+  "sounds/ui-click-1.mp3": {
+    "file": "sounds/ui-click-1.46c99790ddfc.mp3",
+    "bytes": 2036,
+    "sha256": "46c99790ddfc76b6c2339555174a39de7de0f6a2b5fd72620cb27e5cd759e3ef"
+  },
+  "sounds/ui-click-2.mp3": {
+    "file": "sounds/ui-click-2.ad3c9dcf149f.mp3",
+    "bytes": 884,
+    "sha256": "ad3c9dcf149fc7cffc0b8b594bbc3409b6d444719fca50460e673510e7093b05"
+  },
+  "sounds/ui-click-3.mp3": {
+    "file": "sounds/ui-click-3.02e16f612a2c.mp3",
+    "bytes": 884,
+    "sha256": "02e16f612a2c57f7ed3575396789d32fe7939ae52b01b6fa757d3f3f10032e76"
+  },
+  "sounds/your-turn-1.mp3": {
+    "file": "sounds/your-turn-1.c0ab757f07d6.mp3",
+    "bytes": 4340,
+    "sha256": "c0ab757f07d6ce67492ead262438ecc0a8ff82ff760cf838dd30219313689ea9"
   }
 }

@@ -102,7 +102,7 @@ Hashing a password takes about 90 ms of CPU, over the 10 ms a Worker gets on the
 
 ## Game assets
 
-The built models and textures are in a private R2 bucket, `aceface-assets`, and not in git. `aceface-assets`, the repo of the same name, builds them. `assets.json` lists each one's file name, size and sha256, and the name holds the start of the hash, so a changed file is a new one and the old one stays in the bucket for older commits.
+The built models, textures and sounds are in a private R2 bucket, `aceface-assets`, and not in git. `aceface-assets`, the repo of the same name, builds them. `assets.json` lists each one's file name, size and sha256, and the name holds the start of the hash, so a changed file is a new one and the old one stays in the bucket for older commits.
 
 `pnpm assets:pull` downloads what's missing into `public/assets/game/`, which is gitignored, and refuses a file that isn't the one listed. `pnpm dev`, `pnpm build` and `pnpm verify` run it first. `pnpm test` doesn't, and the tests that read a model fail without it. With every file there it makes no request and needs no variables. The app is served the files from `/assets/game/` like the rest of `public/`, and never talks to R2.
 
