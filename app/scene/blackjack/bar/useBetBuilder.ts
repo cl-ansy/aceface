@@ -1,6 +1,8 @@
 import { useState } from "react";
+import type { SetStateAction } from "react";
 import { useAtomValue } from "jotai";
 
+import { soundPlayer } from "@/audio/soundPlayer";
 import type { ChipDenomination } from "@/lib/chips";
 import {
   betToPlace,
@@ -29,7 +31,7 @@ export function useBetBuilder() {
   const balanceCents = useAtomValue(latestBalanceCentsAtom) ?? 0;
   const placingBet = useAtomValue(placingBetAtom);
   const isPhone = useAtomValue(phoneViewportAtom);
-  const [heldChips, setChips] = useState<BetChips>([]);
+  const [heldChips, setHeldChips] = useState<BetChips>([]);
   const [heldWindow, setWindow] = useState<HeldWindow | null>(null);
 
   // Both are corrected as this renders, since an effect would show a frame
@@ -38,7 +40,7 @@ export function useBetBuilder() {
     ? keptChips(heldChips, view.rules, balanceCents, placingBet)
     : heldChips;
   if (kept !== heldChips) {
-    setChips(kept);
+    setHeldChips(kept);
   }
   const chips = view ? fitChips(kept, view.rules, balanceCents) : [];
   const { row: chipRow, held } = view
@@ -50,6 +52,14 @@ export function useBetBuilder() {
 
   const bet =
     view && placingBet ? betToPlace(chips, view.rules, balanceCents) : null;
+  const setChips = (change: SetStateAction<BetChips>) => {
+    // Not in the updater, which Strict Mode runs twice.
+    const changed = typeof change === "function" ? change(chips) : change;
+    if (changed !== chips) {
+      soundPlayer.play("ui-click");
+    }
+    setHeldChips(change);
+  };
   const slide = (top: ChipDenomination) => {
     if (seat !== null) {
       setWindow(

@@ -7,10 +7,12 @@ import {
   screen,
 } from "@testing-library/react";
 import { Provider } from "jotai";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Hand, PlayerAction } from "@aceface/engine/blackjack";
 
+import { soundPlayer } from "@/audio/soundPlayer";
+import type { SoundName } from "@/audio/sounds";
 import { stubLocalStorage } from "@/lib/testing/fakeStorage";
 import { BottomBar } from "@/scene/blackjack/bar/BottomBar";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
@@ -31,6 +33,7 @@ const NINETEEN_V_ACE: Hand = ["HT", "DA", "S9", "C8"];
 const BLACKJACK_V_ACE: Hand = ["HA", "DA", "SK", "C8"];
 // Under the table's minimum bet.
 const BROKE_CENTS = 50;
+const THIRTY_CREDITS_CENTS = 3000;
 
 type Table = ReturnType<typeof sharedTable>;
 
@@ -65,6 +68,10 @@ function click(name: string): void {
   fireEvent.click(screen.getByRole("button", { name }));
 }
 
+function rightClick(name: string): void {
+  fireEvent.contextMenu(screen.getByRole("button", { name }));
+}
+
 function press(key: string, init: KeyboardEventInit = {}): void {
   fireEvent.keyDown(document.activeElement ?? document.body, { key, ...init });
 }
@@ -79,6 +86,7 @@ const ACTIONS = [
   ["Stand", "s", EIGHTS_V_SEVEN, { type: "stand" }],
   ["Double", "d", EIGHTS_V_SEVEN, { type: "double" }],
   ["Split", "p", EIGHTS_V_SEVEN, { type: "split" }],
+  ["Surrender", "r", EIGHTS_V_SEVEN, { type: "surrender" }],
   ["Take 5", "i", NINETEEN_V_ACE, { type: "insurance", take: true }],
   ["Decline", "n", NINETEEN_V_ACE, { type: "insurance", take: false }],
   ["Take", "i", BLACKJACK_V_ACE, { type: "evenMoney", take: true }],
@@ -279,5 +287,161 @@ describe("a table that isn't drawn in full yet", () => {
     click("Bet 25");
 
     expect(sent(table)).toEqual([[YOU, { type: "bet", amountCents: 2500 }]]);
+  });
+});
+
+describe("the bar's clicks", () => {
+  const played: Array<SoundName> = [];
+  beforeEach(() => {
+    played.length = 0;
+    vi.spyOn(soundPlayer, "play").mockImplementation((name) => {
+      played.push(name);
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** The sounds since this was last asked. */
+  function heard(): ReadonlyArray<SoundName> {
+    return played.splice(0);
+  }
+
+  it.each(ACTIONS)(
+    "come once from the %s button (%s) on %j",
+    (name, _key, shoeTop) => {
+      dealt(shoeTop);
+      heard();
+
+      click(name);
+
+      expect(heard()).toEqual(["ui-click"]);
+    },
+  );
+
+  it.each(ACTIONS)(
+    "come once from %s's key (%s) on %j",
+    (_name, key, shoeTop) => {
+      dealt(shoeTop);
+      heard();
+
+      press(key);
+
+      expect(heard()).toEqual(["ui-click"]);
+    },
+  );
+
+  it("don't come again as the table answers", () => {
+    const table = dealt(EIGHTS_V_SEVEN);
+    click("Hit");
+    heard();
+
+    act(() => table.play({ type: "hit", seat: YOU }));
+
+    expect(heard()).toEqual([]);
+  });
+
+  it("come once from Take marker", () => {
+    broke();
+
+    click("Take marker");
+
+    expect(heard()).toEqual(["ui-click"]);
+  });
+
+  it("don't come from an action the hand can't take", () => {
+    dealt(SIXTEEN_V_SEVEN);
+    heard();
+
+    click("Split");
+    press("p");
+
+    expect(heard()).toEqual([]);
+  });
+
+  it("don't come from a second press before the table answers", () => {
+    dealt(EIGHTS_V_SEVEN);
+    click("Hit");
+    heard();
+
+    click("Stand");
+    press("s");
+
+    expect(heard()).toEqual([]);
+  });
+
+  it("don't come from a press while the link is down", () => {
+    const table = dealt(EIGHTS_V_SEVEN);
+    act(() => table.status("reconnecting"));
+    heard();
+
+    click("Hit");
+    press("h");
+
+    expect(heard()).toEqual([]);
+  });
+
+  it("come once from a chip you add", () => {
+    shown(sharedTable({ seats: [YOU] }));
+
+    click("Add 25");
+
+    expect(heard()).toEqual(["ui-click"]);
+  });
+
+  it("come once from a chip you take off", () => {
+    shown(sharedTable({ seats: [YOU] }));
+    click("Add 25");
+    heard();
+
+    rightClick("Add 25, 1 in the bet");
+
+    expect(heard()).toEqual(["ui-click"]);
+  });
+
+  it("come once from a wheel event that adds several chips", () => {
+    shown(sharedTable({ seats: [YOU] }));
+
+    fireEvent.wheel(screen.getByRole("button", { name: "Add 25" }), {
+      deltaY: -300,
+    });
+
+    expect(heard()).toEqual(["ui-click"]);
+  });
+
+  it("come once from Clear", () => {
+    shown(sharedTable({ seats: [YOU] }));
+    click("Add 25");
+    heard();
+
+    click("Clear");
+
+    expect(heard()).toEqual(["ui-click"]);
+  });
+
+  it("don't come from a chip over your balance", () => {
+    shown(sharedTable({ seats: [YOU], balanceCents: THIRTY_CREDITS_CENTS }));
+    click("Add 25");
+    heard();
+
+    click("Add 25, 1 in the bet");
+
+    expect(heard()).toEqual([]);
+  });
+
+  it("don't come from taking off a chip that isn't in the bet", () => {
+    shown(sharedTable({ seats: [YOU] }));
+
+    rightClick("Add 25");
+
+    expect(heard()).toEqual([]);
+  });
+
+  it("don't come from sliding the chips", () => {
+    shown(sharedTable({ seats: [YOU] }));
+
+    click("Smaller chips");
+
+    expect(heard()).toEqual([]);
   });
 });

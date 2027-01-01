@@ -202,6 +202,15 @@ it("drops a sound asked for while it's suspended", async () => {
   expect(played()).toEqual([]);
 });
 
+it("drops a sound asked for before the suspend is through", async () => {
+  const player = await readyPlayer();
+  player.suspend();
+
+  player.play("knock");
+
+  expect(played()).toEqual([]);
+});
+
 it("plays again once it's resumed", async () => {
   const player = await readyPlayer();
   player.suspend();
