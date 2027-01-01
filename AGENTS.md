@@ -20,6 +20,8 @@ pnpm db:migrate:local  # db/migrations/ onto pnpm dev's Postgres database; the R
 pnpm db:migrate:preview     # the preview database: Workers Builds and the owner run it, never an agent
 pnpm db:migrate:production  # production's, the same
 pnpm db:reset:preview       # empties the preview database and migrates it again: the owner runs it, never an agent
+pnpm assets:pull  # the models and textures the checkout lacks; dev, build and the unit tests run it too
+pnpm assets:push  # uploads them to R2: the owner runs it, never an agent
 pnpm build       # cf build, output in .cloudflare/output/
 pnpm preview     # cf build, then vite preview
 pnpm typecheck   # cf workers types, then tsc -b over the per-folder tsconfigs
@@ -70,9 +72,10 @@ The repo is shaped like what `cf init` scaffolds for a Vite + React app, with th
   - `accounts/`: Better Auth, accounts with an email and a password, the emails and players' names.
   - `table/`: a Durable Object per table and the game it hosts, the tables players made and the list of them.
   - `lobby/`: a Durable Object per lobby, which holds a socket for everyone in it, and who goes in which.
+- `assets/`: downloads the files `assets.json` lists into the gitignored `public/assets/game/`, for the builds and the unit tests, and uploads them. The README's Game assets section covers both.
 - `db/`: Postgres, where the Worker keeps accounts, money, rounds, the lobbies and the tables players made. `migrations/` has the schema, `queries.sql` the queries, and `db/tests/run.sh` tests both, with podman or on the server in `POSTGRES_ADMIN_URL`. The rest is the local server, the tests' databases and the preview's reset. A change to the schema is a new file in `db/migrations/`, and one that's on `main` is never edited. A database applies the files it lacks in any order across branches, so a new one relies only on those on `main`.
 - `docs/rules.md` and `docs/scenarios/` for blackjack's rules, `docs/roulette.md` and `docs/scenarios/roulette/` for roulette's, and `DESIGN.md` for the design.
-- Source art lives in the private repo `~/Code/aceface-assets`. Only its builds under `public/assets/` belong in this repo, never the original files.
+- Source art lives in the private repo `~/Code/aceface-assets`. Its builds are in the R2 bucket `aceface-assets`, never in git, and `assets.json` lists them. Never commit one, or an original file.
 
 ## Read before you change
 
@@ -85,7 +88,7 @@ Each folder below has an `AGENTS.md` of its own, with the constraints its code c
 | `worker/table/`, the table's Durable Object, `/api/lobby`, a table's code or name                                    | `worker/table/AGENTS.md`                 |
 | `worker/lobby/`, the lobby's Durable Object, who's placed where, which tables a lobby has                            | `worker/lobby/AGENTS.md`                 |
 | `engine/`                                                                                                            | `engine/AGENTS.md`                       |
-| `app/scene/`, `public/assets/`, `app/lib/table.ts`, the models, cards, the shoe                                      | `app/scene/AGENTS.md`                    |
+| `app/scene/`, `assets.json`, `app/lib/table.ts`, the models, cards, the shoe                                         | `app/scene/AGENTS.md`                    |
 | `app/scene/blackjack/`: `bar/`, `badges/`, `panels/`, `pieces/`, chips, purses or keys                               | `app/scene/blackjack/AGENTS.md`          |
 | `app/scene/common/timeline/`, or anything that moves                                                                 | `app/scene/common/timeline/AGENTS.md`    |
 | `blackjack/timeline/`, `layout.ts`, `cardRests.ts`, `rack.ts` or `purse.ts` in `pieces/`, or what moves in blackjack | `app/scene/blackjack/timeline/AGENTS.md` |

@@ -2,6 +2,7 @@
 
 ```sh
 pnpm install
+export CLOUDFLARE_ACCOUNT_ID=... ASSETS_READ_TOKEN=...   # Game assets, below
 cp .dev.vars.example .dev.vars
 pnpm db:up
 pnpm db:migrate:local
@@ -98,6 +99,23 @@ The limits are in `worker/accounts/emailLimits.ts` and `worker/accounts/password
 
 Hashing a password takes about 90 ms of CPU, over the 10 ms a Worker gets on the Free plan, so accounts need Workers Paid.
 
+## Game assets
+
+The built models and textures are in a private R2 bucket, `aceface-assets`, and not in git. `aceface-assets`, the repo of the same name, builds them. `assets.json` lists each one's file name, size and sha256, and the name holds the start of the hash, so a changed file is a new one and the old one stays in the bucket for older commits.
+
+- `pnpm assets:pull` downloads what's missing into `public/assets/game/`, which is gitignored, and refuses a file that isn't the one listed. `pnpm dev`, `pnpm build` and the unit tests do the same first. With every file there it makes no request and needs no variables. The app is served the files from `/assets/game/` like the rest of `public/`, and never talks to R2.
+- `pnpm assets:push` uploads the listed files the bucket lacks, and deletes nothing. **You:** run it after `assets.json` changes and before pushing the branch, or its builds can't find the new files. It uses your `cf` login, or `CLOUDFLARE_API_TOKEN`.
+
+A pull needs two variables, `CLOUDFLARE_ACCOUNT_ID` and `ASSETS_READ_TOKEN`. To set it all up:
+
+1. **You:** create the bucket in the dashboard under R2 object storage, Create bucket, with the name `aceface-assets` and no jurisdiction. Leave its public access off.
+2. **You:** run `pnpm assets:push` in a checkout that has the files in `public/assets/game/`.
+3. **You:** create the token in the dashboard under R2 object storage, Overview, Account Details, Manage next to API Tokens, Create Account API token, with the permission **Admin Read only**. That reads every bucket in the account. Object Read only, which can be limited to one bucket, doesn't work with the API the pull uses. Copy the token's value, not the access key.
+4. **You:** set both variables in three places:
+   - GitHub Actions secrets, in the repo's Settings, Secrets and variables, Actions. Add them under Dependabot there too, since its PRs can't read the Actions ones.
+   - Workers Builds' build variables, type Secret, in the production settings and under Previews Base, as listed under Deploys. A preview that already exists needs them in its own settings.
+   - Your own shell, such as in `~/.zshrc`.
+
 ## Accounts and databases
 
 Production and previews each have a Postgres database, so a preview never touches a real wallet. How to set one up is under Postgres, below. The ids of their Hyperdrive configs and Turnstile's site key are in `cloudflare.resources.ts`. None of them is secret.
@@ -139,6 +157,7 @@ The build settings live in the Cloudflare dashboard (Workers & Pages, `aceface`,
 - Preview command: `pnpm db:migrate:preview && pnpm exec cf previews deploy`
 
 - Build variables, type Secret: `PRODUCTION_MIGRATION_DATABASE_URL` in the production settings only, and `PREVIEW_MIGRATION_DATABASE_URL` under Previews Base. Never put production's under Previews Base, since a PR's code can read everything there
+- Build variables, type Secret, in both: `CLOUDFLARE_ACCOUNT_ID` and `ASSETS_READ_TOKEN`, which download the game's assets
 
 The preview command is under Previews Base. A preview copies those settings when it's created, so a change there doesn't reach the previews that already exist. Change it in each one's own settings too. A preview made before Postgres keeps `pnpm run verify` as its build command and has no migration variable, so its builds fail until its own settings have both.
 

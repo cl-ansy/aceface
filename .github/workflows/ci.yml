@@ -19,14 +19,24 @@ jobs:
       - run: pnpm run lint
       - run: pnpm run typecheck
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      - &cached-assets
+        uses: actions/cache@v5
+        with:
+          path: public/assets/game
+          key: assets-${{ hashFiles('assets.json') }}
       - run: pnpm run build
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env: &assets-access
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ASSETS_READ_TOKEN: ${{ secrets.ASSETS_READ_TOKEN }}
   unit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+      - *cached-assets
       - run: pnpm run test --project unit
+        env: *assets-access
   db:
     runs-on: ubuntu-latest
     services: &postgres
