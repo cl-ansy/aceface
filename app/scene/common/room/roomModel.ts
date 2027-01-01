@@ -1,9 +1,9 @@
+import { assetPath } from "@/lib/assets";
 import type { Placement } from "@/lib/table";
-import type { AssetPath } from "@/scene/common/loaders/loadingProgress";
 
 import type { GameName } from "../../../../apiContract.ts";
 
-export const ROOM_MODEL_PATH: AssetPath = "/assets/models/Room.glb";
+export const ROOM_MODEL_PATH = assetPath("models/Room.glb");
 
 /** The lamp over a table, in the table's axes. */
 export const ROOM_LAMP_MESH = "RoomLamp";

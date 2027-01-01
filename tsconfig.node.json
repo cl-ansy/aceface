@@ -5,6 +5,7 @@
     "types": ["node"]
   },
   "include": [
+    "assets",
     "db",
     "apiContract.test.ts",
     "worker/testing/cloudflareWorkers.ts",

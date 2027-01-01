@@ -15,6 +15,9 @@ node_modules
 # production
 /build
 
+# the game's models and textures, which pnpm assets:pull downloads
+/public/assets/
+
 # misc
 .DS_Store
 *.pem

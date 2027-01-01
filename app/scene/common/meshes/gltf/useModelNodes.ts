@@ -4,8 +4,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { useLoader, useThree } from "@react-three/fiber";
 
+import type { AssetPath } from "@/lib/assets";
 import { getKtx2Loader } from "@/scene/common/loaders/ktx2Loader";
-import type { AssetPath } from "@/scene/common/loaders/loadingProgress";
 import { recordLoadedBytes } from "@/scene/common/loaders/loadingProgress";
 
 export type ModelNodes = Readonly<Record<string, Object3D>>;

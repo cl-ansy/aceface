@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import cardList from "/public/assets/cards/cards.json?raw";
-import cardTexture from "/public/assets/cards/cards.ktx2?inline";
-
 import { HIDDEN_CARD } from "@aceface/engine/blackjack";
 import { DECK } from "@aceface/engine";
 
+import { ASSET_PATHS, assetPath } from "@/lib/assets";
+import { readAsset, readAssetText } from "@/lib/testing/readAsset";
 import {
   BACK_LAYER,
   CARD_BACK,
@@ -17,27 +16,27 @@ import {
 
 const LAYER_COUNT_OFFSET = 32;
 
-const cardFiles = Object.keys(import.meta.glob("/public/assets/cards/*"));
-
-function bytesOf(dataUrl: string): Uint8Array {
-  const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
-  return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-}
+const CARD_LIST_PATH = assetPath("cards/cards.json");
 
 describe("the card texture", () => {
   it("is the only card file beside its layer list", () => {
-    expect(cardFiles.toSorted()).toEqual([
-      "/public/assets/cards/cards.json",
-      "/public" + CARD_TEXTURE_PATH,
-    ]);
+    const cardFiles = ASSET_PATHS.filter((path) => path.includes("/cards/"));
+
+    expect(cardFiles.toSorted()).toEqual(
+      [CARD_LIST_PATH, CARD_TEXTURE_PATH].toSorted(),
+    );
   });
 
-  it("lists its layers in CARD_NAMES order", () => {
-    expect(z.array(z.string()).parse(JSON.parse(cardList))).toEqual(CARD_NAMES);
+  it("lists its layers in CARD_NAMES order", async () => {
+    expect(
+      z
+        .array(z.string())
+        .parse(JSON.parse(await readAssetText(CARD_LIST_PATH))),
+    ).toEqual(CARD_NAMES);
   });
 
-  it("has a layer for every name", () => {
-    const view = new DataView(bytesOf(cardTexture).buffer);
+  it("has a layer for every name", async () => {
+    const view = new DataView((await readAsset(CARD_TEXTURE_PATH)).buffer);
 
     expect(view.getUint32(LAYER_COUNT_OFFSET, true)).toBe(CARD_NAMES.length);
   });

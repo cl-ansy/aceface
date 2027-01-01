@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import glbDataUrl from "/public/assets/models/Blackjack.glb?inline";
+import { readAsset } from "@/lib/testing/readAsset";
 import {
   CARD_MESH,
   TABLE_MODEL_MESHES,
+  TABLE_MODEL_PATH,
 } from "@/scene/common/meshes/gltf/tableModel";
 import { readGltfJson } from "@/scene/common/meshes/gltf/testing";
 
@@ -11,9 +12,9 @@ import { readGltfJson } from "@/scene/common/meshes/gltf/testing";
 // which is the order createCardInstances gives their materials.
 const CARD_SIDE_MATERIALS = ["CardFace", "CardBack", "CardEdge"];
 
-describe("Blackjack.glb", () => {
-  const gltf = readGltfJson(glbDataUrl);
+const gltf = readGltfJson(await readAsset(TABLE_MODEL_PATH));
 
+describe("Blackjack.glb", () => {
   it("has a mesh node for exactly the meshes the scene uses", () => {
     const meshNodes = gltf.nodes
       .filter((node) => node.mesh !== undefined)

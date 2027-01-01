@@ -41,11 +41,10 @@ const BUNDLED_DEPENDENCIES = [
 const unitProject = defineProject({
   plugins: [react()],
   resolve: { tsconfigPaths: true },
-  // Lets tests import the GLB's and a card's bytes.
-  assetsInclude: ["**/*.glb", "**/*.ktx2"],
   test: {
     name: "unit",
     isolate: false,
+    globalSetup: ["assets/pullForTests.ts"],
     sequence: { groupOrder: OTHER_TESTS_ORDER },
     include: [UNIT_FILES],
     exclude: [...EXCLUDED, DB_FILES, WORKER_FILES, SIMULATION_FILES],

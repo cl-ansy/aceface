@@ -2,6 +2,8 @@ import type { CardName } from "@aceface/engine";
 import { DECK } from "@aceface/engine";
 import { MAX_DECK_COUNT, HIDDEN_CARD } from "@aceface/engine/blackjack";
 
+import { assetPath } from "@/lib/assets";
+
 export const CARD_BACK = "Back";
 export type CardTextureName = CardName | typeof CARD_BACK;
 export const CARD_NAMES: ReadonlyArray<CardTextureName> = [...DECK, CARD_BACK];
@@ -31,4 +33,4 @@ export const CARD_THICKNESS = 0.003;
 export const CARD_BOW = 0.02;
 
 /** Every card face and the back, one layer each in CARD_NAMES order. */
-export const CARD_TEXTURE_PATH = "/assets/cards/cards.ktx2";
+export const CARD_TEXTURE_PATH = assetPath("cards/cards.ktx2");

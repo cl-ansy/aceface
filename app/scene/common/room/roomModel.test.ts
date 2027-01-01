@@ -1,12 +1,16 @@
 import { expect, it } from "vitest";
 
-import glbDataUrl from "/public/assets/models/Room.glb?inline";
 import { LOBBY_MIXES } from "@/lib/testing/lobbyMixes";
+import { readAsset } from "@/lib/testing/readAsset";
 import { readGltfJson } from "@/scene/common/meshes/gltf/testing";
-import { floorNode, ROOM_NODES } from "@/scene/common/room/roomModel";
+import {
+  floorNode,
+  ROOM_MODEL_PATH,
+  ROOM_NODES,
+} from "@/scene/common/room/roomModel";
 
-it("Room.glb has a mesh node for exactly the meshes the scene uses", () => {
-  const meshNodes = readGltfJson(glbDataUrl)
+it("Room.glb has a mesh node for exactly the meshes the scene uses", async () => {
+  const meshNodes = readGltfJson(await readAsset(ROOM_MODEL_PATH))
     .nodes.filter((node) => node.mesh !== undefined)
     .map((node) => node.name);
 
