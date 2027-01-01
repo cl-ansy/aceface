@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   chmod,
+  copyFile,
   mkdir,
   mkdtemp,
   open,
@@ -279,6 +280,15 @@ it("refuses the file's malformed token without printing it", async () => {
 
   expect(inspect(error)).toMatch(
     /^(?!.*SEKRET)Error: ASSETS_READ_TOKEN has a space/s,
+  );
+});
+
+it("says what to set when .env.local is the example with nothing filled in", async () => {
+  unsetVariables();
+  await copyFile(path.join(import.meta.dirname, "..", ".env.example"), envFile);
+
+  await expect(pullAssets([ASSET], dir, envFile)).rejects.toThrow(
+    `missing or the wrong size for assets.json: ${ASSET.file}. To download them, set ASSETS_READ_TOKEN and CLOUDFLARE_ACCOUNT_ID`,
   );
 });
 
