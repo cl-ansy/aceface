@@ -1,8 +1,11 @@
+import type { Store } from "jotai";
+
 import type { SoundPlayer } from "@/audio/soundPlayer";
 import type { SoundName } from "@/audio/sounds";
 import type { SoundCue } from "@/scene/common/timeline/moves";
 import { hashSeed, seededRandom } from "@/scene/common/timeline/random";
 import type { CueListener } from "@/scene/common/timeline/soundCues";
+import { displayedViewAtom, yourSeatsAtom } from "@/state/tableViews";
 
 const FULL_GAIN = 1;
 const OTHER_SEATS_GAIN = 0.4;
@@ -20,6 +23,20 @@ const GAIN_JITTER = 0.15;
 const JITTER_SEED = hashSeed("table-sounds");
 
 type Played = { readonly at: number; readonly level: number };
+
+/**
+ * Whether the chips on the felt at a seat are yours. A player who left
+ * mid-round still has chips there until it ends, whoever has the seat now.
+ * The latest view can have dropped the round before its chips move, so the
+ * displayed one says who left.
+ */
+export function areChipsYours(store: Store, seat: number): boolean {
+  const departed = store.get(displayedViewAtom)?.round?.departedSeats ?? [];
+  return (
+    store.get(yourSeatsAtom).some((yours) => yours.seat === seat) &&
+    !departed.some((left) => left === seat)
+  );
+}
 
 /** Plays a table's cues, one of each sound at a time, with other seats' chips quieter than yours. */
 export function createTableSounds(

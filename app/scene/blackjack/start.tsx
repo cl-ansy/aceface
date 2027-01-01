@@ -8,7 +8,10 @@ import type {
   PageWindow,
   ServerAccess,
 } from "@/connection/createTableConnection";
-import { createTableSounds } from "@/scene/blackjack/tableSounds";
+import {
+  areChipsYours,
+  createTableSounds,
+} from "@/scene/blackjack/tableSounds";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import {
   BLACKJACK_ASSETS,
@@ -17,7 +20,6 @@ import {
 import { bindMotionPreferences } from "@/scene/common/timeline/motionPreferences";
 import type { MotionWindow } from "@/scene/common/timeline/motionPreferences";
 import { bindTableConnection } from "@/state/bindTableConnection";
-import { yourSeatsAtom } from "@/state/tableViews";
 
 export { default } from "@/scene/blackjack/Blackjack";
 
@@ -32,7 +34,7 @@ export function startBlackjack(
   const timeline = createTimeline({
     onWake: () => invalidate(),
     onCues: createTableSounds(soundPlayer, (seat) =>
-      store.get(yourSeatsAtom).some((yours) => yours.seat === seat),
+      areChipsYours(store, seat),
     ),
   });
   // Until its scene mounts, which it may never do.
