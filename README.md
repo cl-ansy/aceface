@@ -105,13 +105,15 @@ The built models and textures are in a private R2 bucket, `aceface-assets`, and 
 
 `pnpm assets:pull` downloads what's missing into `public/assets/game/`, which is gitignored, and refuses a file that isn't the one listed. `pnpm dev`, `pnpm build` and the unit tests do the same first. With every file there it makes no request and needs no variables. The app is served the files from `/assets/game/` like the rest of `public/`, and never talks to R2.
 
+Browsers keep these files for a year, so a name that doesn't exist has to answer 404 and never the app's page: after changing `public/_headers` or the `assets` settings in `cloudflare.config.ts`, check that `curl -I <preview URL>/assets/game/missing.glb` says 404, on a deploy, since `vite preview` answers 200.
+
 To change a file:
 
 1. In `aceface-assets`, build it and run `pnpm export`.
 2. **You:** run `pnpm upload` there.
 3. Copy its entries from that repo's manifest into `assets.json` here, with the keys sorted.
 
-To try a file before it's uploaded, do step 3 first and copy the file into `public/assets/game/` under its hashed name. Upload it before you push the branch, or its builds can't find it.
+To try a file before it's uploaded, do step 3 first and copy it from that repo's `dist/` into `public/assets/game/` under the same name. Upload it before you push the branch, or its builds can't find it.
 
 A pull needs two variables, `CLOUDFLARE_ACCOUNT_ID` and `ASSETS_READ_TOKEN`. To set it all up:
 
