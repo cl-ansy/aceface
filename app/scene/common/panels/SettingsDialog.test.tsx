@@ -4,7 +4,9 @@ import { createStore, Provider } from "jotai";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { stubLocalStorage } from "@/lib/testing/fakeStorage";
+import { useTableShortcuts } from "@/scene/blackjack/bar/useTableShortcuts";
 import { SettingsDialog } from "@/scene/common/panels/SettingsDialog";
+import { useRouletteShortcuts } from "@/scene/roulette/hud/useRouletteShortcuts";
 import { effectsVolumeAtom, isSoundMutedAtom } from "@/state/soundSettings";
 
 beforeEach(stubLocalStorage);
@@ -14,10 +16,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function openSettings() {
+const noKeys = () => undefined;
+
+function TableKeys({ useKeys }: { useKeys: () => void }) {
+  useKeys();
+  return null;
+}
+
+/** The sheet, over a table whose keys these are. */
+function openSettings(useKeys: () => void = noKeys) {
   const store = createStore();
   render(
     <Provider store={store}>
+      <TableKeys useKeys={useKeys} />
       <SettingsDialog isOpen onOpenChange={() => undefined} />
     </Provider>,
   );
@@ -66,6 +77,17 @@ it.each([
   const store = openSettings();
 
   fireEvent.keyDown(control(), { key: "q" });
+
+  expect(store.get(isSoundMutedAtom)).toBe(true);
+});
+
+it.each([
+  ["blackjack", () => useTableShortcuts(null)],
+  ["roulette", useRouletteShortcuts],
+])("mutes once on Q over %s's own keys", (_, useKeys) => {
+  const store = openSettings(useKeys);
+
+  fireEvent.keyDown(soundSwitch(), { key: "q" });
 
   expect(store.get(isSoundMutedAtom)).toBe(true);
 });

@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { KeyboardEvent } from "react";
+import type { CSSProperties, KeyboardEvent } from "react";
 import { useAtom } from "jotai";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/Dialog";
@@ -26,6 +26,9 @@ export function SettingsDialog({
   const openerFocus = useOpenerFocus(isOpen);
   const soundId = useId();
   const volumeId = useId();
+  const sliderFill: CSSProperties & Record<`--${string}`, number> = {
+    "--slider-fraction": volume / MAX_VOLUME,
+  };
 
   // The table's keys are off while a dialog is open.
   function onKeyDown(event: KeyboardEvent) {
@@ -77,8 +80,8 @@ export function SettingsDialog({
               min={0}
               max={MAX_VOLUME}
               value={volume}
-              className="accent-accent focus-visible:focus-ring h-12 min-w-0
-                flex-1"
+              className="slider focus-visible:focus-ring h-12 min-w-0 flex-1"
+              style={sliderFill}
               onChange={(event) => setVolume(Number(event.target.value))}
             />
             {/* The slider says its value itself. */}
