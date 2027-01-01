@@ -8,7 +8,8 @@ import {
   SHOE_POSE,
 } from "@/scene/blackjack/pieces/layout";
 import type { PieceKey } from "@/scene/blackjack/pieces/layout";
-import type { PieceTarget } from "@/scene/common/timeline/moves";
+import { isFaceDown } from "@/scene/common/meshes/pose";
+import type { PieceTarget, SoundCue } from "@/scene/common/timeline/moves";
 import type { Move } from "@/scene/blackjack/timeline/moves";
 import type { JitterIn } from "@/scene/common/timeline/moves";
 import {
@@ -20,13 +21,16 @@ import {
   stayPut,
 } from "@/scene/blackjack/timeline/paths";
 import {
+  CARD_TAP_MS,
   CHIP_MS,
   COLLECT_STAGGER_MS,
   DEAL_DRAW_MS,
+  DEAL_MS,
   DEAL_PULL_MS,
   DEAL_RISE_MS,
   DEAL_TURN_MS,
   FLIP_MS,
+  HOLE_CARD_SNAP_MS,
   REVEAL_PULL_MS,
   SLIDE_MS,
 } from "@/scene/blackjack/timeline/timing";
@@ -46,6 +50,25 @@ const DEAL_JITTER_IN: JitterIn = {
   easing: easeOutCubic,
 };
 
+function cardCue(
+  sound: SoundCue["sound"],
+  atMs: number,
+  isLanding = false,
+): SoundCue {
+  return { sound, atMs, seat: null, isLanding };
+}
+
+/** A card dealt face down makes no turn's sound, which says only what its back shows. */
+function dealCues(target: PieceTarget): ReadonlyArray<SoundCue> {
+  return [
+    cardCue("card-draw", 0),
+    ...(isFaceDown(target.pose)
+      ? []
+      : [cardCue("card-turn", DEAL_DRAW_MS + DEAL_PULL_MS + DEAL_RISE_MS)]),
+    cardCue("card-land", DEAL_MS - CARD_TAP_MS, true),
+  ];
+}
+
 export function enterMove(key: PieceKey, target: PieceTarget): Move {
   const base = {
     key,
@@ -64,6 +87,7 @@ export function enterMove(key: PieceKey, target: PieceTarget): Move {
     from: SHOE_POSE,
     path: dealPath(target.pose),
     jitterIn: DEAL_JITTER_IN,
+    cues: dealCues(target),
   };
 }
 
@@ -104,6 +128,9 @@ export function flipMove(key: PieceKey, to: PieceTarget): Move {
       layer: to.layer,
       atMs: REVEAL_PULL_MS + FLIP_MS / 2,
     },
+    cues: [
+      cardCue("hole-card-flip", REVEAL_PULL_MS + FLIP_MS - HOLE_CARD_SNAP_MS),
+    ],
   };
 }
 
@@ -124,6 +151,7 @@ function cardLeaveMove(
   target: PieceTarget,
   order: number,
   discards: number,
+  cues: ReadonlyArray<SoundCue>,
 ): Move {
   const isShoe = key === "shoe";
   return {
@@ -136,24 +164,32 @@ function cardLeaveMove(
       : collectPath(discardPose(Math.max(discards + order, 0) + 1)),
     layer: target.layer,
     layerChange: null,
+    cues,
   };
 }
 
 /**
  * The cards `next` no longer has, going to the discard holder one after another,
  * the last dealt first, so none rises through a card lying on it. Each lands
- * on the `discards` there and the cards before it.
+ * on the `discards` there and the cards before it. They make one sound
+ * between them, as the first sets off.
  */
 export function cardLeaveMoves(
   current: ReadonlyMap<PieceKey, PieceTarget>,
   next: ReadonlyMap<PieceKey, PieceTarget>,
   discards: number,
 ): ReadonlyArray<Move> {
-  const moves: Array<Move> = [];
-  for (const [key, target] of [...current].toReversed()) {
-    if (!next.has(key) && !isChipKey(key)) {
-      moves.push(cardLeaveMove(key, target, moves.length, discards));
-    }
-  }
-  return moves;
+  const leaving = [...current]
+    .toReversed()
+    .filter(([key]) => !next.has(key) && !isChipKey(key));
+  const firstCard = leaving.find(([key]) => key !== "shoe")?.[0];
+  return leaving.map(([key, target], order) =>
+    cardLeaveMove(
+      key,
+      target,
+      order,
+      discards,
+      key === firstCard ? [cardCue("card-discard", 0)] : [],
+    ),
+  );
 }

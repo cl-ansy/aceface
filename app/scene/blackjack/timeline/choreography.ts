@@ -4,7 +4,7 @@ import type { SeatNumber, ClientEvent } from "@aceface/engine/blackjack";
 import type { ChipDenomination } from "@/lib/chips";
 import { chipStack } from "@/scene/blackjack/pieces/chipStack";
 import type { ChipKey, PieceKey } from "@/scene/blackjack/pieces/layout";
-import type { PieceTarget } from "@/scene/common/timeline/moves";
+import type { PieceTarget, SoundCue } from "@/scene/common/timeline/moves";
 import {
   chipIndex,
   chipSeat,
@@ -89,6 +89,12 @@ function chipLeaveMove(
   };
 }
 
+type ChipSound = "chip-land" | "chips-to-rack" | "chips-from-rack";
+
+function chipCue(sound: ChipSound, seat: SeatNumber, atMs: number): SoundCue {
+  return { sound, atMs, seat, isLanding: sound !== "chips-from-rack" };
+}
+
 type PassMove = Move & { readonly kind: "pass" };
 
 /**
@@ -98,6 +104,7 @@ type PassMove = Move & { readonly kind: "pass" };
  */
 function payoutMove(
   event: ClientEvent,
+  seat: SeatNumber,
   index: number,
   denomination: ChipDenomination,
   from: RackSpot,
@@ -105,21 +112,32 @@ function payoutMove(
   home: Pose | RackSpot,
 ): PassMove {
   const rest = stackPose(spot, index);
+  const isForChange = "waitMs" in home;
+  const segments = [
+    ...outOfRackSegments(from.pose, rest),
+    { to: rest, durationMs: PAYOUT_HOLD_MS, easing: easeInOutCubic },
+    ...(isForChange
+      ? intoRackPath(home.pose, home.waitMs)(rest)
+      : [{ to: home, durationMs: CHIP_MS, easing: easeInOutCubic }]),
+  ];
   return {
     kind: "pass",
     piece: "chip",
     seed: `payout:${event.seq}:${index}`,
     from: from.pose,
     delayMs: from.waitMs,
-    path: () => [
-      ...outOfRackSegments(from.pose, rest),
-      { to: rest, durationMs: PAYOUT_HOLD_MS, easing: easeInOutCubic },
-      ...("waitMs" in home
-        ? intoRackPath(home.pose, home.waitMs)(rest)
-        : [{ to: home, durationMs: CHIP_MS, easing: easeInOutCubic }]),
-    ],
+    path: () => segments,
     layer: chipLayerIndex(denomination),
     layerChange: null,
+    cues: [
+      chipCue("chips-from-rack", seat, 0),
+      chipCue("chip-land", seat, CHIP_MS),
+      chipCue(
+        isForChange ? "chips-to-rack" : "chip-land",
+        seat,
+        trackDuration({ segments }),
+      ),
+    ],
   };
 }
 
@@ -246,6 +264,7 @@ function boxChipEnterMove(key: ChipKey, target: PieceTarget, from: Pose): Move {
     layer: target.layer,
     layerChange: null,
     jitterIn: null,
+    cues: [chipCue("chip-land", chipSeat(key), CHIP_MS)],
   };
 }
 
@@ -353,11 +372,16 @@ function purseMoves(
           chipDenomination(target.layer),
           outMs,
         );
+        const segments = outOfRackSegments(from, target.pose);
         moves.push({
           ...base,
           delayMs: outMs + waitMs,
           from,
-          path: () => outOfRackSegments(from, target.pose),
+          path: () => segments,
+          cues: [
+            chipCue("chips-from-rack", seat, 0),
+            chipCue("chip-land", seat, trackDuration({ segments })),
+          ],
         });
       }
     }
@@ -436,9 +460,13 @@ function intoTheRack(
     chipDenomination(target.layer),
     delayMs + CHIP_MS,
   );
-  const move = chipLeaveMove(key, target, delayMs, intoRackPath(into, waitMs));
-  rackInEnds.push(moveEndMs(move, target.pose));
-  return move;
+  const path = intoRackPath(into, waitMs);
+  const durationMs = trackDuration({ segments: path(target.pose) });
+  rackInEnds.push(delayMs + durationMs);
+  return {
+    ...chipLeaveMove(key, target, delayMs, path),
+    cues: [chipCue("chips-to-rack", chipSeat(key), durationMs)],
+  };
 }
 
 /** A chip that goes at once, as another shows in its place. */
@@ -473,6 +501,7 @@ function payoutChips(
     return [];
   }
   const [betKey, { pose: betBase }] = paidBeside;
+  const seat = chipSeat(betKey);
   const spot = payoutPose(
     betBase,
     leaving.map(([, { pose }]) => pose),
@@ -480,11 +509,11 @@ function payoutChips(
   return chipStack(paidCents).map((denomination, index) => {
     const from = rack(denomination, 0);
     const moveTo = (home: Pose | RackSpot) =>
-      payoutMove(event, index, denomination, from, spot, home);
+      payoutMove(event, seat, index, denomination, from, spot, home);
     const lands = moveTo(stackPose(spot, index));
     return {
       kind: "payout",
-      seat: chipSeat(betKey),
+      seat,
       layer: lands.layer,
       landsMs: moveEndMs(lands, lands.from),
       denomination,
@@ -496,8 +525,10 @@ function payoutChips(
 function betChip(resting: RestingChip, delayMs: number): HomingChip {
   const [key, target] = resting;
   const seat = chipSeat(key);
-  const moveTo = (home: Pose) =>
-    chipLeaveMove(key, target, delayMs, slidePath(home, CHIP_MS));
+  const moveTo = (home: Pose) => ({
+    ...chipLeaveMove(key, target, delayMs, slidePath(home, CHIP_MS)),
+    cues: [chipCue("chip-land", seat, CHIP_MS)],
+  });
   return {
     kind: "bet",
     seat,

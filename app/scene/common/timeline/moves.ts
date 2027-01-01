@@ -1,3 +1,4 @@
+import type { SoundName } from "@/audio/sounds";
 import type { Pose } from "@/scene/common/meshes/pose";
 import type {
   Easing,
@@ -24,12 +25,25 @@ export type JitterIn = {
 /** How a piece gets from where it is to where it's going. */
 export type Path = (from: Pose) => ReadonlyArray<Segment>;
 
+/** A sound a move makes on its way. It never says which card or what result. */
+export type SoundCue = {
+  readonly sound: SoundName;
+  /** From the start of the piece's track. */
+  readonly atMs: number;
+  /** The seat whose chips make it, or null for a card. */
+  readonly seat: number | null;
+  /** Whether it's still heard when the table skips its motion. */
+  readonly isLanding: boolean;
+};
+
 type MoveBase<Piece> = {
   readonly piece: Piece;
   readonly delayMs: number;
   readonly path: Path;
   readonly layer: number;
   readonly layerChange: LayerChange | null;
+  /** None for a move that makes no sound. Each comes by the end of the track, or no frame may come to play it. */
+  readonly cues?: ReadonlyArray<SoundCue>;
 };
 
 /**
