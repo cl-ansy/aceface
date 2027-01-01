@@ -13,8 +13,10 @@ import {
   NO_TABLE_STATS,
 } from "@aceface/engine/blackjack";
 
+import { soundPlayer } from "@/audio/soundPlayer";
 import type { BlackjackTypes, TableConnection } from "@/connection/blackjack";
 import { announcement } from "@/scene/blackjack/announce";
+import { firstTurnHand, resultSounds } from "@/scene/blackjack/seatSounds";
 import type { Timeline } from "@/scene/blackjack/timeline/timeline";
 import { isSameSummary } from "@/scene/common/timeline/resultsHold";
 import { bindTable } from "@/state/bindTable";
@@ -29,7 +31,7 @@ import {
 } from "@/state/play";
 import { heldSeat } from "@/state/seatHistory";
 import type { HandsLeft, SeatHistory } from "@/state/seatHistory";
-import { announcementAtom } from "@/state/table";
+import { announcementAtom, roundOpenAtom } from "@/state/table";
 import {
   BLACKJACK_GAME_ATOMS,
   displayedViewAtom,
@@ -85,6 +87,13 @@ function isStillOut(
     : isSameRound(before.round, after.round);
 }
 
+function isActing({ round }: TableView, handId: number): boolean {
+  return (
+    round !== null &&
+    round.hands.some(({ id, status }) => id === handId && status === "acting")
+  );
+}
+
 const HANDS_LEFT: HandsLeft<BlackjackTypes> = {
   hasHand,
   isStillOut,
@@ -108,7 +117,7 @@ function reset(store: Store): void {
   store.set(timeWarningAtom, null);
 }
 
-/** Keeps the last round, the stats, what's announced, your decisions and the countdown for one connection. */
+/** Keeps the last round, the stats, what's announced, your seat's sounds, your decisions and the countdown for one connection. */
 function startSession(
   store: Store,
   timeline: Timeline,
@@ -122,8 +131,33 @@ function startSession(
   });
   // The last round the scene has shown, which it stops showing once cleared.
   let lastRoundShown: RoundSummary | null = null;
+  const seatAt = (seq: number) => seatHistory.seatAt(seq);
+  // Your hand whose turn has come but hasn't sounded.
+  let turnHand: number | null = null;
+  // With reduced motion a turn lands before the table takes an action on it.
+  // The latest view says so first when it's over, as when you've left the hand.
+  const soundTurnOnceOpen = () => {
+    if (turnHand === null || !store.get(roundOpenAtom)) {
+      return;
+    }
+    const view = store.get(tableViewAtom);
+    if (view !== null && isActing(view, turnHand)) {
+      soundPlayer.play("your-turn");
+    }
+    turnHand = null;
+  };
+  const stopHearingOpen = store.sub(roundOpenAtom, soundTurnOnceOpen);
   return {
     received(message) {
+      // Here, since the round opens before the store has the message's view.
+      if (
+        message.kind === "snapshot" ||
+        (message.kind === "update" &&
+          turnHand !== null &&
+          !isActing(message.view, turnHand))
+      ) {
+        turnHand = null;
+      }
       // A round that ended unseen is taken as your seat's. A view doesn't say
       // who sat there.
       if (
@@ -166,7 +200,12 @@ function startSession(
           );
         }
       }
-      const text = announcement(landed, (seq) => seatHistory.seatAt(seq));
+      for (const sound of resultSounds(landed, seatAt)) {
+        soundPlayer.play(sound);
+      }
+      turnHand = firstTurnHand(landed, seatAt) ?? turnHand;
+      soundTurnOnceOpen();
+      const text = announcement(landed, seatAt);
       if (text !== null) {
         // Counted from the store's last id, so a rebinding never reuses one.
         const id = (store.get(announcementAtom)?.id ?? 0) + 1;
@@ -174,7 +213,10 @@ function startSession(
       }
     },
     gaveUp: () => store.set(pendingDecisionAtom, null),
-    stop: stopCounting,
+    stop() {
+      stopCounting();
+      stopHearingOpen();
+    },
   };
 }
 
