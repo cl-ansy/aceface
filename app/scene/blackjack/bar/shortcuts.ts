@@ -5,10 +5,11 @@ import {
   PLAY_ACTION_LABELS,
   PLAY_ACTIONS,
 } from "@/scene/blackjack/bar/actionSlots";
-import { MARKER_KEY } from "@/scene/common/hud/tableKeys";
+import { MARKER_KEY, MUTE_KEY } from "@/scene/common/hud/tableKeys";
 import type { Shortcut } from "@/scene/common/hud/tableKeys";
 
-type TableAction = LegalAction | "bet" | "sit" | "takeMarker" | "showShortcuts";
+type TableAction =
+  LegalAction | "bet" | "sit" | "takeMarker" | "mute" | "showShortcuts";
 
 type ActionKeys =
   string | { readonly take: string; readonly decline: string } | null;
@@ -29,6 +30,7 @@ export const TABLE_KEYS = {
   leave: "L",
   // The box is the target, and a key couldn't say which one.
   sit: null,
+  mute: MUTE_KEY,
   showShortcuts: "?",
 } as const satisfies Readonly<Record<TableAction, ActionKeys>>;
 
@@ -48,6 +50,7 @@ export const SHORTCUTS: ReadonlyArray<Shortcut> = [
   { key: TABLE_KEYS.sitOut, label: "Sit out the round" },
   { key: TABLE_KEYS.takeMarker, label: "Take marker" },
   { key: TABLE_KEYS.leave, label: "Leave your seat" },
+  { key: TABLE_KEYS.mute, label: "Turn sound on or off" },
   { key: TABLE_KEYS.showShortcuts, label: "Show these shortcuts" },
 ];
 
@@ -75,10 +78,11 @@ export function shortcutAction(
   return null;
 }
 
-/** What a key does at the table: an action to send, or a marker to take. */
+/** What a key does at the table: an action to send, a marker to take, or the sound to turn on or off. */
 export type KeyAction =
   | { readonly kind: "send"; readonly action: PlayerAction }
-  | { readonly kind: "takeMarker" };
+  | { readonly kind: "takeMarker" }
+  | { readonly kind: "toggleMute" };
 
 /** What the table's buttons could do now, which is all a key can do. */
 export type KeyContext = {
@@ -92,6 +96,9 @@ export type KeyContext = {
 export function keyAction(key: string, context: KeyContext): KeyAction | null {
   if (key === TABLE_KEYS.takeMarker) {
     return context.canTakeMarker ? { kind: "takeMarker" } : null;
+  }
+  if (key === TABLE_KEYS.mute) {
+    return { kind: "toggleMute" };
   }
   if (key === TABLE_KEYS.bet) {
     return context.betCents === null

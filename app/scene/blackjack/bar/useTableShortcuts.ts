@@ -13,11 +13,13 @@ import {
 } from "@/state/blackjackAtoms";
 import { isTableShownAtom } from "@/state/lobbyScene";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
+import { isSoundMutedAtom } from "@/state/soundSettings";
 
 const NO_ACTIONS: ReadonlyArray<LegalAction> = [];
 
 /**
- * A key for each of your seat's actions, sent as its button would send it.
+ * A key for each of your seat's actions, sent as its button would send it, and
+ * one for the sound.
  * `betCents` is what B places, null while there's no bet to place. Nothing is
  * played on a table that isn't drawn yet.
  */
@@ -28,6 +30,7 @@ export function useTableShortcuts(betCents: number | null) {
   const takeMarker = useSetAtom(takeMarkerAtom);
   const isTableShown = useAtomValue(isTableShownAtom);
   const setRulesTab = useSetAtom(rulesDialogAtom);
+  const setMuted = useSetAtom(isSoundMutedAtom);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -55,6 +58,8 @@ export function useTableShortcuts(betCents: number | null) {
       event.preventDefault();
       if (action.kind === "takeMarker") {
         takeMarker();
+      } else if (action.kind === "toggleMute") {
+        setMuted((wasMuted) => !wasMuted);
       } else if (isTableShown || action.action.type === "leave") {
         sendIntent(action.action);
       }
@@ -67,6 +72,7 @@ export function useTableShortcuts(betCents: number | null) {
     canTakeMarker,
     isTableShown,
     sendIntent,
+    setMuted,
     setRulesTab,
     takeMarker,
   ]);

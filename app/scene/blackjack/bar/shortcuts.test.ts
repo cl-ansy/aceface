@@ -84,6 +84,10 @@ describe("keyAction", () => {
     expect(keyAction("M", IDLE)).toBeNull();
   });
 
+  it("turns the sound on or off on Q with nothing else to do", () => {
+    expect(keyAction("Q", IDLE)).toEqual({ kind: "toggleMute" });
+  });
+
   it("places the bet on B when there's one to place", () => {
     expect(keyAction("B", { ...IDLE, betCents: 500 })).toEqual({
       kind: "send",

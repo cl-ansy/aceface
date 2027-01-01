@@ -7,6 +7,9 @@ export type Shortcut = {
 /** Takes a marker, at every game's table. */
 export const MARKER_KEY = "M";
 
+/** Turns the sound on or off, at every game's table and in Settings. */
+export const MUTE_KEY = "Q";
+
 /** The fields of an event target that say whether typing there enters text. */
 export type KeyTarget = {
   readonly tagName?: string;
