@@ -103,13 +103,20 @@ Hashing a password takes about 90 ms of CPU, over the 10 ms a Worker gets on the
 
 The built models and textures are in a private R2 bucket, `aceface-assets`, and not in git. `aceface-assets`, the repo of the same name, builds them. `assets.json` lists each one's file name, size and sha256, and the name holds the start of the hash, so a changed file is a new one and the old one stays in the bucket for older commits.
 
-- `pnpm assets:pull` downloads what's missing into `public/assets/game/`, which is gitignored, and refuses a file that isn't the one listed. `pnpm dev`, `pnpm build` and the unit tests do the same first. With every file there it makes no request and needs no variables. The app is served the files from `/assets/game/` like the rest of `public/`, and never talks to R2.
-- `pnpm assets:push` uploads the listed files the bucket lacks, and deletes nothing. **You:** run it after `assets.json` changes and before pushing the branch, or its builds can't find the new files. It uses your `cf` login, or `CLOUDFLARE_API_TOKEN`.
+`pnpm assets:pull` downloads what's missing into `public/assets/game/`, which is gitignored, and refuses a file that isn't the one listed. `pnpm dev`, `pnpm build` and the unit tests do the same first. With every file there it makes no request and needs no variables. The app is served the files from `/assets/game/` like the rest of `public/`, and never talks to R2.
+
+To change a file:
+
+1. In `aceface-assets`, build it and run `pnpm export`.
+2. **You:** run `pnpm upload` there.
+3. Copy its entries from that repo's manifest into `assets.json` here, with the keys sorted.
+
+To try a file before it's uploaded, do step 3 first and copy the file into `public/assets/game/` under its hashed name. Upload it before you push the branch, or its builds can't find it.
 
 A pull needs two variables, `CLOUDFLARE_ACCOUNT_ID` and `ASSETS_READ_TOKEN`. To set it all up:
 
 1. **You:** create the bucket in the dashboard under R2 object storage, Create bucket, with the name `aceface-assets` and no jurisdiction. Leave its public access off.
-2. **You:** run `pnpm assets:push` in a checkout that has the files in `public/assets/game/`.
+2. **You:** upload the files with `pnpm upload` in `aceface-assets`.
 3. **You:** create the token in the dashboard under R2 object storage, Overview, Account Details, Manage next to API Tokens, Create Account API token, with the permission **Admin Read only**. That reads every bucket in the account. Object Read only, which can be limited to one bucket, doesn't work with the API the pull uses. Copy the token's value, not the access key.
 4. **You:** set both variables in three places:
    - GitHub Actions secrets, in the repo's Settings, Secrets and variables, Actions. Add them under Dependabot there too, since its PRs can't read the Actions ones.

@@ -1,9 +1,19 @@
+import { createHash } from "node:crypto";
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import type { Asset } from "./manifest.ts";
-import { ASSETS, BUCKET, GAME_DIR, isIntact } from "./manifest.ts";
+import manifest from "../assets.json" with { type: "json" };
 
+export interface Asset {
+  /** Its path under GAME_DIR, and its key in the bucket. */
+  readonly file: string;
+  readonly bytes: number;
+  readonly sha256: string;
+}
+
+const ASSETS: ReadonlyArray<Asset> = Object.values(manifest);
+const BUCKET = "aceface-assets";
+const GAME_DIR = path.join(import.meta.dirname, "..", "public/assets/game");
 const ACCOUNT_VARIABLE = "CLOUDFLARE_ACCOUNT_ID";
 const TOKEN_VARIABLE = "ASSETS_READ_TOKEN";
 
@@ -21,6 +31,13 @@ function bucketAccess(): BucketAccess {
     );
   }
   return { accountId, token };
+}
+
+function isIntact(content: Uint8Array, asset: Asset): boolean {
+  return (
+    content.length === asset.bytes &&
+    createHash("sha256").update(content).digest("hex") === asset.sha256
+  );
 }
 
 async function hasFile(asset: Asset, dir: string): Promise<boolean> {

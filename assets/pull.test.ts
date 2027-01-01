@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { Asset } from "./manifest.ts";
+import type { Asset } from "./pull.ts";
 import { pullAssets } from "./pull.ts";
 
 const CONTENT = "a model";

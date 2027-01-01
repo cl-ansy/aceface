@@ -10,7 +10,6 @@
     "deploy": "cf deploy",
     "preview": "cf build && vite preview",
     "assets:pull": "node assets/pull.ts",
-    "assets:push": "node assets/push.ts",
     "db:up": "db/local.sh && node db/setUp.ts",
     "db:migrate:local": "DATABASE_URL=$(node -p \"require('./db/local.ts').DEV_OWNER_URL\") node-pg-migrate up -m db/migrations --no-check-order --no-verbose",
     "db:migrate:preview": ": \"${PREVIEW_MIGRATION_DATABASE_URL:?is not set}\" && node-pg-migrate up -m db/migrations --no-check-order --no-verbose --advisory-lock-mode wait -d PREVIEW_MIGRATION_DATABASE_URL",
