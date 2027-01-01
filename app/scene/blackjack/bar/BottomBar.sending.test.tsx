@@ -11,8 +11,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Hand, PlayerAction } from "@aceface/engine/blackjack";
 
+import { stubLocalStorage } from "@/lib/testing/fakeStorage";
 import { BottomBar } from "@/scene/blackjack/bar/BottomBar";
 import { rulesDialogAtom } from "@/state/rulesDialogAtom";
+import { isSoundMutedAtom } from "@/state/soundSettings";
 import {
   bet,
   fakeClock,
@@ -33,7 +35,10 @@ const BROKE_CENTS = 50;
 type Table = ReturnType<typeof sharedTable>;
 
 fakeClock();
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function shown(table: Table): Table {
   render(
@@ -193,6 +198,15 @@ describe("the table's keys", () => {
     press("?");
 
     expect(store.get(rulesDialogAtom)).toBe("shortcuts");
+  });
+
+  it("mute the sound on Q", () => {
+    stubLocalStorage();
+    const { store } = dealt(EIGHTS_V_SEVEN);
+
+    press("q");
+
+    expect(store.get(isSoundMutedAtom)).toBe(true);
   });
 
   it.each([

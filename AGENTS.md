@@ -62,6 +62,7 @@ The repo is shaped like what `cf init` scaffolds for a Vite + React app, with th
   - `lobby/`: the lobby's screen, a list of its tables that works with no WebGL. `navigation/`: the address, and what it opens.
   - `state/`: Jotai atoms on one explicit store. `connection/`: `TableConnection`, `RemoteTable`, `LocalTable` and the factory that picks one.
   - `session/` and `account/`: who the player is to the server, and the account's screens.
+  - `audio/`: the page's sounds. `soundPlayer.ts` is the only code that touches Web Audio.
   - `components/ui/`: Radix wrappers. `styles/`: the design's tokens. `dev/`: the Dev panel, the style guide and `/?replay`.
   - `lib/`: what the app shares, such as the table's measures (`table.ts`) and the chip values (`chips.ts`), with no scene imports.
 - `engine/`: the rules engine, the workspace package `@aceface/engine`. Intents go in, state and events come out, and it says what each viewer may see.
@@ -145,6 +146,7 @@ These are the ones that cost the most when broken. Each folder's file has the re
 - The GLB loads with three's `GLTFLoader` through `useLoader`, not drei's `useGLTF`.
 - Sizes and places come from `TABLE`, `cards.ts` and `chipModel.ts`, never a copied number.
 - A chunk loaded for part of the table goes through `orLoadFailed` (`app/components/LoadFailed.tsx`). A deploy replaces the files under an open page, and a `lazy` that rejects takes the table down. Each game, the account screens, the table dialogs and the repayment form load this way, and the last three keep the form library out of the main chunk.
+- Every sound goes through `soundPlayer.play` (`app/audio/`), and nothing waits on it: one that can't play yet is dropped.
 - `DESIGN.md` is the design. Read it before changing how anything in the HUD looks, and use the Tailwind tokens in `app/styles/globals.css`, which has its values.
 - Amounts go through `formatAmount`, and the currency is credits.
 - Every table action has one key in `SHORTCUTS`, with a hint on its button unless that's an icon.
