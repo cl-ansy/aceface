@@ -1,6 +1,6 @@
 import manifest from "../../assets.json";
 
-/** Where the built models and textures are served. */
+/** Where the built models, textures and sounds are served. */
 export const ASSETS_URL = "/assets/game/";
 
 /** The path a file is served at, which has its hash in it. */

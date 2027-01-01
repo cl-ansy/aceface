@@ -15,7 +15,7 @@ node_modules
 # production
 /build
 
-# the game's models and textures, which pnpm assets:pull downloads
+# the game's models, textures and sounds, which pnpm assets:pull downloads
 /public/assets/
 
 # misc

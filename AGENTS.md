@@ -20,7 +20,7 @@ pnpm db:migrate:local  # db/migrations/ onto pnpm dev's Postgres database; the R
 pnpm db:migrate:preview     # the preview database: Workers Builds and the owner run it, never an agent
 pnpm db:migrate:production  # production's, the same
 pnpm db:reset:preview       # empties the preview database and migrates it again: the owner runs it, never an agent
-pnpm assets:pull  # the models and textures the checkout lacks: run it before pnpm test in a fresh checkout, or after assets.json changes
+pnpm assets:pull  # the models, textures and sounds the checkout lacks: run it before pnpm test in a fresh checkout, or after assets.json changes
 pnpm build       # assets:pull, then cf build, output in .cloudflare/output/
 pnpm preview     # pnpm build, then vite preview
 pnpm cf:deploy   # Workers Builds' deploy command: assets:pull, check, the migration, the deploy. Never an agent's to run
