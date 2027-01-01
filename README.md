@@ -111,15 +111,15 @@ Browsers check these files with the server on each load, and `public/_headers` h
 To change a file:
 
 1. In `aceface-assets`, build it and run `pnpm export`.
-2. **You:** run `pnpm upload` there.
+2. Commit `dist/` and `assets.json` there and push. Its Upload workflow sends the new files to R2.
 3. Copy its entries from that repo's manifest into `assets.json` here, with the keys sorted.
 
-To try a file before it's uploaded, do step 3 first and copy it from that repo's `dist/` into `public/assets/game/` under the same name. Upload it before you push the branch, or its builds can't find it.
+To try a file before it's uploaded, do step 3 first and copy it from that repo's `dist/` into `public/assets/game/` under the same name. Let that repo's Upload run finish before you push the branch here, or its builds can't find the file.
 
 A pull needs two variables, `CLOUDFLARE_ACCOUNT_ID` and `ASSETS_READ_TOKEN`. To set it all up:
 
 1. **You:** create the bucket in the dashboard under R2 object storage, Create bucket, with the name `aceface-assets` and no jurisdiction. Leave its public access off.
-2. **You:** upload the files with `pnpm upload` in `aceface-assets`.
+2. **You:** set up the upload token and secrets in `aceface-assets`, as the Uploads section of its README describes, then push there or re-run its Upload workflow.
 3. **You:** create `ASSETS_READ_TOKEN`, a read-only R2 API token that can read the `aceface-assets` bucket, in the dashboard under R2 object storage, Overview, Account Details, Manage next to API Tokens. Copy the token's value, not the access key.
 4. **You:** set both variables in three places:
    - GitHub Actions secrets, in the repo's Settings, Secrets and variables, Actions. Add them under Dependabot there too, since its PRs can't read the Actions ones.

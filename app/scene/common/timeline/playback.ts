@@ -175,6 +175,10 @@ export function createPlayback<
     return instantReasons.size > 0 || !hasShownTable;
   }
 
+  function isOnlyReducedMotion(): boolean {
+    return instantReasons.size === 1 && instantReasons.has("reducedMotion");
+  }
+
   function shown(view: PublicView): PublicView {
     return motion.shown?.(view) ?? view;
   }
@@ -309,6 +313,9 @@ export function createPlayback<
           resync(view, now);
           onError(error);
         }
+      }
+      if (isOnlyReducedMotion()) {
+        pool.playLandings(now);
       }
       if (instantReasons.size > 0) {
         landAll();

@@ -19,6 +19,7 @@ import type {
   Playback,
   PlaybackControls,
 } from "@/scene/common/timeline/playback";
+import type { CueListener } from "@/scene/common/timeline/soundCues";
 
 export type LandedEvent = GameLandedEvent<PublicView, ClientEvent>;
 export type DisplayedListener = GameDisplayedListener<PublicView, ClientEvent>;
@@ -44,12 +45,15 @@ function emptyShoe(): ShoeBody {
 export function createTimeline({
   onWake,
   onError,
+  onCues,
 }: {
   onWake: () => void;
   /** Hears an update the timeline couldn't play. It lands the update's view instead. */
   onError?: (error: unknown) => void;
+  /** Hears the sounds the moves make, as they get to them. */
+  onCues?: CueListener;
 }): Timeline {
-  const pool = createTablePool();
+  const pool = createTablePool(onCues);
   const shuffles = createShufflePlayer(pool);
   let cardBlocks = emptyShoe;
   const playback = createPlayback({

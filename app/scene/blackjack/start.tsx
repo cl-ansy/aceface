@@ -1,12 +1,17 @@
 import { invalidate } from "@react-three/fiber";
 import type { Store } from "jotai";
 
+import { soundPlayer } from "@/audio/soundPlayer";
 import { connectedBlackjack } from "@/connection/blackjack";
 import { createTableConnection } from "@/connection/createTableConnection";
 import type {
   PageWindow,
   ServerAccess,
 } from "@/connection/createTableConnection";
+import {
+  areChipsYours,
+  createTableSounds,
+} from "@/scene/blackjack/tableSounds";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
 import {
   BLACKJACK_ASSETS,
@@ -26,7 +31,12 @@ export function startBlackjack(
   access: ServerAccess,
 ): () => void {
   store.set(pageAssetsAtom, BLACKJACK_ASSETS);
-  const timeline = createTimeline({ onWake: () => invalidate() });
+  const timeline = createTimeline({
+    onWake: () => invalidate(),
+    onCues: createTableSounds(soundPlayer, (seat) =>
+      areChipsYours(store, seat),
+    ),
+  });
   // Until its scene mounts, which it may never do.
   timeline.setInstant("noScene", true, performance.now());
   const connection = createTableConnection(
