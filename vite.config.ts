@@ -5,8 +5,6 @@ import { viteStaticCopy } from "vite-plugin-static-copy";
 
 import { cloudflare } from "@cloudflare/vite-plugin";
 
-import { pullAssets } from "./assets/pull.ts";
-
 export default defineConfig({
   plugins: [
     react(),
@@ -21,12 +19,6 @@ export default defineConfig({
         },
       ],
     }),
-    {
-      name: "pull-assets",
-      async buildStart() {
-        await pullAssets();
-      },
-    },
     cloudflare(),
   ],
   resolve: { tsconfigPaths: true },

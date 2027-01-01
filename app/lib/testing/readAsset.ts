@@ -11,7 +11,7 @@ export async function readAsset(
 ): Promise<Uint8Array<ArrayBuffer>> {
   const load = FILES[`/public${path}`];
   if (load === undefined) {
-    throw new Error(`public/ has no ${path}`);
+    throw new Error(`public${path} is missing. Run pnpm assets:pull.`);
   }
   const dataUrl = await load();
   const binary = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));

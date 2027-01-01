@@ -44,7 +44,6 @@ const unitProject = defineProject({
   test: {
     name: "unit",
     isolate: false,
-    globalSetup: ["assets/pullForTests.ts"],
     sequence: { groupOrder: OTHER_TESTS_ORDER },
     include: [UNIT_FILES],
     exclude: [...EXCLUDED, DB_FILES, WORKER_FILES, SIMULATION_FILES],
