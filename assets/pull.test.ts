@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   mkdir,
   mkdtemp,
+  open,
   readdir,
   readFile,
   rm,
@@ -9,6 +10,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { inspect } from "node:util";
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -122,6 +124,70 @@ it("fails with the status the bucket answers", async () => {
   serve("", 403);
 
   await expect(pullAssets([ASSET], dir)).rejects.toThrow("answered 403");
+});
+
+it("names the file a network failure stopped", async () => {
+  vi.stubGlobal("fetch", () => Promise.reject(new TypeError("fetch failed")));
+
+  await expect(pullAssets([ASSET], dir)).rejects.toThrow(
+    `Could not download ${ASSET.file}`,
+  );
+});
+
+it("keeps what failed in the network as the cause", async () => {
+  const failure = new TypeError("fetch failed");
+  vi.stubGlobal("fetch", () => Promise.reject(failure));
+
+  await expect(pullAssets([ASSET], dir)).rejects.toMatchObject({
+    cause: failure,
+  });
+});
+
+it("leaves the old file whole for whoever is reading it", async () => {
+  serve(CONTENT);
+  await writeAsset("half");
+  const reader = await open(path.join(dir, ASSET.file));
+
+  await pullAssets([ASSET], dir);
+
+  const read = await reader.readFile("utf8");
+  await reader.close();
+  expect(read).toBe("half");
+});
+
+it("leaves no temporary file when it can't write", async () => {
+  serve(CONTENT);
+  await mkdir(path.join(dir, ASSET.file), { recursive: true });
+
+  await pullAssets([ASSET], dir).catch(() => undefined);
+
+  await expect(readdir(path.join(dir, "models"))).resolves.toEqual([
+    path.basename(ASSET.file),
+  ]);
+});
+
+it.each(["SEKRET\nTAIL", "SEKRET TAIL", "SEKRET\u0007", "SEKRET\u2013TAIL"])(
+  "refuses the token %j without printing it",
+  async (token) => {
+    vi.stubEnv("ASSETS_READ_TOKEN", token);
+
+    const error = await pullAssets([ASSET], dir).catch(
+      (error_: unknown) => error_,
+    );
+
+    expect(inspect(error)).toMatch(
+      /^(?!.*SEKRET)Error: ASSETS_READ_TOKEN has a space/s,
+    );
+  },
+);
+
+it("names a file of the wrong size when it can't download it", async () => {
+  vi.stubEnv("ASSETS_READ_TOKEN", undefined);
+  await writeAsset("half");
+
+  await expect(pullAssets([ASSET], dir)).rejects.toThrow(
+    `missing or the wrong size for assets.json: ${ASSET.file}.`,
+  );
 });
 
 it.each(["CLOUDFLARE_ACCOUNT_ID", "ASSETS_READ_TOKEN"])(
