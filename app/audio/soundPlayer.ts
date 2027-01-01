@@ -135,8 +135,8 @@ export function createSoundPlayer<Name extends string>(
 
     resume() {
       output ??= open();
-      if (output !== null && output.context.state !== "running") {
-        // The next gesture tries again.
+      if (output !== null) {
+        // Even while it says it's running, since a suspend takes a moment to show. If this fails, the next gesture tries again.
         output.context.resume().catch(() => undefined);
       }
     },

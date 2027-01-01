@@ -31,7 +31,12 @@ function openPage() {
   unbind = bindSound(store, win, player);
   return {
     store,
-    gesture: (type: string) => win.dispatchEvent(new Event(type)),
+    gesture: (type: string, pointerType = "mouse") =>
+      win.dispatchEvent(
+        type === "keydown"
+          ? new Event(type)
+          : new PointerEvent(type, { pointerType }),
+      ),
   };
 }
 
@@ -52,6 +57,26 @@ it.each(["pointerdown", "pointerup", "keydown"])(
     expect(player.resume).toHaveBeenCalledTimes(1);
   },
 );
+
+it.each(["touch", "pen"])(
+  "waits for a %s to end before it starts the sound",
+  (pointerType) => {
+    const { gesture } = openPage();
+
+    gesture("pointerdown", pointerType);
+
+    expect(player.resume).not.toHaveBeenCalled();
+  },
+);
+
+it("starts the sound as a touch ends", () => {
+  const { gesture } = openPage();
+  gesture("pointerdown", "touch");
+
+  gesture("pointerup", "touch");
+
+  expect(player.resume).toHaveBeenCalledTimes(1);
+});
 
 it("suspends the sound while the page is hidden", () => {
   const { store, gesture } = openPage();

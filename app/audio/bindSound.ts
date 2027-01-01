@@ -4,8 +4,16 @@ import type { SoundPlayer } from "@/audio/soundPlayer";
 import { pageVisibleAtom } from "@/state/pageVisibility";
 import { effectsGainAtom } from "@/state/soundSettings";
 
-/** A touch counts as a gesture only as it ends, and a mouse as it starts. */
 const GESTURES = ["pointerdown", "pointerup", "keydown"] as const;
+
+/** Only a mouse's press counts as a gesture as it starts. A finger's or a pen's counts as it ends, and a context made before that logs a warning. */
+function isTouchStart(event: Event): boolean {
+  return (
+    event.type === "pointerdown" &&
+    "pointerType" in event &&
+    event.pointerType !== "mouse"
+  );
+}
 
 /**
  * Lets the player make sound once there's been a gesture, for as long as the
@@ -19,7 +27,10 @@ export function bindSound(
   let hasHadGesture = false;
 
   // It listens for the life of the page, since iOS can interrupt the sound later and only a gesture brings it back.
-  function onGesture(): void {
+  function onGesture(event: Event): void {
+    if (isTouchStart(event)) {
+      return;
+    }
     if (store.get(pageVisibleAtom)) {
       hasHadGesture = true;
       player.resume();

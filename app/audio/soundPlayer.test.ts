@@ -44,7 +44,7 @@ function gainToSpeakers(node: FakeNode | null, speakers: FakeNode): number {
 
 const contexts: Array<FakeAudioContext> = [];
 
-/** Suspended until it's resumed, as a browser's is. A file decodes to its path. */
+/** Suspended until it's resumed, and its state changes a moment after it's asked, as a browser's does. A file decodes to its path. */
 class FakeAudioContext {
   constructor() {
     contexts.push(this);
@@ -55,9 +55,11 @@ class FakeAudioContext {
   readonly played: Array<Played> = [];
 
   async resume(): Promise<void> {
+    await settled();
     this.state = "running";
   }
   async suspend(): Promise<void> {
+    await settled();
     this.state = "suspended";
   }
   createGain(): FakeNode {
@@ -191,6 +193,7 @@ it("keeps an effects' gain set before the first gesture", async () => {
 it("drops a sound asked for while it's suspended", async () => {
   const player = await readyPlayer();
   player.suspend();
+  await settled();
 
   player.play("knock");
   player.resume();
@@ -202,7 +205,33 @@ it("drops a sound asked for while it's suspended", async () => {
 it("plays again once it's resumed", async () => {
   const player = await readyPlayer();
   player.suspend();
+  await settled();
   player.resume();
+  await settled();
+
+  player.play("knock");
+
+  expect(playedPaths()).toEqual(["/knock-1.mp3"]);
+});
+
+it("plays on when it's resumed before the suspend is through", async () => {
+  const player = await readyPlayer();
+  player.suspend();
+  player.resume();
+  await settled();
+
+  player.play("knock");
+
+  expect(playedPaths()).toEqual(["/knock-1.mp3"]);
+});
+
+it("plays after the next gesture when the browser refuses the first", async () => {
+  vi.spyOn(FakeAudioContext.prototype, "resume").mockRejectedValueOnce(
+    new DOMException("Not allowed", "NotAllowedError"),
+  );
+  const player = await readyPlayer();
+  player.resume();
+  await settled();
 
   player.play("knock");
 
