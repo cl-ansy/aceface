@@ -4,7 +4,14 @@ import type { Hand, PlayerAction, SeatNumber } from "@aceface/engine/blackjack";
 
 import { soundPlayer } from "@/audio/soundPlayer";
 import type { SoundName } from "@/audio/sounds";
-import { displayedViewAtom, roundOpenAtom } from "@/state/blackjackAtoms";
+import { bindTableConnection } from "@/state/bindTableConnection";
+import {
+  displayedViewAtom,
+  roundOpenAtom,
+  sendIntentAtom,
+  sitAtom,
+  takeMarkerAtom,
+} from "@/state/blackjackAtoms";
 import {
   bet,
   fakeClock,
@@ -20,6 +27,8 @@ const LOW_HAND: Hand = ["S2", "D7", "H2", "CT", "S3", "H3"];
 // A split wins with 20 and then loses with 15.
 const SPLIT_WIN_THEN_LOSE: Hand = ["ST", "D7", "HT", "CT", "SK", "H5"];
 const OTHER = 5;
+// Under the table's minimum bet.
+const BROKE_CENTS = 50;
 
 type Table = ReturnType<typeof sharedTable>;
 
@@ -235,4 +244,37 @@ it("drops a turn that's waiting when you leave the table", () => {
   table.unbind();
 
   expect(heard()).toEqual([]);
+});
+
+it("clicks once as you sit", () => {
+  const { store } = sharedTable({ seats: [OTHER], you: null });
+
+  store.set(sitAtom, YOU);
+
+  expect(heard()).toEqual(["ui-click"]);
+});
+
+/** Your seat at a table opened after another was left, on the same store. */
+function secondTable(balanceCents?: number): Table {
+  const table = sharedTable({ seats: [YOU], balanceCents });
+  table.unbind();
+  bindTableConnection(table.store, table.connection, table.timeline);
+  table.snapshot();
+  return table;
+}
+
+it("clicks once for an action at a second table", () => {
+  const { store } = secondTable();
+
+  store.set(sendIntentAtom, { type: "sitOut" });
+
+  expect(heard()).toEqual(["ui-click"]);
+});
+
+it("clicks once for a marker at a second table", () => {
+  const { store } = secondTable(BROKE_CENTS);
+
+  store.set(takeMarkerAtom);
+
+  expect(heard()).toEqual(["ui-click"]);
 });

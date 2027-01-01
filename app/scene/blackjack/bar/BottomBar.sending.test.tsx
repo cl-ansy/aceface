@@ -86,6 +86,7 @@ const ACTIONS = [
   ["Stand", "s", EIGHTS_V_SEVEN, { type: "stand" }],
   ["Double", "d", EIGHTS_V_SEVEN, { type: "double" }],
   ["Split", "p", EIGHTS_V_SEVEN, { type: "split" }],
+  ["Surrender", "r", EIGHTS_V_SEVEN, { type: "surrender" }],
   ["Take 5", "i", NINETEEN_V_ACE, { type: "insurance", take: true }],
   ["Decline", "n", NINETEEN_V_ACE, { type: "insurance", take: false }],
   ["Take", "i", BLACKJACK_V_ACE, { type: "evenMoney", take: true }],
