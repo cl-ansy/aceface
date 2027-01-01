@@ -106,7 +106,7 @@ The built models and textures are in a private R2 bucket, `aceface-assets`, and 
 
 `pnpm assets:pull` downloads what's missing into `public/assets/game/`, which is gitignored, and refuses a file that isn't the one listed. `pnpm dev`, `pnpm build` and the unit tests do the same first. With every file there it makes no request and needs no variables. The app is served the files from `/assets/game/` like the rest of `public/`, and never talks to R2.
 
-Browsers keep these files for a year, so a name that doesn't exist has to answer 404 and never the app's page: after changing `public/_headers` or the `assets` settings in `cloudflare.config.ts`, check that `curl -I <preview URL>/assets/game/missing.glb` says 404, on a deploy, since `vite preview` answers 200.
+Browsers check these files with the server on each load, and `public/_headers` has no long cache rule for them. A name that doesn't exist answers 200 with the app's page, as a preview did on 2027-01-01, and the rule would pin that page under a model's name for a year. A long cache needs the Worker to answer for `/assets/game/` first.
 
 To change a file:
 
