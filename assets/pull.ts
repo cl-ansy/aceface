@@ -25,8 +25,8 @@ interface BucketAccess {
 }
 
 function bucketAccess(missing: ReadonlyArray<Asset>): BucketAccess {
-  const accountId = process.env[ACCOUNT_VARIABLE];
-  const token = process.env[TOKEN_VARIABLE];
+  const accountId = process.env[ACCOUNT_VARIABLE]?.trim();
+  const token = process.env[TOKEN_VARIABLE]?.trim();
   if (!accountId || !token) {
     throw new Error(
       `These files in public/assets/game/ are missing or the wrong size for assets.json: ${missing.map(({ file }) => file).join(", ")}. Set ${TOKEN_VARIABLE} and ${ACCOUNT_VARIABLE} to download them, as the README's Game assets section says.`,

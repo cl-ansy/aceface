@@ -101,6 +101,29 @@ it("asks the bucket for the file with the token", async () => {
   );
 });
 
+it("leaves the line break after a pasted token out of the header", async () => {
+  vi.stubEnv("ASSETS_READ_TOKEN", "a-token\n");
+  const fetched = serve(CONTENT);
+
+  await pullAssets([ASSET], dir);
+
+  expect(fetched).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+    headers: { Authorization: "Bearer a-token" },
+  });
+});
+
+it("leaves the line break after a pasted account id out of the address", async () => {
+  vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "an-account\n");
+  const fetched = serve(CONTENT);
+
+  await pullAssets([ASSET], dir);
+
+  expect(fetched).toHaveBeenCalledExactlyOnceWith(
+    expect.stringContaining("/accounts/an-account/r2/"),
+    expect.anything(),
+  );
+});
+
 it.each([
   ["hash", "b model"],
   ["size", "a longer model"],
