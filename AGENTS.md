@@ -23,8 +23,8 @@ pnpm db:reset:preview       # empties the preview database and migrates it again
 pnpm assets:pull  # the models and textures the checkout lacks: run it before pnpm test in a fresh checkout, or after assets.json changes
 pnpm build       # assets:pull, then cf build, output in .cloudflare/output/
 pnpm preview     # pnpm build, then vite preview
-pnpm cf:build    # Workers Builds' build command, never an agent's to run
-pnpm cf:deploy   # its deploy command, the same
+pnpm cf:build    # Workers Builds' build command, assets:pull and the checks: never an agent's to run
+pnpm cf:deploy   # its deploy command, which needs cf:build's files: the same
 pnpm cf:preview  # its preview command, the same
 pnpm typecheck   # cf workers types, then tsc -b over the per-folder tsconfigs
 pnpm lint        # cf workers types, then oxlint with @cloudflare/oxlint-config and type-aware rules (oxlint.config.ts)
