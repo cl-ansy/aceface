@@ -94,26 +94,6 @@
     "bytes": 4340,
     "sha256": "ac5091739dc213e694d432dd65bc1037ad5c2728893d3c68821bf8abd8c8182d"
   },
-  "sounds/card-land-1.mp3": {
-    "file": "sounds/card-land-1.a6a098c6c284.mp3",
-    "bytes": 1748,
-    "sha256": "a6a098c6c28475e233bd6c7895bfcd17e6ed7f8066899241b3ea624e2480ca0b"
-  },
-  "sounds/card-land-2.mp3": {
-    "file": "sounds/card-land-2.5df1d7c99cbe.mp3",
-    "bytes": 1748,
-    "sha256": "5df1d7c99cbed620d15709c8efd15963f2be3e3552f116c99fcfc89cd8021d64"
-  },
-  "sounds/card-land-3.mp3": {
-    "file": "sounds/card-land-3.8735aaab5e87.mp3",
-    "bytes": 1748,
-    "sha256": "8735aaab5e87121ffb509310ea11209dc81bc6de5bbaf64320063cb6ce2a92c2"
-  },
-  "sounds/card-land-4.mp3": {
-    "file": "sounds/card-land-4.ad4fdbea1f48.mp3",
-    "bytes": 1748,
-    "sha256": "ad4fdbea1f48735313bb9992d35a9df0c388e5c46fbf04c541bea2b76fc98bc7"
-  },
   "sounds/card-turn-1.mp3": {
     "file": "sounds/card-turn-1.e9a8fb229141.mp3",
     "bytes": 2612,

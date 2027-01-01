@@ -31,8 +31,6 @@ export const REVEAL_PULL_MS = 140;
 export const FLIP_MS = 420;
 /** How far into hole-card-flip its snap is, which the card's landing on the upcard makes. */
 export const HOLE_CARD_SNAP_MS = 360;
-/** How far into card-land its tap peaks. */
-export const CARD_TAP_MS = 30;
 /** The dealer's two cards squaring up, turning sideways and sliding under the peeker's hood, and coming back. */
 export const PEEK_SLIDE_MS = 380;
 /** The two held there while the dealer looks. */

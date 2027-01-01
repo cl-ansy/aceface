@@ -21,11 +21,9 @@ import {
   stayPut,
 } from "@/scene/blackjack/timeline/paths";
 import {
-  CARD_TAP_MS,
   CHIP_MS,
   COLLECT_STAGGER_MS,
   DEAL_DRAW_MS,
-  DEAL_MS,
   DEAL_PULL_MS,
   DEAL_RISE_MS,
   DEAL_TURN_MS,
@@ -53,19 +51,18 @@ const DEAL_JITTER_IN: JitterIn = {
 function cardCue(
   sound: SoundCue["sound"],
   atMs: number,
-  isLanding = false,
+  isHeardWithoutMotion = false,
 ): SoundCue {
-  return { sound, atMs, seat: null, isLanding };
+  return { sound, atMs, seat: null, isHeardWithoutMotion };
 }
 
 /** A card dealt face down makes no turn's sound, which says only what its back shows. */
 function dealCues(target: PieceTarget): ReadonlyArray<SoundCue> {
   return [
-    cardCue("card-draw", 0),
+    cardCue("card-draw", 0, true),
     ...(isFaceDown(target.pose)
       ? []
       : [cardCue("card-turn", DEAL_DRAW_MS + DEAL_PULL_MS + DEAL_RISE_MS)]),
-    cardCue("card-land", DEAL_MS - CARD_TAP_MS, true),
   ];
 }
 

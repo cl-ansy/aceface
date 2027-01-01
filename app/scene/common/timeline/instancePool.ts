@@ -70,8 +70,8 @@ export type InstancePool<Key, Piece, Event> = {
   clear(): void;
   /** Every track jumps to its end, and the sounds waiting are dropped. */
   landAll(): void;
-  /** Plays the landings waiting at once, and drops the other sounds. */
-  playLandings(now: number): void;
+  /** Plays the waiting sounds that are heard without motion at once, and drops the others. */
+  playWithoutMotion(now: number): void;
   /** Moves everything to `now`. */
   advance(now: number): void;
   isMoving(): boolean;
@@ -434,7 +434,7 @@ export function createInstancePool<
       sounds.clear();
     },
 
-    playLandings: (now) => sounds.playLandings(now),
+    playWithoutMotion: (now) => sounds.playWithoutMotion(now),
 
     advance(now) {
       changed = [];

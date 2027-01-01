@@ -11,18 +11,18 @@ const TURN: SoundCue = {
   sound: "card-turn",
   atMs: 100,
   seat: null,
-  isLanding: false,
+  isHeardWithoutMotion: false,
 };
 const LANDING: SoundCue = {
-  sound: "card-land",
+  sound: "chip-land",
   atMs: 300,
   seat: null,
-  isLanding: true,
+  isHeardWithoutMotion: true,
 };
 const TURN_DUE = TRACK_START + TURN.atMs;
 const LANDING_DUE = TRACK_START + LANDING.atMs;
 
-/** A card's turn and landing waiting to sound, and the sounds of each call. */
+/** A card's turn and a chip's landing waiting to sound, and the sounds of each call. */
 function waitingCues() {
   const calls: Array<ReadonlyArray<string>> = [];
   const cues = createSoundCues((due) =>
@@ -58,7 +58,7 @@ describe("the sound cues", () => {
     cues.add(TURN, LANDING_DUE - TURN.atMs);
     cues.advance(LANDING_DUE);
 
-    expect(calls).toEqual([["card-turn"], ["card-land", "card-turn"]]);
+    expect(calls).toEqual([["card-turn"], ["chip-land", "card-turn"]]);
   });
 
   it("still play after a slow frame", () => {
@@ -87,12 +87,12 @@ describe("the sound cues", () => {
     expect(calls).toEqual([]);
   });
 
-  it("play only the landings when the motion is skipped", () => {
+  it("play only those heard without motion when it is skipped", () => {
     const { cues, calls } = waitingCues();
 
-    cues.playLandings(TRACK_START);
+    cues.playWithoutMotion(TRACK_START);
     cues.advance(LANDING_DUE);
 
-    expect(calls).toEqual([["card-land"]]);
+    expect(calls).toEqual([["chip-land"]]);
   });
 });
