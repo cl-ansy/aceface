@@ -1,6 +1,7 @@
-import { Suspense, useLayoutEffect, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { useAtomValue } from "jotai";
 
+import { soundPlayer } from "@/audio/soundPlayer";
 import LoadingProgress from "@/scene/common/loaders/LoadingProgress";
 import TableCamera from "@/scene/common/cameras/TableCamera";
 import { LampLighting } from "@/scene/common/lighting/LampLighting";
@@ -20,6 +21,12 @@ type Props = {
 
 const AT_A_SEAT = 1;
 
+/** Put beside a table's models under their Suspense, it loads the sounds only once those are in. */
+function SoundLoader(): null {
+  useEffect(() => soundPlayer.load(), []);
+  return null;
+}
+
 /** A table in a room of its own. */
 function TableAlone({
   table,
@@ -37,7 +44,10 @@ function TableAlone({
       {table !== null && <RoomAlone game={gameAt(table)} />}
 
       <AssetErrorBoundary>
-        <Suspense fallback={<LoadingProgress />}>{children}</Suspense>
+        <Suspense fallback={<LoadingProgress />}>
+          {children}
+          <SoundLoader />
+        </Suspense>
       </AssetErrorBoundary>
     </>
   );
@@ -56,6 +66,7 @@ function TableInLobby({
       <AssetErrorBoundary>
         <Suspense fallback={isLanded ? <LoadingProgress /> : null}>
           <WarmedUp table={table}>{children}</WarmedUp>
+          <SoundLoader />
         </Suspense>
       </AssetErrorBoundary>
     </>

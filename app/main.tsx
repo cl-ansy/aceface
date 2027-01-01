@@ -7,6 +7,8 @@ import "@fontsource-variable/sofia-sans-extra-condensed";
 import "@fontsource-variable/sofia-sans-semi-condensed";
 import "@/styles/globals.css";
 
+import { bindSound } from "@/audio/bindSound";
+import { soundPlayer } from "@/audio/soundPlayer";
 import { orLoadFailed } from "@/components/LoadFailed";
 import { createLobbyConnection } from "@/connection/createLobbyConnection";
 import { MAIN_TABLE, placeAt } from "@/connection/tablePath";
@@ -133,6 +135,8 @@ if (params.has(DEV_PARAM)) {
       console.error("The Dev panel didn't load", error);
     });
 }
+
+bindSound(atomStore, window, soundPlayer);
 
 createRoot(rootElement).render(
   <StrictMode>
