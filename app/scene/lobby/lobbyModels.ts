@@ -1,4 +1,5 @@
-import type { AssetPath } from "@/scene/common/loaders/loadingProgress";
+import type { AssetPath } from "@/lib/assets";
+import { assetPath } from "@/lib/assets";
 import { STOOL_MESH } from "@/scene/common/meshes/gltf/tableModel";
 import { ROOM_MODEL_PATH } from "@/scene/common/room/roomModel";
 
@@ -6,8 +7,8 @@ import type { GameName } from "../../../apiContract.ts";
 
 /** The low-detail tables, each drawn from one unlit map with its light baked in. */
 export const LOW_MODEL_PATHS: Readonly<Record<GameName, AssetPath>> = {
-  blackjack: "/assets/models/low-tables/BlackjackLowBaked1024.glb",
-  roulette: "/assets/models/low-tables/RouletteLowBaked1024.glb",
+  blackjack: assetPath("models/low-tables/BlackjackLowBaked1024.glb"),
+  roulette: assetPath("models/low-tables/RouletteLowBaked1024.glb"),
 };
 
 /** What the lobby loads, whatever tables it has. */

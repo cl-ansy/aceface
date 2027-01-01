@@ -14,20 +14,24 @@ The repo keeps no plan files. Build an issue with `/work <issue link>`, which pl
 
 ```sh
 pnpm install
-pnpm dev         # cf dev (Vite with the Cloudflare plugin)
+pnpm dev         # assets:pull, then cf dev (Vite with the Cloudflare plugin)
 pnpm db:up       # the local Postgres, with podman: pnpm dev, pnpm test and pnpm verify need it running
 pnpm db:migrate:local  # db/migrations/ onto pnpm dev's Postgres database; the README covers .dev.vars
 pnpm db:migrate:preview     # the preview database: Workers Builds and the owner run it, never an agent
 pnpm db:migrate:production  # production's, the same
 pnpm db:reset:preview       # empties the preview database and migrates it again: the owner runs it, never an agent
-pnpm build       # cf build, output in .cloudflare/output/
-pnpm preview     # cf build, then vite preview
+pnpm assets:pull  # the models and textures the checkout lacks: run it before pnpm test in a fresh checkout, or after assets.json changes
+pnpm build       # assets:pull, then cf build, output in .cloudflare/output/
+pnpm preview     # pnpm build, then vite preview
+pnpm cf:deploy   # Workers Builds' deploy command: assets:pull, check, the migration, the deploy. Never an agent's to run
+pnpm cf:preview  # its preview command, the same
 pnpm typecheck   # cf workers types, then tsc -b over the per-folder tsconfigs
 pnpm lint        # cf workers types, then oxlint with @cloudflare/oxlint-config and type-aware rules (oxlint.config.ts)
 pnpm format      # prettier --write over the repo (tailwind + classnames plugins)
 pnpm test        # vitest run over the unit, db and worker projects
 pnpm test:sim    # the simulation tests, *.sim.test.ts: about 20 seconds
-pnpm verify      # format:check, lint, typecheck, test. CI runs all but format:check, with db/tests/run.sh, test:sim and the build; Workers Builds runs all but the tests
+pnpm check       # format:check, lint, typecheck
+pnpm verify      # assets:pull, check, test. CI runs all but format:check, with db/tests/run.sh, test:sim and the build; Workers Builds runs all but the tests, in cf:deploy and cf:preview
 ```
 
 Tests import from `vitest`. A test's kind is in its file's name, and each kind is a project in `vitest.config.ts` and a job in CI. Put a test at the lowest kind that can catch the bug.
@@ -50,7 +54,7 @@ Simulations take about a minute of CPU time, so only `pnpm test:sim` and CI run 
 
 Check the app in a browser with the chrome-devtools MCP, which runs headless and closes its own Chrome. A script that has to launch Chrome itself passes `--headless=new --enable-gpu --use-angle=vulkan` (without the GPU flag there's no WebGL2, and without Vulkan, headless Chrome on an NVIDIA OpenGL driver drops parts of a table, #279), closes it in a `finally` and runs under `timeout`, or the Chrome outlives the session.
 
-Production serves on `gambaly.com` and `aceface.io` (Workers Custom Domains in `cloudflare.config.ts`) and the Worker's `workers.dev` URL. Deploys come from Workers Builds: a merge to `main` deploys production, and every PR branch gets a Preview URL. Its settings (the build, deploy and preview commands) live in the Cloudflare dashboard and are copied in the README's Deploys section, so change both together. Agents never deploy or touch a cloud account: anything on Cloudflare outside a merge is a **You:** step. A global hook asks the owner before `cf` deploys, logins and remote commands, the `deploy` script, and any `firebase`, `gcloud` or `wrangler` command.
+Production serves on `gambaly.com` and `aceface.io` (Workers Custom Domains in `cloudflare.config.ts`) and the Worker's `workers.dev` URL. Deploys come from Workers Builds: a merge to `main` deploys production, and every PR branch gets a Preview URL. Its settings (which run `cf:deploy` and `cf:preview`) live in the Cloudflare dashboard and are copied in the README's Deploys section, so change both together. Agents never deploy or touch a cloud account: anything on Cloudflare outside a merge is a **You:** step. A global hook asks the owner before `cf` deploys, logins and remote commands, the `deploy` script, and any `firebase`, `gcloud` or `wrangler` command.
 
 ## Map
 
@@ -70,9 +74,10 @@ The repo is shaped like what `cf init` scaffolds for a Vite + React app, with th
   - `accounts/`: Better Auth, accounts with an email and a password, the emails and players' names.
   - `table/`: a Durable Object per table and the game it hosts, the tables players made and the list of them.
   - `lobby/`: a Durable Object per lobby, which holds a socket for everyone in it, and who goes in which.
+- `assets/`: downloads the files `assets.json` lists into the gitignored `public/assets/game/`, for the builds and the unit tests. The README's Game assets section says how a file gets there.
 - `db/`: Postgres, where the Worker keeps accounts, money, rounds, the lobbies and the tables players made. `migrations/` has the schema, `queries.sql` the queries, and `db/tests/run.sh` tests both, with podman or on the server in `POSTGRES_ADMIN_URL`. The rest is the local server, the tests' databases and the preview's reset. A change to the schema is a new file in `db/migrations/`, and one that's on `main` is never edited. A database applies the files it lacks in any order across branches, so a new one relies only on those on `main`.
 - `docs/rules.md` and `docs/scenarios/` for blackjack's rules, `docs/roulette.md` and `docs/scenarios/roulette/` for roulette's, and `DESIGN.md` for the design.
-- Source art lives in the private repo `~/Code/aceface-assets`. Only its builds under `public/assets/` belong in this repo, never the original files.
+- Source art lives in the private repo `~/Code/aceface-assets`. Its builds are in the R2 bucket `aceface-assets`, never in git, and `assets.json` lists them, copied by hand from that repo's manifest. Never commit one, or an original file.
 
 ## Read before you change
 
@@ -85,7 +90,7 @@ Each folder below has an `AGENTS.md` of its own, with the constraints its code c
 | `worker/table/`, the table's Durable Object, `/api/lobby`, a table's code or name                                    | `worker/table/AGENTS.md`                 |
 | `worker/lobby/`, the lobby's Durable Object, who's placed where, which tables a lobby has                            | `worker/lobby/AGENTS.md`                 |
 | `engine/`                                                                                                            | `engine/AGENTS.md`                       |
-| `app/scene/`, `public/assets/`, `app/lib/table.ts`, the models, cards, the shoe                                      | `app/scene/AGENTS.md`                    |
+| `app/scene/`, `assets.json`, `app/lib/table.ts`, the models, cards, the shoe                                         | `app/scene/AGENTS.md`                    |
 | `app/scene/blackjack/`: `bar/`, `badges/`, `panels/`, `pieces/`, chips, purses or keys                               | `app/scene/blackjack/AGENTS.md`          |
 | `app/scene/common/timeline/`, or anything that moves                                                                 | `app/scene/common/timeline/AGENTS.md`    |
 | `blackjack/timeline/`, `layout.ts`, `cardRests.ts`, `rack.ts` or `purse.ts` in `pieces/`, or what moves in blackjack | `app/scene/blackjack/timeline/AGENTS.md` |

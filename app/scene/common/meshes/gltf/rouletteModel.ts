@@ -1,4 +1,6 @@
-export const ROULETTE_MODEL_PATH = "/assets/models/Roulette.glb";
+import { assetPath } from "@/lib/assets";
+
+export const ROULETTE_MODEL_PATH = assetPath("models/Roulette.glb");
 
 /** The felt, whose lit numbers need a mesh of their own. */
 export const ROULETTE_FELT_MESH = "RouletteFelt";

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { assetBytes } from "@/lib/assets";
 import {
-  ASSET_BYTES,
   BLACKJACK_ASSETS,
   loadingPercentageAtom,
   pageAssetsAtom,
@@ -15,25 +15,14 @@ import { TABLE_MODEL_PATH } from "@/scene/common/meshes/gltf/tableModel";
 import { CARD_TEXTURE_PATH } from "@/scene/common/meshes/cards";
 import { atomStore } from "@/state/store";
 
-const PUBLIC_DIR = "/public";
-const FILES = import.meta.glob<string>("/public/assets/**/*.{glb,ktx2}", {
-  query: "?inline",
-  import: "default",
-  eager: true,
-});
-
 const TOTAL_BYTES =
-  ASSET_BYTES[TABLE_MODEL_PATH] +
-  ASSET_BYTES[CHIPS_MODEL_PATH] +
-  ASSET_BYTES[CARD_TEXTURE_PATH] +
-  ASSET_BYTES[CHIP_TEXTURE_PATH];
+  assetBytes(TABLE_MODEL_PATH) +
+  assetBytes(CHIPS_MODEL_PATH) +
+  assetBytes(CARD_TEXTURE_PATH) +
+  assetBytes(CHIP_TEXTURE_PATH);
 
 function percentage(): number {
   return atomStore.get(loadingPercentageAtom);
-}
-
-function byteSize(dataUrl: string): number {
-  return atob(dataUrl.slice(dataUrl.indexOf(",") + 1)).length;
 }
 
 beforeEach(() => {
@@ -46,10 +35,10 @@ afterEach(() => {
 
 describe("loadingPercentageAtom", () => {
   it("weighs each file by its bytes", () => {
-    recordLoadedBytes(TABLE_MODEL_PATH, ASSET_BYTES[TABLE_MODEL_PATH]);
+    recordLoadedBytes(TABLE_MODEL_PATH, assetBytes(TABLE_MODEL_PATH));
 
     expect(percentage()).toBeCloseTo(
-      (ASSET_BYTES[TABLE_MODEL_PATH] / TOTAL_BYTES) * 100,
+      (assetBytes(TABLE_MODEL_PATH) / TOTAL_BYTES) * 100,
     );
   });
 
@@ -61,7 +50,7 @@ describe("loadingPercentageAtom", () => {
   });
 
   it("doesn't drop when another file starts", () => {
-    recordLoadedBytes(TABLE_MODEL_PATH, ASSET_BYTES[TABLE_MODEL_PATH]);
+    recordLoadedBytes(TABLE_MODEL_PATH, assetBytes(TABLE_MODEL_PATH));
     const before = percentage();
 
     recordLoadedBytes(CHIP_TEXTURE_PATH, 1);
@@ -70,10 +59,10 @@ describe("loadingPercentageAtom", () => {
   });
 
   it("reaches 100 once every file is in", () => {
-    recordLoadedBytes(TABLE_MODEL_PATH, ASSET_BYTES[TABLE_MODEL_PATH]);
-    recordLoadedBytes(CHIPS_MODEL_PATH, ASSET_BYTES[CHIPS_MODEL_PATH]);
-    recordLoadedBytes(CARD_TEXTURE_PATH, ASSET_BYTES[CARD_TEXTURE_PATH]);
-    recordLoadedBytes(CHIP_TEXTURE_PATH, ASSET_BYTES[CHIP_TEXTURE_PATH]);
+    recordLoadedBytes(TABLE_MODEL_PATH, assetBytes(TABLE_MODEL_PATH));
+    recordLoadedBytes(CHIPS_MODEL_PATH, assetBytes(CHIPS_MODEL_PATH));
+    recordLoadedBytes(CARD_TEXTURE_PATH, assetBytes(CARD_TEXTURE_PATH));
+    recordLoadedBytes(CHIP_TEXTURE_PATH, assetBytes(CHIP_TEXTURE_PATH));
 
     expect(percentage()).toBeCloseTo(100);
   });
@@ -81,19 +70,8 @@ describe("loadingPercentageAtom", () => {
   it("reaches 100 on another table's own files", () => {
     atomStore.set(pageAssetsAtom, [ROULETTE_MODEL_PATH]);
 
-    recordLoadedBytes(ROULETTE_MODEL_PATH, ASSET_BYTES[ROULETTE_MODEL_PATH]);
+    recordLoadedBytes(ROULETTE_MODEL_PATH, assetBytes(ROULETTE_MODEL_PATH));
 
     expect(percentage()).toBeCloseTo(100);
-  });
-});
-
-describe("ASSET_BYTES", () => {
-  it("matches the files in public/", () => {
-    const sizes = Object.entries(FILES).map(([path, dataUrl]) => [
-      path.slice(PUBLIC_DIR.length),
-      byteSize(dataUrl),
-    ]);
-
-    expect(ASSET_BYTES).toEqual(Object.fromEntries(sizes));
   });
 });

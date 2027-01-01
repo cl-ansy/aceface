@@ -8,6 +8,8 @@ pnpm db:migrate:local
 pnpm dev
 ```
 
+`pnpm dev` downloads the game's models first, which needs the file Game assets describes below. `pnpm test` doesn't, so run `pnpm assets:pull` or `pnpm verify` once in a fresh checkout.
+
 `.dev.vars` holds the Worker's secrets for `pnpm dev` and is gitignored. The example's values work as they are: `TURNSTILE_SECRET_KEY` is Turnstile's published test key, which passes any token.
 
 `pnpm db:up` starts a Postgres 18 with podman, on port 54320, and leaves it running. The Worker's and the database's tests need it, so run it before `pnpm test` or `pnpm verify` too. `pnpm db:migrate:local` applies `db/migrations/` to the database `aceface_dev`, which `pnpm dev` uses. Run it again after pulling a new file there. `podman stop aceface-postgres` stops the server and keeps its data, and `podman rm -f -v aceface-postgres` removes both. To use another server on this machine for the tests, set `POSTGRES_ADMIN_URL` to its admin's URL and run `node db/setUp.ts` once.
@@ -98,6 +100,43 @@ The limits are in `worker/accounts/emailLimits.ts` and `worker/accounts/password
 
 Hashing a password takes about 90 ms of CPU, over the 10 ms a Worker gets on the Free plan, so accounts need Workers Paid.
 
+## Game assets
+
+The built models and textures are in a private R2 bucket, `aceface-assets`, and not in git. `aceface-assets`, the repo of the same name, builds them. `assets.json` lists each one's file name, size and sha256, and the name holds the start of the hash, so a changed file is a new one and the old one stays in the bucket for older commits.
+
+`pnpm assets:pull` downloads what's missing into `public/assets/game/`, which is gitignored, and refuses a file that isn't the one listed. `pnpm dev`, `pnpm build` and `pnpm verify` run it first. `pnpm test` doesn't, and the tests that read a model fail without it. With every file there it makes no request and needs no variables. The app is served the files from `/assets/game/` like the rest of `public/`, and never talks to R2.
+
+Browsers check these files with the server on each load, and `public/_headers` has no long cache rule for them. A name that doesn't exist answers 200 with the app's page, as a preview did on 2027-01-01, and the rule would pin that page under a model's name for a year. A long cache needs the Worker to answer for `/assets/game/` first.
+
+To change a file:
+
+1. In `aceface-assets`, build it and run `pnpm export`.
+2. **You:** run `pnpm upload` there.
+3. Copy its entries from that repo's manifest into `assets.json` here, with the keys sorted.
+
+To try a file before it's uploaded, do step 3 first and copy it from that repo's `dist/` into `public/assets/game/` under the same name. Upload it before you push the branch, or its builds can't find it.
+
+A pull needs two variables, `CLOUDFLARE_ACCOUNT_ID` and `ASSETS_READ_TOKEN`. To set it all up:
+
+1. **You:** create the bucket in the dashboard under R2 object storage, Create bucket, with the name `aceface-assets` and no jurisdiction. Leave its public access off.
+2. **You:** upload the files with `pnpm upload` in `aceface-assets`.
+3. **You:** create `ASSETS_READ_TOKEN`, a read-only R2 API token that can read the `aceface-assets` bucket, in the dashboard under R2 object storage, Overview, Account Details, Manage next to API Tokens. Copy the token's value, not the access key.
+4. **You:** set both variables in three places:
+   - GitHub Actions secrets, in the repo's Settings, Secrets and variables, Actions. Add them under Dependabot there too, since its PRs can't read the Actions ones.
+   - Workers Builds' build variables, type Secret, in the production settings and under Previews Base, as listed under Deploys. A preview that already exists needs them in its own settings.
+   - On your machine, `~/.config/aceface/assets.env`, which every checkout reads. A variable in the environment wins over it. Run `chmod 600 ~/.config/aceface/assets.env` once it's there, since the pull refuses a file other users can read. It has two lines:
+
+     ```sh
+     CLOUDFLARE_ACCOUNT_ID=<account id>
+     ASSETS_READ_TOKEN=<token>
+     ```
+
+5. **You:** check that the token works, with the `file` of any entry in `assets.json`. It has to print 200:
+
+   ```sh
+   (. ~/.config/aceface/assets.env && curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $ASSETS_READ_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets/aceface-assets/objects/<file>")
+   ```
+
 ## Accounts and databases
 
 Production and previews each have a Postgres database, so a preview never touches a real wallet. How to set one up is under Postgres, below. The ids of their Hyperdrive configs and Turnstile's site key are in `cloudflare.resources.ts`. None of them is secret.
@@ -134,17 +173,18 @@ The build settings live in the Cloudflare dashboard (Workers & Pages, `aceface`,
 
 - Git repository: `cl-ansy/aceface`
 - Production branch: `main`, with preview builds on for other branches
-- Build command: `pnpm run format:check && pnpm run lint && pnpm run typecheck`
-- Deploy command: `pnpm db:migrate:production && pnpm exec cf deploy`
-- Preview command: `pnpm db:migrate:preview && pnpm exec cf previews deploy`
+- Build command: left blank
+- Deploy command: `pnpm cf:deploy`
+- Preview command: `pnpm cf:preview`
 
 - Build variables, type Secret: `PRODUCTION_MIGRATION_DATABASE_URL` in the production settings only, and `PREVIEW_MIGRATION_DATABASE_URL` under Previews Base. Never put production's under Previews Base, since a PR's code can read everything there
+- Build variables, type Secret, in both: `CLOUDFLARE_ACCOUNT_ID` and `ASSETS_READ_TOKEN`, which download the game's assets
 
-The preview command is under Previews Base. A preview copies those settings when it's created, so a change there doesn't reach the previews that already exist. Change it in each one's own settings too. A preview made before Postgres keeps `pnpm run verify` as its build command and has no migration variable, so its builds fail until its own settings have both.
+The preview command is under Previews Base. A preview copies those settings when it's created, so a change there doesn't reach the previews that already exist. Change it in each one's own settings too. A preview made before Postgres keeps `pnpm run verify` as its build command and has no migration variable, so its builds fail until its own settings match these.
 
-The defaults are Wrangler's, so all three commands need setting. The migrations apply only what's new, and one that fails stops the deploy. What's new is any file whose name the database hasn't applied, whatever its number, so branches can merge out of order and another branch's migration in the preview database stops nothing. A migration can count only on the ones already on `main`. The database is the one in the build variable, which has to be set or nothing is migrated. Each `cf` command builds the project itself, so the build command only runs checks, and a failing one stops the deploy. It leaves the tests to CI, since Workers Builds has no Postgres. Builds reads the Node version from `.nvmrc` and pnpm from `packageManager`.
+The defaults are Wrangler's, so the deploy and preview commands need setting. There's no build step: `cf:deploy` and `cf:preview` in `package.json` each download the game's assets, run `pnpm check` (formatting, lint and types), apply the migrations and then deploy, and one that fails stops the rest, so a failed check migrates nothing. A `cf` deploy on its own downloads nothing, and would put out a game with no models. The migrations apply only what's new, and one that fails stops the deploy. What's new is any file whose name the database hasn't applied, whatever its number, so branches can merge out of order and another branch's migration in the preview database stops nothing. A migration can count only on the ones already on `main`. The database is the one in the build variable, which has to be set or nothing is migrated. Each `cf` deploy builds the project itself. The tests are left to CI, since Workers Builds has no Postgres. Builds reads the Node version from `.nvmrc` and pnpm from `packageManager`.
 
-CI (`.github/workflows/ci.yml`) runs on every PR and push to `main`, in parallel jobs. `checks` is lint, typecheck and `pnpm run build`. `unit`, `db`, `worker` and `sims` each run one kind of test, as `AGENTS.md` lists them, and `db` runs `db/tests/run.sh` too. `db` and `worker` each have a Postgres of their own. The last job, `verify`, passes once all the others have, so it's the one check for branch protection on `main` to require. It leaves the formatting to Workers Builds.
+CI (`.github/workflows/ci.yml`) runs on every PR and push to `main`, in parallel jobs. `checks` is lint, typecheck and `pnpm run build`. It and `unit` download the game's assets in a step of their own. `unit`, `db`, `worker` and `sims` each run one kind of test, as `AGENTS.md` lists them, and `db` runs `db/tests/run.sh` too. `db` and `worker` each have a Postgres of their own. The last job, `verify`, passes once all the others have, so it's the one check for branch protection on `main` to require. It leaves the formatting to Workers Builds.
 
 ### Postgres
 

@@ -1,4 +1,6 @@
-export const TABLE_MODEL_PATH = "/assets/models/Blackjack.glb";
+import { assetPath } from "@/lib/assets";
+
+export const TABLE_MODEL_PATH = assetPath("models/Blackjack.glb");
 
 /** The table's material zones, a mesh each with a material of its own. */
 export const TABLE_MESHES: ReadonlyArray<string> = [
