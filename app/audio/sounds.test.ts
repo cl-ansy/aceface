@@ -1,6 +1,8 @@
 import { expect, expectTypeOf, it } from "vitest";
 
-import { groupSounds } from "@/audio/sounds";
+import { groupSounds, SOUND_FILES } from "@/audio/sounds";
+
+import manifest from "../../assets.json";
 
 function served(file: string): string {
   return `/served/${file}`;
@@ -46,4 +48,12 @@ it("names only the sounds it was given in its type", () => {
   );
 
   expectTypeOf<keyof typeof sounds>().toEqualTypeOf<"chip-land" | "knock">();
+});
+
+it("has a path for every sound in assets.json", () => {
+  const listed = Object.keys(manifest).filter((name) =>
+    name.startsWith("sounds/"),
+  );
+
+  expect(Object.values(SOUND_FILES).flat()).toHaveLength(listed.length);
 });
