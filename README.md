@@ -8,7 +8,7 @@ pnpm db:migrate:local
 pnpm dev
 ```
 
-`pnpm dev` downloads the game's models first, which needs the file Game assets describes below. `pnpm test` doesn't, so run `pnpm assets:pull` or `pnpm verify` once in a fresh checkout.
+`pnpm dev` downloads the game's models first, which needs the two lines in `.env.local` at the repo root that Game assets describes below. `pnpm test` doesn't, so run `pnpm assets:pull` or `pnpm verify` once in a fresh checkout.
 
 `.dev.vars` holds the Worker's secrets for `pnpm dev` and is gitignored. The example's values work as they are: `TURNSTILE_SECRET_KEY` is Turnstile's published test key, which passes any token.
 
@@ -124,17 +124,19 @@ A pull needs two variables, `CLOUDFLARE_ACCOUNT_ID` and `ASSETS_READ_TOKEN`. To 
 4. **You:** set both variables in three places:
    - GitHub Actions secrets, in the repo's Settings, Secrets and variables, Actions. Add them under Dependabot there too, since its PRs can't read the Actions ones.
    - Workers Builds' build variables, type Secret, in the production settings and under Previews Base, as listed under Deploys. A preview that already exists needs them in its own settings.
-   - On your machine, `~/.config/aceface/assets.env`, which every checkout reads. A variable in the environment wins over it. Run `chmod 600 ~/.config/aceface/assets.env` once it's there, since the pull refuses a file other users can read. It has two lines:
+   - On your machine, `.env.local` at the repo root, which is gitignored. A variable in the environment wins over it. It has two lines:
 
      ```sh
      CLOUDFLARE_ACCOUNT_ID=<account id>
      ASSETS_READ_TOKEN=<token>
      ```
 
-5. **You:** check that the token works, with the `file` of any entry in `assets.json`. It has to print 200:
+     A new worktree can skip the token. Copy `public/assets/game/` into it from a checkout that has the files, since the pull makes no request when they're all there.
+
+5. **You:** check that the token works, with the `file` of any entry in `assets.json`. Run it at the repo root. It has to print 200:
 
    ```sh
-   (. ~/.config/aceface/assets.env && curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $ASSETS_READ_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets/aceface-assets/objects/<file>")
+   (. ./.env.local && curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $ASSETS_READ_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets/aceface-assets/objects/<file>")
    ```
 
 ## Accounts and databases

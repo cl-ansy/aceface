@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import path from "node:path";
 import { parseEnv } from "node:util";
 
@@ -15,11 +14,11 @@ export interface Asset {
 
 const ASSETS: ReadonlyArray<Asset> = Object.values(manifest);
 const BUCKET = "aceface-assets";
-const GAME_DIR = path.join(import.meta.dirname, "..", "public/assets/game");
+const REPO_ROOT = path.join(import.meta.dirname, "..");
+const GAME_DIR = path.join(REPO_ROOT, "public/assets/game");
+const ENV_FILE = path.join(REPO_ROOT, ".env.local");
 const ACCOUNT_VARIABLE = "CLOUDFLARE_ACCOUNT_ID";
 const TOKEN_VARIABLE = "ASSETS_READ_TOKEN";
-/** The permission bits of everyone but the file's owner. */
-const GROUP_AND_OTHERS = 0o077;
 const OK = 200;
 const VISIBLE_ASCII = /^[!-~]+$/;
 
@@ -28,40 +27,26 @@ interface BucketAccess {
   readonly token: string;
 }
 
-function credentialsFile(): string {
-  const configDir =
-    process.env.XDG_CONFIG_HOME || path.join(homedir(), ".config");
-  return path.join(configDir, "aceface", "assets.env");
-}
-
-/** The values in the credentials file, or none when there's no file. */
-async function readCredentials(): Promise<NodeJS.Dict<string>> {
-  const file = credentialsFile();
-  const stats = await stat(file, { throwIfNoEntry: false });
-  if (stats === undefined) {
-    return {};
-  }
-  if ((stats.mode & GROUP_AND_OTHERS) !== 0) {
-    throw new Error(
-      `${file} holds a token that other users can get at. Run chmod 600 ${file}`,
-    );
-  }
-  return parseEnv(await readFile(file, "utf8"));
+/** The values in the file, or none when it's missing or can't be read, as in an agent's sandbox. */
+async function readEnvFile(file: string): Promise<NodeJS.Dict<string>> {
+  const content = await readFile(file, "utf8").catch(() => "");
+  return parseEnv(content);
 }
 
 async function bucketAccess(
   missing: ReadonlyArray<Asset>,
+  envFile: string,
 ): Promise<BucketAccess> {
   let accountId = process.env[ACCOUNT_VARIABLE]?.trim();
   let token = process.env[TOKEN_VARIABLE]?.trim();
   if (!accountId || !token) {
-    const credentials = await readCredentials();
-    accountId ||= credentials[ACCOUNT_VARIABLE]?.trim();
-    token ||= credentials[TOKEN_VARIABLE]?.trim();
+    const values = await readEnvFile(envFile);
+    accountId ||= values[ACCOUNT_VARIABLE]?.trim();
+    token ||= values[TOKEN_VARIABLE]?.trim();
   }
   if (!accountId || !token) {
     throw new Error(
-      `These files in public/assets/game/ are missing or the wrong size for assets.json: ${missing.map(({ file }) => file).join(", ")}. To download them, set ${TOKEN_VARIABLE} and ${ACCOUNT_VARIABLE}, or put both in ${credentialsFile()}, as the README's Game assets section says.`,
+      `These files in public/assets/game/ are missing or the wrong size for assets.json: ${missing.map(({ file }) => file).join(", ")}. To download them, set ${TOKEN_VARIABLE} and ${ACCOUNT_VARIABLE}, or put both in .env.local at the repo root, as the README's Game assets section says.`,
     );
   }
   // fetch's error for a header it can't send has the whole header in it.
@@ -143,6 +128,7 @@ async function writeWhole(target: string, content: Uint8Array): Promise<void> {
 export async function pullAssets(
   assets: ReadonlyArray<Asset> = ASSETS,
   dir: string = GAME_DIR,
+  envFile: string = ENV_FILE,
 ): Promise<number> {
   const isPresent = await Promise.all(
     assets.map((asset) => hasFile(asset, dir)),
@@ -151,7 +137,7 @@ export async function pullAssets(
   if (missing.length === 0) {
     return 0;
   }
-  const access = await bucketAccess(missing);
+  const access = await bucketAccess(missing, envFile);
   await Promise.all(
     missing.map(async (asset) => {
       const content = await download(asset, access);
