@@ -59,6 +59,7 @@ export function createSoundPlayer<Name extends string>(
   let output: Output | null = null;
   let hasFailedToOpen = false;
   let hasLoaded = false;
+  let isSuspended = false;
   let effectsGain = 1;
 
   function open(): Output | null {
@@ -97,8 +98,8 @@ export function createSoundPlayer<Name extends string>(
 
   return {
     play(name, { gain = 1, pitch = 1 } = {}) {
-      // A source started on a suspended context waits, and they'd all play at once when it resumes.
-      if (output?.context.state !== "running") {
+      // A source started on a suspended context waits, and they'd all play at once when it resumes. The context still says it's running for a moment after it's told to suspend.
+      if (isSuspended || output?.context.state !== "running") {
         return;
       }
       const variations = loaded.get(name);
@@ -136,6 +137,7 @@ export function createSoundPlayer<Name extends string>(
     },
 
     resume() {
+      isSuspended = false;
       output ??= open();
       if (output !== null) {
         // Even while it says it's running, since a suspend takes a moment to show. If this fails, the next gesture tries again.
@@ -144,6 +146,7 @@ export function createSoundPlayer<Name extends string>(
     },
 
     suspend() {
+      isSuspended = true;
       output?.context.suspend().catch(() => undefined);
     },
 
