@@ -120,7 +120,7 @@ A pull needs two variables, `CLOUDFLARE_ACCOUNT_ID` and `ASSETS_READ_TOKEN`. To 
 
 1. **You:** create the bucket in the dashboard under R2 object storage, Create bucket, with the name `aceface-assets` and no jurisdiction. Leave its public access off.
 2. **You:** upload the files with `pnpm upload` in `aceface-assets`.
-3. **You:** create the token in the dashboard under R2 object storage, Overview, Account Details, Manage next to API Tokens, Create Account API token, with the permission **Admin Read only**. That reads every bucket in the account. Object Read only, which can be limited to one bucket, doesn't work with the API the pull uses. Copy the token's value, not the access key.
+3. **You:** create `ASSETS_READ_TOKEN`, a read-only R2 API token that can read the `aceface-assets` bucket, in the dashboard under R2 object storage, Overview, Account Details, Manage next to API Tokens. Copy the token's value, not the access key.
 4. **You:** set both variables in three places:
    - GitHub Actions secrets, in the repo's Settings, Secrets and variables, Actions. Add them under Dependabot there too, since its PRs can't read the Actions ones.
    - Workers Builds' build variables, type Secret, in the production settings and under Previews Base, as listed under Deploys. A preview that already exists needs them in its own settings.
@@ -130,6 +130,12 @@ A pull needs two variables, `CLOUDFLARE_ACCOUNT_ID` and `ASSETS_READ_TOKEN`. To 
      CLOUDFLARE_ACCOUNT_ID=<account id>
      ASSETS_READ_TOKEN=<token>
      ```
+
+5. **You:** check that the token works, with the `file` of any entry in `assets.json`. It has to print 200:
+
+   ```sh
+   (. ~/.config/aceface/assets.env && curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $ASSETS_READ_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets/aceface-assets/objects/<file>")
+   ```
 
 ## Accounts and databases
 
