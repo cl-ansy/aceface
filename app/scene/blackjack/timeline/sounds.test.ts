@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SEAT_NUMBERS } from "@aceface/engine/blackjack";
 import type { Hand, SeatNumber } from "@aceface/engine/blackjack";
 
+import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import type { SoundName } from "@/audio/sounds";
 import type { TableMessage } from "@/connection/blackjack";
 import { buildReplay } from "@/dev/replay";
+import { RACK_PLACES, trayPose } from "@/scene/blackjack/pieces/rack";
 import type { PieceKey } from "@/scene/blackjack/pieces/layout";
 import { SCENARIOS } from "@/scene/blackjack/testing/scenarios";
 import { createTableSounds } from "@/scene/blackjack/tableSounds";
@@ -20,7 +22,10 @@ import type { Pose } from "@/scene/common/meshes/pose";
 import type { SoundCue } from "@/scene/common/timeline/moves";
 import { RESULTS_HOLD_MS } from "@/scene/common/timeline/resultsHold";
 
+type Stakes = { readonly balanceCents: number; readonly amountCents: number };
+
 const SEAT = 3;
+const OTHER_SEAT = 5;
 const FRAME_MS = 5;
 /** Longer than any one message takes to play. */
 const LANDED_MS = 10_000;
@@ -28,6 +33,10 @@ const LANDED_MS = 10_000;
 const REPLAY_STEP_MS = 1500;
 const MID_DEAL_MS = 1000;
 const CREDIT_CENTS = 100_000;
+/** A purse that can't stand every chip this bet wins, so some go back for change. */
+const PAID_IN_CHANGE: Stakes = { balanceCents: 572_500, amountCents: 3000 };
+/** How near a chip is to its place in the rack a frame before it lands there. */
+const RACK_REACH = 0.05;
 // Seat 3 is dealt 10-6 against the dealer's 7 up. It stands, and the dealer breaks or has 17.
 const WIN_SHOE: Hand = ["ST", "D7", "H6", "C8", "SK"];
 const LOSE_SHOE: Hand = ["ST", "D7", "H6", "CT"];
@@ -67,8 +76,12 @@ afterEach(() => {
 });
 
 /** A table drawn every FRAME_MS, with each cue and frame it gave. */
-function heardTable(seats: ReadonlyArray<SeatNumber>, shoe: Hand) {
-  const table = messageTable(seats, shoe);
+function heardTable(
+  seats: ReadonlyArray<SeatNumber>,
+  shoe: Hand,
+  balanceCents?: number,
+) {
+  const table = messageTable(seats, shoe, { balanceCents });
   const cues: Array<HeardCue> = [];
   const calls: Array<ReadonlyArray<SoundName>> = [];
   const frames: Array<Frame> = [];
@@ -196,17 +209,47 @@ function firstEmptiedChip({ frames }: HeardTable, from: number) {
   )?.at;
 }
 
-/** A bet and the deal it brings, all landed. */
-function dealt(shoe: Hand = WIN_SHOE) {
-  const heard = heardTable([SEAT], shoe);
-  heard.receive(heard.table.bet());
+const RACK_POSES = CHIP_DENOMINATIONS.flatMap((denomination) =>
+  Array.from({ length: RACK_PLACES }, (_, place) =>
+    trayPose(denomination, place),
+  ),
+);
+
+function isInRack({ x, y, z }: Pose): boolean {
+  return RACK_POSES.some(
+    (place) => Math.hypot(place.x - x, place.y - y, place.z - z) < RACK_REACH,
+  );
+}
+
+/** When each chip that ends in the rack after `from` goes, once per chip. */
+function rackLandings(
+  { frames }: HeardTable,
+  from: number,
+): ReadonlyArray<number> {
+  return frames.flatMap(({ at, slots }, index) =>
+    [...(frames[index - 1]?.slots ?? [])].flatMap(([id, pose]) =>
+      at > from && id.startsWith("chip") && !slots.has(id) && isInRack(pose)
+        ? [at]
+        : [],
+    ),
+  );
+}
+
+/** A bet, the lowest unless `stakes` says, and the deal it brings, all landed. */
+function dealt(shoe: Hand = WIN_SHOE, stakes?: Stakes) {
+  const heard = heardTable([SEAT], shoe, stakes?.balanceCents);
+  heard.receive(
+    stakes === undefined
+      ? heard.table.bet()
+      : heard.table.act({ type: "bet", amountCents: stakes.amountCents }),
+  );
   heard.run(LANDED_MS);
   return heard;
 }
 
 /** A deal landed, then the seat's stand played out until its results show. */
-function stood(shoe: Hand) {
-  const heard = dealt(shoe);
+function stood(shoe: Hand, stakes?: Stakes) {
+  const heard = dealt(shoe, stakes);
   const stoodAt = heard.now();
   const stand = heard.table.act({ type: "stand" });
   heard.receive(stand);
@@ -335,6 +378,29 @@ describe("the chips' sounds", () => {
     ]).toEqual([at, stopsAt(slotMotion(heard, slot, at))]);
   });
 
+  it("land a withdrawn bet in the purse as its chip gets there", () => {
+    const heard = heardTable([SEAT, OTHER_SEAT], WIN_SHOE);
+    heard.receive(heard.table.bet());
+    heard.run(LANDED_MS);
+    const withdrawnAt = heard.now();
+    heard.receive(heard.table.act({ type: "withdrawBet" }));
+    heard.run(LANDED_MS);
+
+    expect(
+      timesOf(heard.cues, "chip-land").filter((at) => at > withdrawnAt),
+    ).toEqual([firstEmptiedChip(heard, withdrawnAt)]);
+  });
+
+  it("drop each chip sent back for change into the rack as it gets there", () => {
+    const heard = stood(WIN_SHOE, PAID_IN_CHANGE);
+    const landings = rackLandings(heard, heard.stoodAt);
+
+    expect([
+      landings.length > 0,
+      timesOf(heard.cuesAfter, "chips-to-rack"),
+    ]).toEqual([true, landings]);
+  });
+
   it("say whose chips they are", () => {
     const { cues } = stood(WIN_SHOE);
 
@@ -368,7 +434,7 @@ describe("what the sounds give away", () => {
   it("is nothing while the dealer peeks", () => {
     const { cues, peekedFrom } = peeked(DEALER_BLACKJACK_SHOE);
 
-    expect(cues.filter(({ at }) => at > peekedFrom)).toEqual([]);
+    expect(cues.filter(({ at }) => at >= peekedFrom)).toEqual([]);
   });
 
   it("is the same up to the peek's end with a dealer blackjack as without", () => {
