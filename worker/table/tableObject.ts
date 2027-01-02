@@ -3,6 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 
 import type { HostedTable, SeatMarkerResult } from "./hostedTable.ts";
+import type { TableReport } from "../../apiContract.ts";
 import type { LedgerTableSession } from "../money.ts";
 import {
   answerClose,
@@ -207,6 +208,13 @@ export class TableObject extends DurableObject<Env> {
     return this.#hosted().isInUse();
   }
 
+  /** How it is, for the admin page. */
+  report(): TableReport {
+    closeSilent(this.ctx, this.#attachedSockets());
+    const open = this.#attachedSockets().filter(({ socket }) => isOpen(socket));
+    return { ...this.#hosted().report(), viewers: this.#viewers(open).size };
+  }
+
   /** Tells the player's sockets what's in their wallet, after a wallet route changed it. */
   reportWallet(userId: string): Promise<void> {
     return this.#hosted().reportWallet(userId);
@@ -286,17 +294,22 @@ export class TableObject extends DurableObject<Env> {
     if (this.#hosted().isClosedTo(userId)) {
       return true;
     }
-    const viewers = new Set<string>();
-    for (const socket of open) {
-      if (!this.#hosted().isPlaying(socket.userId)) {
-        viewers.add(socket.userId);
-      }
-    }
+    const viewers = this.#viewers(open);
     return (
       !this.#hosted().isPlaying(userId) &&
       !viewers.has(userId) &&
       viewers.size >= MAX_VIEWERS
     );
+  }
+
+  #viewers(open: ReadonlyArray<AttachedSocket>): ReadonlySet<string> {
+    const viewers = new Set<string>();
+    for (const { userId } of open) {
+      if (!this.#hosted().isPlaying(userId)) {
+        viewers.add(userId);
+      }
+    }
+    return viewers;
   }
 
   /** The player's messages in their current window, this one included. */

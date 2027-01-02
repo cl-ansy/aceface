@@ -12,6 +12,9 @@ export const API_PATHS = {
   canvasFailures: "/api/canvas-failures",
 } as const;
 
+/** The admin page. Its API is under it, at `/api`. */
+export const ADMIN_PATH = "/admin";
+
 export const AUTH_BASE_PATH = "/api/auth";
 
 /** Under `AUTH_BASE_PATH`. */
@@ -261,6 +264,53 @@ export const lobbyMessageSchema = z.object({
   tables: z.array(lobbyTableViewSchema).readonly(),
 });
 export type LobbyView = Readonly<z.infer<typeof lobbyMessageSchema>>;
+
+/** How a table is, by its own object. It never has a card or the shoe's order. */
+export type TableReport = {
+  /** The game's own word. */
+  readonly phase: string;
+  readonly seatsTaken: number;
+  readonly viewers: number;
+  /** How many payouts, debts and rounds Postgres doesn't have yet. */
+  readonly owed: number;
+  /** The most times one of those has been sent. */
+  readonly attempts: number;
+};
+
+export type AdminTable = {
+  readonly name: string;
+  readonly game: GameName;
+  /** When the last round Postgres has from it ended, or null. */
+  readonly lastRoundAt: string | null;
+  /** Null when the table didn't answer. */
+  readonly report: (TableReport & { readonly seats: number }) | null;
+};
+
+export type AdminLobby = {
+  readonly code: string;
+  /** Null for a public lobby, or when its host gave it none. */
+  readonly name: string | null;
+  readonly isHosted: boolean;
+  readonly people: number;
+  readonly freeSeats: number;
+  readonly openedAt: string;
+  /** Those someone has been to. */
+  readonly tables: ReadonlyArray<AdminTable>;
+};
+
+/** Since midnight UTC. */
+export type AdminTotals = {
+  readonly players: number;
+  readonly rounds: number;
+  readonly newGuests: number;
+  readonly markers: number;
+  readonly markerCents: number;
+};
+
+export type AdminAnswer = {
+  readonly totals: AdminTotals;
+  readonly lobbies: ReadonlyArray<AdminLobby>;
+};
 
 /** Why one of our own routes refused. The account routes have codes instead. */
 export const ROUTE_ERRORS = [
