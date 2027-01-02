@@ -39,7 +39,7 @@ curl -b jar localhost:5173/api/me
 
 A player can send each signed-in route 100 requests a minute, and one more is a 429 with `{"error": "tooManyRequests"}`. Canvas failures are limited to 10 a minute from one IP, with the same answer past it. The counts are Cloudflare's, roughly right and kept apart in each of its locations, and the limits are set in `cloudflare.config.ts`.
 
-These routes refuse with `{"error": "<reason>"}`, and one that takes a body answers 413 `bodyTooLarge` past its limit. A 401 with no session, a 403 for the origin, a 404 for no such route and a 500 have no body.
+These routes refuse with `{"error": "<reason>"}`, and one that takes a body answers 413 `bodyTooLarge` past its limit. A 401 with no session, a 403 for the origin, a 404 for no such route and a 500 have no body. Every route that needs a session answers a banned player with a 403 `{"error": "banned"}`.
 
 The POST routes need an `Origin` header that matches the request's own origin, which a browser sends by itself:
 
