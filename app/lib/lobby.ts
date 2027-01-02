@@ -17,12 +17,12 @@ export const ARRIVAL_VIEWS: Readonly<
 > = {
   oneRow: {
     wide: {
-      position: { x: -36, y: 28, z: 36 },
-      target: { x: 22, y: 12, z: -23 },
+      position: { x: -23.3, y: 35.9, z: 33.8 },
+      target: { x: 9.7, y: 4, z: -13.4 },
     },
     narrow: {
-      position: { x: -36, y: 28, z: 36 },
-      target: { x: 22, y: 11.5, z: -23 },
+      position: { x: -28.5, y: 38.6, z: 31.6 },
+      target: { x: 8.9, y: 4, z: -13.7 },
     },
     /** A phone on its side, where a label only fits over a table seen from in front. */
     short: {
@@ -36,12 +36,12 @@ export const ARRIVAL_VIEWS: Readonly<
   },
   twoRows: {
     wide: {
-      position: { x: -77, y: 36, z: 70.5 },
-      target: { x: 4.8, y: 20, z: 13.2 },
+      position: { x: -59.8, y: 42.3, z: 60.1 },
+      target: { x: 9.8, y: 4, z: 9.5 },
     },
     narrow: {
-      position: { x: -77, y: 36, z: 70.5 },
-      target: { x: 4.8, y: 20, z: 13.2 },
+      position: { x: -57.5, y: 41.2, z: 58.5 },
+      target: { x: 4.9, y: 4, z: 8.8 },
     },
     /** Down the walkway, or a label over one row covers the other. */
     short: {
