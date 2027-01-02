@@ -33,7 +33,7 @@ const HEIGHTS = [0, 0.25, 0.5, 0.75, 1].map((share) =>
   MathUtils.lerp(HOUSING.foot, HOUSING.top, share),
 );
 
-/** The pale carpet under each table. */
+/** The slate carpet under each table. */
 const BAY = { width: 42, depth: 32 };
 const FLOOR = 0;
 
@@ -51,7 +51,7 @@ function isOnLamp({ x, z }: Vector3, place: Placement): boolean {
   return Math.abs(Math.max(pastX, pastZ)) <= HOUSING.reach;
 }
 
-/** Whether a pixel looks at one of the lamps or the pale bays, which the wordmark would be lost on. */
+/** Whether a pixel looks at one of the lamps or the bays, which the wordmark would be lost on. */
 function isPaleBehind(
   camera: PerspectiveCamera,
   places: ReadonlyArray<Placement>,

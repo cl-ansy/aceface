@@ -35,9 +35,9 @@
     "sha256": "40682f22f00d3997d9eb950816f02038310e4007d112d0f6b0c1924c53f2fe5a"
   },
   "models/Room.glb": {
-    "file": "models/Room.a13a49126eeb.glb",
-    "bytes": 1401536,
-    "sha256": "a13a49126eeb8985d7a13abe6478383dab459276ec2b7b1b66d1caee4ff187f1"
+    "file": "models/Room.fb4cbcf09aed.glb",
+    "bytes": 1387192,
+    "sha256": "fb4cbcf09aedacc922b22319ec03ec71db95dc05647cda3f8c9066aba800b19a"
   },
   "models/Roulette.glb": {
     "file": "models/Roulette.b91bf40b00cf.glb",
@@ -45,14 +45,14 @@
     "sha256": "b91bf40b00cf82c2a751539e02446c084bb1974e294f58803426d65bf1431108"
   },
   "models/low-tables/BlackjackLowBaked1024.glb": {
-    "file": "models/low-tables/BlackjackLowBaked1024.2662a91eff27.glb",
-    "bytes": 564436,
-    "sha256": "2662a91eff27a330438e7db0db2fc2655b334e339f278ada9d6aaeefbf86787d"
+    "file": "models/low-tables/BlackjackLowBaked1024.99ded298e8a6.glb",
+    "bytes": 514140,
+    "sha256": "99ded298e8a6ad430ec6bb01afb2971aabe57f7e19b87cec8c6868bdee829ca9"
   },
   "models/low-tables/RouletteLowBaked1024.glb": {
-    "file": "models/low-tables/RouletteLowBaked1024.792b209957e7.glb",
-    "bytes": 693748,
-    "sha256": "792b209957e7b88c81a45be39c000acdfe1e0b2c1a7d23df9df5122f3db95254"
+    "file": "models/low-tables/RouletteLowBaked1024.dbb87c9a95ae.glb",
+    "bytes": 656724,
+    "sha256": "dbb87c9a95ae2a3b0b9b07760633030ef8320cdd2097301d6628cc2abffbc55c"
   },
   "sounds/ball-hop-1.mp3": {
     "file": "sounds/ball-hop-1.8b2823b9ef80.mp3",
