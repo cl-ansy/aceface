@@ -19,12 +19,11 @@ import {
   watchedRoulette,
 } from "@/state/testing/rouletteTable";
 import { fakeClock } from "@/state/testing/sharedTable";
-import { undrawnTable } from "@/state/testing/undrawnTable";
 
-const LOBBY_TABLE = "K7M2QX-roulette-1";
 const OTHER = 2;
 const THIRD = 3;
 const LATER_MS = 1000;
+const CLOSE_MS = 50;
 const TO_LAND_MS = 1;
 const RED = { type: "setBets", bets: { red: 1000 } } as const;
 const BLACK = { type: "setBets", bets: { black: 1000 } } as const;
@@ -109,6 +108,22 @@ describe("your result", () => {
     expect(heard()).toEqual([]);
   });
 
+  it("isn't the last player's, once you've taken their seat", async () => {
+    const { table, hear, wait } = watchedRoulette([OTHER]);
+    await hear(table.act(OTHER, RED));
+    for (const message of table.spin("32")) {
+      await hear(message);
+    }
+    await wait(LATER_MS);
+    await hear(table.act(OTHER, { type: "leave" }));
+    await hear(table.seatYou(OTHER));
+    heard();
+
+    await wait(BALL_LANDS_MS);
+
+    expect(heard()).toEqual([]);
+  });
+
   it("sounds once for two spins that land together", async () => {
     const table = await rouletteTable("32");
     await table.playRound("32");
@@ -128,15 +143,17 @@ describe("your chips", () => {
   it("sound once for a chip, taking it back, Undo and Clear", async () => {
     const { store, wait } = await rouletteTable();
 
-    const sounds = [
+    const sounds: Array<ReadonlyArray<Heard>> = [];
+    for (const change of [
       () => store.set(placeChipAtom, "17"),
       () => store.set(takeChipBackAtom, "17"),
       () => store.set(undoBetAtom),
       () => store.set(clearBetsAtom),
-    ].map((change) => {
+    ]) {
       change();
-      return heard();
-    });
+      await wait(LATER_MS);
+      sounds.push(heard());
+    }
     await wait(LATER_MS);
 
     expect([...sounds, heard()]).toEqual([
@@ -225,13 +242,48 @@ describe("another player's chips", () => {
 
     expect(heard()).toEqual([OTHERS_CHIP, OTHERS_CHIP]);
   });
+});
 
-  it("are silent until the table is drawn", async () => {
-    const { store, table, hear } = watchedRoulette([OTHER]);
-    undrawnTable(store, LOBBY_TABLE);
+describe("chips close together", () => {
+  it("make one sound when both are yours", async () => {
+    const { store, wait } = await rouletteTable();
+    store.set(placeChipAtom, "17");
+    await wait(CLOSE_MS);
 
-    await hear(table.act(OTHER, RED));
+    store.set(placeChipAtom, "20");
 
-    expect(heard()).toEqual([]);
+    expect(heard()).toEqual([YOUR_CHIP]);
+  });
+
+  it("let yours sound over another player's", async () => {
+    const table = sharedRoulette();
+    await table.otherBets();
+
+    table.store.set(placeChipAtom, "17");
+
+    expect(heard()).toEqual([OTHERS_CHIP, YOUR_CHIP]);
+  });
+
+  it("leave another player's out as your result sounds", async () => {
+    const table = sharedRoulette();
+    table.store.set(placeChipAtom, "red");
+    await table.shown();
+    await table.answer();
+    await table.lock();
+    await table.otherBets();
+    heard();
+
+    await table.wait(BALL_LANDS_MS);
+
+    expect(heard()).toEqual([["result-lose", 1]]);
+  });
+
+  it("leave another player's out after yours", async () => {
+    const table = sharedRoulette();
+    table.store.set(placeChipAtom, "17");
+
+    await table.otherBets();
+
+    expect(heard()).toEqual([YOUR_CHIP]);
   });
 });

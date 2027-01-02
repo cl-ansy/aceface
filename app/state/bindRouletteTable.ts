@@ -20,17 +20,13 @@ import {
   isSameRound,
   isSameSummary,
 } from "@/scene/common/timeline/resultsHold";
-import {
-  OTHER_SEATS_GAIN,
-  SOUND_GAP_MS,
-} from "@/scene/common/timeline/soundCues";
+import { OTHER_SEATS_GAIN } from "@/scene/common/timeline/soundCues";
 import type { LandedEvent, Timeline } from "@/scene/roulette/timeline/timeline";
 import { WATCH_LANDED_MS } from "@/scene/roulette/timeline/timing";
 import { betsDialogAtom } from "@/state/betsDialogAtom";
 import { bindTable } from "@/state/bindTable";
 import type { GameBinding, GameSession } from "@/state/bindTable";
 import { countSecondsLeft } from "@/state/countSecondsLeft";
-import { isTableShownAtom } from "@/state/lobbyScene";
 import { playersDialogAtom } from "@/state/playersDialogAtom";
 import {
   displayedRouletteViewAtom,
@@ -49,7 +45,9 @@ import {
   focusedSpotAtom,
   isDraftLateAtom,
   isSameBets,
+  lastChipSoundAtom,
   pointerSpotAtom,
+  soundChipAtom,
   wantsLeaveAtom,
   wantsSpinAtom,
 } from "@/state/rouletteBets";
@@ -152,6 +150,7 @@ function reset(store: Store): void {
   store.set(viewChoiceAtom, null);
   store.set(draftBetsAtom, null);
   store.set(betHistoryAtom, []);
+  store.set(lastChipSoundAtom, null);
   store.set(wantsSpinAtom, false);
   store.set(wantsLeaveAtom, false);
   store.set(spinSeqAtom, 0);
@@ -188,21 +187,20 @@ function startSession(
   let snapshotBets: Bets | null = null;
   let watchTimer: ReturnType<typeof setTimeout> | null = null;
   const seatAt = (seq: number) => seatHistory.seatAt(seq);
-  let othersChipsHeardAt = Number.NEGATIVE_INFINITY;
 
   /** Your own chips sound as you put them down. */
   function soundLanded(landed: ReadonlyArray<LandedEvent>): void {
     const result = resultSound(landed, seatAt);
     if (result !== null) {
       soundPlayer.play(result);
+      // It covers another player's chips, since with yours on top of both the sound would clip.
+      store.set(lastChipSoundAtom, {
+        at: performance.now(),
+        gain: OTHER_SEATS_GAIN,
+      });
     }
-    const now = performance.now();
-    if (
-      haveOthersBet(landed, seatAt) &&
-      now - othersChipsHeardAt >= SOUND_GAP_MS
-    ) {
-      othersChipsHeardAt = now;
-      soundPlayer.play("chip-land", { gain: OTHER_SEATS_GAIN });
+    if (haveOthersBet(landed, seatAt)) {
+      store.set(soundChipAtom, OTHER_SEATS_GAIN);
     }
   }
 
@@ -302,9 +300,7 @@ function startSession(
           isSameBets(bets, snapshotBets);
         store.set(lastRoundSeatAtom, isYours ? seat : null);
       }
-      if (store.get(isTableShownAtom)) {
-        soundLanded(landed);
-      }
+      soundLanded(landed);
       const text = announcement(landed, seatAt);
       if (text !== null) {
         // Counted from the store's last id, so a rebinding never reuses one.
