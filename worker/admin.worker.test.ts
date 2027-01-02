@@ -23,6 +23,7 @@ import {
   join,
   openTableSessionOf,
   outboxSent,
+  seated,
   setUpBlackjackTable,
   wallet,
 } from "./testing/blackjackTable.ts";
@@ -41,6 +42,7 @@ import {
 
 const API_PATH = `${ADMIN_PATH}/api`;
 const FIND_PATH = `${API_PATH}/find`;
+const OTHER_ORIGIN = "https://example.com";
 const EARLIER_ROUND_AT = "2026-12-01T00:00:00.000Z";
 
 setUpBlackjackTable();
@@ -159,6 +161,10 @@ const ROUTES: ReadonlyArray<
     (player) => get(path, player),
   ]),
   [`POST ${FIND_PATH}`, (player) => find("ada@example.com", player)],
+  [
+    `POST ${FIND_PATH} from another site`,
+    (player) => find("ada@example.com", player, OTHER_ORIGIN),
+  ],
 ];
 
 test.each(
@@ -278,7 +284,7 @@ test("a table that never answers leaves the others in the answer", async () => {
 test("a search from another site is refused", async () => {
   const admin = await createAdmin();
 
-  const response = await find(admin.id, admin, "https://example.com");
+  const response = await find(admin.id, admin, OTHER_ORIGIN);
 
   expect(response.status).toBe(403);
 });
@@ -404,6 +410,23 @@ test("a player found by email shows these fields and no others", async () => {
       },
     },
   });
+});
+
+test("the next page of rounds starts after the last, at the same second", async () => {
+  const { guest } = await seated(3);
+  await saveEarlierRound(guest);
+  await saveEarlierRound(guest);
+  const admin = await createAdmin();
+  const path = `/rounds?player=${guest.id}`;
+  const [newer, older] = await read<ReadonlyArray<AdminRound>>(path, admin);
+
+  const next = await read(
+    `${path}&before=${newer?.endedAt}&round=${newer?.roundId}&seat=${newer?.seat}`,
+    admin,
+  );
+
+  expect(older).toBeDefined();
+  expect(next).toEqual([older]);
 });
 
 test("the pages of a player's credits add up to their wallet", async () => {
