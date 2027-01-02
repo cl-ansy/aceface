@@ -14,7 +14,9 @@ import {
   tableViewAtom,
   walletAtom,
 } from "@/state/blackjackAtoms";
+import { lobbyViewAtom } from "@/state/lobby";
 import { pageVisibleAtom } from "@/state/pageVisibility";
+import { currentTableAtom } from "@/state/table";
 import { sitAtRoulette } from "@/state/testing/rouletteTable";
 import { EMPTY_WALLET } from "@/state/testing/wallet";
 
@@ -22,6 +24,8 @@ const SEAT = 3;
 const BALANCE_CENTS = 100_000;
 const EMPTY_REGION = /<div role="status"[^>]*><\/div>/;
 const LOST = "You lost your seat for not betting.";
+const PAUSED = "The table is paused. You can’t bet until it’s back.";
+const TABLE = "K7M2QX-blackjack-1";
 
 function lostStore(): Store {
   const store = createStore();
@@ -101,5 +105,41 @@ describe("LostSeatNotice at a roulette table", () => {
     sitAtRoulette(store);
 
     expect(notice(store)).not.toContain(LOST);
+  });
+});
+
+/** You're at a table its lobby says is paused. */
+function pausedStore(): Store {
+  const store = createStore();
+  store.set(currentTableAtom, TABLE);
+  store.set(lobbyViewAtom, {
+    kind: "lobby",
+    code: "K7M2QX",
+    people: [],
+    tables: [
+      {
+        name: TABLE,
+        game: "blackjack",
+        minBetCents: 100,
+        seats: 7,
+        phase: "paused",
+        isClosing: false,
+        taken: [],
+      },
+    ],
+  });
+  return store;
+}
+
+describe("LostSeatNotice at a paused table", () => {
+  it("says it's paused", () => {
+    expect(notice(pausedStore())).toContain(PAUSED);
+  });
+
+  it("gives way to why you're not at the table", () => {
+    const store = pausedStore();
+    store.set(stoppedStatusAtom, "tableFull");
+
+    expect(notice(store)).toMatch(EMPTY_REGION);
   });
 });

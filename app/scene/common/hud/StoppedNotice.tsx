@@ -27,7 +27,7 @@ export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
   },
   lobbyGone: {
     title: "There’s no lobby here",
-    reason: "The code may be wrong, or the lobby closed after everyone left.",
+    reason: "The code may be wrong, or the lobby has closed.",
     button: JOIN_ANY_LOBBY,
   },
   tableFull: {
@@ -37,7 +37,7 @@ export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
   },
   tableMissing: {
     title: "There’s no table here",
-    reason: "The code may be wrong, or the table closed after everyone left.",
+    reason: "The code may be wrong, or the table has closed.",
     button: LOBBY,
   },
   openedElsewhere: {
