@@ -211,6 +211,7 @@ export class TableObject extends DurableObject<Env> {
   /** How it is, for the admin page. */
   report(): TableReport {
     closeSilent(this.ctx, this.#attachedSockets());
+    this.#hosted().socketsChanged();
     const open = this.#attachedSockets().filter(({ socket }) => isOpen(socket));
     return { ...this.#hosted().report(), viewers: this.#viewers(open).size };
   }

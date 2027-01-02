@@ -439,6 +439,22 @@ describe("as someone else arrives, a viewer", () => {
   });
 });
 
+test("a report that closes the last quiet socket starts the cleanup's wait", async () => {
+  await connect(SOMEONE, HALF_OPEN);
+  await moveArrival(SOMEONE, Date.now() - SILENT_MS - 1);
+
+  await blackjackTable().report();
+
+  const vacatedAt = await runInDurableObject(
+    blackjackTable(),
+    (_, { storage }) =>
+      storage.sql.exec("SELECT vacated_at FROM table_record").one()[
+        "vacated_at"
+      ],
+  );
+  expect(vacatedAt).not.toBeNull();
+});
+
 describe("a table's socket", () => {
   test("answers the client's close", async () => {
     const socket = await connect(SOMEONE, HALF_OPEN);
