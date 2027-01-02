@@ -221,7 +221,8 @@ export async function createLobby(
 }
 
 /**
- * The public lobbies and the hosted ones with someone in them. Those with room
+ * The public lobbies and the hosted ones with someone in them, but not an empty
+ * public one with no free seats, which is being closed by hand. Those with room
  * come first, then the most people, then the newest, so past the limit it's the
  * full ones that are left out.
  */
@@ -235,7 +236,9 @@ export async function listLobbies(
      FROM lobbies
      WHERE deployment = $1
        AND CASE WHEN $2::text IS NULL
-         THEN host_id IS NULL OR (people > 0 AND reported_at >= $5)
+         THEN CASE WHEN host_id IS NULL
+           THEN people > 0 OR free_seats > 0
+           ELSE people > 0 AND reported_at >= $5 END
          ELSE code = $2 END
      ORDER BY people >= $3, people DESC, opened_at DESC, code
      LIMIT $4`,

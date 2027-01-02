@@ -559,6 +559,14 @@ test("the list says what a lobby has, and leaves out empty hosted ones and other
   ]);
 });
 
+test("the list leaves out a public lobby closed by hand once it's empty", async () => {
+  await openLobby("QUIET2", 0);
+  await openLobby("BUSY22", 1);
+  await db.query("UPDATE lobbies SET free_seats = 0");
+
+  expect(await listedCodes()).toEqual(["BUSY22"]);
+});
+
 test("the list has the fullest with room first, then the newest, and full ones last", async () => {
   await openLobby("FULL22", 5);
   await openLobby("QUIET2", 1);
