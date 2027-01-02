@@ -9,6 +9,7 @@ import type {
   AdminTotals,
 } from "../apiContract.ts";
 import { createAuth } from "./accounts/auth.ts";
+import { makeChange, readChanges } from "./adminChanges.ts";
 import {
   findPlayer,
   readCredits,
@@ -73,6 +74,8 @@ async function routeAdmin(
         return env.ASSETS.fetch(`${origin}/`);
       case `GET ${ADMIN_PATH}/api`:
         return Response.json(await readOverview(pool));
+      case `POST ${ADMIN_PATH}/api/changes`:
+        return await makeChange(pool, session.user.id, request);
       case `POST ${ADMIN_PATH}/api/find`:
         return Response.json(await findPlayer(pool, await request.text()));
       case `GET ${ADMIN_PATH}/api/player`:
@@ -99,7 +102,11 @@ async function routeAdmin(
 }
 
 async function readOverview(pool: Pool): Promise<AdminAnswer> {
-  const [totals, rows] = await Promise.all([readTotals(pool), readRows(pool)]);
+  const [totals, rows, changes] = await Promise.all([
+    readTotals(pool),
+    readRows(pool),
+    readChanges(pool),
+  ]);
   const lobbies = new Map(rows.map((row) => [row.code, row]));
   return {
     totals,
@@ -120,6 +127,7 @@ async function readOverview(pool: Pool): Promise<AdminAnswer> {
         ),
       })),
     ),
+    changes,
   };
 }
 
