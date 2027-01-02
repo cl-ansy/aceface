@@ -5,7 +5,7 @@ import { SPIN_MS } from "@aceface/engine/roulette";
 import type { TableMessage } from "@/connection/roulette";
 import { RESULTS_HOLD_MS } from "@/scene/common/timeline/resultsHold";
 import { restFrame } from "@/scene/roulette/timeline/spin";
-import { messageTable } from "@/scene/roulette/timeline/testing";
+import { messageTable, SILENT_SPIN } from "@/scene/roulette/timeline/testing";
 import { createTimeline } from "@/scene/roulette/timeline/timeline";
 import {
   BALL_LANDS_MS,
@@ -26,7 +26,10 @@ type Table = ReturnType<typeof messageTable>;
 /** A page that opens at a table, which renders a frame after each wait. */
 function page(open: (table: Table) => TableMessage) {
   const table = messageTable([YOU]);
-  const timeline = createTimeline({ onWake: () => undefined });
+  const timeline = createTimeline({
+    onWake: () => undefined,
+    sounds: SILENT_SPIN,
+  });
   const receive = (...messages: ReadonlyArray<TableMessage>) => {
     for (const message of messages) {
       timeline.receive(message, performance.now());

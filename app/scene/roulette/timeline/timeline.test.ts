@@ -4,7 +4,7 @@ import type { Pocket, SeatNumber } from "@aceface/engine/roulette";
 
 import type { TableMessage } from "@/connection/roulette";
 import { restFrame } from "@/scene/roulette/timeline/spin";
-import { messageTable } from "@/scene/roulette/timeline/testing";
+import { messageTable, SILENT_SPIN } from "@/scene/roulette/timeline/testing";
 import { createTimeline } from "@/scene/roulette/timeline/timeline";
 import {
   BALL_LANDS_MS,
@@ -24,6 +24,7 @@ function playedTable(seats: ReadonlyArray<SeatNumber> = [YOU]) {
   const errors: Array<unknown> = [];
   const timeline = createTimeline({
     onWake: () => undefined,
+    sounds: SILENT_SPIN,
     onError: (error) => errors.push(error),
   });
   timeline.receive(table.snapshot(), 0);

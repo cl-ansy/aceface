@@ -4,9 +4,11 @@ import type { Getter, Setter } from "jotai";
 import { CENTS_PER_CREDIT } from "@aceface/engine/blackjack";
 import type { Bets, Spot, TableRules } from "@aceface/engine/roulette";
 
+import { soundPlayer } from "@/audio/soundPlayer";
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import type { ChipDenomination } from "@/lib/chips";
 import { rejectionText } from "@/scene/common/hud/rejectionText";
+import { SOUND_GAP_MS } from "@/scene/common/timeline/soundCues";
 import { spokenChip, spokenStake } from "@/scene/roulette/announce";
 import { isTableShownAtom } from "@/state/lobbyScene";
 import {
@@ -23,6 +25,7 @@ import { balanceCentsAtom } from "@/state/wallet";
 
 const NO_BETS: Bets = {};
 const FIRST_CHIP: ChipDenomination = 10;
+const YOUR_CHIPS_GAIN = 1;
 
 /** The layout you want while the table hasn't shown it yet, or null. */
 export const draftBetsAtom = atom<Bets | null>(null);
@@ -173,11 +176,29 @@ function say(get: Getter, set: Setter, text: string): void {
   set(announcementAtom, { id: (get(announcementAtom)?.id ?? 0) + 1, text });
 }
 
+/** The last chip heard, or what covers one, so those close together make one sound. */
+export const lastChipSoundAtom = atom<{
+  readonly at: number;
+  readonly gain: number;
+} | null>(null);
+
+/** Sounds a chip, unless one at least as loud has only just sounded. */
+export const soundChipAtom = atom(null, (get, set, gain: number) => {
+  const last = get(lastChipSoundAtom);
+  const at = performance.now();
+  if (last !== null && at - last.at < SOUND_GAP_MS && gain <= last.gain) {
+    return;
+  }
+  set(lastChipSoundAtom, { at, gain });
+  soundPlayer.play("chip-land", { gain });
+});
+
 /** Puts a new layout on the felt. Any change takes back a Spin the table hasn't heard. */
 function putDown(get: Getter, set: Setter, bets: Bets): void {
   set(betHistoryAtom, (history) => [...history, get(layoutBetsAtom)]);
   set(draftBetsAtom, bets);
   set(wantsSpinAtom, false);
+  set(soundChipAtom, YOUR_CHIPS_GAIN);
 }
 
 /** Adds the picked chip to a spot, unless it can't go there. */
@@ -227,6 +248,7 @@ export const undoBetAtom = atom(null, (get, set) => {
   set(betHistoryAtom, history.slice(0, -1));
   set(draftBetsAtom, before);
   set(wantsSpinAtom, false);
+  set(soundChipAtom, YOUR_CHIPS_GAIN);
   say(get, set, spokenStake(before));
 });
 

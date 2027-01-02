@@ -12,8 +12,14 @@ import type {
 } from "@aceface/engine/roulette";
 
 import type { TableMessage } from "@/connection/roulette";
+import { createSpinSounds } from "@/scene/roulette/timeline/spinSounds";
 
 const BALANCE_CENTS = 100_000;
+
+export const SILENT_SPIN = createSpinSounds({
+  play: () => undefined,
+  stop: () => undefined,
+});
 
 /**
  * A roulette table that turns intents into the messages a connection sends,

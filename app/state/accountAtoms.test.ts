@@ -15,7 +15,7 @@ import {
 } from "@/lib/testing/fakeStorage";
 import type { RouletteTypes } from "@/connection/roulette";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
-import { messageTable } from "@/scene/roulette/timeline/testing";
+import { messageTable, SILENT_SPIN } from "@/scene/roulette/timeline/testing";
 import { createTimeline as createRouletteTimeline } from "@/scene/roulette/timeline/timeline";
 import {
   WATCH_LANDED_MS,
@@ -964,7 +964,10 @@ describe("the suggestion at roulette", () => {
   ) {
     const table = messageTable([1], balanceCents);
     const { connection, broadcast } = fakeConnection<RouletteTypes>();
-    const timeline = createRouletteTimeline({ onWake: () => undefined });
+    const timeline = createRouletteTimeline({
+      onWake: () => undefined,
+      sounds: SILENT_SPIN,
+    });
     const unbind = bindRouletteTable(store, connection, timeline);
     store.set(accountAtom, GUEST);
     async function wait(ms: number) {

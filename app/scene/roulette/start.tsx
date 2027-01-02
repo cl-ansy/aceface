@@ -1,6 +1,7 @@
 import { invalidate } from "@react-three/fiber";
 import type { Store } from "jotai";
 
+import { soundPlayer } from "@/audio/soundPlayer";
 import { createTableConnection } from "@/connection/createTableConnection";
 import type {
   PageWindow,
@@ -13,6 +14,7 @@ import { CHIPS_MODEL_PATH } from "@/scene/common/meshes/gltf/chipsModel";
 import { ROULETTE_MODEL_PATH } from "@/scene/common/meshes/gltf/rouletteModel";
 import { bindMotionPreferences } from "@/scene/common/timeline/motionPreferences";
 import type { MotionWindow } from "@/scene/common/timeline/motionPreferences";
+import { createSpinSounds } from "@/scene/roulette/timeline/spinSounds";
 import { createTimeline } from "@/scene/roulette/timeline/timeline";
 import { bindRouletteTable } from "@/state/bindRouletteTable";
 
@@ -30,7 +32,10 @@ export function startRoulette(
     CHIPS_MODEL_PATH,
     CHIP_TEXTURE_PATH,
   ]);
-  const timeline = createTimeline({ onWake: () => invalidate() });
+  const timeline = createTimeline({
+    onWake: () => invalidate(),
+    sounds: createSpinSounds(soundPlayer),
+  });
   // Until its scene mounts, which it may never do.
   timeline.setInstant("noScene", true, performance.now());
   const connection = createTableConnection(

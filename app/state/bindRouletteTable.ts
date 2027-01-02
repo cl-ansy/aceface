@@ -8,6 +8,8 @@ import type {
   SeatNumber,
 } from "@aceface/engine/roulette";
 
+import { soundPlayer } from "@/audio/soundPlayer";
+import type { SoundName } from "@/audio/sounds";
 import type {
   RouletteTypes,
   ServerMessage,
@@ -18,7 +20,8 @@ import {
   isSameRound,
   isSameSummary,
 } from "@/scene/common/timeline/resultsHold";
-import type { Timeline } from "@/scene/roulette/timeline/timeline";
+import { OTHER_SEATS_GAIN } from "@/scene/common/timeline/soundCues";
+import type { LandedEvent, Timeline } from "@/scene/roulette/timeline/timeline";
 import { WATCH_LANDED_MS } from "@/scene/roulette/timeline/timing";
 import { betsDialogAtom } from "@/state/betsDialogAtom";
 import { bindTable } from "@/state/bindTable";
@@ -42,7 +45,9 @@ import {
   focusedSpotAtom,
   isDraftLateAtom,
   isSameBets,
+  lastChipSoundAtom,
   pointerSpotAtom,
+  soundChipAtom,
   wantsLeaveAtom,
   wantsSpinAtom,
 } from "@/state/rouletteBets";
@@ -105,6 +110,36 @@ function lastAwaitedSeq(
   return last?.seq ?? null;
 }
 
+type SeatAt = (seq: number) => SeatNumber | null;
+
+/** The sound of how the last round that landed went for you, or null with no bet in it. */
+function resultSound(
+  landed: ReadonlyArray<LandedEvent>,
+  seatAt: SeatAt,
+): SoundName | null {
+  const event = landed
+    .map((each) => each.event)
+    .findLast((each) => each.type === "roundEnded");
+  const seat = event && seatAt(event.seq);
+  const yours = event?.summary.seats.find((each) => each.seat === seat);
+  if (yours === undefined) {
+    return null;
+  }
+  if (yours.netCents === 0) {
+    return "result-push";
+  }
+  return yours.netCents > 0 ? "result-win" : "result-lose";
+}
+
+function haveOthersBet(
+  landed: ReadonlyArray<LandedEvent>,
+  seatAt: SeatAt,
+): boolean {
+  return landed.some(
+    ({ event }) => event.type === "betsSet" && event.seat !== seatAt(event.seq),
+  );
+}
+
 function reset(store: Store): void {
   store.set(rouletteTimelineAtom, null);
   store.set(latestRouletteViewAtom, null);
@@ -115,6 +150,7 @@ function reset(store: Store): void {
   store.set(viewChoiceAtom, null);
   store.set(draftBetsAtom, null);
   store.set(betHistoryAtom, []);
+  store.set(lastChipSoundAtom, null);
   store.set(wantsSpinAtom, false);
   store.set(wantsLeaveAtom, false);
   store.set(spinSeqAtom, 0);
@@ -150,6 +186,23 @@ function startSession(
   // What you had down as bets last locked, as of the last snapshot.
   let snapshotBets: Bets | null = null;
   let watchTimer: ReturnType<typeof setTimeout> | null = null;
+  const seatAt = (seq: number) => seatHistory.seatAt(seq);
+
+  /** Your own chips sound as you put them down. */
+  function soundLanded(landed: ReadonlyArray<LandedEvent>): void {
+    const result = resultSound(landed, seatAt);
+    if (result !== null) {
+      soundPlayer.play(result);
+      // It covers another player's chips, since with yours on top of both the sound would clip.
+      store.set(lastChipSoundAtom, {
+        at: performance.now(),
+        gain: OTHER_SEATS_GAIN,
+      });
+    }
+    if (haveOthersBet(landed, seatAt)) {
+      store.set(soundChipAtom, OTHER_SEATS_GAIN);
+    }
+  }
 
   function stopWatchTimer(): void {
     if (watchTimer !== null) {
@@ -247,7 +300,8 @@ function startSession(
           isSameBets(bets, snapshotBets);
         store.set(lastRoundSeatAtom, isYours ? seat : null);
       }
-      const text = announcement(landed, (seq) => seatHistory.seatAt(seq));
+      soundLanded(landed);
+      const text = announcement(landed, seatAt);
       if (text !== null) {
         // Counted from the store's last id, so a rebinding never reuses one.
         const id = (store.get(announcementAtom)?.id ?? 0) + 1;

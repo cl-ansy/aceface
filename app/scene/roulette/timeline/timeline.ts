@@ -15,6 +15,7 @@ import type {
 } from "@/scene/common/timeline/playback";
 import { createResultsHold } from "@/scene/common/timeline/resultsHold";
 import type { SpinFrame } from "@/scene/roulette/timeline/spin";
+import type { SpinSounds } from "@/scene/roulette/timeline/spinSounds";
 import {
   BALL_LANDS_MS,
   MAX_BACKLOG_MS,
@@ -40,6 +41,7 @@ export type Timeline = Playback<
 function createRouletteMotion(
   wheel: WheelPlayer,
   playback: PlaybackControls<PublicView, ClientEvent>,
+  sounds: SpinSounds,
 ): GameMotion<TableView, PublicView, ClientEvent> {
   let wasRolling = false;
   const hold = createResultsHold(playback, {
@@ -69,23 +71,36 @@ function createRouletteMotion(
         return start;
       }
       wheel.start(event.pocket, start);
+      sounds.start(start);
       return start + BALL_LANDS_MS;
     },
-    advance: hold.clearIfDue,
-    stop: () => wheel.finish(),
+    advance(now) {
+      hold.clearIfDue(now);
+      sounds.advance(now);
+    },
+    playWithoutMotion: (now) => sounds.playWithoutMotion(now),
+    stop() {
+      wheel.finish();
+      sounds.stop();
+    },
     landed(now) {
       hold.landed(now);
       wasRolling = (playback.displayed()?.round ?? null) !== null;
     },
-    close: hold.close,
+    close() {
+      hold.close();
+      sounds.stop();
+    },
   };
 }
 
 export function createTimeline({
   onWake,
+  sounds,
   onError,
 }: {
   onWake: () => void;
+  sounds: SpinSounds;
   /** Hears an update the timeline couldn't play. It lands the update's view instead. */
   onError?: (error: unknown) => void;
 }): Timeline {
@@ -97,7 +112,7 @@ export function createTimeline({
       jitterSeed: () => null,
     }),
     motion: (controls: PlaybackControls<PublicView, ClientEvent>) =>
-      createRouletteMotion(wheel, controls),
+      createRouletteMotion(wheel, controls, sounds),
     maxBacklogMs: MAX_BACKLOG_MS,
     onWake,
     onError,

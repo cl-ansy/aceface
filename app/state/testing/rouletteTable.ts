@@ -22,7 +22,7 @@ import type { RouletteTypes, ServerMessage } from "@/connection/roulette";
 import { fakeConnection } from "@/connection/testing/fakeConnection";
 import type { Wallet } from "@/connection/TableConnection";
 import { ROULETTE_TABLE } from "@/connection/tablePath";
-import { messageTable } from "@/scene/roulette/timeline/testing";
+import { messageTable, SILENT_SPIN } from "@/scene/roulette/timeline/testing";
 import { createTimeline } from "@/scene/roulette/timeline/timeline";
 import { WHEEL_STOPS_MS } from "@/scene/roulette/timeline/timing";
 import { bindRouletteTable } from "@/state/bindRouletteTable";
@@ -58,7 +58,10 @@ export async function rouletteTable(
     randomInt: () => POCKETS.indexOf(pocket),
   });
   const store = createStore();
-  const timeline = createTimeline({ onWake: () => undefined });
+  const timeline = createTimeline({
+    onWake: () => undefined,
+    sounds: SILENT_SPIN,
+  });
   const unbind = bindRouletteTable(store, connection, timeline);
   await delivered();
 
@@ -123,7 +126,10 @@ export function watchedRoulette(taken: ReadonlyArray<SeatNumber>) {
     fakeConnection<RouletteTypes>();
   const store = createStore();
   store.set(currentTableAtom, ROULETTE_TABLE);
-  const timeline = createTimeline({ onWake: () => undefined });
+  const timeline = createTimeline({
+    onWake: () => undefined,
+    sounds: SILENT_SPIN,
+  });
   const unbind = bindRouletteTable(store, connection, timeline);
 
   async function shown() {
@@ -184,7 +190,10 @@ export function sharedRoulette({
   const { connection, broadcast, report, sendNames, status } =
     fakeConnection<RouletteTypes>();
   const store = createStore();
-  const timeline = createTimeline({ onWake: () => undefined });
+  const timeline = createTimeline({
+    onWake: () => undefined,
+    sounds: SILENT_SPIN,
+  });
   timeline.setInstant("noScene", !hasScene, performance.now());
   const unbind = bindRouletteTable(store, connection, timeline);
   const sent: Array<{ at: number; action: PlayerAction }> = [];
