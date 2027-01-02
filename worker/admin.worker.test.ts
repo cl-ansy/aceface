@@ -18,7 +18,8 @@ import type {
   AdminRound,
   AdminTable,
 } from "../apiContract.ts";
-import { TABLE_ANSWER_MS } from "./admin.ts";
+import { ANSWER_MS } from "./admin.ts";
+import { LobbyObject } from "./lobby/lobbyObject.ts";
 import { TableObject } from "./table/tableObject.ts";
 import {
   BET_CENTS,
@@ -262,6 +263,7 @@ test("a lobby with a hand in play shows these fields and no others", async () =>
         people: 0,
         freeSeats: SEATS,
         openedAt: rows[0]?.openedAt.toISOString(),
+        isClosing: false,
         tables: [
           {
             name: LOBBY_BLACKJACK,
@@ -302,6 +304,26 @@ test("a table that throws leaves the others in the answer", async () => {
   ]);
 });
 
+test("a lobby that throws is still in the answer, with its tables", async () => {
+  await join((await createGuest()).cookie);
+  vi.spyOn(console, "error").mockReturnValue();
+  vi.spyOn(LobbyObject.prototype, "isClosing").mockImplementation(() => {
+    throw new Error("The lobby is broken");
+  });
+
+  const { lobbies } = await readOverview();
+
+  expect(lobbies).toMatchObject([
+    {
+      code: TEST_LOBBY,
+      isClosing: null,
+      tables: expect.arrayContaining([
+        expect.objectContaining({ name: LOBBY_BLACKJACK }),
+      ]),
+    },
+  ]);
+});
+
 test("a table that never answers leaves the others in the answer", async () => {
   await twoTables();
   vi.spyOn(console, "error").mockReturnValue();
@@ -311,7 +333,7 @@ test("a table that never answers leaves the others in the answer", async () => {
   // The first is the blackjack table's, since they're asked in the order of their names.
   let isFirst = true;
   vi.spyOn(globalThis, "setTimeout").mockImplementation((run, ms) => {
-    const isShort = isFirst && ms === TABLE_ANSWER_MS;
+    const isShort = isFirst && ms === ANSWER_MS;
     isFirst &&= !isShort;
     return setRealTimeout(run, isShort ? 0 : ms);
   });
@@ -535,6 +557,7 @@ async function changeAndRead(asked: AdminChangeRequest) {
 function recorded(
   { action, target, reason }: AdminChangeRequest,
   { id }: Guest,
+  detail: string | null = null,
 ) {
   return {
     status: 204,
@@ -546,6 +569,7 @@ function recorded(
       action,
       target,
       reason,
+      detail,
     },
   };
 }
@@ -576,32 +600,39 @@ test("closeLobby is made and recorded", async () => {
   expect({ status, added, newest: overview.changes[0] }).toEqual(
     recorded(asked, admin),
   );
+  expect(overview.lobbies.find((lobby) => lobby.code === code)).toMatchObject({
+    isClosing: true,
+  });
   const { cookie } = await createGuest();
   const { closed } = acceptSocket(await requestLobby({ cookie }, code));
   expect((await closed).code).toBe(LOBBY_CLOSE_CODES.closed);
 });
 
 test.each([
-  ["Night  owls ", "Night owls"],
-  ["", null],
-])("renameLobby to '%s' is made and recorded", async (name, stored) => {
-  const code = await hostLobby(await createSaved(), ["blackjack"], "Old name");
-  const asked = {
-    action: "renameLobby",
-    target: code,
-    name,
-    reason: REASON,
-  } as const;
+  ["Old name", "Night  owls ", "Night owls", '"Old name" to "Night owls"'],
+  ["Old name", "", null, '"Old name" to no name'],
+  [null, "Night owls", "Night owls", 'no name to "Night owls"'],
+])(
+  "renameLobby from %j to %j is made and recorded",
+  async (old, name, stored, detail) => {
+    const code = await hostLobby(await createSaved(), ["blackjack"], old);
+    const asked = {
+      action: "renameLobby",
+      target: code,
+      name,
+      reason: REASON,
+    } as const;
 
-  const { admin, status, added, overview } = await changeAndRead(asked);
+    const { admin, status, added, overview } = await changeAndRead(asked);
 
-  expect({ status, added, newest: overview.changes[0] }).toEqual(
-    recorded(asked, admin),
-  );
-  expect(overview.lobbies.find((lobby) => lobby.code === code)?.name).toBe(
-    stored,
-  );
-});
+    expect({ status, added, newest: overview.changes[0] }).toEqual(
+      recorded(asked, admin, detail),
+    );
+    expect(overview.lobbies.find((lobby) => lobby.code === code)?.name).toBe(
+      stored,
+    );
+  },
+);
 
 test("a pause with a hand in play changes only the table's standing", async () => {
   await dealtRound();

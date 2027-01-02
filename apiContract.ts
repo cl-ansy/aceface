@@ -305,6 +305,8 @@ export type AdminLobby = {
   readonly people: number;
   readonly freeSeats: number;
   readonly openedAt: string;
+  /** Whether it's being closed by hand. Null when the lobby didn't answer. */
+  readonly isClosing: boolean | null;
   /** Those someone has been to. */
   readonly tables: ReadonlyArray<AdminTable>;
 };
@@ -352,6 +354,8 @@ export type AdminChange = {
   readonly action: string;
   readonly target: string;
   readonly reason: string;
+  /** What a rename changed, or null. */
+  readonly detail: string | null;
 };
 
 export type AdminFound = { readonly playerId: string | null };

@@ -7,9 +7,12 @@ import { Button } from "@/components/ui/Button";
 import { formatCredits } from "@/lib/currency";
 import { FAILED_TEXT } from "@/lib/failureText";
 import { FreeSeats } from "@/lobby/FreeSeats";
-import { phaseText, tableTitle } from "@/lobby/lobbyText";
-import { peopleText } from "@/scene/common/panels/tableText";
-import { request, withPlainApostrophes } from "@/session/request";
+import { CLOSING, phaseText, tableTitle } from "@/lobby/lobbyText";
+import {
+  NEW_LOBBY_FAILURE_TEXT,
+  peopleText,
+} from "@/scene/common/panels/tableText";
+import { refusalIn, request, withPlainApostrophes } from "@/session/request";
 
 import { ADMIN_PATH } from "../../apiContract.ts";
 import type {
@@ -23,15 +26,16 @@ import type {
 
 const MINUTE_MS = 60_000;
 
+// As it was asked for, since a change can fail after its row is written.
 const ACTION_TEXT: ReadonlyMap<string, string> = new Map<
   AdminChangeRequest["action"],
   string
 >([
-  ["pauseTable", "Paused the table"],
-  ["resumeTable", "Resumed the table"],
-  ["closeTable", "Closed the table"],
-  ["closeLobby", "Closed the lobby"],
-  ["renameLobby", "Renamed the lobby"],
+  ["pauseTable", "Pause the table"],
+  ["resumeTable", "Resume the table"],
+  ["closeTable", "Close the table"],
+  ["closeLobby", "Close the lobby"],
+  ["renameLobby", "Rename the lobby"],
 ]);
 
 /** Asks for a reason, which is the confirm too, and then makes the change. */
@@ -134,12 +138,20 @@ function ChangeKey({
   );
 }
 
-function TableKeys({ table, change }: { table: AdminTable; change: Change }) {
+function TableKeys({
+  table,
+  isLobbyClosing,
+  change,
+}: {
+  table: AdminTable;
+  isLobbyClosing: boolean;
+  change: Change;
+}) {
   const { name, report } = table;
   const standing = report?.standing;
   return (
-    <div className="mt-2 flex flex-wrap gap-2">
-      {(standing === undefined || standing === "open") && (
+    <div className="mt-2 flex flex-wrap gap-2 empty:hidden">
+      {!isLobbyClosing && (standing === undefined || standing === "open") && (
         <ChangeKey
           label="Pause"
           target={name}
@@ -151,7 +163,7 @@ function TableKeys({ table, change }: { table: AdminTable; change: Change }) {
           }
         />
       )}
-      {standing !== "open" && (
+      {!isLobbyClosing && standing !== "open" && (
         <ChangeKey
           label="Resume"
           target={name}
@@ -181,10 +193,12 @@ function TableKeys({ table, change }: { table: AdminTable; change: Change }) {
 
 function TableRow({
   table,
+  isLobbyClosing,
   readAt,
   change,
 }: {
   table: AdminTable;
+  isLobbyClosing: boolean;
   readAt: number;
   change: Change;
 }) {
@@ -204,7 +218,11 @@ function TableRow({
             : `Last round ${minutesText(lastRoundAt, readAt)} ago`}
         </span>
       </Facts>
-      <TableKeys table={table} change={change} />
+      <TableKeys
+        table={table}
+        isLobbyClosing={isLobbyClosing}
+        change={change}
+      />
     </li>
   );
 }
@@ -217,7 +235,7 @@ function kindText({ isHosted, name }: AdminLobby): string {
 }
 
 function LobbyKeys({ lobby, change }: { lobby: AdminLobby; change: Change }) {
-  const { code, isHosted } = lobby;
+  const { code, isHosted, isClosing } = lobby;
 
   function rename() {
     const typed = window.prompt(
@@ -237,17 +255,19 @@ function LobbyKeys({ lobby, change }: { lobby: AdminLobby; change: Change }) {
   }
 
   return (
-    <div className="flex flex-wrap gap-2 pb-3 pl-6">
-      <ChangeKey
-        label="Close lobby"
-        target={code}
-        onClick={() =>
-          change(
-            `Close lobby ${code}? Nobody new gets in, and everyone at its tables is paid out once their round ends. It can’t be opened again. Why?`,
-            (reason) => ({ action: "closeLobby", target: code, reason }),
-          )
-        }
-      />
+    <div className="flex flex-wrap gap-2 pb-3 pl-6 empty:hidden">
+      {isClosing !== true && (
+        <ChangeKey
+          label="Close lobby"
+          target={code}
+          onClick={() =>
+            change(
+              `Close lobby ${code}? Nobody new gets in, and everyone at its tables is paid out once their round ends. It can’t be opened again. Why?`,
+              (reason) => ({ action: "closeLobby", target: code, reason }),
+            )
+          }
+        />
+      )}
       {isHosted && <ChangeKey label="Rename" target={code} onClick={rename} />}
     </div>
   );
@@ -262,13 +282,17 @@ function Lobby({
   readAt: number;
   change: Change;
 }) {
-  const { code, people, freeSeats, openedAt, tables } = lobby;
+  const { code, people, freeSeats, openedAt, isClosing, tables } = lobby;
   return (
     <details open={people > 0} className="border-line border-t-2">
       <summary className="focus-visible:focus-ring min-h-11 cursor-pointer py-3">
         <h2 className="caps text-state ml-1 inline">{code}</h2>
         <Facts>
           <span>{kindText(lobby)}</span>
+          {isClosing === true && <span className="text-text">{CLOSING}</span>}
+          {isClosing === null && (
+            <span className="text-error">Didn’t answer</span>
+          )}
           <span>{peopleText(people)}</span>
           <FreeSeats free={freeSeats} />
           <span>Open {minutesText(openedAt, readAt)}</span>
@@ -283,6 +307,7 @@ function Lobby({
             <TableRow
               key={table.name}
               table={table}
+              isLobbyClosing={isClosing === true}
               readAt={readAt}
               change={change}
             />
@@ -296,18 +321,19 @@ function Lobby({
 function Changes({ changes }: { changes: ReadonlyArray<AdminChange> }) {
   return (
     <section>
-      <h2 className="caps text-heading text-accent">Changes</h2>
+      <h2 className="caps text-heading text-accent">Changes asked for</h2>
       {changes.length === 0 ? (
-        <p className="text-text-muted">No changes yet.</p>
+        <p className="text-text-muted">None yet.</p>
       ) : (
         <ul>
-          {changes.map(({ id, at, admin, action, target, reason }) => (
+          {changes.map(({ id, at, admin, action, target, reason, detail }) => (
             <li key={id} className="border-line border-t-2 py-3">
               <Facts>
                 <span>{new Date(at).toLocaleString()}</span>
                 <span>{admin}</span>
                 <span>{ACTION_TEXT.get(action) ?? action}</span>
                 <span>{target}</span>
+                {detail !== null && <span>{detail}</span>}
               </Facts>
               <p className="wrap-anywhere">{reason}</p>
             </li>
@@ -320,7 +346,7 @@ function Changes({ changes }: { changes: ReadonlyArray<AdminChange> }) {
 
 /** What's going on in every lobby and at its tables, and what admins have changed. */
 export default function AdminPage() {
-  const [hasFailed, setHasFailed] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const overview = use(overviewRead);
   if (overview === null) {
     return <LoadFailed />;
@@ -332,7 +358,7 @@ export default function AdminPage() {
     if (reason === "") {
       return;
     }
-    setHasFailed(false);
+    setFailure(null);
     const response = await request(`${ADMIN_PATH}/api/changes`, {
       method: "POST",
       body: JSON.stringify(changeFor(reason)),
@@ -340,7 +366,12 @@ export default function AdminPage() {
     if (response?.ok === true) {
       location.reload();
     } else {
-      setHasFailed(true);
+      const refusal = response === null ? null : await refusalIn(response);
+      setFailure(
+        refusal === "nameNotAllowed"
+          ? NEW_LOBBY_FAILURE_TEXT.nameNotAllowed
+          : FAILED_TEXT,
+      );
     }
   }
 
@@ -349,9 +380,9 @@ export default function AdminPage() {
     <div className="bg-surface px-safe-4 h-full overflow-y-auto py-4">
       <div className="bar:mx-auto bar:max-w-keys flex flex-col gap-4">
         <h1 className="caps text-title-phone bar:text-title">Admin</h1>
-        {hasFailed && (
+        {failure !== null && (
           <p role="alert" className="bg-surface text-error sticky top-0">
-            {FAILED_TEXT}
+            {failure}
           </p>
         )}
         <PlayerSearch />

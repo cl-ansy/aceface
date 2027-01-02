@@ -105,10 +105,13 @@ async function renameLobby(
     `WITH renamed AS (
        UPDATE lobbies SET name = $5
        WHERE deployment = $6 AND code = $3 AND host_id IS NOT NULL
-       RETURNING code
+       RETURNING code, old.name AS old_name, new.name AS new_name
      )
-     INSERT INTO admin_changes (admin_id, action, target, reason)
-     SELECT $1::uuid, $2, code, $4 FROM renamed`,
+     INSERT INTO admin_changes (admin_id, action, target, reason, detail)
+     SELECT $1::uuid, $2, code, $4,
+       coalesce('"' || old_name || '"', 'no name') || ' to '
+         || coalesce('"' || new_name || '"', 'no name')
+     FROM renamed`,
     [
       adminId,
       action,
@@ -131,7 +134,7 @@ export async function readChanges(
     Omit<AdminChange, "at"> & { readonly at: Date }
   >(
     `SELECT admin_changes.id, at, coalesce("username", "name") AS admin,
-       action, target, reason
+       action, target, reason, detail
      FROM admin_changes JOIN "user" ON "user"."id" = admin_id
      ORDER BY admin_changes.id DESC
      LIMIT $1`,

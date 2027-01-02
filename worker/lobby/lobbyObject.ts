@@ -183,6 +183,11 @@ export class LobbyObject extends DurableObject<Env> {
     await this.#continueClosing();
   }
 
+  /** Whether it's being closed by hand, for the admin page. */
+  isClosing(): boolean {
+    return this.#lobby?.isClosing === true;
+  }
+
   /** Reads everyone's names again, after one of them may have picked a username. */
   renamed(): void {
     this.#areNamesStale = true;
