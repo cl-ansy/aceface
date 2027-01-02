@@ -92,7 +92,12 @@ function chipLeaveMove(
 type ChipSound = "chip-land" | "chips-to-rack" | "chips-from-rack";
 
 function chipCue(sound: ChipSound, seat: SeatNumber, atMs: number): SoundCue {
-  return { sound, atMs, seat, isLanding: sound !== "chips-from-rack" };
+  return {
+    sound,
+    atMs,
+    seat,
+    isHeardWithoutMotion: sound !== "chips-from-rack",
+  };
 }
 
 type PassMove = Move & { readonly kind: "pass" };

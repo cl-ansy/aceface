@@ -32,8 +32,8 @@ export type SoundCue = {
   readonly atMs: number;
   /** The seat whose chips make it, or null for a card. */
   readonly seat: number | null;
-  /** Whether it's still heard when the table skips its motion. */
-  readonly isLanding: boolean;
+  /** Whether it's still heard when the table skips its motion, as the update arrives. */
+  readonly isHeardWithoutMotion: boolean;
 };
 
 type MoveBase<Piece> = {

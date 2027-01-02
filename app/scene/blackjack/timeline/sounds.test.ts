@@ -13,10 +13,7 @@ import { SCENARIOS } from "@/scene/blackjack/testing/scenarios";
 import { createTableSounds } from "@/scene/blackjack/tableSounds";
 import { messageTable } from "@/scene/blackjack/timeline/testing";
 import { createTimeline } from "@/scene/blackjack/timeline/timeline";
-import {
-  CARD_TAP_MS,
-  HOLE_CARD_SNAP_MS,
-} from "@/scene/blackjack/timeline/timing";
+import { HOLE_CARD_SNAP_MS } from "@/scene/blackjack/timeline/timing";
 import { FACE_DOWN_ROLL } from "@/scene/common/meshes/pose";
 import type { Pose } from "@/scene/common/meshes/pose";
 import type { SoundCue } from "@/scene/common/timeline/moves";
@@ -32,6 +29,8 @@ const LANDED_MS = 10_000;
 /** The replay page's default step. */
 const REPLAY_STEP_MS = 1500;
 const MID_DEAL_MS = 1000;
+/** Near enough to a card's stop to sound like it, and nearer than the next card's draw or turn. */
+const NEAR_STOP_MS = 40;
 const CREDIT_CENTS = 100_000;
 /** A purse that can't stand every chip this bet wins, so some go back for change. */
 const PAID_IN_CHANGE: Stakes = { balanceCents: 572_500, amountCents: 3000 };
@@ -310,12 +309,17 @@ describe("a dealt card's sounds", () => {
     );
   });
 
-  it("tap as it stops at its slot", () => {
+  it("are over by the time it stops at its slot", () => {
     const heard = dealt();
+    const stops = DEALT.map((key) => stopsAt(motionOf(heard, key)) ?? 0);
 
     expect(
-      timesOf(heard.cues, "card-land").map((at) => at + CARD_TAP_MS),
-    ).toEqual(DEALT.map((key) => stopsAt(motionOf(heard, key))));
+      heard.cues.filter(
+        ({ at, seat }) =>
+          seat === null &&
+          stops.some((stop) => Math.abs(at - stop) <= NEAR_STOP_MS),
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -526,7 +530,6 @@ describe("skipped motion", () => {
     expect(heard.cues.map(({ sound }) => sound)).toEqual([
       "card-draw",
       "card-turn",
-      "card-land",
     ]);
   });
 
@@ -539,7 +542,7 @@ describe("skipped motion", () => {
     expect(heard.cues).toEqual([]);
   });
 
-  it("plays a reduced-motion deal's landings in one go, and nothing after", () => {
+  it("plays a reduced-motion deal's draw and its chips in one go, and nothing after", () => {
     const heard = heardTable([SEAT], WIN_SHOE);
     heard.setInstant("reducedMotion", true);
 
@@ -547,7 +550,7 @@ describe("skipped motion", () => {
     heard.run(LANDED_MS);
 
     expect(heard.calls.map((sounds) => new Set(sounds))).toEqual([
-      new Set(["chip-land", "card-land"]),
+      new Set(["chip-land", "card-draw"]),
     ]);
   });
 });
@@ -592,7 +595,6 @@ describe("a whole round", () => {
     expect(replaySounds("blackjack-against-ten-peek-clears", 1)).toEqual({
       // Two hands and the dealer's three cards, all but the hole card turning as they're dealt.
       "card-draw": 7,
-      "card-land": 7,
       "card-turn": 6,
       "hole-card-flip": 1,
       "card-discard": 1,

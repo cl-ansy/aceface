@@ -15,7 +15,7 @@ const MANY = 200;
 const SECOND_MS = 1000;
 
 function cue(sound: SoundName, seat: number | null = null): SoundCue {
-  return { sound, atMs: 0, seat, isLanding: true };
+  return { sound, atMs: 0, seat, isHeardWithoutMotion: true };
 }
 
 /** A table where you hold one seat, and what its sounds played. */
@@ -74,11 +74,11 @@ describe("the table's sounds", () => {
   it("play one of each name in a frame", () => {
     const { played, onCues } = table();
 
-    onCues([cue("chip-land", YOU), cue("card-land")], 0);
+    onCues([cue("chip-land", YOU), cue("card-draw")], 0);
 
     expect(played.map(({ sound }) => sound)).toEqual([
       "chip-land",
-      "card-land",
+      "card-draw",
     ]);
   });
 
@@ -118,7 +118,7 @@ describe("the table's sounds", () => {
   });
 
   it("play cards in full or a little under", () => {
-    const gains = gainsOf(cue("card-land"));
+    const gains = gainsOf(cue("card-draw"));
 
     expect([
       Math.min(...gains) >= LEAST_GAIN,

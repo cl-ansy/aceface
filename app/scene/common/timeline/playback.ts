@@ -315,7 +315,7 @@ export function createPlayback<
         }
       }
       if (isOnlyReducedMotion()) {
-        pool.playLandings(now);
+        pool.playWithoutMotion(now);
       }
       if (instantReasons.size > 0) {
         landAll();

@@ -12,8 +12,8 @@ export type SoundCues = {
   add(cue: SoundCue, trackStart: number): void;
   /** Hands over what's due by `now`, less what's too late to hear. */
   advance(now: number): void;
-  /** Hands over the landings waiting and drops everything else. */
-  playLandings(now: number): void;
+  /** Hands over the waiting cues that are heard without motion, and drops the rest. */
+  playWithoutMotion(now: number): void;
   clear(): void;
 };
 
@@ -47,10 +47,10 @@ export function createSoundCues(onCues: CueListener): SoundCues {
       );
     },
 
-    playLandings(now) {
-      const landings = waiting.filter(({ cue }) => cue.isLanding);
+    playWithoutMotion(now) {
+      const heard = waiting.filter(({ cue }) => cue.isHeardWithoutMotion);
       waiting = [];
-      tell(landings, now);
+      tell(heard, now);
     },
 
     clear() {
