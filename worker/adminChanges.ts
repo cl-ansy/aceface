@@ -62,7 +62,7 @@ export async function makeChange(
   return new Response(null, { status: NO_CONTENT });
 }
 
-/** False, with nothing written, when this deployment has no such lobby. An object would start for any name. */
+/** False, with nothing written, when this deployment has no such lobby, or nobody has been to the table. An object would start for any name. */
 async function recordChange(
   client: Queryable,
   adminId: string,
@@ -71,7 +71,9 @@ async function recordChange(
   const { rowCount } = await client.query(
     `INSERT INTO admin_changes (admin_id, action, target, reason)
      SELECT $1::uuid, $2, $3, $4 FROM lobbies
-     WHERE deployment = $5 AND code = $6`,
+     WHERE deployment = $5 AND code = $6
+       AND ($3 = code OR EXISTS (
+         SELECT FROM lobby_visits WHERE lobby_code = code AND object_name = $3))`,
     [
       adminId,
       action,

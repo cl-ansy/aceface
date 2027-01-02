@@ -555,6 +555,7 @@ test.each([
   ["resumeTable", "paused", "open"],
   ["closeTable", "open", "closing"],
 ] as const)("%s is made and recorded", async (action, from, to) => {
+  await join((await createGuest()).cookie);
   await blackjackTable().setStanding(from);
   const asked = { action, target: LOBBY_BLACKJACK, reason: REASON };
 
@@ -648,6 +649,18 @@ test.each([
     404,
   ],
   [
+    "to a table its lobby doesn't have",
+    {
+      ...PAUSE,
+      target: lobbyTableName({
+        lobby: TEST_LOBBY,
+        game: "blackjack",
+        number: 9,
+      }),
+    },
+    404,
+  ],
+  [
     "to a name that isn't allowed",
     {
       action: "renameLobby",
@@ -677,6 +690,7 @@ test.each([
 });
 
 test("a change that fails is already recorded", async () => {
+  await join((await createGuest()).cookie);
   vi.spyOn(console, "error").mockReturnValue();
   vi.spyOn(TableObject.prototype, "setStanding").mockImplementation(() => {
     throw new Error("The table is broken");
