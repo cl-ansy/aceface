@@ -29,7 +29,7 @@ import { tableName } from "./tables.ts";
 import { addCodedTable } from "../testing/codedTables.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
-import { holdAnswer } from "../testing/holds.ts";
+import { holdAnswer, setRealTimeout } from "../testing/holds.ts";
 import { acceptAll, refuseLedger } from "../testing/ledger.ts";
 import {
   endClients,
@@ -660,6 +660,21 @@ describe("a visit that races the cleanup", () => {
     } finally {
       socket.close();
     }
+  });
+
+  test("keeps a table that's paused before the delete is answered", async () => {
+    await leaveTable(await join(owner));
+    const hold = holdAnswer(REMOVAL);
+    await runCleanup();
+    await hold.held();
+    await tableNamed(code).setStanding("paused");
+
+    hold.release();
+    await new Promise((resolve) => {
+      setRealTimeout(resolve, 10 * POLL_MS);
+    });
+
+    expect((await tableNamed(code).report()).standing).toBe("paused");
   });
 });
 

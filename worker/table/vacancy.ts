@@ -69,7 +69,8 @@ export function createVacancy(
       const isGone = await withClient((client) =>
         removeTable(client, name, vacatedAt),
       );
-      if (!isUnused()) {
+      // Started again it would be open, so one paused or closed meanwhile stays.
+      if (!isUnused() || currentRecord().standing !== "open") {
         return;
       }
       if (isGone) {
