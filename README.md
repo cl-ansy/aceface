@@ -98,7 +98,7 @@ An error's body has a `code`:
 
 The limits are in `worker/accounts/emailLimits.ts` and `worker/accounts/passwordGuesses.ts`. An IPv6 address counts as its /48. Better Auth also allows 3 sign-ins or password changes in 10 seconds, and 3 reset requests a minute, from one IP, and its 429 has a `message` and no `code`.
 
-`/admin` shows an admin what's going on in every lobby and at its tables, and is a 404 to everyone else. An admin is a saved player with `admin` as their `role`, which no request can set. **You:** to make one, run this in your own terminal with the account's email in it, and the same with `PREVIEW_MIGRATION_DATABASE_URL` for previews. It prints the account's row. Keep the `isAnonymous` condition, which keeps guests out.
+`/admin` shows an admin what's going on in every lobby and at its tables, and looks up a player by their id or email, with their credits and rounds. It's a 404 to everyone else. An admin is a saved player with `admin` as their `role`, which no request can set. **You:** to make one, run this in your own terminal with the account's email in it, and the same with `PREVIEW_MIGRATION_DATABASE_URL` for previews. It prints the account's row. Keep the `isAnonymous` condition, which keeps guests out.
 
 ```sh
 psql "$PRODUCTION_MIGRATION_DATABASE_URL" -c 'UPDATE "user" SET "role" = $$admin$$ WHERE "email" = $$<your email>$$ AND "isAnonymous" = false RETURNING "id", "name", "role"'
