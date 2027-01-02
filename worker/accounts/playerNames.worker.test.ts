@@ -186,6 +186,8 @@ test.each([
   { image: "https://example.com/ada.png" },
   { username: "ada", name: "Ada" },
   { username: "ada", isAnonymous: true },
+  { role: "admin" },
+  { username: "ada", role: "admin" },
   { username: null },
   {},
 ])("an update of %j is refused", async (body) => {

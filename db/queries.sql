@@ -756,6 +756,39 @@ FROM lobby_visits JOIN lobbies ON code = lobby_code
 WHERE deployment = :'deployment' AND user_id = :'new_player_id'
   AND object_name <> lobby_code;
 
+-- name: admin_totals
+-- What's happened since midnight UTC. Everyone starts as a guest, so a new guest is any new player, one who has saved their account since too. A marker taken at a seat changes no balance, so markers are summed by their debt.
+SELECT
+  (SELECT count(DISTINCT user_id) FROM round_players
+    WHERE ended_at >= midnight) AS players,
+  (SELECT count(*) FROM rounds WHERE ended_at >= midnight) AS rounds,
+  (SELECT count(*) FROM "user" WHERE "createdAt" >= midnight) AS new_guests,
+  markers.taken AS markers, markers.cents AS marker_cents
+FROM date_trunc('day', now(), 'UTC') AS midnight
+CROSS JOIN LATERAL (
+  SELECT count(*) AS taken,
+    coalesce(sum(debt_change_cents), 0)::bigint AS cents
+  FROM ledger WHERE kind = 'marker' AND created_at >= midnight
+) AS markers;
+
+-- name: admin_lobbies
+-- Every lobby, with a row for each of its tables someone has been to and when that table's last round ended, or one row with nulls.
+SELECT lobbies.code, lobbies.name, host_id IS NOT NULL AS is_hosted,
+  people, free_seats, opened_at,
+  visited.table_name, last_round.ended_at AS last_round_at
+FROM lobbies
+LEFT JOIN (
+  SELECT DISTINCT lobby_code, object_name AS table_name
+  FROM lobby_visits WHERE object_name <> lobby_code
+) AS visited ON visited.lobby_code = lobbies.code
+LEFT JOIN LATERAL (
+  SELECT max(rounds.ended_at) AS ended_at
+  FROM tables JOIN rounds ON rounds.table_id = tables.id
+  WHERE tables.code = visited.table_name
+) AS last_round ON true
+WHERE deployment = :'deployment'
+ORDER BY people DESC, opened_at, lobbies.code, visited.table_name;
+
 -- name: close_lobby
 -- Closes a lobby that's been empty two minutes, unless someone has been sent there since, someone has money at one of its tables, or the others have too few free seats. A hosted one gets a day, and closes whatever the others have.
 SELECT close_lobby(:'deployment', :'lobby_code',

@@ -98,6 +98,18 @@ An error's body has a `code`:
 
 The limits are in `worker/accounts/emailLimits.ts` and `worker/accounts/passwordGuesses.ts`. An IPv6 address counts as its /48. Better Auth also allows 3 sign-ins or password changes in 10 seconds, and 3 reset requests a minute, from one IP, and its 429 has a `message` and no `code`.
 
+`/admin` shows an admin what's going on in every lobby and at its tables, and is a 404 to everyone else. An admin is a saved player with `admin` as their `role`, which no request can set. **You:** to make one, run this in your own terminal with the account's email in it, and the same with `PREVIEW_MIGRATION_DATABASE_URL` for previews. It prints the account's row. Keep the `isAnonymous` condition, which keeps guests out.
+
+```sh
+psql "$PRODUCTION_MIGRATION_DATABASE_URL" -c 'UPDATE "user" SET "role" = $$admin$$ WHERE "email" = $$<your email>$$ AND "isAnonymous" = false RETURNING "id", "name", "role"'
+```
+
+For `pnpm dev`, save an account there and run it on the local database:
+
+```sh
+podman exec aceface-postgres psql -U postgres -d aceface_dev -c 'UPDATE "user" SET "role" = $$admin$$ WHERE "email" = $$<your email>$$ AND "isAnonymous" = false RETURNING "id", "name", "role"'
+```
+
 Hashing a password takes about 90 ms of CPU, over the 10 ms a Worker gets on the Free plan, so accounts need Workers Paid.
 
 ## Game assets

@@ -1,3 +1,5 @@
+import { ADMIN_PATH } from "../apiContract.ts";
+import { handleAdmin } from "./admin.ts";
 import { handleApi } from "./api.ts";
 import { handleLobby } from "./lobby/lobbySocket.ts";
 import { NOT_FOUND } from "./status.ts";
@@ -11,6 +13,9 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname.startsWith("/api/")) {
       return handleApi(request, env, ctx);
+    }
+    if (pathname === ADMIN_PATH || pathname.startsWith(`${ADMIN_PATH}/`)) {
+      return handleAdmin(request, env, ctx);
     }
     if (pathname.startsWith("/table/")) {
       return handleTable(request, env, ctx);

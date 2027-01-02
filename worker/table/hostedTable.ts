@@ -12,7 +12,7 @@ import type {
 } from "@aceface/engine";
 
 import { parseLobbyTable } from "../../apiContract.ts";
-import type { GameName } from "../../apiContract.ts";
+import type { GameName, TableReport } from "../../apiContract.ts";
 import { seatMarkerEntry } from "../ledgerEntries.ts";
 import type { LedgerTableSession } from "../money.ts";
 import { nextAlarmAt } from "./alarmTime.ts";
@@ -78,6 +78,8 @@ export type HostedTable = LobbyReports & {
   readonly reportWallet: (userId: string) => Promise<void>;
   /** Tells every socket the name of whoever is in each seat. */
   readonly reportNames: () => Promise<void>;
+  /** How it is, for the admin page, without who's watching. It never has a card or the shoe. */
+  readonly report: () => Omit<TableReport, "viewers">;
   /** Whether anyone has it open, or has money in it or on its way. */
   readonly isInUse: () => boolean;
   /** Notes whether anyone's left, as a socket opens or closes. */
@@ -403,6 +405,12 @@ export function openHostedTable<
     reportNames,
     tellLobby,
     tellLobbyAgain,
+    report: () => ({
+      phase: summaryOf(game.viewFor(record.state, [])).phase,
+      seatsTaken: seatsTaken(),
+      owed: record.outbox.length,
+      attempts: Math.max(0, ...record.outbox.map(({ attempts }) => attempts)),
+    }),
     isInUse: () => !vacancy.isUnused(),
     socketsChanged: vacancy.socketsChanged,
     isPlaying(userId) {

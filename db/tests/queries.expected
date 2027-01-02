@@ -423,6 +423,17 @@ name
 K7M2QX-roulette-1
 (1 row)
 
+== admin_totals
+players|rounds|new_guests|markers|marker_cents
+4|11|5|2|200000
+(1 row)
+
+== admin_lobbies
+code|name|is_hosted|people|free_seats|opened_at|table_name|last_round_at
+K7M2QX||f|1|9|<time>|K7M2QX-roulette-1|
+HK45MN|Night owls|t|0|24|<time>||
+(2 rows)
+
 == close_lobby
 is_closed
 f
