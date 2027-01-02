@@ -7,9 +7,7 @@ CREATE TABLE admin_changes (
   action text NOT NULL,
   -- A lobby's code, a table's name or a player's id.
   target text NOT NULL,
-  reason text NOT NULL CHECK (btrim(reason) <> ''),
-  -- What the action and the target don't say, such as a lobby's old and new name.
-  detail text
+  reason text NOT NULL CHECK (btrim(reason) <> '')
 );
 
 GRANT SELECT, INSERT ON admin_changes TO aceface_worker;
