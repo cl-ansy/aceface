@@ -1,3 +1,5 @@
+import type { RoundSummary as BlackjackSummary } from "@aceface/engine/blackjack";
+import type { RoundSummary as RouletteSummary } from "@aceface/engine/roulette";
 import type { captcha, USERNAME_ERROR_CODES } from "better-auth/plugins";
 import { z } from "zod";
 
@@ -11,6 +13,13 @@ export const API_PATHS = {
   lobbies: "/api/lobbies",
   canvasFailures: "/api/canvas-failures",
 } as const;
+
+/** The admin page. Its API is under it, at `/api`. */
+export const ADMIN_PATH = "/admin";
+/** The player's id, in the page's address and the API's. */
+export const ADMIN_PLAYER_PARAM = "player";
+/** How many changes, or of a player's credits or rounds, come at once. */
+export const ADMIN_PAGE_ROWS = 50;
 
 export const AUTH_BASE_PATH = "/api/auth";
 
@@ -147,6 +156,9 @@ export const LOBBY_CLOSE_CODES = {
   full: 4004,
 } as const;
 
+/** How a table closes the sockets of a player an admin took out of their seat. */
+export const REMOVED_CLOSE_CODE = 4005;
+
 export const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
 
 /** What a new player starts with, and what a bankruptcy gives again. */
@@ -164,6 +176,9 @@ export const MAX_TABLE_NAME_LENGTH = 24;
 /** How many tables a hosted lobby can have, of every game together. */
 export const MAX_LOBBY_TABLES = 4;
 export const MAX_FAILURE_TEXT_LENGTH = 2000;
+export const MAX_REASON_LENGTH = 500;
+/** The most credits an admin can give or take in one change, so a slip of a few digits is refused. */
+export const MAX_ADJUSTMENT_CENTS = 100_000_000;
 
 /** In words, for a whole number of minutes. */
 export function durationText(seconds: number): string {
@@ -262,6 +277,173 @@ export const lobbyMessageSchema = z.object({
 });
 export type LobbyView = Readonly<z.infer<typeof lobbyMessageSchema>>;
 
+/** Whether a table takes bets and players. A closing one pays everyone out, and is closed once Postgres has it all. */
+export type TableStanding = "open" | "paused" | "closing" | "closed";
+
+/** How a table is, by its own object. It never has a card or the shoe's order. */
+export type TableReport = {
+  readonly standing: TableStanding;
+  /** The game's own word. */
+  readonly phase: string;
+  readonly seatsTaken: number;
+  readonly viewers: number;
+  /** How many payouts, debts and rounds Postgres doesn't have yet. */
+  readonly owed: number;
+  /** The most times one of those has been sent. */
+  readonly attempts: number;
+};
+
+export type AdminTable = {
+  readonly name: string;
+  readonly game: GameName;
+  /** When the last round Postgres has from it ended, or null. */
+  readonly lastRoundAt: string | null;
+  /** Null when the table didn't answer. */
+  readonly report: (TableReport & { readonly seats: number }) | null;
+};
+
+export type AdminLobby = {
+  readonly code: string;
+  /** Null for a public lobby, or when its host gave it none. */
+  readonly name: string | null;
+  readonly isHosted: boolean;
+  readonly people: number;
+  readonly freeSeats: number;
+  readonly openedAt: string;
+  /** Whether it's being closed by hand. Null when the lobby didn't answer. */
+  readonly isClosing: boolean | null;
+  /** Those someone has been to. */
+  readonly tables: ReadonlyArray<AdminTable>;
+};
+
+/** Since midnight UTC. */
+export type AdminTotals = {
+  readonly players: number;
+  readonly rounds: number;
+  readonly newGuests: number;
+  readonly markers: number;
+  readonly markerCents: number;
+};
+
+export type AdminAnswer = {
+  readonly totals: AdminTotals;
+  readonly lobbies: ReadonlyArray<AdminLobby>;
+  /** The newest, newest first. */
+  readonly changes: ReadonlyArray<AdminChange>;
+};
+
+const changedSchema = z.object({
+  /** A table's name or a lobby's code. */
+  target: z.string(),
+  reason: z.string().trim().min(1).max(MAX_REASON_LENGTH),
+});
+const changedPlayerSchema = changedSchema.extend({
+  /** The player's id, in lower case as the tables know it. */
+  target: z.uuid().toLowerCase(),
+});
+/** A change an admin asks for. */
+export const adminChangeSchema = z.discriminatedUnion("action", [
+  changedSchema.extend({
+    action: z.enum(["pauseTable", "resumeTable", "closeTable", "closeLobby"]),
+  }),
+  changedSchema.extend({
+    action: z.literal("renameLobby"),
+    /** Null or empty takes the name away. */
+    name: z.string().nullable(),
+  }),
+  changedPlayerSchema.extend({
+    action: z.enum([
+      "removePlayer",
+      "signOutPlayer",
+      "banPlayer",
+      "unbanPlayer",
+    ]),
+  }),
+  changedPlayerSchema.extend({
+    action: z.literal("adjustCredits"),
+    /** Negative to take them. */
+    cents: z
+      .int()
+      .min(-MAX_ADJUSTMENT_CENTS)
+      .max(MAX_ADJUSTMENT_CENTS)
+      .refine((cents) => cents !== 0),
+    /** A change sent again has the same one, so it's made once. */
+    key: z.uuid(),
+  }),
+]);
+export type AdminChangeRequest = Readonly<z.infer<typeof adminChangeSchema>>;
+
+/** A change an admin made, or tried to. */
+export type AdminChange = {
+  readonly id: number;
+  readonly at: string;
+  /** The admin's name. */
+  readonly admin: string;
+  readonly action: string;
+  readonly target: string;
+  readonly reason: string;
+  /** What a rename changed, or null. */
+  readonly detail: string | null;
+  /** What a change of credits gave, or took when it's negative. Null for any other. */
+  readonly cents: number | null;
+};
+
+export type AdminFound = { readonly playerId: string | null };
+
+export type AdminPlayer = {
+  readonly id: string;
+  readonly name: string;
+  /** Null for a guest. */
+  readonly email: string | null;
+  readonly joinedAt: string;
+  readonly isBanned: boolean;
+  readonly balanceCents: number;
+  readonly debtCents: number;
+  /** The tables that have their money, by name. */
+  readonly seatedAt: ReadonlyArray<string>;
+};
+
+/** A row of the ledger, with the wallet after it. */
+export type AdminCredit = {
+  readonly id: number;
+  readonly at: string;
+  readonly kind: string;
+  readonly ref: string;
+  /** `wallet` when no table moved it. */
+  readonly table: string;
+  readonly balanceChangeCents: number;
+  readonly debtChangeCents: number;
+  readonly balanceAfterCents: number;
+  readonly debtAfterCents: number;
+};
+
+/** A seat of the player's in a round that's over. */
+export type AdminRound = {
+  readonly roundId: number;
+  readonly endedAt: string;
+  readonly table: string;
+  readonly game: GameName;
+  /** The result in a word, as the game puts it. */
+  readonly outcome: string;
+  readonly seat: number;
+  readonly wageredCents: number;
+  readonly netCents: number;
+};
+
+/** A whole round. Its summary is null when it was saved without its details. */
+export type AdminFullRound = {
+  readonly players: ReadonlyArray<{
+    readonly seat: number;
+    readonly playerId: string;
+    readonly name: string;
+    readonly wageredCents: number;
+    readonly netCents: number;
+  }>;
+} & (
+  | { readonly game: "blackjack"; readonly summary: BlackjackSummary | null }
+  | { readonly game: "roulette"; readonly summary: RouletteSummary | null }
+);
+
 /** Why one of our own routes refused. The account routes have codes instead. */
 export const ROUTE_ERRORS = [
   "idempotencyKeyRequired",
@@ -269,6 +451,7 @@ export const ROUTE_ERRORS = [
   "invalidAmount",
   "invalidLobby",
   "invalidFailure",
+  "invalidChange",
   "nameNotAllowed",
   "notSaved",
   "tooManyLobbies",
@@ -280,6 +463,8 @@ export const ROUTE_ERRORS = [
   "keyReused",
   "noDebt",
   "alreadyBankruptToday",
+  "atTable",
+  "banned",
 ] as const;
 export type RouteError = (typeof ROUTE_ERRORS)[number];
 

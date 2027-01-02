@@ -463,6 +463,24 @@ describe("a visitor who opens a link to an account while Turnstile waits", () =>
   });
 });
 
+describe("a banned player", () => {
+  it.each([
+    ["a guest's browser", () => {}],
+    ["a browser that had an account with an email", rememberEmailAccount],
+  ])("doesn't become a new guest in %s", async (_name, arrange) => {
+    arrange();
+    fetchStub.mockImplementation(async (input) =>
+      input === ME
+        ? Response.json({ error: "banned" }, { status: 403 })
+        : answer(String(input)),
+    );
+
+    const result = await createGuestSession(requestToken, onAccount).signIn();
+
+    expect({ result, guestCount }).toEqual({ result: "banned", guestCount: 0 });
+  });
+});
+
 describe("a player the server can't answer for", () => {
   it.each([403, 429, 500, 503])(
     "doesn't become a new guest on a %i",

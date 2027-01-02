@@ -31,11 +31,17 @@ export function createLobbyReports(
 
   function currentTelling(): TableTelling {
     const { phase, taken } = currentSummary();
-    const tableSessions = seatedTableSessions(currentRecord().tableSessions);
+    const { standing, tableSessions: held } = currentRecord();
+    const tableSessions = seatedTableSessions(held);
     return {
-      phase,
+      phase: standing === "paused" ? standing : phase,
+      ...(standing === "closing" || standing === "closed"
+        ? { closing: standing }
+        : null),
       taken: taken.flatMap(({ seat, betCents }) => {
-        const tableSession = tableSessions.find((held) => held.seat === seat);
+        const tableSession = tableSessions.find(
+          (session) => session.seat === seat,
+        );
         return tableSession === undefined
           ? []
           : [{ seat, userId: tableSession.userId, betCents }];

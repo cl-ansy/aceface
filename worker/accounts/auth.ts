@@ -61,6 +61,14 @@ export function createAuth(env: Env, origin: string, database: Pool) {
       expiresIn: SESSION_SECONDS,
       cookieCache: { enabled: true, maxAge: SESSION_CACHE_SECONDS },
     },
+    user: {
+      additionalFields: {
+        // Only the owner gives it, in Postgres.
+        role: { type: "string", required: false, input: false },
+        // Only an admin sets it, from /admin.
+        banned: { type: "boolean", required: false, input: false },
+      },
+    },
     databaseHooks: {
       user: {
         update: {

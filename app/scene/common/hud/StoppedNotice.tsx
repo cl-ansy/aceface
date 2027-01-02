@@ -27,7 +27,7 @@ export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
   },
   lobbyGone: {
     title: "There’s no lobby here",
-    reason: "The code may be wrong, or the lobby closed after everyone left.",
+    reason: "The code may be wrong, or the lobby has closed.",
     button: JOIN_ANY_LOBBY,
   },
   tableFull: {
@@ -37,7 +37,7 @@ export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
   },
   tableMissing: {
     title: "There’s no table here",
-    reason: "The code may be wrong, or the table closed after everyone left.",
+    reason: "The code may be wrong, or the table has closed.",
     button: LOBBY,
   },
   openedElsewhere: {
@@ -61,6 +61,17 @@ export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
     title: "You’re signed out",
     reason: "Sign in for your credits, or play as a guest with new ones.",
     button: "Sign in",
+  },
+  banned: {
+    title: "You’re banned",
+    reason: "You can’t play on Gambaly. Your credits are kept.",
+    button: "Try again",
+  },
+  removed: {
+    title: "You were removed from your seat",
+    reason:
+      "An admin took you out of it. Your credits are safe, and a hand in play is paid when the round ends.",
+    button: "Back to table",
   },
 };
 

@@ -15,7 +15,7 @@ export type Vacancy = {
   readonly socketsChanged: () => void;
   /** When a cleanup that's due is tried again. */
   readonly retryAt: () => number;
-  /** Since when nobody has been here, once that's long enough for a cleanup, or null. It's tried again later if it fails. */
+  /** Since when nobody has been here, once that's long enough for a cleanup, or null, as it is while the table isn't open. It's tried again later if it fails. */
   readonly takeDue: () => number | null;
   readonly removeIfUnused: (vacatedAt: number) => Promise<void>;
   /** Whether nobody's here and no money is owed to or by anyone. */
@@ -69,7 +69,8 @@ export function createVacancy(
       const isGone = await withClient((client) =>
         removeTable(client, name, vacatedAt),
       );
-      if (!isUnused()) {
+      // Started again it would be open, so one paused or closed meanwhile stays.
+      if (!isUnused() || currentRecord().standing !== "open") {
         return;
       }
       if (isGone) {
@@ -89,8 +90,12 @@ export function createVacancy(
     socketsChanged,
     retryAt: () => retryAt,
     takeDue() {
-      const { vacatedAt } = currentRecord();
-      if (vacatedAt === null || Date.now() < vacatedAt + VACANT_MS) {
+      const { standing, vacatedAt } = currentRecord();
+      if (
+        standing !== "open" ||
+        vacatedAt === null ||
+        Date.now() < vacatedAt + VACANT_MS
+      ) {
         return null;
       }
       retryAt = Date.now() + MAX_RETRY_MS;

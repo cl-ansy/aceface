@@ -63,6 +63,7 @@ The repo is shaped like what `cf init` scaffolds for a Vite + React app, with th
 - `app/`: the React app, with the path alias `@/*`. `app/main.tsx` is the entry, loaded by the root `index.html`.
   - `navigation/`: the router, opening and leaving tables, and the page they all share. Only `main.tsx` imports the router.
   - `scene/`: the R3F scene and the HUD. `common/` is game-agnostic, and `blackjack/` is the table, in `bar/`, `badges/`, `panels/`, `pieces/` for the cards and chips, and `timeline/` for its motion, which runs on `common/timeline/`. `roulette/` is the roulette table.
+  - `admin/`: the page at `/admin`, which only an admin can load.
   - `lobby/`: the lobby's screen, a list of its tables that works with no WebGL. `navigation/`: the address, and what it opens.
   - `state/`: Jotai atoms on one explicit store. `connection/`: `TableConnection`, `RemoteTable`, `LocalTable` and the factory that picks one.
   - `session/` and `account/`: who the player is to the server, and the account's screens.
@@ -71,7 +72,7 @@ The repo is shaped like what `cf init` scaffolds for a Vite + React app, with th
   - `lib/`: what the app shares, such as the table's measures (`table.ts`) and the chip values (`chips.ts`), with no scene imports.
 - `engine/`: the rules engine, the workspace package `@aceface/engine`. Intents go in, state and events come out, and it says what each viewer may see.
 - `apiContract.ts`: the paths, answers, error codes and limits the app and the Worker share. `cloudflare.config.ts` must never import it, or `pnpm dev` won't serve it to the Worker.
-- `worker/`: the Worker. It routes `/api/*`, `/lobby/*` and `/table/*`, and keeps auth and money in Postgres. Every change to a wallet is in `money.ts`.
+- `worker/`: the Worker. It routes `/admin`, `/api/*`, `/lobby/*` and `/table/*`, and keeps auth and money in Postgres. Every change to a wallet is in `money.ts`.
   - `accounts/`: Better Auth, accounts with an email and a password, the emails and players' names.
   - `table/`: a Durable Object per table and the game it hosts, the tables players made and the list of them.
   - `lobby/`: a Durable Object per lobby, which holds a socket for everyone in it, and who goes in which.

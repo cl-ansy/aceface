@@ -140,8 +140,8 @@ export function createServerSocket({
       await enter();
       return;
     }
-    if (result === "signedOut") {
-      setStatus("signedOut");
+    if (result === "signedOut" || result === "banned") {
+      setStatus(result);
       return;
     }
     if (result === "unsupported") {

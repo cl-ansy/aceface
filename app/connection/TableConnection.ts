@@ -62,8 +62,8 @@ export type LobbyRefusal = "lobbyFull" | "lobbyGone";
  * The statuses that stay as they are until `reconnect`: the table has all the
  * viewers it takes, no table has the page's code, the player opened it in
  * another tab, Turnstile didn't pass them, their browser has no Web Locks or
- * doesn't keep cookies, or they signed out of an account they can sign in to
- * again.
+ * doesn't keep cookies, they signed out of an account they can sign in to
+ * again, or an admin banned them or took them out of their seat.
  */
 export type StoppedStatus =
   | LobbyRefusal
@@ -72,7 +72,9 @@ export type StoppedStatus =
   | "openedElsewhere"
   | "checkFailed"
   | "unsupportedBrowser"
-  | "signedOut";
+  | "signedOut"
+  | "banned"
+  | "removed";
 
 const STOPPED_STATUSES = {
   lobbyFull: true,
@@ -83,6 +85,8 @@ const STOPPED_STATUSES = {
   checkFailed: true,
   unsupportedBrowser: true,
   signedOut: true,
+  banned: true,
+  removed: true,
 } satisfies Record<StoppedStatus, true>;
 
 /** How the player's link to the table stands. */

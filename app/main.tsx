@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { StrictMode, Suspense } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "@tanstack/react-router";
@@ -31,6 +31,7 @@ import { atomStore } from "@/state/store";
 import { createGuestSession } from "@/session/guestSession";
 import { requestTurnstileToken, turnstileSiteKey } from "@/session/turnstile";
 
+import { ADMIN_PATH, ADMIN_PLAYER_PARAM } from "../apiContract.ts";
 import type { MeAnswer } from "../apiContract.ts";
 
 const ROOT_ELEMENT_ID = "root";
@@ -76,6 +77,19 @@ function lobbyPage(): ReactNode {
   return <TablePage />;
 }
 
+function adminPage(): ReactNode {
+  const Page = orLoadFailed(() =>
+    params.has(ADMIN_PLAYER_PARAM)
+      ? import("@/admin/PlayerPage")
+      : import("@/admin/AdminPage"),
+  );
+  return (
+    <Suspense fallback={null}>
+      <Page />
+    </Suspense>
+  );
+}
+
 function tablesPage(): ReactNode {
   bindAccountChanges(atomStore);
   // Before the router, which would keep a link's token with the address.
@@ -119,6 +133,9 @@ function tablesPage(): ReactNode {
 }
 
 function page(): ReactNode {
+  if ([ADMIN_PATH, `${ADMIN_PATH}/`].includes(window.location.pathname)) {
+    return adminPage();
+  }
   if (params.has(REPLAY_PARAM)) {
     return replayPage();
   }

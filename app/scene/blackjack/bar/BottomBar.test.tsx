@@ -659,6 +659,8 @@ describe("BottomBar once the connection has stopped", () => {
     ["checkFailed", "We couldn’t let you in"],
     ["unsupportedBrowser", "We couldn’t let you in"],
     ["signedOut", "You’re signed out"],
+    ["banned", "You’re banned"],
+    ["removed", "You were removed from your seat"],
   ])("explains %s", (stopped, title) => {
     expect(stoppedBar(stopped)).toContain(title);
   });
@@ -669,6 +671,8 @@ describe("BottomBar once the connection has stopped", () => {
     ["openedElsewhere", "Play here"],
     ["checkFailed", "Try again"],
     ["unsupportedBrowser", "Try again"],
+    ["banned", "Try again"],
+    ["removed", "Back to table"],
   ])("offers one button for %s", (stopped, label) => {
     expect(stoppedBar(stopped).match(/<button.*?<\/button>/gs)).toEqual([
       expect.stringContaining(label),

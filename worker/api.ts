@@ -104,6 +104,10 @@ async function routeApi(
   if (session === null || !uuidSchema.safeParse(session.user.id).success) {
     return new Response(null, { status: UNAUTHORIZED });
   }
+  // Never a 401, or the page makes a new guest.
+  if (session.user.banned === true) {
+    return errorResponse("banned", FORBIDDEN);
+  }
   const { id, email, isAnonymous, name, username } = session.user;
   const { success: isWithinLimit } = await env.PLAYER_REQUEST_LIMIT.limit({
     key: `${routeName} ${id}`,

@@ -15,6 +15,12 @@ export async function insertUser(client: Client): Promise<string> {
   return id;
 }
 
+export async function ban(client: Client, userId: string): Promise<void> {
+  await client.query(`UPDATE "user" SET "banned" = true WHERE "id" = $1`, [
+    userId,
+  ]);
+}
+
 /** Gives a player a password's account row, and its id. */
 export async function insertAccount(
   client: Client,

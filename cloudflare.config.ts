@@ -27,13 +27,14 @@ export default defineConfig(({ isPreview }) => ({
     domains: ["gambaly.com", "aceface.io"],
     assets: {
       notFoundHandling: "single-page-application",
-      runWorkerFirst: ["/api/*", "/lobby/*", "/table/*"],
+      runWorkerFirst: ["/admin", "/admin/*", "/api/*", "/lobby/*", "/table/*"],
     },
     exports: {
       LobbyObject: exports.durableObject({ storage: "sqlite" }),
       TableObject: exports.durableObject({ storage: "sqlite" }),
     },
     env: {
+      ASSETS: bindings.assets(),
       POSTGRES: bindings.hyperdrive({
         id: isPreview ? PREVIEW_HYPERDRIVE.id : PRODUCTION_HYPERDRIVE.id,
         dev: {

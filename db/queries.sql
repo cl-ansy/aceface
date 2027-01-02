@@ -7,10 +7,11 @@
 -- ADMIN 2 (#119) ---------------------------------------------------------------
 
 -- name: player_by_id
--- When a player joined, their email if they have one, their wallet, and every table with money of theirs.
+-- When a player joined, their email if they have one, whether they're banned, their wallet, and every table with money of theirs.
 SELECT "user"."id", "user"."createdAt" AS joined_at,
   CASE WHEN "user"."isAnonymous" THEN NULL ELSE "user"."email" END AS email,
   coalesce("user"."username", "user"."name") AS name,
+  "user"."banned" IS TRUE AS is_banned,
   wallets.balance_cents, wallets.debt_cents,
   ARRAY(
     SELECT table_code FROM table_sessions
@@ -733,13 +734,12 @@ WITH visited AS (
 SELECT EXISTS (SELECT FROM visited) AS is_there;
 
 -- name: list_lobbies
--- The public lobbies and the hosted ones with someone in them, those with room first. 30 people fill one. A hosted one that has said nothing for 15 minutes is left out, since its count can be of people who never got there. Asked for a code, it gives that lobby alone, empty or not.
+-- The public lobbies and the hosted ones with someone in them, those with room first. An empty public one with no free seats is being closed by hand, and is left out. 30 people fill one. A hosted one that has said nothing for 15 minutes is left out, since its count can be of people who never got there. Asked for a code, it gives that lobby alone, empty or not.
 SELECT code, name, games, people, free_seats, people >= 30 AS is_full
 FROM lobbies
-WHERE deployment = :'deployment' AND (
-  host_id IS NULL
-  OR (people > 0 AND reported_at >= now() - interval '15 minutes')
-)
+WHERE deployment = :'deployment' AND CASE WHEN host_id IS NULL
+  THEN people > 0 OR free_seats > 0
+  ELSE people > 0 AND reported_at >= now() - interval '15 minutes' END
 ORDER BY people >= 30, people DESC, opened_at DESC, code
 LIMIT 50;
 
@@ -755,6 +755,39 @@ SELECT object_name AS name
 FROM lobby_visits JOIN lobbies ON code = lobby_code
 WHERE deployment = :'deployment' AND user_id = :'new_player_id'
   AND object_name <> lobby_code;
+
+-- name: admin_totals
+-- What's happened since midnight UTC. Everyone starts as a guest, so a new guest is any new player, one who has saved their account since too. A marker taken at a seat changes no balance, so markers are summed by their debt.
+SELECT
+  (SELECT count(DISTINCT user_id) FROM round_players
+    WHERE ended_at >= midnight) AS players,
+  (SELECT count(*) FROM rounds WHERE ended_at >= midnight) AS rounds,
+  (SELECT count(*) FROM "user" WHERE "createdAt" >= midnight) AS new_guests,
+  markers.taken AS markers, markers.cents AS marker_cents
+FROM date_trunc('day', now(), 'UTC') AS midnight
+CROSS JOIN LATERAL (
+  SELECT count(*) AS taken,
+    coalesce(sum(debt_change_cents), 0)::bigint AS cents
+  FROM ledger WHERE kind = 'marker' AND created_at >= midnight
+) AS markers;
+
+-- name: admin_lobbies
+-- Every lobby, with a row for each of its tables someone has been to and when that table's last round ended, or one row with nulls.
+SELECT lobbies.code, lobbies.name, host_id IS NOT NULL AS is_hosted,
+  people, free_seats, opened_at,
+  visited.table_name, last_round.ended_at AS last_round_at
+FROM lobbies
+LEFT JOIN (
+  SELECT DISTINCT lobby_code, object_name AS table_name
+  FROM lobby_visits WHERE object_name <> lobby_code
+) AS visited ON visited.lobby_code = lobbies.code
+LEFT JOIN LATERAL (
+  SELECT max(rounds.ended_at) AS ended_at
+  FROM tables JOIN rounds ON rounds.table_id = tables.id
+  WHERE tables.code = visited.table_name
+) AS last_round ON true
+WHERE deployment = :'deployment'
+ORDER BY people DESC, opened_at, lobbies.code, visited.table_name;
 
 -- name: close_lobby
 -- Closes a lobby that's been empty two minutes, unless someone has been sent there since, someone has money at one of its tables, or the others have too few free seats. A hosted one gets a day, and closes whatever the others have.

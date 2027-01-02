@@ -165,6 +165,10 @@ describe("a guest's account", () => {
     expect(opened({ account: GUEST })).not.toContain("Sign out");
   });
 
+  it("has the id to send when something's wrong", () => {
+    expect(opened({ account: GUEST })).toContain(GUEST.id);
+  });
+
   it("asks a phone for its email keyboard", () => {
     expect(opened({ account: GUEST })).toMatch(/<input[^>]*inputMode="email"/);
   });

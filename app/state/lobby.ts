@@ -90,6 +90,16 @@ export const lobbyHereAtom = atom((get) => {
     : (parseLobbyTable(table)?.lobby ?? null);
 });
 
+/** Whether the open table takes no bets until it's resumed, by the lobby's last word of it. */
+export const isTablePausedAtom = atom((get) => {
+  const table = get(currentTableAtom);
+  const view = get(lobbyViewAtom);
+  return (
+    get(stoppedStatusAtom) === null &&
+    view?.tables.find(({ name }) => name === table)?.phase === "paused"
+  );
+});
+
 /** A place in a lobby whose code is known. */
 export type LobbyPlace = Place & { readonly lobby: string };
 

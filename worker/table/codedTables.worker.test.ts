@@ -29,7 +29,7 @@ import { tableName } from "./tables.ts";
 import { addCodedTable } from "../testing/codedTables.ts";
 import { createGuest, ORIGIN, stubTurnstile } from "../testing/guest.ts";
 import type { Guest } from "../testing/guest.ts";
-import { holdAnswer } from "../testing/holds.ts";
+import { holdAnswer, setRealTimeout } from "../testing/holds.ts";
 import { acceptAll, refuseLedger } from "../testing/ledger.ts";
 import {
   endClients,
@@ -661,6 +661,21 @@ describe("a visit that races the cleanup", () => {
       socket.close();
     }
   });
+
+  test("keeps a table that's paused before the delete is answered", async () => {
+    await leaveTable(await join(owner));
+    const hold = holdAnswer(REMOVAL);
+    await runCleanup();
+    await hold.held();
+    await tableNamed(code).setStanding("paused");
+
+    hold.release();
+    await new Promise((resolve) => {
+      setRealTimeout(resolve, 10 * POLL_MS);
+    });
+
+    expect((await tableNamed(code).report()).standing).toBe("paused");
+  });
 });
 
 /** Straight to the object, which is how a call that's late gets there. */
@@ -787,7 +802,7 @@ test("an object a late call wakes after its table is gone cleans itself up", asy
   await removed();
 });
 
-test.each(["vacated_at", "reported_seats"])(
+test.each(["vacated_at", "reported_seats", "standing"])(
   "a table stored before it had %s still loads",
   async (column) => {
     await runInDurableObject(tableNamed(LOBBY_BLACKJACK), (_, { storage }) => {

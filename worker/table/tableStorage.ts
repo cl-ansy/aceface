@@ -1,3 +1,4 @@
+import type { TableStanding } from "../../apiContract.ts";
 import type { OutboxItem } from "./outboxItems.ts";
 import type { TableSession } from "./tableSessions.ts";
 import type {
@@ -26,6 +27,7 @@ export type TableRecord<State, Seat extends number> = {
   readonly vacatedAt: number | null;
   /** The seats taken that Postgres is known to have, or null when it isn't known, as while a write is on its way. */
   readonly reportedSeats: number | null;
+  readonly standing: TableStanding;
 };
 
 /** What each part of an open table works with. It says which columns the part may store. */
@@ -53,6 +55,8 @@ type TableRow = {
   readonly outbox: string;
   readonly vacated_at: number | null;
   readonly reported_seats: number | null;
+  /** Null for an open table. */
+  readonly standing: TableStanding | null;
 };
 
 /** Both reads start with this, since a deleted table's object can be asked for it again. */
@@ -67,7 +71,8 @@ function createIfMissing(sql: SqlStorage): void {
        pending_sit TEXT NOT NULL,
        outbox TEXT NOT NULL,
        vacated_at INTEGER,
-       reported_seats INTEGER
+       reported_seats INTEGER,
+       standing TEXT
      ) STRICT`,
   );
   // Tables stored under its old name.
@@ -77,9 +82,13 @@ function createIfMissing(sql: SqlStorage): void {
     );
   }
   // Tables stored before they were columns.
-  for (const column of ["vacated_at", "reported_seats"]) {
+  for (const [column, type] of [
+    ["vacated_at", "INTEGER"],
+    ["reported_seats", "INTEGER"],
+    ["standing", "TEXT"],
+  ] as const) {
     if (!hasColumn(sql, column)) {
-      sql.exec(`ALTER TABLE table_record ADD COLUMN ${column} INTEGER`);
+      sql.exec(`ALTER TABLE table_record ADD COLUMN ${column} ${type}`);
     }
   }
 }
@@ -107,7 +116,7 @@ export function readRecord<State, Seat extends number>(
   createIfMissing(sql);
   const [row] = sql
     .exec<TableRow>(
-      "SELECT instance_id, state, table_sessions, pending_sit, outbox, vacated_at, reported_seats FROM table_record",
+      "SELECT instance_id, state, table_sessions, pending_sit, outbox, vacated_at, reported_seats, standing FROM table_record",
     )
     .toArray();
   if (row === undefined) {
@@ -125,6 +134,7 @@ export function readRecord<State, Seat extends number>(
     ),
     vacatedAt: row.vacated_at,
     reportedSeats: row.reported_seats,
+    standing: row.standing ?? "open",
   };
 }
 
@@ -135,8 +145,8 @@ export function insertRecord<State, Seat extends number>(
 ): void {
   sql.exec(
     `INSERT INTO table_record
-       (id, name, instance_id, state, table_sessions, pending_sit, outbox, vacated_at, reported_seats)
-     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, name, instance_id, state, table_sessions, pending_sit, outbox, vacated_at, reported_seats, standing)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     name,
     record.instanceId,
     ...columns(record),
@@ -149,7 +159,7 @@ export function updateRecord<State, Seat extends number>(
 ): void {
   sql.exec(
     `UPDATE table_record
-     SET state = ?, table_sessions = ?, pending_sit = ?, outbox = ?, vacated_at = ?, reported_seats = ?`,
+     SET state = ?, table_sessions = ?, pending_sit = ?, outbox = ?, vacated_at = ?, reported_seats = ?, standing = ?`,
     ...columns(record),
   );
 }
@@ -166,6 +176,7 @@ function columns<State, Seat extends number>(
     ].map((value) => JSON.stringify(value)),
     record.vacatedAt,
     record.reportedSeats,
+    record.standing === "open" ? null : record.standing,
   ];
 }
 

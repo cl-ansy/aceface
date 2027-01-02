@@ -12,7 +12,11 @@ import type {
 } from "@aceface/engine";
 
 import { parseLobbyTable } from "../../apiContract.ts";
-import type { GameName } from "../../apiContract.ts";
+import type {
+  GameName,
+  TableReport,
+  TableStanding,
+} from "../../apiContract.ts";
 import { seatMarkerEntry } from "../ledgerEntries.ts";
 import type { LedgerTableSession } from "../money.ts";
 import { nextAlarmAt } from "./alarmTime.ts";
@@ -20,7 +24,7 @@ import { createOutboxSender } from "./outbox.ts";
 import { createLobbyReports } from "./lobbyReports.ts";
 import type { LobbyReports } from "./lobbyReports.ts";
 import { isUnsent, newItem, owedAfterIntent } from "./outboxItems.ts";
-import { actionRefusal } from "./refusals.ts";
+import { actionRefusal, isHeldBack } from "./refusals.ts";
 import { RETRY_MS } from "./retries.ts";
 import { createSeating } from "./seating.ts";
 import { createSeatReports } from "./seatReports.ts";
@@ -55,7 +59,7 @@ export type Sender = {
 export type HostedTable = LobbyReports & {
   /** Whether the player holds a seat or has a hand still in the round. Everyone else is a viewer. */
   readonly isPlaying: (userId: string) => boolean;
-  /** Whether it's a permanent table and the player has no money there. Those take nobody new, so they can empty. */
+  /** Whether the player has no money there and it's a permanent table or one that's closing or closed. Those take nobody new, so they can empty. */
   readonly isClosedTo: (userId: string) => boolean;
   /** The first message a new socket gets. */
   readonly snapshot: (userId: string) => string;
@@ -78,6 +82,12 @@ export type HostedTable = LobbyReports & {
   readonly reportWallet: (userId: string) => Promise<void>;
   /** Tells every socket the name of whoever is in each seat. */
   readonly reportNames: () => Promise<void>;
+  /** How it is, for the admin page, without who's watching. It never has a card or the shoe. */
+  readonly report: () => Omit<TableReport, "viewers">;
+  /** Pauses it, opens it again or has the alarm close it. */
+  readonly setStanding: (standing: Exclude<TableStanding, "closed">) => void;
+  /** Has the player leave every seat they're in. Throws while they're sitting down, for the caller to try again. */
+  readonly unseat: (userId: string) => void;
   /** Whether anyone has it open, or has money in it or on its way. */
   readonly isInUse: () => boolean;
   /** Notes whether anyone's left, as a socket opens or closes. */
@@ -92,6 +102,8 @@ export type TableHost = ReportHost & {
   readonly hasSockets: () => boolean;
   /** Notes on each of the player's sockets that they've just sat down or left. */
   readonly markMoved: (userIds: ReadonlySet<string>, seq: number) => void;
+  /** Closes everyone's sockets. */
+  readonly disconnect: () => void;
   /** Deletes all the table has stored. This HostedTable is no use after it. */
   readonly deleteStorage: () => Promise<void>;
 };
@@ -211,6 +223,7 @@ export function openHostedTable<
       outbox: [],
       vacatedAt: isPermanent ? null : Date.now(),
       reportedSeats: 0,
+      standing: "open",
     };
     insertRecord(storage.sql, name, started);
     return started;
@@ -349,6 +362,9 @@ export function openHostedTable<
     if (refusal !== null) {
       return refusal;
     }
+    if (isHeldBack(record, action)) {
+      return "tableBusy";
+    }
     try {
       return run({ ...action, seat }, userId);
     } catch (error) {
@@ -397,20 +413,93 @@ export function openHostedTable<
     }
   }
 
+  /** Leaves the seat as its player would. */
+  function leaveSeat(seat: Seat, userId: string): void {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- an action of every game
+    const leave = { type: "leave" } as Action;
+    const reason = run({ ...leave, seat }, userId);
+    if (reason !== null) {
+      throw new Error(`The table refused a leave: ${reason}`);
+    }
+  }
+
+  function unseat(userId: string): void {
+    if (record.pendingSit?.userId === userId) {
+      throw new Error("The player is sitting down");
+    }
+    for (const seat of seatsOf(record.tableSessions, userId)) {
+      leaveSeat(seat, userId);
+    }
+    // Not awaited, since the alarm sends what Postgres doesn't take now.
+    void sendOutbox(isUnsent).catch((error: unknown) => {
+      logError("outboxSendFailed", error);
+    });
+  }
+
+  function setStanding(standing: Exclude<TableStanding, "closed">): void {
+    const isEnding =
+      record.standing === "closing" || record.standing === "closed";
+    if (standing === "closing" && isEnding) {
+      void tellLobbyAgain();
+      return;
+    }
+    save({ standing });
+    void tellLobby();
+  }
+
+  /** Between rounds, has everyone leave a closing table, and ends it once Postgres has all it was owed. The next alarm goes on with what this one can't do. */
+  function continueClosing(): void {
+    if (record.standing !== "closing") {
+      return;
+    }
+    try {
+      // A leave can lock the bets of whoever is left, which starts a round.
+      while (record.state.round === null) {
+        const [tableSession] = seatedTableSessions(record.tableSessions);
+        if (tableSession === undefined) {
+          break;
+        }
+        leaveSeat(tableSession.seat, tableSession.userId);
+      }
+      const { tableSessions, pendingSit, outbox } = record;
+      if (
+        tableSessions.length === 0 &&
+        pendingSit === null &&
+        outbox.length === 0
+      ) {
+        save({ standing: "closed" });
+        host.disconnect();
+        void tellLobby();
+      }
+    } catch (error) {
+      logError("closingFailed", error);
+    }
+  }
+
   return {
     greet,
     reportWallet,
     reportNames,
     tellLobby,
     tellLobbyAgain,
+    setStanding,
+    unseat,
+    report: () => ({
+      standing: record.standing,
+      phase: summaryOf(game.viewFor(record.state, [])).phase,
+      seatsTaken: seatsTaken(),
+      owed: record.outbox.length,
+      attempts: Math.max(0, ...record.outbox.map(({ attempts }) => attempts)),
+    }),
     isInUse: () => !vacancy.isUnused(),
     socketsChanged: vacancy.socketsChanged,
     isPlaying(userId) {
       return isPlaying(record.tableSessions, userId);
     },
     isClosedTo(userId) {
+      const { standing } = record;
       return (
-        isPermanent &&
+        (isPermanent || standing === "closing" || standing === "closed") &&
         record.pendingSit?.userId !== userId &&
         !record.tableSessions.some(
           (tableSession) => tableSession.userId === userId,
@@ -483,6 +572,7 @@ export function openHostedTable<
     },
     alarm() {
       expireDeadline();
+      continueClosing();
       seating.restartRefundWait();
       vacancy.socketsChanged();
       const vacatedAt = vacancy.takeDue();

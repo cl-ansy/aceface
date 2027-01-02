@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { actionRefusal, sitRefusal } from "./refusals.ts";
+import { actionRefusal, isHeldBack, sitRefusal } from "./refusals.ts";
 import type { TableSession } from "./tableSessions.ts";
 
 const SEQ = 40;
@@ -174,4 +174,36 @@ describe("an action", () => {
 
     expect(refusal).toBe("notSeated");
   });
+});
+
+describe("a table that isn't open", () => {
+  const BETWEEN = { seq: SEQ, rules: {}, round: null, nextDeadline: null };
+  const IN_ROUND = { ...BETWEEN, round: { departedSeats: [] } };
+
+  test.each(["paused", "closing", "closed"] as const)(
+    "holds back a bet between rounds while it's %s",
+    (standing) => {
+      const record = { standing, state: BETWEEN };
+
+      expect(isHeldBack(record, { type: "bet" })).toBe(true);
+    },
+  );
+
+  test("lets a round in play go on", () => {
+    const record = { standing: "closing", state: IN_ROUND } as const;
+
+    expect(isHeldBack(record, { type: "hit" })).toBe(false);
+  });
+
+  test("lets a player leave between rounds", () => {
+    const record = { standing: "paused", state: BETWEEN } as const;
+
+    expect(isHeldBack(record, { type: "leave" })).toBe(false);
+  });
+});
+
+test("an open table holds nothing back", () => {
+  const state = { seq: SEQ, rules: {}, round: null, nextDeadline: null };
+
+  expect(isHeldBack({ standing: "open", state }, { type: "bet" })).toBe(false);
 });

@@ -51,6 +51,7 @@ import { EMPTY_WALLET } from "@/state/testing/wallet";
 const SOCKET_URL = "wss://gambaly.com/table/main/socket";
 const TABLE_FULL = 4001;
 const SOCKET_REPLACED = 4002;
+const REMOVED = 4005;
 const ABNORMAL_CLOSURE = 1006;
 /** With this, a wait is as long as its backoff allows. */
 const LONGEST_WAIT = 1;
@@ -713,6 +714,7 @@ describe("reconnecting", () => {
 describe.each([
   [TABLE_FULL, "tableFull"],
   [SOCKET_REPLACED, "openedElsewhere"],
+  [REMOVED, "removed"],
 ] as const)("a close with %i", (code, status) => {
   it(`is ${status}, and nothing tries again`, async () => {
     const { statuses } = await online();
@@ -1230,6 +1232,32 @@ describe("a player who signed out", () => {
     bringUp(latestSocket());
 
     expect(statuses).toEqual(["signedOut", "connecting", "online"]);
+  });
+});
+
+describe("a banned player", () => {
+  beforeEach(() => {
+    signIn.mockResolvedValue("banned");
+  });
+
+  it("is told at once, and nothing tries again", async () => {
+    const { statuses } = await connect();
+    win.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(10 * MAX_RETRY_MS);
+
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect(statuses).toEqual(["banned"]);
+  });
+
+  it("can try again once they're unbanned", async () => {
+    const { connection, statuses } = await connect();
+    signIn.mockResolvedValue("signedIn");
+
+    connection.reconnect();
+    await settle();
+    bringUp(latestSocket());
+
+    expect(statuses).toEqual(["banned", "connecting", "online"]);
   });
 });
 

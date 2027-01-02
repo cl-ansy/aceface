@@ -438,6 +438,13 @@ describe("the way back to your seat, out of the lobby", () => {
       board({ seatTable: "ABC234", stopped: "signedOut" }).says,
     ).toBeUndefined();
   });
+
+  it("isn't there once you're banned", () => {
+    expect(board({ seatTable: "ABC234", stopped: "banned" })).toEqual({
+      says: "You can’t play on Gambaly. Your credits are kept.",
+      hasKey: false,
+    });
+  });
 });
 
 it("has the focus once you're in the next lobby", () => {
@@ -483,7 +490,7 @@ describe("a lobby that's turned you away", () => {
     [
       "lobbyGone",
       "There’s no lobby here",
-      "The code may be wrong, or the lobby closed after everyone left.",
+      "The code may be wrong, or the lobby has closed.",
     ],
   ] as const)("says why, when it's %s", (refusal, title, reason) => {
     const { says, keys } = refused(refusal);
