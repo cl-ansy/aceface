@@ -53,7 +53,7 @@ export async function stackTable(
     storage.sql.exec(
       `UPDATE table_record
        SET instance_id = ?, state = ?, table_sessions = '[]', pending_sit = 'null', outbox = '[]',
-         reported_seats = 0`,
+         reported_seats = 0, standing = NULL`,
       crypto.randomUUID(),
       JSON.stringify(state),
     );

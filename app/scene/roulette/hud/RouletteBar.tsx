@@ -436,8 +436,11 @@ function Bar({ state }: { state: BarState }) {
         <RouletteCountdown />
         <BarBody title={isTitleInBar ? title : null}>
           <div
-            className="bar:grid bar:grid-flow-col bar:auto-cols-fr
-              bar:items-center bar:gap-2"
+            className={cn(
+              !isSeated &&
+                `bar:grid bar:grid-flow-col bar:auto-cols-fr bar:items-center
+                bar:gap-2`,
+            )}
           >
             <LostSeatNotice />
             <MainKeys state={state} sideActions={isPhone ? sideActions : []} />

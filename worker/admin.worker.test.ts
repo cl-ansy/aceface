@@ -5,16 +5,21 @@ import { beforeEach, expect, test, vi } from "vitest";
 import {
   ADMIN_PAGE_ROWS,
   ADMIN_PATH,
+  LOBBY_CLOSE_CODES,
+  lobbyTableName,
   STARTING_GRANT_CENTS,
 } from "../apiContract.ts";
 import type {
   AdminAnswer,
+  AdminChange,
+  AdminChangeRequest,
   AdminCredit,
   AdminFound,
   AdminRound,
   AdminTable,
 } from "../apiContract.ts";
-import { TABLE_ANSWER_MS } from "./admin.ts";
+import { ANSWER_MS } from "./admin.ts";
+import { LobbyObject } from "./lobby/lobbyObject.ts";
 import { TableObject } from "./table/tableObject.ts";
 import {
   BET_CENTS,
@@ -30,9 +35,10 @@ import {
 import { createGuest, ORIGIN, saveGuest } from "./testing/guest.ts";
 import type { Guest } from "./testing/guest.ts";
 import { newHold, setRealTimeout } from "./testing/holds.ts";
-import { muteTables } from "./testing/lobbies.ts";
+import { hostLobby, muteTables, requestLobby } from "./testing/lobbies.ts";
 import { owe } from "./testing/postgresPlayers.ts";
-import { joinRoulette } from "./testing/seats.ts";
+import { blackjackTable, joinRoulette } from "./testing/seats.ts";
+import { acceptSocket } from "./testing/socket.ts";
 import {
   LOBBY_BLACKJACK,
   LOBBY_ROULETTE,
@@ -42,8 +48,17 @@ import {
 
 const API_PATH = `${ADMIN_PATH}/api`;
 const FIND_PATH = `${API_PATH}/find`;
+const CHANGES_PATH = `${API_PATH}/changes`;
 const OTHER_ORIGIN = "https://example.com";
 const EARLIER_ROUND_AT = "2026-12-01T00:00:00.000Z";
+const REASON = "Stuck since noon";
+const PAUSE: AdminChangeRequest = {
+  action: "pauseTable",
+  target: LOBBY_BLACKJACK,
+  reason: REASON,
+};
+/** A code no lobby has. */
+const NO_LOBBY = "NQBQDY";
 
 setUpBlackjackTable();
 // So the lobby's row keeps the counts it was made with.
@@ -71,16 +86,46 @@ function get(path: string, player: Guest | null): Promise<Response> {
   });
 }
 
-function find(
-  text: string,
+function post(
+  path: string,
+  body: string,
   player: Guest | null,
   origin = ORIGIN,
 ): Promise<Response> {
-  return exports.default.fetch(`${ORIGIN}${FIND_PATH}`, {
+  return exports.default.fetch(`${ORIGIN}${path}`, {
     method: "POST",
     headers: { origin, ...(player !== null && { cookie: player.cookie }) },
-    body: text,
+    body,
   });
+}
+
+function find(
+  text: string,
+  player: Guest | null,
+  origin?: string,
+): Promise<Response> {
+  return post(FIND_PATH, text, player, origin);
+}
+
+function change(
+  asked: unknown,
+  player: Guest | null,
+  origin?: string,
+): Promise<Response> {
+  return post(CHANGES_PATH, JSON.stringify(asked), player, origin);
+}
+
+type StoredChange = Pick<AdminChange, "action" | "target" | "reason"> & {
+  readonly adminId: string;
+};
+
+/** The record of changes as Postgres has it, newest first. */
+async function storedChanges(): Promise<ReadonlyArray<StoredChange>> {
+  const { rows } = await db.query<StoredChange>(
+    `SELECT admin_id AS "adminId", action, target, reason
+     FROM admin_changes ORDER BY id DESC`,
+  );
+  return rows;
 }
 
 /** What an admin gets from one of the API's GETs. */
@@ -165,6 +210,7 @@ const ROUTES: ReadonlyArray<
     `POST ${FIND_PATH} from another site`,
     (player) => find("ada@example.com", player, OTHER_ORIGIN),
   ],
+  [`POST ${CHANGES_PATH}`, (player) => change(PAUSE, player)],
 ];
 
 test.each(
@@ -217,6 +263,7 @@ test("a lobby with a hand in play shows these fields and no others", async () =>
         people: 0,
         freeSeats: SEATS,
         openedAt: rows[0]?.openedAt.toISOString(),
+        isClosing: false,
         tables: [
           {
             name: LOBBY_BLACKJACK,
@@ -224,6 +271,7 @@ test("a lobby with a hand in play shows these fields and no others", async () =>
             lastRoundAt: EARLIER_ROUND_AT,
             report: {
               seats: SEAT_COUNT,
+              standing: "open",
               phase: "playing",
               seatsTaken: 2,
               viewers: 1,
@@ -234,6 +282,7 @@ test("a lobby with a hand in play shows these fields and no others", async () =>
         ],
       },
     ],
+    changes: [],
   });
 });
 
@@ -255,6 +304,26 @@ test("a table that throws leaves the others in the answer", async () => {
   ]);
 });
 
+test("a lobby that throws is still in the answer, with its tables", async () => {
+  await join((await createGuest()).cookie);
+  vi.spyOn(console, "error").mockReturnValue();
+  vi.spyOn(LobbyObject.prototype, "isClosing").mockImplementation(() => {
+    throw new Error("The lobby is broken");
+  });
+
+  const { lobbies } = await readOverview();
+
+  expect(lobbies).toMatchObject([
+    {
+      code: TEST_LOBBY,
+      isClosing: null,
+      tables: expect.arrayContaining([
+        expect.objectContaining({ name: LOBBY_BLACKJACK }),
+      ]),
+    },
+  ]);
+});
+
 test("a table that never answers leaves the others in the answer", async () => {
   await twoTables();
   vi.spyOn(console, "error").mockReturnValue();
@@ -264,7 +333,7 @@ test("a table that never answers leaves the others in the answer", async () => {
   // The first is the blackjack table's, since they're asked in the order of their names.
   let isFirst = true;
   vi.spyOn(globalThis, "setTimeout").mockImplementation((run, ms) => {
-    const isShort = isFirst && ms === TABLE_ANSWER_MS;
+    const isShort = isFirst && ms === ANSWER_MS;
     isFirst &&= !isShort;
     return setRealTimeout(run, isShort ? 0 : ms);
   });
@@ -468,4 +537,201 @@ test("the pages of a player's credits add up to their wallet", async () => {
     });
   }
   expect(await wallet(guest)).toMatchObject({ balanceCents, debtCents });
+});
+
+/** Makes the change, and gives the record's new rows with what the page has for it. */
+async function changeAndRead(asked: AdminChangeRequest) {
+  const before = await storedChanges();
+  const admin = await createAdmin();
+  const { status } = await change(asked, admin);
+  const after = await storedChanges();
+  return {
+    admin,
+    status,
+    added: after.slice(0, after.length - before.length),
+    overview: await read<AdminAnswer>("", admin),
+  };
+}
+
+/** What `changeAndRead` gives for a change that was made, the overview aside. */
+function recorded(
+  { action, target, reason }: AdminChangeRequest,
+  { id }: Guest,
+  detail: string | null = null,
+) {
+  return {
+    status: 204,
+    added: [{ adminId: id, action, target, reason }],
+    newest: {
+      id: expect.any(Number),
+      at: expect.any(String),
+      admin: expect.stringMatching(/^Guest \d+$/),
+      action,
+      target,
+      reason,
+      detail,
+    },
+  };
+}
+
+test.each([
+  ["pauseTable", "open", "paused"],
+  ["resumeTable", "paused", "open"],
+  ["closeTable", "open", "closing"],
+] as const)("%s is made and recorded", async (action, from, to) => {
+  await join((await createGuest()).cookie);
+  await blackjackTable().setStanding(from);
+  const asked = { action, target: LOBBY_BLACKJACK, reason: REASON };
+
+  const { admin, status, added, overview } = await changeAndRead(asked);
+
+  expect({ status, added, newest: overview.changes[0] }).toEqual(
+    recorded(asked, admin),
+  );
+  expect((await blackjackTable().report()).standing).toBe(to);
+});
+
+test("closeLobby is made and recorded", async () => {
+  const code = await hostLobby(await createSaved(), ["blackjack"]);
+  const asked = { action: "closeLobby", target: code, reason: REASON } as const;
+
+  const { admin, status, added, overview } = await changeAndRead(asked);
+
+  expect({ status, added, newest: overview.changes[0] }).toEqual(
+    recorded(asked, admin),
+  );
+  expect(overview.lobbies.find((lobby) => lobby.code === code)).toMatchObject({
+    isClosing: true,
+  });
+  const { cookie } = await createGuest();
+  const { closed } = acceptSocket(await requestLobby({ cookie }, code));
+  expect((await closed).code).toBe(LOBBY_CLOSE_CODES.closed);
+});
+
+test.each([
+  ["Old name", "Night  owls ", "Night owls", '"Old name" to "Night owls"'],
+  ["Old name", "", null, '"Old name" to no name'],
+  [null, "Night owls", "Night owls", 'no name to "Night owls"'],
+])(
+  "renameLobby from %j to %j is made and recorded",
+  async (old, name, stored, detail) => {
+    const code = await hostLobby(await createSaved(), ["blackjack"], old);
+    const asked = {
+      action: "renameLobby",
+      target: code,
+      name,
+      reason: REASON,
+    } as const;
+
+    const { admin, status, added, overview } = await changeAndRead(asked);
+
+    expect({ status, added, newest: overview.changes[0] }).toEqual(
+      recorded(asked, admin, detail),
+    );
+    expect(overview.lobbies.find((lobby) => lobby.code === code)?.name).toBe(
+      stored,
+    );
+  },
+);
+
+test("a pause with a hand in play changes only the table's standing", async () => {
+  await dealtRound();
+
+  const { overview } = await changeAndRead(PAUSE);
+
+  const table = overview.lobbies
+    .flatMap(({ tables }) => tables)
+    .find(({ name }) => name === LOBBY_BLACKJACK);
+  expect(table?.report).toEqual({
+    seats: SEAT_COUNT,
+    standing: "paused",
+    phase: "playing",
+    seatsTaken: 2,
+    viewers: 0,
+    owed: 0,
+    attempts: 0,
+  });
+});
+
+test("a change from another site is refused and not recorded", async () => {
+  const before = await storedChanges();
+
+  const response = await change(PAUSE, await createAdmin(), OTHER_ORIGIN);
+
+  expect(response.status).toBe(403);
+  expect(await storedChanges()).toEqual(before);
+  expect((await blackjackTable().report()).standing).toBe("open");
+});
+
+test.each([
+  ["with no reason", { ...PAUSE, reason: undefined }, 400],
+  ["with only spaces for a reason", { ...PAUSE, reason: "  " }, 400],
+  [
+    "to a lobby that isn't there",
+    { action: "closeLobby", target: NO_LOBBY, reason: REASON },
+    404,
+  ],
+  [
+    "to a table of a lobby that isn't there",
+    {
+      ...PAUSE,
+      target: lobbyTableName({ lobby: NO_LOBBY, game: "blackjack", number: 1 }),
+    },
+    404,
+  ],
+  [
+    "to a table its lobby doesn't have",
+    {
+      ...PAUSE,
+      target: lobbyTableName({
+        lobby: TEST_LOBBY,
+        game: "blackjack",
+        number: 9,
+      }),
+    },
+    404,
+  ],
+  [
+    "to a name that isn't allowed",
+    {
+      action: "renameLobby",
+      target: TEST_LOBBY,
+      name: "Gambaly",
+      reason: REASON,
+    },
+    400,
+  ],
+  [
+    "to a public lobby's name",
+    {
+      action: "renameLobby",
+      target: TEST_LOBBY,
+      name: "Night owls",
+      reason: REASON,
+    },
+    404,
+  ],
+])("a change %s is refused and not recorded", async (_, asked, status) => {
+  const before = await storedChanges();
+
+  const response = await change(asked, await createAdmin());
+
+  expect(response.status).toBe(status);
+  expect(await storedChanges()).toEqual(before);
+});
+
+test("a change that fails is already recorded", async () => {
+  await join((await createGuest()).cookie);
+  vi.spyOn(console, "error").mockReturnValue();
+  vi.spyOn(TableObject.prototype, "setStanding").mockImplementation(() => {
+    throw new Error("The table is broken");
+  });
+
+  const { admin, status, added } = await changeAndRead(PAUSE);
+
+  const { action, target, reason } = PAUSE;
+  expect({ status, added }).toEqual({
+    status: 500,
+    added: [{ adminId: admin.id, action, target, reason }],
+  });
 });

@@ -483,7 +483,7 @@ describe("a lobby that's turned you away", () => {
     [
       "lobbyGone",
       "There’s no lobby here",
-      "The code may be wrong, or the lobby closed after everyone left.",
+      "The code may be wrong, or the lobby has closed.",
     ],
   ] as const)("says why, when it's %s", (refusal, title, reason) => {
     const { says, keys } = refused(refusal);

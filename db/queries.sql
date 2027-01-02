@@ -733,13 +733,12 @@ WITH visited AS (
 SELECT EXISTS (SELECT FROM visited) AS is_there;
 
 -- name: list_lobbies
--- The public lobbies and the hosted ones with someone in them, those with room first. 30 people fill one. A hosted one that has said nothing for 15 minutes is left out, since its count can be of people who never got there. Asked for a code, it gives that lobby alone, empty or not.
+-- The public lobbies and the hosted ones with someone in them, those with room first. An empty public one with no free seats is being closed by hand, and is left out. 30 people fill one. A hosted one that has said nothing for 15 minutes is left out, since its count can be of people who never got there. Asked for a code, it gives that lobby alone, empty or not.
 SELECT code, name, games, people, free_seats, people >= 30 AS is_full
 FROM lobbies
-WHERE deployment = :'deployment' AND (
-  host_id IS NULL
-  OR (people > 0 AND reported_at >= now() - interval '15 minutes')
-)
+WHERE deployment = :'deployment' AND CASE WHEN host_id IS NULL
+  THEN people > 0 OR free_seats > 0
+  ELSE people > 0 AND reported_at >= now() - interval '15 minutes' END
 ORDER BY people >= 30, people DESC, opened_at DESC, code
 LIMIT 50;
 

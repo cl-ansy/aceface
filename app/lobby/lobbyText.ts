@@ -7,7 +7,7 @@ import { parseLobbyTable } from "../../apiContract.ts";
 import type { LobbyTableView } from "../../apiContract.ts";
 
 const PHASE_TEXT: Readonly<
-  Record<BlackjackPhase | RouletteView["phase"], string>
+  Record<BlackjackPhase | RouletteView["phase"] | "paused", string>
 > = {
   waiting: "Waiting for bets",
   betting: "Taking bets",
@@ -15,6 +15,7 @@ const PHASE_TEXT: Readonly<
   insurance: "Offering insurance",
   playing: "Playing",
   dealerPlay: "Dealer’s turn",
+  paused: "Paused",
 };
 const PHASES: ReadonlyMap<string, string> = new Map(Object.entries(PHASE_TEXT));
 

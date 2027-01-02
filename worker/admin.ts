@@ -9,6 +9,7 @@ import type {
   AdminTotals,
 } from "../apiContract.ts";
 import { createAuth } from "./accounts/auth.ts";
+import { makeChange, readChanges } from "./adminChanges.ts";
 import {
   findPlayer,
   readCredits,
@@ -23,10 +24,10 @@ import { FORBIDDEN, INTERNAL_SERVER_ERROR, NOT_FOUND } from "./status.ts";
 import { findTable } from "./table/tables.ts";
 
 const ADMIN_ROLE = "admin";
-/** How long a table has to say how it is before the answer goes without it. */
-export const TABLE_ANSWER_MS = 3000;
+/** How long a table or a lobby has to say how it is before the answer goes without it. */
+export const ANSWER_MS = 3000;
 
-type LobbyRow = Omit<AdminLobby, "openedAt" | "tables"> & {
+type LobbyRow = Omit<AdminLobby, "openedAt" | "isClosing" | "tables"> & {
   readonly openedAt: Date;
   /** Null, with no last round, for a lobby whose tables nobody has been to. */
   readonly tableName: string | null;
@@ -73,6 +74,8 @@ async function routeAdmin(
         return env.ASSETS.fetch(`${origin}/`);
       case `GET ${ADMIN_PATH}/api`:
         return Response.json(await readOverview(pool));
+      case `POST ${ADMIN_PATH}/api/changes`:
+        return await makeChange(pool, session.user.id, request);
       case `POST ${ADMIN_PATH}/api/find`:
         return Response.json(await findPlayer(pool, await request.text()));
       case `GET ${ADMIN_PATH}/api/player`:
@@ -99,27 +102,39 @@ async function routeAdmin(
 }
 
 async function readOverview(pool: Pool): Promise<AdminAnswer> {
-  const [totals, rows] = await Promise.all([readTotals(pool), readRows(pool)]);
+  const [totals, rows, changes] = await Promise.all([
+    readTotals(pool),
+    readRows(pool),
+    readChanges(pool),
+  ]);
   const lobbies = new Map(rows.map((row) => [row.code, row]));
   return {
     totals,
     lobbies: await Promise.all(
-      [...lobbies.values()].map(async (lobby) => ({
-        code: lobby.code,
-        name: lobby.name,
-        isHosted: lobby.isHosted,
-        people: lobby.people,
-        freeSeats: lobby.freeSeats,
-        openedAt: lobby.openedAt.toISOString(),
-        tables: await Promise.all(
-          rows.flatMap(({ code, tableName, lastRoundAt }) =>
-            code === lobby.code && tableName !== null
-              ? [readTable(tableName, lastRoundAt)]
-              : [],
+      [...lobbies.values()].map(async (lobby) => {
+        const [tables, isClosing] = await Promise.all([
+          Promise.all(
+            rows.flatMap(({ code, tableName, lastRoundAt }) =>
+              code === lobby.code && tableName !== null
+                ? [readTable(tableName, lastRoundAt)]
+                : [],
+            ),
           ),
-        ),
-      })),
+          isLobbyClosing(lobby.code),
+        ]);
+        return {
+          code: lobby.code,
+          name: lobby.name,
+          isHosted: lobby.isHosted,
+          people: lobby.people,
+          freeSeats: lobby.freeSeats,
+          openedAt: lobby.openedAt.toISOString(),
+          isClosing,
+          tables,
+        };
+      }),
     ),
+    changes,
   };
 }
 
@@ -182,27 +197,40 @@ async function readTable(
   };
 }
 
-/** What the table says of itself, or null when it fails or takes too long. */
-async function reportOf(name: string): Promise<AdminTable["report"]> {
-  const timeout = Promise.withResolvers<never>();
-  const timer = setTimeout(() => {
-    timeout.reject(new Error("The table took too long to answer"));
-  }, TABLE_ANSWER_MS);
-  try {
+/** What the table says of itself. */
+function reportOf(name: string): Promise<AdminTable["report"]> {
+  return answerOf({ table: name }, async () => {
     const config = findTable(name);
     if (config === null) {
       throw new Error("No table has this name");
     }
-    const report = await Promise.race([
-      exports.TableObject.getByName(name).report(),
-      timeout.promise,
-    ]);
+    const report = await exports.TableObject.getByName(name).report();
     return { seats: config.seatCount, ...report };
+  });
+}
+
+function isLobbyClosing(code: string): Promise<boolean | null> {
+  return answerOf({ lobby: code }, () =>
+    exports.LobbyObject.getByName(code).isClosing(),
+  );
+}
+
+/** What a table or a lobby answers, or null when it fails or takes too long. */
+async function answerOf<Answer>(
+  asked: { readonly table: string } | { readonly lobby: string },
+  ask: () => Promise<Answer>,
+): Promise<Answer | null> {
+  const timeout = Promise.withResolvers<never>();
+  const timer = setTimeout(() => {
+    timeout.reject(new Error("It took too long to answer"));
+  }, ANSWER_MS);
+  try {
+    return await Promise.race([ask(), timeout.promise]);
   } catch (error) {
     console.error(
       JSON.stringify({
         log: "reportFailed",
-        table: name,
+        ...asked,
         error: error instanceof Error ? error.stack : String(error),
       }),
     );

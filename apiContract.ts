@@ -18,7 +18,7 @@ export const API_PATHS = {
 export const ADMIN_PATH = "/admin";
 /** The player's id, in the page's address and the API's. */
 export const ADMIN_PLAYER_PARAM = "player";
-/** How many of a player's credits or rounds come at once. */
+/** How many changes, or of a player's credits or rounds, come at once. */
 export const ADMIN_PAGE_ROWS = 50;
 
 export const AUTH_BASE_PATH = "/api/auth";
@@ -173,6 +173,7 @@ export const MAX_TABLE_NAME_LENGTH = 24;
 /** How many tables a hosted lobby can have, of every game together. */
 export const MAX_LOBBY_TABLES = 4;
 export const MAX_FAILURE_TEXT_LENGTH = 2000;
+export const MAX_REASON_LENGTH = 500;
 
 /** In words, for a whole number of minutes. */
 export function durationText(seconds: number): string {
@@ -271,8 +272,12 @@ export const lobbyMessageSchema = z.object({
 });
 export type LobbyView = Readonly<z.infer<typeof lobbyMessageSchema>>;
 
+/** Whether a table takes bets and players. A closing one pays everyone out, and is closed once Postgres has it all. */
+export type TableStanding = "open" | "paused" | "closing" | "closed";
+
 /** How a table is, by its own object. It never has a card or the shoe's order. */
 export type TableReport = {
+  readonly standing: TableStanding;
   /** The game's own word. */
   readonly phase: string;
   readonly seatsTaken: number;
@@ -300,6 +305,8 @@ export type AdminLobby = {
   readonly people: number;
   readonly freeSeats: number;
   readonly openedAt: string;
+  /** Whether it's being closed by hand. Null when the lobby didn't answer. */
+  readonly isClosing: boolean | null;
   /** Those someone has been to. */
   readonly tables: ReadonlyArray<AdminTable>;
 };
@@ -316,6 +323,39 @@ export type AdminTotals = {
 export type AdminAnswer = {
   readonly totals: AdminTotals;
   readonly lobbies: ReadonlyArray<AdminLobby>;
+  /** The newest, newest first. */
+  readonly changes: ReadonlyArray<AdminChange>;
+};
+
+const changedSchema = z.object({
+  /** A table's name or a lobby's code. */
+  target: z.string(),
+  reason: z.string().trim().min(1).max(MAX_REASON_LENGTH),
+});
+/** A change an admin asks for. */
+export const adminChangeSchema = z.discriminatedUnion("action", [
+  changedSchema.extend({
+    action: z.enum(["pauseTable", "resumeTable", "closeTable", "closeLobby"]),
+  }),
+  changedSchema.extend({
+    action: z.literal("renameLobby"),
+    /** Null or empty takes the name away. */
+    name: z.string().nullable(),
+  }),
+]);
+export type AdminChangeRequest = Readonly<z.infer<typeof adminChangeSchema>>;
+
+/** A change an admin made, or tried to. */
+export type AdminChange = {
+  readonly id: number;
+  readonly at: string;
+  /** The admin's name. */
+  readonly admin: string;
+  readonly action: string;
+  readonly target: string;
+  readonly reason: string;
+  /** What a rename changed, or null. */
+  readonly detail: string | null;
 };
 
 export type AdminFound = { readonly playerId: string | null };
@@ -380,6 +420,7 @@ export const ROUTE_ERRORS = [
   "invalidAmount",
   "invalidLobby",
   "invalidFailure",
+  "invalidChange",
   "nameNotAllowed",
   "notSaved",
   "tooManyLobbies",

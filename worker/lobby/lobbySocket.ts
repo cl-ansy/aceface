@@ -14,6 +14,7 @@ import { openPlayerSocket } from "../socketUpgrade.ts";
 import type { Opened } from "../socketUpgrade.ts";
 import {
   CONFLICT,
+  GONE,
   NOT_FOUND,
   SERVICE_UNAVAILABLE,
   SWITCHING_PROTOCOLS,
@@ -58,13 +59,18 @@ async function openLobby(
   if (visit === null) {
     return refusal(LOBBY_CLOSE_CODES.closed, "No such lobby");
   }
-  return (
-    (await askLobby(url, visit, userId)) ??
-    refusal(LOBBY_CLOSE_CODES.full, "Lobby full")
-  );
+  const opened = await askLobby(url, visit, userId);
+  switch (opened) {
+    case "full":
+      return refusal(LOBBY_CLOSE_CODES.full, "Lobby full");
+    case "closed":
+      return refusal(LOBBY_CLOSE_CODES.closed, "Lobby closed");
+    default:
+      return opened;
+  }
 }
 
-/** Only a lobby's object knows if it has room, so each that's full has the player placed again. One that fails is an error for the page to try again, or a bad deploy would have each visitor open more lobbies. Whoever was sent there stays counted, so it fills up and the next players go to another. */
+/** Only a lobby's object knows if it has room, so each that's full or closing has the player placed again. One that fails is an error for the page to try again, or a bad deploy would have each visitor open more lobbies. Whoever was sent there stays counted, so it fills up and the next players go to another. */
 async function openAnyLobby(
   url: string,
   pool: Pool,
@@ -74,7 +80,7 @@ async function openAnyLobby(
   while (refused.length < MAX_OFFERS) {
     const placement = await place(pool, userId, refused);
     const opened = await askLobby(url, placement, userId);
-    if (opened !== null) {
+    if (typeof opened !== "string") {
       return opened;
     }
     refused.push(placement.code);
@@ -85,12 +91,12 @@ async function openAnyLobby(
   };
 }
 
-/** Asks a lobby's object to take the player. Null when it's full. */
+/** Asks a lobby's object to take the player, or says why it won't. */
 async function askLobby(
   url: string,
   { code, hasSeat, games }: Placement,
   userId: string,
-): Promise<Opened | null> {
+): Promise<Opened | "full" | "closed"> {
   const lobby = exports.LobbyObject.getByName(code);
   // None of the client's own headers go on, so it can't name a user.
   const response = await lobby.fetch(url, {
@@ -101,7 +107,14 @@ async function askLobby(
       ...(games === null ? null : { [GAMES_HEADER]: games.join(",") }),
     },
   });
-  return response.status === CONFLICT ? null : { response, host: lobby };
+  switch (response.status) {
+    case CONFLICT:
+      return "full";
+    case GONE:
+      return "closed";
+    default:
+      return { response, host: lobby };
+  }
 }
 
 function refusal(closeCode: number, reason: string): Opened {

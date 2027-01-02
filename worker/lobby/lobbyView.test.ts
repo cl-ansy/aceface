@@ -16,6 +16,8 @@ const SEATED: TableTelling = {
   taken: [{ seat: 3, userId: PLAYER, betCents: 500 }],
 };
 const VACATED: TableTelling = { phase: "waiting", taken: [] };
+const CLOSING: TableTelling = { ...SEATED, closing: "closing" };
+const CLOSED: TableTelling = { ...VACATED, closing: "closed" };
 
 function factsAt() {
   return { minBetCents: 100, seatCount: SEATS };
@@ -90,6 +92,18 @@ describe("a lobby's tables", () => {
 
     expect(views.map(({ name }) => name)).toEqual([BLACKJACK]);
   });
+
+  test("show one that's closed by hand as closing", () => {
+    const [table] = viewsOf([ROULETTE], new Map([[ROULETTE, CLOSING]]));
+
+    expect(table?.isClosing).toBe(true);
+  });
+
+  test("leave out one that has closed", () => {
+    const views = viewsOf([BLACKJACK, ROULETTE], new Map([[ROULETTE, CLOSED]]));
+
+    expect(views.map(({ name }) => name)).toEqual([BLACKJACK]);
+  });
 });
 
 describe("the free seats", () => {
@@ -104,4 +118,17 @@ describe("the free seats", () => {
       SEATS,
     );
   });
+
+  test.each([CLOSING, CLOSED])(
+    "leave out a table that's $closing",
+    (telling) => {
+      expect(
+        freeSeats(
+          [BLACKJACK, ROULETTE],
+          new Map([[ROULETTE, telling]]),
+          factsAt,
+        ),
+      ).toBe(SEATS);
+    },
+  );
 });

@@ -1350,10 +1350,11 @@ FROM (VALUES
   ('UPDATE lobbies SET host_id = NULL', 'or its host'),
   ('UPDATE lobbies SET host_ip = ''x''', 'or the host''s IP'),
   ('UPDATE lobbies SET request_key = NULL', 'or the request that made it'),
-  ('UPDATE lobbies SET name = ''x''', 'or its name'),
   ('UPDATE lobbies SET games = ''{roulette}''', 'or its games'),
   ('UPDATE lobby_visits SET object_name = ''x''', 'a visit to a lobby can''t be changed'),
-  ('DELETE FROM lobby_visits', 'or deleted by itself')
+  ('DELETE FROM lobby_visits', 'or deleted by itself'),
+  ('UPDATE admin_changes SET reason = ''x''', 'an admin''s change can''t be updated'),
+  ('DELETE FROM admin_changes', 'or deleted')
 ) AS forbidden (statement, what);
 
 SELECT test.new_host() AS host \gset

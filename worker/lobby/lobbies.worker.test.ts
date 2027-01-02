@@ -14,7 +14,11 @@ import {
   vi,
 } from "vitest";
 
-import { LOBBY_CLOSE_CODES, lobbyMessageSchema } from "../../apiContract.ts";
+import {
+  LOBBY_CLOSE_CODES,
+  lobbyMessageSchema,
+  STARTING_GRANT_CENTS,
+} from "../../apiContract.ts";
 import type { LobbyView } from "../../apiContract.ts";
 import { deploymentId } from "./deployment.ts";
 import {
@@ -60,12 +64,21 @@ import {
 import type { LobbyVisitor } from "../testing/lobbies.ts";
 import { logged } from "../testing/logs.ts";
 import {
+  BET_CENTS,
+  DEAL_LANDED_MS,
   isRetryWait,
+  LOSING_SHOE,
   NAMES_READ,
   skipRetryWait,
+  wallet,
 } from "../testing/blackjackTable.ts";
 import { failNextQuery } from "../testing/queries.ts";
-import { joinRoulette, tableNamed } from "../testing/seats.ts";
+import {
+  joinRoulette,
+  joinTable,
+  stackTable,
+  tableNamed,
+} from "../testing/seats.ts";
 import type { RoulettePlayer } from "../testing/seats.ts";
 import { acceptSocket, ping, requestSocket } from "../testing/socket.ts";
 import { waitFor } from "../testing/waitFor.ts";
@@ -83,6 +96,8 @@ const RUSH = 60;
 const RUSH_AT_ONCE = 20;
 const RUSH_LOBBIES = 3;
 const ROULETTE_SEATS = 8;
+/** Long enough for the leave, the outbox and the close, one alarm each. */
+const TABLE_CLOSED_MS = 4000;
 const REPORT = /UPDATE lobbies SET people/;
 
 const db = requestPool();
@@ -522,6 +537,16 @@ test("a lobby evicted with its sockets open still counts them", async () => {
   expect(people).toHaveLength(2);
 });
 
+test("a lobby stored before it could be closing still loads", async () => {
+  const { code } = await newcomer();
+  await runInDurableObject(lobbyNamed(code), (_, { storage }) => {
+    storage.sql.exec("ALTER TABLE lobby_record DROP COLUMN is_closing");
+  });
+  await evictDurableObject(lobbyNamed(code));
+
+  expect((await newcomer(code)).code).toBe(code);
+});
+
 test("a lobby whose sockets died reports nobody at its alarm", async () => {
   const { code } = await newcomer();
   await reported(code, 1);
@@ -896,6 +921,78 @@ describe("a lobby's table", () => {
     await sit(guest, table);
 
     expect((await join(guest.cookie)).code).toBe(watcher.code);
+  });
+});
+
+describe("a lobby closed with a hand in play", () => {
+  let guest: Guest;
+  let watcher: LobbyVisitor;
+  let player: Awaited<ReturnType<typeof joinTable>>;
+  let table: string;
+
+  beforeEach(async () => {
+    guest = await createGuest();
+    watcher = await newcomer();
+    table = `${watcher.code}-blackjack-1`;
+    await stackTable(LOSING_SHOE, tableNamed(table));
+    player = await joinTable(guest.cookie, table);
+    player.sit(3);
+    await player.until("seatJoined");
+    player.act(3, { type: "bet", amountCents: BET_CENTS });
+    await player.until("turnStarted");
+    await lobbyNamed(watcher.code).close();
+  });
+
+  afterEach(() => {
+    player.socket.close();
+  });
+
+  /** Plays the hand out and runs the table's alarms until it has closed. */
+  async function tableClosed(): Promise<void> {
+    vi.advanceTimersByTime(DEAL_LANDED_MS);
+    player.act(3, { type: "stand" });
+    await player.until("roundEnded");
+    await waitFor(
+      async () => {
+        vi.advanceTimersByTime(RETRY_MS);
+        await runDurableObjectAlarm(tableNamed(table));
+        expect((await tableNamed(table).report()).standing).toBe("closed");
+      },
+      { timeout: TABLE_CLOSED_MS },
+    );
+  }
+
+  test("turns away a newcomer who asks for it", async () => {
+    expect(await refusedFrom(watcher.code)).toBe(LOBBY_CLOSE_CODES.closed);
+  });
+
+  test("is still closing when its object starts again", async () => {
+    await evictDurableObject(lobbyNamed(watcher.code));
+
+    expect(await refusedFrom(watcher.code)).toBe(LOBBY_CLOSE_CODES.closed);
+  });
+
+  test("has a newcomer with no code placed elsewhere", async () => {
+    expect((await newcomer()).code).not.toBe(watcher.code);
+  });
+
+  test("pays the player once the hand is over", async () => {
+    await tableClosed();
+
+    expect(await wallet(guest)).toMatchObject({
+      balanceCents: STARTING_GRANT_CENTS - BET_CENTS,
+      tableId: null,
+    });
+  });
+
+  test("tells everyone in it that it closed", async () => {
+    const seated = await join(guest.cookie, watcher.code);
+
+    await tableClosed();
+
+    for (const { socket } of [watcher, seated]) {
+      expect(await socket.closed).toEqual({ code: LOBBY_CLOSE_CODES.closed });
+    }
   });
 });
 
