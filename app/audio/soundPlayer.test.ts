@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createSoundPlayer } from "@/audio/soundPlayer";
 
@@ -21,6 +21,13 @@ class FakeParam {
     }
     this.#value = value;
   }
+  setValueAtTime(value: number): void {
+    this.value = value;
+  }
+  /** Goes straight to where the ramp ends. */
+  linearRampToValueAtTime(value: number): void {
+    this.value = value;
+  }
 }
 
 class FakeNode {
@@ -42,44 +49,70 @@ function gainToSpeakers(node: FakeNode | null, speakers: FakeNode): number {
     : node.gain.value * gainToSpeakers(node.target, speakers);
 }
 
+class FakeSource extends EventTarget {
+  buffer: { path: string } | null = null;
+  readonly playbackRate = new FakeParam();
+  readonly node = new FakeNode();
+  /** When it ends by the context's clock, if it's told to. */
+  stopsAt: number | null = null;
+  readonly #onStart: () => void;
+
+  constructor(onStart: () => void) {
+    super();
+    this.#onStart = onStart;
+  }
+  connect(target: FakeNode): FakeNode {
+    return this.node.connect(target);
+  }
+  start(): void {
+    this.#onStart();
+  }
+  stop(when = 0): void {
+    this.stopsAt = when;
+  }
+}
+
 const contexts: Array<FakeAudioContext> = [];
+/** By the context's clock, in seconds. */
+const NOW = 5;
 
 /** Suspended until it's resumed, and its state changes a moment after it's asked, as a browser's does. A file decodes to its path. */
-class FakeAudioContext {
+class FakeAudioContext extends EventTarget {
   constructor() {
+    super();
     contexts.push(this);
   }
 
-  state: AudioContextState = "suspended";
+  state: string = "suspended";
+  readonly currentTime = NOW;
+  readonly sources: Array<FakeSource> = [];
   readonly destination = new FakeNode();
   readonly played: Array<Played> = [];
 
   async resume(): Promise<void> {
     await settled();
-    this.state = "running";
+    this.become("running");
   }
   async suspend(): Promise<void> {
     await settled();
-    this.state = "suspended";
+    this.become("suspended");
+  }
+  become(state: string): void {
+    this.state = state;
+    this.dispatchEvent(new Event("statechange"));
   }
   createGain(): FakeNode {
     return new FakeNode();
   }
   createBufferSource() {
-    const node = new FakeNode();
-    const playbackRate = new FakeParam();
-    const source = {
-      buffer: null as { path: string } | null,
-      playbackRate,
-      connect: (target: FakeNode) => node.connect(target),
-      start: () => {
-        this.played.push({
-          path: source.buffer?.path ?? "",
-          gain: gainToSpeakers(node.target, this.destination),
-          pitch: playbackRate.value,
-        });
-      },
-    };
+    const source = new FakeSource(() => {
+      this.played.push({
+        path: source.buffer?.path ?? "",
+        gain: gainToSpeakers(source.node.target, this.destination),
+        pitch: source.playbackRate.value,
+      });
+    });
+    this.sources.push(source);
     return source;
   }
   async decodeAudioData(bytes: ArrayBuffer): Promise<{ path: string }> {
@@ -356,4 +389,96 @@ it("doesn't throw at whoever asks for a gain that isn't a number", async () => {
   const player = await readyPlayer();
 
   expect(() => player.play("knock", { gain: Number.NaN })).not.toThrow();
+});
+
+/** A slide that's playing, on a context that can be interrupted. */
+async function playingSlide({ isStoppable = true } = {}) {
+  const player = await readyPlayer();
+  player.play("slide", { isStoppable });
+  const [context] = contexts;
+  const source = context?.sources[0];
+  if (context === undefined || source === undefined) {
+    throw new Error("Nothing is playing");
+  }
+  return { player, context, source };
+}
+
+describe("a stoppable sound", () => {
+  it("fades out before it's stopped", async () => {
+    const { player, context, source } = await playingSlide();
+
+    player.stop("slide");
+
+    expect([
+      (source.stopsAt ?? 0) > NOW,
+      gainToSpeakers(source.node.target, context.destination),
+    ]).toEqual([true, 0]);
+  });
+
+  it("plays on when another sound is stopped", async () => {
+    const { player, source } = await playingSlide();
+
+    player.stop("knock");
+
+    expect(source.stopsAt).toBeNull();
+  });
+
+  it("isn't stopped once it has ended", async () => {
+    const { player, source } = await playingSlide();
+    source.dispatchEvent(new Event("ended"));
+
+    player.stop("slide");
+
+    expect(source.stopsAt).toBeNull();
+  });
+
+  it("ends at once as the page suspends", async () => {
+    const { player, source } = await playingSlide();
+
+    player.suspend();
+
+    expect(source.stopsAt).toBe(0);
+  });
+
+  it("ends at once when the browser interrupts it", async () => {
+    const { context, source } = await playingSlide();
+
+    context.become("interrupted");
+
+    expect(source.stopsAt).toBe(0);
+  });
+
+  it("ends at once when it's interrupted in its fade", async () => {
+    const { player, context, source } = await playingSlide();
+    player.stop("slide");
+
+    context.become("interrupted");
+
+    expect(source.stopsAt).toBe(0);
+  });
+
+  it("is the only kind that ends with the page's sound", async () => {
+    const { player, source } = await playingSlide({ isStoppable: false });
+
+    player.suspend();
+    await settled();
+
+    expect(source.stopsAt).toBeNull();
+  });
+});
+
+it("stops nothing before the first gesture", () => {
+  const player = createSoundPlayer(FILES);
+
+  expect(() => player.stop("slide")).not.toThrow();
+});
+
+it("plays a sound again after it's stopped", async () => {
+  const player = await readyPlayer();
+  player.play("knock", { isStoppable: true });
+  player.stop("knock");
+
+  player.play("knock", { isStoppable: true });
+
+  expect(played().map(({ gain }) => gain)).toEqual([1, 1]);
 });

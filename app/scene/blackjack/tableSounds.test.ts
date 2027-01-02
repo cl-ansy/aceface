@@ -20,7 +20,9 @@ function cue(sound: SoundName, seat: number | null = null): SoundCue {
 
 /** A table where you hold one seat, and what its sounds played. */
 function table() {
-  const played: Array<{ sound: SoundName } & Required<SoundOptions>> = [];
+  const played: Array<
+    { sound: SoundName } & Required<Pick<SoundOptions, "gain" | "pitch">>
+  > = [];
   const onCues = createTableSounds(
     {
       play: (sound, { gain = 1, pitch = 1 } = {}) =>
