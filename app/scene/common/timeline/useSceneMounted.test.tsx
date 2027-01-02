@@ -2,6 +2,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 
+import { SILENT_SPIN } from "@/scene/roulette/timeline/testing";
 import { createTimeline } from "@/scene/roulette/timeline/timeline";
 import type { Timeline } from "@/scene/roulette/timeline/timeline";
 import { useSceneMounted } from "@/scene/common/timeline/useSceneMounted";
@@ -15,7 +16,10 @@ function Player({ timeline }: { timeline: Timeline }) {
 
 /** A timeline as a table opens, before its scene is there. */
 function openedTimeline(): Timeline {
-  const timeline = createTimeline({ onWake: () => undefined });
+  const timeline = createTimeline({
+    onWake: () => undefined,
+    sounds: SILENT_SPIN,
+  });
   timeline.setInstant("noScene", true, 0);
   return timeline;
 }

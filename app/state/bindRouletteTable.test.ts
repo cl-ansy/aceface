@@ -8,7 +8,7 @@ import { fakeConnection } from "@/connection/testing/fakeConnection";
 import { RESULTS_HOLD_MS } from "@/scene/common/timeline/resultsHold";
 import { betListAtom } from "@/scene/roulette/hud/betList";
 import { layoutChipsAtom } from "@/scene/roulette/pieces/layoutChips";
-import { messageTable } from "@/scene/roulette/timeline/testing";
+import { messageTable, SILENT_SPIN } from "@/scene/roulette/timeline/testing";
 import { createTimeline } from "@/scene/roulette/timeline/timeline";
 import {
   BALL_LANDS_MS,
@@ -553,7 +553,10 @@ function openPage(
 ) {
   const { connection, broadcast } = fakeConnection<RouletteTypes>();
   const store = createStore();
-  const timeline = createTimeline({ onWake: () => undefined });
+  const timeline = createTimeline({
+    onWake: () => undefined,
+    sounds: SILENT_SPIN,
+  });
   bindRouletteTable(store, connection, timeline);
   broadcast(snapshot);
   return { store, timeline, broadcast };
@@ -677,7 +680,9 @@ it("has a repeat of the last spin as yours when you've taken the seat it was fro
 });
 
 describe("the binding's answers", () => {
-  const binding = rouletteBinding(createTimeline({ onWake: () => undefined }));
+  const binding = rouletteBinding(
+    createTimeline({ onWake: () => undefined, sounds: SILENT_SPIN }),
+  );
 
   const ACTIONS: ReadonlyArray<PlayerAction> = [
     RED,

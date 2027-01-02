@@ -41,7 +41,7 @@ export type Timeline = Playback<
 function createRouletteMotion(
   wheel: WheelPlayer,
   playback: PlaybackControls<PublicView, ClientEvent>,
-  sounds: SpinSounds | undefined,
+  sounds: SpinSounds,
 ): GameMotion<TableView, PublicView, ClientEvent> {
   let wasRolling = false;
   const hold = createResultsHold(playback, {
@@ -71,17 +71,17 @@ function createRouletteMotion(
         return start;
       }
       wheel.start(event.pocket, start);
-      sounds?.start(start);
+      sounds.start(start);
       return start + BALL_LANDS_MS;
     },
     advance(now) {
       hold.clearIfDue(now);
-      sounds?.advance(now);
+      sounds.advance(now);
     },
-    playWithoutMotion: (now) => sounds?.playWithoutMotion(now),
+    playWithoutMotion: (now) => sounds.playWithoutMotion(now),
     stop() {
       wheel.finish();
-      sounds?.stop();
+      sounds.stop();
     },
     landed(now) {
       hold.landed(now);
@@ -89,7 +89,7 @@ function createRouletteMotion(
     },
     close() {
       hold.close();
-      sounds?.stop();
+      sounds.stop();
     },
   };
 }
@@ -100,8 +100,7 @@ export function createTimeline({
   onError,
 }: {
   onWake: () => void;
-  /** Left out for a silent wheel. */
-  sounds?: SpinSounds;
+  sounds: SpinSounds;
   /** Hears an update the timeline couldn't play. It lands the update's view instead. */
   onError?: (error: unknown) => void;
 }): Timeline {

@@ -27,6 +27,7 @@ type Heard = {
   readonly sound: SoundName | "stop";
   readonly at: number;
   readonly gain: number;
+  readonly variation?: number | undefined;
 };
 
 /** A table that plays a frame every millisecond, and what it's heard to play and stop, from START_MS. */
@@ -38,9 +39,9 @@ function soundingTable() {
   const timeline = createTimeline({
     onWake: () => undefined,
     sounds: createSpinSounds({
-      play(sound, { gain = 1 } = {}) {
+      play(sound, { gain = 1, variation } = {}) {
         isRolling ||= sound === "ball-roll";
-        heard.push({ sound, at: now - START_MS, gain });
+        heard.push({ sound, at: now - START_MS, gain, variation });
       },
       stop() {
         if (isRolling) {
@@ -110,6 +111,23 @@ describe("a spin's sounds", () => {
         .filter(({ sound }) => sound === "ball-hop")
         .map(({ gain }) => Math.round(20 * Math.log10(gain))),
     ).toEqual([0, 0, -2, -5]);
+  });
+
+  it("have each hop's own clip in order, after a spin that was cut short too", () => {
+    const { timeline, spin, playTo, now, heard } = soundingTable();
+    spin("17");
+    playTo(BALL_HOPS_MS);
+    timeline.setInstant("hidden", true, now());
+    timeline.setInstant("hidden", false, now());
+    spin("8");
+
+    playTo(BALL_HOPS_MS + WHEEL_STOPS_MS);
+
+    expect(
+      heard()
+        .filter(({ sound }) => sound === "ball-hop")
+        .map(({ variation }) => variation),
+    ).toEqual([0, 0, 1, 2, 3]);
   });
 
   it("are the same whatever the number", () => {

@@ -9,14 +9,23 @@ import {
   HOP_MS,
 } from "@/scene/roulette/timeline/timing";
 
-type SpinCue = Omit<SoundCue, "seat"> & { readonly gain: number };
+type SpinCue = Omit<SoundCue, "seat"> & {
+  readonly gain: number;
+  readonly variation?: number;
+};
+
+/** One where the hops start, and one where each lands. */
+type PerHit<Hops extends ReadonlyArray<number>> = readonly [
+  number,
+  ...{ [Hop in keyof Hops]: number },
+];
 
 const ROLL: SoundName = "ball-roll";
 const FULL_GAIN = 1;
 /** A hit's file is loudest this long after it starts, so it starts this much before the ball touches. */
 const HIT_PEAK_MS = 12;
-/** How loud each hit of the hops is: where they start, and where each one lands. */
-const HOP_DECIBELS = [0, 0, -2, -5] as const;
+/** How loud each of the hops' hits is. */
+const HOP_DECIBELS: PerHit<typeof HOP_MS> = [0, 0, -2, -5];
 
 function gainOf(decibels: number): number {
   return 10 ** (decibels / 20);
@@ -25,9 +34,15 @@ function gainOf(decibels: number): number {
 function hit(
   sound: SoundName,
   touchesMs: number,
-  { gain = FULL_GAIN, isHeardWithoutMotion = false } = {},
+  options: Partial<Omit<SpinCue, "sound" | "atMs">> = {},
 ): SpinCue {
-  return { sound, atMs: touchesMs - HIT_PEAK_MS, gain, isHeardWithoutMotion };
+  return {
+    sound,
+    atMs: touchesMs - HIT_PEAK_MS,
+    gain: FULL_GAIN,
+    isHeardWithoutMotion: false,
+    ...options,
+  };
 }
 
 /** A spin's sounds, from its start. They're the same whatever the number. */
@@ -37,7 +52,8 @@ const SPIN_CUES: ReadonlyArray<SpinCue> = [
     hit(
       "ball-hop",
       HOP_MS.slice(0, index).reduce((ms, hopMs) => ms + hopMs, BALL_HOPS_MS),
-      { gain: gainOf(decibels) },
+      // Each hit has a clip of its own, picked by ear.
+      { gain: gainOf(decibels), variation: index },
     ),
   ),
   hit("ball-pocket", BALL_IN_POCKET_MS, { isHeardWithoutMotion: true }),
@@ -49,8 +65,8 @@ export function createSpinSounds(
   player: Pick<SoundPlayer<SoundName>, "play" | "stop">,
 ) {
   const cues = createSoundCues<SpinCue>((due) => {
-    for (const { sound, gain } of due) {
-      player.play(sound, { gain, isStoppable: sound === ROLL });
+    for (const { sound, gain, variation } of due) {
+      player.play(sound, { gain, variation, isStoppable: sound === ROLL });
     }
   });
   return {
