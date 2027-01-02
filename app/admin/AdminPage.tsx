@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { PlayerSearch } from "@/admin/PlayerSearch";
 import { LoadFailed } from "@/components/LoadFailed";
 import { Button } from "@/components/ui/Button";
-import { formatCredits } from "@/lib/currency";
+import { formatCredits, formatNet } from "@/lib/currency";
 import { FAILED_TEXT } from "@/lib/failureText";
 import { FreeSeats } from "@/lobby/FreeSeats";
 import { CLOSING, phaseText, tableTitle } from "@/lobby/lobbyText";
@@ -14,7 +14,7 @@ import {
 } from "@/scene/common/panels/tableText";
 import { refusalIn, request, withPlainApostrophes } from "@/session/request";
 
-import { ADMIN_PATH } from "../../apiContract.ts";
+import { ADMIN_PATH, ADMIN_PLAYER_PARAM } from "../../apiContract.ts";
 import type {
   AdminAnswer,
   AdminChange,
@@ -36,6 +36,22 @@ const ACTION_TEXT: ReadonlyMap<string, string> = new Map<
   ["closeTable", "Close the table"],
   ["closeLobby", "Close the lobby"],
   ["renameLobby", "Rename the lobby"],
+  ["adjustCredits", "Change the player’s credits"],
+  ["removePlayer", "Remove the player from their seat"],
+  ["signOutPlayer", "Sign the player out everywhere"],
+  ["banPlayer", "Ban the player"],
+  ["unbanPlayer", "Unban the player"],
+]);
+
+/** The ones whose target is a player's id. */
+const PLAYER_ACTIONS: ReadonlySet<string> = new Set<
+  AdminChangeRequest["action"]
+>([
+  "adjustCredits",
+  "removePlayer",
+  "signOutPlayer",
+  "banPlayer",
+  "unbanPlayer",
 ]);
 
 /** Asks for a reason, which is the confirm too, and then makes the change. */
@@ -326,18 +342,31 @@ function Changes({ changes }: { changes: ReadonlyArray<AdminChange> }) {
         <p className="text-text-muted">None yet.</p>
       ) : (
         <ul>
-          {changes.map(({ id, at, admin, action, target, reason, detail }) => (
-            <li key={id} className="border-line border-t-2 py-3">
-              <Facts>
-                <span>{new Date(at).toLocaleString()}</span>
-                <span>{admin}</span>
-                <span>{ACTION_TEXT.get(action) ?? action}</span>
-                <span>{target}</span>
-                {detail !== null && <span>{detail}</span>}
-              </Facts>
-              <p className="wrap-anywhere">{reason}</p>
-            </li>
-          ))}
+          {changes.map(
+            ({ id, at, admin, action, target, reason, detail, cents }) => (
+              <li key={id} className="border-line border-t-2 py-3">
+                <Facts>
+                  <span>{new Date(at).toLocaleString()}</span>
+                  <span>{admin}</span>
+                  <span>{ACTION_TEXT.get(action) ?? action}</span>
+                  {cents !== null && <span>{formatNet(cents)}</span>}
+                  {PLAYER_ACTIONS.has(action) ? (
+                    <a
+                      href={`${ADMIN_PATH}?${ADMIN_PLAYER_PARAM}=${target}`}
+                      className="text-text focus-visible:focus-ring underline
+                        underline-offset-4"
+                    >
+                      {target}
+                    </a>
+                  ) : (
+                    <span>{target}</span>
+                  )}
+                  {detail !== null && <span>{detail}</span>}
+                </Facts>
+                <p className="wrap-anywhere">{reason}</p>
+              </li>
+            ),
+          )}
         </ul>
       )}
     </section>
