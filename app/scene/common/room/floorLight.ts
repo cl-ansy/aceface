@@ -164,12 +164,14 @@ const float TILE_GRAZING = 0.12;
 float grazing = pow( 1.0 - toEye.y, 5.0 );
 diffuseColor.rgb = diffuseColor.rgb * floorLight
   + lampColor * lampLevel * mix( TILE_SHINE, TILE_GRAZING, grazing ) * mirroredLamps( vFloorPoint.xz, toEye, TILE_BLUR );`,
-  // A metal shows what it mirrors in its own colour, and brushing spreads it.
+  // A metal shows what it mirrors in its own colour, and brushing spreads it. Its brightest channel levels off, since tone mapping turns a bright gold pale.
   Brass: `const float BRASS_BLUR = 17.0;
 const float BRASS_SHINE = 1.6;
+const float BRASS_BRIGHTEST = 0.09;
 const float BRASS_LIT = 0.3;
-diffuseColor.rgb *= BRASS_LIT * floorLight
-  + lampColor * lampLevel * BRASS_SHINE * mirroredLamps( vFloorPoint.xz, toEye, BRASS_BLUR );`,
+vec3 shine = diffuseColor.rgb * lampColor * BRASS_SHINE * mirroredLamps( vFloorPoint.xz, toEye, BRASS_BLUR );
+shine *= BRASS_BRIGHTEST / ( BRASS_BRIGHTEST + max( shine.r, max( shine.g, shine.b ) ) );
+diffuseColor.rgb = diffuseColor.rgb * BRASS_LIT * floorLight + lampLevel * shine;`,
 };
 
 /** Multiplies a floor's own colour by the lamps' light on it, summed over the tables, and adds what it mirrors of them. */
