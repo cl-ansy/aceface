@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { STARTING_GRANT_CENTS } from "../apiContract.ts";
 import { payoutEntry, seatMarkerEntry } from "./ledgerEntries.ts";
 import {
+  adjustBalance,
   buyIn,
   declareBankruptcy,
   isMovementRefused,
@@ -30,6 +31,7 @@ import type {
   MoneyResult,
 } from "./money.ts";
 import {
+  ban,
   insertAccount,
   insertUser,
   owe,
@@ -509,6 +511,106 @@ describe("repayDebt", () => {
   });
 });
 
+/** What the ledger and the record of changes have of the player's adjustments. */
+async function adjustments(userId: string) {
+  const { rows: entries } = await client.query<{ cents: number }>(
+    `SELECT balance_change_cents AS cents FROM ledger
+     WHERE user_id = $1 AND kind = 'adjustment' ORDER BY id`,
+    [userId],
+  );
+  const { rows: changes } = await client.query(
+    `SELECT admin_id AS "adminId", action, reason, cents FROM admin_changes
+     WHERE target = $1 ORDER BY id`,
+    [userId],
+  );
+  return { entries, changes };
+}
+
+describe("adjustBalance", () => {
+  let by: { readonly adminId: string; readonly reason: string };
+
+  beforeEach(async () => {
+    by = { adminId: await insertUser(client), reason: "A round went missing" };
+  });
+
+  function recorded(...amounts: ReadonlyArray<number>) {
+    return {
+      entries: amounts.map((cents) => ({ cents })),
+      changes: amounts.map((cents) => ({
+        ...by,
+        action: "adjustCredits",
+        cents,
+      })),
+    };
+  }
+
+  test("gives credits and takes them, with a row in the record for each", async () => {
+    const userId = await playerWith(client, 1000);
+
+    const given = await adjustBalance(client, userId, "a", 500, by);
+    const taken = await adjustBalance(client, userId, "b", -1500, by);
+
+    expect([given, taken]).toEqual([applied(1500, 0), applied(0, 0)]);
+    expect(await adjustments(userId)).toEqual(recorded(500, -1500));
+  });
+
+  test("applies once for a retried key", async () => {
+    const userId = await playerWith(client, 1000);
+    await adjustBalance(client, userId, "a", -600, by);
+
+    expect(await adjustBalance(client, userId, "a", -600, by)).toEqual(
+      alreadyApplied(400, 0),
+    );
+    expect(await adjustments(userId)).toEqual(recorded(-600));
+  });
+
+  test("refuses a key already used for another amount", async () => {
+    const userId = await playerWith(client, 1000);
+    await adjustBalance(client, userId, "a", 500, by);
+
+    expect(await adjustBalance(client, userId, "a", 600, by)).toEqual({
+      ok: false,
+      reason: "keyReused",
+    });
+    expect(await adjustments(userId)).toEqual(recorded(500));
+  });
+
+  test("refuses to take more than the balance", async () => {
+    const userId = await playerWith(client, 1000);
+
+    expect(await adjustBalance(client, userId, "a", -1001, by)).toEqual({
+      ok: false,
+      reason: "insufficientFunds",
+    });
+    expect(await adjustments(userId)).toEqual(recorded());
+  });
+
+  test("takes only the first of two that don't both fit", async () => {
+    const userId = await playerWith(client, 1000);
+
+    const results = await race(holdWallet(userId), [
+      (own) => adjustBalance(own, userId, "a", -600, by),
+      (own) => adjustBalance(own, userId, "b", -600, by),
+    ]);
+
+    expect(results).toEqual([
+      applied(400, 0),
+      { ok: false, reason: "insufficientFunds" },
+    ]);
+    expect(await adjustments(userId)).toEqual(recorded(-600));
+  });
+
+  test("is refused while the player has credits at a table", async () => {
+    const { userId } = await seatedWith(1000);
+
+    expect(await adjustBalance(client, userId, "a", 500, by)).toEqual({
+      ok: false,
+      reason: "atTable",
+    });
+    expect(await adjustments(userId)).toEqual(recorded());
+  });
+});
+
 describe("declareBankruptcy", () => {
   test("clears the debt and adds the starting grant", async () => {
     const userId = await brokeInDebt(40);
@@ -620,6 +722,14 @@ describe("money at a table", () => {
     const userId = await playerWith(client, 0);
 
     expect(await buyIn(client, tableSessionOf(userId))).toBe(0);
+  });
+
+  test("a banned player's buy-in takes nothing", async () => {
+    const userId = await playerWith(client, 700);
+    await ban(client, userId);
+
+    expect(await buyIn(client, tableSessionOf(userId))).toBeNull();
+    expect(await readWallet(client, userId)).toEqual(wallet(700));
   });
 
   test("a retried buy-in takes nothing more", async () => {
@@ -1185,11 +1295,25 @@ test.each<
     string,
     (
       tableSession: LedgerTableSession,
-    ) => Promise<MarkerResult | number | null | void>,
+    ) => Promise<
+      | MarkerResult
+      | Awaited<ReturnType<typeof adjustBalance>>
+      | number
+      | null
+      | void
+    >,
   ]
 >([
   ["takeMarker", ({ userId }) => takeMarker(client, userId, "a")],
   ["repayDebt", ({ userId }) => repayDebt(client, userId, "a", 1)],
+  [
+    "adjustBalance",
+    ({ userId }) =>
+      adjustBalance(client, userId, "a", 1, {
+        adminId: userId,
+        reason: "Test",
+      }),
+  ],
   [
     "declareBankruptcy",
     ({ userId }) => declareBankruptcy(client, userId, TODAY),

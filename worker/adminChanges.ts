@@ -12,6 +12,8 @@ import type {
   TableStanding,
 } from "../apiContract.ts";
 import { isLobbyNameAllowed } from "./accounts/playerNames.ts";
+import { changePlayer } from "./adminPlayers.ts";
+import type { PlayerChange } from "./adminPlayers.ts";
 import { readJson } from "./body.ts";
 import { errorResponse } from "./errorResponse.ts";
 import { deploymentId } from "./lobby/deployment.ts";
@@ -23,7 +25,7 @@ import { findTable } from "./table/tables.ts";
 const MAX_BODY_BYTES = 4 * 1024;
 
 type Renaming = Extract<AdminChangeRequest, { action: "renameLobby" }>;
-type ObjectChange = Exclude<AdminChangeRequest, Renaming>;
+type ObjectChange = Exclude<AdminChangeRequest, Renaming | PlayerChange>;
 
 const STANDINGS = {
   pauseTable: "paused",
@@ -33,7 +35,7 @@ const STANDINGS = {
   Record<AdminChangeRequest["action"], TableStanding>
 >;
 
-/** Writes the change in the record, and then makes it. */
+/** Records the change and makes it. One made by a table or a lobby is recorded first, since that can fail. */
 export async function makeChange(
   pool: Pool,
   adminId: string,
@@ -49,8 +51,20 @@ export async function makeChange(
     return asked.refusal;
   }
   const change = asked.body;
-  if (change.action === "renameLobby") {
-    return renameLobby(pool, adminId, change);
+  switch (change.action) {
+    case "renameLobby":
+      return renameLobby(pool, adminId, change);
+    case "adjustCredits":
+    case "removePlayer":
+    case "signOutPlayer":
+    case "banPlayer":
+    case "unbanPlayer":
+      return changePlayer(pool, adminId, change);
+    case "pauseTable":
+    case "resumeTable":
+    case "closeTable":
+    case "closeLobby":
+      break;
   }
   if (!(await recordChange(pool, adminId, change))) {
     return new Response(null, { status: NOT_FOUND });
@@ -134,7 +148,7 @@ export async function readChanges(
     Omit<AdminChange, "at"> & { readonly at: Date }
   >(
     `SELECT admin_changes.id, at, coalesce("username", "name") AS admin,
-       action, target, reason, detail
+       action, target, reason, detail, cents
      FROM admin_changes JOIN "user" ON "user"."id" = admin_id
      ORDER BY admin_changes.id DESC
      LIMIT $1`,

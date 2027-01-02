@@ -156,6 +156,9 @@ export const LOBBY_CLOSE_CODES = {
   full: 4004,
 } as const;
 
+/** How a table closes the sockets of a player an admin took out of their seat. */
+export const REMOVED_CLOSE_CODE = 4005;
+
 export const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
 
 /** What a new player starts with, and what a bankruptcy gives again. */
@@ -332,6 +335,10 @@ const changedSchema = z.object({
   target: z.string(),
   reason: z.string().trim().min(1).max(MAX_REASON_LENGTH),
 });
+const changedPlayerSchema = changedSchema.extend({
+  /** The player's id, in lower case as the tables know it. */
+  target: z.uuid().toLowerCase(),
+});
 /** A change an admin asks for. */
 export const adminChangeSchema = z.discriminatedUnion("action", [
   changedSchema.extend({
@@ -341,6 +348,21 @@ export const adminChangeSchema = z.discriminatedUnion("action", [
     action: z.literal("renameLobby"),
     /** Null or empty takes the name away. */
     name: z.string().nullable(),
+  }),
+  changedPlayerSchema.extend({
+    action: z.enum([
+      "removePlayer",
+      "signOutPlayer",
+      "banPlayer",
+      "unbanPlayer",
+    ]),
+  }),
+  changedPlayerSchema.extend({
+    action: z.literal("adjustCredits"),
+    /** Negative to take them. */
+    cents: z.int().refine((cents) => cents !== 0),
+    /** A change sent again has the same one, so it's made once. */
+    key: z.uuid(),
   }),
 ]);
 export type AdminChangeRequest = Readonly<z.infer<typeof adminChangeSchema>>;
@@ -356,6 +378,8 @@ export type AdminChange = {
   readonly reason: string;
   /** What a rename changed, or null. */
   readonly detail: string | null;
+  /** What a change of credits gave, or took when it's negative. Null for any other. */
+  readonly cents: number | null;
 };
 
 export type AdminFound = { readonly playerId: string | null };
@@ -366,6 +390,7 @@ export type AdminPlayer = {
   /** Null for a guest. */
   readonly email: string | null;
   readonly joinedAt: string;
+  readonly isBanned: boolean;
   readonly balanceCents: number;
   readonly debtCents: number;
   /** The tables that have their money, by name. */
@@ -432,6 +457,8 @@ export const ROUTE_ERRORS = [
   "keyReused",
   "noDebt",
   "alreadyBankruptToday",
+  "atTable",
+  "banned",
 ] as const;
 export type RouteError = (typeof ROUTE_ERRORS)[number];
 

@@ -747,6 +747,8 @@ SELECT test.fails(
 FROM (VALUES
   (:'player', 'grant', -1, 0, NULL, 'ledger_signs_check'),
   (:'player', 'grant', 0, 1, NULL, 'ledger_signs_check'),
+  (:'player', 'adjustment', 0, 0, NULL, 'ledger_signs_check'),
+  (:'player', 'adjustment', 100, 100, NULL, 'ledger_signs_check'),
   (:'player', 'marker', 100, 0, NULL, 'ledger_signs_check'),
   (:'player', 'marker', 0, 100, NULL, 'ledger_signs_check'),
   (:'player', 'marker', -100, 100, NULL, 'ledger_signs_check'),

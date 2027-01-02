@@ -328,7 +328,7 @@ export function passwordAccounts(
 }
 
 /** Closes the player's sockets everywhere, for the sessions that have just ended. */
-function recheckSessions(userId: string): void {
+export function recheckSessions(userId: string): void {
   tellTables(userId, (table) => table.recheckSessions(userId));
   tellLobbies(userId, (lobby) => lobby.recheckSessions(userId));
 }

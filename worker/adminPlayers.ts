@@ -1,17 +1,163 @@
+import { exports } from "cloudflare:workers";
 import type { Pool } from "pg";
 import { z } from "zod";
 
-import { ADMIN_PAGE_ROWS } from "../apiContract.ts";
+import { ADMIN_PAGE_ROWS, REMOVED_CLOSE_CODE } from "../apiContract.ts";
 import type {
+  AdminChangeRequest,
   AdminCredit,
   AdminFound,
   AdminFullRound,
   AdminPlayer,
   AdminRound,
 } from "../apiContract.ts";
+import { recheckSessions } from "./accounts/accounts.ts";
+import { errorResponse } from "./errorResponse.ts";
+import { adjustBalance } from "./money.ts";
+import { POLICY_VIOLATION } from "./playerSockets.ts";
 import type { Queryable } from "./postgres.ts";
+import { CONFLICT, NO_CONTENT, NOT_FOUND } from "./status.ts";
+import { tellLobbies, tellTables } from "./table/tellTables.ts";
+
+type Adjustment = Extract<AdminChangeRequest, { action: "adjustCredits" }>;
+export type PlayerChange = Extract<
+  AdminChangeRequest,
+  {
+    action:
+      | "adjustCredits"
+      | "removePlayer"
+      | "signOutPlayer"
+      | "banPlayer"
+      | "unbanPlayer";
+  }
+>;
 
 const uuidSchema = z.uuid();
+
+/** Makes the change and records it, or answers 404 for a player who isn't there. */
+export async function changePlayer(
+  pool: Pool,
+  adminId: string,
+  change: PlayerChange,
+): Promise<Response> {
+  switch (change.action) {
+    case "adjustCredits":
+      return adjustCredits(pool, adminId, change);
+    case "removePlayer":
+      return doneOr404(await removePlayer(pool, adminId, change));
+    case "signOutPlayer":
+      return doneOr404(await signOutPlayer(pool, adminId, change));
+    case "banPlayer":
+      return doneOr404(await banPlayer(pool, adminId, change));
+    case "unbanPlayer":
+      return doneOr404(await setBanned(pool, adminId, change, false));
+  }
+}
+
+function doneOr404(isDone: boolean): Response {
+  return new Response(null, { status: isDone ? NO_CONTENT : NOT_FOUND });
+}
+
+async function adjustCredits(
+  pool: Pool,
+  adminId: string,
+  { target, reason, cents, key }: Adjustment,
+): Promise<Response> {
+  const { rowCount } = await pool.query(`SELECT FROM "user" WHERE "id" = $1`, [
+    target,
+  ]);
+  if (rowCount === 0) {
+    return doneOr404(false);
+  }
+  const adjusted = await adjustBalance(pool, target, key, cents, {
+    adminId,
+    reason,
+  });
+  if (!adjusted.ok) {
+    return errorResponse(adjusted.reason, CONFLICT);
+  }
+  tellTables(target, (table) => table.reportWallet(target));
+  return doneOr404(true);
+}
+
+/** Has the player leave every seat they're in. The row comes first, since a table can fail. */
+async function removePlayer(
+  pool: Pool,
+  adminId: string,
+  { action, target, reason }: PlayerChange,
+): Promise<boolean> {
+  const { rows } = await pool.query<{ table: string }>(
+    `WITH seated AS (
+       SELECT DISTINCT table_code FROM table_sessions
+       WHERE user_id = $3::uuid AND closed_at IS NULL
+     ), recorded AS (
+       INSERT INTO admin_changes (admin_id, action, target, reason)
+       SELECT $1::uuid, $2, $3::uuid::text, $4
+       WHERE EXISTS (SELECT FROM seated)
+     )
+     SELECT table_code AS "table" FROM seated`,
+    [adminId, action, target, reason],
+  );
+  await Promise.all(
+    rows.map(({ table }) =>
+      exports.TableObject.getByName(table).removePlayer(
+        target,
+        REMOVED_CLOSE_CODE,
+      ),
+    ),
+  );
+  return rows.length > 0;
+}
+
+async function signOutPlayer(
+  client: Queryable,
+  adminId: string,
+  { action, target, reason }: PlayerChange,
+): Promise<boolean> {
+  const { rowCount } = await client.query(
+    `WITH ended AS (DELETE FROM "session" WHERE "userId" = $3)
+     INSERT INTO admin_changes (admin_id, action, target, reason)
+     SELECT $1::uuid, $2, "id"::text, $4 FROM "user" WHERE "id" = $3`,
+    [adminId, action, target, reason],
+  );
+  if (rowCount === 0) {
+    return false;
+  }
+  recheckSessions(target);
+  return true;
+}
+
+async function banPlayer(
+  client: Queryable,
+  adminId: string,
+  change: PlayerChange,
+): Promise<boolean> {
+  if (!(await setBanned(client, adminId, change, true))) {
+    return false;
+  }
+  const { target } = change;
+  // Only once Postgres has the ban, or a sit could still get its buy-in after this.
+  tellTables(target, (table) => table.removePlayer(target, POLICY_VIOLATION));
+  tellLobbies(target, (lobby) => lobby.recheckSessions(target));
+  return true;
+}
+
+async function setBanned(
+  client: Queryable,
+  adminId: string,
+  { action, target, reason }: PlayerChange,
+  isBanned: boolean,
+): Promise<boolean> {
+  const { rowCount } = await client.query(
+    `WITH changed AS (
+       UPDATE "user" SET "banned" = $5 WHERE "id" = $3 RETURNING "id"
+     )
+     INSERT INTO admin_changes (admin_id, action, target, reason)
+     SELECT $1::uuid, $2, "id"::text, $4 FROM changed`,
+    [adminId, action, target, reason, isBanned],
+  );
+  return rowCount === 1;
+}
 
 /** A player by their whole id or email. */
 export async function findPlayer(
@@ -46,6 +192,7 @@ export async function readPlayer(
     `SELECT "user"."id", "user"."createdAt" AS "joinedAt",
        CASE WHEN "user"."isAnonymous" THEN NULL ELSE "user"."email" END AS email,
        coalesce("user"."username", "user"."name") AS name,
+       "user"."banned" IS TRUE AS "isBanned",
        wallets.balance_cents AS "balanceCents", wallets.debt_cents AS "debtCents",
        ARRAY(
          SELECT table_code FROM table_sessions

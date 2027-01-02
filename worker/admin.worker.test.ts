@@ -5,8 +5,10 @@ import { beforeEach, expect, test, vi } from "vitest";
 import {
   ADMIN_PAGE_ROWS,
   ADMIN_PATH,
+  API_PATHS,
   LOBBY_CLOSE_CODES,
   lobbyTableName,
+  REMOVED_CLOSE_CODE,
   STARTING_GRANT_CENTS,
 } from "../apiContract.ts";
 import type {
@@ -20,31 +22,50 @@ import type {
 } from "../apiContract.ts";
 import { ANSWER_MS } from "./admin.ts";
 import { LobbyObject } from "./lobby/lobbyObject.ts";
+import { POLICY_VIOLATION } from "./playerSockets.ts";
+import { withClient } from "./postgres.ts";
 import { TableObject } from "./table/tableObject.ts";
 import {
   BET_CENTS,
   db,
   dealtRound,
+  FULL_WALLET,
   join,
+  openTableSession,
   openTableSessionOf,
   outboxSent,
+  payouts,
   seated,
   setUpBlackjackTable,
+  stored,
   wallet,
 } from "./testing/blackjackTable.ts";
 import { createGuest, ORIGIN, saveGuest } from "./testing/guest.ts";
 import type { Guest } from "./testing/guest.ts";
-import { newHold, setRealTimeout } from "./testing/holds.ts";
-import { hostLobby, muteTables, requestLobby } from "./testing/lobbies.ts";
-import { owe } from "./testing/postgresPlayers.ts";
+import {
+  holdAnswer,
+  holdQuery,
+  newHold,
+  setRealTimeout,
+} from "./testing/holds.ts";
+import {
+  hostLobby,
+  joinLobby,
+  muteTables,
+  requestLobby,
+} from "./testing/lobbies.ts";
+import { failures } from "./testing/logs.ts";
+import { ban, owe } from "./testing/postgresPlayers.ts";
 import { blackjackTable, joinRoulette } from "./testing/seats.ts";
-import { acceptSocket } from "./testing/socket.ts";
+import type { TablePlayer } from "./testing/seats.ts";
+import { acceptSocket, requestSocket } from "./testing/socket.ts";
 import {
   LOBBY_BLACKJACK,
   LOBBY_ROULETTE,
   SEATS,
   TEST_LOBBY,
 } from "./testing/testLobby.ts";
+import { waitFor } from "./testing/waitFor.ts";
 
 const API_PATH = `${ADMIN_PATH}/api`;
 const FIND_PATH = `${API_PATH}/find`;
@@ -59,6 +80,8 @@ const PAUSE: AdminChangeRequest = {
 };
 /** A code no lobby has. */
 const NO_LOBBY = "NQBQDY";
+/** Over the second `tellTables` waits before it asks a table again. */
+const TOLD_AGAIN_MS = 4000;
 
 setUpBlackjackTable();
 // So the lobby's row keeps the counts it was made with.
@@ -371,6 +394,7 @@ test("a player with a hand in play shows where their credits are", async () => {
     name: expect.stringMatching(/^Guest \d+$/),
     email: null,
     joinedAt: expect.any(String),
+    isBanned: false,
     balanceCents: 0,
     debtCents: 0,
     seatedAt: [LOBBY_BLACKJACK],
@@ -423,6 +447,7 @@ test("a player found by email shows these fields and no others", async () => {
       name,
       email,
       joinedAt: expect.any(String),
+      isBanned: false,
       balanceCents: 0,
       debtCents: 0,
       seatedAt: [LOBBY_BLACKJACK],
@@ -555,10 +580,11 @@ async function changeAndRead(asked: AdminChangeRequest) {
 
 /** What `changeAndRead` gives for a change that was made, the overview aside. */
 function recorded(
-  { action, target, reason }: AdminChangeRequest,
+  asked: AdminChangeRequest,
   { id }: Guest,
   detail: string | null = null,
 ) {
+  const { action, target, reason } = asked;
   return {
     status: 204,
     added: [{ adminId: id, action, target, reason }],
@@ -570,6 +596,7 @@ function recorded(
       target,
       reason,
       detail,
+      cents: asked.action === "adjustCredits" ? asked.cents : null,
     },
   };
 }
@@ -734,4 +761,263 @@ test("a change that fails is already recorded", async () => {
     status: 500,
     added: [{ adminId: admin.id, action, target, reason }],
   });
+});
+
+function banOf({ id }: Guest): AdminChangeRequest {
+  return { action: "banPlayer", target: id, reason: REASON };
+}
+
+function removalOf({ id }: Guest): AdminChangeRequest {
+  return { action: "removePlayer", target: id, reason: REASON };
+}
+
+function creditsFor({ id }: Guest, cents: number): AdminChangeRequest {
+  return {
+    action: "adjustCredits",
+    target: id,
+    reason: REASON,
+    cents,
+    key: crypto.randomUUID(),
+  };
+}
+
+const PLAYER_CHANGES: ReadonlyArray<
+  [AdminChangeRequest["action"], (player: Guest) => AdminChangeRequest]
+> = [
+  ["adjustCredits", (player) => creditsFor(player, 500)],
+  ["banPlayer", banOf],
+  ["unbanPlayer", (player) => ({ ...banOf(player), action: "unbanPlayer" })],
+  [
+    "signOutPlayer",
+    (player) => ({ ...banOf(player), action: "signOutPlayer" }),
+  ],
+  ["removePlayer", removalOf],
+];
+
+test.each(PLAYER_CHANGES)("%s is recorded", async (action, askFor) => {
+  const asked = askFor(
+    action === "removePlayer" ? (await seated(3)).guest : await createGuest(),
+  );
+
+  const { admin, status, added, overview } = await changeAndRead(asked);
+
+  expect({ status, added, newest: overview.changes[0] }).toEqual(
+    recorded(asked, admin),
+  );
+});
+
+test.each(PLAYER_CHANGES)(
+  "%s for a player who isn't there is a 404 and not recorded",
+  async (_, askFor) => {
+    const { status, added } = await changeAndRead(
+      askFor({ id: crypto.randomUUID(), cookie: "" }),
+    );
+
+    expect({ status, added }).toEqual({ status: 404, added: [] });
+  },
+);
+
+test.each([
+  ["with no reason", undefined, ORIGIN, 400],
+  ["from another site", REASON, OTHER_ORIGIN, 403],
+])(
+  "a change of credits %s is refused and not recorded",
+  async (_, reason, origin, status) => {
+    const guest = await createGuest();
+    const before = await storedChanges();
+
+    const response = await change(
+      { ...creditsFor(guest, 500), reason },
+      await createAdmin(),
+      origin,
+    );
+
+    expect(response.status).toBe(status);
+    expect(await storedChanges()).toEqual(before);
+    expect(await wallet(guest)).toEqual(FULL_WALLET);
+  },
+);
+
+test("a change of credits sent twice is made and recorded once", async () => {
+  const guest = await createGuest();
+  const asked = creditsFor(guest, -500);
+  const first = await changeAndRead(asked);
+
+  const second = await changeAndRead(asked);
+
+  expect([first.status, first.added.length]).toEqual([204, 1]);
+  expect([second.status, second.added.length]).toEqual([204, 0]);
+  expect(await wallet(guest)).toEqual({
+    ...FULL_WALLET,
+    balanceCents: STARTING_GRANT_CENTS - 500,
+  });
+});
+
+test("a change of credits while they're at a table is a 409 and not recorded", async () => {
+  const { guest } = await seated(3);
+  const before = await storedChanges();
+
+  const response = await change(creditsFor(guest, 500), await createAdmin());
+
+  expect([response.status, await response.json()]).toEqual([
+    409,
+    { error: "atTable" },
+  ]);
+  expect(await storedChanges()).toEqual(before);
+});
+
+/** Plays seat 5's hand out once seat 3 has been taken from its player, and gives what that player was paid. */
+async function paidAfterRound(three: Guest, five: TablePlayer) {
+  await five.until("turnStarted");
+  five.act(5, { type: "stand" });
+  await five.until("roundEnded");
+  await outboxSent();
+  return { payouts: await payouts(three), wallet: await wallet(three) };
+}
+
+/** For a hand left behind that wins. */
+const PAID_FOR_HAND = {
+  payouts: [
+    { kind: "earlyCashOut", cents: STARTING_GRANT_CENTS - BET_CENTS },
+    { kind: "cashOut", cents: 2 * BET_CENTS },
+  ],
+  wallet: { ...FULL_WALLET, balanceCents: STARTING_GRANT_CENTS + BET_CENTS },
+};
+
+test("a ban with a hand in play takes the seat and leaves the hand to be paid", async () => {
+  const { three, five } = await dealtRound();
+  const lobby = await joinLobby(three.guest.cookie, TEST_LOBBY);
+
+  await change(banOf(three.guest), await createAdmin());
+
+  expect(
+    await Promise.all([three.player.socket.closed, lobby.socket.closed]),
+  ).toEqual([{ code: POLICY_VIOLATION }, { code: POLICY_VIOLATION }]);
+  expect(await paidAfterRound(three.guest, five.player)).toEqual(PAID_FOR_HAND);
+});
+
+test("a banned player is told so and can't connect until they're unbanned", async () => {
+  const guest = await createGuest();
+  const { cookie } = guest;
+  const admin = await createAdmin();
+  await change(banOf(guest), admin);
+
+  const me = await get(API_PATHS.me, guest);
+  const table = await requestSocket({ cookie });
+  const lobby = await requestLobby({ cookie }, TEST_LOBBY);
+  const player = await read(`/player?player=${guest.id}`, admin);
+
+  expect({
+    me: [me.status, await me.json(), me.headers.getSetCookie()],
+    sockets: [table.status, lobby.status],
+    player,
+  }).toMatchObject({
+    me: [403, { error: "banned" }, []],
+    sockets: [403, 403],
+    player: { isBanned: true },
+  });
+  await change({ ...banOf(guest), action: "unbanPlayer" }, admin);
+  expect((await get(API_PATHS.me, guest)).status).toBe(200);
+  const back = await join(cookie);
+  back.sit(3);
+  await back.until("seatJoined");
+});
+
+test.each([
+  ["on its way to Postgres", holdQuery],
+  ["on its way back", holdAnswer],
+])("a ban with a buy-in %s leaves no seat", async (_, hold) => {
+  const log = vi.spyOn(console, "error").mockReturnValue();
+  const guest = await createGuest();
+  const player = await join(guest.cookie);
+  const admin = await createAdmin();
+  const buyIn = hold(/buy_in/);
+  player.sit(3);
+  await buyIn.held();
+
+  await change(banOf(guest), admin);
+  // The table won't take a seat that's about to come, so it's asked again.
+  await failures(log, 1);
+  buyIn.release();
+
+  await waitFor(
+    async () => {
+      const { tableSessions, pendingSit } = await stored();
+      expect({
+        tableSessions,
+        pendingSit,
+        open: await openTableSession(guest),
+        wallet: await wallet(guest),
+      }).toEqual({
+        tableSessions: [],
+        pendingSit: null,
+        open: null,
+        wallet: FULL_WALLET,
+      });
+    },
+    { timeout: TOLD_AGAIN_MS },
+  );
+  expect(await player.socket.closed).toEqual({ code: POLICY_VIOLATION });
+});
+
+test("a socket that opens as a ban lands is closed", async () => {
+  const { id, cookie } = await createGuest();
+  const getByName = exports.TableObject.getByName.bind(exports.TableObject);
+  vi.spyOn(exports.TableObject, "getByName").mockImplementationOnce((name) => {
+    const table = getByName(name);
+    const fetchTable = table.fetch.bind(table);
+    vi.spyOn(table, "fetch").mockImplementation(async (...args) => {
+      await withClient((client) => ban(client, id));
+      return fetchTable(...args);
+    });
+    return table;
+  });
+
+  const socket = acceptSocket(await requestSocket({ cookie }));
+
+  expect(await socket.closed).toEqual({ code: POLICY_VIOLATION });
+});
+
+test("a player removed with a hand in play is paid for it and can sit again", async () => {
+  const { three, five } = await dealtRound();
+
+  await change(removalOf(three.guest), await createAdmin());
+
+  expect(await three.player.socket.closed).toEqual({
+    code: REMOVED_CLOSE_CODE,
+  });
+  expect(await paidAfterRound(three.guest, five.player)).toEqual(PAID_FOR_HAND);
+  const back = await join(three.guest.cookie);
+  back.sit(3);
+  await back.until("seatJoined");
+});
+
+test("a removal with the player's id in upper case closes their sockets", async () => {
+  const { guest, player } = await seated(3);
+
+  await change(
+    { ...removalOf(guest), target: guest.id.toUpperCase() },
+    await createAdmin(),
+  );
+
+  expect(await player.socket.closed).toEqual({ code: REMOVED_CLOSE_CODE });
+});
+
+test("removing a player with no seat is a 404 and not recorded", async () => {
+  const { status, added } = await changeAndRead(removalOf(await createGuest()));
+
+  expect({ status, added }).toEqual({ status: 404, added: [] });
+});
+
+test("signing a player out everywhere ends their session and closes their sockets", async () => {
+  const guest = await createGuest();
+  const { socket } = await join(guest.cookie);
+
+  await change(
+    { ...banOf(guest), action: "signOutPlayer" },
+    await createAdmin(),
+  );
+
+  expect((await get(API_PATHS.me, guest)).status).toBe(401);
+  expect(await socket.closed).toEqual({ code: POLICY_VIOLATION });
 });

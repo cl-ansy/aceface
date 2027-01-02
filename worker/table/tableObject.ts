@@ -228,6 +228,14 @@ export class TableObject extends DurableObject<Env> {
     this.#hosted().setStanding(standing);
   }
 
+  /** Has the player leave their seats, and closes their sockets with this code. The leave goes out first, or a page that connects again takes the seat for lost by not betting. */
+  removePlayer(userId: string, closeCode: number): void {
+    this.#hosted().unseat(userId);
+    for (const socket of this.#openSocketsOf(userId)) {
+      closeSocket(socket, closeCode, "Removed");
+    }
+  }
+
   /** Tells the player's sockets what's in their wallet, after a wallet route changed it. */
   reportWallet(userId: string): Promise<void> {
     return this.#hosted().reportWallet(userId);
