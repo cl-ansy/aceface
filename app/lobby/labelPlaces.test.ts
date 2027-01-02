@@ -28,8 +28,10 @@ const TALL_NUMBERED_LABEL = { width: 145, height: 152 };
 
 /** How many labels there's room for at once with three tables and with four. Fewer all have one. */
 const SCREENS = [
-  { screen: "a desktop", width: 1440, height: 900, three: 2, four: 3 },
-  { screen: "a 4:3 window", width: 1024, height: 768, three: 2, four: 3 },
+  { screen: "a desktop", width: 1440, height: 900, three: 3, four: 4 },
+  { screen: "a short desktop", width: 1366, height: 650, three: 3, four: 4 },
+  { screen: "a 4:3 window", width: 1024, height: 768, three: 3, four: 4 },
+  { screen: "a squarish window", width: 1040, height: 1000, three: 3, four: 4 },
   { screen: "an upright phone", width: 390, height: 844, three: 2, four: 2 },
   { screen: "a small phone", width: 320, height: 568, three: 2, four: 2 },
   { screen: "a phone on its side", width: 844, height: 390, three: 2, four: 2 },
@@ -181,6 +183,8 @@ const PUBLIC_TABLES: ReadonlyArray<MixTable> = [
 
 const PUBLIC_SCREENS = [
   ...SCREENS.map(({ width, height }) => ({ width, height, board: BOARD_PX })),
+  { width: 1280, height: 600, board: BOARD_PX },
+  { width: 1366, height: 640, board: BOARD_PX },
   { width: 320, height: 568, board: TALL_BOARD_PX },
   { width: 360, height: 640, board: TALL_BOARD_PX },
   { width: 375, height: 667, board: TALL_BOARD_PX },
