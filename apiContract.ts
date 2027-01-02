@@ -177,6 +177,8 @@ export const MAX_TABLE_NAME_LENGTH = 24;
 export const MAX_LOBBY_TABLES = 4;
 export const MAX_FAILURE_TEXT_LENGTH = 2000;
 export const MAX_REASON_LENGTH = 500;
+/** The most credits an admin can give or take in one change, so a slip of a few digits is refused. */
+export const MAX_ADJUSTMENT_CENTS = 100_000_000;
 
 /** In words, for a whole number of minutes. */
 export function durationText(seconds: number): string {
@@ -360,7 +362,11 @@ export const adminChangeSchema = z.discriminatedUnion("action", [
   changedPlayerSchema.extend({
     action: z.literal("adjustCredits"),
     /** Negative to take them. */
-    cents: z.int().refine((cents) => cents !== 0),
+    cents: z
+      .int()
+      .min(-MAX_ADJUSTMENT_CENTS)
+      .max(MAX_ADJUSTMENT_CENTS)
+      .refine((cents) => cents !== 0),
     /** A change sent again has the same one, so it's made once. */
     key: z.uuid(),
   }),

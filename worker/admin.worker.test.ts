@@ -7,6 +7,7 @@ import {
   ADMIN_PATH,
   API_PATHS,
   LOBBY_CLOSE_CODES,
+  MAX_ADJUSTMENT_CENTS,
   lobbyTableName,
   REMOVED_CLOSE_CODE,
   STARTING_GRANT_CENTS,
@@ -835,6 +836,25 @@ test.each([
     expect(response.status).toBe(status);
     expect(await storedChanges()).toEqual(before);
     expect(await wallet(guest)).toEqual(FULL_WALLET);
+  },
+);
+
+test.each([MAX_ADJUSTMENT_CENTS + 1, -MAX_ADJUSTMENT_CENTS - 1])(
+  "a change of %i cents is refused and not recorded",
+  async (cents) => {
+    const guest = await createGuest();
+    const before = await storedChanges();
+
+    const response = await change(
+      creditsFor(guest, cents),
+      await createAdmin(),
+    );
+
+    expect([response.status, await response.json()]).toEqual([
+      400,
+      { error: "invalidChange" },
+    ]);
+    expect(await storedChanges()).toEqual(before);
   },
 );
 
