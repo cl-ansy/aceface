@@ -600,6 +600,18 @@ describe("adjustBalance", () => {
     expect(await adjustments(userId)).toEqual(recorded(-600));
   });
 
+  test("is refused right behind a buy-in", async () => {
+    const userId = await playerWith(client, 1000);
+
+    const results = await race<unknown>(holdWallet(userId), [
+      (own) => buyIn(own, tableSessionOf(userId)),
+      (own) => adjustBalance(own, userId, "a", 500, by),
+    ]);
+
+    expect(results).toEqual([1000, { ok: false, reason: "atTable" }]);
+    expect(await adjustments(userId)).toEqual(recorded());
+  });
+
   test("is refused while the player has credits at a table", async () => {
     const { userId } = await seatedWith(1000);
 
