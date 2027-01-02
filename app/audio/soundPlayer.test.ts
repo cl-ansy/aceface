@@ -55,6 +55,7 @@ class FakeSource extends EventTarget {
   readonly node = new FakeNode();
   /** When it ends by the context's clock, if it's told to. */
   stopsAt: number | null = null;
+  stopCount = 0;
   readonly #onStart: () => void;
 
   constructor(onStart: () => void) {
@@ -69,6 +70,7 @@ class FakeSource extends EventTarget {
   }
   stop(when = 0): void {
     this.stopsAt = when;
+    this.stopCount += 1;
   }
 }
 
@@ -200,6 +202,58 @@ it("plays each variation in turn", async () => {
   }
 
   expect(playedPaths()).toEqual([...FILES.slide, FILES.slide[0]]);
+});
+
+/** A player whose files came in from last to first. */
+async function backwardsPlayer() {
+  const answer = fetch;
+  vi.stubGlobal("fetch", async (path: string) => {
+    const index = FILES.slide.indexOf(path);
+    for (let turn = index; turn < FILES.slide.length; turn += 1) {
+      await settled();
+    }
+    return answer(path);
+  });
+  const player = createSoundPlayer(FILES);
+  player.load();
+  player.resume();
+  for (let turn = 0; turn <= FILES.slide.length + 1; turn += 1) {
+    await settled();
+  }
+  return player;
+}
+
+it("plays the variation asked for, whatever order the files came in", async () => {
+  const player = await backwardsPlayer();
+
+  for (const variation of [0, 1, 2, 0]) {
+    player.play("slide", { variation });
+  }
+
+  expect(playedPaths()).toEqual([...FILES.slide, FILES.slide[0]]);
+});
+
+it("keeps its turns when one variation is asked for between them", async () => {
+  const player = await readyPlayer();
+
+  player.play("slide");
+  player.play("slide", { variation: 2 });
+  player.play("slide");
+
+  expect(playedPaths()).toEqual([
+    "/slide-1.mp3",
+    "/slide-3.mp3",
+    "/slide-2.mp3",
+  ]);
+});
+
+it("plays nothing when the variation asked for didn't load", async () => {
+  answers.set("/slide-2.mp3", { ok: false, body: "Not found" });
+  const player = await readyPlayer();
+
+  player.play("slide", { variation: 1 });
+
+  expect(played()).toEqual([]);
 });
 
 it("turns a sound down by the effects' gain", async () => {
@@ -413,6 +467,15 @@ describe("a stoppable sound", () => {
       (source.stopsAt ?? 0) > NOW,
       gainToSpeakers(source.node.target, context.destination),
     ]).toEqual([true, 0]);
+  });
+
+  it("isn't faded again when it's stopped twice", async () => {
+    const { player, source } = await playingSlide();
+    player.stop("slide");
+
+    player.stop("slide");
+
+    expect(source.stopCount).toBe(1);
   });
 
   it("plays on when another sound is stopped", async () => {

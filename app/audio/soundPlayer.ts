@@ -11,10 +11,12 @@ export type SoundOptions = {
   readonly pitch?: number;
   /** Whether `stop` can end it. It also ends for good once the page's sound is suspended or interrupted, where any other goes on from there later. */
   readonly isStoppable?: boolean;
+  /** Which of the sound's files to play, from 0. Left out, they take turns. */
+  readonly variation?: number;
 };
 
 export type SoundPlayer<Name extends string> = {
-  /** Plays the sound's next variation, or nothing if it can't play right now. */
+  /** Plays one of the sound's variations, or nothing if it can't play right now. */
   play(name: Name, options?: SoundOptions): void;
   /** Ends every stoppable sound of this name that's playing, if any is. */
   stop(name: Name): void;
@@ -32,7 +34,8 @@ type Output = {
 };
 
 type Variations = {
-  readonly buffers: Array<AudioBuffer>;
+  /** By each file's place in the sound's list, whatever order they load in. */
+  readonly buffers: Map<number, AudioBuffer>;
   lastPlayed: number;
 };
 
@@ -40,11 +43,17 @@ type StoppableSound = {
   readonly name: string;
   readonly source: AudioBufferSourceNode;
   readonly level: GainNode;
+  isFading: boolean;
 };
 
 const NONE_PLAYED = -1;
 /** So a stopped sound doesn't click. A browser renders about 10 ms at a time, and a shorter fade can be over before it hears of it. */
 const STOP_FADE_SECONDS = 0.03;
+
+function nextInTurn({ buffers, lastPlayed }: Variations): number | undefined {
+  const inOrder = [...buffers.keys()].toSorted((a, b) => a - b);
+  return inOrder.find((index) => index > lastPlayed) ?? inOrder[0];
+}
 
 function report(message: string, error: unknown): void {
   // oxlint-disable-next-line no-console -- a silent table says nothing of why
@@ -107,16 +116,23 @@ export function createSoundPlayer<Name extends string>(
     }
   }
 
-  async function loadFile(name: string, path: string): Promise<void> {
+  async function loadFile(
+    name: string,
+    path: string,
+    index: number,
+  ): Promise<void> {
     try {
       // A context made before the player's first gesture logs a warning, so the bytes wait for one.
       const [bytes, context] = await Promise.all([fetchBytes(path), opened]);
       const buffer = await context.decodeAudioData(bytes);
       const variations = loaded.get(name);
       if (variations === undefined) {
-        loaded.set(name, { buffers: [buffer], lastPlayed: NONE_PLAYED });
+        loaded.set(name, {
+          buffers: new Map([[index, buffer]]),
+          lastPlayed: NONE_PLAYED,
+        });
       } else {
-        variations.buffers.push(buffer);
+        variations.buffers.set(index, buffer);
       }
     } catch (error) {
       report(`The sound ${path} didn't load`, error);
@@ -124,7 +140,7 @@ export function createSoundPlayer<Name extends string>(
   }
 
   return {
-    play(name, { gain = 1, pitch = 1, isStoppable = false } = {}) {
+    play(name, { gain = 1, pitch = 1, isStoppable = false, variation } = {}) {
       // A source started on a suspended context waits, and they'd all play at once when it resumes. The context still says it's running for a moment after it's told to suspend.
       if (isSuspended || output?.context.state !== "running") {
         return;
@@ -133,19 +149,26 @@ export function createSoundPlayer<Name extends string>(
       if (variations === undefined) {
         return;
       }
+      const index = variation ?? nextInTurn(variations);
+      const buffer =
+        index === undefined ? undefined : variations.buffers.get(index);
+      if (index === undefined || buffer === undefined) {
+        return;
+      }
+      if (variation === undefined) {
+        variations.lastPlayed = index;
+      }
       const { context, effects } = output;
-      const next = (variations.lastPlayed + 1) % variations.buffers.length;
-      variations.lastPlayed = next;
       try {
         const source = context.createBufferSource();
-        source.buffer = variations.buffers[next] ?? null;
+        source.buffer = buffer;
         source.playbackRate.value = pitch;
         const level = context.createGain();
         level.gain.value = gain;
         source.connect(level).connect(effects);
         source.start();
         if (isStoppable) {
-          const sound = { name, source, level };
+          const sound = { name, source, level, isFading: false };
           stoppable.add(sound);
           source.addEventListener("ended", () => stoppable.delete(sound));
         }
@@ -160,9 +183,13 @@ export function createSoundPlayer<Name extends string>(
       }
       const now = output.context.currentTime;
       const silentAt = now + STOP_FADE_SECONDS;
-      for (const { source, level } of [...stoppable].filter(
-        (sound) => sound.name === name,
-      )) {
+      for (const sound of stoppable) {
+        // A second fade would start from the gain some browsers still report, and jump back up.
+        if (sound.name !== name || sound.isFading) {
+          continue;
+        }
+        sound.isFading = true;
+        const { source, level } = sound;
         level.gain.setValueAtTime(level.gain.value, now);
         level.gain.linearRampToValueAtTime(0, silentAt);
         source.stop(silentAt);
@@ -177,8 +204,8 @@ export function createSoundPlayer<Name extends string>(
       for (const [name, paths] of Object.entries<ReadonlyArray<string>>(
         files,
       )) {
-        for (const path of paths) {
-          void loadFile(name, path);
+        for (const [index, path] of paths.entries()) {
+          void loadFile(name, path, index);
         }
       }
     },
