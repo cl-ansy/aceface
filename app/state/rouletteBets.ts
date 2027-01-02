@@ -4,6 +4,7 @@ import type { Getter, Setter } from "jotai";
 import { CENTS_PER_CREDIT } from "@aceface/engine/blackjack";
 import type { Bets, Spot, TableRules } from "@aceface/engine/roulette";
 
+import { soundPlayer } from "@/audio/soundPlayer";
 import { CHIP_DENOMINATIONS } from "@/lib/chips";
 import type { ChipDenomination } from "@/lib/chips";
 import { rejectionText } from "@/scene/common/hud/rejectionText";
@@ -178,6 +179,7 @@ function putDown(get: Getter, set: Setter, bets: Bets): void {
   set(betHistoryAtom, (history) => [...history, get(layoutBetsAtom)]);
   set(draftBetsAtom, bets);
   set(wantsSpinAtom, false);
+  soundPlayer.play("chip-land");
 }
 
 /** Adds the picked chip to a spot, unless it can't go there. */
@@ -227,6 +229,7 @@ export const undoBetAtom = atom(null, (get, set) => {
   set(betHistoryAtom, history.slice(0, -1));
   set(draftBetsAtom, before);
   set(wantsSpinAtom, false);
+  soundPlayer.play("chip-land");
   say(get, set, spokenStake(before));
 });
 
