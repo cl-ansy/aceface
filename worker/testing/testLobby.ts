@@ -2,8 +2,8 @@ import { lobbyTableName } from "../../apiContract.ts";
 import { deploymentId } from "../lobby/deployment.ts";
 import { withClient } from "../postgres.ts";
 
-const TEST_LOBBY = "TESTQX";
-const SEATS = 15;
+export const TEST_LOBBY = "TESTQX";
+export const SEATS = 15;
 
 export const LOBBY_BLACKJACK = lobbyTableName({
   lobby: TEST_LOBBY,

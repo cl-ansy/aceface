@@ -1,6 +1,6 @@
 import { SEAT_COUNT } from "@aceface/engine/blackjack";
 import { exports } from "cloudflare:workers";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 
 import { ADMIN_PATH } from "../apiContract.ts";
 import type { AdminAnswer, AdminTable } from "../apiContract.ts";
@@ -16,13 +16,21 @@ import {
 import { createGuest, ORIGIN, saveGuest } from "./testing/guest.ts";
 import type { Guest } from "./testing/guest.ts";
 import { newHold, setRealTimeout } from "./testing/holds.ts";
+import { muteTables } from "./testing/lobbies.ts";
 import { joinRoulette } from "./testing/seats.ts";
-import { LOBBY_BLACKJACK, LOBBY_ROULETTE } from "./testing/testLobby.ts";
+import {
+  LOBBY_BLACKJACK,
+  LOBBY_ROULETTE,
+  SEATS,
+  TEST_LOBBY,
+} from "./testing/testLobby.ts";
 
 const API_PATH = `${ADMIN_PATH}/api`;
 const EARLIER_ROUND_AT = "2026-12-01T00:00:00.000Z";
 
 setUpBlackjackTable();
+// So the lobby's row keeps the counts it was made with.
+beforeEach(muteTables);
 
 async function createSaved(): Promise<Guest> {
   const guest = await createGuest();
@@ -46,10 +54,14 @@ function get(path: string, player: Guest | null): Promise<Response> {
   });
 }
 
+async function readOverview(): Promise<AdminAnswer> {
+  const response = await get(API_PATH, await createAdmin());
+  return response.json<AdminAnswer>();
+}
+
 /** The tables of every lobby, as an admin's page gets them. */
 async function readTables(): Promise<ReadonlyArray<AdminTable>> {
-  const response = await get(API_PATH, await createAdmin());
-  const { lobbies } = await response.json<AdminAnswer>();
+  const { lobbies } = await readOverview();
   return lobbies.flatMap(({ tables }) => tables);
 }
 
@@ -122,25 +134,50 @@ test.each([ADMIN_PATH, API_PATH])(
   },
 );
 
-test("a table with a hand in play shows these fields and no others", async () => {
+test("a lobby with a hand in play shows these fields and no others", async () => {
   const { three } = await dealtRound();
   await join((await createGuest()).cookie);
   await saveEarlierRound(three.guest);
+  const { rows } = await db.query<{ openedAt: Date }>(
+    `SELECT opened_at AS "openedAt" FROM lobbies WHERE code = $1`,
+    [TEST_LOBBY],
+  );
 
-  const tables = await readTables();
+  const overview = await readOverview();
 
-  expect(tables.find(({ name }) => name === LOBBY_BLACKJACK)).toEqual({
-    name: LOBBY_BLACKJACK,
-    game: "blackjack",
-    lastRoundAt: EARLIER_ROUND_AT,
-    report: {
-      seats: SEAT_COUNT,
-      phase: "playing",
-      seatsTaken: 2,
-      viewers: 1,
-      owed: 0,
-      attempts: 0,
+  expect(overview).toEqual({
+    totals: {
+      players: expect.any(Number),
+      rounds: expect.any(Number),
+      newGuests: expect.any(Number),
+      markers: expect.any(Number),
+      markerCents: expect.any(Number),
     },
+    lobbies: [
+      {
+        code: TEST_LOBBY,
+        name: null,
+        isHosted: false,
+        people: 0,
+        freeSeats: SEATS,
+        openedAt: rows[0]?.openedAt.toISOString(),
+        tables: [
+          {
+            name: LOBBY_BLACKJACK,
+            game: "blackjack",
+            lastRoundAt: EARLIER_ROUND_AT,
+            report: {
+              seats: SEAT_COUNT,
+              phase: "playing",
+              seatsTaken: 2,
+              viewers: 1,
+              owed: 0,
+              attempts: 0,
+            },
+          },
+        ],
+      },
+    ],
   });
 });
 
