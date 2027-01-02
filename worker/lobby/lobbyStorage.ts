@@ -10,6 +10,8 @@ export type StoredLobby = {
   /** Null for a public lobby, and for a hosted one that has only heard from a table so far. */
   readonly games: LobbyGames;
   readonly tellings: Tellings;
+  /** Whether it's being closed by hand, which takes nobody new and ends its tables. */
+  readonly isClosing: boolean;
 };
 
 /** Each use starts with this, since a closed lobby's object can be asked for it again. */
@@ -18,7 +20,8 @@ function createIfMissing(sql: SqlStorage): void {
     `CREATE TABLE IF NOT EXISTS lobby_record (
        id INTEGER PRIMARY KEY CHECK (id = 1),
        code TEXT NOT NULL,
-       empty_since INTEGER
+       empty_since INTEGER,
+       is_closing INTEGER
      ) STRICT;
      CREATE TABLE IF NOT EXISTS table_tellings (
        name TEXT PRIMARY KEY,
@@ -29,14 +32,23 @@ function createIfMissing(sql: SqlStorage): void {
        game TEXT NOT NULL
      ) STRICT`,
   );
+  // Lobbies stored before it was a column.
+  const closing = sql.exec(
+    "SELECT 1 FROM pragma_table_info('lobby_record') WHERE name = 'is_closing'",
+  );
+  if (closing.toArray().length === 0) {
+    sql.exec("ALTER TABLE lobby_record ADD COLUMN is_closing INTEGER");
+  }
 }
 
 export function readLobby(sql: SqlStorage): StoredLobby | null {
   createIfMissing(sql);
   const [row] = sql
-    .exec<{ code: string; empty_since: number | null }>(
-      "SELECT code, empty_since FROM lobby_record",
-    )
+    .exec<{
+      code: string;
+      empty_since: number | null;
+      is_closing: number | null;
+    }>("SELECT code, empty_since, is_closing FROM lobby_record")
     .toArray();
   if (row === undefined) {
     return null;
@@ -56,6 +68,7 @@ export function readLobby(sql: SqlStorage): StoredLobby | null {
     emptySince: row.empty_since,
     games: games.length === 0 ? null : games,
     tellings: new Map(tellings),
+    isClosing: row.is_closing === 1,
   };
 }
 
@@ -71,6 +84,11 @@ export function saveLobby(
     code,
     emptySince,
   );
+}
+
+export function saveClosing(sql: SqlStorage): void {
+  createIfMissing(sql);
+  sql.exec("UPDATE lobby_record SET is_closing = 1");
 }
 
 /** Keeps a hosted lobby's tables, which never change. */

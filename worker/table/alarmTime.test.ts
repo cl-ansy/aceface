@@ -40,6 +40,7 @@ const RECORD: TableRecord<GameState<number>, number> = {
   outbox: [],
   vacatedAt: NOW,
   reportedSeats: 0,
+  standing: "open",
 };
 
 const TABLE_SESSION: TableSession<number> = {
@@ -127,6 +128,21 @@ describe("the cleanup", () => {
       nextAlarmAt({ ...RECORD, vacatedAt: null }, NO_RETRIES, MADE, NOW),
     ).toBe(NOW + VACANT_MS);
   });
+
+  test.each(["paused", "closed"] as const)(
+    "never comes while the table is %s",
+    (standing) => {
+      const record = { ...RECORD, standing };
+
+      expect(nextAlarmAt(record, NO_RETRIES, IN_LOBBY, NOW)).toBeNull();
+    },
+  );
+});
+
+test("a closing table looks again RETRY_MS from now", () => {
+  const record = { ...RECORD, standing: "closing" } as const;
+
+  expect(nextAlarmAt(record, NO_RETRIES, IN_LOBBY, NOW)).toBe(NOW + RETRY_MS);
 });
 
 describe("a seat count Postgres doesn't have", () => {

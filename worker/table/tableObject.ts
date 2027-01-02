@@ -3,7 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 
 import type { HostedTable, SeatMarkerResult } from "./hostedTable.ts";
-import type { TableReport } from "../../apiContract.ts";
+import type { TableReport, TableStanding } from "../../apiContract.ts";
 import type { LedgerTableSession } from "../money.ts";
 import {
   answerClose,
@@ -96,6 +96,13 @@ export class TableObject extends DurableObject<Env> {
       },
       markMoved: (userIds, seq) => {
         this.#markMoved(userIds, seq);
+      },
+      disconnect: () => {
+        for (const { socket } of this.#attachedSockets()) {
+          if (isOpen(socket)) {
+            closeSocket(socket, POLICY_VIOLATION, "Table closed");
+          }
+        }
       },
       deleteStorage: () => {
         this.#table = null;
@@ -216,6 +223,11 @@ export class TableObject extends DurableObject<Env> {
     return { ...this.#hosted().report(), viewers: this.#viewers(open).size };
   }
 
+  /** Pauses it, opens it again or starts closing it. */
+  setStanding(standing: Exclude<TableStanding, "closed">): void {
+    this.#hosted().setStanding(standing);
+  }
+
   /** Tells the player's sockets what's in their wallet, after a wallet route changed it. */
   reportWallet(userId: string): Promise<void> {
     return this.#hosted().reportWallet(userId);
@@ -290,7 +302,7 @@ export class TableObject extends DurableObject<Env> {
       .map((socket) => ({ socket, ...attachmentOf(socket) }));
   }
 
-  /** Whether there's no room for this player. One who's playing always gets in, and so does a viewer who's here already, but for a permanent table's. */
+  /** Whether there's no room for this player. One who's playing always gets in, and so does a viewer who's here already, but for a permanent table's or a closing one's. */
   #isFullFor(userId: string, open: ReadonlyArray<AttachedSocket>): boolean {
     if (this.#hosted().isClosedTo(userId)) {
       return true;

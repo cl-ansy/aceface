@@ -271,8 +271,12 @@ export const lobbyMessageSchema = z.object({
 });
 export type LobbyView = Readonly<z.infer<typeof lobbyMessageSchema>>;
 
+/** Whether a table takes bets and players. A closing one pays everyone out, and is closed once Postgres has it all. */
+export type TableStanding = "open" | "paused" | "closing" | "closed";
+
 /** How a table is, by its own object. It never has a card or the shoe's order. */
 export type TableReport = {
+  readonly standing: TableStanding;
   /** The game's own word. */
   readonly phase: string;
   readonly seatsTaken: number;

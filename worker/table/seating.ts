@@ -158,10 +158,11 @@ export function createSeating<Seat extends number, Reason extends string>(
     { userId, movedSeq }: Sender,
     message: SitMessage<Seat>,
   ): HostRefusal | null {
+    const record = currentRecord();
     // A permanent table seats nobody new, not even a player who has just left it.
     return (
-      sitRefusal(currentRecord(), { userId, movedSeq: movedSeq() }, message) ??
-      (isPermanent ? "tableBusy" : null)
+      sitRefusal(record, { userId, movedSeq: movedSeq() }, message) ??
+      (isPermanent || record.standing !== "open" ? "tableBusy" : null)
     );
   }
 
@@ -169,7 +170,8 @@ export function createSeating<Seat extends number, Reason extends string>(
     { ref, seat, userId }: PendingSit<Seat>,
     balanceCents: number | null,
   ): Refusal | null {
-    if (balanceCents === null) {
+    // It can have been paused or closed while the buy-in was on its way.
+    if (balanceCents === null || currentRecord().standing !== "open") {
       return "tableBusy";
     }
     // The wallet can have changed since it was read.

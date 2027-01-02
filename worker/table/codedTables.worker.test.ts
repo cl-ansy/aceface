@@ -787,7 +787,7 @@ test("an object a late call wakes after its table is gone cleans itself up", asy
   await removed();
 });
 
-test.each(["vacated_at", "reported_seats"])(
+test.each(["vacated_at", "reported_seats", "standing"])(
   "a table stored before it had %s still loads",
   async (column) => {
     await runInDurableObject(tableNamed(LOBBY_BLACKJACK), (_, { storage }) => {

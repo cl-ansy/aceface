@@ -16,6 +16,7 @@ import {
 } from "./lobbyConfig.ts";
 import {
   readLobby,
+  saveClosing,
   saveGames,
   saveLobby,
   saveTelling,
@@ -36,7 +37,12 @@ import {
   USER_ID_HEADER,
 } from "../playerSockets.ts";
 import { withClient } from "../postgres.ts";
-import { CONFLICT, SWITCHING_PROTOCOLS, TOO_MANY_REQUESTS } from "../status.ts";
+import {
+  CONFLICT,
+  GONE,
+  SWITCHING_PROTOCOLS,
+  TOO_MANY_REQUESTS,
+} from "../status.ts";
 import { RETRY_MS } from "../table/retries.ts";
 
 /** Set by the Worker alone: whether the player has money at one of the lobby's tables. */
@@ -87,7 +93,7 @@ export class LobbyObject extends DurableObject<Env> {
     );
   }
 
-  /** Lets a player in, or refuses them when the lobby is full. */
+  /** Lets a player in, or refuses them when the lobby is full or closing. */
   fetch(request: Request): Response {
     const userId = request.headers.get(USER_ID_HEADER);
     if (userId === null) {
@@ -99,11 +105,12 @@ export class LobbyObject extends DurableObject<Env> {
       return this.#refuse(TOO_MANY_REQUESTS);
     }
     const people = this.#people();
-    if (
-      people.size >= LOBBY_CAP &&
-      !people.has(userId) &&
-      request.headers.get(HAS_SEAT_HEADER) !== "true"
-    ) {
+    const isNew =
+      !people.has(userId) && request.headers.get(HAS_SEAT_HEADER) !== "true";
+    if (isNew && this.#lobby?.isClosing === true) {
+      return this.#refuse(GONE);
+    }
+    if (isNew && people.size >= LOBBY_CAP) {
       return this.#refuse(CONFLICT);
     }
     if (this.#lobby === null) {
@@ -163,6 +170,17 @@ export class LobbyObject extends DurableObject<Env> {
       tellings: new Map([...lobby.tellings, [table, telling]]),
     };
     void this.#refresh();
+    void this.#continueClosing();
+  }
+
+  /** Takes nobody new, and closes its tables and then everyone's sockets. Its row goes as any empty lobby's does. */
+  async close(): Promise<void> {
+    const lobby = this.#lobby ?? this.#start();
+    saveClosing(this.ctx.storage.sql);
+    this.#lobby = { ...lobby, isClosing: true };
+    this.#reported = null;
+    void this.#refresh();
+    await this.#continueClosing();
   }
 
   /** Reads everyone's names again, after one of them may have picked a username. */
@@ -192,6 +210,7 @@ export class LobbyObject extends DurableObject<Env> {
     this.#reported = null;
     this.#noteEmptiness();
     await this.#askTables();
+    await this.#continueClosing();
     await this.#refresh();
     try {
       await this.#closeIfUnused();
@@ -201,12 +220,12 @@ export class LobbyObject extends DurableObject<Env> {
     }
   }
 
-  /** Has each table that last said someone was seated tell it again, since that can have changed unheard. */
+  /** Has each table that last said someone was seated, or that it was closing, tell it again, since that can have changed unheard. */
   async #askTables(): Promise<void> {
     const tellings = [...(this.#lobby?.tellings ?? [])];
     await Promise.all(
-      tellings.map(async ([table, { taken }]) => {
-        if (taken.length === 0) {
+      tellings.map(async ([table, { taken, closing }]) => {
+        if (taken.length === 0 && closing !== "closing") {
           return;
         }
         try {
@@ -218,11 +237,37 @@ export class LobbyObject extends DurableObject<Env> {
     );
   }
 
+  /** Has each of a closing lobby's tables close, and everyone here go once they all have. */
+  async #continueClosing(): Promise<void> {
+    if (this.#lobby?.isClosing !== true) {
+      return;
+    }
+    await Promise.all(
+      [...this.#lobby.tellings].map(async ([table, { closing }]) => {
+        if (closing !== undefined) {
+          return;
+        }
+        try {
+          await exports.TableObject.getByName(table).setStanding("closing");
+        } catch (error) {
+          this.#logError("tableNotClosed", error);
+          this.#retrySoon();
+        }
+      }),
+    );
+    const tellings = [...(this.#lobby?.tellings.values() ?? [])];
+    if (tellings.every(({ closing }) => closing === "closed")) {
+      this.#disconnect();
+      this.#peopleChanged();
+    }
+  }
+
   #start(): Omit<StoredLobby, "code"> {
     const lobby = {
       emptySince: Date.now(),
       games: null,
       tellings: new Map(),
+      isClosing: false,
     };
     saveLobby(this.ctx.storage.sql, this.#code, lobby.emptySince);
     this.#lobby = lobby;
@@ -352,12 +397,17 @@ export class LobbyObject extends DurableObject<Env> {
   async #end(): Promise<void> {
     this.#lobby = null;
     this.#names = new Map();
+    this.#disconnect();
+    await this.ctx.storage.deleteAll();
+  }
+
+  /** Tells everyone here that the lobby closed, and closes their sockets. */
+  #disconnect(): void {
     for (const { socket } of this.#attachedSockets()) {
       if (isOpen(socket)) {
         closeSocket(socket, LOBBY_CLOSE_CODES.closed, "Lobby closed");
       }
     }
-    await this.ctx.storage.deleteAll();
   }
 
   /** Closes a socket whose message fails, so the rest still get theirs and its page connects again. */
@@ -381,18 +431,22 @@ export class LobbyObject extends DurableObject<Env> {
   }
 
   #message(): string {
+    const tables = tableViewsIn(
+      this.#code,
+      this.#lobby?.games ?? null,
+      this.#lobby?.tellings ?? new Map(),
+      this.#names,
+    );
     const view: LobbyView = {
       kind: "lobby",
       code: this.#code,
       people: [...this.#people()].flatMap(
         (userId) => this.#names.get(userId) ?? [],
       ),
-      tables: tableViewsIn(
-        this.#code,
-        this.#lobby?.games ?? null,
-        this.#lobby?.tellings ?? new Map(),
-        this.#names,
-      ),
+      tables:
+        this.#lobby?.isClosing === true
+          ? tables.map((table) => ({ ...table, isClosing: true }))
+          : tables,
     };
     return JSON.stringify(view);
   }
@@ -400,11 +454,15 @@ export class LobbyObject extends DurableObject<Env> {
   #counts(): Counts {
     return {
       people: this.#people().size,
-      freeSeats: freeSeatsIn(
-        this.#code,
-        this.#lobby?.games ?? null,
-        this.#lobby?.tellings ?? new Map(),
-      ),
+      // None while it closes, so nobody is placed here.
+      freeSeats:
+        this.#lobby?.isClosing === true
+          ? 0
+          : freeSeatsIn(
+              this.#code,
+              this.#lobby?.games ?? null,
+              this.#lobby?.tellings ?? new Map(),
+            ),
     };
   }
 

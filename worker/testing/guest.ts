@@ -30,7 +30,7 @@ export function signInAsGuest(
     method: "POST",
     headers: {
       origin: ORIGIN,
-      "cf-connecting-ip": `203.0.113.${signInCount}`,
+      "cf-connecting-ip": `198.18.${Math.floor(signInCount / 256)}.${signInCount % 256}`,
       ...headers,
     },
   });

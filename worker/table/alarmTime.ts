@@ -42,14 +42,16 @@ export function nextAlarmAt(
   now: number,
 ): number | null {
   const deadline = record.state.nextDeadline;
-  // Null for a table that's kept. With someone here it's a day from now, as a look at whether they still are.
-  const cleanupAt = isPermanent
-    ? null
-    : Math.max((record.vacatedAt ?? now) + VACANT_MS, cleanupRetryAt);
+  // Null for a table that's kept, as one that isn't open is, or it would start again open. With someone here it's a day from now, as a look at whether they still are.
+  const cleanupAt =
+    isPermanent || record.standing !== "open"
+      ? null
+      : Math.max((record.vacatedAt ?? now) + VACANT_MS, cleanupRetryAt);
   const times = [
     deadline === null ? null : Math.max(deadline.at, timerRetryAt ?? 0),
     refundAt,
     cleanupAt,
+    record.standing === "closing" ? now + RETRY_MS : null,
     areSeatsReported(record, hasSeatCount)
       ? null
       : (seatReportRetryAt ?? now + RETRY_MS),

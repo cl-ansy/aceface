@@ -224,6 +224,7 @@ test("a lobby with a hand in play shows these fields and no others", async () =>
             lastRoundAt: EARLIER_ROUND_AT,
             report: {
               seats: SEAT_COUNT,
+              standing: "open",
               phase: "playing",
               seatsTaken: 2,
               viewers: 1,

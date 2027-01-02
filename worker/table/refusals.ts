@@ -1,4 +1,4 @@
-import type { HostRefusal } from "@aceface/engine";
+import type { GameAction, GameState, HostRefusal } from "@aceface/engine";
 
 import { isOwed, isSeatTaken, isSettling, seatsOf } from "./tableSessions.ts";
 import type { TableRecord } from "./tableStorage.ts";
@@ -49,4 +49,15 @@ export function actionRefusal(
     return "notSeated";
   }
   return seq < movedSeq || isLateInGame ? "tooLate" : null;
+}
+
+/** Whether a table that isn't open holds the action back. A round in play goes on, and a player can always leave. */
+export function isHeldBack(
+  {
+    standing,
+    state,
+  }: Pick<TableRecord<GameState<number>, number>, "standing" | "state">,
+  { type }: GameAction,
+): boolean {
+  return standing !== "open" && state.round === null && type !== "leave";
 }

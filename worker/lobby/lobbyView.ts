@@ -9,6 +9,8 @@ export type TableTelling = {
     readonly userId: string;
     readonly betCents: number;
   }>;
+  /** Left out while the table isn't being closed by hand, and in what was stored before one could be. */
+  readonly closing?: "closing" | "closed";
 };
 
 /** What each table has told, by its name. */
@@ -37,24 +39,28 @@ export function freeSeats(
   tellings: Tellings,
   factsAt: FactsAt,
 ): number {
-  return listed.reduce(
-    (sum, table) =>
-      sum + factsAt(table).seatCount - (tellings.get(table)?.taken.length ?? 0),
-    0,
-  );
+  return listed.reduce((sum, table) => {
+    const telling = tellings.get(table);
+    return telling?.closing === undefined
+      ? sum + factsAt(table).seatCount - (telling?.taken.length ?? 0)
+      : sum;
+  }, 0);
 }
 
-/** The listed tables, then any the config no longer has with someone still seated. A seat is left out until its player's name is known. */
+/** The listed tables that aren't closed, then any the config no longer has with someone still seated. A seat is left out until its player's name is known. */
 export function tableViews(
   listed: ReadonlyArray<string>,
   tellings: Tellings,
   names: ReadonlyMap<string, string>,
   factsAt: FactsAt,
 ): ReadonlyArray<LobbyTableView> {
+  const open = listed.filter(
+    (table) => tellings.get(table)?.closing !== "closed",
+  );
   const closing = [...tellings].flatMap(([table, { taken }]) =>
     listed.includes(table) || taken.length === 0 ? [] : [table],
   );
-  return [...listed, ...closing].map((table) => {
+  return [...open, ...closing].map((table) => {
     const telling = tellings.get(table);
     const { minBetCents, seatCount } = factsAt(table);
     return {
@@ -63,7 +69,7 @@ export function tableViews(
       minBetCents,
       seats: seatCount,
       phase: telling?.phase ?? null,
-      isClosing: closing.includes(table),
+      isClosing: closing.includes(table) || telling?.closing === "closing",
       taken: (telling?.taken ?? []).flatMap(({ seat, userId, betCents }) => {
         const name = names.get(userId);
         return name === undefined ? [] : [{ seat, name, betCents }];
