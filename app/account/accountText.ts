@@ -96,7 +96,8 @@ export const FAILURE_TEXT: Readonly<Record<AccountFailure, string>> = {
     "You’re signed in to another account in another tab. Try again to sign out of it and use this link.",
   seated:
     "A table still has your credits. Leave your seat there, or wait for your round to end, then try again.",
-  banned: "This account is banned.",
+  banned:
+    "The player signed in on this browser is banned. Use another browser.",
   sessionEnded: SESSION_ENDED_TEXT,
   checkFailed:
     "We couldn’t check that you’re not a robot. Turn off any ad blocker here and try again.",
