@@ -9,6 +9,7 @@ import { STARTING_GRANT_CENTS } from "../../apiContract.ts";
 import {
   BET_CENTS,
   db,
+  DEAL_LANDED_MS,
   dealtRound,
   FULL_WALLET,
   join,
@@ -25,9 +26,15 @@ import type { Guest } from "../testing/guest.ts";
 import { holdAnswer, newHold } from "../testing/holds.ts";
 import { acceptAll, refuseLedger } from "../testing/ledger.ts";
 import { failures } from "../testing/logs.ts";
-import { blackjackTable, joinRoulette, tableNamed } from "../testing/seats.ts";
+import {
+  blackjackTable,
+  joinRoulette,
+  stackTable,
+  tableNamed,
+} from "../testing/seats.ts";
 import { LOBBY_ROULETTE } from "../testing/testLobby.ts";
 import { waitFor } from "../testing/waitFor.ts";
+import { RETRY_MS } from "./retries.ts";
 
 const BUY_IN = /buy_in/;
 const POLICY_VIOLATION = 1008;
@@ -205,6 +212,60 @@ test("a bet that hasn't locked comes back as the table closes", async () => {
   expect(await wallet(three.guest)).toEqual(FULL_WALLET);
 });
 
+describe("a table closed with a bet down and a seat that has none", () => {
+  let three: Awaited<ReturnType<typeof seated>>;
+  let five: Awaited<ReturnType<typeof seated>>;
+
+  // Seat 3 leaves, which locks seat 5's bet and deals a hand.
+  beforeEach(async () => {
+    // Seat 5 gets 20, and the dealer busts.
+    await stackTable(["ST", "D6", "HT", "CT", "C9"]);
+    three = await seated(3);
+    five = await seated(5);
+    five.player.act(5, { type: "bet", amountCents: BET_CENTS });
+    await five.player.until("betPlaced");
+    await blackjackTable().setStanding("closing");
+    await runNextAlarm();
+    await five.player.until("turnStarted");
+    vi.advanceTimersByTime(DEAL_LANDED_MS);
+  });
+
+  async function finishHand(): Promise<void> {
+    five.player.act(5, { type: "stand" });
+    await five.player.until("roundEnded");
+  }
+
+  test("plays the hand out and pays each once", async () => {
+    await finishHand();
+
+    await closed();
+
+    for (const { guest, cents } of [
+      { guest: three.guest, cents: STARTING_GRANT_CENTS },
+      { guest: five.guest, cents: WON_CENTS },
+    ]) {
+      expect(await ledgerKinds(guest)).toEqual(["grant", "buyIn", "cashOut"]);
+      expect(await wallet(guest)).toEqual({
+        ...FULL_WALLET,
+        balanceCents: cents,
+      });
+    }
+  });
+
+  test("goes on with who's left when it's resumed in the hand", async () => {
+    await blackjackTable().setStanding("open");
+    await finishHand();
+
+    five.player.act(5, { type: "bet", amountCents: BET_CENTS });
+
+    await five.player.until("betPlaced");
+    await outboxSent();
+    expect(await wallet(three.guest)).toEqual(FULL_WALLET);
+    expect(await payouts(three.guest)).toHaveLength(1);
+    expect(await payouts(five.guest)).toEqual([]);
+  });
+});
+
 test("a table closed while a buy-in is on its way gives it back", async () => {
   const guest = await createGuest();
   const player = await join(guest.cookie);
@@ -241,5 +302,30 @@ test("a roulette table paused with a bet down spins, then takes no more", async 
     kind: "rejected",
     reason: "tableBusy",
   });
+  player.socket.close();
+});
+
+test("a roulette table closed with a bet down gives it back", async () => {
+  const table = tableNamed(LOBBY_ROULETTE);
+  await table.setStanding("open");
+  const guest = await createGuest();
+  const player = await joinRoulette(guest.cookie);
+  player.sit(2);
+  await player.until("seatJoined");
+  player.act(2, { type: "setBets", bets: { red: BET_CENTS } });
+  await player.until("betsSet");
+
+  await table.setStanding("closing");
+  await waitFor(
+    async () => {
+      vi.advanceTimersByTime(RETRY_MS);
+      await runDurableObjectAlarm(table);
+      expect((await table.report()).standing).toBe("closed");
+    },
+    { timeout: CLOSED_MS },
+  );
+
+  expect(await ledgerKinds(guest)).toEqual(["grant", "buyIn", "cashOut"]);
+  expect(await wallet(guest)).toEqual(FULL_WALLET);
   player.socket.close();
 });
