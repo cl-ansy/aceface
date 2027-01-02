@@ -63,7 +63,15 @@ describe("readAccount", () => {
     expect(await readAccount()).toBe("signedOut");
   });
 
-  it.each([429, 500])("can't tell on a %i", async (status) => {
+  it("is banned on a 403 that says so", async () => {
+    fetchStub.mockResolvedValue(
+      Response.json({ error: "banned" }, { status: 403 }),
+    );
+
+    expect(await readAccount()).toBe("banned");
+  });
+
+  it.each([403, 429, 500])("can't tell on a %i", async (status) => {
     fetchStub.mockResolvedValue(new Response(null, { status }));
 
     expect(await readAccount()).toBe("unreachable");

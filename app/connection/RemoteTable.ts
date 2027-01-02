@@ -24,12 +24,15 @@ import {
   requestRepayment,
 } from "@/session/walletRequests";
 
+import { REMOVED_CLOSE_CODE } from "../../apiContract.ts";
+
 const TABLE_FULL: HostCloseCodes["tableFull"] = 4001;
 const SOCKET_REPLACED: HostCloseCodes["socketReplaced"] = 4002;
 
 const STOPPED_BY_CLOSE: ReadonlyMap<number, StoppedStatus> = new Map([
   [TABLE_FULL, "tableFull"],
   [SOCKET_REPLACED, "openedElsewhere"],
+  [REMOVED_CLOSE_CODE, "removed"],
 ]);
 
 /** What the table sends, as JSON. */

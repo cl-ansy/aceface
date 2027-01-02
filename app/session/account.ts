@@ -1,10 +1,11 @@
 import { clearFlag, hasFlag, setFlag } from "@/lib/browserFlags";
-import { request } from "@/session/request";
+import { refusalIn, request } from "@/session/request";
 
 import { API_PATHS, meSchema } from "../../apiContract.ts";
 import type { MeAnswer } from "../../apiContract.ts";
 
 const UNAUTHORIZED = 401;
+const FORBIDDEN = 403;
 const EMAIL_ACCOUNT_FLAG = "gambaly.hasEmailAccount";
 const ACCOUNT_CHANNEL = "gambaly.account";
 
@@ -12,11 +13,17 @@ export type Account = Readonly<MeAnswer["user"]>;
 
 /** Who the browser's cookie says the player is, and which table has their money. Only a 401 means signed out. */
 export async function readAccount(): Promise<
-  MeAnswer | "signedOut" | "unreachable"
+  MeAnswer | "signedOut" | "banned" | "unreachable"
 > {
   const response = await request(API_PATHS.me, { cache: "no-store" });
   if (response?.status === UNAUTHORIZED) {
     return "signedOut";
+  }
+  if (
+    response?.status === FORBIDDEN &&
+    (await refusalIn(response)) === "banned"
+  ) {
+    return "banned";
   }
   if (response?.ok !== true) {
     return "unreachable";
