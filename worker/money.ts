@@ -325,6 +325,30 @@ export async function repayDebt(
     : refused("keyReused");
 }
 
+/** Gives the player credits, or takes them when `cents` is negative, and records which admin did and why. */
+export async function adjustBalance(
+  client: Queryable,
+  userId: string,
+  key: string,
+  cents: number,
+  { adminId, reason }: { readonly adminId: string; readonly reason: string },
+): Promise<MoneyResult | { readonly ok: false; readonly reason: "atTable" }> {
+  const moved = await move(
+    client,
+    userId,
+    "SELECT * FROM adjust_balance($1, $2, $3, $4, $5, $6)",
+    [userId, key, cents, utcDay(new Date()), adminId, reason],
+  );
+  if (moved.entry_balance_change_cents === null) {
+    return moved.open_table_code === null
+      ? refused("insufficientFunds")
+      : { ok: false, reason: "atTable" };
+  }
+  return moved.entry_balance_change_cents === cents
+    ? accepted(moved)
+    : refused("keyReused");
+}
+
 /**
  * Clears the debt and gives the starting grant again, only while the player is
  * broke and in debt, and once per UTC day.

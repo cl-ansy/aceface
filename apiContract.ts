@@ -156,6 +156,9 @@ export const LOBBY_CLOSE_CODES = {
   full: 4004,
 } as const;
 
+/** How a table closes the sockets of a player an admin took out of their seat. */
+export const REMOVED_CLOSE_CODE = 4005;
+
 export const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
 
 /** What a new player starts with, and what a bankruptcy gives again. */
@@ -174,6 +177,8 @@ export const MAX_TABLE_NAME_LENGTH = 24;
 export const MAX_LOBBY_TABLES = 4;
 export const MAX_FAILURE_TEXT_LENGTH = 2000;
 export const MAX_REASON_LENGTH = 500;
+/** The most credits an admin can give or take in one change, so a slip of a few digits is refused. */
+export const MAX_ADJUSTMENT_CENTS = 100_000_000;
 
 /** In words, for a whole number of minutes. */
 export function durationText(seconds: number): string {
@@ -332,6 +337,10 @@ const changedSchema = z.object({
   target: z.string(),
   reason: z.string().trim().min(1).max(MAX_REASON_LENGTH),
 });
+const changedPlayerSchema = changedSchema.extend({
+  /** The player's id, in lower case as the tables know it. */
+  target: z.uuid().toLowerCase(),
+});
 /** A change an admin asks for. */
 export const adminChangeSchema = z.discriminatedUnion("action", [
   changedSchema.extend({
@@ -341,6 +350,25 @@ export const adminChangeSchema = z.discriminatedUnion("action", [
     action: z.literal("renameLobby"),
     /** Null or empty takes the name away. */
     name: z.string().nullable(),
+  }),
+  changedPlayerSchema.extend({
+    action: z.enum([
+      "removePlayer",
+      "signOutPlayer",
+      "banPlayer",
+      "unbanPlayer",
+    ]),
+  }),
+  changedPlayerSchema.extend({
+    action: z.literal("adjustCredits"),
+    /** Negative to take them. */
+    cents: z
+      .int()
+      .min(-MAX_ADJUSTMENT_CENTS)
+      .max(MAX_ADJUSTMENT_CENTS)
+      .refine((cents) => cents !== 0),
+    /** A change sent again has the same one, so it's made once. */
+    key: z.uuid(),
   }),
 ]);
 export type AdminChangeRequest = Readonly<z.infer<typeof adminChangeSchema>>;
@@ -356,6 +384,8 @@ export type AdminChange = {
   readonly reason: string;
   /** What a rename changed, or null. */
   readonly detail: string | null;
+  /** What a change of credits gave, or took when it's negative. Null for any other. */
+  readonly cents: number | null;
 };
 
 export type AdminFound = { readonly playerId: string | null };
@@ -366,6 +396,7 @@ export type AdminPlayer = {
   /** Null for a guest. */
   readonly email: string | null;
   readonly joinedAt: string;
+  readonly isBanned: boolean;
   readonly balanceCents: number;
   readonly debtCents: number;
   /** The tables that have their money, by name. */
@@ -432,6 +463,8 @@ export const ROUTE_ERRORS = [
   "keyReused",
   "noDebt",
   "alreadyBankruptToday",
+  "atTable",
+  "banned",
 ] as const;
 export type RouteError = (typeof ROUTE_ERRORS)[number];
 

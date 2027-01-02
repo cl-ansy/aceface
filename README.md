@@ -39,7 +39,7 @@ curl -b jar localhost:5173/api/me
 
 A player can send each signed-in route 100 requests a minute, and one more is a 429 with `{"error": "tooManyRequests"}`. Canvas failures are limited to 10 a minute from one IP, with the same answer past it. The counts are Cloudflare's, roughly right and kept apart in each of its locations, and the limits are set in `cloudflare.config.ts`.
 
-These routes refuse with `{"error": "<reason>"}`, and one that takes a body answers 413 `bodyTooLarge` past its limit. A 401 with no session, a 403 for the origin, a 404 for no such route and a 500 have no body.
+These routes refuse with `{"error": "<reason>"}`, and one that takes a body answers 413 `bodyTooLarge` past its limit. A 401 with no session, a 403 for the origin, a 404 for no such route and a 500 have no body. Every route that needs a session answers a banned player with a 403 `{"error": "banned"}`.
 
 The POST routes need an `Origin` header that matches the request's own origin, which a browser sends by itself:
 
@@ -98,7 +98,7 @@ An error's body has a `code`:
 
 The limits are in `worker/accounts/emailLimits.ts` and `worker/accounts/passwordGuesses.ts`. An IPv6 address counts as its /48. Better Auth also allows 3 sign-ins or password changes in 10 seconds, and 3 reset requests a minute, from one IP, and its 429 has a `message` and no `code`.
 
-`/admin` shows an admin what's going on in every lobby and at its tables, and looks up a player by their id or email, with their credits and rounds. An admin can pause, resume and close a table, close a lobby and rename a hosted one. Each change takes a reason and is listed on the page. It's a 404 to everyone else. An admin is a saved player with `admin` as their `role`, which no request can set. **You:** to make one, run this in your own terminal with the account's email in it, and the same with `PREVIEW_MIGRATION_DATABASE_URL` for previews. It prints the account's row. Keep the `isAnonymous` condition, which keeps guests out.
+`/admin` shows an admin what's going on in every lobby and at its tables, and looks up a player by their id or email, with their credits and rounds. An admin can pause, resume and close a table, close a lobby and rename a hosted one. On a player's page they can give or take credits, remove the player from a seat, sign them out everywhere, and ban or unban them. Each change takes a reason and is listed on `/admin`. It's a 404 to everyone else. An admin is a saved player with `admin` as their `role`, which no request can set. **You:** to make one, run this in your own terminal with the account's email in it, and the same with `PREVIEW_MIGRATION_DATABASE_URL` for previews. It prints the account's row. Keep the `isAnonymous` condition, which keeps guests out.
 
 ```sh
 psql "$PRODUCTION_MIGRATION_DATABASE_URL" -c 'UPDATE "user" SET "role" = $$admin$$ WHERE "email" = $$<your email>$$ AND "isAnonymous" = false RETURNING "id", "name", "role"'

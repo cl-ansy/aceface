@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
 
-import { isSessionStored } from "./accounts/accountWrites.ts";
+import { canSessionPlay } from "./accounts/accountWrites.ts";
 import { createAuth } from "./accounts/auth.ts";
 import { requestPool } from "./postgres.ts";
 import {
@@ -62,9 +62,12 @@ async function openChecked(
   if (session === null) {
     return new Response(null, { status: UNAUTHORIZED });
   }
+  if (session.user.banned === true) {
+    return new Response(null, { status: FORBIDDEN });
+  }
   const { response, host } = await open(pool, session.user.id);
-  // One that ended since it was read has already had its sockets closed.
-  if (host !== null && !(await isSessionStored(pool, session.session.id))) {
+  // One that ended, or whose player was banned, since it was read has already had its sockets closed.
+  if (host !== null && !(await canSessionPlay(pool, session.session.id))) {
     await host.recheckSessions(session.user.id);
   }
   return response;

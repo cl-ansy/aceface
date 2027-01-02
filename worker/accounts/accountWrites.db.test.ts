@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { LINK_SECONDS } from "../../apiContract.ts";
 import {
+  canSessionPlay,
   findLink,
   finishLink,
   isEmailTaken,
-  isSessionStored,
   keepSession,
   replacePassword,
   storeLink,
@@ -16,6 +16,7 @@ import type { AccountLink } from "./accountWrites.ts";
 import { reserveGuess } from "./passwordGuesses.ts";
 import { readWallet, SAVED_BALANCE_CENTS } from "../money.ts";
 import {
+  ban,
   insertSession,
   insertUser,
   owe,
@@ -422,15 +423,23 @@ describe("keepSession", () => {
   });
 });
 
-describe("isSessionStored", () => {
+describe("canSessionPlay", () => {
   test("is true for a session that's there", async () => {
     const { id } = await insertSession(client, await insertUser(client));
 
-    expect(await isSessionStored(client, id)).toBe(true);
+    expect(await canSessionPlay(client, id)).toBe(true);
   });
 
   test("is false for one that has ended", async () => {
-    expect(await isSessionStored(client, crypto.randomUUID())).toBe(false);
+    expect(await canSessionPlay(client, crypto.randomUUID())).toBe(false);
+  });
+
+  test("is false for a banned player's", async () => {
+    const userId = await insertUser(client);
+    const { id } = await insertSession(client, userId);
+    await ban(client, userId);
+
+    expect(await canSessionPlay(client, id)).toBe(false);
   });
 });
 

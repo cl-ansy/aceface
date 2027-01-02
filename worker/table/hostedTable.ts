@@ -86,6 +86,8 @@ export type HostedTable = LobbyReports & {
   readonly report: () => Omit<TableReport, "viewers">;
   /** Pauses it, opens it again or has the alarm close it. */
   readonly setStanding: (standing: Exclude<TableStanding, "closed">) => void;
+  /** Has the player leave every seat they're in. Throws while they're sitting down, for the caller to try again. */
+  readonly unseat: (userId: string) => void;
   /** Whether anyone has it open, or has money in it or on its way. */
   readonly isInUse: () => boolean;
   /** Notes whether anyone's left, as a socket opens or closes. */
@@ -411,6 +413,29 @@ export function openHostedTable<
     }
   }
 
+  /** Leaves the seat as its player would. */
+  function leaveSeat(seat: Seat, userId: string): void {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- an action of every game
+    const leave = { type: "leave" } as Action;
+    const reason = run({ ...leave, seat }, userId);
+    if (reason !== null) {
+      throw new Error(`The table refused a leave: ${reason}`);
+    }
+  }
+
+  function unseat(userId: string): void {
+    if (record.pendingSit?.userId === userId) {
+      throw new Error("The player is sitting down");
+    }
+    for (const seat of seatsOf(record.tableSessions, userId)) {
+      leaveSeat(seat, userId);
+    }
+    // Not awaited, since the alarm sends what Postgres doesn't take now.
+    void sendOutbox(isUnsent).catch((error: unknown) => {
+      logError("outboxSendFailed", error);
+    });
+  }
+
   function setStanding(standing: Exclude<TableStanding, "closed">): void {
     const isEnding =
       record.standing === "closing" || record.standing === "closed";
@@ -434,13 +459,7 @@ export function openHostedTable<
         if (tableSession === undefined) {
           break;
         }
-        const { seat, userId } = tableSession;
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- an action of every game
-        const leave = { type: "leave" } as Action;
-        const reason = run({ ...leave, seat }, userId);
-        if (reason !== null) {
-          throw new Error(`The table refused a leave: ${reason}`);
-        }
+        leaveSeat(tableSession.seat, tableSession.userId);
       }
       const { tableSessions, pendingSit, outbox } = record;
       if (
@@ -464,6 +483,7 @@ export function openHostedTable<
     tellLobby,
     tellLobbyAgain,
     setStanding,
+    unseat,
     report: () => ({
       standing: record.standing,
       phase: summaryOf(game.viewFor(record.state, [])).phase,

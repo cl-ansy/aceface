@@ -19,11 +19,17 @@ export const LOCK_TIMEOUT_MS = 30_000;
 /**
  * `refused` is a visitor Turnstile doesn't pass, `unsupported` a browser that
  * can't lock or doesn't keep the cookie, which no retry changes,
- * `unreachable` anything that says nothing about who they are, and `signedOut`
- * a player whose account has an email, who can sign in to it again.
+ * `unreachable` anything that says nothing about who they are, `signedOut` a
+ * player whose account has an email, who can sign in to it again, and `banned`
+ * one an admin banned, who keeps their session.
  */
 export type SignInResult =
-  "signedIn" | "refused" | "unsupported" | "unreachable" | "signedOut";
+  | "signedIn"
+  | "refused"
+  | "unsupported"
+  | "unreachable"
+  | "signedOut"
+  | "banned";
 
 export type GuestSession = {
   /**
@@ -34,7 +40,7 @@ export type GuestSession = {
   signIn(): Promise<SignInResult>;
 };
 
-type Found = "signedIn" | "signedOut" | "unreachable";
+type Found = "signedIn" | "signedOut" | "banned" | "unreachable";
 
 /** `accountChanged` is a try another one has to follow. */
 type TryResult = SignInResult | "accountChanged";

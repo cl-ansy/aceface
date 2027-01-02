@@ -7,10 +7,11 @@
 -- ADMIN 2 (#119) ---------------------------------------------------------------
 
 -- name: player_by_id
--- When a player joined, their email if they have one, their wallet, and every table with money of theirs.
+-- When a player joined, their email if they have one, whether they're banned, their wallet, and every table with money of theirs.
 SELECT "user"."id", "user"."createdAt" AS joined_at,
   CASE WHEN "user"."isAnonymous" THEN NULL ELSE "user"."email" END AS email,
   coalesce("user"."username", "user"."name") AS name,
+  "user"."banned" IS TRUE AS is_banned,
   wallets.balance_cents, wallets.debt_cents,
   ARRAY(
     SELECT table_code FROM table_sessions

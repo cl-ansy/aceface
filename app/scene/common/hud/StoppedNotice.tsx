@@ -62,6 +62,17 @@ export const STOPPED_TEXT: Readonly<Record<StoppedStatus, StoppedText>> = {
     reason: "Sign in for your credits, or play as a guest with new ones.",
     button: "Sign in",
   },
+  banned: {
+    title: "You’re banned",
+    reason: "You can’t play on Gambaly. Your credits are kept.",
+    button: "Try again",
+  },
+  removed: {
+    title: "You were removed from your seat",
+    reason:
+      "An admin took you out of it. Your credits are safe, and a hand in play is paid when the round ends.",
+    button: "Back to table",
+  },
 };
 
 /** In place of the seat's controls or the lobby's list: why you're not there, and what to do about it. */

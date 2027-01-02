@@ -357,7 +357,8 @@ export function LobbyTables() {
     `${lobby?.code} ${notice}`,
   );
   const seatTable = useAtomValue(seatTableAtom);
-  const wayBackTable = stopped === "signedOut" ? null : seatTable;
+  const wayBackTable =
+    stopped === "signedOut" || stopped === "banned" ? null : seatTable;
   return (
     <section
       id={BAR_ID}

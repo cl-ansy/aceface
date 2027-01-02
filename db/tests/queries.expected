@@ -1,8 +1,8 @@
 ======== BOB
 
 == player_by_id
-id|joined_at|email|name|balance_cents|debt_cents|seated_at
-00000000-0000-7000-8000-00000000000b|<time>||Guest 0002|100000|0|{}
+id|joined_at|email|name|is_banned|balance_cents|debt_cents|seated_at
+00000000-0000-7000-8000-00000000000b|<time>||Guest 0002|f|100000|0|{}
 (1 row)
 
 == player_by_email
@@ -162,8 +162,8 @@ user_id|net_worth_cents|peak_net_worth_cents|last_round_at
 ======== ANN
 
 == player_by_id
-id|joined_at|email|name|balance_cents|debt_cents|seated_at
-00000000-0000-7000-8000-00000000000a|<time>|ann@example.com|ann|114000|0|{}
+id|joined_at|email|name|is_banned|balance_cents|debt_cents|seated_at
+00000000-0000-7000-8000-00000000000a|<time>|ann@example.com|ann|f|114000|0|{}
 (1 row)
 
 == player_by_email

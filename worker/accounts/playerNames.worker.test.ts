@@ -188,6 +188,8 @@ test.each([
   { username: "ada", isAnonymous: true },
   { role: "admin" },
   { username: "ada", role: "admin" },
+  { banned: false },
+  { username: "ada", banned: false },
   { username: null },
   {},
 ])("an update of %j is refused", async (body) => {

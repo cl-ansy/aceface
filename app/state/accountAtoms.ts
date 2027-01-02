@@ -39,14 +39,16 @@ import type { LinkPurpose, MeAnswer } from "../../apiContract.ts";
  * guest made in another tab, whose credits signing in would lose.
  * `accountFound` is a saved account another tab signed in to, which using a
  * link would sign out. `seated` is a table that still has your credits.
- * `badSaveLink` is a `badLink` that was to save a guest.
+ * `badSaveLink` is a `badLink` that was to save a guest. `banned` is the
+ * browser's player, banned by an admin.
  */
 export type AccountFailure =
   | AccountRequestFailure
   | "guestFound"
   | "accountFound"
   | "seated"
-  | "badSaveLink";
+  | "badSaveLink"
+  | "banned";
 
 export type AccountAnswer = "done" | AccountFailure;
 
@@ -153,7 +155,7 @@ export const playAsGuestAtom = atom(null, (_get, set) => {
 /** Asks the server who you are, after this page or another tab may have changed it. */
 export const checkAccountAtom = atom(null, async (get, set) => {
   const found = await readAccount();
-  if (found === "unreachable") {
+  if (found === "unreachable" || found === "banned") {
     // The next connection asks again.
     return;
   }
@@ -187,11 +189,14 @@ const confirmAccountAtom = atom(
     set,
     linkPlayerId?: string,
   ): Promise<
-    "same" | "guestFound" | "accountFound" | "seated" | "noAnswer"
+    "same" | "guestFound" | "accountFound" | "seated" | "banned" | "noAnswer"
   > => {
     const found = await readAccount();
     if (found === "unreachable") {
       return "noAnswer";
+    }
+    if (found === "banned") {
+      return "banned";
     }
     const account = found === "signedOut" ? null : found.user;
     // The open page only knows of a seat at its own table, and not once it has stopped.

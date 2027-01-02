@@ -114,13 +114,16 @@ export async function keepSession(
   return rows[0]?.is_kept === true;
 }
 
-export async function isSessionStored(
+/** Whether the session hasn't ended and its player isn't banned. */
+export async function canSessionPlay(
   client: Queryable,
   sessionId: string,
 ): Promise<boolean> {
-  const { rows } = await client.query(`SELECT FROM "session" WHERE "id" = $1`, [
-    sessionId,
-  ]);
+  const { rows } = await client.query(
+    `SELECT FROM "session" JOIN "user" ON "user"."id" = "session"."userId"
+     WHERE "session"."id" = $1 AND "user"."banned" IS NOT TRUE`,
+    [sessionId],
+  );
   return rows.length === 1;
 }
 
