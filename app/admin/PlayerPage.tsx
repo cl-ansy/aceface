@@ -58,6 +58,10 @@ const REFUSAL_TEXT: Readonly<Partial<Record<RouteError, string>>> = {
   insufficientFunds: "They don’t have that many credits.",
   keyReused: "An earlier change went through. Reload the page to see it.",
 };
+/** For credits whose change may still be made, since a refresh would make a new key. */
+const NO_CREDITS_ANSWER_TEXT =
+  "No answer. Send the same amount again without refreshing the page, and it’s made only once.";
+const SERVER_ERROR = 500;
 
 // One for the page, which reloads once a change is made, so a try that got no
 // answer is sent again with the same key and is made once.
@@ -217,16 +221,24 @@ function PlayerKeys({ player }: { player: AdminPlayer }) {
     }
     setFailure(null);
     setIsSending(true);
+    const asked = changeFor(reason);
     const response = await request(`${ADMIN_PATH}/api/changes`, {
       method: "POST",
-      body: JSON.stringify(changeFor(reason)),
+      body: JSON.stringify(asked),
     });
     if (response?.ok === true) {
       location.reload();
       return;
     }
-    const refusal = response === null ? null : await refusalIn(response);
-    setFailure((refusal && REFUSAL_TEXT[refusal]) ?? FAILED_TEXT);
+    if (
+      asked.action === "adjustCredits" &&
+      (response === null || response.status >= SERVER_ERROR)
+    ) {
+      setFailure(NO_CREDITS_ANSWER_TEXT);
+    } else {
+      const refusal = response === null ? null : await refusalIn(response);
+      setFailure((refusal && REFUSAL_TEXT[refusal]) ?? FAILED_TEXT);
+    }
     setIsSending(false);
   }
 
