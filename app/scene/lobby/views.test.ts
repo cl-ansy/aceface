@@ -51,8 +51,8 @@ function isOnLamp({ x, z }: Vector3, place: Placement): boolean {
   return Math.abs(Math.max(pastX, pastZ)) <= HOUSING.reach;
 }
 
-/** Whether a pixel looks at one of the lamps or the bays, which the wordmark would be lost on. */
-function isPaleBehind(
+/** Whether a lamp or a bay is what you see at a pixel. */
+function isLampOrBayBehind(
   camera: PerspectiveCamera,
   places: ReadonlyArray<Placement>,
   { x, y }: { readonly x: number; readonly y: number },
@@ -86,16 +86,16 @@ it.each(ARRIVALS)(
 
     const right = WORDMARK_RIGHT[width < WIDE_BAR_PX ? "narrow" : "wide"];
 
-    const pale = [];
+    const covered = [];
     for (let x = WORDMARK.left; x <= right; x += STEP_PX) {
       for (let y = WORDMARK.top; y <= WORDMARK.bottom; y += STEP_PX) {
         const pixel = { x: (x / width) * 2 - 1, y: 1 - (y / height) * 2 };
-        if (isPaleBehind(camera, places, pixel)) {
-          pale.push([x, y]);
+        if (isLampOrBayBehind(camera, places, pixel)) {
+          covered.push([x, y]);
         }
       }
     }
 
-    expect(pale).toEqual([]);
+    expect(covered).toEqual([]);
   },
 );
