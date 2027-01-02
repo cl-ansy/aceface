@@ -96,6 +96,8 @@ export type GameMotion<View, PublicView, Event> = {
   ): number;
   /** Moves what the pool doesn't, before events land. */
   advance(now: number): void;
+  /** Plays the sounds heard without motion of what the pool doesn't move, before an update lands at once. */
+  playWithoutMotion?(now: number): void;
   /** Ends what the pool doesn't move, before a landing or a resync. */
   stop(): void;
   /** The view as the scene shows it. Left out when that's the table's own. */
@@ -316,6 +318,7 @@ export function createPlayback<
       }
       if (isOnlyReducedMotion()) {
         pool.playWithoutMotion(now);
+        motion.playWithoutMotion?.(now);
       }
       if (instantReasons.size > 0) {
         landAll();

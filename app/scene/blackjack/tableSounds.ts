@@ -4,13 +4,14 @@ import type { SoundPlayer } from "@/audio/soundPlayer";
 import type { SoundName } from "@/audio/sounds";
 import type { SoundCue } from "@/scene/common/timeline/moves";
 import { hashSeed, seededRandom } from "@/scene/common/timeline/random";
+import {
+  OTHER_SEATS_GAIN,
+  SOUND_GAP_MS,
+} from "@/scene/common/timeline/soundCues";
 import type { CueListener } from "@/scene/common/timeline/soundCues";
 import { displayedViewAtom, yourSeatsAtom } from "@/state/tableViews";
 
 const FULL_GAIN = 1;
-const OTHER_SEATS_GAIN = 0.4;
-/** How soon a sound can play again, so chips that land together make one. */
-const GAP_MS = 100;
 /** The rack's sounds are a rattle of many chips, up to 870 ms long. */
 const RACK_GAP_MS = 600;
 const RACK_SOUNDS: ReadonlySet<SoundName> = new Set([
@@ -52,7 +53,7 @@ export function createTableSounds(
 
   function isCovered(sound: SoundName, level: number, now: number): boolean {
     const last = lastPlayed.get(sound);
-    const gapMs = RACK_SOUNDS.has(sound) ? RACK_GAP_MS : GAP_MS;
+    const gapMs = RACK_SOUNDS.has(sound) ? RACK_GAP_MS : SOUND_GAP_MS;
     return last !== undefined && now - last.at < gapMs && level <= last.level;
   }
 

@@ -54,6 +54,41 @@
     "bytes": 693748,
     "sha256": "792b209957e7b88c81a45be39c000acdfe1e0b2c1a7d23df9df5122f3db95254"
   },
+  "sounds/ball-hop-1.mp3": {
+    "file": "sounds/ball-hop-1.8b2823b9ef80.mp3",
+    "bytes": 3764,
+    "sha256": "8b2823b9ef800eb1280e9772c44deb0bcfcc9ac88b57f5f0e4e453422f32d15d"
+  },
+  "sounds/ball-hop-2.mp3": {
+    "file": "sounds/ball-hop-2.61c5c0c9c9a6.mp3",
+    "bytes": 3188,
+    "sha256": "61c5c0c9c9a6c6b67acc5c0f87e268944e0497bcec9adb279d8ae56843c863bb"
+  },
+  "sounds/ball-hop-3.mp3": {
+    "file": "sounds/ball-hop-3.2da6a6b29d08.mp3",
+    "bytes": 2900,
+    "sha256": "2da6a6b29d08ccf05008aa1fbfe932e11d0c13f2b861b55e31ecbecbb35c9ab5"
+  },
+  "sounds/ball-hop-4.mp3": {
+    "file": "sounds/ball-hop-4.de72cba38f3e.mp3",
+    "bytes": 2612,
+    "sha256": "de72cba38f3e5e8ca402c3ee9d752bef31ab660e99175cf4e1516267fabd7367"
+  },
+  "sounds/ball-pocket-1.mp3": {
+    "file": "sounds/ball-pocket-1.b3b111b53f05.mp3",
+    "bytes": 3476,
+    "sha256": "b3b111b53f058272d17112073aba317c69010c475c1b309253a637955395377e"
+  },
+  "sounds/ball-roll-1.mp3": {
+    "file": "sounds/ball-roll-1.69770a9064e0.mp3",
+    "bytes": 73460,
+    "sha256": "69770a9064e06617bddecaa0c0955a530b5907029ee18193607653f6f754011f"
+  },
+  "sounds/ball-settle-1.mp3": {
+    "file": "sounds/ball-settle-1.308f21e42580.mp3",
+    "bytes": 3764,
+    "sha256": "308f21e42580382acc39a66584f9ec021e1f803b9870aa6127df36ccf587e783"
+  },
   "sounds/card-discard-1.mp3": {
     "file": "sounds/card-discard-1.eecb029d2301.mp3",
     "bytes": 5780,

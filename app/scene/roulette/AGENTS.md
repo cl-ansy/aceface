@@ -6,6 +6,7 @@ The roulette table, its wheel and its HUD, at `/t/roulette` and at any table who
 - A spin is a function of time (`timeline/spin.ts`), and ends in the drawn pocket because the ball's angle is counted from that pocket once it's on the wheel. The hops and times can be tuned by eye. `spin.test.ts` holds the ball to the drawn pocket. After changing the path, watch some spins in the browser at `/t/roulette` for the ball passing through the deflectors or the dividers.
 - The wheel always stops with the winning pocket at the front (`restAzimuth`), or the turret can hide it. That place comes from the pocket alone, so a reconnect moves nothing.
 - The ball lands at `BALL_LANDS_MS`, and the wheel has to stop inside the engine's `SPIN_MS`.
+- A spin's sounds (`timeline/spinSounds.ts`) are the same whatever the number, or they'd give it away before the ball lands. Your result waits for the ball.
 - No test catches a wrong starting angle, since the wheel's mesh is its own mirror image. After changing the model, `pocketAngle` or the spin's angles, run `VITE_TABLE_CONNECTION=local pnpm dev`, open `/t/roulette` and spin until four numbers from different quarters of the wheel have landed. Check the print beside the ball against the bar and the newest recent number.
 - Whether a chip can go down is `isBettingOpenAtom`, never `caughtUpAtom` or the displayed view alone. A second spin can lock while the wheel still turns, and a tap then would land in the next window.
 - The balance a chip is checked against is the displayed one. The latest has the winnings while the ball rolls.
