@@ -1,6 +1,7 @@
 import { use } from "react";
 import type { ReactNode } from "react";
 
+import { PlayerSearch } from "@/admin/PlayerSearch";
 import { LoadFailed } from "@/components/LoadFailed";
 import { formatCredits } from "@/lib/currency";
 import { FreeSeats } from "@/lobby/FreeSeats";
@@ -153,6 +154,7 @@ export default function AdminPage() {
     <div className="bg-surface px-safe-4 h-full overflow-y-auto py-4">
       <div className="bar:mx-auto bar:max-w-keys flex flex-col gap-4">
         <h1 className="caps text-title-phone bar:text-title">Admin</h1>
+        <PlayerSearch />
         <section>
           <h2 className="caps text-heading text-accent">Today (UTC)</h2>
           <Totals totals={totals} />

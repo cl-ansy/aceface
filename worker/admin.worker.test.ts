@@ -2,21 +2,36 @@ import { SEAT_COUNT } from "@aceface/engine/blackjack";
 import { exports } from "cloudflare:workers";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import { ADMIN_PATH } from "../apiContract.ts";
-import type { AdminAnswer, AdminTable } from "../apiContract.ts";
+import {
+  ADMIN_PAGE_ROWS,
+  ADMIN_PATH,
+  STARTING_GRANT_CENTS,
+} from "../apiContract.ts";
+import type {
+  AdminAnswer,
+  AdminCredit,
+  AdminFound,
+  AdminRound,
+  AdminTable,
+} from "../apiContract.ts";
 import { TABLE_ANSWER_MS } from "./admin.ts";
 import { TableObject } from "./table/tableObject.ts";
 import {
+  BET_CENTS,
   db,
   dealtRound,
   join,
   openTableSessionOf,
+  outboxSent,
+  seated,
   setUpBlackjackTable,
+  wallet,
 } from "./testing/blackjackTable.ts";
 import { createGuest, ORIGIN, saveGuest } from "./testing/guest.ts";
 import type { Guest } from "./testing/guest.ts";
 import { newHold, setRealTimeout } from "./testing/holds.ts";
 import { muteTables } from "./testing/lobbies.ts";
+import { owe } from "./testing/postgresPlayers.ts";
 import { joinRoulette } from "./testing/seats.ts";
 import {
   LOBBY_BLACKJACK,
@@ -26,6 +41,8 @@ import {
 } from "./testing/testLobby.ts";
 
 const API_PATH = `${ADMIN_PATH}/api`;
+const FIND_PATH = `${API_PATH}/find`;
+const OTHER_ORIGIN = "https://example.com";
 const EARLIER_ROUND_AT = "2026-12-01T00:00:00.000Z";
 
 setUpBlackjackTable();
@@ -52,6 +69,24 @@ function get(path: string, player: Guest | null): Promise<Response> {
   return exports.default.fetch(`${ORIGIN}${path}`, {
     headers: player === null ? {} : { cookie: player.cookie },
   });
+}
+
+function find(
+  text: string,
+  player: Guest | null,
+  origin = ORIGIN,
+): Promise<Response> {
+  return exports.default.fetch(`${ORIGIN}${FIND_PATH}`, {
+    method: "POST",
+    headers: { origin, ...(player !== null && { cookie: player.cookie }) },
+    body: text,
+  });
+}
+
+/** What an admin gets from one of the API's GETs. */
+async function read<Answer>(path: string, admin: Guest): Promise<Answer> {
+  const response = await get(`${API_PATH}${path}`, admin);
+  return response.json<Answer>();
 }
 
 async function readOverview(): Promise<AdminAnswer> {
@@ -111,12 +146,33 @@ const OUTSIDERS: ReadonlyArray<[string, () => Promise<Guest | null>]> = [
   ["a saved player", createSaved],
 ];
 
+const ROUTES: ReadonlyArray<
+  [string, (player: Guest | null) => Promise<Response>]
+> = [
+  ...[
+    ADMIN_PATH,
+    API_PATH,
+    `${API_PATH}/player`,
+    `${API_PATH}/credits`,
+    `${API_PATH}/rounds`,
+    `${API_PATH}/round`,
+  ].map((path): (typeof ROUTES)[number] => [
+    `GET ${path}`,
+    (player) => get(path, player),
+  ]),
+  [`POST ${FIND_PATH}`, (player) => find("ada@example.com", player)],
+  [
+    `POST ${FIND_PATH} from another site`,
+    (player) => find("ada@example.com", player, OTHER_ORIGIN),
+  ],
+];
+
 test.each(
-  [ADMIN_PATH, API_PATH].flatMap((path) =>
-    OUTSIDERS.map(([who, create]) => [path, who, create] as const),
+  ROUTES.flatMap(([route, send]) =>
+    OUTSIDERS.map(([who, create]) => [route, who, send, create] as const),
   ),
-)("%s is an empty 404 for %s", async (path, _, create) => {
-  const response = await get(path, await create());
+)("%s is an empty 404 for %s", async (_, _who, send, create) => {
+  const response = await send(await create());
 
   expect([response.status, await response.text()]).toEqual([404, ""]);
 });
@@ -223,4 +279,193 @@ test("a table that never answers leaves the others in the answer", async () => {
       report: expect.objectContaining({ phase: "waiting" }),
     }),
   ]);
+});
+
+test("a search from another site is refused", async () => {
+  const admin = await createAdmin();
+
+  const response = await find(admin.id, admin, OTHER_ORIGIN);
+
+  expect(response.status).toBe(403);
+});
+
+test("a player with a hand in play shows where their credits are", async () => {
+  const { three } = await dealtRound();
+
+  const player = await read(
+    `/player?player=${three.guest.id}`,
+    await createAdmin(),
+  );
+
+  expect(player).toEqual({
+    id: three.guest.id,
+    name: expect.stringMatching(/^Guest \d+$/),
+    email: null,
+    joinedAt: expect.any(String),
+    balanceCents: 0,
+    debtCents: 0,
+    seatedAt: [LOBBY_BLACKJACK],
+  });
+});
+
+test("a hand in play isn't in its player's rounds", async () => {
+  const { three } = await dealtRound();
+
+  const rounds = await read(
+    `/rounds?player=${three.guest.id}`,
+    await createAdmin(),
+  );
+
+  expect(rounds).toEqual([]);
+});
+
+test("a player found by email shows these fields and no others", async () => {
+  const { three, five } = await dealtRound();
+  const email = `${three.guest.id}@example.com`;
+  await saveGuest(three.guest, email);
+  three.player.act(3, { type: "stand" });
+  await five.player.until("turnStarted");
+  five.player.act(5, { type: "stand" });
+  await five.player.until("roundEnded");
+  await outboxSent();
+  const admin = await createAdmin();
+
+  const found = await find(email.toUpperCase(), admin);
+  const { playerId } = await found.json<AdminFound>();
+  const [player, credits, rounds] = await Promise.all([
+    read(`/player?player=${playerId}`, admin),
+    read(`/credits?player=${playerId}`, admin),
+    read<ReadonlyArray<AdminRound>>(`/rounds?player=${playerId}`, admin),
+  ]);
+  const round = await read(`/round?id=${rounds[0]?.roundId}`, admin);
+
+  const seatTotals = { wageredCents: BET_CENTS, netCents: BET_CENTS };
+  const wonHand = {
+    betCents: BET_CENTS,
+    doubled: false,
+    natural: false,
+    result: "win",
+    netCents: BET_CENTS,
+  };
+  const name = expect.stringMatching(/^Guest \d+$/);
+  expect({ player, credits, rounds, round }).toEqual({
+    player: {
+      id: three.guest.id,
+      name,
+      email,
+      joinedAt: expect.any(String),
+      balanceCents: 0,
+      debtCents: 0,
+      seatedAt: [LOBBY_BLACKJACK],
+    },
+    credits: [
+      {
+        id: expect.any(Number),
+        at: expect.any(String),
+        kind: "grant",
+        ref: "signup",
+        table: "wallet",
+        balanceChangeCents: STARTING_GRANT_CENTS,
+        debtChangeCents: 0,
+        balanceAfterCents: STARTING_GRANT_CENTS,
+        debtAfterCents: 0,
+      },
+      {
+        id: expect.any(Number),
+        at: expect.any(String),
+        kind: "buyIn",
+        ref: expect.any(String),
+        table: LOBBY_BLACKJACK,
+        balanceChangeCents: -STARTING_GRANT_CENTS,
+        debtChangeCents: 0,
+        balanceAfterCents: 0,
+        debtAfterCents: 0,
+      },
+    ],
+    rounds: [
+      {
+        roundId: expect.any(Number),
+        endedAt: expect.any(String),
+        table: LOBBY_BLACKJACK,
+        game: "blackjack",
+        outcome: "bust",
+        seat: 3,
+        ...seatTotals,
+      },
+    ],
+    round: {
+      game: "blackjack",
+      players: [
+        { seat: 3, playerId: three.guest.id, name, ...seatTotals },
+        { seat: 5, playerId: five.guest.id, name, ...seatTotals },
+      ],
+      summary: {
+        dealer: ["D6", "CT", "C9"],
+        hands: [
+          { seat: 3, hand: 0, cards: ["ST", "HT"], ...wonHand },
+          { seat: 5, hand: 1, cards: ["S9", "D9"], ...wonHand },
+        ],
+        insurance: [],
+        departedSeats: [],
+      },
+    },
+  });
+});
+
+test("the next page of rounds starts after the last, at the same second", async () => {
+  const { guest } = await seated(3);
+  await saveEarlierRound(guest);
+  await saveEarlierRound(guest);
+  const admin = await createAdmin();
+  const path = `/rounds?player=${guest.id}`;
+  const [newer, older] = await read<ReadonlyArray<AdminRound>>(path, admin);
+
+  const next = await read(
+    `${path}&before=${newer?.endedAt}&round=${newer?.roundId}&seat=${newer?.seat}`,
+    admin,
+  );
+
+  expect(older).toBeDefined();
+  expect(next).toEqual([older]);
+});
+
+test("the pages of a player's credits add up to their wallet", async () => {
+  const guest = await createGuest();
+  await wallet(guest);
+  await owe(db, guest.id);
+  await db.query(
+    `INSERT INTO ledger
+       (user_id, table_code, ref, kind, balance_change_cents, debt_change_cents)
+     SELECT $1, 'wallet', 'test-' || cents, 'grant', cents, 0
+     FROM generate_series(1, $2::int) AS cents`,
+    [guest.id, ADMIN_PAGE_ROWS],
+  );
+  const admin = await createAdmin();
+
+  const credits: Array<AdminCredit> = [];
+  let page: ReadonlyArray<AdminCredit>;
+  do {
+    page = await read<ReadonlyArray<AdminCredit>>(
+      `/credits?player=${guest.id}&after=${credits.at(-1)?.id ?? 0}`,
+      admin,
+    );
+    credits.push(...page);
+  } while (page.length === ADMIN_PAGE_ROWS);
+
+  const { rows } = await db.query<{ id: number }>(
+    "SELECT id FROM ledger WHERE user_id = $1 ORDER BY id",
+    [guest.id],
+  );
+  expect(credits.map(({ id }) => id)).toEqual(rows.map(({ id }) => id));
+  let balanceCents = 0;
+  let debtCents = 0;
+  for (const credit of credits) {
+    balanceCents += credit.balanceChangeCents;
+    debtCents += credit.debtChangeCents;
+    expect(credit).toMatchObject({
+      balanceAfterCents: balanceCents,
+      debtAfterCents: debtCents,
+    });
+  }
+  expect(await wallet(guest)).toMatchObject({ balanceCents, debtCents });
 });

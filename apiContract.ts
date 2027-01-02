@@ -1,3 +1,5 @@
+import type { RoundSummary as BlackjackSummary } from "@aceface/engine/blackjack";
+import type { RoundSummary as RouletteSummary } from "@aceface/engine/roulette";
 import type { captcha, USERNAME_ERROR_CODES } from "better-auth/plugins";
 import { z } from "zod";
 
@@ -14,6 +16,10 @@ export const API_PATHS = {
 
 /** The admin page. Its API is under it, at `/api`. */
 export const ADMIN_PATH = "/admin";
+/** The player's id, in the page's address and the API's. */
+export const ADMIN_PLAYER_PARAM = "player";
+/** How many of a player's credits or rounds come at once. */
+export const ADMIN_PAGE_ROWS = 50;
 
 export const AUTH_BASE_PATH = "/api/auth";
 
@@ -311,6 +317,61 @@ export type AdminAnswer = {
   readonly totals: AdminTotals;
   readonly lobbies: ReadonlyArray<AdminLobby>;
 };
+
+export type AdminFound = { readonly playerId: string | null };
+
+export type AdminPlayer = {
+  readonly id: string;
+  readonly name: string;
+  /** Null for a guest. */
+  readonly email: string | null;
+  readonly joinedAt: string;
+  readonly balanceCents: number;
+  readonly debtCents: number;
+  /** The tables that have their money, by name. */
+  readonly seatedAt: ReadonlyArray<string>;
+};
+
+/** A row of the ledger, with the wallet after it. */
+export type AdminCredit = {
+  readonly id: number;
+  readonly at: string;
+  readonly kind: string;
+  readonly ref: string;
+  /** `wallet` when no table moved it. */
+  readonly table: string;
+  readonly balanceChangeCents: number;
+  readonly debtChangeCents: number;
+  readonly balanceAfterCents: number;
+  readonly debtAfterCents: number;
+};
+
+/** A seat of the player's in a round that's over. */
+export type AdminRound = {
+  readonly roundId: number;
+  readonly endedAt: string;
+  readonly table: string;
+  readonly game: GameName;
+  /** The result in a word, as the game puts it. */
+  readonly outcome: string;
+  readonly seat: number;
+  readonly wageredCents: number;
+  readonly netCents: number;
+};
+
+/** A whole round. Its summary is null when it was saved without its details. */
+export type AdminFullRound = {
+  readonly players: ReadonlyArray<{
+    readonly seat: number;
+    readonly playerId: string;
+    readonly name: string;
+    readonly wageredCents: number;
+    readonly netCents: number;
+  }>;
+} & (
+  | { readonly game: "blackjack"; readonly summary: BlackjackSummary | null }
+  | { readonly game: "roulette"; readonly summary: RouletteSummary | null }
+);
 
 /** Why one of our own routes refused. The account routes have codes instead. */
 export const ROUTE_ERRORS = [

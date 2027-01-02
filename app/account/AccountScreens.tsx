@@ -125,6 +125,12 @@ export default function AccountScreens() {
   return (
     <>
       {content()}
+      {account !== null && (
+        <p className="text-text-muted mt-4">
+          Player ID{" "}
+          <span className="wrap-anywhere select-all">{account.id}</span>
+        </p>
+      )}
       {/* Out of the sheet's flow, so it takes no room. */}
       <div ref={hostRef} className="absolute" />
     </>

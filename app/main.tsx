@@ -31,7 +31,7 @@ import { atomStore } from "@/state/store";
 import { createGuestSession } from "@/session/guestSession";
 import { requestTurnstileToken, turnstileSiteKey } from "@/session/turnstile";
 
-import { ADMIN_PATH } from "../apiContract.ts";
+import { ADMIN_PATH, ADMIN_PLAYER_PARAM } from "../apiContract.ts";
 import type { MeAnswer } from "../apiContract.ts";
 
 const ROOT_ELEMENT_ID = "root";
@@ -78,7 +78,11 @@ function lobbyPage(): ReactNode {
 }
 
 function adminPage(): ReactNode {
-  const Page = orLoadFailed(() => import("@/admin/AdminPage"));
+  const Page = orLoadFailed(() =>
+    params.has(ADMIN_PLAYER_PARAM)
+      ? import("@/admin/PlayerPage")
+      : import("@/admin/AdminPage"),
+  );
   return (
     <Suspense fallback={null}>
       <Page />
